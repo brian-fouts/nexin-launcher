@@ -426,3 +426,11 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   first heartbeat). Backends at 2ec7d039a252. Verified public: create, watch, towers, game over, Play again redirects.
   2 old TD map tests fail on main too (expect 5 path segments, map has 4); untouched.
   Next: step 7 (remove v1: pod-IP leak, password login, Apps UI, nexin-admin; Checkers app -> nexin-games).
+- 2026-11-28: **Step 7 deployed (matchmaker fac70d3508be): v1 removed** (password register/login, Apps API/UI,
+  server/room stores incl. the pod-IP leak, old one-time tickets, /ws/matchmaker/, old home page). Kept: Discord OAuth
+  (also sets the v2 cookie), /auth/me, LFG, Discord bot, app-token. apply.sh now provisions Checkers + Tower Defense
+  apps via ensure_game_app (owner = system user nexin-games). Verified public: both games listed after the restart,
+  v1 endpoints 404, no IPs/ports/internal names/control URLs in launcher responses. Matchmaker tests 70 pass.
+  **Owner to do:** browser run of the acceptance checklist in docs/build-plan.md; OK to delete the nexin-admin
+  account (can't sign in anymore; owns nothing). OneTimeToken model/table still exists (unused; drop with a migration later).
+

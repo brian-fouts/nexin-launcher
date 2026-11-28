@@ -1,6 +1,6 @@
 # Build plan: matchmaker v2
 
-> Status: **building (owner said start 2026-11-28).** Steps 1–3 done; Steps 1–6 deployed 2026-11-28. Next: step 7 (cleanup, v1 removal). Spec: [matchmaker-spec.md](matchmaker-spec.md).
+> Status: **building (owner said start 2026-11-28).** Steps 1–3 done; **All 7 steps built and deployed 2026-11-28.** Remaining: the owner's browser run of the acceptance checklist. Spec: [matchmaker-spec.md](matchmaker-spec.md).
 > Every step ships with automated tests (repo rule) and keeps the live site working; v1 is removed only at the end.
 
 ## Steps
@@ -35,3 +35,15 @@ case (4); the UI then has real data (5); Tower Defense proves "many games" and s
 
 Chat, LFG, automatic matchmaking, unique names, history/leaderboards, multiple worlds per singleton game, any
 singleton (open-world) game (the mode is built and tested in steps 1–3 and 5, but no singleton game exists yet).
+
+## Differences from the spec (as built)
+
+- Live updates: the launcher **polls `/api/v2` every 3 s** instead of `/ws/launcher/`. Simpler; enough for now.
+- `…/complete` also carries the final `roster` and `watchers`, so Play again / Rematch right after a short game doesn't
+  depend on a heartbeat having reported the roster first.
+- Tower Defense watchers see the wave, towers and gold, **not the enemies**: the simulation runs in the player's
+  browser. Streaming it would mean moving the simulation server-side or relaying the player's state.
+- Checkers' Rematch proposes straight away with the old session's settings (checkers has no settings to choose).
+- `nexin-admin` (the account that used to own Checkers) still exists but can't sign in: password login is gone.
+  Game apps now belong to the system user `nexin-games`. Deleting `nexin-admin` waits for the owner's OK.
+
