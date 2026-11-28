@@ -34,9 +34,11 @@ check "game-backend: only migrate runs before it starts (it registers itself)" "
   "$(q "$PODS | select(.name == \"game-backend\") | [.spec.initContainers[].name] | join(\" \")")"
 check "game-backend CONTROL_URL is in-cluster" "http://game-backend.checkers:8001/internal/" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.CONTROL_URL')"
+check "checkers players are sent to checkers.loki-console.com" "https://checkers.loki-console.com" \
+  "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.GAME_FRONTEND_URL')"
 check "no Ingress routes /internal (control API stays in-cluster)" "" \
   "$(q '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.path | startswith("/internal")) | .path')"
-for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "game.loki-console.com game-backend game-frontend" "towerdefense.loki-console.com tower-defense-backend tower-defense-frontend"; do
+for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "game.loki-console.com game-backend game-frontend" "checkers.loki-console.com game-backend game-frontend" "towerdefense.loki-console.com tower-defense-backend tower-defense-frontend"; do
   read -r host be fe <<< "$h"
   check "ingress $host: /api /ws -> $be, / -> $fe" "/api=$be /ws=$be /=$fe" \
     "$(q ".[] | select(.kind == \"Ingress\") | .spec.rules[] | select(.host == \"$host\") | [.http.paths[] | \"\(.path)=\(.backend.service.name)\"] | join(\" \")")"

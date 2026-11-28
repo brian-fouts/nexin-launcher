@@ -173,3 +173,14 @@ resource "aws_route53_record" "towerdefense" {
   records         = ["d2jajvd16pq1p2.cloudfront.net"]
   allow_overwrite = true
 }
+
+# Checkers' own host (replaces game.loki-console.com, which made sense when there was only one game).
+resource "aws_route53_record" "checkers" {
+  zone_id = var.hosted_zone_id
+  name    = "checkers.loki-console.com"
+  type    = "CNAME"
+  ttl     = 300
+  # Literal for the same reason as towerdefense: DNS must point at the distribution before it accepts the alias.
+  records = ["d2jajvd16pq1p2.cloudfront.net"]
+}
+

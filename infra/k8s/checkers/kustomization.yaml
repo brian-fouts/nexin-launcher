@@ -8,13 +8,13 @@ configMapGenerator:
   - name: game-backend-config
     literals:
       - DEBUG=false
-      - ALLOWED_HOSTS=game.loki-console.com,game-backend,game-backend.checkers,game-backend.checkers.svc,game-backend.checkers.svc.cluster.local,localhost
+      - ALLOWED_HOSTS=checkers.loki-console.com,game.loki-console.com,game-backend,game-backend.checkers,game-backend.checkers.svc,game-backend.checkers.svc.cluster.local,localhost
       - POSTGRES_HOST=db.matchmaker.svc.cluster.local
       - POSTGRES_PORT=5432
       - POSTGRES_DB=checkers
       - POSTGRES_USER=checkers
       - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
-      - GAME_FRONTEND_URL=https://game.loki-console.com
+      - GAME_FRONTEND_URL=https://checkers.loki-console.com
       - SERVER_NAME=Checkers
       - CONTROL_URL=http://game-backend.checkers:8001/internal/
 images:

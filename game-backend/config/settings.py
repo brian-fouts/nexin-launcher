@@ -114,6 +114,6 @@ MATCHMAKING_APP_ID = os.environ.get("MATCHMAKING_APP_ID", "")
 MATCHMAKING_SECRET = os.environ.get("MATCHMAKING_SECRET", "")
 SERVER_NAME = os.environ.get("SERVER_NAME", "Checkers")
 # Public URL players are sent to (must be https://<host>.loki-console.com).
-GAME_FRONTEND_URL = os.environ.get("GAME_FRONTEND_URL", "https://game.loki-console.com").rstrip("/")
+GAME_FRONTEND_URL = os.environ.get("GAME_FRONTEND_URL", "https://checkers.loki-console.com").rstrip("/")
 # Internal URL the matchmaker calls to create sessions (in-cluster Service; never public).
 CONTROL_URL = os.environ.get("CONTROL_URL", "http://game-backend.checkers:8001/internal/")

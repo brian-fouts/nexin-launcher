@@ -187,3 +187,12 @@ run "towerdefense_served_by_the_apps_distribution" {
     error_message = "towerdefense record must be a CNAME that takes over the existing record"
   }
 }
+
+run "checkers_has_its_own_host" {
+  command = plan
+  assert {
+    condition     = contains(aws_cloudfront_distribution.main.aliases, "checkers.loki-console.com") && aws_route53_record.checkers.type == "CNAME"
+    error_message = "checkers.loki-console.com must be a CNAME + alias of the apps distribution"
+  }
+}
+
