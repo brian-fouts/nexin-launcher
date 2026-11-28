@@ -31,5 +31,6 @@ class Command(BaseCommand):
         app, made = App.objects.get_or_create(app_id=app_id, defaults={"name": name, "created_by": owner,
                                                                        "description": "", "app_secret": "!"})
         app.name = name
+        app.created_by = owner  # game apps belong to the system user, not a person's account
         app.set_app_secret(secret)  # saves
         self.stdout.write(f"{'created' if made else 'updated'} app {app_id} ({name})")

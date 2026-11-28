@@ -69,8 +69,13 @@ main() {
   [[ -n "$dry" ]] && return 0
   # Game credentials (D7): make sure the matchmaker knows each provisioned game. Secret goes over stdin, not argv.
   ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker rollout status deploy/matchmaker-backend --timeout=180s > /dev/null
-  game_app_json "$TD_ENV" "Tower Defense" |
-    ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker exec -i deploy/matchmaker-backend -c matchmaker-backend -- python manage.py ensure_game_app
+  local env name
+  for env in "$CK_ENV:Checkers" "$TD_ENV:Tower Defense"; do
+    name=${env#*:}; env=${env%%:*}
+    [[ -n "$(env_get "$env" MATCHMAKING_APP_ID)" && -n "$(env_get "$env" MATCHMAKING_SECRET)" ]] || continue
+    game_app_json "$env" "$name" |
+      ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker exec -i deploy/matchmaker-backend -c matchmaker-backend -- python manage.py ensure_game_app
+  done
   ssh_node "$user" "$ip" sudo k3s kubectl -n ecr-refresh create job "ecr-refresh-manual-$(date +%s)" --from=cronjob/ecr-refresh
 }
 

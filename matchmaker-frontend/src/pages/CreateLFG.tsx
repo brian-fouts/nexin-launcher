@@ -13,7 +13,7 @@ export default function CreateLFG() {
   const [description, setDescription] = useState('')
 
   if (!user) {
-    return <Navigate to="/login" replace />
+    return <Navigate to="/" replace />
   }
 
   const handleSubmit = (e: React.FormEvent) => {

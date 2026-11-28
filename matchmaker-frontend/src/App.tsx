@@ -1,12 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './contexts/AuthContext'
-import AppDetail from './pages/AppDetail'
-import Apps from './pages/Apps'
-import CreateApp from './pages/CreateApp'
 import Health from './pages/Health'
-import ValidateToken from './pages/ValidateToken'
-import Home from './pages/Home'
 import GamesPage from './v2/GamesPage'
 import GamePage from './v2/GamePage'
 import LFGGroups from './pages/LFGGroups'
@@ -15,16 +10,13 @@ import CreateLFG from './pages/CreateLFG'
 import LFGMyRsvps from './pages/LFGMyRsvps'
 import DiscordCallback from './pages/DiscordCallback'
 import DiscordLinkCallback from './pages/DiscordLinkCallback'
-import Login from './pages/Login'
 import MyAccount from './pages/MyAccount'
-import Signup from './pages/Signup'
 
 const navItems: { id: string; path: string; label: string; icon: string }[] = [
-  { id: 'launcher', path: '/', label: 'Nexin Launcher', icon: '⬡' },
+  { id: 'launcher', path: '/', label: 'Games', icon: '⬡' },
   { id: 'health', path: '/health', label: 'API Health', icon: '◎' },
   { id: 'lfg', path: '/lfg', label: 'LFG', icon: '⚡' },
   { id: 'rsvps', path: '/lfg/my-rsvps', label: 'My RSVPs', icon: '◈' },
-  { id: 'apps', path: '/apps', label: 'Apps', icon: '⊞' },
 ]
 
 function App() {
@@ -86,7 +78,7 @@ function App() {
 
           {!user ? (
             <Link
-              to="/login"
+              to="/"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -103,7 +95,7 @@ function App() {
               }}
             >
               <span>⎋</span>
-              Login
+              Play
             </Link>
           ) : (
             <div style={{ position: 'relative' }}>
@@ -315,12 +307,7 @@ function App() {
           <Routes>
             <Route path="/" element={<GamesPage />} />
             <Route path="/games/:gameId" element={<GamePage />} />
-            <Route path="/legacy" element={<Home />} />
             <Route path="/health" element={<Health />} />
-            <Route path="/apps" element={<Apps />} />
-            <Route path="/apps/new" element={<CreateApp />} />
-            <Route path="/apps/validate-token" element={<ValidateToken />} />
-            <Route path="/apps/:appId" element={<AppDetail />} />
             <Route path="/lfg" element={<LFGGroups />} />
             <Route path="/lfg/new" element={<CreateLFG />} />
             <Route path="/lfg/:lfgId" element={<LFGDetail />} />
@@ -328,8 +315,6 @@ function App() {
             <Route path="/account" element={<MyAccount />} />
             <Route path="/discord-callback" element={<DiscordCallback />} />
             <Route path="/discord-link-callback" element={<DiscordLinkCallback />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
           </Routes>
         </main>
       </div>

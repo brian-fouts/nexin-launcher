@@ -12,7 +12,7 @@ export default function MyAccount() {
   const discordLinkAuthorizeUrl = getDiscordLinkAuthorizeUrl()
 
   if (!user) {
-    return <Navigate to="/login" replace />
+    return <Navigate to="/" replace />
   }
 
   const hasDiscord = !!user.discord_id

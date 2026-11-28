@@ -64,7 +64,7 @@ export default function DiscordCallback() {
           {errorCode === 'exchange_failed' && 'Could not complete sign in. Try again.'}
           {!errorCode && 'Something went wrong.'}
         </p>
-        <Link to="/login" style={{ color: 'var(--accent)' }}>
+        <Link to="/" style={{ color: 'var(--accent)' }}>
           Back to log in
         </Link>
       </div>

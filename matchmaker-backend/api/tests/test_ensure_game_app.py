@@ -32,3 +32,14 @@ def test_creates_then_updates_and_credentials_work(monkeypatch):
 def test_rejects_bad_input(monkeypatch, payload):
     with pytest.raises(CommandError):
         run(monkeypatch, payload)
+
+
+@pytest.mark.django_db
+def test_moves_an_existing_app_to_the_system_user(monkeypatch):
+    from api.models import User
+    person = User.objects.create_user(email="p@example.com", username="person", password="x")
+    app = App.objects.create(name="Checkers", description="", created_by=person, app_secret="x")
+    run(monkeypatch, f'{{"app_id": "{app.app_id}", "secret": "{"s" * 40}", "name": "Checkers"}}')
+    app.refresh_from_db()
+    assert app.created_by.username == "nexin-games"
+
