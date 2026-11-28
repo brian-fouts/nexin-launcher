@@ -364,8 +364,8 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   CloudFront default behavior (UseOriginCacheControlHeaders) passes API + WebSockets fine; dedicated /api,/ws
   CachingDisabled behaviors are still a nice-to-have. **Next: owner's two-browser checkers test.**
 - 2026-11-28: Bug fix: CheckersConsumer._room_id raised IndexError (WebSocket 500, "Disconnected") when the URL had
-  no room_id, which is always the case from the launcher (it never passes one; everyone shares room "default",
-  capacity 2). Fixed + games/tests/test_room_id.py. checkers-backend a25c179b568d-dirty-82772778 deployed.
+  no room_id. Correction (later): the launcher does pass room_id when creating/joining a room; only its plain
+  "play" link (servers without room_config.max_rooms) omits it, and then players share room "default". Fixed + games/tests/test_room_id.py. checkers-backend a25c179b568d-dirty-82772778 deployed.
 - 2026-11-28: **ACCEPTANCE TEST PASSED (owner):** two browsers, two accounts, checkers game through the public URLs.
   Open items: cost (t4g.nano IPv6 proxy, quota now 64; retire t2.micro), KMS zivver key support case, zivver cleanup
   "yes", old ECR repos jenkins/loki-api, loadstone -> nexin naming, Postgres backups (pg_dump), game-backend
@@ -386,3 +386,5 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   role AmazonEKSTFEBSCSIRole-zivver-eks, policy zivver-eks-cluster-ClusterEncryption…, the zivver EKS OIDC provider.
   EC2 now = only the t4g.nano (8 GB gp3, no public IPv4, 0 Elastic IPs). Project AWS ≈ $3.71/mo pre-tax (≈ $4.50 with
   VAT), within the €10 budget. **Left:** KMS key alias/eks/zivver-eks (~$3/mo) needs the owner's AWS Support case.
+- 2026-11-28: **Software planning started (docs only, no code until the owner says so):** docs/README.md +
+  docs/matchmaker-vision.md (owner answers Q1–Q30), docs/matchmaker-spec.md (design), docs/build-plan.md (7 steps).
