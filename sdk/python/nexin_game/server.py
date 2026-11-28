@@ -258,7 +258,9 @@ class GameServer:
     def _finish(self, s: Session, reason: str) -> None:
         s.state, s.complete_reason, s.completed_at = "complete", reason, self.clock()
         try:
-            self.client.post(f"server/sessions/{s.session_id}/complete", {"reason": reason})
+            self.client.post(f"server/sessions/{s.session_id}/complete", {
+                "reason": reason, "roster": list(s.roster),
+                "watchers": sum(1 for n in s.watchers.values() if n > 0)})
         except MatchmakerError as e:
             log.warning("complete %s failed: %s (the next heartbeat leaves it out)", s.session_id, e)
 

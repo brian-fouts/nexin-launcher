@@ -214,13 +214,19 @@ class Registry:
             at=now,
         )
 
-    def complete(self, *, session_id, game_id, reason, now) -> None:
+    def complete(self, *, session_id, game_id, reason, now, roster=None, watchers=None) -> None:
+        """The game ended the session. It may send the final roster and watcher count, so a rematch right after a
+        quick game doesn't depend on a heartbeat having reported them first."""
         with self._lock:
             session = self.sessions.get(str(session_id))
             if not session or session.game_id != str(game_id):
                 if str(session_id) in self.closed:
                     return  # already complete: idempotent
                 raise RuleError("Unknown session.", 404)
+            if roster is not None:
+                session.roster = _ids(roster)
+            if watchers is not None:
+                session.watchers = max(0, int(watchers))
             self._close(session, (reason or ABANDONED).strip()[:200], now)
 
     # ---------------------------------------------------------------- sessions

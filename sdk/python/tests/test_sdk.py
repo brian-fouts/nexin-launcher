@@ -158,7 +158,7 @@ def test_creator_never_connects_abandoned(env):
     clock.t += srv.CREATOR_TIMEOUT + 1
     gs.tick()
     assert gs.get(sid).complete_reason == "game abandoned"
-    assert ("server/sessions/%s/complete" % sid, {"reason": "game abandoned"}) in mm.calls
+    assert ("server/sessions/%s/complete" % sid, {"reason": "game abandoned", "roster": [], "watchers": 0}) in mm.calls
     assert gs.snapshot() == []
 
 

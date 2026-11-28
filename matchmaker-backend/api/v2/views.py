@@ -93,9 +93,14 @@ def heartbeat(request):
 @api_view(["POST"])
 @permission_classes([IsAppAuthenticated])
 def complete(request, session_id):
+    d = request.data or {}
     try:
+        roster = d.get("roster")
+        watchers = d.get("watchers")
         REGISTRY.complete(session_id=str(session_id), game_id=str(request.app.app_id),
-                          reason=str((request.data or {}).get("reason") or ""), now=_now())
+                          reason=str(d.get("reason") or ""), now=_now(),
+                          roster=roster if isinstance(roster, list) else None,
+                          watchers=watchers if isinstance(watchers, int) and not isinstance(watchers, bool) else None)
     except RuleError as e:
         return _err(e, e.status)
     return Response(status=status.HTTP_204_NO_CONTENT)

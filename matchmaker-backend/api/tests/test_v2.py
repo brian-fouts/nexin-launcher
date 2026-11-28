@@ -504,3 +504,20 @@ def test_rematch_more_than_two_players_reserves_seats(game_api, clock):
     clock.t += reg.REMATCH_RESERVE_SECONDS + 1
     beat(c, s, snap(new, roster=[ia, ib], connected=[ia, ib]))
     assert x.post(f"/api/v2/sessions/{new}/tickets", {"role": "player"}, format="json").status_code == 200
+
+
+@pytest.mark.django_db
+def test_play_again_right_after_a_quick_game_before_any_heartbeat(game_api):
+    """The game sends the roster with complete, so Play again works even if no heartbeat reported it yet."""
+    app = make_app("Tower Defense")
+    c = app_client(app)
+    register(c, players={"min": 1, "max": 1})
+    a = browser("A")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    ia = a.me["identity_id"]
+    r = c.post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "A reached wave 2", "roster": [ia], "watchers": 1},
+               format="json")
+    assert r.status_code == 204
+    r = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}}, format="json")
+    assert r.status_code == 201 and set(r.json()["tickets"]) == {ia} and len(r.json()["watcher_urls"]) == 1
+
