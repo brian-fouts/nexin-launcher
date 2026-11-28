@@ -70,6 +70,8 @@ write_files:
       [Interface]
       Address = ${wg_address}/24
       ListenPort = 51820
+      # AWS uses 9001-byte jumbo frames (wg-quick would pick 8921); the path home is 1500, minus 80 for WireGuard over IPv6.
+      MTU = 1420
       PostUp = wg set %i private-key /etc/wireguard/wg0.key
 %{ for name, w in workers ~}
 

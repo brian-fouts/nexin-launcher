@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# LEGACY (2026-11-28): the proxy is now the t4g.nano from infra/terraform/proxy, fully set up by its cloud-init.
+# This script only fits the old Amazon Linux t2.micro (stopped) and no longer matches nodes.txt (user admin, IPv6).
 # Configure the AWS proxy VM (today: the existing t2.micro i-058219032ffdc2b2b, Amazon Linux 2023) as a plain
 # router: WireGuard (peers = workers, from nodes.txt) + HAProxy on PROXY_PORT -> Traefik NodePort on the workers.
 # Safe to run again. Never prints the WireGuard private key or the origin secret.

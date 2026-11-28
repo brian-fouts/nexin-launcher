@@ -9,4 +9,4 @@ lab-node-1    192.168.2.39   worker   10.100.0.11   pi
 lab-node-2    192.168.2.37   worker   10.100.0.12   pi
 lab-node-3    192.168.2.38   standby  10.100.0.13   pi
 lab-node-4    192.168.2.27   worker   10.100.0.14   pi
-proxy         23.22.245.182  proxy    10.100.0.2    ec2-user
+proxy         [2600:1f10:4f98:5200::100]  proxy    10.100.0.2    admin

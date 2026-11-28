@@ -3,7 +3,7 @@
 # CloudFront without being copied by hand.
 # Imported 2026-11-28 (import block removed afterwards; it breaks `terraform test` with mocked providers).
 
-# Imported 2026-11-28 with `terraform plan -generate-config-out` and reviewed; origin = the t2.micro proxy (port 8008).
+# Imported 2026-11-28 with `terraform plan -generate-config-out` and reviewed. Origin: the t4g.nano proxy (origin.loki-console.com, AAAA, HAProxy on port 80); was the t2.micro on 8008.
 resource "aws_cloudfront_distribution" "main" {
   lifecycle {
     prevent_destroy = true
@@ -37,7 +37,7 @@ resource "aws_cloudfront_distribution" "main" {
     realtime_log_config_arn    = null
     response_headers_policy_id = null
     smooth_streaming           = false
-    target_origin_id           = "ec2-23-22-245-182.compute-1.amazonaws.com-mm86ikf542e"
+    target_origin_id           = "nexin-proxy"
     trusted_key_groups         = []
     trusted_signers            = []
     viewer_protocol_policy     = "redirect-to-https"
@@ -48,9 +48,9 @@ resource "aws_cloudfront_distribution" "main" {
   origin {
     connection_attempts         = 3
     connection_timeout          = 10
-    domain_name                 = "ec2-23-22-245-182.compute-1.amazonaws.com"
+    domain_name                 = aws_route53_record.origin.fqdn # AAAA -> the t4g.nano (IPv6-only)
     origin_access_control_id    = null
-    origin_id                   = "ec2-23-22-245-182.compute-1.amazonaws.com-mm86ikf542e"
+    origin_id                   = "nexin-proxy"
     origin_path                 = null
     response_completion_timeout = 0
     # Only this distribution knows the value; HAProxy on the proxy refuses requests without it.
@@ -59,9 +59,9 @@ resource "aws_cloudfront_distribution" "main" {
       value = random_password.origin_verify.result
     }
     custom_origin_config {
-      http_port                = 8008
+      http_port                = 80
       https_port               = 443
-      ip_address_type          = "ipv4"
+      ip_address_type          = "ipv6" # the proxy has only an AAAA record (no public IPv4)
       origin_keepalive_timeout = 5
       origin_protocol_policy   = "http-only"
       origin_read_timeout      = 30

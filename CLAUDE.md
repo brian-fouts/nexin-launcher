@@ -370,3 +370,14 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   Open items: cost (t4g.nano IPv6 proxy, quota now 64; retire t2.micro), KMS zivver key support case, zivver cleanup
   "yes", old ECR repos jenkins/loki-api, loadstone -> nexin naming, Postgres backups (pg_dump), game-backend
   re-register on matchmaker 404, frontend lockfiles, lab-node-3 power supply, DHCP reservations, committing infra to git.
+- 2026-11-28: **Cost reduction: proxy moved to the t4g.nano** i-072faf1a94efb93bd (Debian 13, IPv6-only,
+  2600:1f10:4f98:5200::100, no public IPv4, no key pair; cloud-init config; WG MTU 1420 added). `create_instance`
+  now defaults to true. nodes.txt proxy row = `[2600:1f10:4f98:5200::100]`, user `admin`; workers' wg0 dial it over
+  IPv6 (home IPv6 egress works). CloudFront origin = origin.loki-console.com, port 80, **ip_address_type = ipv6**
+  (default ipv4 gave 502). SSH: `ssh -J pi@192.168.2.39 admin@10.100.0.2` (key ~/.ssh/id_ed25519). Verified: site,
+  API, wss 101, HAProxy backends all UP. infra/nodes/proxy.sh is legacy (old Amazon Linux box only).
+  **Lesson:** two proxies with the same WireGuard key make the workers' peer endpoint roam between them (flapping).
+  So the **old t2.micro i-058219032ffdc2b2b is STOPPED** (not terminated; 20 GB EBS + Docker data kept, public IPv4
+  released). Its SG sg-02867e18791db023f is unused. **Terminate needs the owner's OK** (Docker volumes may hold old data).
+  Expected AWS for the project: t4g.nano ≈ $3.07 + 8 GB gp3 $0.64 ≈ $3.71/mo pre-tax (≈ $4.50 with VAT), plus
+  $1.60 for the stopped t2.micro's EBS until terminated, plus KMS zivver key $2.96 (support case).

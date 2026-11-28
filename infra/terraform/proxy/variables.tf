@@ -72,7 +72,7 @@ variable "traefik_node_port" {
 }
 
 variable "create_instance" {
-  description = "Create the new t4g.nano proxy. Off: today the existing t2.micro i-058219032ffdc2b2b is the proxy (configured by infra/nodes/proxy.sh). Turning this on is the cost-reduction action item in CLAUDE.md; then switch CloudFront to origin_record_name and retire the t2.micro."
+  description = "Create the t4g.nano IPv6-only proxy (the cost reduction, 2026-11-28; replaces the t2.micro i-058219032ffdc2b2b). Set false only to tear it down."
   type        = bool
-  default     = false
+  default     = true
 }

@@ -95,6 +95,10 @@ run "fixed_ipv6_endpoint_and_origin_record" {
 run "cloud_init_routes_only_to_active_workers" {
   command = plan
   assert {
+    condition     = strcontains(aws_instance.proxy[0].user_data, "MTU = 1420")
+    error_message = "wg0 needs MTU 1420: AWS jumbo frames would make wg-quick pick 8921."
+  }
+  assert {
     condition     = strcontains(aws_instance.proxy[0].user_data, "server w1 10.100.0.11:30080") && strcontains(aws_instance.proxy[0].user_data, "server w3 10.100.0.13:30080")
     error_message = "HAProxy must target every worker's Traefik NodePort."
   }
@@ -120,14 +124,14 @@ run "cloud_init_routes_only_to_active_workers" {
   }
 }
 
-run "new_instance_off_by_default_so_costs_stay_flat" {
+run "instance_toggle_off_creates_nothing" {
   command = plan
   variables {
     create_instance = false
   }
   assert {
     condition     = length(aws_instance.proxy) == 0
-    error_message = "The t4g.nano must not be created unless create_instance = true."
+    error_message = "create_instance = false must create no instance."
   }
 }
 
@@ -146,5 +150,28 @@ run "ecr_pull_user_is_pull_only" {
       s.Resource == "*" ? s.Action == ["ecr:GetAuthorizationToken"] : can(regex("repository/loadstone-gaming/\\*$", s.Resource))
     ])
     error_message = "only GetAuthorizationToken may use Resource *"
+  }
+}
+
+run "proxy_is_one_t4g_nano" {
+  command = plan
+  assert {
+    condition     = length(aws_instance.proxy) == 1 && aws_instance.proxy[0].instance_type == "t4g.nano"
+    error_message = "Exactly one t4g.nano proxy."
+  }
+}
+
+run "cloudfront_origin_is_the_ipv6_proxy" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for o in aws_cloudfront_distribution.main.origin :
+      o.domain_name == aws_route53_record.origin.fqdn && one(o.custom_origin_config).http_port == 80 && one(o.custom_origin_config).origin_protocol_policy == "http-only" && one(o.custom_origin_config).ip_address_type == "ipv6"
+    ])
+    error_message = "CloudFront must reach the proxy via origin.loki-console.com on port 80 (HAProxy)."
+  }
+  assert {
+    condition     = alltrue([for o in aws_cloudfront_distribution.main.origin : contains([for h in o.custom_header : h.name], "X-Origin-Verify")])
+    error_message = "CloudFront must send X-Origin-Verify (HAProxy returns 403 without it)."
   }
 }
