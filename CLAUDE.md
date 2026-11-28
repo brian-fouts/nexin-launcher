@@ -381,3 +381,8 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   released). Its SG sg-02867e18791db023f is unused. **Terminate needs the owner's OK** (Docker volumes may hold old data).
   Expected AWS for the project: t4g.nano ≈ $3.07 + 8 GB gp3 $0.64 ≈ $3.71/mo pre-tax (≈ $4.50 with VAT), plus
   $1.60 for the stopped t2.micro's EBS until terminated, plus KMS zivver key $2.96 (support case).
+- 2026-11-28: **Cleanup (owner approved):** terminated the old t2.micro i-058219032ffdc2b2b (disk + old Docker data
+  deleted with it) and its SG sg-02867e18791db023f; deleted ECR jenkins, loki-api, zivver-api; zivver log group,
+  role AmazonEKSTFEBSCSIRole-zivver-eks, policy zivver-eks-cluster-ClusterEncryption…, the zivver EKS OIDC provider.
+  EC2 now = only the t4g.nano (8 GB gp3, no public IPv4, 0 Elastic IPs). Project AWS ≈ $3.71/mo pre-tax (≈ $4.50 with
+  VAT), within the €10 budget. **Left:** KMS key alias/eks/zivver-eks (~$3/mo) needs the owner's AWS Support case.
