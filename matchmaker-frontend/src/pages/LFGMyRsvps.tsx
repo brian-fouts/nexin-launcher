@@ -57,7 +57,6 @@ export default function LFGMyRsvps() {
           <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
             {items.map((item) => {
               const group = item.lfg
-              const isCreator = group.created_by === group.created_by // placeholder, real check happens backend
               return (
                 <li
                   key={`${group.id}-${item.joined_at}`}

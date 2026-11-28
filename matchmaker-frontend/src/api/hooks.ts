@@ -158,7 +158,7 @@ export function useUpdateServer(appId: string | null) {
   return useMutation({
     mutationFn: ({ serverId, data }: { serverId: string; data: ServerUpdate }) =>
       api.apps.servers.update(appId!, serverId, data),
-    onSuccess: (_, { serverId }) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.apps.servers(appId) })
       qc.invalidateQueries({ queryKey: queryKeys.apps.all })
     },

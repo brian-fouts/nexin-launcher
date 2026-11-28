@@ -22,7 +22,7 @@ export default function CreateLFG() {
     const durationNum = parseFloat(duration)
     if (Number.isNaN(durationNum) || durationNum <= 0) return
     const max = maxPartySize.trim() ? parseInt(maxPartySize, 10) : undefined
-    if (maxPartySize.trim() && (Number.isNaN(max) || max < 1)) return
+    if (max !== undefined && (Number.isNaN(max) || max < 1)) return
     createGroup.mutate(
       {
         start_time: startTime,

@@ -1,0 +1,156 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { v2, type GameDetail, type SettingField } from './api'
+import { REFRESH_MS } from './GamesPage'
+import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
+import { defaultSettings, sessionButtons, settingsError, stateLabel } from './logic'
+
+function go(url: string) {
+  window.location.assign(url)
+}
+
+export default function GamePage() {
+  const { gameId = '' } = useParams()
+  const me = useIdentity()
+  const game = useQuery({ queryKey: ['v2', 'game', gameId], queryFn: () => v2.game(gameId), refetchInterval: REFRESH_MS })
+  const [creating, setCreating] = useState(false)
+  const ticket = useMutation({
+    mutationFn: (a: { sessionId: string; role: 'player' | 'watcher' }) => v2.ticket(a.sessionId, a.role),
+    onSuccess: (r) => go(r.url),
+  })
+  const hasIdentity = !!me.data
+  const g = game.data
+  return (
+    <div className="v2-page">
+      <div className="v2-row">
+        <Link to="/" className="v2-link">← All games</Link>
+        <IdentityBadge />
+      </div>
+      {game.isError && <p className="v2-error">This game isn't running right now.</p>}
+      {g && (
+        <>
+          <div className="v2-row">
+            <h1 style={{ margin: 0 }}>{g.name}</h1>
+            {g.mode === 'creatable' && (
+              <button
+                type="button"
+                disabled={!hasIdentity}
+                title={hasIdentity ? undefined : 'Pick a name to create a game'}
+                onClick={() => setCreating(true)}
+              >
+                Create game
+              </button>
+            )}
+          </div>
+          {me.isSuccess && !me.data && <AliasPrompt />}
+          {creating && <CreateForm game={g} onCancel={() => setCreating(false)} />}
+          {ticket.error && <p role="alert" className="v2-error">{(ticket.error as Error).message}</p>}
+          {g.sessions.length === 0 && (
+            <p className="v2-muted">{g.mode === 'singleton' ? 'The world is starting…' : 'No games yet. Create one!'}</p>
+          )}
+          <ul className="v2-list" aria-label="Sessions">
+            {g.sessions.map((s) => {
+              const { buttons, status } = sessionButtons(s, hasIdentity, g.mode)
+              return (
+                <li key={s.session_id} className="v2-card" data-testid="session">
+                  <span>{g.mode === 'singleton' ? 'World' : stateLabel(s)}</span>
+                  <span className="v2-muted">
+                    {s.players.count}/{s.players.max} players
+                    {s.watchers_allowed && s.watchers.max > 0 ? ` · ${s.watchers.count}/${s.watchers.max} watching` : ''}
+                  </span>
+                  <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginLeft: 'auto' }}>
+                    {status && <span className="v2-muted">({status})</span>}
+                    {buttons.map((b) => (
+                      <button
+                        key={b.kind}
+                        type="button"
+                        disabled={b.disabled || ticket.isPending}
+                        title={b.hint}
+                        onClick={() =>
+                          ticket.mutate({ sessionId: s.session_id, role: b.kind === 'watch' ? 'watcher' : 'player' })
+                        }
+                      >
+                        {b.label}
+                      </button>
+                    ))}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function CreateForm({ game, onCancel }: { game: GameDetail; onCancel: () => void }) {
+  const [values, setValues] = useState<Record<string, unknown>>(() => defaultSettings(game.settings_schema))
+  const [watchers, setWatchers] = useState(true)
+  const [err, setErr] = useState<string | null>(null)
+  const create = useMutation({
+    mutationFn: () => v2.create(game.game_id, values, watchers),
+    onSuccess: (r) => go(r.url),
+    onError: (e) => setErr((e as Error).message),
+  })
+  return (
+    <form
+      aria-label="Create game"
+      className="v2-card"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const problem = settingsError(game.settings_schema, values)
+        setErr(problem)
+        if (!problem) create.mutate()
+      }}
+    >
+      {game.settings_schema.map((f) => (
+        <Field key={f.key} field={f} value={values[f.key]} onChange={(v) => setValues({ ...values, [f.key]: v })} />
+      ))}
+      {game.watchers.max > 0 && (
+        <label>
+          <input type="checkbox" checked={watchers} onChange={(e) => setWatchers(e.target.checked)} /> Allow watchers
+        </label>
+      )}
+      <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <button type="submit" disabled={create.isPending}>Start</button>
+        <button type="button" onClick={onCancel}>Cancel</button>
+      </div>
+      {err && <p role="alert" className="v2-error">{err}</p>}
+    </form>
+  )
+}
+
+function Field({ field, value, onChange }: { field: SettingField; value: unknown; onChange: (v: unknown) => void }) {
+  const label = field.label ?? field.key
+  if (field.type === 'boolean') {
+    return (
+      <label>
+        <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} /> {label}
+      </label>
+    )
+  }
+  if (field.type === 'choice') {
+    return (
+      <label>
+        {label}{' '}
+        <select value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}>
+          {field.choices?.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </label>
+    )
+  }
+  return (
+    <label>
+      {label}{' '}
+      <input
+        type="number"
+        min={field.min}
+        max={field.max}
+        value={value === undefined ? '' : String(value)}
+        onChange={(e) => onChange(e.target.value === '' ? NaN : Number(e.target.value))}
+      />
+    </label>
+  )
+}

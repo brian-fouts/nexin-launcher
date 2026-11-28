@@ -1,6 +1,6 @@
 # Build plan: matchmaker v2
 
-> Status: **building (owner said start 2026-11-28).** Steps 1–3 done; step 4 code done (deploys with step 5: the old launcher only speaks v1). Spec: [matchmaker-spec.md](matchmaker-spec.md).
+> Status: **building (owner said start 2026-11-28).** Steps 1–3 done; steps 4–5 code done; deploying 4+5 together. Spec: [matchmaker-spec.md](matchmaker-spec.md).
 > Every step ships with automated tests (repo rule) and keeps the live site working; v1 is removed only at the end.
 
 ## Steps

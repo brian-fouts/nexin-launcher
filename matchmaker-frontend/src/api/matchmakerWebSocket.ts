@@ -26,7 +26,6 @@ export function startMatchmakerWebSocket(queryClient: QueryClient): void {
   if (!url) return
 
   let ws: WebSocket
-  let reconnectTimeout: ReturnType<typeof setTimeout>
 
   const connect = () => {
     ws = new WebSocket(url)
@@ -49,7 +48,7 @@ export function startMatchmakerWebSocket(queryClient: QueryClient): void {
     }
 
     ws.onclose = () => {
-      reconnectTimeout = setTimeout(connect, 3000)
+      setTimeout(connect, 3000)
     }
 
     ws.onerror = () => {

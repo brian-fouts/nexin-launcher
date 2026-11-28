@@ -7,6 +7,8 @@ import CreateApp from './pages/CreateApp'
 import Health from './pages/Health'
 import ValidateToken from './pages/ValidateToken'
 import Home from './pages/Home'
+import GamesPage from './v2/GamesPage'
+import GamePage from './v2/GamePage'
 import LFGGroups from './pages/LFGGroups'
 import LFGDetail from './pages/LFGDetail'
 import CreateLFG from './pages/CreateLFG'
@@ -311,7 +313,9 @@ function App() {
         {/* Main content */}
         <main style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '2.5rem' }}>
           <Routes>
-            <Route path="/" element={<Home />} />
+            <Route path="/" element={<GamesPage />} />
+            <Route path="/games/:gameId" element={<GamePage />} />
+            <Route path="/legacy" element={<Home />} />
             <Route path="/health" element={<Health />} />
             <Route path="/apps" element={<Apps />} />
             <Route path="/apps/new" element={<CreateApp />} />
