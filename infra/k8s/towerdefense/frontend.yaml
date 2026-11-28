@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tower-defense-frontend
+  labels: { app: tower-defense-frontend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: tower-defense-frontend }
+  template:
+    metadata:
+      labels: { app: tower-defense-frontend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      containers:
+        - name: tower-defense-frontend
+          image: tower-defense-frontend
+          ports:
+            - { containerPort: 80, name: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tower-defense-frontend
+spec:
+  selector: { app: tower-defense-frontend }
+  ports:
+    - { port: 80, targetPort: http, name: http }

@@ -9,7 +9,6 @@ ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "*").split(",")
 
 INSTALLED_APPS = [
     "daphne",
-    "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -70,3 +69,11 @@ USE_TZ = True
 STATIC_URL = "static/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Matchmaker (docs/matchmaker-spec.md): in-cluster URL and this game's app credentials (provisioned by deployment).
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://matchmaker-backend:8000").rstrip("/")
+MATCHMAKING_APP_ID = os.environ.get("MATCHMAKING_APP_ID", "")
+MATCHMAKING_SECRET = os.environ.get("MATCHMAKING_SECRET", "")
+SERVER_NAME = os.environ.get("SERVER_NAME", "Tower Defense")
+GAME_FRONTEND_URL = os.environ.get("GAME_FRONTEND_URL", "https://towerdefense.loki-console.com").rstrip("/")
+CONTROL_URL = os.environ.get("CONTROL_URL", "http://tower-defense-backend.towerdefense:8010/internal/")

@@ -35,7 +35,7 @@ spec:
               env:
                 - { name: AWS_REGION, value: us-east-1 }
                 - { name: REGISTRY, value: 698077201572.dkr.ecr.us-east-1.amazonaws.com }
-                - { name: NAMESPACES, value: "matchmaker checkers" }
+                - { name: NAMESPACES, value: "matchmaker checkers towerdefense" }
                 - { name: HOME, value: /tmp }
               envFrom:
                 - secretRef:
@@ -101,6 +101,35 @@ kind: RoleBinding
 metadata:
   name: ecr-refresh
   namespace: checkers
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ecr-refresh
+subjects:
+  - kind: ServiceAccount
+    name: ecr-refresh
+    namespace: ecr-refresh
+---
+# May only touch Secret ecr-registry in towerdefense (create cannot be limited by name in RBAC).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ecr-refresh
+  namespace: towerdefense
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ecr-registry"]
+    verbs: ["get", "update"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ecr-refresh
+  namespace: towerdefense
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role

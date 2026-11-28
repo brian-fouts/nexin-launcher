@@ -1,7 +1,10 @@
+# syntax=docker/dockerfile:1.7
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# Production image: never serve Django debug pages (Dockerfile.local is for development).
+ENV DEBUG=false
 
 WORKDIR /app
 
@@ -9,6 +12,12 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+# Game-server SDK from the repo (build context "sdk" = sdk/python; scripts/build-push.sh passes it).
+COPY --from=sdk nexin_game /opt/nexin-sdk/nexin_game
+ENV PYTHONPATH=/opt/nexin-sdk
+# Numeric UID so Kubernetes runAsNonRoot can verify it.
+RUN useradd --system --no-create-home --uid 10001 app
+USER 10001
 
 EXPOSE 8010
 

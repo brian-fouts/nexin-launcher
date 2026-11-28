@@ -4,3 +4,4 @@ resources:
   - ecr-refresh
   - matchmaker
   - checkers
+  - towerdefense

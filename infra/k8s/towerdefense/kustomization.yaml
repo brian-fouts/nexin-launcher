@@ -1,0 +1,22 @@
+namespace: towerdefense
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: tower-defense-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=towerdefense.loki-console.com,tower-defense-backend,tower-defense-backend.towerdefense,tower-defense-backend.towerdefense.svc,tower-defense-backend.towerdefense.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - GAME_FRONTEND_URL=https://towerdefense.loki-console.com
+      - CONTROL_URL=http://tower-defense-backend.towerdefense:8010/internal/
+      - SERVER_NAME=Tower Defense
+images:
+  - name: tower-defense-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-backend
+    newTag: PLACEHOLDER
+  - name: tower-defense-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-frontend
+    newTag: PLACEHOLDER

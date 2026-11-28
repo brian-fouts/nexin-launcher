@@ -160,3 +160,16 @@ resource "aws_route53_record" "origin" {
   ttl     = 300
   records = [local.proxy_ipv6]
 }
+
+# Tower Defense on the cluster (matchmaker v2 build step 6): same distribution as the other app hosts. The record
+# existed before (pointing at the play. distribution, which doesn't serve it), so Terraform takes it over.
+resource "aws_route53_record" "towerdefense" {
+  zone_id = var.hosted_zone_id
+  name    = "towerdefense.loki-console.com"
+  type    = "CNAME"
+  ttl     = 300
+  # Literal, not a reference: CloudFront only accepts the alias once DNS already points at it, so this record has to be
+  # applied before the distribution (a reference would make the distribution a dependency).
+  records         = ["d2jajvd16pq1p2.cloudfront.net"]
+  allow_overwrite = true
+}

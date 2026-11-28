@@ -43,6 +43,7 @@ import {
   type Square,
 } from "./collisionRuntime";
 import { getTouchApproachPoint } from "./placementRuntime";
+import { LAUNCHER_URL, isSafeRedirect, shouldReportGameOver, websocketUrl } from "./v2Protocol";
 import {
   createIncrementalAStarPlanner,
   stepIncrementalAStarPlanner,
@@ -753,23 +754,6 @@ function getTreeCollisionSquare(tree: TreeDefinition): Square {
   };
 }
 
-function getTreeGridSquare(
-  tree: TreeDefinition,
-  worldBounds: { width: number; depth: number },
-  cellSize = NAV_GRID_CELL_SIZE
-): Square {
-  const safeCell = Math.max(1, cellSize);
-  const originX = -worldBounds.width / 2;
-  const originZ = -worldBounds.depth / 2;
-  const cellX = Math.floor((tree.x - originX) / safeCell);
-  const cellZ = Math.floor((tree.z - originZ) / safeCell);
-  return {
-    x: originX + (cellX + 0.5) * safeCell,
-    z: originZ + (cellZ + 0.5) * safeCell,
-    halfSize: safeCell / 2,
-  };
-}
-
 function getTowerPlacementRejectionReason(
   x: number,
   z: number,
@@ -905,6 +889,12 @@ function App() {
   const [currentWave, setCurrentWave] = useState(1);
   const [waveArchetype, setWaveArchetype] = useState("Preparing");
   const [fps, setFps] = useState(0);
+  const [role, setRole] = useState<"player" | "watcher" | null>(null);
+  const [playerName, setPlayerName] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const roleRef = useRef<"player" | "watcher" | null>(null);
+  const gameOverSentRef = useRef(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -954,10 +944,7 @@ function App() {
   });
   const displayedGoldRef = useRef(gameState.gold + bonusGold);
 
-  const wsUrl = useMemo(() => {
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    return `${protocol}//${window.location.host}/ws/tower-defense/?room=dev`;
-  }, []);
+  const wsUrl = useMemo(() => websocketUrl(window.location, new URLSearchParams(window.location.search)), []);
   const displayedGold = gameState.gold + bonusGold;
 
   useEffect(() => {
@@ -1172,7 +1159,7 @@ function App() {
       if (event.button !== 0) return;
       const pending = pendingTowerRef.current;
       if (!pending) {
-        setWorldMenu({ open: true, x: event.clientX, y: event.clientY });
+        if (roleRef.current === "player") setWorldMenu({ open: true, x: event.clientX, y: event.clientY });
         return;
       }
       setWorldMenu({ open: false, x: 0, y: 0 });
@@ -2375,6 +2362,7 @@ function App() {
   }, []);
 
   const connect = () => {
+    if (!wsUrl) return;
     socketRef.current?.close();
     const ws = new WebSocket(wsUrl);
     socketRef.current = ws;
@@ -2396,12 +2384,41 @@ function App() {
       const payload = JSON.parse(event.data) as {
         type?: string;
         state?: GameState;
+        role?: "player" | "watcher";
+        player?: string | null;
+        result?: string | null;
+        message?: string;
+        url?: string;
       };
-      if (payload.type === "state" && payload.state) {
-        setGameState(payload.state);
+      if (payload.type === "hello" && payload.role) {
+        roleRef.current = payload.role;
+        setRole(payload.role);
+        setPlayerName(payload.player ?? null);
+      } else if (payload.type === "state" && payload.state) {
+        const incoming = payload.state;
+        // The simulation runs in the player's browser: keep the player's own lives count.
+        setGameState((prev) => ({ ...incoming, lives: roleRef.current === "player" ? prev.lives : incoming.lives }));
+        setResult(payload.result ?? null);
+      } else if (payload.type === "error" && payload.message) {
+        setError(payload.message);
+      } else if (payload.type === "redirect" && payload.url && isSafeRedirect(payload.url)) {
+        window.location.assign(payload.url);
       }
     };
   };
+
+  useEffect(() => {
+    connect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wsUrl]);
+
+  useEffect(() => {
+    if (shouldReportGameOver(role, gameState.lives, gameOverSentRef.current, result)) {
+      gameOverSentRef.current = true;
+      sendMessage({ type: "game_over", wave: currentWave });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, gameState.lives, result, currentWave]);
 
   const sendMessage = (payload: unknown) => {
     const ws = socketRef.current;
@@ -2412,9 +2429,24 @@ function App() {
   return (
     <main className="container">
       <h1>Tower Defense</h1>
+      <p>
+        <a href={LAUNCHER_URL}>← Back to games</a>
+      </p>
+      {!wsUrl && (
+        <p>
+          Start a game from the <a href={LAUNCHER_URL}>game launcher</a>.
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+      {role === "watcher" && <p>Watching {playerName ?? "the player"} (read-only).</p>}
+      {result && (
+        <p className="game-over">
+          Game over: {result}{" "}
+          {role === "player" && <button onClick={() => sendMessage({ type: "play_again" })}>Play again</button>}
+        </p>
+      )}
       <section className="controls">
-        <button onClick={connect}>Connect</button>
-        <button disabled={!isConnected} onClick={() => sendMessage({ type: "start_wave" })}>
+        <button disabled={!isConnected || role !== "player" || !!result} onClick={() => sendMessage({ type: "start_wave" })}>
           Start Wave
         </button>
         <span>{status}</span>

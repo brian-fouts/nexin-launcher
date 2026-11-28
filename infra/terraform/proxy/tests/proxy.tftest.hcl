@@ -175,3 +175,15 @@ run "cloudfront_origin_is_the_ipv6_proxy" {
     error_message = "CloudFront must send X-Origin-Verify (HAProxy returns 403 without it)."
   }
 }
+
+run "towerdefense_served_by_the_apps_distribution" {
+  command = plan
+  assert {
+    condition     = contains(aws_cloudfront_distribution.main.aliases, "towerdefense.loki-console.com")
+    error_message = "towerdefense.loki-console.com must be an alias of the apps distribution"
+  }
+  assert {
+    condition     = aws_route53_record.towerdefense.type == "CNAME" && aws_route53_record.towerdefense.allow_overwrite
+    error_message = "towerdefense record must be a CNAME that takes over the existing record"
+  }
+}

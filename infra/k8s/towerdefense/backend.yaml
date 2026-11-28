@@ -1,0 +1,53 @@
+# One replica, replaced not rolled: sessions live in process memory. No database.
+# daphne registers with the matchmaker and heartbeats (nexin_game SDK); sessions are created via CONTROL_URL.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tower-defense-backend
+  labels: { app: tower-defense-backend }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: tower-defense-backend }
+  template:
+    metadata:
+      labels: { app: tower-defense-backend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: tower-defense-backend
+          image: tower-defense-backend
+          ports:
+            - { containerPort: 8010, name: http }
+          envFrom:
+            - configMapRef: { name: tower-defense-backend-config }
+            - secretRef: { name: tower-defense-backend-secret }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tower-defense-backend
+spec:
+  selector: { app: tower-defense-backend }
+  ports:
+    - { port: 8010, targetPort: http, name: http }
