@@ -400,3 +400,12 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   Tests: `scripts/test-backend.sh sdk` (15) + matchmaker api/tests/test_v2_sdk.py (end to end in-process). test-backend.sh
   mounts the SDK at /sdk on PYTHONPATH for every backend. Next: step 4 checkers on v2 (images get the SDK via
   `--build-context sdk=sdk/python`).
+- 2026-11-28: Step 4 code done (not deployed: checkers v2 needs the v2 launcher, step 5; deploy both together).
+  game-backend: games/nexin.py (SDK GameServer, started in AppConfig.ready; NEXIN_HEARTBEAT=0 disables),
+  POST /internal/sessions (control API; no Ingress route), ticket-bound consumer (roster[0]=black, starts on 2nd
+  player, watchers read-only max 10, empty before start -> "game abandoned", "<name> won", "stalemate" = side to move
+  has no legal move, rematch via SDK; matchmaker HTTP calls run with thread_sensitive=False because the rematch
+  calls back into /internal/sessions). Removed: login/heartbeat views, room_registry, matchmaker_client,
+  register_with_matchmaker (+ init container). Tests: 16 backend; game-frontend src/game/protocol.ts + vitest (10)
+  via `scripts/test-frontend.sh game-frontend` (Node 22 in Docker; Mac Node is 16). game-frontend now has a
+  package-lock.json. Image gets the SDK via `docker buildx build --build-context sdk=sdk/python` (build-push.sh).

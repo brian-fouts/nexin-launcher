@@ -175,3 +175,22 @@ def check_winner(board):
 def board_to_state(board):
     """Serialize board for JSON."""
     return [[int(p) for p in row] for row in board]
+
+
+def game_result(board, to_move):
+    """Owner's rules (docs/matchmaker-spec.md §9): a side with no pieces loses; if the side to move has pieces but no
+    legal move, the game is a stalemate. No draw rules. Returns ("won", color) / ("stalemate", None) / None."""
+    counts = {"black": 0, "red": 0}
+    for row in board:
+        for p in row:
+            if is_black(p):
+                counts["black"] += 1
+            elif is_red(p):
+                counts["red"] += 1
+    if counts["black"] == 0:
+        return ("won", "red")
+    if counts["red"] == 0:
+        return ("won", "black")
+    if not get_all_moves(board, to_move):
+        return ("stalemate", None)
+    return None

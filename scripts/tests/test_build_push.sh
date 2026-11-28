@@ -33,12 +33,20 @@ check "tag: changes elsewhere don't dirty this service" "$sha" "$(image_tag svc)
 
 # Dry run of the real script: arm64 only, pushes the tag it builds, never :latest
 out=$(DRY_RUN=1 "$DIR/build-push.sh" game-backend 2>&1)
-has "dry run: builds linux/arm64" "docker build --platform linux/arm64" "$out"
+has "dry run: builds linux/arm64" "build --load --platform linux/arm64" "$out"
+has "dry run: game-backend gets the SDK build context" "--build-context sdk=" "$out"
+mkdir -p "$T/sdk/python" && echo s > "$T/sdk/python/x" && git -C "$T" add sdk && git -C "$T" -c user.email=t@t -c user.name=t commit -q -m sdk
+sha=$(git -C "$T" rev-parse --short=12 HEAD)
+echo changed > "$T/sdk/python/x"
+[[ "$(image_tag svc sdk/python)" == "$sha-dirty-"* && "$(image_tag svc)" == "$sha" ]]; check "tag: SDK changes dirty SDK users only" 0 $?
+git -C "$T" checkout -q -- sdk
 has "dry run: pushes to the checkers repo" "docker push 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-backend:" "$out"
 [[ "$out" != *":latest"* ]]; check "dry run: never tags latest" 0 $?
 out=$(DRY_RUN=1 "$DIR/build-push.sh" --no-push matchmaker-frontend 2>&1)
 [[ "$out" != *"docker push"* ]]; check "--no-push skips the push" 0 $?
 out=$(DRY_RUN=1 "$DIR/build-push.sh" 2>&1)
 check "default: the four acceptance-test services" 4 "$(grep -c '^+ docker build' <<< "$out")"
+out=$(DRY_RUN=1 "$DIR/build-push.sh" --no-push matchmaker-backend 2>&1)
+[[ "$out" != *"build-context"* ]]; check "matchmaker-backend builds without the SDK" 0 $?
 
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

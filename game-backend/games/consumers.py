@@ -1,228 +1,220 @@
 """
-WebSocket consumer for checkers game. Supports multiple rooms; room_id from query string.
-First user to join a room is black, second is red. Sends "identify" with user_id to report to matchmaker.
+Checkers over WebSocket, matchmaker v2 (docs/matchmaker-spec.md §6, §9).
+
+Connect: /ws/checkers/?ticket=…&session_id=…  The ticket (from the launcher) is validated with the matchmaker and
+decides who you are and whether you play or watch; the browser never sends its own identity.
+First seated player is black, second red; the game starts (roster locks) when the second player joins.
+Client messages: {"type": "move", "from": [r, c], "to": [r, c]}, {"type": "rematch"}, {"type": "rematch_accept"}.
+Server messages: {"type": "state", …}, {"type": "error", "message"}, {"type": "redirect", "url"} (rematch).
 """
-import json
+import logging
 from urllib.parse import parse_qs
 
+from asgiref.sync import async_to_sync, sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
-from django.conf import settings
+from channels.layers import get_channel_layer
 
-from .checkers import (
-    apply_move,
-    board_to_state,
-    check_winner,
-    get_all_moves,
-    initial_board,
-)
-from .room_registry import add_player_to_room, remove_player_from_room, unregister_room
+from nexin_game import MatchmakerError, SeatError
 
-CHECKERS_GROUP_PREFIX = "checkers_game_"
+from . import nexin
+from .checkers import apply_move, board_to_state, game_result, get_all_moves, get_valid_jumps
 
-# room_id -> game state dict
-_game_states: dict[str, dict] = {}
+log = logging.getLogger(__name__)
+COLORS = ("black", "red")
+
+# session_id -> {channel_name: Seat}: who is connected, so rematch tickets reach the right sockets.
+_channels: dict[str, dict] = {}
 
 
-def _get_room_group(room_id: str) -> str:
-    return f"{CHECKERS_GROUP_PREFIX}{room_id}"
+def _group(session_id: str) -> str:
+    return f"checkers_{session_id}"
 
 
-def _get_state(room_id: str) -> dict:
-    global _game_states
-    if room_id not in _game_states:
-        from .checkers import initial_board
-        _game_states[room_id] = {
-            "board": initial_board(),
-            "current_turn": "black",
-            "black_channel": None,
-            "red_channel": None,
-            "black_user_id": None,
-            "red_user_id": None,
-            "winner": None,
-            "must_continue": None,
-        }
-    return _game_states[room_id]
+def _offthread(fn, *args, **kwargs):
+    # Matchmaker HTTP calls run off Django's shared sync thread: during a rematch the matchmaker calls back into
+    # this server (/internal/sessions), which needs that thread.
+    return sync_to_async(fn, thread_sensitive=False)(*args, **kwargs)
 
 
-def _get_capacity() -> int:
+def broadcast_sync(session_id: str) -> None:
+    """From non-async code (heartbeat thread): push fresh state to everyone in the session."""
     try:
-        import json as _json
-        cfg = getattr(settings, "ROOM_CONFIG_JSON", "{}")
-        if isinstance(cfg, str):
-            cfg = _json.loads(cfg)
-        return int(cfg.get("capacity_per_room", 2))
-    except (TypeError, ValueError, KeyError):
-        return 2
+        async_to_sync(get_channel_layer().group_send)(_group(session_id), {"type": "checkers_state"})
+    except Exception as e:  # best effort
+        log.info("broadcast for %s failed: %s", session_id, e)
 
 
 class CheckersConsumer(AsyncJsonWebsocketConsumer):
-    """Checkers game; supports multiple rooms via room_id query param. Default room_id is 'default'."""
+    seat = None
 
-    def _room_id(self) -> str:
+    def _query(self, key: str) -> str:
         qs = self.scope.get("query_string") or b""
-        if isinstance(qs, bytes):
-            qs = qs.decode("utf-8")
-        params = parse_qs(qs)
-        room_ids = params.get("room_id") or [""]
-        return room_ids[0].strip() or "default"
+        return (parse_qs(qs.decode() if isinstance(qs, bytes) else qs).get(key) or [""])[0].strip()
 
     async def connect(self):
-        room_id = self._room_id()
-        self._room_id_val = room_id
-        group = _get_room_group(room_id)
-        await self.channel_layer.group_add(group, self.channel_name)
         await self.accept()
-        state = _get_state(room_id)
-        capacity = _get_capacity()
-        add_player_to_room(room_id, None, capacity)  # ensure room exists; user_id added on identify
-        if state["black_channel"] is None:
-            state["black_channel"] = self.channel_name
-        elif state["red_channel"] is None:
-            state["red_channel"] = self.channel_name
-        await self._send_state_to_self()
+        gs = nexin.get()
+        try:
+            self.seat = await _offthread(gs.join, self._query("ticket"), self._query("session_id") or None)
+        except SeatError as e:
+            await self.send_json({"type": "error", "message": str(e)})
+            await self.close(code=4001)
+            return
+        except MatchmakerError:
+            await self.send_json({"type": "error", "message": "The matchmaker isn't reachable. Try again."})
+            await self.close(code=4002)
+            return
+        sid = self.seat.session_id
+        _channels.setdefault(sid, {})[self.channel_name] = self.seat
+        await self.channel_layer.group_add(_group(sid), self.channel_name)
+        session = gs.get(sid)
+        if self.seat.role == "player" and len(session.roster) == 2 and session.state == "waiting":
+            gs.lock_roster(sid)
+            gs.mark_started(sid)
+        await self._broadcast()
 
-    async def disconnect(self, close_code):
-        room_id = getattr(self, "_room_id_val", "default")
-        state = _get_state(room_id)
-        my_user_id = None
-        if state.get("black_channel") == self.channel_name:
-            state["black_channel"] = None
-            my_user_id = state.get("black_user_id")
-            state["black_user_id"] = None
-        elif state.get("red_channel") == self.channel_name:
-            state["red_channel"] = None
-            my_user_id = state.get("red_user_id")
-            state["red_user_id"] = None
-        remove_player_from_room(room_id, my_user_id)
-        if state.get("black_channel") is None and state.get("red_channel") is None:
-            unregister_room(room_id)
-        group = _get_room_group(room_id)
-        await self.channel_layer.group_discard(group, self.channel_name)
-        await self.channel_layer.group_send(
-            group,
-            {"type": "checkers_state", "state": self._build_state_for_channel(room_id, None)},
-        )
+    async def disconnect(self, code):
+        if not self.seat:
+            return
+        gs = nexin.get()
+        sid = self.seat.session_id
+        _channels.get(sid, {}).pop(self.channel_name, None)
+        await self.channel_layer.group_discard(_group(sid), self.channel_name)
+        gs.disconnect(self.seat)
+        session = gs.get(sid)
+        # Checkers: a session nobody is playing before it started ends at once (the first player left).
+        if session and session.state == "waiting" and not session.connected_players():
+            await _offthread(gs.complete, sid, "game abandoned")
+        await self._broadcast()
 
-    def _build_state_for_channel(self, room_id: str, channel_name: str | None):
-        state = _get_state(room_id)
-        board = state["board"]
-        current_turn = state["current_turn"]
-        black_channel = state["black_channel"]
-        red_channel = state["red_channel"]
-        winner = state.get("winner") or check_winner(board)
-        if winner:
-            state["winner"] = winner
+    async def receive_json(self, content, **kwargs):
+        if not self.seat or self.seat.role != "player":
+            return  # watchers are read-only
+        gs = nexin.get()
+        gs.touch(self.seat)
+        kind = content.get("type")
+        if kind == "move":
+            await self._move(content)
+        elif kind == "rematch":
+            await self._rematch()
+        elif kind == "rematch_accept":
+            await self._rematch_accept()
 
-        my_color = None
-        if channel_name == black_channel:
-            my_color = "black"
-        elif channel_name == red_channel:
-            my_color = "red"
+    # ------------------------------------------------------------------------------------ game
+    def _color(self, session) -> str | None:
+        if self.seat and self.seat.role == "player" and self.seat.identity_id in session.roster:
+            i = session.roster.index(self.seat.identity_id)
+            return COLORS[i] if i < 2 else None
+        return None
 
-        valid_moves = []
-        must_continue = state.get("must_continue")
-        if my_color and my_color == current_turn and not winner:
-            for fr, fc, tr, tc, _ in get_all_moves(board, my_color):
-                if must_continue and (fr, fc) != tuple(must_continue):
-                    continue
-                valid_moves.append({"from": [fr, fc], "to": [tr, tc]})
+    async def _move(self, content):
+        gs = nexin.get()
+        session = gs.get(self.seat.session_id)
+        st = session.data
+        if session.state != "in_progress" or st.get("result"):
+            return
+        color = self._color(session)
+        if color != st["current_turn"]:
+            return
+        try:
+            fr, fc = (int(v) for v in content.get("from"))
+            tr, tc = (int(v) for v in content.get("to"))
+        except (TypeError, ValueError):
+            return
+        if st.get("must_continue") and (fr, fc) != tuple(st["must_continue"]):
+            return
+        if not any(tuple(m[:4]) == (fr, fc, tr, tc) for m in get_all_moves(st["board"], color)):
+            return
+        st["board"], jumped = apply_move(st["board"], fr, fc, tr, tc)
+        st["must_continue"] = (tr, tc) if jumped and get_valid_jumps(st["board"], tr, tc) else None
+        if not st["must_continue"]:
+            st["current_turn"] = "red" if color == "black" else "black"
+        result = game_result(st["board"], st["current_turn"])
+        if result:
+            outcome, winner = result
+            if outcome == "won":
+                name = session.names.get(session.roster[COLORS.index(winner)], winner)
+                reason = f"{name} won"
+            else:
+                reason = "stalemate"
+            st["result"] = {"reason": reason, "winner": winner}
+            await _offthread(gs.complete, session.session_id, reason)
+        await self._broadcast()
 
-        return {
-            "board": board_to_state(board),
-            "currentTurn": current_turn,
-            "myColor": my_color,
-            "winner": winner,
-            "validMoves": valid_moves,
-            "mustContinue": state.get("must_continue"),
-        }
+    # --------------------------------------------------------------------------------- rematch
+    async def _rematch(self):
+        gs = nexin.get()
+        session = gs.get(self.seat.session_id)
+        if session.state != "complete" or session.data.get("rematch"):
+            return
+        try:
+            offer = await _offthread(gs.propose_rematch, session.session_id, self.seat,
+                                     watchers_allowed=session.watchers_allowed)
+        except MatchmakerError as e:
+            await self.send_json({"type": "error", "message": e.detail or "Rematch isn't possible right now."})
+            return
+        session.data["rematch"] = {"offer_id": offer["offer_id"], "from_id": self.seat.identity_id,
+                                   "from": self.seat.name, "expires_at": offer["expires_at"]}
+        await self._broadcast()
 
-    async def _send_state_to_self(self):
-        room_id = getattr(self, "_room_id_val", "default")
-        state = self._build_state_for_channel(room_id, self.channel_name)
-        await self.send(text_data=json.dumps({"type": "state", **state}))
+    async def _rematch_accept(self):
+        gs = nexin.get()
+        session = gs.get(self.seat.session_id)
+        offer = session.data.get("rematch")
+        if not offer or offer["from_id"] == self.seat.identity_id:
+            return
+        try:
+            result = await _offthread(gs.accept_rematch, offer["offer_id"], self.seat)
+        except MatchmakerError as e:
+            session.data["rematch"] = None
+            await self.send_json({"type": "error", "message": e.detail or "The rematch offer expired."})
+            await self._broadcast()
+            return
+        if result.get("waiting"):
+            return
+        watchers = [ch for ch, seat in _channels.get(session.session_id, {}).items() if seat.role == "watcher"]
+        await self.channel_layer.group_send(_group(session.session_id), {
+            "type": "checkers_rematch", "tickets": result.get("tickets") or {},
+            "watcher_urls": result.get("watcher_urls") or [], "watcher_channels": watchers})
+
+    async def checkers_rematch(self, event):
+        url = None
+        if self.seat.role == "player":
+            url = event["tickets"].get(self.seat.identity_id)
+        elif self.channel_name in event["watcher_channels"]:
+            i = event["watcher_channels"].index(self.channel_name)
+            url = event["watcher_urls"][i] if i < len(event["watcher_urls"]) else None
+        if url:
+            await self.send_json({"type": "redirect", "url": url})
+
+    # ----------------------------------------------------------------------------------- state
+    async def _broadcast(self):
+        await self.channel_layer.group_send(_group(self.seat.session_id), {"type": "checkers_state"})
 
     async def checkers_state(self, event):
-        room_id = getattr(self, "_room_id_val", "default")
-        full = self._build_state_for_channel(room_id, self.channel_name)
-        await self.send(text_data=json.dumps({"type": "state", **full}))
+        session = nexin.get().get(self.seat.session_id) if self.seat else None
+        if session:
+            await self.send_json(self.view(session))
 
-    async def receive_json(self, content):
-        msg_type = content.get("type")
-        room_id = getattr(self, "_room_id_val", "default")
-        if msg_type == "identify":
-            user_id = content.get("user_id")
-            if user_id:
-                state = _get_state(room_id)
-                if state.get("black_channel") == self.channel_name:
-                    state["black_user_id"] = str(user_id)
-                elif state.get("red_channel") == self.channel_name:
-                    state["red_user_id"] = str(user_id)
-                add_player_to_room(room_id, str(user_id), _get_capacity())
-        elif msg_type == "move":
-            await self._handle_move(content, room_id)
-        elif msg_type == "reset":
-            await self._handle_reset(room_id)
-
-    async def _handle_move(self, content, room_id: str):
-        state = _get_state(room_id)
-        if state.get("winner"):
-            return
-        from_pos = content.get("from")
-        to_pos = content.get("to")
-        if not from_pos or not to_pos or len(from_pos) != 2 or len(to_pos) != 2:
-            return
-        from_row, from_col = int(from_pos[0]), int(from_pos[1])
-        to_row, to_col = int(to_pos[0]), int(to_pos[1])
-
-        my_color = None
-        if self.channel_name == state.get("black_channel"):
-            my_color = "black"
-        elif self.channel_name == state.get("red_channel"):
-            my_color = "red"
-        if not my_color or my_color != state["current_turn"]:
-            return
-
-        must_continue = state.get("must_continue")
-        if must_continue:
-            mr, mc = must_continue
-            if from_row != mr or from_col != mc:
-                return
-
-        moves = get_all_moves(state["board"], my_color)
-        valid = any(
-            m[0] == from_row and m[1] == from_col and m[2] == to_row and m[3] == to_col
-            for m in moves
-        )
-        if not valid:
-            return
-
-        state["board"], jump = apply_move(
-            state["board"], from_row, from_col, to_row, to_col
-        )
-        state["must_continue"] = None
-        if jump:
-            from .checkers import get_valid_jumps
-            more_jumps = get_valid_jumps(state["board"], to_row, to_col)
-            if more_jumps:
-                state["must_continue"] = (to_row, to_col)
-        if not state.get("must_continue"):
-            state["current_turn"] = "red" if state["current_turn"] == "black" else "black"
-        state["winner"] = check_winner(state["board"])
-
-        group = _get_room_group(room_id)
-        await self.channel_layer.group_send(
-            group,
-            {"type": "checkers_state", "state": self._build_state_for_channel(room_id, None)},
-        )
-
-    async def _handle_reset(self, room_id: str):
-        state = _get_state(room_id)
-        state["board"] = initial_board()
-        state["current_turn"] = "black"
-        state["winner"] = None
-        state["must_continue"] = None
-        group = _get_room_group(room_id)
-        await self.channel_layer.group_send(
-            group,
-            {"type": "checkers_state", "state": self._build_state_for_channel(room_id, None)},
-        )
+    def view(self, session) -> dict:
+        st = session.data
+        color = self._color(session)
+        valid = []
+        if color and color == st["current_turn"] and session.state == "in_progress" and not st.get("result"):
+            for fr, fc, tr, tc, _ in get_all_moves(st["board"], color):
+                if st.get("must_continue") and (fr, fc) != tuple(st["must_continue"]):
+                    continue
+                valid.append({"from": [fr, fc], "to": [tr, tc]})
+        players = {c: session.names.get(session.roster[i]) if i < len(session.roster) else None
+                   for i, c in enumerate(COLORS)}
+        rematch = st.get("rematch")
+        return {
+            "type": "state", "role": self.seat.role, "me": self.seat.name, "myColor": color, "players": players,
+            "state": session.state, "board": board_to_state(st["board"]), "currentTurn": st["current_turn"],
+            "mustContinue": st.get("must_continue"), "validMoves": valid,
+            "result": st.get("result") or ({"reason": session.complete_reason, "winner": None}
+                                           if session.state == "complete" else None),
+            "rematch": {"from": rematch["from"], "mine": rematch["from_id"] == self.seat.identity_id,
+                        "expiresAt": rematch["expires_at"]} if rematch else None,
+            "watchers": sum(1 for s in _channels.get(session.session_id, {}).values() if s.role == "watcher"),
+        }

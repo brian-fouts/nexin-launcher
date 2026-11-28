@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Typecheck, build and unit-test a frontend in Node 22 (the Mac's Node is too old for vitest).
+# Usage: scripts/test-frontend.sh <game-frontend|matchmaker-frontend>
+# node_modules live in a Docker volume per frontend, so the host's node_modules are never touched.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+svc=${1:?frontend}
+docker run --rm -v "$ROOT/$svc:/app" -v "nexin-nm-$svc:/app/node_modules" -w /app node:22-alpine \
+  sh -c 'npm install --no-audit --no-fund --loglevel=error && npx tsc -b && npx vitest run && npx vite build --outDir /tmp/dist > /dev/null && echo BUILD OK'

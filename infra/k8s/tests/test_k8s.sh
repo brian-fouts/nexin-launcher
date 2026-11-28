@@ -30,10 +30,12 @@ check "backends single replica, replaced not rolled" "1 Recreate|1 Recreate" \
   "$(q '[.[] | select(.kind == "Deployment" and (.metadata.name | test("backend$"))) | "\(.spec.replicas) \(.spec.strategy.type)"] | join("|")')"
 check "backend probes send Host: localhost (ALLOWED_HOSTS)" "" \
   "$(q "$PODS | select(.name | test(\"backend$\")) | .spec.containers[0] | (.readinessProbe, .livenessProbe) | select(.httpGet.httpHeaders[0].value != \"localhost\") | .httpGet.path")"
-check "game-backend registers before it starts" "migrate register" \
+check "game-backend: only migrate runs before it starts (it registers itself)" "migrate" \
   "$(q "$PODS | select(.name == \"game-backend\") | [.spec.initContainers[].name] | join(\" \")")"
-check "game-backend /app/data is writable (emptyDir)" "emptyDir" \
-  "$(q "$PODS | select(.name == \"game-backend\") | .spec.volumes[] | select(.name == \"data\") | keys | map(select(. != \"name\")) | .[0]")"
+check "game-backend CONTROL_URL is in-cluster" "http://game-backend.checkers:8001/internal/" \
+  "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.CONTROL_URL')"
+check "no Ingress routes /internal (control API stays in-cluster)" "" \
+  "$(q '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.path | startswith("/internal")) | .path')"
 for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "game.loki-console.com game-backend game-frontend"; do
   read -r host be fe <<< "$h"
   check "ingress $host: /api /ws -> $be, / -> $fe" "/api=$be /ws=$be /=$fe" \

@@ -16,9 +16,7 @@ configMapGenerator:
       - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
       - GAME_FRONTEND_URL=https://game.loki-console.com
       - SERVER_NAME=Checkers
-      - SERVER_DESCRIPTION=Two-player checkers
-      - SERVER_PORT=8001
-      - 'ROOM_CONFIG={"max_rooms": 10, "capacity_per_room": 2}'
+      - CONTROL_URL=http://game-backend.checkers:8001/internal/
 images:
   - name: game-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-backend

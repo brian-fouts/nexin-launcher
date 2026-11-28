@@ -40,31 +40,8 @@ export interface HealthResponse {
   service: string
 }
 
-export interface LoginResponse {
-  user_id: string
-  username: string
-  app_id: string
-}
-
 export const gameApi = {
   health(): Promise<HealthResponse> {
     return request<HealthResponse>(`${API_V1}/health/`)
-  },
-
-  login(ticket: string, serverId?: string): Promise<LoginResponse> {
-    const body: { ticket: string; server_id?: string } = { ticket }
-    if (serverId) body.server_id = serverId
-    return request<LoginResponse>(`${API_V1}/login/`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    })
-  },
-
-  /** Report that the current user is still online on this server. Call every ~10s while on the game page. */
-  heartbeat(userId: string, serverId: string): Promise<void> {
-    return request<void>(`${API_V1}/heartbeat/`, {
-      method: 'POST',
-      body: JSON.stringify({ user_id: userId, server_id: serverId }),
-    })
   },
 }

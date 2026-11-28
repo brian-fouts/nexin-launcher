@@ -15,6 +15,9 @@ REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
 REGION="${AWS_REGION:-us-east-1}"
 PLATFORM=linux/arm64
 DEFAULT_SERVICES=(matchmaker-backend matchmaker-frontend game-backend game-frontend)
+SDK_SERVICES=" game-backend tower-defense-backend "  # images that COPY --from=sdk (sdk/python)
+
+uses_sdk() { [[ "$SDK_SERVICES" == *" $1 "* ]]; }
 
 repo_for() {
   case "$1" in
@@ -25,15 +28,15 @@ repo_for() {
   esac
 }
 
-image_tag() { # service dir (relative to ROOT)
-  local dir=$1 sha changes
+image_tag() { # service dir(s) (relative to ROOT)
+  local dir=("$@") sha changes
   sha=$(git -C "$ROOT" rev-parse --short=12 HEAD)
-  changes=$(git -C "$ROOT" status --porcelain --untracked-files=all -- "$dir")
+  changes=$(git -C "$ROOT" status --porcelain --untracked-files=all -- "${dir[@]}")
   if [[ -z "$changes" ]]; then
     echo "$sha"
   else
-    { git -C "$ROOT" diff HEAD -- "$dir"
-      git -C "$ROOT" ls-files --others --exclude-standard -z -- "$dir" | sort -z | while IFS= read -r -d '' f; do
+    { git -C "$ROOT" diff HEAD -- "${dir[@]}"
+      git -C "$ROOT" ls-files --others --exclude-standard -z -- "${dir[@]}" | sort -z | while IFS= read -r -d '' f; do
         echo "== $f"; cat "$ROOT/$f"; done
     } | shasum -a 256 | cut -c1-8 | sed "s/^/$sha-dirty-/"
   fi
@@ -52,9 +55,15 @@ main() {
       docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
   fi
   for s in "${services[@]}"; do
-    repo=$(repo_for "$s"); tag=$(image_tag "$s")
+    repo=$(repo_for "$s")
+    if uses_sdk "$s"; then tag=$(image_tag "$s" sdk/python); else tag=$(image_tag "$s"); fi
     echo "== $s -> $REGISTRY/$repo:$tag"
-    run docker build --platform "$PLATFORM" -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
+    if uses_sdk "$s"; then
+      run docker buildx build --load --platform "$PLATFORM" --build-context "sdk=$ROOT/sdk/python" \
+        -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
+    else
+      run docker build --platform "$PLATFORM" -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
+    fi
     if (( push )); then run docker push "$REGISTRY/$repo:$tag"; fi
     echo "$s $REGISTRY/$repo:$tag" >> "${TAGS_FILE:-/dev/null}"
   done

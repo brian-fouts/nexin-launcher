@@ -108,43 +108,12 @@ CORS_ALLOWED_ORIGINS = os.environ.get(
     "http://localhost:5173,http://127.0.0.1:5173,http://matchmaker-frontend:5173",
 ).split(",")
 
-# Backend service URL for one-time-token validation and matchmaker registration.
+# Matchmaker (docs/matchmaker-spec.md): in-cluster URL and this game's app credentials (provisioned by deployment).
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://matchmaker-backend:8000").rstrip("/")
-
-# Matchmaker app credentials: used to obtain app JWT and register this game server.
 MATCHMAKING_APP_ID = os.environ.get("MATCHMAKING_APP_ID", "")
 MATCHMAKING_SECRET = os.environ.get("MATCHMAKING_SECRET", "")
-
-# Server registration (sent to backend when registering with matchmaker).
-# When the game registers with the matchmaker it is assigned a UUID server_id; that value
-# is read from MATCHMAKER_SERVER_ID (env) or from the file written by register_with_matchmaker.
-MATCHMAKER_SERVER_ID_FILE = os.environ.get(
-    "MATCHMAKER_SERVER_ID_FILE",
-    str(BASE_DIR / "data" / "matchmaker_server_id.txt"),
-)
-
-
-def _get_matchmaker_server_id() -> str:
-    env_id = os.environ.get("MATCHMAKER_SERVER_ID", "").strip()
-    if env_id:
-        return env_id
-    path = Path(MATCHMAKER_SERVER_ID_FILE)
-    if path.exists():
-        try:
-            return path.read_text().strip()
-        except OSError:
-            pass
-    return ""
-
-
-MATCHMAKER_SERVER_ID = _get_matchmaker_server_id()
-SERVER_NAME = os.environ.get("SERVER_NAME", "Game Server")
-SERVER_DESCRIPTION = os.environ.get("SERVER_DESCRIPTION", "")
-# JSON-encoded key-value pairs for game modes, e.g. '{"mode": "deathmatch"}'.
-SERVER_GAME_MODES_JSON = os.environ.get("SERVER_GAME_MODES", "{}")
-# Room config for multi-room support: max_rooms (int), capacity_per_room (int). Default checkers: 10 rooms, 2 players each.
-ROOM_CONFIG_JSON = os.environ.get("ROOM_CONFIG", '{"max_rooms": 10, "capacity_per_room": 2}')
-# Port this game server is running on (e.g. 8001).
-SERVER_PORT = os.environ.get("SERVER_PORT", "8001")
-# URL of the game frontend (client) for this server; used for Join links. No default.
-GAME_FRONTEND_URL = os.environ.get("GAME_FRONTEND_URL", "").rstrip("/")
+SERVER_NAME = os.environ.get("SERVER_NAME", "Checkers")
+# Public URL players are sent to (must be https://<host>.loki-console.com).
+GAME_FRONTEND_URL = os.environ.get("GAME_FRONTEND_URL", "https://game.loki-console.com").rstrip("/")
+# Internal URL the matchmaker calls to create sessions (in-cluster Service; never public).
+CONTROL_URL = os.environ.get("CONTROL_URL", "http://game-backend.checkers:8001/internal/")

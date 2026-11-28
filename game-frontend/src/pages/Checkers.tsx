@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { gameApi } from '../api/client'
-import { useAuth } from '../context/AuthContext'
+import {
+  LAUNCHER_URL,
+  canMove as canMoveIn,
+  isSafeRedirect,
+  parseMessage,
+  rematchButton,
+  statusText,
+  websocketUrl,
+  type GameView,
+} from '../game/protocol'
 
 const BOARD_SIZE = 8
 const CELL_SIZE = 60
@@ -15,37 +23,10 @@ const BLACK = 1
 const BLACK_KING = 3
 const RED_KING = 4
 
-function getWebSocketUrl(roomId: string | null): string {
-  const base = (() => {
-    const apiUrl = (import.meta.env.VITE_GAME_API_URL ?? '').trim()
-    if (apiUrl.startsWith('http://')) {
-      return apiUrl.replace('http://', 'ws://').replace(/\/$/, '') + '/ws/checkers/'
-    }
-    if (apiUrl.startsWith('https://')) {
-      return apiUrl.replace('https://', 'wss://').replace(/\/$/, '') + '/ws/checkers/'
-    }
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${proto}//${window.location.host}/ws/checkers/`
-  })()
-  if (roomId && roomId.trim()) {
-    const sep = base.includes('?') ? '&' : '?'
-    return `${base}${sep}room_id=${encodeURIComponent(roomId.trim())}`
-  }
-  return base
-}
-
-interface GameState {
-  board: number[][]
-  currentTurn: string
-  myColor: string | null
-  winner: string | null
-  validMoves: { from: number[]; to: number[] }[]
-  mustContinue?: number[] | null
-}
+type GameState = GameView
 
 export default function Checkers() {
   const [searchParams] = useSearchParams()
-  const { user, setUser } = useAuth()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const [state, setState] = useState<GameState | null>(null)
@@ -58,78 +39,33 @@ export default function Checkers() {
     offsetY: number
   } | null>(null)
   const mouseDownRef = useRef<{ from: [number, number]; piece: number; x: number; y: number } | null>(null)
-  const loginAttemptedRef = useRef(false)
+  const [error, setError] = useState<string | null>(null)
 
-  // Validate ticket and report to matchmaker when joining via matchmaker link
-  useEffect(() => {
-    const ticket = searchParams.get('ticket')
-    const serverId = searchParams.get('server_id') ?? undefined
-    const roomId = searchParams.get('room_id') ?? undefined
-    if (!ticket || loginAttemptedRef.current) return
-    loginAttemptedRef.current = true
-    gameApi
-      .login(ticket, serverId)
-      .then((data) => {
-        setUser(serverId ? { ...data, server_id: serverId, room_id: roomId } : { ...data, room_id: roomId })
-      })
-      .catch(() => {
-        // Ignore; user can still play checkers without matchmaker presence
-      })
-  }, [searchParams, setUser])
-
-  const roomId = searchParams.get('room_id') ?? user?.room_id ?? undefined
+  const url = websocketUrl(window.location, searchParams, import.meta.env.VITE_GAME_API_URL ?? '')
 
   const connect = useCallback(() => {
-    const url = getWebSocketUrl(roomId ?? null)
-    if (import.meta.env.DEV) {
-      console.log('[Checkers] Connecting to WebSocket:', url)
-    }
+    if (!url) return
+    setStatus('connecting')
     const ws = new WebSocket(url)
     wsRef.current = ws
-
     ws.onopen = () => setStatus('connected')
-    ws.onclose = (e) => {
-      if (import.meta.env.DEV && e.code !== 1000) {
-        console.warn('[Checkers] WebSocket closed:', e.code, e.reason || 'No reason')
-      }
-      setStatus('disconnected')
-    }
-    ws.onerror = () => {
-      if (import.meta.env.DEV) {
-        console.error('[Checkers] WebSocket error connecting to:', url)
-      }
-      setStatus('disconnected')
-    }
-
+    ws.onclose = () => setStatus('disconnected')
+    ws.onerror = () => setStatus('disconnected')
     ws.onmessage = (e) => {
-      try {
-        const msg = JSON.parse(e.data)
-        if (msg.type === 'state') {
-          const mc = msg.mustContinue ?? null
-          setState({
-            board: msg.board,
-            currentTurn: msg.currentTurn,
-            myColor: msg.myColor ?? null,
-            winner: msg.winner ?? null,
-            validMoves: msg.validMoves ?? [],
-            mustContinue: mc,
-          })
-          setSelected(mc && Array.isArray(mc) && mc.length >= 2 ? [mc[0], mc[1]] : null)
-        }
-      } catch {
-        // ignore
+      const msg = parseMessage(e.data)
+      if (!msg) return
+      if (msg.type === 'error') {
+        setError(msg.message)
+      } else if (msg.type === 'redirect') {
+        if (isSafeRedirect(msg.url)) window.location.assign(msg.url)
+      } else if (msg.type === 'state') {
+        const mc = msg.mustContinue ?? null
+        setError(null)
+        setState(msg)
+        setSelected(mc && Array.isArray(mc) && mc.length >= 2 ? [mc[0], mc[1]] : null)
       }
     }
-
-  }, [roomId ?? null])
-
-  // Send identify with user_id once connected and we have user (for matchmaker room status)
-  useEffect(() => {
-    const ws = wsRef.current
-    if (ws?.readyState === WebSocket.OPEN && user?.user_id) {
-      ws.send(JSON.stringify({ type: 'identify', user_id: user.user_id }))
-    }
-  }, [status, user?.user_id])
+  }, [url])
 
   useEffect(() => {
     connect()
@@ -144,10 +80,8 @@ export default function Checkers() {
     )
   }, [])
 
-  const sendReset = useCallback(() => {
-    wsRef.current?.send(JSON.stringify({ type: 'reset' }))
-    setSelected(null)
-    setDragState(null)
+  const send = useCallback((type: 'rematch' | 'rematch_accept') => {
+    wsRef.current?.send(JSON.stringify({ type }))
   }, [])
 
   const getCanvasCoords = useCallback((e: { clientX: number; clientY: number }) => {
@@ -163,7 +97,8 @@ export default function Checkers() {
     }
   }, [])
 
-  const canMove = state?.myColor && state.currentTurn === state.myColor && !state.winner
+  const canMove = !!state && canMoveIn(state)
+  const rematch = state ? rematchButton(state) : null
 
   const tryMove = useCallback(
     (from: [number, number], toRow: number, toCol: number) => {
@@ -434,19 +369,27 @@ export default function Checkers() {
       }}
     >
       <h1 style={{ marginTop: 0, fontWeight: 700, letterSpacing: '-0.02em' }}>Checkers</h1>
-      <p style={{ color: 'var(--text-muted)', marginBottom: '1rem', fontSize: '0.9375rem' }}>
-        First player to join is <strong>black</strong> and moves first. Open in two browser tabs to play.
+      <p style={{ marginBottom: '1rem', fontSize: '0.9375rem' }}>
+        <a href={LAUNCHER_URL}>← Back to games</a>
       </p>
 
-      {status === 'connecting' && (
+      {!url && (
+        <p>
+          Start or join a game from the <a href={LAUNCHER_URL}>game launcher</a>.
+        </p>
+      )}
+      {error && (
+        <p>
+          <span className="badge badge-error">{error}</span>
+        </p>
+      )}
+      {url && !error && status === 'connecting' && (
         <p style={{ color: 'var(--text-muted)' }}>Connecting…</p>
       )}
-      {status === 'disconnected' && (
+      {url && !error && status === 'disconnected' && (
         <p>
           <span className="badge badge-error">Disconnected</span>{' '}
-          <button type="button" onClick={connect}>
-            Reconnect
-          </button>
+          <a href={LAUNCHER_URL}>Back to games</a> to resume.
         </p>
       )}
 
@@ -461,41 +404,30 @@ export default function Checkers() {
               flexWrap: 'wrap',
             }}
           >
-            {state.myColor && (
-              <span style={{ color: 'var(--text-muted)', fontSize: '0.9375rem' }}>
-                You are <strong style={{ color: state.myColor === 'black' ? '#2d2d2d' : '#b91c1c' }}>{state.myColor}</strong>
-              </span>
-            )}
-            {state.winner ? (
-              <span
-                className="badge badge-ok"
-                style={{ boxShadow: '0 2px 8px rgba(34,197,94,0.3)', fontWeight: 600 }}
-              >
-                {state.winner === state.myColor ? 'You win!' : `${state.winner} wins!`}
-              </span>
-            ) : canMove ? (
-              <span
-                className="badge badge-ok"
-                style={{ boxShadow: '0 2px 8px rgba(34,197,94,0.25)', fontWeight: 500 }}
-              >
-                {state.mustContinue ? 'Continue jumping!' : 'Your turn'}
-              </span>
-            ) : state.myColor ? (
-              <span style={{ color: 'var(--text-muted)', fontSize: '0.9375rem' }}>Waiting for opponent…</span>
-            ) : (
-              <span style={{ color: 'var(--text-muted)', fontSize: '0.9375rem' }}>Spectating (2 players already in game)</span>
-            )}
-            <button
-              type="button"
-              onClick={sendReset}
-              style={{
-                marginLeft: 'auto',
-                fontWeight: 600,
-                boxShadow: '0 2px 8px rgba(99,102,241,0.35)',
-              }}
+            <span style={{ fontSize: '0.9375rem' }}>
+              <strong style={{ color: '#2d2d2d' }}>{state.players.black ?? '…'}</strong> (black) vs{' '}
+              <strong style={{ color: '#b91c1c' }}>{state.players.red ?? '…'}</strong> (red)
+              {state.watchers > 0 && <span style={{ color: 'var(--text-muted)' }}> · {state.watchers} watching</span>}
+            </span>
+            <span
+              className={state.result || canMove ? 'badge badge-ok' : undefined}
+              style={{ fontWeight: 600, color: state.result || canMove ? undefined : 'var(--text-muted)' }}
             >
-              New Game
-            </button>
+              {statusText(state)}
+            </span>
+            {rematch === 'propose' && (
+              <button type="button" onClick={() => send('rematch')} style={{ marginLeft: 'auto', fontWeight: 600 }}>
+                Rematch
+              </button>
+            )}
+            {rematch === 'waiting' && (
+              <span style={{ marginLeft: 'auto', color: 'var(--text-muted)' }}>Rematch offered…</span>
+            )}
+            {rematch === 'accept' && (
+              <button type="button" onClick={() => send('rematch_accept')} style={{ marginLeft: 'auto', fontWeight: 600 }}>
+                Accept rematch from {state.rematch?.from}
+              </button>
+            )}
           </div>
 
           <div
