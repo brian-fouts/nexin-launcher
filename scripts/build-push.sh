@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Build linux/arm64 images (the cluster is all arm64) and push them to ECR, tagged with the git SHA.
+#
+# Usage: scripts/build-push.sh [--no-push] [service...]
+#   services: matchmaker-backend matchmaker-frontend game-backend game-frontend (default: these four)
+#             also discord-bot tower-defense-backend tower-defense-frontend
+#   AWS_PROFILE: a profile that can push to loadstone-gaming/* (IAM user loadstone-gaming-deploy). Default: default.
+#   DRY_RUN=1: print the commands instead of running them.
+#
+# Tag: <12-char git SHA>, or <SHA>-dirty-<8-char hash of the uncommitted changes in that service's folder>, so the
+# same tag never names two different builds. Manifests reference these tags, never :latest.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
+REGION="${AWS_REGION:-us-east-1}"
+PLATFORM=linux/arm64
+DEFAULT_SERVICES=(matchmaker-backend matchmaker-frontend game-backend game-frontend)
+
+repo_for() {
+  case "$1" in
+    matchmaker-backend | matchmaker-frontend | discord-bot | tower-defense-backend | tower-defense-frontend) echo "loadstone-gaming/$1" ;;
+    game-backend) echo "loadstone-gaming/checkers-backend" ;;
+    game-frontend) echo "loadstone-gaming/checkers-frontend" ;;
+    *) echo "unknown service: $1" >&2; return 1 ;;
+  esac
+}
+
+image_tag() { # service dir (relative to ROOT)
+  local dir=$1 sha changes
+  sha=$(git -C "$ROOT" rev-parse --short=12 HEAD)
+  changes=$(git -C "$ROOT" status --porcelain --untracked-files=all -- "$dir")
+  if [[ -z "$changes" ]]; then
+    echo "$sha"
+  else
+    { git -C "$ROOT" diff HEAD -- "$dir"
+      git -C "$ROOT" ls-files --others --exclude-standard -z -- "$dir" | sort -z | while IFS= read -r -d '' f; do
+        echo "== $f"; cat "$ROOT/$f"; done
+    } | shasum -a 256 | cut -c1-8 | sed "s/^/$sha-dirty-/"
+  fi
+}
+
+run() { if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ $*"; else "$@"; fi; }
+
+main() {
+  local push=1 services=() s repo tag
+  for a in "$@"; do [[ "$a" == --no-push ]] && push=0 || services+=("$a"); done
+  (( ${#services[@]} )) || services=("${DEFAULT_SERVICES[@]}")
+  for s in "${services[@]}"; do repo_for "$s" > /dev/null; [[ -f "$ROOT/$s/Dockerfile" ]] || { echo "no $s/Dockerfile" >&2; exit 1; }; done
+
+  if (( push )) && [[ "${DRY_RUN:-0}" != 1 ]]; then
+    aws ecr get-login-password --region "$REGION" --profile "${AWS_PROFILE:-default}" |
+      docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
+  fi
+  for s in "${services[@]}"; do
+    repo=$(repo_for "$s"); tag=$(image_tag "$s")
+    echo "== $s -> $REGISTRY/$repo:$tag"
+    run docker build --platform "$PLATFORM" -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
+    if (( push )); then run docker push "$REGISTRY/$repo:$tag"; fi
+    echo "$s $REGISTRY/$repo:$tag" >> "${TAGS_FILE:-/dev/null}"
+  done
+}
+
+[[ "${BUILD_PUSH_LIB_ONLY:-0}" == 1 ]] || main "$@"

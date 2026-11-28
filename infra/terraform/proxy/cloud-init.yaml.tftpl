@@ -1,0 +1,157 @@
+#cloud-config
+# nexin proxy: WireGuard + HAProxy on Debian 13, IPv6-only. Rendered by main.tf; changes here rebuild the instance.
+ssh_pwauth: false
+disable_root: true
+ssh_authorized_keys:
+  - ${ssh_public_key}
+
+# IPv6-only: use IPv6-reachable mirrors and the AWS IPv6 time server.
+apt:
+  preserve_sources_list: true
+bootcmd:
+  - rm -f /etc/apt/sources.list
+
+package_update: true
+package_upgrade: true
+packages:
+  - wireguard-tools
+  - haproxy
+  - nftables
+  - chrony
+  - unattended-upgrades
+
+write_files:
+  - path: /etc/apt/sources.list.d/debian.sources
+    content: |
+      Types: deb
+      URIs: https://deb.debian.org/debian
+      Suites: trixie trixie-updates
+      Components: main
+      Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+      Types: deb
+      URIs: https://deb.debian.org/debian-security
+      Suites: trixie-security
+      Components: main
+      Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+  - path: /etc/chrony/sources.d/aws.sources
+    content: |
+      server fd00:ec2::123 prefer iburst
+
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  - path: /etc/apt/apt.conf.d/52nexin-unattended
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+
+  # sshd only on the WireGuard address (no SSH port is open in the security group either).
+  - path: /etc/sysctl.d/90-nexin.conf
+    content: |
+      net.ipv4.ip_nonlocal_bind = 1
+  - path: /etc/ssh/sshd_config.d/10-nexin.conf
+    content: |
+      ListenAddress ${wg_address}
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+
+  - path: /etc/wireguard/wg0.key
+    permissions: "0600"
+    content: |
+      ${wg_private_key}
+  # Home workers dial in (they know this endpoint); the proxy never stores the home address.
+  - path: /etc/wireguard/wg0.conf
+    permissions: "0600"
+    content: |
+      [Interface]
+      Address = ${wg_address}/24
+      ListenPort = 51820
+      PostUp = wg set %i private-key /etc/wireguard/wg0.key
+%{ for name, w in workers ~}
+
+      [Peer]
+      # ${name}
+      PublicKey = ${w.pubkey}
+      AllowedIPs = ${w.wg_ip}/32
+%{ endfor ~}
+
+  # Host firewall, same surface as the security group (defense in depth).
+  - path: /etc/nftables.conf
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+      table inet filter {
+        chain input {
+          type filter hook input priority 0; policy drop;
+          iif lo accept
+          ct state established,related accept
+          meta l4proto ipv6-icmp accept
+          udp sport 547 udp dport 546 accept
+          tcp dport 80 accept
+          udp dport 51820 accept
+          iifname "wg0" tcp dport 22 accept
+        }
+        chain forward {
+          type filter hook forward priority 0; policy drop;
+        }
+      }
+
+  - path: /etc/haproxy/haproxy.cfg
+    defer: true
+    content: |
+      global
+        log /dev/log local0
+        maxconn 1024
+        user haproxy
+        group haproxy
+
+      defaults
+        log global
+        mode http
+        option httplog
+        option dontlognull
+        timeout connect 5s
+        timeout client 60s
+        timeout server 60s
+        timeout http-request 10s
+        timeout tunnel 1h
+        http-error status 403 content-type text/plain string "Forbidden"
+        http-error status 502 content-type text/plain string "Service unavailable"
+        http-error status 503 content-type text/plain string "Service unavailable"
+        http-error status 504 content-type text/plain string "Service unavailable"
+
+      frontend web
+        bind :::80 v4v6
+        # Only our CloudFront distribution knows this value.
+        http-request return status 403 content-type text/plain string "Forbidden" unless { req.hdr(x-origin-verify) -m str ${origin_secret} }
+        http-request del-header x-origin-verify
+        # Nothing in a response says what runs behind CloudFront.
+        http-response del-header Server
+        http-response del-header X-Powered-By
+        http-response del-header Via
+        default_backend traefik
+
+      backend traefik
+        balance roundrobin
+        option redispatch
+        retries 2
+        default-server check inter 5s fall 2 rise 2
+%{ for name, w in workers ~}
+        server ${name} ${w.wg_ip}:${node_port}
+%{ endfor ~}
+
+runcmd:
+  - sysctl --system
+  - systemctl enable --now nftables
+  - systemctl restart chrony
+  - systemctl enable --now wg-quick@wg0
+  - systemctl restart ssh
+  - systemctl enable haproxy
+  - systemctl restart haproxy
+  - echo "NEXIN-PROXY wg0=$(systemctl is-active wg-quick@wg0) haproxy=$(systemctl is-active haproxy) nftables=$(systemctl is-active nftables) ssh=$(systemctl is-active ssh)" > /dev/console
+
+final_message: "nexin-proxy cloud-init done after $UPTIME s"

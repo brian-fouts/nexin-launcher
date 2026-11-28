@@ -1,0 +1,27 @@
+namespace: matchmaker
+resources:
+  - namespace.yaml
+  - db.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: matchmaker-backend-config
+    literals:
+      - DEBUG=false
+      # Public host, in-cluster names (game-backend calls matchmaker-backend.matchmaker:8000), localhost for probes.
+      - ALLOWED_HOSTS=matchmaker.loki-console.com,matchmaker-backend,matchmaker-backend.matchmaker,matchmaker-backend.matchmaker.svc,matchmaker-backend.matchmaker.svc.cluster.local,localhost
+      - MATCHMAKER_FRONTEND_URL=https://matchmaker.loki-console.com
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+  - name: db-init
+    files:
+      - db-init/10-checkers.sh
+# Tags written by scripts/build-push.sh (never :latest).
+images:
+  - name: matchmaker-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/matchmaker-backend
+    newTag: a25c179b568d-dirty-6699b326
+  - name: matchmaker-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/matchmaker-frontend
+    newTag: a25c179b568d

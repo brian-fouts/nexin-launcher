@@ -5,6 +5,7 @@ k3s
 .env
 .env.local
 .env.*.local
+k3s/.venv-wg/
 
 # Python
 __pycache__/
@@ -31,3 +32,15 @@ dist/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Node command output
+infra/nodes/.out/
+
+# Infra secrets and Terraform state (never commit)
+infra/secrets/*
+!infra/secrets/*.example
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars

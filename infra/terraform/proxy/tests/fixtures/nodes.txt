@@ -1,0 +1,6 @@
+# name ip role wg user
+srv    10.0.0.1   server   10.100.0.1   admin
+w1     10.0.0.11  worker   10.100.0.11  pi
+w2     10.0.0.12  standby  10.100.0.12  pi
+w3     10.0.0.13  worker   10.100.0.13  pi
+proxy  -          proxy    10.100.0.2   admin

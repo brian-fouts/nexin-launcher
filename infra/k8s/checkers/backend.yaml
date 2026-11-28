@@ -1,0 +1,71 @@
+# Exactly one replica, replaced not rolled: game state lives in process memory.
+# The register init container announces this server to matchmaker and leaves its server_id in /app/data
+# (an emptyDir shared with daphne). If matchmaker restarts it forgets the server: delete this pod to re-register.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game-backend
+  labels: { app: game-backend }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: game-backend }
+  template:
+    metadata:
+      labels: { app: game-backend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+      initContainers:
+        - name: migrate
+          image: game-backend
+          command: ["python", "manage.py", "migrate", "--noinput"]
+          envFrom: &env
+            - configMapRef: { name: game-backend-config }
+            - secretRef: { name: game-backend-secret }
+          securityContext: &sec
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+        - name: register
+          image: game-backend
+          command: ["python", "manage.py", "register_with_matchmaker"]
+          envFrom: *env
+          securityContext: *sec
+          volumeMounts: &data
+            - { name: data, mountPath: /app/data }
+      containers:
+        - name: game-backend
+          image: game-backend
+          ports:
+            - { containerPort: 8001, name: http }
+          envFrom: *env
+          securityContext: *sec
+          volumeMounts: *data
+          readinessProbe:
+            httpGet: { path: /api/v1/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/v1/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: game-backend
+spec:
+  selector: { app: game-backend }
+  ports:
+    - { port: 8001, targetPort: http, name: http }

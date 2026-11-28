@@ -63,8 +63,8 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         if isinstance(qs, bytes):
             qs = qs.decode("utf-8")
         params = parse_qs(qs)
-        room_ids = params.get("room_id", [])
-        return (room_ids[0] or "default").strip() or "default"
+        room_ids = params.get("room_id") or [""]
+        return room_ids[0].strip() or "default"
 
     async def connect(self):
         room_id = self._room_id()

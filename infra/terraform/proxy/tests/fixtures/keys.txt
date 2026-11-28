@@ -1,0 +1,4 @@
+srv   SRVKEY=
+w1    W1KEY=
+w3    W3KEY=
+proxy PROXYPUB=

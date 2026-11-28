@@ -1,0 +1,6 @@
+# Everything the cluster runs. Apply with infra/k8s/apply.sh (secrets come from infra/secrets/, never from git).
+resources:
+  - traefik/traefik.yaml
+  - ecr-refresh
+  - matchmaker
+  - checkers

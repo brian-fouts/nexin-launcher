@@ -1,0 +1,63 @@
+# Single replica: the server list and the WebSocket channel layer live in process memory.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matchmaker-backend
+  labels: { app: matchmaker-backend }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: matchmaker-backend }
+  template:
+    metadata:
+      labels: { app: matchmaker-backend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+      initContainers:
+        - name: migrate
+          image: matchmaker-backend
+          command: ["python", "manage.py", "migrate", "--noinput"]
+          envFrom: &env
+            - configMapRef: { name: matchmaker-backend-config }
+            - secretRef: { name: matchmaker-backend-secret }
+          env: &dbenv
+            - { name: POSTGRES_DB, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_DB } } }
+            - { name: POSTGRES_USER, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_USER } } }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_PASSWORD } } }
+          securityContext: &sec
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+      containers:
+        - name: matchmaker-backend
+          image: matchmaker-backend
+          ports:
+            - { containerPort: 8000, name: http }
+          envFrom: *env
+          env: *dbenv
+          securityContext: *sec
+          readinessProbe:
+            httpGet: { path: /api/v1/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/v1/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: matchmaker-backend
+spec:
+  selector: { app: matchmaker-backend }
+  ports:
+    - { port: 8000, targetPort: http, name: http }

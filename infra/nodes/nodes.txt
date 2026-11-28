@@ -1,0 +1,12 @@
+# Source of truth for the home nodes. One row per node.
+# role: server = k3s control plane, worker = k3s agent, standby = known node kept out of WireGuard/k3s
+#       (still reached by run.sh checks), proxy = AWS router; its lan_ip column is the public WireGuard endpoint
+#       the workers dial (IPv6 in [brackets]; "-" = no proxy yet). Today: the existing t2.micro i-058219032ffdc2b2b
+#       (auto-assigned IPv4, changes if the instance is ever STOPPED). Configured by proxy.sh, not run.sh.
+# name        lan_ip         role     wg_ip         ssh_user
+orangepi5b    192.168.2.40   server   10.100.0.1    orangepi
+lab-node-1    192.168.2.39   worker   10.100.0.11   pi
+lab-node-2    192.168.2.37   worker   10.100.0.12   pi
+lab-node-3    192.168.2.38   standby  10.100.0.13   pi
+lab-node-4    192.168.2.27   worker   10.100.0.14   pi
+proxy         23.22.245.182  proxy    10.100.0.2    ec2-user

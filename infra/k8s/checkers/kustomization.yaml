@@ -1,0 +1,28 @@
+namespace: checkers
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: game-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=game.loki-console.com,game-backend,game-backend.checkers,game-backend.checkers.svc,game-backend.checkers.svc.cluster.local,localhost
+      - POSTGRES_HOST=db.matchmaker.svc.cluster.local
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=checkers
+      - POSTGRES_USER=checkers
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - GAME_FRONTEND_URL=https://game.loki-console.com
+      - SERVER_NAME=Checkers
+      - SERVER_DESCRIPTION=Two-player checkers
+      - SERVER_PORT=8001
+      - 'ROOM_CONFIG={"max_rooms": 10, "capacity_per_room": 2}'
+images:
+  - name: game-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-backend
+    newTag: a25c179b568d-dirty-82772778
+  - name: game-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-frontend
+    newTag: a25c179b568d

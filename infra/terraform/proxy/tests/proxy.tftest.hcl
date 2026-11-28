@@ -1,0 +1,150 @@
+# Run: cd infra/terraform/proxy && terraform test   (no AWS access needed: providers are mocked)
+
+mock_provider "aws" {
+  mock_resource "aws_vpc" {
+    defaults = { ipv6_cidr_block = "2600:1f18:aaaa:bb00::/56" }
+  }
+  mock_data "aws_ec2_managed_prefix_list" {
+    defaults = { id = "pl-cloudfront-v6" }
+  }
+}
+mock_provider "random" {
+  mock_resource "random_password" {
+    defaults = { result = "S3CRET" }
+  }
+}
+
+variables {
+  create_instance     = true
+  aws_profile         = "test"
+  nodes_file          = "tests/fixtures/nodes.txt"
+  pubkeys_file        = "tests/fixtures/keys.txt"
+  wg_private_key_file = "tests/fixtures/wg.key"
+  ssh_public_key_file = "tests/fixtures/ssh.pub"
+}
+
+run "inbound_surface_is_cloudfront_http_and_home_wireguard_only" {
+  command = plan
+  assert {
+    condition     = length(aws_security_group.proxy.ingress) == 2
+    error_message = "Exactly two inbound rules expected."
+  }
+  assert {
+    condition = alltrue([for r in aws_security_group.proxy.ingress :
+      r.protocol == "tcp" ? (
+        r.from_port == 80 && r.to_port == 80 &&
+        tolist(r.prefix_list_ids == null ? [] : r.prefix_list_ids) == tolist(["pl-cloudfront-v6"]) &&
+        length(r.cidr_blocks == null ? [] : r.cidr_blocks) == 0 &&
+        length(r.ipv6_cidr_blocks == null ? [] : r.ipv6_cidr_blocks) == 0
+        ) : (
+        r.protocol == "udp" && r.from_port == 51820 && r.to_port == 51820 &&
+        tolist(r.ipv6_cidr_blocks == null ? [] : r.ipv6_cidr_blocks) == tolist(["2a02:a473:98a0::/64"]) &&
+        length(r.cidr_blocks == null ? [] : r.cidr_blocks) == 0 &&
+        length(r.prefix_list_ids == null ? [] : r.prefix_list_ids) == 0
+      )
+    ])
+    error_message = "Inbound must be TCP 80 from the CloudFront prefix list and UDP 51820 from the home prefix only."
+  }
+  assert {
+    condition     = alltrue([for r in aws_security_group.proxy.ingress : !(r.from_port <= 22 && r.to_port >= 22)])
+    error_message = "SSH must not be open."
+  }
+  assert {
+    condition     = alltrue([for r in aws_security_group.proxy.egress : length(r.cidr_blocks == null ? [] : r.cidr_blocks) == 0 && contains(["tcp", "udp"], r.protocol) && r.from_port == r.to_port && contains([443, 51820], r.from_port)])
+    error_message = "Egress must be HTTPS and WireGuard only, IPv6 only."
+  }
+}
+
+run "no_public_ipv4_and_hardened_instance" {
+  command = plan
+  assert {
+    condition     = aws_instance.proxy[0].associate_public_ip_address == false && aws_subnet.proxy.ipv6_native && aws_subnet.proxy.map_public_ip_on_launch == false
+    error_message = "Proxy must be IPv6-only with no public IPv4."
+  }
+  assert {
+    condition     = aws_instance.proxy[0].metadata_options[0].http_tokens == "required" && aws_instance.proxy[0].metadata_options[0].http_put_response_hop_limit == 1
+    error_message = "IMDSv2 must be required."
+  }
+  assert {
+    condition     = aws_instance.proxy[0].credit_specification[0].cpu_credits == "standard"
+    error_message = "T4g unlimited mode can add charges; use standard credits."
+  }
+  assert {
+    condition     = aws_instance.proxy[0].instance_type == "t4g.nano" && aws_instance.proxy[0].root_block_device[0].volume_size == 8 && aws_instance.proxy[0].root_block_device[0].encrypted
+    error_message = "Budget sizing: t4g.nano with an encrypted 8 GB disk."
+  }
+}
+
+run "fixed_ipv6_endpoint_and_origin_record" {
+  # apply against the mocked provider (no AWS calls) so the VPC IPv6 block is known
+  command = apply
+  # Only what the asserts need: the mocked CloudFront distribution has prevent_destroy, so it must not be created here.
+  plan_options {
+    target = [aws_route53_record.origin, aws_instance.proxy]
+  }
+  assert {
+    condition     = local.proxy_ipv6 == "2600:1f18:aaaa:bb00::100"
+    error_message = "Proxy IPv6 must be a fixed host in the subnet so rebuilds keep the endpoint."
+  }
+  assert {
+    condition     = aws_route53_record.origin.type == "AAAA" && aws_route53_record.origin.records == toset(["2600:1f18:aaaa:bb00::100"])
+    error_message = "Origin record must be an AAAA to the proxy."
+  }
+}
+
+run "cloud_init_routes_only_to_active_workers" {
+  command = plan
+  assert {
+    condition     = strcontains(aws_instance.proxy[0].user_data, "server w1 10.100.0.11:30080") && strcontains(aws_instance.proxy[0].user_data, "server w3 10.100.0.13:30080")
+    error_message = "HAProxy must target every worker's Traefik NodePort."
+  }
+  assert {
+    condition     = !strcontains(aws_instance.proxy[0].user_data, "10.100.0.12") && !strcontains(aws_instance.proxy[0].user_data, "10.100.0.1:") && !strcontains(aws_instance.proxy[0].user_data, "SRVKEY=")
+    error_message = "Standby nodes and the control plane must not be peers or backends."
+  }
+  assert {
+    condition     = strcontains(aws_instance.proxy[0].user_data, "PublicKey = W1KEY=") && strcontains(aws_instance.proxy[0].user_data, "AllowedIPs = 10.100.0.13/32")
+    error_message = "WireGuard peers missing."
+  }
+  assert {
+    condition     = !strcontains(aws_instance.proxy[0].user_data, "Endpoint =")
+    error_message = "The proxy must not store any home endpoint."
+  }
+  assert {
+    condition     = strcontains(aws_instance.proxy[0].user_data, "ListenAddress 10.100.0.2") && strcontains(aws_instance.proxy[0].user_data, "Address = 10.100.0.2/24")
+    error_message = "sshd must listen on the WireGuard address only."
+  }
+  assert {
+    condition     = strcontains(aws_instance.proxy[0].user_data, "unless { req.hdr(x-origin-verify) -m str S3CRET }") && strcontains(aws_instance.proxy[0].user_data, "http-response del-header Server")
+    error_message = "HAProxy must require the origin secret and strip identifying headers."
+  }
+}
+
+run "new_instance_off_by_default_so_costs_stay_flat" {
+  command = plan
+  variables {
+    create_instance = false
+  }
+  assert {
+    condition     = length(aws_instance.proxy) == 0
+    error_message = "The t4g.nano must not be created unless create_instance = true."
+  }
+}
+
+run "ecr_pull_user_is_pull_only" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_user_policy.ecr_pull.policy).Statement :
+      alltrue([for a in s.Action : contains(["ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"], a)])
+    ])
+    error_message = "nexin-ecr-pull may only get tokens and pull images"
+  }
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_user_policy.ecr_pull.policy).Statement :
+      s.Resource == "*" ? s.Action == ["ecr:GetAuthorizationToken"] : can(regex("repository/loadstone-gaming/\\*$", s.Resource))
+    ])
+    error_message = "only GetAuthorizationToken may use Resource *"
+  }
+}

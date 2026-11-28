@@ -1,0 +1,9 @@
+# ECR pull tokens last 12 h: this CronJob writes a fresh one into Secret ecr-registry in each app namespace.
+# AWS credentials (IAM user nexin-ecr-pull, pull-only) come from Secret aws-ecr-credentials, created by apply.sh.
+resources:
+  - refresher.yaml
+configMapGenerator:
+  - name: ecr-refresh-script
+    namespace: ecr-refresh
+    files:
+      - refresh.sh

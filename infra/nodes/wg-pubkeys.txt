@@ -1,0 +1,8 @@
+# WireGuard public keys (not secret). Private keys stay on each node at /etc/wireguard/wg0.key.
+# name        public_key
+lab-node-1    rbS6aIe52QPKU5vIxBRG4qsLyqurY+ZW+CiLxoDyEB0=
+lab-node-2    fBwLi//GOhUCq0TN60w8TxVGMtp3bIsOltfKizLfITU=
+lab-node-3    Jer1atH+gZ0JbTtla//MXhuUMdLOMBuPCC78QCpltB0=
+lab-node-4    X+MA7W7rE+FRVNsEejxn2hAsu3chrYP0TLHf6dZeqnk=
+orangepi5b    yEJsRh+t1qdsPVjLefcBf/jSRlPReRKrfM1r5ixrrz8=
+proxy         b/5l24Yef7LlKU1wa9fWTjUIALcsUPdWdMFrJ1nCdUs=

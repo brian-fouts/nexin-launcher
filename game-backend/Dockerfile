@@ -2,6 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
+# Production image: never serve Django debug pages (Dockerfile.local is for development).
+ENV DEBUG=false
 
 WORKDIR /app
 
@@ -13,7 +15,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+# Numeric UID so Kubernetes runAsNonRoot can verify it.
+RUN useradd --system --no-create-home --uid 10001 app
+USER 10001
 
 EXPOSE 8001
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8001", "--workers", "2", "config.wsgi:application"]
+# ASGI (daphne), not WSGI: the app serves WebSockets via Django Channels.
+CMD ["daphne", "-b", "0.0.0.0", "-p", "8001", "config.asgi:application"]

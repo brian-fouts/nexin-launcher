@@ -1,0 +1,21 @@
+# matchmaker.loki-console.com: API and WebSockets go to the backend, everything else to the SPA (same origin, so no CORS).
+# CloudFront -> proxy HAProxy -> Traefik NodePort 30080 on the workers -> here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: matchmaker
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: matchmaker.loki-console.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: matchmaker-backend, port: { number: 8000 } } }
+          - path: /ws
+            pathType: Prefix
+            backend: { service: { name: matchmaker-backend, port: { number: 8000 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: matchmaker-frontend, port: { number: 80 } } }

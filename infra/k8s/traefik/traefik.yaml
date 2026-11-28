@@ -1,0 +1,50 @@
+# Traefik ingress for the cluster. Runs on every Pi worker; the AWS proxy (HAProxy) reaches it over WireGuard
+# on NodePort 30080 (infra/nodes/lib.sh TRAEFIK_NODE_PORT). Uses the charts bundled with k3s (k3s's own
+# Traefik is disabled in infra/nodes/lib.sh render_k3s_config), so nothing is pulled from an outside chart repo.
+# Apply: ssh orangepi@192.168.2.40 'sudo k3s kubectl apply -f -' < infra/k8s/traefik/traefik.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: traefik-crd
+  namespace: kube-system
+spec:
+  chart: https://%{KUBERNETES_API}%/static/charts/traefik-crd-41.6.101+up41.6.1.tgz
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  chart: https://%{KUBERNETES_API}%/static/charts/traefik-41.6.101+up41.6.1.tgz
+  targetNamespace: traefik
+  createNamespace: true
+  valuesContent: |-
+    # The chart's default tag doesn't exist in rancher's mirror (k3s normally sets it); pin the official image
+    # at the chart's appVersion.
+    image:
+      registry: docker.io
+      repository: library/traefik
+      tag: v3.7.13
+    deployment:
+      kind: DaemonSet
+    nodeSelector:
+      workload-type: pi
+    service:
+      spec:
+        type: NodePort
+    ports:
+      web:
+        nodePort: 30080
+      websecure:
+        expose:
+          default: false
+    ingressClass:
+      enabled: true
+      isDefaultClass: true
+    ingressRoute:
+      dashboard:
+        enabled: false
+    global:
+      checkNewVersion: false
+      sendAnonymousUsage: false

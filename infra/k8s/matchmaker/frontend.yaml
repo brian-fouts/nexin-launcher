@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matchmaker-frontend
+  labels: { app: matchmaker-frontend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: matchmaker-frontend }
+  template:
+    metadata:
+      labels: { app: matchmaker-frontend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      containers:
+        - name: matchmaker-frontend
+          image: matchmaker-frontend
+          ports:
+            - { containerPort: 80, name: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: matchmaker-frontend
+spec:
+  selector: { app: matchmaker-frontend }
+  ports:
+    - { port: 80, targetPort: http, name: http }
