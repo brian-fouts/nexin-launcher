@@ -1,0 +1,506 @@
+"""Matchmaker v2 (docs/matchmaker-spec.md): one test per rule. The game server's control API is faked."""
+import jwt
+import pytest
+from django.conf import settings
+
+from api.models import App, User
+from api.v2 import control, registry as reg, tickets, views
+from api.v2.registry import REGISTRY
+
+TOKEN = "c" * 40
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+@pytest.fixture(autouse=True)
+def fresh(monkeypatch):
+    REGISTRY.__init__()
+    tickets._used.clear()
+    clock = Clock()
+    monkeypatch.setattr(views, "_now", clock)
+    monkeypatch.setattr(tickets.time, "time", clock)
+    return clock
+
+
+@pytest.fixture
+def clock(fresh):
+    return fresh
+
+
+@pytest.fixture
+def game_api(monkeypatch):
+    """Fake control API: records calls, returns a new session id each time (or raises what's set)."""
+    state = {"calls": [], "n": 0, "error": None}
+
+    def create_session(server, *, settings, watchers_allowed, creator):
+        if state["error"]:
+            raise state["error"]
+        state["n"] += 1
+        state["calls"].append({"server": server.server_id, "settings": settings, "watchers_allowed": watchers_allowed,
+                               "creator": creator})
+        return {"session_id": f"s{state['n']}", "connect": {"path": "/checkers", "params": {}}}
+
+    monkeypatch.setattr(control, "create_session", create_session)
+    return state
+
+
+def make_app(name="Checkers"):
+    user, _ = User.objects.get_or_create(username="owner", defaults={"email": "o@example.com"})
+    app = App.objects.create(name=name, description="", created_by=user, app_secret="x")
+    app.set_app_secret("secret")
+    return app
+
+
+def app_client(app):
+    from rest_framework.test import APIClient
+    c = APIClient()
+    t = c.post("/api/v2/auth/app-token/", {"app_id": str(app.app_id), "app_secret": "secret"}, format="json")
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {t.json()['access']}")
+    return c
+
+
+def browser(name=None):
+    from rest_framework.test import APIClient
+    c = APIClient()
+    if name:
+        r = c.post("/api/v2/identity/alias", {"name": name}, format="json")
+        c.me = r.json()
+    return c
+
+
+def register(c, **over):
+    body = {"name": "Checkers", "frontend_url": "https://game.loki-console.com",
+            "control_url": "http://game-backend.checkers:8001/internal/", "control_token": TOKEN,
+            "mode": "creatable", "roster": "locked", "players": {"min": 2, "max": 2}, "watchers": {"max": 2},
+            "settings_schema": []}
+    body.update(over)
+    return c.post("/api/v2/server/register", body, format="json")
+
+
+def beat(c, server_id, *sessions):
+    return c.post("/api/v2/server/heartbeat", {"server_id": server_id, "sessions": list(sessions)}, format="json")
+
+
+def snap(sid, roster=(), connected=(), locked=True, watchers=0, state="waiting", **kw):
+    return {"session_id": sid, "state": state, "roster": list(roster), "roster_locked": locked,
+            "connected_players": list(connected), "active_players": list(connected), "watchers": watchers, **kw}
+
+
+def ticket_of(url):
+    from urllib.parse import parse_qs, urlparse
+    return parse_qs(urlparse(url).query)["ticket"][0]
+
+
+@pytest.fixture
+def checkers(db):
+    app = make_app()
+    c = app_client(app)
+    r = register(c)
+    assert r.status_code == 201
+    return {"app": app, "c": c, "server_id": r.json()["server_id"], "game_id": str(app.app_id)}
+
+
+# ----------------------------------------------------------------------------------------- registration
+@pytest.mark.django_db
+def test_register_requires_app_auth():
+    assert register(browser()).status_code in (401, 403)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("over", [
+    {"frontend_url": "http://game.loki-console.com"},
+    {"frontend_url": "https://192.168.2.39:30080"},
+    {"frontend_url": "https://evil.example.com"},
+    {"control_token": "short"},
+    {"mode": "lobby"},
+    {"players": {"min": 3, "max": 2}},
+    {"settings_schema": [{"key": "x", "type": "colour"}]},
+])
+def test_register_rejects_bad_input(over):
+    assert register(app_client(make_app()), **over).status_code == 400
+
+
+@pytest.mark.django_db
+def test_game_listed_only_while_heartbeating(checkers, clock):
+    assert [g["name"] for g in browser().get("/api/v2/games").json()] == ["Checkers"]
+    clock.t += reg.SERVER_TTL_SECONDS + 1
+    assert browser().get("/api/v2/games").json() == []
+    assert beat(checkers["c"], checkers["server_id"]).status_code == 404  # -> re-register
+
+
+@pytest.mark.django_db
+def test_matchmaker_restart_restored_by_snapshot(checkers):
+    REGISTRY.__init__()  # restart: memory gone
+    c = checkers["c"]
+    assert beat(c, checkers["server_id"]).status_code == 404
+    sid = register(c).json()["server_id"]
+    assert beat(c, sid, snap("s9", roster=["a", "b"], connected=["a", "b"], state="in_progress")).status_code == 200
+    detail = browser().get(f"/api/v2/games/{checkers['game_id']}").json()
+    assert [s["session_id"] for s in detail["sessions"]] == ["s9"]
+    assert detail["active_users"] == 2
+
+
+@pytest.mark.django_db
+def test_singleton_reregistration_replaces_old_server():
+    c = app_client(make_app("World"))
+    first = register(c, mode="singleton", players={"min": 1, "max": 50}).json()["server_id"]
+    register(c, mode="singleton", players={"min": 1, "max": 50})
+    assert beat(c, first).status_code == 404
+    assert len(REGISTRY.servers) == 1
+
+
+# ------------------------------------------------------------------------------------------- privacy
+@pytest.mark.django_db
+def test_launcher_responses_leak_no_internal_addresses(checkers, game_api):
+    import re
+    a = browser("A")
+    created = a.post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json")
+    bodies = [a.get("/api/v2/games").content, a.get(f"/api/v2/games/{checkers['game_id']}").content, created.content]
+    for body in bodies:
+        text = body.decode()
+        assert "game-backend.checkers" not in text and "internal" not in text and TOKEN not in text
+        assert not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", text)
+        assert ":8001" not in text and ".svc" not in text and "cluster.local" not in text
+
+
+# ------------------------------------------------------------------------------------------- identity
+@pytest.mark.django_db
+def test_alias_cookie_identity():
+    a = browser("  Brian   F ")
+    assert a.me["name"] == "Brian F" and a.me["kind"] == "alias"
+    assert a.get("/api/v2/identity/me").json()["identity_id"] == a.me["identity_id"]
+    assert browser().get("/api/v2/identity/me").status_code == 204
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("name", ["", "   ", "x" * 25])
+def test_alias_name_validation(name):
+    assert browser().post("/api/v2/identity/alias", {"name": name}, format="json").status_code == 400
+
+
+@pytest.mark.django_db
+def test_tampered_cookie_is_no_identity():
+    a = browser("A")
+    raw = a.cookies["nexin_identity"].value
+    a.cookies["nexin_identity"] = raw[:-3] + ("AAA" if not raw.endswith("AAA") else "BBB")
+    assert a.get("/api/v2/identity/me").status_code == 204
+
+
+@pytest.mark.django_db
+def test_logout_clears_identity():
+    a = browser("A")
+    a.post("/api/v2/identity/logout")
+    assert a.get("/api/v2/identity/me").status_code == 204
+
+
+# ---------------------------------------------------------------------------------------- create session
+@pytest.mark.django_db
+def test_create_calls_game_and_returns_connection_instructions(checkers, game_api):
+    a = browser("A")
+    r = a.post(f"/api/v2/games/{checkers['game_id']}/sessions", {"watchers_allowed": False}, format="json")
+    assert r.status_code == 201
+    assert game_api["calls"][0]["creator"] == {"identity_id": a.me["identity_id"], "name": "A", "kind": "alias"}
+    assert game_api["calls"][0]["watchers_allowed"] is False
+    url = r.json()["url"]
+    assert url.startswith("https://game.loki-console.com/checkers?")
+    payload = jwt.decode(ticket_of(url), settings.SECRET_KEY, algorithms=["HS256"], options={"verify_exp": False})
+    assert payload["session_id"] == "s1" and payload["role"] == "player" and payload["name"] == "A"
+
+
+@pytest.mark.django_db
+def test_create_needs_identity(checkers, game_api):
+    assert browser().post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json").status_code == 401
+    assert game_api["calls"] == []
+
+
+@pytest.mark.django_db
+def test_create_game_refuses_409(checkers, game_api):
+    game_api["error"] = control.ControlError("Too many games.", 409)
+    r = browser("A").post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json")
+    assert r.status_code == 409 and r.json()["detail"] == "Too many games."
+
+
+@pytest.mark.django_db
+def test_create_game_unreachable_503(checkers, game_api):
+    game_api["error"] = control.ControlError("The game server isn't responding.")
+    assert browser("A").post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json").status_code == 503
+
+
+@pytest.mark.django_db
+def test_singleton_cannot_create(game_api):
+    app = make_app("World")
+    register(app_client(app), mode="singleton", players={"min": 1, "max": 5})
+    assert browser("A").post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").status_code == 409
+
+
+@pytest.mark.django_db
+def test_settings_validated_against_schema(game_api):
+    app = make_app()
+    schema = [{"key": "speed", "label": "Speed", "type": "choice", "choices": ["slow", "fast"], "default": "slow"},
+              {"key": "turns", "label": "Turns", "type": "number", "min": 10, "max": 20, "default": 10}]
+    register(app_client(app), settings_schema=schema)
+    a = browser("A")
+    url = f"/api/v2/games/{app.app_id}/sessions"
+    assert a.post(url, {"settings": {"speed": "warp"}}, format="json").status_code == 400
+    assert a.post(url, {"settings": {"turns": 99}}, format="json").status_code == 400
+    assert a.post(url, {"settings": {"colour": 1}}, format="json").status_code == 400
+    assert a.post(url, {"settings": {"speed": "fast"}}, format="json").status_code == 201
+    assert game_api["calls"][-1]["settings"] == {"speed": "fast", "turns": 10}
+
+
+# -------------------------------------------------------------------------------------------- seats
+def _session(checkers, game_api, creator):
+    r = creator.post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json")
+    return r.json()["session_id"]
+
+
+@pytest.mark.django_db
+def test_join_until_full_then_full(checkers, game_api):
+    a, b, c = browser("A"), browser("B"), browser("C")
+    sid = _session(checkers, game_api, a)
+    assert b.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 200
+    r = c.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json")  # race for the last seat
+    assert r.status_code == 409 and "full" in r.json()["detail"]
+    detail = c.get(f"/api/v2/games/{checkers['game_id']}").json()["sessions"][0]
+    assert detail["actions"] == {"resume": False, "join": False, "watch": True, "full": True}
+
+
+@pytest.mark.django_db
+def test_unused_ticket_frees_seat_after_60s(checkers, game_api, clock):
+    a, b, c = browser("A"), browser("B"), browser("C")
+    sid = _session(checkers, game_api, a)
+    b.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json")
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[a.me["identity_id"]], connected=[a.me["identity_id"]]))
+    clock.t += reg.PENDING_TICKET_SECONDS + 1
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[a.me["identity_id"]], connected=[a.me["identity_id"]]))
+    assert c.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 200
+
+
+@pytest.mark.django_db
+def test_resume_for_rostered_player_who_left(checkers, game_api):
+    a, b, c = browser("A"), browser("B"), browser("C")
+    sid = _session(checkers, game_api, a)
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=[ib], state="in_progress"))
+    url = f"/api/v2/games/{checkers['game_id']}"
+    assert a.get(url).json()["sessions"][0]["actions"]["resume"] is True
+    assert a.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 200
+    assert c.get(url).json()["sessions"][0]["actions"]["full"] is True
+    assert c.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 409
+
+
+@pytest.mark.django_db
+def test_unlocked_roster_seat_frees_when_player_leaves(game_api):
+    app = make_app("Soccer")
+    c = app_client(app)
+    server_id = register(c, roster="unlocked", players={"min": 2, "max": 2}).json()["server_id"]
+    a, b, d = browser("A"), browser("B"), browser("D")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    beat(c, server_id, snap(sid, roster=[ia, ib], connected=[ia, ib], locked=False, state="in_progress"))
+    assert d.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 409
+    beat(c, server_id, snap(sid, roster=[ia, ib], connected=[ia], locked=False, state="in_progress"))
+    assert d.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 200
+
+
+@pytest.mark.django_db
+def test_anonymous_can_watch_but_not_play(checkers, game_api):
+    sid = _session(checkers, game_api, browser("A"))
+    anon = browser()
+    assert anon.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 401
+    r = anon.post(f"/api/v2/sessions/{sid}/tickets", {"role": "watcher"}, format="json")
+    assert r.status_code == 200
+    payload = jwt.decode(ticket_of(r.json()["url"]), settings.SECRET_KEY, algorithms=["HS256"], options={"verify_exp": False})
+    assert payload["role"] == "watcher" and payload["kind"] == "anonymous"
+
+
+@pytest.mark.django_db
+def test_watchers_not_allowed(checkers, game_api):
+    a = browser("A")
+    sid = a.post(f"/api/v2/games/{checkers['game_id']}/sessions", {"watchers_allowed": False},
+                 format="json").json()["session_id"]
+    assert browser().post(f"/api/v2/sessions/{sid}/tickets", {"role": "watcher"}, format="json").status_code == 403
+
+
+@pytest.mark.django_db
+def test_watcher_limit(checkers, game_api):
+    a = browser("A")
+    sid = _session(checkers, game_api, a)
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[a.me["identity_id"]], connected=[a.me["identity_id"]],
+                                                    watchers=2))
+    assert browser().post(f"/api/v2/sessions/{sid}/tickets", {"role": "watcher"}, format="json").status_code == 409
+    assert browser().get(f"/api/v2/games/{checkers['game_id']}").json()["sessions"][0]["actions"]["watch"] is False
+
+
+# ------------------------------------------------------------------------------------------- tickets
+@pytest.mark.django_db
+def test_ticket_validate_single_use_and_game_bound(checkers, game_api, clock):
+    a = browser("A")
+    url = a.post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json").json()["url"]
+    t = ticket_of(url)
+    other = app_client(make_app("Other"))
+    assert other.post("/api/v2/tickets/validate", {"ticket": t}, format="json").status_code == 401
+    r = checkers["c"].post("/api/v2/tickets/validate", {"ticket": t}, format="json")
+    assert r.status_code == 200
+    assert r.json()["identity_id"] == a.me["identity_id"] and r.json()["session_id"] == "s1"
+    assert checkers["c"].post("/api/v2/tickets/validate", {"ticket": t}, format="json").status_code == 401
+
+
+@pytest.mark.django_db
+def test_ticket_expires(checkers, game_api, clock):
+    url = browser("A").post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json").json()["url"]
+    clock.t += tickets.TICKET_SECONDS + 1
+    assert checkers["c"].post("/api/v2/tickets/validate", {"ticket": ticket_of(url)},
+                              format="json").status_code == 401
+
+
+# --------------------------------------------------------------------------------------- completion
+@pytest.mark.django_db
+def test_game_completes_session_with_reason(checkers, game_api):
+    sid = _session(checkers, game_api, browser("A"))
+    c = checkers["c"]
+    assert c.post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "Brian won"}, format="json").status_code == 204
+    assert browser().get(f"/api/v2/games/{checkers['game_id']}").json()["sessions"] == []
+    assert REGISTRY.closed[sid].reason == "Brian won"
+    # stale snapshot can't revive it; the game is told to close it
+    r = beat(c, checkers["server_id"], snap(sid, roster=["x"], connected=["x"]))
+    assert r.json()["close"] == [{"session_id": sid, "reason": "Brian won"}]
+    assert browser().post(f"/api/v2/sessions/{sid}/tickets", {"role": "watcher"}, format="json").status_code == 410
+
+
+@pytest.mark.django_db
+def test_grace_period_15_minutes_watchers_ignored(checkers, game_api, clock):
+    c, s = checkers["c"], checkers["server_id"]
+    sid = _session(checkers, game_api, browser("A"))
+    empty = snap(sid, roster=["a", "b"], connected=[], watchers=3, state="in_progress")
+    assert beat(c, s, empty).json()["close"] == []
+    clock.t += reg.GRACE_SECONDS - 5
+    assert beat(c, s, empty).json()["close"] == []
+    assert len(browser().get(f"/api/v2/games/{checkers['game_id']}").json()["sessions"]) == 1  # still active
+    clock.t += 10
+    assert beat(c, s, empty).json()["close"] == [{"session_id": sid, "reason": "game abandoned"}]
+
+
+@pytest.mark.django_db
+def test_grace_cancelled_on_reconnect(checkers, game_api, clock):
+    c, s = checkers["c"], checkers["server_id"]
+    sid = _session(checkers, game_api, browser("A"))
+    beat(c, s, snap(sid, roster=["a"], connected=[]))
+    clock.t += reg.GRACE_SECONDS - 60
+    beat(c, s, snap(sid, roster=["a"], connected=["a"]))
+    clock.t += 120
+    beat(c, s, snap(sid, roster=["a"], connected=[]))
+    clock.t += 5
+    assert beat(c, s, snap(sid, roster=["a"], connected=[])).json()["close"] == []
+
+
+@pytest.mark.django_db
+def test_singleton_never_expires_by_grace(clock):
+    app = make_app("World")
+    c = app_client(app)
+    s = register(c, mode="singleton", players={"min": 1, "max": 5}).json()["server_id"]
+    beat(c, s, snap("world", connected=[], locked=False))
+    for _ in range(4):
+        clock.t += reg.GRACE_SECONDS / 2
+        assert beat(c, s, snap("world", connected=[], locked=False)).json()["close"] == []
+
+
+@pytest.mark.django_db
+def test_singleton_full_message(clock):
+    app = make_app("World")
+    c = app_client(app)
+    s = register(c, mode="singleton", players={"min": 1, "max": 1}, roster="unlocked").json()["server_id"]
+    beat(c, s, snap("world", roster=["x"], connected=["x"], locked=False))
+    r = browser("A").post("/api/v2/sessions/world/tickets", {"role": "player"}, format="json")
+    assert r.status_code == 409 and r.json()["detail"] == "Server is full."
+
+
+# --------------------------------------------------------------------------------------------- rematch
+def _finished(checkers, game_api, a, b, watchers=1):
+    sid = _session(checkers, game_api, a)
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=[ia, ib], watchers=watchers))
+    checkers["c"].post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "A won"}, format="json")
+    return sid, ia, ib
+
+
+@pytest.mark.django_db
+def test_rematch_first_acceptance_creates_session_and_moves_watchers(checkers, game_api):
+    a, b = browser("A"), browser("B")
+    sid, ia, ib = _finished(checkers, game_api, a, b)
+    c = checkers["c"]
+    offer = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}},
+                   format="json").json()
+    assert "offer_id" in offer and len(game_api["calls"]) == 1  # no session until 2 people
+    r = c.post(f"/api/v2/server/rematch/{offer['offer_id']}/accept", {"identity": {"identity_id": ib, "name": "B"}},
+               format="json")
+    assert r.status_code == 201
+    body = r.json()
+    assert set(body["tickets"]) == {ia, ib} and len(body["watcher_urls"]) == 1
+    assert body["session_id"] == "s2" and len(game_api["calls"]) == 2
+
+
+@pytest.mark.django_db
+def test_rematch_offer_expires_after_60s(checkers, game_api, clock):
+    a, b = browser("A"), browser("B")
+    sid, ia, ib = _finished(checkers, game_api, a, b)
+    c = checkers["c"]
+    offer = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}},
+                   format="json").json()
+    clock.t += reg.REMATCH_OFFER_SECONDS + 1
+    r = c.post(f"/api/v2/server/rematch/{offer['offer_id']}/accept", {"identity": {"identity_id": ib, "name": "B"}},
+               format="json")
+    assert r.status_code == 410
+
+
+@pytest.mark.django_db
+def test_rematch_only_by_previous_players(checkers, game_api):
+    a, b = browser("A"), browser("B")
+    sid, ia, ib = _finished(checkers, game_api, a, b)
+    c = checkers["c"]
+    assert c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": "stranger"}},
+                  format="json").status_code == 403
+    offer = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}},
+                   format="json").json()
+    assert c.post(f"/api/v2/server/rematch/{offer['offer_id']}/accept", {"identity": {"identity_id": "stranger"}},
+                  format="json").status_code == 403
+
+
+@pytest.mark.django_db
+def test_play_again_single_player_is_immediate(game_api):
+    app = make_app("Tower Defense")
+    c = app_client(app)
+    s = register(c, players={"min": 1, "max": 1}).json()["server_id"]
+    a = browser("A")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    ia = a.me["identity_id"]
+    beat(c, s, snap(sid, roster=[ia], connected=[ia]))
+    c.post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "wave 12"}, format="json")
+    r = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}}, format="json")
+    assert r.status_code == 201 and set(r.json()["tickets"]) == {ia}
+
+
+@pytest.mark.django_db
+def test_rematch_more_than_two_players_reserves_seats(game_api, clock):
+    app = make_app("Party")
+    c = app_client(app)
+    s = register(c, players={"min": 2, "max": 4}).json()["server_id"]
+    a, b, x = browser("A"), browser("B"), browser("X")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    beat(c, s, snap(sid, roster=[ia, ib, "p3"], connected=[ia, ib, "p3"]))
+    c.post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "done"}, format="json")
+    offer = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}},
+                   format="json").json()
+    new = c.post(f"/api/v2/server/rematch/{offer['offer_id']}/accept", {"identity": {"identity_id": ib, "name": "B"}},
+                 format="json").json()["session_id"]
+    assert x.post(f"/api/v2/sessions/{new}/tickets", {"role": "player"}, format="json").status_code == 409
+    clock.t += reg.REMATCH_RESERVE_SECONDS + 1
+    beat(c, s, snap(new, roster=[ia, ib], connected=[ia, ib]))
+    assert x.post(f"/api/v2/sessions/{new}/tickets", {"role": "player"}, format="json").status_code == 200

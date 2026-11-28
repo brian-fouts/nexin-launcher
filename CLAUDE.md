@@ -388,3 +388,10 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   VAT), within the €10 budget. **Left:** KMS key alias/eks/zivver-eks (~$3/mo) needs the owner's AWS Support case.
 - 2026-11-28: **Software planning started (docs only, no code until the owner says so):** docs/README.md +
   docs/matchmaker-vision.md (owner answers Q1–Q30), docs/matchmaker-spec.md (design), docs/build-plan.md (7 steps).
+- 2026-11-28: **Build started (owner).** Step 1 done: `matchmaker-backend/api/v2/` (registry.py in-memory servers/sessions/
+  rematch offers; views.py + urls.py under /api/v2/; tickets.py signed 60 s single-use JWT; identity.py signed alias
+  cookie `nexin_identity`; game_settings.py field-list schema; control.py = matchmaker -> game `POST <control_url>sessions`
+  with the control_token the game sent at registration (app secrets are stored hashed, so they can't sign)).
+  Tests: api/tests/test_v2.py (43 pass). Run backend tests with `scripts/test-backend.sh <service> [pytest args]`
+  (prod image + throwaway Postgres, source mounted). 2 old v1 tests already failed before v2 (test_auth 404,
+  one-time-token expires 300 vs 60); left for step 7. Not deployed yet. Next: step 2 Discord -> same cookie, then step 3 SDK.

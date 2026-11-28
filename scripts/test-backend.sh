@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Run a Django backend's pytest suite in its production image (linux/arm64) against a throwaway Postgres.
+# Usage: scripts/test-backend.sh <matchmaker-backend|game-backend|tower-defense-backend> [pytest args...]
+# The source folder is mounted over /app, so the current working tree is tested without rebuilding
+# (rebuild only when requirements.txt changes: scripts/build-push.sh --no-push <service>).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+svc=${1:?service}; shift
+case "$svc" in
+  matchmaker-backend) image_repo=matchmaker-backend ;;
+  game-backend) image_repo=checkers-backend ;;
+  tower-defense-backend) image_repo=tower-defense-backend ;;
+  *) echo "unknown service $svc" >&2; exit 1 ;;
+esac
+image=${TEST_IMAGE:-$(docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/$image_repo:" | head -1)}
+[[ -n "$image" ]] || { echo "no local image for $svc: run scripts/build-push.sh --no-push $svc" >&2; exit 1; }
+net=nexin-test-$$; db=nexin-test-db-$$
+cleanup() { docker rm -f "$db" > /dev/null 2>&1 || true; docker network rm "$net" > /dev/null 2>&1 || true; }
+trap cleanup EXIT
+docker network create "$net" > /dev/null
+docker run -d --name "$db" --network "$net" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin postgres:17-alpine > /dev/null
+until docker exec "$db" pg_isready -U nexin -q 2> /dev/null; do sleep 1; done
+docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -e POSTGRES_HOST="$db" -e PYTHONDONTWRITEBYTECODE=1 \
+  -e DJANGO_SECRET_KEY=test-only-secret-key-0123456789abcdef0123 --entrypoint python "$image" -m pytest -p no:cacheprovider -q "$@"

@@ -9,4 +9,4 @@
 
 Infrastructure (cluster, proxy, AWS) is documented in the repo-root `CLAUDE.md`.
 
-Status of the software planning: **documentation only.** Implementation starts when the owner says so.
+Status: **building**, see [build-plan.md](build-plan.md).

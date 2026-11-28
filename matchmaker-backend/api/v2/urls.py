@@ -1,0 +1,23 @@
+from django.urls import path
+
+from ..app_auth_views import app_token
+from . import views
+
+urlpatterns = [
+    # game servers (app-authenticated)
+    path("auth/app-token/", app_token),
+    path("server/register", views.register),
+    path("server/heartbeat", views.heartbeat),
+    path("server/sessions/<str:session_id>/complete", views.complete),
+    path("server/sessions/<str:session_id>/rematch", views.rematch),
+    path("server/rematch/<str:offer_id>/accept", views.rematch_accept),
+    path("tickets/validate", views.validate_ticket),
+    # launcher (identity cookie)
+    path("identity/alias", views.identity_alias),
+    path("identity/me", views.identity_me),
+    path("identity/logout", views.identity_logout),
+    path("games", views.games),
+    path("games/<str:game_id>", views.game_detail),
+    path("games/<str:game_id>/sessions", views.create_session),
+    path("sessions/<str:session_id>/tickets", views.session_ticket),
+]

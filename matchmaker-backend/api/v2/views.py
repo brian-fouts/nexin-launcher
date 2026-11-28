@@ -1,0 +1,360 @@
+"""Matchmaker API v2 views (docs/matchmaker-spec.md §4 game servers, §5 launcher)."""
+import re
+import secrets
+import time
+from urllib.parse import urlencode
+
+from django.conf import settings
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from ..permissions import IsAppAuthenticated
+from . import control, identity as ident, tickets
+from .game_settings import SettingsError, resolve, validate_schema
+from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
+
+DEFAULT_FRONTEND_URL_PATTERN = r"^https://[a-z0-9-]+\.loki-console\.com(/[^\s?#]*)?$"
+
+
+def _now():
+    return time.time()
+
+
+def _err(message, code):
+    return Response({"detail": str(message)}, status=code)
+
+
+def _int(v, name, lo=0, hi=1000):
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        raise ValueError(f"{name} must be an integer between {lo} and {hi}.")
+    return v
+
+
+# ----------------------------------------------------------------------------------------------- game servers
+@api_view(["POST"])
+@permission_classes([IsAppAuthenticated])
+def register(request):
+    d = request.data or {}
+    try:
+        name = str(d.get("name") or "").strip()[:100]
+        if not name:
+            raise ValueError("name is required.")
+        frontend_url = str(d.get("frontend_url") or "")
+        pattern = getattr(settings, "NEXIN_FRONTEND_URL_PATTERN", DEFAULT_FRONTEND_URL_PATTERN)
+        if not re.match(pattern, frontend_url):
+            raise ValueError("frontend_url must be a public https URL on the game's own host.")
+        control_url = str(d.get("control_url") or "")
+        if not re.match(r"^https?://[^\s/]+(/\S*)?$", control_url):
+            raise ValueError("control_url must be an http(s) URL.")
+        control_token = str(d.get("control_token") or "")
+        if len(control_token) < 32:
+            raise ValueError("control_token must be at least 32 characters.")
+        mode = d.get("mode")
+        if mode not in ("creatable", "singleton"):
+            raise ValueError("mode must be creatable or singleton.")
+        roster = d.get("roster", "locked")
+        if roster not in ("locked", "unlocked"):
+            raise ValueError("roster must be locked or unlocked.")
+        players = d.get("players") or {}
+        pmin = _int(players.get("min"), "players.min", 1)
+        pmax = _int(players.get("max"), "players.max", 1)
+        if pmin > pmax:
+            raise ValueError("players.min can't exceed players.max.")
+        wmax = _int((d.get("watchers") or {}).get("max", 0), "watchers.max", 0)
+        schema = validate_schema(d.get("settings_schema"))
+    except (ValueError, SettingsError) as e:
+        return _err(e, status.HTTP_400_BAD_REQUEST)
+    server = REGISTRY.register(
+        game_id=str(request.app.app_id), name=name, frontend_url=frontend_url, control_url=control_url,
+        control_token=control_token, mode=mode, roster=roster, players_min=pmin, players_max=pmax,
+        watchers_max=wmax, settings_schema=schema, now=_now(),
+    )
+    return Response({"server_id": server.server_id, "heartbeat_seconds": HEARTBEAT_SECONDS},
+                    status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([IsAppAuthenticated])
+def heartbeat(request):
+    d = request.data or {}
+    sessions = d.get("sessions") or []
+    if not isinstance(sessions, list):
+        return _err("sessions must be a list.", 400)
+    try:
+        close = REGISTRY.heartbeat(server_id=d.get("server_id"), game_id=str(request.app.app_id),
+                                   snapshots=[s for s in sessions if isinstance(s, dict)], now=_now())
+    except RuleError as e:
+        return _err(e, e.status)
+    return Response({"close": close})
+
+
+@api_view(["POST"])
+@permission_classes([IsAppAuthenticated])
+def complete(request, session_id):
+    try:
+        REGISTRY.complete(session_id=str(session_id), game_id=str(request.app.app_id),
+                          reason=str((request.data or {}).get("reason") or ""), now=_now())
+    except RuleError as e:
+        return _err(e, e.status)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([IsAppAuthenticated])
+def validate_ticket(request):
+    try:
+        data = tickets.redeem(str((request.data or {}).get("ticket") or ""), game_id=str(request.app.app_id))
+    except tickets.TicketError as e:
+        return _err(e, status.HTTP_401_UNAUTHORIZED)
+    return Response(data)
+
+
+def _connect_url(server, session, ticket):
+    connect = session.connect or {}
+    params = dict(connect.get("params") or {})
+    params.update({"ticket": ticket, "session_id": session.session_id})
+    base = server.frontend_url.rstrip("/") + (("/" + connect["path"].lstrip("/")) if connect.get("path") else "")
+    return f"{base}?{urlencode(params)}"
+
+
+def _create(server, *, creator, settings_, watchers_allowed, now, reserved_for=None, reserve_seconds=0.0):
+    created = control.create_session(server, settings=settings_, watchers_allowed=watchers_allowed, creator=creator)
+    return REGISTRY.add_created_session(
+        server=server, session_id=created["session_id"], settings=settings_, watchers_allowed=watchers_allowed,
+        creator=creator["identity_id"], now=now, connect=created["connect"], reserved_for=reserved_for,
+        reserve_seconds=reserve_seconds,
+    )
+
+
+def _player_url(server, session, who, now):
+    REGISTRY.check_player_ticket(session, who["identity_id"], now)
+    t = tickets.issue(identity=who, game_id=server.game_id, session_id=session.session_id, role="player",
+                      settings_=session.settings, watchers_allowed=session.watchers_allowed, now=now)
+    return _connect_url(server, session, t)
+
+
+def _watcher_urls(server, session, count, now):
+    urls = []
+    for _ in range(count):
+        t = tickets.issue(identity=ident.anonymous_watcher(), game_id=server.game_id, session_id=session.session_id,
+                          role="watcher", settings_=session.settings, watchers_allowed=session.watchers_allowed,
+                          now=now)
+        urls.append(_connect_url(server, session, t))
+    return urls
+
+
+def _rematch_create(offer, server, names, now):
+    """Create the rematch session and hand out tickets: accepted players + the old session's watchers."""
+    creator = {"identity_id": offer.proposer, "name": names.get(offer.proposer, "Player")}
+    reserve = REMATCH_RESERVE_SECONDS if server.players_max > 2 else 0.0
+    session = _create(server, creator=creator, settings_=offer.settings, watchers_allowed=offer.watchers_allowed,
+                      now=now, reserved_for=offer.eligible if reserve else None, reserve_seconds=reserve)
+    offer.new_session_id = session.session_id
+    urls = {i: _player_url(server, session, {"identity_id": i, "name": names.get(i, "Player"), "kind": "player"}, now)
+            for i in offer.accepted}
+    return session, urls, _watcher_urls(server, session, offer.watchers if offer.watchers_allowed else 0, now)
+
+
+@api_view(["POST"])
+@permission_classes([IsAppAuthenticated])
+def rematch(request, session_id):
+    d = request.data or {}
+    now = _now()
+    proposer = d.get("proposer") or {}
+    pid = str(proposer.get("identity_id") or "")
+    names = {pid: str(proposer.get("name") or "Player")}
+    game_id = str(request.app.app_id)
+    try:
+        servers = REGISTRY.live_servers(game_id, now)
+        if not servers:
+            raise RuleError("Register first.", 404)
+        server = servers[0]
+        schema_settings = resolve(server.settings_schema, d.get("settings"))
+        offer = REGISTRY.propose_rematch(old_session_id=str(session_id), game_id=game_id, proposer=pid,
+                                         settings=schema_settings,
+                                         watchers_allowed=bool(d.get("watchers_allowed", True)), now=now)
+        if server.players_max == 1:  # single-player: Play again, immediately
+            session, urls, watcher_urls = _rematch_create(offer, server, names, now)
+            return Response({"session_id": session.session_id, "tickets": urls, "watcher_urls": watcher_urls},
+                            status=status.HTTP_201_CREATED)
+    except SettingsError as e:
+        return _err(e, 400)
+    except RuleError as e:
+        return _err(e, e.status)
+    except control.ControlError as e:
+        return _err(e, e.status)
+    offer.names = names
+    return Response({"offer_id": offer.offer_id, "expires_at": offer.expires_at}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([IsAppAuthenticated])
+def rematch_accept(request, offer_id):
+    d = request.data or {}
+    now = _now()
+    who = d.get("identity") or {}
+    wid = str(who.get("identity_id") or "")
+    game_id = str(request.app.app_id)
+    try:
+        offer = REGISTRY.accept_rematch(offer_id=str(offer_id), game_id=game_id, identity_id=wid, now=now)
+        names = getattr(offer, "names", {})
+        names[wid] = str(who.get("name") or "Player")
+        offer.names = names
+        servers = REGISTRY.live_servers(game_id, now)
+        if not servers:
+            raise RuleError("Register first.", 404)
+        server = servers[0]
+        if offer.new_session_id is None:
+            if len(offer.accepted) < 2:
+                return Response({"waiting": True, "expires_at": offer.expires_at})
+            session, urls, watcher_urls = _rematch_create(offer, server, names, now)
+            return Response({"session_id": session.session_id, "tickets": urls, "watcher_urls": watcher_urls},
+                            status=status.HTTP_201_CREATED)
+        # Late acceptance: the rematch already exists; hand this player a ticket if a seat is free.
+        session = REGISTRY.session(offer.new_session_id)
+        url = _player_url(server, session, {"identity_id": wid, "name": names[wid], "kind": "player"}, now)
+        return Response({"session_id": session.session_id, "tickets": {wid: url}, "watcher_urls": []})
+    except RuleError as e:
+        return _err(e, e.status)
+    except control.ControlError as e:
+        return _err(e, e.status)
+
+
+# ----------------------------------------------------------------------------------------------------- launcher
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def identity_alias(request):
+    try:
+        who = ident.new_alias((request.data or {}).get("name"))
+    except ident.IdentityError as e:
+        return _err(e, 400)
+    resp = Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]}, status=201)
+    ident.set_cookie(resp, who)
+    return resp
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def identity_me(request):
+    who = ident.from_request(request)
+    if not who:
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    return Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def identity_logout(request):
+    resp = Response(status=status.HTTP_204_NO_CONTENT)
+    resp.delete_cookie(ident.COOKIE)
+    return resp
+
+
+def _game_summary(game_id, servers, sessions):
+    s = servers[-1]
+    active_users = {p for x in sessions for p in x.active_players}
+    return {"game_id": game_id, "name": s.name, "mode": s.mode, "roster": s.roster,
+            "players": {"min": s.players_min, "max": s.players_max}, "watchers": {"max": s.watchers_max},
+            "active_sessions": len(sessions), "active_users": len(active_users)}
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def games(request):
+    now = _now()
+    REGISTRY.prune(now)
+    by_game = {}
+    for server in REGISTRY.servers.values():
+        by_game.setdefault(server.game_id, []).append(server)
+    out = [_game_summary(g, srv, REGISTRY.sessions_for_game(g, now)) for g, srv in by_game.items()]
+    return Response(sorted(out, key=lambda g: g["name"].lower()))
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def game_detail(request, game_id):
+    now = _now()
+    servers = REGISTRY.live_servers(str(game_id), now)
+    if not servers:
+        return _err("This game isn't running right now.", 404)
+    who = ident.from_request(request)
+    me = who["identity_id"] if who else None
+    sessions = REGISTRY.sessions_for_game(str(game_id), now)
+    data = _game_summary(str(game_id), servers, sessions)
+    data["settings_schema"] = servers[-1].settings_schema
+    data["sessions"] = []
+    for x in sorted(sessions, key=lambda x: x.created_at):
+        server = REGISTRY.servers[x.server_id]
+        taken = REGISTRY.seats_taken(x, server, now)
+        data["sessions"].append({
+            "session_id": x.session_id, "state": x.state, "settings": x.settings,
+            "players": {"count": len(taken), "max": server.players_max},
+            "watchers": {"count": x.watchers, "max": server.watchers_max if x.watchers_allowed else 0},
+            "watchers_allowed": x.watchers_allowed, "actions": REGISTRY.actions_for(x, me, now),
+        })
+    return Response(data)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def create_session(request, game_id):
+    who = ident.from_request(request)
+    if not who:
+        return _err("Pick a name first.", 401)
+    now = _now()
+    servers = [s for s in REGISTRY.live_servers(str(game_id), now)]
+    if not servers:
+        return _err("This game isn't running right now.", 404)
+    if servers[0].mode != "creatable":
+        return _err("This game doesn't take new sessions; join the running one.", 409)
+    d = request.data or {}
+    counts = {s.server_id: 0 for s in servers}
+    for x in REGISTRY.sessions_for_game(str(game_id), now):
+        counts[x.server_id] = counts.get(x.server_id, 0) + 1
+    server = min(servers, key=lambda s: counts.get(s.server_id, 0))
+    try:
+        chosen = resolve(server.settings_schema, d.get("settings"))
+        session = _create(server, creator=who, settings_=chosen,
+                          watchers_allowed=bool(d.get("watchers_allowed", True)) and server.watchers_max > 0, now=now)
+        url = _player_url(server, session, who, now)
+    except SettingsError as e:
+        return _err(e, 400)
+    except control.ControlError as e:
+        return _err(e, e.status)
+    except RuleError as e:
+        return _err(e, e.status)
+    return Response({"session_id": session.session_id, "url": url}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def session_ticket(request, session_id):
+    now = _now()
+    role = (request.data or {}).get("role")
+    if role not in ("player", "watcher"):
+        return _err("role must be player or watcher.", 400)
+    who = ident.from_request(request)
+    try:
+        REGISTRY.prune(now)
+        session = REGISTRY.session(str(session_id))
+        server = REGISTRY.server(session.server_id)
+        if role == "player":
+            if not who:
+                return _err("Pick a name first.", 401)
+            url = _player_url(server, session, who, now)
+        else:
+            REGISTRY.check_watcher_ticket(session)
+            t = tickets.issue(identity=who or ident.anonymous_watcher(), game_id=server.game_id,
+                              session_id=session.session_id, role="watcher", settings_=session.settings,
+                              watchers_allowed=session.watchers_allowed, now=now)
+            url = _connect_url(server, session, t)
+    except RuleError as e:
+        return _err(e, e.status)
+    return Response({"url": url})
+
+
+def new_control_token() -> str:
+    """For game servers/tests: a fresh control token."""
+    return secrets.token_urlsafe(32)
