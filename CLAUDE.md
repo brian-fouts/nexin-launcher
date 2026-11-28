@@ -433,4 +433,8 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   v1 endpoints 404, no IPs/ports/internal names/control URLs in launcher responses. Matchmaker tests 70 pass.
   **Owner to do:** browser run of the acceptance checklist in docs/build-plan.md; OK to delete the nexin-admin
   account (can't sign in anymore; owns nothing). OneTimeToken model/table still exists (unused; drop with a migration later).
+- 2026-11-28: **Checkers moved to https://checkers.loki-console.com** (owner: "game." made sense with one game).
+  Route 53 CNAME aws_route53_record.checkers + CloudFront alias (Terraform, plan = no changes), Ingress host,
+  ALLOWED_HOSTS, GAME_FRONTEND_URL. Launcher tickets now point there. game.loki-console.com still served (old links);
+  removing it (DNS record + alias + Ingress rule) waits for the owner's OK.
 
