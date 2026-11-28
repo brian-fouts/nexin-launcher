@@ -169,10 +169,14 @@ def discord_exchange(request):
     user.refresh_from_db()
 
     tokens = tokens_for_user(user)
-    return Response({
+    response = Response({
         "user": UserSerializer(user).data,
         "tokens": tokens,
     })
+    # v2 identity (docs/matchmaker-spec.md D6): the same signed cookie aliases get, so v2 sees one identity.
+    from .v2 import identity as v2_identity
+    v2_identity.set_cookie(response, v2_identity.for_discord_user(user))
+    return response
 
 
 @api_view(["GET"])

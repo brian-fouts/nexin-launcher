@@ -394,4 +394,4 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   with the control_token the game sent at registration (app secrets are stored hashed, so they can't sign)).
   Tests: api/tests/test_v2.py (43 pass). Run backend tests with `scripts/test-backend.sh <service> [pytest args]`
   (prod image + throwaway Postgres, source mounted). 2 old v1 tests already failed before v2 (test_auth 404,
-  one-time-token expires 300 vs 60); left for step 7. Not deployed yet. Next: step 2 Discord -> same cookie, then step 3 SDK.
+  one-time-token expires 300 vs 60); left for step 7. Not deployed yet. Step 2 done: discord_exchange also sets the v2 cookie (test_v2_discord.py). Next: step 3 SDK.

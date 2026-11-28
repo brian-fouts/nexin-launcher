@@ -1,6 +1,6 @@
 # Build plan: matchmaker v2
 
-> Status: **building (owner said start 2026-11-28).** Step 1 done; step 2 alias part done (Discord cookie left). Spec: [matchmaker-spec.md](matchmaker-spec.md).
+> Status: **building (owner said start 2026-11-28).** Steps 1–2 done. Spec: [matchmaker-spec.md](matchmaker-spec.md).
 > Every step ships with automated tests (repo rule) and keeps the live site working; v1 is removed only at the end.
 
 ## Steps
