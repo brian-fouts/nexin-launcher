@@ -416,3 +416,13 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   wss play as black/red, watcher sees moves, reused ticket refused, counts 1 session / 2 players.
   Frontend checks: `scripts/test-frontend.sh matchmaker-frontend` (14 tests; fixed 4 old tsc errors; the image build
   skips tsc). Next: step 6 Tower Defense, then step 7 cleanup (v1 removal incl. the pod-IP leak).
+- 2026-11-28: **Step 6 deployed: Tower Defense** at https://towerdefense.loki-console.com (namespace towerdefense,
+  1 player + up to 10 read-only watchers, "<name> reached wave N", Play again; watchers see wave/towers/gold, not the
+  enemy simulation, which runs in the player's browser). CloudFront alias + Route 53 CNAME in Terraform
+  (aws_route53_record.towerdefense; literal CloudFront domain because CloudFront only accepts an alias once DNS points
+  at it; plan = no changes). Game credentials (D7): infra/secrets/towerdefense.env (generated) + `manage.py
+  ensure_game_app` run by apply.sh (secret via stdin); TD app_id c750f85c-dcdf-42c9-af66-ab3ddbbb53be, owner user
+  nexin-games. Fixed: complete now carries roster + watchers (Play again right after a quick game failed before the
+  first heartbeat). Backends at 2ec7d039a252. Verified public: create, watch, towers, game over, Play again redirects.
+  2 old TD map tests fail on main too (expect 5 path segments, map has 4); untouched.
+  Next: step 7 (remove v1: pod-IP leak, password login, Apps UI, nexin-admin; Checkers app -> nexin-games).
