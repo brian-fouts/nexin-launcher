@@ -395,3 +395,8 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   Tests: api/tests/test_v2.py (43 pass). Run backend tests with `scripts/test-backend.sh <service> [pytest args]`
   (prod image + throwaway Postgres, source mounted). 2 old v1 tests already failed before v2 (test_auth 404,
   one-time-token expires 300 vs 60); left for step 7. Not deployed yet. Step 2 done: discord_exchange also sets the v2 cookie (test_v2_discord.py). Next: step 3 SDK.
+- 2026-11-28: Step 3 done: game-server SDK `sdk/python/nexin_game/` (stdlib only: MatchmakerClient, GameServer with
+  register/heartbeat thread + re-register on 404, handle_control, join/disconnect/touch, complete, rematch calls).
+  Tests: `scripts/test-backend.sh sdk` (15) + matchmaker api/tests/test_v2_sdk.py (end to end in-process). test-backend.sh
+  mounts the SDK at /sdk on PYTHONPATH for every backend. Next: step 4 checkers on v2 (images get the SDK via
+  `--build-context sdk=sdk/python`).

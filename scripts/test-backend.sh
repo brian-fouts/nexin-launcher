@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run a Django backend's pytest suite in its production image (linux/arm64) against a throwaway Postgres.
-# Usage: scripts/test-backend.sh <matchmaker-backend|game-backend|tower-defense-backend> [pytest args...]
+# Usage: scripts/test-backend.sh <matchmaker-backend|game-backend|tower-defense-backend|sdk> [pytest args...]
+# The game-server SDK (sdk/python) is mounted at /sdk and on PYTHONPATH; `sdk` runs the SDK's own tests.
 # The source folder is mounted over /app, so the current working tree is tested without rebuilding
 # (rebuild only when requirements.txt changes: scripts/build-push.sh --no-push <service>).
 set -euo pipefail
@@ -10,6 +11,9 @@ case "$svc" in
   matchmaker-backend) image_repo=matchmaker-backend ;;
   game-backend) image_repo=checkers-backend ;;
   tower-defense-backend) image_repo=tower-defense-backend ;;
+  sdk) image=${TEST_IMAGE:-$(docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/matchmaker-backend:" | head -1)}
+       exec docker run --rm -v "$ROOT/sdk/python:/sdk:ro" -w /sdk -e PYTHONDONTWRITEBYTECODE=1 --entrypoint python "$image" \
+         -m pytest -p no:cacheprovider -p no:django -q tests "$@" ;;
   *) echo "unknown service $svc" >&2; exit 1 ;;
 esac
 image=${TEST_IMAGE:-$(docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/$image_repo:" | head -1)}
@@ -20,5 +24,5 @@ trap cleanup EXIT
 docker network create "$net" > /dev/null
 docker run -d --name "$db" --network "$net" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin postgres:17-alpine > /dev/null
 until docker exec "$db" pg_isready -U nexin -q 2> /dev/null; do sleep 1; done
-docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -e POSTGRES_HOST="$db" -e PYTHONDONTWRITEBYTECODE=1 \
+docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -v "$ROOT/sdk/python:/sdk:ro" -e PYTHONPATH=/sdk -e POSTGRES_HOST="$db" -e PYTHONDONTWRITEBYTECODE=1 \
   -e DJANGO_SECRET_KEY=test-only-secret-key-0123456789abcdef0123 --entrypoint python "$image" -m pytest -p no:cacheprovider -q "$@"
