@@ -21,7 +21,7 @@ configMapGenerator:
 images:
   - name: matchmaker-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/matchmaker-backend
-    newTag: a25c179b568d-dirty-6699b326
+    newTag: e2deecf43db1
   - name: matchmaker-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/matchmaker-frontend
-    newTag: a25c179b568d
+    newTag: e2deecf43db1

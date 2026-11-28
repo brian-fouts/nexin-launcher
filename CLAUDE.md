@@ -409,3 +409,10 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   register_with_matchmaker (+ init container). Tests: 16 backend; game-frontend src/game/protocol.ts + vitest (10)
   via `scripts/test-frontend.sh game-frontend` (Node 22 in Docker; Mac Node is 16). game-frontend now has a
   package-lock.json. Image gets the SDK via `docker buildx build --build-context sdk=sdk/python` (build-push.sh).
+- 2026-11-28: **Steps 4+5 deployed** (all four images e2deecf43db1). Launcher v2 at https://matchmaker.loki-console.com/
+  (src/v2: / games list + alias prompt, /games/:id sessions + create form; polls every 3 s instead of /ws/launcher/,
+  design deviation, fine for now; old launcher home moved to /legacy until step 7). Verified on the public site:
+  aliases via cookie, create (matchmaker -> game-backend /internal/sessions in-cluster), join + watcher tickets,
+  wss play as black/red, watcher sees moves, reused ticket refused, counts 1 session / 2 players.
+  Frontend checks: `scripts/test-frontend.sh matchmaker-frontend` (14 tests; fixed 4 old tsc errors; the image build
+  skips tsc). Next: step 6 Tower Defense, then step 7 cleanup (v1 removal incl. the pod-IP leak).
