@@ -171,10 +171,10 @@ class Game:
         ch = self.cfg["character"]
         spawn = self.map["spawn"]
         castle = self.map["castle"]
-        self.player = [castle["x"] + 26.0, castle["z"] - 26.0]
         self.player_dir = (0.0, 0.0)
         self.player_speed, self.player_radius = ch["speed"], ch["radius"]
         self.spawn_point = spawn
+        self.player = self._start_spot(castle)
 
     # ------------------------------------------------------------------------------------ helpers
     def _id(self) -> int:
@@ -244,6 +244,21 @@ class Game:
                 d0, r0 = out.get(t.id, (0.0, 0.0))
                 out[t.id] = (max(d0, c["damageBonus"] + extra), max(r0, c["rangeBonus"]))
         return out
+
+    def _start_spot(self, castle: dict) -> list:
+        """Start beside the castle on open ground where a tower can be built right away."""
+        cheapest = min(self.cfg["towers"], key=lambda k: self.cfg["towers"][k]["cost"])
+        gold, self.gold = self.gold, 10 ** 9
+        try:
+            for r in range(int(castle["r"]) + 8, 120, 3):
+                for k in range(36):
+                    a = -math.pi / 2 + (k // 2) * (math.tau / 36) * (1 if k % 2 else -1)
+                    self.player = [castle["x"] + math.cos(a) * r, castle["z"] + math.sin(a) * r]
+                    if self.placement_error(cheapest, *self.player) is None:
+                        return [round(self.player[0], 2), round(self.player[1], 2)]
+            return [castle["x"], castle["z"] - castle["r"] - 10]
+        finally:
+            self.gold = gold
 
     # ------------------------------------------------------------------------------- placement
     def placement_error(self, ttype: str, x: float, z: float) -> str | None:

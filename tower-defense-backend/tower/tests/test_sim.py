@@ -73,6 +73,13 @@ def test_trees_and_rocks_are_off_the_path_and_out_of_the_water():
 
 
 # --------------------------------------------------------------------------------------- start
+def test_player_starts_near_the_castle_where_a_tower_fits():
+    g = game()
+    c = MAP["castle"]
+    assert dist(tuple(g.player), (c["x"], c["z"])) < 60
+    assert g.placement_error("machine_gun", *g.player) is None
+
+
 def test_start_state():
     g = game()
     assert (g.lives, g.gold, g.level, g.phase) == (20, 100, 1, "countdown")
