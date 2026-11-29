@@ -81,6 +81,7 @@ describe("recorded sounds", () => {
     expect(laser).toContain("beam");
     expect(laser).not.toContain("hum");
     expect(new Set(RECIPES.trumpet.flatMap((l) => l.clips))).toEqual(new Set(["gong"])); // one note, not a bugle call
+    for (const l of RECIPES.trumpet) expect(l.rate[1]).toBeLessThanOrEqual(0.5); // a deep gong (owner: much lower)
   });
 
   it("nothing is synthesized any more (owner: real sounds, not 8-bit)", async () => {

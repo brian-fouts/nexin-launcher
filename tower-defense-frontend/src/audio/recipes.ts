@@ -62,8 +62,9 @@ export const RECIPES: Record<string, Layer[]> = {
   tick: [{ clips: ["tick"], gain: 0.7, rate: [1, 1] }],
   trumpet: [
     // a wave starts: one deep gong strike (owner: the bugle call was too busy), with a lower copy for weight
-    { clips: ["gong"], gain: 0.75, rate: [0.85, 0.85] },
-    { clips: ["gong"], gain: 0.35, rate: [0.6, 0.6], lowpass: 700 },
+    // slowed to half speed (an octave down) and more for a big temple gong (owner: much lower)
+    { clips: ["gong"], gain: 0.8, rate: [0.5, 0.5], lowpass: 1800 },
+    { clips: ["gong"], gain: 0.45, rate: [0.33, 0.33], lowpass: 500 },
   ],
 };
 
