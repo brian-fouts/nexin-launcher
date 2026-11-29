@@ -9,8 +9,13 @@ const PROJECTILE_LOOK: Record<string, { color: string; size: number; glow: boole
   rocket: { color: "#f0ece4", size: 3.2, glow: false, y: 8, trail: "#cfcac2" }, // a proper rocket (owner: much bigger)
   slime: { color: "#7fe04a", size: 1.2, glow: true, y: 5.5 },
   ice: { color: "#bff2ff", size: 1.6, glow: true, y: 6, trail: "#e6fbff" }, // frost ball; grows a lot with level
-  plague: { color: "#b05be0", size: 1.1, glow: true, y: 6, trail: "#7d3fa8" },
+  plague: { color: "#5fd02c", size: 1.5, glow: false, y: 6, trail: "#4f9e22" }, // a green goo ball (owner) dripping goo
 };
+
+/** How a projectile kind looks (colour, size, glow, trail). */
+export function projectileLook(kind: string) {
+  return PROJECTILE_LOOK[kind] ?? PROJECTILE_LOOK.shell;
+}
 
 /** Laser beam thickness: grows 20% per tower level (owner), up to 4x. */
 export function beamWidth(level: number): number {

@@ -336,6 +336,25 @@ describe("doubling", () => {
   });
 });
 
+describe("plague", () => {
+  it("fires a green goo ball (owner), not a glowing purple orb, and leaves a goo trail", async () => {
+    const { projectileLook } = await import("../render/effects");
+    const THREE = await import("three");
+    const look = projectileLook("plague");
+    const c = new THREE.Color(look.color);
+    expect(c.g).toBeGreaterThan(c.r * 1.5);
+    expect(c.g).toBeGreaterThan(c.b * 1.5);
+    expect(look.glow).toBe(false);
+    expect(look.trail).toBeTruthy();
+  });
+  it("bursts into a green cloud on impact", async () => {
+    const src = (await import("../render/world.ts?raw")).default as string;
+    const hit = src.slice(src.indexOf('case "hit"'), src.indexOf('case "freeze"'));
+    expect(hit).toMatch(/ev\[1\] === "plague"/);
+    expect(hit).toMatch(/fx\.smoke\.emit\([^)]*#5cbf2e/);
+  });
+});
+
 describe("ice balls", () => {
   it("are bigger than other shots and grow with the tower's level", async () => {
     const { projectileSize } = await import("../render/effects");

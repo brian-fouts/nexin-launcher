@@ -918,9 +918,14 @@ class Game:
         else:
             speed = c["projectileSpeed"]
             tx, tz = first.x, first.z
-            if attack == "shell":  # lead the target
-                eta = dist((tower.x, tower.z), (first.x, first.z)) / speed
-                tx, tz = self.path.at(first.s + first.speed * first.speed_factor(self.t) * eta, first.lat)
+            if attack == "shell":  # lead the target: the first point on its path a shell can reach in time (owner,
+                # 2026-11-29: cannons couldn't hit Runners; a one-step guess landed far off on fast monsters)
+                v = first.speed * first.speed_factor(self.t)
+                for k in range(1, 81):
+                    eta = k * 0.025
+                    tx, tz = self.path.at(first.s + v * eta, first.lat)
+                    if dist((tower.x, tower.z), (tx, tz)) <= speed * eta:
+                        break
             dmg = self._stat(tower, "damage", buff) if "damage" in c else self._stat(tower, "dps", buff)
             pid = self._id()
             self.projectiles[pid] = Projectile(pid, attack, tower.id, tower.x, tower.z, tx, tz,

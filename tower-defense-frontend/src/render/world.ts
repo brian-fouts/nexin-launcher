@@ -495,7 +495,15 @@ export class World {
       case "hit": {
         const p = this.monsterPoint(ev[2] as number, snap);
         if (!p) break;
-        const color = { slime: "#86e04a", ice: "#c6f4ff", plague: "#b56be6" }[ev[1] as string] ?? "#ffffff";
+        if (ev[1] === "plague") {
+          // owner: the goo ball bursts into a green cloud of particles that lingers and drifts up
+          fx.smoke.emit({ x: p.x, y: p.y, z: p.z, life: 1.6, size: 2.2, endSize: 6, color: "#5cbf2e", alpha: 0.75,
+            spread: 7, count: 26, vy: 3, gravity: -2, drag: 1.5 });
+          fx.glow.emit({ x: p.x, y: p.y, z: p.z, life: 0.8, size: 1.2, endSize: 0.3, color: "#a6f05a", spread: 8, count: 14,
+            gravity: 6 });
+          break;
+        }
+        const color = { slime: "#86e04a", ice: "#c6f4ff" }[ev[1] as string] ?? "#ffffff";
         (ev[1] === "slime" ? fx.smoke : fx.glow).emit({ x: p.x, y: p.y, z: p.z, life: 0.45, size: 1.4, endSize: 0.4, color, spread: 6, count: 8, gravity: 12 });
         break;
       }

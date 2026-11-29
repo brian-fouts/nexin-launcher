@@ -522,6 +522,18 @@ def test_cannon_and_rocket_splash():
     assert a.hp == 940 and b.hp == 940
 
 
+def test_cannon_shells_land_on_a_running_runner():
+    # owner, 2026-11-29: cannon builds lost every wave with a Runner in it; the shells landed behind it
+    g = game()
+    tower_next_to_path(g, "cannon", s=420)
+    r = g._spawn_monster("runner", {})
+    r.hp = r.max_hp = 10 ** 6
+    r.s, r.lat, r.lane = 340, 0.0, 0.0
+    r.x, r.z = g.path.at(340, 0.0)
+    run(g, 2.5)
+    assert r.hp < r.max_hp  # at least one of the first shells hit it at full speed
+
+
 def test_oil_tower_drops_puddles_that_oil_monsters():
     g = game()
     tower_next_to_path(g, "oil")
