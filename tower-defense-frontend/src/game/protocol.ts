@@ -56,8 +56,9 @@ export type TowerConfig = {
 export type GameConfig = {
   rules: { startingLives: number; startingGold: number; endlessLevel: number; tickRate: number; snapshotEvery: number };
   character: { speed: number; radius: number; color: string };
-  monsters: Record<string, { label: string; health: number; speed: number; radius: number; gold: number; color: string }>;
+  monsters: Record<string, { label: string; description?: string; health: number; speed: number; radius: number; gold: number; color: string; armor?: number; evasion?: number }>;
   towers: Record<string, TowerConfig>;
+  levels?: { level: number; title?: string; hint?: string }[];
 };
 
 export type Hello = { type: "hello"; role: "player" | "watcher"; me: string; player: string | null; map: GameMap; config: GameConfig };
@@ -65,7 +66,8 @@ export type Hello = { type: "hello"; role: "player" | "watcher"; me: string; pla
 /** [id, type, x, z, level, aim, firing, upgradeCost | null, sellValue] */
 export type TowerRow = [number, string, number, number, number, number, number, number | null, number];
 /** [id, x, z, hp, maxHp, status bits, gold] */
-export type MonsterRow = [number, number, number, number, number, number, number];
+/** [id, x, z, hp, maxHp, status bits, gold, kind] */
+export type MonsterRow = [number, number, number, number, number, number, number, string];
 export type ProjectileRow = [number, string, number, number];
 export type PuddleRow = [number, number, number, number, number];
 export type GameEvent = [string, ...unknown[]];
@@ -103,7 +105,7 @@ export const STATUS = {
 export type ServerMessage =
   | Hello
   | Snapshot
-  | { type: "error"; message: string }
+  | { type: "error"; message: string; relaunch?: boolean }
   | { type: "redirect"; url: string }
   | { type: "pong" };
 
@@ -113,4 +115,5 @@ export type ClientMessage =
   | { type: "upgrade"; id: number }
   | { type: "sell"; id: number }
   | { type: "pause"; paused: boolean }
-  | { type: "play_again" };
+  | { type: "play_again" }
+  | { type: "ping" };

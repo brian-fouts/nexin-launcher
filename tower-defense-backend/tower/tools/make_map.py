@@ -2,7 +2,10 @@
 
 Run from tower-defense-backend/:  python -m tower.tools.make_map
 Deterministic (fixed seed). Edit the control points below and re-run to reshape the map.
-Coordinates: x east, z south; the map spans -160..160 on both axes. The camera looks from the south (castle side).
+Coordinates: x east, z south; the map spans -HALF_X..HALF_X by -HALF_Z..HALF_Z: wide, to fill a 16:9 screen
+(owner, 2026-11-29: the road should fill ~90% of the view). The camera looks from the south (castle side).
+The control points below were drawn on a 320 x 320 square; STRETCH widens and flattens them, keeping the road's
+length (45 s at monster speed) about the same.
 """
 from __future__ import annotations
 
@@ -14,7 +17,8 @@ from pathlib import Path as FsPath
 from tower.geometry import catmull_rom, dist, dist_to_polyline, segment_intersection
 
 OUT = FsPath(__file__).resolve().parent.parent / "data" / "map.json"
-HALF = 160.0
+HALF_X, HALF_Z = 172.0, 118.0
+STRETCH = (1.07, 0.68)
 PATH_HALF_WIDTH = 7.0
 RIVER_HALF_WIDTH = 8.0
 
@@ -39,6 +43,17 @@ RIVER_CONTROL = [
 LAKES = [(-120, 126, 26.0), (-138, 104, 14.0), (126, 136, 13.0)]
 CASTLE = {"x": 0.0, "z": 136.0, "r": 17.0}
 SPAWN = {"x": 0.0, "z": -150.0}
+
+
+def _s(p):
+    return (round(p[0] * STRETCH[0], 2), round(p[1] * STRETCH[1], 2))
+
+
+PATH_CONTROL = [_s(p) for p in PATH_CONTROL]
+RIVER_CONTROL = [_s(p) for p in RIVER_CONTROL[:-1]] + [_s((-150, 124))]
+LAKES = [(*_s((x, z)), round(r * 0.8, 1)) for x, z, r in LAKES]
+CASTLE = {"x": 0.0, "z": _s((0, 136))[1], "r": 17.0}
+SPAWN = {"x": 0.0, "z": _s((0, -150))[1]}
 
 
 def _water_dist(p, river):
@@ -69,7 +84,7 @@ def build(seed: int = 7) -> dict:
     river = catmull_rom(RIVER_CONTROL, step=3.0)
 
     def clear(p, r, margin):
-        return (abs(p[0]) < HALF - r and abs(p[1]) < HALF - r
+        return (abs(p[0]) < HALF_X - r and abs(p[1]) < HALF_Z - r
                 and dist_to_polyline(p, path) > PATH_HALF_WIDTH + r + margin
                 and _water_dist(p, river) > r + margin
                 and dist(p, (CASTLE["x"], CASTLE["z"])) > CASTLE["r"] + r + 10
@@ -84,14 +99,14 @@ def build(seed: int = 7) -> dict:
 
     # Forest band around the edges.
     for _ in range(2600):
-        side = rng.random()
-        t = rng.uniform(-HALF, HALF)
-        depth = rng.uniform(3, 17) ** 1.1
-        p = [(t, -HALF + depth), (t, HALF - depth), (-HALF + depth, t), (HALF - depth, t)][int(side * 4)]
+        side = int(rng.random() * 4)
+        t = rng.uniform(-HALF_X, HALF_X) if side < 2 else rng.uniform(-HALF_Z, HALF_Z)
+        depth = rng.uniform(3, 14) ** 1.1
+        p = [(t, -HALF_Z + depth), (t, HALF_Z - depth), (-HALF_X + depth, t), (HALF_X - depth, t)][side]
         add_tree(p, rng.uniform(2.4, 3.6))
     # Groves inside, leaving open meadows to build on.
     for _ in range(16):
-        cx, cz = rng.uniform(-135, 135), rng.uniform(-140, 110)
+        cx, cz = rng.uniform(-HALF_X + 25, HALF_X - 25), rng.uniform(-HALF_Z + 15, HALF_Z - 30)
         for _ in range(26):
             a, d = rng.uniform(0, math.tau), abs(rng.gauss(0, 7.5))
             add_tree((cx + math.cos(a) * d, cz + math.sin(a) * d), rng.uniform(2.2, 3.2))
@@ -112,14 +127,14 @@ def build(seed: int = 7) -> dict:
             i = rng.randrange(len(river))
             p = (river[i][0] + rng.uniform(-16, 16), river[i][1] + rng.uniform(-16, 16))
         else:
-            p = (rng.uniform(-150, 150), rng.uniform(-150, 150))
+            p = (rng.uniform(-HALF_X + 10, HALF_X - 10), rng.uniform(-HALF_Z + 10, HALF_Z - 10))
         r = rng.uniform(1.2, 3.2)
         if clear(p, r, 1.5) and all(dist(p, (t[0], t[1])) > r + t[2] + 0.5 for t in trees + rocks):
             rocks.append([round(p[0], 2), round(p[1], 2), round(r, 2)])
 
     return {
         "seed": seed,
-        "bounds": {"minX": -HALF, "maxX": HALF, "minZ": -HALF, "maxZ": HALF},
+        "bounds": {"minX": -HALF_X, "maxX": HALF_X, "minZ": -HALF_Z, "maxZ": HALF_Z},
         "path": {"halfWidth": PATH_HALF_WIDTH, "points": [list(p) for p in path]},
         "river": {"halfWidth": RIVER_HALF_WIDTH, "points": [list(p) for p in river]},
         "lakes": [list(l) for l in LAKES],

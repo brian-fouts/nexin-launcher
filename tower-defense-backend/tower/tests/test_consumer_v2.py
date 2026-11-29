@@ -164,6 +164,21 @@ def test_game_over_reason_and_play_again_redirects(mm):
     assert mm.completed == ["A reached wave 1"]
 
 
+def test_play_again_always_answers(mm):
+    sid = new_session(mm)
+
+    async def go():
+        a = await connect(mm.ticket("A", sid), sid)
+        await until(a, "snap")
+        await a.send_json_to({"type": "play_again"})  # too early: says so instead of staying silent
+        assert (await until(a, "error"))["message"] == "The game isn't over yet."
+        mm.gs.sessions.pop(sid)  # forgotten (an old finished game): tell the page to start over at the launcher
+        await a.send_json_to({"type": "play_again"})
+        assert (await until(a, "error"))["relaunch"] is True
+        await a.disconnect()
+    asyncio.run(go())
+
+
 def test_bad_ticket_refused(mm):
     sid = new_session(mm)
 

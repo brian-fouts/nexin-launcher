@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SnapshotBuffer } from "./game/interp";
 import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
-  type ClientMessage, type GameConfig, type GameMap, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
+  type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
 } from "./game/protocol";
-import { buildBlocker, formatClock, formatNumber, moveDirection, panDirection, siteError, WALK_CLOSER } from "./game/rules";
+import { buildBlocker, formatClock, formatNumber, moveDirection, panDirection } from "./game/rules";
 
 /** While the character walks to build, show the tower it is going to build. */
 const orderGhost = (s: Snapshot | null | undefined): Ghost =>
@@ -13,7 +13,9 @@ import { World, type Ghost, type Selection } from "./render/world";
 import { Clock, Coin, Eye, Heart, PauseGlyph, TowerIcon, Waves } from "./ui/icons";
 
 type Conn = "connecting" | "open" | "closed" | "no-ticket";
-type BuildMenu = { sx: number; sy: number; x: number; z: number } | null;
+type BuildMenu = { sx: number; sy: number } | null;
+/** Placing a tower: it follows the cursor (green = can build there, red = can't), left-click builds. */
+type Placing = { type: string; sx: number; sy: number; reason: string | null } | null;
 type Toast = { id: number; text: string };
 
 const now = () => performance.now() / 1000;
@@ -32,6 +34,8 @@ export default function App() {
   const selectionRef = useRef<Selection>(null);
   const ghostRef = useRef<Ghost>(null);
   const menuRef = useRef<BuildMenu>(null);
+  const placingRef = useRef<Placing>(null);
+  const [placing, setPlacingState] = useState<Placing>(null);
 
   const [conn, setConn] = useState<Conn>("connecting");
   const [closeReason, setCloseReason] = useState<string | null>(null);
@@ -41,7 +45,7 @@ export default function App() {
   const [menu, setMenuState] = useState<BuildMenu>(null);
   const [hoverType, setHoverType] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [banner, setBanner] = useState<{ id: number; title: string; sub: string } | null>(null);
+  const [banner, setBanner] = useState<{ id: number; title: string; sub: string; boss?: boolean } | null>(null);
   const [leakFlash, setLeakFlash] = useState(0);
   const [showHelp, setShowHelp] = useState(true);
 
@@ -49,6 +53,24 @@ export default function App() {
   const setSelection = (s: Selection) => {
     selectionRef.current = s;
     setSelectionState(s);
+  };
+  const setPlacing = (p: Placing) => {
+    placingRef.current = p;
+    setPlacingState(p);
+    if (!p) ghostRef.current = null;
+  };
+  /** Move the placing ghost to the cursor and check the spot (same rules as the server, walking allowed). */
+  const aimGhost = (sx: number, sy: number) => {
+    const p = placingRef.current;
+    const world = worldRef.current;
+    const s = bufferRef.current.latest();
+    if (!p || !world || !s || !hello) return;
+    const g = world.groundAt(sx, sy);
+    const reason = g
+      ? buildBlocker(hello.map, hello.config, s.towers, predictedRef.current ?? s.player, s.gold, p.type, g[0], g[1])
+      : "That's off the map.";
+    ghostRef.current = g ? { type: p.type, x: g[0], z: g[1], ok: !reason } : null;
+    if (reason !== p.reason || Math.abs(sx - p.sx) + Math.abs(sy - p.sy) > 2) setPlacing({ ...p, sx, sy, reason });
   };
   const setMenu = (m: BuildMenu) => {
     menuRef.current = m;
@@ -59,6 +81,23 @@ export default function App() {
     }
   };
 
+  const [starting, setStarting] = useState(false);
+  const relaunchSoon = () => window.setTimeout(() => (window.location.href = LAUNCHER_URL), 1800);
+  const playAgain = () => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      toast("The connection closed. Starting a new game from the launcher…");
+      relaunchSoon();
+      return;
+    }
+    setStarting(true);
+    ws.send(JSON.stringify({ type: "play_again" }));
+    window.setTimeout(() => {  // no redirect came: don't leave the button dead
+      setStarting(false);
+      toast("Play again didn't answer. Taking you to the launcher…");
+      relaunchSoon();
+    }, 10000);
+  };
   const send = useCallback((msg: ClientMessage) => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
@@ -81,6 +120,11 @@ export default function App() {
     wsRef.current = ws;
     ws.onopen = () => setConn("open");
     ws.onclose = () => setConn("closed");
+    // Keep the socket busy: after game over the server goes quiet and proxies drop idle connections.
+    const keepAlive = window.setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
+    }, 20000);
+    ws.addEventListener("close", () => window.clearInterval(keepAlive));
     ws.onmessage = (e) => {
       let msg: ServerMessage;
       try {
@@ -98,7 +142,14 @@ export default function App() {
         for (const ev of msg.events) {
           if (ev[0] === "wave") {
             const n = ev[1] as number;
-            setBanner({ id: Math.random(), title: msg.endless ? "The endless wave" : `Wave ${n}`, sub: msg.endless ? "It never stops. Hold the line." : `${formatNumber(msg.remaining ?? 0)} monsters incoming` });
+            const title = ev[2] as string | null | undefined;
+            const hint = ev[3] as string | null | undefined;
+            setBanner({
+              id: Math.random(),
+              title: msg.endless ? "The endless wave" : title ? `Wave ${n}: ${title}` : `Wave ${n}`,
+              sub: hint ?? (msg.endless ? "It never stops. Hold the line." : `${formatNumber(msg.remaining ?? 0)} monsters incoming`),
+              boss: !!title,
+            });
           } else if (ev[0] === "cleared") {
             setBanner({ id: Math.random(), title: `Wave ${ev[1]} cleared`, sub: "Next wave in 10 seconds" });
           } else if (ev[0] === "refused" && hello?.role === "player") {
@@ -111,6 +162,8 @@ export default function App() {
       } else if (msg.type === "error") {
         if (ws.readyState !== WebSocket.OPEN || !hello) setCloseReason(msg.message);
         toast(msg.message);
+        if (msg.relaunch) relaunchSoon();
+        setStarting(false);
       } else if (msg.type === "redirect") {
         if (isSafeRedirect(msg.url)) window.location.href = msg.url;
       }
@@ -159,14 +212,13 @@ export default function App() {
         }
         local = [p[0], p[1]];
       }
-      const m = menuRef.current;
       return {
         sample: bufferRef.current.sample(t),
         localPlayer: local,
         moving: dir[0] !== 0 || dir[1] !== 0,
         selection: selectionRef.current,
         ghost: ghostRef.current ?? orderGhost(bufferRef.current.latest()),
-        buildSite: m ? [m.x, m.z] : null,
+        buildSite: null,
       };
     }, () => panDirection(keysRef.current));
     return () => {
@@ -190,6 +242,7 @@ export default function App() {
       if (e.code.startsWith("Arrow")) e.preventDefault();
       if (e.code === "Escape") {
         setMenu(null);
+        setPlacing(null);
         setSelection(null);
       }
       if (e.code === "KeyP" && !e.repeat && hello?.role === "player") {
@@ -228,10 +281,12 @@ export default function App() {
       toast("The game is paused.");
       return;
     }
-    const g = world.groundAt(e.clientX, e.clientY);
-    if (!g) return;
     setSelection(null);
-    setMenu({ sx: e.clientX, sy: e.clientY, x: g[0], z: g[1] });
+    setPlacing(null);
+    setMenu({ sx: e.clientX, sy: e.clientY });
+  };
+  const onMouseMove = (e: React.MouseEvent) => {
+    if (placingRef.current) aimGhost(e.clientX, e.clientY);
   };
   const onClick = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -239,6 +294,19 @@ export default function App() {
     if (!world) return;
     if (menuRef.current) {
       setMenu(null);
+      return;
+    }
+    const p = placingRef.current;
+    if (p) {
+      aimGhost(e.clientX, e.clientY);
+      const g = ghostRef.current;
+      const reason = placingRef.current?.reason;
+      if (g && g.ok) {
+        send({ type: "place", tower: p.type, x: g.x, z: g.z });
+        setPlacing(null);
+      } else {
+        toast(reason ?? "Can't build there.");
+      }
       return;
     }
     setSelection(world.pick(e.clientX, e.clientY));
@@ -281,7 +349,7 @@ export default function App() {
   }
 
   return (
-    <div className="game" onContextMenu={onContextMenu} onMouseDown={onClick} onWheel={onWheel}>
+    <div className={`game ${placing ? "placing" : ""}`} onContextMenu={onContextMenu} onMouseDown={onClick} onMouseMove={onMouseMove} onWheel={onWheel}>
       <div className="viewport" ref={hostRef} />
       <div className="overlay" ref={overlayRef} />
       <div key={leakFlash} className={leakFlash ? "leak-flash" : ""} />
@@ -293,7 +361,7 @@ export default function App() {
         />
       )}
       {snap && banner && snap.phase !== "over" && (
-        <div className="banner" key={banner.id}>
+        <div className={`banner ${banner.boss ? "boss" : ""}`} key={banner.id}>
           <div className="banner-title">{banner.title}</div>
           <div className="banner-sub">{banner.sub}</div>
         </div>
@@ -305,24 +373,21 @@ export default function App() {
         <BuildMenuView
           menu={menu}
           snap={snap}
-          map={hello.map}
           cfg={hello.config}
-          player={predictedRef.current ?? snap.player}
           hoverType={hoverType}
-          onHover={(type) => {
-            setHoverType(type);
-            if (type) {
-              const p = predictedRef.current ?? snap.player;
-              ghostRef.current = { type, x: menu.x, z: menu.z, ok: !buildBlocker(hello.map, hello.config, snap.towers, p, snap.gold, type, menu.x, menu.z) };
-            } else {
-              ghostRef.current = null;
-            }
-          }}
+          onHover={setHoverType}
           onBuild={(type) => {
-            send({ type: "place", tower: type, x: menu.x, z: menu.z });
             setMenu(null);
+            setPlacing({ type, sx: menu.sx, sy: menu.sy, reason: null });
+            aimGhost(menu.sx, menu.sy);
           }}
         />
+      )}
+      {placing && isPlayer && (
+        <div className={`place-hint ${placing.reason ? "bad" : "good"}`} style={{ left: placing.sx + 18, top: placing.sy + 18 }}>
+          <b>{hello.config.towers[placing.type]?.label}</b>
+          <span>{placing.reason ?? "Left-click to build"}</span>
+        </div>
       )}
       {snap && selection && (
         <SelectionPanel
@@ -374,7 +439,7 @@ export default function App() {
               <div><span>Towers</span><b>{snap.towers.length}</b></div>
             </div>
             <div className="actions">
-              {isPlayer && <button className="btn primary" onClick={() => send({ type: "play_again" })}>Play again</button>}
+              {isPlayer && <button className="btn primary" disabled={starting} onClick={playAgain}>{starting ? "Starting…" : "Play again"}</button>}
               <a className="btn" href={LAUNCHER_URL}>Back to the launcher</a>
             </div>
             {!isPlayer && <p className="muted small">If {hello.player ?? "the player"} plays again, you'll follow along.</p>}
@@ -417,6 +482,7 @@ function Hud({ snap, hello, onPause }: { snap: Snapshot; hello: Hello; onPause: 
   const lowLives = snap.lives <= Math.ceil(start * 0.25);
   const [specOpen, setSpecOpen] = useState(false);
   let waveLine: React.ReactNode;
+  const nextTitle = hello.config.levels?.[snap.level - 1]?.title;
   if (snap.phase === "countdown") {
     const total = snap.level === 1 ? 30 : 10;
     const pct = Math.max(0, Math.min(1, (snap.countdown ?? 0) / total));
@@ -425,6 +491,7 @@ function Hud({ snap, hello, onPause }: { snap: Snapshot; hello: Hello; onPause: 
         <div className="wave-pill-text">
           <b>{snap.endless ? "Endless wave" : `Wave ${snap.level}`}</b> in {formatClock(Math.ceil(snap.countdown ?? 0))}
           <span className="dot">·</span>{formatNumber(snap.nextWaveSize ?? 0)} monsters
+          {nextTitle && !snap.endless && <><span className="dot">·</span><span className="boss-tag">{nextTitle}</span></>}
         </div>
         <div className="wave-bar"><div style={{ width: `${(1 - pct) * 100}%` }} /></div>
       </div>
@@ -473,14 +540,11 @@ function Hud({ snap, hello, onPause }: { snap: Snapshot; hello: Hello; onPause: 
 }
 
 // ----------------------------------------------------------------------------------- build menu
-function BuildMenuView({ menu, snap, map, cfg, player, hoverType, onHover, onBuild }: {
-  menu: NonNullable<BuildMenu>; snap: Snapshot; map: GameMap; cfg: GameConfig; player: [number, number];
+function BuildMenuView({ menu, snap, cfg, hoverType, onHover, onBuild }: {
+  menu: NonNullable<BuildMenu>; snap: Snapshot; cfg: GameConfig;
   hoverType: string | null; onHover: (t: string | null) => void; onBuild: (t: string) => void;
 }) {
   const types = useMemo(() => Object.entries(cfg.towers).sort((a, b) => a[1].cost - b[1].cost), [cfg]);
-  const rawSite = siteError(map, cfg, snap.towers, player, types[0][0], menu.x, menu.z);
-  const walk = rawSite === WALK_CLOSER;
-  const site = walk ? null : rawSite;
   const w = 432;
   const h = 336;
   const right = menu.sx + 16 + w < window.innerWidth - 12;
@@ -490,30 +554,30 @@ function BuildMenuView({ menu, snap, map, cfg, player, hoverType, onHover, onBui
   return (
     <div className="build-menu" style={{ left, top, width: w }} onMouseDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
       <div className="build-head">
-        <div className="build-title">Build here</div>
-        <div className={`build-site ${site ? "bad" : "good"}`}>{site ?? (walk ? "You'll walk here, then build" : "Good spot")}</div>
+        <div className="build-title">Build</div>
+        <div className="build-site good">Pick one, then left-click where it goes</div>
       </div>
       <div className="build-grid">
         {types.map(([type, t]) => {
-          const reason = buildBlocker(map, cfg, snap.towers, player, snap.gold, type, menu.x, menu.z);
+          const short = snap.gold < t.cost;
           return (
             <button
               key={type}
-              className={`build-item ${reason ? "disabled" : ""}`}
+              className={`build-item ${short ? "disabled" : ""}`}
               onMouseEnter={() => onHover(type)}
               onMouseLeave={() => onHover(null)}
-              onClick={() => !reason && onBuild(type)}
-              title={reason ?? t.description}
+              onClick={() => !short && onBuild(type)}
+              title={short ? "Not enough gold." : t.description}
             >
               <TowerIcon type={type} color={t.color} />
               <span className="build-name">{t.label}</span>
-              <span className={`build-cost ${snap.gold < t.cost ? "short" : ""}`}><Coin />{formatNumber(t.cost)}</span>
+              <span className={`build-cost ${short ? "short" : ""}`}><Coin />{formatNumber(t.cost)}</span>
             </button>
           );
         })}
       </div>
       <div className="build-foot">
-        {hovered ? <><b>{hovered.label}.</b> {hovered.description}</> : "Hover a tower to preview it. Right-click elsewhere to move the spot."}
+        {hovered ? <><b>{hovered.label}.</b> {hovered.description}</> : "Your character walks to the spot and builds. Esc cancels."}
       </div>
     </div>
   );
@@ -575,7 +639,7 @@ function SelectionPanel({ selection, snap, cfg, canAct, onUpgrade, onSell, onClo
   }
   const row: MonsterRow | undefined = snap.monsters.find((r) => r[0] === selection.id);
   if (!row) return null;
-  const m = Object.values(cfg.monsters)[0];
+  const m = cfg.monsters[row[7]] ?? Object.values(cfg.monsters)[0];
   const f = Math.max(0, row[3] / row[4]);
   return (
     <div className="panel" onMouseDown={(e) => e.stopPropagation()}>
@@ -587,6 +651,7 @@ function SelectionPanel({ selection, snap, cfg, canAct, onUpgrade, onSell, onClo
           <div className="panel-sub">Worth <Coin /> {formatNumber(row[6])} gold</div>
         </div>
       </div>
+      {m?.description && <p className="panel-desc">{m.description}</p>}
       <div className="hp">
         <div className="hp-bar"><div style={{ width: `${f * 100}%`, background: `hsl(${120 * f}, 75%, 48%)` }} /></div>
         <div className="hp-text">{formatNumber(Math.ceil(row[3]))} / {formatNumber(row[4])} health</div>

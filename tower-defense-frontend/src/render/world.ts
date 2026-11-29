@@ -16,7 +16,9 @@ import { buildScenery, type Scenery } from "./scenery";
 import { softDot } from "./textures";
 
 /** Models read better a bit larger than their collision size when the whole map is on screen. */
-const MONSTER_VISUAL = 1.4;
+/** Models are drawn bigger than their rule-size footprints, so the game reads at a glance (owner, 2026-11-29). */
+const TOWER_VISUAL = 1.35;
+const MONSTER_VISUAL = 2.1; // owner: 50% bigger than the first build (1.4)
 
 export type Selection = { kind: "tower" | "monster"; id: number } | null;
 export type Ghost = { type: string; x: number; z: number; ok: boolean } | null;
@@ -48,7 +50,7 @@ export class World {
   private castle!: Castle;
   private fx!: FX;
   private effects!: Effects;
-  private monsters = new MonsterRenderer();
+  private monsterKinds = new Map<string, MonsterRenderer>();
   private bars = new HealthBars();
   private towers = new Map<number, { model: TowerModel; level: number; type: string }>();
   private character: Character | null = null;
@@ -60,7 +62,7 @@ export class World {
   private rangeRing: THREE.Mesh;
   private reachRing: THREE.Mesh;
   private ghostRing: THREE.Mesh;
-  private ghostModel: { type: string; model: TowerModel } | null = null;
+  private ghostModel: { type: string; model: TowerModel; ok: boolean | null } | null = null;
   private auras = new Map<number, THREE.Mesh>();
   private markRings: THREE.InstancedMesh;
   private map!: GameMap;
@@ -112,7 +114,7 @@ export class World {
     this.selectionRing = ring(0.86, 1, "#ffd76a", 0.95);
     this.rangeRing = ring(0.985, 1, "#ffffff", 0.7);
     this.reachRing = ring(0.94, 1, "#ffffff", 0.5);
-    this.ghostRing = ring(0, 1, "#46e08a", 0.35);
+    this.ghostRing = ring(0, 1, "#46e08a", 0.55);
     const rangeFill = new THREE.Mesh(new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2), ringMat("#ffffff", 0.07));
     rangeFill.position.y = -0.01;
     this.rangeRing.add(rangeFill);
@@ -163,10 +165,15 @@ export class World {
     this.fx = { glow: new Particles(5000, sprite, true), smoke: new Particles(2500, sprite, false) };
     scene.add(this.fx.glow.points, this.fx.smoke.points);
     this.effects = new Effects(this.fx, this.overlay);
-    scene.add(this.effects.group, this.monsters.group, this.bars.group);
+    for (const kind of Object.keys(cfg.monsters)) {
+      const r = new MonsterRenderer(kind);
+      this.monsterKinds.set(kind, r);
+      scene.add(r.group);
+    }
+    scene.add(this.effects.group, this.bars.group);
     if (withCharacter) {
       this.character = buildCharacter(cfg.character.color);
-      this.character.root.scale.setScalar(1.7);
+      this.character.root.scale.setScalar(2.4);
       scene.add(this.character.root);
       if (playerName) {
         this.nameTag = document.createElement("div");
@@ -220,38 +227,60 @@ export class World {
     this.camera.updateMatrixWorld();
   }
 
-  /** Smallest camera distance at which the whole map (and the castle's towers) fits on screen. */
+  /**
+   * Default view: frame the play area (the road, the monster gate and the castle) so it fills ~90% of the screen
+   * (owner, 2026-11-29). The forest around it is still there when you zoom out.
+   */
   private computeFit(): number {
-    const b = this.map.bounds;
-    const pts = [
-      new THREE.Vector3(b.minX, 0, b.minZ), new THREE.Vector3(b.maxX, 0, b.minZ),
-      new THREE.Vector3(b.minX, 0, b.maxZ), new THREE.Vector3(b.maxX, 0, b.maxZ),
-      new THREE.Vector3(this.map.castle.x, 25, this.map.castle.z + this.map.castle.r),
-      new THREE.Vector3(b.minX, 8, b.minZ), new THREE.Vector3(b.maxX, 8, b.minZ),
+    const pts = this.map.path.points;
+    const hw = this.map.path.halfWidth + 4;
+    let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, z] of pts) {
+      minX = Math.min(minX, x - hw);
+      maxX = Math.max(maxX, x + hw);
+      minZ = Math.min(minZ, z - hw);
+      maxZ = Math.max(maxZ, z + hw);
+    }
+    const c = this.map.castle;
+    minZ = Math.min(minZ, this.map.spawn.z - 8);
+    maxZ = Math.max(maxZ, c.z + c.r * 0.6);
+    const corners = [
+      new THREE.Vector3(minX, 0, minZ), new THREE.Vector3(maxX, 0, minZ),
+      new THREE.Vector3(minX, 0, maxZ), new THREE.Vector3(maxX, 0, maxZ),
     ];
-    const cx = (b.minX + b.maxX) / 2;
-    const cz = (b.minZ + b.maxZ) / 2 + 6;
-    let lo = 50;
-    let hi = 3000;
+    const cx = (minX + maxX) / 2;
+    let cz = (minZ + maxZ) / 2;
     const v = new THREE.Vector3();
-    for (let i = 0; i < 40; i++) {
-      const mid = (lo + hi) / 2;
-      this.placeCamera(mid, cx, cz);
-      const fits = pts.every((p) => {
-        v.copy(p).project(this.camera);
-        return Math.abs(v.x) <= 0.97 && v.y <= 0.86 && v.y >= -0.95;
-      });
-      if (fits) hi = mid;
-      else lo = mid;
+    // Find the closest distance that fits, nudging the target so the area sits between the HUD bars.
+    let best = 3000;
+    for (let pass = 0; pass < 2; pass++) {
+      let lo = 30;
+      let hi = 3000;
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        this.placeCamera(mid, cx, cz);
+        const fits = corners.every((p) => {
+          v.copy(p).project(this.camera);
+          return Math.abs(v.x) <= 0.95 && v.y <= 0.84 && v.y >= -0.86;
+        });
+        if (fits) hi = mid;
+        else lo = mid;
+      }
+      best = hi;
+      this.placeCamera(best, cx, cz);
+      const top = v.copy(corners[0]).project(this.camera).y;
+      const bottom = v.copy(corners[2]).project(this.camera).y;
+      const mid = (top + bottom) / 2 - (0.84 - 0.86) / 2;
+      cz -= mid * (maxZ - minZ) * 0.5; // area sits high on screen: aim further north, then fit again
     }
     this.target.set(cx, 0, cz);
-    return hi;
+    return best;
   }
 
   /** Mouse-wheel zoom that keeps the ground point under the cursor in place. */
   zoomBy(factor: number, clientX?: number, clientY?: number) {
     const before = clientX !== undefined && clientY !== undefined ? this.groundAt(clientX, clientY) : null;
-    this.zoom = THREE.MathUtils.clamp(this.zoom * factor, 0.35, 1.15);
+    this.zoom = THREE.MathUtils.clamp(this.zoom * factor, 0.3, 1.8);
     this.placeCamera(this.fitDist * this.zoom, this.target.x + this.pan.x, this.target.z + this.pan.y);
     const after = before ? this.groundAt(clientX!, clientY!) : null;
     if (before && after) {
@@ -361,6 +390,18 @@ export class World {
         fx.smoke.emit({ x, y: y + 2, z, life: 0.9, size: 3, endSize: 6, color: "#6b4fa0", endColor: "#c9b8e8", alpha: 0.7, spread: 4, count: 8, drag: 2 });
         fx.glow.emit({ x, y: y + 2, z, life: 0.5, size: 1.2, endSize: 0.2, color: "#f7d36b", spread: 8, count: 6, gravity: 10, vy: 6 });
         this.effects.popup(`+${gold}`, x, y + 6, z, "gold");
+        break;
+      }
+      case "frost": {
+        const [x, z, r] = [ev[1] as number, ev[2] as number, ev[3] as number];
+        const y = this.scenery.heightAt(x, z);
+        fx.glow.emit({ x, y: y + 2, z, life: 0.55, size: 2.6, endSize: 0.4, color: "#e6fbff", endColor: "#6fd6ff", spread: r * 1.4, count: 22, vy: 2 });
+        fx.smoke.emit({ x, y: y + 1, z, life: 0.9, size: 3, endSize: 7, color: "#cfefff", endColor: "#ffffff", alpha: 0.45, spread: r * 0.7, count: 8, drag: 2 });
+        break;
+      }
+      case "miss": {
+        const [x, z] = [ev[2] as number, ev[3] as number];
+        if (Math.random() < 0.35) this.effects.popup("miss", x, this.scenery.heightAt(x, z) + 5, z, "miss"); // not every one: it's a hail
         break;
       }
       case "leak":
@@ -499,6 +540,7 @@ export class World {
         const conf = this.cfg.towers[row[1]];
         entry = { model: buildTower(row[1], conf?.color ?? "#888"), level: 0, type: row[1] };
         entry.model.root.position.set(row[2], 0, row[3]);
+        entry.model.root.scale.setScalar(TOWER_VISUAL);
         this.scene.add(entry.model.root);
         this.towers.set(id, entry);
         if (row[1] === "beacon") {
@@ -537,11 +579,10 @@ export class World {
 
     // Monsters.
     const rows = blendRows<MonsterRow>(a.monsters, b.monsters, alpha);
-    const draws: MonsterDraw[] = [];
+    const draws = new Map<string, MonsterDraw[]>();
     const bars: [number, number, number, number, number][] = [];
     const marks: THREE.Vector3[] = [];
-    const base = Object.values(this.cfg.monsters)[0];
-    const baseColor = new THREE.Color(base?.color ?? "#7d4fd0");
+    const grunt = this.cfg.monsters.grunt ?? Object.values(this.cfg.monsters)[0];
     this.monsterPos.clear();
     for (const [id, { row, x, z }] of rows) {
       let st = this.monsterState.get(id);
@@ -555,8 +596,10 @@ export class World {
       st.x = x;
       st.z = z;
       const status = row[5];
-      const scale = monsterScale(row[4], base?.health ?? 12) * MONSTER_VISUAL;
-      const color = baseColor.clone();
+      const kind = this.cfg.monsters[row[7]] ? row[7] : "grunt";
+      const mc = this.cfg.monsters[kind] ?? grunt;
+      const scale = monsterScale(row[4], grunt.health) * MONSTER_VISUAL * (mc.radius / grunt.radius);
+      const color = new THREE.Color(mc.color);
       for (const [bit, tint] of STATUS_TINT) {
         if (status & bit) {
           color.lerp(new THREE.Color(tint), bit === STATUS.FROZEN || bit === STATUS.OILED ? 0.8 : 0.55);
@@ -564,10 +607,12 @@ export class World {
         }
       }
       const y = heightAt(x, z);
-      draws.push({ x, y, z, heading: st.heading, scale, phase: st.phase, color, frozen: (status & STATUS.FROZEN) !== 0 });
+      const list = draws.get(kind) ?? [];
+      draws.set(kind, list);
+      list.push({ x, y, z, heading: st.heading, scale, phase: st.phase, color, frozen: (status & STATUS.FROZEN) !== 0 });
       this.monsterPos.set(id, { x, y, z, scale, row });
       const selected = input.selection?.kind === "monster" && input.selection.id === id;
-      if (row[3] < row[4] || selected) bars.push([x, y + 4.6 * scale, z, Math.max(0, row[3] / row[4]), 4.2]);
+      if (row[3] < row[4] || selected) bars.push([x, y + 4.6 * scale, z, Math.max(0, row[3] / row[4]), 4.2 * Math.sqrt(mc.radius / grunt.radius)]);
       if (status & STATUS.MARKED) marks.push(new THREE.Vector3(x, y + 0.15, z));
       if (status & STATUS.BURNING && Math.random() < dt * 14) {
         this.fx.glow.emit({ x, y: y + 2.5 * scale, z, vy: 6, life: 0.5, size: 2, endSize: 0.4, color: "#ffc04a", endColor: "#ff3a10", spread: 1.2 });
@@ -580,7 +625,7 @@ export class World {
       }
     }
     for (const id of [...this.monsterState.keys()]) if (!rows.has(id)) this.monsterState.delete(id);
-    this.monsters.update(draws, t);
+    for (const [kind, r] of this.monsterKinds) r.update(draws.get(kind) ?? [], t);
     this.bars.update(bars, this.camera);
     const mm = new THREE.Matrix4();
     marks.forEach((p, i) => {
@@ -623,6 +668,7 @@ export class World {
     // Selection, ranges, ghost.
     this.selectionRing.visible = false;
     this.rangeRing.visible = false;
+    this.tintRange("#ffffff");
     if (input.selection?.kind === "tower") {
       const row = this.towerPos.get(input.selection.id);
       if (row) {
@@ -665,21 +711,44 @@ export class World {
             mesh.castShadow = false;
             mesh.material = (mesh.material as THREE.Material).clone();
             (mesh.material as THREE.Material).transparent = true;
-            (mesh.material as THREE.Material).opacity = 0.5;
+            (mesh.material as THREE.Material).opacity = 0.8;
+            mesh.userData.base = ((mesh.material as THREE.MeshStandardMaterial).color ?? new THREE.Color("#fff")).clone();
           }
         });
-        this.ghostModel = { type: g.type, model };
+        model.root.scale.setScalar(TOWER_VISUAL);
+        this.ghostModel = { type: g.type, model, ok: null };
         this.scene.add(model.root);
+      }
+      if (this.ghostModel.ok !== g.ok) {  // green tint where it can go, red where it can't
+        this.ghostModel.ok = g.ok;
+        const tint = new THREE.Color(g.ok ? "#3ee07a" : "#ff4a4a");
+        this.ghostModel.model.root.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+          if (!mesh.isMesh || !mat?.color || !mesh.userData.base) return;
+          mat.color.copy(mesh.userData.base as THREE.Color).lerp(tint, 0.8);
+          if (mat.emissive) mat.emissive.copy(tint).multiplyScalar(0.6);
+        });
       }
       this.ghostModel.model.root.visible = true;
       this.ghostModel.model.root.position.set(g.x, 0, g.z);
       this.rangeRing.visible = true;
       this.rangeRing.position.set(g.x, 0.1, g.z);
       this.rangeRing.scale.setScalar(conf?.range ?? 40);
+      this.tintRange(g.ok ? "#3ee07a" : "#ff4a4a");
     } else if (this.ghostModel) {
       this.ghostModel.model.root.visible = false;
     }
     void beacons;
+  }
+
+  private tintRange(color: string) {
+    (this.rangeRing.material as THREE.MeshBasicMaterial).color.set(color);
+    const fill = this.rangeRing.children[0] as THREE.Mesh | undefined;
+    if (fill) {
+      (fill.material as THREE.MeshBasicMaterial).color.set(color);
+      (fill.material as THREE.MeshBasicMaterial).opacity = color === "#ffffff" ? 0.07 : 0.2;
+    }
   }
 
   private rangeOf(row: TowerRow): number {

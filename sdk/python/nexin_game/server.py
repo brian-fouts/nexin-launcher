@@ -17,7 +17,7 @@ log = logging.getLogger("nexin_game")
 
 CREATOR_TIMEOUT = 60  # a new session whose creator never connects is closed as "game abandoned"
 ACTIVE_SECONDS = 60  # a player counts as active this long after their last WebSocket message
-CLOSED_KEEP_SECONDS = 600  # finished sessions stay known this long (rematch, late messages)
+CLOSED_KEEP_SECONDS = 3600  # finished sessions stay known this long (Play again, rematch, late messages)
 ABANDONED = "game abandoned"
 
 

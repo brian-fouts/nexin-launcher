@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 from dataclasses import dataclass, field
 from pathlib import Path as FsPath
 
@@ -22,6 +23,14 @@ def load_map() -> dict:
 def load_config() -> dict:
     return json.loads((DATA / "game.json").read_text())
 
+
+# Discrete hits: armor blunts each one, and a fast Runner can dodge it. Continuous damage (beam, fire, dots, plague) goes through armor.
+HIT_KINDS = {"bullet", "ice", "slime", "shell", "rocket", "tesla"}
+# Evasion (owner, 2026-11-29): moving fast lets a monster dodge precise single-target hits (bullets; a laser beam
+# can't stay on it, so it loses some damage). Area effects never miss: blasts, lightning chains, fire, oil, slime,
+# plague, damage over time. Ice and slime bolts always land: slowing is the intended answer to fast monsters.
+DEFAULT_DODGES = ("bullet",)
+ARMOR_MIN_THROUGH = 0.15  # even a tiny bullet scratches a little
 
 # Status bits in snapshots (the client tints / decorates monsters with them).
 SLOWED, CHILLED, FROZEN, BURNING, CORRODED, PLAGUED, OILED, MARKED = (1 << i for i in range(8))
@@ -43,6 +52,10 @@ class Monster:
     gold: int
     speed: float
     radius: float
+    armor: float = 0.0  # flat reduction per discrete hit (bullets, shells, bolts...); beams, fire and toxins ignore it
+    evasion: float = 0.0  # chance a bullet misses while it runs at full speed (any slow, chill or freeze cancels it)
+    evasion_beam: float = 0.0  # damage a laser beam loses while it runs at full speed
+    dodges: tuple = DEFAULT_DODGES  # which hit kinds the evasion applies to
     x: float = 0.0
     z: float = 0.0
     slow_until: float = 0.0
@@ -167,6 +180,7 @@ class Game:
         self.events: list = []  # since the last snapshot
         self.beams: list = []  # this tick: [tower_id, [monster ids]]
         self._next_id = 1
+        self.rng = random.Random(self.rules.get("seed", 1))  # dodges; seeded so tests repeat
         self._lane_seed = 0
         ch = self.cfg["character"]
         spawn = self.map["spawn"]
@@ -214,6 +228,13 @@ class Game:
         raw = self.tower_cfg(tower.type)["cost"] * u["costGrowth"] ** tower.level
         step = u.get("roundTo") or 1
         return int(round(raw / step) * step)
+
+    def chill_seconds(self, level: int) -> float:
+        """How long an ice hit slows: chillSeconds at level 1, growing to chillSecondsMax at the ice tower's max level."""
+        c = self.tower_cfg("ice")
+        top = self._upgrade("ice").get("maxLevel") or 1
+        k = 0.0 if top <= 1 else min(1.0, (level - 1) / (top - 1))
+        return c["chillSeconds"] + (c.get("chillSecondsMax", c["chillSeconds"]) - c["chillSeconds"]) * k
 
     def sell_value(self, tower: Tower) -> int:
         return int(math.floor(tower.spent * self.rules["sellRefund"]))
@@ -365,14 +386,24 @@ class Game:
     # ------------------------------------------------------------------------------------ waves
     def _start_wave(self):
         conf = self.level_config(self.level)
-        self.queue = []
-        for e in conf["monsters"]:
-            self.queue.extend([[e["monster"], e.get("mods", {})]] * int(e.get("count", 1)))
+        self.queue = self.wave_queue(conf)
         self.queue.reverse()  # pop() from the end = first entry first
-        self.spawn_interval = float(conf.get("spawnInterval", 0.5))
+        self.spawn_interval = float(conf.get("spawnInterval", 0.5))  # the swarm comes at 10 a second
         self.spawn_timer = 0.0
         self.phase = "wave"
-        self.events.append(["wave", self.level])
+        self.events.append(["wave", self.level, conf.get("title"), conf.get("hint")])
+
+    @staticmethod
+    def wave_queue(conf: dict) -> list:
+        """Spawn order: the first entry is the main body; other entries are spread evenly through it."""
+        slots = []
+        for k, e in enumerate(conf["monsters"]):
+            n = int(e.get("count", 1))
+            for i in range(n):
+                pos = i / n if k == 0 else (i + 0.5) / n
+                slots.append((pos, k, [e["monster"], e.get("mods", {})]))
+        slots.sort(key=lambda s: (s[0], s[1]))
+        return [s[2] for s in slots]
 
     def _spawn_monster(self, kind: str, mods: dict, max_hp: float | None = None, gold: int | None = None):
         mc = self.cfg["monsters"][kind]
@@ -381,7 +412,10 @@ class Game:
         self._lane_seed += 1
         lane = math.sin(self._lane_seed * 2.399963) * lane_room * 0.7  # golden-angle spread across the path
         m = Monster(self._id(), kind, 0.0, lane, lane, hp, hp, int(gold if gold is not None else mods.get("gold", mc["gold"])),
-                    mc["speed"] * mods.get("speed", 1.0), mc["radius"])
+                    mc["speed"] * mods.get("speed", 1.0), mc["radius"],
+                    armor=mc.get("armor", 0.0) * mods.get("armor", 1.0), evasion=mc.get("evasion", 0.0),
+                    evasion_beam=mc.get("beamEvasion", 0.0),
+                    dodges=tuple(mc.get("dodges", DEFAULT_DODGES)))
         m.x, m.z = self.path.at(0.0, lane)
         self.monsters[m.id] = m
         return m
@@ -390,6 +424,15 @@ class Game:
     def hurt(self, m: Monster, amount: float, kind: str) -> None:
         if not m.alive or amount <= 0:
             return
+        if m.armor and kind in HIT_KINDS:
+            amount = max(amount * ARMOR_MIN_THROUGH, amount - m.armor)
+        if m.evasion and m.speed_factor(self.t) >= 1.0:
+            if kind in m.dodges:  # one hit: it either lands or misses
+                if self.rng.random() < m.evasion:
+                    self.events.append(["miss", m.id, round(m.x, 1), round(m.z, 1)])
+                    return
+            elif kind == "beam" and m.evasion_beam:  # a beam can't miss, but it can't stay on target either
+                amount *= 1.0 - m.evasion_beam
         mult = 1.0
         if self.t < m.marked_until:
             mult += m.marked_bonus
@@ -408,7 +451,8 @@ class Game:
         self.gold += m.gold
         self.events.append(["kill", m.id, round(m.x, 1), round(m.z, 1), m.gold])
         if self.endless and self.phase == "wave":
-            self._spawn_monster(m.kind, {}, max_hp=m.max_hp * self.rules["endlessRespawnHealth"], gold=m.gold)
+            twin = self._spawn_monster(m.kind, {}, max_hp=m.max_hp * self.rules["endlessRespawnHealth"], gold=m.gold)
+            twin.speed, twin.armor = m.speed, m.armor
 
     # --------------------------------------------------------------------------------------- tick
     def step(self, dt: float) -> None:
@@ -496,7 +540,7 @@ class Game:
             m.lat = max(-room, min(room, m.lat))
             if m.s >= self.path.length:
                 self.monsters.pop(m.id, None)
-                self.lives -= 1
+                self.lives = max(0, self.lives - int(self.cfg["monsters"][m.kind].get("lives", 1)))
                 self.events.append(["leak", m.id, self.lives])
                 if self.lives <= 0:
                     self._game_over()
@@ -675,6 +719,22 @@ class Game:
                 if dist((m.x, m.z), (p.x, p.z)) <= c["splash"] + m.radius:
                     self.hurt(m, p.damage, p.kind)
             return
+        if p.kind == "ice":  # a big frost ball: chills (and can freeze) everything in the burst
+            self.events.append(["frost", round(p.x, 1), round(p.z, 1), c["splash"]])
+            t = self.t
+            chill = self.chill_seconds(p.level)
+            for m in list(self.monsters.values()):
+                if dist((m.x, m.z), (p.x, p.z)) > c["splash"] + m.radius:
+                    continue
+                m.chill_until, m.chill_factor = t + chill, c["chillFactor"]
+                m.chill_hits = [h for h in m.chill_hits if h > t - c["freezeWindow"]] + [t]
+                if len(m.chill_hits) >= c["freezeHits"] and t >= m.freeze_immune_until and not m.frozen(t):
+                    m.frozen_until = t + c["freezeSeconds"]
+                    m.freeze_immune_until = m.frozen_until + c["freezeImmune"]
+                    m.chill_hits = []
+                    self.events.append(["freeze", m.id])
+                self.hurt(m, p.damage, "ice")
+            return
         if not tgt or not tgt.alive:
             self.events.append(["fizzle", p.kind, round(p.x, 1), round(p.z, 1)])
             return
@@ -685,15 +745,6 @@ class Game:
             mult = 1 + self._upgrade("slime")["damagePerLevel"] * (p.level - 1)
             tgt.dots["corrode"] = [c["dotDps"] * mult, t + c["dotSeconds"]]
             self.hurt(tgt, p.damage, "slime")
-        elif p.kind == "ice":
-            tgt.chill_until, tgt.chill_factor = t + c["chillSeconds"], c["chillFactor"]
-            tgt.chill_hits = [h for h in tgt.chill_hits if h > t - c["freezeWindow"]] + [t]
-            if len(tgt.chill_hits) >= c["freezeHits"] and t >= tgt.freeze_immune_until and not tgt.frozen(t):
-                tgt.frozen_until = t + c["freezeSeconds"]
-                tgt.freeze_immune_until = tgt.frozen_until + c["freezeImmune"]
-                tgt.chill_hits = []
-                self.events.append(["freeze", tgt.id])
-            self.hurt(tgt, p.damage, "ice")
         elif p.kind == "plague":
             if not tgt.plague or tgt.plague[2] < 1.0:
                 tgt.plague = [p.damage, t + c["seconds"], 1.0, t + c["spreadEvery"]]
@@ -743,7 +794,7 @@ class Game:
             if self.build_order else None,
             "towers": towers,
             "monsters": [[m.id, round(m.x, 2), round(m.z, 2), round(max(0.0, m.hp), 1), round(m.max_hp, 1), m.status(t),
-                          m.gold] for m in self.monsters.values()],
+                          m.gold, m.kind] for m in self.monsters.values()],
             "projectiles": [[p.id, p.kind, round(p.x, 2), round(p.z, 2)] for p in self.projectiles.values()],
             "puddles": [[pd.id, pd.x, pd.z, pd.r, round(pd.until - t, 2)] for pd in self.puddles.values()],
             "beams": self.beams,

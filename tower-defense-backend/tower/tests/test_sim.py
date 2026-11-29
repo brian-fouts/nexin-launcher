@@ -6,6 +6,7 @@ import pytest
 
 from tower import sim
 from tower.geometry import Path, dist, dist_to_polyline
+from tower.tools import make_levels as ml
 
 MAP = sim.load_map()
 CFG = sim.load_config()
@@ -99,19 +100,51 @@ def test_first_wave_after_30_seconds_next_after_10():
 
 
 # --------------------------------------------------------------------------------------- waves
-@pytest.mark.parametrize("n,size", [(1, 10), (5, 10), (6, 20), (10, 20), (11, 40), (16, 80)])
-def test_wave_sizes(n, size):
-    assert game().wave_size(n) == size
+@pytest.mark.parametrize("n,size", [(1, 10), (4, 10), (6, 20), (9, 20), (11, 40), (16, 80)])
+def test_grunts_per_normal_wave(n, size):
+    assert ml.wave_size(n) == size
+    first = CFG["levels"][n - 1]["monsters"][0]
+    assert (first["monster"], first["count"]) == ("grunt", size)
 
 
-@pytest.mark.parametrize("n,gold", [(1, 10), (2, 12), (3, 14), (60, 128)])
-def test_gold_per_kill(n, gold):
-    assert CFG["levels"][n - 1]["monsters"][0]["mods"]["gold"] == gold
+def test_boss_waves_break_the_pattern():
+    l5, l10 = CFG["levels"][4], CFG["levels"][9]
+    assert [(e["monster"], e["count"]) for e in l5["monsters"]] == [("runner", 3)]
+    assert [(e["monster"], e["count"]) for e in l10["monsters"]] == [("brute", 1)]
+    assert l5["title"] and l5["hint"] and l10["title"]
+    grunt4 = CFG["levels"][3]["monsters"][0]["mods"]["health"]
+    assert l10["monsters"][0]["mods"]["health"] > 5 * grunt4  # a ton of hit points
+    m = CFG["monsters"]
+    assert m["runner"]["speed"] > 2.5 * m["grunt"]["speed"]  # very fast
+    assert m["grunt"]["speed"] > 2 * m["brute"]["speed"]  # very slow
 
 
-def test_health_grows_ten_percent_compounding_from_12():
-    assert CFG["monsters"]["grunt"]["health"] == 12
-    assert CFG["levels"][2]["monsters"][0]["mods"]["health"] == pytest.approx(1.21)
+def test_runners_and_brutes_become_ordinary_by_level_50():
+    kinds = lambda n: {e["monster"] for e in CFG["levels"][n - 1]["monsters"]}
+    assert kinds(4) == {"grunt"} and kinds(9) == {"grunt"}
+    assert {"grunt", "runner", "brute"} <= kinds(49)
+    l49 = CFG["levels"][48]["monsters"]
+    assert sum(e["count"] for e in l49 if e["monster"] != "grunt") < 0.3 * l49[0]["count"]  # "sometimes"
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 7, 12])
+def test_each_wave_pays_about_one_more_tower(n):
+    paid = sum(e["count"] * e["mods"]["gold"] for e in CFG["levels"][n - 1]["monsters"])
+    assert paid == pytest.approx(100 * n, rel=0.12)
+
+
+def test_difficulty_rises_every_normal_wave():
+    hp = [sum(e["count"] * e["mods"]["health"] * CFG["monsters"][e["monster"]]["health"] for e in L["monsters"])
+          for L in CFG["levels"]]
+    normal = [h for i, h in enumerate(hp, 1) if i not in ml.BOSSES]
+    assert all(b > a for a, b in zip(normal, normal[1:]))
+
+
+def test_mixed_waves_spread_the_specials_out():
+    q = sim.Game.wave_queue({"monsters": [{"monster": "grunt", "count": 8}, {"monster": "runner", "count": 2}]})
+    kinds = [k for k, _ in q]
+    assert kinds.count("runner") == 2 and kinds[0] == "grunt" and kinds[-1] == "grunt"
+    assert abs(kinds.index("runner") - (len(kinds) - 1 - kinds[::-1].index("runner"))) >= 4
 
 
 def test_level_one_monster_survives_two_machine_gun_hits():
@@ -147,7 +180,7 @@ def test_endless_wave_respawns_twice_the_health():
     g = game()
     g.level = 60
     g._start_wave()
-    assert len(g.queue) == 20480
+    assert len(g.queue) == g.wave_size(60) >= 20480
     m = spawn_at(g, 100, hp=50)
     g.hurt(m, 60, "bullet")
     newest = max(g.monsters.values(), key=lambda x: x.id)
@@ -214,7 +247,8 @@ def test_far_bad_spot_is_refused_without_walking():
 
 @pytest.mark.parametrize("where,msg", [
     (lambda m: tuple(m["path"]["points"][100]), "Towers can't go on the path."),
-    (lambda m: tuple(m["river"]["points"][20]), "Towers can't go in the water."),
+    (lambda m: tuple(max(m["river"]["points"][5:-5], key=lambda p: dist_to_polyline(p, m["path"]["points"]))),
+     "Towers can't go in the water."),
     (lambda m: (m["castle"]["x"], m["castle"]["z"]), "Towers can't go on the castle."),
     (lambda m: next((t[0], t[1]) for t in m["trees"] if abs(t[0]) < 140 and abs(t[1]) < 140), "A tree is in the way."),
     (lambda m: next((r[0], r[1]) for r in m["rocks"] if abs(r[0]) < 140 and abs(r[1]) < 140), "A rock is in the way."),
@@ -301,10 +335,11 @@ def test_player_walks_anywhere_at_its_speed():
     run(g, 1.0)
     assert g.player[0] == pytest.approx(CFG["character"]["speed"], rel=0.01)
     g.set_input(0, 0)
-    g.player = [158.0, 0.0]
+    edge = MAP["bounds"]["maxX"]
+    g.player = [edge - 2.0, 0.0]
     g.set_input(1, 0)
     run(g, 1)
-    assert g.player[0] <= 160 - CFG["character"]["radius"]
+    assert g.player[0] <= edge - CFG["character"]["radius"]
 
 
 # ---------------------------------------------------------------------------------------- monsters
@@ -470,3 +505,108 @@ def test_snapshot_has_everything_watchers_need():
     assert snap["towers"][0][1] == "machine_gun" and snap["spectators"] == ["Bo"]
     assert any(e[0] == "shot" for e in snap["events"])
     assert g.snapshot()["events"] == []  # events are delivered once
+
+
+# ---------------------------------------------------------------------------------- monster kinds
+def test_armor_blunts_each_hit_but_not_beams():
+    g = game()
+    m = spawn_at(g, 400, hp=1000)
+    m.armor = 8
+    g.hurt(m, 4, "bullet")
+    assert m.hp == pytest.approx(1000 - 4 * sim.ARMOR_MIN_THROUGH)
+    g.hurt(m, 60, "shell")
+    assert m.hp == pytest.approx(1000 - 0.6 - 52)
+    before = m.hp
+    g.hurt(m, 10, "beam")
+    assert m.hp == pytest.approx(before - 10)
+
+
+def test_fast_runner_dodges_most_bullets_unless_slowed():
+    g = game()
+    m = spawn_at(g, 400, hp=10 ** 6)
+    m.evasion = m.evasion_beam = 0.7
+    for _ in range(1000):
+        g.hurt(m, 1, "bullet")
+    landed = 10 ** 6 - m.hp
+    assert 220 < landed < 380  # noticeably less often, not never
+    assert any(e[0] == "miss" for e in g.events)
+    for kind in ("shell", "rocket", "tesla", "fire", "dot", "plague"):  # area effects never miss
+        g.hurt(m, 10, kind)
+        landed += 10
+    g.hurt(m, 10, "beam")  # beams can't miss: they land 30%
+    assert 10 ** 6 - m.hp == pytest.approx(landed + 3)
+    hp = m.hp
+    for _ in range(50):
+        g.hurt(m, 1, "ice")  # the slowing towers always land
+    assert m.hp == pytest.approx(hp - 50)
+    m.slow_until, m.slow_factor = g.t + 10, 0.5
+    hp = m.hp
+    for _ in range(50):
+        g.hurt(m, 1, "bullet")
+    assert m.hp == pytest.approx(hp - 50)
+
+
+def test_spawned_kinds_get_their_config():
+    g = game()
+    r = g._spawn_monster("runner", {"health": 2})
+    b = g._spawn_monster("brute", {})
+    assert r.evasion == CFG["monsters"]["runner"]["evasion"] and r.max_hp == 2 * CFG["monsters"]["runner"]["health"]
+    assert b.armor == CFG["monsters"]["brute"]["armor"] and b.speed == CFG["monsters"]["brute"]["speed"]
+    row = next(r for r in g.snapshot()["monsters"] if r[0] == b.id)
+    assert row[7] == "brute"
+
+
+def test_brute_at_the_castle_costs_five_lives():
+    g = game()
+    b = g._spawn_monster("brute", {})
+    b.s = g.path.length - 0.01
+    g.phase = "wave"
+    run(g, 0.1)
+    assert g.lives == 15
+
+
+def test_boss_wave_announces_itself():
+    g = game(firstCountdown=0.05)
+    g.level = 5
+    run(g, 0.1)
+    ev = next(e for e in g.snapshot()["events"] if e[0] == "wave")
+    assert ev[1] == 5 and ev[2] == CFG["levels"][4]["title"] and ev[3]
+
+
+def test_level_40_is_a_fast_swarm_that_bullets_struggle_with():
+    l40 = CFG["levels"][39]
+    (e,) = l40["monsters"]
+    assert (e["monster"], e["count"], l40["spawnInterval"]) == ("swarm", 150, 0.1)
+    sw = CFG["monsters"]["swarm"]
+    assert 0.4 <= sw["evasion"] <= 0.5 and sw["speed"] > 2.5 * CFG["monsters"]["grunt"]["speed"]
+    assert sw["radius"] < CFG["monsters"]["grunt"]["radius"]
+    g = game()
+    m = g._spawn_monster("swarm", {"health": 1000})
+    for kind in ("shell", "rocket", "tesla", "fire", "ice", "slime", "dot"):
+        hp = m.hp
+        g.hurt(m, 1, kind)
+        assert m.hp == pytest.approx(hp - 1), kind  # area damage, fire and slows always land
+
+
+def test_ice_is_a_splash_and_its_slow_lasts_longer_with_level():
+    g = game()
+    assert g.chill_seconds(1) == pytest.approx(2.0)
+    top = CFG["towers"]["ice"]["upgrade"]["maxLevel"]
+    assert g.chill_seconds(top) == pytest.approx(5.0) and g.chill_seconds(top + 3) == pytest.approx(5.0)
+    assert 2.0 < g.chill_seconds(3) < 5.0
+    a = spawn_at(g, 400, hp=1000)
+    b = spawn_at(g, 403, lat=2.0, hp=1000)
+    far = spawn_at(g, 470, hp=1000)
+    p = sim.Projectile(999, "ice", 0, a.x, a.z, a.x, a.z, a.id, 100, 5, 1)
+    g._impact(p, a)
+    assert a.chill_until == pytest.approx(g.t + 2.0) and b.chill_until == pytest.approx(g.t + 2.0)
+    assert far.chill_until == 0 and a.hp < 1000 and b.hp < 1000
+    assert any(e[0] == "frost" for e in g.events)
+
+
+def test_boss_waves_keep_up_with_the_game():
+    total = lambda n: sum(e["count"] * e["mods"]["health"] * CFG["monsters"][e["monster"]]["health"]
+                          for e in CFG["levels"][n - 1]["monsters"])
+    for kind_levels in ([5, 15, 25, 35, 45, 55], [10, 20, 30, 50]):
+        hp = [total(n) for n in kind_levels]
+        assert all(b > a for a, b in zip(hp, hp[1:])), kind_levels

@@ -219,3 +219,13 @@ kbd {
 
 .toasts { position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast { padding: 9px 16px; border-radius: 10px; background: rgba(30, 14, 18, 0.88); border: 1px solid rgba(255, 93, 108, 0.35); color: #ffd6da; font-size: 14px; font-weight: 600; animation: pop 0.15s ease-out; }
+.popup.miss { color: #bfe3ff; font-size: 11px; opacity: 0.85; font-style: italic; }
+.banner.boss { animation-duration: 4.2s; }
+.banner.boss .banner-title { color: #ffd0b8; text-shadow: 0 4px 30px rgba(120, 20, 0, 0.6), 0 2px 4px rgba(0, 0, 0, 0.5); }
+.banner.boss .banner-sub { font-size: 18px; color: #fff3ea; }
+.boss-tag { color: #ffb38a; font-weight: 700; }
+.game.placing canvas { cursor: crosshair; }
+.place-hint { position: absolute; pointer-events: none; display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 10px; font-size: 12px; background: rgba(14, 18, 26, 0.78); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.1); color: #e8eef6; white-space: nowrap; z-index: 20; }
+.place-hint b { font-size: 13px; }
+.place-hint.good span { color: #7ff0a8; }
+.place-hint.bad span { color: #ff8f8f; }

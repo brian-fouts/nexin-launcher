@@ -161,6 +161,9 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         gs.touch(self.seat)
         session = gs.get(self.seat.session_id)
         if not session:
+            if msg.get("type") == "play_again":
+                await self._send({"type": "error", "message": "This game is too old to replay. Start a new one.",
+                                  "relaunch": True})
             return
         game = session.data["game"]
         kind = msg.get("type")
@@ -186,13 +189,15 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
 
     async def _play_again(self, session):
         if session.state != "complete":
+            await self._send({"type": "error", "message": "The game isn't over yet."})
             return
         gs = nexin.get()
         try:
             result = await _offthread(gs.propose_rematch, session.session_id, self.seat,
                                       watchers_allowed=session.watchers_allowed)
         except MatchmakerError as e:
-            await self._send({"type": "error", "message": e.detail or "Play again isn't possible right now."})
+            await self._send({"type": "error", "message": e.detail or "Play again isn't possible right now.",
+                              "relaunch": True})
             return
         await self.channel_layer.group_send(self.group_name, {
             "type": "play_again_ready", "tickets": result.get("tickets") or {},

@@ -17,10 +17,13 @@ function strokePolyline(ctx: CanvasRenderingContext2D, pts: Point[], toPx: (p: P
 
 /** The painted ground for the playable square: grass with variation, the dirt road, river banks, shade under trees. */
 export function paintGround(map: GameMap): HTMLCanvasElement {
-  const { minX, maxX, minZ } = map.bounds;
+  // The painted ground is a square as wide as the map, centred on it (the map is wider than it is deep).
+  const { minX, maxX, minZ, maxZ } = map.bounds;
+  const size = maxX - minX;
+  const z0 = (minZ + maxZ) / 2 - size / 2;
   const W = GROUND_PX;
-  const sx = W / (maxX - minX);
-  const toPx = (p: Point): [number, number] => [(p[0] - minX) * sx, (p[1] - minZ) * sx];
+  const sx = W / size;
+  const toPx = (p: Point): [number, number] => [(p[0] - minX) * sx, (p[1] - z0) * sx];
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = W;
   const ctx = canvas.getContext("2d")!;

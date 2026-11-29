@@ -4,11 +4,11 @@ import type { ProjectileRow, PuddleRow } from "../game/protocol";
 import type { FX } from "./particles";
 
 const PROJECTILE_LOOK: Record<string, { color: string; size: number; glow: boolean; y: number; trail?: string }> = {
-  shell: { color: "#2a2a2a", size: 0.8, glow: false, y: 5, trail: "#8a8580" },
-  rocket: { color: "#f0ece4", size: 0.65, glow: false, y: 6, trail: "#cfcac2" },
-  slime: { color: "#7fe04a", size: 0.8, glow: true, y: 4.5 },
-  ice: { color: "#bff2ff", size: 0.6, glow: true, y: 5 },
-  plague: { color: "#b05be0", size: 0.75, glow: true, y: 5, trail: "#7d3fa8" },
+  shell: { color: "#2a2a2a", size: 1.2, glow: false, y: 6, trail: "#8a8580" },
+  rocket: { color: "#f0ece4", size: 1.5, glow: false, y: 7, trail: "#cfcac2" },
+  slime: { color: "#7fe04a", size: 1.2, glow: true, y: 5.5 },
+  ice: { color: "#bff2ff", size: 2.0, glow: true, y: 6, trail: "#e6fbff" }, // big frost ball (it bursts)
+  plague: { color: "#b05be0", size: 1.1, glow: true, y: 6, trail: "#7d3fa8" },
 };
 
 type Line = { obj: THREE.Line; until: number; duration: number };
@@ -62,7 +62,7 @@ export class Effects {
       let m = this.projectiles.get(id);
       if (!m) {
         m = new THREE.Mesh(kind === "rocket" ? this.rocketGeo : this.projGeo, this.projMat(kind));
-        m.scale.setScalar(kind === "rocket" ? 1 : look.size);
+        m.scale.setScalar(look.size);
         m.castShadow = true;
         m.position.set(x, look.y, z);
         this.projectiles.set(id, m);

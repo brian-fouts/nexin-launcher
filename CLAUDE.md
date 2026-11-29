@@ -443,3 +443,9 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   at level 60, castle damage stages, new three.js renderer + HUD (frontend src/render, src/ui). Numbers live in
   tower/data/game.json. Visual check was done with a local harness (stub matchmaker + headless Chromium, scratchpad only).
 
+- 2026-11-29: **Tower Defense difficulty v2 + playtest changes** (docs/tower-defense-design.md, "Difficulty v2" and
+  "Changes from playtesting"): Runner/Brute/Swarmling monsters with their own models, boss waves every 5 levels
+  (5 Runners, 10 Brute, 40 Swarm), evasion only vs bullets/beams, armor, Brute leak = 5 lives; wave health measured
+  by a bot (`python -m tower.tools.calibrate`, curve in tower/data/curve.json); pick-then-place building with a
+  green/red ghost; walk-to-build; ice splash with 2-5 s slow; wide map + camera framing the road; bigger models;
+  Play again never silent (keep-alive pings, SDK keeps finished sessions 1 h). SDK change reaches checkers on its next build.

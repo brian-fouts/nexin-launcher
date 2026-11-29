@@ -132,6 +132,57 @@
 
 None. All answered 2026-11-29.
 
+## Difficulty v2 (owner, 2026-11-29)
+
+Replaces the earlier gold and health formulas ("10 + 2 per level", "+10% health a level"). The wave sizes (10, then
+doubling every 5 levels) stay.
+
+- **Goal:** after almost every wave the player must place another tower to survive, and which tower matters.
+- **Gold:** each wave pays about the next tower on the price list (100 × wave number up to wave 12, then +12% a
+  wave), split over its monsters (a Runner is worth 2 grunts, a Brute 12, a Swarmling ½).
+- **Health:** measured, not guessed. `python -m tower.tools.calibrate` plays the game with a bot that buys one
+  sensible tower per wave (machine gun, laser, cannon, ice, …) at the spot covering the most road. Each wave's
+  health is the most the bot survives without losing a life, × 0.8 (people place worse than the bot); bosses × 0.9.
+  Past the measured waves, total wave health keeps the last measured growth rate. The curve is in
+  `tower/data/curve.json`; `python -m tower.tools.make_levels` rewrites the levels from it.
+- **Monster kinds** (`tower/data/game.json`, each with its own model):
+  - **Grunt** (purple): the plain one.
+  - **Runner** (blue and green): ~3× grunt speed. At full speed 80% of bullets miss and a laser beam does 30%.
+  - **Brute** (brown and red): big, ~½ grunt speed, armor 8 (each hit loses 8 damage, at least 15% gets through,
+    so bullets barely scratch it), costs **5 lives** if it reaches the castle.
+  - **Swarmling** (tiny, magenta with yellow wings): very fast, low health, 45% of bullets miss.
+- **Evasion (owner):** only precise single-target hits can be dodged: bullets (and laser beams lose damage). Area
+  effects never miss: cannon and rocket blasts, lightning chains, fire, oil, slime, plague, damage over time. Ice and
+  slime bolts always land (slowing is the answer to fast monsters). Any slow, chill, freeze or oil cancels evasion.
+  Misses show a small "miss".
+- **Boss waves every 5 levels** (title and hint in the wave banner, and named in the countdown before it):
+  - 5: **3 Runners**: they get through unless you slow them.
+  - 10: **1 Brute**: a ton of health, very slow; needs big hits (laser, cannon, rocket, fire, marker), not bullets.
+  - 15/25/35/45/55: more Runners (5, 8, 12, 16, 24). 20/30/50: more Brutes (2, 3, 6).
+  - 40: **The Swarm**: 150 Swarmlings at 10 a second. Bullets are close to useless; oil + fire, slows and blasts
+    win. Its total health is 60% of a normal wave-40 wave (not measured by the bot).
+- **Mixing:** from wave 11 normal waves include Runners (and from 20 Brutes), growing until wave 50, where they are
+  ordinary monsters that show up regularly (~15% Runners, ~2% Brutes).
+- All of it is data: monster stats, dodges, lives, boss list, income and mixing are constants in `game.json` and
+  `tower/tools/make_levels.py`.
+
+## Changes from playtesting (owner, 2026-11-29)
+
+- **Building:** right-click anywhere opens the tower picker; pick one and it follows the cursor, tinted **green**
+  (with its range circle) where it can go and **red** where it can't, with the reason next to the cursor.
+  Left-click builds it: the character walks there first if it's too far (WASD cancels the walk). Esc
+  cancels; right-click again to pick a different one. Replaces "right-click a spot, then pick".
+- **Ice:** big frost balls that burst (splash 10), chilling everything in the burst. The slow lasts 2 s at level 1,
+  growing evenly to 5 s at level 7; ice towers max out at level 7 (`chillSeconds`, `chillSecondsMax`,
+  `upgrade.maxLevel` in game.json).
+- **Camera:** by default the road area (gate to castle) fills ~90% of the screen; the wheel zooms out to see the
+  forest. The map was made wide (344 × 236) to fit a 16:9 screen; the road keeps its length (45 s).
+- **Sizes:** models are drawn bigger than their rule footprints: monsters 1.5×, towers 1.35×, the character and
+  projectiles bigger. Rules (collision, placement) are unchanged.
+- **Play again:** never fails silently: the page pings every 20 s so the connection stays open after game over,
+  the server answers every Play again, finished games are kept an hour (was 10 min), and if a new game can't be
+  started the player is sent to the launcher.
+
 ## As built (2026-11-29)
 
 - **Server:** `tower-defense-backend/tower/sim.py` (pure Python, 20 ticks/s), one asyncio loop per session in

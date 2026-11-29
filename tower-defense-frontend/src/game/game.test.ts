@@ -139,3 +139,13 @@ describe("icon colours", () => {
     expect(iconColor("#2b2622")).toMatch(/^rgb\(/);
   });
 });
+
+describe("monster models", () => {
+  it("every kind has its own model; unknown kinds fall back to the grunt", async () => {
+    const { MonsterRenderer } = await import("../render/models");
+    const parts = (k: string) => new MonsterRenderer(k, 4).group.children.length;
+    for (const k of ["grunt", "runner", "brute", "swarm"]) expect(parts(k)).toBeGreaterThan(3);
+    expect(parts("nope")).toBe(parts("grunt"));
+    expect(new Set(["grunt", "runner", "brute", "swarm"].map(parts)).size).toBeGreaterThan(1);
+  });
+});
