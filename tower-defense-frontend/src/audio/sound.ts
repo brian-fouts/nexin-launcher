@@ -183,6 +183,31 @@ export class Sound {
         this.noiseBurst(ctx, "lowpass", 900, 250, 1, 0.14, this.voice(ctx, 0.2, 0.004, 0.14, pan, this.fx));
         break;
       }
+      case "build": { // machinery: a motor winding up under a run of ratchet clanks, then a heavy clunk
+        const ctx = this.ok(kind, 1.1);
+        if (!ctx) return;
+        const motor = ctx.createBiquadFilter();
+        motor.type = "lowpass";
+        motor.frequency.value = 600;
+        motor.connect(this.voice(ctx, 0.18, 0.08, 0.85, pan, this.fx));
+        this.osc(ctx, "sawtooth", 55, 110, 0.9, motor);
+        this.osc(ctx, "square", 82, 165, 0.9, motor);
+        for (let i = 0; i < 7; i++) { // ratchet: metallic ticks speeding up
+          const at = 0.05 + i * (0.12 - i * 0.008);
+          setTimeout(() => {
+            if (!this.ctx) return;
+            this.noiseBurst(this.ctx, "bandpass", 2400 + i * 120, 2000, 6, 0.035, this.voice(this.ctx, 0.3, 0.001, 0.04, pan, this.fx));
+            this.osc(this.ctx, "square", 900, 600, 0.03, this.voice(this.ctx, 0.06, 0.001, 0.03, pan, this.fx));
+          }, at * 1000);
+        }
+        setTimeout(() => { // clunk: it locks into place
+          if (!this.ctx) return;
+          this.osc(this.ctx, "sine", 140, 60, 0.22, this.voice(this.ctx, 0.6, 0.003, 0.22, pan, this.fx));
+          this.noiseBurst(this.ctx, "lowpass", 1500, 300, 1, 0.1, this.voice(this.ctx, 0.35, 0.002, 0.1, pan, this.fx));
+          this.osc(this.ctx, "triangle", 1250, 1180, 0.25, this.voice(this.ctx, 0.05, 0.002, 0.25, pan, this.fx)); // metal ring
+        }, 850);
+        break;
+      }
       case "zap": { // electric zap
         const ctx = this.ok(kind, 0.2);
         if (!ctx) return;

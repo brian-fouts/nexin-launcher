@@ -193,7 +193,7 @@ doubling every 5 levels) stay.
 - **Lakes** are drawn with irregular shores inside their rule circles, in the river's colours, merged where they overlap.
 - **Sound** (synthesized in the browser, mute button top right, remembered): one distinct sound per attack (gun tick,
   cannon thump, explosion, rocket whoosh, ice chime + frost burst, slime bloop, plague bubbles, oil glug, tesla zap,
-  laser hum and flame roar as loops), a death splat, a loud silly scream when a monster reaches the castle, ticks
+  laser hum and flame roar as loops), a machinery sound when a tower is built (motor, ratchet clanks, clunk), a death splat, a loud silly scream when a monster reaches the castle, ticks
   for the last 3 s of the countdown and a trumpet when the wave starts. Each sound has a rate and voice limit and
   everything runs through a compressor, so a busy wave stays readable.
 

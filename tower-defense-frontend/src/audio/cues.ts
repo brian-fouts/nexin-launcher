@@ -32,6 +32,11 @@ export function soundCues(prev: Snapshot | null, snap: Snapshot): Cues {
         if (t) cues.push({ sound: "oil", x: t[2], z: t[3] });
         break;
       }
+      case "built": {
+        const t = towers.get(ev[1] as number);
+        if (t) cues.push({ sound: "build", x: t[2], z: t[3] });
+        break;
+      }
       case "kill":
         cues.push({ sound: "die", x: ev[2] as number, z: ev[3] as number });
         break;

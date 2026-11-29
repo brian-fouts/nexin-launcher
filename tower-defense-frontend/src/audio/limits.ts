@@ -14,6 +14,7 @@ export const SOUND_LIMITS: Record<string, { gap: number; voices: number }> = {
   zap: { gap: 0.12, voices: 2 },
   scream: { gap: 0.22, voices: 3 },
   die: { gap: 0.06, voices: 3 },
+  build: { gap: 0.3, voices: 2 },
   tick: { gap: 0.5, voices: 1 },
   trumpet: { gap: 2, voices: 1 },
 };
