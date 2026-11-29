@@ -1,5 +1,5 @@
 // The static scene: ground, water, bridges, trees, rocks, grass, flowers, reeds, the monster gate, the outer forest.
-import { lakeDepth, shoreRadius, waterMesh } from "../game/lakes";
+import { reedSpot, shoreRadius, waterMesh } from "../game/lakes";
 import * as THREE from "three";
 import { distToPolyline, rng } from "../game/geometry";
 import type { GameMap } from "../game/protocol";
@@ -407,16 +407,15 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
         const d = map.river.halfWidth - 0.5 + rand() * 3.2;
         x = p[0] + Math.cos(a) * d;
         z = p[1] + Math.sin(a) * d;
-        if (distToPolyline(x, z, map.river.points) < map.river.halfWidth - 1) continue;
       } else {
         const li = Math.floor(rand() * map.lakes.length);
         const [lx, lz] = map.lakes[li];
         const a = rand() * Math.PI * 2;
-        const d = shoreRadius(map.lakes[li], li, a) - 0.8 + rand() * 3;
-        if (lakeDepth(map, lx + Math.cos(a) * d, lz + Math.sin(a) * d) > 1) continue; // inside the other lake
+        const d = shoreRadius(map.lakes[li], li, a) - 1 + rand() * 3.5;
         x = lx + Math.cos(a) * d;
         z = lz + Math.sin(a) * d;
       }
+      if (!reedSpot(map, x, z)) continue; // shallow edge only, not out in the deep water
       if (distToPolyline(x, z, map.path.points) < map.path.halfWidth + 2) continue;
       const h = 1.4 + rand() * 1.8;
       place(reedMesh, r, x, h / 2, z, 1, h, 1, 0, (rand() - 0.5) * 0.25, (rand() - 0.5) * 0.25);

@@ -221,3 +221,15 @@ describe("water", () => {
     expect(area).toBeLessThan(inside * 1.05);
   });
 });
+
+describe("reeds", () => {
+  it("grow on the shallow rim of the water, never out in the deep part", async () => {
+    const { reedSpot, waterDepth } = await import("./lakes");
+    const map = { ...MAP, river: { halfWidth: 8, points: [[-100, 0], [0, 0]] }, lakes: [[25, 0, 30]] } as GameMap;
+    expect(reedSpot(map, -60, 0)).toBe(false); // mid-river
+    expect(reedSpot(map, 25, 0)).toBe(false); // middle of the lake
+    expect(reedSpot(map, -60, 7.5)).toBe(true); // river edge
+    expect(reedSpot(map, -60, 40)).toBe(false); // far up the bank
+    for (let x = -100; x < 60; x += 1) for (let z = -40; z < 40; z += 1) if (reedSpot(map, x, z)) expect(waterDepth(map, x, z)).toBeLessThanOrEqual(1);
+  });
+});

@@ -109,3 +109,10 @@ export function waterMesh(map: GameMap, edge = 0.6, cell = 1.25): { xz: number[]
   }
   return { xz, depth };
 }
+
+/** Reeds grow only at the water's edge: on the bank or in the shallow, light-coloured rim, never in deep water. */
+export const REED_DEPTH = { min: -2.5, max: 1.0 };
+export function reedSpot(map: GameMap, x: number, z: number): boolean {
+  const d = waterDepth(map, x, z);
+  return d >= REED_DEPTH.min && d <= REED_DEPTH.max;
+}
