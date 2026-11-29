@@ -197,6 +197,7 @@ class Game:
         # How the player played (owner: production analytics to balance for real play styles; tower/models.py Play).
         self.playlog: list[dict] = []
         self._wave_damage0: dict[str, float] = {}  # damage per tower type when the wave started
+        self.coach: list[str] = []  # game-over advice from tower/coach.py (filled in by the consumer after game over)
         self.monsters: dict[int, Monster] = {}
         self.towers: dict[int, Tower] = {}
         self.projectiles: dict[int, Projectile] = {}
@@ -1061,7 +1062,7 @@ class Game:
                 continue
             towers[k] = {**{x: round(y) if isinstance(y, float) else y for x, y in v.items()},
                          "per100Gold": round(v["damage"] / v["gold"] * 100) if v["gold"] else 0}
-        return {"level": self.level, "time": round(self.t), "damage": round(st["damage"]), "goldEarned": st["goldEarned"],
+        return {"coach": self.coach, "level": self.level, "time": round(self.t), "damage": round(st["damage"]), "goldEarned": st["goldEarned"],
                 "monsters": st["monsters"], "towers": towers, "waves": st["waves"]}
 
     # -------------------------------------------------------------------------------- snapshots

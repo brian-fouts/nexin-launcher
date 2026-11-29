@@ -328,3 +328,16 @@ after leaving range) x (1 + 0.3 x share of road other damage towers cover); ice/
 the most damage-tower time. Check against the owner's first recorded game: their level-7 build on their spots lost 8
 lives; the old heuristic's spots lost 12; the rated spots pick the same stretch of road and lose 8 (level 8: 10 vs 11).
 The levels deployed in tuning a63ac649ae93d8e8 were calibrated with the old placement.
+
+## Game-over coach (2026-11-29)
+
+Owner: analyze a match in under a second from learned expertise and show real feedback on the game-over screen
+instead of pre-programmed tips. `tower/tools/expertise.py` learns offline per tuning (~3 min, run by the strategy
+search; `python -m tower.tools.expertise`) and writes `tower/data/expertise.json`: each tower's damage potential at its
+best spot per level and monster type, how much a level-1 Ice adds per tower, and per level how build strength maps to
+lives lost (fit on ~1,300 simulated builds; held out: survived-or-not right ~96%, mean error ~1 life).
+`tower/coach.py` needs no simulation: per losing wave it computes the build's strength (potential x spot rating x slow
+gain), then what focusing the same gold, buying before the wave, and better spots would have changed, in lives, and
+only claims a change that beats both the real and the predicted loss. At game over the server runs it on the game's
+play log (14-80 ms on the owner's games) and the summary's "What would have changed this game" shows the top 3;
+without expertise for the tuning it falls back to the old tips. A test fails when expertise.json is stale.

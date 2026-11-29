@@ -502,3 +502,8 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   saved per wave/disconnect/end (one row per game, outcome playing/lost/conceded), with per-wave damage per tower type;
   prod stores each tuning's config in table tower_tuning. Read with `manage.py play_report` (per tuning).
   **Owner: no open-ended tuning loops; time-box tuning, then let real play data drive the next change.**
+- 2026-11-29: **Game-over coach** (docs/tower-defense-design.md "Game-over coach"): tower/coach.py analyzes a finished
+  game from its play log in <0.1 s using tower/data/expertise.json (learned per tuning by tower/tools/expertise.py,
+  ~3 min; the strategy search reruns it) and the game-over screen shows its top 3 lessons. Also tower/tools/diagnose.py
+  (slower, simulation-based check of one exported game). After any game.json/map.json change: spot_ratings, expertise,
+  tuning record (tests fail otherwise).

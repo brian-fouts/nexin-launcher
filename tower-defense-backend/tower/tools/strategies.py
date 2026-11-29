@@ -524,4 +524,6 @@ if __name__ == "__main__":
     sig = tuning.record_current({"pass": mode or "full", "levels": upto,
                                  "report": "docs/tower-defense-strategies.md"})
     print(f"tuning signature {sig}")
+    from . import expertise  # the game-over coach's expertise for this tuning (tower/coach.py), ~3 min
+    expertise.learn(workers)
     print(json.dumps({k: curve[k] for k in ("pass", "growth", "boss", "mixHealth")}))

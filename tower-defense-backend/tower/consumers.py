@@ -24,7 +24,7 @@ from channels.layers import get_channel_layer
 
 from nexin_game import MatchmakerError, SeatError
 
-from . import analytics, nexin
+from . import analytics, coach, nexin
 from .sim import CommandError
 
 log = logging.getLogger(__name__)
@@ -85,6 +85,13 @@ async def run_session(sid: str) -> None:
                 text = json.dumps(game.snapshot(_spectators(session)), separators=(",", ":"))
                 await layer.group_send(_group(sid), {"type": "snap.text", "text": text})
             if over:
+                try:  # game-over advice from the learned expertise (tower/coach.py): ~0.1 s, off the loop
+                    game.coach = await _offthread(coach.for_game, game, sid)
+                except Exception:  # noqa: BLE001 - the canned tips on the screen still work
+                    log.exception("coach failed for %s", sid)
+                if game.coach:
+                    text = json.dumps(game.snapshot(_spectators(session)), separators=(",", ":"))
+                    await layer.group_send(_group(sid), {"type": "snap.text", "text": text})
                 save = _save_play(game, sid, session)
                 if save:
                     await save

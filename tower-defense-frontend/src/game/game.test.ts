@@ -447,3 +447,17 @@ describe("laser beam", () => {
     expect(beamWidth(30)).toBeLessThanOrEqual(beamWidth(1) * 4);
   });
 });
+
+describe("game-over advice", () => {
+  const cfg = { towers: {}, monsters: {} } as unknown as import("./protocol").GameConfig;
+  const base = { level: 5, time: 200, damage: 1, goldEarned: 1, monsters: {}, towers: {}, waves: {} };
+  it("shows the server's coach when it has advice", async () => {
+    const { nextTime } = await import("./summary");
+    const out = nextTime({ ...base, coach: ["a", "b", "c", "d"] }, cfg);
+    expect(out).toEqual({ tips: ["a", "b", "c"], coached: true });
+  });
+  it("falls back to the built-in tips without it", async () => {
+    const { nextTime } = await import("./summary");
+    expect(nextTime({ ...base, coach: [] }, cfg).coached).toBe(false);
+  });
+});

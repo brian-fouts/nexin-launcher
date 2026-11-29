@@ -12,7 +12,15 @@ export type Summary = {
   towers: Record<string, TowerSummary>;
   /** wave -> monster kind -> lives lost */
   waves: Record<string, Record<string, number>>;
+  /** Advice worked out by the server from this game's play log and its learned expertise (tower/coach.py). */
+  coach?: string[];
 };
+
+/** What the game-over screen advises: the server's coach when it has something, else the built-in tips. */
+export function nextTime(s: Summary, cfg: GameConfig, goldLeft = 0, max = 3): { tips: string[]; coached: boolean } {
+  if (s.coach && s.coach.length) return { tips: s.coach.slice(0, max), coached: true };
+  return { tips: summaryTips(s, cfg, goldLeft, max), coached: false };
+}
 
 const label = (cfg: GameConfig, kind: string, what: "towers" | "monsters") =>
   ((cfg[what] as Record<string, { label?: string }>)[kind]?.label ?? kind.replace(/_/g, " "));

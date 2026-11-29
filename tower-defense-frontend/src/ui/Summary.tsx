@@ -1,10 +1,10 @@
 // Game-over summary: monsters, towers and the waves that hurt, plus tips for next time.
 import type { GameConfig } from "../game/protocol";
 import { formatNumber } from "../game/rules";
-import { costlyWaves, summaryTips, type Summary } from "../game/summary";
+import { costlyWaves, nextTime, type Summary } from "../game/summary";
 
 export function SummaryView({ summary: s, cfg, goldLeft }: { summary: Summary; cfg: GameConfig; goldLeft: number }) {
-  const tips = summaryTips(s, cfg, goldLeft, 3);
+  const { tips, coached } = nextTime(s, cfg, goldLeft, 3);
   const monsters = Object.entries(s.monsters).sort((a, b) => b[1].lives - a[1].lives || b[1].killed - a[1].killed);
   const towers = Object.entries(s.towers).sort((a, b) => b[1].damage - a[1].damage);
   const maxDamage = Math.max(1, ...towers.map(([, t]) => t.damage));
@@ -15,7 +15,7 @@ export function SummaryView({ summary: s, cfg, goldLeft }: { summary: Summary; c
     <div className="summary">
       {tips.length > 0 && (
         <div className="summary-tips">
-          <div className="summary-h">Next time</div>
+          <div className="summary-h">{coached ? "What would have changed this game" : "Next time"}</div>
           <ul>{tips.map((t, i) => <li key={i}>{t}</li>)}</ul>
         </div>
       )}
