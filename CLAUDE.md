@@ -437,4 +437,9 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   Route 53 CNAME aws_route53_record.checkers + CloudFront alias (Terraform, plan = no changes), Ingress host,
   ALLOWED_HOSTS, GAME_FRONTEND_URL. Launcher tickets now point there. game.loki-console.com still served (old links);
   removing it (DNS record + alias + Ingress rule) waits for the owner's OK.
+- 2026-11-29: **Tower Defense rebuilt per docs/tower-defense-design.md** (owner's answers): server-authoritative
+  simulation (tower/sim.py, 20 Hz; snapshots ~10 Hz to player + watchers), new map (tower/data/map.json: winding road,
+  river + 4 bridges, lakes, forest; 45 s to the castle), 12 towers incl. ice/plague/tesla/marker/beacon, endless wave
+  at level 60, castle damage stages, new three.js renderer + HUD (frontend src/render, src/ui). Numbers live in
+  tower/data/game.json. Visual check was done with a local harness (stub matchmaker + headless Chromium, scratchpad only).
 

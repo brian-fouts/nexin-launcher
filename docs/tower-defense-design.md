@@ -1,13 +1,11 @@
 # Tower Defense: design
 
-> Status: **design answered by the owner (2026-11-29).** Not built yet.
+> Status: **built and deployed 2026-11-29** (see "As built" at the end).
 
-## Today (as built)
+## Before this design
 
-- Single player plus up to 10 read-only watchers, through the matchmaker v2 launcher.
-- The simulation (enemies, projectiles, waves) runs in the player's browser. The backend serves the map and keeps
-  session state (wave, towers, gold) for watchers. Watchers don't see enemies.
-- Game over: "<name> reached wave N", then Play again.
+- Single player plus up to 10 read-only watchers; the simulation ran in the player's browser, so watchers didn't
+  see enemies. Replaced by the server-run game below.
 
 ## Owner answers
 
@@ -132,4 +130,25 @@
 
 ## Open questions
 
-None. All answered 2026-11-29. Next: a build plan (server-side simulation, config file, new towers, watcher view).
+None. All answered 2026-11-29.
+
+## As built (2026-11-29)
+
+- **Server:** `tower-defense-backend/tower/sim.py` (pure Python, 20 ticks/s), one asyncio loop per session in
+  `tower/consumers.py`, snapshots to the player and watchers every 2 ticks (~10/s). The player sends only inputs
+  (move direction, place, upgrade, sell, pause). The browser renders the server's state and predicts only the
+  player's own character.
+- **Config (no code needed to change numbers):** `tower/data/game.json` (rules, character, monsters, towers,
+  upgrade curve, the 60 levels) and `tower/data/map.json`. Regenerate with `python -m tower.tools.make_levels`
+  (levels from the formulas) and `python -m tower.tools.make_map` (path / river / trees; edit its control points).
+  A tower can override any level in `"levels": {"3": {"damage": …, "cost": …}}`; `"upgrade": {"maxLevel": N}` caps it.
+- **Map:** 320 × 320, serpentine road with twists along the old route, a river crossed by 4 wooden bridges, 3
+  lakes, groves, rocks, the monster gate in the north and the castle in the south. Path length 1596 at monster
+  speed 35.5 = **45 s** to the castle (tested).
+- **Interpretations:** level 60 *is* the endless wave (it starts with level 60's numbers); a monster that reaches
+  the castle in the endless wave is not replaced; selling refunds 50% of build + upgrades and works from anywhere,
+  like upgrading; "+30% damage per level" is linear in the level (level L = 1 + 0.3 × (L − 1)).
+- **Extras:** mouse-wheel zoom towards the cursor (arrows pan); `?q=low` for slow machines (the view also lowers its
+  own quality when frames are slow); wave banners and the last 3 seconds counted down in the middle of the screen.
+- **Tests:** `tower/tests/test_sim.py` (rules, map, every tower effect), `tower/tests/test_consumer_v2.py`
+  (sockets: watchers read-only, disconnect pauses, game over, Play again), frontend `src/game/*.test.ts`.

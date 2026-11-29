@@ -1,0 +1,422 @@
+"""Simulation rules from docs/tower-defense-design.md."""
+import copy
+import math
+
+import pytest
+
+from tower import sim
+from tower.geometry import Path, dist, dist_to_polyline
+
+MAP = sim.load_map()
+CFG = sim.load_config()
+
+
+def game(**rules):
+    cfg = copy.deepcopy(CFG)
+    cfg["rules"].update(rules)
+    return sim.Game(copy.deepcopy(MAP), cfg, player_name="Ann")
+
+
+def run(g, seconds, dt=0.05):
+    for _ in range(int(round(seconds / dt))):
+        g.step(dt)
+
+
+def spot_near(g, ttype, x, z, max_r=40):
+    """A buildable spot near (x, z); walks the player there."""
+    for r in range(0, max_r, 2):
+        for k in range(24):
+            a = k * math.tau / 24
+            px, pz = x + math.cos(a) * r, z + math.sin(a) * r
+            g.player = [px, pz]
+            if g.placement_error(ttype, px, pz) is None:
+                return px, pz
+    raise AssertionError("no spot")
+
+
+def spawn_at(g, s, lat=0.0, hp=None):
+    m = g._spawn_monster("grunt", {})
+    m.s, m.lat, m.lane = s, lat, lat
+    if hp is not None:
+        m.hp = m.max_hp = hp
+    m.x, m.z = g.path.at(s, lat)
+    return m
+
+
+# ----------------------------------------------------------------------------------------- map
+def test_monsters_take_about_45_seconds_to_reach_the_castle():
+    secs = Path(MAP["path"]["points"]).length / CFG["monsters"]["grunt"]["speed"]
+    assert 43 <= secs <= 47
+
+
+def test_path_ends_at_the_castle_and_starts_at_the_spawn():
+    pts, castle, spawn = MAP["path"]["points"], MAP["castle"], MAP["spawn"]
+    assert dist(tuple(pts[-1]), (castle["x"], castle["z"])) < castle["r"] + 5
+    assert dist(tuple(pts[0]), (spawn["x"], spawn["z"])) < 1
+
+
+def test_every_river_crossing_has_a_bridge():
+    river = MAP["river"]["points"]
+    crossings = [p for p in MAP["path"]["points"] if dist_to_polyline(tuple(p), river) < 1.5]
+    assert len(MAP["bridges"]) >= 3
+    for p in crossings:
+        assert any(dist(tuple(p), (b["x"], b["z"])) < b["length"] / 2 + 2 for b in MAP["bridges"])
+
+
+def test_trees_and_rocks_are_off_the_path_and_out_of_the_water():
+    half, river = MAP["path"]["halfWidth"], MAP["river"]
+    for x, z, r, *_ in MAP["trees"] + MAP["rocks"]:
+        assert dist_to_polyline((x, z), MAP["path"]["points"]) > half + r
+        assert dist_to_polyline((x, z), river["points"]) > river["halfWidth"] + r
+        for lx, lz, lr in MAP["lakes"]:
+            assert dist((x, z), (lx, lz)) > lr + r
+
+
+# --------------------------------------------------------------------------------------- start
+def test_start_state():
+    g = game()
+    assert (g.lives, g.gold, g.level, g.phase) == (20, 100, 1, "countdown")
+    assert g.countdown == 30
+
+
+def test_first_wave_after_30_seconds_next_after_10():
+    g = game()
+    run(g, 29.9)
+    assert g.phase == "countdown"
+    run(g, 0.2)
+    assert g.phase == "wave"
+    g.queue.clear()
+    g.monsters.clear()
+    run(g, 0.1)
+    assert (g.phase, g.level, g.countdown) == ("countdown", 2, pytest.approx(10, abs=0.1))
+
+
+# --------------------------------------------------------------------------------------- waves
+@pytest.mark.parametrize("n,size", [(1, 10), (5, 10), (6, 20), (10, 20), (11, 40), (16, 80)])
+def test_wave_sizes(n, size):
+    assert game().wave_size(n) == size
+
+
+@pytest.mark.parametrize("n,gold", [(1, 10), (2, 12), (3, 14), (60, 128)])
+def test_gold_per_kill(n, gold):
+    assert CFG["levels"][n - 1]["monsters"][0]["mods"]["gold"] == gold
+
+
+def test_health_grows_ten_percent_compounding_from_12():
+    assert CFG["monsters"]["grunt"]["health"] == 12
+    assert CFG["levels"][2]["monsters"][0]["mods"]["health"] == pytest.approx(1.21)
+
+
+def test_level_one_monster_survives_two_machine_gun_hits():
+    hp, hit = CFG["monsters"]["grunt"]["health"], CFG["towers"]["machine_gun"]["damage"]
+    assert hp > 2 * hit and hp <= 3 * hit
+
+
+def test_spawn_pace_two_per_second():
+    g = game(firstCountdown=0.05)
+    run(g, 0.1)
+    run(g, 2.0)
+    assert len(g.monsters) in (4, 5)
+
+
+def test_monster_at_castle_costs_one_life_and_disappears():
+    g = game()
+    m = spawn_at(g, g.path.length - 0.1)
+    run(g, 0.1)
+    assert g.lives == 19 and m.id not in g.monsters
+
+
+def test_zero_lives_ends_the_game():
+    g = game()
+    g.lives = 1
+    spawn_at(g, g.path.length - 0.1)
+    run(g, 0.1)
+    assert g.phase == "over" and g.result == "Ann reached wave 1"
+    with pytest.raises(sim.CommandError):
+        g.set_paused(False) or g.place("machine_gun", 0, 0)
+
+
+def test_endless_wave_respawns_twice_the_health():
+    g = game()
+    g.level = 60
+    g._start_wave()
+    assert len(g.queue) == 20480
+    m = spawn_at(g, 100, hp=50)
+    g.hurt(m, 60, "bullet")
+    newest = max(g.monsters.values(), key=lambda x: x.id)
+    assert newest.max_hp == 100 and newest.s == 0 and newest.gold == m.gold
+    g.queue.clear()
+    for x in list(g.monsters.values()):
+        x.s = 50
+    run(g, 0.1)
+    assert g.phase == "wave"  # the endless wave never clears
+
+
+# -------------------------------------------------------------------------------------- placing
+def test_place_needs_touching_player():
+    g = game()
+    x, z = spot_near(g, "machine_gun", 60, 80)
+    g.player = [x + 5 + 2.5 + 0.5, z]
+    assert g.placement_error("machine_gun", x, z) == "Walk closer to build there."
+    g.player = [x + 7.4, z]
+    assert g.placement_error("machine_gun", x, z) is None
+
+
+@pytest.mark.parametrize("where,msg", [
+    (lambda m: tuple(m["path"]["points"][100]), "Towers can't go on the path."),
+    (lambda m: tuple(m["river"]["points"][20]), "Towers can't go in the water."),
+    (lambda m: (m["castle"]["x"], m["castle"]["z"]), "Towers can't go on the castle."),
+    (lambda m: next((t[0], t[1]) for t in m["trees"] if abs(t[0]) < 140 and abs(t[1]) < 140), "A tree is in the way."),
+    (lambda m: next((r[0], r[1]) for r in m["rocks"] if abs(r[0]) < 140 and abs(r[1]) < 140), "A rock is in the way."),
+])
+def test_cannot_place_on_fixtures(where, msg):
+    g = game()
+    x, z = where(MAP)
+    g.player = [x, z]
+    err = g.placement_error("machine_gun", x, z)
+    assert err == msg or (msg == "A rock is in the way." and err in ("A rock is in the way.", "Towers can't go in the water."))
+
+
+def test_towers_cannot_overlap_and_cost_gold():
+    g = game()
+    for cx in range(-120, 120, 7):
+        x, z = spot_near(g, "machine_gun", cx, 80)
+        g.player = [x + 6, z]
+        if g.placement_error("machine_gun", x + 6, z) is None:
+            break
+    g.player = [x, z]
+    g.place("machine_gun", x, z)
+    assert g.gold == 0
+    g.gold = 1000
+    g.player = [x + 6, z]
+    assert g.placement_error("machine_gun", x + 6, z) == "Towers can't overlap."
+
+
+def test_not_enough_gold():
+    g = game()
+    g.gold = 1000
+    x, z = spot_near(g, "laser", 60, 80)
+    g.gold = 100
+    assert g.placement_error("laser", x, z) == "Not enough gold."
+
+
+def test_upgrade_costs_and_sell_refund():
+    g = game(startingGold=100000)
+    x, z = spot_near(g, "machine_gun", 60, 80)
+    t = g.place("machine_gun", x, z)
+    costs = []
+    for _ in range(4):
+        costs.append(g.upgrade_cost(t))
+        g.upgrade(t.id)
+    assert costs == [150, 225, 340, 505]
+    assert t.level == 5 and t.spent == 100 + sum(costs)
+    before = g.gold
+    assert g.sell(t.id) == (100 + sum(costs)) // 2
+    assert g.gold == before + (100 + sum(costs)) // 2 and t.id not in g.towers
+
+
+def test_no_max_level_by_default():
+    g = game(startingGold=10 ** 9)
+    x, z = spot_near(g, "machine_gun", 60, 80)
+    t = g.place("machine_gun", x, z)
+    for _ in range(12):
+        g.upgrade(t.id)
+    assert t.level == 13 and g.upgrade_cost(t) > 0
+
+
+def test_upgrade_raises_damage_30_percent_per_level():
+    g = game()
+    t = sim.Tower(1, "machine_gun", 0, 0, level=3)
+    assert g._stat(t, "damage") == pytest.approx(4 * 1.6)
+    assert g._stat(t, "range") == pytest.approx(55 * 1.1)
+
+
+def test_pause_freezes_time_and_blocks_commands():
+    g = game()
+    g.set_paused(True)
+    run(g, 5)
+    assert g.t == 0 and g.countdown == 30
+    with pytest.raises(sim.CommandError, match="paused"):
+        g.place("machine_gun", 0, 0)
+    g.set_paused(False)
+    g.paused_by_disconnect = True
+    run(g, 1)
+    assert g.t == 0
+
+
+def test_player_walks_anywhere_at_its_speed():
+    g = game()
+    g.player = [0.0, 0.0]
+    g.set_input(1, 0)
+    run(g, 1.0)
+    assert g.player[0] == pytest.approx(CFG["character"]["speed"], rel=0.01)
+    g.set_input(0, 0)
+    g.player = [158.0, 0.0]
+    g.set_input(1, 0)
+    run(g, 1)
+    assert g.player[0] <= 160 - CFG["character"]["radius"]
+
+
+# ---------------------------------------------------------------------------------------- monsters
+def test_monsters_overtake_instead_of_blocking():
+    g = game()
+    slow = spawn_at(g, 300)
+    slow.slow_until, slow.slow_factor = 100, 0.2
+    fast = spawn_at(g, 296)
+    run(g, 1.0)
+    assert fast.s > slow.s
+    for _ in range(10):
+        run(g, 0.05)
+        d = math.hypot(fast.s - slow.s, fast.lat - slow.lat)
+        assert d > fast.radius  # they slide around rather than sit inside each other
+    room = g.path_half - fast.radius
+    assert abs(fast.lat) <= room + 1e-6 and abs(slow.lat) <= room + 1e-6
+
+
+def test_kill_gives_gold():
+    g = game()
+    m = spawn_at(g, 50)
+    m.gold = 14
+    g.hurt(m, 999, "bullet")
+    assert g.gold == 114 and m.id not in g.monsters
+
+
+# ------------------------------------------------------------------------------------------ towers
+def tower_next_to_path(g, ttype, s=400):
+    g.gold = 10 ** 6
+    px, pz = g.path.point(s)
+    x, z = spot_near(g, ttype, px, pz)
+    return g.place(ttype, x, z)
+
+
+def test_machine_gun_kills_a_level_one_monster_in_three_hits():
+    g = game()
+    t = tower_next_to_path(g, "machine_gun")
+    m = spawn_at(g, 400)
+    m.speed = 0
+    run(g, 0.05)
+    assert m.hp == pytest.approx(8)
+    run(g, 0.3)
+    assert m.id not in g.monsters
+
+
+def test_flamethrower_three_on_two_off():
+    g = game()
+    t = tower_next_to_path(g, "flamethrower")
+    m = spawn_at(g, 400, hp=10 ** 6)
+    m.speed = 0
+    on = []
+    for _ in range(100):
+        g.step(0.05)
+        on.append(t.firing)
+    assert 55 <= sum(on) <= 62  # 3 s of every 5
+
+
+def test_oil_makes_fire_ignite():
+    g = game()
+    tower_next_to_path(g, "flamethrower")
+    m = spawn_at(g, 400, hp=10 ** 6)
+    m.speed, m.oiled_until = 0, 100
+    run(g, 0.2)
+    dps, until = m.dots["burn"]
+    assert dps == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * 3)
+
+
+def test_slime_slows_half_and_corrodes():
+    g = game()
+    tower_next_to_path(g, "slime")
+    m = spawn_at(g, 400, hp=10 ** 6)
+    m.speed = 0
+    run(g, 1.0)
+    assert m.slow_factor == 0.5 and m.dots["corrode"][1] > g.t
+    assert m.status(g.t) & sim.SLOWED and m.status(g.t) & sim.CORRODED
+
+
+def test_ice_freezes_after_repeated_hits_and_shatter_doubles_cannon():
+    g = game()
+    m = spawn_at(g, 400, hp=10 ** 6)
+    m.speed = 0
+    c = CFG["towers"]["ice"]
+    for _ in range(c["freezeHits"]):
+        g._impact(sim.Projectile(1, "ice", 0, m.x, m.z, m.x, m.z, m.id, 1, 0, 1), m)
+    assert m.frozen(g.t) and m.speed_factor(g.t) == 0
+    hp = m.hp
+    g.hurt(m, 10, "shell")
+    assert hp - m.hp == pytest.approx(20) and not m.frozen(g.t)
+
+
+def test_plague_spreads_weaker():
+    g = game()
+    a = spawn_at(g, 400, 0)
+    b = spawn_at(g, 405, 0)
+    for m in (a, b):
+        m.hp = m.max_hp = 10 ** 6
+        m.speed = 0
+    a.plague = [10.0, 100, 1.0, 0.0]
+    run(g, 0.1)
+    assert b.plague and b.plague[2] == pytest.approx(0.6) and b.plague[0] == pytest.approx(6.0)
+
+
+def test_tesla_chains_with_falloff_and_oil_conducts():
+    g = game()
+    t = tower_next_to_path(g, "tesla")
+    ms = [spawn_at(g, 400 + i * 6, 0, hp=10 ** 6) for i in range(8)]
+    for m in ms:
+        m.speed = 0
+    g._tesla(t, ms[0], CFG["towers"]["tesla"], (0, 0))
+    hit = [m for m in ms if m.hp < 10 ** 6]
+    assert len(hit) == 5  # first + 4 jumps
+    dmg = sorted((10 ** 6 - m.hp for m in hit), reverse=True)
+    assert dmg[0] == pytest.approx(30) and dmg[1] == pytest.approx(30 * 0.85)
+    for m in ms:
+        m.hp = 10 ** 6
+    ms[0].oiled_until = 100
+    g._tesla(t, ms[0], CFG["towers"]["tesla"], (0, 0))
+    assert len([m for m in ms if m.hp < 10 ** 6]) == 7
+
+
+def test_marker_adds_damage_taken():
+    g = game()
+    m = spawn_at(g, 400, hp=1000)
+    m.marked_until, m.marked_bonus = 100, 0.25
+    g.hurt(m, 100, "bullet")
+    assert m.hp == pytest.approx(875)
+
+
+def test_beacon_buffs_nearby_towers():
+    g = game()
+    t = tower_next_to_path(g, "machine_gun")
+    x, z = spot_near(g, "beacon", t.x + 15, t.z)
+    g.place("beacon", x, z)
+    buff = g._buffs()[t.id]
+    assert buff == (pytest.approx(0.2), pytest.approx(0.1))
+    assert g._stat(t, "damage", buff) == pytest.approx(4.8)
+
+
+def test_cannon_and_rocket_splash():
+    g = game()
+    a, b = spawn_at(g, 400, 0, hp=1000), spawn_at(g, 404, 0, hp=1000)
+    g._impact(sim.Projectile(1, "shell", 0, a.x, a.z, a.x, a.z, None, 1, 60, 1), None)
+    assert a.hp == 940 and b.hp == 940
+
+
+def test_oil_tower_drops_puddles_that_oil_monsters():
+    g = game()
+    tower_next_to_path(g, "oil")
+    m = spawn_at(g, 400, hp=10 ** 6)
+    run(g, 1.5)
+    assert g.puddles and m.oiled(g.t)
+
+
+def test_snapshot_has_everything_watchers_need():
+    g = game()
+    tower_next_to_path(g, "machine_gun")
+    spawn_at(g, 400)
+    run(g, 0.2)
+    snap = g.snapshot(spectators=["Bo"])
+    for key in ("phase", "paused", "level", "countdown", "nextWaveSize", "lives", "gold", "player", "towers",
+                "monsters", "projectiles", "puddles", "beams", "events", "spectators", "t"):
+        assert key in snap
+    assert snap["towers"][0][1] == "machine_gun" and snap["spectators"] == ["Bo"]
+    assert any(e[0] == "shot" for e in snap["events"])
+    assert g.snapshot()["events"] == []  # events are delivered once

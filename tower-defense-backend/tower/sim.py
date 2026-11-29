@@ -1,0 +1,706 @@
+"""Server-authoritative Tower Defense simulation (docs/tower-defense-design.md).
+
+Pure Python, no Django: Game(map, config).step(dt) advances one tick; commands (move / place / upgrade / sell /
+pause) come from the player's socket; snapshot() is what the player and every watcher render.
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass, field
+from pathlib import Path as FsPath
+
+from .geometry import Path, dist, dist_to_polyline
+
+DATA = FsPath(__file__).resolve().parent / "data"
+
+
+def load_map() -> dict:
+    return json.loads((DATA / "map.json").read_text())
+
+
+def load_config() -> dict:
+    return json.loads((DATA / "game.json").read_text())
+
+
+# Status bits in snapshots (the client tints / decorates monsters with them).
+SLOWED, CHILLED, FROZEN, BURNING, CORRODED, PLAGUED, OILED, MARKED = (1 << i for i in range(8))
+
+
+class CommandError(Exception):
+    """A player command that isn't allowed; the message is shown to the player."""
+
+
+@dataclass
+class Monster:
+    id: int
+    kind: str
+    s: float
+    lat: float
+    lane: float
+    hp: float
+    max_hp: float
+    gold: int
+    speed: float
+    radius: float
+    x: float = 0.0
+    z: float = 0.0
+    slow_until: float = 0.0
+    slow_factor: float = 1.0
+    chill_until: float = 0.0
+    chill_factor: float = 1.0
+    chill_hits: list = field(default_factory=list)
+    frozen_until: float = 0.0
+    freeze_immune_until: float = 0.0
+    oiled_until: float = 0.0
+    oil_slow: float = 1.0
+    marked_until: float = 0.0
+    marked_bonus: float = 0.0
+    dots: dict = field(default_factory=dict)  # name -> [dps, until]
+    plague: list | None = None  # [dps, until, potency, next_spread]
+    alive: bool = True
+
+    def frozen(self, t):
+        return t < self.frozen_until
+
+    def oiled(self, t):
+        return t < self.oiled_until
+
+    def speed_factor(self, t) -> float:
+        if self.frozen(t):
+            return 0.0
+        f = 1.0
+        if t < self.slow_until:
+            f = min(f, self.slow_factor)
+        if t < self.chill_until:
+            f = min(f, self.chill_factor)
+        if self.oiled(t):
+            f = min(f, self.oil_slow)
+        return f
+
+    def status(self, t) -> int:
+        bits = 0
+        if t < self.slow_until:
+            bits |= SLOWED
+        if t < self.chill_until:
+            bits |= CHILLED
+        if self.frozen(t):
+            bits |= FROZEN
+        if self.dots.get("burn", [0, 0])[1] > t:
+            bits |= BURNING
+        if self.dots.get("corrode", [0, 0])[1] > t:
+            bits |= CORRODED
+        if self.plague and self.plague[1] > t:
+            bits |= PLAGUED
+        if self.oiled(t):
+            bits |= OILED
+        if t < self.marked_until:
+            bits |= MARKED
+        return bits
+
+
+@dataclass
+class Tower:
+    id: int
+    type: str
+    x: float
+    z: float
+    level: int = 1
+    spent: int = 0
+    cooldown: float = 0.0
+    aim: float = 0.0
+    target: int | None = None
+    ramp: float = 0.0  # laser heat on the same target
+    phase: float = 0.0  # flamethrower duty cycle clock
+    firing: bool = False
+
+
+@dataclass
+class Projectile:
+    id: int
+    kind: str
+    tower: int
+    x: float
+    z: float
+    tx: float
+    tz: float
+    target: int | None
+    speed: float
+    damage: float
+    level: int
+
+
+@dataclass
+class Puddle:
+    id: int
+    x: float
+    z: float
+    r: float
+    until: float
+    tower: int
+
+
+class Game:
+    def __init__(self, game_map: dict | None = None, config: dict | None = None, player_name: str = "Player"):
+        self.map = game_map or load_map()
+        self.cfg = config or load_config()
+        self.rules = self.cfg["rules"]
+        self.path = Path(self.map["path"]["points"])
+        self.path_half = self.map["path"]["halfWidth"]
+        self.player_name = player_name
+        self.t = 0.0  # running time (excludes pauses): "time survived"
+        self.lives = self.rules["startingLives"]
+        self.gold = self.rules["startingGold"]
+        self.level = 1
+        self.phase = "countdown"  # countdown | wave | over
+        self.countdown = float(self.rules["firstCountdown"])
+        self.paused_by_player = False
+        self.paused_by_disconnect = False
+        self.result: str | None = None
+        self.monsters: dict[int, Monster] = {}
+        self.towers: dict[int, Tower] = {}
+        self.projectiles: dict[int, Projectile] = {}
+        self.puddles: dict[int, Puddle] = {}
+        self.queue: list = []  # monster entries still to spawn this wave: [monster_id, mods]
+        self.spawn_timer = 0.0
+        self.spawn_interval = 0.5
+        self.events: list = []  # since the last snapshot
+        self.beams: list = []  # this tick: [tower_id, [monster ids]]
+        self._next_id = 1
+        self._lane_seed = 0
+        ch = self.cfg["character"]
+        spawn = self.map["spawn"]
+        castle = self.map["castle"]
+        self.player = [castle["x"] + 26.0, castle["z"] - 26.0]
+        self.player_dir = (0.0, 0.0)
+        self.player_speed, self.player_radius = ch["speed"], ch["radius"]
+        self.spawn_point = spawn
+
+    # ------------------------------------------------------------------------------------ helpers
+    def _id(self) -> int:
+        self._next_id += 1
+        return self._next_id
+
+    @property
+    def paused(self) -> bool:
+        return self.paused_by_player or self.paused_by_disconnect
+
+    @property
+    def endless(self) -> bool:
+        return self.level >= self.rules["endlessLevel"]
+
+    def level_config(self, n: int) -> dict:
+        levels = self.cfg["levels"]
+        return levels[min(n, len(levels)) - 1]
+
+    def wave_size(self, n: int) -> int:
+        return sum(e.get("count", 1) for e in self.level_config(n)["monsters"])
+
+    def tower_cfg(self, ttype: str) -> dict:
+        return self.cfg["towers"][ttype]
+
+    def _upgrade(self, ttype: str) -> dict:
+        return {**self.cfg["upgrade"], **self.tower_cfg(ttype).get("upgrade", {})}
+
+    def upgrade_cost(self, tower: Tower) -> int | None:
+        """Gold to go from tower.level to tower.level + 1, or None at the max level."""
+        u = self._upgrade(tower.type)
+        if u.get("maxLevel") and tower.level >= u["maxLevel"]:
+            return None
+        override = self.tower_cfg(tower.type).get("levels", {}).get(str(tower.level + 1), {})
+        if "cost" in override:
+            return int(override["cost"])
+        raw = self.tower_cfg(tower.type)["cost"] * u["costGrowth"] ** tower.level
+        step = u.get("roundTo") or 1
+        return int(round(raw / step) * step)
+
+    def sell_value(self, tower: Tower) -> int:
+        return int(math.floor(tower.spent * self.rules["sellRefund"]))
+
+    def _stat(self, tower: Tower, key: str, buff: tuple = (0.0, 0.0)) -> float:
+        c = self.tower_cfg(tower.type)
+        override = c.get("levels", {}).get(str(tower.level), {})
+        if key in override:
+            return float(override[key])
+        u = self._upgrade(tower.type)
+        base = float(c[key])
+        if key == "range":
+            return base * (1 + u["rangePerLevel"] * (tower.level - 1)) * (1 + buff[1])
+        if key in ("damage", "dps", "dotDps", "burnDps"):
+            return base * (1 + u["damagePerLevel"] * (tower.level - 1)) * (1 + buff[0])
+        return base
+
+    def _buffs(self) -> dict:
+        """Beacon auras: tower id -> (damage bonus, range bonus). Beacons don't stack: the strongest counts."""
+        beacons = [b for b in self.towers.values() if b.type == "beacon"]
+        out: dict = {}
+        for b in beacons:
+            c = self.tower_cfg("beacon")
+            r = self._stat(b, "range")
+            extra = c["bonusPerLevel"] * (b.level - 1)
+            for t in self.towers.values():
+                if t.type == "beacon" or dist((t.x, t.z), (b.x, b.z)) > r:
+                    continue
+                d0, r0 = out.get(t.id, (0.0, 0.0))
+                out[t.id] = (max(d0, c["damageBonus"] + extra), max(r0, c["rangeBonus"]))
+        return out
+
+    # ------------------------------------------------------------------------------- placement
+    def placement_error(self, ttype: str, x: float, z: float) -> str | None:
+        if ttype not in self.cfg["towers"]:
+            return "Unknown tower."
+        c = self.tower_cfg(ttype)
+        r = c["radius"]
+        b = self.map["bounds"]
+        if not (b["minX"] + r <= x <= b["maxX"] - r and b["minZ"] + r <= z <= b["maxZ"] - r):
+            return "That's off the map."
+        p = (x, z)
+        if dist(p, tuple(self.player)) > r + self.player_radius:
+            return "Walk closer to build there."
+        if dist_to_polyline(p, self.map["path"]["points"]) < self.path_half + r:
+            return "Towers can't go on the path."
+        river = self.map["river"]
+        if dist_to_polyline(p, river["points"]) < river["halfWidth"] + r:
+            return "Towers can't go in the water."
+        for lx, lz, lr in self.map["lakes"]:
+            if dist(p, (lx, lz)) < lr + r:
+                return "Towers can't go in the water."
+        castle = self.map["castle"]
+        if dist(p, (castle["x"], castle["z"])) < castle["r"] + r:
+            return "Towers can't go on the castle."
+        if dist(p, (self.spawn_point["x"], self.spawn_point["z"])) < 10 + r:
+            return "Too close to the monster gate."
+        for tx, tz, tr, *_ in self.map["trees"]:
+            if dist(p, (tx, tz)) < tr + r:
+                return "A tree is in the way."
+        for rx, rz, rr in self.map["rocks"]:
+            if dist(p, (rx, rz)) < rr + r:
+                return "A rock is in the way."
+        for t in self.towers.values():
+            if dist(p, (t.x, t.z)) < self.tower_cfg(t.type)["radius"] + r:
+                return "Towers can't overlap."
+        if self.gold < c["cost"]:
+            return "Not enough gold."
+        return None
+
+    # -------------------------------------------------------------------------------- commands
+    def _require_running(self):
+        if self.phase == "over":
+            raise CommandError("The game is over.")
+        if self.paused:
+            raise CommandError("The game is paused.")
+
+    def set_input(self, dx: float, dz: float) -> None:
+        n = math.hypot(dx, dz)
+        self.player_dir = (0.0, 0.0) if n < 1e-6 else (dx / n, dz / n)
+
+    def place(self, ttype: str, x: float, z: float) -> Tower:
+        self._require_running()
+        err = self.placement_error(ttype, x, z)
+        if err:
+            raise CommandError(err)
+        cost = self.tower_cfg(ttype)["cost"]
+        self.gold -= cost
+        t = Tower(self._id(), ttype, round(x, 2), round(z, 2), spent=cost)
+        self.towers[t.id] = t
+        self.events.append(["built", t.id])
+        return t
+
+    def upgrade(self, tower_id: int) -> Tower:
+        self._require_running()
+        t = self.towers.get(tower_id)
+        if not t:
+            raise CommandError("That tower is gone.")
+        cost = self.upgrade_cost(t)
+        if cost is None:
+            raise CommandError("That tower is at its max level.")
+        if self.gold < cost:
+            raise CommandError("Not enough gold.")
+        self.gold -= cost
+        t.level += 1
+        t.spent += cost
+        self.events.append(["upgraded", t.id, t.level])
+        return t
+
+    def sell(self, tower_id: int) -> int:
+        self._require_running()
+        t = self.towers.pop(tower_id, None)
+        if not t:
+            raise CommandError("That tower is gone.")
+        value = self.sell_value(t)
+        self.gold += value
+        self.events.append(["sold", t.id, t.x, t.z, value])
+        return value
+
+    def set_paused(self, paused: bool) -> None:
+        if self.phase != "over":
+            self.paused_by_player = bool(paused)
+
+    # ------------------------------------------------------------------------------------ waves
+    def _start_wave(self):
+        conf = self.level_config(self.level)
+        self.queue = []
+        for e in conf["monsters"]:
+            self.queue.extend([[e["monster"], e.get("mods", {})]] * int(e.get("count", 1)))
+        self.queue.reverse()  # pop() from the end = first entry first
+        self.spawn_interval = float(conf.get("spawnInterval", 0.5))
+        self.spawn_timer = 0.0
+        self.phase = "wave"
+        self.events.append(["wave", self.level])
+
+    def _spawn_monster(self, kind: str, mods: dict, max_hp: float | None = None, gold: int | None = None):
+        mc = self.cfg["monsters"][kind]
+        hp = max_hp if max_hp is not None else mc["health"] * mods.get("health", 1.0)
+        lane_room = self.path_half - mc["radius"]
+        self._lane_seed += 1
+        lane = math.sin(self._lane_seed * 2.399963) * lane_room * 0.7  # golden-angle spread across the path
+        m = Monster(self._id(), kind, 0.0, lane, lane, hp, hp, int(gold if gold is not None else mods.get("gold", mc["gold"])),
+                    mc["speed"] * mods.get("speed", 1.0), mc["radius"])
+        m.x, m.z = self.path.at(0.0, lane)
+        self.monsters[m.id] = m
+        return m
+
+    # ------------------------------------------------------------------------------------- damage
+    def hurt(self, m: Monster, amount: float, kind: str) -> None:
+        if not m.alive or amount <= 0:
+            return
+        mult = 1.0
+        if self.t < m.marked_until:
+            mult += m.marked_bonus
+        if kind in ("shell", "rocket") and m.frozen(self.t):
+            mult *= 2.0  # shatter
+            m.frozen_until = self.t
+        if kind == "fire" and m.oiled(self.t):
+            mult *= 1 + self.tower_cfg("oil")["fireBonus"]
+        m.hp -= amount * mult
+        if m.hp <= 0:
+            self._kill(m)
+
+    def _kill(self, m: Monster) -> None:
+        m.alive = False
+        self.monsters.pop(m.id, None)
+        self.gold += m.gold
+        self.events.append(["kill", m.id, round(m.x, 1), round(m.z, 1), m.gold])
+        if self.endless and self.phase == "wave":
+            self._spawn_monster(m.kind, {}, max_hp=m.max_hp * self.rules["endlessRespawnHealth"], gold=m.gold)
+
+    # --------------------------------------------------------------------------------------- tick
+    def step(self, dt: float) -> None:
+        self.beams = []
+        if self.phase == "over" or self.paused:
+            return
+        self.t += dt
+        self._move_player(dt)
+        if self.phase == "countdown":
+            self.countdown -= dt
+            if self.countdown <= 0:
+                self.countdown = 0.0
+                self._start_wave()
+        if self.phase == "wave":
+            self._spawn(dt)
+        self._move_monsters(dt)
+        self._effects(dt)
+        buffs = self._buffs()
+        for tower in list(self.towers.values()):
+            self._tower(tower, dt, buffs.get(tower.id, (0.0, 0.0)))
+        self._projectiles(dt)
+        self._puddles()
+        if self.phase == "wave" and not self.queue and not self.monsters and not self.endless:
+            self.level += 1
+            self.phase = "countdown"
+            self.countdown = float(self.rules["betweenWaves"])
+            self.events.append(["cleared", self.level - 1])
+
+    def _move_player(self, dt):
+        dx, dz = self.player_dir
+        if dx or dz:
+            b, r = self.map["bounds"], self.player_radius
+            self.player[0] = max(b["minX"] + r, min(b["maxX"] - r, self.player[0] + dx * self.player_speed * dt))
+            self.player[1] = max(b["minZ"] + r, min(b["maxZ"] - r, self.player[1] + dz * self.player_speed * dt))
+
+    def _spawn(self, dt):
+        if not self.queue:
+            return
+        self.spawn_timer -= dt
+        while self.queue and self.spawn_timer <= 0:
+            kind, mods = self.queue.pop()
+            self._spawn_monster(kind, mods)
+            self.spawn_timer += self.spawn_interval
+
+    def _move_monsters(self, dt):
+        t = self.t
+        for m in self.monsters.values():
+            m.s += m.speed * m.speed_factor(t) * dt
+            m.lat += (m.lane - m.lat) * min(1.0, dt * 0.8)  # drift back to its lane
+        # Overtaking: monsters that touch slide sideways around each other (never block).
+        ordered = sorted(self.monsters.values(), key=lambda m: m.s)
+        for i, a in enumerate(ordered):
+            for b in ordered[i + 1:]:
+                if b.s - a.s > a.radius + b.radius:
+                    break
+                gap = a.radius + b.radius
+                dlat = b.lat - a.lat
+                ds = b.s - a.s
+                if ds * ds + dlat * dlat >= gap * gap:
+                    continue
+                push = (gap - math.hypot(ds, dlat)) * 0.5 + 0.05
+                sign = 1.0 if (dlat > 0 or (dlat == 0 and b.id > a.id)) else -1.0
+                a.lat -= push * sign
+                b.lat += push * sign
+        for m in list(self.monsters.values()):
+            room = self.path_half - m.radius
+            m.lat = max(-room, min(room, m.lat))
+            if m.s >= self.path.length:
+                self.monsters.pop(m.id, None)
+                self.lives -= 1
+                self.events.append(["leak", m.id, self.lives])
+                if self.lives <= 0:
+                    self._game_over()
+                    return
+                continue
+            m.x, m.z = self.path.at(m.s, m.lat)
+
+    def _game_over(self):
+        self.lives = 0
+        self.phase = "over"
+        wave = "the endless wave" if self.endless else f"wave {self.level}"
+        self.result = f"{self.player_name} reached {wave}"
+        self.events.append(["over", self.result])
+
+    def _effects(self, dt):
+        t = self.t
+        for m in list(self.monsters.values()):
+            for name, (dps, until) in list(m.dots.items()):
+                if until <= t:
+                    del m.dots[name]
+                    continue
+                self.hurt(m, dps * dt, "fire" if name == "burn" else "dot")
+                if not m.alive:
+                    break
+            if not m.alive or not m.plague:
+                continue
+            dps, until, potency, next_spread = m.plague
+            if until <= t:
+                m.plague = None
+                continue
+            self.hurt(m, dps * dt, "plague")
+            if m.alive and t >= next_spread:
+                m.plague[3] = t + self.tower_cfg("plague")["spreadEvery"]
+                self._spread_plague(m)
+
+    def _spread_plague(self, src: Monster):
+        c = self.tower_cfg("plague")
+        potency = src.plague[2] * c["spreadPotency"]
+        if potency < c["minPotency"]:
+            return
+        near = [m for m in self.monsters.values()
+                if m is not src and not m.plague and dist((m.x, m.z), (src.x, src.z)) <= c["spreadRadius"]]
+        if not near:
+            return
+        tgt = min(near, key=lambda m: dist((m.x, m.z), (src.x, src.z)))
+        base_dps = src.plague[0] / src.plague[2]
+        tgt.plague = [base_dps * potency, self.t + c["seconds"], potency, self.t + c["spreadEvery"]]
+        self.events.append(["spread", src.id, tgt.id])
+
+    # ------------------------------------------------------------------------------------ towers
+    def _in_range(self, tower: Tower, rng: float) -> list:
+        return [m for m in self.monsters.values() if dist((m.x, m.z), (tower.x, tower.z)) <= rng + m.radius]
+
+    @staticmethod
+    def _first(ms: list):
+        return max(ms, key=lambda m: m.s) if ms else None
+
+    def _aim(self, tower: Tower, m: Monster):
+        tower.aim = math.atan2(m.z - tower.z, m.x - tower.x)
+        tower.target = m.id
+
+    def _tower(self, tower: Tower, dt: float, buff: tuple):
+        c = self.tower_cfg(tower.type)
+        attack = c["attack"]
+        tower.cooldown = max(0.0, tower.cooldown - dt)
+        rng = self._stat(tower, "range", buff)
+        tower.firing = False
+        if attack == "beacon":
+            return
+        if attack == "flame":
+            tower.phase = (tower.phase + dt) % (c["onSeconds"] + c["offSeconds"])
+            if tower.phase >= c["onSeconds"]:
+                return
+        targets = self._in_range(tower, rng)
+        first = self._first(targets)
+        if not first:
+            tower.target, tower.ramp = None, 0.0
+            return
+        if attack == "beam":
+            tower.ramp = tower.ramp + dt if tower.target == first.id else 0.0
+            self._aim(tower, first)
+            heat = 1 + (c["rampMax"] - 1) * min(1.0, tower.ramp / c["rampSeconds"])
+            tower.firing = True
+            self.beams.append([tower.id, [first.id]])
+            self.hurt(first, self._stat(tower, "dps", buff) * heat * dt, "beam")
+            return
+        if attack == "flame":
+            self._aim(tower, first)
+            tower.firing = True
+            half = math.radians(c["coneDegrees"]) / 2
+            burn = self._stat(tower, "burnDps", buff)
+            for m in targets:
+                ang = math.atan2(m.z - tower.z, m.x - tower.x) - tower.aim
+                if abs((ang + math.pi) % math.tau - math.pi) > half:
+                    continue
+                if m.oiled(self.t):
+                    m.dots["burn"] = [burn * c["igniteMultiplier"], self.t + c["igniteSeconds"]]
+                elif m.dots.get("burn", [0, 0])[1] < self.t + c["burnSeconds"]:
+                    m.dots["burn"] = [burn, self.t + c["burnSeconds"]]
+                self.hurt(m, self._stat(tower, "dps", buff) * dt, "fire")
+            return
+        if attack == "marker":
+            self._aim(tower, first)
+            if tower.cooldown > 0:
+                return
+            tower.cooldown = c["interval"]
+            bonus = c["bonus"] + c["bonusPerLevel"] * (tower.level - 1)
+            for m in sorted(targets, key=lambda m: -m.s)[: int(c["marks"])]:
+                m.marked_bonus = max(m.marked_bonus if self.t < m.marked_until else 0.0, bonus)
+                m.marked_until = self.t + c["linger"]
+            tower.firing = True
+            return
+        if tower.cooldown > 0:
+            self._aim(tower, first)
+            return
+        tower.cooldown = c["interval"]
+        self._aim(tower, first)
+        tower.firing = True
+        if attack == "hitscan":
+            self.events.append(["shot", tower.id, first.id])
+            self.hurt(first, self._stat(tower, "damage", buff), "bullet")
+        elif attack == "tesla":
+            self._tesla(tower, first, c, buff)
+        elif attack == "oil":
+            s_ahead = min(self.path.length, first.s + first.speed * 1.0)
+            px, pz = self.path.point(s_ahead)
+            pid = self._id()
+            self.puddles[pid] = Puddle(pid, round(px, 2), round(pz, 2), c["puddleRadius"], self.t + c["puddleSeconds"], tower.id)
+            self.events.append(["lob", tower.id, round(px, 1), round(pz, 1)])
+        else:
+            speed = c["projectileSpeed"]
+            tx, tz = first.x, first.z
+            if attack == "shell":  # lead the target
+                eta = dist((tower.x, tower.z), (first.x, first.z)) / speed
+                tx, tz = self.path.at(first.s + first.speed * first.speed_factor(self.t) * eta, first.lat)
+            dmg = self._stat(tower, "damage", buff) if "damage" in c else self._stat(tower, "dps", buff)
+            pid = self._id()
+            self.projectiles[pid] = Projectile(pid, attack, tower.id, tower.x, tower.z, tx, tz,
+                                               None if attack == "shell" else first.id, speed, dmg, tower.level)
+
+    def _tesla(self, tower: Tower, first: Monster, c: dict, buff: tuple):
+        jumps = int(c["jumps"]) + (int(c["oilJumps"]) if first.oiled(self.t) else 0)
+        chain, cur = [first], first
+        while len(chain) <= jumps:
+            near = [m for m in self.monsters.values() if m not in chain
+                    and dist((m.x, m.z), (cur.x, cur.z)) <= c["jumpRange"]]
+            if not near:
+                break
+            cur = min(near, key=lambda m: dist((m.x, m.z), (cur.x, cur.z)))
+            chain.append(cur)
+        dmg = self._stat(tower, "damage", buff)
+        self.events.append(["chain", tower.id, [m.id for m in chain], [[round(m.x, 1), round(m.z, 1)] for m in chain]])
+        for k, m in enumerate(chain):
+            self.hurt(m, dmg * (1 - c["falloff"]) ** k, "tesla")
+
+    def _projectiles(self, dt):
+        for p in list(self.projectiles.values()):
+            tgt = self.monsters.get(p.target) if p.target else None
+            if tgt:
+                p.tx, p.tz = tgt.x, tgt.z
+            d = dist((p.x, p.z), (p.tx, p.tz))
+            step = p.speed * dt
+            if d > step:
+                p.x += (p.tx - p.x) / d * step
+                p.z += (p.tz - p.z) / d * step
+                continue
+            p.x, p.z = p.tx, p.tz
+            del self.projectiles[p.id]
+            self._impact(p, tgt)
+
+    def _impact(self, p: Projectile, tgt: Monster | None):
+        c = self.tower_cfg(p.kind if p.kind in self.cfg["towers"] else self._type_of_attack(p.kind))
+        if p.kind in ("shell", "rocket"):
+            self.events.append(["boom", round(p.x, 1), round(p.z, 1), c["splash"]])
+            for m in list(self.monsters.values()):
+                if dist((m.x, m.z), (p.x, p.z)) <= c["splash"] + m.radius:
+                    self.hurt(m, p.damage, p.kind)
+            return
+        if not tgt or not tgt.alive:
+            self.events.append(["fizzle", p.kind, round(p.x, 1), round(p.z, 1)])
+            return
+        t = self.t
+        self.events.append(["hit", p.kind, tgt.id])
+        if p.kind == "slime":
+            tgt.slow_until, tgt.slow_factor = t + c["slowSeconds"], c["slowFactor"]
+            mult = 1 + self._upgrade("slime")["damagePerLevel"] * (p.level - 1)
+            tgt.dots["corrode"] = [c["dotDps"] * mult, t + c["dotSeconds"]]
+            self.hurt(tgt, p.damage, "slime")
+        elif p.kind == "ice":
+            tgt.chill_until, tgt.chill_factor = t + c["chillSeconds"], c["chillFactor"]
+            tgt.chill_hits = [h for h in tgt.chill_hits if h > t - c["freezeWindow"]] + [t]
+            if len(tgt.chill_hits) >= c["freezeHits"] and t >= tgt.freeze_immune_until and not tgt.frozen(t):
+                tgt.frozen_until = t + c["freezeSeconds"]
+                tgt.freeze_immune_until = tgt.frozen_until + c["freezeImmune"]
+                tgt.chill_hits = []
+                self.events.append(["freeze", tgt.id])
+            self.hurt(tgt, p.damage, "ice")
+        elif p.kind == "plague":
+            if not tgt.plague or tgt.plague[2] < 1.0:
+                tgt.plague = [p.damage, t + c["seconds"], 1.0, t + c["spreadEvery"]]
+            else:
+                tgt.plague[1] = t + c["seconds"]
+
+    def _type_of_attack(self, attack: str) -> str:
+        for k, v in self.cfg["towers"].items():
+            if v["attack"] == attack:
+                return k
+        raise KeyError(attack)
+
+    def _puddles(self):
+        for pd in list(self.puddles.values()):
+            if pd.until <= self.t:
+                del self.puddles[pd.id]
+                continue
+            c = self.tower_cfg("oil")
+            for m in self.monsters.values():
+                if dist((m.x, m.z), (pd.x, pd.z)) <= pd.r + m.radius:
+                    m.oiled_until, m.oil_slow = self.t + c["oiledSeconds"], c["oilSlow"]
+
+    # -------------------------------------------------------------------------------- snapshots
+    def snapshot(self, spectators: list | None = None) -> dict:
+        t = self.t
+        events, self.events = self.events, []
+        towers = []
+        for tw in self.towers.values():
+            towers.append([tw.id, tw.type, tw.x, tw.z, tw.level, round(tw.aim, 3), 1 if tw.firing else 0,
+                           self.upgrade_cost(tw), self.sell_value(tw)])
+        return {
+            "type": "snap",
+            "t": round(t, 2),
+            "phase": self.phase,
+            "paused": self.paused,
+            "pausedBy": "disconnect" if self.paused_by_disconnect else ("player" if self.paused_by_player else None),
+            "level": self.level,
+            "endless": self.endless,
+            "countdown": round(self.countdown, 2) if self.phase == "countdown" else None,
+            "nextWaveSize": self.wave_size(self.level) if self.phase == "countdown" else None,
+            "remaining": len(self.queue) + len(self.monsters) if self.phase == "wave" else None,
+            "lives": self.lives,
+            "gold": self.gold,
+            "result": self.result,
+            "player": [round(self.player[0], 2), round(self.player[1], 2)],
+            "towers": towers,
+            "monsters": [[m.id, round(m.x, 2), round(m.z, 2), round(max(0.0, m.hp), 1), round(m.max_hp, 1), m.status(t),
+                          m.gold] for m in self.monsters.values()],
+            "projectiles": [[p.id, p.kind, round(p.x, 2), round(p.z, 2)] for p in self.projectiles.values()],
+            "puddles": [[pd.id, pd.x, pd.z, pd.r, round(pd.until - t, 2)] for pd in self.puddles.values()],
+            "beams": self.beams,
+            "events": events,
+            "spectators": spectators or [],
+        }

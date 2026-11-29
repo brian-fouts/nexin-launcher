@@ -69,24 +69,72 @@ async def until(c, kind):
     return msg
 
 
+async def snap_where(c, pred, tries=60):
+    for _ in range(tries):
+        msg = await until(c, "snap")
+        if pred(msg):
+            return msg
+    raise AssertionError("no matching snapshot")
+
+
+def spot(game):
+    """A buildable machine-gun spot; walks the character there."""
+    for x in range(-140, 140, 3):
+        for z in range(-140, 140, 3):
+            game.player = [float(x), float(z)]
+            if game.placement_error("machine_gun", x, z) is None:
+                return x, z
+    raise AssertionError("no spot")
+
+
 def test_one_player_then_full_watchers_read_only(mm):
     sid = new_session(mm)
 
     async def go():
         a = await connect(mm.ticket("A", sid), sid)
-        assert (await until(a, "hello"))["role"] == "player"
+        hello = await until(a, "hello")
+        assert hello["role"] == "player" and hello["map"]["path"]["points"] and hello["config"]["towers"]
         assert mm.gs.get(sid).state == "in_progress"
         b = await connect(mm.ticket("B", sid), sid)
         assert (await until(b, "error"))["message"] == "This session is full."
         w = await connect(mm.ticket("W", sid, role="watcher"), sid)
         hello = await until(w, "hello")
         assert hello["role"] == "watcher" and hello["player"] == "A"
-        await until(w, "state")
-        await w.send_json_to({"type": "start_wave"})  # ignored
-        await a.send_json_to({"type": "place_tower", "towerType": "archer", "x": 1, "z": 2})
-        s = (await until(w, "state"))["state"]
-        assert s["wave"] == 1 and len(s["towers"]) == 1 and s["gold"] == 200
+        await snap_where(w, lambda s: s["spectators"] == ["W"])
+        game = mm.gs.get(sid).data["game"]
+        x, z = spot(game)
+        await w.send_json_to({"type": "place", "tower": "machine_gun", "x": x, "z": z})  # ignored: watcher
+        await a.send_json_to({"type": "place", "tower": "machine_gun", "x": x, "z": z})
+        s = await snap_where(w, lambda s: s["towers"])
+        assert s["gold"] == 0 and s["towers"][0][1] == "machine_gun" and s["lives"] == 20
+        await a.send_json_to({"type": "place", "tower": "machine_gun", "x": x, "z": z})
+        assert (await until(a, "error"))["message"] in ("Towers can't overlap.", "Not enough gold.")
+        await a.send_json_to({"type": "input", "dx": 1, "dz": 0})
+        p0 = (await until(w, "snap"))["player"][0]
+        p1 = (await snap_where(w, lambda s: s["player"][0] > p0 + 3))["player"][0]
+        assert p1 > p0
         for c in (a, w):
+            await c.disconnect()
+    asyncio.run(go())
+
+
+def test_player_disconnect_pauses_until_they_return(mm):
+    sid = new_session(mm)
+
+    async def go():
+        a = await connect(mm.ticket("A", sid), sid)
+        w = await connect(mm.ticket("W", sid, role="watcher"), sid)
+        await until(w, "snap")
+        await a.disconnect()
+        s = await snap_where(w, lambda s: s["paused"])
+        assert s["pausedBy"] == "disconnect"
+        t = s["t"]
+        assert (await snap_where(w, lambda s: True))["t"] == t
+        a2 = await connect(mm.ticket("A2", sid, identity="A"), sid)
+        await snap_where(w, lambda s: not s["paused"] and s["t"] > t)
+        await a2.send_json_to({"type": "pause", "paused": True})
+        assert (await snap_where(w, lambda s: s["paused"]))["pausedBy"] == "player"
+        for c in (a2, w):
             await c.disconnect()
     asyncio.run(go())
 
@@ -97,17 +145,23 @@ def test_game_over_reason_and_play_again_redirects(mm):
     async def go():
         a = await connect(mm.ticket("A", sid), sid)
         w = await connect(mm.ticket("W", sid, role="watcher"), sid)
-        await until(a, "state")
-        await until(w, "state")
-        await a.send_json_to({"type": "game_over", "wave": 12})
-        assert (await until(w, "state"))["result"] == "A reached wave 12"
+        await until(a, "snap")
+        game = mm.gs.get(sid).data["game"]
+        game.lives = 1
+        m = game._spawn_monster("grunt", {})
+        m.s = game.path.length - 0.01
+        assert (await snap_where(w, lambda s: s["result"]))["result"] == "A reached wave 1"
+        for _ in range(50):
+            if mm.completed:
+                break
+            await asyncio.sleep(0.02)
         await a.send_json_to({"type": "play_again"})
         assert "ticket=p" in (await until(a, "redirect"))["url"]
         assert "ticket=w" in (await until(w, "redirect"))["url"]
         for c in (a, w):
             await c.disconnect()
     asyncio.run(go())
-    assert mm.completed == ["A reached wave 12"]
+    assert mm.completed == ["A reached wave 1"]
 
 
 def test_bad_ticket_refused(mm):

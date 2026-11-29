@@ -1,0 +1,1113 @@
+{
+ "rules": {
+  "tickRate": 20,
+  "snapshotEvery": 2,
+  "startingGold": 100,
+  "startingLives": 20,
+  "firstCountdown": 30,
+  "betweenWaves": 10,
+  "sellRefund": 0.5,
+  "endlessLevel": 60,
+  "endlessRespawnHealth": 2.0
+ },
+ "character": {
+  "speed": 53.0,
+  "radius": 2.5,
+  "color": "#ffb020",
+  "model": "adventurer"
+ },
+ "monsters": {
+  "grunt": {
+   "label": "Grunt",
+   "health": 12,
+   "speed": 35.5,
+   "radius": 2.4,
+   "gold": 10,
+   "color": "#7d4fd0"
+  }
+ },
+ "upgrade": {
+  "costGrowth": 1.5,
+  "roundTo": 5,
+  "damagePerLevel": 0.3,
+  "rangePerLevel": 0.05,
+  "maxLevel": null
+ },
+ "towers": {
+  "machine_gun": {
+   "label": "Machine Gun",
+   "description": "Rapid fire, long reach, light hits.",
+   "cost": 100,
+   "radius": 5,
+   "range": 55,
+   "attack": "hitscan",
+   "damage": 4,
+   "interval": 0.12,
+   "color": "#8a9bb0"
+  },
+  "laser": {
+   "label": "Laser",
+   "description": "Continuous beam that heats up on the same target.",
+   "cost": 200,
+   "radius": 5,
+   "range": 45,
+   "attack": "beam",
+   "dps": 45,
+   "rampSeconds": 2.0,
+   "rampMax": 2.0,
+   "color": "#3fd8ff"
+  },
+  "flamethrower": {
+   "label": "Flamethrower",
+   "description": "Burns everything in a cone. 3 s on, 2 s off.",
+   "cost": 300,
+   "radius": 5,
+   "range": 28,
+   "attack": "flame",
+   "dps": 40,
+   "coneDegrees": 44,
+   "onSeconds": 3,
+   "offSeconds": 2,
+   "burnDps": 6,
+   "burnSeconds": 2,
+   "igniteMultiplier": 3,
+   "igniteSeconds": 4,
+   "color": "#ff6a2a"
+  },
+  "cannon": {
+   "label": "Cannon",
+   "description": "Slow, heavy shells with a wide blast.",
+   "cost": 300,
+   "radius": 5,
+   "range": 50,
+   "attack": "shell",
+   "damage": 60,
+   "interval": 2.8,
+   "splash": 12,
+   "projectileSpeed": 90,
+   "color": "#4a4f57"
+  },
+  "ice": {
+   "label": "Ice",
+   "description": "Chills on hit; repeated hits freeze solid. Frozen monsters shatter.",
+   "cost": 400,
+   "radius": 5,
+   "range": 45,
+   "attack": "ice",
+   "damage": 5,
+   "interval": 0.6,
+   "projectileSpeed": 110,
+   "chillFactor": 0.7,
+   "chillSeconds": 2,
+   "freezeHits": 4,
+   "freezeWindow": 2,
+   "freezeSeconds": 1.2,
+   "freezeImmune": 2,
+   "color": "#9fe6ff"
+  },
+  "rocket": {
+   "label": "Rocket",
+   "description": "Very long range homing rockets, huge hits.",
+   "cost": 500,
+   "radius": 5,
+   "range": 85,
+   "attack": "rocket",
+   "damage": 140,
+   "interval": 3.5,
+   "splash": 8,
+   "projectileSpeed": 70,
+   "color": "#e8e4dc"
+  },
+  "slime": {
+   "label": "Slime",
+   "description": "Corrosive goo: damage over time and 50% slow for 5 s.",
+   "cost": 500,
+   "radius": 5,
+   "range": 40,
+   "attack": "slime",
+   "damage": 6,
+   "interval": 0.8,
+   "projectileSpeed": 80,
+   "dotDps": 6,
+   "dotSeconds": 5,
+   "slowFactor": 0.5,
+   "slowSeconds": 5,
+   "color": "#74d13a"
+  },
+  "plague": {
+   "label": "Plague",
+   "description": "Toxin that spreads to nearby monsters, weaker each jump.",
+   "cost": 700,
+   "radius": 5,
+   "range": 45,
+   "attack": "plague",
+   "dps": 10,
+   "interval": 1.5,
+   "projectileSpeed": 70,
+   "seconds": 6,
+   "spreadRadius": 10,
+   "spreadEvery": 1.0,
+   "spreadPotency": 0.6,
+   "minPotency": 0.2,
+   "color": "#a24bd6"
+  },
+  "tesla": {
+   "label": "Tesla",
+   "description": "Lightning that chains between monsters. Oil conducts.",
+   "cost": 800,
+   "radius": 5,
+   "range": 40,
+   "attack": "tesla",
+   "damage": 30,
+   "interval": 1.2,
+   "jumps": 4,
+   "oilJumps": 2,
+   "jumpRange": 15,
+   "falloff": 0.15,
+   "color": "#c98a3c"
+  },
+  "marker": {
+   "label": "Marker",
+   "description": "Marks monsters: they take extra damage from everything.",
+   "cost": 900,
+   "radius": 5,
+   "range": 50,
+   "attack": "marker",
+   "marks": 3,
+   "bonus": 0.25,
+   "bonusPerLevel": 0.05,
+   "interval": 0.5,
+   "linger": 2,
+   "color": "#ff3b4e"
+  },
+  "oil": {
+   "label": "Oil",
+   "description": "Oil puddles on the path. Oily monsters burn hotter and conduct.",
+   "cost": 1000,
+   "radius": 5,
+   "range": 40,
+   "attack": "oil",
+   "interval": 4,
+   "puddleRadius": 10,
+   "puddleSeconds": 8,
+   "oiledSeconds": 6,
+   "oilSlow": 0.8,
+   "fireBonus": 0.5,
+   "color": "#2b2622"
+  },
+  "beacon": {
+   "label": "Beacon",
+   "description": "Doesn't attack. Nearby towers deal more damage and reach further.",
+   "cost": 1200,
+   "radius": 5,
+   "range": 30,
+   "attack": "beacon",
+   "damageBonus": 0.2,
+   "rangeBonus": 0.1,
+   "bonusPerLevel": 0.05,
+   "color": "#ffd25a"
+  }
+ },
+ "levels": [
+  {
+   "level": 1,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10,
+     "mods": {
+      "health": 1.0,
+      "speed": 1.0,
+      "gold": 10
+     }
+    }
+   ]
+  },
+  {
+   "level": 2,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10,
+     "mods": {
+      "health": 1.1,
+      "speed": 1.0,
+      "gold": 12
+     }
+    }
+   ]
+  },
+  {
+   "level": 3,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10,
+     "mods": {
+      "health": 1.21,
+      "speed": 1.0,
+      "gold": 14
+     }
+    }
+   ]
+  },
+  {
+   "level": 4,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10,
+     "mods": {
+      "health": 1.331,
+      "speed": 1.0,
+      "gold": 16
+     }
+    }
+   ]
+  },
+  {
+   "level": 5,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10,
+     "mods": {
+      "health": 1.4641,
+      "speed": 1.0,
+      "gold": 18
+     }
+    }
+   ]
+  },
+  {
+   "level": 6,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20,
+     "mods": {
+      "health": 1.6105,
+      "speed": 1.0,
+      "gold": 20
+     }
+    }
+   ]
+  },
+  {
+   "level": 7,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20,
+     "mods": {
+      "health": 1.7716,
+      "speed": 1.0,
+      "gold": 22
+     }
+    }
+   ]
+  },
+  {
+   "level": 8,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20,
+     "mods": {
+      "health": 1.9487,
+      "speed": 1.0,
+      "gold": 24
+     }
+    }
+   ]
+  },
+  {
+   "level": 9,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20,
+     "mods": {
+      "health": 2.1436,
+      "speed": 1.0,
+      "gold": 26
+     }
+    }
+   ]
+  },
+  {
+   "level": 10,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20,
+     "mods": {
+      "health": 2.3579,
+      "speed": 1.0,
+      "gold": 28
+     }
+    }
+   ]
+  },
+  {
+   "level": 11,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 40,
+     "mods": {
+      "health": 2.5937,
+      "speed": 1.0,
+      "gold": 30
+     }
+    }
+   ]
+  },
+  {
+   "level": 12,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 40,
+     "mods": {
+      "health": 2.8531,
+      "speed": 1.0,
+      "gold": 32
+     }
+    }
+   ]
+  },
+  {
+   "level": 13,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 40,
+     "mods": {
+      "health": 3.1384,
+      "speed": 1.0,
+      "gold": 34
+     }
+    }
+   ]
+  },
+  {
+   "level": 14,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 40,
+     "mods": {
+      "health": 3.4523,
+      "speed": 1.0,
+      "gold": 36
+     }
+    }
+   ]
+  },
+  {
+   "level": 15,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 40,
+     "mods": {
+      "health": 3.7975,
+      "speed": 1.0,
+      "gold": 38
+     }
+    }
+   ]
+  },
+  {
+   "level": 16,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 80,
+     "mods": {
+      "health": 4.1772,
+      "speed": 1.0,
+      "gold": 40
+     }
+    }
+   ]
+  },
+  {
+   "level": 17,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 80,
+     "mods": {
+      "health": 4.595,
+      "speed": 1.0,
+      "gold": 42
+     }
+    }
+   ]
+  },
+  {
+   "level": 18,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 80,
+     "mods": {
+      "health": 5.0545,
+      "speed": 1.0,
+      "gold": 44
+     }
+    }
+   ]
+  },
+  {
+   "level": 19,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 80,
+     "mods": {
+      "health": 5.5599,
+      "speed": 1.0,
+      "gold": 46
+     }
+    }
+   ]
+  },
+  {
+   "level": 20,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 80,
+     "mods": {
+      "health": 6.1159,
+      "speed": 1.0,
+      "gold": 48
+     }
+    }
+   ]
+  },
+  {
+   "level": 21,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 160,
+     "mods": {
+      "health": 6.7275,
+      "speed": 1.0,
+      "gold": 50
+     }
+    }
+   ]
+  },
+  {
+   "level": 22,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 160,
+     "mods": {
+      "health": 7.4002,
+      "speed": 1.0,
+      "gold": 52
+     }
+    }
+   ]
+  },
+  {
+   "level": 23,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 160,
+     "mods": {
+      "health": 8.1403,
+      "speed": 1.0,
+      "gold": 54
+     }
+    }
+   ]
+  },
+  {
+   "level": 24,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 160,
+     "mods": {
+      "health": 8.9543,
+      "speed": 1.0,
+      "gold": 56
+     }
+    }
+   ]
+  },
+  {
+   "level": 25,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 160,
+     "mods": {
+      "health": 9.8497,
+      "speed": 1.0,
+      "gold": 58
+     }
+    }
+   ]
+  },
+  {
+   "level": 26,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 320,
+     "mods": {
+      "health": 10.8347,
+      "speed": 1.0,
+      "gold": 60
+     }
+    }
+   ]
+  },
+  {
+   "level": 27,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 320,
+     "mods": {
+      "health": 11.9182,
+      "speed": 1.0,
+      "gold": 62
+     }
+    }
+   ]
+  },
+  {
+   "level": 28,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 320,
+     "mods": {
+      "health": 13.11,
+      "speed": 1.0,
+      "gold": 64
+     }
+    }
+   ]
+  },
+  {
+   "level": 29,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 320,
+     "mods": {
+      "health": 14.421,
+      "speed": 1.0,
+      "gold": 66
+     }
+    }
+   ]
+  },
+  {
+   "level": 30,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 320,
+     "mods": {
+      "health": 15.8631,
+      "speed": 1.0,
+      "gold": 68
+     }
+    }
+   ]
+  },
+  {
+   "level": 31,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 640,
+     "mods": {
+      "health": 17.4494,
+      "speed": 1.0,
+      "gold": 70
+     }
+    }
+   ]
+  },
+  {
+   "level": 32,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 640,
+     "mods": {
+      "health": 19.1943,
+      "speed": 1.0,
+      "gold": 72
+     }
+    }
+   ]
+  },
+  {
+   "level": 33,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 640,
+     "mods": {
+      "health": 21.1138,
+      "speed": 1.0,
+      "gold": 74
+     }
+    }
+   ]
+  },
+  {
+   "level": 34,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 640,
+     "mods": {
+      "health": 23.2252,
+      "speed": 1.0,
+      "gold": 76
+     }
+    }
+   ]
+  },
+  {
+   "level": 35,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 640,
+     "mods": {
+      "health": 25.5477,
+      "speed": 1.0,
+      "gold": 78
+     }
+    }
+   ]
+  },
+  {
+   "level": 36,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 1280,
+     "mods": {
+      "health": 28.1024,
+      "speed": 1.0,
+      "gold": 80
+     }
+    }
+   ]
+  },
+  {
+   "level": 37,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 1280,
+     "mods": {
+      "health": 30.9127,
+      "speed": 1.0,
+      "gold": 82
+     }
+    }
+   ]
+  },
+  {
+   "level": 38,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 1280,
+     "mods": {
+      "health": 34.0039,
+      "speed": 1.0,
+      "gold": 84
+     }
+    }
+   ]
+  },
+  {
+   "level": 39,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 1280,
+     "mods": {
+      "health": 37.4043,
+      "speed": 1.0,
+      "gold": 86
+     }
+    }
+   ]
+  },
+  {
+   "level": 40,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 1280,
+     "mods": {
+      "health": 41.1448,
+      "speed": 1.0,
+      "gold": 88
+     }
+    }
+   ]
+  },
+  {
+   "level": 41,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 2560,
+     "mods": {
+      "health": 45.2593,
+      "speed": 1.0,
+      "gold": 90
+     }
+    }
+   ]
+  },
+  {
+   "level": 42,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 2560,
+     "mods": {
+      "health": 49.7852,
+      "speed": 1.0,
+      "gold": 92
+     }
+    }
+   ]
+  },
+  {
+   "level": 43,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 2560,
+     "mods": {
+      "health": 54.7637,
+      "speed": 1.0,
+      "gold": 94
+     }
+    }
+   ]
+  },
+  {
+   "level": 44,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 2560,
+     "mods": {
+      "health": 60.2401,
+      "speed": 1.0,
+      "gold": 96
+     }
+    }
+   ]
+  },
+  {
+   "level": 45,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 2560,
+     "mods": {
+      "health": 66.2641,
+      "speed": 1.0,
+      "gold": 98
+     }
+    }
+   ]
+  },
+  {
+   "level": 46,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 5120,
+     "mods": {
+      "health": 72.8905,
+      "speed": 1.0,
+      "gold": 100
+     }
+    }
+   ]
+  },
+  {
+   "level": 47,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 5120,
+     "mods": {
+      "health": 80.1795,
+      "speed": 1.0,
+      "gold": 102
+     }
+    }
+   ]
+  },
+  {
+   "level": 48,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 5120,
+     "mods": {
+      "health": 88.1975,
+      "speed": 1.0,
+      "gold": 104
+     }
+    }
+   ]
+  },
+  {
+   "level": 49,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 5120,
+     "mods": {
+      "health": 97.0172,
+      "speed": 1.0,
+      "gold": 106
+     }
+    }
+   ]
+  },
+  {
+   "level": 50,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 5120,
+     "mods": {
+      "health": 106.719,
+      "speed": 1.0,
+      "gold": 108
+     }
+    }
+   ]
+  },
+  {
+   "level": 51,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10240,
+     "mods": {
+      "health": 117.3909,
+      "speed": 1.0,
+      "gold": 110
+     }
+    }
+   ]
+  },
+  {
+   "level": 52,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10240,
+     "mods": {
+      "health": 129.1299,
+      "speed": 1.0,
+      "gold": 112
+     }
+    }
+   ]
+  },
+  {
+   "level": 53,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10240,
+     "mods": {
+      "health": 142.0429,
+      "speed": 1.0,
+      "gold": 114
+     }
+    }
+   ]
+  },
+  {
+   "level": 54,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10240,
+     "mods": {
+      "health": 156.2472,
+      "speed": 1.0,
+      "gold": 116
+     }
+    }
+   ]
+  },
+  {
+   "level": 55,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 10240,
+     "mods": {
+      "health": 171.8719,
+      "speed": 1.0,
+      "gold": 118
+     }
+    }
+   ]
+  },
+  {
+   "level": 56,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20480,
+     "mods": {
+      "health": 189.0591,
+      "speed": 1.0,
+      "gold": 120
+     }
+    }
+   ]
+  },
+  {
+   "level": 57,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20480,
+     "mods": {
+      "health": 207.9651,
+      "speed": 1.0,
+      "gold": 122
+     }
+    }
+   ]
+  },
+  {
+   "level": 58,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20480,
+     "mods": {
+      "health": 228.7616,
+      "speed": 1.0,
+      "gold": 124
+     }
+    }
+   ]
+  },
+  {
+   "level": 59,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20480,
+     "mods": {
+      "health": 251.6377,
+      "speed": 1.0,
+      "gold": 126
+     }
+    }
+   ]
+  },
+  {
+   "level": 60,
+   "spawnInterval": 0.5,
+   "monsters": [
+    {
+     "monster": "grunt",
+     "count": 20480,
+     "mods": {
+      "health": 276.8015,
+      "speed": 1.0,
+      "gold": 128
+     }
+    }
+   ]
+  }
+ ]
+}

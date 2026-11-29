@@ -1,0 +1,707 @@
+// The 3D view: owns the renderer, camera, scene and every visual; the App feeds it snapshots and UI state.
+import * as THREE from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { blendRows, lerpAngle } from "../game/interp";
+import type { GameConfig, GameEvent, GameMap, MonsterRow, ProjectileRow, Snapshot, TowerRow } from "../game/protocol";
+import { STATUS } from "../game/protocol";
+import { castleStage, monsterScale } from "../game/rules";
+import { buildCastle, type Castle } from "./castle";
+import { Effects } from "./effects";
+import { buildCharacter, buildTower, HealthBars, MonsterRenderer, type Character, type MonsterDraw, type TowerModel } from "./models";
+import { Particles, type FX } from "./particles";
+import { buildScenery, type Scenery } from "./scenery";
+import { softDot } from "./textures";
+
+/** Models read better a bit larger than their collision size when the whole map is on screen. */
+const MONSTER_VISUAL = 1.4;
+
+export type Selection = { kind: "tower" | "monster"; id: number } | null;
+export type Ghost = { type: string; x: number; z: number; ok: boolean } | null;
+
+export type FrameInput = {
+  sample: { a: Snapshot; b: Snapshot; alpha: number } | null;
+  /** The player's own character, predicted locally (null for watchers: they see the server's). */
+  localPlayer: [number, number] | null;
+  moving: boolean;
+  selection: Selection;
+  ghost: Ghost;
+  /** The site the build menu is open for (shows the reach ring). */
+  buildSite: [number, number] | null;
+};
+
+const STATUS_TINT: [number, string][] = [
+  [STATUS.FROZEN, "#cdf3ff"], [STATUS.OILED, "#2a2420"], [STATUS.BURNING, "#ff7a2e"], [STATUS.PLAGUED, "#9fd84a"],
+  [STATUS.CORRODED, "#c9ec4c"], [STATUS.CHILLED, "#8fc6ff"], [STATUS.SLOWED, "#a3e06a"],
+];
+
+export class World {
+  private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
+  private scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(34, 1, 1, 4000);
+  private sun = new THREE.DirectionalLight("#fff0d8", 2.7);
+  private scenery!: Scenery;
+  private castle!: Castle;
+  private fx!: FX;
+  private effects!: Effects;
+  private monsters = new MonsterRenderer();
+  private bars = new HealthBars();
+  private towers = new Map<number, { model: TowerModel; level: number; type: string }>();
+  private character: Character | null = null;
+  private nameTag: HTMLDivElement | null = null;
+  private monsterState = new Map<number, { x: number; z: number; heading: number; phase: number }>();
+  private monsterPos = new Map<number, { x: number; y: number; z: number; scale: number; row: MonsterRow }>();
+  private towerPos = new Map<number, TowerRow>();
+  private selectionRing: THREE.Mesh;
+  private rangeRing: THREE.Mesh;
+  private reachRing: THREE.Mesh;
+  private ghostRing: THREE.Mesh;
+  private ghostModel: { type: string; model: TowerModel } | null = null;
+  private auras = new Map<number, THREE.Mesh>();
+  private markRings: THREE.InstancedMesh;
+  private map!: GameMap;
+  private cfg!: GameConfig;
+  private width = 1;
+  private height = 1;
+  private target = new THREE.Vector3();
+  private pan = new THREE.Vector2();
+  private zoom = 1;
+  private fitDist = 500;
+  private shake = 0;
+  private clock = new THREE.Clock();
+  private elapsed = 0;
+  private raf = 0;
+  private input: () => FrameInput = () => ({ sample: null, localPlayer: null, moving: false, selection: null, ghost: null, buildSite: null });
+  private panInput: () => [number, number] = () => [0, 0];
+  private stage = -1;
+  private playerHeading = 0;
+  private lastPlayer: [number, number] | null = null;
+
+  private low: boolean;
+  private slowFrames = 0;
+
+  constructor(private readonly host: HTMLElement, private readonly overlay: HTMLElement, quality: "high" | "low" = "high") {
+    this.low = quality === "low";
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.low, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(this.low ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    host.appendChild(this.renderer.domElement);
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.55, 0.92);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+
+    const ringMat = (color: string, opacity: number) =>
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+    const ring = (inner: number, outer: number, color: string, opacity: number) => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 96).rotateX(-Math.PI / 2), ringMat(color, opacity));
+      m.renderOrder = 1;
+      m.visible = false;
+      this.scene.add(m);
+      return m;
+    };
+    this.selectionRing = ring(0.86, 1, "#ffd76a", 0.95);
+    this.rangeRing = ring(0.985, 1, "#ffffff", 0.7);
+    this.reachRing = ring(0.94, 1, "#ffffff", 0.5);
+    this.ghostRing = ring(0, 1, "#46e08a", 0.35);
+    const rangeFill = new THREE.Mesh(new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2), ringMat("#ffffff", 0.07));
+    rangeFill.position.y = -0.01;
+    this.rangeRing.add(rangeFill);
+    this.markRings = new THREE.InstancedMesh(new THREE.RingGeometry(2.6, 3.2, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.4, 0.5), transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), 400);
+    this.markRings.count = 0;
+    this.markRings.frustumCulled = false;
+    this.scene.add(this.markRings);
+    window.addEventListener("resize", this.resize);
+  }
+
+  // ------------------------------------------------------------------------------------- setup
+  setup(map: GameMap, cfg: GameConfig, withCharacter: boolean, playerName: string | null) {
+    this.map = map;
+    this.cfg = cfg;
+    const scene = this.scene;
+    scene.background = new THREE.Color("#a7c7dd");
+    // Sky-tinted environment for reflections (water, metal).
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+      fragmentShader: "varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.35,0.55,0.85); vec3 hor = vec3(0.85,0.9,0.95); vec3 gnd = vec3(0.3,0.38,0.25); gl_FragColor = vec4(h > 0.0 ? mix(hor, top, pow(h, 0.6)) : mix(hor, gnd, pow(-h, 0.4)), 1.0); }",
+    }));
+    envScene.add(sky);
+    scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+    scene.environmentIntensity = 0.55;
+
+    scene.add(new THREE.HemisphereLight("#dcecff", "#4d6b3a", 1.15));
+    this.sun.position.set(-140, 260, 160);
+    this.sun.target.position.set(0, 0, 0);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.setScalar(this.low ? 1024 : 4096);
+    const sc = this.sun.shadow.camera;
+    sc.left = -230; sc.right = 230; sc.top = 230; sc.bottom = -230; sc.near = 50; sc.far = 700;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.5;
+    scene.add(this.sun, this.sun.target);
+
+    this.scenery = buildScenery(map, this.renderer.capabilities.getMaxAnisotropy());
+    scene.add(this.scenery.group);
+    const end = map.path.points[map.path.points.length - 1];
+    const gateAngle = Math.atan2(-(end[0] - map.castle.x), -(end[1] - map.castle.z));
+    this.castle = buildCastle(map.castle.x, map.castle.z, map.castle.r, gateAngle);
+    scene.add(this.castle.group);
+    const sprite = softDot();
+    this.fx = { glow: new Particles(5000, sprite, true), smoke: new Particles(2500, sprite, false) };
+    scene.add(this.fx.glow.points, this.fx.smoke.points);
+    this.effects = new Effects(this.fx, this.overlay);
+    scene.add(this.effects.group, this.monsters.group, this.bars.group);
+    if (withCharacter) {
+      this.character = buildCharacter(cfg.character.color);
+      this.character.root.scale.setScalar(1.7);
+      scene.add(this.character.root);
+      if (playerName) {
+        this.nameTag = document.createElement("div");
+        this.nameTag.className = "nametag";
+        this.nameTag.textContent = playerName;
+        this.overlay.appendChild(this.nameTag);
+      }
+    }
+    this.resize();
+  }
+
+  start(input: () => FrameInput, pan: () => [number, number]) {
+    this.input = input;
+    this.panInput = pan;
+    const loop = () => {
+      this.raf = requestAnimationFrame(loop);
+      this.frame();
+    };
+    loop();
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener("resize", this.resize);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  // ------------------------------------------------------------------------------------ camera
+  private resize = () => {
+    const w = this.host.clientWidth || window.innerWidth;
+    const h = this.host.clientHeight || window.innerHeight;
+    this.width = w;
+    this.height = h;
+    this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    this.bloom.resolution.set(w / 2, h / 2);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.fx?.glow.setViewportHeight(h);
+    this.fx?.smoke.setViewportHeight(h);
+    if (this.map) this.fitDist = this.computeFit();
+  };
+
+  private static readonly PITCH = THREE.MathUtils.degToRad(54);
+
+  private placeCamera(dist: number, tx: number, tz: number) {
+    const p = World.PITCH;
+    this.camera.position.set(tx, Math.sin(p) * dist, tz + Math.cos(p) * dist);
+    this.camera.lookAt(tx, 0, tz);
+    this.camera.updateMatrixWorld();
+  }
+
+  /** Smallest camera distance at which the whole map (and the castle's towers) fits on screen. */
+  private computeFit(): number {
+    const b = this.map.bounds;
+    const pts = [
+      new THREE.Vector3(b.minX, 0, b.minZ), new THREE.Vector3(b.maxX, 0, b.minZ),
+      new THREE.Vector3(b.minX, 0, b.maxZ), new THREE.Vector3(b.maxX, 0, b.maxZ),
+      new THREE.Vector3(this.map.castle.x, 25, this.map.castle.z + this.map.castle.r),
+      new THREE.Vector3(b.minX, 8, b.minZ), new THREE.Vector3(b.maxX, 8, b.minZ),
+    ];
+    const cx = (b.minX + b.maxX) / 2;
+    const cz = (b.minZ + b.maxZ) / 2 + 6;
+    let lo = 50;
+    let hi = 3000;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      this.placeCamera(mid, cx, cz);
+      const fits = pts.every((p) => {
+        v.copy(p).project(this.camera);
+        return Math.abs(v.x) <= 0.97 && v.y <= 0.86 && v.y >= -0.95;
+      });
+      if (fits) hi = mid;
+      else lo = mid;
+    }
+    this.target.set(cx, 0, cz);
+    return hi;
+  }
+
+  /** Mouse-wheel zoom that keeps the ground point under the cursor in place. */
+  zoomBy(factor: number, clientX?: number, clientY?: number) {
+    const before = clientX !== undefined && clientY !== undefined ? this.groundAt(clientX, clientY) : null;
+    this.zoom = THREE.MathUtils.clamp(this.zoom * factor, 0.35, 1.15);
+    this.placeCamera(this.fitDist * this.zoom, this.target.x + this.pan.x, this.target.z + this.pan.y);
+    const after = before ? this.groundAt(clientX!, clientY!) : null;
+    if (before && after) {
+      this.pan.x = THREE.MathUtils.clamp(this.pan.x + before[0] - after[0], -170, 170);
+      this.pan.y = THREE.MathUtils.clamp(this.pan.y + before[1] - after[1], -170, 170);
+    }
+  }
+
+  /** Ground point under the cursor. */
+  groundAt(clientX: number, clientY: number): [number, number] | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hit = new THREE.Vector3();
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit) ? [hit.x, hit.z] : null;
+  }
+
+  /** Tower or monster under the cursor (towers first). */
+  pick(clientX: number, clientY: number): Selection {
+    const g = this.groundAt(clientX, clientY);
+    if (!g) return null;
+    let best: Selection = null;
+    let bestD = Infinity;
+    for (const [id, row] of this.towerPos) {
+      const r = this.cfg.towers[row[1]]?.radius ?? 5;
+      const d = Math.hypot(row[2] - g[0], row[3] - g[1]);
+      if (d < r + 1.5 && d < bestD) {
+        best = { kind: "tower", id };
+        bestD = d;
+      }
+    }
+    if (best) return best;
+    // Monsters: nearest on screen to the cursor, within the body's size.
+    for (const [id, m] of this.monsterPos) {
+      const d = this.screenDist(m.x, m.y + 2.2 * m.scale, m.z, clientX, clientY);
+      if (d < 30 * m.scale && d < bestD) {
+        best = { kind: "monster", id };
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  private screenDist(x: number, y: number, z: number, cx: number, cy: number) {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return Math.hypot((v.x * 0.5 + 0.5) * rect.width + rect.left - cx, (-v.y * 0.5 + 0.5) * rect.height + rect.top - cy);
+  }
+
+  /** Screen position of a world point (for HUD anchoring). */
+  toScreen(x: number, y: number, z: number): [number, number] {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    return [(v.x * 0.5 + 0.5) * this.width, (-v.y * 0.5 + 0.5) * this.height];
+  }
+
+  monsterAt(id: number) {
+    return this.monsterPos.get(id) ?? null;
+  }
+
+  // ----------------------------------------------------------------------------------- events
+  onSnapshot(snap: Snapshot) {
+    for (const row of snap.towers) this.towerPos.set(row[0], row);
+    const ids = new Set(snap.towers.map((r) => r[0]));
+    for (const id of [...this.towerPos.keys()]) if (!ids.has(id)) this.towerPos.delete(id);
+    for (const ev of snap.events) this.event(ev, snap);
+    const stage = castleStage(snap.lives, this.cfg.rules.startingLives);
+    if (stage !== this.stage) {
+      this.castle.setStage(stage);
+      this.stage = stage;
+    }
+  }
+
+  private monsterPoint(id: number, snap: Snapshot): THREE.Vector3 | null {
+    const m = this.monsterPos.get(id);
+    if (m) return new THREE.Vector3(m.x, m.y + 2.2 * m.scale, m.z);
+    const row = snap.monsters.find((r) => r[0] === id);
+    return row ? new THREE.Vector3(row[1], 2.2 + this.scenery.heightAt(row[1], row[2]), row[2]) : null;
+  }
+
+  private muzzle(id: number): THREE.Vector3 | null {
+    const t = this.towers.get(id);
+    return t ? t.model.muzzle.getWorldPosition(new THREE.Vector3()) : null;
+  }
+
+  private event(ev: GameEvent, snap: Snapshot) {
+    const fx = this.fx;
+    switch (ev[0]) {
+      case "shot": {
+        const from = this.muzzle(ev[1] as number);
+        const to = this.monsterPoint(ev[2] as number, snap);
+        if (from && to) this.effects.tracer(from, to);
+        break;
+      }
+      case "chain": {
+        const from = this.muzzle(ev[1] as number);
+        const pts = (ev[3] as [number, number][]).map(([x, z]) => new THREE.Vector3(x, 2.4 + this.scenery.heightAt(x, z), z));
+        if (from) this.effects.lightning([from, ...pts]);
+        break;
+      }
+      case "boom":
+        this.effects.blast(ev[1] as number, ev[2] as number, ev[3] as number);
+        break;
+      case "kill": {
+        const [x, z, gold] = [ev[2] as number, ev[3] as number, ev[4] as number];
+        const y = this.scenery.heightAt(x, z);
+        fx.smoke.emit({ x, y: y + 2, z, life: 0.9, size: 3, endSize: 6, color: "#6b4fa0", endColor: "#c9b8e8", alpha: 0.7, spread: 4, count: 8, drag: 2 });
+        fx.glow.emit({ x, y: y + 2, z, life: 0.5, size: 1.2, endSize: 0.2, color: "#f7d36b", spread: 8, count: 6, gravity: 10, vy: 6 });
+        this.effects.popup(`+${gold}`, x, y + 6, z, "gold");
+        break;
+      }
+      case "leak":
+        this.castle.hit();
+        this.shake = 0.6;
+        break;
+      case "built":
+      case "sold": {
+        const row = ev[0] === "built" ? this.towerPos.get(ev[1] as number) : null;
+        const x = row ? row[2] : (ev[2] as number);
+        const z = row ? row[3] : (ev[3] as number);
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          fx.smoke.emit({ x: x + Math.cos(a) * 4, y: 0.6, z: z + Math.sin(a) * 4, vx: Math.cos(a) * 6, vz: Math.sin(a) * 6, vy: 1.5,
+            life: 0.9, size: 2.4, endSize: 5, color: "#b9a98c", alpha: 0.6, drag: 3 });
+        }
+        if (ev[0] === "sold") this.effects.popup(`+${ev[4]}`, x, 8, z, "gold");
+        break;
+      }
+      case "upgraded": {
+        const row = this.towerPos.get(ev[1] as number);
+        if (row) {
+          fx.glow.emit({ x: row[2], y: 3, z: row[3], vy: 10, spread: 4, life: 0.9, size: 1.6, endSize: 0.3, color: "#ffe17a", count: 30, drag: 1 });
+          this.effects.popup(`Level ${ev[2]}`, row[2], 12, row[3], "level");
+        }
+        break;
+      }
+      case "lob": {
+        const from = this.muzzle(ev[1] as number);
+        const x = ev[2] as number;
+        const z = ev[3] as number;
+        if (from) {
+          const dx = x - from.x;
+          const dz = z - from.z;
+          for (let i = 0; i < 10; i++) {
+            fx.smoke.emit({ x: from.x, y: from.y, z: from.z, vx: dx * 1.4, vz: dz * 1.4, vy: 14, gravity: 40, life: 0.7,
+              size: 1.4, endSize: 1.8, color: "#1c1714", alpha: 0.95, spread: 1.5 });
+          }
+        }
+        break;
+      }
+      case "hit": {
+        const p = this.monsterPoint(ev[2] as number, snap);
+        if (!p) break;
+        const color = { slime: "#86e04a", ice: "#c6f4ff", plague: "#b56be6" }[ev[1] as string] ?? "#ffffff";
+        (ev[1] === "slime" ? fx.smoke : fx.glow).emit({ x: p.x, y: p.y, z: p.z, life: 0.45, size: 1.4, endSize: 0.4, color, spread: 6, count: 8, gravity: 12 });
+        break;
+      }
+      case "freeze": {
+        const p = this.monsterPoint(ev[1] as number, snap);
+        if (p) fx.glow.emit({ x: p.x, y: p.y, z: p.z, life: 0.6, size: 1.8, endSize: 0.3, color: "#d9f7ff", spread: 9, count: 22 });
+        break;
+      }
+      case "spread": {
+        const a = this.monsterPoint(ev[1] as number, snap);
+        const b = this.monsterPoint(ev[2] as number, snap);
+        if (a && b) {
+          for (let i = 0; i <= 8; i++) {
+            const p = a.clone().lerp(b, i / 8);
+            fx.glow.emit({ x: p.x, y: p.y + Math.sin((i / 8) * Math.PI) * 2, z: p.z, life: 0.5, size: 1.3, endSize: 0.3, color: "#a6e04f", spread: 0.6 });
+          }
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------------------------ frame
+  private frame() {
+    const realDt = Math.min(0.25, this.clock.getDelta());
+    const dt = Math.min(0.05, realDt);
+    this.elapsed += dt;
+    const t = this.elapsed;
+    const input = this.input();
+    const [px, pz] = this.panInput();
+    if (px || pz) {
+      const sp = 160 * this.zoom * realDt;
+      this.pan.x = THREE.MathUtils.clamp(this.pan.x + px * sp, -170, 170);
+      this.pan.y = THREE.MathUtils.clamp(this.pan.y + pz * sp, -170, 170);
+    }
+    this.shake = Math.max(0, this.shake - dt * 2.5);
+    const sx = (Math.random() - 0.5) * this.shake * 2.5;
+    const sz = (Math.random() - 0.5) * this.shake * 2.5;
+    this.placeCamera(this.fitDist * this.zoom, this.target.x + this.pan.x + sx, this.target.z + this.pan.y + sz);
+
+    this.scenery.update(t);
+    if (input.sample) this.drawState(input, dt, t);
+    this.castle.update(t, dt, this.fx);
+    this.fx.glow.update(dt);
+    this.fx.smoke.update(dt);
+    this.effects.update(t, this.camera, this.width, this.height);
+    if (this.low) this.renderer.render(this.scene, this.camera);
+    else this.composer.render();
+    this.adapt(dt);
+  }
+
+  /** Slow machine: drop to pixel ratio 1, then switch bloom off. */
+  private adapt(dt: number) {
+    if (this.low) return;
+    this.slowFrames = dt > 1 / 28 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
+    if (this.slowFrames < 90) return;
+    this.slowFrames = 0;
+    if (this.renderer.getPixelRatio() > 1) {
+      this.renderer.setPixelRatio(1);
+      this.resize();
+    } else {
+      this.low = true;
+    }
+  }
+
+  private drawState(input: FrameInput, dt: number, t: number) {
+    const { a, b, alpha } = input.sample!;
+    const heightAt = this.scenery.heightAt;
+
+    // Towers.
+    const towerRows = blendRows<TowerRow>(a.towers, b.towers, 1, 2, 3);
+    const aAims = new Map(a.towers.map((r) => [r[0], r[5]]));
+    for (const [id, entry] of this.towers) {
+      if (!towerRows.has(id)) {
+        this.scene.remove(entry.model.root);
+        this.towers.delete(id);
+        const aura = this.auras.get(id);
+        if (aura) {
+          this.scene.remove(aura);
+          this.auras.delete(id);
+        }
+      }
+    }
+    const beacons: THREE.Mesh[] = [];
+    const laserBeams: { id: number; from: THREE.Vector3; to: THREE.Vector3 }[] = [];
+    for (const [id, { row }] of towerRows) {
+      let entry = this.towers.get(id);
+      if (!entry) {
+        const conf = this.cfg.towers[row[1]];
+        entry = { model: buildTower(row[1], conf?.color ?? "#888"), level: 0, type: row[1] };
+        entry.model.root.position.set(row[2], 0, row[3]);
+        this.scene.add(entry.model.root);
+        this.towers.set(id, entry);
+        if (row[1] === "beacon") {
+          const aura = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 96).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.7, 0.5), transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
+          aura.position.set(row[2], 0.1, row[3]);
+          this.scene.add(aura);
+          this.auras.set(id, aura);
+        }
+      }
+      if (entry.level !== row[4]) {
+        entry.model.setLevel(row[4]);
+        entry.level = row[4];
+      }
+      const aim = lerpAngle(aAims.get(id) ?? row[5], row[5], alpha);
+      entry.model.head.rotation.y = -aim;
+      const firing = row[6] === 1;
+      entry.model.animate(t, firing);
+      const aura = this.auras.get(id);
+      if (aura) {
+        const r = this.rangeOf(row);
+        aura.scale.setScalar(r * (1 + Math.sin(t * 2) * 0.01));
+        beacons.push(aura);
+      }
+      if (firing && row[1] === "flamethrower") this.flame(entry.model, aim, row);
+      if (firing && row[1] === "marker" && Math.random() < 0.3) {
+        const m = entry.model.muzzle.getWorldPosition(new THREE.Vector3());
+        this.fx.glow.emit({ x: m.x, y: m.y, z: m.z, life: 0.3, size: 1.2, endSize: 0.2, color: "#ff5a6a", spread: 2 });
+      }
+    }
+    for (const [id, targets] of b.beams) {
+      const from = this.muzzle(id);
+      const tgt = targets[0] !== undefined ? this.monsterPos.get(targets[0]) : undefined;
+      if (from && tgt) laserBeams.push({ id, from, to: new THREE.Vector3(tgt.x, tgt.y + 2.2 * tgt.scale, tgt.z) });
+    }
+
+    // Monsters.
+    const rows = blendRows<MonsterRow>(a.monsters, b.monsters, alpha);
+    const draws: MonsterDraw[] = [];
+    const bars: [number, number, number, number, number][] = [];
+    const marks: THREE.Vector3[] = [];
+    const base = Object.values(this.cfg.monsters)[0];
+    const baseColor = new THREE.Color(base?.color ?? "#7d4fd0");
+    this.monsterPos.clear();
+    for (const [id, { row, x, z }] of rows) {
+      let st = this.monsterState.get(id);
+      if (!st) {
+        st = { x, z, heading: 0, phase: (id * 1.7) % 6.28 };
+        this.monsterState.set(id, st);
+      }
+      const dx = x - st.x;
+      const dz = z - st.z;
+      if (dx * dx + dz * dz > 0.0004) st.heading = lerpAngle(st.heading, Math.atan2(dz, dx), Math.min(1, dt * 10));
+      st.x = x;
+      st.z = z;
+      const status = row[5];
+      const scale = monsterScale(row[4], base?.health ?? 12) * MONSTER_VISUAL;
+      const color = baseColor.clone();
+      for (const [bit, tint] of STATUS_TINT) {
+        if (status & bit) {
+          color.lerp(new THREE.Color(tint), bit === STATUS.FROZEN || bit === STATUS.OILED ? 0.8 : 0.55);
+          break;
+        }
+      }
+      const y = heightAt(x, z);
+      draws.push({ x, y, z, heading: st.heading, scale, phase: st.phase, color, frozen: (status & STATUS.FROZEN) !== 0 });
+      this.monsterPos.set(id, { x, y, z, scale, row });
+      const selected = input.selection?.kind === "monster" && input.selection.id === id;
+      if (row[3] < row[4] || selected) bars.push([x, y + 4.6 * scale, z, Math.max(0, row[3] / row[4]), 4.2]);
+      if (status & STATUS.MARKED) marks.push(new THREE.Vector3(x, y + 0.15, z));
+      if (status & STATUS.BURNING && Math.random() < dt * 14) {
+        this.fx.glow.emit({ x, y: y + 2.5 * scale, z, vy: 6, life: 0.5, size: 2, endSize: 0.4, color: "#ffc04a", endColor: "#ff3a10", spread: 1.2 });
+      }
+      if (status & STATUS.PLAGUED && Math.random() < dt * 6) {
+        this.fx.smoke.emit({ x, y: y + 3 * scale, z, vy: 2, life: 1, size: 1.6, endSize: 3, color: "#8ccf3a", alpha: 0.5, spread: 0.8 });
+      }
+      if (status & STATUS.CORRODED && Math.random() < dt * 5) {
+        this.fx.smoke.emit({ x, y: y + 1, z, life: 0.6, size: 1, endSize: 0.5, color: "#9be04a", alpha: 0.8, spread: 1, gravity: 6 });
+      }
+    }
+    for (const id of [...this.monsterState.keys()]) if (!rows.has(id)) this.monsterState.delete(id);
+    this.monsters.update(draws, t);
+    this.bars.update(bars, this.camera);
+    const mm = new THREE.Matrix4();
+    marks.forEach((p, i) => {
+      mm.makeRotationY(t * 2).setPosition(p);
+      this.markRings.setMatrixAt(i, mm);
+    });
+    this.markRings.count = marks.length;
+    this.markRings.instanceMatrix.needsUpdate = true;
+
+    // Projectiles, puddles, beams.
+    this.effects.setProjectiles(blendRows<ProjectileRow>(a.projectiles, b.projectiles, alpha, 2, 3), dt);
+    this.effects.setPuddles(b.puddles);
+    this.effects.setBeams(laserBeams, t);
+
+    // Character.
+    if (this.character) {
+      const p = input.localPlayer ?? (() => {
+        const pa = a.player;
+        const pb = b.player;
+        return [pa[0] + (pb[0] - pa[0]) * alpha, pa[1] + (pb[1] - pa[1]) * alpha] as [number, number];
+      })();
+      let moving = input.moving;
+      if (this.lastPlayer) {
+        const dx = p[0] - this.lastPlayer[0];
+        const dz = p[1] - this.lastPlayer[1];
+        const sp = Math.hypot(dx, dz);
+        if (sp > 0.01) this.playerHeading = lerpAngle(this.playerHeading, Math.atan2(dz, dx), Math.min(1, dt * 14));
+        if (!input.localPlayer) moving = sp / Math.max(dt, 1e-3) > 3;
+      }
+      this.lastPlayer = [p[0], p[1]];
+      const y = heightAt(p[0], p[1]);
+      this.character.root.position.set(p[0], y, p[1]);
+      this.character.animate(t, moving && !b.paused, this.playerHeading);
+      if (this.nameTag) {
+        const [sx, sy] = this.toScreen(p[0], y + 7.5, p[1]);
+        this.nameTag.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -100%)`;
+      }
+    }
+
+    // Selection, ranges, ghost.
+    this.selectionRing.visible = false;
+    this.rangeRing.visible = false;
+    if (input.selection?.kind === "tower") {
+      const row = this.towerPos.get(input.selection.id);
+      if (row) {
+        const r = this.cfg.towers[row[1]]?.radius ?? 5;
+        this.selectionRing.visible = true;
+        this.selectionRing.position.set(row[2], 0.12, row[3]);
+        this.selectionRing.scale.setScalar(r + 0.8 + Math.sin(t * 4) * 0.15);
+        this.rangeRing.visible = true;
+        this.rangeRing.position.set(row[2], 0.1, row[3]);
+        this.rangeRing.scale.setScalar(this.rangeOf(row));
+      }
+    } else if (input.selection?.kind === "monster") {
+      const m = this.monsterPos.get(input.selection.id);
+      if (m) {
+        this.selectionRing.visible = true;
+        this.selectionRing.position.set(m.x, m.y + 0.12, m.z);
+        this.selectionRing.scale.setScalar(3.4 * m.scale);
+      }
+    }
+    this.reachRing.visible = !!input.buildSite && !!this.character;
+    if (this.reachRing.visible && this.character) {
+      const reach = this.cfg.character.radius + (Object.values(this.cfg.towers)[0]?.radius ?? 5);
+      this.reachRing.position.set(this.character.root.position.x, 0.1, this.character.root.position.z);
+      this.reachRing.scale.setScalar(reach);
+    }
+    const g = input.ghost;
+    this.ghostRing.visible = !!g;
+    if (g) {
+      const conf = this.cfg.towers[g.type];
+      const r = conf?.radius ?? 5;
+      (this.ghostRing.material as THREE.MeshBasicMaterial).color.set(g.ok ? "#46e08a" : "#ff5a5a");
+      this.ghostRing.position.set(g.x, 0.14, g.z);
+      this.ghostRing.scale.setScalar(r);
+      if (!this.ghostModel || this.ghostModel.type !== g.type) {
+        if (this.ghostModel) this.scene.remove(this.ghostModel.model.root);
+        const model = buildTower(g.type, conf?.color ?? "#888");
+        model.root.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.castShadow = false;
+            mesh.material = (mesh.material as THREE.Material).clone();
+            (mesh.material as THREE.Material).transparent = true;
+            (mesh.material as THREE.Material).opacity = 0.5;
+          }
+        });
+        this.ghostModel = { type: g.type, model };
+        this.scene.add(model.root);
+      }
+      this.ghostModel.model.root.visible = true;
+      this.ghostModel.model.root.position.set(g.x, 0, g.z);
+      this.rangeRing.visible = true;
+      this.rangeRing.position.set(g.x, 0.1, g.z);
+      this.rangeRing.scale.setScalar(conf?.range ?? 40);
+    } else if (this.ghostModel) {
+      this.ghostModel.model.root.visible = false;
+    }
+    void beacons;
+  }
+
+  private rangeOf(row: TowerRow): number {
+    const conf = this.cfg.towers[row[1]];
+    const per = (this.cfg as GameConfig & { upgrade?: { rangePerLevel?: number } }).upgrade?.rangePerLevel ?? 0.05;
+    return (conf?.range ?? 40) * (1 + per * (row[4] - 1));
+  }
+
+  private flame(model: TowerModel, aim: number, row: TowerRow) {
+    const m = model.muzzle.getWorldPosition(new THREE.Vector3());
+    const conf = this.cfg.towers[row[1]];
+    const range = (conf?.range as number) ?? 28;
+    for (let i = 0; i < 4; i++) {
+      const a = aim + (Math.random() - 0.5) * 0.6;
+      const sp = range * (1.3 + Math.random() * 0.6);
+      this.fx.glow.emit({ x: m.x, y: m.y, z: m.z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 2 + Math.random() * 3,
+        life: 0.55, size: 1.6, endSize: 5.5, color: "#ffe27a", endColor: "#ff2a08", alpha: 0.9, drag: 1.2 });
+    }
+    if (Math.random() < 0.3) {
+      const a = aim + (Math.random() - 0.5) * 0.5;
+      this.fx.smoke.emit({ x: m.x + Math.cos(a) * range * 0.7, y: m.y + 2, z: m.z + Math.sin(a) * range * 0.7, vy: 5,
+        life: 1.4, size: 3, endSize: 8, color: "#3b3532", alpha: 0.4 });
+    }
+  }
+}

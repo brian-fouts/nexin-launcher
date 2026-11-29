@@ -1,0 +1,114 @@
+// Matchmaker v2 protocol for Tower Defense (docs/matchmaker-spec.md §6). Pure functions, unit-tested.
+export const LAUNCHER_URL: string =
+  (import.meta.env?.VITE_LAUNCHER_URL as string | undefined)?.trim() || "https://matchmaker.loki-console.com/";
+
+/** WebSocket URL for the ticket in the page URL, or null when opened without one (start from the launcher). */
+export function websocketUrl(location: { protocol: string; host: string }, search: URLSearchParams): string | null {
+  const ticket = search.get("ticket");
+  if (!ticket) return null;
+  const q = new URLSearchParams({ ticket });
+  const sessionId = search.get("session_id");
+  if (sessionId) q.set("session_id", sessionId);
+  return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/tower-defense/?${q.toString()}`;
+}
+
+/** Only follow redirects to our own sites (Play again ticket URLs). */
+export function isSafeRedirect(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && (u.hostname === "loki-console.com" || u.hostname.endsWith(".loki-console.com"));
+  } catch {
+    return false;
+  }
+}
+
+// ------------------------------------------------------------------------------------- messages
+export type Point = [number, number];
+export type Tree = [number, number, number, number, number]; // x, z, radius, kind (0 pine, 1 round), scale
+export type Rock = [number, number, number];
+
+export type Bridge = { x: number; z: number; angle: number; length: number; width: number };
+
+export type GameMap = {
+  seed: number;
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  path: { halfWidth: number; points: Point[] };
+  river: { halfWidth: number; points: Point[] };
+  lakes: [number, number, number][];
+  bridges: Bridge[];
+  trees: Tree[];
+  rocks: Rock[];
+  castle: { x: number; z: number; r: number };
+  spawn: { x: number; z: number };
+};
+
+export type TowerConfig = {
+  label: string;
+  description: string;
+  cost: number;
+  radius: number;
+  range: number;
+  attack: string;
+  color: string;
+  [key: string]: unknown;
+};
+
+export type GameConfig = {
+  rules: { startingLives: number; startingGold: number; endlessLevel: number; tickRate: number; snapshotEvery: number };
+  character: { speed: number; radius: number; color: string };
+  monsters: Record<string, { label: string; health: number; speed: number; radius: number; gold: number; color: string }>;
+  towers: Record<string, TowerConfig>;
+};
+
+export type Hello = { type: "hello"; role: "player" | "watcher"; me: string; player: string | null; map: GameMap; config: GameConfig };
+
+/** [id, type, x, z, level, aim, firing, upgradeCost | null, sellValue] */
+export type TowerRow = [number, string, number, number, number, number, number, number | null, number];
+/** [id, x, z, hp, maxHp, status bits, gold] */
+export type MonsterRow = [number, number, number, number, number, number, number];
+export type ProjectileRow = [number, string, number, number];
+export type PuddleRow = [number, number, number, number, number];
+export type GameEvent = [string, ...unknown[]];
+
+export type Snapshot = {
+  type: "snap";
+  t: number;
+  phase: "countdown" | "wave" | "over";
+  paused: boolean;
+  pausedBy: "player" | "disconnect" | null;
+  level: number;
+  endless: boolean;
+  countdown: number | null;
+  nextWaveSize: number | null;
+  remaining: number | null;
+  lives: number;
+  gold: number;
+  result: string | null;
+  player: Point;
+  towers: TowerRow[];
+  monsters: MonsterRow[];
+  projectiles: ProjectileRow[];
+  puddles: PuddleRow[];
+  beams: [number, number[]][];
+  events: GameEvent[];
+  spectators: string[];
+};
+
+export const STATUS = {
+  SLOWED: 1, CHILLED: 2, FROZEN: 4, BURNING: 8, CORRODED: 16, PLAGUED: 32, OILED: 64, MARKED: 128,
+} as const;
+
+export type ServerMessage =
+  | Hello
+  | Snapshot
+  | { type: "error"; message: string }
+  | { type: "redirect"; url: string }
+  | { type: "pong" };
+
+export type ClientMessage =
+  | { type: "input"; dx: number; dz: number }
+  | { type: "place"; tower: string; x: number; z: number }
+  | { type: "upgrade"; id: number }
+  | { type: "sell"; id: number }
+  | { type: "pause"; paused: boolean }
+  | { type: "play_again" };

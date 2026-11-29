@@ -1,0 +1,224 @@
+// The castle at the end of the path. It gets busted up in stages as lives drop (docs/tower-defense-design.md).
+import * as THREE from "three";
+import { rng } from "../game/geometry";
+import type { FX } from "./particles";
+
+type Part = { obj: THREE.Object3D; hideAt: number };
+
+export type Castle = {
+  group: THREE.Group;
+  setStage(stage: number): void;
+  hit(): void;
+  update(t: number, dt: number, fx: FX): void;
+};
+
+export function buildCastle(x: number, z: number, r: number, gateAngle: number): Castle {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = gateAngle;
+  const rand = rng(4242);
+  const stone = new THREE.MeshStandardMaterial({ color: "#b3aa98", roughness: 0.92, flatShading: true });
+  const darkStone = new THREE.MeshStandardMaterial({ color: "#8a8273", roughness: 0.95, flatShading: true });
+  const roofBlue = new THREE.MeshStandardMaterial({ color: "#2f5597", roughness: 0.6, flatShading: true });
+  const roofRed = new THREE.MeshStandardMaterial({ color: "#b4433d", roughness: 0.6, flatShading: true });
+  const wood = new THREE.MeshStandardMaterial({ color: "#5a3a20", roughness: 0.85 });
+  const dark = new THREE.MeshStandardMaterial({ color: "#1d1a17", roughness: 1 });
+  const flagMat = new THREE.MeshStandardMaterial({ color: "#e8b83a", roughness: 0.7, side: THREE.DoubleSide });
+  const parts: Part[] = [];
+  const slump: { obj: THREE.Object3D; stage: number; scaleY: number; tilt: number }[] = [];
+  const flags: THREE.Mesh[] = [];
+  const add = (m: THREE.Object3D, hideAt = 99) => {
+    m.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+    });
+    group.add(m);
+    if (hideAt < 99) parts.push({ obj: m, hideAt });
+    return m;
+  };
+  const box = (w: number, h: number, d: number, mat: THREE.Material, px: number, py: number, pz: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, py, pz);
+    return m;
+  };
+
+  // Plinth.
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.98, r * 1.04, 1.2, 8), darkStone);
+  plinth.position.y = 0.6;
+  add(plinth);
+
+  // Curtain walls in segments (some break later). Gate side faces local -z (towards the road).
+  const H = 6.5;
+  const half = 11.5;
+  const segs = 3;
+  for (const [ax, az, horizontal] of [[0, -half, true], [0, half, true], [-half, 0, false], [half, 0, false]] as const) {
+    for (let k = 0; k < segs; k++) {
+      const len = (half * 2) / segs;
+      const off = -half + len * (k + 0.5);
+      const isGate = az === -half && k === 1;
+      if (isGate) continue;
+      const wall = box(horizontal ? len : 2.2, H, horizontal ? 2.2 : len, stone,
+        horizontal ? off : ax, 1.2 + H / 2, horizontal ? az : off);
+      add(wall);
+      const broken = !isGate && ((az === half && k === 2) || (ax === half && k === 0));
+      if (broken) slump.push({ obj: wall, stage: 3, scaleY: 0.35, tilt: 0 });
+      // Merlons.
+      for (let m = 0; m < 3; m++) {
+        const mo = off - len / 2 + len * ((m + 0.5) / 3);
+        const merlon = box(1.3, 1.2, 1.3, stone, horizontal ? mo : ax, 1.2 + H + 0.6, horizontal ? az : mo);
+        add(merlon, rand() < 0.4 ? 1 : rand() < 0.6 ? 2 : 3);
+      }
+    }
+  }
+  // Gatehouse.
+  for (const side of [-1, 1]) {
+    const gt = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, H + 2.5, 10), stone);
+    gt.position.set(side * 4.6, 1.2 + (H + 2.5) / 2, -half);
+    add(gt);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.7, 3.2, 10), roofRed);
+    cap.position.set(side * 4.6, 1.2 + H + 2.5 + 1.6, -half);
+    add(cap, side < 0 ? 3 : 4);
+  }
+  add(box(7, 2.2, 2.6, stone, 0, 1.2 + H - 1.1, -half));
+  const door = box(5, H - 2.2, 0.5, wood, 0, 1.2 + (H - 2.2) / 2, -half - 0.6);
+  add(door);
+  add(box(5.6, H - 1.6, 0.3, dark, 0, 1.2 + (H - 1.6) / 2, -half - 0.3));
+
+  // Corner towers with conical roofs and flags.
+  const corners: [number, number, THREE.Material, number][] = [
+    [-half, -half, roofBlue, 2], [half, -half, roofBlue, 3], [-half, half, roofRed, 3], [half, half, roofRed, 2],
+  ];
+  for (const [cx, cz, roof, breakStage] of corners) {
+    const th = H + 5;
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, th, 12), stone);
+    tower.position.set(cx, 1.2 + th / 2, cz);
+    add(tower);
+    slump.push({ obj: tower, stage: breakStage + 1, scaleY: 0.55, tilt: 0.12 * (cx > 0 ? 1 : -1) });
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.9, 0.8, 12), darkStone);
+    ring.position.set(cx, 1.2 + th, cz);
+    add(ring, breakStage + 1);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(4.3, 6, 12), roof);
+    cone.position.set(cx, 1.2 + th + 3.4, cz);
+    add(cone, breakStage);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2), wood);
+    pole.position.set(cx, 1.2 + th + 7.8, cz);
+    add(pole, breakStage);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5, 10, 4), flagMat);
+    flag.geometry.translate(1.3, 0, 0);
+    flag.position.set(cx, 1.2 + th + 8.6, cz);
+    add(flag, breakStage);
+    flags.push(flag);
+  }
+
+  // Keep.
+  const keep = box(10, 12, 9, stone, 0, 1.2 + 6, 3);
+  add(keep);
+  slump.push({ obj: keep, stage: 4, scaleY: 0.5, tilt: 0.05 });
+  const keepRoof = new THREE.Mesh(new THREE.ConeGeometry(7.8, 6.5, 4), roofRed);
+  keepRoof.rotation.y = Math.PI / 4;
+  keepRoof.position.set(0, 1.2 + 12 + 3.25, 3);
+  add(keepRoof, 3);
+  for (let i = 0; i < 4; i++) {
+    const w = box(1.1, 1.8, 0.2, dark, -3 + i * 2, 1.2 + 8.5, 3 - 4.6);
+    add(w);
+  }
+  const keepFlagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 4), wood);
+  keepFlagPole.position.set(0, 1.2 + 12 + 8, 3);
+  add(keepFlagPole, 3);
+  const keepFlag = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2, 12, 5), flagMat);
+  keepFlag.geometry.translate(1.7, 0, 0);
+  keepFlag.position.set(0, 1.2 + 12 + 9, 3);
+  add(keepFlag, 3);
+  flags.push(keepFlag);
+
+  // Banners on the gate wall.
+  const bannerMat = new THREE.MeshStandardMaterial({ color: "#2f5597", roughness: 0.8, side: THREE.DoubleSide });
+  for (const side of [-1, 1]) {
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3.4), bannerMat);
+    b.position.set(side * 8, 1.2 + H - 2, -half - 1.15);
+    b.rotation.y = Math.PI;
+    add(b, 2);
+  }
+
+  // Cracks and rubble that appear as it falls apart.
+  const crackMat = new THREE.MeshBasicMaterial({ color: "#2a2520" });
+  const cracks: THREE.Object3D[] = [];
+  for (let i = 0; i < 9; i++) {
+    const c = box(0.25, 2.5 + rand() * 2, 0.1, crackMat, -9 + rand() * 18, 3 + rand() * 3, -half - 1.12);
+    c.rotation.z = (rand() - 0.5) * 1.2;
+    c.visible = false;
+    group.add(c);
+    cracks.push(c);
+  }
+  const rubble = new THREE.Group();
+  for (let i = 0; i < 40; i++) {
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5 + rand() * 0.9, 0), i % 3 ? stone : darkStone);
+    const a = rand() * Math.PI * 2;
+    const d = 9 + rand() * 7;
+    m.position.set(Math.cos(a) * d, 0.4, Math.sin(a) * d);
+    m.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    m.castShadow = true;
+    m.userData.stage = 2 + Math.floor(rand() * 3);
+    rubble.add(m);
+  }
+  group.add(rubble);
+
+  const base = slump.map((s) => ({ y: s.obj.position.y, sy: s.obj.scale.y }));
+  let stage = 0;
+  let flash = 0;
+  let emitAcc = 0;
+  const hotspots = [new THREE.Vector3(half, 12, half), new THREE.Vector3(0, 15, 3), new THREE.Vector3(-half, 12, -half),
+    new THREE.Vector3(half, 9, -half), new THREE.Vector3(-half, 10, half)];
+
+  return {
+    group,
+    setStage(s: number) {
+      if (s === stage) return;
+      stage = s;
+      for (const p of parts) p.obj.visible = stage < p.hideAt;
+      cracks.forEach((c, i) => (c.visible = stage >= 1 + (i % 3)));
+      rubble.children.forEach((m) => (m.visible = stage >= (m.userData.stage as number)));
+      slump.forEach((sl, i) => {
+        const broken = stage >= sl.stage;
+        const sy = broken ? base[i].sy * sl.scaleY : base[i].sy;
+        sl.obj.scale.y = sy;
+        // Keep the base on the ground when it shrinks.
+        const h0 = base[i].y - 1.2;
+        sl.obj.position.y = 1.2 + h0 * (sy / base[i].sy);
+        sl.obj.rotation.z = broken ? sl.tilt : 0;
+      });
+    },
+    hit() {
+      flash = 1;
+    },
+    update(t: number, dt: number, fx: FX) {
+      for (const f of flags) {
+        const p = f.geometry.getAttribute("position") as THREE.BufferAttribute;
+        for (let i = 0; i < p.count; i++) {
+          const px = p.getX(i);
+          p.setZ(i, Math.sin(t * 6 + px * 1.8) * 0.18 * px);
+        }
+        p.needsUpdate = true;
+      }
+      if (flash > 0) {
+        flash = Math.max(0, flash - dt * 3);
+        stone.emissive.setRGB(flash * 0.6, 0, 0);
+      } else {
+        stone.emissive.setRGB(0, 0, 0);
+      }
+      if (stage < 2) return;
+      emitAcc += dt;
+      const rate = stage >= 4 ? 0.03 : stage >= 3 ? 0.06 : 0.14;
+      while (emitAcc > rate) {
+        emitAcc -= rate;
+        const hs = hotspots[Math.floor(Math.random() * (stage >= 3 ? hotspots.length : 2))];
+        const wp = hs.clone().applyMatrix4(group.matrixWorld);
+        fx.smoke.emit({ x: wp.x, y: wp.y, z: wp.z, vy: 4, spread: 1.2, life: 3.5, size: 3, endSize: 9,
+          color: "#3a3633", endColor: "#8a8580", alpha: 0.55, drag: 0.3 });
+        if (stage >= 3) {
+          fx.glow.emit({ x: wp.x, y: wp.y - 1.5, z: wp.z, vy: 5, spread: 1.6, life: 0.7, size: 2.6, endSize: 0.6,
+            color: "#ffcf5a", endColor: "#ff3a10", alpha: 0.9 });
+        }
+      }
+    },
+  };
+}

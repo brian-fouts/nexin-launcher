@@ -6,19 +6,16 @@ from django.conf import settings
 
 from nexin_game import GameServer, MatchmakerClient
 
-from .map_config import get_map_definition
+from .sim import Game
 
 WATCHERS_MAX = 10
 _lock = threading.Lock()
 _server: GameServer | None = None
 
 
-def initial_state() -> dict:
-    return {"wave": 1, "gold": 300, "lives": 20, "towers": [], "enemies": [], "map": get_map_definition()}
-
-
 def _on_create(session):
-    session.data["state"] = initial_state()
+    session.data["game"] = Game()
+    session.data["watchers"] = {}  # channel name -> watcher name (shown as "spectating")
 
 
 def build(client: MatchmakerClient) -> GameServer:

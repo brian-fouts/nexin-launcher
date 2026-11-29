@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { Polyline, distToPolyline, rng } from "./geometry";
+import { blendRows, lerpAngle, SnapshotBuffer } from "./interp";
+import type { GameConfig, GameMap, Snapshot, TowerRow } from "./protocol";
+import { castleStage, formatClock, formatNumber, monsterScale, moveDirection, panDirection, placementError } from "./rules";
+
+const MAP: GameMap = {
+  seed: 1,
+  bounds: { minX: -160, maxX: 160, minZ: -160, maxZ: 160 },
+  path: { halfWidth: 7, points: [[-150, 0], [150, 0]] },
+  river: { halfWidth: 8, points: [[60, -160], [60, 160]] },
+  lakes: [[-100, 100, 10]],
+  bridges: [],
+  trees: [[0, 40, 3, 0, 1]],
+  rocks: [[30, 40, 2]],
+  castle: { x: 0, z: 140, r: 17 },
+  spawn: { x: -150, z: 0 },
+};
+const CFG = {
+  rules: { startingLives: 20, startingGold: 100, endlessLevel: 60, tickRate: 20, snapshotEvery: 2 },
+  character: { speed: 53, radius: 2.5, color: "#fff" },
+  monsters: { grunt: { label: "Grunt", health: 12, speed: 35.5, radius: 2.4, gold: 10, color: "#000" } },
+  towers: { machine_gun: { label: "MG", description: "", cost: 100, radius: 5, range: 55, attack: "hitscan", color: "#888" } },
+} as GameConfig;
+
+const err = (x: number, z: number, gold = 100, towers: TowerRow[] = [], player: [number, number] = [x, z]) =>
+  placementError(MAP, CFG, towers, player, gold, "machine_gun", x, z);
+
+describe("placementError (mirrors the server)", () => {
+  it("allows open ground next to the player", () => expect(err(-20, -40)).toBeNull());
+  it("needs the player touching", () => {
+    expect(err(-20, -40, 100, [], [-20 + 7.6, -40])).toBe("Walk closer to build there.");
+    expect(err(-20, -40, 100, [], [-20 + 7.4, -40])).toBeNull();
+  });
+  it("refuses path, water, lake, castle, trees, rocks, overlap, gold", () => {
+    expect(err(0, 3)).toBe("Towers can't go on the path.");
+    expect(err(60, -50)).toBe("Towers can't go in the water.");
+    expect(err(-100, 100)).toBe("Towers can't go in the water.");
+    expect(err(0, 130)).toBe("Towers can't go on the castle.");
+    expect(err(0, 40)).toBe("A tree is in the way.");
+    expect(err(30, 40)).toBe("A rock is in the way.");
+    expect(err(-20, -40, 100, [[1, "machine_gun", -26, -40, 1, 0, 0, 150, 50]])).toBe("Towers can't overlap.");
+    expect(err(-20, -40, 99)).toBe("Not enough gold.");
+    expect(err(158, -40)).toBe("That's off the map.");
+  });
+});
+
+describe("controls", () => {
+  it("WASD moves on the ground, diagonals normalized; arrows don't move the player", () => {
+    expect(moveDirection(new Set(["KeyW"]))).toEqual([0, -1]);
+    const [dx, dz] = moveDirection(new Set(["KeyS", "KeyD"]));
+    expect(dx).toBeCloseTo(Math.SQRT1_2);
+    expect(dz).toBeCloseTo(Math.SQRT1_2);
+    expect(moveDirection(new Set(["ArrowUp"]))).toEqual([0, 0]);
+    expect(panDirection(new Set(["ArrowUp", "ArrowLeft"]))).toEqual([-1, -1]);
+  });
+});
+
+describe("formatting", () => {
+  it("clock and numbers", () => {
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(125.9)).toBe("2:05");
+    expect(formatClock(3725)).toBe("1:02:05");
+    expect(formatNumber(1234567)).toBe("1,234,567");
+  });
+});
+
+describe("castle stage", () => {
+  it("busts up as lives drop", () => {
+    expect([20, 16, 15, 10, 5, 1, 0].map((l) => castleStage(l, 20))).toEqual([0, 0, 1, 2, 3, 3, 4]);
+  });
+});
+
+describe("monster scale", () => {
+  it("grows slowly and caps", () => {
+    expect(monsterScale(12, 12)).toBe(1);
+    expect(monsterScale(24, 12)).toBeCloseTo(1.07);
+    expect(monsterScale(1e12, 12)).toBe(1.7);
+  });
+});
+
+describe("geometry", () => {
+  it("polyline walking and distance", () => {
+    const p = new Polyline([[0, 0], [10, 0], [10, 10]]);
+    expect(p.length).toBe(20);
+    expect(p.point(15)).toEqual([10, 5]);
+    expect(p.tangent(15)).toEqual([0, 1]);
+    expect(distToPolyline(5, 3, p.pts)).toBe(3);
+  });
+  it("seeded random is repeatable", () => {
+    const a = rng(7);
+    const b = rng(7);
+    expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+  });
+});
+
+const snap = (t: number, monsters: Snapshot["monsters"]): Snapshot => ({
+  type: "snap", t, phase: "wave", paused: false, pausedBy: null, level: 1, endless: false, countdown: null,
+  nextWaveSize: null, remaining: 1, lives: 20, gold: 0, result: null, player: [0, 0], towers: [], monsters,
+  projectiles: [], puddles: [], beams: [], events: [], spectators: [],
+});
+
+describe("interpolation", () => {
+  it("blends positions between snapshots and shows new monsters where they are", () => {
+    const m = blendRows([[1, 0, 0, 12, 12, 0, 10]], [[1, 10, 20, 12, 12, 0, 10], [2, 5, 5, 12, 12, 0, 10]], 0.5);
+    expect(m.get(1)).toMatchObject({ x: 5, z: 10 });
+    expect(m.get(2)).toMatchObject({ x: 5, z: 5 });
+  });
+  it("samples ~120 ms in the past", () => {
+    const buf = new SnapshotBuffer();
+    buf.push(snap(0, []), 1.0);
+    buf.push(snap(0.1, []), 1.1);
+    buf.push(snap(0.2, []), 1.2);
+    const s = buf.sample(1.27)!;
+    expect(s.a.t).toBe(0.1);
+    expect(s.b.t).toBe(0.2);
+    expect(s.alpha).toBeCloseTo(0.5);
+    expect(buf.latest()!.t).toBe(0.2);
+  });
+  it("angles take the short way", () => {
+    expect(lerpAngle(3, -3, 0.5)).toBeCloseTo(Math.PI, 1);
+  });
+});
+
+describe("icon colours", () => {
+  it("lifts dark tower colours, keeps bright ones", async () => {
+    const { iconColor } = await import("../ui/icons");
+    expect(iconColor("#ffd25a")).toBe("#ffd25a");
+    expect(iconColor("#2b2622")).toMatch(/^rgb\(/);
+  });
+});

@@ -1,25 +1,92 @@
 """
 Tower Defense over WebSocket, matchmaker v2. Connect: /ws/tower-defense/?ticket=…&session_id=…
-One player per session (the simulation runs in the player's browser); watchers get the shared state read-only.
-Player messages: start_wave, place_tower, game_over {wave}, play_again. Server: hello, state, error, redirect.
+
+The server runs the game (tower/sim.py) at a fixed tick and streams snapshots; the player and up to 10 watchers all
+draw the same state (docs/tower-defense-design.md, "Watchers"). Only the player sends commands:
+  {"type": "input", "dx", "dz"}            movement direction (WASD), normalized server-side
+  {"type": "place", "tower", "x", "z"}     build (the character must touch the spot)
+  {"type": "upgrade", "id"} / {"type": "sell", "id"}
+  {"type": "pause", "paused": bool}
+  {"type": "play_again"}                   after game over
+Server messages: hello (map + rules, once), snap (every ~100 ms), error (to the sender), redirect (Play again).
+If the player disconnects the game pauses until they come back.
 """
+import asyncio
 import json
+import logging
 from urllib.parse import parse_qs
 
 from asgiref.sync import sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
+from channels.layers import get_channel_layer
 
 from nexin_game import MatchmakerError, SeatError
 
 from . import nexin
+from .sim import CommandError
 
+log = logging.getLogger(__name__)
 GROUP_PREFIX = "tower_defense_"
-_watchers: dict[str, list] = {}  # session_id -> watcher channel names (for Play again redirects)
+_loops: dict[str, asyncio.Task] = {}
 
 
 def _offthread(fn, *args, **kwargs):
     # Play again makes the matchmaker call back into /internal/sessions, which needs Django's sync thread.
     return sync_to_async(fn, thread_sensitive=False)(*args, **kwargs)
+
+
+def _group(sid: str) -> str:
+    return f"{GROUP_PREFIX}{sid}"
+
+
+def _spectators(session) -> list:
+    return sorted(session.data.get("watchers", {}).values(), key=str.lower)
+
+
+async def run_session(sid: str) -> None:
+    """Fixed-tick loop for one session: step the game, broadcast snapshots, report game over to the matchmaker."""
+    gs, layer = nexin.get(), get_channel_layer()
+    session = gs.get(sid)
+    if not session:
+        return
+    game = session.data["game"]
+    rate = game.rules["tickRate"]
+    every = game.rules["snapshotEvery"]
+    dt = 1.0 / rate
+    loop = asyncio.get_running_loop()
+    next_tick, tick = loop.time(), 0
+    try:
+        while True:
+            session = gs.get(sid)
+            if not session or session.data.get("game") is not game:
+                return
+            game.step(dt)
+            tick += 1
+            over = game.phase == "over"
+            if over or tick % (every if not game.paused else every * 3) == 0:
+                text = json.dumps(game.snapshot(_spectators(session)), separators=(",", ":"))
+                await layer.group_send(_group(sid), {"type": "snap.text", "text": text})
+            if over:
+                await _offthread(gs.complete, sid, game.result)
+                return
+            next_tick += dt
+            delay = next_tick - loop.time()
+            if delay < -1.0:  # fell far behind (debugger, overload): don't try to catch up
+                next_tick = loop.time()
+                delay = 0
+            await asyncio.sleep(max(0.0, delay))
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        log.exception("tower defense loop for %s crashed", sid)
+    finally:
+        _loops.pop(sid, None)
+
+
+def ensure_loop(sid: str) -> None:
+    task = _loops.get(sid)
+    if task is None or task.done():
+        _loops[sid] = asyncio.get_running_loop().create_task(run_session(sid))
 
 
 class TowerDefenseConsumer(AsyncWebsocketConsumer):
@@ -30,7 +97,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         return (parse_qs(qs.decode() if isinstance(qs, bytes) else qs).get(key) or [""])[0].strip()
 
     async def _send(self, payload):
-        await self.send(text_data=json.dumps(payload))
+        await self.send(text_data=json.dumps(payload, separators=(",", ":")))
 
     async def connect(self):
         await self.accept()
@@ -46,70 +113,76 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
             await self.close(code=4002)
             return
         sid = self.seat.session_id
-        self.group_name = f"{GROUP_PREFIX}{sid}"
+        self.group_name = _group(sid)
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         session = gs.get(sid)
-        if self.seat.role == "player" and session.state == "waiting":
-            gs.lock_roster(sid)
-            gs.mark_started(sid)
-        if self.seat.role == "watcher":
-            _watchers.setdefault(sid, []).append(self.channel_name)
-        await self._send({"type": "hello", "role": self.seat.role, "me": self.seat.name,
-                          "player": session.names.get(session.roster[0]) if session.roster else None})
-        await self._send({"type": "state", "state": session.data["state"], "result": session.complete_reason})
+        game = session.data["game"]
+        if self.seat.role == "player":
+            if session.state == "waiting":
+                gs.lock_roster(sid)
+                gs.mark_started(sid)
+            game.player_name = self.seat.name
+            game.paused_by_disconnect = False
+        else:
+            session.data.setdefault("watchers", {})[self.channel_name] = self.seat.name
+        player = session.names.get(session.roster[0]) if session.roster else None
+        await self._send({"type": "hello", "role": self.seat.role, "me": self.seat.name, "player": player,
+                          "map": game.map, "config": game.cfg})
+        if session.state != "complete":
+            ensure_loop(sid)
+        else:
+            await self._send(game.snapshot(_spectators(session)))
 
     async def disconnect(self, _code):
         if not self.seat:
             return
         await self.channel_layer.group_discard(self.group_name, self.channel_name)
-        if self.channel_name in _watchers.get(self.seat.session_id, []):
-            _watchers[self.seat.session_id].remove(self.channel_name)
-        nexin.get().disconnect(self.seat)
+        gs = nexin.get()
+        gs.disconnect(self.seat)
+        session = gs.get(self.seat.session_id)
+        if not session:
+            return
+        session.data.get("watchers", {}).pop(self.channel_name, None)
+        if self.seat.role == "player" and not session.connected_players():
+            game = session.data["game"]
+            game.paused_by_disconnect = True
+            game.set_input(0, 0)
 
     async def receive(self, text_data=None, bytes_data=None):
         if not text_data or not self.seat or self.seat.role != "player":
             return  # watchers are read-only
         try:
-            payload = json.loads(text_data)
+            msg = json.loads(text_data)
         except json.JSONDecodeError:
+            return
+        if not isinstance(msg, dict):
             return
         gs = nexin.get()
         gs.touch(self.seat)
         session = gs.get(self.seat.session_id)
-        state = session.data["state"]
-        kind = payload.get("type")
-        if kind == "ping":
-            await self._send({"type": "pong"})
+        if not session:
             return
-        if kind == "play_again":
-            await self._play_again(session)
-            return
-        if session.state == "complete":
-            return
-        if kind == "start_wave":
-            state["wave"] += 1
-            state["enemies"] = [{"id": f"wave-{state['wave']}-enemy-{i}", "progress": 0} for i in range(5)]
-        elif kind == "place_tower":
-            tower_type = payload.get("towerType", "archer")
-            try:
-                x, z = float(payload.get("x", 0)), float(payload.get("z", payload.get("y", 0)))
-            except (TypeError, ValueError):
-                return
-            cost = 100 if tower_type == "archer" else 175
-            if state["gold"] >= cost:
-                state["gold"] -= cost
-                state["towers"].append({"id": f"tower-{len(state['towers']) + 1}", "towerType": tower_type,
-                                        "x": x, "z": z})
-        elif kind == "game_over":
-            try:
-                wave = max(1, int(payload.get("wave") or state["wave"]))
-            except (TypeError, ValueError):
-                wave = state["wave"]
-            state["lives"] = 0
-            await _offthread(gs.complete, session.session_id, f"{self.seat.name} reached wave {wave}")
-        else:
-            return
-        await self.channel_layer.group_send(self.group_name, {"type": "broadcast_state"})
+        game = session.data["game"]
+        kind = msg.get("type")
+        try:
+            if kind == "input":
+                game.set_input(float(msg.get("dx") or 0), float(msg.get("dz") or 0))
+            elif kind == "place":
+                game.place(str(msg.get("tower")), float(msg["x"]), float(msg["z"]))
+            elif kind == "upgrade":
+                game.upgrade(int(msg["id"]))
+            elif kind == "sell":
+                game.sell(int(msg["id"]))
+            elif kind == "pause":
+                game.set_paused(bool(msg.get("paused")))
+            elif kind == "play_again":
+                await self._play_again(session)
+            elif kind == "ping":
+                await self._send({"type": "pong"})
+        except CommandError as e:
+            await self._send({"type": "error", "message": str(e)})
+        except (KeyError, TypeError, ValueError):
+            await self._send({"type": "error", "message": "Bad command."})
 
     async def _play_again(self, session):
         if session.state != "complete":
@@ -124,7 +197,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         await self.channel_layer.group_send(self.group_name, {
             "type": "play_again_ready", "tickets": result.get("tickets") or {},
             "watcher_urls": result.get("watcher_urls") or [],
-            "watcher_channels": list(_watchers.get(session.session_id, []))})
+            "watcher_channels": list(session.data.get("watchers", {}).keys())})
 
     async def play_again_ready(self, event):
         url = None
@@ -136,7 +209,5 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         if url:
             await self._send({"type": "redirect", "url": url})
 
-    async def broadcast_state(self, _event):
-        session = nexin.get().get(self.seat.session_id)
-        if session:
-            await self._send({"type": "state", "state": session.data["state"], "result": session.complete_reason})
+    async def snap_text(self, event):
+        await self.send(text_data=event["text"])
