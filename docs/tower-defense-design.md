@@ -268,3 +268,21 @@ doubling every 5 levels) stay.
   own quality when frames are slow); wave banners and the last 3 seconds counted down in the middle of the screen.
 - **Tests:** `tower/tests/test_sim.py` (rules, map, every tower effect), `tower/tests/test_consumer_v2.py`
   (sockets: watchers read-only, disconnect pauses, game over, Play again), frontend `src/game/*.test.ts`.
+
+## Difficulty v3: a strategy search instead of one bot (2026-11-29)
+
+Owner: the old bot (one fixed build, ice bought before wave 5) didn't play like a person; wave 5 was only beatable
+with that exact build. `python -m tower.tools.strategies [coarse|fine] [levels]` (tower-defense-backend) now plays
+every way to spend the gold, level by level, starting only from builds that won the level before:
+- between waves: nothing, or up to 3 towers/upgrades affordable right now (no selling); level 1 can only buy a gun
+- support towers only where they help (oil needs a flamethrower to light it, beacon/marker need damage towers,
+  slows go where damage towers reach)
+- each level's strength = what about 7.5% of all builds tried survive without losing a life (owner: 5-10%)
+- coarse pass (1 seed, rough steps) sets the curve; fine passes search +-35% around it (2 seeds) after changes
+- report: docs/tower-defense-strategies.md (winning builds per level, last level each main tower can win)
+- goal (owner): no damage tower impossible to win with; monster mix per level and new monster types are open to change
+
+Deployed 2026-11-29: levels 1-11 from the coarse pass (wave 5 Runners 0.83x grunt health, was 3.28x); levels 12+
+keep the old shape scaled x3.23 to meet level 11. Findings: from level 12 only flamethrower (+ oil) builds win and
+their strength roughly doubles per level; cannon, rocket and tesla never win as the main tower; plague stops at 9.
+Next: nerf fire + oil, buff cannon/rocket/tesla, fine pass on levels 1-20.

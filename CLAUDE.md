@@ -481,3 +481,7 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 - 2026-11-29: Tower Defense sounds are now CC0 recordings (owner: no synthesized sounds): clips in
   tower-defense-frontend/public/sfx (cut by tools/sfx/cut.py from BigSoundBank + OpenGameArt CC0 packs; raw downloads
   not in git), layered/pitched/filtered per src/audio/recipes.ts. Quit button added.
+- 2026-11-29: **Tower Defense difficulty v3**: tower/tools/strategies.py (coarse/fine passes; tests
+  tower/tests/test_strategies.py) replaces the single bot. Levels 1-11 deployed from the coarse pass, 12+ old curve
+  scaled. Findings + next steps in docs/tower-defense-design.md "Difficulty v3". Run it on the Mac:
+  `python3 -m tower.tools.strategies coarse 20 8` (8 workers, ~40 min for 20 levels).
