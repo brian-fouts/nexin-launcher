@@ -1,5 +1,6 @@
 // Low-poly models: the 12 towers, the player's character, monsters (instanced) and health bars (instanced).
 import * as THREE from "three";
+import { buildTier, tierScale, type Tier } from "./tiers";
 
 const std = (color: THREE.ColorRepresentation, o: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...o });
@@ -40,20 +41,24 @@ const darkMetal = std("#2e3238", { roughness: 0.4, metalness: 0.7 });
 const brass = std("#c9a24a", { roughness: 0.3, metalness: 0.8 });
 const copper = std("#c67a3c", { roughness: 0.3, metalness: 0.85 });
 const pipMat = glow("#ffd76a", 1.6);
+const ironPlinth = std("#2a2d33", { roughness: 0.35, metalness: 0.8 });
 
 export function buildTower(type: string, color: string): TowerModel {
   const root = new THREE.Group();
+  const inner = new THREE.Group(); // grows with level
+  root.add(inner);
   const head = new THREE.Group();
   const muzzle = new THREE.Object3D();
   const c = new THREE.Color(color);
   const body = std(c);
-  root.add(mesh(new THREE.CylinderGeometry(4.3, 4.8, 1.6, 8), plinthMat, 0, 0.8, 0));
-  root.add(mesh(new THREE.CylinderGeometry(3.8, 4.1, 0.5, 8), plinthTop, 0, 1.85, 0));
+  const plinth = mesh(new THREE.CylinderGeometry(4.3, 4.8, 1.6, 8), plinthMat, 0, 0.8, 0);
+  inner.add(plinth);
+  inner.add(mesh(new THREE.CylinderGeometry(3.8, 4.1, 0.5, 8), plinthTop, 0, 1.85, 0));
   head.position.y = 2.1;
   head.scale.setScalar(1.3);
-  root.add(head);
+  inner.add(head);
   const pips = new THREE.Group();
-  root.add(pips);
+  inner.add(pips);
   let spin: THREE.Object3D | null = null;
   let bob: THREE.Object3D | null = null;
   let pulse: THREE.MeshStandardMaterial | null = null;
@@ -236,9 +241,15 @@ export function buildTower(type: string, color: string): TowerModel {
   }
   head.add(muzzle);
 
+  let tier: Tier | null = null;
   return {
     root, head, muzzle, pips,
     setLevel(level: number) {
+      if (tier) inner.remove(tier.group);
+      tier = buildTier(level, color, head.position.y);
+      inner.add(tier.group);
+      plinth.material = tier.plinthSwap ? ironPlinth : plinthMat;
+      inner.scale.setScalar(tierScale(level));
       pips.clear();
       const shown = Math.min(level - 1, 12);
       for (let i = 0; i < shown; i++) {
@@ -251,6 +262,7 @@ export function buildTower(type: string, color: string): TowerModel {
       head.scale.setScalar(s);
     },
     animate(t: number, firing: boolean) {
+      tier?.animate(t, firing);
       if (spin) spin.rotation.y = t * (firing ? 3 : 0.8);
       if (bob) bob.position.y += (Math.sin(t * 2.4) * 0.004);
       if (pulse) pulse.emissiveIntensity = (firing ? 3 : 1.6) + Math.sin(t * 5) * 0.4;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Polyline, distToPolyline, rng } from "./geometry";
 import { blendRows, lerpAngle, SnapshotBuffer } from "./interp";
-import type { GameConfig, GameMap, Snapshot, TowerRow } from "./protocol";
+import type { GameConfig, GameMap, MonsterRow, Snapshot, TowerRow } from "./protocol";
 import { buildBlocker, castleStage, formatClock, formatNumber, monsterScale, moveDirection, panDirection, placementError } from "./rules";
 
 const MAP: GameMap = {
@@ -282,5 +282,42 @@ describe("oil splats", () => {
       const main = shapes[0].map(([x, z]) => Math.hypot(x, z));
       expect(Math.max(...main) - Math.min(...main)).toBeGreaterThan(0.15); // ragged edge
     }
+  });
+});
+
+describe("info panels", () => {
+  it("say what a monster is doing and what's on it, and how a tower is boosted", async () => {
+    const { monsterEffects, boostText } = await import("./rules");
+    const { STATUS } = await import("./protocol");
+    const cfg = {
+      ...CFG,
+      monsters: { runner: { label: "Runner", evasion: 0.8 }, brute: { label: "Brute", armorShare: 0.01 } },
+      towers: { oil: { igniteMultiplier: 8 }, marker: { bonus: 0.25 } },
+    } as unknown as GameConfig;
+    const runner = [1, 0, 0, 50, 100, STATUS.CHILLED | STATUS.OILED | STATUS.BURNING, 20, "runner", 0.5, 0.42, 30] as MonsterRow;
+    const lines = Object.fromEntries(monsterEffects(runner, cfg));
+    expect(lines.Doing).toBe("Walking at 50% of its normal speed, 42% of the way to the castle.");
+    expect(lines.Chilled).toBeTruthy();
+    expect(lines.Oily).toMatch(/8× hotter/);
+    expect(lines.Burning).toBeTruthy();
+    expect(lines["Damage over time"]).toBe("30 per second");
+    expect(lines.Dodging).toMatch(/40% of bullets/);
+    const brute = [2, 0, 0, 5000, 10000, STATUS.FROZEN, 100, "brute", 0, 0.1, 0] as MonsterRow;
+    const b = Object.fromEntries(monsterEffects(brute, cfg));
+    expect(b.Doing).toMatch(/^Stuck in ice/);
+    expect(b.Armor).toMatch(/loses 100 damage/);
+    expect(boostText([1, "laser", 0, 0, 1, 0, 0, 100, 50, [0.25, 0.1]] as TowerRow)).toBe("+25% damage · +10% range");
+    expect(boostText([1, "laser", 0, 0, 1, 0, 0, 100, 50, null] as TowerRow)).toBeNull();
+  });
+});
+
+describe("tower levels", () => {
+  it("every level up to 9 adds something you can see, and towers grow", async () => {
+    const { tierParts, tierScale } = await import("../render/tiers");
+    for (let l = 2; l <= 9; l++) expect(tierParts(l).length).toBeGreaterThan(tierParts(l - 1).length);
+    expect(tierParts(5)).toContain("crown");
+    expect(tierScale(1)).toBe(1);
+    expect(tierScale(5)).toBeGreaterThan(tierScale(4));
+    expect(tierScale(30)).toBeLessThanOrEqual(1.6);
   });
 });

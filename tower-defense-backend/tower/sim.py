@@ -892,6 +892,12 @@ class Game:
                     if pd.fire:  # a burning puddle sets everything that walks through it alight
                         self._ignite(m, pd.fire[0], pd.fire[1], pd.fire[2])
 
+    def _dot_dps(self, m: "Monster", t: float) -> float:
+        total = sum(dps for dps, until in m.dots.values() if until > t)
+        if m.plague and m.plague[1] > t:
+            total += m.plague[0]
+        return total
+
     def summary(self) -> dict:
         """End-of-game numbers (rounded), enough to see what worked and what to change next time."""
         st = self.stats
@@ -909,9 +915,12 @@ class Game:
         t = self.t
         events, self.events = self.events, []
         towers = []
+        buffs = self._buffs()
         for tw in self.towers.values():
+            b = buffs.get(tw.id)
             towers.append([tw.id, tw.type, tw.x, tw.z, tw.level, round(tw.aim, 3), 1 if tw.firing else 0,
-                           self.upgrade_cost(tw), self.sell_value(tw)])
+                           self.upgrade_cost(tw), self.sell_value(tw),
+                           [round(b[0], 3), round(b[1], 3)] if b else None])  # beacon boost: [damage, range]
         return {
             "type": "snap",
             "t": round(t, 2),
@@ -931,8 +940,10 @@ class Game:
             "buildOrder": [self.build_order[0], round(self.build_order[1], 2), round(self.build_order[2], 2)]
             if self.build_order else None,
             "towers": towers,
+            # ... kind, speed now (share of normal), share of the road done, damage over time per second
             "monsters": [[m.id, round(m.x, 2), round(m.z, 2), round(max(0.0, m.hp), 1), round(m.max_hp, 1), m.status(t),
-                          m.gold, m.kind] for m in self.monsters.values()],
+                          m.gold, m.kind, round(m.speed_factor(t), 2), round(m.s / self.path.length, 3),
+                          round(self._dot_dps(m, t))] for m in self.monsters.values()],
             "projectiles": [[p.id, p.kind, round(p.x, 2), round(p.z, 2)] for p in self.projectiles.values()],
             "puddles": [[pd.id, pd.x, pd.z, round(pd.r, 2), round(pd.until - t, 2), 1 if pd.fire else 0]
                         for pd in self.puddles.values()],

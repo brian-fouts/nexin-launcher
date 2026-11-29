@@ -757,3 +757,18 @@ def test_oil_and_marker_get_credit_for_the_damage_they_add():
     g.hurt(m, 10, "fire")  # fireBonus 1.0: 20 dealt, half of it thanks to oil
     t = g.stats["towers"]
     assert t["flamethrower"]["damage"] == pytest.approx(10) and t["oil"]["damage"] == pytest.approx(10)
+
+
+def test_snapshot_says_how_towers_are_boosted_and_what_monsters_are_doing():
+    g = game()
+    gun = tower_next_to_path(g, "machine_gun")
+    x, z = spot_near(g, "beacon", gun.x, gun.z)
+    g.place("beacon", x, z)
+    m = spawn_at(g, 400)
+    m.slow_until, m.slow_factor = g.t + 5, 0.5
+    m.dots["burn"] = [12.0, g.t + 3]
+    s = g.snapshot()
+    row = next(r for r in s["towers"] if r[0] == gun.id)
+    assert row[9] == [CFG["towers"]["beacon"]["damageBonus"], CFG["towers"]["beacon"]["rangeBonus"]]
+    mon = next(r for r in s["monsters"] if r[0] == m.id)
+    assert mon[8] == 0.5 and mon[9] == pytest.approx(400 / g.path.length, abs=0.001) and mon[10] == 12

@@ -205,6 +205,13 @@ doubling every 5 levels) stay.
   (ragged blob, drips, droplets) inside their real radius.
 - **Sound in C major:** every pitched sound is a C-major note; random pitches use the C pentatonic. Pages that open
   without a click (a watcher moved by Play again) show "Click for sound" (browsers block audio until then).
+- **Upgrades look upgraded:** towers grow 6% per level (max +60%) and every level adds a piece: 2 glow ring,
+  3 studded base, 4 pillars with glowing caps, 5 gold crown + energy ring, 6 orbiting crystals, 7 iron base + glowing
+  seams, 8 tall pillars, 9 halo + light beam (render/tiers.ts).
+- **Info panels:** a tower boosted by a Beacon shows the boost (+damage/+range, included in its stats). Watchers see the
+  same tower panel as the player (upgrade cost, sell value; buttons disabled). A monster's panel lists what it's doing
+  (speed now, how far along the road) and every effect on it (frozen, chilled, slimed, oily, burning, plague, marked,
+  damage over time, dodging, armor).
 - **Play again keeps watchers' names** (the game sends its watchers to the matchmaker with the rematch).
 - **Clear bonus:** surviving a level pays `clearBonus` gold, set per level in game.json (generated as 100 × level).
 - **Deaths:** monsters squash flat, darken and sink into the ground over 5 s.

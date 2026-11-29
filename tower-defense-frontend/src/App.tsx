@@ -4,7 +4,7 @@ import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
 } from "./game/protocol";
-import { buildBlocker, formatClock, formatNumber, levelPower, levelRange, moveDirection, panDirection } from "./game/rules";
+import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRange, monsterEffects, moveDirection, panDirection } from "./game/rules";
 
 /** While the character walks to build, show the tower it is going to build. */
 const orderGhost = (s: Snapshot | null | undefined): Ghost =>
@@ -610,8 +610,9 @@ function towerStats(row: TowerRow, cfg: GameConfig): [string, string][] {
   const t = cfg.towers[row[1]];
   if (!t) return [];
   const lvl = row[4];
-  const dmg = levelPower(cfg, lvl);
-  const rng = levelRange(cfg, lvl);
+  const boost = row[9] ?? [0, 0];
+  const dmg = levelPower(cfg, lvl) * (1 + boost[0]);
+  const rng = levelRange(cfg, lvl) * (1 + boost[1]);
   const out: [string, string][] = [["Range", `${Math.round(t.range * rng)}`]];
   const n = (v: unknown) => (typeof v === "number" ? v : 0);
   if (t.damage !== undefined) out.push(["Damage", `${(n(t.damage) * dmg).toFixed(n(t.damage) * dmg < 10 ? 1 : 0)}`]);
@@ -642,19 +643,22 @@ function SelectionPanel({ selection, snap, cfg, canAct, onUpgrade, onSell, onClo
           </div>
         </div>
         <div className="panel-desc">{t?.description}</div>
-        <div className="panel-stats">{towerStats(row, cfg).map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
-        {canAct && (
-          <div className="panel-actions">
-            {cost !== null && (
-              <button className="btn primary" disabled={snap.gold < cost} onClick={() => onUpgrade(row[0])}>
-                Upgrade to {row[4] + 1}<span className="btn-cost"><Coin />{formatNumber(cost)}</span>
-              </button>
-            )}
-            <button className="btn danger" onClick={() => onSell(row[0])}>
-              Sell<span className="btn-cost"><Coin />+{formatNumber(row[8])}</span>
-            </button>
+        {boostText(row) && (
+          <div className="panel-boost" title="A Beacon in range is boosting this tower (the numbers below include it)">
+            <span className="boost-dot" style={{ background: cfg.towers.beacon?.color ?? "#ffd34d" }} />Beacon boost: {boostText(row)}
           </div>
         )}
+        <div className="panel-stats">{towerStats(row, cfg).map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
+        <div className="panel-actions" title={canAct ? undefined : "Only the player can upgrade or sell"}>
+          {cost !== null ? (
+            <button className="btn primary" disabled={!canAct || snap.gold < cost} onClick={() => onUpgrade(row[0])}>
+              Upgrade to {row[4] + 1}<span className="btn-cost"><Coin />{formatNumber(cost)}</span>
+            </button>
+          ) : <div className="muted small">Max level</div>}
+          <button className="btn danger" disabled={!canAct} onClick={() => onSell(row[0])}>
+            Sell<span className="btn-cost"><Coin />+{formatNumber(row[8])}</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -676,6 +680,9 @@ function SelectionPanel({ selection, snap, cfg, canAct, onUpgrade, onSell, onClo
       <div className="hp">
         <div className="hp-bar"><div style={{ width: `${f * 100}%`, background: `hsl(${120 * f}, 75%, 48%)` }} /></div>
         <div className="hp-text">{formatNumber(Math.ceil(row[3]))} / {formatNumber(row[4])} health</div>
+      </div>
+      <div className="panel-effects">
+        {monsterEffects(row, cfg).map(([k, v]) => <div key={k}><b>{k}</b><span>{v}</span></div>)}
       </div>
     </div>
   );

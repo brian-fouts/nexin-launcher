@@ -468,3 +468,6 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   summary + tips, oil summary credit, flame shader jet, messy oil splats, sounds in C major, "Click for sound" when the
   browser blocks audio, oil slicks always inside range. **Matchmaker:** rematch accepts `watchers` [{identity_id, name,
   kind}] so watchers keep their names (SDK `propose_rematch(watchers=...)`; checkers doesn't send them yet).
+- 2026-11-29: Tower Defense: upgrade tiers visible per level (render/tiers.ts), Beacon boost shown on towers, watchers see
+  tower costs/sell values, monster panel lists status effects + what it's doing (snapshot rows gained beacon boost and
+  monster speed/progress/DoT).

@@ -1,6 +1,6 @@
 // Client-side mirrors of server rules, used only for instant feedback (the server decides).
 import { dist, distToPolyline } from "./geometry";
-import type { GameConfig, GameMap, TowerRow } from "./protocol";
+import { STATUS, type GameConfig, type GameMap, type MonsterRow, type TowerRow } from "./protocol";
 
 /** Same checks and messages as Game.placement_error in tower/sim.py (reach and gold last). */
 export function placementError(
@@ -114,4 +114,45 @@ export function levelPower(cfg: GameConfig, level: number): number {
 
 export function levelRange(cfg: GameConfig, level: number): number {
   return 1 + (upgradeOf(cfg).rangePerLevel ?? 0.06) * (level - 1);
+}
+
+/** What's happening to a monster, for its info panel: [what, detail] lines. */
+export function monsterEffects(row: MonsterRow, cfg: GameConfig): [string, string][] {
+  const out: [string, string][] = [];
+  const mc = (cfg.monsters as Record<string, Record<string, unknown>>)[row[7]] ?? {};
+  const bits = row[5];
+  const speed = row[8] ?? 1;
+  const towers = cfg.towers as Record<string, Record<string, unknown>>;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  if (bits & STATUS.FROZEN) out.push(["Frozen", "Can't move. A cannon or rocket hit shatters it for double damage."]);
+  if (bits & STATUS.CHILLED) out.push(["Chilled", "Ice slows it down."]);
+  if (bits & STATUS.SLOWED) out.push(["Slimed", "Slime slows it down."]);
+  if (bits & STATUS.OILED) {
+    const mult = Number(towers.oil?.igniteMultiplier ?? 8);
+    out.push(["Oily", `10% slower. Fire burns it about ${mult}× hotter and sets the slick alight.`]);
+  }
+  if (bits & STATUS.BURNING) out.push(["Burning", "Fire keeps hurting it for a few seconds."]);
+  if (bits & STATUS.CORRODED) out.push(["Corroded", "Slime eats away at it."]);
+  if (bits & STATUS.PLAGUED) out.push(["Plague", "Hurts over time and spreads to monsters nearby."]);
+  if (bits & STATUS.MARKED) out.push(["Marked", `Takes +${pct(Number(towers.marker?.bonus ?? 0.25))} damage from everything.`]);
+  if ((row[10] ?? 0) > 0) out.push(["Damage over time", `${formatNumber(row[10] ?? 0)} per second`]);
+  const evasion = Number(mc.evasion ?? 0);
+  if (evasion > 0) {
+    out.push(["Dodging", speed > 0 ? `About ${pct(evasion * Math.min(1, speed))} of bullets miss (less when it's slowed).` : "Can't dodge while frozen."]);
+  }
+  const armor = Number(mc.armor ?? 0) + Number(mc.armorShare ?? 0) * row[4];
+  if (armor > 0) out.push(["Armor", `Each bullet, shell or bolt loses ${formatNumber(Math.round(armor))} damage. Beams and fire ignore it.`]);
+  const doing = bits & STATUS.FROZEN ? "Stuck in ice" : speed < 0.99 ? `Walking at ${pct(speed)} of its normal speed` : "Walking at full speed";
+  out.unshift(["Doing", `${doing}, ${pct(row[9] ?? 0)} of the way to the castle.`]);
+  return out;
+}
+
+/** Beacon boost on a tower, e.g. "+25% damage · +10% range", or null. */
+export function boostText(row: TowerRow): string | null {
+  const b = row[9];
+  if (!b) return null;
+  const parts = [];
+  if (b[0]) parts.push(`+${Math.round(b[0] * 100)}% damage`);
+  if (b[1]) parts.push(`+${Math.round(b[1] * 100)}% range`);
+  return parts.length ? parts.join(" · ") : null;
 }

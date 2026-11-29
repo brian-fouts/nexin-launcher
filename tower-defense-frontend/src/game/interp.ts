@@ -37,7 +37,7 @@ export class SnapshotBuffer {
 }
 
 /** Position of entity `id` blended between two snapshots' rows ([id, x, z, ...]). New ids appear at b's position. */
-export function blendRows<R extends (number | string | null)[]>(a: R[], b: R[], alpha: number, xi = 1, zi = 2): Map<number, { row: R; x: number; z: number }> {
+export function blendRows<R extends unknown[]>(a: R[], b: R[], alpha: number, xi = 1, zi = 2): Map<number, { row: R; x: number; z: number }> {
   const prev = new Map<number, R>();
   for (const r of a) prev.set(r[0] as number, r);
   const out = new Map<number, { row: R; x: number; z: number }>();
