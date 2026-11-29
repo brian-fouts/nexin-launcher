@@ -68,6 +68,7 @@ class Monster:
     freeze_immune_until: float = 0.0
     oiled_until: float = 0.0
     oil_slow: float = 1.0
+    oil_level: int = 1  # level of the oil tower whose puddle it walked through (sets how hot it burns)
     marked_until: float = 0.0
     marked_bonus: float = 0.0
     dots: dict = field(default_factory=dict)  # name -> [dps, until]
@@ -152,6 +153,8 @@ class Puddle:
     r: float
     until: float
     tower: int
+    level: int = 1
+    fire: list | None = None  # set alight by a flamethrower: [burn dps, burn seconds] for everything inside
 
 
 class Game:
@@ -229,6 +232,22 @@ class Game:
         raw = self.tower_cfg(tower.type)["cost"] * u["costGrowth"] ** tower.level
         step = u.get("roundTo") or 1
         return int(round(raw / step) * step)
+
+    def _ignite(self, m: Monster, dps: float, secs: float):
+        cur = m.dots.get("burn")
+        if not cur or cur[1] < self.t + secs or cur[0] < dps:
+            m.dots["burn"] = [max(dps, cur[0] if cur and cur[1] > self.t else 0), self.t + secs]
+
+    def oil_ignite(self, level: int) -> tuple[float, float]:
+        """Oil (owner, 2026-11-29): fire on an oily monster multiplies the fire's burn damage over time and makes it
+        last longer; both grow with the oil tower's level. Returns (burn multiplier, burn seconds)."""
+        c = self.tower_cfg("oil")
+        k = level - 1
+        return c["igniteMultiplier"] + c["igniteMultiplierPerLevel"] * k, c["igniteSeconds"] + c["igniteSecondsPerLevel"] * k
+
+    def oil_puddle_radius(self, level: int) -> float:
+        c = self.tower_cfg("oil")
+        return c["puddleRadius"] + c["puddleRadiusPerLevel"] * (level - 1)
 
     def _ice_progress(self, level: int) -> float:
         top = self._upgrade("ice").get("maxLevel") or 1
@@ -649,8 +668,16 @@ class Game:
                 ang = math.atan2(m.z - tower.z, m.x - tower.x) - tower.aim
                 if abs((ang + math.pi) % math.tau - math.pi) > half:
                     continue
-                if m.oiled(self.t):
-                    m.dots["burn"] = [burn * c["igniteMultiplier"], self.t + c["igniteSeconds"]]
+                if m.oiled(self.t):  # oil: the fire's burn is multiplied and lasts longer (both grow with the oil's level)
+                    mult, secs = self.oil_ignite(m.oil_level)
+                    self._ignite(m, burn * mult, secs)
+                    for pd in self.puddles.values():  # ...and the puddle it stands in catches fire
+                        if dist((m.x, m.z), (pd.x, pd.z)) <= pd.r + m.radius:
+                            pm, ps = self.oil_ignite(pd.level)
+                            if not pd.fire or pd.fire[0] < burn * pm:
+                                if not pd.fire:
+                                    self.events.append(["blaze", pd.id])
+                                pd.fire = [burn * pm, ps]
                 elif m.dots.get("burn", [0, 0])[1] < self.t + c["burnSeconds"]:
                     m.dots["burn"] = [burn, self.t + c["burnSeconds"]]
                 self.hurt(m, self._stat(tower, "dps", buff) * dt, "fire")
@@ -681,7 +708,8 @@ class Game:
             s_ahead = min(self.path.length, first.s + first.speed * 1.0)
             px, pz = self.path.point(s_ahead)
             pid = self._id()
-            self.puddles[pid] = Puddle(pid, round(px, 2), round(pz, 2), c["puddleRadius"], self.t + c["puddleSeconds"], tower.id)
+            r = self.oil_puddle_radius(tower.level)
+            self.puddles[pid] = Puddle(pid, round(px, 2), round(pz, 2), r, self.t + c["puddleSeconds"], tower.id, tower.level)
             self.events.append(["lob", tower.id, round(px, 1), round(pz, 1)])
         else:
             speed = c["projectileSpeed"]
@@ -779,7 +807,11 @@ class Game:
             c = self.tower_cfg("oil")
             for m in self.monsters.values():
                 if dist((m.x, m.z), (pd.x, pd.z)) <= pd.r + m.radius:
+                    if not m.oiled(self.t) or pd.level >= m.oil_level:
+                        m.oil_level = pd.level
                     m.oiled_until, m.oil_slow = self.t + c["oiledSeconds"], c["oilSlow"]
+                    if pd.fire:  # a burning puddle sets everything that walks through it alight
+                        self._ignite(m, pd.fire[0], pd.fire[1])
 
     # -------------------------------------------------------------------------------- snapshots
     def snapshot(self, spectators: list | None = None) -> dict:
@@ -810,7 +842,8 @@ class Game:
             "monsters": [[m.id, round(m.x, 2), round(m.z, 2), round(max(0.0, m.hp), 1), round(m.max_hp, 1), m.status(t),
                           m.gold, m.kind] for m in self.monsters.values()],
             "projectiles": [[p.id, p.kind, round(p.x, 2), round(p.z, 2)] for p in self.projectiles.values()],
-            "puddles": [[pd.id, pd.x, pd.z, pd.r, round(pd.until - t, 2)] for pd in self.puddles.values()],
+            "puddles": [[pd.id, pd.x, pd.z, round(pd.r, 2), round(pd.until - t, 2), 1 if pd.fire else 0]
+                        for pd in self.puddles.values()],
             "beams": self.beams,
             "events": events,
             "spectators": spectators or [],

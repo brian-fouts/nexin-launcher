@@ -208,6 +208,13 @@ export class Sound {
         }, 850);
         break;
       }
+      case "blaze": { // an oil slick goes up: a big low WHOOMP and a roar of flame
+        const ctx = this.ok(kind, 1.3);
+        if (!ctx) return;
+        this.osc(ctx, "sine", 90, 38, 0.5, this.voice(ctx, 0.9, 0.01, 0.5, pan, this.fx));
+        this.noiseBurst(ctx, "lowpass", 300, 2400, 0.8, 1.2, this.voice(ctx, 0.5, 0.12, 1.1, pan, this.fx));
+        break;
+      }
       case "zap": { // electric zap
         const ctx = this.ok(kind, 0.2);
         if (!ctx) return;

@@ -188,6 +188,10 @@ doubling every 5 levels) stay.
 - **Evasion scales with speed:** a monster at half speed dodges half as often; frozen ones never dodge.
 - **Ice burst grows with level:** radius 20 at level 1 (reaches the neighbours), 45 at level 7 (`splash`, `splashMax`).
 - **Flamethrower reach** 28 → 42.
+- **Oil (1000 gold) is a big deal, oil + fire a bigger one:** big slicks (radius 14, +2/level, every 3 s, last 10 s);
+  oily monsters walk 10% slower and conduct lightning. Fire on an oily monster: its burn is 8× the flame's burn
+  (+2× per oil level) for 6 s (+1.5 s per level), direct flame does double, and the slick itself catches fire,
+  igniting everything that walks through it. One flamethrower does ~4.8× its damage on oil (tested).
 - **Clear bonus:** surviving a level pays `clearBonus` gold, set per level in game.json (generated as 100 × level).
 - **Deaths:** monsters squash flat, darken and sink into the ground over 5 s.
 - **Water** is one surface: the river widens smoothly into the lakes (one depth field, smooth union), one colour rule, irregular lake shores inside their rule circles.

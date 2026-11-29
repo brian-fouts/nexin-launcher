@@ -120,8 +120,6 @@
    "offSeconds": 2,
    "burnDps": 6,
    "burnSeconds": 2,
-   "igniteMultiplier": 3,
-   "igniteSeconds": 4,
    "color": "#ff6a2a"
   },
   "cannon": {
@@ -238,18 +236,23 @@
   },
   "oil": {
    "label": "Oil",
-   "description": "Oil puddles on the path. Oily monsters burn hotter and conduct.",
+   "description": "Big oil slicks on the road: monsters walk 10% slower and lightning jumps further. Fire turns it into an inferno: oily monsters burn 8x hotter and longer, flames hit them twice as hard, and the slick itself catches fire. Levels grow the burn, its duration and the slicks.",
    "cost": 1000,
    "radius": 5,
    "range": 40,
    "attack": "oil",
-   "interval": 4,
-   "puddleRadius": 10,
-   "puddleSeconds": 8,
+   "interval": 3,
+   "puddleRadius": 14,
+   "puddleSeconds": 10,
    "oiledSeconds": 6,
-   "oilSlow": 0.8,
-   "fireBonus": 0.5,
-   "color": "#2b2622"
+   "oilSlow": 0.9,
+   "fireBonus": 1.0,
+   "color": "#2b2622",
+   "igniteMultiplier": 8,
+   "igniteMultiplierPerLevel": 2,
+   "igniteSeconds": 6,
+   "igniteSecondsPerLevel": 1.5,
+   "puddleRadiusPerLevel": 2
   },
   "beacon": {
    "label": "Beacon",

@@ -69,7 +69,8 @@ export type TowerRow = [number, string, number, number, number, number, number, 
 /** [id, x, z, hp, maxHp, status bits, gold, kind] */
 export type MonsterRow = [number, number, number, number, number, number, number, string];
 export type ProjectileRow = [number, string, number, number];
-export type PuddleRow = [number, number, number, number, number];
+/** [id, x, z, radius, seconds left, burning (1) or not (0)] */
+export type PuddleRow = [number, number, number, number, number, number?];
 export type GameEvent = [string, ...unknown[]];
 
 export type Snapshot = {

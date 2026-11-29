@@ -37,6 +37,11 @@ export function soundCues(prev: Snapshot | null, snap: Snapshot): Cues {
         if (t) cues.push({ sound: "build", x: t[2], z: t[3] });
         break;
       }
+      case "blaze": {
+        const p = snap.puddles.find((r) => r[0] === ev[1]);
+        if (p) cues.push({ sound: "blaze", x: p[1], z: p[2] });
+        break;
+      }
       case "kill":
         cues.push({ sound: "die", x: ev[2] as number, z: ev[3] as number });
         break;

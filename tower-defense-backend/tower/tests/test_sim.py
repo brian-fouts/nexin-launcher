@@ -404,7 +404,28 @@ def test_oil_makes_fire_ignite():
     m.speed, m.oiled_until = 0, 100
     run(g, 0.2)
     dps, until = m.dots["burn"]
-    assert dps == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * 3)
+    assert dps == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * 8)
+    assert until == pytest.approx(g.t + 6, abs=0.1)
+
+
+def test_oil_levels_grow_burn_duration_and_puddles():
+    g = game()
+    assert g.oil_ignite(1) == (8, 6) and g.oil_ignite(3) == (12, 9)
+    assert g.oil_puddle_radius(1) == 14 and g.oil_puddle_radius(3) == 18
+    tower_next_to_path(g, "flamethrower")
+    m = spawn_at(g, 400, hp=10 ** 6)
+    m.speed, m.oiled_until, m.oil_level = 0, 100, 3
+    run(g, 0.2)
+    dps, until = m.dots["burn"]
+    assert dps == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * 12)
+    assert until == pytest.approx(g.t + 9, abs=0.1)
+
+
+def test_oil_slows_by_ten_percent():
+    g = game()
+    m = spawn_at(g, 400)
+    m.oiled_until, m.oil_slow = 100, CFG["towers"]["oil"]["oilSlow"]
+    assert m.speed_factor(g.t) == pytest.approx(0.9)
 
 
 def test_slime_slows_half_and_corrodes():
@@ -491,6 +512,43 @@ def test_oil_tower_drops_puddles_that_oil_monsters():
     m = spawn_at(g, 400, hp=10 ** 6)
     run(g, 1.5)
     assert g.puddles and m.oiled(g.t)
+    t = next(iter(g.towers.values()))
+    t.level = 3
+    g.puddles.clear()
+    t.cooldown = 0
+    run(g, 0.1)
+    assert next(iter(g.puddles.values())).r == 18 and next(iter(g.puddles.values())).level == 3
+
+
+def test_fire_sets_the_oil_slick_alight():
+    g = game()
+    tower_next_to_path(g, "flamethrower")
+    m = spawn_at(g, 400, hp=10 ** 6)
+    m.speed = 0
+    pid = g._id()
+    g.puddles[pid] = sim.Puddle(pid, m.x, m.z, 14, g.t + 10, 0, 1)
+    run(g, 0.3)  # the flame hits the oily monster: the slick catches fire
+    assert g.puddles[pid].fire
+    other = spawn_at(g, 400, hp=10 ** 6)  # something else walks into the burning slick, out of the flame's reach
+    other.x, other.z = m.x, m.z
+    g.towers.clear()
+    run(g, 0.1)
+    assert other.dots["burn"][0] == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * 8)
+    assert g.snapshot()["puddles"][0][5] == 1
+
+
+def test_oil_with_fire_is_a_huge_deal():
+    """Same flamethrower, same monster: on oil it takes several times the damage."""
+    def damage(oiled):
+        g = game()
+        tower_next_to_path(g, "flamethrower")
+        m = spawn_at(g, 400, hp=10 ** 6)
+        m.speed = 0
+        if oiled:
+            m.oiled_until = 1000
+        run(g, 5)
+        return 10 ** 6 - m.hp
+    assert damage(True) > 4 * damage(False)
 
 
 def test_snapshot_has_everything_watchers_need():
@@ -629,3 +687,4 @@ def test_clearing_a_level_pays_its_bonus():
     gold = g.gold
     g.step(0.05)
     assert g.gold == gold + 100 and ["cleared", 1, 100] in g.events
+

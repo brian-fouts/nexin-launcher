@@ -22,6 +22,8 @@ export class Effects {
   private rocketGeo = new THREE.ConeGeometry(0.5, 2.2, 8).rotateZ(-Math.PI / 2);
   private puddles = new Map<number, THREE.Mesh>();
   private puddleMat = new THREE.MeshStandardMaterial({ color: "#0d0b0a", roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.85 });
+  private burningMat = new THREE.MeshStandardMaterial({ color: "#2a0e04", emissive: "#ff5a10", emissiveIntensity: 0.9, roughness: 0.4, transparent: true, opacity: 0.9 });
+  private puddleBorn = new Map<number, number>();
   private puddleGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
   private lines: Line[] = [];
   private beams = new Map<number, THREE.Mesh>();
@@ -81,9 +83,10 @@ export class Effects {
     }
   }
 
-  setPuddles(rows: PuddleRow[]) {
+  /** Oil slicks; burning ones glow and throw flames (returns the burning ones for the caller's particles). */
+  setPuddles(rows: PuddleRow[], now = performance.now() / 1000) {
     const seen = new Set<number>();
-    for (const [id, x, z, r, ttl] of rows) {
+    for (const [id, x, z, r, ttl, burning] of rows) {
       seen.add(id);
       let m = this.puddles.get(id);
       if (!m) {
@@ -93,7 +96,10 @@ export class Effects {
         this.puddles.set(id, m);
         this.group.add(m);
       }
-      const grow = Math.min(1, (8 - ttl) * 3);
+      if (!this.puddleBorn.has(id)) this.puddleBorn.set(id, now);
+      m.material = burning ? this.burningMat : this.puddleMat;
+      if (burning) this.burningMat.emissiveIntensity = 0.75 + 0.25 * Math.sin(now * 9);
+      const grow = Math.min(1, (now - this.puddleBorn.get(id)!) * 3);
       const fade = Math.min(1, ttl / 1.2);
       m.scale.set(r * grow * (0.9 + 0.1 * Math.sin(id)), 1, r * grow);
       m.visible = fade > 0.02;
@@ -103,6 +109,7 @@ export class Effects {
       if (!seen.has(id)) {
         this.group.remove(m);
         this.puddles.delete(id);
+        this.puddleBorn.delete(id);
       }
     }
   }

@@ -397,6 +397,12 @@ export class World {
         if (from) this.effects.lightning([from, ...pts]);
         break;
       }
+      case "blaze": { // an oil slick catches fire
+        const row = snap.puddles.find((p) => p[0] === ev[1]);
+        if (row) this.fx.glow.emit({ x: row[1], y: this.scenery.heightAt(row[1], row[2]) + 1, z: row[2], vy: 10, life: 0.8,
+          size: 4, endSize: 1, color: "#ffe27a", endColor: "#ff2a08", spread: row[3] * 0.6, count: 40 });
+        break;
+      }
       case "boom":
         this.effects.blast(ev[1] as number, ev[2] as number, ev[3] as number);
         break;
@@ -662,6 +668,22 @@ export class World {
     // Projectiles, puddles, beams.
     this.effects.setProjectiles(blendRows<ProjectileRow>(a.projectiles, b.projectiles, alpha, 2, 3), dt);
     this.effects.setPuddles(b.puddles);
+    for (const [, x, z, r, , burning] of b.puddles) { // burning oil slicks: flames all over
+      if (!burning) continue;
+      const n = Math.random() < dt * r * r * 0.25 ? Math.ceil(dt * r * r * 0.25) : 0;
+      for (let i = 0; i < Math.min(n, 12); i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * r * 0.9;
+        const px = x + Math.cos(a) * d;
+        const pz = z + Math.sin(a) * d;
+        this.fx.glow.emit({ x: px, y: this.scenery.heightAt(px, pz) + 0.6, z: pz, vy: 7 + Math.random() * 5, life: 0.7,
+          size: 2.6, endSize: 0.6, color: "#ffd15a", endColor: "#ff3a0a", spread: 0.8 });
+      }
+      if (Math.random() < dt * 4) {
+        this.fx.smoke.emit({ x: x + (Math.random() - 0.5) * r, y: this.scenery.heightAt(x, z) + 4, z: z + (Math.random() - 0.5) * r,
+          vy: 5, life: 1.6, size: 3, endSize: 9, color: "#3b3532", alpha: 0.35 });
+      }
+    }
     this.effects.setBeams(laserBeams, t);
 
     // Character.
