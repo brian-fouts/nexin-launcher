@@ -13,6 +13,10 @@ configMapGenerator:
       - GAME_FRONTEND_URL=https://towerdefense.loki-console.com
       - CONTROL_URL=http://tower-defense-backend.towerdefense:8010/internal/
       - SERVER_NAME=Tower Defense
+      - POSTGRES_HOST=db.matchmaker.svc.cluster.local
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=towerdefense
+      - POSTGRES_USER=towerdefense
 images:
   - name: tower-defense-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-backend

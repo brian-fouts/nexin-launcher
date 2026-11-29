@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Apply everything in infra/k8s to the cluster, plus the Secrets (never in git):
-#   infra/secrets/matchmaker.env  DJANGO_SECRET_KEY, POSTGRES_PASSWORD, CHECKERS_DB_PASSWORD   (generated if missing)
+#   infra/secrets/matchmaker.env  DJANGO_SECRET_KEY, POSTGRES_PASSWORD, CHECKERS_DB_PASSWORD, TOWERDEFENSE_DB_PASSWORD
+#                                 (generated if missing)
 #   infra/secrets/checkers.env    DJANGO_SECRET_KEY (generated if missing), MATCHMAKING_APP_ID, MATCHMAKING_SECRET
 #   infra/secrets/towerdefense.env MATCHMAKING_APP_ID + MATCHMAKING_SECRET (generated if missing; the matching App is
 #                                 created in the matchmaker by `manage.py ensure_game_app`, spec D7)
@@ -40,8 +41,32 @@ render_secrets() { # needs MM_ENV CK_ENV TD_ENV ECR_ID ECR_KEY
   secret_yaml checkers game-backend-secret "DJANGO_SECRET_KEY=$(env_get "$CK_ENV" DJANGO_SECRET_KEY)" "POSTGRES_PASSWORD=$ck" \
     "MATCHMAKING_APP_ID=$(env_get "$CK_ENV" MATCHMAKING_APP_ID)" "MATCHMAKING_SECRET=$(env_get "$CK_ENV" MATCHMAKING_SECRET)"
   secret_yaml towerdefense tower-defense-backend-secret "DJANGO_SECRET_KEY=$(env_get "$TD_ENV" DJANGO_SECRET_KEY)" \
+    "POSTGRES_PASSWORD=$(env_get "$MM_ENV" TOWERDEFENSE_DB_PASSWORD)" \
     "MATCHMAKING_APP_ID=$(env_get "$TD_ENV" MATCHMAKING_APP_ID)" "MATCHMAKING_SECRET=$(env_get "$TD_ENV" MATCHMAKING_SECRET)"
   secret_yaml ecr-refresh aws-ecr-credentials "AWS_ACCESS_KEY_ID=$ECR_ID" "AWS_SECRET_ACCESS_KEY=$ECR_KEY"
+}
+
+# Tower Defense play analytics (tower-defense-backend/tower/models.py): its own user + database on the cluster's
+# Postgres. Idempotent, runs on every apply (a db-init script would only run on an empty data directory, and
+# changing it restarts Postgres). The password goes over stdin, never argv.
+td_db_sql() { # password
+  cat <<SQL
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'towerdefense') THEN
+    CREATE ROLE towerdefense LOGIN PASSWORD '$1';
+  ELSE
+    ALTER ROLE towerdefense PASSWORD '$1';
+  END IF;
+END \$\$;
+SELECT 'CREATE DATABASE towerdefense OWNER towerdefense'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'towerdefense')\\gexec
+REVOKE ALL ON DATABASE towerdefense FROM PUBLIC;
+SQL
+}
+ensure_td_db() { # user ip
+  td_db_sql "$(env_get "$MM_ENV" TOWERDEFENSE_DB_PASSWORD)" |
+    ssh_node "$1" "$2" sudo k3s kubectl -n matchmaker exec -i deploy/db -- \
+      sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > /dev/null
 }
 
 game_app_json() { # env-file name -> {"app_id", "secret", "name"} on stdout
@@ -51,7 +76,7 @@ game_app_json() { # env-file name -> {"app_id", "secret", "name"} on stdout
 
 main() {
   MM_ENV="$SECRETS_DIR/matchmaker.env"; CK_ENV="$SECRETS_DIR/checkers.env"
-  ensure_env "$MM_ENV" DJANGO_SECRET_KEY POSTGRES_PASSWORD CHECKERS_DB_PASSWORD
+  ensure_env "$MM_ENV" DJANGO_SECRET_KEY POSTGRES_PASSWORD CHECKERS_DB_PASSWORD TOWERDEFENSE_DB_PASSWORD
   ensure_env "$CK_ENV" DJANGO_SECRET_KEY
   TD_ENV="$SECRETS_DIR/towerdefense.env"
   ensure_env "$TD_ENV" DJANGO_SECRET_KEY MATCHMAKING_SECRET
@@ -65,8 +90,14 @@ main() {
   # Namespaces first so the Secrets have somewhere to go, then everything.
   { kubectl kustomize "$K8S_DIR" | ruby -ryaml -e 'YAML.load_stream(STDIN.read).each { |d| puts d.to_yaml if d["kind"] == "Namespace" }'; } |
     ssh_node "$user" "$ip" sudo k3s kubectl apply $dry -f - > /dev/null
+  # The analytics database must exist before tower-defense-backend's migrate step (an existing cluster has Postgres).
+  if [[ -z "$dry" ]] && ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker get deploy/db > /dev/null 2>&1; then
+    ensure_td_db "$user" "$ip"
+  fi
   { render_secrets; kubectl kustomize "$K8S_DIR"; } | ssh_node "$user" "$ip" sudo k3s kubectl apply $dry -f -
   [[ -n "$dry" ]] && return 0
+  ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker rollout status deploy/db --timeout=180s > /dev/null
+  ensure_td_db "$user" "$ip"  # a new cluster: Postgres only exists now (the migrate step retries until then)
   # Game credentials (D7): make sure the matchmaker knows each provisioned game. Secret goes over stdin, not argv.
   ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker rollout status deploy/matchmaker-backend --timeout=180s > /dev/null
   local env name

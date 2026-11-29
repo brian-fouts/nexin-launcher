@@ -24,5 +24,5 @@ trap cleanup EXIT
 docker network create "$net" > /dev/null
 docker run -d --name "$db" --network "$net" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin postgres:17-alpine > /dev/null
 until docker exec "$db" pg_isready -U nexin -q 2> /dev/null; do sleep 1; done
-docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -v "$ROOT/sdk/python:/sdk:ro" -e PYTHONPATH=/sdk -e POSTGRES_HOST="$db" -e PYTHONDONTWRITEBYTECODE=1 \
+docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -v "$ROOT/sdk/python:/sdk:ro" -e PYTHONPATH=/sdk -e POSTGRES_HOST="$db" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin -e PYTHONDONTWRITEBYTECODE=1 \
   -e DJANGO_SECRET_KEY=test-only-secret-key-0123456789abcdef0123 --entrypoint python "$image" -m pytest -p no:cacheprovider -q "$@"

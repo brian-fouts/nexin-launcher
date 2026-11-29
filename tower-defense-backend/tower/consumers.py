@@ -24,7 +24,7 @@ from channels.layers import get_channel_layer
 
 from nexin_game import MatchmakerError, SeatError
 
-from . import nexin
+from . import analytics, nexin
 from .sim import CommandError
 
 log = logging.getLogger(__name__)
@@ -69,6 +69,8 @@ async def run_session(sid: str) -> None:
                 text = json.dumps(game.snapshot(_spectators(session)), separators=(",", ":"))
                 await layer.group_send(_group(sid), {"type": "snap.text", "text": text})
             if over:
+                if session.roster:  # analytics (best effort, never blocks the game): tower/analytics.py
+                    await _offthread(analytics.save_play, game, sid, session.roster[0])
                 await _offthread(gs.complete, sid, game.result)
                 return
             next_tick += dt

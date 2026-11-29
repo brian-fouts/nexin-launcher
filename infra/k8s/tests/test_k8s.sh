@@ -83,7 +83,7 @@ check "ensure_env: generates 40-char values" 40 "${#first}"
 ensure_env "$f" A B C
 check "ensure_env: keeps existing values" "$first" "$(env_get "$f" A)"
 check "ensure_env: file is private" 600 "$(stat -f %Lp "$f")"
-MM_ENV="$T/mm.env"; CK_ENV="$T/ck.env"; printf 'DJANGO_SECRET_KEY=d1\nPOSTGRES_PASSWORD=p1\nCHECKERS_DB_PASSWORD=c1\n' > "$MM_ENV"
+MM_ENV="$T/mm.env"; CK_ENV="$T/ck.env"; printf 'DJANGO_SECRET_KEY=d1\nPOSTGRES_PASSWORD=p1\nCHECKERS_DB_PASSWORD=c1\nTOWERDEFENSE_DB_PASSWORD=t1\n' > "$MM_ENV"
 printf 'DJANGO_SECRET_KEY=d2\nMATCHMAKING_APP_ID=app\nMATCHMAKING_SECRET=s=x\n' > "$CK_ENV"; ECR_ID=AKIA; ECR_KEY=k
 TD_ENV="$T/td.env"; printf 'DJANGO_SECRET_KEY=d3\nMATCHMAKING_APP_ID=td-app\nMATCHMAKING_SECRET=td-secret\n' > "$TD_ENV"
 render_secrets > "$T/sec.yaml"
@@ -95,6 +95,19 @@ check "secrets: tower defense credentials" "td-app td-secret" "$(dec tower-defen
 check "game_app_json: id, secret, name for ensure_game_app" '{"app_id":"td-app","secret":"td-secret","name":"Tower Defense"}' "$(game_app_json "$TD_ENV" "Tower Defense" | jq -c .)"
 check "secrets: names and namespaces" "matchmaker/db-secret matchmaker/matchmaker-backend-secret checkers/game-backend-secret towerdefense/tower-defense-backend-secret ecr-refresh/aws-ecr-credentials" \
   "$(jq -r '[.[] | "\(.metadata.namespace)/\(.metadata.name)"] | join(" ")' "$T/sec.json")"
+check "tower defense: analytics DB password shared with Postgres' towerdefense user" "t1 t1" \
+  "$(env_get "$MM_ENV" TOWERDEFENSE_DB_PASSWORD) $(dec tower-defense-backend-secret POSTGRES_PASSWORD)"
+check "tower defense: migrate runs before the server" "migrate" \
+  "$(q "$PODS | select(.name == \"tower-defense-backend\") | [.spec.initContainers[].name] | join(\" \")")"
+check "tower defense: talks to the cluster Postgres as its own user" "db.matchmaker.svc.cluster.local towerdefense towerdefense" \
+  "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("tower-defense-backend-config"))) | .data | "\(.POSTGRES_HOST) \(.POSTGRES_DB) \(.POSTGRES_USER)"')"
+sql=$(td_db_sql pw1)
+has() { if [[ "$3" == *"$2"* ]]; then echo "ok   $1"; else echo "FAIL $1: [$2] not in output"; fails=$((fails+1)); fi; }
+has "analytics DB: user created only if missing" "IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'towerdefense')" "$sql"
+has "analytics DB: database created only if missing" "WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'towerdefense')" "$sql"
+has "analytics DB: password set from the secrets file" "PASSWORD 'pw1'" "$sql"
+grep -q "td_db_sql \"\$(env_get" "$K/apply.sh" && ! grep -q "psql.*TOWERDEFENSE_DB_PASSWORD" "$K/apply.sh"
+check "analytics DB: password goes over stdin, never in a command line" 0 $?
 bash -n "$K/apply.sh"; check "apply.sh syntax" 0 $?
 
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

@@ -194,6 +194,8 @@ class Game:
         self.result: str | None = None
         # For the game-over summary (what to do better next time).
         self.stats = {"damage": 0.0, "goldEarned": 0, "monsters": {}, "towers": {}, "waves": {}}
+        # How the player played (owner: production analytics to balance for real play styles; tower/models.py Play).
+        self.playlog: list[dict] = []
         self.monsters: dict[int, Monster] = {}
         self.towers: dict[int, Tower] = {}
         self.projectiles: dict[int, Projectile] = {}
@@ -449,11 +451,15 @@ class Game:
             raise CommandError(err)
         return self._build(ttype, x, z)
 
+    def _note(self, do: str, **fields) -> None:
+        self.playlog.append({"do": do, "level": self.level, "phase": self.phase, "t": round(self.t, 1), **fields})
+
     def _build(self, ttype: str, x: float, z: float) -> Tower:
         cost = self.tower_cfg(ttype)["cost"]
         self.gold -= cost
         t = Tower(self._id(), ttype, round(x, 2), round(z, 2), spent=cost)
         self.towers[t.id] = t
+        self._note("build", tower=ttype, id=t.id, x=t.x, z=t.z, gold=self.gold)
         st = self.stats["towers"].setdefault(ttype, _tower_stats())
         st["built"] += 1
         st["gold"] += cost
@@ -473,6 +479,7 @@ class Game:
         self.gold -= cost
         t.level += 1
         t.spent += cost
+        self._note("upgrade", tower=t.type, id=t.id, to=t.level, gold=self.gold)
         st = self.stats["towers"].setdefault(t.type, _tower_stats())
         st["gold"] += cost
         st["bestLevel"] = max(st["bestLevel"], t.level)
@@ -486,6 +493,7 @@ class Game:
             raise CommandError("That tower is gone.")
         value = self.sell_value(t)
         self.gold += value
+        self._note("sell", tower=t.type, id=t.id, levelOf=t.level, gold=self.gold)
         self.events.append(["sold", t.id, t.x, t.z, value])
         return value
 
@@ -508,6 +516,8 @@ class Game:
         self.queue.reverse()  # pop() from the end = first entry first
         self.spawn_interval = float(conf.get("spawnInterval", 0.5))  # the swarm comes at 10 a second
         self.spawn_timer = 0.0
+        self._note("wave", gold=self.gold, lives=self.lives,
+                   towers=[[t.type, t.level, t.x, t.z] for t in self.towers.values()])
         self.phase = "wave"
         self.events.append(["wave", self.level, conf.get("title"), conf.get("hint")])
 
@@ -637,6 +647,7 @@ class Game:
         if self.phase == "wave" and not self.queue and not self.monsters and not self.endless:
             bonus = int(self.level_config(self.level).get("clearBonus", 0))  # survival payout (owner: 100 x level)
             self.gold += bonus
+            self._note("cleared", lives=self.lives, leaks=self.stats["waves"].get(str(self.level), {}))
             self.level += 1
             self.phase = "countdown"
             self.countdown = float(self.rules["betweenWaves"])
@@ -724,6 +735,7 @@ class Game:
         self.paused_by_player = False
         wave = "the endless wave" if self.endless else f"wave {self.level}"
         self.result = f"{self.player_name} gave up at {wave}"
+        self._note("over", result=f"gave up at {wave}", conceded=True, lives=self.lives)  # no names in analytics
         self.events.append(["over", self.result])
 
     def _game_over(self):
@@ -731,6 +743,8 @@ class Game:
         self.phase = "over"
         wave = "the endless wave" if self.endless else f"wave {self.level}"
         self.result = f"{self.player_name} reached {wave}"
+        self._note("over", result=f"reached {wave}", conceded=False, lives=0,
+                   leaks=self.stats["waves"].get(str(self.level), {}))
         self.events.append(["over", self.result])
 
     def _effects(self, dt):
