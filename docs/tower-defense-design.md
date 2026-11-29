@@ -1,0 +1,135 @@
+# Tower Defense: design
+
+> Status: **design answered by the owner (2026-11-29).** Not built yet.
+
+## Today (as built)
+
+- Single player plus up to 10 read-only watchers, through the matchmaker v2 launcher.
+- The simulation (enemies, projectiles, waves) runs in the player's browser. The backend serves the map and keeps
+  session state (wave, towers, gold) for watchers. Watchers don't see enemies.
+- Game over: "<name> reached wave N", then Play again.
+
+## Owner answers
+
+### Core loop (2026-11-28)
+
+- Monsters try to reach **your castle**.
+- Monsters walk a **pre-programmed path**. The only collision detection they need is against each other.
+  On contact they **overtake**: slide around each other (staying within the path width) and keep walking.
+- Towers **cannot be placed on the path**, on the **castle**, on **trees**, or on any other **permanent fixture**
+  (rocks, water, if the map has them), and towers **may not overlap** each other.
+- Neither monsters nor towers can attack the player.
+- The **castle sits at the end of the path** and **looks more busted up as lives drop** (e.g. damage stages at
+  75% / 50% / 25% lives: cracks, fallen battlements, smoke and fire; watchers see the same).
+- The path to the castle stays about the same as today's path between the trees
+  (`enemyPath` in `tower-defense-backend/tower/data/map_definition.yaml`).
+
+### The player (2026-11-28)
+
+- The player is a **character that walks around the map**.
+- The character **can't interact with monsters** (no attacking, no blocking); it only walks and builds.
+- Look and speed: owner said "pick something, easy to change". Default: a simple low-poly figure in a bright player
+  color with the player's name above it; speed **1.5× the monster speed**, so it can outrun a wave to reach a spot.
+  Both live in the config file (speed, radius, color, model).
+- To place a tower, the player walks **close to the spot** and places it there.
+- The player can **walk anywhere**: nothing blocks the character, including the path and the monsters.
+- Controls: **WASD** moves the character; **right click** opens a context menu to place a tower; **left click**
+  selects a tower or a unit.
+- Camera: **arrow keys** move it (separately from the character). For now the **whole map fits on screen**, so the
+  camera rarely needs to move.
+- Selecting a **monster** shows its **health** and its **gold value**.
+- Selecting a **tower** shows its **upgrade level**, an **Upgrade** button (with its cost; hidden at max level, if a
+  max is configured) and a **Sell** button showing the gold you get back.
+- **Placing** needs the character at the spot: the player's bounding circle must **touch or lie inside** the new
+  tower's bounding circle (distance between centers ≤ player radius + tower radius); **upgrading (and selling) works from anywhere** on the map.
+
+### Losing (2026-11-29)
+
+- A monster that reaches the castle **disappears** and the player **loses a life**.
+- At **0 lives** the game is lost.
+- **No win condition: arcade style.** Waves keep getting harder until it's impossible; the score is the wave reached
+  ("<name> reached wave N", as today).
+- The player starts with **20 lives**. (Later idea, not now: extra lives at some level.)
+- Every monster costs **1 life** (for now).
+- Towers **can be upgraded**; each upgrade costs **exponentially more gold**. Owner: "make something reasonable",
+  but it must be **configurable per tower and per level** (and monsters per level). Default chosen (modeled on common
+  tower defense games, e.g. Kingdom Rush's 3–4 levels at roughly ×1.5 per step):
+  - Levels start at 1 (as built); **no maximum level** for now (owner). A max per tower can be set in the config.
+  - Upgrade to level L costs **build cost × 1.5^(L − 1)**, rounded to 5 gold. Machine gun: 150, 225, 340, 505, …
+  - Each level: **+30% damage, +5% range**; fire rate unchanged.
+  - All of it lives in one config file (tower → list of levels with cost, damage, range, fire interval;
+    monster → health and gold per level), so any number can be changed without code.
+- Towers can be **sold for 50%** of the gold spent on them (build + upgrades), rounded down. Configurable.
+- **Today's tower effects stay** (owner): flamethrower 3 s on / 2 s off, slime corrosion + 50% slow, oil puddles
+  (oil-saturated monsters), cannon and rocket blast areas, laser beam.
+- **New towers: all five approved (owner), plus oil + fire ignite.** Default prices (configurable): Ice 400,
+  Plague 700, Tesla 800, Marker 900, Beacon 1200. Sources (from common tower defense mechanics: Kingdom Rush,
+  Infinitode 2, Element TD 2, Path of Exile's Blight):
+  | Tower | Effect | Combo |
+  |---|---|---|
+  | Ice | Chills (slow) on hit; repeated hits freeze the monster solid for ~1 s. Freezes don't stack. | Frozen monsters take extra cannon/rocket damage (shatter). |
+  | Plague | Toxin damage over time that **spreads** to monsters within a short radius; the spread copy is weaker. | Dense waves (late levels) let it chain far. |
+  | Tesla | Lightning **chains** from monster to monster, ~15% less damage per jump, up to N jumps. | Oil-soaked monsters conduct: extra jumps. |
+  | Beacon (support) | Doesn't attack: towers in its radius get +damage / +range. | Rewards clustering towers. |
+  | Marker | Marks monsters in range: they take +X% damage from everything. | Helps against late-game health. |
+  Also suggested: **oil + fire ignites** (flamethrower on an oil-soaked monster sets it burning), if not already so.
+
+### Levels (2026-11-29)
+
+- A **level is a single wave** of monsters.
+- The next wave starts **10 seconds after the previous wave ends** (every monster killed or at the castle),
+  with a **countdown** on screen.
+- **Wave 1 starts 30 seconds** after the game starts (same countdown), so the player can place a first tower.
+- Monsters per wave: **10 for waves 1–5**, then **doubling every 5 waves** (compounding): waves 6–10 have 20,
+  11–15 have 40, 16–20 have 80, … Wave N has `10 × 2^floor((N − 1) / 5)`.
+- Monster health grows **10% per level, compounding**: level N health = base × `1.1^(N − 1)`.
+- Base (level 1) health: enough to **survive 2 hits from the machine gun** (4 per hit): **12 health**, so the
+  3rd hit kills it.
+- **One monster kind** for now, getting harder every level.
+- **Every level has a monster configuration**: an **array of monster entries**, each a **monster id** plus a
+  **modification config** (e.g. `{"monster": "grunt", "mods": {"health": 1.21, "speed": 1.0, "gold": 14}}`).
+  The wave size, health and gold rules above are the default that generates these entries for **levels 1–60**.
+- **After level 60: one wave that never ends.** It starts with what the formulas give level 60. Whenever a monster
+  **dies**, a new one spawns **immediately** with **twice the health of the one that died** (only health doubles;
+  a monster that reaches the castle is not replaced).
+- Spawn pace: **about 2 monsters per second** by default (configurable per level). So at most ~2 × (seconds to walk
+  the path) monsters are alive at once, whatever the wave size; wave 60's 20480 take ~2.8 h to enter.
+- Gold per kill **stops increasing at level 60**: it stays at level 60's value, `10 + 2 × 59` = **128 gold**.
+- What the formulas give (monsters per wave / health): wave 1: 10 / 12, wave 20: 80 / 73, wave 30: 320 / 190,
+  wave 40: 1280 / 494, wave 50: 5120 / 1281, **wave 60: 20480 / 3322**.
+- Monster **speed is the same on every level** (today's speed), but configurable per level in the same config file.
+- The player **can pause**. If the player **disconnects, the game pauses** until they come back (Resume in the
+  launcher). Watchers see "Paused". The matchmaker's 15-minute no-player grace still ends an abandoned session.
+
+### Gold (2026-11-29)
+
+- The player gets gold when a monster dies: **10 gold per monster at level 1**, **+20% each level** after that.
+  Flat, not compounding: +2 gold per level (10, 12, 14, 16, …), so level N gives `10 + 2 × (N − 1)`.
+- The player starts with **100 gold**: enough for **one weak tower**. (First said 1000; changed to 100 so it fits
+  today's tower prices.)
+- Today's tower types and prices stay: **machine gun 100; laser 200; flamethrower 300** (laser and flamethrower were 100); cannon 300; rocket 500;
+  **slime 500; oil 1000** (changed from today's 600 / 700 in `tower-defense-frontend/src/towerTypes.ts`).
+
+### Watchers (2026-11-29)
+
+- Watchers see **everything of consequence exactly as it happens** for the player: the character's position, every
+  tower (where, which level), every monster's position, every bullet / laser / area effect, lives, gold, wave and
+  countdown. The core game mechanics must match exactly.
+- Watchers do **not** see the player's menus or clicks (context menu, buy/upgrade/select panels).
+- Each watcher has **their own camera** (arrow keys).
+- Consequence (technical): the game state must have **one source of truth** that both the player and watchers are
+  shown from; today's browser-only simulation can't meet this.
+- **Decision (owner): the server is the authority** and shares state. The backend runs the simulation (fixed tick,
+  ~20 Hz); the player's browser sends only inputs (WASD, place, upgrade, sell); player and watchers render the state
+  the server sends. The player's own character is predicted locally and corrected to the server's position.
+
+### Screen (HUD) (2026-11-29)
+
+- Lives, gold, wave number, countdown to the next wave, size of the next wave.
+- **Pause** button (player only).
+- **Who is spectating** (watcher names).
+- **Time survived** in minutes, counting only time the game was running (not paused, not disconnected).
+
+## Open questions
+
+None. All answered 2026-11-29. Next: a build plan (server-side simulation, config file, new towers, watcher view).
