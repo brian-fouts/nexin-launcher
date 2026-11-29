@@ -48,8 +48,9 @@ export const RECIPES: Record<string, Layer[]> = {
     { clips: ["weld"], gain: 0.3, rate: [1.0, 1.2] },
   ],
   die: [
-    { clips: ["thud1", "thud2"], gain: 0.45, rate: [0.9, 1.15] },
-    { clips: ["slime1"], gain: 0.35, rate: [0.7, 1.0] },
+    // a last gasp: a dying groan or an exhale, over a soft body thud
+    { clips: ["groan1", "groan2", "sigh"], gain: 0.5, rate: [0.85, 1.15] },
+    { clips: ["thud2"], gain: 0.25, rate: [0.9, 1.1], lowpass: 1500 },
   ],
   build: [
     { clips: ["wrench"], gain: 0.5, rate: [0.95, 1.05] },
@@ -59,14 +60,20 @@ export const RECIPES: Record<string, Layer[]> = {
   blaze: [{ clips: ["whoomp"], gain: 0.8, rate: [0.85, 1.0] }],
   scream: [{ clips: ["scream"], gain: 1.0, rate: [0.9, 1.3] }],
   tick: [{ clips: ["tick"], gain: 0.7, rate: [1, 1] }],
-  trumpet: [{ clips: ["bugle"], gain: 0.8, rate: [1, 1] }],
+  trumpet: [
+    // a wave starts: one deep gong strike (owner: the bugle call was too busy), with a lower copy for weight
+    { clips: ["gong"], gain: 0.75, rate: [0.85, 0.85] },
+    { clips: ["gong"], gain: 0.35, rate: [0.6, 0.6], lowpass: 700 },
+  ],
 };
 
 /** Continuous sounds while towers fire: layers that loop, faded by how many towers are at it. */
 export const LOOPS: Record<"laser" | "flame", Layer[]> = {
   laser: [
-    { clips: ["hum"], gain: 0.5, rate: [1.3, 1.3] },
-    { clips: ["beam"], gain: 0.35, rate: [1, 1] },
+    // sci-fi energy beams over a deep spaceship drone (no electrical buzz)
+    { clips: ["beam"], gain: 0.45, rate: [1, 1] },
+    { clips: ["beam2"], gain: 0.3, rate: [0.8, 0.8] },
+    { clips: ["drone"], gain: 0.4, rate: [1, 1] },
   ],
   flame: [
     { clips: ["roar"], gain: 0.6, rate: [0.8, 0.8] },

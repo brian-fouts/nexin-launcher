@@ -208,6 +208,9 @@ doubling every 5 levels) stay.
   src/audio/recipes.ts layers them per sound with random pitch and filters: e.g. the cannon is a shotgun at 0.6x
   speed over a low boom, the rocket a slowed whoosh over a blowtorch, the scream the classic movie scream.
   Lasers hum and flamethrowers roar with looping clips. (Replaces the C-major synth.)
+  Monsters die with a last gasp (a dying groan or an exhale over a soft thud, not a squelch); the laser loop is
+  sci-fi energy beams over a deep spaceship drone (the transformer hum sounded like buzzing). A wave starts with
+  one deep gong strike (the bugle call was too busy).
 - **Upgrades look upgraded:** towers grow 6% per level (max +60%) and every level adds a piece: 2 glow ring,
   3 studded base, 4 pillars with glowing caps, 5 gold crown + energy ring, 6 orbiting crystals, 7 iron base + glowing
   seams, 8 tall pillars, 9 halo + light beam (render/tiers.ts).

@@ -72,6 +72,17 @@ describe("recorded sounds", () => {
     expect(soundLength(v)).toBeGreaterThan(1.5); // a slowed clip lasts longer
   });
 
+  it("monsters die with a gasp, not water; the laser sounds sci-fi, not like a buzzing transformer (owner)", async () => {
+    const { RECIPES, LOOPS } = await import("./recipes");
+    const die = RECIPES.die.flatMap((l) => l.clips);
+    expect(die).toEqual(expect.arrayContaining(["groan1", "groan2", "sigh"]));
+    for (const c of die) expect(c).not.toMatch(/slime|splash|bubbles/);
+    const laser = LOOPS.laser.flatMap((l) => l.clips);
+    expect(laser).toContain("beam");
+    expect(laser).not.toContain("hum");
+    expect(new Set(RECIPES.trumpet.flatMap((l) => l.clips))).toEqual(new Set(["gong"])); // one note, not a bugle call
+  });
+
   it("nothing is synthesized any more (owner: real sounds, not 8-bit)", async () => {
     const src = (await import("./sound.ts?raw")).default as string;
     expect(src).not.toMatch(/createOscillator|this\.osc\(/);
