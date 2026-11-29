@@ -478,3 +478,6 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   oil 2/4 slicks, fortified (non-glowing) upgrade look for fire/poison/bullet towers, walking legs, tesla buff, laser
   beam width by level + pierce falloff 0.75, projectiles scale with level, ice whoosh, glass-shatter sound + mist,
   summary fits without scrolling (no map zoom behind it). Calibration bot now focuses upgrades; calibrated to wave 25 (wave 26 grunts 3.2x, runners 9x, brutes 3.7x the old health).
+- 2026-11-29: Tower Defense sounds are now CC0 recordings (owner: no synthesized sounds): clips in
+  tower-defense-frontend/public/sfx (cut by tools/sfx/cut.py from BigSoundBank + OpenGameArt CC0 packs; raw downloads
+  not in git), layered/pitched/filtered per src/audio/recipes.ts. Quit button added.

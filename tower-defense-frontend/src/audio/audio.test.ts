@@ -47,19 +47,33 @@ describe("sounds", () => {
   });
 });
 
-describe("key", () => {
-  it("every pitched sound is a C-major note (they harmonize)", async () => {
-    const { note, inCMajor, randomNote } = await import("./limits");
-    expect(note("A4")).toBeCloseTo(440);
-    expect(note("C4")).toBeCloseTo(261.63, 1);
-    expect(() => note("F#3")).toThrow();
-    for (let i = 0; i < 50; i++) expect(inCMajor(randomNote(4, 6))).toBe(true);
-    // No raw frequencies left in the synth's oscillators: they all go through note()/randomNote().
-    const src = (await import("./sound.ts?raw")).default as string;
-    const oscCalls = [...src.matchAll(/this\.osc\([^,]+,\s*"\w+",\s*([^,]+),\s*([^,]+),/g)];
-    expect(oscCalls.length).toBeGreaterThan(15);
-    for (const [, f0, f1] of oscCalls) {
-      for (const f of [f0, f1]) expect(f.trim()).toMatch(/^(note\("[A-G]-?\d"\)|f0( \/ 2)?|f)$/);
+describe("recorded sounds", () => {
+  it("every sound the game plays is made of recorded clips that exist, with sane pitch and gain", async () => {
+    const { RECIPES, LOOPS, CLIP_LENGTHS, voicesFor, soundLength } = await import("./recipes");
+    const { SOUND_LIMITS } = await import("./limits");
+    const files = Object.keys(import.meta.glob("../../public/sfx/*.mp3")).map((f) => f.split("/").pop()!.replace(".mp3", ""));
+    for (const kind of Object.keys(SOUND_LIMITS)) expect(RECIPES[kind], kind).toBeTruthy();
+    const used = new Set<string>();
+    for (const layers of [...Object.values(RECIPES), ...Object.values(LOOPS)]) {
+      for (const l of layers) {
+        expect(l.rate[0]).toBeGreaterThan(0.2);
+        expect(l.rate[1]).toBeGreaterThanOrEqual(l.rate[0]);
+        expect(l.gain).toBeGreaterThan(0);
+        for (const c of l.clips) used.add(c);
+      }
     }
+    for (const c of used) {
+      expect(files, c).toContain(c);
+      expect(CLIP_LENGTHS[c], c).toBeGreaterThan(0);
+    }
+    const v = voicesFor("cannon", () => 0);
+    expect(v.map((x) => x.clip)).toEqual(["cannon1", "lowboom1"]);
+    expect(v[0].rate).toBeCloseTo(0.55); // pitched down: a shotgun becomes a cannon
+    expect(soundLength(v)).toBeGreaterThan(1.5); // a slowed clip lasts longer
+  });
+
+  it("nothing is synthesized any more (owner: real sounds, not 8-bit)", async () => {
+    const src = (await import("./sound.ts?raw")).default as string;
+    expect(src).not.toMatch(/createOscillator|this\.osc\(/);
   });
 });

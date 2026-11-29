@@ -1,0 +1,94 @@
+// What each game sound is made of: recorded CC0 clips (public/sfx, cut by tools/sfx/cut.py), layered, pitched and
+// filtered (owner: real sounds, not synthesized; layers and filters on top are welcome).
+import CLIPS from "../../public/sfx/clips.json";
+
+export type Layer = {
+  clips: string[]; // one is picked at random each time
+  gain: number;
+  rate: [number, number]; // playback rate range: < 1 lower and slower, > 1 higher and faster
+  delay?: number; // seconds after the first layer
+  lowpass?: number; // Hz
+  highpass?: number; // Hz
+};
+
+export const CLIP_LENGTHS: Record<string, number> = CLIPS;
+
+export const RECIPES: Record<string, Layer[]> = {
+  gun: [{ clips: ["gun1", "gun2", "gun3"], gain: 0.55, rate: [0.92, 1.08] }],
+  cannon: [
+    { clips: ["cannon1", "cannon2"], gain: 0.8, rate: [0.55, 0.65], lowpass: 2600 }, // a shotgun, pitched way down
+    { clips: ["lowboom1"], gain: 0.9, rate: [0.9, 1.1] },
+  ],
+  boom: [
+    { clips: ["boom1", "boom2", "boom3"], gain: 0.8, rate: [0.85, 1.1] },
+    { clips: ["lowboom2"], gain: 0.7, rate: [0.9, 1.1] },
+  ],
+  rocket: [
+    { clips: ["whoosh2"], gain: 0.6, rate: [0.6, 0.75] },
+    { clips: ["torch"], gain: 0.5, rate: [0.8, 1.0], highpass: 300 }, // the motor
+  ],
+  ice: [{ clips: ["whoosh1", "whoosh3"], gain: 0.5, rate: [0.85, 1.1] }],
+  frost: [{ clips: ["ice1", "ice2"], gain: 0.55, rate: [0.9, 1.1] }],
+  shatter: [
+    { clips: ["glass"], gain: 0.7, rate: [0.85, 1.05] },
+    { clips: ["ice2"], gain: 0.5, rate: [0.8, 1.0] },
+    { clips: ["lowboom1"], gain: 0.6, rate: [1.0, 1.2] },
+  ],
+  slime: [{ clips: ["slime1", "slime2"], gain: 0.55, rate: [0.8, 1.1] }],
+  plague: [
+    { clips: ["bubbles"], gain: 0.45, rate: [0.7, 0.9] },
+    { clips: ["slime2"], gain: 0.3, rate: [0.6, 0.8] },
+  ],
+  oil: [
+    { clips: ["splash1", "splash2"], gain: 0.55, rate: [0.55, 0.7], lowpass: 3000 }, // thick and heavy
+    { clips: ["slime1"], gain: 0.4, rate: [0.5, 0.6] },
+  ],
+  zap: [
+    { clips: ["zap1", "zap2"], gain: 0.55, rate: [0.9, 1.15] },
+    { clips: ["weld"], gain: 0.3, rate: [1.0, 1.2] },
+  ],
+  die: [
+    { clips: ["thud1", "thud2"], gain: 0.45, rate: [0.9, 1.15] },
+    { clips: ["slime1"], gain: 0.35, rate: [0.7, 1.0] },
+  ],
+  build: [
+    { clips: ["wrench"], gain: 0.5, rate: [0.95, 1.05] },
+    { clips: ["ratchet"], gain: 0.35, rate: [0.9, 1.1], delay: 0.15 },
+    { clips: ["anvil"], gain: 0.4, rate: [0.7, 0.8], delay: 0.6 },
+  ],
+  blaze: [{ clips: ["whoomp"], gain: 0.8, rate: [0.85, 1.0] }],
+  scream: [{ clips: ["scream"], gain: 1.0, rate: [0.9, 1.3] }],
+  tick: [{ clips: ["tick"], gain: 0.7, rate: [1, 1] }],
+  trumpet: [{ clips: ["bugle"], gain: 0.8, rate: [1, 1] }],
+};
+
+/** Continuous sounds while towers fire: layers that loop, faded by how many towers are at it. */
+export const LOOPS: Record<"laser" | "flame", Layer[]> = {
+  laser: [
+    { clips: ["hum"], gain: 0.5, rate: [1.3, 1.3] },
+    { clips: ["beam"], gain: 0.35, rate: [1, 1] },
+  ],
+  flame: [
+    { clips: ["roar"], gain: 0.6, rate: [0.8, 0.8] },
+    { clips: ["fire"], gain: 0.5, rate: [1, 1] },
+  ],
+};
+
+export type Voice = { clip: string; gain: number; rate: number; delay: number; lowpass?: number; highpass?: number };
+
+/** The concrete clips to play for one sound: a clip and a rate picked within each layer's choices. */
+export function voicesFor(kind: string, rand: () => number = Math.random): Voice[] {
+  return (RECIPES[kind] ?? []).map((l) => ({
+    clip: l.clips[Math.floor(rand() * l.clips.length)],
+    gain: l.gain,
+    rate: l.rate[0] + (l.rate[1] - l.rate[0]) * rand(),
+    delay: l.delay ?? 0,
+    lowpass: l.lowpass,
+    highpass: l.highpass,
+  }));
+}
+
+/** How long a sound lasts (for the per-sound voice limits). */
+export function soundLength(voices: Voice[]): number {
+  return Math.max(0.05, ...voices.map((v) => v.delay + (CLIP_LENGTHS[v.clip] ?? 0.5) / v.rate));
+}

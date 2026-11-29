@@ -1,0 +1,5 @@
+Sound effects: recordings released under CC0 1.0 (public domain, no attribution required). Thanks to:
+- BigSoundBank (Joseph Sardin), https://bigsoundbank.com/
+- "The Free Firearm Sound Library", https://opengameart.org/content/the-free-firearm-sound-library
+- "150 Combat Sound Effects", https://opengameart.org/node/195932 (Kenney, CoMiGo, Kronbits, lentikula)
+Cut, trimmed and normalized by tools/sfx/cut.py; layered, pitched and filtered in the game (src/audio/recipes.ts).

@@ -203,8 +203,11 @@ doubling every 5 levels) stay.
   credited with the extra damage they cause.
 - **Look:** flamethrower = shader jet (blue core → yellow → orange edges, wisps, smoke); oil slicks are messy splats
   (ragged blob, drips, droplets) inside their real radius.
-- **Sound in C major:** every pitched sound is a C-major note; random pitches use the C pentatonic. Pages that open
-  without a click (a watcher moved by Play again) show "Click for sound" (browsers block audio until then).
+- **Sound is recorded, not synthesized (owner):** CC0 recordings (BigSoundBank, OpenGameArt firearm library and
+  "150 Combat Sound Effects") cut into ~40 short clips by tower-defense-frontend/tools/sfx/cut.py (public/sfx, ~0.6 MB).
+  src/audio/recipes.ts layers them per sound with random pitch and filters: e.g. the cannon is a shotgun at 0.6x
+  speed over a low boom, the rocket a slowed whoosh over a blowtorch, the scream the classic movie scream.
+  Lasers hum and flamethrowers roar with looping clips. (Replaces the C-major synth.)
 - **Upgrades look upgraded:** towers grow 6% per level (max +60%) and every level adds a piece: 2 glow ring,
   3 studded base, 4 pillars with glowing caps, 5 gold crown + energy ring, 6 orbiting crystals, 7 iron base + glowing
   seams, 8 tall pillars, 9 halo + light beam (render/tiers.ts).
