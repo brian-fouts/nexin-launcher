@@ -157,6 +157,15 @@ def needed(exp: dict, level: int) -> float | None:
 _LABELS: dict = {}
 
 
+def slow_uses(cfg: dict, game_map: dict, exp: dict, towers: list) -> list:
+    from . import dps
+    g = _geometry(exp["signature"])
+    span = lambda t, lv, x, z: dps.stretches(st.covered(g, x, z, tower_range(cfg, t, lv)), st.ROAD_STEP)
+    dmg = [(t, lv, span(t, lv, x, z)) for t, lv, x, z in towers if t in st.DAMAGE and x is not None]
+    return [dps.slow_use(cfg, (t, lv, span(t, lv, x, z)), dmg) for t, lv, x, z in towers
+            if t in dps.SLOW_KEYS and x is not None and dmg]
+
+
 def _name(t: str) -> str:
     return _LABELS.get(t, t.replace("_", " ").title())
 
@@ -238,6 +247,13 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
                             f"which barely hurt {kind.title()}s. {KIND_WHY.get(kind, '')} The same gold in {alt_label} "
                             f"would have made your build {alt_s / max(s0, 1e-9):.1f}x as strong against them."
                             .replace("{armor}", f"{armor_per_hit(cfg, wave):,}")))
+        for use in slow_uses(cfg, game_map, exp, towers):  # owner: how well the slowed time is used (tower/dps.py)
+            if use["used_share"] < 0.6:
+                reasons.append(("slow_waste", 0.45,
+                                f"Wave {n}: your {_name(use['slow'])} slows monsters for {use['slowed_seconds']:.0f} s, "
+                                f"but your damage towers reach them for only {use['used_share']:.0%} of that; "
+                                f"{use['wasted_seconds']:.0f} s of slow is wasted. Put it where your strongest tower's "
+                                f"range is, just before the monsters get there."))
         kinds = {k: v for k, v in mine.items() if k != "min"}
         if len(kinds) > 1:
             weakest = min(kinds, key=kinds.get)

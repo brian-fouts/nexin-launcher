@@ -341,3 +341,18 @@ gain), then what focusing the same gold, buying before the wave, and better spot
 only claims a change that beats both the real and the predicted loss. At game over the server runs it on the game's
 play log (14-80 ms on the owner's games) and the summary's "What would have changed this game" shows the top 3;
 without expertise for the tuning it falls back to the old tips. A test fails when expertise.json is stale.
+
+## Damage per second from the rules (2026-11-30)
+
+Owner: answer mathematically, for every tower, level and monster, the expected damage per second; then estimate a
+wave's damage from that, the number of monsters and the tower's placement. `tower/dps.py`:
+- `dps()`: per hit x hits per second (reloads counted in game ticks, as the game does) x share that lands (dodges) x
+  share through armor, laser heat, flame duty cycle, oil and burns, poison and corrosion (and what ticks on after the
+  monster leaves). Matches the simulator within ~1-2% for one monster in range (tests/test_dps.py).
+- `wave_damage()`: time engaged = union of every monster's time in range over all the road passes a spot covers;
+  monsters in range at once; reach per attack in whole neighbours (grunts walk ~18 apart, so a 12-wide splash or a
+  15-range Tesla jump usually reaches nobody else). Against 20-monster streams at each tower's best spot: median error
+  15%; damage towers mostly within 20%; poison (Plague, Slime) and Ice's own tiny damage still rough.
+- `slow_use()`: for Ice/Slime/Oil, the road it slows (range plus the linger after), the share of it some damage tower
+  reaches, the wasted seconds and the extra damage it buys per monster (each tower's dps x its extra seconds). The
+  game-over coach says when under 60% of a slow is used. The owner's games: 74-91% used.
