@@ -208,6 +208,13 @@ doubling every 5 levels) stay.
 - **Upgrades look upgraded:** towers grow 6% per level (max +60%) and every level adds a piece: 2 glow ring,
   3 studded base, 4 pillars with glowing caps, 5 gold crown + energy ring, 6 orbiting crystals, 7 iron base + glowing
   seams, 8 tall pillars, 9 halo + light beam (render/tiers.ts).
+- **Doubling (owner):** level 5 doubles a tower and level 10 doubles it again (`upgrade.doubleAt`). Guns, cannons,
+  rockets, ice, slime, tesla and oil get two/four weapons (fire 2×/4× as often); flamethrower and plague put out 2×/4×
+  the stream (two/four flame jets); marker marks 2×/4× as many; beacon's boost doubles. The laser pierces instead:
+  through 1 enemy at level 5, through every enemy out to its range at level 10.
+- **Ice shatter:** no level cap on ice any more (splash/chill still peak at `growthLevel` 7). From level 10 a monster it
+  froze explodes when it dies, hurting everything within 18 for 25% of its max health, +5% per level above 10.
+- **Machine gun sound** is a bang (crack + thump + tail), not a tick.
 - **Start now** button on the wave countdown (player only) skips the rest of it.
 - **Info panels:** a tower boosted by a Beacon shows the boost (+damage/+range, included in its stats). Watchers see the
   same tower panel as the player (upgrade cost, sell value; buttons disabled). A monster's panel lists what it's doing

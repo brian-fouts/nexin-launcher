@@ -108,10 +108,23 @@ export class Sound {
   /** pan: -1 (left of the screen) .. 1 (right). */
   play(kind: string, pan = 0) {
     switch (kind) {
-      case "gun": { // short bright tick
+      case "gun": { // a bang (owner: bangs, not boops): sharp crack + punchy body + short rumble tail
         const ctx = this.ok(kind, 0.05);
         if (!ctx) return;
-        this.noiseBurst(ctx, "highpass", 3200, 2200, 0.7, 0.04, this.voice(ctx, 0.22, 0.002, 0.04, pan, this.fx));
+        this.noiseBurst(ctx, "highpass", 2400, 1200, 0.6, 0.05, this.voice(ctx, 0.5, 0.001, 0.05, pan, this.fx));
+        this.noiseBurst(ctx, "bandpass", 1600, 500, 1.2, 0.09, this.voice(ctx, 0.55, 0.001, 0.09, pan, this.fx));
+        this.osc(ctx, "sine", note("C3"), note("C2"), 0.09, this.voice(ctx, 0.6, 0.001, 0.09, pan, this.fx));
+        this.noiseBurst(ctx, "lowpass", 700, 150, 0.7, 0.22, this.voice(ctx, 0.18, 0.01, 0.22, pan, this.fx));
+        break;
+      }
+      case "shatter": { // a frozen monster bursting: glass crash + a deep crack + falling shards
+        const ctx = this.ok(kind, 0.12);
+        if (!ctx) return;
+        this.noiseBurst(ctx, "highpass", 3000, 6000, 0.6, 0.5, this.voice(ctx, 0.45, 0.002, 0.5, pan, this.fx));
+        this.osc(ctx, "sine", note("G2"), note("C1"), 0.4, this.voice(ctx, 0.6, 0.003, 0.4, pan, this.fx));
+        const out = this.voice(ctx, 0.14, 0.003, 0.6, pan, this.fx);
+        this.osc(ctx, "triangle", note("G6"), note("C6"), 0.6, out);
+        this.osc(ctx, "triangle", note("E7"), note("G6"), 0.45, out);
         break;
       }
       case "cannon": { // low thump

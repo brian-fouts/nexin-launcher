@@ -431,6 +431,15 @@ export class World {
         fx.smoke.emit({ x, y: y + 1, z, life: 0.9, size: 3, endSize: 7, color: "#cfefff", endColor: "#ffffff", alpha: 0.45, spread: r * 0.7, count: 8, drag: 2 });
         break;
       }
+      case "shatter": { // level 10 ice: a frozen monster bursts into shards that hurt everything near it
+        const [x, z, r] = [ev[1] as number, ev[2] as number, ev[3] as number];
+        const y = this.scenery.heightAt(x, z);
+        fx.glow.emit({ x, y: y + 3, z, life: 0.7, size: 2.2, endSize: 0.3, color: "#ffffff", endColor: "#5fc8ff", spread: 4, count: 28, vy: 14, gravity: 30 });
+        fx.glow.emit({ x, y: y + 2, z, life: 0.4, size: 3.5, endSize: 0.5, color: "#e6fbff", endColor: "#6fd6ff", spread: r * 1.6, count: 18 });
+        fx.smoke.emit({ x, y: y + 1, z, life: 0.8, size: 4, endSize: r * 0.9, color: "#cfefff", endColor: "#ffffff", alpha: 0.5, spread: r * 0.4, count: 6, drag: 2 });
+        this.shake = Math.max(this.shake, 0.25);
+        break;
+      }
       case "miss": {
         const [x, z] = [ev[2] as number, ev[3] as number];
         if (Math.random() < 0.35) this.effects.popup("miss", x, this.scenery.heightAt(x, z) + 5, z, "miss"); // not every one: it's a hail
@@ -566,7 +575,7 @@ export class World {
     }
     const beacons: THREE.Mesh[] = [];
     this.jetsFiring = [];
-    const laserBeams: { id: number; from: THREE.Vector3; to: THREE.Vector3 }[] = [];
+    const laserBeams: { id: number; from: THREE.Vector3; to: THREE.Vector3; hits?: THREE.Vector3[] }[] = [];
     for (const [id, { row }] of towerRows) {
       let entry = this.towers.get(id);
       if (!entry) {
@@ -604,10 +613,19 @@ export class World {
         this.fx.glow.emit({ x: m.x, y: m.y, z: m.z, life: 0.3, size: 1.2, endSize: 0.2, color: "#ff5a6a", spread: 2 });
       }
     }
-    for (const [id, targets] of b.beams) {
+    for (const [id, targets, reach] of b.beams) {
       const from = this.muzzle(id);
-      const tgt = targets[0] !== undefined ? this.monsterPos.get(targets[0]) : undefined;
-      if (from && tgt) laserBeams.push({ id, from, to: new THREE.Vector3(tgt.x, tgt.y + 2.2 * tgt.scale, tgt.z) });
+      // Level 5+ lasers pierce: the beam runs through every monster it hits (to its full range at level 10).
+      const hits = targets.map((t) => this.monsterPos.get(t)).filter((p) => p !== undefined)
+        .map((p) => new THREE.Vector3(p.x, p.y + 2.2 * p.scale, p.z));
+      if (!from || hits.length === 0) continue;
+      let to = hits[hits.length - 1];
+      if (reach) {
+        const tw = b.towers.find((r) => r[0] === id);
+        const dir = new THREE.Vector3(hits[0].x - from.x, 0, hits[0].z - from.z).normalize();
+        if (tw) to = new THREE.Vector3(tw[2] + dir.x * reach, hits[0].y, tw[3] + dir.z * reach);
+      }
+      laserBeams.push({ id, from, to, hits });
     }
 
     // Monsters.
@@ -813,7 +831,10 @@ export class World {
     const conf = this.cfg.towers[row[1]];
     const range = ((conf?.range as number) ?? 28) * levelRange(this.cfg, row[4]);
     const cone = (conf?.coneDegrees as number) ?? 44;
-    this.jetsFiring.push({ id: row[0], x: m.x, y: m.y, z: m.z, aim, range, coneDegrees: cone });
+    model.muzzles.forEach((mz, i) => { // two flames from level 5, four from level 10
+      const p = mz.getWorldPosition(new THREE.Vector3());
+      this.jetsFiring.push({ id: row[0] * 8 + i, x: p.x, y: p.y, z: p.z, aim, range, coneDegrees: cone / Math.sqrt(model.muzzles.length) });
+    });
     // Wisps of flame curling off the edges of the jet, and a little smoke past its end.
     const half = Math.tan((cone * Math.PI) / 360) * range;
     for (let i = 0; i < 2; i++) {

@@ -1,6 +1,6 @@
 // Low-poly models: the 12 towers, the player's character, monsters (instanced) and health bars (instanced).
 import * as THREE from "three";
-import { buildTier, tierScale, type Tier } from "./tiers";
+import { buildTier, tierScale, twinCount, twinLayout, type Tier } from "./tiers";
 
 const std = (color: THREE.ColorRepresentation, o: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...o });
@@ -30,6 +30,8 @@ export type TowerModel = {
   head: THREE.Group; // rotates to aim (faces +x)
   muzzle: THREE.Object3D; // where shots come from
   pips: THREE.Group;
+  /** One per weapon: two from level 5, four from level 10 (flames come out of each). */
+  muzzles: THREE.Object3D[];
   setLevel(level: number): void;
   animate(t: number, firing: boolean): void;
 };
@@ -240,16 +242,42 @@ export function buildTower(type: string, color: string): TowerModel {
       head.add(mesh(new THREE.BoxGeometry(3, 3, 3), body, 0, 1.5, 0));
   }
   head.add(muzzle);
+  // Everything on the turret is one weapon; levels 5 and 10 put two and four of it side by side.
+  if (spin) spin.name = "spin";
+  if (bob) bob.name = "bob";
+  const weapon = new THREE.Group();
+  for (const ch of [...head.children]) if (ch !== muzzle) weapon.add(ch);
+  const nozzle = new THREE.Object3D();
+  nozzle.position.copy(muzzle.position);
+  weapon.add(nozzle);
+  head.add(weapon);
+  const width = new THREE.Box3().setFromObject(weapon).getSize(new THREE.Vector3()).z / head.scale.z;
+  let copies: THREE.Group[] = [weapon];
+  const muzzles: THREE.Object3D[] = [nozzle];
 
   let tier: Tier | null = null;
   return {
-    root, head, muzzle, pips,
+    root, head, muzzle, pips, muzzles,
     setLevel(level: number) {
       if (tier) inner.remove(tier.group);
       tier = buildTier(level, color, head.position.y);
       inner.add(tier.group);
       plinth.material = tier.plinthSwap ? ironPlinth : plinthMat;
       inner.scale.setScalar(tierScale(level));
+      const n = type === "laser" ? 1 : twinCount(level); // the laser pierces instead of doubling
+      if (n !== copies.length) {
+        for (const c of copies) if (c !== weapon) head.remove(c);
+        copies = [weapon];
+        for (let i = 1; i < n; i++) {
+          const c = weapon.clone();
+          head.add(c);
+          copies.push(c);
+        }
+        const layout = twinLayout(n, width);
+        copies.forEach((c, i) => { c.position.z = layout.offsets[i]; c.scale.setScalar(layout.scale); });
+        muzzles.length = 0;
+        for (const c of copies) muzzles.push(c.children[c.children.length - 1]);
+      }
       pips.clear();
       const shown = Math.min(level - 1, 12);
       for (let i = 0; i < shown; i++) {
@@ -263,6 +291,13 @@ export function buildTower(type: string, color: string): TowerModel {
     },
     animate(t: number, firing: boolean) {
       tier?.animate(t, firing);
+      for (const c of copies) {
+        if (c === weapon) continue;
+        const s = c.getObjectByName("spin");
+        const b = c.getObjectByName("bob");
+        if (s && spin) s.rotation.copy(spin.rotation);
+        if (b && bob) b.position.copy(bob.position);
+      }
       if (spin) spin.rotation.y = t * (firing ? 3 : 0.8);
       if (bob) bob.position.y += (Math.sin(t * 2.4) * 0.004);
       if (pulse) pulse.emissiveIntensity = (firing ? 3 : 1.6) + Math.sin(t * 5) * 0.4;

@@ -19,10 +19,10 @@ describe("sounds", () => {
       towers,
       puddles: [[40, 0, 0, 14, 5, 1]],
       projectiles: [[9, "ice", 1, 0], [10, "shell", 0, 0], [11, "rocket", 0, 0], [12, "slime", 0, 0], [13, "plague", 0, 0]],
-      events: [["shot", 1, 5], ["chain", 2, [], []], ["lob", 3, 0, 0], ["boom", 1, 2, 3], ["frost", 1, 2, 3], ["leak", 5, 19], ["kill", 6, 1, 2, 10], ["built", 1], ["blaze", 40]],
+      events: [["shot", 1, 5], ["chain", 2, [], []], ["lob", 3, 0, 0], ["boom", 1, 2, 3], ["frost", 1, 2, 3], ["shatter", 1, 2, 18], ["leak", 5, 19], ["kill", 6, 1, 2, 10], ["built", 1], ["blaze", 40]],
     });
     const sounds = soundCues(prev, now).cues.map((c) => c.sound).sort();
-    expect(sounds).toEqual(["blaze", "boom", "build", "cannon", "die", "frost", "gun", "oil", "plague", "rocket", "scream", "slime", "zap"]);
+    expect(sounds).toEqual(["blaze", "boom", "build", "cannon", "die", "frost", "gun", "oil", "plague", "rocket", "scream", "shatter", "slime", "zap"]);
   });
 
   it("ticks on 3, 2, 1 and blows the trumpet when the wave starts", () => {

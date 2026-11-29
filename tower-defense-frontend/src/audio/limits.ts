@@ -8,6 +8,7 @@ export const SOUND_LIMITS: Record<string, { gap: number; voices: number }> = {
   rocket: { gap: 0.15, voices: 3 },
   ice: { gap: 0.12, voices: 3 },
   frost: { gap: 0.15, voices: 2 },
+  shatter: { gap: 0.08, voices: 3 },
   slime: { gap: 0.12, voices: 3 },
   plague: { gap: 0.18, voices: 2 },
   oil: { gap: 0.25, voices: 2 },

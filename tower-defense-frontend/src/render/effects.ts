@@ -8,9 +8,15 @@ const PROJECTILE_LOOK: Record<string, { color: string; size: number; glow: boole
   shell: { color: "#2a2a2a", size: 1.2, glow: false, y: 6, trail: "#8a8580" },
   rocket: { color: "#f0ece4", size: 1.5, glow: false, y: 7, trail: "#cfcac2" },
   slime: { color: "#7fe04a", size: 1.2, glow: true, y: 5.5 },
-  ice: { color: "#bff2ff", size: 2.0, glow: true, y: 6, trail: "#e6fbff" }, // big frost ball (it bursts)
+  ice: { color: "#bff2ff", size: 3.0, glow: true, y: 6, trail: "#e6fbff" }, // big frost ball (it bursts); grows by level
   plague: { color: "#b05be0", size: 1.1, glow: true, y: 6, trail: "#7d3fa8" },
 };
+
+/** Projectile size; ice balls grow 10% per level of the tower that threw them (owner). */
+export function projectileSize(kind: string, level: number): number {
+  const base = (PROJECTILE_LOOK[kind] ?? PROJECTILE_LOOK.shell).size;
+  return kind === "ice" ? base * (1 + 0.1 * Math.max(0, level - 1)) : base;
+}
 
 type Line = { obj: THREE.Line; until: number; duration: number };
 type Popup = { el: HTMLDivElement; x: number; y: number; z: number; born: number };
@@ -62,9 +68,10 @@ export class Effects {
       const kind = row[1];
       const look = PROJECTILE_LOOK[kind] ?? PROJECTILE_LOOK.shell;
       let m = this.projectiles.get(id);
+      const size = projectileSize(kind, row[4] ?? 1);
       if (!m) {
         m = new THREE.Mesh(kind === "rocket" ? this.rocketGeo : this.projGeo, this.projMat(kind));
-        m.scale.setScalar(look.size);
+        m.scale.setScalar(size);
         m.castShadow = true;
         m.position.set(x, look.y, z);
         this.projectiles.set(id, m);
@@ -77,7 +84,15 @@ export class Effects {
       if (look.trail && Math.random() < dt * 40) {
         this.fx.smoke.emit({ x, y: look.y, z, life: 0.9, size: 1.2, endSize: 3, color: look.trail, alpha: 0.5, vy: 1, spread: 0.3 });
       }
-      if (look.glow && Math.random() < dt * 30) {
+      if (kind === "ice") { // a trail of frost: sparkling crystals and a wisp of cold mist
+        const n = Math.random() < dt * 60 ? 2 : 1;
+        this.fx.glow.emit({ x, y: look.y, z, life: 0.6, size: size * 0.6, endSize: 0.1, color: "#ffffff", endColor: "#6fd6ff",
+          alpha: 0.9, spread: size * 0.5, count: n, gravity: 6 });
+        if (Math.random() < dt * 25) {
+          this.fx.smoke.emit({ x, y: look.y, z, life: 0.7, size: size * 0.8, endSize: size * 1.8, color: "#e6fbff", endColor: "#ffffff",
+            alpha: 0.35, spread: size * 0.3, vy: 0.5 });
+        }
+      } else if (look.glow && Math.random() < dt * 30) {
         this.fx.glow.emit({ x, y: look.y, z, life: 0.35, size: 1.4, endSize: 0.2, color: look.color, alpha: 0.8, spread: 0.4 });
       }
     }
@@ -116,7 +131,7 @@ export class Effects {
   }
 
   /** Laser beams: from each tower's crystal to its target (both world positions). */
-  setBeams(beams: { id: number; from: THREE.Vector3; to: THREE.Vector3 }[], t: number) {
+  setBeams(beams: { id: number; from: THREE.Vector3; to: THREE.Vector3; hits?: THREE.Vector3[] }[], t: number) {
     const seen = new Set<number>();
     for (const b of beams) {
       seen.add(b.id);
@@ -131,8 +146,10 @@ export class Effects {
       m.lookAt(b.to);
       const w = 0.22 + Math.sin(t * 40 + b.id) * 0.05;
       m.scale.set(w, w, len);
-      if (Math.random() < 0.5) {
-        this.fx.glow.emit({ x: b.to.x, y: b.to.y, z: b.to.z, life: 0.25, size: 2.2, endSize: 0.3, color: "#9ff0ff", spread: 3 });
+      for (const h of b.hits ?? [b.to]) {
+        if (Math.random() < 0.5) {
+          this.fx.glow.emit({ x: h.x, y: h.y, z: h.z, life: 0.25, size: 2.2, endSize: 0.3, color: "#9ff0ff", spread: 3 });
+        }
       }
     }
     for (const [id, m] of this.beams) {

@@ -669,7 +669,7 @@ def test_level_40_is_a_fast_swarm_that_bullets_struggle_with():
 def test_ice_is_a_splash_and_its_slow_lasts_longer_with_level():
     g = game()
     assert g.chill_seconds(1) == pytest.approx(2.0)
-    top = CFG["towers"]["ice"]["upgrade"]["maxLevel"]
+    top = CFG["towers"]["ice"]["growthLevel"]
     assert g.chill_seconds(top) == pytest.approx(5.0) and g.chill_seconds(top + 3) == pytest.approx(5.0)
     assert g.ice_splash(1) == 20 and g.ice_splash(top) == 45  # reaches the next monster; huge at max level
     gap = CFG["monsters"]["grunt"]["speed"] * CFG["levels"][0]["spawnInterval"]
@@ -786,3 +786,65 @@ def test_start_now_skips_the_countdown():
     g2.set_paused(True)
     with pytest.raises(sim.CommandError, match="paused"):
         g2.start_now()
+
+
+def test_level_5_doubles_a_tower_and_level_10_doubles_it_again():
+    """Owner: two barrels/flames at level 5 (twice as effective as level 4 would be), four at level 10."""
+    g = game()
+    assert [g.twins("machine_gun", l) for l in (1, 4, 5, 9, 10, 14)] == [1, 1, 2, 2, 4, 4]
+    gun = tower_next_to_path(g, "machine_gun")
+    base = CFG["towers"]["machine_gun"]["interval"]
+    gun.level = 4
+    assert g._stat(gun, "interval") == base
+    gun.level = 5
+    assert g._stat(gun, "interval") == base / 2
+    gun.level = 10
+    assert g._stat(gun, "interval") == base / 4
+    flame = g.place("flamethrower", *spot_near(g, "flamethrower", gun.x, gun.z))
+    flame.level = 4
+    d4 = g._stat(flame, "dps")
+    flame.level = 5
+    assert g._stat(flame, "dps") / d4 == pytest.approx(2 * g.level_power("flamethrower", 5) / g.level_power("flamethrower", 4))
+
+
+def test_laser_pierces_one_enemy_at_level_5_and_all_at_level_10():
+    g = game()
+    las = tower_next_to_path(g, "laser")
+    rng = g._stat(las, "range")
+    ms = []
+    for k in range(4):  # a line of monsters straight out from the laser
+        m = spawn_at(g, 10)
+        m.x, m.z = las.x + 8 + 6 * k, las.z
+        m.s = 100 - k  # the nearest one is furthest along the road, so it's the target
+        m.max_hp = m.hp = 1e9
+        ms.append(m)
+    for level, n in ((4, 1), (5, 2), (10, 4)):
+        las.level = level
+        las.cooldown = 0
+        for m in ms:
+            m.hp = m.max_hp
+        g.beams = []
+        g._tower(las, 0.05, (0.0, 0.0))
+        hurt = [m for m in ms if m.hp < m.max_hp]
+        assert len(hurt) == n, level
+    assert rng > 26
+
+
+def test_level_10_ice_makes_frozen_monsters_explode_when_they_die():
+    g = game()
+    assert g.shatter_share(9) == 0 and g.shatter_share(10) == 0.25 and g.shatter_share(12) == pytest.approx(0.35)
+    a, b, far = spawn_at(g, 300), spawn_at(g, 300), spawn_at(g, 300)
+    a.max_hp, a.hp = 1000.0, 1.0
+    b.max_hp = b.hp = 1000.0
+    far.max_hp = far.hp = 1000.0
+    far.x += 100
+    a.frozen_until, a.frozen_level = g.t + 1, 10
+    g.hurt(a, 5, "bullet")
+    assert not a.alive and b.hp == pytest.approx(750) and far.hp == 1000
+    assert any(e[0] == "shatter" for e in g.events)
+    assert g.stats["towers"]["ice"]["damage"] >= 250
+    c = spawn_at(g, 300)  # frozen by a level 9 ice tower: no explosion
+    c.max_hp, c.hp, c.frozen_until, c.frozen_level = 1000.0, 1.0, g.t + 1, 9
+    before = b.hp
+    g.hurt(c, 5, "bullet")
+    assert b.hp == before

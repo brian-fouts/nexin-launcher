@@ -112,6 +112,15 @@ export function levelPower(cfg: GameConfig, level: number): number {
   return spent * (1 + (u.valuePerLevel ?? 0.15) * (level - 1));
 }
 
+/** 1, 2 or 4: towers double at levels 5 and 10 (sim.twins). */
+export function levelTwins(cfg: GameConfig, level: number): number {
+  const at = (upgradeOf(cfg) as Upgrade & { doubleAt?: number[] }).doubleAt ?? [5, 10];
+  return 2 ** at.filter((a) => level >= a).length;
+}
+
+/** Towers that double their stream (damage per second) rather than firing twice as often. */
+export const STREAM_ATTACKS = ["flame", "plague"]; // the laser pierces instead (sim.beam_pierce)
+
 export function levelRange(cfg: GameConfig, level: number): number {
   return 1 + (upgradeOf(cfg).rangePerLevel ?? 0.06) * (level - 1);
 }
@@ -124,7 +133,7 @@ export function monsterEffects(row: MonsterRow, cfg: GameConfig): [string, strin
   const speed = row[8] ?? 1;
   const towers = cfg.towers as Record<string, Record<string, unknown>>;
   const pct = (v: number) => `${Math.round(v * 100)}%`;
-  if (bits & STATUS.FROZEN) out.push(["Frozen", "Can't move. A cannon or rocket hit shatters it for double damage."]);
+  if (bits & STATUS.FROZEN) out.push(["Frozen", "Can't move. A cannon or rocket hit shatters it for double damage. Frozen by level 10+ ice, it explodes when it dies."]);
   if (bits & STATUS.CHILLED) out.push(["Chilled", "Ice slows it down."]);
   if (bits & STATUS.SLOWED) out.push(["Slimed", "Slime slows it down."]);
   if (bits & STATUS.OILED) {

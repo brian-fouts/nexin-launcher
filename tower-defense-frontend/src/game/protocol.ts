@@ -68,7 +68,8 @@ export type TowerRow = [number, string, number, number, number, number, number, 
 /** [id, x, z, hp, maxHp, status bits, gold] */
 /** [id, x, z, hp, maxHp, status bits, gold, kind, speed now (share of normal), share of road done, damage over time/s] */
 export type MonsterRow = [number, number, number, number, number, number, number, string, number?, number?, number?];
-export type ProjectileRow = [number, string, number, number];
+/** [id, kind, x, z, level of the tower that fired it] */
+export type ProjectileRow = [number, string, number, number, number?];
 /** [id, x, z, radius, seconds left, burning (1) or not (0)] */
 export type PuddleRow = [number, number, number, number, number, number?];
 export type GameEvent = [string, ...unknown[]];
@@ -96,7 +97,8 @@ export type Snapshot = {
   monsters: MonsterRow[];
   projectiles: ProjectileRow[];
   puddles: PuddleRow[];
-  beams: [number, number[]][];
+  /** [tower id, monster ids hit (target first), reach when it pierces everything to its range] */
+  beams: [number, number[], number?][];
   events: GameEvent[];
   spectators: string[];
 };

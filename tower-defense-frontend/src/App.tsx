@@ -4,7 +4,7 @@ import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
 } from "./game/protocol";
-import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRange, monsterEffects, moveDirection, panDirection } from "./game/rules";
+import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRange, levelTwins, monsterEffects, moveDirection, panDirection, STREAM_ATTACKS } from "./game/rules";
 
 /** While the character walks to build, show the tower it is going to build. */
 const orderGhost = (s: Snapshot | null | undefined): Ghost =>
@@ -621,11 +621,22 @@ function towerStats(row: TowerRow, cfg: GameConfig): [string, string][] {
   const rng = levelRange(cfg, lvl) * (1 + boost[1]);
   const out: [string, string][] = [["Range", `${Math.round(t.range * rng)}`]];
   const n = (v: unknown) => (typeof v === "number" ? v : 0);
+  const twins = levelTwins(cfg, lvl);
+  const stream = STREAM_ATTACKS.includes(String(t.attack));
+  if (twins > 1 && t.attack === "beam") out.unshift(["Pierces", twins >= 4 ? "every enemy" : "1 enemy"]);
+  else if (twins > 1) out.unshift([t.attack === "beacon" ? "Boost" : t.attack === "marker" ? "Marks" : "Weapons", `×${twins}`]);
   if (t.damage !== undefined) out.push(["Damage", `${(n(t.damage) * dmg).toFixed(n(t.damage) * dmg < 10 ? 1 : 0)}`]);
-  if (t.dps !== undefined) out.push(["Damage/s", `${Math.round(n(t.dps) * dmg)}`]);
-  if (t.interval !== undefined && t.attack !== "marker") out.push(["Fires every", `${n(t.interval)}s`]);
-  if (t.attack === "marker") out.push(["Extra damage", `+${Math.round((n(t.bonus) + n(t.bonusPerLevel) * (lvl - 1)) * 100)}%`]);
-  if (t.attack === "beacon") out.push(["Tower boost", `+${Math.round((n(t.damageBonus) + n(t.bonusPerLevel) * (lvl - 1)) * 100)}% dmg`]);
+  if (t.dps !== undefined) out.push(["Damage/s", `${Math.round(n(t.dps) * dmg * (stream ? twins : 1))}`]);
+  if (t.interval !== undefined && t.attack !== "marker") {
+    const every = n(t.interval) / (stream ? 1 : twins);
+    out.push(["Fires every", `${every < 0.1 ? every.toFixed(3) : every < 1 ? every.toFixed(2) : every.toFixed(1)}s`]);
+  }
+  if (t.attack === "ice" && lvl >= n(t.shatterAtLevel ?? 10)) {
+    const share = n(t.shatterShare) + n(t.shatterSharePerLevel) * (lvl - n(t.shatterAtLevel ?? 10));
+    out.push(["Shatter", `frozen kills explode for ${Math.round(share * 100)}% of their health`]);
+  }
+  if (t.attack === "marker") out.push(["Extra damage", `+${Math.round((n(t.bonus) + n(t.bonusPerLevel) * (lvl - 1)) * 100)}% on ${n(t.marks) * twins}`]);
+  if (t.attack === "beacon") out.push(["Tower boost", `+${Math.round((n(t.damageBonus) + n(t.bonusPerLevel) * (lvl - 1)) * twins * 100)}% dmg`]);
   return out;
 }
 

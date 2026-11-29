@@ -471,3 +471,6 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 - 2026-11-29: Tower Defense: upgrade tiers visible per level (render/tiers.ts), Beacon boost shown on towers, watchers see
   tower costs/sell values, monster panel lists status effects + what it's doing (snapshot rows gained beacon boost and
   monster speed/progress/DoT).
+- 2026-11-29: Tower Defense: towers double at level 5 and again at 10 (`upgrade.doubleAt`; two/four weapons or flame
+  jets; laser pierces 1 enemy at 5, all at 10), ice uncapped with shatter explosions from level 10, machine gun bang,
+  bigger level-scaled ice balls with frost trail, Start now button. Recalibrated (growth 1.2252).

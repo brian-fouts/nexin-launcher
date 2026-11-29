@@ -27,7 +27,7 @@ def load_config() -> dict:
 # Who gets credit for each kind of damage in the game-over summary.
 DAMAGE_SOURCE = {"bullet": "machine_gun", "beam": "laser", "fire": "flamethrower", "burn": "flamethrower",
                  "shell": "cannon", "rocket": "rocket", "ice": "ice", "slime": "slime", "corrode": "slime",
-                 "plague": "plague", "tesla": "tesla"}
+                 "plague": "plague", "tesla": "tesla", "shatter": "ice"}
 
 
 def _tower_stats() -> dict:
@@ -79,6 +79,7 @@ class Monster:
     chill_factor: float = 1.0
     chill_hits: list = field(default_factory=list)
     frozen_until: float = 0.0
+    frozen_level: int = 0  # level of the ice tower that froze it (level 10+: it shatters when it dies)
     freeze_immune_until: float = 0.0
     oiled_until: float = 0.0
     oil_slow: float = 1.0
@@ -259,6 +260,18 @@ class Game:
         spent = 1 + sum(g ** k for k in range(level - 1))
         return spent * (1 + u["valuePerLevel"] * (level - 1))
 
+    def twins(self, ttype: str, level: int) -> int:
+        """Owner: level 5 doubles a tower (two barrels, two flames...), level 10 doubles it again: 1, 2 or 4."""
+        return 2 ** sum(1 for at in self._upgrade(ttype).get("doubleAt", [5, 10]) if level >= at)
+
+    # Towers that double by putting out twice the stream (dps); the rest fire twice as often.
+    STREAM_ATTACKS = ("flame", "plague")  # the laser doubles differently: it pierces (beam_pierce)
+
+    def beam_pierce(self, level: int) -> int | None:
+        """Owner: the laser goes through 1 enemy at level 5 and through all of them at level 10 (None = all)."""
+        k = self.twins("laser", level)
+        return 0 if k == 1 else 1 if k == 2 else None
+
     def _ignite(self, m: Monster, dps: float, secs: float, oil_mult: float = 1.0):
         cur = m.dots.get("burn")
         if not cur or cur[1] < self.t + secs or cur[0] < dps:
@@ -291,7 +304,7 @@ class Game:
         return c["puddleRadius"] + c["puddleRadiusPerLevel"] * (level - 1)
 
     def _ice_progress(self, level: int) -> float:
-        top = self._upgrade("ice").get("maxLevel") or 1
+        top = self.tower_cfg("ice").get("growthLevel") or self._upgrade("ice").get("maxLevel") or 1
         return 0.0 if top <= 1 else min(1.0, (level - 1) / (top - 1))
 
     def ice_splash(self, level: int) -> float:
@@ -317,7 +330,12 @@ class Game:
         if key == "range":
             return base * (1 + u["rangePerLevel"] * (tower.level - 1)) * (1 + buff[1])
         if key in ("damage", "dps", "dotDps", "burnDps"):
-            return base * self.level_power(tower.type, tower.level) * (1 + buff[0])
+            v = base * self.level_power(tower.type, tower.level) * (1 + buff[0])
+            if key in ("dps", "burnDps") and c.get("attack") in self.STREAM_ATTACKS:
+                v *= self.twins(tower.type, tower.level)
+            return v
+        if key == "interval" and c.get("attack") not in self.STREAM_ATTACKS + ("marker",):
+            return base / self.twins(tower.type, tower.level)
         return base
 
     def _buffs(self) -> dict:
@@ -328,11 +346,12 @@ class Game:
             c = self.tower_cfg("beacon")
             r = self._stat(b, "range")
             extra = c["bonusPerLevel"] * (b.level - 1)
+            k = self.twins("beacon", b.level)
             for t in self.towers.values():
                 if t.type == "beacon" or dist((t.x, t.z), (b.x, b.z)) > r:
                     continue
                 d0, r0 = out.get(t.id, (0.0, 0.0))
-                out[t.id] = (max(d0, c["damageBonus"] + extra), max(r0, c["rangeBonus"]))
+                out[t.id] = (max(d0, (c["damageBonus"] + extra) * k), max(r0, c["rangeBonus"] * k))
         return out
 
     def _start_spot(self, castle: dict) -> list:
@@ -553,9 +572,22 @@ class Game:
         if m.hp <= 0:
             self._kill(m)
 
+    def shatter_share(self, level: int) -> float:
+        """Share of a frozen monster's max health that explodes onto its neighbours when it dies (0 below level 10)."""
+        c = self.tower_cfg("ice")
+        at = c.get("shatterAtLevel", 10)
+        return 0.0 if level < at else c["shatterShare"] + c["shatterSharePerLevel"] * (level - at)
+
     def _kill(self, m: Monster) -> None:
         m.alive = False
         self.monsters.pop(m.id, None)
+        share = self.shatter_share(m.frozen_level) if m.frozen_until >= self.t else 0.0
+        if share > 0:  # owner: at level 10 frozen monsters explode when they die (the ice credits the damage)
+            r = self.tower_cfg("ice")["shatterRadius"]
+            self.events.append(["shatter", round(m.x, 1), round(m.z, 1), r])
+            for o in list(self.monsters.values()):
+                if dist((o.x, o.z), (m.x, m.z)) <= r + o.radius:
+                    self.hurt(o, m.max_hp * share, "shatter")
         self.gold += m.gold
         self.events.append(["kill", m.id, round(m.x, 1), round(m.z, 1), m.gold])
         self.stats["monsters"].setdefault(m.kind, _monster_stats())["killed"] += 1
@@ -743,8 +775,29 @@ class Game:
             self._aim(tower, first)
             heat = 1 + (c["rampMax"] - 1) * min(1.0, tower.ramp / c["rampSeconds"])
             tower.firing = True
-            self.beams.append([tower.id, [first.id]])
-            self.hurt(first, self._stat(tower, "dps", buff) * heat * dt, "beam")
+            hit = [first]
+            pierce = self.beam_pierce(tower.level)
+            reach = None
+            if pierce != 0:  # everything in line behind the target, out to the tower's range
+                rng = self._stat(tower, "range", buff)
+                dx, dz = first.x - tower.x, first.z - tower.z
+                d0 = math.hypot(dx, dz) or 1.0
+                ux, uz = dx / d0, dz / d0
+                behind = []
+                for m in self.monsters.values():
+                    if m is first or m.hp <= 0:
+                        continue
+                    along = (m.x - tower.x) * ux + (m.z - tower.z) * uz
+                    off = abs((m.z - tower.z) * ux - (m.x - tower.x) * uz)
+                    if d0 < along <= rng and off <= m.radius + 1.0:
+                        behind.append((along, m))
+                behind.sort(key=lambda p: p[0])
+                hit += [m for _, m in (behind if pierce is None else behind[:pierce])]
+                if pierce is None:
+                    reach = round(rng, 1)
+            self.beams.append([tower.id, [m.id for m in hit]] + ([reach] if reach else []))
+            for m in hit:
+                self.hurt(m, self._stat(tower, "dps", buff) * heat * dt, "beam")
             return
         if attack == "flame":
             self._aim(tower, first)
@@ -776,7 +829,7 @@ class Game:
                 return
             tower.cooldown = c["interval"]
             bonus = c["bonus"] + c["bonusPerLevel"] * (tower.level - 1)
-            for m in sorted(targets, key=lambda m: -m.s)[: int(c["marks"])]:
+            for m in sorted(targets, key=lambda m: -m.s)[: int(c["marks"]) * self.twins(tower.type, tower.level)]:
                 m.marked_bonus = max(m.marked_bonus if self.t < m.marked_until else 0.0, bonus)
                 m.marked_until = self.t + c["linger"]
             tower.firing = True
@@ -784,7 +837,7 @@ class Game:
         if tower.cooldown > 0:
             self._aim(tower, first)
             return
-        tower.cooldown = c["interval"]
+        tower.cooldown = self._stat(tower, "interval")
         self._aim(tower, first)
         tower.firing = True
         if attack == "hitscan":
@@ -859,6 +912,7 @@ class Game:
                 m.chill_hits = [h for h in m.chill_hits if h > t - c["freezeWindow"]] + [t]
                 if len(m.chill_hits) >= c["freezeHits"] and t >= m.freeze_immune_until and not m.frozen(t):
                     m.frozen_until = t + c["freezeSeconds"]
+                    m.frozen_level = p.level
                     m.freeze_immune_until = m.frozen_until + c["freezeImmune"]
                     m.chill_hits = []
                     self.events.append(["freeze", m.id])
@@ -952,7 +1006,7 @@ class Game:
             "monsters": [[m.id, round(m.x, 2), round(m.z, 2), round(max(0.0, m.hp), 1), round(m.max_hp, 1), m.status(t),
                           m.gold, m.kind, round(m.speed_factor(t), 2), round(m.s / self.path.length, 3),
                           round(self._dot_dps(m, t))] for m in self.monsters.values()],
-            "projectiles": [[p.id, p.kind, round(p.x, 2), round(p.z, 2)] for p in self.projectiles.values()],
+            "projectiles": [[p.id, p.kind, round(p.x, 2), round(p.z, 2), p.level] for p in self.projectiles.values()],
             "puddles": [[pd.id, pd.x, pd.z, round(pd.r, 2), round(pd.until - t, 2), 1 if pd.fire else 0]
                         for pd in self.puddles.values()],
             "beams": self.beams,

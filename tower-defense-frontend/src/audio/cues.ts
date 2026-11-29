@@ -51,6 +51,9 @@ export function soundCues(prev: Snapshot | null, snap: Snapshot): Cues {
       case "frost":
         cues.push({ sound: "frost", x: ev[1] as number, z: ev[2] as number });
         break;
+      case "shatter":
+        cues.push({ sound: "shatter", x: ev[1] as number, z: ev[2] as number });
+        break;
       case "leak":
         cues.push({ sound: "scream", x: 0, z: 0 });
         break;
