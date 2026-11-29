@@ -20,7 +20,7 @@ configMapGenerator:
 images:
   - name: tower-defense-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-backend
-    newTag: bb251a79315f
+    newTag: 168da8dc7111
   - name: tower-defense-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-frontend
     newTag: 2088986facd1
