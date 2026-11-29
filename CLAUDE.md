@@ -477,4 +477,4 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 - 2026-11-29: Tower Defense: multi-weapon towers aim/fire independently (priorities first/closest/strongest/weakest),
   oil 2/4 slicks, fortified (non-glowing) upgrade look for fire/poison/bullet towers, walking legs, tesla buff, laser
   beam width by level + pierce falloff 0.75, projectiles scale with level, ice whoosh, glass-shatter sound + mist,
-  summary fits without scrolling (no map zoom behind it). Calibration bot now focuses upgrades; calibrating to wave 25.
+  summary fits without scrolling (no map zoom behind it). Calibration bot now focuses upgrades; calibrated to wave 25 (wave 26 grunts 3.2x, runners 9x, brutes 3.7x the old health).
