@@ -133,9 +133,17 @@ export class Sound {
           src.buffer = buf;
           src.loop = true;
           src.playbackRate.value = l.rate[0];
+          let node: AudioNode = src;
+          for (const [type, f] of [["lowpass", l.lowpass], ["highpass", l.highpass]] as const) {
+            if (!f) continue;
+            const flt = ctx.createBiquadFilter();
+            flt.type = type;
+            flt.frequency.value = f;
+            node = node.connect(flt);
+          }
           const g = ctx.createGain();
           g.gain.value = l.gain;
-          src.connect(g).connect(gain);
+          node.connect(g).connect(gain);
           src.start(ctx.currentTime, Math.random() * buf.duration);
           srcs.push(src);
         }

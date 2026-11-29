@@ -78,8 +78,9 @@ describe("recorded sounds", () => {
     expect(die).toEqual(expect.arrayContaining(["groan1", "groan2", "sigh"]));
     for (const c of die) expect(c).not.toMatch(/slime|splash|bubbles/);
     const laser = LOOPS.laser.flatMap((l) => l.clips);
-    expect(laser).toContain("beam");
-    expect(laser).not.toContain("hum");
+    expect(laser).toContain("saucer");
+    for (const c of ["hum", "drone"]) expect(laser).not.toContain(c); // buzzing, vacuum-cleaner rumble
+    for (const l of LOOPS.laser) expect(l.highpass).toBeGreaterThan(0); // no low rumble
     expect(new Set(RECIPES.trumpet.flatMap((l) => l.clips))).toEqual(new Set(["gong"])); // one note, not a bugle call
     for (const l of RECIPES.trumpet) expect(l.rate[1]).toBeLessThanOrEqual(0.5); // a deep gong (owner: much lower)
   });

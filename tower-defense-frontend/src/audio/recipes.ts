@@ -71,10 +71,10 @@ export const RECIPES: Record<string, Layer[]> = {
 /** Continuous sounds while towers fire: layers that loop, faded by how many towers are at it. */
 export const LOOPS: Record<"laser" | "flame", Layer[]> = {
   laser: [
-    // sci-fi energy beams over a deep spaceship drone (no electrical buzz)
-    { clips: ["beam"], gain: 0.45, rate: [1, 1] },
-    { clips: ["beam2"], gain: 0.3, rate: [0.8, 0.8] },
-    { clips: ["drone"], gain: 0.4, rate: [1, 1] },
+    // a flying-saucer warble (classic sci-fi), with a thin energy-beam shimmer on top: no low rumble or broad hiss
+    // (owner: first it sounded like hair clippers, then like a vacuum cleaner)
+    { clips: ["saucer"], gain: 0.55, rate: [1, 1], highpass: 250 },
+    { clips: ["beam"], gain: 0.15, rate: [1.25, 1.25], highpass: 2500 },
   ],
   flame: [
     { clips: ["roar"], gain: 0.6, rate: [0.8, 0.8] },
