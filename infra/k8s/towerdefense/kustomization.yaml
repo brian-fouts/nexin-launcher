@@ -19,4 +19,4 @@ images:
     newTag: 290f174ccec9
   - name: tower-defense-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/tower-defense-frontend
-    newTag: 3e8b2626b5bc
+    newTag: 84b7eeef39f0
