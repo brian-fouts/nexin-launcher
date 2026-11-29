@@ -24,6 +24,7 @@ class FakeMatchmaker:
             self.completed.append(body["reason"])
             return 204, {}
         if path.endswith("/rematch"):  # single player: Play again creates at once, via the control endpoint
+            self.rematch_watchers = body.get("watchers")
             _, created = self.gs.handle_control({"Authorization": f"Bearer {self.gs.control_token}"},
                                                 {"creator": body["proposer"]})
             sid = created["session_id"]
@@ -158,6 +159,7 @@ def test_game_over_reason_and_play_again_redirects(mm):
         await a.send_json_to({"type": "play_again"})
         assert "ticket=p" in (await until(a, "redirect"))["url"]
         assert "ticket=w" in (await until(w, "redirect"))["url"]
+        assert [x["name"] for x in mm.rematch_watchers] == ["W"]  # so the watcher keeps their name
         for c in (a, w):
             await c.disconnect()
     asyncio.run(go())

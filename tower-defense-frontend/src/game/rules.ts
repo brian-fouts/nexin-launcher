@@ -99,3 +99,19 @@ export function castleStage(lives: number, startingLives: number): number {
 export function monsterScale(maxHp: number, baseHp: number): number {
   return Math.min(1.7, 1 + 0.07 * Math.log2(Math.max(1, maxHp / baseHp)));
 }
+
+type Upgrade = { costGrowth?: number; valuePerLevel?: number; rangePerLevel?: number };
+const upgradeOf = (cfg: GameConfig) => ((cfg as GameConfig & { upgrade?: Upgrade }).upgrade ?? {});
+
+/** Damage multiplier at a tower level: same rule as the server (sim.level_power). */
+export function levelPower(cfg: GameConfig, level: number): number {
+  const u = upgradeOf(cfg);
+  const g = u.costGrowth ?? 1.5;
+  let spent = 1;
+  for (let k = 0; k < level - 1; k++) spent += g ** k;
+  return spent * (1 + (u.valuePerLevel ?? 0.15) * (level - 1));
+}
+
+export function levelRange(cfg: GameConfig, level: number): number {
+  return 1 + (upgradeOf(cfg).rangePerLevel ?? 0.06) * (level - 1);
+}

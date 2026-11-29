@@ -463,3 +463,8 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   wave trumpet, mute button), per-level `clearBonus` (100 × level), evasion scales with speed, ice burst 20 → 45 by
   level, flamethrower reach 42, corpses squash and fade over 5 s, irregular merged lakes. Calibration bot now upgrades
   once its plan is bought; boss health per level in curve.json `bossAt`.
+- 2026-11-29: **Tower Defense round 3** (docs/tower-defense-design.md): upgrades are better value than more towers
+  (`level_power`), Brute armor = 1% of max health per hit, recalibrated (bot upgrades + buys boss counters), game-over
+  summary + tips, oil summary credit, flame shader jet, messy oil splats, sounds in C major, "Click for sound" when the
+  browser blocks audio, oil slicks always inside range. **Matchmaker:** rematch accepts `watchers` [{identity_id, name,
+  kind}] so watchers keep their names (SDK `propose_rematch(watchers=...)`; checkers doesn't send them yet).

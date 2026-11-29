@@ -46,3 +46,20 @@ describe("sounds", () => {
     expect(loopLevel(50)).toBe(2);
   });
 });
+
+describe("key", () => {
+  it("every pitched sound is a C-major note (they harmonize)", async () => {
+    const { note, inCMajor, randomNote } = await import("./limits");
+    expect(note("A4")).toBeCloseTo(440);
+    expect(note("C4")).toBeCloseTo(261.63, 1);
+    expect(() => note("F#3")).toThrow();
+    for (let i = 0; i < 50; i++) expect(inCMajor(randomNote(4, 6))).toBe(true);
+    // No raw frequencies left in the synth's oscillators: they all go through note()/randomNote().
+    const src = (await import("./sound.ts?raw")).default as string;
+    const oscCalls = [...src.matchAll(/this\.osc\([^,]+,\s*"\w+",\s*([^,]+),\s*([^,]+),/g)];
+    expect(oscCalls.length).toBeGreaterThan(15);
+    for (const [, f0, f1] of oscCalls) {
+      for (const f of [f0, f1]) expect(f.trim()).toMatch(/^(note\("[A-G]-?\d"\)|f0( \/ 2)?|f)$/);
+    }
+  });
+});

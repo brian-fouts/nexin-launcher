@@ -125,6 +125,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
             game.paused_by_disconnect = False
         else:
             session.data.setdefault("watchers", {})[self.channel_name] = self.seat.name
+            session.data.setdefault("watcher_seats", {})[self.channel_name] = self.seat  # Play again keeps their names
         player = session.names.get(session.roster[0]) if session.roster else None
         await self._send({"type": "hello", "role": self.seat.role, "me": self.seat.name, "player": player,
                           "map": game.map, "config": game.cfg})
@@ -143,6 +144,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         if not session:
             return
         session.data.get("watchers", {}).pop(self.channel_name, None)
+        session.data.get("watcher_seats", {}).pop(self.channel_name, None)
         if self.seat.role == "player" and not session.connected_players():
             game = session.data["game"]
             game.paused_by_disconnect = True
@@ -192,9 +194,11 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
             await self._send({"type": "error", "message": "The game isn't over yet."})
             return
         gs = nexin.get()
+        channels = [c for c in session.data.get("watchers", {}) if c in session.data.get("watcher_seats", {})]
         try:
             result = await _offthread(gs.propose_rematch, session.session_id, self.seat,
-                                      watchers_allowed=session.watchers_allowed)
+                                      watchers_allowed=session.watchers_allowed,
+                                      watchers=[session.data["watcher_seats"][c] for c in channels])
         except MatchmakerError as e:
             await self._send({"type": "error", "message": e.detail or "Play again isn't possible right now.",
                               "relaunch": True})
@@ -202,7 +206,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         await self.channel_layer.group_send(self.group_name, {
             "type": "play_again_ready", "tickets": result.get("tickets") or {},
             "watcher_urls": result.get("watcher_urls") or [],
-            "watcher_channels": list(session.data.get("watchers", {}).keys())})
+            "watcher_channels": channels})
 
     async def play_again_ready(self, event):
         url = None

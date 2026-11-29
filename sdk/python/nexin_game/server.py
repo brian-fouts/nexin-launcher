@@ -272,11 +272,15 @@ class GameServer:
                 self._finish(s, reason)
 
     # ----------------------------------------------------------------------------------- rematch
-    def propose_rematch(self, session_id: str, seat: Seat, settings=None, watchers_allowed=True) -> dict:
-        """Multiplayer: returns {offer_id, expires_at}. Single-player (Play again): {session_id, tickets, ...}."""
-        return self.client.post(f"server/sessions/{session_id}/rematch", {
-            "proposer": {"identity_id": seat.identity_id, "name": seat.name}, "settings": settings or {},
-            "watchers_allowed": watchers_allowed})
+    def propose_rematch(self, session_id: str, seat: Seat, settings=None, watchers_allowed=True,
+                        watchers: list | None = None) -> dict:
+        """Multiplayer: returns {offer_id, expires_at}. Single-player (Play again): {session_id, tickets, ...}.
+        `watchers` (the Seats watching now, in order) get tickets in their own names, as watcher_urls in that order."""
+        body = {"proposer": {"identity_id": seat.identity_id, "name": seat.name}, "settings": settings or {},
+                "watchers_allowed": watchers_allowed}
+        if watchers is not None:
+            body["watchers"] = [{"identity_id": w.identity_id, "name": w.name, "kind": w.kind} for w in watchers]
+        return self.client.post(f"server/sessions/{session_id}/rematch", body)
 
     def accept_rematch(self, offer_id: str, seat: Seat) -> dict:
         """Returns {waiting: true} until 2 people accepted, then {session_id, tickets: {id: url}, watcher_urls}."""

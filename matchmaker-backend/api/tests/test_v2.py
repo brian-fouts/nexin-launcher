@@ -521,3 +521,28 @@ def test_play_again_right_after_a_quick_game_before_any_heartbeat(game_api):
     r = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}}, format="json")
     assert r.status_code == 201 and set(r.json()["tickets"]) == {ia} and len(r.json()["watcher_urls"]) == 1
 
+
+
+@pytest.mark.django_db
+def test_play_again_watchers_keep_their_names(game_api):
+    """Owner: a watcher moved to the new game by Play again showed up as "Watcher" instead of their name."""
+    app = make_app("Tower Defense")
+    c = app_client(app)
+    register(c, players={"min": 1, "max": 1})
+    a = browser("A")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    ia = a.me["identity_id"]
+    c.post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "done", "roster": [ia], "watchers": 2}, format="json")
+    r = c.post(f"/api/v2/server/sessions/{sid}/rematch", {
+        "proposer": {"identity_id": ia, "name": "A"},
+        "watchers": [{"identity_id": "w-1", "name": "Wendy", "kind": "alias"}, {"identity_id": "w-2", "name": "Walt"}]},
+        format="json")
+    urls = r.json()["watcher_urls"]
+    assert r.status_code == 201 and len(urls) == 2
+    names = []
+    for u in urls:
+        t = u.split("ticket=")[1].split("&")[0]
+        v = c.post("/api/v2/tickets/validate", {"ticket": t}, format="json")
+        assert v.status_code == 200
+        names.append((v.json()["name"], v.json()["role"]))
+    assert names == [("Wendy", "watcher"), ("Walt", "watcher")]

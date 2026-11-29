@@ -1,4 +1,5 @@
 // Transient visuals driven by snapshot events: tracers, beams, lightning, projectiles, blasts, puddles, popups.
+import { splatGeometry } from "./splat";
 import * as THREE from "three";
 import type { ProjectileRow, PuddleRow } from "../game/protocol";
 import type { FX } from "./particles";
@@ -22,9 +23,8 @@ export class Effects {
   private rocketGeo = new THREE.ConeGeometry(0.5, 2.2, 8).rotateZ(-Math.PI / 2);
   private puddles = new Map<number, THREE.Mesh>();
   private puddleMat = new THREE.MeshStandardMaterial({ color: "#0d0b0a", roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.85 });
-  private burningMat = new THREE.MeshStandardMaterial({ color: "#2a0e04", emissive: "#ff5a10", emissiveIntensity: 0.9, roughness: 0.4, transparent: true, opacity: 0.9 });
+  private burningMat = new THREE.MeshStandardMaterial({ color: "#2a0e04", emissive: "#ff5a10", emissiveIntensity: 0.45, roughness: 0.4, transparent: true, opacity: 0.9 });
   private puddleBorn = new Map<number, number>();
-  private puddleGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
   private lines: Line[] = [];
   private beams = new Map<number, THREE.Mesh>();
   private beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2);
@@ -90,7 +90,8 @@ export class Effects {
       seen.add(id);
       let m = this.puddles.get(id);
       if (!m) {
-        m = new THREE.Mesh(this.puddleGeo, this.puddleMat);
+        m = new THREE.Mesh(splatGeometry(id), this.puddleMat);
+        m.rotation.y = ((id * 2.399) % (Math.PI * 2)); // each slick lies differently
         m.position.set(x, 0.18, z);
         m.receiveShadow = true;
         this.puddles.set(id, m);
@@ -98,7 +99,7 @@ export class Effects {
       }
       if (!this.puddleBorn.has(id)) this.puddleBorn.set(id, now);
       m.material = burning ? this.burningMat : this.puddleMat;
-      if (burning) this.burningMat.emissiveIntensity = 0.75 + 0.25 * Math.sin(now * 9);
+      if (burning) this.burningMat.emissiveIntensity = 0.4 + 0.15 * Math.sin(now * 9) + 0.08 * Math.sin(now * 23);
       const grow = Math.min(1, (now - this.puddleBorn.get(id)!) * 3);
       const fade = Math.min(1, ttl / 1.2);
       m.scale.set(r * grow * (0.9 + 0.1 * Math.sin(id)), 1, r * grow);

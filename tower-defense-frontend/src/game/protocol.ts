@@ -87,6 +87,8 @@ export type Snapshot = {
   lives: number;
   gold: number;
   result: string | null;
+  /** Only once the game is over. */
+  summary?: import("./summary").Summary | null;
   player: Point;
   /** The player picked a tower too far away: the character walks there and builds on arrival. */
   buildOrder?: [string, number, number] | null;

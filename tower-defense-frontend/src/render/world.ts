@@ -1,5 +1,7 @@
 // The 3D view: owns the renderer, camera, scene and every visual; the App feeds it snapshots and UI state.
+import { levelRange } from "../game/rules";
 import { Corpses } from "./corpses";
+import { FlameJets, type JetInput } from "./flame";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -54,6 +56,8 @@ export class World {
   private monsterKinds = new Map<string, MonsterRenderer>();
   private corpseKinds = new Map<string, MonsterRenderer>();
   private corpses = new Corpses();
+  private jets = new FlameJets();
+  private jetsFiring: JetInput[] = [];
   private bars = new HealthBars();
   private towers = new Map<number, { model: TowerModel; level: number; type: string }>();
   private character: Character | null = null;
@@ -176,7 +180,7 @@ export class World {
       this.corpseKinds.set(kind, dead);
       scene.add(dead.group);
     }
-    scene.add(this.effects.group, this.bars.group);
+    scene.add(this.effects.group, this.bars.group, this.jets.group);
     if (withCharacter) {
       this.character = buildCharacter(cfg.character.color);
       this.character.root.scale.setScalar(2.4);
@@ -561,6 +565,7 @@ export class World {
       }
     }
     const beacons: THREE.Mesh[] = [];
+    this.jetsFiring = [];
     const laserBeams: { id: number; from: THREE.Vector3; to: THREE.Vector3 }[] = [];
     for (const [id, { row }] of towerRows) {
       let entry = this.towers.get(id);
@@ -657,6 +662,7 @@ export class World {
     const dead = this.corpses.draws(this.elapsed);
     for (const [kind, r] of this.corpseKinds) r.update(dead.get(kind) ?? [], t);
     this.bars.update(bars, this.camera);
+    this.jets.update(this.jetsFiring, t, dt);
     const mm = new THREE.Matrix4();
     marks.forEach((p, i) => {
       mm.makeRotationY(t * 2).setPosition(p);
@@ -799,24 +805,32 @@ export class World {
 
   private rangeOf(row: TowerRow): number {
     const conf = this.cfg.towers[row[1]];
-    const per = (this.cfg as GameConfig & { upgrade?: { rangePerLevel?: number } }).upgrade?.rangePerLevel ?? 0.05;
-    return (conf?.range ?? 40) * (1 + per * (row[4] - 1));
+    return (conf?.range ?? 40) * levelRange(this.cfg, row[4]);
   }
 
   private flame(model: TowerModel, aim: number, row: TowerRow) {
     const m = model.muzzle.getWorldPosition(new THREE.Vector3());
     const conf = this.cfg.towers[row[1]];
-    const range = (conf?.range as number) ?? 28;
-    for (let i = 0; i < 4; i++) {
-      const a = aim + (Math.random() - 0.5) * 0.6;
-      const sp = range * (1.3 + Math.random() * 0.6);
-      this.fx.glow.emit({ x: m.x, y: m.y, z: m.z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 2 + Math.random() * 3,
-        life: 0.55, size: 1.6, endSize: 5.5, color: "#ffe27a", endColor: "#ff2a08", alpha: 0.9, drag: 1.2 });
+    const range = ((conf?.range as number) ?? 28) * levelRange(this.cfg, row[4]);
+    const cone = (conf?.coneDegrees as number) ?? 44;
+    this.jetsFiring.push({ id: row[0], x: m.x, y: m.y, z: m.z, aim, range, coneDegrees: cone });
+    // Wisps of flame curling off the edges of the jet, and a little smoke past its end.
+    const half = Math.tan((cone * Math.PI) / 360) * range;
+    for (let i = 0; i < 2; i++) {
+      const u = 0.25 + Math.random() * 0.7;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const across = side * half * Math.pow(u, 0.75) * (0.75 + Math.random() * 0.3);
+      const x = m.x + Math.cos(aim) * range * u - Math.sin(aim) * across;
+      const z = m.z + Math.sin(aim) * range * u + Math.cos(aim) * across;
+      this.fx.glow.emit({ x, y: m.y + Math.random() * 1.5, z, vx: -Math.sin(aim) * side * 4 + Math.cos(aim) * 6,
+        vz: Math.cos(aim) * side * 4 + Math.sin(aim) * 6, vy: 4 + Math.random() * 4, life: 0.45 + Math.random() * 0.25,
+        size: 3.2, endSize: 0.8, color: "#ffb347", endColor: "#c2290a", alpha: 0.6, drag: 1.5 });
     }
-    if (Math.random() < 0.3) {
-      const a = aim + (Math.random() - 0.5) * 0.5;
-      this.fx.smoke.emit({ x: m.x + Math.cos(a) * range * 0.7, y: m.y + 2, z: m.z + Math.sin(a) * range * 0.7, vy: 5,
-        life: 1.4, size: 3, endSize: 8, color: "#3b3532", alpha: 0.4 });
+    if (Math.random() < 0.25) {
+      const u = 0.85 + Math.random() * 0.2;
+      this.fx.smoke.emit({ x: m.x + Math.cos(aim) * range * u, y: m.y + 2, z: m.z + Math.sin(aim) * range * u, vy: 5,
+        life: 1.4, size: 3, endSize: 9, color: "#3b3532", alpha: 0.3 });
     }
   }
+
 }

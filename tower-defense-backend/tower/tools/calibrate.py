@@ -34,6 +34,7 @@ class Bot:
         self.g = game
         self.plan = list(plan)
         self.next = 0
+        self.must: list[str] = []  # towers to buy before anything else (a boss's counter)
         pts = game.map["path"]["points"]
         self.cands = []
         for x in range(-150, 151, 4):
@@ -53,24 +54,38 @@ class Bot:
         return best
 
     def shop(self):
-        while self.next < len(self.plan):
-            t = self.plan[self.next]
+        """Few towers, upgraded (owner): each step takes whichever is cheaper, the next planned tower or the
+        cheapest upgrade (a tie goes to the upgrade); stops when it can't afford that."""
+        while self.must:
+            t = self.must[0]
             if self.g.gold < self.g.tower_cfg(t)["cost"]:
-                return
+                return  # save up for it
             s = self.spot(t)
-            if not s:
-                return
-            self.g.player = [s[1], s[2]]
-            self.g.place(t, s[1], s[2])
-            self.next += 1
-        # Plan done: spend the rest on upgrades, cheapest first (a player sits on gold no more than the bot should).
+            self.must.pop(0)
+            if s:
+                self.g.player = [s[1], s[2]]
+                self.g.place(t, s[1], s[2])
         while True:
-            costs = [(c, t.id) for t in self.g.towers.values() if (c := self.g.upgrade_cost(t)) is not None]
-            if not costs or min(costs)[0] > self.g.gold:
+            ups = [(c, t.id) for t in self.g.towers.values() if (c := self.g.upgrade_cost(t)) is not None]
+            up = min(ups) if ups else None
+            nxt = self.plan[self.next] if self.next < len(self.plan) else None
+            cost = self.g.tower_cfg(nxt)["cost"] if nxt else None
+            if up and (cost is None or up[0] <= cost):
+                if self.g.gold < up[0]:
+                    return
+                t = self.g.towers[up[1]]
+                self.g.player = [t.x, t.z]
+                self.g.upgrade(up[1])
+            elif nxt:
+                if self.g.gold < cost:
+                    return
+                s = self.spot(nxt)
+                self.next += 1
+                if s:
+                    self.g.player = [s[1], s[2]]
+                    self.g.place(nxt, s[1], s[2])
+            else:
                 return
-            self.g.player = [self.g.towers[min(costs)[1]].x, self.g.towers[min(costs)[1]].z]
-            self.g.upgrade(min(costs)[1])
-
 
 def play_wave(g: sim.Game) -> int:
     """Run the current level to its end; returns lives lost."""
@@ -143,6 +158,12 @@ def calibrate(upto: int) -> dict:
     bot = Bot(g)
     report = []
     for n in range(1, upto + 1):
+        nxt = ml.BOSSES.get(n + 1, ("",))[0] if n + 1 < ml.LEVELS else ""
+        owned = {t.type for t in g.towers.values()}
+        if nxt == "runner" and not owned & {"ice", "slime"}:
+            bot.must.append("ice")  # a player has to have a slow by the Runner wave: so does the bot
+        if nxt == "brute" and not owned & {"cannon", "rocket"}:
+            bot.must.append("rocket")  # ...and big hits by the Brute
         before = copy.deepcopy((g, bot))  # before shopping: the "skipped a purchase" case
         bot.shop()
         state = copy.deepcopy((g, bot))

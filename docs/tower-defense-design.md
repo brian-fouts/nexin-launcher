@@ -192,6 +192,20 @@ doubling every 5 levels) stay.
   oily monsters walk 10% slower and conduct lightning. Fire on an oily monster: its burn is 8× the flame's burn
   (+2× per oil level) for 6 s (+1.5 s per level), direct flame does double, and the slick itself catches fire,
   igniting everything that walks through it. One flamethrower does ~4.8× its damage on oil (tested).
+- **Upgrades beat more towers (owner):** level 1→2 costs one more tower; each upgrade ×1.5 the last. Damage =
+  (gold in the tower ÷ its price) × (1 + 15% per level): level 2 = 2.3×, level 3 = 4.55×, level 5 ≈ 14.6×. Range +6%/level.
+- **Brute armor** = 1% of its max health per hit (min 15% through), so it stays relevant as towers grow; beams and fire ignore it.
+- **Calibration bot** upgrades whenever that's cheaper than its next tower and buys a boss's counter before it
+  (Ice before Runners, Rocket before the Brute). Level 10 check (9,101 gold, one or two towers fully upgraded):
+  Rocket, Laser, Oil + Flamethrower kill the Brute; Machine gun and Cannon don't.
+- **Summary screen** at game over: per tower type (built, best level, gold, damage, damage per 100 gold, lost to
+  armor/dodges), per monster (killed, got through, lives), the waves that cost lives, and tips. Oil and Marker are
+  credited with the extra damage they cause.
+- **Look:** flamethrower = shader jet (blue core → yellow → orange edges, wisps, smoke); oil slicks are messy splats
+  (ragged blob, drips, droplets) inside their real radius.
+- **Sound in C major:** every pitched sound is a C-major note; random pitches use the C pentatonic. Pages that open
+  without a click (a watcher moved by Play again) show "Click for sound" (browsers block audio until then).
+- **Play again keeps watchers' names** (the game sends its watchers to the matchmaker with the rematch).
 - **Clear bonus:** surviving a level pays `clearBonus` gold, set per level in game.json (generated as 100 × level).
 - **Deaths:** monsters squash flat, darken and sink into the ground over 5 s.
 - **Water** is one surface: the river widens smoothly into the lakes (one depth field, smooth union), one colour rule, irregular lake shores inside their rule circles.

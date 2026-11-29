@@ -292,7 +292,7 @@ def test_upgrade_costs_and_sell_refund():
     for _ in range(4):
         costs.append(g.upgrade_cost(t))
         g.upgrade(t.id)
-    assert costs == [150, 225, 340, 505]
+    assert costs == [100, 150, 225, 340]  # level 1 -> 2 costs one more tower
     assert t.level == 5 and t.spent == 100 + sum(costs)
     before = g.gold
     assert g.sell(t.id) == (100 + sum(costs)) // 2
@@ -308,11 +308,26 @@ def test_no_max_level_by_default():
     assert t.level == 13 and g.upgrade_cost(t) > 0
 
 
-def test_upgrade_raises_damage_30_percent_per_level():
+def test_upgrade_raises_damage_and_range():
     g = game()
     t = sim.Tower(1, "machine_gun", 0, 0, level=3)
-    assert g._stat(t, "damage") == pytest.approx(4 * 1.6)
-    assert g._stat(t, "range") == pytest.approx(55 * 1.1)
+    assert g._stat(t, "damage") == pytest.approx(4 * 3.5 * 1.3)  # 3.5 towers' worth of gold, +15% per level
+    assert g._stat(t, "range") == pytest.approx(55 * 1.12)
+
+
+def test_one_upgraded_tower_beats_the_same_gold_in_basic_towers():
+    """Owner: optimise for a few upgraded towers, not many basic ones; the edge grows with level."""
+    g = game(startingGold=10 ** 9)
+    x, z = spot_near(g, "cannon", 60, 80)
+    t = g.place("cannon", x, z)
+    price = CFG["towers"]["cannon"]["cost"]
+    edge = []
+    for _ in range(9):
+        g.upgrade(t.id)
+        same_gold_in_basic = t.spent / price  # damage of that many level-1 cannons
+        edge.append(g._stat(t, "damage") / CFG["towers"]["cannon"]["damage"] / same_gold_in_basic)
+    assert all(e > 1.1 for e in edge)
+    assert all(b > a for a, b in zip(edge, edge[1:]))
 
 
 def test_pause_freezes_time_and_blocks_commands():
@@ -614,7 +629,7 @@ def test_spawned_kinds_get_their_config():
     r = g._spawn_monster("runner", {"health": 2})
     b = g._spawn_monster("brute", {})
     assert r.evasion == CFG["monsters"]["runner"]["evasion"] and r.max_hp == 2 * CFG["monsters"]["runner"]["health"]
-    assert b.armor == CFG["monsters"]["brute"]["armor"] and b.speed == CFG["monsters"]["brute"]["speed"]
+    assert b.armor == pytest.approx(CFG["monsters"]["brute"]["armorShare"] * b.max_hp) and b.speed == CFG["monsters"]["brute"]["speed"]
     row = next(r for r in g.snapshot()["monsters"] if r[0] == b.id)
     assert row[7] == "brute"
 
@@ -688,3 +703,57 @@ def test_clearing_a_level_pays_its_bonus():
     g.step(0.05)
     assert g.gold == gold + 100 and ["cleared", 1, 100] in g.events
 
+
+
+def test_oil_slicks_land_inside_the_towers_range():
+    """Owner saw a slick far outside the range circle: fast monsters on a winding road led it ~120 away."""
+    g = game()
+    g.gold = 10 ** 6
+    for lvl, s in ((1, 400), (3, 900)):
+        tower = tower_next_to_path(g, "oil", s)
+        tower.level = lvl
+    rng = {t.id: g._stat(t, "range", (0.0, 0.0)) for t in g.towers.values()}
+    g.level, g.lives = 40, 10 ** 6  # the swarm: very fast
+    g._start_wave()
+    seen = 0
+    for _ in range(int(20 / 0.05)):
+        g.step(0.05)
+        for pd in g.puddles.values():
+            t = g.towers[pd.tower]
+            assert dist((t.x, t.z), (pd.x, pd.z)) <= rng[t.id] + 0.01
+            seen += 1
+    assert seen
+
+
+def test_game_over_summary_says_what_happened():
+    g = game()
+    gun = tower_next_to_path(g, "machine_gun")
+    g.upgrade(gun.id)
+    m = spawn_at(g, 400, hp=10)
+    m.speed = 0
+    run(g, 2)
+    r = g._spawn_monster("runner", {})
+    r.s = g.path.length - 0.01
+    run(g, 0.1)
+    b = g._spawn_monster("brute", {"health": 100})
+    g.hurt(b, 4, "bullet")  # armor eats most of it
+    g.lives = 1
+    leak = g._spawn_monster("grunt", {})
+    leak.s = g.path.length - 0.01
+    run(g, 0.1)
+    s = g.snapshot()["summary"]
+    assert s["monsters"]["grunt"]["killed"] == 1 and s["monsters"]["grunt"]["through"] == 1
+    assert s["monsters"]["runner"] == {"killed": 0, "through": 1, "lives": 1}
+    mg = s["towers"]["machine_gun"]
+    assert mg["built"] == 1 and mg["bestLevel"] == 2 and mg["gold"] == 200 and mg["damage"] >= 10
+    assert mg["armorBlocked"] > 0 and abs(mg["per100Gold"] - mg["damage"] / 2) <= 1
+    assert s["waves"]["1"]["runner"] == 1 and s["damage"] >= 10
+
+
+def test_oil_and_marker_get_credit_for_the_damage_they_add():
+    g = game()
+    m = spawn_at(g, 400, hp=1000)
+    m.oiled_until = 100
+    g.hurt(m, 10, "fire")  # fireBonus 1.0: 20 dealt, half of it thanks to oil
+    t = g.stats["towers"]
+    assert t["flamethrower"]["damage"] == pytest.approx(10) and t["oil"]["damage"] == pytest.approx(10)

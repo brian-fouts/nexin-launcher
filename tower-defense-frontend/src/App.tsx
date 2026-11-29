@@ -4,13 +4,14 @@ import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
 } from "./game/protocol";
-import { buildBlocker, formatClock, formatNumber, moveDirection, panDirection } from "./game/rules";
+import { buildBlocker, formatClock, formatNumber, levelPower, levelRange, moveDirection, panDirection } from "./game/rules";
 
 /** While the character walks to build, show the tower it is going to build. */
 const orderGhost = (s: Snapshot | null | undefined): Ghost =>
   s?.buildOrder ? { type: s.buildOrder[0], x: s.buildOrder[1], z: s.buildOrder[2], ok: true } : null;
 import { World, type Ghost, type Selection } from "./render/world";
 import { soundCues } from "./audio/cues";
+import { SummaryView } from "./ui/Summary";
 import { Sound } from "./audio/sound";
 
 const sound = new Sound();
@@ -448,14 +449,16 @@ export default function App() {
       )}
       {snap?.phase === "over" && (
         <div className="scrim">
-          <div className="card center gameover">
+          <div className={`card center gameover ${snap.summary ? "wide" : ""}`}>
             <div className="eyebrow">Game over</div>
             <div className="card-title">{snap.result}</div>
             <div className="stats-row">
               <div><span>Survived</span><b>{formatClock(snap.t)}</b></div>
+              <div><span>Damage</span><b>{formatNumber(snap.summary?.damage ?? 0)}</b></div>
+              <div><span>Gold earned</span><b>{formatNumber(snap.summary?.goldEarned ?? 0)}</b></div>
               <div><span>Gold left</span><b>{formatNumber(snap.gold)}</b></div>
-              <div><span>Towers</span><b>{snap.towers.length}</b></div>
             </div>
+            {snap.summary && <SummaryView summary={snap.summary} cfg={hello.config} goldLeft={snap.gold} />}
             <div className="actions">
               {isPlayer && <button className="btn primary" disabled={starting} onClick={playAgain}>{starting ? "Starting…" : "Play again"}</button>}
               <a className="btn" href={LAUNCHER_URL}>Back to the launcher</a>
@@ -607,9 +610,8 @@ function towerStats(row: TowerRow, cfg: GameConfig): [string, string][] {
   const t = cfg.towers[row[1]];
   if (!t) return [];
   const lvl = row[4];
-  const up = (cfg as GameConfig & { upgrade?: { damagePerLevel?: number; rangePerLevel?: number } }).upgrade ?? {};
-  const dmg = 1 + (up.damagePerLevel ?? 0.3) * (lvl - 1);
-  const rng = 1 + (up.rangePerLevel ?? 0.05) * (lvl - 1);
+  const dmg = levelPower(cfg, lvl);
+  const rng = levelRange(cfg, lvl);
   const out: [string, string][] = [["Range", `${Math.round(t.range * rng)}`]];
   const n = (v: unknown) => (typeof v === "number" ? v : 0);
   if (t.damage !== undefined) out.push(["Damage", `${(n(t.damage) * dmg).toFixed(n(t.damage) * dmg < 10 ? 1 : 0)}`]);
@@ -693,6 +695,21 @@ function playSounds(prev: Snapshot | null, snap: Snapshot, world: World | null) 
 
 function MuteButton() {
   const [muted, setMuted] = useState(sound.muted);
+  const [blocked, setBlocked] = useState(sound.blocked);
+  useEffect(() => {
+    sound.unlock(); // try at once: works when the browser allows it (e.g. after a click on an earlier page)
+    const id = window.setInterval(() => setBlocked(sound.blocked), 500);
+    return () => window.clearInterval(id);
+  }, []);
+  if (blocked && !muted) {
+    // Browsers keep a page silent until it's clicked: e.g. a watcher moved here by the player's Play again.
+    return (
+      <button className="icon-btn sound-blocked" title="Your browser is holding sound back until you click"
+        onMouseDown={(e) => { e.stopPropagation(); sound.unlock(); setBlocked(sound.blocked); }}>
+        <span style={{ fontSize: 14, lineHeight: 1 }}>🔇 Click for sound</span>
+      </button>
+    );
+  }
   return (
     <button className="icon-btn" title={muted ? "Sound off" : "Sound on"}
       onMouseDown={(e) => { e.stopPropagation(); sound.unlock(); sound.setMuted(!muted); setMuted(!muted); }}>

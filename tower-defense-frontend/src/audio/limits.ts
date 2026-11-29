@@ -58,3 +58,32 @@ export const LAUNCH_SOUND: Record<string, string> = {
 export function loopLevel(count: number): number {
   return count <= 0 ? 0 : Math.min(2, 1 + Math.log2(count) * 0.3);
 }
+
+// ------------------------------------------------------------------------------------------- key
+/** Every tonal sound is tuned to C major (owner) so a busy wave sounds like it belongs together. */
+const SEMI: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** Frequency of a C-major note such as "C4" or "G2" (A4 = 440). Sharps/flats aren't in the key, so not accepted. */
+export function note(name: string): number {
+  const m = /^([A-G])(-?\d)$/.exec(name);
+  if (!m) throw new Error(`Not a C-major note: ${name}`);
+  const midi = 12 * (Number(m[2]) + 1) + SEMI[m[1]];
+  return 440 * 2 ** ((midi - 69) / 12);
+}
+
+/** C-major pentatonic (C D E G A): any of these sound fine together, used for sounds that vary in pitch. */
+export const PENTATONIC = ["C", "D", "E", "G", "A"];
+
+/** A random pentatonic note between two octaves (inclusive of `lo`, exclusive of `hi`). */
+export function randomNote(lo: number, hi: number, rand = Math.random): number {
+  const names: string[] = [];
+  for (let o = lo; o < hi; o++) for (const n of PENTATONIC) names.push(`${n}${o}`);
+  return note(names[Math.floor(rand() * names.length)]);
+}
+
+/** Is f (Hz) a note of C major (within a few cents)? */
+export function inCMajor(f: number): boolean {
+  const midi = 69 + 12 * Math.log2(f / 440);
+  const r = Math.round(midi);
+  return Math.abs(midi - r) < 0.05 && [0, 2, 4, 5, 7, 9, 11].includes(((r % 12) + 12) % 12);
+}

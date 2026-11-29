@@ -140,10 +140,28 @@ def _player_url(server, session, who, now):
     return _connect_url(server, session, t)
 
 
-def _watcher_urls(server, session, count, now):
+WATCHER_KINDS = {"alias", "discord", "anonymous"}
+
+
+def _watcher_identities(raw, limit):
+    """The watchers a game named for its rematch (so they keep their names), or None if it sent none."""
+    if not isinstance(raw, list):
+        return None
+    out = []
+    for w in raw[:max(0, limit)]:
+        if not isinstance(w, dict) or not str(w.get("identity_id") or ""):
+            raise RuleError("watchers: each needs an identity_id.", 400)
+        kind = str(w.get("kind") or "alias")
+        out.append({"identity_id": str(w["identity_id"])[:100], "name": (str(w.get("name") or "Watcher").strip() or "Watcher")[:40],
+                    "kind": kind if kind in WATCHER_KINDS else "alias"})
+    return out
+
+
+def _watcher_urls(server, session, count, now, identities=None):
     urls = []
-    for _ in range(count):
-        t = tickets.issue(identity=ident.anonymous_watcher(), game_id=server.game_id, session_id=session.session_id,
+    for i in range(len(identities) if identities is not None else count):
+        who = identities[i] if identities is not None else ident.anonymous_watcher()
+        t = tickets.issue(identity=who, game_id=server.game_id, session_id=session.session_id,
                           role="watcher", settings_=session.settings, watchers_allowed=session.watchers_allowed,
                           now=now)
         urls.append(_connect_url(server, session, t))
@@ -159,7 +177,10 @@ def _rematch_create(offer, server, names, now):
     offer.new_session_id = session.session_id
     urls = {i: _player_url(server, session, {"identity_id": i, "name": names.get(i, "Player"), "kind": "player"}, now)
             for i in offer.accepted}
-    return session, urls, _watcher_urls(server, session, offer.watchers if offer.watchers_allowed else 0, now)
+    named = getattr(offer, "watcher_identities", None)
+    if not offer.watchers_allowed:
+        named = []
+    return session, urls, _watcher_urls(server, session, offer.watchers if offer.watchers_allowed else 0, now, named)
 
 
 @api_view(["POST"])
@@ -180,6 +201,7 @@ def rematch(request, session_id):
         offer = REGISTRY.propose_rematch(old_session_id=str(session_id), game_id=game_id, proposer=pid,
                                          settings=schema_settings,
                                          watchers_allowed=bool(d.get("watchers_allowed", True)), now=now)
+        offer.watcher_identities = _watcher_identities(d.get("watchers"), server.watchers_max)
         if server.players_max == 1:  # single-player: Play again, immediately
             session, urls, watcher_urls = _rematch_create(offer, server, names, now)
             return Response({"session_id": session.session_id, "tickets": urls, "watcher_urls": watcher_urls},

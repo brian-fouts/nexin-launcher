@@ -1,6 +1,6 @@
 // Synthesized sound effects (Web Audio, no files). Each tower has its own short, recognizable sound; limits in
 // limits.ts and a compressor keep a busy wave readable. The scream bypasses the compressor: it's meant to be loud.
-import { Limiter } from "./limits";
+import { Limiter, note, randomNote } from "./limits";
 
 const MUTE_KEY = "td-muted";
 
@@ -44,6 +44,11 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  /** True while the browser is holding sound back (no click or key press on this page yet). */
+  get blocked(): boolean {
+    return !this.ctx || this.ctx.state !== "running";
   }
 
   setMuted(m: boolean) {
@@ -112,7 +117,7 @@ export class Sound {
       case "cannon": { // low thump
         const ctx = this.ok(kind, 0.3);
         if (!ctx) return;
-        this.osc(ctx, "sine", 120, 42, 0.28, this.voice(ctx, 0.8, 0.004, 0.28, pan, this.fx));
+        this.osc(ctx, "sine", note("C3"), note("C2"), 0.28, this.voice(ctx, 0.8, 0.004, 0.28, pan, this.fx));
         this.noiseBurst(ctx, "lowpass", 900, 200, 0.8, 0.12, this.voice(ctx, 0.25, 0.002, 0.1, pan, this.fx));
         break;
       }
@@ -120,7 +125,7 @@ export class Sound {
         const ctx = this.ok(kind, 0.5);
         if (!ctx) return;
         this.noiseBurst(ctx, "lowpass", 1400, 120, 0.9, 0.5, this.voice(ctx, 0.55, 0.005, 0.5, pan, this.fx));
-        this.osc(ctx, "sine", 70, 35, 0.35, this.voice(ctx, 0.5, 0.005, 0.35, pan, this.fx));
+        this.osc(ctx, "sine", note("C2"), note("C1"), 0.35, this.voice(ctx, 0.5, 0.005, 0.35, pan, this.fx));
         break;
       }
       case "rocket": { // rising whoosh
@@ -133,28 +138,29 @@ export class Sound {
         const ctx = this.ok(kind, 0.4);
         if (!ctx) return;
         const out = this.voice(ctx, 0.16, 0.003, 0.38, pan, this.fx);
-        this.osc(ctx, "sine", 1760, 1720, 0.38, out);
-        this.osc(ctx, "sine", 2637, 2600, 0.3, out);
+        this.osc(ctx, "sine", note("E6"), note("E6"), 0.38, out); // a C-major chord, high and glassy
+        this.osc(ctx, "sine", note("G6"), note("G6"), 0.34, out);
+        this.osc(ctx, "sine", note("C7"), note("C7"), 0.3, out);
         break;
       }
       case "frost": { // shimmering burst
         const ctx = this.ok(kind, 0.5);
         if (!ctx) return;
         this.noiseBurst(ctx, "highpass", 5000, 7000, 0.5, 0.45, this.voice(ctx, 0.2, 0.01, 0.45, pan, this.fx));
-        this.osc(ctx, "triangle", 2093, 3136, 0.25, this.voice(ctx, 0.08, 0.005, 0.25, pan, this.fx));
+        this.osc(ctx, "triangle", note("C7"), note("G7"), 0.25, this.voice(ctx, 0.08, 0.005, 0.25, pan, this.fx));
         break;
       }
       case "slime": { // wet bloop
         const ctx = this.ok(kind, 0.2);
         if (!ctx) return;
-        this.osc(ctx, "sine", 420, 110, 0.18, this.voice(ctx, 0.45, 0.004, 0.18, pan, this.fx));
+        this.osc(ctx, "sine", note("G4"), note("G2"), 0.18, this.voice(ctx, 0.45, 0.004, 0.18, pan, this.fx));
         break;
       }
       case "plague": { // two bubbling blips
         const ctx = this.ok(kind, 0.3);
         if (!ctx) return;
         const out = this.voice(ctx, 0.3, 0.004, 0.28, pan, this.fx);
-        const o = this.osc(ctx, "triangle", 180, 260, 0.26, out);
+        const o = this.osc(ctx, "triangle", note("E3"), note("G3"), 0.26, out);
         const lfo = ctx.createOscillator();
         const depth = ctx.createGain();
         lfo.frequency.value = 22;
@@ -171,15 +177,15 @@ export class Sound {
         f.type = "lowpass";
         f.frequency.value = 500;
         f.connect(this.voice(ctx, 0.4, 0.01, 0.32, pan, this.fx));
-        this.osc(ctx, "square", 95, 70, 0.14, f);
-        setTimeout(() => this.ctx && this.osc(this.ctx, "square", 80, 60, 0.14, f), 150);
+        this.osc(ctx, "square", note("G2"), note("E2"), 0.14, f);
+        setTimeout(() => this.ctx && this.osc(this.ctx, "square", note("E2"), note("C2"), 0.14, f), 150);
         break;
       }
       case "die": { // soft cartoon "splat": a falling squeak and a wet thud, quiet so swarms don't drown the towers
         const ctx = this.ok(kind, 0.25);
         if (!ctx) return;
-        const f0 = 700 + Math.random() * 300;
-        this.osc(ctx, "triangle", f0, f0 * 0.35, 0.16, this.voice(ctx, 0.14, 0.003, 0.16, pan, this.fx));
+        const f0 = randomNote(5, 6); // a different pitch each time, always in key
+        this.osc(ctx, "triangle", f0, f0 / 2, 0.16, this.voice(ctx, 0.14, 0.003, 0.16, pan, this.fx));
         this.noiseBurst(ctx, "lowpass", 900, 250, 1, 0.14, this.voice(ctx, 0.2, 0.004, 0.14, pan, this.fx));
         break;
       }
@@ -190,28 +196,28 @@ export class Sound {
         motor.type = "lowpass";
         motor.frequency.value = 600;
         motor.connect(this.voice(ctx, 0.18, 0.08, 0.85, pan, this.fx));
-        this.osc(ctx, "sawtooth", 55, 110, 0.9, motor);
-        this.osc(ctx, "square", 82, 165, 0.9, motor);
+        this.osc(ctx, "sawtooth", note("C2"), note("C3"), 0.9, motor);
+        this.osc(ctx, "square", note("G2"), note("G3"), 0.9, motor);
         for (let i = 0; i < 7; i++) { // ratchet: metallic ticks speeding up
           const at = 0.05 + i * (0.12 - i * 0.008);
           setTimeout(() => {
             if (!this.ctx) return;
             this.noiseBurst(this.ctx, "bandpass", 2400 + i * 120, 2000, 6, 0.035, this.voice(this.ctx, 0.3, 0.001, 0.04, pan, this.fx));
-            this.osc(this.ctx, "square", 900, 600, 0.03, this.voice(this.ctx, 0.06, 0.001, 0.03, pan, this.fx));
+            this.osc(this.ctx, "square", note("C6"), note("G5"), 0.03, this.voice(this.ctx, 0.06, 0.001, 0.03, pan, this.fx));
           }, at * 1000);
         }
         setTimeout(() => { // clunk: it locks into place
           if (!this.ctx) return;
-          this.osc(this.ctx, "sine", 140, 60, 0.22, this.voice(this.ctx, 0.6, 0.003, 0.22, pan, this.fx));
+          this.osc(this.ctx, "sine", note("C3"), note("C2"), 0.22, this.voice(this.ctx, 0.6, 0.003, 0.22, pan, this.fx));
           this.noiseBurst(this.ctx, "lowpass", 1500, 300, 1, 0.1, this.voice(this.ctx, 0.35, 0.002, 0.1, pan, this.fx));
-          this.osc(this.ctx, "triangle", 1250, 1180, 0.25, this.voice(this.ctx, 0.05, 0.002, 0.25, pan, this.fx)); // metal ring
+          this.osc(this.ctx, "triangle", note("E6"), note("E6"), 0.25, this.voice(this.ctx, 0.05, 0.002, 0.25, pan, this.fx)); // metal ring
         }, 850);
         break;
       }
       case "blaze": { // an oil slick goes up: a big low WHOOMP and a roar of flame
         const ctx = this.ok(kind, 1.3);
         if (!ctx) return;
-        this.osc(ctx, "sine", 90, 38, 0.5, this.voice(ctx, 0.9, 0.01, 0.5, pan, this.fx));
+        this.osc(ctx, "sine", note("G2"), note("C1"), 0.5, this.voice(ctx, 0.9, 0.01, 0.5, pan, this.fx));
         this.noiseBurst(ctx, "lowpass", 300, 2400, 0.8, 1.2, this.voice(ctx, 0.5, 0.12, 1.1, pan, this.fx));
         break;
       }
@@ -223,7 +229,7 @@ export class Sound {
         f.frequency.value = 1800;
         f.Q.value = 1.2;
         f.connect(this.voice(ctx, 0.32, 0.002, 0.18, pan, this.fx));
-        const o = this.osc(ctx, "sawtooth", 90, 60, 0.18, f);
+        const o = this.osc(ctx, "sawtooth", note("C2"), note("G1"), 0.18, f);
         const lfo = ctx.createOscillator();
         const depth = ctx.createGain();
         lfo.type = "square";
@@ -247,9 +253,9 @@ export class Sound {
       const gain = ctx.createGain();
       const f = ctx.createBiquadFilter();
       osc.type = "sawtooth";
-      osc.frequency.value = 220;
+      osc.frequency.value = note("C4");
       f.type = "bandpass";
-      f.frequency.value = 880;
+      f.frequency.value = note("C6");
       f.Q.value = 6;
       gain.gain.value = 0;
       osc.connect(f).connect(gain).connect(this.fx);
@@ -284,7 +290,7 @@ export class Sound {
     const ctx = this.ok("scream", 1.2);
     if (!ctx) return;
     const t = ctx.currentTime;
-    const base = 480 + Math.random() * 220; // every scream a bit different
+    const base = randomNote(4, 5); // every scream a bit different, always in key
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
     env.gain.exponentialRampToValueAtTime(0.9, t + 0.05);
@@ -309,9 +315,9 @@ export class Sound {
       o.type = "sawtooth";
       o.detune.value = detune;
       o.frequency.setValueAtTime(base, t);
-      o.frequency.exponentialRampToValueAtTime(base * 1.7, t + 0.18); // up...
-      o.frequency.setValueAtTime(base * 1.7, t + 0.45);
-      o.frequency.exponentialRampToValueAtTime(base * 0.55, t + 1.1); // ...and a long wail down
+      o.frequency.exponentialRampToValueAtTime(base * 1.5, t + 0.18); // up a fifth...
+      o.frequency.setValueAtTime(base * 1.5, t + 0.45);
+      o.frequency.exponentialRampToValueAtTime(base * 0.5, t + 1.1); // ...and a long wail down an octave
       const wob = ctx.createOscillator();
       const depth = ctx.createGain();
       wob.frequency.value = 9;
@@ -329,8 +335,8 @@ export class Sound {
   tick(second: number) {
     const ctx = this.ok("tick", 0.08);
     if (!ctx) return;
-    const f = second === 1 ? 1600 : 1100;
-    this.osc(ctx, "square", f, f * 0.8, 0.05, this.voice(ctx, 0.35, 0.001, 0.06, 0, this.loud));
+    const f = second === 1 ? note("C7") : note("G6");
+    this.osc(ctx, "square", f, f, 0.05, this.voice(ctx, 0.35, 0.001, 0.06, 0, this.loud));
     this.noiseBurst(ctx, "bandpass", 2500, 2500, 2, 0.03, this.voice(ctx, 0.25, 0.001, 0.03, 0, this.loud));
   }
 
@@ -338,7 +344,7 @@ export class Sound {
   trumpet() {
     const ctx = this.ok("trumpet", 1.4);
     if (!ctx) return;
-    const notes: [number, number, number][] = [[392, 0, 0.14], [523.3, 0.15, 0.14], [659.3, 0.3, 0.14], [784, 0.45, 0.75]];
+    const notes: [number, number, number][] = [[note("G4"), 0, 0.14], [note("C5"), 0.15, 0.14], [note("E5"), 0.3, 0.14], [note("G5"), 0.45, 0.75]];
     for (const [freq, at, len] of notes) {
       const t = ctx.currentTime + at;
       const env = ctx.createGain();

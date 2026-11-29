@@ -24,6 +24,20 @@ def load_config() -> dict:
     return json.loads((DATA / "game.json").read_text())
 
 
+# Who gets credit for each kind of damage in the game-over summary.
+DAMAGE_SOURCE = {"bullet": "machine_gun", "beam": "laser", "fire": "flamethrower", "burn": "flamethrower",
+                 "shell": "cannon", "rocket": "rocket", "ice": "ice", "slime": "slime", "corrode": "slime",
+                 "plague": "plague", "tesla": "tesla"}
+
+
+def _tower_stats() -> dict:
+    return {"built": 0, "bestLevel": 1, "gold": 0, "damage": 0.0, "armorBlocked": 0.0, "dodged": 0, "beamLost": 0.0}
+
+
+def _monster_stats() -> dict:
+    return {"killed": 0, "through": 0, "lives": 0}
+
+
 # Discrete hits: armor blunts each one, and a fast Runner can dodge it. Continuous damage (beam, fire, dots, plague) goes through armor.
 HIT_KINDS = {"bullet", "ice", "slime", "shell", "rocket", "tesla"}
 # Evasion (owner, 2026-11-29): moving fast lets a monster dodge precise single-target hits (bullets; a laser beam
@@ -69,6 +83,7 @@ class Monster:
     oiled_until: float = 0.0
     oil_slow: float = 1.0
     oil_level: int = 1  # level of the oil tower whose puddle it walked through (sets how hot it burns)
+    burn_oil_share: float = 0.0  # share of its burn that's thanks to oil (credited to oil in the summary)
     marked_until: float = 0.0
     marked_bonus: float = 0.0
     dots: dict = field(default_factory=dict)  # name -> [dps, until]
@@ -174,6 +189,8 @@ class Game:
         self.paused_by_player = False
         self.paused_by_disconnect = False
         self.result: str | None = None
+        # For the game-over summary (what to do better next time).
+        self.stats = {"damage": 0.0, "goldEarned": 0, "monsters": {}, "towers": {}, "waves": {}}
         self.monsters: dict[int, Monster] = {}
         self.towers: dict[int, Tower] = {}
         self.projectiles: dict[int, Projectile] = {}
@@ -229,14 +246,38 @@ class Game:
         override = self.tower_cfg(tower.type).get("levels", {}).get(str(tower.level + 1), {})
         if "cost" in override:
             return int(override["cost"])
-        raw = self.tower_cfg(tower.type)["cost"] * u["costGrowth"] ** tower.level
+        raw = self.tower_cfg(tower.type)["cost"] * u["costGrowth"] ** (tower.level - 1)  # 1 -> 2 costs one more tower
         step = u.get("roundTo") or 1
         return int(round(raw / step) * step)
 
-    def _ignite(self, m: Monster, dps: float, secs: float):
+    def level_power(self, ttype: str, level: int) -> float:
+        """Damage multiplier at a level (owner, 2026-11-29: a few upgraded towers beat many basic ones). It equals the
+        gold put into the tower in units of its price (what the same gold buys in level-1 towers), times a premium
+        of valuePerLevel per level, so upgrading is always the better deal and more so the higher it goes."""
+        u = self._upgrade(ttype)
+        g = u["costGrowth"]
+        spent = 1 + sum(g ** k for k in range(level - 1))
+        return spent * (1 + u["valuePerLevel"] * (level - 1))
+
+    def _ignite(self, m: Monster, dps: float, secs: float, oil_mult: float = 1.0):
         cur = m.dots.get("burn")
         if not cur or cur[1] < self.t + secs or cur[0] < dps:
             m.dots["burn"] = [max(dps, cur[0] if cur and cur[1] > self.t else 0), self.t + secs]
+            m.burn_oil_share = 1 - 1 / oil_mult
+
+    def _oil_aim(self, tower: Tower, m: Monster, rng: float) -> tuple[float, float]:
+        """Where the slick lands: about 1 s ahead of the monster along the road, but never outside the tower's range
+        (fast monsters on a winding road would otherwise put it far away)."""
+        lead = m.speed * m.speed_factor(self.t) * 1.0
+        steps = 12
+        for k in range(steps, -1, -1):
+            s_ahead = min(self.path.length, m.s + lead * k / steps)
+            px, pz = self.path.point(s_ahead)
+            if dist((tower.x, tower.z), (px, pz)) <= rng:
+                return px, pz
+        d = dist((tower.x, tower.z), (m.x, m.z)) or 1.0  # at the edge: the nearest point of the range circle
+        k = min(1.0, rng / d)
+        return tower.x + (m.x - tower.x) * k, tower.z + (m.z - tower.z) * k
 
     def oil_ignite(self, level: int) -> tuple[float, float]:
         """Oil (owner, 2026-11-29): fire on an oily monster multiplies the fire's burn damage over time and makes it
@@ -276,7 +317,7 @@ class Game:
         if key == "range":
             return base * (1 + u["rangePerLevel"] * (tower.level - 1)) * (1 + buff[1])
         if key in ("damage", "dps", "dotDps", "burnDps"):
-            return base * (1 + u["damagePerLevel"] * (tower.level - 1)) * (1 + buff[0])
+            return base * self.level_power(tower.type, tower.level) * (1 + buff[0])
         return base
 
     def _buffs(self) -> dict:
@@ -377,6 +418,9 @@ class Game:
         self.gold -= cost
         t = Tower(self._id(), ttype, round(x, 2), round(z, 2), spent=cost)
         self.towers[t.id] = t
+        st = self.stats["towers"].setdefault(ttype, _tower_stats())
+        st["built"] += 1
+        st["gold"] += cost
         self.events.append(["built", t.id])
         return t
 
@@ -393,6 +437,9 @@ class Game:
         self.gold -= cost
         t.level += 1
         t.spent += cost
+        st = self.stats["towers"].setdefault(t.type, _tower_stats())
+        st["gold"] += cost
+        st["bestLevel"] = max(st["bestLevel"], t.level)
         self.events.append(["upgraded", t.id, t.level])
         return t
 
@@ -440,7 +487,10 @@ class Game:
         lane = math.sin(self._lane_seed * 2.399963) * lane_room * 0.7  # golden-angle spread across the path
         m = Monster(self._id(), kind, 0.0, lane, lane, hp, hp, int(gold if gold is not None else mods.get("gold", mc["gold"])),
                     mc["speed"] * mods.get("speed", 1.0), mc["radius"],
-                    armor=mc.get("armor", 0.0) * mods.get("armor", 1.0), evasion=mc.get("evasion", 0.0),
+                    # armorShare: each hit loses that share of the monster's max health, so armor keeps its bite
+                    # as towers are upgraded (owner: bullets barely scratch a Brute, at any level)
+                    armor=(mc.get("armor", 0.0) + mc.get("armorShare", 0.0) * hp) * mods.get("armor", 1.0),
+                    evasion=mc.get("evasion", 0.0),
                     evasion_beam=mc.get("beamEvasion", 0.0),
                     dodges=tuple(mc.get("dodges", DEFAULT_DODGES)))
         m.x, m.z = self.path.at(0.0, lane)
@@ -448,11 +498,15 @@ class Game:
         return m
 
     # ------------------------------------------------------------------------------------- damage
-    def hurt(self, m: Monster, amount: float, kind: str) -> None:
+    def hurt(self, m: Monster, amount: float, kind: str, dot: str | None = None) -> None:
         if not m.alive or amount <= 0:
             return
+        source = DAMAGE_SOURCE.get(dot or kind, kind)
+        st = self.stats["towers"].setdefault(source, _tower_stats())
         if m.armor and kind in HIT_KINDS:
-            amount = max(amount * ARMOR_MIN_THROUGH, amount - m.armor)
+            through = max(amount * ARMOR_MIN_THROUGH, amount - m.armor)
+            st["armorBlocked"] += amount - through
+            amount = through
         speed = m.speed_factor(self.t)
         if m.evasion and speed > 0:
             # Evasion scales with how fast it's moving (owner): half speed dodges half as often, frozen never.
@@ -460,18 +514,34 @@ class Game:
             if kind in m.dodges:  # one hit: it either lands or misses
                 if self.rng.random() < evasion:
                     self.events.append(["miss", m.id, round(m.x, 1), round(m.z, 1)])
+                    st["dodged"] += 1
                     return
             elif kind == "beam" and m.evasion_beam:  # a beam can't miss, but it can't stay on target either
-                amount *= 1.0 - m.evasion_beam * min(1.0, speed)
+                lost = amount * m.evasion_beam * min(1.0, speed)
+                st["beamLost"] += lost
+                amount -= lost
         mult = 1.0
         if self.t < m.marked_until:
             mult += m.marked_bonus
         if kind in ("shell", "rocket") and m.frozen(self.t):
             mult *= 2.0  # shatter
             m.frozen_until = self.t
+        oil_mult = 1.0
         if kind == "fire" and m.oiled(self.t):
-            mult *= 1 + self.tower_cfg("oil")["fireBonus"]
+            oil_mult = 1 + self.tower_cfg("oil")["fireBonus"]
+            mult *= oil_mult
+        dealt = min(amount * mult, max(0.0, m.hp))  # overkill doesn't count
         m.hp -= amount * mult
+        # Credit: oil and marker get the extra damage they caused; the rest goes to the tower type that did it.
+        oil = dealt * (1 - 1 / oil_mult) + (dealt / oil_mult * m.burn_oil_share if dot == "burn" else 0.0)
+        rest = dealt - oil
+        marker = rest * (m.marked_bonus / (1 + m.marked_bonus)) if self.t < m.marked_until else 0.0
+        st["damage"] += rest - marker
+        if oil:
+            self.stats["towers"].setdefault("oil", _tower_stats())["damage"] += oil
+        if marker:
+            self.stats["towers"].setdefault("marker", _tower_stats())["damage"] += marker
+        self.stats["damage"] += dealt
         if m.hp <= 0:
             self._kill(m)
 
@@ -480,6 +550,8 @@ class Game:
         self.monsters.pop(m.id, None)
         self.gold += m.gold
         self.events.append(["kill", m.id, round(m.x, 1), round(m.z, 1), m.gold])
+        self.stats["monsters"].setdefault(m.kind, _monster_stats())["killed"] += 1
+        self.stats["goldEarned"] += m.gold
         if self.endless and self.phase == "wave":
             twin = self._spawn_monster(m.kind, {}, max_hp=m.max_hp * self.rules["endlessRespawnHealth"], gold=m.gold)
             twin.speed, twin.armor = m.speed, m.armor
@@ -572,7 +644,14 @@ class Game:
             m.lat = max(-room, min(room, m.lat))
             if m.s >= self.path.length:
                 self.monsters.pop(m.id, None)
-                self.lives = max(0, self.lives - int(self.cfg["monsters"][m.kind].get("lives", 1)))
+                cost = int(self.cfg["monsters"][m.kind].get("lives", 1))
+                lost = min(cost, self.lives)
+                self.lives = max(0, self.lives - cost)
+                ms = self.stats["monsters"].setdefault(m.kind, _monster_stats())
+                ms["through"] += 1
+                ms["lives"] += lost
+                w = self.stats["waves"].setdefault(str(self.level), {})
+                w[m.kind] = w.get(m.kind, 0) + lost
                 self.events.append(["leak", m.id, self.lives])
                 if self.lives <= 0:
                     self._game_over()
@@ -594,7 +673,7 @@ class Game:
                 if until <= t:
                     del m.dots[name]
                     continue
-                self.hurt(m, dps * dt, "fire" if name == "burn" else "dot")
+                self.hurt(m, dps * dt, "fire" if name == "burn" else "dot", dot=name)
                 if not m.alive:
                     break
             if not m.alive or not m.plague:
@@ -670,16 +749,17 @@ class Game:
                     continue
                 if m.oiled(self.t):  # oil: the fire's burn is multiplied and lasts longer (both grow with the oil's level)
                     mult, secs = self.oil_ignite(m.oil_level)
-                    self._ignite(m, burn * mult, secs)
+                    self._ignite(m, burn * mult, secs, mult)
                     for pd in self.puddles.values():  # ...and the puddle it stands in catches fire
                         if dist((m.x, m.z), (pd.x, pd.z)) <= pd.r + m.radius:
                             pm, ps = self.oil_ignite(pd.level)
                             if not pd.fire or pd.fire[0] < burn * pm:
                                 if not pd.fire:
                                     self.events.append(["blaze", pd.id])
-                                pd.fire = [burn * pm, ps]
+                                pd.fire = [burn * pm, ps, pm]
                 elif m.dots.get("burn", [0, 0])[1] < self.t + c["burnSeconds"]:
                     m.dots["burn"] = [burn, self.t + c["burnSeconds"]]
+                    m.burn_oil_share = 0.0
                 self.hurt(m, self._stat(tower, "dps", buff) * dt, "fire")
             return
         if attack == "marker":
@@ -705,8 +785,7 @@ class Game:
         elif attack == "tesla":
             self._tesla(tower, first, c, buff)
         elif attack == "oil":
-            s_ahead = min(self.path.length, first.s + first.speed * 1.0)
-            px, pz = self.path.point(s_ahead)
+            px, pz = self._oil_aim(tower, first, rng)
             pid = self._id()
             r = self.oil_puddle_radius(tower.level)
             self.puddles[pid] = Puddle(pid, round(px, 2), round(pz, 2), r, self.t + c["puddleSeconds"], tower.id, tower.level)
@@ -784,7 +863,7 @@ class Game:
         self.events.append(["hit", p.kind, tgt.id])
         if p.kind == "slime":
             tgt.slow_until, tgt.slow_factor = t + c["slowSeconds"], c["slowFactor"]
-            mult = 1 + self._upgrade("slime")["damagePerLevel"] * (p.level - 1)
+            mult = self.level_power("slime", p.level)
             tgt.dots["corrode"] = [c["dotDps"] * mult, t + c["dotSeconds"]]
             self.hurt(tgt, p.damage, "slime")
         elif p.kind == "plague":
@@ -811,7 +890,19 @@ class Game:
                         m.oil_level = pd.level
                     m.oiled_until, m.oil_slow = self.t + c["oiledSeconds"], c["oilSlow"]
                     if pd.fire:  # a burning puddle sets everything that walks through it alight
-                        self._ignite(m, pd.fire[0], pd.fire[1])
+                        self._ignite(m, pd.fire[0], pd.fire[1], pd.fire[2])
+
+    def summary(self) -> dict:
+        """End-of-game numbers (rounded), enough to see what worked and what to change next time."""
+        st = self.stats
+        towers = {}
+        for k, v in st["towers"].items():
+            if not (v["built"] or v["damage"]):
+                continue
+            towers[k] = {**{x: round(y) if isinstance(y, float) else y for x, y in v.items()},
+                         "per100Gold": round(v["damage"] / v["gold"] * 100) if v["gold"] else 0}
+        return {"level": self.level, "time": round(self.t), "damage": round(st["damage"]), "goldEarned": st["goldEarned"],
+                "monsters": st["monsters"], "towers": towers, "waves": st["waves"]}
 
     # -------------------------------------------------------------------------------- snapshots
     def snapshot(self, spectators: list | None = None) -> dict:
@@ -835,6 +926,7 @@ class Game:
             "lives": self.lives,
             "gold": self.gold,
             "result": self.result,
+            "summary": self.summary() if self.phase == "over" else None,
             "player": [round(self.player[0], 2), round(self.player[1], 2)],
             "buildOrder": [self.build_order[0], round(self.build_order[1], 2), round(self.build_order[2], 2)]
             if self.build_order else None,

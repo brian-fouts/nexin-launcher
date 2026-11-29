@@ -233,3 +233,54 @@ describe("reeds", () => {
     for (let x = -100; x < 60; x += 1) for (let z = -40; z < 40; z += 1) if (reedSpot(map, x, z)) expect(waterDepth(map, x, z)).toBeLessThanOrEqual(1);
   });
 });
+
+describe("upgrades", () => {
+  it("show the same damage and range as the server: a few upgraded towers beat many basic ones", async () => {
+    const { levelPower, levelRange } = await import("./rules");
+    const cfg = { ...CFG, upgrade: { costGrowth: 1.5, valuePerLevel: 0.15, rangePerLevel: 0.06 } } as unknown as GameConfig;
+    expect(levelPower(cfg, 1)).toBe(1);
+    expect(levelPower(cfg, 2)).toBeCloseTo(2.3);
+    expect(levelPower(cfg, 3)).toBeCloseTo(4.55);
+    expect(levelRange(cfg, 3)).toBeCloseTo(1.12);
+  });
+});
+
+describe("game-over summary", () => {
+  it("turns what happened into tips for next time", async () => {
+    const { summaryTips, costlyWaves } = await import("./summary");
+    const cfg = {
+      ...CFG,
+      towers: { machine_gun: { label: "Machine gun" }, cannon: { label: "Cannon" } },
+      monsters: { grunt: { label: "Grunt" }, runner: { label: "Runner" }, brute: { label: "Brute" } },
+    } as unknown as GameConfig;
+    const t = (o: object) => ({ built: 1, bestLevel: 1, gold: 100, damage: 0, armorBlocked: 0, dodged: 0, beamLost: 0, per100Gold: 0, ...o });
+    const s = {
+      level: 10, time: 300, damage: 5000, goldEarned: 4000,
+      monsters: { grunt: { killed: 90, through: 0, lives: 0 }, runner: { killed: 0, through: 3, lives: 3 }, brute: { killed: 0, through: 1, lives: 5 } },
+      towers: { machine_gun: t({ built: 8, gold: 800, damage: 4000, armorBlocked: 900, dodged: 60, per100Gold: 500 }), cannon: t({ gold: 300, damage: 1000, per100Gold: 333 }) },
+      waves: { "5": { runner: 3 }, "10": { brute: 5 } },
+    };
+    const tips = summaryTips(s, cfg, 0, 10);
+    expect(tips[0]).toMatch(/Runners got through.*Ice or Slime/);
+    expect(tips[1]).toMatch(/Brutes cost you 5 lives/);
+    expect(tips.some((x) => /Upgrades are better value/.test(x))).toBe(true);
+    expect(tips.some((x) => /dodged 60 Machine gun shots/.test(x))).toBe(true);
+    expect(tips.some((x) => /Best value: Machine gun.*Least: Cannon/.test(x))).toBe(true);
+    expect(summaryTips(s, cfg).length).toBe(4);
+    expect(costlyWaves(s, cfg)).toEqual([[10, 5, "Brute 5"], [5, 3, "Runner 3"]]);
+  });
+});
+
+describe("oil splats", () => {
+  it("are messy, not circles, and never bigger than the slick's real radius", async () => {
+    const { splatShapes } = await import("../render/splat");
+    for (let seed = 1; seed <= 8; seed++) {
+      const shapes = splatShapes(seed);
+      expect(shapes.length).toBeGreaterThan(5); // blob + drips + droplets
+      const pts = shapes.flat();
+      expect(Math.max(...pts.map(([x, z]) => Math.hypot(x, z)))).toBeLessThanOrEqual(1);
+      const main = shapes[0].map(([x, z]) => Math.hypot(x, z));
+      expect(Math.max(...main) - Math.min(...main)).toBeGreaterThan(0.15); // ragged edge
+    }
+  });
+});
