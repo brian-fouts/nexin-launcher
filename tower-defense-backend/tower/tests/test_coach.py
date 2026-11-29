@@ -70,3 +70,46 @@ def test_the_game_over_summary_carries_the_advice():
     g = sim.Game(copy.deepcopy(MAP), copy.deepcopy(CFG))
     g.coach = ["Focus your gold."]
     assert g.summary()["coach"] == ["Focus your gold."]
+
+
+def brute_play(towers_spec):
+    g = sim.Game(copy.deepcopy(MAP), copy.deepcopy(CFG))
+    g.gold = 10 ** 7
+    towers = []
+    for t, lv in towers_spec:
+        _, x, z = st.best_spot(g, t)
+        tw = g._build(t, x, z)
+        for _ in range(lv - 1):
+            g.upgrade(tw.id)
+        towers.append([t, lv, tw.x, tw.z, tw.spent])
+    return {"session": "s", "log": [
+        {"do": "wave", "level": 10, "t": 10.0, "gold": 0, "lives": 11, "towers": towers},
+        {"do": "cleared", "level": 10, "t": 140.0, "lives": 6, "leaks": {"brute": 5}, "damage": {}}]}
+
+
+def test_gold_in_towers_armor_stops_is_called_out_against_a_brute():
+    """Owner's game: Cannon and Tesla gold did nearly nothing to the level-10 Brute (its armor eats their hits)."""
+    exp = coach.load(CFG, MAP)
+    result = coach.analyze(brute_play([("cannon", 5), ("tesla", 3), ("plague", 2), ("laser", 3)]), CFG, MAP, exp)
+    reasons = result["waves"][0]["reasons"]
+    wrong = next(r for r in reasons if r["kind"] == "wrong_tool")
+    assert "Cannon and Tesla" in wrong["text"] and "armor blocks" in wrong["text"]
+    assert "Plague" in wrong["text"] or "Laser" in wrong["text"] or "Flamethrower" in wrong["text"]
+
+
+def test_buying_before_the_monsters_arrive_counts_as_spent_in_time():
+    """Owner: gold spent during a wave but before the boss reached the towers wasn't 'unspent'."""
+    exp = coach.load(CFG, MAP)
+    play = brute_play([("plague", 2)])
+    play["log"][0]["gold"] = 2000
+    wave_t = play["log"][0]["t"]
+    tid = 999
+    play["log"].insert(0, {"do": "build", "tower": "laser", "id": tid, "x": play["log"][0]["towers"][0][2] + 4,
+                           "z": play["log"][0]["towers"][0][3], "level": 10, "phase": "countdown", "t": 1.0})
+    play["log"].insert(2, {"do": "upgrade", "tower": "plague", "id": -1, "to": 3, "level": 10, "phase": "wave",
+                           "t": wave_t + 1.0, "gold": 0})  # one second in: the Brute is nowhere near
+    result = coach.analyze(play, CFG, MAP, exp)
+    kinds = [r["kind"] for r in result["waves"][0]["reasons"]]
+    assert "timing" not in kinds  # bought in time
+    assert coach.arrival(CFG, MAP, exp, [("plague", 2, play["log"][1]["towers"][0][2], play["log"][1]["towers"][0][3])],
+                         CFG["levels"][9]) > 5  # a Brute walks slowly

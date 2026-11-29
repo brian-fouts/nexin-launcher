@@ -973,3 +973,19 @@ def test_concede_ends_the_game_at_once_even_paused():
     assert g.snapshot()["summary"]  # the summary screen still shows
     g.concede()  # twice is harmless
     assert g.phase == "over"
+
+
+@pytest.mark.parametrize("kind", ["plague", "rocket"])
+def test_homing_shots_catch_a_fleeing_runner(kind):
+    """Owner: plague balls couldn't catch Runners (shot 70 vs Runner 110). Homing shots now outrun their target."""
+    g = game()
+    pid = g._id()
+    m = g._spawn_monster("runner", {})
+    m.s, m.lat, m.lane = 300, 0.0, 0.0
+    m.hp = m.max_hp = 10 ** 6
+    m.x, m.z = g.path.at(300, 0.0)
+    bx, bz = g.path.at(250, 0.0)  # fired from behind it: the worst case
+    g.projectiles[pid] = sim.Projectile(pid, kind, 0, bx, bz, m.x, m.z, m.id, CFG["towers"][kind]["projectileSpeed"], 1.0, 1)
+    run(g, 3.0)
+    assert pid not in g.projectiles  # it landed
+    assert m.id in g.monsters and g.monsters[m.id].s < 300 + 110 * 3.2

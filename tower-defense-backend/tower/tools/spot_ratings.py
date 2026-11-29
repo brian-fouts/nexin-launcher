@@ -28,8 +28,10 @@ _cache: dict = {}
 
 
 def signature(cfg: dict, game_map: dict) -> str:
+    from ..tuning import sim_hash
     keep = {k: v for k, v in cfg.items() if k != "levels"}
-    return hashlib.sha256(json.dumps({"config": keep, "map": game_map}, sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps({"config": keep, "map": game_map, "sim": sim_hash()},
+                                     sort_keys=True).encode()).hexdigest()[:16]
 
 
 def rate(args) -> float:

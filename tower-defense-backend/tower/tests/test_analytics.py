@@ -61,6 +61,9 @@ def test_the_tuning_signature_changes_with_any_config_or_map_change():
     m = copy.deepcopy(MAP)
     m["path"]["halfWidth"] += 1
     assert len({base, tuning.signature(cfg, MAP), tuning.signature(CFG, m)}) == 3
+    from unittest import mock as _m
+    with _m.patch.object(tuning, "sim_hash", return_value="other-rules"):
+        assert tuning.signature(CFG, MAP) != base  # changed game rules = a new tuning
 
 
 def test_the_live_config_has_a_tuning_record():

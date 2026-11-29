@@ -23,6 +23,7 @@ MEASURE = st.DAMAGE + ("ice", "slime")
 LEVELS = range(1, 11)
 CURVE_LEVELS = range(1, 16)
 PER_LEVEL = 100
+FOCUSED_PER_LEVEL = 40
 DT = 0.05
 
 
@@ -150,6 +151,18 @@ def learn(workers: int = 8) -> dict:
                 b = random_build(cfg, gold * rand.uniform(0.5, 1.3), rand)
                 if b:
                     jobs.append((cfg, game_map, n, b, i))
+            # focused builds too (one main tower, maybe Ice): random builds rarely win hard or boss levels, and the
+            # curve must see what winning looks like to say how much is enough
+            for i in range(FOCUSED_PER_LEVEL):
+                budget = gold * rand.uniform(0.6, 1.6)
+                t = rand.choice(st.DAMAGE)
+                ice = rand.random() < 0.5
+                money = budget - (coach.cost(cfg, "ice", 1) if ice else 0)
+                lv = 0
+                while lv < 12 and coach.cost(cfg, t, lv + 1) <= money:
+                    lv += 1
+                if lv:
+                    jobs.append((cfg, game_map, n, [(t, lv)] + ([("ice", 1)] if ice else []), 1000 + i))
         t0 = time.time()
         res = pool.map(play, jobs, chunksize=2)
         print(f"curve: {len(jobs)} simulated builds, {time.time() - t0:.0f} s", flush=True)

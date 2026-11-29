@@ -148,6 +148,9 @@ class Tower:
     weapons: list = field(default_factory=list)  # [{"cd", "aim", "target"}]
 
 
+HOMING_CATCHUP = 1.5  # a homing shot flies at least this many times its target's current speed
+
+
 @dataclass
 class Projectile:
     id: int
@@ -973,10 +976,13 @@ class Game:
     def _projectiles(self, dt):
         for p in list(self.projectiles.values()):
             tgt = self.monsters.get(p.target) if p.target else None
+            speed = p.speed
             if tgt:
                 p.tx, p.tz = tgt.x, tgt.z
+                # Homing shots always outrun their target (owner: plague balls couldn't catch Runners at 110 vs 70).
+                speed = max(speed, HOMING_CATCHUP * tgt.speed * tgt.speed_factor(self.t))
             d = dist((p.x, p.z), (p.tx, p.tz))
-            step = p.speed * dt
+            step = speed * dt
             if d > step:
                 p.x += (p.tx - p.x) / d * step
                 p.z += (p.tz - p.z) / d * step

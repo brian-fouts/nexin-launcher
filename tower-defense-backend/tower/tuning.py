@@ -1,7 +1,7 @@
 """Tuning signatures (owner, 2026-11-29): every tuning pass gets a signature and its exact configuration is stored, so
 play analytics always say which tuning they were played on and can be read against it later.
 
-signature = first 16 hex of sha256 over the whole game.json and map.json (any change at all = a new signature).
+signature = first 16 hex of sha256 over the whole game.json, map.json and tower/sim.py (any change = a new signature).
 Records: tower/data/tunings/<signature>.json = {signature, recorded, meta (pass, levels, git commit, note), curve,
 config, map_sha256}; maps by content in tower/data/tunings/maps/<sha256>.json. Written by every strategy search
 (tower/tools/strategies.py) and by hand edits: `python -m tower.tuning record "what changed"`. A test refuses a
@@ -25,8 +25,13 @@ def _canon(obj) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
 
 
+def sim_hash() -> str:
+    """The game rules' code (tower/sim.py): a change to how towers or monsters behave is a new tuning too."""
+    return hashlib.sha256((Path(__file__).resolve().parent / "sim.py").read_bytes()).hexdigest()[:16]
+
+
 def signature(cfg: dict, game_map: dict) -> str:
-    return hashlib.sha256(_canon({"config": cfg, "map": game_map})).hexdigest()[:16]
+    return hashlib.sha256(_canon({"config": cfg, "map": game_map, "sim": sim_hash()})).hexdigest()[:16]
 
 
 def map_sha(game_map: dict) -> str:
@@ -67,6 +72,7 @@ def record(cfg: dict, game_map: dict, meta: dict, curve: dict | None = None, roo
         "meta": {"git_parent": _git_commit(), **meta},
         "curve": curve,
         "map_sha256": map_sha(game_map),
+        "sim_sha256": sim_hash(),
         "config": cfg,
     }, indent=1) + "\n")
     return sig

@@ -182,7 +182,12 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
         wave = cfg["levels"][n - 1]
         towers = [(r[0], r[1], r[2], r[3]) for r in w["towers"]]
         spent = sum(r[4] for r in w["towers"])
-        mid = [e for e in log if e.get("level") == n and e.get("phase") == "wave" and e["do"] in ("build", "upgrade")]
+        mid_all = [e for e in log if e.get("level") == n and e.get("phase") == "wave" and e["do"] in ("build", "upgrade")]
+        arrive = w["t"] + arrival(cfg, game_map, exp, towers, wave)  # when the first monster reaches a tower
+        in_time = [e for e in mid_all if e["t"] <= arrive]  # bought during the wave, but before anything arrived
+        mid = [e for e in mid_all if e["t"] > arrive]
+        towers = _apply(towers, in_time, pos)
+        gold_left = w["gold"] - sum(_price(cfg, e) for e in in_time)
         mine = strength(exp, cfg, game_map, towers, wave)
         s0 = mine["min"]
         model = predicted_lost(exp, n, s0, lives)
@@ -194,17 +199,8 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
             return would(s) < min(lost, max(model, 1))
         base = max(model, 1)
         reasons = []
-        early = list(towers)
-        for e in mid:
-            if e["do"] == "build":
-                early.append((e["tower"], 1, e["x"], e["z"]))
-            else:
-                at = pos.get(e["id"])
-                for i, (t, lv, x, z) in enumerate(early):
-                    if at and (t, x, z) == at:
-                        early[i] = (t, lv + 1, x, z)
-                        break
-        budget = spent + w["gold"] + sum(cost(cfg, e["tower"], 1) for e in mid if e["do"] == "build")
+        early = _apply(towers, mid, pos)
+        budget = spent + w["gold"] + sum(cost(cfg, e["tower"], 1) for e in mid_all if e["do"] == "build")
         focus_s, focus_label = focused(exp, cfg, game_map, budget, wave)
         if focus_s > s0 * 1.15 and better(focus_s):
             if len(towers) > 1:
@@ -219,11 +215,11 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
             what = " and ".join(sorted({_a(e["tower"]) if e["do"] == "build" else
                                         f"{_name(e['tower'])} upgrades" for e in mid}))
             reasons.append(("timing", base - would(early_s),
-                            f"Wave {n}: you bought {what} after the wave had started. Bought before it, you'd likely "
-                            f"have lost {would(early_s)} instead of {lost}."))
-        elif w["gold"] >= 150:
-            reasons.append(("unspent", 0.5, f"Wave {n} started with {w['gold']} gold unspent: gold in the bank "
-                                            f"doesn't stop monsters."))
+                            f"Wave {n}: you bought {what} after the monsters had reached your towers. Bought before "
+                            f"that, you'd likely have lost {would(early_s)} instead of {lost}."))
+        elif gold_left >= 150 and not mid:
+            reasons.append(("unspent", 0.5, f"Wave {n}: {gold_left} gold was still unspent when the monsters "
+                                            f"reached your towers."))
         placed = strength(exp, cfg, game_map, [(t, lv, None, None) for t, lv, _, _ in towers], wave)["min"]
         if placed > s0 * 1.1 and better(placed):
             worst = min((t for t in towers if t[0] in st.DAMAGE), default=None,
@@ -233,6 +229,15 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
                                 f"Wave {n}: your {_name(worst[0])} sits where it reaches little of the road "
                                 f"({spot_score(cfg, game_map, worst[0], worst[2], worst[3]):.0%} of the best spot for "
                                 f"it). Best spots for all your towers: likely {would(placed)} lost instead of {lost}."))
+        wrong = wrong_tool(exp, cfg, game_map, towers, wave)
+        if wrong:
+            weak_gold, weak_types, kind, alt_s, alt_label = wrong
+            g_ = base - would(alt_s) if better(alt_s) else 0.6  # even unquantified it's the clearest reason
+            reasons.append(("wrong_tool", g_,
+                            f"Wave {n}: {weak_gold} of your gold was in {' and '.join(_name(t) for t in weak_types)}, "
+                            f"which barely hurt {kind.title()}s. {KIND_WHY.get(kind, '')} The same gold in {alt_label} "
+                            f"would have made your build {alt_s / max(s0, 1e-9):.1f}x as strong against them."
+                            .replace("{armor}", f"{armor_per_hit(cfg, wave):,}")))
         kinds = {k: v for k, v in mine.items() if k != "min"}
         if len(kinds) > 1:
             weakest = min(kinds, key=kinds.get)
@@ -245,10 +250,97 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
     return {"session": play.get("session"), "waves": waves_out}
 
 
+KIND_WHY = {
+    "brute": "A Brute's armor blocks {armor} of every hit, more than they hit for. A Laser beam, Plague and fire aren't "
+             "hits, so armor doesn't stop them.",
+    "runner": "Runners dodge most bullets and outrun slow shots; beams, chains and area damage don't miss.",
+}
+
+
+def armor_per_hit(cfg: dict, wave: dict) -> int:
+    hp = max((cfg["monsters"]["brute"]["health"] * m["mods"].get("health", 1.0) for m in wave["monsters"]
+              if m["monster"] == "brute"), default=0)
+    return round(hp * cfg["monsters"]["brute"].get("armorShare", 0))
+
+
+def _price(cfg: dict, e: dict) -> int:
+    if e["do"] == "build":
+        return cost(cfg, e["tower"], 1)
+    return cost(cfg, e["tower"], e["to"]) - cost(cfg, e["tower"], e["to"] - 1)
+
+
+def _apply(towers: list, purchases: list, pos: dict) -> list:
+    out = list(towers)
+    for e in purchases:
+        if e["do"] == "build":
+            out.append((e["tower"], 1, e["x"], e["z"]))
+        else:
+            at = pos.get(e["id"])
+            for i, (t, lv, x, z) in enumerate(out):
+                if at and (t, x, z) == at:
+                    out[i] = (t, lv + 1, x, z)
+                    break
+    return out
+
+
+def arrival(cfg: dict, game_map: dict, exp: dict, towers: list, wave: dict) -> float:
+    """Seconds from the wave's start until its fastest monster first comes in range of any tower."""
+    g = _geometry(exp["signature"])
+    first = min((min(st.covered(g, x, z, tower_range(cfg, t, lv)), default=10 ** 9)
+                 for t, lv, x, z in towers if x is not None), default=10 ** 9)
+    speed = max(cfg["monsters"][m["monster"]]["speed"] * m["mods"].get("speed", 1.0) for m in wave["monsters"])
+    return 0.0 if first >= 10 ** 9 else first * st.ROAD_STEP / speed
+
+
+def wrong_tool(exp, cfg, game_map, towers, wave):
+    """Gold in towers that do little against this wave's main monster (from the learned potentials: damage against
+    it vs against grunts). Returns (gold, types, kind, strength if that gold went into the best tower against it
+    that the player owns or could buy, label) or None."""
+    counts: dict = {}
+    for m in wave["monsters"]:
+        k = m["monster"] if m["monster"] in KINDS else "runner"
+        counts[k] = counts.get(k, 0) + m["count"] * (GOLD_W.get(k, 1))
+    kind = max(counts, key=counts.get)
+    if kind == "grunt":
+        return None
+
+    def ratio(t, lv):
+        g_ = _potential(exp, t, lv, "grunt")
+        return _potential(exp, t, lv, kind) / g_ if g_ else 0.0
+    weak = [(t, lv) for t, lv, _, _ in towers if t in st.DAMAGE and ratio(t, lv) < 0.6]
+    spent = sum(cost(cfg, t, lv) for t, lv, _, _ in towers)
+    weak_gold = sum(cost(cfg, t, lv) for t, lv in weak)
+    if not spent or weak_gold < 0.3 * spent:
+        return None
+    keep = [x for x in towers if (x[0], x[1]) not in weak]
+    best = (0.0, "")
+    for t in st.DAMAGE:
+        if ratio(t, 1) < 1.0:
+            continue
+        own = next((x for x in keep if x[0] == t), None)
+        money = weak_gold + (cost(cfg, t, own[1]) if own else 0)
+        lv = 0
+        while lv < 12 and cost(cfg, t, lv + 1) <= money:
+            lv += 1
+        if not lv:
+            continue
+        trial = [x for x in keep if x is not own] + [(t, lv, own[2], own[3]) if own else (t, lv, None, None)]
+        s_ = strength(exp, cfg, game_map, trial, wave)["min"]
+        if s_ > best[0]:
+            best = (s_, f"your {_name(t)} (level {lv})" if own else f"a {_name(t)} (level {lv})")
+    if not best[1]:
+        return None
+    return weak_gold, sorted({t for t, _ in weak}), kind, best[0], best[1]
+
+
+GOLD_W = {"grunt": 1, "runner": 2, "brute": 12}
+
+
 WHY = {
     "focus": "Each upgrade costs 1.5x the last but adds more damage than that, so one strong tower beats several "
              "weak ones.",
     "timing": "Spend in the countdown: towers bought mid-wave miss the monsters already past them.",
+    "wrong_tool": "",
     "placement": "A good spot keeps monsters in range longest: where the road bends or passes twice, and where your "
                  "other towers and Ice already reach.",
 }
@@ -267,7 +359,7 @@ def lessons(result: dict, top: int = 3) -> list[str]:
     ranked = sorted(by_kind.items(), key=lambda kv: -kv[1]["lives"])
     out = []
     for kind, k in ranked[:top]:
-        out.append(k["best"]["text"] + (" " + WHY[kind] if kind in WHY else ""))
+        out.append(k["best"]["text"] + (" " + WHY[kind] if WHY.get(kind) else ""))
     return out
 
 
