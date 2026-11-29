@@ -290,9 +290,27 @@ Next: nerf fire + oil, buff cannon/rocket/tesla, fine pass on levels 1-20.
 ## Play analytics (2026-11-29)
 
 Owner: record how real people play so we know what play we're balancing for (not to make every strategy win).
-Every finished game is saved to Postgres database `towerdefense` (tower/models.py `Play`): a salted hash of the
-player (no names), the balance version (hash of towers/monsters/upgrade/levels/rules), level reached, lives left,
-conceded, and the play log: each build/upgrade/sell (tower, where, level, between waves or mid-wave), each wave start
-(towers, gold, lives) and each wave's leaks. Saving is best effort and off the game loop. Export:
-`kubectl -n towerdefense exec deploy/tower-defense-backend -- python manage.py export_plays [--config HASH]`.
+
+**What's recorded** (Postgres database `towerdefense`, tower/models.py `Play`, one row per game):
+- a salted hash of the player (no names; the result text is stored without the name)
+- the **tuning signature** (below), level reached, lives left, outcome: `playing` / `lost` / `conceded`
+  (`playing` with no save for over an hour = the player walked away)
+- the play log: each build / upgrade / sell / start_now (tower, where, level, between waves or mid-wave, gold left);
+  each wave start (every tower's type, level, position and gold in it; gold; lives); each wave end (lives, leaks per
+  monster type, **damage per tower type during that wave**)
+- the game's full stats (damage, gold, kills, armor blocked, dodges per tower and monster type)
+
+The row is saved after every cleared wave, when the player disconnects and at game over, so tab-closers and games
+cut off by a deploy count too. Saving is best effort, off the game loop.
+
+**Tuning signatures** (owner): signature = sha256 of the whole game.json + map.json (16 hex). Every tuning pass writes
+`tower/data/tunings/<signature>.json` (pass, levels, git commit, curve, the exact config; maps stored by content in
+`tunings/maps/`); hand edits run `python -m tower.tuning record "what changed"`. A test fails if the current
+game.json/map.json has no record. Production also stores the exact config in table `tower_tuning` the first time a
+game is saved with it. Reports never mix tunings.
+
+**Reading it:** `kubectl -n towerdefense exec deploy/tower-defense-backend -- python manage.py play_report` (per tuning:
+endings, openings, and per level: games, % survived, lives lost, main tower survived/played, damage share);
+`export_plays [--config SIG] [--tunings]` for JSON lines.
+
 Next: the strategy search reads the export to weight which bundles it tries toward what players actually buy.

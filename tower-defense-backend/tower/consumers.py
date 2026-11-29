@@ -30,6 +30,18 @@ from .sim import CommandError
 log = logging.getLogger(__name__)
 GROUP_PREFIX = "tower_defense_"
 _loops: dict[str, asyncio.Task] = {}
+_saves: set[asyncio.Task] = set()  # analytics writes in flight (kept so they aren't garbage-collected)
+
+
+def _save_play(game, sid: str, session) -> asyncio.Task | None:
+    """Analytics, off the game loop: copy now, write in the background (tower/analytics.py)."""
+    if not session.roster or not game.playlog:
+        return None
+    fields = analytics.play_fields(game, sid, session.roster[0])
+    task = asyncio.get_running_loop().create_task(_offthread(analytics.save_fields, fields))
+    _saves.add(task)
+    task.add_done_callback(_saves.discard)
+    return task
 
 
 def _offthread(fn, *args, **kwargs):
@@ -57,6 +69,7 @@ async def run_session(sid: str) -> None:
     dt = 1.0 / rate
     loop = asyncio.get_running_loop()
     next_tick, tick = loop.time(), 0
+    saved_level = game.level
     try:
         while True:
             session = gs.get(sid)
@@ -64,13 +77,17 @@ async def run_session(sid: str) -> None:
                 return
             game.step(dt)
             tick += 1
+            if game.level != saved_level:  # a wave was cleared: save progress (people often just close the tab)
+                saved_level = game.level
+                _save_play(game, sid, session)
             over = game.phase == "over"
             if over or tick % (every if not game.paused else every * 3) == 0:
                 text = json.dumps(game.snapshot(_spectators(session)), separators=(",", ":"))
                 await layer.group_send(_group(sid), {"type": "snap.text", "text": text})
             if over:
-                if session.roster:  # analytics (best effort, never blocks the game): tower/analytics.py
-                    await _offthread(analytics.save_play, game, sid, session.roster[0])
+                save = _save_play(game, sid, session)
+                if save:
+                    await save
                 await _offthread(gs.complete, sid, game.result)
                 return
             next_tick += dt
@@ -153,6 +170,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
             game = session.data["game"]
             game.paused_by_disconnect = True
             game.set_input(0, 0)
+            _save_play(game, self.seat.session_id, session)  # they may not come back
 
     async def receive(self, text_data=None, bytes_data=None):
         if not text_data or not self.seat or self.seat.role != "player":

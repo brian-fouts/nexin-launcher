@@ -1,47 +1,37 @@
 {
  "boss": {
-  "runner": 0.829,
-  "brute": 3.377
+  "runner": 1.926,
+  "brute": 18.213
  },
- "mixHealth": {
-  "runner": 0.4145,
-  "brute": 1.6885
- },
- "growth": 1.15,
  "bossAt": {
   "5": 0.829,
-  "10": 3.377,
-  "15": 2.658,
-  "20": 8.815,
-  "25": 4.464
+  "10": 18.213,
+  "15": 1.926
  },
  "health": [
   1.0,
-  10.375,
-  29.344,
-  59.973,
-  77.9649,
-  159.345,
-  292.24,
-  535.971,
-  882.076,
-  1727.3694,
-  2054.201,
-  2095.2849,
-  2137.1907,
-  4783.818,
-  6480.6382,
-  5783.9696,
-  7952.3534,
-  8997.0608,
-  11040.3438,
-  13607.2239,
-  11261.1506,
-  14906.9866,
-  15652.336,
-  16434.9529,
-  18900.1957
+  12.884,
+  56.2,
+  128.0,
+  166.4,
+  245.743,
+  502.249,
+  826.579,
+  1360.347,
+  2456.2425,
+  1368.602,
+  1813.722,
+  2403.61,
+  2858.39,
+  3441.5016,
+  3295.594,
+  3516.861
  ],
+ "growth": 1.2457,
+ "mixHealth": {
+  "runner": 0.963,
+  "brute": 9.1065
+ },
  "pass": "coarse",
- "note": "levels 1-11: strategy search (coarse pass, 2026-11-29); 12+: the previous curve scaled to meet level 11"
+ "note": "levels 1-17: strategy search (coarse pass, 2026-11-29, towers rebalanced: plague 250, oil x2); stopped at the owner's 40-minute time box; 18+ extrapolated. Levels 10+ only found laser winners and too many winning builds (up to 47%): unreliable until play analytics say otherwise."
 }

@@ -494,3 +494,11 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   `towerdefense` (user towerdefense, password TOWERDEFENSE_DB_PASSWORD in infra/secrets/matchmaker.env, created
   idempotently by apply.sh), table tower_play; export with `manage.py export_plays`. Also: cannon shells now lead fast
   monsters correctly; plague = green goo ball + green cloud; Runner tip no longer says "upgrade your Ice".
+- 2026-11-29: **Tower Defense tuning a63ac649ae93d8e8 + analytics v2.** Towers rebalanced (oil ignite x2 +0.5/level,
+  laser 130, rocket 380, tesla 260, cannon 150, plague 250 spread 0.7); levels 1-17 from a coarse search stopped at the
+  owner's 40-minute time box (1-9 have 2-4 winning main towers; 10+ only laser and too easy: unreliable), 18+
+  extrapolated. **Tuning signatures (owner):** every tuning pass writes tower/data/tunings/<sig>.json (sig = sha256 of
+  game.json + map.json); hand edits: `python -m tower.tuning record "..."`; a test fails without a record. Plays are
+  saved per wave/disconnect/end (one row per game, outcome playing/lost/conceded), with per-wave damage per tower type;
+  prod stores each tuning's config in table tower_tuning. Read with `manage.py play_report` (per tuning).
+  **Owner: no open-ended tuning loops; time-box tuning, then let real play data drive the next change.**

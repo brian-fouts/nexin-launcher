@@ -413,4 +413,8 @@ if __name__ == "__main__":
     ml.CURVE.write_text(json.dumps(curve, indent=1) + "\n")
     ml.write(curve)
     write_report(report)
+    from .. import tuning  # every pass leaves a signed record of exactly what it produced (tower/tuning.py)
+    sig = tuning.record_current({"pass": mode or "full", "levels": upto,
+                                 "report": "docs/tower-defense-strategies.md"})
+    print(f"tuning signature {sig}")
     print(json.dumps({k: curve[k] for k in ("pass", "growth", "boss", "mixHealth")}))

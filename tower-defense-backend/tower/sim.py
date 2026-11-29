@@ -196,6 +196,7 @@ class Game:
         self.stats = {"damage": 0.0, "goldEarned": 0, "monsters": {}, "towers": {}, "waves": {}}
         # How the player played (owner: production analytics to balance for real play styles; tower/models.py Play).
         self.playlog: list[dict] = []
+        self._wave_damage0: dict[str, float] = {}  # damage per tower type when the wave started
         self.monsters: dict[int, Monster] = {}
         self.towers: dict[int, Tower] = {}
         self.projectiles: dict[int, Projectile] = {}
@@ -451,6 +452,11 @@ class Game:
             raise CommandError(err)
         return self._build(ttype, x, z)
 
+    def _wave_damage(self) -> dict:
+        """Damage per tower type during this wave (how well each part of the build worked)."""
+        out = {k: round(v["damage"] - self._wave_damage0.get(k, 0.0)) for k, v in self.stats["towers"].items()}
+        return {k: v for k, v in out.items() if v > 0}
+
     def _note(self, do: str, **fields) -> None:
         self.playlog.append({"do": do, "level": self.level, "phase": self.phase, "t": round(self.t, 1), **fields})
 
@@ -507,6 +513,7 @@ class Game:
             raise CommandError("The game is paused.")
         if self.phase != "countdown":
             raise CommandError("A wave is already on.")
+        self._note("start_now", skipped=round(self.countdown, 1))
         self.countdown = 0.0
 
     # ------------------------------------------------------------------------------------ waves
@@ -516,8 +523,9 @@ class Game:
         self.queue.reverse()  # pop() from the end = first entry first
         self.spawn_interval = float(conf.get("spawnInterval", 0.5))  # the swarm comes at 10 a second
         self.spawn_timer = 0.0
+        self._wave_damage0 = {k: v["damage"] for k, v in self.stats["towers"].items()}
         self._note("wave", gold=self.gold, lives=self.lives,
-                   towers=[[t.type, t.level, t.x, t.z] for t in self.towers.values()])
+                   towers=[[t.type, t.level, t.x, t.z, t.spent] for t in self.towers.values()])
         self.phase = "wave"
         self.events.append(["wave", self.level, conf.get("title"), conf.get("hint")])
 
@@ -647,7 +655,8 @@ class Game:
         if self.phase == "wave" and not self.queue and not self.monsters and not self.endless:
             bonus = int(self.level_config(self.level).get("clearBonus", 0))  # survival payout (owner: 100 x level)
             self.gold += bonus
-            self._note("cleared", lives=self.lives, leaks=self.stats["waves"].get(str(self.level), {}))
+            self._note("cleared", lives=self.lives, leaks=self.stats["waves"].get(str(self.level), {}),
+                       damage=self._wave_damage())
             self.level += 1
             self.phase = "countdown"
             self.countdown = float(self.rules["betweenWaves"])
@@ -744,7 +753,7 @@ class Game:
         wave = "the endless wave" if self.endless else f"wave {self.level}"
         self.result = f"{self.player_name} reached {wave}"
         self._note("over", result=f"reached {wave}", conceded=False, lives=0,
-                   leaks=self.stats["waves"].get(str(self.level), {}))
+                   leaks=self.stats["waves"].get(str(self.level), {}), damage=self._wave_damage())
         self.events.append(["over", self.result])
 
     def _effects(self, dt):
