@@ -286,3 +286,13 @@ Deployed 2026-11-29: levels 1-11 from the coarse pass (wave 5 Runners 0.83x grun
 keep the old shape scaled x3.23 to meet level 11. Findings: from level 12 only flamethrower (+ oil) builds win and
 their strength roughly doubles per level; cannon, rocket and tesla never win as the main tower; plague stops at 9.
 Next: nerf fire + oil, buff cannon/rocket/tesla, fine pass on levels 1-20.
+
+## Play analytics (2026-11-29)
+
+Owner: record how real people play so we know what play we're balancing for (not to make every strategy win).
+Every finished game is saved to Postgres database `towerdefense` (tower/models.py `Play`): a salted hash of the
+player (no names), the balance version (hash of towers/monsters/upgrade/levels/rules), level reached, lives left,
+conceded, and the play log: each build/upgrade/sell (tower, where, level, between waves or mid-wave), each wave start
+(towers, gold, lives) and each wave's leaks. Saving is best effort and off the game loop. Export:
+`kubectl -n towerdefense exec deploy/tower-defense-backend -- python manage.py export_plays [--config HASH]`.
+Next: the strategy search reads the export to weight which bundles it tries toward what players actually buy.

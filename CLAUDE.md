@@ -490,3 +490,7 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   changes and not behind origin, runs the tests, builds/pushes (SHA tag), pins the tag in infra/k8s, applies, waits
   for rollout, commits "Deploy ...", pushes main to GitHub, and moves the ECR `stable` tag with the AWS CLI
   (profile `default`). Tests: scripts/tests/test_deploy.sh. This replaces the manual flow and the MCP stable-tag step.
+- 2026-11-29: **Tower Defense play analytics live** (backend c786e698ad01): finished games -> Postgres database
+  `towerdefense` (user towerdefense, password TOWERDEFENSE_DB_PASSWORD in infra/secrets/matchmaker.env, created
+  idempotently by apply.sh), table tower_play; export with `manage.py export_plays`. Also: cannon shells now lead fast
+  monsters correctly; plague = green goo ball + green cloud; Runner tip no longer says "upgrade your Ice".
