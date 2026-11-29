@@ -4,7 +4,11 @@ import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
   type ClientMessage, type GameConfig, type GameMap, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
 } from "./game/protocol";
-import { formatClock, formatNumber, moveDirection, panDirection, placementError, siteError } from "./game/rules";
+import { buildBlocker, formatClock, formatNumber, moveDirection, panDirection, siteError, WALK_CLOSER } from "./game/rules";
+
+/** While the character walks to build, show the tower it is going to build. */
+const orderGhost = (s: Snapshot | null | undefined): Ghost =>
+  s?.buildOrder ? { type: s.buildOrder[0], x: s.buildOrder[1], z: s.buildOrder[2], ok: true } : null;
 import { World, type Ghost, type Selection } from "./render/world";
 import { Clock, Coin, Eye, Heart, PauseGlyph, TowerIcon, Waves } from "./ui/icons";
 
@@ -97,6 +101,8 @@ export default function App() {
             setBanner({ id: Math.random(), title: msg.endless ? "The endless wave" : `Wave ${n}`, sub: msg.endless ? "It never stops. Hold the line." : `${formatNumber(msg.remaining ?? 0)} monsters incoming` });
           } else if (ev[0] === "cleared") {
             setBanner({ id: Math.random(), title: `Wave ${ev[1]} cleared`, sub: "Next wave in 10 seconds" });
+          } else if (ev[0] === "refused" && hello?.role === "player") {
+            toast(`Couldn't build: ${ev[1] as string}`);
           } else if (ev[0] === "leak") {
             setLeakFlash(Math.random());
           }
@@ -159,7 +165,7 @@ export default function App() {
         localPlayer: local,
         moving: dir[0] !== 0 || dir[1] !== 0,
         selection: selectionRef.current,
-        ghost: ghostRef.current,
+        ghost: ghostRef.current ?? orderGhost(bufferRef.current.latest()),
         buildSite: m ? [m.x, m.z] : null,
       };
     }, () => panDirection(keysRef.current));
@@ -307,7 +313,7 @@ export default function App() {
             setHoverType(type);
             if (type) {
               const p = predictedRef.current ?? snap.player;
-              ghostRef.current = { type, x: menu.x, z: menu.z, ok: !placementError(hello.map, hello.config, snap.towers, p, snap.gold, type, menu.x, menu.z) };
+              ghostRef.current = { type, x: menu.x, z: menu.z, ok: !buildBlocker(hello.map, hello.config, snap.towers, p, snap.gold, type, menu.x, menu.z) };
             } else {
               ghostRef.current = null;
             }
@@ -472,7 +478,9 @@ function BuildMenuView({ menu, snap, map, cfg, player, hoverType, onHover, onBui
   hoverType: string | null; onHover: (t: string | null) => void; onBuild: (t: string) => void;
 }) {
   const types = useMemo(() => Object.entries(cfg.towers).sort((a, b) => a[1].cost - b[1].cost), [cfg]);
-  const site = siteError(map, cfg, snap.towers, player, types[0][0], menu.x, menu.z);
+  const rawSite = siteError(map, cfg, snap.towers, player, types[0][0], menu.x, menu.z);
+  const walk = rawSite === WALK_CLOSER;
+  const site = walk ? null : rawSite;
   const w = 432;
   const h = 336;
   const right = menu.sx + 16 + w < window.innerWidth - 12;
@@ -483,11 +491,11 @@ function BuildMenuView({ menu, snap, map, cfg, player, hoverType, onHover, onBui
     <div className="build-menu" style={{ left, top, width: w }} onMouseDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
       <div className="build-head">
         <div className="build-title">Build here</div>
-        <div className={`build-site ${site ? "bad" : "good"}`}>{site ?? "Good spot"}</div>
+        <div className={`build-site ${site ? "bad" : "good"}`}>{site ?? (walk ? "You'll walk here, then build" : "Good spot")}</div>
       </div>
       <div className="build-grid">
         {types.map(([type, t]) => {
-          const reason = siteError(map, cfg, snap.towers, player, type, menu.x, menu.z) ?? (snap.gold < t.cost ? "Not enough gold." : null);
+          const reason = buildBlocker(map, cfg, snap.towers, player, snap.gold, type, menu.x, menu.z);
           return (
             <button
               key={type}

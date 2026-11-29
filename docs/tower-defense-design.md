@@ -148,6 +148,11 @@ None. All answered 2026-11-29.
 - **Interpretations:** level 60 *is* the endless wave (it starts with level 60's numbers); a monster that reaches
   the castle in the endless wave is not replaced; selling refunds 50% of build + upgrades and works from anywhere,
   like upgrading; "+30% damage per level" is linear in the level (level L = 1 + 0.3 × (L − 1)).
+- **Walk to build (owner report 2026-11-29: "cannot build the 100 gold tower"):** the touching rule made the build
+  menu refuse any spot more than ~7 units from the character, which from the full-map view looked like a broken button.
+  Now picking a tower for a far, valid spot makes the character walk there in a straight line and build on arrival
+  (the touching rule still holds at the moment of building). WASD cancels the walk; if the spot or gold is no longer
+  good on arrival, the player gets "Couldn't build: …". Watchers see the walk and the planned tower.
 - **Extras:** mouse-wheel zoom towards the cursor (arrows pan); `?q=low` for slow machines (the view also lowers its
   own quality when frames are slow); wave banners and the last 3 seconds counted down in the middle of the screen.
 - **Tests:** `tower/tests/test_sim.py` (rules, map, every tower effect), `tower/tests/test_consumer_v2.py`

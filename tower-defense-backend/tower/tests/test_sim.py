@@ -169,6 +169,49 @@ def test_place_needs_touching_player():
     assert g.placement_error("machine_gun", x, z) is None
 
 
+def test_place_far_away_walks_there_then_builds():
+    g = game()
+    x, z = spot_near(g, "machine_gun", 60, 80)
+    g.player = [x + 40, z]
+    assert g.place("machine_gun", x, z) is None
+    assert g.snapshot()["buildOrder"] == ["machine_gun", round(x, 2), round(z, 2)]
+    assert g.gold == 100 and not g.towers
+    run(g, 40 / g.player_speed + 0.2)
+    assert len(g.towers) == 1 and g.gold == 0 and g.build_order is None
+    assert dist(tuple(g.player), (x, z)) <= 5 + 2.5
+
+
+def test_steering_cancels_a_walk_to_build():
+    g = game()
+    x, z = spot_near(g, "machine_gun", 60, 80)
+    g.player = [x + 40, z]
+    g.place("machine_gun", x, z)
+    run(g, 0.2)
+    g.set_input(0, 1)
+    run(g, 2)
+    assert g.build_order is None and not g.towers
+
+
+def test_walk_to_build_refused_when_gold_is_gone_on_arrival():
+    g = game()
+    x, z = spot_near(g, "machine_gun", 60, 80)
+    g.player = [x + 40, z]
+    g.place("machine_gun", x, z)
+    g.gold = 50
+    run(g, 2)
+    assert not g.towers
+    assert ["refused", "Not enough gold."] in g.snapshot()["events"]
+
+
+def test_far_bad_spot_is_refused_without_walking():
+    g = game()
+    px, pz = g.player
+    x, z = MAP["path"]["points"][100]
+    with pytest.raises(sim.CommandError, match="path"):
+        g.place("machine_gun", x, z)
+    assert g.build_order is None and g.player == [px, pz]
+
+
 @pytest.mark.parametrize("where,msg", [
     (lambda m: tuple(m["path"]["points"][100]), "Towers can't go on the path."),
     (lambda m: tuple(m["river"]["points"][20]), "Towers can't go in the water."),

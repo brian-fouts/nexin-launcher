@@ -85,6 +85,8 @@ export type Snapshot = {
   gold: number;
   result: string | null;
   player: Point;
+  /** The player picked a tower too far away: the character walks there and builds on arrival. */
+  buildOrder?: [string, number, number] | null;
   towers: TowerRow[];
   monsters: MonsterRow[];
   projectiles: ProjectileRow[];

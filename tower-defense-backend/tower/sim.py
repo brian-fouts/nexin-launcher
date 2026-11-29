@@ -172,6 +172,7 @@ class Game:
         spawn = self.map["spawn"]
         castle = self.map["castle"]
         self.player_dir = (0.0, 0.0)
+        self.build_order: tuple[str, float, float] | None = None  # walk to a spot, then build there
         self.player_speed, self.player_radius = ch["speed"], ch["radius"]
         self.spawn_point = spawn
         self.player = self._start_spot(castle)
@@ -261,7 +262,7 @@ class Game:
             self.gold = gold
 
     # ------------------------------------------------------------------------------- placement
-    def placement_error(self, ttype: str, x: float, z: float) -> str | None:
+    def placement_error(self, ttype: str, x: float, z: float, reach: bool = True) -> str | None:
         if ttype not in self.cfg["towers"]:
             return "Unknown tower."
         c = self.tower_cfg(ttype)
@@ -270,8 +271,6 @@ class Game:
         if not (b["minX"] + r <= x <= b["maxX"] - r and b["minZ"] + r <= z <= b["maxZ"] - r):
             return "That's off the map."
         p = (x, z)
-        if dist(p, tuple(self.player)) > r + self.player_radius:
-            return "Walk closer to build there."
         if dist_to_polyline(p, self.map["path"]["points"]) < self.path_half + r:
             return "Towers can't go on the path."
         river = self.map["river"]
@@ -294,6 +293,8 @@ class Game:
         for t in self.towers.values():
             if dist(p, (t.x, t.z)) < self.tower_cfg(t.type)["radius"] + r:
                 return "Towers can't overlap."
+        if reach and dist(p, tuple(self.player)) > r + self.player_radius:
+            return "Walk closer to build there."
         if self.gold < c["cost"]:
             return "Not enough gold."
         return None
@@ -308,12 +309,22 @@ class Game:
     def set_input(self, dx: float, dz: float) -> None:
         n = math.hypot(dx, dz)
         self.player_dir = (0.0, 0.0) if n < 1e-6 else (dx / n, dz / n)
+        if n >= 1e-6:
+            self.build_order = None  # steering by hand cancels a walk-to-build
 
-    def place(self, ttype: str, x: float, z: float) -> Tower:
+    def place(self, ttype: str, x: float, z: float) -> Tower | None:
+        """Build now if the character touches the spot; otherwise walk there and build on arrival (returns None)."""
         self._require_running()
         err = self.placement_error(ttype, x, z)
+        if err == "Walk closer to build there." and self.placement_error(ttype, x, z, reach=False) is None:
+            self.build_order = (ttype, float(x), float(z))
+            self.player_dir = (0.0, 0.0)
+            return None
         if err:
             raise CommandError(err)
+        return self._build(ttype, x, z)
+
+    def _build(self, ttype: str, x: float, z: float) -> Tower:
         cost = self.tower_cfg(ttype)["cost"]
         self.gold -= cost
         t = Tower(self._id(), ttype, round(x, 2), round(z, 2), spent=cost)
@@ -428,6 +439,24 @@ class Game:
 
     def _move_player(self, dt):
         dx, dz = self.player_dir
+        if self.build_order and not (dx or dz):
+            ttype, bx, bz = self.build_order
+            reach = self.tower_cfg(ttype)["radius"] + self.player_radius - 0.25
+            gap = dist((bx, bz), tuple(self.player)) - reach
+            if gap > 0:
+                step = min(gap, self.player_speed * dt)
+                ux, uz = bx - self.player[0], bz - self.player[1]
+                n = math.hypot(ux, uz)
+                self.player[0] += ux / n * step
+                self.player[1] += uz / n * step
+            if gap <= self.player_speed * dt:
+                self.build_order = None
+                err = self.placement_error(ttype, bx, bz)
+                if err:
+                    self.events.append(["refused", err])
+                else:
+                    self._build(ttype, bx, bz)
+            return
         if dx or dz:
             b, r = self.map["bounds"], self.player_radius
             self.player[0] = max(b["minX"] + r, min(b["maxX"] - r, self.player[0] + dx * self.player_speed * dt))
@@ -710,6 +739,8 @@ class Game:
             "gold": self.gold,
             "result": self.result,
             "player": [round(self.player[0], 2), round(self.player[1], 2)],
+            "buildOrder": [self.build_order[0], round(self.build_order[1], 2), round(self.build_order[2], 2)]
+            if self.build_order else None,
             "towers": towers,
             "monsters": [[m.id, round(m.x, 2), round(m.z, 2), round(max(0.0, m.hp), 1), round(m.max_hp, 1), m.status(t),
                           m.gold] for m in self.monsters.values()],

@@ -4,7 +4,7 @@ Tower Defense over WebSocket, matchmaker v2. Connect: /ws/tower-defense/?ticket=
 The server runs the game (tower/sim.py) at a fixed tick and streams snapshots; the player and up to 10 watchers all
 draw the same state (docs/tower-defense-design.md, "Watchers"). Only the player sends commands:
   {"type": "input", "dx", "dz"}            movement direction (WASD), normalized server-side
-  {"type": "place", "tower", "x", "z"}     build (the character must touch the spot)
+  {"type": "place", "tower", "x", "z"}     build; if the character is too far it walks there first
   {"type": "upgrade", "id"} / {"type": "sell", "id"}
   {"type": "pause", "paused": bool}
   {"type": "play_again"}                   after game over

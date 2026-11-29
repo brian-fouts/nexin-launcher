@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Polyline, distToPolyline, rng } from "./geometry";
 import { blendRows, lerpAngle, SnapshotBuffer } from "./interp";
 import type { GameConfig, GameMap, Snapshot, TowerRow } from "./protocol";
-import { castleStage, formatClock, formatNumber, monsterScale, moveDirection, panDirection, placementError } from "./rules";
+import { buildBlocker, castleStage, formatClock, formatNumber, monsterScale, moveDirection, panDirection, placementError } from "./rules";
 
 const MAP: GameMap = {
   seed: 1,
@@ -42,6 +42,16 @@ describe("placementError (mirrors the server)", () => {
     expect(err(-20, -40, 100, [[1, "machine_gun", -26, -40, 1, 0, 0, 150, 50]])).toBe("Towers can't overlap.");
     expect(err(-20, -40, 99)).toBe("Not enough gold.");
     expect(err(158, -40)).toBe("That's off the map.");
+  });
+});
+
+describe("buildBlocker (walk there, then build)", () => {
+  const block = (x: number, z: number, gold = 100, player: [number, number] = [x + 40, z]) =>
+    buildBlocker(MAP, CFG, [], player, gold, "machine_gun", x, z);
+  it("lets a far good spot through, but not a far bad one or one you can't pay for", () => {
+    expect(block(-20, -40)).toBeNull();
+    expect(block(0, 3)).toBe("Towers can't go on the path.");
+    expect(block(-20, -40, 99)).toBe("Not enough gold.");
   });
 });
 

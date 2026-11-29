@@ -2,7 +2,7 @@
 import { dist, distToPolyline } from "./geometry";
 import type { GameConfig, GameMap, TowerRow } from "./protocol";
 
-/** Same checks and messages as Game.placement_error in tower/sim.py (gold last). */
+/** Same checks and messages as Game.placement_error in tower/sim.py (reach and gold last). */
 export function placementError(
   map: GameMap, cfg: GameConfig, towers: TowerRow[], player: [number, number], gold: number,
   type: string, x: number, z: number,
@@ -12,7 +12,6 @@ export function placementError(
   const r = t.radius;
   const b = map.bounds;
   if (!(x >= b.minX + r && x <= b.maxX - r && z >= b.minZ + r && z <= b.maxZ - r)) return "That's off the map.";
-  if (dist(x, z, player[0], player[1]) > r + cfg.character.radius) return "Walk closer to build there.";
   if (distToPolyline(x, z, map.path.points) < map.path.halfWidth + r) return "Towers can't go on the path.";
   if (distToPolyline(x, z, map.river.points) < map.river.halfWidth + r) return "Towers can't go in the water.";
   for (const [lx, lz, lr] of map.lakes) if (dist(x, z, lx, lz) < lr + r) return "Towers can't go in the water.";
@@ -24,8 +23,22 @@ export function placementError(
     const other = cfg.towers[row[1]];
     if (dist(x, z, row[2], row[3]) < (other?.radius ?? r) + r) return "Towers can't overlap.";
   }
+  if (dist(x, z, player[0], player[1]) > r + cfg.character.radius) return "Walk closer to build there.";
   if (gold < t.cost) return "Not enough gold.";
   return null;
+}
+
+export const WALK_CLOSER = "Walk closer to build there.";
+
+/** What stops a build order: like placementError, but being too far is fine (the character walks there). */
+export function buildBlocker(
+  map: GameMap, cfg: GameConfig, towers: TowerRow[], player: [number, number], gold: number,
+  type: string, x: number, z: number,
+): string | null {
+  const err = placementError(map, cfg, towers, player, gold, type, x, z);
+  if (err !== WALK_CLOSER) return err;
+  // Too far: still check the gold.
+  return gold < (cfg.towers[type]?.cost ?? Infinity) ? "Not enough gold." : null;
 }
 
 /** Location-only problems (everything but gold): the build menu shows these for the spot. */
