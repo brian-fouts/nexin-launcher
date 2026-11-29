@@ -73,15 +73,31 @@ class State:
 
 # ------------------------------------------------------------------------------------------------- purchases
 _SPOTS: list | None = None
+_ROAD: list | None = None
+ROAD_STEP = 0.5  # road samples this far apart (arc length), so every stretch of road counts by its length
+PLAN_LEVELS = (1, 5)  # a spot is judged at the range a tower has now and once upgraded (range grows per level)
+SLOWS = {"ice": "chillFactor", "slime": "slowFactor", "oil": "oilSlow"}
+
+
+def road(g: sim.Game) -> list:
+    """Points every ROAD_STEP along the road (map only: computed once)."""
+    global _ROAD
+    if _ROAD is None:
+        pts, out = g.map["path"]["points"], []
+        for a, b in zip(pts, pts[1:]):
+            n = max(1, round(dist(a, b) / ROAD_STEP))
+            out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
+        _ROAD = out
+    return _ROAD
 
 
 def spots(g: sim.Game) -> list:
-    """Buildable grid points with their distance to every road point (map only: computed once)."""
+    """Buildable grid points with their distance to every road sample (map only: computed once)."""
     global _SPOTS
     if _SPOTS is None:
-        pts = g.map["path"]["points"]
         probe = sim.Game(g.map, g.cfg, player_name="probe")
-        _SPOTS = [(x, z, [dist(p, (x, z)) for p in pts])
+        rd = road(g)
+        _SPOTS = [(x, z, [dist(p, (x, z)) for p in rd])
                   for x in range(-150, 151, 4) for z in range(-150, 151, 4)
                   if probe.placement_error("machine_gun", x, z, reach=False) is None]
     return _SPOTS
@@ -91,38 +107,127 @@ _COVER: dict = {}
 
 
 def covered(g: sim.Game, x: float, z: float, r: float) -> frozenset:
-    """Indices of the road points within r of (x, z)."""
-    key = (x, z, r)
+    """Indices of the road samples within r of (x, z)."""
+    key = (x, z, round(r, 2))
     if key not in _COVER:
-        _COVER[key] = frozenset(i for i, p in enumerate(g.map["path"]["points"]) if dist(p, (x, z)) < r)
+        _COVER[key] = frozenset(i for i, p in enumerate(road(g)) if dist(p, (x, z)) < r)
     return _COVER[key]
 
 
+def planned_ranges(g: sim.Game, ttype: str, level: int = 1) -> list[float]:
+    base, per = g.tower_cfg(ttype)["range"], g.cfg["upgrade"]["rangePerLevel"]
+    return [base * (1 + per * (max(level, lv) - 1)) for lv in PLAN_LEVELS]
+
+
+LINGER = {"ice": "chillSeconds", "slime": "slowSeconds"}
+
+
+def slow_map(g: sim.Game, skip: int | None = None) -> dict:
+    """Road sample -> speed factor there from the slowing towers already built (the strongest slow counts). A chill
+    or slime keeps working after the monster leaves the tower's range, so the road just past it counts too."""
+    out: dict = {}
+    n = len(road(g))
+    speed = g.cfg["monsters"]["grunt"]["speed"]
+    for t in g.towers.values():
+        if t.type in SLOWS and t.id != skip:
+            c = g.tower_cfg(t.type)
+            f = c[SLOWS[t.type]]
+            extra = int(c.get(LINGER.get(t.type, ""), 0) * speed * f / ROAD_STEP)
+            for i in covered(g, t.x, t.z, g._stat(t, "range")):
+                for j in range(i, min(n, i + extra + 1)):
+                    out[j] = min(out.get(j, 1.0), f)
+    return out
+
+
+def slow_gain(g: sim.Game, x: float, z: float, ttype: str, slow: dict) -> float:
+    """How much longer monsters stay in this spot's range because of the slows there (1 = no slow)."""
+    cov = covered(g, x, z, g.tower_cfg(ttype)["range"])
+    return sum(1 / slow.get(i, 1.0) for i in cov) / len(cov) if cov else 1.0
+
+
+def overlap(g: sim.Game, x: float, z: float, ttype: str) -> float:
+    """Share of this spot's road that other damage towers also reach (focus fire; where a slow will pay off most)."""
+    cov = covered(g, x, z, g.tower_cfg(ttype)["range"])
+    if not cov:
+        return 0.0
+    other = set()
+    for t in g.towers.values():
+        if t.type in DAMAGE:
+            other |= covered(g, t.x, t.z, g._stat(t, "range"))
+    return len(cov & other) / len(cov)
+
+
+STACK = 0.3  # owner: overlap is the point. Road already covered by other towers is worth more: a slow there lengthens
+#             every tower's time in range, and focused fire kills before the crowd moves on.
+
+
+def stack_map(g: sim.Game) -> dict:
+    """Road sample -> how many towers (damage or slowing) already reach it."""
+    out: dict = {}
+    for t in g.towers.values():
+        if t.type in DAMAGE or t.type in SLOWS:
+            for i in covered(g, t.x, t.z, g._stat(t, "range")):
+                out[i] = out.get(i, 0) + 1
+    return out
+
+
+def exposure(g: sim.Game, x: float, z: float, ttype: str, slow: dict | None = None, level: int = 1,
+             stack: dict | None = None, k: float = 0.0) -> float:
+    """Seconds a monster at speed 1 spends in this tower's range (a slow there makes it spend longer), averaged over
+    the ranges in PLAN_LEVELS; with k > 0, road other towers also cover counts (1 + k x towers there) times."""
+    slow = slow_map(g) if slow is None else slow
+    stack = stack or {}
+    rs = planned_ranges(g, ttype, level)
+    return sum(sum((1 + k * stack.get(i, 0)) / slow.get(i, 1.0) for i in covered(g, x, z, r))
+               for r in rs) * ROAD_STEP / len(rs)
+
+
 def best_spot(g: sim.Game, ttype: str):
-    """Where a sensible player builds. Damage towers: the free spot whose range covers the most road. Support towers:
-    where they overlap the towers they help (oil: a flamethrower's road; marker, ice, slime: damage towers' road;
-    beacon: next to the most gold in damage towers). None when a support tower would help nothing there."""
-    r = g.tower_cfg(ttype)["range"]
+    """Where a sensible player builds (no simulation, road geometry only):
+    damage towers: the free spot where a monster spends the most time in range, slows already on that road included;
+    ice/slime/oil/marker: where they add the most damage-tower time (time in range x gold of the damage towers
+    covering that road: oil only counts flamethrowers); beacon: next to the most gold in damage towers.
+    None when a support tower would help nothing there."""
     partners = NEEDS.get(ttype, set(DAMAGE))
+    slow, stack = slow_map(g), stack_map(g)
+    table = None
+    if ttype in DAMAGE:
+        from . import spot_ratings
+        data = spot_ratings.load(g.cfg, g.map)
+        table = spot_ratings.score_table_cached(data) if data else None
+    best = None
     weight: dict = {}
     if ttype not in DAMAGE and ttype != "beacon":
         for t in g.towers.values():
             if t.type in partners:
-                for i in covered(g, t.x, t.z, g.tower_cfg(t.type)["range"]):
-                    weight[i] = weight.get(i, 0) + 1
-    best = None
-    for x, z, ds in spots(g):
+                for i in covered(g, t.x, t.z, planned_ranges(g, t.type, t.level)[0]):
+                    weight[i] = weight.get(i, 0) + t.spent
+    for x, z, _ in spots(g):
         if g.placement_error(ttype, x, z, reach=False) is not None:
             continue
         if ttype in DAMAGE:
-            score = sum(1 for d in ds if d < r)
+            if table is not None:  # measured per spot and weapon (tower/tools/spot_ratings.py), plus slows + overlap
+                score = table.get((ttype, x, z), 0.0) * slow_gain(g, x, z, ttype, slow) \
+                    * (1 + STACK * overlap(g, x, z, ttype))
+            else:  # no table for this config (tests with edited configs): road geometry only
+                score = exposure(g, x, z, ttype, slow, stack=stack, k=STACK)
         elif ttype == "beacon":
-            score = sum(t.spent for t in g.towers.values() if t.type in partners and dist((t.x, t.z), (x, z)) <= r)
+            score = sum(t.spent for t in g.towers.values()
+                        if t.type in partners and dist((t.x, t.z), (x, z)) <= g.tower_cfg(ttype)["range"])
         else:
-            road = [i for i, d in enumerate(ds) if d < r]
-            score = sum(weight.get(i, 0) for i in road)
-            if ttype not in NEEDS:
-                score += len(road) * 0.25  # a slow still helps a little on its own
+            f = g.tower_cfg(ttype).get(SLOWS.get(ttype, ""), 1.0)
+            score = 0.0
+            for r in planned_ranges(g, ttype):
+                for i in covered(g, x, z, r):
+                    w = weight.get(i, 0)
+                    if ttype in SLOWS:  # extra seconds the damage towers get on this road sample
+                        score += w * max(0.0, 1 / min(f, slow.get(i, 1.0)) - 1 / slow.get(i, 1.0))
+                        if ttype == "oil":
+                            score += w  # oil's real value is the fire bonus on the flamethrower's road
+                    else:
+                        score += w
+                    if ttype not in NEEDS:
+                        score += 0.25 * (1 / f - 1)  # a slow still helps a little on its own
         if best is None or score > best[0]:
             best = (score, x, z)
     if best and ttype in NEEDS and best[0] <= 0:
@@ -409,6 +514,8 @@ if __name__ == "__main__":
     mode = args.pop(0) if args and args[0] in PASSES else None
     upto = int(args[0]) if args else 25
     workers = int(args[1]) if len(args) > 1 else 8
+    from . import spot_ratings  # placement ratings for this tower config (computed once, ~4 min on 8 workers)
+    spot_ratings.ensure(workers)
     curve, report = calibrate(upto, workers, mode=mode)
     ml.CURVE.write_text(json.dumps(curve, indent=1) + "\n")
     ml.write(curve)

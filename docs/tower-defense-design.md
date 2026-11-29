@@ -314,3 +314,17 @@ endings, openings, and per level: games, % survived, lives lost, main tower surv
 `export_plays [--config SIG] [--tunings]` for JSON lines.
 
 Next: the strategy search reads the export to weight which bundles it tries toward what players actually buy.
+
+## Placement (2026-11-29)
+
+Owner: a good spot maximizes the time a monster spends in the weapon's range; overlap is good (a slowed monster gives
+every tower on that road more time); placement shouldn't need simulations during the search.
+`tower/tools/spot_ratings.py` rates every buildable spot (492) for every damage tower once per tower config: one tower
+alone vs 20 unkillable grunts, at level 1 and 5, damage dealt. That catches what pure geometry missed (the laser heats
+up only on one target and loses it where the road passes twice; splash on bunched corners; range growth; extra
+weapons). Stored in `tower/data/spot_ratings.json` (signature = config without levels + map; a test fails when stale;
+the strategy search recomputes it). `strategies.best_spot` = rating x slow gain (ice/slime slows incl. their linger
+after leaving range) x (1 + 0.3 x share of road other damage towers cover); ice/slime/oil/marker go where they add
+the most damage-tower time. Check against the owner's first recorded game: their level-7 build on their spots lost 8
+lives; the old heuristic's spots lost 12; the rated spots pick the same stretch of road and lose 8 (level 8: 10 vs 11).
+The levels deployed in tuning a63ac649ae93d8e8 were calibrated with the old placement.
