@@ -24,9 +24,12 @@ export function summaryTips(s: Summary, cfg: GameConfig, goldLeft = 0, max = 4):
   const through = (k: string) => s.monsters[k]?.through ?? 0;
   const lives = (k: string) => s.monsters[k]?.lives ?? 0;
   if (through("runner")) {
-    tips.push(has("ice") || has("slime")
-      ? `Runners still got through (${lives("runner")} lives). Upgrade your slow: a higher-level Ice has a bigger burst and a longer chill.`
-      : `Runners got through (${lives("runner")} lives). At full speed they dodge most bullets: build Ice or Slime before wave 5 and they're easy.`);
+    const slowLevel = Math.max(s.towers.ice?.bestLevel ?? 0, s.towers.slime?.bestLevel ?? 0);
+    // Owner: leaking with a level 3 Ice and being told to upgrade the Ice isn't realistic. The strategy search
+    // (docs/tower-defense-strategies.md) finds a slow at level 1 is enough; what wins is damage where they're slowed.
+    tips.push(slowLevel === 0
+      ? `Runners got through (${lives("runner")} lives). At full speed they dodge most bullets: build Ice or Slime before wave 5 and they're easy.`
+      : `Runners still got through (${lives("runner")} lives). Slowing them isn't enough: they need damage while they're slow. Put your strongest tower (a Machine Gun or Laser) where your ${has("ice") ? "Ice" : "Slime"} hits and upgrade that tower.`);
   }
   if (through("brute")) {
     tips.push(`Brutes cost you ${lives("brute")} lives. Armor eats small hits: use Cannons, Rockets, Lasers or fire (Oil + Flamethrower is brutal).`);

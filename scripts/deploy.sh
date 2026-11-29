@@ -79,7 +79,7 @@ main() {
   if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
     for s in "$@"; do echo "== test $s"; run $(tests_for "$s"); done
   fi
-  tags_file=$(mktemp); trap 'rm -f "$tags_file"' EXIT
+  tags_file=$(mktemp); trap "rm -f '$tags_file'" EXIT
   TAGS_FILE="$tags_file" run scripts/build-push.sh "$@"
   [[ "${DRY_RUN:-0}" == 1 ]] && for s in "$@"; do
     echo "$s x/$(BUILD_PUSH_LIB_ONLY=1 . scripts/build-push.sh; repo_for "$s"):$(git rev-parse --short=12 HEAD)" >> "$tags_file"

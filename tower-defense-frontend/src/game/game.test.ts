@@ -269,6 +269,22 @@ describe("game-over summary", () => {
     expect(summaryTips(s, cfg).length).toBe(4);
     expect(costlyWaves(s, cfg)).toEqual([[10, 5, "Brute 5"], [5, 3, "Runner 3"]]);
   });
+
+  it("doesn't tell a player with a level 3 Ice to upgrade the Ice (owner): it points at damage on slowed Runners", async () => {
+    const { summaryTips } = await import("./summary");
+    const cfg = { ...CFG, towers: {}, monsters: {} } as unknown as GameConfig;
+    const t = (o: object) => ({ built: 1, bestLevel: 1, gold: 100, damage: 0, armorBlocked: 0, dodged: 0, beamLost: 0, per100Gold: 0, ...o });
+    const s = {
+      level: 5, time: 200, damage: 3000, goldEarned: 2000,
+      monsters: { runner: { killed: 1, through: 2, lives: 2 } },
+      towers: { ice: t({ bestLevel: 3, gold: 1300 }), machine_gun: t({ gold: 300, damage: 3000 }) },
+      waves: { "5": { runner: 2 } },
+    };
+    const tip = summaryTips(s, cfg, 0, 10)[0];
+    expect(tip).toMatch(/Runners still got through/);
+    expect(tip).toMatch(/damage while they're slow/);
+    expect(tip).not.toMatch(/Upgrade your slow|higher-level Ice/);
+  });
 });
 
 describe("oil splats", () => {

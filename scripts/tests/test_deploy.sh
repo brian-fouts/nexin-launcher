@@ -45,4 +45,8 @@ check_tree 2> /dev/null; check "tree: behind origin refused" 1 $?
 out=$("$DIR/deploy.sh" 2>&1); check "usage without services" 2 $?
 "$DIR/deploy.sh" discord-bot > /dev/null 2>&1; check "unknown service refused before anything runs" 1 $?
 
+# The EXIT trap runs after main returns: it must not depend on main's local variables (set -u)
+out=$(bash -c 'set -u; f() { local t; t=$(mktemp); '"$(grep -o "trap \".*\" EXIT" "$DIR/deploy.sh" | sed 's/tags_file/t/g')"'; }; f; echo done' 2>&1)
+check "cleanup trap survives set -u" "done" "$out"
+
 (( fails == 0 )) && echo "all ok" || { echo "$fails failed"; exit 1; }
