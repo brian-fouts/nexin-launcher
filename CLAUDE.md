@@ -485,3 +485,8 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   tower/tests/test_strategies.py) replaces the single bot. Levels 1-11 deployed from the coarse pass, 12+ old curve
   scaled. Findings + next steps in docs/tower-defense-design.md "Difficulty v3". Run it on the Mac:
   `python3 -m tower.tools.strategies coarse 20 8` (8 workers, ~40 min for 20 levels).
+- 2026-11-29: **Deploys go through `scripts/deploy.sh <service>...` only** (owner: reproducible script, not MCP or
+  hand-run steps; production never runs code that isn't on GitHub). It refuses unless on main with no uncommitted
+  changes and not behind origin, runs the tests, builds/pushes (SHA tag), pins the tag in infra/k8s, applies, waits
+  for rollout, commits "Deploy ...", pushes main to GitHub, and moves the ECR `stable` tag with the AWS CLI
+  (profile `default`). Tests: scripts/tests/test_deploy.sh. This replaces the manual flow and the MCP stable-tag step.

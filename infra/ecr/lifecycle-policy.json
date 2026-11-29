@@ -1,0 +1,26 @@
+{
+  "rules": [
+    {
+      "rulePriority": 1,
+      "description": "Protect the image tagged 'stable' (latest stable release). Only one image can hold the tag, so this rule never expires anything; it shields that image from rule 2.",
+      "selection": {
+        "tagStatus": "tagged",
+        "tagPatternList": ["stable"],
+        "countType": "imageCountMoreThan",
+        "countNumber": 1
+      },
+      "action": { "type": "expire" }
+    },
+    {
+      "rulePriority": 2,
+      "description": "Keep the 20 most recent tagged images (clean and -dirty- builds alike). Untagged images (children of old multi-arch indexes) are not touched.",
+      "selection": {
+        "tagStatus": "tagged",
+        "tagPatternList": ["*"],
+        "countType": "imageCountMoreThan",
+        "countNumber": 20
+      },
+      "action": { "type": "expire" }
+    }
+  ]
+}

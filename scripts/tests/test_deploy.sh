@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Tests for scripts/deploy.sh. Run: scripts/tests/test_deploy.sh
+set -u
+DIR="$(cd "$(dirname "$0")/.." && pwd)"
+fails=0
+check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected: [$2]"; echo "  got:      [$3]"; fails=$((fails+1)); fi; }
+
+DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh"
+set +e +o pipefail
+check "namespace: tower defense" towerdefense "$(namespace_for tower-defense-frontend)"
+check "namespace: checkers"      checkers     "$(namespace_for game-backend)"
+check "namespace: matchmaker"    matchmaker   "$(namespace_for matchmaker-backend)"
+namespace_for discord-bot > /dev/null 2>&1; check "namespace: undeployed service refused" 1 $?
+check "tests: frontend" "scripts/test-frontend.sh game-frontend" "$(tests_for game-frontend)"
+check "tests: backend"  "scripts/test-backend.sh tower-defense-backend -q" "$(tests_for tower-defense-backend)"
+
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+cat > "$T/k.yaml" <<'Y'
+images:
+  - name: tower-defense-backend
+    newName: x/loadstone-gaming/tower-defense-backend
+    newTag: aaaaaaaaaaaa
+  - name: tower-defense-frontend
+    newName: x/loadstone-gaming/tower-defense-frontend
+    newTag: bbbbbbbbbbbb
+Y
+pin_tag "$T/k.yaml" tower-defense-frontend 123456789abc
+check "pin: the named image gets the tag" "    newTag: 123456789abc" "$(sed -n 7p "$T/k.yaml")"
+check "pin: other images untouched" "    newTag: aaaaaaaaaaaa" "$(sed -n 4p "$T/k.yaml")"
+pin_tag "$T/k.yaml" nope 1 2> /dev/null; check "pin: unknown image refused" 1 $?
+
+# Tree checks in a throwaway repo with its own origin
+g() { git -C "$T/w" -c user.email=t@t -c user.name=t "$@"; }
+git init -q --bare "$T/origin.git"
+git init -q -b main "$T/w" && g commit -q --allow-empty -m init && g remote add origin "$T/origin.git" && g push -q origin main
+ROOT="$T/w"
+check_tree 2> /dev/null; check "tree: clean main passes" 0 $?
+echo x > "$T/w/f" && g add f && g commit -q -m f && echo y > "$T/w/f"
+check_tree 2> /dev/null; check "tree: uncommitted changes refused" 1 $?
+g checkout -q -- f && g checkout -q -b feature
+check_tree 2> /dev/null; check "tree: other branch refused" 1 $?
+g checkout -q main && g push -q origin main && g reset -q --hard HEAD~1
+check_tree 2> /dev/null; check "tree: behind origin refused" 1 $?
+
+out=$("$DIR/deploy.sh" 2>&1); check "usage without services" 2 $?
+"$DIR/deploy.sh" discord-bot > /dev/null 2>&1; check "unknown service refused before anything runs" 1 $?
+
+(( fails == 0 )) && echo "all ok" || { echo "$fails failed"; exit 1; }
