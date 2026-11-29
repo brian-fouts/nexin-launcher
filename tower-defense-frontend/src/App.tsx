@@ -377,6 +377,7 @@ export default function App() {
           snap={snap}
           hello={hello}
           onPause={() => send({ type: "pause", paused: !(snap.pausedBy === "player") })}
+          onStartNow={() => send({ type: "start_now" })}
         />
       )}
       {snap && banner && snap.phase !== "over" && (
@@ -497,7 +498,9 @@ function Splash({ title, text, spinner, children }: { title: string; text: strin
 }
 
 // ------------------------------------------------------------------------------------------ HUD
-function Hud({ snap, hello, onPause }: { snap: Snapshot; hello: Hello; onPause: () => void }) {
+function Hud({ snap, hello, onPause, onStartNow }: {
+  snap: Snapshot; hello: Hello; onPause: () => void; onStartNow: () => void;
+}) {
   const isPlayer = hello.role === "player";
   const start = hello.config.rules.startingLives;
   const lowLives = snap.lives <= Math.ceil(start * 0.25);
@@ -515,6 +518,9 @@ function Hud({ snap, hello, onPause }: { snap: Snapshot; hello: Hello; onPause: 
           {nextTitle && !snap.endless && <><span className="dot">·</span><span className="boss-tag">{nextTitle}</span></>}
         </div>
         <div className="wave-bar"><div style={{ width: `${(1 - pct) * 100}%` }} /></div>
+        {isPlayer && !snap.paused && (snap.countdown ?? 0) > 1 && (
+          <button className="btn primary start-now" onMouseDown={(e) => { e.stopPropagation(); onStartNow(); }} title="Skip the countdown">Start now</button>
+        )}
       </div>
     );
   } else if (snap.phase === "wave") {

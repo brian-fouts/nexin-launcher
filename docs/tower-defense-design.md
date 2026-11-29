@@ -208,6 +208,7 @@ doubling every 5 levels) stay.
 - **Upgrades look upgraded:** towers grow 6% per level (max +60%) and every level adds a piece: 2 glow ring,
   3 studded base, 4 pillars with glowing caps, 5 gold crown + energy ring, 6 orbiting crystals, 7 iron base + glowing
   seams, 8 tall pillars, 9 halo + light beam (render/tiers.ts).
+- **Start now** button on the wave countdown (player only) skips the rest of it.
 - **Info panels:** a tower boosted by a Beacon shows the boost (+damage/+range, included in its stats). Watchers see the
   same tower panel as the player (upgrade cost, sell value; buttons disabled). A monster's panel lists what it's doing
   (speed now, how far along the road) and every effect on it (frozen, chilled, slimed, oily, burning, plague, marked,

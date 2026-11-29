@@ -457,6 +457,14 @@ class Game:
         if self.phase != "over":
             self.paused_by_player = bool(paused)
 
+    def start_now(self) -> None:
+        """Skip the rest of the countdown: the next wave starts on the next tick."""
+        if self.paused:
+            raise CommandError("The game is paused.")
+        if self.phase != "countdown":
+            raise CommandError("A wave is already on.")
+        self.countdown = 0.0
+
     # ------------------------------------------------------------------------------------ waves
     def _start_wave(self):
         conf = self.level_config(self.level)

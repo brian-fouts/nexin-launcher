@@ -118,5 +118,6 @@ export type ClientMessage =
   | { type: "upgrade"; id: number }
   | { type: "sell"; id: number }
   | { type: "pause"; paused: boolean }
+  | { type: "start_now" }
   | { type: "play_again" }
   | { type: "ping" };

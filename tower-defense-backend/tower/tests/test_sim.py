@@ -772,3 +772,17 @@ def test_snapshot_says_how_towers_are_boosted_and_what_monsters_are_doing():
     assert row[9] == [CFG["towers"]["beacon"]["damageBonus"], CFG["towers"]["beacon"]["rangeBonus"]]
     mon = next(r for r in s["monsters"] if r[0] == m.id)
     assert mon[8] == 0.5 and mon[9] == pytest.approx(400 / g.path.length, abs=0.001) and mon[10] == 12
+
+
+def test_start_now_skips_the_countdown():
+    g = game()
+    assert g.phase == "countdown" and g.countdown == 30
+    g.start_now()
+    run(g, 0.1)
+    assert g.phase == "wave"
+    with pytest.raises(sim.CommandError, match="already"):
+        g.start_now()
+    g2 = game()
+    g2.set_paused(True)
+    with pytest.raises(sim.CommandError, match="paused"):
+        g2.start_now()
