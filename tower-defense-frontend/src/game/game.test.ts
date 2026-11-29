@@ -149,3 +149,48 @@ describe("monster models", () => {
     expect(new Set(["grunt", "runner", "brute", "swarm"].map(parts)).size).toBeGreaterThan(1);
   });
 });
+
+describe("lakes", () => {
+  it("the drawn shore wobbles but stays inside the rule circle, and overlapping lakes merge into one surface", async () => {
+    const { shoreRadius, lakeMesh, lakeDepth } = await import("./lakes");
+    const lake: [number, number, number] = [0, 0, 20];
+    const rs = Array.from({ length: 360 }, (_, k) => shoreRadius(lake, 0, (k / 360) * Math.PI * 2));
+    expect(Math.max(...rs)).toBeLessThanOrEqual(20);
+    expect(Math.min(...rs)).toBeGreaterThanOrEqual(11);
+    expect(Math.max(...rs) - Math.min(...rs)).toBeGreaterThan(5); // has character, not a circle
+    const two = { ...MAP, lakes: [[0, 0, 20], [15, 0, 12]] } as GameMap;
+    const { xz } = lakeMesh(two, 0);
+    let area = 0;
+    let up = true;
+    for (let i = 0; i < xz.length; i += 6) {
+      const [ax, az, bx, bz, cx, cz] = xz.slice(i, i + 6);
+      const cross = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+      area += Math.abs(cross) / 2;
+      if (cross > 0) up = false; // x right, z down: counter-clockwise from above has a negative cross here
+    }
+    expect(up).toBe(true);
+    let inside = 0;
+    for (let x = -25; x < 30; x += 0.5) for (let z = -25; z < 25; z += 0.5) if (lakeDepth(two, x, z) > 0) inside += 0.25;
+    expect(area).toBeGreaterThan(inside * 0.95);
+    expect(area).toBeLessThan(inside * 1.05); // the overlap is counted once
+  });
+});
+
+describe("corpses", () => {
+  it("dead monsters squash flat, darken, sink and are gone after 5 seconds", async () => {
+    const THREE = await import("three");
+    const { corpseLook, Corpses } = await import("../render/corpses");
+    const c = { kind: "grunt", x: 1, y: 0, z: 2, heading: 0, scale: 1, color: new THREE.Color("#ff0000"), born: 10 };
+    expect(corpseLook(c, 0)!.flat).toBe(0);
+    expect(corpseLook(c, 1)!.flat).toBe(1);
+    expect(corpseLook(c, 1)!.y).toBe(0);
+    expect(corpseLook(c, 4.5)!.y).toBeLessThan(-1);
+    expect(corpseLook(c, 4.5)!.color.r).toBeLessThan(0.4);
+    expect(corpseLook(c, 5)).toBeNull();
+    const all = new Corpses();
+    all.add(c);
+    expect(all.draws(12).get("grunt")?.length).toBe(1);
+    expect(all.draws(15.1).size).toBe(0);
+    expect(all.size).toBe(0);
+  });
+});

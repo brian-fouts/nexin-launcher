@@ -1,4 +1,5 @@
 // The static scene: ground, water, bridges, trees, rocks, grass, flowers, reeds, the monster gate, the outer forest.
+import { lakeDepth, lakeMesh, shoreRadius } from "../game/lakes";
 import * as THREE from "three";
 import { dist, distToPolyline, rng } from "../game/geometry";
 import type { GameMap } from "../game/protocol";
@@ -139,26 +140,32 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     river.receiveShadow = true;
     group.add(river);
   }
-  for (const [lx, lz, lr] of map.lakes) {
-    const geo = new THREE.CircleGeometry(lr + 0.6, 72, 0, Math.PI * 2);
-    geo.rotateX(-Math.PI / 2);
-    const p = geo.getAttribute("position");
+  {
+    // All lakes as one surface with a wobbly shore, coloured like the river: shallow at the edge, deep inside.
+    const { xz, depth } = lakeMesh(map);
+    const pos: number[] = [];
     const col: number[] = [];
     const uv: number[] = [];
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const z = p.getZ(i);
-      const f = Math.min(1, Math.hypot(x, z) / (lr + 0.6));
-      tmpC.set("#1b5874").lerp(new THREE.Color("#4fa3a8"), f ** 2.2);
+    const deep = new THREE.Color("#1f5f7a");
+    const shallow = new THREE.Color("#4fa3a8");
+    const hw = map.river.halfWidth + 0.6;
+    for (let i = 0; i < depth.length; i++) {
+      const x = xz[i * 2];
+      const z = xz[i * 2 + 1];
+      pos.push(x, 0.12, z);
+      const t = Math.max(0, Math.min(1, (depth[i] + 0.6) / hw));
+      tmpC.copy(shallow).lerp(deep, 1 - (1 - t) ** 1.6);
       col.push(tmpC.r, tmpC.g, tmpC.b);
-      uv.push(x + lx, z + lz);
+      uv.push(x, z);
     }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    const lake = new THREE.Mesh(geo, waterMat);
-    lake.position.set(lx, 0.12, lz);
-    lake.receiveShadow = true;
-    group.add(lake);
+    geo.computeVertexNormals();
+    const lakes = new THREE.Mesh(geo, waterMat);
+    lakes.receiveShadow = true;
+    group.add(lakes);
   }
 
   // --------------------------------------------------------------------------------- bridges
@@ -445,9 +452,11 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
         z = p[1] + Math.sin(a) * d;
         if (distToPolyline(x, z, map.river.points) < map.river.halfWidth - 1) continue;
       } else {
-        const [lx, lz, lr] = map.lakes[Math.floor(rand() * map.lakes.length)];
+        const li = Math.floor(rand() * map.lakes.length);
+        const [lx, lz] = map.lakes[li];
         const a = rand() * Math.PI * 2;
-        const d = lr - 0.8 + rand() * 3;
+        const d = shoreRadius(map.lakes[li], li, a) - 0.8 + rand() * 3;
+        if (lakeDepth(map, lx + Math.cos(a) * d, lz + Math.sin(a) * d) > 1) continue; // inside the other lake
         x = lx + Math.cos(a) * d;
         z = lz + Math.sin(a) * d;
       }

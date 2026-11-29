@@ -449,3 +449,17 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   by a bot (`python -m tower.tools.calibrate`, curve in tower/data/curve.json); pick-then-place building with a
   green/red ghost; walk-to-build; ice splash with 2-5 s slow; wide map + camera framing the road; bigger models;
   Play again never silent (keep-alive pings, SDK keeps finished sessions 1 h). SDK change reaches checkers on its next build.
+- 2026-11-29: **ECR lifecycle policies applied** (from the cloud chat) to all 7 `loadstone-gaming/*` repos; text in
+  `infra/ecr/lifecycle-policy.json` (not yet in Terraform). Per repo (repos never affect each other): rule 1 protects the
+  image tagged **`stable`** (never expires); rule 2 keeps the **20 newest tagged** images (clean and -dirty- alike) and
+  expires older ones. Untagged images are deliberately untouched (matchmaker repos hold untagged children of the March
+  multi-arch indexes). Preview: nothing expires today. `stable` set on the deployed tags: matchmaker-backend/frontend
+  fac70d3508be, checkers-backend 2ec7d039a252, checkers-frontend e2deecf43db1, tower-defense-backend/frontend 462b11dd1181,
+  discord-bot = its March `latest` (not deployed). **Rule: whenever a new tag is deployed, move `stable` to it**
+  (ECR PutImage with the same manifest + tag `stable`; repos are MUTABLE). TODO: have `infra/k8s/apply.sh` do this after a
+  successful rollout, and manage the policies in Terraform.
+- 2026-11-29: **Tower Defense playtest round 2** (docs/tower-defense-design.md, "More playtest changes"): synthesized
+  sound (src/audio: per-attack sounds with rate/voice limits + compressor, death splat, castle scream, countdown ticks,
+  wave trumpet, mute button), per-level `clearBonus` (100 × level), evasion scales with speed, ice burst 20 → 45 by
+  level, flamethrower reach 42, corpses squash and fade over 5 s, irregular merged lakes. Calibration bot now upgrades
+  once its plan is bought; boss health per level in curve.json `bossAt`.

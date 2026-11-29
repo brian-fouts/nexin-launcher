@@ -1,4 +1,5 @@
 // Procedural textures painted on canvases: the ground (grass, path, banks), water normals, particle sprite.
+import { shorePolygon } from "../game/lakes";
 import * as THREE from "three";
 import { rng } from "../game/geometry";
 import type { GameMap, Point } from "../game/protocol";
@@ -129,12 +130,17 @@ export function paintGround(map: GameMap): HTMLCanvasElement {
     ctx.fillStyle = style;
     ctx.lineWidth = width * sx;
     strokePolyline(ctx, map.river.points, toPx);
-    for (const [lx, lz, lr] of map.lakes) {
-      const [px, py] = toPx([lx, lz]);
+    map.lakes.forEach((lake, i) => {  // the same wobbly shore as the water mesh (game/lakes.ts)
+      const pts = shorePolygon(lake, i, width / 2 - rh);
       ctx.beginPath();
-      ctx.arc(px, py, (lr + (width / 2 - rh)) * sx, 0, Math.PI * 2);
+      pts.forEach((p, k) => {
+        const [px, py] = toPx(p);
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
       ctx.fill();
-    }
+    });
     ctx.restore();
   };
   bank(rh * 2 + 7, "rgba(201,184,131,0.9)", 6);

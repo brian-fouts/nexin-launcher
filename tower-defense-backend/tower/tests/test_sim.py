@@ -539,7 +539,12 @@ def test_fast_runner_dodges_most_bullets_unless_slowed():
     for _ in range(50):
         g.hurt(m, 1, "ice")  # the slowing towers always land
     assert m.hp == pytest.approx(hp - 50)
-    m.slow_until, m.slow_factor = g.t + 10, 0.5
+    m.slow_until, m.slow_factor = g.t + 10, 0.5  # half speed: dodges half as often (35%)
+    hp = m.hp
+    for _ in range(1000):
+        g.hurt(m, 1, "bullet")
+    assert 560 < hp - m.hp < 740
+    m.frozen_until = g.t + 10  # frozen: never dodges
     hp = m.hp
     for _ in range(50):
         g.hurt(m, 1, "bullet")
@@ -593,10 +598,13 @@ def test_ice_is_a_splash_and_its_slow_lasts_longer_with_level():
     assert g.chill_seconds(1) == pytest.approx(2.0)
     top = CFG["towers"]["ice"]["upgrade"]["maxLevel"]
     assert g.chill_seconds(top) == pytest.approx(5.0) and g.chill_seconds(top + 3) == pytest.approx(5.0)
+    assert g.ice_splash(1) == 20 and g.ice_splash(top) == 45  # reaches the next monster; huge at max level
+    gap = CFG["monsters"]["grunt"]["speed"] * CFG["levels"][0]["spawnInterval"]
+    assert g.ice_splash(1) > gap
     assert 2.0 < g.chill_seconds(3) < 5.0
     a = spawn_at(g, 400, hp=1000)
     b = spawn_at(g, 403, lat=2.0, hp=1000)
-    far = spawn_at(g, 470, hp=1000)
+    far = spawn_at(g, 470, hp=1000)  # 70 along the road: beyond a level-1 burst
     p = sim.Projectile(999, "ice", 0, a.x, a.z, a.x, a.z, a.id, 100, 5, 1)
     g._impact(p, a)
     assert a.chill_until == pytest.approx(g.t + 2.0) and b.chill_until == pytest.approx(g.t + 2.0)
@@ -610,3 +618,14 @@ def test_boss_waves_keep_up_with_the_game():
     for kind_levels in ([5, 15, 25, 35, 45, 55], [10, 20, 30, 50]):
         hp = [total(n) for n in kind_levels]
         assert all(b > a for a, b in zip(hp, hp[1:])), kind_levels
+
+
+def test_clearing_a_level_pays_its_bonus():
+    assert [CFG["levels"][n - 1]["clearBonus"] for n in (1, 2, 10)] == [100, 200, 1000]
+    g = game()
+    g._start_wave()
+    g.queue.clear()
+    g.monsters.clear()
+    gold = g.gold
+    g.step(0.05)
+    assert g.gold == gold + 100 and ["cleared", 1, 100] in g.events

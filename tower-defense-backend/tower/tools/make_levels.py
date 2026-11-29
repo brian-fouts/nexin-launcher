@@ -93,6 +93,11 @@ def boss_factor(monster: str, n: int, curve: dict) -> float:
     return curve.get("bossAt", {}).get(str(n), curve["boss"][monster])
 
 
+def clear_bonus(n: int) -> int:
+    """Gold for surviving level n (owner, 2026-11-29: 100 x the level). On top of the kill gold (income)."""
+    return 100 * n
+
+
 def level(n: int, curve: dict, health: float | None = None, boss: float | None = None) -> dict:
     """One level. `health` / `boss` override the curve (calibrate.py uses that while searching)."""
     h = grunt_health(n, curve) if health is None else health
@@ -114,6 +119,7 @@ def level(n: int, curve: dict, health: float | None = None, boss: float | None =
                 per = fm * grunt_health(m, curve) * (h * wave_size(n)) / (grunt_health(m, curve) * wave_size(m)) \
                     * BOSSES[m][1] / count
         return {"level": n, "spawnInterval": BOSS_SPAWN_INTERVAL.get(monster, 1.5), "title": title, "hint": hint,
+                "clearBonus": clear_bonus(n),
                 "monsters": [{"monster": monster, "count": count,
                               "mods": {"health": round(per, 4), "speed": 1.0, "gold": max(1, gold)}}]}
     entries = [("grunt", wave_size(n))] + list(mix(n).items())
@@ -124,7 +130,7 @@ def level(n: int, curve: dict, health: float | None = None, boss: float | None =
         hf = 1.0 if m == "grunt" else curve["mixHealth"][m]
         monsters.append({"monster": m, "count": c,
                          "mods": {"health": round(h * hf, 4), "speed": 1.0, "gold": max(1, round(per * GOLD_WEIGHT[m]))}})
-    out = {"level": n, "spawnInterval": 0.5, "monsters": monsters}
+    out = {"level": n, "spawnInterval": 0.5, "clearBonus": clear_bonus(n), "monsters": monsters}
     if n == LEVELS:
         out["title"] = "The endless wave"
         out["hint"] = "It never stops. Every monster that dies comes back twice as strong."

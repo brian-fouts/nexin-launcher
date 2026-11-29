@@ -112,7 +112,7 @@
    "description": "Burns everything in a cone. 3 s on, 2 s off.",
    "cost": 300,
    "radius": 5,
-   "range": 28,
+   "range": 42,
    "attack": "flame",
    "dps": 40,
    "coneDegrees": 44,
@@ -139,7 +139,7 @@
   },
   "ice": {
    "label": "Ice",
-   "description": "Big frost balls that burst and chill everything nearby; repeated hits freeze. Slow lasts 2 s, up to 5 s at max level.",
+   "description": "Big frost balls that burst, chilling every monster nearby (the burst grows a lot with level); repeated hits freeze. Slow lasts 2 s, up to 5 s at max level.",
    "cost": 400,
    "radius": 5,
    "range": 45,
@@ -154,11 +154,12 @@
    "freezeSeconds": 1.2,
    "freezeImmune": 2,
    "color": "#9fe6ff",
-   "splash": 10,
+   "splash": 20,
    "chillSecondsMax": 5,
    "upgrade": {
     "maxLevel": 7
-   }
+   },
+   "splashMax": 45
   },
   "rocket": {
    "label": "Rocket",
@@ -267,6 +268,7 @@
   {
    "level": 1,
    "spawnInterval": 0.5,
+   "clearBonus": 100,
    "monsters": [
     {
      "monster": "grunt",
@@ -282,12 +284,13 @@
   {
    "level": 2,
    "spawnInterval": 0.5,
+   "clearBonus": 200,
    "monsters": [
     {
      "monster": "grunt",
      "count": 10,
      "mods": {
-      "health": 3.2,
+      "health": 8.6672,
       "speed": 1.0,
       "gold": 20
      }
@@ -297,12 +300,13 @@
   {
    "level": 3,
    "spawnInterval": 0.5,
+   "clearBonus": 300,
    "monsters": [
     {
      "monster": "grunt",
      "count": 10,
      "mods": {
-      "health": 8.7518,
+      "health": 13.1365,
       "speed": 1.0,
       "gold": 30
      }
@@ -312,12 +316,13 @@
   {
    "level": 4,
    "spawnInterval": 0.5,
+   "clearBonus": 400,
    "monsters": [
     {
      "monster": "grunt",
      "count": 10,
      "mods": {
-      "health": 12.9805,
+      "health": 29.4043,
       "speed": 1.0,
       "gold": 40
      }
@@ -329,12 +334,13 @@
    "spawnInterval": 1.5,
    "title": "Runners",
    "hint": "Three very fast monsters. Slow them down or they get through.",
+   "clearBonus": 500,
    "monsters": [
     {
      "monster": "runner",
      "count": 3,
      "mods": {
-      "health": 18.4102,
+      "health": 24.4262,
       "speed": 1.0,
       "gold": 167
      }
@@ -344,12 +350,13 @@
   {
    "level": 6,
    "spawnInterval": 0.5,
+   "clearBonus": 600,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20,
      "mods": {
-      "health": 18.3813,
+      "health": 52.5562,
       "speed": 1.0,
       "gold": 30
      }
@@ -359,12 +366,13 @@
   {
    "level": 7,
    "spawnInterval": 0.5,
+   "clearBonus": 700,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20,
      "mods": {
-      "health": 40.9219,
+      "health": 61.0925,
       "speed": 1.0,
       "gold": 35
      }
@@ -374,12 +382,13 @@
   {
    "level": 8,
    "spawnInterval": 0.5,
+   "clearBonus": 800,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20,
      "mods": {
-      "health": 44.0955,
+      "health": 87.7146,
       "speed": 1.0,
       "gold": 40
      }
@@ -389,12 +398,13 @@
   {
    "level": 9,
    "spawnInterval": 0.5,
+   "clearBonus": 900,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20,
      "mods": {
-      "health": 46.3003,
+      "health": 97.6386,
       "speed": 1.0,
       "gold": 45
      }
@@ -406,12 +416,13 @@
    "spawnInterval": 1.5,
    "title": "The Brute",
    "hint": "One huge armored monster. Bullets barely scratch it.",
+   "clearBonus": 1000,
    "monsters": [
     {
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 988.818,
+      "health": 1982.9656,
       "speed": 1.0,
       "gold": 1000
      }
@@ -421,12 +432,13 @@
   {
    "level": 11,
    "spawnInterval": 0.5,
+   "clearBonus": 1100,
    "monsters": [
     {
      "monster": "grunt",
      "count": 40,
      "mods": {
-      "health": 56.7902,
+      "health": 99.9885,
       "speed": 1.0,
       "gold": 26
      }
@@ -435,7 +447,7 @@
      "monster": "runner",
      "count": 1,
      "mods": {
-      "health": 47.187,
+      "health": 57.2434,
       "speed": 1.0,
       "gold": 52
      }
@@ -445,12 +457,13 @@
   {
    "level": 12,
    "spawnInterval": 0.5,
+   "clearBonus": 1200,
    "monsters": [
     {
      "monster": "grunt",
      "count": 40,
      "mods": {
-      "health": 57.926,
+      "health": 104.9879,
       "speed": 1.0,
       "gold": 29
      }
@@ -459,7 +472,7 @@
      "monster": "runner",
      "count": 1,
      "mods": {
-      "health": 48.1307,
+      "health": 60.1056,
       "speed": 1.0,
       "gold": 57
      }
@@ -469,12 +482,13 @@
   {
    "level": 13,
    "spawnInterval": 0.5,
+   "clearBonus": 1300,
    "monsters": [
     {
      "monster": "grunt",
      "count": 40,
      "mods": {
-      "health": 60.8223,
+      "health": 110.2373,
       "speed": 1.0,
       "gold": 32
      }
@@ -483,7 +497,7 @@
      "monster": "runner",
      "count": 1,
      "mods": {
-      "health": 50.5372,
+      "health": 63.1109,
       "speed": 1.0,
       "gold": 64
      }
@@ -493,12 +507,13 @@
   {
    "level": 14,
    "spawnInterval": 0.5,
+   "clearBonus": 1400,
    "monsters": [
     {
      "monster": "grunt",
      "count": 40,
      "mods": {
-      "health": 63.8634,
+      "health": 115.7492,
       "speed": 1.0,
       "gold": 36
      }
@@ -507,7 +522,7 @@
      "monster": "runner",
      "count": 1,
      "mods": {
-      "health": 53.0641,
+      "health": 66.2664,
       "speed": 1.0,
       "gold": 72
      }
@@ -519,12 +534,13 @@
    "spawnInterval": 1.5,
    "title": "Runners",
    "hint": "A pack of five runners.",
+   "clearBonus": 1500,
    "monsters": [
     {
      "monster": "runner",
      "count": 5,
      "mods": {
-      "health": 122.0621,
+      "health": 152.4128,
       "speed": 1.0,
       "gold": 337
      }
@@ -534,12 +550,13 @@
   {
    "level": 16,
    "spawnInterval": 0.5,
+   "clearBonus": 1600,
    "monsters": [
     {
      "monster": "grunt",
      "count": 80,
      "mods": {
-      "health": 42.2297,
+      "health": 76.5392,
       "speed": 1.0,
       "gold": 22
      }
@@ -548,7 +565,7 @@
      "monster": "runner",
      "count": 2,
      "mods": {
-      "health": 35.0886,
+      "health": 43.8187,
       "speed": 1.0,
       "gold": 45
      }
@@ -558,12 +575,13 @@
   {
    "level": 17,
    "spawnInterval": 0.5,
+   "clearBonus": 1700,
    "monsters": [
     {
      "monster": "grunt",
      "count": 80,
      "mods": {
-      "health": 48.5641,
+      "health": 88.02,
       "speed": 1.0,
       "gold": 25
      }
@@ -572,7 +590,7 @@
      "monster": "runner",
      "count": 2,
      "mods": {
-      "health": 40.3519,
+      "health": 50.3915,
       "speed": 1.0,
       "gold": 50
      }
@@ -582,12 +600,13 @@
   {
    "level": 18,
    "spawnInterval": 0.5,
+   "clearBonus": 1800,
    "monsters": [
     {
      "monster": "grunt",
      "count": 80,
      "mods": {
-      "health": 55.8487,
+      "health": 101.2231,
       "speed": 1.0,
       "gold": 28
      }
@@ -596,7 +615,7 @@
      "monster": "runner",
      "count": 2,
      "mods": {
-      "health": 46.4047,
+      "health": 57.9502,
       "speed": 1.0,
       "gold": 56
      }
@@ -606,12 +625,13 @@
   {
    "level": 19,
    "spawnInterval": 0.5,
+   "clearBonus": 1900,
    "monsters": [
     {
      "monster": "grunt",
      "count": 80,
      "mods": {
-      "health": 64.226,
+      "health": 116.4065,
       "speed": 1.0,
       "gold": 31
      }
@@ -620,7 +640,7 @@
      "monster": "runner",
      "count": 3,
      "mods": {
-      "health": 53.3654,
+      "health": 66.6427,
       "speed": 1.0,
       "gold": 62
      }
@@ -632,12 +652,13 @@
    "spawnInterval": 1.5,
    "title": "Two Brutes",
    "hint": "Armored and stubborn.",
+   "clearBonus": 2000,
    "monsters": [
     {
      "monster": "brute",
      "count": 2,
      "mods": {
-      "health": 2295.5673,
+      "health": 4028.0727,
       "speed": 1.0,
       "gold": 1486
      }
@@ -647,12 +668,13 @@
   {
    "level": 21,
    "spawnInterval": 0.5,
+   "clearBonus": 2100,
    "monsters": [
     {
      "monster": "grunt",
      "count": 160,
      "mods": {
-      "health": 42.4695,
+      "health": 76.9738,
       "speed": 1.0,
       "gold": 18
      }
@@ -661,7 +683,7 @@
      "monster": "runner",
      "count": 7,
      "mods": {
-      "health": 35.2879,
+      "health": 44.0675,
       "speed": 1.0,
       "gold": 36
      }
@@ -670,7 +692,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 329.9963,
+      "health": 579.0277,
       "speed": 1.0,
       "gold": 215
      }
@@ -680,12 +702,13 @@
   {
    "level": 22,
    "spawnInterval": 0.5,
+   "clearBonus": 2200,
    "monsters": [
     {
      "monster": "grunt",
      "count": 160,
      "mods": {
-      "health": 48.8399,
+      "health": 88.5199,
       "speed": 1.0,
       "gold": 20
      }
@@ -694,7 +717,7 @@
      "monster": "runner",
      "count": 7,
      "mods": {
-      "health": 40.5811,
+      "health": 50.6776,
       "speed": 1.0,
       "gold": 40
      }
@@ -703,7 +726,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 379.4957,
+      "health": 665.8819,
       "speed": 1.0,
       "gold": 240
      }
@@ -713,12 +736,13 @@
   {
    "level": 23,
    "spawnInterval": 0.5,
+   "clearBonus": 2300,
    "monsters": [
     {
      "monster": "grunt",
      "count": 160,
      "mods": {
-      "health": 56.1659,
+      "health": 101.7979,
       "speed": 1.0,
       "gold": 22
      }
@@ -727,7 +751,7 @@
      "monster": "runner",
      "count": 8,
      "mods": {
-      "health": 46.6682,
+      "health": 58.2793,
       "speed": 1.0,
       "gold": 44
      }
@@ -736,7 +760,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 436.4201,
+      "health": 765.7642,
       "speed": 1.0,
       "gold": 266
      }
@@ -746,12 +770,13 @@
   {
    "level": 24,
    "spawnInterval": 0.5,
+   "clearBonus": 2400,
    "monsters": [
     {
      "monster": "grunt",
      "count": 160,
      "mods": {
-      "health": 64.5908,
+      "health": 117.0675,
       "speed": 1.0,
       "gold": 25
      }
@@ -760,7 +785,7 @@
      "monster": "runner",
      "count": 8,
      "mods": {
-      "health": 53.6685,
+      "health": 67.0212,
       "speed": 1.0,
       "gold": 50
      }
@@ -769,7 +794,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 501.8831,
+      "health": 880.6288,
       "speed": 1.0,
       "gold": 298
      }
@@ -781,12 +806,13 @@
    "spawnInterval": 1.5,
    "title": "Runners",
    "hint": "Eight of them.",
+   "clearBonus": 2500,
    "monsters": [
     {
      "monster": "runner",
      "count": 8,
      "mods": {
-      "health": 308.6308,
+      "health": 385.3717,
       "speed": 1.0,
       "gold": 655
      }
@@ -796,12 +822,13 @@
   {
    "level": 26,
    "spawnInterval": 0.5,
+   "clearBonus": 2600,
    "monsters": [
     {
      "monster": "grunt",
      "count": 320,
      "mods": {
-      "health": 42.7106,
+      "health": 77.4109,
       "speed": 1.0,
       "gold": 15
      }
@@ -810,7 +837,7 @@
      "monster": "runner",
      "count": 19,
      "mods": {
-      "health": 35.4883,
+      "health": 44.3177,
       "speed": 1.0,
       "gold": 30
      }
@@ -819,7 +846,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 331.8702,
+      "health": 582.3158,
       "speed": 1.0,
       "gold": 179
      }
@@ -829,12 +856,13 @@
   {
    "level": 27,
    "spawnInterval": 0.5,
+   "clearBonus": 2700,
    "monsters": [
     {
      "monster": "grunt",
      "count": 320,
      "mods": {
-      "health": 49.1172,
+      "health": 89.0225,
       "speed": 1.0,
       "gold": 17
      }
@@ -843,7 +871,7 @@
      "monster": "runner",
      "count": 20,
      "mods": {
-      "health": 40.8115,
+      "health": 50.9654,
       "speed": 1.0,
       "gold": 33
      }
@@ -852,7 +880,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 381.6507,
+      "health": 669.6632,
       "speed": 1.0,
       "gold": 199
      }
@@ -862,12 +890,13 @@
   {
    "level": 28,
    "spawnInterval": 0.5,
+   "clearBonus": 2800,
    "monsters": [
     {
      "monster": "grunt",
      "count": 320,
      "mods": {
-      "health": 56.4848,
+      "health": 102.3759,
       "speed": 1.0,
       "gold": 18
      }
@@ -876,7 +905,7 @@
      "monster": "runner",
      "count": 22,
      "mods": {
-      "health": 46.9332,
+      "health": 58.6102,
       "speed": 1.0,
       "gold": 37
      }
@@ -885,7 +914,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 438.8984,
+      "health": 770.1127,
       "speed": 1.0,
       "gold": 221
      }
@@ -895,12 +924,13 @@
   {
    "level": 29,
    "spawnInterval": 0.5,
+   "clearBonus": 2900,
    "monsters": [
     {
      "monster": "grunt",
      "count": 320,
      "mods": {
-      "health": 64.9575,
+      "health": 117.7323,
       "speed": 1.0,
       "gold": 20
      }
@@ -909,7 +939,7 @@
      "monster": "runner",
      "count": 23,
      "mods": {
-      "health": 53.9732,
+      "health": 67.4018,
       "speed": 1.0,
       "gold": 41
      }
@@ -918,7 +948,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 504.7331,
+      "health": 885.6296,
       "speed": 1.0,
       "gold": 246
      }
@@ -930,12 +960,13 @@
    "spawnInterval": 1.5,
    "title": "Three Brutes",
    "hint": "Big hits, not bullets.",
+   "clearBonus": 3000,
    "monsters": [
     {
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 6191.2334,
+      "health": 10863.867,
       "speed": 1.0,
       "gold": 3076
      }
@@ -945,12 +976,13 @@
   {
    "level": 31,
    "spawnInterval": 0.5,
+   "clearBonus": 3100,
    "monsters": [
     {
      "monster": "grunt",
      "count": 640,
      "mods": {
-      "health": 42.9532,
+      "health": 77.8505,
       "speed": 1.0,
       "gold": 13
      }
@@ -959,7 +991,7 @@
      "monster": "runner",
      "count": 50,
      "mods": {
-      "health": 35.6898,
+      "health": 44.5694,
       "speed": 1.0,
       "gold": 25
      }
@@ -968,7 +1000,7 @@
      "monster": "brute",
      "count": 7,
      "mods": {
-      "health": 333.7548,
+      "health": 585.6225,
       "speed": 1.0,
       "gold": 151
      }
@@ -978,12 +1010,13 @@
   {
    "level": 32,
    "spawnInterval": 0.5,
+   "clearBonus": 3200,
    "monsters": [
     {
      "monster": "grunt",
      "count": 640,
      "mods": {
-      "health": 49.3962,
+      "health": 89.5281,
       "speed": 1.0,
       "gold": 14
      }
@@ -992,7 +1025,7 @@
      "monster": "runner",
      "count": 53,
      "mods": {
-      "health": 41.0433,
+      "health": 51.2548,
       "speed": 1.0,
       "gold": 28
      }
@@ -1001,7 +1034,7 @@
      "monster": "brute",
      "count": 7,
      "mods": {
-      "health": 383.818,
+      "health": 673.4659,
       "speed": 1.0,
       "gold": 167
      }
@@ -1011,12 +1044,13 @@
   {
    "level": 33,
    "spawnInterval": 0.5,
+   "clearBonus": 3300,
    "monsters": [
     {
      "monster": "grunt",
      "count": 640,
      "mods": {
-      "health": 56.8056,
+      "health": 102.9573,
       "speed": 1.0,
       "gold": 16
      }
@@ -1025,7 +1059,7 @@
      "monster": "runner",
      "count": 55,
      "mods": {
-      "health": 47.1998,
+      "health": 58.943,
       "speed": 1.0,
       "gold": 31
      }
@@ -1034,7 +1068,7 @@
      "monster": "brute",
      "count": 7,
      "mods": {
-      "health": 441.3907,
+      "health": 774.4858,
       "speed": 1.0,
       "gold": 187
      }
@@ -1044,12 +1078,13 @@
   {
    "level": 34,
    "spawnInterval": 0.5,
+   "clearBonus": 3400,
    "monsters": [
     {
      "monster": "grunt",
      "count": 640,
      "mods": {
-      "health": 65.3264,
+      "health": 118.4009,
       "speed": 1.0,
       "gold": 17
      }
@@ -1058,7 +1093,7 @@
      "monster": "runner",
      "count": 58,
      "mods": {
-      "health": 54.2797,
+      "health": 67.7845,
       "speed": 1.0,
       "gold": 34
      }
@@ -1067,7 +1102,7 @@
      "monster": "brute",
      "count": 8,
      "mods": {
-      "health": 507.5993,
+      "health": 890.6587,
       "speed": 1.0,
       "gold": 205
      }
@@ -1079,12 +1114,13 @@
    "spawnInterval": 1.5,
    "title": "Runners",
    "hint": "A stampede.",
+   "clearBonus": 3500,
    "monsters": [
     {
      "monster": "runner",
      "count": 12,
      "mods": {
-      "health": 832.3891,
+      "health": 1039.3623,
       "speed": 1.0,
       "gold": 1355
      }
@@ -1094,12 +1130,13 @@
   {
    "level": 36,
    "spawnInterval": 0.5,
+   "clearBonus": 3600,
    "monsters": [
     {
      "monster": "grunt",
      "count": 1280,
      "mods": {
-      "health": 43.1971,
+      "health": 78.2926,
       "speed": 1.0,
       "gold": 11
      }
@@ -1108,7 +1145,7 @@
      "monster": "runner",
      "count": 125,
      "mods": {
-      "health": 35.8925,
+      "health": 44.8225,
       "speed": 1.0,
       "gold": 21
      }
@@ -1117,7 +1154,7 @@
      "monster": "brute",
      "count": 17,
      "mods": {
-      "health": 335.65,
+      "health": 588.9481,
       "speed": 1.0,
       "gold": 126
      }
@@ -1127,12 +1164,13 @@
   {
    "level": 37,
    "spawnInterval": 0.5,
+   "clearBonus": 3700,
    "monsters": [
     {
      "monster": "grunt",
      "count": 1280,
      "mods": {
-      "health": 49.6767,
+      "health": 90.0365,
       "speed": 1.0,
       "gold": 12
      }
@@ -1141,7 +1179,7 @@
      "monster": "runner",
      "count": 130,
      "mods": {
-      "health": 41.2763,
+      "health": 51.5459,
       "speed": 1.0,
       "gold": 23
      }
@@ -1150,7 +1188,7 @@
      "monster": "brute",
      "count": 17,
      "mods": {
-      "health": 385.9975,
+      "health": 677.2903,
       "speed": 1.0,
       "gold": 140
      }
@@ -1160,12 +1198,13 @@
   {
    "level": 38,
    "spawnInterval": 0.5,
+   "clearBonus": 3800,
    "monsters": [
     {
      "monster": "grunt",
      "count": 1280,
      "mods": {
-      "health": 57.1282,
+      "health": 103.5419,
       "speed": 1.0,
       "gold": 13
      }
@@ -1174,7 +1213,7 @@
      "monster": "runner",
      "count": 134,
      "mods": {
-      "health": 47.4678,
+      "health": 59.2778,
       "speed": 1.0,
       "gold": 26
      }
@@ -1183,7 +1222,7 @@
      "monster": "brute",
      "count": 18,
      "mods": {
-      "health": 443.8972,
+      "health": 778.8838,
       "speed": 1.0,
       "gold": 155
      }
@@ -1193,12 +1232,13 @@
   {
    "level": 39,
    "spawnInterval": 0.5,
+   "clearBonus": 3900,
    "monsters": [
     {
      "monster": "grunt",
      "count": 1280,
      "mods": {
-      "health": 65.6974,
+      "health": 119.0732,
       "speed": 1.0,
       "gold": 14
      }
@@ -1207,7 +1247,7 @@
      "monster": "runner",
      "count": 139,
      "mods": {
-      "health": 54.5879,
+      "health": 68.1694,
       "speed": 1.0,
       "gold": 29
      }
@@ -1216,7 +1256,7 @@
      "monster": "brute",
      "count": 19,
      "mods": {
-      "health": 510.4817,
+      "health": 895.7164,
       "speed": 1.0,
       "gold": 172
      }
@@ -1228,12 +1268,13 @@
    "spawnInterval": 0.1,
    "title": "The Swarm",
    "hint": "Too many and too fast to shoot. Burn them, blast them, slow them.",
+   "clearBonus": 4000,
    "monsters": [
     {
      "monster": "swarm",
      "count": 150,
      "mods": {
-      "health": 386.8261,
+      "health": 701.1031,
       "speed": 1.0,
       "gold": 191
      }
@@ -1243,12 +1284,13 @@
   {
    "level": 41,
    "spawnInterval": 0.5,
+   "clearBonus": 4100,
    "monsters": [
     {
      "monster": "grunt",
      "count": 2560,
      "mods": {
-      "health": 43.4424,
+      "health": 78.7372,
       "speed": 1.0,
       "gold": 9
      }
@@ -1257,7 +1299,7 @@
      "monster": "runner",
      "count": 298,
      "mods": {
-      "health": 36.0963,
+      "health": 45.077,
       "speed": 1.0,
       "gold": 18
      }
@@ -1266,7 +1308,7 @@
      "monster": "brute",
      "count": 40,
      "mods": {
-      "health": 337.556,
+      "health": 592.2925,
       "speed": 1.0,
       "gold": 106
      }
@@ -1276,12 +1318,13 @@
   {
    "level": 42,
    "spawnInterval": 0.5,
+   "clearBonus": 4200,
    "monsters": [
     {
      "monster": "grunt",
      "count": 2560,
      "mods": {
-      "health": 49.9587,
+      "health": 90.5477,
       "speed": 1.0,
       "gold": 10
      }
@@ -1290,7 +1333,7 @@
      "monster": "runner",
      "count": 307,
      "mods": {
-      "health": 41.5107,
+      "health": 51.8386,
       "speed": 1.0,
       "gold": 20
      }
@@ -1299,7 +1342,7 @@
      "monster": "brute",
      "count": 41,
      "mods": {
-      "health": 388.1895,
+      "health": 681.1363,
       "speed": 1.0,
       "gold": 118
      }
@@ -1309,12 +1352,13 @@
   {
    "level": 43,
    "spawnInterval": 0.5,
+   "clearBonus": 4300,
    "monsters": [
     {
      "monster": "grunt",
      "count": 2560,
      "mods": {
-      "health": 57.4526,
+      "health": 104.1299,
       "speed": 1.0,
       "gold": 11
      }
@@ -1323,7 +1367,7 @@
      "monster": "runner",
      "count": 317,
      "mods": {
-      "health": 47.7373,
+      "health": 59.6144,
       "speed": 1.0,
       "gold": 22
      }
@@ -1332,7 +1376,7 @@
      "monster": "brute",
      "count": 42,
      "mods": {
-      "health": 446.4179,
+      "health": 783.3068,
       "speed": 1.0,
       "gold": 131
      }
@@ -1342,12 +1386,13 @@
   {
    "level": 44,
    "spawnInterval": 0.5,
+   "clearBonus": 4400,
    "monsters": [
     {
      "monster": "grunt",
      "count": 2560,
      "mods": {
-      "health": 66.0704,
+      "health": 119.7494,
       "speed": 1.0,
       "gold": 12
      }
@@ -1356,7 +1401,7 @@
      "monster": "runner",
      "count": 326,
      "mods": {
-      "health": 54.8979,
+      "health": 68.5565,
       "speed": 1.0,
       "gold": 24
      }
@@ -1365,7 +1410,7 @@
      "monster": "brute",
      "count": 44,
      "mods": {
-      "health": 513.3806,
+      "health": 900.8028,
       "speed": 1.0,
       "gold": 145
      }
@@ -1377,12 +1422,13 @@
    "spawnInterval": 1.5,
    "title": "Runners",
    "hint": "Everything is fast now.",
+   "clearBonus": 4500,
    "monsters": [
     {
      "monster": "runner",
      "count": 16,
      "mods": {
-      "health": 2525.6087,
+      "health": 3153.6001,
       "speed": 1.0,
       "gold": 3157
      }
@@ -1392,12 +1438,13 @@
   {
    "level": 46,
    "spawnInterval": 0.5,
+   "clearBonus": 4600,
    "monsters": [
     {
      "monster": "grunt",
      "count": 5120,
      "mods": {
-      "health": 43.6891,
+      "health": 79.1843,
       "speed": 1.0,
       "gold": 7
      }
@@ -1406,7 +1453,7 @@
      "monster": "runner",
      "count": 691,
      "mods": {
-      "health": 36.3013,
+      "health": 45.333,
       "speed": 1.0,
       "gold": 15
      }
@@ -1415,7 +1462,7 @@
      "monster": "brute",
      "count": 92,
      "mods": {
-      "health": 339.4729,
+      "health": 595.6558,
       "speed": 1.0,
       "gold": 89
      }
@@ -1425,12 +1472,13 @@
   {
    "level": 47,
    "spawnInterval": 0.5,
+   "clearBonus": 4700,
    "monsters": [
     {
      "monster": "grunt",
      "count": 5120,
      "mods": {
-      "health": 50.2424,
+      "health": 91.0619,
       "speed": 1.0,
       "gold": 8
      }
@@ -1439,7 +1487,7 @@
      "monster": "runner",
      "count": 710,
      "mods": {
-      "health": 41.7464,
+      "health": 52.133,
       "speed": 1.0,
       "gold": 16
      }
@@ -1448,7 +1496,7 @@
      "monster": "brute",
      "count": 95,
      "mods": {
-      "health": 390.3938,
+      "health": 685.0042,
       "speed": 1.0,
       "gold": 99
      }
@@ -1458,12 +1506,13 @@
   {
    "level": 48,
    "spawnInterval": 0.5,
+   "clearBonus": 4800,
    "monsters": [
     {
      "monster": "grunt",
      "count": 5120,
      "mods": {
-      "health": 57.7788,
+      "health": 104.7212,
       "speed": 1.0,
       "gold": 9
      }
@@ -1472,7 +1521,7 @@
      "monster": "runner",
      "count": 730,
      "mods": {
-      "health": 48.0084,
+      "health": 59.9529,
       "speed": 1.0,
       "gold": 18
      }
@@ -1481,7 +1530,7 @@
      "monster": "brute",
      "count": 97,
      "mods": {
-      "health": 448.9529,
+      "health": 787.7549,
       "speed": 1.0,
       "gold": 110
      }
@@ -1491,12 +1540,13 @@
   {
    "level": 49,
    "spawnInterval": 0.5,
+   "clearBonus": 4900,
    "monsters": [
     {
      "monster": "grunt",
      "count": 5120,
      "mods": {
-      "health": 66.4456,
+      "health": 120.4294,
       "speed": 1.0,
       "gold": 10
      }
@@ -1505,7 +1555,7 @@
      "monster": "runner",
      "count": 749,
      "mods": {
-      "health": 55.2097,
+      "health": 68.9458,
       "speed": 1.0,
       "gold": 20
      }
@@ -1514,7 +1564,7 @@
      "monster": "brute",
      "count": 100,
      "mods": {
-      "health": 516.2958,
+      "health": 905.9181,
       "speed": 1.0,
       "gold": 122
      }
@@ -1526,12 +1576,13 @@
    "spawnInterval": 1.5,
    "title": "Six Brutes",
    "hint": "Brutes are ordinary from here on.",
+   "clearBonus": 5000,
    "monsters": [
     {
      "monster": "brute",
      "count": 6,
      "mods": {
-      "health": 50664.5266,
+      "health": 88901.9431,
       "speed": 1.0,
       "gold": 14836
      }
@@ -1541,12 +1592,13 @@
   {
    "level": 51,
    "spawnInterval": 0.5,
+   "clearBonus": 5100,
    "monsters": [
     {
      "monster": "grunt",
      "count": 10240,
      "mods": {
-      "health": 43.9372,
+      "health": 79.6339,
       "speed": 1.0,
       "gold": 6
      }
@@ -1555,7 +1607,7 @@
      "monster": "runner",
      "count": 1536,
      "mods": {
-      "health": 36.5074,
+      "health": 45.5904,
       "speed": 1.0,
       "gold": 13
      }
@@ -1564,7 +1616,7 @@
      "monster": "brute",
      "count": 205,
      "mods": {
-      "health": 341.4006,
+      "health": 599.0383,
       "speed": 1.0,
       "gold": 76
      }
@@ -1574,12 +1626,13 @@
   {
    "level": 52,
    "spawnInterval": 0.5,
+   "clearBonus": 5200,
    "monsters": [
     {
      "monster": "grunt",
      "count": 10240,
      "mods": {
-      "health": 50.5277,
+      "health": 91.579,
       "speed": 1.0,
       "gold": 7
      }
@@ -1588,7 +1641,7 @@
      "monster": "runner",
      "count": 1536,
      "mods": {
-      "health": 41.9835,
+      "health": 52.429,
       "speed": 1.0,
       "gold": 14
      }
@@ -1597,7 +1650,7 @@
      "monster": "brute",
      "count": 205,
      "mods": {
-      "health": 392.6107,
+      "health": 688.8941,
       "speed": 1.0,
       "gold": 85
      }
@@ -1607,12 +1660,13 @@
   {
    "level": 53,
    "spawnInterval": 0.5,
+   "clearBonus": 5300,
    "monsters": [
     {
      "monster": "grunt",
      "count": 10240,
      "mods": {
-      "health": 58.1069,
+      "health": 105.3159,
       "speed": 1.0,
       "gold": 8
      }
@@ -1621,7 +1675,7 @@
      "monster": "runner",
      "count": 1536,
      "mods": {
-      "health": 48.281,
+      "health": 60.2933,
       "speed": 1.0,
       "gold": 16
      }
@@ -1630,7 +1684,7 @@
      "monster": "brute",
      "count": 205,
      "mods": {
-      "health": 451.5023,
+      "health": 792.2282,
       "speed": 1.0,
       "gold": 95
      }
@@ -1640,12 +1694,13 @@
   {
    "level": 54,
    "spawnInterval": 0.5,
+   "clearBonus": 5400,
    "monsters": [
     {
      "monster": "grunt",
      "count": 10240,
      "mods": {
-      "health": 66.8229,
+      "health": 121.1133,
       "speed": 1.0,
       "gold": 9
      }
@@ -1654,7 +1709,7 @@
      "monster": "runner",
      "count": 1536,
      "mods": {
-      "health": 55.5232,
+      "health": 69.3373,
       "speed": 1.0,
       "gold": 18
      }
@@ -1663,7 +1718,7 @@
      "monster": "brute",
      "count": 205,
      "mods": {
-      "health": 519.2277,
+      "health": 911.0624,
       "speed": 1.0,
       "gold": 107
      }
@@ -1675,12 +1730,13 @@
    "spawnInterval": 1.5,
    "title": "Runners",
    "hint": "The last stampede.",
+   "clearBonus": 5500,
    "monsters": [
     {
      "monster": "runner",
      "count": 24,
      "mods": {
-      "health": 6811.6639,
+      "health": 8505.3809,
       "speed": 1.0,
       "gold": 6536
      }
@@ -1690,12 +1746,13 @@
   {
    "level": 56,
    "spawnInterval": 0.5,
+   "clearBonus": 5600,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 44.1867,
+      "health": 80.0861,
       "speed": 1.0,
       "gold": 6
      }
@@ -1704,7 +1761,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 36.7147,
+      "health": 45.8493,
       "speed": 1.0,
       "gold": 11
      }
@@ -1713,7 +1770,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 343.3393,
+      "health": 602.44,
       "speed": 1.0,
       "gold": 67
      }
@@ -1723,12 +1780,13 @@
   {
    "level": 57,
    "spawnInterval": 0.5,
+   "clearBonus": 5700,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 50.8147,
+      "health": 92.0991,
       "speed": 1.0,
       "gold": 6
      }
@@ -1737,7 +1795,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 42.2219,
+      "health": 52.7267,
       "speed": 1.0,
       "gold": 12
      }
@@ -1746,7 +1804,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 394.8402,
+      "health": 692.806,
       "speed": 1.0,
       "gold": 75
      }
@@ -1756,12 +1814,13 @@
   {
    "level": 58,
    "spawnInterval": 0.5,
+   "clearBonus": 5800,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 58.4369,
+      "health": 105.9139,
       "speed": 1.0,
       "gold": 7
      }
@@ -1770,7 +1829,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 48.5552,
+      "health": 60.6357,
       "speed": 1.0,
       "gold": 14
      }
@@ -1779,7 +1838,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 454.0662,
+      "health": 796.7269,
       "speed": 1.0,
       "gold": 84
      }
@@ -1789,12 +1848,13 @@
   {
    "level": 59,
    "spawnInterval": 0.5,
+   "clearBonus": 5900,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 67.2024,
+      "health": 121.801,
       "speed": 1.0,
       "gold": 8
      }
@@ -1803,7 +1863,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 55.8385,
+      "health": 69.7311,
       "speed": 1.0,
       "gold": 16
      }
@@ -1812,7 +1872,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 522.1761,
+      "health": 916.236,
       "speed": 1.0,
       "gold": 94
      }
@@ -1822,12 +1882,13 @@
   {
    "level": 60,
    "spawnInterval": 0.5,
+   "clearBonus": 6000,
    "monsters": [
     {
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 77.2828,
+      "health": 140.0712,
       "speed": 1.0,
       "gold": 9
      }
@@ -1836,7 +1897,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 64.2143,
+      "health": 80.1907,
       "speed": 1.0,
       "gold": 18
      }
@@ -1845,7 +1906,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 600.5026,
+      "health": 1053.6714,
       "speed": 1.0,
       "gold": 105
      }

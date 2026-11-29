@@ -311,7 +311,11 @@ export function buildCharacter(color: string): Character {
 }
 
 // --------------------------------------------------------------------------------------- monsters
-export type MonsterDraw = { x: number; y: number; z: number; heading: number; scale: number; phase: number; color: THREE.Color; frozen: boolean };
+export type MonsterDraw = {
+  x: number; y: number; z: number; heading: number; scale: number; phase: number; color: THREE.Color; frozen: boolean;
+  /** Dead: 0 = just died .. 1 = squashed flat on the ground (no walking). */
+  flat?: number;
+};
 
 type Local = (x: number, y: number, z: number, sx?: number, sy?: number, sz?: number, rx?: number, rz?: number, ry?: number) => THREE.Matrix4;
 type AddPart = (geo: THREE.BufferGeometry, mat: THREE.Material, local: THREE.Matrix4[], tint: boolean, shadow?: boolean) => void;
@@ -403,16 +407,21 @@ export class MonsterRenderer {
   private out = new THREE.Matrix4();
   private white = new THREE.Color("#ffffff");
 
-  constructor(kind = "grunt", capacity = 700) {
+  constructor(kind = "grunt", capacity = 700, corpse = false) {
     this.cap = capacity;
     this.design = DESIGNS[kind] ?? DESIGNS.grunt;
     const L: Local = (x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0, ry = 0) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
         new THREE.Vector3(sx, sy, sz));
     const add: AddPart = (geo, mat, local, tint, shadow = true) => {
+      if (corpse) { // dead bodies: a little see-through, no shadows
+        mat = mat.clone();
+        mat.transparent = true;
+        mat.opacity = 0.85;
+      }
       const im = new THREE.InstancedMesh(geo, mat, capacity * local.length);
       im.count = 0;
-      im.castShadow = shadow;
+      im.castShadow = shadow && !corpse;
       im.frustumCulled = false;
       if (tint) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * local.length * 3), 3);
       this.parts.push({ mesh: im, local, tint });
@@ -427,12 +436,16 @@ export class MonsterRenderer {
     for (const part of this.parts) part.mesh.count = n * part.local.length;
     for (let i = 0; i < n; i++) {
       const d = list[i];
-      const walk = d.frozen ? 0 : t * d0.stride + d.phase;
-      const hop = d.frozen ? 0 : Math.abs(Math.sin(walk)) * d0.hop;
-      const squash = d.frozen ? 1 : 1 + Math.sin(walk * 2) * 0.04;
-      this.e.set(0, -d.heading, d.frozen ? 0 : Math.sin(walk) * d0.sway - d0.lean);
+      const still = d.frozen || d.flat !== undefined;
+      const walk = still ? 0 : t * d0.stride + d.phase;
+      const hop = still ? 0 : Math.abs(Math.sin(walk)) * d0.hop;
+      const squash = still ? 1 : 1 + Math.sin(walk * 2) * 0.04;
+      const flat = d.flat ?? 0;
+      this.e.set(0, -d.heading, still ? 0 : Math.sin(walk) * d0.sway - d0.lean);
       this.q.setFromEuler(this.e);
-      this.m.compose(this.p.set(d.x, d.y + hop * d.scale, d.z), this.q, this.s.set(d.scale, d.scale * squash, d.scale));
+      const spread = 1 + 0.35 * flat; // squashed: wider and very low
+      this.m.compose(this.p.set(d.x, d.y + hop * d.scale, d.z), this.q,
+        this.s.set(d.scale * spread, d.scale * squash * (1 - 0.85 * flat), d.scale * spread));
       for (const part of this.parts) {
         for (let k = 0; k < part.local.length; k++) {
           const idx = i * part.local.length + k;

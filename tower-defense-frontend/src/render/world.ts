@@ -1,4 +1,5 @@
 // The 3D view: owns the renderer, camera, scene and every visual; the App feeds it snapshots and UI state.
+import { Corpses } from "./corpses";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -51,6 +52,8 @@ export class World {
   private fx!: FX;
   private effects!: Effects;
   private monsterKinds = new Map<string, MonsterRenderer>();
+  private corpseKinds = new Map<string, MonsterRenderer>();
+  private corpses = new Corpses();
   private bars = new HealthBars();
   private towers = new Map<number, { model: TowerModel; level: number; type: string }>();
   private character: Character | null = null;
@@ -169,6 +172,9 @@ export class World {
       const r = new MonsterRenderer(kind);
       this.monsterKinds.set(kind, r);
       scene.add(r.group);
+      const dead = new MonsterRenderer(kind, 400, true);
+      this.corpseKinds.set(kind, dead);
+      scene.add(dead.group);
     }
     scene.add(this.effects.group, this.bars.group);
     if (withCharacter) {
@@ -361,6 +367,16 @@ export class World {
     return row ? new THREE.Vector3(row[1], 2.2 + this.scenery.heightAt(row[1], row[2]), row[2]) : null;
   }
 
+  /** Where (x, z) is across the screen, -1 (left edge) .. 1 (right), for stereo panning. */
+  screenPan(x: number, z: number): number {
+    const v = new THREE.Vector3(x, 0, z).project(this.camera);
+    return Math.max(-1, Math.min(1, v.x));
+  }
+
+  castlePan(): number {
+    return this.screenPan(this.map.castle.x, this.map.castle.z);
+  }
+
   private muzzle(id: number): THREE.Vector3 | null {
     const t = this.towers.get(id);
     return t ? t.model.muzzle.getWorldPosition(new THREE.Vector3()) : null;
@@ -387,6 +403,12 @@ export class World {
       case "kill": {
         const [x, z, gold] = [ev[2] as number, ev[3] as number, ev[4] as number];
         const y = this.scenery.heightAt(x, z);
+        const body = this.monsterPos.get(ev[1] as number);
+        if (body) {
+          const kind = this.cfg.monsters[body.row[7]] ? body.row[7] : "grunt";
+          this.corpses.add({ kind, x: body.x, y: body.y, z: body.z, heading: this.monsterState.get(ev[1] as number)?.heading ?? 0,
+            scale: body.scale, color: new THREE.Color(this.cfg.monsters[kind]?.color ?? "#7d4fd0"), born: this.elapsed });
+        }
         fx.smoke.emit({ x, y: y + 2, z, life: 0.9, size: 3, endSize: 6, color: "#6b4fa0", endColor: "#c9b8e8", alpha: 0.7, spread: 4, count: 8, drag: 2 });
         fx.glow.emit({ x, y: y + 2, z, life: 0.5, size: 1.2, endSize: 0.2, color: "#f7d36b", spread: 8, count: 6, gravity: 10, vy: 6 });
         this.effects.popup(`+${gold}`, x, y + 6, z, "gold");
@@ -626,6 +648,8 @@ export class World {
     }
     for (const id of [...this.monsterState.keys()]) if (!rows.has(id)) this.monsterState.delete(id);
     for (const [kind, r] of this.monsterKinds) r.update(draws.get(kind) ?? [], t);
+    const dead = this.corpses.draws(this.elapsed);
+    for (const [kind, r] of this.corpseKinds) r.update(dead.get(kind) ?? [], t);
     this.bars.update(bars, this.camera);
     const mm = new THREE.Matrix4();
     marks.forEach((p, i) => {

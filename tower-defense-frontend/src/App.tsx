@@ -10,6 +10,10 @@ import { buildBlocker, formatClock, formatNumber, moveDirection, panDirection } 
 const orderGhost = (s: Snapshot | null | undefined): Ghost =>
   s?.buildOrder ? { type: s.buildOrder[0], x: s.buildOrder[1], z: s.buildOrder[2], ok: true } : null;
 import { World, type Ghost, type Selection } from "./render/world";
+import { soundCues } from "./audio/cues";
+import { Sound } from "./audio/sound";
+
+const sound = new Sound();
 import { Clock, Coin, Eye, Heart, PauseGlyph, TowerIcon, Waves } from "./ui/icons";
 
 type Conn = "connecting" | "open" | "closed" | "no-ticket";
@@ -40,6 +44,16 @@ export default function App() {
   const [conn, setConn] = useState<Conn>("connecting");
   const [closeReason, setCloseReason] = useState<string | null>(null);
   const [hello, setHello] = useState<Hello | null>(null);
+  const prevSnapRef = useRef<Snapshot | null>(null);
+  useEffect(() => {
+    const unlock = () => sound.unlock();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [selection, setSelectionState] = useState<Selection>(null);
   const [menu, setMenuState] = useState<BuildMenu>(null);
@@ -138,6 +152,8 @@ export default function App() {
       } else if (msg.type === "snap") {
         bufferRef.current.push(msg, now());
         worldRef.current?.onSnapshot(msg);
+        playSounds(prevSnapRef.current, msg, worldRef.current);
+        prevSnapRef.current = msg;
         if (!predictedRef.current) predictedRef.current = [msg.player[0], msg.player[1]];
         for (const ev of msg.events) {
           if (ev[0] === "wave") {
@@ -151,7 +167,9 @@ export default function App() {
               boss: !!title,
             });
           } else if (ev[0] === "cleared") {
-            setBanner({ id: Math.random(), title: `Wave ${ev[1]} cleared`, sub: "Next wave in 10 seconds" });
+            const bonus = (ev[2] as number | undefined) ?? 0;
+            setBanner({ id: Math.random(), title: `Wave ${ev[1]} cleared`,
+              sub: bonus ? `+${formatNumber(bonus)} gold for surviving · next wave in 10 seconds` : "Next wave in 10 seconds" });
           } else if (ev[0] === "refused" && hello?.role === "player") {
             toast(`Couldn't build: ${ev[1] as string}`);
           } else if (ev[0] === "leak") {
@@ -526,6 +544,7 @@ function Hud({ snap, hello, onPause }: { snap: Snapshot; hello: Hello; onPause: 
             </div>
           )}
         </div>
+        <MuteButton />
         {isPlayer && snap.phase !== "over" && (
           <button className="icon-btn" onMouseDown={(e) => { e.stopPropagation(); onPause(); }} title="Pause (P)">
             <PauseGlyph paused={snap.pausedBy === "player"} />
@@ -657,5 +676,27 @@ function SelectionPanel({ selection, snap, cfg, canAct, onUpgrade, onSell, onClo
         <div className="hp-text">{formatNumber(Math.ceil(row[3]))} / {formatNumber(row[4])} health</div>
       </div>
     </div>
+  );
+}
+
+function playSounds(prev: Snapshot | null, snap: Snapshot, world: World | null) {
+  const c = soundCues(prev, snap);
+  const pan = (x: number, z: number) => world?.screenPan(x, z) ?? 0;
+  for (const q of c.cues) {
+    if (q.sound === "scream") sound.scream(world ? world.castlePan() : 0);
+    else sound.play(q.sound, pan(q.x, q.z));
+  }
+  if (c.tick !== null) sound.tick(c.tick);
+  if (c.trumpet) sound.trumpet();
+  sound.loops(c.laser, c.flame);
+}
+
+function MuteButton() {
+  const [muted, setMuted] = useState(sound.muted);
+  return (
+    <button className="icon-btn" title={muted ? "Sound off" : "Sound on"}
+      onMouseDown={(e) => { e.stopPropagation(); sound.unlock(); sound.setMuted(!muted); setMuted(!muted); }}>
+      <span style={{ fontSize: 16, lineHeight: 1 }}>{muted ? "🔇" : "🔊"}</span>
+    </button>
   );
 }

@@ -63,6 +63,13 @@ class Bot:
             self.g.player = [s[1], s[2]]
             self.g.place(t, s[1], s[2])
             self.next += 1
+        # Plan done: spend the rest on upgrades, cheapest first (a player sits on gold no more than the bot should).
+        while True:
+            costs = [(c, t.id) for t in self.g.towers.values() if (c := self.g.upgrade_cost(t)) is not None]
+            if not costs or min(costs)[0] > self.g.gold:
+                return
+            self.g.player = [self.g.towers[min(costs)[1]].x, self.g.towers[min(costs)[1]].z]
+            self.g.upgrade(min(costs)[1])
 
 
 def play_wave(g: sim.Game) -> int:

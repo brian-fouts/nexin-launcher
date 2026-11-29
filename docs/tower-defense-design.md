@@ -183,6 +183,20 @@ doubling every 5 levels) stay.
   the server answers every Play again, finished games are kept an hour (was 10 min), and if a new game can't be
   started the player is sent to the launcher.
 
+## More playtest changes (owner, 2026-11-29)
+
+- **Evasion scales with speed:** a monster at half speed dodges half as often; frozen ones never dodge.
+- **Ice burst grows with level:** radius 20 at level 1 (reaches the neighbours), 45 at level 7 (`splash`, `splashMax`).
+- **Flamethrower reach** 28 → 42.
+- **Clear bonus:** surviving a level pays `clearBonus` gold, set per level in game.json (generated as 100 × level).
+- **Deaths:** monsters squash flat, darken and sink into the ground over 5 s.
+- **Lakes** are drawn with irregular shores inside their rule circles, in the river's colours, merged where they overlap.
+- **Sound** (synthesized in the browser, mute button top right, remembered): one distinct sound per attack (gun tick,
+  cannon thump, explosion, rocket whoosh, ice chime + frost burst, slime bloop, plague bubbles, oil glug, tesla zap,
+  laser hum and flame roar as loops), a death splat, a loud silly scream when a monster reaches the castle, ticks
+  for the last 3 s of the countdown and a trumpet when the wave starts. Each sound has a rate and voice limit and
+  everything runs through a compressor, so a busy wave stays readable.
+
 ## As built (2026-11-29)
 
 - **Server:** `tower-defense-backend/tower/sim.py` (pure Python, 20 ticks/s), one asyncio loop per session in

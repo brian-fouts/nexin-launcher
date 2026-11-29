@@ -27,8 +27,9 @@ def load_config() -> dict:
 # Discrete hits: armor blunts each one, and a fast Runner can dodge it. Continuous damage (beam, fire, dots, plague) goes through armor.
 HIT_KINDS = {"bullet", "ice", "slime", "shell", "rocket", "tesla"}
 # Evasion (owner, 2026-11-29): moving fast lets a monster dodge precise single-target hits (bullets; a laser beam
-# can't stay on it, so it loses some damage). Area effects never miss: blasts, lightning chains, fire, oil, slime,
-# plague, damage over time. Ice and slime bolts always land: slowing is the intended answer to fast monsters.
+# can't stay on it, so it loses some damage). Slowed monsters dodge less, in proportion to their speed. Area effects
+# never miss: blasts, lightning chains, fire, oil, slime, plague, damage over time. Ice and slime bolts always land:
+# slowing is the intended answer to fast monsters.
 DEFAULT_DODGES = ("bullet",)
 ARMOR_MIN_THROUGH = 0.15  # even a tiny bullet scratches a little
 
@@ -229,12 +230,19 @@ class Game:
         step = u.get("roundTo") or 1
         return int(round(raw / step) * step)
 
+    def _ice_progress(self, level: int) -> float:
+        top = self._upgrade("ice").get("maxLevel") or 1
+        return 0.0 if top <= 1 else min(1.0, (level - 1) / (top - 1))
+
+    def ice_splash(self, level: int) -> float:
+        """Frost burst radius: `splash` at level 1 (reaches the next monster in line), `splashMax` at max level."""
+        c = self.tower_cfg("ice")
+        return c["splash"] + (c.get("splashMax", c["splash"]) - c["splash"]) * self._ice_progress(level)
+
     def chill_seconds(self, level: int) -> float:
         """How long an ice hit slows: chillSeconds at level 1, growing to chillSecondsMax at the ice tower's max level."""
         c = self.tower_cfg("ice")
-        top = self._upgrade("ice").get("maxLevel") or 1
-        k = 0.0 if top <= 1 else min(1.0, (level - 1) / (top - 1))
-        return c["chillSeconds"] + (c.get("chillSecondsMax", c["chillSeconds"]) - c["chillSeconds"]) * k
+        return c["chillSeconds"] + (c.get("chillSecondsMax", c["chillSeconds"]) - c["chillSeconds"]) * self._ice_progress(level)
 
     def sell_value(self, tower: Tower) -> int:
         return int(math.floor(tower.spent * self.rules["sellRefund"]))
@@ -426,13 +434,16 @@ class Game:
             return
         if m.armor and kind in HIT_KINDS:
             amount = max(amount * ARMOR_MIN_THROUGH, amount - m.armor)
-        if m.evasion and m.speed_factor(self.t) >= 1.0:
+        speed = m.speed_factor(self.t)
+        if m.evasion and speed > 0:
+            # Evasion scales with how fast it's moving (owner): half speed dodges half as often, frozen never.
+            evasion = m.evasion * min(1.0, speed)
             if kind in m.dodges:  # one hit: it either lands or misses
-                if self.rng.random() < m.evasion:
+                if self.rng.random() < evasion:
                     self.events.append(["miss", m.id, round(m.x, 1), round(m.z, 1)])
                     return
             elif kind == "beam" and m.evasion_beam:  # a beam can't miss, but it can't stay on target either
-                amount *= 1.0 - m.evasion_beam
+                amount *= 1.0 - m.evasion_beam * min(1.0, speed)
         mult = 1.0
         if self.t < m.marked_until:
             mult += m.marked_bonus
@@ -476,10 +487,12 @@ class Game:
         self._projectiles(dt)
         self._puddles()
         if self.phase == "wave" and not self.queue and not self.monsters and not self.endless:
+            bonus = int(self.level_config(self.level).get("clearBonus", 0))  # survival payout (owner: 100 x level)
+            self.gold += bonus
             self.level += 1
             self.phase = "countdown"
             self.countdown = float(self.rules["betweenWaves"])
-            self.events.append(["cleared", self.level - 1])
+            self.events.append(["cleared", self.level - 1, bonus])
 
     def _move_player(self, dt):
         dx, dz = self.player_dir
@@ -720,11 +733,12 @@ class Game:
                     self.hurt(m, p.damage, p.kind)
             return
         if p.kind == "ice":  # a big frost ball: chills (and can freeze) everything in the burst
-            self.events.append(["frost", round(p.x, 1), round(p.z, 1), c["splash"]])
+            splash = self.ice_splash(p.level)
+            self.events.append(["frost", round(p.x, 1), round(p.z, 1), round(splash, 1)])
             t = self.t
             chill = self.chill_seconds(p.level)
             for m in list(self.monsters.values()):
-                if dist((m.x, m.z), (p.x, p.z)) > c["splash"] + m.radius:
+                if dist((m.x, m.z), (p.x, p.z)) > splash + m.radius:
                     continue
                 m.chill_until, m.chill_factor = t + chill, c["chillFactor"]
                 m.chill_hits = [h for h in m.chill_hits if h > t - c["freezeWindow"]] + [t]

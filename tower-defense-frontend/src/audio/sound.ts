@@ -1,0 +1,341 @@
+// Synthesized sound effects (Web Audio, no files). Each tower has its own short, recognizable sound; limits in
+// limits.ts and a compressor keep a busy wave readable. The scream bypasses the compressor: it's meant to be loud.
+import { Limiter } from "./limits";
+
+const MUTE_KEY = "td-muted";
+
+export class Sound {
+  private ctx: AudioContext | null = null;
+  private fx!: GainNode; // effects bus -> compressor -> master
+  private loud!: GainNode; // scream, trumpet: straight to master
+  private master!: GainNode;
+  private noise!: AudioBuffer;
+  private limiter = new Limiter();
+  private laser: { osc: OscillatorNode; gain: GainNode } | null = null;
+  private flame: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  muted = typeof localStorage !== "undefined" && localStorage.getItem(MUTE_KEY) === "1";
+
+  /** Browsers only allow audio after a click or key press: call this from one. */
+  unlock() {
+    if (this.ctx) {
+      if (this.ctx.state === "suspended") void this.ctx.resume();
+      return;
+    }
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    const ctx = new Ctor();
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.9;
+    this.master.connect(ctx.destination);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -20;
+    comp.knee.value = 12;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.2;
+    comp.connect(this.master);
+    this.fx = ctx.createGain();
+    this.fx.gain.value = 0.55;
+    this.fx.connect(comp);
+    this.loud = ctx.createGain();
+    this.loud.gain.value = 1;
+    this.loud.connect(this.master);
+    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  setMuted(m: boolean) {
+    this.muted = m;
+    localStorage.setItem(MUTE_KEY, m ? "1" : "0");
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+  }
+
+  // ----------------------------------------------------------------------------------- helpers
+  private ok(kind: string, length: number): AudioContext | null {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || ctx.state !== "running") return null;
+    return this.limiter.allow(kind, ctx.currentTime, length) ? ctx : null;
+  }
+
+  /** A gain envelope into a stereo pan, ending at `bus`. */
+  private voice(ctx: AudioContext, peak: number, attack: number, decay: number, pan: number, bus: AudioNode) {
+    const g = ctx.createGain();
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-0.8, Math.min(0.8, pan));
+    g.connect(p).connect(bus);
+    return g;
+  }
+
+  private osc(ctx: AudioContext, type: OscillatorType, f0: number, f1: number, len: number, out: AudioNode) {
+    const o = ctx.createOscillator();
+    const t = ctx.currentTime;
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len);
+    o.connect(out);
+    o.start(t);
+    o.stop(t + len + 0.05);
+    return o;
+  }
+
+  private noiseBurst(ctx: AudioContext, filter: BiquadFilterType, f0: number, f1: number, q: number, len: number, out: AudioNode) {
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = 0.7 + Math.random() * 0.6;
+    const f = ctx.createBiquadFilter();
+    const t = ctx.currentTime;
+    f.type = filter;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + len);
+    src.connect(f).connect(out);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + len + 0.05);
+  }
+
+  // ------------------------------------------------------------------------------- tower sounds
+  /** pan: -1 (left of the screen) .. 1 (right). */
+  play(kind: string, pan = 0) {
+    switch (kind) {
+      case "gun": { // short bright tick
+        const ctx = this.ok(kind, 0.05);
+        if (!ctx) return;
+        this.noiseBurst(ctx, "highpass", 3200, 2200, 0.7, 0.04, this.voice(ctx, 0.22, 0.002, 0.04, pan, this.fx));
+        break;
+      }
+      case "cannon": { // low thump
+        const ctx = this.ok(kind, 0.3);
+        if (!ctx) return;
+        this.osc(ctx, "sine", 120, 42, 0.28, this.voice(ctx, 0.8, 0.004, 0.28, pan, this.fx));
+        this.noiseBurst(ctx, "lowpass", 900, 200, 0.8, 0.12, this.voice(ctx, 0.25, 0.002, 0.1, pan, this.fx));
+        break;
+      }
+      case "boom": { // muffled explosion
+        const ctx = this.ok(kind, 0.5);
+        if (!ctx) return;
+        this.noiseBurst(ctx, "lowpass", 1400, 120, 0.9, 0.5, this.voice(ctx, 0.55, 0.005, 0.5, pan, this.fx));
+        this.osc(ctx, "sine", 70, 35, 0.35, this.voice(ctx, 0.5, 0.005, 0.35, pan, this.fx));
+        break;
+      }
+      case "rocket": { // rising whoosh
+        const ctx = this.ok(kind, 0.45);
+        if (!ctx) return;
+        this.noiseBurst(ctx, "bandpass", 500, 2600, 2.5, 0.42, this.voice(ctx, 0.35, 0.06, 0.38, pan, this.fx));
+        break;
+      }
+      case "ice": { // glassy chime
+        const ctx = this.ok(kind, 0.4);
+        if (!ctx) return;
+        const out = this.voice(ctx, 0.16, 0.003, 0.38, pan, this.fx);
+        this.osc(ctx, "sine", 1760, 1720, 0.38, out);
+        this.osc(ctx, "sine", 2637, 2600, 0.3, out);
+        break;
+      }
+      case "frost": { // shimmering burst
+        const ctx = this.ok(kind, 0.5);
+        if (!ctx) return;
+        this.noiseBurst(ctx, "highpass", 5000, 7000, 0.5, 0.45, this.voice(ctx, 0.2, 0.01, 0.45, pan, this.fx));
+        this.osc(ctx, "triangle", 2093, 3136, 0.25, this.voice(ctx, 0.08, 0.005, 0.25, pan, this.fx));
+        break;
+      }
+      case "slime": { // wet bloop
+        const ctx = this.ok(kind, 0.2);
+        if (!ctx) return;
+        this.osc(ctx, "sine", 420, 110, 0.18, this.voice(ctx, 0.45, 0.004, 0.18, pan, this.fx));
+        break;
+      }
+      case "plague": { // two bubbling blips
+        const ctx = this.ok(kind, 0.3);
+        if (!ctx) return;
+        const out = this.voice(ctx, 0.3, 0.004, 0.28, pan, this.fx);
+        const o = this.osc(ctx, "triangle", 180, 260, 0.26, out);
+        const lfo = ctx.createOscillator();
+        const depth = ctx.createGain();
+        lfo.frequency.value = 22;
+        depth.gain.value = 60;
+        lfo.connect(depth).connect(o.frequency);
+        lfo.start();
+        lfo.stop(ctx.currentTime + 0.3);
+        break;
+      }
+      case "oil": { // low glug
+        const ctx = this.ok(kind, 0.35);
+        if (!ctx) return;
+        const f = ctx.createBiquadFilter();
+        f.type = "lowpass";
+        f.frequency.value = 500;
+        f.connect(this.voice(ctx, 0.4, 0.01, 0.32, pan, this.fx));
+        this.osc(ctx, "square", 95, 70, 0.14, f);
+        setTimeout(() => this.ctx && this.osc(this.ctx, "square", 80, 60, 0.14, f), 150);
+        break;
+      }
+      case "die": { // soft cartoon "splat": a falling squeak and a wet thud, quiet so swarms don't drown the towers
+        const ctx = this.ok(kind, 0.25);
+        if (!ctx) return;
+        const f0 = 700 + Math.random() * 300;
+        this.osc(ctx, "triangle", f0, f0 * 0.35, 0.16, this.voice(ctx, 0.14, 0.003, 0.16, pan, this.fx));
+        this.noiseBurst(ctx, "lowpass", 900, 250, 1, 0.14, this.voice(ctx, 0.2, 0.004, 0.14, pan, this.fx));
+        break;
+      }
+      case "zap": { // electric zap
+        const ctx = this.ok(kind, 0.2);
+        if (!ctx) return;
+        const f = ctx.createBiquadFilter();
+        f.type = "bandpass";
+        f.frequency.value = 1800;
+        f.Q.value = 1.2;
+        f.connect(this.voice(ctx, 0.32, 0.002, 0.18, pan, this.fx));
+        const o = this.osc(ctx, "sawtooth", 90, 60, 0.18, f);
+        const lfo = ctx.createOscillator();
+        const depth = ctx.createGain();
+        lfo.type = "square";
+        lfo.frequency.value = 55;
+        depth.gain.value = 400;
+        lfo.connect(depth).connect(o.frequency);
+        lfo.start();
+        lfo.stop(ctx.currentTime + 0.2);
+        this.noiseBurst(ctx, "highpass", 4000, 3000, 0.7, 0.12, this.voice(ctx, 0.12, 0.002, 0.1, pan, this.fx));
+        break;
+      }
+    }
+  }
+
+  /** Laser hum and flamethrower roar: one voice each, a little louder with more towers firing. */
+  loops(laser: number, flame: number) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== "running") return;
+    if (!this.laser) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const f = ctx.createBiquadFilter();
+      osc.type = "sawtooth";
+      osc.frequency.value = 220;
+      f.type = "bandpass";
+      f.frequency.value = 880;
+      f.Q.value = 6;
+      gain.gain.value = 0;
+      osc.connect(f).connect(gain).connect(this.fx);
+      const lfo = ctx.createOscillator();
+      const depth = ctx.createGain();
+      lfo.frequency.value = 6;
+      depth.gain.value = 4;
+      lfo.connect(depth).connect(osc.frequency);
+      lfo.start();
+      osc.start();
+      this.laser = { osc, gain };
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 700;
+      const fg = ctx.createGain();
+      fg.gain.value = 0;
+      src.connect(lp).connect(fg).connect(this.fx);
+      src.start();
+      this.flame = { src, gain: fg };
+    }
+    const t = ctx.currentTime;
+    this.laser.gain.gain.setTargetAtTime(0.07 * laser, t, 0.08);
+    this.flame!.gain.gain.setTargetAtTime(0.22 * flame, t, 0.12);
+  }
+
+  // ------------------------------------------------------------------------------- game sounds
+  /** A monster got into the castle: a loud, silly cartoon scream ("AAAaaah!"). */
+  scream(pan = 0) {
+    const ctx = this.ok("scream", 1.2);
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const base = 480 + Math.random() * 220; // every scream a bit different
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(0.9, t + 0.05);
+    env.gain.setValueAtTime(0.9, t + 0.7);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-0.6, Math.min(0.6, pan));
+    env.connect(p).connect(this.loud);
+    // Two "aah" formants make it a voice.
+    const formants = [[800, 6, 1], [1250, 8, 0.6], [2600, 10, 0.25]].map(([f, q, g]) => {
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = f;
+      bp.Q.value = q;
+      const gg = ctx.createGain();
+      gg.gain.value = g * 3;
+      bp.connect(gg).connect(env);
+      return bp;
+    });
+    for (const detune of [0, 7]) {
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.detune.value = detune;
+      o.frequency.setValueAtTime(base, t);
+      o.frequency.exponentialRampToValueAtTime(base * 1.7, t + 0.18); // up...
+      o.frequency.setValueAtTime(base * 1.7, t + 0.45);
+      o.frequency.exponentialRampToValueAtTime(base * 0.55, t + 1.1); // ...and a long wail down
+      const wob = ctx.createOscillator();
+      const depth = ctx.createGain();
+      wob.frequency.value = 9;
+      depth.gain.value = base * 0.06;
+      wob.connect(depth).connect(o.frequency);
+      for (const f of formants) o.connect(f);
+      o.start(t);
+      wob.start(t);
+      o.stop(t + 1.2);
+      wob.stop(t + 1.2);
+    }
+  }
+
+  /** Countdown tick (the last one, at 1, is higher). */
+  tick(second: number) {
+    const ctx = this.ok("tick", 0.08);
+    if (!ctx) return;
+    const f = second === 1 ? 1600 : 1100;
+    this.osc(ctx, "square", f, f * 0.8, 0.05, this.voice(ctx, 0.35, 0.001, 0.06, 0, this.loud));
+    this.noiseBurst(ctx, "bandpass", 2500, 2500, 2, 0.03, this.voice(ctx, 0.25, 0.001, 0.03, 0, this.loud));
+  }
+
+  /** The wave starts: a short brass fanfare. */
+  trumpet() {
+    const ctx = this.ok("trumpet", 1.4);
+    if (!ctx) return;
+    const notes: [number, number, number][] = [[392, 0, 0.14], [523.3, 0.15, 0.14], [659.3, 0.3, 0.14], [784, 0.45, 0.75]];
+    for (const [freq, at, len] of notes) {
+      const t = ctx.currentTime + at;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.exponentialRampToValueAtTime(0.32, t + 0.03);
+      env.gain.setValueAtTime(0.28, t + len * 0.8);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.12);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.Q.value = 2;
+      lp.frequency.setValueAtTime(600, t);
+      lp.frequency.exponentialRampToValueAtTime(3200, t + 0.06); // the brassy "blat" as it opens
+      lp.connect(env).connect(this.loud);
+      for (const detune of [-6, 6]) {
+        const o = ctx.createOscillator();
+        o.type = "sawtooth";
+        o.frequency.value = freq;
+        o.detune.value = detune;
+        const vib = ctx.createOscillator();
+        const depth = ctx.createGain();
+        vib.frequency.value = 5.5;
+        depth.gain.value = len > 0.5 ? 5 : 0;
+        vib.connect(depth).connect(o.frequency);
+        o.connect(lp);
+        o.start(t);
+        vib.start(t);
+        o.stop(t + len + 0.15);
+        vib.stop(t + len + 0.15);
+      }
+    }
+  }
+}
