@@ -356,3 +356,16 @@ wave's damage from that, the number of monsters and the tower's placement. `towe
 - `slow_use()`: for Ice/Slime/Oil, the road it slows (range plus the linger after), the share of it some damage tower
   reaches, the wasted seconds and the extra damage it buys per monster (each tower's dps x its extra seconds). The
   game-over coach says when under 60% of a slow is used. The owner's games: 74-91% used.
+
+### Poison and the coach on the formulas (2026-11-30)
+
+- Poison (Plague, Slime) is worked out shot by shot: the tower shoots the monster furthest along in range every
+  reload; a hit restarts that monster's poison clock (no stacking); poison stops when the monster dies or reaches the
+  castle. Ice and Slime slow what they hit, so it stays in their range longer. Wave estimate vs measured streams:
+  median error 10%; Plague mostly within 20%.
+- The coach's strength now comes from `tower/dps.py` at each tower's real spot against the real wave (count,
+  health, armor, spawn interval), slowed where Ice/Slime/Oil reach, oil on fire included. The measured potentials and
+  ice_gain are gone; expertise.json only holds the strength -> lives lost curve. Held-out: mean error 1.49 lives (was
+  1.65), survived-or-not right 89.5% (was 92.6%).
+- "Wrong tool" advice gives the rules' numbers ("your Cannon does 231 damage a second to a Brute vs 1,537 to a Grunt
+  (armor 5,368 per hit lets 15% of a 2,190 hit through)") and is only given when the alternative is >1.15x stronger.

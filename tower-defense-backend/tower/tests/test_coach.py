@@ -13,7 +13,7 @@ def test_the_expertise_matches_the_live_tuning():
     """After a tuning change run `python -m tower.tools.expertise` (about 3 minutes on 8 workers)."""
     exp = coach.load(CFG, MAP)
     assert exp, "tower/data/expertise.json is stale for this game.json/map.json"
-    assert set(exp["potential"]) >= set(st.DAMAGE) and exp["curve"]["3"]
+    assert exp.get("model") == "dps" and exp["curve"]["3"]
 
 
 def spread_play():
@@ -32,8 +32,9 @@ def spread_play():
 
 def test_a_spread_build_is_told_to_focus_in_well_under_a_second():
     exp = coach.load(CFG, MAP)
+    play = spread_play()  # setting up the game places towers with the search: not part of the analysis
     t0 = time.time()
-    result = coach.analyze(spread_play(), CFG, MAP, exp)
+    result = coach.analyze(play, CFG, MAP, exp)
     advice = coach.lessons(result)
     assert time.time() - t0 < 1.0
     w = result["waves"][0]
@@ -93,7 +94,7 @@ def test_gold_in_towers_armor_stops_is_called_out_against_a_brute():
     result = coach.analyze(brute_play([("cannon", 5), ("tesla", 3), ("plague", 2), ("laser", 3)]), CFG, MAP, exp)
     reasons = result["waves"][0]["reasons"]
     wrong = next(r for r in reasons if r["kind"] == "wrong_tool")
-    assert "Cannon and Tesla" in wrong["text"] and "armor blocks" in wrong["text"]
+    assert "Cannon and Tesla" in wrong["text"] and "armor 5,368 per hit lets 15%" in wrong["text"]
     assert "Plague" in wrong["text"] or "Laser" in wrong["text"] or "Flamethrower" in wrong["text"]
 
 
@@ -113,3 +114,19 @@ def test_buying_before_the_monsters_arrive_counts_as_spent_in_time():
     assert "timing" not in kinds  # bought in time
     assert coach.arrival(CFG, MAP, exp, [("plague", 2, play["log"][1]["towers"][0][2], play["log"][1]["towers"][0][3])],
                          CFG["levels"][9]) > 5  # a Brute walks slowly
+
+
+def test_wrong_tool_says_why_with_the_rules_numbers():
+    wave = next(l for l in CFG["levels"] if l["level"] == 10)
+    text = coach.why_weak(CFG, [("cannon", 5, 0, 0)], wave, "brute", ["cannon"])
+    assert "damage a second to a Brute" in text and "armor" in text and "15%" in text
+
+
+def test_strength_comes_from_the_rules_at_the_real_spot():
+    exp = coach.load(CFG, MAP)
+    wave = CFG["levels"][9]  # strong enough that nothing here overkills it (strength tops out at 1.0)
+    best = coach.strength(exp, CFG, MAP, [("laser", 3, None, None)], wave)["min"]
+    x, z = coach.best_xy(CFG, MAP, exp["signature"], "laser")
+    assert coach.strength(exp, CFG, MAP, [("laser", 3, x, z)], wave)["min"] == best
+    assert coach.strength(exp, CFG, MAP, [("laser", 3, -10 ** 4, -10 ** 4)], wave)["min"] == 0  # reaches no road
+    assert coach.strength(exp, CFG, MAP, [("laser", 5, None, None)], wave)["min"] > best

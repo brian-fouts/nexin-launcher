@@ -191,6 +191,15 @@ def reach(cfg: dict, ttype: str, level: int, spacing: float, crowd: float) -> fl
     if attack == "flame":  # the cone covers about range x angle of road
         rng = c["range"] * (1 + cfg["upgrade"]["rangePerLevel"] * (level - 1))
         return 1 + min(others, math.floor(rng * math.radians(c["coneDegrees"]) / max(spacing, 0.1)))
+    if attack == "plague":  # passed on to the nearest monster within spreadRadius, potency x0.7 each step
+        if spacing > c["spreadRadius"]:
+            return 1.0
+        total, pot, k = 1.0, 1.0, 0
+        while pot * c["spreadPotency"] >= c["minPotency"] and k < others:
+            pot *= c["spreadPotency"]
+            total += pot
+            k += 1
+        return total
     if attack == "beam":
         k = twins(cfg, level)
         extra = 0 if k == 1 else 1 if k == 2 else 10 ** 6
@@ -201,11 +210,69 @@ def reach(cfg: dict, ttype: str, level: int, spacing: float, crowd: float) -> fl
     return 1.0
 
 
+def _in_spans(x: float, spans: list) -> bool:
+    return any(a <= x <= b for a, b in spans)
+
+
+def poison_timeline(spans: list, speed: float, count: int, interval: float, reload_s: float, weapons: int,
+                    dot: float, seconds: float, hp: float, travel: float = 0.0, road_end: float | None = None) -> dict:
+    """Plague/Slime against a stream, worked out shot by shot (owner: fix the poison formulas). Monster i is at road
+    distance speed x (t - i x interval). Every reload the tower shoots the monster furthest along in range (extra
+    weapons take the next ones); the hit lands `travel` s later and poisons it for `seconds` (a hit on a poisoned
+    monster restarts the clock, it doesn't stack); poison does `dot` per second until the monster's `hp` is gone or it
+    reaches the castle at `road_end` (poison on a monster that got through does nothing)."""
+    gone = [(road_end / speed + i * interval) if road_end else float("inf") for i in range(count)]
+    done = [0.0] * count  # poison damage from finished poisonings
+    cur = [None] * count  # current poisoning [start, end]
+    first_out = max(b for _, b in spans) / speed + (count - 1) * interval
+    hits, t, guard = 0, 0.0, 0
+    entries = sorted(a / speed + i * interval for a, _ in spans for i in range(count))
+
+    def alive(i, now):
+        c = cur[i]
+        so_far = done[i] + (dot * (min(now, c[1]) - c[0]) if c and now > c[0] else 0.0)
+        return so_far < hp
+
+    while t <= first_out and guard < 50000:
+        guard += 1
+        targets = [i for i in range(count) if speed * (t - i * interval) >= 0
+                   and _in_spans(speed * (t - i * interval), spans) and alive(i, t)]
+        if not targets:  # idle until the next monster walks in (the tower is loaded by then)
+            later = [e for e in entries if e > t + 1e-9]
+            if not later:
+                break
+            t = later[0]
+            continue
+        for i in targets[:weapons]:  # furthest along = lowest index among those in range
+            h = t + travel
+            c = cur[i]
+            if c and h <= c[1]:
+                done[i] += dot * (h - c[0])
+            elif c:
+                done[i] += dot * (c[1] - c[0])
+            cur[i] = [h, h + seconds]
+            hits += 1
+        t += reload_s
+    total = poisoned = 0
+    for i in range(count):
+        d = done[i] + (dot * max(0.0, min(cur[i][1], gone[i]) - cur[i][0]) if cur[i] else 0.0)
+        poisoned += 1 if cur[i] else 0
+        total += min(d, hp)
+    return {"damage": total, "hits": hits, "poisoned": poisoned}
+
+
+SELF_SLOW = {"ice": "chillFactor", "slime": "slowFactor"}
+
+
 def wave_damage(cfg: dict, ttype: str, level: int, monster: str, count: int, hp: float, spans: list,
-                spawn_interval: float, slow: float = 1.0, oiled: bool = False, armor_hp: float | None = None) -> dict:
+                spawn_interval: float, slow: float = 1.0, oiled: bool = False, armor_hp: float | None = None,
+                road_end: float | None = None) -> dict:
     """Expected damage one tower does to a wave of `count` monsters (max health `hp` each) walking past it, from the
     road stretches it covers (`spans`, road distances; one per pass) and the spawn interval."""
     mc = cfg["monsters"][monster]
+    own = SELF_SLOW.get(ttype)
+    if own:  # Ice and Slime slow what they hit: it stays in their range longer
+        slow = min(slow, cfg["towers"][ttype][own])
     speed = mc["speed"] * slow
     per_monster = sum(b - a for a, b in spans) / speed  # seconds each monster spends in range
     busy = engaged(spans, speed, count, spawn_interval)  # seconds with something to shoot at
@@ -215,14 +282,17 @@ def wave_damage(cfg: dict, ttype: str, level: int, monster: str, count: int, hp:
     r = dps(cfg, ttype, level, monster, hp, slow, oiled, in_range=lead, armor_hp=armor_hp)
     targets = reach(cfg, ttype, level, spacing, crowd)
     c = cfg["towers"][ttype]
-    if c["attack"] == "plague":
-        hits = busy * twins(cfg, level) / reload(cfg, c["interval"])  # each hit poisons the lead monster
-        poisoned = min(count, hits)
-        damage = r.dot * poisoned * (min(per_monster, busy / max(poisoned, 1)) + c["seconds"])
-    elif c["attack"] == "slime":
-        hits = busy * r.hits_per_second
-        poisoned = min(count, hits)
-        damage = r.direct * busy + r.dot * poisoned * (min(per_monster, busy / max(poisoned, 1)) + c["dotSeconds"])
+    if c["attack"] in ("plague", "slime"):
+        rng = c["range"] * (1 + cfg["upgrade"]["rangePerLevel"] * (level - 1))
+        shot_speed = max(c.get("projectileSpeed", 1e9), 1.5 * speed)  # homing shots outrun their target
+        secs = c["seconds"] if c["attack"] == "plague" else c["dotSeconds"]
+        pt = poison_timeline(spans, speed, count, spawn_interval, reload(cfg, c["interval"]), twins(cfg, level),
+                             r.dot, secs, hp, travel=0.5 * rng / shot_speed, road_end=road_end)
+        damage = pt["damage"]
+        if c["attack"] == "slime":
+            damage += r.per_hit * r.lands * r.through * pt["hits"]
+        else:
+            damage *= targets  # spread to monsters walking within spreadRadius
     elif c["attack"] == "flame":
         damage = (r.direct + r.dot) * busy * targets + r.dot * c["burnSeconds"] * count
     else:

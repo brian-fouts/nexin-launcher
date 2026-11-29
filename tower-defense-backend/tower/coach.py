@@ -1,18 +1,17 @@
 """Instant match analysis (owner, 2026-11-29: "analyze a match within 1 second ... learn *why* strategies work").
 
-No simulation here. tower/tools/expertise.py learns offline, once per tuning, and stores tower/data/expertise.json:
-  potential[type][level][monster]  damage one tower at its best spot does to 20 monsters walking past (measured)
-  curve[level]                     how a build's strength maps to lives lost on that wave (fit on simulated builds)
-  ice_gain[type]                   how much a level-1 Ice next to that tower adds (slowed monsters stay longer)
-
-Strength of a build against a wave = sum over towers of potential x spot score (spot_ratings.json) x slow gain
-(ice/slime on that road, incl. their linger) x synergy (oil on fire, marker, beacon), divided by the health of the
-monsters it must kill, per monster type; the weakest type decides. From that the coach works out, per losing wave:
-what the placement cost, what spreading the gold cost (vs the same gold in one focused tower), what unspent gold
-and mid-wave buying cost, and which monster type the build was weak against; then says the biggest few things.
+No simulation here. Strength of a build against a wave comes from the rules (tower/dps.py, owner 2026-11-30): per
+tower, its damage per second against each monster (dodges, armor, heat, burns, poison...) x the time the stream
+spends in its range at its actual spot (slowed where Ice/Slime/Oil reach) x how many monsters one attack reaches,
+divided by the health of the monsters it must kill, per monster type; the weakest type decides.
+tower/tools/expertise.py learns offline, once per tuning, only curve[level]: how strength maps to lives lost on that
+wave (fit on simulated builds). From that the coach works out, per losing wave: what the placement cost, what
+spreading the gold cost (vs the same gold in one focused tower), what unspent gold and mid-wave buying cost, which
+monster type the build was weak against and why, and how well the slows were used; then says the biggest few things.
 """
 from __future__ import annotations
 
+import copy
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -22,7 +21,6 @@ from .tools import spot_ratings, strategies as st
 
 FILE = Path(__file__).resolve().parent / "data" / "expertise.json"
 KINDS = ("grunt", "runner", "brute")
-STREAM = 20  # monsters in the potential measurement
 
 
 @lru_cache(maxsize=4)
@@ -60,59 +58,107 @@ def spot_score(cfg, game_map, ttype, x, z) -> float:
     return best[1]
 
 
-def _potential(exp: dict, ttype: str, level: int, kind: str) -> float:
-    p = exp["potential"].get(ttype)
-    if not p:
-        return 0.0
-    levels = sorted(int(k) for k in p)
-    lv = min(level, levels[-1])
-    v = p[str(lv)][kind]
-    if level > lv:  # past the measured levels: the last measured growth per level
-        prev = p[str(lv - 1)][kind] or v
-        v *= (v / prev if prev else 1.0) ** (level - lv)
-    return v
+@lru_cache(maxsize=8192)
+def _cover(sig: str, x: float, z: float, rng: float) -> tuple:
+    """(road stretches in range, road sample indices in range) for a tower at (x, z)."""
+    from . import dps
+    idx = st.covered(_geometry(sig), x, z, rng)
+    return tuple(dps.stretches(idx, st.ROAD_STEP)), tuple(idx)
 
 
-def strength(exp: dict, cfg: dict, game_map: dict, towers: list, wave: dict, spots: bool = True) -> dict:
-    """towers = [(type, level, x, z)], x None = best spot. Returns {kind: strength} for the kinds in the wave
-    (1.0 = enough measured damage to kill every monster of that kind once), plus 'min'."""
-    g = _geometry(exp["signature"])
-    slow: dict = {}
-    n = len(st.road(g))
-    speed = cfg["monsters"]["grunt"]["speed"]
+_BEST: dict = {}
+
+
+def best_xy(cfg: dict, game_map: dict, sig: str, ttype: str) -> tuple:
+    """The highest-rated spot for a tower type (spot_ratings.json; unrated types use the laser's)."""
+    key = (sig, ttype)
+    if key not in _BEST:
+        data = spot_ratings.load(cfg, game_map)
+        if data:
+            table = spot_ratings.score_table_cached(data)
+            t = ttype if ttype in data["ratings"] else "laser"
+            _BEST[key] = max(((v, x, z) for (tt, x, z), v in table.items() if tt == t))[1:]
+        else:
+            g = copy.deepcopy(_geometry(sig))
+            g.gold = 10 ** 9
+            _BEST[key] = st.best_spot(g, ttype if ttype in st.DAMAGE else "laser")[1:]
+    return _BEST[key]
+
+
+def kind_of(monster: str) -> str:
+    return monster if monster in KINDS else "runner"
+
+
+@lru_cache(maxsize=65536)
+def _wave_damage(cfg_key: str, ttype: str, level: int, monster: str, count: int, hp: float, spans: tuple,
+                 interval: float, slow: float, oiled: bool, road_end: float) -> float:
+    from . import dps
+    return dps.wave_damage(_CFGS[cfg_key], ttype, level, monster, count, hp, list(spans), interval, slow, oiled,
+                           armor_hp=hp, road_end=road_end)["damage"]
+
+
+_CFGS: dict = {}
+
+
+def _cfg_key(cfg: dict) -> str:
+    key = str(id(cfg))  # _CFGS keeps the dict alive, so its id isn't reused
+    _CFGS[key] = cfg
+    return key
+
+
+def strength(exp: dict, cfg: dict, game_map: dict, towers: list, wave: dict, spots: bool = True,
+             detail: bool = False) -> dict:
+    """towers = [(type, level, x, z)], x None = its best rated spot. Returns {kind: strength} for the kinds in the
+    wave (1.0 = expected damage enough to kill every monster of that kind once), plus 'min'.
+    Expected damage comes from the rules (tower/dps.py): each tower's dps against that monster x the time the
+    stream spends in its range at its spot (slowed by the Ice/Slime/Oil whose road it shares) x how many one
+    attack reaches. With detail=True also 'towers': [(type, level, kind, damage)]."""
+    from . import dps
+    sig = exp["signature"]
+    g = _geometry(sig)
+    road_end = g.path.length
+    placed = []
     for t, lv, x, z in towers:
-        if t in st.SLOWS and x is not None:
-            c = cfg["towers"][t]
-            f = c[st.SLOWS[t]]
-            extra = int(c.get(st.LINGER.get(t, ""), 0) * speed * f / st.ROAD_STEP)
-            for i in st.covered(g, x, z, tower_range(cfg, t, lv)):
-                for j in range(i, min(n, i + extra + 1)):
-                    slow[j] = min(slow.get(j, 1.0), f)
-    kinds = {}
+        if x is None:
+            x, z = best_xy(cfg, game_map, sig, t)
+        spans, idx = _cover(sig, round(x, 2), round(z, 2), round(tower_range(cfg, t, lv), 3))
+        placed.append((t, lv, spans, idx))
+    slow: dict = {}  # road sample -> slowest factor there (with the linger after each slow tower)
+    oil: set = set()
+    for t, lv, spans, idx in placed:
+        if t in dps.SLOW_KEYS and spans:
+            f = cfg["towers"][t][dps.SLOW_KEYS[t][0]]
+            for a, b in dps.slowed_road(cfg, t, list(spans), "grunt", lv):
+                for i in range(int(a / st.ROAD_STEP), int(b / st.ROAD_STEP) + 1):
+                    slow[i] = min(slow.get(i, 1.0), f)
+            if t == "oil":
+                oil |= set(idx)
+    key = _cfg_key(cfg)
+    kinds: dict = {}
     for m in wave["monsters"]:
-        k = m["monster"] if m["monster"] in KINDS else "runner"
+        k = kind_of(m["monster"])
         hp = cfg["monsters"][m["monster"]]["health"] * m["mods"].get("health", 1.0)
-        kinds[k] = kinds.get(k, 0.0) + hp * m["count"]
-    out = {}
-    for k, need in kinds.items():
+        kinds.setdefault(k, []).append((m["monster"], m["count"], hp, m["mods"].get("speed", 1.0)))
+    interval = wave.get("spawnInterval", 1.0)
+    out, per = {}, []
+    for k, groups in kinds.items():
+        need = sum(c * hp for _, c, hp, _ in groups)
         have = 0.0
-        for t, lv, x, z in towers:
-            p = _potential(exp, t, lv, "brute" if k == "brute" else k)
-            if not p:
+        for t, lv, spans, idx in placed:
+            if t not in st.DAMAGE or not spans:
                 continue
-            factor = 1.0
-            if x is not None:
-                if spots:
-                    factor *= spot_score(cfg, game_map, t, x, z)
-                if t not in st.SLOWS and slow:
-                    cov = st.covered(g, x, z, tower_range(cfg, t, lv))
-                    factor *= sum(1 / slow.get(i, 1.0) for i in cov) / len(cov) if cov else 1.0
-            elif any(s in st.SLOWS for s, _, _, _ in towers) and t not in st.SLOWS:
-                factor *= exp["ice_gain"].get(t, 1.0)
-            have += p * factor
-        count = sum(m["count"] for m in wave["monsters"] if (m["monster"] if m["monster"] in KINDS else "runner") == k)
-        out[k] = have * count / STREAM / need if need else 99.0
+            f = sum(slow.get(i, 1.0) for i in idx) / len(idx) if slow else 1.0
+            oiled = t == "flamethrower" and bool(oil & set(idx))
+            d = 0.0
+            for monster, count, hp, spd in groups:
+                d += _wave_damage(key, t, lv, monster, count, hp, spans, interval, round(f * spd, 3), oiled,
+                                  road_end)
+            have += d
+            per.append((t, lv, k, d))
+        out[k] = have / need if need else 99.0
     out["min"] = min(out.values()) if out else 99.0
+    if detail:
+        out["towers"] = per
     return out
 
 
@@ -241,12 +287,14 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
         wrong = wrong_tool(exp, cfg, game_map, towers, wave)
         if wrong:
             weak_gold, weak_types, kind, alt_s, alt_label = wrong
-            g_ = base - would(alt_s) if better(alt_s) else 0.6  # even unquantified it's the clearest reason
-            reasons.append(("wrong_tool", g_,
-                            f"Wave {n}: {weak_gold} of your gold was in {' and '.join(_name(t) for t in weak_types)}, "
-                            f"which barely hurt {kind.title()}s. {KIND_WHY.get(kind, '')} The same gold in {alt_label} "
-                            f"would have made your build {alt_s / max(s0, 1e-9):.1f}x as strong against them."
-                            .replace("{armor}", f"{armor_per_hit(cfg, wave):,}")))
+            have = mine.get(kind, 0.0)
+            if alt_s > 1.15 * have:  # only advice that beats what the player had against them
+                g_ = base - would(alt_s) if better(alt_s) else 0.6  # even unquantified it's the clearest reason
+                reasons.append(("wrong_tool", g_,
+                                f"Wave {n}: {weak_gold} of your gold was in "
+                                f"{' and '.join(_name(t) for t in weak_types)}, which barely hurt {kind.title()}s: "
+                                f"{why_weak(cfg, towers, wave, kind, weak_types)}. The same gold in {alt_label} would "
+                                f"have made your build {alt_s / max(have, 1e-9):.1f}x as strong against them."))
         for use in slow_uses(cfg, game_map, exp, towers):  # owner: how well the slowed time is used (tower/dps.py)
             if use["used_share"] < 0.6:
                 reasons.append(("slow_waste", 0.45,
@@ -266,11 +314,19 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
     return {"session": play.get("session"), "waves": waves_out}
 
 
-KIND_WHY = {
-    "brute": "A Brute's armor blocks {armor} of every hit, more than they hit for. A Laser beam, Plague and fire aren't "
-             "hits, so armor doesn't stop them.",
-    "runner": "Runners dodge most bullets and outrun slow shots; beams, chains and area damage don't miss.",
-}
+def why_weak(cfg: dict, towers: list, wave: dict, kind: str, types: list) -> str:
+    """The rules' reason each weak tower does little to this monster, with the numbers (tower/dps.py)."""
+    from . import dps
+    group = next(m for m in wave["monsters"] if kind_of(m["monster"]) == kind)
+    hp = cfg["monsters"][group["monster"]]["health"] * group["mods"].get("health", 1.0)
+    out = []
+    for t in types:
+        lv = max(l for tt, l, _, _ in towers if tt == t)
+        r, g_ = dps.dps(cfg, t, lv, group["monster"], hp), dps.dps(cfg, t, lv, "grunt", hp)
+        reason = next((w for w in r.why if "heats" not in w and "flames" not in w), "")
+        out.append(f"your {_name(t)} does {r.single:,.0f} damage a second to a {kind.title()} vs {g_.single:,.0f} "
+                   f"to a Grunt ({reason})")
+    return "; ".join(out)
 
 
 def armor_per_hit(cfg: dict, wave: dict) -> int:
@@ -309,8 +365,8 @@ def arrival(cfg: dict, game_map: dict, exp: dict, towers: list, wave: dict) -> f
 
 
 def wrong_tool(exp, cfg, game_map, towers, wave):
-    """Gold in towers that do little against this wave's main monster (from the learned potentials: damage against
-    it vs against grunts). Returns (gold, types, kind, strength if that gold went into the best tower against it
+    """Gold in towers that do little against this wave's main monster (damage per second against it vs against
+    grunts, from the rules: dodges and armor). Returns (gold, types, kind, strength if that gold went into the best tower against it
     that the player owns or could buy, label) or None."""
     counts: dict = {}
     for m in wave["monsters"]:
@@ -320,9 +376,14 @@ def wrong_tool(exp, cfg, game_map, towers, wave):
     if kind == "grunt":
         return None
 
-    def ratio(t, lv):
-        g_ = _potential(exp, t, lv, "grunt")
-        return _potential(exp, t, lv, kind) / g_ if g_ else 0.0
+    from . import dps
+    hp = max(cfg["monsters"][m["monster"]]["health"] * m["mods"].get("health", 1.0) for m in wave["monsters"]
+             if kind_of(m["monster"]) == kind)
+    rep = next(m["monster"] for m in wave["monsters"] if kind_of(m["monster"]) == kind)
+
+    def ratio(t, lv):  # dps against this monster vs against a grunt (dodges, armor), from the rules
+        g_ = dps.dps(cfg, t, lv, "grunt", hp).single
+        return dps.dps(cfg, t, lv, rep, hp).single / g_ if g_ else 0.0
     weak = [(t, lv) for t, lv, _, _ in towers if t in st.DAMAGE and ratio(t, lv) < 0.6]
     spent = sum(cost(cfg, t, lv) for t, lv, _, _ in towers)
     weak_gold = sum(cost(cfg, t, lv) for t, lv in weak)
