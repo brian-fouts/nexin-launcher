@@ -8,6 +8,7 @@ draw the same state (docs/tower-defense-design.md, "Watchers"). Only the player 
   {"type": "upgrade", "id"} / {"type": "sell", "id"}
   {"type": "pause", "paused": bool}
   {"type": "start_now"}                    skip the rest of the countdown to the next wave
+  {"type": "concede"}                      give up: the game ends at once
   {"type": "play_again"}                   after game over
 Server messages: hello (map + rules, once), snap (every ~100 ms), error (to the sender), redirect (Play again).
 If the player disconnects the game pauses until they come back.
@@ -183,6 +184,8 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
                 game.set_paused(bool(msg.get("paused")))
             elif kind == "start_now":
                 game.start_now()
+            elif kind == "concede":
+                game.concede()
             elif kind == "play_again":
                 await self._play_again(session)
             elif kind == "ping":

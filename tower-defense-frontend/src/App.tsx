@@ -378,6 +378,7 @@ export default function App() {
           hello={hello}
           onPause={() => send({ type: "pause", paused: !(snap.pausedBy === "player") })}
           onStartNow={() => send({ type: "start_now" })}
+          onConcede={() => send({ type: "concede" })}
         />
       )}
       {snap && banner && snap.phase !== "over" && (
@@ -498,9 +499,10 @@ function Splash({ title, text, spinner, children }: { title: string; text: strin
 }
 
 // ------------------------------------------------------------------------------------------ HUD
-function Hud({ snap, hello, onPause, onStartNow }: {
-  snap: Snapshot; hello: Hello; onPause: () => void; onStartNow: () => void;
+function Hud({ snap, hello, onPause, onStartNow, onConcede }: {
+  snap: Snapshot; hello: Hello; onPause: () => void; onStartNow: () => void; onConcede: () => void;
 }) {
+  const [confirmQuit, setConfirmQuit] = useState(false);
   const isPlayer = hello.role === "player";
   const start = hello.config.rules.startingLives;
   const lowLives = snap.lives <= Math.ceil(start * 0.25);
@@ -554,6 +556,20 @@ function Hud({ snap, hello, onPause, onStartNow }: {
           )}
         </div>
         <MuteButton />
+        {isPlayer && snap.phase !== "over" && (
+          confirmQuit ? (
+            <div className="quit-confirm" onMouseDown={(e) => e.stopPropagation()}>
+              <span>End the game?</span>
+              <button className="btn danger" onClick={() => { setConfirmQuit(false); onConcede(); }}>Quit</button>
+              <button className="btn" onClick={() => setConfirmQuit(false)}>Keep playing</button>
+            </div>
+          ) : (
+            <button className="icon-btn quit-btn" title="Quit: end the game now"
+              onMouseDown={(e) => { e.stopPropagation(); setConfirmQuit(true); }}>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>Quit</span>
+            </button>
+          )
+        )}
         {isPlayer && snap.phase !== "over" && (
           <button className="icon-btn" onMouseDown={(e) => { e.stopPropagation(); onPause(); }} title="Pause (P)">
             <PauseGlyph paused={snap.pausedBy === "player"} />

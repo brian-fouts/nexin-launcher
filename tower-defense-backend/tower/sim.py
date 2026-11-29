@@ -716,6 +716,16 @@ class Game:
                 continue
             m.x, m.z = self.path.at(m.s, m.lat)
 
+    def concede(self) -> None:
+        """The player gives up: the game ends at once (works while paused too)."""
+        if self.phase == "over":
+            return
+        self.phase = "over"
+        self.paused_by_player = False
+        wave = "the endless wave" if self.endless else f"wave {self.level}"
+        self.result = f"{self.player_name} gave up at {wave}"
+        self.events.append(["over", self.result])
+
     def _game_over(self):
         self.lives = 0
         self.phase = "over"

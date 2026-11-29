@@ -220,6 +220,7 @@ doubling every 5 levels) stay.
 - **Ice shatter:** no level cap on ice any more (splash/chill still peak at `growthLevel` 7). From level 10 a monster it
   froze explodes when it dies, hurting everything within 18 for 25% of its max health, +5% per level above 10.
 - **Machine gun sound** is a bang (crack + thump + tail), not a tick.
+- **Quit** button (player only, one confirm click) ends the game at once: "<name> gave up at wave N", summary shown.
 - **Start now** button on the wave countdown (player only) skips the rest of it.
 - **Info panels:** a tower boosted by a Beacon shows the boost (+damage/+range, included in its stats). Watchers see the
   same tower panel as the player (upgrade cost, sell value; buttons disabled). A monster's panel lists what it's doing

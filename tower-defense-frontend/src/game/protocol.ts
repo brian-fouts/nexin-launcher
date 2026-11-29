@@ -123,5 +123,6 @@ export type ClientMessage =
   | { type: "sell"; id: number }
   | { type: "pause"; paused: boolean }
   | { type: "start_now" }
+  | { type: "concede" }
   | { type: "play_again" }
   | { type: "ping" };

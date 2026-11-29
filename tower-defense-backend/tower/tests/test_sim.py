@@ -941,3 +941,15 @@ def test_laser_pierce_loses_strength_down_the_line():
     f = CFG["towers"]["laser"]["pierceFalloff"]
     for k in range(1, 4):
         assert dmg[k] == pytest.approx(dmg[0] * f ** k, rel=1e-6)
+
+
+def test_concede_ends_the_game_at_once_even_paused():
+    g = game()
+    g.start_now()
+    run(g, 1)
+    g.set_paused(True)
+    g.concede()
+    assert g.phase == "over" and "gave up at wave 1" in g.result
+    assert g.snapshot()["summary"]  # the summary screen still shows
+    g.concede()  # twice is harmless
+    assert g.phase == "over"
