@@ -419,21 +419,26 @@ def test_oil_makes_fire_ignite():
     m.speed, m.oiled_until = 0, 100
     run(g, 0.2)
     dps, until = m.dots["burn"]
-    assert dps == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * 8)
-    assert until == pytest.approx(g.t + 6, abs=0.1)
+    oil = CFG["towers"]["oil"]
+    assert dps == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * oil["igniteMultiplier"])
+    assert until == pytest.approx(g.t + oil["igniteSeconds"], abs=0.1)
 
 
 def test_oil_levels_grow_burn_duration_and_puddles():
     g = game()
-    assert g.oil_ignite(1) == (8, 6) and g.oil_ignite(3) == (12, 9)
+    oil = CFG["towers"]["oil"]
+    m1, s1 = oil["igniteMultiplier"], oil["igniteSeconds"]
+    m3, s3 = m1 + 2 * oil["igniteMultiplierPerLevel"], s1 + 2 * oil["igniteSecondsPerLevel"]
+    assert g.oil_ignite(1) == pytest.approx((m1, s1)) and g.oil_ignite(3) == pytest.approx((m3, s3))
+    assert m3 > m1 and s3 > s1
     assert g.oil_puddle_radius(1) == 14 and g.oil_puddle_radius(3) == 18
     tower_next_to_path(g, "flamethrower")
     m = spawn_at(g, 400, hp=10 ** 6)
     m.speed, m.oiled_until, m.oil_level = 0, 100, 3
     run(g, 0.2)
     dps, until = m.dots["burn"]
-    assert dps == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * 12)
-    assert until == pytest.approx(g.t + 9, abs=0.1)
+    assert dps == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * m3)
+    assert until == pytest.approx(g.t + s3, abs=0.1)
 
 
 def test_oil_slows_by_ten_percent():
@@ -475,7 +480,9 @@ def test_plague_spreads_weaker():
         m.speed = 0
     a.plague = [10.0, 100, 1.0, 0.0]
     run(g, 0.1)
-    assert b.plague and b.plague[2] == pytest.approx(0.6) and b.plague[0] == pytest.approx(6.0)
+    k = CFG["towers"]["plague"]["spreadPotency"]
+    assert 0 < k < 1  # weaker each jump
+    assert b.plague and b.plague[2] == pytest.approx(k) and b.plague[0] == pytest.approx(10.0 * k)
 
 
 def test_tesla_chains_with_falloff_and_oil_conducts():
@@ -561,12 +568,13 @@ def test_fire_sets_the_oil_slick_alight():
     other.x, other.z = m.x, m.z
     g.towers.clear()
     run(g, 0.1)
-    assert other.dots["burn"][0] == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * 8)
+    assert other.dots["burn"][0] == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * CFG["towers"]["oil"]["igniteMultiplier"])
     assert g.snapshot()["puddles"][0][5] == 1
 
 
 def test_oil_with_fire_is_a_huge_deal():
-    """Same flamethrower, same monster: on oil it takes several times the damage."""
+    """Same flamethrower, same monster: on oil it takes clearly more damage. (2026-11-29: was >4x; the strategy search
+    found fire + oil beat every other tower 5-9x at equal gold, so the burn bonus came down to about 2x.)"""
     def damage(oiled):
         g = game()
         tower_next_to_path(g, "flamethrower")
@@ -576,7 +584,7 @@ def test_oil_with_fire_is_a_huge_deal():
             m.oiled_until = 1000
         run(g, 5)
         return 10 ** 6 - m.hp
-    assert damage(True) > 4 * damage(False)
+    assert 1.5 * damage(False) < damage(True) < 3 * damage(False)
 
 
 def test_snapshot_has_everything_watchers_need():
