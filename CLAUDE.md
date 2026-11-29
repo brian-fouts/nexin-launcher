@@ -474,3 +474,7 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 - 2026-11-29: Tower Defense: towers double at level 5 and again at 10 (`upgrade.doubleAt`; two/four weapons or flame
   jets; laser pierces 1 enemy at 5, all at 10), ice uncapped with shatter explosions from level 10, machine gun bang,
   bigger level-scaled ice balls with frost trail, Start now button. Recalibrated (growth 1.2252).
+- 2026-11-29: Tower Defense: multi-weapon towers aim/fire independently (priorities first/closest/strongest/weakest),
+  oil 2/4 slicks, fortified (non-glowing) upgrade look for fire/poison/bullet towers, walking legs, tesla buff, laser
+  beam width by level + pierce falloff 0.75, projectiles scale with level, ice whoosh, glass-shatter sound + mist,
+  summary fits without scrolling (no map zoom behind it). Calibration bot now focuses upgrades; calibrating to wave 25.

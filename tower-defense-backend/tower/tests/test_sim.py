@@ -486,14 +486,15 @@ def test_tesla_chains_with_falloff_and_oil_conducts():
         m.speed = 0
     g._tesla(t, ms[0], CFG["towers"]["tesla"], (0, 0))
     hit = [m for m in ms if m.hp < 10 ** 6]
-    assert len(hit) == 5  # first + 4 jumps
+    c = CFG["towers"]["tesla"]
+    assert len(hit) == 1 + c["jumps"]
     dmg = sorted((10 ** 6 - m.hp for m in hit), reverse=True)
-    assert dmg[0] == pytest.approx(30) and dmg[1] == pytest.approx(30 * 0.85)
+    assert dmg[0] == pytest.approx(c["damage"]) and dmg[1] == pytest.approx(c["damage"] * (1 - c["falloff"]))
     for m in ms:
         m.hp = 10 ** 6
     ms[0].oiled_until = 100
     g._tesla(t, ms[0], CFG["towers"]["tesla"], (0, 0))
-    assert len([m for m in ms if m.hp < 10 ** 6]) == 7
+    assert len([m for m in ms if m.hp < 10 ** 6]) == min(8, 1 + c["jumps"] + c["oilJumps"])
 
 
 def test_marker_adds_damage_taken():
@@ -848,3 +849,95 @@ def test_level_10_ice_makes_frozen_monsters_explode_when_they_die():
     before = b.hp
     g.hurt(c, 5, "bullet")
     assert b.hp == before
+
+
+def _damage_per_gold(tt):
+    g = game()
+    g.gold = 10 ** 9
+    s0 = g.path.length * 0.5
+    px, pz = g.path.point(s0)
+    x, z = spot_near(g, tt, px, pz, 60)
+    g.player = [x, z]
+    g.place(tt, x, z)
+    for k in range(400):
+        if k % 10 == 0:
+            m = spawn_at(g, s0 - 60, lat=((k // 10) % 3 - 1) * 3.0)
+            m.max_hp = m.hp = 1e7
+            m.gold = 0
+        g.step(0.05)
+    return g.stats["damage"] / CFG["towers"][tt]["cost"]
+
+
+def test_tesla_is_worth_its_price():
+    """Owner: the tesla didn't feel strong enough for its cost (it did ~1/4 of a cannon's damage per gold)."""
+    assert _damage_per_gold("tesla") >= 0.85 * _damage_per_gold("cannon")
+
+
+def test_multi_weapon_towers_aim_and_fire_on_their_own_with_different_priorities():
+    """Owner: a level 5 cannon fires 2 balls that move independently; each weapon has its own priority."""
+    g = game()
+    can = tower_next_to_path(g, "cannon")
+    rng = g._stat(can, "range")
+    near_path = sorted((s for s in range(0, int(g.path.length), 4)
+                        if dist(g.path.point(s), (can.x, can.z)) < rng * 0.9), key=lambda s: s)
+    ahead = spawn_at(g, near_path[-1], hp=10 ** 6)  # furthest along: the "first" weapon's pick
+    close = min((s for s in near_path), key=lambda s: dist(g.path.point(s), (can.x, can.z)))
+    nearest = spawn_at(g, close, hp=10 ** 6)
+    for m in (ahead, nearest):
+        m.speed = 0
+    can.level = 5
+    for _ in range(20):  # weapons start a little out of step
+        g._tower(can, 0.05, (0.0, 0.0))
+    assert len(can.weapons) == 2
+    assert can.weapons[0]["target"] == ahead.id and can.weapons[1]["target"] == nearest.id
+    assert len(g.projectiles) == 2  # both fired
+    assert abs(can.weapons[0]["aim"] - can.weapons[1]["aim"]) > 1e-3
+    can.level = 10
+    g._tower(can, 0.05, (0.0, 0.0))
+    assert len(can.weapons) == 4
+    row = next(r for r in g.snapshot()["towers"] if r[0] == can.id)
+    assert len(row[10]) == 4
+
+
+def test_priorities_pick_first_closest_strongest_weakest():
+    g = game()
+    t = tower_next_to_path(g, "cannon")
+    a, b, c = spawn_at(g, 100, hp=50), spawn_at(g, 300, hp=500), spawn_at(g, 200, hp=5)
+    ms = [a, b, c]
+    assert g.pick(t, ms, "first") is b
+    assert g.pick(t, ms, "strongest") is b
+    assert g.pick(t, ms, "weakest") is c
+    assert g.pick(t, ms, "closest") is min(ms, key=lambda m: dist((m.x, m.z), (t.x, t.z)))
+
+
+def test_oil_lays_2_puddles_at_level_5_and_4_at_level_10():
+    for level, want in ((4, 1), (5, 2), (10, 4)):
+        g = game()
+        oil = tower_next_to_path(g, "oil")
+        oil.level = level
+        for s in (200, 260, 320, 380, 440):
+            spawn_at(g, s, hp=10 ** 6).speed = 0
+        in_range = g._in_range(oil, g._stat(oil, "range"))
+        if not in_range:
+            continue
+        for _ in range(50):
+            g._tower(oil, 0.05, (0.0, 0.0))
+        assert len(g.puddles) == want, level
+
+
+def test_laser_pierce_loses_strength_down_the_line():
+    """Owner: a level 10 laser was killing everything at level 26 on its own."""
+    g = game()
+    las = tower_next_to_path(g, "laser")
+    ms = []
+    for k in range(4):
+        m = spawn_at(g, 10)
+        m.x, m.z, m.s = las.x + 8 + 6 * k, las.z, 100 - k
+        m.max_hp = m.hp = 1e9
+        ms.append(m)
+    las.level = 10
+    g._tower(las, 0.05, (0.0, 0.0))
+    dmg = [m.max_hp - m.hp for m in ms]
+    f = CFG["towers"]["laser"]["pierceFalloff"]
+    for k in range(1, 4):
+        assert dmg[k] == pytest.approx(dmg[0] * f ** k, rel=1e-6)

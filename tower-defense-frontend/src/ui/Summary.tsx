@@ -4,11 +4,11 @@ import { formatNumber } from "../game/rules";
 import { costlyWaves, summaryTips, type Summary } from "../game/summary";
 
 export function SummaryView({ summary: s, cfg, goldLeft }: { summary: Summary; cfg: GameConfig; goldLeft: number }) {
-  const tips = summaryTips(s, cfg, goldLeft);
+  const tips = summaryTips(s, cfg, goldLeft, 3);
   const monsters = Object.entries(s.monsters).sort((a, b) => b[1].lives - a[1].lives || b[1].killed - a[1].killed);
   const towers = Object.entries(s.towers).sort((a, b) => b[1].damage - a[1].damage);
   const maxDamage = Math.max(1, ...towers.map(([, t]) => t.damage));
-  const waves = costlyWaves(s, cfg).slice(0, 5);
+  const waves = costlyWaves(s, cfg).slice(0, 4);
   const mLabel = (k: string) => cfg.monsters[k]?.label ?? k;
   const tLabel = (k: string) => cfg.towers[k]?.label ?? k;
   return (

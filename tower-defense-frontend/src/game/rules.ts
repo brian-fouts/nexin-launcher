@@ -119,7 +119,7 @@ export function levelTwins(cfg: GameConfig, level: number): number {
 }
 
 /** Towers that double their stream (damage per second) rather than firing twice as often. */
-export const STREAM_ATTACKS = ["flame", "plague"]; // the laser pierces instead (sim.beam_pierce)
+export const STREAM_ATTACKS = ["flame"]; // the laser pierces instead (sim.beam_pierce)
 
 export function levelRange(cfg: GameConfig, level: number): number {
   return 1 + (upgradeOf(cfg).rangePerLevel ?? 0.06) * (level - 1);
@@ -164,4 +164,9 @@ export function boostText(row: TowerRow): string | null {
   if (b[0]) parts.push(`+${Math.round(b[0] * 100)}% damage`);
   if (b[1]) parts.push(`+${Math.round(b[1] * 100)}% range`);
   return parts.length ? parts.join(" · ") : null;
+}
+
+/** Is the pointer over a card, panel or menu (scrolling there must not zoom the map behind it)? */
+export function overUi(target: EventTarget | null): boolean {
+  return !!(target as Element | null)?.closest?.(".scrim, .card, .panel, .build-menu");
 }

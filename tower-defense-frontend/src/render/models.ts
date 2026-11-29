@@ -1,6 +1,7 @@
 // Low-poly models: the 12 towers, the player's character, monsters (instanced) and health bars (instanced).
 import * as THREE from "three";
-import { buildTier, tierScale, twinCount, twinLayout, type Tier } from "./tiers";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { buildTier, tierScale, tierStyle, twinCount, twinLayout, type Tier } from "./tiers";
 
 const std = (color: THREE.ColorRepresentation, o: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...o });
@@ -33,6 +34,8 @@ export type TowerModel = {
   /** One per weapon: two from level 5, four from level 10 (flames come out of each). */
   muzzles: THREE.Object3D[];
   setLevel(level: number): void;
+  /** Turn each weapon to its own aim (world angles); null = all face the turret's aim. */
+  aimWeapons(aims: number[] | null, headAim: number): void;
   animate(t: number, firing: boolean): void;
 };
 
@@ -260,7 +263,7 @@ export function buildTower(type: string, color: string): TowerModel {
     root, head, muzzle, pips, muzzles,
     setLevel(level: number) {
       if (tier) inner.remove(tier.group);
-      tier = buildTier(level, color, head.position.y);
+      tier = buildTier(level, color, head.position.y, tierStyle(type));
       inner.add(tier.group);
       plinth.material = tier.plinthSwap ? ironPlinth : plinthMat;
       inner.scale.setScalar(tierScale(level));
@@ -288,6 +291,9 @@ export function buildTower(type: string, color: string): TowerModel {
       }
       const s = 1.3 + Math.min(0.35, (level - 1) * 0.04);
       head.scale.setScalar(s);
+    },
+    aimWeapons(aims: number[] | null, headAim: number) {
+      copies.forEach((c, i) => { c.rotation.y = aims && aims[i] !== undefined ? -(aims[i] - headAim) : 0; });
     },
     animate(t: number, firing: boolean) {
       tier?.animate(t, firing);
@@ -365,14 +371,31 @@ export type MonsterDraw = {
 };
 
 type Local = (x: number, y: number, z: number, sx?: number, sy?: number, sz?: number, rx?: number, rz?: number, ry?: number) => THREE.Matrix4;
-type AddPart = (geo: THREE.BufferGeometry, mat: THREE.Material, local: THREE.Matrix4[], tint: boolean, shadow?: boolean) => void;
-/** Body plan of a monster kind (faces +x, feet at y = 0, about 4 units tall at scale 1) and how it moves. */
-type Design = { build(add: AddPart, L: Local): void; stride: number; hop: number; lean: number; sway: number };
+type AddPart = (geo: THREE.BufferGeometry, mat: THREE.Material, local: THREE.Matrix4[], tint: boolean, shadow?: boolean,
+  legs?: Hip[]) => void;
+/** A leg's hip: where it pivots (x, y, z) and its step phase (0 or PI: legs alternate). */
+export type Hip = [number, number, number, number];
+/** Body plan of a monster kind (faces +x, feet at y = 0, about 4 units tall at scale 1) and how it moves.
+ *  legSwing: how far legs swing (radians) as it walks. */
+type Design = { build(add: AddPart, L: Local): void; stride: number; hop: number; lean: number; sway: number; legSwing: number };
+
+/** A leg hanging from its hip (origin) down to the ground: thigh tapering to a round foot pointing forward (+x). */
+export function legGeometry(len: number, thick: number, foot = 1.4): THREE.BufferGeometry {
+  const shin = new THREE.CylinderGeometry(thick, thick * 0.75, len, 7).translate(0, -len / 2, 0);
+  const paw = new THREE.SphereGeometry(thick * foot, 8, 6).scale(1.5, 0.7, 1).translate(thick * 0.5, -len + thick * 0.3, 0);
+  return mergeGeometries([shin.toNonIndexed(), paw.toNonIndexed()]) as THREE.BufferGeometry;
+}
+
+/** Leg angle (radians, + = forward) and foot lift at a point in the walk: legs swing, and lift while swinging forward. */
+export function legPose(walk: number, phase: number, swing: number): { angle: number; lift: number } {
+  const a = walk + phase;
+  return { angle: Math.sin(a) * swing, lift: Math.max(0, Math.cos(a)) * swing * 0.5 };
+}
 
 const DESIGNS: Record<string, Design> = {
   // Round purple blob with horns: the plain monster.
   grunt: {
-    stride: 11, hop: 0.45, lean: 0, sway: 0.08,
+    stride: 11, hop: 0.3, lean: 0, sway: 0.06, legSwing: 0.65,
     build(add, L) {
       add(new THREE.IcosahedronGeometry(1, 2), std("#ffffff", { roughness: 0.55 }), [L(0, 1.9, 0, 1.9, 1.65, 1.75)], true);
       add(new THREE.IcosahedronGeometry(1, 1), std("#d9c7f2", { roughness: 0.7 }), [L(0.9, 1.5, 0, 0.9, 1, 1.2)], false, false);
@@ -382,13 +405,13 @@ const DESIGNS: Record<string, Design> = {
         [L(1.85, 2.55, -0.6, 0.2, 0.28, 0.2), L(1.85, 2.55, 0.6, 0.2, 0.28, 0.2)], false, false);
       add(new THREE.ConeGeometry(0.38, 1.3, 7), std("#f2e6c8", { roughness: 0.5 }),
         [L(0.2, 3.55, -0.8, 1, 1, 1, -0.45, 0.2), L(0.2, 3.55, 0.8, 1, 1, 1, 0.45, 0.2)], false, false);
-      add(new THREE.SphereGeometry(1, 8, 6), std("#3b2550", { roughness: 0.8 }),
-        [L(0.2, 0.35, -0.85, 0.65, 0.4, 0.55), L(0.2, 0.35, 0.85, 0.65, 0.4, 0.55)], false, false);
+      add(legGeometry(1.05, 0.32), std("#3b2550", { roughness: 0.8 }), [], false, true,
+        [[0.1, 1.05, -0.85, 0], [0.1, 1.05, 0.85, Math.PI]]);
     },
   },
   // Sleek blue sprinter with green fins and stripes, leaning into its run.
   runner: {
-    stride: 24, hop: 0.25, lean: 0.28, sway: 0.04,
+    stride: 24, hop: 0.18, lean: 0.28, sway: 0.04, legSwing: 0.85,
     build(add, L) {
       add(new THREE.IcosahedronGeometry(1, 2), std("#ffffff", { roughness: 0.35, metalness: 0.1 }), [L(0, 1.9, 0, 2.2, 1.05, 1.05)], true);
       add(new THREE.ConeGeometry(0.75, 1.9, 8), std("#ffffff", { roughness: 0.35 }), [L(-2.3, 2.1, 0, 1, 1, 1, 0, Math.PI / 2 + 0.25)], true);
@@ -400,13 +423,13 @@ const DESIGNS: Record<string, Design> = {
         [L(1.75, 2.25, -0.45, 0.36, 0.3, 0.3), L(1.75, 2.25, 0.45, 0.36, 0.3, 0.3)], false, false);
       add(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: "#062a1a" }),
         [L(2.02, 2.25, -0.43, 0.14, 0.18, 0.14), L(2.02, 2.25, 0.43, 0.14, 0.18, 0.14)], false, false);
-      add(new THREE.CylinderGeometry(0.16, 0.1, 1.5, 6), std("#1b4f8f", { roughness: 0.6 }),
-        [L(0.7, 0.8, -0.5, 1, 1, 1, 0, -0.35), L(0.7, 0.8, 0.5, 1, 1, 1, 0, 0.35), L(-0.8, 0.8, -0.5, 1, 1, 1, 0, 0.35), L(-0.8, 0.8, 0.5, 1, 1, 1, 0, -0.35)], false, false);
+      add(legGeometry(1.45, 0.17, 1.2), std("#1b4f8f", { roughness: 0.6 }), [], false, true, // trot: diagonal pairs together
+        [[0.8, 1.4, -0.55, 0], [0.8, 1.4, 0.55, Math.PI], [-0.9, 1.4, -0.55, Math.PI], [-0.9, 1.4, 0.55, 0]]);
     },
   },
   // Tiny magenta imp with yellow wings: comes in hundreds.
   swarm: {
-    stride: 30, hop: 0.7, lean: 0.15, sway: 0.18,
+    stride: 30, hop: 0.5, lean: 0.15, sway: 0.14, legSwing: 0.9,
     build(add, L) {
       add(new THREE.IcosahedronGeometry(1, 1), std("#ffffff", { roughness: 0.45 }), [L(0, 2.0, 0, 1.5, 1.4, 1.4)], true);
       const wing = std("#ffd34d", { roughness: 0.4, side: THREE.DoubleSide });
@@ -417,11 +440,13 @@ const DESIGNS: Record<string, Design> = {
       add(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: "#2a0618" }),
         [L(1.5, 2.35, -0.48, 0.2, 0.26, 0.2), L(1.5, 2.35, 0.48, 0.2, 0.26, 0.2)], false, false);
       add(new THREE.ConeGeometry(0.22, 1.2, 5), std("#ffd34d", { roughness: 0.5 }), [L(-1.7, 1.9, 0, 1, 1, 1, 0, Math.PI / 2)], false, false);
+      add(legGeometry(0.9, 0.16, 1.5), std("#7a1650", { roughness: 0.6 }), [], false, false,
+        [[0.1, 0.95, -0.5, 0], [0.1, 0.95, 0.5, Math.PI]]);
     },
   },
   // Hulking brown brute with red armor plates, red horns and tusks.
   brute: {
-    stride: 5, hop: 0.12, lean: 0.06, sway: 0.12,
+    stride: 5, hop: 0.1, lean: 0.06, sway: 0.1, legSwing: 0.4,
     build(add, L) {
       add(new THREE.IcosahedronGeometry(1, 1), std("#ffffff", { roughness: 0.85 }), [L(0, 2.0, 0, 1.9, 1.75, 1.9)], true);
       add(new THREE.IcosahedronGeometry(1, 1), std("#ffffff", { roughness: 0.85 }), [L(1.55, 2.25, 0, 0.95, 0.85, 1.0)], true);
@@ -434,8 +459,8 @@ const DESIGNS: Record<string, Design> = {
         [L(2.35, 1.95, -0.42, 1, 1, 1, 0, -2.6), L(2.35, 1.95, 0.42, 1, 1, 1, 0, -2.6)], false, false);
       add(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: "#ff5a2a" }),
         [L(2.28, 2.6, -0.38, 0.14, 0.12, 0.14), L(2.28, 2.6, 0.38, 0.14, 0.12, 0.14)], false, false);
-      add(new THREE.CylinderGeometry(0.55, 0.65, 1.3, 8), std("#4a2c18", { roughness: 0.9 }),
-        [L(0.5, 0.6, -1.0), L(0.5, 0.6, 1.0), L(-0.7, 0.6, -1.0), L(-0.7, 0.6, 1.0)], false);
+      add(legGeometry(1.25, 0.55, 1.15), std("#4a2c18", { roughness: 0.9 }), [], false, true,
+        [[0.5, 1.25, -1.0, 0], [0.5, 1.25, 1.0, Math.PI], [-0.7, 1.25, -1.0, Math.PI], [-0.7, 1.25, 1.0, 0]]);
     },
   },
 };
@@ -443,7 +468,9 @@ const DESIGNS: Record<string, Design> = {
 /** All monsters of one kind in a few instanced meshes. */
 export class MonsterRenderer {
   readonly group = new THREE.Group();
-  private parts: { mesh: THREE.InstancedMesh; local: THREE.Matrix4[]; tint: boolean }[] = [];
+  private parts: { mesh: THREE.InstancedMesh; local: THREE.Matrix4[]; tint: boolean; legs?: Hip[] }[] = [];
+  private leg = new THREE.Matrix4();
+  private legRot = new THREE.Matrix4();
   private readonly cap: number;
   private readonly design: Design;
   private m = new THREE.Matrix4();
@@ -460,7 +487,8 @@ export class MonsterRenderer {
     const L: Local = (x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0, ry = 0) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
         new THREE.Vector3(sx, sy, sz));
-    const add: AddPart = (geo, mat, local, tint, shadow = true) => {
+    const add: AddPart = (geo, mat, local, tint, shadow = true, legs) => {
+      if (legs) local = legs.map(() => new THREE.Matrix4());
       if (corpse) { // dead bodies: a little see-through, no shadows
         mat = mat.clone();
         mat.transparent = true;
@@ -471,7 +499,7 @@ export class MonsterRenderer {
       im.castShadow = shadow && !corpse;
       im.frustumCulled = false;
       if (tint) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * local.length * 3), 3);
-      this.parts.push({ mesh: im, local, tint });
+      this.parts.push({ mesh: im, local, tint, legs });
       this.group.add(im);
     };
     this.design.build(add, L);
@@ -496,7 +524,12 @@ export class MonsterRenderer {
       for (const part of this.parts) {
         for (let k = 0; k < part.local.length; k++) {
           const idx = i * part.local.length + k;
-          this.out.multiplyMatrices(this.m, part.local[k]);
+          if (part.legs) { // swing from the hip; the foot lifts on the way forward
+            const [hx, hy, hz, ph] = part.legs[k];
+            const pose = still ? { angle: 0, lift: 0 } : legPose(walk, ph, d0.legSwing);
+            this.leg.makeTranslation(hx, hy + pose.lift, hz).multiply(this.legRot.makeRotationZ(pose.angle));
+            this.out.multiplyMatrices(this.m, this.leg);
+          } else this.out.multiplyMatrices(this.m, part.local[k]);
           part.mesh.setMatrixAt(idx, this.out);
           if (part.tint) part.mesh.setColorAt(idx, d.color ?? this.white);
         }

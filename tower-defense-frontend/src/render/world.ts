@@ -59,7 +59,7 @@ export class World {
   private jets = new FlameJets();
   private jetsFiring: JetInput[] = [];
   private bars = new HealthBars();
-  private towers = new Map<number, { model: TowerModel; level: number; type: string }>();
+  private towers = new Map<number, { model: TowerModel; level: number; type: string; weaponAims?: number[] }>();
   private character: Character | null = null;
   private nameTag: HTMLDivElement | null = null;
   private monsterState = new Map<number, { x: number; z: number; heading: number; phase: number }>();
@@ -381,22 +381,23 @@ export class World {
     return this.screenPan(this.map.castle.x, this.map.castle.z);
   }
 
-  private muzzle(id: number): THREE.Vector3 | null {
+  /** Where a tower's shot comes from: weapon `w`'s barrel on a multi-weapon tower. */
+  private muzzle(id: number, w = 0): THREE.Vector3 | null {
     const t = this.towers.get(id);
-    return t ? t.model.muzzle.getWorldPosition(new THREE.Vector3()) : null;
+    return t ? (t.model.muzzles[w] ?? t.model.muzzle).getWorldPosition(new THREE.Vector3()) : null;
   }
 
   private event(ev: GameEvent, snap: Snapshot) {
     const fx = this.fx;
     switch (ev[0]) {
       case "shot": {
-        const from = this.muzzle(ev[1] as number);
+        const from = this.muzzle(ev[1] as number, (ev[3] as number) ?? 0);
         const to = this.monsterPoint(ev[2] as number, snap);
         if (from && to) this.effects.tracer(from, to);
         break;
       }
       case "chain": {
-        const from = this.muzzle(ev[1] as number);
+        const from = this.muzzle(ev[1] as number, (ev[4] as number) ?? 0);
         const pts = (ev[3] as [number, number][]).map(([x, z]) => new THREE.Vector3(x, 2.4 + this.scenery.heightAt(x, z), z));
         if (from) this.effects.lightning([from, ...pts]);
         break;
@@ -434,9 +435,16 @@ export class World {
       case "shatter": { // level 10 ice: a frozen monster bursts into shards that hurt everything near it
         const [x, z, r] = [ev[1] as number, ev[2] as number, ev[3] as number];
         const y = this.scenery.heightAt(x, z);
-        fx.glow.emit({ x, y: y + 3, z, life: 0.7, size: 2.2, endSize: 0.3, color: "#ffffff", endColor: "#5fc8ff", spread: 4, count: 28, vy: 14, gravity: 30 });
-        fx.glow.emit({ x, y: y + 2, z, life: 0.4, size: 3.5, endSize: 0.5, color: "#e6fbff", endColor: "#6fd6ff", spread: r * 1.6, count: 18 });
-        fx.smoke.emit({ x, y: y + 1, z, life: 0.8, size: 4, endSize: r * 0.9, color: "#cfefff", endColor: "#ffffff", alpha: 0.5, spread: r * 0.4, count: 6, drag: 2 });
+        fx.glow.emit({ x, y: y + 3, z, life: 0.8, size: 2.2, endSize: 0.3, color: "#ffffff", endColor: "#5fc8ff", spread: 4, count: 36, vy: 16, gravity: 30 });
+        fx.glow.emit({ x, y: y + 2, z, life: 0.45, size: 3.5, endSize: 0.5, color: "#e6fbff", endColor: "#6fd6ff", spread: r * 1.6, count: 22 });
+        // A big cold mist cloud bursting out from the monster and rolling outward.
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * Math.PI * 2 + Math.random() * 0.3;
+          const v = r * (1.4 + Math.random() * 0.8);
+          fx.smoke.emit({ x, y: y + 1.5, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 1 + Math.random() * 2,
+            life: 1.4 + Math.random() * 0.5, size: 5, endSize: r * 0.75, color: "#e8f8ff", endColor: "#ffffff", alpha: 0.6, drag: 2.2 });
+        }
+        fx.smoke.emit({ x, y: y + 2, z, life: 1.6, size: r * 0.6, endSize: r * 1.5, color: "#dff4ff", endColor: "#ffffff", alpha: 0.55, spread: 2, count: 4, vy: 3, drag: 1.5 });
         this.shake = Math.max(this.shake, 0.25);
         break;
       }
@@ -471,7 +479,7 @@ export class World {
         break;
       }
       case "lob": {
-        const from = this.muzzle(ev[1] as number);
+        const from = this.muzzle(ev[1] as number, (ev[4] as number) ?? 0);
         const x = ev[2] as number;
         const z = ev[3] as number;
         if (from) {
@@ -575,7 +583,7 @@ export class World {
     }
     const beacons: THREE.Mesh[] = [];
     this.jetsFiring = [];
-    const laserBeams: { id: number; from: THREE.Vector3; to: THREE.Vector3; hits?: THREE.Vector3[] }[] = [];
+    const laserBeams: { id: number; from: THREE.Vector3; to: THREE.Vector3; hits?: THREE.Vector3[]; level?: number }[] = [];
     for (const [id, { row }] of towerRows) {
       let entry = this.towers.get(id);
       if (!entry) {
@@ -599,6 +607,16 @@ export class World {
       }
       const aim = lerpAngle(aAims.get(id) ?? row[5], row[5], alpha);
       entry.model.head.rotation.y = -aim;
+      // Multi-weapon towers: each weapon turns toward its own target (smoothly).
+      const targets = row[10];
+      if (targets && targets.length > 1) {
+        const cur = entry.weaponAims ?? [...targets];
+        entry.weaponAims = targets.map((a, i) => lerpAngle(cur[i] ?? a, a, 0.25));
+        entry.model.aimWeapons(entry.weaponAims, aim);
+      } else if (entry.weaponAims) {
+        entry.weaponAims = undefined;
+        entry.model.aimWeapons(null, aim);
+      }
       const firing = row[6] === 1;
       entry.model.animate(t, firing);
       const aura = this.auras.get(id);
@@ -607,7 +625,7 @@ export class World {
         aura.scale.setScalar(r * (1 + Math.sin(t * 2) * 0.01));
         beacons.push(aura);
       }
-      if (firing && row[1] === "flamethrower") this.flame(entry.model, aim, row);
+      if (firing && row[1] === "flamethrower") this.flame(entry.model, aim, row, entry.weaponAims);
       if (firing && row[1] === "marker" && Math.random() < 0.3) {
         const m = entry.model.muzzle.getWorldPosition(new THREE.Vector3());
         this.fx.glow.emit({ x: m.x, y: m.y, z: m.z, life: 0.3, size: 1.2, endSize: 0.2, color: "#ff5a6a", spread: 2 });
@@ -625,7 +643,7 @@ export class World {
         const dir = new THREE.Vector3(hits[0].x - from.x, 0, hits[0].z - from.z).normalize();
         if (tw) to = new THREE.Vector3(tw[2] + dir.x * reach, hits[0].y, tw[3] + dir.z * reach);
       }
-      laserBeams.push({ id, from, to, hits });
+      laserBeams.push({ id, from, to, hits, level: b.towers.find((r) => r[0] === id)?.[4] ?? 1 });
     }
 
     // Monsters.
@@ -826,14 +844,14 @@ export class World {
     return (conf?.range ?? 40) * levelRange(this.cfg, row[4]);
   }
 
-  private flame(model: TowerModel, aim: number, row: TowerRow) {
+  private flame(model: TowerModel, aim: number, row: TowerRow, aims?: number[]) {
     const m = model.muzzle.getWorldPosition(new THREE.Vector3());
     const conf = this.cfg.towers[row[1]];
     const range = ((conf?.range as number) ?? 28) * levelRange(this.cfg, row[4]);
     const cone = (conf?.coneDegrees as number) ?? 44;
     model.muzzles.forEach((mz, i) => { // two flames from level 5, four from level 10
       const p = mz.getWorldPosition(new THREE.Vector3());
-      this.jetsFiring.push({ id: row[0] * 8 + i, x: p.x, y: p.y, z: p.z, aim, range, coneDegrees: cone / Math.sqrt(model.muzzles.length) });
+      this.jetsFiring.push({ id: row[0] * 8 + i, x: p.x, y: p.y, z: p.z, aim: aims?.[i] ?? aim, range, coneDegrees: cone });
     });
     // Wisps of flame curling off the edges of the jet, and a little smoke past its end.
     const half = Math.tan((cone * Math.PI) / 360) * range;

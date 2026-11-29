@@ -212,6 +212,11 @@ doubling every 5 levels) stay.
   rockets, ice, slime, tesla and oil get two/four weapons (fire 2×/4× as often); flamethrower and plague put out 2×/4×
   the stream (two/four flame jets); marker marks 2×/4× as many; beacon's boost doubles. The laser pierces instead:
   through 1 enemy at level 5, through every enemy out to its range at level 10.
+- **Independent weapons (owner):** a tower's 2 (level 5) or 4 (level 10) weapons each pick their own target and fire on
+  their own clock: 1st = closest to the castle, 2nd = closest to the tower, 3rd = strongest, 4th = weakest. Applies to
+  guns, cannons, rockets, ice, slime, plague, tesla, oil (2/4 slicks per cycle) and flamethrower jets.
+- **Tesla buff:** damage 80, every 0.9 s, 5 jumps, 10% falloff (was ~¼ of a cannon's damage per gold; now about even).
+- **Monsters walk** on legs that swing from the hips (trot for four-legged ones) instead of waddling.
 - **Ice shatter:** no level cap on ice any more (splash/chill still peak at `growthLevel` 7). From level 10 a monster it
   froze explodes when it dies, hurting everything within 18 for 25% of its max health, +5% per level above 10.
 - **Machine gun sound** is a bang (crack + thump + tail), not a tick.

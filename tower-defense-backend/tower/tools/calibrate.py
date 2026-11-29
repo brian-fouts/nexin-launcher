@@ -54,8 +54,8 @@ class Bot:
         return best
 
     def shop(self):
-        """Few towers, upgraded (owner): each step takes whichever is cheaper, the next planned tower or the
-        cheapest upgrade (a tie goes to the upgrade); stops when it can't afford that."""
+        """Few towers, upgraded (owner), like a real player: it pours gold into its most upgraded tower, and buys
+        the next planned tower only when that costs less than half that upgrade; stops when it can't afford it."""
         while self.must:
             t = self.must[0]
             if self.g.gold < self.g.tower_cfg(t)["cost"]:
@@ -66,11 +66,13 @@ class Bot:
                 self.g.player = [s[1], s[2]]
                 self.g.place(t, s[1], s[2])
         while True:
-            ups = [(c, t.id) for t in self.g.towers.values() if (c := self.g.upgrade_cost(t)) is not None]
-            up = min(ups) if ups else None
+            ups = [(-t.level, c, t.id) for t in self.g.towers.values()
+                   if (c := self.g.upgrade_cost(t)) is not None and t.type != "beacon"]
+            best = min(ups) if ups else None
+            up = (best[1], best[2]) if best else None
             nxt = self.plan[self.next] if self.next < len(self.plan) else None
             cost = self.g.tower_cfg(nxt)["cost"] if nxt else None
-            if up and (cost is None or up[0] <= cost):
+            if up and (cost is None or cost * 2 > up[0]):
                 if self.g.gold < up[0]:
                     return
                 t = self.g.towers[up[1]]

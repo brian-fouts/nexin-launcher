@@ -4,6 +4,16 @@ import { Limiter, note, randomNote } from "./limits";
 
 const MUTE_KEY = "td-muted";
 
+/** Soft-to-hard clipping curve for the gunshot. */
+const GUN_CURVE = (() => {
+  const c = new Float32Array(1024);
+  for (let i = 0; i < c.length; i++) {
+    const x = (i / (c.length - 1)) * 2 - 1;
+    c[i] = Math.tanh(x * 6);
+  }
+  return c;
+})();
+
 export class Sound {
   private ctx: AudioContext | null = null;
   private fx!: GainNode; // effects bus -> compressor -> master
@@ -108,23 +118,34 @@ export class Sound {
   /** pan: -1 (left of the screen) .. 1 (right). */
   play(kind: string, pan = 0) {
     switch (kind) {
-      case "gun": { // a bang (owner: bangs, not boops): sharp crack + punchy body + short rumble tail
+      case "gun": { // a gunshot, not a tick (owner): distorted low blast + short crack + rumble tail
         const ctx = this.ok(kind, 0.05);
         if (!ctx) return;
-        this.noiseBurst(ctx, "highpass", 2400, 1200, 0.6, 0.05, this.voice(ctx, 0.5, 0.001, 0.05, pan, this.fx));
-        this.noiseBurst(ctx, "bandpass", 1600, 500, 1.2, 0.09, this.voice(ctx, 0.55, 0.001, 0.09, pan, this.fx));
-        this.osc(ctx, "sine", note("C3"), note("C2"), 0.09, this.voice(ctx, 0.6, 0.001, 0.09, pan, this.fx));
-        this.noiseBurst(ctx, "lowpass", 700, 150, 0.7, 0.22, this.voice(ctx, 0.18, 0.01, 0.22, pan, this.fx));
+        const shot = this.voice(ctx, 0.7, 0.001, 0.2, pan, this.fx);
+        const grit = ctx.createWaveShaper(); // hard clipping makes it a bang
+        grit.curve = GUN_CURVE;
+        grit.connect(shot);
+        this.noiseBurst(ctx, "lowpass", 3200, 260, 0.8, 0.16, grit);
+        this.osc(ctx, "sine", note("G2"), note("C1"), 0.14, grit);
+        this.noiseBurst(ctx, "bandpass", 2000, 1200, 1.5, 0.03, this.voice(ctx, 0.25, 0.001, 0.03, pan, this.fx));
+        this.noiseBurst(ctx, "lowpass", 500, 120, 0.7, 0.3, this.voice(ctx, 0.22, 0.02, 0.3, pan, this.fx));
         break;
       }
-      case "shatter": { // a frozen monster bursting: glass crash + a deep crack + falling shards
+      case "shatter": { // glass shattering: a crash, then shards tinkling down (mid pitches, C major)
         const ctx = this.ok(kind, 0.12);
         if (!ctx) return;
-        this.noiseBurst(ctx, "highpass", 3000, 6000, 0.6, 0.5, this.voice(ctx, 0.45, 0.002, 0.5, pan, this.fx));
-        this.osc(ctx, "sine", note("G2"), note("C1"), 0.4, this.voice(ctx, 0.6, 0.003, 0.4, pan, this.fx));
-        const out = this.voice(ctx, 0.14, 0.003, 0.6, pan, this.fx);
-        this.osc(ctx, "triangle", note("G6"), note("C6"), 0.6, out);
-        this.osc(ctx, "triangle", note("E7"), note("G6"), 0.45, out);
+        this.noiseBurst(ctx, "bandpass", 2600, 900, 0.9, 0.35, this.voice(ctx, 0.5, 0.001, 0.35, pan, this.fx));
+        this.osc(ctx, "sine", note("G2"), note("C1"), 0.35, this.voice(ctx, 0.45, 0.003, 0.35, pan, this.fx));
+        const shards = ["C6", "G5", "E6", "D6", "A5", "C6", "G5"];
+        shards.forEach((n, i) => {
+          const when = 40 + i * 45 + Math.random() * 35;
+          setTimeout(() => {
+            if (!this.ctx) return;
+            const f = note(n);
+            this.osc(this.ctx, "triangle", f, f, 0.12, this.voice(this.ctx, 0.07 * (1 - i / 9), 0.001, 0.12, pan, this.fx));
+            this.noiseBurst(this.ctx, "highpass", 3500, 2500, 1, 0.04, this.voice(this.ctx, 0.08, 0.001, 0.04, pan, this.fx));
+          }, when);
+        });
         break;
       }
       case "cannon": { // low thump
@@ -147,20 +168,18 @@ export class Sound {
         this.noiseBurst(ctx, "bandpass", 500, 2600, 2.5, 0.42, this.voice(ctx, 0.35, 0.06, 0.38, pan, this.fx));
         break;
       }
-      case "ice": { // glassy chime
+      case "ice": { // a whoosh (owner: the chime was too high and annoying): airy noise sweeping up then away
         const ctx = this.ok(kind, 0.4);
         if (!ctx) return;
-        const out = this.voice(ctx, 0.16, 0.003, 0.38, pan, this.fx);
-        this.osc(ctx, "sine", note("E6"), note("E6"), 0.38, out); // a C-major chord, high and glassy
-        this.osc(ctx, "sine", note("G6"), note("G6"), 0.34, out);
-        this.osc(ctx, "sine", note("C7"), note("C7"), 0.3, out);
+        this.noiseBurst(ctx, "bandpass", 350, 1100, 1.4, 0.38, this.voice(ctx, 0.32, 0.08, 0.32, pan, this.fx));
+        this.osc(ctx, "sine", note("G3"), note("C3"), 0.3, this.voice(ctx, 0.06, 0.05, 0.25, pan, this.fx)); // a hint of cold tone
         break;
       }
-      case "frost": { // shimmering burst
+      case "frost": { // the burst: a soft icy crunch, not a whistle
         const ctx = this.ok(kind, 0.5);
         if (!ctx) return;
-        this.noiseBurst(ctx, "highpass", 5000, 7000, 0.5, 0.45, this.voice(ctx, 0.2, 0.01, 0.45, pan, this.fx));
-        this.osc(ctx, "triangle", note("C7"), note("G7"), 0.25, this.voice(ctx, 0.08, 0.005, 0.25, pan, this.fx));
+        this.noiseBurst(ctx, "bandpass", 1400, 500, 1.0, 0.4, this.voice(ctx, 0.22, 0.01, 0.4, pan, this.fx));
+        this.osc(ctx, "triangle", note("E4"), note("C4"), 0.25, this.voice(ctx, 0.05, 0.005, 0.25, pan, this.fx));
         break;
       }
       case "slime": { // wet bloop

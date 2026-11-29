@@ -6,16 +6,48 @@ import type { FX } from "./particles";
 
 const PROJECTILE_LOOK: Record<string, { color: string; size: number; glow: boolean; y: number; trail?: string }> = {
   shell: { color: "#2a2a2a", size: 1.2, glow: false, y: 6, trail: "#8a8580" },
-  rocket: { color: "#f0ece4", size: 1.5, glow: false, y: 7, trail: "#cfcac2" },
+  rocket: { color: "#f0ece4", size: 3.2, glow: false, y: 8, trail: "#cfcac2" }, // a proper rocket (owner: much bigger)
   slime: { color: "#7fe04a", size: 1.2, glow: true, y: 5.5 },
-  ice: { color: "#bff2ff", size: 3.0, glow: true, y: 6, trail: "#e6fbff" }, // big frost ball (it bursts); grows by level
+  ice: { color: "#bff2ff", size: 1.6, glow: true, y: 6, trail: "#e6fbff" }, // frost ball; grows a lot with level
   plague: { color: "#b05be0", size: 1.1, glow: true, y: 6, trail: "#7d3fa8" },
 };
 
-/** Projectile size; ice balls grow 10% per level of the tower that threw them (owner). */
+/** Laser beam thickness: grows 20% per tower level (owner), up to 4x. */
+export function beamWidth(level: number): number {
+  return 0.22 * Math.min(4, 1 + 0.2 * Math.max(0, level - 1));
+}
+
+/** Projectile size: bigger towers fire bigger shots (owner). Ice balls grow 15% per level, the rest 8% (up to 1.8x). */
 export function projectileSize(kind: string, level: number): number {
   const base = (PROJECTILE_LOOK[kind] ?? PROJECTILE_LOOK.shell).size;
-  return kind === "ice" ? base * (1 + 0.1 * Math.max(0, level - 1)) : base;
+  const up = Math.max(0, level - 1);
+  return kind === "ice" ? base * (1 + 0.15 * up) : base * Math.min(1.8, 1 + 0.08 * up);
+}
+
+const rocketBody = new THREE.MeshStandardMaterial({ color: "#eeeae2", roughness: 0.45, metalness: 0.3, flatShading: true });
+const rocketNose = new THREE.MeshStandardMaterial({ color: "#d4362a", roughness: 0.4, metalness: 0.2, flatShading: true });
+const rocketFlame = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffb347").multiplyScalar(2), toneMapped: false });
+
+/** A rocket pointing along +x, about 3.4 long at scale 1: body, red nose, four fins, glowing nozzle. */
+export function buildRocket(): THREE.Group {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.x = x;
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  };
+  add(new THREE.CylinderGeometry(0.32, 0.32, 2, 10).rotateZ(Math.PI / 2), rocketBody, 0);
+  add(new THREE.ConeGeometry(0.32, 0.9, 10).rotateZ(-Math.PI / 2), rocketNose, 1.45);
+  add(new THREE.CylinderGeometry(0.34, 0.34, 0.25, 10).rotateZ(Math.PI / 2), rocketNose, 0.55); // red band
+  for (let i = 0; i < 4; i++) {
+    const fin = add(new THREE.BoxGeometry(0.6, 0.06, 0.5), rocketNose, -0.8);
+    fin.rotation.x = (i * Math.PI) / 2;
+    fin.geometry.translate(0, 0, 0.45);
+  }
+  add(new THREE.ConeGeometry(0.22, 0.5, 8).rotateZ(Math.PI / 2), rocketFlame, -1.2);
+  return g;
 }
 
 type Line = { obj: THREE.Line; until: number; duration: number };
@@ -23,10 +55,9 @@ type Popup = { el: HTMLDivElement; x: number; y: number; z: number; born: number
 
 export class Effects {
   readonly group = new THREE.Group();
-  private projectiles = new Map<number, THREE.Mesh>();
+  private projectiles = new Map<number, THREE.Object3D>();
   private projMats = new Map<string, THREE.Material>();
   private projGeo = new THREE.SphereGeometry(1, 10, 8);
-  private rocketGeo = new THREE.ConeGeometry(0.5, 2.2, 8).rotateZ(-Math.PI / 2);
   private puddles = new Map<number, THREE.Mesh>();
   private puddleMat = new THREE.MeshStandardMaterial({ color: "#0d0b0a", roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.85 });
   private burningMat = new THREE.MeshStandardMaterial({ color: "#2a0e04", emissive: "#ff5a10", emissiveIntensity: 0.45, roughness: 0.4, transparent: true, opacity: 0.9 });
@@ -70,7 +101,7 @@ export class Effects {
       let m = this.projectiles.get(id);
       const size = projectileSize(kind, row[4] ?? 1);
       if (!m) {
-        m = new THREE.Mesh(kind === "rocket" ? this.rocketGeo : this.projGeo, this.projMat(kind));
+        m = kind === "rocket" ? buildRocket() : new THREE.Mesh(this.projGeo, this.projMat(kind));
         m.scale.setScalar(size);
         m.castShadow = true;
         m.position.set(x, look.y, z);
@@ -83,6 +114,12 @@ export class Effects {
       m.position.set(x, look.y, z);
       if (look.trail && Math.random() < dt * 40) {
         this.fx.smoke.emit({ x, y: look.y, z, life: 0.9, size: 1.2, endSize: 3, color: look.trail, alpha: 0.5, vy: 1, spread: 0.3 });
+      }
+      if (kind === "rocket") { // exhaust flame out of the tail
+        const tx = x - Math.cos(-m.rotation.y) * size * 1.6;
+        const tz = z - Math.sin(-m.rotation.y) * size * 1.6;
+        this.fx.glow.emit({ x: tx, y: look.y, z: tz, life: 0.25, size: size * 0.9, endSize: 0.2, color: "#fff1a8", endColor: "#ff5a10",
+          alpha: 0.95, spread: 0.3, count: 2 });
       }
       if (kind === "ice") { // a trail of frost: sparkling crystals and a wisp of cold mist
         const n = Math.random() < dt * 60 ? 2 : 1;
@@ -131,7 +168,7 @@ export class Effects {
   }
 
   /** Laser beams: from each tower's crystal to its target (both world positions). */
-  setBeams(beams: { id: number; from: THREE.Vector3; to: THREE.Vector3; hits?: THREE.Vector3[] }[], t: number) {
+  setBeams(beams: { id: number; from: THREE.Vector3; to: THREE.Vector3; hits?: THREE.Vector3[]; level?: number }[], t: number) {
     const seen = new Set<number>();
     for (const b of beams) {
       seen.add(b.id);
@@ -144,7 +181,7 @@ export class Effects {
       const len = b.from.distanceTo(b.to);
       m.position.copy(b.from);
       m.lookAt(b.to);
-      const w = 0.22 + Math.sin(t * 40 + b.id) * 0.05;
+      const w = beamWidth(b.level ?? 1) * (1 + Math.sin(t * 40 + b.id) * 0.2);
       m.scale.set(w, w, len);
       for (const h of b.hits ?? [b.to]) {
         if (Math.random() < 0.5) {

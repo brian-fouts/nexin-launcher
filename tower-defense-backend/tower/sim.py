@@ -144,6 +144,8 @@ class Tower:
     ramp: float = 0.0  # laser heat on the same target
     phase: float = 0.0  # flamethrower duty cycle clock
     firing: bool = False
+    # From level 5 a tower has 2 (level 10: 4) weapons that aim and fire on their own, each with its own priority.
+    weapons: list = field(default_factory=list)  # [{"cd", "aim", "target"}]
 
 
 @dataclass
@@ -265,7 +267,22 @@ class Game:
         return 2 ** sum(1 for at in self._upgrade(ttype).get("doubleAt", [5, 10]) if level >= at)
 
     # Towers that double by putting out twice the stream (dps); the rest fire twice as often.
-    STREAM_ATTACKS = ("flame", "plague")  # the laser doubles differently: it pierces (beam_pierce)
+    STREAM_ATTACKS = ("flame",)  # the laser doubles differently: it pierces (beam_pierce)
+    # Who each weapon of a multi-weapon tower shoots at (owner): the 1st the monster closest to the castle, the 2nd the
+    # one closest to the tower, then the strongest, then the weakest.
+    PRIORITIES = ("first", "closest", "strongest", "weakest")
+    WEAPON_ATTACKS = ("hitscan", "shell", "rocket", "ice", "slime", "plague", "tesla", "oil", "flame")
+
+    def pick(self, tower: "Tower", targets: list, priority: str):
+        if not targets:
+            return None
+        if priority == "closest":
+            return min(targets, key=lambda m: dist((m.x, m.z), (tower.x, tower.z)))
+        if priority == "strongest":
+            return max(targets, key=lambda m: (m.hp, m.s))
+        if priority == "weakest":
+            return min(targets, key=lambda m: (m.hp, -m.s))
+        return max(targets, key=lambda m: m.s)
 
     def beam_pierce(self, level: int) -> int | None:
         """Owner: the laser goes through 1 enemy at level 5 and through all of them at level 10 (None = all)."""
@@ -796,32 +813,17 @@ class Game:
                 if pierce is None:
                     reach = round(rng, 1)
             self.beams.append([tower.id, [m.id for m in hit]] + ([reach] if reach else []))
-            for m in hit:
-                self.hurt(m, self._stat(tower, "dps", buff) * heat * dt, "beam")
+            fall = c.get("pierceFalloff", 0.75)  # each monster further down the beam takes less (balance)
+            for k, m in enumerate(hit):
+                self.hurt(m, self._stat(tower, "dps", buff) * heat * dt * fall ** k, "beam")
             return
+        n = self.twins(tower.type, tower.level) if attack in self.WEAPON_ATTACKS else 1
+        if n > 1:
+            return self._weapons(tower, n, targets, c, buff, rng, dt)
+        tower.weapons = []
         if attack == "flame":
             self._aim(tower, first)
-            tower.firing = True
-            half = math.radians(c["coneDegrees"]) / 2
-            burn = self._stat(tower, "burnDps", buff)
-            for m in targets:
-                ang = math.atan2(m.z - tower.z, m.x - tower.x) - tower.aim
-                if abs((ang + math.pi) % math.tau - math.pi) > half:
-                    continue
-                if m.oiled(self.t):  # oil: the fire's burn is multiplied and lasts longer (both grow with the oil's level)
-                    mult, secs = self.oil_ignite(m.oil_level)
-                    self._ignite(m, burn * mult, secs, mult)
-                    for pd in self.puddles.values():  # ...and the puddle it stands in catches fire
-                        if dist((m.x, m.z), (pd.x, pd.z)) <= pd.r + m.radius:
-                            pm, ps = self.oil_ignite(pd.level)
-                            if not pd.fire or pd.fire[0] < burn * pm:
-                                if not pd.fire:
-                                    self.events.append(["blaze", pd.id])
-                                pd.fire = [burn * pm, ps, pm]
-                elif m.dots.get("burn", [0, 0])[1] < self.t + c["burnSeconds"]:
-                    m.dots["burn"] = [burn, self.t + c["burnSeconds"]]
-                    m.burn_oil_share = 0.0
-                self.hurt(m, self._stat(tower, "dps", buff) * dt, "fire")
+            self._flame(tower, tower.aim, targets, c, buff, dt, 1)
             return
         if attack == "marker":
             self._aim(tower, first)
@@ -839,18 +841,70 @@ class Game:
             return
         tower.cooldown = self._stat(tower, "interval")
         self._aim(tower, first)
+        self._shoot(tower, first, c, buff, rng)
+
+    def _weapons(self, tower: Tower, n: int, targets: list, c: dict, buff: tuple, rng: float, dt: float):
+        """A tower with n weapons: each picks its own target by its priority, aims and fires on its own clock."""
+        while len(tower.weapons) < n:
+            tower.weapons.append({"cd": len(tower.weapons) * 0.25 * c.get("interval", 0), "aim": tower.aim, "target": None})
+        del tower.weapons[n:]
+        interval = self._stat(tower, "interval") * n if "interval" in c else 0.0  # each weapon at the base rate
+        for i, w in enumerate(tower.weapons):
+            w["cd"] = max(0.0, w["cd"] - dt)
+            m = self.pick(tower, targets, self.PRIORITIES[i % len(self.PRIORITIES)])
+            w["target"] = m.id if m else None
+            if not m:
+                continue
+            w["aim"] = math.atan2(m.z - tower.z, m.x - tower.x)
+            if i == 0:
+                self._aim(tower, m)
+            if c["attack"] == "flame":
+                self._flame(tower, w["aim"], targets, c, buff, dt, n)
+                continue
+            if w["cd"] > 0:
+                continue
+            w["cd"] = interval
+            self._shoot(tower, m, c, buff, rng, i)
+
+    def _flame(self, tower: Tower, aim: float, targets: list, c: dict, buff: tuple, dt: float, jets: int):
+        """One flame jet along `aim` (a tower with several jets calls this once per jet, each with its share)."""
+        tower.firing = True
+        half = math.radians(c["coneDegrees"]) / 2
+        burn = self._stat(tower, "burnDps", buff) / jets
+        for m in targets:
+            ang = math.atan2(m.z - tower.z, m.x - tower.x) - aim
+            if abs((ang + math.pi) % math.tau - math.pi) > half:
+                continue
+            if m.oiled(self.t):  # oil: the fire's burn is multiplied and lasts longer (both grow with the oil's level)
+                mult, secs = self.oil_ignite(m.oil_level)
+                self._ignite(m, burn * mult, secs, mult)
+                for pd in self.puddles.values():  # ...and the puddle it stands in catches fire
+                    if dist((m.x, m.z), (pd.x, pd.z)) <= pd.r + m.radius:
+                        pm, ps = self.oil_ignite(pd.level)
+                        if not pd.fire or pd.fire[0] < burn * pm:
+                            if not pd.fire:
+                                self.events.append(["blaze", pd.id])
+                            pd.fire = [burn * pm, ps, pm]
+            elif m.dots.get("burn", [0, 0])[1] < self.t + c["burnSeconds"]:
+                m.dots["burn"] = [burn, self.t + c["burnSeconds"]]
+                m.burn_oil_share = 0.0
+            self.hurt(m, self._stat(tower, "dps", buff) / jets * dt, "fire")
+
+    def _shoot(self, tower: Tower, first: Monster, c: dict, buff: tuple, rng: float, weapon: int = 0):
+        """One shot from one weapon at `first`."""
+        attack = c["attack"]
         tower.firing = True
         if attack == "hitscan":
-            self.events.append(["shot", tower.id, first.id])
+            self.events.append(["shot", tower.id, first.id, weapon])
             self.hurt(first, self._stat(tower, "damage", buff), "bullet")
         elif attack == "tesla":
-            self._tesla(tower, first, c, buff)
+            self._tesla(tower, first, c, buff, weapon)
         elif attack == "oil":
             px, pz = self._oil_aim(tower, first, rng)
             pid = self._id()
             r = self.oil_puddle_radius(tower.level)
             self.puddles[pid] = Puddle(pid, round(px, 2), round(pz, 2), r, self.t + c["puddleSeconds"], tower.id, tower.level)
-            self.events.append(["lob", tower.id, round(px, 1), round(pz, 1)])
+            self.events.append(["lob", tower.id, round(px, 1), round(pz, 1), weapon])
         else:
             speed = c["projectileSpeed"]
             tx, tz = first.x, first.z
@@ -862,7 +916,7 @@ class Game:
             self.projectiles[pid] = Projectile(pid, attack, tower.id, tower.x, tower.z, tx, tz,
                                                None if attack == "shell" else first.id, speed, dmg, tower.level)
 
-    def _tesla(self, tower: Tower, first: Monster, c: dict, buff: tuple):
+    def _tesla(self, tower: Tower, first: Monster, c: dict, buff: tuple, weapon: int = 0):
         jumps = int(c["jumps"]) + (int(c["oilJumps"]) if first.oiled(self.t) else 0)
         chain, cur = [first], first
         while len(chain) <= jumps:
@@ -873,7 +927,7 @@ class Game:
             cur = min(near, key=lambda m: dist((m.x, m.z), (cur.x, cur.z)))
             chain.append(cur)
         dmg = self._stat(tower, "damage", buff)
-        self.events.append(["chain", tower.id, [m.id for m in chain], [[round(m.x, 1), round(m.z, 1)] for m in chain]])
+        self.events.append(["chain", tower.id, [m.id for m in chain], [[round(m.x, 1), round(m.z, 1)] for m in chain], weapon])
         for k, m in enumerate(chain):
             self.hurt(m, dmg * (1 - c["falloff"]) ** k, "tesla")
 
@@ -982,7 +1036,8 @@ class Game:
             b = buffs.get(tw.id)
             towers.append([tw.id, tw.type, tw.x, tw.z, tw.level, round(tw.aim, 3), 1 if tw.firing else 0,
                            self.upgrade_cost(tw), self.sell_value(tw),
-                           [round(b[0], 3), round(b[1], 3)] if b else None])  # beacon boost: [damage, range]
+                           [round(b[0], 3), round(b[1], 3)] if b else None,  # beacon boost: [damage, range]
+                           [round(w["aim"], 3) for w in tw.weapons] if tw.weapons else None])  # each weapon's aim
         return {
             "type": "snap",
             "t": round(t, 2),

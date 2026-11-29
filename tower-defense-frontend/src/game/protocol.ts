@@ -63,8 +63,10 @@ export type GameConfig = {
 
 export type Hello = { type: "hello"; role: "player" | "watcher"; me: string; player: string | null; map: GameMap; config: GameConfig };
 
-/** [id, type, x, z, level, aim, firing, upgradeCost | null, sellValue, beacon boost [damage, range] | null] */
-export type TowerRow = [number, string, number, number, number, number, number, number | null, number, ([number, number] | null)?];
+/** [id, type, x, z, level, aim, firing, upgradeCost | null, sellValue, beacon boost [damage, range] | null,
+ *  each weapon's aim (towers with 2+ weapons) | null] */
+export type TowerRow = [number, string, number, number, number, number, number, number | null, number, ([number, number] | null)?,
+  (number[] | null)?];
 /** [id, x, z, hp, maxHp, status bits, gold] */
 /** [id, x, z, hp, maxHp, status bits, gold, kind, speed now (share of normal), share of road done, damage over time/s] */
 export type MonsterRow = [number, number, number, number, number, number, number, string, number?, number?, number?];

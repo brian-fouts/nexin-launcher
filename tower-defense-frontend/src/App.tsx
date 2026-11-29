@@ -4,7 +4,7 @@ import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
 } from "./game/protocol";
-import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRange, levelTwins, monsterEffects, moveDirection, panDirection, STREAM_ATTACKS } from "./game/rules";
+import { boostText, buildBlocker, overUi, formatClock, formatNumber, levelPower, levelRange, levelTwins, monsterEffects, moveDirection, panDirection, STREAM_ATTACKS } from "./game/rules";
 
 /** While the character walks to build, show the tower it is going to build. */
 const orderGhost = (s: Snapshot | null | undefined): Ghost =>
@@ -330,7 +330,7 @@ export default function App() {
     }
     setSelection(world.pick(e.clientX, e.clientY));
   };
-  const onWheel = (e: React.WheelEvent) => worldRef.current?.zoomBy(e.deltaY > 0 ? 1.08 : 1 / 1.08, e.clientX, e.clientY);
+  const onWheel = (e: React.WheelEvent) => !overUi(e.target) && worldRef.current?.zoomBy(e.deltaY > 0 ? 1.08 : 1 / 1.08, e.clientX, e.clientY);
 
   // Drop selections that no longer exist.
   useEffect(() => {
@@ -624,7 +624,11 @@ function towerStats(row: TowerRow, cfg: GameConfig): [string, string][] {
   const twins = levelTwins(cfg, lvl);
   const stream = STREAM_ATTACKS.includes(String(t.attack));
   if (twins > 1 && t.attack === "beam") out.unshift(["Pierces", twins >= 4 ? "every enemy" : "1 enemy"]);
-  else if (twins > 1) out.unshift([t.attack === "beacon" ? "Boost" : t.attack === "marker" ? "Marks" : "Weapons", `×${twins}`]);
+  else if (twins > 1 && (t.attack === "beacon" || t.attack === "marker")) out.unshift([t.attack === "beacon" ? "Boost" : "Marks", `×${twins}`]);
+  else if (twins > 1) {
+    const aims = ["nearest the castle", "nearest the tower", "strongest", "weakest"].slice(0, twins);
+    out.unshift(["Weapons", `${twins}: ${aims.join(", ")}`]);
+  }
   if (t.damage !== undefined) out.push(["Damage", `${(n(t.damage) * dmg).toFixed(n(t.damage) * dmg < 10 ? 1 : 0)}`]);
   if (t.dps !== undefined) out.push(["Damage/s", `${Math.round(n(t.dps) * dmg * (stream ? twins : 1))}`]);
   if (t.interval !== undefined && t.attack !== "marker") {

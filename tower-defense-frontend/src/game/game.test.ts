@@ -339,8 +339,76 @@ describe("doubling", () => {
 describe("ice balls", () => {
   it("are bigger than other shots and grow with the tower's level", async () => {
     const { projectileSize } = await import("../render/effects");
-    expect(projectileSize("ice", 1)).toBeGreaterThan(projectileSize("shell", 1) * 2);
-    for (let l = 2; l <= 12; l++) expect(projectileSize("ice", l)).toBeGreaterThan(projectileSize("ice", l - 1));
-    expect(projectileSize("shell", 10)).toBe(projectileSize("shell", 1));
+    expect(projectileSize("ice", 1)).toBeLessThan(2); // in proportion to a small tower (owner)
+    for (let l = 2; l <= 12; l++) {
+      expect(projectileSize("ice", l)).toBeGreaterThan(projectileSize("ice", l - 1));
+      expect(projectileSize("shell", l)).toBeGreaterThanOrEqual(projectileSize("shell", l - 1));
+    }
+    expect(projectileSize("ice", 10)).toBeGreaterThan(projectileSize("ice", 1) * 2);
+    expect(projectileSize("shell", 30)).toBeLessThanOrEqual(projectileSize("shell", 1) * 1.8);
+  });
+});
+
+describe("rockets", () => {
+  it("are much bigger than shells", async () => {
+    const THREE = await import("three");
+    const { buildRocket, projectileSize } = await import("../render/effects");
+    const len = new THREE.Box3().setFromObject(buildRocket()).getSize(new THREE.Vector3()).x * projectileSize("rocket", 1);
+    expect(len).toBeGreaterThan(9);
+  });
+});
+
+describe("fortified towers", () => {
+  it("fire, poison and bullet towers get fortified, never glowing; lasers and ice glow", async () => {
+    const { buildTier, fortParts, tierStyle } = await import("../render/tiers");
+    expect(tierStyle("machine_gun")).toBe("fortified");
+    expect(tierStyle("flamethrower")).toBe("fortified");
+    expect(tierStyle("plague")).toBe("fortified");
+    expect(tierStyle("laser")).toBe("arcane");
+    expect(tierStyle("ice")).toBe("arcane");
+    for (let l = 2; l <= 9; l++) expect(fortParts(l).length).toBeGreaterThan(fortParts(l - 1).length);
+    for (const lvl of [5, 9, 12]) {
+      buildTier(lvl, "#ff8800", 2, "fortified").group.traverse((o) => {
+        type Mat = { emissive?: { getHex(): number }; emissiveIntensity?: number; toneMapped?: boolean };
+        const mat = (o as unknown as { material?: Mat }).material;
+        if (mat?.emissive) expect(mat.emissive.getHex() === 0 || (mat.emissiveIntensity ?? 0) < 0.5).toBe(true);
+        if (mat) expect(mat.toneMapped).not.toBe(false);
+      });
+    }
+  });
+});
+
+describe("summary screen", () => {
+  it("scrolling over a card or panel doesn't zoom the map", async () => {
+    const { overUi } = await import("./rules");
+    const inCard = { closest: (sel: string) => (sel.includes(".card") ? {} : null) };
+    const onMap = { closest: () => null };
+    expect(overUi(inCard as unknown as EventTarget)).toBe(true);
+    expect(overUi(onMap as unknown as EventTarget)).toBe(false);
+    expect(overUi(null)).toBe(false);
+  });
+});
+
+describe("monster legs", () => {
+  it("swing back and forth in turn and lift the foot going forward", async () => {
+    const { legPose, legGeometry } = await import("../render/models");
+    const a = legPose(Math.PI / 2, 0, 0.6);
+    const b = legPose(Math.PI / 2, Math.PI, 0.6);
+    expect(a.angle).toBeCloseTo(0.6);
+    expect(b.angle).toBeCloseTo(-0.6); // the other leg is back
+    expect(legPose(0, 0, 0.6).lift).toBeGreaterThan(0); // swinging forward: foot up
+    expect(legPose(Math.PI, 0, 0.6).lift).toBe(0); // pushing back: foot on the ground
+    const g = legGeometry(1, 0.3);
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.y).toBeCloseTo(0, 1); // hangs from the hip...
+    expect(g.boundingBox!.min.y).toBeLessThan(-0.9); // ...down to the ground
+  });
+});
+
+describe("laser beam", () => {
+  it("gets wider every level", async () => {
+    const { beamWidth } = await import("../render/effects");
+    for (let l = 2; l <= 12; l++) expect(beamWidth(l)).toBeGreaterThan(beamWidth(l - 1));
+    expect(beamWidth(30)).toBeLessThanOrEqual(beamWidth(1) * 4);
   });
 });
