@@ -108,6 +108,8 @@ has "analytics DB: database created only if missing" "WHERE NOT EXISTS (SELECT F
 has "analytics DB: password set from the secrets file" "PASSWORD 'pw1'" "$sql"
 grep -q "td_db_sql \"\$(env_get" "$K/apply.sh" && ! grep -q "psql.*TOWERDEFENSE_DB_PASSWORD" "$K/apply.sh"
 check "analytics DB: password goes over stdin, never in a command line" 0 $?
+! grep -A2 "^ensure_td_db" "$K/apply.sh" | grep -q "sh -c"
+check "analytics DB: no 'sh -c' through ssh (ssh drops the quotes)" 0 $?
 bash -n "$K/apply.sh"; check "apply.sh syntax" 0 $?
 
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

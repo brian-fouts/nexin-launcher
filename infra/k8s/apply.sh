@@ -66,7 +66,7 @@ SQL
 ensure_td_db() { # user ip
   td_db_sql "$(env_get "$MM_ENV" TOWERDEFENSE_DB_PASSWORD)" |
     ssh_node "$1" "$2" sudo k3s kubectl -n matchmaker exec -i deploy/db -- \
-      sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > /dev/null
+      psql -v ON_ERROR_STOP=1 -q -U nexin -d nexin > /dev/null  # no sh -c: ssh joins argv, losing its quotes
 }
 
 game_app_json() { # env-file name -> {"app_id", "secret", "name"} on stdout
