@@ -190,7 +190,7 @@ doubling every 5 levels) stay.
 - **Flamethrower reach** 28 → 42.
 - **Clear bonus:** surviving a level pays `clearBonus` gold, set per level in game.json (generated as 100 × level).
 - **Deaths:** monsters squash flat, darken and sink into the ground over 5 s.
-- **Lakes** are drawn with irregular shores inside their rule circles, in the river's colours, merged where they overlap.
+- **Water** is one surface: the river widens smoothly into the lakes (one depth field, smooth union), one colour rule, irregular lake shores inside their rule circles.
 - **Sound** (synthesized in the browser, mute button top right, remembered): one distinct sound per attack (gun tick,
   cannon thump, explosion, rocket whoosh, ice chime + frost burst, slime bloop, plague bubbles, oil glug, tesla zap,
   laser hum and flame roar as loops), a machinery sound when a tower is built (motor, ratchet clanks, clunk), a death splat, a loud silly scream when a monster reaches the castle, ticks

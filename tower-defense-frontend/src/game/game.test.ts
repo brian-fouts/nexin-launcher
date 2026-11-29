@@ -152,14 +152,14 @@ describe("monster models", () => {
 
 describe("lakes", () => {
   it("the drawn shore wobbles but stays inside the rule circle, and overlapping lakes merge into one surface", async () => {
-    const { shoreRadius, lakeMesh, lakeDepth } = await import("./lakes");
+    const { shoreRadius, waterMesh, lakeDepth } = await import("./lakes");
     const lake: [number, number, number] = [0, 0, 20];
     const rs = Array.from({ length: 360 }, (_, k) => shoreRadius(lake, 0, (k / 360) * Math.PI * 2));
     expect(Math.max(...rs)).toBeLessThanOrEqual(20);
     expect(Math.min(...rs)).toBeGreaterThanOrEqual(11);
     expect(Math.max(...rs) - Math.min(...rs)).toBeGreaterThan(5); // has character, not a circle
-    const two = { ...MAP, lakes: [[0, 0, 20], [15, 0, 12]] } as GameMap;
-    const { xz } = lakeMesh(two, 0);
+    const two = { ...MAP, river: { ...MAP.river, points: [] }, lakes: [[0, 0, 20], [15, 0, 12]] } as GameMap;
+    const { xz } = waterMesh(two, 0);
     let area = 0;
     let up = true;
     for (let i = 0; i < xz.length; i += 6) {
@@ -192,5 +192,32 @@ describe("corpses", () => {
     expect(all.draws(12).get("grunt")?.length).toBe(1);
     expect(all.draws(15.1).size).toBe(0);
     expect(all.size).toBe(0);
+  });
+});
+
+describe("water", () => {
+  it("a river flowing into a lake is one surface: depth changes smoothly across the mouth", async () => {
+    const { waterDepth, waterMesh } = await import("./lakes");
+    const map = { ...MAP, river: { halfWidth: 8, points: [[-100, 0], [0, 0]] }, lakes: [[25, 0, 30]] } as GameMap;
+    // Walk along the river's centre into the lake: no jumps.
+    let prev = waterDepth(map, -60, 0);
+    for (let x = -60; x <= 20; x += 0.5) {
+      const d = waterDepth(map, x, 0);
+      expect(Math.abs(d - prev)).toBeLessThan(0.6);
+      prev = d;
+    }
+    expect(waterDepth(map, -60, 0)).toBeCloseTo(8, 5); // mid-river: its half width
+    expect(waterDepth(map, -60, 20)).toBeLessThan(0); // bank
+    // One mesh, no doubled area where river and lake overlap.
+    const { xz } = waterMesh(map, 0);
+    let area = 0;
+    for (let i = 0; i < xz.length; i += 6) {
+      const [ax, az, bx, bz, cx, cz] = xz.slice(i, i + 6);
+      area += Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) / 2;
+    }
+    let inside = 0;
+    for (let x = -110; x < 60; x += 0.5) for (let z = -40; z < 40; z += 0.5) if (waterDepth(map, x, z) > 0) inside += 0.25;
+    expect(area).toBeGreaterThan(inside * 0.95);
+    expect(area).toBeLessThan(inside * 1.05);
   });
 });

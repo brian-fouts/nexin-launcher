@@ -1,5 +1,6 @@
 // Lake shorelines for drawing. The rules treat a lake as a circle [x, z, r]; the drawn shore wobbles inside that
 // circle (never outside), so what looks like grass is always buildable.
+import { distToPolyline } from "./geometry";
 import type { GameMap } from "./protocol";
 
 type Lake = [number, number, number];
@@ -41,26 +42,42 @@ export function lakeDepth(map: GameMap, x: number, z: number): number {
   return best;
 }
 
+/** Smooth maximum: like max(a, b) but rounded where the two meet, so a river widens into a lake with no crease. */
+function smax(a: number, b: number, k = 6): number {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + (h * h * k) / 4;
+}
+
+/** How far inside any water (river or lake) (x, z) is; negative outside. River and lakes are one body of water. */
+export function waterDepth(map: GameMap, x: number, z: number): number {
+  const river = map.river.points.length > 1 ? map.river.halfWidth - distToPolyline(x, z, map.river.points) : -Infinity;
+  if (!map.lakes.length) return river;
+  const lake = lakeDepth(map, x, z);
+  return Number.isFinite(river) ? smax(river, lake) : lake;
+}
+
 /**
- * One triangle mesh for all lakes together (overlapping lakes merge, no doubled water), by clipping a fine grid
- * against lakeDepth > -edge. Returns flat x/z triangles and each vertex's depth (for colouring).
+ * One triangle mesh for all water together (river and lakes merge, nothing drawn twice), by clipping a fine grid
+ * against waterDepth > -edge. Returns flat x/z triangles and each vertex's depth (for colouring).
  */
-export function lakeMesh(map: GameMap, edge = 0.6, cell = 1.25): { xz: number[]; depth: number[] } {
+export function waterMesh(map: GameMap, edge = 0.6, cell = 1.25): { xz: number[]; depth: number[] } {
   const xz: number[] = [];
   const depth: number[] = [];
-  if (!map.lakes.length) return { xz, depth };
   let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const [x, z, r] of map.lakes) {
+  const grow = (x: number, z: number, r: number) => {
     minX = Math.min(minX, x - r - 2);
     maxX = Math.max(maxX, x + r + 2);
     minZ = Math.min(minZ, z - r - 2);
     maxZ = Math.max(maxZ, z + r + 2);
-  }
+  };
+  for (const [x, z, r] of map.lakes) grow(x, z, r);
+  for (const [x, z] of map.river.points) grow(x, z, map.river.halfWidth);
+  if (!Number.isFinite(minX)) return { xz, depth };
   const nx = Math.ceil((maxX - minX) / cell);
   const nz = Math.ceil((maxZ - minZ) / cell);
   const v = new Float32Array((nx + 1) * (nz + 1));
   for (let j = 0; j <= nz; j++) {
-    for (let i = 0; i <= nx; i++) v[j * (nx + 1) + i] = lakeDepth(map, minX + i * cell, minZ + j * cell) + edge;
+    for (let i = 0; i <= nx; i++) v[j * (nx + 1) + i] = waterDepth(map, minX + i * cell, minZ + j * cell) + edge;
   }
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {

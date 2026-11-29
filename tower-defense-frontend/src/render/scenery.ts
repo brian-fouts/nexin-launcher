@@ -1,7 +1,7 @@
 // The static scene: ground, water, bridges, trees, rocks, grass, flowers, reeds, the monster gate, the outer forest.
-import { lakeDepth, lakeMesh, shoreRadius } from "../game/lakes";
+import { lakeDepth, shoreRadius, waterMesh } from "../game/lakes";
 import * as THREE from "three";
-import { dist, distToPolyline, rng } from "../game/geometry";
+import { distToPolyline, rng } from "../game/geometry";
 import type { GameMap } from "../game/protocol";
 import { paintGround, portalSwirl, waterNormals } from "./textures";
 
@@ -96,59 +96,16 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     vertexColors: true, transparent: true, opacity: 0.86, roughness: 0.06, metalness: 0.15,
     normalMap: normals, normalScale: new THREE.Vector2(0.45, 0.45), envMapIntensity: 1.2,
   });
+  const hw = map.river.halfWidth + 0.6;
   {
-    const pts = map.river.points;
-    const hw = map.river.halfWidth + 0.6;
-    const pos: number[] = [];
-    const col: number[] = [];
-    const uv: number[] = [];
-    const idx: number[] = [];
-    const deep = new THREE.Color("#1f5f7a");
-    const shallow = new THREE.Color("#4fa3a8");
-    const across = 5;
-    let len = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[Math.max(0, i - 1)];
-      const b = pts[Math.min(pts.length - 1, i + 1)];
-      const dx = b[0] - a[0];
-      const dz = b[1] - a[1];
-      const l = Math.hypot(dx, dz) || 1;
-      if (i > 0) len += dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
-      for (let k = 0; k < across; k++) {
-        const f = k / (across - 1);
-        const off = (f * 2 - 1) * hw;
-        pos.push(pts[i][0] - (dz / l) * off, 0.12, pts[i][1] + (dx / l) * off);
-        tmpC.copy(shallow).lerp(deep, 1 - Math.abs(f * 2 - 1) ** 1.6);
-        col.push(tmpC.r, tmpC.g, tmpC.b);
-        uv.push(pts[i][0], pts[i][1]);
-      }
-      if (i > 0) {
-        for (let k = 0; k < across - 1; k++) {
-          const p0 = (i - 1) * across + k;
-          const p1 = i * across + k;
-          idx.push(p0, p1, p0 + 1, p0 + 1, p1, p1 + 1);
-        }
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const river = new THREE.Mesh(geo, waterMat);
-    river.receiveShadow = true;
-    group.add(river);
-  }
-  {
-    // All lakes as one surface with a wobbly shore, coloured like the river: shallow at the edge, deep inside.
-    const { xz, depth } = lakeMesh(map);
+    // All water is one surface: the river widens smoothly into the lakes, one colour rule (shallow at the edge,
+    // deep from the river's centre depth on), so there's no seam or doubled see-through layer anywhere.
+    const { xz, depth } = waterMesh(map);
     const pos: number[] = [];
     const col: number[] = [];
     const uv: number[] = [];
     const deep = new THREE.Color("#1f5f7a");
     const shallow = new THREE.Color("#4fa3a8");
-    const hw = map.river.halfWidth + 0.6;
     for (let i = 0; i < depth.length; i++) {
       const x = xz[i * 2];
       const z = xz[i * 2 + 1];
@@ -163,9 +120,9 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     geo.computeVertexNormals();
-    const lakes = new THREE.Mesh(geo, waterMat);
-    lakes.receiveShadow = true;
-    group.add(lakes);
+    const water = new THREE.Mesh(geo, waterMat);
+    water.receiveShadow = true;
+    group.add(water);
   }
 
   // --------------------------------------------------------------------------------- bridges
