@@ -170,3 +170,28 @@ describe("rocket launcher (owner: fires volleys ahead that veer off in the air)"
     expect(new Set(sides).size).toBe(2); // different rockets swing different ways
   });
 });
+
+describe("upgrade themes (owner: every tower type looks different when upgraded)", () => {
+  it("gives every type but cannon and beacon its own pieces, one more per level, shared with no other type", async () => {
+    const { THEMED, themeParts, buildTheme } = await import("./themes");
+    expect([...THEMED].sort()).toEqual(TYPES.filter((t) => t !== "cannon" && t !== "beacon").sort());
+    const owner = new Map<string, string>();
+    for (const type of THEMED) {
+      for (let l = 2; l <= 10; l++) expect(themeParts(type, l).length, `${type} ${l}`).toBe(l - 1);
+      for (const p of themeParts(type, 10)) {
+        expect(owner.get(p), `${p} is used by ${owner.get(p)} and ${type}`).toBeUndefined();
+        owner.set(p, type);
+      }
+      for (let l = 1; l <= 12; l++) buildTheme(type, l, "#3a6ea5", 2).animate(1, true); // builds and animates at every level
+    }
+  });
+  it("themed towers no longer get the shared glowing crown, energy ring or halo", () => {
+    for (const type of TYPES.filter((t) => t !== "beacon")) {
+      const m = buildTower(type, "#3a6ea5");
+      m.setLevel(10);
+      const names = new Set<string>();
+      m.root.traverse((o) => names.add(o.name));
+      for (const shared of ["crown", "energy ring", "halo"]) expect(names.has(shared), `${type} ${shared}`).toBe(false);
+    }
+  });
+});

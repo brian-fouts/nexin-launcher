@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildTier, tierScale, tierStyle, twinCount, type Tier } from "./tiers";
+import { buildTheme, THEMED } from "./themes";
 
 const std = (color: THREE.ColorRepresentation, o: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...o });
@@ -652,7 +653,9 @@ export function buildTower(type: string, color: string): TowerModel {
     }),
     setLevel(level: number) {
       if (tier) inner.remove(tier.group);
-      tier = buildTier(level, color, head.position.y, tierStyle(type));
+      tier = THEMED.has(type) // owner: every type looks different when upgraded
+        ? { ...buildTheme(type, level, color, head.position.y), plinthSwap: false }
+        : buildTier(level, color, head.position.y, tierStyle(type));
       inner.add(tier.group);
       plinth.material = tier.plinthSwap ? ironPlinth : plinthMat;
       inner.scale.setScalar(tierScale(level));
