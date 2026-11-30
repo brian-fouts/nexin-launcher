@@ -10,7 +10,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { blendRows, lerpAngle } from "../game/interp";
 import type { GameConfig, GameEvent, GameMap, MonsterRow, ProjectileRow, Snapshot, TowerRow } from "../game/protocol";
 import { STATUS } from "../game/protocol";
-import { castleStage, monsterScale } from "../game/rules";
+import { castleOnFire, castleStage, monsterScale } from "../game/rules";
 import { buildCastle, type Castle } from "./castle";
 import { Effects, OIL_GRAVITY, oilArc } from "./effects";
 import { buildCharacter, buildTower, HealthBars, MonsterRenderer, type Character, type MonsterDraw, type TowerModel } from "./models";
@@ -347,6 +347,8 @@ export class World {
       this.castle.setStage(stage);
       this.stage = stage;
     }
+    const onFire = castleOnFire(snap.lives);
+    if (onFire !== this.castle.burning) this.castle.setBurning(onFire);
   }
 
   private monsterPoint(id: number, snap: Snapshot): THREE.Vector3 | null {

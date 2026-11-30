@@ -83,6 +83,11 @@ export function castleStage(lives: number, startingLives: number): number {
   return 0;
 }
 
+/** Owner: the castle is on fire when it's below 5 lives. */
+export function castleOnFire(lives: number): boolean {
+  return lives < 5;
+}
+
 /** Visual size of a monster grows slowly with its health (level 1 = 1.0, capped). */
 export function monsterScale(maxHp: number, baseHp: number): number {
   return Math.min(1.7, 1 + 0.07 * Math.log2(Math.max(1, maxHp / baseHp)));

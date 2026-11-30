@@ -86,3 +86,20 @@ describe("oil tower", () => {
     expect(from.z + a.vz * a.time).toBeCloseTo(-20, 5);
   });
 });
+
+describe("castle", () => {
+  it("is on fire below 5 lives, with flames on it", async () => {
+    const { castleOnFire } = await import("../game/rules");
+    const { buildCastle } = await import("./castle");
+    expect([6, 5, 4, 1, 0].map(castleOnFire)).toEqual([false, false, true, true, true]);
+    const c = buildCastle(0, 0, 16, 0);
+    const fx = { glow: { emit: () => {} }, smoke: { emit: () => {} } } as never;
+    const flames = () => { let n = 0; c.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh && o.visible) n += (o as THREE.InstancedMesh).count; }); return n; };
+    c.update(1, 0.016, fx);
+    expect(flames()).toBe(0);
+    c.setBurning(true);
+    c.update(1, 0.016, fx);
+    expect(c.burning).toBe(true);
+    expect(flames()).toBeGreaterThan(10);
+  });
+});

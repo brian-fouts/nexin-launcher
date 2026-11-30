@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { rng } from "../game/geometry";
 import type { FX } from "./particles";
+import { PuddleFires, type BurningSlick } from "./flame";
 
 type Part = { obj: THREE.Object3D; hideAt: number };
 
@@ -9,6 +10,9 @@ export type Castle = {
   group: THREE.Group;
   setStage(stage: number): void;
   hit(): void;
+  /** On fire (owner: below 5 lives): flames on the towers, keep and walls. */
+  setBurning(on: boolean): void;
+  readonly burning: boolean;
   update(t: number, dt: number, fx: FX): void;
 };
 
@@ -169,8 +173,27 @@ export function buildCastle(x: number, z: number, r: number, gateAngle: number):
   const hotspots = [new THREE.Vector3(half, 12, half), new THREE.Vector3(0, 15, 3), new THREE.Vector3(-half, 12, -half),
     new THREE.Vector3(half, 9, -half), new THREE.Vector3(-half, 10, half)];
 
+  // Flames (the same flickering tongues as burning oil), in the castle's own space: towers, keep, walls.
+  const fire = new PuddleFires(80);
+  fire.mesh.visible = false;
+  group.add(fire.mesh);
+  const blazes: BurningSlick[] = [...hotspots.map((h, i) => ({ id: 900 + i, x: h.x, y: h.y - 3, z: h.z, r: 5 })),
+    { id: 910, x: -half, y: 7.7, z: 0, r: 4.2 }, { id: 911, x: half * 0.5, y: 7.7, z: half, r: 4.2 },
+    { id: 912, x: -half * 0.5, y: 7.7, z: -half, r: 4.2 }, { id: 913, x: half, y: 7.7, z: 0, r: 4.2 },
+    { id: 914, x: 0, y: 7.7, z: -half, r: 3.6 }];
+  const fireLight = new THREE.PointLight("#ff7a2a", 0, 60, 1.6); // the stone glows orange in the firelight
+  fireLight.position.set(0, 22, 4);
+  group.add(fireLight);
+  let burning = false;
+
   return {
     group,
+    get burning() { return burning; },
+    setBurning(on: boolean) {
+      burning = on;
+      fire.mesh.visible = on;
+      fireLight.intensity = 0;
+    },
     setStage(s: number) {
       if (s === stage) return;
       stage = s;
@@ -205,18 +228,23 @@ export function buildCastle(x: number, z: number, r: number, gateAngle: number):
       } else {
         stone.emissive.setRGB(0, 0, 0);
       }
-      if (stage < 2) return;
+      if (burning) {
+        fire.update(blazes, t);
+        fireLight.intensity = 260 * (0.85 + 0.15 * Math.sin(t * 11) + 0.08 * Math.sin(t * 27));
+      }
+      if (stage < 2 && !burning) return;
       emitAcc += dt;
-      const rate = stage >= 4 ? 0.03 : stage >= 3 ? 0.06 : 0.14;
+      const rate = burning ? 0.03 : stage >= 3 ? 0.06 : 0.14;
       while (emitAcc > rate) {
         emitAcc -= rate;
         const hs = hotspots[Math.floor(Math.random() * (stage >= 3 ? hotspots.length : 2))];
         const wp = hs.clone().applyMatrix4(group.matrixWorld);
-        fx.smoke.emit({ x: wp.x, y: wp.y, z: wp.z, vy: 4, spread: 1.2, life: 3.5, size: 3, endSize: 9,
-          color: "#3a3633", endColor: "#8a8580", alpha: 0.55, drag: 0.3 });
-        if (stage >= 3) {
-          fx.glow.emit({ x: wp.x, y: wp.y - 1.5, z: wp.z, vy: 5, spread: 1.6, life: 0.7, size: 2.6, endSize: 0.6,
-            color: "#ffcf5a", endColor: "#ff3a10", alpha: 0.9 });
+        fx.smoke.emit({ x: wp.x, y: wp.y + (burning ? 4 : 0), z: wp.z, vy: burning ? 6 : 4, spread: 1.2, life: 3.5,
+          size: burning ? 4 : 3, endSize: burning ? 13 : 9, color: burning ? "#2a2522" : "#3a3633", endColor: "#8a8580",
+          alpha: burning ? 0.65 : 0.55, drag: 0.3 });
+        if (burning && Math.random() < 0.3) { // a few embers drifting up out of the flames
+          fx.glow.emit({ x: wp.x, y: wp.y + 2, z: wp.z, vy: 9, spread: 2.5, life: 1.0, size: 0.7, endSize: 0.2,
+            color: "#ffb347", endColor: "#ff3a10" });
         }
       }
     },
