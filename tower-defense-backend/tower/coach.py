@@ -4,22 +4,20 @@ No simulation here. Strength of a build against a wave comes from the rules (tow
 tower, its damage per second against each monster (dodges, armor, heat, burns, poison...) x the time the stream
 spends in its range at its actual spot (slowed where Ice/Slime/Oil reach) x how many monsters one attack reaches,
 divided by the health of the monsters it must kill, per monster type; the weakest type decides.
-tower/tools/expertise.py learns offline, once per tuning, only curve[level]: how strength maps to lives lost on that
-wave (fit on simulated builds). From that the coach works out, per losing wave: what the placement cost, what
+Lives lost follow by arithmetic, as in the level tuner (tune_levels.settle): what a build's damage doesn't kill leaks,
+at each monster's lives. Tower interactions (Ice + Rocket, Oil + Flamethrower...) use the factors learned from 8
+simulated matches (tools/damage_factors.py), the only simulated input. From that the coach works out, per losing wave: what the placement cost, what
 spreading the gold cost (vs the same gold in one focused tower), what unspent gold and mid-wave buying cost, which
 monster type the build was weak against and why, and how well the slows were used; then says the biggest few things.
 """
 from __future__ import annotations
 
 import copy
-import json
 from functools import lru_cache
-from pathlib import Path
 
 from . import sim
 from .tools import spot_ratings, strategies as st
 
-FILE = Path(__file__).resolve().parent / "data" / "expertise.json"
 KINDS = ("grunt", "runner", "brute")
 MAX_LEVEL = 40  # upgrades the advice considers; the game has no cap, and a cap low enough to bind favors cheap towers
 COUNT_CAP = 80  # monsters modelled per group (as the level tuner does); longer waves scale linearly: a steady stream
@@ -30,12 +28,12 @@ def _geometry(sig: str):
     return sim.Game(sim.load_map(), sim.load_config(), player_name="coach")
 
 
-def load(cfg: dict, game_map: dict) -> dict | None:
+def load(cfg: dict, game_map: dict) -> dict:
+    """What the coach knows about this tuning: its signature (geometry cache key) and the interaction factors.
+    Nothing here is learned per level, so a level change never makes it stale."""
     from . import tuning
-    if not FILE.exists():
-        return None
-    data = json.loads(FILE.read_text())
-    return data if data.get("signature") == tuning.signature(cfg, game_map) else None
+    from .tools import damage_factors
+    return {"signature": tuning.signature(cfg, game_map), "factors": damage_factors.load(cfg, game_map) or {}}
 
 
 def tower_range(cfg: dict, ttype: str, level: int) -> float:
@@ -136,15 +134,18 @@ def strength(exp: dict, cfg: dict, game_map: dict, towers: list, wave: dict, spo
             if t == "oil":
                 oil |= set(idx)
     key = _cfg_key(cfg)
+    from .tools import damage_factors
+    factors = exp.get("factors") or {}
+    slow_type = next((t for t, *_ in placed if t in ("ice", "slime", "oil")), None)
     kinds: dict = {}
     for m in wave["monsters"]:
         k = kind_of(m["monster"])
         hp = cfg["monsters"][m["monster"]]["health"] * m["mods"].get("health", 1.0)
-        kinds.setdefault(k, []).append((m["monster"], m["count"], hp, m["mods"].get("speed", 1.0)))
-    interval = wave.get("spawnInterval", 1.0)
+        kinds.setdefault(k, []).append((m["monster"], m["count"], hp, m["mods"].get("speed", 1.0),
+                                        dps.group_interval(wave, m)))
     out, per = {}, []
     for k, groups in kinds.items():
-        need = sum(c * hp for _, c, hp, _ in groups)
+        need = sum(c * hp for _, c, hp, _, _ in groups)
         have = 0.0
         for t, lv, spans, idx in placed:
             if t not in st.DAMAGE or not spans:
@@ -152,10 +153,11 @@ def strength(exp: dict, cfg: dict, game_map: dict, towers: list, wave: dict, spo
             f = sum(slow.get(i, 1.0) for i in idx) / len(idx) if slow else 1.0
             oiled = t == "flamethrower" and bool(oil & set(idx))
             d = 0.0
-            for monster, count, hp, spd in groups:
+            for monster, count, hp, spd, interval in groups:
                 n = min(count, COUNT_CAP)
                 d += _wave_damage(key, t, lv, monster, n, hp, spans, interval, round(f * spd, 3), oiled,
-                                  road_end) * count / n
+                                  road_end) * count / n * (damage_factors.factor(factors, t, slow_type, monster, lv)
+                                                           if factors else 1.0)
             have += d
             per.append((t, lv, k, d))
         out[k] = have / need if need else 99.0
@@ -165,14 +167,13 @@ def strength(exp: dict, cfg: dict, game_map: dict, towers: list, wave: dict, spo
     return out
 
 
-def predicted_lost(exp: dict, level: int, s: float, lives: int) -> int:
-    """Lives a build of strength s loses on this level (learned bins: strength -> lives lost)."""
-    bins = exp["curve"].get(str(level)) or exp["curve"][str(max(int(k) for k in exp["curve"]))]
-    lost = bins[-1][1]
-    for edge, value in bins:
-        if s < edge:
-            lost = value
-            break
+def lives_lost(cfg: dict, wave: dict, s: dict, lives: int) -> int:
+    """Lives a build with strengths s ({kind: strength}, from strength()) loses on this wave: of each group it kills
+    its strength's share (at most all), the rest reach the castle at that monster's lives (tune_levels.settle)."""
+    lost = 0.0
+    for m in wave["monsters"]:
+        killed = min(1.0, s.get(kind_of(m["monster"]), s.get("min", 0.0)))
+        lost += m["count"] * (1.0 - killed) * cfg["monsters"][m["monster"]].get("lives", 1)
     return min(lives, round(lost))
 
 
@@ -185,27 +186,18 @@ def affordable(cfg: dict, ttype: str, money: float) -> int:
 
 
 def focused(exp, cfg, game_map, budget: int, wave: dict) -> tuple:
-    """The best way to put `budget` into one main tower (with or without a level-1 Ice): (strength, label, type)."""
-    best = (0.0, "", None)
+    """The best way to put `budget` into one main tower (with or without a level-1 Ice): (strengths, label, type)."""
+    best = ({"min": 0.0}, "", None)
     for t in st.DAMAGE:
         for ice in (0, 1):
             lv = affordable(cfg, t, budget - (cost(cfg, "ice", 1) if ice else 0))
             if not lv:
                 continue
             towers = [(t, lv, None, None)] + ([("ice", 1, None, None)] if ice else [])
-            s = strength(exp, cfg, game_map, towers, wave)["min"]
-            if s > best[0]:
+            s = strength(exp, cfg, game_map, towers, wave)
+            if s["min"] > best[0]["min"]:
                 best = (s, f"one {_name(t)} at level {lv}" + (" next to a level-1 Ice" if ice else ""), t)
     return best
-
-
-def needed(exp: dict, level: int) -> float | None:
-    """The strength where this level's builds stop losing lives (start of the first zero-loss bin)."""
-    bins = exp["curve"].get(str(level)) or []
-    for i, (edge, v) in enumerate(bins):
-        if v <= 0:
-            return bins[i - 1][0] if i else None
-    return None
 
 
 _LABELS: dict = {}
@@ -253,10 +245,10 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
         gold_left = w["gold"] - sum(_price(cfg, e) for e in in_time)
         mine = strength(exp, cfg, game_map, towers, wave)
         s0 = mine["min"]
-        model = predicted_lost(exp, n, s0, lives)
+        model = lives_lost(cfg, wave, mine, lives)
 
-        def would(s):
-            return predicted_lost(exp, n, s, lives)
+        def would(s):  # s: strengths from strength()
+            return lives_lost(cfg, wave, s, lives)
 
         def better(s):  # only claim a change helps when the model says so against both its own and the real count
             return would(s) < min(lost, max(model, 1))
@@ -266,7 +258,7 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
         budget = spent + w["gold"] + sum(cost(cfg, e["tower"], 1) for e in mid_all if e["do"] == "build")
         focus_s, focus_label, focus_type = focused(exp, cfg, game_map, budget, wave)
         told_focus = None
-        if focus_s > s0 * 1.15 and better(focus_s):
+        if focus_s["min"] > s0 * 1.15 and better(focus_s):
             told_focus = focus_type
             if len(towers) > 1:
                 text = (f"Wave {n}: your {budget} gold was split over {len(towers)} towers. All of it in "
@@ -275,8 +267,8 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
                 text = (f"Wave {n}: {focus_label} would likely have lost {would(focus_s)} instead of {lost} lives "
                         f"with the same {budget} gold.")
             reasons.append(("focus", base - would(focus_s), text))
-        early_s = strength(exp, cfg, game_map, early, wave)["min"]
-        if mid and early_s > s0 * 1.05 and better(early_s):
+        early_s = strength(exp, cfg, game_map, early, wave)
+        if mid and early_s["min"] > s0 * 1.05 and better(early_s):
             what = " and ".join(sorted({_a(e["tower"]) if e["do"] == "build" else
                                         f"{_name(e['tower'])} upgrades" for e in mid}))
             reasons.append(("timing", base - would(early_s),
@@ -285,8 +277,8 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
         elif gold_left >= 150 and not mid:
             reasons.append(("unspent", 0.5, f"Wave {n}: {gold_left} gold was still unspent when the monsters "
                                             f"reached your towers."))
-        placed = strength(exp, cfg, game_map, [(t, lv, None, None) for t, lv, _, _ in towers], wave)["min"]
-        if placed > s0 * 1.1 and better(placed):
+        placed = strength(exp, cfg, game_map, [(t, lv, None, None) for t, lv, _, _ in towers], wave)
+        if placed["min"] > s0 * 1.1 and better(placed):
             worst = min((t for t in towers if t[0] in st.DAMAGE), default=None,
                         key=lambda t: spot_score(cfg, game_map, t[0], t[2], t[3]))
             if worst:
@@ -300,13 +292,14 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
         if wrong:
             weak_gold, weak_types, kind, alt_s, alt_label = wrong
             have = mine.get(kind, 0.0)
-            if alt_s > 1.15 * have:  # only advice that beats what the player had against them
+            alt_k = alt_s.get(kind, alt_s["min"])
+            if alt_k > 1.15 * have:  # only advice that beats what the player had against them
                 g_ = base - would(alt_s) if better(alt_s) else 0.6  # even unquantified it's the clearest reason
                 reasons.append(("wrong_tool", g_,
                                 f"Wave {n}: {weak_gold} of your gold was in "
                                 f"{' and '.join(_name(t) for t in weak_types)}, which barely hurt {kind.title()}s: "
                                 f"{why_weak(cfg, towers, wave, kind, weak_types)}. The same gold in {alt_label} would "
-                                f"have made your build {alt_s / max(have, 1e-9):.1f}x as strong against them."))
+                                f"have made your build {alt_k / max(have, 1e-9):.1f}x as strong against them."))
         for use in slow_uses(cfg, game_map, exp, towers):  # owner: how well the slowed time is used (tower/dps.py)
             if use["used_share"] < 0.6:
                 reasons.append(("slow_waste", 0.45,
@@ -321,7 +314,7 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
                 reasons.append(("weak_vs", 0.4, f"Wave {n}: your build was weakest against {weakest}s."))
         reasons.sort(key=lambda r: -r[1])
         waves_out.append({"level": n, "lost": lost, "leaks": end.get("leaks", {}), "strength": round(s0, 3),
-                          "needed": needed(exp, n), "predicted_lost": model,
+                          "predicted_lost": model,
                           "reasons": [{"kind": k, "lives": round(g, 1), "text": t} for k, g, t in reasons]})
     return {"session": play.get("session"), "waves": waves_out}
 
@@ -402,7 +395,7 @@ def wrong_tool(exp, cfg, game_map, towers, wave):
     if not spent or weak_gold < 0.3 * spent:
         return None
     keep = [x for x in towers if (x[0], x[1]) not in weak]
-    best = (0.0, "")
+    best = ({"min": 0.0}, "")
     for t in st.DAMAGE:
         if ratio(t, 1) < 1.0:
             continue
@@ -412,8 +405,8 @@ def wrong_tool(exp, cfg, game_map, towers, wave):
         if not lv:
             continue
         trial = [x for x in keep if x is not own] + [(t, lv, own[2], own[3]) if own else (t, lv, None, None)]
-        s_ = strength(exp, cfg, game_map, trial, wave)["min"]
-        if s_ > best[0]:
+        s_ = strength(exp, cfg, game_map, trial, wave)
+        if s_["min"] > best[0]["min"]:
             best = (s_, f"your {_name(t)} (level {lv})" if own else f"a {_name(t)} (level {lv})")
     if not best[1]:
         return None
@@ -451,7 +444,7 @@ def lessons(result: dict, top: int = 3) -> list[str]:
 
 
 def for_game(game, session_id: str = "") -> list[str]:
-    """Lessons for a finished sim.Game, or [] when there's no expertise for its tuning (the screen then falls back)."""
+    """Lessons for a finished sim.Game ([] when there's nothing to say: the screen then falls back)."""
     exp = _cached_load(game.cfg, game.map)
     if not exp:
         return []

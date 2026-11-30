@@ -1,9 +1,10 @@
-"""Tune every level's monster health from the rules, then verify by simulation (owner, 2026-11-30).
+"""Tune every level's monster health from the rules, by math (owner, 2026-11-30).
 
     python -m tower.tools.tune_levels [last_level=59] [workers=8] [report.json]
 
 Owner's rules for the tuning:
-  - Tune each level from the expertise (tower/dps.py), with no simulation; simulate only to verify a tuned level.
+  - Tune each level from the rules (tower/dps.py): math, no simulation. The only simulated input is the tower
+    interaction factors (tools/damage_factors.py, 8 matches, keyed by towers + map, never by levels).
   - Each level must be winnable from what might have survived the previous one: the tree of builds still alive
     (their towers and lives) plus the gold earned since.
   - Simulations try different tower combinations, never different placements: towers sit on the best spots
@@ -23,20 +24,17 @@ How:
     that the share of all styles that clear the level cleanly (under half a life lost) follows alive_target(n),
     ending near 10% at the last level, while every damage tower keeps a main-tower style that clears it cleanly.
     Lives carry over: styles that leak die a few levels later.
-  VERIFY: then simulate a sample of the surviving builds on that level, perfectly placed, and compare lives lost.
-    Long waves are cut to at most VERIFY_MONSTERS monsters (same mix and spacing). If the model is off on a level, the
-    model's damage is corrected by the factor that matches the sims, the level is re-tuned and verified once more.
+  LEVEL 1: every style opens with the same level-1 Machine Gun, and real players don't place perfectly: level 1 is
+    capped so that one Machine Gun on a typical spot (better than 75% of spots) handles OPENER_MARGIN x its health.
 Writes tower/data/curve.json "tuned" (per level, per monster: health) and the levels in game.json (make_levels).
 """
 from __future__ import annotations
 
-import copy
 import json
 import math
 import sys
 import time
 from functools import lru_cache
-from multiprocessing import Pool
 
 from .. import coach, dps, sim, tuning
 from . import damage_factors, make_levels, spot_ratings, strategies as st
@@ -48,9 +46,10 @@ COUNT_CAP = 80  # monsters modelled per wave; longer waves scale linearly (a ste
 MIN_GAP = 9.0  # towers stand at least this far apart
 WIN_SHARE = 0.10  # share of styles that should survive the last level
 SHAPE = 1.3  # >1: gentle early levels (99% clear level 1, 80% level 10, 38% level 30)
-VERIFY_SAMPLE = 16
-VERIFY_MONSTERS = 240
+OPENER_SPOT = 0.25  # level 1: a Machine Gun on the spot at this rank (top quarter) must clear it...
+OPENER_MARGIN = 1.5  # ...with this much health to spare
 RATIOS = (0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 2.8, 4.0)
+RATIO_REACH = 2  # steps either side of the last ratio searched (5 x 5 combos, not 9 x 9)
 BRUTE_GRID = tuple(2.0 ** k for k in range(-10, 11))  # x the base Brute health
 BRUTE_LOG = tuple(range(-10, 11))
 MAX_LEVEL = 40  # the game has no cap; this only bounds the tables (upgrades beat new towers, so styles upgrade)
@@ -198,7 +197,7 @@ class Model:
                         slow[i] = min(slow.get(i, 1.0), f)
                 if t == "oil":
                     oil |= set(idx)
-        return slow, oil
+        return slow, oil, {}  # the dict caches each tower's average slow and oil (they only depend on the tower)
 
     def group_damage(self, towers, wave, gi, hp, slow_oil=None) -> float:
         """Expected damage of `towers` to group gi of `wave` at health hp (only Brute damage depends on hp:
@@ -206,22 +205,26 @@ class Model:
         groups = wave["monsters"]
         total = sum(g["count"] for g in groups)
         n_model = min(total, COUNT_CAP)
-        slow, oil = slow_oil if slow_oil is not None else self.tower_slow(towers)
+        slow, oil, *rest = slow_oil if slow_oil is not None else self.tower_slow(towers)
+        per_tower = rest[0] if rest else {}
         g = groups[gi]
         slow_type = next((t for t, *_ in towers if t in SLOW_TYPES), None)
         have = 0.0
         for t, lv, x, z in towers:
             if t not in DAMAGE:
                 continue
-            _, idx = self.places.spans(t, lv, x, z)
-            if not idx:
+            if (t, lv, x, z) not in per_tower:
+                _, idx = self.places.spans(t, lv, x, z)
+                per_tower[(t, lv, x, z)] = None if not idx else (
+                    sum(slow.get(i, 1.0) for i in idx) / len(idx) if slow else 1.0,
+                    t == "flamethrower" and bool(oil & set(idx)))
+            if per_tower[(t, lv, x, z)] is None:
                 continue
-            f = sum(slow.get(i, 1.0) for i in idx) / len(idx) if slow else 1.0
-            oiled = t == "flamethrower" and bool(oil & set(idx))
+            f, oiled = per_tower[(t, lv, x, z)]
             # the stream interleaves the groups: this group gets its share of the tower's time
             hp_key = hp if g["monster"] == "brute" else 1e12
             d = self._damage(t, lv, x, z, g["monster"], n_model, float(f"{hp_key:.3g}"),
-                             wave.get("spawnInterval", 0.5), round(f, 3), oiled)
+                             dps.group_interval(wave, g), round(f, 3), oiled)
             if self.factors:
                 d *= damage_factors.factor(self.factors, t, slow_type, g["monster"], lv)
             have += d * total / n_model * g["count"] / total
@@ -253,6 +256,7 @@ class Profile:
 
     def __init__(self, model, towers, wave, base):
         self.model, self.wave, self.base = model, wave, base
+        self._alone_cache: dict = {}
         so = model.tower_slow(towers)
         self.have = []
         for gi, g in enumerate(wave["monsters"]):
@@ -278,17 +282,52 @@ class Profile:
         health = {gi: self.base[gi] * mult[gi] for gi in mult}
         return settle(self.model.cfg, self.wave, self.haves(mult), health, lives, correction)
 
-    def threshold(self, ratios, correction, lose: float) -> float:
-        """Largest health multiplier at which this style loses less than `lose` lives (0.5 = clean)."""
-        lo, hi = -14.0, 14.0
-        if self.outcome(math.exp(lo), ratios, 1e9, correction)["lost"] >= lose:
-            return 0.0
-        for _ in range(40):
-            mid = (lo + hi) / 2
-            if self.outcome(math.exp(mid), ratios, 1e9, correction)["lost"] < lose:
-                lo = mid
+    def _alone(self, gi: int, correction: float, lose: float) -> float:
+        """Health multiplier at which group gi on its own loses `lose` lives (cached: it doesn't depend on ratios).
+        Grunts/Runners: closed form; Brutes (damage depends on their health through armor): one bisection."""
+        key = (gi, correction, lose)
+        if key not in self._alone_cache:
+            g = self.wave["monsters"][gi]
+            c, lives = g["count"], self.model.cfg["monsters"][g["monster"]].get("lives", 1)
+            have = self.have[gi]
+            if lose >= c * lives:
+                m = math.inf
+            elif not isinstance(have, list):
+                m = have * correction / (c * self.base[gi] * (1 - lose / (c * lives)))
             else:
-                hi = mid
+                def lost(mult):
+                    s_ = min(1.0, self.haves({gi: mult} | {k: 1.0 for k in range(len(self.have)) if k != gi})[gi]
+                             * correction / (c * self.base[gi] * mult))
+                    return c * (1 - s_) * lives
+                lo, hi = -14.0, 14.0
+                if lost(math.exp(lo)) >= lose:
+                    m = 0.0
+                else:
+                    for _ in range(26):
+                        mid = (lo + hi) / 2
+                        lo, hi = (mid, hi) if lost(math.exp(mid)) < lose else (lo, mid)
+                    m = math.exp(lo)
+            self._alone_cache[key] = m
+        return self._alone_cache[key]
+
+    def threshold(self, ratios, correction, lose: float) -> float:
+        """Largest health multiplier at which this style loses less than `lose` lives (0.5 = clean).
+        The group it handles worst decides (min over groups of where each alone loses `lose`); when several groups
+        leak together, a short bisection below that."""
+        groups = self.wave["monsters"]
+        cand = min(self._alone(gi, correction, lose) / ratios.get(g["monster"], 1.0) for gi, g in enumerate(groups))
+        if cand <= math.exp(-14.0):
+            return 0.0
+        if math.isinf(cand):
+            cand = math.exp(14.0)
+        if self.outcome(cand * (1 - 1e-9), ratios, 1e9, correction)["lost"] < lose:
+            return cand
+        lo, hi = math.log(cand) - 4.0, math.log(cand)
+        if self.outcome(math.exp(lo), ratios, 1e9, correction)["lost"] >= lose:
+            lo = -14.0
+        for _ in range(22):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if self.outcome(math.exp(mid), ratios, 1e9, correction)["lost"] < lose else (lo, mid)
         return math.exp(lo)
 
 
@@ -337,8 +376,10 @@ def tune_level(model, pop, wave, n, last, cfg, profiles=None, prev=None):
         profiles = [Profile(model, m["towers"], wave, base) if m["alive"] else None for m in pop]
     kinds = sorted({g["monster"] for g in wave["monsters"]} - {"grunt"}) if len(wave["monsters"]) > 1 else []
     grids = [{}]
-    for k in kinds:
-        grids = [dict(r, **{k: v}) for r in grids for v in RATIOS]
+    for k in kinds:  # ratios stay steady: only look within RATIO_REACH steps of the last mixed level's ratio
+        near = min(range(len(RATIOS)), key=lambda i: abs(math.log(RATIOS[i] / prev["ratios"].get(k, 1.0))))
+        options = RATIOS[max(0, near - RATIO_REACH):near + RATIO_REACH + 1]
+        grids = [dict(r, **{k: v}) for r in grids for v in options]
     N = len(pop)
     best = None
     for ratios in grids:
@@ -367,66 +408,15 @@ def tune_level(model, pop, wave, n, last, cfg, profiles=None, prev=None):
     return sc, math.log(h) if h > 0 else -30.0, ratios, share, outs
 
 
-# ------------------------------------------------------------------------------------------------ verification
-def _verify_one(args):
-    cfg, game_map, wave, health, towers, lives = args
-    cfg = copy.deepcopy(cfg)
-    wave = copy.deepcopy(wave)
-    total = sum(g["count"] for g in wave["monsters"])
-    cut = min(1.0, VERIFY_MONSTERS / total)
-    for i, g in enumerate(wave["monsters"]):
-        g["count"] = max(1, round(g["count"] * cut))
-        g["mods"]["health"] = health[i] / cfg["monsters"][g["monster"]]["health"]
-    wave["level"] = 1
-    cfg["levels"] = [wave] + cfg["levels"][1:]
-    g = sim.Game(copy.deepcopy(game_map), cfg, player_name="verify")
-    g.gold, g.lives = 10 ** 9, 10 ** 6
-    for t, lv, x, z in towers:
-        tw = g._build(t, x, z)
-        if tw is None:
-            continue
-        for _ in range(lv - 1):
-            g.upgrade(tw.id)
-    g.countdown = 0.05
-    start = g.lives
-    while g.level == 1 and g.phase != "over":
-        g.step(0.05)
-    lost = start - g.lives
-    return lost / cut, cut
+def opener_cap(model, places, wave, ratios) -> float:
+    """Largest health multiplier at which one level-1 Machine Gun on a typical spot clears the wave with
+    OPENER_MARGIN to spare."""
+    ranked = places.ranked["machine_gun"]
+    x, z = ranked[int(OPENER_SPOT * (len(ranked) - 1))]
+    prof = Profile(model, [("machine_gun", 1, x, z)], wave, base_health(model.cfg, wave))
+    return prof.threshold(ratios, model.correction, 0.5) / OPENER_MARGIN
 
 
-def verify(pool, cfg, game_map, model, pop, wave, health, outs):
-    alive = [(m, o) for m, o in zip(pop, outs) if o]
-    alive.sort(key=lambda mo: mo[1]["lost"] - mo[0]["lives"])  # from safest to most dead
-    k = max(1, len(alive) // VERIFY_SAMPLE)
-    sample = alive[::k][:VERIFY_SAMPLE]
-    jobs = [(cfg, game_map, wave, health, m["towers"], m["lives"]) for m, _ in sample]
-    res = pool.map(_verify_one, jobs)
-    rows = []
-    for (m, o), (lost, cut) in zip(sample, res):
-        rows.append({"style": m["style"]["name"], "lives": m["lives"], "model_lost": round(o["lost"], 1),
-                     "sim_lost": round(lost, 1), "model_survives": o["survived"], "sim_survives": lost < m["lives"]})
-    agree = sum(r["model_survives"] == r["sim_survives"] for r in rows) / len(rows)
-    return agree, rows
-
-
-def correction_from(rows, model, pop, wave, health, outs):
-    """Damage factor that makes the model's survive/die calls match the sims best (bounded)."""
-    best, best_ok = model.correction, -1
-    names = {r["style"]: r for r in rows}
-    sample = [(m, names[m["style"]["name"]]) for m in pop if m["alive"] and m["style"]["name"] in names]
-    base = model.correction
-    for f in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.4, 1.6, 2.0):
-        model.correction = base * f
-        ok = sum(model.outcome(m["towers"], wave, health, m["lives"])["survived"] == r["sim_survives"]
-                 for m, r in sample)
-        if ok > best_ok or (ok == best_ok and abs(math.log(f)) < abs(math.log(best / base))):
-            best, best_ok = base * f, ok
-    model.correction = base
-    return best
-
-
-# ------------------------------------------------------------------------------------------------ main
 def run(last: int = 59, workers: int = 8) -> dict:
     cfg, game_map = sim.load_config(), sim.load_map()
     damage_factors.ensure(workers)
@@ -440,69 +430,68 @@ def run(last: int = 59, workers: int = 8) -> dict:
     tuned, report = {}, []
     prev = {"ratios": {}, "hp": {}, "size": None}
     last_total = 0.0
-    with Pool(workers) as pool:
-        for n in range(1, last + 1):
-            t0 = time.time()
-            wave = waves[n - 1]
-            for m in pop:
-                if m["alive"]:
-                    m["gold"] = spend(cfg, m["style"], m["levels"], m["gold"])
-                    m["towers"] = build(m["style"], m["levels"], places)
-            t1 = time.time()
-            profiles = [Profile(model, m["towers"], wave, base_health(cfg, wave)) if m["alive"] else None
-                        for m in pop]
-            tune_s = time.time() - t1
-            for attempt in range(2):
-                t1 = time.time()
-                sc, h, ratios, share, outs = tune_level(model, pop, wave, n, last, cfg, profiles, prev)
-                tune_s += time.time() - t1
-                if "title" not in wave and n < last:  # leave room: the next level must be MIN_GROWTH harder and
-                    # still leave its target share alive (on level 1 every style is the same Machine Gun: a cliff)
-                    th = [p.threshold(ratios, model.correction, 0.5) if p else 0.0 for p in profiles]
-                    cap = _kth(th, math.ceil(alive_target(n + 1, last) * len(pop))) / MIN_GROWTH
-                    if 0 < cap < math.exp(h):
-                        h = math.log(cap)
-                        outs = [p.outcome(cap, ratios, m["lives"], model.correction) if p else None
-                                for p, m in zip(profiles, pop)]
-                        share = sum(1 for o in outs if o and o["clean"]) / len(pop)
-                if "title" not in wave and last_total:  # owner's rule: every normal level is harder than the last
-                    total = sum(g["count"] * hp for g, hp in zip(wave["monsters"],
-                                                                 scaled(cfg, wave, math.exp(h), ratios).values()))
-                    if total < MIN_GROWTH * last_total:
-                        h += math.log(MIN_GROWTH * last_total / total)
-                        outs = [p.outcome(math.exp(h), ratios, m["lives"], model.correction) if p else None
-                                for p, m in zip(profiles, pop)]
-                        share = sum(1 for o in outs if o and o["clean"]) / len(pop)
-                health = scaled(cfg, wave, math.exp(h), ratios)
-                agree, rows = verify(pool, cfg, game_map, model, pop, wave, health, outs)
-                if agree >= 0.75 or attempt:
-                    break
-                model.correction = correction_from(rows, model, pop, wave, health, outs)
-            for m, o in zip(pop, outs):
-                if o:
-                    m["lives"] -= math.ceil(o["lost"] - 1e-9) if not o["survived"] else round(o["lost"])
-                    m["gold"] += o["gold"]
-                    m["alive"] = o["survived"] and m["lives"] > 0
-            if "title" not in wave:  # a normal level: remember its ratios and health for the next ones
-                last_total = sum(g["count"] * health[i] for i, g in enumerate(wave["monsters"]))
-                size = wave["monsters"][0]["count"]
-                if prev.get("size") != size:
-                    prev = {"ratios": prev["ratios"], "hp": {}, "size": size}
-                if ratios:
-                    prev["ratios"] = ratios
-                prev["hp"] = {g["monster"]: health[i] for i, g in enumerate(wave["monsters"])}
-            per_type = {t: sum(1 for m in pop if m["alive"] and t in mains(m["style"])) for t in DAMAGE}
-            tuned[str(n)] = {g["monster"]: round(health[i] / cfg["monsters"][g["monster"]]["health"], 4)
-                             for i, g in enumerate(wave["monsters"])}
-            row = {"level": n, "alive": round(share, 3), "target": round(alive_target(n, last), 3),
-                   "health_x": round(math.exp(h), 4), "ratios": ratios, "verify_agree": round(agree, 2),
-                   "correction": round(model.correction, 3), "alive_main": per_type, "seconds": round(time.time() - t0),
-                   "tune_seconds": round(tune_s, 1),
-                   "verify": rows}
-            report.append(row)
-            print(json.dumps({k: v for k, v in row.items() if k != "verify"}), flush=True)
-            curve["tuned"] = tuned
-            make_levels.CURVE.write_text(json.dumps(curve, indent=1) + "\n")
+    for n in range(1, last + 1):
+        t0 = time.time()
+        wave = waves[n - 1]
+        for m in pop:
+            if m["alive"]:
+                m["gold"] = spend(cfg, m["style"], m["levels"], m["gold"])
+                m["towers"] = build(m["style"], m["levels"], places)
+        t1 = time.time()
+        profiles = [Profile(model, m["towers"], wave, base_health(cfg, wave)) if m["alive"] else None
+                    for m in pop]
+        tune_s = time.time() - t1
+        t1 = time.time()
+        sc, h, ratios, share, outs = tune_level(model, pop, wave, n, last, cfg, profiles, prev)
+        tune_s += time.time() - t1
+        if "title" not in wave and n < last:  # leave room: the next level must be MIN_GROWTH harder and
+            # still leave its target share alive (on level 1 every style is the same Machine Gun: a cliff)
+            th = [p.threshold(ratios, model.correction, 0.5) if p else 0.0 for p in profiles]
+            cap = _kth(th, math.ceil(alive_target(n + 1, last) * len(pop))) / MIN_GROWTH
+            if 0 < cap < math.exp(h):
+                h = math.log(cap)
+                outs = [p.outcome(cap, ratios, m["lives"], model.correction) if p else None
+                        for p, m in zip(profiles, pop)]
+                share = sum(1 for o in outs if o and o["clean"]) / len(pop)
+        if "title" not in wave and last_total:  # owner's rule: every normal level is harder than the last
+            total = sum(g["count"] * hp for g, hp in zip(wave["monsters"],
+                                                         scaled(cfg, wave, math.exp(h), ratios).values()))
+            if total < MIN_GROWTH * last_total:
+                h += math.log(MIN_GROWTH * last_total / total)
+                outs = [p.outcome(math.exp(h), ratios, m["lives"], model.correction) if p else None
+                        for p, m in zip(profiles, pop)]
+                share = sum(1 for o in outs if o and o["clean"]) / len(pop)
+        if n == 1:  # first tower, real placement: room to spare (owner's level-1 leak, 2026-11-30)
+            cap = opener_cap(model, places, wave, ratios)
+            if cap < math.exp(h):
+                h = math.log(cap)
+                outs = [p.outcome(cap, ratios, m["lives"], model.correction) if p else None
+                        for p, m in zip(profiles, pop)]
+                share = sum(1 for o in outs if o and o["clean"]) / len(pop)
+        health = scaled(cfg, wave, math.exp(h), ratios)
+        for m, o in zip(pop, outs):
+            if o:
+                m["lives"] -= math.ceil(o["lost"] - 1e-9) if not o["survived"] else round(o["lost"])
+                m["gold"] += o["gold"]
+                m["alive"] = o["survived"] and m["lives"] > 0
+        if "title" not in wave:  # a normal level: remember its ratios and health for the next ones
+            last_total = sum(g["count"] * health[i] for i, g in enumerate(wave["monsters"]))
+            size = wave["monsters"][0]["count"]
+            if prev.get("size") != size:
+                prev = {"ratios": prev["ratios"], "hp": {}, "size": size}
+            if ratios:
+                prev["ratios"] = ratios
+            prev["hp"] = {g["monster"]: health[i] for i, g in enumerate(wave["monsters"])}
+        per_type = {t: sum(1 for m in pop if m["alive"] and t in mains(m["style"])) for t in DAMAGE}
+        tuned[str(n)] = {g["monster"]: round(health[i] / cfg["monsters"][g["monster"]]["health"], 4)
+                         for i, g in enumerate(wave["monsters"])}
+        row = {"level": n, "alive": round(share, 3), "target": round(alive_target(n, last), 3),
+               "health_x": round(math.exp(h), 4), "ratios": ratios, "alive_main": per_type,
+               "tune_seconds": round(tune_s, 1)}
+        report.append(row)
+        print(json.dumps(row), flush=True)
+        curve["tuned"] = tuned
+        make_levels.CURVE.write_text(json.dumps(curve, indent=1) + "\n")
     winners = [m["style"]["name"] for m in pop if m["alive"]]
     final = {"winners": winners, "share": len(winners) / len(pop),
              "by_main": {t: [sum(1 for m in pop if m["alive"] and t in mains(m["style"])),

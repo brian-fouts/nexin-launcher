@@ -1,5 +1,6 @@
 """Level tuner (tower/tools/tune_levels.py) and the tuned health in make_levels."""
 import json
+import math
 
 import pytest
 
@@ -166,3 +167,52 @@ def test_brute_damage_is_potential_not_capped_at_their_health():
     towers = T.build(style, levels, places)
     hp = 50.0
     assert model.group_damage(towers, wave, 0, hp) > 10 * 2 * hp
+
+
+def test_level_one_leaves_room_for_a_first_machine_gun_on_a_typical_spot():
+    """Owner's level-1 leak (2026-11-30): a lone level-1 Machine Gun, not perfectly placed, must clear level 1."""
+    cfg, game_map = sim.load_config(), sim.load_map()
+    places = T.Places(cfg, game_map)
+    model = T.Model(cfg, game_map, places)
+    wave = cfg["levels"][0]
+    ranked = places.ranked["machine_gun"]
+    x, z = ranked[int(T.OPENER_SPOT * (len(ranked) - 1))]
+    health = {gi: cfg["monsters"][g["monster"]]["health"] * g["mods"]["health"] * T.OPENER_MARGIN
+              for gi, g in enumerate(wave["monsters"])}
+    assert model.outcome([("machine_gun", 1, x, z)], wave, health, 20)["lost"] < 0.5
+
+
+def test_a_profiles_threshold_matches_a_plain_search():
+    from tower.tools import make_levels as ml
+    cfg, game_map = sim.load_config(), sim.load_map()
+    places = T.Places(cfg, game_map)
+    model = T.Model(cfg, game_map, places)
+    wave = ml.levels(ml.load_curve())[22]  # grunts, runners and Brutes
+    style = {"name": "x", "parts": [("cannon", 0.5), ("plague", 0.5)], "slow": "slime"}
+    levels = {}
+    T.spend(cfg, style, levels, 200000)
+    prof = T.Profile(model, T.build(style, levels, places), wave, T.base_health(cfg, wave))
+    for ratios in ({}, {"runner": 0.5, "brute": 2.0}):
+        lo, hi = -14.0, 14.0
+        for _ in range(50):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if prof.outcome(math.exp(mid), ratios, 1e9, 1.0)["lost"] < 0.5 else (lo, mid)
+        assert prof.threshold(ratios, 1.0, 0.5) == pytest.approx(math.exp(lo), rel=1e-4)
+
+
+def test_damage_factors_come_from_fewer_than_ten_matches():
+    """Owner: interactions are worth simulating, from fewer than 10 matches."""
+    from tower.tools import damage_factors as D
+    assert len(D.SLOWS) * len(D.LEVELS) < 10
+    data = json.loads(D.FILE.read_text())
+    assert data["matches"] < 10
+
+
+def test_owner_spacing_spreads_a_group_out():
+    curve = dict(make_levels.load_curve(), spacing={"30": {"brute": 5.0}})
+    out = make_levels.levels(curve)[29]
+    brute = next(m for m in out["monsters"] if m["monster"] == "brute")
+    assert brute["offsets"] == [5.0 * i for i in range(brute["count"])]
+    from tower import dps
+    assert dps.group_interval(out, brute) == 5.0
+    assert dps.group_interval(out, {"monster": "grunt", "count": 3}) == out["spawnInterval"]

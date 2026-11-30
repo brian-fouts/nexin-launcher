@@ -85,7 +85,7 @@ async def run_session(sid: str) -> None:
                 text = json.dumps(game.snapshot(_spectators(session)), separators=(",", ":"))
                 await layer.group_send(_group(sid), {"type": "snap.text", "text": text})
             if over:
-                try:  # game-over advice from the learned expertise (tower/coach.py): ~0.1 s, off the loop
+                try:  # game-over advice from the rules (tower/coach.py): ~0.1 s, off the loop
                     game.coach = await _offthread(coach.for_game, game, sid)
                 except Exception:  # noqa: BLE001 - the canned tips on the screen still work
                     log.exception("coach failed for %s", sid)

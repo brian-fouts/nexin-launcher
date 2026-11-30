@@ -68,3 +68,18 @@ def test_a_slow_under_the_damage_towers_is_used_one_far_away_is_wasted():
     away = dps.slow_use(CFG, ("ice", 1, [(100, 140)]), [("laser", 3, [(600, 700)])])
     assert under["used_share"] == 1.0 and under["extra_damage_per_monster"] > 0
     assert away["used_share"] == 0.0 and away["extra_damage_per_monster"] == 0
+
+
+def test_stream_lookup_matches_a_scan_over_every_monster():
+    """The poison model finds monsters in range by arithmetic (consecutive runs of the stream), not by a scan."""
+    import random
+    r = random.Random(3)
+    for _ in range(300):
+        speed, interval, count = r.uniform(5, 120), r.choice([0.1, 0.5, 1.5]), r.randint(1, 60)
+        spans = sorted((a, a + r.uniform(5, 200)) for a in (r.uniform(0, 1500) for _ in range(r.randint(1, 3))))
+        t = r.uniform(0, 80)
+        ok = lambda i: i % 3 != 1
+        scan = [i for i in range(count) if speed * (t - i * interval) >= 0
+                and any(a <= speed * (t - i * interval) <= b for a, b in spans) and ok(i)]
+        assert dps._stream_in_spans(t, speed, interval, count, spans, ok, 10 ** 6) == scan
+        assert dps._stream_in_spans(t, speed, interval, count, spans, ok, 2) == scan[:2]

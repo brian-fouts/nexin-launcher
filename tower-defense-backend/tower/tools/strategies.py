@@ -514,8 +514,8 @@ if __name__ == "__main__":
     mode = args.pop(0) if args and args[0] in PASSES else None
     upto = int(args[0]) if args else 25
     workers = int(args[1]) if len(args) > 1 else 8
-    from . import spot_ratings  # placement ratings for this tower config (computed once, ~4 min on 8 workers)
-    spot_ratings.ensure(workers)
+    from . import spot_ratings  # placement ratings for this tower config (by formula, ~30 s)
+    spot_ratings.ensure()
     curve, report = calibrate(upto, workers, mode=mode)
     ml.CURVE.write_text(json.dumps(curve, indent=1) + "\n")
     ml.write(curve)
@@ -524,6 +524,4 @@ if __name__ == "__main__":
     sig = tuning.record_current({"pass": mode or "full", "levels": upto,
                                  "report": "docs/tower-defense-strategies.md"})
     print(f"tuning signature {sig}")
-    from . import expertise  # the game-over coach's expertise for this tuning (tower/coach.py), ~3 min
-    expertise.learn(workers)
     print(json.dumps({k: curve[k] for k in ("pass", "growth", "boss", "mixHealth")}))

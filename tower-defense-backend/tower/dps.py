@@ -214,6 +214,27 @@ def _in_spans(x: float, spans: list) -> bool:
     return any(a <= x <= b for a, b in spans)
 
 
+def _stream_in_spans(t: float, speed: float, interval: float, count: int, spans: list, ok, limit: int) -> list:
+    """Monsters of the stream (monster i at road distance speed x (t - i x interval)) inside any span at time t,
+    furthest along first, keeping those ok(i) is true for, at most `limit`. Each span holds a consecutive run of
+    the stream, so this is arithmetic per span, not a scan over every monster."""
+    found = set()
+    for a, b in spans:
+        lo = max(0, math.ceil((t - b / speed) / interval - 1e-9))
+        hi = min(count - 1, math.floor((t - max(a, 0.0) / speed) / interval + 1e-9))
+        for i in range(lo, hi + 1):
+            x = speed * (t - i * interval)
+            if x >= 0 and a <= x <= b:
+                found.add(i)
+    out = []
+    for i in sorted(found):
+        if ok(i):
+            out.append(i)
+            if len(out) >= limit:
+                break
+    return out
+
+
 def poison_timeline(spans: list, speed: float, count: int, interval: float, reload_s: float, weapons: int,
                     dot: float, seconds: float, hp: float, travel: float = 0.0, road_end: float | None = None) -> dict:
     """Plague/Slime against a stream, worked out shot by shot (owner: fix the poison formulas). Monster i is at road
@@ -235,8 +256,7 @@ def poison_timeline(spans: list, speed: float, count: int, interval: float, relo
 
     while t <= first_out and guard < 50000:
         guard += 1
-        targets = [i for i in range(count) if speed * (t - i * interval) >= 0
-                   and _in_spans(speed * (t - i * interval), spans) and alive(i, t)]
+        targets = _stream_in_spans(t, speed, interval, count, spans, lambda i: alive(i, t), weapons)
         if not targets:  # idle until the next monster walks in (the tower is loaded by then)
             later = [e for e in entries if e > t + 1e-9]
             if not later:
@@ -262,6 +282,14 @@ def poison_timeline(spans: list, speed: float, count: int, interval: float, relo
 
 
 SELF_SLOW = {"ice": "chillFactor", "slime": "slowFactor"}
+
+
+def group_interval(wave: dict, group: dict) -> float:
+    """Seconds between the monsters of one group: its own spacing when it has spawn offsets, else the wave's."""
+    offs = group.get("offsets")
+    if offs and len(offs) > 1:
+        return (max(offs) - min(offs)) / (len(offs) - 1)
+    return float(wave.get("spawnInterval", 0.5))
 
 
 def wave_damage(cfg: dict, ttype: str, level: int, monster: str, count: int, hp: float, spans: list,

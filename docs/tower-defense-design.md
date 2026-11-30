@@ -421,3 +421,27 @@ down tick by tick). Purpose: waves where monsters shouldn't come together, e.g. 
   value (float rounding of the countdown).
 - The dps formulas, the level tuner and the coach still model a wave as an even stream at `spawnInterval`: when a level
   gets its own offsets, those models need to learn the spread before that level is retuned.
+
+## Math-only tuning (owner, 2026-11-30)
+
+Owner: tuning and coaching come from math; simulate only tower interactions, from fewer than 10 matches; never more
+than 1 minute of simulation without asking. A retune pass must take minutes, not an hour.
+
+- **Interaction factors** (tools/damage_factors.py): 8 matches (no slow / Ice / Slime / Oil x tower levels 4 and 20).
+  All 7 damage towers on the road at once, each with its slow; unkillable Grunts, then Runners, then Swarmlings (spawn
+  offsets keep the types apart). factor = sim damage / formula damage per (tower, slow, monster, level). ~10 s.
+  Solo towers come out within ~10% of the formulas; interactions are large (Rocket + Ice ~4.6x on Grunts,
+  Flamethrower + Oil 2.5-5x, Tesla + Slime ~0.55x).
+- **Spot ratings** (tools/spot_ratings.py): the dps formula per spot (no simulation), ~30 s when towers/map/rules change.
+  The formula's best spots reach 87-100% of the old simulated best.
+- **Coach**: lives lost by arithmetic (coach.lives_lost, as tune_levels.settle) with the interaction factors; nothing
+  is learned per level (tools/expertise.py and expertise.json removed).
+- **Tuner**: no verification simulations. Level 1 is capped so a level-1 Machine Gun on a typical spot (top quarter)
+  clears it with 1.5x health to spare (a lone Machine Gun leaked on the old level 1). Ratio search stays within two
+  steps of the last level's ratios; breaking points per style are solved per monster group (closed form for Grunts and
+  Runners, one search for Brutes); the poison model finds monsters in range by arithmetic. A pass: ~1 min
+  (`python -m tower.tools.tune_levels 59` then `python -m tower.tools.make_levels`).
+- **Spacing** (curve.json "spacing": {level: {monster: seconds}}): level 30's Brutes come 5 s apart; the formulas use
+  each group's own spacing (dps.group_interval).
+- Result: 10% of styles win; winning mains MG 1, Laser 2, Flamethrower 15, Cannon 2, Rocket 8, Plague 6, Tesla 2 of 52.
+  Oil is in 31 of 42 winners: Oil + fire looks too strong in the game itself (owner to decide).

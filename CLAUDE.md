@@ -518,3 +518,7 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 - 2026-11-30: Tower Defense spawn offsets (docs/tower-defense-design.md "Spawn offsets"): each monster spawns at an offset
   from the wave start; groups may set their own `offsets` (e.g. spread-out bosses). No timing changed (same ticks on
   every level). Expertise curve now learned for every level 1-59 (cut waves, full-budget builds; ~21 min).
+- 2026-11-30: **Tower Defense tuning is math-only** (docs/tower-defense-design.md "Math-only tuning"). Owner rules: no
+  simulation except tower interactions (< 10 matches); never > 1 min of simulation without asking; a retune pass takes
+  minutes. Pass: `python -m tower.tools.tune_levels 59` (~1 min) + `python -m tower.tools.make_levels` (writes game.json;
+  the tuner only writes curve.json). Expertise relearn removed. Level 1 fixed (a lone Machine Gun leaked).

@@ -151,8 +151,18 @@ def tuned(n: int, curve: dict, out: dict) -> dict:
     return out
 
 
+def spaced(n: int, curve: dict, out: dict) -> dict:
+    """Owner's spacing (curve.json "spacing": {level: {monster: seconds}}): that monster's group spawns that many
+    seconds apart from the wave start (spawn offsets) instead of on the shared schedule."""
+    for m in out["monsters"]:
+        gap = curve.get("spacing", {}).get(str(n), {}).get(m["monster"])
+        if gap is not None:
+            m["offsets"] = [round(i * gap, 3) for i in range(m["count"])]
+    return out
+
+
 def levels(curve: dict) -> list:
-    return [tuned(n, curve, level(n, curve)) for n in range(1, LEVELS + 1)]
+    return [spaced(n, curve, tuned(n, curve, level(n, curve))) for n in range(1, LEVELS + 1)]
 
 
 def write(curve: dict) -> None:

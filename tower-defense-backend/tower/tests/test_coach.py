@@ -1,4 +1,4 @@
-"""Instant game-over advice from learned expertise (tower/coach.py, tower/tools/expertise.py)."""
+"""Instant game-over advice from the rules (tower/coach.py)."""
 import copy
 import time
 
@@ -9,12 +9,22 @@ MAP = sim.load_map()
 CFG = sim.load_config()
 
 
-def test_the_expertise_matches_the_live_tuning():
-    """After a tuning change run `python -m tower.tools.expertise` (about 3 minutes on 8 workers)."""
+def test_the_coach_needs_nothing_learned_per_level():
+    """Owner (2026-11-30): math, not simulation; a level change must not need a relearn. The only learned input is
+    the interaction factors, keyed by towers + map + rules code, not by the levels."""
     exp = coach.load(CFG, MAP)
-    assert exp, "tower/data/expertise.json is stale for this game.json/map.json"
-    assert exp.get("model") == "dps" and exp["curve"]["3"]
-    assert all(exp["curve"].get(str(n)) for n in range(1, len(CFG["levels"])))  # every level 1-59 has its own curve
+    assert exp["factors"], "run: python -m tower.tools.damage_factors (8 matches, ~15 s)"
+    harder = copy.deepcopy(CFG)
+    harder["levels"][0]["monsters"][0]["mods"]["health"] *= 3
+    assert coach.load(harder, MAP)["factors"] == exp["factors"]
+
+
+def test_lives_lost_is_what_the_damage_does_not_kill():
+    wave = {"monsters": [{"monster": "grunt", "count": 10, "mods": {}}, {"monster": "brute", "count": 1, "mods": {}}]}
+    lives_brute = CFG["monsters"]["brute"].get("lives", 1)
+    assert coach.lives_lost(CFG, wave, {"grunt": 0.7, "brute": 2.0, "min": 0.7}, 20) == 3
+    assert coach.lives_lost(CFG, wave, {"grunt": 1.5, "brute": 0.0, "min": 0.0}, 20) == lives_brute
+    assert coach.lives_lost(CFG, wave, {"grunt": 0.0, "brute": 0.0, "min": 0.0}, 4) == 4  # never more than you had
 
 
 def spread_play():
@@ -58,14 +68,6 @@ def test_lessons_rank_by_lives_over_the_game():
         {"reasons": [{"kind": "placement", "lives": 3, "text": "p2"}]}]}
     out = coach.lessons(result)
     assert out[0].startswith("p2") and out[1].startswith("f1")
-
-
-def test_no_expertise_means_no_coach_and_the_screen_falls_back(monkeypatch):
-    monkeypatch.setattr(coach, "load", lambda cfg, m: None)
-    coach._EXP.clear()
-    g = sim.Game(copy.deepcopy(MAP), copy.deepcopy(CFG))
-    assert coach.for_game(g) == []
-    coach._EXP.clear()
 
 
 def test_the_game_over_summary_carries_the_advice():
@@ -181,24 +183,3 @@ def test_the_tower_to_focus_on_is_never_called_the_wrong_tool():
         for f in (r["text"] for r in w["reasons"] if r["kind"] == "focus"):
             named = f.split("one ", 1)[1].split(" at level")[0]
             assert not any(f"was in {named}" in x for x in wrong)
-
-
-def test_expertise_builds_spend_late_budgets():
-    import random
-    from tower.tools import expertise as E
-    budget = E.expected_gold(50, CFG)
-    for seed in range(5):
-        b = E.spent_build(CFG, budget, random.Random(seed))
-        spent = sum(coach.cost(CFG, t, lv) for t, lv in b)
-        assert 0.5 * budget < spent <= budget
-
-
-def test_expertise_cuts_long_waves_and_keeps_the_mix():
-    from tower.tools import expertise as E
-    cfg = copy.deepcopy(CFG)
-    n = 50
-    before = [m["count"] for m in cfg["levels"][n - 1]["monsters"]]
-    kept = E.cut_wave(cfg, n)
-    after = [m["count"] for m in cfg["levels"][n - 1]["monsters"]]
-    assert sum(after) <= E.CUT_MONSTERS + len(after) and kept == sum(after) / sum(before)
-    assert all(a >= 1 for a in after) and len(after) == len(before)
