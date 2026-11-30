@@ -1,7 +1,7 @@
 // The 3D view: owns the renderer, camera, scene and every visual; the App feeds it snapshots and UI state.
 import { levelRange } from "../game/rules";
 import { Corpses } from "./corpses";
-import { FlameJets, type JetInput } from "./flame";
+import { FlameJets, PuddleFires, type BurningSlick, type JetInput } from "./flame";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -57,6 +57,7 @@ export class World {
   private corpseKinds = new Map<string, MonsterRenderer>();
   private corpses = new Corpses();
   private jets = new FlameJets();
+  private fires = new PuddleFires();
   private jetsFiring: JetInput[] = [];
   private bars = new HealthBars();
   private towers = new Map<number, { model: TowerModel; level: number; type: string; weaponAims?: number[] }>();
@@ -77,15 +78,12 @@ export class World {
   private width = 1;
   private height = 1;
   private target = new THREE.Vector3();
-  private pan = new THREE.Vector2();
-  private zoom = 1;
   private fitDist = 500;
   private shake = 0;
   private clock = new THREE.Clock();
   private elapsed = 0;
   private raf = 0;
   private input: () => FrameInput = () => ({ sample: null, localPlayer: null, moving: false, selection: null, ghost: null, buildSite: null });
-  private panInput: () => [number, number] = () => [0, 0];
   private stage = -1;
   private playerHeading = 0;
   private lastPlayer: [number, number] | null = null;
@@ -180,7 +178,7 @@ export class World {
       this.corpseKinds.set(kind, dead);
       scene.add(dead.group);
     }
-    scene.add(this.effects.group, this.bars.group, this.jets.group);
+    scene.add(this.effects.group, this.bars.group, this.jets.group, this.fires.mesh);
     if (withCharacter) {
       this.character = buildCharacter(cfg.character.color);
       this.character.root.scale.setScalar(2.4);
@@ -195,9 +193,8 @@ export class World {
     this.resize();
   }
 
-  start(input: () => FrameInput, pan: () => [number, number]) {
+  start(input: () => FrameInput) {
     this.input = input;
-    this.panInput = pan;
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
       this.frame();
@@ -285,18 +282,6 @@ export class World {
     }
     this.target.set(cx, 0, cz);
     return best;
-  }
-
-  /** Mouse-wheel zoom that keeps the ground point under the cursor in place. */
-  zoomBy(factor: number, clientX?: number, clientY?: number) {
-    const before = clientX !== undefined && clientY !== undefined ? this.groundAt(clientX, clientY) : null;
-    this.zoom = THREE.MathUtils.clamp(this.zoom * factor, 0.3, 1.8);
-    this.placeCamera(this.fitDist * this.zoom, this.target.x + this.pan.x, this.target.z + this.pan.y);
-    const after = before ? this.groundAt(clientX!, clientY!) : null;
-    if (before && after) {
-      this.pan.x = THREE.MathUtils.clamp(this.pan.x + before[0] - after[0], -170, 170);
-      this.pan.y = THREE.MathUtils.clamp(this.pan.y + before[1] - after[1], -170, 170);
-    }
   }
 
   /** Ground point under the cursor. */
@@ -538,16 +523,10 @@ export class World {
     this.elapsed += dt;
     const t = this.elapsed;
     const input = this.input();
-    const [px, pz] = this.panInput();
-    if (px || pz) {
-      const sp = 160 * this.zoom * realDt;
-      this.pan.x = THREE.MathUtils.clamp(this.pan.x + px * sp, -170, 170);
-      this.pan.y = THREE.MathUtils.clamp(this.pan.y + pz * sp, -170, 170);
-    }
     this.shake = Math.max(0, this.shake - dt * 2.5);
     const sx = (Math.random() - 0.5) * this.shake * 2.5;
     const sz = (Math.random() - 0.5) * this.shake * 2.5;
-    this.placeCamera(this.fitDist * this.zoom, this.target.x + this.pan.x + sx, this.target.z + this.pan.y + sz);
+    this.placeCamera(this.fitDist, this.target.x + sx, this.target.z + sz); // fixed: the whole map fits (owner: no zoom/pan)
 
     this.scenery.update(t);
     if (input.sample) this.drawState(input, dt, t);
@@ -721,22 +700,23 @@ export class World {
     // Projectiles, puddles, beams.
     this.effects.setProjectiles(blendRows<ProjectileRow>(a.projectiles, b.projectiles, alpha, 2, 3), dt);
     this.effects.setPuddles(b.puddles);
-    for (const [, x, z, r, , burning] of b.puddles) { // burning oil slicks: flames all over
+    const slicks: BurningSlick[] = [];
+    for (const [id, x, z, r, , burning] of b.puddles) { // burning oil slicks: tongues of flame all over, a few embers, smoke
       if (!burning) continue;
-      const n = Math.random() < dt * r * r * 0.25 ? Math.ceil(dt * r * r * 0.25) : 0;
-      for (let i = 0; i < Math.min(n, 12); i++) {
+      const y = this.scenery.heightAt(x, z);
+      slicks.push({ id, x, y, z, r });
+      if (Math.random() < dt * r * 0.4) {
         const a = Math.random() * Math.PI * 2;
-        const d = Math.sqrt(Math.random()) * r * 0.9;
-        const px = x + Math.cos(a) * d;
-        const pz = z + Math.sin(a) * d;
-        this.fx.glow.emit({ x: px, y: this.scenery.heightAt(px, pz) + 0.6, z: pz, vy: 7 + Math.random() * 5, life: 0.7,
-          size: 2.6, endSize: 0.6, color: "#ffd15a", endColor: "#ff3a0a", spread: 0.8 });
+        const d = Math.sqrt(Math.random()) * r * 0.7;
+        this.fx.glow.emit({ x: x + Math.cos(a) * d, y: y + 2, z: z + Math.sin(a) * d, vy: 8 + Math.random() * 4, life: 0.9,
+          size: 0.7, endSize: 0.2, color: "#ffb347", endColor: "#ff3a0a", spread: 1.2 });
       }
       if (Math.random() < dt * 4) {
-        this.fx.smoke.emit({ x: x + (Math.random() - 0.5) * r, y: this.scenery.heightAt(x, z) + 4, z: z + (Math.random() - 0.5) * r,
-          vy: 5, life: 1.6, size: 3, endSize: 9, color: "#3b3532", alpha: 0.35 });
+        this.fx.smoke.emit({ x: x + (Math.random() - 0.5) * r, y: y + 5, z: z + (Math.random() - 0.5) * r,
+          vy: 5, life: 1.8, size: 4, endSize: 11, color: "#2f2a27", alpha: 0.4 });
       }
     }
+    this.fires.update(slicks, t);
     this.effects.setBeams(laserBeams, t);
 
     // Character.

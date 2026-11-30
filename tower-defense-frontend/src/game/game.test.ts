@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Polyline, distToPolyline, rng } from "./geometry";
 import { blendRows, lerpAngle, SnapshotBuffer } from "./interp";
 import type { GameConfig, GameMap, MonsterRow, Snapshot, TowerRow } from "./protocol";
-import { buildBlocker, castleStage, formatClock, formatNumber, monsterScale, moveDirection, panDirection, placementError } from "./rules";
+import { buildBlocker, castleStage, formatClock, formatNumber, monsterScale, moveDirection, placementError } from "./rules";
 
 const MAP: GameMap = {
   seed: 1,
@@ -62,7 +62,6 @@ describe("controls", () => {
     expect(dx).toBeCloseTo(Math.SQRT1_2);
     expect(dz).toBeCloseTo(Math.SQRT1_2);
     expect(moveDirection(new Set(["ArrowUp"]))).toEqual([0, 0]);
-    expect(panDirection(new Set(["ArrowUp", "ArrowLeft"]))).toEqual([-1, -1]);
   });
 });
 
@@ -456,3 +455,24 @@ describe("game-over advice", () => {
     expect(nextTime({ ...base, coach: [] }, cfg).coached).toBe(false);
   });
 });
+
+describe("debug start and fast forward (owner)", () => {
+  it("the HUD offers 1x, 2x and 4x and the player can open a debug start until the first wave", async () => {
+    const src = (await import("../App.tsx?raw")).default as string;
+    expect(src).toMatch(/export const SPEEDS = \[1, 2, 4\]/);
+    expect(src).toMatch(/send\(\{ type: "speed", speed \}\)/);
+    expect(src).toMatch(/isPlayer && snap\.canDebug && \(\s*<DebugMenu/);
+    expect(src).toMatch(/send\(\{ type: "debug_start", level, gold \}\)/);
+    expect(src).toMatch(/snap\.debug\?\.gold \?\? cfg\.rules\.startingGold/); // defaults to the normal gold
+  });
+});
+
+describe("camera (owner: everything fits on the screen)", () => {
+  it("has no zoom and no panning", async () => {
+    const app = (await import("../App.tsx?raw")).default as string;
+    const world = (await import("../render/world.ts?raw")).default as string;
+    expect(app).not.toMatch(/onWheel|zoomBy|panDirection/);
+    expect(world).not.toMatch(/zoomBy|this\.pan\b|this\.zoom\b/);
+  });
+});
+

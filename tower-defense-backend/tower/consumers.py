@@ -8,6 +8,8 @@ draw the same state (docs/tower-defense-design.md, "Watchers"). Only the player 
   {"type": "upgrade", "id"} / {"type": "sell", "id"}
   {"type": "pause", "paused": bool}
   {"type": "start_now"}                    skip the rest of the countdown to the next wave
+  {"type": "speed", "speed": 1|2|4}        fast forward (more of the same game steps per tick)
+  {"type": "debug_start", "level", "gold"} before the first wave: start at that level with that gold
   {"type": "concede"}                      give up: the game ends at once
   {"type": "play_again"}                   after game over
 Server messages: hello (map + rules, once), snap (every ~100 ms), error (to the sender), redirect (Play again).
@@ -33,9 +35,16 @@ _loops: dict[str, asyncio.Task] = {}
 _saves: set[asyncio.Task] = set()  # analytics writes in flight (kept so they aren't garbage-collected)
 
 
+def advance(game, dt: float) -> None:
+    """One tick of the loop: `game.speed` ordinary steps of dt (fast forward plays the same game, just sooner)."""
+    for _ in range(game.speed):
+        game.step(dt)
+
+
 def _save_play(game, sid: str, session) -> asyncio.Task | None:
-    """Analytics, off the game loop: copy now, write in the background (tower/analytics.py)."""
-    if not session.roster or not game.playlog:
+    """Analytics, off the game loop: copy now, write in the background (tower/analytics.py). Debug starts aren't
+    real play, so they're never saved."""
+    if not session.roster or not game.playlog or game.debug:
         return None
     fields = analytics.play_fields(game, sid, session.roster[0])
     task = asyncio.get_running_loop().create_task(_offthread(analytics.save_fields, fields))
@@ -75,7 +84,7 @@ async def run_session(sid: str) -> None:
             session = gs.get(sid)
             if not session or session.data.get("game") is not game:
                 return
-            game.step(dt)
+            advance(game, dt)
             tick += 1
             if game.level != saved_level:  # a wave was cleared: save progress (people often just close the tab)
                 saved_level = game.level
@@ -211,6 +220,10 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
                 game.set_paused(bool(msg.get("paused")))
             elif kind == "start_now":
                 game.start_now()
+            elif kind == "speed":
+                game.set_speed(int(msg["speed"]))
+            elif kind == "debug_start":
+                game.debug_start(int(msg["level"]), int(msg["gold"]))
             elif kind == "concede":
                 game.concede()
             elif kind == "play_again":

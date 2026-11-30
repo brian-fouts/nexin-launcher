@@ -194,6 +194,8 @@ class Game:
         self.countdown = float(self.rules["firstCountdown"])
         self.paused_by_player = False
         self.paused_by_disconnect = False
+        self.speed = 1  # fast forward (owner): 1, 2 or 4 game steps per tick; each step is the same, so the game is too
+        self.debug: dict | None = None  # debug start (owner): {"level", "gold"}; such games aren't saved for analytics
         self.result: str | None = None
         # For the game-over summary (what to do better next time).
         self.stats = {"damage": 0.0, "goldEarned": 0, "monsters": {}, "towers": {}, "waves": {}}
@@ -509,6 +511,37 @@ class Game:
     def set_paused(self, paused: bool) -> None:
         if self.phase != "over":
             self.paused_by_player = bool(paused)
+
+    SPEEDS = (1, 2, 4)
+
+    @property
+    def can_debug(self) -> bool:
+        """The debug start is open until the first wave starts."""
+        return self.phase == "countdown" and not any(e["do"] == "wave" for e in self.playlog)
+
+    def set_speed(self, speed: int) -> None:
+        """Fast forward: the loop runs `speed` normal steps per tick (tower/consumers.py advance())."""
+        if speed not in self.SPEEDS:
+            raise CommandError("Speed must be 1, 2 or 4.")
+        if speed != self.speed:
+            self._note("speed", speed=speed)
+        self.speed = speed
+
+    def debug_start(self, level: int, gold: int) -> None:
+        """Debug menu (owner: see late-game content without playing 20 minutes): start at `level` with `gold`.
+        Only before the first wave; the countdown starts over."""
+        self._require_running()
+        if not self.can_debug:
+            raise CommandError("The debug start is only possible before the first wave.")
+        if not 1 <= level <= self.rules["endlessLevel"]:
+            raise CommandError(f"Starting level must be 1 to {self.rules['endlessLevel']}.")
+        if not 0 <= gold <= 10 ** 9:
+            raise CommandError("Starting gold must be 0 to 1,000,000,000.")
+        self.level, self.gold = int(level), int(gold)
+        self.debug = {"level": self.level, "gold": self.gold}
+        self.countdown = float(self.rules["firstCountdown"])
+        self._note("debug", gold=self.gold)
+        self.events.append(["debug", self.level, self.gold])
 
     def start_now(self) -> None:
         """Skip the rest of the countdown: the next wave starts on the next tick."""
@@ -1111,6 +1144,9 @@ class Game:
             "paused": self.paused,
             "pausedBy": "disconnect" if self.paused_by_disconnect else ("player" if self.paused_by_player else None),
             "level": self.level,
+            "speed": self.speed,
+            "debug": self.debug,
+            "canDebug": self.can_debug,
             "endless": self.endless,
             "countdown": round(self.countdown, 2) if self.phase == "countdown" else None,
             "nextWaveSize": self.wave_size(self.level) if self.phase == "countdown" else None,

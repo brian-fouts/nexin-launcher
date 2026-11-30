@@ -270,3 +270,20 @@ kbd {
 .icon-btn.quit-btn { width: auto; padding: 0 12px; }
 .quit-confirm { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 13px; font-weight: 600; pointer-events: auto; }
 .quit-confirm .btn { padding: 6px 12px; font-size: 13px; }
+
+/* Fast forward (1x / 2x / 4x) */
+.speed { display: flex; height: 40px; border-radius: 999px; overflow: hidden; background: rgba(12, 16, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12); }
+.speed-btn { background: none; border: 0; color: #cfd6e4; font: inherit; font-weight: 700; font-size: 13px; padding: 0 11px; cursor: pointer; }
+.speed-btn.on { background: rgba(111, 151, 255, 0.45); color: #fff; }
+.speed-btn:disabled { cursor: default; }
+.speed-btn:not(.on):not(:disabled):hover { background: rgba(255, 255, 255, 0.1); }
+
+/* Debug start */
+.debug-menu { position: absolute; left: 16px; bottom: 16px; z-index: 20; }
+.debug-card { width: 260px; display: flex; flex-direction: column; gap: 10px; }
+.debug-card label { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
+.debug-card input { width: 110px; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.3); color: inherit; font: inherit; }
+.debug-card p { font-size: 12px; margin: 0; }
+

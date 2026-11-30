@@ -59,18 +59,6 @@ export function moveDirection(keys: Set<string>): [number, number] {
   const n = Math.hypot(dx, dz);
   return n === 0 ? [0, 0] : [dx / n, dz / n];
 }
-
-/** Arrow keys pan the camera. */
-export function panDirection(keys: Set<string>): [number, number] {
-  let dx = 0;
-  let dz = 0;
-  if (keys.has("ArrowUp")) dz -= 1;
-  if (keys.has("ArrowDown")) dz += 1;
-  if (keys.has("ArrowLeft")) dx -= 1;
-  if (keys.has("ArrowRight")) dx += 1;
-  return [dx, dz];
-}
-
 /** 125 -> "2:05"; 3725 -> "1:02:05". */
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));

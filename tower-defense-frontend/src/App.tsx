@@ -4,7 +4,7 @@ import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
 } from "./game/protocol";
-import { boostText, buildBlocker, overUi, formatClock, formatNumber, levelPower, levelRange, levelTwins, monsterEffects, moveDirection, panDirection, STREAM_ATTACKS } from "./game/rules";
+import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRange, levelTwins, monsterEffects, moveDirection, STREAM_ATTACKS } from "./game/rules";
 
 /** While the character walks to build, show the tower it is going to build. */
 const orderGhost = (s: Snapshot | null | undefined): Ghost =>
@@ -239,7 +239,7 @@ export default function App() {
         ghost: ghostRef.current ?? orderGhost(bufferRef.current.latest()),
         buildSite: null,
       };
-    }, () => panDirection(keysRef.current));
+    });
     return () => {
       world.dispose();
       worldRef.current = null;
@@ -330,7 +330,6 @@ export default function App() {
     }
     setSelection(world.pick(e.clientX, e.clientY));
   };
-  const onWheel = (e: React.WheelEvent) => !overUi(e.target) && worldRef.current?.zoomBy(e.deltaY > 0 ? 1.08 : 1 / 1.08, e.clientX, e.clientY);
 
   // Drop selections that no longer exist.
   useEffect(() => {
@@ -368,7 +367,7 @@ export default function App() {
   }
 
   return (
-    <div className={`game ${placing ? "placing" : ""}`} onContextMenu={onContextMenu} onMouseDown={onClick} onMouseMove={onMouseMove} onWheel={onWheel}>
+    <div className={`game ${placing ? "placing" : ""}`} onContextMenu={onContextMenu} onMouseDown={onClick} onMouseMove={onMouseMove}>
       <div className="viewport" ref={hostRef} />
       <div className="overlay" ref={overlayRef} />
       <div key={leakFlash} className={leakFlash ? "leak-flash" : ""} />
@@ -379,7 +378,11 @@ export default function App() {
           onPause={() => send({ type: "pause", paused: !(snap.pausedBy === "player") })}
           onStartNow={() => send({ type: "start_now" })}
           onConcede={() => send({ type: "concede" })}
+          onSpeed={(speed) => send({ type: "speed", speed })}
         />
+      )}
+      {snap && isPlayer && snap.canDebug && (
+        <DebugMenu snap={snap} cfg={hello.config} onStart={(level, gold) => send({ type: "debug_start", level, gold })} />
       )}
       {snap && banner && snap.phase !== "over" && (
         <div className={`banner ${banner.boss ? "boss" : ""}`} key={banner.id}>
@@ -429,7 +432,6 @@ export default function App() {
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
           <span><b>Right-click</b> build</span>
           <span><b>Left-click</b> select</span>
-          <span><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> camera</span>
           <span><kbd>P</kbd> pause</span>
         </div>
       )}
@@ -499,8 +501,9 @@ function Splash({ title, text, spinner, children }: { title: string; text: strin
 }
 
 // ------------------------------------------------------------------------------------------ HUD
-function Hud({ snap, hello, onPause, onStartNow, onConcede }: {
+function Hud({ snap, hello, onPause, onStartNow, onConcede, onSpeed }: {
   snap: Snapshot; hello: Hello; onPause: () => void; onStartNow: () => void; onConcede: () => void;
+  onSpeed: (speed: number) => void;
 }) {
   const [confirmQuit, setConfirmQuit] = useState(false);
   const isPlayer = hello.role === "player";
@@ -555,6 +558,14 @@ function Hud({ snap, hello, onPause, onStartNow, onConcede }: {
             </div>
           )}
         </div>
+        {snap.phase !== "over" && (
+          <div className="speed" title="Fast forward: the same game, played faster" onMouseDown={(e) => e.stopPropagation()}>
+            {SPEEDS.map((s) => (
+              <button key={s} className={`speed-btn ${(snap.speed ?? 1) === s ? "on" : ""}`} disabled={!isPlayer}
+                onClick={() => onSpeed(s)}>{s}×</button>
+            ))}
+          </div>
+        )}
         <MuteButton />
         {isPlayer && snap.phase !== "over" && (
           confirmQuit ? (
@@ -580,6 +591,37 @@ function Hud({ snap, hello, onPause, onStartNow, onConcede }: {
         <div className="spectators">{snap.spectators.slice(0, 6).map((n, i) => <span key={i}>{n}</span>)}{snap.spectators.length > 6 && <span>+{snap.spectators.length - 6}</span>}</div>
       )}
     </>
+  );
+}
+
+export const SPEEDS = [1, 2, 4];
+
+/** Debug start (owner): pick the starting level and gold before the first wave, to see late-game content quickly. */
+function DebugMenu({ snap, cfg, onStart }: { snap: Snapshot; cfg: GameConfig; onStart: (level: number, gold: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [level, setLevel] = useState(String(snap.debug?.level ?? 1));
+  const [gold, setGold] = useState(String(snap.debug?.gold ?? cfg.rules.startingGold));
+  const max = cfg.rules.endlessLevel;
+  const lv = Math.round(Number(level));
+  const gd = Math.round(Number(gold));
+  const ok = Number.isFinite(lv) && lv >= 1 && lv <= max && Number.isFinite(gd) && gd >= 0 && gd <= 1e9;
+  return (
+    <div className="debug-menu" onMouseDown={(e) => e.stopPropagation()}>
+      {!open ? (
+        <button className="btn" onClick={() => setOpen(true)}>Debug start{snap.debug ? `: wave ${snap.debug.level}` : ""}</button>
+      ) : (
+        <div className="card debug-card">
+          <div className="card-title">Debug start</div>
+          <label>Starting wave <input type="number" min={1} max={max} value={level} onChange={(e) => setLevel(e.target.value)} /></label>
+          <label>Starting gold <input type="number" min={0} step={100} value={gold} onChange={(e) => setGold(e.target.value)} /></label>
+          <p className="muted">Until the first wave starts. Debug games aren't counted in the play statistics.</p>
+          <div className="panel-actions">
+            <button className="btn primary" disabled={!ok} onClick={() => { onStart(lv, gd); setOpen(false); }}>Apply</button>
+            <button className="btn" onClick={() => setOpen(false)}>Close</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
