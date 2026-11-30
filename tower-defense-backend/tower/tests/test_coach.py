@@ -17,7 +17,7 @@ def test_the_expertise_matches_the_live_tuning():
 
 
 def spread_play():
-    """Level 3 with 700 gold in three cheap towers, which leaks badly."""
+    """Level 6 with 500 gold in three cheap towers, which leaks badly (levels 1-4 are easy since the 2026-11-30 tuning)."""
     g = sim.Game(copy.deepcopy(MAP), copy.deepcopy(CFG))
     g.gold = 10 ** 6
     towers = []
@@ -26,8 +26,8 @@ def spread_play():
         tw = g._build(t, x, z)
         towers.append([t, 1, tw.x, tw.z, tw.spent])
     return {"session": "s", "log": [
-        {"do": "wave", "level": 3, "t": 60.0, "gold": 0, "lives": 20, "towers": towers},
-        {"do": "over", "level": 3, "t": 90.0, "lives": 0, "leaks": {"grunt": 20}, "damage": {}}]}
+        {"do": "wave", "level": 6, "t": 60.0, "gold": 0, "lives": 20, "towers": towers},
+        {"do": "over", "level": 6, "t": 90.0, "lives": 0, "leaks": {"grunt": 20}, "damage": {}}]}
 
 
 def test_a_spread_build_is_told_to_focus_in_well_under_a_second():
@@ -38,7 +38,7 @@ def test_a_spread_build_is_told_to_focus_in_well_under_a_second():
     advice = coach.lessons(result)
     assert time.time() - t0 < 1.0
     w = result["waves"][0]
-    assert w["level"] == 3 and w["predicted_lost"] > 0
+    assert w["level"] == 6 and w["predicted_lost"] > 0
     assert any(r["kind"] == "focus" for r in w["reasons"])
     assert advice and "split over 3 towers" in advice[0] and "one strong tower beats several weak ones" in advice[0]
 
@@ -73,6 +73,13 @@ def test_the_game_over_summary_carries_the_advice():
     assert g.summary()["coach"] == ["Focus your gold."]
 
 
+# The owner's game was on the level-10 Brute of that tuning (536,800 health, armor 5,368 per hit). Levels get
+# retuned; these tests keep that Brute so the advice they check doesn't move with the tuning.
+OWNERS_BRUTE = 536800
+BRUTE_CFG = copy.deepcopy(CFG)
+BRUTE_CFG["levels"][9]["monsters"][0]["mods"]["health"] = OWNERS_BRUTE / CFG["monsters"]["brute"]["health"]
+
+
 def brute_play(towers_spec):
     g = sim.Game(copy.deepcopy(MAP), copy.deepcopy(CFG))
     g.gold = 10 ** 7
@@ -91,7 +98,7 @@ def brute_play(towers_spec):
 def test_gold_in_towers_armor_stops_is_called_out_against_a_brute():
     """Owner's game: Cannon and Tesla gold did nearly nothing to the level-10 Brute (its armor eats their hits)."""
     exp = coach.load(CFG, MAP)
-    result = coach.analyze(brute_play([("cannon", 5), ("tesla", 3), ("plague", 2), ("laser", 3)]), CFG, MAP, exp)
+    result = coach.analyze(brute_play([("cannon", 5), ("tesla", 3), ("plague", 2), ("laser", 3)]), BRUTE_CFG, MAP, exp)
     reasons = result["waves"][0]["reasons"]
     wrong = next(r for r in reasons if r["kind"] == "wrong_tool")
     assert "Cannon and Tesla" in wrong["text"] and "armor 5,368 per hit lets 15%" in wrong["text"]
@@ -117,8 +124,8 @@ def test_buying_before_the_monsters_arrive_counts_as_spent_in_time():
 
 
 def test_wrong_tool_says_why_with_the_rules_numbers():
-    wave = next(l for l in CFG["levels"] if l["level"] == 10)
-    text = coach.why_weak(CFG, [("cannon", 5, 0, 0)], wave, "brute", ["cannon"])
+    wave = BRUTE_CFG["levels"][9]
+    text = coach.why_weak(BRUTE_CFG, [("cannon", 5, 0, 0)], wave, "brute", ["cannon"])
     assert "damage a second to a Brute" in text and "armor" in text and "15%" in text
 
 

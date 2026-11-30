@@ -202,7 +202,7 @@
    "radius": 5,
    "range": 45,
    "attack": "plague",
-   "dps": 250,
+   "dps": 150,
    "interval": 1.5,
    "projectileSpeed": 70,
    "seconds": 6,
@@ -284,7 +284,7 @@
      "monster": "grunt",
      "count": 10,
      "mods": {
-      "health": 1.0,
+      "health": 5.2551,
       "speed": 1.0,
       "gold": 10
      }
@@ -300,7 +300,7 @@
      "monster": "grunt",
      "count": 10,
      "mods": {
-      "health": 12.884,
+      "health": 5.5178,
       "speed": 1.0,
       "gold": 20
      }
@@ -316,7 +316,7 @@
      "monster": "grunt",
      "count": 10,
      "mods": {
-      "health": 56.2,
+      "health": 5.7937,
       "speed": 1.0,
       "gold": 30
      }
@@ -332,7 +332,7 @@
      "monster": "grunt",
      "count": 10,
      "mods": {
-      "health": 128.0,
+      "health": 22.7828,
       "speed": 1.0,
       "gold": 40
      }
@@ -350,7 +350,7 @@
      "monster": "runner",
      "count": 3,
      "mods": {
-      "health": 137.9456,
+      "health": 51.371,
       "speed": 1.0,
       "gold": 167
      }
@@ -366,7 +366,7 @@
      "monster": "grunt",
      "count": 20,
      "mods": {
-      "health": 245.743,
+      "health": 114.2498,
       "speed": 1.0,
       "gold": 30
      }
@@ -382,7 +382,7 @@
      "monster": "grunt",
      "count": 20,
      "mods": {
-      "health": 502.249,
+      "health": 220.3077,
       "speed": 1.0,
       "gold": 35
      }
@@ -398,7 +398,7 @@
      "monster": "grunt",
      "count": 20,
      "mods": {
-      "health": 826.579,
+      "health": 407.704,
       "speed": 1.0,
       "gold": 40
      }
@@ -414,7 +414,7 @@
      "monster": "grunt",
      "count": 20,
      "mods": {
-      "health": 1360.347,
+      "health": 692.5899,
       "speed": 1.0,
       "gold": 45
      }
@@ -432,7 +432,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 44735.5447,
+      "health": 5016.0488,
       "speed": 1.0,
       "gold": 1000
      }
@@ -448,7 +448,7 @@
      "monster": "grunt",
      "count": 40,
      "mods": {
-      "health": 1368.602,
+      "health": 678.8585,
       "speed": 1.0,
       "gold": 26
      }
@@ -457,7 +457,7 @@
      "monster": "runner",
      "count": 1,
      "mods": {
-      "health": 1317.9637,
+      "health": 457.6185,
       "speed": 1.0,
       "gold": 52
      }
@@ -473,7 +473,7 @@
      "monster": "grunt",
      "count": 40,
      "mods": {
-      "health": 1813.722,
+      "health": 953.3394,
       "speed": 1.0,
       "gold": 29
      }
@@ -482,7 +482,7 @@
      "monster": "runner",
      "count": 1,
      "mods": {
-      "health": 1746.6143,
+      "health": 642.6461,
       "speed": 1.0,
       "gold": 57
      }
@@ -498,7 +498,7 @@
      "monster": "grunt",
      "count": 40,
      "mods": {
-      "health": 2403.61,
+      "health": 1303.3441,
       "speed": 1.0,
       "gold": 32
      }
@@ -507,7 +507,7 @@
      "monster": "runner",
      "count": 1,
      "mods": {
-      "health": 2314.6764,
+      "health": 878.5843,
       "speed": 1.0,
       "gold": 64
      }
@@ -523,7 +523,7 @@
      "monster": "grunt",
      "count": 40,
      "mods": {
-      "health": 2858.39,
+      "health": 1641.9754,
       "speed": 1.0,
       "gold": 36
      }
@@ -532,7 +532,7 @@
      "monster": "runner",
      "count": 1,
      "mods": {
-      "health": 2752.6296,
+      "health": 1106.8557,
       "speed": 1.0,
       "gold": 72
      }
@@ -550,7 +550,7 @@
      "monster": "runner",
      "count": 5,
      "mods": {
-      "health": 6628.3321,
+      "health": 3092.0815,
       "speed": 1.0,
       "gold": 337
      }
@@ -566,7 +566,7 @@
      "monster": "grunt",
      "count": 80,
      "mods": {
-      "health": 3295.594,
+      "health": 1551.6244,
       "speed": 1.0,
       "gold": 22
      }
@@ -575,7 +575,7 @@
      "monster": "runner",
      "count": 2,
      "mods": {
-      "health": 3173.657,
+      "health": 1045.95,
       "speed": 1.0,
       "gold": 45
      }
@@ -591,7 +591,7 @@
      "monster": "grunt",
      "count": 80,
      "mods": {
-      "health": 3516.861,
+      "health": 1959.2711,
       "speed": 1.0,
       "gold": 25
      }
@@ -600,7 +600,7 @@
      "monster": "runner",
      "count": 2,
      "mods": {
-      "health": 3386.7371,
+      "health": 1320.7447,
       "speed": 1.0,
       "gold": 50
      }
@@ -616,7 +616,7 @@
      "monster": "grunt",
      "count": 80,
      "mods": {
-      "health": 4380.9537,
+      "health": 2470.1199,
       "speed": 1.0,
       "gold": 28
      }
@@ -625,7 +625,7 @@
      "monster": "runner",
      "count": 2,
      "mods": {
-      "health": 4218.8585,
+      "health": 1665.1079,
       "speed": 1.0,
       "gold": 56
      }
@@ -641,7 +641,7 @@
      "monster": "grunt",
      "count": 80,
      "mods": {
-      "health": 5457.3541,
+      "health": 2572.3102,
       "speed": 1.0,
       "gold": 31
      }
@@ -650,7 +650,7 @@
      "monster": "runner",
      "count": 3,
      "mods": {
-      "health": 5255.432,
+      "health": 1733.9943,
       "speed": 1.0,
       "gold": 62
      }
@@ -668,7 +668,7 @@
      "monster": "brute",
      "count": 2,
      "mods": {
-      "health": 247632.1796,
+      "health": 52611.0562,
       "speed": 1.0,
       "gold": 1486
      }
@@ -684,7 +684,7 @@
      "monster": "grunt",
      "count": 160,
      "mods": {
-      "health": 4234.2751,
+      "health": 2809.2421,
       "speed": 1.0,
       "gold": 18
      }
@@ -693,7 +693,7 @@
      "monster": "runner",
      "count": 7,
      "mods": {
-      "health": 4077.6069,
+      "health": 1893.7101,
       "speed": 1.0,
       "gold": 36
      }
@@ -702,7 +702,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 38559.4258,
+      "health": 17907.654,
       "speed": 1.0,
       "gold": 215
      }
@@ -718,7 +718,7 @@
      "monster": "grunt",
      "count": 160,
      "mods": {
-      "health": 5274.6364,
+      "health": 3480.854,
       "speed": 1.0,
       "gold": 20
      }
@@ -727,7 +727,7 @@
      "monster": "runner",
      "count": 7,
      "mods": {
-      "health": 5079.4749,
+      "health": 2346.4437,
       "speed": 1.0,
       "gold": 40
      }
@@ -736,7 +736,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 48033.4767,
+      "health": 22188.8778,
       "speed": 1.0,
       "gold": 240
      }
@@ -752,7 +752,7 @@
      "monster": "grunt",
      "count": 160,
      "mods": {
-      "health": 6570.6146,
+      "health": 4323.1986,
       "speed": 1.0,
       "gold": 22
      }
@@ -761,7 +761,7 @@
      "monster": "runner",
      "count": 8,
      "mods": {
-      "health": 6327.5019,
+      "health": 2914.2682,
       "speed": 1.0,
       "gold": 44
      }
@@ -770,7 +770,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 59835.3019,
+      "health": 27558.4457,
       "speed": 1.0,
       "gold": 266
      }
@@ -786,7 +786,7 @@
      "monster": "grunt",
      "count": 160,
      "mods": {
-      "health": 8185.0146,
+      "health": 4867.8533,
       "speed": 1.0,
       "gold": 25
      }
@@ -795,7 +795,7 @@
      "monster": "runner",
      "count": 8,
      "mods": {
-      "health": 7882.1691,
+      "health": 3281.42,
       "speed": 1.0,
       "gold": 50
      }
@@ -804,7 +804,7 @@
      "monster": "brute",
      "count": 1,
      "mods": {
-      "health": 74536.8356,
+      "health": 31030.3746,
       "speed": 1.0,
       "gold": 298
      }
@@ -822,7 +822,7 @@
      "monster": "runner",
      "count": 8,
      "mods": {
-      "health": 49094.0901,
+      "health": 17601.2674,
       "speed": 1.0,
       "gold": 655
      }
@@ -838,7 +838,7 @@
      "monster": "grunt",
      "count": 320,
      "mods": {
-      "health": 6350.6239,
+      "health": 6813.8344,
       "speed": 1.0,
       "gold": 15
      }
@@ -847,7 +847,7 @@
      "monster": "runner",
      "count": 19,
      "mods": {
-      "health": 6115.6508,
+      "health": 4593.2058,
       "speed": 1.0,
       "gold": 30
      }
@@ -856,7 +856,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 57831.9564,
+      "health": 43435.1279,
       "speed": 1.0,
       "gold": 179
      }
@@ -872,7 +872,7 @@
      "monster": "grunt",
      "count": 320,
      "mods": {
-      "health": 7910.9722,
+      "health": 7334.6305,
       "speed": 1.0,
       "gold": 17
      }
@@ -881,7 +881,7 @@
      "monster": "runner",
      "count": 20,
      "mods": {
-      "health": 7618.2662,
+      "health": 3531.6246,
       "speed": 1.0,
       "gold": 33
      }
@@ -890,7 +890,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 72041.2681,
+      "health": 33396.4061,
       "speed": 1.0,
       "gold": 199
      }
@@ -906,7 +906,7 @@
      "monster": "grunt",
      "count": 320,
      "mods": {
-      "health": 9854.698,
+      "health": 7679.8185,
       "speed": 1.0,
       "gold": 18
      }
@@ -915,7 +915,7 @@
      "monster": "runner",
      "count": 22,
      "mods": {
-      "health": 9490.0742,
+      "health": 3697.8326,
       "speed": 1.0,
       "gold": 37
      }
@@ -924,7 +924,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 89741.8076,
+      "health": 34968.1337,
       "speed": 1.0,
       "gold": 221
      }
@@ -940,7 +940,7 @@
      "monster": "grunt",
      "count": 320,
      "mods": {
-      "health": 12275.9973,
+      "health": 9554.8585,
       "speed": 1.0,
       "gold": 20
      }
@@ -949,7 +949,7 @@
      "monster": "runner",
      "count": 23,
      "mods": {
-      "health": 11821.7854,
+      "health": 4600.6644,
       "speed": 1.0,
       "gold": 41
      }
@@ -958,7 +958,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 111791.3698,
+      "health": 43505.6595,
       "speed": 1.0,
       "gold": 246
      }
@@ -976,7 +976,7 @@
      "monster": "brute",
      "count": 3,
      "mods": {
-      "health": 1485424.0997,
+      "health": 137884.0954,
       "speed": 1.0,
       "gold": 3076
      }
@@ -992,7 +992,7 @@
      "monster": "grunt",
      "count": 640,
      "mods": {
-      "health": 9524.7529,
+      "health": 13813.2417,
       "speed": 1.0,
       "gold": 13
      }
@@ -1001,7 +1001,7 @@
      "monster": "runner",
      "count": 50,
      "mods": {
-      "health": 9172.3371,
+      "health": 6651.0759,
       "speed": 1.0,
       "gold": 25
      }
@@ -1010,7 +1010,7 @@
      "monster": "brute",
      "count": 7,
      "mods": {
-      "health": 86737.1625,
+      "health": 62895.1429,
       "speed": 1.0,
       "gold": 151
      }
@@ -1026,7 +1026,7 @@
      "monster": "grunt",
      "count": 640,
      "mods": {
-      "health": 11864.9847,
+      "health": 15997.0617,
       "speed": 1.0,
       "gold": 14
      }
@@ -1035,7 +1035,7 @@
      "monster": "runner",
      "count": 53,
      "mods": {
-      "health": 11425.9803,
+      "health": 7702.5852,
       "speed": 1.0,
       "gold": 28
      }
@@ -1044,7 +1044,7 @@
      "monster": "brute",
      "count": 7,
      "mods": {
-      "health": 108048.4834,
+      "health": 72838.6214,
       "speed": 1.0,
       "gold": 167
      }
@@ -1060,7 +1060,7 @@
      "monster": "grunt",
      "count": 640,
      "mods": {
-      "health": 14780.2115,
+      "health": 18641.4348,
       "speed": 1.0,
       "gold": 16
      }
@@ -1069,7 +1069,7 @@
      "monster": "runner",
      "count": 55,
      "mods": {
-      "health": 14233.3436,
+      "health": 8975.8508,
       "speed": 1.0,
       "gold": 31
      }
@@ -1078,7 +1078,7 @@
      "monster": "brute",
      "count": 7,
      "mods": {
-      "health": 134595.9958,
+      "health": 84879.1129,
       "speed": 1.0,
       "gold": 187
      }
@@ -1094,7 +1094,7 @@
      "monster": "grunt",
      "count": 640,
      "mods": {
-      "health": 18411.7094,
+      "health": 22877.9872,
       "speed": 1.0,
       "gold": 17
      }
@@ -1103,7 +1103,7 @@
      "monster": "runner",
      "count": 58,
      "mods": {
-      "health": 17730.4762,
+      "health": 11015.7508,
       "speed": 1.0,
       "gold": 34
      }
@@ -1112,7 +1112,7 @@
      "monster": "brute",
      "count": 8,
      "mods": {
-      "health": 167666.2319,
+      "health": 104169.1952,
       "speed": 1.0,
       "gold": 205
      }
@@ -1130,7 +1130,7 @@
      "monster": "runner",
      "count": 12,
      "mods": {
-      "health": 294491.389,
+      "health": 44782.1673,
       "speed": 1.0,
       "gold": 1355
      }
@@ -1146,7 +1146,7 @@
      "monster": "grunt",
      "count": 1280,
      "mods": {
-      "health": 14285.3553,
+      "health": 32464.4592,
       "speed": 1.0,
       "gold": 11
      }
@@ -1155,7 +1155,7 @@
      "monster": "runner",
      "count": 125,
      "mods": {
-      "health": 13756.7971,
+      "health": 15631.6371,
       "speed": 1.0,
       "gold": 21
      }
@@ -1164,7 +1164,7 @@
      "monster": "brute",
      "count": 17,
      "mods": {
-      "health": 130089.5878,
+      "health": 147818.7987,
       "speed": 1.0,
       "gold": 126
      }
@@ -1180,7 +1180,7 @@
      "monster": "grunt",
      "count": 1280,
      "mods": {
-      "health": 17795.2671,
+      "health": 36671.5207,
       "speed": 1.0,
       "gold": 12
      }
@@ -1189,7 +1189,7 @@
      "monster": "runner",
      "count": 130,
      "mods": {
-      "health": 17136.8422,
+      "health": 17657.3372,
       "speed": 1.0,
       "gold": 23
      }
@@ -1198,7 +1198,7 @@
      "monster": "brute",
      "count": 17,
      "mods": {
-      "health": 162052.5995,
+      "health": 166974.6011,
       "speed": 1.0,
       "gold": 140
      }
@@ -1214,7 +1214,7 @@
      "monster": "grunt",
      "count": 1280,
      "mods": {
-      "health": 22167.5642,
+      "health": 44624.9323,
       "speed": 1.0,
       "gold": 13
      }
@@ -1223,7 +1223,7 @@
      "monster": "runner",
      "count": 134,
      "mods": {
-      "health": 21347.3643,
+      "health": 21486.9049,
       "speed": 1.0,
       "gold": 26
      }
@@ -1232,7 +1232,7 @@
      "monster": "brute",
      "count": 18,
      "mods": {
-      "health": 201868.9232,
+      "health": 203188.473,
       "speed": 1.0,
       "gold": 155
      }
@@ -1248,7 +1248,7 @@
      "monster": "grunt",
      "count": 1280,
      "mods": {
-      "health": 27614.1347,
+      "health": 53569.4024,
       "speed": 1.0,
       "gold": 14
      }
@@ -1257,7 +1257,7 @@
      "monster": "runner",
      "count": 139,
      "mods": {
-      "health": 26592.4117,
+      "health": 25793.6672,
       "speed": 1.0,
       "gold": 29
      }
@@ -1266,7 +1266,7 @@
      "monster": "brute",
      "count": 19,
      "mods": {
-      "health": 251468.1176,
+      "health": 243914.8813,
       "speed": 1.0,
       "gold": 172
      }
@@ -1284,7 +1284,7 @@
      "monster": "swarm",
      "count": 150,
      "mods": {
-      "health": 176122.5092,
+      "health": 45403.3689,
       "speed": 1.0,
       "gold": 191
      }
@@ -1300,7 +1300,7 @@
      "monster": "grunt",
      "count": 2560,
      "mods": {
-      "health": 21425.372,
+      "health": 62916.042,
       "speed": 1.0,
       "gold": 9
      }
@@ -1309,7 +1309,7 @@
      "monster": "runner",
      "count": 298,
      "mods": {
-      "health": 20632.6333,
+      "health": 30294.0743,
       "speed": 1.0,
       "gold": 18
      }
@@ -1318,7 +1318,7 @@
      "monster": "brute",
      "count": 40,
      "mods": {
-      "health": 195110.1505,
+      "health": 286472.4689,
       "speed": 1.0,
       "gold": 106
      }
@@ -1334,7 +1334,7 @@
      "monster": "grunt",
      "count": 2560,
      "mods": {
-      "health": 26689.586,
+      "health": 72077.1677,
       "speed": 1.0,
       "gold": 10
      }
@@ -1343,7 +1343,7 @@
      "monster": "runner",
      "count": 307,
      "mods": {
-      "health": 25702.0713,
+      "health": 34705.1562,
       "speed": 1.0,
       "gold": 20
      }
@@ -1352,7 +1352,7 @@
      "monster": "brute",
      "count": 41,
      "mods": {
-      "health": 243048.7145,
+      "health": 328185.3633,
       "speed": 1.0,
       "gold": 118
      }
@@ -1368,7 +1368,7 @@
      "monster": "grunt",
      "count": 2560,
      "mods": {
-      "health": 33247.2172,
+      "health": 92739.5243,
       "speed": 1.0,
       "gold": 11
      }
@@ -1377,7 +1377,7 @@
      "monster": "runner",
      "count": 317,
      "mods": {
-      "health": 32017.0702,
+      "health": 44654.081,
       "speed": 1.0,
       "gold": 22
      }
@@ -1386,7 +1386,7 @@
      "monster": "brute",
      "count": 42,
      "mods": {
-      "health": 302765.7837,
+      "health": 422266.2392,
       "speed": 1.0,
       "gold": 131
      }
@@ -1402,7 +1402,7 @@
      "monster": "grunt",
      "count": 2560,
      "mods": {
-      "health": 41416.0585,
+      "health": 99421.9957,
       "speed": 1.0,
       "gold": 12
      }
@@ -1411,7 +1411,7 @@
      "monster": "runner",
      "count": 326,
      "mods": {
-      "health": 39883.6643,
+      "health": 47871.6909,
       "speed": 1.0,
       "gold": 24
      }
@@ -1420,7 +1420,7 @@
      "monster": "brute",
      "count": 44,
      "mods": {
-      "health": 377155.3368,
+      "health": 452693.2018,
       "speed": 1.0,
       "gold": 145
      }
@@ -1438,7 +1438,7 @@
      "monster": "runner",
      "count": 16,
      "mods": {
-      "health": 1987323.2266,
+      "health": 166229.1652,
       "speed": 1.0,
       "gold": 3157
      }
@@ -1454,7 +1454,7 @@
      "monster": "grunt",
      "count": 5120,
      "mods": {
-      "health": 32134.0673,
+      "health": 132070.6791,
       "speed": 1.0,
       "gold": 7
      }
@@ -1463,7 +1463,7 @@
      "monster": "runner",
      "count": 691,
      "mods": {
-      "health": 30945.1068,
+      "health": 63592.0319,
       "speed": 1.0,
       "gold": 15
      }
@@ -1472,7 +1472,7 @@
      "monster": "brute",
      "count": 92,
      "mods": {
-      "health": 292628.8837,
+      "health": 601350.8191,
       "speed": 1.0,
       "gold": 89
      }
@@ -1488,7 +1488,7 @@
      "monster": "grunt",
      "count": 5120,
      "mods": {
-      "health": 40029.4076,
+      "health": 149931.2393,
       "speed": 1.0,
       "gold": 8
      }
@@ -1497,7 +1497,7 @@
      "monster": "runner",
      "count": 710,
      "mods": {
-      "health": 38548.3195,
+      "health": 72191.8917,
       "speed": 1.0,
       "gold": 16
      }
@@ -1506,7 +1506,7 @@
      "monster": "brute",
      "count": 95,
      "mods": {
-      "health": 364527.8004,
+      "health": 682674.4154,
       "speed": 1.0,
       "gold": 99
      }
@@ -1522,7 +1522,7 @@
      "monster": "grunt",
      "count": 5120,
      "mods": {
-      "health": 49864.6331,
+      "health": 164826.3939,
       "speed": 1.0,
       "gold": 9
      }
@@ -1531,7 +1531,7 @@
      "monster": "runner",
      "count": 730,
      "mods": {
-      "health": 48019.6416,
+      "health": 79363.9085,
       "speed": 1.0,
       "gold": 18
      }
@@ -1540,7 +1540,7 @@
      "monster": "brute",
      "count": 97,
      "mods": {
-      "health": 454092.281,
+      "health": 750495.7775,
       "speed": 1.0,
       "gold": 110
      }
@@ -1556,7 +1556,7 @@
      "monster": "grunt",
      "count": 5120,
      "mods": {
-      "health": 62116.3734,
+      "health": 199837.0358,
       "speed": 1.0,
       "gold": 10
      }
@@ -1565,7 +1565,7 @@
      "monster": "runner",
      "count": 749,
      "mods": {
-      "health": 59818.0676,
+      "health": 96221.5328,
       "speed": 1.0,
       "gold": 20
      }
@@ -1574,7 +1574,7 @@
      "monster": "brute",
      "count": 100,
      "mods": {
-      "health": 565662.7544,
+      "health": 909907.9835,
       "speed": 1.0,
       "gold": 122
      }
@@ -1592,7 +1592,7 @@
      "monster": "brute",
      "count": 6,
      "mods": {
-      "health": 60129799.9534,
+      "health": 1787334.8407,
       "speed": 1.0,
       "gold": 14836
      }
@@ -1608,7 +1608,7 @@
      "monster": "grunt",
      "count": 10240,
      "mods": {
-      "health": 48195.1155,
+      "health": 275546.038,
       "speed": 1.0,
       "gold": 6
      }
@@ -1617,7 +1617,7 @@
      "monster": "runner",
      "count": 1536,
      "mods": {
-      "health": 46411.8962,
+      "health": 132675.4172,
       "speed": 1.0,
       "gold": 13
      }
@@ -1626,7 +1626,7 @@
      "monster": "brute",
      "count": 205,
      "mods": {
-      "health": 438888.8192,
+      "health": 1254629.997,
       "speed": 1.0,
       "gold": 76
      }
@@ -1642,7 +1642,7 @@
      "monster": "grunt",
      "count": 10240,
      "mods": {
-      "health": 60036.6554,
+      "health": 298144.7325,
       "speed": 1.0,
       "gold": 7
      }
@@ -1651,7 +1651,7 @@
      "monster": "runner",
      "count": 1536,
      "mods": {
-      "health": 57815.2991,
+      "health": 143556.6886,
       "speed": 1.0,
       "gold": 14
      }
@@ -1660,7 +1660,7 @@
      "monster": "brute",
      "count": 205,
      "mods": {
-      "health": 546723.802,
+      "health": 1357527.5023,
       "speed": 1.0,
       "gold": 85
      }
@@ -1676,7 +1676,7 @@
      "monster": "grunt",
      "count": 10240,
      "mods": {
-      "health": 74787.6616,
+      "health": 348234.139,
       "speed": 1.0,
       "gold": 8
      }
@@ -1685,7 +1685,7 @@
      "monster": "runner",
      "count": 1536,
      "mods": {
-      "health": 72020.5181,
+      "health": 167674.7379,
       "speed": 1.0,
       "gold": 16
      }
@@ -1694,7 +1694,7 @@
      "monster": "brute",
      "count": 205,
      "mods": {
-      "health": 681053.8402,
+      "health": 1585597.0932,
       "speed": 1.0,
       "gold": 95
      }
@@ -1710,7 +1710,7 @@
      "monster": "grunt",
      "count": 10240,
      "mods": {
-      "health": 93162.99,
+      "health": 383717.494,
       "speed": 1.0,
       "gold": 9
      }
@@ -1719,7 +1719,7 @@
      "monster": "runner",
      "count": 1536,
      "mods": {
-      "health": 89715.9594,
+      "health": 184759.9734,
       "speed": 1.0,
       "gold": 18
      }
@@ -1728,7 +1728,7 @@
      "monster": "brute",
      "count": 205,
      "mods": {
-      "health": 848388.7687,
+      "health": 1747161.6802,
       "speed": 1.0,
       "gold": 107
      }
@@ -1746,7 +1746,7 @@
      "monster": "runner",
      "count": 24,
      "mods": {
-      "health": 11920978.1997,
+      "health": 531330.3616,
       "speed": 1.0,
       "gold": 6536
      }
@@ -1762,7 +1762,7 @@
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 72283.6962,
+      "health": 516523.5177,
       "speed": 1.0,
       "gold": 6
      }
@@ -1771,7 +1771,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 69609.1994,
+      "health": 248706.0736,
       "speed": 1.0,
       "gold": 11
      }
@@ -1780,7 +1780,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 658251.4793,
+      "health": 2351860.7063,
       "speed": 1.0,
       "gold": 67
      }
@@ -1796,7 +1796,7 @@
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 90043.8003,
+      "health": 581412.3461,
       "speed": 1.0,
       "gold": 6
      }
@@ -1805,7 +1805,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 86712.1797,
+      "health": 279950.0447,
       "speed": 1.0,
       "gold": 12
      }
@@ -1814,7 +1814,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 819983.8677,
+      "health": 2647315.7659,
       "speed": 1.0,
       "gold": 75
      }
@@ -1830,7 +1830,7 @@
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 112167.5621,
+      "health": 645993.8365,
       "speed": 1.0,
       "gold": 7
      }
@@ -1839,7 +1839,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 108017.3623,
+      "health": 311046.0323,
       "speed": 1.0,
       "gold": 14
      }
@@ -1848,7 +1848,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 1021453.904,
+      "health": 2941371.4355,
       "speed": 1.0,
       "gold": 84
      }
@@ -1864,7 +1864,7 @@
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 139727.1321,
+      "health": 843954.4847,
       "speed": 1.0,
       "gold": 8
      }
@@ -1873,7 +1873,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 134557.2282,
+      "health": 406364.0844,
       "speed": 1.0,
       "gold": 16
      }
@@ -1882,7 +1882,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 1272425.1283,
+      "health": 3842735.7571,
       "speed": 1.0,
       "gold": 94
      }
@@ -1898,7 +1898,7 @@
      "monster": "grunt",
      "count": 20480,
      "mods": {
-      "health": 174058.0884,
+      "health": 1051314.1016,
       "speed": 1.0,
       "gold": 9
      }
@@ -1907,7 +1907,7 @@
      "monster": "runner",
      "count": 3072,
      "mods": {
-      "health": 167617.9392,
+      "health": 506207.7399,
       "speed": 1.0,
       "gold": 18
      }
@@ -1916,7 +1916,7 @@
      "monster": "brute",
      "count": 410,
      "mods": {
-      "health": 1585059.9823,
+      "health": 4786895.9326,
       "speed": 1.0,
       "gold": 105
      }

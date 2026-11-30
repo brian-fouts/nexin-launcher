@@ -369,3 +369,38 @@ wave's damage from that, the number of monsters and the tower's placement. `towe
   1.65), survived-or-not right 89.5% (was 92.6%).
 - "Wrong tool" advice gives the rules' numbers ("your Cannon does 231 damage a second to a Brute vs 1,537 to a Grunt
   (armor 5,368 per hit lets 15% of a 2,190 hit through)") and is only given when the alternative is >1.15x stronger.
+
+## Level tuning from expertise (2026-11-30)
+
+Owner's rules: tune every level from expertise, simulate only to verify a tuned level; each level must be winnable
+from what survived the previous one (towers + gold since); towers sit on perfect spots; no tower is required, none
+guarantees a win, every tower can win if developed; about 90% of play styles don't win. And: retuning must take
+seconds per level, not half an hour.
+
+`python -m tower.tools.tune_levels [last=59] [workers] [report.json]` (all 59 levels in about 4 minutes, of which
+tuning is at most 10 s per level; the rest is the verification sims):
+- **Styles:** 420 = each damage tower alone, 70/30 and 50/50 pairs, thirds, each with no slow or Ice/Slime/Oil (15%
+  of the gold). Every tower is the main tower (≥ half the gold) of 52 styles. Each style carries its towers, lives
+  and gold from level to level and spends by its shares (upgrades beat new towers; no level cap: an old cap at 15
+  froze cheap towers and made the Machine Gun look weak late).
+- **Profiles, not search:** per alive style and level the formulas (dps.py) give its damage to each monster group
+  once (Brutes: a table over health, since armor is a share of health). Then every style has one health multiplier
+  it can just clear; the target share is a quantile of those numbers, "every tower keeps a winning main style" is a
+  max per tower. A level eases for a struggling tower only up to 1.5x its target share (one weak tower must not
+  hold the game back). Runner/Brute ratios balance the towers but are kept steady between levels.
+- **Learned damage factors** (`tower/tools/damage_factors.py`, `tower/data/damage_factors.json`, 14 s): sim damage /
+  formula damage per tower × slow × monster × level, from unkillable streams. The formulas miss interactions
+  (shells and rockets do double damage to frozen monsters; Rocket+Ice 2.5-3.7x, Tesla+Slime 0.3x on grunts).
+  With them the per-level correction stays near 1 (0.6 from level 27).
+- **Floors:** every normal level has ≥ 1.05x the previous normal level's total health, and a level leaves room for
+  that (level 1, where every style is the same Machine Gun, is a cliff otherwise). The endless wave (60) starts from
+  level 59 grown like the curve.
+- **Verify:** 16 surviving builds per level simulated (waves cut to 240 monsters); agreement ≥ 75% on every level.
+
+Result (tuning 6496d98225c396bb): 10% of styles beat level 59. Winning main styles per tower (of 52): Machine Gun 1,
+Laser 1, Flamethrower 7, Cannon 4, Rocket 6, Plague 18, Tesla 4. Winners without a given tower: 10 (Plague) to 38.
+Changes: **Plague dps 250 -> 150** (it cleared 2-4x the median tower's health at every stage and was in all but
+1 of 42 winners). The Machine Gun needed no buff once the level cap was gone (damage stays 4).
+Known gaps: Machine Gun and Laser have one winning main style each (thin); levels 11-26 are 2-3% easier than the
+target (headroom rule). Bug found on the way: the tuner capped Brute damage at their health before corrections, so
+weak Brutes looked unkillable.

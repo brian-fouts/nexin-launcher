@@ -507,3 +507,8 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   ~3 min; the strategy search reruns it) and the game-over screen shows its top 3 lessons. Also tower/tools/diagnose.py
   (slower, simulation-based check of one exported game). After any game.json/map.json change: spot_ratings, expertise,
   tuning record (tests fail otherwise).
+- 2026-11-30: **Tower Defense levels 1-59 retuned from expertise** (docs/tower-defense-design.md "Level tuning from
+  expertise"): `python -m tower.tools.tune_levels 59 8` (~4 min; per level ≤ 10 s + verification sims) after
+  `python -m tower.tools.damage_factors` (14 s, learned sim/formula factors; the tuner learns them if stale).
+  10% of 420 play styles win; every tower can win, none guarantees or is required. Plague dps 250 -> 150.
+

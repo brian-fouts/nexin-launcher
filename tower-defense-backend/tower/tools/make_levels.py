@@ -137,8 +137,22 @@ def level(n: int, curve: dict, health: float | None = None, boss: float | None =
     return out
 
 
+def tuned(n: int, curve: dict, out: dict) -> dict:
+    """Health per monster from tower/tools/tune_levels.py (curve.json "tuned"), when that level was tuned."""
+    t = curve.get("tuned", {}).get(str(n))
+    last = curve.get("tuned", {}).get(str(n - 1))
+    if not t and n == LEVELS and last:  # the endless wave starts from the last tuned level, grown like the curve
+        g = grunt_health(n, curve) / grunt_health(n - 1, curve)
+        t = {m: round(h * g, 4) for m, h in last.items()}
+    if t:
+        for m in out["monsters"]:
+            if m["monster"] in t:
+                m["mods"]["health"] = t[m["monster"]]
+    return out
+
+
 def levels(curve: dict) -> list:
-    return [level(n, curve) for n in range(1, LEVELS + 1)]
+    return [tuned(n, curve, level(n, curve)) for n in range(1, LEVELS + 1)]
 
 
 def write(curve: dict) -> None:
