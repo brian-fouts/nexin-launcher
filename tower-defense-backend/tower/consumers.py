@@ -6,6 +6,8 @@ draw the same state (docs/tower-defense-design.md, "Watchers"). Only the player 
   {"type": "input", "dx", "dz"}            movement direction (WASD), normalized server-side
   {"type": "place", "tower", "x", "z"}     build; if the character is too far it walks there first
   {"type": "upgrade", "id"} / {"type": "sell", "id"}
+  {"type": "priority", "id", "priority"}: what the tower shoots first (first/last/closest/furthest/strongest/weakest,
+    or "default")
   {"type": "pause", "paused": bool}
   {"type": "start_now"}                    skip the rest of the countdown to the next wave
   {"type": "speed", "speed": 1|2|4}        fast forward (more of the same game steps per tick)
@@ -215,6 +217,8 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
                 game.upgrade(int(msg["id"]))
             elif kind == "sell":
                 game.sell(int(msg["id"]))
+            elif kind == "priority":
+                game.set_priority(int(msg["id"]), msg.get("priority"))
             elif kind == "pause":
                 game.set_paused(bool(msg.get("paused")))
             elif kind == "start_now":

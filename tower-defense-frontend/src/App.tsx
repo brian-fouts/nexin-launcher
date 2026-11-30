@@ -3,6 +3,7 @@ import { SnapshotBuffer } from "./game/interp";
 import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
+  type Priority,
 } from "./game/protocol";
 import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRange, levelTwins, monsterEffects, moveDirection, STREAM_ATTACKS } from "./game/rules";
 
@@ -417,6 +418,7 @@ export default function App() {
           cfg={hello.config}
           canAct={isPlayer && snap.phase !== "over" && !snap.paused}
           onUpgrade={(id) => send({ type: "upgrade", id })}
+          onPriority={(id, priority) => send({ type: "priority", id, priority })}
           onSell={(id) => {
             send({ type: "sell", id });
             setSelection(null);
@@ -669,9 +671,18 @@ function towerStats(row: TowerRow, cfg: GameConfig): [string, string][] {
   return out;
 }
 
-function SelectionPanel({ selection, snap, cfg, canAct, onUpgrade, onSell, onClose }: {
+/** Target priorities the player can pick per tower; "default" is the original behaviour (owner). */
+export const PRIORITY_CHOICES: [Priority | "default", string][] = [
+  ["default", "Default"], ["first", "First"], ["last", "Last"], ["closest", "Closest"], ["furthest", "Furthest"],
+  ["strongest", "Strongest"], ["weakest", "Weakest"],
+];
+/** Towers that pick a target (the beacon only boosts; the marker marks the monsters furthest along). */
+export const hasPriority = (type: string) => type !== "beacon" && type !== "marker";
+
+function SelectionPanel({ selection, snap, cfg, canAct, onUpgrade, onPriority, onSell, onClose }: {
   selection: NonNullable<Selection>; snap: Snapshot; cfg: GameConfig; canAct: boolean;
-  onUpgrade: (id: number) => void; onSell: (id: number) => void; onClose: () => void;
+  onUpgrade: (id: number) => void; onPriority: (id: number, p: Priority | "default") => void;
+  onSell: (id: number) => void; onClose: () => void;
 }) {
   if (selection.kind === "tower") {
     const row = snap.towers.find((r) => r[0] === selection.id);
@@ -695,6 +706,15 @@ function SelectionPanel({ selection, snap, cfg, canAct, onUpgrade, onSell, onClo
           </div>
         )}
         <div className="panel-stats">{towerStats(row, cfg).map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
+        {hasPriority(row[1]) && (
+          <label className="panel-priority" title={canAct ? "What this tower shoots first" : "Only the player can change this"}>
+            <span>Target</span>
+            <select value={row[11] ?? "default"} disabled={!canAct}
+              onChange={(e) => onPriority(row[0], e.target.value as Priority | "default")}>
+              {PRIORITY_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            </select>
+          </label>
+        )}
         <div className="panel-actions" title={canAct ? undefined : "Only the player can upgrade or sell"}>
           {cost !== null ? (
             <button className="btn primary" disabled={!canAct || snap.gold < cost} onClick={() => onUpgrade(row[0])}>

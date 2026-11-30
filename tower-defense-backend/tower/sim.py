@@ -146,6 +146,7 @@ class Tower:
     firing: bool = False
     # From level 5 a tower has 2 (level 10: 4) weapons that aim and fire on their own, each with its own priority.
     weapons: list = field(default_factory=list)  # [{"cd", "aim", "target"}]
+    priority: str | None = None  # the player's choice (owner); None = the default (first; weapons mixed)
 
 
 HOMING_CATCHUP = 1.5  # a homing shot flies at least this many times its target's current speed
@@ -279,6 +280,9 @@ class Game:
     # Who each weapon of a multi-weapon tower shoots at (owner): the 1st the monster closest to the castle, the 2nd the
     # one closest to the tower, then the strongest, then the weakest.
     PRIORITIES = ("first", "closest", "strongest", "weakest")
+    # What the player can pick per tower (owner, 2026-11-30): first/last along the road, closest/furthest from the tower,
+    # strongest/weakest. The default (None) is unchanged, so tuning (which uses the default) is unaffected.
+    CHOOSABLE = ("first", "last", "closest", "furthest", "strongest", "weakest")
     WEAPON_ATTACKS = ("hitscan", "shell", "rocket", "ice", "slime", "plague", "tesla", "oil", "flame")
 
     def pick(self, tower: "Tower", targets: list, priority: str):
@@ -286,6 +290,10 @@ class Game:
             return None
         if priority == "closest":
             return min(targets, key=lambda m: dist((m.x, m.z), (tower.x, tower.z)))
+        if priority == "furthest":
+            return max(targets, key=lambda m: dist((m.x, m.z), (tower.x, tower.z)))
+        if priority == "last":
+            return min(targets, key=lambda m: m.s)
         if priority == "strongest":
             return max(targets, key=lambda m: (m.hp, m.s))
         if priority == "weakest":
@@ -496,6 +504,19 @@ class Game:
         st["bestLevel"] = max(st["bestLevel"], t.level)
         self.events.append(["upgraded", t.id, t.level])
         return t
+
+    def set_priority(self, tower_id: int, priority: str | None) -> None:
+        """The player picks what a tower shoots at first (None or "default" = the default)."""
+        t = self.towers.get(tower_id)
+        if not t:
+            raise CommandError("That tower is gone.")
+        if priority in (None, "default"):
+            t.priority = None
+        elif priority in self.CHOOSABLE:
+            t.priority = priority
+        else:
+            raise CommandError("Unknown priority.")
+        self._note("priority", tower=t.type, id=t.id, to=t.priority)
 
     def sell(self, tower_id: int) -> int:
         self._require_running()
@@ -874,7 +895,7 @@ class Game:
             if tower.phase >= c["onSeconds"]:
                 return
         targets = self._in_range(tower, rng)
-        first = self._first(targets)
+        first = self.pick(tower, targets, tower.priority) if tower.priority else self._first(targets)
         if not first:
             tower.target, tower.ramp = None, 0.0
             return
@@ -944,10 +965,10 @@ class Game:
         del tower.weapons[n:]
         interval = self._stat(tower, "interval") * n if "interval" in c else 0.0  # each weapon at the base rate
         # sharedTarget (machine gun, owner 2026-12-01): one mount, every barrel fires at the first weapon's target
-        shared = self.pick(tower, targets, self.PRIORITIES[0]) if c.get("sharedTarget") else None
+        shared = self.pick(tower, targets, tower.priority or self.PRIORITIES[0]) if c.get("sharedTarget") else None
         for i, w in enumerate(tower.weapons):
             w["cd"] = max(0.0, w["cd"] - dt)
-            m = shared if c.get("sharedTarget") else self.pick(tower, targets, self.PRIORITIES[i % len(self.PRIORITIES)])
+            m = shared if c.get("sharedTarget") else self.pick(tower, targets, tower.priority or self.PRIORITIES[i % len(self.PRIORITIES)])
             w["target"] = m.id if m else None
             if not m:
                 continue
@@ -1143,7 +1164,8 @@ class Game:
             towers.append([tw.id, tw.type, tw.x, tw.z, tw.level, round(tw.aim, 3), 1 if tw.firing else 0,
                            self.upgrade_cost(tw), self.sell_value(tw),
                            [round(b[0], 3), round(b[1], 3)] if b else None,  # beacon boost: [damage, range]
-                           [round(w["aim"], 3) for w in tw.weapons] if tw.weapons else None])  # each weapon's aim
+                           [round(w["aim"], 3) for w in tw.weapons] if tw.weapons else None,  # each weapon's aim
+                           tw.priority])  # the player's target priority (None = default)
         return {
             "type": "snap",
             "t": round(t, 2),

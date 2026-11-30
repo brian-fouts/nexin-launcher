@@ -496,3 +496,13 @@ describe("burning monsters (owner: subtle flames, not sparks)", () => {
     expect(src).not.toMatch(/STATUS\.BURNING && Math\.random\(\) < dt \* 14/);
   });
 });
+
+describe("target priority (owner: set per tower by selecting it)", () => {
+  it("offers default plus first/last/closest/furthest/strongest/weakest and sends a priority command", async () => {
+    const src = (await import("../App.tsx?raw")).default as string;
+    for (const v of ["default", "first", "last", "closest", "furthest", "strongest", "weakest"]) expect(src).toContain(`["${v}", "`);
+    expect(src).toMatch(/hasPriority = \(type: string\) => type !== "beacon" && type !== "marker"/);
+    expect(src).toMatch(/send\(\{ type: "priority", id, priority \}\)/);
+    expect(src).toMatch(/value=\{row\[11\] \?\? "default"\}/);
+  });
+});

@@ -1090,3 +1090,39 @@ def test_the_marker_reports_each_mark_for_the_radar_ping():
     ev = [e for e in g.events if e[0] == "mark"]
     assert ev and ev[0][1] == mk.id and m.id in ev[0][2] and ev[0][3] == pytest.approx(rng, abs=0.1)
 
+
+def test_the_player_sets_a_towers_target_priority():
+    """Owner: pick first/last/closest/furthest/strongest/weakest per tower; the default stays as it was."""
+    g = game()
+    t = tower_next_to_path(g, "cannon")
+    rng = g._stat(t, "range")
+    near = sorted(s for s in range(0, int(g.path.length), 4) if dist(g.path.point(s), (t.x, t.z)) < rng * 0.9)
+    ahead = spawn_at(g, near[-1], hp=500)
+    behind = spawn_at(g, near[0], hp=5)
+    for m in (ahead, behind):
+        m.speed = 0
+    g._tower(t, 0.05, (0.0, 0.0))
+    assert t.target == ahead.id  # default: first along the road
+    g.set_priority(t.id, "last")
+    t.cooldown = 0
+    g._tower(t, 0.05, (0.0, 0.0))
+    assert t.target == behind.id
+    g.set_priority(t.id, "strongest")
+    g._tower(t, 0.05, (0.0, 0.0))
+    assert t.target == ahead.id
+    ms = [ahead, behind]
+    far = max(ms, key=lambda m: dist((m.x, m.z), (t.x, t.z)))
+    assert g.pick(t, ms, "furthest") is far
+    row = next(r for r in g.snapshot()["towers"] if r[0] == t.id)
+    assert row[11] == "strongest"
+    g.set_priority(t.id, "default")
+    assert t.priority is None
+    with pytest.raises(sim.CommandError):
+        g.set_priority(t.id, "random")
+    t.level = 10  # all weapons follow the player's choice
+    g.set_priority(t.id, "weakest")
+    for _ in range(3):
+        g._tower(t, 0.05, (0.0, 0.0))
+    assert {w["target"] for w in t.weapons} == {behind.id}
+    assert any(e.get("do") == "priority" for e in g.playlog)
+

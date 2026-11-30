@@ -64,9 +64,11 @@ export type GameConfig = {
 export type Hello = { type: "hello"; role: "player" | "watcher"; me: string; player: string | null; map: GameMap; config: GameConfig };
 
 /** [id, type, x, z, level, aim, firing, upgradeCost | null, sellValue, beacon boost [damage, range] | null,
- *  each weapon's aim (towers with 2+ weapons) | null] */
+ *  each weapon's aim (towers with 2+ weapons) | null, the player's target priority | null (default)] */
 export type TowerRow = [number, string, number, number, number, number, number, number | null, number, ([number, number] | null)?,
-  (number[] | null)?];
+  (number[] | null)?, (Priority | null)?];
+/** What a tower shoots first (owner: chosen per tower; the default is the original behaviour). */
+export type Priority = "first" | "last" | "closest" | "furthest" | "strongest" | "weakest";
 /** [id, x, z, hp, maxHp, status bits, gold] */
 /** [id, x, z, hp, maxHp, status bits, gold, kind, speed now (share of normal), share of road done, damage over time/s] */
 export type MonsterRow = [number, number, number, number, number, number, number, string, number?, number?, number?];
@@ -125,6 +127,7 @@ export type ClientMessage =
   | { type: "place"; tower: string; x: number; z: number }
   | { type: "upgrade"; id: number }
   | { type: "sell"; id: number }
+  | { type: "priority"; id: number; priority: Priority | "default" }
   | { type: "pause"; paused: boolean }
   | { type: "start_now" }
   | { type: "speed"; speed: number }
