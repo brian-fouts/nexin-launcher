@@ -1,7 +1,7 @@
 // Low-poly models: the 12 towers, the player's character, monsters (instanced) and health bars (instanced).
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { buildTier, tierScale, tierStyle, twinCount, twinLayout, type Tier } from "./tiers";
+import { buildTier, tierScale, tierStyle, twinCount, type Tier } from "./tiers";
 
 const std = (color: THREE.ColorRepresentation, o: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...o });
@@ -29,10 +29,14 @@ function turn(m: THREE.Mesh, x: number, y: number) {
 export type TowerModel = {
   root: THREE.Group;
   head: THREE.Group; // rotates to aim (faces +x)
-  muzzle: THREE.Object3D; // where shots come from
+  muzzle: THREE.Object3D; // where shots come from (the middle of the weapons)
   pips: THREE.Group;
   /** One per weapon: two from level 5, four from level 10 (flames come out of each). */
   muzzles: THREE.Object3D[];
+  /** False for towers that stand still (the oil pump and refinery): don't turn the head to aim. */
+  turns: boolean;
+  /** What it is built as now: its body and how many weapons sit on it (owner: one body, more nozzles). */
+  look(): { body: string; bodies: number; weapons: number };
   setLevel(level: number): void;
   /** Turn each weapon to its own aim (world angles); null = all face the turret's aim. */
   aimWeapons(aims: number[] | null, headAim: number): void;
@@ -47,6 +51,462 @@ const brass = std("#c9a24a", { roughness: 0.3, metalness: 0.8 });
 const copper = std("#c67a3c", { roughness: 0.3, metalness: 0.85 });
 const pipMat = glow("#ffd76a", 1.6);
 const ironPlinth = std("#2a2d33", { roughness: 0.35, metalness: 0.8 });
+const crude = std("#1d1916", { roughness: 0.25, metalness: 0.4 });
+const steelWhite = std("#d8d6d0", { roughness: 0.5, metalness: 0.3 });
+const concrete = std("#8d8b86", { roughness: 0.95 });
+const oilRed = std("#8c2f25");
+
+const Cyl = (rt: number, rb: number, h: number, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
+const Box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
+
+function group(...kids: THREE.Object3D[]) {
+  const g = new THREE.Group();
+  for (const k of kids) g.add(k);
+  return g;
+}
+
+/** Where shots leave a weapon. */
+function nozzle(g: THREE.Object3D, x: number, y: number, z: number) {
+  const n = new THREE.Object3D();
+  n.name = "nozzle";
+  n.position.set(x, y, z);
+  g.add(n);
+}
+
+function named<T extends THREE.Object3D>(o: T, name: string): T {
+  o.name = name;
+  return o;
+}
+
+/** A cylinder from a to b (for pipes and struts). */
+function strut(geoR: number, mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3) {
+  const d = b.clone().sub(a);
+  const m = mesh(Cyl(geoR, geoR, d.length(), 6), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  return m;
+}
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** Where one weapon sits on the body (head space): pivot, size and resting turn. */
+type Mount = { x: number; y: number; z: number; s?: number; ry?: number; rx?: number; rz?: number };
+/** How a tower type is built. Doubling (levels 5 and 10) adds weapons to the one body, never a second turret (owner:
+ *  "a fire hydrant with 2 holes, not a pair of fire hydrants"). */
+type Kit = {
+  /** Everything that isn't a weapon; one of it whatever the weapon count (it may grow with the count). */
+  body(n: number): THREE.Object3D;
+  /** Weapon i of n (a barrel, nozzle, spout, crystal...), pointing +x from its pivot; holds a "nozzle" object. */
+  weapon(n: number, i: number): THREE.Object3D;
+  mounts(n: number): Mount[];
+  /** Weapons turn to their own targets around their pivot. */
+  swivel: boolean;
+  /** The whole head turns to aim (false: it stands still, like a pump). */
+  turns?: boolean;
+  pulse?: THREE.MeshStandardMaterial;
+};
+
+const row = (n: number, gap: number) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap);
+/** Resting turns that fan n weapons out a little (they turn to their own targets once firing). */
+const fan = (n: number, spread: number) => row(n, n > 1 ? spread / (n - 1) : 0);
+const around = (n: number, r: number) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * Math.PI * 2 + Math.PI / 4) * r,
+  Math.sin((i / n) * Math.PI * 2 + Math.PI / 4) * r] as const);
+
+function kitFor(type: string, c: THREE.Color): Kit {
+  const body = std(c);
+  switch (type) {
+    case "machine_gun": return {
+      swivel: true,
+      body(n) {
+        const g = named(group(mesh(Cyl(1.8, 2.2, 1.6), metal, 0, 0.8, 0)), "machine_gun");
+        if (n === 1) {
+          g.add(mesh(Box(3, 1.6, 2.6), body, 0.4, 2.2, 0));
+          g.add(mesh(Box(1.2, 0.8, 1.4), darkMetal, -1.4, 2.6, 0));
+        } else { // a round gun drum: each gun comes out of it at its own height and turns around it
+          const h = n === 2 ? 2.2 : 3.6;
+          g.add(mesh(Cyl(1.6, 1.7, h, 12), body, 0, 1.6 + h / 2, 0));
+          g.add(flat(mesh(new THREE.TorusGeometry(1.65, 0.14, 6, 20), darkMetal, 0, 1.6 + h, 0)));
+          g.add(mesh(Box(1.4, 0.8, 1.4), darkMetal, 0, 2.0 + h, 0)); // ammo box on top
+        }
+        return g;
+      },
+      weapon(n) {
+        const r0 = n === 1 ? 0 : 1.5; // from the drum's wall
+        const g = new THREE.Group();
+        if (n > 1) g.add(mesh(new THREE.SphereGeometry(0.45, 8, 6), darkMetal, r0, 0, 0));
+        for (const z of n === 1 ? [-0.6, 0.6] : [-0.25, 0.25]) {
+          const b = mesh(Cyl(0.22, 0.26, 3.4, 8), darkMetal, r0 + 1.8, 0, z);
+          b.rotation.z = Math.PI / 2;
+          g.add(b);
+        }
+        nozzle(g, r0 + 3.6, 0, 0);
+        return g;
+      },
+      mounts(n) {
+        if (n === 1) return [{ x: 1.4, y: 2.3, z: 0 }];
+        const ys = n === 2 ? [2.3, 3.1] : [2.1, 2.9, 3.7, 4.5];
+        const ry = fan(n, 0.8);
+        return ys.map((y, i) => ({ x: 0, y, z: 0, ry: ry[i] }));
+      },
+    };
+    case "laser": {
+      const crystalMat = glow("#3fd8ff", 2.6);
+      return {
+        swivel: false, pulse: crystalMat,
+        body: () => named(group(mesh(Cyl(0.9, 1.6, 5.5, 6), body, 0, 2.75, 0),
+          flat(mesh(new THREE.TorusGeometry(1.3, 0.25, 6, 16), brass, 0, 5.4, 0))), "laser"),
+        weapon() {
+          const crystal = named(mesh(new THREE.OctahedronGeometry(1.3), crystalMat), "spin");
+          crystal.scale.y = 1.6;
+          const g = group(crystal);
+          nozzle(g, 0, 0, 0);
+          return g;
+        },
+        mounts: () => [{ x: 0, y: 7.1, z: 0 }],
+      };
+    }
+    case "flamethrower": return {
+      swivel: true,
+      body(n) { // one fuel tank; the nozzles come out of it
+        const h = n === 4 ? 4 : 3.2;
+        const g = named(group(
+          named(mesh(Cyl(1.9, 2.1, h, 12), body, 0, h / 2, 0), "tank"),
+          mesh(new THREE.SphereGeometry(1.9, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), body, 0, h, 0),
+        ), "flamethrower");
+        for (const z of [-1.3, 1.3]) g.add(mesh(Cyl(0.5, 0.5, 2.8), std("#d9d2c4"), -1.6, 1.6, z));
+        if (n > 1) for (const y of n === 2 ? [1.5, 2.7] : [0.9, 1.9, 2.9, 3.9]) {
+          g.add(flat(mesh(new THREE.TorusGeometry(2.05, 0.12, 6, 24), darkMetal, 0, y, 0))); // the ring each nozzle runs on
+        }
+        return g;
+      },
+      weapon(n) {
+        const g = new THREE.Group();
+        const pipe = mesh(Cyl(0.45, 0.8, 3.4), darkMetal, 2.8, 0, 0);
+        pipe.rotation.z = Math.PI / 2;
+        g.add(pipe);
+        g.add(turn(mesh(new THREE.TorusGeometry(0.55, 0.15, 6, 12), brass, 4.5, 0, 0), 0, Math.PI / 2));
+        if (n > 1) g.add(turn(mesh(new THREE.TorusGeometry(0.7, 0.18, 6, 12), brass, 2.0, 0, 0), 0, Math.PI / 2));
+        nozzle(g, 4.7, 0, 0);
+        return g;
+      },
+      mounts(n) {
+        if (n === 1) return [{ x: 0, y: 2.2, z: 0 }];
+        const ys = n === 2 ? [1.5, 2.7] : [0.9, 1.9, 2.9, 3.9];
+        const ry = fan(n, 0.9);
+        return ys.map((y, i) => ({ x: 0, y, z: 0, ry: ry[i], s: n === 2 ? 0.9 : 0.75 }));
+      },
+    };
+    case "cannon": return {
+      swivel: false,
+      body(n) { // one carriage; more barrels side by side (and stacked at level 10)
+        const w = n === 1 ? 1.4 : 2.0;
+        const h = n === 4 ? 3.4 : 2.2;
+        const g = named(group(mesh(Cyl(2.2, 2.6, 1.2, 12), wood(), 0, 0.6, 0)), "cannon");
+        for (const z of [-w, w]) g.add(mesh(Box(2.4, h, 0.4), wood(), 0, 0.8 + h / 2, z));
+        if (n > 1) g.add(mesh(Box(1.2, 0.3, 2 * w), darkMetal, -1.0, 1.4, 0)); // axle bar
+        return g;
+      },
+      weapon() {
+        const barrel = mesh(Cyl(0.75, 1.1, 4.6, 14), body, 2.0, 0.6, 0);
+        barrel.rotation.z = Math.PI / 2 - 0.3;
+        const g = group(barrel, mesh(new THREE.SphereGeometry(1.15, 12, 10), body));
+        nozzle(g, 4.2, 1.3, 0);
+        return g;
+      },
+      mounts(n) {
+        if (n === 1) return [{ x: -0.8, y: 2.3, z: 0 }];
+        if (n === 2) return row(2, 1.6).map((z) => ({ x: -0.8, y: 2.3, z, s: 0.8 }));
+        return [2.0, 3.4].flatMap((y) => row(2, 1.5).map((z) => ({ x: -0.8, y, z, s: 0.65 })));
+      },
+    };
+    case "rocket": {
+      const tilt = 0.35;
+      const pod: Record<number, [number, number]> = { 1: [2.6, 2.8], 2: [2.6, 4.6], 4: [4.0, 4.4] };
+      return {
+        swivel: false,
+        body(n) { // one launcher pod with more tubes
+          const [h, w] = pod[n] ?? pod[1];
+          const d = n === 1 ? 3.6 : 2.6; // shallower with more tubes, so every tube's nose shows
+          const p = group(mesh(Box(d, h, w), body), mesh(Box(d + 0.1, 0.4, w + 0.1), std("#d23b30")));
+          p.position.set(0, 2.8, 0);
+          p.rotation.z = tilt;
+          return named(group(mesh(Cyl(1.4, 1.8, 1.4), metal, 0, 0.7, 0), p), "rocket");
+        },
+        weapon() { // a block of four tubes
+          const g = new THREE.Group();
+          for (const [y, z] of [[-0.6, -0.65], [-0.6, 0.65], [0.6, -0.65], [0.6, 0.65]]) {
+            const tube = mesh(Cyl(0.48, 0.48, 3.8), darkMetal, 0.3, y, z);
+            tube.rotation.z = Math.PI / 2;
+            const tip = mesh(new THREE.ConeGeometry(0.42, 0.8, 10), std("#d23b30"), 2.4, y, z);
+            tip.rotation.z = -Math.PI / 2;
+            g.add(tube, tip);
+          }
+          nozzle(g, 2.8, 0, 0);
+          return g;
+        },
+        mounts(n) {
+          const at: [number, number, number][] = n === 1 ? [[0, 0, 1]]
+            : n === 2 ? row(2, 2.3).map((z) => [0, z, 0.8])
+              : [-0.95, 0.95].flatMap((y) => row(2, 2.0).map((z) => [y, z, 0.7] as [number, number, number]));
+          const ox = n === 1 ? 0 : 0.5;
+          return at.map(([oy, oz, s]) => ({ x: ox * Math.cos(tilt) - oy * Math.sin(tilt), y: 2.8 + ox * Math.sin(tilt) + oy * Math.cos(tilt),
+            z: oz, s, rz: tilt }));
+        },
+      };
+    }
+    case "slime": {
+      const gooMat = glow("#74d13a", 1.3);
+      return {
+        swivel: true, pulse: gooMat,
+        body() {
+          const goo = mesh(new THREE.SphereGeometry(2.1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), gooMat, 0, 3.6, 0);
+          goo.scale.y = 0.45;
+          const g = named(group(mesh(Cyl(2.4, 2, 3.6, 14), std("#6b5b4a"), 0, 1.8, 0), goo), "slime");
+          for (const y of [0.8, 2.8]) g.add(flat(mesh(new THREE.TorusGeometry(2.3, 0.2, 6, 20), brass, 0, y, 0)));
+          return g;
+        },
+        weapon() { // a spout out of the vat, tilted up
+          const spout = mesh(Cyl(0.4, 0.6, 2.6), metal, 2.6, 0, 0);
+          spout.rotation.z = -(Math.PI / 2 - 0.5);
+          const g = group(spout);
+          nozzle(g, 3.8, 0.7, 0);
+          return g;
+        },
+        mounts(n) {
+          const ys = n === 1 ? [4.2] : n === 2 ? [3.9, 4.5] : [3.7, 4.1, 4.5, 4.9];
+          const ry = fan(n, 1.0);
+          return ys.map((y, i) => ({ x: 0, y, z: 0, ry: ry[i], s: n === 4 ? 0.8 : 1 }));
+        },
+      };
+    }
+    case "plague": {
+      const brewMat = glow("#9be04a", 1.4);
+      return {
+        swivel: true, pulse: brewMat,
+        body() { // one cauldron; more skulls rise out of the brew
+          const cauldron = mesh(new THREE.SphereGeometry(2.6, 16, 12, 0, Math.PI * 2, Math.PI / 3, (Math.PI * 2) / 3), darkMetal, 0, 3.2, 0);
+          const g = named(group(cauldron), "plague");
+          for (let i = 0; i < 3; i++) g.add(mesh(Cyl(0.25, 0.35, 2), darkMetal, Math.cos(i * 2.1) * 1.8, 0.9, Math.sin(i * 2.1) * 1.8));
+          const brew = mesh(new THREE.CircleGeometry(2.15, 20), brewMat, 0, 4.4, 0);
+          brew.rotation.x = -Math.PI / 2;
+          g.add(brew, flat(mesh(new THREE.TorusGeometry(2.6, 0.25, 6, 20), std(c), 0, 4.4, 0)));
+          return g;
+        },
+        weapon() {
+          const g = group(named(mesh(new THREE.SphereGeometry(0.9, 10, 8), std("#e9e1cf")), "bob"));
+          for (const z of [-0.3, 0.3]) g.add(mesh(new THREE.SphereGeometry(0.22, 6, 5), std("#120a0a"), 0.75, 0.15, z));
+          nozzle(g, 0, 0, 0);
+          return g;
+        },
+        mounts(n) {
+          if (n === 1) return [{ x: 0, y: 5.2, z: 0 }];
+          if (n === 2) return row(2, 2.0).map((z) => ({ x: 0, y: 5.2, z, s: 0.8 }));
+          return around(4, 1.25).map(([x, z]) => ({ x, y: 5.1, z, s: 0.65 }));
+        },
+      };
+    }
+    case "tesla": {
+      const orbMat = glow("#a6e3ff", 2.4);
+      return {
+        swivel: false, pulse: orbMat,
+        body() { // one coil; from level 5 its top forks into more orbs
+          const g = named(group(mesh(Cyl(1.2, 1.8, 2), darkMetal, 0, 1, 0), mesh(Cyl(0.55, 0.7, 6), metal, 0, 4, 0)), "tesla");
+          for (let i = 0; i < 6; i++) g.add(flat(mesh(new THREE.TorusGeometry(1.4 - i * 0.12, 0.22, 6, 18), copper, 0, 2.4 + i * 0.75, 0)));
+          return g;
+        },
+        weapon(n) {
+          const g = new THREE.Group();
+          if (n === 1) {
+            g.add(mesh(new THREE.SphereGeometry(1.25, 16, 12), orbMat));
+            nozzle(g, 0, 0, 0);
+          } else {
+            g.add(strut(0.16, copper, V(0, 0, 0), V(1.5, 1.0, 0)));
+            g.add(mesh(new THREE.SphereGeometry(0.85, 14, 10), orbMat, 1.6, 1.1, 0));
+            nozzle(g, 1.6, 1.1, 0);
+          }
+          return g;
+        },
+        mounts(n) {
+          if (n === 1) return [{ x: 0, y: 7.6, z: 0 }];
+          return Array.from({ length: n }, (_, i) => ({ x: 0, y: 7.0, z: 0, ry: (i / n) * Math.PI * 2 + Math.PI / 2 }));
+        },
+      };
+    }
+    case "ice": {
+      const iceMat = new THREE.MeshStandardMaterial({ color: "#bfefff", emissive: "#5fc8ff", emissiveIntensity: 0.6,
+        roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.92, flatShading: true });
+      return {
+        swivel: false,
+        body() {
+          const g = named(group(mesh(Cyl(1.8, 2.2, 1.4, 6), std("#d9e8f0"), 0, 0.7, 0)), "ice");
+          for (let i = 0; i < 5; i++) {
+            const shard = mesh(new THREE.OctahedronGeometry(0.7), iceMat, Math.cos(i * 1.26) * 1.7, 2.2, Math.sin(i * 1.26) * 1.7);
+            shard.scale.set(1, 2.2, 1);
+            shard.rotation.set(Math.sin(i) * 0.4, i, Math.cos(i) * 0.4);
+            g.add(shard);
+          }
+          return g;
+        },
+        weapon() { // a big crystal growing out of the base
+          const main = named(mesh(new THREE.OctahedronGeometry(1.5), iceMat), "spin");
+          main.scale.set(1, 2.4, 1);
+          const g = group(main);
+          nozzle(g, 0, 1.3, 0);
+          return g;
+        },
+        mounts(n) {
+          if (n === 1) return [{ x: 0, y: 4.2, z: 0 }];
+          if (n === 2) return [-1, 1].map((s) => ({ x: 0, y: 3.9, z: s * 0.9, s: 0.8, rx: s * 0.22 }));
+          return around(4, 1.0).map(([x, z]) => ({ x, y: 3.6, z, s: 0.62, rx: z * 0.25, rz: -x * 0.25 }));
+        },
+      };
+    }
+    case "marker": return {
+      swivel: true,
+      body(n) { // one pole; more eyes on cross-arms
+        const h = n === 4 ? 7.2 : 5;
+        const g = named(group(mesh(Cyl(0.4, 0.6, h, 8), darkMetal, 0, h / 2, 0)), "marker");
+        for (const y of n === 1 ? [] : n === 2 ? [6.2] : [5.4, 7.4]) g.add(mesh(Box(0.4, 0.35, n === 2 ? 3.4 : 3.0), darkMetal, 0, y, 0));
+        if (n === 2) g.add(mesh(Cyl(0.3, 0.4, 1.4, 8), darkMetal, 0, 5.7, 0));
+        return g;
+      },
+      weapon() {
+        const eye = new THREE.Group();
+        eye.add(mesh(new THREE.SphereGeometry(1.7, 18, 14), std("#f3ece0", { roughness: 0.3 })));
+        const iris = mesh(new THREE.SphereGeometry(0.95, 16, 12), glow("#ff3b4e", 2), 1.05, 0, 0);
+        iris.scale.x = 0.5;
+        eye.add(iris);
+        const pupil = mesh(new THREE.SphereGeometry(0.45, 10, 8), std("#120a0a"), 1.5, 0, 0);
+        pupil.scale.x = 0.4;
+        eye.add(pupil);
+        for (const s of [-1, 1]) {
+          const lid = mesh(new THREE.TorusGeometry(1.75, 0.18, 6, 20, Math.PI), darkMetal);
+          lid.rotation.set(Math.PI / 2, 0, s > 0 ? 0 : Math.PI);
+          eye.add(lid);
+        }
+        nozzle(eye, 1.8, 0, 0);
+        return eye;
+      },
+      mounts(n) {
+        if (n === 1) return [{ x: 0, y: 6.2, z: 0 }];
+        if (n === 2) return row(2, 3.0).map((z) => ({ x: 0, y: 6.4, z, s: 0.75 }));
+        return [5.6, 7.6].flatMap((y) => row(2, 2.6).map((z) => ({ x: 0, y, z, s: 0.6 })));
+      },
+    };
+    case "oil": return oilKit();
+    case "beacon": {
+      const gemMat = glow("#ffd25a", 2.8);
+      return {
+        swivel: false, pulse: gemMat,
+        body() {
+          const obelisk = mesh(Cyl(0.6, 1.6, 7.5, 4), std("#e9dcc0", { roughness: 0.4 }), 0, 3.75, 0);
+          obelisk.rotation.y = Math.PI / 4;
+          const g = named(group(obelisk), "beacon");
+          for (const y of [1.5, 4]) g.add(flat(mesh(new THREE.TorusGeometry(1.45 - y * 0.12, 0.16, 6, 4), brass, 0, y, 0)));
+          return g;
+        },
+        weapon() {
+          const g = group(named(mesh(new THREE.OctahedronGeometry(1.1), gemMat), "spin"));
+          nozzle(g, 0, 0, 0);
+          return g;
+        },
+        mounts(n) {
+          if (n === 1) return [{ x: 0, y: 8.6, z: 0 }];
+          return around(n, n === 2 ? 1.0 : 1.2).map(([x, z]) => ({ x, y: 8.6, z, s: n === 2 ? 0.8 : 0.6 }));
+        },
+      };
+    }
+    default: return {
+      swivel: false,
+      body: () => named(group(mesh(Box(3, 3, 3), body, 0, 1.5, 0)), type),
+      weapon() { const g = new THREE.Group(); nozzle(g, 1.5, 0, 0); return g; },
+      mounts: (n) => row(n, 1).map((z) => ({ x: 0, y: 1.5, z })),
+    };
+  }
+}
+
+/** Oil (owner): a pump coming out of the ground that shoots oil up into the air; upgraded, a refinery whose columns
+ *  spray it (not two pumps). It stands still: the oil arcs to where it lands. */
+const PUMP = 1.25; // the pumpjack's size on the plinth
+function oilKit(): Kit {
+  const refineryCols = (n: number) => (n === 2 ? row(2, 2.4) : row(4, 1.55));
+  const heights: Record<number, number[]> = { 2: [6.0, 7.4], 4: [6.4, 8.0, 5.6, 7.2] };
+  return {
+    swivel: false, turns: false,
+    body(n) {
+      if (n === 1) { // pumpjack: skid, A-frame, nodding beam with a horse head over the well, gearbox + counterweight
+        const g = named(group(mesh(Box(6.2, 0.4, 1.8), crude, -0.4, 0.2, 0)), "pumpjack");
+        g.scale.setScalar(PUMP);
+        for (const z of [-0.65, 0.65]) g.add(strut(0.16, metal, V(-0.9, 0.4, z * 1.4), V(-0.3, 4.6, 0)), strut(0.16, metal, V(0.4, 0.4, z * 1.4), V(-0.3, 4.6, 0)));
+        const nod = named(new THREE.Group(), "nod");
+        nod.position.set(-0.3, 4.8, 0);
+        nod.add(mesh(Box(5.6, 0.45, 0.45), oilRed, 0.4, 0, 0));
+        const horse = mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.6, 12, 1, false, 0, Math.PI), oilRed, 2.9, -0.35, 0);
+        horse.rotation.x = Math.PI / 2;
+        nod.add(horse, mesh(Box(1.3, 1.1, 0.9), crude, -2.3, -0.3, 0)); // counterweight on the back end
+        g.add(nod);
+        g.add(mesh(Box(1.3, 1.1, 1.1), metal, -2.6, 0.95, 0)); // gearbox
+        for (const z of [-0.7, 0.7]) g.add(turn(mesh(Cyl(0.85, 0.85, 0.25, 12), crude, -2.6, 1.2, z), Math.PI / 2, 0));
+        g.add(mesh(Cyl(0.06, 0.06, 1.6, 5), metal, 3.95, 3.3, 0)); // polished rod down into the well
+        return g;
+      }
+      // refinery: concrete pad, storage tank(s), a furnace, pipe racks to the columns, and a flare stack
+      const g = named(group(mesh(Box(7.0, 0.3, 6.4), concrete, 0, 0.15, 0)), "refinery");
+      const tanks = n === 2 ? [-1.5] : [-1.6, 1.6];
+      for (const z of tanks) {
+        g.add(mesh(Cyl(1.35, 1.35, 1.9, 16), steelWhite, 2.0, 1.25, z));
+        g.add(mesh(new THREE.ConeGeometry(1.4, 0.5, 16), steelWhite, 2.0, 2.45, z));
+        g.add(flat(mesh(new THREE.TorusGeometry(1.37, 0.07, 4, 20), oilRed, 2.0, 1.6, z)));
+      }
+      if (n === 2) {
+        g.add(mesh(Box(1.8, 1.4, 1.6), oilRed, 2.0, 1.0, 1.5)); // furnace
+        g.add(mesh(Cyl(0.2, 0.25, 2.6, 6), darkMetal, 2.4, 2.7, 1.8));
+      }
+      for (const z of refineryCols(n)) { // pipe rack from each column to the tanks
+        g.add(strut(0.14, darkMetal, V(-0.9, 1.0, z), V(1.0, 1.0, z)));
+        g.add(strut(0.1, darkMetal, V(1.0, 1.0, z), V(1.0, 0.3, z)));
+      }
+      g.add(strut(0.14, darkMetal, V(1.0, 1.0, refineryCols(n)[0]), V(1.0, 1.0, refineryCols(n)[n - 1])));
+      g.add(mesh(Cyl(0.16, 0.24, 8.5, 6), metal, -2.9, 4.4, n === 2 ? 0 : -2.6)); // flare stack
+      const flare = named(mesh(new THREE.ConeGeometry(0.4, 1.4, 8), glow("#ff8a2a", 2.6), -2.9, 9.3, n === 2 ? 0 : -2.6), "flare");
+      flare.castShadow = false;
+      g.add(flare);
+      return g;
+    },
+    weapon(n, i) {
+      const g = new THREE.Group();
+      if (n === 1) { // wellhead: a pipe out of the ground with valves; the oil shoots out of its top
+        g.add(mesh(Cyl(0.32, 0.38, 2.6, 8), crude, 0, 1.3, 0));
+        g.add(mesh(Box(1.2, 0.3, 0.3), metal, 0, 1.4, 0));
+        g.add(flat(mesh(new THREE.TorusGeometry(0.35, 0.08, 5, 12), oilRed, 0, 2.0, 0)));
+        g.add(mesh(Cyl(0.45, 0.3, 0.35, 8), metal, 0, 2.7, 0));
+        nozzle(g, 0, 2.9, 0);
+        return g;
+      }
+      const h = heights[n][i] ?? 6; // a distillation column: tall, banded, a platform near the top, spraying from it
+      g.add(mesh(Cyl(0.7, 0.8, h, 12), steelWhite, 0, h / 2, 0));
+      for (let y = 1.2; y < h - 0.5; y += 1.3) g.add(flat(mesh(new THREE.TorusGeometry(0.78, 0.08, 4, 16), darkMetal, 0, y, 0)));
+      g.add(mesh(Cyl(1.05, 1.05, 0.12, 12), darkMetal, 0, h - 0.9, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.7, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), steelWhite, 0, h, 0));
+      g.add(mesh(Cyl(0.18, 0.18, 0.7, 6), crude, 0, h + 0.85, 0));
+      nozzle(g, 0, h + 1.2, 0);
+      return g;
+    },
+    mounts(n) {
+      if (n === 1) return [{ x: 3.95 * PUMP, y: 0, z: 0, s: PUMP }];
+      return refineryCols(n).map((z) => ({ x: -0.9, y: 0, z, s: n === 4 ? 0.85 : 1 }));
+    },
+  };
+}
+
+/** Position of `o` in `top`'s space. */
+function inSpace(o: THREE.Object3D, top: THREE.Object3D): THREE.Vector3 {
+  const v = new THREE.Vector3();
+  for (let p: THREE.Object3D | null = o; p && p !== top; p = p.parent) {
+    p.updateMatrix();
+    v.applyMatrix4(p.matrix);
+  }
+  return v;
+}
 
 export function buildTower(type: string, color: string): TowerModel {
   const root = new THREE.Group();
@@ -54,213 +514,64 @@ export function buildTower(type: string, color: string): TowerModel {
   root.add(inner);
   const head = new THREE.Group();
   const muzzle = new THREE.Object3D();
-  const c = new THREE.Color(color);
-  const body = std(c);
+  const kit = kitFor(type, new THREE.Color(color));
   const plinth = mesh(new THREE.CylinderGeometry(4.3, 4.8, 1.6, 8), plinthMat, 0, 0.8, 0);
   inner.add(plinth);
   inner.add(mesh(new THREE.CylinderGeometry(3.8, 4.1, 0.5, 8), plinthTop, 0, 1.85, 0));
   head.position.y = 2.1;
   head.scale.setScalar(1.3);
+  head.add(muzzle);
   inner.add(head);
   const pips = new THREE.Group();
   inner.add(pips);
-  let spin: THREE.Object3D | null = null;
-  let bob: THREE.Object3D | null = null;
-  let pulse: THREE.MeshStandardMaterial | null = null;
 
-  switch (type) {
-    case "machine_gun": {
-      head.add(mesh(new THREE.CylinderGeometry(1.8, 2.2, 1.6, 10), metal, 0, 0.8, 0));
-      head.add(mesh(new THREE.BoxGeometry(3, 1.6, 2.6), body, 0.4, 2.2, 0));
-      for (const z of [-0.6, 0.6]) {
-        const barrel = mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.4, 8), darkMetal, 3.2, 2.3, z);
-        barrel.rotation.z = Math.PI / 2;
-        head.add(barrel);
-      }
-      head.add(mesh(new THREE.BoxGeometry(1.2, 0.8, 1.4), darkMetal, -1.4, 2.6, 0));
-      muzzle.position.set(5, 2.3, 0);
-      break;
-    }
-    case "laser": {
-      head.add(mesh(new THREE.CylinderGeometry(0.9, 1.6, 5.5, 6), body, 0, 2.75, 0));
-      head.add(flat(mesh(new THREE.TorusGeometry(1.3, 0.25, 6, 16), brass, 0, 5.4, 0)));
-      const crystalMat = glow("#3fd8ff", 2.6);
-      pulse = crystalMat;
-      const crystal = mesh(new THREE.OctahedronGeometry(1.3), crystalMat, 0, 7.1, 0);
-      crystal.scale.y = 1.6;
-      head.add(crystal);
-      spin = crystal;
-      muzzle.position.set(0, 7.1, 0);
-      break;
-    }
-    case "flamethrower": {
-      head.add(mesh(new THREE.CylinderGeometry(1.9, 2.1, 3.2, 12), body, -0.4, 1.6, 0));
-      head.add(mesh(new THREE.SphereGeometry(1.9, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), body, -0.4, 3.2, 0));
-      const nozzle = mesh(new THREE.CylinderGeometry(0.45, 0.8, 3.4, 10), darkMetal, 2.4, 2.2, 0);
-      nozzle.rotation.z = Math.PI / 2;
-      head.add(nozzle);
-      head.add(turn(mesh(new THREE.TorusGeometry(0.55, 0.15, 6, 12), brass, 4.1, 2.2, 0), 0, Math.PI / 2));
-      for (const z of [-1.3, 1.3]) head.add(mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.8, 10), std("#d9d2c4"), -1.8, 1.6, z));
-      muzzle.position.set(4.3, 2.2, 0);
-      break;
-    }
-    case "cannon": {
-      head.add(mesh(new THREE.CylinderGeometry(2.2, 2.6, 1.2, 12), wood(), 0, 0.6, 0));
-      for (const z of [-1.4, 1.4]) head.add(mesh(new THREE.BoxGeometry(2.4, 2.2, 0.4), wood(), 0, 1.9, z));
-      const barrel = mesh(new THREE.CylinderGeometry(0.75, 1.1, 4.6, 14), body, 1.2, 2.9, 0);
-      barrel.rotation.z = Math.PI / 2 - 0.3;
-      head.add(barrel);
-      head.add(mesh(new THREE.SphereGeometry(1.15, 12, 10), body, -0.8, 2.3, 0));
-      muzzle.position.set(3.4, 3.6, 0);
-      break;
-    }
-    case "rocket": {
-      head.add(mesh(new THREE.CylinderGeometry(1.4, 1.8, 1.4, 10), metal, 0, 0.7, 0));
-      const pod = new THREE.Group();
-      pod.position.set(0, 2.8, 0);
-      pod.rotation.z = 0.35;
-      pod.add(mesh(new THREE.BoxGeometry(3.6, 2.6, 2.8), body));
-      for (const [y, z] of [[-0.6, -0.65], [-0.6, 0.65], [0.6, -0.65], [0.6, 0.65]]) {
-        const tube = mesh(new THREE.CylinderGeometry(0.48, 0.48, 3.8, 10), darkMetal, 0.3, y, z);
-        tube.rotation.z = Math.PI / 2;
-        pod.add(tube);
-        const tip = mesh(new THREE.ConeGeometry(0.42, 0.8, 10), std("#d23b30"), 2.4, y, z);
-        tip.rotation.z = -Math.PI / 2;
-        pod.add(tip);
-      }
-      pod.add(mesh(new THREE.BoxGeometry(3.7, 0.4, 2.9), std("#d23b30"), 0, 0, 0));
-      head.add(pod);
-      muzzle.position.set(2.8, 3.7, 0);
-      break;
-    }
-    case "slime": {
-      head.add(mesh(new THREE.CylinderGeometry(2.4, 2, 3.6, 14), std("#6b5b4a"), 0, 1.8, 0));
-      for (const y of [0.8, 2.8]) head.add(flat(mesh(new THREE.TorusGeometry(2.3, 0.2, 6, 20), brass, 0, y, 0)));
-      const gooMat = glow("#74d13a", 1.3);
-      pulse = gooMat;
-      const goo = mesh(new THREE.SphereGeometry(2.1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), gooMat, 0, 3.6, 0);
-      goo.scale.y = 0.45;
-      head.add(goo);
-      const spout = mesh(new THREE.CylinderGeometry(0.4, 0.6, 2.6, 10), metal, 2.3, 4.2, 0);
-      spout.rotation.z = Math.PI / 2 - 0.5;
-      head.add(spout);
-      muzzle.position.set(3.4, 5, 0);
-      break;
-    }
-    case "plague": {
-      const cauldron = mesh(new THREE.SphereGeometry(2.6, 16, 12, 0, Math.PI * 2, Math.PI / 3, (Math.PI * 2) / 3), darkMetal, 0, 3.2, 0);
-      head.add(cauldron);
-      for (let i = 0; i < 3; i++) {
-        const leg = mesh(new THREE.CylinderGeometry(0.25, 0.35, 2), darkMetal, Math.cos(i * 2.1) * 1.8, 0.9, Math.sin(i * 2.1) * 1.8);
-        head.add(leg);
-      }
-      const brewMat = glow("#9be04a", 1.4);
-      pulse = brewMat;
-      const brew = mesh(new THREE.CircleGeometry(2.15, 20), brewMat, 0, 4.4, 0);
-      brew.rotation.x = -Math.PI / 2;
-      head.add(brew);
-      const skull = mesh(new THREE.SphereGeometry(0.9, 10, 8), std("#e9e1cf"), 0, 5.2, 0);
-      head.add(skull);
-      bob = skull;
-      head.add(flat(mesh(new THREE.TorusGeometry(2.6, 0.25, 6, 20), std(c), 0, 4.4, 0)));
-      muzzle.position.set(0, 5.2, 0);
-      break;
-    }
-    case "tesla": {
-      head.add(mesh(new THREE.CylinderGeometry(1.2, 1.8, 2, 10), darkMetal, 0, 1, 0));
-      head.add(mesh(new THREE.CylinderGeometry(0.55, 0.7, 6, 10), metal, 0, 4, 0));
-      for (let i = 0; i < 6; i++) head.add(flat(mesh(new THREE.TorusGeometry(1.4 - i * 0.12, 0.22, 6, 18), copper, 0, 2.4 + i * 0.75, 0)));
-      const orbMat = glow("#a6e3ff", 2.4);
-      pulse = orbMat;
-      head.add(mesh(new THREE.SphereGeometry(1.25, 16, 12), orbMat, 0, 7.6, 0));
-      muzzle.position.set(0, 7.6, 0);
-      break;
-    }
-    case "ice": {
-      const iceMat = new THREE.MeshStandardMaterial({ color: "#bfefff", emissive: "#5fc8ff", emissiveIntensity: 0.6,
-        roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.92, flatShading: true });
-      head.add(mesh(new THREE.CylinderGeometry(1.8, 2.2, 1.4, 6), std("#d9e8f0"), 0, 0.7, 0));
-      const main = mesh(new THREE.OctahedronGeometry(1.5), iceMat, 0, 4.2, 0);
-      main.scale.set(1, 2.4, 1);
-      head.add(main);
-      for (let i = 0; i < 5; i++) {
-        const shard = mesh(new THREE.OctahedronGeometry(0.7), iceMat, Math.cos(i * 1.26) * 1.7, 2.2, Math.sin(i * 1.26) * 1.7);
-        shard.scale.set(1, 2.2, 1);
-        shard.rotation.set(Math.sin(i) * 0.4, i, Math.cos(i) * 0.4);
-        head.add(shard);
-      }
-      spin = main;
-      muzzle.position.set(0, 5.5, 0);
-      break;
-    }
-    case "marker": {
-      head.add(mesh(new THREE.CylinderGeometry(0.4, 0.6, 5, 8), darkMetal, 0, 2.5, 0));
-      const eye = new THREE.Group();
-      eye.position.set(0, 6.2, 0);
-      eye.add(mesh(new THREE.SphereGeometry(1.7, 18, 14), std("#f3ece0", { roughness: 0.3 })));
-      const iris = mesh(new THREE.SphereGeometry(0.95, 16, 12), glow("#ff3b4e", 2), 1.05, 0, 0);
-      iris.scale.x = 0.5;
-      eye.add(iris);
-      { const pupil = mesh(new THREE.SphereGeometry(0.45, 10, 8), std("#120a0a"), 1.5, 0, 0); pupil.scale.x = 0.4; eye.add(pupil); }
-      for (const s of [-1, 1]) {
-        const lid = mesh(new THREE.TorusGeometry(1.75, 0.18, 6, 20, Math.PI), darkMetal);
-        lid.rotation.set(Math.PI / 2, 0, s > 0 ? 0 : Math.PI);
-        eye.add(lid);
-      }
-      head.add(eye);
-      muzzle.position.set(1.8, 6.2, 0);
-      break;
-    }
-    case "oil": {
-      head.add(mesh(new THREE.CylinderGeometry(1.7, 1.7, 3.6, 14), std("#2b2622", { roughness: 0.3, metalness: 0.5 }), 0, 1.8, 0));
-      for (const y of [0.6, 1.8, 3]) head.add(flat(mesh(new THREE.TorusGeometry(1.72, 0.12, 6, 20), std("#8c2f25"), 0, y, 0)));
-      const rig = new THREE.Group();
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        const leg = mesh(new THREE.CylinderGeometry(0.14, 0.14, 6.4), metal, Math.cos(a) * 1.6, 5.8, Math.sin(a) * 1.6);
-        leg.rotation.set(Math.sin(a) * 0.28, 0, -Math.cos(a) * 0.28);
-        rig.add(leg);
-      }
-      head.add(rig);
-      const arm = mesh(new THREE.BoxGeometry(5, 0.4, 0.4), std(c.clone().offsetHSL(0, 0, 0.3)), 1, 8.4, 0);
-      head.add(arm);
-      bob = arm;
-      muzzle.position.set(3.4, 8.4, 0);
-      break;
-    }
-    case "beacon": {
-      const obelisk = mesh(new THREE.CylinderGeometry(0.6, 1.6, 7.5, 4), std("#e9dcc0", { roughness: 0.4 }), 0, 3.75, 0);
-      obelisk.rotation.y = Math.PI / 4;
-      head.add(obelisk);
-      for (const y of [1.5, 4]) head.add(flat(mesh(new THREE.TorusGeometry(1.45 - y * 0.12, 0.16, 6, 4), brass, 0, y, 0)));
-      const gemMat = glow("#ffd25a", 2.8);
-      pulse = gemMat;
-      const gem = mesh(new THREE.OctahedronGeometry(1.1), gemMat, 0, 8.6, 0);
-      head.add(gem);
-      spin = gem;
-      muzzle.position.set(0, 8.6, 0);
-      break;
-    }
-    default:
-      head.add(mesh(new THREE.BoxGeometry(3, 3, 3), body, 0, 1.5, 0));
+  let bodyObj: THREE.Object3D | null = null;
+  let weapons: THREE.Object3D[] = [];
+  let mounts: Mount[] = [];
+  const muzzles: THREE.Object3D[] = [];
+  let spins: THREE.Object3D[] = [];
+  let bobs: THREE.Object3D[] = [];
+  let nods: THREE.Object3D[] = [];
+  let flares: THREE.Object3D[] = [];
+
+  /** One body with n weapons on it (rebuilt only when the weapon count changes). */
+  function build(n: number) {
+    if (bodyObj) head.remove(bodyObj);
+    for (const w of weapons) head.remove(w);
+    bodyObj = kit.body(n);
+    head.add(bodyObj);
+    mounts = kit.mounts(n);
+    weapons = mounts.map((m, i) => {
+      const w = kit.weapon(n, i);
+      w.position.set(m.x, m.y, m.z);
+      w.rotation.set(m.rx ?? 0, m.ry ?? 0, m.rz ?? 0);
+      w.scale.setScalar(m.s ?? 1);
+      head.add(w);
+      return w;
+    });
+    muzzles.length = 0;
+    for (const w of weapons) muzzles.push(w.getObjectByName("nozzle") ?? w);
+    const mid = new THREE.Vector3();
+    for (const mz of muzzles) mid.add(inSpace(mz, head));
+    muzzle.position.copy(mid.divideScalar(Math.max(1, muzzles.length)));
+    spins = []; bobs = []; nods = []; flares = [];
+    head.traverse((o) => {
+      if (o.name === "spin") spins.push(o);
+      else if (o.name === "bob") { bobs.push(o); o.userData.y = o.position.y; }
+      else if (o.name === "nod") nods.push(o);
+      else if (o.name === "flare") { flares.push(o); }
+    });
   }
-  head.add(muzzle);
-  // Everything on the turret is one weapon; levels 5 and 10 put two and four of it side by side.
-  if (spin) spin.name = "spin";
-  if (bob) bob.name = "bob";
-  const weapon = new THREE.Group();
-  for (const ch of [...head.children]) if (ch !== muzzle) weapon.add(ch);
-  const nozzle = new THREE.Object3D();
-  nozzle.position.copy(muzzle.position);
-  weapon.add(nozzle);
-  head.add(weapon);
-  const width = new THREE.Box3().setFromObject(weapon).getSize(new THREE.Vector3()).z / head.scale.z;
-  let copies: THREE.Group[] = [weapon];
-  const muzzles: THREE.Object3D[] = [nozzle];
 
   let tier: Tier | null = null;
   return {
     root, head, muzzle, pips, muzzles,
+    turns: kit.turns !== false,
+    look: () => ({
+      body: bodyObj?.name ?? "",
+      bodies: head.children.filter((ch) => ch === bodyObj).length,
+      weapons: weapons.length,
+    }),
     setLevel(level: number) {
       if (tier) inner.remove(tier.group);
       tier = buildTier(level, color, head.position.y, tierStyle(type));
@@ -268,19 +579,7 @@ export function buildTower(type: string, color: string): TowerModel {
       plinth.material = tier.plinthSwap ? ironPlinth : plinthMat;
       inner.scale.setScalar(tierScale(level));
       const n = type === "laser" ? 1 : twinCount(level); // the laser pierces instead of doubling
-      if (n !== copies.length) {
-        for (const c of copies) if (c !== weapon) head.remove(c);
-        copies = [weapon];
-        for (let i = 1; i < n; i++) {
-          const c = weapon.clone();
-          head.add(c);
-          copies.push(c);
-        }
-        const layout = twinLayout(n, width);
-        copies.forEach((c, i) => { c.position.z = layout.offsets[i]; c.scale.setScalar(layout.scale); });
-        muzzles.length = 0;
-        for (const c of copies) muzzles.push(c.children[c.children.length - 1]);
-      }
+      if (n !== weapons.length) build(n);
       pips.clear();
       const shown = Math.min(level - 1, 12);
       for (let i = 0; i < shown; i++) {
@@ -293,20 +592,18 @@ export function buildTower(type: string, color: string): TowerModel {
       head.scale.setScalar(s);
     },
     aimWeapons(aims: number[] | null, headAim: number) {
-      copies.forEach((c, i) => { c.rotation.y = aims && aims[i] !== undefined ? -(aims[i] - headAim) : 0; });
+      if (!kit.swivel) return;
+      weapons.forEach((w, i) => {
+        w.rotation.y = aims && aims[i] !== undefined ? -(aims[i] - (kit.turns === false ? 0 : headAim)) : mounts[i]?.ry ?? 0;
+      });
     },
     animate(t: number, firing: boolean) {
       tier?.animate(t, firing);
-      for (const c of copies) {
-        if (c === weapon) continue;
-        const s = c.getObjectByName("spin");
-        const b = c.getObjectByName("bob");
-        if (s && spin) s.rotation.copy(spin.rotation);
-        if (b && bob) b.position.copy(bob.position);
-      }
-      if (spin) spin.rotation.y = t * (firing ? 3 : 0.8);
-      if (bob) bob.position.y += (Math.sin(t * 2.4) * 0.004);
-      if (pulse) pulse.emissiveIntensity = (firing ? 3 : 1.6) + Math.sin(t * 5) * 0.4;
+      for (const s of spins) s.rotation.y = t * (firing ? 3 : 0.8);
+      bobs.forEach((b, i) => { b.position.y = (b.userData.y as number) + Math.sin(t * 2.4 + i * 1.7) * 0.2; });
+      for (const nd of nods) nd.rotation.z = Math.sin(t * (firing ? 3.2 : 1.6)) * 0.22;
+      flares.forEach((f, i) => { f.scale.set(1, 1 + Math.sin(t * 13 + i) * 0.2 + Math.sin(t * 7.3) * 0.15, 1); });
+      if (kit.pulse) kit.pulse.emissiveIntensity = (firing ? 3 : 1.6) + Math.sin(t * 5) * 0.4;
     },
   };
 }

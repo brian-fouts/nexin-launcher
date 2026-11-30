@@ -31,14 +31,6 @@ export function twinCount(level: number, doubleAt: number[] = [5, 10]): number {
   return 2 ** doubleAt.filter((at) => level >= at).length;
 }
 
-/** Where `n` copies of a weapon `width` wide sit side by side (across the aim), and how much they shrink to fit. */
-export function twinLayout(n: number, width: number): { offsets: number[]; scale: number } {
-  if (n <= 1) return { offsets: [0], scale: 1 };
-  const scale = n === 2 ? 0.85 : 0.68;
-  const gap = Math.max(1.2, width * scale * 0.95);
-  return { offsets: Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap), scale };
-}
-
 /** Energy towers glow as they level; weapons of fire, poison and metal get fortified instead (owner). */
 export type TierStyle = "arcane" | "fortified";
 const ARCANE = new Set(["laser", "ice", "tesla", "beacon", "marker"]);

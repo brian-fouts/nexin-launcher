@@ -339,16 +339,11 @@ describe("tower levels", () => {
 });
 
 describe("doubling", () => {
-  it("towers double at level 5 and again at 10, and the copies sit side by side", async () => {
-    const { twinCount, twinLayout } = await import("../render/tiers");
+  it("towers double at level 5 and again at 10", async () => {
+    const { twinCount } = await import("../render/tiers");
     const { levelTwins } = await import("./rules");
     expect([1, 4, 5, 9, 10, 15].map((l) => twinCount(l))).toEqual([1, 1, 2, 2, 4, 4]);
     expect([1, 4, 5, 9, 10, 15].map((l) => levelTwins(CFG, l))).toEqual([1, 1, 2, 2, 4, 4]);
-    const two = twinLayout(2, 4);
-    expect(two.offsets[0]).toBeCloseTo(-two.offsets[1]);
-    const four = twinLayout(4, 4);
-    expect(four.offsets).toHaveLength(4);
-    for (let i = 1; i < 4; i++) expect(four.offsets[i] - four.offsets[i - 1]).toBeGreaterThan(4 * four.scale * 0.9);
   });
 });
 

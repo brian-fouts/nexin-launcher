@@ -296,3 +296,12 @@ export class Effects {
     });
   }
 }
+
+export const OIL_GRAVITY = 45;
+/** Launch velocity for oil shot up high from `from` so it lands on (x, y, z): it rises well above the tower first. */
+export function oilArc(from: THREE.Vector3, x: number, y: number, z: number) {
+  const vy = 30;
+  const drop = from.y - y; // positive when landing lower than the nozzle
+  const time = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * OIL_GRAVITY * drop))) / OIL_GRAVITY;
+  return { vx: (x - from.x) / time, vz: (z - from.z) / time, vy, time };
+}

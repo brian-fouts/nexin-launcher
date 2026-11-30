@@ -1,0 +1,88 @@
+// Tower models (owner): doubling at levels 5 and 10 adds nozzles/barrels to one body ("a fire hydrant with 2 holes,
+// not a pair of fire hydrants"); the oil tower is a pump spraying oil up, and a refinery once upgraded.
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { buildTower } from "./models";
+import { oilArc, OIL_GRAVITY } from "./effects";
+
+const TYPES = ["machine_gun", "laser", "flamethrower", "cannon", "rocket", "slime", "plague", "tesla", "ice", "marker", "oil", "beacon"];
+
+function meshes(o: THREE.Object3D) {
+  let n = 0;
+  o.traverse((c) => { if ((c as THREE.Mesh).isMesh) n++; });
+  return n;
+}
+
+describe("doubled towers", () => {
+  it("keep one body and get one more weapon each time they double", () => {
+    for (const type of TYPES) {
+      const t = buildTower(type, "#cc4444");
+      for (const [level, n] of [[1, 1], [5, 2], [10, 4]]) {
+        t.setLevel(level);
+        const want = type === "laser" ? 1 : n;
+        expect(t.look().bodies, type).toBe(1);
+        expect(t.look().weapons, `${type} ${level}`).toBe(want);
+        expect(t.muzzles, `${type} ${level}`).toHaveLength(want);
+      }
+    }
+  });
+
+  it("add weapons, not whole towers: a level-10 tower has fewer parts than four level-1 towers (copies made exactly 4x)", () => {
+    for (const type of TYPES.filter((t) => t !== "laser" && t !== "oil")) {
+      const t = buildTower(type, "#cc4444");
+      t.setLevel(1);
+      const one = meshes(t.head);
+      t.setLevel(10);
+      expect(meshes(t.head), type).toBeLessThan(one * 4);
+    }
+  });
+
+  it("the flamethrower has one tank with four nozzles coming out of it at level 10", () => {
+    const t = buildTower("flamethrower", "#ff5522");
+    t.setLevel(10);
+    const tanks: THREE.Object3D[] = [];
+    t.head.traverse((o) => { if (o.name === "tank") tanks.push(o); });
+    expect(tanks).toHaveLength(1);
+    const spots = t.muzzles.map((m) => m.getWorldPosition(new THREE.Vector3()));
+    for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
+      expect(spots[i].distanceTo(spots[j])).toBeGreaterThan(0.5); // separate nozzles
+    }
+  });
+
+  it("swivelling weapons turn to their own targets; fixed ones stay put", () => {
+    const fire = buildTower("flamethrower", "#ff5522");
+    fire.setLevel(5);
+    fire.root.updateMatrixWorld(true);
+    const before = fire.muzzles[1].getWorldPosition(new THREE.Vector3());
+    fire.aimWeapons([0, Math.PI / 2], 0);
+    fire.root.updateMatrixWorld(true);
+    expect(fire.muzzles[1].getWorldPosition(new THREE.Vector3()).distanceTo(before)).toBeGreaterThan(1);
+  });
+});
+
+describe("oil tower", () => {
+  it("is a pump at first and a refinery once upgraded, and never turns to aim", () => {
+    const t = buildTower("oil", "#222222");
+    t.setLevel(1);
+    expect(t.look().body).toBe("pumpjack");
+    expect(t.turns).toBe(false);
+    t.setLevel(5);
+    expect(t.look().body).toBe("refinery");
+    t.setLevel(10);
+    expect(t.look().body).toBe("refinery");
+    expect(t.look().weapons).toBe(4);
+    expect(buildTower("cannon", "#333333").turns).toBe(true);
+  });
+
+  it("shoots oil up into the air and it comes down on the target", () => {
+    const from = new THREE.Vector3(0, 8, 0);
+    const a = oilArc(from, 30, 0, -20);
+    expect(a.vy).toBeGreaterThan(20); // up first
+    const peak = from.y + (a.vy * a.vy) / (2 * OIL_GRAVITY);
+    expect(peak).toBeGreaterThan(from.y + 6);
+    const yAt = from.y + a.vy * a.time - (OIL_GRAVITY * a.time * a.time) / 2;
+    expect(yAt).toBeCloseTo(0, 5);
+    expect(from.x + a.vx * a.time).toBeCloseTo(30, 5);
+    expect(from.z + a.vz * a.time).toBeCloseTo(-20, 5);
+  });
+});

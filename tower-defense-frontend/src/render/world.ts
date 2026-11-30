@@ -12,7 +12,7 @@ import type { GameConfig, GameEvent, GameMap, MonsterRow, ProjectileRow, Snapsho
 import { STATUS } from "../game/protocol";
 import { castleStage, monsterScale } from "../game/rules";
 import { buildCastle, type Castle } from "./castle";
-import { Effects } from "./effects";
+import { Effects, OIL_GRAVITY, oilArc } from "./effects";
 import { buildCharacter, buildTower, HealthBars, MonsterRenderer, type Character, type MonsterDraw, type TowerModel } from "./models";
 import { Particles, type FX } from "./particles";
 import { buildScenery, type Scenery } from "./scenery";
@@ -478,16 +478,19 @@ export class World {
         }
         break;
       }
-      case "lob": {
+      case "lob": { // oil (owner): shoots up out of the pump/refinery high into the air and rains down on the target
         const from = this.muzzle(ev[1] as number, (ev[4] as number) ?? 0);
         const x = ev[2] as number;
         const z = ev[3] as number;
         if (from) {
-          const dx = x - from.x;
-          const dz = z - from.z;
-          for (let i = 0; i < 10; i++) {
-            fx.smoke.emit({ x: from.x, y: from.y, z: from.z, vx: dx * 1.4, vz: dz * 1.4, vy: 14, gravity: 40, life: 0.7,
-              size: 1.4, endSize: 1.8, color: "#1c1714", alpha: 0.95, spread: 1.5 });
+          const arc = oilArc(from, x, this.scenery.heightAt(x, z), z);
+          for (let i = 0; i < 14; i++) {
+            fx.smoke.emit({ x: from.x, y: from.y, z: from.z, vx: arc.vx, vz: arc.vz, vy: arc.vy, gravity: OIL_GRAVITY,
+              life: arc.time, size: 1.2 + Math.random() * 0.6, endSize: 1.8, color: "#1c1714", alpha: 0.95, spread: 1.2 });
+          }
+          for (let i = 0; i < 6; i++) { // a gush at the well that falls back around it
+            fx.smoke.emit({ x: from.x, y: from.y, z: from.z, vx: (Math.random() - 0.5) * 6, vz: (Math.random() - 0.5) * 6,
+              vy: 12 + Math.random() * 8, gravity: OIL_GRAVITY, life: 1.0, size: 1.0, endSize: 1.4, color: "#2a221c", alpha: 0.9 });
           }
         }
         break;
@@ -614,7 +617,7 @@ export class World {
         entry.level = row[4];
       }
       const aim = lerpAngle(aAims.get(id) ?? row[5], row[5], alpha);
-      entry.model.head.rotation.y = -aim;
+      if (entry.model.turns) entry.model.head.rotation.y = -aim; // the oil pump/refinery stands still
       // Multi-weapon towers: each weapon turns toward its own target (smoothly).
       const targets = row[10];
       if (targets && targets.length > 1) {
