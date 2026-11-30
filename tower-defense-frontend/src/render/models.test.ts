@@ -146,3 +146,27 @@ describe("laser (owner: a particle accelerator, not a second Tesla coil)", () =>
   });
 });
 
+
+describe("rocket launcher (owner: fires volleys ahead that veer off in the air)", () => {
+  it("is one launcher box whose tube grid grows with doubling, and it turns to aim", () => {
+    for (const [lv, tubes] of [[1, 4], [5, 6], [10, 9]] as const) {
+      const m = buildTower("rocket", "#3a6ea5");
+      m.setLevel(lv);
+      let boxes = 0, t = 0;
+      m.root.traverse((o) => { if (o.name === "launcher") boxes++; if (o.name === "tube") t++; });
+      expect([boxes, t], `level ${lv}`).toEqual([1, tubes]);
+      expect(m.turns).toBe(true);
+    }
+  });
+  it("rockets veer visually but launch and finish on the true path", async () => {
+    const { rocketVeer, ROCKET_VEER_SECONDS } = await import("./effects");
+    for (const seed of [1, 2, 3, 7, 11]) {
+      expect(rocketVeer(0, seed).side).toBeCloseTo(0);
+      expect(rocketVeer(0, seed).up).toBeCloseTo(0);
+      expect(rocketVeer(ROCKET_VEER_SECONDS, seed).side).toBeCloseTo(0);
+      expect(rocketVeer(ROCKET_VEER_SECONDS + 3, seed).up).toBeCloseTo(0);
+    }
+    const sides = [1, 2, 3, 4, 5, 6, 7, 8].map((s) => Math.sign(rocketVeer(ROCKET_VEER_SECONDS / 2, s).side));
+    expect(new Set(sides).size).toBe(2); // different rockets swing different ways
+  });
+});

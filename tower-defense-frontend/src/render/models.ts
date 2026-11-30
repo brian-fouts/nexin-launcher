@@ -242,38 +242,39 @@ function kitFor(type: string, c: THREE.Color): Kit {
         return [2.0, 3.4].flatMap((y) => row(2, 1.5).map((z) => ({ x: -0.8, y, z, s: 0.65 })));
       },
     };
-    case "rocket": {
+    case "rocket": { // owner: a real launcher: one box of tubes that turns to face its target and fires volleys
       const tilt = 0.35;
-      const pod: Record<number, [number, number]> = { 1: [2.6, 2.8], 2: [2.6, 4.6], 4: [4.0, 4.4] };
+      const grid: Record<number, [number, number]> = { 1: [2, 2], 2: [3, 2], 4: [3, 3] }; // columns x rows of tubes
       return {
-        swivel: false,
-        body(n) { // one launcher pod with more tubes
-          const [h, w] = pod[n] ?? pod[1];
-          const d = n === 1 ? 3.6 : 2.6; // shallower with more tubes, so every tube's nose shows
-          const p = group(mesh(Box(d, h, w), body), mesh(Box(d + 0.1, 0.4, w + 0.1), std("#d23b30")));
-          p.position.set(0, 2.8, 0);
-          p.rotation.z = tilt;
-          return named(group(mesh(Cyl(1.4, 1.8, 1.4), metal, 0, 0.7, 0), p), "rocket");
+        swivel: true,
+        body() {
+          return named(group(mesh(Cyl(1.4, 1.8, 1.4), metal, 0, 0.7, 0), mesh(Box(2.2, 1.2, 2.6), darkMetal, 0, 1.9, 0)), "rocket");
         },
-        weapon() { // a block of four tubes
+        weapon(n, i) { // the first weapon is the launcher box; all weapons fire out of its tubes
           const g = new THREE.Group();
-          for (const [y, z] of [[-0.6, -0.65], [-0.6, 0.65], [0.6, -0.65], [0.6, 0.65]]) {
-            const tube = mesh(Cyl(0.48, 0.48, 3.8), darkMetal, 0.3, y, z);
-            tube.rotation.z = Math.PI / 2;
-            const tip = mesh(new THREE.ConeGeometry(0.42, 0.8, 10), std("#d23b30"), 2.4, y, z);
-            tip.rotation.z = -Math.PI / 2;
-            g.add(tube, tip);
+          if (i === 0) {
+            const [cols, rows] = grid[n] ?? grid[1];
+            const pitch = 0.95;
+            const w = cols * pitch + 0.35;
+            const h = rows * pitch + 0.35;
+            const box = mesh(Box(3.6, h, w), body, 0.7, 0, 0);
+            g.add(named(box, "launcher"), mesh(Box(0.25, h + 0.1, w + 0.1), std("#d23b30"), 2.45, 0, 0)); // red front frame
+            for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+              const y = (r - (rows - 1) / 2) * pitch;
+              const z = (c - (cols - 1) / 2) * pitch;
+              const tube = mesh(Cyl(0.38, 0.38, 0.3, 10), darkMetal, 2.6, y, z); // tube mouth
+              tube.rotation.z = Math.PI / 2;
+              const nose = mesh(new THREE.ConeGeometry(0.27, 0.5, 8), std("#f0ece4"), 2.65, y, z); // a rocket waiting in it
+              nose.rotation.z = -Math.PI / 2;
+              g.add(named(tube, "tube"), nose);
+            }
+            for (const zz of [-w / 2 - 0.15, w / 2 + 0.15]) g.add(mesh(Box(1.2, 1.0, 0.25), metal, -0.8, -h / 2 + 0.3, zz)); // trunnions
           }
           nozzle(g, 2.8, 0, 0);
           return g;
         },
         mounts(n) {
-          const at: [number, number, number][] = n === 1 ? [[0, 0, 1]]
-            : n === 2 ? row(2, 2.3).map((z) => [0, z, 0.8])
-              : [-0.95, 0.95].flatMap((y) => row(2, 2.0).map((z) => [y, z, 0.7] as [number, number, number]));
-          const ox = n === 1 ? 0 : 0.5;
-          return at.map(([oy, oz, s]) => ({ x: ox * Math.cos(tilt) - oy * Math.sin(tilt), y: 2.8 + ox * Math.sin(tilt) + oy * Math.cos(tilt),
-            z: oz, s, rz: tilt }));
+          return Array.from({ length: n }, () => ({ x: 0, y: 3.4, z: 0, rz: tilt }));
         },
       };
     }

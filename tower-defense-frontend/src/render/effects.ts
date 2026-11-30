@@ -17,6 +17,19 @@ export function projectileLook(kind: string) {
   return PROJECTILE_LOOK[kind] ?? PROJECTILE_LOOK.shell;
 }
 
+/** Visual-only rocket flight (owner: a volley leaves the launcher straight ahead, climbs, then each rocket veers off
+ *  on its own before it homes in). Offset from the true (server) position: a sideways swing and a climb that both
+ *  start and end at zero, so launch point and impact are exact. */
+export const ROCKET_VEER_SECONDS = 1.1;
+export function rocketVeer(age: number, seed: number): { side: number; up: number } {
+  const f = Math.min(1, Math.max(0, age / ROCKET_VEER_SECONDS));
+  const env = Math.sin(Math.PI * f) * (1 - f * 0.35);
+  const s = Math.sin(seed * 12.9898) * 43758.5453;
+  const r = s - Math.floor(s); // 0..1, stable per rocket
+  const side = (r < 0.5 ? -1 : 1) * (3 + 7 * Math.abs(r - 0.5) * 2);
+  return { side: side * env, up: (4 + 6 * r) * Math.sin(Math.PI * Math.min(1, f * 1.3)) };
+}
+
 /** Laser beam thickness: grows 20% per tower level (owner), up to 4x. */
 export function beamWidth(level: number): number {
   return 0.22 * Math.min(4, 1 + 0.2 * Math.max(0, level - 1));
@@ -113,17 +126,35 @@ export class Effects {
         this.projectiles.set(id, m);
         this.group.add(m);
       }
-      const dx = x - m.position.x;
-      const dz = z - m.position.z;
-      if (Math.abs(dx) + Math.abs(dz) > 0.001) m.rotation.y = -Math.atan2(dz, dx);
-      m.position.set(x, look.y, z);
+      let px = x, py = look.y, pz = z;
+      if (kind === "rocket") {
+        const u = m.userData as { born?: number; lx?: number; lz?: number; hx?: number; hz?: number };
+        if (u.born === undefined) { u.born = this.now; u.lx = x; u.lz = z; }
+        const mx = x - u.lx!, mz = z - u.lz!;
+        const ml = Math.hypot(mx, mz);
+        if (ml > 0.01) { u.hx = mx / ml; u.hz = mz / ml; } // true heading (perpendicular gives the swing's side)
+        u.lx = x; u.lz = z;
+        const v = rocketVeer(this.now - u.born, id);
+        px += -(u.hz ?? 0) * v.side;
+        pz += (u.hx ?? 0) * v.side;
+        py += v.up;
+      }
+      const dx = px - m.position.x;
+      const dz = pz - m.position.z;
+      const dy = py - m.position.y;
+      if (Math.abs(dx) + Math.abs(dz) > 0.001) {
+        m.rotation.order = "YZX";
+        m.rotation.y = -Math.atan2(dz, dx);
+        if (kind === "rocket") m.rotation.z = Math.atan2(dy, Math.hypot(dx, dz)); // nose follows the climb and dive
+      }
+      m.position.set(px, py, pz);
       if (look.trail && Math.random() < dt * 40) {
-        this.fx.smoke.emit({ x, y: look.y, z, life: 0.9, size: 1.2, endSize: 3, color: look.trail, alpha: 0.5, vy: 1, spread: 0.3 });
+        this.fx.smoke.emit({ x: px, y: py, z: pz, life: 0.9, size: 1.2, endSize: 3, color: look.trail, alpha: 0.5, vy: 1, spread: 0.3 });
       }
       if (kind === "rocket") { // exhaust flame out of the tail
-        const tx = x - Math.cos(-m.rotation.y) * size * 1.6;
-        const tz = z - Math.sin(-m.rotation.y) * size * 1.6;
-        this.fx.glow.emit({ x: tx, y: look.y, z: tz, life: 0.25, size: size * 0.9, endSize: 0.2, color: "#fff1a8", endColor: "#ff5a10",
+        const tx = px - Math.cos(-m.rotation.y) * size * 1.6;
+        const tz = pz - Math.sin(-m.rotation.y) * size * 1.6;
+        this.fx.glow.emit({ x: tx, y: py, z: tz, life: 0.25, size: size * 0.9, endSize: 0.2, color: "#fff1a8", endColor: "#ff5a10",
           alpha: 0.95, spread: 0.3, count: 2 });
       }
       if (kind === "ice") { // a trail of frost: sparkling crystals and a wisp of cold mist
