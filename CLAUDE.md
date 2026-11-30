@@ -515,3 +515,6 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   games got no lesson); poison model now follows at most 80 monsters per group (late games took ~25 s, now < 0.1 s);
   wrong-tool advice no longer names the tower the focus advice recommends. Expertise relearned. Gap: the expertise
   curve covers levels 1-15 only; later levels borrow level 15's strength -> lives curve.
+- 2026-11-30: Tower Defense spawn offsets (docs/tower-defense-design.md "Spawn offsets"): each monster spawns at an offset
+  from the wave start; groups may set their own `offsets` (e.g. spread-out bosses). No timing changed (same ticks on
+  every level). Expertise curve now learned for every level 1-59 (cut waves, full-budget builds; ~21 min).

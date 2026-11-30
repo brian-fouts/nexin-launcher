@@ -404,3 +404,20 @@ Changes: **Plague dps 250 -> 150** (it cleared 2-4x the median tower's health at
 Known gaps: Machine Gun and Laser have one winning main style each (thin); levels 11-26 are 2-3% easier than the
 target (headroom rule). Bug found on the way: the tuner capped Brute damage at their health before corrections, so
 weak Brutes looked unkillable.
+
+## Spawn offsets (owner, 2026-11-30)
+
+Every monster in a wave has an **offset**: seconds after the wave starts until it spawns (`Game.wave_queue` returns
+`[offset, wait, monster, mods]`, earliest first; `wait` is the gap after the monster before it, which the sim counts
+down tick by tick). Purpose: waves where monsters shouldn't come together, e.g. a wave of only big bosses spread out
+(level 10 is a candidate).
+
+- **Default (all levels today):** groups without offsets keep the old schedule: the first group is the main body, the
+  others are spread evenly through it, one monster every `spawnInterval` seconds. **No timing changed:** every monster
+  of every level spawns on the same tick as before (checked at 0.05, 0.033 and 0.1 s ticks; the spot ratings, which
+  simulate waves, came out identical).
+- **Own offsets:** a group in game.json may set `"offsets": [s, ...]`, one value ≥ 0 per monster. It is then left out
+  of the default schedule; the other groups keep their pace. Explicit offsets land within one tick (0.05 s) of the
+  value (float rounding of the countdown).
+- The dps formulas, the level tuner and the coach still model a wave as an even stream at `spawnInterval`: when a level
+  gets its own offsets, those models need to learn the spread before that level is retuned.

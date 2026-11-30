@@ -205,9 +205,8 @@ class Game:
         self.towers: dict[int, Tower] = {}
         self.projectiles: dict[int, Projectile] = {}
         self.puddles: dict[int, Puddle] = {}
-        self.queue: list = []  # monster entries still to spawn this wave: [monster_id, mods]
-        self.spawn_timer = 0.0
-        self.spawn_interval = 0.5
+        self.queue: list = []  # monsters still to spawn this wave, latest first: [offset s, wait s, monster_id, mods]
+        self.spawn_timer = 0.0  # seconds until the next monster in the queue spawns
         self.events: list = []  # since the last snapshot
         self.beams: list = []  # this tick: [tower_id, [monster ids]]
         self._next_id = 1
@@ -525,8 +524,7 @@ class Game:
         conf = self.level_config(self.level)
         self.queue = self.wave_queue(conf)
         self.queue.reverse()  # pop() from the end = first entry first
-        self.spawn_interval = float(conf.get("spawnInterval", 0.5))  # the swarm comes at 10 a second
-        self.spawn_timer = 0.0
+        self.spawn_timer = self.queue[-1][1] if self.queue else 0.0
         self._wave_damage0 = {k: v["damage"] for k, v in self.stats["towers"].items()}
         self._note("wave", gold=self.gold, lives=self.lives,
                    towers=[[t.type, t.level, t.x, t.z, t.spent] for t in self.towers.values()])
@@ -535,15 +533,37 @@ class Game:
 
     @staticmethod
     def wave_queue(conf: dict) -> list:
-        """Spawn order: the first entry is the main body; other entries are spread evenly through it."""
-        slots = []
+        """Every monster of the wave with its spawn offset (seconds after the wave starts), earliest first:
+        [[offset, wait, monster_id, mods], ...]; wait = seconds after the monster before it (the sim counts these
+        down, so the default schedule spawns on exactly the ticks it always has).
+
+        A group may give its own "offsets" (one per monster, e.g. bosses spread out). The other groups share the
+        default schedule: the first of them is the main body, the rest are spread evenly through it, and they come
+        one every spawnInterval seconds from the start of the wave."""
+        interval = float(conf.get("spawnInterval", 0.5))  # the swarm comes at 10 a second
+        timed, slots = [], []
         for k, e in enumerate(conf["monsters"]):
             n = int(e.get("count", 1))
+            entry = [e["monster"], e.get("mods", {})]
+            if "offsets" in e:
+                offsets = [float(o) for o in e["offsets"]]
+                if len(offsets) != n or any(o < 0 for o in offsets):
+                    raise ValueError(f"{e['monster']}: offsets must be {n} values >= 0")
+                timed += [(o, k, False, entry) for o in offsets]
+                continue
+            main = not slots  # the first group on the default schedule
             for i in range(n):
-                pos = i / n if k == 0 else (i + 0.5) / n
-                slots.append((pos, k, [e["monster"], e.get("mods", {})]))
+                pos = i / n if main else (i + 0.5) / n
+                slots.append((pos, k, entry))
         slots.sort(key=lambda s: (s[0], s[1]))
-        return [s[2] for s in slots]
+        timed += [(i * interval, k, True, entry) for i, (_, k, entry) in enumerate(slots)]
+        timed.sort(key=lambda s: (s[0], s[1]))
+        out, prev = [], None
+        for o, _, default, entry in timed:
+            wait = o if prev is None else interval if default and prev[1] else o - prev[0]
+            out.append([o, wait] + entry)
+            prev = (o, default)
+        return out
 
     def _spawn_monster(self, kind: str, mods: dict, max_hp: float | None = None, gold: int | None = None):
         mc = self.cfg["monsters"][kind]
@@ -696,9 +716,10 @@ class Game:
             return
         self.spawn_timer -= dt
         while self.queue and self.spawn_timer <= 0:
-            kind, mods = self.queue.pop()
+            _, _, kind, mods = self.queue.pop()
             self._spawn_monster(kind, mods)
-            self.spawn_timer += self.spawn_interval
+            if self.queue:
+                self.spawn_timer += self.queue[-1][1]
 
     def _move_monsters(self, dt):
         t = self.t

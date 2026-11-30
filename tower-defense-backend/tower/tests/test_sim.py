@@ -142,9 +142,69 @@ def test_difficulty_rises_every_normal_wave():
 
 def test_mixed_waves_spread_the_specials_out():
     q = sim.Game.wave_queue({"monsters": [{"monster": "grunt", "count": 8}, {"monster": "runner", "count": 2}]})
-    kinds = [k for k, _ in q]
+    kinds = [k for _, _, k, _ in q]
     assert kinds.count("runner") == 2 and kinds[0] == "grunt" and kinds[-1] == "grunt"
     assert abs(kinds.index("runner") - (len(kinds) - 1 - kinds[::-1].index("runner"))) >= 4
+
+
+def spawn_ticks(g, dt=0.05, limit=400):
+    """[(tick, kind)] for each monster the current wave spawns (only the spawner runs)."""
+    g._start_wave()
+    out, tick = [], 0
+    while g.queue and len(out) < limit:
+        tick += 1
+        before = set(g.monsters)
+        g._spawn(dt)
+        out += [(tick, g.monsters[i].kind) for i in sorted(set(g.monsters) - before)]
+    return out
+
+
+def old_schedule(conf, dt=0.05, limit=400):
+    """The spawner before offsets: one monster every spawnInterval, counted down tick by tick."""
+    kinds = [k for _, _, k, _ in sim.Game.wave_queue(conf)][:limit]
+    interval, timer, out, tick = float(conf.get("spawnInterval", 0.5)), 0.0, [], 0
+    while kinds:
+        tick += 1
+        timer -= dt
+        while kinds and timer <= 0:
+            out.append((tick, kinds.pop(0)))
+            timer += interval
+    return out
+
+
+@pytest.mark.parametrize("n", [1, 5, 10, 15, 23, 40, 59])
+def test_spawn_offsets_keep_every_level_on_its_old_ticks(n):
+    """Owner (2026-11-30): offsets per monster, but no timing change yet."""
+    g = game()
+    g.level = n
+    assert spawn_ticks(g) == old_schedule(CFG["levels"][n - 1])
+
+
+def test_every_monster_has_its_offset_from_the_wave_start():
+    q = sim.Game.wave_queue({"spawnInterval": 1.5, "monsters": [{"monster": "grunt", "count": 4},
+                                                              {"monster": "runner", "count": 2}]})
+    assert [o for o, _, _, _ in q] == [i * 1.5 for i in range(6)]
+    assert [w for _, w, _, _ in q] == [0.0] + [1.5] * 5
+
+
+def test_a_group_can_spread_its_monsters_out_with_its_own_offsets():
+    """E.g. bosses that shouldn't all come at once: they spawn at their offsets, the rest keep the default pace."""
+    g = game()
+    g.cfg["levels"][9] = {"level": 10, "spawnInterval": 0.5, "monsters": [
+        {"monster": "grunt", "count": 4},
+        {"monster": "brute", "count": 3, "offsets": [0.0, 10.0, 25.0]}]}
+    g.level = 10
+    ticks = spawn_ticks(g)
+    brutes = [t for t, k in ticks if k == "brute"]  # 0, 10 and 25 s at 20 ticks a second (tick 1 = 0 s)
+    assert all(abs(t - want) <= 1 for t, want in zip(brutes, [1, 201, 501])) and len(brutes) == 3  # float rounding
+    assert [t for t, k in ticks if k == "grunt"] == [1, 11, 21, 31]  # unchanged: one every 0.5 s
+
+
+def test_offsets_must_be_one_per_monster_and_not_negative():
+    with pytest.raises(ValueError):
+        sim.Game.wave_queue({"monsters": [{"monster": "brute", "count": 2, "offsets": [0.0]}]})
+    with pytest.raises(ValueError):
+        sim.Game.wave_queue({"monsters": [{"monster": "brute", "count": 1, "offsets": [-1.0]}]})
 
 
 def test_level_one_monster_survives_two_machine_gun_hits():

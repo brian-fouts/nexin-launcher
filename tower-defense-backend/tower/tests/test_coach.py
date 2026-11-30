@@ -14,6 +14,7 @@ def test_the_expertise_matches_the_live_tuning():
     exp = coach.load(CFG, MAP)
     assert exp, "tower/data/expertise.json is stale for this game.json/map.json"
     assert exp.get("model") == "dps" and exp["curve"]["3"]
+    assert all(exp["curve"].get(str(n)) for n in range(1, len(CFG["levels"])))  # every level 1-59 has its own curve
 
 
 def spread_play():
@@ -180,3 +181,24 @@ def test_the_tower_to_focus_on_is_never_called_the_wrong_tool():
         for f in (r["text"] for r in w["reasons"] if r["kind"] == "focus"):
             named = f.split("one ", 1)[1].split(" at level")[0]
             assert not any(f"was in {named}" in x for x in wrong)
+
+
+def test_expertise_builds_spend_late_budgets():
+    import random
+    from tower.tools import expertise as E
+    budget = E.expected_gold(50, CFG)
+    for seed in range(5):
+        b = E.spent_build(CFG, budget, random.Random(seed))
+        spent = sum(coach.cost(CFG, t, lv) for t, lv in b)
+        assert 0.5 * budget < spent <= budget
+
+
+def test_expertise_cuts_long_waves_and_keeps_the_mix():
+    from tower.tools import expertise as E
+    cfg = copy.deepcopy(CFG)
+    n = 50
+    before = [m["count"] for m in cfg["levels"][n - 1]["monsters"]]
+    kept = E.cut_wave(cfg, n)
+    after = [m["count"] for m in cfg["levels"][n - 1]["monsters"]]
+    assert sum(after) <= E.CUT_MONSTERS + len(after) and kept == sum(after) / sum(before)
+    assert all(a >= 1 for a in after) and len(after) == len(before)
