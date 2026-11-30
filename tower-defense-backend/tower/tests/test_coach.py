@@ -137,3 +137,46 @@ def test_strength_comes_from_the_rules_at_the_real_spot():
     assert coach.strength(exp, CFG, MAP, [("laser", 3, x, z)], wave)["min"] == best
     assert coach.strength(exp, CFG, MAP, [("laser", 3, -10 ** 4, -10 ** 4)], wave)["min"] == 0  # reaches no road
     assert coach.strength(exp, CFG, MAP, [("laser", 5, None, None)], wave)["min"] > best
+
+
+def late_play(level, spec, gold=0):
+    g = sim.Game(copy.deepcopy(MAP), copy.deepcopy(CFG))
+    g.gold = 10 ** 12
+    towers = []
+    for t, lv in spec:
+        _, x, z = st.best_spot(g, t)
+        tw = g._build(t, x, z)
+        for _ in range(lv - 1):
+            g.upgrade(tw.id)
+        towers.append([t, lv, tw.x, tw.z, tw.spent])
+    return {"session": "s", "log": [
+        {"do": "wave", "level": level, "t": 10.0, "gold": gold, "lives": 20, "towers": towers},
+        {"do": "over", "level": level, "t": 400.0, "lives": 0, "leaks": {"brute": 4}, "damage": {}}]}
+
+
+def test_a_late_game_is_analyzed_in_well_under_a_second():
+    """Waves of hundreds of monsters: the poison model follows at most COUNT_CAP of them (it took ~25 s before)."""
+    exp = coach.load(CFG, MAP)
+    play = late_play(53, [("cannon", 20), ("ice", 12), ("machine_gun", 15)], gold=10 ** 6)
+    t0 = time.time()
+    coach.lessons(coach.analyze(play, CFG, MAP, exp))
+    assert time.time() - t0 < 1.0
+
+
+def test_focus_advice_considers_upgrades_past_level_12():
+    """A cap at 12 made cheap towers look best late (the most levels for the money) and hid every late lesson."""
+    assert coach.affordable(CFG, "laser", 10 ** 9) > 12
+    assert coach.affordable(CFG, "laser", CFG["towers"]["laser"]["cost"] - 1) == 0
+
+
+def test_the_tower_to_focus_on_is_never_called_the_wrong_tool():
+    exp = coach.load(CFG, MAP)
+    play = late_play(15, [("machine_gun", 9), ("machine_gun", 9), ("machine_gun", 8), ("cannon", 3)])
+    waves = coach.analyze(play, CFG, MAP, exp)["waves"]
+    focus = [r["text"] for w in waves for r in w["reasons"] if r["kind"] == "focus"]
+    assert focus  # the spread Machine Guns are told to focus
+    for w in waves:
+        wrong = [r["text"] for r in w["reasons"] if r["kind"] == "wrong_tool"]
+        for f in (r["text"] for r in w["reasons"] if r["kind"] == "focus"):
+            named = f.split("one ", 1)[1].split(" at level")[0]
+            assert not any(f"was in {named}" in x for x in wrong)

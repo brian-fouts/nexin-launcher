@@ -118,7 +118,7 @@ def options(cfg: dict, budget: int, main: str | None) -> list:
     out = []
     def most(ttype, money):
         lv = 0
-        while cost(cfg, ttype, lv + 1) <= money and lv < 12:
+        while cost(cfg, ttype, lv + 1) <= money and lv < 40:  # coach.MAX_LEVEL; 12 favored cheap towers
             lv += 1
         return lv
     for ttype in st.DAMAGE:

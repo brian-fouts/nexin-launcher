@@ -107,10 +107,7 @@ def learn(workers: int = 8) -> dict:
                 budget = gold * rand.uniform(0.6, 1.6)
                 t = rand.choice(st.DAMAGE)
                 ice = rand.random() < 0.5
-                money = budget - (coach.cost(cfg, "ice", 1) if ice else 0)
-                lv = 0
-                while lv < 12 and coach.cost(cfg, t, lv + 1) <= money:
-                    lv += 1
+                lv = coach.affordable(cfg, t, budget - (coach.cost(cfg, "ice", 1) if ice else 0))
                 if lv:
                     jobs.append((cfg, game_map, n, [(t, lv)] + ([("ice", 1)] if ice else []), 1000 + i))
         t0 = time.time()

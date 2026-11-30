@@ -21,6 +21,8 @@ from .tools import spot_ratings, strategies as st
 
 FILE = Path(__file__).resolve().parent / "data" / "expertise.json"
 KINDS = ("grunt", "runner", "brute")
+MAX_LEVEL = 40  # upgrades the advice considers; the game has no cap, and a cap low enough to bind favors cheap towers
+COUNT_CAP = 80  # monsters modelled per group (as the level tuner does); longer waves scale linearly: a steady stream
 
 
 @lru_cache(maxsize=4)
@@ -151,8 +153,9 @@ def strength(exp: dict, cfg: dict, game_map: dict, towers: list, wave: dict, spo
             oiled = t == "flamethrower" and bool(oil & set(idx))
             d = 0.0
             for monster, count, hp, spd in groups:
-                d += _wave_damage(key, t, lv, monster, count, hp, spans, interval, round(f * spd, 3), oiled,
-                                  road_end)
+                n = min(count, COUNT_CAP)
+                d += _wave_damage(key, t, lv, monster, n, hp, spans, interval, round(f * spd, 3), oiled,
+                                  road_end) * count / n
             have += d
             per.append((t, lv, k, d))
         out[k] = have / need if need else 99.0
@@ -173,21 +176,26 @@ def predicted_lost(exp: dict, level: int, s: float, lives: int) -> int:
     return min(lives, round(lost))
 
 
+def affordable(cfg: dict, ttype: str, money: float) -> int:
+    """The highest level of one tower that `money` buys (0 = not even the tower)."""
+    lv = 0
+    while lv < MAX_LEVEL and cost(cfg, ttype, lv + 1) <= money:
+        lv += 1
+    return lv
+
+
 def focused(exp, cfg, game_map, budget: int, wave: dict) -> tuple:
-    """The best way to put `budget` into one main tower (with or without a level-1 Ice): (strength, label)."""
-    best = (0.0, "")
+    """The best way to put `budget` into one main tower (with or without a level-1 Ice): (strength, label, type)."""
+    best = (0.0, "", None)
     for t in st.DAMAGE:
         for ice in (0, 1):
-            money = budget - (cost(cfg, "ice", 1) if ice else 0)
-            lv = 0
-            while lv < 12 and cost(cfg, t, lv + 1) <= money:
-                lv += 1
+            lv = affordable(cfg, t, budget - (cost(cfg, "ice", 1) if ice else 0))
             if not lv:
                 continue
             towers = [(t, lv, None, None)] + ([("ice", 1, None, None)] if ice else [])
             s = strength(exp, cfg, game_map, towers, wave)["min"]
             if s > best[0]:
-                best = (s, f"one {_name(t)} at level {lv}" + (" next to a level-1 Ice" if ice else ""))
+                best = (s, f"one {_name(t)} at level {lv}" + (" next to a level-1 Ice" if ice else ""), t)
     return best
 
 
@@ -256,8 +264,10 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
         reasons = []
         early = _apply(towers, mid, pos)
         budget = spent + w["gold"] + sum(cost(cfg, e["tower"], 1) for e in mid_all if e["do"] == "build")
-        focus_s, focus_label = focused(exp, cfg, game_map, budget, wave)
+        focus_s, focus_label, focus_type = focused(exp, cfg, game_map, budget, wave)
+        told_focus = None
         if focus_s > s0 * 1.15 and better(focus_s):
+            told_focus = focus_type
             if len(towers) > 1:
                 text = (f"Wave {n}: your {budget} gold was split over {len(towers)} towers. All of it in "
                         f"{focus_label} would likely have lost {would(focus_s)} instead of {lost} lives.")
@@ -285,6 +295,8 @@ def analyze(play: dict, cfg: dict, game_map: dict, exp: dict) -> dict:
                                 f"({spot_score(cfg, game_map, worst[0], worst[2], worst[3]):.0%} of the best spot for "
                                 f"it). Best spots for all your towers: likely {would(placed)} lost instead of {lost}."))
         wrong = wrong_tool(exp, cfg, game_map, towers, wave)
+        if wrong and told_focus in wrong[1]:
+            wrong = None  # don't call the tower we just told them to focus on the wrong tool
         if wrong:
             weak_gold, weak_types, kind, alt_s, alt_label = wrong
             have = mine.get(kind, 0.0)
@@ -396,9 +408,7 @@ def wrong_tool(exp, cfg, game_map, towers, wave):
             continue
         own = next((x for x in keep if x[0] == t), None)
         money = weak_gold + (cost(cfg, t, own[1]) if own else 0)
-        lv = 0
-        while lv < 12 and cost(cfg, t, lv + 1) <= money:
-            lv += 1
+        lv = affordable(cfg, t, money)
         if not lv:
             continue
         trial = [x for x in keep if x is not own] + [(t, lv, own[2], own[3]) if own else (t, lv, None, None)]

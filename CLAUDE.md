@@ -511,4 +511,7 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   expertise"): `python -m tower.tools.tune_levels 59 8` (~4 min; per level ≤ 10 s + verification sims) after
   `python -m tower.tools.damage_factors` (14 s, learned sim/formula factors; the tuner learns them if stale).
   10% of 420 play styles win; every tower can win, none guarantees or is required. Plague dps 250 -> 150.
-
+- 2026-11-30: Coach fixes: "focus"/"wrong tool" advice capped upgrades at level 12 (cheap towers looked best, late
+  games got no lesson); poison model now follows at most 80 monsters per group (late games took ~25 s, now < 0.1 s);
+  wrong-tool advice no longer names the tower the focus advice recommends. Expertise relearned. Gap: the expertise
+  curve covers levels 1-15 only; later levels borrow level 15's strength -> lives curve.
