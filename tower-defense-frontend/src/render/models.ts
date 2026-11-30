@@ -457,13 +457,8 @@ function kitFor(type: string, c: THREE.Color): Kit {
  *  spray it (not two pumps). It stands still: the oil arcs to where it lands. */
 const PUMP = 1.25; // the pumpjack's size on the plinth
 function oilKit(): Kit {
-  const refineryCols = (n: number) => (n === 2 ? row(2, 2.4) : row(4, 1.55));
-  const heights: Record<number, number[]> = { 2: [6.0, 7.4], 4: [6.4, 8.0, 5.6, 7.2] };
-  return {
-    swivel: false, turns: false,
-    body(n) {
-      if (n === 1) { // pumpjack: skid, A-frame, nodding beam with a horse head over the well, gearbox + counterweight
-        const g = named(group(mesh(Box(6.2, 0.4, 1.8), crude, -0.4, 0.2, 0)), "pumpjack");
+  const pumpjack = () => { // skid, A-frame, nodding beam with a horse head over the well, gearbox + counterweight
+    const g = named(group(mesh(Box(6.2, 0.4, 1.8), crude, -0.4, 0.2, 0)), "pumpjack");
         g.scale.setScalar(PUMP);
         for (const z of [-0.65, 0.65]) g.add(strut(0.16, metal, V(-0.9, 0.4, z * 1.4), V(-0.3, 4.6, 0)), strut(0.16, metal, V(0.4, 0.4, z * 1.4), V(-0.3, 4.6, 0)));
         const nod = named(new THREE.Group(), "nod");
@@ -476,6 +471,21 @@ function oilKit(): Kit {
         g.add(mesh(Box(1.3, 1.1, 1.1), metal, -2.6, 0.95, 0)); // gearbox
         for (const z of [-0.7, 0.7]) g.add(turn(mesh(Cyl(0.85, 0.85, 0.25, 12), crude, -2.6, 1.2, z), Math.PI / 2, 0));
         g.add(mesh(Cyl(0.06, 0.06, 1.6, 5), metal, 3.95, 3.3, 0)); // polished rod down into the well
+            return g;
+  };
+  const refineryCols = (n: number) => (n === 2 ? row(2, 2.4) : row(4, 1.55));
+  const heights: Record<number, number[]> = { 2: [6.0, 7.4], 4: [6.4, 8.0, 5.6, 7.2] };
+  return {
+    swivel: false, turns: false,
+    body(n) {
+      if (n === 1) return pumpjack();
+      if (n === 2) { // owner: the rig turns into a refinery gradually: the pumpjack still works while the first
+        // columns rise beside it on a new pad (more refinery arrives level by level in extras; level 10 is all refinery)
+        const g = named(group(mesh(Box(4.4, 0.3, 3.0), concrete, -1.4, 0.15, 2.6)), "rig to refinery");
+        const pj = pumpjack();
+        pj.position.x = 0.8;
+        g.add(pj);
+        g.add(mesh(Cyl(0.32, 0.38, 2.0, 8), crude, 3.95 * PUMP + 0.8, 1.0, 0)); // the wellhead (no longer the weapon)
         return g;
       }
       // refinery: concrete pad, storage tank(s), a furnace, pipe racks to the columns, and a flare stack
@@ -501,7 +511,8 @@ function oilKit(): Kit {
       g.add(flare);
       return g;
     },
-    extras(level) { // owner: the rig gets more interesting every level, not only bigger
+    extras(level) { // owner: more interesting every level, and a gradual change from rig to refinery (no jump at 5)
+      if (level >= 10) return null; // the full refinery body has it all
       const g = named(new THREE.Group(), "oil extras");
       const tank = (x: number, z: number, r: number, h: number, mat: THREE.Material) => {
         g.add(mesh(Cyl(r, r, h, 14), mat, x, h / 2, z));
@@ -514,41 +525,41 @@ function oilKit(): Kit {
         f.castShadow = false;
         g.add(f);
       };
-      if (level < 5) { // the pumpjack's site grows: tank, separator, flare
-        if (level >= 2) {
-          tank(-2.2, 2.4, 1.0, 2.2, steelWhite); // storage tank, fed by a flowline from the well
-          g.add(strut(0.09, darkMetal, V(4.9, 0.5, 0), V(4.9, 0.5, 2.3)), strut(0.09, darkMetal, V(4.9, 0.5, 2.3), V(-1.35, 0.5, 2.3)));
-        }
-        if (level >= 3) { // a separator: a vessel lying on saddles, with a valve
-          const sep = mesh(new THREE.CapsuleGeometry(0.6, 2.0, 4, 10), oilRed, 1.4, 1.1, -2.3);
-          sep.rotation.z = Math.PI / 2;
-          g.add(sep);
-          for (const x of [0.7, 2.1]) g.add(mesh(Box(0.25, 0.5, 0.8), darkMetal, x, 0.25, -2.3));
-          g.add(flat(mesh(new THREE.TorusGeometry(0.28, 0.07, 5, 12), oilRed, 1.4, 1.65, -2.3)));
-          g.add(strut(0.08, darkMetal, V(4.9, 0.4, 0), V(2.5, 0.9, -2.3)));
-        }
-        if (level >= 4) flareStack(-3.4, -2.2, 5.5);
-        return g;
+      const wellX = level >= 5 ? 3.95 * PUMP + 0.8 : 4.9;
+      if (level >= 2) { // 2: a storage tank fed by a flowline from the well
+        tank(-2.4, -2.6, 1.0, 2.2, steelWhite);
+        g.add(strut(0.09, darkMetal, V(wellX, 0.5, 0), V(wellX, 0.5, -1.4)), strut(0.09, darkMetal, V(wellX, 0.5, -1.4), V(-1.4, 0.5, -2.6)));
       }
-      if (level >= 6 && level < 10) { // refinery extras before it grows again at 10
-        const sphere = mesh(new THREE.SphereGeometry(1.0, 14, 10), steelWhite, -2.6, 1.6, 2.6); // gas sphere on legs
-        g.add(sphere);
-        for (const [dx, dz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) g.add(mesh(Cyl(0.08, 0.08, 1.2, 5), darkMetal, -2.6 + dx, 0.6, 2.6 + dz));
+      if (level >= 3) { // 3: a separator on saddles
+        const sep = mesh(new THREE.CapsuleGeometry(0.6, 2.0, 4, 10), oilRed, 1.4, 1.1, -2.6);
+        sep.rotation.z = Math.PI / 2;
+        g.add(sep);
+        for (const x of [0.7, 2.1]) g.add(mesh(Box(0.25, 0.5, 0.8), darkMetal, x, 0.25, -2.6));
       }
-      if (level >= 7 && level < 10) { // cooling tower
+      if (level >= 4) flareStack(-4.4, 0, level >= 9 ? 7.5 : 5.5); // 4: a flare stack (taller at 9)
+      if (level === 4) { // 4: scaffolding where the first refinery column will stand
+        for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]) g.add(mesh(Box(0.12, 4.5, 0.12), wood(), -2.4 + dx, 2.25, 2.6 + dz));
+        for (const y of [1.5, 3.0, 4.4]) g.add(mesh(Box(1.8, 0.1, 1.8), wood(), -2.4, y, 2.6));
+        g.add(mesh(Cyl(0.7, 0.8, 1.6, 12), steelWhite, -2.4, 0.8, 2.6)); // the column's first section
+      }
+      if (level >= 6) { // 6: a gas sphere on legs
+        g.add(mesh(new THREE.SphereGeometry(1.0, 14, 10), steelWhite, 2.8, 1.6, 3.2));
+        for (const [dx, dz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) g.add(mesh(Cyl(0.08, 0.08, 1.2, 5), darkMetal, 2.8 + dx, 0.6, 3.2 + dz));
+      }
+      if (level >= 7) { // 7: a cooling tower
         const pts = [0, 0.4, 0.8, 1.2, 1.6, 2.0].map((y) => new THREE.Vector2(1.3 - 0.45 * Math.sin((y / 2.0) * Math.PI * 0.8), y * 2.2));
-        const tower = mesh(new THREE.LatheGeometry(pts, 18), steelWhite, 2.5, 0.3, 2.6);
+        const tower = mesh(new THREE.LatheGeometry(pts, 18), steelWhite, 4.4, 0.3, -3.0);
         (tower.material as THREE.Material).side = THREE.DoubleSide;
-        g.add(tower);
-        g.add(flat(mesh(new THREE.TorusGeometry(1.05, 0.08, 4, 18), oilRed, 2.5, 4.7, 2.6)));
+        g.add(tower, flat(mesh(new THREE.TorusGeometry(1.05, 0.08, 4, 18), oilRed, 4.4, 4.7, -3.0)));
       }
-      if (level >= 8 && level < 10) { // pipe bridge over the pad
-        for (const x of [-1.6, 1.6]) g.add(mesh(Box(0.2, 4.2, 0.2), darkMetal, x, 2.1, -2.9));
-        g.add(mesh(Box(3.6, 0.2, 0.7), darkMetal, 0, 4.2, -2.9));
-        for (const dz of [-0.18, 0.18]) g.add(strut(0.12, oilRed, V(-1.9, 4.42, -2.9 + dz), V(1.9, 4.42, -2.9 + dz)));
+      if (level >= 8) { // 8: a furnace with its chimney
+        g.add(mesh(Box(1.2, 1.4, 1.2), oilRed, 1.2, 0.7, 4.2), mesh(Cyl(0.18, 0.24, 2.4, 6), darkMetal, 1.4, 2.6, 4.4));
       }
-      if (level >= 9 && level < 10) flareStack(2.9, -2.6, 7.5);
-      return level >= 6 && level < 10 ? g : null;
+      if (level >= 9) { // 9: a pipe rack tying the columns to the tanks
+        g.add(strut(0.12, darkMetal, V(-0.4, 1.0, 2.6), V(2.8, 1.0, 3.2)), strut(0.12, darkMetal, V(-2.4, 1.0, 2.6), V(-2.4, 1.0, -1.6)),
+          strut(0.12, darkMetal, V(-0.4, 1.0, 2.6), V(1.2, 1.0, 4.2)));
+      }
+      return g;
     },
     weapon(n, i) {
       const g = new THREE.Group();
@@ -571,7 +582,8 @@ function oilKit(): Kit {
     },
     mounts(n) {
       if (n === 1) return [{ x: 3.95 * PUMP, y: 0, z: 0, s: PUMP }];
-      return refineryCols(n).map((z) => ({ x: -0.9, y: 0, z, s: n === 4 ? 0.85 : 1 }));
+      if (n === 2) return [-2.4, -0.4].map((x) => ({ x, y: 0.3, z: 2.6, s: 0.85 })); // beside the pumpjack
+      return refineryCols(n).map((z) => ({ x: -0.9, y: 0, z, s: 0.85 }));
     },
   };
 }

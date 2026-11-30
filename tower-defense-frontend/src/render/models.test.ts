@@ -66,8 +66,11 @@ describe("oil tower", () => {
     t.setLevel(1);
     expect(t.look().body).toBe("pumpjack");
     expect(t.turns).toBe(false);
-    t.setLevel(5);
-    expect(t.look().body).toBe("refinery");
+    t.setLevel(5); // owner: a gradual change: the pumpjack still works beside the first columns
+    expect(t.look().body).toBe("rig to refinery");
+    let pumps = 0;
+    t.root.traverse((o) => { if (o.name === "pumpjack") pumps++; });
+    expect(pumps).toBe(1);
     t.setLevel(10);
     expect(t.look().body).toBe("refinery");
     expect(t.look().weapons).toBe(4);
