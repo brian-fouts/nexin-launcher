@@ -464,6 +464,7 @@ describe("debug start and fast forward (owner)", () => {
     expect(src).toMatch(/isPlayer && snap\.canDebug && \(\s*<DebugMenu/);
     expect(src).toMatch(/send\(\{ type: "debug_start", level, gold \}\)/);
     expect(src).toMatch(/snap\.debug\?\.gold \?\? cfg\.rules\.startingGold/); // defaults to the normal gold
+    expect(src).toMatch(/const \[open, setOpen\] = useState\(true\)/); // open when the game starts
   });
 });
 

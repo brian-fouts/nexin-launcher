@@ -598,7 +598,7 @@ export const SPEEDS = [1, 2, 4];
 
 /** Debug start (owner): pick the starting level and gold before the first wave, to see late-game content quickly. */
 function DebugMenu({ snap, cfg, onStart }: { snap: Snapshot; cfg: GameConfig; onStart: (level: number, gold: number) => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true); // open when the game starts (owner: couldn't find it collapsed)
   const [level, setLevel] = useState(String(snap.debug?.level ?? 1));
   const [gold, setGold] = useState(String(snap.debug?.gold ?? cfg.rules.startingGold));
   const max = cfg.rules.endlessLevel;
@@ -608,15 +608,15 @@ function DebugMenu({ snap, cfg, onStart }: { snap: Snapshot; cfg: GameConfig; on
   return (
     <div className="debug-menu" onMouseDown={(e) => e.stopPropagation()}>
       {!open ? (
-        <button className="btn" onClick={() => setOpen(true)}>Debug start{snap.debug ? `: wave ${snap.debug.level}` : ""}</button>
+        <button className="btn debug-open" onClick={() => setOpen(true)}>Debug start{snap.debug ? `: wave ${snap.debug.level}` : ""}</button>
       ) : (
         <div className="card debug-card">
           <div className="card-title">Debug start</div>
           <label>Starting wave <input type="number" min={1} max={max} value={level} onChange={(e) => setLevel(e.target.value)} /></label>
           <label>Starting gold <input type="number" min={0} step={100} value={gold} onChange={(e) => setGold(e.target.value)} /></label>
-          <p className="muted">Until the first wave starts. Debug games aren't counted in the play statistics.</p>
+          <p className="muted">Pick where the game starts, before the first wave. Debug games aren't counted in the play statistics.</p>
           <div className="panel-actions">
-            <button className="btn primary" disabled={!ok} onClick={() => { onStart(lv, gd); setOpen(false); }}>Apply</button>
+            <button className="btn primary" disabled={!ok} onClick={() => { onStart(lv, gd); setOpen(false); }}>Start here</button>
             <button className="btn" onClick={() => setOpen(false)}>Close</button>
           </div>
         </div>
