@@ -528,3 +528,10 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 - 2026-11-30: Tower Defense: debug start moved to launcher options (Starting wave / Starting gold on the create form;
   settings schema from tower/nexin.py), sassy coach lines after debug games, oil rig changes every level, small flames
   on burning monsters, tower-panel overflow fixed.
+- 2026-12-01: Tower Defense looks (all deployed): Kenney CC0 trees + castle (public/models, src/render/art.ts), per-type
+  upgrade themes (src/render/themes.ts), machine gun single/twin/quad on one shared target (`sharedTarget`, levels
+  retuned by math), particle-accelerator laser, one-ball Tesla, aiming rocket launcher with veering rockets, snail
+  slime, rat-barn plague (rat shots), radar marker with a ping per mark, oil rig -> refinery step by step, per-tower
+  target priority in the tower panel. **Note:** deploy.sh needs a clean tree; when another session has uncommitted
+  work in the repo, don't stash it (it is being edited live) - wait or ask.
+
