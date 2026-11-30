@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildTier, tierScale, tierStyle, twinCount, type Tier } from "./tiers";
 import { buildTheme, THEMED } from "./themes";
+import { buildRat } from "./rat";
 
 const std = (color: THREE.ColorRepresentation, o: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...o });
@@ -277,54 +278,140 @@ function kitFor(type: string, c: THREE.Color): Kit {
         },
       };
     }
-    case "slime": {
+    case "slime": { // owner: slime should come from something relatable: a giant snail that spits it. Doubling
+      // puts baby snails on its shell that spit too (one body, more mouths). The whole snail turns to its target.
+      const skin = std("#c9b48a", { roughness: 0.25, metalness: 0.05 });
+      const shellMat = std(c, { roughness: 0.4 });
+      const stripe = std("#3a2a1a");
       const gooMat = glow("#74d13a", 1.3);
+      const snail = (mouth: boolean) => { // foot along +x, shell on its back, head + eye stalks at the front
+        const g = new THREE.Group();
+        const foot = mesh(new THREE.CapsuleGeometry(0.9, 4.2, 4, 12), skin, 0.2, 0.75, 0);
+        foot.rotation.z = Math.PI / 2;
+        foot.scale.set(1, 1, 0.9);
+        g.add(foot);
+        const shell = mesh(new THREE.SphereGeometry(2.0, 18, 14), shellMat, -0.6, 2.6, 0);
+        shell.scale.set(1, 1, 0.78);
+        g.add(shell);
+        const spiral = new THREE.CatmullRomCurve3(Array.from({ length: 28 }, (_, k) => {
+          const a = k * 0.42, r = 1.75 * (1 - k / 32);
+          return new THREE.Vector3(-0.6 + Math.cos(a) * r, 2.6 + Math.sin(a) * r, 1.45 * (1 - k / 40) + 0.12);
+        }));
+        for (const side of [1, -1]) {
+          const t = mesh(new THREE.TubeGeometry(spiral, 60, 0.16, 5), stripe);
+          t.scale.z = side;
+          g.add(t);
+        }
+        if (mouth) { // slime dripping off its lip
+          g.add(mesh(new THREE.SphereGeometry(0.35, 8, 6), gooMat, 3.2, 0.55, 0));
+        }
+        return g;
+      };
+      const head = () => {
+        const g = new THREE.Group();
+        const neck = mesh(new THREE.CapsuleGeometry(0.7, 1.4, 4, 10), skin, 0, 0.4, 0);
+        neck.rotation.z = -0.6;
+        g.add(neck);
+        for (const z of [-0.35, 0.35]) {
+          const stalk = mesh(Cyl(0.08, 0.12, 1.6, 6), skin, 0.4 + 0.1, 1.9, z * 1.4);
+          stalk.rotation.set(z * 0.5, 0, -0.25);
+          g.add(stalk, named(mesh(new THREE.SphereGeometry(0.24, 8, 6), std("#1d1d1f"), 0.7, 2.7, z * 1.9), "bob"));
+        }
+        g.add(mesh(new THREE.SphereGeometry(0.3, 8, 6), gooMat, 0.95, 0.2, 0)); // its mouth, full of slime
+        return g;
+      };
       return {
-        swivel: true, pulse: gooMat,
+        swivel: false, pulse: gooMat,
         body() {
-          const goo = mesh(new THREE.SphereGeometry(2.1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), gooMat, 0, 3.6, 0);
-          goo.scale.y = 0.45;
-          const g = named(group(mesh(Cyl(2.4, 2, 3.6, 14), std("#6b5b4a"), 0, 1.8, 0), goo), "slime");
-          for (const y of [0.8, 2.8]) g.add(flat(mesh(new THREE.TorusGeometry(2.3, 0.2, 6, 20), brass, 0, y, 0)));
+          const g = named(new THREE.Group(), "slime");
+          const mound = mesh(new THREE.SphereGeometry(3.2, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), std("#4f7a33"), 0, -0.2, 0);
+          mound.scale.y = 0.35;
+          g.add(mound, snail(true));
+          const trail = mesh(new THREE.CircleGeometry(1, 12), gooMat, -3.4, 0.9, 0); // its slime trail
+          trail.rotation.x = -Math.PI / 2;
+          trail.scale.set(1.6, 0.6, 1);
+          g.add(trail);
           return g;
         },
-        weapon() { // a spout out of the vat, tilted up
-          const spout = mesh(Cyl(0.4, 0.6, 2.6), metal, 2.6, 0, 0);
-          spout.rotation.z = -(Math.PI / 2 - 0.5);
-          const g = group(spout);
-          nozzle(g, 3.8, 0.7, 0);
+        weapon(_n, i) {
+          const g = new THREE.Group();
+          if (i === 0) {
+            g.add(head());
+            nozzle(g, 1.1, 0.25, 0);
+          } else { // a baby snail riding the shell
+            const baby = snail(false);
+            const h = head();
+            h.position.set(2.7, 0.8, 0);
+            baby.add(h);
+            baby.scale.setScalar(0.32);
+            g.add(baby);
+            nozzle(g, 1.25, 0.35, 0);
+          }
           return g;
         },
         mounts(n) {
-          const ys = n === 1 ? [4.2] : n === 2 ? [3.9, 4.5] : [3.7, 4.1, 4.5, 4.9];
-          const ry = fan(n, 1.0);
-          return ys.map((y, i) => ({ x: 0, y, z: 0, ry: ry[i], s: n === 4 ? 0.8 : 1 }));
+          const at: { x: number; y: number; z: number }[] = [{ x: 2.9, y: 1.1, z: 0 }];
+          if (n >= 2) at.push({ x: -0.6, y: 4.3, z: 0 });
+          if (n >= 4) at.push({ x: -1.1, y: 3.5, z: 1.25 }, { x: -1.1, y: 3.5, z: -1.25 });
+          return at;
         },
       };
     }
-    case "plague": {
-      const brewMat = glow("#9be04a", 1.4);
+    case "plague": { // owner: "some kind of building that rats run out of": a rotten barn glowing sick green inside;
+      // its shots are rats running out of the doors (effects.ts). Doubling opens more doors and rat holes.
+      const boards = std("#6b5a44", { roughness: 0.95 });
+      const darkBoards = std("#4a3d2e", { roughness: 0.95 });
+      const roof = std("#5a4a3a", { roughness: 0.9 });
+      const sick = glow("#9be04a", 1.5);
+      const hole = std("#0d0b09");
       return {
-        swivel: true, pulse: brewMat,
-        body() { // one cauldron; more skulls rise out of the brew
-          const cauldron = mesh(new THREE.SphereGeometry(2.6, 16, 12, 0, Math.PI * 2, Math.PI / 3, (Math.PI * 2) / 3), darkMetal, 0, 3.2, 0);
-          const g = named(group(cauldron), "plague");
-          for (let i = 0; i < 3; i++) g.add(mesh(Cyl(0.25, 0.35, 2), darkMetal, Math.cos(i * 2.1) * 1.8, 0.9, Math.sin(i * 2.1) * 1.8));
-          const brew = mesh(new THREE.CircleGeometry(2.15, 20), brewMat, 0, 4.4, 0);
-          brew.rotation.x = -Math.PI / 2;
-          g.add(brew, flat(mesh(new THREE.TorusGeometry(2.6, 0.25, 6, 20), std(c), 0, 4.4, 0)));
+        swivel: false, turns: false, pulse: sick,
+        body(n) {
+          const g = named(new THREE.Group(), "plague");
+          g.add(mesh(Box(5.4, 3.4, 4.4), boards, 0, 1.7, 0)); // the barn
+          for (let k = -2; k <= 2; k++) g.add(mesh(Box(0.12, 3.4, 4.5), darkBoards, k * 1.2, 1.7, 0)); // battens
+          for (const side of [-1, 1]) { // a sagging gable roof, a plank missing
+            const r = mesh(Box(5.8, 0.25, 2.9), roof, 0, 4.1, side * 1.15);
+            r.rotation.x = side * 0.62;
+            r.rotation.z = side * 0.04;
+            g.add(r);
+          }
+          for (const x of [-2.71, 2.71]) { // the triangle ends
+            const tri = mesh(new THREE.BufferGeometry().setFromPoints([V(0, 0, -2.2), V(0, 0, 2.2), V(0, 1.6, 0)]), boards, x, 3.4, 0);
+            (tri.material as THREE.Material).side = THREE.DoubleSide;
+            tri.geometry.computeVertexNormals();
+            g.add(tri);
+          }
+          g.add(mesh(Box(0.06, 0.8, 0.9), sick, 2.73, 4.0, 0)); // hay-loft window, glowing
+          g.add(mesh(Box(0.9, 0.3, 0.06), sick, -0.8, 4.7, 1.15)); // light through the roof gap
+          if (n >= 2) { // a rusty silo
+            g.add(mesh(Cyl(1.1, 1.1, 5.4, 14), std("#7a5a40", { roughness: 0.6, metalness: 0.4 }), -2.6, 2.7, -2.6));
+            g.add(mesh(new THREE.SphereGeometry(1.1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), std("#6a6a66"), -2.6, 5.4, -2.6));
+          }
+          if (n >= 4) { // a lean-to shed against the side
+            const shed = mesh(Box(3.4, 0.2, 2.2), roof, 0.4, 2.6, 3.2);
+            shed.rotation.x = 0.35;
+            g.add(shed, mesh(Box(3.2, 2.2, 0.15), darkBoards, 0.4, 1.1, 4.2));
+          }
           return g;
         },
-        weapon() {
-          const g = group(named(mesh(new THREE.SphereGeometry(0.9, 10, 8), std("#e9e1cf")), "bob"));
-          for (const z of [-0.3, 0.3]) g.add(mesh(new THREE.SphereGeometry(0.22, 6, 5), std("#120a0a"), 0.75, 0.15, z));
-          nozzle(g, 0, 0, 0);
+        weapon(_n, i) { // a door or rat hole with a rat peeking out of it
+          const g = new THREE.Group();
+          const w = i === 0 ? 1.6 : 0.7, h = i === 0 ? 2.2 : 0.6;
+          g.add(mesh(Box(0.1, h, w), hole, 0, h / 2, 0));
+          if (i === 0) g.add(mesh(Box(0.08, h * 0.9, w * 0.3), sick, -0.04, h * 0.45, 0)); // sick light inside
+          const rat = buildRat();
+          rat.scale.setScalar(i === 0 ? 0.7 : 0.45);
+          rat.position.set(0.2, 0, i === 0 ? 0.4 : 0);
+          g.add(named(group(rat), "bob"));
+          nozzle(g, 0.6, 0.3, 0);
           return g;
         },
-        mounts(n) {
-          if (n === 1) return [{ x: 0, y: 5.2, z: 0 }];
-          if (n === 2) return row(2, 2.0).map((z) => ({ x: 0, y: 5.2, z, s: 0.8 }));
-          return around(4, 1.25).map(([x, z]) => ({ x, y: 5.1, z, s: 0.65 }));
+        mounts(n) { // front door, then rat holes round the walls
+          const at = [{ x: 2.72, y: 0, z: 0.9, ry: 0 }];
+          if (n >= 2) at.push({ x: -2.72, y: 0, z: 1.0, ry: Math.PI });
+          if (n >= 4) at.push({ x: 1.6, y: 0, z: 2.22, ry: -Math.PI / 2 }, { x: -0.6, y: 0, z: -2.22, ry: Math.PI / 2 });
+          return at;
         },
       };
     }

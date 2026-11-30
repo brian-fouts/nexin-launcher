@@ -3,13 +3,14 @@ import { splatGeometry } from "./splat";
 import * as THREE from "three";
 import type { ProjectileRow, PuddleRow } from "../game/protocol";
 import type { FX } from "./particles";
+import { buildRat } from "./rat";
 
 const PROJECTILE_LOOK: Record<string, { color: string; size: number; glow: boolean; y: number; trail?: string }> = {
   shell: { color: "#2a2a2a", size: 1.2, glow: false, y: 6, trail: "#8a8580" },
   rocket: { color: "#f0ece4", size: 3.2, glow: false, y: 8, trail: "#cfcac2" }, // a proper rocket (owner: much bigger)
   slime: { color: "#7fe04a", size: 1.2, glow: true, y: 5.5 },
   ice: { color: "#bff2ff", size: 1.6, glow: true, y: 6, trail: "#e6fbff" }, // frost ball; grows a lot with level
-  plague: { color: "#5fd02c", size: 1.5, glow: false, y: 6, trail: "#4f9e22" }, // a green goo ball (owner) dripping goo
+  plague: { color: "#5fd02c", size: 1.0, glow: false, y: 0.2, trail: "#4f9e22" }, // a plague rat running along the ground (owner)
 };
 
 /** How a projectile kind looks (colour, size, glow, trail). */
@@ -91,6 +92,8 @@ export class Effects {
   private blastGeo = new THREE.SphereGeometry(1, 20, 14);
   private popups: Popup[] = [];
   private now = 0;
+  /** Ground height (set by the world): rats run on it. */
+  ground: (x: number, z: number) => number = () => 0;
 
   constructor(private readonly fx: FX, private readonly overlay: HTMLElement) {}
 
@@ -121,7 +124,7 @@ export class Effects {
       let m = this.projectiles.get(id);
       const size = projectileSize(kind, row[4] ?? 1);
       if (!m) {
-        m = kind === "rocket" ? buildRocket() : new THREE.Mesh(this.projGeo, this.projMat(kind));
+        m = kind === "rocket" ? buildRocket() : kind === "plague" ? buildRat() : new THREE.Mesh(this.projGeo, this.projMat(kind));
         m.scale.setScalar(size);
         m.castShadow = true;
         m.position.set(x, look.y, z);
@@ -141,6 +144,7 @@ export class Effects {
         pz += (u.hx ?? 0) * v.side;
         py += v.up;
       }
+      if (kind === "plague") py = this.ground(x, z) + look.y + Math.abs(Math.sin(this.now * 22 + id)) * 0.35; // scurrying
       const dx = px - m.position.x;
       const dz = pz - m.position.z;
       const dy = py - m.position.y;

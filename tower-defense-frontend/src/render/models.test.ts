@@ -215,3 +215,31 @@ describe("marker (owner: a radar tower that shows when it did something)", () =>
     expect(src).toMatch(/case "mark":[\s\S]*this\.effects\.ping\(/);
   });
 });
+
+describe("slime and plague (owner: relatable looks, no retune)", () => {
+  it("slime is a snail that turns to aim; doubling adds baby snails riding its shell", () => {
+    for (const [lv, n] of [[1, 1], [5, 2], [10, 4]] as const) {
+      const m = buildTower("slime", "#3a6ea5");
+      m.setLevel(lv);
+      expect(m.look()).toMatchObject({ body: "slime", bodies: 1, weapons: n });
+      expect(m.turns).toBe(true);
+    }
+  });
+  it("plague is a barn that stays put with a rat at every door", () => {
+    for (const [lv, n] of [[1, 1], [5, 2], [10, 4]] as const) {
+      const m = buildTower("plague", "#3a6ea5");
+      m.setLevel(lv);
+      let rats = 0;
+      m.root.traverse((o) => { if (o.name === "rat") rats++; });
+      expect(rats).toBe(n);
+      expect(m.turns).toBe(false);
+    }
+  });
+  it("plague shots are rats running on the ground", async () => {
+    const { projectileLook } = await import("./effects");
+    expect(projectileLook("plague").y).toBeLessThan(1);
+    const src = (await import("./effects.ts?raw")).default as string;
+    expect(src).toMatch(/kind === "plague" \? buildRat\(\)/);
+  });
+});
+

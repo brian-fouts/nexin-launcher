@@ -171,6 +171,7 @@ export class World {
     this.fx = { glow: new Particles(5000, sprite, true), smoke: new Particles(2500, sprite, false) };
     scene.add(this.fx.glow.points, this.fx.smoke.points);
     this.effects = new Effects(this.fx, this.overlay);
+    this.effects.ground = (x, z) => this.scenery.heightAt(x, z);
     for (const kind of Object.keys(cfg.monsters)) {
       const r = new MonsterRenderer(kind);
       this.monsterKinds.set(kind, r);
@@ -495,7 +496,7 @@ export class World {
         const p = this.monsterPoint(ev[2] as number, snap);
         if (!p) break;
         if (ev[1] === "plague") {
-          // owner: the goo ball bursts into a green cloud of particles that lingers and drifts up
+          // owner: the rat reaches its target and bursts into a green cloud of particles that lingers and drifts up
           fx.smoke.emit({ x: p.x, y: p.y, z: p.z, life: 1.6, size: 2.2, endSize: 6, color: "#5cbf2e", alpha: 0.75,
             spread: 7, count: 26, vy: 3, gravity: -2, drag: 1.5 });
           fx.glow.emit({ x: p.x, y: p.y, z: p.z, life: 0.8, size: 1.2, endSize: 0.3, color: "#a6f05a", spread: 8, count: 14,
