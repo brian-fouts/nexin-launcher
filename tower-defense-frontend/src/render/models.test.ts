@@ -117,3 +117,32 @@ describe("oil rig grows a piece every level (owner: not only bigger until level 
     for (let i = 1; i < counts.length; i++) expect(counts[i], `level ${i + 1}`).not.toBe(counts[i - 1]);
   });
 });
+
+describe("tesla (owner: only one ball on top, even maxed)", () => {
+  it("has exactly one orb at levels 1, 5 and 10", () => {
+    for (const lv of [1, 5, 10]) {
+      const m = buildTower("tesla", "#3a6ea5");
+      m.setLevel(lv);
+      let orbs = 0;
+      m.root.traverse((o) => { if (o.name === "orb") orbs++; });
+      expect(orbs, `level ${lv}`).toBe(1);
+    }
+  });
+});
+
+describe("laser (owner: a particle accelerator, not a second Tesla coil)", () => {
+  it("has a storage ring with magnets and a beam line that aims", () => {
+    const m = buildTower("laser", "#3a6ea5");
+    m.setLevel(10);
+    let rings = 0, orbs = 0;
+    m.root.traverse((o) => {
+      if (o.name === "storage ring") rings++;
+      if (o.name === "orb") orbs++;
+    });
+    expect(rings).toBe(1);
+    expect(orbs).toBe(0);
+    expect(m.look().weapons).toBe(1);
+    expect(m.turns).toBe(true);
+  });
+});
+

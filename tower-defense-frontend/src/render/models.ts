@@ -150,20 +150,42 @@ function kitFor(type: string, c: THREE.Color): Kit {
         return ys.map((y, i) => ({ x: 0, y, z: 0, ry: ry[i] }));
       },
     };
-    case "laser": {
-      const crystalMat = glow("#3fd8ff", 2.6);
+    case "laser": { // a particle accelerator (owner: looked too much like the Tesla coil): a storage ring of magnets
+      // with a particle racing round it, and a beam line with focusing magnets that aims at the target
+      const beamMat = glow("#3fd8ff", 2.6);
       return {
-        swivel: false, pulse: crystalMat,
-        body: () => named(group(mesh(Cyl(0.9, 1.6, 5.5, 6), body, 0, 2.75, 0),
-          flat(mesh(new THREE.TorusGeometry(1.3, 0.25, 6, 16), brass, 0, 5.4, 0))), "laser"),
-        weapon() {
-          const crystal = named(mesh(new THREE.OctahedronGeometry(1.3), crystalMat), "spin");
-          crystal.scale.y = 1.6;
-          const g = group(crystal);
-          nozzle(g, 0, 0, 0);
+        swivel: true, pulse: beamMat,
+        body: () => {
+          const g = named(group(mesh(Cyl(1.5, 2.2, 1.2, 8), darkMetal, 0, 0.6, 0), mesh(Cyl(0.7, 0.9, 3.4, 8), body, 0, 2.6, 0)), "laser");
+          for (let k = 0; k < 4; k++) { // struts holding the ring
+            const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+            g.add(strut(0.14, metal, V(Math.cos(a) * 1.4, 1.1, Math.sin(a) * 1.4), V(Math.cos(a) * 2.6, 4.3, Math.sin(a) * 2.6)));
+          }
           return g;
         },
-        mounts: () => [{ x: 0, y: 7.1, z: 0 }],
+        weapon() {
+          const g = new THREE.Group();
+          g.add(named(flat(mesh(new THREE.TorusGeometry(2.6, 0.32, 8, 32), steelWhite)), "storage ring")); // the vacuum ring
+          for (let k = 0; k < 8; k++) { // bending magnets round it
+            const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+            const m = mesh(Box(0.9, 0.85, 1.05), body, Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6);
+            m.rotation.y = -a;
+            g.add(m);
+          }
+          const orbit = named(new THREE.Group(), "spin"); // the particle racing round the ring
+          orbit.add(mesh(new THREE.SphereGeometry(0.34, 10, 8), beamMat, 2.6, 0, 0));
+          g.add(orbit);
+          const line = mesh(Cyl(0.24, 0.24, 4.2, 10), steelWhite, 4.0, 0, -2.6); // beam line off the ring, tangent to it
+          line.rotation.z = Math.PI / 2;
+          g.add(line);
+          for (const x of [3.2, 4.6]) g.add(mesh(Box(0.7, 0.9, 0.9), copper, x, 0, -2.6)); // focusing magnets
+          const tip = mesh(Cyl(0.5, 0.3, 0.6, 10), darkMetal, 6.3, 0, -2.6);
+          tip.rotation.z = Math.PI / 2;
+          g.add(tip, mesh(new THREE.SphereGeometry(0.3, 10, 8), beamMat, 6.65, 0, -2.6));
+          nozzle(g, 6.8, 0, -2.6);
+          return g;
+        },
+        mounts: () => [{ x: 0, y: 4.6, z: 0 }],
       };
     }
     case "flamethrower": return {
@@ -310,26 +332,24 @@ function kitFor(type: string, c: THREE.Color): Kit {
       const orbMat = glow("#a6e3ff", 2.4);
       return {
         swivel: false, pulse: orbMat,
-        body() { // one coil; from level 5 its top forks into more orbs
+        body() { // one coil with one ball on top at every level (owner); doubling adds toroid rings under the ball
           const g = named(group(mesh(Cyl(1.2, 1.8, 2), darkMetal, 0, 1, 0), mesh(Cyl(0.55, 0.7, 6), metal, 0, 4, 0)), "tesla");
           for (let i = 0; i < 6; i++) g.add(flat(mesh(new THREE.TorusGeometry(1.4 - i * 0.12, 0.22, 6, 18), copper, 0, 2.4 + i * 0.75, 0)));
           return g;
         },
-        weapon(n) {
+        weapon(n, i) { // every weapon fires from the one ball; only the first carries it
           const g = new THREE.Group();
-          if (n === 1) {
-            g.add(mesh(new THREE.SphereGeometry(1.25, 16, 12), orbMat));
-            nozzle(g, 0, 0, 0);
-          } else {
-            g.add(strut(0.16, copper, V(0, 0, 0), V(1.5, 1.0, 0)));
-            g.add(mesh(new THREE.SphereGeometry(0.85, 14, 10), orbMat, 1.6, 1.1, 0));
-            nozzle(g, 1.6, 1.1, 0);
+          if (i === 0) {
+            const r = n === 1 ? 1.25 : n === 2 ? 1.4 : 1.55;
+            g.add(named(mesh(new THREE.SphereGeometry(r, 16, 12), orbMat), "orb"));
+            if (n >= 2) g.add(flat(mesh(new THREE.TorusGeometry(2.0, 0.34, 8, 24), metal, 0, -1.2, 0)));
+            if (n >= 4) g.add(flat(mesh(new THREE.TorusGeometry(2.6, 0.3, 8, 28), metal, 0, -2.0, 0)));
           }
+          nozzle(g, 0, 0, 0);
           return g;
         },
         mounts(n) {
-          if (n === 1) return [{ x: 0, y: 7.6, z: 0 }];
-          return Array.from({ length: n }, (_, i) => ({ x: 0, y: 7.0, z: 0, ry: (i / n) * Math.PI * 2 + Math.PI / 2 }));
+          return Array.from({ length: n }, () => ({ x: 0, y: n === 1 ? 7.6 : 7.9, z: 0 }));
         },
       };
     }
