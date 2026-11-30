@@ -148,6 +148,7 @@ void main() {
 
 const TONGUE_FRAG = /* glsl */ `
 uniform float uTime;
+uniform float uOpacity;
 varying vec2 vUv;
 varying float vSeed;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -178,14 +179,14 @@ void main() {
   vec3 col = mix(vec3(1.0, 0.95, 0.72), vec3(1.0, 0.78, 0.22), smoothstep(0.1, 0.35, heat));
   col = mix(col, vec3(1.0, 0.42, 0.06), smoothstep(0.3, 0.6, heat));
   col = mix(col, vec3(0.7, 0.12, 0.02), smoothstep(0.62, 0.95, heat));
-  gl_FragColor = vec4(col * (0.9 + 0.35 * (1.0 - heat)), clamp(a * 0.95, 0.0, 1.0));
+  gl_FragColor = vec4(col * (0.9 + 0.35 * (1.0 - heat)), clamp(a * 0.95 * uOpacity, 0.0, 1.0));
 }`;
 
 /** Where the flame tongues stand on a burning slick of radius r (same every frame for one slick). */
-export function tongueSpots(id: number, r: number): { x: number; z: number; size: number; seed: number }[] {
+export function tongueSpots(id: number, r: number, count?: number): { x: number; z: number; size: number; seed: number }[] {
   let s = (id * 2654435761) % 2147483647 || 1;
   const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647;
-  const n = Math.max(3, Math.min(10, Math.round(r * r * 0.07) + 2));
+  const n = count ?? Math.max(3, Math.min(10, Math.round(r * r * 0.07) + 2));
   return Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2 + rnd() * 1.2;
     const d = (i === 0 ? 0 : Math.sqrt(rnd())) * r * 0.75;
@@ -193,7 +194,9 @@ export function tongueSpots(id: number, r: number): { x: number; z: number; size
   });
 }
 
-export type BurningSlick = { id: number; x: number; y: number; z: number; r: number };
+/** A patch of fire: tongues spread over radius r. `tall` and `tongues` override the slick sizes (burning monsters
+ *  use 2 small ones). */
+export type BurningSlick = { id: number; x: number; y: number; z: number; r: number; tall?: number; tongues?: number };
 
 export class PuddleFires {
   readonly mesh: THREE.InstancedMesh;
@@ -205,13 +208,14 @@ export class PuddleFires {
   private sc = new THREE.Vector3();
   private readonly cap: number;
 
-  constructor(capacity = 600) {
+  constructor(capacity = 600, opacity = 1) {
     this.cap = capacity;
     const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     this.seeds = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
     geo.setAttribute("aSeed", this.seeds);
     this.mat = new THREE.ShaderMaterial({ vertexShader: TONGUE_VERT, fragmentShader: TONGUE_FRAG, transparent: true,
-      depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { uTime: { value: 0 } } });
+      depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      uniforms: { uTime: { value: 0 }, uOpacity: { value: opacity } } });
     this.mesh = new THREE.InstancedMesh(geo, this.mat, capacity);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
@@ -223,8 +227,8 @@ export class PuddleFires {
     this.mat.uniforms.uTime.value = t;
     let k = 0;
     for (const sl of slicks) {
-      const tall = 5 + sl.r * 0.7;
-      for (const f of tongueSpots(sl.id, sl.r)) {
+      const tall = sl.tall ?? 5 + sl.r * 0.7;
+      for (const f of tongueSpots(sl.id, sl.r, sl.tongues)) {
         if (k >= this.cap) break;
         const flick = 0.85 + 0.2 * Math.sin(t * 9 + f.seed * 5) + 0.1 * Math.sin(t * 23 + f.seed);
         this.m.compose(this.p.set(sl.x + f.x, sl.y + 0.1, sl.z + f.z), this.q,

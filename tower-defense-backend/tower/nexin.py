@@ -6,22 +6,45 @@ from django.conf import settings
 
 from nexin_game import GameServer, MatchmakerClient
 
-from .sim import Game
+from .sim import Game, load_config
 
 WATCHERS_MAX = 10
 _lock = threading.Lock()
 _server: GameServer | None = None
 
 
+def settings_schema() -> list:
+    """Options on the launcher's create form (owner, 2026-11-30: the debug start is a parameter for starting the
+    game, not a menu in it). Defaults are a normal game."""
+    rules = load_config()["rules"]
+    return [
+        {"key": "start_wave", "type": "number", "label": "Starting wave", "min": 1, "max": rules["endlessLevel"],
+         "default": 1},
+        {"key": "start_gold", "type": "number", "label": "Starting gold", "min": 0, "max": 10 ** 9,
+         "default": rules["startingGold"]},
+    ]
+
+
+def new_game(chosen: dict | None) -> Game:
+    """A game for a new session; a start other than the normal one is a debug start (not saved for analytics)."""
+    game = Game()
+    chosen = chosen or {}
+    wave = int(round(chosen.get("start_wave", 1)))
+    gold = int(round(chosen.get("start_gold", game.rules["startingGold"])))
+    if wave != 1 or gold != game.rules["startingGold"]:
+        game.debug_start(wave, gold)
+    return game
+
+
 def _on_create(session):
-    session.data["game"] = Game()
+    session.data["game"] = new_game(session.settings)
     session.data["watchers"] = {}  # channel name -> watcher name (shown as "spectating")
 
 
 def build(client: MatchmakerClient) -> GameServer:
     return GameServer(client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL,
                       control_url=settings.CONTROL_URL, players=(1, 1), watchers_max=WATCHERS_MAX, roster="locked",
-                      connect_path="/", on_create=_on_create)
+                      connect_path="/", on_create=_on_create, settings_schema=settings_schema())
 
 
 def get() -> GameServer:

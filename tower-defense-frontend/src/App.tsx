@@ -381,9 +381,6 @@ export default function App() {
           onSpeed={(speed) => send({ type: "speed", speed })}
         />
       )}
-      {snap && isPlayer && snap.canDebug && (
-        <DebugMenu snap={snap} cfg={hello.config} onStart={(level, gold) => send({ type: "debug_start", level, gold })} />
-      )}
       {snap && banner && snap.phase !== "over" && (
         <div className={`banner ${banner.boss ? "boss" : ""}`} key={banner.id}>
           <div className="banner-title">{banner.title}</div>
@@ -596,35 +593,6 @@ function Hud({ snap, hello, onPause, onStartNow, onConcede, onSpeed }: {
 
 export const SPEEDS = [1, 2, 4];
 
-/** Debug start (owner): pick the starting level and gold before the first wave, to see late-game content quickly. */
-function DebugMenu({ snap, cfg, onStart }: { snap: Snapshot; cfg: GameConfig; onStart: (level: number, gold: number) => void }) {
-  const [open, setOpen] = useState(true); // open when the game starts (owner: couldn't find it collapsed)
-  const [level, setLevel] = useState(String(snap.debug?.level ?? 1));
-  const [gold, setGold] = useState(String(snap.debug?.gold ?? cfg.rules.startingGold));
-  const max = cfg.rules.endlessLevel;
-  const lv = Math.round(Number(level));
-  const gd = Math.round(Number(gold));
-  const ok = Number.isFinite(lv) && lv >= 1 && lv <= max && Number.isFinite(gd) && gd >= 0 && gd <= 1e9;
-  return (
-    <div className="debug-menu" onMouseDown={(e) => e.stopPropagation()}>
-      {!open ? (
-        <button className="btn debug-open" onClick={() => setOpen(true)}>Debug start{snap.debug ? `: wave ${snap.debug.level}` : ""}</button>
-      ) : (
-        <div className="card debug-card">
-          <div className="card-title">Debug start</div>
-          <label>Starting wave <input type="number" min={1} max={max} value={level} onChange={(e) => setLevel(e.target.value)} /></label>
-          <label>Starting gold <input type="number" min={0} step={100} value={gold} onChange={(e) => setGold(e.target.value)} /></label>
-          <p className="muted">Pick where the game starts, before the first wave. Debug games aren't counted in the play statistics.</p>
-          <div className="panel-actions">
-            <button className="btn primary" disabled={!ok} onClick={() => { onStart(lv, gd); setOpen(false); }}>Start here</button>
-            <button className="btn" onClick={() => setOpen(false)}>Close</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ----------------------------------------------------------------------------------- build menu
 function BuildMenuView({ menu, snap, cfg, hoverType, onHover, onBuild }: {
   menu: NonNullable<BuildMenu>; snap: Snapshot; cfg: GameConfig;
@@ -684,8 +652,7 @@ function towerStats(row: TowerRow, cfg: GameConfig): [string, string][] {
   if (twins > 1 && t.attack === "beam") out.unshift(["Pierces", twins >= 4 ? "every enemy" : "1 enemy"]);
   else if (twins > 1 && (t.attack === "beacon" || t.attack === "marker")) out.unshift([t.attack === "beacon" ? "Boost" : "Marks", `×${twins}`]);
   else if (twins > 1) {
-    const aims = ["nearest the castle", "nearest the tower", "strongest", "weakest"].slice(0, twins);
-    out.unshift(["Weapons", `${twins}: ${aims.join(", ")}`]);
+    out.unshift(["Weapons", String(twins)]); // a number: the aiming text overflowed the cell (owner)
   }
   if (t.damage !== undefined) out.push(["Damage", `${(n(t.damage) * dmg).toFixed(n(t.damage) * dmg < 10 ? 1 : 0)}`]);
   if (t.dps !== undefined) out.push(["Damage/s", `${Math.round(n(t.dps) * dmg * (stream ? twins : 1))}`]);

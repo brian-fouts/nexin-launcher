@@ -103,3 +103,17 @@ describe("castle", () => {
     expect(flames()).toBeGreaterThan(10);
   });
 });
+
+describe("oil rig grows a piece every level (owner: not only bigger until level 5)", () => {
+  it("each level 1-9 looks different from the one before", () => {
+    const counts: number[] = [];
+    for (let lv = 1; lv <= 9; lv++) {
+      const m = buildTower("oil", "#2b2622");
+      m.setLevel(lv);
+      let n = 0;
+      m.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++; });
+      counts.push(n);
+    }
+    for (let i = 1; i < counts.length; i++) expect(counts[i], `level ${i + 1}`).not.toBe(counts[i - 1]);
+  });
+});

@@ -443,8 +443,32 @@ def lessons(result: dict, top: int = 3) -> list[str]:
     return out
 
 
+# Owner: a debug start (launcher's starting wave/gold) makes the normal lessons nonsense; be sassy instead.
+CHEAT_LINES = (
+    "Guess you can't cheat your way to victory.",
+    "Gold is just a number, but apparently not even {extra} extra gold was enough to secure a win.",
+    "Skipping to wave {wave} was bold. Surviving it would have been bolder.",
+    "{gold} gold and the castle still fell. The monsters would like to thank your sponsor.",
+    "Debug mode: all of the shortcuts, none of the victory.",
+    "You started at wave {wave} with {gold} gold. The monsters started with nothing and won anyway.",
+)
+
+
+def cheat_lesson(game, session_id: str = "") -> str:
+    """One rotating sassy line for a debug-start game (same line for the same session)."""
+    import zlib
+    dbg = game.debug or {}
+    gold = int(dbg.get("gold", game.rules["startingGold"]))
+    extra = max(0, gold - int(game.rules["startingGold"]))
+    lines = [ln for ln in CHEAT_LINES if extra > 0 or "{extra}" not in ln]
+    line = lines[zlib.crc32(session_id.encode()) % len(lines)]
+    return line.format(extra=f"{extra:,}", gold=f"{gold:,}", wave=dbg.get("level", 1))
+
+
 def for_game(game, session_id: str = "") -> list[str]:
     """Lessons for a finished sim.Game ([] when there's nothing to say: the screen then falls back)."""
+    if game.debug:
+        return [cheat_lesson(game, session_id)]
     exp = _cached_load(game.cfg, game.map)
     if not exp:
         return []

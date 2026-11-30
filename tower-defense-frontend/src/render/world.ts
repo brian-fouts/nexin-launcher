@@ -58,6 +58,7 @@ export class World {
   private corpses = new Corpses();
   private jets = new FlameJets();
   private fires = new PuddleFires();
+  private bodyFires = new PuddleFires(1400, 0.75); // burning monsters: small, a little see-through (owner: subtle)
   private jetsFiring: JetInput[] = [];
   private bars = new HealthBars();
   private towers = new Map<number, { model: TowerModel; level: number; type: string; weaponAims?: number[] }>();
@@ -178,7 +179,7 @@ export class World {
       this.corpseKinds.set(kind, dead);
       scene.add(dead.group);
     }
-    scene.add(this.effects.group, this.bars.group, this.jets.group, this.fires.mesh);
+    scene.add(this.effects.group, this.bars.group, this.jets.group, this.fires.mesh, this.bodyFires.mesh);
     if (withCharacter) {
       this.character = buildCharacter(cfg.character.color);
       this.character.root.scale.setScalar(2.4);
@@ -643,6 +644,7 @@ export class World {
     const draws = new Map<string, MonsterDraw[]>();
     const bars: [number, number, number, number, number][] = [];
     const marks: THREE.Vector3[] = [];
+    const burningBodies: BurningSlick[] = [];
     const grunt = this.cfg.monsters.grunt ?? Object.values(this.cfg.monsters)[0];
     this.monsterPos.clear();
     for (const [id, { row, x, z }] of rows) {
@@ -675,8 +677,11 @@ export class World {
       const selected = input.selection?.kind === "monster" && input.selection.id === id;
       if (row[3] < row[4] || selected) bars.push([x, y + 4.6 * scale, z, Math.max(0, row[3] / row[4]), 4.2 * Math.sqrt(mc.radius / grunt.radius)]);
       if (status & STATUS.MARKED) marks.push(new THREE.Vector3(x, y + 0.15, z));
-      if (status & STATUS.BURNING && Math.random() < dt * 14) {
-        this.fx.glow.emit({ x, y: y + 2.5 * scale, z, vy: 6, life: 0.5, size: 2, endSize: 0.4, color: "#ffc04a", endColor: "#ff3a10", spread: 1.2 });
+      if (status & STATUS.BURNING) { // owner: burning monsters look like they're burning (subtle: two small flames)
+        burningBodies.push({ id, x, y: y + 2.4 * scale, z, r: 1.5 * scale, tall: 4.2 * scale, tongues: 3 });
+        if (Math.random() < dt * 3) {
+          this.fx.smoke.emit({ x, y: y + 4 * scale, z, vy: 3, life: 0.9, size: 1.2, endSize: 3, color: "#3b3532", alpha: 0.3, spread: 0.6 });
+        }
       }
       if (status & STATUS.PLAGUED && Math.random() < dt * 6) {
         this.fx.smoke.emit({ x, y: y + 3 * scale, z, vy: 2, life: 1, size: 1.6, endSize: 3, color: "#8ccf3a", alpha: 0.5, spread: 0.8 });
@@ -685,6 +690,7 @@ export class World {
         this.fx.smoke.emit({ x, y: y + 1, z, life: 0.6, size: 1, endSize: 0.5, color: "#9be04a", alpha: 0.8, spread: 1, gravity: 6 });
       }
     }
+    this.bodyFires.update(burningBodies, t);
     for (const id of [...this.monsterState.keys()]) if (!rows.has(id)) this.monsterState.delete(id);
     for (const [kind, r] of this.monsterKinds) r.update(draws.get(kind) ?? [], t);
     const dead = this.corpses.draws(this.elapsed);

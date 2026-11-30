@@ -9,7 +9,6 @@ draw the same state (docs/tower-defense-design.md, "Watchers"). Only the player 
   {"type": "pause", "paused": bool}
   {"type": "start_now"}                    skip the rest of the countdown to the next wave
   {"type": "speed", "speed": 1|2|4}        fast forward (more of the same game steps per tick)
-  {"type": "debug_start", "level", "gold"} before the first wave: start at that level with that gold
   {"type": "concede"}                      give up: the game ends at once
   {"type": "play_again"}                   after game over
 Server messages: hello (map + rules, once), snap (every ~100 ms), error (to the sender), redirect (Play again).
@@ -222,8 +221,6 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
                 game.start_now()
             elif kind == "speed":
                 game.set_speed(int(msg["speed"]))
-            elif kind == "debug_start":
-                game.debug_start(int(msg["level"]), int(msg["gold"]))
             elif kind == "concede":
                 game.concede()
             elif kind == "play_again":
@@ -242,7 +239,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         gs = nexin.get()
         channels = [c for c in session.data.get("watchers", {}) if c in session.data.get("watcher_seats", {})]
         try:
-            result = await _offthread(gs.propose_rematch, session.session_id, self.seat,
+            result = await _offthread(gs.propose_rematch, session.session_id, self.seat, settings=session.settings,
                                       watchers_allowed=session.watchers_allowed,
                                       watchers=[session.data["watcher_seats"][c] for c in channels])
         except MatchmakerError as e:

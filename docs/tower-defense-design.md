@@ -458,3 +458,16 @@ than 1 minute of simulation without asking. A retune pass must take minutes, not
 - **Fast forward** 1x/2x/4x: the loop runs 2 or 4 ordinary 50 ms steps per tick; a test plays 150 s at 1x and 4x
   and gets the identical game.
 - **Debug start**: starting wave + gold before the first wave; such games are never saved for analytics.
+
+### Debug start as launcher options, oil rig per level, burning monsters, sassy coach (2026-11-30)
+
+- **Debug start** is no longer a menu in the game (owner: "should be in the parameters for starting the game").
+  Tower Defense registers a settings schema: `start_wave` (1..endlessLevel, default 1) and `start_gold` (default
+  the normal starting gold). The launcher's create form shows them. Anything other than the defaults is a debug start
+  (`Game.debug_start`; not saved for analytics). Play again keeps the same settings.
+- **Coach after a debug start:** the normal lessons make no sense, so it gives one sassy line instead, rotating
+  per session (`coach.CHEAT_LINES`; the "extra gold" lines only when gold was added).
+- **Oil rig** gains a piece every level: storage tank (2), separator (3), flare stack (4), refinery (5),
+  gas sphere (6), cooling tower (7), pipe bridge (8), second flare (9), more columns (10).
+- **Burning monsters** carry 3 small, slightly see-through flame tongues (the slick fire shader), plus thin smoke.
+- Tower panel: "Weapons" shows only the count (the aiming text overflowed the cell); long values wrap inside the cell.

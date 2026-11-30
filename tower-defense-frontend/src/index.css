@@ -173,8 +173,9 @@ kbd {
 .panel-sub svg { width: 14px; height: 14px; }
 .panel-desc { margin-top: 10px; font-size: 13px; color: #c9d2df; line-height: 1.45; }
 .panel-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
-.panel-stats div { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.04); font-size: 12px; }
-.panel-stats span { color: var(--muted); }
+.panel-stats div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; padding: 7px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.04); font-size: 12px; }
+.panel-stats span { color: var(--muted); flex-shrink: 0; }
+.panel-stats b { min-width: 0; text-align: right; overflow-wrap: anywhere; }
 .panel-actions { display: flex; gap: 8px; margin-top: 14px; }
 .panel-actions .btn { flex: 1; }
 .monster-dot { width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.3); }
@@ -278,14 +279,3 @@ kbd {
 .speed-btn.on { background: rgba(111, 151, 255, 0.45); color: #fff; }
 .speed-btn:disabled { cursor: default; }
 .speed-btn:not(.on):not(:disabled):hover { background: rgba(255, 255, 255, 0.1); }
-
-/* Debug start */
-.debug-menu { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); z-index: 20; }
-.debug-open { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
-.debug-card { width: 260px; display: flex; flex-direction: column; gap: 10px; }
-.debug-card label { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
-.debug-card input { width: 110px; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(0, 0, 0, 0.3); color: inherit; font: inherit; }
-.debug-card p { font-size: 12px; margin: 0; }
-
-.debug-card { padding: 18px; } .debug-card .card-title { font-size: 18px; }

@@ -103,6 +103,8 @@ type Kit = {
   /** The whole head turns to aim (false: it stands still, like a pump). */
   turns?: boolean;
   pulse?: THREE.MeshStandardMaterial;
+  /** Pieces this level adds on top of the body (rebuilt on every level change). */
+  extras?(level: number): THREE.Object3D | null;
 };
 
 const row = (n: number, gap: number) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap);
@@ -472,6 +474,55 @@ function oilKit(): Kit {
       g.add(flare);
       return g;
     },
+    extras(level) { // owner: the rig gets more interesting every level, not only bigger
+      const g = named(new THREE.Group(), "oil extras");
+      const tank = (x: number, z: number, r: number, h: number, mat: THREE.Material) => {
+        g.add(mesh(Cyl(r, r, h, 14), mat, x, h / 2, z));
+        g.add(flat(mesh(new THREE.TorusGeometry(r + 0.02, 0.07, 4, 18), oilRed, x, h * 0.7, z)));
+        g.add(mesh(new THREE.ConeGeometry(r * 1.02, 0.35, 14), mat, x, h + 0.17, z));
+      };
+      const flareStack = (x: number, z: number, h: number) => {
+        g.add(mesh(Cyl(0.13, 0.2, h, 6), metal, x, h / 2, z));
+        const f = named(mesh(new THREE.ConeGeometry(0.35, 1.2, 8), glow("#ff8a2a", 2.6), x, h + 0.6, z), "flare");
+        f.castShadow = false;
+        g.add(f);
+      };
+      if (level < 5) { // the pumpjack's site grows: tank, separator, flare
+        if (level >= 2) {
+          tank(-2.2, 2.4, 1.0, 2.2, steelWhite); // storage tank, fed by a flowline from the well
+          g.add(strut(0.09, darkMetal, V(4.9, 0.5, 0), V(4.9, 0.5, 2.3)), strut(0.09, darkMetal, V(4.9, 0.5, 2.3), V(-1.35, 0.5, 2.3)));
+        }
+        if (level >= 3) { // a separator: a vessel lying on saddles, with a valve
+          const sep = mesh(new THREE.CapsuleGeometry(0.6, 2.0, 4, 10), oilRed, 1.4, 1.1, -2.3);
+          sep.rotation.z = Math.PI / 2;
+          g.add(sep);
+          for (const x of [0.7, 2.1]) g.add(mesh(Box(0.25, 0.5, 0.8), darkMetal, x, 0.25, -2.3));
+          g.add(flat(mesh(new THREE.TorusGeometry(0.28, 0.07, 5, 12), oilRed, 1.4, 1.65, -2.3)));
+          g.add(strut(0.08, darkMetal, V(4.9, 0.4, 0), V(2.5, 0.9, -2.3)));
+        }
+        if (level >= 4) flareStack(-3.4, -2.2, 5.5);
+        return g;
+      }
+      if (level >= 6 && level < 10) { // refinery extras before it grows again at 10
+        const sphere = mesh(new THREE.SphereGeometry(1.0, 14, 10), steelWhite, -2.6, 1.6, 2.6); // gas sphere on legs
+        g.add(sphere);
+        for (const [dx, dz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) g.add(mesh(Cyl(0.08, 0.08, 1.2, 5), darkMetal, -2.6 + dx, 0.6, 2.6 + dz));
+      }
+      if (level >= 7 && level < 10) { // cooling tower
+        const pts = [0, 0.4, 0.8, 1.2, 1.6, 2.0].map((y) => new THREE.Vector2(1.3 - 0.45 * Math.sin((y / 2.0) * Math.PI * 0.8), y * 2.2));
+        const tower = mesh(new THREE.LatheGeometry(pts, 18), steelWhite, 2.5, 0.3, 2.6);
+        (tower.material as THREE.Material).side = THREE.DoubleSide;
+        g.add(tower);
+        g.add(flat(mesh(new THREE.TorusGeometry(1.05, 0.08, 4, 18), oilRed, 2.5, 4.7, 2.6)));
+      }
+      if (level >= 8 && level < 10) { // pipe bridge over the pad
+        for (const x of [-1.6, 1.6]) g.add(mesh(Box(0.2, 4.2, 0.2), darkMetal, x, 2.1, -2.9));
+        g.add(mesh(Box(3.6, 0.2, 0.7), darkMetal, 0, 4.2, -2.9));
+        for (const dz of [-0.18, 0.18]) g.add(strut(0.12, oilRed, V(-1.9, 4.42, -2.9 + dz), V(1.9, 4.42, -2.9 + dz)));
+      }
+      if (level >= 9 && level < 10) flareStack(2.9, -2.6, 7.5);
+      return level >= 6 && level < 10 ? g : null;
+    },
     weapon(n, i) {
       const g = new THREE.Group();
       if (n === 1) { // wellhead: a pipe out of the ground with valves; the oil shoots out of its top
@@ -526,6 +577,7 @@ export function buildTower(type: string, color: string): TowerModel {
   inner.add(pips);
 
   let bodyObj: THREE.Object3D | null = null;
+  let extrasObj: THREE.Object3D | null = null;
   let weapons: THREE.Object3D[] = [];
   let mounts: Mount[] = [];
   const muzzles: THREE.Object3D[] = [];
@@ -554,10 +606,15 @@ export function buildTower(type: string, color: string): TowerModel {
     const mid = new THREE.Vector3();
     for (const mz of muzzles) mid.add(inSpace(mz, head));
     muzzle.position.copy(mid.divideScalar(Math.max(1, muzzles.length)));
+    collectMoving();
+  }
+
+  /** Find the parts that move (spin, bob, nod, flicker) after the model changed. */
+  function collectMoving() {
     spins = []; bobs = []; nods = []; flares = [];
     head.traverse((o) => {
       if (o.name === "spin") spins.push(o);
-      else if (o.name === "bob") { bobs.push(o); o.userData.y = o.position.y; }
+      else if (o.name === "bob") { bobs.push(o); if (o.userData.y === undefined) o.userData.y = o.position.y; }
       else if (o.name === "nod") nods.push(o);
       else if (o.name === "flare") { flares.push(o); }
     });
@@ -580,6 +637,10 @@ export function buildTower(type: string, color: string): TowerModel {
       inner.scale.setScalar(tierScale(level));
       const n = type === "laser" ? 1 : twinCount(level); // the laser pierces instead of doubling
       if (n !== weapons.length) build(n);
+      if (extrasObj) head.remove(extrasObj);
+      extrasObj = kit.extras?.(level) ?? null;
+      if (extrasObj) head.add(extrasObj);
+      collectMoving();
       pips.clear();
       const shown = Math.min(level - 1, 12);
       for (let i = 0; i < shown; i++) {

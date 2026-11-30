@@ -1148,7 +1148,6 @@ class Game:
             "level": self.level,
             "speed": self.speed,
             "debug": self.debug,
-            "canDebug": self.can_debug,
             "endless": self.endless,
             "countdown": round(self.countdown, 2) if self.phase == "countdown" else None,
             "nextWaveSize": self.wave_size(self.level) if self.phase == "countdown" else None,

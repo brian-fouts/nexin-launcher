@@ -525,3 +525,6 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 - 2026-11-30: Tower Defense: towers double as one body with more barrels/nozzles; oil = pumpjack -> refinery; flame jet
   and burning oil redrawn; castle burns below 5 lives; debug start + 2x/4x fast forward; no zoom/pan; boss levels keep
   their gold with little monsters (boss = its normal-wave bounty); lit oil nerfed; levels retuned (math, ~1 min).
+- 2026-11-30: Tower Defense: debug start moved to launcher options (Starting wave / Starting gold on the create form;
+  settings schema from tower/nexin.py), sassy coach lines after debug games, oil rig changes every level, small flames
+  on burning monsters, tower-panel overflow fixed.

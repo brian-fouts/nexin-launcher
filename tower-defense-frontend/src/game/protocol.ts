@@ -85,10 +85,8 @@ export type Snapshot = {
   level: number;
   /** Fast forward: game steps per tick (1, 2 or 4); the game itself is the same. */
   speed?: number;
-  /** Debug start in effect (owner: see late-game content quickly); such games aren't saved for analytics. */
+  /** Started from the launcher's starting wave/gold options; such games aren't saved for analytics. */
   debug?: { level: number; gold: number } | null;
-  /** The debug start is still possible (until the first wave). */
-  canDebug?: boolean;
   endless: boolean;
   countdown: number | null;
   nextWaveSize: number | null;
@@ -130,7 +128,6 @@ export type ClientMessage =
   | { type: "pause"; paused: boolean }
   | { type: "start_now" }
   | { type: "speed"; speed: number }
-  | { type: "debug_start"; level: number; gold: number }
   | { type: "concede" }
   | { type: "play_again" }
   | { type: "ping" };

@@ -457,14 +457,11 @@ describe("game-over advice", () => {
 });
 
 describe("debug start and fast forward (owner)", () => {
-  it("the HUD offers 1x, 2x and 4x and the player can open a debug start until the first wave", async () => {
+  it("the HUD offers 1x, 2x and 4x; the debug start is a launcher option, not an in-game menu", async () => {
     const src = (await import("../App.tsx?raw")).default as string;
     expect(src).toMatch(/export const SPEEDS = \[1, 2, 4\]/);
     expect(src).toMatch(/send\(\{ type: "speed", speed \}\)/);
-    expect(src).toMatch(/isPlayer && snap\.canDebug && \(\s*<DebugMenu/);
-    expect(src).toMatch(/send\(\{ type: "debug_start", level, gold \}\)/);
-    expect(src).toMatch(/snap\.debug\?\.gold \?\? cfg\.rules\.startingGold/); // defaults to the normal gold
-    expect(src).toMatch(/const \[open, setOpen\] = useState\(true\)/); // open when the game starts
+    expect(src).not.toMatch(/DebugMenu|debug_start/);
   });
 });
 
@@ -477,3 +474,25 @@ describe("camera (owner: everything fits on the screen)", () => {
   });
 });
 
+describe("tower panel (owner: text overflowed its cell twice)", () => {
+  it("shows the weapon count as a number and keeps long values inside their cell", async () => {
+    const app = (await import("../App.tsx?raw")).default as string;
+    expect(app).toMatch(/out\.unshift\(\["Weapons", String\(twins\)\]\)/);
+    expect(app).not.toMatch(/nearest the castle/);
+    // @ts-expect-error: no @types/node here; vitest runs in node (CSS ?raw imports come back empty under vitest)
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.panel-stats b \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.panel-stats span \{[^}]*flex-shrink: 0/);
+  });
+});
+
+
+describe("burning monsters (owner: subtle flames, not sparks)", () => {
+  it("draws small, slightly see-through flame tongues on each burning monster", async () => {
+    const src = (await import("../render/world.ts?raw")).default as string;
+    expect(src).toMatch(/new PuddleFires\(1400, 0\.75\)/);
+    expect(src).toMatch(/burningBodies\.push\(\{[^}]*tongues: 3/);
+    expect(src).not.toMatch(/STATUS\.BURNING && Math\.random\(\) < dt \* 14/);
+  });
+});

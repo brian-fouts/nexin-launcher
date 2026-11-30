@@ -65,14 +65,14 @@ def test_speed_is_1_2_or_4():
 def test_debug_start_sets_level_and_gold_before_the_first_wave():
     g = sim.Game(copy.deepcopy(MAP), copy.deepcopy(CFG))
     assert g.gold == CFG["rules"]["startingGold"]  # the menu's default is the normal value
-    assert g.snapshot()["canDebug"]
+    assert g.can_debug
     g.debug_start(30, 250000)
     snap = g.snapshot()
     assert (snap["level"], snap["gold"], snap["debug"]) == (30, 250000, {"level": 30, "gold": 250000})
     g.start_now()
     advance(g, DT)
     assert g.phase == "wave" and g.playlog[-1]["level"] == 30  # the wave that comes is level 30's
-    assert not g.snapshot()["canDebug"]
+    assert not g.can_debug
     with pytest.raises(CommandError):
         g.debug_start(5, 100)  # not once the game is on
 
@@ -91,3 +91,38 @@ def test_debug_games_are_not_saved_for_analytics():
     g = sim.Game(copy.deepcopy(MAP), copy.deepcopy(CFG))
     g.debug_start(10, 1000)
     assert g.playlog and consumers._save_play(g, "sid", S()) is None
+
+
+def test_the_debug_start_is_an_option_on_the_launchers_create_form():
+    """Owner: starting wave and gold are parameters for starting the game, not a menu in it."""
+    from tower import nexin
+    schema = {f["key"]: f for f in nexin.settings_schema()}
+    assert schema["start_wave"]["label"] == "Starting wave" and schema["start_wave"]["default"] == 1
+    assert schema["start_gold"]["label"] == "Starting gold"
+    assert schema["start_gold"]["default"] == CFG["rules"]["startingGold"]  # the normal value
+    normal = nexin.new_game({"start_wave": 1, "start_gold": CFG["rules"]["startingGold"]})
+    assert normal.debug is None and normal.level == 1
+    late = nexin.new_game({"start_wave": 30, "start_gold": 250000})
+    assert (late.level, late.gold, late.debug) == (30, 250000, {"level": 30, "gold": 250000})
+    assert nexin.new_game({}).debug is None  # sessions made before the options existed
+
+
+def test_play_again_starts_the_same_way():
+    src = open(__import__("tower.consumers", fromlist=["x"]).__file__).read()
+    assert "propose_rematch, session.session_id, self.seat, settings=session.settings" in src
+
+
+def test_the_coach_is_sassy_after_a_debug_start():
+    """Owner: normal lessons make no sense after a debug start; rotate a few sassy lines instead."""
+    from tower import coach, nexin
+    g = nexin.new_game({"start_wave": 30, "start_gold": CFG["rules"]["startingGold"] + 123456})
+    seen = set()
+    for i in range(40):
+        lines = coach.for_game(g, f"s{i}")
+        assert len(lines) == 1 and "{" not in lines[0]
+        seen.add(lines[0])
+    assert len(seen) >= 4  # it rotates
+    assert any("123,456 extra gold" in ln for ln in seen)
+    assert coach.for_game(g, "same") == coach.for_game(g, "same")
+    no_extra = nexin.new_game({"start_wave": 30})
+    assert all("extra gold" not in coach.for_game(no_extra, f"s{i}")[0] for i in range(40))
