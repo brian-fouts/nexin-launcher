@@ -471,3 +471,15 @@ than 1 minute of simulation without asking. A retune pass must take minutes, not
   gas sphere (6), cooling tower (7), pipe bridge (8), second flare (9), more columns (10).
 - **Burning monsters** carry 3 small, slightly see-through flame tongues (the slick fire shader), plus thin smoke.
 - Tower panel: "Weapons" shows only the count (the aiming text overflowed the cell); long values wrap inside the cell.
+
+### Open-source trees and castle, tower looks (2026-12-01)
+
+- Trees and castle use Kenney's **Nature Kit** and **Castle Kit** (CC0; `tower-defense-frontend/public/models`,
+  credits in its LICENSE.md). `src/render/art.ts` loads them after the world is up; the hand-built shapes stay until
+  then or if loading fails. Trees are instanced and tinted to the map's greens; the castle keeps the old footprint,
+  damage stages, fire spots and gate direction.
+- Tower looks: each type has its own upgrade theme (src/render/themes.ts); cannon keeps the stone fort, beacon the
+  glowing temple. Machine gun single/twin/quad mount with one shared target (`sharedTarget`, levels retuned by math);
+  laser = particle accelerator; Tesla keeps one ball; rocket = one aiming launcher box, rockets veer in flight
+  (visual only); slime = a giant snail (+ baby snails); plague = a rotten barn whose shots are rats; marker = a radar
+  tower that pings on every mark (`mark` event); oil turns into a refinery gradually.

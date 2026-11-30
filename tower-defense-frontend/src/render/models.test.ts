@@ -243,3 +243,28 @@ describe("slime and plague (owner: relatable looks, no retune)", () => {
   });
 });
 
+describe("open-source trees (owner: more polished trees and castle)", () => {
+  it("tints every tree green, never black, wherever it stands", async () => {
+    const { treeTint } = await import("./scenery");
+    for (const [x, z] of [[-317.4, -88.2], [0, 0], [123.4, -456.7], [-0.001, -999], [77, 3]]) {
+      const c = treeTint(x, z, "#2f6b3a", "#3c7a44");
+      expect(c.g, `${x},${z}`).toBeGreaterThan(0.08);
+      expect(c.g).toBeGreaterThan(c.r);
+    }
+  });
+  it("picks a model per position deterministically and sizes it to the old tree", async () => {
+    const { treePick, fitScale } = await import("./art");
+    expect(treePick(12.5, -40, 6)).toBe(treePick(12.5, -40, 6));
+    const picks = new Set(Array.from({ length: 200 }, (_, i) => treePick(i * 7.1, -i * 3.3, 6)));
+    expect(picks.size).toBe(6);
+    expect(fitScale(new THREE.Vector3(0.5, 1.5, 0.5), 12, 100)).toBeCloseTo(8);
+    expect(fitScale(new THREE.Vector3(1, 1, 1), 12, 6)).toBeCloseTo(6); // never wider than allowed
+  });
+  it("the castle kit keeps the old footprint (corner towers at ±11.5) and the models are CC0", async () => {
+    const { KIT_TILE } = await import("./castle");
+    expect(2 * KIT_TILE).toBeCloseTo(11.5);
+    const license = (await import("../../public/models/LICENSE.md?raw")).default as string;
+    expect(license).toMatch(/CC0/);
+  });
+});
+

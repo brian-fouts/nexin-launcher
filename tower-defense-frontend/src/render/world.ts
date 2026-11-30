@@ -12,6 +12,7 @@ import type { GameConfig, GameEvent, GameMap, MonsterRow, ProjectileRow, Snapsho
 import { STATUS } from "../game/protocol";
 import { castleOnFire, castleStage, monsterScale } from "../game/rules";
 import { buildCastle, type Castle } from "./castle";
+import { loadArt } from "./art";
 import { Effects, OIL_GRAVITY, oilArc } from "./effects";
 import { buildCharacter, buildTower, HealthBars, MonsterRenderer, type Character, type MonsterDraw, type TowerModel } from "./models";
 import { Particles, type FX } from "./particles";
@@ -167,6 +168,17 @@ export class World {
     const gateAngle = Math.atan2(-(end[0] - map.castle.x), -(end[1] - map.castle.z));
     this.castle = buildCastle(map.castle.x, map.castle.z, map.castle.r, gateAngle);
     scene.add(this.castle.group);
+    // Open-source trees and castle (owner): swap them in once loaded; the hand-built ones stay if loading fails.
+    loadArt().then((art) => {
+      this.scenery.useTreeModels(art.trees);
+      const old = this.castle;
+      const next = buildCastle(map.castle.x, map.castle.z, map.castle.r, gateAngle, art.castle);
+      next.setStage(old.stage);
+      next.setBurning(old.burning);
+      scene.remove(old.group);
+      scene.add(next.group);
+      this.castle = next;
+    }).catch((e) => console.warn("art not loaded; keeping the built-in trees and castle", e));
     const sprite = softDot();
     this.fx = { glow: new Particles(5000, sprite, true), smoke: new Particles(2500, sprite, false) };
     scene.add(this.fx.glow.points, this.fx.smoke.points);

@@ -1,6 +1,7 @@
 // The static scene: ground, water, bridges, trees, rocks, grass, flowers, reeds, the monster gate, the outer forest.
 import { reedSpot, shoreRadius, waterMesh } from "../game/lakes";
 import * as THREE from "three";
+import { fitScale, treePick, type Model } from "./art";
 import { distToPolyline, rng } from "../game/geometry";
 import type { GameMap } from "../game/protocol";
 import { paintGround, portalSwirl, waterNormals } from "./textures";
@@ -11,6 +12,13 @@ const tmpS = new THREE.Vector3();
 const tmpP = new THREE.Vector3();
 const tmpE = new THREE.Euler();
 const tmpC = new THREE.Color();
+const frac = (v: number) => v - Math.floor(v);
+
+/** A tree's leaf colour: mostly `green`, some `lime`, each a little lighter or darker (never black). */
+export function treeTint(x: number, z: number, green: string, lime: string, out = new THREE.Color()): THREE.Color {
+  out.set(frac((x + z) * 0.37) < 0.2 ? lime : green);
+  return out.multiplyScalar(0.9 + 0.2 * frac(x * 3.7 + z * 1.3));
+}
 
 function place(mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, sx: number, sy: number, sz: number,
   ry = 0, rx = 0, rz = 0) {
@@ -57,6 +65,8 @@ export type Scenery = {
   update(t: number): void;
   /** Ground height for walkers (bridges arch over the river). */
   heightAt(x: number, z: number): number;
+  /** Swap the hand-built trees for the open-source tree models (owner: more polished trees). */
+  useTreeModels(models: { pine: Model[]; round: Model[] }): void;
 };
 
 export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
@@ -241,6 +251,8 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
   for (const [x, z, r] of trees) mask.stamp(x, z, r * 0.8);
   const pines = trees.filter((t) => t[3] === 0);
   const rounds = trees.filter((t) => t[3] === 1);
+  const treeGroup = new THREE.Group();
+  group.add(treeGroup);
   const barkMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9 });
   const leafMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.75, flatShading: true });
   {
@@ -261,7 +273,7 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     });
     trunks.castShadow = layers.castShadow = true;
     layers.receiveShadow = true;
-    group.add(trunks, layers);
+    treeGroup.add(trunks, layers);
   }
   {
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.6, 1, 7), barkMat, rounds.length);
@@ -282,7 +294,7 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     });
     trunks.castShadow = crowns.castShadow = true;
     crowns.receiveShadow = true;
-    group.add(trunks, crowns);
+    treeGroup.add(trunks, crowns);
   }
 
   // ----------------------------------------------------------------------------------- rocks
@@ -453,9 +465,47 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     group.add(gate);
   }
 
+  function useTreeModels(models: { pine: Model[]; round: Model[] }) {
+    for (const o of [...treeGroup.children]) {
+      treeGroup.remove(o);
+      (o as THREE.InstancedMesh).dispose?.();
+    }
+    const leafMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.8, flatShading: true });
+    const bark = new THREE.MeshStandardMaterial({ color: "#5b3a22", roughness: 0.9, flatShading: true });
+    const kinds: [T[], Model[], number, string, string][] = [
+      [pines, models.pine, 3.9, "#2f6b3a", "#3c7a44"], [rounds, models.round, 3.4, "#4f8f3c", "#7aa23a"],
+    ];
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const [list, variants, tall, green, lime] of kinds) {
+      const byVariant = variants.map(() => [] as T[]);
+      for (const t of list) byVariant[treePick(t[0], t[1], variants.length)].push(t);
+      variants.forEach((model, v) => {
+        const mine = byVariant[v];
+        if (!mine.length) return;
+        for (const part of model.parts) {
+          const leafy = /leaf/i.test(part.name);
+          const inst = new THREE.InstancedMesh(part.geometry, leafy ? leafMat : bark, mine.length);
+          mine.forEach(([x, z, r, , sc], i) => {
+            const k = fitScale(model.size, r * sc * tall, r * sc * 2.6);
+            q.setFromAxisAngle(up, ((x * 7.3 + z * 3.1) % 6.283));
+            m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(k, k * (0.9 + 0.2 * frac(x * 13.1 + z)), k));
+            inst.setMatrixAt(i, m);
+            if (leafy) inst.setColorAt(i, treeTint(x, z, green, lime, tmpC));
+          });
+          inst.castShadow = true;
+          inst.receiveShadow = leafy;
+          treeGroup.add(inst);
+        }
+      });
+    }
+  }
+
   return {
     group,
     heightAt,
+    useTreeModels,
     update(t: number) {
       windUniform.value = t;
       normals.offset.set(t * 0.004, t * 0.0025);
