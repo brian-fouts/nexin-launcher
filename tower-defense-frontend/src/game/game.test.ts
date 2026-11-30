@@ -506,3 +506,14 @@ describe("target priority (owner: set per tower by selecting it)", () => {
     expect(src).toMatch(/value=\{row\[11\] \?\? "default"\}/);
   });
 });
+
+describe("caching (owner: after a deploy the game looked exactly the same)", () => {
+  it("never lets browsers reuse a stale index.html; hashed bundles are cached forever", async () => {
+    // @ts-expect-error: no @types/node here; vitest runs in node
+    const { readFileSync } = await import("node:fs");
+    const conf = readFileSync(new URL("../../nginx.conf", import.meta.url), "utf8");
+    expect(conf).toMatch(/location = \/index\.html \{\s*add_header Cache-Control "no-cache" always;/);
+    expect(conf).toMatch(/location \/ \{\s*add_header Cache-Control "no-cache" always;/);
+    expect(conf).toMatch(/location \/assets\/ \{\s*add_header Cache-Control "public, max-age=31536000, immutable" always;/);
+  });
+});
