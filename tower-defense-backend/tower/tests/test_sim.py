@@ -109,11 +109,12 @@ def test_grunts_per_normal_wave(n, size):
 
 def test_boss_waves_break_the_pattern():
     l5, l10 = CFG["levels"][4], CFG["levels"][9]
-    assert [(e["monster"], e["count"]) for e in l5["monsters"]] == [("runner", 3)]
-    assert [(e["monster"], e["count"]) for e in l10["monsters"]] == [("brute", 1)]
+    boss = lambda lv, kind: next(e for e in lv["monsters"] if e["monster"] == kind and "offsets" in e)
+    assert boss(l5, "runner")["count"] == 3 and boss(l10, "brute")["count"] == 1
+    assert {e["monster"] for e in l10["monsters"]} == {"brute", "grunt"}  # little monsters make up the level's gold
     assert l5["title"] and l5["hint"] and l10["title"]
     grunt4 = CFG["levels"][3]["monsters"][0]["mods"]["health"]
-    assert l10["monsters"][0]["mods"]["health"] > 5 * grunt4  # a ton of hit points
+    assert boss(l10, "brute")["mods"]["health"] > 5 * grunt4  # a ton of hit points
     m = CFG["monsters"]
     assert m["runner"]["speed"] > 2.5 * m["grunt"]["speed"]  # very fast
     assert m["grunt"]["speed"] > 2 * m["brute"]["speed"]  # very slow
@@ -172,9 +173,11 @@ def old_schedule(conf, dt=0.05, limit=400):
     return out
 
 
-@pytest.mark.parametrize("n", [1, 5, 10, 15, 23, 40, 59])
+@pytest.mark.parametrize("n", [1, 11, 23, 44, 59])
 def test_spawn_offsets_keep_every_level_on_its_old_ticks(n):
-    """Owner (2026-11-30): offsets per monster, but no timing change yet."""
+    """Owner (2026-11-30): offsets per monster, but no timing change for levels that don't set their own (boss levels
+    do since the same day: the bosses keep their own pace among little monsters at the normal pace)."""
+    assert not any("offsets" in grp for grp in CFG["levels"][n - 1]["monsters"])
     g = game()
     g.level = n
     assert spawn_ticks(g) == old_schedule(CFG["levels"][n - 1])
@@ -628,7 +631,8 @@ def test_fire_sets_the_oil_slick_alight():
     other.x, other.z = m.x, m.z
     g.towers.clear()
     run(g, 0.1)
-    assert other.dots["burn"][0] == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"] * CFG["towers"]["oil"]["igniteMultiplier"])
+    # the flame's normal burn: the oil-boosted one is only for monsters the flame hits (owner: lit oil was "OP")
+    assert other.dots["burn"][0] == pytest.approx(CFG["towers"]["flamethrower"]["burnDps"])
     assert g.snapshot()["puddles"][0][5] == 1
 
 
@@ -734,8 +738,9 @@ def test_boss_wave_announces_itself():
 
 def test_level_40_is_a_fast_swarm_that_bullets_struggle_with():
     l40 = CFG["levels"][39]
-    (e,) = l40["monsters"]
-    assert (e["monster"], e["count"], l40["spawnInterval"]) == ("swarm", 150, 0.1)
+    e = next(g for g in l40["monsters"] if g["monster"] == "swarm")
+    assert e["count"] == 150 and e["offsets"][1] - e["offsets"][0] == pytest.approx(0.1)  # ten a second
+    assert l40["spawnInterval"] == 0.5  # the little monsters that make up the level's gold come at the normal pace
     sw = CFG["monsters"]["swarm"]
     assert 0.4 <= sw["evasion"] <= 0.5 and sw["speed"] > 2.5 * CFG["monsters"]["grunt"]["speed"]
     assert sw["radius"] < CFG["monsters"]["grunt"]["radius"]

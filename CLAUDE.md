@@ -522,3 +522,6 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   simulation except tower interactions (< 10 matches); never > 1 min of simulation without asking; a retune pass takes
   minutes. Pass: `python -m tower.tools.tune_levels 59` (~1 min) + `python -m tower.tools.make_levels` (writes game.json;
   the tuner only writes curve.json). Expertise relearn removed. Level 1 fixed (a lone Machine Gun leaked).
+- 2026-11-30: Tower Defense: towers double as one body with more barrels/nozzles; oil = pumpjack -> refinery; flame jet
+  and burning oil redrawn; castle burns below 5 lives; debug start + 2x/4x fast forward; no zoom/pan; boss levels keep
+  their gold with little monsters (boss = its normal-wave bounty); lit oil nerfed; levels retuned (math, ~1 min).

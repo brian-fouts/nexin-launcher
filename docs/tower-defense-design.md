@@ -445,3 +445,16 @@ than 1 minute of simulation without asking. A retune pass must take minutes, not
   each group's own spacing (dps.group_interval).
 - Result: 10% of styles win; winning mains MG 1, Laser 2, Flamethrower 15, Cannon 2, Rocket 8, Plague 6, Tesla 2 of 52.
   Oil is in 31 of 42 winners: Oil + fire looks too strong in the game itself (owner to decide).
+
+## Boss gold, lit oil, fast forward, debug start (2026-11-30)
+
+- **Boss levels pay the same gold as before**, but a boss is worth what that monster is worth in a normal wave of the
+  same level (Brute = 12 Grunts, Runner = 2, Swarmling = 0.5). Grunts at the normal pace (0.5 s) make up the rest of
+  the level's kill gold; the bosses keep their own pace via spawn offsets. Level 10: 1 Brute (600) + 8 Grunts (50).
+- **Lit oil** (owner: "OP"): a burning slick lights whoever walks through it with the flamethrower's *normal* burn;
+  the oil-boosted burn is only for monsters the flame hits. Oil's burn growth per level: multiplier +0.25 (was 0.5),
+  seconds +0.5 (was 1.5). Measured Flamethrower+Oil factor at level 4 fell from 2.5x to 1.7x the formula; Oil is in
+  20 of 42 winning styles (was 31).
+- **Fast forward** 1x/2x/4x: the loop runs 2 or 4 ordinary 50 ms steps per tick; a test plays 150 s at 1x and 4x
+  and gets the identical game.
+- **Debug start**: starting wave + gold before the first wave; such games are never saved for analytics.

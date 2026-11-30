@@ -971,11 +971,13 @@ class Game:
                 self._ignite(m, burn * mult, secs, mult)
                 for pd in self.puddles.values():  # ...and the puddle it stands in catches fire
                     if dist((m.x, m.z), (pd.x, pd.z)) <= pd.r + m.radius:
-                        pm, ps = self.oil_ignite(pd.level)
-                        if not pd.fire or pd.fire[0] < burn * pm:
+                        # The burning slick lights whoever walks through with the flame's normal burn; the oil-boosted
+                        # burn is only for monsters the flame itself hits (owner, 2026-11-30: lit oil was "OP": the
+                        # boosted burn spread over the whole slick, a wave-wide burn from one tower).
+                        if not pd.fire or pd.fire[0] < burn:
                             if not pd.fire:
                                 self.events.append(["blaze", pd.id])
-                            pd.fire = [burn * pm, ps, pm]
+                            pd.fire = [burn, c["burnSeconds"], 1.0]
             elif m.dots.get("burn", [0, 0])[1] < self.t + c["burnSeconds"]:
                 m.dots["burn"] = [burn, self.t + c["burnSeconds"]]
                 m.burn_oil_share = 0.0

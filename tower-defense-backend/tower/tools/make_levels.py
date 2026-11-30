@@ -104,7 +104,13 @@ def level(n: int, curve: dict, health: float | None = None, boss: float | None =
     if n in BOSSES and n < LEVELS:
         monster, count, title, hint = BOSSES[n]
         f = boss_factor(monster, n, curve) if boss is None else boss
-        gold = round(income(n) / count)
+        # Owner (2026-11-30): a boss is worth what that monster is worth in a normal wave of this level; little
+        # monsters at the normal pace make up the rest, so the level still pays the same gold.
+        units = sum(c * GOLD_WEIGHT[m] for m, c in [("grunt", wave_size(n))] + list(mix(n).items()))
+        per_unit = income(n) / units
+        gold = round(per_unit * GOLD_WEIGHT[monster])
+        grunt_gold = max(1, round(per_unit))
+        grunts = max(0, round((income(n) - gold * count) / grunt_gold))
         measured = curve.get("bossAt", {})
         if boss is not None or str(n) in measured or monster == "swarm":
             per = f * h  # measured here (times a grunt of this level)
@@ -118,10 +124,12 @@ def level(n: int, curve: dict, health: float | None = None, boss: float | None =
                 fm = measured[str(m)]
                 per = fm * grunt_health(m, curve) * (h * wave_size(n)) / (grunt_health(m, curve) * wave_size(m)) \
                     * BOSSES[m][1] / count
-        return {"level": n, "spawnInterval": BOSS_SPAWN_INTERVAL.get(monster, 1.5), "title": title, "hint": hint,
-                "clearBonus": clear_bonus(n),
-                "monsters": [{"monster": monster, "count": count,
-                              "mods": {"health": round(per, 4), "speed": 1.0, "gold": max(1, gold)}}]}
+        gap = BOSS_SPAWN_INTERVAL.get(monster, 1.5)
+        bosses = {"monster": monster, "count": count, "offsets": [round(i * gap, 3) for i in range(count)],
+                  "mods": {"health": round(per, 4), "speed": 1.0, "gold": max(1, gold)}}
+        small = [{"monster": "grunt", "count": grunts, "mods": {"health": round(h, 4), "speed": 1.0, "gold": grunt_gold}}]
+        return {"level": n, "spawnInterval": 0.5, "title": title, "hint": hint, "clearBonus": clear_bonus(n),
+                "monsters": (small if grunts else []) + [bosses]}
     entries = [("grunt", wave_size(n))] + list(mix(n).items())
     units = sum(c * GOLD_WEIGHT[m] for m, c in entries)
     per = income(n) / units

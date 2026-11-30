@@ -80,6 +80,9 @@ def test_the_game_over_summary_carries_the_advice():
 # retuned; these tests keep that Brute so the advice they check doesn't move with the tuning.
 OWNERS_BRUTE = 536800
 BRUTE_CFG = copy.deepcopy(CFG)
+# That wave was the Brute alone (boss levels got little monsters on 2026-11-30); keep it as it was.
+BRUTE_CFG["levels"][9]["monsters"] = [{k: v for k, v in g.items() if k != "offsets"}
+                                      for g in BRUTE_CFG["levels"][9]["monsters"] if g["monster"] == "brute"]
 BRUTE_CFG["levels"][9]["monsters"][0]["mods"]["health"] = OWNERS_BRUTE / CFG["monsters"]["brute"]["health"]
 
 
