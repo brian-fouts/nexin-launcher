@@ -922,9 +922,12 @@ class Game:
                 return
             tower.cooldown = c["interval"]
             bonus = c["bonus"] + c["bonusPerLevel"] * (tower.level - 1)
-            for m in sorted(targets, key=lambda m: -m.s)[: int(c["marks"]) * self.twins(tower.type, tower.level)]:
+            marked = sorted(targets, key=lambda m: -m.s)[: int(c["marks"]) * self.twins(tower.type, tower.level)]
+            for m in marked:
                 m.marked_bonus = max(m.marked_bonus if self.t < m.marked_until else 0.0, bonus)
                 m.marked_until = self.t + c["linger"]
+            if marked:  # the radar ping the player sees (owner: show when the marker did something)
+                self.events.append(["mark", tower.id, [m.id for m in marked], round(self._stat(tower, "range"), 1)])
             tower.firing = True
             return
         if tower.cooldown > 0:
@@ -940,9 +943,11 @@ class Game:
             tower.weapons.append({"cd": len(tower.weapons) * 0.25 * c.get("interval", 0), "aim": tower.aim, "target": None})
         del tower.weapons[n:]
         interval = self._stat(tower, "interval") * n if "interval" in c else 0.0  # each weapon at the base rate
+        # sharedTarget (machine gun, owner 2026-12-01): one mount, every barrel fires at the first weapon's target
+        shared = self.pick(tower, targets, self.PRIORITIES[0]) if c.get("sharedTarget") else None
         for i, w in enumerate(tower.weapons):
             w["cd"] = max(0.0, w["cd"] - dt)
-            m = self.pick(tower, targets, self.PRIORITIES[i % len(self.PRIORITIES)])
+            m = shared if c.get("sharedTarget") else self.pick(tower, targets, self.PRIORITIES[i % len(self.PRIORITIES)])
             w["target"] = m.id if m else None
             if not m:
                 continue

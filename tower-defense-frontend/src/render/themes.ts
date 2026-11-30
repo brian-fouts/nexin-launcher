@@ -625,14 +625,9 @@ const THEMES: Record<string, Stage[]> = {
       c.spin(head, 0.7);
       c.add(g);
     } },
-    { name: "eye banners", build(c) {
-      for (const a of [0.4, Math.PI + 0.4]) {
-        const x = Math.cos(a) * 7, z = Math.sin(a) * 7;
-        c.add(cyl(0.1, 0.1, 6, M.darkWood, x, 3, z, 5));
-        const cloth = box(0.06, 2.2, 1.6, std(c.color), x, 4.6, z + 0.85);
-        c.add(cloth, sphere(0.35, M.white, x + 0.06, 4.7, z + 0.85), sphere(0.17, M.black, x + 0.2, 4.7, z + 0.85));
-        c.sway(cloth, 0.2, 1.8);
-      }
+    { name: "radome", build(c) { // a radar station's white dome
+      c.add(cyl(1.6, 1.8, 1.2, M.darkConcrete, -5.8, 0.6, 4.8, 10));
+      c.add(mesh(new THREE.IcosahedronGeometry(1.9, 1), M.labWhite, -5.8, 2.4, 4.8));
     } },
     { name: "antenna array", build(c) {
       for (let i = 0; i < 3; i++) mast(c, -6.8 + i * 0.9, -3.4 - i * 0.6, 5 + i * 1.5, "#ff3a3a", M.darkSteel);

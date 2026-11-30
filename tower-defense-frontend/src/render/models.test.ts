@@ -195,3 +195,20 @@ describe("upgrade themes (owner: every tower type looks different when upgraded)
     }
   });
 });
+
+describe("marker (owner: a radar tower that shows when it did something)", () => {
+  it("is a lattice mast with spinning radar antennas, one per weapon, and no eyes", () => {
+    for (const [lv, n] of [[1, 1], [5, 2], [10, 4]] as const) {
+      const m = buildTower("marker", "#3a6ea5");
+      m.setLevel(lv);
+      expect(m.look().weapons).toBe(n);
+      let spinners = 0;
+      m.root.traverse((o) => { if (o.name === "spin") spinners++; });
+      expect(spinners).toBeGreaterThanOrEqual(n);
+    }
+  });
+  it("draws a ping for each mark event", async () => {
+    const src = (await import("./world.ts?raw")).default as string;
+    expect(src).toMatch(/case "mark":[\s\S]*this\.effects\.ping\(/);
+  });
+});

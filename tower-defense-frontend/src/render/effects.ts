@@ -86,6 +86,8 @@ export class Effects {
   private beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 2.4, 3.2), transparent: true, opacity: 0.85,
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   private blasts: { mesh: THREE.Mesh; born: number; r: number }[] = [];
+  private pings: { mesh: THREE.Mesh; born: number; r: number }[] = [];
+  private pingGeo = new THREE.RingGeometry(0.92, 1, 64).rotateX(-Math.PI / 2);
   private blastGeo = new THREE.SphereGeometry(1, 20, 14);
   private popups: Popup[] = [];
   private now = 0;
@@ -281,6 +283,22 @@ export class Effects {
     this.fx.smoke.emit({ x, y: 2, z, life: 1.6, size: 4, endSize: 10, color: "#4a4440", endColor: "#9a948c", alpha: 0.6, spread: r * 0.5, vy: 3, count: 10, drag: 1 });
   }
 
+  /** A radar ping (owner: the marker shows when it did something): a ring sweeping out to its range and a red
+   *  lock-on line to each monster it marked. */
+  ping(x: number, y: number, z: number, range: number, marked: THREE.Vector3[]) {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.5, 0.6), transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(this.pingGeo, mat);
+    m.position.set(x, y + 0.4, z);
+    this.group.add(m);
+    this.pings.push({ mesh: m, born: this.now, r: range });
+    const top = new THREE.Vector3(x, y + 10, z);
+    for (const p of marked) {
+      this.addLine([top, p], new THREE.Color(3, 0.6, 0.7), 0.35, 0.9);
+      this.fx.glow.emit({ x: p.x, y: p.y + 1, z: p.z, life: 0.4, size: 2.6, endSize: 0.5, color: "#ff5a6a", count: 1 });
+    }
+  }
+
   popup(text: string, x: number, y: number, z: number, cls: string) {
     const el = document.createElement("div");
     el.className = `popup ${cls}`;
@@ -311,6 +329,17 @@ export class Effects {
       }
       b.mesh.scale.setScalar(b.r * (0.3 + 0.9 * k));
       (b.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k);
+      return true;
+    });
+    this.pings = this.pings.filter((p) => {
+      const k = (t - p.born) / 0.7;
+      if (k >= 1) {
+        this.group.remove(p.mesh);
+        (p.mesh.material as THREE.Material).dispose();
+        return false;
+      }
+      p.mesh.scale.setScalar(Math.max(0.01, p.r * k));
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k);
       return true;
     });
     const v = new THREE.Vector3();

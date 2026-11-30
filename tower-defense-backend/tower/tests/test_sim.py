@@ -984,6 +984,27 @@ def test_multi_weapon_towers_aim_and_fire_on_their_own_with_different_priorities
     assert len(row[10]) == 4
 
 
+def test_machine_gun_barrels_share_one_target():
+    """Owner (2026-12-01): the twin and quad mounts fire every barrel at the same target; others keep priorities."""
+    assert CFG["towers"]["machine_gun"].get("sharedTarget") is True
+    assert not any(t.get("sharedTarget") for k, t in CFG["towers"].items() if k != "machine_gun")
+    g = game()
+    mg = tower_next_to_path(g, "machine_gun")
+    rng = g._stat(mg, "range")
+    near_path = sorted(s for s in range(0, int(g.path.length), 4) if dist(g.path.point(s), (mg.x, mg.z)) < rng * 0.9)
+    ahead = spawn_at(g, near_path[-1], hp=10 ** 6)
+    close = min(near_path, key=lambda s: dist(g.path.point(s), (mg.x, mg.z)))
+    nearest = spawn_at(g, close, hp=10 ** 6)
+    weak = spawn_at(g, near_path[len(near_path) // 2], hp=5)
+    for m in (ahead, nearest, weak):
+        m.speed = 0
+    mg.level = 10
+    for _ in range(20):
+        g._tower(mg, 0.05, (0.0, 0.0))
+    assert len(mg.weapons) == 4
+    assert {w["target"] for w in mg.weapons} == {ahead.id}  # all on the first weapon's ("first") target
+
+
 def test_priorities_pick_first_closest_strongest_weakest():
     g = game()
     t = tower_next_to_path(g, "cannon")
@@ -1054,3 +1075,18 @@ def test_homing_shots_catch_a_fleeing_runner(kind):
     run(g, 3.0)
     assert pid not in g.projectiles  # it landed
     assert m.id in g.monsters and g.monsters[m.id].s < 300 + 110 * 3.2
+
+
+def test_the_marker_reports_each_mark_for_the_radar_ping():
+    """Owner: the marker needs a visible sign when it did something; the sim says which monsters it marked."""
+    g = game()
+    mk = tower_next_to_path(g, "marker")
+    rng = g._stat(mk, "range")
+    s = next(s for s in range(0, int(g.path.length), 4) if dist(g.path.point(s), (mk.x, mk.z)) < rng * 0.8)
+    m = spawn_at(g, s, hp=10 ** 6)
+    m.speed = 0
+    g.events = []
+    g._tower(mk, 0.05, (0.0, 0.0))
+    ev = [e for e in g.events if e[0] == "mark"]
+    assert ev and ev[0][1] == mk.id and m.id in ev[0][2] and ev[0][3] == pytest.approx(rng, abs=0.1)
+

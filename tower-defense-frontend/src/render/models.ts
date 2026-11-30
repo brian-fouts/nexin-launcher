@@ -117,38 +117,36 @@ const around = (n: number, r: number) => Array.from({ length: n }, (_, i) => [Ma
 function kitFor(type: string, c: THREE.Color): Kit {
   const body = std(c);
   switch (type) {
-    case "machine_gun": return {
-      swivel: true,
+    case "machine_gun": return { // owner: one gun, then a twin mount, then a quad mount (like the M45 Quadmount);
+      // the whole mount turns, so every barrel fires at the same target
+      swivel: false,
       body(n) {
-        const g = named(group(mesh(Cyl(1.8, 2.2, 1.6), metal, 0, 0.8, 0)), "machine_gun");
-        if (n === 1) {
-          g.add(mesh(Box(3, 1.6, 2.6), body, 0.4, 2.2, 0));
-          g.add(mesh(Box(1.2, 0.8, 1.4), darkMetal, -1.4, 2.6, 0));
-        } else { // a round gun drum: each gun comes out of it at its own height and turns around it
-          const h = n === 2 ? 2.2 : 3.6;
-          g.add(mesh(Cyl(1.6, 1.7, h, 12), body, 0, 1.6 + h / 2, 0));
-          g.add(flat(mesh(new THREE.TorusGeometry(1.65, 0.14, 6, 20), darkMetal, 0, 1.6 + h, 0)));
-          g.add(mesh(Box(1.4, 0.8, 1.4), darkMetal, 0, 2.0 + h, 0)); // ammo box on top
-        }
+        const g = named(group(mesh(Cyl(1.6, 2.1, 1.4, 10), metal, 0, 0.7, 0), mesh(Cyl(0.5, 0.6, 1.2, 8), darkMetal, 0, 1.9, 0)), "machine_gun");
+        const w = n === 1 ? 1.0 : 1.9;
+        const h = n === 4 ? 2.4 : 1.4;
+        g.add(named(mesh(Box(1.6, h, w), body, 0.2, 2.5 + h / 2 - 0.4, 0), "cradle")); // the cradle the guns sit in
+        for (const z of n === 1 ? [] : [-(w / 2 + 0.45), w / 2 + 0.45]) g.add(mesh(Box(1.2, h * 0.8, 0.5), std("#5b6b3a"), -0.2, 2.5 + h / 2 - 0.4, z)); // ammo cans
+        const shield = mesh(Box(0.18, h + 1.0, w + 1.8), body, 1.3, 2.5 + h / 2 - 0.3, 0); // gunner's shield
+        g.add(shield);
         return g;
       },
-      weapon(n) {
-        const r0 = n === 1 ? 0 : 1.5; // from the drum's wall
+      weapon() { // one gun: receiver, a barrel in a cooling jacket, a flash hider
         const g = new THREE.Group();
-        if (n > 1) g.add(mesh(new THREE.SphereGeometry(0.45, 8, 6), darkMetal, r0, 0, 0));
-        for (const z of n === 1 ? [-0.6, 0.6] : [-0.25, 0.25]) {
-          const b = mesh(Cyl(0.22, 0.26, 3.4, 8), darkMetal, r0 + 1.8, 0, z);
-          b.rotation.z = Math.PI / 2;
-          g.add(b);
-        }
-        nozzle(g, r0 + 3.6, 0, 0);
+        g.add(mesh(Box(1.5, 0.55, 0.45), darkMetal, 0.2, 0, 0));
+        const jacket = mesh(Cyl(0.27, 0.27, 2.2, 10), darkMetal, 2.0, 0, 0);
+        jacket.rotation.z = Math.PI / 2;
+        const barrel = mesh(Cyl(0.09, 0.09, 1.3, 6), darkMetal, 3.7, 0, 0);
+        barrel.rotation.z = Math.PI / 2;
+        const hider = mesh(Cyl(0.16, 0.13, 0.35, 8), darkMetal, 4.45, 0, 0);
+        hider.rotation.z = Math.PI / 2;
+        g.add(named(jacket, "barrel"), barrel, hider);
+        nozzle(g, 4.65, 0, 0);
         return g;
       },
       mounts(n) {
-        if (n === 1) return [{ x: 1.4, y: 2.3, z: 0 }];
-        const ys = n === 2 ? [2.3, 3.1] : [2.1, 2.9, 3.7, 4.5];
-        const ry = fan(n, 0.8);
-        return ys.map((y, i) => ({ x: 0, y, z: 0, ry: ry[i] }));
+        if (n === 1) return [{ x: 0.4, y: 2.9, z: 0 }];
+        if (n === 2) return [-0.5, 0.5].map((z) => ({ x: 0.4, y: 2.9, z }));
+        return [2.6, 3.6].flatMap((y) => [-0.5, 0.5].map((z) => ({ x: 0.4, y, z })));
       },
     };
     case "laser": { // a particle accelerator (owner: looked too much like the Tesla coil): a storage ring of magnets
@@ -384,38 +382,45 @@ function kitFor(type: string, c: THREE.Color): Kit {
         },
       };
     }
-    case "marker": return {
-      swivel: true,
-      body(n) { // one pole; more eyes on cross-arms
-        const h = n === 4 ? 7.2 : 5;
-        const g = named(group(mesh(Cyl(0.4, 0.6, h, 8), darkMetal, 0, h / 2, 0)), "marker");
-        for (const y of n === 1 ? [] : n === 2 ? [6.2] : [5.4, 7.4]) g.add(mesh(Box(0.4, 0.35, n === 2 ? 3.4 : 3.0), darkMetal, 0, y, 0));
-        if (n === 2) g.add(mesh(Cyl(0.3, 0.4, 1.4, 8), darkMetal, 0, 5.7, 0));
-        return g;
-      },
-      weapon() {
-        const eye = new THREE.Group();
-        eye.add(mesh(new THREE.SphereGeometry(1.7, 18, 14), std("#f3ece0", { roughness: 0.3 })));
-        const iris = mesh(new THREE.SphereGeometry(0.95, 16, 12), glow("#ff3b4e", 2), 1.05, 0, 0);
-        iris.scale.x = 0.5;
-        eye.add(iris);
-        const pupil = mesh(new THREE.SphereGeometry(0.45, 10, 8), std("#120a0a"), 1.5, 0, 0);
-        pupil.scale.x = 0.4;
-        eye.add(pupil);
-        for (const s of [-1, 1]) {
-          const lid = mesh(new THREE.TorusGeometry(1.75, 0.18, 6, 20, Math.PI), darkMetal);
-          lid.rotation.set(Math.PI / 2, 0, s > 0 ? 0 : Math.PI);
-          eye.add(lid);
-        }
-        nozzle(eye, 1.8, 0, 0);
-        return eye;
-      },
-      mounts(n) {
-        if (n === 1) return [{ x: 0, y: 6.2, z: 0 }];
-        if (n === 2) return row(2, 3.0).map((z) => ({ x: 0, y: 6.4, z, s: 0.75 }));
-        return [5.6, 7.6].flatMap((y) => row(2, 2.6).map((z) => ({ x: 0, y, z, s: 0.6 })));
-      },
-    };
+    case "marker": { // a radar tower (owner): a lattice mast with a spinning radar antenna; doubling stacks more
+      // antennas on the same mast. Each mark it makes shows as a radar ping (world.ts, "mark" event).
+      const scanMat = glow("#ff3b4e", 1.6);
+      return {
+        swivel: false, pulse: scanMat,
+        body(n) {
+          const h = n === 4 ? 8.5 : n === 2 ? 7.2 : 6;
+          const g = named(new THREE.Group(), "marker");
+          const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+          for (const [x, z] of legs) g.add(strut(0.16, darkMetal, V(x * 1.6, 0, z * 1.6), V(x * 0.55, h, z * 0.55)));
+          for (let y = 1.2; y < h - 0.4; y += 1.5) { // cross braces
+            const k = 1.6 - (1.05 * y) / h;
+            for (let i = 0; i < 4; i++) {
+              const [x1, z1] = legs[i], [x2, z2] = legs[(i + 1) % 4];
+              g.add(strut(0.06, metal, V(x1 * k, y, z1 * k), V(x2 * k, y + 0.75, z2 * k)));
+            }
+          }
+          g.add(mesh(Box(1.6, 0.3, 1.6), darkMetal, 0, h, 0), mesh(Box(1.2, 0.9, 1.0), std("#d8d6d0"), 0.9, 0.45, 0.6)); // deck, equipment hut
+          return g;
+        },
+        weapon(_n, i) { // a radar antenna: a long slotted bar on a rotor, spinning
+          const g = new THREE.Group();
+          const rot = named(new THREE.Group(), "spin");
+          const len = i === 0 ? 5.2 : 3.6;
+          rot.add(mesh(Cyl(0.3, 0.4, 0.6, 8), darkMetal, 0, 0, 0));
+          const bar = mesh(Box(0.5, 0.9, len), std("#e7ecef", { roughness: 0.3 }), 0.3, 0.55, 0);
+          bar.rotation.z = -0.25;
+          rot.add(bar, mesh(Box(0.06, 0.6, len * 0.92), scanMat, 0.56, 0.55, 0));
+          g.add(rot);
+          nozzle(g, 0, 0.6, 0);
+          return g;
+        },
+        mounts(n) {
+          const h = n === 4 ? 8.5 : n === 2 ? 7.2 : 6;
+          const ys = n === 1 ? [h + 0.5] : n === 2 ? [h + 0.5, h - 2.4] : [h + 0.5, h - 1.9, h - 4.1, h - 6.0];
+          return ys.map((y) => ({ x: 0, y, z: 0 }));
+        },
+      };
+    }
     case "oil": return oilKit();
     case "beacon": {
       const gemMat = glow("#ffd25a", 2.8);

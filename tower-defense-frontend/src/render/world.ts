@@ -384,6 +384,14 @@ export class World {
         if (from && to) this.effects.tracer(from, to);
         break;
       }
+      case "mark": { // the radar tower marked monsters: ping + lock-on lines
+        const tw = this.towerPos.get(ev[1] as number);
+        if (!tw) break;
+        const pts = ((ev[2] as number[]) ?? []).map((id) => this.monsterPoint(id, snap)).filter((p): p is THREE.Vector3 => !!p);
+        const [x, z] = [tw[2], tw[3]];
+        this.effects.ping(x, this.scenery.heightAt(x, z), z, (ev[3] as number) ?? 40, pts);
+        break;
+      }
       case "chain": {
         const from = this.muzzle(ev[1] as number, (ev[4] as number) ?? 0);
         const pts = (ev[3] as [number, number][]).map(([x, z]) => new THREE.Vector3(x, 2.4 + this.scenery.heightAt(x, z), z));
