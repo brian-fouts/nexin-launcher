@@ -147,7 +147,7 @@ run "ecr_pull_user_is_pull_only" {
   assert {
     condition = alltrue([
       for s in jsondecode(aws_iam_user_policy.ecr_pull.policy).Statement :
-      s.Resource == "*" ? s.Action == ["ecr:GetAuthorizationToken"] : can(regex("repository/loadstone-gaming/\\*$", s.Resource))
+      s.Resource == "*" ? s.Action == ["ecr:GetAuthorizationToken"] : alltrue([for r in s.Resource : can(regex("repository/(loadstone-gaming|nexin)/\\*$", r))])
     ])
     error_message = "only GetAuthorizationToken may use Resource *"
   }
@@ -214,3 +214,15 @@ run "holdem_has_its_own_ecr_repos_with_the_shared_lifecycle_policy" {
     error_message = "Hold'em repos must protect the stable tag like the other repos"
   }
 }
+
+run "ecr_pull_user_can_pull_nexin_repos_too" {
+  command = plan
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_user_policy.ecr_pull.policy).Statement :
+      contains(flatten([s.Resource]), "arn:aws:ecr:us-east-1:698077201572:repository/nexin/*")
+    ])
+    error_message = "the cluster must be able to pull from nexin/* (future repos)"
+  }
+}
+

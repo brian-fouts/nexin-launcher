@@ -12,12 +12,12 @@
 # Usage: scripts/deploy.sh <service>...     e.g. scripts/deploy.sh tower-defense-backend tower-defense-frontend
 #        DRY_RUN=1 scripts/deploy.sh ...     print the steps, change nothing
 #        SKIP_TESTS=1 ...                    only when the tests were just run on this exact commit
-# Env: AWS_PROFILE (default `default` = IAM user loadstone-gaming-deploy: ECR push + stable tag), SERVER (k3s server ssh).
+# Env: AWS_PROFILE (default `nexin-terraform`, managed policy nexin-pipeline: ECR repos, push + stable tag), SERVER (k3s server ssh).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SERVER="${SERVER:-orangepi@192.168.2.40}"
 REGION="${REGION:-us-east-1}"
-export AWS_PROFILE="${AWS_PROFILE:-default}"
+export AWS_PROFILE="${AWS_PROFILE:-nexin-terraform}"
 
 namespace_for() {
   case "$1" in
