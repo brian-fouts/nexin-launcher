@@ -26,7 +26,7 @@ check "all other workloads on the Pis" "" \
   "$(q "$PODS | select(.name != \"db\") | select(.spec.nodeSelector[\"workload-type\"] != \"pi\") | .name")"
 check "app pods pull with ecr-registry" "" \
   "$(q "$PODS | select(.spec.containers[0].image | test(\"dkr.ecr\")) | select((.spec.imagePullSecrets // []) | map(.name) | index(\"ecr-registry\") | not) | .name")"
-check "backends single replica, replaced not rolled" "1 Recreate|1 Recreate|1 Recreate" \
+check "backends single replica, replaced not rolled" "1 Recreate|1 Recreate|1 Recreate|1 Recreate" \
   "$(q '[.[] | select(.kind == "Deployment" and (.metadata.name | test("backend$"))) | "\(.spec.replicas) \(.spec.strategy.type)"] | join("|")')"
 check "backend probes send Host: localhost (ALLOWED_HOSTS)" "" \
   "$(q "$PODS | select(.name | test(\"backend$\")) | .spec.containers[0] | (.readinessProbe, .livenessProbe) | select(.httpGet.httpHeaders[0].value != \"localhost\") | .httpGet.path")"
@@ -38,19 +38,19 @@ check "checkers players are sent to checkers.loki-console.com" "https://checkers
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.GAME_FRONTEND_URL')"
 check "no Ingress routes /internal (control API stays in-cluster)" "" \
   "$(q '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.path | startswith("/internal")) | .path')"
-for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "game.loki-console.com game-backend game-frontend" "checkers.loki-console.com game-backend game-frontend" "towerdefense.loki-console.com tower-defense-backend tower-defense-frontend"; do
+for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "game.loki-console.com game-backend game-frontend" "checkers.loki-console.com game-backend game-frontend" "towerdefense.loki-console.com tower-defense-backend tower-defense-frontend" "holdem.loki-console.com holdem-backend holdem-frontend"; do
   read -r host be fe <<< "$h"
   check "ingress $host: /api /ws -> $be, / -> $fe" "/api=$be /ws=$be /=$fe" \
     "$(q ".[] | select(.kind == \"Ingress\") | .spec.rules[] | select(.host == \"$host\") | [.http.paths[] | \"\(.path)=\(.backend.service.name)\"] | join(\" \")")"
 done
-check "ingresses use Traefik" "traefik traefik traefik" "$(q '[.[] | select(.kind == "Ingress") | .spec.ingressClassName] | join(" ")')"
+check "ingresses use Traefik" "traefik traefik traefik traefik" "$(q '[.[] | select(.kind == "Ingress") | .spec.ingressClassName] | join(" ")')"
 check "game-backend talks to matchmaker in-cluster" "http://matchmaker-backend.matchmaker:8000" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.BACKEND_URL')"
-check "debug off in all backends" "false false false" \
+check "debug off in all backends" "false false false false" \
   "$(q '[.[] | select(.kind == "ConfigMap" and (.metadata.name | test("backend-config"))) | .data.DEBUG] | join(" ")')"
 check "ALLOWED_HOSTS has the in-cluster name game-backend uses" "yes" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("matchmaker-backend-config"))) | .data.ALLOWED_HOSTS | split(",") | if index("matchmaker-backend.matchmaker") then "yes" else "no" end')"
-check "ecr-refresh may only touch ecr-registry (besides create)" "ecr-registry|ecr-registry|ecr-registry" \
+check "ecr-refresh may only touch ecr-registry (besides create)" "ecr-registry|ecr-registry|ecr-registry|ecr-registry" \
   "$(q '[.[] | select(.kind == "Role" and .metadata.name == "ecr-refresh") | .rules[] | select(.verbs | index("update")) | .resourceNames | join(",")] | join("|")')"
 
 # --- refresh.sh with fake aws/curl: creates the Secret when missing, updates it otherwise
@@ -86,6 +86,8 @@ check "ensure_env: file is private" 600 "$(stat -f %Lp "$f")"
 MM_ENV="$T/mm.env"; CK_ENV="$T/ck.env"; printf 'DJANGO_SECRET_KEY=d1\nPOSTGRES_PASSWORD=p1\nCHECKERS_DB_PASSWORD=c1\nTOWERDEFENSE_DB_PASSWORD=t1\n' > "$MM_ENV"
 printf 'DJANGO_SECRET_KEY=d2\nMATCHMAKING_APP_ID=app\nMATCHMAKING_SECRET=s=x\n' > "$CK_ENV"; ECR_ID=AKIA; ECR_KEY=k
 TD_ENV="$T/td.env"; printf 'DJANGO_SECRET_KEY=d3\nMATCHMAKING_APP_ID=td-app\nMATCHMAKING_SECRET=td-secret\n' > "$TD_ENV"
+HE_ENV="$T/he.env"; printf 'DJANGO_SECRET_KEY=d4\nMATCHMAKING_APP_ID=he-app\nMATCHMAKING_SECRET=he-secret\n' > "$HE_ENV"
+printf 'HOLDEM_DB_PASSWORD=h1\n' >> "$MM_ENV"
 render_secrets > "$T/sec.yaml"
 ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(File.read(ARGV[0])).compact)' "$T/sec.yaml" > "$T/sec.json"
 dec() { jq -r ".[] | select(.metadata.name == \"$1\") | .data.$2" "$T/sec.json" | base64 -d; }
@@ -93,7 +95,7 @@ check "secrets: checkers DB password shared with game-backend" "c1 c1" "$(dec db
 check "secrets: values with '=' survive" "s=x" "$(dec game-backend-secret MATCHMAKING_SECRET)"
 check "secrets: tower defense credentials" "td-app td-secret" "$(dec tower-defense-backend-secret MATCHMAKING_APP_ID) $(dec tower-defense-backend-secret MATCHMAKING_SECRET)"
 check "game_app_json: id, secret, name for ensure_game_app" '{"app_id":"td-app","secret":"td-secret","name":"Tower Defense"}' "$(game_app_json "$TD_ENV" "Tower Defense" | jq -c .)"
-check "secrets: names and namespaces" "matchmaker/db-secret matchmaker/matchmaker-backend-secret checkers/game-backend-secret towerdefense/tower-defense-backend-secret ecr-refresh/aws-ecr-credentials" \
+check "secrets: names and namespaces" "matchmaker/db-secret matchmaker/matchmaker-backend-secret checkers/game-backend-secret towerdefense/tower-defense-backend-secret holdem/holdem-backend-secret ecr-refresh/aws-ecr-credentials" \
   "$(jq -r '[.[] | "\(.metadata.namespace)/\(.metadata.name)"] | join(" ")' "$T/sec.json")"
 check "tower defense: analytics DB password shared with Postgres' towerdefense user" "t1 t1" \
   "$(env_get "$MM_ENV" TOWERDEFENSE_DB_PASSWORD) $(dec tower-defense-backend-secret POSTGRES_PASSWORD)"
@@ -106,6 +108,13 @@ has() { if [[ "$3" == *"$2"* ]]; then echo "ok   $1"; else echo "FAIL $1: [$2] n
 has "analytics DB: user created only if missing" "IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'towerdefense')" "$sql"
 has "analytics DB: database created only if missing" "WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'towerdefense')" "$sql"
 has "analytics DB: password set from the secrets file" "PASSWORD 'pw1'" "$sql"
+check "hold'em: credentials and its own DB password" "he-app he-secret h1" \
+  "$(dec holdem-backend-secret MATCHMAKING_APP_ID) $(dec holdem-backend-secret MATCHMAKING_SECRET) $(dec holdem-backend-secret POSTGRES_PASSWORD)"
+has "hold'em DB: its own user + database" "CREATE DATABASE holdem OWNER holdem" "$(app_db_sql holdem pw2)"
+check "hold'em: one replica, replaced not rolled (games live in memory)" "1 Recreate" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "holdem-backend") | "\(.spec.replicas) \(.spec.strategy.type)"')"
+grep -q '"$HE_ENV:Texas Hold'"'"'em"' "$K/apply.sh"
+check "hold'em: the matchmaker learns its app credentials (ensure_game_app)" 0 $?
 grep -q "td_db_sql \"\$(env_get" "$K/apply.sh" && ! grep -q "psql.*TOWERDEFENSE_DB_PASSWORD" "$K/apply.sh"
 check "analytics DB: password goes over stdin, never in a command line" 0 $?
 ! grep -A2 "^ensure_td_db" "$K/apply.sh" | grep -q "sh -c"

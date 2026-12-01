@@ -24,6 +24,7 @@ namespace_for() {
     matchmaker-backend | matchmaker-frontend) echo matchmaker ;;
     game-backend | game-frontend) echo checkers ;;
     tower-defense-backend | tower-defense-frontend) echo towerdefense ;;
+    holdem-backend | holdem-frontend) echo holdem ;;
     *) echo "unknown service: $1" >&2; return 1 ;;
   esac
 }

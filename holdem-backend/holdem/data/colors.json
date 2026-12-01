@@ -1,0 +1,8 @@
+{
+  "palette": ["#22D3EE", "#FB923C", "#A3E635", "#FACC15", "#A78BFA", "#2DD4BF", "#F87171", "#60A5FA", "#F5F5F5"],
+  "pink": "#FF4FB8",
+  "pink_keys": ["adam", "fdbely", "fatdadbely", "bely", "fatdad"],
+  "fuzzy_min_key_length": 6,
+  "fuzzy_max_edits": 2,
+  "watcher": "#9CA3AF"
+}

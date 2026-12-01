@@ -1,0 +1,26 @@
+namespace: holdem
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: holdem-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=holdem.loki-console.com,holdem-backend,holdem-backend.holdem,holdem-backend.holdem.svc,holdem-backend.holdem.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - GAME_FRONTEND_URL=https://holdem.loki-console.com
+      - CONTROL_URL=http://holdem-backend.holdem:8020/internal/
+      - SERVER_NAME=Texas Hold'em
+      - POSTGRES_HOST=db.matchmaker.svc.cluster.local
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=holdem
+      - POSTGRES_USER=holdem
+images:
+  - name: holdem-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/holdem-backend
+    newTag: none
+  - name: holdem-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/holdem-frontend
+    newTag: none

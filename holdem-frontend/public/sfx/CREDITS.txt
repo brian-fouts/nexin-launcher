@@ -1,0 +1,19 @@
+Hold'em sounds (cut by tools/sfx/cut.py; raw downloads are not in git).
+
+CC0 1.0 (public domain, no attribution required; credited anyway):
+  Kenney, "Casino Audio" - https://kenney.nl/assets/casino-audio
+    deal1 deal2 flip fold check chips1 chips2 chipsbig shuffle chat
+  BigSoundBank (Joseph Sardin) - https://bigsoundbank.com/
+    turn level t_clock t_crickets t_snore t_drumroll t_foghorn t_rooster t_yawn t_musicbox t_oogah
+    e_cheer e_clap e_laugh e_gasp e_boing e_rimshot e_kiss e_burp e_fart e_moneyrain e_gg
+
+CC BY 3.0 (attribution required):
+  e_trombone: "Sad Trombone" by Joe Lamb, Wikimedia Commons,
+    https://commons.wikimedia.org/wiki/File:Sad_Trombone-Joe_Lamb-665429450.ogg
+    https://creativecommons.org/licenses/by/3.0/ (trimmed, normalized)
+  t_kazoo: "KazooA" by NoiseCollector, Wikimedia Commons,
+    https://commons.wikimedia.org/wiki/File:NoiseCollector_KazooA.wav
+    https://creativecommons.org/licenses/by/3.0/ (trimmed, normalized)
+
+Cards and chips: Kenney "Boardgame Pack", CC0 1.0 - https://kenney.nl/assets/boardgame-pack
+Card backs, table, dealer button and the logo: Nexin's own.

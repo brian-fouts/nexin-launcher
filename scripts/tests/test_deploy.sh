@@ -8,6 +8,7 @@ check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo 
 DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh"
 set +e +o pipefail
 check "namespace: tower defense" towerdefense "$(namespace_for tower-defense-frontend)"
+check "namespace: hold'em" holdem "$(namespace_for holdem-backend)"
 check "namespace: checkers"      checkers     "$(namespace_for game-backend)"
 check "namespace: matchmaker"    matchmaker   "$(namespace_for matchmaker-backend)"
 namespace_for discord-bot > /dev/null 2>&1; check "namespace: undeployed service refused" 1 $?

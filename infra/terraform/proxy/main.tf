@@ -184,3 +184,13 @@ resource "aws_route53_record" "checkers" {
   records = ["d2jajvd16pq1p2.cloudfront.net"]
 }
 
+# Texas Hold'em (docs/holdem-architecture.md §5): same distribution as the other app hosts.
+resource "aws_route53_record" "holdem" {
+  zone_id = var.hosted_zone_id
+  name    = "holdem.loki-console.com"
+  type    = "CNAME"
+  ttl     = 300
+  # Literal for the same reason as towerdefense: DNS must point at the distribution before it accepts the alias.
+  records = ["d2jajvd16pq1p2.cloudfront.net"]
+}
+

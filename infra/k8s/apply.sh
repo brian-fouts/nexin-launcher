@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Apply everything in infra/k8s to the cluster, plus the Secrets (never in git):
-#   infra/secrets/matchmaker.env  DJANGO_SECRET_KEY, POSTGRES_PASSWORD, CHECKERS_DB_PASSWORD, TOWERDEFENSE_DB_PASSWORD
-#                                 (generated if missing)
+#   infra/secrets/matchmaker.env  DJANGO_SECRET_KEY, POSTGRES_PASSWORD, CHECKERS_DB_PASSWORD, TOWERDEFENSE_DB_PASSWORD,
+#                                 HOLDEM_DB_PASSWORD (generated if missing)
 #   infra/secrets/checkers.env    DJANGO_SECRET_KEY (generated if missing), MATCHMAKING_APP_ID, MATCHMAKING_SECRET
 #   infra/secrets/towerdefense.env MATCHMAKING_APP_ID + MATCHMAKING_SECRET (generated if missing; the matching App is
 #                                 created in the matchmaker by `manage.py ensure_game_app`, spec D7)
+#   infra/secrets/holdem.env     DJANGO_SECRET_KEY, MATCHMAKING_APP_ID + MATCHMAKING_SECRET (generated if missing)
 #   ECR pull key                  terraform output of infra/terraform/proxy (IAM user nexin-ecr-pull)
 # Manifests are rendered here (kubectl kustomize) and applied on the server over ssh. Prints no secret values.
 #
@@ -33,7 +34,7 @@ secret_yaml() { # namespace name KEY=VALUE...  -> Secret manifest on stdout
   kubectl create secret generic "$name" -n "$ns" --dry-run=client -o yaml --from-env-file=<(printf '%s\n' "$@")
   echo ---
 }
-render_secrets() { # needs MM_ENV CK_ENV TD_ENV ECR_ID ECR_KEY
+render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ECR_ID ECR_KEY
   local pg ck
   pg=$(env_get "$MM_ENV" POSTGRES_PASSWORD); ck=$(env_get "$MM_ENV" CHECKERS_DB_PASSWORD)
   secret_yaml matchmaker db-secret POSTGRES_DB=nexin POSTGRES_USER=nexin "POSTGRES_PASSWORD=$pg" "CHECKERS_DB_PASSWORD=$ck"
@@ -43,30 +44,37 @@ render_secrets() { # needs MM_ENV CK_ENV TD_ENV ECR_ID ECR_KEY
   secret_yaml towerdefense tower-defense-backend-secret "DJANGO_SECRET_KEY=$(env_get "$TD_ENV" DJANGO_SECRET_KEY)" \
     "POSTGRES_PASSWORD=$(env_get "$MM_ENV" TOWERDEFENSE_DB_PASSWORD)" \
     "MATCHMAKING_APP_ID=$(env_get "$TD_ENV" MATCHMAKING_APP_ID)" "MATCHMAKING_SECRET=$(env_get "$TD_ENV" MATCHMAKING_SECRET)"
+  secret_yaml holdem holdem-backend-secret "DJANGO_SECRET_KEY=$(env_get "$HE_ENV" DJANGO_SECRET_KEY)" \
+    "POSTGRES_PASSWORD=$(env_get "$MM_ENV" HOLDEM_DB_PASSWORD)" \
+    "MATCHMAKING_APP_ID=$(env_get "$HE_ENV" MATCHMAKING_APP_ID)" "MATCHMAKING_SECRET=$(env_get "$HE_ENV" MATCHMAKING_SECRET)"
   secret_yaml ecr-refresh aws-ecr-credentials "AWS_ACCESS_KEY_ID=$ECR_ID" "AWS_SECRET_ACCESS_KEY=$ECR_KEY"
 }
 
 # Tower Defense play analytics (tower-defense-backend/tower/models.py): its own user + database on the cluster's
 # Postgres. Idempotent, runs on every apply (a db-init script would only run on an empty data directory, and
 # changing it restarts Postgres). The password goes over stdin, never argv.
-td_db_sql() { # password
+app_db_sql() { # name password: a game's own Postgres user + database
   cat <<SQL
 DO \$\$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'towerdefense') THEN
-    CREATE ROLE towerdefense LOGIN PASSWORD '$1';
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$1') THEN
+    CREATE ROLE $1 LOGIN PASSWORD '$2';
   ELSE
-    ALTER ROLE towerdefense PASSWORD '$1';
+    ALTER ROLE $1 PASSWORD '$2';
   END IF;
 END \$\$;
-SELECT 'CREATE DATABASE towerdefense OWNER towerdefense'
-  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'towerdefense')\\gexec
-REVOKE ALL ON DATABASE towerdefense FROM PUBLIC;
+SELECT 'CREATE DATABASE $1 OWNER $1'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$1')\\gexec
+REVOKE ALL ON DATABASE $1 FROM PUBLIC;
 SQL
 }
-ensure_td_db() { # user ip
+td_db_sql() { app_db_sql towerdefense "$1"; }
+ensure_td_db() { # user ip  (Tower Defense analytics + Hold'em hand history)
   td_db_sql "$(env_get "$MM_ENV" TOWERDEFENSE_DB_PASSWORD)" |
     ssh_node "$1" "$2" sudo k3s kubectl -n matchmaker exec -i deploy/db -- \
       psql -v ON_ERROR_STOP=1 -q -U nexin -d nexin > /dev/null  # no sh -c: ssh joins argv, losing its quotes
+  app_db_sql holdem "$(env_get "$MM_ENV" HOLDEM_DB_PASSWORD)" |
+    ssh_node "$1" "$2" sudo k3s kubectl -n matchmaker exec -i deploy/db -- \
+      psql -v ON_ERROR_STOP=1 -q -U nexin -d nexin > /dev/null
 }
 
 game_app_json() { # env-file name -> {"app_id", "secret", "name"} on stdout
@@ -76,11 +84,14 @@ game_app_json() { # env-file name -> {"app_id", "secret", "name"} on stdout
 
 main() {
   MM_ENV="$SECRETS_DIR/matchmaker.env"; CK_ENV="$SECRETS_DIR/checkers.env"
-  ensure_env "$MM_ENV" DJANGO_SECRET_KEY POSTGRES_PASSWORD CHECKERS_DB_PASSWORD TOWERDEFENSE_DB_PASSWORD
+  ensure_env "$MM_ENV" DJANGO_SECRET_KEY POSTGRES_PASSWORD CHECKERS_DB_PASSWORD TOWERDEFENSE_DB_PASSWORD HOLDEM_DB_PASSWORD
   ensure_env "$CK_ENV" DJANGO_SECRET_KEY
   TD_ENV="$SECRETS_DIR/towerdefense.env"
   ensure_env "$TD_ENV" DJANGO_SECRET_KEY MATCHMAKING_SECRET
   grep -q '^MATCHMAKING_APP_ID=' "$TD_ENV" || echo "MATCHMAKING_APP_ID=$(uuidgen | tr 'A-Z' 'a-z')" >> "$TD_ENV"
+  HE_ENV="$SECRETS_DIR/holdem.env"
+  ensure_env "$HE_ENV" DJANGO_SECRET_KEY MATCHMAKING_SECRET
+  grep -q '^MATCHMAKING_APP_ID=' "$HE_ENV" || echo "MATCHMAKING_APP_ID=$(uuidgen | tr 'A-Z' 'a-z')" >> "$HE_ENV"
   ECR_ID=$(terraform -chdir="$TF_DIR" output -raw ecr_pull_access_key_id)
   ECR_KEY=$(terraform -chdir="$TF_DIR" output -raw ecr_pull_secret_access_key)
   [[ -n "$(env_get "$CK_ENV" MATCHMAKING_APP_ID)" ]] || echo "note: no MATCHMAKING_APP_ID in $CK_ENV yet; game-backend waits in its register step"
@@ -101,7 +112,7 @@ main() {
   # Game credentials (D7): make sure the matchmaker knows each provisioned game. Secret goes over stdin, not argv.
   ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker rollout status deploy/matchmaker-backend --timeout=180s > /dev/null
   local env name
-  for env in "$CK_ENV:Checkers" "$TD_ENV:Tower Defense"; do
+  for env in "$CK_ENV:Checkers" "$TD_ENV:Tower Defense" "$HE_ENV:Texas Hold'em"; do
     name=${env#*:}; env=${env%%:*}
     [[ -n "$(env_get "$env" MATCHMAKING_APP_ID)" && -n "$(env_get "$env" MATCHMAKING_SECRET)" ]] || continue
     game_app_json "$env" "$name" |

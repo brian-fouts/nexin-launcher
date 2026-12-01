@@ -194,5 +194,23 @@ run "checkers_has_its_own_host" {
     condition     = contains(aws_cloudfront_distribution.main.aliases, "checkers.loki-console.com") && aws_route53_record.checkers.type == "CNAME"
     error_message = "checkers.loki-console.com must be a CNAME + alias of the apps distribution"
   }
+
+  assert {
+    condition     = contains(aws_cloudfront_distribution.main.aliases, "holdem.loki-console.com") && aws_route53_record.holdem.type == "CNAME"
+    error_message = "holdem.loki-console.com must be a CNAME + alias of the apps distribution"
+  }
 }
 
+
+run "holdem_has_its_own_ecr_repos_with_the_shared_lifecycle_policy" {
+  command = plan
+  assert {
+    condition = alltrue([for k in ["holdem-backend", "holdem-frontend"] :
+    aws_ecr_repository.holdem[k].name == "loadstone-gaming/${k}" && aws_ecr_repository.holdem[k].image_tag_mutability == "MUTABLE"])
+    error_message = "Hold'em repos must be loadstone-gaming/holdem-{backend,frontend} and mutable (the stable tag moves)"
+  }
+  assert {
+    condition     = jsondecode(aws_ecr_lifecycle_policy.holdem["holdem-backend"].policy).rules[0].selection.tagPatternList[0] == "stable"
+    error_message = "Hold'em repos must protect the stable tag like the other repos"
+  }
+}

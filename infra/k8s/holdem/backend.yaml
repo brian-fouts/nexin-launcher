@@ -1,0 +1,66 @@
+# One replica, replaced not rolled: sessions live in process memory. Postgres (database holdem on the cluster's
+# server) only holds hand history (holdem/models.py); the game never waits on it.
+# daphne registers with the matchmaker and heartbeats (nexin_game SDK); sessions are created via CONTROL_URL.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: holdem-backend
+  labels: { app: holdem-backend }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: holdem-backend }
+  template:
+    metadata:
+      labels: { app: holdem-backend }
+    spec:
+      # Deploys end every running game (in-memory tables): give hands a moment to finish.
+      terminationGracePeriodSeconds: 90
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+      initContainers:
+        - name: migrate
+          image: holdem-backend
+          command: ["python", "manage.py", "migrate", "--noinput"]
+          envFrom:
+            - configMapRef: { name: holdem-backend-config }
+            - secretRef: { name: holdem-backend-secret }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+      containers:
+        - name: holdem-backend
+          image: holdem-backend
+          ports:
+            - { containerPort: 8020, name: http }
+          envFrom:
+            - configMapRef: { name: holdem-backend-config }
+            - secretRef: { name: holdem-backend-secret }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: holdem-backend
+spec:
+  selector: { app: holdem-backend }
+  ports:
+    - { port: 8020, targetPort: http, name: http }
