@@ -20,7 +20,7 @@ configMapGenerator:
 images:
   - name: holdem-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/holdem-backend
-    newTag: none
+    newTag: b0fff5c22622
   - name: holdem-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/holdem-frontend
-    newTag: none
+    newTag: b0fff5c22622
