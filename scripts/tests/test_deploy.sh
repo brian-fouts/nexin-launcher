@@ -51,7 +51,7 @@ out=$(bash -c 'set -u; f() { local t; t=$(mktemp); '"$(grep -o "trap \".*\" EXIT
 check "cleanup trap survives set -u" "done" "$out"
 
 # The pipeline pushes as nexin-terraform (managed policy nexin-pipeline), never as the old loadstone user.
-grep -q 'export AWS_PROFILE="${AWS_PROFILE:-nexin-terraform}"' "$DIR/deploy.sh" && grep -q -- '--profile "${AWS_PROFILE:-nexin-terraform}"' "$DIR/build-push.sh"
+grep -q 'export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/deploy.sh" && grep -q -- '--profile "${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/build-push.sh"
 check "pipeline AWS identity is nexin-terraform" 0 $?
 
 (( fails == 0 )) && echo "all ok" || { echo "$fails failed"; exit 1; }

@@ -4,7 +4,7 @@
 # Usage: scripts/build-push.sh [--no-push] [service...]
 #   services: matchmaker-backend matchmaker-frontend game-backend game-frontend (default: these four)
 #             also discord-bot tower-defense-backend tower-defense-frontend holdem-backend holdem-frontend
-#   AWS_PROFILE: a profile that can push to loadstone-gaming/* and nexin/* (IAM user nexin-terraform, managed policy
+#   NEXIN_AWS_PROFILE (not AWS_PROFILE, so your shell default never leaks in): a profile that can push to loadstone-gaming/* and nexin/* (IAM user nexin-terraform, managed policy
 #                nexin-pipeline). Default: nexin-terraform.
 #   DRY_RUN=1: print the commands instead of running them.
 #
@@ -52,7 +52,7 @@ main() {
   for s in "${services[@]}"; do repo_for "$s" > /dev/null; [[ -f "$ROOT/$s/Dockerfile" ]] || { echo "no $s/Dockerfile" >&2; exit 1; }; done
 
   if (( push )) && [[ "${DRY_RUN:-0}" != 1 ]]; then
-    aws ecr get-login-password --region "$REGION" --profile "${AWS_PROFILE:-nexin-terraform}" |
+    aws ecr get-login-password --region "$REGION" --profile "${NEXIN_AWS_PROFILE:-nexin-terraform}" |
       docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
   fi
   for s in "${services[@]}"; do
