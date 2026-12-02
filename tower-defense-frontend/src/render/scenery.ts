@@ -67,7 +67,7 @@ export type Scenery = {
   /** Ground height for walkers (bridges arch over the river). */
   heightAt(x: number, z: number): number;
   /** Swap the hand-built trees for the open-source tree models (owner: more polished trees). */
-  useTreeModels(models: { pine: Model[]; round: Model[] }): void;
+  useTreeModels(models: { pine: Model[]; round: Model[] }, real?: boolean): void;
 };
 
 export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
@@ -463,7 +463,8 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     group.add(gate);
   }
 
-  function useTreeModels(models: { pine: Model[]; round: Model[] }) {
+  /** `real` = photo-textured trees (realTrees.ts): keep their own materials, no tint, leaf-shaped shadows. */
+  function useTreeModels(models: { pine: Model[]; round: Model[] }, real = false) {
     for (const o of [...treeGroup.children]) {
       treeGroup.remove(o);
       (o as THREE.InstancedMesh).dispose?.();
@@ -484,13 +485,19 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
         if (!mine.length) return;
         for (const part of model.parts) {
           const leafy = /leaf/i.test(part.name);
-          const inst = new THREE.InstancedMesh(part.geometry, leafy ? leafMat : bark, mine.length);
+          const inst = new THREE.InstancedMesh(part.geometry, real ? part.material : leafy ? leafMat : bark, mine.length);
+          if (real && leafy) {
+            const lm = part.material as THREE.MeshStandardMaterial;
+            inst.customDepthMaterial = new THREE.MeshDepthMaterial({
+              depthPacking: THREE.RGBADepthPacking, map: lm.map ?? null, alphaTest: lm.alphaTest || 0.5,
+            });
+          }
           mine.forEach(([x, z, r, , sc], i) => {
             const k = fitScale(model.size, r * sc * tall, r * sc * 2.6);
             q.setFromAxisAngle(up, ((x * 7.3 + z * 3.1) % 6.283));
             m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(k, k * (0.9 + 0.2 * frac(x * 13.1 + z)), k));
             inst.setMatrixAt(i, m);
-            if (leafy) inst.setColorAt(i, treeTint(x, z, green, lime, tmpC));
+            if (leafy && !real) inst.setColorAt(i, treeTint(x, z, green, lime, tmpC));
           });
           inst.castShadow = true;
           inst.receiveShadow = leafy;

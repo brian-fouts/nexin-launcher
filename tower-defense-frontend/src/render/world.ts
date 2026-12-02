@@ -13,6 +13,7 @@ import { STATUS } from "../game/protocol";
 import { castleOnFire, castleStage, monsterScale } from "../game/rules";
 import { buildCastle, type Castle } from "./castle";
 import { loadArt } from "./art";
+import { loadRealTrees } from "./realTrees";
 import { Effects, OIL_GRAVITY, oilArc } from "./effects";
 import { buildCharacter, buildTower, HealthBars, MonsterRenderer, type Character, type MonsterDraw, type TowerModel } from "./models";
 import { Particles, type FX } from "./particles";
@@ -169,8 +170,12 @@ export class World {
     this.castle = buildCastle(map.castle.x, map.castle.z, map.castle.r, gateAngle);
     scene.add(this.castle.group);
     // Open-source trees and castle (owner): swap them in once loaded; the hand-built ones stay if loading fails.
+    // Realistic trees (realTrees.ts); the Kenney trees are only the fallback if they can't load.
+    let realTrees = false;
+    loadRealTrees().then((t) => { realTrees = true; this.scenery.useTreeModels(t, true); })
+      .catch((e) => console.warn("realistic trees not loaded", e));
     loadArt().then((art) => {
-      this.scenery.useTreeModels(art.trees);
+      if (!realTrees) this.scenery.useTreeModels(art.trees);
       const old = this.castle;
       const next = buildCastle(map.castle.x, map.castle.z, map.castle.r, gateAngle, art.castle);
       next.setStage(old.stage);
