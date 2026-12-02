@@ -259,3 +259,71 @@ export function portalSwirl(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+export const MASK_PX = 1024;
+
+/**
+ * Where each photo texture goes on the playable square (render/ground.ts blends them):
+ * red = dirt road, green = sand/mud banks around water, blue = forest floor (leaf litter under and around trees).
+ * Grass is what's left. Soft edges so surfaces blend like real ground does.
+ */
+export function paintMask(map: GameMap): HTMLCanvasElement {
+  const { minX, maxX, minZ, maxZ } = map.bounds;
+  const size = maxX - minX;
+  const z0 = (minZ + maxZ) / 2 - size / 2;
+  const W = MASK_PX;
+  const sx = W / size;
+  const toPx = (p: Point): [number, number] => [(p[0] - minX) * sx, (p[1] - z0) * sx];
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = W;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, W);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.globalCompositeOperation = "lighter"; // channels add up independently
+
+  // Forest floor: soft pools under every tree, merging into continuous litter in the woods.
+  for (const [x, z, r] of map.trees) {
+    const [px, py] = toPx([x, z]);
+    const rr = r * sx * 2.4;
+    const g = ctx.createRadialGradient(px, py, 0, px, py, rr);
+    g.addColorStop(0, "rgba(0,0,255,0.75)");
+    g.addColorStop(1, "rgba(0,0,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(px - rr, py - rr, rr * 2, rr * 2);
+  }
+
+  // Banks: a wide soft band around the river and every lake (the water mesh covers the middle).
+  const rh = map.river.halfWidth;
+  ctx.save();
+  ctx.filter = `blur(${Math.max(2, 2.2 * sx)}px)`;
+  ctx.strokeStyle = ctx.fillStyle = "rgb(0,255,0)";
+  ctx.lineWidth = (rh * 2 + 5) * sx;
+  strokePolyline(ctx, map.river.points, toPx);
+  map.lakes.forEach((lake, i) => {
+    const pts = shorePolygon(lake, i, 2.5);
+    ctx.beginPath();
+    pts.forEach((p, k) => (k === 0 ? ctx.moveTo(...toPx(p)) : ctx.lineTo(...toPx(p))));
+    ctx.closePath();
+    ctx.fill();
+  });
+  ctx.restore();
+
+  // Road: packed dirt with a soft worn verge.
+  const hw = map.path.halfWidth;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.save();
+  ctx.filter = `blur(${Math.max(2, 1.2 * sx)}px)`;
+  ctx.strokeStyle = "rgba(255,0,0,0.55)";
+  ctx.lineWidth = (hw * 2 + 2.2) * sx;
+  strokePolyline(ctx, map.path.points, toPx);
+  ctx.restore();
+  ctx.save();
+  ctx.filter = `blur(${Math.max(1, 0.35 * sx)}px)`;
+  ctx.strokeStyle = "rgb(255,0,0)";
+  ctx.lineWidth = hw * 2 * sx;
+  strokePolyline(ctx, map.path.points, toPx);
+  ctx.restore();
+  return canvas;
+}

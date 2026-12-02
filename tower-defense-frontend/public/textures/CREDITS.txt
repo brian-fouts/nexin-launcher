@@ -1,0 +1,7 @@
+Photo-scanned textures and sky light, all CC0 (public domain): no credit required, credited anyway.
+
+grass: Grass004 (ambientCG, CC0) https://ambientcg.com/view?id=Grass004
+road: brown_mud_dry (Poly Haven, CC0) https://polyhaven.com/a/brown_mud_dry
+bank: coast_sand_01 (Poly Haven, CC0) https://polyhaven.com/a/coast_sand_01
+forest: forest_leaves_02 (Poly Haven, CC0) https://polyhaven.com/a/forest_leaves_02
+sky light: kloofendal_48d_partly_cloudy_puresky (Poly Haven, CC0) https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky

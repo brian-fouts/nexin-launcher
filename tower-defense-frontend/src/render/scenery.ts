@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { fitScale, treePick, type Model } from "./art";
 import { distToPolyline, rng } from "../game/geometry";
 import type { GameMap } from "../game/protocol";
-import { paintGround, portalSwirl, waterNormals } from "./textures";
+import { paintMask, portalSwirl, waterNormals } from "./textures";
+import { groundMaterial } from "./ground";
 
 const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
@@ -80,20 +81,17 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
   // ---------------------------------------------------------------------------------- ground
   const outer = new THREE.Mesh(
     new THREE.PlaneGeometry(1600, 1600),
-    new THREE.MeshStandardMaterial({ color: "#4a7836", roughness: 1 }),
+    groundMaterial(null, 1600, maxAnisotropy),
   );
   outer.rotation.x = -Math.PI / 2;
   outer.position.y = -0.05;
   outer.receiveShadow = true;
   group.add(outer);
 
-  const groundTex = new THREE.CanvasTexture(paintGround(map));
-  groundTex.colorSpace = THREE.SRGBColorSpace;
-  groundTex.anisotropy = maxAnisotropy;
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(size, size),
-    new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.95, metalness: 0 }),
-  );
+  // Photo-scanned ground (render/ground.ts): grass, dirt road, banks and forest floor placed by a painted mask.
+  const maskTex = new THREE.CanvasTexture(paintMask(map));
+  maskTex.colorSpace = THREE.NoColorSpace;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), groundMaterial(maskTex, size, maxAnisotropy));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(cx, 0, cz);
   ground.receiveShadow = true;
