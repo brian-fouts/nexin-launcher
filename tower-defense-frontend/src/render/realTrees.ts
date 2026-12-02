@@ -20,6 +20,19 @@ export function lighten(o: Opts): void {
   o.leaves.count = Math.max(4, Math.round(o.leaves.count * LITE.leafCount));
 }
 
+/** One palette for every species: the leaf texture gives shape and shading, the per-tree instance colour gives the hue. */
+export const LEAF_PALETTE = { conifer: ["#2e5230", "#4a6b33"], broadleaf: ["#3f6a2f", "#6b8a35"] } as const;
+
+export function leafMaterial(map: THREE.Texture | null): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+  diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 2.2);`);
+  };
+  m.customProgramCacheKey = () => "nexin-leaf";
+  return m;
+}
+
 export async function loadRealTrees(): Promise<{ pine: Model[]; round: Model[] }> {
   const { Tree } = await import("@dgreenheck/ez-tree"); // ~20 MB with its textures: loaded after the game is up
   const make = ([preset, seed]: readonly [string, number]): Model => {
@@ -34,7 +47,9 @@ export async function loadRealTrees(): Promise<{ pine: Model[]; round: Model[] }
     for (const [mesh, name] of [[t.branchesMesh, "bark"], [t.leavesMesh, "leaves"]] as const) {
       mesh.geometry.computeBoundingBox();
       box.union(mesh.geometry.boundingBox!);
-      parts.push({ geometry: mesh.geometry, material: mesh.material as THREE.Material, name });
+      const own = mesh.material as THREE.MeshStandardMaterial;
+      // ez-tree's leaf shader ignores instance matrices (every copy drew at the origin), so leaves get our own material.
+      parts.push({ geometry: mesh.geometry, material: name === "leaves" ? leafMaterial(own.map) : own, name });
     }
     return { parts, size: box.getSize(new THREE.Vector3()) };
   };

@@ -35,3 +35,21 @@ describe("realistic trees", () => {
     expect(total / 6).toBeLessThan(9000);
   });
 });
+
+describe("leaves", () => {
+  it("use our own instancing-safe material with a shared palette, not ez-tree's (it drew every tree at the origin)", async () => {
+    const THREE = await import("three");
+    const { leafMaterial, LEAF_PALETTE } = await import("./realTrees");
+    const tex = new THREE.Texture();
+    const m = leafMaterial(tex);
+    expect(m).toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(m.map).toBe(tex);
+    expect(m.alphaTest).toBe(0.5);
+    const shader = { fragmentShader: "#include <map_fragment>", vertexShader: "", uniforms: {} };
+    m.onBeforeCompile(shader as never, {} as never);
+    expect(shader.fragmentShader).toContain("dot(diffuseColor.rgb"); // greyscale: hue comes from the palette
+    for (const pair of Object.values(LEAF_PALETTE)) for (const c of pair) expect(new THREE.Color(c).g).toBeGreaterThan(new THREE.Color(c).r);
+    const src = (await import("./realTrees.ts?raw")).default as string;
+    expect(src).toContain('name === "leaves" ? leafMaterial(');
+  });
+});

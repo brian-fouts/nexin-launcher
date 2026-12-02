@@ -6,6 +6,7 @@ import { distToPolyline, rng } from "../game/geometry";
 import type { GameMap } from "../game/protocol";
 import { paintMask, portalSwirl, waterNormals } from "./textures";
 import { groundMaterial } from "./ground";
+import { LEAF_PALETTE } from "./realTrees";
 
 const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
@@ -497,7 +498,10 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
             q.setFromAxisAngle(up, ((x * 7.3 + z * 3.1) % 6.283));
             m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(k, k * (0.9 + 0.2 * frac(x * 13.1 + z)), k));
             inst.setMatrixAt(i, m);
-            if (leafy && !real) inst.setColorAt(i, treeTint(x, z, green, lime, tmpC));
+            if (leafy) {
+              const [g2, l2] = real ? (list === pines ? LEAF_PALETTE.conifer : LEAF_PALETTE.broadleaf) : [green, lime];
+              inst.setColorAt(i, treeTint(x, z, g2, l2, tmpC));
+            }
           });
           inst.castShadow = true;
           inst.receiveShadow = leafy;

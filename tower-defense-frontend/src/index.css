@@ -282,3 +282,10 @@ kbd {
 .panel-priority { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 7px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.04); font-size: 12px; }
 .panel-priority span { color: var(--muted); }
 .panel-priority select { background: rgba(14, 18, 26, 0.8); color: #e8eef6; border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; font: inherit; }
+
+/* Framerate (owner: show it). */
+.fps {
+  position: absolute; right: 12px; bottom: 12px; pointer-events: none;
+  font: 600 12px ui-monospace, monospace; color: #fff; background: rgba(0, 0, 0, 0.45);
+  padding: 3px 8px; border-radius: 6px;
+}
