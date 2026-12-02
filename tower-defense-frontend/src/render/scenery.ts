@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { fitScale, treePick, type Model } from "./art";
 import { distToPolyline, rng } from "../game/geometry";
 import type { GameMap } from "../game/protocol";
-import { paintMask, portalSwirl, waterNormals } from "./textures";
+import { paintMask, waterNormals } from "./textures";
+import { buildCave } from "./cave";
 import { groundMaterial } from "./ground";
 import { LEAF_PALETTE } from "./realTrees";
 
@@ -437,31 +438,11 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     group.add(reedMesh);
   }
 
-  // ------------------------------------------------------------------------------ monster gate
-  const swirl = portalSwirl();
+  // ------------------------------------------------------------------------------ monster cave
   {
-    const gate = new THREE.Group();
-    gate.position.set(map.spawn.x, 0, map.spawn.z - 3);
-    const stoneMat = new THREE.MeshStandardMaterial({ color: "#5d5a63", roughness: 0.95, flatShading: true });
-    for (let i = 0; i <= 10; i++) {
-      const a = Math.PI * (i / 10);
-      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2 + (i % 3) * 0.4, 0), stoneMat);
-      stone.position.set(Math.cos(a) * 10, Math.sin(a) * 10, 0);
-      stone.rotation.set(i, i * 2, 0);
-      stone.castShadow = true;
-      gate.add(stone);
-    }
-    const portal = new THREE.Mesh(new THREE.CircleGeometry(9.2, 48),
-      new THREE.MeshBasicMaterial({ map: swirl, toneMapped: false, color: new THREE.Color(1.6, 1.4, 1.8) }));
-    portal.position.set(0, 0.2, -0.4);
-    portal.name = "portal";
-    gate.add(portal);
-    const mound = new THREE.Mesh(new THREE.SphereGeometry(16, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), stoneMat);
-    mound.scale.set(1.1, 0.75, 0.5);
-    mound.position.set(0, 0, -6);
-    mound.castShadow = mound.receiveShadow = true;
-    gate.add(mound);
-    group.add(gate);
+    const cave = buildCave(maxAnisotropy); // render/cave.ts: rock hill with a dark mouth facing the road
+    cave.position.set(map.spawn.x, 0, map.spawn.z - 3);
+    group.add(cave);
   }
 
   /** `real` = photo-textured trees (realTrees.ts): keep their own materials, no tint, leaf-shaped shadows. */
@@ -513,8 +494,6 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     update(t: number) {
       windUniform.value = t;
       normals.offset.set(t * 0.004, t * 0.0025);
-      swirl.rotation = -t * 0.8;
-      swirl.center.set(0.5, 0.5);
     },
   };
 }

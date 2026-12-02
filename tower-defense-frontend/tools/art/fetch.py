@@ -21,6 +21,7 @@ TEXTURES = {
     "road": ("polyhaven", "brown_mud_dry", 1024),
     "bank": ("polyhaven", "coast_sand_01", 1024),
     "forest": ("polyhaven", "forest_leaves_02", 1024),
+    "rock": ("polyhaven", "mossy_rock", 1024),  # the monster cave's hillside and boulders
 }
 HDRI = "kloofendal_48d_partly_cloudy_puresky"
 
