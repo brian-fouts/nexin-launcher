@@ -60,12 +60,12 @@ export async function loadRealTrees(): Promise<{ pine: Model[]; round: Model[] }
     t.generate();
     const parts: Model["parts"] = [];
     const box = new THREE.Box3();
-    for (const [mesh, name] of [[t.branchesMesh, "bark"], [t.leavesMesh, "leaves"]] as const) {
+    for (const [mesh, name] of [[t.branchesMesh, "bark"], [t.leavesMesh, "leaf"]] as const) {
       mesh.geometry.computeBoundingBox();
       box.union(mesh.geometry.boundingBox!);
       const own = mesh.material as THREE.MeshStandardMaterial;
       // ez-tree's leaf shader ignores instance matrices (every copy drew at the origin), so leaves get our own material.
-      parts.push({ geometry: mesh.geometry, material: name === "leaves" ? leafMaterial(own.map) : own, name });
+      parts.push({ geometry: mesh.geometry, material: name === "leaf" ? leafMaterial(own.map) : own, name });
     }
     return { parts, size: box.getSize(new THREE.Vector3()) };
   };

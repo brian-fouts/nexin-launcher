@@ -61,7 +61,10 @@ describe("leaves", () => {
       expect(col.g).toBeGreaterThan(0.15); // linear: bright enough that lighting, not reflection, dominates
     }
     const src = (await import("./realTrees.ts?raw")).default as string;
-    expect(src).toContain('name === "leaves" ? leafMaterial(');
+    expect(src).toContain('name === "leaf" ? leafMaterial(');
+    // scenery.ts finds leaf parts with /leaf/i: "leaves" doesn't match, so the palette never applied (grey forest).
+    expect(/leaf/i.test("leaf")).toBe(true);
+    expect(src).toContain('[t.leavesMesh, "leaf"]');
     const scenery = (await import("./scenery.ts?raw")).default as string;
     expect(scenery).toContain("inst.castShadow = !real;"); // framerate: realistic trees cast no dynamic shadow
   });
