@@ -6,18 +6,22 @@ import type { Model } from "./art";
 /** Presets per map tree kind (map.json trees: kind 0 = conifer, 1 = broadleaf), with a fixed seed each. */
 export const TREE_PRESETS = {
   pine: [["Pine Medium", 11], ["Pine Medium", 23], ["Pine Small", 37]],
-  round: [["Oak Medium", 41], ["Ash Medium", 53], ["Aspen Medium", 67]],
+  round: [["Oak Medium", 41], ["Ash Medium", 53], ["Oak Medium", 71]],
 } as const;
 
-/** Detail you can't see from the game camera's height: half the branch rings/segments, 60% of the leaf cards. */
-export const LITE = { branchDetail: 0.5, leafCount: 0.6 };
+/**
+ * Tuned for the game's top-down camera: half the branch rings/segments (invisible from above), but full, denser crowns
+ * for conifers (thin pines read as bare spikes from above).
+ */
+export const LITE = { branchDetail: 0.5, leafCount: 1, coniferLeafCount: 1.6, coniferLeafSize: 1.5 };
 
-type Opts = { seed: number; branch: { sections: Record<string, number>; segments: Record<string, number> }; leaves: { count: number } };
+type Opts = { seed: number; branch: { sections: Record<string, number>; segments: Record<string, number> }; leaves: { count: number; size: number } };
 
-export function lighten(o: Opts): void {
+export function lighten(o: Opts, conifer = false): void {
   for (const k of Object.keys(o.branch.sections)) o.branch.sections[k] = Math.max(3, Math.round(o.branch.sections[k] * LITE.branchDetail));
   for (const k of Object.keys(o.branch.segments)) o.branch.segments[k] = Math.max(3, Math.round(o.branch.segments[k] * LITE.branchDetail));
-  o.leaves.count = Math.max(4, Math.round(o.leaves.count * LITE.leafCount));
+  o.leaves.count = Math.max(4, Math.round(o.leaves.count * (conifer ? LITE.coniferLeafCount : LITE.leafCount)));
+  if (conifer) o.leaves.size *= LITE.coniferLeafSize;
 }
 
 /** One palette for every species: the leaf texture gives shape and shading, the per-tree instance colour gives the hue. */
@@ -40,7 +44,7 @@ export async function loadRealTrees(): Promise<{ pine: Model[]; round: Model[] }
     t.loadPreset(preset);
     const o = t.options as unknown as Opts;
     o.seed = seed;
-    lighten(o);
+    lighten(o, preset.startsWith("Pine"));
     t.generate();
     const parts: Model["parts"] = [];
     const box = new THREE.Box3();

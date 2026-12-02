@@ -3,11 +3,14 @@ import { lighten, TREE_PRESETS } from "./realTrees";
 
 describe("realistic trees", () => {
   it("lighten halves branch detail and trims leaf cards, never below a visible minimum", () => {
-    const o = { seed: 1, branch: { sections: { 0: 12, 1: 4 }, segments: { 0: 8, 1: 3 } }, leaves: { count: 30 } };
+    const o = { seed: 1, branch: { sections: { 0: 12, 1: 4 }, segments: { 0: 8, 1: 3 } }, leaves: { count: 30, size: 2 } };
     lighten(o);
     expect(o.branch.sections).toEqual({ 0: 6, 1: 3 });
     expect(o.branch.segments).toEqual({ 0: 4, 1: 3 });
-    expect(o.leaves.count).toBe(18);
+    expect(o.leaves).toEqual({ count: 30, size: 2 });
+    const pine = { seed: 1, branch: { sections: { 0: 12 }, segments: { 0: 8 } }, leaves: { count: 30, size: 2 } };
+    lighten(pine, true); // conifers: denser, bigger needle clusters so they read as trees from above
+    expect(pine.leaves).toEqual({ count: 48, size: 3 });
   });
 
   it("every preset exists in ez-tree and the lightened trees stay within the triangle budget", async () => {
@@ -25,14 +28,14 @@ describe("realistic trees", () => {
       t.loadPreset(preset);
       const o = t.options as never as Parameters<typeof lighten>[0];
       o.seed = seed;
-      lighten(o);
+      lighten(o, preset.startsWith("Pine"));
       t.generate();
       const n = tris(t.branchesMesh as never) + tris(t.leavesMesh as never);
       expect(n, preset).toBeGreaterThan(1000);
-      expect(n, preset).toBeLessThan(12000); // ~250 trees on the map: keep the forest near 2M triangles
+      expect(n, preset).toBeLessThan(16000); // ~250 trees on the map: keep the forest near 2M triangles
       total += n;
     }
-    expect(total / 6).toBeLessThan(9000);
+    expect(total / 6).toBeLessThan(12000);
   });
 });
 
@@ -51,5 +54,7 @@ describe("leaves", () => {
     for (const pair of Object.values(LEAF_PALETTE)) for (const c of pair) expect(new THREE.Color(c).g).toBeGreaterThan(new THREE.Color(c).r);
     const src = (await import("./realTrees.ts?raw")).default as string;
     expect(src).toContain('name === "leaves" ? leafMaterial(');
+    const scenery = (await import("./scenery.ts?raw")).default as string;
+    expect(scenery).toContain("inst.castShadow = !real;"); // framerate: realistic trees cast no dynamic shadow
   });
 });

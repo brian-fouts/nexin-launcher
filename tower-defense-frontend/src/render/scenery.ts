@@ -487,12 +487,6 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
         for (const part of model.parts) {
           const leafy = /leaf/i.test(part.name);
           const inst = new THREE.InstancedMesh(part.geometry, real ? part.material : leafy ? leafMat : bark, mine.length);
-          if (real && leafy) {
-            const lm = part.material as THREE.MeshStandardMaterial;
-            inst.customDepthMaterial = new THREE.MeshDepthMaterial({
-              depthPacking: THREE.RGBADepthPacking, map: lm.map ?? null, alphaTest: lm.alphaTest || 0.5,
-            });
-          }
           mine.forEach(([x, z, r, , sc], i) => {
             const k = fitScale(model.size, r * sc * tall, r * sc * 2.6);
             q.setFromAxisAngle(up, ((x * 7.3 + z * 3.1) % 6.283));
@@ -503,8 +497,9 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
               inst.setColorAt(i, treeTint(x, z, g2, l2, tmpC));
             }
           });
-          inst.castShadow = true;
-          inst.receiveShadow = leafy;
+          // Realistic trees cast no dynamic shadow (owner: framerate); the forest-floor texture under them is their shade.
+          inst.castShadow = !real;
+          inst.receiveShadow = leafy && !real;
           treeGroup.add(inst);
         }
       });
