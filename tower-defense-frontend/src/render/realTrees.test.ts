@@ -51,6 +51,9 @@ describe("leaves", () => {
     const shader = { fragmentShader: "#include <map_fragment>", vertexShader: "", uniforms: {} };
     m.onBeforeCompile(shader as never, {} as never);
     expect(shader.fragmentShader).toContain("dot(diffuseColor.rgb"); // greyscale: hue comes from the palette
+    // Far away the leaves must not vanish (bare trunks from the game camera, 2026-12-03).
+    expect(shader.fragmentShader).toContain("diffuseColor.a *= 1.0 + leafLod * LEAF_LOD_BOOST;");
+    expect(shader.fragmentShader).toMatch(/^#define LEAF_LOD_BOOST 0\.\d+/);
     for (const pair of Object.values(LEAF_PALETTE)) for (const c of pair) expect(new THREE.Color(c).g).toBeGreaterThan(new THREE.Color(c).r);
     const src = (await import("./realTrees.ts?raw")).default as string;
     expect(src).toContain('name === "leaves" ? leafMaterial(');
