@@ -45,6 +45,7 @@ class Game:
         self.players: dict = {}  # identity -> {"seat", "name"} (seated players, in join order)
         self.colors: dict = {}
         self.conns: dict = {}
+        self.away: set = set()  # identities put in check-fold mode by a disconnect
         self.table: Table | None = None
         self.log = GameLog()
         self.chat = Chat()
@@ -94,6 +95,12 @@ class Game:
                 role = "watcher"
         first = not any(c.identity_id == identity for c in self.conns.values())
         self.conns[conn_id] = Conn(conn_id, identity, name, role)
+        # Back from a disconnect: leave the check-fold mode the disconnect put them in (not one they chose).
+        if role == "player" and identity in self.away and self.table is not None:
+            self.away.discard(identity)
+            seat = self.seat_of(identity)
+            if seat is not None and seat in self.table.seats:
+                self._engine_simple(self.table.sit_in(seat), now)
         if role == "watcher" and identity not in self.players and first:
             self.log.add("join", f"{name} is watching", now)
         self.dirty = True
@@ -113,6 +120,13 @@ class Game:
             self._recolor()
             self.log.add("join", f"{p['name']} left", now)
             return c.identity_id
+        # Owner: a disconnected player goes into check-fold mode (stays in until it costs extra chips).
+        if c.role == "player" and self.state == "playing" and self.table is not None \
+                and not self.player_conns(c.identity_id):
+            seat = self.seat_of(c.identity_id)
+            if seat is not None and seat in self.table.seats and self.table.seats[seat].status == "active":
+                self.away.add(c.identity_id)
+                self._engine_simple(self.table.sit_out(seat), now)
         return None
 
     # ------------------------------------------------------------------ start
@@ -295,6 +309,7 @@ class Game:
         elif kind == "sit_out":
             self._engine_simple(t.sit_out(seat), now)
         elif kind == "sit_in":
+            self.away.discard(c.identity_id)
             self._engine_simple(t.sit_in(seat), now)
         elif kind == "show":
             self._engine_simple(t.show(seat), now)

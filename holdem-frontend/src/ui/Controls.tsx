@@ -34,7 +34,7 @@ export function ActionBar({ view, act, pre, setPre, send }: { view: View; act: (
   }, [myTurn, legal, amount, act]);
   if (!me || view.state !== "playing") return null;
   if (view.you.sitting_out) {
-    return <div className="actions"><span className="muted">You're sitting out: you check or fold automatically.</span>
+    return <div className="actions"><span className="muted">Check-fold mode: you check when it's free and fold when it would cost chips.</span>
       <button className="btn primary" onClick={() => send({ type: "sit_in" })}>I'm back</button></div>;
   }
   if (me.status === "out") return <div className="actions"><span className="muted">You're out. Stay and watch, chat and react!</span></div>;
@@ -51,7 +51,8 @@ export function ActionBar({ view, act, pre, setPre, send }: { view: View; act: (
           <label className="pre"><input type="checkbox" checked={pre === "check_fold"} onChange={(e) => setPre(e.target.checked ? "check_fold" : "none")} />Check/Fold</label>
           <label className="pre"><input type="checkbox" checked={pre === "call_any"} onChange={(e) => setPre(e.target.checked ? "call_any" : "none")} />Call any</label>
         </>)}
-        <button className="btn ghost small" onClick={() => send({ type: "sit_out" })}>Sit out</button>
+        <button className="btn ghost small" onClick={() => send({ type: "sit_out" })}
+          title="Stay in, checking when it's free and folding when it would cost chips">Check-fold mode</button>
       </div>
     );
   }

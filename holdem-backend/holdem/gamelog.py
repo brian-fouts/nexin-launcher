@@ -80,7 +80,7 @@ class GameLog:
                 hand = f" with {e['hand'][0].lower()}{e['hand'][1:]}" if e.get("hand") else ""
                 add("win", f"{nm} {verb} {pot}: {e['amount']}{hand}")
             elif k == "sit_out":
-                add("sit_out", f"{nm} is sitting out")
+                add("sit_out", f"{nm} is in check-fold mode")
             elif k == "sit_in":
                 add("sit_out", f"{nm} is back")
             elif k == "out":

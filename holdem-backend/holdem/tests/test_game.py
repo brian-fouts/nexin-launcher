@@ -243,3 +243,34 @@ def test_the_middle_shows_only_finished_streets_and_bets_stay_at_the_seats():
     assert v["hand"]["pot"] == 0 and v["hand"]["pots"] == []  # blinds are still bets in front of the players
     assert sorted(s["bet"] for s in v["seats"]) == [0, 10, 20]
 
+
+
+def test_a_disconnected_player_goes_into_check_fold_mode_and_comes_back_on_reconnect():
+    g = started(3, action_seconds=10)
+    s = to_act(g)
+    ident = g.table.seats[s].identity_id
+    g.disconnect(conn_of(g, s), FIRST_HAND_DELAY + 1)
+    assert g.table.seats[s].status == "sitting_out"
+    assert to_act(g) != s  # facing the big blind: folded at once, no waiting for the clock
+    assert any("check-fold mode" in l["text"] for l in g.log.lines)
+    g.connect("again", ident, "Back", "player", FIRST_HAND_DELAY + 2)
+    assert g.table.seats[s].status == "active"
+
+
+def test_check_fold_mode_checks_when_free():
+    g = started(2, action_seconds=10)
+    bb = next(s for s in g.table.seats if s != g.table.hand.to_act)  # heads-up: the button (SB) acts first
+    g.command(conn_of(g, bb), {"type": "sit_out"}, FIRST_HAND_DELAY + 1)
+    act(g, "call", FIRST_HAND_DELAY + 2)  # SB completes; BB in check-fold mode may check for free
+    assert any(l["text"].endswith("checks") and g.table.seats[bb].name in l["text"] for l in g.log.lines)
+    assert g.table.seats[bb].status == "sitting_out" and g.table.hand.phase == "deal"  # flop comes after the pause
+
+
+def test_a_chosen_check_fold_mode_survives_a_reconnect():
+    g = started(3, action_seconds=10)
+    s = to_act(g)
+    ident = g.table.seats[s].identity_id
+    g.command(conn_of(g, s), {"type": "sit_out"}, FIRST_HAND_DELAY + 1)
+    g.disconnect(conn_of(g, s), FIRST_HAND_DELAY + 2)
+    g.connect("again", ident, "Back", "player", FIRST_HAND_DELAY + 3)
+    assert g.table.seats[s].status == "sitting_out"
