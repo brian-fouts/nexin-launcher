@@ -13,7 +13,7 @@ export const TREE_PRESETS = {
  * Tuned for the game's top-down camera: half the branch rings/segments (invisible from above), but full, denser crowns
  * for conifers (thin pines read as bare spikes from above).
  */
-export const LITE = { branchDetail: 0.5, leafCount: 1, coniferLeafCount: 1.6, coniferLeafSize: 1.5 };
+export const LITE = { branchDetail: 0.5, leafCount: 0.7, coniferLeafCount: 1, coniferLeafSize: 2 };
 
 type Opts = { seed: number; branch: { sections: Record<string, number>; segments: Record<string, number> }; leaves: { count: number; size: number } };
 

@@ -7,10 +7,10 @@ describe("realistic trees", () => {
     lighten(o);
     expect(o.branch.sections).toEqual({ 0: 6, 1: 3 });
     expect(o.branch.segments).toEqual({ 0: 4, 1: 3 });
-    expect(o.leaves).toEqual({ count: 30, size: 2 });
+    expect(o.leaves).toEqual({ count: 21, size: 2 });
     const pine = { seed: 1, branch: { sections: { 0: 12 }, segments: { 0: 8 } }, leaves: { count: 30, size: 2 } };
     lighten(pine, true); // conifers: denser, bigger needle clusters so they read as trees from above
-    expect(pine.leaves).toEqual({ count: 48, size: 3 });
+    expect(pine.leaves).toEqual({ count: 30, size: 4 });
   });
 
   it("every preset exists in ez-tree and the lightened trees stay within the triangle budget", async () => {
