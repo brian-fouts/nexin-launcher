@@ -39,7 +39,7 @@ export function groundMaterial(mask: THREE.Texture | null, size: number, maxAnis
     Object.assign(shader.uniforms, uniforms);
     const decl = SURFACES.map((s) => `uniform sampler2D c_${s}; uniform sampler2D n_${s}; uniform float k_${s};`).join("\n");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>
+      .replace("#include <map_pars_fragment>", `#include <map_pars_fragment>
 ${decl}
 uniform float uSize;
 float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }

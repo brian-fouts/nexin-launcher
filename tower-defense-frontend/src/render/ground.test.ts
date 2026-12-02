@@ -22,5 +22,9 @@ describe("realistic ground", () => {
     expect(chunk).toContain("vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;");
     const src = (await import("./ground.ts?raw")).default as string;
     expect(src).toContain('"#include <map_fragment>"');
+    // The helpers sample the mask (\`map\`), so they must come after three declares it, or the shader fails to compile
+    // and the ground silently disappears (2026-12-03).
+    expect(src).toContain('.replace("#include <map_pars_fragment>", \`#include <map_pars_fragment>');
+    expect(src).not.toContain('.replace("#include <common>"');
   });
 });
