@@ -25,13 +25,14 @@ export function lighten(o: Opts, conifer = false): void {
 }
 
 /** One palette for every species: the leaf texture gives shape and shading, the per-tree instance colour gives the hue. */
-export const LEAF_PALETTE = { conifer: ["#2e5230", "#4a6b33"], broadleaf: ["#3f6a2f", "#6b8a35"] } as const;
+export const LEAF_PALETTE = { conifer: ["#4f7a3e", "#6a8f45"], broadleaf: ["#5f8f3f", "#86a84a"] } as const;
 
 /** Alpha gained per mip level (keeps far-away crowns solid). */
 export const LEAF_LOD_BOOST = 0.35;
 
 export function leafMaterial(map: THREE.Texture | null): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
+  // Dull, barely reflective foliage: a strong sky reflection on dark leaves turned whole forests grey (2026-12-03).
+  const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.25 });
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = `#define LEAF_LOD_BOOST ${LEAF_LOD_BOOST.toFixed(3)}\n` + shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
   diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 2.7);
