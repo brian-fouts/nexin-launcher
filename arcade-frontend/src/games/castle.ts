@@ -223,6 +223,8 @@ export default function castle(c: GameCtx): GameClient {
 
 function drawUnit(g2: CanvasRenderingContext2D, kind: string, tm: number, x: number, y: number, hp: number) {
   const col = TEAM[tm];
+  g2.save();
+  g2.translate(x, y); g2.scale(1.6, 1.6); g2.translate(-x, -y);
   g2.fillStyle = "rgba(0,0,0,.25)";
   g2.beginPath(); g2.ellipse(x + 2, y + 7, 9, 4, 0, 0, Math.PI * 2); g2.fill();
   g2.fillStyle = col; g2.strokeStyle = "#111"; g2.lineWidth = 1.5;
@@ -238,5 +240,6 @@ function drawUnit(g2: CanvasRenderingContext2D, kind: string, tm: number, x: num
   g2.fill(); g2.stroke();
   if (kind === "knight") { g2.fillStyle = "#ddd"; g2.fillRect(x - 3, y - 13, 6, 6); }
   if (kind === "catapult") { g2.strokeStyle = "#5c4033"; g2.lineWidth = 3; g2.beginPath(); g2.moveTo(x - 8, y); g2.lineTo(x + 6, y - 14); g2.stroke(); }
-  if (hp < 1) bar(g2, x, y - 16, 18, 3, hp, "#51cf66");
+  g2.restore();
+  if (hp < 1) bar(g2, x, y - 24, 26, 4, hp, "#51cf66");
 }

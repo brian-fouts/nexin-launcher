@@ -15,6 +15,7 @@ T = 32  # tile size in world units
 R = 9  # player radius
 ICE_SPEED, FAST, WALK, TURN = 210.0, 1.65, 150.0, 5.5
 ENEMY_R = 11
+READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key can't chain-kill you
 DEADLY = set("#")
 ICE = set(".mf")
 
@@ -44,6 +45,7 @@ class Player:
         self.boots = False
         self.sugar = 0.0
         self.deaths = self.saves = self.score = 0
+        self.ready = 0.0
 
 
 class EscapeGame(BaseGame):
@@ -106,6 +108,7 @@ class EscapeGame(BaseGame):
         i = list(self.players).index(p.pid)
         p.x, p.y = self._spawn_point(i)
         p.alive, p.body, p.over = True, None, 0.0
+        p.ready = READY
         p.tx = p.ty = None
         p.on_ice = False
         p.sugar = 0.0
@@ -156,7 +159,9 @@ class EscapeGame(BaseGame):
         for e in self.enemies:
             self._enemy_pos(e)
         for p in self.players.values():
-            if p.alive:
+            if p.ready > 0:
+                p.ready = max(0.0, p.ready - dt)
+            elif p.alive:
                 self._move(p, dt)
         self._pickups()
         self._revives()
@@ -259,7 +264,7 @@ class EscapeGame(BaseGame):
 
     def _deaths(self, dt):
         for p in self.players.values():
-            if not p.alive:
+            if not p.alive or p.ready > 0:
                 continue
             why = None
             if self.tile(p.x, p.y) in DEADLY:
@@ -404,12 +409,12 @@ class EscapeGame(BaseGame):
     def view(self, pid):
         me = self.players.get(pid)
         return {
-            "lvl": self.static_level(), "n_levels": len(self.PRESET.levels), "cont": self.continues,
+            "lvl": self.static_level(), "n_levels": len(self.PRESET.levels), "cont": max(0, self.continues),
             "score": self.team_score, "lt": round(self.level_time, 1),
             "items": [[c, r, ch] for (c, r), ch in self.items.items()],
             "pl": [{"id": p.pid, "n": p.name, "c": p.color, "x": r1(p.x), "y": r1(p.y), "a": round(p.a, 2),
                     "al": p.alive, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
-                    "bt": p.boots, "su": round(p.sugar), "d": p.deaths, "sv": p.saves, "s": p.score}
+                    "bt": p.boots, "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
                     "c": [r1(e.get("x", 0)), r1(e.get("y", 0))]} for e in self.enemies],

@@ -184,6 +184,7 @@ export default function escape(c: GameCtx): GameClient {
         g2.restore();
         if (p.ice) { g2.strokeStyle = "rgba(255,255,255,.5)"; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(p.x - Math.cos(p.a) * 12, p.y - Math.sin(p.a) * 12); g2.lineTo(p.x - Math.cos(p.a) * 24, p.y - Math.sin(p.a) * 24); g2.stroke(); }
         label(g2, p.n + (g.rules.boots ? (p.bt ? " 👢" : "") : ""), p.x, p.y - 15, 10, mine ? "#fff" : "#e9ecef");
+        if (p.rd > 0) label(g2, p.rd > 0.5 ? "ready…" : "GO!", p.x, p.y - 28, 12, "#ffd43b");
         if (g.rules.sugar && p.su > 0) {
           g2.fillStyle = "rgba(0,0,0,.5)"; g2.fillRect(p.x - 12, p.y + 13, 24, 4);
           g2.fillStyle = p.su > 70 ? "#ff6b6b" : "#ff7eb6"; g2.fillRect(p.x - 12, p.y + 13, 24 * Math.min(1, p.su / 100), 4);

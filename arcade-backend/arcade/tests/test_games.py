@@ -230,6 +230,7 @@ def test_ice_slides_and_snow_kills():
     # put a on ice heading up into the snow wall
     a.x, a.y = 10 * escape.T + 16, 2 * escape.T + 16
     a.a = -1.5708
+    a.ready = 0
     g.step(1 / 30)
     assert a.on_ice
     run(g, 1)
@@ -307,11 +308,24 @@ def test_polar_penguin_follows_and_scores():
     assert g.team_score == s0 + 150
 
 
+def test_respawn_freeze_stops_chain_deaths():
+    from arcade.games import sugar
+    g = _escape(sugar)
+    for pid in g.players:
+        g.command(pid, {"kx": 0, "ky": -1})  # holding "up" into the wall above the start
+    c0 = g.continues
+    run(g, 1.2)
+    assert all(p.alive for p in g.players.values()) and g.continues == c0
+    run(g, 1.2)  # free at 1.5 s, walks into the wall, everyone respawns frozen again
+    assert g.continues == c0 - 1
+    assert not g.result
+
+
 def test_sugar_crash():
     from arcade.games import sugar
     g = _escape(sugar)
     a = g.players["a"]
-    a.sugar = 100
+    a.sugar, a.ready = 100, 0
     g._deaths(1 / 30)
     assert not a.alive
 
