@@ -171,7 +171,8 @@ class EscapeGame(BaseGame):
             return
         living = [p for p in self.players.values() if p.alive]
         if self.players and not living:
-            self.continues -= 1
+            if self.level_i > 0:  # level 1 is a warm-up: wipes there are free
+                self.continues -= 1
             if self.continues < 0:
                 self.result = f"out of continues on level {self.level_i + 1}: {self.L['name']}"
                 self.emit("gameover")
@@ -409,7 +410,7 @@ class EscapeGame(BaseGame):
     def view(self, pid):
         me = self.players.get(pid)
         return {
-            "lvl": self.static_level(), "n_levels": len(self.PRESET.levels), "cont": max(0, self.continues),
+            "lvl": self.static_level(), "n_levels": len(self.PRESET.levels), "cont": max(0, self.continues), "free": self.level_i == 0,
             "score": self.team_score, "lt": round(self.level_time, 1),
             "items": [[c, r, ch] for (c, r), ch in self.items.items()],
             "pl": [{"id": p.pid, "n": p.name, "c": p.color, "x": r1(p.x), "y": r1(p.y), "a": round(p.a, 2),

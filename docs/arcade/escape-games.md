@@ -9,6 +9,7 @@ One engine, three presets (`arcade-backend/arcade/games/escape.py`, levels in `l
   On ground you walk (150 u/s) toward the click or with WASD.
 - Deadly tiles kill after a grace time (0.1 s on ice maps, 0 in the funhouse). Enemies: patrols (back and forth),
   spinners (rotating arms of balls), chasers (follow the nearest player inside their zone).
+- Level 1 of each game is a warm-up: wipes there are free. After a respawn you are frozen and safe for 1.5 s.
 - Team continues (easy 5 / normal 3 / hard 2, +1 every 2 levels): everyone down = −1 continue, all respawn at the
   last checkpoint. Out of continues = game over. Any living player on the exit clears the level for the team.
 - Difficulty also scales enemy speed (0.7 / 1.0 / 1.25). Starting level is a launcher setting.

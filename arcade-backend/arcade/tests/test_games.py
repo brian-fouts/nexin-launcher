@@ -246,6 +246,7 @@ def test_ice_touch_revives_and_all_dead_costs_a_continue():
     g.step(1 / 30)
     assert a.alive and b.saves == 1
     c0 = g.continues
+    g.level_i = 1  # past the free warm-up level
     g._die(a, "test")
     g._die(b, "test")
     g.step(1 / 30)
@@ -317,6 +318,10 @@ def test_respawn_freeze_stops_chain_deaths():
     run(g, 1.2)
     assert all(p.alive for p in g.players.values()) and g.continues == c0
     run(g, 1.2)  # free at 1.5 s, walks into the wall, everyone respawns frozen again
+    assert g.continues == c0  # level 1 is a free warm-up
+    assert all(p.ready > 0 for p in g.players.values())  # ...but they did wipe and respawn frozen
+    g.level_i = 1
+    run(g, 3)
     assert g.continues == c0 - 1
     assert not g.result
 

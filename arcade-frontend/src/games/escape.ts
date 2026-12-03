@@ -194,7 +194,7 @@ export default function escape(c: GameCtx): GameClient {
       g2.restore();
       // HUD
       label(g2, `Level ${g.lvl.i + 1}/${g.n_levels}: ${g.lvl.name}`, 14, 26, 17, "#fff", "left");
-      label(g2, `❤ continues ${g.cont}   ★ ${g.score}   ⏱ ${g.lt.toFixed(0)}s`, w - 14, 26, 15, "#ffd43b", "right");
+      label(g2, `❤ ${g.free ? "warm-up level: wipes are free" : "continues " + g.cont}   ★ ${g.score}   ⏱ ${g.lt.toFixed(0)}s`, w - 14, 26, 15, "#ffd43b", "right");
       const me = pl.find((p: any) => p.id === g.me?.id) as any;
       if (me) {
         let tip = "";
