@@ -1,0 +1,52 @@
+# Nexin Arcade
+
+Seven multiplayer games on one host, https://arcade.loki-console.com, each listed separately in the launcher.
+Original names, art (drawn on a 2D canvas) and levels. The mechanics follow genres popularised by classic Warcraft III
+custom maps (research in the older docs: castle-fight, pimp-my-peon, ice-escape, polar-escape, shroom-world,
+assassins and pudge-wars design docs).
+
+| Launcher name | Genre | Players | Doc |
+|---|---|---|---|
+| Bounty Hunters | stealth arena deathmatch | 1-8 + bots | [bounty-hunters.md](bounty-hunters.md) |
+| Chonk Sticks | team hook-shot arena | 1-10 + bots | [chonk-sticks.md](chonk-sticks.md) |
+| Castle Squabble | lane auto-battler | 1-8 + bots | [castle-squabble.md](castle-squabble.md) |
+| Bling My Grunt | FFA base wars + upgrades | 1-8 + bots | [bling-my-grunt.md](bling-my-grunt.md) |
+| Ice Shenanigans | co-op sliding maze | 1-8 | [ice-shenanigans.md](ice-shenanigans.md) |
+| Polar Pickup | co-op sliding maze + rescue | 1-8 | [polar-pickup.md](polar-pickup.md) |
+| Sugar Rush Funhouse | co-op walking maze | 1-8 | [sugar-rush.md](sugar-rush.md) |
+
+The three maze games share one engine: [escape-games.md](escape-games.md).
+
+## Rule for new games (owner, 2026-12-03)
+
+No new game produces blocking questions until a play-testable version is deployed on production and playable from
+the launcher. Build with sensible defaults, deploy, then ask (at most one question per game, after the whole batch is
+live). Every game doc says **what makes it fun**.
+
+## Architecture
+
+- **arcade-backend** (Django + Channels on daphne, port 8030, namespace `arcade`, no database). `arcade/catalog.py`
+  lists the games; `arcade/nexin.py` registers one `nexin_game.GameServer` per game with the matchmaker, each with
+  its own app credentials (`<SLUG>_APP_ID` / `<SLUG>_SECRET`, generated into `infra/secrets/arcade.env` and
+  provisioned by `infra/k8s/apply.sh` via `ensure_game_app`). Control endpoint per game:
+  `POST /internal/<slug>/sessions` (in-cluster only).
+- **Room** (`arcade/room.py`): one asyncio task per session. Lobby (host = first player, host sets bots and
+  starts), then a fixed clock (20-30 Hz) that steps the game and sends each connection its own view (10-15 Hz).
+  Games are plain Python classes (`arcade/games/*.py`) that never await: `add_player`, `command`, `step`, `view`.
+  Server-authoritative: browsers only send inputs; per-player views (Bounty Hunters hides cloaked enemies).
+- Drop-in: players joining after the start get a seat in every game except Bling My Grunt (bases are placed at the
+  start; late arrivals watch). Watchers: up to 10 per session. Rematch through the SDK, as in Hold'em.
+- **arcade-frontend** (Vite + TypeScript, canvas 2D, no framework): `/<slug>?ticket=…` opens
+  `wss://arcade.loki-console.com/ws/arcade/<slug>/`. Snapshot interpolation (render ~100 ms in the past).
+  Sounds: CC0 clips reused from the Tower Defense and Hold'em sets (`public/sfx/CREDITS.txt`).
+- Deploy: `scripts/deploy.sh arcade-backend arcade-frontend`. Tests: `scripts/test-backend.sh arcade-backend`,
+  `scripts/test-frontend.sh arcade-frontend`.
+- Infra: ECR `loadstone-gaming/arcade-{backend,frontend}`, Route 53 CNAME + CloudFront alias
+  `arcade.loki-console.com` (Terraform, `infra/terraform/proxy`).
+
+## Known limits of v1
+
+- No client-side prediction: your own movement shows ~100 ms + network latency late. Fine for the co-op mazes and the
+  RTS-style games; the arena games would feel snappier with prediction.
+- Bots are simple (they aim with a wobble, they don't path-find around walls cleverly).
+- Balance numbers are first guesses; they live at the top of each game module.

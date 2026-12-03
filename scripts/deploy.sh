@@ -25,6 +25,7 @@ namespace_for() {
     game-backend | game-frontend) echo checkers ;;
     tower-defense-backend | tower-defense-frontend) echo towerdefense ;;
     holdem-backend | holdem-frontend) echo holdem ;;
+    arcade-backend | arcade-frontend) echo arcade ;;
     *) echo "unknown service: $1" >&2; return 1 ;;
   esac
 }

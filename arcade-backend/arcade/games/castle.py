@@ -1,0 +1,395 @@
+"""Castle Squabble: two teams, two castles, one lane (docs/arcade/castle-squabble.md). You never control an army:
+you place buildings behind your castle, they spawn units that march and fight on their own. Read the enemy's mix and
+build the counter (rock-paper-scissors damage table), grow your income, and save your one Rescue Strike for the
+moment their big push reaches your gate. Destroy the enemy castle to win."""
+import math
+
+from .base import BaseGame, clamp, dist, num, r1
+
+TICK = 20
+W, H = 2000, 800
+CELL = 60
+COLS, ROWS = 5, 12
+ZONE_Y = 40  # top of the build grid
+CASTLE_X = (380, W - 380)
+CASTLE_Y = H / 2
+CASTLE_HP = 4000
+CASTLE_R = 60
+INCOME_EVERY = 10.0
+BASE_INCOME = 20
+STRIKE_R, STRIKE_DMG, STRIKE_DELAY, STRIKE_REACH = 170, 450, 0.8, 420
+TIME_LIMIT = 25 * 60
+
+# attack type -> armor type -> multiplier
+MATRIX = {
+    "normal": {"light": 1.0, "medium": 1.5, "heavy": 1.0, "fort": 0.6},
+    "pierce": {"light": 1.5, "medium": 0.75, "heavy": 1.0, "fort": 0.35},
+    "magic": {"light": 1.25, "medium": 0.75, "heavy": 2.0, "fort": 0.35},
+    "siege": {"light": 0.5, "medium": 0.6, "heavy": 1.0, "fort": 2.0},
+}
+UNITS = {
+    "footman": dict(hp=260, dmg=16, range=28, speed=62, cd=1.0, atk="normal", armor="heavy", bounty=6, splash=0),
+    "archer": dict(hp=150, dmg=15, range=165, speed=60, cd=1.1, atk="pierce", armor="light", bounty=6, splash=0),
+    "knight": dict(hp=480, dmg=26, range=30, speed=92, cd=1.1, atk="normal", armor="medium", bounty=12, splash=0),
+    "wizard": dict(hp=140, dmg=30, range=150, speed=58, cd=1.6, atk="magic", armor="light", bounty=9, splash=50),
+    "catapult": dict(hp=260, dmg=70, range=260, speed=45, cd=3.0, atk="siege", armor="medium", bounty=12, splash=40),
+    "raider": dict(hp=160, dmg=12, range=26, speed=115, cd=0.8, atk="normal", armor="light", bounty=4, splash=0),
+}
+BUILDINGS = {
+    "barracks": dict(cost=100, unit="footman", every=14, hp=500, income=2, label="Barracks"),
+    "range": dict(cost=110, unit="archer", every=14, hp=450, income=2, label="Archery Range"),
+    "kennel": dict(cost=90, unit="raider", every=9, hp=400, income=2, label="Raider Kennel"),
+    "stable": dict(cost=200, unit="knight", every=22, hp=600, income=4, label="Stable"),
+    "mage": dict(cost=180, unit="wizard", every=20, hp=450, income=3, label="Mage Tower"),
+    "workshop": dict(cost=220, unit="catapult", every=26, hp=550, income=4, label="Siege Workshop"),
+    "tower": dict(cost=150, unit=None, every=0, hp=700, income=1, label="Arrow Tower"),
+    "shrine": dict(cost=160, unit=None, every=0, hp=450, income=1, label="Healing Shrine"),
+    "bank": dict(cost=150, unit=None, every=0, hp=400, income=10, label="Bank"),
+}
+TOWER = dict(dmg=22, range=230, cd=1.0, atk="pierce")
+SHRINE = dict(range=150, heal=10)
+CASTLE_GUN = dict(dmg=30, range=270, cd=1.2, atk="normal")
+
+
+def zone_x0(team):
+    return 30 if team == 0 else W - 30 - COLS * CELL
+
+
+def cell_center(team, cx, cy):
+    return zone_x0(team) + cx * CELL + CELL / 2, ZONE_Y + cy * CELL + CELL / 2
+
+
+class Game(BaseGame):
+    TICK = TICK
+    SEND_EVERY = 2  # 10 Hz
+    MAX_BOTS = 7
+
+    def __init__(self, settings, rng=None):
+        super().__init__(settings, rng)
+        self.start_gold = int(self.settings.get("starting_gold", 300) or 300)
+        self.players: dict = {}  # pid -> {team, gold, strike, color, kills, built}
+        self.castle = [CASTLE_HP, CASTLE_HP]
+        self.castle_cd = [0.0, 0.0]
+        self.buildings: dict = {}  # id -> dict
+        self.units: dict = {}
+        self.strikes: list = []
+        self.income_t = INCOME_EVERY
+        self.nid = 0
+        self.ai_t: dict = {}
+
+    def add_player(self, pid, name):
+        if pid in self.players:
+            return True
+        if len(self.players) >= 8:
+            return False
+        sizes = [sum(1 for p in self.players.values() if p["team"] == t) for t in (0, 1)]
+        team = 0 if sizes[0] <= sizes[1] else 1
+        self.players[pid] = {"team": team, "gold": self.start_gold, "strike": True, "color": len(self.players),
+                             "kills": 0, "built": 0}
+        self.names[pid] = name
+        return True
+
+    def _id(self):
+        self.nid += 1
+        return self.nid
+
+    # ---------------------------------------------------------------- input
+    def command(self, pid, msg):
+        p = self.players.get(pid)
+        if not p or self.result:
+            return
+        act = msg.get("act")
+        if act == "build":
+            self.build(pid, str(msg.get("kind")), int(num(msg.get("cx"), -1)), int(num(msg.get("cy"), -1)))
+        elif act == "strike":
+            self.strike(pid, num(msg.get("x"), 0, 0, W), num(msg.get("y"), 0, 0, H))
+        elif act == "sell":
+            b = self.buildings.get(int(num(msg.get("id"), -1)))
+            if b and b["owner"] == pid:
+                p["gold"] += BUILDINGS[b["kind"]]["cost"] // 2
+                del self.buildings[b["id"]]
+                self.emit("sell", x=b["x"], y=b["y"])
+
+    def occupied(self, team, cx, cy):
+        return any(b["team"] == team and b["cx"] == cx and b["cy"] == cy for b in self.buildings.values())
+
+    def build(self, pid, kind, cx, cy) -> bool:
+        p = self.players[pid]
+        spec = BUILDINGS.get(kind)
+        if not spec or not (0 <= cx < COLS and 0 <= cy < ROWS) or self.occupied(p["team"], cx, cy):
+            return False
+        if p["gold"] < spec["cost"]:
+            return False
+        p["gold"] -= spec["cost"]
+        p["built"] += 1
+        x, y = cell_center(p["team"], cx, cy)
+        bid = self._id()
+        self.buildings[bid] = {"id": bid, "kind": kind, "team": p["team"], "owner": pid, "cx": cx, "cy": cy,
+                               "x": x, "y": y, "hp": spec["hp"], "max": spec["hp"],
+                               "spawn": spec["every"] * 0.5, "cd": 0.0}
+        self.emit("build", x=x, y=y, kind=kind)
+        return True
+
+    def strike(self, pid, x, y) -> bool:
+        p = self.players[pid]
+        if not p["strike"] or dist(x, y, CASTLE_X[p["team"]], CASTLE_Y) > STRIKE_REACH:
+            return False
+        p["strike"] = False
+        self.strikes.append({"x": x, "y": y, "t": STRIKE_DELAY, "team": p["team"], "owner": pid})
+        self.emit("strike_call", x=x, y=y, who=self.names[pid])
+        return True
+
+    # ---------------------------------------------------------------- simulation
+    def step(self, dt):
+        if self.result:
+            return
+        self.t += dt
+        for pid in self.bots:
+            self._bot(pid, dt)
+        self.income_t -= dt
+        if self.income_t <= 0:
+            self.income_t += INCOME_EVERY
+            for pid, p in self.players.items():
+                p["gold"] += self.income(pid)
+        self._buildings(dt)
+        self._units(dt)
+        self._castles(dt)
+        for s in list(self.strikes):
+            s["t"] -= dt
+            if s["t"] <= 0:
+                self.strikes.remove(s)
+                self.emit("strike", x=s["x"], y=s["y"], r=STRIKE_R)
+                for u in list(self.units.values()):
+                    if u["team"] != s["team"] and dist(u["x"], u["y"], s["x"], s["y"]) <= STRIKE_R:
+                        self._hurt_unit(u, STRIKE_DMG, s["owner"])
+        for t in (0, 1):
+            if self.castle[t] <= 0:
+                self.result = f"{'West' if t == 1 else 'East'} team won (castle destroyed)"
+                self.emit("castle_fall", team=t)
+                return
+        if self.t >= TIME_LIMIT:
+            w = 0 if self.castle[0] >= self.castle[1] else 1
+            self.result = f"{'West' if w == 0 else 'East'} team won on time"
+
+    def income(self, pid):
+        return BASE_INCOME + sum(BUILDINGS[b["kind"]]["income"] for b in self.buildings.values() if b["owner"] == pid)
+
+    def _buildings(self, dt):
+        for b in list(self.buildings.values()):
+            spec = BUILDINGS[b["kind"]]
+            if spec["unit"]:
+                b["spawn"] -= dt
+                if b["spawn"] <= 0:
+                    b["spawn"] += spec["every"]
+                    self._spawn_unit(b)
+            elif b["kind"] == "tower":
+                b["cd"] -= dt
+                if b["cd"] <= 0:
+                    tgt = self._nearest_unit(b["team"], b["x"], b["y"], TOWER["range"])
+                    if tgt:
+                        b["cd"] = TOWER["cd"]
+                        self.emit("shot", x=b["x"], y=b["y"], x2=tgt["x"], y2=tgt["y"], a="pierce")
+                        self._hurt_unit(tgt, TOWER["dmg"] * MATRIX["pierce"][UNITS[tgt["kind"]]["armor"]], b["owner"])
+            elif b["kind"] == "shrine":
+                for u in self.units.values():
+                    if u["team"] == b["team"] and dist(u["x"], u["y"], b["x"], b["y"]) <= SHRINE["range"]:
+                        u["hp"] = min(u["max"], u["hp"] + SHRINE["heal"] * dt)
+
+    def _spawn_unit(self, b):
+        kind = BUILDINGS[b["kind"]]["unit"]
+        spec = UNITS[kind]
+        uid = self._id()
+        self.units[uid] = {"id": uid, "kind": kind, "team": b["team"], "owner": b["owner"],
+                           "x": b["x"] + (CELL / 2 if b["team"] == 0 else -CELL / 2), "y": b["y"],
+                           "hp": spec["hp"], "max": spec["hp"], "cd": 0.0, "tgt": None, "retarget": 0.0,
+                           "lane": self.rng.uniform(-90, 90)}
+
+    def _nearest_unit(self, team, x, y, rng):
+        best, bd = None, rng
+        for u in self.units.values():
+            if u["team"] != team:
+                d = dist(x, y, u["x"], u["y"])
+                if d <= bd:
+                    best, bd = u, d
+        return best
+
+    def _find_target(self, u):
+        spec = UNITS[u["kind"]]
+        aggro = max(200, spec["range"] + 60)
+        best, bd = None, aggro
+        prefer_buildings = spec["atk"] == "siege"
+        for v in self.units.values():
+            if v["team"] != u["team"]:
+                d = dist(u["x"], u["y"], v["x"], v["y"]) * (1.6 if prefer_buildings else 1.0)
+                if d < bd:
+                    best, bd = ("u", v["id"]), d
+        for b in self.buildings.values():
+            if b["team"] != u["team"]:
+                d = dist(u["x"], u["y"], b["x"], b["y"]) - CELL / 2
+                if d < bd:
+                    best, bd = ("b", b["id"]), d
+        ex = CASTLE_X[1 - u["team"]]
+        if dist(u["x"], u["y"], ex, CASTLE_Y) - CASTLE_R < bd:
+            best = ("c", 1 - u["team"])
+        return best
+
+    def _target_pos(self, tgt):
+        kind, ref = tgt
+        if kind == "u":
+            v = self.units.get(ref)
+            return (v["x"], v["y"], 10) if v else None
+        if kind == "b":
+            b = self.buildings.get(ref)
+            return (b["x"], b["y"], CELL / 2) if b else None
+        return (CASTLE_X[ref], CASTLE_Y, CASTLE_R) if self.castle[ref] > 0 else None
+
+    def _units(self, dt):
+        for u in list(self.units.values()):
+            if u["id"] not in self.units:
+                continue
+            spec = UNITS[u["kind"]]
+            u["cd"] = max(0.0, u["cd"] - dt)
+            u["retarget"] -= dt
+            if u["retarget"] <= 0 or u["tgt"] is None or self._target_pos(u["tgt"]) is None:
+                u["tgt"] = self._find_target(u)
+                u["retarget"] = 0.5 + self.rng.random() * 0.3
+            pos = self._target_pos(u["tgt"]) if u["tgt"] else None
+            if pos is None:  # march down the lane
+                ex = CASTLE_X[1 - u["team"]]
+                tx, ty, rad = ex, CASTLE_Y + u["lane"], 0
+            else:
+                tx, ty, rad = pos
+            d = dist(u["x"], u["y"], tx, ty)
+            if pos is not None and d - rad <= spec["range"]:
+                if u["cd"] <= 0:
+                    u["cd"] = spec["cd"]
+                    self._attack(u, spec, pos)
+                continue
+            # move, with a little push away from friends so they don't stack
+            mx, my = (tx - u["x"]) / (d or 1), (ty - u["y"]) / (d or 1)
+            sx = sy = 0.0
+            for v in self.units.values():
+                if v is not u and v["team"] == u["team"]:
+                    dd = abs(v["x"] - u["x"]) + abs(v["y"] - u["y"])
+                    if dd < 18:
+                        sx += (u["x"] - v["x"]) or self.rng.uniform(-1, 1)
+                        sy += (u["y"] - v["y"]) or self.rng.uniform(-1, 1)
+            u["x"] = clamp(u["x"] + (mx + sx * 0.05) * spec["speed"] * dt, 10, W - 10)
+            u["y"] = clamp(u["y"] + (my + sy * 0.05) * spec["speed"] * dt, 20, H - 20)
+
+    def _attack(self, u, spec, pos):
+        kind, ref = u["tgt"]
+        if spec["range"] > 60:
+            self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], a=spec["atk"])
+        else:
+            self.emit("swing", x=u["x"], y=u["y"])
+        if spec["splash"] and kind == "u":
+            tx, ty = pos[0], pos[1]
+            for v in list(self.units.values()):
+                if v["team"] != u["team"] and dist(v["x"], v["y"], tx, ty) <= spec["splash"]:
+                    self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]], u["owner"])
+            return
+        if kind == "u":
+            v = self.units.get(ref)
+            if v:
+                self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]], u["owner"])
+        elif kind == "b":
+            b = self.buildings.get(ref)
+            if b:
+                b["hp"] -= spec["dmg"] * MATRIX[spec["atk"]]["fort"]
+                if b["hp"] <= 0:
+                    del self.buildings[ref]
+                    self.emit("rubble", x=b["x"], y=b["y"])
+                    if u["owner"] in self.players:
+                        self.players[u["owner"]]["gold"] += BUILDINGS[b["kind"]]["cost"] // 4
+        else:
+            self.castle[ref] = max(0, self.castle[ref] - spec["dmg"] * MATRIX[spec["atk"]]["fort"])
+            self.emit("castle_hit", team=ref)
+
+    def _hurt_unit(self, v, dmg, by):
+        v["hp"] -= dmg
+        if v["hp"] <= 0 and v["id"] in self.units:
+            del self.units[v["id"]]
+            self.emit("die", x=v["x"], y=v["y"], kind=v["kind"])
+            if by in self.players:
+                self.players[by]["gold"] += UNITS[v["kind"]]["bounty"]
+                self.players[by]["kills"] += 1
+
+    def _castles(self, dt):
+        for t in (0, 1):
+            self.castle_cd[t] -= dt
+            if self.castle_cd[t] <= 0:
+                tgt = self._nearest_unit(t, CASTLE_X[t], CASTLE_Y, CASTLE_GUN["range"])
+                if tgt:
+                    self.castle_cd[t] = CASTLE_GUN["cd"]
+                    self.emit("shot", x=CASTLE_X[t], y=CASTLE_Y, x2=tgt["x"], y2=tgt["y"], a="normal")
+                    self._hurt_unit(tgt, CASTLE_GUN["dmg"] * MATRIX["normal"][UNITS[tgt["kind"]]["armor"]], None)
+
+    # ---------------------------------------------------------------- bots
+    def _bot(self, pid, dt):
+        self.ai_t[pid] = self.ai_t.get(pid, self.rng.uniform(0.5, 2.0)) - dt
+        p = self.players[pid]
+        team = p["team"]
+        # Rescue Strike on a big push at the gate
+        if p["strike"]:
+            near = [u for u in self.units.values() if u["team"] != team
+                    and dist(u["x"], u["y"], CASTLE_X[team], CASTLE_Y) < 330]
+            if len(near) >= 6:
+                cx = sum(u["x"] for u in near) / len(near)
+                cy = sum(u["y"] for u in near) / len(near)
+                self.strike(pid, cx, cy)
+        if self.ai_t[pid] > 0:
+            return
+        self.ai_t[pid] = self.rng.uniform(2.0, 4.0)
+        mine = [b["kind"] for b in self.buildings.values() if b["owner"] == pid]
+        # counter what the enemy fields most
+        armor = {"light": 0, "medium": 0, "heavy": 0}
+        for u in self.units.values():
+            if u["team"] != team:
+                armor[UNITS[u["kind"]]["armor"]] += 1
+        counter = {"light": ["range", "kennel"], "medium": ["barracks", "kennel"], "heavy": ["mage", "range"]}
+        top = max(armor, key=armor.get)
+        if len(mine) < 2:
+            choice = self.rng.choice(["barracks", "range", "kennel"])
+        elif mine.count("bank") < 1 and len(mine) >= 3 and self.rng.random() < 0.5:
+            choice = "bank"
+        elif armor[top] >= 3 and self.rng.random() < 0.7:
+            choice = self.rng.choice(counter[top])
+        else:
+            choice = self.rng.choice(["barracks", "range", "kennel", "stable", "mage", "workshop", "tower",
+                                      "shrine", "stable", "mage"])
+        if p["gold"] < BUILDINGS[choice]["cost"]:
+            return
+        free = [(cx, cy) for cx in range(COLS) for cy in range(ROWS) if not self.occupied(team, cx, cy)]
+        if not free:
+            return
+        # towers and shrines toward the castle; spawners anywhere
+        if choice in ("tower", "shrine"):
+            free.sort(key=lambda c: -c[0] if team == 0 else c[0])
+            spot = free[0]
+        else:
+            spot = self.rng.choice(free)
+        self.build(pid, choice, *spot)
+
+    # ---------------------------------------------------------------- view
+    def view(self, pid):
+        me = self.players.get(pid)
+        out = {
+            "w": W, "h": H, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
+            "cx": CASTLE_X, "cyy": CASTLE_Y, "cr": CASTLE_R, "castle": [round(c) for c in self.castle],
+            "cmax": CASTLE_HP, "t": round(self.t), "tl": TIME_LIMIT, "income_in": round(self.income_t, 1),
+            "b": [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],
+                   round(b["hp"] / b["max"], 2), b["owner"] == pid] for b in self.buildings.values()],
+            "u": [[u["id"], u["kind"], u["team"], r1(u["x"]), r1(u["y"]), round(u["hp"] / u["max"], 2)]
+                  for u in self.units.values()],
+            "strikes": [[r1(s["x"]), r1(s["y"]), round(s["t"], 2)] for s in self.strikes],
+            "board": [{"id": q, "n": self.names[q], "tm": p["team"], "c": p["color"], "k": p["kills"],
+                       "inc": self.income(q), "rs": p["strike"]} for q, p in self.players.items()],
+        }
+        if me:
+            out["me"] = {"id": pid, "tm": me["team"], "gold": me["gold"], "inc": self.income(pid),
+                         "strike": me["strike"], "reach": STRIKE_REACH}
+        return out
+
+    def static(self):
+        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX}

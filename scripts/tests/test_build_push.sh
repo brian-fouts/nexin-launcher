@@ -12,6 +12,7 @@ check "repo: game-backend is the checkers repo"  loadstone-gaming/checkers-backe
 check "repo: game-frontend is the checkers repo" loadstone-gaming/checkers-frontend "$(repo_for game-frontend)"
 check "repo: matchmaker keeps its name"          loadstone-gaming/matchmaker-backend "$(repo_for matchmaker-backend)"
 check "repo: hold'em backend"                 loadstone-gaming/holdem-backend "$(repo_for holdem-backend)"
+check "repo: arcade backend"                  loadstone-gaming/arcade-backend "$(repo_for arcade-backend)"
 repo_for nope > /dev/null 2>&1; check "repo: unknown service refused" 1 $?
 
 # Tags in a throwaway git repo

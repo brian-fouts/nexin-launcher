@@ -1,0 +1,380 @@
+"""Chonk Sticks: team hook-shot arena (docs/arcade/chonk-sticks.md).
+Two teams of chonks on either bank of a river. Throw your hook-on-a-stick (click) to drag an enemy over to your
+side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slower. Bullseye (center hit) =
+instant kill. Hook a teammate to rescue them, hook the river snacks for power-ups, and hooks that collide clang."""
+import math
+
+from .base import BaseGame, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
+
+W, H = 1600, 900
+RIVER_L, RIVER_R = 740, 860
+MID = (RIVER_L + RIVER_R) / 2
+HP = 100
+BASE_R, BASE_SPEED = 22, 250
+HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 1150, 620, 13, 2.6
+HOOK_DMG, CHOMP_DMG = 35, 30
+BULLSEYE = 7  # hit within this of the center = instant kill
+MAX_CHONK = 6
+RESPAWN, SHIELD = 3.0, 1.5
+ROCKS = [(250, 180, 90, 70), (420, 600, 80, 90), (180, 430, 70, 60), (560, 300, 60, 120),
+         (1260, 650, 90, 70), (1100, 210, 80, 90), (1350, 410, 70, 60), (980, 480, 60, 120)]
+SNACKS = ["speed", "double", "big", "heal"]
+
+
+class Chonk:
+    def __init__(self, pid, name, team, color):
+        self.pid, self.name, self.team, self.color = pid, name, team, color
+        self.x = self.y = 0.0
+        self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
+        self.level = 0
+        self.kills = self.deaths = 0
+        self.cd = 0.0
+        self.mx = self.my = 0.0
+        self.ax = self.ay = 0.0
+        self.a = 0.0
+        self.want_hook = False
+        self.dragged_by = None
+        self.buffs: dict = {}  # name -> seconds left (double = until used)
+        self.ai = {"t": 0.0, "goal": None}
+
+    @property
+    def r(self):
+        return BASE_R + 3 * self.level
+
+    @property
+    def speed(self):
+        s = BASE_SPEED - 12 * self.level
+        return s * (1.5 if self.buffs.get("speed") else 1.0)
+
+    @property
+    def hook_range(self):
+        return HOOK_RANGE + 35 * self.level
+
+    @property
+    def hook_r(self):
+        return HOOK_R * (2 if self.buffs.get("big") else 1)
+
+
+class Game(BaseGame):
+    MAX_BOTS = 9
+
+    def __init__(self, settings, rng=None):
+        super().__init__(settings, rng)
+        self.limit = int(self.settings.get("kill_limit", 15) or 15)
+        self.bounce = bool(self.settings.get("bounce", True))
+        self.chonks: dict = {}
+        self.hooks: list = []
+        self.score = [0, 0]
+        self.snack = None
+        self.snack_timer = 10.0
+        self.hid = 0
+
+    def add_player(self, pid, name):
+        if pid in self.chonks:
+            return True
+        if len(self.chonks) >= 10:
+            return False
+        sizes = [sum(1 for c in self.chonks.values() if c.team == t) for t in (0, 1)]
+        team = 0 if sizes[0] <= sizes[1] else 1
+        c = Chonk(pid, name, team, len(self.chonks))
+        self.chonks[pid] = c
+        self.names[pid] = name
+        self._spawn(c)
+        return True
+
+    def command(self, pid, msg):
+        c = self.chonks.get(pid)
+        if not c:
+            return
+        c.mx, c.my = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
+        c.ax, c.ay = num(msg.get("ax"), c.x, -500, W + 500), num(msg.get("ay"), c.y, -500, H + 500)
+        if msg.get("act") == "hook":
+            c.want_hook = True
+
+    # ---------------------------------------------------------------- movement
+    def _home(self, c):
+        return (60, RIVER_L - 60) if c.team == 0 else (RIVER_R + 60, W - 60)
+
+    def _spawn(self, c):
+        lo, hi = self._home(c)
+        for _ in range(20):
+            x, y = self.rng.uniform(lo, hi), self.rng.uniform(80, H - 80)
+            if not any(point_in_rect(x, y, rc, c.r + 4) for rc in ROCKS):
+                break
+        c.x, c.y = x, y
+        c.hp, c.alive, c.shield, c.dragged_by = HP, True, SHIELD, None
+
+    def _walk(self, c, nx, ny):
+        r = c.r
+        nx, ny = clamp(nx, r, W - r), clamp(ny, r, H - r)
+        # the river: you may never walk deeper into the enemy bank, but you can always walk home
+        if c.team == 0 and nx > RIVER_L - r and nx > c.x:
+            nx = max(c.x, RIVER_L - r) if c.x <= RIVER_L - r else c.x
+        if c.team == 1 and nx < RIVER_R + r and nx < c.x:
+            nx = min(c.x, RIVER_R + r) if c.x >= RIVER_R + r else c.x
+        for rc in ROCKS:
+            nx, ny, _ = circle_rect_push(nx, ny, r, rc)
+        c.x, c.y = nx, ny
+
+    # ---------------------------------------------------------------- simulation
+    def step(self, dt):
+        if self.result:
+            return
+        self.t += dt
+        for pid in self.bots:
+            self._bot(self.chonks[pid], dt)
+        for c in self.chonks.values():
+            c.cd = max(0.0, c.cd - dt)
+            c.shield = max(0.0, c.shield - dt)
+            for k in list(c.buffs):
+                if k != "double":
+                    c.buffs[k] -= dt
+                    if c.buffs[k] <= 0:
+                        del c.buffs[k]
+            if not c.alive:
+                c.respawn -= dt
+                if c.respawn <= 0:
+                    self._spawn(c)
+                    self.emit("spawn", x=c.x, y=c.y)
+                c.want_hook = False
+                continue
+            if c.dragged_by is None:
+                m = math.hypot(c.mx, c.my)
+                if m > 0:
+                    self._walk(c, c.x + c.mx / m * c.speed * dt, c.y + c.my / m * c.speed * dt)
+            c.a = math.atan2(c.ay - c.y, c.ax - c.x)
+            if c.want_hook and c.cd <= 0 and c.dragged_by is None and not any(h["o"] == c.pid for h in self.hooks):
+                self._throw(c)
+            c.want_hook = False
+        self._hooks(dt)
+        self._snack(dt)
+        for t in (0, 1):
+            if self.score[t] >= self.limit:
+                self.result = f"{'Left' if t == 0 else 'Right'} bank won {self.score[t]}-{self.score[1 - t]}"
+
+    def _throw(self, c):
+        c.cd = HOOK_CD
+        self.hid += 1
+        a = c.a
+        self.hooks.append({"id": self.hid, "o": c.pid, "x": c.x + math.cos(a) * c.r, "y": c.y + math.sin(a) * c.r,
+                           "vx": math.cos(a), "vy": math.sin(a), "out": 0.0, "range": c.hook_range,
+                           "r": c.hook_r, "back": False, "cargo": None, "bounced": False,
+                           "dbl": bool(c.buffs.pop("double", None))})
+        self.emit("throw", x=c.x, y=c.y)
+
+    def _hooks(self, dt):
+        keep = []
+        for h in self.hooks:
+            o = self.chonks.get(h["o"])
+            if o is None or not o.alive:
+                self._release(h)
+                continue
+            if h["back"]:
+                d = dist(h["x"], h["y"], o.x, o.y)
+                stepd = HOOK_SPEED * dt
+                if d <= stepd + o.r:
+                    self._land(h, o)
+                    continue
+                h["x"] += (o.x - h["x"]) / d * stepd
+                h["y"] += (o.y - h["y"]) / d * stepd
+                cargo = h["cargo"]
+                if isinstance(cargo, str) and cargo in self.chonks:
+                    v = self.chonks[cargo]
+                    v.x, v.y = h["x"], h["y"]
+                elif isinstance(cargo, dict):
+                    cargo["x"], cargo["y"] = h["x"], h["y"]
+                keep.append(h)
+                continue
+            # flying out
+            stepd = HOOK_SPEED * dt
+            x1, y1 = h["x"], h["y"]
+            x2, y2 = x1 + h["vx"] * stepd, y1 + h["vy"] * stepd
+            h["out"] += stepd
+            hit, best, close = None, 2.0, 99.0
+            for c in self.chonks.values():
+                if c is o or not c.alive or c.dragged_by is not None:
+                    continue
+                t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
+                if t is not None and t < best:
+                    best, hit = t, c
+                    px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+                    # how close the line passes to the center = bullseye check
+                    ux, uy = h["vx"], h["vy"]
+                    close = abs((c.x - px) * uy - (c.y - py) * ux)
+            if self.snack and hit is None:
+                t = seg_circle_hit(x1, y1, x2, y2, self.snack["x"], self.snack["y"], 18 + h["r"])
+                if t is not None:
+                    h["cargo"], h["back"] = self.snack, True
+                    self.snack = None
+                    h["x"], h["y"] = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+                    self.emit("snag", x=h["x"], y=h["y"])
+                    keep.append(h)
+                    continue
+            # hook vs hook
+            clash = None
+            for g in self.hooks:
+                if g is h or g["back"] or self.chonks.get(g["o"]) is None:
+                    continue
+                if self.chonks[g["o"]].team != o.team and dist(x2, y2, g["x"], g["y"]) < h["r"] + g["r"]:
+                    clash = g
+                    break
+            if clash:
+                h["back"] = clash["back"] = True
+                self.emit("clang", x=x2, y=y2)
+                h["x"], h["y"] = x2, y2
+                keep.append(h)
+                continue
+            if hit is not None:
+                h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
+                h["back"], h["cargo"] = True, hit.pid
+                hit.dragged_by = o.pid
+                if hit.team != o.team:
+                    if hit.shield > 0:
+                        hit.dragged_by, h["cargo"] = None, None
+                        self.emit("block", x=hit.x, y=hit.y)
+                    elif close <= BULLSEYE + 2 * o.level:
+                        self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
+                        self._damage(o, hit, 999)
+                    else:
+                        self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1))
+                        self.emit("hit", x=hit.x, y=hit.y)
+                else:
+                    self.emit("save", x=hit.x, y=hit.y)
+                keep.append(h)
+                continue
+            # walls and range
+            if any(point_in_rect(x2, y2, rc) for rc in ROCKS) or h["out"] >= h["range"]:
+                h["back"] = True
+                self.emit("thunk", x=x2, y=y2)
+            elif not (0 <= y2 <= H):
+                if self.bounce and not h["bounced"]:
+                    h["vy"], h["bounced"] = -h["vy"], True
+                    y2 = clamp(y2, 0, H)
+                    self.emit("boing", x=x2, y=y2)
+                else:
+                    h["back"] = True
+            elif not (0 <= x2 <= W):
+                h["back"] = True
+            h["x"], h["y"] = x2, y2
+            keep.append(h)
+        self.hooks = keep
+
+    def _release(self, h):
+        cargo = h["cargo"]
+        if isinstance(cargo, str) and cargo in self.chonks:
+            self.chonks[cargo].dragged_by = None
+
+    def _land(self, h, o):
+        cargo = h["cargo"]
+        if isinstance(cargo, dict):
+            self._buff(o, cargo["kind"])
+        elif isinstance(cargo, str) and cargo in self.chonks:
+            v = self.chonks[cargo]
+            v.dragged_by = None
+            # drop them right in front of the thrower
+            a = math.atan2(v.y - o.y, v.x - o.x) if (v.x, v.y) != (o.x, o.y) else 0.0
+            v.x, v.y = o.x + math.cos(a) * (o.r + v.r + 2), o.y + math.sin(a) * (o.r + v.r + 2)
+            v.x, v.y = clamp(v.x, v.r, W - v.r), clamp(v.y, v.r, H - v.r)
+            if v.alive and v.team != o.team:
+                self.emit("chomp", x=v.x, y=v.y)
+                self._damage(o, v, CHOMP_DMG)
+
+    def _damage(self, att, v, dmg):
+        if not v.alive:
+            return
+        v.hp -= dmg
+        if v.hp <= 0:
+            v.alive, v.respawn, v.hp = False, RESPAWN, 0
+            v.deaths += 1
+            v.level = max(0, v.level - 1)
+            v.buffs.clear()
+            for h in self.hooks:  # a dead chonk's hook falls; a hook carrying them lets go
+                if h["cargo"] == v.pid:
+                    h["cargo"] = None
+            v.dragged_by = None
+            att.kills += 1
+            att.level = min(MAX_CHONK, att.level + 1)
+            self.score[att.team] += 1
+            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid)
+
+    def _buff(self, c, kind):
+        if kind == "heal":
+            c.hp = HP
+        elif kind == "double":
+            c.buffs["double"] = 1
+        else:
+            c.buffs[kind] = 8.0
+        self.emit("snack", x=c.x, y=c.y, kind=kind, who=c.name)
+
+    def _snack(self, dt):
+        if self.snack is None:
+            self.snack_timer -= dt
+            if self.snack_timer <= 0:
+                self.snack_timer = 14.0
+                self.snack = {"x": MID, "y": self.rng.uniform(100, H - 100), "kind": self.rng.choice(SNACKS),
+                              "dir": self.rng.choice((-1, 1))}
+        else:
+            s = self.snack
+            s["y"] += s["dir"] * 60 * dt
+            if s["y"] < 60 or s["y"] > H - 60:
+                s["dir"] *= -1
+
+    # ---------------------------------------------------------------- bots
+    def _bot(self, c, dt):
+        if not c.alive:
+            return
+        ai = c.ai
+        ai["t"] -= dt
+        lo, hi = self._home(c)
+        if ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30:
+            # hang around near the river, where the hooking happens
+            near = (RIVER_L - 220, RIVER_L - 60) if c.team == 0 else (RIVER_R + 60, RIVER_R + 220)
+            ai["goal"] = (self.rng.uniform(*near), self.rng.uniform(80, H - 80))
+            ai["t"] = self.rng.uniform(1.0, 2.5)
+        if not (lo - 80 <= c.x <= hi + 80):  # stranded on the wrong bank: go home
+            ai["goal"] = ((lo + hi) / 2, c.y)
+        gx, gy = ai["goal"]
+        m = dist(c.x, c.y, gx, gy) or 1
+        c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
+        # dodge a hook coming at me
+        for h in self.hooks:
+            o = self.chonks.get(h["o"])
+            if o and o.team != c.team and not h["back"] and dist(h["x"], h["y"], c.x, c.y) < 260:
+                c.mx, c.my = -h["vy"], h["vx"]
+                break
+        enemies = [e for e in self.chonks.values() if e.team != c.team and e.alive and e.dragged_by is None]
+        if self.snack and self.rng.random() < 0.3 and dist(c.x, c.y, self.snack["x"], self.snack["y"]) < c.hook_range:
+            c.ax, c.ay = self.snack["x"], self.snack["y"] + self.snack["dir"] * 40
+            if c.cd <= 0 and self.rng.random() < 0.05:
+                c.want_hook = True
+            return
+        if not enemies:
+            return
+        e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y))
+        d = dist(c.x, c.y, e.x, e.y)
+        lead = d / HOOK_SPEED
+        m2 = math.hypot(e.mx, e.my) or 1
+        wob = self.rng.uniform(-45, 45)
+        c.ax = e.x + e.mx / m2 * e.speed * lead * 0.8 + wob
+        c.ay = e.y + e.my / m2 * e.speed * lead * 0.8 + wob
+        if d < c.hook_range + 40 and c.cd <= 0 and self.rng.random() < 0.06:
+            c.want_hook = True
+
+    # ---------------------------------------------------------------- view
+    def view(self, pid):
+        me = self.chonks.get(pid)
+        out = {
+            "w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "score": self.score, "limit": self.limit,
+            "chonks": [{"id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),
+                        "a": round(c.a, 2), "r": c.r, "hp": c.hp, "lv": c.level, "sh": c.shield > 0,
+                        "dr": c.dragged_by is not None, "bf": sorted(c.buffs)}
+                       for c in self.chonks.values() if c.alive],
+            "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks],
+            "snack": self.snack and {"x": r1(self.snack["x"]), "y": r1(self.snack["y"]), "k": self.snack["kind"]},
+            "board": [{"id": c.pid, "n": c.name, "tm": c.team, "k": c.kills, "d": c.deaths, "lv": c.level,
+                       "c": c.color} for c in self.chonks.values()],
+        }
+        if me:
+            out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "respawn": round(max(0, me.respawn), 1),
+                         "cd": round(me.cd, 1), "range": me.hook_range, "x": r1(me.x), "y": r1(me.y)}
+        return out

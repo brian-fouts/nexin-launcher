@@ -4,6 +4,7 @@
 # Usage: scripts/build-push.sh [--no-push] [service...]
 #   services: matchmaker-backend matchmaker-frontend game-backend game-frontend (default: these four)
 #             also discord-bot tower-defense-backend tower-defense-frontend holdem-backend holdem-frontend
+#             arcade-backend arcade-frontend
 #   NEXIN_AWS_PROFILE (not AWS_PROFILE, so your shell default never leaks in): a profile that can push to loadstone-gaming/* and nexin/* (IAM user nexin-terraform, managed policy
 #                nexin-pipeline). Default: nexin-terraform.
 #   DRY_RUN=1: print the commands instead of running them.
@@ -16,13 +17,13 @@ REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
 REGION="${AWS_REGION:-us-east-1}"
 PLATFORM=linux/arm64
 DEFAULT_SERVICES=(matchmaker-backend matchmaker-frontend game-backend game-frontend)
-SDK_SERVICES=" game-backend tower-defense-backend holdem-backend "  # images that COPY --from=sdk (sdk/python)
+SDK_SERVICES=" game-backend tower-defense-backend holdem-backend arcade-backend "  # images that COPY --from=sdk (sdk/python)
 
 uses_sdk() { [[ "$SDK_SERVICES" == *" $1 "* ]]; }
 
 repo_for() {
   case "$1" in
-    matchmaker-backend | matchmaker-frontend | discord-bot | tower-defense-backend | tower-defense-frontend | holdem-backend | holdem-frontend) echo "loadstone-gaming/$1" ;;
+    matchmaker-backend | matchmaker-frontend | discord-bot | tower-defense-backend | tower-defense-frontend | holdem-backend | holdem-frontend | arcade-backend | arcade-frontend) echo "loadstone-gaming/$1" ;;
     game-backend) echo "loadstone-gaming/checkers-backend" ;;
     game-frontend) echo "loadstone-gaming/checkers-frontend" ;;
     *) echo "unknown service: $1" >&2; return 1 ;;

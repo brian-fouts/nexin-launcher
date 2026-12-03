@@ -1,0 +1,207 @@
+import "./style.css";
+import { isMuted, play, setMuted, unlock } from "./audio";
+import { GAMES, infoFor, type GameInfo } from "./info";
+import { parseLaunch, wsUrl, color } from "./util";
+import type { GameClient, GameFactory } from "./games/types";
+import { lobbyModel, launcherUrl } from "./lobby";
+import bounty from "./games/bounty";
+import chonk from "./games/chonk";
+import castle from "./games/castle";
+import bling from "./games/bling";
+import escape from "./games/escape";
+
+const FACTORIES: Record<string, GameFactory> = {
+  "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
+  "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape,
+};
+
+const app = document.getElementById("app")!;
+const launch = parseLaunch(location.pathname, location.search);
+const info = infoFor(launch.slug);
+const LAUNCHER = launcherUrl(location.host);
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, any> = {}, ...kids: (Node | string)[]) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) (e as any)[k] = v;
+    else e.setAttribute(k, String(v));
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+function topBar(title: string, accent: string) {
+  document.documentElement.style.setProperty("--accent", accent);
+  const mute = el("button", { title: "Sound on/off" }, isMuted() ? "🔇" : "🔊");
+  mute.onclick = () => { setMuted(!isMuted()); mute.textContent = isMuted() ? "🔇" : "🔊"; unlock(); };
+  const status = el("span", { class: "status" });
+  const bar = el("div", { class: "top" },
+    el("div", { class: "brand" }, "Nexin ", el("span", {}, "Arcade")),
+    el("div", {}, title), status, el("div", { class: "spacer" }), mute,
+    el("a", { href: LAUNCHER }, "← Launcher"));
+  return { bar, status };
+}
+
+// ------------------------------------------------------------------------------- no ticket: a landing page
+function landing() {
+  document.title = "Nexin Arcade";
+  const { bar } = topBar("", "#e8b04a");
+  const grid = el("div", { class: "grid" });
+  for (const g of GAMES) grid.append(gameCard(g));
+  app.append(bar, el("div", { class: "landing" },
+    el("p", { style: "text-align:center;color:#9aa0b8" }, "Start or join a game from the ",
+      el("a", { href: LAUNCHER, style: "color:#e8b04a" }, "launcher"), ": it sends you here with your seat."),
+    grid));
+}
+
+function gameCard(g: GameInfo) {
+  return el("div", { class: "gcard", style: `border-top-color:${g.accent}` },
+    el("h3", {}, g.name), el("p", {}, g.tagline), el("p", { style: "color:#9aa0b8" }, "Why it's fun: " + g.fun));
+}
+
+// ------------------------------------------------------------------------------- the game page
+function playPage(gi: GameInfo) {
+  document.title = `${gi.name} · Nexin Arcade`;
+  const { bar, status } = topBar(gi.name, gi.accent);
+  const canvas = el("canvas");
+  const hud = el("div", { class: "hud" });
+  const overlay = el("div", { class: "overlay" });
+  const toasts = el("div", { class: "toasts" });
+  const stage = el("div", { class: "stage" }, canvas, hud, toasts, overlay);
+  app.append(bar, stage);
+  const g2 = canvas.getContext("2d")!;
+
+  let me = { id: "", name: "", role: "player" };
+  let client: GameClient | null = null;
+  let lastLobby: any = null;
+  let phase = "connecting";
+  let fatal = false;
+
+  const toast = (text: string, c?: string) => {
+    const t = el("div", { class: "toast" }, text);
+    if (c) t.style.color = c;
+    toasts.append(t);
+    while (toasts.children.length > 4) toasts.firstChild!.remove();
+    setTimeout(() => t.remove(), 3300);
+  };
+
+  const ws = new WebSocket(wsUrl(location, launch));
+  const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
+  setInterval(() => sendRaw({ type: "ping" }), 20000);
+  document.addEventListener("pointerdown", unlock);
+  document.addEventListener("keydown", unlock);
+
+  ws.onopen = () => { status.textContent = "connected"; };
+  ws.onclose = () => {
+    status.textContent = "disconnected";
+    if (!fatal && phase !== "ended") showMessage("Connection lost", "Rejoin from the launcher (your seat is kept: use Resume).");
+  };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.type === "hello") {
+      me = m.you;
+      status.textContent = me.role === "watcher" ? `watching as ${me.name}` : `playing as ${me.name}`;
+    } else if (m.type === "error") {
+      if (m.fatal) { fatal = true; showMessage("Can't join", m.message); }
+      else toast(m.message, "#ff8080");
+    } else if (m.type === "redirect") {
+      location.href = m.url;
+    } else if (m.type === "state") {
+      onState(m);
+    }
+  };
+
+  function onState(m: any) {
+    const now = performance.now();
+    const prevPhase = phase;
+    phase = m.phase;
+    lastLobby = m.lobby;
+    if (m.phase === "lobby") {
+      renderLobby(m.lobby);
+      return;
+    }
+    if (!client && m.g) {
+      client = FACTORIES[gi.slug]({ canvas, g2, hud, send: (x) => sendRaw({ type: "input", ...x }), meId: me.id,
+        role: me.role, toast });
+      if (prevPhase === "lobby") play("gong", { vol: 0.5 });
+    }
+    if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
+    if (m.phase === "ended") renderEnd(m.lobby);
+    else overlay.classList.add("hidden");
+  }
+
+  function showMessage(title: string, text: string) {
+    overlay.classList.remove("hidden");
+    overlay.replaceChildren(el("div", { class: "card" }, el("h1", {}, title), el("p", {}, text),
+      el("div", { class: "row" }, el("a", { class: "btn", href: LAUNCHER, style: "text-decoration:none" }, "Back to the launcher"))));
+  }
+
+  function renderLobby(lobby: any) {
+    const model = lobbyModel(lobby, me.id, me.role);
+    overlay.classList.remove("hidden");
+    const players = el("div", { class: "players" });
+    for (const p of model.players) {
+      players.append(el("span", { class: "chip" + (p.connected ? "" : " off") },
+        el("span", { style: `color:${color(p.index)}` }, "●"), p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")));
+    }
+    for (let i = 0; i < model.bots; i++) players.append(el("span", { class: "chip" }, "🤖 bot"));
+    const row = el("div", { class: "row" });
+    if (model.canEditBots) {
+      const minus = el("button", {}, "−"), plus = el("button", {}, "+");
+      minus.onclick = () => sendRaw({ type: "bots", n: model.bots - 1 });
+      plus.onclick = () => sendRaw({ type: "bots", n: model.bots + 1 });
+      row.append(el("span", { class: "stepper" }, "Bots ", minus, el("b", {}, String(model.bots)), plus));
+    }
+    if (model.isHost) {
+      const start = el("button", { class: "btn" }, "Start game");
+      start.onclick = () => sendRaw({ type: "start" });
+      row.append(start);
+    } else {
+      row.append(el("span", { style: "color:#9aa0b8" }, me.role === "watcher" ? "You're watching. The host starts the game." : "Waiting for the host to start…"));
+    }
+    overlay.replaceChildren(el("div", { class: "card" },
+      el("h1", {}, gi.name), el("p", {}, gi.tagline),
+      el("h2", {}, "Players"), players,
+      model.watchers.length ? el("p", { style: "color:#9aa0b8" }, "Watching: " + model.watchers.join(", ")) : "",
+      row,
+      el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
+      el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun),
+      el("p", { style: "color:#9aa0b8;font-size:13px" }, "Friends join this game from the launcher. Players can also drop in after the start (most games).")));
+  }
+
+  function renderEnd(lobby: any) {
+    overlay.classList.remove("hidden");
+    const r = lobby.rematch;
+    const row = el("div", { class: "row" });
+    if (me.role === "player") {
+      const accepted = r && r.names.includes(me.name);
+      const b = el("button", { class: "btn" }, r ? (accepted ? "Waiting for others…" : `Join rematch (${r.from})`) : "Rematch");
+      (b as HTMLButtonElement).disabled = !!accepted;
+      b.onclick = () => sendRaw({ type: "rematch" });
+      row.append(b);
+    }
+    row.append(el("a", { class: "btn ghost", href: LAUNCHER, style: "text-decoration:none" }, "Back to the launcher"));
+    const watch = el("button", { class: "btn ghost" }, "Look at the board");
+    watch.onclick = () => overlay.classList.add("hidden");
+    row.append(watch);
+    overlay.replaceChildren(el("div", { class: "card" },
+      el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, lobby.result || ""),
+      r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
+  }
+
+  function frame(now: number) {
+    if (client) client.frame(now);
+    else {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      canvas.width = w; canvas.height = h;
+      g2.fillStyle = "#12141c"; g2.fillRect(0, 0, w, h);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  void lastLobby;
+}
+
+if (info && launch.ticket) playPage(info);
+else landing();

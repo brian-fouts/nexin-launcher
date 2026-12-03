@@ -1,0 +1,26 @@
+# Castle Squabble
+
+Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/castle.py`,
+`arcade-frontend/src/games/castle.ts`.
+
+## What makes it fun
+
+- **You're the general, not the soldier.** You never micro units: you pick buildings and they spawn armies that
+  march and fight on their own. That leaves your head free to read the battle.
+- **Counter-building.** A visible rock-paper-scissors table (magic shreds heavy armor, arrows shred light units,
+  normal attacks beat medium armor, siege eats buildings). Seeing the enemy mass knights and answering with
+  barracks and raiders is the core loop.
+- **Economy vs army.** Every building raises your income; banks raise it a lot but fight nobody. Greed early,
+  survive the push, out-scale late.
+- **The clutch button.** One Rescue Strike per game, near your castle only. Firing it as their big push hits your
+  gate swings games, and wasting it hurts.
+- **Watching the clash.** Two blobs of little units meeting in the middle is satisfying even when you're losing.
+
+## Rules (v1 defaults)
+
+- 1-8 humans + bots, West vs East, auto-balanced; teammates share a build grid (5x12 behind each castle).
+- Starting gold 300 (setting); income every 10 s = 20 + each building's income.
+- Buildings: Barracks (Footman), Archery Range (Archer), Raider Kennel (Raider), Stable (Knight), Mage Tower (Wizard,
+  splash), Siege Workshop (Catapult, splash, prefers buildings), Arrow Tower, Healing Shrine, Bank. Sell for half.
+- Kill bounty goes to the owner of the killing unit's building; destroying a building pays a quarter of its cost.
+- Castles have 4000 HP and a defensive gun. Win: destroy the enemy castle; after 25 minutes, more castle HP wins.

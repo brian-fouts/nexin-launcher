@@ -1,0 +1,25 @@
+# Bounty Hunters
+
+Stealth arena deathmatch (genre: WC3 "Assassins"). Code: `arcade-backend/arcade/games/bounty.py`,
+`arcade-frontend/src/games/bounty.ts`.
+
+## What makes it fun
+
+- **Mind games in every fight.** Cloak, decoy and dash mean you never fully trust what you see: is that a hunter or
+  a decoy walking off on its own? Did the cloaked one go left or right?
+- **Backstabs reward patience.** A dagger in the back deals double: sneaking up while cloaked and landing a backstab
+  feels great, and getting backstabbed makes you check your six.
+- **The bounty crown stops runaway leaders.** A 3-kill streak puts a crown on you (visible to everyone); whoever
+  claims it scores 3 instead of 1. The best player becomes everyone's target, so comebacks are always possible.
+- **Short respawns, fast rounds.** 3 s respawn with a spawn shield, first to 15: you're always back in the action.
+
+## Rules (v1 defaults)
+
+- 1-8 humans + bots (host sets bots in the lobby; default 3). Free-for-all. Drop-in allowed.
+- WASD move (240 u/s), mouse aim, click = dagger (35 damage, 0.45 s cooldown, range ~450, travel time).
+- Space = dash 170 u (4 s), Q = cloak 4 s (11 s; invisible to enemies further than 120 u, +15% speed, attacking
+  breaks it), E = decoy (8 s; a copy of you walks off in your move direction for 3.5 s; you cloak for 1.5 s).
+- 100 HP; backstab (dagger travelling within 60° of the victim's facing) = double damage.
+- Health orbs (+45) appear at 5 spots. Map 1600x1000 with pillars and walls that block daggers.
+- Win: first to the point limit (setting, default 15) or most points after 10 minutes.
+- Anti-cheat: cloaked enemies out of reveal range are not sent to your browser at all.

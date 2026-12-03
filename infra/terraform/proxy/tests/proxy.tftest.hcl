@@ -215,6 +215,19 @@ run "holdem_has_its_own_ecr_repos_with_the_shared_lifecycle_policy" {
   }
 }
 
+run "arcade_has_its_host_and_ecr_repos" {
+  command = plan
+  assert {
+    condition     = contains(aws_cloudfront_distribution.main.aliases, "arcade.loki-console.com") && aws_route53_record.arcade.type == "CNAME"
+    error_message = "arcade.loki-console.com must be a CNAME + alias of the apps distribution"
+  }
+  assert {
+    condition = alltrue([for k in ["arcade-backend", "arcade-frontend"] :
+    aws_ecr_repository.arcade[k].name == "loadstone-gaming/${k}" && aws_ecr_repository.arcade[k].image_tag_mutability == "MUTABLE"])
+    error_message = "Arcade repos must be loadstone-gaming/arcade-{backend,frontend} and mutable (the stable tag moves)"
+  }
+}
+
 run "ecr_pull_user_can_pull_nexin_repos_too" {
   command = plan
   assert {

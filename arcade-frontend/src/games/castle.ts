@@ -1,0 +1,242 @@
+import { play } from "../audio";
+import { blendRows, color, fit, fmtTime, Snapshots, toWorld, type Fit } from "../util";
+import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
+
+const TEAM = ["#e63946", "#3a86ff"];
+const TEAM_NAME = ["West", "East"];
+const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "tower", "shrine", "bank"];
+const ICON: Record<string, string> = { barracks: "⚔", range: "🏹", kennel: "🐺", stable: "🐎", mage: "✨", workshop: "🪨",
+  tower: "🗼", shrine: "✚", bank: "💰" };
+const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff" };
+const STRONG: Record<string, string> = { normal: "medium armor (knights)", pierce: "light armor (archers, wizards, raiders)",
+  magic: "heavy armor (footmen)", siege: "buildings and castles" };
+
+export default function castle(c: GameCtx): GameClient {
+  const snaps = new Snapshots<any>(130);
+  let f: Fit | null = null;
+  let stat: any = null;
+  let sel: string | null = null;
+  let striking = false;
+  const fx: Fx[] = [];
+  const mouse = { x: -1, y: -1, shift: false };
+  const panel = document.createElement("div");
+  panel.className = "panel shop";
+  panel.style.cssText = "left:10px;top:60px;width:230px";
+  c.hud.append(panel);
+  const buttons = new Map<string, HTMLButtonElement>();
+  let strikeBtn: HTMLButtonElement | null = null;
+
+  function buildPanel() {
+    if (!stat || buttons.size || c.role !== "player") return;
+    ORDER.forEach((k, i) => {
+      const b = stat.buildings[k];
+      const u = b.unit ? stat.units[b.unit] : null;
+      const btn = document.createElement("button");
+      const desc = u ? `${b.unit} every ${b.every}s · strong vs ${STRONG[u.atk]}`
+        : k === "tower" ? "shoots nearby enemies" : k === "shrine" ? "heals nearby friends" : `+${b.income} income`;
+      btn.innerHTML = `<span><span class="k">${i + 1}</span>${ICON[k]} ${b.label}<small>${desc}</small></span><span class="c">${b.cost}g</span>`;
+      btn.onclick = () => { sel = sel === k ? null : k; striking = false; refresh(); };
+      panel.append(btn);
+      buttons.set(k, btn);
+    });
+    strikeBtn = document.createElement("button");
+    strikeBtn.innerHTML = `<span><span class="k">R</span>☄ Rescue Strike<small>once per game · near your castle</small></span>`;
+    strikeBtn.onclick = () => { striking = !striking; sel = null; refresh(); };
+    panel.append(strikeBtn);
+  }
+
+  function refresh() {
+    const g = snaps.latest();
+    const gold = g?.me?.gold ?? 0;
+    for (const [k, btn] of buttons) {
+      btn.classList.toggle("sel", sel === k);
+      btn.disabled = gold < stat.buildings[k].cost;
+    }
+    if (strikeBtn) {
+      strikeBtn.classList.toggle("sel", striking);
+      strikeBtn.disabled = !g?.me?.strike;
+    }
+  }
+
+  const kd = (e: KeyboardEvent) => {
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= ORDER.length) { sel = sel === ORDER[n - 1] ? null : ORDER[n - 1]; striking = false; refresh(); }
+    if (e.key.toLowerCase() === "r") { striking = !striking; sel = null; refresh(); }
+    if (e.key === "Escape") { sel = null; striking = false; refresh(); }
+  };
+  const mm = (e: PointerEvent) => {
+    const r = c.canvas.getBoundingClientRect();
+    mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.shift = e.shiftKey;
+  };
+  const cellAt = (g: any, wx: number, wy: number) => {
+    const tm = g.me.tm;
+    const cx = Math.floor((wx - g.zx[tm]) / g.cell), cy = Math.floor((wy - g.zy) / g.cell);
+    return cx >= 0 && cx < g.cols && cy >= 0 && cy < g.rows ? [cx, cy] : null;
+  };
+  const md = (e: PointerEvent) => {
+    mm(e);
+    const g = snaps.latest();
+    if (!g?.me || !f) return;
+    if (e.button === 2) { sel = null; striking = false; refresh(); return; }
+    const p = toWorld(f, mouse.x, mouse.y);
+    if (striking) {
+      c.send({ act: "strike", x: Math.round(p.x), y: Math.round(p.y) });
+      striking = false; refresh(); return;
+    }
+    const cell = cellAt(g, p.x, p.y);
+    if (!cell) return;
+    if (e.shiftKey) {
+      const b = g.b.find((b: any) => b[7] && Math.abs(b[4] - p.x) < g.cell / 2 && Math.abs(b[5] - p.y) < g.cell / 2);
+      if (b) c.send({ act: "sell", id: b[0] });
+      return;
+    }
+    if (sel) c.send({ act: "build", kind: sel, cx: cell[0], cy: cell[1] });
+  };
+  const cm = (e: Event) => e.preventDefault();
+  if (c.role === "player") {
+    window.addEventListener("keydown", kd);
+    c.canvas.addEventListener("pointerdown", md);
+  }
+  c.canvas.addEventListener("pointermove", mm);
+  c.canvas.addEventListener("contextmenu", cm);
+
+  return {
+    state(g, events, s, now) {
+      if (s) { stat = s; buildPanel(); }
+      snaps.push(g, now);
+      if (g.me) panel.style.cssText = g.me.tm === 0 ? "left:10px;top:60px;width:240px" : "right:10px;top:60px;width:240px";
+      else panel.style.display = "none";
+      refresh();
+      for (const e of events) {
+        if (e.k === "shot") {
+          fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
+          if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
+          else if (e.a === "magic") play("zap1|zap2", { vol: 0.12, gap: 0.15 });
+        } else if (e.k === "swing") play("ratchet", { vol: 0.05, gap: 0.25 });
+        else if (e.k === "die") { fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
+        else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
+        else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
+        else if (e.k === "strike") { play("boom1|boom2", { vol: 0.9 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 1.2, t0: now, life: 700, color: "#ff922b" }); }
+        else if (e.k === "rubble") { play("boom3", { vol: 0.5 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#adb5bd" }); }
+        else if (e.k === "castle_hit") play("lowboom1|lowboom2", { vol: 0.12, gap: 0.6 });
+        else if (e.k === "castle_fall") play("boom3", { vol: 1 });
+      }
+    },
+    frame(now) {
+      const [w, h] = sizeCanvas(c.canvas, c.g2);
+      const g2 = c.g2;
+      g2.fillStyle = "#11161b"; g2.fillRect(0, 0, w, h);
+      const pair = snaps.pair(now);
+      if (!pair) return;
+      const [a, b, t] = pair;
+      const g = b;
+      const side = g.me ? 260 : 0;
+      f = fit(w - side, h - 70, g.w, g.h);
+      f.oy += 60;
+      if (g.me?.tm === 0) f.ox += side;
+      g2.save();
+      g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
+      g2.fillStyle = "#4f772d"; g2.fillRect(0, 0, g.w, g.h);
+      g2.fillStyle = "#a98467"; g2.fillRect(g.cx[0], g.cyy - 110, g.cx[1] - g.cx[0], 220);
+      g2.fillStyle = "rgba(0,0,0,.08)";
+      for (let x = g.cx[0]; x < g.cx[1]; x += 40) g2.fillRect(x, g.cyy - 110 + ((x / 40) % 2) * 6, 20, 3);
+      // build zones
+      for (const tm of [0, 1]) {
+        const mine = g.me?.tm === tm;
+        g2.fillStyle = mine ? "rgba(255,255,255,.10)" : "rgba(0,0,0,.12)";
+        g2.fillRect(g.zx[tm], g.zy, g.cols * g.cell, g.rows * g.cell);
+        if (mine) {
+          g2.strokeStyle = "rgba(255,255,255,.12)"; g2.lineWidth = 1;
+          for (let i = 0; i <= g.cols; i++) { g2.beginPath(); g2.moveTo(g.zx[tm] + i * g.cell, g.zy); g2.lineTo(g.zx[tm] + i * g.cell, g.zy + g.rows * g.cell); g2.stroke(); }
+          for (let j = 0; j <= g.rows; j++) { g2.beginPath(); g2.moveTo(g.zx[tm], g.zy + j * g.cell); g2.lineTo(g.zx[tm] + g.cols * g.cell, g.zy + j * g.cell); g2.stroke(); }
+        }
+      }
+      // castles
+      for (const tm of [0, 1]) {
+        const x = g.cx[tm], y = g.cyy, r = g.cr;
+        g2.fillStyle = "rgba(0,0,0,.3)"; g2.fillRect(x - r + 8, y - r + 10, r * 2, r * 2);
+        g2.fillStyle = "#8d99ae"; g2.fillRect(x - r, y - r, r * 2, r * 2);
+        g2.fillStyle = "#6c7689";
+        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g2.fillRect(x + dx * r - 16, y + dy * r - 16, 32, 32);
+        g2.fillStyle = TEAM[tm]; g2.fillRect(x - 6, y - r - 40, 4, 40); g2.fillRect(x - 2, y - r - 40, 26, 16);
+        bar(g2, x, y + r + 14, 120, 8, g.castle[tm] / g.cmax, TEAM[tm]);
+      }
+      if (g.me && striking) {
+        g2.strokeStyle = "rgba(255,146,43,.7)"; g2.setLineDash([10, 8]); g2.lineWidth = 3;
+        g2.beginPath(); g2.arc(g.cx[g.me.tm], g.cyy, g.me.reach, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]);
+      }
+      for (const bd of g.b) {
+        const [, kind, tm, col, x, y, hp, mine] = bd;
+        const s = g.cell - 8;
+        g2.fillStyle = "rgba(0,0,0,.3)"; g2.fillRect(x - s / 2 + 4, y - s / 2 + 5, s, s);
+        g2.fillStyle = "#ddd3c4"; g2.fillRect(x - s / 2, y - s / 2, s, s);
+        g2.strokeStyle = TEAM[tm]; g2.lineWidth = 4; g2.strokeRect(x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4);
+        g2.fillStyle = color(col); g2.fillRect(x - s / 2 + 2, y - s / 2 + 2, 10, 10);
+        g2.font = "26px system-ui"; g2.textAlign = "center"; g2.fillStyle = "#222";
+        g2.fillText(ICON[kind] || "?", x, y + 9);
+        if (hp < 1) bar(g2, x, y + s / 2 - 6, s - 8, 4, hp, "#51cf66");
+        if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }
+      }
+      const units = blendRows(a.u, b.u, t, 3, 4);
+      for (const [, kind, tm, x, y, hp] of units) drawUnit(g2, kind, tm, x, y, hp);
+      for (const [x, y, left] of g.strikes) {
+        g2.strokeStyle = "#ff922b"; g2.lineWidth = 4;
+        g2.beginPath(); g2.arc(x, y, 170 * (1 - left / 0.8), 0, Math.PI * 2); g2.stroke();
+      }
+      // ghost
+      if (g.me && sel && stat) {
+        const p = toWorld(f, mouse.x, mouse.y);
+        const cell = cellAt(g, p.x, p.y);
+        if (cell) {
+          const x = g.zx[g.me.tm] + cell[0] * g.cell, y = g.zy + cell[1] * g.cell;
+          const taken = g.b.some((bd: any) => bd[2] === g.me.tm && Math.abs(bd[4] - (x + g.cell / 2)) < 1 && Math.abs(bd[5] - (y + g.cell / 2)) < 1);
+          const ok = !taken && g.me.gold >= stat.buildings[sel].cost;
+          g2.fillStyle = ok ? "rgba(81,207,102,.45)" : "rgba(255,107,107,.45)";
+          g2.fillRect(x + 2, y + 2, g.cell - 4, g.cell - 4);
+        }
+      }
+      drawFx(g2, fx, now, f.s);
+      g2.restore();
+      // HUD
+      label(g2, `${TEAM_NAME[0]} castle ${g.castle[0]}`, w / 2 - 30, 26, 16, TEAM[0], "right");
+      label(g2, fmtTime(g.tl - g.t), w / 2, 26, 14, "#ccc");
+      label(g2, `${g.castle[1]} ${TEAM_NAME[1]} castle`, w / 2 + 30, 26, 16, TEAM[1], "left");
+      if (g.me) {
+        label(g2, `💰 ${g.me.gold}   +${g.me.inc} every 10s (next in ${Math.ceil(g.income_in)})   ☄ ${g.me.strike ? "ready" : "used"}   You: ${TEAM_NAME[g.me.tm]}`,
+          w / 2, 48, 14, "#ffd166");
+        if (!sel && !striking) label(g2, "Pick a building (1-9), then click your build grid", w / 2, h - 12, 13, "#adb5bd");
+      }
+      g.board.forEach((r: any, i: number) => {
+        const x = r.tm === 0 ? (g.me?.tm === 0 ? 270 : 14) : (g.me?.tm === 1 ? w - 270 : w - 14);
+        label(g2, `${r.n} · +${r.inc} · ${r.k} kills${r.rs ? " · ☄" : ""}`, x, h - 16 - i * 17, 12, TEAM[r.tm], r.tm === 0 ? "left" : "right");
+      });
+    },
+    destroy() {
+      window.removeEventListener("keydown", kd);
+      c.canvas.removeEventListener("pointerdown", md);
+      c.canvas.removeEventListener("pointermove", mm);
+      c.canvas.removeEventListener("contextmenu", cm);
+      panel.remove();
+    },
+  };
+}
+
+function drawUnit(g2: CanvasRenderingContext2D, kind: string, tm: number, x: number, y: number, hp: number) {
+  const col = TEAM[tm];
+  g2.fillStyle = "rgba(0,0,0,.25)";
+  g2.beginPath(); g2.ellipse(x + 2, y + 7, 9, 4, 0, 0, Math.PI * 2); g2.fill();
+  g2.fillStyle = col; g2.strokeStyle = "#111"; g2.lineWidth = 1.5;
+  g2.beginPath();
+  switch (kind) {
+    case "footman": g2.rect(x - 7, y - 7, 14, 14); break;
+    case "archer": g2.moveTo(x, y - 9); g2.lineTo(x + 8, y + 7); g2.lineTo(x - 8, y + 7); g2.closePath(); break;
+    case "knight": g2.arc(x, y, 11, 0, Math.PI * 2); break;
+    case "wizard": for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 4 : 10; g2.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g2.closePath(); break;
+    case "catapult": g2.rect(x - 12, y - 7, 24, 14); break;
+    default: g2.arc(x, y, 6, 0, Math.PI * 2);
+  }
+  g2.fill(); g2.stroke();
+  if (kind === "knight") { g2.fillStyle = "#ddd"; g2.fillRect(x - 3, y - 13, 6, 6); }
+  if (kind === "catapult") { g2.strokeStyle = "#5c4033"; g2.lineWidth = 3; g2.beginPath(); g2.moveTo(x - 8, y); g2.lineTo(x + 6, y - 14); g2.stroke(); }
+  if (hp < 1) bar(g2, x, y - 16, 18, 3, hp, "#51cf66");
+}

@@ -1,0 +1,92 @@
+export interface GameCtx {
+  canvas: HTMLCanvasElement;
+  g2: CanvasRenderingContext2D;
+  hud: HTMLElement; // a DOM layer over the canvas for menus/shops (cleared on destroy)
+  send: (msg: Record<string, unknown>) => void; // sends {type: "input", ...msg}
+  meId: string;
+  role: string; // player | watcher
+  toast: (text: string, color?: string) => void;
+}
+
+export interface GameClient {
+  state(g: any, fx: any[], stat: any | undefined, now: number): void;
+  frame(now: number): void;
+  destroy(): void;
+}
+
+export type GameFactory = (c: GameCtx) => GameClient;
+
+/** Size the canvas backing store to its CSS size * devicePixelRatio; returns CSS width/height. */
+export function sizeCanvas(c: HTMLCanvasElement, g2: CanvasRenderingContext2D): [number, number] {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
+  }
+  g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [w, h];
+}
+
+/** Floating text / flash effects in world space. */
+export interface Fx { x: number; y: number; t0: number; life: number; text?: string; color: string; r?: number; kind: string; x2?: number; y2?: number }
+
+export function drawFx(g2: CanvasRenderingContext2D, list: Fx[], now: number, s: number) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const f = list[i];
+    const p = (now - f.t0) / f.life;
+    if (p >= 1) { list.splice(i, 1); continue; }
+    g2.save();
+    g2.globalAlpha = 1 - p;
+    if (f.kind === "text" && f.text) {
+      g2.fillStyle = f.color;
+      g2.font = `bold ${Math.round(14 / Math.max(s, 0.4))}px system-ui, sans-serif`;
+      g2.textAlign = "center";
+      g2.strokeStyle = "rgba(0,0,0,.7)";
+      g2.lineWidth = 3 / s;
+      g2.strokeText(f.text, f.x, f.y - 20 - p * 30);
+      g2.fillText(f.text, f.x, f.y - 20 - p * 30);
+    } else if (f.kind === "ring") {
+      g2.strokeStyle = f.color;
+      g2.lineWidth = 3;
+      g2.beginPath();
+      g2.arc(f.x, f.y, (f.r ?? 20) * (0.3 + p), 0, Math.PI * 2);
+      g2.stroke();
+    } else if (f.kind === "burst") {
+      g2.fillStyle = f.color;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        g2.beginPath();
+        g2.arc(f.x + Math.cos(a) * 30 * p, f.y + Math.sin(a) * 30 * p, 4 * (1 - p) + 1, 0, Math.PI * 2);
+        g2.fill();
+      }
+    } else if (f.kind === "line" && f.x2 !== undefined && f.y2 !== undefined) {
+      g2.strokeStyle = f.color;
+      g2.lineWidth = 2;
+      g2.beginPath();
+      g2.moveTo(f.x, f.y);
+      g2.lineTo(f.x2, f.y2);
+      g2.stroke();
+    }
+    g2.restore();
+  }
+}
+
+export function bar(g2: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, frac: number, color: string) {
+  g2.fillStyle = "rgba(0,0,0,.55)";
+  g2.fillRect(x - w / 2, y, w, h);
+  g2.fillStyle = color;
+  g2.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, frac)), h);
+}
+
+export function label(g2: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, color = "#fff", align: CanvasTextAlign = "center", outline = true) {
+  g2.font = `600 ${px}px system-ui, sans-serif`;
+  g2.textAlign = align;
+  if (outline) {
+    g2.lineWidth = Math.max(2, px / 5);
+    g2.strokeStyle = "rgba(0,0,0,.75)";
+    g2.strokeText(text, x, y);
+  }
+  g2.fillStyle = color;
+  g2.fillText(text, x, y);
+}

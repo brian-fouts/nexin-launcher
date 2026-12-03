@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run a Django backend's pytest suite in its production image (linux/arm64) against a throwaway Postgres.
-# Usage: scripts/test-backend.sh <matchmaker-backend|game-backend|tower-defense-backend|holdem-backend|sdk> [pytest args...]
+# Usage: scripts/test-backend.sh <matchmaker-backend|game-backend|tower-defense-backend|holdem-backend|arcade-backend|sdk> [pytest args...]
 # The game-server SDK (sdk/python) is mounted at /sdk and on PYTHONPATH; `sdk` runs the SDK's own tests.
 # The source folder is mounted over /app, so the current working tree is tested without rebuilding
 # (rebuild only when requirements.txt changes: scripts/build-push.sh --no-push <service>).
@@ -12,6 +12,7 @@ case "$svc" in
   game-backend) image_repo=checkers-backend ;;
   tower-defense-backend) image_repo=tower-defense-backend ;;
   holdem-backend) image_repo=holdem-backend ;;
+  arcade-backend) image_repo=arcade-backend ;;
   sdk) image=${TEST_IMAGE:-$(docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/matchmaker-backend:" | head -1)}
        exec docker run --rm -v "$ROOT/sdk/python:/sdk:ro" -w /sdk -e PYTHONDONTWRITEBYTECODE=1 --entrypoint python "$image" \
          -m pytest -p no:cacheprovider -p no:django -q tests "$@" ;;

@@ -1,0 +1,220 @@
+import { play } from "../audio";
+import { blendById, color, fit, moveVector, Snapshots, toWorld, type Fit } from "../util";
+import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
+
+interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; bg: string; enemy: Record<string, string> }
+const THEMES: Record<string, Theme> = {
+  ice: { bg: "#0b1220", deadly: "#e9f1f7", deadly2: "#d4e2ec", ground: "#7c8a99", ice: "#9fd3f2", mirror: "#b9a3e8", fast: "#5fb3f0",
+    enemy: { patrol: "🦍", spin: "⚪", chase: "👹" } },
+  polar: { bg: "#06121c", deadly: "#123a5a", deadly2: "#0f3150", ground: "#e8eef2", ice: "#a8e0f0", mirror: "#c1b2ee", fast: "#69c2ef",
+    enemy: { patrol: "🦭", spin: "🐋", chase: "🐻‍❄️" } },
+  sugar: { bg: "#1a0b1e", deadly: "#2a1033", deadly2: "#33133e", ground: "#ffd6e7", ice: "#b5f0e3", mirror: "#d9c2ff", fast: "#8ee0f5",
+    enemy: { patrol: "🤡", spin: "☕", chase: "🎭" } },
+};
+
+export default function escape(c: GameCtx): GameClient {
+  const snaps = new Snapshots<any>(90);
+  let f: Fit | null = null;
+  const fx: Fx[] = [];
+  let tiles: HTMLCanvasElement | null = null;
+  let tilesKey = "";
+  let levelShown = -1;
+  let theme = THEMES.ice;
+  const keys = new Set<string>();
+  let mouseDown = false;
+  const mouse = { x: 0, y: 0 };
+  let lastK = "0,0";
+
+  const sendTarget = () => {
+    if (!f) return;
+    const p = toWorld(f, mouse.x, mouse.y);
+    c.send({ tx: Math.round(p.x), ty: Math.round(p.y) });
+  };
+  const sendKeys = (force = false) => {
+    const [x, y] = moveVector(keys);
+    const k = `${x},${y}`;
+    if (k !== lastK || force) { c.send({ kx: x, ky: y }); lastK = k; }
+  };
+  const kd = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k.startsWith("arrow")) e.preventDefault(); keys.add(k); sendKeys(); };
+  const ku = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); sendKeys(); };
+  const pos = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
+  const md = (e: PointerEvent) => { pos(e); mouseDown = true; sendTarget(); fx.push({ kind: "ring", ...toWorld(f!, mouse.x, mouse.y), r: 14, t0: performance.now(), life: 300, color: "#fff" }); };
+  const mm = (e: PointerEvent) => pos(e);
+  const mu = () => { mouseDown = false; };
+  const cm = (e: Event) => e.preventDefault();
+  const blur = () => { keys.clear(); sendKeys(); mouseDown = false; };
+  let timer = 0;
+  if (c.role === "player") {
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    window.addEventListener("blur", blur);
+    c.canvas.addEventListener("pointerdown", md);
+    window.addEventListener("pointerup", mu);
+    timer = window.setInterval(() => { if (mouseDown) sendTarget(); if (keys.size) sendKeys(true); }, 60);
+  }
+  c.canvas.addEventListener("pointermove", mm);
+  c.canvas.addEventListener("contextmenu", cm);
+
+  function bakeTiles(lvl: any) {
+    const T = lvl.t;
+    const rows: string[] = lvl.map;
+    const cv = document.createElement("canvas");
+    cv.width = rows[0].length * T; cv.height = rows.length * T;
+    const g = cv.getContext("2d")!;
+    rows.forEach((row, r) => [...row].forEach((ch, col) => {
+      const x = col * T, y = r * T;
+      let fill = theme.ground;
+      if (ch === "#") fill = (r + col) % 2 ? theme.deadly : theme.deadly2;
+      else if (ch === ".") fill = theme.ice;
+      else if (ch === "m") fill = theme.mirror;
+      else if (ch === "f") fill = theme.fast;
+      g.fillStyle = fill;
+      g.fillRect(x, y, T, T);
+      if (ch === "." || ch === "m" || ch === "f") {
+        g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x + 6, y + T - 8); g.lineTo(x + T - 10, y + 6); g.stroke();
+        if (ch === "f") { g.strokeStyle = "rgba(255,255,255,.6)"; g.beginPath(); g.moveTo(x + 4, y + T / 2); g.lineTo(x + T - 4, y + T / 2); g.stroke(); }
+      }
+      if (ch === "C") { g.fillStyle = "#555"; g.fillRect(x + 14, y + 4, 3, 24); g.fillStyle = "#40c057"; g.fillRect(x + 17, y + 4, 12, 9); }
+      if (ch === "S") { g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x + 4, y + 4, T - 8, T - 8); }
+      if (ch === "E") { g.fillStyle = "#ffd43b"; g.fillRect(x + 2, y + 2, T - 4, T - 4); g.fillStyle = "#e67700"; g.font = "bold 18px system-ui"; g.textAlign = "center"; g.fillText("⇲", x + T / 2, y + T / 2 + 6); }
+    }));
+    // edges between safe and deadly
+    g.strokeStyle = "rgba(0,0,0,.25)"; g.lineWidth = 2;
+    rows.forEach((row, r) => [...row].forEach((ch, col) => {
+      if (ch !== "#") return;
+      const n = (cc: number, rr: number) => rows[rr]?.[cc] !== undefined && rows[rr][cc] !== "#";
+      const x = col * T, y = r * T;
+      if (n(col, r - 1)) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + T, y); g.stroke(); }
+      if (n(col, r + 1)) { g.beginPath(); g.moveTo(x, y + T); g.lineTo(x + T, y + T); g.stroke(); }
+      if (n(col - 1, r)) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + T); g.stroke(); }
+      if (n(col + 1, r)) { g.beginPath(); g.moveTo(x + T, y); g.lineTo(x + T, y + T); g.stroke(); }
+    }));
+    return cv;
+  }
+
+  return {
+    state(g, events, _s, now) {
+      theme = g.rules.sugar ? THEMES.sugar : g.rules.boots ? THEMES.polar : THEMES.ice;
+      snaps.push(g, now);
+      if (g.lvl.i !== levelShown) {
+        levelShown = g.lvl.i;
+        c.toast(`Level ${g.lvl.i + 1}: ${g.lvl.name}`, "#ffd43b");
+        if (g.lvl.hint) setTimeout(() => c.toast(g.lvl.hint), 600);
+      }
+      for (const e of events) {
+        if (e.k === "die") {
+          play(g.rules.sugar ? "splash1|splash2" : "glass", { vol: 0.5 });
+          fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
+          c.toast(`${e.who} ${e.why === "sugar crash" ? "had a SUGAR CRASH 🍭" : e.why.includes(" ") && !e.why.startsWith("a ") ? e.why : "was caught by " + e.why}`, "#ff8787");
+        } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) c.toast(`${e.by} saved ${e.who}!`, "#69db7c"); }
+        else if (e.k === "checkpoint") { play("turn", { vol: 0.5 }); c.toast(`Checkpoint! (${e.who})`, "#69db7c"); }
+        else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(`Level ${e.n} cleared in ${e.t}s${e.saved ? ` · ${e.saved} penguins saved` : ""}`, "#ffd43b"); }
+        else if (e.k === "continue") { play("e_gasp", { vol: 0.6 }); c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
+        else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
+        else if (e.k === "candy") { play("chips1", { vol: 0.3, gap: 0.05 }); fx.push({ kind: "text", text: "+10", x: e.x, y: e.y, t0: now, life: 600, color: "#ff7eb6" }); }
+        else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden candy: +1 continue!`, "#ffd43b"); }
+        else if (e.k === "boots") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "BOOTS ON", x: e.x, y: e.y, t0: now, life: 900, color: "#ffd43b" }); }
+        else if (e.k === "penguin") { play("e_kiss", { vol: 0.5 }); fx.push({ kind: "text", text: "🐧 rescued!", x: e.x, y: e.y, t0: now, life: 900, color: "#fff" }); }
+      }
+    },
+    frame(now) {
+      const [w, h] = sizeCanvas(c.canvas, c.g2);
+      const g2 = c.g2;
+      g2.fillStyle = theme.bg; g2.fillRect(0, 0, w, h);
+      const pair = snaps.pair(now);
+      if (!pair) return;
+      const [a, b, t] = pair;
+      const g = b;
+      const T = g.lvl.t;
+      const W = g.lvl.map[0].length * T, H = g.lvl.map.length * T;
+      f = fit(w, h - 60, W, H);
+      f.oy += 44;
+      const key = `${g.lvl.i}:${g.rules.sugar}:${g.rules.boots}`;
+      if (key !== tilesKey) { tiles = bakeTiles(g.lvl); tilesKey = key; }
+      g2.save();
+      g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
+      if (tiles) g2.drawImage(tiles, 0, 0);
+      g2.font = "20px system-ui"; g2.textAlign = "center";
+      for (const [col, row, ch] of g.items) {
+        const x = (col + 0.5) * T, y = (row + 0.5) * T + 7;
+        if (ch === "B") g2.fillText("👢", x, y);
+        else if (ch === "o") { g2.font = "16px system-ui"; g2.fillText(["🍬", "🍭", "🧁", "🍩"][(col + row) % 4], x, y - 1); g2.font = "20px system-ui"; }
+        else if (ch === "*") g2.fillText("🌟", x, y + Math.sin(now / 200) * 2);
+      }
+      for (const [x, y, led, saved] of g.pg) {
+        if (saved) continue;
+        g2.font = "18px system-ui"; g2.fillText("🐧", x, y + 6);
+        if (!led) label(g2, "help!", x, y - 12, 10, "#fff");
+      }
+      for (const e of g.en) {
+        if (e.k === "spin") {
+          g2.strokeStyle = "rgba(0,0,0,.25)"; g2.lineWidth = 2;
+          for (const [x, y] of e.p) { g2.beginPath(); g2.moveTo(e.c[0], e.c[1]); g2.lineTo(x, y); g2.stroke(); }
+          g2.fillStyle = g.rules.sugar ? "#e64980" : g.rules.boots ? "#1c7ed6" : "#f8f9fa";
+          for (const [x, y] of e.p) { g2.beginPath(); g2.arc(x, y, 11, 0, Math.PI * 2); g2.fill(); g2.strokeStyle = "#333"; g2.stroke(); }
+        } else {
+          for (const [x, y] of e.p) {
+            g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(x, y + 10, 11, 4, 0, 0, Math.PI * 2); g2.fill();
+            g2.font = "22px system-ui"; g2.fillText(theme.enemy[e.k] || "👾", x, y + 8);
+          }
+        }
+      }
+      const pl = blendById(a.pl, b.pl, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
+      for (const p of pl as any[]) {
+        if (!p.al) {
+          if (p.b) {
+            const pulse = 1 + Math.sin(now / 160) * 0.2;
+            g2.strokeStyle = color(p.c); g2.lineWidth = 3;
+            g2.beginPath(); g2.arc(p.b[0], p.b[1], 12 * pulse, 0, Math.PI * 2); g2.stroke();
+            label(g2, "✖", p.b[0], p.b[1] + 5, 14, color(p.c));
+            label(g2, g.rules.touch ? `${p.n} (touch to revive)` : `${p.n} (reach a checkpoint)`, p.b[0], p.b[1] - 18, 10, "#fff");
+          }
+          continue;
+        }
+        const mine = p.id === g.me?.id;
+        g2.save();
+        g2.translate(p.x, p.y);
+        g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(2, 7, 10, 4, 0, 0, Math.PI * 2); g2.fill();
+        g2.rotate(p.a);
+        g2.fillStyle = color(p.c);
+        g2.beginPath(); g2.arc(0, 0, 9, 0, Math.PI * 2); g2.fill();
+        g2.strokeStyle = mine ? "#fff" : "#222"; g2.lineWidth = mine ? 2.5 : 1.5; g2.stroke();
+        g2.fillStyle = "#fff"; g2.beginPath(); g2.moveTo(13, 0); g2.lineTo(6, -5); g2.lineTo(6, 5); g2.closePath(); g2.fill();
+        g2.restore();
+        if (p.ice) { g2.strokeStyle = "rgba(255,255,255,.5)"; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(p.x - Math.cos(p.a) * 12, p.y - Math.sin(p.a) * 12); g2.lineTo(p.x - Math.cos(p.a) * 24, p.y - Math.sin(p.a) * 24); g2.stroke(); }
+        label(g2, p.n + (g.rules.boots ? (p.bt ? " 👢" : "") : ""), p.x, p.y - 15, 10, mine ? "#fff" : "#e9ecef");
+        if (g.rules.sugar && p.su > 0) {
+          g2.fillStyle = "rgba(0,0,0,.5)"; g2.fillRect(p.x - 12, p.y + 13, 24, 4);
+          g2.fillStyle = p.su > 70 ? "#ff6b6b" : "#ff7eb6"; g2.fillRect(p.x - 12, p.y + 13, 24 * Math.min(1, p.su / 100), 4);
+        }
+      }
+      drawFx(g2, fx, now, f.s);
+      g2.restore();
+      // HUD
+      label(g2, `Level ${g.lvl.i + 1}/${g.n_levels}: ${g.lvl.name}`, 14, 26, 17, "#fff", "left");
+      label(g2, `❤ continues ${g.cont}   ★ ${g.score}   ⏱ ${g.lt.toFixed(0)}s`, w - 14, 26, 15, "#ffd43b", "right");
+      const me = pl.find((p: any) => p.id === g.me?.id) as any;
+      if (me) {
+        let tip = "";
+        if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
+        if (g.rules.sugar) tip = `Sugar ${me.su}/100 ${me.su > 70 ? "⚠ slow down on the candy!" : ""}`;
+        if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
+        if (tip) label(g2, tip, w / 2, h - 14, 15, me.al ? "#ced4da" : "#ff8787");
+      } else label(g2, "Watching", w / 2, h - 14, 14, "#9aa0b8");
+      g.pl.slice().sort((x: any, y: any) => y.s - x.s || x.d - y.d).forEach((p: any, i: number) => {
+        label(g2, `${p.n} · ✖${p.d} · 🤝${p.sv}`, w - 14, 46 + i * 16, 11, color(p.c), "right");
+      });
+    },
+    destroy() {
+      clearInterval(timer);
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("pointerup", mu);
+      c.canvas.removeEventListener("pointerdown", md);
+      c.canvas.removeEventListener("pointermove", mm);
+      c.canvas.removeEventListener("contextmenu", cm);
+    },
+  };
+}

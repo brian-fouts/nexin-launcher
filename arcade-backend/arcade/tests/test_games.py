@@ -1,0 +1,322 @@
+"""Every game: bots (or scripted players) play for a while without errors, views are JSON-safe, inputs are
+validated, and games can end."""
+import json
+import random
+
+import pytest
+
+from arcade import catalog
+from arcade.games import bling, bounty, castle, chonk, escape, levels
+
+
+def run(game, seconds, every=None):
+    dt = 1.0 / game.TICK
+    for i in range(int(seconds * game.TICK)):
+        game.step(dt)
+        if every:
+            every(game, i)
+        if game.result:
+            break
+    return game
+
+
+def views_ok(game, ids):
+    for pid in list(ids) + [None]:
+        json.dumps(game.view(pid))
+    if hasattr(game, "static"):
+        json.dumps(game.static())
+
+
+@pytest.mark.parametrize("slug", sorted(catalog.GAMES))
+def test_catalog_game_classes_load(slug):
+    spec = catalog.GAMES[slug]
+    cls = spec.game_class()
+    g = cls({f["key"]: f["default"] for f in spec.schema}, random.Random(1))
+    assert g.add_player("h1", "Human")
+    g.begin()
+    run(g, 3)
+    views_ok(g, ["h1"])
+
+
+def test_bounty_bots_fight_and_someone_wins():
+    g = bounty.Game({"kill_limit": 5}, random.Random(3))
+    g.add_player("h1", "Human")
+    for _ in range(5):
+        g.add_bot()
+    g.begin()
+    run(g, 400)
+    assert g.result and "won" in g.result
+    assert sum(h.kills for h in g.hunters.values()) >= 5
+    views_ok(g, g.hunters)
+
+
+def test_bounty_cloak_hides_from_far_enemies():
+    g = bounty.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    a, b = g.hunters["a"], g.hunters["b"]
+    a.x, a.y, b.x, b.y = 100, 100, 900, 900
+    a.shield = b.shield = 0
+    g.command("b", {"type": "input", "act": "cloak", "ax": 0, "ay": 0})
+    g.step(1 / 30)
+    assert all(h["id"] != "b" for h in g.view("a")["hunters"])
+    assert any(h["id"] == "b" for h in g.view("b")["hunters"])
+    b.x, b.y = 150, 100  # close: revealed
+    assert any(h["id"] == "b" for h in g.view("a")["hunters"])
+
+
+def test_bounty_backstab_doubles_damage():
+    g = bounty.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    a, b = g.hunters["a"], g.hunters["b"]
+    a.shield = b.shield = 0
+    a.x, a.y, b.x, b.y = 300, 300, 400, 300
+    b.a = 0.0  # b faces away from a (towards +x)
+    g._hit(a, b, {"vx": 1, "vy": 0})
+    assert b.hp == bounty.HP - 2 * bounty.DAGGER_DMG
+
+
+def test_bounty_rejects_garbage_input():
+    g = bounty.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.command("a", {"mx": "nan", "my": 1e99, "ax": None, "act": "launch_nukes"})
+    g.step(1 / 30)
+    h = g.hunters["a"]
+    assert -1 <= h.my <= 1 and h.mx == 0 and not h.want
+
+
+def test_chonk_teams_and_a_hook_drags_and_damages():
+    g = chonk.Game({"kill_limit": 3}, random.Random(2))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    a, b = g.chonks["a"], g.chonks["b"]
+    assert a.team != b.team
+    a.shield = b.shield = 0
+    a.x, a.y = 600, 450
+    b.x, b.y = 960, 470  # not dead center: no bullseye
+    g.command("a", {"mx": 0, "my": 0, "ax": 960, "ay": 450, "act": "hook"})
+    run(g, 2)
+    assert b.hp < chonk.HP
+    assert b.x < chonk.RIVER_L  # dragged over to a's bank
+
+
+def test_chonk_bullseye_is_instant_kill():
+    g = chonk.Game({}, random.Random(2))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    a, b = g.chonks["a"], g.chonks["b"]
+    a.shield = b.shield = 0
+    a.x, a.y, b.x, b.y = 600, 450, 900, 450
+    g.command("a", {"ax": 900, "ay": 450, "act": "hook"})
+    run(g, 1)
+    assert g.score[a.team] == 1 and a.level == 1
+
+
+def test_chonk_bots_finish_a_game():
+    g = chonk.Game({"kill_limit": 5}, random.Random(5))
+    g.add_player("h", "H")
+    for _ in range(5):
+        g.add_bot()
+    g.begin()
+    run(g, 600)
+    assert g.result and "won" in g.result
+    views_ok(g, g.chonks)
+
+
+def test_castle_build_rules():
+    g = castle.Game({"starting_gold": 300}, random.Random(1))
+    g.add_player("a", "A")
+    assert g.build("a", "barracks", 0, 0)
+    assert not g.build("a", "barracks", 0, 0)  # occupied
+    assert not g.build("a", "nuke", 1, 0)
+    assert not g.build("a", "barracks", 99, 0)
+    assert not g.build("a", "workshop", 1, 0)  # 200 left, costs 220
+    assert g.players["a"]["gold"] == 200
+    assert not g.strike("a", 1900, 400)  # too far from own castle
+    assert g.strike("a", castle.CASTLE_X[0] + 100, 400)
+    assert not g.strike("a", castle.CASTLE_X[0] + 100, 400)  # one per game
+
+
+def test_castle_bots_destroy_a_castle():
+    g = castle.Game({"starting_gold": 600}, random.Random(4))
+    g.add_player("h", "H")
+    g.add_bot()
+    g.add_bot()
+    g.add_bot()
+    g.begin()
+    run(g, castle.TIME_LIMIT)
+    assert g.result
+    views_ok(g, g.players)
+
+
+def test_castle_counters_hit_harder():
+    m = castle.MATRIX
+    assert m["magic"]["heavy"] > m["normal"]["heavy"]
+    assert m["pierce"]["light"] > m["pierce"]["medium"]
+    assert m["siege"]["fort"] > m["normal"]["fort"]
+
+
+def test_bling_upgrades_show_and_cost_more():
+    g = bling.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    p = g.p["a"]
+    p["gold"] = 1000
+    c0 = bling.cost("weapon", 0)
+    assert g.buy("a", "weapon")
+    assert p["gold"] == 1000 - c0
+    assert bling.cost("weapon", 1) > c0
+    assert g.stats("a")["dmg"] == bling.GRUNT["dmg"] + 5
+    assert not g.buy("a", "lasers")
+    assert g.view("b")["bases"][0]["lv"]["weapon"] == 1  # everyone sees your bling
+
+
+def test_bling_bots_end_the_game():
+    g = bling.Game({"time_limit": 5}, random.Random(7))
+    g.add_player("h", "H")
+    for _ in range(3):
+        g.add_bot()
+    g.begin()
+    run(g, 5 * 60 + 5)
+    assert g.result
+    views_ok(g, g.p)
+
+
+def test_bling_late_joiner_watches():
+    g = bling.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.begin()
+    assert not g.add_player("late", "Late")
+
+
+# ---------------------------------------------------------------------------------------- escape games
+@pytest.mark.parametrize("pack", [levels.ICE, levels.POLAR, levels.SUGAR])
+def test_levels_are_well_formed(pack):
+    import collections
+    for L in pack:
+        m = L["map"]
+        assert sum(row.count("S") for row in m) == 1, L["name"]
+        assert sum(row.count("E") for row in m) == 1, L["name"]
+        assert set("".join(m)) <= set("#.mf_SCEBpo*"), L["name"]
+        start = next((c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch == "S")
+        seen, q = {start}, collections.deque([start])
+        while q:
+            c, r = q.popleft()
+            for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                n = (c + dc, r + dr)
+                if 0 <= n[1] < len(m) and 0 <= n[0] < len(m[n[1]]) and m[n[1]][n[0]] != "#" and n not in seen:
+                    seen.add(n)
+                    q.append(n)
+        for r, row in enumerate(m):
+            for c, ch in enumerate(row):
+                if ch in "EpB*C":
+                    assert (c, r) in seen, (L["name"], ch, c, r)
+
+
+def _escape(module, **settings):
+    g = module.Game(settings, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    return g
+
+
+def test_ice_slides_and_snow_kills():
+    from arcade.games import ice
+    g = _escape(ice)
+    a = g.players["a"]
+    # put a on ice heading up into the snow wall
+    a.x, a.y = 10 * escape.T + 16, 2 * escape.T + 16
+    a.a = -1.5708
+    g.step(1 / 30)
+    assert a.on_ice
+    run(g, 1)
+    assert not a.alive and a.body
+
+
+def test_ice_touch_revives_and_all_dead_costs_a_continue():
+    from arcade.games import ice
+    g = _escape(ice)
+    a, b = g.players["a"], g.players["b"]
+    g._die(a, "test")
+    b.x, b.y = a.body
+    g.step(1 / 30)
+    assert a.alive and b.saves == 1
+    c0 = g.continues
+    g._die(a, "test")
+    g._die(b, "test")
+    g.step(1 / 30)
+    assert g.continues == c0 - 1 and a.alive and b.alive
+
+
+def test_mirror_ice_turns_the_other_way():
+    from arcade.games import ice
+    g = _escape(ice, start_level=2)
+    a = g.players["a"]
+    a.x, a.y = 20 * escape.T + 16, 8 * escape.T + 16  # mirror ice
+    a.on_ice, a.a = True, 3.14159  # sliding left
+    g.command("a", {"kx": 0, "ky": -1})  # ask for "up"
+    g._move(a, 1 / 30)
+    mirrored = a.a
+    a.x, a.y, a.a = 10 * escape.T + 16, 2 * escape.T + 16, 3.14159  # normal ice
+    g._move(a, 1 / 30)
+    assert a.a > 3.14159 > mirrored  # normal ice turns one way, mirror ice the other
+
+
+def test_exit_advances_level_and_last_exit_wins():
+    from arcade.games import ice
+    g = _escape(ice, start_level=6)
+    a = g.players["a"]
+    ex = next((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "E")
+    a.x, a.y = (ex[0] + .5) * escape.T, (ex[1] + .5) * escape.T
+    g.step(1 / 30)
+    assert g.result and "escaped" in g.result
+
+
+def test_polar_needs_boots_to_steer_and_checkpoint_revives():
+    from arcade.games import polar
+    g = _escape(polar)
+    a, b = g.players["a"], g.players["b"]
+    a.x, a.y, a.on_ice, a.a = 12 * escape.T + 16, 2 * escape.T + 16, True, 0.0
+    g.command("a", {"kx": 0, "ky": 1})
+    g._move(a, 1 / 30)
+    assert a.a == 0.0  # no boots: no steering
+    a.boots = True
+    g._move(a, 1 / 30)
+    assert a.a > 0
+    g._die(b, "test")
+    cp = next((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "C")
+    a.x, a.y = (cp[0] + .5) * escape.T, (cp[1] + .5) * escape.T
+    a.alive = True
+    g._revives()
+    assert b.alive
+
+
+def test_polar_penguin_follows_and_scores():
+    from arcade.games import polar
+    g = _escape(polar)
+    a = g.players["a"]
+    pg = g.penguins[0]
+    a.x, a.y = pg["x"], pg["y"]
+    g._penguins()
+    assert pg["lead"] == "a"
+    s0 = g.team_score
+    g._level_done()
+    assert g.team_score == s0 + 150
+
+
+def test_sugar_crash():
+    from arcade.games import sugar
+    g = _escape(sugar)
+    a = g.players["a"]
+    a.sugar = 100
+    g._deaths(1 / 30)
+    assert not a.alive
+
+
+def test_escape_rooms_have_no_bots():
+    from arcade.games import ice
+    g = ice.Game({}, random.Random(1))
+    assert g.add_bot() is None

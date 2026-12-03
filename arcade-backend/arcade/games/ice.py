@@ -1,0 +1,9 @@
+"""Ice Shenanigans (docs/arcade/escape-games.md): slide, steer, revive by touch."""
+from .escape import EscapeGame, Preset
+from .levels import ICE
+
+PRESET = Preset(name="Ice Shenanigans", levels=ICE, revive_touch=True, grace=0.1)
+
+
+class Game(EscapeGame):
+    PRESET = PRESET

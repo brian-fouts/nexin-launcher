@@ -1,0 +1,101 @@
+// Small pure helpers (tested in util.test.ts).
+
+export const COLORS = ["#e63946", "#3a86ff", "#2ec4b6", "#ffbe0b", "#8338ec", "#fb5607", "#06d6a0", "#ff006e",
+  "#8ac926", "#adb5bd"];
+export const color = (i: number) => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
+
+export interface Launch { slug: string; ticket: string; sessionId: string }
+
+export function parseLaunch(pathname: string, search: string): Launch {
+  const slug = (pathname.split("/").filter(Boolean)[0] || "").toLowerCase();
+  const q = new URLSearchParams(search);
+  return { slug, ticket: q.get("ticket") || "", sessionId: q.get("session_id") || "" };
+}
+
+export function wsUrl(loc: { protocol: string; host: string }, l: Launch): string {
+  const proto = loc.protocol === "https:" ? "wss:" : "ws:";
+  const q = new URLSearchParams({ ticket: l.ticket, session_id: l.sessionId });
+  return `${proto}//${loc.host}/ws/arcade/${encodeURIComponent(l.slug)}/?${q}`;
+}
+
+/** Fit a world of size ww x wh into a canvas of size cw x ch, centered. */
+export interface Fit { s: number; ox: number; oy: number }
+export function fit(cw: number, ch: number, ww: number, wh: number, margin = 8): Fit {
+  const s = Math.max(0.01, Math.min((cw - 2 * margin) / ww, (ch - 2 * margin) / wh));
+  return { s, ox: (cw - ww * s) / 2, oy: (ch - wh * s) / 2 };
+}
+export const toWorld = (f: Fit, x: number, y: number) => ({ x: (x - f.ox) / f.s, y: (y - f.oy) / f.s });
+
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export function lerpAngle(a: number, b: number, t: number) {
+  let d = b - a;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
+}
+
+/** Snapshot buffer: render slightly in the past and blend the two snapshots around that moment. */
+export class Snapshots<T> {
+  buf: { t: number; v: T }[] = [];
+  constructor(public delay = 110) {}
+  push(v: T, now: number) {
+    this.buf.push({ t: now, v });
+    if (this.buf.length > 30) this.buf.shift();
+  }
+  latest(): T | undefined { return this.buf[this.buf.length - 1]?.v; }
+  /** [older, newer, blend 0..1] for render time now - delay. */
+  pair(now: number): [T, T, number] | undefined {
+    if (!this.buf.length) return undefined;
+    const rt = now - this.delay;
+    for (let i = this.buf.length - 1; i > 0; i--) {
+      const a = this.buf[i - 1], b = this.buf[i];
+      if (a.t <= rt) {
+        const f = b.t > a.t ? Math.min(1, (rt - a.t) / (b.t - a.t)) : 1;
+        return [a.v, b.v, f];
+      }
+    }
+    const first = this.buf[0].v;
+    return [first, first, 1];
+  }
+}
+
+/** Blend objects with an id: positions from a toward b; things only in b appear as-is. */
+export function blendById<E extends { x: number; y: number }>(a: E[], b: E[], f: number, id: (e: E) => string | number,
+  angle?: (e: E) => number, setAngle?: (e: E, v: number) => void): E[] {
+  const prev = new Map(a.map((e) => [id(e), e]));
+  return b.map((e) => {
+    const p = prev.get(id(e));
+    if (!p) return e;
+    const out = { ...e, x: lerp(p.x, e.x, f), y: lerp(p.y, e.y, f) };
+    if (angle && setAngle) setAngle(out, lerpAngle(angle(p), angle(e), f));
+    return out;
+  });
+}
+
+/** Same for compact rows [id, ..., x at xi, y at yi, ...]. */
+export function blendRows(a: any[][], b: any[][], f: number, xi: number, yi: number): any[][] {
+  const prev = new Map(a.map((r) => [r[0], r]));
+  return b.map((r) => {
+    const p = prev.get(r[0]);
+    if (!p) return r;
+    const o = r.slice();
+    o[xi] = lerp(p[xi], r[xi], f);
+    o[yi] = lerp(p[yi], r[yi], f);
+    return o;
+  });
+}
+
+export function fmtTime(sec: number) {
+  sec = Math.max(0, Math.floor(sec));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+/** Held keys -> a movement vector (WASD or arrows). */
+export function moveVector(keys: Set<string>): [number, number] {
+  let x = 0, y = 0;
+  if (keys.has("a") || keys.has("arrowleft")) x -= 1;
+  if (keys.has("d") || keys.has("arrowright")) x += 1;
+  if (keys.has("w") || keys.has("arrowup")) y -= 1;
+  if (keys.has("s") || keys.has("arrowdown")) y += 1;
+  return [x, y];
+}
