@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { lighten, TREE_PRESETS } from "./realTrees";
 
+describe("leaf brightness", () => {
+  it("a dark leaf photo still gives a mid-bright leaf (no black forest)", async () => {
+    const { LEAF_SHADE } = await import("./realTrees");
+    expect(LEAF_SHADE.base).toBeGreaterThanOrEqual(0.5);
+    const src = (await import("./realTrees.ts?raw")).default as string;
+    expect(src).toContain("#define LEAF_SHADE_BASE");
+  });
+});
+
 describe("realistic trees", () => {
   it("lighten halves branch detail and trims leaf cards, never below a visible minimum", () => {
     const o = { seed: 1, branch: { sections: { 0: 12, 1: 4 }, segments: { 0: 8, 1: 3 } }, leaves: { count: 30, size: 2 } };

@@ -25,6 +25,9 @@ export function lighten(o: Opts, conifer = false): void {
 }
 
 /** One palette for every species: the leaf texture gives shape and shading, the per-tree instance colour gives the hue. */
+/** Leaf brightness = base + texture luminance x gain (linear), multiplied by the palette colour. */
+export const LEAF_SHADE = { base: 0.75, gain: 2.0 };
+
 export const LEAF_PALETTE = { conifer: ["#4f7a3e", "#6a8f45"], broadleaf: ["#5f8f3f", "#86a84a"] } as const;
 
 /** Alpha gained per mip level (keeps far-away crowns solid). */
@@ -34,8 +37,9 @@ export function leafMaterial(map: THREE.Texture | null): THREE.MeshStandardMater
   // Dull, barely reflective foliage: a strong sky reflection on dark leaves turned whole forests grey (2026-12-03).
   const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.25 });
   m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = `#define LEAF_LOD_BOOST ${LEAF_LOD_BOOST.toFixed(3)}\n` + shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
-  diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 2.7);
+    shader.fragmentShader = `#define LEAF_LOD_BOOST ${LEAF_LOD_BOOST.toFixed(3)}\n#define LEAF_SHADE_BASE ${LEAF_SHADE.base.toFixed(3)}\n#define LEAF_SHADE_GAIN ${LEAF_SHADE.gain.toFixed(3)}\n` + shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+  // The leaf photo is dark: use it only for light/dark variation around the palette colour (was x2.7: near-black forest).
+  diffuseColor.rgb = vec3(LEAF_SHADE_BASE + dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * LEAF_SHADE_GAIN);
   // Seen from the game camera the leaf texture is drawn tiny: its mipmapped alpha averages below the cut-off and the
   // leaves vanish (bare trunks). Boost alpha by the mip level so the crown keeps its coverage at any distance.
   #ifdef USE_MAP
