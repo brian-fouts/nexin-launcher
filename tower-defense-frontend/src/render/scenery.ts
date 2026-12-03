@@ -5,7 +5,10 @@ import { fitScale, treePick, type Model } from "./art";
 import { distToPolyline, rng } from "../game/geometry";
 import type { GameMap } from "../game/protocol";
 import { paintMask, waterNormals } from "./textures";
-import { buildCave } from "./cave";
+import { buildCave, rockMaterial, roughen } from "./cave";
+
+/** Bushes around the trees (fewer once realistic: each is a few thousand triangles). */
+export const BUSHES = 400;
 import { groundMaterial } from "./ground";
 import { LEAF_PALETTE } from "./realTrees";
 
@@ -69,7 +72,7 @@ export type Scenery = {
   /** Ground height for walkers (bridges arch over the river). */
   heightAt(x: number, z: number): number;
   /** Swap the hand-built trees for the open-source tree models (owner: more polished trees). */
-  useTreeModels(models: { pine: Model[]; round: Model[] }, real?: boolean): void;
+  useTreeModels(models: { pine: Model[]; round: Model[]; bush?: Model }, real?: boolean): void;
 };
 
 export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
@@ -299,8 +302,10 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
 
   // ----------------------------------------------------------------------------------- rocks
   {
-    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-    const rockMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.95, flatShading: true });
+    // Lumpy photo-textured rock (render/cave.ts), not faceted stones.
+    const rockGeo = new THREE.IcosahedronGeometry(1, 3);
+    roughen(rockGeo, 0.28, 1.4, 11);
+    const rockMat = rockMaterial(maxAnisotropy, 0.6);
     const pebbles: [number, number, number][] = [];
     for (const [x, z, r] of map.rocks) {
       for (let k = 0; k < 3; k++) {
@@ -314,7 +319,7 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     all.forEach(([x, z, r], i) => {
       place(rocks, i, x, r * 0.35, z, r * (0.9 + rand() * 0.3), r * (0.55 + rand() * 0.25), r * (0.9 + rand() * 0.3),
         rand() * 6, rand() * 0.4, rand() * 0.4);
-      rocks.setColorAt(i, tmpC.set(rand() < 0.5 ? "#8e8b84" : "#7d7770").offsetHSL(0, 0, (rand() - 0.5) * 0.08));
+      rocks.setColorAt(i, tmpC.setScalar(0.85 + rand() * 0.25));
     });
     rocks.castShadow = rocks.receiveShadow = true;
     group.add(rocks);
@@ -367,6 +372,8 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
   }
 
   // --------------------------------------------------------------------- flowers, bushes, reeds
+  const bushSpots: [number, number, number][] = [];
+  let bushGroup: THREE.Object3D | null = null;
   {
     const petals = ["#ffffff", "#ffe066", "#ff9ec7", "#c79bff", "#ffb35c"];
     const flowerMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.32, 0),
@@ -388,9 +395,9 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
     flowerMesh.count = n;
     group.add(flowerMesh);
 
-    const bushMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), leafMat, 700);
+    const bushMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), leafMat, BUSHES);
     let b = 0;
-    for (let tries = 0; tries < 6000 && b < 700; tries++) {
+    for (let tries = 0; tries < 6000 && b < BUSHES; tries++) {
       const t = trees[Math.floor(rand() * map.trees.length)];
       const a = rand() * Math.PI * 2;
       const x = t[0] + Math.cos(a) * (t[2] + 1.5 + rand() * 2);
@@ -398,12 +405,14 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
       if (!mask.free(x, z)) continue;
       const s = 0.7 + rand() * 0.9;
       place(bushMesh, b, x, s * 0.45, z, s * 1.2, s * 0.8, s * 1.1, rand() * 3);
+      bushSpots.push([x, z, s]);
       bushMesh.setColorAt(b, tmpC.set("#3f7a35").offsetHSL((rand() - 0.5) * 0.04, 0, (rand() - 0.5) * 0.08));
       b++;
     }
     bushMesh.count = b;
     bushMesh.castShadow = bushMesh.receiveShadow = true;
     group.add(bushMesh);
+    bushGroup = bushMesh;
 
     const reedMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.1, 1, 4),
       new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.8 }), 1400);
@@ -446,7 +455,8 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
   }
 
   /** `real` = photo-textured trees (realTrees.ts): keep their own materials, no tint, leaf-shaped shadows. */
-  function useTreeModels(models: { pine: Model[]; round: Model[] }, real = false) {
+  function useTreeModels(models: { pine: Model[]; round: Model[]; bush?: Model }, real = false) {
+    if (real && models.bush && bushGroup) useBushModel(models.bush);
     for (const o of [...treeGroup.children]) {
       treeGroup.remove(o);
       (o as THREE.InstancedMesh).dispose?.();
@@ -485,6 +495,31 @@ export function buildScenery(map: GameMap, maxAnisotropy: number): Scenery {
         }
       });
     }
+  }
+
+  /** Realistic bushes (realTrees.ts): leaf cards only (branches can't be seen under them), same palette as the trees. */
+  function useBushModel(bush: Model) {
+    if (bushGroup) {
+      group.remove(bushGroup);
+      (bushGroup as THREE.InstancedMesh).dispose?.();
+    }
+    const g = new THREE.Group();
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const part of bush.parts) {
+      const inst = new THREE.InstancedMesh(part.geometry, part.material, bushSpots.length);
+      bushSpots.forEach(([x, z, sc], i) => {
+        const k = fitScale(bush.size, sc * 1.7, sc * 2.6);
+        q.setFromAxisAngle(up, (x * 3.3 + z * 1.7) % 6.283);
+        m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(k, k, k));
+        inst.setMatrixAt(i, m);
+        inst.setColorAt(i, treeTint(x, z, LEAF_PALETTE.broadleaf[0], LEAF_PALETTE.broadleaf[1], tmpC));
+      });
+      g.add(inst);
+    }
+    group.add(g);
+    bushGroup = g;
   }
 
   return {

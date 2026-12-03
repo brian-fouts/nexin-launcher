@@ -42,3 +42,16 @@ describe("monster cave", () => {
     expect(scenery).not.toContain("portalSwirl");
   });
 });
+
+describe("realistic props", () => {
+  it("rocks use the photo rock, bushes are leaf-only real foliage in the tree palette, and fewer of them", async () => {
+    const scenery = (await import("./scenery.ts?raw")).default as string;
+    expect(scenery).toContain("rockMaterial(maxAnisotropy");
+    expect(scenery).not.toContain("DodecahedronGeometry(1, 0)");
+    expect(scenery).toContain("LEAF_PALETTE.broadleaf");
+    const { BUSHES } = await import("./scenery");
+    expect(BUSHES).toBeLessThanOrEqual(400); // ~1.4k triangles each: framerate
+    const trees = (await import("./realTrees.ts?raw")).default as string;
+    expect(trees).toMatch(/parts: \[\{ geometry: t\.leavesMesh\.geometry/); // no branch mesh for bushes
+  });
+});

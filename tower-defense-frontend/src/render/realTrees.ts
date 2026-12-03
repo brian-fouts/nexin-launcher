@@ -49,7 +49,10 @@ export function leafMaterial(map: THREE.Texture | null): THREE.MeshStandardMater
   return m;
 }
 
-export async function loadRealTrees(): Promise<{ pine: Model[]; round: Model[] }> {
+/** Bushes: leaves only, extra dense (no branches: invisible under the leaves from above). */
+export const BUSH = { preset: "Bush 2", seed: 5, leafCount: 1.6 };
+
+export async function loadRealTrees(): Promise<{ pine: Model[]; round: Model[]; bush: Model }> {
   const { Tree } = await import("@dgreenheck/ez-tree"); // ~20 MB with its textures: loaded after the game is up
   const make = ([preset, seed]: readonly [string, number]): Model => {
     const t = new Tree();
@@ -69,5 +72,17 @@ export async function loadRealTrees(): Promise<{ pine: Model[]; round: Model[] }
     }
     return { parts, size: box.getSize(new THREE.Vector3()) };
   };
-  return { pine: TREE_PRESETS.pine.map(make), round: TREE_PRESETS.round.map(make) };
+  const bush = (() => {
+    const t = new Tree();
+    t.loadPreset(BUSH.preset);
+    const o = t.options as unknown as Opts;
+    o.seed = BUSH.seed;
+    o.leaves.count = Math.round(o.leaves.count * BUSH.leafCount);
+    t.generate();
+    t.leavesMesh.geometry.computeBoundingBox();
+    const size = t.leavesMesh.geometry.boundingBox!.getSize(new THREE.Vector3());
+    const own = t.leavesMesh.material as THREE.MeshStandardMaterial;
+    return { parts: [{ geometry: t.leavesMesh.geometry, material: leafMaterial(own.map), name: "leaf" }], size } as Model;
+  })();
+  return { pine: TREE_PRESETS.pine.map(make), round: TREE_PRESETS.round.map(make), bush };
 }
