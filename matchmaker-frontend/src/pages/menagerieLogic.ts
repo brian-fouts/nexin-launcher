@@ -36,6 +36,7 @@ export const CHARACTERS: Creature[] = [
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1 },
   { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1 },
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
+  { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
 ]
 
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
