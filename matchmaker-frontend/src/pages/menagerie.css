@@ -4,7 +4,6 @@
 .mng-head p { margin: 0.25rem 0 0; color: var(--text-muted); }
 .mng-body { display: flex; gap: 1.25rem; flex: 1; min-height: 560px; }
 .mng-list { width: 230px; flex: none; overflow-y: auto; max-height: calc(100vh - 12rem); padding-right: 4px; }
-.mng-group h3 { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-faint); margin: 0.5rem 0 0.4rem 4px; font-weight: 600; }
 .mng-pick { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; padding: 0.5rem 0.7rem; margin-bottom: 2px;
   background: transparent; border: 0; border-left: 2px solid transparent; color: var(--text); cursor: pointer; border-radius: 2px; font: inherit; }
 .mng-pick:hover { background: var(--surface-hover); }

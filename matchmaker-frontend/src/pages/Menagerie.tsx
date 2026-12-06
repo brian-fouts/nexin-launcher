@@ -1,13 +1,13 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, MONSTERS, CREATURES, DETAIL, buttons, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, FIRST, DETAIL, buttons, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import './menagerie.css'
 
 export default function Menagerie() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<MenagerieScene | null>(null)
-  const [creature, setCreature] = useState<Creature>(ALL[0])
+  const [creature, setCreature] = useState<Creature>(FIRST)
   const [loading, setLoading] = useState<string | null>('Loading…')
   const [btns, setBtns] = useState<Button[]>([])
   const [state, setState] = useState<SceneState>({ gait: 'walk', acting: null, dead: false })
@@ -22,7 +22,7 @@ export default function Menagerie() {
       const s = new MenagerieScene(host.current)
       s.onState = setState
       sceneRef.current = s
-      void load(ALL[0], detail)
+      void load(FIRST, detail)
     }).catch((e) => setLoading('Could not start 3D: ' + String(e)))
     return () => { disposed = true; sceneRef.current?.dispose(); sceneRef.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -60,9 +60,8 @@ export default function Menagerie() {
   const active = (b: Button) =>
     b.kind === 'action' ? state.acting === b.verb || (b.verb === 'death' && state.dead) : !state.dead && state.gait === b.verb
 
-  const list = (title: string, items: Creature[]) => (
+  const list = (items: Creature[]) => (
     <div className="mng-group">
-      <h3>{title}</h3>
       {items.map((c) => (
         <button key={c.id} className={'mng-pick' + (c.id === creature.id ? ' on' : '')} onClick={() => void load(c)}>
           <span>{c.name}</span>
@@ -80,8 +79,7 @@ export default function Menagerie() {
       </div>
       <div className="mng-body">
         <aside className="mng-list">
-          {list('Monsters', MONSTERS)}
-          {list('Creatures', CREATURES)}
+          {list(ALL)}
         </aside>
         <section className="mng-stage">
           <div className="mng-view" ref={host}>

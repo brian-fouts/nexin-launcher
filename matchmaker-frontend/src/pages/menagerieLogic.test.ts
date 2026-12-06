@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { ALL, MONSTERS, buttons, defaultGait, label, startDetail } from './menagerieLogic'
+import { ALL, FIRST, MONSTERS, buttons, defaultGait, label, startDetail } from './menagerieLogic'
 
 describe('menagerie', () => {
-  it('lists the Tower Defense monsters first, as real animals', () => {
+  it('the Tower Defense monsters are real animals; the list is one A-Z list that opens on the boar', () => {
     expect(MONSTERS.map((m) => m.id)).toEqual(['grunt', 'runner', 'swarm', 'brute'])
     expect(MONSTERS.map((m) => m.species)).toEqual(['boar', 'wolf', 'rat', 'bear'])
-    expect(ALL[0]).toBe(MONSTERS[0])
+    expect(ALL.map((c) => c.name)).toEqual([...ALL.map((c) => c.name)].sort((a, b) => a.localeCompare(b)))
+    for (const m of MONSTERS) expect(ALL).toContain(m)
+    expect(FIRST.species).toBe('boar')
   })
   it('has unique ids', () => {
     expect(new Set(ALL.map((c) => c.id)).size).toBe(ALL.length)

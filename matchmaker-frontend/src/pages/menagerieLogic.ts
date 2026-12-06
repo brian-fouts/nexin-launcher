@@ -38,7 +38,11 @@ export function startDetail(search: string): Detail {
   return DETAIL.some(([k]) => k === d) ? (d as Detail) : 'high'
 }
 
-export const ALL: Creature[] = [...MONSTERS, ...CREATURES]
+/** One list, no categories (owner), A to Z. */
+export const ALL: Creature[] = [...MONSTERS, ...CREATURES].sort((a, b) => a.name.localeCompare(b.name))
+
+/** Shown first when the page opens. */
+export const FIRST: Creature = MONSTERS[0]
 
 const LABELS: Record<string, string> = { death: 'Die', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
 
