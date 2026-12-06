@@ -33,6 +33,7 @@ export const CHARACTERS: Creature[] = [
   { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1 },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1 },
+  { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1 },
 ]
 
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
