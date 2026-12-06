@@ -1,0 +1,32 @@
+/* Menagerie page (only loaded with it). Uses the launcher's colours from index.css. */
+.mng { display: flex; flex-direction: column; gap: 1rem; min-height: 0; flex: 1; }
+.mng-head h1 { margin: 0; font-size: 1.75rem; font-weight: 600; }
+.mng-head p { margin: 0.25rem 0 0; color: var(--text-muted); }
+.mng-body { display: flex; gap: 1.25rem; flex: 1; min-height: 560px; }
+.mng-list { width: 230px; flex: none; overflow-y: auto; max-height: calc(100vh - 12rem); padding-right: 4px; }
+.mng-group h3 { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-faint); margin: 0.5rem 0 0.4rem 4px; font-weight: 600; }
+.mng-pick { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; padding: 0.5rem 0.7rem; margin-bottom: 2px;
+  background: transparent; border: 0; border-left: 2px solid transparent; color: var(--text); cursor: pointer; border-radius: 2px; font: inherit; }
+.mng-pick:hover { background: var(--surface-hover); }
+.mng-pick.on { background: rgba(232, 0, 14, 0.12); border-left-color: var(--accent); }
+.mng-pick small { color: var(--text-dim); font-size: 0.72rem; }
+.mng-stage { flex: 1; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.mng-view { position: relative; flex: 1; min-height: 460px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: #a9bfd6; }
+.mng-view canvas { display: block; width: 100% !important; height: 100% !important; }
+.mng-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45);
+  color: #fff; font-size: 1rem; z-index: 2; pointer-events: none; }
+.mng-caption { position: absolute; left: 12px; top: 10px; padding: 0.3rem 0.6rem; background: rgba(0, 0, 0, 0.55); border-radius: 3px; font-size: 0.85rem; z-index: 1; }
+.mng-caption span { color: var(--text-muted); }
+.mng-hint { position: absolute; right: 12px; bottom: 10px; color: rgba(255, 255, 255, 0.85); font-size: 0.75rem; text-shadow: 0 1px 2px #000; z-index: 1; }
+.mng-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.mng-btn { padding: 0.45rem 0.85rem; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 3px; cursor: pointer; font: inherit; font-size: 0.85rem; }
+.mng-btn:hover:not(:disabled) { background: var(--surface-hover); border-color: rgba(255, 255, 255, 0.25); }
+.mng-btn:disabled { opacity: 0.4; cursor: default; }
+.mng-btn.gait { border-color: rgba(34, 197, 94, 0.35); }
+.mng-btn.die { border-color: rgba(239, 68, 68, 0.5); }
+.mng-note { color: var(--warning); font-size: 0.85rem; }
+.mng-credit { color: var(--text-faint); font-size: 0.75rem; margin: 0; }
+.mng-credit a { color: var(--text-dim); }
+.mng-detail { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.8rem; }
+.mng-detail .mng-btn { padding: 0.2rem 0.6rem; font-size: 0.75rem; }
+.mng-btn.on, .mng-btn.on:hover:not(:disabled) { background: rgba(232, 0, 14, 0.22); border-color: var(--accent); }

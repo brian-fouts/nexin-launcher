@@ -6,7 +6,11 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom', 'react/jsx-runtime'],
   },
+  // procedural-animals builds in module workers it creates itself (new URL('./worker.js', import.meta.url))
+  worker: { format: 'es' },
+  build: { target: 'es2022' },
   optimizeDeps: {
+    exclude: ['procedural-animals'],
     // Pre-bundle React and React Query so one copy is used (helps "invalid hook call" on some environments)
     include: ['react', 'react-dom', 'react/jsx-runtime', '@tanstack/react-query'],
   },

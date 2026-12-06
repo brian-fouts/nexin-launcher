@@ -1,0 +1,2 @@
+grass_color.jpg, grass_normal.jpg: Grass004 (ambientCG, CC0) https://ambientcg.com/view?id=Grass004
+(copied from tower-defense-frontend/public/textures)

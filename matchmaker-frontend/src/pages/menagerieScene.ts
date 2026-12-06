@@ -1,0 +1,185 @@
+// The Menagerie's 3D view: one animal from procedural-animals (MIT) on a meadow, walking a wide circle while the
+// camera follows; drag to orbit, scroll to zoom. Loaded only on the Menagerie page (three.js stays out of the rest).
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { createAnimal, type Animal, type Quality } from 'procedural-animals'
+import { defaultGait, type Creature } from './menagerieLogic'
+
+const CIRCLE = 9 // metres: the path the animal walks around
+
+/** Photo-scanned grass (ambientCG Grass004, CC0; the same as Tower Defense), one tile every 2.5 m. */
+function meadow(): THREE.MeshStandardMaterial {
+  const load = (f: string, srgb: boolean) => {
+    const t = new THREE.TextureLoader().load(`/art-textures/${f}`)
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.repeat.set(160, 160)
+    t.anisotropy = 8
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }
+  return new THREE.MeshStandardMaterial({ map: load('grass_color.jpg', true), normalMap: load('grass_normal.jpg', false), roughness: 1 })
+}
+
+export type SceneState = { gait: string; acting: string | null; dead: boolean }
+
+export class MenagerieScene {
+  private renderer: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(35, 1, 0.05, 400)
+  private controls: OrbitControls
+  private animal: Animal | null = null
+  private angle = 0
+  private speed = 0
+  private gaitName = 'walk'
+  private last = performance.now()
+  private raf = 0
+  private token = 0
+  private follow = new THREE.Vector3()
+  private resizeObs: ResizeObserver
+  onState: (s: SceneState) => void = () => {}
+  private acting: string | null = null
+  private dead = false
+
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true })
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    host.appendChild(this.renderer.domElement)
+    this.scene.background = new THREE.Color('#a9bfd6')
+    this.scene.fog = new THREE.Fog('#a9bfd6', 40, 140)
+    const sun = new THREE.DirectionalLight('#fff1dc', 2.8)
+    sun.position.set(6, 12, 5)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(2048, 2048)
+    Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 40 })
+    sun.shadow.bias = -0.0004
+    this.scene.add(sun, sun.target, new THREE.HemisphereLight('#dfe8f4', '#5c5444', 1.2))
+    this.sun = sun
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2),
+      meadow())
+    ground.receiveShadow = true
+    this.scene.add(ground)
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    this.controls.enableDamping = true
+    this.controls.enablePan = false
+    this.controls.maxPolarAngle = Math.PI * 0.48
+    this.controls.minDistance = 0.6
+    this.controls.maxDistance = 30
+    this.resizeObs = new ResizeObserver(() => this.resize())
+    this.resizeObs.observe(host)
+    this.resize()
+    this.loop()
+  }
+
+  private sun: THREE.DirectionalLight
+
+  private resize() {
+    const w = this.host.clientWidth || 800, h = this.host.clientHeight || 500
+    this.renderer.setSize(w, h)
+    this.camera.aspect = w / h
+    this.camera.updateProjectionMatrix()
+  }
+
+  /** Builds and shows a creature (replacing the current one). Resolves once it's on screen. */
+  async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Animal | null> {
+    const token = ++this.token
+    const a = await createAnimal(c.species, { seed: c.seed, variant: c.variant, quality, onProgress,
+      position: new THREE.Vector3(CIRCLE, 0, 0), heading: 0 })
+    if (token !== this.token) { a.dispose(); return null }
+    this.animal?.dispose()
+    this.animal = a
+    this.angle = 0
+    this.acting = null
+    this.dead = false
+    this.scene.add(a.object)
+    a.on('actionStart', (e) => { this.acting = (e as { name: string }).name; this.emit() })
+    a.on('actionEnd', () => { this.acting = null; this.emit() })
+    a.on('death', () => { this.dead = true; this.emit() })
+    // frame it: the camera distance from the animal's size (body length ~ size)
+    // (the meshes carry a huge bounding sphere on purpose, so measure the built vertices instead)
+    const pos = (a as unknown as { data: { pos: Float32Array } }).data.pos
+    const box = new THREE.Box3().setFromArray(pos)
+    const span = Math.max(0.1, box.getSize(new THREE.Vector3()).length())
+    this.follow.copy(a.position)
+    this.controls.target.copy(this.follow).add(new THREE.Vector3(0, span * 0.25, 0))
+    this.camera.position.copy(this.controls.target).add(new THREE.Vector3(span * 1.1, span * 0.55, span * 1.5))
+    this.controls.minDistance = span * 0.5
+    this.controls.maxDistance = span * 12
+    this.setGait(defaultGait(a.gaits))
+    return a
+  }
+
+  setGait(gait: string) {
+    const a = this.animal
+    if (!a) return
+    this.gaitName = gait
+    if (this.dead) { a.play('stand'); this.dead = false }
+    this.speed = a.gears[gait] ?? a.gears.walk ?? 1
+    this.emit()
+  }
+
+  standStill() {
+    this.speed = 0
+    this.gaitName = 'still'
+    this.animal?.stop()
+    this.emit()
+  }
+
+  /** Plays an action; resolves with the library's answer ('done', 'refused', ...). */
+  async act(verb: string): Promise<string> {
+    const a = this.animal
+    if (!a) return 'refused'
+    if (verb === 'death' || ['sit', 'lie', 'sleep'].includes(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
+    if (verb === 'stand') this.dead = false
+    if (verb === 'death') { this.dead = true; this.emit() }
+    const looping = verb === 'eat' || verb === 'drink'
+    const r = await a.play(verb, looping ? { duration: 4 } : {})
+    this.emit()
+    return r
+  }
+
+  get state(): SceneState { return { gait: this.gaitName, acting: this.acting, dead: this.dead } }
+
+  private emit() { this.onState(this.state) }
+
+  private loop = () => {
+    this.raf = requestAnimationFrame(this.loop)
+    const now = performance.now()
+    const dt = Math.min(0.1, (now - this.last) / 1000)
+    this.last = now
+    const a = this.animal
+    if (a) {
+      if (this.speed > 0 && !this.dead) {
+        // round the circle: heading is the tangent (heading 0 faces +z; forward = (sin h, 0, cos h))
+        const p = a.position
+        this.angle = Math.atan2(p.z, p.x)
+        const ahead = this.angle + Math.min(0.6, (this.speed * 1.2) / CIRCLE)
+        const tx = Math.cos(ahead) * CIRCLE, tz = Math.sin(ahead) * CIRCLE
+        a.move({ speed: this.speed, heading: Math.atan2(tx - p.x, tz - p.z), gait: this.gaitName })
+      }
+      a.update(dt)
+      // the camera keeps its offset and follows the animal
+      const prev = this.follow.clone()
+      this.follow.lerp(a.position, 1 - Math.exp(-dt * 6))
+      const d = this.follow.clone().sub(prev)
+      this.controls.target.add(d)
+      this.camera.position.add(d)
+      this.sun.position.set(this.follow.x + 6, 12, this.follow.z + 5)
+      this.sun.target.position.copy(this.follow)
+    }
+    this.controls.update()
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf)
+    this.token++
+    this.resizeObs.disconnect()
+    this.animal?.dispose()
+    this.controls.dispose()
+    this.renderer.dispose()
+    this.renderer.domElement.remove()
+  }
+}
