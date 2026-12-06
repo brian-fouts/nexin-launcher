@@ -30,6 +30,7 @@ export const CREATURES: Creature[] = [
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1 },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1 },
 ]
 
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
