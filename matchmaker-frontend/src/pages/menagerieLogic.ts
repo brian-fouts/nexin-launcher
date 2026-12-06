@@ -11,23 +11,19 @@ export type Creature = {
   seed: number
 }
 
-/** The monsters of Tower Defense (tower-defense-frontend/src/render/realMonsters.ts uses the same animals). */
+/** The monsters of Tower Defense (tower-defense-frontend uses the same animals). */
 export const MONSTERS: Creature[] = [
-  { id: 'grunt', species: 'boar', name: 'Wild boar', role: 'Tower Defense: Grunt', variant: 'adult', seed: 2 },
+  { id: 'grunt', species: 'spider', name: 'Giant spider', role: 'Tower Defense: Grunt', variant: 'wolf', seed: 2 },
   { id: 'runner', species: 'wolf', name: 'Black wolf', role: 'Tower Defense: Runner', variant: 'black', seed: 3 },
   { id: 'swarm', species: 'rat', name: 'Brown rat', role: 'Tower Defense: Swarmling', variant: 'wild', seed: 1 },
   { id: 'brute', species: 'bear', name: 'Grizzly bear', role: 'Tower Defense: Brute', variant: 'grizzly', seed: 4 },
 ]
 
-/** Every other land creature the package can build (swimmers need water, so they're not here). */
+/** The other beasts that fit our fantasy world (owner: rats, spiders, wolves, bears, snakes; each one can attack). */
 export const CREATURES: Creature[] = [
-  ['spider', 'Tarantula', 'tarantula'], ['snake', 'Rattlesnake', 'rattlesnake'], ['wolf', 'Grey wolf', 'grey'],
-  ['bear', 'Black bear', 'black'], ['lion', 'Lion', 'tawny'], ['cheetah', 'Cheetah', undefined], ['fox', 'Red fox', 'red'],
-  ['dog', 'Dog', 'shepherd'], ['cat', 'Cat', 'mackerel'], ['rat', 'Hooded rat', 'hooded'], ['rabbit', 'Rabbit', 'wild'],
-  ['horse', 'Horse', 'bay'], ['deer', 'White-tailed deer', 'summer'], ['cow', 'Cow', 'highland'], ['pig', 'Pig', 'largewhite'],
-  ['sheep', 'Sheep', 'suffolk'], ['goat', 'Goat', 'alpine'], ['frog', 'Bullfrog', 'bullfrog'], ['chicken', 'Chicken', 'red'],
-  ['crow', 'Crow', 'carrion'], ['eagle', 'Eagle', 'bald'],
-].map(([species, name, variant]) => ({ id: `${species}-${variant ?? 'x'}`, species: species!, name: name!, variant, seed: 1 }))
+  ['spider', 'Tarantula', 'tarantula'], ['snake', 'Rattlesnake', 'rattlesnake'], ['snake', 'Corn snake', 'corn'],
+  ['wolf', 'Grey wolf', 'grey'], ['bear', 'Black bear', 'black'], ['rat', 'Hooded rat', 'hooded'],
+].map(([species, name, variant]) => ({ id: `${species}-${variant}`, species: species!, name: name!, variant, seed: 1 }))
 
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
 export type Detail = (typeof DETAIL)[number][0]

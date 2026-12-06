@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { ALL, FIRST, MONSTERS, buttons, defaultGait, label, startDetail } from './menagerieLogic'
 
 describe('menagerie', () => {
-  it('the Tower Defense monsters are real animals; the list is one A-Z list that opens on the boar', () => {
+  it('the Tower Defense monsters are real animals; the list is one A-Z list that opens on the giant spider', () => {
     expect(MONSTERS.map((m) => m.id)).toEqual(['grunt', 'runner', 'swarm', 'brute'])
-    expect(MONSTERS.map((m) => m.species)).toEqual(['boar', 'wolf', 'rat', 'bear'])
+    expect(MONSTERS.map((m) => m.species)).toEqual(['spider', 'wolf', 'rat', 'bear'])
     expect(ALL.map((c) => c.name)).toEqual([...ALL.map((c) => c.name)].sort((a, b) => a.localeCompare(b)))
     for (const m of MONSTERS) expect(ALL).toContain(m)
-    expect(FIRST.species).toBe('boar')
+    expect(FIRST.species).toBe('spider')
   })
   it('has unique ids', () => {
     expect(new Set(ALL.map((c) => c.id)).size).toBe(ALL.length)
@@ -30,5 +30,8 @@ describe('menagerie', () => {
     expect(startDetail('')).toBe('high')
     expect(startDetail('?detail=low')).toBe('low')
     expect(startDetail('?detail=ultra')).toBe('high')
+  })
+  it('only beasts the owner allows (each has an attack animation)', () => {
+    for (const c of ALL) expect(['rat', 'spider', 'wolf', 'bear', 'snake']).toContain(c.species)
   })
 })
