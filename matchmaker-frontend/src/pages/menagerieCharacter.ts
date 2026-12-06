@@ -5,6 +5,8 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { PropRig, type PropKind } from './menagerieProps'
+import { clipSpeed, type FootSample } from './menagerieGait'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
 const SPEED: Record<string, number> = { walk: 1.3, run: 3.6 }
@@ -39,8 +41,9 @@ export class CharacterActor {
   private speed = 0
   private dead = false
   private listeners = new Map<string, Set<Listener>>()
+  private props: PropRig | null = null
 
-  private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3) {
+  private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string }) {
     const body = SkeletonUtils.clone(model) as THREE.Group
     let vertices = 0
     const bones = new Set<THREE.Bone>()
@@ -67,15 +70,48 @@ export class CharacterActor {
     const names = [...this.clips.keys()]
     this.gaits = ['walk', 'run'].filter((g) => names.includes(g))
     this.actions = names.filter((n) => !['walk', 'run', 'idle'].includes(n))
+    // walk/run at the speed the clip's planted feet travel, so they never slide
+    for (const g of this.gaits) {
+      const v = this.measureGait(body, animations.find((c) => c.name === g)!)
+      if (v > 0.2) this.gears[g] = v
+    }
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
     this.position.copy(at)
     this.object.position.copy(at)
     this.setLoop('idle')
+    if (prop) {
+      const bone = (n: string) => body.getObjectByName('mixamorig' + n) ?? null
+      this.props = new PropRig(prop.kind, bone, () => this.object.parent, prop.hand)
+      // calibrate in the idle pose, once its fade-in is complete (at t=0 the hands are still in the T-pose)
+      this.mixer.update(FADE + 0.05)
+      this.object.updateMatrixWorld(true)
+      this.props.calibrate(new THREE.Vector3(0, 0, 1))
+    }
   }
 
-  static async load(url: string, at: THREE.Vector3): Promise<CharacterActor> {
+  /** Plays the clip in place on the (still unplaced) body and reads both feet on the ground. */
+  private measureGait(body: THREE.Object3D, clip: THREE.AnimationClip): number {
+    const foot = (side: string) => body.getObjectByName(`mixamorig${side}ToeBase`) ?? body.getObjectByName(`mixamorig${side}Foot`)
+    const l = foot('Left'), r = foot('Right')
+    if (!l || !r) return 0
+    const action = this.mixer.clipAction(clip)
+    action.reset().setEffectiveWeight(1).play()
+    const L: FootSample[] = [], R: FootSample[] = [], p = new THREE.Vector3(), N = 90
+    for (let i = 0; i <= N; i++) {
+      const t = (clip.duration * i) / N
+      this.mixer.setTime(t)
+      body.updateMatrixWorld(true)
+      l.getWorldPosition(p); L.push({ t, y: p.y, z: p.z })
+      r.getWorldPosition(p); R.push({ t, y: p.y, z: p.z })
+    }
+    action.stop()
+    this.mixer.setTime(0)
+    return clipSpeed(L, R, HEIGHT * 0.02)
+  }
+
+  static async load(url: string, at: THREE.Vector3, prop?: { kind: PropKind; hand?: string }): Promise<CharacterActor> {
     const g = await loadGlb(url)
-    return new CharacterActor(g.scene, g.animations, at)
+    return new CharacterActor(g.scene, g.animations, at, prop)
   }
 
   on(type: string, fn: Listener) {
@@ -97,7 +133,7 @@ export class CharacterActor {
     if (heading !== undefined) this.heading = heading
     this.speed = speed
     if (this.dead) { this.dead = false; this.clips.get('die')?.fadeOut(FADE) }
-    if (!this.oneShot) this.setLoop(speed <= 0 ? 'idle' : speed > (SPEED.walk + SPEED.run) / 2 ? 'run' : 'walk')
+    if (!this.oneShot) this.setLoop(speed <= 0 ? 'idle' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
   }
   stop() { this.move({ speed: 0 }) }
 
@@ -134,10 +170,16 @@ export class CharacterActor {
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
     this.object.quaternion.slerp(q, Math.min(1, dt * 8))
     this.mixer.update(dt)
+    if (this.props) {
+      this.object.updateMatrixWorld(true)
+      const s = this.oneShot
+      this.props.update(dt, s ? { name: s.name, time: s.action.time } : null)
+    }
   }
 
   dispose() {
     this.mixer.stopAllAction()
+    this.props?.dispose()
     this.object.removeFromParent()
   }
 }

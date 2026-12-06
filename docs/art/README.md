@@ -40,6 +40,12 @@
 7. **Effects** section: arrows, fire, frost, water, oil, poison, plague, magic missile, laser, light beam,
    cloud of smoke, and more (be creative; many are already needed by the games).
 8. **Siege props**: e.g. Castle Squabble's catapult needs a cart and a projectile.
+11. **No placeholder monsters anywhere (owner, 2026-12-07):** every monster in every game (Tower Defense,
+    the arcade games, Castle Squabble units...) must come from this art package (Menagerie beasts or Mixamo
+    characters), never hand-built primitive shapes.
+12. **Animation fidelity (owner feedback):** props must exist for what an animation does (the archer draws a real
+    arrow; the wizard holds a staff and casts in a way a staff fits); walk/run pace comes from the clip's planted
+    feet (no foot sliding).
 10. **Pre-loader** on the matchmaker: every play session skips downloading the expensive assets and building
     shaders (warm the shared loki-console.com HTTP cache from the launcher; per-game shader warm-up).
 9. **Tower Defense**: realistic monsters (giant spider = Grunt, black wolf = Runner, brown rat = Swarmling,

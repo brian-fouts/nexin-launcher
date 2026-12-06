@@ -91,7 +91,7 @@ export class MenagerieScene {
     const token = ++this.token
     const start = new THREE.Vector3(CIRCLE, 0, 0)
     const a: Actor = c.model
-      ? await CharacterActor.load(`/art/characters/${c.model}.glb`, start)
+      ? await CharacterActor.load(`/art/characters/${c.model}.glb`, start, c.prop)
       : await createAnimal(c.species, { seed: c.seed, variant: c.variant, quality, onProgress, position: start, heading: 0 })
     if (token !== this.token) { a.dispose(); return null }
     this.animal?.dispose()

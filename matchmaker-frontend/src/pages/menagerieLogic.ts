@@ -11,6 +11,8 @@ export type Creature = {
   seed: number
   /** A Mixamo character: /art/characters/<model>.glb (private art, docs/art/README.md). */
   model?: string
+  /** What the character holds: a staff (in `hand`, the hand that casts) or arrows it draws and looses. */
+  prop?: { kind: 'staff' | 'arrows'; hand?: string }
 }
 
 /** The monsters of Tower Defense (tower-defense-frontend uses the same animals). */
@@ -29,8 +31,8 @@ export const CREATURES: Creature[] = [
 
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
-  { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1 },
-  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1 },
+  { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1 },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1 },
@@ -57,7 +59,7 @@ export const ALL: Creature[] = [...MONSTERS, ...CREATURES, ...CHARACTERS].sort((
 /** Shown first when the page opens. */
 export const FIRST: Creature = MONSTERS[0]
 
-const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', draw: 'Draw arrow', shoot: 'Shoot', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
+const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', shoot: 'Shoot arrow', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
 
 export function label(verb: string): string {
   return LABELS[verb] ?? verb.charAt(0).toUpperCase() + verb.slice(1)
