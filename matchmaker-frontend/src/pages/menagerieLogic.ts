@@ -38,6 +38,7 @@ export const CHARACTERS: Creature[] = [
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
   { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1 },
+  { id: 'vampire', species: 'human', name: 'Vampire', model: 'vampire', seed: 1 },
 ]
 
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
