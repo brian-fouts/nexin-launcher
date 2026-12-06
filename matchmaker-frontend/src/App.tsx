@@ -14,11 +14,13 @@ import MyAccount from './pages/MyAccount'
 
 // 3D (three.js) only downloads when the page is opened
 const Menagerie = lazy(() => import('./pages/Menagerie'))
+const Credits = lazy(() => import('./pages/Credits'))
 
 const navItems: { id: string; path: string; label: string; icon: string }[] = [
   { id: 'launcher', path: '/', label: 'Games', icon: '⬡' },
   { id: 'health', path: '/health', label: 'API Health', icon: '◎' },
   { id: 'menagerie', path: '/menagerie', label: 'Menagerie', icon: '❦' },
+  { id: 'credits', path: '/credits', label: 'Credits', icon: '✦' },
   { id: 'lfg', path: '/lfg', label: 'LFG', icon: '⚡' },
   { id: 'rsvps', path: '/lfg/my-rsvps', label: 'My RSVPs', icon: '◈' },
 ]
@@ -312,6 +314,7 @@ function App() {
             <Route path="/" element={<GamesPage />} />
             <Route path="/games/:gameId" element={<GamePage />} />
             <Route path="/health" element={<Health />} />
+            <Route path="/credits" element={<Suspense fallback={<p>Loading…</p>}><Credits /></Suspense>} />
             <Route path="/menagerie" element={<Suspense fallback={<p>Loading…</p>}><Menagerie /></Suspense>} />
             <Route path="/lfg" element={<LFGGroups />} />
             <Route path="/lfg/new" element={<CreateLFG />} />

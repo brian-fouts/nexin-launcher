@@ -13,7 +13,7 @@
 | **Stronghold** | towers and buildings | not started |
 | **Terrain** | landscape | not started |
 | **Effects** | special effects (see below) | not started |
-| **Credits** | where every asset came from, with licenses | next |
+| **Credits** `/credits` | where every asset came from, with licenses (`matchmaker-frontend/src/pages/creditsData.ts`) | live |
 
 ## Asset sources
 

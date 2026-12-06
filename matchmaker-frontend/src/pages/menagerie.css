@@ -29,3 +29,11 @@
 .mng-detail { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.8rem; }
 .mng-detail .mng-btn { padding: 0.2rem 0.6rem; font-size: 0.75rem; }
 .mng-btn.on, .mng-btn.on:hover:not(:disabled) { background: rgba(232, 0, 14, 0.22); border-color: var(--accent); }
+.crd-section h2 { font-size: 1rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+.crd-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.crd-table th { text-align: left; color: var(--text-faint); font-weight: 500; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em;
+  padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); }
+.crd-table td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border-subtle); vertical-align: top; color: var(--text-muted); }
+.crd-table td:first-child { color: var(--text); }
+.crd-table td small { display: block; color: var(--text-dim); font-size: 0.75rem; }
+.crd-table a { color: inherit; }

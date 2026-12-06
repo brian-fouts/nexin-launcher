@@ -1,0 +1,64 @@
+// Where every asset in our games came from (owner: a credits page listing them). Keep in step with the CREDITS.txt /
+// LICENSE.md files next to the assets and with docs/art/README.md.
+
+export type Credit = { what: string; by: string; url: string; license: string; licenseUrl?: string; usedIn: string; note?: string }
+export type Section = { title: string; items: Credit[] }
+
+const CC0 = { license: 'CC0 1.0 (public domain)', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
+const CCBY3 = { license: 'CC BY 3.0', licenseUrl: 'https://creativecommons.org/licenses/by/3.0/' }
+const MIT = { license: 'MIT' }
+
+export const CREDITS: Section[] = [
+  {
+    title: 'Characters and creatures',
+    items: [
+      { what: 'Characters and animations (Ganfaul and the other people and monsters)', by: 'Adobe Mixamo', url: 'https://www.mixamo.com',
+        license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html',
+        usedIn: 'Menagerie', note: 'Shipped inside the games only; never published as loose files.' },
+      { what: 'Procedural animals (spiders, wolves, rats, bears, snakes)', by: 'Majid Manzarpour, three.js Procedural Animals',
+        url: 'https://github.com/majidmanzarpour/threejs-procedural-animals', ...MIT, usedIn: 'Menagerie, Tower Defense' },
+    ],
+  },
+  {
+    title: '3D models and nature',
+    items: [
+      { what: 'Realistic trees and bushes (ez-tree)', by: 'Daniel Greenheck', url: 'https://github.com/dgreenheck/ez-tree', ...MIT, usedIn: 'Tower Defense' },
+      { what: 'Nature Kit (fallback trees)', by: 'Kenney', url: 'https://kenney.nl/assets/nature-kit', ...CC0, usedIn: 'Tower Defense' },
+      { what: 'Castle Kit', by: 'Kenney', url: 'https://kenney.nl/assets/castle-kit', ...CC0, usedIn: 'Tower Defense' },
+      { what: 'three.js (3D engine)', by: 'three.js authors', url: 'https://threejs.org', ...MIT, usedIn: 'Tower Defense, Menagerie' },
+    ],
+  },
+  {
+    title: 'Textures and sky',
+    items: [
+      { what: 'Grass004 (grass)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Grass004', ...CC0, usedIn: 'Tower Defense, Menagerie' },
+      { what: 'brown_mud_dry (road)', by: 'Poly Haven', url: 'https://polyhaven.com/a/brown_mud_dry', ...CC0, usedIn: 'Tower Defense' },
+      { what: 'coast_sand_01 (river banks)', by: 'Poly Haven', url: 'https://polyhaven.com/a/coast_sand_01', ...CC0, usedIn: 'Tower Defense' },
+      { what: 'forest_leaves_02 (forest floor)', by: 'Poly Haven', url: 'https://polyhaven.com/a/forest_leaves_02', ...CC0, usedIn: 'Tower Defense' },
+      { what: 'mossy_rock (rocks, cave)', by: 'Poly Haven', url: 'https://polyhaven.com/a/mossy_rock', ...CC0, usedIn: 'Tower Defense' },
+      { what: 'kloofendal_48d_partly_cloudy_puresky (sky light)', by: 'Poly Haven',
+        url: 'https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky', ...CC0, usedIn: 'Tower Defense' },
+    ],
+  },
+  {
+    title: 'Cards and chips',
+    items: [
+      { what: 'Boardgame Pack (cards, chips)', by: 'Kenney', url: 'https://kenney.nl/assets/boardgame-pack', ...CC0, usedIn: "Texas Hold'em" },
+    ],
+  },
+  {
+    title: 'Sounds',
+    items: [
+      { what: 'Sound effects', by: 'BigSoundBank (Joseph Sardin)', url: 'https://bigsoundbank.com/', ...CC0, usedIn: "Tower Defense, Texas Hold'em, Arcade" },
+      { what: 'The Free Firearm Sound Library', by: 'OpenGameArt contributors', url: 'https://opengameart.org/content/the-free-firearm-sound-library', ...CC0,
+        usedIn: 'Tower Defense, Arcade' },
+      { what: '150 Combat Sound Effects', by: 'Kenney, CoMiGo, Kronbits, lentikula', url: 'https://opengameart.org/node/195932', ...CC0,
+        usedIn: 'Tower Defense, Arcade' },
+      { what: 'Casino Audio', by: 'Kenney', url: 'https://kenney.nl/assets/casino-audio', ...CC0, usedIn: "Texas Hold'em, Arcade" },
+      { what: '"Sad Trombone"', by: 'Joe Lamb (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Sad_Trombone-Joe_Lamb-665429450.ogg',
+        ...CCBY3, usedIn: "Texas Hold'em, Arcade", note: 'Trimmed and normalized.' },
+      { what: '"KazooA"', by: 'NoiseCollector (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:NoiseCollector_KazooA.wav',
+        ...CCBY3, usedIn: "Texas Hold'em", note: 'Trimmed and normalized.' },
+    ],
+  },
+]
