@@ -1,7 +1,8 @@
 # Private art for matchmaker-frontend, built by scripts/art-image.sh from these files (sha256  path under /art):
 #   e0b17b87cc033a4031b66b0d0dc51d56502ec800675b285c2f7b27a91e716dac  characters/archer.glb
 #   fef2ecca3ececd1f6ca5a6f0c6ce3d7e98411e1d1fce6cc67606745d67d8f7c5  characters/ganfaul.glb
+#   0f68753e0e6073b88bdbb8b9a6a0f75ee2b99ea52b6b952633e15ff613e5e05e  characters/knight.glb
 #   b1cd588690d68bcc1307a8c29af08ff41391f5ad2e1b970184a2a2622bd74597  characters/mutant.glb
 #   87e5473d821787fc0d9828a3abc40ac9f13bc0e2e7ee0af6b10ae251ca02e5bc  characters/pirate.glb
 #   d7330a371b6b9baa6e3836a3ef2b751e0c39893db5c122872c50f0b6f6a36b90  characters/swordsman.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:47161220301ba76219c08d1a874003c9f23b6c8b25884e6ed48a1929f4ab7063
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:813e1b7d0f004a039b00f4b0ab922df854091d2a6a20932871dda5f4d9c42f67
