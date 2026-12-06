@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './contexts/AuthContext'
 import Health from './pages/Health'
@@ -11,6 +11,7 @@ import LFGMyRsvps from './pages/LFGMyRsvps'
 import DiscordCallback from './pages/DiscordCallback'
 import DiscordLinkCallback from './pages/DiscordLinkCallback'
 import MyAccount from './pages/MyAccount'
+import { startPreloading, type Progress } from './preload'
 
 // 3D (three.js) only downloads when the page is opened
 const Menagerie = lazy(() => import('./pages/Menagerie'))
@@ -30,6 +31,8 @@ function App() {
   const navigate = useNavigate()
   const location = useLocation()
   const [showProfileMenu, setShowProfileMenu] = useState(false)
+  const [preload, setPreload] = useState<Progress | null>(null)
+  useEffect(() => startPreloading(setPreload), [])
 
   const handleLogout = () => {
     logout()
@@ -304,6 +307,13 @@ function App() {
             >
               <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.3)', margin: '0 0 4px' }}>Version</p>
               <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.6)', margin: 0 }}>Nexin v2.4.1</p>
+              {preload && preload.total > 0 && (
+                <p data-testid="preload" title="Game files are fetched ahead of time so games start instantly"
+                  style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)', margin: '6px 0 0' }}>
+                  {preload.finished ? 'Games ready to play ✓'
+                    : `Preparing games… ${Math.round((100 * preload.bytesDone) / Math.max(1, preload.bytesTotal))}%`}
+                </p>
+              )}
             </div>
           </div>
         </aside>

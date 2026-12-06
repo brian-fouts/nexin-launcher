@@ -20,6 +20,7 @@ import { buildCharacter, buildTower, HealthBars, MonsterRenderer, type Character
 import { Particles, type FX } from "./particles";
 import { buildScenery, type Scenery } from "./scenery";
 import { softDot } from "./textures";
+import { warmShaders } from "./warmShaders";
 
 /** Models read better a bit larger than their collision size when the whole map is on screen. */
 /** Models are drawn bigger than their rule-size footprints, so the game reads at a glance (owner, 2026-11-29). */
@@ -173,7 +174,7 @@ export class World {
     // Open-source trees and castle (owner): swap them in once loaded; the hand-built ones stay if loading fails.
     // Realistic trees (realTrees.ts); the Kenney trees are only the fallback if they can't load.
     let realTrees = false;
-    loadRealTrees().then((t) => { realTrees = true; this.scenery.useTreeModels(t, true); })
+    loadRealTrees().then((t) => { realTrees = true; this.scenery.useTreeModels(t, true); void warmShaders(this.renderer, scene, this.camera); })
       .catch((e) => console.warn("realistic trees not loaded", e));
     loadArt().then((art) => {
       if (!realTrees) this.scenery.useTreeModels(art.trees);
@@ -184,6 +185,7 @@ export class World {
       scene.remove(old.group);
       scene.add(next.group);
       this.castle = next;
+      void warmShaders(this.renderer, scene, this.camera);
     }).catch((e) => console.warn("art not loaded; keeping the built-in trees and castle", e));
     const sprite = softDot();
     this.fx = { glow: new Particles(5000, sprite, true), smoke: new Particles(2500, sprite, false) };
@@ -211,6 +213,7 @@ export class World {
       }
     }
     this.resize();
+    void warmShaders(this.renderer, scene, this.camera);
   }
 
   start(input: () => FrameInput) {

@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/api/client.ts","./src/api/hooks.ts","./src/api/keys.ts","./src/game/protocol.test.ts","./src/game/protocol.ts","./src/pages/Checkers.tsx","./src/pages/Health.tsx"],"version":"5.6.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/preloadManifest.test.ts","./src/preloadManifest.ts","./src/vite-env.d.ts","./src/api/client.ts","./src/api/hooks.ts","./src/api/keys.ts","./src/game/protocol.test.ts","./src/game/protocol.ts","./src/pages/Checkers.tsx","./src/pages/Health.tsx"],"version":"5.6.3"}
