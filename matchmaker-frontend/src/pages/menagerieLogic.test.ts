@@ -32,6 +32,10 @@ describe('menagerie', () => {
     expect(startDetail('?detail=ultra')).toBe('high')
   })
   it('only beasts the owner allows (each has an attack animation)', () => {
-    for (const c of ALL) expect(['rat', 'spider', 'wolf', 'bear', 'snake']).toContain(c.species)
+    for (const c of ALL) if (!c.model) expect(['rat', 'spider', 'wolf', 'bear', 'snake']).toContain(c.species)
+  })
+  it('characters: walk and run are gaits, idle is Stand still, Die last', () => {
+    const b = buttons(['walk', 'run'], ['cast', 'die', 'hit'])
+    expect(b.map((x) => x.label)).toEqual(['Walk', 'Run', 'Stand still', 'Cast spell', 'Hit', 'Die'])
   })
 })

@@ -239,3 +239,15 @@ run "ecr_pull_user_can_pull_nexin_repos_too" {
   }
 }
 
+
+run "private_art_lives_in_its_own_private_ecr_repo" {
+  command = plan
+  assert {
+    condition     = aws_ecr_repository.art.name == "loadstone-gaming/art-private"
+    error_message = "licensed art (Mixamo) ships in a private ECR image, never in the public git repo"
+  }
+  assert {
+    condition     = aws_ecr_repository.art.image_tag_mutability == "IMMUTABLE"
+    error_message = "art images are content-addressed: a tag must never be moved"
+  }
+}

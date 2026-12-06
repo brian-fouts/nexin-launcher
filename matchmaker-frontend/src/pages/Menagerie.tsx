@@ -41,7 +41,7 @@ export default function Menagerie() {
       setStats(`${a.stats.vertices.toLocaleString()} vertices · ${a.stats.bones} bones`)
       setLoading(null)
     } catch (e) {
-      setLoading(`Could not build ${c.name}: ${String(e)}`)
+      setLoading(c.model ? `${c.name}'s art isn't in this build (private art: docs/art/README.md)` : `Could not build ${c.name}: ${String(e)}`)
     }
   }
 

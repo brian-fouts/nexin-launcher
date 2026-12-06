@@ -1,0 +1,46 @@
+# Art direction and backlog
+
+> Owner, 2026-12-06/07. One graphical style for every Nexin game: **realistic rendering of a fantasy universe**:
+> not cartoony, and not a replica of real life. Orcs, fairies, necromancers, vampires, werewolves, ents, wizards.
+> Real beasts are welcome only where they fit and have real attack animations: rats, spiders, wolves, bears, snakes.
+> Ice games must look like cold weather.
+
+## Showcase pages on the matchmaker (matchmaker.loki-console.com)
+
+| Page | Shows | Status |
+|---|---|---|
+| **Menagerie** `/menagerie` | creatures and characters, a button per animation (walk by default, die, attack...) | live: procedural beasts; Mixamo characters in progress |
+| **Stronghold** | towers and buildings | not started |
+| **Terrain** | landscape | not started |
+| **Effects** | special effects (see below) | not started |
+| **Credits** | where every asset came from, with licenses | next |
+
+## Asset sources
+
+- **procedural-animals** (MIT, Majid Manzarpour): beasts built in code, with fur. Animals only: rats, spiders,
+  wolves, bears, snakes (+ eagles/crows as a base for flyers).
+- **Mixamo** (Adobe; free for use in games; *no redistribution of the raw files*): humanoid characters and
+  animations. The repository is public, so Mixamo files never go into git: they live in a private S3 bucket and
+  are pulled in at build time.
+- **Photo-scanned CC0 textures** (Poly Haven, ambientCG): ground, rock, bark.
+- **Kenney** (CC0): cartoony, being replaced (Tower Defense castle and towers).
+
+## Backlog (owner's requests, in order received)
+
+1. **Characters (Mixamo)**: archer (Erika, bow), sword-and-shield soldier (Paladin), armored knight (Knight
+   Pelegrini), the Mutant, old-school gunman (Pirate), zombies (Zombiegirl, Skeletonzombie), old man in the hat
+   (Ganfaul), orc (Warrok), vampire, necromancer (Nightshade). Textures included.
+2. **Magic users**: wizards, warlocks, mages.
+3. **Fae**: a nature race with nature magic.
+4. **Credits page** listing every asset source.
+5. **Ice levels**: icy trees, ice as well drawn as the river/lake, snow, snow monsters (yeti, frost wolf);
+   the player looks like they're ice skating on ice.
+6. **Flying creatures**: ranged breath attacks (fire, frost); aerial hunters that only melee other flyers
+   (hawk-like, but fantasy).
+7. **Effects** section: arrows, fire, frost, water, oil, poison, plague, magic missile, laser, light beam,
+   cloud of smoke, and more (be creative; many are already needed by the games).
+8. **Siege props**: e.g. Castle Squabble's catapult needs a cart and a projectile.
+10. **Pre-loader** on the matchmaker: every play session skips downloading the expensive assets and building
+    shaders (warm the shared loki-console.com HTTP cache from the launcher; per-game shader warm-up).
+9. **Tower Defense**: realistic monsters (giant spider = Grunt, black wolf = Runner, brown rat = Swarmling,
+   grizzly = Brute; instanced crowd renderer prototyped), realistic towers (Stronghold).

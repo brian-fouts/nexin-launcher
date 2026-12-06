@@ -4,6 +4,10 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { defaultGait, type Creature } from './menagerieLogic'
+import { CharacterActor } from './menagerieCharacter'
+
+type Actor = Animal | CharacterActor
+const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
 
 const CIRCLE = 9 // metres: the path the animal walks around
 
@@ -27,7 +31,7 @@ export class MenagerieScene {
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(35, 1, 0.05, 400)
   private controls: OrbitControls
-  private animal: Animal | null = null
+  private animal: Actor | null = null
   private angle = 0
   private speed = 0
   private gaitName = 'walk'
@@ -83,10 +87,12 @@ export class MenagerieScene {
   }
 
   /** Builds and shows a creature (replacing the current one). Resolves once it's on screen. */
-  async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Animal | null> {
+  async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | null> {
     const token = ++this.token
-    const a = await createAnimal(c.species, { seed: c.seed, variant: c.variant, quality, onProgress,
-      position: new THREE.Vector3(CIRCLE, 0, 0), heading: 0 })
+    const start = new THREE.Vector3(CIRCLE, 0, 0)
+    const a: Actor = c.model
+      ? await CharacterActor.load(`/art/characters/${c.model}.glb`, start)
+      : await createAnimal(c.species, { seed: c.seed, variant: c.variant, quality, onProgress, position: start, heading: 0 })
     if (token !== this.token) { a.dispose(); return null }
     this.animal?.dispose()
     this.animal = a
@@ -99,9 +105,11 @@ export class MenagerieScene {
     a.on('death', () => { this.dead = true; this.emit() })
     // frame it: the camera distance from the animal's size (body length ~ size)
     // (the meshes carry a huge bounding sphere on purpose, so measure the built vertices instead)
-    const pos = (a as unknown as { data: { pos: Float32Array } }).data.pos
-    const box = new THREE.Box3().setFromArray(pos)
-    const span = Math.max(0.1, box.getSize(new THREE.Vector3()).length())
+    let span = 2.2
+    if (!isCharacter(a)) {
+      const pos = (a as unknown as { data: { pos: Float32Array } }).data.pos
+      span = Math.max(0.1, new THREE.Box3().setFromArray(pos).getSize(new THREE.Vector3()).length())
+    }
     this.follow.copy(a.position)
     this.controls.target.copy(this.follow).add(new THREE.Vector3(0, span * 0.25, 0))
     this.camera.position.copy(this.controls.target).add(new THREE.Vector3(span * 1.1, span * 0.55, span * 1.5))
@@ -115,7 +123,7 @@ export class MenagerieScene {
     const a = this.animal
     if (!a) return
     this.gaitName = gait
-    if (this.dead) { a.play('stand'); this.dead = false }
+    if (this.dead) { if (!isCharacter(a)) a.play('stand'); this.dead = false }
     this.speed = a.gears[gait] ?? a.gears.walk ?? 1
     this.emit()
   }
@@ -133,9 +141,10 @@ export class MenagerieScene {
     if (!a) return 'refused'
     if (verb === 'death' || ['sit', 'lie', 'sleep'].includes(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'stand') this.dead = false
-    if (verb === 'death') { this.dead = true; this.emit() }
+    if (verb === 'die') { this.speed = 0; this.gaitName = 'still'; a.stop() }
+    if (verb === 'death' || verb === 'die') { this.dead = true; this.emit() }
     const looping = verb === 'eat' || verb === 'drink'
-    const r = await a.play(verb, looping ? { duration: 4 } : {})
+    const r = isCharacter(a) ? await a.play(verb) : await a.play(verb, looping ? { duration: 4 } : {})
     this.emit()
     return r
   }

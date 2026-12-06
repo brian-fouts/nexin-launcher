@@ -9,6 +9,8 @@ export type Creature = {
   role?: string
   variant?: string
   seed: number
+  /** A Mixamo character: /art/characters/<model>.glb (private art, docs/art/README.md). */
+  model?: string
 }
 
 /** The monsters of Tower Defense (tower-defense-frontend uses the same animals). */
@@ -25,6 +27,11 @@ export const CREATURES: Creature[] = [
   ['wolf', 'Grey wolf', 'grey'], ['bear', 'Black bear', 'black'], ['rat', 'Hooded rat', 'hooded'],
 ].map(([species, name, variant]) => ({ id: `${species}-${variant}`, species: species!, name: name!, variant, seed: 1 }))
 
+/** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
+export const CHARACTERS: Creature[] = [
+  { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1 },
+]
+
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
 export type Detail = (typeof DETAIL)[number][0]
 
@@ -35,12 +42,12 @@ export function startDetail(search: string): Detail {
 }
 
 /** One list, no categories (owner), A to Z. */
-export const ALL: Creature[] = [...MONSTERS, ...CREATURES].sort((a, b) => a.name.localeCompare(b.name))
+export const ALL: Creature[] = [...MONSTERS, ...CREATURES, ...CHARACTERS].sort((a, b) => a.name.localeCompare(b.name))
 
 /** Shown first when the page opens. */
 export const FIRST: Creature = MONSTERS[0]
 
-const LABELS: Record<string, string> = { death: 'Die', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
+const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', draw: 'Draw arrow', shoot: 'Shoot', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
 
 export function label(verb: string): string {
   return LABELS[verb] ?? verb.charAt(0).toUpperCase() + verb.slice(1)
@@ -57,7 +64,8 @@ export function buttons(gaits: string[], actions: string[]): Button[] {
   const out: Button[] = g.map((v) => ({ kind: 'gait' as const, verb: v, label: label(v) }))
   out.push({ kind: 'still', verb: 'still', label: 'Stand still' })
   const acts = actions.filter((a) => !SKIP.has(a) && a !== 'idle')
-  acts.sort((a, b) => (a === 'death' ? 1 : b === 'death' ? -1 : 0))
+  const last = (v: string) => (v === 'death' || v === 'die' ? 1 : 0)
+  acts.sort((a, b) => last(a) - last(b))
   for (const a of acts) out.push({ kind: 'action', verb: a, label: label(a) })
   return out
 }

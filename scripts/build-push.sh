@@ -21,6 +21,10 @@ SDK_SERVICES=" game-backend tower-defense-backend holdem-backend arcade-backend 
 
 uses_sdk() { [[ "$SDK_SERVICES" == *" $1 "* ]]; }
 
+# Private art (docs/art/README.md): <service>/art.lock pins a private ECR image (FROM scratch, files under /art)
+# whose files the Dockerfile copies with COPY --from=art. Lines starting with # are comments (the file list).
+art_ref() { [[ -f "$ROOT/$1/art.lock" ]] && grep -v '^#' "$ROOT/$1/art.lock" | grep -m1 . ; }
+
 repo_for() {
   case "$1" in
     matchmaker-backend | matchmaker-frontend | discord-bot | tower-defense-backend | tower-defense-frontend | holdem-backend | holdem-frontend | arcade-backend | arcade-frontend) echo "loadstone-gaming/$1" ;;
@@ -47,7 +51,7 @@ image_tag() { # service dir(s) (relative to ROOT)
 run() { if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ $*"; else "$@"; fi; }
 
 main() {
-  local push=1 services=() s repo tag
+  local push=1 services=() s repo tag art
   for a in "$@"; do [[ "$a" == --no-push ]] && push=0 || services+=("$a"); done
   (( ${#services[@]} )) || services=("${DEFAULT_SERVICES[@]}")
   for s in "${services[@]}"; do repo_for "$s" > /dev/null; [[ -f "$ROOT/$s/Dockerfile" ]] || { echo "no $s/Dockerfile" >&2; exit 1; }; done
@@ -60,8 +64,11 @@ main() {
     repo=$(repo_for "$s")
     if uses_sdk "$s"; then tag=$(image_tag "$s" sdk/python); else tag=$(image_tag "$s"); fi
     echo "== $s -> $REGISTRY/$repo:$tag"
-    if uses_sdk "$s"; then
-      run docker buildx build --load --platform "$PLATFORM" --build-context "sdk=$ROOT/sdk/python" \
+    local ctx=()
+    if uses_sdk "$s"; then ctx+=(--build-context "sdk=$ROOT/sdk/python"); fi
+    if art=$(art_ref "$s"); then ctx+=(--build-context "art=docker-image://$art"); fi
+    if (( ${#ctx[@]} )); then
+      run docker buildx build --load --platform "$PLATFORM" "${ctx[@]}" \
         -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
     else
       run docker build --platform "$PLATFORM" -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
