@@ -3,12 +3,82 @@
 // iron broadhead, three fletchings) that are nocked, drawn and loosed in time with the "Shooting Arrow" clip.
 import * as THREE from 'three'
 
-export type PropKind = 'staff' | 'arrows'
+export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol'
+
+/** Weapons held rigidly in the fist (their grip follows the hand's knuckles, see gripFrame). */
+export const RIGID: PropKind[] = ['greatsword', 'axe', 'pistol']
+
+const steel = () => new THREE.MeshStandardMaterial({ color: '#b9bec4', roughness: 0.32, metalness: 0.65 })
+const darkSteel = () => new THREE.MeshStandardMaterial({ color: '#4a4d52', roughness: 0.45, metalness: 0.6 })
+const leather = () => new THREE.MeshStandardMaterial({ color: '#3a2618', roughness: 0.9 })
+const walnut = () => new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.7 })
+
+/**
+ * The fist's frame from four hand bones (world positions): +y runs out of the top of the fist (pinky knuckle ->
+ * index knuckle: the line a gripped handle follows), +z along the back of the hand (wrist -> knuckles: where a blade's
+ * edge or a barrel points), origin in the palm. Weapons are modelled in this frame, so no per-weapon calibration.
+ */
+export function gripFrame(wrist: THREE.Vector3, index: THREE.Vector3, middle: THREE.Vector3, pinky: THREE.Vector3) {
+  const y = index.clone().sub(pinky).normalize()
+  const fwd = middle.clone().sub(wrist)
+  const z = fwd.sub(y.clone().multiplyScalar(fwd.dot(y))).normalize()
+  const x = new THREE.Vector3().crossVectors(y, z)
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
+  const origin = wrist.clone().lerp(middle, 0.7).addScaledVector(index.clone().add(pinky).multiplyScalar(0.5).sub(middle), 0.3)
+  return { origin, q }
+}
+
+/** A two-handed great sword: 1.05 m blade with a fuller, crossguard, leather grip, pommel. Grip at the origin. */
+export function makeGreatSword(): THREE.Group {
+  const g = new THREE.Group()
+  const shape = new THREE.Shape()
+  shape.moveTo(-0.028, 0); shape.lineTo(0.028, 0); shape.lineTo(0.022, 0.95); shape.lineTo(0, 1.05); shape.lineTo(-0.022, 0.95); shape.closePath()
+  const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.004, bevelSegments: 1 })
+    .translate(0, 0, -0.003).rotateY(Math.PI / 2), steel())
+  blade.position.y = 0.17
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.3), darkSteel()); guard.position.y = 0.16
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.017, 0.3, 10), leather()); grip.position.y = 0
+  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), darkSteel()); pommel.position.y = -0.17
+  g.add(blade, guard, grip, pommel)
+  g.traverse((o) => { o.castShadow = true })
+  return g
+}
+
+/** A war axe: 85 cm ash haft, a bearded iron head with its bit facing +z. Grip a third of the way up. */
+export function makeAxe(): THREE.Group {
+  const g = new THREE.Group()
+  const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 0.85, 10), walnut()); haft.position.y = 0.22
+  const bit = new THREE.Shape()
+  bit.moveTo(0, -0.035); bit.lineTo(0.06, -0.05); bit.quadraticCurveTo(0.17, -0.13, 0.19, -0.03)
+  bit.quadraticCurveTo(0.2, 0.07, 0.17, 0.11); bit.quadraticCurveTo(0.1, 0.05, 0.05, 0.04); bit.lineTo(0, 0.04); bit.closePath()
+  const head = new THREE.Mesh(new THREE.ExtrudeGeometry(bit, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 1 })
+    .translate(0, 0, -0.009).rotateY(-Math.PI / 2), darkSteel())
+  head.position.y = 0.58
+  const poll = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.05), darkSteel()); poll.position.set(0, 0.58, -0.02)
+  g.add(haft, head, poll)
+  g.traverse((o) => { o.castShadow = true })
+  return g
+}
+
+/** A flintlock pistol (the one gun among our characters): walnut stock and grip, iron barrel along +z. */
+export function makePistol(): THREE.Group {
+  const g = new THREE.Group()
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.26, 10).rotateX(Math.PI / 2), darkSteel())
+  barrel.position.set(0, 0.06, 0.12)
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.03, 0.2), walnut()); stock.position.set(0, 0.045, 0.06)
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.12, 0.04).translate(0, -0.03, 0), walnut()); grip.rotation.x = -0.35
+  const butt = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), darkSteel()); butt.position.set(0, -0.09, -0.03)
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.05), darkSteel()); lock.position.set(0.016, 0.055, 0.02)
+  const hammer = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.03, 0.012), darkSteel()); hammer.position.set(0.016, 0.08, -0.005); hammer.rotation.x = -0.5
+  g.add(barrel, stock, grip, butt, lock, hammer)
+  g.traverse((o) => { o.castShadow = true })
+  return g
+}
 
 const UP = new THREE.Vector3(0, 1, 0)
 
 /** A tapered, slightly crooked wooden staff, 1.75 m, its origin at the grip; +y points to the crystal. */
-export function makeStaff(): THREE.Group {
+export function makeStaff(variant: 'wizard' | 'necro' = 'wizard'): THREE.Group {
   const g = new THREE.Group()
   const wood = new THREE.MeshStandardMaterial({ color: '#4b3828', roughness: 0.85, metalness: 0 })
   const shaft = new THREE.CylinderGeometry(0.018, 0.026, 1.75, 10, 24)
@@ -35,12 +105,19 @@ export function makeStaff(): THREE.Group {
     ])
     g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.008, 6), wood))
   }
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.04, 0).scale(1, 1.6, 1),
-    new THREE.MeshStandardMaterial({ color: '#8fd6ff', emissive: '#3aa8ff', emissiveIntensity: 1.6, roughness: 0.15, metalness: 0.1 }))
+  const necro = variant === 'necro'
+  // the necromancer's staff carries a skull with green witch-light in its eyes instead of a crystal
+  const crystal = necro
+    ? new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10).scale(0.9, 1, 1.1), new THREE.MeshStandardMaterial({ color: '#d8cfb8', roughness: 0.75, emissive: '#3dff6a', emissiveIntensity: 0.25 }))
+    : new THREE.Mesh(new THREE.OctahedronGeometry(0.04, 0).scale(1, 1.6, 1),
+      new THREE.MeshStandardMaterial({ color: '#8fd6ff', emissive: '#3aa8ff', emissiveIntensity: 1.6, roughness: 0.15, metalness: 0.1 }))
   crystal.position.y = top + 0.11
   crystal.name = 'crystal'
   g.add(crystal)
-  const light = new THREE.PointLight('#6cc4ff', 0.6, 2.5)
+  if (necro) {
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.05), crystal.material); jaw.position.set(0, top + 0.06, 0.02); g.add(jaw)
+  }
+  const light = new THREE.PointLight(necro ? '#5dff7a' : '#6cc4ff', 0.6, 2.5)
   light.position.y = top + 0.11
   light.name = 'glow'
   g.add(light)
@@ -84,6 +161,8 @@ type Flying = { obj: THREE.Object3D; vel: THREE.Vector3; age: number; stuck: boo
  */
 export class PropRig {
   private staff: THREE.Group | null = null
+  private weapon: THREE.Group | null = null
+  private weaponHand = 'Right'
   private staffHand: THREE.Object3D | null = null
   private staffOffset = new THREE.Quaternion()
   private upright = new THREE.Quaternion()
@@ -95,9 +174,13 @@ export class PropRig {
 
   constructor(private kind: PropKind, private bone: (name: string) => THREE.Object3D | null, private world: () => THREE.Object3D | null,
     staffHand = 'RightHand') {
-    if (kind === 'staff') {
+    if (kind === 'staff' || kind === 'skullstaff') {
       this.staffHand = bone(staffHand)
-      this.staff = makeStaff()
+      this.staff = makeStaff(kind === 'skullstaff' ? 'necro' : 'wizard')
+    }
+    if (RIGID.includes(kind)) {
+      this.weaponHand = staffHand.startsWith('Left') ? 'Left' : 'Right'
+      this.weapon = kind === 'greatsword' ? makeGreatSword() : kind === 'axe' ? makeAxe() : makePistol()
     }
   }
 
@@ -131,6 +214,7 @@ export class PropRig {
       const casting = !!clip && clip.name !== 'hit' && clip.name !== 'die'
       crystal.intensity = THREE.MathUtils.lerp(crystal.intensity, casting ? 3.5 : 0.6, Math.min(1, dt * 6))
     }
+    if (this.weapon && w) this.updateWeapon(w)
     if (this.kind === 'arrows' && w) this.updateArrow(clip, w)
     for (const f of this.flying) {
       f.age += dt
@@ -146,6 +230,17 @@ export class PropRig {
       f.obj.removeFromParent()
       return false
     })
+  }
+
+  private updateWeapon(w: THREE.Object3D) {
+    const h = this.weaponHand, get = (n: string) => this.bone(h + n)
+    const wrist = get('Hand'), index = get('HandIndex1'), middle = get('HandMiddle1'), pinky = get('HandPinky1') ?? get('HandRing1')
+    if (!wrist || !index || !middle || !pinky || !this.weapon) return
+    if (!this.weapon.parent) w.add(this.weapon)
+    const p = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
+    const f = gripFrame(p(wrist), p(index), p(middle), p(pinky))
+    this.weapon.position.copy(f.origin)
+    this.weapon.quaternion.copy(f.q)
   }
 
   private updateArrow(clip: { name: string; time: number } | null, w: THREE.Object3D) {
@@ -188,6 +283,7 @@ export class PropRig {
 
   dispose() {
     this.staff?.removeFromParent()
+    this.weapon?.removeFromParent()
     this.arrow?.removeFromParent()
     this.flying.forEach((f) => f.obj.removeFromParent())
   }

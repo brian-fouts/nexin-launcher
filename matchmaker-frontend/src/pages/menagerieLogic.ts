@@ -12,7 +12,9 @@ export type Creature = {
   /** A Mixamo character: /art/characters/<model>.glb (private art, docs/art/README.md). */
   model?: string
   /** What the character holds: a staff (in `hand`, the hand that casts) or arrows it draws and looses. */
-  prop?: { kind: 'staff' | 'arrows'; hand?: string }
+  /** Button names for this character's own moves (e.g. the vampire's 'attack' is a bite). */
+  labels?: Record<string, string>
+  prop?: { kind: 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol'; hand?: string }
 }
 
 /** The monsters of Tower Defense (tower-defense-frontend uses the same animals). */
@@ -34,14 +36,14 @@ export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand' } },
   { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
-  { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1 },
-  { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1 },
-  { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1 },
+  { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
+  { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, prop: { kind: 'pistol' }, labels: { shoot: 'Fire pistol' } },
+  { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' } },
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
-  { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1 },
-  { id: 'vampire', species: 'human', name: 'Vampire', model: 'vampire', seed: 1 },
-  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1 },
+  { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1, prop: { kind: 'axe' }, labels: { attack: 'Axe chop' } },
+  { id: 'vampire', species: 'human', name: 'Bloodreaver', model: 'vampire', seed: 1, labels: { attack: 'Bite', cast: 'Life drain' } },
+  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand' }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
 
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
@@ -59,10 +61,10 @@ export const ALL: Creature[] = [...MONSTERS, ...CREATURES, ...CHARACTERS].sort((
 /** Shown first when the page opens. */
 export const FIRST: Creature = MONSTERS[0]
 
-const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', shoot: 'Shoot arrow', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
+const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', attack: 'Attack', slash: 'Slash', shoot: 'Shoot arrow', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
 
-export function label(verb: string): string {
-  return LABELS[verb] ?? verb.charAt(0).toUpperCase() + verb.slice(1)
+export function label(verb: string, own?: Record<string, string>): string {
+  return own?.[verb] ?? LABELS[verb] ?? verb.charAt(0).toUpperCase() + verb.slice(1)
 }
 
 /** Perching needs something to perch on, which the demo ground doesn't have. */
@@ -71,14 +73,14 @@ const SKIP = new Set(['perch'])
 export type Button = { kind: 'gait' | 'action' | 'still'; verb: string; label: string }
 
 /** The buttons for one animal: its gaits (walk first), standing still, then every action, Die last. */
-export function buttons(gaits: string[], actions: string[]): Button[] {
+export function buttons(gaits: string[], actions: string[], own?: Record<string, string>): Button[] {
   const g = [...gaits].sort((a, b) => (a === 'walk' ? -1 : b === 'walk' ? 1 : 0))
   const out: Button[] = g.map((v) => ({ kind: 'gait' as const, verb: v, label: label(v) }))
   out.push({ kind: 'still', verb: 'still', label: 'Stand still' })
   const acts = actions.filter((a) => !SKIP.has(a) && a !== 'idle')
   const last = (v: string) => (v === 'death' || v === 'die' ? 1 : 0)
   acts.sort((a, b) => last(a) - last(b))
-  for (const a of acts) out.push({ kind: 'action', verb: a, label: label(a) })
+  for (const a of acts) out.push({ kind: 'action', verb: a, label: label(a, own) })
   return out
 }
 

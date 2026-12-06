@@ -1,13 +1,13 @@
 # Private art for matchmaker-frontend, built by scripts/art-image.sh from these files (sha256  path under /art):
-#   4cee03d5e1c5317e17adac66bcadfa78dde845c83b99cbd994d0db0b54ab45ec  characters/archer.glb
-#   82bf0e639cc11c1d75a5069b47a99399c80b9c84273cf3699c1e2bc5598c75f7  characters/ganfaul.glb
-#   0f68753e0e6073b88bdbb8b9a6a0f75ee2b99ea52b6b952633e15ff613e5e05e  characters/knight.glb
-#   b1cd588690d68bcc1307a8c29af08ff41391f5ad2e1b970184a2a2622bd74597  characters/mutant.glb
-#   bab5758240998a9bbd4a674e326b78457da45b3904ad00fa63a03584cfab655b  characters/nightshade.glb
-#   87e5473d821787fc0d9828a3abc40ac9f13bc0e2e7ee0af6b10ae251ca02e5bc  characters/pirate.glb
-#   51fd000fe319423b144812ba49c185b997ef67f7eea0c66bcf7cc5eaa74d8f9c  characters/skeleton.glb
-#   d7330a371b6b9baa6e3836a3ef2b751e0c39893db5c122872c50f0b6f6a36b90  characters/swordsman.glb
-#   51780dc36f91cb4c97cd5a97e43a79b0de6383346956feff597f4f2abf712789  characters/vampire.glb
-#   fc845c6c6238f91632265cc7e7a4e7d1c37d6437cf1828d80c968a9bb3c01241  characters/warrok.glb
-#   f11eb5dc06565fe4951ee5dba33e99b7bf09f53a175aebc8a29e4fc8b6449163  characters/zombie.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:bb087ad2975e6d9293e5c6d0e4f4878c5eae0af0f3d5edab17df719fa3061953
+#   5a957c14fb335aec483c698da3f97428acacd169a7d94db1f4dcd48b049e403e  characters/archer.glb
+#   082c746bab5964187a11128a8e4bba04e9640078c722fa2015345bc562e5be25  characters/ganfaul.glb
+#   e57d3aee7c069065fa2d90543245af0161ff545000f93252e30d57e79b0e5f26  characters/knight.glb
+#   bf62deaa764cfe775724221a354cf1384bc166ee9c7d4dd68c9cffd8172c3ea0  characters/mutant.glb
+#   01695dfd4b84092e14bd0f1a7de3f4776b1d2a7453b9b2fd648275d6c1fa5218  characters/nightshade.glb
+#   f5f40f5cd79c90c8a466c51eb2065f6d68e1707d67631f6031ace64f21cedf2c  characters/pirate.glb
+#   5e4998f114e731b927efc9b19f0993ebc103a1572f873e616124832a20b986bb  characters/skeleton.glb
+#   a64bd8179423d6a121769f86890a82113d8fd120884873414a327dbb440ccd69  characters/swordsman.glb
+#   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
+#   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
+#   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:aaf3a1ea54f0cc665de2ba2417000252438eb4340182bdfada8b484425be8bb0

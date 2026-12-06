@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { PropRig, type PropKind } from './menagerieProps'
-import { clipSpeed, type FootSample } from './menagerieGait'
+import { clipSpeed, slip, type FootSample } from './menagerieGait'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
 const SPEED: Record<string, number> = { walk: 1.3, run: 3.6 }
@@ -31,6 +31,8 @@ export class CharacterActor {
   readonly gaits: string[]
   readonly actions: string[]
   readonly gears: Record<string, number> = { ...SPEED }
+  /** Per gait: how many cm a planted foot still slides per cycle at the chosen speed (diagnostic, ?debug). */
+  readonly slip: Record<string, number> = {}
   readonly stats: { vertices: number; bones: number }
   readonly size: number
   private mixer: THREE.AnimationMixer
@@ -46,6 +48,7 @@ export class CharacterActor {
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string }) {
     const body = SkeletonUtils.clone(model) as THREE.Group
     let vertices = 0
+    const seen = new Set<ArrayLike<number>>() // meshes can share one vertex buffer: count each buffer once
     const bones = new Set<THREE.Bone>()
     body.traverse((o) => {
       const m = o as THREE.SkinnedMesh
@@ -53,7 +56,8 @@ export class CharacterActor {
         m.castShadow = true
         m.receiveShadow = true
         m.frustumCulled = false
-        vertices += m.geometry.attributes.position.count
+        const pos = m.geometry.attributes.position
+        if (!seen.has(pos.array)) { seen.add(pos.array); vertices += pos.count }
         if (m.isSkinnedMesh) m.skeleton.bones.forEach((b) => bones.add(b))
       }
     })
@@ -72,8 +76,9 @@ export class CharacterActor {
     this.actions = names.filter((n) => !['walk', 'run', 'idle'].includes(n))
     // walk/run at the speed the clip's planted feet travel, so they never slide
     for (const g of this.gaits) {
-      const v = this.measureGait(body, animations.find((c) => c.name === g)!)
-      if (v > 0.2) this.gears[g] = v
+      const m = this.measureGait(body, animations.find((c) => c.name === g)!)
+      if (m.speed > 0.2) this.gears[g] = m.speed
+      this.slip[g] = Math.round(100 * Math.max(slip(m.left, this.gears[g], HEIGHT * 0.02), slip(m.right, this.gears[g], HEIGHT * 0.02)))
     }
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
     this.position.copy(at)
@@ -90,10 +95,10 @@ export class CharacterActor {
   }
 
   /** Plays the clip in place on the (still unplaced) body and reads both feet on the ground. */
-  private measureGait(body: THREE.Object3D, clip: THREE.AnimationClip): number {
+  private measureGait(body: THREE.Object3D, clip: THREE.AnimationClip): { speed: number; left: FootSample[]; right: FootSample[] } {
     const foot = (side: string) => body.getObjectByName(`mixamorig${side}ToeBase`) ?? body.getObjectByName(`mixamorig${side}Foot`)
     const l = foot('Left'), r = foot('Right')
-    if (!l || !r) return 0
+    if (!l || !r) return { speed: 0, left: [], right: [] }
     const action = this.mixer.clipAction(clip)
     action.reset().setEffectiveWeight(1).play()
     const L: FootSample[] = [], R: FootSample[] = [], p = new THREE.Vector3(), N = 90
@@ -106,7 +111,7 @@ export class CharacterActor {
     }
     action.stop()
     this.mixer.setTime(0)
-    return clipSpeed(L, R, HEIGHT * 0.02)
+    return { speed: clipSpeed(L, R, HEIGHT * 0.02), left: L, right: R }
   }
 
   static async load(url: string, at: THREE.Vector3, prop?: { kind: PropKind; hand?: string }): Promise<CharacterActor> {

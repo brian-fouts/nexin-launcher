@@ -37,9 +37,10 @@ export default function Menagerie() {
     try {
       const a = await s.show(c, d)
       if (!a) return // replaced by a newer pick
-      setBtns(buttons(a.gaits, a.actions))
+      setBtns(buttons(a.gaits, a.actions, c.labels))
       setStats(`${a.stats.vertices.toLocaleString()} vertices · ${a.stats.bones} bones` +
-        (c.model ? ` · walks ${(a.gears.walk ?? 0).toFixed(2)} m/s` : ''))
+        (c.model ? ` · walks ${(a.gears.walk ?? 0).toFixed(2)} m/s` : '') +
+        (c.model && 'slip' in a && window.location.search.includes('debug') ? ` · foot slip ${JSON.stringify(a.slip)}` : ''))
       setLoading(null)
     } catch (e) {
       setLoading(c.model ? `${c.name}'s art isn't in this build (private art: docs/art/README.md)` : `Could not build ${c.name}: ${String(e)}`)

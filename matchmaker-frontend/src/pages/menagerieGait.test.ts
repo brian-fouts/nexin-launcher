@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { clipSpeed, plantedSpeed, type FootSample } from './menagerieGait'
+import { clipSpeed, plantedSpeed, slip, type FootSample } from './menagerieGait'
+import * as THREE from 'three'
+import { gripFrame } from './menagerieProps'
 import { released } from './menagerieProps'
 
 /** A foot walking at `v` m/s with a cycle of `T` s: planted (y=0) for 60% of it, sliding back from +L/2 to -L/2. */
@@ -29,5 +31,31 @@ describe('arrow release', () => {
     let peak = 0, at = -1
     for (const [t, g] of gap) { peak = Math.max(peak, g); if (at < 0 && released(peak, g, t)) at = t }
     expect(at).toBe(4.5)
+  })
+})
+
+describe('foot slip', () => {
+  it('is zero when the body moves at the planted foot speed', () => expect(slip(foot(1.4, 1.1), 1.4)).toBeCloseTo(0, 6))
+  it('grows when the pace is wrong (the old fixed 1.3 m/s on a 0.35 m/s zombie shuffle)', () => {
+    expect(slip(foot(0.35, 1.6), 1.3)).toBeGreaterThan(0.5)
+  })
+})
+
+describe('grip frame', () => {
+  // a right fist held out in front, knuckles forward (+z), index knuckle on top
+  const wrist = new THREE.Vector3(0, 1, 0), middle = new THREE.Vector3(0, 1, 0.09)
+  const index = new THREE.Vector3(0, 1.02, 0.09), pinky = new THREE.Vector3(0, 0.96, 0.09)
+  const f = gripFrame(wrist, index, middle, pinky)
+  it('a sword held in it points up out of the top of the fist', () => {
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(f.q)
+    expect(up.y).toBeGreaterThan(0.99)
+  })
+  it('its edge (or a barrel) faces where the knuckles point', () => {
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(f.q)
+    expect(fwd.z).toBeGreaterThan(0.99)
+  })
+  it('the grip sits in the palm, between wrist and knuckles', () => {
+    expect(f.origin.z).toBeGreaterThan(0.03)
+    expect(f.origin.z).toBeLessThan(0.09)
   })
 })

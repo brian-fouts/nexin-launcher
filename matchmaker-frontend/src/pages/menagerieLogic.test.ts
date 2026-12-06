@@ -38,4 +38,10 @@ describe('menagerie', () => {
     const b = buttons(['walk', 'run'], ['cast', 'die', 'hit'])
     expect(b.map((x) => x.label)).toEqual(['Walk', 'Run', 'Stand still', 'Cast spell', 'Hit', 'Die'])
   })
+  it('characters name their own moves', () => {
+    expect(buttons([], ['attack', 'cast'], { attack: 'Bite', cast: 'Life drain' }).map((b) => b.label)).toEqual(['Stand still', 'Bite', 'Life drain'])
+  })
+  it('at most two guns among all characters (owner)', () => {
+    expect(ALL.filter((c) => c.prop?.kind === 'pistol').length).toBeLessThanOrEqual(2)
+  })
 })
