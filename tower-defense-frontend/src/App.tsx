@@ -580,6 +580,12 @@ function Hud({ snap, hello, onPause, onStartNow, onConcede, onSpeed }: {
             </button>
           )
         )}
+        {!isPlayer && ( // owner: "there doesnt seem to be a way to exit when im spectating tower defense"
+          <a className="icon-btn quit-btn" href={LAUNCHER_URL} title="Stop watching: back to the launcher"
+            onMouseDown={(e) => e.stopPropagation()} style={{ textDecoration: "none" }}>
+            <span style={{ fontSize: 13, fontWeight: 700 }}>Leave</span>
+          </a>
+        )}
         {isPlayer && snap.phase !== "over" && (
           <button className="icon-btn" onMouseDown={(e) => { e.stopPropagation(); onPause(); }} title="Pause (P)">
             <PauseGlyph paused={snap.pausedBy === "player"} />
