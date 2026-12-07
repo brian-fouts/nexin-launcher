@@ -10,7 +10,7 @@
 | Page | Shows | Status |
 |---|---|---|
 | **Menagerie** `/menagerie` | creatures and characters, a button per animation (walk by default, die, attack...) | live: procedural beasts; Mixamo characters in progress |
-| **Stronghold** `/stronghold` | towers and buildings, one at a time (Tower Defense models, copied under matchmaker-frontend/src/stronghold/td) | live: castle (damage stages, burning), 12 towers at levels 1-10. Next: the castle in Castle Squabble (owner) |
+| **Stronghold** `/stronghold` | towers and buildings, one at a time (Tower Defense models, copied under matchmaker-frontend/src/stronghold/td) | live: castle (damage stages, burning), 12 towers at levels 1-10. The castle is also Castle Squabble's (owner) |
 | **Terrain** `/terrain` | a catalogue of single pieces (owner: trees, rocks, ice, snow; not whole levels), each a small patch built by the level code (`terrainLogic.ts` PIECES) | live: snowy pine, snow-capped boulder, snow drift, packed snow, lake/mirror/fast ice, polar sea with floes |
 | **Effects** `/effects` | special effects, each looping on a stone court at dusk (`effectsLogic.ts`, `effectsScene.ts`) | live: arrows, fire, frost, water, oil, poison, plague, magic missile, laser, light beam, smoke, explosion, lightning |
 | **Credits** `/credits` | where every asset came from, with licenses (`matchmaker-frontend/src/pages/creditsData.ts`) | live |

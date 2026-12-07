@@ -11,7 +11,14 @@ const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", sieg
 const STRONG: Record<string, string> = { normal: "medium armor (knights)", pierce: "light armor (archers, wizards, raiders)",
   magic: "heavy armor (footmen)", siege: "buildings and castles" };
 
+import type { CastleSprites } from "./castleSprite";
+import { spriteSize } from "./castleLook";
+
 export default function castle(c: GameCtx): GameClient {
+  // the castles are Tower Defense's (owner), rendered in 3D offscreen (loaded on demand; plain squares until then)
+  let sprites: CastleSprites | null = null;
+  let destroyed = false;
+  import("./castleSprite").then(({ CastleSprites }) => { if (!destroyed) sprites = new CastleSprites(); }).catch(() => { /* squares stay */ });
   const snaps = new Snapshots<any>(130);
   let f: Fit | null = null;
   let stat: any = null;
@@ -152,8 +159,15 @@ export default function castle(c: GameCtx): GameClient {
         }
       }
       // castles
+      const art = sprites ? sprites.render([0, 1].map((tm) => g.castle[tm] / g.cmax), spriteSize(g.cr) * f.s, now) : null;
       for (const tm of [0, 1]) {
         const x = g.cx[tm], y = g.cyy, r = g.cr;
+        if (art) {
+          const S = spriteSize(r);
+          g2.drawImage(art[tm], x - S / 2, y - S / 2, S, S);
+          bar(g2, x, y + r + 14, 120, 8, g.castle[tm] / g.cmax, TEAM[tm]);
+          continue;
+        }
         g2.fillStyle = "rgba(0,0,0,.3)"; g2.fillRect(x - r + 8, y - r + 10, r * 2, r * 2);
         g2.fillStyle = "#8d99ae"; g2.fillRect(x - r, y - r, r * 2, r * 2);
         g2.fillStyle = "#6c7689";
@@ -212,6 +226,8 @@ export default function castle(c: GameCtx): GameClient {
       });
     },
     destroy() {
+      destroyed = true;
+      sprites?.dispose();
       window.removeEventListener("keydown", kd);
       c.canvas.removeEventListener("pointerdown", md);
       c.canvas.removeEventListener("pointermove", mm);
