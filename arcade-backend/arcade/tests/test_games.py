@@ -1347,3 +1347,28 @@ def test_castle_dragons_breathe_on_ground_units():
         foe = g.units.get(2)
         assert foe is None or foe["hp"] < 260, kind
         assert any(e["k"] == "shot" and e.get("a") == breath for e in g.fx), kind
+
+
+def test_castle_ten_players_five_a_side_and_players_vs_bots():
+    # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
+    # to be a team of players vs a team of bots the same size"
+    g = castle.Game({}, random.Random(1))
+    for i in range(10):
+        assert g.add_player(f"p{i}", f"P{i}")
+    assert not g.add_player("p10", "P10")
+    assert [sum(1 for p in g.players.values() if p["team"] == t) for t in (0, 1)] == [5, 5]
+    g = castle.Game({"teams": "players vs bots"}, random.Random(1))
+    for i in range(3):
+        g.add_player(f"p{i}", f"P{i}")
+    g.add_bot()  # the lobby asked for 1 bot
+    g.begin()
+    teams = {pid: p["team"] for pid, p in g.players.items()}
+    assert sorted(t for pid, t in teams.items() if pid not in g.bots) == [0, 0, 0]
+    assert sorted(teams[b] for b in g.bots) == [1, 1, 1]  # topped up to the same size
+    g2 = castle.Game({"teams": "players vs bots"}, random.Random(1))
+    g2.add_player("p0", "P0")
+    for _ in range(4):
+        g2.add_bot()
+    g2.begin()
+    assert len(g2.bots) == 1  # trimmed to the same size
+    run(g2, 5)

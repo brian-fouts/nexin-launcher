@@ -48,8 +48,11 @@ GAMES = {g.slug: g for g in [
         {"key": "kill_limit", "type": "number", "label": "Team kills to win", "min": 5, "max": 50, "default": 15},
         {"key": "bounce", "type": "boolean", "label": "Hooks bounce off walls", "default": True},
     ]),
-    GameSpec("castle-squabble", "Castle Squabble", "castle", (1, 8), [
-        _bots(1),
+    # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
+    # to be a team of players vs a team of bots the same size"
+    GameSpec("castle-squabble", "Castle Squabble", "castle", (1, 10), [
+        _bots(1, 9),
+        {"key": "teams", "type": "choice", "label": "Teams", "choices": ["mixed", "players vs bots"], "default": "mixed"},
         {"key": "starting_gold", "type": "number", "label": "Starting gold", "min": 100, "max": 2000,
          "default": 300},
     ]),

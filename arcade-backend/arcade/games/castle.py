@@ -95,11 +95,13 @@ def in_zone(team, x, y):
 class Game(BaseGame):
     TICK = TICK
     SEND_EVERY = 2  # 10 Hz
-    MAX_BOTS = 7
+    MAX_BOTS = 9
+    TEAM_SIZE = 5
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
         self.start_gold = int(self.settings.get("starting_gold", 300) or 300)
+        self.vs_bots = self.settings.get("teams") == "players vs bots"
         self.players: dict = {}  # pid -> {team, gold, strike, color, kills, built}
         self.castle = [CASTLE_HP, CASTLE_HP]
         self.castle_cd = [0.0, 0.0]
@@ -113,14 +115,32 @@ class Game(BaseGame):
     def add_player(self, pid, name):
         if pid in self.players:
             return True
-        if len(self.players) >= 8:
-            return False
         sizes = [sum(1 for p in self.players.values() if p["team"] == t) for t in (0, 1)]
-        team = 0 if sizes[0] <= sizes[1] else 1
+        if self.vs_bots:  # players on the West team, bots on the East
+            team = 1 if pid.startswith("bot-") else 0
+            if sizes[team] >= self.TEAM_SIZE:
+                return False
+        else:
+            if min(sizes) >= self.TEAM_SIZE:
+                return False
+            team = 0 if sizes[0] <= sizes[1] else 1
         self.players[pid] = {"team": team, "gold": self.start_gold, "strike": True, "color": len(self.players),
                              "kills": 0, "built": 0}
         self.names[pid] = name
         return True
+
+    def begin(self):
+        super().begin()
+        if self.vs_bots:  # "a team of players vs a team of bots the same size"
+            humans = sum(1 for q in self.players if q not in self.bots)
+            for q in sorted(self.bots, reverse=True):
+                if len(self.bots) <= humans:
+                    break
+                self.bots.discard(q)
+                self.players.pop(q, None)
+                self.names.pop(q, None)
+            while len(self.bots) < humans and self.add_bot():
+                pass
 
     def _id(self):
         self.nid += 1

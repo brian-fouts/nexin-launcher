@@ -39,3 +39,12 @@ Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/ca
 - Melee ground units (reach 60 or less) can't target or hit fliers. Ranged ground units, towers, the castle gun and
   fliers can.
 
+
+## Team size (owner, 2026-12-07)
+
+"castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it to be a
+team of players vs a team of bots the same size"
+
+- Up to 10 players, 5 a side (up to 9 bots). Each team shares its build area.
+- Launcher setting "Teams": `mixed` (players and bots balanced across both sides) or `players vs bots` (every player on
+  the West team; at the start the East team is topped up, or trimmed, to exactly as many bots as there are players).
