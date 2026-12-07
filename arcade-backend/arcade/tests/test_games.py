@@ -728,3 +728,59 @@ def test_patrol_views_carry_each_monsters_facing():
     v = g.view("a")
     walkers = [e for e in v["en"] if e["k"] in ("patrol", "pack")]
     assert walkers and all(len(e["f"]) == len(e["p"]) for e in walkers)
+
+
+def test_chonk_nobody_walks_over_the_river_and_the_hooked_stay_stuck():
+    """Owner: people were going over the river on their own; only a hook takes you over, then you're stuck there."""
+    g = chonk.Game({}, random.Random(2))
+    g.add_player("a", "A"); g.add_player("b", "B")
+    g.begin()
+    a, b = g.chonks["a"], g.chonks["b"]
+    a.shield = b.shield = 0
+    a.x, a.y = chonk.RIVER_L - 200, 450.0
+    a.mx, a.my = 1, 0
+    for _ in range(120):
+        g.step(1 / 30)
+    assert a.x <= chonk.RIVER_L - a.r  # walked to the water's edge and no further
+    # b, hooked over to the left bank, can't walk home
+    b.x, b.y = chonk.RIVER_L - 300, 200.0
+    b.mx, b.my = 1, 0
+    for _ in range(120):
+        g.step(1 / 30)
+    assert b.alive and b.x <= chonk.RIVER_L - b.r
+
+
+def test_chonk_a_hooked_enemy_lands_on_the_bank_not_in_the_river():
+    g = chonk.Game({}, random.Random(2))
+    g.add_player("a", "A"); g.add_player("b", "B")
+    g.begin()
+    a, b = g.chonks["a"], g.chonks["b"]
+    a.x, a.y, b.x, b.y = chonk.RIVER_L - a.r, 450.0, chonk.RIVER_R + 100, 450.0  # a right at the water's edge
+    b.shield = 0
+    h = {"cargo": "b"}
+    g._land(h, a)
+    assert b.x <= chonk.RIVER_L - b.r
+
+
+def test_chonk_rocks_hide_enemies_and_their_hooks():
+    """Owner: obstacles make a fog of war: no line of sight, no seeing them."""
+    g = chonk.Game({}, random.Random(2))
+    g.add_player("a", "A"); g.add_player("b", "B"); g.add_player("c", "C")
+    g.begin()
+    a, b, c = g.chonks["a"], g.chonks["b"], g.chonks["c"]
+    assert a.team != b.team and a.team == c.team
+    rx, ry, rw, rh = chonk.ROCKS[3]  # (560, 300, 60, 120): a tall rock
+    a.x, a.y = rx - 100, ry + rh / 2
+    b.x, b.y = rx + rw + 30, ry + rh / 2  # straight behind the rock from a
+    c.x, c.y = rx + rw + 30, ry + rh / 2 + 5  # a teammate there too
+    ids = lambda v: {ch["id"] for ch in v["chonks"]}
+    assert "b" not in ids(g.view("a")) and "c" in ids(g.view("a"))  # teammates always seen
+    assert "a" not in ids(g.view("b"))  # works both ways
+    assert {"a", "b", "c"} <= ids(g.view("watcher"))  # watchers see all
+    g.hooks.append({"id": 99, "o": "b", "x": b.x, "y": b.y, "r": 13})
+    assert not [h for h in g.view("a")["hooks"] if h["o"] == "b"]
+    b.y = ry - 80  # out from behind the rock
+    assert "b" in ids(g.view("a"))
+    a.alive = False  # the dead see everything
+    b.y = ry + rh / 2
+    assert "b" in ids(g.view("a"))

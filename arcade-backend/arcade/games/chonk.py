@@ -21,6 +21,40 @@ ROCKS = [(250, 180, 90, 70), (420, 600, 80, 90), (180, 430, 70, 60), (560, 300, 
 SNACKS = ["speed", "double", "big", "heal"]
 
 
+def bank_of(x):
+    """Which bank a point is on (0 left, 1 right)."""
+    return 0 if x < MID else 1
+
+
+def seg_hits_rect(x1, y1, x2, y2, rect):
+    """Does the segment cross the rectangle (x, y, w, h)? (Liang-Barsky clipping.)"""
+    rx, ry, rw, rh = rect
+    t0, t1 = 0.0, 1.0
+    dx, dy = x2 - x1, y2 - y1
+    for p, q in ((-dx, x1 - rx), (dx, rx + rw - x1), (-dy, y1 - ry), (dy, ry + rh - y1)):
+        if p == 0:
+            if q < 0:
+                return False
+        else:
+            t = q / p
+            if p < 0:
+                t0 = max(t0, t)
+            else:
+                t1 = min(t1, t)
+            if t0 > t1:
+                return False
+    return True
+
+
+def in_sight(x1, y1, x2, y2, r=0.0):
+    """Owner: rocks make a fog of war: you see someone only if a straight line from you reaches them past every rock
+    (any of their middle or either side, so a chonk half behind a rock is still seen)."""
+    d = math.hypot(x2 - x1, y2 - y1) or 1
+    px, py = -(y2 - y1) / d * r * 0.8, (x2 - x1) / d * r * 0.8
+    return any(not any(seg_hits_rect(x1, y1, x2 + ox, y2 + oy, rc) for rc in ROCKS)
+               for ox, oy in ((0, 0), (px, py), (-px, -py)))
+
+
 class Chonk:
     def __init__(self, pid, name, team, color):
         self.pid, self.name, self.team, self.color = pid, name, team, color
@@ -92,6 +126,11 @@ class Game(BaseGame):
             c.want_hook = True
 
     # ---------------------------------------------------------------- movement
+    @staticmethod
+    def _on_bank(bank, x, r):
+        """x kept on that bank, out of the river."""
+        return min(x, RIVER_L - r) if bank == 0 else max(x, RIVER_R + r)
+
     def _home(self, c):
         return (60, RIVER_L - 60) if c.team == 0 else (RIVER_R + 60, W - 60)
 
@@ -107,11 +146,9 @@ class Game(BaseGame):
     def _walk(self, c, nx, ny):
         r = c.r
         nx, ny = clamp(nx, r, W - r), clamp(ny, r, H - r)
-        # the river: you may never walk deeper into the enemy bank, but you can always walk home
-        if c.team == 0 and nx > RIVER_L - r and nx > c.x:
-            nx = max(c.x, RIVER_L - r) if c.x <= RIVER_L - r else c.x
-        if c.team == 1 and nx < RIVER_R + r and nx < c.x:
-            nx = min(c.x, RIVER_R + r) if c.x >= RIVER_R + r else c.x
+        # owner: nobody crosses the river on foot. Only a hook takes you over, and then you're stuck on that bank until
+        # you die (a teammate's hook can still drag you back)
+        nx = self._on_bank(bank_of(c.x), nx, r)
         for rc in ROCKS:
             nx, ny, _ = circle_rect_push(nx, ny, r, rc)
         c.x, c.y = nx, ny
@@ -275,6 +312,7 @@ class Game(BaseGame):
             a = math.atan2(v.y - o.y, v.x - o.x) if (v.x, v.y) != (o.x, o.y) else 0.0
             v.x, v.y = o.x + math.cos(a) * (o.r + v.r + 2), o.y + math.sin(a) * (o.r + v.r + 2)
             v.x, v.y = clamp(v.x, v.r, W - v.r), clamp(v.y, v.r, H - v.r)
+            v.x = self._on_bank(bank_of(o.x), v.x, v.r)  # landed on the thrower's bank, never in the river
             if v.alive and v.team != o.team:
                 self.emit("chomp", x=v.x, y=v.y)
                 self._damage(o, v, CHOMP_DMG)
@@ -325,14 +363,12 @@ class Game(BaseGame):
             return
         ai = c.ai
         ai["t"] -= dt
-        lo, hi = self._home(c)
+        lo, hi = (60, RIVER_L - 60) if bank_of(c.x) == 0 else (RIVER_R + 60, W - 60)  # the bank it's stuck on
         if ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30:
             # hang around near the river, where the hooking happens
-            near = (RIVER_L - 220, RIVER_L - 60) if c.team == 0 else (RIVER_R + 60, RIVER_R + 220)
+            near = (RIVER_L - 220, RIVER_L - 60) if bank_of(c.x) == 0 else (RIVER_R + 60, RIVER_R + 220)
             ai["goal"] = (self.rng.uniform(*near), self.rng.uniform(80, H - 80))
             ai["t"] = self.rng.uniform(1.0, 2.5)
-        if not (lo - 80 <= c.x <= hi + 80):  # stranded on the wrong bank: go home
-            ai["goal"] = ((lo + hi) / 2, c.y)
         gx, gy = ai["goal"]
         m = dist(c.x, c.y, gx, gy) or 1
         c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
@@ -363,13 +399,23 @@ class Game(BaseGame):
     # ---------------------------------------------------------------- view
     def view(self, pid):
         me = self.chonks.get(pid)
+        # fog of war: a living player sees teammates always, enemies (and their hooks) only in sight past the rocks;
+        # watchers and the dead (waiting to respawn) see everything
+        fog = me is not None and me.alive
+
+        def seen(c):
+            return not fog or c.team == me.team or in_sight(me.x, me.y, c.x, c.y, c.r)
+
+        def hook_seen(h):
+            o = self.chonks.get(h["o"])
+            return not fog or o is None or o.team == me.team or in_sight(me.x, me.y, h["x"], h["y"])
         out = {
             "w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "score": self.score, "limit": self.limit,
             "chonks": [{"id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),
                         "a": round(c.a, 2), "r": c.r, "hp": c.hp, "lv": c.level, "sh": c.shield > 0,
                         "dr": c.dragged_by is not None, "bf": sorted(c.buffs)}
-                       for c in self.chonks.values() if c.alive],
-            "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks],
+                       for c in self.chonks.values() if c.alive and seen(c)],
+            "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks if hook_seen(h)],
             "snack": self.snack and {"x": r1(self.snack["x"]), "y": r1(self.snack["y"]), "k": self.snack["kind"]},
             "board": [{"id": c.pid, "n": c.name, "tm": c.team, "k": c.kills, "d": c.deaths, "lv": c.level,
                        "c": c.color} for c in self.chonks.values()],

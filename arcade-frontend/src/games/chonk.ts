@@ -1,6 +1,7 @@
 import { play } from "../audio";
 import { blendById, color, fit, Snapshots, type Fit } from "../util";
 import { arenaInput } from "./input";
+import { drawFog } from "./chonkFog";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -70,6 +71,16 @@ export default function chonk(c: GameCtx): GameClient {
         g2.fillStyle = "#6c757d"; g2.fillRect(x, y, ww, hh);
         g2.fillStyle = "#868e96"; g2.fillRect(x + 4, y + 4, ww - 8, 8);
       }
+      const meNow: any = g.me?.alive ? blendById(a.chonks, b.chonks, t, (e: any) => e.id).find((e: any) => e.id === g.me.id) : null;
+      if (meNow) { // fog of war: what the rocks hide from my character (the server doesn't send who's in there)
+        g2.save(); g2.beginPath(); g2.rect(0, 0, g.w, g.h); g2.clip(); // inside the arena only
+        drawFog(g2, [meNow.x, meNow.y], g.rocks);
+        g2.restore();
+        for (const [x, y, ww, hh] of g.rocks) { // the rocks themselves stay lit
+          g2.fillStyle = "#6c757d"; g2.fillRect(x, y, ww, hh);
+          g2.fillStyle = "#868e96"; g2.fillRect(x + 4, y + 4, ww - 8, 8);
+        }
+      }
       if (g.snack) {
         const [ic, col] = SNACK[g.snack.k] || ["?", "#fff"];
         g2.fillStyle = col;
@@ -81,10 +92,11 @@ export default function chonk(c: GameCtx): GameClient {
       // hook chains
       for (const hk of g.hooks) {
         const o: any = pos.get(hk.o);
-        if (!o) continue;
-        g2.strokeStyle = "#ced4da"; g2.lineWidth = 3; g2.setLineDash([6, 4]);
-        g2.beginPath(); g2.moveTo(o.x, o.y); g2.lineTo(hk.x, hk.y); g2.stroke();
-        g2.setLineDash([]);
+        if (o) { // (an unseen thrower's hook comes out of the fog without its chain)
+          g2.strokeStyle = "#ced4da"; g2.lineWidth = 3; g2.setLineDash([6, 4]);
+          g2.beginPath(); g2.moveTo(o.x, o.y); g2.lineTo(hk.x, hk.y); g2.stroke();
+          g2.setLineDash([]);
+        }
         g2.fillStyle = "#adb5bd"; g2.strokeStyle = "#343a40"; g2.lineWidth = 2;
         g2.beginPath(); g2.arc(hk.x, hk.y, hk.r, 0, Math.PI * 2); g2.fill(); g2.stroke();
       }
