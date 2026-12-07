@@ -75,8 +75,31 @@ def test_bounty_backstab_doubles_damage():
     a.shield = b.shield = 0
     a.x, a.y, b.x, b.y = 300, 300, 400, 300
     b.a = 0.0  # b faces away from a (towards +x)
-    g._hit(a, b, {"vx": 1, "vy": 0})
+    g._hit(a, b)
     assert b.hp == bounty.HP - 2 * bounty.DAGGER_DMG
+
+
+def test_bounty_daggers_stab_at_arms_length_not_across_the_map():
+    # owner: "the weapons used in this game should be melee"; "you made the dagger into a gun"
+    g = bounty.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    a, b = g.hunters["a"], g.hunters["b"]
+    a.shield = b.shield = 0
+    a.x, a.y, b.x, b.y = 300, 600, 500, 600  # 200 apart: out of reach
+    b.a = math.pi  # facing a
+    g.command("a", {"mx": 0, "my": 0, "ax": 500, "ay": 600, "act": "fire"})
+    run(g, 1)
+    assert b.hp == bounty.HP and not hasattr(g, "daggers")
+    a.x, b.x = 300, 300 + bounty.STAB_REACH - 5  # in reach, face to face
+    g.command("a", {"mx": 0, "my": 0, "ax": b.x, "ay": 600, "act": "fire"})
+    g.step(1 / 30)
+    assert b.hp == bounty.HP - bounty.DAGGER_DMG
+    b.hp = bounty.HP
+    a.cd["fire"] = 0
+    g.command("a", {"mx": 0, "my": 0, "ax": 0, "ay": 600, "act": "fire"})  # stabbing the other way
+    g.step(1 / 30)
+    assert b.hp == bounty.HP
 
 
 def test_bounty_rejects_garbage_input():

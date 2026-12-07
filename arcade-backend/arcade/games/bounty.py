@@ -1,6 +1,7 @@
 """Bounty Hunters: stealth arena deathmatch (docs/arcade/bounty-hunters.md).
-WASD to move, mouse to aim, click to throw a dagger. Space = dash, Q = cloak, E = decoy. Daggers in the back
-deal double. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 points instead of 1."""
+WASD to move, mouse to aim, click to STAB with your dagger (melee: owner, "the weapons used in this game should be
+melee"; "you made the dagger into a gun. thats not how daggers work"). A stab hits whoever is within arm's reach in
+front of you, with a short lunge; from behind it's a backstab for double. Space = dash, Q = cloak, E = decoy. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 points instead of 1."""
 import math
 
 from .base import BaseGame, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
@@ -9,8 +10,9 @@ W, H = 1600, 1000
 R = 16  # hunter radius
 SPEED = 240
 HP = 100
-DAGGER_SPEED, DAGGER_LIFE, DAGGER_R, DAGGER_DMG = 760, 0.6, 6, 35
-FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.45, 4.0, 11.0, 8.0
+# the stab: reach from your centre to the edge of the victim, the arc in front of you it covers, the lunge forward
+STAB_REACH, STAB_ARC, STAB_LUNGE, DAGGER_DMG = 2 * R + 26, math.radians(55), 22, 35
+FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.5, 4.0, 11.0, 8.0
 DASH_DIST, CLOAK_TIME, DECOY_TIME = 170, 4.0, 3.5
 REVEAL_DIST = 120  # cloaked hunters closer than this are shown (faintly)
 RESPAWN, SHIELD = 3.0, 1.5
@@ -50,7 +52,6 @@ class Game(BaseGame):
         super().__init__(settings, rng)
         self.limit = int(self.settings.get("kill_limit", 15) or 15)
         self.hunters: dict = {}
-        self.daggers: list = []
         self.decoys: list = []
         self.orbs: list = []
         self.orb_timer = 8.0
@@ -138,7 +139,6 @@ class Game(BaseGame):
             for act in list(h.want):
                 self._act(h, act)
             h.want.clear()
-        self._daggers(dt)
         for d in self.decoys:
             d["t"] -= dt
             nx, ny = self._move(d["x"] + math.cos(d["a"]) * SPEED * dt, d["y"] + math.sin(d["a"]) * SPEED * dt)
@@ -173,11 +173,7 @@ class Game(BaseGame):
         if act == "fire":
             h.cd["fire"] = FIRE_CD
             h.cloak = 0.0  # attacking breaks stealth
-            a = h.a
-            self.daggers.append({"x": h.x + math.cos(a) * (R + 4), "y": h.y + math.sin(a) * (R + 4),
-                                 "vx": math.cos(a) * DAGGER_SPEED, "vy": math.sin(a) * DAGGER_SPEED,
-                                 "t": DAGGER_LIFE, "o": h.pid})
-            self.emit("throw", x=h.x, y=h.y)
+            self._stab(h)
         elif act == "dash":
             h.cd["dash"] = DASH_CD
             m = math.hypot(h.mx, h.my)
@@ -203,46 +199,31 @@ class Game(BaseGame):
             h.cloak = max(h.cloak, 1.5)
             self.emit("decoy", x=h.x, y=h.y)
 
-    def _daggers(self, dt):
-        keep = []
-        for d in self.daggers:
-            x1, y1 = d["x"], d["y"]
-            x2, y2 = x1 + d["vx"] * dt, y1 + d["vy"] * dt
-            d["t"] -= dt
-            hit = None
-            best = 2.0
-            for h in self.hunters.values():
-                if not h.alive or h.pid == d["o"]:
-                    continue
-                t = seg_circle_hit(x1, y1, x2, y2, h.x, h.y, R + DAGGER_R)
-                if t is not None and t < best:
-                    best, hit = t, h
-            for dc in self.decoys:
-                if dc["o"] == d["o"]:
-                    continue
-                t = seg_circle_hit(x1, y1, x2, y2, dc["x"], dc["y"], R + DAGGER_R)
-                if t is not None and t < best:
-                    best, hit = t, dc
-            if isinstance(hit, dict):  # a decoy pops
-                self.decoys.remove(hit)
-                self.emit("poof", x=hit["x"], y=hit["y"])
-                continue
-            if hit is not None:
-                self._hit(self.hunters.get(d["o"]), hit, d)
-                continue
-            if d["t"] <= 0 or not (0 <= x2 <= W and 0 <= y2 <= H) or any(point_in_rect(x2, y2, rc) for rc in WALLS):
-                self.emit("clink", x=x2, y=y2)
-                continue
-            d["x"], d["y"] = x2, y2
-            keep.append(d)
-        self.daggers = keep
+    def _stab(self, h):
+        """A dagger stab: a short lunge, then everyone (and every decoy) within reach in the arc in front of you is hit;
+        not through walls."""
+        a = h.a
+        h.x, h.y = self._move(h.x + math.cos(a) * STAB_LUNGE, h.y + math.sin(a) * STAB_LUNGE)
+        self.emit("stab", x=h.x, y=h.y, a=round(a, 2), o=h.pid)
 
-    def _hit(self, att, h, d):
+        def in_reach(x, y):
+            d = dist(h.x, h.y, x, y)
+            off = abs((math.atan2(y - h.y, x - h.x) - a + math.pi) % (2 * math.pi) - math.pi)
+            return d <= STAB_REACH and (off <= STAB_ARC or d < R * 1.5) and not self._blocked(h.x, h.y, x, y)
+
+        for dc in [dc for dc in self.decoys if dc["o"] != h.pid and in_reach(dc["x"], dc["y"])]:
+            self.decoys.remove(dc)
+            self.emit("poof", x=dc["x"], y=dc["y"])
+        for v in list(self.hunters.values()):
+            if v is not h and v.alive and in_reach(v.x, v.y):
+                self._hit(h, v)
+
+    def _hit(self, att, h):
         if h.shield > 0:
             self.emit("block", x=h.x, y=h.y)
             return
-        # backstab: the dagger travels the same way the victim faces
-        travel = math.atan2(d["vy"], d["vx"])
+        # backstab: the attacker stands behind the victim (stabbing the way the victim faces)
+        travel = math.atan2(h.y - att.y, h.x - att.x)
         diff = abs((travel - h.a + math.pi) % (2 * math.pi) - math.pi)
         back = diff < math.pi / 3
         dmg = DAGGER_DMG * (2 if back else 1)
@@ -291,18 +272,14 @@ class Game(BaseGame):
         if ai["t"] <= 0:
             ai["strafe"] = self.rng.choice((-1, 1))
             ai["t"] = self.rng.uniform(0.6, 1.6)
-        if d > 320:
-            h.mx, h.my = tx, ty
-        elif d < 160:
-            h.mx, h.my = -tx + -ty * ai["strafe"] * 0.6, -ty + tx * ai["strafe"] * 0.6
+        # melee: close in (circling a little to get round to their back), stab when in reach
+        if d > STAB_REACH * 0.8:
+            h.mx, h.my = tx - ty * ai["strafe"] * 0.35, ty + tx * ai["strafe"] * 0.35
         else:
-            h.mx, h.my = -ty * ai["strafe"], tx * ai["strafe"]
-        # aim with a little lead and some honest wobble
-        lead = d / DAGGER_SPEED
-        wob = self.rng.uniform(-40, 40)
-        h.ax = target.x + target.mx * SPEED * lead + wob
-        h.ay = target.y + target.my * SPEED * lead + wob
-        if d < 430 and not self._blocked(h.x, h.y, target.x, target.y) and self.rng.random() < 0.18:
+            h.mx, h.my = -ty * ai["strafe"] * 0.5, tx * ai["strafe"] * 0.5
+        wob = self.rng.uniform(-10, 10)
+        h.ax, h.ay = target.x + wob, target.y + wob
+        if d < STAB_REACH + 6 and not self._blocked(h.x, h.y, target.x, target.y) and self.rng.random() < 0.3:
             h.want.add("fire")
         if h.hp < 40 and self.rng.random() < 0.02:
             h.want.add("dash")
@@ -334,7 +311,6 @@ class Game(BaseGame):
         out = {
             "w": W, "h": H, "walls": WALLS, "t": round(self.t, 1), "limit": self.limit, "tl": TIME_LIMIT,
             "hunters": hs,
-            "daggers": [[r1(d["x"]), r1(d["y"])] for d in self.daggers],
             "orbs": [[o["x"], o["y"]] for o in self.orbs],
             "board": sorted(({"id": h.pid, "n": h.name, "c": h.color, "s": h.score, "k": h.kills, "d": h.deaths,
                               "st": h.streak, "b": h is bounty} for h in self.hunters.values()),
