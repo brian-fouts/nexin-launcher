@@ -2,7 +2,7 @@
 from .escape import EscapeGame, Preset
 from .levels import ICE
 
-PRESET = Preset(name="Ice Shenanigans", levels=ICE, revive_touch=True, grace=0.1)
+PRESET = Preset(name="Ice Shenanigans", levels=ICE, revive_touch=True, grace=0.1, skates="fm")  # fast and mirror ice need skates
 
 
 class Game(EscapeGame):

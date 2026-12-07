@@ -232,7 +232,7 @@ export class IceLand {
     // --- natural-edged surface masks (the walkable ground, the lake ice, mirror and fast ice), RES texels per tile
     const RES = 8
     const mw = cols * RES, mh = rows * RES
-    const walkMask = surfaceMask(map, ['ice', 'mirror', 'fast', 'packed'], RES)
+    const walkMask = surfaceMask(map, ['ice', 'mirror', 'fast', 'black', 'packed'], RES)
     const sample = (m: Float32Array, x: number, z: number) => {
       const fx = Math.min(mw - 1, Math.max(0, x * RES - 0.5)), fz = Math.min(mh - 1, Math.max(0, z * RES - 0.5))
       const x0 = Math.floor(fx), z0 = Math.floor(fz), x1 = Math.min(mw - 1, x0 + 1), z1 = Math.min(mh - 1, z0 + 1), kx = fx - x0, kz = fz - z0
@@ -298,13 +298,13 @@ export class IceLand {
       mesh.receiveShadow = true
       this.group.add(mesh)
     }
-    layer(['packed', 'ice', 'mirror', 'fast'], own(new THREE.MeshStandardMaterial({
+    layer(['packed', 'ice', 'mirror', 'fast', 'black'], own(new THREE.MeshStandardMaterial({
       // trodden snow: warm grey and grittier than the white banks either side (owner: the walkable snow has to read
       // clearly against the snow bank that kills you)
       map: own(tuned('packed_color.jpg', 'brightness(0.85) contrast(1.35) saturate(0.6)', 1)), normalMap: own(plain('packed_normal.jpg', 1)),
       normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.75, color: '#c9bba4',
     })), 0)
-    layer(['ice', 'mirror', 'fast'], own(new THREE.MeshPhysicalMaterial({
+    layer(['ice', 'mirror', 'fast', 'black'], own(new THREE.MeshPhysicalMaterial({
       map: own(lakeIce('#6f9fbe', 11)),
       normalMap: own(plain('ice_normal.jpg', 1)), normalScale: new THREE.Vector2(0.12, 0.12),
       color: '#ffffff', roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.4,
@@ -320,6 +320,13 @@ export class IceLand {
       color: '#ffffff', roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.0, envMapIntensity: 2,
       emissive: '#ffffff', emissiveMap: own(streaks()), emissiveIntensity: 0.25,
     })), 3)
+    // black ice: clear and glassy over dark water, almost no cracks or bubbles (owner: ice you can't steer on, even with
+    // skates); it reads as a dark, mirror-smooth sheet against the pale lake ice
+    layer(['black'], own(new THREE.MeshPhysicalMaterial({
+      map: own(lakeIce('#14232e', 53)),
+      normalMap: own(plain('ice2_normal.jpg', 1)), normalScale: new THREE.Vector2(0.03, 0.03),
+      color: '#9fb4c2', roughness: 0.0, clearcoat: 1, clearcoatRoughness: 0.0, envMapIntensity: 2.4, metalness: 0.1,
+    })), 4)
 
     // --- floe sides: a slab of blue-white ice where a walkable tile meets open water
     const sides = floeEdges(map).map(([c, rr, dx, dz]) => {

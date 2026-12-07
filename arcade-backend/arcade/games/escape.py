@@ -3,8 +3,10 @@ A co-op team crosses tile-grid levels. On ice you never stop: you only choose wh
 limited rate. Off the path (#) is death. Each game is a Preset: how you revive, whether you can steer on ice, what
 there is to collect.
 
-Tiles: # deadly  . ice  m mirror ice (steering reversed)  f fast ice  _ ground  S start  C checkpoint  E exit
-       B boots (Polar: steer on ice)  p penguin to rescue (Polar)  o candy (Sugar)  * golden candy (+1 continue)
+Tiles: # deadly  . ice  m mirror ice (steering reversed)  f fast ice  u black ice (no steering, even with skates)
+       _ ground  S start  C checkpoint  E exit
+       B boots (Polar: steer on ice)  K ice skates (Ice: steer on the preset's `skates` ice; kept for the whole game)
+       p penguin to rescue (Polar)  o candy (Sugar)  * golden candy (+1 continue)
 """
 import math
 from dataclasses import dataclass
@@ -17,7 +19,8 @@ ICE_SPEED, FAST, WALK, TURN = 210.0, 1.65, 150.0, 5.5
 ENEMY_R = 11
 READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key can't chain-kill you
 DEADLY = set("#")
-ICE = set(".mf")
+ICE = set(".mfu")
+UNSTEERABLE = set("u")  # owner: ice you can't steer on, even with skates
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,7 @@ class Preset:
     revive_touch: bool = True  # sliding/walking over a teammate's body revives them
     revive_checkpoint: bool = False  # reaching a checkpoint revives the whole team
     boots: bool = False  # steering on ice needs boots (B)
+    skates: str = ""  # ice tiles you can only steer on with ice skates (K), which you keep for the rest of the game
     sugar: bool = False  # candy (o) fills the sugar meter; 100 = crash
     grace: float = 0.1  # seconds you may hang over a deadly tile
 
@@ -43,6 +47,7 @@ class Player:
         self.on_ice = False
         self.over = 0.0  # time spent over a deadly tile
         self.boots = False
+        self.skates = False  # owner: once picked up, owned forever (dying and new levels keep them)
         self.sugar = 0.0
         self.deaths = self.saves = self.score = 0
         self.ready = 0.0
@@ -80,7 +85,7 @@ class EscapeGame(BaseGame):
         self.rows, self.cols = len(self.grid), len(self.grid[0])
         self.starts = [(c, r) for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch == "S"]
         self.checkpoint = None  # (col, row) of the last reached checkpoint
-        self.items = {(c, r): ch for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch in "Bpo*"}
+        self.items = {(c, r): ch for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch in "BKpo*"}
         self.penguins = [{"home": (c, r), "x": (c + .5) * T, "y": (r + .5) * T, "lead": None, "saved": False}
                          for (c, r), ch in self.items.items() if ch == "p"]
         self.enemies = [dict(e, ph=self.rng.random()) for e in L.get("enemies", [])]
@@ -100,7 +105,7 @@ class EscapeGame(BaseGame):
         # spread the team around the spot on safe tiles
         offs = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)]
         for dc, dr in offs[i % len(offs):] + offs:
-            if self.tile((c + dc + .5) * T, (r + dr + .5) * T) in "_SCEBpo*":
+            if self.tile((c + dc + .5) * T, (r + dr + .5) * T) in "_SCEBKpo*":
                 return (c + dc + .5) * T, (r + dr + .5) * T
         return (c + .5) * T, (r + .5) * T
 
@@ -195,7 +200,8 @@ class EscapeGame(BaseGame):
             if not p.on_ice and want is not None:
                 p.a = want  # stepping onto ice: you slide the way you were heading
             p.on_ice = True
-            can_steer = not self.PRESET.boots or p.boots
+            can_steer = ((not self.PRESET.boots or p.boots) and (tile not in self.PRESET.skates or p.skates)
+                         and tile not in UNSTEERABLE)
             if want is not None and can_steer:
                 if tile == "m":
                     want = p.a - (((want - p.a + math.pi) % (2 * math.pi)) - math.pi)  # mirrored turn
@@ -348,6 +354,10 @@ class EscapeGame(BaseGame):
                 if not p.boots:
                     p.boots = True
                     self.emit("boots", who=p.name, x=r1(p.x), y=r1(p.y))
+            elif item == "K":  # stays on the map: every player grabs their own pair
+                if not p.skates:
+                    p.skates = True
+                    self.emit("skates", who=p.name, x=r1(p.x), y=r1(p.y))
             elif item == "o":
                 del self.items[key]
                 p.sugar += 34
@@ -415,12 +425,12 @@ class EscapeGame(BaseGame):
             "items": [[c, r, ch] for (c, r), ch in self.items.items()],
             "pl": [{"id": p.pid, "n": p.name, "c": p.color, "x": r1(p.x), "y": r1(p.y), "a": round(p.a, 2),
                     "al": p.alive, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
-                    "bt": p.boots, "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
+                    "bt": p.boots, "sk": p.skates, "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
                     "c": [r1(e.get("x", 0)), r1(e.get("y", 0))]} for e in self.enemies],
             "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
             "me": me and {"id": me.pid, "alive": me.alive},
-            "rules": {"boots": self.PRESET.boots, "sugar": self.PRESET.sugar,
+            "rules": {"boots": self.PRESET.boots, "skates": self.PRESET.skates, "sugar": self.PRESET.sugar,
                       "touch": self.PRESET.revive_touch, "cp": self.PRESET.revive_checkpoint},
         }

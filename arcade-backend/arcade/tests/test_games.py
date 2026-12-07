@@ -199,7 +199,7 @@ def test_levels_are_well_formed(pack):
         m = L["map"]
         assert sum(row.count("S") for row in m) == 1, L["name"]
         assert sum(row.count("E") for row in m) == 1, L["name"]
-        assert set("".join(m)) <= set("#.mf_SCEBpo*"), L["name"]
+        assert set("".join(m)) <= set("#.mfu_SCEBKpo*"), L["name"]
         start = next((c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch == "S")
         seen, q = {start}, collections.deque([start])
         while q:
@@ -258,6 +258,7 @@ def test_mirror_ice_turns_the_other_way():
     g = _escape(ice, start_level=2)
     a = g.players["a"]
     a.x, a.y = 20 * escape.T + 16, 8 * escape.T + 16  # mirror ice
+    a.skates = True  # steering on mirror ice needs skates
     a.on_ice, a.a = True, 3.14159  # sliding left
     g.command("a", {"kx": 0, "ky": -1})  # ask for "up"
     g._move(a, 1 / 30)
@@ -294,6 +295,45 @@ def test_polar_needs_boots_to_steer_and_checkpoint_revives():
     a.alive = True
     g._revives()
     assert b.alive
+
+
+def test_ice_skates_steer_fast_ice_and_are_kept_forever():
+    from arcade.games import ice
+    g = _escape(ice)
+    a = g.players["a"]
+    assert any(ch == "K" for L in ice.PRESET.levels for row in L["map"] for ch in row)
+    # skates lie on the start pad of the first level that needs them (mirror or fast ice), and every one after
+    need = [i for i, L in enumerate(ice.PRESET.levels) if any(set(row) & set("fm") for row in L["map"])]
+    assert any("K" in row for row in ice.PRESET.levels[need[0]]["map"])
+    first_fast = next(i for i, L in enumerate(ice.PRESET.levels) if any("f" in row for row in L["map"]))
+    g.level_i = first_fast
+    g._load()
+    fc, fr = next((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "f")
+    a.x, a.y, a.on_ice, a.a, a.ready = (fc + 5.5) * escape.T, (fr + .5) * escape.T, True, 0.0, 0.0
+    g.command("a", {"kx": 0, "ky": 1})
+    g._move(a, 1 / 30)
+    assert a.a == 0.0  # fast ice, no skates: you slide straight
+    kc, kr = next(k for k, ch in g.items.items() if ch == "K")
+    a.x, a.y = (kc + .5) * escape.T, (kr + .5) * escape.T
+    g._pickups()
+    assert a.skates and g.items.get((kc, kr)) == "K"  # picked up; still there for teammates
+    a.x, a.y, a.on_ice, a.a = (fc + 5.5) * escape.T, (fr + .5) * escape.T, True, 0.0
+    g._move(a, 1 / 30)
+    assert a.a > 0  # now you can steer
+    # black ice: no steering, even with skates
+    uc, ur = next((c, r) for L in [ice.PRESET.levels[3]] for r, row in enumerate(L["map"]) for c, ch in enumerate(row) if ch == "u")
+    g.level_i = 3
+    g._load()
+    a.x, a.y, a.on_ice, a.a, a.ready = (uc + 3.5) * escape.T, (ur + .5) * escape.T, True, 0.0, 0.0
+    g._move(a, 1 / 30)
+    assert a.a == 0.0
+    g._die(a, "test")
+    g._respawn(a)
+    assert a.skates  # kept after dying
+    g.level_i += 1
+    g._load()
+    assert a.skates  # and on the next level
+    assert any(pl.get("sk") for pl in g.view("a")["pl"])  # the client knows who has skates
 
 
 def test_polar_penguin_follows_and_scores():

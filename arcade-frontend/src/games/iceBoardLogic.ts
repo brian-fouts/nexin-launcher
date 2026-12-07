@@ -7,7 +7,7 @@ import { distanceToWalkable, noise2, surfaceOf } from "../art/terrainLogic";
  * (the landscape plants those) and a few snow-capped boulders here, deep in the banks, away from the paths.
  */
 export function boardMap(map: string[]): string[] {
-  const flat = map.map((row) => row.replace(/[Bpo*]/g, "_"));
+  const flat = map.map((row) => row.replace(/[BKpo*]/g, "_"));
   return flat.map((row, r) => [...row].map((ch, c) =>
     surfaceOf(ch) === "drift" && distanceToWalkable(flat, c + 0.5, r + 0.5, 3) >= 1.4 && noise2(c * 0.9, r * 0.9, 17) > 0.8 ? "r" : ch,
   ).join(""));

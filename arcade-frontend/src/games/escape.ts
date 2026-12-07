@@ -4,13 +4,13 @@ import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } fro
 import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
 
-interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; bg: string; enemy: Record<string, string> }
+interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; black: string; bg: string; enemy: Record<string, string> }
 const THEMES: Record<string, Theme> = {
-  ice: { bg: "#0b1220", deadly: "#e9f1f7", deadly2: "#d4e2ec", ground: "#7c8a99", ice: "#9fd3f2", mirror: "#b9a3e8", fast: "#5fb3f0",
+  ice: { bg: "#0b1220", deadly: "#e9f1f7", deadly2: "#d4e2ec", ground: "#7c8a99", ice: "#9fd3f2", mirror: "#b9a3e8", fast: "#5fb3f0", black: "#1d2c38",
     enemy: { patrol: "🐺", spin: "⚪", chase: "🐻‍❄️" } },
-  polar: { bg: "#06121c", deadly: "#123a5a", deadly2: "#0f3150", ground: "#e8eef2", ice: "#a8e0f0", mirror: "#c1b2ee", fast: "#69c2ef",
+  polar: { bg: "#06121c", deadly: "#123a5a", deadly2: "#0f3150", ground: "#e8eef2", ice: "#a8e0f0", mirror: "#c1b2ee", fast: "#69c2ef", black: "#1d2c38",
     enemy: { patrol: "🐻‍❄️", spin: "⚪", chase: "🐻‍❄️" } },
-  sugar: { bg: "#1a0b1e", deadly: "#2a1033", deadly2: "#33133e", ground: "#ffd6e7", ice: "#b5f0e3", mirror: "#d9c2ff", fast: "#8ee0f5",
+  sugar: { bg: "#1a0b1e", deadly: "#2a1033", deadly2: "#33133e", ground: "#ffd6e7", ice: "#b5f0e3", mirror: "#d9c2ff", fast: "#8ee0f5", black: "#3a2a44",
     enemy: { patrol: "🤡", spin: "☕", chase: "🎭" } },
 };
 
@@ -81,6 +81,7 @@ export default function escape(c: GameCtx): GameClient {
       else if (ch === ".") fill = theme.ice;
       else if (ch === "m") fill = theme.mirror;
       else if (ch === "f") fill = theme.fast;
+      else if (ch === "u") fill = theme.black;
       if (!markersOnly) { g.fillStyle = fill; g.fillRect(x, y, T, T); }
       if (!markersOnly && (ch === "." || ch === "m" || ch === "f")) {
         g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1;
@@ -127,6 +128,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
         else if (e.k === "candy") { play("chips1", { vol: 0.3, gap: 0.05 }); fx.push({ kind: "text", text: "+10", x: e.x, y: e.y, t0: now, life: 600, color: "#ff7eb6" }); }
         else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden candy: +1 continue!`, "#ffd43b"); }
+        else if (e.k === "skates") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "SKATES ON (yours for good)", x: e.x, y: e.y, t0: now, life: 1200, color: "#74c0fc" }); }
         else if (e.k === "boots") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "BOOTS ON", x: e.x, y: e.y, t0: now, life: 900, color: "#ffd43b" }); }
         else if (e.k === "penguin") { play("e_kiss", { vol: 0.5 }); fx.push({ kind: "text", text: "🐧 rescued!", x: e.x, y: e.y, t0: now, life: 900, color: "#fff" }); }
       }
@@ -159,6 +161,7 @@ export default function escape(c: GameCtx): GameClient {
       for (const [col, row, ch] of g.items) {
         const x = (col + 0.5) * T, y = (row + 0.5) * T + 7;
         if (ch === "B") g2.fillText("👢", x, y);
+        else if (ch === "K") g2.fillText("⛸️", x, y + Math.sin(now / 300) * 1.5);
         else if (ch === "o") { g2.font = "16px system-ui"; g2.fillText(["🍬", "🍭", "🧁", "🍩"][(col + row) % 4], x, y - 1); g2.font = "20px system-ui"; }
         else if (ch === "*") g2.fillText("🌟", x, y + Math.sin(now / 200) * 2);
       }
@@ -210,7 +213,7 @@ export default function escape(c: GameCtx): GameClient {
         g2.fillStyle = "#fff"; g2.beginPath(); g2.moveTo(13, 0); g2.lineTo(6, -5); g2.lineTo(6, 5); g2.closePath(); g2.fill();
         g2.restore();
         if (p.ice) { g2.strokeStyle = "rgba(255,255,255,.5)"; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(p.x - Math.cos(p.a) * 12, p.y - Math.sin(p.a) * 12); g2.lineTo(p.x - Math.cos(p.a) * 24, p.y - Math.sin(p.a) * 24); g2.stroke(); }
-        label(g2, p.n + (g.rules.boots ? (p.bt ? " 👢" : "") : ""), p.x, p.y - 15, 10, mine ? "#fff" : "#e9ecef");
+        label(g2, p.n + (g.rules.boots ? (p.bt ? " 👢" : "") : "") + (g.rules.skates && p.sk ? " ⛸️" : ""), p.x, p.y - 15, 10, mine ? "#fff" : "#e9ecef");
         if (p.rd > 0) label(g2, p.rd > 0.5 ? "ready…" : "GO!", p.x, p.y - 28, 12, "#ffd43b");
         if (g.rules.sugar && p.su > 0) {
           g2.fillStyle = "rgba(0,0,0,.5)"; g2.fillRect(p.x - 12, p.y + 13, 24, 4);
@@ -226,6 +229,7 @@ export default function escape(c: GameCtx): GameClient {
       if (me) {
         let tip = "";
         if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
+        else if (g.rules.skates && !me.sk && g.lvl.map.some((row: string) => row.includes("K"))) tip = "Grab the ⛸️ skates: you can't steer on mirror or fast ice without them";
         if (g.rules.sugar) tip = `Sugar ${me.su}/100 ${me.su > 70 ? "⚠ slow down on the candy!" : ""}`;
         if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
         if (tip) label(g2, tip, w / 2, h - 14, 15, me.al ? "#ced4da" : "#ff8787");

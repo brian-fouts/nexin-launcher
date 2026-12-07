@@ -37,4 +37,9 @@ describe("ice board", () => {
     expect(boardKey(1, map)).not.toBe(boardKey(2, map));
     expect(boardKey(1, map)).toBe(boardKey(1, [...map]));
   });
+  it("puts the skates (K) on packed snow and keeps black ice (u) as ice", () => {
+    const m = boardMap(["#####", "#SKu#", "#####"]);
+    expect(m[1][2]).toBe("_");
+    expect(m[1][3]).toBe("u");
+  });
 });
