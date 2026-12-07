@@ -1,5 +1,6 @@
 import { play } from "../audio";
 import { blendById, color, fit, fmtTime, Snapshots, type Fit } from "../util";
+import { slashSegments } from "./bountyStab";
 import { arenaInput } from "./input";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -14,7 +15,10 @@ export default function bounty(c: GameCtx): GameClient {
       snaps.push(g, now);
       const myId = g.me?.id;
       for (const e of events) {
-        if (e.k === "throw") play("whoosh1|whoosh2|whoosh3", { vol: 0.35, gap: 0.05 });
+        if (e.k === "stab") {
+          play("whoosh1|whoosh2|whoosh3", { vol: 0.35, gap: 0.05 });
+          for (const [x, y, x2, y2] of slashSegments(e.x, e.y, e.a)) fx.push({ kind: "line", x, y, x2, y2, t0: now, life: 180, color: "rgba(235,240,255,.85)" });
+        }
         else if (e.k === "hit") {
           play("thud1|thud2", { vol: 0.6 });
           if (e.back) fx.push({ kind: "text", text: "BACKSTAB!", x: e.x, y: e.y, t0: now, life: 900, color: "#ff5a5a" });
@@ -31,7 +35,6 @@ export default function bounty(c: GameCtx): GameClient {
         } else if (e.k === "cloak") { play("beam", { vol: 0.25 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#9b8cff" }); }
         else if (e.k === "decoy" || e.k === "poof") { play("bubbles", { vol: 0.35 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 400, color: "#ccc" }); }
         else if (e.k === "heal") { play("level", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 35, t0: now, life: 500, color: "#3ddc84" }); }
-        else if (e.k === "clink") play("anvil", { vol: 0.12, gap: 0.12 });
         else if (e.k === "block") fx.push({ kind: "text", text: "shield", x: e.x, y: e.y, t0: now, life: 600, color: "#8fd3f4" });
       }
     },
@@ -69,9 +72,6 @@ export default function bounty(c: GameCtx): GameClient {
         g2.beginPath(); g2.arc(x, y, 11 * p, 0, Math.PI * 2); g2.fill();
         g2.fillStyle = "#fff"; g2.fillRect(x - 2, y - 7, 4, 14); g2.fillRect(x - 7, y - 2, 14, 4);
       }
-      g2.strokeStyle = "#e0e6f0";
-      g2.lineWidth = 3;
-      for (const [x, y] of g.daggers) { g2.beginPath(); g2.arc(x, y, 4, 0, Math.PI * 2); g2.stroke(); }
       const hunters = blendById(a.hunters, b.hunters, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const me = g.me;
       for (const hu of hunters) {
