@@ -1,6 +1,6 @@
 # Private art for tower-defense-frontend, built by scripts/art-image.sh from these files (sha256  path under /art):
-#   11bc7f24523d5bce1e2a7eb16e005e223e85d89849a86c3e5cb71b83e52341b5  characters/game/centaur.glb
+#   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
 #   417da04c327ddecfad4f006a48de8b549312f6b83dafe5a4eabc89ee62c1bab6  characters/game/minotaur.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:bcd0d3848666535f07a644fea119e4df60fb19f0f120664444173c48889c2464
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:1b7d9928bd4105fe78f961743d51e4146eb5e0583107e51a980bbf76c0bd6f06

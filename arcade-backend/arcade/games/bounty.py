@@ -1,7 +1,9 @@
 """Bounty Hunters: stealth arena deathmatch (docs/arcade/bounty-hunters.md).
 WASD to move, mouse to aim, click to STAB with your dagger (melee: owner, "the weapons used in this game should be
-melee"; "you made the dagger into a gun. thats not how daggers work"). A stab hits whoever is within arm's reach in
-front of you, with a short lunge; from behind it's a backstab for double. Space = dash, Q = cloak, E = decoy. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 points instead of 1."""
+melee"; "you made the dagger into a gun. thats not how daggers work"). Owner: "you stand still, attack, and then try to
+run away before they attack you back. you can survive 1 hit, you die after the second hit": a stab roots you (and your
+facing) for a moment and hits whoever is within arm's reach in front of you; two hits kill. Space = dash, Q = cloak,
+E = decoy. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 points instead of 1."""
 import math
 
 from .base import BaseGame, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
@@ -11,7 +13,11 @@ R = 16  # hunter radius
 SPEED = 240
 HP = 100
 # the stab: reach from your centre to the edge of the victim, the arc in front of you it covers, the lunge forward
-STAB_REACH, STAB_ARC, STAB_LUNGE, DAGGER_DMG = 2 * R + 26, math.radians(55), 22, 35
+STAB_REACH, STAB_ARC = 2 * R + 26, math.radians(55)
+HITS_TO_KILL = 2
+DAGGER_DMG = HP // HITS_TO_KILL  # one hit: you live; the second kills
+STAB_ROOT = 0.4  # a stab: you stand still (and keep facing the same way) this long
+FLEE_TIME = 0.9  # a bot runs away this long after it stabs
 FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.5, 4.0, 11.0, 8.0
 DASH_DIST, CLOAK_TIME, DECOY_TIME = 170, 4.0, 3.5
 REVEAL_DIST = 120  # cloaked hunters closer than this are shown (faintly)
@@ -42,7 +48,8 @@ class Hunter:
         self.mx = self.my = 0.0
         self.ax = self.ay = 0.0
         self.want: set = set()
-        self.ai = {"t": 0.0, "strafe": 1, "wander": None}
+        self.root = 0.0  # > 0: mid-stab, standing still
+        self.ai = {"t": 0.0, "strafe": 1, "wander": None, "flee": 0.0}
 
 
 class Game(BaseGame):
@@ -131,11 +138,13 @@ class Game(BaseGame):
                 continue
             if h.cloak > 0:
                 h.cloak = max(0.0, h.cloak - dt)
+            h.root = max(0.0, h.root - dt)
             m = math.hypot(h.mx, h.my)
-            if m > 0:
+            if m > 0 and h.root <= 0:  # mid-stab you stand still
                 sp = SPEED * (1.15 if h.cloak > 0 else 1.0)
                 h.x, h.y = self._move(h.x + h.mx / m * sp * dt, h.y + h.my / m * sp * dt)
-            h.a = math.atan2(h.ay - h.y, h.ax - h.x)
+            if h.root <= 0:  # ...and keep facing where you stabbed
+                h.a = math.atan2(h.ay - h.y, h.ax - h.x)
             for act in list(h.want):
                 self._act(h, act)
             h.want.clear()
@@ -157,7 +166,7 @@ class Game(BaseGame):
         for o in list(self.orbs):
             for h in self.hunters.values():
                 if h.alive and h.hp < HP and dist(h.x, h.y, o["x"], o["y"]) < R + 14:
-                    h.hp = min(HP, h.hp + 45)
+                    h.hp = min(HP, h.hp + DAGGER_DMG)  # heals one hit
                     self.orbs.remove(o)
                     self.emit("heal", x=o["x"], y=o["y"])
                     break
@@ -200,10 +209,10 @@ class Game(BaseGame):
             self.emit("decoy", x=h.x, y=h.y)
 
     def _stab(self, h):
-        """A dagger stab: a short lunge, then everyone (and every decoy) within reach in the arc in front of you is hit;
-        not through walls."""
-        a = h.a
-        h.x, h.y = self._move(h.x + math.cos(a) * STAB_LUNGE, h.y + math.sin(a) * STAB_LUNGE)
+        """A dagger stab, standing still: everyone (and every decoy) within reach in the arc in front of you is hit; not
+        through walls. You stay rooted for STAB_ROOT, then it's time to run."""
+        a = math.atan2(h.ay - h.y, h.ax - h.x)
+        h.a, h.root = a, STAB_ROOT
         self.emit("stab", x=h.x, y=h.y, a=round(a, 2), o=h.pid)
 
         def in_reach(x, y):
@@ -222,14 +231,10 @@ class Game(BaseGame):
         if h.shield > 0:
             self.emit("block", x=h.x, y=h.y)
             return
-        # backstab: the attacker stands behind the victim (stabbing the way the victim faces)
-        travel = math.atan2(h.y - att.y, h.x - att.x)
-        diff = abs((travel - h.a + math.pi) % (2 * math.pi) - math.pi)
-        back = diff < math.pi / 3
-        dmg = DAGGER_DMG * (2 if back else 1)
-        h.hp -= dmg
+        # every hit is one of two (owner: "you can survive 1 hit, you die after the second hit"); no instant kills
+        h.hp -= DAGGER_DMG
         h.cloak = 0.0
-        self.emit("hit", x=h.x, y=h.y, back=back, v=h.pid)
+        self.emit("hit", x=h.x, y=h.y, back=False, v=h.pid)
         if h.hp <= 0:
             self._kill(att, h)
 
@@ -272,20 +277,24 @@ class Game(BaseGame):
         if ai["t"] <= 0:
             ai["strafe"] = self.rng.choice((-1, 1))
             ai["t"] = self.rng.uniform(0.6, 1.6)
-        # melee: close in (circling a little to get round to their back), stab when in reach
-        if d > STAB_REACH * 0.8:
-            h.mx, h.my = tx - ty * ai["strafe"] * 0.35, ty + tx * ai["strafe"] * 0.35
+        # owner: "you stand still, attack, and then try to run away before they attack you back" (no circling)
+        ai["flee"] = max(0.0, ai["flee"] - dt)
+        h.ax, h.ay = target.x, target.y
+        if ai["flee"] > 0:
+            h.mx, h.my = -tx, -ty  # run straight away
+        elif d > STAB_REACH * 0.8:
+            h.mx, h.my = tx, ty  # step in
         else:
-            h.mx, h.my = -ty * ai["strafe"] * 0.5, tx * ai["strafe"] * 0.5
-        wob = self.rng.uniform(-10, 10)
-        h.ax, h.ay = target.x + wob, target.y + wob
-        if d < STAB_REACH + 6 and not self._blocked(h.x, h.y, target.x, target.y) and self.rng.random() < 0.3:
+            h.mx, h.my = 0.0, 0.0  # in reach: stand
+        if (ai["flee"] <= 0 and h.cd["fire"] <= 0 and d < STAB_REACH + 6 and not self._blocked(h.x, h.y, target.x, target.y)
+                and self.rng.random() < 0.3):
             h.want.add("fire")
-        if h.hp < 40 and self.rng.random() < 0.02:
+            ai["flee"] = STAB_ROOT + FLEE_TIME
+        if h.hp <= HP - DAGGER_DMG and self.rng.random() < 0.02:
             h.want.add("dash")
         if self.rng.random() < 0.004:
             h.want.add("cloak")
-        if h.hp < 60 and self.rng.random() < 0.006:
+        if h.hp <= HP - DAGGER_DMG and self.rng.random() < 0.006:
             h.want.add("decoy")
         # walls in the way: slide around them by trying the strafe direction
         nx, ny = h.x + h.mx * 6, h.y + h.my * 6
@@ -301,7 +310,7 @@ class Game(BaseGame):
             if not h.alive or not self.visible_to(me, h):
                 continue
             hs.append({"id": h.pid, "n": h.name, "c": h.color, "x": r1(h.x), "y": r1(h.y), "a": round(h.a, 2), "hp": h.hp,
-                       "cl": h.cloak > 0, "sh": h.shield > 0, "b": h is bounty})
+                       "cl": h.cloak > 0, "sh": h.shield > 0, "b": h is bounty, "st": h.root > 0})
         for d in self.decoys:
             o = self.hunters.get(d["o"])
             if not o:

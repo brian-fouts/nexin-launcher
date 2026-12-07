@@ -6,7 +6,7 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 const TEAM = ["#e63946", "#3a86ff"];
 const TEAM_NAME = ["West", "East"];
 const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "tower", "shrine", "bank"];
-const ICON: Record<string, string> = { barracks: "🪓", range: "🏹", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
+const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
   tower: "🗼", shrine: "✚", bank: "💰" };
 const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff" };
 const STRONG: Record<string, string> = { normal: "medium armor (minotaurs, trolls)", pierce: "light armor (centaurs, goblins)",

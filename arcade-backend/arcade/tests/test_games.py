@@ -67,16 +67,58 @@ def test_bounty_cloak_hides_from_far_enemies():
     assert any(h["id"] == "b" for h in g.view("a")["hunters"])
 
 
-def test_bounty_backstab_doubles_damage():
+def test_bounty_you_survive_one_hit_and_die_on_the_second():
+    # owner: "you can survive 1 hit, you die after the second hit" (from behind too: no instant kills)
     g = bounty.Game({}, random.Random(1))
     g.add_player("a", "A")
     g.add_player("b", "B")
     a, b = g.hunters["a"], g.hunters["b"]
     a.shield = b.shield = 0
     a.x, a.y, b.x, b.y = 300, 300, 400, 300
-    b.a = 0.0  # b faces away from a (towards +x)
+    b.a = 0.0  # b faces away from a
     g._hit(a, b)
-    assert b.hp == bounty.HP - 2 * bounty.DAGGER_DMG
+    assert b.alive and b.hp > 0
+    g._hit(a, b)
+    assert not b.alive and a.kills == 1
+
+
+def test_bounty_a_stab_roots_you_then_you_can_run():
+    # owner: "you stand still, attack, and then try to run away"; "the characters seem to spin when they attack"
+    g = bounty.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    a = g.hunters["a"]
+    a.shield = 0
+    a.x, a.y = 300.0, 600.0
+    g.command("a", {"mx": 1, "my": 0, "ax": 400, "ay": 600, "act": "fire"})
+    g.step(1 / 30)
+    x0, a0 = a.x, a.a
+    g.command("a", {"mx": 1, "my": 0, "ax": 300, "ay": 900})  # keeps pushing right, aiming elsewhere
+    for _ in range(int(bounty.STAB_ROOT * 30) - 2):
+        g.step(1 / 30)
+    assert a.x == x0 and a.a == a0  # stood still, didn't turn
+    run(g, 0.3)
+    assert a.x > x0 + 20  # then off you go
+
+
+def test_bounty_bots_stab_then_run_instead_of_circling():
+    g = bounty.Game({}, random.Random(5))
+    g.add_player("h", "Human")
+    g.add_bot()
+    g.begin()
+    h = g.hunters["h"]
+    bot = next(x for x in g.hunters.values() if x.pid != "h")
+    h.x, h.y, bot.x, bot.y = 800.0, 250.0, 860.0, 250.0
+    h.shield = bot.shield = 0
+    stabbed_at, fled = None, False
+    for i in range(30 * 6):
+        h.hp = bounty.HP
+        g.step(1 / 30)
+        if stabbed_at is None and bot.root > 0:
+            stabbed_at = dist0 = math.hypot(bot.x - h.x, bot.y - h.y)
+        if stabbed_at is not None and bot.root <= 0 and math.hypot(bot.x - h.x, bot.y - h.y) > dist0 + 40:
+            fled = True
+            break
+    assert stabbed_at is not None and fled
 
 
 def test_bounty_daggers_stab_at_arms_length_not_across_the_map():
@@ -97,6 +139,7 @@ def test_bounty_daggers_stab_at_arms_length_not_across_the_map():
     assert b.hp == bounty.HP - bounty.DAGGER_DMG
     b.hp = bounty.HP
     a.cd["fire"] = 0
+    a.root = 0
     g.command("a", {"mx": 0, "my": 0, "ax": 0, "ay": 600, "act": "fire"})  # stabbing the other way
     g.step(1 / 30)
     assert b.hp == bounty.HP
@@ -1062,3 +1105,15 @@ def test_every_maze_game_revives_when_an_ally_walks_over_the_body():
     a.x, a.y = spot[0] + 6, spot[1]
     g._revives()
     assert b.alive and (b.x, b.y) == spot  # right where they fell, no checkpoint trip
+
+
+def test_castle_centaurs_kick_in_melee():
+    # owner: "in castle fight, they are attacking as ranged but they are very much melee"; "they are supposed to kick"
+    spec = castle.UNITS["archer"]
+    assert spec["range"] <= 40 and "Javelin" not in spec["name"]
+    g = castle.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    u = {"id": 1, "kind": "archer", "team": 0, "owner": "a", "x": 500.0, "y": 400.0, "tgt": ("u", 2)}
+    g.fx.clear()
+    g._attack(u, spec, (520.0, 400.0, 10))
+    assert any(e["k"] == "swing" for e in g.fx) and not any(e["k"] == "shot" for e in g.fx)

@@ -30,7 +30,8 @@ MATRIX = {
 # the units are monsters from the art package (owner: "castle fight needs real towers and real monsters"); the keys stay
 UNITS = {
     "footman": dict(name="Orc Grunt", hp=260, dmg=16, range=28, speed=62, cd=1.0, atk="normal", armor="heavy", bounty=6, splash=0),
-    "archer": dict(name="Centaur Javelineer", hp=150, dmg=15, range=165, speed=60, cd=1.1, atk="pierce", armor="light", bounty=6, splash=0),
+    # owner: centaurs "are supposed to kick, so they are melee" (they had a 165 javelin range: the "lasers")
+    "archer": dict(name="Centaur", hp=220, dmg=18, range=30, speed=80, cd=1.1, atk="pierce", armor="light", bounty=6, splash=0),
     "knight": dict(name="Minotaur", hp=480, dmg=26, range=30, speed=92, cd=1.1, atk="normal", armor="medium", bounty=12, splash=0),
     "wizard": dict(name="Goblin Shaman", hp=140, dmg=30, range=150, speed=58, cd=1.6, atk="magic", armor="light", bounty=9, splash=50),
     "catapult": dict(name="Troll Boulder-Hurler", hp=260, dmg=70, range=260, speed=45, cd=3.0, atk="siege", armor="medium", bounty=12, splash=40),

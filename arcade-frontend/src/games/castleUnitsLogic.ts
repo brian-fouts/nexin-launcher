@@ -6,7 +6,7 @@ import type { RosterEntry } from "../td/render/horde";
  *  to read on a 2000-unit-wide field). */
 export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   footman: { model: "warrok", name: "Orc Grunt", gait: "walk", height: 80, weapon: { kind: "axe", metres: 2 } },
-  archer: { model: "centaur", name: "Centaur Javelineer", gait: "walk", height: 88 },
+  archer: { model: "centaur", name: "Centaur", gait: "run", height: 88 }, // melee: gallops in and kicks
   knight: { model: "minotaur", name: "Minotaur", gait: "run", height: 92 },
   wizard: { model: "goblin", name: "Goblin Shaman", gait: "walk", height: 62 },
   catapult: { model: "troll", name: "Troll Boulder-Hurler", gait: "walk", height: 104 },

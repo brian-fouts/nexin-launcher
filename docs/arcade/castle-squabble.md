@@ -20,7 +20,7 @@ Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/ca
 
 - 1-8 humans + bots, West vs East, auto-balanced; teammates share a build grid (5x12 behind each castle).
 - Starting gold 300 (setting); income every 10 s = 20 + each building's income.
-- Buildings: Orc War Camp (Orc Grunt), Centaur Grove (Centaur Javelineer), Goblin Den (Goblin Raider), Minotaur Pen
+- Buildings: Orc War Camp (Orc Grunt), Centaur Grove (Centaur: melee, gallops in and kicks), Goblin Den (Goblin Raider), Minotaur Pen
   (Minotaur), Shaman Hut (Goblin Shaman, splash), Troll Quarry (Troll Boulder-Hurler, splash, prefers buildings), Arrow
   Tower, Healing Shrine, Bank. Sell for half. (2026-12-07, owner: "real towers and real monsters": the units are the
   art package's monsters, 3D and animated; the code keeps the old keys footman/archer/raider/knight/wizard/catapult.)
