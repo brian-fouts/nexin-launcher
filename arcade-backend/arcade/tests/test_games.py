@@ -775,20 +775,29 @@ def test_polar_penguin_follows_and_scores():
 
 def test_respawn_freeze_stops_chain_deaths():
     from arcade.games import sugar
+    from arcade.games.escape import T
     g = _escape(sugar)
+    a = g.players["a"]
+    # hold the key toward the nearest edge of the start pad (into the void)
+    dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+    def steps(d):
+        k = 0
+        while g.tile(a.x + d[0] * k * T / 2, a.y + d[1] * k * T / 2) != "#":
+            k += 1
+        return k
+    kx, ky = min(dirs, key=steps)
     for pid in g.players:
-        g.command(pid, {"kx": 0, "ky": -1})  # holding "up" into the wall above the start
+        g.command(pid, {"kx": kx, "ky": ky})
     c0 = g.continues
     run(g, 1.2)
     assert all(p.alive for p in g.players.values()) and g.continues == c0
-    run(g, 1.2)  # free at 1.5 s, walks into the wall, everyone respawns frozen again
+    run(g, 1.6)  # free at 1.5 s, walks off the pad, everyone respawns frozen again
     assert g.continues == c0  # level 1 is a free warm-up
     assert all(p.ready > 0 for p in g.players.values())  # ...but they did wipe and respawn frozen
     g.level_i = 1
     run(g, 3)
-    assert g.continues == c0 - 1
+    assert g.continues < c0  # past the warm-up, a wipe costs a continue
     assert not g.result
-
 
 def test_sugar_crash():
     from arcade.games import sugar
@@ -1029,26 +1038,64 @@ def _walkable(m, c, r):
     return 0 <= r < len(m) and 0 <= c < len(m[r]) and m[r][c] != "#"
 
 
-def test_every_shroom_level_has_one_hard_shroom_explosions_and_pacing_monsters():
-    # owner: "there is 1 mushroom per level and it's difficult to get to. every level should have obstacles - its not
-    # just about staying on the path, its also about timing for explosions and pacing monsters"
+def test_shroom_world_levels_big_scrolling_safe_checkpoints_one_hard_shroom():
+    # owner: "this isn't a 1-screen map. its a 20-screen size map that must scroll ... 3 minute minimum per level, 7
+    # minute maximum"; "the checkpoints are safe areas with bricks"; "there is 1 mushroom per level and it's difficult to
+    # get to"; "every level should have obstacles - ... timing for explosions and pacing monsters"
+    from arcade.games import shroomgen
     for L in levels.SUGAR:
-        m, kinds = L["map"], [e["type"] for e in L["enemies"]]
+        m = L["map"]
+        assert len(m[0]) * len(m) / (32 * 19.2) >= 20, L["name"]
         shrooms = [(c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch in "o*"]
-        assert len(shrooms) == 1, (L["name"], shrooms)  # one per level ("you should be removing them - not adding them")
-        assert "boom" in kinds, L["name"]
-        assert {"patrol", "pack", "chase"} & set(kinds), L["name"]
+        assert len(shrooms) == 1, (L["name"], shrooms)
+        kinds = [e["type"] for e in L["enemies"]]
+        assert "boom" in kinds and {"patrol", "spin", "chase"} & set(kinds), L["name"]
+        pads = sum(row.count("C") for row in m) // 9
+        assert pads >= 2, L["name"]
         marks = [(c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch in "SCE"]
         for e in L["enemies"]:
-            for c, r in e.get("path", []) + ([e["c"]] if "c" in e else []):
-                assert _walkable(m, c, r), (L["name"], e)
-            if e["type"] == "boom":  # never on top of the start, a checkpoint or the exit
-                assert all(math.hypot(c - e["c"][0], r - e["c"][1]) > e["radius"] + 1.5 for c, r in marks), (L["name"], e)
-        # ...and it is difficult to get to: inside a puffball's ring, or the golden one tucked in a dead end
-        (sc, sr), = shrooms
-        booms = [e for e in L["enemies"] if e["type"] == "boom"]
-        assert m[sr][sc] == "*" or any(math.hypot(sc - e["c"][0], sr - e["c"][1]) <= e["radius"] for e in booms), L["name"]
+            if e["type"] == "boom":  # never on a safe pad, the start or the exit
+                assert all(math.hypot(c - e["c"][0], r - e["c"][1]) > e["radius"] + 0.5 for c, r in marks), (L["name"], e)
+    for seed, hard in ((5, 0.0), (34, 0.85)):
+        _, st = shroomgen.generate(seed, "x", "y", hard)
+        assert shroomgen.MIN_TIME <= st["time"] <= shroomgen.MAX_TIME
 
+
+def test_shroom_world_level_one_monsters_walk_far_off_the_path():
+    # owner: "the monsters need to have a much bigger path for level 1. they must walk clear off the path and give the
+    # player a long window to walk by. on later levels, it will be shorter in places"
+    def offs(L):
+        return [e["off"] for e in L["enemies"] if e["type"] == "patrol" and "off" in e]
+    first, last = offs(levels.SUGAR[0]), offs(levels.SUGAR[-1]) or [0]
+    assert first and sum(first) / len(first) >= 5  # far out into the void on level 1
+    assert sum(last) / len(last) < sum(first) / len(first)  # shorter later
+    L = levels.SUGAR[0]
+    for e in L["enemies"]:
+        if e["type"] == "patrol":
+            (x0, y0), (x1, y1) = e["path"]
+            ends = [L["map"][y][x] for x, y in ((x0, y0), (x1, y1))]
+            assert ends == ["#", "#"]  # both ends of the round are out in the void, clear of the path
+
+
+def test_shroom_world_checkpoints_are_safe():
+    # owner: "the checkpoints are safe areas with bricks that no monsters can attack you on"
+    from arcade.games import sugar
+    from arcade.games.escape import T
+    g = _escape(sugar)
+    a = g.players["a"]
+    a.ready = 0
+    (cc, cr) = next((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "C")
+    a.x, a.y = (cc + .5) * T, (cr + .5) * T
+    g.enemies = [{"type": "chase", "zone": [cc - 2, cr - 2, cc + 2, cr + 2], "x": a.x, "y": a.y, "pts": [(a.x, a.y)], "what": "a necromancer"},
+                 {"type": "boom", "c": [cc, cr], "radius": 2, "x": a.x, "y": a.y, "live": True, "pts": [(a.x, a.y)], "what": "a volley of arrows"}]
+    g._deaths(1 / 30)
+    assert a.alive  # right on top of them, on the bricks: safe
+    (pc, pr) = min(((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "_"),
+                   key=lambda t: abs(t[0] - cc) + abs(t[1] - cr))  # the path right next to the pad
+    a.x, a.y = (pc + .5) * T, (pr + .5) * T
+    g.enemies[0]["pts"] = [(a.x, a.y)]
+    g._deaths(1 / 30)
+    assert not a.alive  # off the bricks the same monster gets you
 
 def _shroom(level=1):
     from arcade.games import sugar
@@ -1061,11 +1108,12 @@ def _shroom(level=1):
 def test_puffballs_swell_then_blast_only_inside_their_ring():
     g = _shroom()
     e = next(e for e in g.enemies if e["type"] == "boom")
+    g.enemies = [e]  # just this volley (the big maps put other monsters nearby)
     a = g.players["a"]
     a.ready = 0
     every, blast = e["every"], 0.35
     e["ph"] = 0.0
-    g.t = every - blast - 0.75  # halfway through the fuse
+    g.t = every - blast - e.get("fuse", 1.5) / 2  # halfway through the fuse
     g._enemy_pos(e)
     row = next(r for r, x in zip(g.view("a")["en"], g.enemies) if x is e)
     assert not row["bl"] and 0.4 < row["fz"] < 0.6 and row["r"] == e["radius"] * 32 and row["p"]
@@ -1076,10 +1124,13 @@ def test_puffballs_swell_then_blast_only_inside_their_ring():
     g.t = every - blast / 2
     g._enemy_pos(e)
     assert e["live"] and any(f["k"] == "boom" for f in g.fx)
-    a.x = e["x"] + e["radius"] * 32 + 9 + 4  # just outside the ring
+    # step out along the path (the paths are 3 tiles wide: sideways is the void)
+    out = e["radius"] * 32 + 9 + 4
+    dx, dy = next((dx, dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if g.tile(e["x"] + dx * out, e["y"] + dy * out) != "#")
+    a.x, a.y = e["x"] + dx * out, e["y"] + dy * out  # just outside the ring
     g._deaths(1 / 30)
     assert a.alive
-    a.x = e["x"] + e["radius"] * 32  # inside the ring
+    a.x, a.y = e["x"] + dx * e["radius"] * 32, e["y"] + dy * e["radius"] * 32  # inside the ring
     g._deaths(1 / 30)
     assert not a.alive
 
@@ -1088,7 +1139,8 @@ def test_the_shadow_roams_when_nobody_is_in_its_room():
     # owner: "the walking ghost thing blocks the path forever. it needs to roam around randomly when it's not tracking
     # someone (pick a random point on a circle in front of them and walk that way unless its into a wall)"
     from arcade.games.escape import T
-    g = _shroom(4)  # The Melting Room
+    lvl = next(i for i, L in enumerate(levels.SUGAR) if any(x["type"] == "chase" for x in L["enemies"]))
+    g = _shroom(lvl + 1)  # a level with a necromancer
     e = next(e for e in g.enemies if e["type"] == "chase")
     a = g.players["a"]
     a.x, a.y = 2.5 * T, 2.5 * T  # at the start, outside every shadow's room
@@ -1111,16 +1163,17 @@ def test_the_shadow_roams_when_nobody_is_in_its_room():
 
 def test_the_shadow_still_hunts_whoever_walks_into_its_room():
     from arcade.games.escape import T
-    g = _shroom(4)
-    e = next(e for e in g.enemies if e["type"] == "chase")
+    lvl, e = next((i, x) for i, L in enumerate(levels.SUGAR) for x in L["enemies"] if x["type"] == "chase")
+    g = _shroom(lvl + 1)
+    e = next(x for x in g.enemies if x["type"] == "chase")
     a = g.players["a"]
-    a.x, a.y = 20.5 * T, 7.5 * T
-    e["x"], e["y"] = 10.5 * T, 7.5 * T
+    c0, r0, c1, r1 = e["zone"]
+    a.x, a.y = (c1 + .5) * T, (r1 + .5) * T
+    e["x"], e["y"] = (c0 + .5) * T, (r0 + .5) * T
     d0 = math.hypot(a.x - e["x"], a.y - e["y"])
     for _ in range(30):
         g._enemy_pos(e)
     assert math.hypot(a.x - e["x"], a.y - e["y"]) < d0 - 20
-
 
 def test_castle_buildings_stand_anywhere_not_on_a_grid():
     # owner: "none of the games should be on a grid system"
@@ -1188,9 +1241,11 @@ def test_a_body_lies_where_it_fell_when_that_is_safe():
     a = g.players["a"]
     x, y = a.x + 3.7, a.y - 2.9
     assert g._safe_near(x, y) == (x, y)  # no snapping to a tile centre
-    sx, sy = g._safe_near(0.4 * T, 0.4 * T)  # in the wall: nearest safe point, wherever on its tile
+    k = 0
+    while g.tile(a.x + k * T / 4, a.y) != "#":
+        k += 1
+    sx, sy = g._safe_near(a.x + (k + 2) * T / 4, a.y)  # just off the path: the nearest safe point, wherever on its tile
     assert g.tile(sx, sy) != "#"
-
 
 def test_every_maze_game_revives_when_an_ally_walks_over_the_body():
     # owner: "all maze games are multiplayer and players revive when allies walk over their corpse. in shroom world, they

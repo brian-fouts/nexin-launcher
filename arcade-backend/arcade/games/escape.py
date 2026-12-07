@@ -506,7 +506,9 @@ class EscapeGame(BaseGame):
                     why = self.L.get("death", "snow")
             else:
                 p.over = 0.0
-            for e in self.enemies:
+            # owner: "the checkpoints are safe areas with bricks that no monsters can attack you on"
+            safe = self.PRESET.sugar and self.touching(p.x, p.y, "C") and self.tile(p.x, p.y) == "C"
+            for e in ([] if safe else self.enemies):
                 if e["type"] == "boom":  # only the blast kills, and only inside its (always drawn) ring
                     if e.get("live") and dist(p.x, p.y, e["x"], e["y"]) < R + e.get("radius", 1.2) * T:
                         why = e.get("what", "a volley of arrows")

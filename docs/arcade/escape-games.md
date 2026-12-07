@@ -21,3 +21,18 @@ One engine, three presets (`arcade-backend/arcade/games/escape.py`, levels in `l
 - Difficulty also scales enemy speed (0.7 / 1.0 / 1.25). Starting level is a launcher setting.
 - Server runs at 30 Hz with authoritative physics; levels are validated by tests (one start, one exit, everything
   reachable).
+
+## Shroom World levels (owner, 2026-12-08)
+
+"in shroom world, the checkpoints are safe areas with bricks that no monsters can attack you on, just like area of ice
+escape. also, the monsters need to have a much bigger path for level 1. they must walk clear off the path and give the
+player a long window to walk by. on later levels, it will be shorter in places. also, just like ice escape.. this isn't
+a 1-screen map. its a 20-screen size map that must scroll. same guidance as before. 3 minute minimum per level, 7
+minute maximum"
+
+- Levels are generated (arcade-backend shroomgen.py, on icegen's self-avoiding walk): a 3-tile walking path over
+  20-30 screens, retried until the estimated time is 3½-6 minutes (inside the owner's 3-7).
+- Checkpoints are 3x3 brick pads (C), at least two a level, about every 50 s of walking: nothing can hurt you on them.
+- Mutants cross the path and walk far out into the void on both sides (level 1: about 6 tiles past each edge on
+  average, slowly); later levels shorten the walk and speed them up. Archer volleys (slow fuses on level 1), troll
+  flails from level 2, necromancers from level 3, a fire dragon from level 4. One magic shroom, inside a hazard.

@@ -165,7 +165,26 @@ export default function escape(c: GameCtx): GameClient {
         g.strokeStyle = "#6f6a60"; g.lineWidth = 1.5; g.stroke();
         g.fillStyle = "#5c574e"; g.font = "bold 9px system-ui"; g.textAlign = "center"; g.fillText("M", x + T / 2, y + 17);
       }
-      if (ch === "C") { g.fillStyle = "#555"; g.fillRect(x + 14, y + 4, 3, 24); g.fillStyle = "#40c057"; g.fillRect(x + 17, y + 4, 12, 9); }
+      if (ch === "C") { // a checkpoint: brick paving, safe from every monster (owner); one flag in the middle of the pad
+        if (!markersOnly) {
+          g.fillStyle = "#3a2018"; g.fillRect(x, y, T, T); // mortar
+          for (let k = 0; k < 4; k++) for (let j = -1; j < 2; j++) {
+            const bx = x + j * 16 + (k % 2) * 8 + 1, by = y + k * 8 + 1;
+            const v = ((col * 31 + r * 17 + k * 7 + j * 3) % 5) * 6;
+            g.fillStyle = `rgb(${150 + v},${74 + v / 2},${54 + v / 3})`; g.fillRect(Math.max(x, bx), by, Math.min(bx + 14, x + T) - Math.max(x, bx), 6);
+            g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(Math.max(x, bx), by, Math.min(bx + 14, x + T) - Math.max(x, bx), 1); // lit top edge
+          }
+          const edge = (dc: number, dr: number) => rows[r + dr]?.[col + dc] !== "C";
+          g.strokeStyle = "rgba(255,210,120,.55)"; g.lineWidth = 2; g.beginPath();
+          if (edge(0, -1)) { g.moveTo(x, y + 1); g.lineTo(x + T, y + 1); }
+          if (edge(0, 1)) { g.moveTo(x, y + T - 1); g.lineTo(x + T, y + T - 1); }
+          if (edge(-1, 0)) { g.moveTo(x + 1, y); g.lineTo(x + 1, y + T); }
+          if (edge(1, 0)) { g.moveTo(x + T - 1, y); g.lineTo(x + T - 1, y + T); }
+          g.stroke();
+        }
+        const centre = [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([dc, dr]) => rows[r + dr]?.[col + dc] === "C") || rows[r]?.[col - 1] !== "C" && rows[r]?.[col + 1] !== "C" && rows[r - 1]?.[col] !== "C";
+        if (centre) { g.fillStyle = "#555"; g.fillRect(x + 14, y + 4, 3, 24); g.fillStyle = "#40c057"; g.fillRect(x + 17, y + 4, 12, 9); }
+      }
       if (ch === "S") { g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x + 4, y + 4, T - 8, T - 8); }
       if (ch === "E") { g.fillStyle = "#ffd43b"; g.fillRect(x + 2, y + 2, T - 4, T - 4); g.fillStyle = "#e67700"; g.font = "bold 18px system-ui"; g.textAlign = "center"; g.fillText("⇲", x + T / 2, y + T / 2 + 6); }
     }));
