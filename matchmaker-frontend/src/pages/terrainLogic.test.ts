@@ -33,6 +33,7 @@ describe('terrain shape', () => {
     expect(heightAt(map, 2.5, 0.99999)).toBeCloseTo(0, 3) // the drift side of the path edge
     expect(heightAt(map, 2.5, 1.5)).toBeLessThan(0) // under the flat tile
     expect(heightAt(map, 2.5, 0)).toBeGreaterThan(0.3)
+    expect(heightAt(map, 2.5, 0.7)).toBeGreaterThan(0.3) // the snowbank lip rises steeply right at the edge (owner's reference shots)
     expect(heightAt(map, 2.5, 3.9)).toBeCloseTo(-ICE_SHAPE.depth, 1)
   })
   it('noise is deterministic and in 0..1', () => {

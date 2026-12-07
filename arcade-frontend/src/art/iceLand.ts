@@ -44,7 +44,7 @@ function plain(file: string, repeat: number): THREE.Texture {
  * Lake ice: smooth, with depth showing through in soft cloudy patches, long white pressure cracks that branch, and
  * small trapped bubbles. Tiles seamlessly (everything is drawn wrapped).
  */
-function lakeIce(base: string, seed: number): THREE.Texture {
+function lakeIce(base: string, seed: number, frost = 0): THREE.Texture {
   const N = 512
   const cv = document.createElement('canvas')
   cv.width = cv.height = N
@@ -72,6 +72,15 @@ function lakeIce(base: string, seed: number): THREE.Texture {
       g.beginPath(); pts.forEach(([px, py], k) => k ? g.lineTo(px + ox, py + oy) : g.moveTo(px + ox, py + oy)); g.stroke()
     })
     if (depth < 2) for (let b = 0; b < 3; b++) { const [bx, by] = pts[Math.floor(r() * pts.length)]; crack(bx, by, a + (r() < 0.5 ? 1 : -1) * (0.6 + r()), len * 0.45, w * 0.6, depth + 1) }
+  }
+  for (let k = 0; k < frost; k++) { // frost: pale, scalloped blotches all over (the owner's Ice Escape reference ice)
+    const x = r() * N, y = r() * N, rad = 6 + r() * 22, a = 0.05 + r() * 0.12
+    wrap((ox, oy) => {
+      g.fillStyle = `rgba(235,248,255,${a})`
+      g.beginPath()
+      for (let j = 0; j <= 9; j++) { const t = (j / 9) * Math.PI * 2, rr = rad * (0.7 + 0.3 * Math.sin(t * 3 + x)); g.lineTo(x + ox + Math.cos(t) * rr, y + oy + Math.sin(t) * rr * 0.7) }
+      g.fill()
+    })
   }
   for (let i = 0; i < 6; i++) crack(r() * N, r() * N, r() * Math.PI * 2, 30 + r() * 30, 1.6, 0)
   for (let i = 0; i < 260; i++) { // trapped bubbles
@@ -370,7 +379,7 @@ export class IceLand {
       normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.75, color: '#c9bba4',
     })), 0)
     layer(['ice', 'mirror', 'fast', 'black'], own(new THREE.MeshPhysicalMaterial({
-      map: own(lakeIce('#6f9fbe', 11)),
+      map: own(lakeIce('#4c8ac4', 11, 700)), // deep frosted blue, as in the owner's reference shots
       normalMap: own(plain('ice_normal.jpg', 1)), normalScale: new THREE.Vector2(0.12, 0.12),
       color: '#ffffff', roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.4,
     })), 1)
@@ -389,7 +398,7 @@ export class IceLand {
     const has = (letters: string) => map.some((row) => [...letters].some((ch) => row.includes(ch)))
     if (has('g')) {
       layer(['grass'], own(new THREE.MeshStandardMaterial({
-        map: own(tuned('grass_color.jpg', 'brightness(0.8) saturate(0.75)', 1)), normalMap: own(plain('grass_normal.jpg', 1)), roughness: 1, color: '#c8d4b8',
+        map: own(tuned('grass_color.jpg', 'brightness(0.95) saturate(1.15)', 1)), normalMap: own(plain('grass_normal.jpg', 1)), roughness: 1, color: '#d6efc0',
       })), 5, 1)
     }
     if (has('j')) layer(['festive'], own(new THREE.MeshStandardMaterial({ map: own(festive()), roughness: 0.8 })), 6, 1)

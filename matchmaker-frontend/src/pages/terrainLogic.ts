@@ -55,9 +55,11 @@ export const smoothstep = (a: number, b: number, t: number) => {
   return x * x * (3 - 2 * x)
 }
 
-export type Shape = { drift: number; depth: number; tile: number }
+export type Shape = { drift: number; depth: number; tile: number; rim?: number }
 /** A tile is 2 m; drifts reach ~1.4 m (head height on someone who fell in), water is 1.2 m down. */
-export const ICE_SHAPE: Shape = { drift: 1.4, depth: 1.2, tile: 2 }
+// rim: the puffy snowbank lip right at the edge of the paths (owner's Ice Escape reference shots: every lane is walled
+// by a lumpy raised snowbank that casts a soft shadow onto the ice)
+export const ICE_SHAPE: Shape = { drift: 1.4, depth: 1.2, tile: 2, rim: 0.5 }
 
 /**
  * Height (metres) of the ground at a point (in tiles): 0 at the edge of every walkable tile, rising into rolling
@@ -70,7 +72,8 @@ export function heightAt(map: TileMap, x: number, z: number, shape: Shape = ICE_
   const d = distanceToWalkable(map, x, z)
   if (s === 'water') return -shape.depth * smoothstep(0, 0.7, d)
   const roll = 0.65 + 0.35 * noise2(x * 0.45, z * 0.45) + 0.15 * noise2(x * 1.7, z * 1.7, 2)
-  return shape.drift * smoothstep(0, 1.3, d) * roll
+  const lip = shape.rim ? shape.rim * smoothstep(0, 0.3, d) * (1 - 0.45 * smoothstep(0.3, 0.9, d)) * (0.7 + 0.3 * noise2(x * 3.1, z * 3.1, 7)) : 0
+  return shape.drift * smoothstep(0, 1.3, d) * roll + lip
 }
 
 /** Every tile of one surface, as [column, row]. */

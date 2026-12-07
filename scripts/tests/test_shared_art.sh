@@ -33,4 +33,8 @@ for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/
 done
 diff -rq "$ROOT/tower-defense-frontend/public/models" "$ROOT/arcade-frontend/public/models" > /dev/null
 check "arcade-frontend models match Tower Defense's" 0 $?
+# the framerate badge every game shows (owner: "all games must show the framerate at all times")
+for d in tower-defense-frontend game-frontend holdem-frontend; do for f in fpsMeter.ts fpsMeter.test.ts; do
+  cmp -s "$ROOT/arcade-frontend/src/$f" "$ROOT/$d/src/$f"; check "$d/src/$f is the shared copy" 0 $?
+done; done
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

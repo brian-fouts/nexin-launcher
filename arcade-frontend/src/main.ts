@@ -1,4 +1,7 @@
 import "./style.css";
+import { mountFps } from "./fpsMeter";
+
+mountFps(); // owner: every game shows its framerate at all times
 import { isMuted, play, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
