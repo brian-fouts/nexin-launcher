@@ -10,6 +10,9 @@ import { BEAST_SCALE, SPIN_FROM, beastFor, headingFrom, spinToward, type Placed 
 type One = { kind: string; obj: THREE.Object3D | null; animal: Animal | null; last: THREE.Vector3; heading: number; seen: boolean; base?: number };
 
 export class IceMonsters {
+  /** Monsters still being built, and built so far (the loading screen waits for every one). */
+  loading = 0;
+  made = 0;
   readonly group = new THREE.Group();
   private ones = new Map<string, One>();
   private ball: THREE.BufferGeometry;
@@ -75,8 +78,9 @@ export class IceMonsters {
       o.obj = mesh;
       this.group.add(mesh);
     } else if (b) {
+      this.loading++;
       createAnimal(b.species, { seed: b.seed, variant: b.variant, overrides: b.polar ? POLAR_BEAR : undefined, quality: "low",
-        position: o.last.clone(), heading: 0, castShadow: true }).then((a) => {
+        position: o.last.clone(), heading: 0, castShadow: true }).finally(() => { this.loading--; this.made++; }).then((a) => {
         if (this.dead || this.ones.get(m.id) !== o) { a.dispose(); return; }
         o.animal = a;
         o.base = a.object.scale.x * (b.scale ?? 1);

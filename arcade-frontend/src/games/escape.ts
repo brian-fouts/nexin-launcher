@@ -4,6 +4,7 @@ import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } fro
 import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
+import { drawLoading, icePreload, progress } from "./iceLoading";
 import { raceLine, raceTip } from "./escapeRace";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
@@ -43,11 +44,12 @@ export default function escape(c: GameCtx): GameClient {
   // for the Sugar Rush candy theme, the flat tiles are drawn)
   let board: IceBoard | null = null;
   let boardLoading = false;
+  let failed = false; // the 3D board couldn't load (no WebGL): the flat tiles, no loading screen
   let destroyed = false;
   const wantBoard = () => {
     if (board || boardLoading) return;
     boardLoading = true;
-    import("./iceBoard").then(({ IceBoard }) => { if (!destroyed) board = new IceBoard(); }).catch(() => { /* flat tiles stay */ });
+    icePreload.start().module!.then(({ IceBoard }) => { if (!destroyed) board = new IceBoard(); }).catch(() => { failed = true; /* flat tiles */ });
   };
 
   let lastT = "", lastTAt = 0;
@@ -251,6 +253,11 @@ export default function escape(c: GameCtx): GameClient {
       // monsters are real beasts on the 3D board (emoji only until it loads, and for the sugar theme)
       if (three) three.setMonsters(placeMonsters(g.en, !!g.rules.boots).map((m) => ({ ...m, lift: waveAt(m.x * T / 2, m.z * T / 2) })));
       const land = three ? three.render((view[2] - view[0]) * f.s, (view[3] - view[1]) * f.s, now, view) : null;
+      if (!g.rules.sugar && !failed && !(icePreload.ready && three?.ready)) {
+        // owner: just "Loading" with a bar until everything is ready; never a partly loaded game
+        drawLoading(g2, w, h, progress(icePreload.files, three ? three.loadSteps() : { done: 0, total: 4 }));
+        return;
+      }
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
       if (land) g2.drawImage(land, view[0], view[1], view[2] - view[0], view[3] - view[1]);

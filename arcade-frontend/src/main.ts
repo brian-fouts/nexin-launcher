@@ -9,6 +9,7 @@ import chonk from "./games/chonk";
 import castle from "./games/castle";
 import bling from "./games/bling";
 import escape from "./games/escape";
+import { icePreload } from "./games/iceLoading";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -63,6 +64,8 @@ function gameCard(g: GameInfo) {
 // ------------------------------------------------------------------------------- the game page
 function playPage(gi: GameInfo) {
   document.title = `${gi.name} · Nexin Arcade`;
+  // the ice games load their 3D board and textures while you wait in the lobby (owner: no loading bit by bit in play)
+  if (gi.slug === "ice-shenanigans" || gi.slug === "polar-pickup") icePreload.start();
   const { bar, status } = topBar(gi.name, gi.accent);
   const canvas = el("canvas");
   const hud = el("div", { class: "hud" });

@@ -37,6 +37,16 @@ export class IceBoard {
     this.scene.add(this.monsters.group);
   }
 
+  private framesSinceLevel = 0;
+
+  /** Loading screen: everything for this level is built and has been drawn a few times (textures from the cache
+   *  applied, shaders compiled), and no monster is still being made. */
+  loadSteps(): { done: number; total: number } {
+    const m = this.monsters;
+    return { done: (this.land ? 1 : 0) + Math.min(3, this.framesSinceLevel) + m.made, total: 4 + m.made + m.loading };
+  }
+  get ready() { return !!this.land && this.framesSinceLevel >= 3 && this.monsters.loading === 0; }
+
   /** Where the monsters are now (metres); they're drawn on the next render. */
   setMonsters(list: Placed[]) { this.placed = list; }
 
@@ -45,6 +55,7 @@ export class IceBoard {
     const key = boardKey(level, map) + JSON.stringify(ripples);
     if (key === this.key) return;
     this.key = key;
+    this.framesSinceLevel = 0;
     this.land?.dispose();
     const board = boardMap(map);
     // the camera looks forward and down: no pines standing where they would cover the path (iceBoardLogic.ts)
@@ -88,6 +99,7 @@ export class IceBoard {
     this.land.update(dt, now, false); // no falling snow from straight above: it only speckles the board
     this.monsters.update(this.placed, dt);
     this.renderer.render(this.scene, this.camera);
+    if (this.monsters.loading === 0) this.framesSinceLevel++;
     return c;
   }
 
