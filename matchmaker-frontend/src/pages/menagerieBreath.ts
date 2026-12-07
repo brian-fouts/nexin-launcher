@@ -45,7 +45,7 @@ export class BreathRig {
   private patchClock = 0
 
   constructor(private kind: Breath, private neck: THREE.Object3D, private jaw: THREE.Object3D, private world: () => THREE.Object3D | null,
-    private scale = 1) {
+    private scale = 1, private facing?: () => THREE.Vector3) {
     this.light = new THREE.PointLight(kind === 'fire' ? '#ff8a3c' : '#9fd6ff', 0, 10 * scale)
   }
 
@@ -56,7 +56,8 @@ export class BreathRig {
     if (!this.light.parent) w.add(this.light)
     const mouth = this.jaw.getWorldPosition(new THREE.Vector3())
     // at the ground ahead: the head's heading, aimed down at a spot ~1.6x its height in front (from the air too)
-    const head = mouth.clone().sub(this.neck.getWorldPosition(new THREE.Vector3()))
+    // the body's heading when given (a lunging dragon's head points down, and its neck-to-jaw line can tip backward)
+    const head = this.facing?.() ?? mouth.clone().sub(this.neck.getWorldPosition(new THREE.Vector3()))
     const fwd = new THREE.Vector3(head.x, 0, head.z).normalize()
     const dir = breathAim(fwd, mouth.y, this.scale)
     if (on) {

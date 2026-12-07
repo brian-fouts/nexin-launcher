@@ -135,7 +135,8 @@ export class CharacterActor {
     if (opts.breath) {
       const neck = body.getObjectByName('DEF-neck004_012') ?? body.getObjectByName('DEF-neck.004_012')
       const jaw = body.getObjectByName('DEF-Teeth_Top_013')
-      if (neck && jaw) this.breath = new BreathRig(opts.breath, neck, jaw, () => this.object.parent, H / 3)
+      if (neck && jaw) this.breath = new BreathRig(opts.breath, neck, jaw, () => this.object.parent, H / 3,
+        () => new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion)) // models face +z
       const joints: [THREE.Object3D, THREE.Vector3][] = []
       body.traverse((o) => { if (/^DEF-neck\.00[1-4]/.test(o.name)) joints.push([o, o.position.clone()]) })
       this.pose = { body, q: body.quaternion.clone(), p: body.position.clone(), pivot: H * 0.55, neck: joints }

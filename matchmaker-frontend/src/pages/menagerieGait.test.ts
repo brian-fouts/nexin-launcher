@@ -105,6 +105,17 @@ describe('dragon breath aim (owner: attacks from the air)', () => {
     expect(d.y).toBeLessThan(-0.4); expect(d.z).toBeGreaterThan(0.7)
     expect((4 / -d.y) * d.z).toBeCloseTo(6.4, 1) // lands 1.6 x height ahead
   })
+  it('a lunging dragon breathes along its heading even when its head tips back', async () => {
+    const { BreathRig } = await import('./menagerieBreath')
+    const world = new THREE.Group()
+    const neck = new THREE.Object3D(); neck.position.set(0, 4, 0)
+    const jaw = new THREE.Object3D(); jaw.position.set(0, 3, -0.3) // the jaw below and slightly behind the neck
+    world.add(neck, jaw); world.updateMatrixWorld(true)
+    const rig = new BreathRig('fire', neck, jaw, () => world, 1, () => new THREE.Vector3(0, 0, 1))
+    rig.update(0.016, false) // aims (and places its light) without spawning sprites, which need a canvas
+    const light = (rig as unknown as { light: THREE.PointLight }).light
+    expect(light.position.z).toBeGreaterThan(jaw.position.z + 0.3) // ahead (+z), not behind
+  })
 })
 
 describe('arrow', () => {
