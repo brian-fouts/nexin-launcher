@@ -17,6 +17,7 @@ import { loadRealTrees } from "./realTrees";
 import { FpsMeter } from "./fps";
 import { Effects, OIL_GRAVITY, oilArc } from "./effects";
 import { buildCharacter, buildTower, HealthBars, MonsterRenderer, type Character, type MonsterDraw, type TowerModel } from "./models";
+import { Horde, ROSTER, modelUrl, type HordeDraw } from "./horde";
 import { Particles, type FX } from "./particles";
 import { buildScenery, type Scenery } from "./scenery";
 import { softDot } from "./textures";
@@ -58,6 +59,7 @@ export class World {
   private fx!: FX;
   private effects!: Effects;
   private monsterKinds = new Map<string, MonsterRenderer>();
+  private hordes = new Map<string, Horde>(); // the monsters as characters (art package); the renderers above only until loaded
   private corpseKinds = new Map<string, MonsterRenderer>();
   private corpses = new Corpses();
   private jets = new FlameJets();
@@ -68,7 +70,7 @@ export class World {
   private towers = new Map<number, { model: TowerModel; level: number; type: string; weaponAims?: number[] }>();
   private character: Character | null = null;
   private nameTag: HTMLDivElement | null = null;
-  private monsterState = new Map<number, { x: number; z: number; heading: number; phase: number }>();
+  private monsterState = new Map<number, { x: number; z: number; heading: number; phase: number; speed: number }>();
   private monsterPos = new Map<number, { x: number; y: number; z: number; scale: number; row: MonsterRow }>();
   private towerPos = new Map<number, TowerRow>();
   private selectionRing: THREE.Mesh;
@@ -199,6 +201,14 @@ export class World {
       const dead = new MonsterRenderer(kind, 400, true);
       this.corpseKinds.set(kind, dead);
       scene.add(dead.group);
+      const who = ROSTER[kind];
+      if (who) { // owner: real characters, not the old monster models (private art: absent in local dev)
+        const h = new Horde(kind);
+        this.hordes.set(kind, h);
+        scene.add(h.group);
+        h.load(modelUrl(who.model)).then(() => { scene.remove(r.group); scene.remove(dead.group); })
+          .catch((e) => console.warn(`no ${who.model} model; ${kind} keeps the built-in look`, e));
+      }
     }
     scene.add(this.effects.group, this.bars.group, this.jets.group, this.fires.mesh, this.bodyFires.mesh);
     if (withCharacter) {
@@ -453,7 +463,9 @@ export class World {
         const [x, z, gold] = [ev[2] as number, ev[3] as number, ev[4] as number];
         const y = this.scenery.heightAt(x, z);
         const body = this.monsterPos.get(ev[1] as number);
-        if (body) {
+        const horde = body ? this.hordes.get(this.cfg.monsters[body.row[7]] ? body.row[7] : "grunt") : undefined;
+        if (horde?.ready) horde.kill(ev[1] as number); // it dies where it stands (its own death clip)
+        else if (body) {
           const kind = this.cfg.monsters[body.row[7]] ? body.row[7] : "grunt";
           this.corpses.add({ kind, x: body.x, y: body.y, z: body.z, heading: this.monsterState.get(ev[1] as number)?.heading ?? 0,
             scale: body.scale, color: new THREE.Color(this.cfg.monsters[kind]?.color ?? "#7d4fd0"), born: this.elapsed });
@@ -696,6 +708,7 @@ export class World {
     // Monsters.
     const rows = blendRows<MonsterRow>(a.monsters, b.monsters, alpha);
     const draws = new Map<string, MonsterDraw[]>();
+    const hordeDraws = new Map<string, HordeDraw[]>();
     const bars: [number, number, number, number, number][] = [];
     const marks: THREE.Vector3[] = [];
     const burningBodies: BurningSlick[] = [];
@@ -704,12 +717,13 @@ export class World {
     for (const [id, { row, x, z }] of rows) {
       let st = this.monsterState.get(id);
       if (!st) {
-        st = { x, z, heading: 0, phase: (id * 1.7) % 6.28 };
+        st = { x, z, heading: 0, phase: (id * 1.7) % 6.28, speed: 0 };
         this.monsterState.set(id, st);
       }
       const dx = x - st.x;
       const dz = z - st.z;
       if (dx * dx + dz * dz > 0.0004) st.heading = lerpAngle(st.heading, Math.atan2(dz, dx), Math.min(1, dt * 10));
+      if (dt > 0) st.speed += (Math.hypot(dx, dz) / dt - st.speed) * Math.min(1, dt * 6); // smoothed ground speed
       st.x = x;
       st.z = z;
       const status = row[5];
@@ -727,6 +741,11 @@ export class World {
       const list = draws.get(kind) ?? [];
       draws.set(kind, list);
       list.push({ x, y, z, heading: st.heading, scale, phase: st.phase, color, frozen: (status & STATUS.FROZEN) !== 0 });
+      const hl = hordeDraws.get(kind) ?? [];
+      hordeDraws.set(kind, hl);
+      const tinted = STATUS_TINT.find(([bit]) => status & bit);
+      hl.push({ id, x, y, z, heading: st.heading, scale, speed: st.speed, frozen: (status & STATUS.FROZEN) !== 0,
+        tint: tinted ? new THREE.Color(tinted[1]) : null });
       this.monsterPos.set(id, { x, y, z, scale, row });
       const selected = input.selection?.kind === "monster" && input.selection.id === id;
       if (row[3] < row[4] || selected) bars.push([x, y + 4.6 * scale, z, Math.max(0, row[3] / row[4]), 4.2 * Math.sqrt(mc.radius / grunt.radius)]);
@@ -746,7 +765,11 @@ export class World {
     }
     this.bodyFires.update(burningBodies, t);
     for (const id of [...this.monsterState.keys()]) if (!rows.has(id)) this.monsterState.delete(id);
-    for (const [kind, r] of this.monsterKinds) r.update(draws.get(kind) ?? [], t);
+    for (const [kind, r] of this.monsterKinds) {
+      const h = this.hordes.get(kind);
+      if (h?.ready) h.update(hordeDraws.get(kind) ?? [], dt);
+      else r.update(draws.get(kind) ?? [], t);
+    }
     const dead = this.corpses.draws(this.elapsed);
     for (const [kind, r] of this.corpseKinds) r.update(dead.get(kind) ?? [], t);
     this.bars.update(bars, this.camera);

@@ -1,0 +1,198 @@
+// Tower Defense's monsters as real characters from the art package (owner: no more of the old monster models; "we have
+// so many to choose from now"). One skinned, animated character per monster, from the game versions of the
+// Menagerie's models (private art: /art/characters/game/<model>.glb). Each walks (or gallops) at the speed it moves,
+// so its feet don't slide; it freezes when frozen, glows in its status colour and plays its death where it fell.
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import { centaurClips, isCentaurRig } from "../art/centaurClips";
+import { clipSpeed, type FootSample } from "../art/menagerieGait";
+import { attachToHand, makeAxe, makeDagger } from "../art/handWeapon";
+
+/** Which character each monster kind is, its moving clip, its height (world units) at monster scale 1, and the weapon in
+ *  its right fist (as in the Menagerie) with the character's real height in metres (to size the weapon). */
+export const ROSTER: Record<string, { model: string; name: string; gait: "walk" | "run"; height: number;
+  weapon?: { kind: "axe" | "dagger"; metres: number } }> = {
+  grunt: { model: "warrok", name: "Orc", gait: "walk", height: 4.4, weapon: { kind: "axe", metres: 2 } },
+  runner: { model: "centaur", name: "Centaur", gait: "run", height: 5 },
+  brute: { model: "minotaur", name: "Minotaur", gait: "walk", height: 4.8 },
+  swarm: { model: "goblin", name: "Goblin", gait: "run", height: 3.4, weapon: { kind: "dagger", metres: 1.3 } },
+};
+
+export const modelUrl = (model: string) => `/art/characters/game/${model}.glb`;
+
+/** Seconds a body lies there after its death clip (then fades out over FADE). */
+export const CORPSE = { lie: 4, fade: 1 };
+
+/** The clip's playback rate that makes feet keep pace with the ground: `speed` units/s for a character `height` tall
+ *  whose clip travels `perHeight` heights a second; frozen = 0; never absurdly slow or fast. */
+export function gaitRate(speed: number, height: number, perHeight: number, frozen: boolean): number {
+  if (frozen || perHeight <= 0 || height <= 0) return 0;
+  return Math.min(3, Math.max(0.25, speed / (perHeight * height)));
+}
+
+/** A model's heading: the models face +z; a monster's heading is the angle of its motion in x/z (0 = +x). */
+export const yawFor = (heading: number) => Math.PI / 2 - heading;
+
+export type HordeDraw = { id: number; x: number; y: number; z: number; heading: number; scale: number; speed: number; frozen: boolean;
+  tint: THREE.Color | null };
+
+type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.AnimationAction; die?: THREE.AnimationAction;
+  mats: THREE.MeshStandardMaterial[]; dying: number | null };
+
+/** All monsters of one kind as characters. `ready` once the model has loaded (until then the old renderer draws). */
+export class Horde {
+  readonly group = new THREE.Group();
+  ready = false;
+  private template: THREE.Object3D | null = null;
+  private clips = new Map<string, THREE.AnimationClip>();
+  private unit = 1; // model units per 1 of height
+  private perHeight = 0; // the gait clip's ground speed, in heights a second
+  private live = new Map<number, Inst>();
+  private dead: Inst[] = [];
+  private pool: Inst[] = [];
+  private seen = new Set<number>();
+  private emissive = new THREE.Color();
+
+  constructor(readonly kind: string, private readonly cap = 400) {}
+
+  async load(url: string): Promise<void> {
+    const g = await new GLTFLoader().loadAsync(url);
+    const model = g.scene;
+    let anims = g.animations;
+    if (isCentaurRig(model) && !anims.some((c) => c.name === "walk")) {
+      const idle = anims.find((c) => c.name.toLowerCase() === "idle");
+      anims = [...(idle ? [Object.assign(idle.clone(), { name: "idle" })] : []), ...centaurClips(model, idle)];
+    }
+    for (const c of anims) this.clips.set(c.name, c);
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model, true);
+    const h = box.max.y - box.min.y || 1;
+    this.unit = h;
+    model.position.y = -box.min.y;
+    const arm = ROSTER[this.kind]?.weapon;
+    if (arm) attachToHand(model, "Right", arm.kind === "axe" ? makeAxe() : makeDagger(), h / arm.metres);
+    const wrap = new THREE.Group();
+    wrap.add(model);
+    this.template = wrap;
+    const gait = this.clips.get(ROSTER[this.kind]?.gait ?? "walk") ?? this.clips.get("walk");
+    if (gait) this.perHeight = measure(model, gait) / h;
+    this.ready = true;
+  }
+
+  private make(): Inst {
+    const root = SkeletonUtils.clone(this.template!);
+    const mats: THREE.MeshStandardMaterial[] = [];
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      m.frustumCulled = false;
+      const own = (mat: THREE.Material) => { const c = mat.clone() as THREE.MeshStandardMaterial; mats.push(c); return c; };
+      m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
+    });
+    const mixer = new THREE.AnimationMixer(root);
+    const gait = this.clips.get(ROSTER[this.kind]?.gait ?? "walk") ?? this.clips.get("walk") ?? [...this.clips.values()][0];
+    const move = mixer.clipAction(gait);
+    const dieClip = this.clips.get("die");
+    const die = dieClip ? mixer.clipAction(dieClip) : undefined;
+    if (die) { die.setLoop(THREE.LoopOnce, 1); die.clampWhenFinished = true; }
+    return { root, mixer, move, die, mats, dying: null };
+  }
+
+  private take(): Inst | null {
+    const inst = this.pool.pop() ?? (this.live.size + this.dead.length < this.cap ? this.make() : null);
+    if (!inst) return null;
+    inst.dying = null;
+    inst.die?.stop();
+    inst.move.reset().play();
+    inst.move.time = Math.random() * inst.move.getClip().duration; // out of step with each other
+    for (const m of inst.mats) { m.transparent = false; m.opacity = 1; m.emissive?.setRGB(0, 0, 0); }
+    inst.root.visible = true;
+    this.group.add(inst.root);
+    return inst;
+  }
+
+  private release(inst: Inst) {
+    inst.root.visible = false;
+    inst.mixer.stopAllAction();
+    this.group.remove(inst.root);
+    this.pool.push(inst);
+  }
+
+  /** A monster was killed: it plays its death where it stands, lies there a while, then fades. */
+  kill(id: number) {
+    const inst = this.live.get(id);
+    if (!inst) return;
+    this.live.delete(id);
+    inst.dying = 0;
+    for (const m of inst.mats) m.emissive?.setRGB(0, 0, 0);
+    if (inst.die) {
+      inst.move.fadeOut(0.15);
+      inst.die.reset().setEffectiveTimeScale(1).fadeIn(0.15).play();
+    }
+    this.dead.push(inst);
+  }
+
+  update(list: HordeDraw[], dt: number) {
+    if (!this.ready) return;
+    this.seen.clear();
+    for (const d of list) {
+      this.seen.add(d.id);
+      let inst = this.live.get(d.id);
+      if (!inst) {
+        const got = this.take();
+        if (!got) continue;
+        inst = got;
+        this.live.set(d.id, inst);
+      }
+      const height = (ROSTER[this.kind]?.height ?? 4) * d.scale;
+      inst.root.position.set(d.x, d.y, d.z);
+      inst.root.rotation.y = yawFor(d.heading);
+      inst.root.scale.setScalar(height / this.unit);
+      inst.move.setEffectiveTimeScale(gaitRate(d.speed, height, this.perHeight, d.frozen));
+      for (const m of inst.mats) {
+        if (!m.emissive) continue;
+        if (d.tint) m.emissive.copy(this.emissive.copy(d.tint).multiplyScalar(0.55));
+        else m.emissive.setRGB(0, 0, 0);
+      }
+      inst.mixer.update(dt);
+    }
+    for (const [id, inst] of this.live) if (!this.seen.has(id)) { this.live.delete(id); this.release(inst); } // gone (leaked)
+    this.dead = this.dead.filter((inst) => {
+      inst.dying! += dt;
+      inst.mixer.update(dt);
+      const fade = (inst.dying! - CORPSE.lie) / CORPSE.fade;
+      if (fade >= 1) { this.release(inst); return false; }
+      if (fade > 0) for (const m of inst.mats) { m.transparent = true; m.opacity = 1 - fade; }
+      return true;
+    });
+  }
+
+  /** How many characters are on the field (live + lying dead). */
+  get count() { return this.live.size + this.dead.length; }
+}
+
+/** The gait clip's ground speed in model units a second, from its planted feet (as the Menagerie measures it). */
+function measure(model: THREE.Object3D, clip: THREE.AnimationClip): number {
+  const find = (re: RegExp) => { let hit: THREE.Object3D | undefined; model.traverse((o) => { if (!hit && re.test(o.name)) hit = o; }); return hit; };
+  const foot = (side: "Left" | "Right") => find(new RegExp(`^mixamorig:?${side}ToeBase`)) ?? find(new RegExp(`^mixamorig:?${side}Foot`)) ??
+    find(new RegExp(`^CATRig${side[0]}LegDigit12_`));
+  const l = foot("Left"), r = foot("Right");
+  if (!l || !r) return 0;
+  const mixer = new THREE.AnimationMixer(model);
+  const action = mixer.clipAction(clip);
+  action.play();
+  const L: FootSample[] = [], R: FootSample[] = [], p = new THREE.Vector3(), N = 90;
+  for (let i = 0; i <= N; i++) {
+    const t = (clip.duration * i) / N;
+    mixer.setTime(t);
+    model.updateMatrixWorld(true);
+    l.getWorldPosition(p); L.push({ t, y: p.y, z: p.z });
+    r.getWorldPosition(p); R.push({ t, y: p.y, z: p.z });
+  }
+  action.stop();
+  mixer.uncacheRoot(model);
+  const box = new THREE.Box3().setFromObject(model, true);
+  return clipSpeed(L, R, (box.max.y - box.min.y) * 0.02); // a foot within 2% of the height of its lowest is planted
+}

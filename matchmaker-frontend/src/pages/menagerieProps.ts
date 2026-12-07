@@ -2,31 +2,14 @@
 // that belongs in his hands). Built in code: a gnarled staff with a glowing crystal, and arrows (wooden shaft,
 // iron broadhead, three fletchings) that are nocked, drawn and loosed in time with the "Shooting Arrow" clip.
 import * as THREE from 'three'
+import { darkSteel, gripFrame, leather, makeAxe, makeDagger, steel, walnut } from './handWeapon'
 
-export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol' | 'drain'
+export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'dagger' | 'pistol' | 'drain'
 
 /** Weapons held rigidly in the fist (their grip follows the hand's knuckles, see gripFrame). */
-export const RIGID: PropKind[] = ['greatsword', 'axe', 'pistol']
+export const RIGID: PropKind[] = ['greatsword', 'axe', 'dagger', 'pistol']
 
-const steel = () => new THREE.MeshStandardMaterial({ color: '#b9bec4', roughness: 0.32, metalness: 0.65 })
-const darkSteel = () => new THREE.MeshStandardMaterial({ color: '#4a4d52', roughness: 0.45, metalness: 0.6 })
-const leather = () => new THREE.MeshStandardMaterial({ color: '#3a2618', roughness: 0.9 })
-const walnut = () => new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.7 })
-
-/**
- * The fist's frame from four hand bones (world positions): +y runs out of the top of the fist (pinky knuckle ->
- * index knuckle: the line a gripped handle follows), +z along the back of the hand (wrist -> knuckles: where a blade's
- * edge or a barrel points), origin in the palm. Weapons are modelled in this frame, so no per-weapon calibration.
- */
-export function gripFrame(wrist: THREE.Vector3, index: THREE.Vector3, middle: THREE.Vector3, pinky: THREE.Vector3) {
-  const y = index.clone().sub(pinky).normalize()
-  const fwd = middle.clone().sub(wrist)
-  const z = fwd.sub(y.clone().multiplyScalar(fwd.dot(y))).normalize()
-  const x = new THREE.Vector3().crossVectors(y, z)
-  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
-  const origin = wrist.clone().lerp(middle, 0.7).addScaledVector(index.clone().add(pinky).multiplyScalar(0.5).sub(middle), 0.3)
-  return { origin, q }
-}
+export { gripFrame, makeAxe, makeDagger } from './handWeapon'
 
 /** A two-handed great sword: 1.05 m blade with a fuller, crossguard, leather grip, pommel. Grip at the origin. */
 export function makeGreatSword(): THREE.Group {
@@ -40,22 +23,6 @@ export function makeGreatSword(): THREE.Group {
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.017, 0.3, 10), leather()); grip.position.y = 0
   const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), darkSteel()); pommel.position.y = -0.17
   g.add(blade, guard, grip, pommel)
-  g.traverse((o) => { o.castShadow = true })
-  return g
-}
-
-/** A war axe: 85 cm ash haft, a bearded iron head with its bit facing +z. Grip a third of the way up. */
-export function makeAxe(): THREE.Group {
-  const g = new THREE.Group()
-  const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 0.85, 10), walnut()); haft.position.y = 0.22
-  const bit = new THREE.Shape()
-  bit.moveTo(0, -0.035); bit.lineTo(0.06, -0.05); bit.quadraticCurveTo(0.17, -0.13, 0.19, -0.03)
-  bit.quadraticCurveTo(0.2, 0.07, 0.17, 0.11); bit.quadraticCurveTo(0.1, 0.05, 0.05, 0.04); bit.lineTo(0, 0.04); bit.closePath()
-  const head = new THREE.Mesh(new THREE.ExtrudeGeometry(bit, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 1 })
-    .translate(0, 0, -0.009).rotateY(-Math.PI / 2), darkSteel())
-  head.position.y = 0.58
-  const poll = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.05), darkSteel()); poll.position.set(0, 0.58, -0.02)
-  g.add(haft, head, poll)
   g.traverse((o) => { o.castShadow = true })
   return g
 }
@@ -245,7 +212,7 @@ export class PropRig {
     }
     if (RIGID.includes(kind)) {
       this.weaponHand = staffHand.startsWith('Left') ? 'Left' : 'Right'
-      this.weapon = kind === 'greatsword' ? makeGreatSword() : kind === 'axe' ? makeAxe() : makePistol()
+      this.weapon = kind === 'greatsword' ? makeGreatSword() : kind === 'axe' ? makeAxe() : kind === 'dagger' ? makeDagger() : makePistol()
     }
   }
 
