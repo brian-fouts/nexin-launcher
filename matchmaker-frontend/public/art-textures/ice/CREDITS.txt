@@ -1,0 +1,7 @@
+Photo-scanned textures, all CC0 (public domain) from ambientCG: no credit required, credited anyway.
+
+snow: Snow006 https://ambientcg.com/view?id=Snow006
+packed: Snow010A https://ambientcg.com/view?id=Snow010A
+ice: Ice002 https://ambientcg.com/view?id=Ice002
+ice2: Ice003 https://ambientcg.com/view?id=Ice003
+rock: Rock035 https://ambientcg.com/view?id=Rock035

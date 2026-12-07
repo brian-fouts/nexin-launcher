@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest'
+import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
+
+describe('terrain tiles', () => {
+  it('reads the ice games letters', () => {
+    expect(surfaceOf('#')).toBe('drift')
+    expect(surfaceOf('.')).toBe('ice')
+    expect(surfaceOf('m')).toBe('mirror')
+    expect(surfaceOf('f')).toBe('fast')
+    expect(['_', 'S', 'C', 'E'].map(surfaceOf)).toEqual(['packed', 'packed', 'packed', 'packed'])
+    expect(surfaceOf('~')).toBe('water')
+    expect(walkable('ice') && walkable('packed') && !walkable('drift') && !walkable('water')).toBe(true)
+  })
+  it('clamps points outside the map to its edge', () => {
+    const map = ['#.', '~_']
+    expect(surfaceAt(map, -5, -5)).toBe('drift')
+    expect(surfaceAt(map, 9, 9)).toBe('packed')
+  })
+  it('every landscape map is rectangular and has every surface it claims', () => {
+    for (const l of LANDSCAPES) expect(new Set(l.map.map((r) => r.length)).size).toBe(1)
+    for (const s of ['drift', 'water', 'ice', 'mirror', 'fast', 'packed', 'rock'] as const) expect(tilesOf(ICE_FIELD.map, s).length).toBeGreaterThan(0)
+  })
+})
+
+describe('terrain shape', () => {
+  const map = ['#####', '#___#', '#####', '~~~~~']
+  it('measures distance to the nearest walkable tile', () => {
+    expect(distanceToWalkable(map, 1.5, 1.5)).toBe(0)
+    expect(distanceToWalkable(map, 1.5, 0.5)).toBeCloseTo(0.5)
+    expect(distanceToWalkable(map, 1.5, 3.5)).toBeCloseTo(1.5)
+  })
+  it('meets the path at height 0, rises into drifts and sinks under water', () => {
+    expect(heightAt(map, 2.5, 0.99999)).toBeCloseTo(0, 3) // the drift side of the path edge
+    expect(heightAt(map, 2.5, 1.5)).toBeLessThan(0) // under the flat tile
+    expect(heightAt(map, 2.5, 0)).toBeGreaterThan(0.3)
+    expect(heightAt(map, 2.5, 3.9)).toBeCloseTo(-ICE_SHAPE.depth, 1)
+  })
+  it('noise is deterministic and in 0..1', () => {
+    expect(noise2(3.3, 4.4)).toBe(noise2(3.3, 4.4))
+    for (let i = 0; i < 50; i++) { const n = noise2(i * 0.37, i * 0.91); expect(n).toBeGreaterThanOrEqual(0); expect(n).toBeLessThanOrEqual(1) }
+  })
+  it('finds the sides of the ice floes', () => {
+    expect(floeEdges(['_~', '~~'])).toEqual([[0, 0, 1, 0], [0, 0, 0, 1]])
+    expect(floeEdges(ICE_FIELD.map).length).toBeGreaterThan(10)
+  })
+})
+
+describe('trees', () => {
+  it('stand only in drifts, away from every path, and the field gets a forest', () => {
+    const spots = treeSpots(ICE_FIELD.map, 10)
+    expect(spots.length).toBeGreaterThan(40)
+    for (const [x, z, s] of spots) {
+      expect(surfaceAt(ICE_FIELD.map, x, z)).toBe('drift')
+      expect(distanceToWalkable(ICE_FIELD.map, x, z)).toBeGreaterThanOrEqual(1.6)
+      expect(s).toBeGreaterThan(0.7)
+    }
+  })
+  it('is deterministic', () => expect(treeSpots(ICE_FIELD.map, 4)).toEqual(treeSpots(ICE_FIELD.map, 4)))
+})
+
+describe('surface masks', () => {
+  const map = ['#####', '#...#', '#...#', '#...#', '#####']
+  const m = surfaceMask(map, ['ice'], 8)
+  const at = (tx: number, ty: number) => m[Math.floor(ty * 8) * 40 + Math.floor(tx * 8)]
+  it('covers the middle of the surface and nothing far from it', () => {
+    expect(at(2.5, 2.5)).toBe(1)
+    expect(at(0.1, 0.1)).toBe(0)
+  })
+  it('keeps straight edges on the tile edge and rounds the corners', () => {
+    expect(at(2.5, 1.06)).toBeGreaterThan(0.3) // just inside the top edge
+    expect(at(2.5, 0.8)).toBeLessThan(0.3) // just outside it
+    expect(at(1.05, 1.05)).toBeLessThan(at(2.5, 1.05)) // the corner is rounded off
+  })
+})

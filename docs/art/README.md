@@ -11,8 +11,8 @@
 |---|---|---|
 | **Menagerie** `/menagerie` | creatures and characters, a button per animation (walk by default, die, attack...) | live: procedural beasts; Mixamo characters in progress |
 | **Stronghold** | towers and buildings | not started |
-| **Terrain** | landscape | not started |
-| **Effects** | special effects (see below) | not started |
+| **Terrain** `/terrain` | landscapes built from tile maps (`terrainLogic.ts`, the ice games' letters) | live: Ice field (drifts, ice, mirror/fast ice, packed snow, sea + floes, boulders, snowy pines, snowfall) |
+| **Effects** `/effects` | special effects, each looping on a stone court at dusk (`effectsLogic.ts`, `effectsScene.ts`) | live: arrows, fire, frost, water, oil, poison, plague, magic missile, laser, light beam, smoke, explosion, lightning |
 | **Credits** `/credits` | where every asset came from, with licenses (`matchmaker-frontend/src/pages/creditsData.ts`) | live |
 
 ## Asset sources
@@ -33,7 +33,8 @@
 2. **Magic users**: wizards, warlocks, mages.
 3. **Fae**: a nature race with nature magic.
 4. **Credits page** listing every asset source.
-5. **Ice levels**: icy trees, ice as well drawn as the river/lake, snow, snow monsters (yeti, frost wolf);
+5. **Ice levels** (owner order 2026-12-07: ice terrain first, then ice monsters, then rebuild the ice maze from
+   them): icy trees, ice as well drawn as the river/lake, snow, snow monsters (yeti, frost wolf);
    the player looks like they're ice skating on ice.
 6. **Flying creatures**: ranged breath attacks (fire, frost); aerial hunters that only melee other flyers
    (hawk-like, but fantasy).
@@ -65,3 +66,9 @@
     shaders (warm the shared loki-console.com HTTP cache from the launcher; per-game shader warm-up).
 9. **Tower Defense**: realistic monsters (giant spider = Grunt, black wolf = Runner, brown rat = Swarmling,
    grizzly = Brute; instanced crowd renderer prototyped), realistic towers (Stronghold).
+
+18. **Ice monsters** (owner, 2026-12-07; before the ice maze): Arctic wolf (procedural wolf, arctic coat) is in.
+    Candidates (CC-BY, original, static: rig with Mixamo's auto-rigger): "Frosty the frost giant" by olf94
+    (bd57f8274b85), "Ice Golem" by caboose3d (f7370eebe4cf), "Wendigo" by DannyAg (28dea1b1f0eb). Rejected as rips:
+    toro_ardido_modelos_3d uploads (Baldur's Gate, Black Desert, Diablo, League), "D&D Heroes (2003)", King's Raid.
+    AI-generated (Meshy) uploads are out too. A polar bear needs a new coat in procedural-animals.

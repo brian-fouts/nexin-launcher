@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { clipSpeed, plantedSpeed, slip, type FootSample } from './menagerieGait'
 import * as THREE from 'three'
-import { aimDirection, castAim, gripFrame } from './menagerieProps'
+import { aimDirection, castAim, gripFrame, makeArrow } from './menagerieProps'
 import { warpRate } from './menagerieCharacter'
 import { released } from './menagerieProps'
 
@@ -104,5 +104,20 @@ describe('dragon breath aim (owner: attacks from the air)', () => {
     const d = breathAim(new THREE.Vector3(0, 0, 1), 4)
     expect(d.y).toBeLessThan(-0.4); expect(d.z).toBeGreaterThan(0.7)
     expect((4 / -d.y) * d.z).toBeCloseTo(6.4, 1) // lands 1.6 x height ahead
+  })
+})
+
+describe('arrow', () => {
+  it('has its feathers on the shaft, near the nock (they used to float 8 cm off it)', () => {
+    const a = makeArrow()
+    a.updateMatrixWorld(true)
+    const vanes = a.children.filter((o) => (o as THREE.Mesh).geometry instanceof THREE.PlaneGeometry || (o as THREE.Mesh).geometry?.type === 'PlaneGeometry')
+    expect(vanes).toHaveLength(3)
+    for (const v of vanes) {
+      const box = new THREE.Box3().setFromObject(v)
+      for (const p of [box.min, box.max]) expect(Math.hypot(p.x, p.y)).toBeLessThan(0.025)
+      expect(box.min.z).toBeGreaterThan(0.03)
+      expect(box.max.z).toBeLessThan(0.2)
+    }
   })
 })

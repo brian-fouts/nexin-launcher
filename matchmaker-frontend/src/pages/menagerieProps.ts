@@ -135,9 +135,8 @@ export function makeArrow(): THREE.Group {
     new THREE.MeshStandardMaterial({ color: '#5d6166', roughness: 0.35, metalness: 0.8 }))
   const fletch = new THREE.MeshStandardMaterial({ color: '#7a1f1a', roughness: 0.9, side: THREE.DoubleSide })
   for (let k = 0; k < 3; k++) {
-    const vane = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.1).translate(0.011, 0, 0.08).rotateX(0), fletch)
-    vane.geometry.rotateX(Math.PI / 2)
-    vane.geometry.translate(0, 0, 0.16)
+    // a feather along the shaft near the nock (z 0.05..0.15), standing out radially from it
+    const vane = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.1).translate(0.011, 0, 0).rotateX(Math.PI / 2).translate(0, 0, 0.1), fletch)
     vane.rotation.z = (k / 3) * Math.PI * 2
     g.add(vane)
   }

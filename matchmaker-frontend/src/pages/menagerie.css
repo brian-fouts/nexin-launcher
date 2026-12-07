@@ -41,3 +41,5 @@
 .crowd-ok { color: #4ade80; }
 .crowd-bad { color: #f87171; }
 .mng-head a.mng-link { font-size: 0.85rem; margin-left: 0.75rem; }
+.ter-key { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.3rem 1rem; font-size: 0.85rem; color: var(--text-muted); }
+.ter-key i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 0.5rem; vertical-align: -1px; border: 1px solid rgba(0,0,0,0.25); }
