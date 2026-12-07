@@ -101,8 +101,9 @@ class Game(BaseGame):
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
         self.start_gold = int(self.settings.get("starting_gold", 300) or 300)
-        self.vs_bots = self.settings.get("teams") == "players vs bots"
-        self.seats = int(num(self.settings.get("team_size"), 2, 1, self.TEAM_SIZE))
+        seats = int(num(self.settings.get("seats"), 4, 2, 2 * self.TEAM_SIZE))
+        self.side_seats = [(seats + 1) // 2, seats // 2]  # West takes an odd seat
+        self.per_side = self.side_seats[0]
         self._seat_team = None  # set while begin() seats a bot on a given side
         self.players: dict = {}  # pid -> {team, gold, strike, color, kills, built}
         self.castle = [CASTLE_HP, CASTLE_HP]
@@ -118,10 +119,8 @@ class Game(BaseGame):
         if pid in self.players:
             return True
         sizes = [sum(1 for p in self.players.values() if p["team"] == t) for t in (0, 1)]
-        if self._seat_team is not None:  # begin() filling an empty seat
+        if self._seat_team is not None:  # begin() filling an empty seat, or the side the player picked in the lobby
             team = self._seat_team
-        elif self.vs_bots:  # players on the West team, bots on the East
-            team = 1 if pid.startswith("bot-") else 0
             if sizes[team] >= self.TEAM_SIZE:
                 return False
         else:
@@ -133,6 +132,20 @@ class Game(BaseGame):
         self.names[pid] = name
         return True
 
+    SIDES = 2  # the lobby lets players pick a side (room.py)
+
+    def lobby_sides(self) -> list:
+        """Seats on each side, for the lobby."""
+        return list(self.side_seats)
+
+    def seat(self, pid, name, side) -> bool:
+        """Add a player on the side they picked in the lobby."""
+        self._seat_team = side if side in (0, 1) else None
+        try:
+            return self.add_player(pid, name)
+        finally:
+            self._seat_team = None
+
     def begin(self):
         """Seat everyone (owner: "all players sit down, and then the remainder of the seats are filled with bots"): each
         team has `team_size` seats (more if more players came than fit); players sit (all West in players vs bots,
@@ -142,19 +155,9 @@ class Game(BaseGame):
             self.bots.discard(q)
             self.players.pop(q, None)
             self.names.pop(q, None)
-        humans = list(self.players)
-        if self.vs_bots:
-            for q in humans:
-                self.players[q]["team"] = 0
-            size = max(self.seats, len(humans))
-        else:
-            for i, q in enumerate(humans):
-                self.players[q]["team"] = i % 2
-            size = max(self.seats, (len(humans) + 1) // 2)
-        size = min(size, self.TEAM_SIZE)
-        for t in (0, 1):
+        for t in (0, 1):  # every empty seat on each side is a bot (a side that took more players keeps them)
             self._seat_team = t
-            while sum(1 for p in self.players.values() if p["team"] == t) < size and self.add_bot():
+            while sum(1 for p in self.players.values() if p["team"] == t) < self.side_seats[t] and self.add_bot():
                 pass
         self._seat_team = None
 

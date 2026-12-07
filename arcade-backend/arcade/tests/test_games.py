@@ -1349,35 +1349,27 @@ def test_castle_dragons_breathe_on_ground_units():
         assert any(e["k"] == "shot" and e.get("a") == breath for e in g.fx), kind
 
 
-def test_castle_ten_players_five_a_side_and_players_vs_bots():
-    # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
-    # to be a team of players vs a team of bots the same size"; "you set the number of players, you set the number of
-    # bots. all players sit down, and then the remainder of the seats are filled with bots"
-    g = castle.Game({}, random.Random(1))
-    for i in range(10):
-        assert g.add_player(f"p{i}", f"P{i}")
-    assert not g.add_player("p10", "P10")
-    assert [sum(1 for p in g.players.values() if p["team"] == t) for t in (0, 1)] == [5, 5]
-
+def test_castle_players_pick_sides_and_bots_fill_the_empty_seats():
+    # owner: "a 2 player game will have either 2 players, or 1 player and 1 bot. a 4 player game will have either 1 player
+    # and 3 bots, 2 players and 2 bots, 3 players and 1 bot, or 4 players and 0 bots. players may choose what side they
+    # are on. it might be humans vs bots or humans vs humans with bots filling in empty seats"
     def seats(g):
         return [(sum(1 for q, p in g.players.items() if p["team"] == t and q not in g.bots),
                  sum(1 for q, p in g.players.items() if p["team"] == t and q in g.bots)) for t in (0, 1)]
 
-    g = castle.Game({"teams": "players vs bots", "team_size": 4}, random.Random(1))
-    for i in range(3):
-        g.add_player(f"p{i}", f"P{i}")
-    g.add_bot()  # whatever the lobby added doesn't matter
-    g.begin()
-    assert seats(g) == [(3, 1), (0, 4)]  # three players sit West, the empty West seat and all East seats are bots
-    g = castle.Game({"teams": "mixed", "team_size": 3}, random.Random(1))
-    for i in range(3):
-        g.add_player(f"p{i}", f"P{i}")
-    g.begin()
-    assert seats(g) == [(2, 1), (1, 2)]
-    g = castle.Game({"teams": "players vs bots", "team_size": 1}, random.Random(1))
-    for i in range(2):
-        g.add_player(f"p{i}", f"P{i}")
-    g.begin()
-    assert seats(g) == [(2, 0), (0, 2)]  # more players than seats: the teams grow to fit them
+    for n_seats, humans, sides, want in [
+        ("2", 1, [0], [(1, 0), (0, 1)]),
+        ("2", 2, [0, 1], [(1, 0), (1, 0)]),
+        ("4", 2, [0, 0], [(2, 0), (0, 2)]),  # humans vs bots
+        ("4", 3, [0, 1, 1], [(1, 1), (2, 0)]),  # humans vs humans, a bot in the empty seat
+        ("10", 1, [1], [(0, 5), (1, 4)]),
+        ("3", 1, [1], [(0, 2), (1, 0)]),  # odd: West takes the extra seat
+    ]:
+        g = castle.Game({"seats": n_seats}, random.Random(1))
+        for i in range(humans):
+            assert g.seat(f"p{i}", f"P{i}", sides[i])
+        g.add_bot()  # whatever the lobby added doesn't matter
+        g.begin()
+        assert seats(g) == want, (n_seats, humans, sides)
     run(g, 5)
 

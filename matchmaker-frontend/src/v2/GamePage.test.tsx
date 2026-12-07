@@ -9,7 +9,7 @@ const game = {
   game_id: 'g1', name: 'Checkers', mode: 'creatable', players: { min: 2, max: 2 }, watchers: { max: 10 },
   active_sessions: 2, active_users: 3, settings_schema: [],
   sessions: [
-    { session_id: 's1', state: 'waiting', settings: {}, players: { count: 1, max: 2 }, watchers: { count: 0, max: 10 },
+    { session_id: 's1', state: 'waiting', settings: {}, roster: [{ name: 'Hosty', host: true }], players: { count: 1, max: 2 }, watchers: { count: 0, max: 10 },
       watchers_allowed: true, actions: { resume: false, join: true, watch: true, full: false } },
     { session_id: 's2', state: 'in_progress', settings: {}, players: { count: 2, max: 2 }, watchers: { count: 1, max: 10 },
       watchers_allowed: true, actions: { resume: false, join: false, watch: true, full: true } },
@@ -104,5 +104,18 @@ describe('GamePage', () => {
     const rows = await screen.findAllByTestId('session')
     fireEvent.click(rows[0].querySelector('button')!)
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'This session is full.')
+  })
+})
+
+describe('the roster', () => {
+  it('shows who is in each session, so you can pick a specific game', async () => {
+    handler = signedIn
+    renderPage()
+    const rows = await screen.findAllByTestId('session')
+    expect(rows[0].querySelector('[data-testid="roster"]')?.textContent).toContain('Hosty')
+  })
+  it('summarises settings', async () => {
+    const { settingsSummary } = await import('./GamePage')
+    expect(settingsSummary([{ key: 'seats', label: 'Seats (players pick a side)' }], { seats: 4 })).toEqual(['Seats: 4'])
   })
 })

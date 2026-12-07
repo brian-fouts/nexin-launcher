@@ -147,7 +147,20 @@ function playPage(gi: GameInfo) {
     const model = lobbyModel(lobby, me.id, me.role);
     overlay.classList.remove("hidden");
     const players = el("div", { class: "players" });
-    for (const p of model.players) {
+    if (model.sides) { // pick a side; seats nobody takes are bots when the host starts
+      const names = ["West", "East"];
+      players.setAttribute("style", "display:flex;gap:14px;flex-wrap:wrap");
+      for (const s of model.sides) {
+        const col = el("div", { style: "flex:1;min-width:180px;background:rgba(255,255,255,.04);border-radius:8px;padding:8px" },
+          el("b", {}, `${names[s.index] ?? "Side " + (s.index + 1)} · ${s.seats} seat${s.seats === 1 ? "" : "s"}`));
+        for (const p of s.players) col.append(el("div", { class: "chip" + (p.connected ? "" : " off") },
+          el("span", { style: `color:${color(p.index)}` }, "●"), p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")));
+        for (let i = 0; i < s.open; i++) col.append(el("div", { class: "chip", style: "opacity:.6" }, "open seat (a bot if empty)"));
+        if (s.canSit) { const b = el("button", {}, "Sit here"); b.onclick = () => sendRaw({ type: "side", side: s.index }); col.append(b); }
+        players.append(col);
+      }
+    }
+    for (const p of model.sides ? [] : model.players) {
       players.append(el("span", { class: "chip" + (p.connected ? "" : " off") },
         el("span", { style: `color:${color(p.index)}` }, "●"), p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")));
     }

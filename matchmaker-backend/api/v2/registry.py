@@ -71,6 +71,7 @@ class Session:
     reserved_until: float = 0.0  # ... until this time
     pending: dict = field(default_factory=dict)  # identity_id -> expiry of an unused player ticket
     connect: dict = field(default_factory=dict)  # {"path", "params"} from the game's create answer
+    names: dict = field(default_factory=dict)  # identity_id -> display name (from their player ticket), for the roster
 
 
 @dataclass
@@ -262,6 +263,16 @@ class Registry:
         held |= {i for i, exp in session.pending.items() if exp > now}
         return held
 
+    @staticmethod
+    def seat_cap(session: Session, server) -> int:
+        """Players this session takes: the server's maximum, lowered by a `seats` setting if the game has one (owner,
+        Castle Squabble: "you set a number 1-10, up to 9 people join you, and then the other seats are filled with bots")."""
+        try:
+            n = int((session.settings or {}).get("seats"))
+        except (TypeError, ValueError):
+            return server.players_max
+        return max(1, min(server.players_max, n))
+
     def actions_for(self, session: Session, identity_id: str | None, now: float) -> dict:
         """What the launcher offers this viewer: resume / join / watch, and whether the session is full."""
         server = self.servers.get(session.server_id)
@@ -270,7 +281,7 @@ class Registry:
         taken = self.seats_taken(session, server, now)
         is_rostered = bool(identity_id) and identity_id in session.roster
         resume = is_rostered and identity_id not in session.connected_players
-        free = len(taken) < server.players_max
+        free = len(taken) < self.seat_cap(session, server)
         reserved = bool(session.reserved_for) and now < session.reserved_until
         can_join = (free and bool(identity_id) and not is_rostered and identity_id not in taken
                     and (not reserved or identity_id in session.reserved_for))
@@ -288,7 +299,7 @@ class Registry:
                 return
             if session.reserved_for and now < session.reserved_until and identity_id not in session.reserved_for:
                 raise RuleError("Seats are reserved for the previous players for a moment.")
-            if len(taken) >= server.players_max:
+            if len(taken) >= self.seat_cap(session, server):
                 raise RuleError("Server is full." if server.mode == "singleton" else "This session is full.")
             session.pending[identity_id] = now + PENDING_TICKET_SECONDS
 

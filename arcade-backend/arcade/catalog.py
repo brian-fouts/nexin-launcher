@@ -50,11 +50,12 @@ GAMES = {g.slug: g for g in [
     ]),
     # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
     # to be a team of players vs a team of bots the same size"
-    # ... and (owner): "you set the number of players, you set the number of bots. all players sit down, and then the
-    # remainder of the seats are filled with bots": seats per team, players sit, every empty seat is a bot
+    # ... and (owner): "a 4 player game will have either 1 player and 3 bots, 2 players and 2 bots, 3 players and 1 bot, or 4
+    # players and 0 bots. players may choose what side they are on ... just ask the number of players at the beginning,
+    # and if the host starts before the seats are full, just fill in the unfilled seats with bots": `seats` caps the
+    # session (matchmaker + SDK), players pick a side in the lobby, the game fills empty seats with bots
     GameSpec("castle-squabble", "Castle Squabble", "castle", (1, 10), [
-        {"key": "team_size", "type": "number", "label": "Seats per team (empty seats are bots)", "min": 1, "max": 5, "default": 2},
-        {"key": "teams", "type": "choice", "label": "Teams", "choices": ["mixed", "players vs bots"], "default": "mixed"},
+        {"key": "seats", "type": "number", "label": "Seats (players pick a side; seats nobody takes are bots)", "min": 2, "max": 10, "default": 4},
         {"key": "starting_gold", "type": "number", "label": "Starting gold", "min": 100, "max": 2000,
          "default": 300},
     ]),

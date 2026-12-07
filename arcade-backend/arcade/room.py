@@ -42,6 +42,7 @@ class Room:
         settings = session.settings or {}
         default = next((f.get("default", 0) for f in spec.schema if f["key"] == "bots"), 0)
         self.bots = int(settings.get("bots", default) or 0)
+        self.sides: dict = {}  # pid -> side picked in the lobby (games with SIDES)
         self.phase = "lobby"  # lobby | playing | ended
         self.game = None
         self.result = None
@@ -149,6 +150,19 @@ class Room:
                 return
             self.bots = max(0, min(n, getattr(cls, "MAX_BOTS", 7)))
             self.dirty = True
+        elif kind == "side":  # pick a side in the lobby (games with SIDES), if it has a free seat
+            cls = self.spec.game_class()
+            sides = getattr(cls, "SIDES", 0)
+            try:
+                t = int(msg.get("side"))
+            except (TypeError, ValueError):
+                return
+            if self.phase != "lobby" or not is_player or not 0 <= t < sides:
+                return
+            if sum(1 for p in self.order if self.sides.get(p) == t and p != me) >= self._per_side()[t]:
+                return await self._error(consumer, "That side is full.")
+            self.sides[me] = t
+            self.dirty = True
         elif kind == "rematch":
             await self._rematch(consumer, seat)
 
@@ -159,7 +173,10 @@ class Room:
         cls = self.spec.game_class()
         self.game = cls(self.session.settings or {}, self.rng)
         for pid in self.order:
-            self.game.add_player(pid, self.names.get(pid, "Player"))
+            if getattr(cls, "SIDES", 0) and hasattr(self.game, "seat"):
+                self.game.seat(pid, self.names.get(pid, "Player"), self._side_of(pid))
+            else:
+                self.game.add_player(pid, self.names.get(pid, "Player"))
             self.game.set_connected(pid, pid in self.humans_connected())
         for _ in range(self.bots):
             self.game.add_bot()
@@ -208,14 +225,41 @@ class Room:
                     pass
 
     # ------------------------------------------------------------------ the clock
+    def _per_side(self) -> list:
+        """Seats on each side (games with SIDES)."""
+        cls = self.spec.game_class()
+        try:
+            return [int(n) for n in cls(self.session.settings or {}, self.rng).lobby_sides()]
+        except Exception:  # noqa: BLE001
+            return [99] * max(1, getattr(cls, "SIDES", 1))
+
+    def _side_of(self, pid) -> int:
+        """The side a player picked, else the emptier one (ties: West)."""
+        cls = self.spec.game_class()
+        n = getattr(cls, "SIDES", 0)
+        if pid in self.sides:
+            return self.sides[pid]
+        per = self._per_side()
+        free = [per[t] - sum(1 for p in self.order if self.sides.get(p) == t) for t in range(n)]
+        t = free.index(max(free)) if free else 0
+        self.sides[pid] = t
+        return t
+
     def lobby_view(self) -> dict:
         cls = self.spec.game_class()
         connected = set(self.humans_connected())
+        sides = getattr(cls, "SIDES", 0)
+        side_view = None
+        if sides:
+            for p in self.order:
+                self._side_of(p)
+            side_view = {"n": sides, "per": self._per_side(), "of": {p: self.sides.get(p, 0) for p in self.order}}
         return {"players": [{"id": p, "name": self.names.get(p, "Player"), "connected": p in connected,
                              "host": p == self.host} for p in self.order],
                 "host": self.host, "bots": self.bots, "max_bots": getattr(cls, "MAX_BOTS", 7),
                 "watchers": sorted(s.name for s in self.sockets.values() if s.role == "watcher"),
                 "rematch": self.rematch and {"from": self.rematch["from"], "names": self.rematch["names"]},
+                "sides": side_view,
                 "result": self.result}
 
     async def _send(self, consumer, fx=None):

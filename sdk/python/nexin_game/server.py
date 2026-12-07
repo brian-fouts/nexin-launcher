@@ -211,7 +211,7 @@ class GameServer:
                 return Seat(sid, who, name, t.get("kind", ""), "watcher")
             resumed = who in s.roster
             if not resumed:
-                if s.roster_locked or len(self._seated(s)) >= self.players_max:
+                if s.roster_locked or len(self._seated(s)) >= self.seat_cap(s):
                     raise SeatError("Server is full." if self.mode == "singleton" else "This session is full.")
                 s.roster.append(who)
             s.names[who] = name
@@ -272,6 +272,14 @@ class GameServer:
                 self._finish(s, reason)
 
     # ----------------------------------------------------------------------------------- rematch
+    def seat_cap(self, s) -> int:
+        """Players a session takes: players_max, lowered by a `seats` setting if the game has one."""
+        try:
+            n = int((s.settings or {}).get("seats"))
+        except (TypeError, ValueError):
+            return self.players_max
+        return max(1, min(self.players_max, n))
+
     def propose_rematch(self, session_id: str, seat: Seat, settings=None, watchers_allowed=True,
                         watchers: list | None = None) -> dict:
         """Multiplayer: returns {offer_id, expires_at}. Single-player (Play again): {session_id, tickets, ...}.

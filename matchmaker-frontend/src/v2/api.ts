@@ -15,6 +15,8 @@ export interface SessionInfo {
   state: 'waiting' | 'in_progress' | 'complete'
   settings: Record<string, unknown>
   players: { count: number; max: number }
+  /** who is in it, the host first (owner: show the roster so you can pick a specific game) */
+  roster?: { name: string; host: boolean }[]
   watchers: { count: number; max: number }
   watchers_allowed: boolean
   actions: Actions

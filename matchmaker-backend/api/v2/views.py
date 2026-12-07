@@ -135,6 +135,7 @@ def _create(server, *, creator, settings_, watchers_allowed, now, reserved_for=N
 
 def _player_url(server, session, who, now):
     REGISTRY.check_player_ticket(session, who["identity_id"], now)
+    session.names[who["identity_id"]] = (str(who.get("name") or "Player").strip() or "Player")[:40]
     t = tickets.issue(identity=who, game_id=server.game_id, session_id=session.session_id, role="player",
                       settings_=session.settings, watchers_allowed=session.watchers_allowed, now=now)
     return _connect_url(server, session, t)
@@ -317,7 +318,10 @@ def game_detail(request, game_id):
         taken = REGISTRY.seats_taken(x, server, now)
         data["sessions"].append({
             "session_id": x.session_id, "state": x.state, "settings": x.settings,
-            "players": {"count": len(taken), "max": server.players_max},
+            "players": {"count": len(taken), "max": REGISTRY.seat_cap(x, server)},
+            # owner: "the matchmaker needs to show the roster for who is in the game": names, the host first
+            "roster": [{"name": x.names.get(i, "Player"), "host": i == x.created_by}
+                       for i in sorted(taken, key=lambda i: (i != x.created_by, x.names.get(i, "")))],
             "watchers": {"count": x.watchers, "max": server.watchers_max if x.watchers_allowed else 0},
             "watchers_allowed": x.watchers_allowed, "actions": REGISTRY.actions_for(x, me, now),
         })

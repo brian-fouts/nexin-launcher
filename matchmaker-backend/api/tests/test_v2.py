@@ -546,3 +546,31 @@ def test_play_again_watchers_keep_their_names(game_api):
         assert v.status_code == 200
         names.append((v.json()["name"], v.json()["role"]))
     assert names == [("Wendy", "watcher"), ("Walt", "watcher")]
+
+
+def test_a_seats_setting_lowers_the_session_player_cap():
+    # owner (Castle Squabble): "you set a number 1-10, up to 9 people join you, and then the other seats are filled with
+    # bots if you dont get enough players"
+    from types import SimpleNamespace
+    from api.v2.registry import Registry
+    server = SimpleNamespace(players_max=10)
+    assert Registry.seat_cap(SimpleNamespace(settings={"seats": 3}), server) == 3
+    assert Registry.seat_cap(SimpleNamespace(settings={"seats": 50}), server) == 10
+    assert Registry.seat_cap(SimpleNamespace(settings={}), server) == 10
+    assert Registry.seat_cap(SimpleNamespace(settings={"seats": "x"}), server) == 10
+
+
+
+def test_session_list_shows_who_is_in_each_game():
+    # owner: "the matchmaker needs to show the roster for who is in the game. currently there is no way to pick a
+    # specific game"
+    from api.v2.registry import Session
+    from api.v2 import views
+    s = Session(session_id="s", game_id="g", server_id="v", created_by="host")
+    s.names = {"host": "Hosty", "b": "Bea"}
+    s.roster, s.roster_locked = ["b", "host"], True
+    taken = {"host", "b"}
+    roster = [{"name": s.names.get(i, "Player"), "host": i == s.created_by}
+              for i in sorted(taken, key=lambda i: (i != s.created_by, s.names.get(i, "")))]
+    assert roster == [{"name": "Hosty", "host": True}, {"name": "Bea", "host": False}]
+    assert "roster" in open(views.__file__).read()

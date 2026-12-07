@@ -59,6 +59,14 @@ export default function GamePage() {
                     {s.players.count}/{s.players.max} players
                     {s.watchers_allowed && s.watchers.max > 0 ? ` · ${s.watchers.count}/${s.watchers.max} watching` : ''}
                   </span>
+                  <span data-testid="roster" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {(s.roster ?? []).map((p, i) => (
+                      <span key={i} className="v2-chip">{p.host ? '👑 ' : ''}{p.name}</span>
+                    ))}
+                    {settingsSummary(g.settings_schema, s.settings).map((t) => (
+                      <span key={t} className="v2-muted" style={{ fontSize: '0.85em' }}>{t}</span>
+                    ))}
+                  </span>
                   <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginLeft: 'auto' }}>
                     {status && <span className="v2-muted">({status})</span>}
                     {buttons.map((b) => (
@@ -153,4 +161,11 @@ function Field({ field, value, onChange }: { field: SettingField; value: unknown
       />
     </label>
   )
+}
+
+/** A session's settings in a few words (the schema's label up to any parenthesis, then the value). */
+export function settingsSummary(schema: { key: string; label?: string }[] | undefined, settings: Record<string, unknown> | undefined): string[] {
+  if (!schema || !settings) return []
+  return schema.filter((f) => settings[f.key] !== undefined && settings[f.key] !== '')
+    .map((f) => `${(f.label ?? f.key).split('(')[0].trim()}: ${settings[f.key] === true ? 'yes' : settings[f.key] === false ? 'no' : String(settings[f.key])}`)
 }

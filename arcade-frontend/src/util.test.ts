@@ -66,3 +66,15 @@ describe("lobby", () => {
     expect(lobbyModel(lobby, "a", "watcher").isHost).toBe(false);
   });
 });
+
+describe("lobby sides (Castle Squabble: players pick a side, open seats are bots)", () => {
+  it("shows each side's players and open seats, and where you may sit", () => {
+    const lobby = { players: [{ id: "a", name: "A", connected: true, host: true }, { id: "b", name: "B", connected: true, host: false }],
+      host: "a", bots: 0, max_bots: 0, watchers: [], sides: { n: 2, per: [2, 2], of: { a: 0, b: 1 } } };
+    const m = lobbyModel(lobby, "a", "player");
+    expect(m.sides!.map((s) => [s.players.map((p) => p.id), s.open, s.canSit])).toEqual([[["a"], 1, false], [["b"], 1, true]]);
+    const full = lobbyModel({ ...lobby, sides: { n: 2, per: [1, 1], of: { a: 0, b: 1 } } }, "a", "player");
+    expect(full.sides![1].canSit).toBe(false);
+    expect(lobbyModel({ ...lobby, sides: null }, "a", "player").sides).toBeNull();
+  });
+});
