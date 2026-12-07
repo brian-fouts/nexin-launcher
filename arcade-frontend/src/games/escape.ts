@@ -5,7 +5,7 @@ import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
-import { breathe, drawShroom, drawVortex, tripHue } from "./shroomTheme";
+import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots } from "./shroomTheme";
 import { raceLine, raceTip } from "./escapeRace";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
@@ -20,8 +20,8 @@ const THEMES: Record<string, Theme> = {
   polar: { bg: "#06121c", deadly: "#123a5a", deadly2: "#0f3150", ground: "#e8eef2", ice: "#a8e0f0", mirror: "#c1b2ee", fast: "#69c2ef", black: "#1d2c38",
     enemy: { patrol: "🐻‍❄️", spin: "⚪", chase: "🐻‍❄️" } },
   // Shroom World (the "sugar" rules): psychedelic; the void is drawn live (shroomTheme.ts), the paths hue-cycle
-  sugar: { bg: "#12041f", deadly: "rgba(0,0,0,0)", deadly2: "rgba(0,0,0,0)", ground: "#ff9de2", ice: "#7ef9ff", mirror: "#d0ff7a", fast: "#ffe066", black: "#3a2a44",
-    enemy: { patrol: "🧙", spin: "🌀", chase: "👤" } },
+  sugar: { bg: "#12041f", deadly: "rgba(0,0,0,0)", deadly2: "rgba(0,0,0,0)", ground: "#3a1552", ice: "#7ef9ff", mirror: "#d0ff7a", fast: "#ffe066", black: "#3a2a44",
+    enemy: { patrol: "🤡", spin: "🌀", chase: "👤" } },
 };
 
 export default function escape(c: GameCtx): GameClient {
@@ -30,6 +30,7 @@ export default function escape(c: GameCtx): GameClient {
   const fx: Fx[] = [];
   let tiles: HTMLCanvasElement | null = null;
   let tilesKey = "";
+  let shrooms: ReturnType<typeof mushroomSpots> = [], shroomKey = -1;
   let levelShown = -1;
   let theme = THEMES.ice;
   const keys = new Set<string>();
@@ -121,9 +122,12 @@ export default function escape(c: GameCtx): GameClient {
       else if (ch === "g") fill = "#6f8f4e";
       else if (ch === "j") fill = "#f1f3f5";
       if (!markersOnly) { g.fillStyle = fill; g.fillRect(x, y, T, T); }
-      if (!markersOnly && theme === THEMES.sugar && ch !== "#") { // trippy paving: a soft ring in every tile
-        g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = 2;
-        g.beginPath(); g.arc(x + T / 2, y + T / 2, T * (0.18 + 0.12 * ((col * 7 + r * 3) % 3)), 0, Math.PI * 2); g.stroke();
+      if (!markersOnly && theme === THEMES.sugar && ch !== "#") { // dark purple paving that glitters
+        for (let k = 0; k < 14; k++) {
+          const hh = ((col * 928371 + r * 123457 + k * 7919) >>> 0) % 1000;
+          g.fillStyle = hh % 3 ? "rgba(170,80,230,.55)" : "rgba(255,140,255,.6)";
+          g.fillRect(x + (hh % 31), y + ((hh * 7) % 31), 1.6, 1.6);
+        }
       }
       if (ch === "j") { // festive path: a string of coloured lights along each edge that meets the snow bank
         const bulbs = ["#ff6b6b", "#ffd43b", "#69db7c", "#74c0fc"];
@@ -161,6 +165,22 @@ export default function escape(c: GameCtx): GameClient {
       if (ch === "E") { g.fillStyle = "#ffd43b"; g.fillRect(x + 2, y + 2, T - 4, T - 4); g.fillStyle = "#e67700"; g.font = "bold 18px system-ui"; g.textAlign = "center"; g.fillText("⇲", x + T / 2, y + T / 2 + 6); }
     }));
     if (markersOnly) return cv;
+    if (theme === THEMES.sugar) { // raised glowing purple edges, then giant mushrooms growing out of the rainbow
+      g.save();
+      g.shadowColor = "#d77dff"; g.shadowBlur = 8; g.strokeStyle = "#b04dff"; g.lineWidth = 3;
+      rows.forEach((row, r) => [...row].forEach((ch, col) => {
+        if (ch === "#") return;
+        const x = col * T, y = r * T, out = (cc: number, rr: number) => (rows[rr]?.[cc] ?? "#") === "#";
+        g.beginPath();
+        if (out(col, r - 1)) { g.moveTo(x, y); g.lineTo(x + T, y); }
+        if (out(col, r + 1)) { g.moveTo(x, y + T); g.lineTo(x + T, y + T); }
+        if (out(col - 1, r)) { g.moveTo(x, y); g.lineTo(x, y + T); }
+        if (out(col + 1, r)) { g.moveTo(x + T, y); g.lineTo(x + T, y + T); }
+        g.stroke();
+      }));
+      g.restore();
+      return cv; // (the giant mushrooms are drawn live: they grow out past the map's edge too)
+    }
     // edges between safe and deadly
     g.strokeStyle = "rgba(0,0,0,.25)"; g.lineWidth = 2;
     rows.forEach((row, r) => [...row].forEach((ch, col) => {
@@ -270,8 +290,16 @@ export default function escape(c: GameCtx): GameClient {
       if (trippy) { // Shroom World: the world breathes, the void swirls, the paths cycle through the colours
         const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, k = breathe(now, mine?.su ?? 0);
         g2.translate(cx, cy); g2.scale(k, k); g2.rotate(0.006 * Math.sin(now / 1700)); g2.translate(-cx, -cy);
-        drawVortex(g2, view, now);
-        g2.filter = `hue-rotate(${tripHue(now)}deg) saturate(1.3)`;
+        // the rainbow fills the whole screen, not just the map; giant mushrooms grow out of it, past the map's edge too
+        const pad = 4 * T;
+        const scr: [number, number, number, number] = [(-f.ox) / f.s - pad, (-f.oy) / f.s - pad, (w - f.ox) / f.s + pad, (h - f.oy) / f.s + pad];
+        drawPatchwork(g2, scr, now);
+        if (shroomKey !== g.lvl.i) { shrooms = mushroomSpots(g.lvl.map, 2, 23, 8); shroomKey = g.lvl.i; }
+        for (const m of shrooms) {
+          const x = (m.col + 0.5) * T, y = (m.row + 0.9) * T;
+          if (x < scr[0] || x > scr[2] || y < scr[1] || y > scr[3] + 2 * T) continue;
+          drawGiantShroom(g2, x, y, T, m.big, m.teal);
+        }
       }
       if (land) g2.drawImage(land, view[0], view[1], view[2] - view[0], view[3] - view[1]);
       if (tiles) { // only the part in view (a big map's baked tiles are thousands of pixels across)
@@ -279,7 +307,6 @@ export default function escape(c: GameCtx): GameClient {
         const vw2 = Math.min(tiles.width - x0, x1 - x0 + 1), vh2 = Math.min(tiles.height - y0, y1 - y0 + 1);
         if (vw2 > 0 && vh2 > 0) g2.drawImage(tiles, x0, y0, vw2, vh2, x0, y0, vw2, vh2);
       }
-      if (trippy) g2.filter = "none";
       g2.font = "20px system-ui"; g2.textAlign = "center";
       // teleporters: a swirling violet portal on each T, a faint ring where it sends you
       for (const [[tc, tr], [dc, dr]] of g.lvl.tp ?? []) {

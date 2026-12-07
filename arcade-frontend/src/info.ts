@@ -56,7 +56,7 @@ export const GAMES: GameInfo[] = [
     tagline: "A co-op trip through a psychedelic maze. Magic mushrooms are points... and speed. Eat too many and you have a BAD TRIP.",
     controls: ["Click/hold or WASD to walk · leaving the path is death", "Shrooms: +10 points, +trip (faster but twitchier). 100 trip = bad trip",
       "Walk over fallen friends to revive. A golden shroom gives +1 continue"],
-    fun: "Greed versus control: every shroom makes you faster, the world breathes harder and the paths feel narrower. Giggling gnomes, whirling spirals and your own runaway shadow keep the team scrambling.",
+    fun: "Greed versus control: every shroom makes you faster, the world breathes harder and the paths feel narrower. Grinning jesters, whirling spirals and your own runaway shadow keep the team scrambling.",
   },
 ];
 
