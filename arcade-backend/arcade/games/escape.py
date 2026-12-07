@@ -26,6 +26,7 @@ TURN = 2 * ICE_SPEED / TURN_DIAMETER  # rad/s at plain ice speed
 # patrolling monster stands still this long at each end of its path while it turns (the client spins it meanwhile)
 TURN_PAUSE = 0.25
 ENEMY_R = 11
+ITEM_R = 12  # boots, skates and shrooms: grabbed when your body touches this circle round the item
 WANDER_R, WANDER_SPEED = 2.0, 42  # a chaser with nobody to chase roams: 2-tile hops, slower than its chase
 READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key can't chain-kill you
 DEADLY = set("#")
@@ -153,6 +154,22 @@ class EscapeGame(BaseGame):
             return self.grid[r][c]
         return "#"
 
+    def touching(self, x, y, kinds, r=R):
+        """Every tile of one of `kinds` that a body of radius `r` at (x, y) overlaps, nearest first. Owner: "it is not a
+        grid. a player can be at locations that are tiny fractions between 2 tiles ... none of the games should be on a
+        grid system": standing across two tiles touches both, it isn't rounded to the tile under your centre."""
+        c0, r0 = int(x // T), int(y // T)
+        out = []
+        for rr in range(r0 - 1, r0 + 2):
+            for cc in range(c0 - 1, c0 + 2):
+                if not (0 <= rr < self.rows and 0 <= cc < self.cols) or (kinds is not None and self.grid[rr][cc] not in kinds):
+                    continue
+                nx, ny = min(max(x, cc * T), (cc + 1) * T), min(max(y, rr * T), (rr + 1) * T)
+                d = dist(x, y, nx, ny)
+                if d < r:
+                    out.append((d, dist(x, y, (cc + .5) * T, (rr + .5) * T), (cc, rr)))
+        return [k for _, _, k in sorted(out)]
+
     def _spawn_point(self, i, team=None):
         if self.PRESET.milestones:
             spot = None if self.ffa else self.milestone.get(team)
@@ -253,7 +270,7 @@ class EscapeGame(BaseGame):
         living = [p for p in self.players.values() if p.alive]
         if self.race:
             for p in living:
-                if p.alive and self.tile(p.x, p.y) == "E":
+                if p.alive and self.touching(p.x, p.y, "E"):
                     self._finish(p)
             self._team_wipes()
             self._race_check(dt)
@@ -272,7 +289,7 @@ class EscapeGame(BaseGame):
                 if not pg["saved"]:
                     pg["lead"] = None
         for p in living:
-            if p.alive and self.tile(p.x, p.y) == "E":
+            if p.alive and self.touching(p.x, p.y, "E"):
                 self._level_done(p)
                 break
 
@@ -547,12 +564,16 @@ class EscapeGame(BaseGame):
                 pg["x"], pg["y"] = (pg["home"][0] + .5) * T, (pg["home"][1] + .5) * T
 
     def _safe_near(self, x, y):
+        """The nearest point where a body lies fully on safe ground (any point, not a tile centre)."""
+        if self.tile(x, y) not in DEADLY:
+            return x, y
         c0, r0 = int(x // T), int(y // T)
         best, bd = (x, y), 1e9
         for r in range(r0 - 3, r0 + 4):
             for c in range(c0 - 3, c0 + 4):
                 if 0 <= r < self.rows and 0 <= c < self.cols and self.grid[r][c] not in DEADLY:
-                    cx, cy = (c + .5) * T, (r + .5) * T
+                    cx = min(max(x, c * T + R), (c + 1) * T - R)
+                    cy = min(max(y, r * T + R), (r + 1) * T - R)
                     d = dist(x, y, cx, cy)
                     if d < bd:
                         best, bd = (cx, cy), d
@@ -582,9 +603,10 @@ class EscapeGame(BaseGame):
                         break
         # checkpoints: remember the newest one; Polar revives the whole team there
         for q in self.players.values():
-            if not q.alive or self.tile(q.x, q.y) != "C":
+            hit = q.alive and self.touching(q.x, q.y, "C")
+            if not hit:
                 continue
-            c, r = int(q.x // T), int(q.y // T)
+            c, r = hit[0]
             if self.checkpoint != (c, r):
                 self.checkpoint = (c, r)
                 self.emit("checkpoint", x=(c + .5) * T, y=(r + .5) * T, who=q.name)
@@ -600,8 +622,7 @@ class EscapeGame(BaseGame):
         for p in self.players.values():
             if not p.alive or p.tele_cd > 0:
                 continue
-            key = (int(p.x // T), int(p.y // T))
-            to = self.teleports.get(key)
+            to = next((self.teleports[k] for k in self.touching(p.x, p.y, None) if k in self.teleports), None)
             if to is None:
                 continue
             fx, fy = p.x, p.y
@@ -613,9 +634,10 @@ class EscapeGame(BaseGame):
     def _milestones(self):
         """Reaching a milestone (M) makes it your team's respawn point and brings your living teammates onto it."""
         for q in self.players.values():
-            if not q.alive or self.tile(q.x, q.y) != "M" or self.ffa:
+            hit = q.alive and not self.ffa and self.touching(q.x, q.y, "M")
+            if not hit:
                 continue
-            key = (int(q.x // T), int(q.y // T))
+            key = hit[0]
             if self.milestone.get(q.team) == key:
                 continue
             self.milestone[q.team] = key
@@ -632,28 +654,33 @@ class EscapeGame(BaseGame):
                 p.sugar = max(0.0, p.sugar - 7.0 / self.TICK)
             if not p.alive:
                 continue
-            key = (int(p.x // T), int(p.y // T))
-            item = self.items.get(key)
-            if item == "B":
-                if not p.boots:
-                    p.boots = True
-                    self.emit("boots", who=p.name, x=r1(p.x), y=r1(p.y))
-            elif item == "K":  # stays on the map: every player grabs their own pair
-                if not p.skates:
-                    p.skates = True
-                    self.emit("skates", who=p.name, x=r1(p.x), y=r1(p.y))
-            elif item == "o":
-                del self.items[key]
-                p.sugar += 34
-                p.score += 10
-                self.team_score += 10
-                self.emit("candy", x=r1(p.x), y=r1(p.y), who=p.name)
-            elif item == "*":
-                del self.items[key]
-                self.continues += 1
-                p.score += 50
-                self.team_score += 50
-                self.emit("golden", x=r1(p.x), y=r1(p.y), who=p.name)
+            # an item is a small thing lying at its spot: you grab it when your body touches it, from any side
+            near = [k for k, ch in self.items.items()
+                    if ch != "p" and dist(p.x, p.y, (k[0] + .5) * T, (k[1] + .5) * T) < R + ITEM_R]
+            for key in near:
+                self._grab(p, key, self.items[key])
+
+    def _grab(self, p, key, item):
+        if item == "B":
+            if not p.boots:
+                p.boots = True
+                self.emit("boots", who=p.name, x=r1(p.x), y=r1(p.y))
+        elif item == "K":  # stays on the map: every player grabs their own pair
+            if not p.skates:
+                p.skates = True
+                self.emit("skates", who=p.name, x=r1(p.x), y=r1(p.y))
+        elif item == "o":
+            del self.items[key]
+            p.sugar += 34
+            p.score += 10
+            self.team_score += 10
+            self.emit("candy", x=r1(p.x), y=r1(p.y), who=p.name)
+        elif item == "*":
+            del self.items[key]
+            self.continues += 1
+            p.score += 50
+            self.team_score += 50
+            self.emit("golden", x=r1(p.x), y=r1(p.y), who=p.name)
 
     def _penguins(self):
         followers: dict = {}

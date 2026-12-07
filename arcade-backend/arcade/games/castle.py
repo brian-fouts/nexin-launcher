@@ -57,7 +57,18 @@ def zone_x0(team):
 
 
 def cell_center(team, cx, cy):
+    """Legacy clients still send a column/row: the centre of that spot."""
     return zone_x0(team) + cx * CELL + CELL / 2, ZONE_Y + cy * CELL + CELL / 2
+
+
+# owner: "none of the games should be on a grid system": a building stands at any point of your build area (its
+# square footprint, CELL wide, inside the area) as long as it doesn't overlap another of your buildings
+FOOT = CELL / 2
+
+
+def in_zone(team, x, y):
+    x0 = zone_x0(team)
+    return x0 + FOOT <= x <= x0 + COLS * CELL - FOOT and ZONE_Y + FOOT <= y <= ZONE_Y + ROWS * CELL - FOOT
 
 
 class Game(BaseGame):
@@ -101,7 +112,13 @@ class Game(BaseGame):
             return
         act = msg.get("act")
         if act == "build":
-            self.build(pid, str(msg.get("kind")), int(num(msg.get("cx"), -1)), int(num(msg.get("cy"), -1)))
+            if "x" in msg:
+                self.build(pid, str(msg.get("kind")), num(msg.get("x"), -1, -1, W), num(msg.get("y"), -1, -1, H))
+            else:  # an old client: column/row
+                team = p["team"]
+                cx, cy = int(num(msg.get("cx"), -1)), int(num(msg.get("cy"), -1))
+                if 0 <= cx < COLS and 0 <= cy < ROWS:
+                    self.build(pid, str(msg.get("kind")), *cell_center(team, cx, cy))
         elif act == "strike":
             self.strike(pid, num(msg.get("x"), 0, 0, W), num(msg.get("y"), 0, 0, H))
         elif act == "sell":
@@ -111,21 +128,23 @@ class Game(BaseGame):
                 del self.buildings[b["id"]]
                 self.emit("sell", x=b["x"], y=b["y"])
 
-    def occupied(self, team, cx, cy):
-        return any(b["team"] == team and b["cx"] == cx and b["cy"] == cy for b in self.buildings.values())
+    def occupied(self, team, x, y):
+        """True when a building at (x, y) would overlap one of the team's buildings (touching is fine)."""
+        return any(b["team"] == team and abs(b["x"] - x) < CELL - 1e-6 and abs(b["y"] - y) < CELL - 1e-6
+                   for b in self.buildings.values())
 
-    def build(self, pid, kind, cx, cy) -> bool:
+    def build(self, pid, kind, x, y) -> bool:
         p = self.players[pid]
         spec = BUILDINGS.get(kind)
-        if not spec or not (0 <= cx < COLS and 0 <= cy < ROWS) or self.occupied(p["team"], cx, cy):
+        if not spec or not in_zone(p["team"], x, y) or self.occupied(p["team"], x, y):
             return False
         if p["gold"] < spec["cost"]:
             return False
         p["gold"] -= spec["cost"]
         p["built"] += 1
-        x, y = cell_center(p["team"], cx, cy)
+        x, y = round(x, 1), round(y, 1)
         bid = self._id()
-        self.buildings[bid] = {"id": bid, "kind": kind, "team": p["team"], "owner": pid, "cx": cx, "cy": cy,
+        self.buildings[bid] = {"id": bid, "kind": kind, "team": p["team"], "owner": pid,
                                "x": x, "y": y, "hp": spec["hp"], "max": spec["hp"],
                                "spawn": spec["every"] * 0.5, "cd": 0.0}
         self.emit("build", x=x, y=y, kind=kind)
@@ -362,13 +381,15 @@ class Game(BaseGame):
                                       "shrine", "stable", "mage"])
         if p["gold"] < BUILDINGS[choice]["cost"]:
             return
-        free = [(cx, cy) for cx in range(COLS) for cy in range(ROWS) if not self.occupied(team, cx, cy)]
+        # any free point of the build area (no grid): towers and shrines toward the castle, spawners anywhere
+        x0 = zone_x0(team)
+        free = [(x, y) for x, y in ((self.rng.uniform(x0 + FOOT, x0 + COLS * CELL - FOOT),
+                                     self.rng.uniform(ZONE_Y + FOOT, ZONE_Y + ROWS * CELL - FOOT)) for _ in range(60))
+                if not self.occupied(team, x, y)]
         if not free:
             return
-        # towers and shrines toward the castle; spawners anywhere
         if choice in ("tower", "shrine"):
-            free.sort(key=lambda c: -c[0] if team == 0 else c[0])
-            spot = free[0]
+            spot = max(free, key=lambda c: c[0] if team == 0 else -c[0])
         else:
             spot = self.rng.choice(free)
         self.build(pid, choice, *spot)

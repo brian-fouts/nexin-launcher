@@ -152,11 +152,12 @@ def test_chonk_bots_finish_a_game():
 def test_castle_build_rules():
     g = castle.Game({"starting_gold": 300}, random.Random(1))
     g.add_player("a", "A")
-    assert g.build("a", "barracks", 0, 0)
-    assert not g.build("a", "barracks", 0, 0)  # occupied
-    assert not g.build("a", "nuke", 1, 0)
-    assert not g.build("a", "barracks", 99, 0)
-    assert not g.build("a", "workshop", 1, 0)  # 200 left, costs 220
+    x0, y0 = castle.zone_x0(0) + castle.FOOT, castle.ZONE_Y + castle.FOOT
+    assert g.build("a", "barracks", x0, y0)
+    assert not g.build("a", "barracks", x0 + 37.3, y0 + 12.9)  # overlaps it
+    assert not g.build("a", "nuke", x0 + 120, y0)
+    assert not g.build("a", "barracks", 1900, y0)  # outside your build area
+    assert not g.build("a", "workshop", x0 + 120, y0)  # 200 left, costs 220
     assert g.players["a"]["gold"] == 200
     assert not g.strike("a", 1900, 400)  # too far from own castle
     assert g.strike("a", castle.CASTLE_X[0] + 100, 400)
@@ -973,3 +974,91 @@ def test_the_shadow_still_hunts_whoever_walks_into_its_room():
     for _ in range(30):
         g._enemy_pos(e)
     assert math.hypot(a.x - e["x"], a.y - e["y"]) < d0 - 20
+
+
+def test_castle_buildings_stand_anywhere_not_on_a_grid():
+    # owner: "none of the games should be on a grid system"
+    g = castle.Game({"starting_gold": 1000}, random.Random(1))
+    g.add_player("a", "A")
+    x0, y0 = castle.zone_x0(0) + castle.FOOT, castle.ZONE_Y + castle.FOOT
+    assert g.build("a", "barracks", x0 + 17.3, y0 + 41.7)
+    b = next(iter(g.buildings.values()))
+    assert (b["x"], b["y"]) == (x0 + 17.3, y0 + 41.7)  # exactly where it was put
+    assert g.build("a", "barracks", x0 + 17.3 + castle.CELL, y0 + 41.7 + 23.9)  # right beside it, offset: fine
+    assert not g.build("a", "barracks", x0 + 17.3 + castle.CELL - 1, y0 + 41.7)  # one unit of overlap: no
+    g.command("a", {"act": "build", "kind": "range", "x": x0 + 200.5, "y": y0 + 300.25})
+    assert any(abs(b["x"] - (x0 + 200.5)) < 0.1 and abs(b["y"] - (y0 + 300.2)) < 0.1 for b in g.buildings.values())
+
+
+# ---------------------------------------------------------------------------------------- no grid
+def test_positions_between_tiles_touch_both_tiles():
+    # owner: "it is not a grid. a player can be at locations that are tiny fractions between 2 tiles. a valid location
+    # is both (1,2) and (1.0293, 1.98382). none of the games should be on a grid system"
+    from arcade.games import sugar
+    from arcade.games.escape import R, T
+    g = _escape(sugar)
+    (ec, er), = [(c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "E"]
+    # centre just left of the exit tile, body overlapping it by a hair: that counts (it used to need the centre inside)
+    x, y = ec * T - R + 0.5, (er + 0.5) * T
+    assert g.tile(x, y) != "E" and g.touching(x, y, "E") == [(ec, er)]
+    assert g.touching(ec * T - R - 0.5, y, "E") == []  # a hair further: not touching
+    # across a corner: touches all the tiles it overlaps, nearest first
+    hits = g.touching(ec * T + 0.0293 * T, er * T - 0.0162 * T, None)
+    assert (ec, er) in hits and len(hits) >= 2
+
+
+def test_reaching_the_exit_from_between_tiles_clears_the_level():
+    from arcade.games import sugar
+    from arcade.games.escape import R, T
+    g = _escape(sugar)
+    (ec, er), = [(c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "E"]
+    a = g.players["a"]
+    a.ready = 0
+    a.x, a.y = ec * T - R + 1.37, (er + 0.5) * T + 3.21  # just off the exit's left edge, overlapping it
+    assert g.tile(a.x, a.y) != "E"
+    lvl = g.level_i
+    for _ in range(3):
+        g.step(1 / g.TICK)
+    assert g.level_i == lvl + 1 or g.result
+
+
+def test_items_are_grabbed_by_touch_not_by_cell():
+    from arcade.games import sugar
+    from arcade.games.escape import ITEM_R, R, T
+    g = _escape(sugar)
+    a = g.players["a"]
+    (key, _), = [(k, ch) for k, ch in g.items.items() if ch == "o"]
+    cx, cy = (key[0] + .5) * T, (key[1] + .5) * T
+    a.x, a.y = cx + R + ITEM_R - 0.5, cy + 0.37  # from the next tile over, just touching it
+    assert (int(a.x // T), int(a.y // T)) != key
+    g._pickups()
+    assert key not in g.items
+
+
+def test_a_body_lies_where_it_fell_when_that_is_safe():
+    from arcade.games import sugar
+    from arcade.games.escape import T
+    g = _escape(sugar)
+    a = g.players["a"]
+    x, y = a.x + 3.7, a.y - 2.9
+    assert g._safe_near(x, y) == (x, y)  # no snapping to a tile centre
+    sx, sy = g._safe_near(0.4 * T, 0.4 * T)  # in the wall: nearest safe point, wherever on its tile
+    assert g.tile(sx, sy) != "#"
+
+
+def test_every_maze_game_revives_when_an_ally_walks_over_the_body():
+    # owner: "all maze games are multiplayer and players revive when allies walk over their corpse. in shroom world, they
+    # revive in place (not sent back to a checkpoint)"
+    from arcade.games import ice, polar, sugar
+    for mod in (ice, polar, sugar):
+        assert mod.PRESET.revive_touch, mod.PRESET.name
+    g = _escape(sugar)
+    a, b = g.players["a"], g.players["b"]
+    a.ready = b.ready = 0
+    b.x, b.y = b.x + 5.3, b.y + 2.1  # dies somewhere safe, between tiles
+    spot = (b.x, b.y)
+    g._die(b, "test")
+    assert b.body == spot
+    a.x, a.y = spot[0] + 6, spot[1]
+    g._revives()
+    assert b.alive and (b.x, b.y) == spot  # right where they fell, no checkpoint trip

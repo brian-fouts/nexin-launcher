@@ -1,4 +1,5 @@
 import { play } from "../audio";
+import { placeAt } from "./castlePlace";
 import { blendRows, color, fit, fmtTime, Snapshots, toWorld, type Fit } from "../util";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -87,11 +88,9 @@ export default function castle(c: GameCtx): GameClient {
     const r = c.canvas.getBoundingClientRect();
     mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.shift = e.shiftKey;
   };
-  const cellAt = (g: any, wx: number, wy: number) => {
-    const tm = g.me.tm;
-    const cx = Math.floor((wx - g.zx[tm]) / g.cell), cy = Math.floor((wy - g.zy) / g.cell);
-    return cx >= 0 && cx < g.cols && cy >= 0 && cy < g.rows ? [cx, cy] : null;
-  };
+  const spotAt = (g: any, wx: number, wy: number) => placeAt(
+    { x0: g.zx[g.me.tm], y0: g.zy, w: g.cols * g.cell, h: g.rows * g.cell, cell: g.cell },
+    g.b.filter((b: any) => b[2] === g.me.tm).map((b: any) => [b[4], b[5]] as [number, number]), wx, wy);
   const md = (e: PointerEvent) => {
     mm(e);
     const g = snaps.latest();
@@ -102,14 +101,13 @@ export default function castle(c: GameCtx): GameClient {
       c.send({ act: "strike", x: Math.round(p.x), y: Math.round(p.y) });
       striking = false; refresh(); return;
     }
-    const cell = cellAt(g, p.x, p.y);
-    if (!cell) return;
     if (e.shiftKey) {
       const b = g.b.find((b: any) => b[7] && Math.abs(b[4] - p.x) < g.cell / 2 && Math.abs(b[5] - p.y) < g.cell / 2);
       if (b) c.send({ act: "sell", id: b[0] });
       return;
     }
-    if (sel) c.send({ act: "build", kind: sel, cx: cell[0], cy: cell[1] });
+    const spot = spotAt(g, p.x, p.y);
+    if (sel && spot.ok) c.send({ act: "build", kind: sel, x: spot.x, y: spot.y });
   };
   const cm = (e: Event) => e.preventDefault();
   if (c.role === "player") {
@@ -167,10 +165,9 @@ export default function castle(c: GameCtx): GameClient {
         const mine = g.me?.tm === tm;
         g2.fillStyle = mine ? "rgba(255,255,255,.10)" : "rgba(0,0,0,.12)";
         g2.fillRect(g.zx[tm], g.zy, g.cols * g.cell, g.rows * g.cell);
-        if (mine) {
-          g2.strokeStyle = "rgba(255,255,255,.12)"; g2.lineWidth = 1;
-          for (let i = 0; i <= g.cols; i++) { g2.beginPath(); g2.moveTo(g.zx[tm] + i * g.cell, g.zy); g2.lineTo(g.zx[tm] + i * g.cell, g.zy + g.rows * g.cell); g2.stroke(); }
-          for (let j = 0; j <= g.rows; j++) { g2.beginPath(); g2.moveTo(g.zx[tm], g.zy + j * g.cell); g2.lineTo(g.zx[tm] + g.cols * g.cell, g.zy + j * g.cell); g2.stroke(); }
+        if (mine) { // just the area's edge: buildings go anywhere inside it, there is no grid
+          g2.strokeStyle = "rgba(255,255,255,.25)"; g2.lineWidth = 2;
+          g2.strokeRect(g.zx[tm], g.zy, g.cols * g.cell, g.rows * g.cell);
         }
       }
       // castles
@@ -241,14 +238,10 @@ export default function castle(c: GameCtx): GameClient {
       // ghost
       if (g.me && sel && stat) {
         const p = toWorld(f, mouse.x, mouse.y);
-        const cell = cellAt(g, p.x, p.y);
-        if (cell) {
-          const x = g.zx[g.me.tm] + cell[0] * g.cell, y = g.zy + cell[1] * g.cell;
-          const taken = g.b.some((bd: any) => bd[2] === g.me.tm && Math.abs(bd[4] - (x + g.cell / 2)) < 1 && Math.abs(bd[5] - (y + g.cell / 2)) < 1);
-          const ok = !taken && g.me.gold >= stat.buildings[sel].cost;
-          g2.fillStyle = ok ? "rgba(81,207,102,.45)" : "rgba(255,107,107,.45)";
-          g2.fillRect(x + 2, y + 2, g.cell - 4, g.cell - 4);
-        }
+        const spot = spotAt(g, p.x, p.y);
+        const ok = spot.ok && g.me.gold >= stat.buildings[sel].cost;
+        g2.fillStyle = ok ? "rgba(81,207,102,.45)" : "rgba(255,107,107,.45)";
+        g2.fillRect(spot.x - g.cell / 2 + 2, spot.y - g.cell / 2 + 2, g.cell - 4, g.cell - 4);
       }
       drawFx(g2, fx, now, f.s);
       g2.restore();
