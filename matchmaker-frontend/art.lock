@@ -1,4 +1,16 @@
 # Private art for matchmaker-frontend, built by scripts/art-image.sh from these files (sha256  path under /art):
+#   741c96b5d24fddfefe022b7f297a886f7eed482e7b9eb13a61a6b413f01812bc  buildings/battlement.glb
+#   3d1a5c7587db5ce2020a93f64bb6c9083288b4483568321f60f256772c0e37df  buildings/fortress-kit.glb
+#   0527bbec215694ff0e7f5ca504b4fc995b4040a6ce5badf16e9bd28bfa84cc39  buildings/fortress.glb
+#   c2fa3a9921457ae1097e3180f5e3846b1d80e3a3366a797319e2b1d2a97cb3dc  buildings/gatehouse.glb
+#   924ed525c66a065f66403150ea1268deae8111fbf3819fefef809e55f2cb7f7e  buildings/log-house-1.glb
+#   35a4c817937f0949174644a11c3a6afc54e10da9dc3f8c655bfa013e0f8eb8c5  buildings/log-house-2.glb
+#   4051c323ad23c1c8f58b9f9d11cffdf7dffa7e7bc2ee897a08a632d4c67a1d39  buildings/log-house-3.glb
+#   6dec300718bbab6040c4e6b4023c9a76d8f008d397f95f05fb96f92a717e00bd  buildings/log-house-4.glb
+#   4923eddb7a78e3232c6abab8bb3365b3a9eccb203e12bd3743e0346a299dee5b  buildings/log-house-5.glb
+#   4dc12df5d547453e2aa0bfa8d72e9a10900c519cf6b44c7c314e22b9f4ee32ab  buildings/log-tower.glb
+#   ebf59a7122c65b61f5db7ef9935501059a3bdb3f7e95ac288939c4beeb6e676e  buildings/mage-tower.glb
+#   44b079b82fb87ace3d146c88667d4279dabd887d0d2561829a44c856a82a2f81  buildings/wall-tower.glb
 #   3ccab35bdf929cda01915ea504dc45fa22a110c14d7a6df6b6b40b29ca468ace  characters/archer.glb
 #   7ddbe72fcd76b532979896909eaeaf0615a928f023166918089e1c3a643e2877  characters/centaur.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
@@ -35,4 +47,4 @@
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:cac5b93036a8d6301948b22e4d997c3020f4c7aec74deab44bc90712dd76c85b
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:5e21c3222f1ffabb28e341f4fa3e2644647931e6ec3a7ca95748317b24ace978

@@ -62,6 +62,7 @@ export class StrongholdScene {
   private sun = new THREE.DirectionalLight('#fff1dc', 2.8)
   private tower: TowerModel | null = null
   private castle: Castle | null = null
+  private model: THREE.Object3D | null = null
   private fx: FX
   private raf = 0
   private last = performance.now()
@@ -144,8 +145,10 @@ export class StrongholdScene {
     this.dummy.visible = false
     if (this.tower) this.scene.remove(this.tower.root)
     if (this.castle) this.scene.remove(this.castle.group)
+    if (this.model) this.scene.remove(this.model)
     this.tower = null
     this.castle = null
+    this.model = null
   }
 
   /** Shows a building: a tower at `level`, or the castle at damage `stage` (burning or not). */
@@ -161,6 +164,23 @@ export class StrongholdScene {
       this.scene.add(t.root)
       this.dummy.visible = this.firingOn
       this.frameObject(t.root, this.firingOn ? RANGE + 6 : 0)
+      return
+    }
+    if (b.kind === 'model') { // a realistic building from the private art, framed whole
+      try {
+        const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
+        const g = await new GLTFLoader().loadAsync(`/art/buildings/${b.model}.glb`)
+        if (token !== this.token) return
+        const root = g.scene
+        root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true } })
+        const box = new THREE.Box3().setFromObject(root)
+        root.position.sub(new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2)) // on the ground, centred
+        const holder = new THREE.Group()
+        holder.add(root)
+        this.model = holder
+        this.scene.add(holder)
+        this.frameObject(holder)
+      } catch { /* the file isn't there (no private art in this build) */ }
       return
     }
     const place = (c: Castle) => {

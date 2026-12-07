@@ -5,7 +5,9 @@
 export type Building = {
   id: string
   name: string
-  kind: 'tower' | 'castle'
+  kind: 'tower' | 'castle' | 'model'
+  /** a 'model': its private-art file, /art/buildings/<model>.glb (realistic Sketchfab buildings, CC-BY: credits page) */
+  model?: string
   /** Tower Defense tower type (models.ts buildTower) and its colour (tower-defense-backend game.json). */
   type?: string
   color?: string
@@ -34,6 +36,22 @@ export const BUILDINGS: Building[] = [
     usedIn: 'Tower Defense, Castle Squabble' },
   ...TOWERS.map(([type, name, color, blurb]) => ({ id: type, name: name + ' tower', kind: 'tower' as const, type, color, blurb,
     usedIn: type === 'arrow' ? 'nothing yet (drop-in for Tower Defense)' : 'Tower Defense' })),
+  // owner: the Castle Kit towers "dont match the art style at all": realistic buildings for Bling My Grunt and Castle
+  // Squabble, up for review here first (CC-BY, Sketchfab; see the credits page)
+  ...([
+    ['fortress', 'Fortress', 'A walled castle with a keep and four bastions (Medieval Castle by UgurYksk).', 'candidate: Bling Garage, Castle Squabble castles'],
+    ['fortress-kit', 'Fortress kit', 'Stone towers, walls and a gate after Het Steen (Medieval Fortress Kit by ayarady).', 'candidate: Castle Squabble buildings'],
+    ['wall-tower', 'Wall tower', 'A battlemented stone tower (Tower and Castle Walls by LucasPresoto).', 'candidate: arrow tower, Bling tower'],
+    ['battlement', 'Battlement wall', 'A stretch of crenellated wall (Tower and Castle Walls by LucasPresoto).', 'candidate: Bling barricade'],
+    ['gatehouse', 'Gatehouse', 'A wall with a wooden gate (Tower and Castle Walls by LucasPresoto).', 'candidate: Minotaur Pen'],
+    ['mage-tower', 'Mage tower', 'Stone and timber tower with a slate cap (Medieval Tower by dfomenco).', 'candidate: Shaman Hut'],
+    ['log-house-1', 'Log house 1', 'A log house (Asset medieval log building by kifir).', 'candidate: Orc War Camp'],
+    ['log-house-2', 'Log house 2', 'A log house (Asset medieval log building by kifir).', 'candidate: Goblin Den'],
+    ['log-house-3', 'Log house 3', 'A log house (Asset medieval log building by kifir).', 'candidate: Centaur Grove'],
+    ['log-house-4', 'Log house 4', 'A long log hall (Asset medieval log building by kifir).', 'candidate: Troll Quarry'],
+    ['log-house-5', 'Log house 5', 'A large log hall (Asset medieval log building by kifir).', 'candidate: Dragon Roost / Frost Aerie'],
+    ['log-tower', 'Log tower', 'A timber watchtower (Asset medieval log building by kifir).', 'candidate: Bling tower'],
+  ] as const).map(([id, name, blurb, usedIn]) => ({ id, name, kind: 'model' as const, model: id, blurb, usedIn })),
 ]
 
 /** Upgrade levels worth a look: each changes the build (twin weapons at 5, quad at 10). */

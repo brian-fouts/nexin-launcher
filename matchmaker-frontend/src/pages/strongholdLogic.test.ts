@@ -22,3 +22,15 @@ describe('stronghold', () => {
     expect(STAGES[0][0]).toBe(0)
   })
 })
+
+describe('realistic building candidates (owner: the kit towers "dont match the art style")', () => {
+  it('lists every downloaded building for review, each with its private-art file and its credit', () => {
+    const models = BUILDINGS.filter((b) => b.kind === 'model')
+    expect(models.length).toBeGreaterThanOrEqual(12)
+    for (const b of models) {
+      expect(b.model).toBe(b.id)
+      expect(b.blurb).toMatch(/ by /) // whose work it is (CC-BY)
+    }
+  })
+})
+
