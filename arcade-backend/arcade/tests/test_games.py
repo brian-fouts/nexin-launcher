@@ -336,6 +336,34 @@ def test_ice_skates_steer_fast_ice_and_are_kept_forever():
     assert any(pl.get("sk") for pl in g.view("a")["pl"])  # the client knows who has skates
 
 
+def test_ice_boost_ice_only_straight_two_seconds_every_ten():
+    from arcade.games import ice
+    g = _escape(ice)
+    a = g.players["a"]
+    a.ready = 0
+    g.command("a", {"boost": 1})
+    assert a.boosted == 0 and a.boost_cd == 0  # on the start pad (ground): nothing, cooldown not spent
+    ic, ir = next((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == ".")
+    a.x, a.y, a.on_ice, a.a = (ic + 2.5) * escape.T, (ir + .5) * escape.T, True, 0.0
+    x0 = a.x
+    g._move(a, 0.1)
+    plain = a.x - x0
+    g.command("a", {"boost": 1})
+    assert a.boosted == escape.BOOST_TIME and a.boost_cd == escape.BOOST_EVERY
+    g.command("a", {"kx": 0, "ky": 1})
+    x1 = a.x
+    g._move(a, 0.1)
+    assert a.a == 0.0  # no steering while boosted
+    assert a.x - x1 > plain * 1.5  # faster
+    g.command("a", {"boost": 1})
+    assert a.boost_cd == escape.BOOST_EVERY  # still cooling down: no second boost
+    for _ in range(int(2.1 / 0.1)):
+        g._move(a, 0.1)
+    assert a.boosted == 0
+    g._move(a, 0.05)
+    assert a.a > 0  # steering again
+
+
 def test_polar_penguin_follows_and_scores():
     from arcade.games import polar
     g = _escape(polar)

@@ -47,7 +47,12 @@ export default function escape(c: GameCtx): GameClient {
     const k = `${x},${y}`;
     if (k !== lastK || force) { c.send({ kx: x, ky: y }); lastK = k; }
   };
-  const kd = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k.startsWith("arrow")) e.preventDefault(); keys.add(k); sendKeys(); };
+  const kd = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase();
+    if (k === " ") { e.preventDefault(); if (!e.repeat) c.send({ boost: 1 }); return; } // speed boost (ice only)
+    if (k.startsWith("arrow")) e.preventDefault();
+    keys.add(k); sendKeys();
+  };
   const ku = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); sendKeys(); };
   const pos = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
   const md = (e: PointerEvent) => { pos(e); mouseDown = true; sendTarget(); fx.push({ kind: "ring", ...toWorld(f!, mouse.x, mouse.y), r: 14, t0: performance.now(), life: 300, color: "#fff" }); };
@@ -129,6 +134,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "candy") { play("chips1", { vol: 0.3, gap: 0.05 }); fx.push({ kind: "text", text: "+10", x: e.x, y: e.y, t0: now, life: 600, color: "#ff7eb6" }); }
         else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden candy: +1 continue!`, "#ffd43b"); }
         else if (e.k === "skates") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "SKATES ON (yours for good)", x: e.x, y: e.y, t0: now, life: 1200, color: "#74c0fc" }); }
+        else if (e.k === "boost") { play("whoosh1|whoosh2|whoosh3", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 22, t0: now, life: 350, color: "#ffd43b" }); }
         else if (e.k === "boots") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "BOOTS ON", x: e.x, y: e.y, t0: now, life: 900, color: "#ffd43b" }); }
         else if (e.k === "penguin") { play("e_kiss", { vol: 0.5 }); fx.push({ kind: "text", text: "🐧 rescued!", x: e.x, y: e.y, t0: now, life: 900, color: "#fff" }); }
       }
@@ -212,6 +218,14 @@ export default function escape(c: GameCtx): GameClient {
         g2.strokeStyle = mine ? "#fff" : "#222"; g2.lineWidth = mine ? 2.5 : 1.5; g2.stroke();
         g2.fillStyle = "#fff"; g2.beginPath(); g2.moveTo(13, 0); g2.lineTo(6, -5); g2.lineTo(6, 5); g2.closePath(); g2.fill();
         g2.restore();
+        if (p.bo > 0) { // boosted: golden speed lines streaming behind
+          g2.strokeStyle = "rgba(255,212,59,.85)"; g2.lineWidth = 2;
+          for (const side of [-6, 0, 6]) {
+            const ox = -Math.sin(p.a) * side, oy = Math.cos(p.a) * side;
+            g2.beginPath(); g2.moveTo(p.x + ox - Math.cos(p.a) * 12, p.y + oy - Math.sin(p.a) * 12);
+            g2.lineTo(p.x + ox - Math.cos(p.a) * (34 + (side === 0 ? 10 : 0)), p.y + oy - Math.sin(p.a) * (34 + (side === 0 ? 10 : 0))); g2.stroke();
+          }
+        }
         if (p.ice) { g2.strokeStyle = "rgba(255,255,255,.5)"; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(p.x - Math.cos(p.a) * 12, p.y - Math.sin(p.a) * 12); g2.lineTo(p.x - Math.cos(p.a) * 24, p.y - Math.sin(p.a) * 24); g2.stroke(); }
         label(g2, p.n + (g.rules.boots ? (p.bt ? " 👢" : "") : "") + (g.rules.skates && p.sk ? " ⛸️" : ""), p.x, p.y - 15, 10, mine ? "#fff" : "#e9ecef");
         if (p.rd > 0) label(g2, p.rd > 0.5 ? "ready…" : "GO!", p.x, p.y - 28, 12, "#ffd43b");
@@ -231,6 +245,12 @@ export default function escape(c: GameCtx): GameClient {
         if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
         else if (g.rules.skates && !me.sk && g.lvl.map.some((row: string) => row.includes("K"))) tip = "Grab the ⛸️ skates: you can't steer on mirror or fast ice without them";
         if (g.rules.sugar) tip = `Sugar ${me.su}/100 ${me.su > 70 ? "⚠ slow down on the candy!" : ""}`;
+        if (g.rules.boost && me.al) { // the boost meter, bottom left: full = ready (Space)
+          const k = 1 - Math.min(1, (me.bc ?? 0) / 10);
+          g2.fillStyle = "rgba(0,0,0,.45)"; g2.fillRect(14, h - 40, 140, 12);
+          g2.fillStyle = me.bo > 0 ? "#ffd43b" : k >= 1 ? "#51cf66" : "#868e96"; g2.fillRect(14, h - 40, 140 * (me.bo > 0 ? me.bo / 2 : k), 12);
+          label(g2, me.bo > 0 ? "BOOST!" : k >= 1 ? "Space: boost (on ice)" : `boost in ${Math.ceil(me.bc)}s`, 14, h - 46, 11, "#fff", "left");
+        }
         if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
         if (tip) label(g2, tip, w / 2, h - 14, 15, me.al ? "#ced4da" : "#ff8787");
       } else label(g2, "Watching", w / 2, h - 14, 14, "#9aa0b8");

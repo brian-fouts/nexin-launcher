@@ -20,7 +20,8 @@ ENEMY_R = 11
 READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key can't chain-kill you
 DEADLY = set("#")
 ICE = set(".mfu")
-UNSTEERABLE = set("u")  # owner: ice you can't steer on, even with skates
+UNSTEERABLE = set("u")
+BOOST_SPEED, BOOST_TIME, BOOST_EVERY = 1.8, 2.0, 10.0  # owner: every 10 s, 2 s long, ice only, no steering  # owner: ice you can't steer on, even with skates
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class Preset:
     revive_touch: bool = True  # sliding/walking over a teammate's body revives them
     revive_checkpoint: bool = False  # reaching a checkpoint revives the whole team
     boots: bool = False  # steering on ice needs boots (B)
+    boost: bool = False  # Space: a burst of speed on ice (BOOST_*), no steering while it lasts
     skates: str = ""  # ice tiles you can only steer on with ice skates (K), which you keep for the rest of the game
     sugar: bool = False  # candy (o) fills the sugar meter; 100 = crash
     grace: float = 0.1  # seconds you may hang over a deadly tile
@@ -47,6 +49,8 @@ class Player:
         self.on_ice = False
         self.over = 0.0  # time spent over a deadly tile
         self.boots = False
+        self.boosted = 0.0  # seconds of boost left
+        self.boost_cd = 0.0  # seconds until the next boost
         self.skates = False  # owner: once picked up, owned forever (dying and new levels keep them)
         self.sugar = 0.0
         self.deaths = self.saves = self.score = 0
@@ -113,6 +117,7 @@ class EscapeGame(BaseGame):
         i = list(self.players).index(p.pid)
         p.x, p.y = self._spawn_point(i)
         p.alive, p.body, p.over = True, None, 0.0
+        p.boosted = 0.0
         p.ready = READY
         p.tx = p.ty = None
         p.on_ice = False
@@ -140,6 +145,10 @@ class EscapeGame(BaseGame):
         if "tx" in msg:
             p.tx = num(msg.get("tx"), p.x, -T, self.cols * T + T)
             p.ty = num(msg.get("ty"), p.y, -T, self.rows * T + T)
+        if msg.get("boost") and self.PRESET.boost and p.alive and p.ready <= 0 and p.boost_cd <= 0 \
+                and self.tile(p.x, p.y) in ICE:
+            p.boosted, p.boost_cd = BOOST_TIME, BOOST_EVERY
+            self.emit("boost", who=p.name, x=r1(p.x), y=r1(p.y))
         if "kx" in msg:
             p.kx, p.ky = num(msg.get("kx"), 0, -1, 1), num(msg.get("ky"), 0, -1, 1)
             if p.kx or p.ky:
@@ -164,6 +173,7 @@ class EscapeGame(BaseGame):
         for e in self.enemies:
             self._enemy_pos(e)
         for p in self.players.values():
+            p.boost_cd = max(0.0, p.boost_cd - dt)
             if p.ready > 0:
                 p.ready = max(0.0, p.ready - dt)
             elif p.alive:
@@ -197,6 +207,9 @@ class EscapeGame(BaseGame):
         tile = self.tile(p.x, p.y)
         want = self._desired(p)
         if tile in ICE:
+            p.boosted = max(0.0, p.boosted - dt)
+            if p.boosted > 0:
+                want = None  # boosted: straight ahead, no steering
             if not p.on_ice and want is not None:
                 p.a = want  # stepping onto ice: you slide the way you were heading
             p.on_ice = True
@@ -208,13 +221,14 @@ class EscapeGame(BaseGame):
                 diff = ((want - p.a + math.pi) % (2 * math.pi)) - math.pi
                 turn = TURN * dt
                 p.a += max(-turn, min(turn, diff))
-            sp = ICE_SPEED * (FAST if tile == "f" else 1.0)
+            sp = ICE_SPEED * (FAST if tile == "f" else 1.0) * (BOOST_SPEED if p.boosted > 0 else 1.0)
             p.x += math.cos(p.a) * sp * dt
             p.y += math.sin(p.a) * sp * dt
             if p.tx is not None and dist(p.x, p.y, p.tx, p.ty) < 12:
                 p.tx = p.ty = None  # reached the click: keep sliding, stop steering
         else:
             p.on_ice = False
+            p.boosted = 0.0  # the boost only works on ice
             if want is None:
                 return
             p.a = want
@@ -425,12 +439,12 @@ class EscapeGame(BaseGame):
             "items": [[c, r, ch] for (c, r), ch in self.items.items()],
             "pl": [{"id": p.pid, "n": p.name, "c": p.color, "x": r1(p.x), "y": r1(p.y), "a": round(p.a, 2),
                     "al": p.alive, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
-                    "bt": p.boots, "sk": p.skates, "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
+                    "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
                     "c": [r1(e.get("x", 0)), r1(e.get("y", 0))]} for e in self.enemies],
             "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
             "me": me and {"id": me.pid, "alive": me.alive},
-            "rules": {"boots": self.PRESET.boots, "skates": self.PRESET.skates, "sugar": self.PRESET.sugar,
+            "rules": {"boots": self.PRESET.boots, "skates": self.PRESET.skates, "boost": self.PRESET.boost, "sugar": self.PRESET.sugar,
                       "touch": self.PRESET.revive_touch, "cp": self.PRESET.revive_checkpoint},
         }

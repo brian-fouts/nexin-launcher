@@ -1,0 +1,60 @@
+# Ice Shenanigans ("ice escape"): redesign
+
+Owner's requirements, 2026-12-07, collected in the order they were given. The engine is shared with Polar Pickup and
+Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched on by Ice Shenanigans' preset
+(`arcade-backend/arcade/games/ice.py`) unless it says otherwise.
+
+## Requirements
+
+1. **Ice skates** (done, deployed 3c04b8c78b50). Pick-up `K`. Once picked up you own them for the rest of the game:
+   dying and new levels keep them. They let you steer on mirror and fast ice.
+2. **Kinds of ice** (done): normal `.` (always steerable), fast `f` and reverse/mirror `m` (steerable with skates),
+   black ice `u` (never steerable, even with skates).
+3. **Ripples.** Any kind of ice can ripple. Waves come out of an epicenter with an amplitude and a frequency. They make
+   the ice harder to see but do not affect steering. They ripple the ice only, never the ground or the snow. Players
+   and monsters ride on top of the waves and never clip through.
+4. **Teleporters** take you to another part of the level, as part of the level's route. A teleporter is not a
+   milestone.
+5. **Milestones** are ground tiles paved with bricks. Reaching one brings all your allies to it and makes it your
+   team's respawn point.
+6. **Modes:**
+   - **1 team**: the whole game is co-op.
+   - **2-4 teams**: a race between teams, who don't help each other.
+   - **Free for all**: teammates don't revive you; you start back at the beginning. No perma-death.
+7. **Revives and elimination.** If a teammate walks or skates over you, you revive at your team's milestone. If a
+   whole team is dead, that team is out. Free for all: no perma-death.
+8. **Big maps.** The camera scrolls left, right, up and down. Two camera modes: **follow** (follows the player) and
+   **free** (moved with the arrow keys, so steering is WASD or the mouse only). A map takes at least 3 and at most 5
+   minutes to complete, with 30 to 100 twists and turns.
+9. **Monsters:** trolls, goblins, centaurs (as well as the Arctic wolves, polar bears and snowballs).
+10. **Speed boost.** Usable every 10 seconds, only on ice. It lasts 2 seconds, and you can't steer while boosted.
+
+## Decisions taken without asking (owner may change them)
+
+- **Boost:** the Space key (or the on-screen button) triggers it. While boosted you slide 1.8x faster in a straight
+  line. The 10 s cooldown starts when the boost is triggered. Off the ice the key does nothing, and its cooldown is
+  not spent.
+- **Milestones** replace the old checkpoint `C` in Ice Shenanigans (tile `M`, drawn as brick paving). Reaching a
+  milestone teleports every living teammate onto it. Dead teammates stay dead until someone touches their body; they
+  then come back at the milestone.
+- **Teleporters** come in pairs, listed in the level as `"teleports": [[[c, r], [c, r]], ...]`, from the first tile
+  to the second (one way). The tile letter is `T`. You arrive facing the direction you were moving.
+- **The co-op team wipe** costs a continue, as before. With no continues left the team is out, so in co-op the game
+  is over. In a team race a team with every member dead is out at once (continues are for co-op only).
+- **Free for all:** a death sends you to the level's start after the usual 1.5 s freeze. Bodies don't block anyone.
+- **Race win:** the first team (or, in free for all, the first player) to reach the exit of the last level wins.
+  Every level is played by all teams at once on the same map.
+- **Big maps are generated** from a seed by a level generator. The generator checks each map against the owner's
+  limits: route length divided by the ice speed is 3 to 5 minutes, and the route has 30 to 100 turns. Tests enforce
+  both limits. Hand-made levels stay as the first two tutorial levels.
+- **Trolls, goblins and centaurs** need models from the art package: no primitive shapes (owner). Mixamo or
+  Sketchfab downloads need the owner's tokens. Their behaviour ships first, drawn as the nearest existing art (the
+  Menagerie's beasts) until the models arrive:
+  - **Goblin**: small, quick patroller in packs.
+  - **Troll**: slow, big (a wider hit), guards a spot and lunges at whoever comes close.
+  - **Centaur**: charges in a straight line across the ice, then turns.
+
+## Order of work
+
+Boost, then milestones with revives and modes, then teleporters, then the generator with the scrolling camera,
+then ripples, then the new monsters (behaviour first, art when the tokens arrive).
