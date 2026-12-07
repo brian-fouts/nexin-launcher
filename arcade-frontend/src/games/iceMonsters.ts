@@ -5,9 +5,12 @@ import * as THREE from "three";
 import { rideScale } from "../art/iceRipples";
 import { createAnimal, type Animal } from "procedural-animals";
 import { POLAR_BEAR } from "../build/polarCoat";
-import { BEAST_SCALE, SPIN_FROM, beastFor, headingFrom, spinToward, type Placed } from "./iceMonstersLogic";
+import { BEAST_SCALE, ICE_ROSTER, SPIN_FROM, beastFor, characterFor, headingFrom, spinToward, type Placed } from "./iceMonstersLogic";
+import { Horde, modelUrl, type HordeDraw } from "../td/render/horde";
 
-type One = { kind: string; obj: THREE.Object3D | null; animal: Animal | null; last: THREE.Vector3; heading: number; seen: boolean; base?: number };
+type One = { kind: string; obj: THREE.Object3D | null; animal: Animal | null; last: THREE.Vector3; heading: number; seen: boolean; base?: number;
+  /** drawn by a Horde (goblin, troll, centaur): its numeric id there */
+  hordeId?: number };
 
 export class IceMonsters {
   /** Monsters still being built, and built so far (the loading screen waits for every one). */
@@ -18,6 +21,9 @@ export class IceMonsters {
   private ball: THREE.BufferGeometry;
   private snow: THREE.MeshStandardMaterial;
   private dead = false;
+  private hordes = new Map<string, Horde>();
+  private failed = new Set<string>(); // kinds whose model couldn't load: they fall back to a Menagerie beast
+  private nextId = 1;
 
   constructor() {
     // the whole group is scaled up (beasts must read from above); positions are given in its unscaled space
@@ -37,6 +43,8 @@ export class IceMonsters {
   /** Moves every monster to its place (creating new ones, removing gone ones) and animates them. */
   update(list: Placed[], dt: number) {
     for (const o of this.ones.values()) o.seen = false;
+    const draws = new Map<string, HordeDraw[]>();
+    for (const k of this.hordes.keys()) draws.set(k, []);
     for (const w of list) {
       const m = { ...w, x: w.x / BEAST_SCALE, z: w.z / BEAST_SCALE };
       let o = this.ones.get(m.id);
@@ -52,7 +60,11 @@ export class IceMonsters {
       o.last.copy(at);
       if (spinning && o.animal) (o.animal as unknown as { motion: { reset(p: THREE.Vector3, h: number): void } }).motion.reset(at, o.heading);
       const lift = w.lift ?? 0; // riding a ripple: up with the wave (and a touch bigger from straight above)
-      if (o.animal) {
+      if (o.hordeId !== undefined) {
+        // the Horde's heading is measured from +x; ours from +z
+        draws.get(m.kind)?.push({ id: o.hordeId, x: at.x, y: lift / BEAST_SCALE, z: at.z, heading: Math.PI / 2 - o.heading, scale: rideScale(lift),
+          speed: v.length(), frozen: false, tint: null });
+      } else if (o.animal) {
         o.animal.follow(at, v, { heading: o.heading });
         o.animal.object.position.y = lift / BEAST_SCALE;
         o.animal.object.scale.setScalar((o.base ?? 1) * rideScale(lift)); // relative to the species' own size
@@ -66,11 +78,17 @@ export class IceMonsters {
     }
     for (const [id, o] of this.ones) if (!o.seen) this.drop(id);
     for (const o of this.ones.values()) o.animal?.update(dt);
+    for (const [k, h] of this.hordes) h.update(draws.get(k)!, dt);
   }
 
   private make(m: Placed): One {
     const o: One = { kind: m.kind + m.polar, obj: null, animal: null, last: new THREE.Vector3(m.x, 0, m.z), heading: 0, seen: true };
     this.ones.set(m.id, o);
+    if (characterFor(m.kind) && !this.failed.has(m.kind)) {
+      this.horde(m.kind);
+      o.hordeId = this.nextId++;
+      return o;
+    }
     const b = beastFor(m.kind, m.polar);
     if (b === "snowball") {
       const mesh = new THREE.Mesh(this.ball, this.snow);
@@ -89,6 +107,22 @@ export class IceMonsters {
       }).catch(() => { /* the monster stays invisible rather than breaking the board */ });
     }
     return o;
+  }
+
+  /** The Horde for a character kind, loading its model on first use (the loading screen waits for it). */
+  private horde(kind: string): Horde {
+    let h = this.hordes.get(kind);
+    if (h) return h;
+    h = new Horde(kind, 60, ICE_ROSTER);
+    this.hordes.set(kind, h);
+    this.group.add(h.group);
+    this.loading++;
+    h.load(modelUrl(ICE_ROSTER[kind].model)).catch(() => {
+      // no model: this kind becomes its stand-in beast (rebuilt on the next update), never an invisible killer
+      this.failed.add(kind);
+      for (const [id, o] of this.ones) if (o.hordeId !== undefined && o.kind.startsWith(kind)) this.drop(id);
+    }).finally(() => { this.loading--; this.made++; });
+    return h;
   }
 
   private drop(id: string) {

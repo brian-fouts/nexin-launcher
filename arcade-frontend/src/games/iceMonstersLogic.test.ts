@@ -43,3 +43,15 @@ describe("pacing monsters turn round on the spot (owner: at most ~5 frames, not 
     expect(placeMonsters([{ k: "spin", p: [[1, 1]] }])[0].face).toBeUndefined();
   });
 });
+
+import { ICE_ROSTER, characterFor } from "./iceMonstersLogic";
+describe("goblins, trolls and centaurs are real characters (owner: nothing invisible should kill a person)", () => {
+  it("maps each to its art package model, and trolls are the biggest", () => {
+    expect(characterFor("pack")?.model).toBe("goblin");
+    expect(characterFor("guard")?.model).toBe("troll");
+    expect(characterFor("charge")?.model).toBe("centaur");
+    expect(characterFor("patrol")).toBeNull();
+    expect(ICE_ROSTER.guard.height).toBeGreaterThan(ICE_ROSTER.charge.height);
+    expect(ICE_ROSTER.charge.height).toBeGreaterThan(ICE_ROSTER.pack.height);
+  });
+});

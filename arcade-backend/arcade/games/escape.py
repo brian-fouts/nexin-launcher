@@ -710,7 +710,9 @@ class EscapeGame(BaseGame):
                     "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
-                    "c": [r1(e.get("x", 0)), r1(e.get("y", 0))], **({"f": [round(f, 2) for f in e["face"]]} if "face" in e else {})}
+                    "c": [r1(e.get("x", 0)), r1(e.get("y", 0))], **({"f": [round(f, 2) for f in e["face"]]} if "face" in e else {}),
+                    # a troll's lunge: how far, from where (drawn as a dashed ring so the danger is never hidden)
+                    **({"r": r1(e.get("reach", 2.5) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)]} if e["type"] == "guard" else {})}
                    for e in self.enemies],
             "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
             "me": me and {"id": me.pid, "alive": me.alive, "tm": me.team},

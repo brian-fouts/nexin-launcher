@@ -1,6 +1,18 @@
 // The ice games' monsters as real beasts (owner: no placeholder monsters; ice monsters first): which creature each
 // server enemy kind becomes, and where it stands on the 3D board. Pure (tested); iceMonsters.ts builds them.
 import { toMetres } from "./iceBoardLogic";
+import type { RosterEntry } from "../td/render/horde";
+
+/** Goblins, trolls and centaurs are the art package's characters (owner: real monsters; and "nothing invisible should
+ *  kill a person"): heights in metres before the board's BEAST_SCALE. */
+export const ICE_ROSTER: Record<string, RosterEntry> = {
+  pack: { model: "goblin", name: "Goblin", gait: "run", height: 1.25, weapon: { kind: "dagger", metres: 1.3 } },
+  guard: { model: "troll", name: "Troll", gait: "walk", height: 2.1 },
+  charge: { model: "centaur", name: "Centaur", gait: "run", height: 1.8 },
+};
+
+/** The character for a server enemy kind, if it's one of the art package's (else a Menagerie beast, beastFor). */
+export const characterFor = (kind: string): RosterEntry | null => ICE_ROSTER[kind] ?? null;
 
 /** `scale`: size relative to the species' own (trolls are big). */
 export type Beast = { species: "wolf" | "bear" | "rat"; variant: string; polar?: boolean; seed: number; scale?: number };
@@ -15,8 +27,7 @@ export function beastFor(kind: string, polar = false): Beast | "snowball" | null
   if (kind === "patrol") return polar ? POLAR : { species: "wolf", variant: "pale", seed: 1 };
   if (kind === "chase") return POLAR;
   if (kind === "spin") return "snowball";
-  // goblins, trolls and centaurs (owner): their own models need the owner's Sketchfab/Mixamo tokens; until then each is
-  // the Menagerie beast nearest its behaviour (docs/arcade/ice-escape-design.md)
+  // goblins, trolls and centaurs are characters (ICE_ROSTER); these beasts stand in only if their models can't load
   if (kind === "pack") return { species: "rat", variant: "wild", seed: 5, scale: 1.6 }; // goblin pack: small and quick
   if (kind === "guard") return { species: "bear", variant: "grizzly", seed: 6, scale: 1.35 }; // troll: big, lunges
   if (kind === "charge") return { species: "wolf", variant: "black", seed: 7, scale: 1.2 }; // centaur: a long gallop

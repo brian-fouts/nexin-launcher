@@ -834,3 +834,21 @@ def test_chonk_rocks_hide_enemies_and_their_hooks():
     a.alive = False
     assert "b" in ids(g.view("a"))
 
+
+
+def test_every_ice_enemy_is_shown_where_it_is():
+    # owner: "you have an invisible troll ... nothing invisible should kill a person"
+    from arcade.games import ice, polar, sugar
+    for cls, slug_levels in ((ice.Game, levels.ICE), (polar.Game, levels.POLAR), (sugar.Game, levels.SUGAR)):
+        for i, lv in enumerate(slug_levels):
+            g = cls({"start_level": i + 1}, random.Random(1))
+            g.add_player("a", "A")
+            g.begin()
+            for _ in range(5):
+                g.step(1 / g.TICK)
+            en = g.view("a")["en"]
+            assert len(en) == len(g.enemies)
+            for e, row in zip(g.enemies, en):
+                assert row["p"], (lv["name"], e["type"])  # every enemy has a position on screen
+                if e["type"] == "guard":
+                    assert row["r"] > 0 and len(row["h"]) == 2

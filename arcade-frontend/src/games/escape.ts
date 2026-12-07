@@ -331,6 +331,16 @@ export default function escape(c: GameCtx): GameClient {
         if (!led) label(g2, "help!", x, y - 12, 10, "#fff");
       }
       for (const e of g.en) {
+        // owner: "nothing invisible should kill a person": every enemy gets a red danger ring on the 2D layer, whatever
+        // the 3D board shows; a troll also shows how far it lunges
+        for (const [x, y] of e.p) {
+          g2.strokeStyle = "rgba(255,70,70,.75)"; g2.lineWidth = 2;
+          g2.beginPath(); g2.ellipse(x, y + 4, 16, 10, 0, 0, Math.PI * 2); g2.stroke();
+        }
+        if (e.r) {
+          g2.strokeStyle = "rgba(255,70,70,.35)"; g2.setLineDash([6, 6]); g2.lineWidth = 1.5;
+          g2.beginPath(); g2.arc(e.h?.[0] ?? e.c[0], e.h?.[1] ?? e.c[1], e.r, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]);
+        }
         if (land && beastFor(e.k)) {
           if (e.k === "spin") { // the chain the snowballs swing on
             g2.strokeStyle = "rgba(40,50,60,.45)"; g2.lineWidth = 2;
