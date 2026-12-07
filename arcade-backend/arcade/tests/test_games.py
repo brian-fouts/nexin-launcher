@@ -1,4 +1,5 @@
 import dataclasses
+import math
 """Every game: bots (or scripted players) play for a while without errors, views are JSON-safe, inputs are
 validated, and games can end."""
 import json
@@ -511,3 +512,70 @@ def test_escape_rooms_have_no_bots():
     from arcade.games import ice
     g = ice.Game({}, random.Random(1))
     assert g.add_bot() is None
+
+
+def _monster_level(enemies):
+    from arcade.games import ice
+    lvl = {"name": "m", "map": ["############", "#S_________#", "#__________#", "#_________E#", "############"],
+           "enemies": enemies}
+    g = _ice(n=1, level=1)
+    g.PRESET = dataclasses.replace(ice.PRESET, levels=[lvl])
+    g.level_i = 0
+    g._load()
+    a = g.players["a"]
+    a.ready = 0
+    return g, a
+
+
+def test_goblins_trot_in_single_file():
+    g, _ = _monster_level([{"type": "pack", "path": [[2, 2], [9, 2]], "n": 3, "gap": 0.9, "what": "a goblin"}])
+    g._enemy_pos(g.enemies[0])
+    pts = g.enemies[0]["pts"]
+    assert len(pts) == 3
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        assert math.hypot(x1 - x0, y1 - y0) <= 0.9 * escape.T + 1
+
+
+def test_troll_lunges_at_whoever_comes_close_then_goes_back():
+    g, a = _monster_level([{"type": "guard", "c": [6, 2], "reach": 2.5, "size": 1.6, "what": "a troll"}])
+    e = g.enemies[0]
+    a.x, a.y = 1.5 * escape.T, 1.5 * escape.T  # far away
+    for _ in range(10):
+        g._enemy_pos(e)
+    assert e["st"] == "idle" and (e["x"], e["y"]) == (6.5 * escape.T, 2.5 * escape.T)
+    a.x, a.y = 8.5 * escape.T, 2.5 * escape.T  # two tiles away: it lunges
+    g._enemy_pos(e)
+    assert e["st"] == "lunge"
+    for _ in range(60):
+        g._enemy_pos(e)
+    assert e["st"] in ("back", "idle") and e["x"] > 6.5 * escape.T - 1
+    for _ in range(200):
+        g._enemy_pos(e)
+    assert (e["x"], e["y"]) == (6.5 * escape.T, 2.5 * escape.T)  # home again
+    # a troll is big: it hits from further away than a wolf
+    a.x, a.y = e["x"] + escape.R + escape.ENEMY_R + 5, e["y"]
+    e["pts"] = [(e["x"], e["y"])]
+    g._deaths(1 / 30)
+    assert not a.alive
+
+
+def test_centaur_charges_end_to_end_and_rests():
+    g, _ = _monster_level([{"type": "charge", "a": [1, 2], "b": [10, 2], "rest": 1.0, "what": "a centaur"}])
+    e = g.enemies[0]
+    e["ph"] = 0
+    xs = []
+    for i in range(300):
+        g.t = i / 30
+        g._enemy_pos(e)
+        xs.append(e["x"])
+        assert e["y"] == 2.5 * escape.T  # a straight line
+    assert min(xs) == 1.5 * escape.T and max(xs) == 10.5 * escape.T
+    assert xs.count(10.5 * escape.T) >= 25  # it stops at the end before turning
+
+
+def test_generated_levels_have_the_new_monsters():
+    from arcade.games.levels import ICE
+    kinds = {e["type"] for L in ICE for e in L["enemies"]}
+    assert {"pack", "guard", "charge", "patrol"} <= kinds
+    names = {e["what"] for L in ICE for e in L["enemies"]}
+    assert {"a goblin", "a troll", "a centaur"} <= names

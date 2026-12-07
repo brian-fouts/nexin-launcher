@@ -2,7 +2,8 @@
 // server enemy kind becomes, and where it stands on the 3D board. Pure (tested); iceMonsters.ts builds them.
 import { toMetres } from "./iceBoardLogic";
 
-export type Beast = { species: "wolf" | "bear"; variant: string; polar?: boolean; seed: number };
+/** `scale`: size relative to the species' own (trolls are big). */
+export type Beast = { species: "wolf" | "bear" | "rat"; variant: string; polar?: boolean; seed: number; scale?: number };
 
 const POLAR: Beast = { species: "bear", variant: "grizzly", polar: true, seed: 2 };
 
@@ -14,6 +15,11 @@ export function beastFor(kind: string, polar = false): Beast | "snowball" | null
   if (kind === "patrol") return polar ? POLAR : { species: "wolf", variant: "pale", seed: 1 };
   if (kind === "chase") return POLAR;
   if (kind === "spin") return "snowball";
+  // goblins, trolls and centaurs (owner): their own models need the owner's Sketchfab/Mixamo tokens; until then each is
+  // the Menagerie beast nearest its behaviour (docs/arcade/ice-escape-design.md)
+  if (kind === "pack") return { species: "rat", variant: "wild", seed: 5, scale: 1.6 }; // goblin pack: small and quick
+  if (kind === "guard") return { species: "bear", variant: "grizzly", seed: 6, scale: 1.35 }; // troll: big, lunges
+  if (kind === "charge") return { species: "wolf", variant: "black", seed: 7, scale: 1.2 }; // centaur: a long gallop
   return null;
 }
 

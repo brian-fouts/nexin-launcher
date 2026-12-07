@@ -279,23 +279,70 @@ class EscapeGame(BaseGame):
             p.x += math.cos(p.a) * stepd
             p.y += math.sin(p.a) * stepd
 
+    @staticmethod
+    def _along(pts, u):
+        """Where you are `u` units along a ping-pong walk of the path `pts` (tiles), as world units."""
+        segs = [(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
+        lens = [math.hypot(b[0] - a[0], b[1] - a[1]) * T for a, b in segs]
+        total = sum(lens) or 1
+        s = u % (2 * total)
+        s = s if s <= total else 2 * total - s
+        for (a, b), ln in zip(segs, lens):
+            if s <= ln:
+                f = s / ln if ln else 0
+                return (a[0] + (b[0] - a[0]) * f + .5) * T, (a[1] + (b[1] - a[1]) * f + .5) * T
+            s -= ln
+        b = pts[-1]
+        return (b[0] + .5) * T, (b[1] + .5) * T
+
     def _enemy_pos(self, e):
         sp = e.get("speed", 1.0) * self.enemy_mult
-        if e["type"] == "patrol":
+        if e["type"] in ("patrol", "pack"):
             pts = e["path"]
-            # ping-pong along the path, total length based
-            segs = [(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
-            lens = [math.hypot(b[0] - a[0], b[1] - a[1]) * T for a, b in segs]
-            total = sum(lens) or 1
-            s = (self.t * 70 * sp + e["ph"] * total * 2) % (2 * total)
-            s = s if s <= total else 2 * total - s
-            for (a, b), ln in zip(segs, lens):
-                if s <= ln:
-                    f = s / ln if ln else 0
-                    e["x"] = (a[0] + (b[0] - a[0]) * f + .5) * T
-                    e["y"] = (a[1] + (b[1] - a[1]) * f + .5) * T
-                    break
-                s -= ln
+            total = sum(math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) * T for i in range(len(pts) - 1)) or 1
+            u = self.t * 70 * sp + e["ph"] * total * 2
+            e["x"], e["y"] = self._along(pts, u)
+            # goblins (pack): a few of them in single file behind the leader, `gap` tiles apart
+            n = e.get("n", 3) if e["type"] == "pack" else 1
+            e["pts"] = [self._along(pts, u - k * e.get("gap", 0.9) * T) for k in range(n)]
+        elif e["type"] == "guard":
+            # a troll guards its spot and lunges at whoever comes within `reach` tiles, then lumbers back
+            hx, hy = (e["c"][0] + .5) * T, (e["c"][1] + .5) * T
+            if "x" not in e:
+                e.update(x=hx, y=hy, st="idle", tt=0.0)
+            dt = 1 / self.TICK
+            e["tt"] = max(0.0, e["tt"] - dt)
+            reach = e.get("reach", 2.5) * T
+            if e["st"] == "idle" and e["tt"] <= 0:
+                near = [p for p in self.players.values() if p.alive and dist(p.x, p.y, hx, hy) < reach]
+                if near:
+                    tgt = min(near, key=lambda p: dist(p.x, p.y, hx, hy))
+                    e.update(st="lunge", tx=tgt.x, ty=tgt.y, tt=0.7)
+            if e["st"] == "lunge":
+                d = dist(e["tx"], e["ty"], e["x"], e["y"])
+                stepd = 260 * sp * dt
+                if d <= stepd or e["tt"] <= 0:
+                    e.update(st="back")
+                else:
+                    e["x"] += (e["tx"] - e["x"]) / d * stepd
+                    e["y"] += (e["ty"] - e["y"]) / d * stepd
+            elif e["st"] == "back":
+                d = dist(hx, hy, e["x"], e["y"])
+                stepd = 60 * sp * dt
+                if d <= stepd:
+                    e.update(x=hx, y=hy, st="idle", tt=1.2)
+                else:
+                    e["x"] += (hx - e["x"]) / d * stepd
+                    e["y"] += (hy - e["y"]) / d * stepd
+            e["pts"] = [(e["x"], e["y"])]
+        elif e["type"] == "charge":
+            # a centaur gallops in a straight line from a to b, stops and turns, and charges back
+            (ac, ar), (bc, br) = e["a"], e["b"]
+            ln = math.hypot(bc - ac, br - ar) * T or 1
+            run, rest = ln / (200 * sp), e.get("rest", 1.0)
+            k = (self.t + e["ph"] * 2 * (run + rest)) % (2 * (run + rest))
+            f = min(1.0, k / run) if k < run + rest else 1 - min(1.0, (k - run - rest) / run)
+            e["x"], e["y"] = (ac + (bc - ac) * f + .5) * T, (ar + (br - ar) * f + .5) * T
             e["pts"] = [(e["x"], e["y"])]
         elif e["type"] == "spin":
             cx, cy = (e["c"][0] + .5) * T, (e["c"][1] + .5) * T
@@ -336,7 +383,7 @@ class EscapeGame(BaseGame):
                 p.over = 0.0
             for e in self.enemies:
                 for ex, ey in e.get("pts", []):
-                    if dist(p.x, p.y, ex, ey) < R + ENEMY_R:
+                    if dist(p.x, p.y, ex, ey) < R + ENEMY_R * e.get("size", 1.0):  # trolls are wider
                         why = e.get("what", "monster")
             if self.PRESET.sugar and p.sugar >= 100:
                 why = "sugar crash"

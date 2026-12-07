@@ -69,6 +69,9 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
 - Done: ripples (level `"ripples": [{x, z (tiles), amp (m), freq (Hz), reach (tiles)}]`, up to 4; generated maps get
   1-4 by difficulty). The ice shader tilts its normal and wobbles the picture (iceRipples.ts); players and monsters
   bob with the wave height under them (bigger on a crest). Steering is untouched.
+- Done (behaviour): goblins (`pack`: n in single file along a side lane), trolls (`guard`: lunge within `reach` tiles,
+  1.6x hit size, then lumber back; on walking paths), centaurs (`charge`: gallop a long straight, rest, turn). Drawn
+  for now as a brown rat (x1.6), a grizzly (x1.35) and a black wolf (x1.2); real models wait for the owner's tokens.
 - Milestones vs brick walking paths: a milestone has a carved stone post on its brick pad; a brick path has none.
 
 ## Order of work

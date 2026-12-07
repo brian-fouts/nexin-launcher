@@ -74,7 +74,8 @@ export class IceMonsters {
         position: o.last.clone(), heading: 0, castShadow: true }).then((a) => {
         if (this.dead || this.ones.get(m.id) !== o) { a.dispose(); return; }
         o.animal = a;
-        o.base = a.object.scale.x;
+        o.base = a.object.scale.x * (b.scale ?? 1);
+        a.object.scale.setScalar(o.base);
         this.group.add(a.object);
       }).catch(() => { /* the monster stays invisible rather than breaking the board */ });
     }

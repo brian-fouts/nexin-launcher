@@ -13,7 +13,7 @@ const TEAM_LABELS = ["Red team", "Blue team", "Green team", "Gold team"];
 interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; black: string; bg: string; enemy: Record<string, string> }
 const THEMES: Record<string, Theme> = {
   ice: { bg: "#0b1220", deadly: "#e9f1f7", deadly2: "#d4e2ec", ground: "#7c8a99", ice: "#9fd3f2", mirror: "#b9a3e8", fast: "#5fb3f0", black: "#1d2c38",
-    enemy: { patrol: "🐺", spin: "⚪", chase: "🐻‍❄️" } },
+    enemy: { patrol: "🐺", spin: "⚪", chase: "🐻‍❄️", pack: "👺", guard: "🧌", charge: "🐎" } },
   polar: { bg: "#06121c", deadly: "#123a5a", deadly2: "#0f3150", ground: "#e8eef2", ice: "#a8e0f0", mirror: "#c1b2ee", fast: "#69c2ef", black: "#1d2c38",
     enemy: { patrol: "🐻‍❄️", spin: "⚪", chase: "🐻‍❄️" } },
   sugar: { bg: "#1a0b1e", deadly: "#2a1033", deadly2: "#33133e", ground: "#ffd6e7", ice: "#b5f0e3", mirror: "#d9c2ff", fast: "#8ee0f5", black: "#3a2a44",

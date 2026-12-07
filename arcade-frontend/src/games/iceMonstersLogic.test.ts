@@ -7,6 +7,10 @@ describe("ice monsters", () => {
     expect(beastFor("chase")).toMatchObject({ species: "bear", polar: true });
     expect(beastFor("spin")).toBe("snowball");
     expect(beastFor("other")).toBeNull();
+    expect(beastFor("pack")).toMatchObject({ species: "rat" }); // goblins
+    expect(beastFor("guard")).toMatchObject({ species: "bear", variant: "grizzly" }); // trolls
+    expect((beastFor("guard") as { scale: number }).scale).toBeGreaterThan(1);
+    expect(beastFor("charge")).toMatchObject({ species: "wolf", variant: "black" }); // centaurs
     expect(beastFor("patrol", true)).toMatchObject({ species: "bear", polar: true }); // Polar Pickup: polar bears
   });
   it("places every monster in metres with stable ids", () => {

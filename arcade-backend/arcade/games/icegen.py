@@ -72,6 +72,29 @@ def _pick_surfaces(segs, rng, hard):
     return out
 
 
+def _monsters(cs, d, k, rng, hard):
+    """Monsters for one straight segment `cs` heading `d` on surface `k` (owner: wolves, goblins, trolls, centaurs)."""
+    roll = rng.random()
+    if roll > 0.25 + 0.35 * hard or len(cs) < 3:
+        return []
+    side = (0, 1) if d[0] else (1, 0)  # across the corridor
+    mid = _centre(cs[len(cs) // 2])
+    speed = lambda base: round(base * (0.85 + 0.3 * rng.random() + 0.3 * hard), 2)
+    if k in WALKS:  # a troll guards the walking path; it lunges when you come close
+        return [{"type": "guard", "c": list(mid), "reach": 2.5, "size": 1.6, "speed": speed(1.0), "what": "a troll"}]
+    if len(cs) >= 6 and k in ".fu" and rng.random() < 0.5:  # a centaur gallops up and down the middle of a long straight
+        a, b = _centre(cs[1]), _centre(cs[-2])
+        return [{"type": "charge", "a": list(a), "b": list(b), "rest": 1.0, "speed": speed(1.0), "what": "a centaur"}]
+    if len(cs) >= 4 and rng.random() < 0.5:  # a goblin pack trots in single file along one side lane
+        lane = rng.choice([-1, 1])
+        a, b = _centre(cs[1]), _centre(cs[-2])
+        path = [[a[0] + side[0] * lane, a[1] + side[1] * lane], [b[0] + side[0] * lane, b[1] + side[1] * lane]]
+        return [{"type": "pack", "path": path, "n": 3, "gap": 0.9, "speed": speed(1.4), "what": "a goblin"}]
+    cx, cy = mid  # an arctic wolf patrols across the corridor
+    path = [[cx - side[0], cy - side[1]], [cx + side[0], cy + side[1]]]
+    return [{"type": "patrol", "path": path, "speed": speed(1.0), "what": "an arctic wolf"}]
+
+
 def _carve(grid, cell, ch):
     x0, y0 = 1 + cell[0] * CS, 1 + cell[1] * CS
     for y in range(y0, y0 + CS - 1):
@@ -117,12 +140,7 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270):
                 corner = i == len(cs) - 1
                 ch = "." if corner and k in "fu" else k
                 sec.append((c, ch))
-            if len(cs) >= 4 and k in ".fm" and rng.random() < 0.2 + 0.25 * hard:  # a wolf patrols across the corridor
-                mid = cs[len(cs) // 2]
-                cx, cy = _centre(mid)
-                path = [[cx, cy - 1], [cx, cy + 1]] if d[0] else [[cx - 1, cy], [cx + 1, cy]]
-                enemies.append({"type": "patrol", "path": path, "speed": round(0.8 + 0.5 * rng.random() + 0.3 * hard, 2),
-                                "what": "an arctic wolf"})
+            enemies.extend(_monsters(cs, d, k, rng, hard))
         sec[-1] = (sec[-1][0], "_")  # the section ends on a pad (a teleporter, or the exit)
         route.append(sec)
         if s + 1 < sections:  # the next section starts far away, on a fresh pad
@@ -162,7 +180,7 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270):
         mx, my = _centre(c)
         grid[my][mx] = "M"
     # ripples (owner: waves from an epicenter, on the ice only; harder to read, same steering): more on harder maps
-    ice_cells = [c for sec in route for c, ch in sec if ch in ICE_KINDS]
+    ice_cells = [c for sec in route for c, _ in sec if grid[_centre(c)[1]][_centre(c)[0]] in ICE_KINDS]
     ripples = []
     for _ in range(min(4, 1 + round(hard * 3)) if ice_cells else 0):
         c = rng.choice(ice_cells)
@@ -178,8 +196,13 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270):
     teleports = [[[a[0] - c0, a[1] - r0], [b[0] - c0, b[1] - r0]] for a, b in teleports]
     for rp in ripples:
         rp["x"], rp["z"] = rp["x"] - c0, rp["z"] - r0
-    for e in enemies:
-        e["path"] = [[x - c0, y - r0] for x, y in e["path"]]
+    for e in enemies:  # every tile position an enemy has, moved with the crop
+        for key in ("path",):
+            if key in e:
+                e[key] = [[x - c0, y - r0] for x, y in e[key]]
+        for key in ("c", "a", "b"):
+            if key in e:
+                e[key] = [e[key][0] - c0, e[key][1] - r0]
     level = {"name": name, "hint": hint, "death": "faceplanted in the snow", "map": ["".join(r) for r in grid],
              "enemies": enemies, "teleports": teleports, "ripples": ripples, "seed": seed}
     return level, {"time": round(t, 1), "turns": turns, "cells": sum(len(s) for s in route)}
