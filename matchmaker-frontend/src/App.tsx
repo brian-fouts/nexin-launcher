@@ -18,12 +18,14 @@ const Menagerie = lazy(() => import('./pages/Menagerie'))
 const Credits = lazy(() => import('./pages/Credits'))
 const Crowd = lazy(() => import('./pages/Crowd'))
 const Terrain = lazy(() => import('./pages/Terrain'))
+const Stronghold = lazy(() => import('./pages/Stronghold'))
 const Effects = lazy(() => import('./pages/Effects'))
 
 const navItems: { id: string; path: string; label: string; icon: string }[] = [
   { id: 'launcher', path: '/', label: 'Games', icon: '⬡' },
   { id: 'health', path: '/health', label: 'API Health', icon: '◎' },
   { id: 'menagerie', path: '/menagerie', label: 'Menagerie', icon: '❦' },
+  { id: 'stronghold', path: '/stronghold', label: 'Stronghold', icon: '♜' },
   { id: 'terrain', path: '/terrain', label: 'Terrain', icon: '⛰' },
   { id: 'effects', path: '/effects', label: 'Effects', icon: '✺' },
   { id: 'credits', path: '/credits', label: 'Credits', icon: '✦' },
@@ -333,6 +335,7 @@ function App() {
             <Route path="/crowd" element={<Suspense fallback={<p>Loading…</p>}><Crowd /></Suspense>} />
             <Route path="/effects" element={<Suspense fallback={<p>Loading…</p>}><Effects /></Suspense>} />
             <Route path="/terrain" element={<Suspense fallback={<p>Loading…</p>}><Terrain /></Suspense>} />
+            <Route path="/stronghold" element={<Suspense fallback={<p>Loading…</p>}><Stronghold /></Suspense>} />
             <Route path="/menagerie" element={<Suspense fallback={<p>Loading…</p>}><Menagerie /></Suspense>} />
             <Route path="/lfg" element={<LFGGroups />} />
             <Route path="/lfg/new" element={<CreateLFG />} />

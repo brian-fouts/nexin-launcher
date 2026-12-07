@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The ice landscape (iceLand.ts with terrainLogic.ts + terrainPines.ts) and its CC0 textures are built for the
 # matchmaker's Terrain page and copied into arcade-frontend for the ice games (each Docker build sees only its own
-# folder): the copies must stay identical. Edit the matchmaker originals, then copy.
+# folder): the copies must stay identical. Edit the matchmaker originals, then copy. Tower Defense's buildings go
+# the other way: tower-defense-frontend is the original, matchmaker-frontend/src/stronghold/td the copy.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 fails=0
@@ -11,4 +12,11 @@ for f in iceLand.ts terrainLogic.ts terrainPines.ts; do
 done
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/ice" "$ROOT/arcade-frontend/public/art-textures/ice" > /dev/null
 check "arcade-frontend ice textures match" 0 $?
+# Tower Defense's towers and castle, shown on the matchmaker's Stronghold page (copies under src/stronghold/td)
+for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/castle.ts render/flame.ts render/models.ts \
+         render/particles.ts render/rat.ts render/themes.ts render/tiers.ts; do
+  cmp -s "$ROOT/tower-defense-frontend/src/$f" "$ROOT/matchmaker-frontend/src/stronghold/td/$f"; check "matchmaker-frontend/src/stronghold/td/$f is the shared copy" 0 $?
+done
+diff -rq "$ROOT/tower-defense-frontend/public/models" "$ROOT/matchmaker-frontend/public/models" > /dev/null
+check "matchmaker-frontend models (Kenney castle, trees) match Tower Defense's" 0 $?
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
