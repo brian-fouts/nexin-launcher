@@ -1,7 +1,7 @@
 import { play } from "../audio";
 import { blendById, color, fit, Snapshots, type Fit } from "../util";
 import { arenaInput } from "./input";
-import { drawFog } from "./chonkFog";
+import { FOG, drawFog, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
@@ -81,15 +81,13 @@ export default function chonk(c: GameCtx): GameClient {
         g2.fillStyle = "#6c757d"; g2.fillRect(x, y, ww, hh);
         g2.fillStyle = "#868e96"; g2.fillRect(x + 4, y + 4, ww - 8, 8);
       }
-      const meNow: any = g.me?.alive ? blendById(a.chonks, b.chonks, t, (e: any) => e.id).find((e: any) => e.id === g.me.id) : null;
-      if (meNow) { // fog of war: what the rocks hide from my character (the server doesn't send who's in there)
-        g2.save(); g2.beginPath(); g2.rect(0, 0, g.w, g.h); g2.clip(); // inside the arena only
-        drawFog(g2, [meNow.x, meNow.y], g.rocks);
+      if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
+        const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
+        g2.save(); g2.beginPath(); g2.rect(x0, 0, x1 - x0, g.h); g2.clip();
+        const meNow: any = g.me.alive ? blendById(a.chonks, b.chonks, t, (e: any) => e.id).find((e: any) => e.id === g.me.id) : null;
+        if (meNow) { g2.filter = `blur(${Math.max(4, 14 * f.s)}px)`; drawFog(g2, [meNow.x, meNow.y], g.rocks, FOG); }
+        else { g2.fillStyle = FOG; g2.fillRect(x0, 0, x1 - x0, g.h); } // dead: no sight of their bank at all
         g2.restore();
-        for (const [x, y, ww, hh] of g.rocks) { // the rocks themselves stay lit
-          g2.fillStyle = "#6c757d"; g2.fillRect(x, y, ww, hh);
-          g2.fillStyle = "#868e96"; g2.fillRect(x + 4, y + 4, ww - 8, 8);
-        }
       }
       if (g.snack) {
         const [ic, col] = SNACK[g.snack.k] || ["?", "#fff"];

@@ -399,16 +399,22 @@ class Game(BaseGame):
     # ---------------------------------------------------------------- view
     def view(self, pid):
         me = self.chonks.get(pid)
-        # fog of war: a living player sees teammates always, enemies (and their hooks) only in sight past the rocks;
-        # watchers and the dead (waiting to respawn) see everything
-        fog = me is not None and me.alive
+        # fog of war (owner): your own bank is always in full view, and so are your teammates; on the enemy's bank you see
+        # only what your character has a line of sight to past the rocks, and nothing at all while you're dead.
+        # Watchers see everything.
+        fog = me is not None
+
+        def visible(x, y, r=0.0):
+            if not fog or bank_of(x) == me.team:
+                return True
+            return me.alive and in_sight(me.x, me.y, x, y, r)
 
         def seen(c):
-            return not fog or c.team == me.team or in_sight(me.x, me.y, c.x, c.y, c.r)
+            return not fog or c.team == me.team or visible(c.x, c.y, c.r)
 
         def hook_seen(h):
             o = self.chonks.get(h["o"])
-            return not fog or o is None or o.team == me.team or in_sight(me.x, me.y, h["x"], h["y"])
+            return not fog or o is None or o.team == me.team or visible(h["x"], h["y"])
         out = {
             "w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "score": self.score, "limit": self.limit,
             "chonks": [{"id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { area, inQuad, shadowQuads, type Rect } from "./chonkFog";
+import { FOG, area, enemyBank, inQuad, shadowQuads, type Rect } from "./chonkFog";
 
 describe("Chonk Sticks fog of war (owner: no line of sight, no seeing them)", () => {
   const rock: Rect = [560, 300, 60, 120];
@@ -23,5 +23,11 @@ describe("Chonk Sticks fog of war (owner: no line of sight, no seeing them)", ()
     for (const eye of [[460, 360], [800, 100], [590, 600]] as [number, number][]) {
       for (const q of shadowQuads(eye, [rock])) expect(area(q)).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it("lies only on the enemy's bank, and is a slight shadow", () => {
+    expect(enemyBank(0, [740, 860], 1600)).toEqual([860, 1600]);
+    expect(enemyBank(1, [740, 860], 1600)).toEqual([0, 740]);
+    expect(Number(FOG.split(",")[3].replace(")", ""))).toBeLessThanOrEqual(0.25);
   });
 });

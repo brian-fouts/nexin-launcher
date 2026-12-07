@@ -48,6 +48,14 @@ export function inQuad(pt: Pt, quad: Pt[]): boolean {
   return true;
 }
 
+/** The fog's colour: a very slight shadow (owner: not dark dramatic shapes). */
+export const FOG = "rgba(10,16,22,.22)";
+
+/** The x range of the enemy's bank for a player of `team` (0 = left bank): the fog only ever lies there. */
+export function enemyBank(team: number, river: [number, number], w: number): [number, number] {
+  return team === 0 ? [river[1], w] : [0, river[0]];
+}
+
 /** Fill every shadow in one path (so overlaps don't get darker). */
 export function drawFog(g2: CanvasRenderingContext2D, eye: Pt, rocks: Rect[], style = "rgba(6,10,14,.62)") {
   g2.beginPath();

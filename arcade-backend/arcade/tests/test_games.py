@@ -763,24 +763,33 @@ def test_chonk_a_hooked_enemy_lands_on_the_bank_not_in_the_river():
 
 
 def test_chonk_rocks_hide_enemies_and_their_hooks():
-    """Owner: obstacles make a fog of war: no line of sight, no seeing them."""
+    """Owner: obstacles make a fog of war: no line of sight, no seeing them; your own bank is always in full view, and
+    the dead keep the fog (they see none of the enemy's bank)."""
     g = chonk.Game({}, random.Random(2))
     g.add_player("a", "A"); g.add_player("b", "B"); g.add_player("c", "C")
     g.begin()
     a, b, c = g.chonks["a"], g.chonks["b"], g.chonks["c"]
-    assert a.team != b.team and a.team == c.team
-    rx, ry, rw, rh = chonk.ROCKS[3]  # (560, 300, 60, 120): a tall rock
-    a.x, a.y = rx - 100, ry + rh / 2
-    b.x, b.y = rx + rw + 30, ry + rh / 2  # straight behind the rock from a
-    c.x, c.y = rx + rw + 30, ry + rh / 2 + 5  # a teammate there too
+    a.team, b.team, c.team = 0, 1, 0
+    rx, ry, rw, rh = chonk.ROCKS[7]  # (980, 480, 60, 120): a tall rock on the right (enemy) bank
+    mid = ry + rh / 2
+    a.x, a.y = 700, mid  # a on its own (left) bank, looking across the river at the rock
+    b.x, b.y = rx + rw + 40, mid  # straight behind it
+    c.x, c.y = rx + rw + 40, mid + 5  # a's teammate, stuck there too
     ids = lambda v: {ch["id"] for ch in v["chonks"]}
     assert "b" not in ids(g.view("a")) and "c" in ids(g.view("a"))  # teammates always seen
-    assert "a" not in ids(g.view("b"))  # works both ways
     assert {"a", "b", "c"} <= ids(g.view("watcher"))  # watchers see all
     g.hooks.append({"id": 99, "o": "b", "x": b.x, "y": b.y, "r": 13})
     assert not [h for h in g.view("a")["hooks"] if h["o"] == "b"]
     b.y = ry - 80  # out from behind the rock
     assert "b" in ids(g.view("a"))
-    a.alive = False  # the dead see everything
-    b.y = ry + rh / 2
+    a.alive = False  # dead: the fog stays, and covers the whole enemy bank
+    assert "b" not in ids(g.view("a"))
+    a.alive = True
+    # b hooked over onto a's bank, behind a rock there: a's own bank is always in full view
+    lx, ly, lw, lh = chonk.ROCKS[3]  # (560, 300, 60, 120), left bank
+    a.x, a.y = lx - 100, ly + lh / 2
+    b.x, b.y = lx + lw + 30, ly + lh / 2
+    assert chonk.bank_of(b.x) == 0 and "b" in ids(g.view("a"))
+    a.alive = False
     assert "b" in ids(g.view("a"))
+
