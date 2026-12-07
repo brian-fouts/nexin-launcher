@@ -4,6 +4,8 @@ limited rate. Off the path (#) is death. Each game is a Preset: how you revive, 
 there is to collect.
 
 Tiles: # deadly  . ice  m mirror ice (steering reversed)  f fast ice  u black ice (no steering, even with skates)
+       T teleporter (one way; the level's "teleports" list pairs it with where it sends you)  M milestone
+       b g j walking paths (bricks, grass, festive snowy path): ground, no sliding
        _ ground  S start  C checkpoint  E exit
        B boots (Polar: steer on ice)  K ice skates (Ice: steer on the preset's `skates` ice; kept for the whole game)
        p penguin to rescue (Polar)  o candy (Sugar)  * golden candy (+1 continue)
@@ -21,7 +23,7 @@ READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key c
 DEADLY = set("#")
 ICE = set(".mfu")
 UNSTEERABLE = set("u")
-GROUND = "_SCEMBKpo*"  # tiles you can stand on still (spawns spread over these)
+GROUND = "_SCEMTBKpo*bgj"  # tiles you can stand on still (spawns spread over these)
 FFA_RESPAWN = 1.0  # free for all: seconds after a death until you start over at the beginning
 TEAM_NAMES = ["Red team", "Blue team", "Green team", "Gold team"]
 BOOST_SPEED, BOOST_TIME, BOOST_EVERY = 1.8, 2.0, 10.0  # owner: every 10 s, 2 s long, ice only, no steering  # owner: ice you can't steer on, even with skates
@@ -57,6 +59,7 @@ class Player:
         self.boosted = 0.0  # seconds of boost left
         self.boost_cd = 0.0  # seconds until the next boost
         self.team = 0
+        self.tele_cd = 0.0  # just teleported: don't bounce straight back
         self.respawn_in = 0.0  # free for all: counts down to starting over
         self.skates = False  # owner: once picked up, owned forever (dying and new levels keep them)
         self.sugar = 0.0
@@ -96,6 +99,7 @@ class EscapeGame(BaseGame):
 
     # ---------------------------------------------------------------- levels
     def _load(self):
+        self.static_version = getattr(self, "static_version", 0) + 1
         L = self.PRESET.levels[self.level_i]
         self.L = L
         width = max(len(row) for row in L["map"])
@@ -104,6 +108,8 @@ class EscapeGame(BaseGame):
         self.starts = [(c, r) for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch == "S"]
         self.checkpoint = None  # (col, row) of the last reached checkpoint
         self.milestone: dict = {}  # team -> (col, row) of its milestone (its respawn point)
+        # teleporters: from (col, row) -> to (col, row); a T tile without a pair does nothing
+        self.teleports = {tuple(a): tuple(b) for a, b in L.get("teleports", [])}
         self.out: set = set()  # race: teams with every member down (out of this level)
         self.items = {(c, r): ch for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch in "BKpo*"}
         self.penguins = [{"home": (c, r), "x": (c + .5) * T, "y": (r + .5) * T, "lead": None, "saved": False}
@@ -197,6 +203,7 @@ class EscapeGame(BaseGame):
             self._enemy_pos(e)
         for p in self.players.values():
             p.boost_cd = max(0.0, p.boost_cd - dt)
+            p.tele_cd = max(0.0, p.tele_cd - dt)
             if self.ffa and not p.alive:  # free for all: no revives, you start over at the beginning
                 p.respawn_in -= dt
                 if p.respawn_in <= 0:
@@ -206,6 +213,7 @@ class EscapeGame(BaseGame):
                 p.ready = max(0.0, p.ready - dt)
             elif p.alive:
                 self._move(p, dt)
+        self._teleports()
         self._pickups()
         self._revives()
         self._deaths(dt)
@@ -409,6 +417,21 @@ class EscapeGame(BaseGame):
                             p.boots = q.boots or p.boots
                             self.emit("revive", x=r1(p.x), y=r1(p.y), who=p.name, by=q.name)
 
+    def _teleports(self):
+        """Step on a teleporter (T) and you come out at its pair, still heading the same way (not a milestone)."""
+        for p in self.players.values():
+            if not p.alive or p.tele_cd > 0:
+                continue
+            key = (int(p.x // T), int(p.y // T))
+            to = self.teleports.get(key)
+            if to is None:
+                continue
+            fx, fy = p.x, p.y
+            p.x, p.y = (to[0] + .5) * T, (to[1] + .5) * T
+            p.tx = p.ty = None
+            p.tele_cd = 0.6
+            self.emit("teleport", who=p.name, fx=r1(fx), fy=r1(fy), x=r1(p.x), y=r1(p.y))
+
     def _milestones(self):
         """Reaching a milestone (M) makes it your team's respawn point and brings your living teammates onto it."""
         for q in self.players.values():
@@ -515,8 +538,13 @@ class EscapeGame(BaseGame):
 
     # ---------------------------------------------------------------- view
     def static_level(self):
-        return {"i": self.level_i, "name": self.L["name"], "hint": self.L.get("hint", ""),
-                "map": ["".join(r) for r in self.grid], "t": T}
+        """The level as it changes per send (small); the map itself goes in static() once per level."""
+        return {"i": self.level_i, "v": self.static_version, "name": self.L["name"], "hint": self.L.get("hint", ""),
+                "t": T, "tp": [[list(a), list(b)] for a, b in self.teleports.items()]}
+
+    def static(self):
+        """Sent once per level to each socket (the room resends when static_version changes): the map."""
+        return {"v": self.static_version, "map": ["".join(r) for r in self.grid]}
 
     def view(self, pid):
         me = self.players.get(pid)

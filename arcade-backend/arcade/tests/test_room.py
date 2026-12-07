@@ -131,3 +131,18 @@ async def test_static_data_sent_once_per_connection():
     await r.broadcast()
     statics = [m for m in a.sent if m.get("static")]
     assert len(statics) == 1 and "buildings" in statics[0]["static"]
+
+
+@pytest.mark.asyncio
+async def test_static_data_resent_when_the_game_changes_it():
+    r = make("ice-shenanigans", {})
+    a = Sock()
+    await r.connect(a, seat("a"))
+    await r.command(a, {"type": "start"})
+    await r.broadcast()
+    await r.broadcast()
+    assert len([m for m in a.sent if m.get("static")]) == 1  # the map, once
+    r.game._level_done(next(iter(r.game.players.values())))  # a new level: a new map
+    await r.broadcast()
+    statics = [m for m in a.sent if m.get("static")]
+    assert len(statics) == 2 and statics[-1]["static"]["v"] == r.game.static_version

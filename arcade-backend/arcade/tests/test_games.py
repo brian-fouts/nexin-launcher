@@ -1,3 +1,4 @@
+import dataclasses
 """Every game: bots (or scripted players) play for a while without errors, views are JSON-safe, inputs are
 validated, and games can end."""
 import json
@@ -199,13 +200,13 @@ def test_levels_are_well_formed(pack):
         m = L["map"]
         assert sum(row.count("S") for row in m) == 1, L["name"]
         assert sum(row.count("E") for row in m) == 1, L["name"]
-        assert set("".join(m)) <= set("#.mfu_SCEMBKpo*"), L["name"]
+        assert set("".join(m)) <= set("#.mfu_SCEMTBKpo*bgj"), L["name"]
         start = next((c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch == "S")
         seen, q = {start}, collections.deque([start])
+        tp = {tuple(a): tuple(b) for a, b in L.get("teleports", [])}
         while q:
             c, r = q.popleft()
-            for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                n = (c + dc, r + dr)
+            for n in [(c + 1, r), (c - 1, r), (c, r + 1), (c, r - 1)] + ([tp[(c, r)]] if (c, r) in tp else []):
                 if 0 <= n[1] < len(m) and 0 <= n[0] < len(m[n[1]]) and m[n[1]][n[0]] != "#" and n not in seen:
                     seen.add(n)
                     q.append(n)
@@ -309,7 +310,7 @@ def test_ice_skates_steer_fast_ice_and_are_kept_forever():
     g.level_i = first_fast
     g._load()
     fc, fr = next((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "f")
-    a.x, a.y, a.on_ice, a.a, a.ready = (fc + 5.5) * escape.T, (fr + .5) * escape.T, True, 0.0, 0.0
+    a.x, a.y, a.on_ice, a.a, a.ready = (fc + .5) * escape.T, (fr + .5) * escape.T, True, 0.0, 0.0
     g.command("a", {"kx": 0, "ky": 1})
     g._move(a, 1 / 30)
     assert a.a == 0.0  # fast ice, no skates: you slide straight
@@ -317,14 +318,14 @@ def test_ice_skates_steer_fast_ice_and_are_kept_forever():
     a.x, a.y = (kc + .5) * escape.T, (kr + .5) * escape.T
     g._pickups()
     assert a.skates and g.items.get((kc, kr)) == "K"  # picked up; still there for teammates
-    a.x, a.y, a.on_ice, a.a = (fc + 5.5) * escape.T, (fr + .5) * escape.T, True, 0.0
+    a.x, a.y, a.on_ice, a.a = (fc + .5) * escape.T, (fr + .5) * escape.T, True, 0.0
     g._move(a, 1 / 30)
     assert a.a > 0  # now you can steer
     # black ice: no steering, even with skates
     uc, ur = next((c, r) for L in [ice.PRESET.levels[3]] for r, row in enumerate(L["map"]) for c, ch in enumerate(row) if ch == "u")
     g.level_i = 3
     g._load()
-    a.x, a.y, a.on_ice, a.a, a.ready = (uc + 3.5) * escape.T, (ur + .5) * escape.T, True, 0.0, 0.0
+    a.x, a.y, a.on_ice, a.a, a.ready = (uc + .5) * escape.T, (ur + .5) * escape.T, True, 0.0, 0.0
     g._move(a, 1 / 30)
     assert a.a == 0.0
     g._die(a, "test")
@@ -436,6 +437,32 @@ def test_race_winner_after_the_last_level():
     _put(g, a, "E")
     g.step(1 / 30)
     assert g.result and "Red team won the race (1 of 1 levels)" in g.result
+
+
+def test_teleporter_sends_you_to_its_pair_heading_the_same_way():
+    from arcade.games import ice
+    lvl = {"name": "tp", "map": ["#########", "#S_T#___#", "#___#_E_#", "#########"], "teleports": [[[3, 1], [5, 1]]],
+           "enemies": []}
+    g = _ice(n=1, level=1)
+    g.PRESET = dataclasses.replace(ice.PRESET, levels=[lvl])
+    g.level_i = 0
+    g._load()
+    a = g.players["a"]
+    a.ready, a.a = 0, 0.3
+    _put(g, a, "T")
+    g.step(1 / 30)
+    assert (int(a.x // escape.T), int(a.y // escape.T)) == (5, 1) and a.a == 0.3
+    assert g.view("a")["lvl"]["tp"] == [[[3, 1], [5, 1]]]
+    assert not g.milestone  # a teleporter is not a milestone
+
+
+def test_escape_map_is_sent_once_per_level():
+    g = _ice(n=1, level=1)
+    v = g.static_version
+    assert "map" not in g.view("a")["lvl"] and g.view("a")["lvl"]["v"] == v
+    assert g.static()["v"] == v and len(g.static()["map"]) == g.rows
+    g._level_done(g.players["a"])
+    assert g.static_version == v + 1 and g.view("a")["lvl"]["v"] == v + 1
 
 
 def test_polar_penguin_follows_and_scores():

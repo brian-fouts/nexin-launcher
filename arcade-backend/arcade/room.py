@@ -50,7 +50,9 @@ class Room:
         self.dirty = True
         self.empty_since = clock()
         self.ended_at = None
-        self.static_sent: set = set()  # consumers that already got the game's static data (map, catalog)
+        # consumer -> version of the game's static data (map, catalog) it already has; a game that changes it (a new
+        # level) bumps `static_version` and everyone gets it again
+        self.static_sent: dict = {}
         self._task = None
         self._background: set = set()
 
@@ -100,7 +102,7 @@ class Room:
 
     async def disconnect(self, consumer):
         seat = self.sockets.pop(consumer, None)
-        self.static_sent.discard(consumer)
+        self.static_sent.pop(consumer, None)
         if not seat:
             return
         if seat.role == "player":
@@ -225,9 +227,10 @@ class Room:
             pid = seat.identity_id if seat.role == "player" and seat.identity_id in self.game.names else None
             msg["g"] = self.game.view(pid)
             msg["fx"] = fx or []
-            if consumer not in self.static_sent and hasattr(self.game, "static"):
+            ver = getattr(self.game, "static_version", 0)
+            if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver:
                 msg["static"] = self.game.static()
-                self.static_sent.add(consumer)
+                self.static_sent[consumer] = ver
         try:
             await consumer.send_json(msg)
         except Exception as e:  # closed socket; its disconnect comes separately

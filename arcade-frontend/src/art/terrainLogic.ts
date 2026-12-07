@@ -2,15 +2,15 @@
 // A map is rows of tiles; the walkable ones are flat at height 0, snow drifts rise between them and open water sinks.
 
 /** Tile letters, as in arcade-backend escape.py, plus ~ (open water) and r (a boulder in a drift). */
-export type Surface = 'drift' | 'water' | 'ice' | 'mirror' | 'fast' | 'black' | 'packed' | 'bricks' | 'rock'
+export type Surface = 'drift' | 'water' | 'ice' | 'mirror' | 'fast' | 'black' | 'packed' | 'bricks' | 'grass' | 'festive' | 'rock'
 const LETTERS: Record<string, Surface> = {
-  '#': 'drift', '~': 'water', '.': 'ice', m: 'mirror', f: 'fast', u: 'black', _: 'packed', S: 'packed', C: 'packed', E: 'packed', M: 'bricks', r: 'rock',
+  '#': 'drift', '~': 'water', '.': 'ice', m: 'mirror', f: 'fast', u: 'black', _: 'packed', S: 'packed', C: 'packed', E: 'packed', M: 'bricks', b: 'bricks', g: 'grass', j: 'festive', r: 'rock',
 }
 export function surfaceOf(ch: string | undefined): Surface {
   return (ch !== undefined && LETTERS[ch]) || 'drift'
 }
 /** Flat surfaces you can walk or slide on (everything else is a drift, a boulder or water). */
-export const walkable = (s: Surface) => s === 'ice' || s === 'mirror' || s === 'fast' || s === 'black' || s === 'packed' || s === 'bricks'
+export const walkable = (s: Surface) => s === 'ice' || s === 'mirror' || s === 'fast' || s === 'black' || s === 'packed' || s === 'bricks' || s === 'grass' || s === 'festive'
 
 export type TileMap = string[]
 
@@ -161,7 +161,8 @@ export const ROCK_SHAPES: Record<'round' | 'slab' | 'spire' | 'split', { sx: num
 export function propSpots(map: TileMap, margin: number, clear = 1.3, seed = 31): Prop[] {
   const out: Prop[] = []
   const rows = map.length, cols = map[0].length
-  const kinds: PropKind[] = ['log', 'rock-round', 'rock-slab', 'rock-spire', 'rock-split', 'puddle', 'log', 'snowman', 'puddle', 'rock-round']
+  // no snowmen deep in the drifts: they stand on the banks of the ice (bankSnowmen; owner: infrequent, ~5 a level)
+  const kinds: PropKind[] = ['log', 'rock-round', 'rock-slab', 'rock-spire', 'rock-split', 'puddle', 'log', 'rock-slab', 'puddle', 'rock-round']
   for (let z = -margin + 0.5; z < rows + margin; z += 2.3) {
     for (let x = -margin + 0.5; x < cols + margin; x += 2.3) {
       const jx = x + (noise2(x * 1.7, z * 1.3, seed) - 0.5) * 1.6, jz = z + (noise2(x * 1.1, z * 1.9, seed + 1) - 0.5) * 1.6
@@ -173,6 +174,35 @@ export function propSpots(map: TileMap, margin: number, clear = 1.3, seed = 31):
     }
   }
   return out
+}
+
+const ICE_SURFACES: Surface[] = ['ice', 'mirror', 'fast', 'black']
+
+/**
+ * Snowmen on the banks of the ice (owner: infrequent, maybe 5 a level): drift right beside ice, spread as far apart as
+ * the banks allow (each next one is the bank spot farthest from those already placed). Tile units, like propSpots.
+ */
+export function bankSnowmen(map: TileMap, n = 5, seed = 41): Prop[] {
+  const rows = map.length, cols = map[0]?.length ?? 0
+  const spots: [number, number][] = []
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (surfaceOf(map[r][c]) !== 'drift') continue
+    const byIce = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => ICE_SURFACES.includes(surfaceOf(map[r + dr]?.[c + dc])))
+    if (byIce) spots.push([c + 0.5, r + 0.5])
+  }
+  if (!spots.length) return []
+  const first = spots[Math.floor(noise2(cols * 0.37, rows * 0.71, seed) * spots.length) % spots.length]
+  const picked: [number, number][] = [first]
+  const d2 = (a: [number, number], b: [number, number]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+  while (picked.length < Math.min(n, spots.length)) {
+    let best = spots[0], bestD = -1
+    for (const s of spots) {
+      const d = Math.min(...picked.map((p) => d2(p, s)))
+      if (d > bestD) { bestD = d; best = s }
+    }
+    picked.push(best)
+  }
+  return picked.map(([x, z]) => ({ kind: 'snowman' as PropKind, x, z, scale: 0.85, rot: noise2(x * 3, z * 3, seed + 1) * Math.PI * 2 }))
 }
 
 const ring = (inner: string, w = 6, h = 5): TileMap => {
@@ -203,6 +233,9 @@ export const PIECES: Piece[] = [
   { id: 'mirror', name: 'Mirror ice', group: 'Ice', blurb: 'Violet-tinted ice: steering is reversed.', map: ring('m') },
   { id: 'black', name: 'Black ice', group: 'Ice', blurb: 'Clear, glassy ice over dark water: nothing to grip, so no steering at all, even with skates.', map: ring('u') },
   { id: 'milestone', name: 'Milestone', group: 'Snow', blurb: 'Brick paving: reach it and your team regroups here; it becomes your respawn point.', map: ring('M', 4, 3) },
+  { id: 'brick-path', name: 'Brick path', group: 'Snow', blurb: 'A walking path of frosted bricks: no sliding.', map: ['#########', '#bbbbbbb#', '#bbbbbbb#', '#########'] },
+  { id: 'grass-path', name: 'Grass path', group: 'Snow', blurb: 'A thawed walking path of grass between the drifts.', map: ['#########', '#ggggggg#', '#ggggggg#', '#########'] },
+  { id: 'festive-path', name: 'Festive snowy path', group: 'Snow', blurb: 'Trodden snow strewn with ornaments: a walking path.', map: ['#########', '#jjjjjjj#', '#jjjjjjj#', '#########'] },
   { id: 'fast', name: 'Fast ice', group: 'Ice', blurb: 'Polished blue ice with speed streaks: you slide faster.', map: ring('f') },
   { id: 'sea', name: 'Polar sea with floes', group: 'Water', blurb: 'Open water with ice floes you can stand on.',
     map: ['########', '#~~~~~~#', '#~..~~~#', '#~..~.~#', '#~~~~.~#', '#~~~~~~#', '########'] },
@@ -217,7 +250,9 @@ export const SURFACE_NOTES: Record<Surface, string> = {
   fast: 'Fast ice: polished, you slide faster (skates to steer)',
   black: 'Black ice: glassy and clear; no steering at all, even with skates',
   packed: 'Packed snow: solid footing, you can stop',
-  bricks: 'Brick paving: a milestone (your team regroups and respawns here)',
+  bricks: 'Brick paving: a walking path (with a stone post: a milestone, where your team regroups and respawns)',
+  grass: 'Grass path: a thawed patch, walk it (no sliding)',
+  festive: 'Festive snowy path: trodden snow under string lights, walk it (no sliding)',
   rock: 'Boulder: frozen rock under a cap of snow',
 }
 

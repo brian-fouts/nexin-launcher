@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, ROCK_SHAPES, propSpots, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
+import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, ROCK_SHAPES, propSpots, bankSnowmen, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
 
 describe('terrain tiles', () => {
   it('reads the ice games letters', () => {
@@ -114,5 +114,22 @@ describe('snow scenery (owner: logs, snowmen, rock shapes, puddles, frozen water
     }
     expect(propSpots(ICE_FIELD.map, 4)).toEqual(props)
     expect(props.some((p) => p.kind === 'waterfall')).toBe(false) // needs a cliff: pieces only
+    expect(props.some((p) => p.kind === 'snowman')).toBe(false) // snowmen stand on the banks instead
+  })
+  it('puts about 5 snowmen on the banks of the ice, spread apart (owner)', () => {
+    const map = ['##############', '#............#', '#............#', '##############', '#gggg_bbbbjjj#', '##############']
+    const men = bankSnowmen(map)
+    expect(men).toHaveLength(5)
+    for (const m of men) {
+      expect(surfaceAt(map, m.x, m.z)).toBe('drift')
+      expect(distanceToWalkable(map, m.x, m.z)).toBeLessThan(1)
+    }
+    const d = Math.min(...men.flatMap((a, i) => men.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z))))
+    expect(d).toBeGreaterThan(2)
+    expect(bankSnowmen(['#####', '#ggg#', '#####'])).toEqual([]) // no ice, no bank
+  })
+  it('walking paths: bricks, grass and festive snow are walkable ground', () => {
+    expect(['b', 'g', 'j', 'M'].map((ch) => surfaceOf(ch))).toEqual(['bricks', 'grass', 'festive', 'bricks'])
+    for (const ch of 'bgjM') expect(walkable(surfaceOf(ch))).toBe(true)
   })
 })

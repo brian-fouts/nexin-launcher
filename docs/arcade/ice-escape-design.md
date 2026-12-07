@@ -62,6 +62,10 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
 
 - Done: skates, kinds of ice, boost (8d90f6dd1081), milestones + revives + modes (co-op / 2-4 teams / free for all;
   launcher setting "Mode").
+- Done: teleporters (`T`, violet portal), big generated maps (arcade-backend/arcade/games/icegen.py: levels 3-6, fixed
+  seeds; three sections joined by teleporters, milestones every ~50 s of route, wolves on some straights, walking
+  paths `b` bricks / `g` grass / `j` festive snow), scrolling camera (escapeCamera.ts; C toggles follow/free, arrows
+  pan in free; WASD/mouse steer), maps sent once per level (room static_version), ~5 snowmen on the banks a level.
 - Milestones vs brick walking paths: a milestone has a carved stone post on its brick pad; a brick path has none.
 
 ## Order of work

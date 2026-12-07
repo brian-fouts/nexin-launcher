@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { PineForest, barkTexture } from './terrainPines'
 import { IceMist, buildProp } from './iceProps'
-import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, tilesOf, treeSpots, propSpots, type Prop, type Surface, type TileMap } from './terrainLogic'
+import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, tilesOf, treeSpots, propSpots, bankSnowmen, type Prop, type Surface, type TileMap } from './terrainLogic'
 
 const TEX = '/art-textures/ice/'
 const T = ICE_SHAPE.tile
@@ -105,6 +105,35 @@ function bricks(): THREE.Texture {
       g.fillRect(bx + 3, by + 3, w - 6, (h - 6) * r())
       for (let k = 0; k < 14; k++) { g.fillStyle = `rgba(0,0,0,${r() * 0.15})`; g.fillRect(bx + 3 + r() * (w - 8), by + 3 + r() * (h - 8), 2, 2) }
     }
+  }
+  const t = new THREE.CanvasTexture(cv)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** Festive snowy path (one picture per tile): bright trodden snow with footprints, strewn with red, green and gold. */
+function festive(): THREE.Texture {
+  const N = 256
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = N
+  const g = cv.getContext('2d')!
+  let st = 57
+  const r = () => { st = (st * 16807) % 2147483647; return st / 2147483647 }
+  g.fillStyle = '#eef1f4'
+  g.fillRect(0, 0, N, N)
+  for (let k = 0; k < 18; k++) { // boot prints
+    const x = r() * N, y = r() * N, a = r() * Math.PI
+    g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = 'rgba(120,130,150,.22)'
+    g.beginPath(); g.ellipse(0, 0, 5, 11, 0, 0, Math.PI * 2); g.fill(); g.restore()
+  }
+  const cols = ['#c92a2a', '#2b8a3e', '#f2c94c', '#e8590c']
+  for (let k = 0; k < 70; k++) { // confetti and fallen ornaments
+    g.fillStyle = cols[k % cols.length]
+    const x = r() * N, y = r() * N, big = r() < 0.15
+    g.beginPath(); g.arc(x, y, big ? 5 : 1.8, 0, Math.PI * 2); g.fill()
+    if (big) { g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(x - 1.5, y - 1.5, 1.5, 0, Math.PI * 2); g.fill() }
   }
   const t = new THREE.CanvasTexture(cv)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
@@ -261,7 +290,7 @@ export class IceLand {
     // --- natural-edged surface masks (the walkable ground, the lake ice, mirror and fast ice), RES texels per tile
     const RES = 8
     const mw = cols * RES, mh = rows * RES
-    const walkMask = surfaceMask(map, ['ice', 'mirror', 'fast', 'black', 'packed', 'bricks'], RES)
+    const walkMask = surfaceMask(map, ['ice', 'mirror', 'fast', 'black', 'packed', 'bricks', 'grass', 'festive'], RES)
     const sample = (m: Float32Array, x: number, z: number) => {
       const fx = Math.min(mw - 1, Math.max(0, x * RES - 0.5)), fz = Math.min(mh - 1, Math.max(0, z * RES - 0.5))
       const x0 = Math.floor(fx), z0 = Math.floor(fz), x1 = Math.min(mw - 1, x0 + 1), z1 = Math.min(mh - 1, z0 + 1), kx = fx - x0, kz = fz - z0
@@ -327,7 +356,7 @@ export class IceLand {
       mesh.receiveShadow = true
       this.group.add(mesh)
     }
-    layer(['packed', 'ice', 'mirror', 'fast', 'black', 'bricks'], own(new THREE.MeshStandardMaterial({
+    layer(['packed', 'ice', 'mirror', 'fast', 'black', 'bricks', 'grass', 'festive'], own(new THREE.MeshStandardMaterial({
       // trodden snow: warm grey and grittier than the white banks either side (owner: the walkable snow has to read
       // clearly against the snow bank that kills you)
       map: own(tuned('packed_color.jpg', 'brightness(0.85) contrast(1.35) saturate(0.6)', 1)), normalMap: own(plain('packed_normal.jpg', 1)),
@@ -349,9 +378,16 @@ export class IceLand {
       color: '#ffffff', roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.0, envMapIntensity: 2,
       emissive: '#ffffff', emissiveMap: own(streaks()), emissiveIntensity: 0.25,
     })), 3)
-    // brick paving (milestones): one picture per tile, on top of the packed snow
-    if (map.some((row) => row.includes('M'))) {
-      layer(['bricks'], own(new THREE.MeshStandardMaterial({ map: own(bricks()), roughness: 0.85 })), 5, 1)
+    // walking paths: grass and festive snow, then brick paving (milestones and brick paths), on top of the packed snow
+    const has = (letters: string) => map.some((row) => [...letters].some((ch) => row.includes(ch)))
+    if (has('g')) {
+      layer(['grass'], own(new THREE.MeshStandardMaterial({
+        map: own(tuned('grass_color.jpg', 'brightness(0.8) saturate(0.75)', 1)), normalMap: own(plain('grass_normal.jpg', 1)), roughness: 1, color: '#c8d4b8',
+      })), 5, 1)
+    }
+    if (has('j')) layer(['festive'], own(new THREE.MeshStandardMaterial({ map: own(festive()), roughness: 0.8 })), 6, 1)
+    if (has('Mb')) {
+      layer(['bricks'], own(new THREE.MeshStandardMaterial({ map: own(bricks()), roughness: 0.85 })), 7, 1)
     }
     // black ice: clear and glassy over dark water, almost no cracks or bubbles (owner: ice you can't steer on, even with
     // skates); it reads as a dark, mirror-smooth sheet against the pale lake ice
@@ -449,7 +485,7 @@ export class IceLand {
       bark: own(new THREE.MeshStandardMaterial({ map: bark, roughness: 0.95 })),
       ice: own(new THREE.MeshPhysicalMaterial({ color: '#7fa6bb', roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 })),
     }
-    ;(opts.props ?? propSpots(map, MARGIN)).forEach((pr, k) => {
+    ;(opts.props ?? [...propSpots(map, MARGIN), ...bankSnowmen(map)]).forEach((pr, k) => {
       const o = buildProp(pr, k * 13 + 5, propMats, own)
       o.position.set(pr.x * T, Math.max(0, heightAt(map, pr.x, pr.z)) - (pr.kind === 'puddle' ? 0.02 : 0.05), pr.z * T)
       this.group.add(o)

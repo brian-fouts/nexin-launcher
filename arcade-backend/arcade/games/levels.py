@@ -2,6 +2,8 @@
 Enemy coordinates are tile columns/rows. patrol: path of points (walks back and forth); spin: center, radius
 (tiles), arms, balls per arm, dir; chase: zone (c0, r0, c1, r1), follows the nearest player inside it."""
 
+from .icegen import generate
+
 # ------------------------------------------------------------------------------------------ Ice Shenanigans
 ICE = [
     {"name": "Bunny Slope", "hint": "On ice you never stop. Click (or WASD) to choose where you face.",
@@ -47,94 +49,13 @@ ICE = [
         {"type": "patrol", "path": [[16, 12], [16, 14]], "speed": 1.0, "what": "an arctic wolf"},
         {"type": "patrol", "path": [[26, 14], [26, 12]], "speed": 1.0, "what": "an arctic wolf"},
      ]},
-    {"name": "Roundabout", "hint": "Blue streaks are FAST ice: skates needed to steer. Missed them? Spare skates on the start pad.",
-     "death": "faceplanted in the snow", "map": [
-        "########################################",
-        "#__Kffffffffffffffffff##################",
-        "#_S_ffffffffffffffffff##################",
-        "#___ffffffffffffffffff##################",
-        "##################....................##",
-        "##################....................##",
-        "##################....................##",
-        "##################....................##",
-        "##################....................##",
-        "##################....................##",
-        "##################....................##",
-        "##################....................##",
-        "##################....................##",
-        "##################....................##",
-        "###################################___##",
-        "###################################_E_##",
-        "###################################___##",
-        "########################################",
-     ], "enemies": [
-        {"type": "spin", "c": [27, 8], "radius": 4, "arms": 2, "balls": 3, "speed": 0.8, "what": "a snowball"},
-     ]},
-    {"name": "Yeti Gauntlet", "hint": "Past the checkpoint is BLACK ICE: no steering at all, even with skates. Aim, wait for a gap, go.",
-     "death": "faceplanted in the snow", "map": [
-        "########################################",
-        "########################################",
-        "#___.................___uuuuuuuuuuuu___#",
-        "#_S_................._M_uuuuuuuuuuuu_E_#",
-        "#___.................___uuuuuuuuuuuu___#",
-        "#___.................___uuuuuuuuuuuu___#",
-        "########################################",
-        "########################################",
-     ], "enemies": [
-        {"type": "patrol", "path": [[8, 2], [8, 5]], "speed": 1.2, "what": "an arctic wolf"},
-        {"type": "patrol", "path": [[12, 5], [12, 2]], "speed": 1.0, "what": "an arctic wolf"},
-        {"type": "patrol", "path": [[17, 2], [17, 5]], "speed": 1.5, "what": "an arctic wolf"},
-        {"type": "patrol", "path": [[27, 5], [27, 2]], "speed": 1.2, "what": "an arctic wolf"},
-        {"type": "patrol", "path": [[32, 2], [32, 5]], "speed": 1.6, "what": "an arctic wolf"},
-     ]},
-    {"name": "Mirror Mirror", "hint": "Mirror ice first, then snowball spinners. Steer the opposite way!",
-     "death": "faceplanted in the snow", "map": [
-        "########################################",
-        "#___mmmmmmmmmmmmmmmmmmmmmmmmmm.....#####",
-        "#_S_mmmmmmmmmmmmmmmmmmmmmmmmmm.....#####",
-        "#___mmmmmmmmmmmmmmmmmmmmmmmmmm.....#####",
-        "##############################.....#####",
-        "##############################__M__#####",
-        "##############################.....#####",
-        "##############################.....#####",
-        "####...............................#####",
-        "####...............................#####",
-        "####...............................#####",
-        "####...#################################",
-        "####...#################################",
-        "####___#################################",
-        "####_E_#################################",
-        "########################################",
-     ], "enemies": [
-        {"type": "spin", "c": [12, 9], "radius": 1.6, "arms": 2, "balls": 1, "speed": 1.0, "what": "a snowball"},
-        {"type": "spin", "c": [22, 9], "radius": 1.6, "arms": 2, "balls": 1, "speed": 1.0, "dir": -1,
-         "what": "a snowball"},
-     ]},
-    {"name": "Final Freeze", "hint": "Everything at once. Revive each other and don't give up.",
-     "death": "faceplanted in the snow", "map": [
-        "########################################",
-        "#__Kffffffffffffffffffffffffff____######",
-        "#_S_ffffffffffffffffffffffffff__M_######",
-        "#___ffffffffffffffffffffffffff____######",
-        "##############################....######",
-        "######mmmmmmmmmmmmmmmmmmmmmmmm....######",
-        "######mmmmmmmmmmmmmmmmmmmmmmmm....######",
-        "######mmmmmmmmmmmmmmmmmmmmmmmm....######",
-        "######...###############################",
-        "######...###############################",
-        "######.............................#####",
-        "######.............................#####",
-        "######.............................#####",
-        "################################___#####",
-        "################################_E_#####",
-        "################################___#####",
-        "########################################",
-     ], "enemies": [
-        {"type": "patrol", "path": [[12, 1], [12, 3]], "speed": 1.3, "what": "an arctic wolf"},
-        {"type": "patrol", "path": [[21, 3], [21, 1]], "speed": 1.3, "what": "an arctic wolf"},
-        {"type": "spin", "c": [19, 11], "radius": 1.3, "arms": 3, "balls": 1, "speed": 1.0, "what": "a snowball"},
-        {"type": "patrol", "path": [[28, 10], [28, 12]], "speed": 1.4, "what": "an arctic wolf"},
-     ]},
+] + [  # owner: big maps (3-5 minutes, 30-100 turns), scrolled by the camera; generated from fixed seeds (icegen.py)
+    generate(seed, name, hint, hard)[0] for seed, name, hint, hard in [
+        (3, "Frostbite Run", "A long way out. Blue streaks are FAST ice, purple is MIRROR; violet portals carry you on.", 0.2),
+        (11, "Glacier Maze", "Brick pads with a stone post are MILESTONES: your team regroups there. Black ice can't be steered.", 0.45),
+        (23, "Teleport Tundra", "Walking paths of brick, grass and festive snow: no sliding there. Boost (Space) on long straights.", 0.65),
+        (37, "The Long Freeze", "Everything at once. Revive each other and don't give up.", 0.85),
+    ]
 ]
 
 # ------------------------------------------------------------------------------------------ Polar Pickup

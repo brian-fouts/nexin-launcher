@@ -3,7 +3,7 @@
 // looks like a prototype"; flat coloured tiles are replaced by real snow, ice, sea and pines.
 import * as THREE from "three";
 import { IceLand, iceSky } from "../art/iceLand";
-import { boardKey, boardMap } from "./iceBoardLogic";
+import { boardKey, boardMap, toMetres } from "./iceBoardLogic";
 import { IceMonsters } from "./iceMonsters";
 import type { Placed } from "./iceMonstersLogic";
 
@@ -59,9 +59,26 @@ export class IceBoard {
     this.sun.target.position.set(W / 2, 0, H / 2);
   }
 
-  /** Renders at `w` x `h` CSS pixels and returns the canvas to draw (null before a level is set). */
-  render(w: number, h: number, now: number): HTMLCanvasElement | null {
+  /**
+   * Renders at `w` x `h` CSS pixels and returns the canvas to draw (null before a level is set). `rect` = the part of
+   * the map in view, in server units [x0, y0, x1, y1] (big maps scroll; default the whole map).
+   */
+  render(w: number, h: number, now: number, rect?: [number, number, number, number]): HTMLCanvasElement | null {
     if (!this.land || w < 2 || h < 2) return null;
+    if (rect) {
+      const [mx0, mz0] = toMetres(rect[0], rect[1]), [mx1, mz1] = toMetres(rect[2], rect[3]);
+      const cx = (mx0 + mx1) / 2, cz = (mz0 + mz1) / 2, hw = (mx1 - mx0) / 2, hd = (mz1 - mz0) / 2;
+      Object.assign(this.camera, { left: -hw, right: hw, top: hd, bottom: -hd });
+      this.camera.position.set(cx, 100, cz);
+      this.camera.lookAt(cx, 0, cz);
+      this.camera.updateProjectionMatrix();
+      // the sun's shadows cover what's in view (a big map can't fit one shadow map)
+      const r = Math.max(hw, hd) * 1.3, sc = this.sun.shadow.camera;
+      Object.assign(sc, { left: -r, right: r, top: r, bottom: -r });
+      sc.updateProjectionMatrix();
+      this.sun.position.set(cx - 30, 45, cz + 24);
+      this.sun.target.position.set(cx, 0, cz);
+    }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const c = this.renderer.domElement;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {

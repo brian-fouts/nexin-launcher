@@ -1,8 +1,9 @@
 import { play } from "../audio";
-import { blendById, color, fit, moveVector, Snapshots, toWorld, type Fit } from "../util";
+import { blendById, color, moveVector, Snapshots, toWorld, type Fit } from "../util";
 import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
+import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -30,6 +31,12 @@ export default function escape(c: GameCtx): GameClient {
   let mouseDown = false;
   const mouse = { x: 0, y: 0 };
   let lastK = "0,0";
+  const maps = new Map<number, string[]>(); // level version -> map rows
+  // the camera (owner: big maps scroll; follow the player, or free with the arrow keys; C switches)
+  let camMode: CameraMode = "follow";
+  let cam: [number, number] | null = null;
+  let camLevel = -1;
+  let lastFrame = performance.now();
   // Ice and Polar levels: the real ice landscape in 3D under the game layer (loaded on demand; until it's ready, and
   // for the Sugar Rush candy theme, the flat tiles are drawn)
   let board: IceBoard | null = null;
@@ -47,7 +54,7 @@ export default function escape(c: GameCtx): GameClient {
     c.send({ tx: Math.round(p.x), ty: Math.round(p.y) });
   };
   const sendKeys = (force = false) => {
-    const [x, y] = moveVector(keys);
+    const [x, y] = moveVector(steerKeys(keys));
     const k = `${x},${y}`;
     if (k !== lastK || force) { c.send({ kx: x, ky: y }); lastK = k; }
   };
@@ -55,8 +62,12 @@ export default function escape(c: GameCtx): GameClient {
     const k = e.key.toLowerCase();
     if (k === " ") { e.preventDefault(); if (!e.repeat) c.send({ boost: 1 }); return; } // speed boost (ice only)
     if (k.startsWith("arrow")) e.preventDefault();
+    if (k === "c" && !e.repeat) { camMode = camMode === "follow" ? "free" : "follow"; c.toast(`Camera: ${camMode}${camMode === "free" ? " (arrow keys)" : ""}`); return; }
     keys.add(k); sendKeys();
   };
+  // watchers move the camera too
+  const ckd = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k.startsWith("arrow")) { e.preventDefault(); keys.add(k); } if (k === "c" && !e.repeat) camMode = camMode === "follow" ? "free" : "follow"; };
+  const cku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
   const ku = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); sendKeys(); };
   const pos = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
   const md = (e: PointerEvent) => { pos(e); mouseDown = true; sendTarget(); fx.push({ kind: "ring", ...toWorld(f!, mouse.x, mouse.y), r: 14, t0: performance.now(), life: 300, color: "#fff" }); };
@@ -73,6 +84,7 @@ export default function escape(c: GameCtx): GameClient {
     window.addEventListener("pointerup", mu);
     timer = window.setInterval(() => { if (mouseDown) sendTarget(); if (keys.size) sendKeys(true); }, 60);
   }
+  if (c.role !== "player") { window.addEventListener("keydown", ckd); window.addEventListener("keyup", cku); }
   c.canvas.addEventListener("pointermove", mm);
   c.canvas.addEventListener("contextmenu", cm);
 
@@ -91,7 +103,29 @@ export default function escape(c: GameCtx): GameClient {
       else if (ch === "m") fill = theme.mirror;
       else if (ch === "f") fill = theme.fast;
       else if (ch === "u") fill = theme.black;
+      else if (ch === "b") fill = "#8c4a3a";
+      else if (ch === "g") fill = "#6f8f4e";
+      else if (ch === "j") fill = "#f1f3f5";
       if (!markersOnly) { g.fillStyle = fill; g.fillRect(x, y, T, T); }
+      if (ch === "j") { // festive path: a string of coloured lights along each edge that meets the snow bank
+        const bulbs = ["#ff6b6b", "#ffd43b", "#69db7c", "#74c0fc"];
+        const edges: [number, number, number, number][] = [];
+        if (rows[r - 1]?.[col] === "#") edges.push([x, y + 3, 1, 0]);
+        if (rows[r + 1]?.[col] === "#") edges.push([x, y + T - 3, 1, 0]);
+        if (row[col - 1] === "#") edges.push([x + 3, y, 0, 1]);
+        if (row[col + 1] === "#") edges.push([x + T - 3, y, 0, 1]);
+        for (const [ex, ey, dx, dy] of edges) {
+          g.strokeStyle = "rgba(40,40,40,.6)"; g.lineWidth = 1;
+          g.beginPath(); g.moveTo(ex, ey); g.quadraticCurveTo(ex + dx * T / 2 + dy * 3, ey + dy * T / 2 + dx * 3, ex + dx * T, ey + dy * T); g.stroke();
+          for (let k = 0; k < 4; k++) {
+            const f = (k + 0.5) / 4, sag = Math.sin(f * Math.PI) * 2.5;
+            g.fillStyle = bulbs[(col + r + k) % 4];
+            g.shadowColor = g.fillStyle; g.shadowBlur = 6;
+            g.beginPath(); g.arc(ex + dx * T * f + dy * sag, ey + dy * T * f + dx * sag, 2.2, 0, Math.PI * 2); g.fill();
+            g.shadowBlur = 0;
+          }
+        }
+      }
       if (!markersOnly && (ch === "." || ch === "m" || ch === "f")) {
         g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1;
         g.beginPath(); g.moveTo(x + 6, y + T - 8); g.lineTo(x + T - 10, y + 6); g.stroke();
@@ -124,7 +158,11 @@ export default function escape(c: GameCtx): GameClient {
   }
 
   return {
-    state(g, events, _s, now) {
+    state(g, events, stat, now) {
+      // the map comes once per level (static); every state carries the level's version
+      if (stat?.map) maps.set(stat.v, stat.map);
+      g.lvl.map = maps.get(g.lvl.v);
+      if (!g.lvl.map) return; // not here yet
       theme = g.rules.sugar ? THEMES.sugar : g.rules.boots ? THEMES.polar : THEMES.ice;
       snaps.push(g, now);
       if (g.lvl.i !== levelShown) {
@@ -141,6 +179,11 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "milestone") {
           play("turn", { vol: 0.6 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 60, t0: now, life: 700, color: "#ffd8a8" });
           c.toast(e.brought?.length ? `Milestone! ${e.who} brought ${e.brought.join(", ")} along` : `Milestone! (${e.who})`, "#ffd8a8");
+        }
+        else if (e.k === "teleport") {
+          play("zap1|zap2", { vol: 0.45 });
+          fx.push({ kind: "ring", x: e.fx, y: e.fy, r: 26, t0: now, life: 400, color: "#b197fc" });
+          fx.push({ kind: "ring", x: e.x, y: e.y, r: 26, t0: now, life: 500, color: "#b197fc" });
         }
         else if (e.k === "team_out") { play("e_gasp", { vol: 0.6 }); c.toast(`${e.name} is out of this level!`, TEAM_COLORS[e.team % 4]); }
         else if (e.k === "all_out") c.toast("Every team is down: on to the next level", "#ff8787");
@@ -167,8 +210,20 @@ export default function escape(c: GameCtx): GameClient {
       const g = b;
       const T = g.lvl.t;
       const W = g.lvl.map[0].length * T, H = g.lvl.map.length * T;
-      f = fit(w, h - 60, W, H);
-      f.oy += 44;
+      // camera: whole map when it fits, else scroll (follow me / my team, or free with the arrows)
+      const dt = Math.min(0.1, (now - lastFrame) / 1000);
+      lastFrame = now;
+      const vh = h - 60, top = 44;
+      const s = cameraScale(w, vh, W, H, T);
+      const mine = g.pl.find((p: any) => p.id === g.me?.id);
+      const lead = (mine?.al ? mine : null) ?? g.pl.find((p: any) => p.al && (!g.me || p.tm === g.me.tm)) ?? mine ?? g.pl[0];
+      const target: [number, number] = lead ? [lead.x, lead.y] : [W / 2, H / 2];
+      if (!cam || camLevel !== g.lvl.i) { cam = target; camLevel = g.lvl.i; }
+      if (camMode === "follow") cam = [follow(cam[0], target[0], dt), follow(cam[1], target[1], dt)];
+      else { const [dx, dy] = pan(keys, dt); cam = [cam[0] + dx / s, cam[1] + dy / s]; }
+      cam = clampCenter(cam[0], cam[1], w, vh, W, H, s);
+      f = cameraFit(cam[0], cam[1], w, vh, top, s);
+      const view = visibleRect(f, w, vh, top, W, H);
       if (!g.rules.sugar) wantBoard();
       const three = !g.rules.sugar && board ? board : null;
       if (three) three.setLevel(g.lvl.i, g.lvl.map);
@@ -176,12 +231,22 @@ export default function escape(c: GameCtx): GameClient {
       if (key !== tilesKey) { tiles = bakeTiles(g.lvl, !!three); tilesKey = key; }
       // monsters are real beasts on the 3D board (emoji only until it loads, and for the sugar theme)
       if (three) three.setMonsters(placeMonsters(g.en, !!g.rules.boots));
-      const land = three ? three.render(W * f.s, H * f.s, now) : null;
+      const land = three ? three.render((view[2] - view[0]) * f.s, (view[3] - view[1]) * f.s, now, view) : null;
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
-      if (land) g2.drawImage(land, 0, 0, W, H);
+      if (land) g2.drawImage(land, view[0], view[1], view[2] - view[0], view[3] - view[1]);
       if (tiles) g2.drawImage(tiles, 0, 0);
       g2.font = "20px system-ui"; g2.textAlign = "center";
+      // teleporters: a swirling violet portal on each T, a faint ring where it sends you
+      for (const [[tc, tr], [dc, dr]] of g.lvl.tp ?? []) {
+        const x = (tc + 0.5) * T, y = (tr + 0.5) * T;
+        for (let k = 0; k < 3; k++) {
+          g2.strokeStyle = `rgba(177,151,252,${0.9 - k * 0.25})`; g2.lineWidth = 3 - k * 0.6;
+          g2.beginPath(); g2.arc(x, y, 6 + k * 4, now / (260 - k * 40) + k * 2, now / (260 - k * 40) + k * 2 + Math.PI * 1.3); g2.stroke();
+        }
+        g2.strokeStyle = "rgba(177,151,252,.45)"; g2.lineWidth = 1.5; g2.setLineDash([4, 4]);
+        g2.beginPath(); g2.arc((dc + 0.5) * T, (dr + 0.5) * T, 12, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]);
+      }
       for (const [col, row, ch] of g.items) {
         const x = (col + 0.5) * T, y = (row + 0.5) * T + 7;
         if (ch === "B") g2.fillText("👢", x, y);
@@ -277,6 +342,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (!me.al && g.rules.milestones) tip = (g.out ?? []).includes(me.tm) ? "Your whole team is down: out of this level" : "You're down: a teammate can touch your ✖ to bring you back at your milestone";
         else if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
         if (tip) label(g2, tip, w / 2, h - 14, 15, me.al ? "#ced4da" : "#ff8787");
+        if (s < Math.min(w / W, vh / H) * 0.999 || W * s > w || H * s > vh) label(g2, `C: camera ${camMode}${camMode === "free" ? " · arrows pan" : ""}`, w - 14, h - 14, 11, "#9aa0b8", "right");
       } else label(g2, "Watching", w / 2, h - 14, 14, "#9aa0b8");
       if (g.mode && g.mode !== "co-op") { // race standings: levels won
         const names = g.mode === "free for all" ? Object.fromEntries(g.pl.map((p: any) => [String(p.tm), p.n])) : Object.fromEntries(TEAM_LABELS.map((n, i) => [String(i), n]));
@@ -292,6 +358,8 @@ export default function escape(c: GameCtx): GameClient {
       board?.dispose();
       clearInterval(timer);
       window.removeEventListener("keydown", kd);
+      window.removeEventListener("keydown", ckd);
+      window.removeEventListener("keyup", cku);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);
       window.removeEventListener("pointerup", mu);

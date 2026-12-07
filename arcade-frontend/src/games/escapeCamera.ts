@@ -1,0 +1,57 @@
+// The escape games' camera (owner: big maps scroll left, right, up and down; two modes: follow the player, or free
+// with the arrow keys). Pure (tested); escape.ts uses it.
+import type { Fit } from "../util";
+
+/** Tiles across the screen when the map is bigger than the screen (a tile is never drawn smaller than MIN_TILE px). */
+export const VIEW_TILES = 32;
+export const MIN_TILE = 30;
+/** Free camera speed (world units a second) and how fast follow catches up (per second). */
+export const PAN_SPEED = 900;
+export const FOLLOW_RATE = 6;
+
+export type CameraMode = "follow" | "free";
+
+/**
+ * The drawing scale for a `vw` x `vh` px view of a `W` x `H` map (units) with `T`-unit tiles: the whole map when it
+ * fits at a comfortable size, otherwise VIEW_TILES tiles across (and never under MIN_TILE px a tile).
+ */
+export function cameraScale(vw: number, vh: number, W: number, H: number, T: number): number {
+  const whole = Math.min(vw / W, vh / H);
+  if (whole * T >= MIN_TILE) return whole;
+  return Math.max(MIN_TILE / T, Math.min(vw / (VIEW_TILES * T), vh / (VIEW_TILES * 0.6 * T)));
+}
+
+/** Keeps the view inside the map (centred on an axis where the map is smaller than the view). */
+export function clampCenter(cx: number, cy: number, vw: number, vh: number, W: number, H: number, s: number): [number, number] {
+  const hw = vw / s / 2, hh = vh / s / 2;
+  const x = W <= hw * 2 ? W / 2 : Math.min(W - hw, Math.max(hw, cx));
+  const y = H <= hh * 2 ? H / 2 : Math.min(H - hh, Math.max(hh, cy));
+  return [x, y];
+}
+
+/** The screen transform for a view of `vw` x `vh` px whose top edge is at `top` px, centred on (cx, cy). */
+export function cameraFit(cx: number, cy: number, vw: number, vh: number, top: number, s: number): Fit {
+  return { s, ox: vw / 2 - cx * s, oy: top + vh / 2 - cy * s };
+}
+
+/** Follow: ease toward the target, frame-rate independent. */
+export function follow(c: number, target: number, dt: number): number {
+  return target + (c - target) * Math.exp(-FOLLOW_RATE * dt);
+}
+
+/** Free: arrow keys pan the camera. */
+export function pan(keys: Set<string>, dt: number): [number, number] {
+  const d = PAN_SPEED * dt;
+  return [((keys.has("arrowright") ? 1 : 0) - (keys.has("arrowleft") ? 1 : 0)) * d,
+    ((keys.has("arrowdown") ? 1 : 0) - (keys.has("arrowup") ? 1 : 0)) * d];
+}
+
+/** The world rectangle a fit shows in a `vw` x `vh` px view below `top` px, cut to the map: [x0, y0, x1, y1]. */
+export function visibleRect(f: Fit, vw: number, vh: number, top: number, W: number, H: number): [number, number, number, number] {
+  const x0 = Math.max(0, (0 - f.ox) / f.s), y0 = Math.max(0, (top - f.oy) / f.s);
+  const x1 = Math.min(W, (vw - f.ox) / f.s), y1 = Math.min(H, (top + vh - f.oy) / f.s);
+  return [x0, y0, Math.max(x0 + 1, x1), Math.max(y0 + 1, y1)];
+}
+
+/** Steering keys only (WASD): the arrow keys belong to the free camera. */
+export const steerKeys = (keys: Set<string>) => new Set([...keys].filter((k) => !k.startsWith("arrow")));

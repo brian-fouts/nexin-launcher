@@ -5,3 +5,4 @@ packed: Snow010A https://ambientcg.com/view?id=Snow010A
 ice: Ice002 https://ambientcg.com/view?id=Ice002
 ice2: Ice003 https://ambientcg.com/view?id=Ice003
 rock: Rock035 https://ambientcg.com/view?id=Rock035
+grass: Grass004 https://ambientcg.com/view?id=Grass004
