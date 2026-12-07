@@ -343,6 +343,10 @@ export default function escape(c: GameCtx): GameClient {
           g2.strokeStyle = "rgba(255,70,70,.75)"; g2.lineWidth = 2;
           g2.beginPath(); g2.ellipse(x, y + 4, 16, 10, 0, 0, Math.PI * 2); g2.stroke();
         }
+        if (e.wu) { // a troll rearing up to lunge (the tell): its reach flashes red, get out of it
+          g2.fillStyle = `rgba(255,60,60,${0.18 + 0.12 * Math.sin(now / 60)})`;
+          g2.beginPath(); g2.arc(e.h?.[0] ?? e.c[0], e.h?.[1] ?? e.c[1], e.r, 0, Math.PI * 2); g2.fill();
+        }
         if (e.r) {
           g2.strokeStyle = "rgba(255,70,70,.35)"; g2.setLineDash([6, 6]); g2.lineWidth = 1.5;
           g2.beginPath(); g2.arc(e.h?.[0] ?? e.c[0], e.h?.[1] ?? e.c[1], e.r, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]);

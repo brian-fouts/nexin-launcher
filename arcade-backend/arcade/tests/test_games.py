@@ -1398,3 +1398,27 @@ def test_bling_grunts_defend_their_whole_base_and_new_grunts_rally():
     for _ in range(int(15 * bling.TICK)):
         g._units(1 / bling.TICK)
     assert math.hypot(u["x"] - a["rally"][0], u["y"] - a["rally"][1]) < 60  # a new grunt walks to the rally point
+
+
+def test_level_one_troll_is_fair():
+    # owner: "the troll on the grass in ice shenanigans is impossible. dial down the difficulty. its level 1 man"
+    from arcade.games import ice
+    trolls = [e for e in levels.ICE[0]["enemies"] if e["type"] == "guard"]
+    assert trolls
+    for e in trolls:
+        assert e["reach"] <= 1.5 and e["windup"] >= 0.5 and 260 * e["speed"] <= escape.WALK * 1.15
+    hard = [e for e in levels.ICE[-1]["enemies"] if e["type"] == "guard"]
+    assert hard and all(e["reach"] > trolls[0]["reach"] for e in hard)  # still nasty later on
+    # it rears up first: a player who keeps walking gets past
+    g = ice.Game({"start_level": 1}, random.Random(1))
+    g.add_player("a", "A")
+    g.begin()
+    e = next(x for x in g.enemies if x["type"] == "guard")
+    a = g.players["a"]
+    a.ready = 0
+    from arcade.games.escape import T
+    hx, hy = (e["c"][0] + .5) * T, (e["c"][1] + .5) * T
+    a.x, a.y = hx + T * 1.2, hy
+    g._enemy_pos(e)
+    assert e["st"] == "windup"
+    assert g.view("a")["en"][g.enemies.index(e)]["wu"] is True

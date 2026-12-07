@@ -82,8 +82,13 @@ def _monsters(cs, d, k, rng, hard):
     side = (0, 1) if d[0] else (1, 0)  # across the corridor
     mid = _centre(cs[len(cs) // 2])
     speed = lambda base: round(base * (0.85 + 0.3 * rng.random() + 0.3 * hard), 2)
-    if k in WALKS:  # a troll guards the walking path; it lunges when you come close
-        return [{"type": "guard", "c": list(mid), "reach": 2.5, "size": 1.6, "speed": speed(1.0), "what": "a troll"}]
+    if k in WALKS:  # a troll guards the walking path; it winds up, then lunges at where you were
+        # owner: "the troll on the grass in ice shenanigans is impossible. dial down the difficulty. its level 1 man":
+        # on the gentle levels it stands to one side (the far lane is safe), reaches less, lunges slower, warns longer
+        sp = speed(1.0)  # (the same draw as before, so the maps don't change)
+        c = mid if hard >= 0.4 else (mid[0] - side[0], mid[1] - side[1])
+        return [{"type": "guard", "c": list(c), "reach": round(1.4 + 1.1 * hard, 2), "size": 1.6,
+                 "speed": round(sp * (0.6 + 0.4 * hard), 2), "windup": round(0.6 - 0.35 * hard, 2), "what": "a troll"}]
     if len(cs) >= 6 and k in ".fu" and rng.random() < 0.5:  # a centaur gallops up and down the middle of a long straight
         a, b = _centre(cs[1]), _centre(cs[-2])
         return [{"type": "charge", "a": list(a), "b": list(b), "rest": 1.0, "speed": speed(1.0), "what": "a centaur"}]

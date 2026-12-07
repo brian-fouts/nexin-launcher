@@ -377,9 +377,11 @@ class EscapeGame(BaseGame):
             reach = e.get("reach", 2.5) * T
             if e["st"] == "idle" and e["tt"] <= 0:
                 near = [p for p in self.players.values() if p.alive and dist(p.x, p.y, hx, hy) < reach]
-                if near:
+                if near:  # it aims where you are now, rears up for `windup` s (the tell), then lunges there
                     tgt = min(near, key=lambda p: dist(p.x, p.y, hx, hy))
-                    e.update(st="lunge", tx=tgt.x, ty=tgt.y, tt=0.7)
+                    e.update(st="windup", tx=tgt.x, ty=tgt.y, tt=e.get("windup", 0.0))
+            if e["st"] == "windup" and e["tt"] <= 0:
+                e.update(st="lunge", tt=0.7)
             if e["st"] == "lunge":
                 d = dist(e["tx"], e["ty"], e["x"], e["y"])
                 stepd = 260 * sp * dt
@@ -805,7 +807,8 @@ class EscapeGame(BaseGame):
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
                     "c": [r1(e.get("x", 0)), r1(e.get("y", 0))], **({"f": [round(f, 2) for f in e["face"]]} if "face" in e else {}),
                     # a troll's lunge: how far, from where (drawn as a dashed ring so the danger is never hidden)
-                    **({"r": r1(e.get("reach", 2.5) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)]} if e["type"] == "guard" else {}),
+                    **({"r": r1(e.get("reach", 2.5) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)],
+                        "wu": e.get("st") == "windup"} if e["type"] == "guard" else {}),
                     # a puffball: blast radius, how far its fuse has burnt (0..1) and whether it's blasting right now
                     **({"r": r1(e.get("radius", 1.2) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)], "fz": round(e.get("fz", 0), 2),
                         "bl": e.get("live", False), "by": e.get("by", "archer"),
