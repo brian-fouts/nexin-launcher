@@ -26,12 +26,14 @@ const TOWERS: [string, string, string, string][] = [
   ['marker', 'Marker', '#ff3b4e', 'A radar that marks enemies so others hit harder.'],
   ['oil', 'Oil rig', '#2b2622', 'Pumps oil onto the road; grows from a pumpjack to a refinery.'],
   ['beacon', 'Beacon', '#ffd25a', 'Boosts the towers around it.'],
+  ['arrow', 'Arrow', '#8a6a44', 'A wooden ballista that looses heavy bolts; twin and four bows at levels 5 and 10. Ready for Tower Defense, not in it yet.'],
 ]
 
 export const BUILDINGS: Building[] = [
   { id: 'castle', name: 'Castle', kind: 'castle', blurb: 'Stone walls, hexagon towers and a keep; it crumbles as lives drop and burns near the end.',
     usedIn: 'Tower Defense, Castle Squabble' },
-  ...TOWERS.map(([type, name, color, blurb]) => ({ id: type, name: name + ' tower', kind: 'tower' as const, type, color, blurb, usedIn: 'Tower Defense' })),
+  ...TOWERS.map(([type, name, color, blurb]) => ({ id: type, name: name + ' tower', kind: 'tower' as const, type, color, blurb,
+    usedIn: type === 'arrow' ? 'nothing yet (drop-in for Tower Defense)' : 'Tower Defense' })),
 ]
 
 /** Upgrade levels worth a look: each changes the build (twin weapons at 5, quad at 10). */

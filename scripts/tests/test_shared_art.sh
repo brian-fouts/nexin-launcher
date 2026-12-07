@@ -13,7 +13,7 @@ done
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/ice" "$ROOT/arcade-frontend/public/art-textures/ice" > /dev/null
 check "arcade-frontend ice textures match" 0 $?
 # Tower Defense's towers and castle, shown on the matchmaker's Stronghold page (copies under src/stronghold/td)
-for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/castle.ts render/flame.ts render/models.ts \
+for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/castle.ts render/effects.ts render/flame.ts render/models.ts render/splat.ts \
          render/particles.ts render/rat.ts render/themes.ts render/tiers.ts; do
   cmp -s "$ROOT/tower-defense-frontend/src/$f" "$ROOT/matchmaker-frontend/src/stronghold/td/$f"; check "matchmaker-frontend/src/stronghold/td/$f is the shared copy" 0 $?
 done

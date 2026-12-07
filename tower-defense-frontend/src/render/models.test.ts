@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { buildTower } from "./models";
 import { oilArc, OIL_GRAVITY } from "./effects";
 
-const TYPES = ["machine_gun", "laser", "flamethrower", "cannon", "rocket", "slime", "plague", "tesla", "ice", "marker", "oil", "beacon"];
+const TYPES = ["machine_gun", "laser", "flamethrower", "cannon", "rocket", "slime", "plague", "tesla", "ice", "marker", "oil", "beacon", "arrow"]; // arrow: built, not in the game yet
 
 function meshes(o: THREE.Object3D) {
   let n = 0;

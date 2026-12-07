@@ -219,6 +219,63 @@ function kitFor(type: string, c: THREE.Color): Kit {
         return ys.map((y, i) => ({ x: 0, y, z: 0, ry: ry[i], s: n === 2 ? 0.9 : 0.75 }));
       },
     };
+    case "arrow": { // owner: an arrow tower (not in the game yet; ready to drop in): a wooden ballista on a turntable,
+      // one bow, then two side by side (level 5), then two pairs stacked (level 10)
+      const iron = std("#3a3d42", { roughness: 0.5, metalness: 0.6 });
+      const cord = std("#d9cfb8", { roughness: 0.9 });
+      const fletch = std("#e8e2d6", { roughness: 0.9 });
+      return {
+        swivel: false,
+        body(n) {
+          const timber = wood();
+          const h = n === 4 ? 3.6 : 2.4, w = n === 1 ? 1.1 : 2.1;
+          const g = named(group(mesh(Cyl(2.3, 2.6, 0.8, 12), timber, 0, 0.4, 0)), "arrow");
+          for (const z of [-w, w]) { // the frame the bows sit in: two posts and braces
+            g.add(mesh(Box(0.5, h, 0.5), timber, -0.6, 0.8 + h / 2, z));
+            g.add(strut(0.14, timber, V(-1.8, 0.8, z), V(-0.6, 0.8 + h * 0.75, z)));
+          }
+          g.add(mesh(Box(0.4, 0.4, 2 * w + 0.6), timber, -0.6, 0.8 + h, 0)); // crossbeam
+          // a quiver of spare bolts at the back
+          const quiver = group(mesh(Cyl(0.45, 0.4, 1.6, 8), std("#5a3a22"), 0, 0.8, 0));
+          for (let i = 0; i < 5; i++) {
+            const b = mesh(Cyl(0.04, 0.04, 1.2, 4), timber, Math.cos(i * 1.3) * 0.22, 1.9, Math.sin(i * 1.3) * 0.22);
+            quiver.add(b, mesh(Box(0.02, 0.3, 0.16), fletch, b.position.x, 2.4, b.position.z));
+          }
+          quiver.position.set(-1.9, 0.8, 0);
+          g.add(quiver);
+          return g;
+        },
+        weapon() {
+          const timber = wood();
+          const g = group(mesh(Box(4.2, 0.36, 0.5), timber, 0.6, 0, 0)); // the stock, along +x
+          const front = V(2.2, 0.1, 0);
+          for (const z of [-1, 1]) { // recurved bow limbs out to the sides, swept back
+            const mid = V(1.9, 0.12, z * 1.1), tip = V(1.4, 0.15, z * 2.0);
+            g.add(strut(0.13, timber, front.clone().setZ(z * 0.2), mid), strut(0.09, timber, mid, tip));
+            g.add(strut(0.03, cord, tip, V(-0.7, 0.2, 0))); // the drawn string
+            g.add(mesh(new THREE.SphereGeometry(0.12, 6, 4), iron, tip.x, tip.y, tip.z)); // iron limb caps
+          }
+          g.add(mesh(Box(0.5, 0.5, 0.7), iron, 2.15, 0.05, 0)); // the iron bow seat
+          // the loaded bolt: shaft, iron head, three fletches
+          g.add(strut(0.06, timber, V(-0.7, 0.28, 0), V(2.8, 0.28, 0)));
+          const head = mesh(new THREE.ConeGeometry(0.16, 0.5, 6), iron, 3.0, 0.28, 0);
+          head.rotation.z = -Math.PI / 2;
+          g.add(head);
+          for (let i = 0; i < 3; i++) {
+            const f = mesh(Box(0.5, 0.22, 0.02), fletch, -0.35, 0.28, 0);
+            f.rotation.x = (i / 3) * Math.PI;
+            g.add(f);
+          }
+          nozzle(g, 3.2, 0.28, 0);
+          return g;
+        },
+        mounts(n) {
+          if (n === 1) return [{ x: -0.4, y: 2.7, z: 0 }];
+          if (n === 2) return row(2, 2.0).map((z) => ({ x: -0.4, y: 2.7, z, s: 0.8 }));
+          return [2.2, 3.9].flatMap((y) => row(2, 2.0).map((z) => ({ x: -0.4, y, z, s: 0.7 })));
+        },
+      };
+    }
     case "cannon": return {
       swivel: false,
       body(n) { // one carriage; more barrels side by side (and stacked at level 10)

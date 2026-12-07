@@ -660,6 +660,99 @@ const THEMES: Record<string, Stage[]> = {
       c.add(pivot);
     } },
   ],
+  arrow: [ // an archers' yard (the arrow tower: built and themed, not in the game yet)
+    { name: "archery butts", build(c) { // straw targets on trestles
+      for (const [a, r] of [[0.6, 6.2], [1.1, 6.4]]) {
+        const g = at(a, r, cyl(0.9, 0.9, 0.5, M.hay, 0, 1.4, 0, 14), cyl(0.55, 0.55, 0.52, M.white, 0, 1.4, 0, 14), cyl(0.25, 0.25, 0.54, M.red, 0, 1.4, 0, 12));
+        for (const ch of g.children) ch.rotation.z = Math.PI / 2;
+        g.add(box(0.12, 1.2, 0.12, M.darkWood, -0.3, 0.6, -0.6), box(0.12, 1.2, 0.12, M.darkWood, -0.3, 0.6, 0.6));
+        c.add(g);
+      }
+    } },
+    { name: "fletcher's bench", build(c) {
+      const g = at(Math.PI * 1.25, 6.0, box(2.2, 0.15, 0.9, M.wood, 0, 1.0, 0));
+      for (const [dx, dz] of [[-0.9, -0.35], [0.9, -0.35], [-0.9, 0.35], [0.9, 0.35]]) g.add(box(0.12, 1.0, 0.12, M.darkWood, dx, 0.5, dz));
+      for (let i = 0; i < 6; i++) g.add(box(0.9, 0.04, 0.04, M.wood, -0.3 + (i % 3) * 0.1, 1.1, -0.3 + i * 0.12)); // shafts
+      g.add(box(0.3, 0.05, 0.3, M.white, 0.7, 1.1, 0)); // a bundle of feathers
+      c.add(g);
+    } },
+    { name: "arrow sheaves", build(c) { // bundles of arrows standing in barrels
+      for (const [x, z] of [[-5.6, -4.6], [-6.5, -3.6]]) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.add(cyl(0.45, 0.4, 1.0, M.darkWood, 0, 0.5, 0, 10));
+        for (let i = 0; i < 9; i++) {
+          const a = i * 2.4, r = 0.25 * Math.sqrt(i / 9);
+          const sh = cyl(0.03, 0.03, 1.4, M.wood, Math.cos(a) * r, 1.4, Math.sin(a) * r, 4);
+          sh.rotation.set(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12);
+          g.add(sh, box(0.02, 0.25, 0.14, M.white, Math.cos(a) * r, 2.05, Math.sin(a) * r));
+        }
+        c.add(g);
+      }
+    } },
+    { name: "stake palisade", build(c) { // sharpened stakes round the edge
+      for (const a of around(22)) {
+        if (Math.abs(Math.sin(a)) < 0.2 && Math.cos(a) > 0) continue; // open toward the front
+        const st = cyl(0.01, 0.18, 2.4, M.wood, Math.cos(a) * 7.4, 1.0, Math.sin(a) * 7.4, 5);
+        st.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
+        c.add(st);
+      }
+    } },
+    { name: "pennant pole", build(c) {
+      const g = new THREE.Group();
+      g.position.set(-4.2, 0, 5.6);
+      g.add(cyl(0.1, 0.14, 6.5, M.darkWood, 0, 3.25, 0, 6));
+      const flag = box(1.8, 0.9, 0.04, std(c.color), 0.95, 5.9, 0);
+      g.add(flag);
+      c.sway(g, 0.05, 1.2);
+      c.add(g);
+    } },
+    { name: "bolt rack", build(c) { // spare ballista bolts on a wall rack
+      const g = at(Math.PI * 0.75, 6.3, box(0.15, 2.0, 0.15, M.darkWood, 0, 1.0, -1.0), box(0.15, 2.0, 0.15, M.darkWood, 0, 1.0, 1.0));
+      for (let i = 0; i < 4; i++) {
+        const b = cyl(0.06, 0.06, 2.4, M.wood, 0.1, 0.6 + i * 0.4, 0, 5);
+        b.rotation.x = Math.PI / 2;
+        const tip = cyl(0.0, 0.13, 0.35, M.darkSteel, 0.1, 0.6 + i * 0.4, 1.35, 6);
+        tip.rotation.x = Math.PI / 2;
+        g.add(b, tip);
+      }
+      c.add(g);
+    } },
+    { name: "bowyer's shed", build(c) { // a lean-to with bows hanging under it
+      const g = at(Math.PI * 1.6, 6.4, box(2.6, 2.2, 0.15, M.darkWood, 0, 1.1, 0.8));
+      const roof = box(2.9, 0.12, 1.9, M.rotWood, 0, 2.3, 0);
+      roof.rotation.x = 0.25;
+      g.add(roof, box(0.12, 2.0, 0.12, M.darkWood, -1.25, 1.0, -0.8), box(0.12, 2.0, 0.12, M.darkWood, 1.25, 1.0, -0.8));
+      for (const x of [-0.7, 0, 0.7]) {
+        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.04, 4, 12, Math.PI * 0.8), M.wood);
+        bow.position.set(x, 1.3, 0.65);
+        bow.rotation.z = Math.PI / 2 + Math.PI * 0.1;
+        g.add(bow);
+      }
+      c.add(g);
+    } },
+    { name: "torch stands", build(c) {
+      for (const [x, z] of [[5.2, -5.2], [5.2, 5.2]]) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.add(cyl(0.08, 0.1, 2.6, M.darkWood, 0, 1.3, 0, 5), cyl(0.28, 0.18, 0.35, M.darkSteel, 0, 2.7, 0, 8));
+        const flame = glowMat("#ffb347", 2.2);
+        g.add(mesh(new THREE.ConeGeometry(0.22, 0.6, 7), flame, 0, 3.1, 0));
+        c.blink(flame, 2.2);
+        c.add(g);
+      }
+    } },
+    { name: "timber hoarding", build(c) { // a covered wooden gallery round the top of the turntable
+      for (const a of around(8)) {
+        const p = box(0.22, 3.4, 0.22, M.darkWood, Math.cos(a) * 4.6, 1.7, Math.sin(a) * 4.6);
+        c.add(p);
+      }
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.9, 0.35, 8, 1, true), M.wood);
+      (ring.material as THREE.Material).side = THREE.DoubleSide;
+      ring.position.y = 3.2;
+      c.add(ring);
+    } },
+  ],
   oil: [ // the oil yard (the rig itself grows in models.ts)
     { name: "oil barrels", build(c) { for (const [x, z] of [[-6.4, 5.0], [-7.0, 3.9]]) c.add(barrel(M.crude, x, z)); } },
     { name: "valve wheel", build(c) {
