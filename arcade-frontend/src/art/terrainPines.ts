@@ -65,7 +65,7 @@ function snowTexture(): THREE.Texture {
   return t
 }
 
-function barkTexture(): THREE.Texture {
+export function barkTexture(): THREE.Texture {
   const cv = document.createElement('canvas')
   cv.width = 64; cv.height = 256
   const g = cv.getContext('2d')!

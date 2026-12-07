@@ -93,10 +93,12 @@ export class TerrainScene {
     this.extent.set(W, H)
     this.fitOrtho()
     this.controls.target.set(W / 2, 0, H / 2)
-    const tall = 'group' in l && l.trees?.length ? 1 : 0 // trees stand ~8 m: look at their middle, from further off
+    const tall = piece && (l.trees?.length || l.props?.some((p) => p.kind === 'waterfall')) ? 1 : 0 // trees stand ~8 m: look at their middle, from further off
     if (piece) {
       this.controls.target.set(W / 2, tall * 3.5, H / 2)
-      this.persp.position.set(W / 2 - W * 0.45, Math.max(W, H) * (0.55 + tall * 0.2), H / 2 + Math.max(W, H) * (1.05 + tall * 0.45))
+      // props are small (a snowman, a log): come in closer than for a surface
+      const near = l.props?.length && !tall ? 0.6 : 1
+      this.persp.position.set(W / 2 - W * 0.45 * near, Math.max(W, H) * (0.55 + tall * 0.2) * near, H / 2 + Math.max(W, H) * (1.05 + tall * 0.45) * near)
     }
     else this.persp.position.set(W / 2 - W * 0.15, Math.max(W, H) * 0.62, H / 2 + H * 1.05)
     const sc = this.sun.shadow.camera
@@ -106,7 +108,7 @@ export class TerrainScene {
     this.sun.position.set(W / 2 - 30, 45, H / 2 + 24)
     this.sun.target.position.set(W / 2, 0, H / 2)
 
-    this.land = new IceLand(map, { margin: MARGIN, trees: 'group' in l ? (l.trees ?? []) : undefined })
+    this.land = new IceLand(map, { margin: MARGIN, trees: piece ? (l.trees ?? []) : undefined, props: piece ? (l.props ?? []) : undefined, fog: piece && l.fog ? 1 : 0 })
     this.scene.add(this.land.group)
   }
 

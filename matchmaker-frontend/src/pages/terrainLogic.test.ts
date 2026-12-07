@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
+import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, ROCK_SHAPES, propSpots, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
 
 describe('terrain tiles', () => {
   it('reads the ice games letters', () => {
@@ -75,7 +75,7 @@ describe('surface masks', () => {
 
 describe('terrain pieces', () => {
   it('has trees, rocks, snow, ice and water, each a rectangular patch with unique ids', () => {
-    expect(new Set(PIECES.map((p) => p.group))).toEqual(new Set(['Trees', 'Rocks', 'Snow', 'Ice', 'Water']))
+    expect(new Set(PIECES.map((p) => p.group))).toEqual(new Set(['Trees', 'Rocks', 'Snow', 'Ice', 'Water', 'Weather']))
     expect(new Set(PIECES.map((p) => p.id)).size).toBe(PIECES.length)
     for (const p of PIECES) expect(new Set(p.map.map((r) => r.length)).size).toBe(1)
   })
@@ -90,5 +90,29 @@ describe('terrain pieces', () => {
     const pine = PIECES.find((p) => p.id === 'pine')!
     expect(pine.trees!.length).toBeGreaterThan(1)
     for (const [x, z] of pine.trees!) expect(x > 0 && z > 0 && x < pine.map[0].length && z < pine.map.length).toBe(true)
+  })
+})
+
+describe('snow scenery (owner: logs, snowmen, rock shapes, puddles, frozen waterfall, fog)', () => {
+  it('has a piece for each', () => {
+    const kinds = new Set(PIECES.flatMap((p) => (p.props ?? []).map((q) => q.kind)))
+    for (const k of ['log', 'snowman', 'rock-round', 'rock-slab', 'rock-spire', 'rock-split', 'puddle', 'waterfall']) expect(kinds.has(k as never)).toBe(true)
+    expect(PIECES.some((p) => p.fog)).toBe(true)
+    for (const p of PIECES) for (const q of p.props ?? []) expect(q.x > 0 && q.z > 0 && q.x < p.map[0].length && q.z < p.map.length).toBe(true)
+  })
+  it('rock shapes differ', () => {
+    const r = Object.values(ROCK_SHAPES).map((s) => s.sy / s.sx)
+    expect(Math.max(...r) / Math.min(...r)).toBeGreaterThan(3)
+  })
+  it('scatters scenery in a level only deep in the drifts, varied and deterministic', () => {
+    const props = propSpots(ICE_FIELD.map, 4)
+    expect(props.length).toBeGreaterThan(5)
+    expect(new Set(props.map((p) => p.kind)).size).toBeGreaterThan(3)
+    for (const p of props) {
+      expect(surfaceAt(ICE_FIELD.map, p.x, p.z)).toBe('drift')
+      expect(distanceToWalkable(ICE_FIELD.map, p.x, p.z)).toBeGreaterThanOrEqual(1.3)
+    }
+    expect(propSpots(ICE_FIELD.map, 4)).toEqual(props)
+    expect(props.some((p) => p.kind === 'waterfall')).toBe(false) // needs a cliff: pieces only
   })
 })

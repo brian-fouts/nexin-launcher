@@ -4,8 +4,9 @@
 // identical copy for the ice games (scripts/tests/test_shared_art.sh checks they match). Textures: /art-textures/ice/.
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { PineForest } from './terrainPines'
-import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, tilesOf, treeSpots, type Surface, type TileMap } from './terrainLogic'
+import { PineForest, barkTexture } from './terrainPines'
+import { IceMist, buildProp } from './iceProps'
+import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, tilesOf, treeSpots, propSpots, type Prop, type Surface, type TileMap } from './terrainLogic'
 
 const TEX = '/art-textures/ice/'
 const T = ICE_SHAPE.tile
@@ -203,6 +204,10 @@ export type IceLandOptions = {
   margin: number
   /** Where pines stand, [x, z, scale] in tiles; default: clumps deep in the drifts (treeSpots). */
   trees?: [number, number, number][]
+  /** Snow scenery (logs, snowmen, rocks, puddles...); default: scattered deep in the drifts (propSpots). */
+  props?: Prop[]
+  /** Low drifting fog, 0..1 (default none). */
+  fog?: number
 }
 
 /** The landscape for one map: add `group` to a scene, call update() per frame, dispose() when done. */
@@ -213,6 +218,7 @@ export class IceLand {
   readonly depth: number
   private water: THREE.Mesh | null = null
   private snow: THREE.Points | null = null
+  private mist: IceMist | null = null
   private disposables: { dispose(): void }[] = []
 
   constructor(map: TileMap, opts: IceLandOptions) {
@@ -393,6 +399,28 @@ export class IceLand {
     this.group.add(forest.group)
     }
 
+    // --- snow scenery: fallen logs, snowmen, rocks of every shape, frozen puddles, a frozen waterfall
+    const bark = own(barkTexture())
+    bark.repeat.set(3, 1)
+    const propMats = {
+      snow: capMat, rock: rockMat,
+      bark: own(new THREE.MeshStandardMaterial({ map: bark, roughness: 0.95 })),
+      ice: own(new THREE.MeshPhysicalMaterial({ color: '#7fa6bb', roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 })),
+    }
+    ;(opts.props ?? propSpots(map, MARGIN)).forEach((pr, k) => {
+      const o = buildProp(pr, k * 13 + 5, propMats, own)
+      o.position.set(pr.x * T, Math.max(0, heightAt(map, pr.x, pr.z)) - (pr.kind === 'puddle' ? 0.02 : 0.05), pr.z * T)
+      this.group.add(o)
+    })
+
+    // --- low drifting fog
+    if (opts.fog) {
+      const ox = -MARGIN * T / 2, oz = -MARGIN * T / 2
+      this.mist = new IceMist(W + MARGIN * T, H + MARGIN * T, opts.fog, own, (x, z) => Math.max(0, heightAt(map, (x + ox) / T, (z + oz) / T)))
+      this.mist.group.position.set(-MARGIN * T / 2, 0, -MARGIN * T / 2)
+      this.group.add(this.mist.group)
+    }
+
     // --- falling snow
     const N = 2500
     const flakes = new Float32Array(N * 3)
@@ -446,6 +474,7 @@ export class IceLand {
 
   /** Animates the waves and the falling snow (hide the snow for a top-down camera: it would only speckle the view). */
   update(dt: number, now: number, showSnow = true) {
+    this.mist?.update(now)
     if (this.water) {
       const m = this.water.material as THREE.MeshPhysicalMaterial
       m.normalMap!.offset.x += dt * 0.004

@@ -133,7 +133,47 @@ export const LANDSCAPES: Landscape[] = [ICE_FIELD]
  * quick looks and feedback). Each piece is a small patch built by the same code as a level: its own tile map, and for
  * trees the spots to plant them on ([x, z, scale] in tiles).
  */
-export type Piece = { id: string; name: string; group: 'Trees' | 'Rocks' | 'Snow' | 'Ice' | 'Water'; blurb: string; map: TileMap; trees?: [number, number, number][] }
+export type Piece = {
+  id: string; name: string; group: 'Trees' | 'Rocks' | 'Snow' | 'Ice' | 'Water' | 'Weather'; blurb: string; map: TileMap
+  trees?: [number, number, number][]
+  /** Extra scenery to show (none if left out: a piece shows only what it's about). */
+  props?: Prop[]
+  /** Low drifting fog over it. */
+  fog?: boolean
+}
+
+/** Snow scenery (owner: 'extra snow environment flare'). Rocks come in shapes; positions in tiles, rot in radians. */
+export type PropKind = 'log' | 'snowman' | 'rock-round' | 'rock-slab' | 'rock-spire' | 'rock-split' | 'puddle' | 'waterfall'
+export type Prop = { kind: PropKind; x: number; z: number; scale: number; rot: number }
+
+/** Rock shapes: stretch of a lumpy sphere (x, y, z) and how lumpy. */
+export const ROCK_SHAPES: Record<'round' | 'slab' | 'spire' | 'split', { sx: number; sy: number; sz: number; lumps: number }> = {
+  round: { sx: 1, sy: 0.72, sz: 1, lumps: 0.45 },
+  slab: { sx: 1.6, sy: 0.38, sz: 1.1, lumps: 0.3 },
+  spire: { sx: 0.6, sy: 1.7, sz: 0.55, lumps: 0.55 },
+  split: { sx: 1.2, sy: 0.85, sz: 0.8, lumps: 0.7 },
+}
+
+/**
+ * Where snow scenery goes in a level: fallen logs, snowmen, rocks of every shape and small frozen puddles, deep
+ * enough in the drifts (>= `clear` tiles from any path) that they never hide play, spaced apart, deterministic.
+ */
+export function propSpots(map: TileMap, margin: number, clear = 1.3, seed = 31): Prop[] {
+  const out: Prop[] = []
+  const rows = map.length, cols = map[0].length
+  const kinds: PropKind[] = ['log', 'rock-round', 'rock-slab', 'rock-spire', 'rock-split', 'puddle', 'log', 'snowman', 'puddle', 'rock-round']
+  for (let z = -margin + 0.5; z < rows + margin; z += 2.3) {
+    for (let x = -margin + 0.5; x < cols + margin; x += 2.3) {
+      const jx = x + (noise2(x * 1.7, z * 1.3, seed) - 0.5) * 1.6, jz = z + (noise2(x * 1.1, z * 1.9, seed + 1) - 0.5) * 1.6
+      if (surfaceAt(map, jx, jz) !== 'drift') continue
+      if (distanceToWalkable(map, jx, jz, 3) < clear) continue
+      if (noise2(jx * 3.7, jz * 3.3, seed + 2) < 0.62) continue // sparse
+      const pick = kinds[Math.floor(noise2(jx * 9.1, jz * 7.3, seed + 3) * kinds.length) % kinds.length]
+      out.push({ kind: pick, x: jx, z: jz, scale: 0.8 + 0.4 * noise2(jx * 5, jz * 5, seed + 4), rot: noise2(jx * 6, jz * 4, seed + 5) * Math.PI * 2 })
+    }
+  }
+  return out
+}
 
 const ring = (inner: string, w = 6, h = 5): TileMap => {
   const edge = '#'.repeat(w + 2)
@@ -144,6 +184,19 @@ export const PIECES: Piece[] = [
   { id: 'pine', name: 'Snowy pine', group: 'Trees', blurb: 'Spruce-like pines with snow on every whorl, in three sizes.', map: ring('#', 4, 4),
     trees: [[3, 3.2, 1.25], [1.6, 4.4, 0.85], [4.6, 1.8, 0.6]] },
   { id: 'boulder', name: 'Snow-capped boulder', group: 'Rocks', blurb: 'Frozen rock with a cap of snow on its upper faces.', map: ['#######', '#_____#', '#__r__#', '#_____#', '#######'] },
+  { id: 'rocks', name: 'Rock shapes', group: 'Rocks', blurb: 'Rounded, slab, spire and split rocks, each with its snow.', map: ring('#', 5, 4),
+    props: [{ kind: 'rock-round', x: 2, z: 2.2, scale: 1, rot: 0.3 }, { kind: 'rock-slab', x: 4.6, z: 2.4, scale: 1, rot: 1.2 },
+      { kind: 'rock-spire', x: 2.4, z: 4.4, scale: 1, rot: 0 }, { kind: 'rock-split', x: 4.8, z: 4.6, scale: 1, rot: 2 }] },
+  { id: 'log', name: 'Fallen log', group: 'Trees', blurb: 'A fallen pine trunk, broken branches and a long cap of snow.', map: ring('#', 4, 4),
+    props: [{ kind: 'log', x: 3, z: 3, scale: 1, rot: 0.5 }] },
+  { id: 'snowman', name: 'Snowman', group: 'Snow', blurb: 'Three snowballs, coal eyes and buttons, a carrot nose, stick arms and a scarf.', map: ring('#', 3, 3),
+    props: [{ kind: 'snowman', x: 2.5, z: 2.5, scale: 1, rot: 0.4 }] },
+  { id: 'puddle', name: 'Frozen puddles', group: 'Ice', blurb: 'Small puddles of ice in the snow.', map: ring('#', 4, 3),
+    props: [{ kind: 'puddle', x: 2, z: 2, scale: 1, rot: 0 }, { kind: 'puddle', x: 3.9, z: 2.9, scale: 0.7, rot: 1 }, { kind: 'puddle', x: 2.6, z: 3.8, scale: 0.5, rot: 2 }] },
+  { id: 'waterfall', name: 'Frozen waterfall', group: 'Ice', blurb: 'A cascade frozen solid down a rock face, icicles along the lip and an iced-over pool.', map: ring('#', 5, 5),
+    props: [{ kind: 'waterfall', x: 3.5, z: 3.2, scale: 1, rot: 0 }] },
+  { id: 'fog', name: 'Fog', group: 'Weather', blurb: 'Low fog drifting through a snowy wood.', map: ring('#', 6, 5), fog: true,
+    trees: [[2, 2, 1.1], [5.5, 2.6, 0.9], [3.6, 5.3, 1.2], [6.6, 5.6, 0.8]], props: [{ kind: 'log', x: 4.4, z: 3.8, scale: 1, rot: 2.2 }] },
   { id: 'drift', name: 'Snow drift', group: 'Snow', blurb: 'Deep powder that rises in soft drifts; fall in and you faceplant.', map: ring('#', 6, 5) },
   { id: 'packed', name: 'Packed snow', group: 'Snow', blurb: 'Trodden snow: solid footing, you can stop.', map: ring('_') },
   { id: 'ice', name: 'Lake ice', group: 'Ice', blurb: 'Clear ice with cracks and trapped bubbles; you slide.', map: ring('.') },
