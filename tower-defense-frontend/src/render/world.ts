@@ -1,5 +1,6 @@
 // The 3D view: owns the renderer, camera, scene and every visual; the App feeds it snapshots and UI state.
 import { levelRange } from "../game/rules";
+import { barrelYaw } from "./laserAim";
 import { Corpses } from "./corpses";
 import { FlameJets, PuddleFires, type BurningSlick, type JetInput } from "./flame";
 import * as THREE from "three";
@@ -691,11 +692,19 @@ export class World {
       }
     }
     for (const [id, targets, reach] of b.beams) {
-      const from = this.muzzle(id);
       // Level 5+ lasers pierce: the beam runs through every monster it hits (to its full range at level 10).
       const hits = targets.map((t) => this.monsterPos.get(t)).filter((p) => p !== undefined)
         .map((p) => new THREE.Vector3(p.x, p.y + 2.2 * p.scale, p.z));
+      // owner: "the tower must rotate its barrel to be perfectly parallel with the beam": the barrel faces the first
+      // monster it hits, as drawn this frame (not the server's smoothed aim), then the beam leaves its muzzle level
+      const entry = this.towers.get(id), tw = b.towers.find((r) => r[0] === id);
+      if (entry && tw && hits.length && entry.model.turns && !entry.weaponAims) {
+        entry.model.head.rotation.y = barrelYaw(tw[2], tw[3], hits[0].x, hits[0].z);
+        entry.model.root.updateMatrixWorld(true);
+      }
+      const from = this.muzzle(id);
       if (!from || hits.length === 0) continue;
+      for (const h of hits) h.y = from.y; // level with the barrel
       let to = hits[hits.length - 1];
       if (reach) {
         const tw = b.towers.find((r) => r[0] === id);
