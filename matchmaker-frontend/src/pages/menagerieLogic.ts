@@ -60,6 +60,8 @@ export const CHARACTERS: Creature[] = [
   { id: 'fire-dragon', species: 'dragon', name: 'Fire dragon', model: 'fire-dragon', seed: 1, height: 3.2, breath: 'fire', flies: true, moves: { breath: { clip: 'fly', length: 2.6 } }, labels: { breath: 'Fire breath' } },
   { id: 'ice-dragon', species: 'dragon', name: 'Ice dragon', model: 'ice-dragon', seed: 1, height: 3.2, breath: 'frost', flies: true, moves: { breath: { clip: 'fly', length: 2.6 } }, labels: { breath: 'Frost breath' } },
   { id: 'centaur', species: 'human', name: 'Centaur', model: 'centaur', seed: 1, height: 2.5, labels: { attack: 'Rear and kick', run: 'Gallop' } },
+  { id: 'goblin', species: 'human', name: 'Goblin', model: 'goblin', seed: 1, labels: { attack: 'Stab' } },
+  { id: 'troll', species: 'human', name: 'Troll', model: 'troll', seed: 1, height: 2.6, labels: { attack: 'Smash' } },
   { id: 'minotaur', species: 'human', name: 'Minotaur', model: 'minotaur', seed: 1, labels: { attack: 'Claw smash' } },
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
