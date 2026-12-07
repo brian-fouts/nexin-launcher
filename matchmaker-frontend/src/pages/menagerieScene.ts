@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
-import { characterDetail, characterUrl, defaultGait, type Creature } from './menagerieLogic'
+import { characterDetail, characterUrl, defaultGait, focusOf, type Creature } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
 
 type Actor = Animal | CharacterActor
@@ -110,7 +110,7 @@ export class MenagerieScene {
       const pos = (a as unknown as { data: { pos: Float32Array } }).data.pos
       span = Math.max(0.1, new THREE.Box3().setFromArray(pos).getSize(new THREE.Vector3()).length())
     }
-    this.follow.copy(a.object.position) // a flyer is framed in the air
+    this.follow.copy(focusOf(a, isCharacter(a))) // a flyer is framed in the air
     let lift = span * 0.25
     if (isCharacter(a)) { // frame the posed body (a flying clip can carry it well above its origin)
       a.update(0.3)
@@ -179,7 +179,7 @@ export class MenagerieScene {
       a.update(dt)
       // the camera keeps its offset and follows the animal
       const prev = this.follow.clone()
-      this.follow.lerp(a.object.position, 1 - Math.exp(-dt * 6)) // includes a flyer's altitude
+      this.follow.lerp(focusOf(a, isCharacter(a)), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude
       const d = this.follow.clone().sub(prev)
       this.controls.target.add(d)
       this.camera.position.add(d)

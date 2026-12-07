@@ -36,7 +36,7 @@ export const MONSTERS: Creature[] = [
 /** The other beasts that fit our fantasy world (owner: rats, spiders, wolves, bears, snakes; each one can attack). */
 export const CREATURES: Creature[] = [
   ['spider', 'Tarantula', 'tarantula'], ['snake', 'Rattlesnake', 'rattlesnake'], ['snake', 'Corn snake', 'corn'],
-  ['wolf', 'Grey wolf', 'grey'], ['bear', 'Black bear', 'black'], ['rat', 'Hooded rat', 'hooded'],
+  ['wolf', 'Grey wolf', 'grey'], ['wolf', 'Arctic wolf', 'pale'], ['bear', 'Black bear', 'black'], ['rat', 'Hooded rat', 'hooded'],
 ].map(([species, name, variant]) => ({ id: `${species}-${variant}`, species: species!, name: name!, variant, seed: 1 }))
 
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
@@ -111,4 +111,12 @@ export function characterUrl(model: string, detail: CharacterDetail): string {
 /** The Menagerie's Detail buttons for a character: Low shows the game version. */
 export function characterDetail(d: Detail): CharacterDetail {
   return d === 'low' ? 'game' : 'hero'
+}
+
+/**
+ * Where the camera looks: a character's object (it moves, and carries a flyer's altitude); a procedural beast's own
+ * `position` (its object stays at the origin while the animal walks: following the object left the wolf off-centre).
+ */
+export function focusOf<V>(a: { position: V; object: { position: V } }, character: boolean): V {
+  return character ? a.object.position : a.position
 }

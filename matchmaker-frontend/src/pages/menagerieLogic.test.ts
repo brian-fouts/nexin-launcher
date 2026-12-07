@@ -68,3 +68,20 @@ describe('dragons (owner: fire and ice dragons at least)', () => {
     expect(labels).toContain('Fire breath'); expect(labels).toContain('Fly')
   })
 })
+
+describe('ice monsters', () => {
+  it('has an arctic wolf (the wolf library\'s pale, arctic-type coat)', async () => {
+    const { ALL } = await import('./menagerieLogic')
+    const w = ALL.find((c) => c.id === 'wolf-pale')
+    expect(w).toMatchObject({ species: 'wolf', variant: 'pale', name: 'Arctic wolf' })
+  })
+})
+
+describe('camera focus', () => {
+  it('follows a beast by its own position and a character by its object', async () => {
+    const { focusOf } = await import('./menagerieLogic')
+    const beast = { position: 'walking', object: { position: 'origin' } }
+    expect(focusOf(beast, false)).toBe('walking')
+    expect(focusOf(beast, true)).toBe('origin')
+  })
+})
