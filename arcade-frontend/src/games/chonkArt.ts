@@ -36,6 +36,12 @@ function grassTile(): HTMLCanvasElement | null {
   return (grass = c);
 }
 
+/** The grass as a fill (the pattern once its texture has loaded): Chonk Sticks' banks, Bling My Grunt's corridors. */
+export function grassFill(g2: CanvasRenderingContext2D): CanvasPattern | string {
+  const t = grassTile();
+  return (t && g2.createPattern(t, "repeat")) || "#3d7a2a";
+}
+
 /** The two banks: textured grass, a touch darker toward the edges, each side its own shade. */
 export function drawBanks(g2: CanvasRenderingContext2D, w: number, h: number, river: [number, number]) {
   const t = grassTile();

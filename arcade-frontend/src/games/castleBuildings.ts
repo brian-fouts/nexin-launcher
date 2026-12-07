@@ -10,7 +10,9 @@ export class CastleBuildings {
   ready = false;
   private imgs = new Map<string, HTMLCanvasElement>();
 
-  constructor() {
+  /** `teams`: the roof/flag colour per team index (Castle Squabble's two by default; Bling My Grunt passes one per
+   *  player); `kinds`: which recipes to bake (all by default). */
+  constructor(private readonly teams: string[] = TINTS.team, private readonly kinds: string[] | null = null) {
     loadArt().then((art) => { this.bake(art); this.ready = true; }).catch(() => { /* the squares stay */ });
   }
 
@@ -31,12 +33,13 @@ export class CastleBuildings {
     const sun = new THREE.DirectionalLight("#fff1dc", 2.8);
     sun.position.set(-4, 8, 5);
     scene.add(sun, new THREE.HemisphereLight("#dfeaf7", "#5d6b3c", 1.4));
-    for (const [kind, r] of Object.entries(RECIPES)) for (const tm of [0, 1]) {
+    for (const [kind, r] of Object.entries(RECIPES)) for (let tm = 0; tm < this.teams.length; tm++) {
+      if (this.kinds && !this.kinds.includes(kind)) continue;
       const g = new THREE.Group();
       const tinted = (t: Tint | undefined) => (m: THREE.Material) => {
         if (!t) return m;
         const c = (m as THREE.MeshStandardMaterial).clone();
-        c.color = new THREE.Color(t === "gold" ? TINTS.gold : TINTS.team[tm]);
+        c.color = new THREE.Color(t === "gold" ? TINTS.gold : this.teams[tm]);
         return c;
       };
       let y = 0;

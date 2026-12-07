@@ -251,31 +251,134 @@ def test_castle_counters_hit_harder():
     assert m["siege"]["fort"] > m["normal"]["fort"]
 
 
-def test_bling_upgrades_show_and_cost_more():
+def test_bling_eight_tracks_of_twenty_levels_cost_more_and_everyone_sees_them():
+    # owner: "grunt upgrades include: attack speed, move speed, armor, health, health regen rate, number of units,
+    # attack damage, splash damage ... every upgrade should have, lets say 20 levels"
+    assert set(bling.TRACKS) == {"atk_speed", "move_speed", "armor", "health", "regen", "count", "damage", "splash"}
+    assert bling.MAX_LEVEL == 20
     g = bling.Game({}, random.Random(1))
     g.add_player("a", "A")
     g.add_player("b", "B")
     g.begin()
     p = g.p["a"]
-    p["gold"] = 1000
-    c0 = bling.cost("weapon", 0)
-    assert g.buy("a", "weapon")
-    assert p["gold"] == 1000 - c0
-    assert bling.cost("weapon", 1) > c0
-    assert g.stats("a")["dmg"] == bling.GRUNT["dmg"] + 5
+    for slot in bling.TRACKS:
+        p["gold"] = 10 ** 9
+        for lv in range(20):
+            c = bling.cost(slot, lv)
+            assert c > bling.cost(slot, lv - 1) if lv else True
+            assert g.buy("a", slot)
+        assert not g.buy("a", slot)  # 20 is the top
+    s = g.stats("a")
+    assert s["dmg"] == bling.GRUNT["dmg"] + 60 and s["count"] == bling.COUNT0 + 20 and s["splash_k"] > 0
     assert not g.buy("a", "lasers")
-    assert g.view("b")["bases"][0]["lv"]["weapon"] == 1  # everyone sees your bling
+    assert g.view("b")["bases"][0]["lv"]["damage"] == 20  # everyone sees your bling
+
+
+def test_bling_gold_trickles_in_and_kills_pay():
+    # owner: "you get gold for upgrades as a distribution over time (passive) and you get gold from killing other
+    # grunts and buildings"
+    g = bling.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    g0 = g.p["a"]["gold"]
+    run(g, 10)
+    assert g.p["a"]["gold"] >= g0 + 9 * bling.INCOME
+    g.units.clear()
+    g._spawn("b")
+    (uid,) = list(g.units)
+    before = g.p["a"]["gold"]
+    g._damage(("u", uid), 10 ** 6, "a")
+    assert uid not in g.units and g.p["a"]["gold"] == before + g.worth("b") and g.p["a"]["kills"] == 1
+    g.p["b"]["gold"] = 1000
+    bx, by = g.p["b"]["gx"] + 150, g.p["b"]["gy"]
+    assert g.build("b", "tower", bx, by)
+    (bid,) = list(g.builds)
+    before = g.p["a"]["gold"]
+    g._damage(("b", bid), 10 ** 6, "a")
+    assert not g.builds and g.p["a"]["gold"] == before + bling.BUILDINGS["tower"]["bounty"]
+
+
+def test_bling_barricades_and_towers_go_in_your_own_base_and_block():
+    g = bling.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    a = g.p["a"]
+    a["gold"] = 10 ** 6
+    gx, gy = a["gx"], a["gy"]
+    assert g.build("a", "barricade", gx + 150.5, gy + 120.25)
+    assert not g.build("a", "barricade", gx + 160, gy + 125)  # on top of it
+    assert not g.build("a", "tower", g.p["b"]["gx"], g.p["b"]["gy"] + 150)  # in someone else's base
+    assert not g.build("a", "tower", gx, gy)  # on the Garage
+    assert g.build("a", "tower", gx - 160.7, gy + 90.3)
+    bar = next(b for b in g.builds.values() if b["kind"] == "barricade")
+    rx, ry, rw, rh = bar["rect"]
+    x, y = rx + rw / 2, ry - 30  # walk straight down through it
+    for _ in range(60):
+        y += 2
+        for rect in g._obstacles():
+            x, y, _ = bling.circle_rect_push(x, y, bling.R, rect)
+    assert y < ry  # stopped at the barricade
+
+
+def test_bling_fog_of_war_hides_what_you_cant_see():
+    # owner: "you will need to implement fog of war"
+    g = bling.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    g.units.clear()
+    g._spawn("b")
+    (uid,) = list(g.units)
+    assert all(u[0] != uid for u in g.view("a")["units"])  # b's grunt at b's Garage: out of a's sight
+    assert any(u[0] == uid for u in g.view("b")["units"])
+    u = g.units[uid]
+    u["x"], u["y"] = g.p["a"]["gx"] + 100, g.p["a"]["gy"]  # walks into a's base
+    assert any(row[0] == uid for row in g.view("a")["units"])
+    assert g.view(None)["fog"] is False  # watchers see everything
+
+
+def test_bling_grid_of_walled_bases_and_grunts_route_through_the_gates():
+    # owner: "the grid layout": a 3 x 3 grid of walled plots with gates (positions stay continuous)
+    assert len(bling.HOMES) == 8 and bling.MIDDLE == (1, 1)
+    g = bling.Game({}, random.Random(2))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    g.units.clear()
+    g._spawn("a")
+    (uid,) = list(g.units)
+    u = g.units[uid]
+    tx, ty = g.p["b"]["gx"] + 0.37, g.p["b"]["gy"] - 0.81  # the next base over, through two walls
+    g.p["a"]["rally"] = (tx, ty)
+    g.boss["alive"] = False
+    g.boss["respawn"] = 10 ** 6
+    for _ in range(int(60 * bling.TICK)):
+        g._units(1 / bling.TICK)
+        if uid not in g.units:
+            break
+        for (rx, ry, rw, rh) in bling.WALLS:
+            assert not (rx < u["x"] < rx + rw and ry < u["y"] < ry + rh)  # never inside a wall
+        if dist_(u["x"], u["y"], tx, ty) < 80 or u["fight"]:
+            break
+    assert dist_(u["x"], u["y"], tx, ty) < 120 or u["fight"]
+
+
+def dist_(x1, y1, x2, y2):
+    return math.hypot(x1 - x2, y1 - y2)
 
 
 def test_bling_bots_end_the_game():
-    g = bling.Game({"time_limit": 5}, random.Random(7))
+    g = bling.Game({"time_limit": 4}, random.Random(7))
     g.add_player("h", "H")
     for _ in range(3):
         g.add_bot()
     g.begin()
-    run(g, 5 * 60 + 5)
+    run(g, 4 * 60 + 5)
     assert g.result
     views_ok(g, g.p)
+    assert sum(sum(p["lv"].values()) for p in g.p.values()) > 10  # the bots blinged
 
 
 def test_bling_late_joiner_watches():

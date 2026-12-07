@@ -32,10 +32,11 @@ export const GAMES: GameInfo[] = [
   },
   {
     slug: "bling-my-grunt", name: "Bling My Grunt", accent: "#f2c14e",
-    tagline: "Your garage pumps out grunts. Bling them up (swords, helmets, wings, gold chains) and send them at the neighbors.",
-    controls: ["Click (or right-click) the map to set your rally point", "Buy bling in the shop (1-8): every grunt shows it",
-      "Smash enemy garages. Last garage standing wins"],
-    fun: "Watching your scrappy grunts turn into a winged, gold-chained army in real time. Kills pay for more bling, and blinged grunts are worth more when they die, so the rich player is everyone's piñata.",
+    tagline: "Eight walled bases in a grid, fog of war, and orc grunts you upgrade 20 levels deep in eight ways, every level showing on every grunt.",
+    controls: ["Click the map to set your rally point · WASD/arrows pan · wheel zooms · Space jumps home · click the minimap",
+      "1-8 buy upgrades (damage, attack speed, splash, armor, health, regen, move speed, more grunts)",
+      "T tower, B barricade (R turns it), placed in your own base · gold trickles in and kills pay · last Garage standing wins"],
+    fun: "Watching your scrappy orcs grow huge golden axes, armour and boots in real time while you wall off your gates and pick which neighbour to raid through the fog.",
   },
   {
     slug: "ice-shenanigans", name: "Ice Shenanigans", accent: "#8fd3f4",

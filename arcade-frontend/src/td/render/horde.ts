@@ -18,13 +18,19 @@ export type RosterEntry = { model: string; name: string; gait: "walk" | "run" | 
   /** a fixed playback rate for its gait (fliers: wings beat the same whatever the ground speed; no feet to measure) */
   rate?: number;
   /** flies this high above the ground (world units at scale 1) */
-  altitude?: number };
+  altitude?: number;
+  /** how fast it swings when fighting (attack speed; 1 = the clip's own pace) */
+  attackRate?: number;
+  /** dresses the loaded model once (gear on its bones, e.g. Bling My Grunt's upgrades); `h` = its height in model units */
+  dress?: (model: THREE.Object3D, h: number) => void };
 export const ROSTER: Record<string, RosterEntry> = {
   grunt: { model: "warrok", name: "Orc", gait: "walk", height: 4.4, weapon: { kind: "axe", metres: 2 } },
   runner: { model: "centaur", name: "Centaur", gait: "run", height: 5 },
   brute: { model: "minotaur", name: "Minotaur", gait: "walk", height: 4.8 },
   swarm: { model: "goblin", name: "Goblin", gait: "run", height: 3.4, weapon: { kind: "dagger", metres: 1.3 } },
 };
+
+const BLACK = new THREE.Color(0, 0, 0);
 
 export const modelUrl = (model: string) => `/art/characters/game/${model}.glb`;
 
@@ -83,6 +89,7 @@ export class Horde {
     model.position.y = -box.min.y;
     const arm = this.spec?.weapon;
     if (arm) attachToHand(model, "Right", arm.kind === "axe" ? makeAxe() : makeDagger(), h / arm.metres);
+    this.spec?.dress?.(model, h);
     const wrap = new THREE.Group();
     wrap.add(model);
     this.template = wrap;
@@ -99,7 +106,12 @@ export class Horde {
       if (!m.isMesh) return;
       m.castShadow = true;
       m.frustumCulled = false;
-      const own = (mat: THREE.Material) => { const c = mat.clone() as THREE.MeshStandardMaterial; mats.push(c); return c; };
+      const own = (mat: THREE.Material) => {
+        const c = mat.clone() as THREE.MeshStandardMaterial;
+        c.userData.e0 = c.emissive?.clone(); // its own glow (a burning axe), kept under any tint
+        mats.push(c);
+        return c;
+      };
       m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
     });
     const mixer = new THREE.AnimationMixer(root);
@@ -122,7 +134,7 @@ export class Horde {
     inst.fighting = false;
     inst.move.reset().play();
     inst.move.time = Math.random() * inst.move.getClip().duration; // out of step with each other
-    for (const m of inst.mats) { m.transparent = false; m.opacity = 1; m.emissive?.setRGB(0, 0, 0); }
+    for (const m of inst.mats) { m.transparent = false; m.opacity = 1; if (m.emissive) m.emissive.copy(m.userData.e0 ?? BLACK); }
     inst.root.visible = true;
     this.group.add(inst.root);
     return inst;
@@ -141,7 +153,7 @@ export class Horde {
     if (!inst) return;
     this.live.delete(id);
     inst.dying = 0;
-    for (const m of inst.mats) m.emissive?.setRGB(0, 0, 0);
+    for (const m of inst.mats) if (m.emissive) m.emissive.copy(m.userData.e0 ?? BLACK);
     if (inst.die) {
       inst.move.fadeOut(0.15);
       if (inst.fighting) inst.atk?.fadeOut(0.15);
@@ -170,14 +182,14 @@ export class Horde {
       if (fight !== inst.fighting) {
         const [from, to] = fight ? [inst.move, inst.atk!] : [inst.atk!, inst.move];
         from.fadeOut(0.15);
-        to.reset().setEffectiveTimeScale(1).fadeIn(0.15).play();
+        to.reset().setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1).fadeIn(0.15).play();
         inst.fighting = fight;
       }
       if (!fight) inst.move.setEffectiveTimeScale(this.spec?.rate != null ? (d.frozen ? 0 : this.spec.rate) : gaitRate(d.speed, height, this.perHeight, d.frozen));
       for (const m of inst.mats) {
         if (!m.emissive) continue;
-        if (d.tint) m.emissive.copy(this.emissive.copy(d.tint).multiplyScalar(0.55));
-        else m.emissive.setRGB(0, 0, 0);
+        m.emissive.copy(m.userData.e0 ?? BLACK);
+        if (d.tint) m.emissive.add(this.emissive.copy(d.tint).multiplyScalar(0.55));
       }
       inst.mixer.update(dt);
     }

@@ -23,3 +23,28 @@ Free-for-all base wars with visible upgrades (genre: "Pimp My Peon"). Code:
 - Shop (5 levels each, cost x1.6 per level): Sword +5 dmg, Helmet +20 HP, Shield −8% damage, Boots +10 speed,
   Wings +12% attack speed, Gold Chain +30% bounty and +5% crits, Garage: +3 max grunts, Garage: −0.5 s per grunt.
 - Win: last Garage standing; at the time limit (setting, default 20 min) most kills wins.
+
+
+## Rebuild to the owner's spec (2026-12-07)
+
+Owner: "attached art style for bling my grunt (pimp my peon). you will need to implement fog of war, and the grid
+layout"; "grunt upgrades include: attack speed, move speed, armor, health, health regen rate, number of units, attack
+damage, splash damage. there are also buildings that can be placed, such as barracades to keep enemies out of your base,
+and towers to defend enemies that are attacking your base"; "each grunt upgrade must be visually shown as a modification
+to the base character. every upgrade should have, lets say 20 levels. you get gold for upgrades as a distribution over
+time (passive) and you get gold from killing other grunts and buildings". References: ~/nexin-art-refs/bling-my-grunt.
+
+- Map 2400 x 2400: a 3 x 3 grid of 600-unit walled plots, 150-unit grass corridors, a 170-unit gate in the middle of
+  every plot wall. 8 bases round the edge; the Bouncer (a giant troll) holds the middle plot. Positions are continuous;
+  grunts route through the gates over a precomputed waypoint graph (bling.py NODES / NEXT).
+- Eight tracks, 20 levels each, cost = base x 1.17^level: damage +3, attack speed +6%, splash (radius 8/level + 16,
+  25% + 2%/level of the hit), armour +1 (Warcraft-style reduction), health +25, regen +0.6/s, move speed +4, grunts +1
+  (6 to start).
+- The look (arcade-frontend blingLook.ts / blingDress.ts): the Menagerie's Warrok; damage grows the axe and changes its
+  metal (iron/bronze/steel/gold every 5 levels), splash makes it burn, attack speed swings faster and adds a second axe
+  at 10, armour adds shoulder plates and a helmet at 10, health makes him bigger, regen a green glow, move speed boots.
+- Gold: 4/s passive while your Garage stands; grunt kill = 10 + the victim owner's total levels; barricade 12, tower 45,
+  Garage 300, Bouncer 400.
+- Buildings, placed anywhere inside your own plot: Barricade (35 g, 700 hp, blocks grunts, who smash it when stuck),
+  Tower (120 g, 650 hp, 24 dmg, range 240).
+- Fog of war: you see 380 round your Garage, 230 round each grunt, 300 round towers; watchers see everything.
