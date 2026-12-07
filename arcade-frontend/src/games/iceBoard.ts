@@ -1,0 +1,74 @@
+// The ice games' landscape, rendered in 3D under the 2D game layer: the shared ice art (src/art/iceLand.ts, the
+// matchmaker's Terrain page) seen straight down, drawn into the game canvas each frame. Owner: "the ice maze thing
+// looks like a prototype"; flat coloured tiles are replaced by real snow, ice, sea and pines.
+import * as THREE from "three";
+import { IceLand, iceSky } from "../art/iceLand";
+import { boardKey, boardMap } from "./iceBoardLogic";
+
+export class IceBoard {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 200);
+  private sun = new THREE.DirectionalLight("#fff4e6", 2.6);
+  private land: IceLand | null = null;
+  private key = "";
+  private last = performance.now();
+
+  constructor() {
+    // not in the page: each frame is copied into the game's 2D canvas (preserveDrawingBuffer keeps it readable)
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.95;
+    iceSky(this.renderer, this.scene);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.04;
+    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#cfe0f5", "#8796a8", 1.1));
+  }
+
+  /** Builds the landscape for a level (only when the level or theme changes). */
+  setLevel(level: number, map: string[], polar: boolean) {
+    const key = boardKey(level, polar);
+    if (key === this.key) return;
+    this.key = key;
+    this.land?.dispose();
+    this.land = new IceLand(boardMap(map, polar), { margin: 1 });
+    this.scene.add(this.land.group);
+    const W = this.land.width, H = this.land.depth;
+    // straight down, exactly the map (the 2D layer draws players and monsters in the same rectangle)
+    Object.assign(this.camera, { left: -W / 2, right: W / 2, top: H / 2, bottom: -H / 2 });
+    this.camera.position.set(W / 2, 100, H / 2);
+    this.camera.up.set(0, 0, -1);
+    this.camera.lookAt(W / 2, 0, H / 2);
+    this.camera.updateProjectionMatrix();
+    const r = Math.max(W, H) * 0.62, sc = this.sun.shadow.camera;
+    Object.assign(sc, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 160 });
+    sc.updateProjectionMatrix();
+    this.sun.position.set(W / 2 - 30, 45, H / 2 + 24);
+    this.sun.target.position.set(W / 2, 0, H / 2);
+  }
+
+  /** Renders at `w` x `h` CSS pixels and returns the canvas to draw (null before a level is set). */
+  render(w: number, h: number, now: number): HTMLCanvasElement | null {
+    if (!this.land || w < 2 || h < 2) return null;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const c = this.renderer.domElement;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(w, h, false);
+    }
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    this.land.update(dt, now, false); // no falling snow from straight above: it only speckles the board
+    this.renderer.render(this.scene, this.camera);
+    return c;
+  }
+
+  dispose() {
+    this.land?.dispose();
+    this.renderer.dispose();
+  }
+}

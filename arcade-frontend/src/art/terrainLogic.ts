@@ -1,0 +1,218 @@
+// Terrain: tile maps (the same letters the ice games use) turned into a landscape's shape. Pure, no three.js (tested).
+// A map is rows of tiles; the walkable ones are flat at height 0, snow drifts rise between them and open water sinks.
+
+/** Tile letters, as in arcade-backend escape.py, plus ~ (open water) and r (a boulder in a drift). */
+export type Surface = 'drift' | 'water' | 'ice' | 'mirror' | 'fast' | 'packed' | 'rock'
+const LETTERS: Record<string, Surface> = {
+  '#': 'drift', '~': 'water', '.': 'ice', m: 'mirror', f: 'fast', _: 'packed', S: 'packed', C: 'packed', E: 'packed', r: 'rock',
+}
+export function surfaceOf(ch: string | undefined): Surface {
+  return (ch !== undefined && LETTERS[ch]) || 'drift'
+}
+/** Flat surfaces you can walk or slide on (everything else is a drift, a boulder or water). */
+export const walkable = (s: Surface) => s === 'ice' || s === 'mirror' || s === 'fast' || s === 'packed'
+
+export type TileMap = string[]
+
+/** The surface under a point (x, z in tiles; outside the map: the nearest edge tile). */
+export function surfaceAt(map: TileMap, x: number, z: number): Surface {
+  const r = Math.min(map.length - 1, Math.max(0, Math.floor(z)))
+  const c = Math.min(map[0].length - 1, Math.max(0, Math.floor(x)))
+  return surfaceOf(map[r][c])
+}
+
+/** Distance (tiles) from a point to the nearest walkable tile, looking `reach` tiles around; reach if none. */
+export function distanceToWalkable(map: TileMap, x: number, z: number, reach = 3): number {
+  let best = reach
+  const c0 = Math.floor(x), r0 = Math.floor(z)
+  for (let r = r0 - reach; r <= r0 + reach; r++) {
+    if (r < 0 || r >= map.length) continue
+    for (let c = c0 - reach; c <= c0 + reach; c++) {
+      if (c < 0 || c >= map[0].length || !walkable(surfaceOf(map[r][c]))) continue
+      const dx = Math.max(c - x, 0, x - (c + 1)), dz = Math.max(r - z, 0, z - (r + 1))
+      best = Math.min(best, Math.hypot(dx, dz))
+    }
+  }
+  return best
+}
+
+/** Deterministic smooth noise in [0, 1] (value noise on a lattice). */
+export function noise2(x: number, z: number, seed = 1): number {
+  const h = (i: number, j: number) => {
+    let n = (i * 374761393 + j * 668265263 + seed * 2147483647) | 0
+    n = Math.imul(n ^ (n >>> 13), 1274126177)
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295
+  }
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j
+  const s = (t: number) => t * t * (3 - 2 * t)
+  const a = h(i, j), b = h(i + 1, j), c = h(i, j + 1), d = h(i + 1, j + 1)
+  return a + (b - a) * s(fx) + (c - a) * s(fz) + (a - b - c + d) * s(fx) * s(fz)
+}
+
+export const smoothstep = (a: number, b: number, t: number) => {
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)))
+  return x * x * (3 - 2 * x)
+}
+
+export type Shape = { drift: number; depth: number; tile: number }
+/** A tile is 2 m; drifts reach ~1.4 m (head height on someone who fell in), water is 1.2 m down. */
+export const ICE_SHAPE: Shape = { drift: 1.4, depth: 1.2, tile: 2 }
+
+/**
+ * Height (metres) of the ground at a point (in tiles): 0 at the edge of every walkable tile, rising into rolling
+ * drifts (higher further from the path, with noise) or dropping under open water. Under walkable tiles it's a little
+ * below 0 (the flat tile covers it).
+ */
+export function heightAt(map: TileMap, x: number, z: number, shape: Shape = ICE_SHAPE): number {
+  const s = surfaceAt(map, x, z)
+  if (walkable(s)) return -0.05
+  const d = distanceToWalkable(map, x, z)
+  if (s === 'water') return -shape.depth * smoothstep(0, 0.7, d)
+  const roll = 0.65 + 0.35 * noise2(x * 0.45, z * 0.45) + 0.15 * noise2(x * 1.7, z * 1.7, 2)
+  return shape.drift * smoothstep(0, 1.3, d) * roll
+}
+
+/** Every tile of one surface, as [column, row]. */
+export function tilesOf(map: TileMap, s: Surface): [number, number][] {
+  const out: [number, number][] = []
+  map.forEach((row, r) => [...row].forEach((ch, c) => { if (surfaceOf(ch) === s) out.push([c, r]) }))
+  return out
+}
+
+/** Walkable tile edges that face open water (the side of an ice floe), as [column, row, dx, dz] (dx, dz: outward). */
+export function floeEdges(map: TileMap): [number, number, number, number][] {
+  const out: [number, number, number, number][] = []
+  map.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (!walkable(surfaceOf(ch))) return
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const n = map[r + dz]?.[c + dx]
+      if (n !== undefined && surfaceOf(n) === 'water') out.push([c, r, dx, dz])
+    }
+  }))
+  return out
+}
+
+export type Landscape = { id: string; name: string; blurb: string; map: TileMap; game?: string }
+
+/** The showcase map: every ice surface the games use, round a frozen lake by the polar sea. */
+export const ICE_FIELD: Landscape = {
+  id: 'ice-field',
+  name: 'Ice field',
+  blurb: 'Snow drifts, packed-snow paths, a frozen lake with mirror and fast ice, and the open polar sea with ice floes.',
+  game: 'Ice Shenanigans, Polar Pickup',
+  map: [
+    '####################################',
+    '####r####___________#######~~~~~~~~~',
+    '###______________________###~~~~~~~~',
+    '##__________....._________##~~~~~~~~',
+    '##___r____.........._______#~~__~~~~',
+    '###______.............______~~__~~~~',
+    '####____...............______~~~~~~~',
+    '####___.......mmmmm.....______~~~~~~',
+    '#####__......mmmmmmm.....____~~~~~~~',
+    '#####_.......mmmmmmm......___~~___~~',
+    '####__........mmmmm.......___~~___~~',
+    '####__....................___~~~~~~~',
+    '###___.........ffffffffffff__~~~~~~~',
+    '###___.........ffffffffffff__~~~~~~~',
+    '###____..................____~~~~~~~',
+    '####____................_____#~~~~~~',
+    '#####_____............______##~~~~~~',
+    '######______________________###~~~~~',
+    '#######r_____________________###~~~~',
+    '########_____####____________####~~~',
+    '#########___######______r___######~~',
+    '####################################',
+  ],
+}
+
+export const LANDSCAPES: Landscape[] = [ICE_FIELD]
+
+/**
+ * The Terrain page's catalogue (owner: trees, rocks, ice, snow, one at a time, not whole levels; the page exists for
+ * quick looks and feedback). Each piece is a small patch built by the same code as a level: its own tile map, and for
+ * trees the spots to plant them on ([x, z, scale] in tiles).
+ */
+export type Piece = { id: string; name: string; group: 'Trees' | 'Rocks' | 'Snow' | 'Ice' | 'Water'; blurb: string; map: TileMap; trees?: [number, number, number][] }
+
+const ring = (inner: string, w = 6, h = 5): TileMap => {
+  const edge = '#'.repeat(w + 2)
+  return [edge, ...Array.from({ length: h }, () => '#' + inner.repeat(w) + '#'), edge]
+}
+
+export const PIECES: Piece[] = [
+  { id: 'pine', name: 'Snowy pine', group: 'Trees', blurb: 'Spruce-like pines with snow on every whorl, in three sizes.', map: ring('#', 4, 4),
+    trees: [[3, 3.2, 1.25], [1.6, 4.4, 0.85], [4.6, 1.8, 0.6]] },
+  { id: 'boulder', name: 'Snow-capped boulder', group: 'Rocks', blurb: 'Frozen rock with a cap of snow on its upper faces.', map: ['#######', '#_____#', '#__r__#', '#_____#', '#######'] },
+  { id: 'drift', name: 'Snow drift', group: 'Snow', blurb: 'Deep powder that rises in soft drifts; fall in and you faceplant.', map: ring('#', 6, 5) },
+  { id: 'packed', name: 'Packed snow', group: 'Snow', blurb: 'Trodden snow: solid footing, you can stop.', map: ring('_') },
+  { id: 'ice', name: 'Lake ice', group: 'Ice', blurb: 'Clear ice with cracks and trapped bubbles; you slide.', map: ring('.') },
+  { id: 'mirror', name: 'Mirror ice', group: 'Ice', blurb: 'Violet-tinted ice: steering is reversed.', map: ring('m') },
+  { id: 'fast', name: 'Fast ice', group: 'Ice', blurb: 'Polished blue ice with speed streaks: you slide faster.', map: ring('f') },
+  { id: 'sea', name: 'Polar sea with floes', group: 'Water', blurb: 'Open water with ice floes you can stand on.',
+    map: ['########', '#~~~~~~#', '#~..~~~#', '#~..~.~#', '#~~~~.~#', '#~~~~~~#', '########'] },
+]
+
+/** What each surface is, for the page's key and the games' rules. */
+export const SURFACE_NOTES: Record<Surface, string> = {
+  drift: 'Snow drift: deep powder; fall in and you faceplant',
+  water: 'Open water: the polar sea between the floes',
+  ice: 'Ice: you slide and can only change where you face',
+  mirror: 'Mirror ice: steering is reversed',
+  fast: 'Fast ice: polished, you slide faster',
+  packed: 'Packed snow: solid footing, you can stop',
+  rock: 'Boulder: frozen rock under a cap of snow',
+}
+
+/**
+ * Where snowy pines stand: deep in the drifts (at least `clear` tiles from any path, so they never block the view
+ * of play), in clumps (noise), never on water, including the landscape beyond the map's edge. [x, z, scale] in tiles.
+ */
+export function treeSpots(map: TileMap, margin: number, clear = 1.6, seed = 3): [number, number, number][] {
+  const out: [number, number, number][] = []
+  const rows = map.length, cols = map[0].length
+  for (let z = -margin; z < rows + margin; z += 0.9) {
+    for (let x = -margin; x < cols + margin; x += 0.9) {
+      const jx = x + (noise2(x * 3.1, z * 3.1, seed) - 0.5) * 0.8, jz = z + (noise2(x * 2.7, z * 2.9, seed + 1) - 0.5) * 0.8
+      if (surfaceAt(map, jx, jz) !== 'drift') continue
+      if (distanceToWalkable(map, jx, jz, 3) < clear) continue
+      const inside = jx >= 0 && jz >= 0 && jx < cols && jz < rows
+      const clump = noise2(jx * 0.28, jz * 0.28, seed + 2)
+      if (clump < (inside ? 0.52 : 0.42)) continue
+      out.push([jx, jz, 0.75 + 0.5 * noise2(jx * 5, jz * 5, seed + 3)])
+    }
+  }
+  return out
+}
+
+/**
+ * How much of a surface covers each texel of a map drawn `res` texels per tile, 0..1, with natural edges: the tile
+ * mask is blurred (so square corners round off) and wobbled by noise, then sharpened again. A straight edge between
+ * tiles stays where it is (the 0.5 contour), so play still matches the tiles. Rows top to bottom, `cols*res` wide.
+ */
+export function surfaceMask(map: TileMap, surfaces: Surface[], res = 8, seed = 7): Float32Array {
+  const W = map[0].length * res, H = map.length * res
+  let a: Float32Array = new Float32Array(W * H)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    a[y * W + x] = surfaces.includes(surfaceOf(map[Math.floor(y / res)][Math.floor(x / res)])) ? 1 : 0
+  }
+  const r = Math.max(1, Math.round(res * 0.35))
+  const blur = (src: Float32Array, dx: number, dy: number) => {
+    const out = new Float32Array(W * H)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let s = 0, n = 0
+      for (let k = -r; k <= r; k++) {
+        const xx = Math.min(W - 1, Math.max(0, x + k * dx)), yy = Math.min(H - 1, Math.max(0, y + k * dy))
+        s += src[yy * W + xx]; n++
+      }
+      out[y * W + x] = s / n
+    }
+    return out
+  }
+  a = blur(blur(blur(blur(a, 1, 0), 0, 1), 1, 0), 0, 1)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const wob = (noise2(x / res * 1.3, y / res * 1.3, seed) - 0.5) * 0.22
+    a[y * W + x] = smoothstep(0.32, 0.68, a[y * W + x] + wob)
+  }
+  return a
+}

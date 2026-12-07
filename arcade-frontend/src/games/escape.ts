@@ -1,6 +1,7 @@
 import { play } from "../audio";
 import { blendById, color, fit, moveVector, Snapshots, toWorld, type Fit } from "../util";
 import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
+import type { IceBoard } from "./iceBoard";
 
 interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; bg: string; enemy: Record<string, string> }
 const THEMES: Record<string, Theme> = {
@@ -24,6 +25,16 @@ export default function escape(c: GameCtx): GameClient {
   let mouseDown = false;
   const mouse = { x: 0, y: 0 };
   let lastK = "0,0";
+  // Ice and Polar levels: the real ice landscape in 3D under the game layer (loaded on demand; until it's ready, and
+  // for the Sugar Rush candy theme, the flat tiles are drawn)
+  let board: IceBoard | null = null;
+  let boardLoading = false;
+  let destroyed = false;
+  const wantBoard = () => {
+    if (board || boardLoading) return;
+    boardLoading = true;
+    import("./iceBoard").then(({ IceBoard }) => { if (!destroyed) board = new IceBoard(); }).catch(() => { /* flat tiles stay */ });
+  };
 
   const sendTarget = () => {
     if (!f) return;
@@ -55,7 +66,8 @@ export default function escape(c: GameCtx): GameClient {
   c.canvas.addEventListener("pointermove", mm);
   c.canvas.addEventListener("contextmenu", cm);
 
-  function bakeTiles(lvl: any) {
+  /** The level's tiles as a picture; `markersOnly` keeps just the start, checkpoints and exit (over the 3D board). */
+  function bakeTiles(lvl: any, markersOnly = false) {
     const T = lvl.t;
     const rows: string[] = lvl.map;
     const cv = document.createElement("canvas");
@@ -68,9 +80,8 @@ export default function escape(c: GameCtx): GameClient {
       else if (ch === ".") fill = theme.ice;
       else if (ch === "m") fill = theme.mirror;
       else if (ch === "f") fill = theme.fast;
-      g.fillStyle = fill;
-      g.fillRect(x, y, T, T);
-      if (ch === "." || ch === "m" || ch === "f") {
+      if (!markersOnly) { g.fillStyle = fill; g.fillRect(x, y, T, T); }
+      if (!markersOnly && (ch === "." || ch === "m" || ch === "f")) {
         g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1;
         g.beginPath(); g.moveTo(x + 6, y + T - 8); g.lineTo(x + T - 10, y + 6); g.stroke();
         if (ch === "f") { g.strokeStyle = "rgba(255,255,255,.6)"; g.beginPath(); g.moveTo(x + 4, y + T / 2); g.lineTo(x + T - 4, y + T / 2); g.stroke(); }
@@ -79,6 +90,7 @@ export default function escape(c: GameCtx): GameClient {
       if (ch === "S") { g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x + 4, y + 4, T - 8, T - 8); }
       if (ch === "E") { g.fillStyle = "#ffd43b"; g.fillRect(x + 2, y + 2, T - 4, T - 4); g.fillStyle = "#e67700"; g.font = "bold 18px system-ui"; g.textAlign = "center"; g.fillText("⇲", x + T / 2, y + T / 2 + 6); }
     }));
+    if (markersOnly) return cv;
     // edges between safe and deadly
     g.strokeStyle = "rgba(0,0,0,.25)"; g.lineWidth = 2;
     rows.forEach((row, r) => [...row].forEach((ch, col) => {
@@ -130,10 +142,15 @@ export default function escape(c: GameCtx): GameClient {
       const W = g.lvl.map[0].length * T, H = g.lvl.map.length * T;
       f = fit(w, h - 60, W, H);
       f.oy += 44;
-      const key = `${g.lvl.i}:${g.rules.sugar}:${g.rules.boots}`;
-      if (key !== tilesKey) { tiles = bakeTiles(g.lvl); tilesKey = key; }
+      if (!g.rules.sugar) wantBoard();
+      const three = !g.rules.sugar && board ? board : null;
+      if (three) three.setLevel(g.lvl.i, g.lvl.map, !!g.rules.boots);
+      const key = `${g.lvl.i}:${g.rules.sugar}:${g.rules.boots}:${three ? 3 : 2}`;
+      if (key !== tilesKey) { tiles = bakeTiles(g.lvl, !!three); tilesKey = key; }
+      const land = three ? three.render(W * f.s, H * f.s, now) : null;
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
+      if (land) g2.drawImage(land, 0, 0, W, H);
       if (tiles) g2.drawImage(tiles, 0, 0);
       g2.font = "20px system-ui"; g2.textAlign = "center";
       for (const [col, row, ch] of g.items) {
@@ -208,6 +225,8 @@ export default function escape(c: GameCtx): GameClient {
       });
     },
     destroy() {
+      destroyed = true;
+      board?.dispose();
       clearInterval(timer);
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
