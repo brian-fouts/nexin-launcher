@@ -2,6 +2,8 @@ import { play } from "../audio";
 import { blendById, color, fit, Snapshots, type Fit } from "../util";
 import { arenaInput } from "./input";
 import { drawFog } from "./chonkFog";
+import { ChonkOrcs } from "./chonkOrcs";
+import { PAD, headAbove } from "./chonkOrcsLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -11,6 +13,8 @@ export default function chonk(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(100);
   let f: Fit | null = null;
   const fx: Fx[] = [];
+  const orcs = new ChonkOrcs(); // owner: real monsters (the orc); the old blobs only until the art has loaded
+  let lastFrame = performance.now();
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "hook" }, "hook") : null;
 
   return {
@@ -18,7 +22,12 @@ export default function chonk(c: GameCtx): GameClient {
       snaps.push(g, now);
       const myId = g.me?.id;
       for (const e of events) {
-        if (e.k === "throw") play("whoosh1|whoosh2", { vol: 0.4 });
+        if (e.k === "throw") {
+          play("whoosh1|whoosh2", { vol: 0.4 });
+          const by = (g.chonks as any[]).reduce((best: any, ch: any) =>
+            !best || Math.hypot(ch.x - e.x, ch.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? ch : best, null);
+          if (by) orcs.thrown(by.id);
+        }
         else if (e.k === "hit") { play("thud1|thud2", { vol: 0.7 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ff6b6b" }); }
         else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
         else if (e.k === "bullseye") {
@@ -26,6 +35,7 @@ export default function chonk(c: GameCtx): GameClient {
           fx.push({ kind: "text", text: "🎯 BULLSEYE!", x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" });
           c.toast(`🎯 ${e.by} BULLSEYED ${e.v}!`, "#ffd43b");
         } else if (e.k === "kill") {
+          orcs.died(e.vid);
           play("groan1|groan2", { vol: 0.6 });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           if (e.kid === myId) c.toast(`You chomped ${e.v}! Chonk level up`, "#ffd43b");
@@ -101,9 +111,33 @@ export default function chonk(c: GameCtx): GameClient {
         g2.beginPath(); g2.arc(hk.x, hk.y, hk.r, 0, Math.PI * 2); g2.fill(); g2.stroke();
       }
       const me = g.me;
+      const dt = Math.min(0.1, (now - lastFrame) / 1000);
+      lastFrame = now;
+      if (orcs.ready) {
+        for (const ch of chonks as any[]) { // the team's colour on the ground under each orc, and its shadow
+          g2.fillStyle = "rgba(0,0,0,.3)";
+          g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r * 0.9, ch.r * 0.55, 0, 0, Math.PI * 2); g2.fill();
+          g2.strokeStyle = TEAM[ch.tm]; g2.lineWidth = 4;
+          g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r, ch.r * 0.6, 0, 0, Math.PI * 2); g2.stroke();
+          g2.strokeStyle = color(ch.c); g2.lineWidth = 2;
+          g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r + 4, ch.r * 0.6 + 3, 0, 0, Math.PI * 2); g2.stroke();
+        }
+        const img = orcs.render((chonks as any[]).map((ch) => ({ id: ch.id, x: ch.x, y: ch.y, a: ch.a, r: ch.r, dragged: ch.dr })),
+          [g.w, g.h], (g.w + 2 * PAD) * f.s, (g.h + 2 * PAD) * f.s, dt);
+        if (img) g2.drawImage(img, -PAD, -PAD, g.w + 2 * PAD, g.h + 2 * PAD);
+      }
       for (const ch of chonks as any[]) {
         const mine = ch.id === me?.id;
         const r = ch.r;
+        if (orcs.ready) { // the orc is drawn; the shield, my ring, health and name go over it
+          if (ch.sh) { g2.strokeStyle = "#8fd3f4"; g2.lineWidth = 2; g2.beginPath(); g2.arc(ch.x, ch.y - r, r * 1.6, 0, Math.PI * 2); g2.stroke(); }
+          if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.ellipse(ch.x, ch.y, r + 9, r * 0.6 + 7, 0, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
+          const top = ch.y - headAbove(r); // over the orc's head
+          bar(g2, ch.x, top - 12, 40, 5, ch.hp / 100, ch.hp > 40 ? "#51cf66" : "#ff6b6b");
+          label(g2, `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`, ch.x, top - 17, 12, TEAM[ch.tm]);
+          if (ch.bf?.length) label(g2, ch.bf.map((k: string) => SNACK[k]?.[0] || k).join(" "), ch.x, ch.y + r + 16, 12, "#ffe066");
+          continue;
+        }
         g2.fillStyle = "rgba(0,0,0,.3)";
         g2.beginPath(); g2.ellipse(ch.x + 4, ch.y + r * 0.7, r, r * 0.45, 0, 0, Math.PI * 2); g2.fill();
         g2.save();
@@ -160,6 +194,6 @@ export default function chonk(c: GameCtx): GameClient {
         label(g2, me.cd > 0 ? `Hook ${me.cd.toFixed(1)}` : "HOOK READY", w / 2, h - 24, 14, me.cd > 0 ? "#9aa0b8" : "#1a1a1a", "center", false);
       }
     },
-    destroy() { input?.destroy(); },
+    destroy() { input?.destroy(); orcs.dispose(); },
   };
 }

@@ -9,11 +9,12 @@ export const TILT = 0.6;
 const DIST = 100;
 
 /** Points `camera` at the ground rectangle centred on (cx, cz) metres, hw x hd metres half-size, tilted forward. */
-export function tiltCamera(camera: THREE.OrthographicCamera, cx: number, cz: number, hw: number, hd: number, tilt = TILT) {
+export function tiltCamera(camera: THREE.OrthographicCamera, cx: number, cz: number, hw: number, hd: number, tilt = TILT, dist = DIST) {
   const c = Math.cos(tilt);
   Object.assign(camera, { left: -hw, right: hw, top: hd * c, bottom: -hd * c });
   // from the south (+z, the bottom of the screen), up high, looking at the centre: screen-up is still map-north (-z)
-  camera.position.set(cx, DIST * c, cz + DIST * Math.sin(tilt));
+  // (`dist` must exceed the half-depth of what's framed, or the near edge is behind the camera and clipped)
+  camera.position.set(cx, dist * c, cz + dist * Math.sin(tilt));
   camera.up.set(0, 1, 0);
   camera.lookAt(cx, 0, cz);
   camera.updateProjectionMatrix();

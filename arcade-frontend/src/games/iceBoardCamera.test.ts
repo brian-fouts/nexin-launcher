@@ -27,4 +27,14 @@ describe("tilted ice board camera (owner: angled forward so the models show all 
     expect(dir.y).toBeLessThan(-0.7);
     expect(dir.z).toBeLessThan(-0.4);
   });
+
+  it("framing a big arena from far enough back keeps its near edge in front of the camera (Chonk Sticks' orcs)", () => {
+    const big = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
+    tiltCamera(big, 800, 450, 920, 570, undefined, 3000);
+    for (const z of [0, 450, 900, 1020]) {
+      const p = new THREE.Vector3(800, 60, z).project(big);
+      expect(p.z).toBeGreaterThan(-1); // inside the near/far planes: drawn
+      expect(p.z).toBeLessThan(1);
+    }
+  });
 });
