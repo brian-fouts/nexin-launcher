@@ -18,4 +18,4 @@ images:
     newTag: "58c2a37fa584"
   - name: arcade-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-frontend
-    newTag: "58c2a37fa584"
+    newTag: "3d22667818ae"
