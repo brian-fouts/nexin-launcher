@@ -299,8 +299,10 @@ export class IceLand {
       this.group.add(mesh)
     }
     layer(['packed', 'ice', 'mirror', 'fast'], own(new THREE.MeshStandardMaterial({
-      map: own(tuned('packed_color.jpg', 'brightness(0.92) contrast(1.1)', 1)), normalMap: own(plain('packed_normal.jpg', 1)),
-      roughness: 0.8, color: '#dde3ea',
+      // trodden snow: warm grey and grittier than the white banks either side (owner: the walkable snow has to read
+      // clearly against the snow bank that kills you)
+      map: own(tuned('packed_color.jpg', 'brightness(0.85) contrast(1.35) saturate(0.6)', 1)), normalMap: own(plain('packed_normal.jpg', 1)),
+      normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.75, color: '#c9bba4',
     })), 0)
     layer(['ice', 'mirror', 'fast'], own(new THREE.MeshPhysicalMaterial({
       map: own(lakeIce('#6f9fbe', 11)),

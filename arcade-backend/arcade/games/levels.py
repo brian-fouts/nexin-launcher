@@ -44,8 +44,8 @@ ICE = [
         "####___.............................___#",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[16, 12], [16, 14]], "speed": 1.0, "what": "a grumpy yeti"},
-        {"type": "patrol", "path": [[26, 14], [26, 12]], "speed": 1.0, "what": "a grumpy yeti"},
+        {"type": "patrol", "path": [[16, 12], [16, 14]], "speed": 1.0, "what": "an arctic wolf"},
+        {"type": "patrol", "path": [[26, 14], [26, 12]], "speed": 1.0, "what": "an arctic wolf"},
      ]},
     {"name": "Roundabout", "hint": "Blue streaks are FAST ice. Time your slide past the spinning snowballs.",
      "death": "faceplanted in the snow", "map": [
@@ -81,11 +81,11 @@ ICE = [
         "########################################",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[8, 2], [8, 5]], "speed": 1.2, "what": "a grumpy yeti"},
-        {"type": "patrol", "path": [[12, 5], [12, 2]], "speed": 1.0, "what": "a grumpy yeti"},
-        {"type": "patrol", "path": [[17, 2], [17, 5]], "speed": 1.5, "what": "a grumpy yeti"},
-        {"type": "patrol", "path": [[27, 5], [27, 2]], "speed": 1.2, "what": "a grumpy yeti"},
-        {"type": "patrol", "path": [[32, 2], [32, 5]], "speed": 1.6, "what": "a grumpy yeti"},
+        {"type": "patrol", "path": [[8, 2], [8, 5]], "speed": 1.2, "what": "an arctic wolf"},
+        {"type": "patrol", "path": [[12, 5], [12, 2]], "speed": 1.0, "what": "an arctic wolf"},
+        {"type": "patrol", "path": [[17, 2], [17, 5]], "speed": 1.5, "what": "an arctic wolf"},
+        {"type": "patrol", "path": [[27, 5], [27, 2]], "speed": 1.2, "what": "an arctic wolf"},
+        {"type": "patrol", "path": [[32, 2], [32, 5]], "speed": 1.6, "what": "an arctic wolf"},
      ]},
     {"name": "Mirror Mirror", "hint": "Mirror ice first, then snowball spinners. Steer the opposite way!",
      "death": "faceplanted in the snow", "map": [
@@ -130,10 +130,10 @@ ICE = [
         "################################___#####",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[12, 1], [12, 3]], "speed": 1.3, "what": "a grumpy yeti"},
-        {"type": "patrol", "path": [[21, 3], [21, 1]], "speed": 1.3, "what": "a grumpy yeti"},
+        {"type": "patrol", "path": [[12, 1], [12, 3]], "speed": 1.3, "what": "an arctic wolf"},
+        {"type": "patrol", "path": [[21, 3], [21, 1]], "speed": 1.3, "what": "an arctic wolf"},
         {"type": "spin", "c": [19, 11], "radius": 1.3, "arms": 3, "balls": 1, "speed": 1.0, "what": "a snowball"},
-        {"type": "patrol", "path": [[28, 10], [28, 12]], "speed": 1.4, "what": "a grumpy yeti"},
+        {"type": "patrol", "path": [[28, 10], [28, 12]], "speed": 1.4, "what": "an arctic wolf"},
      ]},
 ]
 
@@ -176,7 +176,7 @@ POLAR = [
         "##########################.........___##",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[20, 7], [20, 9]], "speed": 1.0, "what": "a hungry seal"},
+        {"type": "patrol", "path": [[20, 7], [20, 9]], "speed": 1.0, "what": "a hungry polar bear"},
      ]},
     {"name": "Penguin Parade", "hint": "Three penguins wait in side pockets. Bring them all to the exit.",
      "death": "crashed into a snowbank", "map": [
@@ -197,9 +197,9 @@ POLAR = [
         "#####___################################",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[9, 4], [9, 6]], "speed": 1.0, "what": "a hungry seal"},
-        {"type": "patrol", "path": [[16, 6], [16, 4]], "speed": 1.0, "what": "a hungry seal"},
-        {"type": "patrol", "path": [[22, 9], [22, 11]], "speed": 1.2, "what": "a hungry seal"},
+        {"type": "patrol", "path": [[9, 4], [9, 6]], "speed": 1.0, "what": "a hungry polar bear"},
+        {"type": "patrol", "path": [[16, 6], [16, 4]], "speed": 1.0, "what": "a hungry polar bear"},
+        {"type": "patrol", "path": [[22, 9], [22, 11]], "speed": 1.2, "what": "a hungry polar bear"},
      ]},
     {"name": "Seal Patrol", "hint": "Reach a checkpoint and fallen teammates come back there.",
      "death": "crashed into a snowbank", "map": [
@@ -218,8 +218,8 @@ POLAR = [
         "#####___################################",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[7, 1], [7, 3]], "speed": 1.3, "what": "a hungry seal"},
-        {"type": "patrol", "path": [[21, 3], [21, 1]], "speed": 1.3, "what": "a hungry seal"},
+        {"type": "patrol", "path": [[7, 1], [7, 3]], "speed": 1.3, "what": "a hungry polar bear"},
+        {"type": "patrol", "path": [[21, 3], [21, 1]], "speed": 1.3, "what": "a hungry polar bear"},
         {"type": "spin", "c": [15, 7], "radius": 1.4, "arms": 2, "balls": 1, "speed": 1.0, "what": "a spinning orca"},
      ]},
     {"name": "The Big Thaw", "hint": "Fast ice, mirror ice, two penguins. Good luck, captain.",
@@ -242,7 +242,7 @@ POLAR = [
         "#######_E_##############################",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[14, 1], [14, 3]], "speed": 1.4, "what": "a hungry seal"},
+        {"type": "patrol", "path": [[14, 1], [14, 3]], "speed": 1.4, "what": "a hungry polar bear"},
         {"type": "spin", "c": [20, 11], "radius": 1.3, "arms": 2, "balls": 1, "speed": 1.1, "what": "a spinning orca"},
      ]},
 ]

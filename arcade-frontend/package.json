@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@types/three": "^0.186.0",
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "procedural-animals": "https://codeload.github.com/majidmanzarpour/threejs-procedural-animals/tar.gz/c95ae49346aa8e140a924376cec6cf0073d99512"
   }
 }

@@ -2,13 +2,14 @@ import { play } from "../audio";
 import { blendById, color, fit, moveVector, Snapshots, toWorld, type Fit } from "../util";
 import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 import type { IceBoard } from "./iceBoard";
+import { beastFor, placeMonsters } from "./iceMonstersLogic";
 
 interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; bg: string; enemy: Record<string, string> }
 const THEMES: Record<string, Theme> = {
   ice: { bg: "#0b1220", deadly: "#e9f1f7", deadly2: "#d4e2ec", ground: "#7c8a99", ice: "#9fd3f2", mirror: "#b9a3e8", fast: "#5fb3f0",
-    enemy: { patrol: "🦍", spin: "⚪", chase: "👹" } },
+    enemy: { patrol: "🐺", spin: "⚪", chase: "🐻‍❄️" } },
   polar: { bg: "#06121c", deadly: "#123a5a", deadly2: "#0f3150", ground: "#e8eef2", ice: "#a8e0f0", mirror: "#c1b2ee", fast: "#69c2ef",
-    enemy: { patrol: "🦭", spin: "🐋", chase: "🐻‍❄️" } },
+    enemy: { patrol: "🐻‍❄️", spin: "⚪", chase: "🐻‍❄️" } },
   sugar: { bg: "#1a0b1e", deadly: "#2a1033", deadly2: "#33133e", ground: "#ffd6e7", ice: "#b5f0e3", mirror: "#d9c2ff", fast: "#8ee0f5",
     enemy: { patrol: "🤡", spin: "☕", chase: "🎭" } },
 };
@@ -147,6 +148,8 @@ export default function escape(c: GameCtx): GameClient {
       if (three) three.setLevel(g.lvl.i, g.lvl.map);
       const key = `${g.lvl.i}:${g.rules.sugar}:${g.rules.boots}:${three ? 3 : 2}`;
       if (key !== tilesKey) { tiles = bakeTiles(g.lvl, !!three); tilesKey = key; }
+      // monsters are real beasts on the 3D board (emoji only until it loads, and for the sugar theme)
+      if (three) three.setMonsters(placeMonsters(g.en, !!g.rules.boots));
       const land = three ? three.render(W * f.s, H * f.s, now) : null;
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
@@ -165,6 +168,13 @@ export default function escape(c: GameCtx): GameClient {
         if (!led) label(g2, "help!", x, y - 12, 10, "#fff");
       }
       for (const e of g.en) {
+        if (land && beastFor(e.k)) {
+          if (e.k === "spin") { // the chain the snowballs swing on
+            g2.strokeStyle = "rgba(40,50,60,.45)"; g2.lineWidth = 2;
+            for (const [x, y] of e.p) { g2.beginPath(); g2.moveTo(e.c[0], e.c[1]); g2.lineTo(x, y); g2.stroke(); }
+          }
+          continue;
+        }
         if (e.k === "spin") {
           g2.strokeStyle = "rgba(0,0,0,.25)"; g2.lineWidth = 2;
           for (const [x, y] of e.p) { g2.beginPath(); g2.moveTo(e.c[0], e.c[1]); g2.lineTo(x, y); g2.stroke(); }

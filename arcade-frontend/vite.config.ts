@@ -3,6 +3,7 @@ import type { Plugin } from "vite";
 import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { manifest, type BuiltFile } from "./src/preloadManifest";
+import { polarCoat } from "./src/build/polarCoat";
 
 // Writes dist/preload.json (src/preloadManifest.ts) so the matchmaker can preload this game's files.
 function preloadManifestPlugin(): Plugin {
@@ -27,7 +28,11 @@ function preloadManifestPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [preloadManifestPlugin()],
+  plugins: [preloadManifestPlugin(), polarCoat()],
+  // the ice games' monsters come from procedural-animals, which builds in module workers it creates itself
+  worker: { format: "es", plugins: () => [polarCoat()] },
+  build: { target: "es2022" },
+  optimizeDeps: { exclude: ["procedural-animals"] },
   server: {
     host: "0.0.0.0",
     port: 5300,

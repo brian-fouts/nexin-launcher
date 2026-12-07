@@ -4,6 +4,8 @@
 import * as THREE from "three";
 import { IceLand, iceSky } from "../art/iceLand";
 import { boardKey, boardMap } from "./iceBoardLogic";
+import { IceMonsters } from "./iceMonsters";
+import type { Placed } from "./iceMonstersLogic";
 
 export class IceBoard {
   private renderer: THREE.WebGLRenderer;
@@ -11,6 +13,8 @@ export class IceBoard {
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 200);
   private sun = new THREE.DirectionalLight("#fff4e6", 2.6);
   private land: IceLand | null = null;
+  private monsters = new IceMonsters();
+  private placed: Placed[] = [];
   private key = "";
   private last = performance.now();
 
@@ -27,7 +31,11 @@ export class IceBoard {
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#cfe0f5", "#8796a8", 1.1));
+    this.scene.add(this.monsters.group);
   }
+
+  /** Where the monsters are now (metres); they're drawn on the next render. */
+  setMonsters(list: Placed[]) { this.placed = list; }
 
   /** Builds the landscape for a level (only when the map changes). */
   setLevel(level: number, map: string[]) {
@@ -63,11 +71,13 @@ export class IceBoard {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.land.update(dt, now, false); // no falling snow from straight above: it only speckles the board
+    this.monsters.update(this.placed, dt);
     this.renderer.render(this.scene, this.camera);
     return c;
   }
 
   dispose() {
+    this.monsters.dispose();
     this.land?.dispose();
     this.renderer.dispose();
   }

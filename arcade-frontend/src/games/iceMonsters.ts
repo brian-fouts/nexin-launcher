@@ -1,0 +1,90 @@
+// The ice games' monsters on the 3D board: Arctic wolves and polar bears from procedural-animals (MIT; the
+// Menagerie's ice monsters, polar coat added at build time by src/build/polarCoat.ts) and packed snowballs for the
+// spinners. Each follows its server position; the board draws them under the 2D layer.
+import * as THREE from "three";
+import { createAnimal, type Animal } from "procedural-animals";
+import { POLAR_BEAR } from "../build/polarCoat";
+import { BEAST_SCALE, beastFor, headingFrom, type Placed } from "./iceMonstersLogic";
+
+type One = { kind: string; obj: THREE.Object3D | null; animal: Animal | null; last: THREE.Vector3; heading: number; seen: boolean };
+
+export class IceMonsters {
+  readonly group = new THREE.Group();
+  private ones = new Map<string, One>();
+  private ball: THREE.BufferGeometry;
+  private snow: THREE.MeshStandardMaterial;
+  private dead = false;
+
+  constructor() {
+    // the whole group is scaled up (beasts must read from above); positions are given in its unscaled space
+    this.group.scale.setScalar(BEAST_SCALE);
+    // a hand-packed snowball: lumpy, matte, slightly blue in the shade
+    const g = new THREE.IcosahedronGeometry(0.42, 3);
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const k = 1 + 0.06 * Math.sin(p.getX(i) * 17 + p.getY(i) * 11) * Math.cos(p.getZ(i) * 13);
+      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
+    }
+    g.computeVertexNormals();
+    this.ball = g;
+    this.snow = new THREE.MeshStandardMaterial({ color: "#f4f8fb", roughness: 0.85, emissive: "#9fb6c9", emissiveIntensity: 0.08 });
+  }
+
+  /** Moves every monster to its place (creating new ones, removing gone ones) and animates them. */
+  update(list: Placed[], dt: number) {
+    for (const o of this.ones.values()) o.seen = false;
+    for (const w of list) {
+      const m = { ...w, x: w.x / BEAST_SCALE, z: w.z / BEAST_SCALE };
+      let o = this.ones.get(m.id);
+      if (!o || o.kind !== m.kind + m.polar) { if (o) this.drop(m.id); o = this.make(m); }
+      o.seen = true;
+      const at = new THREE.Vector3(m.x, 0, m.z);
+      const v = at.clone().sub(o.last).divideScalar(Math.max(dt, 1e-3));
+      o.heading = headingFrom(at.x - o.last.x, at.z - o.last.z, o.heading);
+      o.last.copy(at);
+      if (o.animal) o.animal.follow(at, v, { heading: o.heading });
+      else if (o.obj) {
+        o.obj.position.set(at.x, 0.42, at.z);
+        o.obj.rotation.x += v.length() * dt / 0.42; // rolls
+        o.obj.rotation.y = o.heading;
+      }
+    }
+    for (const [id, o] of this.ones) if (!o.seen) this.drop(id);
+    for (const o of this.ones.values()) o.animal?.update(dt);
+  }
+
+  private make(m: Placed): One {
+    const o: One = { kind: m.kind + m.polar, obj: null, animal: null, last: new THREE.Vector3(m.x, 0, m.z), heading: 0, seen: true };
+    this.ones.set(m.id, o);
+    const b = beastFor(m.kind, m.polar);
+    if (b === "snowball") {
+      const mesh = new THREE.Mesh(this.ball, this.snow);
+      mesh.castShadow = true;
+      o.obj = mesh;
+      this.group.add(mesh);
+    } else if (b) {
+      createAnimal(b.species, { seed: b.seed, variant: b.variant, overrides: b.polar ? POLAR_BEAR : undefined, quality: "low",
+        position: o.last.clone(), heading: 0, castShadow: true }).then((a) => {
+        if (this.dead || this.ones.get(m.id) !== o) { a.dispose(); return; }
+        o.animal = a;
+        this.group.add(a.object);
+      }).catch(() => { /* the monster stays invisible rather than breaking the board */ });
+    }
+    return o;
+  }
+
+  private drop(id: string) {
+    const o = this.ones.get(id);
+    if (!o) return;
+    o.obj?.removeFromParent();
+    if (o.animal) { o.animal.object.removeFromParent(); o.animal.dispose(); }
+    this.ones.delete(id);
+  }
+
+  dispose() {
+    this.dead = true;
+    for (const id of [...this.ones.keys()]) this.drop(id);
+    this.ball.dispose();
+    this.snow.dispose();
+  }
+}

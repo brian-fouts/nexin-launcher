@@ -19,6 +19,10 @@ for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/
 done
 diff -rq "$ROOT/tower-defense-frontend/public/models" "$ROOT/matchmaker-frontend/public/models" > /dev/null
 check "matchmaker-frontend models (Kenney castle, trees) match Tower Defense's" 0 $?
+# the polar bear coat (build plugin), shared by the Menagerie and the arcade's ice monsters
+for f in polarCoat.ts polarCoat.test.ts; do
+  cmp -s "$ROOT/matchmaker-frontend/src/build/$f" "$ROOT/arcade-frontend/src/build/$f"; check "arcade-frontend/src/build/$f is the shared copy" 0 $?
+done
 # ... and its castle in Castle Squabble (arcade-frontend/src/td)
 for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/castle.ts render/flame.ts render/particles.ts; do
   cmp -s "$ROOT/tower-defense-frontend/src/$f" "$ROOT/arcade-frontend/src/td/$f"; check "arcade-frontend/src/td/$f is the shared copy" 0 $?
