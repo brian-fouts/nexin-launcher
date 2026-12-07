@@ -25,7 +25,7 @@ export type Creature = {
   flies?: boolean
   /** Buttons that replay a clip differently (menagerieCharacter Move): faster, from a later start, in a row. */
   moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number }>
-  prop?: { kind: 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol'; hand?: string; spells?: Record<string, 'bolt' | 'ring'>; shots?: Record<string, number[]> }
+  prop?: { kind: 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol' | 'drain'; hand?: string; spells?: Record<string, 'bolt' | 'ring' | 'drain'>; shots?: Record<string, number[]> }
 }
 
 /** The monsters of Tower Defense (tower-defense-frontend uses the same animals). */
@@ -56,10 +56,10 @@ export const CHARACTERS: Creature[] = [
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
   { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1, prop: { kind: 'axe' }, labels: { attack: 'Axe chop' } },
-  { id: 'vampire', species: 'human', name: 'Bloodreaver', model: 'vampire', seed: 1, labels: { attack: 'Bite', cast: 'Life drain' } },
+  { id: 'vampire', species: 'human', name: 'Bloodreaver', model: 'vampire', seed: 1, prop: { kind: 'drain', spells: { cast: 'drain' } }, labels: { attack: 'Bite', cast: 'Life drain' } },
   { id: 'fire-dragon', species: 'dragon', name: 'Fire dragon', model: 'fire-dragon', seed: 1, height: 3.2, breath: 'fire', flies: true, moves: { breath: { clip: 'fly', length: 2.6 } }, labels: { breath: 'Fire breath' } },
   { id: 'ice-dragon', species: 'dragon', name: 'Ice dragon', model: 'ice-dragon', seed: 1, height: 3.2, breath: 'frost', flies: true, moves: { breath: { clip: 'fly', length: 2.6 } }, labels: { breath: 'Frost breath' } },
-  { id: 'minotaur', species: 'human', name: 'Minotaur', model: 'minotaur', seed: 1, labels: { walk: 'Walk' } },
+  { id: 'minotaur', species: 'human', name: 'Minotaur', model: 'minotaur', seed: 1, labels: { attack: 'Claw smash' } },
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
 

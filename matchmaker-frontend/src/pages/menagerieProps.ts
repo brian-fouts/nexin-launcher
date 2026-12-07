@@ -3,7 +3,7 @@
 // iron broadhead, three fletchings) that are nocked, drawn and loosed in time with the "Shooting Arrow" clip.
 import * as THREE from 'three'
 
-export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol'
+export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol' | 'drain'
 
 /** Weapons held rigidly in the fist (their grip follows the hand's knuckles, see gripFrame). */
 export const RIGID: PropKind[] = ['greatsword', 'axe', 'pistol']
@@ -160,7 +160,27 @@ type Flying = { obj: THREE.Object3D; vel: THREE.Vector3; age: number; stuck: boo
  * one-shot clip and its time.
  */
 /** A staff caster's spells: which clip throws a bolt and which sends a ring over the ground. */
-export type Spells = Record<string, 'bolt' | 'ring'>
+export type Spells = Record<string, 'bolt' | 'ring' | 'drain'>
+
+/** Life drain colour (owner: Bloodreaver's life drain glows green). */
+export const DRAIN_COLOR = '#5dff7a'
+
+/**
+ * Where a life-drain wisp is at `u` (0 = leaving the victim, 1 = reaching the drainer), spiralling around the straight
+ * line between them: wide at first, tight as it arrives (owner: green and glowing particles while life draining).
+ */
+export function drainPath(u: number, from: THREE.Vector3, to: THREE.Vector3, phase: number, radius = 0.45, turns = 1.5): THREE.Vector3 {
+  const k = Math.min(1, Math.max(0, u))
+  const line = to.clone().sub(from)
+  const p = from.clone().addScaledVector(line, k * k * (3 - 2 * k)) // eases out of the victim, into the drainer
+  const dir = line.clone().normalize()
+  const side = new THREE.Vector3().crossVectors(dir, UP)
+  if (side.lengthSq() < 1e-6) side.set(1, 0, 0)
+  side.normalize()
+  const up = new THREE.Vector3().crossVectors(side, dir).normalize()
+  const a = phase + k * turns * Math.PI * 2, r = radius * (1 - k)
+  return p.addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r)
+}
 
 /**
  * How far the staff has swung from upright to its casting angle (0..1) at time t of a cast whose spell leaves at
@@ -269,7 +289,8 @@ export class PropRig {
       this.staff.quaternion.copy(q).multiply(this.staffOffset)
       this.staff.quaternion.slerp(this.upright, 0.75)
       // casting: the staff swings forward onto the spell's line, so the spell visibly leaves its head (owner)
-      const spell = clip ? this.spells[clip.name] : undefined
+      const named = clip ? this.spells[clip.name] : undefined
+      const spell = named === 'drain' ? undefined : named
       const crystal = this.staff.getObjectByName('glow') as THREE.PointLight
       if (clip && spell) {
         const rel = this.released.get(clip.name) ?? (clip.duration ?? 2) * 0.45
@@ -286,6 +307,7 @@ export class PropRig {
       } else this.cast = null
       crystal.intensity = THREE.MathUtils.lerp(crystal.intensity, spell ? 3.5 : 0.6, Math.min(1, dt * 4))
     }
+    if (this.kind === 'drain' && w) this.updateDrain(dt, !!clip && this.spells[clip.name] === 'drain', w)
     if (this.weapon && w) {
       this.updateWeapon(w)
       const key = clip?.button ?? clip?.name
@@ -320,6 +342,52 @@ export class PropRig {
       f.obj.removeFromParent()
       return false
     })
+  }
+
+  private drainGlow: { light: THREE.PointLight; aura: THREE.Sprite; hands: THREE.Sprite[] } | null = null
+  private drainSpawn = 0
+
+  /** Life drain (owner): while the clip plays, green glowing wisps stream from the victim's spot into the drainer's
+   * chest and hands, and the drainer glows green; it fades when the clip ends. */
+  private updateDrain(dt: number, active: boolean, w: THREE.Object3D) {
+    const chest = this.bone('Spine2') ?? this.bone('Spine1') ?? this.bone('Hips')
+    if (!chest) return
+    if (!this.drainGlow) {
+      const light = new THREE.PointLight(DRAIN_COLOR, 0, 6), aura = glow(DRAIN_COLOR, 2.2)
+      const hands = ['LeftHand', 'RightHand'].map(() => glow(DRAIN_COLOR, 0.45))
+      ;(aura.material as THREE.SpriteMaterial).opacity = 0
+      for (const h of hands) (h.material as THREE.SpriteMaterial).opacity = 0
+      w.add(light, aura, ...hands)
+      this.drainGlow = { light, aura, hands }
+    }
+    const g = this.drainGlow, at = chest.getWorldPosition(new THREE.Vector3())
+    const k = Math.min(1, dt * (active ? 5 : 2.5)), want = active ? 1 : 0
+    const level = THREE.MathUtils.lerp((g.aura.material as THREE.SpriteMaterial).opacity / 0.55, want, k)
+    g.light.position.copy(at); g.light.intensity = 7 * level
+    g.aura.position.copy(at); g.aura.scale.setScalar(2.2 * (0.9 + 0.1 * Math.sin(performance.now() / 90)))
+    ;(g.aura.material as THREE.SpriteMaterial).opacity = 0.55 * level
+    ;['LeftHand', 'RightHand'].forEach((n, i) => {
+      const h = this.bone(n)
+      if (h) g.hands[i].position.copy(h.getWorldPosition(new THREE.Vector3()))
+      ;(g.hands[i].material as THREE.SpriteMaterial).opacity = 0.9 * level
+    })
+    if (!active) { this.drainSpawn = 0; return }
+    // the victim stands about two metres in front, at chest height
+    const victim = at.clone().addScaledVector(this.facing().setY(0).normalize(), 2.3)
+    this.drainSpawn += dt * 55
+    for (; this.drainSpawn >= 1; this.drainSpawn--) {
+      const from = victim.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, (Math.random() - 0.3) * 0.9, (Math.random() - 0.5) * 0.7))
+      const hand = this.bone(Math.random() < 0.5 ? 'LeftHand' : 'RightHand')
+      const to = Math.random() < 0.6 || !hand ? at.clone() : hand.getWorldPosition(new THREE.Vector3())
+      const wisp = glow(DRAIN_COLOR, 0.12 + Math.random() * 0.14), phase = Math.random() * Math.PI * 2
+      const life = 0.55 + Math.random() * 0.35
+      wisp.position.copy(from); w.add(wisp)
+      this.fx.push({ obj: wisp, age: 0, life, tick: (f) => {
+        const u = f.age / f.life
+        wisp.position.copy(drainPath(u, from, to, phase))
+        ;(wisp.material as THREE.SpriteMaterial).opacity = Math.min(1, u * 5) * (1 - u * 0.6)
+      } })
+    }
   }
 
   private get spellColor() { return this.kind === 'skullstaff' ? '#5dff7a' : '#7cc8ff' }
