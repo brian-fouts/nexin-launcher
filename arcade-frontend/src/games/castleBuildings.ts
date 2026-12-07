@@ -2,6 +2,7 @@
 // recipes): Castle Kit towers seen from the same angle as the castles (castleSprite.ts), roofs and flags in team colours.
 import * as THREE from "three";
 import { loadArt, place, type Art } from "../td/render/art";
+import { loadRock, stone } from "./stoneShader";
 import { RECIPES, TINTS, VIEW, type Tint } from "./castleBuildingsLogic";
 
 const PX = 192;
@@ -9,11 +10,18 @@ const PX = 192;
 export class CastleBuildings {
   ready = false;
   private imgs = new Map<string, HTMLCanvasElement>();
+  private rock: THREE.Texture | null = null;
+
+  private gritty(m: THREE.Material): THREE.Material { return stone(m, this.rock); }
 
   /** `teams`: the roof/flag colour per team index (Castle Squabble's two by default; Bling My Grunt passes one per
    *  player); `kinds`: which recipes to bake (all by default). */
   constructor(private readonly teams: string[] = TINTS.team, private readonly kinds: string[] | null = null) {
-    loadArt().then((art) => { this.bake(art); this.ready = true; }).catch(() => { /* the squares stay */ });
+    Promise.all([loadArt(), loadRock()]).then(([art, rock]) => {
+      this.rock = rock;
+      this.bake(art);
+      this.ready = true;
+    }).catch(() => { /* the squares stay */ });
   }
 
   /** The baked image for a building kind of team tm (null until the kit has loaded, or for an unknown kind). */
@@ -37,10 +45,10 @@ export class CastleBuildings {
       if (this.kinds && !this.kinds.includes(kind)) continue;
       const g = new THREE.Group();
       const tinted = (t: Tint | undefined) => (m: THREE.Material) => {
-        if (!t) return m;
+        if (!t) return this.gritty(m);
         const c = (m as THREE.MeshStandardMaterial).clone();
         c.color = new THREE.Color(t === "gold" ? TINTS.gold : this.teams[tm]);
-        return c;
+        return this.gritty(c);
       };
       let y = 0;
       for (const [piece, t] of r.stack) {

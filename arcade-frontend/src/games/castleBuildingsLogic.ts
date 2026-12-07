@@ -11,16 +11,39 @@ export type Extra = { piece?: CastlePiece; x: number; z: number; ry?: number; s?
 export type Recipe = { stack: [CastlePiece, Tint][]; width: number; height?: number; extras?: Extra[] };
 
 export const RECIPES: Record<string, Recipe> = {
-  barracks: { stack: [["tower-square-base", null], ["tower-square-mid-windows", null], ["tower-square-top-roof-high", "team"]], width: 0.9,
-    extras: [{ piece: "rocks-small", x: 0.45, z: 0.35, s: 0.35 }] },
-  range: { stack: [["tower-hexagon-base", null], ["tower-hexagon-mid", null], ["tower-hexagon-roof", "team"]], width: 0.95 },
-  kennel: { stack: [["tower-square-base", null], ["tower-square-top-roof-high", "team"]], width: 0.8, height: 0.8,
-    extras: [{ piece: "rocks-small", x: -0.4, z: 0.4, s: 0.4 }] },
-  stable: { stack: [["tower-square-base", null], ["tower-square-top-roof-high", "team"]], width: 1.15, height: 0.8,
-    extras: [{ piece: "flag", x: 0.45, z: 0.45, s: 0.8, tint: "team" }] },
-  mage: { stack: [["tower-hexagon-base", null], ["tower-hexagon-mid", null], ["tower-hexagon-mid", null], ["tower-hexagon-roof", "team"]], width: 0.7 },
-  workshop: { stack: [["tower-square-base", null], ["tower-square-top-roof-high", "team"]], width: 0.95, height: 0.75,
-    extras: [{ piece: "rocks-small", x: 0.5, z: 0.3, s: 0.55 }, { piece: "rocks-small", x: -0.45, z: 0.45, s: 0.4, ry: 1 }] },
+  // owner: "every unit spawning building has to look completely unique from the others" - each spawner its own silhouette
+  // Orc War Camp: a squat keep behind a palisade, war banners
+  barracks: { stack: [["tower-square-base", null], ["tower-square-top-roof-high", "team"]], width: 0.85,
+    extras: [{ piece: "wall", x: -0.78, z: 0.15, ry: Math.PI / 2, s: 0.7 }, { piece: "wall", x: 0.78, z: 0.15, ry: Math.PI / 2, s: 0.7 },
+      { piece: "flag-banner-long", x: -0.55, z: 0.6, s: 0.6, tint: "team" }, { piece: "flag-banner-long", x: 0.55, z: 0.6, s: 0.6, tint: "team" },
+      { piece: "rocks-small", x: 0.2, z: 0.85, s: 0.35 }] },
+  // Centaur Grove: three slim roofed turrets in a triangle round a flag
+  range: { stack: [], width: 1, extras: [
+    ...[[0, -0.55], [-0.55, 0.38], [0.55, 0.38]].map(([x, z]) => ({ x, z, s: 0.48, stack: [["tower-hexagon-base", null], ["tower-hexagon-mid", null], ["tower-hexagon-roof", "team"]] as [CastlePiece, Tint][] })),
+    { piece: "flag", x: 0, z: 0.05, s: 0.9, tint: "team" }] },
+  // Goblin Den: a low doorway dug into a heap of rocks
+  kennel: { stack: [["wall-doorway", null]], width: 0.9, height: 0.8,
+    extras: [{ piece: "rocks-small", x: -0.62, z: 0.25, s: 0.75 }, { piece: "rocks-small", x: 0.66, z: 0.2, s: 0.7, ry: 1.3 },
+      { piece: "rocks-small", x: 0.1, z: -0.5, s: 0.8, ry: 2.2 }, { piece: "flag", x: -0.45, z: -0.35, s: 0.7, tint: "team" }] },
+  // Minotaur Pen: a walled stock pen with a gate, a flag on the corner
+  stable: { stack: [], width: 1, extras: [
+    { piece: "gate", x: 0, z: 0.62, s: 0.62 }, { piece: "wall", x: 0, z: -0.62, s: 0.62 },
+    { piece: "wall", x: -0.62, z: 0, ry: Math.PI / 2, s: 0.62 }, { piece: "wall", x: 0.62, z: 0, ry: Math.PI / 2, s: 0.62 },
+    { piece: "flag", x: 0.62, z: -0.62, s: 0.85, tint: "team" }, { piece: "rocks-small", x: -0.15, z: 0.05, s: 0.4 }] },
+  // Shaman Hut: a needle-thin spire, banners hanging off it
+  mage: { stack: [["tower-hexagon-base", null], ["tower-hexagon-mid", null], ["tower-hexagon-mid", null], ["tower-hexagon-mid", null], ["tower-hexagon-roof", "team"]], width: 0.5,
+    extras: [{ piece: "flag-banner-long", x: 0.28, z: 0.3, s: 0.55, tint: "team" }, { piece: "flag-banner-long", x: -0.28, z: 0.3, s: 0.55, ry: Math.PI, tint: "team" }] },
+  // Troll Quarry: a big heap of boulders behind a narrow gate
+  workshop: { stack: [["wall-narrow-gate", null]], width: 0.9,
+    extras: [{ piece: "rocks-small", x: -0.5, z: -0.45, s: 1.1 }, { piece: "rocks-small", x: 0.45, z: -0.5, s: 1.0, ry: 1 },
+      { piece: "rocks-small", x: 0, z: -0.85, s: 0.9, ry: 2 }, { piece: "rocks-small", x: 0.65, z: 0.35, s: 0.6, ry: 3 }, { piece: "flag", x: -0.6, z: 0.45, s: 0.75, tint: "team" }] },
+  // Dragon Roost: a very tall open tower (battlements, no roof) where the dragon perches, a long banner, rocks round its foot
+  roost: { stack: [["tower-hexagon-base", null], ["tower-hexagon-mid", null], ["tower-hexagon-mid", null], ["tower-hexagon-mid", null], ["tower-hexagon-top", null]], width: 0.78,
+    extras: [{ piece: "flag-banner-long", x: 0.42, z: 0.35, s: 0.8, tint: "team" }, { piece: "rocks-small", x: -0.6, z: 0.4, s: 0.6 }, { piece: "rocks-small", x: 0.55, z: -0.45, s: 0.5, ry: 2 }] },
+  // Frost Aerie: twin battlemented towers joined by a wall, a flag on each
+  aerie: { stack: [], width: 1, extras: [
+    ...[-0.5, 0.5].map((x) => ({ x, z: 0, s: 0.55, stack: [["tower-hexagon-base", null], ["tower-hexagon-mid", null], ["tower-hexagon-mid", null], ["tower-hexagon-top", null], ["flag", "team"]] as [CastlePiece, Tint][] })),
+    { piece: "wall", x: 0, z: 0, s: 0.55 }] },
   tower: { stack: [["tower-hexagon-base", null], ["tower-hexagon-mid", null], ["tower-hexagon-mid", null], ["tower-hexagon-top", null]], width: 0.8,
     extras: [{ piece: "flag", x: 0, z: 0, s: 0.9, tint: "team" }] },
   shrine: { stack: [["tower-hexagon-base", null], ["tower-hexagon-top", null]], width: 0.9,

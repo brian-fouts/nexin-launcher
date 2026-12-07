@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { buildCastle, type Castle } from "../td/render/castle";
 import { loadArt } from "../td/render/art";
+import { loadRock, stoneAll } from "./stoneShader";
 import { Particles, type FX } from "../td/render/particles";
 import { CASTLE_VIEW, castleBurning, castleStage } from "./castleLook";
 
@@ -53,9 +54,10 @@ export class CastleSprites {
       const out = document.createElement("canvas");
       this.ones.push({ scene, castle, fx, out });
     }
-    loadArt().then((art) => {
+    Promise.all([loadArt(), loadRock().catch(() => null)]).then(([art, rock]) => {
       this.ones.forEach((o, tm) => {
         const next = buildCastle(0, 0, 16, gate(tm), art.castle);
+        stoneAll(next.group, rock, 0.08); // the same stone as every other building (the castle is in metres x16)
         next.setStage(o.castle.stage);
         next.setBurning(o.castle.burning);
         o.scene.remove(o.castle.group);
