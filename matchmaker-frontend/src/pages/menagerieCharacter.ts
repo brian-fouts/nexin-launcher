@@ -3,7 +3,7 @@
 // character around its circle; every other clip plays once, then the character goes back to what it was doing
 // (die holds its last frame until the character is told to move again).
 import * as THREE from 'three'
-import { dragonPose, fallStep, lungeStep, type Pose } from './dragonPose'
+import { NECK_BONE, LUNGE, dragonPose, fallStep, lungeStep, neckOrder, type Pose } from './dragonPose'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
@@ -138,7 +138,9 @@ export class CharacterActor {
       if (neck && jaw) this.breath = new BreathRig(opts.breath, neck, jaw, () => this.object.parent, H / 3,
         () => new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion)) // models face +z
       const joints: [THREE.Object3D, THREE.Vector3][] = []
-      body.traverse((o) => { if (/^DEF-neck\.00[1-4]/.test(o.name)) joints.push([o, o.position.clone()]) })
+      const named: THREE.Object3D[] = []
+      body.traverse((o) => { if (NECK_BONE.test(o.name)) named.push(o) })
+      for (const name of neckOrder(named.map((o) => o.name))) { const o = named.find((x) => x.name === name)!; joints.push([o, o.position.clone()]) }
       this.pose = { body, q: body.quaternion.clone(), p: body.position.clone(), pivot: H * 0.55, neck: joints }
     }
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
@@ -336,6 +338,23 @@ export class CharacterActor {
     const c = new THREE.Vector3(0, pivot, 0)
     body.position.copy(p).sub(c).applyQuaternion(r).add(c)
     for (const [j, rest] of neck) j.position.copy(rest).multiplyScalar(1 + pose.stretch)
+    if (pose.straight <= 0 || !neck.length) return
+    // the neck straightens out along the line of fire, bone by bone from its base (each bone points along its local +y):
+    // forward and down toward what it breathes on
+    this.object.updateMatrixWorld(true)
+    const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion).setY(0).normalize()
+    const want = facing.multiplyScalar(Math.cos(LUNGE.aimDown)).add(new THREE.Vector3(0, -Math.sin(LUNGE.aimDown), 0)).normalize()
+    const wq = new THREE.Quaternion(), pq = new THREE.Quaternion(), dir = new THREE.Vector3(), turn = new THREE.Quaternion()
+    for (const [j] of neck) {
+      j.updateWorldMatrix(true, false)
+      j.getWorldQuaternion(wq)
+      dir.set(0, 1, 0).applyQuaternion(wq)
+      turn.setFromUnitVectors(dir, want)
+      turn.slerp(new THREE.Quaternion(), 1 - pose.straight)
+      wq.premultiply(turn)
+      j.parent!.getWorldQuaternion(pq)
+      j.quaternion.copy(pq.invert().multiply(wq))
+    }
   }
 
   dispose() {
