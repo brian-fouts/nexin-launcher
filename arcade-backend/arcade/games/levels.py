@@ -140,7 +140,7 @@ ICE = [
 # ------------------------------------------------------------------------------------------ Polar Pickup
 POLAR = [
     {"name": "Boot Camp", "hint": "Grab the BOOTS (B) or you can't steer on ice. Pick up the penguin on the way!",
-     "death": "fell through the ice", "map": [
+     "death": "crashed into a snowbank", "map": [
         "########################################",
         "#_____..............................####",
         "#_S_B_..............................####",
@@ -160,7 +160,7 @@ POLAR = [
         "########################################",
      ], "enemies": []},
     {"name": "Bootless", "hint": "No boots at the start: walk onto the ice aimed right. You'll slide straight.",
-     "death": "fell through the ice", "map": [
+     "death": "crashed into a snowbank", "map": [
         "########################################",
         "########################################",
         "#___.......................___##########",
@@ -179,7 +179,7 @@ POLAR = [
         {"type": "patrol", "path": [[20, 7], [20, 9]], "speed": 1.0, "what": "a hungry seal"},
      ]},
     {"name": "Penguin Parade", "hint": "Three penguins wait in side pockets. Bring them all to the exit.",
-     "death": "fell through the ice", "map": [
+     "death": "crashed into a snowbank", "map": [
         "########################################",
         "####___####___####___###################",
         "####_p_####_p_####_p_###################",
@@ -202,7 +202,7 @@ POLAR = [
         {"type": "patrol", "path": [[22, 9], [22, 11]], "speed": 1.2, "what": "a hungry seal"},
      ]},
     {"name": "Seal Patrol", "hint": "Reach a checkpoint and fallen teammates come back there.",
-     "death": "fell through the ice", "map": [
+     "death": "crashed into a snowbank", "map": [
         "########################################",
         "#___..........___..........____#########",
         "#_SB.........._C_.........._p__#########",
@@ -223,7 +223,7 @@ POLAR = [
         {"type": "spin", "c": [15, 7], "radius": 1.4, "arms": 2, "balls": 1, "speed": 1.0, "what": "a spinning orca"},
      ]},
     {"name": "The Big Thaw", "hint": "Fast ice, mirror ice, two penguins. Good luck, captain.",
-     "death": "fell through the ice", "map": [
+     "death": "crashed into a snowbank", "map": [
         "########################################",
         "#___fffffffffffffffffffffff____#########",
         "#_SBfffffffffffffffffffffff__C_#########",

@@ -29,13 +29,13 @@ export class IceBoard {
     this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#cfe0f5", "#8796a8", 1.1));
   }
 
-  /** Builds the landscape for a level (only when the level or theme changes). */
-  setLevel(level: number, map: string[], polar: boolean) {
-    const key = boardKey(level, polar);
+  /** Builds the landscape for a level (only when the map changes). */
+  setLevel(level: number, map: string[]) {
+    const key = boardKey(level, map);
     if (key === this.key) return;
     this.key = key;
     this.land?.dispose();
-    this.land = new IceLand(boardMap(map, polar), { margin: 1 });
+    this.land = new IceLand(boardMap(map), { margin: 1 });
     this.scene.add(this.land.group);
     const W = this.land.width, H = this.land.depth;
     // straight down, exactly the map (the 2D layer draws players and monsters in the same rectangle)

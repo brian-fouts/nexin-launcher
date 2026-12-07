@@ -144,7 +144,7 @@ export default function escape(c: GameCtx): GameClient {
       f.oy += 44;
       if (!g.rules.sugar) wantBoard();
       const three = !g.rules.sugar && board ? board : null;
-      if (three) three.setLevel(g.lvl.i, g.lvl.map, !!g.rules.boots);
+      if (three) three.setLevel(g.lvl.i, g.lvl.map);
       const key = `${g.lvl.i}:${g.rules.sugar}:${g.rules.boots}:${three ? 3 : 2}`;
       if (key !== tilesKey) { tiles = bakeTiles(g.lvl, !!three); tilesKey = key; }
       const land = three ? three.render(W * f.s, H * f.s, now) : null;

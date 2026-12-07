@@ -1,9 +1,16 @@
 // The ice games' 3D board: pure helpers (tested). The server's map letters (arcade-backend escape.py) become the
 // shared ice landscape's letters (src/art/terrainLogic.ts).
+import { distanceToWalkable, noise2, surfaceOf } from "../art/terrainLogic";
 
-/** Items lie on packed snow; in Polar Pickup the deadly tiles are the open sea, not snow drifts. */
-export function boardMap(map: string[], polar: boolean): string[] {
-  return map.map((row) => row.replace(/[Bpo*]/g, "_").replace(/#/g, polar ? "~" : "#"));
+/**
+ * Items lie on packed snow. Both ice games skate between snow banks (owner: no open sea in Polar Pickup) with pines
+ * (the landscape plants those) and a few snow-capped boulders here, deep in the banks, away from the paths.
+ */
+export function boardMap(map: string[]): string[] {
+  const flat = map.map((row) => row.replace(/[Bpo*]/g, "_"));
+  return flat.map((row, r) => [...row].map((ch, c) =>
+    surfaceOf(ch) === "drift" && distanceToWalkable(flat, c + 0.5, r + 0.5, 3) >= 1.4 && noise2(c * 0.9, r * 0.9, 17) > 0.8 ? "r" : ch,
+  ).join(""));
 }
 
 /** Server world units per tile (escape.py T) and metres per tile in the landscape (ICE_SHAPE.tile). */
@@ -16,5 +23,5 @@ export function toMetres(x: number, y: number): [number, number] {
   return [x * k, y * k];
 }
 
-/** Which board a level needs: rebuilt only when this changes. */
-export const boardKey = (level: number, polar: boolean) => `${level}:${polar ? "polar" : "ice"}`;
+/** Which board a level needs: rebuilt only when this changes (the same level number in another game is another map). */
+export const boardKey = (level: number, map: string[]) => `${level}:${map.join("/")}`;

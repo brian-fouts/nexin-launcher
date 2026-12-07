@@ -283,7 +283,7 @@ export class IceLand {
       mat.polygonOffset = true
       mat.polygonOffsetFactor = -1 - order
       mat.polygonOffsetUnits = -4 - order * 4
-      const k = order === 0 ? 2 : 6 // ice cracks read at a larger scale than packed snow
+      const k = order === 0 ? 2 : 12 // one ice picture spans 24 m, so its cracks don't visibly repeat (owner: looked tiled)
       for (const t of [mat.map, mat.normalMap]) if (t) t.repeat.set(cols / k, rows / k)
       if (mat.emissiveMap) mat.emissiveMap.repeat.set(cols / 2, rows / 2)
       const mesh = new THREE.Mesh(own(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2)), mat)
