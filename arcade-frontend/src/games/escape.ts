@@ -7,6 +7,8 @@ import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, puffball } from "./shroomTheme";
 import { raceLine, raceTip } from "./escapeRace";
+import type { ModelLayer } from "./modelLayer";
+import { HEROES, SHROOM_ROSTER, shroomCast } from "./modelLayerLogic";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
@@ -31,6 +33,9 @@ export default function escape(c: GameCtx): GameClient {
   let tiles: HTMLCanvasElement | null = null;
   let tilesKey = "";
   let shrooms: ReturnType<typeof mushroomSpots> = [], shroomKey = -1;
+  // Shroom World's players and monsters are Menagerie characters (owner: "all pc and npc art must be one of the models
+  // from the menagerie"); loaded on first sight of the shroom rules, 2D stand-ins until then
+  let cast: ModelLayer | null = null, castLoading = false, castT = 0;
   let levelShown = -1;
   let theme = THEMES.ice;
   const keys = new Set<string>();
@@ -349,20 +354,48 @@ export default function escape(c: GameCtx): GameClient {
           }
           continue;
         }
-        if (e.k === "boom") { // a spore puffball: the ring fills as its fuse burns, then the whole ring blasts
+        if (e.k === "boom") { // a volley on a marked spot: an archer (or a dragon) at its post aims, the ring fills, then it lands
           const look = puffball(e.fz ?? 0, !!e.bl, e.r);
+          const [sx, sy] = e.s ?? [e.h[0], e.h[1] - 3 * T];
           g2.fillStyle = look.color;
           g2.beginPath(); g2.arc(e.h[0], e.h[1], e.r * look.fill, 0, Math.PI * 2); g2.fill();
-          const pulse = 1 + Math.sin(now / 90) * 0.08 * (e.fz ?? 0);
-          g2.fillStyle = e.bl ? "#ffd8a8" : "#c77dff"; g2.strokeStyle = "#3c096c"; g2.lineWidth = 2;
-          g2.beginPath(); g2.arc(e.h[0], e.h[1], look.body * pulse, 0, Math.PI * 2); g2.fill(); g2.stroke();
-          if (e.bl) { g2.font = "26px system-ui"; g2.fillText("💥", e.h[0], e.h[1] + 9); }
+          if (!e.bl && (e.fz ?? 0) > 0.35) { // taking aim
+            g2.strokeStyle = "rgba(255,80,60,.5)"; g2.lineWidth = 1.5; g2.setLineDash([3, 5]);
+            g2.beginPath(); g2.moveTo(sx, sy); g2.lineTo(e.h[0], e.h[1]); g2.stroke(); g2.setLineDash([]);
+          }
+          if (e.bl && e.by === "fire-dragon") { // a cone of fire from the dragon onto the spot
+            const ang = Math.atan2(e.h[1] - sy, e.h[0] - sx), len = Math.hypot(e.h[0] - sx, e.h[1] - sy) + e.r;
+            const grad = g2.createLinearGradient(sx, sy, e.h[0], e.h[1]);
+            grad.addColorStop(0, "rgba(255,240,180,.95)"); grad.addColorStop(0.5, "rgba(255,140,40,.85)"); grad.addColorStop(1, "rgba(200,40,10,.6)");
+            g2.fillStyle = grad; g2.beginPath(); g2.moveTo(sx, sy);
+            g2.lineTo(sx + Math.cos(ang - 0.28) * len, sy + Math.sin(ang - 0.28) * len);
+            g2.lineTo(sx + Math.cos(ang + 0.28) * len, sy + Math.sin(ang + 0.28) * len); g2.closePath(); g2.fill();
+          } else if (e.bl) { // the arrows land: shafts sticking out all over the ring
+            g2.strokeStyle = "#5c3d1e"; g2.lineWidth = 2;
+            for (let k = 0; k < 14; k++) {
+              const a = k * 2.399, r = e.r * Math.sqrt((k + 0.5) / 14);
+              const x = e.h[0] + Math.cos(a) * r, y = e.h[1] + Math.sin(a) * r;
+              g2.beginPath(); g2.moveTo(x, y); g2.lineTo(x - 3, y - 9); g2.stroke();
+              g2.fillStyle = "#e9ecef"; g2.fillRect(x - 4.5, y - 11, 3, 3);
+            }
+          }
+          if (!cast?.has(e.by === "fire-dragon" ? "fire-dragon" : "archer")) { // until the model loads: a marker at the post
+            g2.fillStyle = "#c92a2a"; g2.beginPath(); g2.arc(sx, sy, 8, 0, Math.PI * 2); g2.fill();
+          }
+        } else if (e.k === "spin" && g.rules.sugar) { // a troll swinging spiked iron balls on chains
+          g2.strokeStyle = "#495057"; g2.lineWidth = 3;
+          for (const [x, y] of e.p) { g2.beginPath(); g2.moveTo(e.c[0], e.c[1]); g2.lineTo(x, y); g2.stroke(); }
+          for (const [x, y] of e.p) {
+            g2.fillStyle = "#343a40"; g2.beginPath(); g2.arc(x, y, 10, 0, Math.PI * 2); g2.fill();
+            g2.strokeStyle = "#adb5bd"; g2.lineWidth = 2;
+            for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + now / 200; g2.beginPath(); g2.moveTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9); g2.lineTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14); g2.stroke(); }
+          }
         } else if (e.k === "spin") {
           g2.strokeStyle = "rgba(0,0,0,.25)"; g2.lineWidth = 2;
           for (const [x, y] of e.p) { g2.beginPath(); g2.moveTo(e.c[0], e.c[1]); g2.lineTo(x, y); g2.stroke(); }
           g2.fillStyle = g.rules.sugar ? "#e64980" : g.rules.boots ? "#1c7ed6" : "#f8f9fa";
           for (const [x, y] of e.p) { g2.beginPath(); g2.arc(x, y, 11, 0, Math.PI * 2); g2.fill(); g2.strokeStyle = "#333"; g2.stroke(); }
-        } else {
+        } else if (!(trippy && cast?.has(e.k === "chase" ? "nightshade" : "mutant"))) {
           for (const [x, y] of e.p) {
             g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(x, y + 10, 11, 4, 0, 0, Math.PI * 2); g2.fill();
             g2.font = "22px system-ui"; g2.fillText(theme.enemy[e.k] || "👾", x, y + 8);
@@ -370,6 +403,19 @@ export default function escape(c: GameCtx): GameClient {
         }
       }
       const pl = blendById(a.pl, b.pl, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
+      if (trippy) { // the Menagerie cast: heroes and monsters, over the paths and under the labels
+        if (!cast && !castLoading) {
+          castLoading = true;
+          import("./modelLayer").then(({ ModelLayer }) => { cast = new ModelLayer(SHROOM_ROSTER, 3000, 1.8); }).catch(() => { /* 2D stays */ });
+        }
+        const dtc = castT ? Math.min(0.1, (now - castT) / 1000) : 0;
+        castT = now;
+        if (cast?.ready) {
+          const PADW = 3 * T, rect: [number, number, number, number] = [view[0] - PADW, view[1] - PADW, view[2] + PADW, view[3] + PADW];
+          const img = cast.render(shroomCast({ lvl: g.lvl, pl, en: g.en }), rect, (rect[2] - rect[0]) * f.s, (rect[3] - rect[1]) * f.s, dtc);
+          if (img) g2.drawImage(img, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
+        }
+      }
       for (const p of pl as any[]) {
         if (!p.al) {
           if (p.b) {
@@ -392,10 +438,15 @@ export default function escape(c: GameCtx): GameClient {
         if (g.mode && g.mode !== "co-op" && g.mode !== "free for all") { // team races: a ring in the team colour
           g2.strokeStyle = TEAM_COLORS[p.tm % 4]; g2.lineWidth = 3; g2.beginPath(); g2.arc(0, 0, 13, 0, Math.PI * 2); g2.stroke();
         }
-        g2.fillStyle = color(p.c);
-        g2.beginPath(); g2.arc(0, 0, 9, 0, Math.PI * 2); g2.fill();
-        g2.strokeStyle = mine ? "#fff" : "#222"; g2.lineWidth = mine ? 2.5 : 1.5; g2.stroke();
-        g2.fillStyle = "#fff"; g2.beginPath(); g2.moveTo(13, 0); g2.lineTo(6, -5); g2.lineTo(6, 5); g2.closePath(); g2.fill();
+        if (trippy && cast?.has(HEROES[p.c % HEROES.length])) { // the hero is the model: a ring in their colour at their feet
+          g2.strokeStyle = mine ? "#fff" : color(p.c); g2.lineWidth = mine ? 2.5 : 2;
+          g2.beginPath(); g2.ellipse(0, 4, 12, 8, -p.a, 0, Math.PI * 2); g2.stroke();
+        } else {
+          g2.fillStyle = color(p.c);
+          g2.beginPath(); g2.arc(0, 0, 9, 0, Math.PI * 2); g2.fill();
+          g2.strokeStyle = mine ? "#fff" : "#222"; g2.lineWidth = mine ? 2.5 : 1.5; g2.stroke();
+          g2.fillStyle = "#fff"; g2.beginPath(); g2.moveTo(13, 0); g2.lineTo(6, -5); g2.lineTo(6, 5); g2.closePath(); g2.fill();
+        }
         g2.restore();
         if (p.bo > 0) { // boosted: golden speed lines streaming behind
           g2.strokeStyle = "rgba(255,212,59,.85)"; g2.lineWidth = 2;
@@ -447,6 +498,7 @@ export default function escape(c: GameCtx): GameClient {
     destroy() {
       destroyed = true;
       board?.dispose();
+      cast?.dispose();
       clearInterval(timer);
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keydown", ckd);

@@ -435,8 +435,12 @@ class EscapeGame(BaseGame):
                 self._wander(e, sp)
             e["pts"] = [(e["x"], e["y"])]
         elif e["type"] == "boom":
-            # a spore puffball: it swells for `fuse` s (the danger ring fills up), then blasts everything within `radius`
-            # tiles for `blast` s; once every `every` s, each on its own phase. Always drawn: nothing invisible kills.
+            # a volley on a spot (owner: "all hazards must be either monsters themselves or created by monsters (firing
+            # arrows at a spot, dragon shooting fire at a spot)"): an archer (or a dragon, `by`) at its post off the path
+            # takes aim for `fuse` s (the marked ring fills up), then everything within `radius` tiles is hit for
+            # `blast` s; once every `every` s, each on its own phase. Always drawn: nothing invisible kills.
+            if "src" not in e:
+                e["src"] = self._post_for(e["c"])
             every, fuse, blast = e.get("every", 3.5), e.get("fuse", 1.5), e.get("blast", 0.35)
             k = (self.t + e["ph"] * every) % every
             was = e.get("live", False)
@@ -446,6 +450,18 @@ class EscapeGame(BaseGame):
             e["pts"] = [(e["x"], e["y"])]
             if e["live"] and not was:
                 self.emit("boom", x=r1(e["x"]), y=r1(e["y"]), r=r1(e.get("radius", 1.2) * T))
+
+    def _post_for(self, c):
+        """Where a shooter stands for a target tile: the nearest wall/void tile 2-4 tiles away (off the path), world units."""
+        best, bd = None, 1e9
+        for r in range(c[1] - 4, c[1] + 5):
+            for cc in range(c[0] - 4, c[0] + 5):
+                d = math.hypot(cc - c[0], r - c[1])
+                if 2 <= d <= 4 and not (0 <= r < self.rows and 0 <= cc < self.cols and self.grid[r][cc] not in DEADLY):
+                    if abs(d - 2.5) < bd:
+                        best, bd = (cc, r), abs(d - 2.5)
+        cc, r = best or (c[0], c[1] - 3)
+        return ((cc + .5) * T, (r + .5) * T)
 
     def _clear_line(self, x0, y0, x1, y1):
         """True when the straight walk from (x0, y0) to (x1, y1) never touches a wall tile (any real position, not cells)."""
@@ -491,7 +507,7 @@ class EscapeGame(BaseGame):
             for e in self.enemies:
                 if e["type"] == "boom":  # only the blast kills, and only inside its (always drawn) ring
                     if e.get("live") and dist(p.x, p.y, e["x"], e["y"]) < R + e.get("radius", 1.2) * T:
-                        why = e.get("what", "a puffball blast")
+                        why = e.get("what", "a volley of arrows")
                     continue
                 for ex, ey in e.get("pts", []):
                     if dist(p.x, p.y, ex, ey) < R + ENEMY_R * e.get("size", 1.0):  # trolls are wider
@@ -792,7 +808,8 @@ class EscapeGame(BaseGame):
                     **({"r": r1(e.get("reach", 2.5) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)]} if e["type"] == "guard" else {}),
                     # a puffball: blast radius, how far its fuse has burnt (0..1) and whether it's blasting right now
                     **({"r": r1(e.get("radius", 1.2) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)], "fz": round(e.get("fz", 0), 2),
-                        "bl": e.get("live", False)} if e["type"] == "boom" else {})}
+                        "bl": e.get("live", False), "by": e.get("by", "archer"),
+                        "s": [r1(e["src"][0]), r1(e["src"][1])] if "src" in e else None} if e["type"] == "boom" else {})}
                    for e in self.enemies],
             "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
             "me": me and {"id": me.pid, "alive": me.alive, "tm": me.team},

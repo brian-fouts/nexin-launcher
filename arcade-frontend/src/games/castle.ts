@@ -5,10 +5,10 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 
 const TEAM = ["#e63946", "#3a86ff"];
 const TEAM_NAME = ["West", "East"];
-const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "tower", "shrine", "bank"];
-const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
+const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
+const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", roost: "🐉", aerie: "❄️", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
   tower: "🗼", shrine: "✚", bank: "💰" };
-const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff" };
+const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff", fire: "#ff8c42", frost: "#a5d8ff" };
 const STRONG: Record<string, string> = { normal: "medium armor (minotaurs, trolls)", pierce: "light armor (centaurs, goblins)",
   magic: "heavy armor (orc grunts)", siege: "buildings and castles" };
 
@@ -52,7 +52,7 @@ export default function castle(c: GameCtx): GameClient {
       const b = stat.buildings[k];
       const u = b.unit ? stat.units[b.unit] : null;
       const btn = document.createElement("button");
-      const desc = u ? `${u.name ?? b.unit} every ${b.every}s · strong vs ${STRONG[u.atk]}`
+      const desc = u ? `${u.name ?? b.unit} every ${b.every}s · ${u.fly ? (u.vs_air > 1 ? "flies · hunts fliers" : "flies · burns ground armies") : u.range > 60 ? `ranged (hits fliers) · strong vs ${STRONG[u.atk]}` : `melee · strong vs ${STRONG[u.atk]}`}`
         : k === "tower" ? "shoots nearby enemies" : k === "shrine" ? "heals nearby friends" : `+${b.income} income`;
       btn.innerHTML = `<span><span class="k">${i + 1}</span>${ICON[k]} ${b.label}<small>${desc}</small></span><span class="c">${b.cost}g</span>`;
       btn.onclick = () => { sel = sel === k ? null : k; striking = false; refresh(); };
@@ -286,6 +286,7 @@ function drawUnit(g2: CanvasRenderingContext2D, kind: string, tm: number, x: num
     case "knight": g2.arc(x, y, 11, 0, Math.PI * 2); break;
     case "wizard": for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 4 : 10; g2.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g2.closePath(); break;
     case "catapult": g2.rect(x - 12, y - 7, 24, 14); break;
+    case "drake": case "wyrm": g2.moveTo(x - 14, y); g2.lineTo(x, y - 8); g2.lineTo(x + 14, y); g2.lineTo(x, y + 6); g2.closePath(); break;
     default: g2.arc(x, y, 6, 0, Math.PI * 2);
   }
   g2.fill(); g2.stroke();

@@ -26,3 +26,16 @@ Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/ca
   art package's monsters, 3D and animated; the code keeps the old keys footman/archer/raider/knight/wizard/catapult.)
 - Kill bounty goes to the owner of the killing unit's building; destroying a building pays a quarter of its cost.
 - Castles have 4000 HP and a defensive gun. Win: destroy the enemy castle; after 25 minutes, more castle HP wins.
+
+## Fliers (owner, 2026-12-07)
+
+"castle fight needs 2 types of flying characters with different kinds of attacks. one will be optimized to kill ground
+(splash), one will be optimized to kill air. melee ground units cant attack air units but ranged ground units can"
+
+- Dragon Roost (260 g) spawns a Fire Dragon (Menagerie fire dragon): flies, breathes fire with a 70-unit splash, full
+  damage to ground units, x0.35 to fliers.
+- Frost Aerie (220 g) spawns a Frost Dragon (Menagerie ice dragon): flies, long frost bolts, x2.5 to fliers, x0.3 to
+  ground; it goes for fliers first.
+- Melee ground units (reach 60 or less) can't target or hit fliers. Ranged ground units, towers, the castle gun and
+  fliers can.
+

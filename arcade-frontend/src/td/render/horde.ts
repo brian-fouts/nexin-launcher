@@ -11,8 +11,14 @@ import { attachToHand, makeAxe, makeDagger } from "../art/handWeapon";
 
 /** Which character each monster kind is, its moving clip, its height (world units) at monster scale 1, and the weapon in
  *  its right fist (as in the Menagerie) with the character's real height in metres (to size the weapon). */
-export type RosterEntry = { model: string; name: string; gait: "walk" | "run"; height: number;
-  weapon?: { kind: "axe" | "dagger"; metres: number } };
+export type RosterEntry = { model: string; name: string; gait: "walk" | "run" | "fly"; height: number;
+  weapon?: { kind: "axe" | "dagger"; metres: number };
+  /** the clip it fights with ("attack" by default: an archer "shoot"s, a dragon breathes in its "fly") */
+  attack?: string;
+  /** a fixed playback rate for its gait (fliers: wings beat the same whatever the ground speed; no feet to measure) */
+  rate?: number;
+  /** flies this high above the ground (world units at scale 1) */
+  altitude?: number };
 export const ROSTER: Record<string, RosterEntry> = {
   grunt: { model: "warrok", name: "Orc", gait: "walk", height: 4.4, weapon: { kind: "axe", metres: 2 } },
   runner: { model: "centaur", name: "Centaur", gait: "run", height: 5 },
@@ -102,7 +108,7 @@ export class Horde {
     const dieClip = this.clips.get("die");
     const die = dieClip ? mixer.clipAction(dieClip) : undefined;
     if (die) { die.setLoop(THREE.LoopOnce, 1); die.clampWhenFinished = true; }
-    const atkClip = this.clips.get("attack");
+    const atkClip = this.clips.get(this.spec?.attack ?? "attack");
     const atk = atkClip ? mixer.clipAction(atkClip) : undefined;
     return { root, mixer, move, die, atk, fighting: false, mats, dying: null };
   }
@@ -157,7 +163,7 @@ export class Horde {
         this.live.set(d.id, inst);
       }
       const height = (this.spec?.height ?? 4) * d.scale;
-      inst.root.position.set(d.x, d.y, d.z);
+      inst.root.position.set(d.x, d.y + (this.spec?.altitude ?? 0) * d.scale, d.z);
       inst.root.rotation.y = yawFor(d.heading);
       inst.root.scale.setScalar(height / this.unit);
       const fight = !!d.attacking && !!inst.atk && !d.frozen; // standing and fighting: the attack clip, looped
@@ -167,7 +173,7 @@ export class Horde {
         to.reset().setEffectiveTimeScale(1).fadeIn(0.15).play();
         inst.fighting = fight;
       }
-      if (!fight) inst.move.setEffectiveTimeScale(gaitRate(d.speed, height, this.perHeight, d.frozen));
+      if (!fight) inst.move.setEffectiveTimeScale(this.spec?.rate != null ? (d.frozen ? 0 : this.spec.rate) : gaitRate(d.speed, height, this.perHeight, d.frozen));
       for (const m of inst.mats) {
         if (!m.emissive) continue;
         if (d.tint) m.emissive.copy(this.emissive.copy(d.tint).multiplyScalar(0.55));

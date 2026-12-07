@@ -36,7 +36,24 @@ UNITS = {
     "wizard": dict(name="Goblin Shaman", hp=140, dmg=30, range=150, speed=58, cd=1.6, atk="magic", armor="light", bounty=9, splash=50),
     "catapult": dict(name="Troll Boulder-Hurler", hp=260, dmg=70, range=260, speed=45, cd=3.0, atk="siege", armor="medium", bounty=12, splash=40),
     "raider": dict(name="Goblin Raider", hp=160, dmg=12, range=26, speed=115, cd=0.8, atk="normal", armor="light", bounty=4, splash=0),
+    # owner: "2 types of flying characters with different kinds of attacks. one will be optimized to kill ground (splash),
+    # one will be optimized to kill air. melee ground units cant attack air units but ranged ground units can"
+    # vs_air / vs_ground multiply the damage on top of the armour matrix
+    "drake": dict(name="Fire Dragon", hp=520, dmg=26, range=120, speed=70, cd=2.2, atk="magic", armor="medium", bounty=14,
+                  splash=70, fly=True, vs_air=0.35, vs_ground=1.0),
+    "wyrm": dict(name="Frost Dragon", hp=440, dmg=55, range=170, speed=85, cd=1.4, atk="pierce", armor="medium", bounty=12,
+                 splash=0, fly=True, vs_air=2.5, vs_ground=0.3),
 }
+MELEE = 60  # a unit with a reach up to this fights hand to hand: it can't reach a flier
+
+
+def can_hit(spec, target_kind):
+    """Melee ground units can't attack fliers; ranged ground units and fliers can."""
+    return not UNITS[target_kind].get("fly") or spec.get("fly") or spec["range"] > MELEE
+
+
+def air_mult(spec, target_kind):
+    return spec.get("vs_air", 1.0) if UNITS[target_kind].get("fly") else spec.get("vs_ground", 1.0)
 BUILDINGS = {
     "barracks": dict(cost=100, unit="footman", every=14, hp=500, income=2, label="Orc War Camp"),
     "range": dict(cost=110, unit="archer", every=14, hp=450, income=2, label="Centaur Grove"),
@@ -44,6 +61,8 @@ BUILDINGS = {
     "stable": dict(cost=200, unit="knight", every=22, hp=600, income=4, label="Minotaur Pen"),
     "mage": dict(cost=180, unit="wizard", every=20, hp=450, income=3, label="Shaman Hut"),
     "workshop": dict(cost=220, unit="catapult", every=26, hp=550, income=4, label="Troll Quarry"),
+    "roost": dict(cost=260, unit="drake", every=26, hp=550, income=4, label="Dragon Roost"),
+    "aerie": dict(cost=220, unit="wyrm", every=22, hp=500, income=3, label="Frost Aerie"),
     "tower": dict(cost=150, unit=None, every=0, hp=700, income=1, label="Arrow Tower"),
     "shrine": dict(cost=160, unit=None, every=0, hp=450, income=1, label="Healing Shrine"),
     "bank": dict(cost=150, unit=None, every=0, hp=400, income=10, label="Bank"),
@@ -240,8 +259,10 @@ class Game(BaseGame):
         best, bd = None, aggro
         prefer_buildings = spec["atk"] == "siege"
         for v in self.units.values():
-            if v["team"] != u["team"]:
+            if v["team"] != u["team"] and can_hit(spec, v["kind"]):
                 d = dist(u["x"], u["y"], v["x"], v["y"]) * (1.6 if prefer_buildings else 1.0)
+                if spec.get("vs_air", 1.0) > 1.0 and UNITS[v["kind"]].get("fly"):
+                    d *= 0.5  # an anti-air flier goes for fliers first
                 if d < bd:
                     best, bd = ("u", v["id"]), d
         for b in self.buildings.values():
@@ -291,7 +312,7 @@ class Game(BaseGame):
             mx, my = (tx - u["x"]) / (d or 1), (ty - u["y"]) / (d or 1)
             sx = sy = 0.0
             for v in self.units.values():
-                if v is not u and v["team"] == u["team"]:
+                if v is not u and v["team"] == u["team"] and bool(UNITS[v["kind"]].get("fly")) == bool(spec.get("fly")):
                     dd = abs(v["x"] - u["x"]) + abs(v["y"] - u["y"])
                     if dd < 18:
                         sx += (u["x"] - v["x"]) or self.rng.uniform(-1, 1)
@@ -302,19 +323,22 @@ class Game(BaseGame):
     def _attack(self, u, spec, pos):
         kind, ref = u["tgt"]
         if spec["range"] > 60:
-            self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], a=spec["atk"])
+            self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1],
+                      a={"drake": "fire", "wyrm": "frost"}.get(u["kind"], spec["atk"]))
         else:
             self.emit("swing", x=u["x"], y=u["y"])
         if spec["splash"] and kind == "u":
             tx, ty = pos[0], pos[1]
             for v in list(self.units.values()):
-                if v["team"] != u["team"] and dist(v["x"], v["y"], tx, ty) <= spec["splash"]:
-                    self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]], u["owner"])
+                if v["team"] != u["team"] and dist(v["x"], v["y"], tx, ty) <= spec["splash"] and can_hit(spec, v["kind"]):
+                    self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]] * air_mult(spec, v["kind"]),
+                                    u["owner"])
             return
         if kind == "u":
             v = self.units.get(ref)
             if v:
-                self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]], u["owner"])
+                self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]] * air_mult(spec, v["kind"]),
+                                u["owner"])
         elif kind == "b":
             b = self.buildings.get(ref)
             if b:

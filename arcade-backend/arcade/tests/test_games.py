@@ -222,7 +222,7 @@ def test_castle_bots_destroy_a_castle():
 def test_castle_units_are_monsters_that_show_when_they_fight():
     # owner: "castle fight needs real towers and real monsters"
     for k, u in castle.UNITS.items():
-        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Troll")), k
+        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Troll", "Dragon")), k
     g = castle.Game({"starting_gold": 600}, random.Random(4))
     g.add_player("h", "H")
     g.add_bot()
@@ -1117,3 +1117,27 @@ def test_castle_centaurs_kick_in_melee():
     g.fx.clear()
     g._attack(u, spec, (520.0, 400.0, 10))
     assert any(e["k"] == "swing" for e in g.fx) and not any(e["k"] == "shot" for e in g.fx)
+
+
+def test_castle_fliers_melee_cant_hit_air_ranged_can():
+    # owner: "castle fight needs 2 types of flying characters ... one will be optimized to kill ground (splash), one will
+    # be optimized to kill air. melee ground units cant attack air units but ranged ground units can"
+    U = castle.UNITS
+    fliers = [k for k, s in U.items() if s.get("fly")]
+    assert sorted(fliers) == ["drake", "wyrm"]
+    assert U["drake"]["splash"] > 0 and U["drake"]["vs_ground"] > U["drake"]["vs_air"]
+    assert U["wyrm"]["vs_air"] > U["wyrm"]["vs_ground"]
+    assert {b["unit"] for b in castle.BUILDINGS.values()} >= {"drake", "wyrm"}
+    for k, s in U.items():
+        if not s.get("fly"):
+            assert castle.can_hit(s, "drake") == (s["range"] > castle.MELEE), k
+    assert not castle.can_hit(U["footman"], "wyrm") and castle.can_hit(U["wizard"], "wyrm")
+    g = castle.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    orc = {"id": 1, "kind": "footman", "team": 0, "owner": "a", "x": 600.0, "y": 400.0}
+    dragon = {"id": 2, "kind": "wyrm", "team": 1, "owner": "b", "x": 610.0, "y": 400.0}
+    g.units = {1: dict(orc), 2: dict(dragon)}
+    tgt = g._find_target(g.units[1])
+    assert tgt is None or tgt[0] != "u"  # the orc can't pick the dragon above it
+    assert g._find_target(g.units[2]) == ("u", 1)  # the dragon can hit the orc

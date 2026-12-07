@@ -1,6 +1,8 @@
 import { play } from "../audio";
 import { blendById, color, fit, fmtTime, Snapshots, type Fit } from "../util";
 import { slashSegments } from "./bountyStab";
+import type { ModelLayer } from "./modelLayer";
+import { BOUNTY_ROSTER, bountyCast } from "./modelLayerLogic";
 import { arenaInput } from "./input";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -9,6 +11,10 @@ export default function bounty(c: GameCtx): GameClient {
   let f: Fit | null = null;
   const fx: Fx[] = [];
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "dash", q: "cloak", e: "decoy" }, "fire") : null;
+  // the hunters are Menagerie monsters (owner: "the assasins game needs to use the monsters, just like every other game")
+  let cast: ModelLayer | null = null, destroyed = false, lastT = 0;
+  import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) cast = new ModelLayer(BOUNTY_ROSTER, 3000, 2); }).catch(() => { /* 2D stays */ });
+  const PAD = 80;
 
   return {
     state(g, events, _s, now) {
@@ -74,8 +80,15 @@ export default function bounty(c: GameCtx): GameClient {
       }
       const hunters = blendById(a.hunters, b.hunters, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const me = g.me;
+      const modelled = cast?.has("goblin") ? hunters.filter((hu: any) => !hu.cl || hu.id === me?.id) : [];
       for (const hu of hunters) {
         const mine = hu.id === me?.id;
+        if (modelled.includes(hu)) { // a goblin model stands here: a ring in the hunter's colour at its feet
+          g2.strokeStyle = color(hu.c); g2.lineWidth = 3; g2.globalAlpha = hu.cl ? 0.45 : 1;
+          g2.beginPath(); g2.ellipse(hu.x, hu.y + 4, 20, 13, 0, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
+          if (hu.sh) { g2.strokeStyle = "#8fd3f4"; g2.lineWidth = 2; g2.beginPath(); g2.arc(hu.x, hu.y, 24, 0, Math.PI * 2); g2.stroke(); }
+          continue;
+        }
         g2.save();
         g2.globalAlpha = hu.cl ? (mine ? 0.45 : 0.25) : 1;
         g2.translate(hu.x, hu.y);
@@ -98,11 +111,26 @@ export default function bounty(c: GameCtx): GameClient {
           if (hu.b) label(g2, "👑 BOUNTY", hu.x, hu.y - 50, 12, "#ffd166");
         }
       }
+      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
+      lastT = now;
+      if (cast?.ready) {
+        const rect: [number, number, number, number] = [-PAD, -PAD, g.w + PAD, g.h + PAD];
+        const img = cast.render(bountyCast(modelled), rect, (g.w + 2 * PAD) * f.s, (g.h + 2 * PAD) * f.s, dt);
+        if (img) g2.drawImage(img, -PAD, -PAD, g.w + 2 * PAD, g.h + 2 * PAD);
+      }
+      for (const hu of modelled) { // names, health and the crown over the models
+        const mine = hu.id === me?.id;
+        if (!hu.cl || mine) {
+          bar(g2, hu.x, hu.y - 52, 34, 4, hu.hp / 100, hu.hp > 50 ? "#3ddc84" : "#ff5a5a");
+          label(g2, hu.n, hu.x, hu.y - 58, 12, mine ? "#fff" : "#dde");
+          if (hu.b) label(g2, "👑 BOUNTY", hu.x, hu.y - 72, 12, "#ffd166");
+        }
+      }
       drawFx(g2, fx, now, f.s);
       g2.restore();
       hud(g2, g, w, h);
     },
-    destroy() { input?.destroy(); },
+    destroy() { destroyed = true; input?.destroy(); cast?.dispose(); },
   };
 
   function hud(g2: CanvasRenderingContext2D, g: any, w: number, h: number) {
