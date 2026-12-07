@@ -13,6 +13,9 @@ const STRONG: Record<string, string> = { normal: "medium armor (minotaurs, troll
 
 import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
+import type { CastleBuildings } from "./castleBuildings";
+import { imageUnits } from "./castleBuildingsLogic";
+import { cobbleTile, grassTile } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { PAD as MONSTER_PAD } from "./castleUnitsLogic";
 
@@ -25,6 +28,9 @@ export default function castle(c: GameCtx): GameClient {
   let monsters: CastleUnits | null = null;
   import("./castleUnits").then(({ CastleUnits }) => { if (!destroyed) monsters = new CastleUnits(); }).catch(() => { /* markers stay */ });
   let lastFrame = 0;
+  // the buildings are Castle Kit towers (owner: "real towers"), baked once per kind and team
+  let towers: CastleBuildings | null = null;
+  import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) towers = new CastleBuildings(); }).catch(() => { /* squares stay */ });
   const snaps = new Snapshots<any>(130);
   let f: Fit | null = null;
   let stat: any = null;
@@ -149,10 +155,13 @@ export default function castle(c: GameCtx): GameClient {
       if (g.me?.tm === 0) f.ox += side;
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
-      g2.fillStyle = "#4f772d"; g2.fillRect(0, 0, g.w, g.h);
-      g2.fillStyle = "#a98467"; g2.fillRect(g.cx[0], g.cyy - 110, g.cx[1] - g.cx[0], 220);
-      g2.fillStyle = "rgba(0,0,0,.08)";
-      for (let x = g.cx[0]; x < g.cx[1]; x += 40) g2.fillRect(x, g.cyy - 110 + ((x / 40) % 2) * 6, 20, 3);
+      // grass all round, a cobblestone battlefield between the castles (as in the owner's reference shots)
+      g2.fillStyle = g2.createPattern(grassTile(), "repeat") ?? "#4f772d"; g2.fillRect(0, 0, g.w, g.h);
+      g2.save();
+      g2.fillStyle = g2.createPattern(cobbleTile(), "repeat") ?? "#a98467";
+      g2.shadowColor = "rgba(0,0,0,.45)"; g2.shadowBlur = 14;
+      g2.beginPath(); g2.roundRect(g.cx[0] - 170, g.cyy - 170, g.cx[1] - g.cx[0] + 340, 340, 80); g2.fill();
+      g2.restore();
       // build zones
       for (const tm of [0, 1]) {
         const mine = g.me?.tm === tm;
@@ -185,9 +194,20 @@ export default function castle(c: GameCtx): GameClient {
         g2.strokeStyle = "rgba(255,146,43,.7)"; g2.setLineDash([10, 8]); g2.lineWidth = 3;
         g2.beginPath(); g2.arc(g.cx[g.me.tm], g.cyy, g.me.reach, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]);
       }
-      for (const bd of g.b) {
+      const bakedAt = imageUnits();
+      for (const bd of [...g.b].sort((p: any, q: any) => p[5] - q[5])) { // back to front: tall towers overlap the row behind
         const [, kind, tm, col, x, y, hp, mine] = bd;
         const s = g.cell - 8;
+        const img = towers?.get(kind, tm);
+        if (img) {
+          g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(x + 4, y + 6, s * 0.55, s * 0.4, 0, 0, Math.PI * 2); g2.fill();
+          g2.drawImage(img, x - bakedAt / 2, y - bakedAt / 2, bakedAt, bakedAt);
+          g2.fillStyle = color(col); g2.beginPath(); g2.arc(x - s / 2 + 6, y + s / 2 - 6, 5, 0, Math.PI * 2); g2.fill(); // owner
+          g2.font = "14px system-ui"; g2.textAlign = "center"; g2.fillText(ICON[kind] || "", x + s / 2 - 6, y + s / 2 - 1);
+          if (hp < 1) bar(g2, x, y + s / 2 + 4, s - 8, 4, hp, "#51cf66");
+          if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }
+          continue;
+        }
         g2.fillStyle = "rgba(0,0,0,.3)"; g2.fillRect(x - s / 2 + 4, y - s / 2 + 5, s, s);
         g2.fillStyle = "#ddd3c4"; g2.fillRect(x - s / 2, y - s / 2, s, s);
         g2.strokeStyle = TEAM[tm]; g2.lineWidth = 4; g2.strokeRect(x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4);
