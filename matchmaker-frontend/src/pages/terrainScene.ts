@@ -108,7 +108,7 @@ export class TerrainScene {
     this.sun.position.set(W / 2 - 30, 45, H / 2 + 24)
     this.sun.target.position.set(W / 2, 0, H / 2)
 
-    this.land = new IceLand(map, { margin: MARGIN, trees: piece ? (l.trees ?? []) : undefined, props: piece ? (l.props ?? []) : undefined, fog: piece && l.fog ? 1 : 0 })
+    this.land = new IceLand(map, { margin: MARGIN, trees: piece ? (l.trees ?? []) : undefined, props: piece ? (l.props ?? []) : undefined, fog: piece && l.fog ? 1 : 0, ripples: piece ? l.ripples : undefined })
     this.scene.add(this.land.group)
   }
 

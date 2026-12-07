@@ -161,6 +161,14 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270):
     for c in milestones:
         mx, my = _centre(c)
         grid[my][mx] = "M"
+    # ripples (owner: waves from an epicenter, on the ice only; harder to read, same steering): more on harder maps
+    ice_cells = [c for sec in route for c, ch in sec if ch in ICE_KINDS]
+    ripples = []
+    for _ in range(min(4, 1 + round(hard * 3)) if ice_cells else 0):
+        c = rng.choice(ice_cells)
+        x, z = _centre(c)
+        ripples.append({"x": x + .5, "z": z + .5, "amp": round(0.25 + 0.25 * rng.random(), 2),
+                        "freq": round(0.4 + 0.5 * rng.random(), 2), "reach": round(5 + 4 * rng.random(), 1)})
     t += turns * TURN_COST + len(enemies) * MONSTER_COST + len(teleports) * TELEPORT_COST
     # crop to the route plus a 2-tile snow border (the walk rarely fills the whole grid; a smaller map scrolls less)
     rows_used = [r for r, row in enumerate(grid) if any(ch != "#" for ch in row)]
@@ -168,10 +176,12 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270):
     r0, c0 = max(0, rows_used[0] - 2), max(0, cols_used[0] - 2)
     grid = [row[c0:cols_used[-1] + 3] for row in grid[r0:rows_used[-1] + 3]]
     teleports = [[[a[0] - c0, a[1] - r0], [b[0] - c0, b[1] - r0]] for a, b in teleports]
+    for rp in ripples:
+        rp["x"], rp["z"] = rp["x"] - c0, rp["z"] - r0
     for e in enemies:
         e["path"] = [[x - c0, y - r0] for x, y in e["path"]]
     level = {"name": name, "hint": hint, "death": "faceplanted in the snow", "map": ["".join(r) for r in grid],
-             "enemies": enemies, "teleports": teleports, "seed": seed}
+             "enemies": enemies, "teleports": teleports, "ripples": ripples, "seed": seed}
     return level, {"time": round(t, 1), "turns": turns, "cells": sum(len(s) for s in route)}
 
 

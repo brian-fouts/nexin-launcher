@@ -463,6 +463,9 @@ def test_escape_map_is_sent_once_per_level():
     assert g.static()["v"] == v and len(g.static()["map"]) == g.rows
     g._level_done(g.players["a"])
     assert g.static_version == v + 1 and g.view("a")["lvl"]["v"] == v + 1
+    g.level_i = 2
+    g._load()
+    assert g.view("a")["lvl"]["rp"] == g.L["ripples"] and g.L["ripples"]  # big maps ripple
 
 
 def test_polar_penguin_follows_and_scores():

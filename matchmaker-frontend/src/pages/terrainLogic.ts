@@ -1,5 +1,6 @@
 // Terrain: tile maps (the same letters the ice games use) turned into a landscape's shape. Pure, no three.js (tested).
 // A map is rows of tiles; the walkable ones are flat at height 0, snow drifts rise between them and open water sinks.
+import type { Ripple } from './iceRipples'
 
 /** Tile letters, as in arcade-backend escape.py, plus ~ (open water) and r (a boulder in a drift). */
 export type Surface = 'drift' | 'water' | 'ice' | 'mirror' | 'fast' | 'black' | 'packed' | 'bricks' | 'grass' | 'festive' | 'rock'
@@ -140,6 +141,8 @@ export type Piece = {
   props?: Prop[]
   /** Low drifting fog over it. */
   fog?: boolean
+  /** Waves on its ice. */
+  ripples?: Ripple[]
 }
 
 /** Snow scenery (owner: 'extra snow environment flare'). Rocks come in shapes; positions in tiles, rot in radians. */
@@ -236,6 +239,8 @@ export const PIECES: Piece[] = [
   { id: 'brick-path', name: 'Brick path', group: 'Snow', blurb: 'A walking path of frosted bricks: no sliding.', map: ['#########', '#bbbbbbb#', '#bbbbbbb#', '#########'] },
   { id: 'grass-path', name: 'Grass path', group: 'Snow', blurb: 'A thawed walking path of grass between the drifts.', map: ['#########', '#ggggggg#', '#ggggggg#', '#########'] },
   { id: 'festive-path', name: 'Festive snowy path', group: 'Snow', blurb: 'Trodden snow strewn with ornaments: a walking path.', map: ['#########', '#jjjjjjj#', '#jjjjjjj#', '#########'] },
+  { id: 'ripples', name: 'Rippling ice', group: 'Ice', blurb: 'Waves spread from an epicenter and ripple the ice (never the snow): harder to read, same steering.', map: ring('.', 9, 7),
+    ripples: [{ x: 5, z: 4.5, amp: 0.35, freq: 0.6, reach: 5 }] },
   { id: 'fast', name: 'Fast ice', group: 'Ice', blurb: 'Polished blue ice with speed streaks: you slide faster.', map: ring('f') },
   { id: 'sea', name: 'Polar sea with floes', group: 'Water', blurb: 'Open water with ice floes you can stand on.',
     map: ['########', '#~~~~~~#', '#~..~~~#', '#~..~.~#', '#~~~~.~#', '#~~~~~~#', '########'] },

@@ -2,11 +2,12 @@
 // Menagerie's ice monsters, polar coat added at build time by src/build/polarCoat.ts) and packed snowballs for the
 // spinners. Each follows its server position; the board draws them under the 2D layer.
 import * as THREE from "three";
+import { rideScale } from "../art/iceRipples";
 import { createAnimal, type Animal } from "procedural-animals";
 import { POLAR_BEAR } from "../build/polarCoat";
 import { BEAST_SCALE, beastFor, headingFrom, type Placed } from "./iceMonstersLogic";
 
-type One = { kind: string; obj: THREE.Object3D | null; animal: Animal | null; last: THREE.Vector3; heading: number; seen: boolean };
+type One = { kind: string; obj: THREE.Object3D | null; animal: Animal | null; last: THREE.Vector3; heading: number; seen: boolean; base?: number };
 
 export class IceMonsters {
   readonly group = new THREE.Group();
@@ -42,9 +43,15 @@ export class IceMonsters {
       const v = at.clone().sub(o.last).divideScalar(Math.max(dt, 1e-3));
       o.heading = headingFrom(at.x - o.last.x, at.z - o.last.z, o.heading);
       o.last.copy(at);
-      if (o.animal) o.animal.follow(at, v, { heading: o.heading });
+      const lift = w.lift ?? 0; // riding a ripple: up with the wave (and a touch bigger from straight above)
+      if (o.animal) {
+        o.animal.follow(at, v, { heading: o.heading });
+        o.animal.object.position.y = lift / BEAST_SCALE;
+        o.animal.object.scale.setScalar((o.base ?? 1) * rideScale(lift)); // relative to the species' own size
+      }
       else if (o.obj) {
-        o.obj.position.set(at.x, 0.42, at.z);
+        o.obj.position.set(at.x, 0.42 + lift / BEAST_SCALE, at.z);
+        o.obj.scale.setScalar(rideScale(lift));
         o.obj.rotation.x += v.length() * dt / 0.42; // rolls
         o.obj.rotation.y = o.heading;
       }
@@ -67,6 +74,7 @@ export class IceMonsters {
         position: o.last.clone(), heading: 0, castShadow: true }).then((a) => {
         if (this.dead || this.ones.get(m.id) !== o) { a.dispose(); return; }
         o.animal = a;
+        o.base = a.object.scale.x;
         this.group.add(a.object);
       }).catch(() => { /* the monster stays invisible rather than breaking the board */ });
     }

@@ -34,6 +34,9 @@ def test_generated_levels_meet_the_owners_limits(seed):
         assert m[fr][fc] == "T"
     assert sum(row.count("M") for row in m) >= 2  # milestones along the way
     assert any(ch in row for row in m for ch in "bgj")  # some walking paths
+    assert 1 <= len(level["ripples"]) <= 4
+    for rp in level["ripples"]:  # epicenters on the ice
+        assert m[int(rp["z"])][int(rp["x"])] in ".fmu" and rp["amp"] > 0 and rp["freq"] > 0
 
 
 def test_same_seed_same_map():

@@ -3,6 +3,7 @@
 // looks like a prototype"; flat coloured tiles are replaced by real snow, ice, sea and pines.
 import * as THREE from "three";
 import { IceLand, iceSky } from "../art/iceLand";
+import type { Ripple } from "../art/iceRipples";
 import { boardKey, boardMap, toMetres } from "./iceBoardLogic";
 import { IceMonsters } from "./iceMonsters";
 import type { Placed } from "./iceMonstersLogic";
@@ -38,12 +39,12 @@ export class IceBoard {
   setMonsters(list: Placed[]) { this.placed = list; }
 
   /** Builds the landscape for a level (only when the map changes). */
-  setLevel(level: number, map: string[]) {
-    const key = boardKey(level, map);
+  setLevel(level: number, map: string[], ripples: Ripple[] = []) {
+    const key = boardKey(level, map) + JSON.stringify(ripples);
     if (key === this.key) return;
     this.key = key;
     this.land?.dispose();
-    this.land = new IceLand(boardMap(map), { margin: 1 });
+    this.land = new IceLand(boardMap(map), { margin: 1, ripples });
     this.scene.add(this.land.group);
     const W = this.land.width, H = this.land.depth;
     // straight down, exactly the map (the 2D layer draws players and monsters in the same rectangle)

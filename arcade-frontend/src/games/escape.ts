@@ -3,6 +3,7 @@ import { blendById, color, moveVector, Snapshots, toWorld, type Fit } from "../u
 import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
+import { rideScale, rippleHeight } from "../art/iceRipples";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
@@ -226,16 +227,26 @@ export default function escape(c: GameCtx): GameClient {
       const view = visibleRect(f, w, vh, top, W, H);
       if (!g.rules.sugar) wantBoard();
       const three = !g.rules.sugar && board ? board : null;
-      if (three) three.setLevel(g.lvl.i, g.lvl.map);
+      if (three) three.setLevel(g.lvl.i, g.lvl.map, g.lvl.rp);
+      // riders on the waves (owner: players and monsters ride on top of the ripples, only on the ice)
+      const rp = g.lvl.rp ?? [];
+      const waveAt = (x: number, y: number) => {
+        if (!rp.length || !".mfu".includes(g.lvl.map[Math.floor(y / T)]?.[Math.floor(x / T)] ?? "#")) return 0;
+        return rippleHeight(rp, x / T * 2, y / T * 2, now / 1000);
+      };
       const key = `${g.lvl.i}:${g.rules.sugar}:${g.rules.boots}:${three ? 3 : 2}`;
       if (key !== tilesKey) { tiles = bakeTiles(g.lvl, !!three); tilesKey = key; }
       // monsters are real beasts on the 3D board (emoji only until it loads, and for the sugar theme)
-      if (three) three.setMonsters(placeMonsters(g.en, !!g.rules.boots));
+      if (three) three.setMonsters(placeMonsters(g.en, !!g.rules.boots).map((m) => ({ ...m, lift: waveAt(m.x * T / 2, m.z * T / 2) })));
       const land = three ? three.render((view[2] - view[0]) * f.s, (view[3] - view[1]) * f.s, now, view) : null;
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
       if (land) g2.drawImage(land, view[0], view[1], view[2] - view[0], view[3] - view[1]);
-      if (tiles) g2.drawImage(tiles, 0, 0);
+      if (tiles) { // only the part in view (a big map's baked tiles are thousands of pixels across)
+        const [x0, y0, x1, y1] = view.map(Math.floor);
+        const vw2 = Math.min(tiles.width - x0, x1 - x0 + 1), vh2 = Math.min(tiles.height - y0, y1 - y0 + 1);
+        if (vw2 > 0 && vh2 > 0) g2.drawImage(tiles, x0, y0, vw2, vh2, x0, y0, vw2, vh2);
+      }
       g2.font = "20px system-ui"; g2.textAlign = "center";
       // teleporters: a swirling violet portal on each T, a faint ring where it sends you
       for (const [[tc, tr], [dc, dr]] of g.lvl.tp ?? []) {
@@ -295,7 +306,9 @@ export default function escape(c: GameCtx): GameClient {
         const mine = p.id === g.me?.id;
         g2.save();
         g2.translate(p.x, p.y);
-        g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(2, 7, 10, 4, 0, 0, Math.PI * 2); g2.fill();
+        const lift = waveAt(p.x, p.y);
+        g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(2 + lift * 6, 7 + lift * 6, 10, 4, 0, 0, Math.PI * 2); g2.fill();
+        g2.scale(rideScale(lift), rideScale(lift));
         g2.rotate(p.a);
         if (g.mode && g.mode !== "co-op" && g.mode !== "free for all") { // team races: a ring in the team colour
           g2.strokeStyle = TEAM_COLORS[p.tm % 4]; g2.lineWidth = 3; g2.beginPath(); g2.arc(0, 0, 13, 0, Math.PI * 2); g2.stroke();

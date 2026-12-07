@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { PineForest, barkTexture } from './terrainPines'
 import { IceMist, buildProp } from './iceProps'
+import { rippleMaterial, type Ripple } from './iceRipples'
 import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, tilesOf, treeSpots, propSpots, bankSnowmen, type Prop, type Surface, type TileMap } from './terrainLogic'
 
 const TEX = '/art-textures/ice/'
@@ -266,6 +267,8 @@ export type IceLandOptions = {
   props?: Prop[]
   /** Low drifting fog, 0..1 (default none). */
   fog?: number
+  /** Waves on the ice (every kind of ice; never the ground or snow). */
+  ripples?: Ripple[]
 }
 
 /** The landscape for one map: add `group` to a scene, call update() per frame, dispose() when done. */
@@ -278,6 +281,7 @@ export class IceLand {
   private snow: THREE.Points | null = null
   private mist: IceMist | null = null
   private disposables: { dispose(): void }[] = []
+  private rippleTime = { value: 0 }
 
   constructor(map: TileMap, opts: IceLandOptions) {
     const MARGIN = opts.margin
@@ -342,6 +346,9 @@ export class IceLand {
       alpha.magFilter = alpha.minFilter = THREE.LinearFilter
       alpha.needsUpdate = true
       mat.alphaMap = alpha
+      if (opts.ripples?.length && surfaces.every((s) => s === 'ice' || s === 'mirror' || s === 'fast' || s === 'black')) {
+        rippleMaterial(mat, opts.ripples, T, this.rippleTime)
+      }
       mat.transparent = true
       mat.depthWrite = false
       mat.polygonOffset = true
@@ -552,6 +559,7 @@ export class IceLand {
 
   /** Animates the waves and the falling snow (hide the snow for a top-down camera: it would only speckle the view). */
   update(dt: number, now: number, showSnow = true) {
+    this.rippleTime.value = now / 1000
     this.mist?.update(now)
     if (this.water) {
       const m = this.water.material as THREE.MeshPhysicalMaterial

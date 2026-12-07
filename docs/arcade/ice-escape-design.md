@@ -66,6 +66,9 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
   seeds; three sections joined by teleporters, milestones every ~50 s of route, wolves on some straights, walking
   paths `b` bricks / `g` grass / `j` festive snow), scrolling camera (escapeCamera.ts; C toggles follow/free, arrows
   pan in free; WASD/mouse steer), maps sent once per level (room static_version), ~5 snowmen on the banks a level.
+- Done: ripples (level `"ripples": [{x, z (tiles), amp (m), freq (Hz), reach (tiles)}]`, up to 4; generated maps get
+  1-4 by difficulty). The ice shader tilts its normal and wobbles the picture (iceRipples.ts); players and monsters
+  bob with the wave height under them (bigger on a crest). Steering is untouched.
 - Milestones vs brick walking paths: a milestone has a carved stone post on its brick pad; a brick path has none.
 
 ## Order of work

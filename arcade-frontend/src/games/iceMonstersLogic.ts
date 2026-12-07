@@ -17,7 +17,8 @@ export function beastFor(kind: string, polar = false): Beast | "snowball" | null
   return null;
 }
 
-export type Placed = { id: string; kind: string; x: number; z: number; polar: boolean };
+/** `lift`: metres the ice under it is raised by ripples (it rides the wave). */
+export type Placed = { id: string; kind: string; x: number; z: number; polar: boolean; lift?: number };
 
 /** One entry per monster in a snapshot's enemy list ({k, p: [[x, y]...]}), ids stable by order, in metres. */
 export function placeMonsters(en: { k: string; p: [number, number][] }[], polar = false): Placed[] {
