@@ -95,13 +95,15 @@ def in_zone(team, x, y):
 class Game(BaseGame):
     TICK = TICK
     SEND_EVERY = 2  # 10 Hz
-    MAX_BOTS = 9
+    MAX_BOTS = 0  # the seats decide the bots (team_size): no separate bot count in the lobby
     TEAM_SIZE = 5
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
         self.start_gold = int(self.settings.get("starting_gold", 300) or 300)
         self.vs_bots = self.settings.get("teams") == "players vs bots"
+        self.seats = int(num(self.settings.get("team_size"), 2, 1, self.TEAM_SIZE))
+        self._seat_team = None  # set while begin() seats a bot on a given side
         self.players: dict = {}  # pid -> {team, gold, strike, color, kills, built}
         self.castle = [CASTLE_HP, CASTLE_HP]
         self.castle_cd = [0.0, 0.0]
@@ -116,7 +118,9 @@ class Game(BaseGame):
         if pid in self.players:
             return True
         sizes = [sum(1 for p in self.players.values() if p["team"] == t) for t in (0, 1)]
-        if self.vs_bots:  # players on the West team, bots on the East
+        if self._seat_team is not None:  # begin() filling an empty seat
+            team = self._seat_team
+        elif self.vs_bots:  # players on the West team, bots on the East
             team = 1 if pid.startswith("bot-") else 0
             if sizes[team] >= self.TEAM_SIZE:
                 return False
@@ -130,17 +134,29 @@ class Game(BaseGame):
         return True
 
     def begin(self):
+        """Seat everyone (owner: "all players sit down, and then the remainder of the seats are filled with bots"): each
+        team has `team_size` seats (more if more players came than fit); players sit (all West in players vs bots,
+        balanced otherwise); every empty seat on both sides becomes a bot."""
         super().begin()
-        if self.vs_bots:  # "a team of players vs a team of bots the same size"
-            humans = sum(1 for q in self.players if q not in self.bots)
-            for q in sorted(self.bots, reverse=True):
-                if len(self.bots) <= humans:
-                    break
-                self.bots.discard(q)
-                self.players.pop(q, None)
-                self.names.pop(q, None)
-            while len(self.bots) < humans and self.add_bot():
+        for q in list(self.bots):  # any bots the lobby added: the seats decide instead
+            self.bots.discard(q)
+            self.players.pop(q, None)
+            self.names.pop(q, None)
+        humans = list(self.players)
+        if self.vs_bots:
+            for q in humans:
+                self.players[q]["team"] = 0
+            size = max(self.seats, len(humans))
+        else:
+            for i, q in enumerate(humans):
+                self.players[q]["team"] = i % 2
+            size = max(self.seats, (len(humans) + 1) // 2)
+        size = min(size, self.TEAM_SIZE)
+        for t in (0, 1):
+            self._seat_team = t
+            while sum(1 for p in self.players.values() if p["team"] == t) < size and self.add_bot():
                 pass
+        self._seat_team = None
 
     def _id(self):
         self.nid += 1

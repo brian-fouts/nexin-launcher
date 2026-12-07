@@ -50,8 +50,10 @@ GAMES = {g.slug: g for g in [
     ]),
     # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
     # to be a team of players vs a team of bots the same size"
+    # ... and (owner): "you set the number of players, you set the number of bots. all players sit down, and then the
+    # remainder of the seats are filled with bots": seats per team, players sit, every empty seat is a bot
     GameSpec("castle-squabble", "Castle Squabble", "castle", (1, 10), [
-        _bots(1, 9),
+        {"key": "team_size", "type": "number", "label": "Seats per team (empty seats are bots)", "min": 1, "max": 5, "default": 2},
         {"key": "teams", "type": "choice", "label": "Teams", "choices": ["mixed", "players vs bots"], "default": "mixed"},
         {"key": "starting_gold", "type": "number", "label": "Starting gold", "min": 100, "max": 2000,
          "default": 300},

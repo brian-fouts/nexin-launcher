@@ -46,5 +46,7 @@ Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/ca
 team of players vs a team of bots the same size"
 
 - Up to 10 players, 5 a side (up to 9 bots). Each team shares its build area.
-- Launcher setting "Teams": `mixed` (players and bots balanced across both sides) or `players vs bots` (every player on
-  the West team; at the start the East team is topped up, or trimmed, to exactly as many bots as there are players).
+- Seats (owner: "you set the number of players, you set the number of bots. all players sit down, and then the
+  remainder of the seats are filled with bots"): launcher setting "Seats per team" (1-5). At the start players sit
+  (setting "Teams": `mixed` = spread over both teams, `players vs bots` = all on the West team) and every empty seat on
+  both teams becomes a bot. More players than seats: the teams grow to fit (up to 5). No separate bot count.
