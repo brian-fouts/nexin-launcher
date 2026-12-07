@@ -43,7 +43,7 @@ pin_tag() { # kustomization service tag: set newTag of the image named <service>
   tmp=$(mktemp)
   awk -v svc="$svc" -v tag="$tag" '
     $0 == "  - name: " svc { hit = 1 }
-    hit && $1 == "newTag:" { sub(/newTag: .*/, "newTag: " tag); hit = 0 }
+    hit && $1 == "newTag:" { sub(/newTag: .*/, "newTag: \"" tag "\""); hit = 0 }
     { print }' "$file" > "$tmp" && mv "$tmp" "$file"
 }
 

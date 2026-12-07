@@ -27,8 +27,10 @@ images:
     newTag: bbbbbbbbbbbb
 Y
 pin_tag "$T/k.yaml" tower-defense-frontend 123456789abc
-check "pin: the named image gets the tag" "    newTag: 123456789abc" "$(sed -n 7p "$T/k.yaml")"
+check "pin: the named image gets the tag, quoted" "    newTag: \"123456789abc\"" "$(sed -n 7p "$T/k.yaml")"
 check "pin: other images untouched" "    newTag: aaaaaaaaaaaa" "$(sed -n 4p "$T/k.yaml")"
+pin_tag "$T/k.yaml" tower-defense-backend 982499186987
+check "pin: an all-digit tag stays a string (YAML would read a number)" "    newTag: \"982499186987\"" "$(sed -n 4p "$T/k.yaml")"
 pin_tag "$T/k.yaml" nope 1 2> /dev/null; check "pin: unknown image refused" 1 $?
 
 # Tree checks in a throwaway repo with its own origin
