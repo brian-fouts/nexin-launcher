@@ -5,11 +5,12 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { BreathRig, type Breath } from './menagerieBreath'
 import { PropRig, type PropKind, type Spells } from './menagerieProps'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
-const SPEED: Record<string, number> = { walk: 1.3, run: 3.6 }
+const SPEED: Record<string, number> = { walk: 1.3, run: 3.6, fly: 7 }
 const FADE = 0.25
 
 const cache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>()
@@ -32,14 +33,20 @@ const releaseCache = new WeakMap<THREE.AnimationClip, number>()
 export type CharacterOptions = {
   /** Crowd mode (many on screen): no lights on props, no per-actor shadow casting. */
   crowd?: boolean
+  /** Standing height in metres (people 1.8; a dragon is bigger). */
+  height?: number
+  /** A dragon: its 'breath' move breathes fire or frost from the jaws. */
+  breath?: Breath
 }
+
+const ALTITUDE = 3.5 // metres above the ground while flying (scaled with the creature)
 
 /**
  * A button that plays a clip differently: from `start`, `times` in a row, and time-warped (`warp`: [until clip
  * time, playback rate] segments). The archer's 1-second shot is the 5-second 'Shooting Arrow' clip, fast through
  * the draw and the long hold at full draw (owner: about one arrow a second).
  */
-export type Move = { clip: string; times?: number; start?: number; warp?: [number, number][] }
+export type Move = { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number }
 
 /** Playback rate at clip time t: the first warp segment that t hasn't passed yet. */
 export function warpRate(warp: [number, number][] | undefined, t: number): number {
@@ -68,6 +75,9 @@ export class CharacterActor {
   private dead = false
   private listeners = new Map<string, Set<Listener>>()
   private props: PropRig | null = null
+  private breath: BreathRig | null = null
+  private flying = false
+  private altitude = 0
 
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> }, moves: Record<string, Move> = {},
     opts: CharacterOptions = {}) {
@@ -87,26 +97,33 @@ export class CharacterActor {
       }
     })
     // stand it on the ground at HEIGHT tall
-    const box = new THREE.Box3().setFromObject(body)
+    body.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(body, true) // precise: the skinned shape, not the raw buffers
     const h = box.max.y - box.min.y || 1
-    body.scale.multiplyScalar(HEIGHT / h)
-    body.position.y = -box.min.y * (HEIGHT / h)
+    const H = opts.height ?? HEIGHT
+    body.scale.multiplyScalar(H / h)
+    body.position.y = -box.min.y * (H / h)
     this.object.add(body)
-    this.size = HEIGHT
+    this.size = H
     this.stats = { vertices, bones: bones.size }
     this.mixer = new THREE.AnimationMixer(body)
     for (const clip of animations) this.clips.set(clip.name, this.mixer.clipAction(clip))
     const names = [...this.clips.keys()]
-    this.gaits = ['walk', 'run'].filter((g) => names.includes(g))
+    this.gaits = ['walk', 'run', 'fly'].filter((g) => names.includes(g))
     this.moves = moves
-    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle'].includes(n)), ...Object.keys(moves)])]
+    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle', 'fly'].includes(n)), ...Object.keys(moves)])]
     // walk/run at the speed the clip's planted feet travel, so they never slide
-    for (const g of this.gaits) {
+    for (const g of this.gaits.filter((x) => x !== 'fly')) { // flying has no planted feet
       const clip = animations.find((c) => c.name === g)!
       const m = gaitCache.get(clip) ?? this.measureGait(body, clip)
       gaitCache.set(clip, m)
       if (m.speed > 0.2) this.gears[g] = m.speed
       this.slip[g] = Math.round(100 * Math.max(slip(m.left, this.gears[g], HEIGHT * 0.02), slip(m.right, this.gears[g], HEIGHT * 0.02)))
+    }
+    if (opts.breath) {
+      const neck = body.getObjectByName('DEF-neck004_012') ?? body.getObjectByName('DEF-neck.004_012')
+      const jaw = body.getObjectByName('DEF-Teeth_Top_013')
+      if (neck && jaw) this.breath = new BreathRig(opts.breath, neck, jaw, () => this.object.parent, H / 3)
     }
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
     this.position.copy(at)
@@ -153,7 +170,10 @@ export class CharacterActor {
 
   /** Plays the clip in place on the (still unplaced) body and reads both feet on the ground. */
   private measureGait(body: THREE.Object3D, clip: THREE.AnimationClip): { speed: number; left: FootSample[]; right: FootSample[] } {
-    const foot = (side: string) => body.getObjectByName(`mixamorig${side}ToeBase`) ?? body.getObjectByName(`mixamorig${side}Foot`)
+    // Mixamo: LeftToeBase / LeftFoot; the dragon (Rigify): DEF-toe.L_nnn / DEF-foot.L_nnn (dots dropped by the loader)
+    const find = (re: RegExp) => { let hit: THREE.Object3D | undefined; body.traverse((o) => { if (!hit && re.test(o.name)) hit = o }); return hit }
+    const foot = (side: string) => { const s = side[0]; return find(new RegExp(`^mixamorig${side}ToeBase$`)) ?? find(new RegExp(`^mixamorig${side}Foot$`)) ??
+      find(new RegExp(`^DEF-toe\\.?${s}_`)) ?? find(new RegExp(`^DEF-foot\\.?${s}_`)) }
     const l = foot('Left'), r = foot('Right')
     if (!l || !r) return { speed: 0, left: [], right: [] }
     const action = this.mixer.clipAction(clip)
@@ -192,11 +212,13 @@ export class CharacterActor {
   }
 
   /** Locomotion: speed in m/s along heading (0 faces +z); picks walk or run. */
-  move({ speed, heading }: { speed: number; heading?: number }) {
+  move({ speed, heading, gait }: { speed: number; heading?: number; gait?: string }) {
     if (heading !== undefined) this.heading = heading
     this.speed = speed
+    if (gait !== undefined) this.flying = gait === 'fly' && this.gaits.includes('fly')
+    if (speed <= 0) this.flying = false
     if (this.dead) { this.dead = false; this.clips.get('die')?.fadeOut(FADE) }
-    if (!this.oneShot) this.setLoop(speed <= 0 ? 'idle' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
+    if (!this.oneShot) this.setLoop(speed <= 0 ? 'idle' : this.flying ? 'fly' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
   }
   stop() { this.move({ speed: 0 }) }
 
@@ -238,12 +260,21 @@ export class CharacterActor {
       this.position.x += Math.sin(this.heading) * this.speed * dt
       this.position.z += Math.cos(this.heading) * this.speed * dt
     }
+    // take off / land
+    this.altitude = THREE.MathUtils.damp(this.altitude, this.flying ? ALTITUDE * (this.size / 3) : 0, 1.5, dt)
     this.object.position.copy(this.position)
+    this.object.position.y += this.altitude
     // turn smoothly toward the heading (the models face +z)
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
     this.object.quaternion.slerp(q, Math.min(1, dt * 8))
     if (this.oneShot?.move.warp) this.oneShot.action.timeScale = warpRate(this.oneShot.move.warp, this.oneShot.action.time)
     this.mixer.update(dt)
+    const os = this.oneShot
+    if (os?.move.length !== undefined && os.action.time >= (os.move.start ?? 0) + os.move.length) this.finished(os.action)
+    if (this.breath) {
+      this.object.updateMatrixWorld(true)
+      this.breath.update(dt, this.oneShot?.button === 'breath')
+    }
     if (this.props) {
       this.object.updateMatrixWorld(true)
       const s = this.oneShot
@@ -254,6 +285,7 @@ export class CharacterActor {
   dispose() {
     this.mixer.stopAllAction()
     this.props?.dispose()
+    this.breath?.dispose()
     this.object.removeFromParent()
   }
 }

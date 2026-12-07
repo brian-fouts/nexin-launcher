@@ -91,7 +91,7 @@ export class MenagerieScene {
     const token = ++this.token
     const start = new THREE.Vector3(CIRCLE, 0, 0)
     const a: Actor = c.model
-      ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves)
+      ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath })
       : await createAnimal(c.species, { seed: c.seed, variant: c.variant, quality, onProgress, position: start, heading: 0 })
     if (token !== this.token) { a.dispose(); return null }
     this.animal?.dispose()
@@ -105,7 +105,7 @@ export class MenagerieScene {
     a.on('death', () => { this.dead = true; this.emit() })
     // frame it: the camera distance from the animal's size (body length ~ size)
     // (the meshes carry a huge bounding sphere on purpose, so measure the built vertices instead)
-    let span = 2.2
+    let span = isCharacter(a) ? a.size * 1.2 : 2.2
     if (!isCharacter(a)) {
       const pos = (a as unknown as { data: { pos: Float32Array } }).data.pos
       span = Math.max(0.1, new THREE.Box3().setFromArray(pos).getSize(new THREE.Vector3()).length())
@@ -171,7 +171,7 @@ export class MenagerieScene {
       a.update(dt)
       // the camera keeps its offset and follows the animal
       const prev = this.follow.clone()
-      this.follow.lerp(a.position, 1 - Math.exp(-dt * 6))
+      this.follow.lerp(a.object.position, 1 - Math.exp(-dt * 6)) // includes a flyer's altitude
       const d = this.follow.clone().sub(prev)
       this.controls.target.add(d)
       this.camera.position.add(d)

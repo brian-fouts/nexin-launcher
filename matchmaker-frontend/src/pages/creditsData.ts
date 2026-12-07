@@ -7,6 +7,7 @@ export type Section = { title: string; items: Credit[] }
 const CC0 = { license: 'CC0 1.0 (public domain)', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
 const CCBY3 = { license: 'CC BY 3.0', licenseUrl: 'https://creativecommons.org/licenses/by/3.0/' }
 const MIT = { license: 'MIT' }
+const CCBY4 = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' }
 
 export const CREDITS: Section[] = [
   {
@@ -15,6 +16,8 @@ export const CREDITS: Section[] = [
       { what: 'Characters and animations (Ganfaul and the other people and monsters)', by: 'Adobe Mixamo', url: 'https://www.mixamo.com',
         license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html',
         usedIn: 'Menagerie', note: 'Shipped inside the games only; never published as loose files.' },
+      { what: 'European Dragon (our fire and ice dragons: recoloured, clips renamed, breath effects added)', by: 'ReginaCachoa (Sketchfab)',
+        url: 'https://sketchfab.com/3d-models/european-dragon-82f393a2e6c048ad80c171ce3b3a7b87', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Procedural animals (spiders, wolves, rats, bears, snakes)', by: 'Majid Manzarpour, three.js Procedural Animals',
         url: 'https://github.com/majidmanzarpour/threejs-procedural-animals', ...MIT, usedIn: 'Menagerie, Tower Defense' },
     ],

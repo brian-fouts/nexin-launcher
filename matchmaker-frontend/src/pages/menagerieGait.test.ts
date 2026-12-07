@@ -87,3 +87,13 @@ describe('archer shot timing (owner: about one arrow a second)', () => {
   })
   it('no warp means normal speed', () => expect(warpRate(undefined, 3)).toBe(1))
 })
+
+describe('dragon breath colours', () => {
+  it('fire starts white-hot and ends as dark smoke; frost stays pale', async () => {
+    const { breathColor } = await import('./menagerieBreath')
+    const [r0, g0, b0] = breathColor('fire', 0), [r1, g1] = breathColor('fire', 1)
+    expect(r0 + g0 + b0).toBeGreaterThan(2.5); expect(r1 + g1).toBeLessThan(0.5)
+    const [ri, gi, bi] = breathColor('frost', 0.5)
+    expect(bi).toBeGreaterThanOrEqual(ri); expect(gi).toBeGreaterThan(0.6)
+  })
+})

@@ -77,12 +77,12 @@ export class CrowdScene {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material) (m.material as THREE.Material).needsUpdate = true })
     this.actors.forEach(({ a }) => a.dispose())
     this.actors = []
-    const roster = CHARACTERS.filter((c) => c.model)
+    const roster = CHARACTERS.filter((c) => c.model && !c.breath) // people-sized monsters (dragons are bosses)
     const spots = scatter(count, this.field[0], this.field[1], 3)
     const made: typeof this.actors = []
     for (let i = 0; i < count; i++) {
       const c = roster[i % roster.length]
-      const a = await CharacterActor.load(characterUrl(c.model!, detail), new THREE.Vector3(spots[i][0], 0, spots[i][1]), c.prop, c.moves, { crowd: true })
+      const a = await CharacterActor.load(characterUrl(c.model!, detail), new THREE.Vector3(spots[i][0], 0, spots[i][1]), c.prop, c.moves, { crowd: true, height: c.height, breath: c.breath })
       if (token !== this.token) { a.dispose(); made.forEach((m) => m.a.dispose()); return false }
       a.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = shadows })
       this.scene.add(a.object)
