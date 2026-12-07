@@ -261,7 +261,7 @@ export class EffectsScene {
           this.rate('of', 260, dt, () => { const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random()) * 2.6; P.spawn(K.flame, v3(Math.cos(a) * r, 0.15, Math.sin(a) * r * 0.75), v3(0, rnd(1.2, 2.6), 0), { life: rnd(0.5, 0.9), size: rnd(0.7, 1.1), grow: 0.35, lift: 1.2, drag: 1 }) })
           this.rate('os', 40, dt, () => P.spawn(K.smoke, v3(rnd(-1.5, 1.5), 1.4, rnd(-1.2, 1.2)), v3(rnd(-0.2, 0.3), rnd(1.2, 2), 0), { life: rnd(3, 4), size: 0.9, grow: 4, lift: 0.3, drag: 0.3 }))
           this.light.color.set('#ff7a30'); this.light.position.set(0, 1, 0); this.light.intensity = 35 * flicker
-        } else this.light.intensity = 0
+        } else { this.light.color.set('#dfe8ff'); this.light.position.set(2.5, 4, 4); this.light.intensity = 40 } // a lamp on the spill before it burns
         break
       }
       case 'poison': {
@@ -430,8 +430,23 @@ export class EffectsScene {
     g.fillStyle = '#fff'
     for (let i = 0; i < 26; i++) { g.beginPath(); g.arc(128 + rnd(-50, 50), 128 + rnd(-50, 50), rnd(25, 70), 0, Math.PI * 2); g.fill() }
     const alpha = new THREE.CanvasTexture(c)
+    // the sheen: thin rainbow bands swirled over brown-black oil, drawn into the colour map and (faintly) the
+    // emissive map, so the slick reads on dark stone at dusk (owner: the oil couldn't be seen)
+    const s = document.createElement('canvas'); s.width = s.height = 256
+    const h = s.getContext('2d')!
+    h.fillStyle = '#2a1d12'; h.fillRect(0, 0, 256, 256)
+    h.lineWidth = 12
+    h.filter = 'blur(5px)' // soft, broad bands: a real sheen, not neon lines
+    for (let i = 0; i < 30; i++) {
+      const x = rnd(20, 236), y = rnd(20, 236), r = rnd(15, 70), a = rnd(0, Math.PI * 2)
+      h.strokeStyle = `hsla(${(i * 37) % 360}, 55%, 45%, 0.3)`
+      h.beginPath(); h.ellipse(x, y, r, r * rnd(0.3, 0.7), a, 0, Math.PI * rnd(0.8, 1.8)); h.stroke()
+    }
+    const sheen = new THREE.CanvasTexture(s)
+    sheen.colorSpace = THREE.SRGBColorSpace
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
-      new THREE.MeshPhysicalMaterial({ color: '#0b0a09', roughness: 0.08, clearcoat: 1, iridescence: 0.7, iridescenceIOR: 1.6, alphaMap: alpha, transparent: true, depthWrite: false }))
+      new THREE.MeshPhysicalMaterial({ map: sheen, emissive: '#ffffff', emissiveMap: sheen, emissiveIntensity: 0.15, roughness: 0.06, clearcoat: 1,
+        iridescence: 1, iridescenceIOR: 1.6, envMapIntensity: 2, alphaMap: alpha, transparent: true, depthWrite: false }))
     m.position.y = 0.03
     this.stage.add(m)
     this.state.slick = m

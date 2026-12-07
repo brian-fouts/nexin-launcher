@@ -1,13 +1,14 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { polarCoat } from './src/build/polarCoat'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), polarCoat()],
   resolve: {
     dedupe: ['react', 'react-dom', 'react/jsx-runtime'],
   },
   // procedural-animals builds in module workers it creates itself (new URL('./worker.js', import.meta.url))
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [polarCoat()] },
   build: { target: 'es2022' },
   optimizeDeps: {
     exclude: ['procedural-animals'],

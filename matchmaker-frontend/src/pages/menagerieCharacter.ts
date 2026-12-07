@@ -3,6 +3,7 @@
 // character around its circle; every other clip plays once, then the character goes back to what it was doing
 // (die holds its last frame until the character is told to move again).
 import * as THREE from 'three'
+import { dragonPose, fallStep, lungeStep, type Pose } from './dragonPose'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
@@ -81,6 +82,11 @@ export class CharacterActor {
   private flying = false
   private readonly flies: boolean
   private altitude = 0
+  /** A dragon's body-language overlay (dragonPose.ts): the model, its rest pose and the neck joints it stretches. */
+  private pose: { body: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3; pivot: number; neck: [THREE.Object3D, THREE.Vector3][] } | null = null
+  private lunge = 0
+  private dying: number | null = null
+  private fallSpeed = 0
 
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> }, moves: Record<string, Move> = {},
     opts: CharacterOptions = {}) {
@@ -116,7 +122,8 @@ export class CharacterActor {
     this.flying = this.flies
     this.gaits = this.flies ? ['fly'] : ['walk', 'run', 'fly'].filter((g) => names.includes(g))
     this.moves = moves
-    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle', 'fly', ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves)])]
+    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle', 'fly', ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves),
+      ...(opts.breath && !names.includes('die') ? ['die'] : [])])] // a dragon has no death clip: dragonPose falls it
     // walk/run at the speed the clip's planted feet travel, so they never slide
     for (const g of this.gaits.filter((x) => x !== 'fly')) { // flying has no planted feet
       const clip = animations.find((c) => c.name === g)!
@@ -129,6 +136,9 @@ export class CharacterActor {
       const neck = body.getObjectByName('DEF-neck004_012') ?? body.getObjectByName('DEF-neck.004_012')
       const jaw = body.getObjectByName('DEF-Teeth_Top_013')
       if (neck && jaw) this.breath = new BreathRig(opts.breath, neck, jaw, () => this.object.parent, H / 3)
+      const joints: [THREE.Object3D, THREE.Vector3][] = []
+      body.traverse((o) => { if (/^DEF-neck\.00[1-4]/.test(o.name)) joints.push([o, o.position.clone()]) })
+      this.pose = { body, q: body.quaternion.clone(), p: body.position.clone(), pivot: H * 0.55, neck: joints }
     }
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
     this.position.copy(at)
@@ -227,7 +237,7 @@ export class CharacterActor {
       if (gait !== undefined) this.flying = gait === 'fly' && this.gaits.includes('fly')
       if (speed <= 0) this.flying = false
     }
-    if (this.dead) { this.dead = false; this.clips.get('die')?.fadeOut(FADE) }
+    if (this.dead) { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(FADE) }
     if (!this.oneShot) this.setLoop(this.flying ? 'fly' : speed <= 0 ? 'idle' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
   }
   stop() { this.move({ speed: 0 }) }
@@ -237,6 +247,12 @@ export class CharacterActor {
     const move: Move = this.moves[button] ?? { clip: button }
     const name = move.clip
     let action = this.clips.get(name)
+    if (!action && name === 'die' && this.pose) { // no clip: the wings stall and it falls (dragonPose)
+      if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted'); this.oneShot = null }
+      this.speed = 0; this.dead = true; this.dying = 0; this.fallSpeed = 0
+      this.emit('death')
+      return Promise.resolve('done')
+    }
     if (!action) return Promise.resolve('refused')
     // an attack over the loop that's playing (a dragon breathing while it flies): its own copy of the clip,
     // picked up at the same point in the wingbeat, so the loop isn't faded out from under itself
@@ -285,14 +301,18 @@ export class CharacterActor {
       this.position.z += Math.cos(this.heading) * this.speed * dt
     }
     // take off / land
-    this.altitude = THREE.MathUtils.damp(this.altitude, this.flying ? ALTITUDE * (this.size / 3) : 0, 1.5, dt)
+    if (this.dying !== null) { this.dying += dt; [this.altitude, this.fallSpeed] = fallStep(this.altitude, this.fallSpeed, dt) }
+    else this.altitude = THREE.MathUtils.damp(this.altitude, this.flying ? ALTITUDE * (this.size / 3) : 0, 1.5, dt)
     this.object.position.copy(this.position)
     this.object.position.y += this.altitude
     // turn smoothly toward the heading (the models face +z)
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
     this.object.quaternion.slerp(q, Math.min(1, dt * 8))
     if (this.oneShot?.move.warp) this.oneShot.action.timeScale = warpRate(this.oneShot.move.warp, this.oneShot.action.time)
+    const pose = this.pose ? dragonPose(this.lunge = lungeStep(this.lunge, this.oneShot?.button === 'breath', dt), this.dying) : null
+    this.mixer.timeScale = pose ? pose.wingRate : 1
     this.mixer.update(dt)
+    if (pose && this.pose) this.applyPose(pose)
     const os = this.oneShot
     if (os) os.elapsed += dt
     if (os?.move.length !== undefined && os.elapsed >= os.move.length) this.finished(os.action)
@@ -305,6 +325,16 @@ export class CharacterActor {
       const s = this.oneShot
       this.props.update(dt, s ? { name: s.name, button: s.button, time: s.action.time, duration: s.action.getClip().duration } : null)
     }
+  }
+
+  /** Levels / rolls the body about its chest and stretches the neck, over whatever the clip did this frame. */
+  private applyPose(pose: Pose) {
+    const { body, q, p, pivot, neck } = this.pose!
+    const r = new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.pitch, 0, pose.roll, 'ZXY'))
+    body.quaternion.copy(q).premultiply(r)
+    const c = new THREE.Vector3(0, pivot, 0)
+    body.position.copy(p).sub(c).applyQuaternion(r).add(c)
+    for (const [j, rest] of neck) j.position.copy(rest).multiplyScalar(1 + pose.stretch)
   }
 
   dispose() {

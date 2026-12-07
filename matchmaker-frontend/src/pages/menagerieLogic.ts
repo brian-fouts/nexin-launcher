@@ -1,4 +1,5 @@
 // The Menagerie: which creatures it shows and which buttons each one gets. Pure data, no three.js (tested).
+import { POLAR_BEAR } from '../build/polarCoat'
 
 export type Creature = {
   id: string
@@ -8,6 +9,8 @@ export type Creature = {
   /** Where it appears in our games, if anywhere. */
   role?: string
   variant?: string
+  /** procedural-animals parameter overrides (e.g. the polar bear's coat and build). */
+  overrides?: Record<string, unknown>
   seed: number
   /** A Mixamo character: /art/characters/<model>.glb (private art, docs/art/README.md). */
   model?: string
@@ -37,7 +40,10 @@ export const MONSTERS: Creature[] = [
 export const CREATURES: Creature[] = [
   ['spider', 'Tarantula', 'tarantula'], ['snake', 'Rattlesnake', 'rattlesnake'], ['snake', 'Corn snake', 'corn'],
   ['wolf', 'Grey wolf', 'grey'], ['wolf', 'Arctic wolf', 'pale'], ['bear', 'Black bear', 'black'], ['rat', 'Hooded rat', 'hooded'],
-].map(([species, name, variant]) => ({ id: `${species}-${variant}`, species: species!, name: name!, variant, seed: 1 }))
+].map(([species, name, variant]) => ({ id: `${species}-${variant}`, species: species!, name: name!, variant, seed: 1 } as Creature)).concat([
+  // the polar bear: the grizzly's body with the polar coat the build adds (src/build/polarCoat.ts)
+  { id: 'bear-polar', species: 'bear', name: 'Polar bear', role: 'Ice monster', variant: 'grizzly', seed: 2, overrides: POLAR_BEAR },
+])
 
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [

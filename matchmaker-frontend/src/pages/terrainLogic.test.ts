@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
+import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
 
 describe('terrain tiles', () => {
   it('reads the ice games letters', () => {
@@ -70,5 +70,25 @@ describe('surface masks', () => {
     expect(at(2.5, 1.06)).toBeGreaterThan(0.3) // just inside the top edge
     expect(at(2.5, 0.8)).toBeLessThan(0.3) // just outside it
     expect(at(1.05, 1.05)).toBeLessThan(at(2.5, 1.05)) // the corner is rounded off
+  })
+})
+
+describe('terrain pieces', () => {
+  it('has trees, rocks, snow, ice and water, each a rectangular patch with unique ids', () => {
+    expect(new Set(PIECES.map((p) => p.group))).toEqual(new Set(['Trees', 'Rocks', 'Snow', 'Ice', 'Water']))
+    expect(new Set(PIECES.map((p) => p.id)).size).toBe(PIECES.length)
+    for (const p of PIECES) expect(new Set(p.map.map((r) => r.length)).size).toBe(1)
+  })
+  it('each surface piece shows its own surface', () => {
+    const byId = Object.fromEntries(PIECES.map((p) => [p.id, p]))
+    for (const s of ['packed', 'ice', 'mirror', 'fast'] as const) expect(tilesOf(byId[s].map, s).length).toBeGreaterThan(10)
+    expect(tilesOf(byId.boulder.map, 'rock').length).toBe(1)
+    expect(tilesOf(byId.sea.map, 'water').length).toBeGreaterThan(10)
+    expect(floeEdges(byId.sea.map).length).toBeGreaterThan(0)
+  })
+  it('plants trees only inside the pine patch', () => {
+    const pine = PIECES.find((p) => p.id === 'pine')!
+    expect(pine.trees!.length).toBeGreaterThan(1)
+    for (const [x, z] of pine.trees!) expect(x > 0 && z > 0 && x < pine.map[0].length && z < pine.map.length).toBe(true)
   })
 })

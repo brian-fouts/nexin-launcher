@@ -3,13 +3,14 @@
 // straight down the way the games do. Loaded only on the Terrain page.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { PineForest } from './terrainPines'
-import { ICE_SHAPE, floeEdges, heightAt, noise2, surfaceMask, tilesOf, treeSpots, type Landscape, type Surface } from './terrainLogic'
+import { ICE_SHAPE, floeEdges, heightAt, noise2, smoothstep, surfaceMask, tilesOf, treeSpots, type Landscape, type Piece, type Surface } from './terrainLogic'
 
 const TEX = '/art-textures/ice/'
 const T = ICE_SHAPE.tile
-const MARGIN = 10 // tiles of landscape beyond the map's edge, so it never ends in a cliff
+const MARGIN_LEVEL = 10 // tiles of landscape beyond a level's edge, so it never ends in a cliff
+const PIECE_MARGIN = 3 // a catalogue piece: a small patch, a little snow round it
 const PER_TILE = 4 // heightfield vertices per tile
 
 export type View = 'orbit' | 'game'
@@ -229,16 +230,23 @@ export class TerrainScene {
     this.controls.enabled = v === 'orbit'
   }
 
-  /** Builds a landscape (replacing the one shown). */
-  show(l: Landscape) {
+  /** Builds a landscape or one catalogue piece (replacing the one shown). */
+  show(l: Landscape | Piece) {
     this.clear()
     const map = l.map
+    const piece = 'group' in l
+    const MARGIN = piece ? PIECE_MARGIN : MARGIN_LEVEL
     const cols = map[0].length, rows = map.length
     const W = cols * T, H = rows * T
     this.extent.set(W, H)
     this.fitOrtho()
     this.controls.target.set(W / 2, 0, H / 2)
-    this.persp.position.set(W / 2 - W * 0.15, Math.max(W, H) * 0.62, H / 2 + H * 1.05)
+    const tall = 'group' in l && l.trees?.length ? 1 : 0 // trees stand ~8 m: look at their middle, from further off
+    if (piece) {
+      this.controls.target.set(W / 2, tall * 3.5, H / 2)
+      this.persp.position.set(W / 2 - W * 0.45, Math.max(W, H) * (0.55 + tall * 0.2), H / 2 + Math.max(W, H) * (1.05 + tall * 0.45))
+    }
+    else this.persp.position.set(W / 2 - W * 0.15, Math.max(W, H) * 0.62, H / 2 + H * 1.05)
     const sc = this.sun.shadow.camera
     const r = Math.max(W, H) * 0.62
     Object.assign(sc, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 160 })
@@ -373,7 +381,7 @@ export class TerrainScene {
 
     // --- boulders: rough rock with a cap of snow
     const rockMat = own(new THREE.MeshStandardMaterial({
-      map: own(tuned('rock_color.jpg', 'brightness(0.85) saturate(0.6)', 1)), normalMap: own(plain('rock_normal.jpg', 1)), roughness: 0.95,
+      map: own(tuned('rock_color.jpg', 'brightness(1.3) saturate(0.6)', 1)), normalMap: own(plain('rock_normal.jpg', 1)), roughness: 0.95,
     }))
     const capMat = own(snowMat.clone())
     capMat.vertexColors = false
@@ -387,8 +395,11 @@ export class TerrainScene {
     })
 
     // --- snowy pine forest, deep in the drifts
-    const forest = own(new PineForest(treeSpots(map, MARGIN).map(([x, z, k]) => [x * T, heightAt(map, x, z) - 0.15, z * T, k] as [number, number, number, number])))
+    const spots = 'group' in l ? (l.trees ?? []) : treeSpots(map, MARGIN)
+    if (spots.length) {
+    const forest = own(new PineForest(spots.map(([x, z, k]) => [x * T, heightAt(map, x, z) - 0.15, z * T, k] as [number, number, number, number])))
     this.land.add(forest.group)
+    }
 
     // --- falling snow
     const N = 2500
@@ -402,7 +413,11 @@ export class TerrainScene {
 
   private boulder(at: THREE.Vector3, size: number, seed: number, rockMat: THREE.Material, snowMat: THREE.Material,
     own: <X extends { dispose(): void }>(x: X) => X) {
-    const g = own(new THREE.IcosahedronGeometry(size, 3))
+    // indexed (shared vertices), so the rock is smooth-shaded instead of faceted
+    const ico = new THREE.IcosahedronGeometry(size, 4)
+    ico.deleteAttribute('normal')
+    const g = own(mergeVertices(ico))
+    ico.dispose()
     const p = g.attributes.position as THREE.BufferAttribute
     const v = new THREE.Vector3()
     for (let i = 0; i < p.count; i++) {
@@ -414,27 +429,27 @@ export class TerrainScene {
       p.setXYZ(i, v.x, v.y, v.z)
     }
     g.computeVertexNormals()
-    const rock = new THREE.Mesh(g, rockMat)
-    rock.position.copy(at)
-    rock.rotation.y = seed
-    rock.castShadow = rock.receiveShadow = true
-    this.land.add(rock)
-    // the snow cap: the upward-facing part of the same rock, raised a touch
-    const nrm = g.attributes.normal as THREE.BufferAttribute
-    const keep: number[] = []
-    for (let t = 0; t < p.count; t += 3) { // non-indexed: every 3 vertices are a triangle
-      if ((nrm.getY(t) + nrm.getY(t + 1) + nrm.getY(t + 2)) / 3 > 0.45 + 0.2 * noise2(t * 0.05, seed, 3)) {
-        for (let j = 0; j < 3; j++) keep.push(p.getX(t + j), p.getY(t + j) + 0.06 * size, p.getZ(t + j))
-      }
+    const place = (m: THREE.Mesh) => {
+      m.position.copy(at)
+      m.rotation.y = seed
+      m.castShadow = m.receiveShadow = true
+      this.land.add(m)
     }
-    const cap = own(new THREE.BufferGeometry())
-    cap.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3))
+    place(new THREE.Mesh(g, rockMat))
+    // the snow cap: the same rock pushed out a little where it faces up and sunk inside it elsewhere, so the snow's
+    // edge is a smooth line across the rock (with a noisy wobble), not a ragged row of triangles
+    const cap = own(g.clone())
+    const cp = cap.attributes.position as THREE.BufferAttribute, nrm = g.attributes.normal as THREE.BufferAttribute
+    const n = new THREE.Vector3()
+    for (let i = 0; i < cp.count; i++) {
+      v.fromBufferAttribute(cp, i)
+      n.fromBufferAttribute(nrm, i)
+      const w = smoothstep(0.35, 0.6, n.y + 0.3 * (noise2(v.x * 2.5 + seed, v.z * 2.5, seed + 4) - 0.5))
+      v.addScaledVector(n, size * (0.07 * w - 0.12 * (1 - w)))
+      cp.setXYZ(i, v.x, v.y, v.z)
+    }
     cap.computeVertexNormals()
-    const capMesh = new THREE.Mesh(cap, snowMat)
-    capMesh.position.copy(at)
-    capMesh.rotation.y = seed
-    capMesh.castShadow = capMesh.receiveShadow = true
-    this.land.add(capMesh)
+    place(new THREE.Mesh(cap, snowMat))
   }
 
   private clear() {

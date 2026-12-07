@@ -43,3 +43,5 @@
 .mng-head a.mng-link { font-size: 0.85rem; margin-left: 0.75rem; }
 .ter-key { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.3rem 1rem; font-size: 0.85rem; color: var(--text-muted); }
 .ter-key i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 0.5rem; vertical-align: -1px; border: 1px solid rgba(0,0,0,0.25); }
+.mng-group h2 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 0.9rem 0 0.3rem; }
+.mng-group:first-child h2 { margin-top: 0; }

@@ -92,7 +92,7 @@ export class MenagerieScene {
     const start = new THREE.Vector3(CIRCLE, 0, 0)
     const a: Actor = c.model
       ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies })
-      : await createAnimal(c.species, { seed: c.seed, variant: c.variant, quality, onProgress, position: start, heading: 0 })
+      : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
     if (token !== this.token) { a.dispose(); return null }
     this.animal?.dispose()
     this.animal = a

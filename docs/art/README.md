@@ -11,7 +11,7 @@
 |---|---|---|
 | **Menagerie** `/menagerie` | creatures and characters, a button per animation (walk by default, die, attack...) | live: procedural beasts; Mixamo characters in progress |
 | **Stronghold** | towers and buildings | not started |
-| **Terrain** `/terrain` | landscapes built from tile maps (`terrainLogic.ts`, the ice games' letters) | live: Ice field (drifts, ice, mirror/fast ice, packed snow, sea + floes, boulders, snowy pines, snowfall) |
+| **Terrain** `/terrain` | a catalogue of single pieces (owner: trees, rocks, ice, snow; not whole levels), each a small patch built by the level code (`terrainLogic.ts` PIECES) | live: snowy pine, snow-capped boulder, snow drift, packed snow, lake/mirror/fast ice, polar sea with floes |
 | **Effects** `/effects` | special effects, each looping on a stone court at dusk (`effectsLogic.ts`, `effectsScene.ts`) | live: arrows, fire, frost, water, oil, poison, plague, magic missile, laser, light beam, smoke, explosion, lightning |
 | **Credits** `/credits` | where every asset came from, with licenses (`matchmaker-frontend/src/pages/creditsData.ts`) | live |
 
@@ -71,4 +71,4 @@
     Candidates (CC-BY, original, static: rig with Mixamo's auto-rigger): "Frosty the frost giant" by olf94
     (bd57f8274b85), "Ice Golem" by caboose3d (f7370eebe4cf), "Wendigo" by DannyAg (28dea1b1f0eb). Rejected as rips:
     toro_ardido_modelos_3d uploads (Baldur's Gate, Black Desert, Diablo, League), "D&D Heroes (2003)", King's Raid.
-    AI-generated (Meshy) uploads are out too. A polar bear needs a new coat in procedural-animals.
+    AI-generated (Meshy) uploads are out too. Done without tokens: Arctic wolf, Polar bear (coat added at build time by src/build/polarCoat.ts).

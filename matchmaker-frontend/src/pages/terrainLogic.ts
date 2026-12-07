@@ -128,6 +128,31 @@ export const ICE_FIELD: Landscape = {
 
 export const LANDSCAPES: Landscape[] = [ICE_FIELD]
 
+/**
+ * The Terrain page's catalogue (owner: trees, rocks, ice, snow, one at a time, not whole levels; the page exists for
+ * quick looks and feedback). Each piece is a small patch built by the same code as a level: its own tile map, and for
+ * trees the spots to plant them on ([x, z, scale] in tiles).
+ */
+export type Piece = { id: string; name: string; group: 'Trees' | 'Rocks' | 'Snow' | 'Ice' | 'Water'; blurb: string; map: TileMap; trees?: [number, number, number][] }
+
+const ring = (inner: string, w = 6, h = 5): TileMap => {
+  const edge = '#'.repeat(w + 2)
+  return [edge, ...Array.from({ length: h }, () => '#' + inner.repeat(w) + '#'), edge]
+}
+
+export const PIECES: Piece[] = [
+  { id: 'pine', name: 'Snowy pine', group: 'Trees', blurb: 'Spruce-like pines with snow on every whorl, in three sizes.', map: ring('#', 4, 4),
+    trees: [[3, 3.2, 1.25], [1.6, 4.4, 0.85], [4.6, 1.8, 0.6]] },
+  { id: 'boulder', name: 'Snow-capped boulder', group: 'Rocks', blurb: 'Frozen rock with a cap of snow on its upper faces.', map: ['#######', '#_____#', '#__r__#', '#_____#', '#######'] },
+  { id: 'drift', name: 'Snow drift', group: 'Snow', blurb: 'Deep powder that rises in soft drifts; fall in and you faceplant.', map: ring('#', 6, 5) },
+  { id: 'packed', name: 'Packed snow', group: 'Snow', blurb: 'Trodden snow: solid footing, you can stop.', map: ring('_') },
+  { id: 'ice', name: 'Lake ice', group: 'Ice', blurb: 'Clear ice with cracks and trapped bubbles; you slide.', map: ring('.') },
+  { id: 'mirror', name: 'Mirror ice', group: 'Ice', blurb: 'Violet-tinted ice: steering is reversed.', map: ring('m') },
+  { id: 'fast', name: 'Fast ice', group: 'Ice', blurb: 'Polished blue ice with speed streaks: you slide faster.', map: ring('f') },
+  { id: 'sea', name: 'Polar sea with floes', group: 'Water', blurb: 'Open water with ice floes you can stand on.',
+    map: ['########', '#~~~~~~#', '#~..~~~#', '#~..~.~#', '#~~~~.~#', '#~~~~~~#', '########'] },
+]
+
 /** What each surface is, for the page's key and the games' rules. */
 export const SURFACE_NOTES: Record<Surface, string> = {
   drift: 'Snow drift: deep powder; fall in and you faceplant',
