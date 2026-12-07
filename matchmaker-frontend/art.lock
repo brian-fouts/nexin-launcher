@@ -1,7 +1,9 @@
 # Private art for matchmaker-frontend, built by scripts/art-image.sh from these files (sha256  path under /art):
 #   3ccab35bdf929cda01915ea504dc45fa22a110c14d7a6df6b6b40b29ca468ace  characters/archer.glb
+#   274aeba662cd78ff8520d7763e7c57f75f144f78cf3623d7f587713b0cbd1a8d  characters/centaur.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
 #   a9b09e9df7d90d82b195b7ae0dbb7a33f016d6562d1955502a9cd93983f17fcb  characters/game/archer.glb
+#   11bc7f24523d5bce1e2a7eb16e005e223e85d89849a86c3e5cb71b83e52341b5  characters/game/centaur.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
@@ -27,4 +29,4 @@
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:84eca59c4f86ad4fe58b653a5dfbdf368a72c0302ae4a38d3a5d92af6e7c300c
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:ccc0e225639e05f720554c813569002d5fd5acea7b60e026f727ae724bf1141b

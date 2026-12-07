@@ -9,6 +9,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
 import { PropRig, type PropKind, type Spells } from './menagerieProps'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
+import { centaurClips, isCentaurRig } from './centaurClips'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
 const SPEED: Record<string, number> = { walk: 1.3, run: 3.6, fly: 7 }
@@ -91,6 +92,11 @@ export class CharacterActor {
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> }, moves: Record<string, Move> = {},
     opts: CharacterOptions = {}) {
     const body = SkeletonUtils.clone(model) as THREE.Group
+    if (isCentaurRig(body) && !animations.some((c) => c.name === 'walk')) { // only an idle: its gaits are made in code
+      const idle = animations.find((c) => c.name.toLowerCase() === 'idle')
+      const named = idle ? Object.assign(idle.clone(), { name: 'idle' }) : null
+      animations = [...(named ? [named] : []), ...centaurClips(body, idle)]
+    }
     let vertices = 0
     const seen = new Set<ArrayLike<number>>() // meshes can share one vertex buffer: count each buffer once
     const bones = new Set<THREE.Bone>()
@@ -193,6 +199,7 @@ export class CharacterActor {
     // Mixamo: LeftToeBase / LeftFoot; the dragon (Rigify): DEF-toe.L_nnn / DEF-foot.L_nnn (dots dropped by the loader)
     const find = (re: RegExp) => { let hit: THREE.Object3D | undefined; body.traverse((o) => { if (!hit && re.test(o.name)) hit = o }); return hit }
     const foot = (side: string) => { const s = side[0]; return find(new RegExp(`^mixamorig${side}ToeBase$`)) ?? find(new RegExp(`^mixamorig${side}Foot$`)) ??
+      find(new RegExp(`^CATRig${s}LegDigit12_`)) ?? // the centaur's hind hooves
       find(new RegExp(`^DEF-toe\\.?${s}_`)) ?? find(new RegExp(`^DEF-foot\\.?${s}_`)) }
     const l = foot('Left'), r = foot('Right')
     if (!l || !r) return { speed: 0, left: [], right: [] }
