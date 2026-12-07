@@ -76,7 +76,7 @@ export default function Menagerie() {
   return (
     <div className="mng">
       <div className="mng-head">
-        <h1>Menagerie</h1>
+        <h1>Menagerie <a className="mng-link" href="/crowd">Crowd test →</a></h1>
         <p>Every creature in our games, built live in your browser. Pick one, then make it move.</p>
       </div>
       <div className="mng-body">

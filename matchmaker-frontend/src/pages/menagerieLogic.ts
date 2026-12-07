@@ -90,3 +90,17 @@ export function buttons(gaits: string[], actions: string[], own?: Record<string,
 export function defaultGait(gaits: string[]): string {
   return gaits.includes('walk') ? 'walk' : gaits[0]
 }
+
+/**
+ * Where a character's art is: 'hero' = the full model (close-ups, cutscenes, the Menagerie), 'game' = its light
+ * version for play (~3k triangles, 256 px textures, same skeleton and clips; built by the art pipeline, docs/art).
+ */
+export type CharacterDetail = 'hero' | 'game'
+export function characterUrl(model: string, detail: CharacterDetail): string {
+  return detail === 'game' ? `/art/characters/game/${model}.glb` : `/art/characters/${model}.glb`
+}
+
+/** The Menagerie's Detail buttons for a character: Low shows the game version. */
+export function characterDetail(d: Detail): CharacterDetail {
+  return d === 'low' ? 'game' : 'hero'
+}

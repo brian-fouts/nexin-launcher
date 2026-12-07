@@ -25,6 +25,15 @@ function loadGlb(url: string) {
 
 type Listener = (e: { name?: string }) => void
 
+/** Measurements of a clip, shared by every actor using it (a crowd of 100 measures each clip once). */
+const gaitCache = new WeakMap<THREE.AnimationClip, { speed: number; left: FootSample[]; right: FootSample[] }>()
+const releaseCache = new WeakMap<THREE.AnimationClip, number>()
+
+export type CharacterOptions = {
+  /** Crowd mode (many on screen): no lights on props, no per-actor shadow casting. */
+  crowd?: boolean
+}
+
 /**
  * A button that plays a clip differently: from `start`, `times` in a row, and time-warped (`warp`: [until clip
  * time, playback rate] segments). The archer's 1-second shot is the 5-second 'Shooting Arrow' clip, fast through
@@ -60,7 +69,8 @@ export class CharacterActor {
   private listeners = new Map<string, Set<Listener>>()
   private props: PropRig | null = null
 
-  private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> }, moves: Record<string, Move> = {}) {
+  private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> }, moves: Record<string, Move> = {},
+    opts: CharacterOptions = {}) {
     const body = SkeletonUtils.clone(model) as THREE.Group
     let vertices = 0
     const seen = new Set<ArrayLike<number>>() // meshes can share one vertex buffer: count each buffer once
@@ -68,8 +78,8 @@ export class CharacterActor {
     body.traverse((o) => {
       const m = o as THREE.SkinnedMesh
       if (m.isMesh) {
-        m.castShadow = true
-        m.receiveShadow = true
+        m.castShadow = !opts.crowd
+        m.receiveShadow = !opts.crowd
         m.frustumCulled = false
         const pos = m.geometry.attributes.position
         if (!seen.has(pos.array)) { seen.add(pos.array); vertices += pos.count }
@@ -92,7 +102,9 @@ export class CharacterActor {
     this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle'].includes(n)), ...Object.keys(moves)])]
     // walk/run at the speed the clip's planted feet travel, so they never slide
     for (const g of this.gaits) {
-      const m = this.measureGait(body, animations.find((c) => c.name === g)!)
+      const clip = animations.find((c) => c.name === g)!
+      const m = gaitCache.get(clip) ?? this.measureGait(body, clip)
+      gaitCache.set(clip, m)
       if (m.speed > 0.2) this.gears[g] = m.speed
       this.slip[g] = Math.round(100 * Math.max(slip(m.left, this.gears[g], HEIGHT * 0.02), slip(m.right, this.gears[g], HEIGHT * 0.02)))
     }
@@ -113,6 +125,8 @@ export class CharacterActor {
       for (const name of Object.keys(this.props.spells)) {
         const clip = animations.find((c) => c.name === name)
         if (!clip || !hand || !hips) continue
+        const known = releaseCache.get(clip)
+        if (known !== undefined) { this.props.setRelease(name, known); continue }
         const action = this.mixer.clipAction(clip)
         action.reset().setEffectiveWeight(1).play()
         let best = -Infinity, at = clip.duration * 0.45
@@ -124,6 +138,7 @@ export class CharacterActor {
           if (reach > best) { best = reach; at = t }
         }
         action.stop()
+        releaseCache.set(clip, at)
         this.props.setRelease(name, at)
       }
       this.mixer.setTime(0)
@@ -132,6 +147,7 @@ export class CharacterActor {
       this.mixer.update(FADE + 0.05)
       this.object.updateMatrixWorld(true)
       this.props.calibrate(new THREE.Vector3(0, 0, 1))
+      if (opts.crowd) this.props.crowd()
     }
   }
 
@@ -156,9 +172,9 @@ export class CharacterActor {
   }
 
   static async load(url: string, at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> },
-    moves?: Record<string, Move>): Promise<CharacterActor> {
+    moves?: Record<string, Move>, opts?: CharacterOptions): Promise<CharacterActor> {
     const g = await loadGlb(url)
-    return new CharacterActor(g.scene, g.animations, at, prop, moves)
+    return new CharacterActor(g.scene, g.animations, at, prop, moves, opts)
   }
 
   on(type: string, fn: Listener) {

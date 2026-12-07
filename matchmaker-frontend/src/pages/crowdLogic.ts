@@ -1,0 +1,48 @@
+// The crowd test: how many characters a browser can show at game scale. Pure maths (tested), no three.js.
+
+/** Camera height that shows a 1.8 m character `px` pixels tall, looking straight down (perspective, vertical fov). */
+export function cameraHeightFor(px: number, viewportPx: number, fovDeg: number, height = 1.8): number {
+  const pxPerMetre = px / height
+  return viewportPx / (2 * Math.tan((fovDeg * Math.PI) / 360) * pxPerMetre)
+}
+
+/** The ground the camera sees at that height: [width, depth] in metres. */
+export function groundInView(camHeight: number, fovDeg: number, aspect: number): [number, number] {
+  const depth = 2 * camHeight * Math.tan((fovDeg * Math.PI) / 360)
+  return [depth * aspect, depth]
+}
+
+/** A small seeded random (the same crowd every run, so runs compare). */
+export function rng(seed: number): () => number {
+  let s = seed >>> 0 || 1
+  return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1_000_000) / 1_000_000 }
+}
+
+/** `n` start points spread over a w x d field centred on the origin, never two closer than `gap`. */
+export function scatter(n: number, w: number, d: number, seed = 1, gap = 0.9): [number, number][] {
+  const r = rng(seed), out: [number, number][] = []
+  for (let tries = 0; out.length < n && tries < n * 200; tries++) {
+    const p: [number, number] = [(r() - 0.5) * w, (r() - 0.5) * d]
+    if (out.every(([x, z]) => (x - p[0]) ** 2 + (z - p[1]) ** 2 >= gap * gap)) out.push(p)
+  }
+  while (out.length < n) out.push([(r() - 0.5) * w, (r() - 0.5) * d]) // crowded: allow overlaps
+  return out
+}
+
+/** Frames per second over a sliding window of frame times (ms). */
+export class FpsMeter {
+  private times: number[] = []
+  constructor(private windowMs = 1000) {}
+  tick(nowMs: number) {
+    this.times.push(nowMs)
+    while (this.times.length > 2 && nowMs - this.times[0] > this.windowMs) this.times.shift()
+  }
+  get fps(): number {
+    if (this.times.length < 2) return 0
+    return ((this.times.length - 1) * 1000) / (this.times[this.times.length - 1] - this.times[0])
+  }
+}
+
+export const COUNTS = [25, 50, 100, 200] as const
+/** The game's target (owner): 100 monsters at ~75 px on screen, never below 30 fps. */
+export const TARGET = { count: 100, px: 75, fps: 30 }

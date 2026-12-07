@@ -46,6 +46,13 @@
 12. **Animation fidelity (owner feedback):** props must exist for what an animation does (the archer draws a real
     arrow; the wizard holds a staff and casts in a way a staff fits); walk/run pace comes from the clip's planted
     feet (no foot sliding).
+16. **Every game gets real art, no temp graphics** (owner, 2026-12-07): landscapes for the recent arcade games and a
+    finished art style for each; "the ice maze thing looks like a prototype". Audit every game, list each temp
+    graphic, replace with art-package assets (terrain, props, characters via their game LOD).
+17. **Sketchfab as a source** (owner): CC-BY / CC0 only, downloadable, original work (no rips of commercial games:
+    Monster Hunter, Elder Scrolls, Black Myth uploads are out). Credits page lists each model. Dragons: "European
+    Dragon" by ReginaCachoa (82f393a2e6c0, CC-BY, 42k faces; idle, sit, walk, run, fly) as both fire and ice dragon
+    (own materials + breath effects). Downloads need the owner's Sketchfab API token (used inline, never stored).
 15. **Fairies and fae** (owner, 2026-12-07: "dont forget about fairies and fae"): small winged fae (hover/fly
     cycle, glow, dust trail), a fae noble/sidhe caster, plus a pirate (owner: "id like a pirate too"; the Gunslinger
     model is the Void Pirate, but a proper cutlass-and-tricorn pirate is still wanted).

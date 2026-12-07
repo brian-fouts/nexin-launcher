@@ -45,3 +45,13 @@ describe('menagerie', () => {
     expect(ALL.filter((c) => c.prop?.kind === 'pistol').length).toBeLessThanOrEqual(2)
   })
 })
+
+describe('character detail (owner: full detail for cutscenes, a light version in play)', () => {
+  it('hero is the full model, game the light one', async () => {
+    const { characterUrl, characterDetail } = await import('./menagerieLogic')
+    expect(characterUrl('knight', 'hero')).toBe('/art/characters/knight.glb')
+    expect(characterUrl('knight', 'game')).toBe('/art/characters/game/knight.glb')
+    expect(characterDetail('low')).toBe('game')
+    expect(characterDetail('high')).toBe('hero')
+  })
+})

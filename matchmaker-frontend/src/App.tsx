@@ -16,6 +16,7 @@ import { startPreloading, type Progress } from './preload'
 // 3D (three.js) only downloads when the page is opened
 const Menagerie = lazy(() => import('./pages/Menagerie'))
 const Credits = lazy(() => import('./pages/Credits'))
+const Crowd = lazy(() => import('./pages/Crowd'))
 
 const navItems: { id: string; path: string; label: string; icon: string }[] = [
   { id: 'launcher', path: '/', label: 'Games', icon: '⬡' },
@@ -325,6 +326,7 @@ function App() {
             <Route path="/games/:gameId" element={<GamePage />} />
             <Route path="/health" element={<Health />} />
             <Route path="/credits" element={<Suspense fallback={<p>Loading…</p>}><Credits /></Suspense>} />
+            <Route path="/crowd" element={<Suspense fallback={<p>Loading…</p>}><Crowd /></Suspense>} />
             <Route path="/menagerie" element={<Suspense fallback={<p>Loading…</p>}><Menagerie /></Suspense>} />
             <Route path="/lfg" element={<LFGGroups />} />
             <Route path="/lfg/new" element={<CreateLFG />} />

@@ -240,6 +240,13 @@ export class PropRig {
     this.staffOffset.copy(this.tmp.q).invert().multiply(want)
   }
 
+  /** Crowd mode: the staff's glow light goes dark (dozens of point lights would make every shader heavy). */
+  crowd() {
+    const g = this.staff?.getObjectByName('glow')
+    if (g) g.visible = false
+    for (const o of [this.staff, this.weapon]) o?.traverse((m) => { m.castShadow = false })
+  }
+
   /** The staff hand's bone (to measure each spell's release time from the clip). */
   get castingHand(): THREE.Object3D | null { return this.staffHand }
 
