@@ -31,6 +31,7 @@ export default function bling(c: GameCtx): GameClient {
   // to select, right-click sends just those; F selects all, G puts them back on the rally point, Esc deselects
   const selected = new Set<number>();
   let drag: { x: number; y: number } | null = null;
+  let card: { x: number; y: number; per: number; ids: number[] } | null = null; // the selection card on screen
   let lastT = 0;
   let grunts: BlingGrunts | null = null;
   import("./blingGrunts").then(({ BlingGrunts }) => { if (!destroyed) grunts = new BlingGrunts(); }).catch(() => { /* markers stay */ });
@@ -107,6 +108,12 @@ export default function bling(c: GameCtx): GameClient {
     if (!f || !g || !stat) return;
     if (e.button === 2) { if (placing) placing = null; else order(e); return; }
     const [w, h] = [c.canvas.clientWidth, c.canvas.clientHeight], mmap = minimap(w, h);
+    if (card && e.button === 0) {
+      const i = Math.floor((mouse.x - card.x) / card.per) + 16 * Math.floor((mouse.y - card.y) / card.per);
+      if (mouse.x >= card.x && mouse.y >= card.y && mouse.x < card.x + 16 * card.per && i >= 0 && i < card.ids.length) {
+        const id = card.ids[i]; selected.clear(); selected.add(id); return;
+      }
+    }
     if (mouse.x >= mmap.x && mouse.y >= mmap.y) { cam.x = (mouse.x - mmap.x) / mmap.s * stat.size; cam.y = (mouse.y - mmap.y) / mmap.s * stat.size; return; }
     if (c.role !== "player") return;
     const p = toWorld(f, mouse.x, mouse.y);
@@ -314,7 +321,6 @@ export default function bling(c: GameCtx): GameClient {
       const units = a ? blendUnits(a.units, b.units, t) : b.units;
       for (const u of units) {
         const col = color(owners.get(u[1])?.c ?? 0);
-        if (selected.has(u[0])) { g2.strokeStyle = "#69db7c"; g2.lineWidth = 3; g2.beginPath(); g2.ellipse(u[2], u[3] + 3, 20, 12, 0, 0, Math.PI * 2); g2.stroke(); }
         if (grunts?.has(u[1])) { g2.strokeStyle = col; g2.lineWidth = 2.5; g2.beginPath(); g2.ellipse(u[2], u[3] + 3, 15, 9, 0, 0, Math.PI * 2); g2.stroke(); }
         else { g2.fillStyle = col; g2.beginPath(); g2.arc(u[2], u[3], 11, 0, Math.PI * 2); g2.fill(); }
       }
@@ -331,6 +337,17 @@ export default function bling(c: GameCtx): GameClient {
       if (bo.alive) { bar(g2, bo.x, bo.y - 140, 160, 10, bo.hp, "#b197fc"); label(g2, "THE BOUNCER", bo.x, bo.y - 152, 20, "#d0bfff"); }
       else label(g2, `the Bouncer is back in ${bo.rs}s`, bo.x, bo.y, 20, "#b197fc");
       for (const u of units) if (u[4] < 1) bar(g2, u[2], u[3] - 52, 26, 4, u[4], "#51cf66");
+      // owner: "there needs to be a way to see what grunts i have selected": a bright pulsing ring at their feet and a
+      // marker over their heads, over the models; plus the selection card at the bottom of the screen
+      const pulse = 0.75 + 0.25 * Math.sin(now / 160);
+      for (const u of units) {
+        if (!selected.has(u[0])) continue;
+        g2.strokeStyle = `rgba(105,219,124,${pulse})`; g2.lineWidth = 3.5;
+        g2.beginPath(); g2.ellipse(u[2], u[3] + 3, 22, 13, 0, 0, Math.PI * 2); g2.stroke();
+        g2.fillStyle = "#69db7c"; g2.strokeStyle = "#0b3d17"; g2.lineWidth = 1.5;
+        const hy = u[3] - 66 - 3 * Math.sin(now / 200);
+        g2.beginPath(); g2.moveTo(u[2] - 7, hy - 8); g2.lineTo(u[2] + 7, hy - 8); g2.lineTo(u[2], hy); g2.closePath(); g2.fill(); g2.stroke();
+      }
       drawFog(g2, g);
       // my rally point and the building ghost
       if (g.me && !g.me.out) {
@@ -353,6 +370,25 @@ export default function bling(c: GameCtx): GameClient {
       if (drag) { // the selection box
         g2.strokeStyle = "#69db7c"; g2.lineWidth = 1.5; g2.fillStyle = "rgba(105,219,124,.12)";
         g2.fillRect(drag.x, drag.y, mouse.x - drag.x, mouse.y - drag.y); g2.strokeRect(drag.x, drag.y, mouse.x - drag.x, mouse.y - drag.y);
+      }
+      card = null;
+      const sel = units.filter((u: any) => selected.has(u[0]));
+      if (sel.length) {
+        const per = 34, cols = Math.min(sel.length, 16), rows = Math.ceil(Math.min(sel.length, 32) / 16);
+        const cw = cols * per + 16, ch = rows * per + 30, cx0 = (w - cw) / 2, cy0 = h - ch - 12;
+        card = { x: cx0 + 8, y: cy0 + 22, per, ids: sel.slice(0, 32).map((u: any) => u[0]) };
+        g2.fillStyle = "rgba(14,18,24,.88)"; g2.strokeStyle = "#69db7c"; g2.lineWidth = 1.5;
+        g2.beginPath(); g2.roundRect(cx0, cy0, cw, ch, 8); g2.fill(); g2.stroke();
+        label(g2, `${sel.length} grunt${sel.length > 1 ? "s" : ""} selected · right-click sends them · click one to pick it`, w / 2, cy0 + 15, 12, "#b2f2bb");
+        sel.slice(0, 32).forEach((u: any, i: number) => {
+          const x = card!.x + (i % 16) * per, y = card!.y + Math.floor(i / 16) * per;
+          g2.fillStyle = "#1f2d22"; g2.fillRect(x + 2, y + 2, per - 4, per - 4);
+          g2.strokeStyle = u[6] ? "#ffd43b" : "#69db7c"; g2.lineWidth = 1.5; g2.strokeRect(x + 2, y + 2, per - 4, per - 4); // gold: has its own orders
+          g2.font = "16px system-ui"; g2.textAlign = "center"; g2.fillText(u[5] ? "⚔️" : "🪓", x + per / 2, y + per / 2 + 4);
+          g2.fillStyle = "#300"; g2.fillRect(x + 4, y + per - 8, per - 8, 3);
+          g2.fillStyle = u[4] > 0.5 ? "#51cf66" : u[4] > 0.25 ? "#fcc419" : "#ff6b6b"; g2.fillRect(x + 4, y + per - 8, (per - 8) * u[4], 3);
+        });
+        if (sel.length > 32) label(g2, `+${sel.length - 32}`, cx0 + cw - 18, cy0 + 15, 12, "#b2f2bb");
       }
       // minimap
       const mmap = minimap(w, h), k = mmap.s / stat.size;

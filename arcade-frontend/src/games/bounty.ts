@@ -1,5 +1,7 @@
 import { play } from "../audio";
 import { blendById, color, fit, fmtTime, Snapshots, type Fit } from "../util";
+import { drawFloor, drawPotion, drawWall } from "./bountyArt";
+import { drawFog } from "./chonkFog";
 import { slashSegments } from "./bountyStab";
 import type { ModelLayer } from "./modelLayer";
 import { BOUNTY_ROSTER, bountyCast } from "./modelLayerLogic";
@@ -57,26 +59,19 @@ export default function bounty(c: GameCtx): GameClient {
       g2.save();
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
-      // floor
-      g2.fillStyle = "#2b2f3d";
-      g2.fillRect(0, 0, g.w, g.h);
-      g2.strokeStyle = "rgba(255,255,255,.035)";
-      g2.lineWidth = 1;
-      for (let x = 0; x <= g.w; x += 50) { g2.beginPath(); g2.moveTo(x, 0); g2.lineTo(x, g.h); g2.stroke(); }
-      for (let y = 0; y <= g.h; y += 50) { g2.beginPath(); g2.moveTo(0, y); g2.lineTo(g.w, y); g2.stroke(); }
-      for (const [x, y, ww, hh] of g.walls) {
-        g2.fillStyle = "#0d0f15";
-        g2.fillRect(x + 6, y + 6, ww, hh);
-        g2.fillStyle = "#4a4f63";
-        g2.fillRect(x, y, ww, hh);
-        g2.strokeStyle = "#5d6380";
-        g2.strokeRect(x + 1, y + 1, ww - 2, hh - 2);
-      }
-      for (const [x, y] of g.orbs) {
-        const p = 1 + Math.sin(now / 200) * 0.15;
-        g2.fillStyle = "#3ddc84";
-        g2.beginPath(); g2.arc(x, y, 11 * p, 0, Math.PI * 2); g2.fill();
-        g2.fillStyle = "#fff"; g2.fillRect(x - 2, y - 7, 4, 14); g2.fillRect(x - 7, y - 2, 14, 4);
+      // a flagstone courtyard, stone walls, potions (owner: "nothing can be untextured. every game must feel polished")
+      drawFloor(g2, g.w, g.h);
+      for (const [x, y, ww, hh] of g.walls) drawWall(g2, x, y, ww, hh);
+      for (const [x, y] of g.orbs) drawPotion(g2, x, y, now);
+      if (g.me && g.sight) { // fog of war (owner: "assassins needs fog of war"): shadows behind walls, dark past your sight
+        const eye: [number, number] = [g.me.x, g.me.y];
+        g2.save();
+        g2.filter = `blur(${Math.max(3, 10 * f.s)}px)`;
+        drawFog(g2, eye, g.walls.map(([x, y, w2, h2]: number[]) => [x, y, w2, h2]), "rgba(4,6,12,.62)");
+        g2.restore();
+        const dark = g2.createRadialGradient(eye[0], eye[1], g.sight * 0.85, eye[0], eye[1], g.sight * 1.05);
+        dark.addColorStop(0, "rgba(4,6,12,0)"); dark.addColorStop(1, "rgba(4,6,12,.62)");
+        g2.fillStyle = dark; g2.fillRect(0, 0, g.w, g.h);
       }
       const hunters = blendById(a.hunters, b.hunters, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const me = g.me;

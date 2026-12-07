@@ -1272,3 +1272,45 @@ def test_bling_select_some_grunts_and_move_only_them():
     assert [r[6] for r in g.view("a")["units"] if r[0] in ids[:2]] == [1, 1]
     g.command("a", {"act": "release", "ids": ids[:2]})
     assert all(g.units[i].get("order") is None for i in ids[:2])
+
+
+def test_bounty_cloaked_hunters_cant_be_stabbed_and_cloak_is_short():
+    # owner: "you shouldnt be able to attack someone that is cloaked. but cloak lasts for only a few seconds"
+    assert bounty.CLOAK_TIME <= 3.0
+    g = bounty.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    a, b = g.hunters["a"], g.hunters["b"]
+    a.shield = b.shield = 0
+    a.x, a.y, b.x, b.y = 300.0, 600.0, 300.0 + bounty.STAB_REACH - 10, 600.0
+    g.command("b", {"mx": 0, "my": 0, "ax": 0, "ay": 600, "act": "cloak"})
+    g.step(1 / 30)
+    assert b.cloak > 0
+    g.command("a", {"mx": 0, "my": 0, "ax": b.x, "ay": b.y, "act": "fire"})
+    g.step(1 / 30)
+    assert b.hp == bounty.HP  # the stab went right through
+    run(g, bounty.CLOAK_TIME + 0.2)
+    assert b.cloak <= 0
+    b.x, b.y = a.x + bounty.STAB_REACH - 10, a.y  # (cloaked, b may have drifted)
+    a.cd["fire"], a.root = 0, 0
+    g.command("a", {"mx": 0, "my": 0, "ax": b.x, "ay": b.y, "act": "fire"})
+    g.step(1 / 30)
+    assert b.hp == bounty.HP - bounty.DAGGER_DMG  # visible again: hit
+
+
+def test_bounty_fog_of_war_walls_and_distance_hide_hunters():
+    # owner: "assassins needs fog of war"
+    g = bounty.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    a, b = g.hunters["a"], g.hunters["b"]
+    a.x, a.y, b.x, b.y = 300.0, 300.0, 330.0, 300.0
+    assert any(h["id"] == "b" for h in g.view("a")["hunters"])
+    b.x, b.y = 300.0 + bounty.SIGHT + 50, 300.0  # too far
+    assert all(h["id"] != "b" for h in g.view("a")["hunters"])
+    wx, wy, ww, wh = bounty.WALLS[0]  # behind a wall
+    a.x, a.y = wx - 40.0, wy + wh / 2
+    b.x, b.y = wx + ww + 40.0, wy + wh / 2
+    assert all(h["id"] != "b" for h in g.view("a")["hunters"])
+    assert any(h["id"] == "a" for h in g.view("a")["hunters"])  # you always see yourself
+    assert len(g.view(None)["hunters"]) == 2  # watchers see everything

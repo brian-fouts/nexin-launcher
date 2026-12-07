@@ -19,8 +19,9 @@ DAGGER_DMG = HP // HITS_TO_KILL  # one hit: you live; the second kills
 STAB_ROOT = 0.4  # a stab: you stand still (and keep facing the same way) this long
 FLEE_TIME = 0.9  # a bot runs away this long after it stabs
 FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.5, 4.0, 11.0, 8.0
-DASH_DIST, CLOAK_TIME, DECOY_TIME = 170, 4.0, 3.5
+DASH_DIST, CLOAK_TIME, DECOY_TIME = 170, 3.0, 3.5  # owner: cloak "lasts for only a few seconds"
 REVEAL_DIST = 120  # cloaked hunters closer than this are shown (faintly)
+SIGHT = 520  # fog of war (owner: "assassins needs fog of war"): you see this far, and walls block your line of sight
 RESPAWN, SHIELD = 3.0, 1.5
 BOUNTY_STREAK, BOUNTY_POINTS = 3, 3
 TIME_LIMIT = 600
@@ -110,10 +111,16 @@ class Game(BaseGame):
                 return True
         return False
 
+    def sees(self, viewer, x, y) -> bool:
+        """Fog of war: within SIGHT of the viewer (where they stand, or where they fell) with no wall in between."""
+        return dist(viewer.x, viewer.y, x, y) <= SIGHT and not self._blocked(viewer.x, viewer.y, x, y)
+
     def visible_to(self, viewer, h) -> bool:
-        if h.cloak <= 0 or viewer is None or viewer is h:
+        if viewer is None or viewer is h:
             return True
-        return viewer.alive and dist(viewer.x, viewer.y, h.x, h.y) < REVEAL_DIST
+        if not self.sees(viewer, h.x, h.y):
+            return False
+        return h.cloak <= 0 or (viewer.alive and dist(viewer.x, viewer.y, h.x, h.y) < REVEAL_DIST)
 
     def bounty(self):
         best = max((h for h in self.hunters.values() if h.alive), key=lambda h: h.streak, default=None)
@@ -224,7 +231,8 @@ class Game(BaseGame):
             self.decoys.remove(dc)
             self.emit("poof", x=dc["x"], y=dc["y"])
         for v in list(self.hunters.values()):
-            if v is not h and v.alive and in_reach(v.x, v.y):
+            # owner: "you shouldnt be able to attack someone that is cloaked": a stab goes right through them
+            if v is not h and v.alive and v.cloak <= 0 and in_reach(v.x, v.y):
                 self._hit(h, v)
 
     def _hit(self, att, h):
@@ -258,7 +266,8 @@ class Game(BaseGame):
             return
         ai = h.ai
         ai["t"] -= dt
-        targets = [o for o in self.hunters.values() if o is not h and o.alive and self.visible_to(h, o)]
+        # bots play by the fog too, and can't stab the cloaked
+        targets = [o for o in self.hunters.values() if o is not h and o.alive and o.cloak <= 0 and self.visible_to(h, o)]
         bounty = self.bounty()
         target = None
         if targets:
@@ -315,6 +324,8 @@ class Game(BaseGame):
             o = self.hunters.get(d["o"])
             if not o:
                 continue
+            if me is not None and d["o"] != me.pid and not self.sees(me, d["x"], d["y"]):
+                continue  # decoys hide in the fog too
             hs.append({"id": d["id"], "n": o.name, "c": o.color, "x": r1(d["x"]), "y": r1(d["y"]), "a": round(d["a"], 2),
                        "hp": o.hp, "cl": False, "sh": False, "b": o is bounty})
         out = {
@@ -326,6 +337,7 @@ class Game(BaseGame):
                             key=lambda r: -r["s"]),
         }
         if me:
+            out["sight"] = SIGHT
             out["me"] = {"id": me.pid, "alive": me.alive, "respawn": round(max(0, me.respawn), 1), "hp": me.hp,
                          "cd": {k: round(v, 1) for k, v in me.cd.items()}, "cloak": round(me.cloak, 1),
                          "x": r1(me.x), "y": r1(me.y)}
