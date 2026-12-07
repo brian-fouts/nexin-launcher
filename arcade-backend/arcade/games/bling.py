@@ -26,7 +26,7 @@ WALL, GATE = 26, 170  # plot wall thickness; the gap in the middle of every side
 GARAGE_HP, GARAGE_R = 3000, 50
 R = 11  # a grunt's radius
 GRUNT = dict(hp=120, dmg=12, speed=75, range=26, cd=1.1, armor=0)
-AGGRO = 170
+AGGRO = 260  # owner: "the perception radius needs to increase so they will auto-attack stuff in their base"
 SIGHT = dict(grunt=230, tower=300, barricade=120, garage=380)  # fog of war: what you see around your things
 START_GOLD = 150
 INCOME = 4.0  # gold a second, for everyone still in
@@ -331,8 +331,17 @@ class Game(BaseGame):
     def _obstacles(self):
         return WALLS + [b["rect"] for b in self.builds.values() if b["kind"] == "barricade"]
 
+    def _in_plot(self, pid, x, y):
+        px, py, pw, ph = plot_rect(*self.p[pid]["home"])
+        return px <= x <= px + pw and py <= y <= py + ph
+
     def _find(self, u):
-        """The nearest enemy within aggro: grunts first, then buildings, then Garages; the Bouncer if he's close."""
+        """The nearest enemy within aggro: grunts first, then buildings, then Garages; the Bouncer if he's close. A grunt
+        inside its own base goes for any enemy grunt inside the base, however far across the yard."""
+        if self._in_plot(u["owner"], u["x"], u["y"]):
+            raiders = [v for v in self.units.values() if v["owner"] != u["owner"] and self._in_plot(u["owner"], v["x"], v["y"])]
+            if raiders:
+                return ("u", min(raiders, key=lambda v: dist(u["x"], u["y"], v["x"], v["y"]))["id"])
         best, bd = None, AGGRO
         for v in self.units.values():
             if v["owner"] != u["owner"]:

@@ -1373,3 +1373,28 @@ def test_castle_players_pick_sides_and_bots_fill_the_empty_seats():
         assert seats(g) == want, (n_seats, humans, sides)
     run(g, 5)
 
+
+
+def test_bling_grunts_defend_their_whole_base_and_new_grunts_rally():
+    # owner: "spawned units automatically rally to a point. the perception radius needs to increase so they will
+    # auto-attack stuff in their base"
+    g = bling.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    g.units.clear()
+    a = g.p["a"]
+    px, py, pw, ph = bling.plot_rect(*a["home"])
+    g._spawn("a")
+    g._spawn("b")
+    mine, raider = (u for u in g.units.values())
+    mine["x"], mine["y"] = px + 60, py + 60
+    raider["x"], raider["y"] = px + pw - 60, py + ph - 60  # far across the yard, way past any aggro
+    assert g._find(mine) == ("u", raider["id"])
+    g.units.clear()
+    a["rally"] = (px + 120.0, py + ph - 120.0)
+    g._spawn("a")
+    (u,) = g.units.values()
+    for _ in range(int(15 * bling.TICK)):
+        g._units(1 / bling.TICK)
+    assert math.hypot(u["x"] - a["rally"][0], u["y"] - a["rally"][1]) < 60  # a new grunt walks to the rally point

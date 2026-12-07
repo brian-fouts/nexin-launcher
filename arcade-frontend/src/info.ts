@@ -33,7 +33,7 @@ export const GAMES: GameInfo[] = [
   {
     slug: "bling-my-grunt", name: "Bling My Grunt", accent: "#f2c14e",
     tagline: "Eight walled bases in a grid, fog of war, and orc grunts you upgrade 20 levels deep in eight ways, every level showing on every grunt.",
-    controls: ["Click the map to set your rally point · WASD/arrows pan · wheel zooms · Space jumps home · click the minimap",
+    controls: ["Y (or 🚩) then click: rally point for new grunts · drag/click to select grunts, right-click sends them · WASD pan · wheel zoom · Space home",
       "1-8 buy upgrades (damage, attack speed, splash, armor, health, regen, move speed, more grunts)",
       "T tower, B barricade (R turns it), placed in your own base · gold trickles in and kills pay · last Garage standing wins"],
     fun: "Watching your scrappy orcs grow huge golden axes, armour and boots in real time while you wall off your gates and pick which neighbour to raid through the fog.",

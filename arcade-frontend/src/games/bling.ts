@@ -14,6 +14,7 @@ import type { ModelLayer } from "./modelLayer";
 const TRACKS = ["damage", "atk_speed", "splash", "armor", "health", "regen", "move_speed", "count"];
 const ICON: Record<string, string> = { damage: "🪓", atk_speed: "⚡", splash: "💥", armor: "🛡", health: "❤️", regen: "✚", move_speed: "👢", count: "👥" };
 const BUILD_KEYS: Record<string, string> = { t: "tower", b: "barricade" };
+const RALLY_KEY = "y"; // owner: "spawned units automatically rally to a point": Y (or the button), then click
 const PAN = 1100;
 
 export default function bling(c: GameCtx): GameClient {
@@ -64,6 +65,10 @@ export default function bling(c: GameCtx): GameClient {
       buttons.set(kind, btn);
       void key;
     }
+    const rally = document.createElement("button");
+    rally.onclick = () => { placing = placing === "rally" ? null : "rally"; };
+    panel.append(rally);
+    buttons.set("rally", rally);
   }
   function refresh(g: any) {
     if (!stat || !g.me) return;
@@ -82,6 +87,12 @@ export default function bling(c: GameCtx): GameClient {
       btn.disabled = g.me.gold < b.cost || g.me.out;
       btn.classList.toggle("on", placing === kind);
     }
+    const rb = buttons.get("rally");
+    if (rb) {
+      rb.innerHTML = `<span><span class="k">${RALLY_KEY.toUpperCase()}</span>🚩 Rally point<small>new grunts walk here (click the map)</small></span><span class="c"></span>`;
+      rb.classList.toggle("on", placing === "rally");
+      rb.disabled = g.me.out;
+    }
   }
 
   const plotRect = (i: number, j: number) => [stat.gap + i * (stat.plot + stat.gap), stat.gap + j * (stat.plot + stat.gap), stat.plot, stat.plot];
@@ -94,6 +105,7 @@ export default function bling(c: GameCtx): GameClient {
     const n = parseInt(e.key, 10);
     if (n >= 1 && n <= TRACKS.length) c.send({ act: "buy", slot: TRACKS[n - 1] });
     else if (BUILD_KEYS[k]) placing = placing === BUILD_KEYS[k] ? null : BUILD_KEYS[k];
+    else if (k === RALLY_KEY) placing = placing === "rally" ? null : "rally";
     else if (k === "r") rot = !rot;
     else if (k === "escape") { placing = null; selected.clear(); }
     else if (k === "f") { const g = snaps.latest(); selected.clear(); for (const u of g?.units ?? []) if (u[1] === g.me?.id) selected.add(u[0]); }
@@ -117,6 +129,7 @@ export default function bling(c: GameCtx): GameClient {
     if (mouse.x >= mmap.x && mouse.y >= mmap.y) { cam.x = (mouse.x - mmap.x) / mmap.s * stat.size; cam.y = (mouse.y - mmap.y) / mmap.s * stat.size; return; }
     if (c.role !== "player") return;
     const p = toWorld(f, mouse.x, mouse.y);
+    if (placing === "rally") { c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) }); placing = null; fx.push({ kind: "ring", x: p.x, y: p.y, r: 34, t0: performance.now(), life: 600, color: "#ffd166" }); return; }
     if (placing) { c.send({ act: "build", kind: placing, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, rot }); if (!e.shiftKey) placing = null; return; }
     drag = { x: mouse.x, y: mouse.y }; // the selection is decided on release (a click or a box)
   };
@@ -352,9 +365,14 @@ export default function bling(c: GameCtx): GameClient {
       // my rally point and the building ghost
       if (g.me && !g.me.out) {
         const [rx, ry] = g.me.rally;
-        g2.strokeStyle = "rgba(255,255,255,.7)"; g2.lineWidth = 2; g2.setLineDash([6, 6]);
-        g2.beginPath(); g2.arc(rx, ry, 18, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]);
-        if (placing && mouse.x >= 0) {
+        const home = g.bases.find((bs: any) => bs.id === g.me.id), col = color(home?.c ?? 0);
+        if (home) { g2.strokeStyle = "rgba(255,255,255,.35)"; g2.lineWidth = 2; g2.setLineDash([8, 10]); g2.beginPath(); g2.moveTo(home.x, home.y); g2.lineTo(rx, ry); g2.stroke(); g2.setLineDash([]); }
+        g2.strokeStyle = "rgba(255,255,255,.7)"; g2.lineWidth = 2; g2.beginPath(); g2.ellipse(rx, ry, 16, 9, 0, 0, Math.PI * 2); g2.stroke();
+        g2.strokeStyle = "#3d2914"; g2.lineWidth = 3; g2.beginPath(); g2.moveTo(rx, ry); g2.lineTo(rx, ry - 46); g2.stroke(); // the pole
+        const wave = Math.sin(now / 250) * 3;
+        g2.fillStyle = col; g2.strokeStyle = "rgba(0,0,0,.5)"; g2.lineWidth = 1.5;
+        g2.beginPath(); g2.moveTo(rx, ry - 46); g2.quadraticCurveTo(rx + 14, ry - 44 + wave, rx + 26, ry - 38); g2.quadraticCurveTo(rx + 14, ry - 33 + wave, rx, ry - 30); g2.closePath(); g2.fill(); g2.stroke();
+        if (placing && placing !== "rally" && mouse.x >= 0) {
           const p = toWorld(f, mouse.x, mouse.y);
           const [i, j] = g.me.home, [px, py, pw, ph] = plotRect(i, j);
           const [bw, bh] = placing === "tower" ? [44, 44] : rot ? [22, 90] : [90, 22];
@@ -401,7 +419,7 @@ export default function bling(c: GameCtx): GameClient {
       g2.strokeRect(mmap.x + view[0] * k, mmap.y + view[1] * k, (view[2] - view[0]) * k, (view[3] - view[1]) * k);
       // top line
       const mins = Math.max(0, Math.floor((g.tl - g.t) / 60)), secs = Math.max(0, Math.floor(g.tl - g.t) % 60);
-      label(g2, `${mins}:${String(secs).padStart(2, "0")} · WASD pan · wheel zoom · Space home${placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
+      label(g2, `${mins}:${String(secs).padStart(2, "0")} · WASD pan · wheel zoom · Space home${placing === "rally" ? " · click where new grunts should rally" : placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
       if (g.me?.out) label(g2, "Your Garage fell: watching", w / 2, h / 2, 28, "#ff8787");
     },
     destroy() {
