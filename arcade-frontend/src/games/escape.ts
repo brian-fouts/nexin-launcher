@@ -5,7 +5,7 @@ import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
-import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots } from "./shroomTheme";
+import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, puffball } from "./shroomTheme";
 import { raceLine, raceTip } from "./escapeRace";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
@@ -233,6 +233,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(e.winner ? `${e.winner} won level ${e.n} (${e.t}s)` : `Level ${e.n} cleared in ${e.t}s${e.saved ? ` · ${e.saved} penguins saved` : ""}`, "#ffd43b"); }
         else if (e.k === "continue") { play("e_gasp", { vol: 0.6 }); c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
+        else if (e.k === "boom") { play("boom1|boom2|boom3", { vol: 0.45, gap: 0.08 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r, t0: now, life: 400, color: "#ffa94d" }); }
         else if (e.k === "candy") { play("chips1", { vol: 0.3, gap: 0.05 }); fx.push({ kind: "text", text: "+10", x: e.x, y: e.y, t0: now, life: 600, color: "#ff7eb6" }); }
         else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden shroom: +1 continue!`, "#ffd43b"); }
         else if (e.k === "skates") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "SKATES ON (yours for good)", x: e.x, y: e.y, t0: now, life: 1200, color: "#74c0fc" }); }
@@ -348,7 +349,15 @@ export default function escape(c: GameCtx): GameClient {
           }
           continue;
         }
-        if (e.k === "spin") {
+        if (e.k === "boom") { // a spore puffball: the ring fills as its fuse burns, then the whole ring blasts
+          const look = puffball(e.fz ?? 0, !!e.bl, e.r);
+          g2.fillStyle = look.color;
+          g2.beginPath(); g2.arc(e.h[0], e.h[1], e.r * look.fill, 0, Math.PI * 2); g2.fill();
+          const pulse = 1 + Math.sin(now / 90) * 0.08 * (e.fz ?? 0);
+          g2.fillStyle = e.bl ? "#ffd8a8" : "#c77dff"; g2.strokeStyle = "#3c096c"; g2.lineWidth = 2;
+          g2.beginPath(); g2.arc(e.h[0], e.h[1], look.body * pulse, 0, Math.PI * 2); g2.fill(); g2.stroke();
+          if (e.bl) { g2.font = "26px system-ui"; g2.fillText("💥", e.h[0], e.h[1] + 9); }
+        } else if (e.k === "spin") {
           g2.strokeStyle = "rgba(0,0,0,.25)"; g2.lineWidth = 2;
           for (const [x, y] of e.p) { g2.beginPath(); g2.moveTo(e.c[0], e.c[1]); g2.lineTo(x, y); g2.stroke(); }
           g2.fillStyle = g.rules.sugar ? "#e64980" : g.rules.boots ? "#1c7ed6" : "#f8f9fa";

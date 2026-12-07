@@ -875,3 +875,101 @@ def test_every_ice_enemy_is_shown_where_it_is():
                 assert row["p"], (lv["name"], e["type"])  # every enemy has a position on screen
                 if e["type"] == "guard":
                     assert row["r"] > 0 and len(row["h"]) == 2
+
+
+# ---------------------------------------------------------------------------------------- Shroom World obstacles
+def _walkable(m, c, r):
+    return 0 <= r < len(m) and 0 <= c < len(m[r]) and m[r][c] != "#"
+
+
+def test_every_shroom_level_has_one_hard_shroom_explosions_and_pacing_monsters():
+    # owner: "there is 1 mushroom per level and it's difficult to get to. every level should have obstacles - its not
+    # just about staying on the path, its also about timing for explosions and pacing monsters"
+    for L in levels.SUGAR:
+        m, kinds = L["map"], [e["type"] for e in L["enemies"]]
+        shrooms = [(c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch in "o*"]
+        assert len(shrooms) == 1, (L["name"], shrooms)  # one per level ("you should be removing them - not adding them")
+        assert "boom" in kinds, L["name"]
+        assert {"patrol", "pack", "chase"} & set(kinds), L["name"]
+        marks = [(c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch in "SCE"]
+        for e in L["enemies"]:
+            for c, r in e.get("path", []) + ([e["c"]] if "c" in e else []):
+                assert _walkable(m, c, r), (L["name"], e)
+            if e["type"] == "boom":  # never on top of the start, a checkpoint or the exit
+                assert all(math.hypot(c - e["c"][0], r - e["c"][1]) > e["radius"] + 1.5 for c, r in marks), (L["name"], e)
+        # ...and it is difficult to get to: inside a puffball's ring, or the golden one tucked in a dead end
+        (sc, sr), = shrooms
+        booms = [e for e in L["enemies"] if e["type"] == "boom"]
+        assert m[sr][sc] == "*" or any(math.hypot(sc - e["c"][0], sr - e["c"][1]) <= e["radius"] for e in booms), L["name"]
+
+
+def _shroom(level=1):
+    from arcade.games import sugar
+    g = sugar.Game({"start_level": level}, random.Random(1))
+    g.add_player("a", "A")
+    g.begin()
+    return g
+
+
+def test_puffballs_swell_then_blast_only_inside_their_ring():
+    g = _shroom()
+    e = next(e for e in g.enemies if e["type"] == "boom")
+    a = g.players["a"]
+    a.ready = 0
+    every, blast = e["every"], 0.35
+    e["ph"] = 0.0
+    g.t = every - blast - 0.75  # halfway through the fuse
+    g._enemy_pos(e)
+    row = next(r for r, x in zip(g.view("a")["en"], g.enemies) if x is e)
+    assert not row["bl"] and 0.4 < row["fz"] < 0.6 and row["r"] == e["radius"] * 32 and row["p"]
+    a.x, a.y = e["x"], e["y"]  # standing right on it while it only swells: safe
+    g._deaths(1 / 30)
+    assert a.alive
+    g.fx.clear()
+    g.t = every - blast / 2
+    g._enemy_pos(e)
+    assert e["live"] and any(f["k"] == "boom" for f in g.fx)
+    a.x = e["x"] + e["radius"] * 32 + 9 + 4  # just outside the ring
+    g._deaths(1 / 30)
+    assert a.alive
+    a.x = e["x"] + e["radius"] * 32  # inside the ring
+    g._deaths(1 / 30)
+    assert not a.alive
+
+
+def test_the_shadow_roams_when_nobody_is_in_its_room():
+    # owner: "the walking ghost thing blocks the path forever. it needs to roam around randomly when it's not tracking
+    # someone (pick a random point on a circle in front of them and walk that way unless its into a wall)"
+    from arcade.games.escape import T
+    g = _shroom(4)  # The Melting Room
+    e = next(e for e in g.enemies if e["type"] == "chase")
+    a = g.players["a"]
+    a.x, a.y = 2.5 * T, 2.5 * T  # at the start, outside every shadow's room
+    seen = set()
+    for _ in range(30 * 20):
+        g._enemy_pos(e)
+        assert g.tile(e["x"], e["y"]) != "#"  # never walks into a wall
+        seen.add((int(e["x"] // T), int(e["y"] // T)))
+    assert len(seen) >= 6  # it got around, it didn't stand still
+    # and it walks ahead of itself: each new hop is within 60 degrees of its heading while there's room
+    turns = []
+    for _ in range(200):
+        h0, wt0 = e.get("hd"), e.get("wt")
+        g._enemy_pos(e)
+        if e.get("wt") != wt0 and h0 is not None and e.get("wt"):
+            d = math.atan2(e["wt"][1] - e["y"], e["wt"][0] - e["x"])
+            turns.append(abs((d - h0 + math.pi) % (2 * math.pi) - math.pi))
+    assert turns and sum(t <= math.pi / 3 + 0.2 for t in turns) / len(turns) > 0.6
+
+
+def test_the_shadow_still_hunts_whoever_walks_into_its_room():
+    from arcade.games.escape import T
+    g = _shroom(4)
+    e = next(e for e in g.enemies if e["type"] == "chase")
+    a = g.players["a"]
+    a.x, a.y = 20.5 * T, 7.5 * T
+    e["x"], e["y"] = 10.5 * T, 7.5 * T
+    d0 = math.hypot(a.x - e["x"], a.y - e["y"])
+    for _ in range(30):
+        g._enemy_pos(e)
+    assert math.hypot(a.x - e["x"], a.y - e["y"]) < d0 - 20

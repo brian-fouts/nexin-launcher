@@ -26,6 +26,7 @@ TURN = 2 * ICE_SPEED / TURN_DIAMETER  # rad/s at plain ice speed
 # patrolling monster stands still this long at each end of its path while it turns (the client spins it meanwhile)
 TURN_PAUSE = 0.25
 ENEMY_R = 11
+WANDER_R, WANDER_SPEED = 2.0, 42  # a chaser with nobody to chase roams: 2-tile hops, slower than its chase
 READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key can't chain-kill you
 DEADLY = set("#")
 ICE = set(".mfu")
@@ -412,7 +413,52 @@ class EscapeGame(BaseGame):
                 stepd = 60 * sp / self.TICK
                 e["x"] += (tgt.x - e["x"]) / d * stepd
                 e["y"] += (tgt.y - e["y"]) / d * stepd
+                e["hd"], e["wt"] = math.atan2(tgt.y - e["y"], tgt.x - e["x"]), None
+            else:
+                self._wander(e, sp)
             e["pts"] = [(e["x"], e["y"])]
+        elif e["type"] == "boom":
+            # a spore puffball: it swells for `fuse` s (the danger ring fills up), then blasts everything within `radius`
+            # tiles for `blast` s; once every `every` s, each on its own phase. Always drawn: nothing invisible kills.
+            every, fuse, blast = e.get("every", 3.5), e.get("fuse", 1.5), e.get("blast", 0.35)
+            k = (self.t + e["ph"] * every) % every
+            was = e.get("live", False)
+            e["live"] = k >= every - blast
+            e["fz"] = 1.0 if e["live"] else max(0.0, (k - (every - blast - fuse)) / fuse)
+            e["x"], e["y"] = (e["c"][0] + .5) * T, (e["c"][1] + .5) * T
+            e["pts"] = [(e["x"], e["y"])]
+            if e["live"] and not was:
+                self.emit("boom", x=r1(e["x"]), y=r1(e["y"]), r=r1(e.get("radius", 1.2) * T))
+
+    def _clear_line(self, x0, y0, x1, y1):
+        """True when the straight walk from (x0, y0) to (x1, y1) never touches a wall tile (any real position, not cells)."""
+        n = max(1, int(dist(x0, y0, x1, y1) / (T / 4)))
+        return all(self.tile(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) not in DEADLY for i in range(n + 1))
+
+    def _wander(self, e, sp):
+        """Owner: a chaser that isn't tracking anyone must "roam around randomly ... pick a random point on a circle in
+        front of them and walk that way unless its into a wall" (it used to stand still and block the path forever)."""
+        stepd = WANDER_SPEED * sp / self.TICK
+        h = e.get("hd")
+        if h is None:
+            h = e["hd"] = self.rng.uniform(-math.pi, math.pi)
+        wt = e.get("wt")
+        if not wt or dist(wt[0], wt[1], e["x"], e["y"]) <= stepd:
+            wt = None
+            for k in range(16):
+                # first try ahead (within 60 degrees of the heading); boxed in, widen until it turns around
+                a = h + self.rng.uniform(-1, 1) * (math.pi / 3 if k < 10 else math.pi)
+                tx, ty = e["x"] + math.cos(a) * WANDER_R * T, e["y"] + math.sin(a) * WANDER_R * T
+                if self._clear_line(e["x"], e["y"], tx, ty):
+                    wt = (tx, ty)
+                    break
+            e["wt"] = wt
+            if not wt:
+                return
+        d = dist(wt[0], wt[1], e["x"], e["y"]) or 1
+        e["hd"] = math.atan2(wt[1] - e["y"], wt[0] - e["x"])
+        e["x"] += (wt[0] - e["x"]) / d * min(stepd, d)
+        e["y"] += (wt[1] - e["y"]) / d * min(stepd, d)
 
     def _deaths(self, dt):
         for p in self.players.values():
@@ -426,6 +472,10 @@ class EscapeGame(BaseGame):
             else:
                 p.over = 0.0
             for e in self.enemies:
+                if e["type"] == "boom":  # only the blast kills, and only inside its (always drawn) ring
+                    if e.get("live") and dist(p.x, p.y, e["x"], e["y"]) < R + e.get("radius", 1.2) * T:
+                        why = e.get("what", "a puffball blast")
+                    continue
                 for ex, ey in e.get("pts", []):
                     if dist(p.x, p.y, ex, ey) < R + ENEMY_R * e.get("size", 1.0):  # trolls are wider
                         why = e.get("what", "monster")
@@ -712,7 +762,10 @@ class EscapeGame(BaseGame):
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
                     "c": [r1(e.get("x", 0)), r1(e.get("y", 0))], **({"f": [round(f, 2) for f in e["face"]]} if "face" in e else {}),
                     # a troll's lunge: how far, from where (drawn as a dashed ring so the danger is never hidden)
-                    **({"r": r1(e.get("reach", 2.5) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)]} if e["type"] == "guard" else {})}
+                    **({"r": r1(e.get("reach", 2.5) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)]} if e["type"] == "guard" else {}),
+                    # a puffball: blast radius, how far its fuse has burnt (0..1) and whether it's blasting right now
+                    **({"r": r1(e.get("radius", 1.2) * T), "h": [r1((e["c"][0] + .5) * T), r1((e["c"][1] + .5) * T)], "fz": round(e.get("fz", 0), 2),
+                        "bl": e.get("live", False)} if e["type"] == "boom" else {})}
                    for e in self.enemies],
             "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
             "me": me and {"id": me.pid, "alive": me.alive, "tm": me.team},
