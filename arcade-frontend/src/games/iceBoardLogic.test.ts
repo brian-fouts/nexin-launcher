@@ -47,3 +47,12 @@ describe("ice board", () => {
     expect(m.slice(1, 4).map((r) => r.slice(1, 5))).toEqual(["MMM.", "MMM.", "MMM."]);
   });
 });
+
+describe("pines clear of the paths (owner: angled camera; tall pines must not hide the way)", () => {
+  it("drops a pine with ice just north of it, keeps one deep in the snow", async () => {
+    const { pinesClearOfPaths } = await import("./iceBoardLogic");
+    const map = ["##########", "#........#", "##########", "##########", "##########", "##########", "##########", "##########"];
+    const kept = pinesClearOfPaths([[4.5, 3.5, 1], [4.5, 6.5, 1]], map);
+    expect(kept).toEqual([[4.5, 6.5, 1]]);
+  });
+});

@@ -1,6 +1,6 @@
 // The ice games' 3D board: pure helpers (tested). The server's map letters (arcade-backend escape.py) become the
 // shared ice landscape's letters (src/art/terrainLogic.ts).
-import { distanceToWalkable, noise2, surfaceOf } from "../art/terrainLogic";
+import { distanceToWalkable, noise2, surfaceOf, walkable } from "../art/terrainLogic";
 
 /**
  * Items lie on packed snow. Both ice games skate between snow banks (owner: no open sea in Polar Pickup) with pines
@@ -28,3 +28,18 @@ export function toMetres(x: number, y: number): [number, number] {
 
 /** Which board a level needs: rebuilt only when this changes (the same level number in another game is another map). */
 export const boardKey = (level: number, map: string[]) => `${level}:${map.join("/")}`;
+
+/**
+ * The board camera is tilted forward (iceBoardCamera.ts), so a tall pine reaches up the screen over whatever lies
+ * just north of it. Pines that would hide a path or the ice are left out: none with walkable ground within `reach`
+ * tiles north of it (and a tile either side).
+ */
+export function pinesClearOfPaths(spots: [number, number, number][], map: string[], reach = 3): [number, number, number][] {
+  return spots.filter(([x, z]) => {
+    const c0 = Math.floor(x), r0 = Math.floor(z);
+    for (let r = r0 - Math.ceil(reach); r <= r0; r++)
+      for (let c = c0 - 1; c <= c0 + 1; c++)
+        if (walkable(surfaceOf(map[r]?.[c]))) return false;
+    return true;
+  });
+}

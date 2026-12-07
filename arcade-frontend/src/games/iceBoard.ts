@@ -4,14 +4,16 @@
 import * as THREE from "three";
 import { IceLand, iceSky } from "../art/iceLand";
 import type { Ripple } from "../art/iceRipples";
-import { boardKey, boardMap, toMetres } from "./iceBoardLogic";
+import { boardKey, boardMap, pinesClearOfPaths, toMetres } from "./iceBoardLogic";
+import { treeSpots } from "../art/terrainLogic";
+import { tiltCamera } from "./iceBoardCamera";
 import { IceMonsters } from "./iceMonsters";
 import type { Placed } from "./iceMonstersLogic";
 
 export class IceBoard {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 200);
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 400);
   private sun = new THREE.DirectionalLight("#fff4e6", 2.6);
   private land: IceLand | null = null;
   private monsters = new IceMonsters();
@@ -44,15 +46,13 @@ export class IceBoard {
     if (key === this.key) return;
     this.key = key;
     this.land?.dispose();
-    this.land = new IceLand(boardMap(map), { margin: 1, ripples });
+    const board = boardMap(map);
+    // the camera looks forward and down: no pines standing where they would cover the path (iceBoardLogic.ts)
+    this.land = new IceLand(board, { margin: 1, ripples, trees: pinesClearOfPaths(treeSpots(board, 1), board) });
     this.scene.add(this.land.group);
     const W = this.land.width, H = this.land.depth;
-    // straight down, exactly the map (the 2D layer draws players and monsters in the same rectangle)
-    Object.assign(this.camera, { left: -W / 2, right: W / 2, top: H / 2, bottom: -H / 2 });
-    this.camera.position.set(W / 2, 100, H / 2);
-    this.camera.up.set(0, 0, -1);
-    this.camera.lookAt(W / 2, 0, H / 2);
-    this.camera.updateProjectionMatrix();
+    // angled forward, framing exactly the map (the 2D layer draws players in the same rectangle; iceBoardCamera.ts)
+    tiltCamera(this.camera, W / 2, H / 2, W / 2, H / 2);
     const r = Math.max(W, H) * 0.62, sc = this.sun.shadow.camera;
     Object.assign(sc, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 160 });
     sc.updateProjectionMatrix();
@@ -69,10 +69,7 @@ export class IceBoard {
     if (rect) {
       const [mx0, mz0] = toMetres(rect[0], rect[1]), [mx1, mz1] = toMetres(rect[2], rect[3]);
       const cx = (mx0 + mx1) / 2, cz = (mz0 + mz1) / 2, hw = (mx1 - mx0) / 2, hd = (mz1 - mz0) / 2;
-      Object.assign(this.camera, { left: -hw, right: hw, top: hd, bottom: -hd });
-      this.camera.position.set(cx, 100, cz);
-      this.camera.lookAt(cx, 0, cz);
-      this.camera.updateProjectionMatrix();
+      tiltCamera(this.camera, cx, cz, hw, hd);
       // the sun's shadows cover what's in view (a big map can't fit one shadow map)
       const r = Math.max(hw, hd) * 1.3, sc = this.sun.shadow.camera;
       Object.assign(sc, { left: -r, right: r, top: r, bottom: -r });
