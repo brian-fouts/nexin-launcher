@@ -30,9 +30,9 @@ describe("Menagerie cast", () => {
     expect(new Set(cast.map((c) => c.key)).size).toBe(cast.length);
   });
 
-  it("draws Bounty Hunters' hunters as dagger goblins, stabbing when mid-stab", () => {
+  it("draws Bounty Hunters' hunters as dagger-wielding ninja assassins, stabbing when mid-stab", () => {
     const cast = bountyCast([{ id: "x", c: 2, x: 1, y: 2, a: 1.5, st: true }]);
-    expect(cast).toEqual([{ key: "h:x", kind: "goblin", x: 1, y: 2, heading: 1.5, fight: true }]);
-    expect(BOUNTY_ROSTER.goblin.weapon?.kind).toBe("dagger");
+    expect(cast).toEqual([{ key: "h:x", kind: "ninja", x: 1, y: 2, heading: 1.5, fight: true }]);
+    expect(BOUNTY_ROSTER.ninja.weapon?.kind).toBe("dagger");
   });
 });

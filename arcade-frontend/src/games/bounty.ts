@@ -80,10 +80,10 @@ export default function bounty(c: GameCtx): GameClient {
       }
       const hunters = blendById(a.hunters, b.hunters, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const me = g.me;
-      const modelled = cast?.has("goblin") ? hunters.filter((hu: any) => !hu.cl || hu.id === me?.id) : [];
+      const modelled = cast?.has("ninja") ? hunters.filter((hu: any) => !hu.cl || hu.id === me?.id) : [];
       for (const hu of hunters) {
         const mine = hu.id === me?.id;
-        if (modelled.includes(hu)) { // a goblin model stands here: a ring in the hunter's colour at its feet
+        if (modelled.includes(hu)) { // a ninja assassin model stands here: a ring in the hunter's colour at its feet
           g2.strokeStyle = color(hu.c); g2.lineWidth = 3; g2.globalAlpha = hu.cl ? 0.45 : 1;
           g2.beginPath(); g2.ellipse(hu.x, hu.y + 4, 20, 13, 0, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
           if (hu.sh) { g2.strokeStyle = "#8fd3f4"; g2.lineWidth = 2; g2.beginPath(); g2.arc(hu.x, hu.y, 24, 0, Math.PI * 2); g2.stroke(); }

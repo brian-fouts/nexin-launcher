@@ -12,6 +12,7 @@
 #   417da04c327ddecfad4f006a48de8b549312f6b83dafe5a4eabc89ee62c1bab6  characters/game/minotaur.glb
 #   e7cd70a197b148f7351607847ef4d45eeecc4b1e71ed69512dfd33a1eee8cdbb  characters/game/mutant.glb
 #   db98f10e172d612b91168b32c1ed46ea79460db42773688aa723bf3918ebe0f5  characters/game/nightshade.glb
+#   be57139508c06724c1cc37b1c3804cf8dcf0a79738901161ec9327d0774c4f84  characters/game/ninja.glb
 #   60d025303c81cc900c61ffacffd657476466efb03f431ab34304c353cfb060dd  characters/game/pirate.glb
 #   4b9ed2360a3aadfa52a60e18b16c33e08078d66ea4380a3ffc601966a6d525a5  characters/game/skeleton.glb
 #   a1b224805339058c0f0052f3d1ad77f294f84fda92785fcd964ad9426716293c  characters/game/swordsman.glb
@@ -26,6 +27,7 @@
 #   7b8644a0e87602e434c2f6779d32eda37d55fb76826a069ec773094848d43334  characters/minotaur.glb
 #   bf62deaa764cfe775724221a354cf1384bc166ee9c7d4dd68c9cffd8172c3ea0  characters/mutant.glb
 #   356fc788bcd9700c7ada551b5d347f964051a8f28625c04f8b176a5d89fda7f2  characters/nightshade.glb
+#   cdfe2efd840c952d7c5f45bc4d1f53e5c1cfe1fc3965e2542f4e2155b97dd037  characters/ninja.glb
 #   7b3b2481ca951b0607dba0eed4d8684681471984a60d86d6ba7b42d2e776121d  characters/pirate.glb
 #   5e4998f114e731b927efc9b19f0993ebc103a1572f873e616124832a20b986bb  characters/skeleton.glb
 #   a64bd8179423d6a121769f86890a82113d8fd120884873414a327dbb440ccd69  characters/swordsman.glb
@@ -33,4 +35,4 @@
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:a0828881cee4d06adc83e0adb0dc0511a015bb57bbc6b68a15aa9211cbc55d74
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:cac5b93036a8d6301948b22e4d997c3020f4c7aec74deab44bc90712dd76c85b

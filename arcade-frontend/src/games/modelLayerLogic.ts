@@ -59,11 +59,12 @@ export function shroomCast(g: { lvl: { i: number }; pl: any[]; en: any[] }): Mod
 }
 
 // ---------------------------------------------------------------- Bounty Hunters (world units: a hunter's radius is 16)
+// the rogue assassin (owner: "it should look like a rogue assassin"): the Menagerie's Ninja with a dagger, knife stab clip
 export const BOUNTY_ROSTER: Record<string, RosterEntry> = {
-  goblin: { model: "goblin", name: "Goblin cutthroat", gait: "run", height: 72, weapon: { kind: "dagger", metres: 1.3 } },
+  ninja: { model: "ninja", name: "Ninja assassin", gait: "run", height: 76, weapon: { kind: "dagger", metres: 1.8 } },
 };
 
-/** Hunters (and their decoys) as dagger goblins (whose is whose: a ring in their colour on the 2D layer); `st` = mid-stab. */
+/** Hunters (and their decoys) as ninja assassins (whose is whose: a ring in their colour on the 2D layer); `st` = mid-stab. */
 export function bountyCast(hunters: any[]): ModelDraw[] {
-  return hunters.map((h) => ({ key: `h:${h.id}`, kind: "goblin", x: h.x, y: h.y, heading: h.a, fight: !!h.st }));
+  return hunters.map((h) => ({ key: `h:${h.id}`, kind: "ninja", x: h.x, y: h.y, heading: h.a, fight: !!h.st }));
 }
