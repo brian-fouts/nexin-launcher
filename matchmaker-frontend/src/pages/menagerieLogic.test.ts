@@ -62,6 +62,8 @@ describe('dragons (owner: fire and ice dragons at least)', () => {
     const fire = CHARACTERS.find((c) => c.id === 'fire-dragon')!, ice = CHARACTERS.find((c) => c.id === 'ice-dragon')!
     expect(fire.breath).toBe('fire'); expect(ice.breath).toBe('frost')
     expect(fire.height).toBeGreaterThan(2.5)
+    expect(fire.flies && ice.flies).toBe(true) // owner: never land, attack from the air
+    expect(fire.moves?.breath.clip).toBe('fly')
     const labels = buttons(['walk', 'run', 'fly'], ['breath', 'sit'], fire.labels).map((b) => b.label)
     expect(labels).toContain('Fire breath'); expect(labels).toContain('Fly')
   })

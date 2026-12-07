@@ -39,7 +39,7 @@ export default function Menagerie() {
       if (!a) return // replaced by a newer pick
       setBtns(buttons(a.gaits, a.actions, c.labels))
       setStats(`${a.stats.vertices.toLocaleString()} vertices · ${a.stats.bones} bones` +
-        (c.model ? ` · walks ${(a.gears.walk ?? 0).toFixed(2)} m/s` : '') +
+        (c.model ? (c.flies ? ` · flies ${(a.gears.fly ?? 0).toFixed(1)} m/s, always airborne` : ` · walks ${(a.gears.walk ?? 0).toFixed(2)} m/s`) : '') +
         (c.model && 'slip' in a && window.location.search.includes('debug') ? ` · foot slip ${JSON.stringify(a.slip)}` : ''))
       setLoading(null)
     } catch (e) {

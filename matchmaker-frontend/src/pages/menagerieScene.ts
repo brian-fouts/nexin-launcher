@@ -91,7 +91,7 @@ export class MenagerieScene {
     const token = ++this.token
     const start = new THREE.Vector3(CIRCLE, 0, 0)
     const a: Actor = c.model
-      ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath })
+      ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies })
       : await createAnimal(c.species, { seed: c.seed, variant: c.variant, quality, onProgress, position: start, heading: 0 })
     if (token !== this.token) { a.dispose(); return null }
     this.animal?.dispose()
@@ -110,8 +110,16 @@ export class MenagerieScene {
       const pos = (a as unknown as { data: { pos: Float32Array } }).data.pos
       span = Math.max(0.1, new THREE.Box3().setFromArray(pos).getSize(new THREE.Vector3()).length())
     }
-    this.follow.copy(a.position)
-    this.controls.target.copy(this.follow).add(new THREE.Vector3(0, span * 0.25, 0))
+    this.follow.copy(a.object.position) // a flyer is framed in the air
+    let lift = span * 0.25
+    if (isCharacter(a)) { // frame the posed body (a flying clip can carry it well above its origin)
+      a.update(0.3)
+      a.object.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(a.object, true)
+      lift = box.getCenter(new THREE.Vector3()).y - a.object.position.y
+      span = Math.max(span, box.getSize(new THREE.Vector3()).length() * 0.8)
+    }
+    this.controls.target.copy(this.follow).add(new THREE.Vector3(0, lift, 0))
     this.camera.position.copy(this.controls.target).add(new THREE.Vector3(span * 1.1, span * 0.55, span * 1.5))
     this.controls.minDistance = span * 0.5
     this.controls.maxDistance = span * 12

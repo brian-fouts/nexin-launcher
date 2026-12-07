@@ -37,6 +37,8 @@ export type CharacterOptions = {
   height?: number
   /** A dragon: its 'breath' move breathes fire or frost from the jaws. */
   breath?: Breath
+  /** Always airborne (owner: dragons never land; they hover when still and attack from the air). */
+  flies?: boolean
 }
 
 const ALTITUDE = 3.5 // metres above the ground while flying (scaled with the creature)
@@ -68,7 +70,7 @@ export class CharacterActor {
   private mixer: THREE.AnimationMixer
   private clips = new Map<string, THREE.AnimationAction>()
   private loop: THREE.AnimationAction | null = null
-  private oneShot: { name: string; button: string; left: number; move: Move; action: THREE.AnimationAction; resolve: (r: string) => void } | null = null
+  private oneShot: { name: string; button: string; left: number; elapsed: number; move: Move; action: THREE.AnimationAction; resolve: (r: string) => void } | null = null
   private moves: Record<string, Move> = {}
   private heading = 0
   private speed = 0
@@ -77,6 +79,7 @@ export class CharacterActor {
   private props: PropRig | null = null
   private breath: BreathRig | null = null
   private flying = false
+  private readonly flies: boolean
   private altitude = 0
 
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> }, moves: Record<string, Move> = {},
@@ -109,9 +112,11 @@ export class CharacterActor {
     this.mixer = new THREE.AnimationMixer(body)
     for (const clip of animations) this.clips.set(clip.name, this.mixer.clipAction(clip))
     const names = [...this.clips.keys()]
-    this.gaits = ['walk', 'run', 'fly'].filter((g) => names.includes(g))
+    this.flies = !!opts.flies && names.includes('fly')
+    this.flying = this.flies
+    this.gaits = this.flies ? ['fly'] : ['walk', 'run', 'fly'].filter((g) => names.includes(g))
     this.moves = moves
-    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle', 'fly'].includes(n)), ...Object.keys(moves)])]
+    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle', 'fly', ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves)])]
     // walk/run at the speed the clip's planted feet travel, so they never slide
     for (const g of this.gaits.filter((x) => x !== 'fly')) { // flying has no planted feet
       const clip = animations.find((c) => c.name === g)!
@@ -128,7 +133,9 @@ export class CharacterActor {
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
     this.position.copy(at)
     this.object.position.copy(at)
-    this.setLoop('idle')
+    this.setLoop(this.flies ? 'fly' : 'idle')
+    this.altitude = this.flies ? ALTITUDE * (H / 3) : 0
+    this.object.position.y += this.altitude
     if (prop) {
       const bone = (n: string) => body.getObjectByName('mixamorig' + n) ?? null
       this.props = new PropRig(prop.kind, bone, () => this.object.parent, prop.hand,
@@ -215,10 +222,13 @@ export class CharacterActor {
   move({ speed, heading, gait }: { speed: number; heading?: number; gait?: string }) {
     if (heading !== undefined) this.heading = heading
     this.speed = speed
-    if (gait !== undefined) this.flying = gait === 'fly' && this.gaits.includes('fly')
-    if (speed <= 0) this.flying = false
+    if (this.flies) this.flying = true // hovers when still
+    else {
+      if (gait !== undefined) this.flying = gait === 'fly' && this.gaits.includes('fly')
+      if (speed <= 0) this.flying = false
+    }
     if (this.dead) { this.dead = false; this.clips.get('die')?.fadeOut(FADE) }
-    if (!this.oneShot) this.setLoop(speed <= 0 ? 'idle' : this.flying ? 'fly' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
+    if (!this.oneShot) this.setLoop(this.flying ? 'fly' : speed <= 0 ? 'idle' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
   }
   stop() { this.move({ speed: 0 }) }
 
@@ -226,18 +236,27 @@ export class CharacterActor {
   play(button: string): Promise<string> {
     const move: Move = this.moves[button] ?? { clip: button }
     const name = move.clip
-    const action = this.clips.get(name)
+    let action = this.clips.get(name)
     if (!action) return Promise.resolve('refused')
+    // an attack over the loop that's playing (a dragon breathing while it flies): its own copy of the clip,
+    // picked up at the same point in the wingbeat, so the loop isn't faded out from under itself
+    const sameAsLoop = action === this.loop
+    const loopTime = action.time
+    if (sameAsLoop) {
+      const key = name + '#once'
+      if (!this.clips.has(key)) this.clips.set(key, this.mixer.clipAction(action.getClip().clone()))
+      action = this.clips.get(key)!
+    }
     if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted') }
     if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death') }
-    action.reset().setLoop(THREE.LoopOnce, 1).fadeIn(0.15).play()
-    action.time = move.start ?? 0
+    action.reset().setLoop(sameAsLoop ? THREE.LoopRepeat : THREE.LoopOnce, sameAsLoop ? Infinity : 1).fadeIn(0.15).play()
+    action.time = sameAsLoop ? loopTime : move.start ?? 0
     action.timeScale = warpRate(move.warp, action.time)
     action.clampWhenFinished = name === 'die'
     this.loop?.fadeOut(0.15)
     this.loop = null
     this.emit('actionStart', { name: button })
-    return new Promise((resolve) => { this.oneShot = { name, button, left: (move.times ?? 1) - 1, move, action, resolve } })
+    return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action, resolve } })
   }
 
   private finished(action: THREE.AnimationAction) {
@@ -252,11 +271,16 @@ export class CharacterActor {
     this.oneShot = null
     this.emit('actionEnd', { name: s.button })
     s.resolve('done')
-    if (s.name !== 'die') { action.fadeOut(FADE); this.move({ speed: this.speed }) }
+    if (s.name !== 'die') {
+      const t = action.time
+      action.fadeOut(FADE)
+      this.move({ speed: this.speed })
+      if (this.loop?.getClip().name === s.name) this.loop.time = t % this.loop.getClip().duration // same wingbeat
+    }
   }
 
   update(dt: number) {
-    if (this.speed > 0 && !this.dead && !this.oneShot) {
+    if (this.speed > 0 && !this.dead && (!this.oneShot || this.flies)) { // a flyer keeps flying while it attacks
       this.position.x += Math.sin(this.heading) * this.speed * dt
       this.position.z += Math.cos(this.heading) * this.speed * dt
     }
@@ -270,7 +294,8 @@ export class CharacterActor {
     if (this.oneShot?.move.warp) this.oneShot.action.timeScale = warpRate(this.oneShot.move.warp, this.oneShot.action.time)
     this.mixer.update(dt)
     const os = this.oneShot
-    if (os?.move.length !== undefined && os.action.time >= (os.move.start ?? 0) + os.move.length) this.finished(os.action)
+    if (os) os.elapsed += dt
+    if (os?.move.length !== undefined && os.elapsed >= os.move.length) this.finished(os.action)
     if (this.breath) {
       this.object.updateMatrixWorld(true)
       this.breath.update(dt, this.oneShot?.button === 'breath')

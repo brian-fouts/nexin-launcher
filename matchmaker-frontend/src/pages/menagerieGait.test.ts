@@ -97,3 +97,12 @@ describe('dragon breath colours', () => {
     expect(bi).toBeGreaterThanOrEqual(ri); expect(gi).toBeGreaterThan(0.6)
   })
 })
+
+describe('dragon breath aim (owner: attacks from the air)', () => {
+  it('from 4 m up it points forward and down, reaching the ground ahead', async () => {
+    const { breathAim } = await import('./menagerieBreath')
+    const d = breathAim(new THREE.Vector3(0, 0, 1), 4)
+    expect(d.y).toBeLessThan(-0.4); expect(d.z).toBeGreaterThan(0.7)
+    expect((4 / -d.y) * d.z).toBeCloseTo(6.4, 1) // lands 1.6 x height ahead
+  })
+})

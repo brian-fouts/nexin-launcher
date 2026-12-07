@@ -29,6 +29,12 @@ function puff(): THREE.Texture {
   return tex
 }
 
+/** Breath direction from a mouth `height` metres up: forward and down onto the ground ~1.6x that far ahead. */
+export function breathAim(forward: THREE.Vector3, height: number, scale = 1): THREE.Vector3 {
+  const h = Math.max(height, 0.8 * scale)
+  return forward.clone().setY(0).normalize().multiplyScalar(1.6 * h).add(new THREE.Vector3(0, -h, 0)).normalize()
+}
+
 type P = { s: THREE.Sprite; v: THREE.Vector3; age: number; life: number; size: number }
 
 export class BreathRig {
@@ -49,9 +55,10 @@ export class BreathRig {
     if (!w) return
     if (!this.light.parent) w.add(this.light)
     const mouth = this.jaw.getWorldPosition(new THREE.Vector3())
-    const dir = mouth.clone().sub(this.neck.getWorldPosition(new THREE.Vector3())).normalize()
-    dir.y = Math.min(dir.y, -0.12) // down and forward, at what's in front of it
-    dir.normalize()
+    // at the ground ahead: the head's heading, aimed down at a spot ~1.6x its height in front (from the air too)
+    const head = mouth.clone().sub(this.neck.getWorldPosition(new THREE.Vector3()))
+    const fwd = new THREE.Vector3(head.x, 0, head.z).normalize()
+    const dir = breathAim(fwd, mouth.y, this.scale)
     if (on) {
       this.carry += dt * 140
       for (; this.carry >= 1; this.carry--) this.spawn(w, mouth, dir)
@@ -95,7 +102,7 @@ export class BreathRig {
   /** Where the breath meets the ground: a scorch (fire) or frost (ice) patch. */
   private mark(w: THREE.Object3D, at: THREE.Vector3, dir: THREE.Vector3) {
     if (dir.y >= -0.05) return
-    const reach = Math.min(at.y / -dir.y, 9 * this.scale)
+    const reach = Math.min(at.y / -dir.y, 14 * this.scale)
     const p = at.clone().addScaledVector(dir, reach)
     // a soft-edged mark, small next to the flames (owner: the breath is the show, not the ground)
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
