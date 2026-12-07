@@ -46,6 +46,9 @@
 12. **Animation fidelity (owner feedback):** props must exist for what an animation does (the archer draws a real
     arrow; the wizard holds a staff and casts in a way a staff fits); walk/run pace comes from the clip's planted
     feet (no foot sliding).
+15. **Fairies and fae** (owner, 2026-12-07: "dont forget about fairies and fae"): small winged fae (hover/fly
+    cycle, glow, dust trail), a fae noble/sidhe caster, plus a pirate (owner: "id like a pirate too"; the Gunslinger
+    model is the Void Pirate, but a proper cutlass-and-tricorn pirate is still wanted).
 13. **A real vampire** (owner: the Mixamo 'vampire' became Bloodreaver; we still want a vampire) and **dragons: fire and ice
     at least** (flying, breath attack, death). Mixamo has no dragons: find a realistic, animated source.
 14. **Game budget (owner, 2026-12-07):** in play a monster is top-down, ~75x75 px; 100 on screen must hold >= 30 fps.
