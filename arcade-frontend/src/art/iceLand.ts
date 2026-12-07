@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { PineForest } from './terrainPines'
-import { ICE_SHAPE, floeEdges, heightAt, noise2, smoothstep, surfaceMask, tilesOf, treeSpots, type Surface, type TileMap } from './terrainLogic'
+import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, tilesOf, treeSpots, type Surface, type TileMap } from './terrainLogic'
 
 const TEX = '/art-textures/ice/'
 const T = ICE_SHAPE.tile
@@ -103,23 +103,62 @@ function streaks(): THREE.Texture {
   return t
 }
 
-/** A tiling normal map of small wind-driven waves. */
+/**
+ * A tiling normal map of wind-driven waves: many wave trains in irregular directions (integer frequencies, so it still
+ * tiles), short ones weaker. (Five long trains on a small texture repeated 24 times read as a grid: owner feedback.)
+ */
 function waves(): THREE.Texture {
-  const N = 256, data = new Uint8Array(N * N * 4)
+  const N = 512, data = new Uint8Array(N * N * 4)
+  let st = 91
+  const r = () => { st = (st * 16807) % 2147483647; return st / 2147483647 }
+  const trains: [number, number, number, number][] = []
+  for (let i = 0; i < 48; i++) {
+    const fx = Math.round((r() - 0.5) * 36), fy = Math.round((r() - 0.5) * 36)
+    const k = Math.hypot(fx, fy)
+    if (k < 2) continue
+    trains.push([fx, fy, 1 / Math.pow(k, 1.1), r() * Math.PI * 2])
+  }
   const h = (x: number, y: number) => {
     let v = 0
-    for (const [fx, fy, a] of [[3, 1, 1], [-2, 5, 0.6], [7, -4, 0.35], [11, 9, 0.2], [-13, 6, 0.15]]) v += a * Math.sin(((x * fx + y * fy) / N) * Math.PI * 2)
+    for (const [fx, fy, a, ph] of trains) v += a * Math.sin(((x * fx + y * fy) / N) * Math.PI * 2 + ph)
     return v
   }
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1)
-    const n = new THREE.Vector3(-dx * 1.4, -dy * 1.4, 1).normalize()
+    const n = new THREE.Vector3(-dx * 2.2, -dy * 2.2, 1).normalize()
     const i = (y * N + x) * 4
     data[i] = (n.x * 0.5 + 0.5) * 255; data[i + 1] = (n.y * 0.5 + 0.5) * 255; data[i + 2] = (n.z * 0.5 + 0.5) * 255; data[i + 3] = 255
   }
   const t = new THREE.DataTexture(data, N, N)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.generateMipmaps = true
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
   t.needsUpdate = true
+  return t
+}
+
+/** Arctic sea seen from above: slate teal, with soft lighter and darker patches (drawn wrapped, so it tiles). */
+function seaColor(): THREE.Texture {
+  const N = 512
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = N
+  const g = cv.getContext('2d')!
+  let st = 57
+  const r = () => { st = (st * 16807) % 2147483647; return st / 2147483647 }
+  g.fillStyle = '#2b5866'
+  g.fillRect(0, 0, N, N)
+  for (let i = 0; i < 70; i++) {
+    const x = r() * N, y = r() * N, rad = 30 + r() * 140, light = r() < 0.5
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad)
+      gr.addColorStop(0, light ? 'rgba(120,170,175,0.16)' : 'rgba(8,30,42,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)')
+      g.fillStyle = gr; g.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2)
+    }
+  }
+  const t = new THREE.CanvasTexture(cv)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
   return t
 }
 
@@ -292,19 +331,44 @@ export class IceLand {
       this.group.add(slab)
     }
 
-    // --- the sea
+    // --- the sea: slate-teal arctic water (patchy colour, irregular waves; one texture spans ~24 m so the repeat
+    // doesn't show), with brash ice, small broken floes, drifting on it
     if (tilesOf(map, 'water').length) {
-      const wn = own(waves())
-      wn.repeat.set(24, 24)
-      const water = new THREE.Mesh(own(new THREE.PlaneGeometry((cols + MARGIN * 2) * T, (rows + MARGIN * 2) * T).rotateX(-Math.PI / 2)),
+      const SW = (cols + MARGIN * 2) * T, SH = (rows + MARGIN * 2) * T
+      const wn = own(waves()), col = own(seaColor())
+      wn.repeat.set(SW / 18, SH / 18)
+      col.repeat.set(SW / 30, SH / 30)
+      const water = new THREE.Mesh(own(new THREE.PlaneGeometry(SW, SH).rotateX(-Math.PI / 2)),
         own(new THREE.MeshPhysicalMaterial({
-          color: '#0d3a52', roughness: 0.08, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.35, 0.35),
-          transparent: true, opacity: 0.88, envMapIntensity: 1.6, clearcoat: 0.6,
+          map: col, roughness: 0.12, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.45, 0.45),
+          envMapIntensity: 1.2, clearcoat: 0.4, clearcoatRoughness: 0.15,
         })))
       water.position.set(W / 2, -0.32, H / 2)
       water.receiveShadow = true
       this.water = water
       this.group.add(water)
+      const chips: [number, number, number, number][] = []
+      for (let z = -MARGIN; z < rows + MARGIN; z += 0.35) for (let x = -MARGIN; x < cols + MARGIN; x += 0.35) {
+        const jx = x + noise2(x * 3.3, z * 3.1, 61) * 0.5, jz = z + noise2(x * 2.9, z * 3.7, 62) * 0.5
+        if (surfaceAt(map, jx, jz) !== 'water') continue
+        // more of it near the floes and in drifting bands
+        const near = distanceToWalkable(map, jx, jz, 3), band = noise2(jx * 0.35, jz * 0.35, 63)
+        if (noise2(jx * 7, jz * 7, 64) > 0.25 + 0.5 * band - (near < 1.5 ? 0.3 : 0)) continue
+        chips.push([jx * T, jz * T, 0.06 + 0.3 * noise2(jx * 11, jz * 11, 65) ** 2, noise2(jx * 5, jz * 5, 66) * 6.3])
+      }
+      if (chips.length) {
+        const shape = own(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.06, 1)) // a flat, jagged chip
+        const chipMat = own(new THREE.MeshStandardMaterial({ color: '#e6f1f6', roughness: 0.55, emissive: '#3f6c80', emissiveIntensity: 0.08 }))
+        const im = new THREE.InstancedMesh(shape, chipMat, chips.length)
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), at = new THREE.Vector3()
+        chips.forEach(([x, z, r, a], i) => {
+          q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a)
+          sc.set(r * (0.6 + 0.8 * ((i * 0.37) % 1)), 1, r * (0.6 + 0.8 * ((i * 0.61) % 1)))
+          im.setMatrixAt(i, m4.compose(at.set(x, -0.3, z), q, sc))
+        })
+        im.receiveShadow = true
+        this.group.add(im)
+      }
     }
 
     // --- boulders: rough rock with a cap of snow
@@ -384,8 +448,8 @@ export class IceLand {
   update(dt: number, now: number, showSnow = true) {
     if (this.water) {
       const m = this.water.material as THREE.MeshPhysicalMaterial
-      m.normalMap!.offset.x += dt * 0.006
-      m.normalMap!.offset.y += dt * 0.004
+      m.normalMap!.offset.x += dt * 0.004
+      m.normalMap!.offset.y += dt * 0.0025
     }
     if (this.snow) {
       const p = this.snow.geometry.attributes.position as THREE.BufferAttribute
