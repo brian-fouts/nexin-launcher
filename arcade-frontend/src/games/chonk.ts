@@ -1,4 +1,5 @@
 import { play } from "../audio";
+import { Blood, drawBanks, drawChain, drawMeatHook, drawRiver, drawRock } from "./chonkArt";
 import { blendById, color, fit, Snapshots, type Fit } from "../util";
 import { arenaInput } from "./input";
 import { FOG, drawFog, enemyBank } from "./chonkFog";
@@ -16,6 +17,15 @@ export default function chonk(c: GameCtx): GameClient {
   const orcs = new ChonkOrcs(); // owner: real monsters (the orc); the old blobs only until the art has loaded
   let lastFrame = performance.now();
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "hook" }, "hook") : null;
+  const blood = new Blood();
+  const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
+  /** Blood erupts out of whoever the hook hit, sprayed away from the thrower. */
+  const gore = (g: any, e: any, now: number, n: number) => {
+    const hk = (g.hooks as any[]).reduce((best: any, h: any) => !best || Math.hypot(h.x - e.x, h.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? h : best, null);
+    const o = hk && (g.chonks as any[]).find((ch: any) => ch.id === hk.o);
+    const dir = o ? Math.atan2(e.y - o.y, e.x - o.x) : hk ? hookAngle.get(hk.o) ?? 0 : Math.random() * Math.PI * 2;
+    blood.erupt(e.x, e.y, dir, now, n);
+  };
 
   return {
     state(g, events, _s, now) {
@@ -28,9 +38,10 @@ export default function chonk(c: GameCtx): GameClient {
             !best || Math.hypot(ch.x - e.x, ch.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? ch : best, null);
           if (by) orcs.thrown(by.id);
         }
-        else if (e.k === "hit") { play("thud1|thud2", { vol: 0.7 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ff6b6b" }); }
-        else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
+        else if (e.k === "hit") { play("thud1|thud2", { vol: 0.7 }); gore(g, e, now, 30); }
+        else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); gore(g, e, now, 18); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
         else if (e.k === "bullseye") {
+          gore(g, e, now, 60);
           play("e_cheer", { vol: 0.6 });
           fx.push({ kind: "text", text: "🎯 BULLSEYE!", x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" });
           c.toast(`🎯 ${e.by} BULLSEYED ${e.v}!`, "#ffd43b");
@@ -62,25 +73,13 @@ export default function chonk(c: GameCtx): GameClient {
       g2.save();
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
-      // banks + river
-      g2.fillStyle = "#3d5a2a"; g2.fillRect(0, 0, g.river[0], g.h);
-      g2.fillStyle = "#2f4f3a"; g2.fillRect(g.river[1], 0, g.w - g.river[1], g.h);
-      const rw = g.river[1] - g.river[0];
-      const grd = g2.createLinearGradient(g.river[0], 0, g.river[1], 0);
-      grd.addColorStop(0, "#1c6ea4"); grd.addColorStop(0.5, "#2b8cc4"); grd.addColorStop(1, "#1c6ea4");
-      g2.fillStyle = grd; g2.fillRect(g.river[0], 0, rw, g.h);
-      g2.strokeStyle = "rgba(255,255,255,.18)";
-      for (let i = 0; i < 9; i++) {
-        const y = ((now / 25 + i * 110) % (g.h + 40)) - 20;
-        g2.beginPath(); g2.moveTo(g.river[0] + 20 + (i % 3) * 25, y); g2.lineTo(g.river[0] + 40 + (i % 3) * 25, y + 18); g2.stroke();
-      }
-      g2.fillStyle = "rgba(255,123,84,.08)"; g2.fillRect(0, 0, 8, g.h);
-      g2.fillStyle = "rgba(76,201,240,.08)"; g2.fillRect(g.w - 8, 0, 8, g.h);
-      for (const [x, y, ww, hh] of g.rocks) {
-        g2.fillStyle = "#1e2420"; g2.fillRect(x + 5, y + 6, ww, hh);
-        g2.fillStyle = "#6c757d"; g2.fillRect(x, y, ww, hh);
-        g2.fillStyle = "#868e96"; g2.fillRect(x + 4, y + 4, ww - 8, 8);
-      }
+      // banks, river and rocks: real textures (owner: "all of the terrain is dev graphics")
+      drawBanks(g2, g.w, g.h, g.river);
+      drawRiver(g2, g.h, g.river, now);
+      g2.fillStyle = "rgba(255,123,84,.10)"; g2.fillRect(0, 0, 8, g.h);
+      g2.fillStyle = "rgba(76,201,240,.10)"; g2.fillRect(g.w - 8, 0, 8, g.h);
+      for (const [x, y, ww, hh] of g.rocks) drawRock(g2, x, y, ww, hh);
+      blood.draw(g2, now);
       if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
         g2.save(); g2.beginPath(); g2.rect(x0, 0, x1 - x0, g.h); g2.clip();
@@ -97,16 +96,14 @@ export default function chonk(c: GameCtx): GameClient {
       }
       const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
-      // hook chains
+      // meat hooks on chains (owner: "this needs to be a meat hook on a chain")
       for (const hk of g.hooks) {
         const o: any = pos.get(hk.o);
         if (o) { // (an unseen thrower's hook comes out of the fog without its chain)
-          g2.strokeStyle = "#ced4da"; g2.lineWidth = 3; g2.setLineDash([6, 4]);
-          g2.beginPath(); g2.moveTo(o.x, o.y); g2.lineTo(hk.x, hk.y); g2.stroke();
-          g2.setLineDash([]);
+          drawChain(g2, o.x, o.y, hk.x, hk.y);
+          if (Math.hypot(hk.x - o.x, hk.y - o.y) > 4) hookAngle.set(hk.o, Math.atan2(hk.y - o.y, hk.x - o.x));
         }
-        g2.fillStyle = "#adb5bd"; g2.strokeStyle = "#343a40"; g2.lineWidth = 2;
-        g2.beginPath(); g2.arc(hk.x, hk.y, hk.r, 0, Math.PI * 2); g2.fill(); g2.stroke();
+        drawMeatHook(g2, hk.x, hk.y, hookAngle.get(hk.o) ?? 0, Math.max(22, hk.r * 2.4));
       }
       const me = g.me;
       const dt = Math.min(0.1, (now - lastFrame) / 1000);

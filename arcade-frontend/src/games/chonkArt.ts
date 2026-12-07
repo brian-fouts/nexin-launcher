@@ -1,0 +1,158 @@
+// Chonk Sticks' look (owner: "all of the terrain is dev graphics. the grass should look good. the water should look
+// good. the walls should look good. and the hook needs to be cool and scary looking ... a meat hook on a chain and when
+// you hit someone with it, blood should erupt out of the target"). After the owner's Pudge Wars shots: sunlit grass,
+// ragged mud banks, a deep violet-blue river, rocky outcrops. CC0 textures are the ice games' (public/art-textures/ice).
+import { bloodBurst, chainLinks, stepDrops, type Drop } from "./chonkArtLogic";
+import { hash } from "./castleGround";
+
+const TEX = "/art-textures/ice/";
+const imgs = new Map<string, HTMLImageElement>();
+function img(name: string): HTMLImageElement | null {
+  let im = imgs.get(name);
+  if (!im) { im = new Image(); im.src = TEX + name; imgs.set(name, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+
+let grass: HTMLCanvasElement | null = null;
+/** A 256 px grass tile: the CC0 grass, brightened toward the references' green, with tufts and little yellow flowers. */
+function grassTile(): HTMLCanvasElement | null {
+  if (grass) return grass;
+  const base = img("grass_color.jpg");
+  if (!base) return null;
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  g.drawImage(base, 0, 0, 256, 256);
+  g.globalCompositeOperation = "overlay"; g.fillStyle = "rgba(70,160,40,.55)"; g.fillRect(0, 0, 256, 256);
+  g.globalCompositeOperation = "source-over";
+  for (let i = 0; i < 70; i++) { // tufts
+    const x = hash(i, 1) * 256, y = hash(i, 2) * 256;
+    g.strokeStyle = `rgba(${40 + hash(i, 3) * 40},${110 + hash(i, 4) * 60},30,.8)`; g.lineWidth = 1;
+    for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + k * 2.5, y - 5 - hash(i, 5) * 3); g.stroke(); }
+  }
+  for (let i = 0; i < 14; i++) { // flowers
+    const x = hash(i, 7) * 256, y = hash(i, 8) * 256;
+    g.fillStyle = hash(i, 9) < 0.7 ? "#ffe066" : "#fff"; g.beginPath(); g.arc(x, y, 1.6, 0, Math.PI * 2); g.fill();
+  }
+  return (grass = c);
+}
+
+/** The two banks: textured grass, a touch darker toward the edges, each side its own shade. */
+export function drawBanks(g2: CanvasRenderingContext2D, w: number, h: number, river: [number, number]) {
+  const t = grassTile();
+  const pat = t ? g2.createPattern(t, "repeat") : null;
+  g2.fillStyle = pat ?? "#3d7a2a";
+  g2.fillRect(0, 0, river[0], h);
+  g2.fillRect(river[1], 0, w - river[1], h);
+  g2.fillStyle = "rgba(0,30,0,.12)"; g2.fillRect(river[1], 0, w - river[1], h); // the far bank a shade darker
+  const vg = g2.createLinearGradient(0, 0, 0, h);
+  vg.addColorStop(0, "rgba(0,0,0,.18)"); vg.addColorStop(0.15, "rgba(0,0,0,0)"); vg.addColorStop(0.85, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.18)");
+  g2.fillStyle = vg; g2.fillRect(0, 0, w, h);
+}
+
+/** The river: ragged mud banks either side, then deep water that flows down the screen, with glints and foam. */
+export function drawRiver(g2: CanvasRenderingContext2D, h: number, river: [number, number], now: number) {
+  const [x0, x1] = river, rw = x1 - x0, mud = Math.min(34, rw * 0.22);
+  const edge = (side: number, k: number) => side === 0
+    ? x0 + mud * (0.55 + 0.45 * Math.sin(k * 0.031) * Math.cos(k * 0.013)) : x1 - mud * (0.55 + 0.45 * Math.cos(k * 0.027) * Math.sin(k * 0.017));
+  const dirt = img("packed_color.jpg");
+  g2.fillStyle = "#6e4a26"; g2.fillRect(x0 - 10, 0, rw + 20, h); // wet brown mud, the packed texture for grain
+  if (dirt) { g2.save(); g2.globalCompositeOperation = "multiply"; g2.fillStyle = g2.createPattern(dirt, "repeat")!; g2.fillRect(x0 - 10, 0, rw + 20, h); g2.restore(); }
+  // the water between the ragged edges
+  g2.save();
+  g2.beginPath();
+  g2.moveTo(edge(0, 0), 0);
+  for (let y = 0; y <= h; y += 12) g2.lineTo(edge(0, y), y);
+  for (let y = h; y >= 0; y -= 12) g2.lineTo(edge(1, y), y);
+  g2.closePath();
+  g2.clip();
+  const deep = g2.createLinearGradient(x0, 0, x1, 0);
+  deep.addColorStop(0, "#3b3f7a"); deep.addColorStop(0.5, "#2a2d66"); deep.addColorStop(1, "#3b3f7a");
+  g2.fillStyle = deep; g2.fillRect(x0, 0, rw, h);
+  for (let i = 0; i < 26; i++) { // glints drifting downstream
+    const y = ((now / 18 + hash(i, 1) * h * 1.3) % (h + 60)) - 30;
+    const x = x0 + mud + hash(i, 2) * (rw - 2 * mud);
+    g2.strokeStyle = `rgba(190,200,255,${0.12 + hash(i, 3) * 0.18})`; g2.lineWidth = 1.5;
+    g2.beginPath(); g2.moveTo(x, y); g2.quadraticCurveTo(x + 6, y + 9, x + 2, y + 20 + hash(i, 4) * 14); g2.stroke();
+  }
+  g2.restore();
+  g2.strokeStyle = "rgba(230,235,255,.35)"; g2.lineWidth = 2; // foam where water meets mud
+  for (const side of [0, 1]) {
+    g2.beginPath();
+    for (let y = 0; y <= h; y += 12) { const x = edge(side, y) + Math.sin(now / 400 + y * 0.05) * 1.5; if (y === 0) g2.moveTo(x, y); else g2.lineTo(x, y); }
+    g2.stroke();
+  }
+}
+
+/** A rock wall: textured stone with a rounded top, lit from the top left, a dark base and a cast shadow. */
+export function drawRock(g2: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const rock = img("rock_color.jpg");
+  const r = Math.min(12, w / 3, h / 3);
+  g2.fillStyle = "rgba(0,0,0,.35)"; g2.beginPath(); g2.roundRect(x + 7, y + 9, w, h, r); g2.fill();
+  g2.fillStyle = "#aaa294"; g2.beginPath(); g2.roundRect(x, y, w, h, r); g2.fill(); // weathered grey-brown stone
+  if (rock) { g2.save(); g2.globalCompositeOperation = "overlay"; g2.fillStyle = g2.createPattern(rock, "repeat")!; g2.beginPath(); g2.roundRect(x, y, w, h, r); g2.fill(); g2.restore(); }
+  const lit = g2.createLinearGradient(x, y, x + w * 0.4, y + h);
+  lit.addColorStop(0, "rgba(255,255,255,.28)"); lit.addColorStop(0.5, "rgba(0,0,0,0)"); lit.addColorStop(1, "rgba(0,0,0,.4)");
+  g2.fillStyle = lit; g2.beginPath(); g2.roundRect(x, y, w, h, r); g2.fill();
+  g2.strokeStyle = "rgba(20,20,20,.6)"; g2.lineWidth = 2; g2.beginPath(); g2.roundRect(x, y, w, h, r); g2.stroke();
+  g2.fillStyle = "rgba(60,110,40,.5)"; // moss on the top edge
+  for (let k = 0; k < w / 10; k++) { g2.beginPath(); g2.arc(x + 6 + k * 10 + hash(k, x) * 4, y + 3, 2.5 + hash(k, y) * 2, 0, Math.PI * 2); g2.fill(); }
+}
+
+/** The chain from the thrower to the hook: iron links, alternating flat and edge-on. */
+export function drawChain(g2: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
+  for (const l of chainLinks(x0, y0, x1, y1, 9)) {
+    g2.save(); g2.translate(l.x, l.y); g2.rotate(l.a);
+    g2.strokeStyle = "#1c1c1c"; g2.lineWidth = 3.5;
+    if (l.edge) { g2.beginPath(); g2.moveTo(-6, 0); g2.lineTo(6, 0); g2.stroke(); g2.strokeStyle = "#8d8d8d"; g2.lineWidth = 1.5; g2.stroke(); }
+    else { g2.beginPath(); g2.ellipse(0, 0, 6.5, 3.5, 0, 0, Math.PI * 2); g2.stroke(); g2.strokeStyle = "#9a9a9a"; g2.lineWidth = 1.5; g2.stroke(); }
+    g2.restore();
+  }
+}
+
+/** The meat hook: a heavy curved, barbed steel hook, rusty and bloodied, pointing the way it flies (`a`). */
+export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number, a: number, size: number) {
+  const s = size / 14;
+  g2.save(); g2.translate(x, y); g2.rotate(a); g2.scale(s, s);
+  g2.lineCap = "round";
+  // eye where the chain attaches
+  g2.strokeStyle = "#2b2b2b"; g2.lineWidth = 5; g2.beginPath(); g2.arc(-16, 0, 4.5, 0, Math.PI * 2); g2.stroke();
+  // the shank and the big curve back on itself
+  const steel = g2.createLinearGradient(-12, -10, 14, 12);
+  steel.addColorStop(0, "#d9d9d9"); steel.addColorStop(0.45, "#7d7d7d"); steel.addColorStop(1, "#3a3a3a");
+  g2.strokeStyle = "#151515"; g2.lineWidth = 9;
+  const hook = () => { g2.beginPath(); g2.moveTo(-12, 0); g2.lineTo(4, 0); g2.arc(4, 9, 9, -Math.PI / 2, Math.PI * 0.55, false); };
+  hook(); g2.stroke();
+  g2.strokeStyle = steel; g2.lineWidth = 6; hook(); g2.stroke();
+  // the point and its barb
+  g2.fillStyle = "#cfcfcf"; g2.strokeStyle = "#151515"; g2.lineWidth = 1.5;
+  g2.beginPath(); g2.moveTo(-2, 14); g2.lineTo(-9, 6); g2.lineTo(1, 9); g2.closePath(); g2.fill(); g2.stroke();
+  g2.beginPath(); g2.moveTo(-1, 11); g2.lineTo(-5, 15); g2.lineTo(1, 15); g2.closePath(); g2.fill(); g2.stroke();
+  // rust and blood
+  g2.fillStyle = "rgba(120,20,15,.85)";
+  for (const [bx, by, br] of [[9, 5, 2.4], [11, 11, 1.8], [-6, 9, 1.6], [2, 17, 1.4]]) { g2.beginPath(); g2.arc(bx, by, br, 0, Math.PI * 2); g2.fill(); }
+  g2.restore();
+}
+
+/** Blood: eruptions that fly and land as splatter, which fades after a while. */
+export class Blood {
+  private bursts: { drops: Drop[]; t0: number }[] = [];
+  private last = 0;
+  erupt(x: number, y: number, dir: number, now: number, n = 28) { this.bursts.push({ drops: bloodBurst(x, y, dir, n), t0: now }); }
+  draw(g2: CanvasRenderingContext2D, now: number) {
+    const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 0;
+    this.last = now;
+    this.bursts = this.bursts.filter((b) => now - b.t0 < 9000);
+    for (const b of this.bursts) {
+      stepDrops(b.drops, dt);
+      const fade = Math.max(0, Math.min(1, (9000 - (now - b.t0)) / 3000));
+      for (const d of b.drops) {
+        g2.fillStyle = d.landed ? `rgba(110,8,8,${0.75 * fade})` : "rgba(185,12,12,.95)";
+        g2.beginPath();
+        if (d.landed) g2.ellipse(d.x, d.y, d.r * 1.3, d.r, Math.atan2(d.vy, d.vx), 0, Math.PI * 2);
+        else g2.arc(d.x, d.y - d.h, d.r, 0, Math.PI * 2);
+        g2.fill();
+        if (!d.landed) { g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.arc(d.x, d.y, d.r * 0.8, 0, Math.PI * 2); g2.fill(); }
+      }
+    }
+  }
+}
