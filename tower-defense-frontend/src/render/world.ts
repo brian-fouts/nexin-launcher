@@ -320,8 +320,14 @@ export class World {
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit) ? [hit.x, hit.z] : null;
   }
 
-  /** Tower or monster under the cursor (towers first). */
+  /**
+   * Tower or monster under the cursor (towers first). A tower is hit on its model, not just at its base (owner: towers
+   * couldn't be clicked up close, where a click on a tower's body lands on the ground behind it); the player's own
+   * character is never in the way: it isn't selectable, so it isn't tested.
+   */
   pick(clientX: number, clientY: number): Selection {
+    const onModel = this.towerUnder(clientX, clientY);
+    if (onModel !== null) return { kind: "tower", id: onModel };
     const g = this.groundAt(clientX, clientY);
     if (!g) return null;
     let best: Selection = null;
@@ -344,6 +350,17 @@ export class World {
       }
     }
     return best;
+  }
+
+  /** The tower whose model is under the cursor (nearest first), or null. */
+  private towerUnder(clientX: number, clientY: number): number | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const roots = new Map<THREE.Object3D, number>();
+    for (const [id, t] of this.towers) roots.set(t.model.root, id);
+    return towerOfHit(ray.intersectObjects([...roots.keys()], true).map((h) => h.object), roots);
   }
 
   private screenDist(x: number, y: number, z: number, cx: number, cy: number) {
@@ -908,4 +925,15 @@ export class World {
     }
   }
 
+}
+
+/** The tower owning the first hit object (walking up to a tower model's root), or null. */
+export function towerOfHit(hits: THREE.Object3D[], roots: Map<THREE.Object3D, number>): number | null {
+  for (const h of hits) {
+    for (let o: THREE.Object3D | null = h; o; o = o.parent) {
+      const id = roots.get(o);
+      if (id !== undefined) return id;
+    }
+  }
+  return null;
 }
