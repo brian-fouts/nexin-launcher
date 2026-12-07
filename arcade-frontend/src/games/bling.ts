@@ -38,7 +38,7 @@ export default function bling(c: GameCtx): GameClient {
   let bouncer: ModelLayer | null = null;
   import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) bouncer = new ModelLayer({ bouncer: { model: "troll", name: "The Bouncer", gait: "walk", height: 120 } }, 4000, 2); }).catch(() => { /* */ });
   let houses: CastleBuildings | null = null;
-  import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) houses = new CastleBuildings(COLORS.slice(0, 8), ["barracks", "tower"]); }).catch(() => { /* */ });
+  import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) houses = new CastleBuildings(COLORS.slice(0, 8), ["fortress", "fort"]); }).catch(() => { /* */ });
 
   const panel = document.createElement("div");
   panel.className = "panel shop";
@@ -291,9 +291,9 @@ export default function bling(c: GameCtx): GameClient {
       const U = imageUnits();
       for (const bs of g.bases) {
         if (bs.out) { label(g2, `☠ ${bs.n}`, bs.x, bs.y, 30, "#888"); continue; }
-        const img = houses?.get("barracks", bs.c % 8);
+        const img = houses?.get("fortress", bs.c % 8);
         g2.fillStyle = "rgba(0,0,0,.3)"; g2.beginPath(); g2.ellipse(bs.x + 6, bs.y + 12, 70, 40, 0, 0, Math.PI * 2); g2.fill();
-        if (img) g2.drawImage(img, bs.x - U * 0.7, bs.y - U * 0.85, U * 1.4, U * 1.4);
+        if (img) g2.drawImage(img, bs.x - U * 0.95, bs.y - U * 1.05, U * 1.9, U * 1.9);
         else { g2.fillStyle = color(bs.c); g2.fillRect(bs.x - 45, bs.y - 45, 90, 90); }
         bar(g2, bs.x, bs.y + 62, 130, 9, bs.hp, color(bs.c));
         label(g2, `${bs.n}  ${bs.k}⚔`, bs.x, bs.y - 110, 22, color(bs.c));
@@ -301,8 +301,8 @@ export default function bling(c: GameCtx): GameClient {
       for (const [, kind, owner, x, y, r, hp] of g.builds) {
         const col = color(owners.get(owner)?.c ?? 0);
         if (kind === "tower") {
-          const img = houses?.get("tower", (owners.get(owner)?.c ?? 0) % 8);
-          if (img) g2.drawImage(img, x - U * 0.55, y - U * 0.75, U * 1.1, U * 1.1);
+          const img = houses?.get("fort", (owners.get(owner)?.c ?? 0) % 8);
+          if (img) g2.drawImage(img, x - U * 0.6, y - U * 0.75, U * 1.2, U * 1.2);
           else { g2.fillStyle = col; g2.beginPath(); g2.arc(x, y, 22, 0, Math.PI * 2); g2.fill(); }
         } else { // a wooden palisade: sharpened stakes, banded in the owner's colour
           const [bw, bh] = r ? [22, 90] : [90, 22];

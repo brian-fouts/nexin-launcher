@@ -37,24 +37,37 @@ function grassTile(): HTMLCanvasElement | null {
 }
 
 let dirt: HTMLCanvasElement | null = null;
-/** A 256 px trampled-earth tile: warm brown with the CC0 packed-ground grain, pebbles and darker patches. */
+/** Seamless value noise on a `period`-cell lattice, sampled at (x, y) in cells (wraps, so the tile repeats cleanly). */
+function vnoise(x: number, y: number, period: number, seed: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const h = (a: number, b: number) => hash(((a % period) + period) % period + seed * 31, ((b % period) + period) % period + seed * 17);
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const top = h(xi, yi) + (h(xi + 1, yi) - h(xi, yi)) * sx, bot = h(xi, yi + 1) + (h(xi + 1, yi + 1) - h(xi, yi + 1)) * sx;
+  return top + (bot - top) * sy;
+}
+/** A 256 px tile of trampled earth (owner: "the dirt looks really bad"): five octaves of seamless noise through a warm
+ *  brown ramp (dark loam to dry, sun-bleached dust), fine grit, a few small stones with shadows. */
 function dirtTile(): HTMLCanvasElement | null {
   if (dirt) return dirt;
-  const base = img("packed_color.jpg");
-  if (!base) return null;
-  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const S = 256, c = document.createElement("canvas"); c.width = c.height = S;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#86603a"; g.fillRect(0, 0, 256, 256);
-  g.globalCompositeOperation = "multiply"; g.drawImage(base, 0, 0, 256, 256);
-  g.globalCompositeOperation = "source-over";
-  for (let i = 0; i < 26; i++) { // damp patches
-    g.fillStyle = `rgba(60,38,18,${0.08 + hash(i, 11) * 0.1})`;
-    g.beginPath(); g.ellipse(hash(i, 12) * 256, hash(i, 13) * 256, 10 + hash(i, 14) * 26, 6 + hash(i, 15) * 16, hash(i, 16) * 3, 0, Math.PI * 2); g.fill();
+  const im = g.createImageData(S, S);
+  const ramp = [[74, 52, 33], [104, 76, 48], [132, 101, 66], [158, 128, 90]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let n = 0, amp = 0.55, tot = 0;
+    for (let o = 0; o < 5; o++) { const p = 4 << o; n += vnoise((x / S) * p, (y / S) * p, p, o + 3) * amp; tot += amp; amp *= 0.5; }
+    n = Math.min(0.999, Math.max(0, (n / tot - 0.5) * 1.6 + 0.5));
+    const k = n * (ramp.length - 1), i = Math.floor(k), f = k - i, a = ramp[i], b = ramp[Math.min(ramp.length - 1, i + 1)];
+    const grit = (hash(x * 3.1, y * 7.7) - 0.5) * 14;
+    const o = (y * S + x) * 4;
+    im.data[o] = a[0] + (b[0] - a[0]) * f + grit; im.data[o + 1] = a[1] + (b[1] - a[1]) * f + grit; im.data[o + 2] = a[2] + (b[2] - a[2]) * f + grit * 0.8; im.data[o + 3] = 255;
   }
-  for (let i = 0; i < 60; i++) { // pebbles
-    const x = hash(i, 21) * 256, y = hash(i, 22) * 256, r = 0.8 + hash(i, 23) * 2.2;
-    g.fillStyle = "rgba(40,28,16,.45)"; g.beginPath(); g.arc(x + 0.8, y + 0.8, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = `rgba(${170 + hash(i, 24) * 40},${150 + hash(i, 25) * 30},${120 + hash(i, 26) * 30},.9)`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  g.putImageData(im, 0, 0);
+  for (let i = 0; i < 22; i++) { // small stones
+    const x = hash(i, 21) * S, y = hash(i, 22) * S, r = 1.2 + hash(i, 23) * 2.6;
+    g.fillStyle = "rgba(35,24,14,.5)"; g.beginPath(); g.ellipse(x + 1, y + 1.2, r * 1.2, r, 0, 0, Math.PI * 2); g.fill();
+    const v = 150 + hash(i, 24) * 50;
+    g.fillStyle = `rgb(${v},${v - 10},${v - 25})`; g.beginPath(); g.ellipse(x, y, r * 1.2, r, hash(i, 25) * 3, 0, Math.PI * 2); g.fill();
   }
   return (dirt = c);
 }
@@ -67,6 +80,7 @@ export function dirtFill(g2: CanvasRenderingContext2D): CanvasPattern | string {
 
 /** True once the grass and earth textures have loaded (bake terrain after this). */
 export const groundReady = () => !!grassTile() && !!dirtTile();
+
 
 /** The grass as a fill (the pattern once its texture has loaded): Chonk Sticks' banks, Bling My Grunt's corridors. */
 export function grassFill(g2: CanvasRenderingContext2D): CanvasPattern | string {

@@ -51,6 +51,19 @@ export class CastleBuildings {
         y += art.castle[piece].size.y * (r.height ?? 1);
       }
       for (const e of r.extras ?? []) {
+        if (e.stack) { // a little tower of its own
+          let yy = 0;
+          for (const [piece, t] of e.stack) {
+            const q = place(art.castle[piece], tinted(t));
+            q.position.set(e.x, yy, e.z);
+            q.rotation.y = e.ry ?? 0;
+            q.scale.setScalar(e.s ?? 1);
+            g.add(q);
+            if (!piece.startsWith("flag")) yy += art.castle[piece].size.y * (e.s ?? 1);
+          }
+          continue;
+        }
+        if (!e.piece) continue;
         const p = place(art.castle[e.piece], tinted(e.tint));
         p.position.set(e.x, e.piece.startsWith("flag") && e.x === 0 && e.z === 0 ? y : 0, e.z);
         p.rotation.y = e.ry ?? 0;
