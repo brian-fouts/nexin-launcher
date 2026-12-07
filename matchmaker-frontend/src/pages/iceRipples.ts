@@ -1,7 +1,7 @@
 // Ripples on the ice (owner: waves come out of an epicenter with an amplitude and a frequency; they ripple the ice
 // only, never the ground or the snow; they make it harder to see but don't affect steering; players and monsters ride
 // on top of the waves). Pure height maths (tested) plus the shader patch for the ice materials. Shared with
-// arcade-frontend src/art (copy).
+// shared/web src/art (copy).
 import type * as THREE from 'three'
 
 /** One source of waves: epicenter (tiles), amplitude (metres), frequency (waves a second), reach (tiles; waves fade). */

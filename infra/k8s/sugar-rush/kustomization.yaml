@@ -1,0 +1,23 @@
+namespace: sugar-rush
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - ecr-refresh.yaml
+configMapGenerator:
+  - name: sugar-rush-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=sugar-rush.loki-console.com,sugar-rush-backend,sugar-rush-backend.sugar-rush,sugar-rush-backend.sugar-rush.svc,sugar-rush-backend.sugar-rush.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - FRONTEND_URL=https://sugar-rush.loki-console.com
+      - CONTROL_URL=http://sugar-rush-backend.sugar-rush:8030/internal
+images:
+  # pinned by scripts/deploy.sh (sugar-rush-backend / sugar-rush-frontend)
+  - name: sugar-rush-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/sugar-rush-backend
+    newTag: "not-deployed-yet"
+  - name: sugar-rush-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/sugar-rush-frontend
+    newTag: "not-deployed-yet"

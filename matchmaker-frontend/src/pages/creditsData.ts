@@ -6,6 +6,8 @@ export type Section = { title: string; items: Credit[] }
 
 const CC0 = { license: 'CC0 1.0 (public domain)', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
 const CCBY3 = { license: 'CC BY 3.0', licenseUrl: 'https://creativecommons.org/licenses/by/3.0/' }
+// the real-time games built on shared/ (scripts/games.sh), which share one sound set
+const RT = 'Bounty Hunters, Chonk Sticks, Castle Squabble, Bling My Grunt, Ice Shenanigans, Polar Pickup, Shroom World'
 const MIT = { license: 'MIT' }
 const CCBY4 = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' }
 
@@ -60,14 +62,14 @@ export const CREDITS: Section[] = [
   {
     title: 'Sounds',
     items: [
-      { what: 'Sound effects', by: 'BigSoundBank (Joseph Sardin)', url: 'https://bigsoundbank.com/', ...CC0, usedIn: "Tower Defense, Texas Hold'em, Arcade" },
+      { what: 'Sound effects', by: 'BigSoundBank (Joseph Sardin)', url: 'https://bigsoundbank.com/', ...CC0, usedIn: `Tower Defense, Texas Hold'em, ${RT}` },
       { what: 'The Free Firearm Sound Library', by: 'OpenGameArt contributors', url: 'https://opengameart.org/content/the-free-firearm-sound-library', ...CC0,
-        usedIn: 'Tower Defense, Arcade' },
+        usedIn: `Tower Defense, ${RT}` },
       { what: '150 Combat Sound Effects', by: 'Kenney, CoMiGo, Kronbits, lentikula', url: 'https://opengameart.org/node/195932', ...CC0,
-        usedIn: 'Tower Defense, Arcade' },
-      { what: 'Casino Audio', by: 'Kenney', url: 'https://kenney.nl/assets/casino-audio', ...CC0, usedIn: "Texas Hold'em, Arcade" },
+        usedIn: `Tower Defense, ${RT}` },
+      { what: 'Casino Audio', by: 'Kenney', url: 'https://kenney.nl/assets/casino-audio', ...CC0, usedIn: `Texas Hold'em, ${RT}` },
       { what: '"Sad Trombone"', by: 'Joe Lamb (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Sad_Trombone-Joe_Lamb-665429450.ogg',
-        ...CCBY3, usedIn: "Texas Hold'em, Arcade", note: 'Trimmed and normalized.' },
+        ...CCBY3, usedIn: `Texas Hold'em, ${RT}`, note: 'Trimmed and normalized.' },
       { what: '"KazooA"', by: 'NoiseCollector (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:NoiseCollector_KazooA.wav',
         ...CCBY3, usedIn: "Texas Hold'em", note: 'Trimmed and normalized.' },
     ],

@@ -1,6 +1,6 @@
 // Snow scenery for the ice landscape (owner: "extra snow environment flare"): fallen logs under snow, snowmen, rocks
 // of several shapes, small frozen puddles, a frozen waterfall and low drifting fog. Built from shared materials;
-// iceLand.ts places them. Shared art: arcade-frontend/src/art keeps an identical copy (scripts/tests/test_shared_art.sh).
+// iceLand.ts places them. Shared art: shared/web/src/art keeps an identical copy (scripts/tests/test_shared_art.sh).
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ROCK_SHAPES, noise2, smoothstep, type Prop } from './terrainLogic'

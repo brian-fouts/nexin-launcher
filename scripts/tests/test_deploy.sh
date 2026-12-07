@@ -9,7 +9,13 @@ DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh"
 set +e +o pipefail
 check "namespace: tower defense" towerdefense "$(namespace_for tower-defense-frontend)"
 check "namespace: hold'em" holdem "$(namespace_for holdem-backend)"
-check "namespace: arcade" arcade "$(namespace_for arcade-frontend)"
+check "namespace: a game's backend"  bounty-hunters "$(namespace_for bounty-hunters-backend)"
+check "namespace: a game's frontend" ice-shenanigans "$(namespace_for ice-shenanigans-frontend)"
+namespace_for arcade-backend > /dev/null 2>&1; check "namespace: the retired arcade is gone" 1 $?
+check "--game: both services of a game" "chonk-sticks-backend chonk-sticks-frontend holdem-backend" \
+  "$(expand_games --game chonk-sticks | tr '\n' ' ')$(expand_games holdem-backend)"
+check "--game all: 14 services" 14 "$(expand_games --game all | wc -l | tr -d ' ')"
+check "tests: a game backend" "scripts/test-backend.sh polar-pickup-backend -q" "$(tests_for polar-pickup-backend)"
 check "namespace: checkers"      checkers     "$(namespace_for game-backend)"
 check "namespace: matchmaker"    matchmaker   "$(namespace_for matchmaker-backend)"
 namespace_for discord-bot > /dev/null 2>&1; check "namespace: undeployed service refused" 1 $?

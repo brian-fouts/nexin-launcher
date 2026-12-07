@@ -534,4 +534,11 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
   slime, rat-barn plague (rat shots), radar marker with a ping per mark, oil rig -> refinery step by step, per-tower
   target priority in the tower panel. **Note:** deploy.sh needs a clean tree; when another session has uncommitted
   work in the repo, don't stash it (it is being edited live) - wait or ask.
+- 2026-12-07: **No more "arcade"** (owner: "every game should have its own backend and its own frontend. we can have a
+  shared directory"). The seven real-time games are each `<slug>-backend` + `<slug>-frontend`, namespace `<slug>`,
+  host `<slug>.loki-console.com`, secrets `infra/secrets/<slug>.env` (takes over the game's App from `arcade.env`);
+  common code in `shared/` (`shared/python/gamekit`, `shared/web`; build context `shared`). Game list:
+  `scripts/games.sh`. Deploy: `scripts/deploy.sh --game <slug>|all`. Docs: docs/games/README.md. Branch
+  `split-arcade-games` (not yet deployed). Cutover needs: terraform apply (new repos, DNS, aliases), deploy all 14
+  services, then delete the old `arcade` namespace (its backend registers the same Apps) - owner's OK first.
 

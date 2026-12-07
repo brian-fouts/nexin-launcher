@@ -1,0 +1,23 @@
+namespace: polar-pickup
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - ecr-refresh.yaml
+configMapGenerator:
+  - name: polar-pickup-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=polar-pickup.loki-console.com,polar-pickup-backend,polar-pickup-backend.polar-pickup,polar-pickup-backend.polar-pickup.svc,polar-pickup-backend.polar-pickup.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - FRONTEND_URL=https://polar-pickup.loki-console.com
+      - CONTROL_URL=http://polar-pickup-backend.polar-pickup:8030/internal
+images:
+  # pinned by scripts/deploy.sh (polar-pickup-backend / polar-pickup-frontend)
+  - name: polar-pickup-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/polar-pickup-backend
+    newTag: "not-deployed-yet"
+  - name: polar-pickup-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/polar-pickup-frontend
+    newTag: "not-deployed-yet"

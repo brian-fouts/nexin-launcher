@@ -42,12 +42,12 @@
    cloud of smoke, and more (be creative; many are already needed by the games).
 8. **Siege props**: e.g. Castle Squabble's catapult needs a cart and a projectile.
 11. **No placeholder monsters anywhere (owner, 2026-12-07):** every monster in every game (Tower Defense,
-    the arcade games, Castle Squabble units...) must come from this art package (Menagerie beasts or Mixamo
+    the real-time games, Castle Squabble units...) must come from this art package (Menagerie beasts or Mixamo
     characters), never hand-built primitive shapes.
 12. **Animation fidelity (owner feedback):** props must exist for what an animation does (the archer draws a real
     arrow; the wizard holds a staff and casts in a way a staff fits); walk/run pace comes from the clip's planted
     feet (no foot sliding).
-16. **Every game gets real art, no temp graphics** (owner, 2026-12-07): landscapes for the recent arcade games and a
+16. **Every game gets real art, no temp graphics** (owner, 2026-12-07): landscapes for the recent real-time games and a
     finished art style for each; "the ice maze thing looks like a prototype". Audit every game, list each temp
     graphic, replace with art-package assets (terrain, props, characters via their game LOD).
 17. **Sketchfab as a source** (owner): CC-BY / CC0 only, downloadable, original work (no rips of commercial games:

@@ -195,7 +195,8 @@ resource "aws_route53_record" "holdem" {
 }
 
 
-# Nexin Arcade (docs/arcade/README.md): seven games on one host, same distribution as the other app hosts.
+# RETIRED: the old shared arcade host; each game now has its own (ecr-games.tf). Remove (and its CloudFront alias)
+# once arcade.loki-console.com serves nothing.
 resource "aws_route53_record" "arcade" {
   zone_id = var.hosted_zone_id
   name    = "arcade.loki-console.com"

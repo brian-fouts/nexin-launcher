@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bling-my-grunt-frontend
+  labels: { app: bling-my-grunt-frontend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: bling-my-grunt-frontend }
+  template:
+    metadata:
+      labels: { app: bling-my-grunt-frontend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      containers:
+        - name: bling-my-grunt-frontend
+          image: bling-my-grunt-frontend
+          ports:
+            - { containerPort: 80, name: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bling-my-grunt-frontend
+spec:
+  selector: { app: bling-my-grunt-frontend }
+  ports:
+    - { port: 80, targetPort: http, name: http }

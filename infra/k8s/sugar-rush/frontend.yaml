@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sugar-rush-frontend
+  labels: { app: sugar-rush-frontend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: sugar-rush-frontend }
+  template:
+    metadata:
+      labels: { app: sugar-rush-frontend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      containers:
+        - name: sugar-rush-frontend
+          image: sugar-rush-frontend
+          ports:
+            - { containerPort: 80, name: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sugar-rush-frontend
+spec:
+  selector: { app: sugar-rush-frontend }
+  ports:
+    - { port: 80, targetPort: http, name: http }

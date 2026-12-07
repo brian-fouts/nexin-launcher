@@ -8,7 +8,7 @@ resource "aws_cloudfront_distribution" "main" {
   lifecycle {
     prevent_destroy = true
   }
-  aliases                         = ["discord-bot.loki-console.com", "game-api.loki-console.com", "game.loki-console.com", "matchmaker-api.loki-console.com", "matchmaker.loki-console.com", "towerdefense.loki-console.com", "checkers.loki-console.com", "holdem.loki-console.com", "arcade.loki-console.com"]
+  aliases                         = ["discord-bot.loki-console.com", "game-api.loki-console.com", "game.loki-console.com", "matchmaker-api.loki-console.com", "matchmaker.loki-console.com", "towerdefense.loki-console.com", "checkers.loki-console.com", "holdem.loki-console.com", "arcade.loki-console.com", "bounty-hunters.loki-console.com", "chonk-sticks.loki-console.com", "castle-squabble.loki-console.com", "bling-my-grunt.loki-console.com", "ice-shenanigans.loki-console.com", "polar-pickup.loki-console.com", "sugar-rush.loki-console.com"]
   anycast_ip_list_id              = null
   comment                         = null
   continuous_deployment_policy_id = null

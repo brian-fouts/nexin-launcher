@@ -12,7 +12,13 @@ check "repo: game-backend is the checkers repo"  loadstone-gaming/checkers-backe
 check "repo: game-frontend is the checkers repo" loadstone-gaming/checkers-frontend "$(repo_for game-frontend)"
 check "repo: matchmaker keeps its name"          loadstone-gaming/matchmaker-backend "$(repo_for matchmaker-backend)"
 check "repo: hold'em backend"                 loadstone-gaming/holdem-backend "$(repo_for holdem-backend)"
-check "repo: arcade backend"                  loadstone-gaming/arcade-backend "$(repo_for arcade-backend)"
+check "repo: a gamekit game's backend"        loadstone-gaming/bounty-hunters-backend "$(repo_for bounty-hunters-backend)"
+check "repo: a gamekit game's frontend"       loadstone-gaming/sugar-rush-frontend "$(repo_for sugar-rush-frontend)"
+repo_for arcade-backend > /dev/null 2>&1; check "repo: the retired arcade is gone" 1 $?
+uses_sdk chonk-sticks-backend; check "sdk: gamekit backends use it" 0 $?
+uses_sdk chonk-sticks-frontend; check "sdk: gamekit frontends don't" 1 $?
+uses_shared chonk-sticks-frontend && uses_shared chonk-sticks-backend; check "shared: both halves of a game use it" 0 $?
+uses_shared holdem-backend; check "shared: other services don't" 1 $?
 repo_for nope > /dev/null 2>&1; check "repo: unknown service refused" 1 $?
 
 # Tags in a throwaway git repo
@@ -34,6 +40,10 @@ mkdir -p "$T/other" && echo x > "$T/other/f"
 check "tag: changes elsewhere don't dirty this service" "$sha" "$(image_tag svc)"
 
 # Dry run of the real script: arm64 only, pushes the tag it builds, never :latest
+out=$(DRY_RUN=1 "$DIR/build-push.sh" ice-shenanigans-backend ice-shenanigans-frontend 2>&1)
+has "dry run: a game backend gets the SDK and shared build contexts" "--build-context sdk=$(cd "$DIR/.." && pwd)/sdk/python --build-context shared=" "$out"
+has "dry run: a game frontend gets shared + its private art" "--build-context shared=$(cd "$DIR/.." && pwd)/shared --build-context art=docker-image://" "$out"
+has "dry run: pushes the game's own repo" "docker push 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/ice-shenanigans-frontend:" "$out"
 out=$(DRY_RUN=1 "$DIR/build-push.sh" game-backend 2>&1)
 has "dry run: builds linux/arm64" "build --load --platform linux/arm64" "$out"
 has "dry run: game-backend gets the SDK build context" "--build-context sdk=" "$out"

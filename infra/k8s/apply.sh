@@ -6,7 +6,9 @@
 #   infra/secrets/towerdefense.env MATCHMAKING_APP_ID + MATCHMAKING_SECRET (generated if missing; the matching App is
 #                                 created in the matchmaker by `manage.py ensure_game_app`, spec D7)
 #   infra/secrets/holdem.env     DJANGO_SECRET_KEY, MATCHMAKING_APP_ID + MATCHMAKING_SECRET (generated if missing)
-#   infra/secrets/arcade.env     DJANGO_SECRET_KEY + <GAME>_APP_ID/<GAME>_SECRET for each arcade game (generated if missing)
+#   infra/secrets/<slug>.env     one per game in scripts/games.sh: DJANGO_SECRET_KEY, MATCHMAKING_APP_ID +
+#                                 MATCHMAKING_SECRET (generated if missing; the first run takes the game's credentials
+#                                 from the retired infra/secrets/arcade.env, so the launcher keeps the same App)
 #   ECR pull key                  terraform output of infra/terraform/proxy (IAM user nexin-ecr-pull)
 # Manifests are rendered here (kubectl kustomize) and applied on the server over ssh. Prints no secret values.
 #
@@ -35,32 +37,24 @@ secret_yaml() { # namespace name KEY=VALUE...  -> Secret manifest on stdout
   kubectl create secret generic "$name" -n "$ns" --dry-run=client -o yaml --from-env-file=<(printf '%s\n' "$@")
   echo ---
 }
-# The arcade (docs/arcade/README.md): one backend, one matchmaker App per game. prefix:launcher name
-ARCADE_GAMES=("BOUNTY_HUNTERS:Bounty Hunters" "CHONK_STICKS:Chonk Sticks" "CASTLE_SQUABBLE:Castle Squabble"
-  "BLING_MY_GRUNT:Bling My Grunt" "ICE_SHENANIGANS:Ice Shenanigans" "POLAR_PICKUP:Polar Pickup"
-  "SUGAR_RUSH:Sugar Rush Funhouse")
+# The gamekit games (shared/README.md): each its own backend, namespace and matchmaker App. GAMEKIT_GAMES = slug:name
+. "$K8S_DIR/../../scripts/games.sh"
 
-ensure_arcade_env() { # file: DJANGO_SECRET_KEY + an app id and secret per game
-  local f=$1 g p
-  ensure_env "$f" DJANGO_SECRET_KEY
-  for g in "${ARCADE_GAMES[@]}"; do
-    p=${g%%:*}
-    ensure_env "$f" "${p}_SECRET"
-    grep -q "^${p}_APP_ID=" "$f" || echo "${p}_APP_ID=$(uuidgen | tr 'A-Z' 'a-z')" >> "$f"
-  done
+ensure_game_env() { # file slug [legacy arcade.env]: DJANGO_SECRET_KEY + the game's own app id and secret
+  local f=$1 slug=$2 legacy=${3:-} p v
+  p=$(echo "$slug" | tr 'a-z-' 'A-Z_')  # the old per-game prefix in arcade.env, e.g. BOUNTY_HUNTERS
+  [[ -e "$f" ]] || { (umask 077; : > "$f"); }
+  if [[ -n "$legacy" && -f "$legacy" ]]; then
+    for k in APP_ID SECRET; do
+      v=$(env_get "$legacy" "${p}_$k")
+      if [[ -n "$v" ]] && ! grep -q "^MATCHMAKING_$k=" "$f"; then echo "MATCHMAKING_$k=$v" >> "$f"; fi
+    done
+  fi
+  ensure_env "$f" DJANGO_SECRET_KEY MATCHMAKING_SECRET
+  grep -q '^MATCHMAKING_APP_ID=' "$f" || echo "MATCHMAKING_APP_ID=$(uuidgen | tr 'A-Z' 'a-z')" >> "$f"
 }
 
-arcade_secret_args() { # KEY=VALUE lines for the arcade-backend Secret
-  local g p
-  echo "DJANGO_SECRET_KEY=$(env_get "$ARC_ENV" DJANGO_SECRET_KEY)"
-  for g in "${ARCADE_GAMES[@]}"; do
-    p=${g%%:*}
-    echo "${p}_APP_ID=$(env_get "$ARC_ENV" "${p}_APP_ID")"
-    echo "${p}_SECRET=$(env_get "$ARC_ENV" "${p}_SECRET")"
-  done
-}
-
-render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ARC_ENV ECR_ID ECR_KEY
+render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ECR_ID ECR_KEY, and SECRETS_DIR/<slug>.env per game
   local pg ck
   pg=$(env_get "$MM_ENV" POSTGRES_PASSWORD); ck=$(env_get "$MM_ENV" CHECKERS_DB_PASSWORD)
   secret_yaml matchmaker db-secret POSTGRES_DB=nexin POSTGRES_USER=nexin "POSTGRES_PASSWORD=$pg" "CHECKERS_DB_PASSWORD=$ck"
@@ -73,9 +67,12 @@ render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ARC_ENV ECR_ID ECR_KEY
   secret_yaml holdem holdem-backend-secret "DJANGO_SECRET_KEY=$(env_get "$HE_ENV" DJANGO_SECRET_KEY)" \
     "POSTGRES_PASSWORD=$(env_get "$MM_ENV" HOLDEM_DB_PASSWORD)" \
     "MATCHMAKING_APP_ID=$(env_get "$HE_ENV" MATCHMAKING_APP_ID)" "MATCHMAKING_SECRET=$(env_get "$HE_ENV" MATCHMAKING_SECRET)"
-  local arc=()
-  while IFS= read -r line; do arc+=("$line"); done < <(arcade_secret_args)
-  secret_yaml arcade arcade-backend-secret "${arc[@]}"
+  local slug env
+  for slug in $(gamekit_slugs); do
+    env="$SECRETS_DIR/$slug.env"
+    secret_yaml "$slug" "$slug-backend-secret" "DJANGO_SECRET_KEY=$(env_get "$env" DJANGO_SECRET_KEY)" \
+      "MATCHMAKING_APP_ID=$(env_get "$env" MATCHMAKING_APP_ID)" "MATCHMAKING_SECRET=$(env_get "$env" MATCHMAKING_SECRET)"
+  done
   secret_yaml ecr-refresh aws-ecr-credentials "AWS_ACCESS_KEY_ID=$ECR_ID" "AWS_SECRET_ACCESS_KEY=$ECR_KEY"
 }
 
@@ -121,8 +118,8 @@ main() {
   HE_ENV="$SECRETS_DIR/holdem.env"
   ensure_env "$HE_ENV" DJANGO_SECRET_KEY MATCHMAKING_SECRET
   grep -q '^MATCHMAKING_APP_ID=' "$HE_ENV" || echo "MATCHMAKING_APP_ID=$(uuidgen | tr 'A-Z' 'a-z')" >> "$HE_ENV"
-  ARC_ENV="$SECRETS_DIR/arcade.env"
-  ensure_arcade_env "$ARC_ENV"
+  local slug
+  for slug in $(gamekit_slugs); do ensure_game_env "$SECRETS_DIR/$slug.env" "$slug" "$SECRETS_DIR/arcade.env"; done
   ECR_ID=$(terraform -chdir="$TF_DIR" output -raw ecr_pull_access_key_id)
   ECR_KEY=$(terraform -chdir="$TF_DIR" output -raw ecr_pull_secret_access_key)
   [[ -n "$(env_get "$CK_ENV" MATCHMAKING_APP_ID)" ]] || echo "note: no MATCHMAKING_APP_ID in $CK_ENV yet; game-backend waits in its register step"
@@ -149,11 +146,9 @@ main() {
     game_app_json "$env" "$name" |
       ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker exec -i deploy/matchmaker-backend -c matchmaker-backend -- python manage.py ensure_game_app
   done
-  local g p
-  for g in "${ARCADE_GAMES[@]}"; do
-    p=${g%%:*}
-    jq -n --arg id "$(env_get "$ARC_ENV" "${p}_APP_ID")" --arg s "$(env_get "$ARC_ENV" "${p}_SECRET")" --arg n "${g#*:}" \
-      '{app_id: $id, secret: $s, name: $n}' |
+  local g
+  for g in "${GAMEKIT_GAMES[@]}"; do
+    game_app_json "$SECRETS_DIR/${g%%:*}.env" "${g#*:}" |
       ssh_node "$user" "$ip" sudo k3s kubectl -n matchmaker exec -i deploy/matchmaker-backend -c matchmaker-backend -- python manage.py ensure_game_app
   done
   ssh_node "$user" "$ip" sudo k3s kubectl -n ecr-refresh create job "ecr-refresh-manual-$(date +%s)" --from=cronjob/ecr-refresh

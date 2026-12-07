@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chonk-sticks-frontend
+  labels: { app: chonk-sticks-frontend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: chonk-sticks-frontend }
+  template:
+    metadata:
+      labels: { app: chonk-sticks-frontend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      containers:
+        - name: chonk-sticks-frontend
+          image: chonk-sticks-frontend
+          ports:
+            - { containerPort: 80, name: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chonk-sticks-frontend
+spec:
+  selector: { app: chonk-sticks-frontend }
+  ports:
+    - { port: 80, targetPort: http, name: http }

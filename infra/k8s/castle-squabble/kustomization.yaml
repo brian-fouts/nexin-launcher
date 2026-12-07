@@ -1,0 +1,23 @@
+namespace: castle-squabble
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - ecr-refresh.yaml
+configMapGenerator:
+  - name: castle-squabble-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=castle-squabble.loki-console.com,castle-squabble-backend,castle-squabble-backend.castle-squabble,castle-squabble-backend.castle-squabble.svc,castle-squabble-backend.castle-squabble.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - FRONTEND_URL=https://castle-squabble.loki-console.com
+      - CONTROL_URL=http://castle-squabble-backend.castle-squabble:8030/internal
+images:
+  # pinned by scripts/deploy.sh (castle-squabble-backend / castle-squabble-frontend)
+  - name: castle-squabble-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/castle-squabble-backend
+    newTag: "not-deployed-yet"
+  - name: castle-squabble-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/castle-squabble-frontend
+    newTag: "not-deployed-yet"

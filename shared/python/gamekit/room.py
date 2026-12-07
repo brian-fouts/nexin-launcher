@@ -1,0 +1,305 @@
+"""One asyncio Room per session: the lobby (who is here, host, bots), then the game clock. Everything runs on
+daphne's one event loop and Game methods never await, so no locks are needed. Matchmaker calls go to threads.
+
+Protocol (JSON over /ws/<slug>/?ticket=…&session_id=…)
+  client -> server: start | bots {n} | input {...game specific...} | rematch | ping
+  server -> client: hello {you, game, name} | state {phase, lobby, g, fx} | error {message, fatal}
+                    | ended {result} | redirect {url}
+"""
+import asyncio
+import logging
+import random
+import time
+
+from .spec import GameSpec
+
+log = logging.getLogger(__name__)
+ROOMS: dict = {}
+ABANDON_SECONDS = 90  # a started game with no human connected for this long ends as "game abandoned"
+LOBBY_EMPTY_SECONDS = 120  # a lobby nobody is in for this long ends as "game abandoned"
+STOP_AFTER_END_SECONDS = 900
+
+
+def get_room(spec: GameSpec, session, server) -> "Room":
+    r = ROOMS.get(session.session_id)
+    if r is None:
+        r = ROOMS[session.session_id] = Room(spec, session, server)
+        r.start()
+    return r
+
+
+class Room:
+    def __init__(self, spec, session, server, clock=time.monotonic, rng=None):
+        self.spec = spec
+        self.session = session
+        self.server = server  # nexin GameServer
+        self.clock = clock
+        self.rng = rng or random.Random()
+        self.sockets: dict = {}  # consumer -> seat
+        self.order: list = []  # human player ids in join order
+        self.names: dict = {}
+        self.host: str | None = None
+        settings = session.settings or {}
+        default = next((f.get("default", 0) for f in spec.schema if f["key"] == "bots"), 0)
+        self.bots = int(settings.get("bots", default) or 0)
+        self.phase = "lobby"  # lobby | playing | ended
+        self.game = None
+        self.result = None
+        self.rematch = None
+        self.completed = False
+        self.dirty = True
+        self.empty_since = clock()
+        self.ended_at = None
+        # consumer -> version of the game's static data (map, catalog) it already has; a game that changes it (a new
+        # level) bumps `static_version` and everyone gets it again
+        self.static_sent: dict = {}
+        self._task = None
+        self._background: set = set()
+
+    # ------------------------------------------------------------------ plumbing
+    def start(self):
+        self._task = asyncio.get_running_loop().create_task(self._run())
+
+    def stop(self):
+        if self._task:
+            self._task.cancel()
+        ROOMS.pop(self.session.session_id, None)
+
+    def _later(self, fn, *args):
+        async def go():
+            try:
+                return await asyncio.to_thread(fn, *args)
+            except Exception as e:  # best effort
+                log.warning("%s failed: %s", getattr(fn, "__name__", fn), e)
+        task = asyncio.get_running_loop().create_task(go())
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    def humans_connected(self) -> list:
+        return [s.identity_id for s in self.sockets.values() if s.role == "player"]
+
+    # ------------------------------------------------------------------ connections
+    async def connect(self, consumer, seat):
+        self.sockets[consumer] = seat
+        role = seat.role
+        if role == "player":
+            if seat.identity_id not in self.order:
+                self.order.append(seat.identity_id)
+            self.names[seat.identity_id] = seat.name
+            if self.host is None or self.host not in self.humans_connected():
+                self.host = seat.identity_id
+            if self.game is not None:
+                ok = seat.identity_id in self.game.names or self.game.add_player(seat.identity_id, seat.name)
+                if not ok:
+                    role = "watcher"
+                else:
+                    self.game.set_connected(seat.identity_id, True)
+        self.dirty = True
+        await consumer.send_json({"type": "hello", "game": self.spec.slug, "name": self.spec.name,
+                                  "you": {"id": seat.identity_id, "name": seat.name, "role": role}})
+        await self._send(consumer)
+        return role
+
+    async def disconnect(self, consumer):
+        seat = self.sockets.pop(consumer, None)
+        self.static_sent.pop(consumer, None)
+        if not seat:
+            return
+        if seat.role == "player":
+            still = seat.identity_id in self.humans_connected()
+            if not still:
+                if self.game is not None:
+                    self.game.set_connected(seat.identity_id, False)
+                elif seat.identity_id in self.order:  # left the lobby
+                    self.order.remove(seat.identity_id)
+                if self.host == seat.identity_id:
+                    rest = self.humans_connected()
+                    self.host = rest[0] if rest else None
+        self.dirty = True
+
+    def closed_by_matchmaker(self, reason):
+        if self.phase != "ended":
+            self.phase, self.result, self.completed = "ended", reason, True
+            self.ended_at = self.clock()
+            self.dirty = True
+
+    # ------------------------------------------------------------------ commands
+    async def command(self, consumer, msg: dict):
+        seat = self.sockets.get(consumer)
+        if not seat:
+            return
+        kind = msg.get("type")
+        me = seat.identity_id
+        is_player = seat.role == "player"
+        if kind == "input":
+            if self.phase == "playing" and is_player and self.game and me in self.game.names:
+                self.game.command(me, msg)
+            return
+        if kind == "start":
+            if self.phase != "lobby" or me != self.host:
+                return await self._error(consumer, "Only the host can start the game.")
+            self._begin()
+        elif kind == "bots":
+            if self.phase != "lobby" or me != self.host:
+                return
+            cls = self.spec.game_class()
+            try:
+                n = int(msg.get("n"))
+            except (TypeError, ValueError):
+                return
+            self.bots = max(0, min(n, getattr(cls, "MAX_BOTS", 7)))
+            self.dirty = True
+        elif kind == "rematch":
+            await self._rematch(consumer, seat)
+
+    async def _error(self, consumer, message):
+        await consumer.send_json({"type": "error", "message": message})
+
+    def _begin(self):
+        cls = self.spec.game_class()
+        self.game = cls(self.session.settings or {}, self.rng)
+        for pid in self.order:
+            self.game.add_player(pid, self.names.get(pid, "Player"))
+            self.game.set_connected(pid, pid in self.humans_connected())
+        for _ in range(self.bots):
+            self.game.add_bot()
+        self.game.begin()
+        self.phase = "playing"
+        self.dirty = True
+        self._later(self.server.mark_started, self.session.session_id)
+
+    # ------------------------------------------------------------------ rematch (SDK; see holdem actor)
+    async def _rematch(self, consumer, seat):
+        if self.phase != "ended" or seat.role != "player":
+            return await self._error(consumer, "A rematch can start when the game is over.")
+        offer = self.rematch
+        try:
+            if offer is None:
+                watchers = [s for s in self.sockets.values() if s.role == "watcher"]
+                res = await asyncio.to_thread(self.server.propose_rematch, self.session.session_id, seat,
+                                              dict(self.session.settings), self.session.watchers_allowed, watchers)
+                self.rematch = {"offer_id": res.get("offer_id"), "from": seat.name, "accepted": [seat.identity_id],
+                                "names": [seat.name]}
+                if res.get("tickets") or res.get("session_id"):  # single player: straight to the new session
+                    await self._redirect(res)
+                self.dirty = True
+                return
+            if seat.identity_id in offer["accepted"]:
+                return
+            res = await asyncio.to_thread(self.server.accept_rematch, offer["offer_id"], seat)
+        except Exception as e:
+            log.warning("rematch failed: %s", e)
+            return await self._error(consumer, "Couldn't start a rematch. Try again from the launcher.")
+        offer["accepted"].append(seat.identity_id)
+        offer["names"].append(seat.name)
+        self.dirty = True
+        if not res.get("waiting"):
+            await self._redirect(res)
+
+    async def _redirect(self, res):
+        tickets = res.get("tickets") or {}
+        wurls = list(res.get("watcher_urls") or [])
+        for consumer, seat in list(self.sockets.items()):
+            url = tickets.get(seat.identity_id) if seat.role == "player" else (wurls.pop(0) if wurls else None)
+            if url:
+                try:
+                    await consumer.send_json({"type": "redirect", "url": url})
+                except Exception:
+                    pass
+
+    # ------------------------------------------------------------------ the clock
+    def lobby_view(self) -> dict:
+        cls = self.spec.game_class()
+        connected = set(self.humans_connected())
+        return {"players": [{"id": p, "name": self.names.get(p, "Player"), "connected": p in connected,
+                             "host": p == self.host} for p in self.order],
+                "host": self.host, "bots": self.bots, "max_bots": getattr(cls, "MAX_BOTS", 7),
+                "watchers": sorted(s.name for s in self.sockets.values() if s.role == "watcher"),
+                "rematch": self.rematch and {"from": self.rematch["from"], "names": self.rematch["names"]},
+                "result": self.result}
+
+    async def _send(self, consumer, fx=None):
+        seat = self.sockets.get(consumer)
+        if not seat:
+            return
+        msg = {"type": "state", "phase": self.phase, "lobby": self.lobby_view()}
+        if self.game is not None:
+            pid = seat.identity_id if seat.role == "player" and seat.identity_id in self.game.names else None
+            msg["g"] = self.game.view(pid)
+            msg["fx"] = fx or []
+            ver = getattr(self.game, "static_version", 0)
+            if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver:
+                msg["static"] = self.game.static()
+                self.static_sent[consumer] = ver
+        try:
+            await consumer.send_json(msg)
+        except Exception as e:  # closed socket; its disconnect comes separately
+            log.info("send failed: %s", e)
+
+    async def broadcast(self):
+        fx = []
+        if self.game is not None:
+            fx, self.game.fx = self.game.fx, []
+        for consumer in list(self.sockets):
+            await self._send(consumer, fx)
+        self.dirty = False
+
+    def tick(self, dt: float) -> None:
+        """One simulation step (also used directly by tests)."""
+        if self.phase == "playing" and self.game is not None:
+            self.game.step(dt)
+            if self.game.result and self.phase != "ended":
+                self.phase, self.result = "ended", self.game.result
+                self.ended_at = self.clock()
+                self.dirty = True
+                if not self.completed:
+                    self.completed = True
+                    self._later(self.server.complete, self.session.session_id, self.result)
+
+    async def _run(self):
+        loop = asyncio.get_running_loop()
+        steps = 0
+        nxt = loop.time()
+        try:
+            while True:
+                cls_tick = getattr(self.game, "TICK", 30) if self.game else 10
+                dt = 1.0 / cls_tick
+                now = self.clock()
+                if self.phase == "playing":
+                    self.tick(dt)
+                    steps += 1
+                    if steps % self.game.SEND_EVERY == 0 or self.dirty:
+                        await self.broadcast()
+                elif self.dirty:
+                    await self.broadcast()
+                # housekeeping
+                humans = self.humans_connected()
+                if humans or self.sockets:
+                    self.empty_since = None
+                elif self.empty_since is None:
+                    self.empty_since = now
+                if self.empty_since is not None and not self.completed:
+                    limit = LOBBY_EMPTY_SECONDS if self.phase == "lobby" else ABANDON_SECONDS
+                    if now - self.empty_since > limit:
+                        self.completed = True
+                        self.phase, self.result = "ended", "game abandoned"
+                        self._later(self.server.complete, self.session.session_id, "game abandoned")
+                if self.phase == "ended" and not self.sockets and self.ended_at and \
+                        now - self.ended_at > STOP_AFTER_END_SECONDS:
+                    self.stop()
+                    return
+                nxt += dt
+                delay = nxt - loop.time()
+                if delay < -0.5:  # fell far behind (slow Pi): don't try to catch up
+                    nxt = loop.time()
+                    delay = 0
+                await asyncio.sleep(max(0.0, delay))
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            log.exception("room %s crashed", self.session.session_id)
+            self.phase, self.result = "ended", "the game crashed (sorry!)"
+            await self.broadcast()
+            if not self.completed:
+                self.completed = True
+                self._later(self.server.complete, self.session.session_id, "game abandoned")

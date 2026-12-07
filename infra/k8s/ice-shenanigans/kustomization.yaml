@@ -1,0 +1,23 @@
+namespace: ice-shenanigans
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - ecr-refresh.yaml
+configMapGenerator:
+  - name: ice-shenanigans-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=ice-shenanigans.loki-console.com,ice-shenanigans-backend,ice-shenanigans-backend.ice-shenanigans,ice-shenanigans-backend.ice-shenanigans.svc,ice-shenanigans-backend.ice-shenanigans.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - FRONTEND_URL=https://ice-shenanigans.loki-console.com
+      - CONTROL_URL=http://ice-shenanigans-backend.ice-shenanigans:8030/internal
+images:
+  # pinned by scripts/deploy.sh (ice-shenanigans-backend / ice-shenanigans-frontend)
+  - name: ice-shenanigans-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/ice-shenanigans-backend
+    newTag: "not-deployed-yet"
+  - name: ice-shenanigans-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/ice-shenanigans-frontend
+    newTag: "not-deployed-yet"

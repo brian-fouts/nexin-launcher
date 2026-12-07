@@ -5,7 +5,8 @@
 // revalidates them (a 304 when unchanged); hashed bundles are cached forever and only fetched once.
 // Shaders are compiled by each game behind its own loading screen (they can't be shared across pages).
 
-export const GAME_SUBDOMAINS = ['towerdefense', 'arcade', 'holdem', 'checkers']
+export const GAME_SUBDOMAINS = ['towerdefense', 'holdem', 'checkers', 'bounty-hunters', 'chonk-sticks', 'castle-squabble',
+  'bling-my-grunt', 'ice-shenanigans', 'polar-pickup', 'sugar-rush']
 
 export type Manifest = { version: 1; bytes: number; files: { url: string; bytes: number }[] }
 export type Progress = { done: number; total: number; bytesDone: number; bytesTotal: number; finished: boolean }

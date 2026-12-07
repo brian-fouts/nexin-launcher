@@ -6,6 +6,12 @@ describe('preloader', () => {
     expect(gameOrigins({ protocol: 'https:', hostname: 'matchmaker.loki-console.com' })).toContain('https://towerdefense.loki-console.com')
     expect(gameOrigins({ protocol: 'http:', hostname: 'localhost' })).toEqual([])
   })
+  it('preloads each game from its own host (no shared arcade host)', () => {
+    const origins = gameOrigins({ protocol: 'https:', hostname: 'matchmaker.loki-console.com' })
+    for (const g of ['bounty-hunters', 'chonk-sticks', 'castle-squabble', 'bling-my-grunt', 'ice-shenanigans', 'polar-pickup', 'sugar-rush'])
+      expect(origins).toContain(`https://${g}.loki-console.com`)
+    expect(origins).not.toContain('https://arcade.loki-console.com')
+  })
   it('respects Save-Data and slow connections', () => {
     expect(allowed(undefined)).toBe(true)
     expect(allowed({ effectiveType: '4g' })).toBe(true)

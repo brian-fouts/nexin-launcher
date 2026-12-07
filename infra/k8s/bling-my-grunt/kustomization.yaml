@@ -1,0 +1,23 @@
+namespace: bling-my-grunt
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - ecr-refresh.yaml
+configMapGenerator:
+  - name: bling-my-grunt-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=bling-my-grunt.loki-console.com,bling-my-grunt-backend,bling-my-grunt-backend.bling-my-grunt,bling-my-grunt-backend.bling-my-grunt.svc,bling-my-grunt-backend.bling-my-grunt.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - FRONTEND_URL=https://bling-my-grunt.loki-console.com
+      - CONTROL_URL=http://bling-my-grunt-backend.bling-my-grunt:8030/internal
+images:
+  # pinned by scripts/deploy.sh (bling-my-grunt-backend / bling-my-grunt-frontend)
+  - name: bling-my-grunt-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/bling-my-grunt-backend
+    newTag: "not-deployed-yet"
+  - name: bling-my-grunt-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/bling-my-grunt-frontend
+    newTag: "not-deployed-yet"

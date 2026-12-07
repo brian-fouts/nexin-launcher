@@ -215,6 +215,31 @@ run "holdem_has_its_own_ecr_repos_with_the_shared_lifecycle_policy" {
   }
 }
 
+run "every_game_has_its_own_host_and_ecr_repos" {
+  command = plan
+  assert {
+    condition     = length(local.gamekit_games) == 7 && length(aws_ecr_repository.games) == 14
+    error_message = "Seven games, a backend and a frontend repo each"
+  }
+  assert {
+    condition = alltrue([for g in local.gamekit_games :
+      contains(aws_cloudfront_distribution.main.aliases, "${g}.loki-console.com") &&
+      aws_route53_record.games[g].name == "${g}.loki-console.com" && aws_route53_record.games[g].type == "CNAME" &&
+    aws_route53_record.games[g].records == toset(["d2jajvd16pq1p2.cloudfront.net"])])
+    error_message = "Every game's host must be a CNAME to + an alias of the apps distribution"
+  }
+  assert {
+    condition = alltrue([for k in local.gamekit_repos :
+    aws_ecr_repository.games[k].name == "loadstone-gaming/${k}" && aws_ecr_repository.games[k].image_tag_mutability == "MUTABLE"])
+    error_message = "Game repos must be loadstone-gaming/<slug>-{backend,frontend} and mutable (the stable tag moves)"
+  }
+  assert {
+    condition     = jsondecode(aws_ecr_lifecycle_policy.games["sugar-rush-frontend"].policy).rules[0].selection.tagPatternList[0] == "stable"
+    error_message = "Game repos must protect the stable tag like the other repos"
+  }
+}
+
+# RETIRED (kept until the cutover; see ecr-arcade.tf)
 run "arcade_has_its_host_and_ecr_repos" {
   command = plan
   assert {

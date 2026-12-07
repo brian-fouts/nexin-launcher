@@ -4,7 +4,7 @@
 # Usage: scripts/build-push.sh [--no-push] [service...]
 #   services: matchmaker-backend matchmaker-frontend game-backend game-frontend (default: these four)
 #             also discord-bot tower-defense-backend tower-defense-frontend holdem-backend holdem-frontend
-#             arcade-backend arcade-frontend
+#             and <slug>-backend / <slug>-frontend for every game in scripts/games.sh (e.g. bounty-hunters-backend)
 #   NEXIN_AWS_PROFILE (not AWS_PROFILE, so your shell default never leaks in): a profile that can push to loadstone-gaming/* and nexin/* (IAM user nexin-terraform, managed policy
 #                nexin-pipeline). Default: nexin-terraform.
 #   DRY_RUN=1: print the commands instead of running them.
@@ -17,9 +17,12 @@ REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
 REGION="${AWS_REGION:-us-east-1}"
 PLATFORM=linux/arm64
 DEFAULT_SERVICES=(matchmaker-backend matchmaker-frontend game-backend game-frontend)
-SDK_SERVICES=" game-backend tower-defense-backend holdem-backend arcade-backend "  # images that COPY --from=sdk (sdk/python)
+SDK_SERVICES=" game-backend tower-defense-backend holdem-backend "  # images that COPY --from=sdk (sdk/python)
+. "$(dirname "${BASH_SOURCE[0]}")/games.sh"
 
-uses_sdk() { [[ "$SDK_SERVICES" == *" $1 "* ]]; }
+# every gamekit backend also uses the SDK; every gamekit image (backend and frontend) uses shared/ (COPY --from=shared)
+uses_sdk() { [[ "$SDK_SERVICES" == *" $1 "* ]] || { is_gamekit_service "$1" && [[ "$1" == *-backend ]]; }; }
+uses_shared() { is_gamekit_service "$1"; }
 
 # Private art (docs/art/README.md): <service>/art.lock pins a private ECR image (FROM scratch, files under /art)
 # whose files the Dockerfile copies with COPY --from=art. Lines starting with # are comments (the file list).
@@ -27,10 +30,11 @@ art_ref() { [[ -f "$ROOT/$1/art.lock" ]] && grep -v '^#' "$ROOT/$1/art.lock" | g
 
 repo_for() {
   case "$1" in
-    matchmaker-backend | matchmaker-frontend | discord-bot | tower-defense-backend | tower-defense-frontend | holdem-backend | holdem-frontend | arcade-backend | arcade-frontend) echo "loadstone-gaming/$1" ;;
+    matchmaker-backend | matchmaker-frontend | discord-bot | tower-defense-backend | tower-defense-frontend | holdem-backend | holdem-frontend) echo "loadstone-gaming/$1" ;;
     game-backend) echo "loadstone-gaming/checkers-backend" ;;
     game-frontend) echo "loadstone-gaming/checkers-frontend" ;;
-    *) echo "unknown service: $1" >&2; return 1 ;;
+    *) is_gamekit_service "$1" && echo "loadstone-gaming/$1" && return 0
+       echo "unknown service: $1" >&2; return 1 ;;
   esac
 }
 
@@ -62,10 +66,11 @@ main() {
   fi
   for s in "${services[@]}"; do
     repo=$(repo_for "$s")
-    if uses_sdk "$s"; then tag=$(image_tag "$s" sdk/python); else tag=$(image_tag "$s"); fi
+    local dirs=("$s") ctx=()
+    if uses_sdk "$s"; then dirs+=(sdk/python); ctx+=(--build-context "sdk=$ROOT/sdk/python"); fi
+    if uses_shared "$s"; then dirs+=(shared); ctx+=(--build-context "shared=$ROOT/shared"); fi
+    tag=$(image_tag "${dirs[@]}")
     echo "== $s -> $REGISTRY/$repo:$tag"
-    local ctx=()
-    if uses_sdk "$s"; then ctx+=(--build-context "sdk=$ROOT/sdk/python"); fi
     if art=$(art_ref "$s"); then ctx+=(--build-context "art=docker-image://$art"); fi
     if (( ${#ctx[@]} )); then
       run docker buildx build --load --platform "$PLATFORM" "${ctx[@]}" \

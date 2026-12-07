@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: castle-squabble-frontend
+  labels: { app: castle-squabble-frontend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: castle-squabble-frontend }
+  template:
+    metadata:
+      labels: { app: castle-squabble-frontend }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      containers:
+        - name: castle-squabble-frontend
+          image: castle-squabble-frontend
+          ports:
+            - { containerPort: 80, name: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: castle-squabble-frontend
+spec:
+  selector: { app: castle-squabble-frontend }
+  ports:
+    - { port: 80, targetPort: http, name: http }

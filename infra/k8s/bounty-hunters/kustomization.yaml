@@ -1,0 +1,23 @@
+namespace: bounty-hunters
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - ecr-refresh.yaml
+configMapGenerator:
+  - name: bounty-hunters-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=bounty-hunters.loki-console.com,bounty-hunters-backend,bounty-hunters-backend.bounty-hunters,bounty-hunters-backend.bounty-hunters.svc,bounty-hunters-backend.bounty-hunters.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - FRONTEND_URL=https://bounty-hunters.loki-console.com
+      - CONTROL_URL=http://bounty-hunters-backend.bounty-hunters:8030/internal
+images:
+  # pinned by scripts/deploy.sh (bounty-hunters-backend / bounty-hunters-frontend)
+  - name: bounty-hunters-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/bounty-hunters-backend
+    newTag: "not-deployed-yet"
+  - name: bounty-hunters-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/bounty-hunters-frontend
+    newTag: "not-deployed-yet"

@@ -1,0 +1,23 @@
+namespace: chonk-sticks
+resources:
+  - namespace.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - ecr-refresh.yaml
+configMapGenerator:
+  - name: chonk-sticks-backend-config
+    literals:
+      - DEBUG=false
+      - ALLOWED_HOSTS=chonk-sticks.loki-console.com,chonk-sticks-backend,chonk-sticks-backend.chonk-sticks,chonk-sticks-backend.chonk-sticks.svc,chonk-sticks-backend.chonk-sticks.svc.cluster.local,localhost
+      - BACKEND_URL=http://matchmaker-backend.matchmaker:8000
+      - FRONTEND_URL=https://chonk-sticks.loki-console.com
+      - CONTROL_URL=http://chonk-sticks-backend.chonk-sticks:8030/internal
+images:
+  # pinned by scripts/deploy.sh (chonk-sticks-backend / chonk-sticks-frontend)
+  - name: chonk-sticks-backend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/chonk-sticks-backend
+    newTag: "not-deployed-yet"
+  - name: chonk-sticks-frontend
+    newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/chonk-sticks-frontend
+    newTag: "not-deployed-yet"

@@ -1,0 +1,7 @@
+# Private art for chonk-sticks-frontend, built by scripts/art-image.sh from these files (sha256  path under /art):
+#   11bc7f24523d5bce1e2a7eb16e005e223e85d89849a86c3e5cb71b83e52341b5  characters/game/centaur.glb
+#   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
+#   417da04c327ddecfad4f006a48de8b549312f6b83dafe5a4eabc89ee62c1bab6  characters/game/minotaur.glb
+#   3a9691006fb59300f05b904fca4ba7bbe7d4637b919646af30482265626666e5  characters/game/troll.glb
+#   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:b5728a14149b16740c8c1d2504202f3e1b96645a80e16dc9894520a2cd8fbc2d

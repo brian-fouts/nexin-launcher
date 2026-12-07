@@ -10,6 +10,7 @@
 #   7. move the ECR tag `stable` to the deployed images (the lifecycle policy never expires `stable`)
 #
 # Usage: scripts/deploy.sh <service>...     e.g. scripts/deploy.sh tower-defense-backend tower-defense-frontend
+#        scripts/deploy.sh --game <slug>...  both services of gamekit games, e.g. --game bounty-hunters; --game all
 #        DRY_RUN=1 scripts/deploy.sh ...     print the steps, change nothing
 #        SKIP_TESTS=1 ...                    only when the tests were just run on this exact commit
 # Env: NEXIN_AWS_PROFILE (default `nexin-terraform`, managed policy nexin-pipeline: ECR repos, push + stable tag), SERVER (k3s server ssh).
@@ -18,6 +19,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SERVER="${SERVER:-orangepi@192.168.2.40}"
 REGION="${REGION:-us-east-1}"
 export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"  # ignores your shell's AWS_PROFILE on purpose
+. "$(dirname "${BASH_SOURCE[0]}")/games.sh"
 
 namespace_for() {
   case "$1" in
@@ -25,8 +27,8 @@ namespace_for() {
     game-backend | game-frontend) echo checkers ;;
     tower-defense-backend | tower-defense-frontend) echo towerdefense ;;
     holdem-backend | holdem-frontend) echo holdem ;;
-    arcade-backend | arcade-frontend) echo arcade ;;
-    *) echo "unknown service: $1" >&2; return 1 ;;
+    *) is_gamekit_service "$1" && echo "${1%-*end}" && return 0  # a gamekit game: namespace = its slug
+       echo "unknown service: $1" >&2; return 1 ;;
   esac
 }
 
@@ -72,8 +74,21 @@ move_stable() { # repo tag
   echo "stable -> $1:$2"
 }
 
+expand_games() { # args -> services: --game <slug>... means <slug>-backend <slug>-frontend; --game all = every game
+  local games=0 a s
+  for a in "$@"; do
+    if [[ "$a" == --game ]]; then games=1
+    elif (( games )) && [[ "$a" == all ]]; then for s in $(gamekit_slugs); do echo "$s-backend"; echo "$s-frontend"; done
+    elif (( games )); then echo "$a-backend"; echo "$a-frontend"
+    else echo "$a"; fi
+  done
+}
+
 main() {
-  (( $# )) || { echo "usage: $0 <service>..." >&2; exit 2; }
+  local expanded=()
+  while IFS= read -r s; do expanded+=("$s"); done < <(expand_games "$@")
+  set -- ${expanded[@]+"${expanded[@]}"}
+  (( $# )) || { echo "usage: $0 <service>... | --game <slug>..." >&2; exit 2; }
   local s ns tags_file line repo tag namespaces=() files=()
   for s in "$@"; do namespace_for "$s" > /dev/null; done
   cd "$ROOT"

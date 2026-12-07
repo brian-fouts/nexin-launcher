@@ -2,7 +2,7 @@
 // A map is rows of tiles; the walkable ones are flat at height 0, snow drifts rise between them and open water sinks.
 import type { Ripple } from './iceRipples'
 
-/** Tile letters, as in arcade-backend escape.py, plus ~ (open water) and r (a boulder in a drift). */
+/** Tile letters, as in shared/python/gamekit/escape.py, plus ~ (open water) and r (a boulder in a drift). */
 export type Surface = 'drift' | 'water' | 'ice' | 'mirror' | 'fast' | 'black' | 'packed' | 'bricks' | 'grass' | 'festive' | 'rock'
 const LETTERS: Record<string, Surface> = {
   '#': 'drift', '~': 'water', '.': 'ice', m: 'mirror', f: 'fast', u: 'black', _: 'packed', S: 'packed', C: 'packed', E: 'packed', M: 'bricks', b: 'bricks', g: 'grass', j: 'festive', r: 'rock',

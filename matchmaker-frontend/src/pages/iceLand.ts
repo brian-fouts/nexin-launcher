@@ -1,6 +1,6 @@
 // An ice landscape built from a tile map (terrainLogic: the ice games' letters): photo-scanned snow drifts, glossy lake,
 // mirror and fast ice, packed-snow paths, the open sea with ice floes, snow-capped boulders, snowy pines and falling
-// snow. Shared art: matchmaker-frontend/src/pages/iceLand.ts is the original (Terrain page); arcade-frontend keeps an
+// snow. Shared art: matchmaker-frontend/src/pages/iceLand.ts is the original (Terrain page); shared/web/src/art keeps an
 // identical copy for the ice games (scripts/tests/test_shared_art.sh checks they match). Textures: /art-textures/ice/.
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'

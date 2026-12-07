@@ -1,0 +1,55 @@
+# One replica, replaced not rolled: the game keeps its sessions in process memory (no database).
+# daphne registers with the matchmaker and heartbeats (nexin_game SDK); sessions are created via CONTROL_URL.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chonk-sticks-backend
+  labels: { app: chonk-sticks-backend }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: chonk-sticks-backend }
+  template:
+    metadata:
+      labels: { app: chonk-sticks-backend }
+    spec:
+      # Deploys end every running game (in-memory rooms).
+      terminationGracePeriodSeconds: 10
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: chonk-sticks-backend
+          image: chonk-sticks-backend
+          ports:
+            - { containerPort: 8030, name: http }
+          envFrom:
+            - configMapRef: { name: chonk-sticks-backend-config }
+            - secretRef: { name: chonk-sticks-backend-secret }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chonk-sticks-backend
+spec:
+  selector: { app: chonk-sticks-backend }
+  ports:
+    - { port: 8030, targetPort: http, name: http }

@@ -1,0 +1,20 @@
+# polar-pickup.loki-console.com: API and WebSockets go to the backend, everything else to the SPA.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: polar-pickup
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: polar-pickup.loki-console.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: polar-pickup-backend, port: { number: 8030 } } }
+          - path: /ws
+            pathType: Prefix
+            backend: { service: { name: polar-pickup-backend, port: { number: 8030 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: polar-pickup-frontend, port: { number: 80 } } }
