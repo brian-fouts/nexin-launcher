@@ -14,7 +14,9 @@ export type Creature = {
   /** What the character holds: a staff (in `hand`, the hand that casts) or arrows it draws and looses. */
   /** Button names for this character's own moves (e.g. the vampire's 'attack' is a bite). */
   labels?: Record<string, string>
-  prop?: { kind: 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol'; hand?: string }
+  /** Buttons that replay a clip differently (menagerieCharacter Move): faster, from a later start, in a row. */
+  moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][] }>
+  prop?: { kind: 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'pistol'; hand?: string; spells?: Record<string, 'bolt' | 'ring'>; shots?: Record<string, number[]> }
 }
 
 /** The monsters of Tower Defense (tower-defense-frontend uses the same animals). */
@@ -33,17 +35,17 @@ export const CREATURES: Creature[] = [
 
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
-  { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand' } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' } },
+  { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
-  { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, prop: { kind: 'pistol' }, labels: { shoot: 'Fire pistol' } },
-  { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' } },
+  { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
+  { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' } },
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
   { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1, prop: { kind: 'axe' }, labels: { attack: 'Axe chop' } },
   { id: 'vampire', species: 'human', name: 'Bloodreaver', model: 'vampire', seed: 1, labels: { attack: 'Bite', cast: 'Life drain' } },
-  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand' }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
+  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
 
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const

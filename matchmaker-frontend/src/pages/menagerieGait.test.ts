@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { clipSpeed, plantedSpeed, slip, type FootSample } from './menagerieGait'
 import * as THREE from 'three'
-import { gripFrame } from './menagerieProps'
+import { aimDirection, castAim, gripFrame } from './menagerieProps'
+import { warpRate } from './menagerieCharacter'
 import { released } from './menagerieProps'
 
 /** A foot walking at `v` m/s with a cycle of `T` s: planted (y=0) for 60% of it, sliding back from +L/2 to -L/2. */
@@ -58,4 +59,31 @@ describe('grip frame', () => {
     expect(f.origin.z).toBeGreaterThan(0.03)
     expect(f.origin.z).toBeLessThan(0.09)
   })
+})
+
+describe('staff casting (owner: the staff angles forward as the spell leaves it)', () => {
+  it('swings forward through the wind-up, holds at the release, settles back by the end', () => {
+    expect(castAim(0, 1, 2.3)).toBe(0)
+    expect(castAim(1, 1, 2.3)).toBe(1)
+    expect(castAim(1.2, 1, 2.3)).toBe(1)
+    expect(castAim(2.3, 1, 2.3)).toBeCloseTo(0, 5)
+    expect(castAim(0.5, 1, 2.3)).toBeGreaterThan(0)
+  })
+  it('a bolt is aimed forward and up, a ring forward and down at the ground', () => {
+    const f = new THREE.Vector3(0, 0, 1)
+    const bolt = aimDirection(f, 'bolt'), ring = aimDirection(f, 'ring')
+    expect(bolt.z).toBeGreaterThan(0.6); expect(bolt.y).toBeGreaterThan(0.3)
+    expect(ring.z).toBeGreaterThan(0.5); expect(ring.y).toBeLessThan(-0.4)
+  })
+})
+
+describe('archer shot timing (owner: about one arrow a second)', () => {
+  const warp: [number, number][] = [[2.5, 3.2], [4.3, 9], [5.1, 2.6]]
+  it('plays the 5 s clip from the reach for the quiver in about a second', () => {
+    let t = 0.9, wall = 0
+    while (t < 5) { const dt = 1 / 120; t += dt * warpRate(warp, t); wall += dt }
+    expect(wall).toBeGreaterThan(0.85)
+    expect(wall).toBeLessThan(1.25)
+  })
+  it('no warp means normal speed', () => expect(warpRate(undefined, 3)).toBe(1))
 })

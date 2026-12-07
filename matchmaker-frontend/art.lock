@@ -1,13 +1,13 @@
 # Private art for matchmaker-frontend, built by scripts/art-image.sh from these files (sha256  path under /art):
-#   5a957c14fb335aec483c698da3f97428acacd169a7d94db1f4dcd48b049e403e  characters/archer.glb
-#   082c746bab5964187a11128a8e4bba04e9640078c722fa2015345bc562e5be25  characters/ganfaul.glb
-#   e57d3aee7c069065fa2d90543245af0161ff545000f93252e30d57e79b0e5f26  characters/knight.glb
+#   3ccab35bdf929cda01915ea504dc45fa22a110c14d7a6df6b6b40b29ca468ace  characters/archer.glb
+#   d94c7d684551b1d2e8e346ece7dadf274b7d76b00613966c92adfabacb86b669  characters/ganfaul.glb
+#   ddbad591384e91c1d16714eb733ea7fa0dbb7c685359b5631bcb4c2645679373  characters/knight.glb
 #   bf62deaa764cfe775724221a354cf1384bc166ee9c7d4dd68c9cffd8172c3ea0  characters/mutant.glb
-#   01695dfd4b84092e14bd0f1a7de3f4776b1d2a7453b9b2fd648275d6c1fa5218  characters/nightshade.glb
-#   f5f40f5cd79c90c8a466c51eb2065f6d68e1707d67631f6031ace64f21cedf2c  characters/pirate.glb
+#   356fc788bcd9700c7ada551b5d347f964051a8f28625c04f8b176a5d89fda7f2  characters/nightshade.glb
+#   7b3b2481ca951b0607dba0eed4d8684681471984a60d86d6ba7b42d2e776121d  characters/pirate.glb
 #   5e4998f114e731b927efc9b19f0993ebc103a1572f873e616124832a20b986bb  characters/skeleton.glb
 #   a64bd8179423d6a121769f86890a82113d8fd120884873414a327dbb440ccd69  characters/swordsman.glb
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:aaf3a1ea54f0cc665de2ba2417000252438eb4340182bdfada8b484425be8bb0
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:f61f6730348f128351f3fd7e5d486ed63beb76937a3d3526886ba94118f85421

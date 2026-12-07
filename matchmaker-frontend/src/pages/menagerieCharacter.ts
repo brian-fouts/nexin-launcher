@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { PropRig, type PropKind } from './menagerieProps'
+import { PropRig, type PropKind, type Spells } from './menagerieProps'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
@@ -25,6 +25,20 @@ function loadGlb(url: string) {
 
 type Listener = (e: { name?: string }) => void
 
+/**
+ * A button that plays a clip differently: from `start`, `times` in a row, and time-warped (`warp`: [until clip
+ * time, playback rate] segments). The archer's 1-second shot is the 5-second 'Shooting Arrow' clip, fast through
+ * the draw and the long hold at full draw (owner: about one arrow a second).
+ */
+export type Move = { clip: string; times?: number; start?: number; warp?: [number, number][] }
+
+/** Playback rate at clip time t: the first warp segment that t hasn't passed yet. */
+export function warpRate(warp: [number, number][] | undefined, t: number): number {
+  if (!warp) return 1
+  for (const [until, rate] of warp) if (t < until) return rate
+  return warp.length ? warp[warp.length - 1][1] : 1
+}
+
 export class CharacterActor {
   readonly object = new THREE.Group()
   readonly position = new THREE.Vector3()
@@ -38,14 +52,15 @@ export class CharacterActor {
   private mixer: THREE.AnimationMixer
   private clips = new Map<string, THREE.AnimationAction>()
   private loop: THREE.AnimationAction | null = null
-  private oneShot: { name: string; action: THREE.AnimationAction; resolve: (r: string) => void } | null = null
+  private oneShot: { name: string; button: string; left: number; move: Move; action: THREE.AnimationAction; resolve: (r: string) => void } | null = null
+  private moves: Record<string, Move> = {}
   private heading = 0
   private speed = 0
   private dead = false
   private listeners = new Map<string, Set<Listener>>()
   private props: PropRig | null = null
 
-  private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string }) {
+  private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> }, moves: Record<string, Move> = {}) {
     const body = SkeletonUtils.clone(model) as THREE.Group
     let vertices = 0
     const seen = new Set<ArrayLike<number>>() // meshes can share one vertex buffer: count each buffer once
@@ -73,7 +88,8 @@ export class CharacterActor {
     for (const clip of animations) this.clips.set(clip.name, this.mixer.clipAction(clip))
     const names = [...this.clips.keys()]
     this.gaits = ['walk', 'run'].filter((g) => names.includes(g))
-    this.actions = names.filter((n) => !['walk', 'run', 'idle'].includes(n))
+    this.moves = moves
+    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle'].includes(n)), ...Object.keys(moves)])]
     // walk/run at the speed the clip's planted feet travel, so they never slide
     for (const g of this.gaits) {
       const m = this.measureGait(body, animations.find((c) => c.name === g)!)
@@ -86,7 +102,32 @@ export class CharacterActor {
     this.setLoop('idle')
     if (prop) {
       const bone = (n: string) => body.getObjectByName('mixamorig' + n) ?? null
-      this.props = new PropRig(prop.kind, bone, () => this.object.parent, prop.hand)
+      this.props = new PropRig(prop.kind, bone, () => this.object.parent, prop.hand,
+        () => new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion))
+      this.props.spells = prop.spells ?? {}
+      this.props.shots = prop.shots ?? {}
+      // each spell leaves the staff when the casting hand is furthest forward in its clip
+      const hand = this.props.castingHand, hips = bone('Hips')
+      this.loop?.stop() // measure each spell clip on its own, not blended with the idle
+      this.loop = null
+      for (const name of Object.keys(this.props.spells)) {
+        const clip = animations.find((c) => c.name === name)
+        if (!clip || !hand || !hips) continue
+        const action = this.mixer.clipAction(clip)
+        action.reset().setEffectiveWeight(1).play()
+        let best = -Infinity, at = clip.duration * 0.45
+        const h = new THREE.Vector3(), p = new THREE.Vector3()
+        for (let i = 0; i <= 60; i++) {
+          const t = (clip.duration * i) / 60
+          this.mixer.setTime(t); body.updateMatrixWorld(true)
+          const reach = hand.getWorldPosition(h).z - hips.getWorldPosition(p).z
+          if (reach > best) { best = reach; at = t }
+        }
+        action.stop()
+        this.props.setRelease(name, at)
+      }
+      this.mixer.setTime(0)
+      this.setLoop('idle')
       // calibrate in the idle pose, once its fade-in is complete (at t=0 the hands are still in the T-pose)
       this.mixer.update(FADE + 0.05)
       this.object.updateMatrixWorld(true)
@@ -114,9 +155,10 @@ export class CharacterActor {
     return { speed: clipSpeed(L, R, HEIGHT * 0.02), left: L, right: R }
   }
 
-  static async load(url: string, at: THREE.Vector3, prop?: { kind: PropKind; hand?: string }): Promise<CharacterActor> {
+  static async load(url: string, at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> },
+    moves?: Record<string, Move>): Promise<CharacterActor> {
     const g = await loadGlb(url)
-    return new CharacterActor(g.scene, g.animations, at, prop)
+    return new CharacterActor(g.scene, g.animations, at, prop, moves)
   }
 
   on(type: string, fn: Listener) {
@@ -143,24 +185,34 @@ export class CharacterActor {
   stop() { this.move({ speed: 0 }) }
 
   /** Plays a clip once; resolves 'done' when it ends ('interrupted' if another replaces it). */
-  play(name: string): Promise<string> {
+  play(button: string): Promise<string> {
+    const move: Move = this.moves[button] ?? { clip: button }
+    const name = move.clip
     const action = this.clips.get(name)
     if (!action) return Promise.resolve('refused')
     if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted') }
     if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death') }
     action.reset().setLoop(THREE.LoopOnce, 1).fadeIn(0.15).play()
+    action.time = move.start ?? 0
+    action.timeScale = warpRate(move.warp, action.time)
     action.clampWhenFinished = name === 'die'
     this.loop?.fadeOut(0.15)
     this.loop = null
-    this.emit('actionStart', { name })
-    return new Promise((resolve) => { this.oneShot = { name, action, resolve } })
+    this.emit('actionStart', { name: button })
+    return new Promise((resolve) => { this.oneShot = { name, button, left: (move.times ?? 1) - 1, move, action, resolve } })
   }
 
   private finished(action: THREE.AnimationAction) {
     const s = this.oneShot
     if (!s || s.action !== action) return
+    if (s.left > 0) { // again, straight away (a volley never lowers the bow)
+      s.left--
+      action.reset().play()
+      action.time = s.move.start ?? 0
+      return
+    }
     this.oneShot = null
-    this.emit('actionEnd', { name: s.name })
+    this.emit('actionEnd', { name: s.button })
     s.resolve('done')
     if (s.name !== 'die') { action.fadeOut(FADE); this.move({ speed: this.speed }) }
   }
@@ -174,11 +226,12 @@ export class CharacterActor {
     // turn smoothly toward the heading (the models face +z)
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
     this.object.quaternion.slerp(q, Math.min(1, dt * 8))
+    if (this.oneShot?.move.warp) this.oneShot.action.timeScale = warpRate(this.oneShot.move.warp, this.oneShot.action.time)
     this.mixer.update(dt)
     if (this.props) {
       this.object.updateMatrixWorld(true)
       const s = this.oneShot
-      this.props.update(dt, s ? { name: s.name, time: s.action.time } : null)
+      this.props.update(dt, s ? { name: s.name, button: s.button, time: s.action.time, duration: s.action.getClip().duration } : null)
     }
   }
 

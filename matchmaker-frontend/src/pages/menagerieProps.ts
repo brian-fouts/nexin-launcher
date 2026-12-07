@@ -70,7 +70,8 @@ export function makePistol(): THREE.Group {
   const butt = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), darkSteel()); butt.position.set(0, -0.09, -0.03)
   const lock = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.05), darkSteel()); lock.position.set(0.016, 0.055, 0.02)
   const hammer = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.03, 0.012), darkSteel()); hammer.position.set(0.016, 0.08, -0.005); hammer.rotation.x = -0.5
-  g.add(barrel, stock, grip, butt, lock, hammer)
+  const muzzle = new THREE.Object3D(); muzzle.name = 'muzzle'; muzzle.position.set(0, 0.06, 0.26)
+  g.add(barrel, stock, grip, butt, lock, hammer, muzzle)
   g.traverse((o) => { o.castShadow = true })
   return g
 }
@@ -159,6 +160,43 @@ type Flying = { obj: THREE.Object3D; vel: THREE.Vector3; age: number; stuck: boo
  * Keeps the props in the character's hands. `hand(name)` gives a bone (mixamorig<Name>); `clip()` the playing
  * one-shot clip and its time.
  */
+/** A staff caster's spells: which clip throws a bolt and which sends a ring over the ground. */
+export type Spells = Record<string, 'bolt' | 'ring'>
+
+/**
+ * How far the staff has swung from upright to its casting angle (0..1) at time t of a cast whose spell leaves at
+ * `release`: it comes forward through the wind-up, holds through the release, then settles back by the clip's end.
+ */
+export function castAim(t: number, release: number, duration: number): number {
+  const s = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
+  if (t < release) return s(t / Math.max(0.05, release * 0.85))
+  const hold = release + 0.3
+  return t < hold ? 1 : 1 - s((t - hold) / Math.max(0.05, duration - hold))
+}
+
+/** The staff's casting line: up and forward for a bolt, down and forward at the ground for a ring. */
+export function aimDirection(facing: THREE.Vector3, spell: 'bolt' | 'ring'): THREE.Vector3 {
+  return facing.clone().setY(0).normalize().addScaledVector(UP, spell === 'bolt' ? 0.6 : -0.75).normalize()
+}
+
+let glowTex: THREE.Texture | null = null
+function glowTexture(): THREE.Texture {
+  if (glowTex) return glowTex
+  const c = document.createElement('canvas'); c.width = c.height = 64
+  const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.6)'); r.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64)
+  glowTex = new THREE.CanvasTexture(c)
+  return glowTex
+}
+const glow = (color: string, size: number) => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }))
+  sp.scale.setScalar(size)
+  return sp
+}
+
+type Fx = { obj: THREE.Object3D; age: number; life: number; tick: (f: Fx, dt: number) => void }
+
 export class PropRig {
   private staff: THREE.Group | null = null
   private weapon: THREE.Group | null = null
@@ -171,9 +209,17 @@ export class PropRig {
   private loosed = false
   private flying: Flying[] = []
   private tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }
+  private fx: Fx[] = []
+  private released = new Map<string, number>() // per staff spell: when the casting hand reaches furthest forward
+  private cast: { name: string; fired: boolean } | null = null
+  spells: Spells = {}
+  /** Pistol: button -> the clip times (s) a shot goes off (muzzle flash, smoke, kick); repeats when the clip loops. */
+  shots: Record<string, number[]> = {}
+  private shotClock: { name: string; t: number } | null = null
+  private kick = 0
 
   constructor(private kind: PropKind, private bone: (name: string) => THREE.Object3D | null, private world: () => THREE.Object3D | null,
-    staffHand = 'RightHand') {
+    staffHand = 'RightHand', private facing: () => THREE.Vector3 = () => new THREE.Vector3(0, 0, 1)) {
     if (kind === 'staff' || kind === 'skullstaff') {
       this.staffHand = bone(staffHand)
       this.staff = makeStaff(kind === 'skullstaff' ? 'necro' : 'wizard')
@@ -192,11 +238,15 @@ export class PropRig {
     h.matrixWorld.decompose(this.tmp.a, this.tmp.q, this.tmp.s)
     const want = new THREE.Quaternion().setFromUnitVectors(UP, UP.clone().addScaledVector(forward, 0.12).normalize())
     this.staffOffset.copy(this.tmp.q).invert().multiply(want)
-    this.upright.copy(want)
   }
 
+  /** The staff hand's bone (to measure each spell's release time from the clip). */
+  get castingHand(): THREE.Object3D | null { return this.staffHand }
+
+  setRelease(clip: string, t: number) { this.released.set(clip, t) }
+
   /** Per frame, after the mixer: follow the hands; `clip` is the playing one-shot ('shoot' drives the arrow). */
-  update(dt: number, clip: { name: string; time: number } | null) {
+  update(dt: number, clip: { name: string; time: number; duration?: number; button?: string } | null) {
     const { a, b, q, s } = this.tmp
     const w = this.world()
     if (this.staff && this.staffHand && w) {
@@ -208,13 +258,41 @@ export class PropRig {
       this.staff.position.copy(a)
       // held, but kept mostly upright: a wizard raises and presents his staff, he doesn't level it like a rifle
       // (owner). The hand's swing still tips it a little.
+      const facing = this.facing()
+      this.upright.setFromUnitVectors(UP, UP.clone().addScaledVector(facing, 0.12).normalize())
       this.staff.quaternion.copy(q).multiply(this.staffOffset)
       this.staff.quaternion.slerp(this.upright, 0.75)
+      // casting: the staff swings forward onto the spell's line, so the spell visibly leaves its head (owner)
+      const spell = clip ? this.spells[clip.name] : undefined
       const crystal = this.staff.getObjectByName('glow') as THREE.PointLight
-      const casting = !!clip && clip.name !== 'hit' && clip.name !== 'die'
-      crystal.intensity = THREE.MathUtils.lerp(crystal.intensity, casting ? 3.5 : 0.6, Math.min(1, dt * 6))
+      if (clip && spell) {
+        const rel = this.released.get(clip.name) ?? (clip.duration ?? 2) * 0.45
+        const dir = aimDirection(facing, spell)
+        this.staff.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(UP, dir), castAim(clip.time, rel, clip.duration ?? 2))
+        if (!this.cast || this.cast.name !== clip.name) this.cast = { name: clip.name, fired: false }
+        if (!this.cast.fired && clip.time >= rel && w) {
+          this.cast.fired = true
+          this.staff.updateMatrixWorld(true)
+          const head = this.staff.getObjectByName('crystal')!.getWorldPosition(new THREE.Vector3())
+          this.loose(spell, head, dir, facing, w)
+          crystal.intensity = 12
+        }
+      } else this.cast = null
+      crystal.intensity = THREE.MathUtils.lerp(crystal.intensity, spell ? 3.5 : 0.6, Math.min(1, dt * 4))
     }
-    if (this.weapon && w) this.updateWeapon(w)
+    if (this.weapon && w) {
+      this.updateWeapon(w)
+      const key = clip?.button ?? clip?.name
+      const times = key ? this.shots[key] : undefined
+      if (clip && key && times) {
+        const prev = this.shotClock?.name === key && this.shotClock.t <= clip.time ? this.shotClock.t : -1
+        for (const t of times) if (t > prev && t <= clip.time) this.fire(w)
+        this.shotClock = { name: key, t: clip.time }
+      } else this.shotClock = null
+      // recoil: the barrel kicks up and settles (no rifle-style body recoil: the hands stay on target)
+      this.kick = Math.max(0, this.kick - dt * 7)
+      if (this.kick > 0) this.weapon.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.45 * this.kick))
+    }
     if (this.kind === 'arrows' && w) this.updateArrow(clip, w)
     for (const f of this.flying) {
       f.age += dt
@@ -225,11 +303,80 @@ export class PropRig {
         if (f.obj.position.y <= 0.02) { f.obj.position.y = 0.02; f.stuck = true } // sticks in the ground
       }
     }
+    for (const f of this.fx) { f.age += dt; f.tick(f, dt) }
+    this.fx = this.fx.filter((f) => {
+      if (f.age < f.life) return true
+      f.obj.removeFromParent()
+      return false
+    })
     this.flying = this.flying.filter((f) => {
       if (f.age < 6) return true
       f.obj.removeFromParent()
       return false
     })
+  }
+
+  private get spellColor() { return this.kind === 'skullstaff' ? '#5dff7a' : '#7cc8ff' }
+
+  /** The spell leaves the staff's head: a bolt along the staff's line, or a ring where it points at the ground. */
+  private loose(spell: 'bolt' | 'ring', head: THREE.Vector3, dir: THREE.Vector3, facing: THREE.Vector3, w: THREE.Object3D) {
+    const color = this.spellColor
+    const flash = glow(color, 0.9); flash.position.copy(head); w.add(flash)
+    this.fx.push({ obj: flash, age: 0, life: 0.35, tick: (f) => { (flash.material as THREE.SpriteMaterial).opacity = 1 - f.age / f.life; flash.scale.setScalar(0.9 + f.age * 4) } })
+    if (spell === 'bolt') {
+      const bolt = new THREE.Group()
+      bolt.add(new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' })), glow(color, 0.7))
+      const light = new THREE.PointLight(color, 4, 5); bolt.add(light)
+      bolt.position.copy(head); w.add(bolt)
+      const vel = facing.clone().setY(0).normalize().multiplyScalar(14) // flies level toward the target
+      this.fx.push({ obj: bolt, age: 0, life: 1.4, tick: (f, dt) => {
+        bolt.position.addScaledVector(vel, dt)
+        const trail = glow(color, 0.35); trail.position.copy(bolt.position); w.add(trail)
+        this.fx.push({ obj: trail, age: 0, life: 0.4, tick: (t) => { (trail.material as THREE.SpriteMaterial).opacity = 0.8 * (1 - t.age / t.life) } })
+        if (f.age > 1.2) light.intensity = 4 * (1.4 - f.age) / 0.2
+      } })
+    } else {
+      // where the staff points at the ground
+      const k = head.y / Math.max(0.2, -dir.y)
+      const at = head.clone().addScaledVector(dir, k).setY(0.03)
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+      ring.position.copy(at); w.add(ring)
+      const light = new THREE.PointLight(color, 5, 6); light.position.copy(at).setY(0.5); w.add(light)
+      this.fx.push({ obj: light, age: 0, life: 1.6, tick: (f) => { light.intensity = 5 * (1 - f.age / f.life) } })
+      this.fx.push({ obj: ring, age: 0, life: 1.6, tick: (f) => {
+        ring.scale.setScalar(0.2 + f.age * 2.6)
+        ;(ring.material as THREE.MeshBasicMaterial).opacity = 1 - f.age / f.life
+      } })
+      for (let i = 0; i < 14; i++) { // wisps of the dead rising
+        const wisp = glow(color, 0.25), a = (i / 14) * Math.PI * 2, r = 0.4 + Math.random() * 1.6
+        wisp.position.set(at.x + Math.cos(a) * r, 0.05, at.z + Math.sin(a) * r); w.add(wisp)
+        const up = 0.8 + Math.random() * 1.2
+        this.fx.push({ obj: wisp, age: 0, life: 1.4 + Math.random() * 0.6, tick: (f, dt) => {
+          wisp.position.y += up * dt
+          ;(wisp.material as THREE.SpriteMaterial).opacity = 1 - f.age / f.life
+        } })
+      }
+    }
+  }
+
+  /** One pistol shot: a flash and a puff of smoke at the muzzle, and the gun kicks. */
+  private fire(w: THREE.Object3D) {
+    const m = this.weapon?.getObjectByName('muzzle')
+    if (!m) return
+    this.weapon!.updateMatrixWorld(true)
+    const at = m.getWorldPosition(new THREE.Vector3())
+    const flash = glow('#ffcf7a', 0.5); flash.position.copy(at); w.add(flash)
+    const light = new THREE.PointLight('#ffb35c', 6, 4); light.position.copy(at); w.add(light)
+    this.fx.push({ obj: flash, age: 0, life: 0.08, tick: (f) => { (flash.material as THREE.SpriteMaterial).opacity = 1 - f.age / f.life } })
+    this.fx.push({ obj: light, age: 0, life: 0.08, tick: (f) => { light.intensity = 6 * (1 - f.age / f.life) } })
+    const smoke = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#bdb6aa', transparent: true, depthWrite: false, opacity: 0.5 }))
+    smoke.position.copy(at); smoke.scale.setScalar(0.12); w.add(smoke)
+    this.fx.push({ obj: smoke, age: 0, life: 1.2, tick: (f, dt) => {
+      smoke.position.y += 0.25 * dt; smoke.scale.setScalar(0.12 + f.age * 0.5)
+      ;(smoke.material as THREE.SpriteMaterial).opacity = 0.5 * (1 - f.age / f.life)
+    } })
+    this.kick = 1
   }
 
   private updateWeapon(w: THREE.Object3D) {
@@ -284,6 +431,7 @@ export class PropRig {
   dispose() {
     this.staff?.removeFromParent()
     this.weapon?.removeFromParent()
+    this.fx.forEach((f) => f.obj.removeFromParent())
     this.arrow?.removeFromParent()
     this.flying.forEach((f) => f.obj.removeFromParent())
   }

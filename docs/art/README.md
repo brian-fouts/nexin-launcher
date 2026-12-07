@@ -46,6 +46,11 @@
 12. **Animation fidelity (owner feedback):** props must exist for what an animation does (the archer draws a real
     arrow; the wizard holds a staff and casts in a way a staff fits); walk/run pace comes from the clip's planted
     feet (no foot sliding).
+13. **A real vampire** (owner: the Mixamo 'vampire' became Bloodreaver; we still want a vampire) and **dragons: fire and ice
+    at least** (flying, breath attack, death). Mixamo has no dragons: find a realistic, animated source.
+14. **Game budget (owner, 2026-12-07):** in play a monster is top-down, ~75x75 px; 100 on screen must hold >= 30 fps.
+    So every character needs a game LOD: simplified mesh (~2-4k triangles), 256 px textures, baked animation texture +
+    instancing (one draw call per monster type), plus a Menagerie crowd test (100 at game camera, fps counter).
 10. **Pre-loader** on the matchmaker: every play session skips downloading the expensive assets and building
     shaders (warm the shared loki-console.com HTTP cache from the launcher; per-game shader warm-up).
 9. **Tower Defense**: realistic monsters (giant spider = Grunt, black wolf = Runner, brown rat = Swarmling,
