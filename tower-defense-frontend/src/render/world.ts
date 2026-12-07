@@ -1,5 +1,6 @@
 // The 3D view: owns the renderer, camera, scene and every visual; the App feeds it snapshots and UI state.
 import { levelRange } from "../game/rules";
+import { eventsToPlay, pageHidden } from "./visibility";
 import { barrelYaw } from "./laserAim";
 import { Corpses } from "./corpses";
 import { FlameJets, PuddleFires, type BurningSlick, type JetInput } from "./flame";
@@ -62,6 +63,7 @@ export class World {
   private monsterKinds = new Map<string, MonsterRenderer>();
   private hordes = new Map<string, Horde>(); // the monsters as characters (art package); the renderers above only until loaded
   private corpseKinds = new Map<string, MonsterRenderer>();
+  private onVisible: () => void = () => {};
   private corpses = new Corpses();
   private jets = new FlameJets();
   private fires = new PuddleFires();
@@ -192,6 +194,9 @@ export class World {
     }).catch((e) => console.warn("art not loaded; keeping the built-in trees and castle", e));
     const sprite = softDot();
     this.fx = { glow: new Particles(5000, sprite, true), smoke: new Particles(2500, sprite, false) };
+    // back on the tab: clear whatever was in flight when it was hidden, so it doesn't all go off at once
+    this.onVisible = () => { if (!pageHidden()) { this.fx.glow.clear(); this.fx.smoke.clear(); } };
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisible);
     scene.add(this.fx.glow.points, this.fx.smoke.points);
     this.effects = new Effects(this.fx, this.overlay);
     this.effects.ground = (x, z) => this.scenery.heightAt(x, z);
@@ -242,6 +247,7 @@ export class World {
   dispose() {
     cancelAnimationFrame(this.raf);
     window.removeEventListener("resize", this.resize);
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisible);
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -395,7 +401,7 @@ export class World {
     for (const row of snap.towers) this.towerPos.set(row[0], row);
     const ids = new Set(snap.towers.map((r) => r[0]));
     for (const id of [...this.towerPos.keys()]) if (!ids.has(id)) this.towerPos.delete(id);
-    for (const ev of snap.events) this.event(ev, snap);
+    for (const ev of eventsToPlay(snap.events, pageHidden())) this.event(ev, snap); // none piled up while hidden
     const stage = castleStage(snap.lives, this.cfg.rules.startingLives);
     if (stage !== this.stage) {
       this.castle.setStage(stage);
