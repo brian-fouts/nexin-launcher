@@ -222,7 +222,7 @@ def test_castle_bots_destroy_a_castle():
 def test_castle_units_are_monsters_that_show_when_they_fight():
     # owner: "castle fight needs real towers and real monsters"
     for k, u in castle.UNITS.items():
-        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Troll", "Dragon")), k
+        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Troll", "Dragon", "Shaman")), k
     g = castle.Game({"starting_gold": 600}, random.Random(4))
     g.add_player("h", "H")
     g.add_bot()
@@ -1314,3 +1314,36 @@ def test_bounty_fog_of_war_walls_and_distance_hide_hunters():
     assert all(h["id"] != "b" for h in g.view("a")["hunters"])
     assert any(h["id"] == "a" for h in g.view("a")["hunters"])  # you always see yourself
     assert len(g.view(None)["hunters"]) == 2  # watchers see everything
+
+
+def test_castle_units_defend_their_castle_before_marching_on():
+    # owner: "the monsters should walk to defend your castle before they go on to the other side"
+    g = castle.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    home = castle.CASTLE_X[0]
+    g.units = {
+        1: {"id": 1, "kind": "footman", "team": 0, "owner": "a", "x": home + 450.0, "y": castle.CASTLE_Y + 150, "hp": 260, "max": 260, "cd": 0.0, "tgt": None, "retarget": 0.0, "lane": 0.0},
+        2: {"id": 2, "kind": "raider", "team": 1, "owner": "b", "x": home + 80.0, "y": castle.CASTLE_Y - 200, "hp": 160, "max": 160, "cd": 0.0, "tgt": None, "retarget": 0.0, "lane": 0.0},
+    }
+    assert g._find_target(g.units[1]) == ("u", 2)  # far beyond its aggro, but at our castle: go defend
+    g.units[2]["x"] = castle.W / 2 + 300  # the raider out on their side: march on as usual
+    assert g._find_target(g.units[1]) != ("u", 2)
+
+
+def test_castle_dragons_breathe_on_ground_units():
+    # owner: "i don't think the dragons are attacking ground units. neither the red nor the blue are breathing anything"
+    for kind, breath in (("drake", "fire"), ("wyrm", "frost")):
+        g = castle.Game({}, random.Random(1))
+        g.add_player("a", "A")
+        g.add_player("b", "B")
+        g.units = {
+            1: {"id": 1, "kind": kind, "team": 0, "owner": "a", "x": 1000.0, "y": 400.0, "hp": 500.0, "max": 500.0, "cd": 0.0, "tgt": None, "retarget": 0.0, "lane": 0.0},
+            2: {"id": 2, "kind": "footman", "team": 1, "owner": "b", "x": 1060.0, "y": 400.0, "hp": 260.0, "max": 260.0, "cd": 5.0, "tgt": None, "retarget": 9.0, "lane": 0.0},
+        }
+        g.fx.clear()
+        for _ in range(int(3 * castle.TICK)):
+            g._units(1 / castle.TICK)
+        foe = g.units.get(2)
+        assert foe is None or foe["hp"] < 260, kind
+        assert any(e["k"] == "shot" and e.get("a") == breath for e in g.fx), kind

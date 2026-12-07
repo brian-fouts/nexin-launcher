@@ -8,7 +8,8 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   footman: { model: "warrok", name: "Orc Grunt", gait: "walk", height: 80, weapon: { kind: "axe", metres: 2 } },
   archer: { model: "centaur", name: "Centaur", gait: "run", height: 88 }, // melee: gallops in and kicks
   knight: { model: "minotaur", name: "Minotaur", gait: "run", height: 92 },
-  wizard: { model: "goblin", name: "Goblin Shaman", gait: "walk", height: 62 },
+  // the shaman is the Menagerie's Nightshade with his skull staff (owner: the tinted goblins "are pink")
+  wizard: { model: "nightshade", name: "Dark Shaman", gait: "walk", height: 84, attack: "attack" },
   catapult: { model: "troll", name: "Troll Boulder-Hurler", gait: "walk", height: 104 },
   raider: { model: "goblin", name: "Goblin Raider", gait: "run", height: 62, weapon: { kind: "dagger", metres: 1.3 } },
   // the fliers (Menagerie dragons): fly above the field, wings beating at a steady rate
@@ -16,8 +17,6 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   wyrm: { model: "ice-dragon", name: "Frost Dragon", gait: "fly", height: 85, attack: "fly", rate: 1.2, altitude: 90 },
 };
 
-/** The shaman's magic glow (its units glow faintly purple). */
-export const SHAMAN_GLOW = "#9b5de5";
 
 /** Game units drawn around the field (a monster at the top edge stands up out of it). */
 export const PAD = 80;

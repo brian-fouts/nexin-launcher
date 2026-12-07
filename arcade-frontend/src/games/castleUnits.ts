@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { Horde, modelUrl } from "../td/render/horde";
 import { tiltCamera } from "./iceBoardCamera";
-import { CAMERA_DIST, CASTLE_ROSTER, PAD, SHAMAN_GLOW, headingFrom } from "./castleUnitsLogic";
+import { CAMERA_DIST, CASTLE_ROSTER, PAD, headingFrom } from "./castleUnitsLogic";
 
 export type UnitDraw = { id: number; kind: string; tm: number; x: number; y: number; fight: boolean };
 
@@ -16,7 +16,6 @@ export class CastleUnits {
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
   private hordes = new Map<string, Horde>();
   private prev = new Map<number, { x: number; y: number; heading: number; speed: number }>();
-  private glow = new THREE.Color(SHAMAN_GLOW);
   private dead = false;
 
   constructor() {
@@ -61,7 +60,7 @@ export class CastleUnits {
       if (p && dt > 0) speed = p.speed + (Math.hypot(u.x - p.x, u.y - p.y) / dt - p.speed) * Math.min(1, dt * 8);
       this.prev.set(u.id, { x: u.x, y: u.y, heading, speed });
       byKind.get(u.kind)?.push({ id: u.id, x: u.x, y: 0, z: u.y, heading, scale: 1, speed, frozen: false,
-        tint: u.kind === "wizard" ? this.glow : null, attacking: u.fight });
+        tint: null, attacking: u.fight });
     }
     for (const id of this.prev.keys()) if (!alive.has(id)) this.prev.delete(id);
     for (const [k, horde] of this.hordes) horde.update(byKind.get(k)!, dt);

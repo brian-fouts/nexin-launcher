@@ -4,7 +4,7 @@ import { CASTLE_ROSTER, headingFrom } from "./castleUnitsLogic";
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
   it("every unit is a monster from the art package", () => {
     expect(Object.keys(CASTLE_ROSTER).sort()).toEqual(["archer", "catapult", "drake", "footman", "knight", "raider", "wizard", "wyrm"]);
-    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "troll", "fire-dragon", "ice-dragon"]).toContain(r.model);
+    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "troll", "nightshade", "fire-dragon", "ice-dragon"]).toContain(r.model);
     expect(CASTLE_ROSTER.catapult.height).toBeGreaterThan(CASTLE_ROSTER.raider.height); // trolls tower over goblins
   });
 

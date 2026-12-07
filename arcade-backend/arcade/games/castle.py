@@ -33,7 +33,7 @@ UNITS = {
     # owner: centaurs "are supposed to kick, so they are melee" (they had a 165 javelin range: the "lasers")
     "archer": dict(name="Centaur", hp=220, dmg=18, range=30, speed=80, cd=1.1, atk="pierce", armor="light", bounty=6, splash=0),
     "knight": dict(name="Minotaur", hp=480, dmg=26, range=30, speed=92, cd=1.1, atk="normal", armor="medium", bounty=12, splash=0),
-    "wizard": dict(name="Goblin Shaman", hp=140, dmg=30, range=150, speed=58, cd=1.6, atk="magic", armor="light", bounty=9, splash=50),
+    "wizard": dict(name="Dark Shaman", hp=140, dmg=30, range=150, speed=58, cd=1.6, atk="magic", armor="light", bounty=9, splash=50),
     "catapult": dict(name="Troll Boulder-Hurler", hp=260, dmg=70, range=260, speed=45, cd=3.0, atk="siege", armor="medium", bounty=12, splash=40),
     "raider": dict(name="Goblin Raider", hp=160, dmg=12, range=26, speed=115, cd=0.8, atk="normal", armor="light", bounty=4, splash=0),
     # owner: "2 types of flying characters with different kinds of attacks. one will be optimized to kill ground (splash),
@@ -45,6 +45,7 @@ UNITS = {
                  splash=0, fly=True, vs_air=2.5, vs_ground=0.3),
 }
 MELEE = 60  # a unit with a reach up to this fights hand to hand: it can't reach a flier
+DEFEND_R = 520  # enemies this close to your castle draw every unit still on your half
 
 
 def can_hit(spec, target_kind):
@@ -255,6 +256,15 @@ class Game(BaseGame):
 
     def _find_target(self, u):
         spec = UNITS[u["kind"]]
+        # owner: "the monsters should walk to defend your castle before they go on to the other side": while enemies
+        # are near your castle, units still on your half go and fight them first
+        home = CASTLE_X[u["team"]]
+        if abs(u["x"] - home) < W / 2:
+            threats = [v for v in self.units.values() if v["team"] != u["team"] and can_hit(spec, v["kind"])
+                       and dist(v["x"], v["y"], home, CASTLE_Y) < DEFEND_R]
+            if threats:
+                v = min(threats, key=lambda v: dist(u["x"], u["y"], v["x"], v["y"]))
+                return ("u", v["id"])
         aggro = max(200, spec["range"] + 60)
         best, bd = None, aggro
         prefer_buildings = spec["atk"] == "siege"

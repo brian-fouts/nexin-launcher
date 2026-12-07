@@ -22,20 +22,25 @@ export function grassTile(size = 128): HTMLCanvasElement {
 }
 
 /** Cobblestones: rounded grey-brown stones in dark mortar. */
+/** Paving (owner: "i dont like the circle bricks. i want them to be rectangular"): rectangular stone blocks laid in a
+ *  running bond, each its own shade with a lit top edge and a shadowed bottom edge, dark joints; seamless. */
 export function cobbleTile(size = 128): HTMLCanvasElement {
   if (cobble) return cobble;
   const c = document.createElement("canvas"); c.width = c.height = size;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#4b4437"; g.fillRect(0, 0, size, size);
-  const n = 8, s = size / n;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const cx = (i + 0.5 + (j % 2) * 0.5) * s, cy = (j + 0.5) * s;
-    const l = 38 + hash(i, j) * 16, rx = s * (0.4 + hash(i + 9, j) * 0.08), ry = s * (0.36 + hash(i, j + 9) * 0.08);
-    for (const ox of [-size, 0, size]) { // wrap round the edge: seamless
-      const gr = g.createRadialGradient(cx + ox - rx * 0.3, cy - ry * 0.4, 1, cx + ox, cy, rx * 1.1);
-      gr.addColorStop(0, `hsl(35, 14%, ${l + 12}%)`); gr.addColorStop(1, `hsl(35, 12%, ${l - 8}%)`);
-      g.fillStyle = gr;
-      g.beginPath(); g.ellipse(cx + ox, cy, rx, ry, hash(i, j + 3) - 0.5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#2f2a22"; g.fillRect(0, 0, size, size); // joints
+  const rows = 6, rh = size / rows, bw = size / 3; // three blocks a row, each row offset by half a block
+  for (let j = 0; j < rows; j++) for (let i = -1; i < 4; i++) {
+    const x = i * bw + (j % 2) * bw / 2, y = j * rh;
+    const l = 34 + hash(i + 7, j) * 14, hue = 32 + hash(i, j + 5) * 8;
+    for (const ox of [-size, 0, size]) {
+      const gx = x + ox + 1.5, gy = y + 1.5, gw = bw - 3, gh = rh - 3;
+      if (gx > size || gx + gw < 0) continue;
+      const gr = g.createLinearGradient(0, gy, 0, gy + gh);
+      gr.addColorStop(0, `hsl(${hue}, 12%, ${l + 9}%)`); gr.addColorStop(0.5, `hsl(${hue}, 11%, ${l}%)`); gr.addColorStop(1, `hsl(${hue}, 12%, ${l - 9}%)`);
+      g.fillStyle = gr; g.beginPath(); g.roundRect(gx, gy, gw, gh, 2); g.fill();
+      g.fillStyle = "rgba(0,0,0,.12)"; // wear
+      for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(gx + hash(i * 5 + k, j) * gw, gy + hash(i, j * 5 + k) * gh, 0.8 + hash(k, i + j) * 1.4, 0, Math.PI * 2); g.fill(); }
     }
   }
   cobble = c;

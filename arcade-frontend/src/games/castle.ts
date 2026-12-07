@@ -8,6 +8,8 @@ const TEAM_NAME = ["West", "East"];
 const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
 const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", roost: "🐉", aerie: "❄️", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
   tower: "🗼", shrine: "✚", bank: "💰" };
+/** How far above its ground spot a dragon's mouth shows (altitude plus most of its height, foreshortened by the tilt). */
+const MOUTH: Record<string, number> = { fire: 78, frost: 86 };
 const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff", fire: "#ff8c42", frost: "#a5d8ff" };
 const STRONG: Record<string, string> = { normal: "medium armor (minotaurs, trolls)", pierce: "light armor (centaurs, goblins)",
   magic: "heavy armor (orc grunts)", siege: "buildings and castles" };
@@ -38,6 +40,36 @@ export default function castle(c: GameCtx): GameClient {
   let sel: string | null = null;
   let striking = false;
   const fx: Fx[] = [];
+  // dragon breath: a cone of fire or frost from the dragon's mouth (it flies, so the mouth is above its ground spot)
+  const breaths: { x: number; y: number; x2: number; y2: number; t0: number; fire: boolean }[] = [];
+  const BREATH_LIFE = 650;
+  function drawBreaths(g2: CanvasRenderingContext2D, now: number) {
+    for (let i = breaths.length - 1; i >= 0; i--) {
+      const b = breaths[i], p = (now - b.t0) / BREATH_LIFE;
+      if (p >= 1) { breaths.splice(i, 1); continue; }
+      const a = Math.atan2(b.y2 - b.y, b.x2 - b.x), len = Math.hypot(b.x2 - b.x, b.y2 - b.y);
+      const reach = len * Math.min(1, p * 3), spread = b.fire ? 0.32 : 0.2, fade = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+      const tip = (k: number) => [b.x + Math.cos(a + k * spread) * reach, b.y + Math.sin(a + k * spread) * reach];
+      const grad = g2.createLinearGradient(b.x, b.y, b.x + Math.cos(a) * reach, b.y + Math.sin(a) * reach);
+      if (b.fire) { grad.addColorStop(0, `rgba(255,250,210,${fade})`); grad.addColorStop(0.35, `rgba(255,170,40,${0.95 * fade})`); grad.addColorStop(1, `rgba(200,40,10,${0.7 * fade})`); }
+      else { grad.addColorStop(0, `rgba(240,250,255,${fade})`); grad.addColorStop(0.4, `rgba(150,210,255,${0.9 * fade})`); grad.addColorStop(1, `rgba(70,140,230,${0.6 * fade})`); }
+      g2.fillStyle = grad;
+      g2.beginPath(); g2.moveTo(b.x, b.y);
+      for (let k = -1; k <= 1.001; k += 0.25) { const [x, y] = tip(k); const j = Math.sin(now / 40 + k * 9) * 4; g2.lineTo(x + j, y - j); }
+      g2.closePath(); g2.fill();
+      for (let k = 0; k < 14; k++) { // embers / ice shards along the cone
+        const t = ((k * 0.137 + now / 500) % 1) * reach / Math.max(1, len), off = Math.sin(k * 7.3) * spread * t * len;
+        const x = b.x + Math.cos(a) * t * len - Math.sin(a) * off, y = b.y + Math.sin(a) * t * len + Math.cos(a) * off;
+        g2.fillStyle = b.fire ? `rgba(255,${120 + (k % 5) * 25},20,${fade})` : `rgba(225,245,255,${fade})`;
+        g2.beginPath(); g2.arc(x, y, b.fire ? 3 : 2.5, 0, Math.PI * 2); g2.fill();
+      }
+      if (p > 0.3) { // where it lands
+        const r = b.fire ? 46 : 34, glow = g2.createRadialGradient(b.x2, b.y2, 2, b.x2, b.y2, r);
+        glow.addColorStop(0, b.fire ? `rgba(255,140,30,${0.7 * fade})` : `rgba(170,225,255,${0.7 * fade})`); glow.addColorStop(1, "rgba(0,0,0,0)");
+        g2.fillStyle = glow; g2.beginPath(); g2.arc(b.x2, b.y2, r, 0, Math.PI * 2); g2.fill();
+      }
+    }
+  }
   const mouse = { x: -1, y: -1, shift: false };
   const panel = document.createElement("div");
   panel.className = "panel shop";
@@ -125,7 +157,10 @@ export default function castle(c: GameCtx): GameClient {
       else panel.style.display = "none";
       refresh();
       for (const e of events) {
-        if (e.k === "shot") {
+        if (e.k === "shot" && (e.a === "fire" || e.a === "frost")) { // a dragon breathes on its target (owner: "neither ... are breathing anything")
+          breaths.push({ x: e.x, y: e.y - MOUTH[e.a], x2: e.x2, y2: e.y2, t0: now, fire: e.a === "fire" });
+          play(e.a === "fire" ? "whoosh1|whoosh2|whoosh3" : "glass", { vol: 0.3, gap: 0.15 });
+        } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
           if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
           else if (e.a === "magic") play("zap1|zap2", { vol: 0.12, gap: 0.15 });
@@ -243,6 +278,7 @@ export default function castle(c: GameCtx): GameClient {
         g2.fillStyle = ok ? "rgba(81,207,102,.45)" : "rgba(255,107,107,.45)";
         g2.fillRect(spot.x - g.cell / 2 + 2, spot.y - g.cell / 2 + 2, g.cell - 4, g.cell - 4);
       }
+      drawBreaths(g2, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
       // HUD
