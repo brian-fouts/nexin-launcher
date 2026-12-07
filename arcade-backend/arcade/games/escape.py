@@ -430,7 +430,7 @@ class EscapeGame(BaseGame):
                     if dist(p.x, p.y, ex, ey) < R + ENEMY_R * e.get("size", 1.0):  # trolls are wider
                         why = e.get("what", "monster")
             if self.PRESET.sugar and p.sugar >= 100:
-                why = "sugar crash"
+                why = "bad trip"
             if why:
                 self._die(p, why)
 

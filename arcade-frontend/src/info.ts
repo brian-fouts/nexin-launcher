@@ -52,11 +52,11 @@ export const GAMES: GameInfo[] = [
     fun: "Bootless sections turn sliding into aiming puzzles, and dragging a conga line of penguins through seal patrols is ridiculous and tense. The team decides together: play safe or go for every penguin.",
   },
   {
-    slug: "sugar-rush", name: "Sugar Rush Funhouse", accent: "#ff7eb6",
-    tagline: "A co-op funhouse maze. Candy is points... and speed. Too much sugar and you CRASH.",
-    controls: ["Click/hold or WASD to walk · leaving the path is death", "Candy: +10 points, +sugar (faster but twitchier). 100 sugar = crash",
-      "Walk over fallen friends to revive. A golden candy gives +1 continue"],
-    fun: "Greed versus control: every candy makes you faster and the paths feel narrower. Clowns, spinning teacups and a creepy mime keep the team scrambling.",
+    slug: "sugar-rush", name: "Shroom World", accent: "#b46cff",
+    tagline: "A co-op trip through a psychedelic maze. Magic mushrooms are points... and speed. Eat too many and you have a BAD TRIP.",
+    controls: ["Click/hold or WASD to walk · leaving the path is death", "Shrooms: +10 points, +trip (faster but twitchier). 100 trip = bad trip",
+      "Walk over fallen friends to revive. A golden shroom gives +1 continue"],
+    fun: "Greed versus control: every shroom makes you faster, the world breathes harder and the paths feel narrower. Giggling gnomes, whirling spirals and your own runaway shadow keep the team scrambling.",
   },
 ];
 

@@ -60,5 +60,5 @@ GAMES = {g.slug: g for g in [
     ]),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE),
-    GameSpec("sugar-rush", "Sugar Rush Funhouse", "sugar", (1, 8), _ESCAPE),
+    GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE),
 ]}

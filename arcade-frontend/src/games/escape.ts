@@ -5,6 +5,7 @@ import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
+import { breathe, drawShroom, drawVortex, tripHue } from "./shroomTheme";
 import { raceLine, raceTip } from "./escapeRace";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
@@ -18,8 +19,9 @@ const THEMES: Record<string, Theme> = {
     enemy: { patrol: "🐺", spin: "⚪", chase: "🐻‍❄️", pack: "👺", guard: "🧌", charge: "🐎" } },
   polar: { bg: "#06121c", deadly: "#123a5a", deadly2: "#0f3150", ground: "#e8eef2", ice: "#a8e0f0", mirror: "#c1b2ee", fast: "#69c2ef", black: "#1d2c38",
     enemy: { patrol: "🐻‍❄️", spin: "⚪", chase: "🐻‍❄️" } },
-  sugar: { bg: "#1a0b1e", deadly: "#2a1033", deadly2: "#33133e", ground: "#ffd6e7", ice: "#b5f0e3", mirror: "#d9c2ff", fast: "#8ee0f5", black: "#3a2a44",
-    enemy: { patrol: "🤡", spin: "☕", chase: "🎭" } },
+  // Shroom World (the "sugar" rules): psychedelic; the void is drawn live (shroomTheme.ts), the paths hue-cycle
+  sugar: { bg: "#12041f", deadly: "rgba(0,0,0,0)", deadly2: "rgba(0,0,0,0)", ground: "#ff9de2", ice: "#7ef9ff", mirror: "#d0ff7a", fast: "#ffe066", black: "#3a2a44",
+    enemy: { patrol: "🧙", spin: "🌀", chase: "👤" } },
 };
 
 export default function escape(c: GameCtx): GameClient {
@@ -119,6 +121,10 @@ export default function escape(c: GameCtx): GameClient {
       else if (ch === "g") fill = "#6f8f4e";
       else if (ch === "j") fill = "#f1f3f5";
       if (!markersOnly) { g.fillStyle = fill; g.fillRect(x, y, T, T); }
+      if (!markersOnly && theme === THEMES.sugar && ch !== "#") { // trippy paving: a soft ring in every tile
+        g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = 2;
+        g.beginPath(); g.arc(x + T / 2, y + T / 2, T * (0.18 + 0.12 * ((col * 7 + r * 3) % 3)), 0, Math.PI * 2); g.stroke();
+      }
       if (ch === "j") { // festive path: a string of coloured lights along each edge that meets the snow bank
         const bulbs = ["#ff6b6b", "#ffd43b", "#69db7c", "#74c0fc"];
         const edges: [number, number, number, number][] = [];
@@ -186,7 +192,7 @@ export default function escape(c: GameCtx): GameClient {
         if (e.k === "die") {
           play(g.rules.sugar ? "splash1|splash2" : "glass", { vol: 0.5 });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
-          c.toast(`${e.who} ${e.why === "sugar crash" ? "had a SUGAR CRASH 🍭" : e.why.includes(" ") && !e.why.startsWith("a ") ? e.why : "was caught by " + e.why}`, "#ff8787");
+          c.toast(`${e.who} ${e.why === "bad trip" ? "had a BAD TRIP 🍄" : e.why.includes(" ") && !e.why.startsWith("a ") ? e.why : "was caught by " + e.why}`, "#ff8787");
         } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) c.toast(`${e.by} saved ${e.who}!`, "#69db7c"); }
         else if (e.k === "milestone") {
           play("turn", { vol: 0.6 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 60, t0: now, life: 700, color: "#ffd8a8" });
@@ -208,7 +214,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "continue") { play("e_gasp", { vol: 0.6 }); c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
         else if (e.k === "candy") { play("chips1", { vol: 0.3, gap: 0.05 }); fx.push({ kind: "text", text: "+10", x: e.x, y: e.y, t0: now, life: 600, color: "#ff7eb6" }); }
-        else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden candy: +1 continue!`, "#ffd43b"); }
+        else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden shroom: +1 continue!`, "#ffd43b"); }
         else if (e.k === "skates") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "SKATES ON (yours for good)", x: e.x, y: e.y, t0: now, life: 1200, color: "#74c0fc" }); }
         else if (e.k === "boost") { play("whoosh1|whoosh2|whoosh3", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 22, t0: now, life: 350, color: "#ffd43b" }); }
         else if (e.k === "boots") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "BOOTS ON", x: e.x, y: e.y, t0: now, life: 900, color: "#ffd43b" }); }
@@ -260,12 +266,20 @@ export default function escape(c: GameCtx): GameClient {
       }
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
+      const trippy = !!g.rules.sugar;
+      if (trippy) { // Shroom World: the world breathes, the void swirls, the paths cycle through the colours
+        const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, k = breathe(now, mine?.su ?? 0);
+        g2.translate(cx, cy); g2.scale(k, k); g2.rotate(0.006 * Math.sin(now / 1700)); g2.translate(-cx, -cy);
+        drawVortex(g2, view, now);
+        g2.filter = `hue-rotate(${tripHue(now)}deg) saturate(1.3)`;
+      }
       if (land) g2.drawImage(land, view[0], view[1], view[2] - view[0], view[3] - view[1]);
       if (tiles) { // only the part in view (a big map's baked tiles are thousands of pixels across)
         const [x0, y0, x1, y1] = view.map(Math.floor);
         const vw2 = Math.min(tiles.width - x0, x1 - x0 + 1), vh2 = Math.min(tiles.height - y0, y1 - y0 + 1);
         if (vw2 > 0 && vh2 > 0) g2.drawImage(tiles, x0, y0, vw2, vh2, x0, y0, vw2, vh2);
       }
+      if (trippy) g2.filter = "none";
       g2.font = "20px system-ui"; g2.textAlign = "center";
       // teleporters: a swirling violet portal on each T, a faint ring where it sends you
       for (const [[tc, tr], [dc, dr]] of g.lvl.tp ?? []) {
@@ -281,8 +295,8 @@ export default function escape(c: GameCtx): GameClient {
         const x = (col + 0.5) * T, y = (row + 0.5) * T + 7;
         if (ch === "B") g2.fillText("👢", x, y);
         else if (ch === "K") g2.fillText("⛸️", x, y + Math.sin(now / 300) * 1.5);
-        else if (ch === "o") { g2.font = "16px system-ui"; g2.fillText(["🍬", "🍭", "🧁", "🍩"][(col + row) % 4], x, y - 1); g2.font = "20px system-ui"; }
-        else if (ch === "*") g2.fillText("🌟", x, y + Math.sin(now / 200) * 2);
+        else if (ch === "o") drawShroom(g2, x, y - 7, now, col * 31 + row);
+        else if (ch === "*") { if (g.rules.sugar) drawShroom(g2, x, y - 7, now, 0, true); else g2.fillText("🌟", x, y + Math.sin(now / 200) * 2); }
       }
       for (const [x, y, led, saved] of g.pg) {
         if (saved) continue;
@@ -363,7 +377,7 @@ export default function escape(c: GameCtx): GameClient {
         let tip = "";
         if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
         else if (g.rules.skates && !me.sk && g.lvl.map.some((row: string) => row.includes("K"))) tip = "Grab the ⛸️ skates: you can't steer on mirror or fast ice without them";
-        if (g.rules.sugar) tip = `Sugar ${me.su}/100 ${me.su > 70 ? "⚠ slow down on the candy!" : ""}`;
+        if (g.rules.sugar) tip = `Trip ${me.su}/100 ${me.su > 70 ? "⚠ easy on the shrooms!" : ""}`;
         if (g.rules.boost && me.al) { // the boost meter, bottom left: full = ready (Space)
           const k = 1 - Math.min(1, (me.bc ?? 0) / 10);
           g2.fillStyle = "rgba(0,0,0,.45)"; g2.fillRect(14, h - 40, 140, 12);

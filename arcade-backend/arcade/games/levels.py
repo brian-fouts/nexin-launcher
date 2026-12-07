@@ -127,9 +127,9 @@ POLAR = [
      ]},
 ]
 
-# ------------------------------------------------------------------------------------------ Sugar Rush Funhouse
+# ------------------------------------------------------------------------------------------ Shroom World (was Sugar Rush Funhouse)
 SUGAR = [
-    {"name": "Lollipop Lane", "hint": "Stay on the path! Candy = points, but too much sugar and you CRASH.",
+    {"name": "The Come-Up", "hint": "Stay on the path! Shrooms = points, but eat too many and you have a BAD TRIP.",
      "death": "fell off the path", "map": [
         "########################################",
         "#___o__o___o_______#####################",
@@ -149,7 +149,7 @@ SUGAR = [
         "######___o____o____o_____o_______#######",
         "########################################",
      ], "enemies": []},
-    {"name": "Clown Alley", "hint": "Clowns pace the alley. Dead friend? Walk over them to revive.",
+    {"name": "Gnome Alley", "hint": "Giggling gnomes pace the alley. Dead friend? Walk over them to revive.",
      "death": "fell off the path", "map": [
         "########################################",
         "#______________________________________#",
@@ -162,15 +162,15 @@ SUGAR = [
         "#______________________________________#",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[8, 1], [8, 3]], "speed": 1.2, "what": "a juggling clown"},
-        {"type": "patrol", "path": [[14, 3], [14, 1]], "speed": 1.2, "what": "a juggling clown"},
-        {"type": "patrol", "path": [[20, 1], [20, 3]], "speed": 1.5, "what": "a juggling clown"},
-        {"type": "patrol", "path": [[26, 3], [26, 1]], "speed": 1.5, "what": "a juggling clown"},
-        {"type": "patrol", "path": [[10, 6], [10, 8]], "speed": 1.4, "what": "a juggling clown"},
-        {"type": "patrol", "path": [[18, 8], [18, 6]], "speed": 1.6, "what": "a juggling clown"},
-        {"type": "patrol", "path": [[27, 6], [27, 8]], "speed": 1.8, "what": "a juggling clown"},
+        {"type": "patrol", "path": [[8, 1], [8, 3]], "speed": 1.2, "what": "a giggling gnome"},
+        {"type": "patrol", "path": [[14, 3], [14, 1]], "speed": 1.2, "what": "a giggling gnome"},
+        {"type": "patrol", "path": [[20, 1], [20, 3]], "speed": 1.5, "what": "a giggling gnome"},
+        {"type": "patrol", "path": [[26, 3], [26, 1]], "speed": 1.5, "what": "a giggling gnome"},
+        {"type": "patrol", "path": [[10, 6], [10, 8]], "speed": 1.4, "what": "a giggling gnome"},
+        {"type": "patrol", "path": [[18, 8], [18, 6]], "speed": 1.6, "what": "a giggling gnome"},
+        {"type": "patrol", "path": [[27, 6], [27, 8]], "speed": 1.8, "what": "a giggling gnome"},
      ]},
-    {"name": "Teacup Spin", "hint": "The teacups never stop spinning. Find the rhythm.",
+    {"name": "Spiral Garden", "hint": "The spirals never stop turning. Find the rhythm.",
      "death": "fell off the path", "map": [
         "########################################",
         "#___________############################",
@@ -190,11 +190,11 @@ SUGAR = [
         "##############__E_______________########",
         "########################################",
      ], "enemies": [
-        {"type": "spin", "c": [14, 7], "radius": 2.5, "arms": 2, "balls": 3, "speed": 0.8, "what": "a teacup"},
+        {"type": "spin", "c": [14, 7], "radius": 2.5, "arms": 2, "balls": 3, "speed": 0.8, "what": "a whirling spiral"},
         {"type": "spin", "c": [26, 7], "radius": 2.5, "arms": 3, "balls": 2, "speed": 0.7, "dir": -1,
-         "what": "a teacup"},
+         "what": "a whirling spiral"},
      ]},
-    {"name": "Funhouse Chase", "hint": "Something in the mirror rooms follows you. Keep moving!",
+    {"name": "The Melting Room", "hint": "Your shadow came loose, and it follows you. Keep moving!",
      "death": "fell off the path", "map": [
         "########################################",
         "#_____o______###########################",
@@ -214,10 +214,10 @@ SUGAR = [
         "##############################___E___##",
         "########################################",
      ], "enemies": [
-        {"type": "chase", "zone": [5, 5, 27, 9], "speed": 1.0, "what": "a creepy mime"},
-        {"type": "chase", "zone": [30, 11, 37, 15], "speed": 1.1, "what": "a creepy mime"},
+        {"type": "chase", "zone": [5, 5, 27, 9], "speed": 1.0, "what": "your own shadow"},
+        {"type": "chase", "zone": [30, 11, 37, 15], "speed": 1.1, "what": "your own shadow"},
      ]},
-    {"name": "Sugar Mountain", "hint": "The last climb. A golden candy (+1 continue) hides somewhere...",
+    {"name": "Peak Experience", "hint": "The last climb. A golden shroom (+1 continue) hides somewhere...",
      "death": "fell off the path", "map": [
         "########################################",
         "#___o___o___o___o__________________*__##",
@@ -233,9 +233,9 @@ SUGAR = [
         "#_____________________________________#",
         "########################################",
      ], "enemies": [
-        {"type": "patrol", "path": [[10, 1], [10, 3]], "speed": 1.5, "what": "a juggling clown"},
-        {"type": "patrol", "path": [[22, 3], [22, 1]], "speed": 1.7, "what": "a juggling clown"},
-        {"type": "spin", "c": [16, 6], "radius": 1.2, "arms": 2, "balls": 1, "speed": 1.2, "what": "a teacup"},
-        {"type": "chase", "zone": [3, 10, 33, 11], "speed": 0.9, "what": "a creepy mime"},
+        {"type": "patrol", "path": [[10, 1], [10, 3]], "speed": 1.5, "what": "a giggling gnome"},
+        {"type": "patrol", "path": [[22, 3], [22, 1]], "speed": 1.7, "what": "a giggling gnome"},
+        {"type": "spin", "c": [16, 6], "radius": 1.2, "arms": 2, "balls": 1, "speed": 1.2, "what": "a whirling spiral"},
+        {"type": "chase", "zone": [3, 10, 33, 11], "speed": 0.9, "what": "your own shadow"},
      ]},
 ]

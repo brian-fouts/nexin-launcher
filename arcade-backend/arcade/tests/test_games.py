@@ -604,6 +604,22 @@ def test_sugar_crash():
     assert not a.alive
 
 
+def test_shroom_world_is_about_shrooms_not_candy():
+    """Owner: "this lollypop game is supposed to be shroom world... everything should be psychedelic"."""
+    from arcade.games import sugar
+    assert sugar.PRESET.name == "Shroom World"
+    assert catalog.GAMES["sugar-rush"].name == "Shroom World"
+    text = json.dumps(sugar.PRESET.levels).lower()
+    for word in ("candy", "lollipop", "sugar", "clown", "teacup", "mime"):
+        assert word not in text, word
+    g = _escape(sugar)
+    a = g.players["a"]
+    a.sugar, a.ready = 100, 0
+    g.fx.clear()
+    g._deaths(1 / 30)
+    assert not a.alive and any(e.get("why") == "bad trip" for e in g.fx)
+
+
 def test_escape_rooms_have_no_bots():
     from arcade.games import ice
     g = ice.Game({}, random.Random(1))
