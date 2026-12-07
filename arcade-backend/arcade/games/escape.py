@@ -21,6 +21,9 @@ READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key c
 DEADLY = set("#")
 ICE = set(".mfu")
 UNSTEERABLE = set("u")
+GROUND = "_SCEMBKpo*"  # tiles you can stand on still (spawns spread over these)
+FFA_RESPAWN = 1.0  # free for all: seconds after a death until you start over at the beginning
+TEAM_NAMES = ["Red team", "Blue team", "Green team", "Gold team"]
 BOOST_SPEED, BOOST_TIME, BOOST_EVERY = 1.8, 2.0, 10.0  # owner: every 10 s, 2 s long, ice only, no steering  # owner: ice you can't steer on, even with skates
 
 
@@ -32,6 +35,8 @@ class Preset:
     revive_checkpoint: bool = False  # reaching a checkpoint revives the whole team
     boots: bool = False  # steering on ice needs boots (B)
     boost: bool = False  # Space: a burst of speed on ice (BOOST_*), no steering while it lasts
+    milestones: bool = False  # M tiles: reaching one brings your living teammates there and makes it your respawn
+    modes: bool = False  # co-op, 2-4 team race or free for all (the "mode" setting); revives at the team's milestone
     skates: str = ""  # ice tiles you can only steer on with ice skates (K), which you keep for the rest of the game
     sugar: bool = False  # candy (o) fills the sugar meter; 100 = crash
     grace: float = 0.1  # seconds you may hang over a deadly tile
@@ -51,6 +56,8 @@ class Player:
         self.boots = False
         self.boosted = 0.0  # seconds of boost left
         self.boost_cd = 0.0  # seconds until the next boost
+        self.team = 0
+        self.respawn_in = 0.0  # free for all: counts down to starting over
         self.skates = False  # owner: once picked up, owned forever (dying and new levels keep them)
         self.sugar = 0.0
         self.deaths = self.saves = self.score = 0
@@ -71,6 +78,13 @@ class EscapeGame(BaseGame):
         self.continues = {"easy": 5, "normal": 3, "hard": 2}[self.diff]
         n = len(self.PRESET.levels)
         self.level_i = int(num(self.settings.get("start_level", 1), 1, 1, n)) - 1
+        self.start_level = self.level_i
+        mode = str(self.settings.get("mode", "co-op")) if self.PRESET.modes else "co-op"
+        self.ffa = mode == "free for all"
+        self.n_teams = {"2 teams": 2, "3 teams": 3, "4 teams": 4}.get(mode, 1)
+        self.mode = mode if (self.ffa or self.n_teams > 1) else "co-op"
+        self.race = self.mode != "co-op"
+        self.wins: dict = {}  # team (free for all: player) -> levels won
         self.players: dict = {}
         self.team_score = 0
         self.level_time = 0.0
@@ -89,6 +103,8 @@ class EscapeGame(BaseGame):
         self.rows, self.cols = len(self.grid), len(self.grid[0])
         self.starts = [(c, r) for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch == "S"]
         self.checkpoint = None  # (col, row) of the last reached checkpoint
+        self.milestone: dict = {}  # team -> (col, row) of its milestone (its respawn point)
+        self.out: set = set()  # race: teams with every member down (out of this level)
         self.items = {(c, r): ch for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch in "BKpo*"}
         self.penguins = [{"home": (c, r), "x": (c + .5) * T, "y": (r + .5) * T, "lead": None, "saved": False}
                          for (c, r), ch in self.items.items() if ch == "p"]
@@ -103,20 +119,25 @@ class EscapeGame(BaseGame):
             return self.grid[r][c]
         return "#"
 
-    def _spawn_point(self, i):
-        spots = [self.checkpoint] if self.checkpoint else self.starts
+    def _spawn_point(self, i, team=None):
+        if self.PRESET.milestones:
+            spot = None if self.ffa else self.milestone.get(team)
+            spots = [spot] if spot else self.starts
+        else:
+            spots = [self.checkpoint] if self.checkpoint else self.starts
         c, r = spots[i % len(spots)]
         # spread the team around the spot on safe tiles
         offs = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)]
         for dc, dr in offs[i % len(offs):] + offs:
-            if self.tile((c + dc + .5) * T, (r + dr + .5) * T) in "_SCEBKpo*":
+            if self.tile((c + dc + .5) * T, (r + dr + .5) * T) in GROUND:
                 return (c + dc + .5) * T, (r + dr + .5) * T
         return (c + .5) * T, (r + .5) * T
 
     def _respawn(self, p, reset=False):
         i = list(self.players).index(p.pid)
-        p.x, p.y = self._spawn_point(i)
+        p.x, p.y = self._spawn_point(i, p.team)
         p.alive, p.body, p.over = True, None, 0.0
+        p.respawn_in = 0.0
         p.boosted = 0.0
         p.ready = READY
         p.tx = p.ty = None
@@ -133,6 +154,8 @@ class EscapeGame(BaseGame):
         if len(self.players) >= 8:
             return False
         p = Player(pid, name, len(self.players))
+        n = len(self.players)
+        p.team = n if self.ffa else n % self.n_teams
         self.players[pid] = p
         self.names[pid] = name
         self._respawn(p, reset=True)
@@ -174,6 +197,11 @@ class EscapeGame(BaseGame):
             self._enemy_pos(e)
         for p in self.players.values():
             p.boost_cd = max(0.0, p.boost_cd - dt)
+            if self.ffa and not p.alive:  # free for all: no revives, you start over at the beginning
+                p.respawn_in -= dt
+                if p.respawn_in <= 0:
+                    self._respawn(p)
+                    self.emit("restart", who=p.name, x=r1(p.x), y=r1(p.y))
             if p.ready > 0:
                 p.ready = max(0.0, p.ready - dt)
             elif p.alive:
@@ -185,7 +213,11 @@ class EscapeGame(BaseGame):
         if self.result:
             return
         living = [p for p in self.players.values() if p.alive]
-        if self.players and not living:
+        if self.race:
+            self._team_wipes()
+            if self.result:
+                return
+        elif self.players and not living:
             if self.level_i > 0:  # level 1 is a warm-up: wipes there are free
                 self.continues -= 1
             if self.continues < 0:
@@ -200,7 +232,7 @@ class EscapeGame(BaseGame):
                     pg["lead"] = None
         for p in living:
             if p.alive and self.tile(p.x, p.y) == "E":
-                self._level_done()
+                self._level_done(p)
                 break
 
     def _move(self, p, dt):
@@ -303,9 +335,23 @@ class EscapeGame(BaseGame):
             if why:
                 self._die(p, why)
 
+    def _team_wipes(self):
+        """Race: a team with every member down is out of this level; free for all never runs out."""
+        if self.ffa:
+            return
+        teams = {p.team for p in self.players.values()}
+        for t in teams - self.out:
+            if all(not p.alive for p in self.players.values() if p.team == t):
+                self.out.add(t)
+                self.emit("team_out", team=t, name=TEAM_NAMES[t % 4])
+        if teams and teams <= self.out:  # nobody left on this level: no winner, on to the next
+            self.emit("all_out")
+            self._level_done(None)
+
     def _die(self, p, why):
         p.alive = False
         p.deaths += 1
+        p.respawn_in = FFA_RESPAWN
         # the body rests on the nearest safe tile so teammates can reach it
         p.body = self._safe_near(p.x, p.y)
         self.emit("die", x=r1(p.x), y=r1(p.y), who=p.name, why=why, c=p.color)
@@ -327,12 +373,19 @@ class EscapeGame(BaseGame):
         return best
 
     def _revives(self):
-        if self.PRESET.revive_touch:
+        if self.PRESET.milestones:
+            self._milestones()
+        if self.PRESET.revive_touch and not self.ffa:
             for p in self.players.values():
-                if p.alive or p.body is None:
+                if p.alive or p.body is None or p.team in self.out:
                     continue
                 for q in self.players.values():
-                    if q.alive and dist(q.x, q.y, *p.body) < R * 2 + 8:
+                    if q.alive and q.team == p.team and dist(q.x, q.y, *p.body) < R * 2 + 8:
+                        if self.PRESET.milestones:  # owner: you come back at your team's milestone
+                            self._respawn(p)
+                            q.saves += 1
+                            self.emit("revive", x=r1(p.x), y=r1(p.y), who=p.name, by=q.name)
+                            break
                         p.alive, p.over = True, 0.0
                         p.x, p.y = p.body
                         p.body = None
@@ -355,6 +408,22 @@ class EscapeGame(BaseGame):
                             self._respawn(p)
                             p.boots = q.boots or p.boots
                             self.emit("revive", x=r1(p.x), y=r1(p.y), who=p.name, by=q.name)
+
+    def _milestones(self):
+        """Reaching a milestone (M) makes it your team's respawn point and brings your living teammates onto it."""
+        for q in self.players.values():
+            if not q.alive or self.tile(q.x, q.y) != "M" or self.ffa:
+                continue
+            key = (int(q.x // T), int(q.y // T))
+            if self.milestone.get(q.team) == key:
+                continue
+            self.milestone[q.team] = key
+            mates = [p for p in self.players.values() if p.team == q.team and p.alive and p is not q]
+            for i, p in enumerate(mates):
+                p.x, p.y = self._spawn_point(i + 1, q.team)
+                p.on_ice, p.tx, p.ty, p.boosted = False, None, None, 0.0
+            self.emit("milestone", x=(key[0] + .5) * T, y=(key[1] + .5) * T, who=q.name, team=q.team,
+                      brought=[p.name for p in mates])
 
     def _pickups(self):
         for p in self.players.values():
@@ -406,7 +475,7 @@ class EscapeGame(BaseGame):
                 pg["x"] += (tx - pg["x"]) * 0.25
                 pg["y"] += (ty - pg["y"]) * 0.25
 
-    def _level_done(self):
+    def _level_done(self, by=None):
         saved = 0
         for pg in self.penguins:
             if pg["lead"] is not None and not pg["saved"]:
@@ -416,7 +485,20 @@ class EscapeGame(BaseGame):
         for p in self.players.values():
             p.score += 0
         self.times.append(round(self.level_time, 1))
-        self.emit("level", n=self.level_i + 1, name=self.L["name"], t=round(self.level_time, 1), saved=saved)
+        winner = None
+        if self.race and by is not None:
+            winner = by.team
+            self.wins[winner] = self.wins.get(winner, 0) + 1
+        self.emit("level", n=self.level_i + 1, name=self.L["name"], t=round(self.level_time, 1), saved=saved,
+                  winner=None if winner is None else self._team_name(winner))
+        if self.level_i + 1 >= len(self.PRESET.levels) and self.race:
+            best = max(self.wins.values(), default=0)
+            top = [t for t, w in self.wins.items() if w == best]
+            played = self.level_i + 1 - self.start_level
+            self.result = ("nobody won" if not top else
+                           f"{' and '.join(self._team_name(t) for t in top)} won the race "
+                           f"({best} of {played} levels)")
+            return
         if self.level_i + 1 >= len(self.PRESET.levels):
             deaths = sum(p.deaths for p in self.players.values())
             self.result = f"escaped all {len(self.PRESET.levels)} levels! ({deaths} deaths, {self.team_score} points)"
@@ -425,6 +507,11 @@ class EscapeGame(BaseGame):
         if self.level_i % 2 == 0:
             self.continues += 1
         self._load()
+
+    def _team_name(self, t):
+        if self.ffa:
+            return next((p.name for p in self.players.values() if p.team == t), "?")
+        return TEAM_NAMES[t % 4]
 
     # ---------------------------------------------------------------- view
     def static_level(self):
@@ -438,13 +525,16 @@ class EscapeGame(BaseGame):
             "score": self.team_score, "lt": round(self.level_time, 1),
             "items": [[c, r, ch] for (c, r), ch in self.items.items()],
             "pl": [{"id": p.pid, "n": p.name, "c": p.color, "x": r1(p.x), "y": r1(p.y), "a": round(p.a, 2),
-                    "al": p.alive, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
+                    "al": p.alive, "tm": p.team, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
                     "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
                     "c": [r1(e.get("x", 0)), r1(e.get("y", 0))]} for e in self.enemies],
             "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
-            "me": me and {"id": me.pid, "alive": me.alive},
+            "me": me and {"id": me.pid, "alive": me.alive, "tm": me.team},
+            "mode": self.mode, "out": sorted(self.out), "wins": {str(k): v for k, v in self.wins.items()},
+            "ms": {str(k): [c, r] for k, (c, r) in self.milestone.items()},
             "rules": {"boots": self.PRESET.boots, "skates": self.PRESET.skates, "boost": self.PRESET.boost, "sugar": self.PRESET.sugar,
-                      "touch": self.PRESET.revive_touch, "cp": self.PRESET.revive_checkpoint},
+                      "touch": self.PRESET.revive_touch and self.mode != "free for all", "cp": self.PRESET.revive_checkpoint,
+                      "milestones": self.PRESET.milestones},
         }

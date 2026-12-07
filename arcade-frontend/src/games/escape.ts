@@ -4,6 +4,10 @@ import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } fro
 import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
 
+/** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
+const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
+const TEAM_LABELS = ["Red team", "Blue team", "Green team", "Gold team"];
+
 interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; black: string; bg: string; enemy: Record<string, string> }
 const THEMES: Record<string, Theme> = {
   ice: { bg: "#0b1220", deadly: "#e9f1f7", deadly2: "#d4e2ec", ground: "#7c8a99", ice: "#9fd3f2", mirror: "#b9a3e8", fast: "#5fb3f0", black: "#1d2c38",
@@ -93,6 +97,13 @@ export default function escape(c: GameCtx): GameClient {
         g.beginPath(); g.moveTo(x + 6, y + T - 8); g.lineTo(x + T - 10, y + 6); g.stroke();
         if (ch === "f") { g.strokeStyle = "rgba(255,255,255,.6)"; g.beginPath(); g.moveTo(x + 4, y + T / 2); g.lineTo(x + T - 4, y + T / 2); g.stroke(); }
       }
+      if (ch === "M") { // a milestone: a carved stone post on the brick paving
+        if (!markersOnly) { g.fillStyle = "#8c4a3a"; g.fillRect(x + 1, y + 1, T - 2, T - 2); }
+        g.fillStyle = "rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(x + T / 2 + 2, y + T - 7, 8, 3, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "#b8b2a6"; g.beginPath(); g.moveTo(x + 9, y + T - 7); g.lineTo(x + 9, y + 10); g.arc(x + T / 2, y + 10, 7, Math.PI, 0); g.lineTo(x + T - 9, y + T - 7); g.closePath(); g.fill();
+        g.strokeStyle = "#6f6a60"; g.lineWidth = 1.5; g.stroke();
+        g.fillStyle = "#5c574e"; g.font = "bold 9px system-ui"; g.textAlign = "center"; g.fillText("M", x + T / 2, y + 17);
+      }
       if (ch === "C") { g.fillStyle = "#555"; g.fillRect(x + 14, y + 4, 3, 24); g.fillStyle = "#40c057"; g.fillRect(x + 17, y + 4, 12, 9); }
       if (ch === "S") { g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x + 4, y + 4, T - 8, T - 8); }
       if (ch === "E") { g.fillStyle = "#ffd43b"; g.fillRect(x + 2, y + 2, T - 4, T - 4); g.fillStyle = "#e67700"; g.font = "bold 18px system-ui"; g.textAlign = "center"; g.fillText("⇲", x + T / 2, y + T / 2 + 6); }
@@ -127,8 +138,15 @@ export default function escape(c: GameCtx): GameClient {
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
           c.toast(`${e.who} ${e.why === "sugar crash" ? "had a SUGAR CRASH 🍭" : e.why.includes(" ") && !e.why.startsWith("a ") ? e.why : "was caught by " + e.why}`, "#ff8787");
         } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) c.toast(`${e.by} saved ${e.who}!`, "#69db7c"); }
+        else if (e.k === "milestone") {
+          play("turn", { vol: 0.6 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 60, t0: now, life: 700, color: "#ffd8a8" });
+          c.toast(e.brought?.length ? `Milestone! ${e.who} brought ${e.brought.join(", ")} along` : `Milestone! (${e.who})`, "#ffd8a8");
+        }
+        else if (e.k === "team_out") { play("e_gasp", { vol: 0.6 }); c.toast(`${e.name} is out of this level!`, TEAM_COLORS[e.team % 4]); }
+        else if (e.k === "all_out") c.toast("Every team is down: on to the next level", "#ff8787");
+        else if (e.k === "restart") fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 500, color: "#fff" });
         else if (e.k === "checkpoint") { play("turn", { vol: 0.5 }); c.toast(`Checkpoint! (${e.who})`, "#69db7c"); }
-        else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(`Level ${e.n} cleared in ${e.t}s${e.saved ? ` · ${e.saved} penguins saved` : ""}`, "#ffd43b"); }
+        else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(e.winner ? `${e.winner} won level ${e.n} (${e.t}s)` : `Level ${e.n} cleared in ${e.t}s${e.saved ? ` · ${e.saved} penguins saved` : ""}`, "#ffd43b"); }
         else if (e.k === "continue") { play("e_gasp", { vol: 0.6 }); c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
         else if (e.k === "candy") { play("chips1", { vol: 0.3, gap: 0.05 }); fx.push({ kind: "text", text: "+10", x: e.x, y: e.y, t0: now, life: 600, color: "#ff7eb6" }); }
@@ -204,7 +222,8 @@ export default function escape(c: GameCtx): GameClient {
             g2.strokeStyle = color(p.c); g2.lineWidth = 3;
             g2.beginPath(); g2.arc(p.b[0], p.b[1], 12 * pulse, 0, Math.PI * 2); g2.stroke();
             label(g2, "✖", p.b[0], p.b[1] + 5, 14, color(p.c));
-            label(g2, g.rules.touch ? `${p.n} (touch to revive)` : `${p.n} (reach a checkpoint)`, p.b[0], p.b[1] - 18, 10, "#fff");
+            const how = g.mode === "free for all" ? `${p.n} (starting over)` : g.rules.milestones ? `${p.n} (teammate: touch to revive)` : g.rules.touch ? `${p.n} (touch to revive)` : `${p.n} (reach a checkpoint)`;
+            label(g2, how, p.b[0], p.b[1] - 18, 10, "#fff");
           }
           continue;
         }
@@ -213,6 +232,9 @@ export default function escape(c: GameCtx): GameClient {
         g2.translate(p.x, p.y);
         g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(2, 7, 10, 4, 0, 0, Math.PI * 2); g2.fill();
         g2.rotate(p.a);
+        if (g.mode && g.mode !== "co-op" && g.mode !== "free for all") { // team races: a ring in the team colour
+          g2.strokeStyle = TEAM_COLORS[p.tm % 4]; g2.lineWidth = 3; g2.beginPath(); g2.arc(0, 0, 13, 0, Math.PI * 2); g2.stroke();
+        }
         g2.fillStyle = color(p.c);
         g2.beginPath(); g2.arc(0, 0, 9, 0, Math.PI * 2); g2.fill();
         g2.strokeStyle = mine ? "#fff" : "#222"; g2.lineWidth = mine ? 2.5 : 1.5; g2.stroke();
@@ -251,9 +273,16 @@ export default function escape(c: GameCtx): GameClient {
           g2.fillStyle = me.bo > 0 ? "#ffd43b" : k >= 1 ? "#51cf66" : "#868e96"; g2.fillRect(14, h - 40, 140 * (me.bo > 0 ? me.bo / 2 : k), 12);
           label(g2, me.bo > 0 ? "BOOST!" : k >= 1 ? "Space: boost (on ice)" : `boost in ${Math.ceil(me.bc)}s`, 14, h - 46, 11, "#fff", "left");
         }
-        if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
+        if (!me.al && g.mode === "free for all") tip = "Down! You start over at the beginning";
+        else if (!me.al && g.rules.milestones) tip = (g.out ?? []).includes(me.tm) ? "Your whole team is down: out of this level" : "You're down: a teammate can touch your ✖ to bring you back at your milestone";
+        else if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
         if (tip) label(g2, tip, w / 2, h - 14, 15, me.al ? "#ced4da" : "#ff8787");
       } else label(g2, "Watching", w / 2, h - 14, 14, "#9aa0b8");
+      if (g.mode && g.mode !== "co-op") { // race standings: levels won
+        const names = g.mode === "free for all" ? Object.fromEntries(g.pl.map((p: any) => [String(p.tm), p.n])) : Object.fromEntries(TEAM_LABELS.map((n, i) => [String(i), n]));
+        const teams = [...new Set(g.pl.map((p: any) => String(p.tm)))] as string[];
+        label(g2, `${g.mode}: ` + teams.map((t) => `${names[t]} ${g.wins?.[t] ?? 0}${(g.out ?? []).includes(Number(t)) ? " (out)" : ""}`).join(" · "), 14, 46, 12, "#e9ecef", "left");
+      }
       g.pl.slice().sort((x: any, y: any) => y.s - x.s || x.d - y.d).forEach((p: any, i: number) => {
         label(g2, `${p.n} · ✖${p.d} · 🤝${p.sv}`, w - 14, 46 + i * 16, 11, color(p.c), "right");
       });

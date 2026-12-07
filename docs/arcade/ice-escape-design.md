@@ -27,6 +27,8 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
    **free** (moved with the arrow keys, so steering is WASD or the mouse only). A map takes at least 3 and at most 5
    minutes to complete, with 30 to 100 twists and turns.
 9. **Monsters:** trolls, goblins, centaurs (as well as the Arctic wolves, polar bears and snowballs).
+11. **Walking paths:** some parts of the maze are just walking paths: tiled bricks, grass, or a snowy, festive path.
+12. **Snowmen on the banks of the ice:** infrequent, about 5 per level.
 10. **Speed boost.** Usable every 10 seconds, only on ice. It lasts 2 seconds, and you can't steer while boosted.
 
 ## Decisions taken without asking (owner may change them)
@@ -42,8 +44,10 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
 - **The co-op team wipe** costs a continue, as before. With no continues left the team is out, so in co-op the game
   is over. In a team race a team with every member dead is out at once (continues are for co-op only).
 - **Free for all:** a death sends you to the level's start after the usual 1.5 s freeze. Bodies don't block anyone.
-- **Race win:** the first team (or, in free for all, the first player) to reach the exit of the last level wins.
-  Every level is played by all teams at once on the same map.
+- **Race win:** all teams play each level at once on the same map. The first team (free for all: player) to reach
+  the exit wins that level, and everyone moves on to the next. Most levels won at the end wins the race. A team that
+  is out sits out the rest of that level and comes back on the next one. If every team is out, the level has no
+  winner.
 - **Big maps are generated** from a seed by a level generator. The generator checks each map against the owner's
   limits: route length divided by the ice speed is 3 to 5 minutes, and the route has 30 to 100 turns. Tests enforce
   both limits. Hand-made levels stay as the first two tutorial levels.
@@ -53,6 +57,12 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
   - **Goblin**: small, quick patroller in packs.
   - **Troll**: slow, big (a wider hit), guards a spot and lunges at whoever comes close.
   - **Centaur**: charges in a straight line across the ice, then turns.
+
+## Status
+
+- Done: skates, kinds of ice, boost (8d90f6dd1081), milestones + revives + modes (co-op / 2-4 teams / free for all;
+  launcher setting "Mode").
+- Milestones vs brick walking paths: a milestone has a carved stone post on its brick pad; a brick path has none.
 
 ## Order of work
 

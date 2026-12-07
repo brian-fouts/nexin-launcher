@@ -30,6 +30,11 @@ _ESCAPE = [
     {"key": "start_level", "type": "number", "label": "Starting level", "min": 1, "max": 6, "default": 1},
 ]
 
+_ICE = _ESCAPE + [
+    {"key": "mode", "type": "choice", "label": "Mode", "default": "co-op",
+     "choices": ["co-op", "2 teams", "3 teams", "4 teams", "free for all"]},
+]
+
 GAMES = {g.slug: g for g in [
     GameSpec("bounty-hunters", "Bounty Hunters", "bounty", (1, 8), [
         _bots(3),
@@ -50,7 +55,7 @@ GAMES = {g.slug: g for g in [
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,
          "max": 60, "default": 20},
     ]),
-    GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ESCAPE),
+    GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE),
     GameSpec("sugar-rush", "Sugar Rush Funhouse", "sugar", (1, 8), _ESCAPE),
 ]}

@@ -199,7 +199,7 @@ def test_levels_are_well_formed(pack):
         m = L["map"]
         assert sum(row.count("S") for row in m) == 1, L["name"]
         assert sum(row.count("E") for row in m) == 1, L["name"]
-        assert set("".join(m)) <= set("#.mfu_SCEBKpo*"), L["name"]
+        assert set("".join(m)) <= set("#.mfu_SCEMBKpo*"), L["name"]
         start = next((c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch == "S")
         seen, q = {start}, collections.deque([start])
         while q:
@@ -362,6 +362,80 @@ def test_ice_boost_ice_only_straight_two_seconds_every_ten():
     assert a.boosted == 0
     g._move(a, 0.05)
     assert a.a > 0  # steering again
+
+
+def _ice(mode="co-op", n=4, level=4):
+    from arcade.games import ice
+    g = ice.Game({"mode": mode, "start_level": level}, random.Random(1))
+    for i in range(n):
+        g.add_player("abcdefgh"[i], "ABCDEFGH"[i])
+    g.begin()
+    for p in g.players.values():
+        p.ready = 0
+    return g
+
+
+def _put(g, p, ch):
+    c, r = next((c, r) for r, row in enumerate(g.grid) for c, ch2 in enumerate(row) if ch2 == ch)
+    p.x, p.y = (c + .5) * escape.T, (r + .5) * escape.T
+    return c, r
+
+
+def test_milestone_brings_teammates_and_is_the_respawn():
+    g = _ice()
+    a, b, c = g.players["a"], g.players["b"], g.players["c"]
+    mc, mr = _put(g, a, "M")
+    g._revives()
+    assert g.milestone[0] == (mc, mr)
+    assert abs(b.x - a.x) <= 1.5 * escape.T and abs(b.y - a.y) <= 1.5 * escape.T  # brought to the milestone
+    g._die(c, "test")
+    c.body = (a.x, a.y)  # a stands on c's body: c revives at the milestone (not at the body)
+    g._revives()
+    assert c.alive and abs(c.x - (mc + .5) * escape.T) <= 1.5 * escape.T
+
+
+def test_race_teams_dont_revive_each_other_and_a_wiped_team_is_out():
+    g = _ice("2 teams")
+    a, b, c, d = (g.players[k] for k in "abcd")
+    assert {a.team, b.team, c.team, d.team} == {0, 1} and a.team != b.team
+    g._die(b, "test")
+    b.body = (a.x, a.y)  # a is on the other team: no revive
+    g._revives()
+    assert not b.alive
+    mate = next(p for p in (c, d) if p.team == b.team)
+    g._die(mate, "test")
+    g._team_wipes()
+    assert b.team in g.out and not g.result
+    _put(g, a, "E")
+    g.step(1 / 30)
+    assert g.wins.get(a.team) == 1 and g.level_i == 4  # a's team won the level; on to the next
+    assert all(p.alive for p in g.players.values()) and not g.out
+
+
+def test_free_for_all_no_revives_start_over_at_the_beginning():
+    g = _ice("free for all", 3)
+    a, b = g.players["a"], g.players["b"]
+    assert len({p.team for p in g.players.values()}) == 3
+    _put(g, a, "M")
+    g._revives()
+    assert not g.milestone  # no milestones in free for all
+    g._die(b, "test")
+    b.body = (a.x, a.y)
+    g._revives()
+    assert not b.alive
+    for _ in range(40):
+        g.step(1 / 30)
+    assert b.alive  # started over
+    sx, sy = g.starts[0]
+    assert abs(b.x - (sx + .5) * escape.T) <= 1.5 * escape.T
+
+
+def test_race_winner_after_the_last_level():
+    g = _ice("2 teams", 2, level=6)
+    a = g.players["a"]
+    _put(g, a, "E")
+    g.step(1 / 30)
+    assert g.result and "Red team won the race (1 of 1 levels)" in g.result
 
 
 def test_polar_penguin_follows_and_scores():

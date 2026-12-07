@@ -84,6 +84,35 @@ function lakeIce(base: string, seed: number): THREE.Texture {
   return t
 }
 
+/** Brick paving (one picture per tile): weathered red-brown bricks in a running bond, snow dusting the joints. */
+function bricks(): THREE.Texture {
+  const N = 256
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = N
+  const g = cv.getContext('2d')!
+  let st = 91
+  const r = () => { st = (st * 16807) % 2147483647; return st / 2147483647 }
+  g.fillStyle = '#d9dde0' // the joints, with snow in them
+  g.fillRect(0, 0, N, N)
+  const rows = 8, w = N / 4, h = N / rows
+  for (let y = 0; y < rows; y++) {
+    for (let x = -1; x < 5; x++) {
+      const bx = x * w + (y % 2 ? w / 2 : 0), by = y * h
+      const tone = 0.75 + r() * 0.35
+      g.fillStyle = `rgb(${(128 * tone) | 0},${(72 * tone) | 0},${(56 * tone) | 0})`
+      g.fillRect(bx + 3, by + 3, w - 6, h - 6)
+      g.fillStyle = `rgba(255,255,255,${0.05 + r() * 0.12})` // frost on the brick faces
+      g.fillRect(bx + 3, by + 3, w - 6, (h - 6) * r())
+      for (let k = 0; k < 14; k++) { g.fillStyle = `rgba(0,0,0,${r() * 0.15})`; g.fillRect(bx + 3 + r() * (w - 8), by + 3 + r() * (h - 8), 2, 2) }
+    }
+  }
+  const t = new THREE.CanvasTexture(cv)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
 /** Polished streaks along x for fast ice (drawn, so they line up with the slide direction). */
 function streaks(): THREE.Texture {
   const cv = document.createElement('canvas')
@@ -232,7 +261,7 @@ export class IceLand {
     // --- natural-edged surface masks (the walkable ground, the lake ice, mirror and fast ice), RES texels per tile
     const RES = 8
     const mw = cols * RES, mh = rows * RES
-    const walkMask = surfaceMask(map, ['ice', 'mirror', 'fast', 'black', 'packed'], RES)
+    const walkMask = surfaceMask(map, ['ice', 'mirror', 'fast', 'black', 'packed', 'bricks'], RES)
     const sample = (m: Float32Array, x: number, z: number) => {
       const fx = Math.min(mw - 1, Math.max(0, x * RES - 0.5)), fz = Math.min(mh - 1, Math.max(0, z * RES - 0.5))
       const x0 = Math.floor(fx), z0 = Math.floor(fz), x1 = Math.min(mw - 1, x0 + 1), z1 = Math.min(mh - 1, z0 + 1), kx = fx - x0, kz = fz - z0
@@ -273,7 +302,7 @@ export class IceLand {
 
     // --- the walkable ground: full-map layers, each cut out by its natural-edged mask (packed snow under all of it,
     // then the lake ice, then mirror and fast ice on top)
-    const layer = (surfaces: Surface[], mat: THREE.MeshStandardMaterial, order: number) => {
+    const layer = (surfaces: Surface[], mat: THREE.MeshStandardMaterial, order: number, perTile = 0) => {
       const m = order === 0 ? walkMask : surfaceMask(map, surfaces, RES)
       const data = new Uint8Array(mw * mh * 4)
       for (let z = 0; z < mh; z++) for (let x = 0; x < mw; x++) {
@@ -289,7 +318,7 @@ export class IceLand {
       mat.polygonOffset = true
       mat.polygonOffsetFactor = -1 - order
       mat.polygonOffsetUnits = -4 - order * 4
-      const k = order === 0 ? 2 : 12 // one ice picture spans 24 m, so its cracks don't visibly repeat (owner: looked tiled)
+      const k = perTile || (order === 0 ? 2 : 12) // one ice picture spans 24 m, so its cracks don't visibly repeat (owner: looked tiled)
       for (const t of [mat.map, mat.normalMap]) if (t) t.repeat.set(cols / k, rows / k)
       if (mat.emissiveMap) mat.emissiveMap.repeat.set(cols / 2, rows / 2)
       const mesh = new THREE.Mesh(own(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2)), mat)
@@ -298,7 +327,7 @@ export class IceLand {
       mesh.receiveShadow = true
       this.group.add(mesh)
     }
-    layer(['packed', 'ice', 'mirror', 'fast', 'black'], own(new THREE.MeshStandardMaterial({
+    layer(['packed', 'ice', 'mirror', 'fast', 'black', 'bricks'], own(new THREE.MeshStandardMaterial({
       // trodden snow: warm grey and grittier than the white banks either side (owner: the walkable snow has to read
       // clearly against the snow bank that kills you)
       map: own(tuned('packed_color.jpg', 'brightness(0.85) contrast(1.35) saturate(0.6)', 1)), normalMap: own(plain('packed_normal.jpg', 1)),
@@ -320,6 +349,10 @@ export class IceLand {
       color: '#ffffff', roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.0, envMapIntensity: 2,
       emissive: '#ffffff', emissiveMap: own(streaks()), emissiveIntensity: 0.25,
     })), 3)
+    // brick paving (milestones): one picture per tile, on top of the packed snow
+    if (map.some((row) => row.includes('M'))) {
+      layer(['bricks'], own(new THREE.MeshStandardMaterial({ map: own(bricks()), roughness: 0.85 })), 5, 1)
+    }
     // black ice: clear and glassy over dark water, almost no cracks or bubbles (owner: ice you can't steer on, even with
     // skates); it reads as a dark, mirror-smooth sheet against the pale lake ice
     layer(['black'], own(new THREE.MeshPhysicalMaterial({

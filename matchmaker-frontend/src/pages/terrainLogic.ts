@@ -2,15 +2,15 @@
 // A map is rows of tiles; the walkable ones are flat at height 0, snow drifts rise between them and open water sinks.
 
 /** Tile letters, as in arcade-backend escape.py, plus ~ (open water) and r (a boulder in a drift). */
-export type Surface = 'drift' | 'water' | 'ice' | 'mirror' | 'fast' | 'black' | 'packed' | 'rock'
+export type Surface = 'drift' | 'water' | 'ice' | 'mirror' | 'fast' | 'black' | 'packed' | 'bricks' | 'rock'
 const LETTERS: Record<string, Surface> = {
-  '#': 'drift', '~': 'water', '.': 'ice', m: 'mirror', f: 'fast', u: 'black', _: 'packed', S: 'packed', C: 'packed', E: 'packed', r: 'rock',
+  '#': 'drift', '~': 'water', '.': 'ice', m: 'mirror', f: 'fast', u: 'black', _: 'packed', S: 'packed', C: 'packed', E: 'packed', M: 'bricks', r: 'rock',
 }
 export function surfaceOf(ch: string | undefined): Surface {
   return (ch !== undefined && LETTERS[ch]) || 'drift'
 }
 /** Flat surfaces you can walk or slide on (everything else is a drift, a boulder or water). */
-export const walkable = (s: Surface) => s === 'ice' || s === 'mirror' || s === 'fast' || s === 'black' || s === 'packed'
+export const walkable = (s: Surface) => s === 'ice' || s === 'mirror' || s === 'fast' || s === 'black' || s === 'packed' || s === 'bricks'
 
 export type TileMap = string[]
 
@@ -202,6 +202,7 @@ export const PIECES: Piece[] = [
   { id: 'ice', name: 'Lake ice', group: 'Ice', blurb: 'Clear ice with cracks and trapped bubbles; you slide.', map: ring('.') },
   { id: 'mirror', name: 'Mirror ice', group: 'Ice', blurb: 'Violet-tinted ice: steering is reversed.', map: ring('m') },
   { id: 'black', name: 'Black ice', group: 'Ice', blurb: 'Clear, glassy ice over dark water: nothing to grip, so no steering at all, even with skates.', map: ring('u') },
+  { id: 'milestone', name: 'Milestone', group: 'Snow', blurb: 'Brick paving: reach it and your team regroups here; it becomes your respawn point.', map: ring('M', 4, 3) },
   { id: 'fast', name: 'Fast ice', group: 'Ice', blurb: 'Polished blue ice with speed streaks: you slide faster.', map: ring('f') },
   { id: 'sea', name: 'Polar sea with floes', group: 'Water', blurb: 'Open water with ice floes you can stand on.',
     map: ['########', '#~~~~~~#', '#~..~~~#', '#~..~.~#', '#~~~~.~#', '#~~~~~~#', '########'] },
@@ -216,6 +217,7 @@ export const SURFACE_NOTES: Record<Surface, string> = {
   fast: 'Fast ice: polished, you slide faster (skates to steer)',
   black: 'Black ice: glassy and clear; no steering at all, even with skates',
   packed: 'Packed snow: solid footing, you can stop',
+  bricks: 'Brick paving: a milestone (your team regroups and respawns here)',
   rock: 'Boulder: frozen rock under a cap of snow',
 }
 

@@ -42,4 +42,8 @@ describe("ice board", () => {
     expect(m[1][2]).toBe("_");
     expect(m[1][3]).toBe("u");
   });
+  it("paves a milestone's ground pad with bricks, not the ice next to it", () => {
+    const m = boardMap(["#####", "#___.", "#_M_.", "#___.", "#####"]);
+    expect(m.slice(1, 4).map((r) => r.slice(1, 5))).toEqual(["MMM.", "MMM.", "MMM."]);
+  });
 });
