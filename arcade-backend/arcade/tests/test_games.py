@@ -152,6 +152,31 @@ def test_castle_bots_destroy_a_castle():
     views_ok(g, g.players)
 
 
+def test_castle_units_are_monsters_that_show_when_they_fight():
+    # owner: "castle fight needs real towers and real monsters"
+    for k, u in castle.UNITS.items():
+        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Troll")), k
+    g = castle.Game({"starting_gold": 600}, random.Random(4))
+    g.add_player("h", "H")
+    g.add_bot()
+    g.add_bot()
+    g.begin()
+    fought = died = False
+    for _ in range(int(240 * castle.TICK)):
+        g.step(1 / castle.TICK)
+        rows = g.view("h")["u"]
+        assert all(len(r) == 7 and r[6] in (0, 1) for r in rows)
+        fought = fought or any(r[6] for r in rows)
+        for e in g.fx:
+            if e.get("k") == "die":
+                assert "id" in e
+                died = True
+        g.fx.clear()
+        if fought and died:
+            break
+    assert fought and died
+
+
 def test_castle_counters_hit_harder():
     m = castle.MATRIX
     assert m["magic"]["heavy"] > m["normal"]["heavy"]

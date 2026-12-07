@@ -20,7 +20,9 @@ Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/ca
 
 - 1-8 humans + bots, West vs East, auto-balanced; teammates share a build grid (5x12 behind each castle).
 - Starting gold 300 (setting); income every 10 s = 20 + each building's income.
-- Buildings: Barracks (Footman), Archery Range (Archer), Raider Kennel (Raider), Stable (Knight), Mage Tower (Wizard,
-  splash), Siege Workshop (Catapult, splash, prefers buildings), Arrow Tower, Healing Shrine, Bank. Sell for half.
+- Buildings: Orc War Camp (Orc Grunt), Centaur Grove (Centaur Javelineer), Goblin Den (Goblin Raider), Minotaur Pen
+  (Minotaur), Shaman Hut (Goblin Shaman, splash), Troll Quarry (Troll Boulder-Hurler, splash, prefers buildings), Arrow
+  Tower, Healing Shrine, Bank. Sell for half. (2026-12-07, owner: "real towers and real monsters": the units are the
+  art package's monsters, 3D and animated; the code keeps the old keys footman/archer/raider/knight/wizard/catapult.)
 - Kill bounty goes to the owner of the killing unit's building; destroying a building pays a quarter of its cost.
 - Castles have 4000 HP and a defensive gun. Win: destroy the enemy castle; after 25 minutes, more castle HP wins.

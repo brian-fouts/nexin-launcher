@@ -1,0 +1,30 @@
+// Castle Squabble's units as monsters from the art package (owner: "castle fight needs real towers and real
+// monsters"). Which character each unit is, and the small sums for the 3D layer (castleUnits.ts), kept free of WebGL.
+import type { RosterEntry } from "../td/render/horde";
+
+/** Unit key (the game's) -> character. Heights are in game units (a build cell is 60; drawn big enough
+ *  to read on a 2000-unit-wide field). */
+export const CASTLE_ROSTER: Record<string, RosterEntry> = {
+  footman: { model: "warrok", name: "Orc Grunt", gait: "walk", height: 80, weapon: { kind: "axe", metres: 2 } },
+  archer: { model: "centaur", name: "Centaur Javelineer", gait: "walk", height: 88 },
+  knight: { model: "minotaur", name: "Minotaur", gait: "run", height: 92 },
+  wizard: { model: "goblin", name: "Goblin Shaman", gait: "walk", height: 62 },
+  catapult: { model: "troll", name: "Troll Boulder-Hurler", gait: "walk", height: 104 },
+  raider: { model: "goblin", name: "Goblin Raider", gait: "run", height: 62, weapon: { kind: "dagger", metres: 1.3 } },
+};
+
+/** The shaman's magic glow (its units glow faintly purple). */
+export const SHAMAN_GLOW = "#9b5de5";
+
+/** Game units drawn around the field (a monster at the top edge stands up out of it). */
+export const PAD = 80;
+/** The tilted camera's distance from the field's centre: well past its half-depth. */
+export const CAMERA_DIST = 4000;
+
+/** Where a unit faces: the way it moved since last frame; standing still (fighting) it keeps facing the same way.
+ *  A new unit faces the enemy castle (team 0 marches east, +x). Radians, 0 = +x, in the field's x/y. */
+export function headingFrom(prev: { x: number; y: number; heading: number } | undefined, x: number, y: number, team: number): number {
+  if (!prev) return team === 0 ? 0 : Math.PI;
+  const dx = x - prev.x, dy = y - prev.y;
+  return Math.hypot(dx, dy) < 0.05 ? prev.heading : Math.atan2(dy, dx);
+}

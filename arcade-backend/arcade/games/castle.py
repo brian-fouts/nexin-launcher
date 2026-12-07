@@ -27,21 +27,22 @@ MATRIX = {
     "magic": {"light": 1.25, "medium": 0.75, "heavy": 2.0, "fort": 0.35},
     "siege": {"light": 0.5, "medium": 0.6, "heavy": 1.0, "fort": 2.0},
 }
+# the units are monsters from the art package (owner: "castle fight needs real towers and real monsters"); the keys stay
 UNITS = {
-    "footman": dict(hp=260, dmg=16, range=28, speed=62, cd=1.0, atk="normal", armor="heavy", bounty=6, splash=0),
-    "archer": dict(hp=150, dmg=15, range=165, speed=60, cd=1.1, atk="pierce", armor="light", bounty=6, splash=0),
-    "knight": dict(hp=480, dmg=26, range=30, speed=92, cd=1.1, atk="normal", armor="medium", bounty=12, splash=0),
-    "wizard": dict(hp=140, dmg=30, range=150, speed=58, cd=1.6, atk="magic", armor="light", bounty=9, splash=50),
-    "catapult": dict(hp=260, dmg=70, range=260, speed=45, cd=3.0, atk="siege", armor="medium", bounty=12, splash=40),
-    "raider": dict(hp=160, dmg=12, range=26, speed=115, cd=0.8, atk="normal", armor="light", bounty=4, splash=0),
+    "footman": dict(name="Orc Grunt", hp=260, dmg=16, range=28, speed=62, cd=1.0, atk="normal", armor="heavy", bounty=6, splash=0),
+    "archer": dict(name="Centaur Javelineer", hp=150, dmg=15, range=165, speed=60, cd=1.1, atk="pierce", armor="light", bounty=6, splash=0),
+    "knight": dict(name="Minotaur", hp=480, dmg=26, range=30, speed=92, cd=1.1, atk="normal", armor="medium", bounty=12, splash=0),
+    "wizard": dict(name="Goblin Shaman", hp=140, dmg=30, range=150, speed=58, cd=1.6, atk="magic", armor="light", bounty=9, splash=50),
+    "catapult": dict(name="Troll Boulder-Hurler", hp=260, dmg=70, range=260, speed=45, cd=3.0, atk="siege", armor="medium", bounty=12, splash=40),
+    "raider": dict(name="Goblin Raider", hp=160, dmg=12, range=26, speed=115, cd=0.8, atk="normal", armor="light", bounty=4, splash=0),
 }
 BUILDINGS = {
-    "barracks": dict(cost=100, unit="footman", every=14, hp=500, income=2, label="Barracks"),
-    "range": dict(cost=110, unit="archer", every=14, hp=450, income=2, label="Archery Range"),
-    "kennel": dict(cost=90, unit="raider", every=9, hp=400, income=2, label="Raider Kennel"),
-    "stable": dict(cost=200, unit="knight", every=22, hp=600, income=4, label="Stable"),
-    "mage": dict(cost=180, unit="wizard", every=20, hp=450, income=3, label="Mage Tower"),
-    "workshop": dict(cost=220, unit="catapult", every=26, hp=550, income=4, label="Siege Workshop"),
+    "barracks": dict(cost=100, unit="footman", every=14, hp=500, income=2, label="Orc War Camp"),
+    "range": dict(cost=110, unit="archer", every=14, hp=450, income=2, label="Centaur Grove"),
+    "kennel": dict(cost=90, unit="raider", every=9, hp=400, income=2, label="Goblin Den"),
+    "stable": dict(cost=200, unit="knight", every=22, hp=600, income=4, label="Minotaur Pen"),
+    "mage": dict(cost=180, unit="wizard", every=20, hp=450, income=3, label="Shaman Hut"),
+    "workshop": dict(cost=220, unit="catapult", every=26, hp=550, income=4, label="Troll Quarry"),
     "tower": dict(cost=150, unit=None, every=0, hp=700, income=1, label="Arrow Tower"),
     "shrine": dict(cost=160, unit=None, every=0, hp=450, income=1, label="Healing Shrine"),
     "bank": dict(cost=150, unit=None, every=0, hp=400, income=10, label="Bank"),
@@ -260,7 +261,8 @@ class Game(BaseGame):
             else:
                 tx, ty, rad = pos
             d = dist(u["x"], u["y"], tx, ty)
-            if pos is not None and d - rad <= spec["range"]:
+            u["fight"] = pos is not None and d - rad <= spec["range"]
+            if u["fight"]:
                 if u["cd"] <= 0:
                     u["cd"] = spec["cd"]
                     self._attack(u, spec, pos)
@@ -310,7 +312,7 @@ class Game(BaseGame):
         v["hp"] -= dmg
         if v["hp"] <= 0 and v["id"] in self.units:
             del self.units[v["id"]]
-            self.emit("die", x=v["x"], y=v["y"], kind=v["kind"])
+            self.emit("die", id=v["id"], x=v["x"], y=v["y"], kind=v["kind"])
             if by in self.players:
                 self.players[by]["gold"] += UNITS[v["kind"]]["bounty"]
                 self.players[by]["kills"] += 1
@@ -380,7 +382,8 @@ class Game(BaseGame):
             "cmax": CASTLE_HP, "t": round(self.t), "tl": TIME_LIMIT, "income_in": round(self.income_t, 1),
             "b": [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],
                    round(b["hp"] / b["max"], 2), b["owner"] == pid] for b in self.buildings.values()],
-            "u": [[u["id"], u["kind"], u["team"], r1(u["x"]), r1(u["y"]), round(u["hp"] / u["max"], 2)]
+            "u": [[u["id"], u["kind"], u["team"], r1(u["x"]), r1(u["y"]), round(u["hp"] / u["max"], 2),
+                   1 if u.get("fight") else 0]
                   for u in self.units.values()],
             "strikes": [[r1(s["x"]), r1(s["y"]), round(s["t"], 2)] for s in self.strikes],
             "board": [{"id": q, "n": self.names[q], "tm": p["team"], "c": p["color"], "k": p["kills"],

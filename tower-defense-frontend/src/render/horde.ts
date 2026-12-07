@@ -11,8 +11,9 @@ import { attachToHand, makeAxe, makeDagger } from "../art/handWeapon";
 
 /** Which character each monster kind is, its moving clip, its height (world units) at monster scale 1, and the weapon in
  *  its right fist (as in the Menagerie) with the character's real height in metres (to size the weapon). */
-export const ROSTER: Record<string, { model: string; name: string; gait: "walk" | "run"; height: number;
-  weapon?: { kind: "axe" | "dagger"; metres: number } }> = {
+export type RosterEntry = { model: string; name: string; gait: "walk" | "run"; height: number;
+  weapon?: { kind: "axe" | "dagger"; metres: number } };
+export const ROSTER: Record<string, RosterEntry> = {
   grunt: { model: "warrok", name: "Orc", gait: "walk", height: 4.4, weapon: { kind: "axe", metres: 2 } },
   runner: { model: "centaur", name: "Centaur", gait: "run", height: 5 },
   brute: { model: "minotaur", name: "Minotaur", gait: "walk", height: 4.8 },
@@ -35,10 +36,10 @@ export function gaitRate(speed: number, height: number, perHeight: number, froze
 export const yawFor = (heading: number) => Math.PI / 2 - heading;
 
 export type HordeDraw = { id: number; x: number; y: number; z: number; heading: number; scale: number; speed: number; frozen: boolean;
-  tint: THREE.Color | null };
+  tint: THREE.Color | null; attacking?: boolean };
 
 type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.AnimationAction; die?: THREE.AnimationAction;
-  mats: THREE.MeshStandardMaterial[]; dying: number | null };
+  atk?: THREE.AnimationAction; fighting: boolean; mats: THREE.MeshStandardMaterial[]; dying: number | null };
 
 /** All monsters of one kind as characters. `ready` once the model has loaded (until then the old renderer draws). */
 export class Horde {
@@ -54,7 +55,11 @@ export class Horde {
   private seen = new Set<number>();
   private emissive = new THREE.Color();
 
-  constructor(readonly kind: string, private readonly cap = 400) {}
+  private readonly spec: RosterEntry | undefined;
+  /** `roster` says which character each kind is (Tower Defense's by default; Castle Squabble passes its own). */
+  constructor(readonly kind: string, private readonly cap = 400, roster: Record<string, RosterEntry> = ROSTER) {
+    this.spec = roster[kind];
+  }
 
   async load(url: string): Promise<void> {
     const g = await new GLTFLoader().loadAsync(url);
@@ -70,12 +75,12 @@ export class Horde {
     const h = box.max.y - box.min.y || 1;
     this.unit = h;
     model.position.y = -box.min.y;
-    const arm = ROSTER[this.kind]?.weapon;
+    const arm = this.spec?.weapon;
     if (arm) attachToHand(model, "Right", arm.kind === "axe" ? makeAxe() : makeDagger(), h / arm.metres);
     const wrap = new THREE.Group();
     wrap.add(model);
     this.template = wrap;
-    const gait = this.clips.get(ROSTER[this.kind]?.gait ?? "walk") ?? this.clips.get("walk");
+    const gait = this.clips.get(this.spec?.gait ?? "walk") ?? this.clips.get("walk");
     if (gait) this.perHeight = measure(model, gait) / h;
     this.ready = true;
   }
@@ -92,12 +97,14 @@ export class Horde {
       m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
     });
     const mixer = new THREE.AnimationMixer(root);
-    const gait = this.clips.get(ROSTER[this.kind]?.gait ?? "walk") ?? this.clips.get("walk") ?? [...this.clips.values()][0];
+    const gait = this.clips.get(this.spec?.gait ?? "walk") ?? this.clips.get("walk") ?? [...this.clips.values()][0];
     const move = mixer.clipAction(gait);
     const dieClip = this.clips.get("die");
     const die = dieClip ? mixer.clipAction(dieClip) : undefined;
     if (die) { die.setLoop(THREE.LoopOnce, 1); die.clampWhenFinished = true; }
-    return { root, mixer, move, die, mats, dying: null };
+    const atkClip = this.clips.get("attack");
+    const atk = atkClip ? mixer.clipAction(atkClip) : undefined;
+    return { root, mixer, move, die, atk, fighting: false, mats, dying: null };
   }
 
   private take(): Inst | null {
@@ -105,6 +112,8 @@ export class Horde {
     if (!inst) return null;
     inst.dying = null;
     inst.die?.stop();
+    inst.atk?.stop();
+    inst.fighting = false;
     inst.move.reset().play();
     inst.move.time = Math.random() * inst.move.getClip().duration; // out of step with each other
     for (const m of inst.mats) { m.transparent = false; m.opacity = 1; m.emissive?.setRGB(0, 0, 0); }
@@ -129,6 +138,7 @@ export class Horde {
     for (const m of inst.mats) m.emissive?.setRGB(0, 0, 0);
     if (inst.die) {
       inst.move.fadeOut(0.15);
+      if (inst.fighting) inst.atk?.fadeOut(0.15);
       inst.die.reset().setEffectiveTimeScale(1).fadeIn(0.15).play();
     }
     this.dead.push(inst);
@@ -146,11 +156,18 @@ export class Horde {
         inst = got;
         this.live.set(d.id, inst);
       }
-      const height = (ROSTER[this.kind]?.height ?? 4) * d.scale;
+      const height = (this.spec?.height ?? 4) * d.scale;
       inst.root.position.set(d.x, d.y, d.z);
       inst.root.rotation.y = yawFor(d.heading);
       inst.root.scale.setScalar(height / this.unit);
-      inst.move.setEffectiveTimeScale(gaitRate(d.speed, height, this.perHeight, d.frozen));
+      const fight = !!d.attacking && !!inst.atk && !d.frozen; // standing and fighting: the attack clip, looped
+      if (fight !== inst.fighting) {
+        const [from, to] = fight ? [inst.move, inst.atk!] : [inst.atk!, inst.move];
+        from.fadeOut(0.15);
+        to.reset().setEffectiveTimeScale(1).fadeIn(0.15).play();
+        inst.fighting = fight;
+      }
+      if (!fight) inst.move.setEffectiveTimeScale(gaitRate(d.speed, height, this.perHeight, d.frozen));
       for (const m of inst.mats) {
         if (!m.emissive) continue;
         if (d.tint) m.emissive.copy(this.emissive.copy(d.tint).multiplyScalar(0.55));

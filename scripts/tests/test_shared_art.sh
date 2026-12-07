@@ -27,8 +27,8 @@ done
 for f in polarCoat.ts polarCoat.test.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/build/$f" "$ROOT/arcade-frontend/src/build/$f"; check "arcade-frontend/src/build/$f is the shared copy" 0 $?
 done
-# ... and its castle in Castle Squabble (arcade-frontend/src/td)
-for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/castle.ts render/flame.ts render/particles.ts; do
+# ... and its castle and monsters (Horde) in Castle Squabble (arcade-frontend/src/td)
+for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/castle.ts render/flame.ts render/particles.ts render/horde.ts art/centaurClips.ts art/menagerieGait.ts art/handWeapon.ts; do
   cmp -s "$ROOT/tower-defense-frontend/src/$f" "$ROOT/arcade-frontend/src/td/$f"; check "arcade-frontend/src/td/$f is the shared copy" 0 $?
 done
 diff -rq "$ROOT/tower-defense-frontend/public/models" "$ROOT/arcade-frontend/public/models" > /dev/null

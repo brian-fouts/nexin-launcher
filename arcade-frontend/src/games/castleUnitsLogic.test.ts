@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { CASTLE_ROSTER, headingFrom } from "./castleUnitsLogic";
+
+describe("Castle Squabble's monsters (owner: real monsters)", () => {
+  it("every unit is a monster from the art package", () => {
+    expect(Object.keys(CASTLE_ROSTER).sort()).toEqual(["archer", "catapult", "footman", "knight", "raider", "wizard"]);
+    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "troll"]).toContain(r.model);
+    expect(CASTLE_ROSTER.catapult.height).toBeGreaterThan(CASTLE_ROSTER.raider.height); // trolls tower over goblins
+  });
+
+  it("units face the way they move, the enemy when new, and keep facing while they fight", () => {
+    expect(headingFrom(undefined, 0, 0, 0)).toBe(0);
+    expect(headingFrom(undefined, 0, 0, 1)).toBe(Math.PI);
+    expect(headingFrom({ x: 0, y: 0, heading: 0 }, 0, 5, 0)).toBeCloseTo(Math.PI / 2);
+    expect(headingFrom({ x: 3, y: 3, heading: 1.2 }, 3, 3, 0)).toBe(1.2);
+  });
+});

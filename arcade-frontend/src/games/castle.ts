@@ -5,20 +5,26 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 const TEAM = ["#e63946", "#3a86ff"];
 const TEAM_NAME = ["West", "East"];
 const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "tower", "shrine", "bank"];
-const ICON: Record<string, string> = { barracks: "⚔", range: "🏹", kennel: "🐺", stable: "🐎", mage: "✨", workshop: "🪨",
+const ICON: Record<string, string> = { barracks: "🪓", range: "🏹", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
   tower: "🗼", shrine: "✚", bank: "💰" };
 const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff" };
-const STRONG: Record<string, string> = { normal: "medium armor (knights)", pierce: "light armor (archers, wizards, raiders)",
-  magic: "heavy armor (footmen)", siege: "buildings and castles" };
+const STRONG: Record<string, string> = { normal: "medium armor (minotaurs, trolls)", pierce: "light armor (centaurs, goblins)",
+  magic: "heavy armor (orc grunts)", siege: "buildings and castles" };
 
 import type { CastleSprites } from "./castleSprite";
+import type { CastleUnits } from "./castleUnits";
 import { spriteSize } from "./castleLook";
+import { PAD as MONSTER_PAD } from "./castleUnitsLogic";
 
 export default function castle(c: GameCtx): GameClient {
   // the castles are Tower Defense's (owner), rendered in 3D offscreen (loaded on demand; plain squares until then)
   let sprites: CastleSprites | null = null;
   let destroyed = false;
   import("./castleSprite").then(({ CastleSprites }) => { if (!destroyed) sprites = new CastleSprites(); }).catch(() => { /* squares stay */ });
+  // the armies are monsters from the art package (owner: "real monsters"), 3D too; 2D markers until they've loaded
+  let monsters: CastleUnits | null = null;
+  import("./castleUnits").then(({ CastleUnits }) => { if (!destroyed) monsters = new CastleUnits(); }).catch(() => { /* markers stay */ });
+  let lastFrame = 0;
   const snaps = new Snapshots<any>(130);
   let f: Fit | null = null;
   let stat: any = null;
@@ -39,7 +45,7 @@ export default function castle(c: GameCtx): GameClient {
       const b = stat.buildings[k];
       const u = b.unit ? stat.units[b.unit] : null;
       const btn = document.createElement("button");
-      const desc = u ? `${b.unit} every ${b.every}s · strong vs ${STRONG[u.atk]}`
+      const desc = u ? `${u.name ?? b.unit} every ${b.every}s · strong vs ${STRONG[u.atk]}`
         : k === "tower" ? "shoots nearby enemies" : k === "shrine" ? "heals nearby friends" : `+${b.income} income`;
       btn.innerHTML = `<span><span class="k">${i + 1}</span>${ICON[k]} ${b.label}<small>${desc}</small></span><span class="c">${b.cost}g</span>`;
       btn.onclick = () => { sel = sel === k ? null : k; striking = false; refresh(); };
@@ -120,7 +126,7 @@ export default function castle(c: GameCtx): GameClient {
           if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
           else if (e.a === "magic") play("zap1|zap2", { vol: 0.12, gap: 0.15 });
         } else if (e.k === "swing") play("ratchet", { vol: 0.05, gap: 0.25 });
-        else if (e.k === "die") { fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
+        else if (e.k === "die") { if (e.id != null) monsters?.died(e.id, e.kind); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
         else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
         else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
         else if (e.k === "strike") { play("boom1|boom2", { vol: 0.9 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 1.2, t0: now, life: 700, color: "#ff922b" }); }
@@ -192,7 +198,22 @@ export default function castle(c: GameCtx): GameClient {
         if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }
       }
       const units = blendRows(a.u, b.u, t, 3, 4);
-      for (const [, kind, tm, x, y, hp] of units) drawUnit(g2, kind, tm, x, y, hp);
+      const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+      lastFrame = now;
+      const shown = units.filter((u) => monsters?.has(u[1]));
+      for (const [, kind, tm, x, y, hp] of units) {
+        if (!monsters?.has(kind)) { drawUnit(g2, kind, tm, x, y, hp); continue; }
+        // a team-coloured ring on the ground under each monster (which side it's on)
+        g2.strokeStyle = TEAM[tm]; g2.lineWidth = 2.5; g2.globalAlpha = 0.85;
+        g2.beginPath(); g2.ellipse(x, y, 24, 15, 0, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
+      }
+      if (monsters?.ready) { // (also with none alive: the fallen still lie there)
+        const P = MONSTER_PAD;
+        const img = monsters.render(shown.map(([id, kind, tm, x, y, , fight]) => ({ id, kind, tm, x, y, fight: !!fight })),
+          [g.w, g.h], (g.w + 2 * P) * f.s, (g.h + 2 * P) * f.s, dt);
+        if (img) g2.drawImage(img, -P, -P, g.w + 2 * P, g.h + 2 * P);
+        for (const [, , , x, y, hp] of shown) if (hp < 1) bar(g2, x, y - 80, 30, 5, hp, "#51cf66");
+      }
       for (const [x, y, left] of g.strikes) {
         g2.strokeStyle = "#ff922b"; g2.lineWidth = 4;
         g2.beginPath(); g2.arc(x, y, 170 * (1 - left / 0.8), 0, Math.PI * 2); g2.stroke();
@@ -228,6 +249,7 @@ export default function castle(c: GameCtx): GameClient {
     destroy() {
       destroyed = true;
       sprites?.dispose();
+      monsters?.dispose();
       window.removeEventListener("keydown", kd);
       c.canvas.removeEventListener("pointerdown", md);
       c.canvas.removeEventListener("pointermove", mm);
