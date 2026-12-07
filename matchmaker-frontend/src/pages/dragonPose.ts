@@ -3,7 +3,7 @@
 // Owner: when it breathes it should throw its neck out toward the target and level its body; and it needs a death.
 
 /** How far a breath levels the body (radians, nose forward) and stretches the neck (fraction longer). */
-export const LUNGE = { pitch: 0.75, stretch: 0.22, rise: 3, fall: 2.2 }
+export const LUNGE = { pitch: 1.0, stretch: 0.25, rise: 3, fall: 2.2 }
 
 /** The lunge weight eased toward 1 while breathing, back to 0 after (frame-rate independent). */
 export function lungeStep(k: number, breathing: boolean, dt: number): number {

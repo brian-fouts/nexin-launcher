@@ -85,9 +85,10 @@ function barkTexture(): THREE.Texture {
 type Parts = { trunk: THREE.BufferGeometry; needles: THREE.BufferGeometry; snow: THREE.BufferGeometry }
 
 /** One pine, ~`height` m tall, as three geometries (trunk, needle cards, snow cards). */
-function buildPine(seed: number, height: number): Parts {
+export function buildPine(seed: number, height: number): Parts {
   const r = rand(seed)
-  const trunk = new THREE.CylinderGeometry(height * 0.012, height * 0.035, height, 7, 1, true).translate(0, height / 2, 0)
+  // the trunk tapers to a point inside the top whorls (owner feedback: bare trunk tops stuck out above the crowns)
+  const trunk = new THREE.CylinderGeometry(height * 0.002, height * 0.035, height * 0.86, 7, 1, true).translate(0, height * 0.43, 0)
   trunk.scale(1, 1, 1)
   const needles: THREE.BufferGeometry[] = [], snow: THREE.BufferGeometry[] = []
   const whorls = 13 + Math.floor(r() * 4)
@@ -95,7 +96,7 @@ function buildPine(seed: number, height: number): Parts {
   for (let w = 0; w < whorls; w++) {
     const t = w / (whorls - 1) // 0 at the bottom whorl, 1 at the top
     const y = base + (height * 0.97 - base) * Math.pow(t, 0.92)
-    const reach = height * 0.3 * Math.pow(1 - t, 0.95) + height * 0.025
+    const reach = height * 0.3 * Math.pow(1 - t, 0.95) + height * 0.05
     const count = Math.max(4, Math.round(9 - t * 4))
     const turn = r() * Math.PI * 2
     for (let b = 0; b < count; b++) {
