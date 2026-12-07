@@ -7,7 +7,8 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 import type { BlingGrunts } from "./blingGrunts";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
-import { drawRock, grassFill } from "./chonkArt";
+import { cobbleTile } from "./castleGround";
+import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
 import type { ModelLayer } from "./modelLayer";
 
 const TRACKS = ["damage", "atk_speed", "splash", "armor", "health", "regen", "move_speed", "count"];
@@ -26,6 +27,10 @@ export default function bling(c: GameCtx): GameClient {
   const keys = new Set<string>();
   let placing: string | null = null, rot = false;
   const mouse = { x: -1, y: -1 };
+  // owner: "i need to be able to select some units and move them without moving others": drag a box (or click a grunt)
+  // to select, right-click sends just those; F selects all, G puts them back on the rally point, Esc deselects
+  const selected = new Set<number>();
+  let drag: { x: number; y: number } | null = null;
   let lastT = 0;
   let grunts: BlingGrunts | null = null;
   import("./blingGrunts").then(({ BlingGrunts }) => { if (!destroyed) grunts = new BlingGrunts(); }).catch(() => { /* markers stay */ });
@@ -89,7 +94,9 @@ export default function bling(c: GameCtx): GameClient {
     if (n >= 1 && n <= TRACKS.length) c.send({ act: "buy", slot: TRACKS[n - 1] });
     else if (BUILD_KEYS[k]) placing = placing === BUILD_KEYS[k] ? null : BUILD_KEYS[k];
     else if (k === "r") rot = !rot;
-    else if (k === "escape") placing = null;
+    else if (k === "escape") { placing = null; selected.clear(); }
+    else if (k === "f") { const g = snaps.latest(); selected.clear(); for (const u of g?.units ?? []) if (u[1] === g.me?.id) selected.add(u[0]); }
+    else if (k === "g" && selected.size) { c.send({ act: "release", ids: [...selected] }); }
     else if (k === " ") { const g = snaps.latest(); const me = g?.bases.find((b: any) => b.id === g.me?.id); if (me) { cam.x = me.x; cam.y = me.y; } e.preventDefault(); }
   };
   const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
@@ -98,14 +105,43 @@ export default function bling(c: GameCtx): GameClient {
     mm(e);
     const g = snaps.latest();
     if (!f || !g || !stat) return;
-    if (e.button === 2) { placing = null; return; }
+    if (e.button === 2) { if (placing) placing = null; else order(e); return; }
     const [w, h] = [c.canvas.clientWidth, c.canvas.clientHeight], mmap = minimap(w, h);
     if (mouse.x >= mmap.x && mouse.y >= mmap.y) { cam.x = (mouse.x - mmap.x) / mmap.s * stat.size; cam.y = (mouse.y - mmap.y) / mmap.s * stat.size; return; }
     if (c.role !== "player") return;
     const p = toWorld(f, mouse.x, mouse.y);
     if (placing) { c.send({ act: "build", kind: placing, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, rot }); if (!e.shiftKey) placing = null; return; }
-    c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) });
-    fx.push({ kind: "ring", x: p.x, y: p.y, r: 30, t0: performance.now(), life: 500, color: "#fff" });
+    drag = { x: mouse.x, y: mouse.y }; // the selection is decided on release (a click or a box)
+  };
+  const mu = (e: PointerEvent) => {
+    if (!drag || !f || e.button !== 0) { drag = null; return; }
+    const g = snaps.latest();
+    const a = toWorld(f, drag.x, drag.y), b = toWorld(f, mouse.x, mouse.y);
+    const box = Math.abs(mouse.x - drag.x) > 6 || Math.abs(mouse.y - drag.y) > 6;
+    drag = null;
+    const mine = (g?.units ?? []).filter((u: any) => u[1] === g.me?.id);
+    if (!e.shiftKey) selected.clear();
+    if (box) {
+      const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)], [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+      for (const u of mine) if (u[2] >= x0 && u[2] <= x1 && u[3] >= y0 && u[3] <= y1) selected.add(u[0]);
+      return;
+    }
+    const hit = mine.find((u: any) => Math.hypot(u[2] - b.x, u[3] - b.y) < 22);
+    if (hit) { selected.add(hit[0]); return; }
+    if (!e.shiftKey) { // a click on open ground with nothing picked: the rally point (as before)
+      c.send({ act: "rally", x: Math.round(b.x), y: Math.round(b.y) });
+      fx.push({ kind: "ring", x: b.x, y: b.y, r: 30, t0: performance.now(), life: 500, color: "#fff" });
+    }
+  };
+  const order = (e: PointerEvent) => { // right-click: the selected grunts go there; nothing selected: the rally point
+    if (!f || c.role !== "player") return;
+    const p = toWorld(f, mouse.x, mouse.y);
+    const g = snaps.latest();
+    const ids = [...selected].filter((id) => g?.units.some((u: any) => u[0] === id));
+    if (ids.length) c.send({ act: "order", ids, x: Math.round(p.x), y: Math.round(p.y) });
+    else c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) });
+    fx.push({ kind: "ring", x: p.x, y: p.y, r: 30, t0: performance.now(), life: 500, color: ids.length ? "#69db7c" : "#fff" });
+    void e;
   };
   const wheel = (e: WheelEvent) => { cam.zoom = Math.min(1.8, Math.max(0.45, cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1))); e.preventDefault(); };
   const cm = (e: Event) => e.preventDefault();
@@ -113,19 +149,63 @@ export default function bling(c: GameCtx): GameClient {
   window.addEventListener("keyup", ku);
   c.canvas.addEventListener("pointerdown", md);
   c.canvas.addEventListener("pointermove", mm);
+  c.canvas.addEventListener("pointerup", mu);
   c.canvas.addEventListener("wheel", wheel, { passive: false });
   c.canvas.addEventListener("contextmenu", cm);
 
-  function drawTerrain(g2: CanvasRenderingContext2D) {
-    g2.fillStyle = grassFill(g2); g2.fillRect(0, 0, stat.size, stat.size);
+  // the ground, baked once (owner: "pimp my peon needs better terrain art. no dev graphics. nothing can be untextured"):
+  // textured grass, worn dirt paths down the corridors, trampled-earth bases with ragged edges and dark rims, the
+  // Bouncer's cobbled arena, stone walls
+  let ground: HTMLCanvasElement | null = null;
+  const BAKE = 0.5; // pixels per world unit in the baked image
+  function bakeGround(): HTMLCanvasElement | null {
+    if (!groundReady()) return null;
+    const S = stat.size, cv = document.createElement("canvas");
+    cv.width = cv.height = Math.round(S * BAKE);
+    const g = cv.getContext("2d")!;
+    g.scale(BAKE, BAKE);
+    g.fillStyle = grassFill(g); g.fillRect(0, 0, S, S);
+    const gap = stat.gap, step = stat.plot + stat.gap;
+    g.save(); // worn paths down the middle of every corridor
+    g.globalAlpha = 0.55; g.fillStyle = dirtFill(g);
+    for (let k = 0; k <= stat.n; k++) {
+      const m = gap / 2 + k * step;
+      g.beginPath();
+      for (let t = 0; t <= S; t += 40) g.lineTo(m - 26 - 10 * Math.sin(t * 0.013 + k), t);
+      for (let t = S; t >= 0; t -= 40) g.lineTo(m + 26 + 10 * Math.cos(t * 0.011 + k), t);
+      g.fill();
+      g.beginPath();
+      for (let t = 0; t <= S; t += 40) g.lineTo(t, m - 26 - 10 * Math.sin(t * 0.012 + k));
+      for (let t = S; t >= 0; t -= 40) g.lineTo(t, m + 26 + 10 * Math.cos(t * 0.014 + k));
+      g.fill();
+    }
+    g.restore();
     for (let i = 0; i < stat.n; i++) for (let j = 0; j < stat.n; j++) {
       const [x, y, w, h] = plotRect(i, j);
       const mid = i === stat.middle[0] && j === stat.middle[1];
-      g2.fillStyle = mid ? "#5d4a35" : "#7a5a36"; g2.fillRect(x, y, w, h); // trampled dirt
-      g2.fillStyle = "rgba(255,255,255,.04)";
-      for (let k = 0; k < 40; k++) { const a = (k * 97.3 + i * 13 + j * 7) % w, b = (k * 61.7 + i * 29 + j * 11) % h; g2.beginPath(); g2.arc(x + a, y + b, 3 + (k % 4), 0, Math.PI * 2); g2.fill(); }
+      g.save(); // a ragged edge, a little past the walls, where the earth frays into the grass
+      g.beginPath();
+      const rag = (k: number) => 6 + 8 * Math.abs(Math.sin(k * 1.7 + i * 3 + j * 5));
+      for (let k = 0; k <= 40; k++) g.lineTo(x + (w * k) / 40, y - rag(k));
+      for (let k = 0; k <= 40; k++) g.lineTo(x + w + rag(k + 50), y + (h * k) / 40);
+      for (let k = 40; k >= 0; k--) g.lineTo(x + (w * k) / 40, y + h + rag(k + 100));
+      for (let k = 40; k >= 0; k--) g.lineTo(x - rag(k + 150), y + (h * k) / 40);
+      g.closePath();
+      g.fillStyle = mid ? (g.createPattern(cobbleTile(), "repeat") ?? "#8a7a66") : dirtFill(g);
+      g.fill();
+      g.clip();
+      const rim = g.createRadialGradient(x + w / 2, y + h / 2, w * 0.25, x + w / 2, y + h / 2, w * 0.75); // darker toward the walls
+      rim.addColorStop(0, "rgba(0,0,0,0)"); rim.addColorStop(1, "rgba(30,18,8,.35)");
+      g.fillStyle = rim; g.fillRect(x - 20, y - 20, w + 40, h + 40);
+      g.restore();
     }
-    for (const [x, y, w, h] of stat.walls) drawRock(g2, x, y, w, h);
+    for (const [x, y, w, h] of stat.walls) drawRock(g, x, y, w, h);
+    return cv;
+  }
+  function drawTerrain(g2: CanvasRenderingContext2D) {
+    if (!ground) ground = bakeGround();
+    if (ground) { g2.drawImage(ground, 0, 0, stat.size, stat.size); return; }
+    g2.fillStyle = "#2f5a24"; g2.fillRect(0, 0, stat.size, stat.size); // a moment while the textures load
   }
 
   // fog of war: a small offscreen canvas (8 world units a pixel), dark, with soft holes erased where you can see;
@@ -234,6 +314,7 @@ export default function bling(c: GameCtx): GameClient {
       const units = a ? blendUnits(a.units, b.units, t) : b.units;
       for (const u of units) {
         const col = color(owners.get(u[1])?.c ?? 0);
+        if (selected.has(u[0])) { g2.strokeStyle = "#69db7c"; g2.lineWidth = 3; g2.beginPath(); g2.ellipse(u[2], u[3] + 3, 20, 12, 0, 0, Math.PI * 2); g2.stroke(); }
         if (grunts?.has(u[1])) { g2.strokeStyle = col; g2.lineWidth = 2.5; g2.beginPath(); g2.ellipse(u[2], u[3] + 3, 15, 9, 0, 0, Math.PI * 2); g2.stroke(); }
         else { g2.fillStyle = col; g2.beginPath(); g2.arc(u[2], u[3], 11, 0, Math.PI * 2); g2.fill(); }
       }
@@ -268,6 +349,11 @@ export default function bling(c: GameCtx): GameClient {
       }
       drawFx(g2, fx, now, s);
       g2.restore();
+      for (const id of [...selected]) if (!g.units.some((u: any) => u[0] === id)) selected.delete(id); // fallen
+      if (drag) { // the selection box
+        g2.strokeStyle = "#69db7c"; g2.lineWidth = 1.5; g2.fillStyle = "rgba(105,219,124,.12)";
+        g2.fillRect(drag.x, drag.y, mouse.x - drag.x, mouse.y - drag.y); g2.strokeRect(drag.x, drag.y, mouse.x - drag.x, mouse.y - drag.y);
+      }
       // minimap
       const mmap = minimap(w, h), k = mmap.s / stat.size;
       g2.fillStyle = "rgba(10,14,18,.85)"; g2.fillRect(mmap.x - 3, mmap.y - 3, mmap.s + 6, mmap.s + 6);
@@ -279,13 +365,14 @@ export default function bling(c: GameCtx): GameClient {
       g2.strokeRect(mmap.x + view[0] * k, mmap.y + view[1] * k, (view[2] - view[0]) * k, (view[3] - view[1]) * k);
       // top line
       const mins = Math.max(0, Math.floor((g.tl - g.t) / 60)), secs = Math.max(0, Math.floor(g.tl - g.t) % 60);
-      label(g2, `${mins}:${String(secs).padStart(2, "0")} · last Garage standing · WASD pan · wheel zoom · Space home${placing ? " · placing: click (R turns, Esc cancels)" : " · click: rally"}`, w / 2, 24, 14);
+      label(g2, `${mins}:${String(secs).padStart(2, "0")} · WASD pan · wheel zoom · Space home${placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
       if (g.me?.out) label(g2, "Your Garage fell: watching", w / 2, h / 2, 28, "#ff8787");
     },
     destroy() {
       destroyed = true;
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
+      c.canvas.removeEventListener("pointerup", mu);
       grunts?.dispose(); bouncer?.dispose();
     },
   };
@@ -294,5 +381,5 @@ export default function bling(c: GameCtx): GameClient {
 /** Units (rows [id, owner, x, y, hp, fight]) moved smoothly between two snapshots. */
 function blendUnits(a: any[], b: any[], t: number): any[] {
   const prev = new Map(a.map((u) => [u[0], u]));
-  return b.map((u) => { const p = prev.get(u[0]); return p ? [u[0], u[1], p[2] + (u[2] - p[2]) * t, p[3] + (u[3] - p[3]) * t, u[4], u[5]] : u; });
+  return b.map((u) => { const p = prev.get(u[0]); return p ? [u[0], u[1], p[2] + (u[2] - p[2]) * t, p[3] + (u[3] - p[3]) * t, u[4], u[5], u[6]] : u; });
 }

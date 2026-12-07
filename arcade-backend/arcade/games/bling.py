@@ -203,6 +203,16 @@ class Game(BaseGame):
         act = msg.get("act")
         if act == "rally":
             p["rally"] = (num(msg.get("x"), p["gx"], 0, SIZE), num(msg.get("y"), p["gy"], 0, SIZE))
+        elif act in ("order", "release"):
+            # owner: "i need to be able to select some units and move them without moving others": the chosen grunts go
+            # (and fight their way) to the spot and stay there; the rest keep following the rally point
+            ids = msg.get("ids") if isinstance(msg.get("ids"), list) else []
+            spot = (num(msg.get("x"), p["gx"], 0, SIZE), num(msg.get("y"), p["gy"], 0, SIZE))
+            for i in ids[:200]:
+                u = self.units.get(int(num(i, -1)))
+                if u and u["owner"] == pid:
+                    u["order"] = spot if act == "order" else None
+                    u["tgt"], u["retarget"], u["via"] = None, 0.0, None
         elif act == "buy":
             self.buy(pid, str(msg.get("slot")))
         elif act == "build":
@@ -392,8 +402,8 @@ class Game(BaseGame):
                 u["tgt"] = self._find(u)
                 u["retarget"] = 0.4 + self.rng.random() * 0.3
             pos = self._pos(u["tgt"]) if u["tgt"] else None
-            if pos is None:  # gather round the rally point, each on its own spot of a little spiral (no clump)
-                rx, ry = self.p[u["owner"]]["rally"]
+            if pos is None:  # gather round its order or the rally point, each on its own spot of a little spiral (no clump)
+                rx, ry = u.get("order") or self.p[u["owner"]]["rally"]
                 k = u["id"] % 24
                 a, rr = k * 2.39996, 16 * math.sqrt(k)
                 tx, ty, rad = rx + math.cos(a) * rr, ry + math.sin(a) * rr, 0
@@ -573,7 +583,8 @@ class Game(BaseGame):
         fog = me is not None and not me["out"]
         seen = (lambda x, y: self._sees(pid, x, y)) if fog else (lambda x, y: True)
         units = [[u["id"], u["owner"], r1(u["x"]), r1(u["y"]), round(u["hp"] / self.stats(u["owner"])["hp"], 2),
-                  1 if u["fight"] else 0] for u in self.units.values() if u["owner"] == pid or seen(u["x"], u["y"])]
+                  1 if u["fight"] else 0, 1 if u.get("order") and u["owner"] == pid else 0]
+                 for u in self.units.values() if u["owner"] == pid or seen(u["x"], u["y"])]
         builds = [[b["id"], b["kind"], b["owner"], b["x"], b["y"], 1 if b["rot"] else 0,
                    round(b["hp"] / BUILDINGS[b["kind"]]["hp"], 2)] for b in self.builds.values()
                   if b["owner"] == pid or seen(b["x"], b["y"])]

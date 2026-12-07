@@ -36,6 +36,38 @@ function grassTile(): HTMLCanvasElement | null {
   return (grass = c);
 }
 
+let dirt: HTMLCanvasElement | null = null;
+/** A 256 px trampled-earth tile: warm brown with the CC0 packed-ground grain, pebbles and darker patches. */
+function dirtTile(): HTMLCanvasElement | null {
+  if (dirt) return dirt;
+  const base = img("packed_color.jpg");
+  if (!base) return null;
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#86603a"; g.fillRect(0, 0, 256, 256);
+  g.globalCompositeOperation = "multiply"; g.drawImage(base, 0, 0, 256, 256);
+  g.globalCompositeOperation = "source-over";
+  for (let i = 0; i < 26; i++) { // damp patches
+    g.fillStyle = `rgba(60,38,18,${0.08 + hash(i, 11) * 0.1})`;
+    g.beginPath(); g.ellipse(hash(i, 12) * 256, hash(i, 13) * 256, 10 + hash(i, 14) * 26, 6 + hash(i, 15) * 16, hash(i, 16) * 3, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 60; i++) { // pebbles
+    const x = hash(i, 21) * 256, y = hash(i, 22) * 256, r = 0.8 + hash(i, 23) * 2.2;
+    g.fillStyle = "rgba(40,28,16,.45)"; g.beginPath(); g.arc(x + 0.8, y + 0.8, r, 0, Math.PI * 2); g.fill();
+    g.fillStyle = `rgba(${170 + hash(i, 24) * 40},${150 + hash(i, 25) * 30},${120 + hash(i, 26) * 30},.9)`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  return (dirt = c);
+}
+
+/** Trampled earth as a fill (Bling My Grunt's bases and paths). */
+export function dirtFill(g2: CanvasRenderingContext2D): CanvasPattern | string {
+  const t = dirtTile();
+  return (t && g2.createPattern(t, "repeat")) || "#86603a";
+}
+
+/** True once the grass and earth textures have loaded (bake terrain after this). */
+export const groundReady = () => !!grassTile() && !!dirtTile();
+
 /** The grass as a fill (the pattern once its texture has loaded): Chonk Sticks' banks, Bling My Grunt's corridors. */
 export function grassFill(g2: CanvasRenderingContext2D): CanvasPattern | string {
   const t = grassTile();

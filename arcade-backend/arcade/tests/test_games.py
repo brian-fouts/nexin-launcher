@@ -1244,3 +1244,31 @@ def test_castle_fliers_melee_cant_hit_air_ranged_can():
     tgt = g._find_target(g.units[1])
     assert tgt is None or tgt[0] != "u"  # the orc can't pick the dragon above it
     assert g._find_target(g.units[2]) == ("u", 1)  # the dragon can hit the orc
+
+
+def test_bling_select_some_grunts_and_move_only_them():
+    # owner: "i need to be able to select some units and move them without moving others" (in Bling My Grunt)
+    g = bling.Game({}, random.Random(3))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    g.units.clear()
+    for _ in range(4):
+        g._spawn("a")
+    ids = sorted(g.units)
+    a = g.p["a"]
+    spot = (a["gx"] - 150.0, a["gy"] - 150.0)
+    g.command("a", {"act": "order", "ids": ids[:2], "x": spot[0], "y": spot[1]})
+    g.command("b", {"act": "order", "ids": ids[2:], "x": 0, "y": 0})  # not b's grunts: ignored
+    for _ in range(int(12 * bling.TICK)):
+        g._units(1 / bling.TICK)
+    yard = a["rally"]
+    for uid in ids[:2]:
+        u = g.units[uid]
+        assert math.hypot(u["x"] - spot[0], u["y"] - spot[1]) < 60  # went where they were sent
+    for uid in ids[2:]:
+        u = g.units[uid]
+        assert math.hypot(u["x"] - yard[0], u["y"] - yard[1]) < 60  # the others stayed with the rally point
+    assert [r[6] for r in g.view("a")["units"] if r[0] in ids[:2]] == [1, 1]
+    g.command("a", {"act": "release", "ids": ids[:2]})
+    assert all(g.units[i].get("order") is None for i in ids[:2])
