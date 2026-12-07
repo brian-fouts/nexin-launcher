@@ -4,6 +4,7 @@ import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } fro
 import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
+import { raceLine, raceTip } from "./escapeRace";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
@@ -187,6 +188,9 @@ export default function escape(c: GameCtx): GameClient {
           fx.push({ kind: "ring", x: e.x, y: e.y, r: 26, t0: now, life: 500, color: "#b197fc" });
         }
         else if (e.k === "team_out") { play("e_gasp", { vol: 0.6 }); c.toast(`${e.name} is out of this level!`, TEAM_COLORS[e.team % 4]); }
+        else if (e.k === "finish") { play("e_cheer", { vol: 0.5 }); c.toast(`${e.name} finished ${["1st", "2nd", "3rd", "4th"][e.place - 1] ?? e.place + "th"}!${e.place === 1 ? ` The rest have ${e.close}s` : ""}`, TEAM_COLORS[e.team % 4]); }
+        else if (e.k === "eliminated") { play("e_gasp", { vol: 0.6 }); c.toast(`${e.name} is out of the race${e.why === "too_slow" ? " (too slow)" : ""}!`, "#ff8787"); }
+        else if (e.k === "too_slow") c.toast(`${e.name} ran out of time on this level`, "#ff8787");
         else if (e.k === "all_out") c.toast("Every team is down: on to the next level", "#ff8787");
         else if (e.k === "restart") fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 500, color: "#fff" });
         else if (e.k === "checkpoint") { play("turn", { vol: 0.5 }); c.toast(`Checkpoint! (${e.who})`, "#69db7c"); }
@@ -217,7 +221,7 @@ export default function escape(c: GameCtx): GameClient {
       const vh = h - 60, top = 44;
       const s = cameraScale(w, vh, W, H, T);
       const mine = g.pl.find((p: any) => p.id === g.me?.id);
-      const lead = (mine?.al ? mine : null) ?? g.pl.find((p: any) => p.al && (!g.me || p.tm === g.me.tm)) ?? mine ?? g.pl[0];
+      const lead = (mine?.al ? mine : null) ?? g.pl.find((p: any) => p.al && (!g.me || p.tm === g.me.tm)) ?? g.pl.find((p: any) => p.al) ?? mine ?? g.pl[0];
       const target: [number, number] = lead ? [lead.x, lead.y] : [W / 2, H / 2];
       if (!cam || camLevel !== g.lvl.i) { cam = target; camLevel = g.lvl.i; }
       if (camMode === "follow") cam = [follow(cam[0], target[0], dt), follow(cam[1], target[1], dt)];
@@ -351,17 +355,16 @@ export default function escape(c: GameCtx): GameClient {
           g2.fillStyle = me.bo > 0 ? "#ffd43b" : k >= 1 ? "#51cf66" : "#868e96"; g2.fillRect(14, h - 40, 140 * (me.bo > 0 ? me.bo / 2 : k), 12);
           label(g2, me.bo > 0 ? "BOOST!" : k >= 1 ? "Space: boost (on ice)" : `boost in ${Math.ceil(me.bc)}s`, 14, h - 46, 11, "#fff", "left");
         }
-        if (!me.al && g.mode === "free for all") tip = "Down! You start over at the beginning";
+        const rt = raceTip(g, me);
+        if (rt) tip = rt;
+        else if (!me.al && g.mode === "free for all" && g.rw === "last standing") tip = "Down: out of the race";
+        else if (!me.al && g.mode === "free for all") tip = "Down! You start over at the beginning";
         else if (!me.al && g.rules.milestones) tip = (g.out ?? []).includes(me.tm) ? "Your whole team is down: out of this level" : "You're down: a teammate can touch your ✖ to bring you back at your milestone";
         else if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
-        if (tip) label(g2, tip, w / 2, h - 14, 15, me.al ? "#ced4da" : "#ff8787");
+        if (tip) label(g2, tip, w / 2, h - 14, 15, me.al || me.bn ? "#ced4da" : "#ff8787");
         if (s < Math.min(w / W, vh / H) * 0.999 || W * s > w || H * s > vh) label(g2, `C: camera ${camMode}${camMode === "free" ? " · arrows pan" : ""}`, w - 14, h - 14, 11, "#9aa0b8", "right");
       } else label(g2, "Watching", w / 2, h - 14, 14, "#9aa0b8");
-      if (g.mode && g.mode !== "co-op") { // race standings: levels won
-        const names = g.mode === "free for all" ? Object.fromEntries(g.pl.map((p: any) => [String(p.tm), p.n])) : Object.fromEntries(TEAM_LABELS.map((n, i) => [String(i), n]));
-        const teams = [...new Set(g.pl.map((p: any) => String(p.tm)))] as string[];
-        label(g2, `${g.mode}: ` + teams.map((t) => `${names[t]} ${g.wins?.[t] ?? 0}${(g.out ?? []).includes(Number(t)) ? " (out)" : ""}`).join(" · "), 14, 46, 12, "#e9ecef", "left");
-      }
+      if (g.mode && g.mode !== "co-op") label(g2, raceLine(g, TEAM_LABELS), 14, 46, 12, "#e9ecef", "left"); // race standings
       g.pl.slice().sort((x: any, y: any) => y.s - x.s || x.d - y.d).forEach((p: any, i: number) => {
         label(g2, `${p.n} · ✖${p.d} · 🤝${p.sv}`, w - 14, 46 + i * 16, 11, color(p.c), "right");
       });

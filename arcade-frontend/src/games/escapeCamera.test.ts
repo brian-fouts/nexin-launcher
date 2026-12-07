@@ -32,3 +32,15 @@ describe("escape camera", () => {
     expect([...steerKeys(new Set(["w", "arrowleft", "d"]))]).toEqual(["w", "d"]);
   });
 });
+
+describe("big ice mazes scroll (owner: a maze takes up ~20 screens, not one)", () => {
+  it("shows about a twentieth of a 142 x 97 maze at common window sizes", () => {
+    const T = 32, W = 142 * T, H = 97 * T;
+    for (const [vw, vh] of [[1280, 660], [1366, 708], [1920, 1020], [2560, 1380]]) {
+      const s = cameraScale(vw, vh, W, H, T);
+      const shown = (vw / s) * (vh / s);
+      expect(shown).toBeLessThan((W * H) / 15);
+      expect(W * s).toBeGreaterThan(vw * 3); // several screens across, so the follow camera scrolls
+    }
+  });
+});

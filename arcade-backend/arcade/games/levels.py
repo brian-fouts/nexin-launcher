@@ -5,52 +5,11 @@ Enemy coordinates are tile columns/rows. patrol: path of points (walks back and 
 from .icegen import generate
 
 # ------------------------------------------------------------------------------------------ Ice Shenanigans
-ICE = [
-    {"name": "Bunny Slope", "hint": "On ice you never stop. Click (or WASD) to choose where you face.",
-     "death": "faceplanted in the snow", "map": [
-        "########################################",
-        "#______.........................########",
-        "#__S___.........................########",
-        "#______.........................########",
-        "#########################.......########",
-        "#########################.......########",
-        "#########################...____########",
-        "#########################...__M_########",
-        "#########################...____########",
-        "###...........................##########",
-        "###...........................##########",
-        "###...........................##########",
-        "###...##################################",
-        "###...##################################",
-        "###___##################################",
-        "###_E_##################################",
-        "###___##################################",
-        "########################################",
-     ], "enemies": []},
-    {"name": "Zig and Zag", "hint": "Grab the ICE SKATES: you need them to steer on purple MIRROR ice (reversed!). Yours for good.",
-     "death": "faceplanted in the snow", "map": [
-        "########################################",
-        "#___K..............................#####",
-        "#_S__..............................#####",
-        "#____..............................#####",
-        "##############################.....#####",
-        "##############################.....#####",
-        "##############################.....#####",
-        "####mmmmmmmmmmmmmmmmmmmmmmmmmm.....#####",
-        "####mmmmmmmmmmmmmmmmmmmmmmmmmm.....#####",
-        "####mmmmmmmmmmmmmmmmmmmmmmmmmm.....#####",
-        "####___#################################",
-        "####_M_#################################",
-        "####___.............................___#",
-        "####___............................._E_#",
-        "####___.............................___#",
-        "########################################",
-     ], "enemies": [
-        {"type": "patrol", "path": [[16, 12], [16, 14]], "speed": 1.0, "what": "an arctic wolf"},
-        {"type": "patrol", "path": [[26, 14], [26, 12]], "speed": 1.0, "what": "an arctic wolf"},
-     ]},
-] + [  # owner: big maps (3-5 minutes, 30-100 turns), scrolled by the camera; generated from fixed seeds (icegen.py)
+ICE = [  # owner: every maze is big (about 20 screens, 3-5 minutes, 30-100 turns) and the camera follows you across it;
+    # generated from fixed seeds (icegen.py); the first two are the gentle ones that teach the ice
     generate(seed, name, hint, hard)[0] for seed, name, hint, hard in [
+        (1, "Bunny Slope", "On ice you never stop: click (or WASD) to choose where you face. Grab the ⛸️ skates on the start pad.", 0.0),
+        (2, "Zig and Zag", "Skates let you steer on purple MIRROR ice (reversed!) and blue FAST ice. Violet portals carry you on.", 0.1),
         (3, "Frostbite Run", "A long way out. Blue streaks are FAST ice, purple is MIRROR; violet portals carry you on.", 0.2),
         (11, "Glacier Maze", "Brick pads with a stone post are MILESTONES: your team regroups there. Black ice can't be steered.", 0.45),
         (23, "Teleport Tundra", "Walking paths of brick, grass and festive snow: no sliding there. Boost (Space) on long straights.", 0.65),

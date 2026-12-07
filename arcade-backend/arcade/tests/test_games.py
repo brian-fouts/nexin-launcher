@@ -225,9 +225,25 @@ def _escape(module, **settings):
     return g
 
 
+# the old single-screen tutorial, kept as a small test map (the real ice mazes are all big now)
+BUNNY = {"name": "Bunny Slope", "enemies": [], "map": [
+    "########################################", "#______.........................########",
+    "#__S___.........................########", "#______.........................########",
+    "#########################.......########", "#########################...____########",
+    "#########################...__E_########", "########################################"]}
+
+
+def _small_ice(g, lvl=BUNNY):
+    from arcade.games import ice
+    g.PRESET = dataclasses.replace(ice.PRESET, levels=[lvl])
+    g.level_i = 0
+    g._load()
+    return g
+
+
 def test_ice_slides_and_snow_kills():
     from arcade.games import ice
-    g = _escape(ice)
+    g = _small_ice(_escape(ice))
     a = g.players["a"]
     # put a on ice heading up into the snow wall
     a.x, a.y = 10 * escape.T + 16, 2 * escape.T + 16
@@ -257,15 +273,19 @@ def test_ice_touch_revives_and_all_dead_costs_a_continue():
 
 def test_mirror_ice_turns_the_other_way():
     from arcade.games import ice
-    g = _escape(ice, start_level=2)
+    g = _escape(ice)
+    g.PRESET = dataclasses.replace(ice.PRESET, levels=[{"name": "m", "enemies": [], "map": [
+        "############", "#S_........#", "#__mmmmmmm_#", "#_________E#", "############"]}])
+    g.level_i = 0
+    g._load()
     a = g.players["a"]
-    a.x, a.y = 20 * escape.T + 16, 8 * escape.T + 16  # mirror ice
+    a.x, a.y = 5 * escape.T + 16, 2 * escape.T + 16  # mirror ice
     a.skates = True  # steering on mirror ice needs skates
     a.on_ice, a.a = True, 3.14159  # sliding left
     g.command("a", {"kx": 0, "ky": -1})  # ask for "up"
     g._move(a, 1 / 30)
     mirrored = a.a
-    a.x, a.y, a.a = 10 * escape.T + 16, 2 * escape.T + 16, 3.14159  # normal ice
+    a.x, a.y, a.a = 5 * escape.T + 16, 1 * escape.T + 16, 3.14159  # normal ice
     g._move(a, 1 / 30)
     assert a.a > 3.14159 > mirrored  # normal ice turns one way, mirror ice the other
 
@@ -340,7 +360,7 @@ def test_ice_skates_steer_fast_ice_and_are_kept_forever():
 
 def test_ice_boost_ice_only_straight_two_seconds_every_ten():
     from arcade.games import ice
-    g = _escape(ice)
+    g = _small_ice(_escape(ice))
     a = g.players["a"]
     a.ready = 0
     g.command("a", {"boost": 1})
@@ -434,10 +454,86 @@ def test_free_for_all_no_revives_start_over_at_the_beginning():
 
 def test_race_winner_after_the_last_level():
     g = _ice("2 teams", 2, level=6)
-    a = g.players["a"]
+    a, b = g.players["a"], g.players["b"]
     _put(g, a, "E")
     g.step(1 / 30)
-    assert g.result and "Red team won the race (1 of 1 levels)" in g.result
+    assert not g.result and g.finished == [a.team] and a.benched and not a.alive  # a's team watches; b's races on
+    _put(g, b, "E")
+    g.step(1 / 30)
+    assert g.result == "Red team won the race with 2 points (Blue team 1)"
+
+
+def _race(mode, n, rw, level=4):
+    from arcade.games import ice
+    g = ice.Game({"mode": mode, "start_level": level, "race_win": rw}, random.Random(1))
+    for i in range(n):
+        g.add_player("abcdefgh"[i], "ABCDEFGH"[i])
+    g.begin()
+    for p in g.players.values():
+        p.ready = 0
+    return g
+
+
+def test_finish_order_ranks_teams_and_the_slow_ones_get_a_minute():
+    g = _race("3 teams", 3, "finish order")
+    a, b, c = (g.players[k] for k in "abc")
+    _put(g, b, "E")
+    g.step(1 / 30)
+    assert g.finished == [b.team] and g.close_in is not None and g.level_i == 3
+    _put(g, a, "E")
+    g.step(1 / 30)
+    assert g.finished == [b.team, a.team] and g.level_i == 3  # c still has time
+    c.x, c.y = _put(g, c, "S") and (c.x, c.y)
+    for _ in range(int(escape.CLOSE_TIME * 30) + 5):
+        g.step(1 / 30)
+        if g.level_i != 3:
+            break
+    assert g.level_i == 4  # c's team ran out of time: next level, everyone back
+    assert g.points == {b.team: 3, a.team: 2} and all(p.alive for p in g.players.values())
+    assert g.view("a")["pts"] == {str(b.team): 3, str(a.team): 2} and g.view("a")["rw"] == "finish order"
+
+
+def test_last_team_standing_wins_when_the_others_are_wiped():
+    g = _race("2 teams", 4, "last standing")
+    a, b, c, d = (g.players[k] for k in "abcd")
+    g._die(b, "test")
+    g._die(d, "test")  # b and d are the Blue team
+    g.step(1 / 30)
+    assert g.eliminated == [b.team]
+    assert g.result == "Red team is the last team standing"
+
+
+def test_last_one_standing_in_free_for_all_one_death_and_youre_out():
+    g = _race("free for all", 3, "last standing")
+    a, b, c = (g.players[k] for k in "abc")
+    g._die(b, "test")
+    for _ in range(60):
+        g.step(1 / 30)
+    assert not b.alive and b.benched and g.eliminated == [b.team] and not g.result  # no starting over
+    _put(g, a, "E")
+    g.step(1 / 30)
+    assert g.level_i == 3  # c is still racing this level
+    _put(g, c, "E")
+    g.step(1 / 30)
+    assert g.level_i == 4 and a.alive and c.alive and not b.alive and b.benched  # b stays out on the next level
+    g._die(c, "test")
+    g.step(1 / 30)
+    assert g.result == "A is the last one standing"
+
+
+def test_last_standing_survivors_of_the_final_level_rank_by_finish():
+    g = _race("2 teams", 2, "last standing", level=6)
+    a, b = g.players["a"], g.players["b"]
+    _put(g, b, "E")
+    g.step(1 / 30)
+    _put(g, a, "E")
+    g.step(1 / 30)
+    assert g.result == "Blue team won the race: first of the 2 still standing"
+
+
+def test_ice_has_the_race_win_setting():
+    keys = {s["key"]: s for s in catalog.GAMES["ice-shenanigans"].schema}
+    assert keys["race_win"]["choices"] == ["finish order", "last standing"]
 
 
 def test_teleporter_sends_you_to_its_pair_heading_the_same_way():

@@ -20,6 +20,8 @@ MONSTER_COST = 2.0  # seconds waiting for a gap
 TELEPORT_COST = 1.5  # re-aiming on the arrival pad
 MIN_TIME, MAX_TIME = 180.0, 300.0  # owner: 3 to 5 minutes
 MIN_TURNS, MAX_TURNS = 30, 100  # owner: 30 to 100 twists and turns
+MIN_SCREENS = 20  # owner: a maze takes up about 20 screens; the camera follows you across it
+SCREEN_TILES = (32, 19.2)  # one screen at play zoom (arcade-frontend escapeCamera.ts VIEW_TILES; 0.6 as tall as wide)
 MILESTONE_EVERY = 50.0  # seconds of route between milestones
 ICE_KINDS = ".fmu"
 WALKS = "bgj"  # brick path, grass path, festive snowy path
@@ -205,17 +207,19 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270):
                 e[key] = [e[key][0] - c0, e[key][1] - r0]
     level = {"name": name, "hint": hint, "death": "faceplanted in the snow", "map": ["".join(r) for r in grid],
              "enemies": enemies, "teleports": teleports, "ripples": ripples, "seed": seed}
-    return level, {"time": round(t, 1), "turns": turns, "cells": sum(len(s) for s in route)}
+    screens = len(grid[0]) * len(grid) / (SCREEN_TILES[0] * SCREEN_TILES[1])
+    return level, {"time": round(t, 1), "turns": turns, "cells": sum(len(s) for s in route), "screens": round(screens, 1)}
 
 
 def generate(seed, name, hint, hard=0.0, tries=400):
-    """The first attempt from `seed` on that meets the owner's limits (3-5 minutes, 30-100 turns)."""
+    """The first attempt from `seed` on that meets the owner's limits (3-5 minutes, 30-100 turns, >= 20 screens)."""
     for k in range(tries):
         rng = random.Random(seed * 7919 + k)
         got = build(seed * 7919 + k, name, hint, hard, cells=rng.randrange(200, 330))
         if got is None:
             continue
         level, st = got
-        if MIN_TIME <= st["time"] <= MAX_TIME and MIN_TURNS <= st["turns"] <= MAX_TURNS:
+        if MIN_TIME <= st["time"] <= MAX_TIME and MIN_TURNS <= st["turns"] <= MAX_TURNS \
+                and st["screens"] >= MIN_SCREENS:
             return level, st
     raise RuntimeError(f"icegen: no level for seed {seed} within the limits")

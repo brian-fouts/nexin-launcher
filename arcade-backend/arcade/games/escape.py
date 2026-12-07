@@ -26,6 +26,10 @@ UNSTEERABLE = set("u")
 GROUND = "_SCEMTBKpo*bgj"  # tiles you can stand on still (spawns spread over these)
 FFA_RESPAWN = 1.0  # free for all: seconds after a death until you start over at the beginning
 TEAM_NAMES = ["Red team", "Blue team", "Green team", "Gold team"]
+# owner: a race is won either by finishing order (each level ranks the teams by when their first player reaches the exit)
+# or by being the last team standing (a wiped team is out of the whole race; in free for all, one death and you're out)
+RACE_WINS = ("finish order", "last standing")
+CLOSE_TIME = 60.0  # race: after the first team finishes, the others have this long to finish the level
 BOOST_SPEED, BOOST_TIME, BOOST_EVERY = 1.8, 2.0, 10.0  # owner: every 10 s, 2 s long, ice only, no steering  # owner: ice you can't steer on, even with skates
 
 
@@ -65,6 +69,7 @@ class Player:
         self.sugar = 0.0
         self.deaths = self.saves = self.score = 0
         self.ready = 0.0
+        self.benched = False  # race: your team finished this level (or is out of the race): you watch
 
 
 class EscapeGame(BaseGame):
@@ -87,7 +92,11 @@ class EscapeGame(BaseGame):
         self.n_teams = {"2 teams": 2, "3 teams": 3, "4 teams": 4}.get(mode, 1)
         self.mode = mode if (self.ffa or self.n_teams > 1) else "co-op"
         self.race = self.mode != "co-op"
+        rw = str(self.settings.get("race_win", RACE_WINS[0]))
+        self.race_win = rw if rw in RACE_WINS else RACE_WINS[0]
         self.wins: dict = {}  # team (free for all: player) -> levels won
+        self.points: dict = {}  # finish order: team -> points (1st of n teams gets n, 2nd n-1, ...; out of the level 0)
+        self.eliminated: list = []  # last standing: teams out of the race, in the order they went out
         self.players: dict = {}
         self.team_score = 0
         self.level_time = 0.0
@@ -111,6 +120,8 @@ class EscapeGame(BaseGame):
         # teleporters: from (col, row) -> to (col, row); a T tile without a pair does nothing
         self.teleports = {tuple(a): tuple(b) for a, b in L.get("teleports", [])}
         self.out: set = set()  # race: teams with every member down (out of this level)
+        self.finished: list = []  # race: teams in the order they reached the exit this level
+        self.close_in = None  # race: seconds left for the others once the first team finished
         self.items = {(c, r): ch for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch in "BKpo*"}
         self.penguins = [{"home": (c, r), "x": (c + .5) * T, "y": (r + .5) * T, "lead": None, "saved": False}
                          for (c, r), ch in self.items.items() if ch == "p"]
@@ -118,6 +129,15 @@ class EscapeGame(BaseGame):
         self.level_time = 0.0
         for p in self.players.values():
             self._respawn(p, reset=True)
+            if p.team in self.eliminated:
+                self._bench(p)
+
+    def _bench(self, p):
+        """Off the ice for the rest of the level (finished, or out of the race): safe, still, nothing to revive."""
+        p.alive, p.body, p.benched, p.respawn_in = False, None, True, 0.0
+
+    def _teams(self):
+        return {p.team for p in self.players.values()}
 
     def tile(self, x, y) -> str:
         c, r = int(x // T), int(y // T)
@@ -143,6 +163,7 @@ class EscapeGame(BaseGame):
         i = list(self.players).index(p.pid)
         p.x, p.y = self._spawn_point(i, p.team)
         p.alive, p.body, p.over = True, None, 0.0
+        p.benched = False
         p.respawn_in = 0.0
         p.boosted = 0.0
         p.ready = READY
@@ -204,7 +225,8 @@ class EscapeGame(BaseGame):
         for p in self.players.values():
             p.boost_cd = max(0.0, p.boost_cd - dt)
             p.tele_cd = max(0.0, p.tele_cd - dt)
-            if self.ffa and not p.alive:  # free for all: no revives, you start over at the beginning
+            if self.ffa and not p.alive and not p.benched and p.team not in self.eliminated:
+                # free for all: no revives, you start over at the beginning
                 p.respawn_in -= dt
                 if p.respawn_in <= 0:
                     self._respawn(p)
@@ -222,10 +244,13 @@ class EscapeGame(BaseGame):
             return
         living = [p for p in self.players.values() if p.alive]
         if self.race:
+            for p in living:
+                if p.alive and self.tile(p.x, p.y) == "E":
+                    self._finish(p)
             self._team_wipes()
-            if self.result:
-                return
-        elif self.players and not living:
+            self._race_check(dt)
+            return
+        if self.players and not living:
             if self.level_i > 0:  # level 1 is a warm-up: wipes there are free
                 self.continues -= 1
             if self.continues < 0:
@@ -391,16 +416,53 @@ class EscapeGame(BaseGame):
                 self._die(p, why)
 
     def _team_wipes(self):
-        """Race: a team with every member down is out of this level; free for all never runs out."""
-        if self.ffa:
+        """Race: a team with every member down is out of this level (last standing: out of the race). In free for all
+        by finish order you start over instead, so nobody runs out."""
+        if self.ffa and self.race_win != "last standing":
             return
-        teams = {p.team for p in self.players.values()}
-        for t in teams - self.out:
+        for t in sorted(self._teams() - self.out - set(self.finished) - set(self.eliminated)):
             if all(not p.alive for p in self.players.values() if p.team == t):
-                self.out.add(t)
-                self.emit("team_out", team=t, name=TEAM_NAMES[t % 4])
-        if teams and teams <= self.out:  # nobody left on this level: no winner, on to the next
-            self.emit("all_out")
+                self._knock_out(t, "team_out")
+
+    def _knock_out(self, t, why):
+        self.out.add(t)
+        if self.race_win == "last standing":
+            self.eliminated.append(t)
+            for p in self.players.values():
+                if p.team == t:
+                    self._bench(p)
+            self.emit("eliminated", team=t, name=self._team_name(t), why=why)
+        else:
+            self.emit(why, team=t, name=self._team_name(t))
+
+    def _finish(self, p):
+        """Race: the first player of a team to reach the exit finishes the level for the team; the team watches."""
+        t = p.team
+        self.finished.append(t)
+        for q in self.players.values():
+            if q.team == t:
+                self._bench(q)
+        if self.close_in is None:
+            self.close_in = CLOSE_TIME
+        self.emit("finish", team=t, name=self._team_name(t), place=len(self.finished), who=p.name,
+                  close=self.close_in)
+
+    def _race_check(self, dt):
+        """Race: the level ends when every team still in has finished or is out; last standing ends at one team."""
+        if self.close_in is not None:
+            self.close_in -= dt
+            if self.close_in <= 0:  # too slow: out of the level (last standing: out of the race)
+                for t in sorted(self._teams() - self.out - set(self.finished) - set(self.eliminated)):
+                    self._knock_out(t, "too_slow")
+                self.close_in = 0.0
+        teams = self._teams()
+        alive = teams - set(self.eliminated)
+        if self.race_win == "last standing" and len(teams) >= 2 and len(alive) <= 1:
+            self._race_over(sorted(alive))
+            return
+        if teams and not (alive - self.out - set(self.finished)):
+            if not self.finished:
+                self.emit("all_out")
             self._level_done(None)
 
     def _die(self, p, why):
@@ -556,18 +618,29 @@ class EscapeGame(BaseGame):
             p.score += 0
         self.times.append(round(self.level_time, 1))
         winner = None
-        if self.race and by is not None:
-            winner = by.team
-            self.wins[winner] = self.wins.get(winner, 0) + 1
+        if self.race:
+            n = len(self._teams())
+            for place, t in enumerate(self.finished):
+                self.points[t] = self.points.get(t, 0) + max(1, n - place)
+            winner = self.finished[0] if self.finished else None
+            if winner is not None:
+                self.wins[winner] = self.wins.get(winner, 0) + 1
         self.emit("level", n=self.level_i + 1, name=self.L["name"], t=round(self.level_time, 1), saved=saved,
-                  winner=None if winner is None else self._team_name(winner))
+                  winner=None if winner is None else self._team_name(winner),
+                  order=[self._team_name(t) for t in self.finished])
         if self.level_i + 1 >= len(self.PRESET.levels) and self.race:
-            best = max(self.wins.values(), default=0)
-            top = [t for t, w in self.wins.items() if w == best]
-            played = self.level_i + 1 - self.start_level
-            self.result = ("nobody won" if not top else
-                           f"{' and '.join(self._team_name(t) for t in top)} won the race "
-                           f"({best} of {played} levels)")
+            if self.race_win == "last standing":  # several teams survived every level: first of them out of the last
+                alive = [t for t in self.finished if t not in self.eliminated]
+                rest = sorted(set(self._teams()) - set(self.eliminated) - set(alive))
+                self._race_over(alive + rest)
+                return
+            standings = sorted(self.points.items(), key=lambda kv: -kv[1])
+            best = standings[0][1] if standings else 0
+            top = [t for t, v in standings if v == best]
+            others = ", ".join(f"{self._team_name(t)} {v}" for t, v in standings if v != best)
+            self.result = ("nobody finished a level" if not top else
+                           f"{' and '.join(self._team_name(t) for t in top)} won the race with {best} points"
+                           + (f" ({others})" if others else ""))
             return
         if self.level_i + 1 >= len(self.PRESET.levels):
             deaths = sum(p.deaths for p in self.players.values())
@@ -577,6 +650,18 @@ class EscapeGame(BaseGame):
         if self.level_i % 2 == 0:
             self.continues += 1
         self._load()
+
+    def _race_over(self, order):
+        """Last standing: `order` = the teams still in, best first (usually just one)."""
+        if not order:
+            last = self.eliminated[-1:] or []
+            self.result = ("nobody is left standing" if not last else
+                           f"nobody is left standing ({self._team_name(last[0])} went out last)")
+        else:
+            them = "the last one standing" if self.ffa else "the last team standing"
+            self.result = (f"{self._team_name(order[0])} is {them}" if len(order) == 1 else
+                           f"{self._team_name(order[0])} won the race: first of the {len(order)} still standing")
+        self.emit("gameover")
 
     def _team_name(self, t):
         if self.ffa:
@@ -602,7 +687,7 @@ class EscapeGame(BaseGame):
             "score": self.team_score, "lt": round(self.level_time, 1),
             "items": [[c, r, ch] for (c, r), ch in self.items.items()],
             "pl": [{"id": p.pid, "n": p.name, "c": p.color, "x": r1(p.x), "y": r1(p.y), "a": round(p.a, 2),
-                    "al": p.alive, "tm": p.team, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
+                    "al": p.alive, "bn": p.benched, "tm": p.team, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
                     "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
@@ -610,6 +695,9 @@ class EscapeGame(BaseGame):
             "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
             "me": me and {"id": me.pid, "alive": me.alive, "tm": me.team},
             "mode": self.mode, "out": sorted(self.out), "wins": {str(k): v for k, v in self.wins.items()},
+            "rw": self.race_win, "fin": self.finished, "elim": self.eliminated,
+            "pts": {str(k): v for k, v in self.points.items()},
+            "close": None if self.close_in is None else round(max(0.0, self.close_in), 1),
             "ms": {str(k): [c, r] for k, (c, r) in self.milestone.items()},
             "rules": {"boots": self.PRESET.boots, "skates": self.PRESET.skates, "boost": self.PRESET.boost, "sugar": self.PRESET.sugar,
                       "touch": self.PRESET.revive_touch and self.mode != "free for all", "cp": self.PRESET.revive_checkpoint,

@@ -44,13 +44,18 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
 - **The co-op team wipe** costs a continue, as before. With no continues left the team is out, so in co-op the game
   is over. In a team race a team with every member dead is out at once (continues are for co-op only).
 - **Free for all:** a death sends you to the level's start after the usual 1.5 s freeze. Bodies don't block anyone.
-- **Race win:** all teams play each level at once on the same map. The first team (free for all: player) to reach
-  the exit wins that level, and everyone moves on to the next. Most levels won at the end wins the race. A team that
-  is out sits out the rest of that level and comes back on the next one. If every team is out, the level has no
-  winner.
+- **Race win (owner, 2026-12-07):** a create-form setting, "Race won by":
+  - **finish order** (default): all teams play each level at once. A team finishes when its first player reaches the
+    exit, then watches. Once the first team finishes, the rest have 60 s. Places score points (1st of n teams gets n,
+    2nd n-1, ...; a wiped or too-slow team 0). Most points after the last level wins. In free for all a death sends
+    you back to the start, so you are never out.
+  - **last standing**: a wiped team (free for all: a player who dies once) is out of the whole race; so is a team
+    still on the ice 60 s after the first team finished. The last team left wins at once. If several survive the
+    final level, the first of them to finish it wins.
 - **Big maps are generated** from a seed by a level generator. The generator checks each map against the owner's
   limits: route length divided by the ice speed is 3 to 5 minutes, and the route has 30 to 100 turns. Tests enforce
-  both limits. Hand-made levels stay as the first two tutorial levels.
+  both limits. **Every maze is big (owner: "these are mazes that will take up 20 screens")**: at least 20 screens
+  of map at play zoom (32 x 19.2 tiles a screen), including the first two gentle levels; the camera follows you across it.
 - **Trolls, goblins and centaurs** need models from the art package: no primitive shapes (owner). Mixamo or
   Sketchfab downloads need the owner's tokens. Their behaviour ships first, drawn as the nearest existing art (the
   Menagerie's beasts) until the models arrive:

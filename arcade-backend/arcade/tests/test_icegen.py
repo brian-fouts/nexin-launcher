@@ -43,7 +43,10 @@ def test_same_seed_same_map():
     assert icegen.generate(5, "a", "b")[0]["map"] == icegen.generate(5, "a", "b")[0]["map"]
 
 
-def test_ice_shenanigans_big_levels_scroll():
+def test_every_ice_maze_is_about_twenty_screens():
+    # owner: these aren't single-screen mazes; each takes up ~20 screens and the camera scrolls across it
     assert len(ICE) == 6
-    for L in ICE[2:]:
-        assert len(L["map"][0]) > 100 and len(L["map"]) > 60 and L["teleports"]
+    for L in ICE:
+        w, h = len(L["map"][0]), len(L["map"])
+        assert w * h / (icegen.SCREEN_TILES[0] * icegen.SCREEN_TILES[1]) >= icegen.MIN_SCREENS, L["name"]
+        assert w > 100 and h > 60 and L["teleports"]
