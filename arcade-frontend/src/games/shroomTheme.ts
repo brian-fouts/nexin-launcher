@@ -140,3 +140,17 @@ export function puffball(fz: number, live: boolean, ring: number): { body: numbe
   if (live) return { body: ring * 0.45, fill: 1, color: "rgba(255,170,60,.75)" };
   return { body: 9 + 7 * f, fill: f, color: `rgba(${Math.round(180 + 75 * f)},${Math.round(90 - 40 * f)},${Math.round(255 - 155 * f)},${(0.15 + 0.3 * f).toFixed(2)})` };
 }
+
+/** The trip's camera sway (owner: "the camera starts moving around. you can still see your character, but the ground
+ *  starts moving from under your cursor. the more you trip, the more it moves and faster"): world-unit drift and a
+ *  slight roll for `trip` shrooms eaten (0..5), never more than `cap` units so your character stays on screen. */
+export function tripSway(now: number, trip: number, cap = 140): { dx: number; dy: number; rot: number } {
+  const k = Math.max(0, Math.min(1, trip / 5));
+  if (k === 0) return { dx: 0, dy: 0, rot: 0 };
+  const amp = Math.min(cap, 22 + 150 * k * k), w = (0.35 + 1.4 * k) / 1000; // wider and faster with every shroom
+  return {
+    dx: amp * Math.sin(now * w * 1.3) * Math.cos(now * w * 0.37),
+    dy: amp * 0.75 * Math.cos(now * w * 0.9),
+    rot: 0.09 * k * Math.sin(now * w * 0.7),
+  };
+}

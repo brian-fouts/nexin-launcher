@@ -28,6 +28,7 @@ TURN_PAUSE = 0.25
 ENEMY_R = 11
 ITEM_R = 12  # boots, skates and shrooms: grabbed when your body touches this circle round the item
 WANDER_R, WANDER_SPEED = 2.0, 42  # a chaser with nobody to chase roams: 2-tile hops, slower than its chase
+TRIP_DEATH = 5  # shrooms eaten: the 5th is a bad trip (the camera sways more with each one before that)
 READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key can't chain-kill you
 DEADLY = set("#")
 ICE = set(".mfu")
@@ -53,7 +54,7 @@ class Preset:
     milestones: bool = False  # M tiles: reaching one brings your living teammates there and makes it your respawn
     modes: bool = False  # co-op, 2-4 team race or free for all (the "mode" setting); revives at the team's milestone
     skates: str = ""  # ice tiles you can only steer on with ice skates (K), which you keep for the rest of the game
-    sugar: bool = False  # candy (o) fills the sugar meter; 100 = crash
+    sugar: bool = False  # Shroom World: each shroom (o) deepens your trip; the TRIP_DEATH-th is a bad trip
     grace: float = 0.1  # seconds you may hang over a deadly tile
 
 
@@ -322,7 +323,7 @@ class EscapeGame(BaseGame):
             if want is None:
                 return
             p.a = want
-            sp = WALK * (1 + 0.8 * p.sugar / 100 if self.PRESET.sugar else 1.0)
+            sp = WALK
             stepd = sp * dt
             if p.tx is not None:
                 stepd = min(stepd, dist(p.x, p.y, p.tx, p.ty))
@@ -516,7 +517,7 @@ class EscapeGame(BaseGame):
                 for ex, ey in e.get("pts", []):
                     if dist(p.x, p.y, ex, ey) < R + ENEMY_R * e.get("size", 1.0):  # trolls are wider
                         why = e.get("what", "monster")
-            if self.PRESET.sugar and p.sugar >= 100:
+            if self.PRESET.sugar and p.sugar >= TRIP_DEATH:
                 why = "bad trip"
             if why:
                 self._die(p, why)
@@ -670,8 +671,6 @@ class EscapeGame(BaseGame):
 
     def _pickups(self):
         for p in self.players.values():
-            if self.PRESET.sugar:
-                p.sugar = max(0.0, p.sugar - 7.0 / self.TICK)
             if not p.alive:
                 continue
             # an item is a small thing lying at its spot: you grab it when your body touches it, from any side
@@ -691,7 +690,7 @@ class EscapeGame(BaseGame):
                 self.emit("skates", who=p.name, x=r1(p.x), y=r1(p.y))
         elif item == "o":
             del self.items[key]
-            p.sugar += 34
+            p.sugar += 1  # owner: "the mushrooms dont kill you unless you have 5 of them" (it lasts: no wearing off)
             p.score += 10
             self.team_score += 10
             self.emit("candy", x=r1(p.x), y=r1(p.y), who=p.name)

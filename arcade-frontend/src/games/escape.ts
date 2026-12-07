@@ -5,7 +5,7 @@ import type { IceBoard } from "./iceBoard";
 import { beastFor, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
-import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, puffball } from "./shroomTheme";
+import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, puffball, tripSway } from "./shroomTheme";
 import { raceLine, raceTip } from "./escapeRace";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_ROSTER, shroomCast } from "./modelLayerLogic";
@@ -313,8 +313,11 @@ export default function escape(c: GameCtx): GameClient {
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
       const trippy = !!g.rules.sugar;
       if (trippy) { // Shroom World: the world breathes, the void swirls, the paths cycle through the colours
-        const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, k = breathe(now, mine?.su ?? 0);
-        g2.translate(cx, cy); g2.scale(k, k); g2.rotate(0.006 * Math.sin(now / 1700)); g2.translate(-cx, -cy);
+        // the trip: the more shrooms you've eaten, the more the world sways under your cursor (clicks still land on
+        // the map as it really is, so the ground slides out from under them)
+        const trip = mine?.su ?? 0, sway = tripSway(now, trip);
+        const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, k = breathe(now, trip * 20);
+        g2.translate(cx + sway.dx, cy + sway.dy); g2.scale(k, k); g2.rotate(0.006 * Math.sin(now / 1700) + sway.rot); g2.translate(-cx, -cy);
         // the rainbow fills the whole screen, not just the map; giant mushrooms grow out of it, past the map's edge too
         const pad = 4 * T;
         const scr: [number, number, number, number] = [(-f.ox) / f.s - pad, (-f.oy) / f.s - pad, (w - f.ox) / f.s + pad, (h - f.oy) / f.s + pad];
@@ -484,7 +487,7 @@ export default function escape(c: GameCtx): GameClient {
         if (p.rd > 0) label(g2, p.rd > 0.5 ? "ready…" : "GO!", p.x, p.y - 28, 12, "#ffd43b");
         if (g.rules.sugar && p.su > 0) {
           g2.fillStyle = "rgba(0,0,0,.5)"; g2.fillRect(p.x - 12, p.y + 13, 24, 4);
-          g2.fillStyle = p.su > 70 ? "#ff6b6b" : "#ff7eb6"; g2.fillRect(p.x - 12, p.y + 13, 24 * Math.min(1, p.su / 100), 4);
+          g2.fillStyle = p.su >= 4 ? "#ff6b6b" : "#ff7eb6"; g2.fillRect(p.x - 12, p.y + 13, 24 * Math.min(1, p.su / 5), 4);
         }
       }
       drawFx(g2, fx, now, f.s);
@@ -497,7 +500,7 @@ export default function escape(c: GameCtx): GameClient {
         let tip = "";
         if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
         else if (g.rules.skates && !me.sk && g.lvl.map.some((row: string) => row.includes("K"))) tip = "Grab the ⛸️ skates: you can't steer on mirror or fast ice without them";
-        if (g.rules.sugar) tip = `Trip ${me.su}/100 ${me.su > 70 ? "⚠ easy on the shrooms!" : ""}`;
+        if (g.rules.sugar) tip = `Trip ${me.su}/5 ${me.su >= 4 ? "⚠ one more shroom is a bad trip!" : ""}`;
         if (g.rules.boost && me.al) { // the boost meter, bottom left: full = ready (Space)
           const k = 1 - Math.min(1, (me.bc ?? 0) / 10);
           g2.fillStyle = "rgba(0,0,0,.45)"; g2.fillRect(14, h - 40, 140, 12);

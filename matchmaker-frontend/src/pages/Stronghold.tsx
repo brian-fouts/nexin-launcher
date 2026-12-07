@@ -37,9 +37,9 @@ export default function Stronghold() {
       </div>
       <div className="mng-body">
         <aside className="mng-list">
-          {(['castle', 'tower'] as const).map((k) => (
+          {(['model', 'castle', 'tower'] as const).map((k) => (
             <div className="mng-group" key={k}>
-              <h2>{k === 'castle' ? 'Castles' : 'Towers'}</h2>
+              <h2>{k === 'model' ? 'New buildings (for review)' : k === 'castle' ? 'Castles' : 'Towers'}</h2>
               {BUILDINGS.filter((x) => x.kind === k).map((x) => (
                 <button key={x.id} className={'mng-pick' + (x.id === b.id ? ' on' : '')} onClick={() => pick(x)}>
                   <span>{x.name}</span>
@@ -56,7 +56,7 @@ export default function Stronghold() {
             <div className="mng-hint">drag to orbit · scroll to zoom</div>
           </div>
           <div className="mng-detail">
-            {b.kind === 'tower' ? (<>
+            {b.kind === 'model' ? (<span>A realistic building up for review: pick the ones you like for Bling My Grunt and Castle Squabble.</span>) : b.kind === 'tower' ? (<>
               Level:
               {LEVELS.map((l) => (
                 <button key={l} className={'mng-btn' + (level === l ? ' on' : '')} onClick={() => { setLevel(l); sceneRef.current?.setLevel(l) }}>{l}</button>
