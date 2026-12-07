@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beastFor, headingFrom, placeMonsters } from "./iceMonstersLogic";
+import { beastFor, headingFrom, placeMonsters, spinToward } from "./iceMonstersLogic";
 
 describe("ice monsters", () => {
   it("are real beasts, not emoji", () => {
@@ -23,5 +23,23 @@ describe("ice monsters", () => {
     expect(headingFrom(0, 1, 2)).toBeCloseTo(0);
     expect(headingFrom(1, 0, 2)).toBeCloseTo(Math.PI / 2);
     expect(headingFrom(0, 0, 2)).toBe(2);
+  });
+});
+
+describe("pacing monsters turn round on the spot (owner: at most ~5 frames, not running backwards meanwhile)", () => {
+  it("a half turn takes at most 5 frames at 60 fps, the short way round", () => {
+    let h = 0;
+    let frames = 0;
+    while (h !== Math.PI && frames < 20) { h = spinToward(h, Math.PI, 1 / 60); frames++; }
+    expect(frames).toBeLessThanOrEqual(5);
+    expect(spinToward(3, -3, 1 / 600)).toBeGreaterThan(3); // across the +-pi seam: the short way
+  });
+
+  it("takes the server's facing (patrols face back while paused at an end)", () => {
+    // facing +x in server coordinates -> heading pi/2 (atan2(x, z)); facing +y -> heading 0
+    const [a, b] = placeMonsters([{ k: "patrol", p: [[16, 48], [16, 80]], f: [0, Math.PI / 2] }]);
+    expect(a.face).toBeCloseTo(Math.PI / 2);
+    expect(b.face).toBeCloseTo(0);
+    expect(placeMonsters([{ k: "spin", p: [[1, 1]] }])[0].face).toBeUndefined();
   });
 });

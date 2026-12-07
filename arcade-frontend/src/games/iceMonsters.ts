@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { rideScale } from "../art/iceRipples";
 import { createAnimal, type Animal } from "procedural-animals";
 import { POLAR_BEAR } from "../build/polarCoat";
-import { BEAST_SCALE, beastFor, headingFrom, type Placed } from "./iceMonstersLogic";
+import { BEAST_SCALE, SPIN_FROM, beastFor, headingFrom, spinToward, type Placed } from "./iceMonstersLogic";
 
 type One = { kind: string; obj: THREE.Object3D | null; animal: Animal | null; last: THREE.Vector3; heading: number; seen: boolean; base?: number };
 
@@ -41,8 +41,13 @@ export class IceMonsters {
       o.seen = true;
       const at = new THREE.Vector3(m.x, 0, m.z);
       const v = at.clone().sub(o.last).divideScalar(Math.max(dt, 1e-3));
-      o.heading = headingFrom(at.x - o.last.x, at.z - o.last.z, o.heading);
+      const want = w.face ?? headingFrom(at.x - o.last.x, at.z - o.last.z, o.heading);
+      // turning round (a patrol at the end of its path, paused there by the server): spin on the spot in a few frames
+      // instead of letting the animal steer round at its own pace while it already runs back (owner: "awful")
+      const spinning = Math.abs(Math.atan2(Math.sin(want - o.heading), Math.cos(want - o.heading))) > SPIN_FROM;
+      o.heading = spinning ? spinToward(o.heading, want, dt) : want;
       o.last.copy(at);
+      if (spinning && o.animal) (o.animal as unknown as { motion: { reset(p: THREE.Vector3, h: number): void } }).motion.reset(at, o.heading);
       const lift = w.lift ?? 0; // riding a ripple: up with the wave (and a touch bigger from straight above)
       if (o.animal) {
         o.animal.follow(at, v, { heading: o.heading });

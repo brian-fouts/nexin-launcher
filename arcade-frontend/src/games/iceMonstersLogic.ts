@@ -24,14 +24,18 @@ export function beastFor(kind: string, polar = false): Beast | "snowball" | null
 }
 
 /** `lift`: metres the ice under it is raised by ripples (it rides the wave). */
-export type Placed = { id: string; kind: string; x: number; z: number; polar: boolean; lift?: number };
+export type Placed = { id: string; kind: string; x: number; z: number; polar: boolean; lift?: number;
+  /** Which way it faces (heading, 0 = +z), when the server says (patrols: already facing back while paused at an end). */
+  face?: number };
 
 /** One entry per monster in a snapshot's enemy list ({k, p: [[x, y]...]}), ids stable by order, in metres. */
-export function placeMonsters(en: { k: string; p: [number, number][] }[], polar = false): Placed[] {
+export function placeMonsters(en: { k: string; p: [number, number][]; f?: number[] }[], polar = false): Placed[] {
   const out: Placed[] = [];
   en.forEach((e, i) => e.p.forEach(([x, y], j) => {
     const [mx, mz] = toMetres(x, y);
-    out.push({ id: `${i}.${j}`, kind: e.k, x: mx, z: mz, polar });
+    const f = e.f?.[j];
+    // the server's facing is an angle in its x/y plane; metres keep x and put y on z, and a heading is atan2(x, z)
+    out.push({ id: `${i}.${j}`, kind: e.k, x: mx, z: mz, polar, ...(f === undefined ? {} : { face: Math.atan2(Math.cos(f), Math.sin(f)) }) });
   }));
   return out;
 }
@@ -43,3 +47,15 @@ export function headingFrom(dx: number, dz: number, prev: number): number {
 
 /** Monsters are drawn bigger than life so they read from straight above (a tile is 2 m; a wolf ~1.3 m long). */
 export const BEAST_SCALE = 1.8;
+
+/** Owner: a pacing wolf turns around in at most ~5 frames. Turning speed: half a turn in 5 frames at 60 fps. */
+export const SPIN_RATE = Math.PI / (5 / 60);
+/** Past this (radians) from where it should face, a monster spins on the spot instead of steering round. */
+export const SPIN_FROM = 0.35;
+
+/** The heading `dt` seconds into a spin from `h` toward `want` (the short way round), at SPIN_RATE. */
+export function spinToward(h: number, want: number, dt: number): number {
+  const d = Math.atan2(Math.sin(want - h), Math.cos(want - h));
+  const step = SPIN_RATE * dt;
+  return Math.abs(d) <= step + 1e-9 ? want : h + Math.sign(d) * step;
+}

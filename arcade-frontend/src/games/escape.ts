@@ -22,7 +22,7 @@ const THEMES: Record<string, Theme> = {
 };
 
 export default function escape(c: GameCtx): GameClient {
-  const snaps = new Snapshots<any>(90);
+  const snaps = new Snapshots<any>(50); // views come 30 times a second: draw just behind the newest (owner: answer at once)
   let f: Fit | null = null;
   const fx: Fx[] = [];
   let tiles: HTMLCanvasElement | null = null;
@@ -50,9 +50,13 @@ export default function escape(c: GameCtx): GameClient {
     import("./iceBoard").then(({ IceBoard }) => { if (!destroyed) board = new IceBoard(); }).catch(() => { /* flat tiles stay */ });
   };
 
-  const sendTarget = () => {
+  let lastT = "", lastTAt = 0;
+  const sendTarget = () => { // every frame while the mouse is held: only changes, plus a resend 20 times a second
     if (!f) return;
     const p = toWorld(f, mouse.x, mouse.y);
+    const k = `${Math.round(p.x)},${Math.round(p.y)}`, now = performance.now();
+    if (k === lastT && now - lastTAt < 50) return;
+    lastT = k; lastTAt = now;
     c.send({ tx: Math.round(p.x), ty: Math.round(p.y) });
   };
   const sendKeys = (force = false) => {
@@ -72,7 +76,7 @@ export default function escape(c: GameCtx): GameClient {
   const cku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
   const ku = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); sendKeys(); };
   const pos = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
-  const md = (e: PointerEvent) => { pos(e); mouseDown = true; sendTarget(); fx.push({ kind: "ring", ...toWorld(f!, mouse.x, mouse.y), r: 14, t0: performance.now(), life: 300, color: "#fff" }); };
+  const md = (e: PointerEvent) => { pos(e); mouseDown = true; lastT = ""; sendTarget(); fx.push({ kind: "ring", ...toWorld(f!, mouse.x, mouse.y), r: 14, t0: performance.now(), life: 300, color: "#fff" }); };
   const mm = (e: PointerEvent) => pos(e);
   const mu = () => { mouseDown = false; };
   const cm = (e: Event) => e.preventDefault();
@@ -84,7 +88,11 @@ export default function escape(c: GameCtx): GameClient {
     window.addEventListener("blur", blur);
     c.canvas.addEventListener("pointerdown", md);
     window.addEventListener("pointerup", mu);
-    timer = window.setInterval(() => { if (mouseDown) sendTarget(); if (keys.size) sendKeys(true); }, 60);
+    // owner: input checked every frame (at least 20 times a second): key changes go at once (kd/ku), a held mouse
+    // follows the pointer every frame, and held input is re-sent 20 times a second
+    timer = window.setInterval(() => { if (keys.size) sendKeys(true); }, 50);
+    const everyFrame = () => { if (destroyed) return; if (mouseDown) sendTarget(); requestAnimationFrame(everyFrame); };
+    requestAnimationFrame(everyFrame);
   }
   if (c.role !== "player") { window.addEventListener("keydown", ckd); window.addEventListener("keyup", cku); }
   c.canvas.addEventListener("pointermove", mm);

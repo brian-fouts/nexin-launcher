@@ -675,3 +675,56 @@ def test_generated_levels_have_the_new_monsters():
     assert {"pack", "guard", "charge", "patrol"} <= kinds
     names = {e["what"] for L in ICE for e in L["enemies"]}
     assert {"a goblin", "a troll", "a centaur"} <= names
+
+
+def test_ice_steering_turns_a_full_circle_inside_a_three_tile_lane():
+    """Owner: "i should be able to do an entire circle within the lanes" (the corridors are 3 tiles wide)."""
+    from arcade.games import ice
+    open_ice = {"name": "Rink", "enemies": [], "map": ["#" * 24] + ["#_S" + "." * 20 + "#"] + ["#" + "." * 22 + "#"] * 14 + ["#" * 23 + "E"]}
+    g = _small_ice(_escape(ice), open_ice)
+    a = g.players["a"]
+    a.x, a.y, a.a, a.ready = 12 * escape.T, 8 * escape.T, 0.0, 0
+    g.step(1 / 30)
+    a.on_ice = True
+    a.tx = a.ty = None  # keep steering ahead of the heading (as if the keys swept round)
+    xs, ys, turned, last = [], [], 0.0, a.a
+    while turned < 2 * math.pi and len(xs) < 90:
+        g.players["a"].kx, g.players["a"].ky = math.cos(a.a + 1.5), math.sin(a.a + 1.5)
+        g.step(1 / 30)
+        xs.append(a.x); ys.append(a.y)
+        turned += a.a - last
+        last = a.a
+    assert a.alive
+    width = max(max(xs) - min(xs), max(ys) - min(ys))
+    assert width <= 3 * escape.T - 2 * escape.R, width  # the whole circle fits the lane, body and all
+    assert len(xs) / 30 < 1.0  # and a full circle takes well under a second
+
+
+def test_ice_turning_a_half_circle_takes_a_third_of_a_second():
+    assert math.pi / escape.TURN < 0.4
+
+
+def test_patrols_stop_at_each_end_facing_back_before_walking_back():
+    """Owner: a pacing wolf turns around in ~5 frames and doesn't run the other way until it has."""
+    pts = [[0, 0], [4, 0]]
+    total, pause = 4 * escape.T, 20.0
+    along = escape.EscapeGame._along
+    x0, _, f0 = along(pts, total - 10, pause)
+    assert f0 == pytest.approx(0.0)  # walking +x
+    xa, _, fa = along(pts, total + 1, pause)
+    xb, _, fb = along(pts, total + pause - 1, pause)
+    assert xa == xb == pytest.approx((4 + .5) * escape.T)  # standing at the end through the pause
+    assert abs(abs(fa) - math.pi) < 1e-9 and abs(abs(fb) - math.pi) < 1e-9  # already facing back
+    xc, _, fc = along(pts, total + pause + 10, pause)
+    assert xc < xb and abs(abs(fc) - math.pi) < 1e-9  # then walks back
+    xd, _, fd = along(pts, 2 * total + pause + 1, pause)
+    assert xd == pytest.approx(.5 * escape.T) and fd == pytest.approx(0.0)  # at the start: paused, facing out again
+
+
+def test_patrol_views_carry_each_monsters_facing():
+    from arcade.games import ice
+    g = _escape(ice)
+    g.step(1 / 30)
+    v = g.view("a")
+    walkers = [e for e in v["en"] if e["k"] in ("patrol", "pack")]
+    assert walkers and all(len(e["f"]) == len(e["p"]) for e in walkers)

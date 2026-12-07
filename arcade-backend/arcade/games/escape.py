@@ -17,7 +17,14 @@ from .base import BaseGame, dist, num, r1
 
 T = 32  # tile size in world units
 R = 9  # player radius
-ICE_SPEED, FAST, WALK, TURN = 210.0, 1.65, 150.0, 5.5
+ICE_SPEED, FAST, WALK = 210.0, 1.65, 150.0
+# owner: "i should be able to do an entire circle within the lanes": on ice you steer along a circle this wide (world
+# units, whatever your speed): 1.5 tiles, so a full circle fits a 3-tile corridor with room to spare (was ~2.4 tiles)
+TURN_DIAMETER = 1.5 * T
+TURN = 2 * ICE_SPEED / TURN_DIAMETER  # rad/s at plain ice speed
+# owner: a wolf pacing back and forth turns around in at most ~5 frames and doesn't run the other way until it has: a
+# patrolling monster stands still this long at each end of its path while it turns (the client spins it meanwhile)
+TURN_PAUSE = 0.25
 ENEMY_R = 11
 READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key can't chain-kill you
 DEADLY = set("#")
@@ -76,7 +83,7 @@ class EscapeGame(BaseGame):
     PRESET: Preset = None
     MAX_BOTS = 0
     TICK = 30
-    SEND_EVERY = 2
+    SEND_EVERY = 1  # owner: controls must answer at once: a view every step (30 Hz), not every other
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
@@ -280,13 +287,13 @@ class EscapeGame(BaseGame):
             p.on_ice = True
             can_steer = ((not self.PRESET.boots or p.boots) and (tile not in self.PRESET.skates or p.skates)
                          and tile not in UNSTEERABLE)
+            sp = ICE_SPEED * (FAST if tile == "f" else 1.0) * (BOOST_SPEED if p.boosted > 0 else 1.0)
             if want is not None and can_steer:
                 if tile == "m":
                     want = p.a - (((want - p.a + math.pi) % (2 * math.pi)) - math.pi)  # mirrored turn
                 diff = ((want - p.a + math.pi) % (2 * math.pi)) - math.pi
-                turn = TURN * dt
+                turn = 2 * sp / TURN_DIAMETER * dt
                 p.a += max(-turn, min(turn, diff))
-            sp = ICE_SPEED * (FAST if tile == "f" else 1.0) * (BOOST_SPEED if p.boosted > 0 else 1.0)
             p.x += math.cos(p.a) * sp * dt
             p.y += math.sin(p.a) * sp * dt
             if p.tx is not None and dist(p.x, p.y, p.tx, p.ty) < 12:
@@ -305,31 +312,43 @@ class EscapeGame(BaseGame):
             p.y += math.sin(p.a) * stepd
 
     @staticmethod
-    def _along(pts, u):
-        """Where you are `u` units along a ping-pong walk of the path `pts` (tiles), as world units."""
+    def _along(pts, u, pause=0.0):
+        """Where you are `u` units along a ping-pong walk of the path `pts` (tiles), as world units, and which way you
+        face (radians, world x/y). At each end you stand still for `pause` units of the walk, already facing back."""
         segs = [(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
         lens = [math.hypot(b[0] - a[0], b[1] - a[1]) * T for a, b in segs]
         total = sum(lens) or 1
-        s = u % (2 * total)
-        s = s if s <= total else 2 * total - s
+        s = u % (2 * (total + pause))
+        if s <= total:
+            back = False
+        elif s <= total + pause:
+            s, back = total, True  # at the far end: turned around, not moving yet
+        elif s <= 2 * total + pause:
+            s, back = 2 * total + pause - s, True
+        else:
+            s, back = 0.0, False  # back at the start: turned around again
         for (a, b), ln in zip(segs, lens):
-            if s <= ln:
-                f = s / ln if ln else 0
-                return (a[0] + (b[0] - a[0]) * f + .5) * T, (a[1] + (b[1] - a[1]) * f + .5) * T
+            if s <= ln or (a, b) == segs[-1]:
+                f = min(1.0, s / ln) if ln else 0
+                face = math.atan2(b[1] - a[1], b[0] - a[0]) + (math.pi if back else 0)
+                return (a[0] + (b[0] - a[0]) * f + .5) * T, (a[1] + (b[1] - a[1]) * f + .5) * T, face
             s -= ln
         b = pts[-1]
-        return (b[0] + .5) * T, (b[1] + .5) * T
+        return (b[0] + .5) * T, (b[1] + .5) * T, 0.0
 
     def _enemy_pos(self, e):
         sp = e.get("speed", 1.0) * self.enemy_mult
         if e["type"] in ("patrol", "pack"):
             pts = e["path"]
             total = sum(math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) * T for i in range(len(pts) - 1)) or 1
-            u = self.t * 70 * sp + e["ph"] * total * 2
-            e["x"], e["y"] = self._along(pts, u)
+            pause = 70 * sp * TURN_PAUSE
+            u = self.t * 70 * sp + e["ph"] * (total + pause) * 2
+            e["x"], e["y"], _ = self._along(pts, u, pause)
             # goblins (pack): a few of them in single file behind the leader, `gap` tiles apart
             n = e.get("n", 3) if e["type"] == "pack" else 1
-            e["pts"] = [self._along(pts, u - k * e.get("gap", 0.9) * T) for k in range(n)]
+            at = [self._along(pts, u - k * e.get("gap", 0.9) * T, pause) for k in range(n)]
+            e["pts"] = [(x, y) for x, y, _ in at]
+            e["face"] = [f for _, _, f in at]
         elif e["type"] == "guard":
             # a troll guards its spot and lunges at whoever comes within `reach` tiles, then lumbers back
             hx, hy = (e["c"][0] + .5) * T, (e["c"][1] + .5) * T
@@ -691,7 +710,8 @@ class EscapeGame(BaseGame):
                     "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
-                    "c": [r1(e.get("x", 0)), r1(e.get("y", 0))]} for e in self.enemies],
+                    "c": [r1(e.get("x", 0)), r1(e.get("y", 0))], **({"f": [round(f, 2) for f in e["face"]]} if "face" in e else {})}
+                   for e in self.enemies],
             "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
             "me": me and {"id": me.pid, "alive": me.alive, "tm": me.team},
             "mode": self.mode, "out": sorted(self.out), "wins": {str(k): v for k, v in self.wins.items()},
