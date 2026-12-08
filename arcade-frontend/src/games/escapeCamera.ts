@@ -1,15 +1,15 @@
-// The escape games' camera (owner: big maps scroll left, right, up and down; two modes: follow the player, or free
-// with the arrow keys). Pure (tested); escape.ts uses it.
+// The escape games' camera (owner: big maps scroll left, right, up and down; two modes: follow the player, or manual
+// with the arrow keys; the mode itself lives in the shared HUD, hud.ts). Pure (tested); escape.ts and bling.ts use it.
 import type { Fit } from "../util";
 
 /** Tiles across the screen when the map is bigger than the screen (a tile is never drawn smaller than MIN_TILE px). */
 export const VIEW_TILES = 32;
 export const MIN_TILE = 30;
-/** Free camera speed (world units a second) and how fast follow catches up (per second). */
+/** Manual camera speed (world units a second) and how fast follow catches up (per second). */
 export const PAN_SPEED = 900;
 export const FOLLOW_RATE = 6;
 
-export type CameraMode = "follow" | "free";
+export type { CameraMode } from "./hudLogic";
 
 /**
  * The drawing scale for a `vw` x `vh` px view of a `W` x `H` map (units) with `T`-unit tiles: the whole map when it
@@ -39,7 +39,7 @@ export function follow(c: number, target: number, dt: number): number {
   return target + (c - target) * Math.exp(-FOLLOW_RATE * dt);
 }
 
-/** Free: arrow keys pan the camera. */
+/** Manual: arrow keys pan the camera. */
 export function pan(keys: Set<string>, dt: number): [number, number] {
   const d = PAN_SPEED * dt;
   return [((keys.has("arrowright") ? 1 : 0) - (keys.has("arrowleft") ? 1 : 0)) * d,
@@ -53,5 +53,5 @@ export function visibleRect(f: Fit, vw: number, vh: number, top: number, W: numb
   return [x0, y0, Math.max(x0 + 1, x1), Math.max(y0 + 1, y1)];
 }
 
-/** Steering keys only (WASD): the arrow keys belong to the free camera. */
+/** Steering keys only (WASD): the arrow keys belong to the manual camera. */
 export const steerKeys = (keys: Set<string>) => new Set([...keys].filter((k) => !k.startsWith("arrow")));

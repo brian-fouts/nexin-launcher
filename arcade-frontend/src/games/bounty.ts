@@ -6,6 +6,7 @@ import { slashSegments } from "./bountyStab";
 import type { ModelLayer } from "./modelLayer";
 import { BOUNTY_ROSTER, bountyCast } from "./modelLayerLogic";
 import { arenaInput } from "./input";
+import { Hud } from "./hud";
 import { drawQueue } from "./queuePath";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -14,6 +15,8 @@ export default function bounty(c: GameCtx): GameClient {
   let f: Fit | null = null;
   const fx: Fx[] = [];
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "dash", q: "cloak", e: "decoy" }, "fire") : null;
+  // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (S: clears your move orders)
+  const shell = new Hud(c, { game: "bounty-hunters", onStop: () => input?.act("stop") });
   // the hunters are Menagerie monsters (owner: "the assasins game needs to use the monsters, just like every other game")
   let cast: ModelLayer | null = null, destroyed = false, lastT = 0;
   import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) cast = new ModelLayer(BOUNTY_ROSTER, 3000, 2); }).catch(() => { /* 2D stays */ });
@@ -48,6 +51,7 @@ export default function bounty(c: GameCtx): GameClient {
       }
     },
     frame(now) {
+      shell.fit();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       const pair = snaps.pair(now);
@@ -128,7 +132,7 @@ export default function bounty(c: GameCtx): GameClient {
       g2.restore();
       hud(g2, g, w, h);
     },
-    destroy() { destroyed = true; input?.destroy(); cast?.dispose(); },
+    destroy() { destroyed = true; input?.destroy(); cast?.dispose(); shell.destroy(); },
   };
 
   function hud(g2: CanvasRenderingContext2D, g: any, w: number, h: number) {
@@ -138,6 +142,11 @@ export default function bounty(c: GameCtx): GameClient {
         r.id === g.me?.id ? "#fff" : color(r.c), "right");
     });
     const me = g.me;
+    const row = g.board.find((r: any) => r.id === me?.id);
+    shell.resources(row ? [{ key: "score", icon: "🏆", value: `${row.s}/${g.limit}`, title: "your score / to win" }, { key: "kills", icon: "🗡", value: `${row.k}/${row.d}`, title: "kills / deaths" },
+      { key: "streak", icon: "🔥", value: row.st }] : []);
+    shell.select(row ? { title: `${row.b ? "👑 " : ""}${row.n}${me.alive ? "" : " (down)"}`, rows: [["Score", String(row.s)], ["Kills / deaths", `${row.k}/${row.d}`], ["Streak", String(row.st)]],
+      hint: "right-click: walk · shift queues · S stops" } : { title: "Watching" });
     if (!me) { label(g2, "Watching", 14, h - 16, 14, "#9aa0b8", "left"); return; }
     if (!me.alive) label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, h / 2, 26, "#ffd166");
     const items: [string, string, number][] = [["Click", "Dagger", me.cd.fire], ["Space", "Dash", me.cd.dash], ["Q", "Cloak", me.cd.cloak], ["E", "Decoy", me.cd.decoy]];

@@ -1,7 +1,8 @@
 // Bling My Grunt (owner's spec, 2026-12-07; arcade-backend bling.py): a 3 x 3 grid of walled base plots (the middle one
 // is the Bouncer's), fog of war, eight upgrade tracks of 20 levels shown on every grunt you own, barricades and towers.
 // Grunts are the Menagerie's Warrok, dressed by your levels (blingGrunts.ts); the Bouncer is a giant troll.
-import { CommandBar } from "./commandBar";
+import { Hud } from "./hud";
+import { follow } from "./escapeCamera";
 import { play } from "../audio";
 import { color, COLORS, Snapshots, toWorld, type Fit } from "../util";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
@@ -24,7 +25,8 @@ export default function bling(c: GameCtx): GameClient {
   let stat: any = null;
   const fx: Fx[] = [];
   let destroyed = false;
-  // the camera: starts on your base; WASD/arrows pan, wheel zooms, Space goes home; the minimap jumps
+  // the camera: starts on your base; Manual: arrows pan, wheel zooms, Space goes home, the minimap jumps; Follow (C or
+  // the HUD toggle): eases after the selected grunts (all yours when none is picked). WASD no longer pans: S is Stop
   const cam = { x: 0, y: 0, zoom: 1, set: false };
   const keys = new Set<string>();
   let placing: string | null = null, rot = false;
@@ -45,13 +47,20 @@ export default function bling(c: GameCtx): GameClient {
   // upgrades, buildings and the rally point as tiles on the command bar along the bottom (owner: "no game menu should
   // require scrolling ... pimp my peon also has a scrolling menu ... the bottom of the hud has a place for upgrade and
   // status")
-  const cmd = c.role === "player" ? new CommandBar(c.canvas, c.hud) : null;
+  const hud = new Hud(c, { game: "bling-my-grunt", camera: "manual", onStop: () => stop() });
+  const cmd = c.role === "player" ? hud.bar : null;
+  const manual = () => hud.setCamera("manual"); // panning by hand leaves Follow
+  const stop = () => { // owner: "the S key should clear the command queue and make the selected units stop moving"
+    const g = snaps.latest();
+    const ids = [...selected].filter((id) => g?.units.some((u: any) => u[0] === id));
+    if (ids.length) c.send({ act: "stop", ids });
+  };
   let built = false;
 
   function buildPanel() {
     if (!stat || built || !cmd) return;
     built = true;
-    cmd.setTiles([
+    hud.setTiles([
       ...TRACKS.map((k, i) => ({ key: k, hot: String(i + 1), label: stat.tracks[k].label, icon: ICON[k], desc: stat.tracks[k].does,
         onClick: () => c.send({ act: "buy", slot: k }) })),
       ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ key: kind, hot: key.toUpperCase(), label: stat.buildings[kind].label,
@@ -63,7 +72,15 @@ export default function bling(c: GameCtx): GameClient {
   }
   function refresh(g: any) {
     if (!stat || !g.me || !cmd) return;
-    cmd.status.innerHTML = `<b style="color:#ffd166">💰 ${g.me.gold}</b> &nbsp;+${g.me.income}/s<br>grunts ${g.me.have}/${g.me.count}`;
+    hud.resources([{ key: "coins", icon: "💰", value: g.me.gold, rate: `+${g.me.income}/s` }, { key: "grunts", icon: "👥", value: `${g.me.have}/${g.me.count}`, title: "grunts alive / grunts you field" }]);
+    const sel = (g.units ?? []).filter((u: any) => selected.has(u[0]));
+    hud.select(sel.length ? { title: `${sel.length} grunt${sel.length > 1 ? "s" : ""} selected`, rows: [
+      ["Health", `${Math.round(100 * sel.reduce((t: number, u: any) => t + u[4], 0) / sel.length)}%`],
+      ["Fighting", String(sel.filter((u: any) => u[5]).length)], ["Own orders", String(sel.filter((u: any) => u[6]).length)]],
+      hint: "right-click: move · S: stop · G: back to rally" }
+      : { title: "Your Garage", rows: [["Grunts", `${g.me.have}/${g.me.count}`], ["Income", `+${g.me.income}/s`]], hint: "drag or click to select grunts (F: all)" });
+    hud.afford(g.me.gold, [...TRACKS.map((k, i) => ({ label: stat.tracks[k].label, cost: g.me.costs[k], how: `press ${i + 1} or click its tile below` })),
+      ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ label: stat.buildings[kind].label, cost: stat.buildings[kind].cost, how: `press ${key.toUpperCase()}, then click inside your base` }))]);
     for (const k of TRACKS) {
       const lv = g.me.lv[k], cost = g.me.costs[k], max = lv >= stat.max;
       cmd.update(k, { cost: max ? "MAX" : `${cost}g`, disabled: max || g.me.gold < cost || g.me.out,
@@ -83,7 +100,7 @@ export default function bling(c: GameCtx): GameClient {
 
   const kd = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
-    if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) { keys.add(k); e.preventDefault(); return; }
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) { keys.add(k); e.preventDefault(); manual(); return; }
     if (c.role !== "player") return;
     const n = parseInt(e.key, 10);
     if (n >= 1 && n <= TRACKS.length) c.send({ act: "buy", slot: TRACKS[n - 1] });
@@ -93,7 +110,7 @@ export default function bling(c: GameCtx): GameClient {
     else if (k === "escape") { placing = null; selected.clear(); }
     else if (k === "f") { const g = snaps.latest(); selected.clear(); for (const u of g?.units ?? []) if (u[1] === g.me?.id) selected.add(u[0]); }
     else if (k === "g" && selected.size) { c.send({ act: "release", ids: [...selected] }); }
-    else if (k === " ") { const g = snaps.latest(); const me = g?.bases.find((b: any) => b.id === g.me?.id); if (me) { cam.x = me.x; cam.y = me.y; } e.preventDefault(); }
+    else if (k === " ") { const g = snaps.latest(); const me = g?.bases.find((b: any) => b.id === g.me?.id); if (me) { manual(); cam.x = me.x; cam.y = me.y; } e.preventDefault(); }
   };
   const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
   const mm = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
@@ -109,7 +126,7 @@ export default function bling(c: GameCtx): GameClient {
         const id = card.ids[i]; selected.clear(); selected.add(id); return;
       }
     }
-    if (mouse.x >= mmap.x && mouse.y >= mmap.y) { cam.x = (mouse.x - mmap.x) / mmap.s * stat.size; cam.y = (mouse.y - mmap.y) / mmap.s * stat.size; return; }
+    if (mouse.x >= mmap.x && mouse.y >= mmap.y) { manual(); cam.x = (mouse.x - mmap.x) / mmap.s * stat.size; cam.y = (mouse.y - mmap.y) / mmap.s * stat.size; return; }
     if (c.role !== "player") return;
     const p = toWorld(f, mouse.x, mouse.y);
     if (placing === "rally") { c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) }); placing = null; fx.push({ kind: "ring", x: p.x, y: p.y, r: 34, t0: performance.now(), life: 600, color: "#ffd166" }); return; }
@@ -259,7 +276,7 @@ export default function bling(c: GameCtx): GameClient {
       }
     },
     frame(now) {
-      cmd?.fit();
+      hud.fit();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#101418"; g2.fillRect(0, 0, w, h);
@@ -271,10 +288,18 @@ export default function bling(c: GameCtx): GameClient {
       lastT = now;
       // camera
       let mx = 0, my = 0;
-      if (keys.has("a") || keys.has("arrowleft")) mx -= 1;
-      if (keys.has("d") || keys.has("arrowright")) mx += 1;
-      if (keys.has("w") || keys.has("arrowup")) my -= 1;
-      if (keys.has("s") || keys.has("arrowdown")) my += 1;
+      if (keys.has("arrowleft")) mx -= 1;
+      if (keys.has("arrowright")) mx += 1;
+      if (keys.has("arrowup")) my -= 1;
+      if (keys.has("arrowdown")) my += 1;
+      if (hud.cameraMode === "follow") { // after the selected grunts, else all of mine, else my Garage
+        const mine = g.units.filter((u: any) => u[1] === g.me?.id), picked = mine.filter((u: any) => selected.has(u[0]));
+        const set = picked.length ? picked : mine;
+        const home = g.bases.find((bs: any) => bs.id === g.me?.id);
+        const tx = set.length ? set.reduce((t: number, u: any) => t + u[2], 0) / set.length : home?.x ?? cam.x;
+        const ty = set.length ? set.reduce((t: number, u: any) => t + u[3], 0) / set.length : home?.y ?? cam.y;
+        cam.x = follow(cam.x, tx, dt); cam.y = follow(cam.y, ty, dt);
+      }
       const s = Math.min(w, h) / 1100 * cam.zoom;
       cam.x = Math.min(stat.size, Math.max(0, cam.x + mx * PAN * dt / cam.zoom));
       cam.y = Math.min(stat.size, Math.max(0, cam.y + my * PAN * dt / cam.zoom));
@@ -408,7 +433,7 @@ export default function bling(c: GameCtx): GameClient {
       g2.strokeRect(mmap.x + view[0] * k, mmap.y + view[1] * k, (view[2] - view[0]) * k, (view[3] - view[1]) * k);
       // top line
       const mins = Math.max(0, Math.floor((g.tl - g.t) / 60)), secs = Math.max(0, Math.floor(g.tl - g.t) % 60);
-      label(g2, `${mins}:${String(secs).padStart(2, "0")} · WASD pan · wheel zoom · Space home${placing === "rally" ? " · click where new grunts should rally" : placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
+      label(g2, `${mins}:${String(secs).padStart(2, "0")} · ${hud.cameraMode === "follow" ? "camera follows (C: manual)" : "arrows pan · C: follow"} · wheel zoom · Space home${placing === "rally" ? " · click where new grunts should rally" : placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them · S stop · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
       if (g.me?.out) label(g2, "Your Garage fell: watching", w / 2, h / 2, 28, "#ff8787");
     },
     destroy() {
@@ -416,7 +441,7 @@ export default function bling(c: GameCtx): GameClient {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       c.canvas.removeEventListener("pointerup", mu);
-      grunts?.dispose(); bouncer?.dispose(); cmd?.destroy();
+      grunts?.dispose(); bouncer?.dispose(); hud.destroy();
     },
   };
 }

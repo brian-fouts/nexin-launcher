@@ -1,7 +1,7 @@
 // Keyboard + mouse for the arena games: held movement keys, aim at the mouse (world coords), one-shot actions.
 import { moveVector, toWorld, type Fit } from "../util";
 
-export interface ArenaInput { keys: Set<string>; mouse: { x: number; y: number }; destroy(): void }
+export interface ArenaInput { keys: Set<string>; mouse: { x: number; y: number }; act(a: string): void; destroy(): void }
 
 export function arenaInput(canvas: HTMLCanvasElement, getFit: () => Fit | null, send: (m: any) => void,
   keyActs: Record<string, string>, clickAct: string): ArenaInput {
@@ -49,6 +49,7 @@ export function arenaInput(canvas: HTMLCanvasElement, getFit: () => Fit | null, 
   const timer = setInterval(() => packet(), 50);
   return {
     keys, mouse,
+    act: (a: string) => packet(a), // a one-shot action with the current move + aim (e.g. the HUD's Stop)
     destroy() {
       clearInterval(timer);
       window.removeEventListener("keydown", kd);

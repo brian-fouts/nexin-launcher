@@ -10,7 +10,9 @@ import { raceLine, raceTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
-import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
+import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect } from "./escapeCamera";
+import { Hud } from "./hud";
+import { worldBiggerThanScreen } from "./hudLogic";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -45,8 +47,10 @@ export default function escape(c: GameCtx): GameClient {
   const mouse = { x: 0, y: 0 };
   let lastK = "0,0";
   const maps = new Map<number, string[]>(); // level version -> map rows
-  // the camera (owner: big maps scroll; follow the player, or free with the arrow keys; C switches)
-  let camMode: CameraMode = "follow";
+  // the camera (owner: big maps scroll; "if the game world is larger than 1 screen, then I should be able to choose my
+  // camera mode (follow or manual)"): the shared HUD's toggle or C; Manual pans with the arrow keys. S = stop.
+  const hud = new Hud(c, { game: "escape", camera: "follow", onStop: () => c.send({ stop: 1 }),
+    onCamera: (m) => c.toast(m === "follow" ? "Camera: Follow" : "Camera: Manual (arrow keys pan)") });
   let cam: [number, number] | null = null;
   let camLevel = -1;
   let lastFrame = performance.now();
@@ -80,11 +84,10 @@ export default function escape(c: GameCtx): GameClient {
     const k = e.key.toLowerCase();
     if (k === " ") { e.preventDefault(); if (!e.repeat) c.send({ boost: 1 }); return; } // speed boost (ice only)
     if (k.startsWith("arrow")) e.preventDefault();
-    if (k === "c" && !e.repeat) { camMode = camMode === "follow" ? "free" : "follow"; c.toast(`Camera: ${camMode}${camMode === "free" ? " (arrow keys)" : ""}`); return; }
     keys.add(k); sendKeys();
   };
   // watchers move the camera too
-  const ckd = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k.startsWith("arrow")) { e.preventDefault(); keys.add(k); } if (k === "c" && !e.repeat) camMode = camMode === "follow" ? "free" : "follow"; };
+  const ckd = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k.startsWith("arrow")) { e.preventDefault(); keys.add(k); } };
   const cku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
   const ku = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); sendKeys(); };
   const pos = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
@@ -296,7 +299,9 @@ export default function escape(c: GameCtx): GameClient {
       const lead = (mine?.al ? mine : null) ?? g.pl.find((p: any) => p.al && (!g.me || p.tm === g.me.tm)) ?? g.pl.find((p: any) => p.al) ?? mine ?? g.pl[0];
       const target: [number, number] = lead ? [lead.x, lead.y] : [W / 2, H / 2];
       if (!cam || camLevel !== g.lvl.i) { cam = target; camLevel = g.lvl.i; }
-      if (camMode === "follow") cam = [follow(cam[0], target[0], dt), follow(cam[1], target[1], dt)];
+      hud.fit();
+      hud.cameraAvailable(worldBiggerThanScreen(W, H, s, w, vh));
+      if (hud.cameraMode === "follow") cam = [follow(cam[0], target[0], dt), follow(cam[1], target[1], dt)];
       else { const [dx, dy] = pan(keys, dt); cam = [cam[0] + dx / s, cam[1] + dy / s]; }
       cam = clampCenter(cam[0], cam[1], w, vh, W, H, s);
       f = cameraFit(cam[0], cam[1], w, vh, top, s);
@@ -518,9 +523,13 @@ export default function escape(c: GameCtx): GameClient {
       drawFx(g2, fx, now, f.s);
       g2.restore();
       // HUD
-      label(g2, `Level ${g.lvl.i + 1}/${g.n_levels}: ${g.lvl.name}`, 14, 26, 17, "#fff", "left");
-      label(g2, `❤ ${g.free ? "warm-up level: wipes are free" : "continues " + g.cont}   ★ ${g.score}   ⏱ ${g.lt.toFixed(0)}s`, w - 14, 26, 15, "#ffd43b", "right");
+      hud.resources([{ key: "level", icon: "🗺", value: `${g.lvl.i + 1}/${g.n_levels} ${g.lvl.name}` },
+        { key: "continues", icon: "❤", value: g.free ? "warm-up: wipes are free" : String(g.cont), title: "continues" },
+        { key: "score", icon: "★", value: g.score }, { key: "time", icon: "⏱", value: `${g.lt.toFixed(0)}s` }]);
       const me = pl.find((p: any) => p.id === g.me?.id) as any;
+      hud.select(me ? { title: `${me.n}${me.al ? "" : " (down)"}`, rows: [["Falls", String(me.d)], ["Saves", String(me.sv)],
+        ...(g.rules.boots ? [["Boots", me.bt ? "on" : "none"] as [string, string]] : [])],
+        hint: me.q?.length ? `${me.q.length} move${me.q.length > 1 ? "s" : ""} queued · S stops` : "click to walk · shift+click queues" } : { title: "Watching" });
       if (me) {
         let tip = "";
         if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
@@ -539,7 +548,6 @@ export default function escape(c: GameCtx): GameClient {
         else if (!me.al && g.rules.milestones) tip = (g.out ?? []).includes(me.tm) ? "Your whole team is down: out of this level" : "You're down: a teammate can touch your ✖ to bring you back at your milestone";
         else if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
         if (tip) label(g2, tip, w / 2, h - 14, 15, me.al || me.bn ? "#ced4da" : "#ff8787");
-        if (s < Math.min(w / W, vh / H) * 0.999 || W * s > w || H * s > vh) label(g2, `C: camera ${camMode}${camMode === "free" ? " · arrows pan" : ""}`, w - 14, h - 14, 11, "#9aa0b8", "right");
       } else label(g2, "Watching", w / 2, h - 14, 14, "#9aa0b8");
       if (g.mode && g.mode !== "co-op") label(g2, raceLine(g, TEAM_LABELS), 14, 46, 12, "#e9ecef", "left"); // race standings
       g.pl.slice().sort((x: any, y: any) => y.s - x.s || x.d - y.d).forEach((p: any, i: number) => {
@@ -548,6 +556,7 @@ export default function escape(c: GameCtx): GameClient {
     },
     destroy() {
       destroyed = true;
+      hud.destroy();
       board?.dispose();
       cast?.dispose();
       clearInterval(timer);

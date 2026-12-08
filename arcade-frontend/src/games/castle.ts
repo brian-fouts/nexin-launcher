@@ -1,4 +1,4 @@
-import { CommandBar } from "./commandBar";
+import { Hud } from "./hud";
 import { play } from "../audio";
 import { placeAt } from "./castlePlace";
 import { blendRows, color, fit, fmtTime, Snapshots, toWorld, type Fit } from "../util";
@@ -84,7 +84,8 @@ export default function castle(c: GameCtx): GameClient {
   // every building, and the Rescue Strike, as a tile on the command bar along the bottom (owner: "the towers on castle
   // fight shouldn't be a scrollable list. it should be a pallette with every single option visible at all times")
   const HOT = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"];
-  const cmd = c.role === "player" ? new CommandBar(c.canvas, c.hud) : null;
+  const hud = new Hud(c, { game: "castle-squabble" }); // the shared HUD (hud.ts): coins on top, the selection below
+  const cmd = c.role === "player" ? hud.bar : null;
   let built = false;
 
   function buildPanel() {
@@ -109,8 +110,13 @@ export default function castle(c: GameCtx): GameClient {
       if (img) cmd.picture(k, img);
     }
     cmd.update("strike", { cost: g?.me?.strike ? "" : "used", disabled: !g?.me?.strike, on: striking });
-    if (g?.me) cmd.status.innerHTML = `<b style="color:#ffd166">💰 ${g.me.gold}</b> &nbsp;+${g.me.inc} every 10s (next in ${Math.ceil(g.income_in)})<br>` +
-      `You: <b style="color:${TEAM[g.me.tm]}">${TEAM_NAME[g.me.tm]}</b> &nbsp;☄ ${g.me.strike ? "ready" : "used"}`;
+    if (!g?.me) return;
+    hud.resources([{ key: "coins", icon: "💰", value: g.me.gold, rate: `+${g.me.inc} / 10s`, title: `next income in ${Math.ceil(g.income_in)}s` }]);
+    const b = sel ? stat.buildings[sel] : null;
+    hud.select(b ? { title: b.label, rows: [["Cost", `${b.cost} gold`], ...(b.every ? [["Spawns every", `${b.every}s`] as [string, string]] : [])], hint: "click your build grid (Esc cancels)" }
+      : striking ? { title: "Rescue Strike", hint: "click near your castle" }
+      : { title: `${TEAM_NAME[g.me.tm]} castle`, rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
+    hud.afford(g.me.gold, ORDER.map((k, i) => ({ label: stat.buildings[k].label, cost: stat.buildings[k].cost, how: `press ${HOT[i]} or click its tile below, then your build grid` })));
   }
 
   const kd = (e: KeyboardEvent) => {
@@ -176,7 +182,7 @@ export default function castle(c: GameCtx): GameClient {
       }
     },
     frame(now) {
-      cmd?.fit();
+      hud.fit();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#11161b"; g2.fillRect(0, 0, w, h);
@@ -304,7 +310,7 @@ export default function castle(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointerdown", md);
       c.canvas.removeEventListener("pointermove", mm);
       c.canvas.removeEventListener("contextmenu", cm);
-      cmd?.destroy();
+      hud.destroy();
     },
   };
 }

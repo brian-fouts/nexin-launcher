@@ -1,0 +1,156 @@
+// The shared arcade HUD (owner 2026-12-08: "There should be a consistent HUD across all of the games"): a resource bar
+// along the top (coins first, room for more), the bottom panel (commandBar.ts: the selected unit(s)' details on the
+// left, every option as a tile), a Stop button + S hotkey where units take move orders, a Follow/Manual camera toggle +
+// C hotkey where the world is bigger than one screen, and a one-time tip the first time you can afford something.
+// The play area (the canvas) sits between the two bars. All of the HUD's look lives in hud.css.
+import "./hud.css";
+import { CommandBar, type Tile } from "./commandBar";
+import {
+  AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, selectionHtml, STOP_KEY,
+  type Buyable, type CameraMode, type Resource, type Selection,
+} from "./hudLogic";
+import type { GameCtx } from "./types";
+
+/** The top bar's height in px (hud.css's --hud-top-h must match). */
+export const TOP_H = 40;
+
+export interface HudOptions {
+  game: string; // the game's slug (the afford tip is remembered per game)
+  camera?: CameraMode; // the starting camera mode, for games whose world can be bigger than the screen
+  onCamera?: (m: CameraMode) => void;
+  onStop?: () => void; // games with move orders: S and the Stop tile
+}
+
+export class Hud {
+  readonly bar: CommandBar;
+  readonly top = document.createElement("div");
+  private res = document.createElement("div");
+  private camBtn: HTMLButtonElement | null = null;
+  private tipEl = document.createElement("div");
+  private tip: AffordTip;
+  private resKey = "";
+  private selKey = "";
+  private bottom = -1;
+  private tipTimer = 0;
+  cameraMode: CameraMode;
+
+  constructor(private readonly c: GameCtx, private readonly opts: HudOptions) {
+    this.top.className = "hud-top";
+    this.res.className = "hud-res";
+    this.top.append(this.res);
+    if (opts.camera) {
+      const b = document.createElement("button");
+      b.className = "hud-cam";
+      b.title = `Switch camera (${CAMERA_KEY.toUpperCase()})`;
+      b.onclick = () => this.toggleCamera();
+      this.camBtn = b;
+      this.top.append(b);
+    }
+    this.cameraMode = opts.camera ?? "follow";
+    this.paintCamera();
+    this.tipEl.className = "hud-tip";
+    this.tipEl.onclick = () => this.tipEl.classList.remove("show");
+    c.hud.append(this.top, this.tipEl);
+    this.bar = new CommandBar(c.canvas, c.hud);
+    this.bar.el.classList.add("hud-bottom");
+    if (opts.onStop) this.setTiles([]);
+    let store: Storage | null = null;
+    try { store = window.localStorage; } catch { /* no storage: once per page */ }
+    this.tip = new AffordTip(opts.game, store);
+    window.addEventListener("keydown", this.kd);
+    this.fit();
+  }
+
+  private kd = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === CAMERA_KEY && this.camBtn && this.camBtn.style.display !== "none") this.toggleCamera();
+    else if (k === STOP_KEY && this.opts.onStop && this.c.role === "player") this.opts.onStop();
+  };
+
+  /** The game's tiles, plus Stop (S) at the end for games with move orders. */
+  setTiles(tiles: Tile[]) {
+    const stop = this.opts.onStop && this.c.role === "player"
+      ? [{ key: "stop", hot: STOP_KEY.toUpperCase(), label: "Stop", icon: "✋", desc: "clears the move queue and stops (still fights back)", onClick: this.opts.onStop }]
+      : [];
+    this.bar.setTiles([...tiles, ...stop]);
+    this.fit();
+  }
+
+  /** Lays the play area out between the top bar and the bottom panel (call every frame; cheap). */
+  fit() {
+    const h = this.bar.fit();
+    if (h === this.bottom) return;
+    this.bottom = h;
+    this.c.canvas.style.top = `${TOP_H}px`;
+    this.c.canvas.style.height = `calc(100% - ${TOP_H + h}px)`;
+  }
+
+  /** The top bar's counters (only redrawn when they change). */
+  resources(list: Resource[]) {
+    const slots = resourceSlots(list);
+    const key = JSON.stringify(slots);
+    if (key === this.resKey) return;
+    this.resKey = key;
+    this.res.replaceChildren(...slots.map((r) => {
+      const d = document.createElement("div");
+      d.className = `hud-res-slot hud-res-${r.key}`;
+      if (r.title) d.title = r.title;
+      const ic = document.createElement("span"); ic.className = "ic"; ic.textContent = r.icon;
+      const v = document.createElement("b"); v.textContent = fmtAmount(r.value);
+      d.append(ic, v);
+      if (r.rate) { const s = document.createElement("small"); s.textContent = r.rate; d.append(s); }
+      return d;
+    }));
+  }
+
+  /** The bottom panel's selection details (or yours, where you are the one unit). */
+  select(s: Selection | null) {
+    const html = selectionHtml(s);
+    if (html === this.selKey) return;
+    this.selKey = html;
+    this.bar.status.innerHTML = html;
+  }
+
+  /** Shows or hides the camera toggle (only when the world is bigger than the screen). */
+  cameraAvailable(on: boolean) {
+    if (this.camBtn) this.camBtn.style.display = on ? "" : "none";
+  }
+
+  toggleCamera() {
+    this.cameraMode = nextCameraMode(this.cameraMode);
+    this.paintCamera();
+    this.opts.onCamera?.(this.cameraMode);
+  }
+
+  setCamera(m: CameraMode) {
+    if (m === this.cameraMode) return;
+    this.toggleCamera();
+  }
+
+  private paintCamera() {
+    if (!this.camBtn) return;
+    this.camBtn.textContent = `${cameraLabel(this.cameraMode)} (${CAMERA_KEY.toUpperCase()})`;
+    this.camBtn.classList.toggle("on", this.cameraMode === "follow");
+  }
+
+  /** The one-time "you can afford something" tip (players only). */
+  afford(coins: number, items: Buyable[]) {
+    if (this.c.role !== "player" || this.tip.shown) return;
+    const text = this.tip.check(coins, items);
+    if (!text) return;
+    this.tipEl.textContent = `💡 ${text}`;
+    this.tipEl.classList.add("show");
+    clearTimeout(this.tipTimer);
+    this.tipTimer = window.setTimeout(() => this.tipEl.classList.remove("show"), 9000);
+  }
+
+  destroy() {
+    window.removeEventListener("keydown", this.kd);
+    clearTimeout(this.tipTimer);
+    this.top.remove(); this.tipEl.remove();
+    this.bar.destroy();
+    this.c.canvas.style.top = "";
+    this.c.canvas.style.height = "";
+  }
+}

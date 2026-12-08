@@ -2,6 +2,7 @@ import { play } from "../audio";
 import { Blood, drawBanks, drawChain, drawMeatHook, drawRiver, drawRock } from "./chonkArt";
 import { blendById, color, fit, Snapshots, type Fit } from "../util";
 import { arenaInput } from "./input";
+import { Hud } from "./hud";
 import { drawQueue } from "./queuePath";
 import { FOG, drawFog, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
@@ -18,6 +19,8 @@ export default function chonk(c: GameCtx): GameClient {
   const orcs = new ChonkOrcs(); // owner: real monsters (the orc); the old blobs only until the art has loaded
   let lastFrame = performance.now();
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "hook" }, "hook") : null;
+  // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (S: clears your move orders)
+  const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop") });
   const blood = new Blood();
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   /** Blood erupts out of whoever the hook hit, sprayed away from the thrower. */
@@ -62,6 +65,7 @@ export default function chonk(c: GameCtx): GameClient {
       }
     },
     frame(now) {
+      shell.fit();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#10151c";
@@ -185,6 +189,11 @@ export default function chonk(c: GameCtx): GameClient {
             r.id === me?.id ? "#fff" : TEAM[tm], tm === 0 ? "left" : "right");
         });
       });
+      const row = g.board.find((r: any) => r.id === me?.id);
+      shell.resources(row ? [{ key: "score", icon: "🏆", value: `${g.score[row.tm]}/${g.limit}`, title: "your bank's score / to win" },
+        { key: "kills", icon: "🪝", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" }] : []);
+      shell.select(row ? { title: `${row.n}${me.alive ? "" : " (down)"}`, rows: [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`], ["Hook", me.cd > 0 ? `${me.cd.toFixed(1)}s` : "ready"]],
+        hint: "right-click: walk · shift queues · S stops" } : { title: "Watching" });
       if (me && !me.alive) label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, h / 2, 26, "#ffd43b");
       if (me) {
         g2.fillStyle = me.cd > 0 ? "rgba(40,44,60,.85)" : "rgba(255,212,59,.9)";
@@ -192,6 +201,6 @@ export default function chonk(c: GameCtx): GameClient {
         label(g2, me.cd > 0 ? `Hook ${me.cd.toFixed(1)}` : "HOOK READY", w / 2, h - 24, 14, me.cd > 0 ? "#9aa0b8" : "#1a1a1a", "center", false);
       }
     },
-    destroy() { input?.destroy(); orcs.dispose(); },
+    destroy() { input?.destroy(); orcs.dispose(); shell.destroy(); },
   };
 }

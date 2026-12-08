@@ -44,6 +44,29 @@ live). Every game doc says **what makes it fun**.
 - Infra: ECR `loadstone-gaming/arcade-{backend,frontend}`, Route 53 CNAME + CloudFront alias
   `arcade.loki-console.com` (Terraform, `infra/terraform/proxy`).
 
+## Shared HUD (owner, 2026-12-08)
+
+Owner: "There should be a consistent HUD across all of the games. This is where the details about selected unit(s)
+will go"; "a resources indicator at the top of the screen. For now it'll just be coins, but in the future there may be
+more so leave room to expand"; "the S key should clear the command queue and make the selected units stop moving.
+They will still respond to agro, if they have it"; "if the game world is larger than 1 screen, then I should be able
+to choose my camera mode (follow or manual)".
+
+- `arcade-frontend/src/games/hud.ts` (+ pure `hudLogic.ts`, tested): every game builds one `Hud`. Top bar = resources
+  (slot order coins, wood, stone, iron, mana, then a game's own counters; max 6). Games without coins yet show their
+  own counters (mazes: level, continues, score, time; Bounty: score, K/D, streak; Chonk: bank score, K/D, level).
+  Bottom panel = `commandBar.ts`: the selection (or you, where you are the one unit) on the left, option tiles right.
+  The canvas sits between the two bars.
+- **S = Stop** (and a Stop tile) in every game with move orders: backend `stop` clears the route.py queue and halts
+  (mazes `{stop: 1}`, Bounty/Chonk `act: "stop"`, Bling `act: "stop", ids` = the selected grunts hold their spot,
+  AGGRO still pulls them into fights). In the WASD games S is also "move down": the press clears the queue, holding it
+  still walks down. Bling's camera pans with the arrow keys only now (S is Stop).
+- **Camera Follow/Manual**: a HUD toggle + **C** where the world is bigger than the screen (mazes: shown only then,
+  Manual = arrow keys; Bling: Follow eases after the selected grunts, else all yours; panning by hand switches to
+  Manual). Castle Squabble gets it with its big map (plan step 6).
+- One-time tip the first time you can afford something in a shop (Bling, Castle; remembered per game in localStorage).
+- **Look:** all HUD styling is in `src/games/hud.css` (CSS variables first); the stone/iron art pass restyles only that file.
+
 ## Known limits of v1
 
 - No client-side prediction: your own movement shows ~100 ms + network latency late. Fine for the co-op mazes and the

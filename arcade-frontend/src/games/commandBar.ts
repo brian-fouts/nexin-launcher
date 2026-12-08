@@ -1,4 +1,4 @@
-// The games' command bar (owner: "no game menu should require scrolling ... this is not how games work ... create a
+// The games' command bar (the bottom panel of the shared HUD, hud.ts) (owner: "no game menu should require scrolling ... this is not how games work ... create a
 // hud around all of these games, and make it so the bottom of the hud has a place for upgrade and status"; "it should
 // be a pallette with every single option visible at all times"): a strip along the bottom of the screen with the
 // player's status on the left and every build/upgrade as a tile in a grid; the play area shrinks to sit above it.
@@ -8,7 +8,7 @@ export type Tile = { key: string; hot: string; label: string; icon: string; desc
 
 export class CommandBar {
   readonly el = document.createElement("div");
-  readonly status = document.createElement("div");
+  readonly status = document.createElement("div"); // the selection panel (hud.ts fills it)
   private info = document.createElement("div");
   private grid = document.createElement("div");
   private tiles = new Map<string, HTMLButtonElement>();
@@ -45,16 +45,17 @@ export class CommandBar {
     this.fit();
   }
 
-  /** Recomputes the grid for the window's width (call on resize; cheap). */
-  fit() {
+  /** Recomputes the grid for the window's width (call on resize; cheap) and returns the bar's height in px. The shared
+   *  HUD (hud.ts) sizes the play area from it. */
+  fit(): number {
     const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
     const { cols, height } = barLayout(this.tiles.size, width);
     this.grid.style.gridTemplateColumns = `repeat(${cols}, var(--tile-w))`;
     if (height !== this.height) {
       this.height = height;
       this.el.style.height = `${height}px`;
-      this.canvas.style.height = `calc(100% - ${height}px)`;
     }
+    return height;
   }
 
   /** A tile's state: its cost line (or "" / "MAX"), unaffordable, selected, a picture instead of the emoji. */
@@ -79,10 +80,7 @@ export class CommandBar {
 
   private show(key: string | null) { this.info.innerHTML = key ? this.descs.get(key) ?? "" : ""; }
 
-  destroy() {
-    this.canvas.style.height = "";
-    this.el.remove();
-  }
+  destroy() { this.el.remove(); }
 }
 
 /** The baked image trimmed to its opaque pixels (a building sits in the middle of a lot of empty space). */

@@ -1,0 +1,83 @@
+// The DOM-free part of the shared arcade HUD (hud.ts; owner 2026-12-08: "There should be a consistent HUD across all of
+// the games. This is where the details about selected unit(s) will go"; "a resources indicator at the top of the
+// screen. For now it'll just be coins, but in the future there may be more so leave room to expand"; "the S key should
+// clear the command queue and make the selected units stop moving"; "if the game world is larger than 1 screen, then I
+// should be able to choose my camera mode (follow or manual)").
+
+/** One counter on the top resource bar. `key` fixes its slot (coins first); `rate` is a small "+3/s" after it. */
+export interface Resource { key: string; icon: string; value: number | string; rate?: string; title?: string }
+
+/** Slot order on the top bar: coins always first, more resource kinds slot in after it (room to expand). */
+export const RESOURCE_ORDER = ["coins", "wood", "stone", "iron", "mana"];
+/** Most counters the bar holds (resources first, then a game's own counters). */
+export const MAX_RESOURCES = 6;
+
+/** The bar's counters in slot order: known resources by RESOURCE_ORDER, then the rest as given; at most MAX_RESOURCES. */
+export function resourceSlots(list: Resource[]): Resource[] {
+  const rank = (r: Resource) => { const i = RESOURCE_ORDER.indexOf(r.key); return i < 0 ? RESOURCE_ORDER.length : i; };
+  return list.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map((x) => x.r).slice(0, MAX_RESOURCES);
+}
+
+/** A counter's text: 950 -> "950", 12_500 -> "12.5k", 3_000_000 -> "3M". */
+export function fmtAmount(v: number | string): string {
+  if (typeof v === "string") return v;
+  const a = Math.abs(v), s = v < 0 ? "-" : "";
+  if (a < 10_000) return s + String(Math.floor(a));
+  if (a < 1_000_000) return s + trim(a / 1000) + "k";
+  return s + trim(a / 1_000_000) + "M";
+}
+const trim = (x: number) => (x >= 100 ? String(Math.floor(x)) : String(Math.floor(x * 10) / 10));
+
+/** The bottom panel's details for the selection (or for you, in games where you are the one unit). */
+export interface Selection { title: string; rows?: [string, string][]; hint?: string }
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+
+/** The selection panel's markup (all text escaped). */
+export function selectionHtml(s: Selection | null): string {
+  if (!s) return "";
+  const rows = (s.rows ?? []).map(([k, v]) => `<div class="hud-sel-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+  return `<div class="hud-sel-title">${esc(s.title)}</div>${rows}${s.hint ? `<div class="hud-sel-hint">${esc(s.hint)}</div>` : ""}`;
+}
+
+// ------------------------------------------------------------------------------------------------ camera mode
+export type CameraMode = "follow" | "manual";
+/** The camera mode hotkey (every game with a world bigger than one screen). */
+export const CAMERA_KEY = "c";
+/** The stop hotkey (clears the command queue; units still answer aggro). */
+export const STOP_KEY = "s";
+
+export const nextCameraMode = (m: CameraMode): CameraMode => (m === "follow" ? "manual" : "follow");
+export const cameraLabel = (m: CameraMode) => (m === "follow" ? "Camera: Follow" : "Camera: Manual");
+
+/** True when a `W` x `H` world drawn at `s` px a unit doesn't fit a `vw` x `vh` view: then the camera toggle shows. */
+export function worldBiggerThanScreen(W: number, H: number, s: number, vw: number, vh: number): boolean {
+  return W * s > vw + 0.5 || H * s > vh + 0.5;
+}
+
+// ------------------------------------------------------------------------------------------------ first-afford tip
+export interface Storage { getItem(k: string): string | null; setItem(k: string, v: string): void }
+export interface Buyable { label: string; cost: number; how: string }
+
+/**
+ * The one-time HUD tip (owner's plan step 1): the first time a player can afford something in a shop, say so and how
+ * to buy it. Once per game ever (remembered in `store`), and never again in the same page.
+ */
+export class AffordTip {
+  private done: boolean;
+  constructor(private readonly game: string, private readonly store: Storage | null) {
+    this.done = !!store?.getItem(this.storeKey);
+  }
+  get storeKey() { return `nexin.hud.afford.${this.game}`; }
+  get shown() { return this.done; }
+
+  /** The tip text if it's time for it (and marks it shown), else null. The cheapest affordable item is named. */
+  check(coins: number, items: Buyable[]): string | null {
+    if (this.done) return null;
+    const ok = items.filter((i) => i.cost > 0 && i.cost <= coins).sort((a, b) => a.cost - b.cost);
+    if (!ok.length) return null;
+    this.done = true;
+    try { this.store?.setItem(this.storeKey, "1"); } catch { /* private mode: once per page is fine */ }
+    return `You can afford ${ok[0].label} (${ok[0].cost} coins): ${ok[0].how}`;
+  }
+}
