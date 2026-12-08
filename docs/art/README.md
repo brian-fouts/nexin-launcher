@@ -15,6 +15,14 @@
 | **Effects** `/effects` | special effects, each looping on a stone court at dusk (`effectsLogic.ts`, `effectsScene.ts`) | live: arrows, fire, frost, water, oil, poison, plague, magic missile, laser, light beam, smoke, explosion, lightning |
 | **Credits** `/credits` | where every asset came from, with licenses (`matchmaker-frontend/src/pages/creditsData.ts`) | live |
 
+## Game UI (HUD, shops, popovers)
+
+All arcade UI is **dark weathered stone in a forged iron frame** (2026-12-09, brief: [arcade-hud.md](arcade-hud.md)):
+Rock035 stone under a dark grade, bevelled iron trim with rivets, aged-brass accent for active/selected, gold for
+coins and costs, bone-coloured text. No flat web UI: no navy app chrome, pills, gloss, glow or glass blur. No web
+fonts until a source is approved here (system serif for titles/numbers). Emoji icons are temporary; item and tile
+icons become baked renders of art-package models (plan 2026-12-08 step 2).
+
 ## Asset sources
 
 - **procedural-animals** (MIT, Majid Manzarpour): beasts built in code, with fur. Animals only: rats, spiders,
