@@ -1,6 +1,9 @@
 // The Stronghold page's 3D view: one building on a patch of grass, orbiting. Towers and the castle are Tower
 // Defense's own models (src/stronghold/td). Loaded only on the Stronghold page.
 import * as THREE from 'three'
+
+/** Every building model is shown about this big (world units): the castle's size, which the camera and fog suit. */
+const MODEL_SIZE = 14
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { buildTower, type TowerModel } from '../stronghold/td/render/models'
 import { buildCastle, type Castle } from '../stronghold/td/render/castle'
@@ -175,7 +178,11 @@ export class StrongholdScene {
         root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true } })
         const box = new THREE.Box3().setFromObject(root)
         root.position.sub(new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2)) // on the ground, centred
+        // every file comes in its own units (some hundreds across): scaled to the castle's size, so the page's camera
+        // and fog suit it (owner: "the art you are talking about doesnt render": it was framed from far inside the fog)
+        const size = box.getSize(new THREE.Vector3())
         const holder = new THREE.Group()
+        holder.scale.setScalar(MODEL_SIZE / Math.max(size.x, size.y, size.z, 1e-6))
         holder.add(root)
         this.model = holder
         this.scene.add(holder)
