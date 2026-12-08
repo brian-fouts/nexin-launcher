@@ -12,7 +12,9 @@
 #   e23bc903652039d00e50a2a860f17f201f3bc30a4e0405bd50cc2b635eada2a5  buildings/wall-tower.glb
 #   a9b09e9df7d90d82b195b7ae0dbb7a33f016d6562d1955502a9cd93983f17fcb  characters/game/archer.glb
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
+#   31bb8b98b21a7709dd78c51c5f1cc2799a45168a381dce90ec2da442cbdede92  characters/game/fae.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
+#   2a4ea4909a62dd54a6632a1e0c5164a2308c452a4dc3969fccd978468e49d047  characters/game/frost-giant.glb
 #   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
@@ -25,4 +27,5 @@
 #   a1b224805339058c0f0052f3d1ad77f294f84fda92785fcd964ad9426716293c  characters/game/swordsman.glb
 #   3a9691006fb59300f05b904fca4ba7bbe7d4637b919646af30482265626666e5  characters/game/troll.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:493027a54418a4292a30babd0a6dce896165a7850d2618953a9f26e94fec05e5
+#   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:5e9444d2d1451a0cbdbd7ccc97ad59e30d102bdaf97f0b0a4e206c63998fc45f

@@ -19,10 +19,14 @@
 #   44b079b82fb87ace3d146c88667d4279dabd887d0d2561829a44c856a82a2f81  buildings/wall-tower.glb
 #   3ccab35bdf929cda01915ea504dc45fa22a110c14d7a6df6b6b40b29ca468ace  characters/archer.glb
 #   7ddbe72fcd76b532979896909eaeaf0615a928f023166918089e1c3a643e2877  characters/centaur.glb
+#   39b7cd5a6a38f47f79fad9401a5232ab1344e25f2d03779fed3e65801f8e4585  characters/fae.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
+#   18b999203e2ea4eb067439234a92dde20c2d26cf0237d3293136b94a5f16d98c  characters/frost-giant.glb
 #   a9b09e9df7d90d82b195b7ae0dbb7a33f016d6562d1955502a9cd93983f17fcb  characters/game/archer.glb
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
+#   31bb8b98b21a7709dd78c51c5f1cc2799a45168a381dce90ec2da442cbdede92  characters/game/fae.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
+#   2a4ea4909a62dd54a6632a1e0c5164a2308c452a4dc3969fccd978468e49d047  characters/game/frost-giant.glb
 #   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
@@ -37,6 +41,7 @@
 #   3a9691006fb59300f05b904fca4ba7bbe7d4637b919646af30482265626666e5  characters/game/troll.glb
 #   1592bb6fac890d3dbff470282bbdc1071d268f26e5182cbf363fcd9b8c78fcf8  characters/game/vampire.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
+#   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
 #   ac478ff21ff8505992394ae9af57cd6afed41c7057efc8c8099da73166a77fae  characters/game/zombie.glb
 #   d94c7d684551b1d2e8e346ece7dadf274b7d76b00613966c92adfabacb86b669  characters/ganfaul.glb
 #   b046e370370b6370f51d558304eb106f2919f8f3420fc50642d6e62a80c7d1f3  characters/goblin.glb
@@ -52,5 +57,6 @@
 #   6f783dad85c1317cab5cbd5a6e81c44cdede29deaf2af46f0abf5783a23d761f  characters/troll.glb
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
+#   0f3e0bcb4335984204515562f40512038a4b4d38511877eb858582ab5bf757b6  characters/wendigo.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:01bce3a0a75c76cb053aa3ed105b3dfd8d292ae25e16decfae43387f71fd650e
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:4cc14f48ba912bedf9649d78f0c5ed94280b70dd347ef99db33ff84b9803c6c6

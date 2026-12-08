@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL, FIRST, MONSTERS, buttons, defaultGait, label, startDetail } from './menagerieLogic'
+import { ALL, CHARACTERS, FIRST, MONSTERS, buttons, defaultGait, label, startDetail } from './menagerieLogic'
 
 describe('menagerie', () => {
   it('the Tower Defense monsters are real animals; the list is one A-Z list that opens on the giant spider', () => {
@@ -83,5 +83,13 @@ describe('camera focus', () => {
     const beast = { position: 'walking', object: { position: 'origin' } }
     expect(focusOf(beast, false)).toBe('walking')
     expect(focusOf(beast, true)).toBe('origin')
+  })
+})
+
+describe('the new creatures are in the Menagerie for review', () => {
+  it('wendigo, frost giant and the fae (who hovers)', () => {
+    const ids = CHARACTERS.map((c) => c.id)
+    for (const id of ['wendigo', 'frost-giant', 'fae']) expect(ids).toContain(id)
+    expect(CHARACTERS.find((c) => c.id === 'fae')!.flies).toBe(true)
   })
 })

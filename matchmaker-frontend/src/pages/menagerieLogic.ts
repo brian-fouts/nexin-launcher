@@ -65,6 +65,10 @@ export const CHARACTERS: Creature[] = [
   { id: 'ninja', species: 'human', name: 'Ninja assassin', model: 'ninja', seed: 1, prop: { kind: 'dagger' }, labels: { attack: 'Stab' } },
   { id: 'troll', species: 'human', name: 'Troll', model: 'troll', seed: 1, height: 2.6, labels: { attack: 'Smash' } },
   { id: 'minotaur', species: 'human', name: 'Minotaur', model: 'minotaur', seed: 1, labels: { attack: 'Claw smash' } },
+  // owner's backlog: "frost giant, ice golem, wendigo, fae" (for review here first)
+  { id: 'wendigo', species: 'human', name: 'Wendigo', model: 'wendigo', seed: 1, height: 2.4, labels: { attack: 'Claw rake', roar: 'Shriek' } },
+  { id: 'frost-giant', species: 'human', name: 'Frost giant', model: 'frost-giant', seed: 1, height: 3.0, labels: { attack: 'Ground slam', roar: 'Roar' } },
+  { id: 'fae', species: 'human', name: 'Fae sorceress', model: 'fae', seed: 1, flies: true, labels: { fly: 'Hover', attack: 'Cast' } },
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
 
