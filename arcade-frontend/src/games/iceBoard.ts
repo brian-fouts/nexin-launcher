@@ -50,6 +50,9 @@ export class IceBoard {
   /** Where the monsters are now (metres); they're drawn on the next render. */
   setMonsters(list: Placed[]) { this.placed = list; }
 
+  /** Is this character kind (e.g. a player's hero) on the board as a loaded model? */
+  has(kind: string): boolean { return this.monsters.has(kind); }
+
   /** Builds the landscape for a level (only when the map changes). */
   setLevel(level: number, map: string[], ripples: Ripple[] = []) {
     const key = boardKey(level, map) + JSON.stringify(ripples);

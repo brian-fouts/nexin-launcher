@@ -9,7 +9,24 @@ export const ICE_ROSTER: Record<string, RosterEntry> = {
   pack: { model: "goblin", name: "Goblin", gait: "run", height: 1.25, weapon: { kind: "dagger", metres: 1.3 } },
   guard: { model: "troll", name: "Troll", gait: "walk", height: 2.1 },
   charge: { model: "centaur", name: "Centaur", gait: "run", height: 1.8 },
+  // the players (owner: "ice shenanigans doesn't have a character model for the player. its just a circle"): the same
+  // four Menagerie heroes as Shroom World, by colour slot
+  hero0: { model: "swordsman", name: "Paladin", gait: "run", height: 2.1 },
+  hero1: { model: "knight", name: "Knight", gait: "run", height: 2.15 },
+  hero2: { model: "pirate", name: "Gunslinger", gait: "run", height: 2.1 },
+  hero3: { model: "ganfaul", name: "Wizard", gait: "run", height: 2.2 },
 };
+
+/** The hero kind (an ICE_ROSTER key) a player in colour slot `c` is drawn as. */
+export const heroKind = (c: number): string => `hero${((c % 4) + 4) % 4}`;
+
+/** Every living player as their hero, in metres, facing their server heading `a` (radians in the x/y plane). */
+export function placeHeroes(pl: { id: string | number; al: boolean; c: number; x: number; y: number; a?: number }[]): Placed[] {
+  return pl.filter((p) => p.al).map((p) => {
+    const [x, z] = toMetres(p.x, p.y);
+    return { id: `p:${p.id}`, kind: heroKind(p.c), x, z, polar: false, ...(p.a === undefined ? {} : { face: Math.atan2(Math.cos(p.a), Math.sin(p.a)) }) };
+  });
+}
 
 /** The character for a server enemy kind, if it's one of the art package's (else a Menagerie beast, beastFor). */
 export const characterFor = (kind: string): RosterEntry | null => ICE_ROSTER[kind] ?? null;

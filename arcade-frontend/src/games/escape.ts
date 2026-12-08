@@ -2,7 +2,7 @@ import { play } from "../audio";
 import { blendById, color, moveVector, Snapshots, toWorld, type Fit } from "../util";
 import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 import type { IceBoard } from "./iceBoard";
-import { beastFor, placeMonsters } from "./iceMonstersLogic";
+import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, puffball, tripSway } from "./shroomTheme";
@@ -302,7 +302,8 @@ export default function escape(c: GameCtx): GameClient {
       const key = `${g.lvl.i}:${g.rules.sugar}:${g.rules.boots}:${three ? 3 : 2}`;
       if (key !== tilesKey) { tiles = bakeTiles(g.lvl, !!three); tilesKey = key; }
       // monsters are real beasts on the 3D board (emoji only until it loads, and for the sugar theme)
-      if (three) three.setMonsters(placeMonsters(g.en, !!g.rules.boots).map((m) => ({ ...m, lift: waveAt(m.x * T / 2, m.z * T / 2) })));
+      if (three) three.setMonsters([...placeMonsters(g.en, !!g.rules.boots), ...placeHeroes(blendById(a.pl, b.pl, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v)) as any[])]
+        .map((m) => ({ ...m, lift: waveAt(m.x * T / 2, m.z * T / 2) })));
       const land = three ? three.render((view[2] - view[0]) * f.s, (view[3] - view[1]) * f.s, now, view) : null;
       if (!g.rules.sugar && !failed && !(icePreload.ready && three?.ready)) {
         // owner: just "Loading" with a bar until everything is ready; never a partly loaded game
@@ -464,7 +465,7 @@ export default function escape(c: GameCtx): GameClient {
         if (g.mode && g.mode !== "co-op" && g.mode !== "free for all") { // team races: a ring in the team colour
           g2.strokeStyle = TEAM_COLORS[p.tm % 4]; g2.lineWidth = 3; g2.beginPath(); g2.arc(0, 0, 13, 0, Math.PI * 2); g2.stroke();
         }
-        if (trippy && cast?.has(HEROES[p.c % HEROES.length])) { // the hero is the model: a ring in their colour at their feet
+        if ((trippy && cast?.has(HEROES[p.c % HEROES.length])) || (!trippy && land && three?.has(heroKind(p.c)))) { // the hero is the model: a ring in their colour at their feet
           g2.strokeStyle = mine ? "#fff" : color(p.c); g2.lineWidth = mine ? 2.5 : 2;
           g2.beginPath(); g2.ellipse(0, 4, 12, 8, -p.a, 0, Math.PI * 2); g2.stroke();
         } else {

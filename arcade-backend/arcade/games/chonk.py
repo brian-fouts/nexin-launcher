@@ -6,18 +6,24 @@ import math
 
 from .base import BaseGame, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
 
-W, H = 1600, 900
-RIVER_L, RIVER_R = 740, 860
+# owner: "the map is too wide. each side should be about 1.5x as wide as the current river, and the hook should go all
+# the way across when standing at the rivers edge": the river stays 120, each bank is 180
+RIVER_W = 120
+BANK = int(RIVER_W * 1.5)
+W, H = 2 * BANK + RIVER_W, 900
+RIVER_L, RIVER_R = BANK, BANK + RIVER_W
 MID = (RIVER_L + RIVER_R) / 2
 HP = 100
-BASE_R, BASE_SPEED = 22, 250
-HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 1150, 620, 13, 2.6
+BASE_R, BASE_SPEED = 22, 125  # owner: "the characters move too fast. they should move at about half this pace"
+# from the water's edge the hook reaches the far side of the enemy bank (river + bank), with a little to spare
+HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 900, RIVER_W + BANK + 20, 13, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6
 RESPAWN, SHIELD = 3.0, 1.5
-ROCKS = [(250, 180, 90, 70), (420, 600, 80, 90), (180, 430, 70, 60), (560, 300, 60, 120),
-         (1260, 650, 90, 70), (1100, 210, 80, 90), (1350, 410, 70, 60), (980, 480, 60, 120)]
+# a few boulders per bank to hide behind (x, y, w, h); mirrored across the river
+_LEFT = [(40, 150, 60, 70), (95, 420, 55, 90), (30, 690, 70, 60)]
+ROCKS = _LEFT + [(W - x - w, H - y - h, w, h) for x, y, w, h in _LEFT]
 SNACKS = ["speed", "double", "big", "heal"]
 
 
@@ -132,7 +138,7 @@ class Game(BaseGame):
         return min(x, RIVER_L - r) if bank == 0 else max(x, RIVER_R + r)
 
     def _home(self, c):
-        return (60, RIVER_L - 60) if c.team == 0 else (RIVER_R + 60, W - 60)
+        return (40, RIVER_L - 40) if c.team == 0 else (RIVER_R + 40, W - 40)
 
     def _spawn(self, c):
         lo, hi = self._home(c)
@@ -363,10 +369,10 @@ class Game(BaseGame):
             return
         ai = c.ai
         ai["t"] -= dt
-        lo, hi = (60, RIVER_L - 60) if bank_of(c.x) == 0 else (RIVER_R + 60, W - 60)  # the bank it's stuck on
+        lo, hi = (40, RIVER_L - 40) if bank_of(c.x) == 0 else (RIVER_R + 40, W - 40)  # the bank it's stuck on
         if ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30:
             # hang around near the river, where the hooking happens
-            near = (RIVER_L - 220, RIVER_L - 60) if bank_of(c.x) == 0 else (RIVER_R + 60, RIVER_R + 220)
+            near = (RIVER_L - 110, RIVER_L - 30) if bank_of(c.x) == 0 else (RIVER_R + 30, RIVER_R + 110)
             ai["goal"] = (self.rng.uniform(*near), self.rng.uniform(80, H - 80))
             ai["t"] = self.rng.uniform(1.0, 2.5)
         gx, gy = ai["goal"]

@@ -16,7 +16,7 @@ import random
 
 from .icegen import CS, SCREEN_TILES, UNITS, _carve, _carve_link, _centre, _segments
 
-WALK = 150.0  # escape.WALK
+WALK = 75.0  # Shroom World walks at half escape.WALK (owner: "half it")
 MIN_TIME, MAX_TIME = 180.0, 420.0  # owner: 3 to 7 minutes
 MIN_SCREENS = 20
 CHECKPOINT_EVERY = 50.0  # seconds of walking between safe pads
@@ -229,7 +229,7 @@ def build(seed, name, hint, hard=0.0, gw=48, gh=32, cells=260):
     level = {"name": name, "hint": hint, "death": "fell off the path", "map": ["".join(r) for r in grid],
              "enemies": enemies, "seed": seed}
     screens = len(grid[0]) * len(grid) / (SCREEN_TILES[0] * SCREEN_TILES[1])
-    return level, {"time": round(t, 1), "cells": len(route), "screens": round(screens, 1)}
+    return level, {"time": round(t, 1), "cells": len(route), "screens": screens}
 
 
 def generate(seed, name, hint, hard=0.0, tries=1500):

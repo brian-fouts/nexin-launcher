@@ -161,9 +161,9 @@ def test_chonk_teams_and_a_hook_drags_and_damages():
     a, b = g.chonks["a"], g.chonks["b"]
     assert a.team != b.team
     a.shield = b.shield = 0
-    a.x, a.y = 600, 450
-    b.x, b.y = 960, 470  # not dead center: no bullseye
-    g.command("a", {"mx": 0, "my": 0, "ax": 960, "ay": 450, "act": "hook"})
+    a.x, a.y = chonk.RIVER_L - 30, 450
+    b.x, b.y = chonk.RIVER_R + 60, 470  # not dead center: no bullseye
+    g.command("a", {"mx": 0, "my": 0, "ax": b.x, "ay": 450, "act": "hook"})
     run(g, 2)
     assert b.hp < chonk.HP
     assert b.x < chonk.RIVER_L  # dragged over to a's bank
@@ -175,8 +175,8 @@ def test_chonk_bullseye_is_instant_kill():
     g.add_player("b", "B")
     a, b = g.chonks["a"], g.chonks["b"]
     a.shield = b.shield = 0
-    a.x, a.y, b.x, b.y = 600, 450, 900, 450
-    g.command("a", {"ax": 900, "ay": 450, "act": "hook"})
+    a.x, a.y, b.x, b.y = chonk.RIVER_L - 30, 450, chonk.RIVER_R + 60, 450
+    g.command("a", {"ax": b.x, "ay": 450, "act": "hook"})
     run(g, 1)
     assert g.score[a.team] == 1 and a.level == 1
 
@@ -957,13 +957,13 @@ def test_chonk_nobody_walks_over_the_river_and_the_hooked_stay_stuck():
     g.begin()
     a, b = g.chonks["a"], g.chonks["b"]
     a.shield = b.shield = 0
-    a.x, a.y = chonk.RIVER_L - 200, 450.0
+    a.x, a.y = chonk.RIVER_L - 100, 450.0
     a.mx, a.my = 1, 0
     for _ in range(120):
         g.step(1 / 30)
     assert a.x <= chonk.RIVER_L - a.r  # walked to the water's edge and no further
     # b, hooked over to the left bank, can't walk home
-    b.x, b.y = chonk.RIVER_L - 300, 200.0
+    b.x, b.y = chonk.RIVER_L - 120, 200.0
     b.mx, b.my = 1, 0
     for _ in range(120):
         g.step(1 / 30)
@@ -990,9 +990,10 @@ def test_chonk_rocks_hide_enemies_and_their_hooks():
     g.begin()
     a, b, c = g.chonks["a"], g.chonks["b"], g.chonks["c"]
     a.team, b.team, c.team = 0, 1, 0
-    rx, ry, rw, rh = chonk.ROCKS[7]  # (980, 480, 60, 120): a tall rock on the right (enemy) bank
+    rx, ry, rw, rh = chonk.ROCKS[4]  # a tall rock on the right (enemy) bank
+    assert rx > chonk.RIVER_R
     mid = ry + rh / 2
-    a.x, a.y = 700, mid  # a on its own (left) bank, looking across the river at the rock
+    a.x, a.y = chonk.RIVER_L - 10, mid  # a on its own (left) bank, looking across the river at the rock
     b.x, b.y = rx + rw + 40, mid  # straight behind it
     c.x, c.y = rx + rw + 40, mid + 5  # a's teammate, stuck there too
     ids = lambda v: {ch["id"] for ch in v["chonks"]}
@@ -1006,9 +1007,9 @@ def test_chonk_rocks_hide_enemies_and_their_hooks():
     assert "b" not in ids(g.view("a"))
     a.alive = True
     # b hooked over onto a's bank, behind a rock there: a's own bank is always in full view
-    lx, ly, lw, lh = chonk.ROCKS[3]  # (560, 300, 60, 120), left bank
-    a.x, a.y = lx - 100, ly + lh / 2
-    b.x, b.y = lx + lw + 30, ly + lh / 2
+    lx, ly, lw, lh = chonk.ROCKS[1]  # a tall rock on the left bank
+    a.x, a.y = lx - 50, ly + lh / 2
+    b.x, b.y = lx + lw + 20, ly + lh / 2
     assert chonk.bank_of(b.x) == 0 and "b" in ids(g.view("a"))
     a.alive = False
     assert "b" in ids(g.view("a"))
@@ -1494,3 +1495,26 @@ def test_shroom_world_trip_builds_and_the_fifth_shroom_kills():
     a.sugar = escape.TRIP_DEATH
     g._deaths(1 / 30)
     assert not a.alive
+
+
+def test_maze_games_have_a_max_players_setting():
+    # owner: "the maze games dont seem to have a lobby or max player selector"
+    for slug in ("ice-shenanigans", "polar-pickup", "sugar-rush"):
+        seats = next(f for f in catalog.GAMES[slug].schema if f["key"] == "seats")
+        assert seats["min"] == 1 and seats["max"] == 8 and seats["default"] == 8
+
+
+def test_shroom_world_walks_at_half_speed():
+    # owner: "the movement speed in shroom world is too fast. half it"
+    from arcade.games import escape, sugar, shroomgen
+    assert sugar.PRESET.walk == escape.WALK / 2 == shroomgen.WALK
+
+
+def test_chonk_map_is_narrow_and_the_hook_crosses_it():
+    # owner: "each side should be about 1.5x as wide as the current river, and the hook should go all the way across
+    # when standing at the rivers edge"; "the characters move too fast. they should move at about half this pace"
+    assert chonk.RIVER_L == chonk.W - chonk.RIVER_R == 1.5 * (chonk.RIVER_R - chonk.RIVER_L)
+    assert chonk.HOOK_RANGE >= chonk.W - chonk.RIVER_L  # from the near edge to the far side of the enemy bank
+    assert chonk.BASE_SPEED == 125
+    for x, y, w, h in chonk.ROCKS:
+        assert 0 <= x and x + w <= chonk.RIVER_L or chonk.RIVER_R <= x and x + w <= chonk.W

@@ -109,6 +109,9 @@ export class IceMonsters {
     return o;
   }
 
+  /** Is this character kind drawn as a loaded model (so the 2D stand-in can step aside)? */
+  has(kind: string): boolean { return !!this.hordes.get(kind)?.ready && !this.failed.has(kind); }
+
   /** The Horde for a character kind, loading its model on first use (the loading screen waits for it). */
   private horde(kind: string): Horde {
     let h = this.hordes.get(kind);

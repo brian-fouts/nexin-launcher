@@ -161,27 +161,50 @@ export function drawChain(g2: CanvasRenderingContext2D, x0: number, y0: number, 
   }
 }
 
-/** The meat hook: a heavy curved, barbed steel hook, rusty and bloodied, pointing the way it flies (`a`). */
+/** The blade of the hook as a closed outline (hook-local units, flying toward +x): a shank, then a curve that tapers to
+ *  a needle point (owner: "they just look like a J. they arent sharp. they should be sharp, and stained with blood"). */
+export function hookOutline(steps = 18): [number, number][] {
+  const cx = 6, cy = 10, R = 10, sweep = Math.PI * 1.32;
+  const outer: [number, number][] = [[-12, -3.4]], inner: [number, number][] = [[-12, 3.4]];
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps, th = -Math.PI / 2 + t * sweep, w = 3.4 * Math.pow(1 - t, 0.75); // full width, then to nothing
+    outer.push([cx + Math.cos(th) * (R + w), cy + Math.sin(th) * (R + w)]);
+    inner.push([cx + Math.cos(th) * (R - w), cy + Math.sin(th) * (R - w)]);
+  }
+  return [...outer, ...inner.reverse().slice(1)]; // the last outer point is the tip (width 0)
+}
+
+/** The meat hook: a heavy, needle-sharp barbed steel hook, its curve and point stained with blood, pointing the way it
+ *  flies (`a`). */
 export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number, a: number, size: number) {
   const s = size / 14;
   g2.save(); g2.translate(x, y); g2.rotate(a); g2.scale(s, s);
-  g2.lineCap = "round";
+  g2.lineCap = "round"; g2.lineJoin = "miter";
   // eye where the chain attaches
-  g2.strokeStyle = "#2b2b2b"; g2.lineWidth = 5; g2.beginPath(); g2.arc(-16, 0, 4.5, 0, Math.PI * 2); g2.stroke();
-  // the shank and the big curve back on itself
-  const steel = g2.createLinearGradient(-12, -10, 14, 12);
-  steel.addColorStop(0, "#d9d9d9"); steel.addColorStop(0.45, "#7d7d7d"); steel.addColorStop(1, "#3a3a3a");
-  g2.strokeStyle = "#151515"; g2.lineWidth = 9;
-  const hook = () => { g2.beginPath(); g2.moveTo(-12, 0); g2.lineTo(4, 0); g2.arc(4, 9, 9, -Math.PI / 2, Math.PI * 0.55, false); };
-  hook(); g2.stroke();
-  g2.strokeStyle = steel; g2.lineWidth = 6; hook(); g2.stroke();
-  // the point and its barb
-  g2.fillStyle = "#cfcfcf"; g2.strokeStyle = "#151515"; g2.lineWidth = 1.5;
-  g2.beginPath(); g2.moveTo(-2, 14); g2.lineTo(-9, 6); g2.lineTo(1, 9); g2.closePath(); g2.fill(); g2.stroke();
-  g2.beginPath(); g2.moveTo(-1, 11); g2.lineTo(-5, 15); g2.lineTo(1, 15); g2.closePath(); g2.fill(); g2.stroke();
-  // rust and blood
-  g2.fillStyle = "rgba(120,20,15,.85)";
-  for (const [bx, by, br] of [[9, 5, 2.4], [11, 11, 1.8], [-6, 9, 1.6], [2, 17, 1.4]]) { g2.beginPath(); g2.arc(bx, by, br, 0, Math.PI * 2); g2.fill(); }
+  g2.strokeStyle = "#1b1b1b"; g2.lineWidth = 5; g2.beginPath(); g2.arc(-16, 0, 4.5, 0, Math.PI * 2); g2.stroke();
+  g2.strokeStyle = "#8a8a8a"; g2.lineWidth = 2; g2.beginPath(); g2.arc(-16, 0, 4.5, -2.4, -0.6); g2.stroke();
+  const pts = hookOutline();
+  const blade = () => { g2.beginPath(); pts.forEach(([px, py], k) => (k ? g2.lineTo(px, py) : g2.moveTo(px, py))); g2.closePath(); };
+  // polished steel along the shank, going to clotted red round the curve and on the point
+  const steel = g2.createLinearGradient(-12, -6, 14, 18);
+  steel.addColorStop(0, "#f1f3f5"); steel.addColorStop(0.3, "#9aa0a6"); steel.addColorStop(0.55, "#5a2420");
+  steel.addColorStop(0.8, "#8c0d0d"); steel.addColorStop(1, "#4a0505");
+  g2.fillStyle = steel; blade(); g2.fill();
+  g2.strokeStyle = "#101010"; g2.lineWidth = 1.4; blade(); g2.stroke();
+  // a bright cutting edge on the inside of the curve, up to the point
+  g2.strokeStyle = "rgba(255,255,255,.75)"; g2.lineWidth = 0.9;
+  g2.beginPath(); g2.arc(6, 10, 7.4, -Math.PI / 2 + 0.25, -Math.PI / 2 + Math.PI * 1.15); g2.stroke();
+  // the barb: a second sharp spike just behind the point, raking backwards
+  const tip = pts[Math.floor(pts.length / 2)];
+  const th = -Math.PI / 2 + Math.PI * 1.05, bx = 6 + Math.cos(th) * 8, by = 10 + Math.sin(th) * 8;
+  g2.fillStyle = "#7a0c0c"; g2.strokeStyle = "#101010"; g2.lineWidth = 1.2;
+  g2.beginPath(); g2.moveTo(bx + 1.5, by - 1.5); g2.lineTo(bx - 6, by + 4.5); g2.lineTo(bx + 2.5, by + 1.5); g2.closePath(); g2.fill(); g2.stroke();
+  // blood: wet drips running off the point and the curve
+  g2.fillStyle = "rgba(150,8,8,.95)";
+  for (const [dx, dy, r] of [[tip[0], tip[1] + 1.5, 1.6], [tip[0] + 0.6, tip[1] + 4.2, 1.1], [14.5, 13, 1.5], [12.8, 17.5, 1.2], [3, 20.5, 1.3]] as const) {
+    g2.beginPath(); g2.arc(dx, dy, r, 0, Math.PI * 2); g2.fill();
+  }
+  g2.fillStyle = "rgba(255,255,255,.35)"; g2.beginPath(); g2.arc(14, 12.4, 0.5, 0, Math.PI * 2); g2.fill(); // a glint on the wet blood
   g2.restore();
 }
 

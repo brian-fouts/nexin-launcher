@@ -54,6 +54,7 @@ class Preset:
     milestones: bool = False  # M tiles: reaching one brings your living teammates there and makes it your respawn
     modes: bool = False  # co-op, 2-4 team race or free for all (the "mode" setting); revives at the team's milestone
     skates: str = ""  # ice tiles you can only steer on with ice skates (K), which you keep for the rest of the game
+    walk: float = WALK  # walking speed off the ice (Shroom World: half, owner "the movement speed in shroom world is too fast. half it")
     sugar: bool = False  # Shroom World: each shroom (o) deepens your trip; the TRIP_DEATH-th is a bad trip
     grace: float = 0.1  # seconds you may hang over a deadly tile
 
@@ -323,7 +324,7 @@ class EscapeGame(BaseGame):
             if want is None:
                 return
             p.a = want
-            sp = WALK
+            sp = self.PRESET.walk
             stepd = sp * dt
             if p.tx is not None:
                 stepd = min(stepd, dist(p.x, p.y, p.tx, p.ty))

@@ -24,6 +24,10 @@ def _bots(default: int, mx: int = 7) -> dict:
             "min": 0, "max": mx, "default": default}
 
 
+# owner: the maze games "dont seem to have a ... max player selector": the session takes at most this many players
+# (the matchmaker and the SDK read `seats`); anyone may still drop in mid-game up to that
+_SEATS = {"key": "seats", "type": "number", "label": "Max players", "min": 1, "max": 8, "default": 8}
+
 _ESCAPE = [
     {"key": "difficulty", "type": "choice", "label": "Difficulty", "choices": ["easy", "normal", "hard"],
      "default": "normal"},
@@ -64,7 +68,7 @@ GAMES = {g.slug: g for g in [
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,
          "max": 60, "default": 20},
     ]),
-    GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE),
-    GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE),
-    GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE),
+    GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS]),
+    GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS]),
+    GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS]),
 ]}

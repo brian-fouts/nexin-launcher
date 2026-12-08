@@ -55,3 +55,16 @@ describe("goblins, trolls and centaurs are real characters (owner: nothing invis
     expect(ICE_ROSTER.charge.height).toBeGreaterThan(ICE_ROSTER.pack.height);
   });
 });
+
+describe("players in the ice games are Menagerie heroes, not circles", () => {
+  it("maps colour slots to the four heroes and places only the living", async () => {
+    const { heroKind, placeHeroes, ICE_ROSTER } = await import("./iceMonstersLogic");
+    expect([0, 1, 2, 3, 4, 7].map(heroKind)).toEqual(["hero0", "hero1", "hero2", "hero3", "hero0", "hero3"]);
+    for (const k of ["hero0", "hero1", "hero2", "hero3"]) expect(ICE_ROSTER[k].model).toBeTruthy();
+    const out = placeHeroes([{ id: "a", al: true, c: 2, x: 32, y: 64, a: 0 }, { id: "b", al: false, c: 1, x: 0, y: 0 }]);
+    expect(out).toHaveLength(1);
+    expect(out[0].kind).toBe("hero2");
+    expect(out[0].id).toBe("p:a");
+    expect(out[0].face).toBeCloseTo(Math.PI / 2); // facing +x on the server is +x in metres: atan2(1, 0)
+  });
+});
