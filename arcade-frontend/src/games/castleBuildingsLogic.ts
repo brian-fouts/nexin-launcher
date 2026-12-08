@@ -8,7 +8,19 @@ export type Extra = { piece?: CastlePiece; x: number; z: number; ry?: number; s?
   /** a whole little tower here instead of one piece: pieces stacked bottom up (a flag last sits on its top) */
   stack?: [CastlePiece, Tint][] };
 /** Pieces stacked bottom to top (each sits on the one below), how wide (kit tiles), and pieces placed beside. */
-export type Recipe = { stack: [CastlePiece, Tint][]; width: number; height?: number; extras?: Extra[] };
+export type Recipe = { stack: [CastlePiece, Tint][]; width: number; height?: number; extras?: Extra[];
+  /** a realistic building (owner: the kit towers "dont match the art style at all"): /art/buildings/<model>.glb, its
+   *  footprint scaled to `size` kit units, with a team flag beside it; the kit pieces above are the fallback */
+  model?: string; size?: number };
+
+/** Which realistic model each building is (owner's picks on the Stronghold page: the fortress, the fortress kit, the
+ *  gatehouse and the battlement are good; log buildings "maybe for 1 specific building, but not for multiple"). Each
+ *  spawner is its own building; the kit's pieces carry most of them. */
+export const MODELS: Record<string, [string, number]> = {
+  barracks: ["kit-house", 1.3], range: ["kit-hall", 1.7], kennel: ["log-house-2", 1.5], stable: ["gatehouse", 1.8],
+  mage: ["kit-spire", 0.9], workshop: ["kit-gable-tower", 1.0], roost: ["kit-spire-tower", 1.2], aerie: ["kit-round-tower", 1.0],
+  tower: ["wall-tower", 1.1], fortress: ["fortress", 2.9], fort: ["wall-tower", 1.4], barricade: ["battlement", 2.0],
+};
 
 export const RECIPES: Record<string, Recipe> = {
   // owner: "every unit spawning building has to look completely unique from the others" - each spawner its own silhouette
@@ -49,6 +61,8 @@ export const RECIPES: Record<string, Recipe> = {
   shrine: { stack: [["tower-hexagon-base", null], ["tower-hexagon-top", null]], width: 0.9,
     extras: [{ piece: "flag-banner-long", x: 0.3, z: 0.3, s: 0.6, tint: "team" }, { piece: "flag-banner-long", x: -0.3, z: 0.3, s: 0.6, ry: Math.PI, tint: "team" }] },
   bank: { stack: [["tower-square-base", null], ["tower-square-mid-windows", null], ["tower-square-top-roof-high", "gold"]], width: 0.9 },
+  // Bling My Grunt's barricade: the battlement wall (a kit wall as the fallback)
+  barricade: { stack: [["wall", null]], width: 1 },
   // Bling My Grunt (owner: "the towers should be castles. and they should look bad ass"): the Garage is a fortress (a
   // tall keep, four battlemented corner towers flying the owner's flag, curtain walls, a gate) ...
   fortress: { stack: [["tower-square-base", null], ["tower-square-mid-windows", null], ["tower-square-mid-windows", null], ["tower-square-top-roof-high", "team"]], width: 0.8,
@@ -70,6 +84,8 @@ export const RECIPES: Record<string, Recipe> = {
       { piece: "flag-banner-long", x: 0.3, z: 0.38, s: 0.55, tint: "team" },
     ] },
 };
+
+for (const [kind, [model, size]] of Object.entries(MODELS)) if (RECIPES[kind]) Object.assign(RECIPES[kind], { model, size });
 
 /** Team colours for roofs and flags (the game's West red, East blue), and the bank's gold. */
 export const TINTS = { team: ["#e05252", "#4f8ff0"], gold: "#f2c14e" };

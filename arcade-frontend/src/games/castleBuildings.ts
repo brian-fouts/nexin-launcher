@@ -2,23 +2,31 @@
 // recipes): Castle Kit towers seen from the same angle as the castles (castleSprite.ts), roofs and flags in team colours.
 import * as THREE from "three";
 import { loadArt, place, type Art } from "../td/render/art";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadRock, stone } from "./stoneShader";
 import { RECIPES, TINTS, VIEW, type Tint } from "./castleBuildingsLogic";
 
 const PX = 192;
+/** How much of its own texture a model gets as glow in the bake (the Fortress Kit's stone is near black). */
+const MODEL_LIFT: Record<string, number> = { "kit-house": 0.55, "kit-hall": 0.55, "kit-spire": 0.55, "kit-gable-tower": 0.55,
+  "kit-spire-tower": 0.55, "kit-round-tower": 0.55, fortress: 0.15 };
 
 export class CastleBuildings {
   ready = false;
   private imgs = new Map<string, HTMLCanvasElement>();
   private rock: THREE.Texture | null = null;
+  private models = new Map<string, THREE.Object3D>();
 
   private gritty(m: THREE.Material): THREE.Material { return stone(m, this.rock); }
 
   /** `teams`: the roof/flag colour per team index (Castle Squabble's two by default; Bling My Grunt passes one per
    *  player); `kinds`: which recipes to bake (all by default). */
   constructor(private readonly teams: string[] = TINTS.team, private readonly kinds: string[] | null = null) {
-    Promise.all([loadArt(), loadRock()]).then(([art, rock]) => {
+    const wanted = [...new Set(Object.entries(RECIPES).filter(([k, r]) => r.model && (!this.kinds || this.kinds.includes(k))).map(([, r]) => r.model!))];
+    const models = Promise.all(wanted.map((m) => new GLTFLoader().loadAsync(`/art/buildings/${m}.glb`).then((g) => [m, g.scene] as const).catch(() => null)));
+    Promise.all([loadArt(), loadRock(), models]).then(([art, rock, got]) => {
       this.rock = rock;
+      for (const x of got) if (x) this.models.set(x[0], x[1]);
       this.bake(art);
       this.ready = true;
     }).catch(() => { /* the squares stay */ });
@@ -50,15 +58,40 @@ export class CastleBuildings {
         c.color = new THREE.Color(t === "gold" ? TINTS.gold : this.teams[tm]);
         return this.gritty(c);
       };
+      const real = r.model ? this.models.get(r.model) : undefined;
+      if (real) { // the realistic building, footprint scaled to r.size, on the ground, plus a flag in the team's colour
+        const m = real.clone(true);
+        m.traverse((o) => { // no environment map in the bake: metal would come out black, so every surface is lit as matte
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const lift = MODEL_LIFT[r.model!] ?? 0; // some kits' stone is near black: a little of their own texture as glow
+          const fix = (mat: THREE.Material) => {
+            const c = (mat as THREE.MeshStandardMaterial).clone();
+            c.metalness = 0; c.roughness = Math.max(0.75, c.roughness ?? 1);
+            if (lift && c.map) { c.emissiveMap = c.map; c.emissive = new THREE.Color(lift, lift, lift); }
+            return c;
+          };
+          mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fix) : fix(mesh.material);
+        });
+        const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+        const k = (r.size ?? 1.6) / Math.max(size.x, size.z, 1e-6);
+        m.scale.setScalar(k);
+        m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k);
+        g.add(m);
+        const flag = place(art.castle.flag, tinted("team"));
+        flag.position.set((r.size ?? 1.6) * 0.5, 0, (r.size ?? 1.6) * 0.45);
+        flag.scale.setScalar(0.75);
+        g.add(flag);
+      }
       let y = 0;
-      for (const [piece, t] of r.stack) {
+      for (const [piece, t] of real ? [] : r.stack) {
         const p = place(art.castle[piece], tinted(t));
         p.position.y = y;
         p.scale.set(r.width, r.height ?? 1, r.width);
         g.add(p);
         y += art.castle[piece].size.y * (r.height ?? 1);
       }
-      for (const e of r.extras ?? []) {
+      for (const e of real ? [] : r.extras ?? []) {
         if (e.stack) { // a little tower of its own
           let yy = 0;
           for (const [piece, t] of e.stack) {

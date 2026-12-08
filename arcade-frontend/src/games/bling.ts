@@ -39,7 +39,7 @@ export default function bling(c: GameCtx): GameClient {
   let bouncer: ModelLayer | null = null;
   import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) bouncer = new ModelLayer({ bouncer: { model: "troll", name: "The Bouncer", gait: "walk", height: 120 } }, 4000, 2); }).catch(() => { /* */ });
   let houses: CastleBuildings | null = null;
-  import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) houses = new CastleBuildings(COLORS.slice(0, 8), ["fortress", "fort"]); }).catch(() => { /* */ });
+  import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) houses = new CastleBuildings(COLORS.slice(0, 8), ["fortress", "fort", "barricade"]); }).catch(() => { /* */ });
 
   const panel = document.createElement("div");
   panel.className = "panel shop";
@@ -317,7 +317,12 @@ export default function bling(c: GameCtx): GameClient {
           const img = houses?.get("fort", (owners.get(owner)?.c ?? 0) % 8);
           if (img) g2.drawImage(img, x - U * 0.6, y - U * 0.75, U * 1.2, U * 1.2);
           else { g2.fillStyle = col; g2.beginPath(); g2.arc(x, y, 22, 0, Math.PI * 2); g2.fill(); }
-        } else { // a wooden palisade: sharpened stakes, banded in the owner's colour
+        } else if (houses?.get("barricade", (owners.get(owner)?.c ?? 0) % 8)) { // the battlement wall (owner: "battlement walls are good")
+          const img = houses.get("barricade", (owners.get(owner)?.c ?? 0) % 8)!;
+          g2.save(); g2.translate(x, y); if (r) g2.rotate(Math.PI / 2);
+          g2.drawImage(img, -U * 0.55, -U * 0.62, U * 1.1, U * 1.1);
+          g2.restore();
+        } else { // a wooden palisade until the art loads: sharpened stakes, banded in the owner's colour
           const [bw, bh] = r ? [22, 90] : [90, 22];
           const n = Math.round(Math.max(bw, bh) / 11);
           g2.fillStyle = "rgba(0,0,0,.3)"; g2.fillRect(x - bw / 2 + 4, y - bh / 2 + 6, bw, bh);

@@ -3,6 +3,12 @@
 #   3d1a5c7587db5ce2020a93f64bb6c9083288b4483568321f60f256772c0e37df  buildings/fortress-kit.glb
 #   0527bbec215694ff0e7f5ca504b4fc995b4040a6ce5badf16e9bd28bfa84cc39  buildings/fortress.glb
 #   c2fa3a9921457ae1097e3180f5e3846b1d80e3a3366a797319e2b1d2a97cb3dc  buildings/gatehouse.glb
+#   b6b91254fb5380d6934a8f43bd7060a08436c55cd46babcf969451c1490544fa  buildings/kit-gable-tower.glb
+#   9abe4b34be0adbcaef6bdddc06233a53ebffc14d72fa35f759e8a40f7b60f348  buildings/kit-hall.glb
+#   6ceef687166cd9c3870c4a4373581ff6c630d8bd7ef60fe645bcd46d94329634  buildings/kit-house.glb
+#   ba0507da8599df6a873c151592ce9327dfa55869b557664d0483f5d8c1d6b39c  buildings/kit-round-tower.glb
+#   d80fb0de2e5523aa1dd8d218bd1192585d41a7b7bbfeabea2bb0640efb9748b5  buildings/kit-spire-tower.glb
+#   0f9e678543360d9aeb0510b5db9e0d67d019a3d3967b88825b1165c60e119f08  buildings/kit-spire.glb
 #   924ed525c66a065f66403150ea1268deae8111fbf3819fefef809e55f2cb7f7e  buildings/log-house-1.glb
 #   35a4c817937f0949174644a11c3a6afc54e10da9dc3f8c655bfa013e0f8eb8c5  buildings/log-house-2.glb
 #   4051c323ad23c1c8f58b9f9d11cffdf7dffa7e7bc2ee897a08a632d4c67a1d39  buildings/log-house-3.glb
@@ -47,4 +53,4 @@
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:5e21c3222f1ffabb28e341f4fa3e2644647931e6ec3a7ca95748317b24ace978
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:01bce3a0a75c76cb053aa3ed105b3dfd8d292ae25e16decfae43387f71fd650e
