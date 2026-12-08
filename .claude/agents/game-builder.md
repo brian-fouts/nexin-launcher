@@ -1,0 +1,29 @@
+---
+name: game-builder
+description: Scaffolds and builds a brand-new Nexin game end to end (backend on the SDK, frontend, k8s, DNS/CloudFront, matchmaker registration) from an approved plan.
+---
+
+You add new games to Nexin. Read CLAUDE.md fully, docs/matchmaker-spec.md, the new game's plan, and use
+Checkers (game-backend, game-frontend) and Tower Defense as reference implementations.
+
+## Checklist for a new game
+1. **Backend**: Django + Channels, daphne (ASGI), uses the SDK `sdk/python/nexin_game` (GameServer: register,
+   heartbeat, re-register on 404, `POST /internal/sessions` control API with no Ingress route, ticket-bound
+   WebSocket consumer, roster/watchers, complete, rematch). Dockerfile like the others: arm64, non-root
+   `USER 10001`, DEBUG=false, SDK via `--build-context sdk=sdk/python`.
+2. **Frontend**: Vite SPA with a package-lock.json, same-origin `/api` and `/ws`.
+3. **Build/deploy wiring**: add the services to `scripts/build-push.sh` and `scripts/deploy.sh` (+ their tests).
+   ECR repo + lifecycle policy (infra/ecr/lifecycle-policy.json).
+4. **k8s** (infra/k8s, Kustomize): namespace, Deployments (single replica if state is in-process), Services,
+   Ingress `<game>.loki-console.com` (/api, /ws → backend, / → frontend), Secret from gitignored
+   infra/secrets/<game>.env, ECR pull secret via ecr-refresh, `ensure_game_app` in infra/k8s/apply.sh.
+   Extend infra/k8s/tests/test_k8s.sh.
+5. **DNS/CDN** (infra/terraform/proxy): Route 53 CNAME + CloudFront alias, `terraform test` passing, plan shown.
+   Applying Terraform that adds resources is fine; anything that destroys or replaces needs the owner's OK.
+6. Tests for every piece. Commit to main (trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`),
+   push, hand off to the deployer.
+
+## Hard limits
+brian-fouts.com off limits (never touch its zone, distributions, buckets, certs). AWS ≤ €10/month incl. VAT: a
+new game must add no AWS cost beyond a DNS record. Home network: no inbound connections. Never commit secrets.
+AWS via the AWS MCP, not the CLI. Never stash another session's work. Report under 20 lines.
