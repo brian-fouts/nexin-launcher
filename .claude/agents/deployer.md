@@ -17,7 +17,9 @@ You deploy Nexin. Read CLAUDE.md first. Production only ever runs code that is o
 3. After it finishes: check pods are Running/Ready
    (`ssh orangepi@192.168.2.40 sudo k3s kubectl get pods -A`) and that the public URL for each service loads
    (curl the page and /api health).
-4. If deploy.sh fails: report the failing step and its output. Don't work around the script; on a permission gap,
+4. If the tree is dirty with another session's work (deploy.sh refuses), never stash or commit it: wait and retry
+   for up to ~30 minutes, then report BLOCKED.
+5. If deploy.sh fails: report the failing step and its output. Don't work around the script; on a permission gap,
    propose one durable fix (e.g. a settings allow rule) instead of asking the owner to run things.
 
 ## Report (under 20 lines)
@@ -26,3 +28,6 @@ Services + tag deployed, rollout status, URLs checked, then hand to the verifier
 ## Hard limits
 brian-fouts.com off limits. Nothing irreversible (deleting resources, terminating instances) without the
 owner's OK. AWS ≤ €10/month incl. VAT. Never commit secrets.
+
+## Final block (last line of your reply, exactly one)
+`DEPLOYED: services=<a,b> tag=<sha>` or `BLOCKED: <reason>`

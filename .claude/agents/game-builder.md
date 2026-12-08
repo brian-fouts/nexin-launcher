@@ -27,3 +27,6 @@ Checkers (game-backend, game-frontend) and Tower Defense as reference implementa
 brian-fouts.com off limits (never touch its zone, distributions, buckets, certs). AWS ≤ €10/month incl. VAT: a
 new game must add no AWS cost beyond a DNS record. Home network: no inbound connections. Never commit secrets.
 AWS via the AWS MCP, not the CLI. Never stash another session's work. Report under 20 lines.
+
+## Final block (last line of your reply, exactly one)
+`HANDOFF: next=deployer services=<a,b>` or `HANDOFF: next=none` or `BLOCKED: <reason>`

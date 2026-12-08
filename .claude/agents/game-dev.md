@@ -28,3 +28,6 @@ Read CLAUDE.md fully and the plan section you were given before changing anythin
 brian-fouts.com is off limits. Nothing irreversible without the owner's OK. Never commit secrets
 (infra/secrets/, .env, config.sh, *secret*.yaml). AWS via the AWS MCP, not the CLI.
 Final report under 20 lines: what changed, tests run (pass/fail with output if failing), services to deploy.
+
+## Final block (last line of your reply, exactly one)
+`HANDOFF: next=deployer services=<a,b>` or `HANDOFF: next=none` or `BLOCKED: <reason>`
