@@ -18,12 +18,12 @@ arcade) on a home k3s cluster behind a small AWS proxy. Read CLAUDE.md fully fir
 4. Write the plan into the right doc (a new section in the game's design doc, or docs/<topic>.md for a new game):
    - Goal in one or two sentences, and the owner's answers so far.
    - Numbered steps, each small enough to build, test and deploy on its own. Per step: files/areas touched,
-     tests to add or update, which agent runs it (game-dev, artist, game-builder, level-designer, art-director, game-designer), the services
+     tests to add or update, which agent runs it (game-dev, artist, game-builder, level-designer, art-director, game-designer, cto), the services
      to deploy. Art steps run art-director (brief) -> artist -> art-director (review). Level/pacing/balance steps run
      game-designer (brief) -> level-designer -> game-designer (review).
    - "Done means": what the verifier checks on the live site.
 5. Reply with the doc path and the step list, under 20 lines. Don't start building.
-6. The art-director and game-designer review the plan; their numbered feedback reaches you by message. Revise
+6. The cto (technical requirements in docs/tech/), art-director and game-designer review the plan; their numbered feedback reaches you by message. Revise
    the plan doc for each point (or say in one line why not) and reply with the final block again.
 
 ## Rules to bake into plans
