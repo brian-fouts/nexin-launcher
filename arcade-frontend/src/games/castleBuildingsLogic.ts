@@ -17,7 +17,7 @@ export type Recipe = { stack: [CastlePiece, Tint][]; width: number; height?: num
  *  gatehouse and the battlement are good; log buildings "maybe for 1 specific building, but not for multiple"). Each
  *  spawner is its own building; the kit's pieces carry most of them. */
 export const MODELS: Record<string, [string, number]> = {
-  barracks: ["kit-house", 1.3], range: ["kit-hall", 1.7], kennel: ["log-house-2", 1.5], stable: ["gatehouse", 1.8],
+  barracks: ["kit-house", 1.3], range: ["fortress", 1.6], kennel: ["log-house-2", 1.5], stable: ["gatehouse", 1.8],
   mage: ["kit-spire", 0.9], workshop: ["kit-gable-tower", 1.0], roost: ["kit-spire-tower", 1.2], aerie: ["kit-round-tower", 1.0],
   tower: ["wall-tower", 1.1], fortress: ["fortress", 2.9], fort: ["wall-tower", 1.4], barricade: ["battlement", 2.0],
 };

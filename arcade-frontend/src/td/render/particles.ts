@@ -115,6 +115,11 @@ export class Particles {
     }
   }
 
+  /** Every particle gone at once (e.g. coming back to the tab: nothing left over from while it was hidden). */
+  clear() {
+    this.life.fill(0);
+  }
+
   update(dt: number) {
     for (let i = 0; i < this.n; i++) {
       if (this.life[i] <= 0) {

@@ -1,6 +1,7 @@
 // Bling My Grunt (owner's spec, 2026-12-07; arcade-backend bling.py): a 3 x 3 grid of walled base plots (the middle one
 // is the Bouncer's), fog of war, eight upgrade tracks of 20 levels shown on every grunt you own, barricades and towers.
 // Grunts are the Menagerie's Warrok, dressed by your levels (blingGrunts.ts); the Bouncer is a giant troll.
+import { CommandBar } from "./commandBar";
 import { play } from "../audio";
 import { color, COLORS, Snapshots, toWorld, type Fit } from "../util";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
@@ -41,58 +42,40 @@ export default function bling(c: GameCtx): GameClient {
   let houses: CastleBuildings | null = null;
   import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) houses = new CastleBuildings(COLORS.slice(0, 8), ["fortress", "fort", "barricade"]); }).catch(() => { /* */ });
 
-  const panel = document.createElement("div");
-  panel.className = "panel shop";
-  panel.style.cssText = "left:10px;top:60px;width:260px";
-  if (c.role === "player") c.hud.append(panel);
-  const head = document.createElement("div");
-  panel.append(head);
-  const buttons = new Map<string, HTMLButtonElement>();
+  // upgrades, buildings and the rally point as tiles on the command bar along the bottom (owner: "no game menu should
+  // require scrolling ... pimp my peon also has a scrolling menu ... the bottom of the hud has a place for upgrade and
+  // status")
+  const cmd = c.role === "player" ? new CommandBar(c.canvas, c.hud) : null;
+  let built = false;
 
   function buildPanel() {
-    if (!stat || buttons.size || c.role !== "player") return;
-    TRACKS.forEach((k, i) => {
-      const btn = document.createElement("button");
-      btn.onclick = () => c.send({ act: "buy", slot: k });
-      panel.append(btn);
-      buttons.set(k, btn);
-      void i;
-    });
-    for (const [key, kind] of Object.entries(BUILD_KEYS)) {
-      const btn = document.createElement("button");
-      btn.onclick = () => { placing = placing === kind ? null : kind; };
-      panel.append(btn);
-      buttons.set(kind, btn);
-      void key;
-    }
-    const rally = document.createElement("button");
-    rally.onclick = () => { placing = placing === "rally" ? null : "rally"; };
-    panel.append(rally);
-    buttons.set("rally", rally);
+    if (!stat || built || !cmd) return;
+    built = true;
+    cmd.setTiles([
+      ...TRACKS.map((k, i) => ({ key: k, hot: String(i + 1), label: stat.tracks[k].label, icon: ICON[k], desc: stat.tracks[k].does,
+        onClick: () => c.send({ act: "buy", slot: k }) })),
+      ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ key: kind, hot: key.toUpperCase(), label: stat.buildings[kind].label,
+        icon: kind === "tower" ? "🗼" : "🧱", desc: kind === "tower" ? "shoots enemy grunts in your base" : "keeps grunts out (R turns it)",
+        onClick: () => { placing = placing === kind ? null : kind; } })),
+      { key: "rally", hot: RALLY_KEY.toUpperCase(), label: "Rally point", icon: "🚩", desc: "new grunts walk here (click the map)",
+        onClick: () => { placing = placing === "rally" ? null : "rally"; } },
+    ]);
   }
   function refresh(g: any) {
-    if (!stat || !g.me) return;
-    head.innerHTML = `<b style="color:#ffd166">💰 ${g.me.gold}</b> &nbsp;+${g.me.income}/s &nbsp; grunts ${g.me.have}/${g.me.count}`;
-    TRACKS.forEach((k, i) => {
-      const btn = buttons.get(k)!;
+    if (!stat || !g.me || !cmd) return;
+    cmd.status.innerHTML = `<b style="color:#ffd166">💰 ${g.me.gold}</b> &nbsp;+${g.me.income}/s<br>grunts ${g.me.have}/${g.me.count}`;
+    for (const k of TRACKS) {
       const lv = g.me.lv[k], cost = g.me.costs[k], max = lv >= stat.max;
-      btn.innerHTML = `<span><span class="k">${i + 1}</span>${ICON[k]} ${stat.tracks[k].label} <b>${lv}/${stat.max}</b>` +
-        `<small><span style="display:inline-block;width:${Math.round(lv / stat.max * 100)}%;height:3px;background:#ffd166"></span><br>${stat.tracks[k].does}</small></span>` +
-        `<span class="c">${max ? "MAX" : cost + "g"}</span>`;
-      btn.disabled = max || g.me.gold < cost || g.me.out;
-    });
-    for (const [key, kind] of Object.entries(BUILD_KEYS)) {
-      const btn = buttons.get(kind)!, b = stat.buildings[kind];
-      btn.innerHTML = `<span><span class="k">${key.toUpperCase()}</span>${kind === "tower" ? "🗼" : "🧱"} ${b.label}<small>${kind === "tower" ? "shoots enemy grunts in your base" : "keeps grunts out (R turns it)"}</small></span><span class="c">${b.cost}g</span>`;
-      btn.disabled = g.me.gold < b.cost || g.me.out;
-      btn.classList.toggle("on", placing === kind);
+      cmd.update(k, { cost: max ? "MAX" : `${cost}g`, disabled: max || g.me.gold < cost || g.me.out,
+        desc: `<b>${stat.tracks[k].label} ${lv}/${stat.max}</b>${stat.tracks[k].does}` });
     }
-    const rb = buttons.get("rally");
-    if (rb) {
-      rb.innerHTML = `<span><span class="k">${RALLY_KEY.toUpperCase()}</span>🚩 Rally point<small>new grunts walk here (click the map)</small></span><span class="c"></span>`;
-      rb.classList.toggle("on", placing === "rally");
-      rb.disabled = g.me.out;
+    for (const kind of Object.values(BUILD_KEYS)) {
+      const b = stat.buildings[kind];
+      cmd.update(kind, { cost: `${b.cost}g`, disabled: g.me.gold < b.cost || g.me.out, on: placing === kind });
+      const img = houses?.ready ? houses.get(kind === "tower" ? "fort" : "barricade", (g.bases?.find((bs: any) => bs.id === c.meId)?.c ?? 0) % 8) : null;
+      if (img) cmd.picture(kind, img);
     }
+    cmd.update("rally", { cost: "", disabled: g.me.out, on: placing === "rally" });
   }
 
   const plotRect = (i: number, j: number) => [stat.gap + i * (stat.plot + stat.gap), stat.gap + j * (stat.plot + stat.gap), stat.plot, stat.plot];
@@ -276,6 +259,7 @@ export default function bling(c: GameCtx): GameClient {
       }
     },
     frame(now) {
+      cmd?.fit();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#101418"; g2.fillRect(0, 0, w, h);
@@ -432,7 +416,7 @@ export default function bling(c: GameCtx): GameClient {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       c.canvas.removeEventListener("pointerup", mu);
-      grunts?.dispose(); bouncer?.dispose();
+      grunts?.dispose(); bouncer?.dispose(); cmd?.destroy();
     },
   };
 }

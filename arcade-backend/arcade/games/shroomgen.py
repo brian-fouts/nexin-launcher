@@ -38,8 +38,8 @@ def _hazard(cs, d, rng, hard):
         return {"type": "patrol", "path": [list(a), list(b)], "speed": sp, "off": off, "what": "a mutant"}, 2.0 + 2 * hard
     if kind == "volley":
         every = round(5.0 - 1.8 * hard + rng.random(), 1)
-        return {"type": "boom", "c": list(mid), "radius": 1.2, "every": every, "fuse": round(2.0 - 0.8 * hard, 1),
-                "what": "a volley of arrows"}, every / 2
+        return {"type": "boom", "c": list(mid), "radius": 0.7, "every": every, "fuse": round(2.0 - 0.8 * hard, 1),
+                "what": "an archer's arrow"}, every / 2
     if kind == "flail":
         return {"type": "spin", "c": list(mid), "radius": 1.8, "arms": 1 + int(hard * 2.5), "balls": 2,
                 "speed": round(0.45 + 0.5 * hard, 2), "dir": rng.choice((-1, 1)), "what": "a troll's flail"}, 3.0

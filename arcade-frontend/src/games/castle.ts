@@ -1,3 +1,4 @@
+import { CommandBar } from "./commandBar";
 import { play } from "../audio";
 import { placeAt } from "./castlePlace";
 import { blendRows, color, fit, fmtTime, Snapshots, toWorld, type Fit } from "../util";
@@ -41,9 +42,18 @@ export default function castle(c: GameCtx): GameClient {
   let striking = false;
   const fx: Fx[] = [];
   // dragon breath: a cone of fire or frost from the dragon's mouth (it flies, so the mouth is above its ground spot)
-  const breaths: { x: number; y: number; x2: number; y2: number; t0: number; fire: boolean }[] = [];
+  const breaths: { id: number; x: number; y: number; x2: number; y2: number; t0: number; fire: boolean }[] = [];
+  let breathId = 0;
   const BREATH_LIFE = 650;
+  /** With the monsters' 3D layer up, breaths are Tower Defense's flame jets and ground fire (breathFx.ts); the
+   *  painted cone below is only the fallback until it loads. */
+  function breaths3d(now: number) {
+    for (let i = breaths.length - 1; i >= 0; i--) if (now - breaths[i].t0 >= BREATH_LIFE * 1.6) breaths.splice(i, 1);
+    // the jet starts where the mouth shows on the ground plane (the overlay maps world x/y to the 3D ground)
+    return breaths.map((b) => ({ id: b.id, x: b.x, z: b.y, x2: b.x2, z2: b.y2, frost: !b.fire, p: (now - b.t0) / (BREATH_LIFE * 1.6), r: b.fire ? 40 : 30 }));
+  }
   function drawBreaths(g2: CanvasRenderingContext2D, now: number) {
+    if (monsters?.ready) return; // drawn in 3D
     for (let i = breaths.length - 1; i >= 0; i--) {
       const b = breaths[i], p = (now - b.t0) / BREATH_LIFE;
       if (p >= 1) { breaths.splice(i, 1); continue; }
@@ -71,48 +81,41 @@ export default function castle(c: GameCtx): GameClient {
     }
   }
   const mouse = { x: -1, y: -1, shift: false };
-  const panel = document.createElement("div");
-  panel.className = "panel shop";
-  panel.style.cssText = "left:10px;top:60px;width:230px";
-  c.hud.append(panel);
-  const buttons = new Map<string, HTMLButtonElement>();
-  let strikeBtn: HTMLButtonElement | null = null;
+  // every building, and the Rescue Strike, as a tile on the command bar along the bottom (owner: "the towers on castle
+  // fight shouldn't be a scrollable list. it should be a pallette with every single option visible at all times")
+  const HOT = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"];
+  const cmd = c.role === "player" ? new CommandBar(c.canvas, c.hud) : null;
+  let built = false;
 
   function buildPanel() {
-    if (!stat || buttons.size || c.role !== "player") return;
-    ORDER.forEach((k, i) => {
+    if (!stat || built || !cmd) return;
+    built = true;
+    cmd.setTiles([...ORDER.map((k, i) => {
       const b = stat.buildings[k];
       const u = b.unit ? stat.units[b.unit] : null;
-      const btn = document.createElement("button");
       const desc = u ? `${u.name ?? b.unit} every ${b.every}s · ${u.fly ? (u.vs_air > 1 ? "flies · hunts fliers" : "flies · burns ground armies") : u.range > 60 ? `ranged (hits fliers) · strong vs ${STRONG[u.atk]}` : `melee · strong vs ${STRONG[u.atk]}`}`
         : k === "tower" ? "shoots nearby enemies" : k === "shrine" ? "heals nearby friends" : `+${b.income} income`;
-      btn.innerHTML = `<span><span class="k">${i + 1}</span>${ICON[k]} ${b.label}<small>${desc}</small></span><span class="c">${b.cost}g</span>`;
-      btn.onclick = () => { sel = sel === k ? null : k; striking = false; refresh(); };
-      panel.append(btn);
-      buttons.set(k, btn);
-    });
-    strikeBtn = document.createElement("button");
-    strikeBtn.innerHTML = `<span><span class="k">R</span>☄ Rescue Strike<small>once per game · near your castle</small></span>`;
-    strikeBtn.onclick = () => { striking = !striking; sel = null; refresh(); };
-    panel.append(strikeBtn);
+      return { key: k, hot: HOT[i], label: b.label, icon: ICON[k], desc: `${desc} · ${b.cost} gold`, onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
+    }), { key: "strike", hot: "R", label: "Rescue Strike", icon: "☄", desc: "once per game · near your castle", onClick: () => { striking = !striking; sel = null; refresh(); } }]);
   }
 
   function refresh() {
+    if (!cmd || !stat) return;
     const g = snaps.latest();
     const gold = g?.me?.gold ?? 0;
-    for (const [k, btn] of buttons) {
-      btn.classList.toggle("sel", sel === k);
-      btn.disabled = gold < stat.buildings[k].cost;
+    for (const k of ORDER) {
+      cmd.update(k, { cost: `${stat.buildings[k].cost}g`, disabled: gold < stat.buildings[k].cost, on: sel === k });
+      const img = towers?.ready && g?.me ? towers.get(k, g.me.tm) : null;
+      if (img) cmd.picture(k, img);
     }
-    if (strikeBtn) {
-      strikeBtn.classList.toggle("sel", striking);
-      strikeBtn.disabled = !g?.me?.strike;
-    }
+    cmd.update("strike", { cost: g?.me?.strike ? "" : "used", disabled: !g?.me?.strike, on: striking });
+    if (g?.me) cmd.status.innerHTML = `<b style="color:#ffd166">💰 ${g.me.gold}</b> &nbsp;+${g.me.inc} every 10s (next in ${Math.ceil(g.income_in)})<br>` +
+      `You: <b style="color:${TEAM[g.me.tm]}">${TEAM_NAME[g.me.tm]}</b> &nbsp;☄ ${g.me.strike ? "ready" : "used"}`;
   }
 
   const kd = (e: KeyboardEvent) => {
-    const n = parseInt(e.key, 10);
-    if (n >= 1 && n <= ORDER.length) { sel = sel === ORDER[n - 1] ? null : ORDER[n - 1]; striking = false; refresh(); }
+    const n = HOT.indexOf(e.key);
+    if (n >= 0 && n < ORDER.length) { sel = sel === ORDER[n] ? null : ORDER[n]; striking = false; refresh(); }
     if (e.key.toLowerCase() === "r") { striking = !striking; sel = null; refresh(); }
     if (e.key === "Escape") { sel = null; striking = false; refresh(); }
   };
@@ -153,12 +156,10 @@ export default function castle(c: GameCtx): GameClient {
     state(g, events, s, now) {
       if (s) { stat = s; buildPanel(); }
       snaps.push(g, now);
-      if (g.me) panel.style.cssText = g.me.tm === 0 ? "left:10px;top:60px;width:240px" : "right:10px;top:60px;width:240px";
-      else panel.style.display = "none";
       refresh();
       for (const e of events) {
         if (e.k === "shot" && (e.a === "fire" || e.a === "frost")) { // a dragon breathes on its target (owner: "neither ... are breathing anything")
-          breaths.push({ x: e.x, y: e.y - MOUTH[e.a], x2: e.x2, y2: e.y2, t0: now, fire: e.a === "fire" });
+          breaths.push({ id: ++breathId, x: e.x, y: e.y - MOUTH[e.a], x2: e.x2, y2: e.y2, t0: now, fire: e.a === "fire" });
           play(e.a === "fire" ? "whoosh1|whoosh2|whoosh3" : "glass", { vol: 0.3, gap: 0.15 });
         } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
@@ -175,6 +176,7 @@ export default function castle(c: GameCtx): GameClient {
       }
     },
     frame(now) {
+      cmd?.fit();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#11161b"; g2.fillRect(0, 0, w, h);
@@ -261,6 +263,7 @@ export default function castle(c: GameCtx): GameClient {
       }
       if (monsters?.ready) { // (also with none alive: the fallen still lie there)
         const P = MONSTER_PAD;
+        monsters.breaths = breaths3d(now);
         const img = monsters.render(shown.map(([id, kind, tm, x, y, , fight]) => ({ id, kind, tm, x, y, fight: !!fight })),
           [g.w, g.h], (g.w + 2 * P) * f.s, (g.h + 2 * P) * f.s, dt);
         if (img) g2.drawImage(img, -P, -P, g.w + 2 * P, g.h + 2 * P);
@@ -286,9 +289,7 @@ export default function castle(c: GameCtx): GameClient {
       label(g2, fmtTime(g.tl - g.t), w / 2, 26, 14, "#ccc");
       label(g2, `${g.castle[1]} ${TEAM_NAME[1]} castle`, w / 2 + 30, 26, 16, TEAM[1], "left");
       if (g.me) {
-        label(g2, `💰 ${g.me.gold}   +${g.me.inc} every 10s (next in ${Math.ceil(g.income_in)})   ☄ ${g.me.strike ? "ready" : "used"}   You: ${TEAM_NAME[g.me.tm]}`,
-          w / 2, 48, 14, "#ffd166");
-        if (!sel && !striking) label(g2, "Pick a building (1-9), then click your build grid", w / 2, h - 12, 13, "#adb5bd");
+        if (!sel && !striking) label(g2, "Pick a building below (1-9, 0, -), then click your build grid", w / 2, h - 12, 13, "#adb5bd");
       }
       g.board.forEach((r: any, i: number) => {
         const x = r.tm === 0 ? (g.me?.tm === 0 ? 270 : 14) : (g.me?.tm === 1 ? w - 270 : w - 14);
@@ -303,7 +304,7 @@ export default function castle(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointerdown", md);
       c.canvas.removeEventListener("pointermove", mm);
       c.canvas.removeEventListener("contextmenu", cm);
-      panel.remove();
+      cmd?.destroy();
     },
   };
 }

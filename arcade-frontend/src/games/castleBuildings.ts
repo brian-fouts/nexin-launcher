@@ -6,10 +6,14 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadRock, stone } from "./stoneShader";
 import { RECIPES, TINTS, VIEW, type Tint } from "./castleBuildingsLogic";
 
-const PX = 192;
+/** Baked size: the image is drawn ~250 game units wide, i.e. up to ~500 screen pixels on a Retina display (owner:
+ *  "bling my grunt's castle is blurry. it should be crisp"). */
+const PX = 512;
 /** How much of its own texture a model gets as glow in the bake (the Fortress Kit's stone is near black). */
 const MODEL_LIFT: Record<string, number> = { "kit-house": 0.55, "kit-hall": 0.55, "kit-spire": 0.55, "kit-gable-tower": 0.55,
   "kit-spire-tower": 0.55, "kit-round-tower": 0.55, fortress: 0.15 };
+/** Every other model gets a little of its own texture as glow too, so no face in shadow bakes pure black. */
+const DEFAULT_LIFT = 0.3;
 
 export class CastleBuildings {
   ready = false;
@@ -64,10 +68,14 @@ export class CastleBuildings {
         m.traverse((o) => { // no environment map in the bake: metal would come out black, so every surface is lit as matte
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
-          const lift = MODEL_LIFT[r.model!] ?? 0; // some kits' stone is near black: a little of their own texture as glow
+          const lift = MODEL_LIFT[r.model!] ?? DEFAULT_LIFT; // some kits' stone is near black: a little of their own texture as glow
           const fix = (mat: THREE.Material) => {
             const c = (mat as THREE.MeshStandardMaterial).clone();
             c.metalness = 0; c.roughness = Math.max(0.75, c.roughness ?? 1);
+            // open tops and inner walls (a gatehouse's walkway) were culled to black holes (owner screenshot)
+            c.side = THREE.DoubleSide;
+            // untextured roofs that are plain black in the model (spires, the gate tower's cap) read as holes: slate
+            if (!c.map && c.color && c.color.r + c.color.g + c.color.b < 0.25) c.color = new THREE.Color("#5d6470");
             if (lift && c.map) { c.emissiveMap = c.map; c.emissive = new THREE.Color(lift, lift, lift); }
             return c;
           };
@@ -78,10 +86,21 @@ export class CastleBuildings {
         m.scale.setScalar(k);
         m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k);
         g.add(m);
-        const flag = place(art.castle.flag, tinted("team"));
-        flag.position.set((r.size ?? 1.6) * 0.5, 0, (r.size ?? 1.6) * 0.45);
-        flag.scale.setScalar(0.75);
-        g.add(flag);
+        // one paved stone plinth under every building, trimmed in the team's colour: the set reads as one style and
+        // each sits on its build square
+        const bare = kind === "fortress" || kind === "barricade"; // Bling My Grunt's keep and walls: its yard says whose
+        const side = Math.max(1.25, (r.size ?? 1.6) * 0.95);
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(side, 0.1, side), this.gritty(new THREE.MeshStandardMaterial({ color: "#9a948a", roughness: 0.95 })));
+        slab.position.y = -0.05;
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(side + 0.08, 0.06, side + 0.08), new THREE.MeshStandardMaterial({ color: this.teams[tm], roughness: 0.7 }));
+        trim.position.y = -0.09;
+        if (!bare) g.add(slab, trim);
+        if (!bare) {
+          const flag = place(art.castle.flag, tinted("team"));
+          flag.position.set((r.size ?? 1.6) * 0.5, 0, (r.size ?? 1.6) * 0.45);
+          flag.scale.setScalar(0.75);
+          g.add(flag);
+        }
       }
       let y = 0;
       for (const [piece, t] of real ? [] : r.stack) {

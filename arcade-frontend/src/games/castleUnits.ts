@@ -5,6 +5,8 @@
 import * as THREE from "three";
 import { Horde, modelUrl } from "../td/render/horde";
 import { tiltCamera } from "./iceBoardCamera";
+import { BreathFx } from "./breathFx";
+import type { Breath } from "./breathFxLogic";
 import { CAMERA_DIST, CASTLE_ROSTER, PAD, headingFrom } from "./castleUnitsLogic";
 
 export type UnitDraw = { id: number; kind: string; tm: number; x: number; y: number; fight: boolean };
@@ -17,6 +19,10 @@ export class CastleUnits {
   private hordes = new Map<string, Horde>();
   private prev = new Map<number, { x: number; y: number; heading: number; speed: number }>();
   private dead = false;
+  private breath = new BreathFx();
+  private clock = 0;
+  /** Dragon breaths to draw with the next render (world units). */
+  breaths: Breath[] = [];
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -27,7 +33,7 @@ export class CastleUnits {
     sun.position.set(-300, 900, 500);
     const front = new THREE.DirectionalLight("#ffffff", 1.5);
     front.position.set(0, 300, 900);
-    this.scene.add(sun, front, new THREE.HemisphereLight("#eef4ff", "#8a7a5a", 2.6));
+    this.scene.add(sun, front, new THREE.HemisphereLight("#eef4ff", "#8a7a5a", 2.6), this.breath.group);
     for (const [kind, r] of Object.entries(CASTLE_ROSTER)) {
       const h = new Horde(kind, 150, CASTLE_ROSTER);
       this.hordes.set(kind, h);
@@ -71,6 +77,8 @@ export class CastleUnits {
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
     }
+    this.clock += dt;
+    this.breath.update(this.breaths, this.clock, dt);
     this.renderer.render(this.scene, this.camera);
     return c;
   }

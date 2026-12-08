@@ -5,10 +5,10 @@ import type { IceBoard } from "./iceBoard";
 import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
-import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, puffball, tripSway } from "./shroomTheme";
+import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripSway } from "./shroomTheme";
 import { raceLine, raceTip } from "./escapeRace";
 import type { ModelLayer } from "./modelLayer";
-import { HEROES, SHROOM_ROSTER, shroomCast } from "./modelLayerLogic";
+import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
@@ -36,6 +36,7 @@ export default function escape(c: GameCtx): GameClient {
   // Shroom World's players and monsters are Menagerie characters (owner: "all pc and npc art must be one of the models
   // from the menagerie"); loaded on first sight of the shroom rules, 2D stand-ins until then
   let cast: ModelLayer | null = null, castLoading = false, castT = 0;
+  const shots = new Map<string, number>(); // archer hazard -> when its arrow flew (for the tracer and the stuck arrow)
   let levelShown = -1;
   let theme = THEMES.ice;
   const keys = new Set<string>();
@@ -381,32 +382,43 @@ export default function escape(c: GameCtx): GameClient {
           }
           continue;
         }
-        if (e.k === "boom") { // a volley on a marked spot: an archer (or a dragon) at its post aims, the ring fills, then it lands
-          const look = puffball(e.fz ?? 0, !!e.bl, e.r);
+        if (e.k === "boom") { // an archer (or a dragon) at its post aims at a marked spot, then lets fly
+          // owner: "arrows aren't shot 20 at a time and they dont explode ... use an effect from tower defense": one
+          // arrow, drawn as Tower Defense's tracer (a hot streak, a flash at the bow and a spark where it lands), then
+          // it stands in the ground; a dragon breathes Tower Defense's flame jet onto the spot (modelLayer/breathFx)
           const [sx, sy] = e.s ?? [e.h[0], e.h[1] - 3 * T];
-          g2.fillStyle = look.color;
-          g2.beginPath(); g2.arc(e.h[0], e.h[1], e.r * look.fill, 0, Math.PI * 2); g2.fill();
-          if (!e.bl && (e.fz ?? 0) > 0.35) { // taking aim
+          const dragon = e.by === "fire-dragon";
+          if (!e.bl && (e.fz ?? 0) > 0.35) { // taking aim: where it will land
             g2.strokeStyle = "rgba(255,80,60,.5)"; g2.lineWidth = 1.5; g2.setLineDash([3, 5]);
             g2.beginPath(); g2.moveTo(sx, sy); g2.lineTo(e.h[0], e.h[1]); g2.stroke(); g2.setLineDash([]);
           }
-          if (e.bl && e.by === "fire-dragon") { // a cone of fire from the dragon onto the spot
-            const ang = Math.atan2(e.h[1] - sy, e.h[0] - sx), len = Math.hypot(e.h[0] - sx, e.h[1] - sy) + e.r;
-            const grad = g2.createLinearGradient(sx, sy, e.h[0], e.h[1]);
-            grad.addColorStop(0, "rgba(255,240,180,.95)"); grad.addColorStop(0.5, "rgba(255,140,40,.85)"); grad.addColorStop(1, "rgba(200,40,10,.6)");
-            g2.fillStyle = grad; g2.beginPath(); g2.moveTo(sx, sy);
-            g2.lineTo(sx + Math.cos(ang - 0.28) * len, sy + Math.sin(ang - 0.28) * len);
-            g2.lineTo(sx + Math.cos(ang + 0.28) * len, sy + Math.sin(ang + 0.28) * len); g2.closePath(); g2.fill();
-          } else if (e.bl) { // the arrows land: shafts sticking out all over the ring
-            g2.strokeStyle = "#5c3d1e"; g2.lineWidth = 2;
-            for (let k = 0; k < 14; k++) {
-              const a = k * 2.399, r = e.r * Math.sqrt((k + 0.5) / 14);
-              const x = e.h[0] + Math.cos(a) * r, y = e.h[1] + Math.sin(a) * r;
-              g2.beginPath(); g2.moveTo(x, y); g2.lineTo(x - 3, y - 9); g2.stroke();
-              g2.fillStyle = "#e9ecef"; g2.fillRect(x - 4.5, y - 11, 3, 3);
+          const key = `${g.lvl.i}:${g.en.indexOf(e)}`;
+          if (e.bl && !shots.has(key)) shots.set(key, now);
+          if (!e.bl && shots.has(key) && now - shots.get(key)! > 1200) shots.delete(key);
+          const since = shots.has(key) ? now - shots.get(key)! : Infinity;
+          if (!dragon && since < 1200) {
+            const ang = Math.atan2(e.h[1] - sy, e.h[0] - sx);
+            if (since < 140) { // TD's tracer: line (3, 2.4, 1.2) at 0.9, flash #ffd68a at the bow, sparks #fff0c0 at the hit
+              const k = 1 - since / 140;
+              g2.strokeStyle = `rgba(255,220,160,${0.9 * k})`; g2.lineWidth = 2.2;
+              g2.beginPath(); g2.moveTo(sx, sy); g2.lineTo(e.h[0], e.h[1]); g2.stroke();
+              g2.fillStyle = `rgba(255,214,138,${k})`; g2.beginPath(); g2.arc(sx, sy, 6 * k + 2, 0, Math.PI * 2); g2.fill();
+              g2.fillStyle = `rgba(255,240,192,${k})`; g2.beginPath(); g2.arc(e.h[0], e.h[1], 4, 0, Math.PI * 2); g2.fill();
             }
+            // the arrow, stuck in the ground where it hit, tilted back toward the archer
+            const fade = since > 900 ? 1 - (since - 900) / 300 : 1;
+            g2.globalAlpha = Math.max(0, fade);
+            g2.strokeStyle = "#5c3d1e"; g2.lineWidth = 2;
+            g2.beginPath(); g2.moveTo(e.h[0], e.h[1]); g2.lineTo(e.h[0] - Math.cos(ang) * 10, e.h[1] - Math.sin(ang) * 10 - 9); g2.stroke();
+            g2.fillStyle = "#e9ecef"; g2.fillRect(e.h[0] - Math.cos(ang) * 10 - 2, e.h[1] - Math.sin(ang) * 10 - 11, 4, 3);
+            g2.globalAlpha = 1;
           }
-          if (!cast?.has(e.by === "fire-dragon" ? "fire-dragon" : "archer")) { // until the model loads: a marker at the post
+          if (dragon && e.bl && !(trippy && cast?.has("fire-dragon"))) { // fallback until the 3D layer is up
+            const grad = g2.createRadialGradient(e.h[0], e.h[1], 2, e.h[0], e.h[1], e.r);
+            grad.addColorStop(0, "rgba(255,160,40,.8)"); grad.addColorStop(1, "rgba(200,40,10,0)");
+            g2.fillStyle = grad; g2.beginPath(); g2.arc(e.h[0], e.h[1], e.r, 0, Math.PI * 2); g2.fill();
+          }
+          if (!cast?.has(dragon ? "fire-dragon" : "archer")) { // until the model loads: a marker at the post
             g2.fillStyle = "#c92a2a"; g2.beginPath(); g2.arc(sx, sy, 8, 0, Math.PI * 2); g2.fill();
           }
         } else if (e.k === "spin" && g.rules.sugar) { // a troll swinging spiked iron balls on chains
@@ -439,6 +451,7 @@ export default function escape(c: GameCtx): GameClient {
         castT = now;
         if (cast?.ready) {
           const PADW = 3 * T, rect: [number, number, number, number] = [view[0] - PADW, view[1] - PADW, view[2] + PADW, view[3] + PADW];
+          cast.breaths = shroomBreaths(g.en);
           const img = cast.render(shroomCast({ lvl: g.lvl, pl, en: g.en }), rect, (rect[2] - rect[0]) * f.s, (rect[3] - rect[1]) * f.s, dtc);
           if (img) g2.drawImage(img, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
         }

@@ -36,3 +36,15 @@ describe("Menagerie cast", () => {
     expect(BOUNTY_ROSTER.ninja.weapon?.kind).toBe("dagger");
   });
 });
+
+describe("Shroom World dragons breathe Tower Defense's fire", () => {
+  it("only a blasting fire dragon breathes, from its post onto the spot", async () => {
+    const { shroomBreaths } = await import("./modelLayerLogic");
+    const en = [{ k: "boom", by: "fire-dragon", bl: true, s: [10, 20], h: [110, 20], r: 40 },
+      { k: "boom", by: "fire-dragon", bl: false, s: [0, 0], h: [1, 1], r: 40 },
+      { k: "boom", bl: true, s: [0, 0], h: [5, 5], r: 20 }];
+    const b = shroomBreaths(en);
+    expect(b).toHaveLength(1);
+    expect([b[0].x, b[0].z, b[0].x2, b[0].z2]).toEqual([10, 20, 110, 20]);
+  });
+});

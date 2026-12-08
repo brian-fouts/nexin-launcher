@@ -13,6 +13,7 @@ const FRAG = /* glsl */ `
 uniform float uTime;
 uniform float uSeed;
 uniform float uPower;
+uniform float uFrost;
 varying vec2 vUv;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -49,6 +50,10 @@ void main() {
   col = mix(col, red, smoothstep(0.62, 0.95, heat));
   float nozzle = (1.0 - smoothstep(0.0, 0.14, u)) * (1.0 - smoothstep(0.0, 0.35, abs(v)));
   col = mix(col, vec3(0.45, 0.62, 1.0), nozzle * 0.8);
+  // frost breath (Castle Squabble's ice dragon): the same jet in white, ice blue and deep blue
+  vec3 frost = mix(vec3(0.95, 0.98, 1.0), vec3(0.55, 0.82, 1.0), smoothstep(0.1, 0.45, heat));
+  frost = mix(frost, vec3(0.18, 0.42, 0.95), smoothstep(0.5, 0.95, heat));
+  col = mix(col, frost, uFrost);
   // Brighter where it's hot (for the bloom); the outer flames thin out into see-through tongues.
   float glowAmt = 0.9 + 0.5 * (1.0 - smoothstep(0.0, 0.45, heat));
   float tongues = mix(1.0, smoothstep(0.25, 0.65, n2 + 0.25 * (1.0 - heat)), smoothstep(0.45, 0.9, heat));
@@ -57,7 +62,7 @@ void main() {
 
 type Jet = { group: THREE.Group; mat: THREE.ShaderMaterial; power: number; on: boolean };
 
-export type JetInput = { id: number; x: number; y: number; z: number; aim: number; range: number; coneDegrees: number };
+export type JetInput = { id: number; x: number; y: number; z: number; aim: number; range: number; coneDegrees: number; frost?: boolean };
 
 export class FlameJets {
   readonly group = new THREE.Group();
@@ -75,6 +80,7 @@ export class FlameJets {
         this.group.add(jet.group);
       }
       jet.on = true;
+      jet.mat.uniforms.uFrost.value = f.frost ? 1 : 0;
       const half = Math.tan(((f.coneDegrees || 40) * Math.PI) / 360) * f.range;
       jet.group.position.set(f.x, f.y + 1.2, f.z);
       jet.group.rotation.set(0, -f.aim, 0);
@@ -98,7 +104,7 @@ export class FlameJets {
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.NormalBlending, toneMapped: false,
-      uniforms: { uTime: { value: 0 }, uSeed: { value: (id * 7.31) % 10 }, uPower: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uSeed: { value: (id * 7.31) % 10 }, uPower: { value: 0 }, uFrost: { value: 0 } },
     });
     const group = new THREE.Group();
     // A tapered ribbon (narrow at the nozzle, wide at the end). Local x: 0..1 along the jet; z: -0.5..0.5 across.

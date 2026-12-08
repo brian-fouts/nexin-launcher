@@ -5,6 +5,8 @@
 import * as THREE from "three";
 import { Horde, modelUrl, type RosterEntry } from "../td/render/horde";
 import { tiltCamera } from "./iceBoardCamera";
+import { BreathFx } from "./breathFx";
+import type { Breath } from "./breathFxLogic";
 import { faceFrom, IdTable, type ModelDraw } from "./modelLayerLogic";
 
 export class ModelLayer {
@@ -16,6 +18,10 @@ export class ModelLayer {
   private ids = new IdTable();
   private prev = new Map<number, { x: number; y: number; heading: number; speed: number }>();
   private dead = false;
+  private breath = new BreathFx();
+  private clock = 0;
+  /** Dragon breaths (Tower Defense's flame jet and ground fire) to draw with the next render, in world units. */
+  breaths: Breath[] = [];
 
   constructor(roster: Record<string, RosterEntry>, private readonly dist = 3000, exposure = 1.8) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -26,7 +32,7 @@ export class ModelLayer {
     sun.position.set(-300, 900, 500);
     const front = new THREE.DirectionalLight("#ffffff", 1.5);
     front.position.set(0, 300, 900);
-    this.scene.add(sun, front, new THREE.HemisphereLight("#eef4ff", "#6a5a7a", 2.6));
+    this.scene.add(sun, front, new THREE.HemisphereLight("#eef4ff", "#6a5a7a", 2.6), this.breath.group);
     for (const [kind, r] of Object.entries(roster)) {
       const h = new Horde(kind, 64, roster);
       this.hordes.set(kind, h);
@@ -72,6 +78,8 @@ export class ModelLayer {
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
     }
+    this.clock += dt;
+    this.breath.update(this.breaths, this.clock, dt);
     this.renderer.render(this.scene, this.camera);
     return c;
   }

@@ -58,6 +58,18 @@ export function shroomCast(g: { lvl: { i: number }; pl: any[]; en: any[] }): Mod
   return out;
 }
 
+/** Fire dragons breathing onto their spots right now: Tower Defense's flame jet from the post to the spot, the spot
+ *  burning (breathFx.ts). */
+export function shroomBreaths(en: any[]): import("./breathFxLogic").Breath[] {
+  const out: import("./breathFxLogic").Breath[] = [];
+  en.forEach((e, i) => {
+    if (e.k !== "boom" || e.by !== "fire-dragon" || !e.bl) return;
+    const [sx, sy] = e.s ?? e.h;
+    out.push({ id: 1000 + i, x: sx, z: sy, x2: e.h[0], z2: e.h[1], frost: false, p: 0.4, r: e.r * 0.8 });
+  });
+  return out;
+}
+
 // ---------------------------------------------------------------- Bounty Hunters (world units: a hunter's radius is 16)
 // the rogue assassin (owner: "it should look like a rogue assassin"): the Menagerie's Ninja with a dagger, knife stab clip
 export const BOUNTY_ROSTER: Record<string, RosterEntry> = {
