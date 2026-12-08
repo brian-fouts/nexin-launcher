@@ -19,14 +19,14 @@
 #   44b079b82fb87ace3d146c88667d4279dabd887d0d2561829a44c856a82a2f81  buildings/wall-tower.glb
 #   3ccab35bdf929cda01915ea504dc45fa22a110c14d7a6df6b6b40b29ca468ace  characters/archer.glb
 #   7ddbe72fcd76b532979896909eaeaf0615a928f023166918089e1c3a643e2877  characters/centaur.glb
-#   39b7cd5a6a38f47f79fad9401a5232ab1344e25f2d03779fed3e65801f8e4585  characters/fae.glb
+#   3cbe5438ab551c36b6afce3f025a7555b2be7b9d18ef407775dd8cba7c306d88  characters/fae.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
-#   18b999203e2ea4eb067439234a92dde20c2d26cf0237d3293136b94a5f16d98c  characters/frost-giant.glb
+#   88f78467f2d12e8c554f1872890d6915bb3d98a25b859a5f246de92b419779a4  characters/frost-giant.glb
 #   a9b09e9df7d90d82b195b7ae0dbb7a33f016d6562d1955502a9cd93983f17fcb  characters/game/archer.glb
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
-#   31bb8b98b21a7709dd78c51c5f1cc2799a45168a381dce90ec2da442cbdede92  characters/game/fae.glb
+#   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  characters/game/fae.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
-#   2a4ea4909a62dd54a6632a1e0c5164a2308c452a4dc3969fccd978468e49d047  characters/game/frost-giant.glb
+#   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
 #   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
@@ -59,4 +59,4 @@
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   0f3e0bcb4335984204515562f40512038a4b4d38511877eb858582ab5bf757b6  characters/wendigo.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:4cc14f48ba912bedf9649d78f0c5ed94280b70dd347ef99db33ff84b9803c6c6
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:25ebae8c4128e0bdd100a825f223e464f5b88a2ec2babf6ded9276f94864ef77
