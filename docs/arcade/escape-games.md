@@ -36,3 +36,7 @@ minute maximum"
 - Mutants cross the path and walk far out into the void on both sides (level 1: about 6 tiles past each edge on
   average, slowly); later levels shorten the walk and speed them up. Archer volleys (slow fuses on level 1), troll
   flails from level 2, necromancers from level 3, a fire dragon from level 4. One magic shroom, inside a hazard.
+- Owner, 2026-12-08: "the shroom world map is too regular ... the path needs to narrow sometimes. it needs to be narrow
+  far more often. and more obstacles". The path is now mostly 1 tile wide (60%), sometimes 2 or 3; it wanders inside
+  its lane, jogging sideways between cells, and wide runs fray; most straights carry a hazard and long ones two (about
+  30-50 hazards a level, up from ~18). Checkpoint pads, the start and the exit stay 3 x 3.
