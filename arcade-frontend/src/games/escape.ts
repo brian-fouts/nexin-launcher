@@ -7,6 +7,7 @@ import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripSway } from "./shroomTheme";
 import { raceLine, raceTip } from "./escapeRace";
+import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect, type CameraMode } from "./escapeCamera";
@@ -87,7 +88,16 @@ export default function escape(c: GameCtx): GameClient {
   const cku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
   const ku = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); sendKeys(); };
   const pos = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; };
-  const md = (e: PointerEvent) => { pos(e); mouseDown = true; lastT = ""; sendTarget(); fx.push({ kind: "ring", ...toWorld(f!, mouse.x, mouse.y), r: 14, t0: performance.now(), life: 300, color: "#fff" }); };
+  const md = (e: PointerEvent) => {
+    pos(e);
+    if (e.shiftKey && f) { // shift+click: one more waypoint after the ones already ordered (no follow-the-mouse)
+      const p = toWorld(f, mouse.x, mouse.y);
+      c.send({ tx: Math.round(p.x), ty: Math.round(p.y), queue: 1 });
+      fx.push({ kind: "ring", ...p, r: 10, t0: performance.now(), life: 300, color: "#9be15d" });
+      return;
+    }
+    mouseDown = true; lastT = ""; sendTarget(); fx.push({ kind: "ring", ...toWorld(f!, mouse.x, mouse.y), r: 14, t0: performance.now(), life: 300, color: "#fff" });
+  };
   const mm = (e: PointerEvent) => pos(e);
   const mu = () => { mouseDown = false; };
   const cm = (e: Event) => e.preventDefault();
@@ -469,6 +479,7 @@ export default function escape(c: GameCtx): GameClient {
           continue;
         }
         const mine = p.id === g.me?.id;
+        if (mine && p.q?.length) drawQueue(g2, p.x, p.y, p.q, now);
         g2.save();
         g2.translate(p.x, p.y);
         const lift = waveAt(p.x, p.y);

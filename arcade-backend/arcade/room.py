@@ -260,7 +260,9 @@ class Room:
                 "watchers": sorted(s.name for s in self.sockets.values() if s.role == "watcher"),
                 "rematch": self.rematch and {"from": self.rematch["from"], "names": self.rematch["names"]},
                 "sides": side_view,
-                "result": self.result}
+                "result": self.result,
+                # a game's own end-of-game stats (Castle Squabble: winners, losers, damage...), when it has them
+                "summary": self.phase == "ended" and getattr(self.game, "summary", None) and self.game.summary() or None}
 
     async def _send(self, consumer, fx=None):
         seat = self.sockets.get(consumer)

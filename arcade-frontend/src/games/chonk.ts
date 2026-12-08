@@ -2,6 +2,7 @@ import { play } from "../audio";
 import { Blood, drawBanks, drawChain, drawMeatHook, drawRiver, drawRock } from "./chonkArt";
 import { blendById, color, fit, Snapshots, type Fit } from "../util";
 import { arenaInput } from "./input";
+import { drawQueue } from "./queuePath";
 import { FOG, drawFog, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
@@ -170,6 +171,8 @@ export default function chonk(c: GameCtx): GameClient {
           g2.setLineDash([]);
         }
       }
+      const mineNow: any = me && pos.get(me.id);
+      if (mineNow?.q?.length) drawQueue(g2, mineNow.x, mineNow.y, mineNow.q, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
       // HUD

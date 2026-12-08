@@ -11,6 +11,8 @@ Tiles: # deadly  . ice  m mirror ice (steering reversed)  f fast ice  u black ic
        p penguin to rescue (Polar)  o candy (Sugar)  * golden candy (+1 continue)
 """
 import math
+
+from . import route
 from dataclasses import dataclass
 
 from .base import BaseGame, dist, num, r1
@@ -66,7 +68,8 @@ class Player:
         self.a = 0.0
         self.alive = True
         self.body = None  # where they died
-        self.tx = self.ty = None  # click target
+        self.tx = self.ty = None  # click target (the head of the queue)
+        self.route: list = []  # shift-clicked waypoints after it
         self.kx = self.ky = 0.0  # keyboard direction
         self.on_ice = False
         self.over = 0.0  # time spent over a deadly tile
@@ -195,6 +198,7 @@ class EscapeGame(BaseGame):
         p.boosted = 0.0
         p.ready = READY
         p.tx = p.ty = None
+        p.route.clear()
         p.on_ice = False
         p.sugar = 0.0
         if reset:
@@ -220,8 +224,12 @@ class EscapeGame(BaseGame):
         if not p:
             return
         if "tx" in msg:
-            p.tx = num(msg.get("tx"), p.x, -T, self.cols * T + T)
-            p.ty = num(msg.get("ty"), p.y, -T, self.rows * T + T)
+            x, y = num(msg.get("tx"), p.x, -T, self.cols * T + T), num(msg.get("ty"), p.y, -T, self.rows * T + T)
+            if msg.get("queue") and p.tx is not None:
+                route.order(p.route, x, y, True)  # shift+click: after everything already ordered
+            else:
+                p.route.clear()
+                p.tx, p.ty = x, y
         if msg.get("boost") and self.PRESET.boost and p.alive and p.ready <= 0 and p.boost_cd <= 0 \
                 and self.tile(p.x, p.y) in ICE:
             p.boosted, p.boost_cd = BOOST_TIME, BOOST_EVERY
@@ -230,6 +238,15 @@ class EscapeGame(BaseGame):
             p.kx, p.ky = num(msg.get("kx"), 0, -1, 1), num(msg.get("ky"), 0, -1, 1)
             if p.kx or p.ky:
                 p.tx = p.ty = None
+                p.route.clear()
+
+    @staticmethod
+    def _next(p):
+        """The current move order is done: the next queued waypoint, if any."""
+        if p.route:
+            p.tx, p.ty = p.route.pop(0)
+        else:
+            p.tx = p.ty = None
 
     def _desired(self, p):
         """The direction the player asks for, or None."""
@@ -237,7 +254,9 @@ class EscapeGame(BaseGame):
             return math.atan2(p.ky, p.kx)
         if p.tx is not None:
             if dist(p.x, p.y, p.tx, p.ty) < 4:
-                return None
+                self._next(p)
+                if p.tx is None:
+                    return None
             return math.atan2(p.ty - p.y, p.tx - p.x)
         return None
 
@@ -317,7 +336,7 @@ class EscapeGame(BaseGame):
             p.x += math.cos(p.a) * sp * dt
             p.y += math.sin(p.a) * sp * dt
             if p.tx is not None and dist(p.x, p.y, p.tx, p.ty) < 12:
-                p.tx = p.ty = None  # reached the click: keep sliding, stop steering
+                self._next(p)  # reached the click: on to the next queued one, or keep sliding and stop steering
         else:
             p.on_ice = False
             p.boosted = 0.0  # the boost only works on ice
@@ -649,7 +668,7 @@ class EscapeGame(BaseGame):
                 continue
             fx, fy = p.x, p.y
             p.x, p.y = (to[0] + .5) * T, (to[1] + .5) * T
-            p.tx = p.ty = None
+            self._next(p)  # through a teleporter: on with the queue (the old click is behind)
             p.tele_cd = 0.6
             self.emit("teleport", who=p.name, fx=r1(fx), fy=r1(fy), x=r1(p.x), y=r1(p.y))
 
@@ -804,7 +823,8 @@ class EscapeGame(BaseGame):
             "items": [[c, r, ch] for (c, r), ch in self.items.items()],
             "pl": [{"id": p.pid, "n": p.name, "c": p.color, "x": r1(p.x), "y": r1(p.y), "a": round(p.a, 2),
                     "al": p.alive, "bn": p.benched, "tm": p.team, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
-                    "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score}
+                    "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score,
+                    "q": ([[r1(p.tx), r1(p.ty)]] if p.tx is not None else []) + route.view(p.route, r1)}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
                     "c": [r1(e.get("x", 0)), r1(e.get("y", 0))], **({"f": [round(f, 2) for f in e["face"]]} if "face" in e else {}),

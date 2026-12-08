@@ -24,6 +24,21 @@ const launch = parseLaunch(location.pathname, location.search);
 const info = infoFor(launch.slug);
 const LAUNCHER = launcherUrl(location.host);
 
+/** A game's end-of-game stats (owner, Castle Squabble: "the players on the winning team, the players on the losing
+ *  team. how much damage they did, basic stats"): one table per team, winners first. */
+function summaryTable(sum: { teams: { name: string; won: boolean; castle: number; players: Record<string, any>[] }[]; cols: [string, string][] }) {
+  const wrap = el("div", { class: "summary" });
+  for (const t of sum.teams) {
+    const head = el("tr", {}, el("th", {}, "Player"), ...sum.cols.map(([, label]) => el("th", {}, label)));
+    const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
+    const rows = t.players.map((p) => el("tr", {}, el("td", {}, p.n + (p.bot ? " 🤖" : "")),
+      ...sum.cols.map(([k]) => el("td", { class: best[k] > 0 && p[k] === best[k] && k !== "lost" ? "top" : "" }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
+    wrap.append(el("h2", { class: t.won ? "won" : "lost" }, `${t.won ? "🏆 Winners" : "Defeated"}: ${t.name} (castle ${t.castle})`),
+      el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
+  }
+  return wrap;
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, any> = {}, ...kids: (Node | string)[]) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -204,8 +219,9 @@ function playPage(gi: GameInfo) {
     const watch = el("button", { class: "btn ghost" }, "Look at the board");
     watch.onclick = () => overlay.classList.add("hidden");
     row.append(watch);
-    overlay.replaceChildren(el("div", { class: "card" },
+    overlay.replaceChildren(el("div", { class: lobby.summary ? "card wide" : "card" },
       el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, lobby.result || ""),
+      lobby.summary ? summaryTable(lobby.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
   }
 

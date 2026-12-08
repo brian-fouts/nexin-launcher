@@ -29,7 +29,15 @@ export function arenaInput(canvas: HTMLCanvasElement, getFit: () => Fit | null, 
     mouse.x = e.clientX - r.left;
     mouse.y = e.clientY - r.top;
   };
-  const md = (e: PointerEvent) => { mm(e); if (e.button === 0 || e.button === 2) packet(clickAct); };
+  // left click: the action; right click: walk there (shift: after the moves already ordered; WASD overrides)
+  const md = (e: PointerEvent) => {
+    mm(e);
+    if (e.button === 0) packet(clickAct);
+    else if (e.button === 2) {
+      const [mx, my] = moveVector(keys), a = aim();
+      send({ mx, my, ax: Math.round(a.x), ay: Math.round(a.y), gx: Math.round(a.x), gy: Math.round(a.y), queue: e.shiftKey });
+    }
+  };
   const cm = (e: Event) => e.preventDefault();
   const blur = () => keys.clear();
   window.addEventListener("keydown", kd);

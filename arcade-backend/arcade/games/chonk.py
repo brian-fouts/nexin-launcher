@@ -4,6 +4,7 @@ side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slo
 instant kill. Hook a teammate to rescue them, hook the river snacks for power-ups, and hooks that collide clang."""
 import math
 
+from . import route
 from .base import BaseGame, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
 
 # owner: "the map is too wide. each side should be about 1.5x as wide as the current river, and the hook should go all
@@ -65,6 +66,8 @@ class Chonk:
     def __init__(self, pid, name, team, color):
         self.pid, self.name, self.team, self.color = pid, name, team, color
         self.x = self.y = 0.0
+        self.route: list = []  # move orders (route.py): right-click, shift queues
+        self.kx = self.ky = 0.0  # WASD as sent
         self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
         self.level = 0
         self.kills = self.deaths = 0
@@ -126,7 +129,15 @@ class Game(BaseGame):
         c = self.chonks.get(pid)
         if not c:
             return
-        c.mx, c.my = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
+        # WASD (mx/my) wins and drops the move orders; a right-click (gx/gy) orders a move, shift (queue) adds it
+        c.kx, c.ky = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
+        c.mx, c.my = c.kx, c.ky
+        if c.kx or c.ky:
+            c.route.clear()
+        if "gx" in msg:
+            # nobody crosses the river: an order over the water stops at your own bank's edge
+            gx = self._on_bank(bank_of(c.x), clamp(num(msg.get("gx"), c.x, -500, W + 500), c.r, W - c.r), c.r)
+            route.order(c.route, gx, clamp(num(msg.get("gy"), c.y, -500, H + 500), c.r, H - c.r), bool(msg.get("queue")))
         c.ax, c.ay = num(msg.get("ax"), c.x, -500, W + 500), num(msg.get("ay"), c.y, -500, H + 500)
         if msg.get("act") == "hook":
             c.want_hook = True
@@ -166,6 +177,10 @@ class Game(BaseGame):
         self.t += dt
         for pid in self.bots:
             self._bot(self.chonks[pid], dt)
+        for c in self.chonks.values():  # people's move orders (bots steer themselves)
+            if c.pid not in self.bots and not (c.kx or c.ky):
+                d = route.steer(c.route, c.x, c.y, 8)
+                c.mx, c.my = d if d else (0.0, 0.0)
         for c in self.chonks.values():
             c.cd = max(0.0, c.cd - dt)
             c.shield = max(0.0, c.shield - dt)
@@ -423,7 +438,7 @@ class Game(BaseGame):
             return not fog or o is None or o.team == me.team or visible(h["x"], h["y"])
         out = {
             "w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "score": self.score, "limit": self.limit,
-            "chonks": [{"id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),
+            "chonks": [{"q": route.view(c.route, r1) if c.pid == pid else [], "id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),
                         "a": round(c.a, 2), "r": c.r, "hp": c.hp, "lv": c.level, "sh": c.shield > 0,
                         "dr": c.dragged_by is not None, "bf": sorted(c.buffs)}
                        for c in self.chonks.values() if c.alive and seen(c)],

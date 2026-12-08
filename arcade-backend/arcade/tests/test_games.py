@@ -1518,3 +1518,70 @@ def test_chonk_map_is_narrow_and_the_hook_crosses_it():
     assert chonk.BASE_SPEED == 125
     for x, y, w, h in chonk.ROCKS:
         assert 0 <= x and x + w <= chonk.RIVER_L or chonk.RIVER_R <= x and x + w <= chonk.W
+
+
+def test_castle_game_over_summary_has_both_teams_and_damage():
+    # owner: "the castlefight game over screen should show a summary. the players on the winning team, the players on
+    # the losing team. how much damage they did, basic stats"
+    g = castle.Game({"starting_gold": 5000}, random.Random(3))
+    g.add_player("a", "Ann")
+    g.add_player("b", "Bob")
+    g.begin()
+    assert g.summary() is None  # not over yet
+    run(g, 240)  # bots build and fight for four minutes
+    if not g.result:
+        g.castle[1] = 0
+        g.step(1 / 20)
+    s = g.summary()
+    assert [t["won"] for t in s["teams"]] == [True, False]
+    names = {r["n"] for t in s["teams"] for r in t["players"]}
+    assert {"Ann", "Bob"} <= names
+    row = s["teams"][0]["players"][0]
+    assert {"dmg", "castle", "kills", "built", "spent", "spawned", "lost", "razed", "bot"} <= set(row)
+    total = sum(r["dmg"] for t in s["teams"] for r in t["players"])
+    assert total > 0
+
+
+def test_shift_click_queues_moves_in_the_mazes_and_a_plain_click_resets():
+    # owner: "in all maze games, shift+click should queue up a movement action. the queue is endless. a click without
+    # shift resets the queue"
+    from arcade.games import sugar as sg
+    g = sg.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.begin()
+    p = g.players["a"]
+    g.command("a", {"tx": p.x + 40, "ty": p.y})
+    for k in range(1, 6):
+        g.command("a", {"tx": p.x + 40 * k, "ty": p.y + 10 * k, "queue": True})
+    assert len(p.route) == 5
+    assert len(g.view("a")["pl"][0]["q"]) == 6  # the current target and the five queued
+    g.command("a", {"tx": p.x - 30, "ty": p.y})  # plain click: the queue is gone
+    assert p.route == [] and p.tx == p.x - 30
+    for k in range(1200):
+        g.command("a", {"tx": p.x + k, "ty": p.y, "queue": True})
+    assert len(p.route) == 1000  # effectively endless
+
+
+def test_right_click_move_orders_queue_in_bounty_and_chonk():
+    # owner: "bounty hunters, assassins, pudge wars.. every game where you control a character, you must be able to
+    # queue commands"
+    g = bounty.Game({}, random.Random(2))
+    g.add_player("a", "A")
+    g.begin()
+    h = g.hunters["a"]
+    h.x, h.y = 560.0, 260.0  # open ground (no walls between)
+    g.command("a", {"gx": 640, "gy": 260})
+    g.command("a", {"gx": 640, "gy": 340, "queue": True})
+    assert len(h.route) == 2
+    run(g, 3)
+    assert abs(h.x - 640) < 12 and abs(h.y - 340) < 12  # walked both legs
+    g.command("a", {"gx": 500, "gy": 500})
+    g.command("a", {"mx": 1, "my": 0})  # WASD takes over and drops the orders
+    assert h.route == []
+    c = chonk.Game({}, random.Random(2))
+    c.add_player("a", "A")
+    c.begin()
+    me = c.chonks["a"]
+    c.command("a", {"gx": chonk.W - 10, "gy": 450})  # across the river: stops at its own bank
+    gx = me.route[0][0]
+    assert (gx <= chonk.RIVER_L) if me.x < chonk.MID else (gx >= chonk.RIVER_R)

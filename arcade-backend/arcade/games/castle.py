@@ -128,11 +128,29 @@ class Game(BaseGame):
                 return False
             team = 0 if sizes[0] <= sizes[1] else 1
         self.players[pid] = {"team": team, "gold": self.start_gold, "strike": True, "color": len(self.players),
-                             "kills": 0, "built": 0}
+                             "kills": 0, "built": 0, "dmg": 0.0, "castle_dmg": 0.0, "spent": 0, "spawned": 0, "lost": 0,
+                             "razed": 0}
         self.names[pid] = name
         return True
 
     SIDES = 2  # the lobby lets players pick a side (room.py)
+
+    def summary(self):
+        """The game-over screen (owner: "should show a summary. the players on the winning team, the players on the
+        losing team. how much damage they did, basic stats"): each team, winners first, every seat's stats."""
+        if not self.result:
+            return None
+        won = 0 if self.result.startswith("West") else 1
+        teams = []
+        for t in (won, 1 - won):
+            rows = [{"n": self.names.get(q, "?"), "bot": q in self.bots, "dmg": round(p["dmg"]), "castle": round(p["castle_dmg"]),
+                     "kills": p["kills"], "built": p["built"], "spent": p["spent"], "spawned": p["spawned"], "lost": p["lost"],
+                     "razed": p["razed"]} for q, p in self.players.items() if p["team"] == t]
+            rows.sort(key=lambda r: -r["dmg"])
+            teams.append({"name": "West" if t == 0 else "East", "won": t == won, "castle": round(self.castle[t]), "players": rows})
+        return {"teams": teams,
+                "cols": [["dmg", "Damage"], ["castle", "To castle"], ["kills", "Kills"], ["lost", "Units lost"],
+                         ["spawned", "Units"], ["built", "Built"], ["razed", "Razed"], ["spent", "Gold spent"]]}
 
     def lobby_sides(self) -> list:
         """Seats on each side, for the lobby."""
@@ -202,6 +220,7 @@ class Game(BaseGame):
             return False
         p["gold"] -= spec["cost"]
         p["built"] += 1
+        p["spent"] += spec["cost"]
         x, y = round(x, 1), round(y, 1)
         bid = self._id()
         self.buildings[bid] = {"id": bid, "kind": kind, "team": p["team"], "owner": pid,
@@ -279,6 +298,8 @@ class Game(BaseGame):
         kind = BUILDINGS[b["kind"]]["unit"]
         spec = UNITS[kind]
         uid = self._id()
+        if b["owner"] in self.players:
+            self.players[b["owner"]]["spawned"] += 1
         self.units[uid] = {"id": uid, "kind": kind, "team": b["team"], "owner": b["owner"],
                            "x": b["x"] + (CELL / 2 if b["team"] == 0 else -CELL / 2), "y": b["y"],
                            "hp": spec["hp"], "max": spec["hp"], "cd": 0.0, "tgt": None, "retarget": 0.0,
@@ -391,20 +412,32 @@ class Game(BaseGame):
         elif kind == "b":
             b = self.buildings.get(ref)
             if b:
-                b["hp"] -= spec["dmg"] * MATRIX[spec["atk"]]["fort"]
+                hit = min(b["hp"], spec["dmg"] * MATRIX[spec["atk"]]["fort"])
+                b["hp"] -= hit
+                self._credit(u["owner"], "dmg", hit)
                 if b["hp"] <= 0:
                     del self.buildings[ref]
                     self.emit("rubble", x=b["x"], y=b["y"])
                     if u["owner"] in self.players:
                         self.players[u["owner"]]["gold"] += BUILDINGS[b["kind"]]["cost"] // 4
+                        self.players[u["owner"]]["razed"] += 1
         else:
-            self.castle[ref] = max(0, self.castle[ref] - spec["dmg"] * MATRIX[spec["atk"]]["fort"])
+            hit = min(self.castle[ref], spec["dmg"] * MATRIX[spec["atk"]]["fort"])
+            self.castle[ref] -= hit
+            self._credit(u["owner"], "dmg", hit)
+            self._credit(u["owner"], "castle_dmg", hit)
             self.emit("castle_hit", team=ref)
 
+    def _credit(self, pid, stat, amount):
+        if pid in self.players:
+            self.players[pid][stat] += amount
+
     def _hurt_unit(self, v, dmg, by):
+        self._credit(by, "dmg", min(max(v["hp"], 0), dmg))
         v["hp"] -= dmg
         if v["hp"] <= 0 and v["id"] in self.units:
             del self.units[v["id"]]
+            self._credit(v["owner"], "lost", 1)
             self.emit("die", id=v["id"], x=v["x"], y=v["y"], kind=v["kind"])
             if by in self.players:
                 self.players[by]["gold"] += UNITS[v["kind"]]["bounty"]

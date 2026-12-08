@@ -6,6 +6,7 @@ import { slashSegments } from "./bountyStab";
 import type { ModelLayer } from "./modelLayer";
 import { BOUNTY_ROSTER, bountyCast } from "./modelLayerLogic";
 import { arenaInput } from "./input";
+import { drawQueue } from "./queuePath";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 export default function bounty(c: GameCtx): GameClient {
@@ -121,6 +122,8 @@ export default function bounty(c: GameCtx): GameClient {
           if (hu.b) label(g2, "👑 BOUNTY", hu.x, hu.y - 72, 12, "#ffd166");
         }
       }
+      const mineNow: any = hunters.find((hu: any) => hu.id === me?.id);
+      if (mineNow?.q?.length) drawQueue(g2, mineNow.x, mineNow.y, mineNow.q, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
       hud(g2, g, w, h);

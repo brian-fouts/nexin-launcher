@@ -6,6 +6,7 @@ facing) for a moment and hits whoever is within arm's reach in front of you; two
 E = decoy. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 points instead of 1."""
 import math
 
+from . import route
 from .base import BaseGame, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
 
 W, H = 1600, 1000
@@ -38,6 +39,8 @@ class Hunter:
     def __init__(self, pid, name, color):
         self.pid, self.name, self.color = pid, name, color
         self.x = self.y = 0.0
+        self.route: list = []  # move orders (route.py): right-click, shift queues
+        self.kx = self.ky = 0.0  # WASD as sent
         self.a = 0.0
         self.hp = HP
         self.alive = False
@@ -82,7 +85,13 @@ class Game(BaseGame):
         h = self.hunters.get(pid)
         if not h:
             return
-        h.mx, h.my = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
+        # WASD (mx/my) wins and drops the move orders; a right-click (gx/gy) orders a move, shift (queue) adds it
+        h.kx, h.ky = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
+        h.mx, h.my = h.kx, h.ky
+        if h.kx or h.ky:
+            h.route.clear()
+        if "gx" in msg:
+            route.order(h.route, num(msg.get("gx"), h.x, -200, W + 200), num(msg.get("gy"), h.y, -200, H + 200), bool(msg.get("queue")))
         h.ax, h.ay = num(msg.get("ax"), h.x, -200, W + 200), num(msg.get("ay"), h.y, -200, H + 200)
         act = msg.get("act")
         if act in ("fire", "dash", "cloak", "decoy"):
@@ -132,6 +141,10 @@ class Game(BaseGame):
         self.t += dt
         for pid in self.bots:
             self._bot(self.hunters[pid], dt)
+        for h in self.hunters.values():  # people's move orders (bots steer themselves)
+            if h.pid not in self.bots and not (h.kx or h.ky):
+                d = route.steer(h.route, h.x, h.y, 8)
+                h.mx, h.my = d if d else (0.0, 0.0)
         for h in self.hunters.values():
             for k in h.cd:
                 h.cd[k] = max(0.0, h.cd[k] - dt)
@@ -318,7 +331,7 @@ class Game(BaseGame):
         for h in self.hunters.values():
             if not h.alive or not self.visible_to(me, h):
                 continue
-            hs.append({"id": h.pid, "n": h.name, "c": h.color, "x": r1(h.x), "y": r1(h.y), "a": round(h.a, 2), "hp": h.hp,
+            hs.append({"q": route.view(h.route, r1) if h.pid == pid else [], "id": h.pid, "n": h.name, "c": h.color, "x": r1(h.x), "y": r1(h.y), "a": round(h.a, 2), "hp": h.hp,
                        "cl": h.cloak > 0, "sh": h.shield > 0, "b": h is bounty, "st": h.root > 0})
         for d in self.decoys:
             o = self.hunters.get(d["o"])
