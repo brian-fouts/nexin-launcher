@@ -134,6 +134,9 @@ class Game(BaseGame):
         c.mx, c.my = c.kx, c.ky
         if c.kx or c.ky:
             c.route.clear()
+        if msg.get("act") == "stop":  # owner: "the S key should clear the command queue and make the selected units stop"
+            c.route.clear()
+            c.mx, c.my = c.kx, c.ky
         if "gx" in msg:
             # nobody crosses the river: an order over the water stops at your own bank's edge
             gx = self._on_bank(bank_of(c.x), clamp(num(msg.get("gx"), c.x, -500, W + 500), c.r, W - c.r), c.r)

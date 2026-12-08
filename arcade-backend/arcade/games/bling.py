@@ -212,6 +212,17 @@ class Game(BaseGame):
                 u = self.units.get(int(num(i, -1)))
                 if u and u["owner"] == pid:
                     u["order"] = spot if act == "order" else None
+                    u["hold"] = False
+                    u["tgt"], u["retarget"], u["via"] = None, 0.0, None
+        elif act == "stop":
+            # owner: "the S key should clear the command queue and make the selected units stop moving. They will still
+            # respond to agro": each chosen grunt holds where it stands (an order on its own spot); _find still pulls it
+            # into fights within AGGRO
+            ids = msg.get("ids") if isinstance(msg.get("ids"), list) else []
+            for i in ids[:200]:
+                u = self.units.get(int(num(i, -1)))
+                if u and u["owner"] == pid:
+                    u["order"], u["hold"] = (u["x"], u["y"]), True
                     u["tgt"], u["retarget"], u["via"] = None, 0.0, None
         elif act == "buy":
             self.buy(pid, str(msg.get("slot")))
@@ -413,7 +424,7 @@ class Game(BaseGame):
             pos = self._pos(u["tgt"]) if u["tgt"] else None
             if pos is None:  # gather round its order or the rally point, each on its own spot of a little spiral (no clump)
                 rx, ry = u.get("order") or self.p[u["owner"]]["rally"]
-                k = u["id"] % 24
+                k = 0 if u.get("hold") else u["id"] % 24  # a stopped grunt holds its own spot, no spiral
                 a, rr = k * 2.39996, 16 * math.sqrt(k)
                 tx, ty, rad = rx + math.cos(a) * rr, ry + math.sin(a) * rr, 0
             else:

@@ -1585,3 +1585,73 @@ def test_right_click_move_orders_queue_in_bounty_and_chonk():
     c.command("a", {"gx": chonk.W - 10, "gy": 450})  # across the river: stops at its own bank
     gx = me.route[0][0]
     assert (gx <= chonk.RIVER_L) if me.x < chonk.MID else (gx >= chonk.RIVER_R)
+
+
+# owner (2026-12-08): "the S key should clear the command queue and make the selected units stop moving. They will still
+# respond to agro, if they have it" -- a `stop` command in every game that queues moves (route.py)
+def test_stop_clears_the_queue_and_halts_in_the_mazes():
+    from arcade.games import sugar as sg
+    g = sg.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.begin()
+    p = g.players["a"]
+    p.ready = 0
+    g.command("a", {"tx": p.x + 40, "ty": p.y})
+    for k in range(2, 5):
+        g.command("a", {"tx": p.x + 40 * k, "ty": p.y, "queue": True})
+    assert p.tx is not None and len(p.route) == 3
+    g.command("a", {"stop": 1})
+    assert p.tx is None and p.route == [] and g.view("a")["pl"][0]["q"] == []
+    assert g._desired(p) is None  # nothing left to walk toward
+
+
+@pytest.mark.parametrize("module", [bounty, chonk])
+def test_stop_clears_the_queue_and_halts_in_bounty_and_chonk(module):
+    g = module.Game({}, random.Random(2))
+    g.add_player("a", "A")
+    g.begin()
+    u = (g.hunters if module is bounty else g.chonks)["a"]
+    u.x, u.y = (560.0, 260.0) if module is bounty else (u.x, module.H / 2)  # open ground
+    y0, dy = u.y, 150.0 if module is bounty else 200.0
+    g.command("a", {"gx": u.x, "gy": y0 + dy})
+    g.command("a", {"gx": u.x, "gy": y0 + dy * 1.5, "queue": True})
+    run(g, 0.2)
+    assert len(u.route) == 2 and u.y > y0 + 5  # walking the first leg
+    g.command("a", {"mx": 0, "my": 0, "act": "stop"})
+    assert u.route == []
+    x1, y1 = u.x, u.y
+    run(g, 1)
+    assert abs(u.x - x1) < 1 and abs(u.y - y1) < 1  # stood still
+
+
+def test_bling_stop_holds_the_selected_grunts_and_they_still_fight():
+    g = bling.Game({}, random.Random(3))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    g.units.clear()
+    for _ in range(3):
+        g._spawn("a")
+    ids = sorted(g.units)
+    a = g.p["a"]
+    g.command("a", {"act": "order", "ids": ids, "x": a["gx"] - 300.0, "y": a["gy"] - 300.0})
+    for _ in range(int(0.5 * bling.TICK)):
+        g._units(1 / bling.TICK)
+    where = {i: (g.units[i]["x"], g.units[i]["y"]) for i in ids}
+    g.command("a", {"act": "stop", "ids": ids[:2]})
+    g.command("b", {"act": "stop", "ids": ids[2:]})  # not b's grunts: ignored
+    for _ in range(int(3 * bling.TICK)):
+        g._units(1 / bling.TICK)
+    for i in ids[:2]:
+        u = g.units[i]
+        assert math.hypot(u["x"] - where[i][0], u["y"] - where[i][1]) < 8  # stopped where they stood
+    u3 = g.units[ids[2]]
+    assert math.hypot(u3["x"] - where[ids[2]][0], u3["y"] - where[ids[2]][1]) > 20  # the unselected one kept going
+    # aggro still pulls a stopped grunt into a fight
+    held = g.units[ids[0]]
+    g._spawn("b")
+    foe = next(v for v in g.units.values() if v["owner"] == "b")
+    foe["x"], foe["y"] = held["x"] + bling.AGGRO * 0.5, held["y"]
+    held["retarget"] = 0
+    g._units(1 / bling.TICK)
+    assert held["tgt"] == ("u", foe["id"])

@@ -230,6 +230,9 @@ class EscapeGame(BaseGame):
             else:
                 p.route.clear()
                 p.tx, p.ty = x, y
+        if msg.get("stop"):  # owner: "the S key should clear the command queue and make the selected units stop moving"
+            p.tx = p.ty = None
+            p.route.clear()
         if msg.get("boost") and self.PRESET.boost and p.alive and p.ready <= 0 and p.boost_cd <= 0 \
                 and self.tile(p.x, p.y) in ICE:
             p.boosted, p.boost_cd = BOOST_TIME, BOOST_EVERY

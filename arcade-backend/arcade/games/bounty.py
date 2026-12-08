@@ -90,6 +90,9 @@ class Game(BaseGame):
         h.mx, h.my = h.kx, h.ky
         if h.kx or h.ky:
             h.route.clear()
+        if msg.get("act") == "stop":  # owner: "the S key should clear the command queue and make the selected units stop"
+            h.route.clear()
+            h.mx, h.my = h.kx, h.ky
         if "gx" in msg:
             route.order(h.route, num(msg.get("gx"), h.x, -200, W + 200), num(msg.get("gy"), h.y, -200, H + 200), bool(msg.get("queue")))
         h.ax, h.ay = num(msg.get("ax"), h.x, -200, W + 200), num(msg.get("ay"), h.y, -200, H + 200)
