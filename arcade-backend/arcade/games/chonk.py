@@ -27,6 +27,30 @@ _LEFT = [(40, 150, 60, 70), (95, 420, 55, 90), (30, 690, 70, 60)]
 ROCKS = _LEFT + [(W - x - w, H - y - h, w, h) for x, y, w, h in _LEFT]
 SNACKS = ["speed", "double", "big", "heal"]
 
+# Economy + shop (docs/arcade/chonk-sticks.md "Economy + shop numbers"; unused until plan 2026-12-08 step 5).
+# Bands checked by math in tests/test_chonk_economy.py.
+SHOP_PRICE = 100  # gold per level, flat
+SHOP_MAX_LEVEL = 20  # per stat
+SHOP_STATS = ["hook_speed", "hitbox", "run_speed", "health", "damage", "armor"]
+START_GOLD = 300
+PASSIVE_GOLD = 1.0  # per second
+TEAM_SHARE = 100  # each member of the killing team
+BOUNTY_BASE, BOUNTY_PER_LEVEL = 20, 2  # killer: base + per level the victim bought
+COMEBACK_STEP, COMEBACK_CAP = 0.15, 2.0  # trailing team's share x (1 + step x deficit), at most cap
+COMEBACK_FROM = 2  # ... when trailing by at least this many kills ("Trailing by 2+")
+# per bought level: hook speed and run speed are fractions of the base (run speed multiplies the chonk-level speed),
+# hitbox px of hook radius, health max HP, damage fraction of hook + chomp, armor flat per hit
+HOOK_SPEED_GAIN = 0.07
+HITBOX_GAIN = 1.25
+RUN_SPEED_GAIN = 0.045
+HEALTH_GAIN = 4
+DAMAGE_GAIN = 0.025
+ARMOR_GAIN = 0.55
+ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
+HOOK_R_CAP = 40  # hook radius incl. the big snack
+BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
+BULLSEYE_ARMOR = 0.025  # bullseye window x (1 - this x armor level)
+
 
 def bank_of(x):
     """Which bank a point is on (0 left, 1 right)."""

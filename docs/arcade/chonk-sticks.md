@@ -81,6 +81,32 @@ even-vs-even TTK within 2% up to 24 levels (symmetric buying doesn't stretch mat
 health+armor: 3 hits, 1.23-1.46x base TTK; base vs that tank 5 hits. Levels bought per player: 5v5 ≈ 15-17,
 3v3 ≈ 16-19, 1v1 ≈ 24-31 (typical 15-8..15-14); blowout loser (15-5) ≈ 10-12. 1v1 at e = 70, 15-14 is the edge.
 
+### Final numbers (level-designer, step 4; constants at the top of chonk.py, test test_chonk_economy.py)
+
+Changed from the proposal to meet every band (all 10 Done-means hold for e = 35 and e = 70):
+- Hook speed +7%/level (900 -> 2160), run speed +4.5%/level multiplicative (125 -> 237.5 at chonk 0; 53 -> 101 at
+  chonk 6), armor -0.55 per hit (max -11): lifts the two weakest stats, trims the strongest. Hitbox, health, damage,
+  floor 40%, bullseye factor, hook cap 40 and big snack +13 as proposed.
+- Gold: start 300, team share 100, bounty 20 + 2 x victim's bought levels, comeback x (1 + 0.15 x deficit) only when
+  trailing by 2+ (matches the "Trailing by 2+" popup), cap x2; passive 1 g/s. With the proposal 5v5 losers got ~13
+  levels, 1v1 winners up to 33, and with comeback from deficit 1 a 15-14 loser out-earned the winner.
+- Model detail: two-stat builds split the spend evenly; T uses TTK(even 12 vs even 12) ("even 2" = 2 per stat);
+  kills interleaved by rounding; victims have spent all earned gold.
+
+Test table (`scripts/test-backend.sh arcade-backend -s arcade/tests/test_chonk_economy.py`):
+```
+3  e=35: single stat 20 vs base KD 1.24-1.43 ratio 1.15 (hook_speed 1.24, hitbox 1.32, run 1.30, health 1.43, damage 1.27, armor 1.41)
+3  e=70: single stat 20 vs base KD 1.17-1.43 ratio 1.22 (hook_speed 1.17, hitbox 1.39, run 1.22, health 1.43, damage 1.27, armor 1.41)
+4  e=35 vs even spread: S=6 singles 0.97-1.02 pairs 0.97-1.02; S=12 0.94-1.03 / 0.94-1.03; S=18 0.90-1.03 / 0.92-1.03
+4  e=70 vs even spread: S=6 singles 0.96-1.03 pairs 0.97-1.03; S=12 0.92-1.04 / 0.94-1.06; S=18 0.87-1.04 / 0.90-1.07 (low: run speed)
+5  max damage vs max health+armor: 3 hits, 1.43x base TTK (16.7 s / 22.3 s); base vs tank 5 hits; max hook+chomp 97.5 < 100
+6  P(bullseye|hit) base 0.20, vs armor 20 0.10, chonk-6 vs armor 20 0.27; chonk 6 + 20 run vs chonk 0 KD 0.94 / 0.91
+7  e=35 levels (15-8..15-14) 1v1 21.9-27.6, 2v2 18.6-22.5, 3v3 17.6-20.9, 4v4 17.1-20.2, 5v5 16.8-19.7; blowout loser 12.6-16.5
+7  e=70 levels (15-8..15-14) 1v1 22.8-28.6, 2v2 19.0-22.9, 3v3 17.8-21.2, 4v4 17.3-20.4, 5v5 16.9-19.9; blowout loser 12.7-17.4
+8  even-vs-even TTK spend 0-24: 0.986-1.000 / 0.981-1.000 x base
+9  hook radius max incl. big snack 40.0 (cap 40); heal -> 180 HP at health 20
+```
+
 ### Feedback (step 5 builds it)
 
 Gold popups by source (team share, bounty, comeback); board shows each chonk's bought levels; tooltips with cost and
