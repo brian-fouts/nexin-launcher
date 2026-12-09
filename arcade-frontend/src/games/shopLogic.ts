@@ -19,6 +19,15 @@ export const SHOPS: Record<string, ShopDef> = {
       { key: "move_speed", hot: "7", placeholder: "👢" }, { key: "count", hot: "8", placeholder: "👥" },
     ],
   },
+  // plan 2026-12-08 step 5: the six 20-level upgrades at your bank's shop (only open while you stand at it)
+  "chonk-sticks": {
+    title: "Chonk shop", key: "u",
+    items: [
+      { key: "hook_speed", hot: "1", placeholder: "💨" }, { key: "hitbox", hot: "2", placeholder: "🪝" },
+      { key: "run_speed", hot: "3", placeholder: "👢" }, { key: "health", hot: "4", placeholder: "❤️" },
+      { key: "damage", hot: "5", placeholder: "🍖" }, { key: "armor", hot: "6", placeholder: "🛡" },
+    ],
+  },
 };
 
 // ------------------------------------------------------------------------------------------------ layout

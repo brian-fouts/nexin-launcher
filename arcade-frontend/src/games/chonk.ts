@@ -7,6 +7,8 @@ import { drawQueue } from "./queuePath";
 import { FOG, drawFog, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
+import { Shop } from "./shop";
+import { SHOP, ShopProximity, chonkShopItems, goldPopups, hotkeySlot, type ChonkStatic } from "./chonkShopLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -23,6 +25,26 @@ export default function chonk(c: GameCtx): GameClient {
   const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop") });
   const blood = new Blood();
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
+  // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle; the popover opens when you step up to it.
+  // The client only sends intent ({act: "buy", slot}); range, price, cap and slot are the server's checks.
+  let stat: ChonkStatic | null = null;
+  let near = false;
+  const prox = new ShopProximity();
+  const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks", (slot) => c.send({ act: "buy", slot })) : null;
+  const toggleShop = () => {
+    if (!shop) return;
+    if (shop.isOpen) { shop.close(); prox.dismiss(); }
+    else if (near) { shop.open(); prox.reopen(); }
+    else c.toast("Walk up to your shop (the stall at your bank's outer edge) to buy", "#ffd43b");
+  };
+  const kd = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || c.role !== "player") return;
+    const k = e.key.toLowerCase();
+    if (k === SHOP.key) toggleShop();
+    else if (k === "escape" && shop?.isOpen) { shop.close(); prox.dismiss(); }
+    else { const slot = hotkeySlot(k, near); if (slot) c.send({ act: "buy", slot }); }
+  };
+  window.addEventListener("keydown", kd);
   /** Blood erupts out of whoever the hook hit, sprayed away from the thrower. */
   const gore = (g: any, e: any, now: number, n: number) => {
     const hk = (g.hooks as any[]).reduce((best: any, h: any) => !best || Math.hypot(h.x - e.x, h.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? h : best, null);
@@ -32,9 +54,19 @@ export default function chonk(c: GameCtx): GameClient {
   };
 
   return {
-    state(g, events, _s, now) {
+    state(g, events, st, now) {
+      if (st) stat = st;
       snaps.push(g, now);
       const myId = g.me?.id;
+      near = !!g.me?.shop;
+      if (shop && stat && g.me) {
+        const to = prox.update(near, shop.isOpen);
+        if (to === "open") shop.open(); else if (to === "close") shop.close();
+        const items = chonkShopItems(stat, g.me.up ?? {});
+        shop.update(items, g.me.gold ?? 0, !near || !g.me.alive);
+        shell.afford(g.me.gold ?? 0, items.filter((i) => i.level < i.max).map((i) => ({ label: i.label, cost: i.cost,
+          how: "walk up to the stall at your bank's outer edge and right-click it in the shop" })));
+      }
       for (const e of events) {
         if (e.k === "throw") {
           play("whoosh1|whoosh2", { vol: 0.4 });
@@ -54,18 +86,24 @@ export default function chonk(c: GameCtx): GameClient {
           play("groan1|groan2", { vol: 0.6 });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           if (e.kid === myId) c.toast(`You chomped ${e.v}! Chonk level up`, "#ffd43b");
-          else if (e.vid === myId) c.toast(`${e.by} got you`, "#ff8787");
+          else if (e.vid === myId) c.toast(e.tip ? `${e.by} got you. ${e.tip}` : `${e.by} got you`, "#ff8787");
+          const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
+          goldPopups(e, myId, g.me?.tm).forEach((p, i) => fx.push({ kind: "text", text: p.text, x: mine?.x ?? e.x, y: (mine ? mine.y - 40 : e.y) - 16 * i,
+            t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color }));
         } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
         else if (e.k === "boing") play("e_boing", { vol: 0.35, gap: 0.2 });
         else if (e.k === "save") { play("e_gasp", { vol: 0.4 }); fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: "#69db7c" }); }
         else if (e.k === "snack") { play("chips2", { vol: 0.6 }); c.toast(`${e.who} grabbed ${e.kind}`, SNACK[e.kind]?.[1]); }
         else if (e.k === "snag") play("ratchet", { vol: 0.4 });
         else if (e.k === "thunk") play("thud2", { vol: 0.2, gap: 0.15 });
+        else if (e.k === "buy") { if (e.pid === myId) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) c.toast(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166"); }
         else if (e.k === "block") fx.push({ kind: "text", text: "shield", x: e.x, y: e.y, t0: now, life: 600, color: "#8fd3f4" });
       }
     },
     frame(now) {
       shell.fit();
+      shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, shell.bottomH);
+      if (shell.tipShowing) shell.tipLift(shop?.isOpen ? shop.height + 8 : 0);
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#10151c";
@@ -84,6 +122,7 @@ export default function chonk(c: GameCtx): GameClient {
       g2.fillStyle = "rgba(255,123,84,.10)"; g2.fillRect(0, 0, 8, g.h);
       g2.fillStyle = "rgba(76,201,240,.10)"; g2.fillRect(g.w - 8, 0, 8, g.h);
       for (const [x, y, ww, hh] of g.rocks) drawRock(g2, x, y, ww, hh);
+      stat?.shops.forEach((r, tm) => drawStall(g2, r, TEAM[tm], g.me?.tm === tm && near, now)); // placeholder until the artist's building
       blood.draw(g2, now);
       if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
@@ -133,7 +172,7 @@ export default function chonk(c: GameCtx): GameClient {
           if (ch.sh) { g2.strokeStyle = "#8fd3f4"; g2.lineWidth = 2; g2.beginPath(); g2.arc(ch.x, ch.y - r, r * 1.6, 0, Math.PI * 2); g2.stroke(); }
           if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.ellipse(ch.x, ch.y, r + 9, r * 0.6 + 7, 0, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
           const top = ch.y - headAbove(r); // over the orc's head
-          bar(g2, ch.x, top - 12, 40, 5, ch.hp / 100, ch.hp > 40 ? "#51cf66" : "#ff6b6b");
+          bar(g2, ch.x, top - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
           label(g2, `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`, ch.x, top - 17, 12, TEAM[ch.tm]);
           if (ch.bf?.length) label(g2, ch.bf.map((k: string) => SNACK[k]?.[0] || k).join(" "), ch.x, ch.y + r + 16, 12, "#ffe066");
           continue;
@@ -158,7 +197,7 @@ export default function chonk(c: GameCtx): GameClient {
         g2.restore();
         if (ch.sh) { g2.strokeStyle = "#8fd3f4"; g2.lineWidth = 2; g2.beginPath(); g2.arc(ch.x, ch.y, r + 6, 0, Math.PI * 2); g2.stroke(); }
         if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.arc(ch.x, ch.y, r + 9, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
-        bar(g2, ch.x, ch.y - r - 12, 40, 5, ch.hp / 100, ch.hp > 40 ? "#51cf66" : "#ff6b6b");
+        bar(g2, ch.x, ch.y - r - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
         label(g2, `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`, ch.x, ch.y - r - 17, 12);
         if (ch.bf?.length) label(g2, ch.bf.map((k: string) => SNACK[k]?.[0] || k).join(" "), ch.x, ch.y + r + 16, 12, "#ffe066");
       }
@@ -185,15 +224,18 @@ export default function chonk(c: GameCtx): GameClient {
       label(g2, `first to ${g.limit}`, w / 2, 48, 12, "#adb5bd");
       [0, 1].forEach((tm) => {
         g.board.filter((r: any) => r.tm === tm).forEach((r: any, i: number) => {
-          label(g2, `${r.n}  ${r.k}/${r.d}${r.lv ? " ★" + r.lv : ""}`, tm === 0 ? 14 : w - 14, 24 + i * 18, 12,
+          label(g2, `${r.n}  ${r.k}/${r.d}${r.lv ? " ★" + r.lv : ""}${r.b ? " ⚒" + r.b : ""}`, tm === 0 ? 14 : w - 14, 24 + i * 18, 12,
             r.id === me?.id ? "#fff" : TEAM[tm], tm === 0 ? "left" : "right");
         });
       });
       const row = g.board.find((r: any) => r.id === me?.id);
-      shell.resources(row ? [{ key: "score", icon: "🏆", value: `${g.score[row.tm]}/${g.limit}`, title: "your bank's score / to win" },
-        { key: "kills", icon: "🪝", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" }] : []);
-      shell.select(row ? { title: `${row.n}${me.alive ? "" : " (down)"}`, rows: [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`], ["Hook", me.cd > 0 ? `${me.cd.toFixed(1)}s` : "ready"]],
-        hint: "right-click: walk · shift queues · S stops" } : { title: "Watching" });
+      shell.resources(row ? [{ key: "coins", icon: "💰", value: me.gold ?? 0, rate: "+1/s", title: "gold: kills pay your whole bank, plus a bounty for the killer" },
+        { key: "score", icon: "🏆", value: `${g.score[row.tm]}/${g.limit}`, title: "your bank's score / to win" },
+        { key: "kills", icon: "🪝", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" },
+        { key: "bought", icon: "⚒", value: row.b ?? 0, title: "upgrade levels bought" }] : []);
+      shell.select(row ? { title: `${row.n}${me.alive ? "" : " (down)"}`, rows: [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`], ["Hook", me.cd > 0 ? `${me.cd.toFixed(1)}s` : "ready"],
+          ["Shop", near ? "open (U)" : "walk to your stall"]],
+        hint: "right-click: walk · shift queues · S stops · U shop at your stall" } : { title: "Watching" });
       if (me && !me.alive) label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, h / 2, 26, "#ffd43b");
       if (me) {
         g2.fillStyle = me.cd > 0 ? "rgba(40,44,60,.85)" : "rgba(255,212,59,.9)";
@@ -201,6 +243,19 @@ export default function chonk(c: GameCtx): GameClient {
         label(g2, me.cd > 0 ? `Hook ${me.cd.toFixed(1)}` : "HOOK READY", w / 2, h - 24, 14, me.cd > 0 ? "#9aa0b8" : "#1a1a1a", "center", false);
       }
     },
-    destroy() { input?.destroy(); orcs.dispose(); shell.destroy(); },
+    destroy() { window.removeEventListener("keydown", kd); input?.destroy(); orcs.dispose(); shop?.destroy(); shell.destroy(); },
   };
+}
+
+/** Placeholder shop stall (the artist replaces it with the shop building): a wooden counter under a striped awning in
+ *  the bank's colour, glowing while you stand close enough to use it. */
+function drawStall(g2: CanvasRenderingContext2D, [x, y, w, h]: [number, number, number, number], team: string, close: boolean, now: number) {
+  g2.save();
+  if (close) { g2.shadowColor = "#ffd43b"; g2.shadowBlur = 14 + 4 * Math.sin(now / 200); }
+  g2.fillStyle = "#6b4423"; g2.fillRect(x, y, w, h);
+  g2.shadowBlur = 0;
+  g2.fillStyle = "#8b5a2b"; g2.fillRect(x + 4, y + 8, w - 8, h - 16);
+  for (let i = 0; i < 4; i++) { g2.fillStyle = i % 2 ? "#f1f3f5" : team; g2.fillRect(x, y + (i * h) / 4, 6, h / 4); g2.fillRect(x + w - 6, y + (i * h) / 4, 6, h / 4); }
+  g2.restore();
+  label(g2, "SHOP", x + w / 2, y + h / 2 + 4, 10, "#ffe8a3");
 }

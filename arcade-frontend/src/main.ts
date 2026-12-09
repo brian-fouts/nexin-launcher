@@ -26,14 +26,14 @@ const LAUNCHER = launcherUrl(location.host);
 
 /** A game's end-of-game stats (owner, Castle Squabble: "the players on the winning team, the players on the losing
  *  team. how much damage they did, basic stats"): one table per team, winners first. */
-function summaryTable(sum: { teams: { name: string; won: boolean; castle: number; players: Record<string, any>[] }[]; cols: [string, string][] }) {
+function summaryTable(sum: { teams: { name: string; won: boolean; castle?: number; note?: string; players: Record<string, any>[] }[]; cols: [string, string][] }) {
   const wrap = el("div", { class: "summary" });
   for (const t of sum.teams) {
     const head = el("tr", {}, el("th", {}, "Player"), ...sum.cols.map(([, label]) => el("th", {}, label)));
     const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
     const rows = t.players.map((p) => el("tr", {}, el("td", {}, p.n + (p.bot ? " 🤖" : "")),
       ...sum.cols.map(([k]) => el("td", { class: best[k] > 0 && p[k] === best[k] && k !== "lost" ? "top" : "" }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
-    wrap.append(el("h2", { class: t.won ? "won" : "lost" }, `${t.won ? "🏆 Winners" : "Defeated"}: ${t.name} (castle ${t.castle})`),
+    wrap.append(el("h2", { class: t.won ? "won" : "lost" }, `${t.won ? "🏆 Winners" : "Defeated"}: ${t.name} (${t.note ?? `castle ${t.castle}`})`),
       el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
   }
   return wrap;

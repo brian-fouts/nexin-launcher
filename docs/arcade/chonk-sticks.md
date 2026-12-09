@@ -8,7 +8,9 @@ Team hook-shot arena (genre: "Pudge Wars"). Code: `arcade-backend/arcade/games/c
 - **Skill shots with a huge payoff.** You throw a hook-on-a-stick across the river and drag whoever you catch onto
   your bank for a chomp. Landing a long, leading shot on a dodging enemy is the highlight of the arcade.
 - **Bullseye.** A hit through the dead center is an instant kill, with a big "BULLSEYE" for everyone to see.
-- **Bank shots.** Hooks bounce once off the top and bottom walls (setting), so there are trick shots around rocks.
+- **Bank shots.** Hooks bounce once off rocks and all four map edges (setting `bounce`), so there are trick shots
+  around rocks. Owner (2026-12-08): "hooks should bounce when they hit walls. they should hit a person as they are
+  moving *out* and ignore people as they are going *in*".
 - **Getting chonkier is a double-edged sword.** Every kill makes you bigger: longer hook, easier bullseyes, but
   slower and a bigger target. Dying shrinks you. The leader is always the juiciest target.
 - **Team saves and hook clashes.** Hook a teammate who's being dragged to pull them back. Two hooks that meet clang
@@ -136,3 +138,32 @@ down by several hits: "Health soaks chip damage"). Game-over: each player's gold
 8. Even-vs-even TTK for spends 0-24 within ±10% of base (matches don't stretch).
 9. Hook radius incl. big snack ≤ 40; heal restores max HP (asserted on constants/formulas).
 10. This doc section updated with the final numbers and the test's printed table (one line per check).
+
+## Shop + hook walls (plan 2026-12-08 step 5: built)
+
+- **Gold** exactly as "Final numbers" above: start 300, passive 1 g/s, team share 100 to every member of the killing
+  bank (x comeback 1 + 0.15 x deficit from 2 behind, cap x2), bounty 20 + 2 x victim's bought levels to the killer.
+- **Shop:** one stall per bank in the middle of its outer edge (`SHOPS` in chonk.py, 36 x 60), solid to walk into,
+  hooks fly over it. Usable only very close: your body within `SHOP_REACH` 24 px of your own bank's stall (a chonk
+  dragged to the enemy bank can't use theirs). Six upgrades, 20 levels each, flat 100 g. The client sends only
+  `{act: "buy", slot}`; range, price, cap and the slot whitelist are checked server-side (tech X2). Buying health also
+  adds its +4 HP; heal and respawn fill to max HP. Bullseye ignores health and armor; armor narrows its window.
+- **UI:** the shared shop popover (games/shop.ts) opens when you step up to your stall and closes when you walk off
+  (U toggles while there, 1-6 buy, right-click buys); tooltips = cost + the server's now -> next text (`stat_text`,
+  sent once in `static()`), or MAX. Coins first in the HUD bar (+1/s), bought levels on the board (⚒N), gold popups
+  (team share, Comeback xN, Bounty +N), the death toast names the killer's top two stats plus a counter. Game-over
+  summary: gold by source, spent, levels per stat. Placeholder stall + emoji icons until the artist's shop building
+  and `public/sprites/chonk-sticks/shop.json` atlas land (no code change needed).
+- **Hooks vs walls (tech S4):** each flying-out step is cut at the first wall (Liang-Barsky segment vs each rock + the
+  four edges), so nothing behind a rock is hit through it; the hook reflects off the side it hit, once (`bounce`);
+  a second wall, or the first with `bounce` off, sends it home. Returning hooks check nothing (pass through chonks).
+- **Bots** shop by the same rules: once they can afford 3 levels and stand on their own bank, they walk to the stall
+  (straight, or via one rock corner) and buy the even spread (lowest stat first).
+- **Step 5b data:** at the end of every finished match the room logs one line
+  `MATCHLOG {"game":"chonk-sticks","duration":..,"score":[..],"teams":[{"humans","bots"}..],"players":[{"bot","team",
+  "kills","deaths","gold":{start,team,comeback,bounty,passive},"spent","unspent","levels":{..}}]}` (no names/ids).
+  Read: `ssh orangepi@192.168.2.40 sudo k3s kubectl logs -n arcade deploy/arcade-backend | grep MATCHLOG`. The arcade
+  has no database; pod logs reset on each deploy, so step 5b collects them before the next arcade-backend deploy.
+- Tests: `arcade-backend/arcade/tests/test_chonk_shop.py` (range, flat price, cap 20, whitelist, each upgrade, catch-up,
+  bounty, passive, rock + edge bounce, no-bounce setting, rock shields, returning hook passes through, bots, log, tick
+  <= 2 ms with 10 chonks, 2x slack); `arcade-frontend/src/games/chonkShopLogic.test.ts`.
