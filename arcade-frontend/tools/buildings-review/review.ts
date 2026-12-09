@@ -1,6 +1,6 @@
-// Review images of the castle-style buildings (docs/art/castle-buildings.md, "Review images"): every building on
-// grass and on paving at the game scale and at 3x, West vs East (Castle Squabble) and three players (Bling), and the
-// main castle with every building round it. Runs in a browser (dev server), never in the game.
+// Review images of the castle-style buildings (docs/art/castle-buildings.md, "Review images"): every building in all 10
+// player colours on grass and on paving at 3x, the game-scale sheets, Bling, both main castles in their side colours
+// with buildings round them, an Orc Grunt at the doors. Runs in a browser (dev server), never in the game.
 //
 // Run: start the arcade-frontend dev server, open /tools/buildings-review/index.html, wait for window.__review
 // ({ name: PNG data URL, ..., stats }) and save it, e.g. with tools/buildings-review/save.py (Playwright).
@@ -8,7 +8,7 @@ import { CastleBuildings } from "../../src/games/castleBuildings";
 import { CastleSprites } from "../../src/games/castleSprite";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { PIGMENTS, RECIPES, TILE_UNITS, VIEW, alphaFaults, bounds, imageUnits } from "../../src/games/castleBuildingsLogic";
+import { RECIPES, TILE_UNITS, VIEW, alphaFaults, bounds, imageUnits } from "../../src/games/castleBuildingsLogic";
 import { CASTLE_ROSTER } from "../../src/games/castleUnitsLogic";
 import { grassTile, pavingFill, pavingReady, pavingTone } from "../../src/games/castleGround";
 import { spriteSize } from "../../src/games/castleLook";
@@ -16,9 +16,16 @@ import { COLORS } from "../../src/util";
 
 const SQUABBLE = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
 const BLING = ["fortress", "fort", "barricade"];
-const BLING_PLAYERS = [0, 2, 4];
+const NAMES = ["Red", "Blue", "Green", "Yellow", "Orange", "Purple", "Cyan", "Magenta", "Ivory", "Lime"];
+const ALL = COLORS.map((_, i) => i);
+const CELL = 75; // castle.py CELL
 const U = imageUnits();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The baked image (baked lazily, a few a frame: wait for it). */
+async function img(b: CastleBuildings, kind: string, pc: number): Promise<HTMLCanvasElement> {
+  for (;;) { const i = b.get(kind, pc); if (i) return i; await wait(20); }
+}
 
 function canvas(w: number, h: number) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -47,20 +54,20 @@ function drawn(kind: string): [number, number, number] {
   return [-U / 2, -U / 2, U];
 }
 
-/** One sheet: rows = kinds, columns = teams x (grass, paving), each cell `cell` game units at `scale` px/unit. */
-function sheet(b: CastleBuildings, kinds: string[], teams: number[], names: string[], cell: number, scale: number, title: string) {
+/** One sheet: rows = kinds, columns = (player, ground) pairs, each cell `cell` game units at `scale` px/unit. */
+async function sheet(b: CastleBuildings, kinds: string[], cols: { pc: number; pav: boolean }[], cell: number, scale: number, title: string) {
   const cw = cell * scale, head = 24;
-  const [c, g] = canvas(Math.round(cw * teams.length * 2), Math.round(head + cw * kinds.length));
-  kinds.forEach((kind, row) => teams.forEach((tm, ti) => [false, true].forEach((pav, pi) => {
-    const col = ti * 2 + pi, ox = col * cw, oy = head + row * cw;
+  const [c, g] = canvas(Math.round(cw * cols.length), Math.round(head + cw * kinds.length));
+  for (const [row, kind] of kinds.entries()) for (const [ci, { pc, pav }] of cols.entries()) {
+    const ox = ci * cw, oy = head + row * cw;
+    const im = await img(b, kind, pc), [dx, dy, s] = drawn(kind);
     g.save(); g.translate(ox, oy); g.scale(scale, scale);
     ground(g, 0, 0, cell, cell, pav, scale);
-    const img = b.get(kind, tm), [dx, dy, s] = drawn(kind);
     g.beginPath(); g.rect(0, 0, cell, cell); g.clip();
-    if (img) g.drawImage(img, cell / 2 + dx, cell * 0.58 + dy, s, s);
+    g.drawImage(im, cell / 2 + dx, cell * 0.58 + dy, s, s);
     g.restore();
-    text(g, `${kind} ${names[ti]} ${pav ? "paving" : "grass"}`, ox + 4, oy + 14, 11);
-  })));
+    text(g, `${kind} ${NAMES[pc]} ${pav ? "paving" : "grass"}`, ox + 4, oy + 14, 11);
+  }
   text(g, title, 6, 17, 14);
   return c;
 }
@@ -98,82 +105,75 @@ async function gruntSprite(): Promise<HTMLCanvasElement> {
 async function main() {
   const out: Record<string, unknown> = {};
   const sq = new CastleBuildings();
-  const bl = new CastleBuildings(COLORS.slice(0, 8), BLING);
+  const bl = new CastleBuildings(COLORS, BLING);
   const castles = new CastleSprites();
   while (!sq.ready || !bl.ready || !pavingReady()) await wait(100);
   await wait(1500); // the castle's own kit load
-  // Castle Squabble: 1x game scale (full map ~0.7 px/unit on a 1280 screen, x2 Retina ≈ 1.4), and 3x
-  out.squabble_1x = sheet(sq, SQUABBLE, [0, 1], ["West", "East"], 150, 1.4, "Castle Squabble, game scale (1.4 px/unit = full map on Retina); cell = 60 units").toDataURL();
-  out.squabble_3x = sheet(sq, SQUABBLE.slice(0, 6), [0, 1], ["West", "East"], 120, 3, "Castle Squabble 3x zoom (1/2)").toDataURL();
-  out.squabble_3x_b = sheet(sq, SQUABBLE.slice(6), [0, 1], ["West", "East"], 120, 3, "Castle Squabble 3x zoom (2/2)").toDataURL();
-  // squint test: every spawner at the full-map camera (0.7 px/unit), on paving
-  out.bling_1x = sheet(bl, BLING, BLING_PLAYERS, BLING_PLAYERS.map((i) => `P${i}`), 520, 0.9, "Bling My Grunt, game scale, three players").toDataURL();
-  out.bling_3x = sheet(bl, BLING, [0, 2], ["P0", "P2"], 300, 2, "Bling My Grunt 2-3x zoom").toDataURL();
-  // West vs East, same light, side by side, 4x
-  {
-    const S = 4, cell = 70, kinds = SQUABBLE;
-    const [c, g] = canvas(Math.round(cell * S * kinds.length / 2 * 2), Math.round(cell * S * 2 + 24));
-    kinds.forEach((kind, i) => [0, 1].forEach((tm) => {
-      const ox = ((i % 6) * 2 + tm) * cell * S / 1.0 / 1, oy = 24 + Math.floor(i / 6) * cell * S;
-      g.save(); g.translate(ox / 1, oy); g.scale(S, S);
-      ground(g, 0, 0, cell, cell, true, S);
-      g.beginPath(); g.rect(0, 0, cell, cell); g.clip();
-      g.drawImage(sq.get(kind, tm)!, cell / 2 - U / 2, cell * 0.62 - U / 2, U, U);
-      g.restore();
-      text(g, `${kind} ${tm ? "East" : "West"}`, ox + 4, oy + 14, 11);
-    }));
-    text(g, "West vs East: pigment only (4x)", 6, 17, 14);
-    out.west_vs_east = c.toDataURL();
+  // the colour check first (so its sprites are the first 64, at 512²): every building x all 10 players, 3x
+  for (const pav of [false, true]) {
+    const cols = ALL.map((pc) => ({ pc, pav }));
+    out[`colors_${pav ? "paving" : "grass"}_a`] = (await sheet(sq, SQUABBLE.slice(0, 6), cols, 95, 3, `All 10 player colours, 3x, on ${pav ? "paving" : "grass"} (1/2); cell = ${CELL} units`)).toDataURL();
+    out[`colors_${pav ? "paving" : "grass"}_b`] = (await sheet(sq, SQUABBLE.slice(6), cols, 95, 3, `All 10 player colours, 3x, on ${pav ? "paving" : "grass"} (2/2)`)).toDataURL();
   }
-  // the main castle with every building round it (one stone tone, light and grain), 1.6 px/unit
+  // Castle Squabble at the game scale (full map ~0.71 px/unit at 1280, x2 Retina ≈ 1.4)
+  out.squabble_1x = (await sheet(sq, SQUABBLE, [0, 1, 4, 8].flatMap((pc) => [{ pc, pav: false }, { pc, pav: true }]), 2 * CELL, 1.4,
+    "Castle Squabble, game scale (1.4 px/unit = full map on Retina); four players, grass and paving")).toDataURL();
+  // Bling: every kind in all 10 colours at the game scale, and two players at 2x
+  out.bling_colors = (await sheet(bl, BLING, ALL.map((pc) => ({ pc, pav: false })), 600, 0.75, "Bling My Grunt, all 10 player colours, game scale")).toDataURL();
+  out.bling_2x = (await sheet(bl, BLING, [{ pc: 0, pav: false }, { pc: 3, pav: false }, { pc: 8, pav: false }], 380, 2, "Bling My Grunt 2x: Red, Yellow, Ivory")).toDataURL();
+  // both main castles in their side colours (first seated player's: West Red, East Blue), each with its players'
+  // buildings round it on grass and on the paving, 1.6 px/unit
   {
-    const S = 1.6, W = 900, H = 560, cx = 380, cy = 300, r = 60;
+    const S = 1.6, W = 1500, H = 560, cy = 300, r = 60;
     const [c, g] = canvas(W * S, H * S);
     g.scale(S, S);
     ground(g, 0, 0, W, H, false, S);
-    g.save(); g.beginPath(); g.roundRect(cx - 170, cy - 170, W, 340, 80);
+    const cxs = [470, 1030];
+    g.save(); g.beginPath(); g.roundRect(cxs[0] - 170, cy - 170, cxs[1] - cxs[0] + 340, 340, 80);
     g.fillStyle = pavingFill(g, S); g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = 14; g.fill(); pavingTone(g); g.restore();
-    const spots: [number, number][] = [[90, 70], [170, 70], [250, 70], [330, 70], [410, 70], [490, 70], [570, 70],
-      [90, 150], [90, 300], [90, 450], [200, 500]];
-    const placed = SQUABBLE.map((k, i) => ({ k, x: spots[i][0], y: spots[i][1] })).sort((a, b) => a.y - b.y);
-    const img = castles.render([1, 1], spriteSize(r) * S, performance.now())[0];
+    const arts = castles.render([1, 1], spriteSize(r) * S, performance.now(), [COLORS[0], COLORS[1]]);
     const Sz = spriteSize(r);
-    for (const p of placed.filter((p) => p.y < cy)) g.drawImage(sq.get(p.k, 0)!, p.x - U / 2, p.y - U / 2, U, U);
-    g.drawImage(img, cx - Sz / 2, cy - Sz / 2, Sz, Sz);
-    for (const p of placed.filter((p) => p.y >= cy)) g.drawImage(sq.get(p.k, 0)!, p.x - U / 2, p.y - U / 2, U, U);
-    // two on the paving beside the castle, for the stone-vs-paving check
-    for (const [k, x] of [["tower", 560], ["bank", 640], ["barracks", 720]] as const) g.drawImage(sq.get(k, 0)!, x - U / 2, cy + 40 - U / 2, U, U);
+    type P = { k: string; x: number; y: number; pc: number };
+    const west: P[] = SQUABBLE.map((k, i) => ({ k, pc: [0, 2, 4][i % 3], x: i < 5 ? 70 + i * 80 : 70 + (i % 2) * 80, y: i < 5 ? 70 : 150 + Math.floor((i - 5) / 2) * 80 }));
+    const east: P[] = SQUABBLE.slice(0, 7).map((k, i) => ({ k, pc: [1, 3, 5][i % 3], x: W - 70 - (i % 2) * 80, y: 70 + Math.floor(i / 2) * 110 }));
+    const placed = [...west, ...east, { k: "tower", x: 650, y: cy + 60, pc: 0 }, { k: "bank", x: 730, y: cy + 60, pc: 2 }, { k: "barracks", x: 850, y: cy + 60, pc: 1 }]
+      .sort((a, b) => a.y - b.y);
+    const ims = await Promise.all(placed.map((p) => img(sq, p.k, p.pc)));
+    placed.forEach((p, i) => { if (p.y < cy) g.drawImage(ims[i], p.x - U / 2, p.y - U / 2, U, U); });
+    for (const tm of [0, 1]) g.drawImage(arts[tm], cxs[tm] - Sz / 2, cy - Sz / 2, Sz, Sz);
+    placed.forEach((p, i) => { if (p.y >= cy) g.drawImage(ims[i], p.x - U / 2, p.y - U / 2, U, U); });
     g.setTransform(1, 0, 0, 1, 0, 0);
-    text(g, "West castle with every Castle Squabble building (1.6 px/unit)", 8, 18, 14);
+    text(g, "West castle (Red: first West seat) and East castle (Blue) with their players' buildings (1.6 px/unit)", 8, 18, 14);
     out.castle_all = c.toDataURL();
   }
   // an Orc Grunt (the game's height, CASTLE_ROSTER) standing at the door of a few buildings, 3x (scale check)
   const grunt = await gruntSprite().catch(() => null);
   if (grunt) {
-    const S = 3, cell = 110, kinds = ["barracks", "kennel", "stable", "workshop", "tower", "bank"];
+    const S = 3, cell = 120, kinds = ["barracks", "kennel", "stable", "workshop", "tower", "bank"];
     const [c, g] = canvas(cell * S * kinds.length, cell * S + 24);
-    kinds.forEach((kind, i) => {
+    for (const [i, kind] of kinds.entries()) {
+      const im = await img(sq, kind, 2);
       g.save(); g.translate(i * cell * S, 24); g.scale(S, S);
       ground(g, 0, 0, cell, cell, false, S);
       g.beginPath(); g.rect(0, 0, cell, cell); g.clip();
-      const cx = cell / 2, cy = cell * 0.62;
-      g.drawImage(sq.get(kind, 0)!, cx - U / 2, cy - U / 2, U, U);
-      g.drawImage(grunt, cx + 22 - U / 2, cy + 22 - U / 2, U, U); // in front of the building, a little to the right
+      const cx = cell / 2, cy = cell * 0.6;
+      g.drawImage(im, cx - U / 2, cy - U / 2, U, U);
+      g.drawImage(grunt, cx + 26 - U / 2, cy + 26 - U / 2, U, U); // in front of the building, a little to the right
       g.restore();
       text(g, `${kind} + Orc Grunt (${CASTLE_ROSTER.footman.height} units)`, i * cell * S + 4, 40, 11);
-    });
-    text(g, "Orc Grunt at the buildings, game sizes, 3x", 6, 17, 14);
+    }
+    text(g, "Orc Grunt at the buildings (Green player), game sizes, 3x", 6, 17, 14);
     out.grunt_at_door = c.toDataURL();
   }
-  // numbers: triangles per kind, footprints, alpha faults
+  // numbers: triangles per kind, footprints, alpha faults, sprites live
   const stats: Record<string, unknown> = {};
   for (const k of [...SQUABBLE, ...BLING]) {
-    const img = (SQUABBLE.includes(k) ? sq : bl).get(k, 0)!;
-    const d = img.getContext("2d")!.getImageData(0, 0, img.width, img.height).data;
-    stats[k] = { tris: (SQUABBLE.includes(k) ? sq : bl).tris.get(k), ...bounds(RECIPES[k]), alphaFaults: alphaFaults(d, img.width, img.height), px: img.width };
+    const b = SQUABBLE.includes(k) ? sq : bl, im = await img(b, k, 0);
+    const d = im.getContext("2d")!.getImageData(0, 0, im.width, im.height).data;
+    stats[k] = { tris: b.tris.get(k), ...bounds(RECIPES[k]), widthUnits: Math.round(bounds(RECIPES[k]).half * 2 * TILE_UNITS), alphaFaults: alphaFaults(d, im.width, im.height), px: im.width };
   }
   out.stats = stats;
-  out.pigments = PIGMENTS;
+  out.live = { squabble: sq.live, bling: bl.live };
   (window as unknown as { __review: unknown }).__review = out;
   for (const [k, v] of Object.entries(out)) if (typeof v === "string" && v.startsWith("data:")) {
     const im = new Image(); im.src = v; im.title = k; document.body.appendChild(im);
