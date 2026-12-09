@@ -6,6 +6,8 @@ describe("Castle Squabble's monsters (owner: real monsters)", () => {
     expect(Object.keys(CASTLE_ROSTER).sort()).toEqual(["archer", "catapult", "drake", "footman", "knight", "raider", "wizard", "wyrm"]);
     for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "troll", "nightshade", "fire-dragon", "ice-dragon"]).toContain(r.model);
     expect(CASTLE_ROSTER.catapult.height).toBeGreaterThan(CASTLE_ROSTER.raider.height); // trolls tower over goblins
+    // owner 2026-12-09: "the dragons are quite big compared to everything else": no bigger than an orc grunt
+    for (const k of ["drake", "wyrm"]) expect(CASTLE_ROSTER[k].height, k).toBeLessThan(CASTLE_ROSTER.footman.height);
   });
 
   it("units face the way they move, the enemy when new, and keep facing while they fight", () => {

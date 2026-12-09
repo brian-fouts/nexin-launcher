@@ -12,9 +12,10 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   wizard: { model: "nightshade", name: "Dark Shaman", gait: "walk", height: 84, attack: "attack" },
   catapult: { model: "troll", name: "Troll Boulder-Hurler", gait: "walk", height: 104 },
   raider: { model: "goblin", name: "Goblin Raider", gait: "run", height: 62, weapon: { kind: "dagger", metres: 1.3 } },
-  // the fliers (Menagerie dragons): fly above the field, wings beating at a steady rate
-  drake: { model: "fire-dragon", name: "Fire Dragon", gait: "fly", height: 95, attack: "fly", rate: 1, altitude: 70 },
-  wyrm: { model: "ice-dragon", name: "Frost Dragon", gait: "fly", height: 85, attack: "fly", rate: 1.2, altitude: 90 },
+  // the fliers (Menagerie dragons): fly above the field, wings beating at a steady rate. Owner 2026-12-09: "the dragons
+  // are quite big compared to everything else" (were 95 / 85: the wings made them read twice a grunt's size)
+  drake: { model: "fire-dragon", name: "Fire Dragon", gait: "fly", height: 60, attack: "fly", rate: 1, altitude: 70 },
+  wyrm: { model: "ice-dragon", name: "Frost Dragon", gait: "fly", height: 54, attack: "fly", rate: 1.2, altitude: 90 },
 };
 
 

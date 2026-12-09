@@ -13,7 +13,7 @@ const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roo
 const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", roost: "🐉", aerie: "❄️", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
   tower: "🗼", shrine: "✚", bank: "💰" };
 /** How far above its ground spot a dragon's mouth shows (altitude plus most of its height, foreshortened by the tilt). */
-const MOUTH: Record<string, number> = { fire: 78, frost: 86 };
+const MOUTH: Record<string, number> = { fire: 66, frost: 76 }; // dragons drawn smaller 2026-12-09 (was 78 / 86)
 const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff", fire: "#ff8c42", frost: "#a5d8ff" };
 
 import type { CastleSprites } from "./castleSprite";
