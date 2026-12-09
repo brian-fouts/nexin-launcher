@@ -59,7 +59,8 @@ number; the "Done means" bands are what count. Step 5b checks them against real 
    snack's signature. Heal snack heals to max HP.
 6. **Gold:** start 200; passive 1 g/s; every kill pays **each member of the killing team 80** (team share) and the
    killer **30 + 5 x victim's bought levels** (bounty). **Catch-up rule:** a kill by the trailing team pays its team
-   share x (1 + 0.10 x kill deficit), max x2. Bounty on wealth works both ways (the leader is worth more, trailing
+   share x (1 + step x kill deficit), max x2, only when trailing by 2+ (final: step 0.15, from 2; confirmed in review:
+   paying from deficit 1 let a 15-14 loser out-earn the winner). Bounty on wealth works both ways (the leader is worth more, trailing
    players are worth less). Team share instead of killer-only keeps gold per player independent of team size.
 7. **Bots** buy with the same rules (in shop range, same price) and always the even spread (lowest stat first): they
    are the reference build.
