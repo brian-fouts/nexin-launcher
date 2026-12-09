@@ -1,68 +1,116 @@
 /* The shared arcade HUD (hud.ts + commandBar.ts). ALL of the HUD's look lives in this file: the art pass restyles it
-   here (the variables first; the rules below only use them). Planned look: dark stone/iron fantasy panels, not flat web
-   UI (docs/feedback-2026-12-08.md step 1). Layout numbers that code also uses: --hud-top-h = TOP_H in hud.ts;
-   tile size = TILE_W/TILE_H/GAP/PAD/LEFT_W in commandBarLogic.ts. */
+   here (the variables first). Look (docs/art/arcade-hud.md): a carved slab of dark weathered stone in a forged iron
+   frame, lit from above; matte, no gloss, no glow, no animation. Layout numbers that code also uses: --hud-top-h =
+   TOP_H in hud.ts; tile size = TILE_W/TILE_H/GAP/PAD/LEFT_W in commandBarLogic.ts. All trim is drawn inside those
+   boxes (backgrounds and inset shadows; box-sizing is border-box everywhere). */
 .hud {
   --hud-top-h: 40px;
-  --hud-panel: linear-gradient(#232838, #171a26);       /* top bar + bottom panel fill (stone) */
-  --hud-panel-edge: #3a4160;                            /* their inner edge (iron trim) */
-  --hud-panel-shadow: 0 0 18px rgba(0,0,0,.45);
-  --hud-inset: rgba(0,0,0,.25);                         /* recessed boxes: resource slots, selection panel */
-  --hud-inset-edge: #2e3348;
-  --hud-text: #e8eaf2;
-  --hud-dim: #9aa0b8;
-  --hud-gold: #f2c14e;                                  /* coins, costs */
-  --hud-accent: #e8b04a;                                /* active toggles, selected tile */
-  --hud-tile: radial-gradient(circle at 50% 35%, #3a4262, #23283b);
-  --hud-tile-hover: radial-gradient(circle at 50% 35%, #4a5480, #2a3048);
-  --hud-tile-edge: #454d70;
-  --hud-tile-edge-hover: #8f9bd0;
-  --hud-radius: 9px;
+  /* stone: ambientCG Rock035 (CC0, already in the bundle) under a dark basalt tint */
+  --hud-stone-tex: url("/art-textures/ice/rock_color.jpg");
+  --hud-stone-tint: linear-gradient(rgba(38,37,35,.88), rgba(26,25,24,.9));
+  --hud-stone-grime: radial-gradient(ellipse 75% 140% at 50% 50%, transparent 55%, rgba(8,8,7,.45) 100%);
+  --hud-stone: var(--hud-stone-grime), var(--hud-stone-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat;
+  --hud-block-tint: linear-gradient(rgba(44,42,39,.8), rgba(28,27,25,.88));          /* tile blocks: a shade lighter */
+  --hud-block-tint-hover: linear-gradient(rgba(52,50,46,.76), rgba(32,31,28,.86));
+  --hud-block-tint-off: linear-gradient(rgba(22,21,20,.9), rgba(16,15,14,.93));
+  --hud-recess: rgba(20,19,18,.88);                                                  /* carved boxes */
+  --hud-recess-shadow: inset 2px 2px 4px rgba(0,0,0,.75), inset -1px -1px 0 rgba(228,218,196,.07);
+  /* iron */
+  --hud-iron: #3d3f42;
+  --hud-iron-hi: #6b6e72;
+  --hud-iron-lo: #0c0c0c;
+  --hud-iron-band: linear-gradient(var(--hud-iron-hi) 0 1px, #4a4c50 1px 2px, var(--hud-iron) 2px 4px, #26272a 4px 5px, var(--hud-iron-lo) 5px 6px);
+  --hud-rivet: radial-gradient(circle at 38% 36%, #9a9da2 0 .7px, #5c5f63 1.3px, #2b2c2f 2.1px, #0c0c0c 2.5px, transparent 2.8px);
+  /* metals and text */
+  --hud-brass: #b8913f;
+  --hud-brass-hi: #d2ad5a;
+  --hud-brass-lo: #6e5523;
+  --hud-gold: #e0b553;                                  /* coins, costs */
+  --hud-text: #e4dac4;                                  /* bone */
+  --hud-dim: #a89d87;
+  --hud-danger: #a8443a;
+  --hud-text-shadow: 0 1px 1px rgba(0,0,0,.85);
+  --hud-serif: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  --hud-radius: 3px;
   --hud-font: inherit;
 }
 
-/* ---- top: the resource bar (coins first, room for more) and the camera toggle */
+/* ---- top: the resource bar (coins first, room for more) and the camera toggle. Iron band along the bottom edge,
+   rivets at both ends. */
 .hud-top { position: absolute; left: 0; right: 0; top: 0; height: var(--hud-top-h); display: flex; align-items: center; gap: 10px;
-  padding: 0 10px; background: var(--hud-panel); border-bottom: 2px solid var(--hud-panel-edge); box-shadow: var(--hud-panel-shadow);
-  font: var(--hud-font); color: var(--hud-text); z-index: 2; }
+  padding: 0 18px 5px; font: var(--hud-font); color: var(--hud-text); text-shadow: var(--hud-text-shadow); z-index: 2;
+  background: var(--hud-rivet) left 6px top 14px / 6px 6px no-repeat, var(--hud-rivet) right 6px top 14px / 6px 6px no-repeat,
+    var(--hud-iron-band) left 0 bottom 0 / 100% 6px no-repeat, var(--hud-stone);
+  box-shadow: 0 3px 10px rgba(0,0,0,.5); }
 .hud-res { display: flex; gap: 8px; flex: 1; min-width: 0; }
-.hud-res-slot { display: flex; align-items: baseline; gap: 5px; padding: 3px 10px; background: var(--hud-inset); border: 1px solid var(--hud-inset-edge);
-  border-radius: var(--hud-radius); font-size: 14px; white-space: nowrap; }
-.hud-res-slot .ic { font-size: 15px; }
-.hud-res-slot b { font-weight: 800; }
+/* resource slots: engraved plaques with a rivet in each corner */
+.hud-res-slot { display: flex; align-items: baseline; gap: 6px; padding: 3px 13px; font-size: 14px; white-space: nowrap; border-radius: 2px;
+  background: var(--hud-rivet) left 2px top 2px / 6px 6px no-repeat, var(--hud-rivet) right 2px top 2px / 6px 6px no-repeat,
+    var(--hud-rivet) left 2px bottom 2px / 6px 6px no-repeat, var(--hud-rivet) right 2px bottom 2px / 6px 6px no-repeat, var(--hud-recess);
+  box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); }
+.hud-res-slot .ic { font-size: 15px; filter: saturate(.7); }  /* temporary emoji (step 2 replaces them), toned down */
+.hud-res-slot b { font-family: var(--hud-serif); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .2px; }
 .hud-res-slot small { color: var(--hud-dim); font-size: 11px; }
 .hud-res-coins b { color: var(--hud-gold); }
-.hud-cam { flex: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--hud-text); background: var(--hud-tile); border: 1px solid var(--hud-tile-edge);
-  border-radius: var(--hud-radius); padding: 4px 12px; cursor: pointer; }
-.hud-cam:hover { border-color: var(--hud-tile-edge-hover); }
-.hud-cam.on { border-color: var(--hud-accent); }
+/* the coin: a drawn gold disc instead of the emoji glyph */
+.hud-res-coins .ic { align-self: center; flex: none; width: 16px; height: 16px; font-size: 0; color: transparent; text-shadow: none; filter: none; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1c2 0 1px, #f0cd72 2.5px, #d9a940 5px, #a87a26 7px, #6e4f18 8px);
+  box-shadow: inset 0 0 0 1px rgba(80,56,14,.8), 0 1px 1px rgba(0,0,0,.7); }
+/* the camera toggle: an iron switch plate; Follow = brass rim, pressed in */
+.hud-cam { flex: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--hud-text); text-shadow: var(--hud-text-shadow); padding: 4px 12px; cursor: pointer;
+  background: linear-gradient(#45474b, #333538 60%, #2a2c2f); border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron);
+  border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 1px 2px rgba(0,0,0,.6); transition: border-color .12s, transform .12s; }
+.hud-cam:hover { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
+.hud-cam.on { background: linear-gradient(#2a2c2f, #303235); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass);
+  box-shadow: inset 0 2px 4px rgba(0,0,0,.75), inset 0 0 0 1px rgba(210,173,90,.22); transform: translateY(1px); }
 
-/* ---- the one-time tip, just above the bottom panel */
-.hud-tip { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); max-width: min(620px, 90%); padding: 8px 16px;
-  background: var(--hud-panel); border: 1px solid var(--hud-accent); border-radius: var(--hud-radius); color: var(--hud-text); font-size: 14px;
-  font-weight: 600; box-shadow: var(--hud-panel-shadow); cursor: pointer; display: none; z-index: 3; }
-.hud-tip.show { display: block; }
+/* ---- the one-time tip, just above the bottom panel: a small stone plaque with a brass edge and rivets */
+.hud-tip { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); max-width: min(620px, 90%); padding: 8px 20px;
+  background: var(--hud-rivet) left 4px top 4px / 6px 6px no-repeat, var(--hud-rivet) right 4px top 4px / 6px 6px no-repeat,
+    var(--hud-rivet) left 4px bottom 4px / 6px 6px no-repeat, var(--hud-rivet) right 4px bottom 4px / 6px 6px no-repeat, var(--hud-stone);
+  border: 2px solid; border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); border-radius: var(--hud-radius);
+  color: var(--hud-text); text-shadow: var(--hud-text-shadow); font-family: var(--hud-serif); font-size: 15px; font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.6); cursor: pointer; display: none; z-index: 3; }
+.hud-tip.show { display: block; animation: hud-tip-in .18s ease-out 1; }  /* one-shot fade-in, nothing keeps running */
+@keyframes hud-tip-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* ---- bottom: the selection panel on the left, every option as a tile (commandBar.ts); never scrolls */
+/* ---- bottom: the selection panel on the left, every option as a tile (commandBar.ts); never scrolls. Iron band along
+   the top edge (inside the 10 px pad), rivets in the top corners. */
 .cmdbar { --tile-w: 84px; position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 10px; box-sizing: border-box;
-  background: var(--hud-panel); border-top: 2px solid var(--hud-panel-edge); box-shadow: var(--hud-panel-shadow); overflow: hidden; color: var(--hud-text); }
+  background: var(--hud-rivet) left 6px top 1px / 6px 6px no-repeat, var(--hud-rivet) right 6px top 1px / 6px 6px no-repeat,
+    var(--hud-iron-band) left 0 top 0 / 100% 6px no-repeat, var(--hud-stone);
+  box-shadow: 0 -3px 10px rgba(0,0,0,.5); overflow: hidden; color: var(--hud-text); text-shadow: var(--hud-text-shadow); }
 .cmdbar-left { width: 260px; flex: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-height: 0; }
-.cmdbar-status { background: var(--hud-inset); border: 1px solid var(--hud-inset-edge); border-radius: 8px; padding: 6px 10px; line-height: 1.4; }
+/* the status box is carved into the slab */
+.cmdbar-status { background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); border-radius: 2px; padding: 6px 10px; line-height: 1.4; }
 .cmdbar-status:empty { display: none; }
 .cmdbar-info { color: var(--hud-dim); font-size: 12px; line-height: 1.35; }
 .cmdbar-info b { color: var(--hud-text); display: block; }
-.hud-sel-title { font-weight: 800; }
+.hud-sel-title { font-family: var(--hud-serif); font-weight: 700; font-size: 14px; letter-spacing: .2px; }
 .hud-sel-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--hud-dim); }
-.hud-sel-row b { color: var(--hud-text); }
+.hud-sel-row b { color: var(--hud-text); font-variant-numeric: tabular-nums; }
 .hud-sel-hint { font-size: 11px; color: var(--hud-dim); }
 .cmdbar-grid { display: grid; gap: 6px; grid-auto-rows: 84px; align-content: start; }
+/* tiles: stone blocks set in iron rims (lit from above) */
 .cmdtile { position: relative; width: var(--tile-w); height: 84px; padding: 2px 4px 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-  background: var(--hud-tile); color: var(--hud-text); border: 1px solid var(--hud-tile-edge); border-radius: var(--hud-radius); font: inherit; cursor: pointer; overflow: hidden; }
-.cmdtile:hover:not(:disabled) { border-color: var(--hud-tile-edge-hover); background: var(--hud-tile-hover); }
-.cmdtile.on { outline: 2px solid var(--hud-accent); outline-offset: -2px; }
-.cmdtile:disabled { opacity: .42; cursor: default; }
-.cmdtile .hot { position: absolute; left: 5px; top: 3px; font-size: 11px; color: #c6cbe0; font-weight: 700; }
-.cmdtile .cost { position: absolute; right: 5px; top: 3px; font-size: 11px; color: var(--hud-gold); font-weight: 700; }
+  background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat; color: var(--hud-text); text-shadow: var(--hud-text-shadow);
+  border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.09), inset 0 -3px 5px rgba(0,0,0,.45);
+  font: inherit; cursor: pointer; overflow: hidden; transition: border-color .12s, transform .12s; }
+.cmdtile:nth-child(3n+2) { background-position: 0 0, -90px -40px; }  /* each block cut from a different part of the stone */
+.cmdtile:nth-child(3n) { background-position: 0 0, -170px -120px; }
+.cmdtile:hover:not(:disabled) { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); transform: translateY(-1px);
+  background-image: var(--hud-block-tint-hover), var(--hud-stone-tex);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.16), inset 0 -3px 5px rgba(0,0,0,.45); }
+.cmdtile.on, .cmdtile.on:hover:not(:disabled) { transform: none; border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass);
+  box-shadow: inset 0 0 0 1px rgba(210,173,90,.4), inset 0 3px 6px rgba(0,0,0,.8); }
+.cmdtile:disabled { cursor: default; color: var(--hud-dim); background-image: var(--hud-block-tint-off), var(--hud-stone-tex);
+  border-color: #3a3b3d #2a2b2d #0c0c0c #2a2b2d; box-shadow: inset 0 0 0 1px rgba(0,0,0,.6), inset 0 2px 4px rgba(0,0,0,.5); }
+.cmdtile:disabled .ic { filter: grayscale(.85) brightness(.65); }
+.cmdtile:disabled .cost { color: #9c8450; }
+.cmdtile .hot { position: absolute; left: 5px; top: 3px; font-size: 11px; color: #cfc4ab; font-weight: 700; }
+.cmdtile .cost { position: absolute; right: 5px; top: 3px; font-size: 11px; color: var(--hud-gold); font-weight: 700; font-variant-numeric: tabular-nums; }
 .cmdtile .ic { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 26px; min-height: 0; }
+.cmdtile .ic:not(:has(> img)) { filter: saturate(.7); }  /* temporary emoji (step 2 replaces them), toned down; baked pictures keep their colour */
 .cmdtile .ic img { max-width: 64px; max-height: 50px; image-rendering: auto; }
 .cmdtile .nm { font-size: 11px; line-height: 1.1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
