@@ -36,6 +36,11 @@ export function mergeMeshes(root: THREE.Object3D): THREE.BufferGeometry | null {
     if (!m.isMesh) return;
     const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
     for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
+    // a per-piece shade (vertex colour; 1 = as the kit): rocks face up into the sun, so they are shaded down to the
+    // walls' tone in the one shared material
+    let shade = 1;
+    for (let p: THREE.Object3D | null = m; p; p = p.parent) if (typeof p.userData.shade === "number") { shade = p.userData.shade; break; }
+    g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(shade), 3));
     geos.push(g.index ? g.toNonIndexed() : g);
   });
   return geos.length ? mergeGeometries(geos, false) : null;
@@ -88,6 +93,7 @@ export class CastleBuildings {
     // one stone material for every building (tech D3): the grain scale and the owner's pigment are shared uniforms
     const grain = { value: grainScale() };
     const mat = stone(kit.wall.parts[0].material, rock, grain);
+    (mat as THREE.MeshStandardMaterial).vertexColors = true; // the per-piece shade (mergeMeshes)
     for (const [kind, r] of Object.entries(RECIPES)) {
       if (this.kinds && !this.kinds.includes(kind)) continue;
       const geo = this.geometry(kit, r);
@@ -122,6 +128,8 @@ export class CastleBuildings {
       m.position.set(q.x, q.y, q.z);
       m.rotation.y = q.ry;
       m.scale.set(q.sx, q.sy, q.sz);
+      if (STONE_RECOLOR.has(q.piece)) m.userData.shade = ROCK_SHADE[Math.round(Math.abs(q.x * 37 + q.z * 61)) % ROCK_SHADE.length];
+      if (q.piece === "gate") m.userData.shade = DOOR_SHADE;
       g.add(m);
     }
     return mergeMeshes(g);
@@ -131,19 +139,36 @@ export class CastleBuildings {
 /** Pieces whose kit colour is near-black slate (art-director, step 8 review: black rock clumps on the kennel and the
  *  quarry): they take the wall's stone colour instead, so the grain and shading alone make them rock. */
 const STONE_RECOLOR = new Set<KitPiece>(["rocks-small", "rocks-large"]);
+/** Rock shades (vertex colour): the rocks' faces look up into the sun, so at the walls' texel they read pale and flat
+ *  (art-director, step 9 review); shaded down to the walls' tone, a little different per rock so a heap is lumpy. */
+const ROCK_SHADE = [0.56, 0.62, 0.5, 0.66];
+/** Timber doors in a building's doorway read as a dark opening (art-director: the Goblin Den's "clearly dark door"). */
+const DOOR_SHADE = 0.3;
 const recolored = new Map<KitPiece, Model>();
+/** The colour-map texel of the walls' face stone: the uv covering the most area on the upright faces of the square
+ *  tower base (the plain stone most buildings show). */
+export function wallTexel(kit: Record<KitPiece, Model>): [number, number] {
+  const area = new Map<string, number>();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const part of kit["tower-square-base"].parts) {
+    const g = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry;
+    const pos = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+      n.crossVectors(b.clone().sub(a), c.clone().sub(a));
+      const s = n.length() / 2;
+      if (s < 1e-6 || Math.abs(n.y) / (2 * s) > 0.3) continue; // upright faces only
+      const k = `${uv.getX(i).toFixed(4)},${uv.getY(i).toFixed(4)}`;
+      area.set(k, (area.get(k) ?? 0) + s);
+    }
+  }
+  const best = [...area.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? "0,0";
+  return best.split(",").map(Number) as [number, number];
+}
 function wallStone(kit: Record<KitPiece, Model>, piece: KitPiece): Model {
   let m = recolored.get(piece);
   if (m) return m;
-  // the wall's commonest colour-map texel (its face stone)
-  const uv = kit.wall.parts[0].geometry.attributes.uv, count = new Map<string, number>();
-  let best = "0,0", n = 0;
-  for (let i = 0; i < uv.count; i++) {
-    const k = `${uv.getX(i).toFixed(4)},${uv.getY(i).toFixed(4)}`, c = (count.get(k) ?? 0) + 1;
-    count.set(k, c);
-    if (c > n) { n = c; best = k; }
-  }
-  const [u, v] = best.split(",").map(Number);
+  const [u, v] = wallTexel(kit);
   m = { size: kit[piece].size, parts: kit[piece].parts.map((p) => {
     const g = p.geometry.clone(), a = g.attributes.uv;
     for (let i = 0; i < a.count; i++) a.setXY(i, u, v);

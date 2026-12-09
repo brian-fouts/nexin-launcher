@@ -78,6 +78,24 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
     expect(new Set(SPAWNERS.map(shape)).size).toBe(SPAWNERS.length);
   });
 
+  it("Troll Quarry is the widest low building; Goblin Den a low wide mound with a door (art-director, step 9 review)", () => {
+    const q = bounds(RECIPES.workshop), d = bounds(RECIPES.kennel);
+    for (const k of SQUABBLE) expect(q.half, k).toBeGreaterThanOrEqual(bounds(RECIPES[k]).half - 1e-9);
+    expect(q.height).toBeLessThan(0.7);
+    expect(RECIPES.workshop.parts.filter((p) => p.piece === "rocks-large").length).toBeGreaterThanOrEqual(5);
+    const gate = RECIPES.workshop.parts.find((p) => p.piece === "wall-narrow-gate")!;
+    expect(gate.sx).toBeLessThan(Math.max(...RECIPES.workshop.parts.filter((p) => p.piece === "rocks-large").map((p) => p.sx)));
+    expect(d.half).toBeGreaterThan(0.45);
+    expect(d.height).toBeLessThan(0.45);
+    expect(RECIPES.kennel.parts.map((p) => p.piece)).toEqual(expect.arrayContaining(["wall-doorway", "gate"]));
+  });
+
+  it("rocks in the walls' stone tone and a dark door, through the one material's vertex shade", () => {
+    expect(bakeSrc).toMatch(/vertexColors = true/);
+    expect(bakeSrc).toMatch(/ROCK_SHADE = \[/);
+    expect(bakeSrc).toMatch(/DOOR_SHADE = 0\.\d/);
+  });
+
   it("scale: no building wider than its 60-unit cell; the Arrow Tower about a corner tower's height, below the keep", () => {
     for (const k of SQUABBLE) expect(bounds(RECIPES[k]).half * 2 * TILE_UNITS, k).toBeLessThanOrEqual(62);
     // the castle in game units: a castle unit = spriteSize(60) / (2 CASTLE_VIEW); corner towers ~14.5 castle units tall, keep ~21.4

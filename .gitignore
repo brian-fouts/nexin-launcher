@@ -44,3 +44,6 @@ infra/secrets/*
 *.tfstate.*
 *.tfplan
 terraform.tfvars
+
+# Building review images and the private art they borrow (tools/buildings-review)
+arcade-frontend/tools/buildings-review/.out/

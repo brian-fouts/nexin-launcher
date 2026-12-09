@@ -6,7 +6,10 @@
 // ({ name: PNG data URL, ..., stats }) and save it, e.g. with tools/buildings-review/save.py (Playwright).
 import { CastleBuildings } from "../../src/games/castleBuildings";
 import { CastleSprites } from "../../src/games/castleSprite";
-import { PIGMENTS, RECIPES, alphaFaults, bounds, imageUnits } from "../../src/games/castleBuildingsLogic";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { PIGMENTS, RECIPES, TILE_UNITS, VIEW, alphaFaults, bounds, imageUnits } from "../../src/games/castleBuildingsLogic";
+import { CASTLE_ROSTER } from "../../src/games/castleUnitsLogic";
 import { grassTile, pavingFill, pavingReady, pavingTone } from "../../src/games/castleGround";
 import { spriteSize } from "../../src/games/castleLook";
 import { COLORS } from "../../src/util";
@@ -62,6 +65,36 @@ function sheet(b: CastleBuildings, kinds: string[], teams: number[], names: stri
   return c;
 }
 
+/** The Orc Grunt (private art, copied to .out/art/warrok.glb, gitignored) baked like a building: same camera, light
+ *  and image span, standing at the origin, CASTLE_ROSTER's height in game units, its first clip at 0.4 s. */
+async function gruntSprite(): Promise<HTMLCanvasElement> {
+  const gltf = await new GLTFLoader().loadAsync("/tools/buildings-review/.out/art/warrok.glb");
+  const m = gltf.scene;
+  if (gltf.animations.length) {
+    const mixer = new THREE.AnimationMixer(m);
+    mixer.clipAction(gltf.animations.find((a) => /idle/i.test(a.name)) ?? gltf.animations[0]).play();
+    mixer.update(0.4);
+  }
+  m.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(m);
+  const k = CASTLE_ROSTER.footman.height / TILE_UNITS / (box.max.y - box.min.y);
+  m.scale.setScalar(k);
+  m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k);
+  m.rotation.y = 0.5;
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setClearColor(0, 0); r.toneMapping = THREE.ACESFilmicToneMapping; r.setSize(512, 512, false);
+  const cam = new THREE.OrthographicCamera(-VIEW, VIEW, VIEW, -VIEW, 0.1, 200);
+  cam.position.set(0, 10, 9.2); cam.lookAt(0, 0, 0);
+  const scene = new THREE.Scene();
+  const sun = new THREE.DirectionalLight("#fff7ee", 2.6); sun.position.set(-4, 8, 5);
+  scene.add(sun, new THREE.HemisphereLight("#dfeaf7", "#5d6b3c", 1.2), m);
+  r.render(scene, cam);
+  const out = document.createElement("canvas"); out.width = out.height = 512;
+  out.getContext("2d")!.drawImage(r.domElement, 0, 0);
+  r.dispose();
+  return out;
+}
+
 async function main() {
   const out: Record<string, unknown> = {};
   const sq = new CastleBuildings();
@@ -113,6 +146,24 @@ async function main() {
     g.setTransform(1, 0, 0, 1, 0, 0);
     text(g, "West castle with every Castle Squabble building (1.6 px/unit)", 8, 18, 14);
     out.castle_all = c.toDataURL();
+  }
+  // an Orc Grunt (the game's height, CASTLE_ROSTER) standing at the door of a few buildings, 3x (scale check)
+  const grunt = await gruntSprite().catch(() => null);
+  if (grunt) {
+    const S = 3, cell = 110, kinds = ["barracks", "kennel", "stable", "workshop", "tower", "bank"];
+    const [c, g] = canvas(cell * S * kinds.length, cell * S + 24);
+    kinds.forEach((kind, i) => {
+      g.save(); g.translate(i * cell * S, 24); g.scale(S, S);
+      ground(g, 0, 0, cell, cell, false, S);
+      g.beginPath(); g.rect(0, 0, cell, cell); g.clip();
+      const cx = cell / 2, cy = cell * 0.62;
+      g.drawImage(sq.get(kind, 0)!, cx - U / 2, cy - U / 2, U, U);
+      g.drawImage(grunt, cx + 22 - U / 2, cy + 22 - U / 2, U, U); // in front of the building, a little to the right
+      g.restore();
+      text(g, `${kind} + Orc Grunt (${CASTLE_ROSTER.footman.height} units)`, i * cell * S + 4, 40, 11);
+    });
+    text(g, "Orc Grunt at the buildings, game sizes, 3x", 6, 17, 14);
+    out.grunt_at_door = c.toDataURL();
   }
   // numbers: triangles per kind, footprints, alpha faults
   const stats: Record<string, unknown> = {};

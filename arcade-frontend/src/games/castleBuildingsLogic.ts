@@ -53,11 +53,13 @@ export const RECIPES: Record<string, Recipe> = {
     ...[[0, -0.3], [-0.3, 0.22], [0.3, 0.22]].flatMap(([x, z]) => tower(["tower-hexagon-base", "tower-hexagon-roof"], x, z, [0.3, 0.42])),
     p("wall-narrow", -0.15, -0.04, [0.36, 0.3, 0.36], -0.98), p("wall-narrow", 0.15, -0.04, [0.36, 0.3, 0.36], 0.98 + Math.PI),
     p("wall-narrow", 0, 0.22, [0.36, 0.3, 0.36], R) ] },
-  // Goblin Den: a low doorway half buried in a mound of rocks
+  // Goblin Den: a low, wide mound of rocks over most of the cell, a doorway half buried in its front, a dark door in it
   kennel: { parts: [
-    p("wall-doorway", 0.06, 0.12, [0.5, 0.3, 0.5], R),
-    p("rocks-large", -0.17, -0.1, [0.38, 0.5, 0.38]), p("rocks-large", 0.19, -0.08, [0.34, 0.44, 0.34], 1.6),
-    p("rocks-large", 0, -0.25, [0.36, 0.56, 0.32], 2.6), p("rocks-small", -0.29, 0.15, 0.22, 0.4), p("rocks-small", 0.3, 0.16, 0.2, 2) ] },
+    p("rocks-large", -0.22, -0.05, [0.46, 0.42, 0.42]), p("rocks-large", 0.22, -0.05, [0.44, 0.38, 0.42], 1.6),
+    p("rocks-large", 0, -0.2, [0.48, 0.5, 0.34], 2.6), p("rocks-large", -0.27, 0.21, [0.34, 0.3, 0.32], 0.8),
+    p("rocks-large", 0.27, 0.22, [0.34, 0.28, 0.3], 2.2),
+    p("wall-doorway", 0.06, 0.16, [0.5, 0.3, 0.5], R, -0.11), p("gate", 0.06, 0.42, [0.5, 0.28, 0.5], R, -0.06),
+    p("rocks-large", -0.2, 0.32, [0.26, 0.24, 0.22], 1.1), p("rocks-large", 0.28, 0.32, [0.24, 0.22, 0.22], 2.4) ] },
   // Minotaur Pen: a hollow square, three walls and an iron gate, pillars at the corners; the yard is open ground
   stable: { parts: [
     p("wall-narrow", 0, -0.24, [0.46, 0.32, 0.5], -R), p("wall-narrow", -0.24, 0, [0.46, 0.32, 0.5], 0), p("wall-narrow", 0.24, 0, [0.46, 0.32, 0.5], Math.PI),
@@ -65,11 +67,12 @@ export const RECIPES: Record<string, Recipe> = {
     ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => p("wall-pillar", sx * 0.25, sz * 0.25, [0.14, 0.38, 0.14])) ] },
   // Shaman Hut: the tallest, thinnest needle
   mage: { parts: tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-roof"], 0, 0, [0.34, 0.5]) },
-  // Troll Quarry: a broad heap of big rocks behind a narrow gate, stone stairs up the heap
+  // Troll Quarry: the widest low building, a broad lumpy heap of big rocks, a small gate in front, stone stairs up it
   workshop: { parts: [
-    p("wall-narrow-gate", 0, 0.24, [0.44, 0.4, 0.44], -R),
-    p("rocks-large", -0.2, -0.08, [0.42, 0.7, 0.38]), p("rocks-large", 0.2, -0.1, [0.4, 0.62, 0.36], 2.1),
-    p("rocks-large", 0, -0.22, [0.46, 0.85, 0.34], 0.9), p("stairs-stone", 0.3, 0.05, [0.4, 0.6, 0.4], R) ] },
+    p("rocks-large", -0.27, -0.1, [0.5, 0.42, 0.42]), p("rocks-large", 0.27, -0.12, [0.5, 0.4, 0.42], Math.PI),
+    p("rocks-large", 0, -0.32, [0.6, 0.48, 0.38], Math.PI), p("rocks-large", 0, -0.02, [0.5, 0.55, 0.42], R),
+    p("rocks-large", -0.3, 0.28, [0.4, 0.3, 0.4]), p("rocks-large", 0.3, 0.28, [0.38, 0.28, 0.4], Math.PI),
+    p("wall-narrow-gate", 0.04, 0.38, [0.34, 0.3, 0.34], -R), p("stairs-stone", 0.3, 0.08, [0.35, 0.5, 0.35], R, 0.05) ] },
   // Dragon Roost: a very tall open hexagon column (battlements, no roof), rocks at its foot
   roost: { parts: [
     ...tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-top"], 0, -0.04, [0.5, 0.55]),
