@@ -83,3 +83,10 @@ Local harness (arcade-backend + fake matchmaker, vite dev, private art served), 
 
 UI/DOM budget (tech 1.1): <= 2 ms: met. In a software-GL container (SwiftShader) the same scene ran 5 FPS (GPU-bound
 in software), UI/DOM 1.7 ms: not representative of a real browser.
+
+### Step 2 (shop popover open), verifier 2026-12-09
+
+Same setup (Chrome 158 headless, Apple M2 ANGLE Metal, 1280x720, 4x CPU throttle, 3 bots), Upgrades shop open with an
+item hovered (tooltip showing), 15-20 grunts selected, 10.3 s: **59.8 FPS** (badge 60 throughout), **129 draw
+calls/frame, 98k triangles/frame**, UI/DOM per frame = HUD + shop JS 0.19 ms + layout 0.09 ms + style 0.02 ms =
+**0.30 ms** (budget 2 ms). Shop atlas: one 640x320 PNG (tech D1: <= 1024²).
