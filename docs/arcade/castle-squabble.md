@@ -348,3 +348,9 @@ report; never hand-make animations.
 7. Art: the Gargoyle model is CC0/CC-BY with move, attack, hit and die clips, credited; no "frost" shot effect remains.
 8. Live (first 10+ matches, MATCHLOG): of matches where a side fields >= 3 dragons, the other side's Spires win the air
    (dragons dead within 20 s of meeting gargoyles) >= 70%; Spires built by bots or players vs no fliers <= 1 per match.
+
+**Built (game-dev, 2026-12-10).** Done means 1-6 in code and tests (test_castle_bigmap.py, castleCamera.test.ts,
+castleInfo.test.ts); the 1v1 measures 16.8 s with 365 hp left. One wording change: the Spire text says "Beats dragons;"
+instead of "Strong vs dragons;" so it fits the 3-line panel test. Escort: target x = front - 60 (team direction),
+clamped at the 620 keep-out, y = castle line + the unit's lane; it hovers on arrival. The ice-dragon model stands in,
+untinted, until the artist's gargoyle (Done means 7); Done means 8 is the live review.

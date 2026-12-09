@@ -8,6 +8,9 @@ describe("Castle Squabble's monsters (owner: real monsters)", () => {
     expect(CASTLE_ROSTER.catapult.height).toBeGreaterThan(CASTLE_ROSTER.raider.height); // trolls tower over goblins
     // owner 2026-12-09: "the dragons are quite big compared to everything else": no bigger than an orc grunt
     for (const k of ["drake", "wyrm"]) expect(CASTLE_ROSTER[k].height, k).toBeLessThan(CASTLE_ROSTER.footman.height);
+    // the Gargoyle replaces the Frost Dragon (owner 2026-12-09); the ice dragon model stands in until the artist's model
+    expect(CASTLE_ROSTER.wyrm.name).toBe("Gargoyle");
+    expect(CASTLE_ROSTER.wyrm.gait).toBe("fly");
   });
 
   it("units face the way they move, the enemy when new, and keep facing while they fight", () => {

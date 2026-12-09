@@ -178,3 +178,110 @@ def test_match_log_summary():
     g2.t = C.TIME_LIMIT
     g2.step(1 / C.TICK)
     assert g2.match_log()["win"] == "time"
+
+
+# ---------------------------------------------------------------- the Gargoyle (brief "Gargoyle replaces the Frost Dragon")
+def test_gargoyle_and_spire_stats():
+    g = C.UNITS["wyrm"]
+    assert g["name"] == "Gargoyle"
+    assert (g["hp"], g["dmg"], g["cd"], g["range"], g["speed"], g["atk"], g["armor"]) == (420, 20, 1.2, 30, 95, "normal", "medium")
+    assert (g["vs_air"], g["vs_ground"], g["splash"], g["bounty"]) == (1.3, 0, 0, 10)
+    assert g["fly"] and g["air_only"] and g["range"] <= C.MELEE
+    d = C.UNITS["drake"]  # the Fire Dragon stays
+    assert (d["name"], d["hp"], d["dmg"], d["cd"], d["range"], d["speed"], d["splash"], d["vs_air"]) == \
+        ("Fire Dragon", 520, 26, 2.2, 120, 70, 70, 0.35)
+    s = C.BUILDINGS["aerie"]
+    assert (s["label"], s["unit"], s["cost"], s["every"], s["hp"], s["income"]) == ("Gargoyle Spire", "wyrm", 200, 20, 500, 3)
+    assert not any("Frost" in u["name"] for u in C.UNITS.values())
+    assert not any("Frost" in b["label"] for b in C.BUILDINGS.values())
+
+
+def test_gargoyle_march_band():
+    t = (C.CASTLE_X[1] - C.CASTLE_X[0]) / C.UNITS["wyrm"]["speed"]
+    assert round(t, 1) == 32.0 and band(C.UNITS["wyrm"]["speed"]) == "fast"
+    assert BANDS["fast"][0] <= t <= BANDS["fast"][1]
+
+
+def run_units(g, seconds, each=None):
+    for _ in range(int(seconds * C.TICK)):
+        g._index()
+        g._units(1 / C.TICK)
+        if each:
+            each(g)
+
+
+def test_gargoyle_never_targets_ground_units_buildings_or_the_castle():
+    g = two_players()
+    gx = C.CASTLE_X[1] - 150  # at the enemy gate, in reach of everything
+    g.units = {1: unit(1, "wyrm", 0, gx, C.CASTLE_Y)}
+    for i, kind in enumerate(("footman", "archer", "knight", "wizard", "catapult", "raider"), start=2):
+        g.units[i] = unit(i, kind, 1, gx + 5 * i, C.CASTLE_Y + 3 * i, "b")
+        g.units[i]["cd"] = g.units[i]["retarget"] = 1e9  # they stand still and never strike back
+    assert g.build("b", "barracks", C.zone_x0(1) + C.FOOT, C.CASTLE_Y)
+    for kind in C.UNITS:
+        if not C.UNITS[kind].get("fly"):
+            assert not C.can_hit(C.UNITS["wyrm"], kind), kind
+    assert C.can_hit(C.UNITS["wyrm"], "drake") and C.can_hit(C.UNITS["wyrm"], "wyrm")
+    g._index()
+    assert g._find_target(g.units[1]) is None
+    castle, bhp = g.castle[1], [b["hp"] for b in g.buildings.values()]
+    hp = {i: u["hp"] for i, u in g.units.items()}
+    g.fx.clear()
+
+    def no_target(g):
+        g.units[1]["retarget"] = 0  # re-picks every tick
+        assert g.units[1]["tgt"] is None
+
+    run_units(g, 2, no_target)
+    assert g.castle[1] == castle and [b["hp"] for b in g.buildings.values()] == bhp
+    assert all(g.units[i]["hp"] == hp[i] for i in range(2, 8))
+    assert not any(e["k"] in ("swing", "shot") for e in g.fx)
+
+
+def test_gargoyle_beats_a_fire_dragon_1v1():
+    g = two_players()
+    mid = C.W / 2
+    g.units = {1: unit(1, "wyrm", 0, mid - 75, C.CASTLE_Y), 2: unit(2, "drake", 1, mid + 75, C.CASTLE_Y, "b")}
+    t, dt = 0.0, 1 / C.TICK
+    g.fx.clear()
+    while 2 in g.units and t < 40:
+        g._index()
+        g._units(dt)
+        t += dt
+    assert 2 not in g.units and 1 in g.units
+    left = g.units[1]["hp"]
+    print(f"gargoyle beats the dragon in {t:.1f} s with {left:.0f} hp")
+    assert 300 <= left <= 400, left
+    assert 15 <= t <= 19, t
+    assert any(e["k"] == "swing" for e in g.fx)  # claws: no projectile
+    assert not any(e["k"] == "shot" and e.get("a") == "frost" for e in g.fx)
+
+
+def test_gargoyle_escorts_behind_the_front_and_keeps_out_of_the_enemy_castle():
+    assert C.KEEP_OUT == C.DEFEND_R + 100 == 620
+    for team, ahead in ((0, 1), (1, -1)):
+        owner = "a" if team == 0 else "b"
+        g = two_players()
+        front = C.W / 2 - ahead * 200
+        g.units = {1: unit(1, "wyrm", team, front - ahead * 400, C.CASTLE_Y, owner),
+                   2: unit(2, "footman", team, front, C.CASTLE_Y, owner),
+                   3: unit(3, "footman", team, front - ahead * 300, C.CASTLE_Y, owner)}
+        run_units(g, 15)  # at 95 it catches the marching front grunt (62) in ~13 s, then follows it
+        gap = (g.units[2]["x"] - g.units[1]["x"]) * ahead
+        assert 60 <= gap <= 120, (team, gap)
+
+        g = two_players()  # the front deep in enemy land: it stops short of their castle
+        enemy = C.CASTLE_X[1 - team]
+        g.units = {1: unit(1, "wyrm", team, enemy - ahead * 1200, C.CASTLE_Y, owner),
+                   2: unit(2, "footman", team, enemy - ahead * 300, C.CASTLE_Y, owner)}
+
+        def keeps_out(g):
+            assert (enemy - g.units[1]["x"]) * ahead >= C.KEEP_OUT - 1e-6
+
+        run_units(g, 10, keeps_out)
+        assert abs(g.units[1]["x"] - (enemy - ahead * C.KEEP_OUT)) < 1
+
+        g = two_players()  # no ground units: it hovers in front of its own castle
+        g.units = {1: unit(1, "wyrm", team, C.W / 2, C.CASTLE_Y, owner)}
+        run_units(g, 25)
+        assert abs(g.units[1]["x"] - (C.CASTLE_X[team] + ahead * 150)) < 1

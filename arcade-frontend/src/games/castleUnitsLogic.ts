@@ -15,7 +15,9 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   // the fliers (Menagerie dragons): fly above the field, wings beating at a steady rate. Owner 2026-12-09: "the dragons
   // are quite big compared to everything else" (were 95 / 85: the wings made them read twice a grunt's size)
   drake: { model: "fire-dragon", name: "Fire Dragon", gait: "fly", height: 60, attack: "fly", rate: 1, altitude: 70 },
-  wyrm: { model: "ice-dragon", name: "Frost Dragon", gait: "fly", height: 54, attack: "fly", rate: 1.2, altitude: 90 },
+  // the Gargoyle (owner 2026-12-09, brief "Gargoyle replaces the Frost Dragon"): the ice dragon model stands in, untinted,
+  // until the artist supplies the gargoyle model
+  wyrm: { model: "ice-dragon", name: "Gargoyle", gait: "fly", height: 54, attack: "fly", rate: 1.2, altitude: 90 },
 };
 
 

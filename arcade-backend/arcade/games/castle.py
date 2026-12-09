@@ -56,15 +56,23 @@ UNITS = {
     # vs_air / vs_ground multiply the damage on top of the armour matrix
     "drake": dict(name="Fire Dragon", hp=520, dmg=26, range=120, speed=70, cd=2.2, atk="magic", armor="medium", bounty=14,
                   splash=70, fly=True, vs_air=0.35, vs_ground=1.0),
-    "wyrm": dict(name="Frost Dragon", hp=440, dmg=55, range=170, speed=85, cd=1.4, atk="pierce", armor="medium", bounty=12,
-                 splash=0, fly=True, vs_air=2.5, vs_ground=0.3),
+    # owner 2026-12-09: the anti-air flier should be a "melee air unit ... that attacks things in the air", not a dragon:
+    # the Gargoyle (brief "Gargoyle replaces the Frost Dragon"; the key stays). Claws only: it never attacks ground units,
+    # buildings or the castle
+    "wyrm": dict(name="Gargoyle", hp=420, dmg=20, range=30, speed=95, cd=1.2, atk="normal", armor="medium", bounty=10,
+                 splash=0, fly=True, vs_air=1.3, vs_ground=0, air_only=True),
 }
 MELEE = 60  # a unit with a reach up to this fights hand to hand: it can't reach a flier
 DEFEND_R = 520  # enemies this close to your castle draw every unit still on your half
+# an air-only unit (the Gargoyle) with no flier to fight escorts its army: ESCORT_BEHIND behind its frontmost ground unit,
+# never closer to the enemy castle than KEEP_OUT; ESCORT_HOME in front of its own castle when it has no ground units
+ESCORT_BEHIND, KEEP_OUT, ESCORT_HOME = 60, DEFEND_R + 100, 150
 
 
 def can_hit(spec, target_kind):
-    """Melee ground units can't attack fliers; ranged ground units and fliers can."""
+    """Melee ground units can't attack fliers; ranged ground units and fliers can. Air-only units hit fliers only."""
+    if spec.get("air_only"):
+        return bool(UNITS[target_kind].get("fly"))
     return not UNITS[target_kind].get("fly") or spec.get("fly") or spec["range"] > MELEE
 
 
@@ -78,7 +86,7 @@ BUILDINGS = {
     "mage": dict(cost=180, unit="wizard", every=20, hp=450, income=3, label="Shaman Hut"),
     "workshop": dict(cost=220, unit="catapult", every=26, hp=550, income=4, label="Troll Quarry"),
     "roost": dict(cost=260, unit="drake", every=26, hp=550, income=4, label="Dragon Roost"),
-    "aerie": dict(cost=220, unit="wyrm", every=22, hp=500, income=3, label="Frost Aerie"),
+    "aerie": dict(cost=200, unit="wyrm", every=20, hp=500, income=3, label="Gargoyle Spire"),
     "tower": dict(cost=150, unit=None, every=0, hp=700, income=1, label="Arrow Tower"),
     "shrine": dict(cost=160, unit=None, every=0, hp=450, income=1, label="Healing Shrine"),
     "bank": dict(cost=150, unit=None, every=0, hp=400, income=10, label="Bank"),
@@ -132,6 +140,7 @@ class Game(BaseGame):
         self.grid: dict = {}  # (cx, cy) -> units in that GRID cell, rebuilt at the start of each tick
         self.threats: list = [[], []]  # per team: enemy units within DEFEND_R of its castle (this tick)
         self.team_units = [0, 0]
+        self.front: list = [None, None]  # per team: the x of its frontmost ground unit (this tick), for escorts
 
     def add_player(self, pid, name):
         if pid in self.players:
@@ -308,13 +317,17 @@ class Game(BaseGame):
         grid: dict = {}
         counts = [0, 0]
         threats: list = [[], []]
+        front: list = [None, None]
         for u in self.units.values():
             grid.setdefault((int(u["x"] // GRID), int(u["y"] // GRID)), []).append(u)
-            counts[u["team"]] += 1
-            home = 1 - u["team"]
+            t = u["team"]
+            counts[t] += 1
+            if not UNITS[u["kind"]].get("fly") and (front[t] is None or (u["x"] > front[t] if t == 0 else u["x"] < front[t])):
+                front[t] = u["x"]
+            home = 1 - t
             if dist(u["x"], u["y"], CASTLE_X[home], CASTLE_Y) < DEFEND_R:
                 threats[home].append(u)
-        self.grid, self.team_units, self.threats = grid, counts, threats
+        self.grid, self.team_units, self.threats, self.front = grid, counts, threats, front
 
     def _near(self, x, y, r):
         """Live units in the GRID cells that touch the square of half-width r around (x, y) (callers check distance)."""
@@ -394,6 +407,8 @@ class Game(BaseGame):
                     d *= 0.5  # an anti-air flier goes for fliers first
                 if d < bd:
                     best, bd = ("u", v["id"]), d
+        if spec.get("air_only"):  # never buildings or the castle
+            return best
         for b in self.buildings.values():
             if b["team"] != u["team"]:
                 d = dist(u["x"], u["y"], b["x"], b["y"]) - CELL / 2
@@ -425,7 +440,9 @@ class Game(BaseGame):
                 u["tgt"] = self._find_target(u)
                 u["retarget"] = 0.5 + self.rng.random() * 0.3
             pos = self._target_pos(u["tgt"]) if u["tgt"] else None
-            if pos is None:  # march down the lane
+            if pos is None and spec.get("air_only"):  # nothing in the air to fight: escort the army
+                tx, ty, rad = self._escort(u), CASTLE_Y + u["lane"], 0
+            elif pos is None:  # march down the lane
                 ex = CASTLE_X[1 - u["team"]]
                 tx, ty, rad = ex, CASTLE_Y + u["lane"], 0
             else:
@@ -436,6 +453,9 @@ class Game(BaseGame):
                 if u["cd"] <= 0:
                     u["cd"] = spec["cd"]
                     self._attack(u, spec, pos)
+                continue
+            if pos is None and d <= spec["speed"] * dt:  # at its escort spot: hover there
+                u["x"], u["y"] = tx, ty
                 continue
             # move, with a little push away from friends so they don't stack
             mx, my = (tx - u["x"]) / (d or 1), (ty - u["y"]) / (d or 1)
@@ -449,11 +469,21 @@ class Game(BaseGame):
             u["x"] = clamp(u["x"] + (mx + sx * 0.05) * spec["speed"] * dt, 10, W - 10)
             u["y"] = clamp(u["y"] + (my + sy * 0.05) * spec["speed"] * dt, 20, H - 20)
 
+    def _escort(self, u):
+        """Where an air-only unit with no flier to fight goes (brief "Gargoyle"): ESCORT_BEHIND behind its team's
+        frontmost ground unit, never within KEEP_OUT of the enemy castle; ESCORT_HOME in front of its own castle when
+        the team has no ground units. (Without it, it flies to the enemy gate and dies doing nothing.)"""
+        t = u["team"]
+        ahead = 1 if t == 0 else -1
+        f = self.front[t]
+        x = CASTLE_X[t] + ahead * ESCORT_HOME if f is None else f - ahead * ESCORT_BEHIND
+        limit = CASTLE_X[1 - t] - ahead * KEEP_OUT
+        return min(x, limit) if t == 0 else max(x, limit)
+
     def _attack(self, u, spec, pos):
         kind, ref = u["tgt"]
-        if spec["range"] > 60:
-            self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1],
-                      a={"drake": "fire", "wyrm": "frost"}.get(u["kind"], spec["atk"]))
+        if spec["range"] > MELEE:  # ranged: a shot (the Fire Dragon breathes); melee, the Gargoyle's claws too, swings
+            self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], a="fire" if u["kind"] == "drake" else spec["atk"])
         else:
             self.emit("swing", x=u["x"], y=u["y"])
         if spec["splash"] and kind == "u":

@@ -12,11 +12,12 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 const teamOf = (g: any): string[] => sideColors(g?.board).map(color);
 const TEAM_NAME = ["West", "East"];
 const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
-const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", roost: "🐉", aerie: "❄️", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
+const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", roost: "🐉", aerie: "🦇", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
   tower: "🗼", shrine: "✚", bank: "💰" };
-/** How far above its ground spot a dragon's mouth shows (altitude plus most of its height, foreshortened by the tilt). */
-const MOUTH: Record<string, number> = { fire: 66, frost: 76 }; // dragons drawn smaller 2026-12-09 (was 78 / 86)
-const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff", fire: "#ff8c42", frost: "#a5d8ff" };
+/** How far above its ground spot the Fire Dragon's mouth shows (altitude plus most of its height, foreshortened by the
+ *  tilt; drawn smaller 2026-12-09: was 78). The only breather: the Gargoyle that replaced the Frost Dragon claws. */
+const MOUTH = 66;
+const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff" };
 
 import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
@@ -45,8 +46,8 @@ export default function castle(c: GameCtx): GameClient {
   let sel: string | null = null;
   let striking = false;
   const fx: Fx[] = [];
-  // dragon breath: a cone of fire or frost from the dragon's mouth (it flies, so the mouth is above its ground spot)
-  const breaths: { id: number; x: number; y: number; x2: number; y2: number; t0: number; fire: boolean }[] = [];
+  // dragon breath: a cone of fire from the Fire Dragon's mouth (it flies, so the mouth is above its ground spot)
+  const breaths: { id: number; x: number; y: number; x2: number; y2: number; t0: number }[] = [];
   let breathId = 0;
   const BREATH_LIFE = 650;
   /** With the monsters' 3D layer up, breaths are Tower Defense's flame jets and ground fire (breathFx.ts); the
@@ -54,7 +55,7 @@ export default function castle(c: GameCtx): GameClient {
   function breaths3d(now: number) {
     for (let i = breaths.length - 1; i >= 0; i--) if (now - breaths[i].t0 >= BREATH_LIFE * 1.6) breaths.splice(i, 1);
     // the jet starts where the mouth shows on the ground plane (the overlay maps world x/y to the 3D ground)
-    return breaths.map((b) => ({ id: b.id, x: b.x, z: b.y, x2: b.x2, z2: b.y2, frost: !b.fire, p: (now - b.t0) / (BREATH_LIFE * 1.6), r: b.fire ? 40 : 30 }));
+    return breaths.map((b) => ({ id: b.id, x: b.x, z: b.y, x2: b.x2, z2: b.y2, frost: false, p: (now - b.t0) / (BREATH_LIFE * 1.6), r: 40 }));
   }
   function drawBreaths(g2: CanvasRenderingContext2D, now: number) {
     if (monsters?.ready) return; // drawn in 3D
@@ -62,24 +63,23 @@ export default function castle(c: GameCtx): GameClient {
       const b = breaths[i], p = (now - b.t0) / BREATH_LIFE;
       if (p >= 1) { breaths.splice(i, 1); continue; }
       const a = Math.atan2(b.y2 - b.y, b.x2 - b.x), len = Math.hypot(b.x2 - b.x, b.y2 - b.y);
-      const reach = len * Math.min(1, p * 3), spread = b.fire ? 0.32 : 0.2, fade = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+      const reach = len * Math.min(1, p * 3), spread = 0.32, fade = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
       const tip = (k: number) => [b.x + Math.cos(a + k * spread) * reach, b.y + Math.sin(a + k * spread) * reach];
       const grad = g2.createLinearGradient(b.x, b.y, b.x + Math.cos(a) * reach, b.y + Math.sin(a) * reach);
-      if (b.fire) { grad.addColorStop(0, `rgba(255,250,210,${fade})`); grad.addColorStop(0.35, `rgba(255,170,40,${0.95 * fade})`); grad.addColorStop(1, `rgba(200,40,10,${0.7 * fade})`); }
-      else { grad.addColorStop(0, `rgba(240,250,255,${fade})`); grad.addColorStop(0.4, `rgba(150,210,255,${0.9 * fade})`); grad.addColorStop(1, `rgba(70,140,230,${0.6 * fade})`); }
+      grad.addColorStop(0, `rgba(255,250,210,${fade})`); grad.addColorStop(0.35, `rgba(255,170,40,${0.95 * fade})`); grad.addColorStop(1, `rgba(200,40,10,${0.7 * fade})`);
       g2.fillStyle = grad;
       g2.beginPath(); g2.moveTo(b.x, b.y);
       for (let k = -1; k <= 1.001; k += 0.25) { const [x, y] = tip(k); const j = Math.sin(now / 40 + k * 9) * 4; g2.lineTo(x + j, y - j); }
       g2.closePath(); g2.fill();
-      for (let k = 0; k < 14; k++) { // embers / ice shards along the cone
+      for (let k = 0; k < 14; k++) { // embers along the cone
         const t = ((k * 0.137 + now / 500) % 1) * reach / Math.max(1, len), off = Math.sin(k * 7.3) * spread * t * len;
         const x = b.x + Math.cos(a) * t * len - Math.sin(a) * off, y = b.y + Math.sin(a) * t * len + Math.cos(a) * off;
-        g2.fillStyle = b.fire ? `rgba(255,${120 + (k % 5) * 25},20,${fade})` : `rgba(225,245,255,${fade})`;
-        g2.beginPath(); g2.arc(x, y, b.fire ? 3 : 2.5, 0, Math.PI * 2); g2.fill();
+        g2.fillStyle = `rgba(255,${120 + (k % 5) * 25},20,${fade})`;
+        g2.beginPath(); g2.arc(x, y, 3, 0, Math.PI * 2); g2.fill();
       }
       if (p > 0.3) { // where it lands
-        const r = b.fire ? 46 : 34, glow = g2.createRadialGradient(b.x2, b.y2, 2, b.x2, b.y2, r);
-        glow.addColorStop(0, b.fire ? `rgba(255,140,30,${0.7 * fade})` : `rgba(170,225,255,${0.7 * fade})`); glow.addColorStop(1, "rgba(0,0,0,0)");
+        const r = 46, glow = g2.createRadialGradient(b.x2, b.y2, 2, b.x2, b.y2, r);
+        glow.addColorStop(0, `rgba(255,140,30,${0.7 * fade})`); glow.addColorStop(1, "rgba(0,0,0,0)");
         g2.fillStyle = glow; g2.beginPath(); g2.arc(b.x2, b.y2, r, 0, Math.PI * 2); g2.fill();
       }
     }
@@ -196,9 +196,9 @@ export default function castle(c: GameCtx): GameClient {
       snaps.push(g, now);
       refresh();
       for (const e of events) {
-        if (e.k === "shot" && (e.a === "fire" || e.a === "frost")) { // a dragon breathes on its target (owner: "neither ... are breathing anything")
-          breaths.push({ id: ++breathId, x: e.x, y: e.y - MOUTH[e.a], x2: e.x2, y2: e.y2, t0: now, fire: e.a === "fire" });
-          play(e.a === "fire" ? "whoosh1|whoosh2|whoosh3" : "glass", { vol: 0.3, gap: 0.15 });
+        if (e.k === "shot" && e.a === "fire") { // the Fire Dragon breathes on its target (owner: "neither ... are breathing anything")
+          breaths.push({ id: ++breathId, x: e.x, y: e.y - MOUTH, x2: e.x2, y2: e.y2, t0: now });
+          play("whoosh1|whoosh2|whoosh3", { vol: 0.3, gap: 0.15 });
         } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
           if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });

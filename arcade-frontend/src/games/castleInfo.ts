@@ -3,7 +3,7 @@
 import type { Selection } from "./hudLogic";
 
 export interface BuildingSpec { label: string; cost: number; unit: string | null; income: number }
-export interface UnitSpec { name?: string; atk: string; armor: string; range: number; fly?: boolean; vs_air?: number; splash?: number }
+export interface UnitSpec { name?: string; atk: string; armor: string; range: number; fly?: boolean; vs_air?: number; splash?: number; air_only?: boolean }
 
 /** What each attack type is good against (the counter table). */
 export const STRONG: Record<string, string> = {
@@ -15,18 +15,23 @@ const plural = (n: string) => (n.endsWith("s") ? n : `${n}s`);
 
 /** Melee or ranged, ground or flying, and what it can attack (owner 2026-12-09: "the tower descriptions need to say:
  *  melee or ranged, ground or flying, whether it can attack land, air, or both"). Melee ground units can't reach fliers
- *  (castle.py can_hit, MELEE 60); ranged units and fliers hit both. */
+ *  (castle.py can_hit, MELEE 60); ranged units and fliers hit both, except an air-only one (the Gargoyle: air only). */
 export function combatLine(u: UnitSpec): string {
-  const ranged = !!u.fly || u.range > 60;
-  const hits = ranged ? (u.vs_air && u.vs_air > 1 ? "hits land & air, best vs air" : u.fly ? "hits land & air, best vs land" : "hits land & air") : "hits land only";
+  const ranged = u.range > 60;
+  const hits = u.air_only ? "hits air only"
+    : ranged || u.fly ? (u.vs_air && u.vs_air > 1 ? "hits land & air, best vs air" : u.fly ? "hits land & air, best vs land" : "hits land & air")
+    : "hits land only";
   return `${ranged ? "ranged" : "melee"}${u.splash ? " splash" : ""}, ${u.fly ? "flying" : "ground"}, ${hits}`;
 }
 
-/** What the building makes or does: the unit's combat line, armor, splash and what it is strong against. */
+/** What the building makes or does: the unit's combat line, armor, splash and what it is strong against. An air-only
+ *  spawner says it's wasted without enemy fliers (brief "Gargoyle": building one blind is a readable mistake; "Beats
+ *  dragons", not the brief's "Strong vs dragons", keeps it to the panel's 3 lines). */
 export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null): string {
   if (u) {
     const who = plural(u.name ?? b.unit ?? k);
-    const strong = u.fly ? "" : ` Strong vs ${STRONG[u.atk] ?? u.atk}.`;
+    const strong = u.air_only ? " Beats dragons; useless if the enemy has no fliers."
+      : u.fly ? "" : ` Strong vs ${STRONG[u.atk] ?? u.atk}.`;
     return `${who}: ${combatLine(u)}. ${cap(u.armor)} armor.${strong}`;
   }
   if (k === "tower") return "Ranged, ground, hits land & air. Shoots arrows at enemies nearby.";

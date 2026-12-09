@@ -22,7 +22,7 @@ describe("the command bar shows every option without scrolling", () => {
 describe("tile names are never cut off", () => {
   // Castle Squabble's building labels (arcade-backend castle.py BUILDINGS) and the other games' tiles
   const names = ["Orc War Camp", "Centaur Grove", "Goblin Den", "Minotaur Pen", "Shaman Hut", "Troll Quarry", "Dragon Roost",
-    "Frost Aerie", "Arrow Tower", "Healing Shrine", "Bank", "Rescue Strike", "Upgrades", "Tower", "Barricade", "Rally point", "Stop"];
+    "Gargoyle Spire", "Arrow Tower", "Healing Shrine", "Bank", "Rescue Strike", "Upgrades", "Tower", "Barricade", "Rally point", "Stop"];
   it("every name fits in two lines at 1280 px, even with a wider font", () => {
     for (const n of names) expect(nameFits(n, 7.2), n).toBe(true);
     expect(nameLines("Orc War Camp")).toEqual(["Orc War", "Camp"]);

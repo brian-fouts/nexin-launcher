@@ -222,7 +222,7 @@ def test_castle_bots_destroy_a_castle():
 def test_castle_units_are_monsters_that_show_when_they_fight():
     # owner: "castle fight needs real towers and real monsters"
     for k, u in castle.UNITS.items():
-        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Troll", "Dragon", "Shaman")), k
+        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Troll", "Dragon", "Shaman", "Gargoyle")), k
     g = castle.Game({"starting_gold": 600}, random.Random(4))
     g.add_player("h", "H")
     g.add_bot()
@@ -1405,7 +1405,7 @@ def test_castle_units_defend_their_castle_before_marching_on():
 
 def test_castle_dragons_breathe_on_ground_units():
     # owner: "i don't think the dragons are attacking ground units. neither the red nor the blue are breathing anything"
-    for kind, breath in (("drake", "fire"), ("wyrm", "frost")):
+    for kind, breath in (("drake", "fire"),):  # the Gargoyle (wyrm) is melee and air-only: no breath, no frost
         g = castle.Game({}, random.Random(1))
         g.add_player("a", "A")
         g.add_player("b", "B")
