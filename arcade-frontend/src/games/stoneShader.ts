@@ -29,11 +29,11 @@ export const PAINT_ROUGHNESS = 0.75;
 
 /** Gives `geo` its `aPaint` attribute (1 on the kit's roof-blue and timber texels, 0 elsewhere: isPaintUV), once. A
  *  geometry without one renders as stone everywhere (WebGL's default attribute value is 0). */
-export function paintAttr(geo: THREE.BufferGeometry): THREE.BufferAttribute {
+export function paintAttr(geo: THREE.BufferGeometry, kit = true): THREE.BufferAttribute {
   const have = geo.getAttribute("aPaint") as THREE.BufferAttribute | undefined;
   if (have) return have;
   const uv = geo.getAttribute("uv"), n = geo.getAttribute("position").count, a = new Float32Array(n);
-  if (uv) for (let i = 0; i < n; i++) a[i] = isPaintUV(uv.getX(i), uv.getY(i)) ? 1 : 0;
+  if (uv && kit) for (let i = 0; i < n; i++) a[i] = isPaintUV(uv.getX(i), uv.getY(i)) ? 1 : 0;
   const attr = new THREE.BufferAttribute(a, 1);
   geo.setAttribute("aPaint", attr);
   return attr;
@@ -74,7 +74,10 @@ export function stoneAll(root: THREE.Object3D, rock: THREE.Texture | null, scale
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    paintAttr(m.geometry);
+    // only the kit's colour-mapped pieces have paint cells; a hand-made plinth, box or cylinder has generic uvs
+    // (its top cap would read as a painted courtyard: art-director round 1), so it is all stone
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    paintAttr(m.geometry, mats.some((x) => !!(x as THREE.MeshStandardMaterial).map));
     m.material = Array.isArray(m.material) ? m.material.map((x) => stone(x, rock, scale)) : stone(m.material, rock, scale);
   });
 }

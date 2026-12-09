@@ -3,6 +3,7 @@ import { CELL_UNITS, KIT_PIECES, PIECE_BOX, RECIPES, SPRITE_CAP, SPRITE_PX, SPRI
 import * as logic from "./castleBuildingsLogic";
 import { CASTLE_VIEW, spriteSize } from "./castleLook";
 import { PAINT_ROUGHNESS } from "./stoneShader";
+import { CASTLE_ROSTER } from "./castleUnitsLogic";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 // @ts-ignore: as above
@@ -84,16 +85,14 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
     expect(new Set(SPAWNERS.map(shape)).size).toBe(SPAWNERS.length);
   });
 
-  it("Troll Quarry is the widest low building; Goblin Den a low wide mound with a door (art-director, step 9 review)", () => {
+  it("Troll Quarry is the widest building; Goblin Den a wide mound with a door (art-director, step 9 review)", () => {
     const noFlag = (r: Recipe) => bounds({ ...r, parts: r.parts.filter((p) => p.piece !== "flag") }); // a thin pole
     const q = noFlag(RECIPES.workshop), d = noFlag(RECIPES.kennel);
     for (const k of SQUABBLE) expect(q.half, k).toBeGreaterThanOrEqual(bounds(RECIPES[k]).half - 1e-9);
-    expect(q.height).toBeLessThan(0.7);
     expect(RECIPES.workshop.parts.filter((p) => p.piece === "rocks-large").length).toBeGreaterThanOrEqual(5);
     const gate = RECIPES.workshop.parts.find((p) => p.piece === "wall-narrow-gate")!;
     expect(gate.sx).toBeLessThan(Math.max(...RECIPES.workshop.parts.filter((p) => p.piece === "rocks-large").map((p) => p.sx)));
     expect(d.half).toBeGreaterThan(0.45);
-    expect(d.height).toBeLessThan(0.45);
     expect(RECIPES.kennel.parts.map((p) => p.piece)).toEqual(expect.arrayContaining(["wall-doorway", "gate"]));
   });
 
@@ -101,6 +100,31 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
     expect(bakeSrc).toMatch(/vertexColors = true/);
     expect(bakeSrc).toMatch(/ROCK_SHADE = \[/);
     expect(bakeSrc).toMatch(/DOOR_SHADE = 0\.\d/);
+  });
+
+  it("the small buildings stand up to an Orc Grunt: a grunt beside one reaches about its eaves, none taller than the keep (art-director round 1)", () => {
+    const noFlag = (r: Recipe) => bounds({ ...r, parts: r.parts.filter((p) => p.piece !== "flag") });
+    const cu = spriteSize(60) / (2 * CASTLE_VIEW), keep = 21.4 * cu, grunt = CASTLE_ROSTER.footman.height;
+    for (const k of ["kennel", "workshop", "stable", "shrine"]) {
+      const h = noFlag(RECIPES[k]).height * TILE_UNITS;
+      expect(h, k).toBeGreaterThanOrEqual(0.7 * grunt);
+      expect(h, k).toBeLessThan(keep);
+    }
+    for (const k of SQUABBLE) expect(bounds(RECIPES[k]).height * TILE_UNITS, k).toBeLessThan(keep * 1.6); // flags included
+  });
+
+  it("the Orc War Camp and Bling's barricade show the owner's colour: a high roof and a front door; banners on the wall", () => {
+    const bk = RECIPES.barracks.parts.map((q) => q.piece);
+    expect(bk).toEqual(expect.arrayContaining(["tower-square-top-roof-high", "gate"]));
+    const door = RECIPES.barracks.parts.find((q) => q.piece === "gate")!;
+    expect(door.z).toBeGreaterThan(Math.max(...RECIPES.barracks.parts.filter((q) => q.piece.startsWith("tower-square")).map((q) => q.z))); // camera side
+    expect(RECIPES.barricade.parts.filter((q) => q.piece === "flag-banner-long").length).toBe(2);
+    for (const k of ["barracks", "barricade"]) expect(RECIPES[k].parts.find((q) => q.piece === "flag")!.sx, k).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it("procedural castle parts (plinth, boxes) never take paint: only colour-mapped kit pieces do", () => {
+    expect(shaderSrc).toMatch(/paintAttr\(m\.geometry, mats\.some\(\(x\) => !!\(x as THREE\.MeshStandardMaterial\)\.map\)\)/);
+    expect(shaderSrc).toMatch(/if \(uv && kit\)/);
   });
 
   it("scale: buildings 1.25x (a kit tile 52 -> 65 units), none wider than its 75-unit cell; the Arrow Tower about a corner tower's height, below the keep", () => {

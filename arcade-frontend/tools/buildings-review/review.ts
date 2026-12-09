@@ -64,7 +64,7 @@ async function sheet(b: CastleBuildings, kinds: string[], cols: { pc: number; pa
     g.save(); g.translate(ox, oy); g.scale(scale, scale);
     ground(g, 0, 0, cell, cell, pav, scale);
     g.beginPath(); g.rect(0, 0, cell, cell); g.clip();
-    g.drawImage(im, cell / 2 + dx, cell * 0.58 + dy, s, s);
+    g.drawImage(im, cell / 2 + dx, cell * 0.76 + dy, s, s);
     g.restore();
     text(g, `${kind} ${NAMES[pc]} ${pav ? "paving" : "grass"}`, ox + 4, oy + 14, 11);
   }
@@ -112,8 +112,8 @@ async function main() {
   // the colour check first (so its sprites are the first 64, at 512²): every building x all 10 players, 3x
   for (const pav of [false, true]) {
     const cols = ALL.map((pc) => ({ pc, pav }));
-    out[`colors_${pav ? "paving" : "grass"}_a`] = (await sheet(sq, SQUABBLE.slice(0, 6), cols, 95, 3, `All 10 player colours, 3x, on ${pav ? "paving" : "grass"} (1/2); cell = ${CELL} units`)).toDataURL();
-    out[`colors_${pav ? "paving" : "grass"}_b`] = (await sheet(sq, SQUABBLE.slice(6), cols, 95, 3, `All 10 player colours, 3x, on ${pav ? "paving" : "grass"} (2/2)`)).toDataURL();
+    out[`colors_${pav ? "paving" : "grass"}_a`] = (await sheet(sq, SQUABBLE.slice(0, 6), cols, 120, 3, `All 10 player colours, 3x, on ${pav ? "paving" : "grass"} (1/2); cell = ${CELL} units`)).toDataURL();
+    out[`colors_${pav ? "paving" : "grass"}_b`] = (await sheet(sq, SQUABBLE.slice(6), cols, 120, 3, `All 10 player colours, 3x, on ${pav ? "paving" : "grass"} (2/2)`)).toDataURL();
   }
   // Castle Squabble at the game scale (full map ~0.71 px/unit at 1280, x2 Retina ≈ 1.4)
   out.squabble_1x = (await sheet(sq, SQUABBLE, [0, 1, 4, 8].flatMap((pc) => [{ pc, pav: false }, { pc, pav: true }]), 2 * CELL, 1.4,
@@ -132,6 +132,8 @@ async function main() {
     g.save(); g.beginPath(); g.roundRect(cxs[0] - 170, cy - 170, cxs[1] - cxs[0] + 340, 340, 80);
     g.fillStyle = pavingFill(g, S); g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = 14; g.fill(); pavingTone(g); g.restore();
     const arts = castles.render([1, 1], spriteSize(r) * S, performance.now(), [COLORS[0], COLORS[1]]);
+    const ci = (castles as unknown as { renderer: { info: { render: { calls: number; triangles: number } } } }).renderer.info.render;
+    out.d3_castle = { note: "one castle sprite render (per castle, per frame)", calls: ci.calls, triangles: ci.triangles };
     const Sz = spriteSize(r);
     type P = { k: string; x: number; y: number; pc: number };
     const west: P[] = SQUABBLE.map((k, i) => ({ k, pc: [0, 2, 4][i % 3], x: i < 5 ? 70 + i * 80 : 70 + (i % 2) * 80, y: i < 5 ? 70 : 150 + Math.floor((i - 5) / 2) * 80 }));
@@ -173,6 +175,8 @@ async function main() {
     stats[k] = { tris: b.tris.get(k), ...bounds(RECIPES[k]), widthUnits: Math.round(bounds(RECIPES[k]).half * 2 * TILE_UNITS), alphaFaults: alphaFaults(d, im.width, im.height), px: im.width };
   }
   out.stats = stats;
+  const bi = (sq as unknown as { renderer: { info: { render: { calls: number; triangles: number } } } }).renderer.info.render;
+  out.d3_bake = { note: "the last building bake (once per kind and player)", calls: bi.calls, triangles: bi.triangles };
   out.live = { squabble: sq.live, bling: bl.live };
   (window as unknown as { __review: unknown }).__review = out;
   for (const [k, v] of Object.entries(out)) if (typeof v === "string" && v.startsWith("data:")) {
