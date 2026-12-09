@@ -87,9 +87,12 @@ describe('camera focus', () => {
 })
 
 describe('the new creatures are in the Menagerie for review', () => {
-  it('wendigo, frost giant and the fae (who hovers)', () => {
+  it('wendigo and frost giant', () => {
     const ids = CHARACTERS.map((c) => c.id)
-    for (const id of ['wendigo', 'frost-giant', 'fae']) expect(ids).toContain(id)
-    expect(CHARACTERS.find((c) => c.id === 'fae')!.flies).toBe(true)
+    for (const id of ['wendigo', 'frost-giant']) expect(ids).toContain(id)
+  })
+  it('the flying fae sorceress is gone (owner: flies, mech arm, not a fae)', () => {
+    expect(ALL.map((c) => c.id)).not.toContain('fae')
+    expect(ALL.some((c) => /sorceress/i.test(c.name))).toBe(false)
   })
 })

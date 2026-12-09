@@ -82,13 +82,23 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
 - Skeleton budget: a Mixamo character may be over the 65-bone limit only by unweighted leaf bones; prune `*_End`/
   unweighted leaves at import (keep finger bones a held prop needs, e.g. the archer's draw hand).
 
+- Theme check (owner, 2026-12-10, on the fae sorceress): a fantasy character with sci-fi parts (mechanical/cyborg
+  limbs, armour plating, tech) fails review, and a ground creature must not hover or fly. Check both before it ships.
+
+## Parked assets (in the private art image, not shown anywhere)
+
+- `characters/fae.glb` + `characters/game/fae.glb`: the Mixamo-clip "fae sorceress" (909b672). Removed from the
+  Menagerie 2026-12-10: she flies and has a mechanical arm. Owner: "we might be able to use this asset for
+  something, but as is it's not usable". Possible reuse: a sci-fi/steampunk caster, grounded (no Flying clip).
+
 ## Backlog (owner's requests, in order received)
 
 1. **Characters (Mixamo)**: archer (Erika, bow), sword-and-shield soldier (Paladin), armored knight (Knight
    Pelegrini), the Mutant, old-school gunman (Pirate), zombies (Zombiegirl, Skeletonzombie), old man in the hat
    (Ganfaul), orc (Warrok), vampire, necromancer (Nightshade). Textures included.
 2. **Magic users**: wizards, warlocks, mages.
-3. **Fae**: a nature race with nature magic.
+3. **Fae**: forest creatures in tune with nature, closer to the wendigo than to a sorceress (owner 2026-12-08); not a
+   flying human, no tech parts.
 4. **Credits page** listing every asset source.
 5. **Ice levels** (owner order 2026-12-07: ice terrain first, then ice monsters, then rebuild the ice maze from
    them): icy trees, ice as well drawn as the river/lake, snow, snow monsters (yeti, frost wolf);
