@@ -5,7 +5,7 @@ import { Hud } from "./hud";
 import { Shop } from "./shop";
 import { SHOPS, type ShopItem } from "./shopLogic";
 import { follow } from "./escapeCamera";
-import { followPoint, onGarage, selectedPaths } from "./blingInput";
+import { followPoint, onGarage, SEL_HINT, selectedPaths } from "./blingInput";
 import { drawQueue } from "./queuePath";
 import { play } from "../audio";
 import { color, COLORS, Snapshots, toWorld, type Fit } from "../util";
@@ -87,7 +87,7 @@ export default function bling(c: GameCtx): GameClient {
     hud.select(sel.length ? { title: `${sel.length} grunt${sel.length > 1 ? "s" : ""} selected`, rows: [
       ["Health", `${Math.round(100 * sel.reduce((t: number, u: any) => t + u[4], 0) / sel.length)}%`],
       ["Fighting", String(sel.filter((u: any) => u[5]).length)], ["Own orders", String(sel.filter((u: any) => u[6]).length)]],
-      hint: "right-click: move · shift: queue · S: stop · G: rally" }
+      hint: SEL_HINT }
       : { title: "Your Garage", rows: [["Grunts", `${g.me.have}/${g.me.count}`], ["Income", `+${g.me.income}/s`]], hint: "drag or click to select grunts (F: all)" });
     hud.afford(g.me.gold, [...TRACKS.map((k) => ({ label: stat.tracks[k].label, cost: g.me.costs[k], how: `press ${SHOP_KEY.toUpperCase()} (or click your Garage) and right-click it` })),
       ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ label: stat.buildings[kind].label, cost: stat.buildings[kind].cost, how: `press ${key.toUpperCase()}, then click inside your base` }))]);

@@ -1,16 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { followPoint, GARAGE_HIT, onGarage, selectedPaths } from "./blingInput";
+import { followPoint, GARAGE_HIT, onGarage, SEL_HINT, selectedPaths } from "./blingInput";
 
 // snapshot rows: [id, owner, x, y, hp, fight, own orders]
 const units = [[1, "me", 0, 0, 1, 0, 0], [2, "me", 10, 20, 1, 0, 1], [3, "foe", 500, 500, 1, 0, 0], [4, "me", 30, 40, 1, 0, 1]];
 
 describe("Bling: the Garage is easy to click", () => {
-  it("a click that just misses the fortress (radius 50) still opens the shop, open ground doesn't", () => {
-    expect(onGarage(1000, 1000, 1000, 1000)).toBe(true);
-    expect(onGarage(1070, 1000, 1000, 1000)).toBe(true); // the old 62-unit circle missed this
-    expect(onGarage(1000, 900, 1000, 1000)).toBe(true); // up on the towers
-    expect(onGarage(1000 + GARAGE_HIT.rx + 5, 1000, 1000, 1000)).toBe(false);
-    expect(onGarage(1000, 1150, 1000, 1000)).toBe(false); // the yard below it is still ground (rally point)
+  // the verifier's clicks at 1280 x 720 (Manual camera, default zoom: canvas 576 px tall, so 576 / 1100 px a world
+  // unit; the Garage's centre at (640, 330) on screen); all of them are on the drawn fortress
+  const s = 576 / 1100, G = { x: 1000, y: 1000 };
+  const world = ([sx, sy]: number[]) => [G.x + (sx - 640) / s, G.y + (sy - 330) / s];
+  it("every click on the drawn fortress opens the shop", () => {
+    for (const p of [[700, 330], [580, 330], [640, 275], [720, 300], [560, 360], [700, 250], [600, 380], [640, 330], [640, 385]]) {
+      const [x, y] = world(p);
+      expect(onGarage(x, y, G.x, G.y), `screen ${p}`).toBe(true);
+    }
+  });
+  it("open ground round it is still ground (the rally point)", () => {
+    for (const p of [[540, 330], [740, 330], [640, 215], [640, 405]]) {
+      const [x, y] = world(p);
+      expect(onGarage(x, y, G.x, G.y), `screen ${p}`).toBe(false);
+    }
+    expect(GARAGE_HIT.half).toBeGreaterThan(0);
+  });
+  it("the selection hint fits the status box", () => {
+    expect(SEL_HINT.length).toBeLessThanOrEqual(40); // ~6 px a character at 11 px in a 240 px box
+    expect(SEL_HINT).toContain("shift");
   });
 });
 

@@ -89,7 +89,7 @@ route.py like the escape games, Bounty and Chonk:
   from ~260 ms a tick to ~1.2 ms on the Mac (pytest asserts <= 20 ms mean, 2x slack over the 10 ms target).
   Snapshot at 208 visible grunts, uuid player ids and the worst-case paths: ~27 KB (pytest asserts <= 30 KB).
 - Follow-ups from the steps 1-2 checks: the Follow camera finds its point in one pass with no arrays
-  (blingInput.followPoint); the Garage's click area is a generous ellipse (95 x 110, lifted 25 up toward its towers;
+  (blingInput.followPoint); the Garage's click area matches the drawn fortress (blingInput.GARAGE_HIT, a box in units of the sprite size, from the verifier's screen measurements;
   it was a 62-unit circle, so a near miss moved the rally point); the one-time afford tip sits just above the bottom
   panel's measured height (hud.ts sets `--hud-panel-h`, every game; Castle's two-row panel is no longer covered) and
   above the shop when it is open (`--hud-tip-lift`); tile names wrap onto two lines instead of "Orc War Ca…"
@@ -116,3 +116,17 @@ Same setup (Chrome 158 headless, Apple M2 ANGLE Metal, 1280x720, 4x CPU throttle
 item hovered (tooltip showing), 15-20 grunts selected, 10.3 s: **59.8 FPS** (badge 60 throughout), **129 draw
 calls/frame, 98k triangles/frame**, UI/DOM per frame = HUD + shop JS 0.19 ms + layout 0.09 ms + style 0.02 ms =
 **0.30 ms** (budget 2 ms). Shop atlas: one 640x320 PNG (tech D1: <= 1024²).
+
+### Step 3 (queued orders), verifier 2026-12-09
+
+Same setup (Chrome 158 headless, Apple M2 ANGLE Metal, 1280x720, 4x CPU throttle). All my grunts (20 at the start)
+selected, a plain right-click plus 5 shift+right-click waypoints, queued paths drawn while they walk and fight
+(selection falls as grunts die: 18 -> 0 over the window), ~10.5 s:
+
+| Run | FPS (avg / badge) | Draw calls/frame | Triangles/frame | UI/DOM per frame (HUD JS + layout + style) | Largest snapshot |
+|---|---|---|---|---|---|
+| 3 bots | 59.7 / 59-60 | 190 | 140k | 0.19 + 0.08 + 0.02 = 0.29 ms | 4.1 KB |
+| 1 bot | 59.8 / 59-60 | 244 | 172k | 0.23 + 0.10 + 0.03 = 0.36 ms | 3.2 KB |
+
+Server tick at 8 players x 26 grunts: test_tick_is_cheap_at_eight_players_of_26_grunts (<= 10 ms target, asserted
+<= 20 ms) passes; worst-case snapshot <= 30 KB per client: test_snapshot_is_small_and_paths_go_only_to_the_owner passes.

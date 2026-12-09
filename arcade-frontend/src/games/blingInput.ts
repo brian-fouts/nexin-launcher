@@ -1,14 +1,20 @@
 // Bling My Grunt's DOM-free input and camera helpers (bling.ts), kept here so vitest can check them.
 
-/** A click this close to your Garage opens the shop. Generous on purpose (plan 2026-12-08 step 3 follow-up: "a click
- *  that just misses your Garage moves the rally point"): an ellipse a bit wider than the fortress (radius 50) and
- *  taller upward, where the model's towers stand on screen. */
-export const GARAGE_HIT = { rx: 95, ry: 110, lift: 25 };
+import { imageUnits } from "./castleBuildingsLogic";
 
-export function onGarage(px: number, py: number, gx: number, gy: number): boolean {
-  const dx = (px - gx) / GARAGE_HIT.rx, dy = (py - (gy - GARAGE_HIT.lift)) / GARAGE_HIT.ry;
-  return dx * dx + dy * dy <= 1;
+/** Your Garage's click area: the fortress model as drawn (bling.ts draws its baked sprite U * 1.9 wide, from
+ *  y - 1.05 U), measured on screen by the verifier at 1280 x 720 (plan 2026-12-08 step 3: "a click that just misses
+ *  your Garage moves the rally point"; a 95 x 110 ellipse was much smaller than the drawn model). In units of U
+ *  (imageUnits()): half-width, how far up (the towers) and down (the front wall) from the Garage's centre, with a
+ *  small margin. */
+export const GARAGE_HIT = { half: 0.64, up: 0.8, down: 0.46 };
+
+export function onGarage(px: number, py: number, gx: number, gy: number, U = imageUnits()): boolean {
+  return Math.abs(px - gx) <= GARAGE_HIT.half * U && py >= gy - GARAGE_HIT.up * U && py <= gy + GARAGE_HIT.down * U;
 }
+
+/** The bottom panel's hint with grunts selected (fits the 260 px status box at 11 px; G is in the top line). */
+export const SEL_HINT = "right-click: go · shift: queue · S: stop";
 
 /** Where the Follow camera eases to: the selected grunts' middle, else all of mine, else nothing (n = 0). One pass,
  *  no arrays (tech 1.5: no per-frame allocation in the render loop). Units are snapshot rows [id, owner, x, y, ...]. */
