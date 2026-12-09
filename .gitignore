@@ -47,3 +47,6 @@ terraform.tfvars
 
 # Building review images and the private art they borrow (tools/buildings-review)
 arcade-frontend/tools/buildings-review/.out/
+
+# Catapult Wagon review images and the private art they borrow (tools/wagon-review)
+arcade-frontend/tools/wagon-review/.out/

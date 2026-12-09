@@ -199,6 +199,8 @@ export default function castle(c: GameCtx): GameClient {
         if (e.k === "shot" && e.a === "fire") { // the Fire Dragon breathes on its target (owner: "neither ... are breathing anything")
           breaths.push({ id: ++breathId, x: e.x, y: e.y - MOUTH, x2: e.x2, y2: e.y2, t0: now });
           play("whoosh1|whoosh2|whoosh3", { vol: 0.3, gap: 0.15 });
+        } else if (e.k === "shot" && e.a === "siege" && monsters?.fired(e.x, e.y, e.x2, e.y2)) {
+          play("thud1|thud2", { vol: 0.25, gap: 0.2 }); // a Catapult Wagon's boulder (drawn in 3D: no line)
         } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
           if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
@@ -316,7 +318,8 @@ export default function castle(c: GameCtx): GameClient {
         // only the part of the field on screen is rendered (the full 4000-wide map would be a huge offscreen canvas)
         const vis = visible(f, v), rx = Math.floor(vis.x0), ry = Math.floor(vis.y0);
         const rw = Math.ceil(v.w / f.s) + 1, rh = Math.ceil(v.h / f.s) + 1; // steady size: no canvas resize while panning
-        const img = monsters.render(shown.map(([id, kind, tm, x, y, , fight]) => ({ id, kind, tm, x, y, fight: !!fight })),
+        const side = teamOf(g);
+        const img = monsters.render(shown.map(([id, kind, tm, x, y, hp, fight]) => ({ id, kind, tm, x, y, fight: !!fight, hp, col: side[tm] })),
           [rw, rh], (rw + 2 * P) * f.s, (rh + 2 * P) * f.s, dt, [rx, ry]);
         if (img) g2.drawImage(img, rx - P, ry - P, rw + 2 * P, rh + 2 * P);
         for (const [, , , x, y, hp] of shown) if (hp < 1) bar(g2, x, y - 80, 30, 5, hp, "#51cf66");

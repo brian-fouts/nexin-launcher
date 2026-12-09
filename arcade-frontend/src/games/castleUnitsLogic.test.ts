@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { CASTLE_ROSTER, headingFrom } from "./castleUnitsLogic";
+import { CASTLE_ROSTER, VEHICLES, headingFrom } from "./castleUnitsLogic";
 
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
   it("every unit is a monster from the art package", () => {
     expect(Object.keys(CASTLE_ROSTER).sort()).toEqual(["archer", "catapult", "drake", "footman", "knight", "raider", "wizard", "wyrm"]);
-    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "troll", "nightshade", "fire-dragon", "ice-dragon"]).toContain(r.model);
-    expect(CASTLE_ROSTER.catapult.height).toBeGreaterThan(CASTLE_ROSTER.raider.height); // trolls tower over goblins
+    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "troll", "nightshade", "fire-dragon", "ice-dragon", "siege-catapult"]).toContain(r.model);
+    // the Catapult Wagon (owner 2026-12-10): a vehicle about a grunt's footprint, a bit lower
+    expect(CASTLE_ROSTER.catapult.name).toBe("Catapult Wagon");
+    expect(VEHICLES.has("catapult")).toBe(true);
+    expect(CASTLE_ROSTER.catapult.height).toBeLessThan(CASTLE_ROSTER.footman.height);
     // owner 2026-12-09: "the dragons are quite big compared to everything else": no bigger than an orc grunt
     for (const k of ["drake", "wyrm"]) expect(CASTLE_ROSTER[k].height, k).toBeLessThan(CASTLE_ROSTER.footman.height);
     // the Gargoyle replaces the Frost Dragon (owner 2026-12-09); the ice dragon model stands in until the artist's model

@@ -40,15 +40,18 @@ export function paintAttr(geo: THREE.BufferGeometry, kit = true): THREE.BufferAt
 }
 
 /** A copy of `m` with stone grain (or just matte, without the texture). `scale`: grain repeats per world unit, or a
- *  uniform object the caller may change between renders (one shared material for many buildings). */
-export function stone(m: THREE.Material, rock: THREE.Texture | null, scale: number | { value: number } = 1.3): THREE.Material {
+ *  uniform object the caller may change between renders (one shared material for many buildings). `player`: the
+ *  painted parts' colour (the shared PLAYER by default; a live scene with both sides at once, e.g. the Catapult
+ *  Wagons, passes one per side). */
+export function stone(m: THREE.Material, rock: THREE.Texture | null, scale: number | { value: number } = 1.3,
+  player: { value: THREE.Color } = PLAYER): THREE.Material {
   const c = (m as THREE.MeshStandardMaterial).clone();
   c.roughness = 0.95; c.metalness = 0;
   if (!rock) return c;
   c.onBeforeCompile = (sh) => {
     sh.uniforms.uRock = { value: rock };
     sh.uniforms.uScale = typeof scale === "number" ? { value: scale } : scale;
-    sh.uniforms.uPlayer = PLAYER;
+    sh.uniforms.uPlayer = player;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aPaint; varying float vPaint; varying vec3 vGPos; varying vec3 vGNorm;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvPaint = aPaint; vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNorm = normalize(mat3(modelMatrix) * objectNormal);");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uRock; uniform float uScale; uniform vec3 uPlayer; varying float vPaint; varying vec3 vGPos; varying vec3 vGNorm;")

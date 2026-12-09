@@ -63,6 +63,19 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
   `arcade-frontend/public/art-textures/paving/cobblestone_floor_08_diff_1k.jpg`. Castle Squabble and Bling My Grunt
   paving; one repeat = 56 game units (castleGround.ts `PAVING_UNITS`).
 
+## Vehicles (2026-12-10)
+
+- **Rule (coordinator decision, 2026-12-10):** a vehicle has no skeleton, so code-animated rigid parts count as its
+  four clips (move / attack / hit / die). The "never hand-make animations" rule is about creature rigs; creatures
+  still need real move, attack, hit and die clips (never import one missing any).
+- **Catapult Wagon** (Castle Squabble unit `catapult`): Kenney Castle Kit `siege-catapult` (CC0, kenney.nl/assets/castle-kit,
+  frame + arm + 4 wheel nodes, 928 triangles, the kit's shared colormap) with a kit `rocks-small` boulder and a kit
+  `flag` banner, in the buildings' stone material (grey wood; the banner alone in its side's colour).
+  `arcade-frontend/src/games/catapultWagon.ts` + `catapultWagonLogic.ts`: move = wheels roll at the ground speed + bob,
+  attack = arm snaps up, the boulder lobs onto the siege shot's target, arm winched back; hit = shake; die = wheels off,
+  arm and banner fall, frame sags, wreck lies 4 s then fades. 44 game units tall (grunt 80). Review images:
+  `arcade-frontend/tools/wagon-review` (save.py, headless Chrome muted).
+
 ## Backlog (owner's requests, in order received)
 
 1. **Characters (Mixamo)**: archer (Erika, bow), sword-and-shield soldier (Paladin), armored knight (Knight

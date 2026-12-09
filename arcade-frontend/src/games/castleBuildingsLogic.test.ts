@@ -200,7 +200,9 @@ describe("ownership = the player's colour on roofs, flags, doors and trim; stone
     for (const k of ["tower-square-mid-windows", "tower-square-mid-door", "metal-gate"]) expect(paintShare(k), k).toBeLessThan(0.05);
   });
   it("the shader: one shared uPlayer uniform mixed in only where aPaint = 1; stone stays neutral grey; painted parts matte", () => {
-    expect(shaderSrc).toMatch(/uPlayer = PLAYER;/);
+    // shared PLAYER by default (buildings, castles); a live scene with both sides (Catapult Wagons) passes one per side
+    expect(shaderSrc).toMatch(/player: \{ value: THREE\.Color \} = PLAYER\)/);
+    expect(shaderSrc).toMatch(/uPlayer = player;/);
     expect(shaderSrc).not.toMatch(/uPigment|PIGMENT_K|pigmentMul/);
     expect(shaderSrc).toMatch(/diffuseColor\.rgb = mix\(stoneC, paintC, paint\);/);
     expect(/vec3 stoneC = [^;]*;/.exec(shaderSrc)![0]).not.toMatch(/uPlayer/); // stone never tinted
