@@ -48,3 +48,18 @@ time (passive) and you get gold from killing other grunts and buildings". Refere
 - Buildings, placed anywhere inside your own plot: Barricade (35 g, 700 hp, blocks grunts, who smash it when stuck),
   Tower (120 g, 650 hp, 24 dmg, range 240).
 - Fog of war: you see 380 round your Garage, 230 round each grunt, 300 round towers; watchers see everything.
+
+## Performance record (plan 2026-12-08, step 1 verifier, 2026-12-09)
+
+Local harness (arcade-backend + fake matchmaker, vite dev, private art served), Chrome 158 headless on the Mac
+(Apple M2, ANGLE Metal), 1280x720, CPU throttled 4x, 3 bots, 20 of my grunts selected (F re-pressed each second),
+~10 s per run. FPS from fpsMeter.ts; draw calls/triangles counted per frame by wrapping the WebGL draw calls
+(equivalent of renderer.info summed over every renderer on the page).
+
+| Run | FPS (avg / badge) | Draw calls/frame | Triangles/frame | UI/DOM per frame (HUD JS + layout + style) |
+|---|---|---|---|---|
+| Base + fights in view | 59.2 / 58-60 | 220 | 156k | 0.18 + 0.08 + 0.02 = 0.28 ms |
+| 20 selected held, camera on my base | 59.9 / 59-60 | 81 | 70k | 0.07 + 0.03 + 0.01 = 0.11 ms |
+
+UI/DOM budget (tech 1.1): <= 2 ms: met. In a software-GL container (SwiftShader) the same scene ran 5 FPS (GPU-bound
+in software), UI/DOM 1.7 ms: not representative of a real browser.
