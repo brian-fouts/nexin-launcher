@@ -16,6 +16,7 @@ import { modelUrl } from "../../src/td/render/horde";
 import { SHOPS } from "../../src/games/shopLogic";
 
 const GAME = "bling-my-grunt";
+const HEAD_FROM = Number(new URLSearchParams(location.search).get("head") ?? "0.2"); // makeAxe: handle from y 0 up, head near the top
 const REGEN_TURN = Number(new URLSearchParams(location.search).get("turn") ?? "-1.3");
 const FRAME = 160; // px per sprite in the atlas
 const SS = 3; // rendered at 3x, then downscaled (clean edges)
@@ -40,9 +41,32 @@ function softTex(): THREE.CanvasTexture {
 }
 const SOFT = softTex();
 
-// blingDress's steel, but metalness 0.85 so it shows the room's reflections (worn metal, not white plastic) in the icon light
-const steel = (glow = 0) => new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.45, metalness: 0.85,
-  emissive: glow ? new THREE.Color("#ff6a00") : new THREE.Color(0), emissiveIntensity: glow * 2.2, envMapIntensity: 1.4 });
+/** Wear for steel: mottled roughness with fine scratches (grey = roughness ~0.45 around which it varies). */
+function wearTex(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  const r = rng(5);
+  g.fillStyle = "#737373"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 260; i++) { // mottling
+    const v = 90 + Math.floor(r() * 70);
+    g.fillStyle = `rgba(${v},${v},${v},0.35)`;
+    g.beginPath(); g.arc(r() * 256, r() * 256, 4 + r() * 18, 0, Math.PI * 2); g.fill();
+  }
+  g.lineWidth = 1;
+  for (let i = 0; i < 140; i++) { // scratches: rougher lines
+    const v = 150 + Math.floor(r() * 80), x = r() * 256, y = r() * 256, a = r() * Math.PI, l = 8 + r() * 40;
+    g.strokeStyle = `rgba(${v},${v},${v},0.6)`;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const WEAR = wearTex();
+// blingDress's steel (roughness 0.45) with wear: mottled roughness, scratches and a faint bump, so it reads as worn metal
+const steel = (glow = 0) => new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.62, roughnessMap: WEAR, metalness: 0.8,
+  bumpMap: WEAR, bumpScale: 0.6, emissive: glow ? new THREE.Color("#ff6a00") : new THREE.Color(0), emissiveIntensity: glow * 2.2, envMapIntensity: 0.9 });
 
 /** An axe with its head in steel (as blingDress does), optionally burning. */
 function steelAxe(burn = 0) {
@@ -58,6 +82,17 @@ const bone = (root: THREE.Object3D, name: string) => {
   return hit as THREE.Object3D;
 };
 const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+/** Points of `obj` whose position in obj's own frame passes `keepLocal` (e.g. just the axe's head end). */
+function localPts(obj: THREE.Object3D, keepLocal: (v: THREE.Vector3) => boolean) {
+  obj.updateMatrixWorld(true);
+  const inv = obj.matrixWorld.clone().invert();
+  const out = pointsOf(obj, [], 1).filter((v) => keepLocal(v.clone().applyMatrix4(inv)));
+  for (let y = -0.2; y < 0.65; y += 0.02) { // the haft's cylinder has vertices only at its ends: sample its axis too
+    const v = new THREE.Vector3(0, y, 0);
+    if (keepLocal(v)) out.push(v.applyMatrix4(obj.matrixWorld));
+  }
+  return out;
+}
 
 /** Soft particles (fire, glow, dust): camera-facing sprites, normal blending so the alpha stays correct. */
 function puffs(n: number, seed: number, f: (r: () => number, i: number) => { p: THREE.Vector3; size: number; color: THREE.Color; alpha: number }) {
@@ -114,16 +149,20 @@ const UP = new THREE.Vector3(0, 1, 0);
 const RIGHT = new THREE.Vector3().crossVectors(UP, VIEW).normalize();
 const SCREEN_UP = new THREE.Vector3().crossVectors(VIEW, RIGHT).normalize();
 
+/** Characters are darker than the props: their scenes raise key and rim (same rig, same directions). */
+let BOOST = 1;
+const CHARACTERS = new Set(["health", "regen", "move_speed", "count"]);
+const CHAR_BOOST = Number(new URLSearchParams(location.search).get("boost") ?? "2.1");
 function rig(scene: THREE.Scene, centre: THREE.Vector3, size: number) {
   const place = (l: THREE.DirectionalLight, r: number, u: number, v: number) => {
     l.position.copy(centre).addScaledVector(RIGHT, r * size).addScaledVector(SCREEN_UP, u * size).addScaledVector(VIEW, v * size);
     l.target.position.copy(centre);
     scene.add(l, l.target);
   };
-  place(new THREE.DirectionalLight("#ffe3c2", 2.4), -4, 5, 4); // warm key (~5200 K) from the upper left, like the HUD
+  place(new THREE.DirectionalLight("#ffe3c2", 2.4 * BOOST), -4, 5, 4); // warm key (~5200 K) from the upper left, like the HUD
   place(new THREE.DirectionalLight("#bcd0ff", 0.7), 5, 0.5, 3); // soft cool fill
-  place(new THREE.DirectionalLight("#dfe8ff", 2.2), 3, 3, -5); // thin rim from behind, separates dark metal / green skin from the stone
-  scene.add(new THREE.HemisphereLight("#c9d6ef", "#3b3128", 0.9));
+  place(new THREE.DirectionalLight("#dfe8ff", 2.2 * BOOST * BOOST), 3, 3, -5); // thin rim from behind, separates dark metal / green skin from the stone
+  scene.add(new THREE.HemisphereLight("#c9d6ef", "#3b3128", 0.9 * BOOST));
   scene.environment = ENV;
   scene.environmentIntensity = 0.5;
 }
@@ -256,59 +295,78 @@ function bestTime(clip: string, pick: (r: THREE.Object3D) => number) {
 
 // ------------------------------------------------------------------------------------------------ the eight sprites
 const SPRITES: Record<string, () => HTMLCanvasElement> = {
-  damage() { // one big steel axe, diagonal, head upper right
+  damage() { // one big steel axe, diagonal, framed on its head; the handle runs out of the frame
     const s = new THREE.Scene();
     const axe = steelAxe();
     axe.rotation.set(0, -AZ + Math.PI / 2, -0.72);
     s.add(axe);
-    return shoot(s, pointsOf(axe, [], 1));
+    return shoot(s, localPts(axe, (v) => v.y > HEAD_FROM + 0.1));
   },
-  atk_speed() { // two axes crossed (the twin-axe look from attack speed 10)
+  atk_speed() { // two axes crossed (the twin-axe look from attack speed 10), framed on the heads
     const s = new THREE.Scene();
     const a = steelAxe(), b = steelAxe();
     a.rotation.set(0, -AZ + Math.PI / 2, -0.7);
-    b.rotation.set(0, -AZ - Math.PI / 2, -0.7); // turned round: its bit faces out to the left
-    a.position.set(-0.17, 0, 0.02); b.position.set(0.17, 0, -0.02);
+    a.position.copy(RIGHT).multiplyScalar(-0.2).addScaledVector(VIEW, 0.03);
+    a.updateMatrix();
+    const n = RIGHT; // b = a mirrored left-right on screen: its bit faces out to the left
+    const mirror = new THREE.Matrix4().set(1 - 2 * n.x * n.x, -2 * n.x * n.y, -2 * n.x * n.z, 0, -2 * n.y * n.x, 1 - 2 * n.y * n.y, -2 * n.y * n.z, 0,
+      -2 * n.z * n.x, -2 * n.z * n.y, 1 - 2 * n.z * n.z, 0, 0, 0, 0, 1);
+    b.matrixAutoUpdate = false;
+    b.matrix.multiplyMatrices(mirror, a.matrix);
+    b.matrix.premultiply(new THREE.Matrix4().makeTranslation(VIEW.x * -0.06, VIEW.y * -0.06, VIEW.z * -0.06));
+    b.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) (m.material as THREE.Material).side = THREE.DoubleSide; });
     s.add(a, b);
-    return shoot(s, pointsOf(s, [], 1));
+    return shoot(s, [...localPts(a, (v) => v.y > HEAD_FROM - 0.12), ...localPts(b, (v) => v.y > HEAD_FROM - 0.12)]);
   },
-  splash() { // the axe head burning (splash 20: glowing head + real flame wrapped round it)
+  splash() { // the axe head wrapped in fire about its own size (splash 20: glowing head + flame)
     const s = new THREE.Scene();
-    const axe = steelAxe(1);
+    const axe = steelAxe(0.45);
     axe.rotation.set(0, -AZ + Math.PI / 2, -0.72);
     s.add(axe);
-    axe.updateMatrixWorld(true);
-    const head = new THREE.Vector3(0, 0.6, 0.09).applyMatrix4(axe.matrixWorld); // the middle of the bit
-    const fire = puffs(220, 7, (r) => {
-      const t = Math.pow(r(), 0.85); // 0 = hot core at the head, 1 = smoke at the tips
-      const a = r() * Math.PI * 2, rad = (0.05 + 0.16 * r()) * (1 - 0.55 * t);
-      const behind = r() < 0.5 ? -1 : 1; // flames lick round the bit (front and back), its middle stays visible
-      return { p: head.clone().add(new THREE.Vector3(Math.cos(a) * rad * 1.3, -0.04 + t * 0.45, Math.sin(a) * rad)).addScaledVector(VIEW, behind * 0.06),
-        size: (0.07 + 0.12 * r()) * (1 - 0.5 * t), color: fireColor(t), alpha: t > 0.8 ? 0.2 : (behind > 0 ? 0.45 : 0.8) - 0.4 * t };
-    });
-    s.add(fire);
-    const pts = pointsOf(axe, [], 1);
-    pts.push(head.clone().add(new THREE.Vector3(0, 0.5, 0)), head.clone().add(new THREE.Vector3(0.2, 0.05, 0)), head.clone().add(new THREE.Vector3(-0.2, 0.05, 0)));
+    const pts = localPts(axe, (v) => v.y > HEAD_FROM + 0.08);
+    const hb = new THREE.Box3().setFromPoints(localPts(axe, (v) => v.y > 0.5));
+    const head = hb.getCenter(new THREE.Vector3()), hs = hb.getSize(new THREE.Vector3()).length() / 2;
+    s.add(puffs(240, 7, (r) => {
+      const t = Math.pow(r(), 1.5); // 0 = hot core round the head, 1 = smoke at the tips
+      const a = r() * Math.PI * 2, rad = hs * (0.3 + 0.45 * r()) * (1 - 0.4 * t);
+      const front = r() < 0.35; // a few tongues in front; most lick round the sides and behind, so the steel shows
+      return { p: head.clone().addScaledVector(RIGHT, Math.cos(a) * rad).addScaledVector(SCREEN_UP, Math.sin(a) * rad * 0.8 + t * hs * 0.9).addScaledVector(VIEW, front ? hs * 0.5 : -hs * 0.5),
+        size: hs * (0.22 + 0.25 * r()) * (1 - 0.4 * t), color: fireColor(0.35 + 0.55 * t), alpha: t > 0.8 ? 0.2 : (front ? 0.45 : 0.85) - 0.35 * t };
+    }));
+    pts.push(head.clone().addScaledVector(SCREEN_UP, hs * 1.6), head.clone().addScaledVector(RIGHT, hs * 1.1), head.clone().addScaledVector(RIGHT, -hs * 1.1));
     return shoot(s, pts);
   },
-  armor() { // a steel shoulder plate (blingDress's dome, rimmed) in front of the spiked helmet
+  armor() { // a layered steel pauldron (cap + two lames, riveted) in front of the spiked helmet
     const s = new THREE.Scene();
-    const plate = new THREE.Group();
-    plate.add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), steel()));
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.018, 10, 40), steel());
-    rim.rotation.x = Math.PI / 2;
-    plate.add(rim);
-    plate.rotation.set(0.35, AZ, -0.45);
-    plate.position.set(0.12, -0.05, 0.16);
+    const plate = new THREE.Group(); // three overlapping lames, each a flattened dome cap with a rolled lip, stepping down and out
+    [[0.2, 0, 0], [0.23, -0.07, 0.03], [0.26, -0.14, 0.06]].reverse().forEach(([r, y, z]) => {
+      const lame = new THREE.Group();
+      const th = 1.15;
+      lame.add(new THREE.Mesh(new THREE.SphereGeometry(r, 40, 14, 0, Math.PI * 2, 0, th), steel()));
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(r * Math.sin(th), 0.013, 8, 48), steel());
+      lip.rotation.x = Math.PI / 2; lip.position.y = r * Math.cos(th);
+      lame.add(lip);
+      for (let k = 0; k < 6; k++) { // rivets just above the lip
+        const ph = (k / 6) * Math.PI * 2, t2 = th - 0.1;
+        const rv = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), steel());
+        rv.position.set(Math.cos(ph) * Math.sin(t2) * r * 1.01, Math.cos(t2) * r * 1.01, Math.sin(ph) * Math.sin(t2) * r * 1.01);
+        lame.add(rv);
+      }
+      lame.scale.y = 0.55;
+      lame.position.set(0, y, z);
+      plate.add(lame);
+    });
+    plate.rotation.set(0.35, AZ, -0.35);
+    plate.position.set(0.1, -0.03, 0.16);
     const helm = new THREE.Group();
-    helm.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 32, 18, 0, Math.PI * 2, 0, Math.PI / 1.8), steel()));
-    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.016, 10, 40), steel());
-    brim.rotation.x = Math.PI / 2; brim.position.y = -0.035;
+    helm.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 36, 18, 0, Math.PI * 2, 0, Math.PI / 1.8), steel()));
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.2 * Math.sin(Math.PI / 1.8), 0.016, 10, 40), steel());
+    brim.rotation.x = Math.PI / 2; brim.position.y = 0.2 * Math.cos(Math.PI / 1.8);
     helm.add(brim);
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.21, 16), steel());
-    spike.position.y = 0.25;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.2, 16), steel());
+    spike.position.y = 0.27;
     helm.add(spike);
-    helm.position.set(-0.13, 0.12, -0.12);
+    helm.position.set(-0.1, 0.07, -0.12);
     s.add(plate, helm);
     s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) (m.material as THREE.Material).side = THREE.DoubleSide; });
     return shoot(s, pointsOf(s, [], 1));
@@ -316,17 +374,17 @@ const SPRITES: Record<string, () => HTMLCanvasElement> = {
   health() { // Warrok head and shoulders at full bulk (health 20), front three-quarter
     const s = new THREE.Scene();
     const o = orc({ health: 20 }, "idle", 0.4, undefined, false);
-    o.root.rotation.y = AZ - 0.55;
+    o.root.rotation.y = AZ - 0.3;
     s.add(o.root);
     o.root.updateMatrixWorld(true);
-    const cut = keep(UP, at(bone(o.root, "Spine1")));
+    const cut = keep(UP, at(bone(o.root, "Spine1")).lerp(at(bone(o.root, "Neck")), 0.35));
     clip(o.root, [cut]);
     return shoot(s, pointsOf(o.root, [cut], 2));
   },
   regen() { // Warrok raising his fist (the swing's wind-up), the fist and forearm in the green life glow (regen 20)
     const s = new THREE.Scene();
     const t = bestTime("attack", (r) => at(bone(r, "RightHand")).y - at(bone(r, "Head")).y);
-    const o = orc({ regen: 20 }, "attack", t, new THREE.Color(0.25, 0.9, 0.35), false);
+    const o = orc({ regen: 20 }, "attack", t, undefined, false); // his own skin: the green is the glow round it
     o.root.rotation.y = AZ + REGEN_TURN;
     s.add(o.root);
     o.root.updateMatrixWorld(true);
@@ -336,12 +394,12 @@ const SPRITES: Record<string, () => HTMLCanvasElement> = {
     clip(r, [cut]);
     const pts = pointsOf(r, [cut], 1);
     const back = puffs(26, 13, (rr) => ({ p: hand.clone().lerp(elbow, rr() * 0.8).add(new THREE.Vector3(rr() - 0.5, rr() - 0.5, rr() - 0.5).multiplyScalar(o.h * 0.08)).addScaledVector(VIEW, -o.h * 0.1),
-      size: o.h * (0.12 + 0.08 * rr()), color: new THREE.Color(0.2, 0.95, 0.35), alpha: 0.35 }));
+      size: o.h * (0.14 + 0.1 * rr()), color: new THREE.Color(0.04, 0.55, 0.12), alpha: 0.5 }));
     s.add(back); // the glow behind the arm: a green halo round its outline
-    s.add(puffs(70, 11, (rr) => {
+    s.add(puffs(26, 11, (rr) => { // a few motes of life drifting up in front
       const k = rr();
-      return { p: hand.clone().lerp(elbow, k * 0.9).add(new THREE.Vector3(rr() - 0.5, rr() - 0.5, rr() - 0.5).multiplyScalar(o.h * 0.09)).addScaledVector(VIEW, o.h * 0.04),
-        size: o.h * (0.04 + 0.07 * rr()), color: new THREE.Color(0.35, 1, 0.45), alpha: 0.3 + 0.25 * rr() - 0.15 * k };
+      return { p: hand.clone().lerp(elbow, k).add(new THREE.Vector3(rr() - 0.5, rr() - 0.2, rr() - 0.5).multiplyScalar(o.h * 0.14)).addScaledVector(VIEW, o.h * 0.08),
+        size: o.h * (0.012 + 0.018 * rr()), color: new THREE.Color(0.6, 1, 0.6), alpha: 0.7 };
     }));
     return shoot(s, pts);
   },
@@ -356,10 +414,24 @@ const SPRITES: Record<string, () => HTMLCanvasElement> = {
     const side = ankle.clone().sub(other); side.y = 0;
     const fwd = toe.clone().sub(ankle); fwd.y = 0; fwd.normalize();
     const top = knee.clone().lerp(ankle, 0.45);
-    const cuts = [keep(side, ankle.clone().lerp(other, 0.5)),
-      keep(fwd.clone().negate(), toe.clone().addScaledVector(fwd, o.h * 0.02)), keep(fwd, ankle.clone().addScaledVector(fwd, -o.h * 0.09))];
-    cuts.push(keep(UP.clone().negate(), top)); // cut at mid-shin
+    const sideN = side.clone().normalize();
+    const cuts = [keep(side, ankle.clone().lerp(other, 0.5)), keep(sideN.clone().negate(), ankle.clone().addScaledVector(sideN, o.h * 0.05)),
+      keep(fwd.clone().negate(), toe.clone()), keep(fwd, ankle.clone().addScaledVector(fwd, -o.h * 0.06))];
+    // the steel boot: cut the leg just above it, leave the boot whole and close its top with a steel cap
+    let boot: THREE.Mesh | null = null;
+    bone(r, "RightFoot").traverse((x) => { const m = x as THREE.Mesh; if (!boot && m.isMesh && m.geometry.type === "CylinderGeometry") boot = m; });
+    const bb = new THREE.Box3().setFromObject(boot!);
+    const bc = bb.getCenter(new THREE.Vector3()), bsz = bb.getSize(new THREE.Vector3());
+    top.y = bb.max.y - bsz.y * 0.3; // the leg ends inside the boot ...
+    cuts.push(keep(UP.clone().negate(), top));
     clip(r, cuts);
+    const bm = boot! as THREE.Mesh;
+    bm.material = steel(); // the brief's steel (the left boot keeps the shared, clipped material)
+    const cap = new THREE.Mesh(new THREE.CircleGeometry(Math.min(bsz.x, bsz.z) * 0.42, 24), steel()); // ... and a steel lid closes the cuff
+    (cap.material as THREE.MeshStandardMaterial).color.set(location.search.includes("debug") ? "#ff0000" : "#8d929a");
+    cap.rotation.x = -Math.PI / 2;
+    cap.position.set(bc.x, top.y, bc.z);
+    s.add(cap);
     const pts = pointsOf(r, cuts, 1);
     const back = ankle.clone().sub(toe); back.y = 0; back.normalize();
     const heel = ankle.clone().addScaledVector(back, o.h * 0.03); heel.y = o.h * 0.02;
@@ -373,11 +445,13 @@ const SPRITES: Record<string, () => HTMLCanvasElement> = {
   },
   count() { // three whole grunts in a staggered row, nearest largest, soft contact shadows
     const s = new THREE.Scene();
-    const spots: [number, number, number][] = [[-0.38, -0.4, 0.2], [0, 0, 0.9], [0.38, 0.4, 1.6]];
+    const flatView = new THREE.Vector3(VIEW.x, 0, VIEW.z).normalize();
     const pts: THREE.Vector3[] = [];
-    spots.forEach(([x, z, t], i) => {
+    [0.2, 0.9, 1.6].forEach((t, i) => { // left = back, right = front (nearest, so largest)
       const o = orc({ damage: 10 }, "idle", t);
-      o.root.position.set(x * o.h, 0, z * o.h);
+      const p = new THREE.Vector3().addScaledVector(RIGHT, (i - 1) * 0.5 * o.h).addScaledVector(flatView, (i - 1) * 0.45 * o.h);
+      const x = p.x / o.h, z = p.z / o.h;
+      o.root.position.set(p.x, 0, p.z);
       o.root.rotation.y = AZ + 0.2 - i * 0.15;
       s.add(o.root);
       pts.push(...pointsOf(o.root, [], 4));
@@ -403,6 +477,7 @@ async function bake() {
     const f = SPRITES[k];
     if (!f) throw new Error(`no sprite recipe for ${k}`);
     const x = (i % COLS) * FRAME, y = Math.floor(i / COLS) * FRAME;
+    BOOST = CHARACTERS.has(k) ? CHAR_BOOST : 1;
     g.drawImage(f(), x, y);
     frames[k] = { x, y, w: FRAME, h: FRAME };
   });
