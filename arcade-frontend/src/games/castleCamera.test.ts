@@ -99,13 +99,19 @@ describe("castle fully visible scrolled to the map's edge (owner 2026-12-09)", (
     for (const [ww, wh] of [[1280, 720], [1366, 768], [1920, 1080]]) {
       const ch = wh - TOP_H - barLayout(12, ww).height;
       for (const tm of [0, 1]) {
-        const { box, v } = camera(ww, ch, tm, tm === 0 ? -1e6 : 1e6, CY);
+        const { box, v, f } = camera(ww, ch, tm, tm === 0 ? -1e6 : 1e6, CY);
         expect(box.x0, `${ww} ${tm}`).toBeCloseTo(tm === 0 ? 0 : W - VW, 6); // clamped at the map's edge
         expect(CX[tm] - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.x0);
         expect(CX[tm] + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.x1);
         expect(CY - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.y0);
         expect(CY + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.y1);
         expect(v.top).toBeGreaterThan(0); // the castle HP strip in the canvas sits above the view, too
+        expect(SIDE).toBe(0); // the map fills the width
+        // clear of the scoreboard (hud.css .hud-sb: top right, 6 px under the resource bar, at most 220 px + padding
+        // wide; 10 rows of 17 px + the 16 px header + padding): canvas px
+        const [sbW, sbH] = [8 + 220 + 16, 6 + 16 + 10 * 17 + 10];
+        const left = (CX[tm] - half) * f.s + f.ox, top = (CY - half) * f.s + f.oy;
+        expect(left + 2 * half * f.s <= ww - sbW || top >= sbH, `${ww} ${tm} under the scoreboard`).toBe(true);
       }
     }
   });
