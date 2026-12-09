@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEST_CLASS, cellClass } from "./summaryLogic";
+import { BEST_CLASS, cellClass, teamHeading } from "./summaryLogic";
 
 describe("game-over summary table (Castle Squabble, Chonk Sticks)", () => {
   const best = { k: 5, gold: 900, lost: 7 };
@@ -17,5 +17,12 @@ describe("game-over summary table (Castle Squabble, Chonk Sticks)", () => {
     const hits = selectors.filter((sel) => new RegExp(`\\.${BEST_CLASS}\\b`).test(sel));
     expect(hits.length).toBeGreaterThan(0);
     for (const sel of hits) expect(sel.startsWith(".summary ")).toBe(true);
+  });
+  it("team headings: winners, defeated, and both teams drawn when the time limit ran out", () => {
+    expect(teamHeading({ name: "West", won: true, castle: 3000 })).toEqual({ text: "🏆 Winners: West (castle 3000)", cls: "won" });
+    expect(teamHeading({ name: "East", won: false, castle: 0 })).toEqual({ text: "Defeated: East (castle 0)", cls: "lost" });
+    for (const name of ["West", "East"]) {
+      expect(teamHeading({ name, won: false, draw: true, castle: 4000 })).toEqual({ text: `🤝 Draw: ${name} (castle 4000)`, cls: "draw" });
+    }
   });
 });

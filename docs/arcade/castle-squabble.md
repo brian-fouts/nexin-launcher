@@ -690,3 +690,37 @@ No CC0/CC-BY gargoyle with move, attack, hit and die clips exists (the animated 
   (RosterEntry `paint`, horde.ts). Melee claw swipe only: no projectile, no particles.
 - Size: height 76 (orc grunt 80, fire dragon 60), altitude 80.
 
+## Every match ends: damage ranges, time limit = draw (owner, 2026-12-10)
+
+Owner, verbatim: "yeah we should not have never ending games. i get that if both teams pick the exact same towers
+then it might be a stalemate. but i think having ranges for attack damage instead of fixed values will help randomness
+encourage a swing one way or another. castle fight should also have a max play time (configurable in the launch
+screen). probably like 20 minutes, and after that the game ends in a draw". Supersedes "won on time" (more castle HP
+at 25 min) everywhere above.
+
+1. **Damage ranges**: every unit, Arrow Tower and castle-gun hit rolls `uniform(1 - DMG_SPREAD, 1 + DMG_SPREAD)` x its
+   table damage, `DMG_SPREAD = 0.2` (one roll per attack: a splash hits everyone in it for the same roll). Mean
+   unchanged, so every per-gold, TTK and tower table above still holds on average. Drawn from the game's seeded rng
+   (games stay reproducible from the seed). The Rescue Strike stays a fixed 450.
+2. **Time limit** (`time_limit` setting, minutes, launch screen, default 20, 5-60; same style as Bling's): at the limit
+   the match ends **"Draw (time limit)"**. The end screen shows both teams as "Draw" (no winners), MATCHLOG `win` is
+   `"draw"` (and `limit` is the match's own). The matchmaker only stores the result text: nothing counts it as a loss.
+   The brief's live target becomes: median 12-20 min, <= 20% of matches drawn.
+3. **Reproducible**: the bots ran in `set` order, which Python's per-process string hashing reshuffles, so a seed
+   played a different game in each process (the flaky `test_castle_bots_destroy_a_castle`). They now run in seat order.
+4. **The stalemate bug (HOLD_BACK)**: "Front line" rule 2 held archers behind the team's frontmost melee unit wherever
+   it was. With an army of archers in the middle and its melee dead, the next Goblin spawned at home became the "front"
+   and pulled the whole army back to the castle, every spawn; the army walked to and fro without a fight until the time
+   limit (seen in a seeded 1 human + 3 bot game: 200 West archers/shamans, castles 3967/4000 at 15 min). New
+   `HOLD_REACH = 300`: the line only holds a ranged unit that is at most 300 ahead of that melee unit (a front that is
+   with it); further ahead it marches on, as with no melee friend. Rule 2's test (Grunt 100 behind the Archer) is
+   unchanged.
+
+Bot-only 2v2 games (8 seeds, 600 gold) after the fix: 7 end by a castle in 3-14 min, 1 is an even ranged-vs-ranged
+trench that the limit draws. Known, not changed here: bots stop building once their random spot sampling finds no free
+place (~36 buildings) and bank gold (10k+ late); that's balance, for the game-designer.
+
+Tests (`test_castle_end.py`): rolls stay in range and average to the base; unit/tower/gun hits vary; the setting is in
+the schema and reaches `time_limit`/`view.tl`; a draw at exactly the configured limit (summary, MATCHLOG); bots act in
+seat order; 4 seeded 4-player games each end with a result (5-min limit) and a seed replays identically; a lone
+Goblin at home doesn't pull an archer back. Exact-hit tests in `test_castle_roster.py` pin `DMG_SPREAD = 0`.

@@ -7,3 +7,13 @@ export const BEST_CLASS = "best";
 export function cellClass(k: string, p: Record<string, any>, best: Record<string, number>): string {
   return best[k] > 0 && p[k] === best[k] && k !== "lost" ? BEST_CLASS : "";
 }
+
+export interface SummaryTeam { name: string; won: boolean; draw?: boolean; castle?: number; note?: string }
+
+/** A team's heading and its class: winners, defeated, or a draw for both teams (owner 2026-12-10, Castle Squabble:
+ *  at the time limit "the game ends in a draw"). */
+export function teamHeading(t: SummaryTeam): { text: string; cls: string } {
+  const what = `${t.name} (${t.note ?? `castle ${t.castle}`})`;
+  if (t.draw) return { text: `🤝 Draw: ${what}`, cls: "draw" };
+  return t.won ? { text: `🏆 Winners: ${what}`, cls: "won" } : { text: `Defeated: ${what}`, cls: "lost" };
+}

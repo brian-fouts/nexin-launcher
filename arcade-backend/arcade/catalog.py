@@ -62,6 +62,10 @@ GAMES = {g.slug: g for g in [
         {"key": "seats", "type": "number", "label": "Seats (players pick a side; seats nobody takes are bots)", "min": 2, "max": 10, "default": 4},
         {"key": "starting_gold", "type": "number", "label": "Starting gold", "min": 100, "max": 2000,
          "default": 300},
+        # owner 2026-12-10: "a max play time (configurable in the launch screen). probably like 20 minutes, and after
+        # that the game ends in a draw"
+        {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then the game is a draw)", "min": 5,
+         "max": 60, "default": 20},
     ]),
     GameSpec("bling-my-grunt", "Bling My Grunt", "bling", (1, 8), [
         _bots(3),

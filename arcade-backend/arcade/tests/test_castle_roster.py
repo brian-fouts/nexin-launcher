@@ -4,10 +4,19 @@ each well under 1 s): no simulation loops."""
 import math
 import random
 
+import pytest
+
 from arcade.games import castle as C
 
 # ---------------------------------------------------------------- helpers
 GAP = C.CASTLE_X[1] - C.CASTLE_X[0]
+
+
+@pytest.fixture
+def fixed_damage(monkeypatch):
+    """Every hit at its table value (the +-DMG_SPREAD roll is tested in test_castle_end.py): for tests that count
+    exact hits."""
+    monkeypatch.setattr(C, "DMG_SPREAD", 0.0)
 
 
 def unit(uid, kind, team, x, y, owner=None):
@@ -90,7 +99,7 @@ def test_units_and_buildings_equal_the_brief_tables():
 
 
 # ---------------------------------------------------------------- test 2: taxonomy
-def test_every_unit_states_its_taxonomy_and_can_hit_follows_hits():
+def test_every_unit_states_its_taxonomy_and_can_hit_follows_hits(fixed_damage):
     for k, s in C.UNITS.items():
         assert s["hits"] and set(s["hits"]) <= {"ground", "air"}, k
         assert s["weapon"], k
@@ -199,7 +208,7 @@ def test_archer_holds_back_behind_the_front_melee_unit():
 
 
 # ---------------------------------------------------------------- test 5: the Catapult Wagon
-def test_wagon_outranges_the_tower_and_kills_it_in_14_s():
+def test_wagon_outranges_the_tower_and_kills_it_in_14_s(fixed_damage):
     g = game()
     tx = 2000.0
     bid = tower_at(g, "b", tx, C.CASTLE_Y)
@@ -321,7 +330,7 @@ def test_approach_a_grunt_attacks_a_covering_tower_before_the_castle():
     assert bid not in g.buildings and g.units[1]["tgt"] == ("c", 1)
 
 
-def test_kiting_a_grunt_stays_on_its_tower_when_a_nearer_one_is_built():
+def test_kiting_a_grunt_stays_on_its_tower_when_a_nearer_one_is_built(fixed_damage):
     g = game()
     a = tower_at(g, "b", 2000, C.CASTLE_Y)
     g.units = {1: unit(1, "footman", 0, 2000 - 60, C.CASTLE_Y)}

@@ -33,7 +33,14 @@ CASTLE_R = 60
 INCOME_EVERY = 10.0
 BASE_INCOME = 20
 STRIKE_R, STRIKE_DMG, STRIKE_DELAY, STRIKE_REACH = 170, 450, 0.8, 420
-TIME_LIMIT = 25 * 60
+# owner 2026-12-10: "castle fight should also have a max play time (configurable in the launch screen). probably like 20
+# minutes, and after that the game ends in a draw": the `time_limit` setting (minutes); this is its default
+TIME_LIMIT = 20 * 60
+DRAW = "Draw (time limit)"
+# owner 2026-12-10: "having ranges for attack damage instead of fixed values will help randomness encourage a swing one
+# way or another": every unit, tower and castle-gun hit rolls uniform(1 - DMG_SPREAD, 1 + DMG_SPREAD) x its damage from
+# the game's seeded rng (mean unchanged, so the brief's per-gold math holds)
+DMG_SPREAD = 0.2
 
 # attack type -> armor type -> multiplier
 MATRIX = {
@@ -83,6 +90,10 @@ ESCORT_BEHIND, KEEP_OUT, ESCORT_HOME = 60, DEFEND_R + 100, 150
 # the front line forms in front of the archers (brief "Front line"): a ranged ground unit never moves past HOLD_BACK
 # behind its team's frontmost melee ground unit
 HOLD_BACK = 80
+# ... but only behind a melee unit that is with it: a front more than HOLD_REACH behind the ranged unit (a lone melee
+# unit just spawned at home) is no front line. Without this a fresh Goblin at home pulled a 150-archer army in the middle
+# back to the castle every spawn, and the army walked to and fro for 25 min without a fight (2026-12-10, seeded bot game)
+HOLD_REACH = 300
 
 
 def domain(spec):
@@ -157,6 +168,7 @@ class Game(BaseGame):
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
         self.start_gold = int(self.settings.get("starting_gold", 300) or 300)
+        self.time_limit = 60 * num(self.settings.get("time_limit"), TIME_LIMIT // 60, 5, 60)
         seats = int(num(self.settings.get("seats"), 4, 2, 2 * self.TEAM_SIZE))
         self.side_seats = [(seats + 1) // 2, seats // 2]  # West takes an odd seat
         self.per_side = self.side_seats[0]
@@ -201,14 +213,16 @@ class Game(BaseGame):
         losing team. how much damage they did, basic stats"): each team, winners first, every seat's stats."""
         if not self.result:
             return None
-        won = 0 if self.result.startswith("West") else 1
+        draw = self.result == DRAW
+        won = 0 if draw or self.result.startswith("West") else 1
         teams = []
         for t in (won, 1 - won):
             rows = [{"n": self.names.get(q, "?"), "bot": q in self.bots, "dmg": round(p["dmg"]), "castle": round(p["castle_dmg"]),
                      "kills": p["kills"], "built": p["built"], "spent": p["spent"], "spawned": p["spawned"], "lost": p["lost"],
                      "razed": p["razed"]} for q, p in self.players.items() if p["team"] == t]
             rows.sort(key=lambda r: -r["dmg"])
-            teams.append({"name": "West" if t == 0 else "East", "won": t == won, "castle": round(self.castle[t]), "players": rows})
+            teams.append({"name": "West" if t == 0 else "East", "won": not draw and t == won, "draw": draw,
+                          "castle": round(self.castle[t]), "players": rows})
         return {"teams": teams,
                 "cols": [["dmg", "Damage"], ["castle", "To castle"], ["kills", "Kills"], ["lost", "Units lost"],
                          ["spawned", "Units"], ["built", "Built"], ["razed", "Razed"], ["spent", "Gold spent"]]}
@@ -217,8 +231,8 @@ class Game(BaseGame):
         """One record per finished match for the big-map live review (brief "Big map", Done means 8/10: median length
         12-20 min, <= 20% on time). The room logs it as one JSON line (`MATCHLOG {...}`); no names, no ids."""
         return {"game": "castle-squabble", "result": self.result, "duration": round(self.t, 1),
-                "win": "time" if self.result and "on time" in self.result else "castle" if self.result else None,
-                "castle": [round(c) for c in self.castle], "limit": TIME_LIMIT,
+                "win": "draw" if self.result == DRAW else "castle" if self.result else None,
+                "castle": [round(c) for c in self.castle], "limit": self.time_limit,
                 "teams": [{"humans": sum(1 for q, p in self.players.items() if p["team"] == t and q not in self.bots),
                            "bots": sum(1 for q, p in self.players.items() if p["team"] == t and q in self.bots)} for t in (0, 1)],
                 "players": [{"bot": q in self.bots, "team": p["team"], "spent": p["spent"], "built": p["built"],
@@ -326,7 +340,7 @@ class Game(BaseGame):
             return
         self.t += dt
         self._index()
-        for pid in self.bots:
+        for pid in [q for q in self.players if q in self.bots]:  # seat order (a set's order changes per process)
             self._bot(pid, dt)
         self.income_t -= dt
         if self.income_t <= 0:
@@ -349,9 +363,13 @@ class Game(BaseGame):
                 self.result = f"{'West' if t == 1 else 'East'} team won (castle destroyed)"
                 self.emit("castle_fall", team=t)
                 return
-        if self.t >= TIME_LIMIT:
-            w = 0 if self.castle[0] >= self.castle[1] else 1
-            self.result = f"{'West' if w == 0 else 'East'} team won on time"
+        if self.t >= self.time_limit - 1e-6:  # t is a float sum of dt: never miss the limit by a rounding error
+            self.result = DRAW
+            self.emit("draw")
+
+    def roll(self, dmg):
+        """One hit's damage: `dmg` +- DMG_SPREAD, uniform, from the game's seeded rng (mean = dmg)."""
+        return dmg * self.rng.uniform(1 - DMG_SPREAD, 1 + DMG_SPREAD)
 
     # ---------------------------------------------------------------- spatial index (tech S1/S5)
     def _index(self):
@@ -406,7 +424,7 @@ class Game(BaseGame):
                     if tgt:
                         b["cd"] = TOWER["cd"]
                         self.emit("shot", x=b["x"], y=b["y"], x2=tgt["x"], y2=tgt["y"], a="pierce")
-                        self._hurt_unit(tgt, TOWER["dmg"] * MATRIX[TOWER["atk"]][UNITS[tgt["kind"]]["armor"]]
+                        self._hurt_unit(tgt, self.roll(TOWER["dmg"]) * MATRIX[TOWER["atk"]][UNITS[tgt["kind"]]["armor"]]
                                         * air_mult(TOWER, tgt["kind"]), b["owner"])
             elif b["kind"] == "shrine":
                 for u in self._near(b["x"], b["y"], SHRINE["range"]):
@@ -525,8 +543,8 @@ class Game(BaseGame):
             held = False
             if not is_melee(spec) and not spec.get("fly"):  # HOLD_BACK: ranged ground units stay behind the front
                 f = self.front_melee[u["team"]]
-                if f is not None:
-                    ahead = 1 if u["team"] == 0 else -1
+                ahead = 1 if u["team"] == 0 else -1
+                if f is not None and (u["x"] - f) * ahead <= HOLD_REACH:
                     limit = f - ahead * HOLD_BACK
                     if (tx - limit) * ahead > 0:  # its goal is past the line: go only as far as the line
                         tx, held = limit, True
@@ -565,22 +583,23 @@ class Game(BaseGame):
             self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], a="fire" if u["kind"] == "drake" else spec["atk"])
         else:
             self.emit("swing", x=u["x"], y=u["y"])
+        dmg = self.roll(spec["dmg"])  # one roll per attack: a splash hits everyone in it for the same roll
         if spec["splash"] and kind == "u":
             tx, ty = pos[0], pos[1]
             for v in self._near(tx, ty, spec["splash"]):
                 if v["team"] != u["team"] and dist(v["x"], v["y"], tx, ty) <= spec["splash"] and can_hit(spec, v["kind"]):
-                    self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]] * air_mult(spec, v["kind"]),
+                    self._hurt_unit(v, dmg * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]] * air_mult(spec, v["kind"]),
                                     u["owner"])
             return
         if kind == "u":
             v = self.units.get(ref)
             if v:
-                self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]] * air_mult(spec, v["kind"]),
+                self._hurt_unit(v, dmg * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]] * air_mult(spec, v["kind"]),
                                 u["owner"])
         elif kind == "b":
             b = self.buildings.get(ref)
             if b:
-                hit = min(b["hp"], spec["dmg"] * MATRIX[spec["atk"]]["fort"] * spec.get("vs_fort", 1.0))
+                hit = min(b["hp"], dmg * MATRIX[spec["atk"]]["fort"] * spec.get("vs_fort", 1.0))
                 b["hp"] -= hit
                 self._credit(u["owner"], "dmg", hit)
                 if b["hp"] <= 0:
@@ -590,7 +609,7 @@ class Game(BaseGame):
                         self.players[u["owner"]]["gold"] += BUILDINGS[b["kind"]]["cost"] // 4
                         self.players[u["owner"]]["razed"] += 1
         else:
-            hit = min(self.castle[ref], spec["dmg"] * MATRIX[spec["atk"]]["fort"] * spec.get("vs_fort", 1.0))
+            hit = min(self.castle[ref], dmg * MATRIX[spec["atk"]]["fort"] * spec.get("vs_fort", 1.0))
             self.castle[ref] -= hit
             self._credit(u["owner"], "dmg", hit)
             self._credit(u["owner"], "castle_dmg", hit)
@@ -619,7 +638,7 @@ class Game(BaseGame):
                 if tgt:
                     self.castle_cd[t] = CASTLE_GUN["cd"]
                     self.emit("shot", x=CASTLE_X[t], y=CASTLE_Y, x2=tgt["x"], y2=tgt["y"], a="normal")
-                    self._hurt_unit(tgt, CASTLE_GUN["dmg"] * MATRIX["normal"][UNITS[tgt["kind"]]["armor"]], None)
+                    self._hurt_unit(tgt, self.roll(CASTLE_GUN["dmg"]) * MATRIX["normal"][UNITS[tgt["kind"]]["armor"]], None)
 
     # ---------------------------------------------------------------- bots
     def _bot(self, pid, dt):
@@ -700,7 +719,7 @@ class Game(BaseGame):
         out = {
             "w": W, "h": H, "vw": CAM_VIEW_MAX, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
             "cx": CASTLE_X, "cyy": CASTLE_Y, "cr": CASTLE_R, "castle": [round(c) for c in self.castle],
-            "cmax": CASTLE_HP, "t": round(self.t), "tl": TIME_LIMIT, "income_in": round(self.income_t, 1),
+            "cmax": CASTLE_HP, "t": round(self.t), "tl": self.time_limit, "income_in": round(self.income_t, 1),
             "b": [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],
                    round(b["hp"] / b["max"], 2), b["owner"] == pid] for b in self.buildings.values()],
             "u": [[u["id"], u["kind"], u["team"], r1(u["x"]), r1(u["y"]), round(u["hp"] / u["max"], 2),

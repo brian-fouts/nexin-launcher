@@ -46,6 +46,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .summary h2 { margin: 14px 0 6px; font-size: 17px; }
 .summary h2.won { color: #ffd43b; }
 .summary h2.lost { color: #adb5bd; }
+.summary h2.draw { color: #74c0fc; }
 .summary table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .summary th { text-align: right; color: var(--dim); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .summary td { text-align: right; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,.05); font-variant-numeric: tabular-nums; }

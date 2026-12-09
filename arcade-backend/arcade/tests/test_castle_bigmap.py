@@ -42,7 +42,7 @@ def test_constants_match_the_brief():
     assert (C.STRIKE_REACH, C.STRIKE_R, C.STRIKE_DMG, C.STRIKE_DELAY) == (420, 170, 450, 0.8)
     # the castle gun reaches 300 (brief "Roster": it outranges the Catapult Wagon at the gate, 220 + 60 = 280)
     assert (C.TOWER["range"], C.SHRINE["range"], C.CASTLE_GUN["range"]) == (230, 150, 300)
-    assert (C.INCOME_EVERY, C.BASE_INCOME, C.TIME_LIMIT) == (10.0, 20, 25 * 60)
+    assert (C.INCOME_EVERY, C.BASE_INCOME, C.TIME_LIMIT) == (10.0, 20, 20 * 60)  # owner 2026-12-10: default 20 min
     assert (C.zone_x0(0), C.zone_x0(1)) == (30, 3670)
     v = two_players().view("a")
     assert v["vw"] == C.CAM_VIEW_MAX == 2600 and v["w"] == C.W and v["h"] == C.H == 840
@@ -176,9 +176,9 @@ def test_match_log_summary():
     a = next(p for p in rec["players"] if p["team"] == 0)
     assert a["spent"] == C.BUILDINGS["barracks"]["cost"] and a["built"] == 1
     g2 = two_players()
-    g2.t = C.TIME_LIMIT
+    g2.t = g2.time_limit
     g2.step(1 / C.TICK)
-    assert g2.match_log()["win"] == "time"
+    assert g2.match_log()["win"] == "draw" and g2.result == C.DRAW
 
 
 # ---------------------------------------------------------------- the Gargoyle (brief "Gargoyle replaces the Frost Dragon")
