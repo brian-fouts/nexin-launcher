@@ -85,3 +85,12 @@ Credits row on /credits (renders of Warrok, Mixamo; hook/props made in code or k
 7. Atlas and stall sprites within limits (≤ 1024² atlas ≤ 200 KB; stall frames ≤ 512² each, ≤ 250 KB total);
    vitest atlas check passes; bake scripts committed; no Mixamo raw files in git; credits row present.
 8. Bling: health upright and bright, armor rough and worn, no speck by the boot.
+
+## Follow-ups from review 2 (2026-12-09; passed, polish later)
+
+- Awning reads as wooden boards rather than hide; a hide/canvas skin with sag would fit the brief better.
+- `damage`: the haunch is a bright cartoon drumstick (saturated red, cream bone); a darker, matte raw haunch.
+- `run_speed`: reads as a leg, but a clearer clawed orc foot would help at 52 px.
+- **For step 9 (castle style):** the CC0 rock texture behind the shared stoneShader averages ~25/255, so stone shows
+  almost no grain; the stall bake brightened it locally. Step 9's brief should fix this in stoneShader.ts itself
+  (same tone as the main castle, visible grain) rather than per bake.
