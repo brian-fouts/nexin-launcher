@@ -65,16 +65,21 @@ Home defense (Arrow Tower, Shrine, a spawner or two whose units are still near h
 far away. Counters take longer to land (build -> first unit at the middle: footman 7 + 26 = 33 s, was 17 s), so
 reading the enemy early is rewarded. No minimap in this step (it would kill the surprise).
 
+**Bigger buildings, bigger area (owner, 2026-12-09).** "the buildings should be about 25% larger"; then "60 buildings
+sounds good. extend the buildable area behind the castles a bit. when scrolled all the way to the left, the castle should
+still be fully visible". So CELL 60 -> 75, still 5 x 12 = 60 slots per team (375 x 900, behind each castle), and the
+castles moved in 100 (CASTLE_X 480 / 3520) to make room. The table below has the new numbers.
+
 ### Constants (castle.py; game-dev types these in)
 
 | Constant | Now | New | Why |
 |---|---|---|---|
 | `W, H` | 2000, 800 | **4000, 1600** | 2x per axis = 4x area |
-| `CASTLE_X` | (380, W-380) | **(380, W-380) = (380, 3620)** | formula stays; gap 1240 -> **3240** |
+| `CASTLE_X` | (380, W-380) | **(480, W-480) = (480, 3520)** (2026-12-09: was 380, moved in 100 for the bigger build area) | gap 1240 -> **3040** |
 | `CASTLE_Y` | H/2 = 400 | **H/2 = 800** | formula stays |
-| `ZONE_Y` | 40 | **CASTLE_Y - ROWS*CELL/2 = 440** | build area stays centred on its castle (write it as the formula) |
-| `zone_x0` | 30 / W-330 | **30 / W-330 = 3670** | formula stays: area behind the castle |
-| `CELL, COLS, ROWS` | 60, 5, 12 | **stay** (area 300 x 720, shared per team) | owner: shared area; same slot count keeps the economy |
+| `ZONE_Y` | 40 | **CASTLE_Y - ROWS*CELL/2 = 350** (2026-12-09; was 440) | build area stays centred on its castle (write it as the formula) |
+| `zone_x0` | 30 / W-330 | **30 / W-30-COLS*CELL = 3595** (West x 30-405) | area behind the castle |
+| `CELL, COLS, ROWS` | 60, 5, 12 | **75, 5, 12** (2026-12-09; area 375 x 900, shared per team, 60 slots) | owner: buildings 25% larger, "60 buildings sounds good"; same slot count keeps the economy |
 | `CASTLE_HP, CASTLE_R` | 4000, 60 | **stay** | siege phase unchanged |
 | `DEFEND_R` | 520 | **stays 520** | "near my castle" is a local idea, not a map fraction |
 | home-half test `abs(u.x-home) < W/2` | 1000 | **new `RECALL_R = 1000`** (absolute, replaces `W/2`) | must NOT scale to 2000: units at the middle (1620 out) stay committed; a footman 1000 out is home in 16 s, further out it's too late anyway |
@@ -96,18 +101,20 @@ your build area, castle and DEFEND_R ring out to 900); Manual = arrows / edge pa
 Manual; C toggles and recentres (shared HUD rule, docs/arcade/README.md). No zoom-out past `vw`.
 
 Geometry checks (castle drawn with its paving pad, half-width 170):
-- Two castles never on one screen: gap 3240 > vw + 2*170 = 2140 (margin 1100).
-- Middle shows no castle: view centred at 2000 spans 1100..2900; nearest castle pad edge 550 / 3450 (margin 550).
-- Middle to the enemy DEFEND_R edge: 2000 - (380+520) = **1100** units of no man's land (old map: 1000 - 900 = 100).
+- Two castles never on one screen: gap 3040 > vw + 2*170 = 2140 (margin 900).
+- Middle shows no castle: view centred at 2000 spans 1100..2900; nearest castle pad edge 650 / 3350 (margin 450).
+- Middle to the enemy DEFEND_R edge: 2000 - (480+520) = **1000** units of no man's land (old map: 1000 - 900 = 100).
+- Scrolled fully left (or right), the whole castle sprite (CASTLE_X ± spriteSize/2 = ±120, towers included) is inside
+  the play view, below the top resource bar and above the bottom panel (vitest castleCamera.test.ts).
 
 ### March time per speed band (castle to castle, `gap / speed`, no fights)
 
 | Band | Units (speed) | Now | Big map | Target |
 |---|---|---|---|---|
-| Fast (>= 90) | Goblin Raider 115, Minotaur 92 | 10.8, 13.5 s | **28.2, 35.2 s** | 25-40 s |
-| Medium (70-89) | Frost Dragon 85, Centaur 80, Fire Dragon 70 | 14.6, 15.5, 17.7 s | **38.1, 40.5, 46.3 s** | 35-50 s |
-| Slow (55-69) | Orc Grunt 62, Dark Shaman 58 | 20.0, 21.4 s | **52.3, 55.9 s** | 48-60 s |
-| Siege (< 55) | Troll 45 | 27.6 s | **72.0 s** | 65-80 s |
+| Fast (>= 90) | Goblin Raider 115, Minotaur 92 | 10.8, 13.5 s | **26.4, 33.0 s** | 25-40 s |
+| Medium (70-89) | Frost Dragon 85, Centaur 80, Fire Dragon 70 | 14.6, 15.5, 17.7 s | **35.8, 38.0, 43.4 s** | 35-50 s |
+| Slow (55-69) | Orc Grunt 62, Dark Shaman 58 | 20.0, 21.4 s | **49.0, 52.4 s** | 48-60 s |
+| Siege (< 55) | Troll 45 | 27.6 s | **67.6 s** | 65-80 s |
 
 Warning time ("surprise" but fair): Follow shows your side out to x 1800, i.e. 1420 from your castle; the fastest
 unit (raider) crosses that in 12 s, a grunt in 23 s. Looking at the middle, your gate is off-screen: you learn about a
@@ -144,10 +151,10 @@ jump home in Follow. No warning before the first hit (the owner wants the surpri
 
 ### Done means
 
-1. castle.py has the table's values: W, H = 4000, 1600; gap 3240; ZONE_Y = CASTLE_Y - ROWS*CELL/2 = 440; RECALL_R
+1. castle.py has the table's values: W, H = 4000, 1600; gap 3040; ZONE_Y = CASTLE_Y - ROWS*CELL/2 = 350; RECALL_R
    = 1000; LANE = 90; UNIT_CAP = 200; CAM_VIEW_W = 1800 sent as `vw`; every "stays" constant unchanged.
 2. pytest geometry: gap > CAM_VIEW_W + 340; W/2 - CAM_VIEW_W/2 > CASTLE_X[0] + 170; build area inside the map,
-   centred on CASTLE_Y, 5x12, shared by the team (teammate A builds, teammate B can't overlap it).
+   centred on CASTLE_Y, 5x12 of 75, shared by the team (teammate A builds, teammate B can't overlap it).
 3. pytest march time: for every unit, `(CASTLE_X[1]-CASTLE_X[0]) / speed` is inside its band's target (table above);
    none < 25 s or > 80 s.
 4. pytest `2 * LANE < 200` (min aggro); pytest STRIKE_REACH: strike at CASTLE_X[0]+420 accepted, +421 refused

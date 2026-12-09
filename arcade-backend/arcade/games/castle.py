@@ -12,11 +12,12 @@ TICK = 20
 # "Big map")
 W, H = 4000, 1600
 # buildings drawn 1.25x (owner 2026-12-09: "the buildings should be about 25% larger"; art brief castle-buildings.md
-# "Size"): the footprint grows with them, 60 -> 75; the area keeps its 300-unit width next to the castle (4 columns)
-# and grows to 900 tall (y 350-1250, centred on the castle): 48 slots per team
+# "Size"): the footprint grows with them, 60 -> 75. Owner 2026-12-09: "60 buildings sounds good. extend the buildable
+# area behind the castles a bit. when scrolled all the way to the left, the castle should still be fully visible":
+# 5 x 12 cells = 375 x 900 behind each castle (West x 30-405, y 350-1250), the castles moved inward 100 to make room
 CELL = 75
-COLS, ROWS = 4, 12  # one build area per team, shared by its players
-CASTLE_X = (380, W - 380)
+COLS, ROWS = 5, 12  # one build area per team, shared by its players: 60 slots
+CASTLE_X = (480, W - 480)
 CASTLE_Y = H / 2
 ZONE_Y = CASTLE_Y - ROWS * CELL / 2  # top of the build area: centred on its castle
 RECALL_R = 1000  # units closer than this to home turn back to defend it (absolute: doesn't scale with the map)
@@ -85,7 +86,7 @@ CASTLE_GUN = dict(dmg=30, range=270, cd=1.2, atk="normal")
 
 
 def zone_x0(team):
-    return 30 if team == 0 else W - 30 - COLS * CELL
+    return 30 if team == 0 else W - 30 - COLS * CELL  # behind the castle: West left of it, East right of it
 
 
 def cell_center(team, cx, cy):

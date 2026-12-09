@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { barLayout } from "./commandBarLogic";
+import { TOP_H } from "./hud";
+import { spriteSize } from "./castleLook";
 import { ALERT_QUIET, cameraAt, CastleAlert, edgeArrow, followTarget, onScreen, SIDE, viewRect, viewScale, visible } from "./castleCamera";
 
 // the server's big map (castle.py): W, H, CASTLE_X, CASTLE_Y, CASTLE_R, CAM_VIEW_W; a castle's paving pad is 170 half-wide
-const W = 4000, H = 1600, CX = [380, 3620], CY = 800, CR = 60, VW = 1800, PAD = 170;
+const W = 4000, H = 1600, CX = [480, 3520], CY = 800, CR = 60, VW = 1800, PAD = 170;
 const game = (tm?: number) => ({ w: W, h: H, cx: CX, cyy: CY, me: tm == null ? undefined : { tm } });
 
 function camera(cw: number, ch: number, tm: number | null, x: number, y: number) {
@@ -82,5 +85,27 @@ describe("castle camera (big map)", () => {
     const b = new CastleAlert();
     b.hit(5, true); // hits while you watch raise nothing
     expect(b.active).toBe(false);
+  });
+});
+
+describe("castle fully visible scrolled to the map's edge (owner 2026-12-09)", () => {
+  // "extend the buildable area behind the castles a bit. when scrolled all the way to the left, the castle should
+  // still be fully visible": the whole drawn castle sprite (towers, banners and smoke room: spriteSize, not the hit
+  // radius) inside the play view, which sits below the top resource bar and above the bottom panel (hud.ts lays the
+  // canvas out between them; the panel's height is commandBarLogic's for the 12 tiles at this width)
+  it("at 1280x720, 1366x768 and 1920x1080, West scrolled fully left and East fully right", () => {
+    const half = spriteSize(CR) / 2;
+    for (const [ww, wh] of [[1280, 720], [1366, 768], [1920, 1080]]) {
+      const ch = wh - TOP_H - barLayout(12, ww).height;
+      for (const tm of [0, 1]) {
+        const { box, v } = camera(ww, ch, tm, tm === 0 ? -1e6 : 1e6, CY);
+        expect(box.x0, `${ww} ${tm}`).toBeCloseTo(tm === 0 ? 0 : W - VW, 6); // clamped at the map's edge
+        expect(CX[tm] - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.x0);
+        expect(CX[tm] + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.x1);
+        expect(CY - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.y0);
+        expect(CY + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.y1);
+        expect(v.top).toBeGreaterThan(0); // the castle HP strip in the canvas sits above the view, too
+      }
+    }
   });
 });
