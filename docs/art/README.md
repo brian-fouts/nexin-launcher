@@ -26,6 +26,8 @@ icons become baked renders of art-package models (plan 2026-12-08 step 2). Shop 
 (shop.ts) uses it as soon as it is committed and complete, placeholders until then. Item keys per game: shopLogic.ts `SHOPS`.
 **Shop icons are renders of what the item visibly adds in the game** (same light rig for the whole set, transparent,
 no text, no emoji): brief [arcade-shop.md](arcade-shop.md).
+**In-world "you can use this" tells** (shops, interactables) are lit lanterns, light pools or similar props, never a
+pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.md)).
 
 ## Asset sources
 
