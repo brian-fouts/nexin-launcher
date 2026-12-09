@@ -45,9 +45,14 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
 
 ## Buildings and ground (2026-12-09)
 
-- **Ownership on a building = a slight shader pigment shift only** (owner: "unless you are using a shader to change
-  the pigment slightly"): one shared stone material, team/player colour as a uniform or instance attribute,
-  strength K = 0.08 (max 0.10). Never dots, trims, plinths, outlines, team roofs, flags or banners.
+- **Ownership = the player's colour on roofs and trim, never on stone** (owner 2026-12-09, supersedes the earlier
+  pigment-shift rule): every player has a unique colour from the 10-colour palette in
+  [castle-buildings.md](castle-buildings.md#ownership-player-colour-on-roofs-and-trim-owner-2026-12-09-supersedes-the-step-8-pigment-shift)
+  (red, blue, green, yellow, orange, purple, cyan, magenta, ivory, lime), painted on roofs, flags/banners, doors
+  and wooden trim. Stone stays neutral grey. Main castles take the team colour (first seated player's). One shared
+  material, colour as a uniform; per-player sprites baked lazily. Still never dots, plinths, outlines/stencils or
+  fills *around* a building.
+- Arcade buildings are drawn 1.25x (2026-12-09); a grunt reaches about the eaves of a 1-cell building.
 - Buildings stand directly on the map ground: no plinth, no 2D shadow disc, no area fill under them; shadows are
   baked in the building's own shape. Sprites have clean alpha (no halo, no see-through faces).
 - Stone is **grey** (the stoneShader keeps at most a quarter of the kit's hue), shared by castles, buildings and paving.

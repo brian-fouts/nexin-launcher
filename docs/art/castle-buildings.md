@@ -33,23 +33,68 @@
 | E | Transparency issues on the new towers | The realistic models (MODELS: fortress, kit-house, kit-spire, wall-tower, gatehouse, battlement, log-house) bake with `DoubleSide` and their source materials' `transparent`/alpha maps intact, from the Sketchfab kits with their ground cut away: see-through faces and holes where the cut ground was; inner walls of open tops show through | (8) In the bake every material is forced opaque: `transparent=false`, `depthWrite=true`, `alphaTest=0.5` only where the map has a real cutout, `opacity=1`. (9) the models go entirely |
 | F | "Filling" in some | Same models: open courtyards/walkways show their **inside floors and inner walls** (DoubleSide) lit by `MODEL_LIFT` emissive 0.15-0.55 (flat glow) and recoloured `#5d6470` slate where black, a flat light/grey fill inside the outline | (8) drop `MODEL_LIFT`/`DEFAULT_LIFT` emissive and the `#5d6470` recolour; (9) kit pieces only, courtyards show the real map ground (nothing baked inside an open pen/yard) |
 | G | Coloured dot | castle.ts ~239 `// owner`: `arc(..., 5)` in `color(col)` at the bottom-left of each sprite; the emoji `ICON[kind]` beside it | Delete the dot (8). Delete the map emoji too (9, when each spawner has its own silhouette; the HUD panel names the building) |
-| H | Team colour on the buildings | RECIPES `"team"` tints on roofs, `flag`, `flag-banner-long` (castleBuildingsLogic.ts); `TINTS.team`; one baked image per team with cloned tinted materials; bank `"gold"` roof | Remove every `Tint` (team and gold), all flags and banners from every recipe. Ownership = the pigment shift below only (8) |
+| H | Team colour on the buildings | RECIPES `"team"` tints on roofs, `flag`, `flag-banner-long` (castleBuildingsLogic.ts); `TINTS.team`; one baked image per team with cloned tinted materials; bank `"gold"` roof | Remove cloned tinted materials and the gold tint (8). 2026-12-09: roofs/flags/doors/trim take the player colour again, through one shared material (section below) |
 | I | Bricks too big + brown | castleGround.ts `cobbleTile(128)`: 3 blocks per 128-unit row = **~43 game units a block = one tower width**, hue 32-40 (brown), joints `#2f2a22` | Photo paving, grey, ~8 units a stone (step 6, below) |
 | J | "All of the buildings are brown" | stoneShader.ts: `toned = mix(gray, diffuse, 0.72) * 0.8` keeps 72% of the Kenney palette's warm tan; the Fortress Kit/Sketchfab models are brown timber + brown stone | `mix(gray, diffuse, 0.25)` (stone keeps a quarter of the kit hue) so stone reads grey; applies to the main castle too (same shader), so castle, buildings and paving share one grey (8) |
 
-## Ownership: the pigment shift (step 8)
+## Ownership: player colour on roofs and trim (owner 2026-12-09, supersedes the step 8 pigment shift)
 
-- **One** stone material for all buildings of a bake, from stoneShader.ts, with a module-level shared uniform
-  `uPigment` (`{ value: THREE.Color }`) that every stone program references (or a per-instance `aPigment` attribute
-  if the building is drawn instanced). Never a material per team/player/building; never cloned tinted materials.
-- In the fragment, after the grain: `diffuseColor.rgb *= mix(vec3(1.0), c / dot(c, vec3(0.299,0.587,0.114)), K);`
-  with `c` = team/player colour in linear space and **K = 0.08** (max 0.10). Luminance stays within ±3%.
-  Worked example, West `#e05252`: multiplier ≈ (1.13, 0.94, 0.94): warm-tinged stone, still grey.
-  East `#4f8ff0`: cool slate-tinged stone. Bling: each player's colour from COLORS, same K.
-- Bake: set `uPigment`, render, next team. The main castle sprites (castleSprite.ts) get their team's shift the same
-  way so a side's castle and buildings match.
-- No other team signal on a building: no roof colour, flag, banner, trim, dot, ring or outline. (Health bars and
-  the sell-mode red outline are UI and stay.)
+Owner: "the buildings should be about 25% larger. also, all of the buildings are entirely grey. id like them to be
+shaded to indicate the color of the player. every player should be assigned a unique color (green, blue, red,
+yellow, orange, etc) and features of the buildings should contain that color. mostly rooftops and trim - NOT stone".
+Still banned (earlier complaints 2-5): a coloured stencil/outline/trim box *around* a building, plinths, dots,
+sticker fills, area tints. The colour lives *on* the building's own roof/trim parts only.
+
+**Palette** (sRGB; one per seat, in seat order; Castle Squabble seats up to 10, Bling up to 8 = the first 8).
+Mid values (none near black or near the stone grey) so each reads on a lit roof and in roof shadow, and hues
+are ≥ 30° apart or differ strongly in value (green vs lime, red vs magenta) at game zoom:
+
+| # | Name | Hex | # | Name | Hex |
+|---|---|---|---|---|---|
+| 1 | Red | `#d62828` | 6 | Purple | `#7b3fc4` |
+| 2 | Blue | `#2f6fdf` | 7 | Cyan | `#22b8cf` |
+| 3 | Green | `#1f8a3c` | 8 | Magenta | `#e0469b` |
+| 4 | Yellow | `#f2c230` | 9 | Ivory | `#efe9da` |
+| 5 | Orange | `#f07a1a` | 10 | Lime | `#a4d11f` |
+
+These replace `COLORS` in util.ts for both games (the old list had teal/mint too close and a grey that vanished on
+stone). The player's HUD name, units' team marks and minimap dot use the same colour so a roof matches its owner.
+
+**What takes the colour** (albedo = palette colour, lit by the bake sun, roughness 0.75, matte painted tile/cloth;
+the stoneShader grain at half strength on roofs so tiles don't look like plastic):
+- every roof piece (`*-roof*`, hexagon/square tower roofs, `tower-square-top-roof-high-windows`): full roof;
+- flags and banners come **back**: one `flag` (or `flag-banner-long` on the tallest piece) per building, cloth in
+  the colour; Garage/main castle: banners on the keep;
+- door leaves and gates' wooden planks (`gate`, `wall-doorway`, `wall-narrow-gate`, `metal-gate` planks; iron bands
+  stay dark iron);
+- wooden trim: hoardings/awnings and the ballista's frame trim. Battlement caps are stone, not trim.
+
+**What stays stone grey, no pigment** (K = 0, the uPigment shift is removed): walls, towers, battlements, pillars,
+stairs, rocks, the paving; iron stays dark iron. Buildings with no roof (Goblin Den, Troll Quarry, Minotaur Pen,
+Healing Shrine, barricade, open-topped Dragon Roost) carry the colour on a flag/banner and their door/gate.
+
+**How (tech D3):** one shared material per bake. At merge time each piece's kit material slot is mapped to a vertex
+attribute `aPaint` (1 = roof/flag/door/trim, 0 = stone/iron); the shader mixes in the shared uniform `uPlayer`
+where `aPaint` = 1. No material per building, player or team. **Per-player baked sprite sets, lazy:** bake a
+(kind, player) sprite the first time that player owns that kind, cache it for the match. ≤ 512² each and at most
+64 baked building sprites live (~64 MB); past that, Castle Squabble spawners bake at 384².
+
+**Main castles:** yes, coloured. Each side's castle takes its **team colour = the colour of the first seated player
+on that side** (seat order, bots included) on the keep and corner-tower roofs and its banners; stone stays grey.
+Bling Garages take their owner's colour (each Garage is one player's).
+
+## Size: 25% larger (owner 2026-12-09)
+
+- Every building is drawn **1.25x** its current size (Castle Squabble spawners, tower, bank, shrine; Bling Garage,
+  fort, barricade). The main castles stay as they are (they already dwarf the buildings).
+- **Castle Squabble footprint grows too: `CELL` 60 → 75** (castle.py; the client reads `cell` from the snapshot, so
+  castlePlace.ts follows). Otherwise 1.25x buildings overlap their neighbours. Build area: **`COLS` 5 → 4,
+  `ROWS` 12 → 12**: width stays 300 (x 30-330, same as now next to the castle), height 720 → 900
+  (y 350-1250 on a 1600 map, fits the screen at the default camera). Area +25%; max buildings per team 60 → 48
+  slots (5 players: ~9-10 each, was 12). Building contact/hit radius CELL/2 grows 30 → 37.5 and spawn offsets move
+  with CELL. Game-dev: update the castle tests that assume 60/5/12; game-designer: check the 48-slot cap is fine.
+- **Bling:** collision sizes grow with the drawing: tower `r` 22 → 28, barricade `w` 90 → 112, `h` 22 → 28,
+  Garage footprint x1.25 if the plot still fits it (game-designer checks paths through barricade gaps).
 
 ## Paving (step 6 art part)
 
@@ -80,7 +125,7 @@ kit's; if a name differs in the download, use the nearest piece and say so in th
 
 Common rules: footprint ≤ 1.1 kit tiles (one 60-unit cell, kit tile = 52 units); roofs keep the kit roof but through
 the shader read as dark slate (value 30-45% of the walls); timber (gates, ballista) may stay brown as small accents;
-no flags/banners; each piece list merged into one geometry per building type (D3); bake sun and camera as now.
+roofs/flags/doors/trim in the player colour (2026-12-09 section above); each piece list merged into one geometry per building type (D3); bake sun and camera as now.
 Each **spawner has its own silhouette** (readable as a 40-60 px shape at the full-map camera):
 
 | Kind | Building | Recipe (kit pieces) | Silhouette |
@@ -96,7 +141,7 @@ Each **spawner has its own silhouette** (readable as a 40-60 px shape at the ful
 | tower | Arrow Tower | `tower-square-base` + `tower-square-mid-windows` + `tower-square-top` with `siege-ballista` on top (matches Stronghold's arrow tower) | square tower with a ballista |
 | shrine | Healing Shrine | ring of 6 `wall-pillar` standing stones round a low `tower-hexagon-base` dais | low circle of stones |
 | bank | Bank | `tower-square-base` + `tower-square-mid-windows` + `tower-square-top-roof-high-windows`, a `wall-half` strongroom beside it; no gold tint | tall square with steep roof |
-| fortress | Bling Garage | the main castle itself: `buildCastle` (td/render/castle.ts) at the garage footprint, stage 0, through the same stone material and pigment | the main castle, smaller |
+| fortress | Bling Garage | the main castle itself: `buildCastle` (td/render/castle.ts) at the garage footprint, stage 0, same stone material, owner colour on roofs/banners | the main castle, smaller |
 | fort | Bling Tower | hexagon keep (base + mid x2 + top) with four `tower-hexagon-base`+`top` turrets on a `wall-narrow` ring | keep in a turret ring |
 | barricade | Bling barricade | `wall-fortified` (or `wall`) 2 tiles long, `wall-pillar` at each end | straight battlement wall |
 
@@ -115,23 +160,36 @@ Step 6 (paving):
 Step 8 (quick fix, both games):
 5. No grey slab, no team-colour trim, no 2D ellipse under any building; the ground right next to a building's walls
    is the same grass/paving as a cell away (zoom 3x: no rim, no halo, no square).
-6. No owner dot anywhere. No team-coloured roof, flag or banner.
+6. No owner dot anywhere; no coloured outline, trim box, plinth or fill *around* a building (colour only on its own
+   roofs/flags/doors/trim, see 17-20).
 7. No see-through holes or semi-transparent walls; open tops/yards show map ground, not a flat fill.
 8. Clean alpha: partial alpha only within 2 px of the silhouette or inside the baked shadow (which is near-black
    and shaped like the building); no dark or light fringe on grass or on paving.
-9. Teams differ **only** by the slight pigment shift: side by side, West reads faintly warm, East faintly cool,
-   both obviously the same grey stone (K = 0.08). Bling: 8 players' Garages differ only that slightly.
+9. (Superseded 2026-12-09 by 17-20.) Stone is the same neutral grey for every player and team: no pigment shift.
 10. Stone is grey, matching the main castle and the paving; nothing reads as brown stone.
 
 Step 9 (castle style):
 11. Every building is Kenney Castle Kit pieces + stoneShader; none of the Fortress Kit/Sketchfab look left.
 12. Each spawner has a silhouette distinct from every other at the full-map camera (squint test on a contact sheet).
 13. Scale: no building wider than its cell; the Arrow Tower about the height of the castle's corner towers, never
-    taller than the castle keep; an Orc Grunt standing at a building is about door height, never roof height.
+    taller than the castle keep; a grunt reaches about the eaves of a 1-cell building, never taller than the keep.
 14. One image of the main castle with every building around it: same stone tone, same light, same grain size.
 15. Bling: Garage = the main castle, smaller; fort and barricade in the same stone; no dot, trim or sticker edge.
 16. Map emoji (`ICON`) gone from the buildings; tech D3 numbers from the verifier run (≤ 150 draw calls, ≤ 300k
     triangles, sprites ≤ 512²).
+
+Player colour + size (owner 2026-12-09):
+17. All 10 palette colours on one contact sheet (same building, 10 players, full-map camera): every pair tells
+    apart at a glance; ivory reads as painted roof, not as grey stone; no colour reads as brown.
+18. Colour sits on roofs, flags/banners, doors and wooden trim only; walls, towers, battlements, rocks and paving
+    are the same grey for every player (zoom 3x: no tinted stone).
+19. Roofless buildings (Den, Quarry, Pen, Shrine, barricade, Roost) still show the owner's colour (flag + door)
+    readable at the full-map camera.
+20. Main castles carry their team colour (first seated player's) on keep/tower roofs and banners; Bling Garages
+    their owner's.
+21. Buildings are 1.25x the 2026-12-09 size; Castle Squabble cell 75, area 4x12 cells; no two buildings overlap;
+    an Orc Grunt beside a 1-cell building reaches about its eaves.
+22. Tech: one shared building material; ≤ 64 baked building sprites live, ≤ 512² each; D3 draw-call/triangle caps hold.
 
 ## Review images the artist must send (my checklist)
 
@@ -139,6 +197,7 @@ Step 9 (castle style):
   game camera scale (1x) and a 3x zoom crop of one corner per building (sticker/halo check).
 - Castle Squabble in-game shot, full map and one castle zoomed, with paving and ≥ 6 buildings per side.
 - Bling in-game shot: two Garages of different players, a fort and a barricade, zoomed 3x.
-- West vs East (and two Bling players) of the same building side by side, same light (pigment check).
+- The same building in all 10 palette colours side by side, same light (colour check), plus 3x crops of a roof,
+  a flag and a door.
 - Paving at full-map zoom and 2x zoom next to a tower (scale and shimmer).
 - Step 9: the main castle with every building around it in one image.
