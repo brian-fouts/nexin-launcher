@@ -322,6 +322,19 @@ def test_bling_barricades_and_towers_go_in_your_own_base_and_block():
     assert y < ry  # stopped at the barricade
 
 
+def test_bling_buildings_are_125x_and_a_barricade_in_a_gate_leaves_a_path():
+    # owner 2026-12-09: "the buildings should be about 25% larger" (collision grows with the drawing)
+    assert (bling.BUILDINGS["tower"]["r"], bling.BUILDINGS["barricade"]["w"], bling.BUILDINGS["barricade"]["h"]) == (28, 112, 28)
+    st = bling.Game({}, random.Random(1)).static()["buildings"]  # sent to the client for its placement ghost
+    assert (st["tower"]["r"], st["barricade"]["w"], st["barricade"]["h"]) == (28, 112, 28)
+    assert bling.GARAGE_R == 62.5 and bling.GARAGE_R + 16 + bling.R < bling.PLOT / 2 - bling.WALL  # spawn ring inside
+    # one barricade across a plot gate still leaves a lane a grunt fits through (two can close it, as before)
+    assert bling.GATE - bling.BUILDINGS["barricade"]["w"] >= 2 * bling.R + 20
+    # a grunt held at a barricade's end is still within the smash check's reach of its centre
+    half = bling.BUILDINGS["barricade"]["w"] / 2
+    assert ((half + bling.R) ** 2 + (bling.BUILDINGS["barricade"]["h"] / 2 + bling.R) ** 2) ** 0.5 < 90
+
+
 def test_bling_fog_of_war_hides_what_you_cant_see():
     # owner: "you will need to implement fog of war"
     g = bling.Game({}, random.Random(1))

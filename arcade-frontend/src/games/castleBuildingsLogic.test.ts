@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KIT_PIECES, PIECE_BOX, PIGMENTS, RECIPES, TILE_UNITS, alphaFaults, bounds, grainScale, imageUnits } from "./castleBuildingsLogic";
+import { CELL_UNITS, KIT_PIECES, PIECE_BOX, PIGMENTS, RECIPES, TILE_UNITS, alphaFaults, bounds, grainScale, imageUnits } from "./castleBuildingsLogic";
 import * as logic from "./castleBuildingsLogic";
 import { CASTLE_VIEW, spriteSize } from "./castleLook";
 import { PIGMENT_CAP, PIGMENT_K, pigmentMul } from "./stoneShader";
@@ -96,8 +96,10 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
     expect(bakeSrc).toMatch(/DOOR_SHADE = 0\.\d/);
   });
 
-  it("scale: no building wider than its 60-unit cell; the Arrow Tower about a corner tower's height, below the keep", () => {
-    for (const k of SQUABBLE) expect(bounds(RECIPES[k]).half * 2 * TILE_UNITS, k).toBeLessThanOrEqual(62);
+  it("scale: buildings 1.25x (a kit tile 52 -> 65 units), none wider than its 75-unit cell; the Arrow Tower about a corner tower's height, below the keep", () => {
+    expect(TILE_UNITS).toBe(52 * 1.25);
+    expect(CELL_UNITS).toBe(60 * 1.25);
+    for (const k of SQUABBLE) expect(bounds(RECIPES[k]).half * 2 * TILE_UNITS, k).toBeLessThanOrEqual(CELL_UNITS);
     // the castle in game units: a castle unit = spriteSize(60) / (2 CASTLE_VIEW); corner towers ~14.5 castle units tall, keep ~21.4
     const cu = spriteSize(60) / (2 * CASTLE_VIEW), towerH = bounds(RECIPES.tower).height * TILE_UNITS;
     expect(towerH).toBeGreaterThan(14.5 * cu * 0.75);

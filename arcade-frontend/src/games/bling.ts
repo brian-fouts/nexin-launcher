@@ -5,7 +5,7 @@ import { Hud } from "./hud";
 import { Shop } from "./shop";
 import { SHOPS, type ShopItem } from "./shopLogic";
 import { follow } from "./escapeCamera";
-import { followPoint, onGarage, SEL_HINT, selectedPaths } from "./blingInput";
+import { buildFoot, followPoint, onGarage, SEL_HINT, selectedPaths } from "./blingInput";
 import { drawQueue } from "./queuePath";
 import { play } from "../audio";
 import { color, COLORS, Snapshots, toWorld, type Fit } from "../util";
@@ -30,6 +30,7 @@ export default function bling(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(130);
   let f: Fit | null = null;
   let stat: any = null;
+  const foot = (kind: string, rot = false) => buildFoot(stat?.buildings?.[kind], kind, rot);
   const fx: Fx[] = [];
   let destroyed = false;
   // the camera: starts on your base; Manual: arrows pan, wheel zooms, Space goes home, the minimap jumps; Follow (C or
@@ -332,7 +333,7 @@ export default function bling(c: GameCtx): GameClient {
         const img = houses?.get("fortress", bs.c % 8);
         // its shadow is baked into the image, shaped like the keep (no 2D disc under it)
         if (img) g2.drawImage(img, bs.x - U * 0.95, bs.y - U * 1.05, U * 1.9, U * 1.9);
-        else { g2.fillStyle = color(bs.c); g2.fillRect(bs.x - 45, bs.y - 45, 90, 90); }
+        else { g2.fillStyle = color(bs.c); g2.fillRect(bs.x - 56, bs.y - 56, 112, 112); }
         bar(g2, bs.x, bs.y + 62, 130, 9, bs.hp, color(bs.c));
         label(g2, `${bs.n}  ${bs.k}⚔`, bs.x, bs.y - 110, 22, color(bs.c));
       }
@@ -341,14 +342,14 @@ export default function bling(c: GameCtx): GameClient {
         if (kind === "tower") {
           const img = houses?.get("fort", (owners.get(owner)?.c ?? 0) % 8);
           if (img) g2.drawImage(img, x - U * 0.6, y - U * 0.75, U * 1.2, U * 1.2);
-          else { g2.fillStyle = col; g2.beginPath(); g2.arc(x, y, 22, 0, Math.PI * 2); g2.fill(); }
+          else { g2.fillStyle = col; g2.beginPath(); g2.arc(x, y, foot("tower")[0] / 2, 0, Math.PI * 2); g2.fill(); }
         } else if (houses?.get("barricade", (owners.get(owner)?.c ?? 0) % 8)) { // the battlement wall (owner: "battlement walls are good")
           const img = houses.get("barricade", (owners.get(owner)?.c ?? 0) % 8)!;
           g2.save(); g2.translate(x, y); if (r) g2.rotate(Math.PI / 2);
           g2.drawImage(img, -U * 0.55, -U * 0.62, U * 1.1, U * 1.1);
           g2.restore();
         } else { // a wooden palisade until the art loads: sharpened stakes, banded in the owner's colour
-          const [bw, bh] = r ? [22, 90] : [90, 22];
+          const [bw, bh] = foot("barricade", !!r);
           const n = Math.round(Math.max(bw, bh) / 11);
           g2.fillStyle = "rgba(0,0,0,.3)"; g2.fillRect(x - bw / 2 + 4, y - bh / 2 + 6, bw, bh);
           for (let k = 0; k < n; k++) {
@@ -407,9 +408,9 @@ export default function bling(c: GameCtx): GameClient {
         if (placing && placing !== "rally" && mouse.x >= 0) {
           const p = toWorld(f, mouse.x, mouse.y);
           const [i, j] = g.me.home, [px, py, pw, ph] = plotRect(i, j);
-          const [bw, bh] = placing === "tower" ? [44, 44] : rot ? [22, 90] : [90, 22];
+          const [bw, bh] = foot(placing, rot);
           const inside = p.x - bw / 2 >= px + 26 && p.x + bw / 2 <= px + pw - 26 && p.y - bh / 2 >= py + 26 && p.y + bh / 2 <= py + ph - 26;
-          const free = !g.builds.some((bd: any) => { const [ow, oh] = bd[1] === "tower" ? [44, 44] : bd[5] ? [22, 90] : [90, 22]; return Math.abs(bd[3] - p.x) < (bw + ow) / 2 && Math.abs(bd[4] - p.y) < (bh + oh) / 2; });
+          const free = !g.builds.some((bd: any) => { const [ow, oh] = foot(bd[1], !!bd[5]); return Math.abs(bd[3] - p.x) < (bw + ow) / 2 && Math.abs(bd[4] - p.y) < (bh + oh) / 2; });
           g2.fillStyle = inside && free ? "rgba(81,207,102,.45)" : "rgba(255,107,107,.45)";
           g2.fillRect(p.x - bw / 2, p.y - bh / 2, bw, bh);
         }

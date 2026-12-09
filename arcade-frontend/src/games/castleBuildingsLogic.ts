@@ -113,7 +113,11 @@ export const PIGMENTS = ["#e05252", "#4f8ff0"];
 
 /** The baked image spans ±VIEW kit tiles around the building's foot; a kit tile is drawn this many game units wide. */
 export const VIEW = 2.4;
-export const TILE_UNITS = 52;
+/** 65 = 52 x 1.25: buildings drawn 25% larger (owner 2026-12-09: "the buildings should be about 25% larger"), with a
+ *  75-unit Castle Squabble cell (castle.py CELL). Bling draws its kinds at U x draw, so they grow with it. */
+export const TILE_UNITS = 65;
+/** Castle Squabble's build cell (castle.py CELL), game units. */
+export const CELL_UNITS = 75;
 /** Game units the baked image covers (square), centred on the building's cell. */
 export const imageUnits = () => 2 * VIEW * TILE_UNITS;
 

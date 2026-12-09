@@ -13,6 +13,14 @@ export function onGarage(px: number, py: number, gx: number, gy: number, U = ima
   return Math.abs(px - gx) <= GARAGE_HIT.half * U && py >= gy - GARAGE_HIT.up * U && py <= gy + GARAGE_HIT.down * U;
 }
 
+/** A building's footprint [w, h] as the server checks it (bling.py footprint(): the spec it sends in `static`), for
+ *  the placement ghost and the stand-in drawings; the 2026-12-09 sizes (1.25x) until the spec has arrived. */
+export function buildFoot(spec: { r?: number; w?: number; h?: number } | undefined, kind: string, rot = false): [number, number] {
+  if (kind === "tower") { const d = 2 * (spec?.r ?? 28); return [d, d]; }
+  const w = spec?.w ?? 112, h = spec?.h ?? 28;
+  return rot ? [h, w] : [w, h];
+}
+
 /** The bottom panel's hint with grunts selected (fits the 260 px status box at 11 px; G is in the top line). */
 export const SEL_HINT = "right-click: go · shift: queue · S: stop";
 

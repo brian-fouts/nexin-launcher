@@ -24,7 +24,8 @@ PLOT, GAP = 600, 150
 N = 3
 SIZE = N * PLOT + (N + 1) * GAP  # 2400
 WALL, GATE = 26, 170  # plot wall thickness; the gap in the middle of every side
-GARAGE_HP, GARAGE_R = 3000, 50
+# buildings drawn 1.25x (owner 2026-12-09, art brief castle-buildings.md "Size"): collision grows with the drawing
+GARAGE_HP, GARAGE_R = 3000, 62.5
 R = 11  # a grunt's radius
 GRUNT = dict(hp=120, dmg=12, speed=75, range=26, cd=1.1, armor=0)
 AGGRO = 260  # owner: "the perception radius needs to increase so they will auto-attack stuff in their base"
@@ -45,8 +46,8 @@ TRACKS = {  # slot: (label, base cost, what one level does)
 }
 COUNT0 = 6
 BUILDINGS = {
-    "barricade": dict(cost=35, hp=700, w=90, h=22, label="Barricade", bounty=12),
-    "tower": dict(cost=120, hp=650, r=22, label="Tower", bounty=45, dmg=24, range=240, cd=1.0),
+    "barricade": dict(cost=35, hp=700, w=112, h=28, label="Barricade", bounty=12),
+    "tower": dict(cost=120, hp=650, r=28, label="Tower", bounty=45, dmg=24, range=240, cd=1.0),
 }
 BOUNTY_GRUNT, BOUNTY_GARAGE = 10, 300
 BOSS = dict(hp=4200, dmg=50, range=60, cd=1.4, regen=10, bounty=400, respawn=75)
@@ -761,7 +762,8 @@ class Game(BaseGame):
                 "tracks": {k: {"label": v[0], "base": v[1], "does": v[2],
                                "levels": [track_text(k, lv) for lv in range(MAX_LEVEL + 1)]} for k, v in TRACKS.items()},
                 "max": MAX_LEVEL,
-                "buildings": {k: {"label": v["label"], "cost": v["cost"]} for k, v in BUILDINGS.items()}}
+                "buildings": {k: {"label": v["label"], "cost": v["cost"],  # + the footprint (the client's ghost)
+                                  **{q: v[q] for q in ("w", "h", "r") if q in v}} for k, v in BUILDINGS.items()}}
 
     def _sees(self, pid, x, y, mine=None):
         """Fog of war: is (x, y) within sight of anything `pid` owns? (`mine`: pid's grunts bucketed by SIGHT["grunt"])"""
