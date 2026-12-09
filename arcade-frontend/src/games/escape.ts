@@ -13,6 +13,7 @@ import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLo
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect } from "./escapeCamera";
 import { Hud } from "./hud";
 import { worldBiggerThanScreen } from "./hudLogic";
+import { RESEND_GAP_MS, targetDue } from "./sendRate";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -67,11 +68,11 @@ export default function escape(c: GameCtx): GameClient {
   };
 
   let lastT = "", lastTAt = 0;
-  const sendTarget = () => { // every frame while the mouse is held: only changes, plus a resend 20 times a second
+  const sendTarget = () => { // checked every frame while the mouse is held: changes (<= 25/s), plus a resend 20 times a second
     if (!f) return;
     const p = toWorld(f, mouse.x, mouse.y);
     const k = `${Math.round(p.x)},${Math.round(p.y)}`, now = performance.now();
-    if (k === lastT && now - lastTAt < 50) return;
+    if (!targetDue(k !== lastT, now - lastTAt)) return; // under the server's input cap (sendRate.ts)
     lastT = k; lastTAt = now;
     c.send({ tx: Math.round(p.x), ty: Math.round(p.y) });
   };
@@ -114,7 +115,8 @@ export default function escape(c: GameCtx): GameClient {
     window.addEventListener("pointerup", mu);
     // owner: input checked every frame (at least 20 times a second): key changes go at once (kd/ku), a held mouse
     // follows the pointer every frame, and held input is re-sent 20 times a second
-    timer = window.setInterval(() => { if (keys.size) sendKeys(true); }, 50);
+    // (not while the mouse is held: its target already streams, and both together would pass the 30 msg/s cap)
+    timer = window.setInterval(() => { if (keys.size && !mouseDown) sendKeys(true); }, RESEND_GAP_MS);
     const everyFrame = () => { if (destroyed) return; if (mouseDown) sendTarget(); requestAnimationFrame(everyFrame); };
     requestAnimationFrame(everyFrame);
   }
