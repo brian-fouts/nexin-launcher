@@ -1200,7 +1200,7 @@ def test_castle_buildings_stand_anywhere_not_on_a_grid():
     assert g.build("a", "barracks", x0 + 17.3 + castle.CELL, y0 + 41.7 + 23.9)  # right beside it, offset: fine
     assert not g.build("a", "barracks", x0 + 17.3 + castle.CELL - 1, y0 + 41.7)  # one unit of overlap: no
     g.command("a", {"act": "build", "kind": "range", "x": x0 + 200.5, "y": y0 + 300.25})
-    assert any(abs(b["x"] - (x0 + 200.5)) < 0.1 and abs(b["y"] - (y0 + 300.2)) < 0.1 for b in g.buildings.values())
+    assert any(abs(b["x"] - (x0 + 200.5)) < 0.1 and abs(b["y"] - (y0 + 300.25)) < 0.1 for b in g.buildings.values())
 
 
 # ---------------------------------------------------------------------------------------- no grid
@@ -1307,8 +1307,8 @@ def test_castle_fliers_melee_cant_hit_air_ranged_can():
     g = castle.Game({}, random.Random(1))
     g.add_player("a", "A")
     g.add_player("b", "B")
-    orc = {"id": 1, "kind": "footman", "team": 0, "owner": "a", "x": 600.0, "y": 400.0}
-    dragon = {"id": 2, "kind": "wyrm", "team": 1, "owner": "b", "x": 610.0, "y": 400.0}
+    orc = {"id": 1, "kind": "footman", "team": 0, "owner": "a", "x": castle.W / 2, "y": 400.0}
+    dragon = {"id": 2, "kind": "drake", "team": 1, "owner": "b", "x": castle.W / 2 + 10, "y": 400.0}
     g.units = {1: dict(orc), 2: dict(dragon)}
     g._index()
     tgt = g._find_target(g.units[1])

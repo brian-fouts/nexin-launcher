@@ -29,26 +29,29 @@ def two_players():
 
 
 def test_constants_match_the_brief():
-    assert (C.W, C.H) == (4000, 1600)
-    assert C.CASTLE_X == (480, 3520) and C.CASTLE_X[1] - C.CASTLE_X[0] == 3040
-    assert C.CASTLE_Y == 800 and C.ZONE_Y == C.CASTLE_Y - C.ROWS * C.CELL / 2 == 350
-    assert (C.RECALL_R, C.LANE, C.UNIT_CAP, C.CAM_VIEW_W) == (1000, 90, 200, 1800)
+    # brief "No vertical scroll, Gargoyle replaces the Frost Dragon" Done means 1
+    assert (C.W, C.H) == (4150, 840)
+    assert C.CASTLE_X == (555, 3595) and C.CASTLE_X[1] - C.CASTLE_X[0] == 3040
+    assert C.CASTLE_X[0] == 30 + C.COLS * C.CELL + 75
+    assert C.CASTLE_Y == 420 and C.ZONE_Y == C.CASTLE_Y - C.ROWS * C.CELL / 2 == 45
+    assert (C.RECALL_R, C.LANE, C.UNIT_CAP, C.CAM_VIEW_MAX) == (1000, 90, 200, 2600)
+    assert (C.CELL, C.COLS, C.ROWS) == (75, 6, 10)
     # every "stays" constant unchanged
-    assert (C.CELL, C.COLS, C.ROWS, C.CASTLE_HP, C.CASTLE_R, C.DEFEND_R) == (75, 5, 12, 4000, 60, 520)
+    assert (C.CASTLE_HP, C.CASTLE_R, C.DEFEND_R) == (4000, 60, 520)
     assert C.FOOT == 37.5  # building contact/hit radius (CELL / 2)
     assert (C.STRIKE_REACH, C.STRIKE_R, C.STRIKE_DMG, C.STRIKE_DELAY) == (420, 170, 450, 0.8)
     assert (C.TOWER["range"], C.SHRINE["range"], C.CASTLE_GUN["range"]) == (230, 150, 270)
     assert (C.INCOME_EVERY, C.BASE_INCOME, C.TIME_LIMIT) == (10.0, 20, 25 * 60)
-    assert (C.zone_x0(0), C.zone_x0(1)) == (30, 3595)
+    assert (C.zone_x0(0), C.zone_x0(1)) == (30, 3670)
     v = two_players().view("a")
-    assert v["vw"] == C.CAM_VIEW_W and v["w"] == C.W and v["h"] == C.H
+    assert v["vw"] == C.CAM_VIEW_MAX == 2600 and v["w"] == C.W and v["h"] == C.H == 840
 
 
 def test_geometry_one_screen_shows_one_castle_or_the_middle():
     gap = C.CASTLE_X[1] - C.CASTLE_X[0]
-    assert gap > C.CAM_VIEW_W + 2 * PAD_HALF  # two castles never on one screen
-    assert C.W / 2 - C.CAM_VIEW_W / 2 > C.CASTLE_X[0] + PAD_HALF  # the middle shows no castle
-    assert C.W / 2 + C.CAM_VIEW_W / 2 < C.CASTLE_X[1] - PAD_HALF
+    assert C.CAM_VIEW_MAX + 2 * PAD_HALF < gap  # two castles never on one screen (the widest view is the cap)
+    assert C.W / 2 - C.CAM_VIEW_MAX / 2 > C.CASTLE_X[0] + PAD_HALF  # the middle shows no castle
+    assert C.W / 2 + C.CAM_VIEW_MAX / 2 < C.CASTLE_X[1] - PAD_HALF
 
 
 def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
@@ -57,8 +60,10 @@ def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
         assert 0 <= x0 and x0 + C.COLS * C.CELL <= C.W
         assert 0 <= C.ZONE_Y and C.ZONE_Y + C.ROWS * C.CELL <= C.H
         assert C.ZONE_Y + C.ROWS * C.CELL / 2 == C.CASTLE_Y
-    assert C.ROWS * C.CELL == 900 and C.COLS * C.CELL == 375
-    assert (C.zone_x0(0), C.zone_x0(0) + C.COLS * C.CELL, C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL) == (30, 405, 350, 1250)
+        assert C.ZONE_Y >= 40 and C.H - (C.ZONE_Y + C.ROWS * C.CELL) >= 40  # >= 40 margin top and bottom
+        assert x0 >= 30 and C.W - (x0 + C.COLS * C.CELL) >= 30
+    assert C.ROWS * C.CELL == 750 and C.COLS * C.CELL == 450
+    assert (C.zone_x0(0), C.zone_x0(0) + C.COLS * C.CELL, C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL) == (30, 480, 45, 795)
     assert C.COLS * C.ROWS == 60  # slots per team (owner: "60 buildings sounds good")
     # behind each castle: the area ends before the castle's body (its model half-width ~ CASTLE_R) starts
     assert C.zone_x0(0) + C.COLS * C.CELL < C.CASTLE_X[0] - C.CASTLE_R

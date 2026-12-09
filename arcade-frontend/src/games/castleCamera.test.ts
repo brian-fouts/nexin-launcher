@@ -2,68 +2,120 @@ import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import { TOP_H } from "./hud";
 import { spriteSize } from "./castleLook";
-import { ALERT_QUIET, cameraAt, CastleAlert, edgeArrow, followTarget, onScreen, SIDE, viewRect, viewScale, visible } from "./castleCamera";
+import { ALERT_QUIET, cameraAt, CastleAlert, EDGE, edgeArrow, fitView, followTarget, onScreen, panDir, SIDE, viewRect, visible } from "./castleCamera";
 
-// the server's big map (castle.py): W, H, CASTLE_X, CASTLE_Y, CASTLE_R, CAM_VIEW_W; a castle's paving pad is 170 half-wide
-const W = 4000, H = 1600, CX = [480, 3520], CY = 800, CR = 60, VW = 1800, PAD = 170;
+// the server's map (castle.py, brief "No vertical scroll"): W, H, CASTLE_X, CASTLE_Y, CASTLE_R, CAM_VIEW_MAX (sent as
+// vw); a castle's paving pad is 170 half-wide
+const W = 4150, H = 840, CX = [555, 3595], CY = 420, CR = 60, VW = 2600, PAD = 170;
 const game = (tm?: number) => ({ w: W, h: H, cx: CX, cyy: CY, me: tm == null ? undefined : { tm } });
+/** The brief's windows: the canvas is the window less the top bar and the command bar (12 tiles at that width). */
+const WINDOWS = [[1280, 720], [1366, 768], [1512, 860], [1920, 1080], [1024, 768], [1600, 1200], [2560, 1080], [1280, 600]];
+const canvasH = (ww: number, wh: number) => wh - TOP_H - barLayout(12, ww).height;
 
 function camera(cw: number, ch: number, tm: number | null, x: number, y: number) {
-  const v = viewRect(cw, ch, tm);
-  const s = viewScale(v, VW);
+  const { v, s } = fitView(viewRect(cw, ch, tm), H, VW);
   const at = cameraAt(x, y, v, s, W, H);
   return { v, s, ...at, box: visible(at.f, v) };
 }
 
-describe("castle camera (big map)", () => {
-  it("shows exactly vw world units across at 1280x720 and 1920x1080", () => {
-    for (const [cw, ch] of [[1280, 720], [1920, 1080]]) {
+describe("castle camera: the full map height, always (owner 2026-12-09: no vertical scroll)", () => {
+  it("the brief's view sizes and scales", () => {
+    const exp: Record<string, [number, number]> = { // view h px, visible width (world units)
+      "1280x720": [416, 2585], "1366x768": [554, 2071], "1512x860": [646, 1966], "1920x1080": [866, 1862],
+      "1024x768": [464, 1853], "1600x1200": [986, 1363], "2560x1080": [866, 2483], "1280x600": [296, 2600],
+    };
+    for (const [ww, wh] of WINDOWS) {
+      const { v, box } = camera(ww, canvasH(ww, wh), 0, 0, 0);
+      const [vh, vis] = exp[`${ww}x${wh}`];
+      expect(v.h, `${ww}x${wh}`).toBe(vh);
+      expect(Math.abs(box.x1 - box.x0 - vis), `${ww}x${wh}`).toBeLessThan(1);
+    }
+  });
+
+  it("(a) visible y0 = 0 and y1 = H at every window and every camera y", () => {
+    for (const [ww, wh] of WINDOWS) {
       for (const tm of [0, 1, null]) {
-        const { box, s, v } = camera(cw, ch, tm, 2000, 800);
-        expect(box.x1 - box.x0).toBeCloseTo(VW, 6);
-        expect(v.w).toBe(cw); // no side column (SIDE = 0): the map fills the width
-        expect(SIDE).toBe(0);
-        expect(s).toBeCloseTo(v.w / VW, 9);
+        for (const y of [-1e6, 0, H / 2, 1e6]) {
+          const { box, cy } = camera(ww, canvasH(ww, wh), tm, 2000, y);
+          expect(box.y0, `${ww}x${wh} y=${y}`).toBeCloseTo(0, 6);
+          expect(box.y1, `${ww}x${wh} y=${y}`).toBeCloseTo(H, 6);
+          expect(cy).toBe(H / 2);
+        }
       }
     }
-    expect(camera(1280, 720, 0, 0, 0).s).toBeCloseTo(1280 / 1800, 6); // full width now (was 0.567 with the 260 px column)
+  });
+
+  it("(b) visible width = min(view.w * H / view.h, vw); 1280x600 is pillarboxed, centred", () => {
+    for (const [ww, wh] of WINDOWS) {
+      const ch = canvasH(ww, wh);
+      const base = viewRect(ww, ch, 0);
+      const { box, v, s } = camera(ww, ch, 0, 2000, CY);
+      expect(s).toBeCloseTo(base.h / H, 9);
+      expect(box.x1 - box.x0, `${ww}x${wh}`).toBeCloseTo(Math.min(base.w * H / base.h, VW), 6);
+      expect(SIDE).toBe(0);
+      if (base.w * H / base.h <= VW) expect(v).toEqual(base); // the full width: no bars
+    }
+    const ch = canvasH(1280, 600);
+    const { v, s } = camera(1280, ch, 0, 2000, CY);
+    expect(v.w).toBeCloseTo(VW * s, 6); // 2600 * s px wide ...
+    expect(v.w).toBeLessThan(1280);
+    expect(v.left).toBeCloseTo((1280 - v.w) / 2, 6); // ... centred: equal dark bars left and right
+    expect(v.left + v.w / 2).toBeCloseTo(640, 6);
   });
 
   it("keeps the view inside the map", () => {
-    for (const [x, y] of [[-5000, -5000], [9000, 9000], [0, 800], [4000, 0], [2000, 800]]) {
-      const { box } = camera(1280, 720, 0, x, y);
-      expect(box.x0).toBeGreaterThanOrEqual(-1e-6);
-      expect(box.x1).toBeLessThanOrEqual(W + 1e-6);
-      expect(box.y0).toBeGreaterThanOrEqual(-1e-6);
-      expect(box.y1).toBeLessThanOrEqual(H + 1e-6);
+    for (const [ww, wh] of WINDOWS) {
+      for (const [x, y] of [[-5000, -5000], [9000, 9000], [0, 800], [W, 0], [W / 2, CY]]) {
+        const { box } = camera(ww, canvasH(ww, wh), 0, x, y);
+        expect(box.x0).toBeGreaterThanOrEqual(-1e-6);
+        expect(box.x1).toBeLessThanOrEqual(W + 1e-6);
+      }
     }
   });
 
   it("Follow centres on your own castle, clamped", () => {
     const [wx, wy] = followTarget(game(0));
     expect([wx, wy]).toEqual([CX[0], CY]);
-    const west = camera(1280, 720, 0, wx, wy).box;
-    expect(west.x0).toBeCloseTo(0, 6); // West shows x 0..1800
-    expect(west.x1).toBeCloseTo(VW, 6);
-    expect((west.y0 + west.y1) / 2).toBeCloseTo(CY, 6);
-    const east = camera(1280, 720, 1, ...followTarget(game(1))).box;
+    const west = camera(1280, canvasH(1280, 720), 0, wx, wy).box;
+    expect(west.x0).toBeCloseTo(0, 6);
+    const east = camera(1280, canvasH(1280, 720), 1, ...followTarget(game(1))).box;
     expect(east.x1).toBeCloseTo(W, 6);
     expect(followTarget(game())).toEqual([W / 2, H / 2]); // a spectator watches the middle
   });
 
-  it("never shows both castles' pads at 1280x720", () => {
-    for (let x = 0; x <= W; x += 25) {
-      const { box } = camera(1280, 720, 0, x, CY);
-      const sees = (cx: number) => box.x1 >= cx - PAD && box.x0 <= cx + PAD;
-      expect(sees(CX[0]) && sees(CX[1])).toBe(false);
+  it("(c) no camera x shows any part of both pads; (d) centred on W/2 shows no pad", () => {
+    for (const [ww, wh] of WINDOWS) {
+      const ch = canvasH(ww, wh);
+      for (let x = 0; x <= W; x += 25) {
+        const { box } = camera(ww, ch, 0, x, CY);
+        const sees = (cx: number) => box.x1 >= cx - PAD && box.x0 <= cx + PAD;
+        expect(sees(CX[0]) && sees(CX[1]), `${ww}x${wh} x=${x}`).toBe(false);
+      }
+      const mid = camera(ww, ch, null, W / 2, CY).box;
+      expect(mid.x0, `${ww}x${wh}`).toBeGreaterThan(CX[0] + PAD);
+      expect(mid.x1, `${ww}x${wh}`).toBeLessThan(CX[1] - PAD);
     }
-    const mid = camera(1280, 720, null, W / 2, CY).box; // the middle shows no castle
-    expect(mid.x0).toBeGreaterThan(CX[0] + PAD);
-    expect(mid.x1).toBeLessThan(CX[1] - PAD);
+  });
+
+  it("(f) ArrowUp/ArrowDown and the top/bottom edge don't pan; left/right do", () => {
+    const ch = canvasH(1512, 860);
+    const v = fitView(viewRect(1512, ch, 0), H, VW).v;
+    const mid = { x: v.left + v.w / 2, y: v.top + v.h / 2 };
+    expect(panDir(new Set(["ArrowUp"]), mid, v, false)).toBe(0);
+    expect(panDir(new Set(["ArrowDown"]), mid, v, false)).toBe(0);
+    expect(panDir(new Set(), { x: mid.x, y: v.top + EDGE / 2 }, v, false)).toBe(0); // top edge
+    expect(panDir(new Set(), { x: mid.x, y: v.top + v.h - EDGE / 2 }, v, false)).toBe(0); // bottom edge
+    expect(panDir(new Set(["ArrowLeft"]), mid, v, false)).toBe(-1);
+    expect(panDir(new Set(["ArrowRight"]), mid, v, false)).toBe(1);
+    expect(panDir(new Set(), { x: v.left + v.w - EDGE / 2, y: mid.y }, v, false)).toBe(1);
+    expect(panDir(new Set(), { x: v.left + EDGE / 2, y: mid.y }, v, true)).toBe(0); // dragging: no edge pan
+    // whatever y the camera is asked for (Up/Down, a vertical drag), it stays at H/2
+    const s = v.h / H;
+    for (const y of [-500, 0, 100, H, 5000]) expect(cameraAt(2000, y, v, s, W, H).cy).toBe(H / 2);
   });
 
   it("the off-screen castle-hit arrow appears and clears", () => {
-    const { f, v } = camera(1280, 720, 0, 2000, CY); // looking at the middle: home is off-screen
+    const { f, v } = camera(1280, canvasH(1280, 720), 0, W / 2, CY); // looking at the middle: home is off-screen
     expect(onScreen(f, v, CX[0], CY, CR)).toBe(false);
     const ar = edgeArrow(f, v, CX[0], CY);
     expect(ar.x).toBeGreaterThanOrEqual(v.left);
@@ -90,23 +142,23 @@ describe("castle camera (big map)", () => {
 });
 
 describe("castle fully visible scrolled to the map's edge (owner 2026-12-09)", () => {
-  // "extend the buildable area behind the castles a bit. when scrolled all the way to the left, the castle should
-  // still be fully visible": the whole drawn castle sprite (towers, banners and smoke room: spriteSize, not the hit
-  // radius) inside the play view, which sits below the top resource bar and above the bottom panel (hud.ts lays the
-  // canvas out between them; the panel's height is commandBarLogic's for the 12 tiles at this width)
-  it("at 1280x720, 1366x768 and 1920x1080, West scrolled fully left and East fully right", () => {
+  // "when scrolled all the way to the left, the castle should still be fully visible": the whole drawn castle sprite
+  // (towers, banners and smoke room: spriteSize, not the hit radius) inside the play view, which sits below the top
+  // resource bar and above the bottom panel (hud.ts lays the canvas out between them; the panel's height is
+  // commandBarLogic's for the 12 tiles at this width)
+  it("(e) at every window, West scrolled fully left and East fully right, clear of the scoreboard", () => {
     const half = spriteSize(CR) / 2;
-    for (const [ww, wh] of [[1280, 720], [1366, 768], [1920, 1080]]) {
-      const ch = wh - TOP_H - barLayout(12, ww).height;
+    for (const [ww, wh] of WINDOWS) {
+      const ch = canvasH(ww, wh);
       for (const tm of [0, 1]) {
         const { box, v, f } = camera(ww, ch, tm, tm === 0 ? -1e6 : 1e6, CY);
-        expect(box.x0, `${ww} ${tm}`).toBeCloseTo(tm === 0 ? 0 : W - VW, 6); // clamped at the map's edge
+        const vis = box.x1 - box.x0;
+        expect(box.x0, `${ww} ${tm}`).toBeCloseTo(tm === 0 ? 0 : W - vis, 6); // clamped at the map's edge
         expect(CX[tm] - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.x0);
         expect(CX[tm] + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.x1);
         expect(CY - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.y0);
         expect(CY + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.y1);
         expect(v.top).toBeGreaterThan(0); // the castle HP strip in the canvas sits above the view, too
-        expect(SIDE).toBe(0); // the map fills the width
         // clear of the scoreboard (hud.css .hud-sb: top right, 6 px under the resource bar, at most 220 px + padding
         // wide; 10 rows of 17 px + the 16 px header + padding): canvas px
         const [sbW, sbH] = [8 + 220 + 16, 6 + 16 + 10 * 17 + 10];

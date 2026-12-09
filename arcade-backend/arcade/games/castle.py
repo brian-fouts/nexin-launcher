@@ -10,20 +10,23 @@ TICK = 20
 # the big map (owner 2026-12-08: "about 4 times as big, so that the screen can only really show 1 castle or the middle
 # of the map"): 2x per axis; per-unit numbers, the economy and every "near my castle" radius stay (brief: castle-squabble.md
 # "Big map")
-W, H = 4000, 1600
+# owner 2026-12-09: "the map should not be vertically scrollable" (brief "No vertical scroll"): every screen shows the
+# full height H, so H = 840 keeps the widest common view (aspect 3.08) under one castle; the castle gap stays 3040
+W, H = 4150, 840
 # buildings drawn 1.25x (owner 2026-12-09: "the buildings should be about 25% larger"; art brief castle-buildings.md
-# "Size"): the footprint grows with them, 60 -> 75. Owner 2026-12-09: "60 buildings sounds good. extend the buildable
-# area behind the castles a bit. when scrolled all the way to the left, the castle should still be fully visible":
-# 5 x 12 cells = 375 x 900 behind each castle (West x 30-405, y 350-1250), the castles moved inward 100 to make room
+# "Size"): the footprint grows with them, 60 -> 75. Owner 2026-12-09: "60 buildings sounds good": 6 x 10 cells =
+# 450 x 750 behind each castle (West x 30-480, y 45-795), each castle one cell in front of its area
 CELL = 75
-COLS, ROWS = 5, 12  # one build area per team, shared by its players: 60 slots
-CASTLE_X = (480, W - 480)
+COLS, ROWS = 6, 10  # one build area per team, shared by its players: 60 slots
+CASTLE_X = (30 + COLS * CELL + CELL, W - 30 - COLS * CELL - CELL)  # (555, 3595)
 CASTLE_Y = H / 2
 ZONE_Y = CASTLE_Y - ROWS * CELL / 2  # top of the build area: centred on its castle
 RECALL_R = 1000  # units closer than this to home turn back to defend it (absolute: doesn't scale with the map)
 LANE = 90  # a unit marches up to this far off the castle line (2 * LANE < the 200 minimum aggro: streams always meet)
 UNIT_CAP = 200  # per team: a spawner skips its spawn while its team has this many units (bounds the tick cost)
-CAM_VIEW_W = 1800  # world units across every player's screen (sent as `vw`: the client camera's single source)
+# the most world units a screen shows across (sent as `vw`): the client scales the full height H to the view, and a
+# very wide view is pillarboxed at this width, so no screen ever holds both castles (3040 - 2 x 170 pad > 2600)
+CAM_VIEW_MAX = 2600
 GRID = 40  # spatial grid cell for unit lookups (rebuilt once a tick: lookups don't grow with the map or the army)
 CASTLE_HP = 4000
 CASTLE_R = 60
@@ -561,7 +564,7 @@ class Game(BaseGame):
     def view(self, pid):
         me = self.players.get(pid)
         out = {
-            "w": W, "h": H, "vw": CAM_VIEW_W, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
+            "w": W, "h": H, "vw": CAM_VIEW_MAX, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
             "cx": CASTLE_X, "cyy": CASTLE_Y, "cr": CASTLE_R, "castle": [round(c) for c in self.castle],
             "cmax": CASTLE_HP, "t": round(self.t), "tl": TIME_LIMIT, "income_in": round(self.income_t, 1),
             "b": [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],

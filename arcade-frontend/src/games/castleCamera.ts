@@ -1,6 +1,7 @@
-// Castle Squabble's scrolling camera (big map, docs/arcade/castle-squabble.md "Big map (owner, 2026-12-08)"): every
-// screen shows exactly `vw` world units across (the server sends it), so a screen holds one castle or the middle.
-// Follow centres on your castle; Manual pans by arrows, screen edge or drag. Pure (tested); castle.ts draws with it.
+// Castle Squabble's scrolling camera (docs/arcade/castle-squabble.md "No vertical scroll"): every screen shows the
+// map's full height, and at most `vw` world units across (the server sends it), so a screen holds one castle or the
+// middle. It scrolls sideways only: Follow centres on your castle; Manual pans by arrows, screen edge or drag.
+// Pure (tested); castle.ts draws with it.
 import type { Fit } from "../util";
 import { clampCenter } from "./escapeCamera";
 
@@ -24,13 +25,36 @@ export function viewRect(cw: number, ch: number, team: number | null): View {
   return { left: team === 0 ? side : 0, top: TOP, w: Math.max(1, cw - side), h: Math.max(1, ch - TOP - BOTTOM) };
 }
 
-/** px per world unit: exactly `vw` units across the view, at every canvas size (never more: no zoom-out). */
-export const viewScale = (v: View, vw: number) => v.w / vw;
+/** px per world unit: the view always shows the map's full height H (owner 2026-12-09: "the map should not be
+ *  vertically scrollable"), so y never scrolls; the width shown follows from the view's aspect. */
+export const viewScale = (v: View, H: number) => v.h / H;
 
-/** The transform drawing world point (cx, cy) at the view's centre, after clamping the view inside the W x H map. */
-export function cameraAt(cx: number, cy: number, v: View, s: number, W: number, H: number): { cx: number; cy: number; f: Fit } {
-  const [x, y] = clampCenter(cx, cy, v.w, v.h, W, H, s);
+/** The view and its scale for a map H tall: the full height, at most `vwMax` world units across (the server's `vw`).
+ *  Wider than that (very wide or short windows), the view narrows to `vwMax * s` px, centred: dark bars either side. */
+export function fitView(base: View, H: number, vwMax: number): { v: View; s: number } {
+  const s = viewScale(base, H);
+  const w = Math.min(base.w, vwMax * s);
+  return { v: { ...base, left: base.left + (base.w - w) / 2, w }, s };
+}
+
+/** The transform drawing world point (cx, H/2) at the view's centre, after clamping the view inside the W x H map.
+ *  The camera's y is pinned at H/2: the whole height is always on screen. */
+export function cameraAt(cx: number, _cy: number, v: View, s: number, W: number, H: number): { cx: number; cy: number; f: Fit } {
+  const [x] = clampCenter(cx, H / 2, v.w, v.h, W, H, s);
+  const y = H / 2;
   return { cx: x, cy: y, f: { s, ox: v.left + v.w / 2 - x * s, oy: v.top + v.h / 2 - y * s } };
+}
+
+/** Manual's horizontal pan direction (-1, 0 or 1) from the arrow keys and the pointer at the view's left/right edge.
+ *  Up/Down and the top/bottom edge do nothing: there is no vertical scroll. */
+export function panDir(keys: Set<string>, mouse: { x: number; y: number }, v: View, dragging: boolean): number {
+  let mx = 0;
+  if (keys.has("ArrowLeft")) mx -= 1;
+  if (keys.has("ArrowRight")) mx += 1;
+  if (!dragging && mouse.x >= v.left && mouse.x <= v.left + v.w && mouse.y >= v.top && mouse.y <= v.top + v.h) {
+    if (mouse.x < v.left + EDGE) mx -= 1; else if (mouse.x > v.left + v.w - EDGE) mx += 1;
+  }
+  return Math.max(-1, Math.min(1, mx));
 }
 
 /** The world rectangle the view shows. */

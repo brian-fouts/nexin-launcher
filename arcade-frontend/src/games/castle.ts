@@ -2,7 +2,7 @@ import { Hud } from "./hud";
 import { play } from "../audio";
 import { placeAt } from "./castlePlace";
 import { blendRows, color, fmtTime, Snapshots, toWorld, type Fit } from "../util";
-import { cameraAt, CastleAlert, EDGE, edgeArrow, followTarget, onScreen, viewRect, viewScale, visible, type View } from "./castleCamera";
+import { cameraAt, CastleAlert, edgeArrow, fitView, followTarget, onScreen, panDir, viewRect, visible, type View } from "./castleCamera";
 import { follow, PAN_SPEED } from "./escapeCamera";
 import { worldBiggerThanScreen } from "./hudLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
@@ -149,7 +149,7 @@ export default function castle(c: GameCtx): GameClient {
     if (drag && f) { // drag pans (left button with nothing picked, or the middle button)
       const dx = mouse.x - drag.x, dy = mouse.y - drag.y;
       if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; manual(); }
-      if (drag.moved) { cam.x = drag.cx - dx / f.s; cam.y = drag.cy - dy / f.s; }
+      if (drag.moved) cam.x = drag.cx - dx / f.s; // sideways only: the whole height is always on screen
     }
   };
   const mu = () => { drag = null; };
@@ -167,6 +167,7 @@ export default function castle(c: GameCtx): GameClient {
     const g = snaps.latest();
     if (!g?.me || !f) return;
     if (e.button === 2) { sel = null; striking = false; refresh(); return; }
+    if (view && (mouse.x < view.left || mouse.x > view.left + view.w)) return; // a click on the dark side bars
     const p = toWorld(f, mouse.x, mouse.y);
     if (striking) {
       c.send({ act: "strike", x: Math.round(p.x), y: Math.round(p.y) });
@@ -225,26 +226,17 @@ export default function castle(c: GameCtx): GameClient {
       const [a, b, t] = pair;
       const g = b;
       const TEAM = teamOf(g);
-      // the camera: exactly vw world units across the view (an old server without vw: the whole map)
-      const v = view = viewRect(w, h, g.me ? g.me.tm : null);
-      const s = viewScale(v, g.vw ?? g.w);
+      // the camera: the map's full height, at most vw world units across (wider: dark bars either side); it scrolls
+      // sideways only (owner 2026-12-09: "the map should not be vertically scrollable")
+      const fit = fitView(viewRect(w, h, g.me ? g.me.tm : null), g.h, g.vw ?? Infinity);
+      const v = view = fit.v;
+      const s = fit.s;
       const camDt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
       hud.cameraAvailable(worldBiggerThanScreen(g.w, g.h, s, v.w, v.h));
-      const [hx, hy] = followTarget(g);
-      if (!cam.set) { cam.x = hx; cam.y = hy; cam.set = true; }
-      if (hud.cameraMode === "follow") { cam.x = follow(cam.x, hx, camDt); cam.y = follow(cam.y, hy, camDt); }
-      else {
-        let mx = 0, my = 0;
-        if (keys.has("ArrowLeft")) mx -= 1;
-        if (keys.has("ArrowRight")) mx += 1;
-        if (keys.has("ArrowUp")) my -= 1;
-        if (keys.has("ArrowDown")) my += 1;
-        if (!drag && mouse.x >= v.left && mouse.x <= v.left + v.w && mouse.y >= v.top && mouse.y <= v.top + v.h) { // edge pan (Manual only)
-          if (mouse.x < v.left + EDGE) mx -= 1; else if (mouse.x > v.left + v.w - EDGE) mx += 1;
-          if (mouse.y < v.top + EDGE) my -= 1; else if (mouse.y > v.top + v.h - EDGE) my += 1;
-        }
-        cam.x += mx * PAN_SPEED * camDt; cam.y += my * PAN_SPEED * camDt;
-      }
+      const [hx] = followTarget(g);
+      if (!cam.set) { cam.x = hx; cam.set = true; }
+      if (hud.cameraMode === "follow") cam.x = follow(cam.x, hx, camDt);
+      else cam.x += panDir(keys, mouse, v, !!drag) * PAN_SPEED * camDt; // edge pan and arrows (Manual only)
       const at = cameraAt(cam.x, cam.y, v, s, g.w, g.h);
       cam.x = at.cx; cam.y = at.cy;
       f = at.f;
