@@ -15,17 +15,27 @@ export function loadRock(): Promise<THREE.Texture> {
 }
 
 /** Ownership on a building (owner: "unless you are using a shader to change the pigment slightly"): every stone
- *  program shares this one uniform, the owner's colour in linear space; set it before rendering a team's building.
- *  White = no shift. */
+ *  program shares this one uniform, the per-channel multiplier for the owner (pigmentMul); set it before rendering a
+ *  team's building. White = no shift. */
 export const PIGMENT = { value: new THREE.Color(1, 1, 1) };
-/** Strength of the pigment shift (brief: 0.08, max 0.10; 0.05 here: at 0.08 West read brown in the bake review). */
+/** Strength of the pigment shift before the cap (brief: 0.08, max 0.10). */
 export const PIGMENT_K = 0.05;
-/** Sets the shared pigment to a team/player colour (CSS hex), or back to none. */
-export function setPigment(css: string | null) { PIGMENT.value.set(css ?? "#ffffff"); }
-/** The multiplier the shader applies for colour c (linear rgb): mix(1, c / luminance(c), K). For tests and docs. */
-export function pigmentMul(c: [number, number, number], k = PIGMENT_K): [number, number, number] {
+/** Hard cap on any channel's shift (art-director review of dd4e292: at K 0.05 uncapped West read mauve-brown, Bling
+ *  players pink/olive). "Same grey, slightly warmer/cooler": no channel moves more than 2.5%. */
+export const PIGMENT_CAP = 0.025;
+/** The multiplier for colour c (linear rgb): mix(1, c / luminance(c), K), its deviation scaled down so no channel
+ *  moves more than PIGMENT_CAP. Scaling keeps the luminance exactly the same. */
+export function pigmentMul(c: [number, number, number], k = PIGMENT_K, cap = PIGMENT_CAP): [number, number, number] {
   const l = Math.max(1e-4, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114);
-  return c.map((x) => 1 + (x / l - 1) * k) as [number, number, number];
+  const d = c.map((x) => (x / l - 1) * k);
+  const f = Math.min(1, cap / Math.max(1e-9, ...d.map(Math.abs)));
+  return d.map((x) => 1 + x * f) as [number, number, number];
+}
+/** Sets the shared pigment to a team/player colour (CSS hex), or back to none. */
+export function setPigment(css: string | null) {
+  if (!css) { PIGMENT.value.setRGB(1, 1, 1); return; }
+  const c = new THREE.Color(css); // linear
+  PIGMENT.value.setRGB(...pigmentMul([c.r, c.g, c.b]));
 }
 
 /** A copy of `m` with stone grain (or just matte, without the texture). */
@@ -47,7 +57,7 @@ export function stone(m: THREE.Material, rock: THREE.Texture | null, scale = 1.3
         float g0 = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         vec3 toned = mix(vec3(g0), diffuseColor.rgb, 0.12) * 0.8; // grey stone: an eighth of the kit's hue (at most a quarter) (owner: "all of the buildings are brown")
         diffuseColor.rgb = toned * (0.35 + lum * 1.45);
-        diffuseColor.rgb *= mix(vec3(1.0), uPigment / max(dot(uPigment, vec3(0.299, 0.587, 0.114)), 1e-4), ${PIGMENT_K.toFixed(2)});`);
+        diffuseColor.rgb *= uPigment; // the owner's slight, capped shift (pigmentMul)`);
   };
   c.customProgramCacheKey = () => "stone";
   return c;

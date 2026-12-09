@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CASTLE_PIECES } from "../td/render/art";
 import { PIGMENTS, RECIPES, alphaFaults, imageUnits } from "./castleBuildingsLogic";
-import { PIGMENT_K, pigmentMul } from "./stoneShader";
+import { PIGMENT_CAP, PIGMENT_K, pigmentMul } from "./stoneShader";
+import { COLORS } from "../util";
 import bakeSrc from "./castleBuildings.ts?raw";
 import castleSrc from "./castle.ts?raw";
 import blingSrc from "./bling.ts?raw";
@@ -61,7 +62,7 @@ describe("Castle Squabble's buildings (owner: real towers)", () => {
 
 describe("ownership = a slight stone pigment shift", () => {
   const lin = (hex: string) => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
-  it("K is slight (0.05; brief max 0.10) and the shader uses one shared uniform, stone stays grey (at most a quarter of the kit hue)", () => {
+  it("K is slight (0.05, capped; brief max 0.10) and the shader uses one shared uniform, stone stays grey (at most a quarter of the kit hue)", () => {
     expect(PIGMENT_K).toBeGreaterThan(0); expect(PIGMENT_K).toBeLessThanOrEqual(0.08);
     expect(shaderSrc).toMatch(/uPigment = PIGMENT;/);
     expect(Number(/mix\(vec3\(g0\), diffuseColor\.rgb, ([0-9.]+)\)/.exec(shaderSrc)![1])).toBeLessThanOrEqual(0.25);
@@ -73,6 +74,14 @@ describe("ownership = a slight stone pigment shift", () => {
     for (const m of [w, e]) {
       expect(Math.abs(m[0] * 0.299 + m[1] * 0.587 + m[2] * 0.114 - 1)).toBeLessThan(0.03);
       for (const x of m) expect(Math.abs(x - 1)).toBeLessThan(0.25);
+    }
+  });
+  it("the shift is capped: no channel of any team's or Bling player's stone moves more than 2.5% (no mauve, pink, olive)", () => {
+    expect(PIGMENT_CAP).toBeLessThanOrEqual(0.03);
+    for (const hex of [...PIGMENTS, ...COLORS.slice(0, 8)]) {
+      const m = pigmentMul(lin(hex));
+      for (const x of m) expect(Math.abs(x - 1), hex).toBeLessThanOrEqual(PIGMENT_CAP + 1e-9);
+      expect(Math.abs(m[0] * 0.299 + m[1] * 0.587 + m[2] * 0.114 - 1), hex).toBeLessThan(1e-9); // same brightness
     }
   });
 });
