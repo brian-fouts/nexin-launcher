@@ -32,6 +32,7 @@ export class Hud {
   private selKey = "";
   private bottom = -1;
   private tipTimer = 0;
+  private lift = -1;
   cameraMode: CameraMode;
 
   constructor(private readonly c: GameCtx, private readonly opts: HudOptions) {
@@ -85,6 +86,7 @@ export class Hud {
     const h = this.bar.fit();
     if (h === this.bottom) return;
     this.bottom = h;
+    this.c.hud.style.setProperty("--hud-panel-h", `${h}px`); // the afford tip sits just above the panel, whatever its rows
     this.c.canvas.style.top = `${TOP_H}px`;
     this.c.canvas.style.height = `calc(100% - ${TOP_H + h}px)`;
   }
@@ -137,6 +139,16 @@ export class Hud {
     this.camBtn.classList.toggle("on", this.cameraMode === "follow");
   }
 
+  /** Is the one-time tip on screen? */
+  get tipShowing() { return this.tipEl.classList.contains("show"); }
+
+  /** Lifts the tip `px` higher (above a popover that is open over the bottom panel); written only on change. */
+  tipLift(px: number) {
+    if (px === this.lift) return;
+    this.lift = px;
+    this.c.hud.style.setProperty("--hud-tip-lift", `${px}px`);
+  }
+
   /** The one-time "you can afford something" tip (players only). */
   afford(coins: number, items: Buyable[]) {
     if (this.c.role !== "player" || this.tip.shown) return;
@@ -152,6 +164,7 @@ export class Hud {
     window.removeEventListener("keydown", this.kd);
     clearTimeout(this.tipTimer);
     this.top.remove(); this.tipEl.remove();
+    this.c.hud.style.removeProperty("--hud-panel-h"); this.c.hud.style.removeProperty("--hud-tip-lift");
     this.bar.destroy();
     this.c.canvas.style.top = "";
     this.c.canvas.style.height = "";

@@ -95,6 +95,8 @@ export class Shop {
   }
 
   get isOpen() { return !this.el.hidden; }
+  /** The popover's height in px (0 when closed). */
+  get height() { return this.isOpen ? this.el.offsetHeight : 0; }
   open() { this.el.hidden = false; }
   close() { this.el.hidden = true; this.hover = null; }
   toggle() { if (this.isOpen) this.close(); else this.open(); }

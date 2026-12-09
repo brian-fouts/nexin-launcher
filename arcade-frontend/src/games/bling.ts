@@ -5,6 +5,8 @@ import { Hud } from "./hud";
 import { Shop } from "./shop";
 import { SHOPS, type ShopItem } from "./shopLogic";
 import { follow } from "./escapeCamera";
+import { followPoint, onGarage, selectedPaths } from "./blingInput";
+import { drawQueue } from "./queuePath";
 import { play } from "../audio";
 import { color, COLORS, Snapshots, toWorld, type Fit } from "../util";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
@@ -23,7 +25,6 @@ const SHOP_KEY = SHOP.key;
 const BUILD_KEYS: Record<string, string> = { t: "tower", b: "barricade" };
 const RALLY_KEY = "y"; // owner: "spawned units automatically rally to a point": Y (or the button), then click
 const PAN = 1100;
-const GARAGE_HIT = 62; // a click this close to your Garage (world units; its radius is 50) opens the shop
 
 export default function bling(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(130);
@@ -38,11 +39,13 @@ export default function bling(c: GameCtx): GameClient {
   let placing: string | null = null, rot = false;
   const mouse = { x: -1, y: -1 };
   // owner: "i need to be able to select some units and move them without moving others": drag a box (or click a grunt)
-  // to select, right-click sends just those; F selects all, G puts them back on the rally point, Esc deselects
+  // to select, right-click sends just those; F selects all, G puts them back on the rally point, Esc deselects.
+  // Plan 2026-12-08 step 3: shift+right-click queues a waypoint, a plain right-click replaces the queue
   const selected = new Set<number>();
   let drag: { x: number; y: number } | null = null;
   let card: { x: number; y: number; per: number; ids: number[] } | null = null; // the selection card on screen
   let lastT = 0;
+  const followAt = { x: 0, y: 0, n: 0 };
   let grunts: BlingGrunts | null = null;
   import("./blingGrunts").then(({ BlingGrunts }) => { if (!destroyed) grunts = new BlingGrunts(); }).catch(() => { /* markers stay */ });
   let bouncer: ModelLayer | null = null;
@@ -84,7 +87,7 @@ export default function bling(c: GameCtx): GameClient {
     hud.select(sel.length ? { title: `${sel.length} grunt${sel.length > 1 ? "s" : ""} selected`, rows: [
       ["Health", `${Math.round(100 * sel.reduce((t: number, u: any) => t + u[4], 0) / sel.length)}%`],
       ["Fighting", String(sel.filter((u: any) => u[5]).length)], ["Own orders", String(sel.filter((u: any) => u[6]).length)]],
-      hint: "right-click: move · S: stop · G: back to rally" }
+      hint: "right-click: move · shift: queue · S: stop · G: rally" }
       : { title: "Your Garage", rows: [["Grunts", `${g.me.have}/${g.me.count}`], ["Income", `+${g.me.income}/s`]], hint: "drag or click to select grunts (F: all)" });
     hud.afford(g.me.gold, [...TRACKS.map((k) => ({ label: stat.tracks[k].label, cost: g.me.costs[k], how: `press ${SHOP_KEY.toUpperCase()} (or click your Garage) and right-click it` })),
       ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ label: stat.buildings[kind].label, cost: stat.buildings[kind].cost, how: `press ${key.toUpperCase()}, then click inside your base` }))]);
@@ -143,7 +146,7 @@ export default function bling(c: GameCtx): GameClient {
     if (placing === "rally") { c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) }); placing = null; fx.push({ kind: "ring", x: p.x, y: p.y, r: 34, t0: performance.now(), life: 600, color: "#ffd166" }); return; }
     const mine = g.bases.find((b: any) => b.id === g.me?.id);
     const onGrunt = (g.units ?? []).some((u: any) => u[1] === g.me?.id && Math.hypot(u[2] - p.x, u[3] - p.y) < 22);
-    if (!placing && !onGrunt && mine && !mine.out && Math.hypot(p.x - mine.x, p.y - mine.y) < GARAGE_HIT) { toggleShop(); return; } // your Garage is the shop
+    if (!placing && !onGrunt && mine && !mine.out && onGarage(p.x, p.y, mine.x, mine.y)) { toggleShop(); return; } // your Garage is the shop
     if (placing) { c.send({ act: "build", kind: placing, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, rot }); if (!e.shiftKey) placing = null; return; }
     drag = { x: mouse.x, y: mouse.y }; // the selection is decided on release (a click or a box)
   };
@@ -172,10 +175,9 @@ export default function bling(c: GameCtx): GameClient {
     const p = toWorld(f, mouse.x, mouse.y);
     const g = snaps.latest();
     const ids = [...selected].filter((id) => g?.units.some((u: any) => u[0] === id));
-    if (ids.length) c.send({ act: "order", ids, x: Math.round(p.x), y: Math.round(p.y) });
+    if (ids.length) c.send({ act: "order", ids, x: Math.round(p.x), y: Math.round(p.y), queue: e.shiftKey }); // shift queues
     else c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) });
     fx.push({ kind: "ring", x: p.x, y: p.y, r: 30, t0: performance.now(), life: 500, color: ids.length ? "#69db7c" : "#fff" });
-    void e;
   };
   const wheel = (e: WheelEvent) => { cam.zoom = Math.min(1.8, Math.max(0.45, cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1))); e.preventDefault(); };
   const cm = (e: Event) => e.preventDefault();
@@ -292,6 +294,7 @@ export default function bling(c: GameCtx): GameClient {
     frame(now) {
       hud.fit();
       shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
+      if (hud.tipShowing) hud.tipLift(shop?.isOpen ? shop.height + 8 : 0); // the tip goes above the open shop, not over it
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#101418"; g2.fillRect(0, 0, w, h);
@@ -307,12 +310,10 @@ export default function bling(c: GameCtx): GameClient {
       if (keys.has("arrowright")) mx += 1;
       if (keys.has("arrowup")) my -= 1;
       if (keys.has("arrowdown")) my += 1;
-      if (hud.cameraMode === "follow") { // after the selected grunts, else all of mine, else my Garage
-        const mine = g.units.filter((u: any) => u[1] === g.me?.id), picked = mine.filter((u: any) => selected.has(u[0]));
-        const set = picked.length ? picked : mine;
-        const home = g.bases.find((bs: any) => bs.id === g.me?.id);
-        const tx = set.length ? set.reduce((t: number, u: any) => t + u[2], 0) / set.length : home?.x ?? cam.x;
-        const ty = set.length ? set.reduce((t: number, u: any) => t + u[3], 0) / set.length : home?.y ?? cam.y;
+      if (hud.cameraMode === "follow") { // after the selected grunts, else all of mine, else my Garage (one pass, no arrays)
+        const fp = followPoint(g.units, g.me?.id, selected, followAt);
+        const home = fp.n ? null : g.bases.find((bs: any) => bs.id === g.me?.id);
+        const tx = fp.n ? fp.x : home?.x ?? cam.x, ty = fp.n ? fp.y : home?.y ?? cam.y;
         cam.x = follow(cam.x, tx, dt); cam.y = follow(cam.y, ty, dt);
       }
       const s = Math.min(w, h) / 1100 * cam.zoom;
@@ -391,6 +392,8 @@ export default function bling(c: GameCtx): GameClient {
         g2.beginPath(); g2.moveTo(u[2] - 7, hy - 8); g2.lineTo(u[2] + 7, hy - 8); g2.lineTo(u[2], hy); g2.closePath(); g2.fill(); g2.stroke();
       }
       drawFog(g2, g);
+      // the selected grunts' queued paths on the ground (the server sends only mine)
+      for (const pth of selectedPaths(g.me?.paths, units, selected)) drawQueue(g2, pth.x, pth.y, pth.q, now);
       // my rally point and the building ghost
       if (g.me && !g.me.out) {
         const [rx, ry] = g.me.rally;
@@ -448,7 +451,7 @@ export default function bling(c: GameCtx): GameClient {
       g2.strokeRect(mmap.x + view[0] * k, mmap.y + view[1] * k, (view[2] - view[0]) * k, (view[3] - view[1]) * k);
       // top line
       const mins = Math.max(0, Math.floor((g.tl - g.t) / 60)), secs = Math.max(0, Math.floor(g.tl - g.t) % 60);
-      label(g2, `${mins}:${String(secs).padStart(2, "0")} · ${hud.cameraMode === "follow" ? "camera follows (C: manual)" : "arrows pan · C: follow"} · wheel zoom · Space home${placing === "rally" ? " · click where new grunts should rally" : placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them · S stop · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
+      label(g2, `${mins}:${String(secs).padStart(2, "0")} · ${hud.cameraMode === "follow" ? "camera follows (C: manual)" : "arrows pan · C: follow"} · wheel zoom · Space home${placing === "rally" ? " · click where new grunts should rally" : placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them (shift queues) · S stop · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
       if (g.me?.out) label(g2, "Your Garage fell: watching", w / 2, h / 2, 28, "#ff8787");
     },
     destroy() {

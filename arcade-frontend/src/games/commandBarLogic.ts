@@ -8,3 +8,22 @@ export function barLayout(n: number, width: number): { cols: number; rows: numbe
   const rows = Math.max(1, Math.ceil(n / cols));
   return { cols, rows, height: rows * TILE_H + (rows - 1) * GAP + 2 * PAD };
 }
+
+/** A tile name's room: the tile less its 2 px borders and 4 px side padding (hud.css .cmdtile). */
+export const NAME_W = TILE_W - 2 * 2 - 2 * 4;
+
+/** How a tile name wraps (hud.css .nm: 11 px, two lines, no ellipsis), measured with a generous per-character width
+ *  (`charW`, px) so wider real-browser fonts still fit. A word never breaks. */
+export function nameLines(label: string, charW = 6.8, width = NAME_W): string[] {
+  const lines: string[] = [];
+  for (const w of label.split(/\s+/).filter(Boolean)) {
+    const last = lines.length ? lines[lines.length - 1] : null;
+    if (last !== null && (last.length + 1 + w.length) * charW <= width) lines[lines.length - 1] = `${last} ${w}`;
+    else lines.push(w);
+  }
+  return lines;
+}
+
+/** Does the name fit its tile: at most two lines, no word wider than the tile? */
+export const nameFits = (label: string, charW = 6.8) =>
+  nameLines(label, charW).length <= 2 && nameLines(label, charW).every((l) => l.length * charW <= NAME_W);

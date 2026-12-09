@@ -42,5 +42,6 @@ export default defineConfig({
       "/ws": { target: process.env.ARCADE_BACKEND_URL || "http://localhost:8030", ws: true },
     },
   },
-  test: { environment: "node", include: ["src/**/*.test.ts"] },
+  // css: hud.css is processed (not blanked) so its tests can read it with ?raw
+  test: { environment: "node", include: ["src/**/*.test.ts"], css: { include: [/hud\.css/] } },
 });

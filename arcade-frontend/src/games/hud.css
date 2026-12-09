@@ -64,8 +64,9 @@
 .hud-cam.on { background: linear-gradient(#2a2c2f, #303235); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass);
   box-shadow: inset 0 2px 4px rgba(0,0,0,.75), inset 0 0 0 1px rgba(210,173,90,.22); transform: translateY(1px); }
 
-/* ---- the one-time tip, just above the bottom panel: a small stone plaque with a brass edge and rivets */
-.hud-tip { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); max-width: min(620px, 90%); padding: 8px 20px;
+/* ---- the one-time tip, just above the bottom panel (hud.ts sets --hud-panel-h from its measured height, so a two-row
+   tile panel is never covered; --hud-tip-lift puts it above an open shop popover): a small stone plaque with a brass edge and rivets */
+.hud-tip { position: absolute; left: 50%; bottom: calc(var(--hud-panel-h, 104px) + var(--hud-tip-lift, 0px) + 12px); transform: translateX(-50%); max-width: min(620px, 90%); padding: 8px 20px;
   background: var(--hud-rivet) left 4px top 4px / 6px 6px no-repeat, var(--hud-rivet) right 4px top 4px / 6px 6px no-repeat,
     var(--hud-rivet) left 4px bottom 4px / 6px 6px no-repeat, var(--hud-rivet) right 4px bottom 4px / 6px 6px no-repeat, var(--hud-stone);
   border: 2px solid; border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); border-radius: var(--hud-radius);
@@ -113,7 +114,8 @@
 .cmdtile .ic { filter: saturate(.7); }  /* temporary emoji (step 2 replaces them), toned down */
 .cmdtile:disabled .ic { filter: grayscale(.85) brightness(.65); }  /* after the rule above: disabled always ends up greyed */
 .cmdtile .ic img { max-width: 64px; max-height: 50px; image-rendering: auto; }
-.cmdtile .nm { font-size: 11px; line-height: 1.1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* names wrap onto two lines, never cut ("Orc War Ca…" at 1280); commandBarLogic.nameLines checks every label fits */
+.cmdtile .nm { font-size: 11px; line-height: 1.08; text-align: center; white-space: normal; overflow-wrap: normal; hyphens: none; max-width: 100%; }
 
 /* ---- the shop popover (shop.ts; plan 2026-12-08 step 2): a stone slab in a brass-edged iron frame over the play area,
    just above the bottom panel. Never scrolls: shopLogic.shopLayout sizes it (CELL/CELL_GAP/FRAME/HEAD_H/TIP_H there

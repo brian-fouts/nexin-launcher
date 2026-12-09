@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import css from "./hud.css?raw";
 import {
   AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, MAX_RESOURCES, nextCameraMode, resourceSlots, selectionHtml, STOP_KEY,
   worldBiggerThanScreen, type Storage,
@@ -72,5 +73,13 @@ describe("the one-time 'you can afford something' tip", () => {
     const tip = new AffordTip("x", null);
     expect(tip.check(50, items)).not.toBeNull();
     expect(tip.check(50, items)).toBeNull();
+  });
+});
+
+describe("the afford tip never covers the tiles it points to", () => {
+  it("sits above the measured bottom panel (and an open shop), not at a fixed height", () => {
+    const rule = css.match(/\.hud-tip \{[^}]*\}/)![0];
+    expect(rule).toMatch(/bottom: calc\(var\(--hud-panel-h[^)]*\) \+ var\(--hud-tip-lift[^)]*\) \+ \d+px\)/);
+    expect(rule).not.toMatch(/bottom: \d+px/);
   });
 });

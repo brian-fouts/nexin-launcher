@@ -88,6 +88,12 @@ route.py like the escape games, Bounty and Chonk:
   segment-vs-rect slab test with a bounding-box skip (it sampled every 10 units before). An 8 x 26-grunt brawl went
   from ~260 ms a tick to ~1.2 ms on the Mac (pytest asserts <= 20 ms mean, 2x slack over the 10 ms target).
   Snapshot at 208 visible grunts, uuid player ids and the worst-case paths: ~27 KB (pytest asserts <= 30 KB).
+- Follow-ups from the steps 1-2 checks: the Follow camera finds its point in one pass with no arrays
+  (blingInput.followPoint); the Garage's click area is a generous ellipse (95 x 110, lifted 25 up toward its towers;
+  it was a 62-unit circle, so a near miss moved the rally point); the one-time afford tip sits just above the bottom
+  panel's measured height (hud.ts sets `--hud-panel-h`, every game; Castle's two-row panel is no longer covered) and
+  above the shop when it is open (`--hud-tip-lift`); tile names wrap onto two lines instead of "Orc War Ca…"
+  (commandBarLogic.nameLines checks every Castle/Bling label fits at a wide font).
 
 ## Performance record (plan 2026-12-08, step 1 verifier, 2026-12-09)
 
