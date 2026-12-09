@@ -2,7 +2,7 @@
 
 Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir, e.g. ../../public/sprites/chonk-sticks>
 Opens tools/stall-bake/index.html, waits for window.__bake = {frames: {name: png data url}}, writes stall-<name>.png,
-quantized to a 256-colour palette with alpha (the brief's budget is 250 KB for all four). Needs playwright + pillow.
+the unlit ones quantized to a 256-colour palette with alpha (the brief's budget is 250 KB for all four). Needs playwright + pillow.
 """
 import base64, io, os, sys
 from PIL import Image
@@ -20,7 +20,10 @@ with sync_playwright() as p:
     for name, url in frames.items():
         im = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGBA")
         buf = io.BytesIO()
-        im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.FLOYDSTEINBERG).save(buf, "PNG", optimize=True)
+        if name.endswith("-on"):  # the lantern's light pool is a soft alpha gradient: a palette would band it into rings
+            im.save(buf, "PNG", optimize=True)
+        else:
+            im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(buf, "PNG", optimize=True)
         data = buf.getvalue()
         with open(os.path.join(out, f"stall-{name}.png"), "wb") as f:
             f.write(data)
