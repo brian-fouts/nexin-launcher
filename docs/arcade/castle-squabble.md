@@ -210,3 +210,135 @@ resource bar, colour swatch + name (you in bold), optional score column, ▲/▼
 Owner, 2026-12-09: "the tower descriptions need to say: melee or ranged, ground or flying, whether it can attack land,
 air, or both". Each building's text (castleInfo.ts combatLine) now reads e.g. "Orc Grunts: melee, ground, hits land
 only. Heavy armor. Strong vs medium armor (minotaurs, trolls)."; the cost moved into the title ("Orc War Camp · 100 gold").
+
+## No vertical scroll, Gargoyle replaces the Frost Dragon (owner, 2026-12-09)
+
+Owner, verbatim: (1) "the map should not be vertically scrollable". (2) "i think maybe the air units that attack air
+units shouldn't be frost dragons. it's going to make color coding them complicated and the particle effects are aimed
+at the ground. they are supposed to be melee air units like a hawk or something that attacks things in the air. i don't
+actually want a hawk. hawks are not more powerful than dragons. something else that fits the theme". Still true: one
+screen shows one castle or the middle, the castle fully visible scrolled to an edge, 60 build cells of 75 per team.
+Supersedes the "Big map" camera rule (fixed `vw` across) and the Frost Dragon lines of "Fliers".
+
+### 1. Camera: the full map height, always
+
+**Rule.** `s = view.h / H` (px per world unit): the view always shows exactly the map height, at every window size, so
+y never scrolls (camera y pinned at H/2; Up/Down arrows, vertical edge pan and vertical drag do nothing). The visible
+width follows: `V = view.w / s`. Cap: if `V > CAM_VIEW_MAX = 2600`, the view rect narrows to `2600 * s` px, centred,
+with dark bars left and right (pillarbox; only very wide/short windows). Horizontal pan, Follow and Manual unchanged.
+
+The play view is short: the canvas sits between the 40 px top bar and the command bar (12 tiles: 2 rows = 194 px below
+1366 px width, 1 row = 104 px from 1366 up), less TOP 60 + BOTTOM 10. View aspects (w x h px -> w/h):
+
+| Window | View px | Aspect | V (H = 840) | s (now) |
+|---|---|---|---|---|
+| 1280x720 | 1280 x 416 | 3.08 | **2585** | 0.495 (0.711) |
+| 1366x768 | 1366 x 554 | 2.47 | 2071 | 0.660 (0.759) |
+| 1512x860 (MacBook, browser) | 1512 x 646 | 2.34 | 1966 | 0.769 (0.840) |
+| 1920x1080 | 1920 x 866 | 2.22 | **1862** | 1.031 (1.067) |
+| 1024x768 (4:3) | 1024 x 464 | 2.21 | **1853** | 0.552 |
+| 1600x1200 (4:3) | 1600 x 986 | 1.62 | **1363** | 1.174 |
+| 2560x1080 (21:9) | 2560 x 866 | 2.96 | 2483 | 1.031 |
+| 1280x600 | 1280 x 296 | 4.32 | 3632 -> **cap 2600** | 0.352 |
+
+**Picking H.** Never both castles needs `V < gap - 2*170` (pads 170 half-wide) = 3040 - 340 = 2700; the widest common
+view (1280x720, aspect 3.08) gives H < 2700 / 3.08 = 877. The 60-cell area needs >= 750 + 2 x 40 margin = 830. So
+**H = 840**: the owner's MacBook and 1920x1080 keep today's unit size (within 4-8%); 1280x720 shrinks ~30% (its
+two-row command bar leaves a 416 px tall view).
+
+| Constant | Now | New | Why |
+|---|---|---|---|
+| `W, H` | 4000, 1600 | **4150, 840** | gap kept at 3040 (march times unchanged), full height fits a 3.08 view |
+| `COLS, ROWS` (CELL 75) | 5, 12 (375 x 900) | **6, 10 (450 wide x 750 tall)**, 60 slots | 900 tall no longer fits; 10 rows fill the height, 6 cols stay "behind the castle" |
+| `zone_x0` | 30 / W-30-COLS*CELL | **same formula: 30 / 3670** (West x 30-480, East 3670-4120) | |
+| `CASTLE_Y` | H/2 = 800 | **H/2 = 420** | |
+| `ZONE_Y` | 350 | **CASTLE_Y - ROWS*CELL/2 = 45** (y 45-795) | centred on the castle, 45 margin |
+| `CASTLE_X` | (480, W-480) | **(555, W-555) = (555, 3595)** = zone edge + 75, as today | gap 3595 - 555 = **3040** |
+| `CAM_VIEW_W` 1800 | fixed width | **`CAM_VIEW_MAX = 2600`**, sent as `vw` (now a cap) | 2700 - 100 margin |
+| `LANE` 90, `DEFEND_R` 520, `RECALL_R` 1000, `STRIKE_*`, `UNIT_CAP`, aggro, economy | | **stay** | lane y 330-510; strike reach 420 covers the whole height at home |
+
+**Proof by numbers** (gap 3040, pad edges at 725 / 3425, castle sprite 555 +- 120 = 435-675, `spriteSize(60)/2 = 120`):
+- Full height: `s = view.h / H` -> visible y0 = 0, y1 = 840 at every window, every camera y. Castle 420 +- 120 inside.
+- Never both castles: max V = 2600 (cap) < 2700; 1280x720 2585 (margin 115), 1920x1080 1862 (838), 4:3 1853 / 1363.
+- Middle shows no castle: centred at W/2 = 2075, the widest view (2600) spans 775-3375, pads end 725 / 3425 (margin 50);
+  1280x720 782-3368 (margin 57); 1920x1080 1144-3006 (419).
+- Castle fully visible scrolled to the edge: left edge shows 0..V; needs V >= 675; smallest above is 1363 (4:3
+  1600x1200) -> castle, the whole build area and the DEFEND_R ring (to 1075) on screen. Holds down to aspect 0.8.
+- Follow warning distance (V - 555 in front of your castle): 1307 (1920x1080) to 2030 (1280x720); a raider (115)
+  crosses it in 11-18 s (today 12 s).
+- March-time bands: gap unchanged (3040), so the "Big map" table stands; the Gargoyle (95) is 32.0 s, fast band.
+- Crowding: map area 3.49 M vs 6.4 M units^2, but fights happen in the lane (y 330-510) as before; UNIT_CAP stays.
+
+**Tests.** pytest (test_castle_bigmap.py): W, H = 4150, 840; COLS*ROWS == 60, CELL 75; build area inside the map with
+>= 40 margin and centred on CASTLE_Y; CASTLE_X[0] == 30 + COLS*CELL + 75; gap == 3040; `CAM_VIEW_MAX + 340 < gap`;
+`W/2 - CAM_VIEW_MAX/2 > CASTLE_X[0] + 170`; view() sends h = 840 and vw = 2600; march bands (existing test, new unit).
+vitest (castleCamera.test.ts, use the real canvas height = window - TOP_H - barLayout(12, w).height): for each window
+in the table, (a) visible y0 == 0 and y1 == H for camera y in {-1e6, 0, H/2, 1e6}; (b) visible width ==
+min(view.w*H/view.h, vw), and the 1280x600 view is pillarboxed (width 2600*s, centred); (c) no camera x shows any part
+of both pads; (d) centred on W/2 shows no pad; (e) West scrolled fully left / East fully right shows the whole castle
+sprite (and clear of the scoreboard, as today); (f) ArrowUp/ArrowDown and vertical edge pan leave cam.y == H/2.
+
+### 2. Gargoyle replaces the Frost Dragon
+
+Options (melee, flying, hits fliers only, fits orcs/minotaurs/trolls/goblins/centaurs/dragons, not dragon-kin):
+- **Gargoyle (pick).** Castle statuary come alive: it belongs on a castle map, its stone hide explains shrugging off
+  dragon fire, bat wings and a squat grey silhouette read nothing like a dragon. Claws = melee. Believably a dragon's
+  match (a living stone beast), unlike a bird.
+- Manticore: lion, bat wings, scorpion tail; strong enough, but reads as a ground beast and its tail sting begs a
+  ranged/poison effect.
+- Harpy Queen: thematic, but a bird-woman is the "hawk" problem again (light, fragile; not a dragon's equal).
+(Wyvern rejected: dragon-kin, the colour-coding problem the owner named.)
+
+**Stats** (keys stay: unit `wyrm`, building `aerie`, as `footman` = Orc Grunt; client "frost" shot removed, it swings):
+
+| | hp | dmg | cd | range | speed | atk | armor | vs_air | vs_ground | splash | bounty |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Gargoyle (`wyrm`) | 420 | 20 | 1.2 | 30 (<= MELEE) | 95 | normal | medium | 1.3 | **0: never targets ground units, buildings or the castle** (`air_only=True`) | 0 | 10 |
+| Fire Dragon (`drake`, stays) | 520 | 26 | 2.2 | 120 | 70 | magic | medium | 0.35 | 1.0 | 70 | 14 |
+
+Building: **Gargoyle Spire** (`aerie`): cost **200**, every **20 s**, hp 500, income 3.
+New rule (game-dev): `air_only` -> `can_hit` is False for every ground unit; `_find_target` skips buildings and the
+castle. With no flier in aggro it **escorts**: it flies to 60 units behind its team's frontmost ground unit (x
+furthest toward the enemy, lane y), never closer to the enemy castle than DEFEND_R + 100 = 620; with no ground units it
+hovers 150 in front of its own castle. (Without this it flies to the enemy gate and dies doing nothing: a trap.)
+
+**Counter math** (per hit = dmg x MATRIX x vs_air):
+- Gargoyle -> dragon: 20 x 1.5 (normal vs medium) x 1.3 = 39 per 1.2 s = **32.5 dps**; dragon 520 hp in 14 hits = 15.6 s
+  (+1 s to close 90 units at 95). Dragon -> gargoyle: 26 x 0.75 x 0.35 = 6.8 per 2.2 s = 3.1 dps (x2 when its splash
+  catches two): 1v1 the gargoyle wins with 365/420 (87%). Two gargoyles kill a dragon in 8 s.
+- Per gold (Lanchester, strength dps x hp / cost^2, dragon splash x2): gargoyle 32.5 x 420 / 200^2 = 0.341, dragon
+  6.2 x 520 / 260^2 = 0.048: edge **7x** (Frost Dragon was 28x). A hard counter, as a dedicated anti-air must be, but
+  slow enough that a dragon gets ~16 s of splash on the ground (~380 damage to grunts) before one gargoyle kills it.
+- Ground anti-air vs dragon (they also hit ground): Dark Shaman 30 x 0.75 / 1.6 = 14 dps (37 s), Arrow Tower 22 x 0.75
+  = 16.5 dps (32 s), castle gun 45 / 1.2 = 37.5 dps (14 s). Gargoyle kills a dragon 2.0-2.3x faster per unit at
+  similar cost (200 vs 150-180), but does nothing else: **shaman/tower = flexible answer, Spire = efficient answer**.
+  Neither required.
+- Ground anti-air vs gargoyle (it can't hit back): shaman 14 dps (30 s), tower 16.5 dps (25 s), castle gun 37.5 (11 s).
+  Escorting behind its army, it is rarely the nearest target; sent alone at the gate it dies. Fine.
+- Gargoyle mirror: 39 per 1.2 s vs 420 hp = 13 s each.
+- No fliers on the enemy side: a Spire is 200 g of income 3 and nothing else. The info text must say so (below), so
+  building one blind is a readable mistake, not a trap.
+
+**HUD text** (castleInfo.ts): "Gargoyle Spire · 200 gold" / "Gargoyles: melee, flying, hits air only. Medium armor." /
+"Strong vs dragons; useless if the enemy has no fliers." Fire Dragon text unchanged.
+
+**Art (artist, art-director brief).** Owner's hard rule: a CC0 or CC-BY model with fly/move, attack, hit and die
+animations (credited). Melee claw/bite swipe: no projectile, no ground-aimed particle effects. Colour-coded by player
+like buildings: grey stone never tinted, player colour on wing membranes/eyes via the shared paint mask, plus the
+player-coloured unit ring. If no CC0/CC-BY gargoyle with all four animations exists, fall back to the manticore, then
+report; never hand-make animations.
+
+### Done means
+
+1. castle.py: W, H = 4150, 840; COLS, ROWS = 6, 10; CELL 75; CASTLE_X (555, 3595); CASTLE_Y 420; ZONE_Y 45;
+   CAM_VIEW_MAX 2600 sent as `vw`; every "stays" constant unchanged; pytest items of section 1 pass.
+2. castleCamera.ts: `s = view.h / H`, width capped at `vw` with pillarbox; vitest (a)-(f) pass at all 8 windows.
+3. UNITS `wyrm` = Gargoyle with the table's numbers; BUILDINGS `aerie` = Gargoyle Spire 200 / 20 / 500 / 3.
+4. pytest (single interactions, < 10): gargoyle never targets a ground unit, building or castle (aggro full of them,
+   target stays None); 1v1 vs a Fire Dragon it wins with 300-400 hp left in 15-19 s; with no fliers it escorts
+   (x within 60-120 behind its front ground unit) and never passes CASTLE_X[enemy] -+ 620.
+5. pytest march band: 3040 / 95 = 32.0 s in the fast band (25-40 s).
+6. vitest castleInfo: the Spire's text says "hits air only" and "useless if the enemy has no fliers"; <= 3 lines.
+7. Art: the Gargoyle model is CC0/CC-BY with move, attack, hit and die clips, credited; no "frost" shot effect remains.
+8. Live (first 10+ matches, MATCHLOG): of matches where a side fields >= 3 dragons, the other side's Spires win the air
+   (dragons dead within 20 s of meeting gargoyles) >= 70%; Spires built by bots or players vs no fliers <= 1 per match.
