@@ -40,7 +40,8 @@ def test_constants_match_the_brief():
     assert (C.CASTLE_HP, C.CASTLE_R, C.DEFEND_R) == (4000, 60, 520)
     assert C.FOOT == 37.5  # building contact/hit radius (CELL / 2)
     assert (C.STRIKE_REACH, C.STRIKE_R, C.STRIKE_DMG, C.STRIKE_DELAY) == (420, 170, 450, 0.8)
-    assert (C.TOWER["range"], C.SHRINE["range"], C.CASTLE_GUN["range"]) == (230, 150, 270)
+    # the castle gun reaches 300 (brief "Roster": it outranges the Catapult Wagon at the gate, 220 + 60 = 280)
+    assert (C.TOWER["range"], C.SHRINE["range"], C.CASTLE_GUN["range"]) == (230, 150, 300)
     assert (C.INCOME_EVERY, C.BASE_INCOME, C.TIME_LIMIT) == (10.0, 20, 25 * 60)
     assert (C.zone_x0(0), C.zone_x0(1)) == (30, 3670)
     v = two_players().view("a")
@@ -185,13 +186,13 @@ def test_gargoyle_and_spire_stats():
     g = C.UNITS["wyrm"]
     assert g["name"] == "Gargoyle"
     assert (g["hp"], g["dmg"], g["cd"], g["range"], g["speed"], g["atk"], g["armor"]) == (420, 20, 1.2, 30, 95, "normal", "medium")
-    assert (g["vs_air"], g["vs_ground"], g["splash"], g["bounty"]) == (1.3, 0, 0, 10)
-    assert g["fly"] and g["air_only"] and g["range"] <= C.MELEE
-    d = C.UNITS["drake"]  # the Fire Dragon stays
-    assert (d["name"], d["hp"], d["dmg"], d["cd"], d["range"], d["speed"], d["splash"], d["vs_air"]) == \
-        ("Fire Dragon", 520, 26, 2.2, 120, 70, 70, 0.35)
+    assert (g["vs_air"], g["splash"], g["bounty"]) == (1.3, 0, 10)
+    assert g["fly"] and g["hits"] == ("air",) and g["range"] <= C.MELEE
+    d = C.UNITS["drake"]  # the Fire Dragon stays (brief "Roster": land only, 560 hp, 28 / 2.0 s)
+    assert (d["name"], d["hp"], d["dmg"], d["cd"], d["range"], d["speed"], d["splash"], d["hits"]) == \
+        ("Fire Dragon", 560, 28, 2.0, 120, 70, 70, ("ground",))
     s = C.BUILDINGS["aerie"]
-    assert (s["label"], s["unit"], s["cost"], s["every"], s["hp"], s["income"]) == ("Gargoyle Spire", "wyrm", 200, 20, 500, 3)
+    assert (s["label"], s["unit"], s["cost"], s["every"], s["hp"], s["income"]) == ("Gargoyle Spire", "wyrm", 160, 18, 500, 3)
     assert not any("Frost" in u["name"] for u in C.UNITS.values())
     assert not any("Frost" in b["label"] for b in C.BUILDINGS.values())
 
@@ -239,6 +240,7 @@ def test_gargoyle_never_targets_ground_units_buildings_or_the_castle():
 
 
 def test_gargoyle_beats_a_fire_dragon_1v1():
+    # brief "Roster" test 6: the dragon hits land only, so the gargoyle takes no damage; dragon dead in 17-21 s
     g = two_players()
     mid = C.W / 2
     g.units = {1: unit(1, "wyrm", 0, mid - 75, C.CASTLE_Y), 2: unit(2, "drake", 1, mid + 75, C.CASTLE_Y, "b")}
@@ -251,8 +253,8 @@ def test_gargoyle_beats_a_fire_dragon_1v1():
     assert 2 not in g.units and 1 in g.units
     left = g.units[1]["hp"]
     print(f"gargoyle beats the dragon in {t:.1f} s with {left:.0f} hp")
-    assert 300 <= left <= 400, left
-    assert 15 <= t <= 19, t
+    assert left == C.UNITS["wyrm"]["hp"], left
+    assert 17 <= t <= 21, t
     assert any(e["k"] == "swing" for e in g.fx)  # claws: no projectile
     assert not any(e["k"] == "shot" and e.get("a") == "frost" for e in g.fx)
 

@@ -42,58 +42,91 @@ MATRIX = {
     "magic": {"light": 1.25, "medium": 0.75, "heavy": 2.0, "fort": 0.35},
     "siege": {"light": 0.5, "medium": 0.6, "heavy": 1.0, "fort": 2.0},
 }
-# the units are monsters from the art package (owner: "castle fight needs real towers and real monsters"); the keys stay
+# the units are monsters from the art package (owner: "castle fight needs real towers and real monsters"); the keys stay.
+# Owner 2026-12-10 (brief "Roster: ground/air, melee/ranged, weapons"): every unit states its domain (`fly`), its attack
+# class (melee = range <= MELEE, hits its own domain only), what it `hits` ("ground" = units on the ground, buildings and
+# the castle; "air" = fliers), its damage type (`atk`, the MATRIX row) and a display-only `weapon` word for the HUD.
+# vs_air multiplies the damage against fliers on top of the armour matrix; vs_fort against buildings and the castle
 UNITS = {
-    "footman": dict(name="Orc Grunt", hp=260, dmg=16, range=28, speed=62, cd=1.0, atk="normal", armor="heavy", bounty=6, splash=0),
+    "footman": dict(name="Orc Grunt", hp=300, dmg=16, range=28, speed=62, cd=1.0, atk="normal", armor="heavy", bounty=6,
+                    splash=0, hits=("ground",), weapon="blades"),
+    "raider": dict(name="Goblin Raider", hp=160, dmg=12, range=26, speed=115, cd=0.8, atk="normal", armor="light", bounty=4,
+                   splash=0, hits=("ground",), weapon="blades"),
+    "knight": dict(name="Minotaur", hp=560, dmg=28, range=30, speed=92, cd=1.1, atk="normal", armor="medium", bounty=11,
+                   splash=0, hits=("ground",), weapon="blades"),
     # owner: centaurs "are supposed to kick, so they are melee" (they had a 165 javelin range: the "lasers")
-    "archer": dict(name="Centaur", hp=220, dmg=18, range=30, speed=80, cd=1.1, atk="pierce", armor="light", bounty=6, splash=0),
-    "knight": dict(name="Minotaur", hp=480, dmg=26, range=30, speed=92, cd=1.1, atk="normal", armor="medium", bounty=12, splash=0),
-    "wizard": dict(name="Dark Shaman", hp=140, dmg=30, range=150, speed=58, cd=1.6, atk="magic", armor="light", bounty=9, splash=50),
-    "catapult": dict(name="Troll Boulder-Hurler", hp=260, dmg=70, range=260, speed=45, cd=3.0, atk="siege", armor="medium", bounty=12, splash=40),
-    "raider": dict(name="Goblin Raider", hp=160, dmg=12, range=26, speed=115, cd=0.8, atk="normal", armor="light", bounty=4, splash=0),
-    # owner: "2 types of flying characters with different kinds of attacks. one will be optimized to kill ground (splash),
-    # one will be optimized to kill air. melee ground units cant attack air units but ranged ground units can"
-    # vs_air / vs_ground multiply the damage on top of the armour matrix
-    "drake": dict(name="Fire Dragon", hp=520, dmg=26, range=120, speed=70, cd=2.2, atk="magic", armor="medium", bounty=14,
-                  splash=70, fly=True, vs_air=0.35, vs_ground=1.0),
-    # owner 2026-12-09: the anti-air flier should be a "melee air unit ... that attacks things in the air", not a dragon:
-    # the Gargoyle (brief "Gargoyle replaces the Frost Dragon"; the key stays). Claws only: it never attacks ground units,
-    # buildings or the castle
+    "archer": dict(name="Centaur", hp=240, dmg=20, range=30, speed=85, cd=1.0, atk="pierce", armor="light", bounty=6,
+                   splash=0, hits=("ground",), weapon="hooves"),
+    # the archers that shoot from behind the front line (HOLD_BACK)
+    "bowman": dict(name="Archer", hp=150, dmg=18, range=170, speed=60, cd=1.0, atk="pierce", armor="light", bounty=6,
+                   splash=0, hits=("ground", "air"), vs_air=1.25, weapon="arrows"),
+    "wizard": dict(name="Dark Shaman", hp=160, dmg=34, range=150, speed=58, cd=1.5, atk="magic", armor="light", bounty=8,
+                   splash=50, hits=("ground", "air"), weapon="magic"),
+    # owner: "i would like a catapult wagon, which would be ranged aoe that only attacks ground" (replaces the Troll
+    # Boulder-Hurler): outranges the Arrow Tower (stands 220 + FOOT from it > 230), not the castle gun (300)
+    "catapult": dict(name="Catapult Wagon", hp=320, dmg=80, range=220, speed=45, cd=3.5, atk="siege", armor="medium",
+                     bounty=12, splash=60, hits=("ground",), weapon="siege"),
+    # owner: "air units that attack ground units to counter players who haven't built ranged units": land only; fire
+    # burns roofs (vs_fort: towers die to dragons, brief "Towers")
+    "drake": dict(name="Fire Dragon", hp=560, dmg=28, range=120, speed=70, cd=2.0, atk="magic", armor="medium", bounty=14,
+                  splash=70, fly=True, hits=("ground",), vs_fort=2.0, weapon="fire"),
+    # owner: "melee air units that counter when the opponent has built air": the Gargoyle, claws, air only (it never
+    # attacks ground units, buildings or the castle)
     "wyrm": dict(name="Gargoyle", hp=420, dmg=20, range=30, speed=95, cd=1.2, atk="normal", armor="medium", bounty=10,
-                 splash=0, fly=True, vs_air=1.3, vs_ground=0, air_only=True),
+                 splash=0, fly=True, hits=("air",), vs_air=1.3, weapon="claws"),
 }
-MELEE = 60  # a unit with a reach up to this fights hand to hand: it can't reach a flier
+MELEE = 60  # a unit with a reach up to this fights hand to hand: it hits its own domain only
 DEFEND_R = 520  # enemies this close to your castle draw every unit still on your half
 # an air-only unit (the Gargoyle) with no flier to fight escorts its army: ESCORT_BEHIND behind its frontmost ground unit,
 # never closer to the enemy castle than KEEP_OUT; ESCORT_HOME in front of its own castle when it has no ground units
 ESCORT_BEHIND, KEEP_OUT, ESCORT_HOME = 60, DEFEND_R + 100, 150
+# the front line forms in front of the archers (brief "Front line"): a ranged ground unit never moves past HOLD_BACK
+# behind its team's frontmost melee ground unit
+HOLD_BACK = 80
+
+
+def domain(spec):
+    return "air" if spec.get("fly") else "ground"
+
+
+def is_melee(spec):
+    return spec["range"] <= MELEE
 
 
 def can_hit(spec, target_kind):
-    """Melee ground units can't attack fliers; ranged ground units and fliers can. Air-only units hit fliers only."""
-    if spec.get("air_only"):
-        return bool(UNITS[target_kind].get("fly"))
-    return not UNITS[target_kind].get("fly") or spec.get("fly") or spec["range"] > MELEE
+    """The unit's `hits` decides: ground (units on the ground, buildings, the castle) and/or air (fliers)."""
+    return domain(UNITS[target_kind]) in spec["hits"]
+
+
+def hits_structures(spec):
+    return "ground" in spec["hits"]
 
 
 def air_mult(spec, target_kind):
-    return spec.get("vs_air", 1.0) if UNITS[target_kind].get("fly") else spec.get("vs_ground", 1.0)
+    return spec.get("vs_air", 1.0) if UNITS[target_kind].get("fly") else 1.0
+
+
 BUILDINGS = {
     "barracks": dict(cost=100, unit="footman", every=14, hp=500, income=2, label="Orc War Camp"),
+    "kennel": dict(cost=90, unit="raider", every=12, hp=400, income=2, label="Goblin Den"),
+    "stable": dict(cost=160, unit="knight", every=16, hp=600, income=3, label="Minotaur Pen"),
     "range": dict(cost=110, unit="archer", every=14, hp=450, income=2, label="Centaur Grove"),
-    "kennel": dict(cost=90, unit="raider", every=9, hp=400, income=2, label="Goblin Den"),
-    "stable": dict(cost=200, unit="knight", every=22, hp=600, income=4, label="Minotaur Pen"),
-    "mage": dict(cost=180, unit="wizard", every=20, hp=450, income=3, label="Shaman Hut"),
-    "workshop": dict(cost=220, unit="catapult", every=26, hp=550, income=4, label="Troll Quarry"),
-    "roost": dict(cost=260, unit="drake", every=26, hp=550, income=4, label="Dragon Roost"),
-    "aerie": dict(cost=200, unit="wyrm", every=20, hp=500, income=3, label="Gargoyle Spire"),
-    "tower": dict(cost=150, unit=None, every=0, hp=700, income=1, label="Arrow Tower"),
+    "archery": dict(cost=100, unit="bowman", every=14, hp=450, income=2, label="Archery Range"),
+    "mage": dict(cost=140, unit="wizard", every=15, hp=450, income=3, label="Shaman Hut"),
+    "workshop": dict(cost=200, unit="catapult", every=24, hp=550, income=4, label="Siege Workshop"),
+    "roost": dict(cost=240, unit="drake", every=22, hp=550, income=4, label="Dragon Roost"),
+    "aerie": dict(cost=160, unit="wyrm", every=18, hp=500, income=3, label="Gargoyle Spire"),
+    # owner 2026-12-10 (brief "Towers: a short-term defense"): no income, and each tower you own makes the next one
+    # TOWER["step"] dearer (cost here is the first one's price: Game.price)
+    "tower": dict(cost=150, unit=None, every=0, hp=800, income=0, label="Arrow Tower"),
     "shrine": dict(cost=160, unit=None, every=0, hp=450, income=1, label="Healing Shrine"),
     "bank": dict(cost=150, unit=None, every=0, hp=400, income=10, label="Bank"),
 }
-TOWER = dict(dmg=22, range=230, cd=1.0, atk="pierce")
+TOWER = dict(dmg=24, range=230, cd=1.0, atk="pierce", vs_air=0.5, step=50)
+# "Towers first": a unit inside an enemy tower's range (+ this) goes for the tower before other buildings or the castle
+TOWER_NOTICE = 40
 SHRINE = dict(range=150, heal=10)
-CASTLE_GUN = dict(dmg=30, range=270, cd=1.2, atk="normal")
+CASTLE_GUN = dict(dmg=30, range=300, cd=1.2, atk="normal")
 
 
 def zone_x0(team):
@@ -141,6 +174,7 @@ class Game(BaseGame):
         self.threats: list = [[], []]  # per team: enemy units within DEFEND_R of its castle (this tick)
         self.team_units = [0, 0]
         self.front: list = [None, None]  # per team: the x of its frontmost ground unit (this tick), for escorts
+        self.front_melee: list = [None, None]  # per team: the x of its frontmost melee ground unit (HOLD_BACK)
 
     def add_player(self, pid, name):
         if pid in self.players:
@@ -241,7 +275,7 @@ class Game(BaseGame):
         elif act == "sell":
             b = self.buildings.get(int(num(msg.get("id"), -1)))
             if b and b["owner"] == pid:
-                p["gold"] += BUILDINGS[b["kind"]]["cost"] // 2
+                p["gold"] += b.get("paid", BUILDINGS[b["kind"]]["cost"]) // 2  # half of what it cost (towers rise)
                 del self.buildings[b["id"]]
                 self.emit("sell", x=b["x"], y=b["y"])
 
@@ -250,21 +284,30 @@ class Game(BaseGame):
         return any(b["team"] == team and abs(b["x"] - x) < CELL - 1e-6 and abs(b["y"] - y) < CELL - 1e-6
                    for b in self.buildings.values())
 
+    def price(self, pid, kind) -> int:
+        """What `kind` costs this player now: the table's cost; an Arrow Tower costs TOWER["step"] more for every
+        tower the player already owns (brief "Towers": 150, 200, 250, ...)."""
+        cost = BUILDINGS[kind]["cost"]
+        if kind == "tower":
+            cost += TOWER["step"] * sum(1 for b in self.buildings.values() if b["owner"] == pid and b["kind"] == "tower")
+        return cost
+
     def build(self, pid, kind, x, y) -> bool:
         p = self.players[pid]
         spec = BUILDINGS.get(kind)
         if not spec or not in_zone(p["team"], x, y) or self.occupied(p["team"], x, y):
             return False
-        if p["gold"] < spec["cost"]:
+        cost = self.price(pid, kind)
+        if p["gold"] < cost:
             return False
-        p["gold"] -= spec["cost"]
+        p["gold"] -= cost
         p["built"] += 1
-        p["spent"] += spec["cost"]
+        p["spent"] += cost
         x, y = round(x, 1), round(y, 1)
         bid = self._id()
         self.buildings[bid] = {"id": bid, "kind": kind, "team": p["team"], "owner": pid,
                                "x": x, "y": y, "hp": spec["hp"], "max": spec["hp"],
-                               "spawn": spec["every"] * 0.5, "cd": 0.0}
+                               "spawn": spec["every"] * 0.5, "cd": 0.0, "paid": cost}
         self.emit("build", x=x, y=y, kind=kind)
         return True
 
@@ -318,16 +361,21 @@ class Game(BaseGame):
         counts = [0, 0]
         threats: list = [[], []]
         front: list = [None, None]
+        front_melee: list = [None, None]
         for u in self.units.values():
             grid.setdefault((int(u["x"] // GRID), int(u["y"] // GRID)), []).append(u)
             t = u["team"]
             counts[t] += 1
-            if not UNITS[u["kind"]].get("fly") and (front[t] is None or (u["x"] > front[t] if t == 0 else u["x"] < front[t])):
-                front[t] = u["x"]
+            spec = UNITS[u["kind"]]
+            if not spec.get("fly"):
+                if front[t] is None or (u["x"] > front[t] if t == 0 else u["x"] < front[t]):
+                    front[t] = u["x"]
+                if is_melee(spec) and (front_melee[t] is None or (u["x"] > front_melee[t] if t == 0 else u["x"] < front_melee[t])):
+                    front_melee[t] = u["x"]
             home = 1 - t
             if dist(u["x"], u["y"], CASTLE_X[home], CASTLE_Y) < DEFEND_R:
                 threats[home].append(u)
-        self.grid, self.team_units, self.threats, self.front = grid, counts, threats, front
+        self.grid, self.team_units, self.threats, self.front, self.front_melee = grid, counts, threats, front, front_melee
 
     def _near(self, x, y, r):
         """Live units in the GRID cells that touch the square of half-width r around (x, y) (callers check distance)."""
@@ -358,7 +406,8 @@ class Game(BaseGame):
                     if tgt:
                         b["cd"] = TOWER["cd"]
                         self.emit("shot", x=b["x"], y=b["y"], x2=tgt["x"], y2=tgt["y"], a="pierce")
-                        self._hurt_unit(tgt, TOWER["dmg"] * MATRIX["pierce"][UNITS[tgt["kind"]]["armor"]], b["owner"])
+                        self._hurt_unit(tgt, TOWER["dmg"] * MATRIX[TOWER["atk"]][UNITS[tgt["kind"]]["armor"]]
+                                        * air_mult(TOWER, tgt["kind"]), b["owner"])
             elif b["kind"] == "shrine":
                 for u in self._near(b["x"], b["y"], SHRINE["range"]):
                     if u["team"] == b["team"] and dist(u["x"], u["y"], b["x"], b["y"]) <= SHRINE["range"]:
@@ -404,11 +453,30 @@ class Game(BaseGame):
             if v["team"] != u["team"] and can_hit(spec, v["kind"]):
                 d = dist(u["x"], u["y"], v["x"], v["y"]) * (1.6 if prefer_buildings else 1.0)
                 if spec.get("vs_air", 1.0) > 1.0 and UNITS[v["kind"]].get("fly"):
-                    d *= 0.5  # an anti-air flier goes for fliers first
+                    d *= 0.5  # an anti-air unit goes for fliers first
                 if d < bd:
                     best, bd = ("u", v["id"]), d
-        if spec.get("air_only"):  # never buildings or the castle
+        if not hits_structures(spec):  # the Gargoyle: never buildings or the castle
             return best
+        # structure lock (brief "Towers", targeting rule 2): once it has hit a structure it stays on it until it falls;
+        # it may turn to fight an enemy unit in its aggro (a siege unit only one clearly nearer) and comes back after
+        lock = u.get("lock")
+        if lock is not None:
+            pos = self._target_pos(lock)
+            if pos is not None:
+                if best is None:
+                    return lock
+                if prefer_buildings and bd >= dist(u["x"], u["y"], pos[0], pos[1]) - pos[2]:
+                    return lock
+                return best
+            u["lock"] = None
+        # towers first (rule 1): an enemy Arrow Tower whose range covers it, before any other building or the castle;
+        # enemy units in its aggro still come first
+        covering = [(dist(u["x"], u["y"], b["x"], b["y"]), b["id"]) for b in self.buildings.values()
+                    if b["team"] != u["team"] and b["kind"] == "tower"
+                    and dist(u["x"], u["y"], b["x"], b["y"]) <= TOWER["range"] + TOWER_NOTICE]
+        if covering:
+            return best or ("b", min(covering)[1])
         for b in self.buildings.values():
             if b["team"] != u["team"]:
                 d = dist(u["x"], u["y"], b["x"], b["y"]) - CELL / 2
@@ -440,7 +508,7 @@ class Game(BaseGame):
                 u["tgt"] = self._find_target(u)
                 u["retarget"] = 0.5 + self.rng.random() * 0.3
             pos = self._target_pos(u["tgt"]) if u["tgt"] else None
-            if pos is None and spec.get("air_only"):  # nothing in the air to fight: escort the army
+            if pos is None and not hits_structures(spec):  # nothing in the air to fight: escort the army
                 tx, ty, rad = self._escort(u), CASTLE_Y + u["lane"], 0
             elif pos is None:  # march down the lane
                 ex = CASTLE_X[1 - u["team"]]
@@ -454,7 +522,16 @@ class Game(BaseGame):
                     u["cd"] = spec["cd"]
                     self._attack(u, spec, pos)
                 continue
-            if pos is None and d <= spec["speed"] * dt:  # at its escort spot: hover there
+            held = False
+            if not is_melee(spec) and not spec.get("fly"):  # HOLD_BACK: ranged ground units stay behind the front
+                f = self.front_melee[u["team"]]
+                if f is not None:
+                    ahead = 1 if u["team"] == 0 else -1
+                    limit = f - ahead * HOLD_BACK
+                    if (tx - limit) * ahead > 0:  # its goal is past the line: go only as far as the line
+                        tx, held = limit, True
+                        d = dist(u["x"], u["y"], tx, ty)
+            if (pos is None or held) and d <= spec["speed"] * dt:  # at its escort spot or the line: stand there
                 u["x"], u["y"] = tx, ty
                 continue
             # move, with a little push away from friends so they don't stack
@@ -482,7 +559,9 @@ class Game(BaseGame):
 
     def _attack(self, u, spec, pos):
         kind, ref = u["tgt"]
-        if spec["range"] > MELEE:  # ranged: a shot (the Fire Dragon breathes); melee, the Gargoyle's claws too, swings
+        if kind in ("b", "c") and u.get("lock") is None:
+            u["lock"] = u["tgt"]  # the first structure it hits: it stays on it (brief "Towers", rule 2)
+        if not is_melee(spec):  # ranged: a shot (the Fire Dragon breathes); melee, the Gargoyle's claws too, swings
             self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], a="fire" if u["kind"] == "drake" else spec["atk"])
         else:
             self.emit("swing", x=u["x"], y=u["y"])
@@ -501,7 +580,7 @@ class Game(BaseGame):
         elif kind == "b":
             b = self.buildings.get(ref)
             if b:
-                hit = min(b["hp"], spec["dmg"] * MATRIX[spec["atk"]]["fort"])
+                hit = min(b["hp"], spec["dmg"] * MATRIX[spec["atk"]]["fort"] * spec.get("vs_fort", 1.0))
                 b["hp"] -= hit
                 self._credit(u["owner"], "dmg", hit)
                 if b["hp"] <= 0:
@@ -511,7 +590,7 @@ class Game(BaseGame):
                         self.players[u["owner"]]["gold"] += BUILDINGS[b["kind"]]["cost"] // 4
                         self.players[u["owner"]]["razed"] += 1
         else:
-            hit = min(self.castle[ref], spec["dmg"] * MATRIX[spec["atk"]]["fort"])
+            hit = min(self.castle[ref], spec["dmg"] * MATRIX[spec["atk"]]["fort"] * spec.get("vs_fort", 1.0))
             self.castle[ref] -= hit
             self._credit(u["owner"], "dmg", hit)
             self._credit(u["owner"], "castle_dmg", hit)
@@ -558,24 +637,8 @@ class Game(BaseGame):
         if self.ai_t[pid] > 0:
             return
         self.ai_t[pid] = self.rng.uniform(2.0, 4.0)
-        mine = [b["kind"] for b in self.buildings.values() if b["owner"] == pid]
-        # counter what the enemy fields most
-        armor = {"light": 0, "medium": 0, "heavy": 0}
-        for u in self.units.values():
-            if u["team"] != team:
-                armor[UNITS[u["kind"]]["armor"]] += 1
-        counter = {"light": ["range", "kennel"], "medium": ["barracks", "kennel"], "heavy": ["mage", "range"]}
-        top = max(armor, key=armor.get)
-        if len(mine) < 2:
-            choice = self.rng.choice(["barracks", "range", "kennel"])
-        elif mine.count("bank") < 1 and len(mine) >= 3 and self.rng.random() < 0.5:
-            choice = "bank"
-        elif armor[top] >= 3 and self.rng.random() < 0.7:
-            choice = self.rng.choice(counter[top])
-        else:
-            choice = self.rng.choice(["barracks", "range", "kennel", "stable", "mage", "workshop", "tower",
-                                      "shrine", "stable", "mage"])
-        if p["gold"] < BUILDINGS[choice]["cost"]:
+        choice = self._bot_choice(pid)
+        if p["gold"] < self.price(pid, choice):
             return
         # any free point of the build area (no grid): towers and shrines toward the castle, spawners anywhere
         x0 = zone_x0(team)
@@ -589,6 +652,47 @@ class Game(BaseGame):
         else:
             spot = self.rng.choice(free)
         self.build(pid, choice, *spot)
+
+    MELEE_SPAWNERS = ("barracks", "kennel", "stable", "range")
+    RANGED_SPAWNERS = ("archery", "mage", "workshop")
+    ANY = ("barracks", "range", "kennel", "stable", "mage", "archery", "workshop", "roost", "tower", "shrine", "stable",
+           "mage", "archery")
+
+    def _bot_choice(self, pid):
+        """What a bot builds next (brief "Bots"): counter what the enemy fields. Enemy fliers >= 2: Archery Range /
+        Shaman Hut / Gargoyle Spire (the Spire never otherwise); heavy -> Shaman; light -> Archery Range / Centaur
+        Grove; medium -> War Camp / Goblin Den; a melee-only enemy (>= 4 units) -> Dragon Roost; >= 2 enemy Arrow
+        Towers -> Siege Workshop. A bot with spawners but no melee spawner builds one before a second ranged spawner."""
+        team = self.players[pid]["team"]
+        mine = [b["kind"] for b in self.buildings.values() if b["owner"] == pid]
+        foes = [UNITS[u["kind"]] for u in self.units.values() if u["team"] != team]
+        fliers = sum(1 for s in foes if s.get("fly"))
+        armor = {"light": 0, "medium": 0, "heavy": 0}
+        for s in foes:
+            armor[s["armor"]] += 1
+        top = max(armor, key=armor.get)
+        counter = {"light": ["archery", "range"], "medium": ["barracks", "kennel"], "heavy": ["mage"]}
+        melee_only = len(foes) >= 4 and not any(s.get("fly") or not is_melee(s) for s in foes)
+        enemy_towers = sum(1 for b in self.buildings.values() if b["team"] != team and b["kind"] == "tower")
+        r = self.rng.random()
+        if len(mine) < 2:
+            choice = self.rng.choice(["barracks", "range", "kennel"])
+        elif fliers >= 2 and r < 0.8:
+            choice = self.rng.choice(["archery", "mage", "aerie"])
+        elif mine.count("bank") < 1 and len(mine) >= 3 and r < 0.4:
+            choice = "bank"
+        elif enemy_towers >= 2 and r < 0.6:
+            choice = "workshop"
+        elif melee_only and r < 0.6:
+            choice = "roost"
+        elif armor[top] >= 3 and r < 0.8:
+            choice = self.rng.choice(counter[top])
+        else:
+            choice = self.rng.choice(self.ANY)
+        if choice in self.RANGED_SPAWNERS and not any(k in self.MELEE_SPAWNERS for k in mine) \
+                and any(k in self.RANGED_SPAWNERS for k in mine):
+            choice = self.rng.choice(["barracks", "kennel", "stable"])  # keep a front line before more archers
+        return choice
 
     # ---------------------------------------------------------------- view
     def view(self, pid):
@@ -608,8 +712,8 @@ class Game(BaseGame):
         }
         if me:
             out["me"] = {"id": pid, "tm": me["team"], "gold": me["gold"], "inc": self.income(pid),
-                         "strike": me["strike"], "reach": STRIKE_REACH}
+                         "strike": me["strike"], "reach": STRIKE_REACH, "prices": {"tower": self.price(pid, "tower")}}
         return out
 
     def static(self):
-        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX}
+        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER}

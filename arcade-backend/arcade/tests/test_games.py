@@ -200,7 +200,7 @@ def test_castle_build_rules():
     assert not g.build("a", "barracks", x0 + 37.3, y0 + 12.9)  # overlaps it
     assert not g.build("a", "nuke", x0 + 120, y0)
     assert not g.build("a", "barracks", 1900, y0)  # outside your build area
-    assert not g.build("a", "workshop", x0 + 120, y0)  # 200 left, costs 220
+    assert not g.build("a", "roost", x0 + 120, y0)  # 200 left, costs 240
     assert g.players["a"]["gold"] == 200
     assert not g.strike("a", castle.CASTLE_X[0] + castle.STRIKE_REACH + 1, castle.CASTLE_Y)  # too far from own castle
     assert g.strike("a", castle.CASTLE_X[0] + castle.STRIKE_REACH, castle.CASTLE_Y)
@@ -222,7 +222,8 @@ def test_castle_bots_destroy_a_castle():
 def test_castle_units_are_monsters_that_show_when_they_fight():
     # owner: "castle fight needs real towers and real monsters"
     for k, u in castle.UNITS.items():
-        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Troll", "Dragon", "Shaman", "Gargoyle")), k
+        assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Archer", "Catapult", "Dragon", "Shaman",
+                                            "Gargoyle")), k
     g = castle.Game({"starting_gold": 600}, random.Random(4))
     g.add_player("h", "H")
     g.add_bot()
@@ -1297,12 +1298,13 @@ def test_castle_fliers_melee_cant_hit_air_ranged_can():
     U = castle.UNITS
     fliers = [k for k, s in U.items() if s.get("fly")]
     assert sorted(fliers) == ["drake", "wyrm"]
-    assert U["drake"]["splash"] > 0 and U["drake"]["vs_ground"] > U["drake"]["vs_air"]
-    assert U["wyrm"]["vs_air"] > U["wyrm"]["vs_ground"]
+    # owner 2026-12-10 (brief "Roster"): the Fire Dragon hits land only, the Gargoyle air only
+    assert U["drake"]["splash"] > 0 and U["drake"]["hits"] == ("ground",)
+    assert U["wyrm"]["vs_air"] > 1 and U["wyrm"]["hits"] == ("air",)
     assert {b["unit"] for b in castle.BUILDINGS.values()} >= {"drake", "wyrm"}
     for k, s in U.items():
         if not s.get("fly"):
-            assert castle.can_hit(s, "drake") == (s["range"] > castle.MELEE), k
+            assert castle.can_hit(s, "drake") == (s["range"] > castle.MELEE and k != "catapult"), k
     assert not castle.can_hit(U["footman"], "wyrm") and castle.can_hit(U["wizard"], "wyrm")
     g = castle.Game({}, random.Random(1))
     g.add_player("a", "A")
