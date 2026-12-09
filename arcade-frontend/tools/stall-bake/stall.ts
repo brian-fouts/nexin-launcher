@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { TILT } from "../../src/games/iceBoardCamera";
-import { loadRock, stoneAll } from "../../src/games/stoneShader";
+import { loadRock } from "../../src/games/stoneShader";
 import { STALL_FOOT, STALL_FRAME, STALL_SCALE } from "../../src/games/chonkStallLogic";
 
 const FW = STALL_FOOT.w, FD = STALL_FOOT.h; // footprint 36 x 60 (the server's solid rect)
@@ -45,13 +45,20 @@ const WOOD = canvasTex(256, 256, (g, r) => {
   }
   for (let k = 0; k < 4; k++) { const x = r() * 256, y = r() * 256; g.fillStyle = "rgba(25,15,8,.6)"; g.beginPath(); g.ellipse(x, y, 7, 3, 0, 0, Math.PI * 2); g.fill(); }
 }, 3);
-/** Hide: tan leather with darker blotches, stitched seams and scorch at the edge. `shift` nudges the pigment. */
+/** Hide: tan leather, fine pores and long stretch marks (no blotches), two stitched seams, a darker sun-faded hem band.
+ * `shift` nudges the pigment. */
 const hide = (shift: number) => canvasTex(256, 256, (g, r) => {
-  g.fillStyle = shift ? "#7d5a3a" : "#86623d"; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${50 + r() * 40},${30 + r() * 25},${15 + r() * 15},${0.12 + r() * 0.2})`; g.beginPath(); g.arc(r() * 256, r() * 256, 8 + r() * 34, 0, Math.PI * 2); g.fill(); }
-  g.strokeStyle = "rgba(40,24,12,.7)"; g.lineWidth = 2; g.setLineDash([5, 4]);
-  for (const x of [85, 171]) { g.beginPath(); g.moveTo(x + (r() - 0.5) * 6, 0); g.lineTo(x + (r() - 0.5) * 6, 256); g.stroke(); }
-  g.setLineDash([]);
+  const gr = g.createLinearGradient(0, 0, 256, 0);
+  gr.addColorStop(0, shift ? "#6f4f33" : "#7a5836"); gr.addColorStop(0.5, shift ? "#80603f" : "#8a6842"); gr.addColorStop(1, shift ? "#6a4b30" : "#735333");
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2600; i++) { const v = r(); g.fillStyle = v < 0.5 ? "rgba(45,28,14,.18)" : "rgba(160,125,85,.14)"; g.fillRect(r() * 256, r() * 256, 1, 1); } // pores
+  for (let i = 0; i < 40; i++) { const y = r() * 256; g.strokeStyle = `rgba(55,35,18,${0.06 + r() * 0.08})`; g.lineWidth = 0.6 + r(); g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(85, y + (r() - 0.5) * 10, 170, y + (r() - 0.5) * 10, 256, y + (r() - 0.5) * 6); g.stroke(); } // stretch marks
+  for (const y of [86, 170]) { // seams: a ridge line and cross stitches
+    g.strokeStyle = "rgba(35,20,10,.65)"; g.lineWidth = 2; g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + 2); g.stroke();
+    g.strokeStyle = "rgba(205,180,140,.7)"; g.lineWidth = 1;
+    for (let x = 3; x < 256; x += 7) { g.beginPath(); g.moveTo(x, y - 3); g.lineTo(x + 3, y + 4); g.stroke(); }
+  }
+  g.fillStyle = "rgba(40,24,12,.35)"; g.fillRect(244, 0, 12, 256); // the hem band at the front edge (u = 1)
 }, 11 + shift);
 const WEAR = canvasTex(128, 128, (g, r) => {
   g.fillStyle = "#808080"; g.fillRect(0, 0, 128, 128);
@@ -119,6 +126,34 @@ function haunch() {
   return g;
 }
 
+/** The castle's stone look (stoneShader.ts: toned grey, CC0 rock grain projected along each face's main axis), done with
+ * box-projected UVs and a plain map: the rock file is so dark that the shader's grain barely shows. */
+const STONE_SCALE = 0.08; // the castle's grain size (castleSprite.ts)
+function rockAll(root: THREE.Object3D, rock: THREE.Texture) {
+  root.updateMatrixWorld(true);
+  const p = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
+  const mat = new THREE.MeshStandardMaterial({ map: rock, color: new THREE.Color("#ada392").multiplyScalar(Number(new URLSearchParams(location.search).get("sgrey") ?? "1.2")), roughness: 0.95, metalness: 0, bumpMap: rock, bumpScale: 1.2 });
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const g = m.geometry.clone().toNonIndexed(); g.computeVertexNormals();
+    const pos = g.attributes.position, nor = g.attributes.normal, uv = new Float32Array(pos.count * 2);
+    nm.getNormalMatrix(m.matrixWorld);
+    for (let t = 0; t < pos.count; t += 3) { // one projection per triangle, from its face normal
+      n.set(0, 0, 0); for (let k = 0; k < 3; k++) n.add(new THREE.Vector3().fromBufferAttribute(nor, t + k));
+      n.applyMatrix3(nm).normalize();
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      for (let k = 0; k < 3; k++) {
+        p.fromBufferAttribute(pos, t + k).applyMatrix4(m.matrixWorld);
+        const [u, v] = ax >= ay && ax >= az ? [p.z, p.y] : ay >= az ? [p.x, p.z] : [p.x, p.y];
+        uv[(t + k) * 2] = u * STONE_SCALE; uv[(t + k) * 2 + 1] = v * STONE_SCALE;
+      }
+    }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    m.geometry = g; m.material = mat;
+  });
+}
+
 async function kitWall(): Promise<THREE.Object3D> {
   const g = await new GLTFLoader().loadAsync("/models/castle/wall.glb");
   return g.scene;
@@ -146,7 +181,7 @@ async function stall(lit: boolean, shift: number, rock: THREE.Texture): Promise<
   base.add(piece(FD / 2, 3, FD / 4, Math.PI / 2), piece(FD / 2, 3, (3 * FD) / 4, Math.PI / 2)); // back
   base.add(piece(FW, FW / 2, 3, 0), piece(FW, FW / 2, FD - 3, 0)); // ends
   base.add(box(FW - 8, BASE_H - 2, FD - 8, new THREE.MeshStandardMaterial({ color: "#8f8a80" }), FW / 2, (BASE_H - 2) / 2, FD / 2));
-  stoneAll(base, rock, 0.11);
+  rockAll(base, rock);
   s.add(base);
   // --- the counter: a heavy timber slab, overhanging the stone a little toward the buyer, and a plank deck behind it
   s.add(box(12, COUNTER_T, FD + 2, woodM, FW - 6, BASE_H + COUNTER_T / 2, FD / 2, [1, 3]));
@@ -159,31 +194,46 @@ async function stall(lit: boolean, shift: number, rock: THREE.Texture): Promise<
   beamF.rotation.x = Math.PI / 2; beamF.position.set(PX, AWN_FRONT, FD / 2); beamF.castShadow = true;
   const beamB = beamF.clone(); beamB.position.set(3, AWN_BACK, FD / 2);
   s.add(beamF, beamB);
-  // the hide: a sagging sheet from the back beam to past the front beam (the far edge hangs ragged)
-  const span = PX + 10, rise = AWN_BACK - AWN_FRONT;
+  // the hide: sags between the beams, folds running down the slope, a heavy rolled hem along the front that dips between the pegs.
+  // Kept inside the footprint: from x 1 (behind the back beam) to x 31 (over the counter).
+  const AWN_X0 = 1, AWN_X1 = 31;
+  const span = AWN_X1 - AWN_X0, rise = AWN_BACK - AWN_FRONT;
   const slope = Math.hypot(span, rise);
-  const sheet = new THREE.PlaneGeometry(slope, FD + 8, 10, 12);
+  const sheet = new THREE.PlaneGeometry(slope, FD + 4, 24, 30);
   const pos = sheet.attributes.position;
+  const fold = (u: number, v: number) => Math.sin(v * Math.PI * 6 + 0.7) * 0.8 * (0.35 + u) + Math.sin(v * Math.PI * 13 + 2) * 0.3 * u;
   for (let i = 0; i < pos.count; i++) {
-    const u = (pos.getX(i) / slope) + 0.5, v = pos.getY(i) / (FD + 8) + 0.5;
-    const sag = Math.sin(u * Math.PI) * 2.2 + Math.sin(v * Math.PI * 3) * 0.6 * u; // sags between the beams, ripples
-    pos.setZ(i, -sag);
+    const u = (pos.getX(i) / slope) + 0.5, v = pos.getY(i) / (FD + 4) + 0.5;
+    const sag = Math.sin(u * Math.PI) * 3.2 * (0.6 + 0.4 * Math.sin(v * Math.PI)); // deepest mid-span
+    const lip = u > 0.86 ? Math.pow((u - 0.86) / 0.14, 2) * (4 + Math.abs(Math.sin(v * Math.PI * 3)) * 3) : 0; // the front edge droops between pegs
+    pos.setZ(i, -sag - fold(u, v) - lip);
   }
   sheet.computeVertexNormals();
-  const awn = new THREE.Mesh(sheet, new THREE.MeshStandardMaterial({ map: hide(shift), roughness: 0.85, side: THREE.DoubleSide }));
-  awn.rotation.order = "YXZ";
+  const awn = new THREE.Mesh(sheet, new THREE.MeshStandardMaterial({ map: hide(shift), bumpMap: WEAR, bumpScale: 0.4, roughness: 0.8, side: THREE.DoubleSide }));
   awn.rotation.set(-Math.PI / 2, 0, 0);
   const tilt = Math.atan2(rise, span);
   const holder = new THREE.Group();
   holder.add(awn);
   holder.rotation.z = -tilt;
-  holder.position.set(PX - span / 2 + 3, (AWN_BACK + AWN_FRONT) / 2 + 2.5, FD / 2);
+  holder.position.set((AWN_X0 + AWN_X1) / 2, (AWN_BACK + AWN_FRONT) / 2 + 2.2, FD / 2);
   awn.castShadow = awn.receiveShadow = true;
   s.add(holder);
+  // the rolled hem: a rope-thick roll of hide following the drooping front edge
+  holder.updateMatrixWorld(true);
+  const hemPts: THREE.Vector3[] = [];
+  for (let k = 0; k <= 30; k++) { // the sheet's own front-edge vertices (u = 1), into stall space
+    const v = k / 30, yv = (v - 0.5) * (FD + 4);
+    const lip = 4 + Math.abs(Math.sin(v * Math.PI * 3)) * 3;
+    hemPts.push(awn.localToWorld(new THREE.Vector3(slope / 2, yv, -fold(1, v) - lip - 0.6)));
+  }
+  const hem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hemPts), 60, 1.1, 6), new THREE.MeshStandardMaterial({ color: shift ? "#4d3522" : "#553a24", roughness: 0.85 }));
+  hem.castShadow = true;
+  s.add(hem);
   // --- spare hooks on chains from the front beam, between the posts
-  const arm = (z: number) => box(13, 1.6, 1.6, woodM, PX + 6, AWN_FRONT - 3, z); // short pegs out over the counter
+  // (low over the counter, so their shadows land on the counter, not out on the grass)
+  const arm = (z: number) => box(8, 1.6, 1.6, woodM, PX + 3, AWN_FRONT - 3, z); // short pegs out over the counter
   s.add(arm(FD * 0.3), arm(FD * 0.5), arm(FD * 0.7));
-  s.add(hangingHook(PX + 11, AWN_FRONT - 4, FD * 0.3, 5, 0.3), hangingHook(PX + 11, AWN_FRONT - 4, FD * 0.5, 7, -0.4), hangingHook(PX + 11, AWN_FRONT - 4, FD * 0.7, 4, 0.9));
+  s.add(hangingHook(PX + 6, AWN_FRONT - 4, FD * 0.3, 7, 0.3), hangingHook(PX + 6, AWN_FRONT - 4, FD * 0.5, 8, -0.4), hangingHook(PX + 6, AWN_FRONT - 4, FD * 0.7, 6, 0.9));
   // --- a rack at the back end with a haunch hung on it
   s.add(box(2.4, 34, 2.4, woodM, 6, TOP + 17, FD - 12), box(2.4, 34, 2.4, woodM, 16, TOP + 17, FD - 12), box(14, 2, 2.6, woodM, 11, TOP + 33, FD - 12));
   const ham = haunch(); ham.rotation.z = Math.PI; ham.position.set(11, TOP + 21, FD - 12);
@@ -199,23 +249,26 @@ async function stall(lit: boolean, shift: number, rock: THREE.Texture): Promise<
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.3, 5, 10), frame); ring.position.y = 6.6;
   lan.add(glass, cap, foot, ring);
   lan.traverse((o) => { (o as THREE.Mesh).castShadow = true; });
-  lan.position.set(FW + 5, 66, 8);
-  const lamArm = box(FW + 6 - PX, 1, 1, frame, (PX + FW + 6) / 2, 74, 8); lamArm.castShadow = true;
-  const hang = box(0.5, 5, 0.5, frame, FW + 5, 72, 8);
+  lan.position.set(FW + 1, 66, 8);
+  const lamArm = box(FW + 2 - PX, 1, 1, frame, (PX + FW + 2) / 2, 74, 8); lamArm.castShadow = true;
+  const hang = box(0.5, 5, 0.5, frame, FW + 1, 72, 8);
   s.add(lan, lamArm, hang);
   if (lit) {
-    const pl = new THREE.PointLight("#ffb050", 900, 90, 1.2);
-    pl.position.set(FW + 5, 64, 8);
+    const pl = new THREE.PointLight("#ffa040", 3000, 140, 1.1);
+    pl.position.set(FW + 1, 63, 8);
     s.add(pl);
-    // the warm pool on the ground in front of the counter
-    const pool = canvasTex(128, 128, (g) => {
+    // warm light pools: a strong one on the counter top under the lantern, a wide one on the ground in front of the counter
+    const glow = (a0: number, seed: number) => canvasTex(128, 128, (g) => {
       const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      gr.addColorStop(0, "rgba(255,190,100,.42)"); gr.addColorStop(0.5, "rgba(255,170,80,.18)"); gr.addColorStop(1, "rgba(255,160,70,0)");
+      gr.addColorStop(0, `rgba(255,170,80,${a0})`); gr.addColorStop(0.5, `rgba(250,135,45,${a0 * 0.6})`); gr.addColorStop(1, "rgba(240,120,30,0)");
       g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-    }, 1);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(56, 70), new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false }));
-    p.rotation.x = -Math.PI / 2; p.position.set(FW + 16, 0.3, 22);
-    s.add(p);
+    }, seed);
+    const pool = (w: number, d: number, a0: number, x: number, y: number, z: number) => {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: glow(a0, 1), transparent: true, depthWrite: false, toneMapped: false }));
+      p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); s.add(p);
+    };
+    pool(16, 34, 0.75, FW - 6, BASE_H + COUNTER_T + 0.3, 14); // on the counter
+    pool(46, 64, 0.78, FW + 8, 0.3, 22); // on the ground in front
   }
   return s;
 }
@@ -270,7 +323,19 @@ async function frame(right: boolean, lit: boolean, rock: THREE.Texture): Promise
 }
 
 async function bake() {
-  const rock = await loadRock();
+  // the castle's CC0 rock, levelled: the file is very dark (mean ~25/255), so its grain barely moves the castle shader.
+  // Stretched to grey around 0.62 with +-0.22 per standard deviation, desaturated; the stone colour comes from the material.
+  const img = (await loadRock()).image as HTMLImageElement;
+  const rc = document.createElement("canvas"); rc.width = img.width; rc.height = img.height;
+  const rg = rc.getContext("2d")!; rg.drawImage(img, 0, 0);
+  const id = rg.getImageData(0, 0, rc.width, rc.height), d = id.data;
+  let sum = 0, sq = 0; const N = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += l; sq += l * l; }
+  const mean = sum / N, sd = Math.sqrt(sq / N - mean * mean) || 1;
+  for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; const v = Math.max(0, Math.min(255, 255 * (0.62 + ((l - mean) / sd) * 0.22))); d[i] = d[i + 1] = d[i + 2] = v; }
+  rg.putImageData(id, 0, 0);
+  const rock = new THREE.CanvasTexture(rc);
+  rock.wrapS = rock.wrapT = THREE.RepeatWrapping; rock.colorSpace = THREE.SRGBColorSpace;
   const frames: Record<string, string> = {};
   for (const right of [false, true]) for (const lit of [false, true]) {
     const c = await frame(right, lit, rock);

@@ -18,8 +18,11 @@ import { hookOutline } from "../../src/games/chonkArt";
 
 const GAME = new URLSearchParams(location.search).get("game") ?? "bling-my-grunt"; // or chonk-sticks (docs/art/chonk-shop.md)
 const HEAD_FROM = Number(new URLSearchParams(location.search).get("head") ?? "0.2"); // makeAxe: handle from y 0 up, head near the top
-const BUST_TURN = Number(new URLSearchParams(location.search).get("bturn") ?? "-0.8");
-const LEAN = Number(new URLSearchParams(location.search).get("lean") ?? "-1.2");
+const BUST_TURN = Number(new URLSearchParams(location.search).get("bturn") ?? "-0.25");
+const HEAD_UP = Number(new URLSearchParams(location.search).get("headup") ?? "0.45");
+const CROP = Number(new URLSearchParams(location.search).get("crop") ?? "0.11");
+const STRIDE = Number(new URLSearchParams(location.search).get("stride") ?? "-0.35");
+const LEAN = Number(new URLSearchParams(location.search).get("lean") ?? "-0.6");
 const REGEN_TURN = Number(new URLSearchParams(location.search).get("turn") ?? "-1.3");
 const FRAME = 160; // px per sprite in the atlas
 const SS = 3; // rendered at 3x, then downscaled (clean edges)
@@ -400,25 +403,28 @@ function healthBust() {
   const o = orc({}, "idle", 0.4, undefined, false);
   o.root.rotation.set(-0.42, AZ + BUST_TURN, 0, "YXZ"); // leaned back: Warrok's idle hunch, stood up straight
   s.add(o.root);
+  bone(o.root, "Head").rotation.x -= HEAD_UP; // chin up
   o.root.updateMatrixWorld(true);
   const neck = at(bone(o.root, "Neck")), chest = at(bone(o.root, "Spine1"));
+  // crop: his red shoulder pad (screen left) is cut by a plane seen edge-on, so it reads as the picture's edge
+  const crop = keep(RIGHT.clone(), neck.clone().addScaledVector(RIGHT, -o.h * CROP));
   const cut = keep(UP, chest.lerp(neck, 0.45));
-  clip(o.root, [cut]);
-  return shoot(s, pointsOf(o.root, [cut], 2));
+  clip(o.root, [cut, crop]);
+  return shoot(s, pointsOf(o.root, [cut, crop], 2));
 }
 /** Drops alpha islands smaller than `min` px (stray slivers of a clipped model). */
-function despeck(c: HTMLCanvasElement, min = 40) {
+function despeck(c: HTMLCanvasElement, min = 40, solid = 6) { // `solid`: alpha that counts as connected (soft puffs must not join the slivers)
   const g = c.getContext("2d")!;
   const im = g.getImageData(0, 0, c.width, c.height), d = im.data, W = c.width, H = c.height;
   const seen = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) {
-    if (seen[i] || d[i * 4 + 3] < 6) continue;
+    if (seen[i] || d[i * 4 + 3] < solid) continue;
     const comp: number[] = [i]; seen[i] = 1;
     for (let k = 0; k < comp.length; k++) {
       const j = comp[k], x = j % W, y = (j / W) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy, n = ny * W + nx;
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[n] || d[n * 4 + 3] < 6) continue;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[n] || d[n * 4 + 3] < solid) continue;
         seen[n] = 1; comp.push(n);
       }
     }
@@ -472,7 +478,7 @@ const BLING: Record<string, () => HTMLCanvasElement> = {
   armor() { // a layered steel pauldron (cap + two lames, riveted) in front of the spiked helmet
     const s = new THREE.Scene();
     // worn steel (brief: roughness ~0.5, wear showing): darker than the axe steel, scratches raised
-    const worn = () => { const m = steel(); m.color.multiplyScalar(0.62); m.bumpScale = 1.4; m.envMapIntensity = 0.6; return m; };
+    const worn = iron; // the same worn iron as Chonk's pauldron (brief: roughness ~0.5, darker, scratched; no chrome)
     const plate = pauldron(worn, false);
     plate.rotation.set(0.35, AZ, -0.35);
     plate.position.set(0.1, -0.03, 0.16);
@@ -586,43 +592,56 @@ const CHONK: Record<string, () => HTMLCanvasElement> = {
   hook_speed() { // the hook in flight, chain stretched out diagonally behind it, motion blur on the chain only
     const s = new THREE.Scene();
     const h = meatHook(); aim(h, HOOK_DIR); h.scale.setScalar(1.35); s.add(h);
-    const c = chain(7); aim(c, HOOK_DIR.clone().negate()); c.position.copy(HOOK_DIR).multiplyScalar(-20); s.add(c);
-    for (let k = 1; k <= 4; k++) { // the blur: fading copies trailing behind
-      const gch = chain(7, 0.3 - 0.05 * k); aim(gch, HOOK_DIR.clone().negate()); gch.position.copy(HOOK_DIR).multiplyScalar(-20 - k * 2.4); s.add(gch);
+    const c = chain(10); aim(c, HOOK_DIR.clone().negate()); c.position.copy(HOOK_DIR).multiplyScalar(-20); s.add(c);
+    for (let k = 1; k <= 7; k++) { // the blur: fading copies of the chain smeared back along its line
+      const gch = chain(10, 0.4 - 0.05 * k); aim(gch, HOOK_DIR.clone().negate()); gch.position.copy(HOOK_DIR).multiplyScalar(-20 - k * 1.8); s.add(gch);
     }
     return shoot(s, [...pointsOf(h, [], 1), ...pointsOf(c, [], 2)]);
   },
-  hitbox() { // an oversized, wide-billed hook with a normal one behind it for scale
+  hitbox() { // an oversized hook with a wide bill, a normal one next to it for scale
     const s = new THREE.Scene();
-    const big = meatHook(); big.scale.set(1.25, 1.55, 1.3); aim(big, SCREEN_UP.clone().addScaledVector(RIGHT, 0.25)); big.scale.set(1.25, 1.55, 1.3);
-    const small = meatHook(); aim(small, SCREEN_UP.clone().addScaledVector(RIGHT, 0.25)); small.scale.setScalar(0.62);
-    small.position.copy(RIGHT).multiplyScalar(-24).addScaledVector(VIEW, -12).addScaledVector(SCREEN_UP, -6);
+    const up = SCREEN_UP.clone().addScaledVector(RIGHT, 0.2);
+    const big = meatHook(); aim(big, up); big.scale.set(1.3, 1.9, 1.4); // the bill (the curve) much wider
+    const small = meatHook(); aim(small, up); small.scale.setScalar(0.5);
+    small.position.copy(RIGHT).multiplyScalar(-30).addScaledVector(SCREEN_UP, -8);
     s.add(big, small);
     return shoot(s, [...pointsOf(big, [], 1), ...pointsOf(small, [], 1)]);
   },
-  run_speed() { // Warrok's bare clawed foot and shin, dust off the heel (chonks are barefoot)
+  run_speed() { // Warrok's bare shin and clawed foot in profile, mid-stride (heel up, pushing off), dust off the heel
     const s = new THREE.Scene();
     const o = orc({}, "idle", 0.4, undefined, false);
     o.root.rotation.y = AZ + Math.PI / 2; // his right side to the camera, toes to the right
     s.add(o.root);
     o.root.updateMatrixWorld(true);
     const r = o.root;
-    const ankle = at(bone(r, "RightFoot")), toe = at(bone(r, "RightToe_End")), knee = at(bone(r, "RightLeg")), other = at(bone(r, "LeftFoot"));
-    const side = ankle.clone().sub(other); side.y = 0; const sideN = side.clone().normalize();
+    const toe0 = at(bone(r, "RightToe_End")), hipR0 = at(bone(r, "RightUpLeg")), hipL0 = at(bone(r, "LeftUpLeg"));
+    const side0 = hipR0.clone().sub(hipL0); side0.y = 0; side0.normalize();
+    // the push-off: tip him forward over his toes, so the heel comes up and the shin leans into the stride
+    const pivot = new THREE.Group(); pivot.position.copy(toe0); s.add(pivot); pivot.updateMatrixWorld(true);
+    pivot.attach(r);
+    pivot.rotateOnWorldAxis(side0, STRIDE);
+    pivot.updateMatrixWorld(true);
+    const ankle = at(bone(r, "RightFoot")), toe = at(bone(r, "RightToe_End")), knee = at(bone(r, "RightLeg"));
+    const hipR = at(bone(r, "RightUpLeg")), hipL = at(bone(r, "LeftUpLeg"));
+    const sideN = side0;
     const fwd = toe.clone().sub(ankle); fwd.y = 0; fwd.normalize();
-    const cuts = [keep(side, ankle.clone().lerp(other, 0.5)), keep(sideN.clone().negate(), ankle.clone().addScaledVector(sideN, o.h * 0.05)),
-      keep(fwd.clone().negate(), toe.clone().addScaledVector(fwd, o.h * 0.03)), keep(fwd, ankle.clone().addScaledVector(fwd, -o.h * 0.08)),
-      keep(UP.clone().negate().addScaledVector(VIEW, LEAN), knee.clone().lerp(ankle, 0.3))]; // the shin cut leans so we never look into the hollow leg
+    const cuts = [keep(sideN, hipR.clone().lerp(hipL, 0.5)), // only his right leg ...
+      keep(sideN.clone().negate(), knee.clone().addScaledVector(sideN, o.h * 0.05)), // ... not the hand hanging beside it
+      keep(UP.clone().negate().addScaledVector(VIEW, LEAN), hipR.clone().lerp(knee, 0.9))]; // knee down; leans away from the camera (no hollow leg)
     clip(r, cuts);
     const pts = pointsOf(r, cuts, 1);
     const heel = ankle.clone().addScaledVector(fwd, -o.h * 0.03); heel.y = o.h * 0.015;
-    s.add(puffs(46, 5, (rr) => {
+    const dust = new THREE.Scene(); // its own pass: the soft puff must not join the leg in despeck
+    dust.add(puffs(46, 5, (rr) => {
       const k = rr();
       return { p: heel.clone().addScaledVector(fwd, -o.h * (0.01 + 0.08 * k)).add(new THREE.Vector3(0, o.h * 0.05 * k * rr(), 0)),
         size: o.h * (0.03 + 0.05 * k), color: new THREE.Color("#a5967c"), alpha: 0.5 - 0.32 * k };
     }));
     pts.push(heel.clone().addScaledVector(fwd, -o.h * 0.09));
-    return despeck(shoot(s, pts), 400);
+    const leg = despeck(shoot(s, pts), 1500);
+    const puff = shoot(dust, pts); // same points, same framing
+    const g = leg.getContext("2d")!; g.globalCompositeOperation = "destination-over"; g.drawImage(puff, 0, 0);
+    return leg;
   },
   health: healthBust,
   damage() { // the meat hook through a raw haunch, a few dark drips
@@ -651,6 +670,8 @@ const CHONK: Record<string, () => HTMLCanvasElement> = {
   },
 };
 const SPRITES = GAME === "chonk-sticks" ? CHONK : BLING;
+/** Dark iron on dark cells: these get a brighter key and a much stronger rim. */
+const IRON_LIT = new Set(GAME === "chonk-sticks" ? ["hook_speed", "hitbox", "damage", "armor"] : ["armor"]);
 if (GAME === "chonk-sticks") { CHARACTERS.add("run_speed"); CHARACTERS.delete("move_speed"); CHARACTERS.delete("count"); CHARACTERS.delete("regen"); }
 
 async function bake() {
@@ -665,7 +686,7 @@ async function bake() {
     const f = SPRITES[k];
     if (!f) throw new Error(`no sprite recipe for ${k}`);
     const x = (i % COLS) * FRAME, y = Math.floor(i / COLS) * FRAME;
-    BOOST = CHARACTERS.has(k) ? CHAR_BOOST : 1;
+    BOOST = CHARACTERS.has(k) ? CHAR_BOOST : IRON_LIT.has(k) ? 1.5 : 1;
     g.drawImage(f(), x, y);
     frames[k] = { x, y, w: FRAME, h: FRAME };
   });
