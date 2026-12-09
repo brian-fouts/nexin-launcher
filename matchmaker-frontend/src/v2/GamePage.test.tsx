@@ -81,7 +81,8 @@ describe('GamePage', () => {
     renderPage()
     fireEvent.click(await screen.findByText('Create game'))
     fireEvent.click(screen.getByLabelText('Allow watchers'))
-    fireEvent.click(screen.getByText('Start'))
+    expect(screen.queryByText('Start')).toBeNull() // it opens a lobby; the game's host starts it there
+    fireEvent.click(screen.getByText('Create'))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://game.loki-console.com/checkers?ticket=t'))
     expect(calls.find((c) => c.path === '/games/g1/sessions')?.body).toEqual({ settings: {}, watchers_allowed: false })
   })

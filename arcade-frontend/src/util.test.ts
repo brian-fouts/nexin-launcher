@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blendById, blendRows, color, COLORS, fit, fmtTime, lerpAngle, moveVector, parseLaunch, Snapshots, toWorld, wsUrl } from "./util";
-import { launcherUrl, lobbyModel } from "./lobby";
+import { launcherUrl, lobbyModel, openSeats, startButton, startClick } from "./lobby";
 import { GAMES } from "./info";
 
 describe("launch + urls", () => {
@@ -104,5 +104,34 @@ describe("lobby sides (Castle Squabble: players pick a side, open seats are bots
     const full = lobbyModel({ ...lobby, sides: { n: 2, per: [1, 1], of: { a: 0, b: 1 } } }, "a", "player");
     expect(full.sides![1].canSit).toBe(false);
     expect(lobbyModel({ ...lobby, sides: null }, "a", "player").sides).toBeNull();
+  });
+});
+
+describe("host Start button (owner 2026-12-09: the host starts AFTER the right people are in the right seats)", () => {
+  const players = [{ id: "a", name: "A", connected: true, host: true }];
+  const lobby = { players, host: "a", bots: 0, max_bots: 0, watchers: [], start_in: 3, sides: { n: 2, per: [2, 2], of: { a: 0 } } };
+  const m = lobbyModel(lobby, "a", "player");
+  const mouse = { detail: 1 }, key = { detail: 0 };
+  it("a click as the lobby appears does nothing (the grace)", () => {
+    const b = startButton(m, 1700, false);
+    expect(b.enabled).toBe(false);
+    expect(b.label).toBe("Start game (2)");
+    expect(startClick(b, mouse)).toBe("ignore");
+  });
+  it("with empty seats the first click only asks; the second starts", () => {
+    expect(openSeats(m)).toBe(3);
+    const first = startButton(m, 0, false);
+    expect(startClick(first, mouse)).toBe("confirm");
+    const second = startButton(m, 0, true);
+    expect(second.label).toBe("Yes, start with 3 bots");
+    expect(startClick(second, mouse)).toBe("send");
+  });
+  it("Enter/Space on a focused Start button never starts", () => {
+    expect(startClick(startButton(m, 0, true), key)).toBe("ignore");
+  });
+  it("all seats taken: one click starts", () => {
+    const full = lobbyModel({ ...lobby, players: [...players, { id: "b", name: "B", connected: true, host: false }],
+      sides: { n: 2, per: [1, 1], of: { a: 0, b: 1 } } }, "a", "player");
+    expect(startClick(startButton(full, 0, false), mouse)).toBe("send");
   });
 });

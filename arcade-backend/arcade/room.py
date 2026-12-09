@@ -20,6 +20,10 @@ ROOMS: dict = {}
 ABANDON_SECONDS = 90  # a started game with no human connected for this long ends as "game abandoned"
 LOBBY_EMPTY_SECONDS = 120  # a lobby nobody is in for this long ends as "game abandoned"
 STOP_AFTER_END_SECONDS = 900
+# owner (2026-12-09): "the host should start the game AFTER they have decided the correct people are in the correct
+# seats". Prod logs showed each start ~1.3 s after the host's page connected (a click landing on Start as the lobby
+# appeared). A start this soon after someone became host is refused; the lobby greys Start out for the same time.
+START_GRACE_SECONDS = 3.0
 
 
 def get_room(spec: catalog.GameSpec, session, server) -> "Room":
@@ -41,6 +45,7 @@ class Room:
         self.order: list = []  # human player ids in join order
         self.names: dict = {}
         self.host: str | None = None
+        self.host_since = clock()  # when the current host took the host seat (START_GRACE_SECONDS)
         settings = session.settings or {}
         default = next((f.get("default", 0) for f in spec.schema if f["key"] == "bots"), 0)
         self.bots = int(settings.get("bots", default) or 0)
@@ -90,7 +95,7 @@ class Room:
                 self.order.append(seat.identity_id)
             self.names[seat.identity_id] = seat.name
             if self.host is None or self.host not in self.humans_connected():
-                self.host = seat.identity_id
+                self._set_host(seat.identity_id)
             if self.game is not None:
                 ok = seat.identity_id in self.game.names or self.game.add_player(seat.identity_id, seat.name)
                 if not ok:
@@ -117,8 +122,16 @@ class Room:
                     self.order.remove(seat.identity_id)
                 if self.host == seat.identity_id:
                     rest = self.humans_connected()
-                    self.host = rest[0] if rest else None
+                    self._set_host(rest[0] if rest else None)
         self.dirty = True
+
+    def _set_host(self, pid):
+        if pid != self.host:
+            self.host, self.host_since = pid, self.clock()
+
+    def start_wait(self) -> float:
+        """Seconds until the host may start (0 = now)."""
+        return max(0.0, START_GRACE_SECONDS - (self.clock() - self.host_since))
 
     def closed_by_matchmaker(self, reason):
         if self.phase != "ended":
@@ -141,6 +154,8 @@ class Room:
         if kind == "start":
             if self.phase != "lobby" or me != self.host:
                 return await self._error(consumer, "Only the host can start the game.")
+            if self.start_wait() > 0:
+                return await self._error(consumer, "Give everyone a moment to join and pick a side first.")
             self._begin()
         elif kind == "bots":
             if self.phase != "lobby" or me != self.host:
@@ -258,7 +273,8 @@ class Room:
             side_view = {"n": sides, "per": self._per_side(), "of": {p: self.sides.get(p, 0) for p in self.order}}
         return {"players": [{"id": p, "name": self.names.get(p, "Player"), "connected": p in connected,
                              "host": p == self.host} for p in self.order],
-                "host": self.host, "bots": self.bots, "max_bots": getattr(cls, "MAX_BOTS", 7),
+                "host": self.host, "start_in": round(self.start_wait(), 1) if self.phase == "lobby" else 0,
+                "bots": self.bots, "max_bots": getattr(cls, "MAX_BOTS", 7),
                 "watchers": sorted(s.name for s in self.sockets.values() if s.role == "watcher"),
                 "rematch": self.rematch and {"from": self.rematch["from"], "names": self.rematch["names"]},
                 "sides": side_view,

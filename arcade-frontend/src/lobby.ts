@@ -30,3 +30,33 @@ export function launcherUrl(host: string): string {
   const h = host.replace(/^arcade\./, "matchmaker.");
   return h === host && !host.startsWith("matchmaker.") ? "https://matchmaker.loki-console.com/" : `https://${h}/`;
 }
+
+/** The host's Start button. Owner (2026-12-09): "the host should start the game AFTER they have decided the correct
+ *  people are in the correct seats". Greyed out for the server's start grace (`start_in`), and with empty seats the
+ *  first click only asks "Start with N bots?" (a second click starts). */
+export interface StartButton { enabled: boolean; label: string; confirm: boolean; note: string }
+
+export function openSeats(model: LobbyModel): number {
+  return model.sides ? model.sides.reduce((n, s) => n + s.open, 0) : 0;
+}
+
+export function startButton(model: LobbyModel, waitMs: number, confirming: boolean): StartButton {
+  const open = openSeats(model);
+  const bots = `${open} empty seat${open === 1 ? "" : "s"} will be bot${open === 1 ? "" : "s"}`;
+  if (waitMs > 0) return { enabled: false, label: `Start game (${Math.ceil(waitMs / 1000)})`, confirm: false,
+    note: "Waiting a moment so friends can join and pick a side." };
+  if (open > 0 && confirming) return { enabled: true, label: `Yes, start with ${open} bot${open === 1 ? "" : "s"}`,
+    confirm: false, note: `Start now? ${bots}.` };
+  return { enabled: true, label: "Start game", confirm: open > 0, note: open > 0 ? `Start when everyone is seated (${bots}).` : "" };
+}
+
+/** Only a real mouse/touch click starts a game: Enter/Space on a focused button (detail 0) does not. */
+export function isPointerClick(ev: { detail?: number }): boolean {
+  return (ev.detail ?? 0) > 0;
+}
+
+/** What a click on the host's Start button does: send "start", ask to confirm (empty seats), or nothing. */
+export function startClick(btn: StartButton, ev: { detail?: number }): "send" | "confirm" | "ignore" {
+  if (!btn.enabled || !isPointerClick(ev)) return "ignore";
+  return btn.confirm ? "confirm" : "send";
+}

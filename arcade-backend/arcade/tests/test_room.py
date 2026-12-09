@@ -146,3 +146,65 @@ async def test_static_data_resent_when_the_game_changes_it():
     await r.broadcast()
     statics = [m for m in a.sent if m.get("static")]
     assert len(statics) == 2 and statics[-1]["static"]["v"] == r.game.static_version
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def make_clocked(slug, settings, clock):
+    spec = catalog.GAMES[slug]
+    session = SimpleNamespace(session_id="s1", settings=settings, watchers_allowed=True)
+    return Room(spec, session, FakeServer(), clock=clock, rng=random.Random(1))
+
+
+@pytest.mark.asyncio
+async def test_castle_lobby_waits_for_the_host_not_an_instant_start(monkeypatch):
+    """Owner 2026-12-09: "i selected 4 player game and it just started immediately without giving anyone a chance to
+    start. the host should start the game AFTER they have decided the correct people are in the correct seats"."""
+    from arcade import room as room_mod
+    monkeypatch.setattr(room_mod, "START_GRACE_SECONDS", 3.0)
+    clock = Clock()
+    r = make_clocked("castle-squabble", {"seats": 4}, clock)
+    host, friend = Sock(), Sock()
+    await r.connect(host, seat("a"))
+    await r.broadcast()
+    st = [m for m in host.sent if m["type"] == "state"][-1]
+    assert st["phase"] == "lobby" and st["lobby"]["start_in"] == 3.0
+    clock.t += 1.3  # prod: a start ~1.3 s after the page connected
+    await r.command(host, {"type": "start"})
+    assert r.phase == "lobby" and r.game is None and host.sent[-1]["type"] == "error"
+    for _ in range(20):  # nothing starts it on its own
+        r.tick(0.5)
+        clock.t += 0.5
+    assert r.phase == "lobby"
+    await r.connect(friend, seat("b"))  # a friend joins and picks East
+    await r.command(friend, {"type": "side", "side": 1})
+    await r.command(friend, {"type": "start"})  # not the host
+    assert r.phase == "lobby"
+    await r.command(host, {"type": "start"})  # the host's own click, after the seats are sorted
+    assert r.phase == "playing"
+    assert {pid: p["team"] for pid, p in r.game.players.items() if pid in ("a", "b")} == {"a": 0, "b": 1}
+
+
+@pytest.mark.asyncio
+async def test_new_host_gets_the_grace_too(monkeypatch):
+    from arcade import room as room_mod
+    monkeypatch.setattr(room_mod, "START_GRACE_SECONDS", 3.0)
+    clock = Clock()
+    r = make_clocked("castle-squabble", {"seats": 4}, clock)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    clock.t += 10
+    await r.connect(b, seat("b"))
+    await r.disconnect(a)
+    assert r.host == "b" and r.lobby_view()["start_in"] == 3.0
+    await r.command(b, {"type": "start"})
+    assert r.phase == "lobby"
+    clock.t += 3
+    await r.command(b, {"type": "start"})
+    assert r.phase == "playing"

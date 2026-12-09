@@ -52,6 +52,20 @@ team of players vs a team of bots the same size"
   most that many players (matchmaker + SDK read `seats`); each player picks West or East in the lobby (a side with a
   free seat); at the start every empty seat is a bot.
 
+## Lobby: the host starts, deliberately (owner, 2026-12-09)
+
+"there is supposed to be a lobby where people have an opportunity to join the game and pick a team. i selected 4 player
+game and it just started immediately without giving anyone a chance to start. the host should start the game AFTER
+they have decided the correct people are in the correct seats"
+
+- What happened: nothing starts a room on its own (only the host's `start` message); prod logs showed each of the
+  owner's three games starting ~1.3 s after the page connected, i.e. a click landing on the red Start button as the
+  lobby appeared (the launcher's create button was also labelled "Start", which reads as "start the game").
+- Fix: the server refuses `start` for `START_GRACE_SECONDS` (3 s) after someone becomes host (lobby `start_in`); the
+  lobby greys Start out with a countdown for that time; with empty seats the first click only asks "Yes, start with
+  N bots" (plus "Wait for players"); only a real mouse/touch click counts (Enter/Space on a focused button doesn't,
+  and Start is not in the Tab order). The launcher's create button now says "Create" (it opens the lobby).
+
 ## Big map (owner, 2026-12-08)
 
 "The map should be about 4 times as big, so that the screen can only really show 1 castle or the middle of the map

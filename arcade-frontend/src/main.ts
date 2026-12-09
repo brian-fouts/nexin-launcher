@@ -6,7 +6,7 @@ import { isMuted, play, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import type { GameClient, GameFactory } from "./games/types";
-import { lobbyModel, launcherUrl } from "./lobby";
+import { lobbyModel, launcherUrl, startButton, startClick } from "./lobby";
 import { cellClass } from "./summaryLogic";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
@@ -97,6 +97,9 @@ function playPage(gi: GameInfo) {
   let me = { id: "", name: "", role: "player" };
   let client: GameClient | null = null;
   let lastLobby: any = null;
+  let startAt = 0; // performance.now() when the host may start (the server's start grace, lobby.start_in)
+  let confirming = false; // host clicked Start with empty seats: "Yes, start with N bots"
+  let startTimer = 0;
   let phase = "connecting";
   let fatal = false;
 
@@ -140,6 +143,7 @@ function playPage(gi: GameInfo) {
     phase = m.phase;
     lastLobby = m.lobby;
     if (m.phase === "lobby") {
+      startAt = now + 1000 * (Number(m.lobby?.start_in) || 0);
       renderLobby(m.lobby);
       return;
     }
@@ -188,16 +192,32 @@ function playPage(gi: GameInfo) {
       plus.onclick = () => sendRaw({ type: "bots", n: model.bots + 1 });
       row.append(el("span", { class: "stepper" }, "Bots ", minus, el("b", {}, String(model.bots)), plus));
     }
+    clearTimeout(startTimer);
     if (model.isHost) {
-      const start = el("button", { class: "btn" }, "Start game");
-      start.onclick = () => sendRaw({ type: "start" });
+      // owner (2026-12-09): the host starts AFTER the right people are in the right seats; never on page load or a key
+      const wait = startAt - performance.now();
+      const sb = startButton(model, wait, confirming);
+      const start = el("button", { class: "btn", tabindex: "-1" }, sb.label) as HTMLButtonElement;
+      start.disabled = !sb.enabled;
+      start.onclick = (ev) => {
+        const what = startClick(startButton(model, startAt - performance.now(), confirming), ev);
+        if (what === "send") { confirming = false; sendRaw({ type: "start" }); }
+        else if (what === "confirm") { confirming = true; renderLobby(lobby); }
+      };
       row.append(start);
+      if (confirming) {
+        const back = el("button", { class: "btn ghost" }, "Wait for players");
+        back.onclick = () => { confirming = false; renderLobby(lobby); };
+        row.append(back);
+      }
+      if (sb.note) row.append(el("span", { style: "color:#9aa0b8" }, sb.note));
+      if (wait > 0) startTimer = window.setTimeout(() => { if (phase === "lobby") renderLobby(lastLobby); }, Math.min(wait, 1000) + 20);
     } else {
       row.append(el("span", { style: "color:#9aa0b8" }, me.role === "watcher" ? "You're watching. The host starts the game." : "Waiting for the host to start…"));
     }
     overlay.replaceChildren(el("div", { class: "card" },
       el("h1", {}, gi.name), el("p", {}, gi.tagline),
-      el("h2", {}, "Players"), players,
+      el("h2", {}, "Lobby: players"), players,
       model.watchers.length ? el("p", { style: "color:#9aa0b8" }, "Watching: " + model.watchers.join(", ")) : "",
       row,
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),

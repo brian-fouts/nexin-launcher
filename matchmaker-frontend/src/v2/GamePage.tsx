@@ -122,7 +122,8 @@ export function CreateForm({ game, onCancel }: { game: GameDetail; onCancel: () 
         </label>
       )}
       <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button type="submit" disabled={create.isPending}>Start</button>
+        {/* "Create", not "Start": it opens the game's lobby; the host starts from there (owner 2026-12-09) */}
+        <button type="submit" disabled={create.isPending}>Create</button>
         <button type="button" onClick={onCancel}>Cancel</button>
       </div>
       {err && <p role="alert" className="v2-error">{err}</p>}
