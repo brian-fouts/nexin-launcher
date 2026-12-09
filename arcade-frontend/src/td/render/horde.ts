@@ -21,6 +21,8 @@ export type RosterEntry = { model: string; name: string; gait: "walk" | "run" | 
   altitude?: number;
   /** how fast it swings when fighting (attack speed; 1 = the clip's own pace) */
   attackRate?: number;
+  /** materials (name regex) that take the owner's colour as their base colour, e.g. the harpy's wing feathers */
+  paint?: string;
   /** dresses the loaded model once (gear on its bones, e.g. Bling My Grunt's upgrades); `h` = its height in model units */
   dress?: (model: THREE.Object3D, h: number) => void };
 export const ROSTER: Record<string, RosterEntry> = {
@@ -48,10 +50,13 @@ export function gaitRate(speed: number, height: number, perHeight: number, froze
 export const yawFor = (heading: number) => Math.PI / 2 - heading;
 
 export type HordeDraw = { id: number; x: number; y: number; z: number; heading: number; scale: number; speed: number; frozen: boolean;
-  tint: THREE.Color | null; attacking?: boolean };
+  tint: THREE.Color | null; attacking?: boolean;
+  /** the owner's colour (CSS) for the spec's `paint` materials */
+  color?: string };
 
 type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.AnimationAction; die?: THREE.AnimationAction;
-  atk?: THREE.AnimationAction; fighting: boolean; mats: THREE.MeshStandardMaterial[]; dying: number | null };
+  atk?: THREE.AnimationAction; fighting: boolean; mats: THREE.MeshStandardMaterial[]; paints: THREE.MeshStandardMaterial[];
+  dying: number | null };
 
 /** All monsters of one kind as characters. `ready` once the model has loaded (until then the old renderer draws). */
 export class Horde {
@@ -101,6 +106,8 @@ export class Horde {
   private make(): Inst {
     const root = SkeletonUtils.clone(this.template!);
     const mats: THREE.MeshStandardMaterial[] = [];
+    const paints: THREE.MeshStandardMaterial[] = [];
+    const paint = this.spec?.paint ? new RegExp(this.spec.paint, "i") : null;
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -109,6 +116,7 @@ export class Horde {
       const own = (mat: THREE.Material) => {
         const c = mat.clone() as THREE.MeshStandardMaterial;
         c.userData.e0 = c.emissive?.clone(); // its own glow (a burning axe), kept under any tint
+        if (paint?.test(c.name)) { c.userData.c0 = c.color.clone(); paints.push(c); }
         mats.push(c);
         return c;
       };
@@ -122,7 +130,7 @@ export class Horde {
     if (die) { die.setLoop(THREE.LoopOnce, 1); die.clampWhenFinished = true; }
     const atkClip = this.clips.get(this.spec?.attack ?? "attack");
     const atk = atkClip ? mixer.clipAction(atkClip) : undefined;
-    return { root, mixer, move, die, atk, fighting: false, mats, dying: null };
+    return { root, mixer, move, die, atk, fighting: false, mats, paints, dying: null };
   }
 
   private take(): Inst | null {
@@ -190,6 +198,10 @@ export class Horde {
         if (!m.emissive) continue;
         m.emissive.copy(m.userData.e0 ?? BLACK);
         if (d.tint) m.emissive.add(this.emissive.copy(d.tint).multiplyScalar(0.55));
+      }
+      for (const m of inst.paints) {
+        if (d.color) m.color.set(d.color);
+        else m.color.copy(m.userData.c0);
       }
       inst.mixer.update(dt);
     }

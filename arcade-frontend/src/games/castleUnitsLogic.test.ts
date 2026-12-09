@@ -5,16 +5,19 @@ describe("Castle Squabble's monsters (owner: real monsters)", () => {
   it("every unit is a monster from the art package", () => {
     // the 9 units of the roster (brief "Roster", owner 2026-12-10: Archer added, the Catapult Wagon replaces the Troll)
     expect(Object.keys(CASTLE_ROSTER).sort()).toEqual(["archer", "bowman", "catapult", "drake", "footman", "knight", "raider", "wizard", "wyrm"]);
-    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "archer", "nightshade", "fire-dragon", "ice-dragon", "siege-catapult"]).toContain(r.model);
+    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "archer", "nightshade", "fire-dragon", "harpy", "siege-catapult"]).toContain(r.model);
     // the Catapult Wagon (owner 2026-12-10): a vehicle about a grunt's footprint, a bit lower
     expect(CASTLE_ROSTER.catapult.name).toBe("Catapult Wagon");
     expect(VEHICLES.has("catapult")).toBe(true);
     expect(CASTLE_ROSTER.catapult.height).toBeLessThan(CASTLE_ROSTER.footman.height);
     // owner 2026-12-09: "the dragons are quite big compared to everything else": no bigger than an orc grunt
     for (const k of ["drake", "wyrm"]) expect(CASTLE_ROSTER[k].height, k).toBeLessThan(CASTLE_ROSTER.footman.height);
-    // the Gargoyle replaces the Frost Dragon (owner 2026-12-09); the ice dragon model stands in until the artist's model
-    expect(CASTLE_ROSTER.wyrm.name).toBe("Gargoyle");
-    expect(CASTLE_ROSTER.wyrm.gait).toBe("fly");
+    // the Harpy (owner 2026-12-10: "harpy would be my preference"): hovers, claws ("attack"), wing feathers in the
+    // owner's colour, body untinted
+    expect(CASTLE_ROSTER.wyrm).toMatchObject({ model: "harpy", name: "Harpy", gait: "fly", attack: "attack", paint: "^paint" });
+    expect(new RegExp(CASTLE_ROSTER.wyrm.paint!).test("paint_feathers")).toBe(true);
+    for (const m of ["skin", "hair", "claws", "eyes"]) expect(new RegExp(CASTLE_ROSTER.wyrm.paint!).test(m), m).toBe(false);
+    expect(CASTLE_ROSTER.wyrm.height).toBeGreaterThan(CASTLE_ROSTER.raider.height); // stronger than a hawk; reads big
     expect(Object.values(CASTLE_ROSTER).some((r) => /Troll/.test(r.name))).toBe(false);
   });
 

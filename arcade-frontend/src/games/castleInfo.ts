@@ -22,7 +22,7 @@ export const MATRIX: Record<string, Record<string, number>> = {
   siege: { light: 0.5, medium: 0.6, heavy: 1.0, fort: 2.0 },
 };
 
-const plural = (n: string) => (n.endsWith("s") ? n : `${n}s`);
+const plural = (n: string) => (n.endsWith("s") ? n : /[^aeiou]y$/.test(n) ? `${n.slice(0, -1)}ies` : `${n}s`); // Harpy -> Harpies
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The weapon words (brief): blades/claws, "arrows (pierce)" / "hooves (pierce)", magic / "fire (magic)", siege. */

@@ -69,6 +69,17 @@ describe('dragons (owner: fire and ice dragons at least)', () => {
   })
 })
 
+describe('the harpy (Castle Squabble, owner 2026-12-10: "harpy would be my preference")', () => {
+  it('flies, with fly, claw swipe, hit and die buttons', async () => {
+    const { CHARACTERS, buttons } = await import('./menagerieLogic')
+    const h = CHARACTERS.find((c) => c.id === 'harpy')!
+    expect(h).toMatchObject({ model: 'harpy', flies: true })
+    // its GLB's clips: fly (= walk = idle), attack, hit, die; a flier shows only the fly gait
+    const labels = buttons(['fly'], ['attack', 'hit', 'die'], h.labels).map((b) => b.label)
+    expect(labels).toEqual(expect.arrayContaining(['Fly', 'Claw swipe']))
+  })
+})
+
 describe('ice monsters', () => {
   it('has an arctic wolf (the wolf library\'s pale, arctic-type coat)', async () => {
     const { ALL } = await import('./menagerieLogic')

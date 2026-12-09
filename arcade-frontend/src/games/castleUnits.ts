@@ -88,7 +88,7 @@ export class CastleUnits {
       this.prev.set(u.id, { x: u.x, y: u.y, heading, speed });
       if (VEHICLES.has(u.kind)) { wagons.push({ id: u.id, x: u.x, z: u.y, heading, speed, attacking: u.fight, hp: u.hp, color: u.col }); continue; }
       byKind.get(u.kind)?.push({ id: u.id, x: u.x, y: 0, z: u.y, heading, scale: 1, speed, frozen: false,
-        tint: null, attacking: u.fight });
+        tint: null, attacking: u.fight, color: u.col });
     }
     for (const id of this.prev.keys()) if (!alive.has(id)) this.prev.delete(id);
     for (const [k, horde] of this.hordes) horde.update(byKind.get(k)!, dt);

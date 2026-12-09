@@ -70,14 +70,14 @@ UNITS = {
     # burns roofs (vs_fort: towers die to dragons, brief "Towers")
     "drake": dict(name="Fire Dragon", hp=560, dmg=28, range=120, speed=70, cd=2.0, atk="magic", armor="medium", bounty=14,
                   splash=70, fly=True, hits=("ground",), vs_fort=2.0, weapon="fire"),
-    # owner: "melee air units that counter when the opponent has built air": the Gargoyle, claws, air only (it never
+    # owner: "melee air units that counter when the opponent has built air": the Harpy (owner 2026-12-10: "harpy would be my preference"; was the Harpy), claws, air only (it never
     # attacks ground units, buildings or the castle)
-    "wyrm": dict(name="Gargoyle", hp=420, dmg=20, range=30, speed=95, cd=1.2, atk="normal", armor="medium", bounty=10,
+    "wyrm": dict(name="Harpy", hp=420, dmg=20, range=30, speed=95, cd=1.2, atk="normal", armor="medium", bounty=10,
                  splash=0, fly=True, hits=("air",), vs_air=1.3, weapon="claws"),
 }
 MELEE = 60  # a unit with a reach up to this fights hand to hand: it hits its own domain only
 DEFEND_R = 520  # enemies this close to your castle draw every unit still on your half
-# an air-only unit (the Gargoyle) with no flier to fight escorts its army: ESCORT_BEHIND behind its frontmost ground unit,
+# an air-only unit (the Harpy) with no flier to fight escorts its army: ESCORT_BEHIND behind its frontmost ground unit,
 # never closer to the enemy castle than KEEP_OUT; ESCORT_HOME in front of its own castle when it has no ground units
 ESCORT_BEHIND, KEEP_OUT, ESCORT_HOME = 60, DEFEND_R + 100, 150
 # the front line forms in front of the archers (brief "Front line"): a ranged ground unit never moves past HOLD_BACK
@@ -115,7 +115,7 @@ BUILDINGS = {
     "mage": dict(cost=140, unit="wizard", every=15, hp=450, income=3, label="Shaman Hut"),
     "workshop": dict(cost=200, unit="catapult", every=24, hp=550, income=4, label="Siege Workshop"),
     "roost": dict(cost=240, unit="drake", every=22, hp=550, income=4, label="Dragon Roost"),
-    "aerie": dict(cost=160, unit="wyrm", every=18, hp=500, income=3, label="Gargoyle Spire"),
+    "aerie": dict(cost=160, unit="wyrm", every=18, hp=500, income=3, label="Harpy Eyrie"),
     # owner 2026-12-10 (brief "Towers: a short-term defense"): no income, and each tower you own makes the next one
     # TOWER["step"] dearer (cost here is the first one's price: Game.price)
     "tower": dict(cost=150, unit=None, every=0, hp=800, income=0, label="Arrow Tower"),
@@ -456,7 +456,7 @@ class Game(BaseGame):
                     d *= 0.5  # an anti-air unit goes for fliers first
                 if d < bd:
                     best, bd = ("u", v["id"]), d
-        if not hits_structures(spec):  # the Gargoyle: never buildings or the castle
+        if not hits_structures(spec):  # the Harpy: never buildings or the castle
             return best
         # structure lock (brief "Towers", targeting rule 2): once it has hit a structure it stays on it until it falls;
         # it may turn to fight an enemy unit in its aggro (a siege unit only one clearly nearer) and comes back after
@@ -547,7 +547,7 @@ class Game(BaseGame):
             u["y"] = clamp(u["y"] + (my + sy * 0.05) * spec["speed"] * dt, 20, H - 20)
 
     def _escort(self, u):
-        """Where an air-only unit with no flier to fight goes (brief "Gargoyle"): ESCORT_BEHIND behind its team's
+        """Where an air-only unit with no flier to fight goes (brief "Gargoyle", now the Harpy): ESCORT_BEHIND behind its team's
         frontmost ground unit, never within KEEP_OUT of the enemy castle; ESCORT_HOME in front of its own castle when
         the team has no ground units. (Without it, it flies to the enemy gate and dies doing nothing.)"""
         t = u["team"]
@@ -561,7 +561,7 @@ class Game(BaseGame):
         kind, ref = u["tgt"]
         if kind in ("b", "c") and u.get("lock") is None:
             u["lock"] = u["tgt"]  # the first structure it hits: it stays on it (brief "Towers", rule 2)
-        if not is_melee(spec):  # ranged: a shot (the Fire Dragon breathes); melee, the Gargoyle's claws too, swings
+        if not is_melee(spec):  # ranged: a shot (the Fire Dragon breathes); melee, the Harpy's claws too, swings
             self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], a="fire" if u["kind"] == "drake" else spec["atk"])
         else:
             self.emit("swing", x=u["x"], y=u["y"])
@@ -660,7 +660,7 @@ class Game(BaseGame):
 
     def _bot_choice(self, pid):
         """What a bot builds next (brief "Bots"): counter what the enemy fields. Enemy fliers >= 2: Archery Range /
-        Shaman Hut / Gargoyle Spire (the Spire never otherwise); heavy -> Shaman; light -> Archery Range / Centaur
+        Shaman Hut / Harpy Eyrie (the Spire never otherwise); heavy -> Shaman; light -> Archery Range / Centaur
         Grove; medium -> War Camp / Goblin Den; a melee-only enemy (>= 4 units) -> Dragon Roost; >= 2 enemy Arrow
         Towers -> Siege Workshop. A bot with spawners but no melee spawner builds one before a second ranged spawner."""
         team = self.players[pid]["team"]

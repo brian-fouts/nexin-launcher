@@ -20,9 +20,10 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   // the fliers (Menagerie dragons): fly above the field, wings beating at a steady rate. Owner 2026-12-09: "the dragons
   // are quite big compared to everything else" (were 95 / 85: the wings made them read twice a grunt's size)
   drake: { model: "fire-dragon", name: "Fire Dragon", gait: "fly", height: 60, attack: "fly", rate: 1, altitude: 70 },
-  // the Gargoyle (owner 2026-12-09, brief "Gargoyle replaces the Frost Dragon"): the ice dragon model stands in, untinted,
-  // until the artist supplies the gargoyle model
-  wyrm: { model: "ice-dragon", name: "Gargoyle", gait: "fly", height: 54, attack: "fly", rate: 1.2, altitude: 90 },
+  // the Harpy (owner 2026-12-10: "harpy would be my preference"; replaced the Gargoyle that replaced the Frost Dragon):
+  // caffeinepainter's Weekly 37 Harpy (CC-BY) rigged on Mixamo: hovers ("fly"), claw swipe ("attack"), hit, falls dead.
+  // Body untinted, the wing feathers take the owner's colour; a little shorter than an orc grunt
+  wyrm: { model: "harpy", name: "Harpy", gait: "fly", height: 76, attack: "attack", rate: 1, altitude: 80, paint: "^paint" },
 };
 
 /** Units that are vehicles (rigid kit models animated in code, not Horde characters). */

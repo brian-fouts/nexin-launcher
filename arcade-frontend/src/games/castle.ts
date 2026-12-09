@@ -16,7 +16,7 @@ const ORDER = ["barracks", "range", "archery", "kennel", "stable", "mage", "work
 const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", archery: "🏹", roost: "🐉", aerie: "🦇", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🛞",
   tower: "🗼", shrine: "✚", bank: "💰" };
 /** How far above its ground spot the Fire Dragon's mouth shows (altitude plus most of its height, foreshortened by the
- *  tilt; drawn smaller 2026-12-09: was 78). The only breather: the Gargoyle that replaced the Frost Dragon claws. */
+ *  tilt; drawn smaller 2026-12-09: was 78). The only breather: the Harpy that replaced the Frost Dragon claws. */
 const MOUTH = 66;
 const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff" };
 

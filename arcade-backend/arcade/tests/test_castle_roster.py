@@ -53,7 +53,7 @@ UNIT_TABLE = {  # hp, dmg, cd, range, speed, atk, armor, splash, hits, vs_air, b
     "wyrm": (420, 20, 1.2, 30, 95, "normal", "medium", 0, ("air",), 1.3, 10),
 }
 NAMES = {"footman": "Orc Grunt", "raider": "Goblin Raider", "knight": "Minotaur", "archer": "Centaur", "bowman": "Archer",
-         "wizard": "Dark Shaman", "catapult": "Catapult Wagon", "drake": "Fire Dragon", "wyrm": "Gargoyle"}
+         "wizard": "Dark Shaman", "catapult": "Catapult Wagon", "drake": "Fire Dragon", "wyrm": "Harpy"}
 BUILDING_TABLE = {  # cost, unit, every, hp, income, label
     "barracks": (100, "footman", 14, 500, 2, "Orc War Camp"),
     "kennel": (90, "raider", 12, 400, 2, "Goblin Den"),
@@ -63,7 +63,7 @@ BUILDING_TABLE = {  # cost, unit, every, hp, income, label
     "mage": (140, "wizard", 15, 450, 3, "Shaman Hut"),
     "workshop": (200, "catapult", 24, 550, 4, "Siege Workshop"),
     "roost": (240, "drake", 22, 550, 4, "Dragon Roost"),
-    "aerie": (160, "wyrm", 18, 500, 3, "Gargoyle Spire"),
+    "aerie": (160, "wyrm", 18, 500, 3, "Harpy Eyrie"),
     "tower": (150, None, 0, 800, 0, "Arrow Tower"),
     "shrine": (160, None, 0, 450, 1, "Healing Shrine"),
     "bank": (150, None, 0, 400, 10, "Bank"),

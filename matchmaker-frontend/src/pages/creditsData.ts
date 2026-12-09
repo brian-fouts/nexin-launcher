@@ -29,6 +29,8 @@ export const CREDITS: Section[] = [
         url: 'https://sketchfab.com/3d-models/minotaur-berserker-free-game-ready-character-42da47ae59574ed5a6b86b49734294cc', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Wendigo (our wendigo: its stand removed, the Mutant\'s Mixamo clips added, game LOD)', by: 'ThatVincentGuy (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/f5914415149a48d184480540aa5873ac', ...CCBY4, usedIn: 'Menagerie' },
+      { what: 'Weekly 37 Harpy cleanup (our harpy: rigged and animated on Mixamo, recoloured, game LOD)', by: 'caffeinepainter (Sketchfab)',
+        url: 'https://sketchfab.com/3d-models/756739260dc04c4b89bc38f31683eb27', ...CCBY4, usedIn: 'Menagerie, Castle Squabble' },
       { what: 'Mountain Ogre (our frost giant: tinted ice blue with a cold glow, clips renamed, a Mixamo hit added, game LOD)', by: 'Sam.Hendy (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/f18e6fb4a07b445095b5fcb5bec7fa7a', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Medieval Castle (our Fortress: its ground and water left out, smaller textures)', by: 'UgurYksk (Sketchfab)',

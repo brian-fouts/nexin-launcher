@@ -223,7 +223,7 @@ def test_castle_units_are_monsters_that_show_when_they_fight():
     # owner: "castle fight needs real towers and real monsters"
     for k, u in castle.UNITS.items():
         assert any(m in u["name"] for m in ("Orc", "Centaur", "Minotaur", "Goblin", "Archer", "Catapult", "Dragon", "Shaman",
-                                            "Gargoyle")), k
+                                            "Harpy")), k
     g = castle.Game({"starting_gold": 600}, random.Random(4))
     g.add_player("h", "H")
     g.add_bot()

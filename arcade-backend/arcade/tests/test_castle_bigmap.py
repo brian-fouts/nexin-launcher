@@ -184,7 +184,7 @@ def test_match_log_summary():
 # ---------------------------------------------------------------- the Gargoyle (brief "Gargoyle replaces the Frost Dragon")
 def test_gargoyle_and_spire_stats():
     g = C.UNITS["wyrm"]
-    assert g["name"] == "Gargoyle"
+    assert g["name"] == "Harpy"
     assert (g["hp"], g["dmg"], g["cd"], g["range"], g["speed"], g["atk"], g["armor"]) == (420, 20, 1.2, 30, 95, "normal", "medium")
     assert (g["vs_air"], g["splash"], g["bounty"]) == (1.3, 0, 10)
     assert g["fly"] and g["hits"] == ("air",) and g["range"] <= C.MELEE
@@ -192,7 +192,7 @@ def test_gargoyle_and_spire_stats():
     assert (d["name"], d["hp"], d["dmg"], d["cd"], d["range"], d["speed"], d["splash"], d["hits"]) == \
         ("Fire Dragon", 560, 28, 2.0, 120, 70, 70, ("ground",))
     s = C.BUILDINGS["aerie"]
-    assert (s["label"], s["unit"], s["cost"], s["every"], s["hp"], s["income"]) == ("Gargoyle Spire", "wyrm", 160, 18, 500, 3)
+    assert (s["label"], s["unit"], s["cost"], s["every"], s["hp"], s["income"]) == ("Harpy Eyrie", "wyrm", 160, 18, 500, 3)
     assert not any("Frost" in u["name"] for u in C.UNITS.values())
     assert not any("Frost" in b["label"] for b in C.BUILDINGS.values())
 

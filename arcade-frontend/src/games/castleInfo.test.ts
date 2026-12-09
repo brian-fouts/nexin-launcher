@@ -14,7 +14,7 @@ const U: Record<string, UnitSpec> = {
   wizard: { name: "Dark Shaman", atk: "magic", armor: "light", range: 150, splash: 50, hits: GA, weapon: "magic" },
   catapult: { name: "Catapult Wagon", atk: "siege", armor: "medium", range: 220, splash: 60, hits: G, weapon: "siege" },
   drake: { name: "Fire Dragon", atk: "magic", armor: "medium", range: 120, splash: 70, fly: true, hits: G, weapon: "fire" },
-  wyrm: { name: "Gargoyle", atk: "normal", armor: "medium", range: 30, fly: true, vs_air: 1.3, hits: A, weapon: "claws" },
+  wyrm: { name: "Harpy", atk: "normal", armor: "medium", range: 30, fly: true, vs_air: 1.3, hits: A, weapon: "claws" },
 };
 const B: Record<string, BuildingSpec> = {
   barracks: { label: "Orc War Camp", cost: 100, unit: "footman", income: 2 },
@@ -25,7 +25,7 @@ const B: Record<string, BuildingSpec> = {
   mage: { label: "Shaman Hut", cost: 140, unit: "wizard", income: 3 },
   workshop: { label: "Siege Workshop", cost: 200, unit: "catapult", income: 4 },
   roost: { label: "Dragon Roost", cost: 240, unit: "drake", income: 4 },
-  aerie: { label: "Gargoyle Spire", cost: 160, unit: "wyrm", income: 3 },
+  aerie: { label: "Harpy Eyrie", cost: 160, unit: "wyrm", income: 3 },
   tower: { label: "Arrow Tower", cost: 150, unit: null, income: 0 },
   shrine: { label: "Healing Shrine", cost: 160, unit: null, income: 1 },
   bank: { label: "Bank", cost: 150, unit: null, income: 10 },
@@ -40,7 +40,7 @@ describe("castle building info (owner: tell me what it is, not 'click to build' 
     for (const { k, b, u } of all) {
       const t = buildingText(k, b, u, { tower: TOWER });
       expect(t).not.toMatch(/click|every \d|spawns every/i);
-      if (u) expect(t).toContain(u.name!.split(" ")[0]);
+      if (u) expect(t).toContain(u.name!.split(" ")[0].replace(/y$/, "")); // Harpy -> Harpies
     }
   });
 
@@ -63,7 +63,7 @@ describe("castle building info (owner: tell me what it is, not 'click to build' 
     expect(unitText(U.bowman)).toBe("Archers: ground ranged, arrows (pierce). Hits land & air. Light armor. Strong vs light, fliers.");
     expect(unitText(U.catapult)).toBe("Catapult Wagons: ground ranged, siege, area. Hits land only. Medium armor. Razes buildings; escort it."); // shortened: the brief's clause ran to 4 lines
     expect(unitText(U.drake)).toBe("Fire Dragons: flying ranged, fire (magic), area. Hits land only. Medium armor. Beats melee-only foes."); // shortened: the brief's clause ran to 4 lines
-    expect(unitText(U.wyrm)).toBe("Gargoyles: flying melee, claws. Hits air only. Medium armor. Beats dragons; useless if no enemy fliers.");
+    expect(unitText(U.wyrm)).toBe("Harpies: flying melee, claws. Hits air only. Medium armor. Beats dragons; useless if no enemy fliers.");
     expect(unitText(U.footman)).toBe("Orc Grunts: ground melee, blades. Hits land only. Heavy armor. Strong vs medium armor.");
     expect(unitText(U.archer)).toContain("hooves (pierce)");
     expect(unitText(U.wizard)).toContain("Strong vs heavy armor.");
@@ -89,5 +89,8 @@ describe("castle building info (owner: tell me what it is, not 'click to build' 
     expect(html).toContain('class="hud-sel-title">Orc War Camp · 100 gold');
     expect(html).toContain('class="hud-sel-text">Orc Grunts: ground melee');
     expect(html).not.toContain("hud-sel-hint");
+  });
+  it("plurals: Harpy -> Harpies (owner 2026-12-10: the Harpy replaces the Gargoyle)", () => {
+    expect(unitText(U.wyrm)).toMatch(/^Harpies: /);
   });
 });

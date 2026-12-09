@@ -395,7 +395,7 @@ would be ranged aoe that only attacks ground". Supersedes the "Fliers" section a
 | Caster, anti-heavy | Shaman Hut (`mage`) | Dark Shaman (`wizard`) | ground ranged, land & air | magic, area 50 | light | nightshade (have) |
 | **Siege (replaces the Troll)** | **Siege Workshop (`workshop`)** | **Catapult Wagon (`catapult`)** | ground ranged, **land only** (units, buildings, castle) | siege, area 60 | medium | **new: catapult wagon** |
 | Air -> ground (punishes no ranged) | Dragon Roost (`roost`) | Fire Dragon (`drake`) | air ranged, **land only** (was land & air x0.35) | fire (magic), area 70 | medium | fire-dragon (have) |
-| Melee air (counters air) | Gargoyle Spire (`aerie`) | Gargoyle (`wyrm`) | air melee, air | claws (blades), x1.3 vs air | medium | **gargoyle (pending)** |
+| Melee air (counters air) | Harpy Eyrie (`aerie`) | Harpy (`wyrm`) | air melee, air | claws (blades), x1.3 vs air | medium | harpy (Weekly 37 Harpy, Mixamo-rigged) |
 | Home defense | Arrow Tower, Healing Shrine, Bank | | tower: land & air, pierce 22/1.0 s | | fort | unchanged |
 
 **Catapult Wagon vs the Troll Boulder-Hurler: replace.** Both would be "slow ground ranged siege area, land only":
@@ -675,3 +675,18 @@ Tower "Vs cheap units. No income; +50 each.". "Strong vs" uses MATRIX >= 1.5 (th
 listed). Art: Archer = Erika (`archer` GLB: walk, shoot, hit, die); Catapult Wagon = the artist's
 code-animated siege-catapult (already on main); Archery Range recipe is a placeholder (two roofed square towers + half
 wall), Siege Workshop keeps the Troll Quarry recipe, both pending the art-director.
+
+## The Harpy replaces the Gargoyle (owner, 2026-12-10)
+
+Owner: "no paid. no permission. no cartoons. you picked a gargoyle. but if we can't find something open source that will
+need a different species we can find" and then "harpy would be my preference, but im not opposed to any of those others".
+No CC0/CC-BY gargoyle with move, attack, hit and die clips exists (the animated ones are rips or miss clips), so unit
+`wyrm` is now the **Harpy**, building `aerie` the **Harpy Eyrie**; stats, targeting (air only) and costs unchanged.
+
+- Model: "Weekly 37 Harpy cleanup" by caffeinepainter (CC-BY 4.0, Sketchfab 756739260dc04c4b89bc38f31683eb27), auto-rigged
+  on Mixamo (25 bones), clips from Mixamo: Flying (hover: `fly`/`walk`/`idle`), Mutant Swiping (claw swipe: `attack`),
+  Hit Reaction (`hit`), Flying Back Death (`die`). 18.4k triangles full (Menagerie), 6.4k game LOD, no textures.
+- Colour: body, crest, talons and eyes untinted; material `paint_feathers` (the wing feathers) takes the owner's colour
+  (RosterEntry `paint`, horde.ts). Melee claw swipe only: no projectile, no particles.
+- Size: height 76 (orc grunt 80, fire dragon 60), altitude 80.
+
