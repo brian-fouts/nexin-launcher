@@ -1327,7 +1327,7 @@ def test_bling_select_some_grunts_and_move_only_them():
         assert math.hypot(u["x"] - yard[0], u["y"] - yard[1]) < 60  # the others stayed with the rally point
     assert [r[6] for r in g.view("a")["units"] if r[0] in ids[:2]] == [1, 1]
     g.command("a", {"act": "release", "ids": ids[:2]})
-    assert all(g.units[i].get("order") is None for i in ids[:2])
+    assert all(g.units[i]["route"] == [] for i in ids[:2])
 
 
 def test_bounty_cloaked_hunters_cant_be_stabbed_and_cloak_is_short():
@@ -1446,6 +1446,7 @@ def test_bling_grunts_defend_their_whole_base_and_new_grunts_rally():
     mine, raider = (u for u in g.units.values())
     mine["x"], mine["y"] = px + 60, py + 60
     raider["x"], raider["y"] = px + pw - 60, py + ph - 60  # far across the yard, way past any aggro
+    g._index()
     assert g._find(mine) == ("u", raider["id"])
     g.units.clear()
     a["rally"] = (px + 120.0, py + ph - 120.0)
@@ -1652,6 +1653,6 @@ def test_bling_stop_holds_the_selected_grunts_and_they_still_fight():
     g._spawn("b")
     foe = next(v for v in g.units.values() if v["owner"] == "b")
     foe["x"], foe["y"] = held["x"] + bling.AGGRO * 0.5, held["y"]
-    held["retarget"] = 0
-    g._units(1 / bling.TICK)
+    for _ in range(bling.RETARGET_TICKS):  # its next look round (at most every 0.25 s)
+        g._units(1 / bling.TICK)
     assert held["tgt"] == ("u", foe["id"])

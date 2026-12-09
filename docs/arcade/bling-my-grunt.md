@@ -69,6 +69,26 @@ bottom panel for a stone/iron **shop popover** (arcade-frontend shop.ts + shopLo
   burst 60, 4 KB per message; excess is dropped, sustained flooding closes with 4008. Escape games' held-mouse
   steering now streams at most 25/s (it was every frame) to stay under the cap.
 
+## Queued orders + spatial grid (plan 2026-12-08 step 3, 2026-12-09)
+
+Owner: "every game where you control a character, you must be able to queue commands". Selected grunts' orders use
+route.py like the escape games, Bounty and Chonk:
+- **Right-click** sends the selected grunts there and **replaces** their queue; **shift+right-click** adds a waypoint
+  to the end. The last waypoint is where they stay. Each grunt aims at its own spot of a little spiral round every
+  waypoint (no clump). S still stops (a one-point queue on its own spot); G still sends them back to the rally point.
+- **Aggro** (AGGRO 260) still pulls a queued grunt into a fight; its queue is untouched. It **resumes the queue from
+  its current head** when the target dies, or when the target is more than 1.5 x AGGRO away (LEASH; between AGGRO
+  and the leash it keeps chasing).
+- The queued path is drawn on the ground (dashed line through the waypoints) for the selected grunts. Only the owner
+  gets it: `me.paths` = `[[ids], [[x, y], ...]]`, grunts with the same queue share one entry, at most 64 points each
+  (route.view) and 640 in all.
+- Server cost (tech S1/S2): units and buildings go into a uniform grid (cell = AGGRO) once a tick; `_find`, towers,
+  splash and the Bouncer query 3 x 3 cells; the crowd push and wall push use their own small grids; a grunt
+  retargets and re-plans its way round walls at most every 0.25 s (5 ticks, staggered by id); seg_clear is an exact
+  segment-vs-rect slab test with a bounding-box skip (it sampled every 10 units before). An 8 x 26-grunt brawl went
+  from ~260 ms a tick to ~1.2 ms on the Mac (pytest asserts <= 20 ms mean, 2x slack over the 10 ms target).
+  Snapshot at 208 visible grunts, uuid player ids and the worst-case paths: ~27 KB (pytest asserts <= 30 KB).
+
 ## Performance record (plan 2026-12-08, step 1 verifier, 2026-12-09)
 
 Local harness (arcade-backend + fake matchmaker, vite dev, private art served), Chrome 158 headless on the Mac
