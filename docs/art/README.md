@@ -86,9 +86,23 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
   limbs, armour plating, tech) fails review. A humanoid caster may float (sorcerer, djinn) but stays upright: a
   horizontal "Superman" flying pose fails (owner 2026-12-10: "it should be upright. not superman").
 
+## Fae source pick (2026-12-10, plan step 15a)
+
+- **Primary:** "Leshy Foggy Faun" by viky.zhohova, Sketchfab, **CC-BY 4.0**, 72,544 faces, no rig,
+  https://sketchfab.com/3d-models/leshy-foggy-faun-710f985f55f845b98c350bfd10a858cf. Artist checks for AI signs on
+  download (brief lists them); if any, second pick "Treeman" by bumstrum (CC-BY 4.0, 8,616 faces, 2018,
+  https://sketchfab.com/3d-models/treeman-e3a094316a8c4820a94d271afffe497c).
+- **Rig:** Mixamo auto-rigger + Mixamo clips (owner-approved), none shared with the wendigo; antlers weighted to the head.
+  Fallback: procedural-animals bear/wolf body with silhouette-changing bark/moss/antler parts (like polarCoat.ts).
+- Credit line (when built): model, author, CC-BY 4.0, URL; changed: decimated, rigged (Mixamo), clips, game LOD.
+- New general rule: Sketchfab uploads whose page is tagged AI/Meshy, or whose files show AI signs (single baked-light
+  texture, no joint edge loops), are out, same as rips (backlog 17).
+
 ## Parked assets (in the private art image, not shown anywhere)
 
-- `characters/fae.glb` + `characters/game/fae.glb`: the Mixamo-clip "fae sorceress" (909b672). Removed from the
+- `characters/fae.glb` + `characters/game/fae.glb` (plan 15b moves them to `parked/fae-sorceress.glb` +
+  `parked/game/fae-sorceress.glb`, outside `characters/`, so the new fae can use the `fae` id): the Mixamo-clip
+  "fae sorceress" (909b672). Removed from the
   Menagerie 2026-12-10: her hover clip is horizontal (Superman pose) and she has a mechanical arm. Owner: "we might
   be able to use this asset for something, but as is it's not usable". Possible reuse: a sci-fi/steampunk caster
   that floats upright (replace the horizontal Flying clip).
@@ -99,8 +113,10 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
    Pelegrini), the Mutant, old-school gunman (Pirate), zombies (Zombiegirl, Skeletonzombie), old man in the hat
    (Ganfaul), orc (Warrok), vampire, necromancer (Nightshade). Textures included.
 2. **Magic users**: wizards, warlocks, mages.
-3. **Fae**: forest creatures in tune with nature, closer to the wendigo than to a sorceress (owner 2026-12-08); not a
-   Superman-style flying human, no tech parts.
+3. **Fae** (owner 2026-12-08/10): "fae is supposed to be closer to a wendigo than a sorceress. these are forest
+   creatures in tune with nature." A bestial forest creature (bark, moss, antlers/branches), not a winged or flying
+   human, not a wendigo recolour, no tech parts. It walks; all four clips (move, attack, hit, die) required.
+   Brief: [menagerie.md](menagerie.md#fae-forest-beast) (plan step 15).
 4. **Credits page** listing every asset source.
 5. **Ice levels** (owner order 2026-12-07: ice terrain first, then ice monsters, then rebuild the ice maze from
    them): icy trees, ice as well drawn as the river/lake, snow, snow monsters (yeti, frost wolf);
@@ -123,8 +139,9 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
     Monster Hunter, Elder Scrolls, Black Myth uploads are out). Credits page lists each model. Dragons: "European
     Dragon" by ReginaCachoa (82f393a2e6c0, CC-BY, 42k faces; idle, sit, walk, run, fly) as both fire and ice dragon
     (own materials + breath effects). Downloads need the owner's Sketchfab API token (used inline, never stored).
-15. **Fairies and fae** (owner, 2026-12-07: "dont forget about fairies and fae"): small winged fae (hover/fly
-    cycle, glow, dust trail), a fae noble/sidhe caster, plus a pirate (owner: "id like a pirate too"; the Gunslinger
+15. **Fairies and fae** (owner, 2026-12-07: "dont forget about fairies and fae"; clarified 2026-12-08: fae are
+    "forest creatures in tune with nature", "closer to a wendigo than a sorceress"): bestial forest fae (see item 3),
+    plus a pirate (owner: "id like a pirate too"; the Gunslinger
     model is the Void Pirate, but a proper cutlass-and-tricorn pirate is still wanted).
 13. **A real vampire** (owner: the Mixamo 'vampire' became Bloodreaver; we still want a vampire) and **dragons: fire and ice
     at least** (flying, breath attack, death). Mixamo has no dragons: find a realistic, animated source.
