@@ -114,3 +114,48 @@
 .cmdtile:disabled .ic { filter: grayscale(.85) brightness(.65); }  /* after the rule above: disabled always ends up greyed */
 .cmdtile .ic img { max-width: 64px; max-height: 50px; image-rendering: auto; }
 .cmdtile .nm { font-size: 11px; line-height: 1.1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* ---- the shop popover (shop.ts; plan 2026-12-08 step 2): a stone slab in a brass-edged iron frame over the play area,
+   just above the bottom panel. Never scrolls: shopLogic.shopLayout sizes it (CELL/CELL_GAP/FRAME/HEAD_H/TIP_H there
+   must match the numbers here: frame = 2 px border + 12 px padding; head 30 px; tooltip strip 8 + 84 px). */
+.shop { --shop-cell: 76px; position: absolute; left: 50%; transform: translateX(-50%); bottom: 120px; z-index: 3; box-sizing: border-box;
+  padding: 12px; color: var(--hud-text); text-shadow: var(--hud-text-shadow);
+  background: var(--hud-rivet) left 3px top 3px / 6px 6px no-repeat, var(--hud-rivet) right 3px top 3px / 6px 6px no-repeat,
+    var(--hud-rivet) left 3px bottom 3px / 6px 6px no-repeat, var(--hud-rivet) right 3px bottom 3px / 6px 6px no-repeat, var(--hud-stone);
+  border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.08), 0 6px 18px rgba(0,0,0,.65); overflow: hidden; }
+.shop[hidden] { display: none; }
+.shop-head { height: 30px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  font-family: var(--hud-serif); font-weight: 700; font-size: 15px; letter-spacing: .3px; color: var(--hud-brass-hi); }
+.shop-close { font: inherit; font-size: 12px; line-height: 1; padding: 3px 7px; cursor: pointer; color: var(--hud-text); text-shadow: var(--hud-text-shadow);
+  background: linear-gradient(#45474b, #333538 60%, #2a2c2f); border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: 2px; }
+.shop-close:hover { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
+.shop-grid { display: grid; gap: 6px; grid-auto-rows: var(--shop-cell); justify-content: center; }
+/* items: stone blocks in iron rims, like the bottom panel's tiles; the sprite in the middle, level below, cost top right */
+.shop-cell { position: relative; width: var(--shop-cell); height: var(--shop-cell); padding: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat; color: var(--hud-text); text-shadow: var(--hud-text-shadow);
+  border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.09), inset 0 -3px 5px rgba(0,0,0,.45);
+  font: inherit; cursor: pointer; overflow: hidden; transition: border-color .12s, transform .12s; }
+.shop-cell:nth-child(3n+2) { background-position: 0 0, -90px -40px; }
+.shop-cell:nth-child(3n) { background-position: 0 0, -170px -120px; }
+.shop-cell:hover { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); transform: translateY(-1px);
+  background-image: var(--hud-block-tint-hover), var(--hud-stone-tex); }
+.shop-cell .pic { display: block; background-repeat: no-repeat; filter: saturate(.75); }  /* placeholder emoji until the atlas lands, toned down */
+.shop-cell .hot { position: absolute; left: 4px; top: 2px; font-size: 10px; font-weight: 700; color: #cfc4ab; }
+.shop-cell .cost { position: absolute; right: 4px; top: 2px; font-size: 10px; font-weight: 700; color: var(--hud-gold); font-variant-numeric: tabular-nums; }
+.shop-cell .lv { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-family: var(--hud-serif); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.shop-cell.poor .cost { color: #9c8450; }
+.shop-cell.poor .pic { filter: grayscale(.6) brightness(.75); }
+.shop-cell.max { border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass); }
+.shop-cell.max .cost { color: var(--hud-brass-hi); }
+.shop-cell.off { cursor: default; background-image: var(--hud-block-tint-off), var(--hud-stone-tex); }
+.shop-cell.off .pic { filter: grayscale(.85) brightness(.65); }
+/* the tooltip: a carved strip under the grid (never over an item) */
+.shop-tip { box-sizing: border-box; height: 84px; margin-top: 8px; padding: 6px 10px; overflow: hidden; border-radius: 2px;
+  background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); font-size: 12px; line-height: 1.4; color: var(--hud-dim); }
+.shop-tip-title { font-family: var(--hud-serif); font-weight: 700; font-size: 13px; color: var(--hud-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-tip-lines div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-tip-lines .cost { color: var(--hud-gold); font-weight: 700; }
+.shop-tip-lines .cost.poor { color: var(--hud-danger); }
+.shop-tip-lines .max { color: var(--hud-brass-hi); font-weight: 700; }

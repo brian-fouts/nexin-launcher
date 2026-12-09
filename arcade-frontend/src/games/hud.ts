@@ -77,6 +77,9 @@ export class Hud {
     this.fit();
   }
 
+  /** The bottom panel's height in px (popovers sit just above it). */
+  get bottomH() { return Math.max(0, this.bottom); }
+
   /** Lays the play area out between the top bar and the bottom panel (call every frame; cheap). */
   fit() {
     const h = this.bar.fit();

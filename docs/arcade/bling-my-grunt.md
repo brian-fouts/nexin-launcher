@@ -49,6 +49,26 @@ time (passive) and you get gold from killing other grunts and buildings". Refere
   Tower (120 g, 650 hp, 24 dmg, range 240).
 - Fog of war: you see 380 round your Garage, 230 round each grunt, 300 round towers; watchers see everything.
 
+## Shop popover (plan 2026-12-08 step 2, 2026-12-09)
+
+Owner: "no game menu should require scrolling ... this is not how games work". The eight upgrade tracks left the
+bottom panel for a stone/iron **shop popover** (arcade-frontend shop.ts + shopLogic.ts, styles in hud.css):
+- Opens with **U**, the **Upgrades** tile, or a **click on your Garage**; Esc / U / the X close it. 4 x 2 grid of item
+  sprites, never scrolls (shopLayout shrinks cells before it would). **Right-click buys**; 1-8 still buy directly.
+- Hover = tooltip strip under the grid: level n/20, cost (or MAX), and the next level in words
+  ("21 damage → 24 damage"). The words come from the server (`static().tracks[slot].levels`, bling.py
+  `track_text`), so they can't drift from the real stats.
+- Bottom panel is now Upgrades, Tower, Barricade, Rally point, Stop: one row at 1280 px (before: 12 tiles, Stop
+  wrapped onto a second row of its own, ~90 px of play area lost).
+- Sprites: one atlas per game at `arcade-frontend/public/sprites/<game>/shop.json` (`{image, width, height,
+  frames: {slot: {x, y, w, h}}}`, image relative to the json, <= 1024 x 1024, tech D1). Until the artist commits
+  it, placeholder icons are drawn once into a 2D-canvas atlas of the same shape; dropping the files in needs no code
+  change (vitest checks a committed atlas has every item, fits the cap, and its image exists).
+- Server (tech X2): buys check the slot whitelist (exact string in TRACKS), price (`cost()`), gold and the level cap;
+  the client only sends the slot. Every arcade WebSocket is capped (tech X1, arcade/ratelimit.py): 30 msg/s,
+  burst 60, 4 KB per message; excess is dropped, sustained flooding closes with 4008. Escape games' held-mouse
+  steering now streams at most 25/s (it was every frame) to stay under the cap.
+
 ## Performance record (plan 2026-12-08, step 1 verifier, 2026-12-09)
 
 Local harness (arcade-backend + fake matchmaker, vite dev, private art served), Chrome 158 headless on the Mac

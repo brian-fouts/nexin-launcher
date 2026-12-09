@@ -1,0 +1,125 @@
+// The DOM-free part of the shared shop popover (shop.ts; plan 2026-12-08 step 2, owner: "no game menu should require
+// scrolling ... this is not how games work"): a stone/iron popover grid of item sprites, hover = tooltip with the cost
+// and the next level's effect (or MAX), right-click buys. Item pictures come from one sprite atlas per game
+// (public/sprites/<game>/shop.json + its image, <= 1024 x 1024, tech D1); until the artist's atlas exists the shop
+// draws placeholder icons into a 2D-canvas atlas of the same shape, so the real one drops in without code changes.
+import { PAD, TILE_H } from "./commandBarLogic";
+
+// ------------------------------------------------------------------------------------------------ shops
+export interface ShopDef { title: string; key: string; items: { key: string; hot?: string; placeholder: string }[] }
+
+/** Every game's shop (the tests check each fits at 1280 x 720 and has a sprite per item). */
+export const SHOPS: Record<string, ShopDef> = {
+  "bling-my-grunt": {
+    title: "Grunt upgrades", key: "u",
+    items: [
+      { key: "damage", hot: "1", placeholder: "🪓" }, { key: "atk_speed", hot: "2", placeholder: "⚡" },
+      { key: "splash", hot: "3", placeholder: "💥" }, { key: "armor", hot: "4", placeholder: "🛡" },
+      { key: "health", hot: "5", placeholder: "❤️" }, { key: "regen", hot: "6", placeholder: "✚" },
+      { key: "move_speed", hot: "7", placeholder: "👢" }, { key: "count", hot: "8", placeholder: "👥" },
+    ],
+  },
+};
+
+// ------------------------------------------------------------------------------------------------ layout
+/** One cell of the grid (hud.css .shop-cell must match), the gap between cells, the frame round the grid. */
+export const CELL = 76, CELL_MIN = 52, CELL_GAP = 6, FRAME = 14, HEAD_H = 30, TIP_H = 92;
+/** Most columns, and the popover's least width (room for the tooltip's "now → next" line). */
+export const MAX_COLS = 6, MIN_W = 440;
+
+export interface ShopLayout { cols: number; rows: number; cell: number; width: number; height: number; fits: boolean }
+
+/**
+ * The popover's grid for `n` items in a `w` x `h` play area (between the HUD's top bar and bottom panel): every item
+ * visible, never a scrollbar. Fewest rows (at most MAX_COLS columns, rows evenly filled), shrinks the cells (down to
+ * CELL_MIN) only if it must. The tooltip has its own strip under the grid (TIP_H) so it never covers an item.
+ */
+export function shopLayout(n: number, w: number, h: number): ShopLayout {
+  const maxW = w - 2 * PAD, maxH = h - 2 * PAD, m = Math.max(1, n);
+  for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
+    for (let rows = Math.ceil(m / MAX_COLS); rows <= m; rows++) {
+      const cols = Math.ceil(m / rows); // even rows: 8 items = 4 x 2, not 6 + 2
+      const grid = cols * cell + (cols - 1) * CELL_GAP + 2 * FRAME;
+      const width = Math.max(MIN_W, grid);
+      const height = HEAD_H + rows * cell + (rows - 1) * CELL_GAP + 2 * FRAME + TIP_H;
+      if (width <= maxW && height <= maxH) return { cols, rows, cell, width, height, fits: true };
+    }
+  }
+  return { cols: m, rows: 1, cell: CELL_MIN, width: 0, height: 0, fits: false };
+}
+
+/** The play area the popover sits in at a window of `w` x `h` with a bottom panel `bottomH` px tall. */
+export function playArea(w: number, h: number, bottomH: number, topH = 40) { return { w, h: h - topH - bottomH }; }
+
+/** The bottom panel's height with one row of tiles (commandBarLogic), the usual case once a shop holds the upgrades. */
+export const ONE_ROW_BAR = TILE_H + 2 * PAD;
+
+// ------------------------------------------------------------------------------------------------ items + tooltip
+export interface ShopItem {
+  key: string; label: string; hot?: string;
+  level: number; max: number;
+  cost: number; // the next level's price (ignored at MAX)
+  now?: string; next?: string; // what the current and the next level give, in words
+  does?: string; // one level's change, in words
+}
+
+export const isMax = (i: ShopItem) => i.level >= i.max;
+export const costText = (i: ShopItem) => (isMax(i) ? "MAX" : `${i.cost}g`);
+
+/** The tooltip's lines (plain text: shop.ts sets them with textContent). Always the cost (or MAX) and the next level. */
+export function tooltip(i: ShopItem, gold: number): { title: string; lines: string[]; can: boolean } {
+  const title = `${i.label} · level ${i.level}/${i.max}`;
+  if (isMax(i)) return { title, lines: ["MAX", ...(i.now ? [`Now: ${i.now}`] : [])], can: false };
+  const lines = [`Cost: ${i.cost}g${gold < i.cost ? ` (need ${i.cost - Math.floor(gold)} more)` : ""}`];
+  if (i.next) lines.push(`Next level: ${i.now ? `${i.now} → ` : ""}${i.next}`);
+  else if (i.does) lines.push(`Next level: ${i.does}`);
+  lines.push(gold >= i.cost ? "Right-click to buy" : "Not enough gold");
+  return { title, lines, can: gold >= i.cost };
+}
+
+/** What a mouse button does on a shop item: right-click buys, left-click (or a tap) only shows the tooltip. */
+export function shopClick(button: number): "buy" | "inspect" | null {
+  return button === 2 ? "buy" : button === 0 ? "inspect" : null;
+}
+
+// ------------------------------------------------------------------------------------------------ sprite atlas
+export interface AtlasFrame { x: number; y: number; w: number; h: number }
+/** public/sprites/<game>/shop.json: `image` is relative to the json (or a data: URL for the placeholder). */
+export interface Atlas { image: string; width: number; height: number; frames: Record<string, AtlasFrame> }
+export const ATLAS_MAX = 1024;
+export const atlasUrl = (game: string) => `/sprites/${game}/shop.json`;
+
+/** What's wrong with an atlas for these item keys ([] = usable): size cap, a missing frame, a frame off the image. */
+export function atlasProblems(a: unknown, keys: string[]): string[] {
+  const at = a as Atlas;
+  if (!at || typeof at !== "object" || typeof at.image !== "string" || !at.frames || typeof at.frames !== "object") return ["not an atlas"];
+  const out: string[] = [];
+  if (!(at.width > 0 && at.height > 0 && at.width <= ATLAS_MAX && at.height <= ATLAS_MAX)) out.push(`size ${at.width}x${at.height} (max ${ATLAS_MAX})`);
+  for (const k of keys) {
+    const f = at.frames[k];
+    if (!f) { out.push(`no sprite for ${k}`); continue; }
+    if (!(f.w > 0 && f.h > 0 && f.x >= 0 && f.y >= 0 && f.x + f.w <= at.width && f.y + f.h <= at.height)) out.push(`${k} is off the image`);
+  }
+  return out;
+}
+
+/** Placeholder atlas frames: a grid of `cell`-px squares, as square as it gets (the image is drawn by shop.ts). */
+export function placeholderAtlas(keys: string[], cell = 64): Atlas {
+  const cols = Math.max(1, Math.ceil(Math.sqrt(keys.length)));
+  const rows = Math.max(1, Math.ceil(keys.length / cols));
+  const frames: Record<string, AtlasFrame> = {};
+  keys.forEach((k, i) => { frames[k] = { x: (i % cols) * cell, y: Math.floor(i / cols) * cell, w: cell, h: cell }; });
+  return { image: "", width: cols * cell, height: rows * cell, frames };
+}
+
+/** CSS background numbers that show `frame` of the atlas scaled to fit a `box`-px square (aspect kept, centred). */
+export function spriteCss(a: Atlas, f: AtlasFrame, box: number): { size: string; pos: string; w: number; h: number } {
+  const s = box / Math.max(f.w, f.h);
+  return { size: `${a.width * s}px ${a.height * s}px`, pos: `${-f.x * s}px ${-f.y * s}px`, w: f.w * s, h: f.h * s };
+}
+
+/** The atlas image's URL from the json's URL (`image` relative to it, unless absolute or a data: URL). */
+export function atlasImageUrl(jsonUrl: string, image: string): string {
+  if (/^(data:|https?:|\/)/.test(image)) return image;
+  return jsonUrl.replace(/[^/]*$/, "") + image;
+}

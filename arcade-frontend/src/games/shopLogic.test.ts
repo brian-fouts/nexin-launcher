@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { barLayout } from "./commandBarLogic";
+import {
+  ATLAS_MAX, atlasImageUrl, atlasProblems, costText, ONE_ROW_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
+  spriteCss, tooltip, type ShopItem,
+} from "./shopLogic";
+
+const item = (o: Partial<ShopItem> = {}): ShopItem => ({
+  key: "damage", label: "Damage", level: 3, max: 20, cost: 72, now: "21 damage", next: "24 damage", does: "+3 damage", ...o,
+});
+
+describe("shop popover: no scrolling, ever (plan 2026-12-08 step 2)", () => {
+  for (const [game, def] of Object.entries(SHOPS)) {
+    it(`${game}: every item fits its grid at 1280 x 720`, () => {
+      const { w, h } = playArea(1280, 720, ONE_ROW_BAR);
+      const L = shopLayout(def.items.length, w, h);
+      expect(L.fits).toBe(true);
+      expect(L.cols * L.rows).toBeGreaterThanOrEqual(def.items.length);
+      expect(L.width).toBeLessThanOrEqual(w);
+      expect(L.height).toBeLessThanOrEqual(h);
+    });
+  }
+  it("Bling's eight upgrades make an even 4 x 2 grid at full size", () => {
+    const { w, h } = playArea(1280, 720, ONE_ROW_BAR);
+    expect(shopLayout(8, w, h)).toMatchObject({ cols: 4, rows: 2, cell: 76 });
+  });
+  it("shrinks the cells before it would ever need a scrollbar", () => {
+    const big = shopLayout(12, 1280, 576), small = shopLayout(12, 1280, 300);
+    expect(big.fits && small.fits).toBe(true);
+    expect(small.cell).toBeLessThan(big.cell);
+    expect(small.height).toBeLessThanOrEqual(300);
+  });
+  it("Bling's bottom panel is one row at 1280 px once the upgrades moved into the shop (Stop no longer wraps)", () => {
+    // Upgrades, Tower, Barricade, Rally point, Stop
+    expect(barLayout(5, 1280).rows).toBe(1);
+    expect(barLayout(5, 1280).height).toBe(ONE_ROW_BAR);
+    expect(barLayout(12, 1280).rows).toBe(2); // the old bar (8 upgrade tiles + 4): Stop wrapped onto its own row
+  });
+});
+
+describe("shop input and tooltips", () => {
+  it("right-click buys, left-click only inspects", () => {
+    expect(shopClick(2)).toBe("buy");
+    expect(shopClick(0)).toBe("inspect");
+    expect(shopClick(1)).toBe(null);
+  });
+  for (const [game, def] of Object.entries(SHOPS)) {
+    it(`${game}: every item's tooltip shows its cost and the next level's effect`, () => {
+      for (const it of def.items) {
+        const t = tooltip(item({ key: it.key, label: it.key }), 1000);
+        expect(t.lines[0]).toBe("Cost: 72g");
+        expect(t.lines.some((l) => l.startsWith("Next level: ") && l.includes("21 damage → 24 damage"))).toBe(true);
+        expect(t.can).toBe(true);
+      }
+    });
+  }
+  it("says MAX at the cap, and what's missing when you're short", () => {
+    const max = tooltip(item({ level: 20, now: "72 damage", next: undefined }), 1e6);
+    expect(max.lines[0]).toBe("MAX");
+    expect(max.title).toContain("20/20");
+    expect(max.can).toBe(false);
+    expect(costText(item({ level: 20 }))).toBe("MAX");
+    const poor = tooltip(item(), 50.7);
+    expect(poor.lines[0]).toBe("Cost: 72g (need 22 more)");
+    expect(poor.can).toBe(false);
+  });
+  it("falls back to the per-level text when the server sent no level lines", () => {
+    expect(tooltip(item({ now: undefined, next: undefined }), 100).lines).toContain("Next level: +3 damage");
+  });
+});
+
+// the artist's atlases, once committed (public/sprites/<game>/shop.json + image): checked like the placeholders
+const ATLASES = import.meta.glob("../../public/sprites/*/shop.json", { eager: true, import: "default" }) as Record<string, unknown>;
+const SPRITE_FILES = Object.keys(import.meta.glob("../../public/sprites/*/*", { query: "?url", import: "default" }));
+
+describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () => {
+  for (const [game, def] of Object.entries(SHOPS)) {
+    const keys = def.items.map((i) => i.key);
+    it(`${game}: every item has a sprite (placeholder atlas now; the artist's atlas when it lands)`, () => {
+      for (const i of def.items) expect(i.placeholder.length).toBeGreaterThan(0);
+      const ph = placeholderAtlas(keys);
+      expect(atlasProblems(ph, keys)).toEqual([]);
+      expect(Math.max(ph.width, ph.height)).toBeLessThanOrEqual(ATLAS_MAX);
+      const a = ATLASES[`../../public/sprites/${game}/shop.json`] as { image: string } | undefined;
+      if (a) {
+        expect(atlasProblems(a, keys)).toEqual([]);
+        expect(SPRITE_FILES).toContain(`../../public/sprites/${game}/${a.image}`);
+      }
+    });
+  }
+  it("rejects atlases that are too big, incomplete or out of bounds", () => {
+    const ok = placeholderAtlas(["a", "b"]);
+    expect(atlasProblems({ ...ok, width: 2048 }, ["a", "b"])[0]).toMatch(/size/);
+    expect(atlasProblems(ok, ["a", "b", "c"])).toEqual(["no sprite for c"]);
+    expect(atlasProblems({ ...ok, frames: { ...ok.frames, b: { x: 100, y: 0, w: 64, h: 64 } } }, ["a", "b"])).toEqual(["b is off the image"]);
+    expect(atlasProblems(null, ["a"])).toEqual(["not an atlas"]);
+    expect(atlasProblems("<!doctype html>", ["a"])).toEqual(["not an atlas"]);
+  });
+  it("shows one frame scaled into a cell, aspect kept", () => {
+    const a = { image: "x.png", width: 256, height: 128, frames: { k: { x: 128, y: 0, w: 128, h: 64 } } };
+    const s = spriteCss(a, a.frames.k, 64);
+    expect(s).toEqual({ size: "128px 64px", pos: "-64px 0px", w: 64, h: 32 });
+  });
+  it("finds the image next to the json", () => {
+    expect(atlasImageUrl("/sprites/bling-my-grunt/shop.json", "shop.png")).toBe("/sprites/bling-my-grunt/shop.png");
+    expect(atlasImageUrl("/sprites/x/shop.json", "data:image/png;base64,AA")).toBe("data:image/png;base64,AA");
+  });
+});

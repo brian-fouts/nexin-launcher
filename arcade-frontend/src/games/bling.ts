@@ -2,6 +2,8 @@
 // is the Bouncer's), fog of war, eight upgrade tracks of 20 levels shown on every grunt you own, barricades and towers.
 // Grunts are the Menagerie's Warrok, dressed by your levels (blingGrunts.ts); the Bouncer is a giant troll.
 import { Hud } from "./hud";
+import { Shop } from "./shop";
+import { SHOPS, type ShopItem } from "./shopLogic";
 import { follow } from "./escapeCamera";
 import { play } from "../audio";
 import { color, COLORS, Snapshots, toWorld, type Fit } from "../util";
@@ -13,11 +15,15 @@ import { cobbleTile } from "./castleGround";
 import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
 import type { ModelLayer } from "./modelLayer";
 
-const TRACKS = ["damage", "atk_speed", "splash", "armor", "health", "regen", "move_speed", "count"];
-const ICON: Record<string, string> = { damage: "🪓", atk_speed: "⚡", splash: "💥", armor: "🛡", health: "❤️", regen: "✚", move_speed: "👢", count: "👥" };
+// the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
+// right-click buys, 1-8 still buy straight away
+const SHOP = SHOPS["bling-my-grunt"];
+const TRACKS = SHOP.items.map((i) => i.key);
+const SHOP_KEY = SHOP.key;
 const BUILD_KEYS: Record<string, string> = { t: "tower", b: "barricade" };
 const RALLY_KEY = "y"; // owner: "spawned units automatically rally to a point": Y (or the button), then click
 const PAN = 1100;
+const GARAGE_HIT = 62; // a click this close to your Garage (world units; its radius is 50) opens the shop
 
 export default function bling(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(130);
@@ -49,6 +55,7 @@ export default function bling(c: GameCtx): GameClient {
   // status")
   const hud = new Hud(c, { game: "bling-my-grunt", camera: "manual", onStop: () => stop() });
   const cmd = c.role === "player" ? hud.bar : null;
+  const shop = c.role === "player" ? new Shop(c.hud, SHOP, "bling-my-grunt", (slot) => c.send({ act: "buy", slot })) : null;
   const manual = () => hud.setCamera("manual"); // panning by hand leaves Follow
   const stop = () => { // owner: "the S key should clear the command queue and make the selected units stop moving"
     const g = snaps.latest();
@@ -61,8 +68,8 @@ export default function bling(c: GameCtx): GameClient {
     if (!stat || built || !cmd) return;
     built = true;
     hud.setTiles([
-      ...TRACKS.map((k, i) => ({ key: k, hot: String(i + 1), label: stat.tracks[k].label, icon: ICON[k], desc: stat.tracks[k].does,
-        onClick: () => c.send({ act: "buy", slot: k }) })),
+      { key: "shop", hot: SHOP_KEY.toUpperCase(), label: "Upgrades", icon: "⚒", desc: "your grunts' eight upgrades (or click your Garage); right-click an item to buy",
+        onClick: () => shop?.toggle() },
       ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ key: kind, hot: key.toUpperCase(), label: stat.buildings[kind].label,
         icon: kind === "tower" ? "🗼" : "🧱", desc: kind === "tower" ? "shoots enemy grunts in your base" : "keeps grunts out (R turns it)",
         onClick: () => { placing = placing === kind ? null : kind; } })),
@@ -79,13 +86,10 @@ export default function bling(c: GameCtx): GameClient {
       ["Fighting", String(sel.filter((u: any) => u[5]).length)], ["Own orders", String(sel.filter((u: any) => u[6]).length)]],
       hint: "right-click: move · S: stop · G: back to rally" }
       : { title: "Your Garage", rows: [["Grunts", `${g.me.have}/${g.me.count}`], ["Income", `+${g.me.income}/s`]], hint: "drag or click to select grunts (F: all)" });
-    hud.afford(g.me.gold, [...TRACKS.map((k, i) => ({ label: stat.tracks[k].label, cost: g.me.costs[k], how: `press ${i + 1} or click its tile below` })),
+    hud.afford(g.me.gold, [...TRACKS.map((k) => ({ label: stat.tracks[k].label, cost: g.me.costs[k], how: `press ${SHOP_KEY.toUpperCase()} (or click your Garage) and right-click it` })),
       ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ label: stat.buildings[kind].label, cost: stat.buildings[kind].cost, how: `press ${key.toUpperCase()}, then click inside your base` }))]);
-    for (const k of TRACKS) {
-      const lv = g.me.lv[k], cost = g.me.costs[k], max = lv >= stat.max;
-      cmd.update(k, { cost: max ? "MAX" : `${cost}g`, disabled: max || g.me.gold < cost || g.me.out,
-        desc: `<b>${stat.tracks[k].label} ${lv}/${stat.max}</b>${stat.tracks[k].does}` });
-    }
+    shop?.update(shopItems(g), g.me.gold, g.me.out);
+    cmd.update("shop", { cost: "", disabled: g.me.out, on: !!shop?.isOpen });
     for (const kind of Object.values(BUILD_KEYS)) {
       const b = stat.buildings[kind];
       cmd.update(kind, { cost: `${b.cost}g`, disabled: g.me.gold < b.cost || g.me.out, on: placing === kind });
@@ -94,6 +98,12 @@ export default function bling(c: GameCtx): GameClient {
     }
     cmd.update("rally", { cost: "", disabled: g.me.out, on: placing === "rally" });
   }
+
+  const shopItems = (g: any): ShopItem[] => SHOP.items.map(({ key, hot }) => {
+    const t = stat.tracks[key], lv = g.me.lv[key];
+    return { key, hot, label: t.label, level: lv, max: stat.max, cost: g.me.costs[key], does: t.does, now: t.levels?.[lv], next: t.levels?.[lv + 1] };
+  });
+  const toggleShop = () => { shop?.toggle(); const g = snaps.latest(); if (g) refresh(g); };
 
   const plotRect = (i: number, j: number) => [stat.gap + i * (stat.plot + stat.gap), stat.gap + j * (stat.plot + stat.gap), stat.plot, stat.plot];
   const minimap = (w: number, h: number) => { const s = 170; return { x: w - s - 12, y: h - s - 12, s }; };
@@ -105,9 +115,10 @@ export default function bling(c: GameCtx): GameClient {
     const n = parseInt(e.key, 10);
     if (n >= 1 && n <= TRACKS.length) c.send({ act: "buy", slot: TRACKS[n - 1] });
     else if (BUILD_KEYS[k]) placing = placing === BUILD_KEYS[k] ? null : BUILD_KEYS[k];
+    else if (k === SHOP_KEY) toggleShop();
     else if (k === RALLY_KEY) placing = placing === "rally" ? null : "rally";
     else if (k === "r") rot = !rot;
-    else if (k === "escape") { placing = null; selected.clear(); }
+    else if (k === "escape") { if (shop?.isOpen) { toggleShop(); return; } placing = null; selected.clear(); }
     else if (k === "f") { const g = snaps.latest(); selected.clear(); for (const u of g?.units ?? []) if (u[1] === g.me?.id) selected.add(u[0]); }
     else if (k === "g" && selected.size) { c.send({ act: "release", ids: [...selected] }); }
     else if (k === " ") { const g = snaps.latest(); const me = g?.bases.find((b: any) => b.id === g.me?.id); if (me) { manual(); cam.x = me.x; cam.y = me.y; } e.preventDefault(); }
@@ -130,6 +141,9 @@ export default function bling(c: GameCtx): GameClient {
     if (c.role !== "player") return;
     const p = toWorld(f, mouse.x, mouse.y);
     if (placing === "rally") { c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) }); placing = null; fx.push({ kind: "ring", x: p.x, y: p.y, r: 34, t0: performance.now(), life: 600, color: "#ffd166" }); return; }
+    const mine = g.bases.find((b: any) => b.id === g.me?.id);
+    const onGrunt = (g.units ?? []).some((u: any) => u[1] === g.me?.id && Math.hypot(u[2] - p.x, u[3] - p.y) < 22);
+    if (!placing && !onGrunt && mine && !mine.out && Math.hypot(p.x - mine.x, p.y - mine.y) < GARAGE_HIT) { toggleShop(); return; } // your Garage is the shop
     if (placing) { c.send({ act: "build", kind: placing, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, rot }); if (!e.shiftKey) placing = null; return; }
     drag = { x: mouse.x, y: mouse.y }; // the selection is decided on release (a click or a box)
   };
@@ -277,6 +291,7 @@ export default function bling(c: GameCtx): GameClient {
     },
     frame(now) {
       hud.fit();
+      shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#101418"; g2.fillRect(0, 0, w, h);
@@ -441,7 +456,7 @@ export default function bling(c: GameCtx): GameClient {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       c.canvas.removeEventListener("pointerup", mu);
-      grunts?.dispose(); bouncer?.dispose(); hud.destroy();
+      grunts?.dispose(); bouncer?.dispose(); hud.destroy(); shop?.destroy();
     },
   };
 }

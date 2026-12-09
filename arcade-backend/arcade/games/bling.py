@@ -73,7 +73,7 @@ def track_text(slot, lv):
         return f"speed {GRUNT['speed'] + 4 * lv}"
     if slot == "armor":
         a = GRUNT["armor"] + lv
-        return f"{a} armor (-{round(100 * armor_cut(a))}% damage taken)"
+        return f"{a} armor (-{round(100 * armor_cut(a))}% damage)"
     if slot == "health":
         return f"{GRUNT['hp'] + 25 * lv} health"
     if slot == "regen":

@@ -1,0 +1,161 @@
+// The shared shop popover (plan 2026-12-08 step 2): a stone/iron grid of item sprites over the play area, opened by a
+// hotkey or by touching the game's shop building; hover = tooltip (cost + the next level's effect, or MAX), right-click
+// buys. Never scrolls (shopLogic.shopLayout). Pictures come from the game's sprite atlas (public/sprites/<game>/
+// shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
+// per item, tech D1). All of the look lives in hud.css (.shop-*).
+import {
+  atlasImageUrl, atlasProblems, atlasUrl, costText, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
+  type Atlas, type ShopDef, type ShopItem,
+} from "./shopLogic";
+
+/** The game's atlas: the artist's if it is there and complete, else placeholder icons drawn into one canvas. */
+export async function loadAtlas(game: string, def: ShopDef): Promise<Atlas> {
+  const keys = def.items.map((i) => i.key);
+  try {
+    const url = atlasUrl(game);
+    const r = await fetch(url, { cache: "no-cache" });
+    if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) {
+      const a = await r.json();
+      const bad = atlasProblems(a, keys);
+      if (!bad.length) return { ...a, image: atlasImageUrl(url, a.image) };
+      console.warn(`shop atlas for ${game} not used:`, bad.join("; "));
+    }
+  } catch { /* no atlas yet: placeholders */ }
+  return drawPlaceholders(def);
+}
+
+function drawPlaceholders(def: ShopDef): Atlas {
+  const a = placeholderAtlas(def.items.map((i) => i.key));
+  const cv = document.createElement("canvas");
+  cv.width = a.width; cv.height = a.height;
+  const g = cv.getContext("2d");
+  if (g) {
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "40px serif";
+    for (const it of def.items) {
+      const f = a.frames[it.key];
+      g.fillText(it.placeholder, f.x + f.w / 2, f.y + f.h / 2 + 2);
+    }
+  }
+  return { ...a, image: cv.toDataURL() };
+}
+
+export class Shop {
+  readonly el = document.createElement("div");
+  private grid = document.createElement("div");
+  private tipTitle = document.createElement("div");
+  private tipLines = document.createElement("div");
+  private cells = new Map<string, { el: HTMLButtonElement; pic: HTMLSpanElement; lv: HTMLSpanElement; cost: HTMLSpanElement }>();
+  private items = new Map<string, ShopItem>();
+  private atlas: Atlas | null = null;
+  private hover: string | null = null;
+  private gold = 0;
+  private cell = 0;
+  private cols = 0;
+  private stateKey = "";
+
+  constructor(hud: HTMLElement, private readonly def: ShopDef, game: string, private readonly onBuy: (key: string) => void) {
+    this.el.className = "shop";
+    this.el.hidden = true;
+    const head = document.createElement("div");
+    head.className = "shop-head";
+    const title = document.createElement("span");
+    title.textContent = `${def.title} (${def.key.toUpperCase()})`;
+    const close = document.createElement("button");
+    close.className = "shop-close"; close.textContent = "✕"; close.title = "Close (Esc)";
+    close.onclick = () => this.close();
+    head.append(title, close);
+    this.grid.className = "shop-grid";
+    const tip = document.createElement("div");
+    tip.className = "shop-tip";
+    this.tipTitle.className = "shop-tip-title";
+    this.tipLines.className = "shop-tip-lines";
+    tip.append(this.tipTitle, this.tipLines);
+    this.el.append(head, this.grid, tip);
+    this.el.addEventListener("contextmenu", (e) => e.preventDefault());
+    for (const it of def.items) {
+      const b = document.createElement("button");
+      b.className = "shop-cell";
+      const hot = document.createElement("span"); hot.className = "hot"; hot.textContent = it.hot ?? "";
+      const pic = document.createElement("span"); pic.className = "pic";
+      const lv = document.createElement("span"); lv.className = "lv";
+      const cost = document.createElement("span"); cost.className = "cost";
+      b.append(hot, pic, lv, cost);
+      b.onpointerenter = () => { this.hover = it.key; this.paintTip(); };
+      b.onpointerleave = () => { if (this.hover === it.key) { this.hover = null; this.paintTip(); } };
+      b.onpointerdown = (e) => {
+        const what = shopClick(e.button);
+        if (what === "buy" && !b.classList.contains("off")) { e.preventDefault(); this.onBuy(it.key); }
+        if (what) { this.hover = it.key; this.paintTip(); }
+      };
+      this.grid.append(b);
+      this.cells.set(it.key, { el: b, pic, lv, cost });
+    }
+    hud.append(this.el);
+    loadAtlas(game, def).then((a) => { this.atlas = a; this.cell = 0; }).catch(() => { /* icons stay blank */ });
+  }
+
+  get isOpen() { return !this.el.hidden; }
+  open() { this.el.hidden = false; }
+  close() { this.el.hidden = true; this.hover = null; }
+  toggle() { if (this.isOpen) this.close(); else this.open(); }
+
+  /** Fits the grid into the play area (`w` x `h` px, between the HUD bars); cheap when nothing changed. */
+  fit(w: number, h: number, bottom: number) {
+    const L = shopLayout(this.def.items.length, w, h);
+    this.el.style.bottom = `${bottom + 8}px`;
+    if (L.cell === this.cell && L.cols === this.cols) return;
+    this.cols = L.cols;
+    this.el.style.width = `${L.width}px`;
+    this.cell = L.cell;
+    this.el.style.setProperty("--shop-cell", `${L.cell}px`);
+    this.grid.style.gridTemplateColumns = `repeat(${L.cols}, var(--shop-cell))`;
+    const box = Math.round(L.cell * 0.62);
+    for (const [k, c] of this.cells) {
+      const f = this.atlas?.frames[k];
+      if (!this.atlas || !f) continue;
+      const s = spriteCss(this.atlas, f, box);
+      Object.assign(c.pic.style, { width: `${s.w}px`, height: `${s.h}px`, backgroundImage: `url("${this.atlas.image}")`,
+        backgroundSize: s.size, backgroundPosition: s.pos });
+    }
+  }
+
+  /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */
+  update(items: ShopItem[], gold: number, disabled = false) {
+    const g = Math.floor(gold);
+    const key = JSON.stringify([items.map((i) => [i.level, i.cost]), g, disabled]);
+    if (key === this.stateKey) return;
+    this.stateKey = key;
+    this.gold = g;
+    for (const it of items) {
+      this.items.set(it.key, it);
+      const c = this.cells.get(it.key);
+      if (!c) continue;
+      c.lv.textContent = `${it.level}/${it.max}`;
+      c.cost.textContent = costText(it);
+      c.el.classList.toggle("off", disabled); // not `disabled`: a disabled button gets no hover, and the tooltip must show
+      c.el.classList.toggle("max", isMax(it));
+      c.el.classList.toggle("poor", !isMax(it) && g < it.cost);
+      c.el.setAttribute("aria-label", `${it.label}, level ${it.level} of ${it.max}, ${costText(it)}`);
+    }
+    this.paintTip();
+  }
+
+  private paintTip() {
+    const it = this.hover ? this.items.get(this.hover) : null;
+    if (!it) {
+      this.tipTitle.textContent = "Hover an upgrade";
+      this.tipLines.replaceChildren(Object.assign(document.createElement("div"), { textContent: "Right-click buys it" }));
+      return;
+    }
+    const t = tooltip(it, this.gold);
+    this.tipTitle.textContent = t.title;
+    this.tipLines.replaceChildren(...t.lines.map((l, i) => {
+      const d = document.createElement("div");
+      d.textContent = l;
+      if (i === 0) d.className = isMax(it) ? "max" : t.can ? "cost" : "cost poor";
+      return d;
+    }));
+  }
+
+  destroy() { this.el.remove(); }
+}
