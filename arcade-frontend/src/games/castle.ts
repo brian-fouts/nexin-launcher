@@ -15,13 +15,12 @@ const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", roost: "
 /** How far above its ground spot a dragon's mouth shows (altitude plus most of its height, foreshortened by the tilt). */
 const MOUTH: Record<string, number> = { fire: 78, frost: 86 };
 const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", siege: "#b08968", normal: "#fff", fire: "#ff8c42", frost: "#a5d8ff" };
-const STRONG: Record<string, string> = { normal: "medium armor (minotaurs, trolls)", pierce: "light armor (centaurs, goblins)",
-  magic: "heavy armor (orc grunts)", siege: "buildings and castles" };
 
 import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
+import { buildingInfo, buildingText } from "./castleInfo";
 import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { PAD as MONSTER_PAD } from "./castleUnitsLogic";
@@ -108,9 +107,7 @@ export default function castle(c: GameCtx): GameClient {
     cmd.setTiles([...ORDER.map((k, i) => {
       const b = stat.buildings[k];
       const u = b.unit ? stat.units[b.unit] : null;
-      const desc = u ? `${u.name ?? b.unit} every ${b.every}s · ${u.fly ? (u.vs_air > 1 ? "flies · hunts fliers" : "flies · burns ground armies") : u.range > 60 ? `ranged (hits fliers) · strong vs ${STRONG[u.atk]}` : `melee · strong vs ${STRONG[u.atk]}`}`
-        : k === "tower" ? "shoots nearby enemies" : k === "shrine" ? "heals nearby friends" : `+${b.income} income`;
-      return { key: k, hot: HOT[i], label: b.label, icon: ICON[k], desc: `${desc} · ${b.cost} gold`, onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
+      return { key: k, hot: HOT[i], label: b.label, icon: ICON[k], desc: `${buildingText(k, b, u)} ${b.cost} gold.`, onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
     }), { key: "strike", hot: "R", label: "Rescue Strike", icon: "☄", desc: "once per game · near your castle", onClick: () => { striking = !striking; sel = null; refresh(); } }]);
   }
 
@@ -127,7 +124,7 @@ export default function castle(c: GameCtx): GameClient {
     if (!g?.me) return;
     hud.resources([{ key: "coins", icon: "💰", value: g.me.gold, rate: `+${g.me.inc} / 10s`, title: `next income in ${Math.ceil(g.income_in)}s` }]);
     const b = sel ? stat.buildings[sel] : null;
-    hud.select(b ? { title: b.label, rows: [["Cost", `${b.cost} gold`], ...(b.every ? [["Spawns every", `${b.every}s`] as [string, string]] : [])], hint: "click your build grid (Esc cancels)" }
+    hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null)
       : striking ? { title: "Rescue Strike", hint: "click near your castle" }
       : { title: `${TEAM_NAME[g.me.tm]} castle`, rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
     hud.afford(g.me.gold, ORDER.map((k, i) => ({ label: stat.buildings[k].label, cost: stat.buildings[k].cost, how: `press ${HOT[i]} or click its tile below, then your build grid` })));

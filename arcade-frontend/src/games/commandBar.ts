@@ -9,7 +9,8 @@ export type Tile = { key: string; hot: string; label: string; icon: string; desc
 export class CommandBar {
   readonly el = document.createElement("div");
   readonly status = document.createElement("div"); // the selection panel (hud.ts fills it)
-  private info = document.createElement("div");
+  private statusHtml = ""; // the selection (hud.ts); a hovered tile's details show in its place until the pointer leaves
+  private hovered: string | null = null;
   private grid = document.createElement("div");
   private tiles = new Map<string, HTMLButtonElement>();
   private descs = new Map<string, string>();
@@ -20,8 +21,7 @@ export class CommandBar {
     const left = document.createElement("div");
     left.className = "cmdbar-left";
     this.status.className = "cmdbar-status";
-    this.info.className = "cmdbar-info";
-    left.append(this.status, this.info);
+    left.append(this.status);
     this.grid.className = "cmdbar-grid";
     this.el.append(left, this.grid);
     hud.append(this.el);
@@ -40,7 +40,7 @@ export class CommandBar {
       b.onpointerleave = () => this.show(null);
       this.grid.append(b);
       this.tiles.set(t.key, b);
-      this.descs.set(t.key, `<b>${t.label}</b> ${t.desc}`);
+      this.descs.set(t.key, `<div class="hud-sel-title">${t.label}</div><div class="hud-sel-text">${t.desc}</div>`);
     }
     this.fit();
   }
@@ -78,7 +78,16 @@ export class CommandBar {
     ic.replaceChildren(pic);
   }
 
-  private show(key: string | null) { this.info.innerHTML = key ? this.descs.get(key) ?? "" : ""; }
+  /** The selection panel's content (hud.ts); shown unless a tile is hovered. */
+  setStatus(html: string) {
+    this.statusHtml = html;
+    if (!this.hovered) this.status.innerHTML = html;
+  }
+
+  private show(key: string | null) {
+    this.hovered = key;
+    this.status.innerHTML = key ? this.descs.get(key) ?? this.statusHtml : this.statusHtml;
+  }
 
   destroy() { this.el.remove(); }
 }

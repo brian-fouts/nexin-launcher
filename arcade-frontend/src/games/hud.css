@@ -85,11 +85,10 @@
 /* the status box is carved into the slab */
 .cmdbar-status { background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); border-radius: 2px; padding: 6px 10px; line-height: 1.4; }
 .cmdbar-status:empty { display: none; }
-.cmdbar-info { color: var(--hud-dim); font-size: 12px; line-height: 1.35; }
-.cmdbar-info b { color: var(--hud-text); display: block; }
 .hud-sel-title { font-family: var(--hud-serif); font-weight: 700; font-size: 14px; letter-spacing: .2px; }
 .hud-sel-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--hud-dim); }
 .hud-sel-row b { color: var(--hud-text); font-variant-numeric: tabular-nums; }
+.hud-sel-text { font-size: 12px; line-height: 1.35; color: var(--hud-text); }
 .hud-sel-hint { font-size: 11px; color: var(--hud-dim); }
 .cmdbar-grid { display: grid; gap: 6px; grid-auto-rows: 84px; align-content: start; }
 /* tiles: stone blocks set in iron rims (lit from above) */

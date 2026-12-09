@@ -29,7 +29,7 @@ export function fmtAmount(v: number | string): string {
 const trim = (x: number) => (x >= 100 ? String(Math.floor(x)) : String(Math.floor(x * 10) / 10));
 
 /** The bottom panel's details for the selection (or for you, in games where you are the one unit). */
-export interface Selection { title: string; rows?: [string, string][]; hint?: string }
+export interface Selection { title: string; text?: string; rows?: [string, string][]; hint?: string }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 
@@ -37,7 +37,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&
 export function selectionHtml(s: Selection | null): string {
   if (!s) return "";
   const rows = (s.rows ?? []).map(([k, v]) => `<div class="hud-sel-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
-  return `<div class="hud-sel-title">${esc(s.title)}</div>${rows}${s.hint ? `<div class="hud-sel-hint">${esc(s.hint)}</div>` : ""}`;
+  const text = s.text ? `<div class="hud-sel-text">${esc(s.text)}</div>` : "";
+  return `<div class="hud-sel-title">${esc(s.title)}</div>${text}${rows}${s.hint ? `<div class="hud-sel-hint">${esc(s.hint)}</div>` : ""}`;
 }
 
 // ------------------------------------------------------------------------------------------------ camera mode

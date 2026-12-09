@@ -114,7 +114,7 @@ export class Hud {
     const html = selectionHtml(s);
     if (html === this.selKey) return;
     this.selKey = html;
-    this.bar.status.innerHTML = html;
+    this.bar.setStatus(html);
   }
 
   /** Shows or hides the camera toggle (only when the world is bigger than the screen). */

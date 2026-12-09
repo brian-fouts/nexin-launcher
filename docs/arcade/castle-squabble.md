@@ -176,3 +176,10 @@ threat list is built once a tick: 400 units in one clash + 120 buildings tick in
 and per-player spent/built for item 10. Client: `castleCamera.ts` (pure, vitest); edge pan works in Manual only (in
 Follow a pointer resting at the edge, e.g. on its way to the command bar, must not drop you out of Follow); a left
 drag with nothing picked (or a middle drag) pans; the 3D monster layer renders only the visible part of the field.
+
+## HUD panel (owner, 2026-12-09)
+
+"the hud cuts off text on the left side below the tower name ... i dont need that to say click to build or spawns every.
+i need you to tell me what it is." The bottom-left panel shows the building's name and what it is (what it trains,
+melee/ranged, armor, what it's strong against; or what a tower/shrine/bank does) with its cost, at most 3 lines so it
+never overflows (castleInfo.ts, test castleInfo.test.ts). Hovering a tile shows the same text in that panel.
