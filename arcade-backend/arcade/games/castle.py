@@ -11,8 +11,11 @@ TICK = 20
 # of the map"): 2x per axis; per-unit numbers, the economy and every "near my castle" radius stay (brief: castle-squabble.md
 # "Big map")
 W, H = 4000, 1600
-CELL = 60
-COLS, ROWS = 5, 12  # one build area per team, shared by its players
+# buildings drawn 1.25x (owner 2026-12-09: "the buildings should be about 25% larger"; art brief castle-buildings.md
+# "Size"): the footprint grows with them, 60 -> 75; the area keeps its 300-unit width next to the castle (4 columns)
+# and grows to 900 tall (y 350-1250, centred on the castle): 48 slots per team
+CELL = 75
+COLS, ROWS = 4, 12  # one build area per team, shared by its players
 CASTLE_X = (380, W - 380)
 CASTLE_Y = H / 2
 ZONE_Y = CASTLE_Y - ROWS * CELL / 2  # top of the build area: centred on its castle

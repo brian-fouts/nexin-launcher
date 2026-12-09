@@ -31,10 +31,11 @@ def two_players():
 def test_constants_match_the_brief():
     assert (C.W, C.H) == (4000, 1600)
     assert C.CASTLE_X == (380, 3620) and C.CASTLE_X[1] - C.CASTLE_X[0] == 3240
-    assert C.CASTLE_Y == 800 and C.ZONE_Y == C.CASTLE_Y - C.ROWS * C.CELL / 2 == 440
+    assert C.CASTLE_Y == 800 and C.ZONE_Y == C.CASTLE_Y - C.ROWS * C.CELL / 2 == 350
     assert (C.RECALL_R, C.LANE, C.UNIT_CAP, C.CAM_VIEW_W) == (1000, 90, 200, 1800)
     # every "stays" constant unchanged
-    assert (C.CELL, C.COLS, C.ROWS, C.CASTLE_HP, C.CASTLE_R, C.DEFEND_R) == (60, 5, 12, 4000, 60, 520)
+    assert (C.CELL, C.COLS, C.ROWS, C.CASTLE_HP, C.CASTLE_R, C.DEFEND_R) == (75, 4, 12, 4000, 60, 520)
+    assert C.FOOT == 37.5  # building contact/hit radius (CELL / 2)
     assert (C.STRIKE_REACH, C.STRIKE_R, C.STRIKE_DMG, C.STRIKE_DELAY) == (420, 170, 450, 0.8)
     assert (C.TOWER["range"], C.SHRINE["range"], C.CASTLE_GUN["range"]) == (230, 150, 270)
     assert (C.INCOME_EVERY, C.BASE_INCOME, C.TIME_LIMIT) == (10.0, 20, 25 * 60)
@@ -56,7 +57,9 @@ def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
         assert 0 <= x0 and x0 + C.COLS * C.CELL <= C.W
         assert 0 <= C.ZONE_Y and C.ZONE_Y + C.ROWS * C.CELL <= C.H
         assert C.ZONE_Y + C.ROWS * C.CELL / 2 == C.CASTLE_Y
-    assert C.ROWS * C.CELL == 720 and C.COLS * C.CELL == 300
+    assert C.ROWS * C.CELL == 900 and C.COLS * C.CELL == 300
+    assert (C.zone_x0(0), C.zone_x0(0) + C.COLS * C.CELL, C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL) == (30, 330, 350, 1250)
+    assert C.COLS * C.ROWS == 48  # slots per team
     g = C.Game({"starting_gold": 1000, "seats": 4}, random.Random(1))
     g.add_player("a", "A")
     g.add_player("x", "X")
@@ -116,21 +119,21 @@ def test_unit_cap_skips_the_spawn():
 
 
 def test_tick_at_max_units_is_fast():
-    """S1/S5: 2 x UNIT_CAP units in one clash at the middle + 120 buildings, one timed tick <= 20 ms (10 ms target)."""
+    """S1/S5: 2 x UNIT_CAP units in one clash at the middle + 90 buildings, one timed tick <= 20 ms (10 ms target)."""
     rng = random.Random(7)
     g = C.Game({"starting_gold": 10 ** 6, "seats": 10}, random.Random(3))
     pids = [f"p{i}" for i in range(10)]
     for p in pids:
         g.add_player(p, p)
     kinds = list(C.BUILDINGS)
-    for p in pids:  # 12 buildings each: 6 per team per row band, 120 in all
+    for p in pids:  # 9 buildings each, 45 of a team's 48 slots, 90 in all
         t = g.players[p]["team"]
         n = 0
-        for y in range(int(C.ZONE_Y + C.FOOT), int(C.ZONE_Y + C.ROWS * C.CELL), C.CELL):
-            for x in range(int(C.zone_x0(t) + C.FOOT), int(C.zone_x0(t) + C.COLS * C.CELL), C.CELL):
-                if n < 12 and g.build(p, kinds[(n + len(g.buildings)) % len(kinds)], x, y):
+        for y in (C.ZONE_Y + C.FOOT + r * C.CELL for r in range(C.ROWS)):
+            for x in (C.zone_x0(t) + C.FOOT + c * C.CELL for c in range(C.COLS)):
+                if n < 9 and g.build(p, kinds[(n + len(g.buildings)) % len(kinds)], x, y):
                     n += 1
-    assert len(g.buildings) == 120
+    assert len(g.buildings) == 90
     units = {}
     for i in range(2 * C.UNIT_CAP):
         t = i % 2
