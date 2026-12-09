@@ -14,12 +14,12 @@ import blingSrc from "./bling.ts?raw";
 import shaderSrc from "./stoneShader.ts?raw";
 import spriteSrc from "./castleSprite.ts?raw";
 
-const SPAWNERS = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
+const SPAWNERS = ["barracks", "range", "archery", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
 const SQUABBLE = [...SPAWNERS, "tower", "shrine", "bank"];
 
 describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
   it("every building is built from Castle Kit pieces only, all of them in the repo", () => {
-    expect(Object.keys(RECIPES).sort()).toEqual(["aerie", "bank", "barracks", "barricade", "fort", "fortress", "kennel", "mage", "range", "roost", "shrine", "stable", "tower", "workshop"]);
+    expect(Object.keys(RECIPES).sort()).toEqual(["aerie", "archery", "bank", "barracks", "barricade", "fort", "fortress", "kennel", "mage", "range", "roost", "shrine", "stable", "tower", "workshop"]);
     const files = Object.keys(import.meta.glob("../../public/models/castle/*.glb")).map((f) => f.split("/").pop()!.replace(".glb", ""));
     for (const p of KIT_PIECES) expect(files, p).toContain(p);
     for (const p of Object.keys(PIECE_BOX)) expect(KIT_PIECES).toContain(p);

@@ -62,6 +62,11 @@ export const RECIPES: Record<string, Recipe> = {
     ...[[0, -0.3], [-0.3, 0.22], [0.3, 0.22]].flatMap(([x, z]) => tower(["tower-hexagon-base", "tower-hexagon-roof"], x, z, [0.3, 0.42])),
     p("wall-narrow", -0.15, -0.04, [0.36, 0.3, 0.36], -0.98), p("wall-narrow", 0.15, -0.04, [0.36, 0.3, 0.36], 0.98 + Math.PI),
     p("wall-narrow", 0, 0.22, [0.36, 0.3, 0.36], R), flag(0, -0.3, 0.86, 0.4) ] },
+  // Archery Range (brief "Roster", 2026-12-10). PLACEHOLDER for the art-director/artist: two slim square towers under
+  // high roofs (the War Camp's pieces) joined by a half wall, so it bakes with its own silhouette until designed
+  archery: { parts: [
+    ...[-0.26, 0.26].flatMap((x) => tower(["tower-square-base", "tower-square-top-roof-high"], x, 0, [0.3, 0.45])),
+    p("wall-half", 0, 0, [0.34, 0.3, 0.36], R), flag(0, 0, 0.39, 0.45) ] },
   // Goblin Den: a low, wide mound of rocks over most of the cell, a doorway half buried in its front, a dark door in it
   kennel: { parts: [
     p("rocks-large", -0.22, -0.05, [0.46, 1.4, 0.42]), p("rocks-large", 0.22, -0.05, [0.44, 1.3, 0.42], 1.6),
@@ -145,9 +150,9 @@ export function sideColors(board: { tm: number; c: number }[] | undefined): [num
 }
 
 /** Baked building sprites (tech D3): ≤ 512² each, at most SPRITE_CAP at 512²; past that Castle Squabble's spawners
- *  bake at 384² (one (kind, player) sprite each: 11 kinds x 10 players could be 110). */
+ *  bake at 384² (one (kind, player) sprite each: 12 kinds x 10 players could be 120). */
 export const SPRITE_PX = 512, SPRITE_PX_SMALL = 384, SPRITE_CAP = 64;
-export const SPAWNERS = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
+export const SPAWNERS = ["barracks", "range", "archery", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
 export const bakePx = (live: number, kind: string) => (live >= SPRITE_CAP && SPAWNERS.includes(kind) ? SPRITE_PX_SMALL : SPRITE_PX);
 
 /** The baked image spans ±VIEW kit tiles around the building's foot; a kit tile is drawn this many game units wide. */

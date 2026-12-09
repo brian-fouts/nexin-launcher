@@ -11,6 +11,9 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   knight: { model: "minotaur", name: "Minotaur", gait: "run", height: 92 },
   // the shaman is the Menagerie's Nightshade with his skull staff (owner: the tinted goblins "are pink")
   wizard: { model: "nightshade", name: "Dark Shaman", gait: "walk", height: 84, attack: "attack" },
+  // the archers behind the front line (brief "Roster", owner 2026-12-10): the Menagerie's Erika the archer (Mixamo; her
+  // game LOD has walk, shoot, hit and die clips); a head shorter than an orc grunt
+  bowman: { model: "archer", name: "Archer", gait: "walk", height: 72, attack: "shoot" },
   // the Catapult Wagon (owner 2026-12-10): a vehicle, the Kenney Castle Kit siege-catapult moved in code (catapultWagon.ts)
   catapult: { model: WAGON_FILE, name: "Catapult Wagon", gait: "walk", height: WAGON_HEIGHT },
   raider: { model: "goblin", name: "Goblin Raider", gait: "run", height: 62, weapon: { kind: "dagger", metres: 1.3 } },
