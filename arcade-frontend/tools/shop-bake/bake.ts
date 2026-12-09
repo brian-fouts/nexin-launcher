@@ -471,15 +471,17 @@ const BLING: Record<string, () => HTMLCanvasElement> = {
   },
   armor() { // a layered steel pauldron (cap + two lames, riveted) in front of the spiked helmet
     const s = new THREE.Scene();
-    const plate = pauldron(steel, false);
+    // worn steel (brief: roughness ~0.5, wear showing): darker than the axe steel, scratches raised
+    const worn = () => { const m = steel(); m.color.multiplyScalar(0.62); m.bumpScale = 1.4; m.envMapIntensity = 0.6; return m; };
+    const plate = pauldron(worn, false);
     plate.rotation.set(0.35, AZ, -0.35);
     plate.position.set(0.1, -0.03, 0.16);
     const helm = new THREE.Group();
-    helm.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 36, 18, 0, Math.PI * 2, 0, Math.PI / 1.8), steel()));
-    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.2 * Math.sin(Math.PI / 1.8), 0.016, 10, 40), steel());
+    helm.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 36, 18, 0, Math.PI * 2, 0, Math.PI / 1.8), worn()));
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.2 * Math.sin(Math.PI / 1.8), 0.016, 10, 40), worn());
     brim.rotation.x = Math.PI / 2; brim.position.y = 0.2 * Math.cos(Math.PI / 1.8);
     helm.add(brim);
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.2, 16), steel());
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.2, 16), worn());
     spike.position.y = 0.27;
     helm.add(spike);
     helm.position.set(-0.1, 0.07, -0.12);

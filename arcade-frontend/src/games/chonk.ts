@@ -8,6 +8,7 @@ import { FOG, drawFog, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
+import { stallFrame, stallPlace } from "./chonkStallLogic";
 import { SHOP, ShopProximity, chonkShopItems, goldPopups, hotkeySlot, type ChonkStatic } from "./chonkShopLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -122,7 +123,7 @@ export default function chonk(c: GameCtx): GameClient {
       g2.fillStyle = "rgba(255,123,84,.10)"; g2.fillRect(0, 0, 8, g.h);
       g2.fillStyle = "rgba(76,201,240,.10)"; g2.fillRect(g.w - 8, 0, 8, g.h);
       for (const [x, y, ww, hh] of g.rocks) drawRock(g2, x, y, ww, hh);
-      stat?.shops.forEach((r, tm) => drawStall(g2, r, TEAM[tm], g.me?.tm === tm && near, now)); // placeholder until the artist's building
+      stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && near)); // the lantern burns while I can shop
       blood.draw(g2, now);
       if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
@@ -247,15 +248,13 @@ export default function chonk(c: GameCtx): GameClient {
   };
 }
 
-/** Placeholder shop stall (the artist replaces it with the shop building): a wooden counter under a striped awning in
- *  the bank's colour, glowing while you stand close enough to use it. */
-function drawStall(g2: CanvasRenderingContext2D, [x, y, w, h]: [number, number, number, number], team: string, close: boolean, now: number) {
-  g2.save();
-  if (close) { g2.shadowColor = "#ffd43b"; g2.shadowBlur = 14 + 4 * Math.sin(now / 200); }
-  g2.fillStyle = "#6b4423"; g2.fillRect(x, y, w, h);
-  g2.shadowBlur = 0;
-  g2.fillStyle = "#8b5a2b"; g2.fillRect(x + 4, y + 8, w - 8, h - 16);
-  for (let i = 0; i < 4; i++) { g2.fillStyle = i % 2 ? "#f1f3f5" : team; g2.fillRect(x, y + (i * h) / 4, 6, h / 4); g2.fillRect(x + w - 6, y + (i * h) / 4, 6, h / 4); }
-  g2.restore();
-  label(g2, "SHOP", x + w / 2, y + h / 2 + 4, 10, "#ffe8a3");
+const stallImgs = new Map<string, HTMLImageElement>();
+/** The shop stall (docs/art/chonk-shop.md Part A, baked by tools/stall-bake): an orc trader's stall on a stone base,
+ *  its ground footprint on the solid rect, the awning rising above it; the lantern is lit while you're in reach. */
+function drawStall(g2: CanvasRenderingContext2D, r: [number, number, number, number], tm: number, lit: boolean) {
+  const name = stallFrame(tm, lit);
+  let im = stallImgs.get(name);
+  if (!im) { im = new Image(); im.src = `/sprites/chonk-sticks/${name}`; stallImgs.set(name, im); }
+  if (!lit && !stallImgs.has(stallFrame(tm, true))) { const on = new Image(); on.src = `/sprites/chonk-sticks/${stallFrame(tm, true)}`; stallImgs.set(stallFrame(tm, true), on); } // no blank frame when it lights
+  if (im.complete && im.naturalWidth) { const [x, y, w, h] = stallPlace(r); g2.drawImage(im, x, y, w, h); }
 }
