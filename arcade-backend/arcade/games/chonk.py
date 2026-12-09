@@ -50,6 +50,61 @@ ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
 HOOK_R_CAP = 40  # hook radius incl. the big snack
 BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
 BULLSEYE_ARMOR = 0.025  # bullseye window x (1 - this x armor level)
+# the shop (plan 2026-12-08 step 5): one stall per bank in the middle of its outer edge (Left team: left edge, Right
+# team: right edge). Solid to walk into (hooks fly over it); usable only very close: your body within SHOP_REACH of it.
+SHOP_W, SHOP_H = 36, 60
+SHOPS = [(0, H / 2 - SHOP_H / 2, SHOP_W, SHOP_H), (W - SHOP_W, H / 2 - SHOP_H / 2, SHOP_W, SHOP_H)]
+SHOP_REACH = 24
+STAT_LABELS = {"hook_speed": "Hook speed", "hitbox": "Hook size", "run_speed": "Run speed", "health": "Health",
+               "damage": "Damage", "armor": "Armor"}
+GOLD_SOURCES = ["start", "team", "comeback", "bounty", "passive"]
+BOT_SHOP_AT = 3  # a bot walks to its shop once it can afford this many levels
+FAR_HOOK = 300  # a hit from farther than this counts as "hooked from far" (death tip)
+
+
+def comeback(deficit):
+    """Team-share multiplier for a kill by a team trailing by `deficit` kills (Decision 6: from COMEBACK_FROM on)."""
+    return min(COMEBACK_CAP, 1 + COMEBACK_STEP * deficit) if deficit >= COMEBACK_FROM else 1.0
+
+
+def stat_text(stat, lv):
+    """What `stat` at bought level `lv` gives, in words (shop tooltip: now -> next)."""
+    if stat == "hook_speed":
+        return f"hook flies {round(HOOK_SPEED * (1 + HOOK_SPEED_GAIN * lv))}/s"
+    if stat == "hitbox":
+        return f"hook radius {HOOK_R + HITBOX_GAIN * lv:g}"
+    if stat == "run_speed":
+        return f"run speed +{round(100 * RUN_SPEED_GAIN * lv, 1):g}%"
+    if stat == "health":
+        return f"{HP + HEALTH_GAIN * lv} max health"
+    if stat == "damage":
+        m = 1 + DAMAGE_GAIN * lv
+        return f"hook {HOOK_DMG * m:g}, chomp {CHOMP_DMG * m:g} damage"
+    if stat == "armor":
+        return f"-{round(ARMOR_GAIN * lv, 2):g} per hit, bullseyes {round(100 * BULLSEYE_ARMOR * lv, 1):g}% narrower"
+    raise KeyError(stat)
+
+
+def seg_rect_entry(x1, y1, x2, y2, rect):
+    """Where the segment first enters the rectangle (x, y, w, h): (t 0..1, axis "x"|"y" of the side it hit), or None.
+    Axis None = it starts inside. (Liang-Barsky, tech S4.)"""
+    rx, ry, rw, rh = rect
+    t0, t1, axis = 0.0, 1.0, None
+    dx, dy = x2 - x1, y2 - y1
+    for p, q, ax in ((-dx, x1 - rx, "x"), (dx, rx + rw - x1, "x"), (-dy, y1 - ry, "y"), (dy, ry + rh - y1, "y")):
+        if p == 0:
+            if q < 0:
+                return None
+        else:
+            t = q / p
+            if p < 0:
+                if t > t0:
+                    t0, axis = t, ax
+            else:
+                t1 = min(t1, t)
+            if t0 > t1:
+                return None
+    return t0, axis
 
 
 def bank_of(x):
@@ -102,7 +157,19 @@ class Chonk:
         self.want_hook = False
         self.dragged_by = None
         self.buffs: dict = {}  # name -> seconds left (double = until used)
-        self.ai = {"t": 0.0, "goal": None}
+        self.ai = {"t": 0.0, "goal": None, "path": []}
+        # economy (step 5): gold, bought levels per stat, gold earned per source and spent (logged for step 5b)
+        self.gold = float(START_GOLD)
+        self.up = {s: 0 for s in SHOP_STATS}
+        self.earned = {k: 0.0 for k in GOLD_SOURCES}
+        self.earned["start"] = float(START_GOLD)
+        self.spent = 0
+        self.life_hits = 0  # hook hits taken this life (death tip)
+        self.last_hook = "hook"  # how the last hook that hit me flew: "hook" or "far" (death tip)
+
+    @property
+    def bought(self):
+        return sum(self.up.values())
 
     @property
     def r(self):
@@ -110,7 +177,8 @@ class Chonk:
 
     @property
     def speed(self):
-        s = BASE_SPEED - 12 * self.level
+        # run speed upgrades multiply the chonk-level speed, so a big chonk stays slow (Decision 2)
+        s = (BASE_SPEED - 12 * self.level) * (1 + RUN_SPEED_GAIN * self.up["run_speed"])
         return s * (1.5 if self.buffs.get("speed") else 1.0)
 
     @property
@@ -118,8 +186,17 @@ class Chonk:
         return HOOK_RANGE + 35 * self.level
 
     @property
+    def hook_speed(self):
+        return HOOK_SPEED * (1 + HOOK_SPEED_GAIN * self.up["hook_speed"])
+
+    @property
     def hook_r(self):
-        return HOOK_R * (2 if self.buffs.get("big") else 1)
+        r = HOOK_R + HITBOX_GAIN * self.up["hitbox"] + (BIG_SNACK_R if self.buffs.get("big") else 0)
+        return min(HOOK_R_CAP, r)
+
+    @property
+    def max_hp(self):
+        return HP + HEALTH_GAIN * self.up["health"]
 
 
 class Game(BaseGame):
@@ -153,6 +230,9 @@ class Game(BaseGame):
         c = self.chonks.get(pid)
         if not c:
             return
+        if msg.get("act") == "buy":  # intent only: the server checks range, price, level cap and the slot (tech X2)
+            self.buy(pid, msg.get("slot"))
+            return
         # WASD (mx/my) wins and drops the move orders; a right-click (gx/gy) orders a move, shift (queue) adds it
         c.kx, c.ky = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
         c.mx, c.my = c.kx, c.ky
@@ -170,6 +250,44 @@ class Game(BaseGame):
             c.want_hook = True
 
     # ---------------------------------------------------------------- movement
+    # ---------------------------------------------------------------- shop
+    @staticmethod
+    def near_shop(c):
+        """Close enough to your own bank's shop to use it ("usable only very close")."""
+        sx, sy, sw, sh = SHOPS[c.team]
+        nx, ny = clamp(c.x, sx, sx + sw), clamp(c.y, sy, sy + sh)
+        return c.alive and dist(c.x, c.y, nx, ny) <= c.r + SHOP_REACH
+
+    def buy(self, pid, slot) -> bool:
+        """One level of `slot`. Every check is the server's (tech X2): slot whitelist, shop range, flat price, cap."""
+        c = self.chonks.get(pid)
+        if c is None or self.result or not isinstance(slot, str) or slot not in SHOP_STATS:
+            return False
+        if c.up[slot] >= SHOP_MAX_LEVEL or c.gold < SHOP_PRICE or not self.near_shop(c):
+            return False
+        c.gold -= SHOP_PRICE
+        c.spent += SHOP_PRICE
+        c.up[slot] += 1
+        if slot == "health":
+            c.hp += HEALTH_GAIN  # the new max HP comes with the HP to fill it
+        self.emit("buy", pid=pid, slot=slot, lv=c.up[slot], who=c.name)
+        return True
+
+    def _earn(self, c, source, amount):
+        c.gold += amount
+        c.earned[source] += amount
+
+    @staticmethod
+    def hit_damage(raw, att, v):
+        """A hook or chomp after damage upgrades and armor (armor never takes it below ARMOR_FLOOR of the raw hit)."""
+        raw = raw * (1 + DAMAGE_GAIN * att.up["damage"])
+        return max(raw - ARMOR_GAIN * v.up["armor"], ARMOR_FLOOR * raw)
+
+    @staticmethod
+    def bullseye_window(att, v):
+        """Instant-kill window (px from the target's center): armor narrows it, the hook's size never widens it."""
+        return (BULLSEYE + 2 * att.level) * (1 - BULLSEYE_ARMOR * v.up["armor"])
+
     @staticmethod
     def _on_bank(bank, x, r):
         """x kept on that bank, out of the river."""
@@ -182,10 +300,12 @@ class Game(BaseGame):
         lo, hi = self._home(c)
         for _ in range(20):
             x, y = self.rng.uniform(lo, hi), self.rng.uniform(80, H - 80)
-            if not any(point_in_rect(x, y, rc, c.r + 4) for rc in ROCKS):
+            if not any(point_in_rect(x, y, rc, c.r + 4) for rc in ROCKS + SHOPS):
                 break
         c.x, c.y = x, y
-        c.hp, c.alive, c.shield, c.dragged_by = HP, True, SHIELD, None
+        c.hp, c.alive, c.shield, c.dragged_by = c.max_hp, True, SHIELD, None
+        c.life_hits = 0
+        c.ai["path"] = []
 
     def _walk(self, c, nx, ny):
         r = c.r
@@ -193,7 +313,7 @@ class Game(BaseGame):
         # owner: nobody crosses the river on foot. Only a hook takes you over, and then you're stuck on that bank until
         # you die (a teammate's hook can still drag you back)
         nx = self._on_bank(bank_of(c.x), nx, r)
-        for rc in ROCKS:
+        for rc in ROCKS + SHOPS:
             nx, ny, _ = circle_rect_push(nx, ny, r, rc)
         c.x, c.y = nx, ny
 
@@ -209,6 +329,7 @@ class Game(BaseGame):
                 d = route.steer(c.route, c.x, c.y, 8)
                 c.mx, c.my = d if d else (0.0, 0.0)
         for c in self.chonks.values():
+            self._earn(c, "passive", PASSIVE_GOLD * dt)
             c.cd = max(0.0, c.cd - dt)
             c.shield = max(0.0, c.shield - dt)
             for k in list(c.buffs):
@@ -242,10 +363,26 @@ class Game(BaseGame):
         self.hid += 1
         a = c.a
         self.hooks.append({"id": self.hid, "o": c.pid, "x": c.x + math.cos(a) * c.r, "y": c.y + math.sin(a) * c.r,
-                           "vx": math.cos(a), "vy": math.sin(a), "out": 0.0, "range": c.hook_range,
+                           "vx": math.cos(a), "vy": math.sin(a), "out": 0.0, "range": c.hook_range, "sp": c.hook_speed,
                            "r": c.hook_r, "back": False, "cargo": None, "bounced": False,
                            "dbl": bool(c.buffs.pop("double", None))})
         self.emit("throw", x=c.x, y=c.y)
+
+    def _wall(self, x1, y1, x2, y2):
+        """The first wall the segment meets: rocks (segment vs rect) and the four map edges (tech S4).
+        Returns (t 0..1, axis "x"|"y"|None) or None; axis None = it started inside a rock."""
+        best = None
+        for rc in ROCKS:
+            e = seg_rect_entry(x1, y1, x2, y2, rc)
+            if e is not None and (best is None or e[0] < best[0]):
+                best = e
+        dx, dy = x2 - x1, y2 - y1
+        for v2, lim, d, v1, ax in ((x2, 0, dx, x1, "x"), (x2, W, dx, x1, "x"), (y2, 0, dy, y1, "y"), (y2, H, dy, y1, "y")):
+            if d and ((lim == 0 and v2 < 0) or (lim != 0 and v2 > lim)):
+                t = clamp((lim - v1) / d, 0.0, 1.0)
+                if best is None or t < best[0]:
+                    best = (t, ax)
+        return best
 
     def _hooks(self, dt):
         keep = []
@@ -254,9 +391,11 @@ class Game(BaseGame):
             if o is None or not o.alive:
                 self._release(h)
                 continue
+            stepd = h["sp"] * dt
             if h["back"]:
+                # coming home: owner, "they should hit a person as they are moving *out* and ignore people as they are
+                # going *in*": a returning hook checks nothing, it flies straight back through everyone
                 d = dist(h["x"], h["y"], o.x, o.y)
-                stepd = HOOK_SPEED * dt
                 if d <= stepd + o.r:
                     self._land(h, o)
                     continue
@@ -270,11 +409,13 @@ class Game(BaseGame):
                     cargo["x"], cargo["y"] = h["x"], h["y"]
                 keep.append(h)
                 continue
-            # flying out
-            stepd = HOOK_SPEED * dt
+            # flying out: the step stops at the first wall, so nothing behind a rock is hit through it
             x1, y1 = h["x"], h["y"]
             x2, y2 = x1 + h["vx"] * stepd, y1 + h["vy"] * stepd
-            h["out"] += stepd
+            wall = self._wall(x1, y1, x2, y2)
+            if wall is not None:
+                x2, y2 = x1 + (x2 - x1) * wall[0], y1 + (y2 - y1) * wall[0]
+            h["out"] += stepd * (wall[0] if wall else 1.0)
             hit, best, close = None, 2.0, 99.0
             for c in self.chonks.values():
                 if c is o or not c.alive or c.dragged_by is not None:
@@ -317,30 +458,36 @@ class Game(BaseGame):
                     if hit.shield > 0:
                         hit.dragged_by, h["cargo"] = None, None
                         self.emit("block", x=hit.x, y=hit.y)
-                    elif close <= BULLSEYE + 2 * o.level:
+                    elif close <= self.bullseye_window(o, hit):
                         self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
-                        self._damage(o, hit, 999)
+                        self._damage(o, hit, 0, how="bullseye")
                     else:
-                        self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1))
+                        hit.life_hits += 1
+                        hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
+                        self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1), how=hit.last_hook)
                         self.emit("hit", x=hit.x, y=hit.y)
                 else:
                     self.emit("save", x=hit.x, y=hit.y)
                 keep.append(h)
                 continue
-            # walls and range
-            if any(point_in_rect(x2, y2, rc) for rc in ROCKS) or h["out"] >= h["range"]:
-                h["back"] = True
-                self.emit("thunk", x=x2, y=y2)
-            elif not (0 <= y2 <= H):
-                if self.bounce and not h["bounced"]:
-                    h["vy"], h["bounced"] = -h["vy"], True
-                    y2 = clamp(y2, 0, H)
-                    self.emit("boing", x=x2, y=y2)
+            h["x"], h["y"] = x2, y2
+            if wall is not None:
+                # owner: "hooks should bounce when they hit walls": rocks and all four edges, once (setting `bounce`)
+                t, axis = wall
+                if axis is not None and self.bounce and not h["bounced"]:
+                    h["x"], h["y"] = h["x"] - h["vx"] * 0.5, h["y"] - h["vy"] * 0.5  # back off the face a hair
+                    h["x"], h["y"] = clamp(h["x"], 0, W), clamp(h["y"], 0, H)
+                    if axis == "x":
+                        h["vx"] = -h["vx"]
+                    else:
+                        h["vy"] = -h["vy"]
+                    h["bounced"] = True
+                    self.emit("boing", x=h["x"], y=h["y"])
                 else:
                     h["back"] = True
-            elif not (0 <= x2 <= W):
+                    self.emit("thunk", x=h["x"], y=h["y"])
+            elif h["out"] >= h["range"]:
                 h["back"] = True
-            h["x"], h["y"] = x2, y2
             keep.append(h)
         self.hooks = keep
 
@@ -363,13 +510,14 @@ class Game(BaseGame):
             v.x = self._on_bank(bank_of(o.x), v.x, v.r)  # landed on the thrower's bank, never in the river
             if v.alive and v.team != o.team:
                 self.emit("chomp", x=v.x, y=v.y)
-                self._damage(o, v, CHOMP_DMG)
+                self._damage(o, v, CHOMP_DMG, how="chomp")
 
-    def _damage(self, att, v, dmg):
+    def _damage(self, att, v, raw, how="hook"):
+        """`raw` before upgrades and armor; a bullseye kills outright (ignores health and armor, Decision 4)."""
         if not v.alive:
             return
-        v.hp -= dmg
-        if v.hp <= 0:
+        v.hp = 0 if how == "bullseye" else v.hp - self.hit_damage(raw, att, v)
+        if v.hp <= 1e-9:
             v.alive, v.respawn, v.hp = False, RESPAWN, 0
             v.deaths += 1
             v.level = max(0, v.level - 1)
@@ -380,12 +528,44 @@ class Game(BaseGame):
             v.dragged_by = None
             att.kills += 1
             att.level = min(MAX_CHONK, att.level + 1)
+            gold = self._pay_kill(att, v)
             self.score[att.team] += 1
-            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid)
+            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, tip=self.death_tip(att, v, how),
+                      **gold)
+
+    def _pay_kill(self, att, v):
+        """Decision 6: every member of the killing team gets the team share (x comeback when trailing by 2+), the killer
+        the bounty (base + per level the victim bought). Returns the popup numbers."""
+        mult = comeback(self.score[1 - att.team] - self.score[att.team])  # before this kill counts
+        for m in self.chonks.values():
+            if m.team == att.team:
+                self._earn(m, "team", TEAM_SHARE)
+                if mult > 1:
+                    self._earn(m, "comeback", TEAM_SHARE * (mult - 1))
+        bounty = BOUNTY_BASE + BOUNTY_PER_LEVEL * v.bought
+        self._earn(att, "bounty", bounty)
+        return {"tm": att.team, "share": round(TEAM_SHARE * mult), "cb": round(mult, 2), "bounty": bounty}
+
+    @staticmethod
+    def death_tip(att, v, how):
+        """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
+        if how == "chomp":
+            how = v.last_hook
+        top = sorted((s for s in SHOP_STATS if att.up[s]), key=lambda s: -att.up[s])[:2]
+        line = f"{att.name}: " + (", ".join(f"{STAT_LABELS[s]} {att.up[s]}" for s in top) if top else "no upgrades")
+        if how == "bullseye":
+            counter = "Armor narrows bullseyes"
+        elif how == "far" and att.up["hook_speed"] > 0:
+            counter = "Run speed dodges, hook speed catches"
+        elif v.life_hits >= 2:
+            counter = "Health soaks chip damage"
+        else:
+            counter = ""
+        return f"{line}. {counter}" if counter else line
 
     def _buff(self, c, kind):
         if kind == "heal":
-            c.hp = HP
+            c.hp = c.max_hp
         elif kind == "double":
             c.buffs["double"] = 1
         else:
@@ -406,20 +586,68 @@ class Game(BaseGame):
                 s["dir"] *= -1
 
     # ---------------------------------------------------------------- bots
+    def _bot_shop(self, c):
+        """Bots shop by the same rules as people (walk into range, flat price; Decision 7): once they can afford
+        BOT_SHOP_AT levels and stand on their own bank they walk to the shop and buy the even spread (lowest stat first).
+        True while on the way (ai["path"] holds the waypoints)."""
+        ai = c.ai
+        if self.near_shop(c):
+            while self.buy(c.pid, min(SHOP_STATS, key=lambda s: (c.up[s], SHOP_STATS.index(s)))):
+                pass
+            ai["path"] = []
+            return False
+        if not ai["path"]:
+            room = len(SHOP_STATS) * SHOP_MAX_LEVEL - c.bought
+            if bank_of(c.x) != c.team or room <= 0 or c.gold < SHOP_PRICE * min(BOT_SHOP_AT, room):
+                return False
+            ai["path"] = self._path_to_shop(c)
+        while ai["path"] and dist(c.x, c.y, *ai["path"][0]) < 8:
+            ai["path"].pop(0)
+        if not ai["path"]:  # at the end of the path but not in range (pushed off): plan again next tick
+            return False
+        return True
+
+    def _path_to_shop(self, c):
+        """A straight walk to the shop's front, or via one corner of a rock if a rock is in the way (computed once per
+        trip, not per tick)."""
+        sx, sy, sw, sh = SHOPS[c.team]
+        gx = sx + sw + c.r + 6 if c.team == 0 else sx - c.r - 6
+        goal = (gx, sy + sh / 2)
+        pad = c.r + 2
+        grown = [(x - pad, y - pad, w + 2 * pad, h + 2 * pad) for x, y, w, h in ROCKS]
+
+        def clear(ax, ay, bx, by):
+            return not any(seg_hits_rect(ax, ay, bx, by, rc) for rc in grown)
+        if clear(c.x, c.y, *goal):
+            return [goal]
+        best, via = None, None
+        for x, y, w, h in grown:
+            for px, py in ((x - 4, y - 4), (x + w + 4, y - 4), (x - 4, y + h + 4), (x + w + 4, y + h + 4)):
+                px, py = clamp(px, c.r, W - c.r), clamp(py, c.r, H - c.r)
+                if clear(c.x, c.y, px, py) and clear(px, py, *goal):
+                    d = dist(c.x, c.y, px, py) + dist(px, py, *goal)
+                    if best is None or d < best:
+                        best, via = d, (px, py)
+        return [via, goal] if via else [goal]
+
     def _bot(self, c, dt):
         if not c.alive:
             return
         ai = c.ai
         ai["t"] -= dt
-        lo, hi = (40, RIVER_L - 40) if bank_of(c.x) == 0 else (RIVER_R + 40, W - 40)  # the bank it's stuck on
-        if ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30:
+        if self._bot_shop(c):
+            gx, gy = ai["path"][0]
+            m = dist(c.x, c.y, gx, gy) or 1
+            c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
+        elif ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30:
             # hang around near the river, where the hooking happens
             near = (RIVER_L - 110, RIVER_L - 30) if bank_of(c.x) == 0 else (RIVER_R + 30, RIVER_R + 110)
             ai["goal"] = (self.rng.uniform(*near), self.rng.uniform(80, H - 80))
             ai["t"] = self.rng.uniform(1.0, 2.5)
-        gx, gy = ai["goal"]
-        m = dist(c.x, c.y, gx, gy) or 1
-        c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
+        if not ai["path"]:
+            gx, gy = ai["goal"]
+            m = dist(c.x, c.y, gx, gy) or 1
+            c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
         # dodge a hook coming at me
         for h in self.hooks:
             o = self.chonks.get(h["o"])
@@ -436,7 +664,7 @@ class Game(BaseGame):
             return
         e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y))
         d = dist(c.x, c.y, e.x, e.y)
-        lead = d / HOOK_SPEED
+        lead = d / c.hook_speed
         m2 = math.hypot(e.mx, e.my) or 1
         wob = self.rng.uniform(-45, 45)
         c.ax = e.x + e.mx / m2 * e.speed * lead * 0.8 + wob
@@ -466,15 +694,53 @@ class Game(BaseGame):
         out = {
             "w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "score": self.score, "limit": self.limit,
             "chonks": [{"q": route.view(c.route, r1) if c.pid == pid else [], "id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),
-                        "a": round(c.a, 2), "r": c.r, "hp": c.hp, "lv": c.level, "sh": c.shield > 0,
+                        "a": round(c.a, 2), "r": c.r, "hp": round(c.hp, 1), "mhp": c.max_hp, "lv": c.level, "sh": c.shield > 0,
                         "dr": c.dragged_by is not None, "bf": sorted(c.buffs)}
                        for c in self.chonks.values() if c.alive and seen(c)],
             "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks if hook_seen(h)],
             "snack": self.snack and {"x": r1(self.snack["x"]), "y": r1(self.snack["y"]), "k": self.snack["kind"]},
             "board": [{"id": c.pid, "n": c.name, "tm": c.team, "k": c.kills, "d": c.deaths, "lv": c.level,
-                       "c": c.color} for c in self.chonks.values()],
+                       "b": c.bought, "c": c.color} for c in self.chonks.values()],
         }
         if me:
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "respawn": round(max(0, me.respawn), 1),
-                         "cd": round(me.cd, 1), "range": me.hook_range, "x": r1(me.x), "y": r1(me.y)}
+                         "cd": round(me.cd, 1), "range": me.hook_range, "x": r1(me.x), "y": r1(me.y),
+                         "gold": int(me.gold), "up": me.up, "shop": self.near_shop(me)}
         return out
+
+    def static(self):
+        """Sent once per connection: the shops and every upgrade's text per level (tooltips come from the server)."""
+        return {"shops": [list(r) for r in SHOPS], "price": SHOP_PRICE, "max": SHOP_MAX_LEVEL,
+                "stats": {s: {"label": STAT_LABELS[s], "levels": [stat_text(s, lv) for lv in range(SHOP_MAX_LEVEL + 1)]}
+                          for s in SHOP_STATS}}
+
+    def summary(self):
+        """Game-over screen: each team (winners first), every chonk's gold by source and levels per stat."""
+        if not self.result:
+            return None
+        won = 0 if self.result.startswith("Left") else 1
+        teams = []
+        for t in (won, 1 - won):
+            rows = [{"n": c.name, "bot": c.pid in self.bots, "k": c.kills, "d": c.deaths, "gold": round(sum(c.earned.values())),
+                     **{f"g_{k}": round(c.earned[k]) for k in GOLD_SOURCES if k != "start"},
+                     "spent": c.spent, **{f"u_{s}": c.up[s] for s in SHOP_STATS}}
+                    for c in self.chonks.values() if c.team == t]
+            rows.sort(key=lambda r: -r["k"])
+            teams.append({"name": "Left bank" if t == 0 else "Right bank", "won": t == won, "note": f"{self.score[t]} kills",
+                          "players": rows})
+        return {"teams": teams,
+                "cols": [["k", "Kills"], ["d", "Deaths"], ["gold", "Gold"], ["g_team", "Team share"], ["g_comeback", "Comeback"],
+                         ["g_bounty", "Bounty"], ["g_passive", "Passive"], ["spent", "Spent"]]
+                + [[f"u_{s}", STAT_LABELS[s]] for s in SHOP_STATS]}
+
+    def match_log(self):
+        """One record per finished match for the live economy review (plan step 5b): humans and bots per team,
+        duration, final score; per chonk gold by source, spent and unspent, levels per stat. The room logs it as one
+        JSON line (`MATCHLOG {...}`)."""
+        return {"game": "chonk-sticks", "result": self.result, "duration": round(self.t, 1), "score": list(self.score),
+                "limit": self.limit,
+                "teams": [{"humans": sum(1 for c in self.chonks.values() if c.team == t and c.pid not in self.bots),
+                           "bots": sum(1 for c in self.chonks.values() if c.team == t and c.pid in self.bots)} for t in (0, 1)],
+                "players": [{"bot": c.pid in self.bots, "team": c.team, "kills": c.kills, "deaths": c.deaths,
+                             "gold": {k: round(v, 1) for k, v in c.earned.items()}, "spent": c.spent,
+                             "unspent": round(c.gold, 1), "levels": dict(c.up)} for c in self.chonks.values()]}

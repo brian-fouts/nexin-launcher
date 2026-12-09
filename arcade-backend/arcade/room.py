@@ -7,6 +7,7 @@ Protocol (JSON over /ws/arcade/<slug>/?ticket=…&session_id=…)
                     | ended {result} | redirect {url}
 """
 import asyncio
+import json
 import logging
 import random
 import time
@@ -14,6 +15,7 @@ import time
 from . import catalog
 
 log = logging.getLogger(__name__)
+match_log = logging.getLogger("arcade.matchlog")
 ROOMS: dict = {}
 ABANDON_SECONDS = 90  # a started game with no human connected for this long ends as "game abandoned"
 LOBBY_EMPTY_SECONDS = 120  # a lobby nobody is in for this long ends as "game abandoned"
@@ -298,9 +300,21 @@ class Room:
                 self.phase, self.result = "ended", self.game.result
                 self.ended_at = self.clock()
                 self.dirty = True
+                self._log_match()
                 if not self.completed:
                     self.completed = True
                     self._later(self.server.complete, self.session.session_id, self.result)
+
+    def _log_match(self):
+        """A game's per-match record (Chonk Sticks' economy, plan 2026-12-08 step 5b) as one JSON log line:
+        `kubectl logs -n arcade deploy/arcade-backend | grep MATCHLOG`. No names, no ids."""
+        fn = getattr(self.game, "match_log", None)
+        if fn is None:
+            return
+        try:
+            match_log.info("MATCHLOG %s", json.dumps(fn(), separators=(",", ":")))
+        except Exception as e:  # noqa: BLE001 - a log line never breaks a game
+            log.warning("match log failed: %s", e)
 
     async def _run(self):
         loop = asyncio.get_running_loop()

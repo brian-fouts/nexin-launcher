@@ -161,9 +161,9 @@ def test_chonk_teams_and_a_hook_drags_and_damages():
     a, b = g.chonks["a"], g.chonks["b"]
     assert a.team != b.team
     a.shield = b.shield = 0
-    a.x, a.y = chonk.RIVER_L - 30, 450
-    b.x, b.y = chonk.RIVER_R + 60, 470  # not dead center: no bullseye
-    g.command("a", {"mx": 0, "my": 0, "ax": b.x, "ay": 450, "act": "hook"})
+    a.x, a.y = chonk.RIVER_L - 30, 600  # clear of rocks (hooks stop at rocks now, step 5)
+    b.x, b.y = chonk.RIVER_R + 60, 620  # not dead center: no bullseye
+    g.command("a", {"mx": 0, "my": 0, "ax": b.x, "ay": 600, "act": "hook"})
     run(g, 2)
     assert b.hp < chonk.HP
     assert b.x < chonk.RIVER_L  # dragged over to a's bank
@@ -175,8 +175,8 @@ def test_chonk_bullseye_is_instant_kill():
     g.add_player("b", "B")
     a, b = g.chonks["a"], g.chonks["b"]
     a.shield = b.shield = 0
-    a.x, a.y, b.x, b.y = chonk.RIVER_L - 30, 450, chonk.RIVER_R + 60, 450
-    g.command("a", {"ax": b.x, "ay": 450, "act": "hook"})
+    a.x, a.y, b.x, b.y = chonk.RIVER_L - 30, 600, chonk.RIVER_R + 60, 600
+    g.command("a", {"ax": b.x, "ay": 600, "act": "hook"})
     run(g, 1)
     assert g.score[a.team] == 1 and a.level == 1
 
