@@ -7,6 +7,7 @@ import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import type { GameClient, GameFactory } from "./games/types";
 import { lobbyModel, launcherUrl } from "./lobby";
+import { cellClass } from "./summaryLogic";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
 import castle from "./games/castle";
@@ -32,7 +33,7 @@ function summaryTable(sum: { teams: { name: string; won: boolean; castle?: numbe
     const head = el("tr", {}, el("th", {}, "Player"), ...sum.cols.map(([, label]) => el("th", {}, label)));
     const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
     const rows = t.players.map((p) => el("tr", {}, el("td", {}, p.n + (p.bot ? " 🤖" : "")),
-      ...sum.cols.map(([k]) => el("td", { class: best[k] > 0 && p[k] === best[k] && k !== "lost" ? "top" : "" }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
+      ...sum.cols.map(([k]) => el("td", { class: cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
     wrap.append(el("h2", { class: t.won ? "won" : "lost" }, `${t.won ? "🏆 Winners" : "Defeated"}: ${t.name} (${t.note ?? `castle ${t.castle}`})`),
       el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
   }

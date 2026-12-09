@@ -50,4 +50,4 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .summary th { text-align: right; color: var(--dim); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .summary td { text-align: right; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,.05); font-variant-numeric: tabular-nums; }
 .summary th:first-child, .summary td:first-child { text-align: left; }
-.summary td.top { color: #ffd43b; font-weight: 700; }
+.summary td.best { color: #ffd43b; font-weight: 700; }

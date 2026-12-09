@@ -142,6 +142,13 @@ export class Hud {
   /** Is the one-time tip on screen? */
   get tipShowing() { return this.tipEl.classList.contains("show"); }
 
+  /** Takes the tip off the screen (it's still remembered as shown). */
+  hideTip() {
+    if (!this.tipShowing) return;
+    clearTimeout(this.tipTimer);
+    this.tipEl.classList.remove("show");
+  }
+
   /** Lifts the tip `px` higher (above a popover that is open over the bottom panel); written only on change. */
   tipLift(px: number) {
     if (px === this.lift) return;

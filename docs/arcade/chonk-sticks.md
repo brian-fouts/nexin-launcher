@@ -167,3 +167,16 @@ down by several hits: "Health soaks chip damage"). Game-over: each player's gold
 - Tests: `arcade-backend/arcade/tests/test_chonk_shop.py` (range, flat price, cap 20, whitelist, each upgrade, catch-up,
   bounty, passive, rock + edge bounce, no-bounce setting, rock shields, returning hook passes through, bots, log, tick
   <= 2 ms with 10 chonks, 2x slack); `arcade-frontend/src/games/chonkShopLogic.test.ts`.
+
+## Performance record (plan 2026-12-08, step 5 verifier, 2026-12-09)
+
+Local harness (arcade-backend at a166eb94f0f5 + fake matchmaker, vite dev, private art served), Chrome 158 headless on
+the Mac (Apple M2, ANGLE Metal), 1280x720, CPU throttled 4x, 3 bots (2v2), me at my stall with the shop open, a hook
+thrown every second, ~10 s. FPS from fpsMeter.ts; draw calls/triangles counted per frame by wrapping the WebGL draw calls.
+
+| Run | FPS (avg / badge) | Draw calls/frame | Triangles/frame | UI/DOM per frame (HUD JS + layout + style) | Largest state msg |
+|---|---|---|---|---|---|
+| Shop open, fight in view | 51.1 / 49-54 | 2.1 | 6.4k | 0.12 + 0.11 + 0.03 = 0.27 ms | 1.8 KB |
+
+UI/DOM budget (tech 1.1): <= 2 ms: met. Script time 1.6 ms/frame. Snapshot (S3) well under 30 KB. Server tick (S1):
+`test_tick_budget_10_chonks_with_hooks` passes (<= 4 ms asserted, 2 ms target with 2x slack).

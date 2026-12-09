@@ -63,6 +63,7 @@ export default function chonk(c: GameCtx): GameClient {
       if (shop && stat && g.me) {
         const to = prox.update(near, shop.isOpen);
         if (to === "open") shop.open(); else if (to === "close") shop.close();
+        if (near || shop.isOpen) shell.hideTip(); // the tip said "walk up to the stall": done, and it would cover the stall
         const items = chonkShopItems(stat, g.me.up ?? {});
         shop.update(items, g.me.gold ?? 0, !near || !g.me.alive);
         shell.afford(g.me.gold ?? 0, items.filter((i) => i.level < i.max).map((i) => ({ label: i.label, cost: i.cost,
