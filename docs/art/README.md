@@ -75,6 +75,12 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
   attack = arm snaps up, the boulder lobs onto the siege shot's target, arm winched back; hit = shake; die = wheels off,
   arm and banner fall, frame sags, wreck lies 4 s then fades. 44 game units tall (grunt 80). Review images:
   `arcade-frontend/tools/wagon-review` (save.py, headless Chrome muted).
+- Art review 2026-12-10: PASS. Next wagon step (not blocking): boulder darker or larger so its lob reads on grey
+  cobbles, plus a dust/rubble impact at the AoE spot (Effects backlog); banner must visibly lie flat on the wreck for
+  every facing (blue west-facing wreck still looked upright); wreck wheels drop beside the frame, not spread like an
+  exploded diagram.
+- Skeleton budget: a Mixamo character may be over the 65-bone limit only by unweighted leaf bones; prune `*_End`/
+  unweighted leaves at import (keep finger bones a held prop needs, e.g. the archer's draw hand).
 
 ## Backlog (owner's requests, in order received)
 
