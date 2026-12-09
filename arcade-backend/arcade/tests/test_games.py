@@ -202,9 +202,9 @@ def test_castle_build_rules():
     assert not g.build("a", "barracks", 1900, y0)  # outside your build area
     assert not g.build("a", "workshop", x0 + 120, y0)  # 200 left, costs 220
     assert g.players["a"]["gold"] == 200
-    assert not g.strike("a", 1900, 400)  # too far from own castle
-    assert g.strike("a", castle.CASTLE_X[0] + 100, 400)
-    assert not g.strike("a", castle.CASTLE_X[0] + 100, 400)  # one per game
+    assert not g.strike("a", castle.CASTLE_X[0] + castle.STRIKE_REACH + 1, castle.CASTLE_Y)  # too far from own castle
+    assert g.strike("a", castle.CASTLE_X[0] + castle.STRIKE_REACH, castle.CASTLE_Y)
+    assert not g.strike("a", castle.CASTLE_X[0] + 100, castle.CASTLE_Y)  # one per game
 
 
 def test_castle_bots_destroy_a_castle():
@@ -1297,6 +1297,7 @@ def test_castle_fliers_melee_cant_hit_air_ranged_can():
     orc = {"id": 1, "kind": "footman", "team": 0, "owner": "a", "x": 600.0, "y": 400.0}
     dragon = {"id": 2, "kind": "wyrm", "team": 1, "owner": "b", "x": 610.0, "y": 400.0}
     g.units = {1: dict(orc), 2: dict(dragon)}
+    g._index()
     tgt = g._find_target(g.units[1])
     assert tgt is None or tgt[0] != "u"  # the orc can't pick the dragon above it
     assert g._find_target(g.units[2]) == ("u", 1)  # the dragon can hit the orc
@@ -1382,8 +1383,10 @@ def test_castle_units_defend_their_castle_before_marching_on():
         1: {"id": 1, "kind": "footman", "team": 0, "owner": "a", "x": home + 450.0, "y": castle.CASTLE_Y + 150, "hp": 260, "max": 260, "cd": 0.0, "tgt": None, "retarget": 0.0, "lane": 0.0},
         2: {"id": 2, "kind": "raider", "team": 1, "owner": "b", "x": home + 80.0, "y": castle.CASTLE_Y - 200, "hp": 160, "max": 160, "cd": 0.0, "tgt": None, "retarget": 0.0, "lane": 0.0},
     }
+    g._index()
     assert g._find_target(g.units[1]) == ("u", 2)  # far beyond its aggro, but at our castle: go defend
     g.units[2]["x"] = castle.W / 2 + 300  # the raider out on their side: march on as usual
+    g._index()
     assert g._find_target(g.units[1]) != ("u", 2)
 
 
@@ -1399,6 +1402,7 @@ def test_castle_dragons_breathe_on_ground_units():
         }
         g.fx.clear()
         for _ in range(int(3 * castle.TICK)):
+            g._index()
             g._units(1 / castle.TICK)
         foe = g.units.get(2)
         assert foe is None or foe["hp"] < 260, kind

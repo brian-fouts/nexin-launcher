@@ -7,12 +7,20 @@ import math
 from .base import BaseGame, clamp, dist, num, r1
 
 TICK = 20
-W, H = 2000, 800
+# the big map (owner 2026-12-08: "about 4 times as big, so that the screen can only really show 1 castle or the middle
+# of the map"): 2x per axis; per-unit numbers, the economy and every "near my castle" radius stay (brief: castle-squabble.md
+# "Big map")
+W, H = 4000, 1600
 CELL = 60
-COLS, ROWS = 5, 12
-ZONE_Y = 40  # top of the build grid
+COLS, ROWS = 5, 12  # one build area per team, shared by its players
 CASTLE_X = (380, W - 380)
 CASTLE_Y = H / 2
+ZONE_Y = CASTLE_Y - ROWS * CELL / 2  # top of the build area: centred on its castle
+RECALL_R = 1000  # units closer than this to home turn back to defend it (absolute: doesn't scale with the map)
+LANE = 90  # a unit marches up to this far off the castle line (2 * LANE < the 200 minimum aggro: streams always meet)
+UNIT_CAP = 200  # per team: a spawner skips its spawn while its team has this many units (bounds the tick cost)
+CAM_VIEW_W = 1800  # world units across every player's screen (sent as `vw`: the client camera's single source)
+GRID = 40  # spatial grid cell for unit lookups (rebuilt once a tick: lookups don't grow with the map or the army)
 CASTLE_HP = 4000
 CASTLE_R = 60
 INCOME_EVERY = 10.0
@@ -114,6 +122,9 @@ class Game(BaseGame):
         self.income_t = INCOME_EVERY
         self.nid = 0
         self.ai_t: dict = {}
+        self.grid: dict = {}  # (cx, cy) -> units in that GRID cell, rebuilt at the start of each tick
+        self.threats: list = [[], []]  # per team: enemy units within DEFEND_R of its castle (this tick)
+        self.team_units = [0, 0]
 
     def add_player(self, pid, name):
         if pid in self.players:
@@ -151,6 +162,18 @@ class Game(BaseGame):
         return {"teams": teams,
                 "cols": [["dmg", "Damage"], ["castle", "To castle"], ["kills", "Kills"], ["lost", "Units lost"],
                          ["spawned", "Units"], ["built", "Built"], ["razed", "Razed"], ["spent", "Gold spent"]]}
+
+    def match_log(self):
+        """One record per finished match for the big-map live review (brief "Big map", Done means 8/10: median length
+        12-20 min, <= 20% on time). The room logs it as one JSON line (`MATCHLOG {...}`); no names, no ids."""
+        return {"game": "castle-squabble", "result": self.result, "duration": round(self.t, 1),
+                "win": "time" if self.result and "on time" in self.result else "castle" if self.result else None,
+                "castle": [round(c) for c in self.castle], "limit": TIME_LIMIT,
+                "teams": [{"humans": sum(1 for q, p in self.players.items() if p["team"] == t and q not in self.bots),
+                           "bots": sum(1 for q, p in self.players.items() if p["team"] == t and q in self.bots)} for t in (0, 1)],
+                "players": [{"bot": q in self.bots, "team": p["team"], "spent": p["spent"], "built": p["built"],
+                             "spawned": p["spawned"], "lost": p["lost"], "kills": p["kills"], "razed": p["razed"]}
+                            for q, p in self.players.items()]}
 
     def lobby_sides(self) -> list:
         """Seats on each side, for the lobby."""
@@ -243,6 +266,7 @@ class Game(BaseGame):
         if self.result:
             return
         self.t += dt
+        self._index()
         for pid in self.bots:
             self._bot(pid, dt)
         self.income_t -= dt
@@ -258,7 +282,7 @@ class Game(BaseGame):
             if s["t"] <= 0:
                 self.strikes.remove(s)
                 self.emit("strike", x=s["x"], y=s["y"], r=STRIKE_R)
-                for u in list(self.units.values()):
+                for u in self._near(s["x"], s["y"], STRIKE_R):
                     if u["team"] != s["team"] and dist(u["x"], u["y"], s["x"], s["y"]) <= STRIKE_R:
                         self._hurt_unit(u, STRIKE_DMG, s["owner"])
         for t in (0, 1):
@@ -269,6 +293,32 @@ class Game(BaseGame):
         if self.t >= TIME_LIMIT:
             w = 0 if self.castle[0] >= self.castle[1] else 1
             self.result = f"{'West' if w == 0 else 'East'} team won on time"
+
+    # ---------------------------------------------------------------- spatial index (tech S1/S5)
+    def _index(self):
+        """Once a tick: the units by GRID cell, each team's unit count and the enemies at each castle. Positions are
+        the tick's start (a unit moves < 6 units a tick); dead units are skipped by _near."""
+        grid: dict = {}
+        counts = [0, 0]
+        threats: list = [[], []]
+        for u in self.units.values():
+            grid.setdefault((int(u["x"] // GRID), int(u["y"] // GRID)), []).append(u)
+            counts[u["team"]] += 1
+            home = 1 - u["team"]
+            if dist(u["x"], u["y"], CASTLE_X[home], CASTLE_Y) < DEFEND_R:
+                threats[home].append(u)
+        self.grid, self.team_units, self.threats = grid, counts, threats
+
+    def _near(self, x, y, r):
+        """Live units in the GRID cells that touch the square of half-width r around (x, y) (callers check distance)."""
+        out = []
+        units, grid = self.units, self.grid
+        for cx in range(int((x - r) // GRID), int((x + r) // GRID) + 1):
+            for cy in range(int((y - r) // GRID), int((y + r) // GRID) + 1):
+                for u in grid.get((cx, cy), ()):
+                    if u["id"] in units:
+                        out.append(u)
+        return out
 
     def income(self, pid):
         return BASE_INCOME + sum(BUILDINGS[b["kind"]]["income"] for b in self.buildings.values() if b["owner"] == pid)
@@ -290,11 +340,14 @@ class Game(BaseGame):
                         self.emit("shot", x=b["x"], y=b["y"], x2=tgt["x"], y2=tgt["y"], a="pierce")
                         self._hurt_unit(tgt, TOWER["dmg"] * MATRIX["pierce"][UNITS[tgt["kind"]]["armor"]], b["owner"])
             elif b["kind"] == "shrine":
-                for u in self.units.values():
+                for u in self._near(b["x"], b["y"], SHRINE["range"]):
                     if u["team"] == b["team"] and dist(u["x"], u["y"], b["x"], b["y"]) <= SHRINE["range"]:
                         u["hp"] = min(u["max"], u["hp"] + SHRINE["heal"] * dt)
 
     def _spawn_unit(self, b):
+        if self.team_units[b["team"]] >= UNIT_CAP:  # the timer fired, but the team is at its cap: no unit this time
+            return
+        self.team_units[b["team"]] += 1
         kind = BUILDINGS[b["kind"]]["unit"]
         spec = UNITS[kind]
         uid = self._id()
@@ -303,11 +356,11 @@ class Game(BaseGame):
         self.units[uid] = {"id": uid, "kind": kind, "team": b["team"], "owner": b["owner"],
                            "x": b["x"] + (CELL / 2 if b["team"] == 0 else -CELL / 2), "y": b["y"],
                            "hp": spec["hp"], "max": spec["hp"], "cd": 0.0, "tgt": None, "retarget": 0.0,
-                           "lane": self.rng.uniform(-90, 90)}
+                           "lane": self.rng.uniform(-LANE, LANE)}
 
     def _nearest_unit(self, team, x, y, rng):
         best, bd = None, rng
-        for u in self.units.values():
+        for u in self._near(x, y, rng):
             if u["team"] != team:
                 d = dist(x, y, u["x"], u["y"])
                 if d <= bd:
@@ -319,16 +372,15 @@ class Game(BaseGame):
         # owner: "the monsters should walk to defend your castle before they go on to the other side": while enemies
         # are near your castle, units still on your half go and fight them first
         home = CASTLE_X[u["team"]]
-        if abs(u["x"] - home) < W / 2:
-            threats = [v for v in self.units.values() if v["team"] != u["team"] and can_hit(spec, v["kind"])
-                       and dist(v["x"], v["y"], home, CASTLE_Y) < DEFEND_R]
+        if abs(u["x"] - home) < RECALL_R:
+            threats = [v for v in self.threats[u["team"]] if v["id"] in self.units and can_hit(spec, v["kind"])]
             if threats:
                 v = min(threats, key=lambda v: dist(u["x"], u["y"], v["x"], v["y"]))
                 return ("u", v["id"])
         aggro = max(200, spec["range"] + 60)
         best, bd = None, aggro
         prefer_buildings = spec["atk"] == "siege"
-        for v in self.units.values():
+        for v in self._near(u["x"], u["y"], aggro):
             if v["team"] != u["team"] and can_hit(spec, v["kind"]):
                 d = dist(u["x"], u["y"], v["x"], v["y"]) * (1.6 if prefer_buildings else 1.0)
                 if spec.get("vs_air", 1.0) > 1.0 and UNITS[v["kind"]].get("fly"):
@@ -381,7 +433,7 @@ class Game(BaseGame):
             # move, with a little push away from friends so they don't stack
             mx, my = (tx - u["x"]) / (d or 1), (ty - u["y"]) / (d or 1)
             sx = sy = 0.0
-            for v in self.units.values():
+            for v in self._near(u["x"], u["y"], 18):
                 if v is not u and v["team"] == u["team"] and bool(UNITS[v["kind"]].get("fly")) == bool(spec.get("fly")):
                     dd = abs(v["x"] - u["x"]) + abs(v["y"] - u["y"])
                     if dd < 18:
@@ -399,7 +451,7 @@ class Game(BaseGame):
             self.emit("swing", x=u["x"], y=u["y"])
         if spec["splash"] and kind == "u":
             tx, ty = pos[0], pos[1]
-            for v in list(self.units.values()):
+            for v in self._near(tx, ty, spec["splash"]):
                 if v["team"] != u["team"] and dist(v["x"], v["y"], tx, ty) <= spec["splash"] and can_hit(spec, v["kind"]):
                     self._hurt_unit(v, spec["dmg"] * MATRIX[spec["atk"]][UNITS[v["kind"]]["armor"]] * air_mult(spec, v["kind"]),
                                     u["owner"])
@@ -460,7 +512,7 @@ class Game(BaseGame):
         team = p["team"]
         # Rescue Strike on a big push at the gate
         if p["strike"]:
-            near = [u for u in self.units.values() if u["team"] != team
+            near = [u for u in self._near(CASTLE_X[team], CASTLE_Y, 330) if u["team"] != team
                     and dist(u["x"], u["y"], CASTLE_X[team], CASTLE_Y) < 330]
             if len(near) >= 6:
                 cx = sum(u["x"] for u in near) / len(near)
@@ -505,7 +557,7 @@ class Game(BaseGame):
     def view(self, pid):
         me = self.players.get(pid)
         out = {
-            "w": W, "h": H, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
+            "w": W, "h": H, "vw": CAM_VIEW_W, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
             "cx": CASTLE_X, "cyy": CASTLE_Y, "cr": CASTLE_R, "castle": [round(c) for c in self.castle],
             "cmax": CASTLE_HP, "t": round(self.t), "tl": TIME_LIMIT, "income_in": round(self.income_t, 1),
             "b": [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],
