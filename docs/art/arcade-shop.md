@@ -88,3 +88,9 @@ shop teaches the player what their grunts will look like. No emoji, no clip-art,
 
 Bounty Hunters' yellow ability buttons, Bling's navy "grunts selected" picker, the navy arcade page header.
 Chonk's shop (step 5) gets its own sprites under this same rule.
+
+## Follow-ups from review 2 (2026-12-09; passed, polish on the next shop touch, e.g. step 5)
+
+- `health`: the Warrok head lies on its side and is the darkest cell at 52 px; render it upright, front three-quarter, brighter.
+- `armor`: still a little chrome; push roughness toward 0.5 and add wear/scratches.
+- `move_speed`: a tiny speck right of the boot toe in the atlas; clean the alpha.
