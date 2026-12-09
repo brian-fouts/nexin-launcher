@@ -3,7 +3,7 @@ import { barLayout, GAP, LEFT_W, nameFits, nameLines, PAD, TILE_H, TILE_W } from
 import css from "./hud.css?raw";
 
 describe("the command bar shows every option without scrolling", () => {
-  it("Castle Squabble's 13 options fit in one or two rows on a laptop screen", () => {
+  it("Castle Squabble's 13 options (12 buildings + Rescue Strike) fit in one or two rows on a laptop screen", () => {
     const l = barLayout(13, 1400);
     expect(l.cols * l.rows).toBeGreaterThanOrEqual(13);
     expect(l.rows).toBeLessThanOrEqual(2);
@@ -21,8 +21,8 @@ describe("the command bar shows every option without scrolling", () => {
 
 describe("tile names are never cut off", () => {
   // Castle Squabble's building labels (arcade-backend castle.py BUILDINGS) and the other games' tiles
-  const names = ["Orc War Camp", "Centaur Grove", "Goblin Den", "Minotaur Pen", "Shaman Hut", "Troll Quarry", "Dragon Roost",
-    "Gargoyle Spire", "Arrow Tower", "Healing Shrine", "Bank", "Rescue Strike", "Upgrades", "Tower", "Barricade", "Rally point", "Stop"];
+  const names = ["Orc War Camp", "Centaur Grove", "Goblin Den", "Minotaur Pen", "Shaman Hut", "Siege Workshop", "Dragon Roost",
+    "Archery Range", "Gargoyle Spire", "Arrow Tower", "Healing Shrine", "Bank", "Rescue Strike", "Upgrades", "Tower", "Barricade", "Rally point", "Stop"];
   it("every name fits in two lines at 1280 px, even with a wider font", () => {
     for (const n of names) expect(nameFits(n, 7.2), n).toBe(true);
     expect(nameLines("Orc War Camp")).toEqual(["Orc War", "Camp"]);

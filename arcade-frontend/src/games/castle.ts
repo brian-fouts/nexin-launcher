@@ -11,8 +11,9 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
  *  banners, its HP bar and its units' rings all match the roofs of that player's buildings). */
 const teamOf = (g: any): string[] => sideColors(g?.board).map(color);
 const TEAM_NAME = ["West", "East"];
-const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
-const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", roost: "🐉", aerie: "🦇", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
+// the 12 buildings of the roster (brief "Roster", owner 2026-12-10): one tile each on the command bar
+const ORDER = ["barracks", "range", "archery", "kennel", "stable", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
+const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", archery: "🏹", roost: "🐉", aerie: "🦇", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🛞",
   tower: "🗼", shrine: "✚", bank: "💰" };
 /** How far above its ground spot the Fire Dragon's mouth shows (altitude plus most of its height, foreshortened by the
  *  tilt; drawn smaller 2026-12-09: was 78). The only breather: the Gargoyle that replaced the Frost Dragon claws. */
@@ -23,7 +24,7 @@ import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits, sideColors } from "./castleBuildingsLogic";
-import { buildingInfo, buildingText } from "./castleInfo";
+import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo";
 import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { PAD as MONSTER_PAD } from "./castleUnitsLogic";
@@ -87,7 +88,7 @@ export default function castle(c: GameCtx): GameClient {
   const mouse = { x: -1, y: -1, shift: false };
   // every building, and the Rescue Strike, as a tile on the command bar along the bottom (owner: "the towers on castle
   // fight shouldn't be a scrollable list. it should be a pallette with every single option visible at all times")
-  const HOT = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"];
+  const HOT = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
   // the big map scrolls (brief "Big map"): Follow (default) keeps your castle centred; Manual pans by arrows, the
   // screen edge or a drag; panning by hand switches to Manual; C (or the HUD button) toggles
   const hud = new Hud(c, { game: "castle-squabble", camera: "follow" }); // the shared HUD (hud.ts): coins on top, the selection below
@@ -109,16 +110,21 @@ export default function castle(c: GameCtx): GameClient {
     cmd.setTiles([...ORDER.map((k, i) => {
       const b = stat.buildings[k];
       const u = b.unit ? stat.units[b.unit] : null;
-      return { key: k, hot: HOT[i], label: b.label, icon: ICON[k], desc: buildingText(k, b, u), onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
+      return { key: k, hot: HOT[i], label: b.label, icon: ICON[k], desc: buildingText(k, b, u, info()), onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
     }), { key: "strike", hot: "R", label: "Rescue Strike", icon: "☄", desc: "once per game · near your castle", onClick: () => { striking = !striking; sel = null; refresh(); } }]);
   }
+
+  /** The server's tower and damage table for the info text (castle.py static). */
+  const info = (): InfoCtx => ({ tower: stat?.tower, matrix: stat?.matrix });
+  /** What a building costs me now (the Arrow Tower's price rises with each one I own: me.prices). */
+  const price = (k: string, g: any) => priceOf(k, stat.buildings[k], g?.me?.prices);
 
   function refresh() {
     if (!cmd || !stat) return;
     const g = snaps.latest();
     const gold = g?.me?.gold ?? 0;
     for (const k of ORDER) {
-      cmd.update(k, { cost: `${stat.buildings[k].cost}g`, disabled: gold < stat.buildings[k].cost, on: sel === k });
+      cmd.update(k, { cost: `${price(k, g)}g`, disabled: gold < price(k, g), on: sel === k });
       const mine = g?.me ? g.board?.find((r: any) => r.id === g.me.id)?.c ?? g.me.tm : 0; // your colour
       const img = towers?.ready && g?.me ? towers.get(k, mine) : null;
       if (img) cmd.picture(k, img);
@@ -127,10 +133,10 @@ export default function castle(c: GameCtx): GameClient {
     if (!g?.me) return;
     hud.resources([{ key: "coins", icon: "💰", value: g.me.gold, rate: `+${g.me.inc} / 10s`, title: `next income in ${Math.ceil(g.income_in)}s` }]);
     const b = sel ? stat.buildings[sel] : null;
-    hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null)
+    hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null, price(sel, g), info())
       : striking ? { title: "Rescue Strike", hint: "click near your castle" }
       : { title: `${TEAM_NAME[g.me.tm]} castle`, rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
-    hud.afford(g.me.gold, ORDER.map((k, i) => ({ label: stat.buildings[k].label, cost: stat.buildings[k].cost, how: `press ${HOT[i]} or click its tile below, then your build grid` })));
+    hud.afford(g.me.gold, ORDER.map((k, i) => ({ label: stat.buildings[k].label, cost: price(k, g), how: `press ${HOT[i]} or click its tile below, then your build grid` })));
   }
 
   const kd = (e: KeyboardEvent) => {
@@ -332,7 +338,7 @@ export default function castle(c: GameCtx): GameClient {
       if (g.me && sel && stat) {
         const p = toWorld(f, mouse.x, mouse.y);
         const spot = spotAt(g, p.x, p.y);
-        const ok = spot.ok && g.me.gold >= stat.buildings[sel].cost;
+        const ok = spot.ok && g.me.gold >= price(sel, g);
         g2.fillStyle = ok ? "rgba(81,207,102,.45)" : "rgba(255,107,107,.45)";
         g2.fillRect(spot.x - g.cell / 2 + 2, spot.y - g.cell / 2 + 2, g.cell - 4, g.cell - 4);
       }
@@ -388,6 +394,7 @@ function drawUnit(g2: CanvasRenderingContext2D, kind: string, col: string, x: nu
   switch (kind) {
     case "footman": g2.rect(x - 7, y - 7, 14, 14); break;
     case "archer": g2.moveTo(x, y - 9); g2.lineTo(x + 8, y + 7); g2.lineTo(x - 8, y + 7); g2.closePath(); break;
+    case "bowman": g2.moveTo(x, y - 9); g2.lineTo(x + 6, y); g2.lineTo(x, y + 9); g2.lineTo(x - 6, y); g2.closePath(); break;
     case "knight": g2.arc(x, y, 11, 0, Math.PI * 2); break;
     case "wizard": for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 4 : 10; g2.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g2.closePath(); break;
     case "catapult": g2.rect(x - 12, y - 7, 24, 14); break;

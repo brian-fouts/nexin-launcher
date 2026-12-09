@@ -1,50 +1,90 @@
 // What a Castle Squabble building is, for the HUD's selection panel and tile hover (owner, 2026-12-09: "i dont need that
 // to say click to build or spawns every. i need you to tell me what it is"). DOM-free so it is tested.
+// Owner 2026-12-10 (brief "Roster: ground/air, melee/ranged, weapons", "HUD info text"): every text is generated from the
+// unit's data (castle.py UNITS: fly, range, hits, atk, splash, weapon, armor, vs_air), never written per unit.
 import type { Selection } from "./hudLogic";
 
 export interface BuildingSpec { label: string; cost: number; unit: string | null; income: number }
-export interface UnitSpec { name?: string; atk: string; armor: string; range: number; fly?: boolean; vs_air?: number; splash?: number; air_only?: boolean }
+export interface UnitSpec { name?: string; atk: string; armor: string; range: number; fly?: boolean; vs_air?: number;
+  splash?: number; hits: string[]; weapon?: string }
+/** castle.py TOWER (only what the text reads). */
+export interface TowerSpec { atk: string; vs_air?: number; step: number }
+/** What the server sends with the specs (castle.py static: TOWER, MATRIX); the local mirrors stand in without it. */
+export interface InfoCtx { tower?: TowerSpec; matrix?: Record<string, Record<string, number>> }
 
-/** What each attack type is good against (the counter table). */
-export const STRONG: Record<string, string> = {
-  normal: "medium armor (minotaurs, trolls)", pierce: "light armor (centaurs, goblins)",
-  magic: "heavy armor (orc grunts)", siege: "buildings",
+/** castle.py MELEE: a reach up to this is hand to hand. */
+export const MELEE = 60;
+/** castle.py MATRIX (the server sends it; this mirror is the fallback): what each damage type is strong against (>= 1.25). */
+export const MATRIX: Record<string, Record<string, number>> = {
+  normal: { light: 1.0, medium: 1.5, heavy: 1.0, fort: 0.6 },
+  pierce: { light: 1.5, medium: 0.75, heavy: 1.0, fort: 0.35 },
+  magic: { light: 1.25, medium: 0.75, heavy: 2.0, fort: 0.35 },
+  siege: { light: 0.5, medium: 0.6, heavy: 1.0, fort: 2.0 },
 };
 
 const plural = (n: string) => (n.endsWith("s") ? n : `${n}s`);
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Melee or ranged, ground or flying, and what it can attack (owner 2026-12-09: "the tower descriptions need to say:
- *  melee or ranged, ground or flying, whether it can attack land, air, or both"). Melee ground units can't reach fliers
- *  (castle.py can_hit, MELEE 60); ranged units and fliers hit both, except an air-only one (the Gargoyle: air only). */
-export function combatLine(u: UnitSpec): string {
-  const ranged = u.range > 60;
-  const hits = u.air_only ? "hits air only"
-    : ranged || u.fly ? (u.vs_air && u.vs_air > 1 ? "hits land & air, best vs air" : u.fly ? "hits land & air, best vs land" : "hits land & air")
-    : "hits land only";
-  return `${ranged ? "ranged" : "melee"}${u.splash ? " splash" : ""}, ${u.fly ? "flying" : "ground"}, ${hits}`;
+/** The weapon words (brief): blades/claws, "arrows (pierce)" / "hooves (pierce)", magic / "fire (magic)", siege. */
+export function weaponWord(u: Pick<UnitSpec, "atk" | "weapon">): string {
+  const w = u.weapon ?? u.atk;
+  return (u.atk === "pierce" || u.atk === "magic") && w !== u.atk ? `${w} (${u.atk})` : w;
 }
 
-/** What the building makes or does: the unit's combat line, armor, splash and what it is strong against. An air-only
- *  spawner says it's wasted without enemy fliers (brief "Gargoyle": building one blind is a readable mistake; "Beats
- *  dragons", not the brief's "Strong vs dragons", keeps it to the panel's 3 lines). */
-export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null): string {
-  if (u) {
-    const who = plural(u.name ?? b.unit ?? k);
-    const strong = u.air_only ? " Beats dragons; useless if the enemy has no fliers."
-      : u.fly ? "" : ` Strong vs ${STRONG[u.atk] ?? u.atk}.`;
-    return `${who}: ${combatLine(u)}. ${cap(u.armor)} armor.${strong}`;
+/** "land only", "air only" or "land & air" from `hits`. */
+export function hitsWord(hits: string[]): string {
+  const g = hits.includes("ground"), a = hits.includes("air");
+  return g && a ? "land & air" : a ? "air only" : "land only";
+}
+
+/** A damage type is "strong vs" an armour it deals at least this much to (the 1.5 / 2.0 counters of the MATRIX). */
+export const STRONG = 1.5;
+
+/** The "Strong vs" clause, from the data: a flier that hits land only punishes armies with no ranged; an air-only one
+ *  beats dragons and is useless without enemy fliers; siege is for buildings; otherwise the armour its damage type is
+ *  strong against (MATRIX >= STRONG), plus fliers when it hits air harder (vs_air > 1). */
+export function strongVs(u: UnitSpec, matrix = MATRIX): string {
+  const g = u.hits.includes("ground"), a = u.hits.includes("air");
+  if (u.fly && g && !a) return "Beats melee-only foes."; // brief: "Punishes armies with no ranged." (4 lines)
+  if (a && !g) return "Beats dragons; useless if no enemy fliers.";
+  const row = matrix[u.atk] ?? {};
+  // (brief: "Strong vs buildings; needs an escort." ran to 4 lines: shortened, per the brief's 3-line rule)
+  if ((row.fort ?? 0) >= STRONG) return "Razes buildings; escort it.";
+  const vs = ["light", "medium", "heavy"].filter((k) => (row[k] ?? 0) >= STRONG);
+  if (a && (u.vs_air ?? 1) > 1) return `Strong vs ${[...vs, "fliers"].join(", ")}.`;
+  return vs.length ? `Strong vs ${vs.join(", ")} armor.` : "";
+}
+
+/** `<Units>: <ground|flying> <melee|ranged>, <weapon>[, area]. Hits <...>. <Armor> armor. <Strong vs ...>` */
+export function unitText(u: UnitSpec, fallback = "Units", matrix = MATRIX): string {
+  const who = plural(u.name ?? fallback);
+  const cls = `${u.fly ? "flying" : "ground"} ${u.range > MELEE ? "ranged" : "melee"}`;
+  const strong = strongVs(u, matrix);
+  return `${who}: ${cls}, ${weaponWord(u)}${u.splash ? ", area" : ""}. Hits ${hitsWord(u.hits)}. ${cap(u.armor)} armor.${strong ? ` ${strong}` : ""}`;
+}
+
+/** What the building makes or does. */
+export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null, ctx: InfoCtx = {}): string {
+  if (u) return unitText(u, b.unit ?? k, ctx.matrix);
+  if (k === "tower") {
+    const t = ctx.tower ?? { atk: "pierce", vs_air: 0.5, step: 50 };
+    return `Ranged, ground, ${weaponWord({ atk: t.atk, weapon: "arrows" })}. Hits land & air${(t.vs_air ?? 1) < 1 ? " (weak vs air)" : ""}. ` +
+      `Vs cheap units. No income; +${t.step} each.`; // brief: "Strong vs cheap light units; no income; each costs 50 more." (4 lines)
   }
-  if (k === "tower") return "Ranged, ground, hits land & air. Shoots arrows at enemies nearby.";
   if (k === "shrine") return "Heals your units nearby, land & air. Doesn't attack.";
   if (k === "bank") return `+${b.income} gold every income. Doesn't attack.`;
   return b.label;
 }
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What `k` costs you now: the Arrow Tower's price rises with every tower you own (the server sends it as
+ *  me.prices); everything else costs the table's price. */
+export function priceOf(k: string, b: BuildingSpec, prices?: Record<string, number>): number {
+  return prices?.[k] ?? b.cost;
+}
 
 /** The panel (260 px wide, 104 px bar): title with the cost, then at most 3 lines of text (no rows: they'd overflow). */
-export function buildingInfo(k: string, b: BuildingSpec, u: UnitSpec | null): Selection {
-  return { title: `${b.label} · ${b.cost} gold`, text: buildingText(k, b, u) };
+export function buildingInfo(k: string, b: BuildingSpec, u: UnitSpec | null, price = b.cost, ctx: InfoCtx = {}): Selection {
+  return { title: `${b.label} · ${price} gold`, text: buildingText(k, b, u, ctx) };
 }
 
 /** Lines `text` takes at `charW` px a character in a `width` px box (word wrap, a generous width per character). */
