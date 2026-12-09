@@ -1,34 +1,56 @@
 import { describe, expect, it } from "vitest";
-import { CASTLE_PIECES } from "../td/render/art";
-import { PIGMENTS, RECIPES, alphaFaults, imageUnits } from "./castleBuildingsLogic";
+import { KIT_PIECES, PIECE_BOX, PIGMENTS, RECIPES, TILE_UNITS, alphaFaults, bounds, grainScale, imageUnits } from "./castleBuildingsLogic";
+import * as logic from "./castleBuildingsLogic";
+import { CASTLE_VIEW, spriteSize } from "./castleLook";
 import { PIGMENT_CAP, PIGMENT_K, pigmentMul } from "./stoneShader";
 import { COLORS } from "../util";
 import bakeSrc from "./castleBuildings.ts?raw";
 import castleSrc from "./castle.ts?raw";
 import blingSrc from "./bling.ts?raw";
 import shaderSrc from "./stoneShader.ts?raw";
+import spriteSrc from "./castleSprite.ts?raw";
 
-describe("Castle Squabble's buildings (owner: real towers)", () => {
-  it("every building is built from Castle Kit pieces", () => {
+const SPAWNERS = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
+const SQUABBLE = [...SPAWNERS, "tower", "shrine", "bank"];
+
+describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
+  it("every building is built from Castle Kit pieces only, all of them in the repo", () => {
     expect(Object.keys(RECIPES).sort()).toEqual(["aerie", "bank", "barracks", "barricade", "fort", "fortress", "kennel", "mage", "range", "roost", "shrine", "stable", "tower", "workshop"]);
-    for (const r of Object.values(RECIPES)) {
-      const pieces = [...r.stack, ...(r.extras ?? []).flatMap((e) => e.stack ?? [e.piece])];
-      for (const p of pieces) expect(CASTLE_PIECES).toContain(p);
+    const files = Object.keys(import.meta.glob("../../public/models/castle/*.glb")).map((f) => f.split("/").pop()!.replace(".glb", ""));
+    for (const p of KIT_PIECES) expect(files, p).toContain(p);
+    for (const p of Object.keys(PIECE_BOX)) expect(KIT_PIECES).toContain(p);
+    for (const [k, r] of Object.entries(RECIPES)) {
+      expect(r.parts.length + (r.castle ? 1 : 0), k).toBeGreaterThan(0);
+      for (const q of r.parts) expect(KIT_PIECES, k).toContain(q.piece);
     }
+    expect(RECIPES.fortress.castle).toBeTruthy(); // Bling's Garage = the main castle, smaller
+  });
+
+  it("no realistic models left: MODELS gone, no /art/buildings load, only the kit's .glb files", () => {
+    expect((logic as Record<string, unknown>).MODELS).toBeUndefined();
+    expect(JSON.stringify(RECIPES)).not.toMatch(/"model"|"size"/);
+    for (const src of [bakeSrc, castleSrc, blingSrc]) expect(src).not.toMatch(/art\/buildings/);
+    expect(bakeSrc).toMatch(/models\/castle\/\$\{n\}\.glb/);
+  });
+
+  it("one geometry and one shared stone material per building (tech D3), sprites at most 512 px", () => {
+    expect(bakeSrc).toMatch(/mergeGeometries/);
+    expect((bakeSrc.match(/\bstone\(/g) ?? []).length).toBe(1); // the one shared material
+    expect(Number(/const PX = (\d+)/.exec(bakeSrc)![1])).toBeLessThanOrEqual(512);
   });
 
   it("no team colour on any building: no tint, flag or banner in RECIPES (owner: pigment shift only)", () => {
     const json = JSON.stringify(RECIPES);
     expect(json).not.toMatch(/"team"|"gold"|tint/);
     expect(json).not.toMatch(/"flag/);
+    expect(bakeSrc).toMatch(/flag: none, "flag-banner-long": none/); // the Garage castle without its flags
   });
 
   it("the bake has no team trim, plinth, tinted clone or flag, and renders each kind once per team with the pigment", () => {
-    expect(bakeSrc).not.toMatch(/\btrim\b|\bslab\b|BoxGeometry|TINTS|tinted|art\.castle\.flag|this\.teams\[tm\]\s*[,}]/);
+    expect(bakeSrc).not.toMatch(/\btrim\b|\bslab\b[^)]|BoxGeometry|TINTS|tinted|art\.castle\.flag|this\.teams\[tm\]\s*[,}]/);
     expect(bakeSrc).not.toMatch(/MODEL_LIFT|DEFAULT_LIFT|#5d6470|emissive/);
     expect(bakeSrc).toMatch(/setPigment\(this\.teams\[tm\]\)/);
     expect(bakeSrc).toMatch(/ShadowMaterial/); // the shadow is baked, in the building's shape
-    expect(bakeSrc).toMatch(/c\.transparent = false/); // realistic models forced opaque
   });
 
   it("no owner dot, no 2D shadow disc and no build-area fill under buildings (both games)", () => {
@@ -39,24 +61,51 @@ describe("Castle Squabble's buildings (owner: real towers)", () => {
     expect(blingSrc).not.toMatch(/ellipse\(bs\.x \+ 6, bs\.y \+ 12/);
   });
 
+  it("no map emoji on a baked building (each spawner has its own silhouette)", () => {
+    const at = castleSrc.indexOf("const img = towers?.get");
+    expect(at).toBeGreaterThan(0);
+    expect(castleSrc.slice(at, castleSrc.indexOf("continue;", at))).not.toMatch(/ICON|fillText/);
+  });
+
   it("the image is a few cells across, so tall towers fit", () => {
     expect(imageUnits()).toBeGreaterThan(3 * 60);
   });
 
-  it("every unit-spawning building has its own look (owner: completely unique from the others)", () => {
-    const spawners = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
-    const look = (k: string) => JSON.stringify([RECIPES[k].stack, RECIPES[k].width,
-      (RECIPES[k].extras ?? []).map((e) => [e.piece ?? e.stack, Math.round(e.x * 10), Math.round(e.z * 10)])]);
-    expect(new Set(spawners.map(look)).size).toBe(spawners.length);
-    const silhouettes = spawners.map((k) => `${RECIPES[k].stack.length}:${(RECIPES[k].extras ?? []).filter((e) => e.stack).length}`);
-    expect(new Set(silhouettes).size).toBeGreaterThanOrEqual(6); // most differ even in their overall shape
+  it("every spawner has its own look and its own overall shape (owner: completely unique from the others)", () => {
+    const look = (k: string) => JSON.stringify(RECIPES[k].parts.map((q) => [q.piece, Math.round(q.x * 10), Math.round(q.z * 10)]));
+    expect(new Set(SPAWNERS.map(look)).size).toBe(SPAWNERS.length);
+    const shape = (k: string) => { const b = bounds(RECIPES[k]); return `${Math.round(b.half * 10)}:${Math.round(b.height * 5)}:${[...new Set(RECIPES[k].parts.map((q) => q.piece))].sort()}`; };
+    expect(new Set(SPAWNERS.map(shape)).size).toBe(SPAWNERS.length);
   });
 
-  it("every spawner is its own realistic building (owner: the kit towers didn't match the art style)", () => {
-    const spawners = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
-    expect(new Set(spawners.map((k) => RECIPES[k].model)).size).toBe(spawners.length);
-    for (const k of [...spawners, "tower", "fortress", "fort", "barricade"]) expect(RECIPES[k].model && RECIPES[k].size).toBeTruthy();
-    expect(spawners.filter((k) => RECIPES[k].model!.startsWith("log-")).length).toBeLessThanOrEqual(1); // owner: log, at most one
+  it("scale: no building wider than its 60-unit cell; the Arrow Tower about a corner tower's height, below the keep", () => {
+    for (const k of SQUABBLE) expect(bounds(RECIPES[k]).half * 2 * TILE_UNITS, k).toBeLessThanOrEqual(62);
+    // the castle in game units: a castle unit = spriteSize(60) / (2 CASTLE_VIEW); corner towers ~14.5 castle units tall, keep ~21.4
+    const cu = spriteSize(60) / (2 * CASTLE_VIEW), towerH = bounds(RECIPES.tower).height * TILE_UNITS;
+    expect(towerH).toBeGreaterThan(14.5 * cu * 0.75);
+    expect(towerH).toBeLessThan(21.4 * cu);
+  });
+
+  it("the stone grain repeats as on the main castle (castleSprite stoneAll 0.08 per castle unit)", () => {
+    expect(spriteSrc).toMatch(/stoneAll\(next\.group, rock, 0\.08\)/);
+    const castleRepeat = (1 / 0.08) * spriteSize(60) / (2 * CASTLE_VIEW);
+    expect(TILE_UNITS / grainScale()).toBeCloseTo(castleRepeat, 0);
+    expect(grainScale(1.9)).toBeCloseTo(1.9 * grainScale());
+  });
+
+  it("Bling draws each kind at its recipe's draw scale (so the grain matches)", () => {
+    for (const k of ["fortress", "fort", "barricade"]) {
+      const d = String(RECIPES[k].draw);
+      expect(blingSrc.includes(`U * ${d}, U * ${d}`), k).toBe(true);
+    }
+  });
+
+  it("the same light as the main castle: sun colour and strength, a neutral (not warm) sun", () => {
+    const sun = (src: string) => /new THREE\.DirectionalLight\("(#[0-9a-f]+)", ([0-9.]+)\)/.exec(src)!.slice(1);
+    expect(sun(bakeSrc)).toEqual(sun(spriteSrc));
+    const [r, , b] = [1, 3, 5].map((i) => parseInt(sun(bakeSrc)[0].slice(i, i + 2), 16));
+    expect(r - b).toBeLessThanOrEqual(20);
+    expect(spriteSrc).toMatch(/shadow\.bias = -0\.0005/); // no shadow acne darkening the castle's walls
   });
 });
 
@@ -65,7 +114,7 @@ describe("ownership = a slight stone pigment shift", () => {
   it("K is slight (0.05, capped; brief max 0.10) and the shader uses one shared uniform, stone stays grey (at most a quarter of the kit hue)", () => {
     expect(PIGMENT_K).toBeGreaterThan(0); expect(PIGMENT_K).toBeLessThanOrEqual(0.08);
     expect(shaderSrc).toMatch(/uPigment = PIGMENT;/);
-    expect(Number(/mix\(vec3\(g0\), diffuseColor\.rgb, ([0-9.]+)\)/.exec(shaderSrc)![1])).toBeLessThanOrEqual(0.25);
+    expect(Number(/mix\(vec3\(g0\), diffuseColor\.rgb, ([0-9.]+)\)/.exec(shaderSrc)![1])).toBeLessThanOrEqual(0.05); // neutral (art-director: walls read beige)
   });
   it("West reads faintly warm, East faintly cool, luminance within 3%", () => {
     const [w, e] = PIGMENTS.map((p) => pigmentMul(lin(p)));

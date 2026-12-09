@@ -42,10 +42,12 @@ export class CastleSprites {
     const dot = softDot();
     for (const tm of [0, 1]) {
       const scene = new THREE.Scene();
-      const sun = new THREE.DirectionalLight("#fff1dc", 2.6);
+      const sun = new THREE.DirectionalLight("#fff7ee", 2.6);
       sun.position.set(-20, 40, 25);
       sun.castShadow = true;
       sun.shadow.mapSize.set(1024, 1024);
+      // as the buildings' bake (in castle units, ~9x a kit tile): no shadow acne darkening the lit walls
+      sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.15;
       Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 120 });
       scene.add(sun, new THREE.HemisphereLight("#dfeaf7", "#5d6b3c", 1.2));
       const fx = { glow: new Particles(600, dot, true), smoke: new Particles(600, dot, false) };

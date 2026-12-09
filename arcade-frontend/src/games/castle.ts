@@ -22,7 +22,7 @@ import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
-import { grassTile, pavingFill } from "./castleGround";
+import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { PAD as MONSTER_PAD } from "./castleUnitsLogic";
 
@@ -256,6 +256,7 @@ export default function castle(c: GameCtx): GameClient {
       g2.fillStyle = pavingFill(g2, f.s * Math.min(2, window.devicePixelRatio || 1)); // grey photo paving, mip level by zoom
       g2.shadowColor = "rgba(0,0,0,.45)"; g2.shadowBlur = 14;
       g2.beginPath(); g2.roundRect(g.cx[0] - 170, g.cyy - 170, g.cx[1] - g.cx[0] + 340, 340, 80); g2.fill();
+      pavingTone(g2); // low-frequency light/dark patches: the texture's repeat doesn't show
       g2.restore();
       // build zones: no fill (owner: the ground under buildings must match the ground round them), only your own edge
       for (const tm of [0, 1]) {
@@ -293,7 +294,6 @@ export default function castle(c: GameCtx): GameClient {
         const img = towers?.get(kind, tm);
         if (img) {
           g2.drawImage(img, x - bakedAt / 2, y - bakedAt / 2, bakedAt, bakedAt); // shadow baked in, shaped like the building
-          g2.font = "14px system-ui"; g2.textAlign = "center"; g2.fillText(ICON[kind] || "", x + s / 2 - 6, y + s / 2 - 1);
           if (hp < 1) bar(g2, x, y + s / 2 + 4, s - 8, 4, hp, "#51cf66");
           if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }
           continue;

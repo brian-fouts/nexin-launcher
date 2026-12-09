@@ -38,14 +38,15 @@ export function setPigment(css: string | null) {
   PIGMENT.value.setRGB(...pigmentMul([c.r, c.g, c.b]));
 }
 
-/** A copy of `m` with stone grain (or just matte, without the texture). */
-export function stone(m: THREE.Material, rock: THREE.Texture | null, scale = 1.3): THREE.Material {
+/** A copy of `m` with stone grain (or just matte, without the texture). `scale`: grain repeats per world unit, or a
+ *  uniform object the caller may change between renders (one shared material for many buildings). */
+export function stone(m: THREE.Material, rock: THREE.Texture | null, scale: number | { value: number } = 1.3): THREE.Material {
   const c = (m as THREE.MeshStandardMaterial).clone();
   c.roughness = 0.95; c.metalness = 0;
   if (!rock) return c;
   c.onBeforeCompile = (sh) => {
     sh.uniforms.uRock = { value: rock };
-    sh.uniforms.uScale = { value: scale };
+    sh.uniforms.uScale = typeof scale === "number" ? { value: scale } : scale;
     sh.uniforms.uPigment = PIGMENT;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGPos; varying vec3 vGNorm;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNorm = normalize(mat3(modelMatrix) * objectNormal);");
@@ -55,7 +56,7 @@ export function stone(m: THREE.Material, rock: THREE.Texture | null, scale = 1.3
         vec3 grain = texture2D(uRock, vGPos.zy * uScale).rgb * bw.x + texture2D(uRock, vGPos.xz * uScale).rgb * bw.y + texture2D(uRock, vGPos.xy * uScale).rgb * bw.z;
         float lum = dot(grain, vec3(0.299, 0.587, 0.114));
         float g0 = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-        vec3 toned = mix(vec3(g0), diffuseColor.rgb, 0.12) * 0.8; // grey stone: an eighth of the kit's hue (at most a quarter) (owner: "all of the buildings are brown")
+        vec3 toned = mix(vec3(g0), diffuseColor.rgb, 0.03) * 0.8; // neutral grey stone: 3% of the kit's hue (art-director: walls read beige next to the paving) (owner: "all of the buildings are brown")
         diffuseColor.rgb = toned * (0.35 + lum * 1.45);
         diffuseColor.rgb *= uPigment; // the owner's slight, capped shift (pigmentMul)`);
   };

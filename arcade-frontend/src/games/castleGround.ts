@@ -84,3 +84,54 @@ export function pavingFill(g: CanvasRenderingContext2D, pxPerUnit: number): Canv
   }
   return pat;
 }
+
+/** The paving's tile repeat hidden (art-director, step 8 review): a low-frequency tone variation laid over it, one
+ *  repeat every TONE_UNITS game units (not a multiple of PAVING_UNITS, so the two never line up), soft-light blended:
+ *  patches of the paving a little lighter or darker, a few setts to several tiles across. */
+export const TONE_UNITS = 1010;
+export const TONE_PX = 64;
+/** How far the tone moves the paving's grey (soft-light around mid grey 128: ±TONE_AMP). */
+export const TONE_AMP = 70;
+
+/** Seamless value noise in 0..1 at (x, y) of an n x n tile: three octaves (4, 8, 16 cells across), smoothstepped. */
+export function toneAt(x: number, y: number, n = TONE_PX): number {
+  let v = 0, wsum = 0;
+  for (const [cells, w] of [[4, 0.55], [8, 0.3], [16, 0.15]] as const) {
+    const fx = x / n * cells, fy = y / n * cells, ix = Math.floor(fx), iy = Math.floor(fy);
+    const tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const at = (a: number, b: number) => hash(((a % cells) + cells) % cells + cells * 17, ((b % cells) + cells) % cells + cells * 31);
+    const top = at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx, bot = at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx;
+    v += (top * (1 - sy) + bot * sy) * w; wsum += w;
+  }
+  return v / wsum;
+}
+
+let tone: HTMLCanvasElement | null = null;
+/** The tone tile: grey around 128 (soft-light neutral). */
+export function toneTile(): HTMLCanvasElement {
+  if (tone) return tone;
+  const c = document.createElement("canvas"); c.width = c.height = TONE_PX;
+  const g = c.getContext("2d")!, img = g.createImageData(TONE_PX, TONE_PX);
+  for (let y = 0; y < TONE_PX; y++) for (let x = 0; x < TONE_PX; x++) {
+    const v = Math.round(128 + (toneAt(x, y) - 0.5) * 2 * TONE_AMP), i = (y * TONE_PX + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return tone = c;
+}
+
+const tones = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
+/** Lays the tone over the current path (the paving's shape): call right after filling the paving. One draw op. */
+export function pavingTone(g: CanvasRenderingContext2D) {
+  if (!tones.has(g)) {
+    const p = g.createPattern(toneTile(), "repeat");
+    p?.setTransform(new DOMMatrix().translate(-137, -291).scale(TONE_UNITS / TONE_PX));
+    tones.set(g, p);
+  }
+  const p = tones.get(g);
+  if (!p) return;
+  g.save();
+  g.shadowColor = "transparent"; g.globalCompositeOperation = "soft-light"; g.imageSmoothingEnabled = true;
+  g.fillStyle = p; g.fill();
+  g.restore();
+}
