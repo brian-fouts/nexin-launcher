@@ -68,7 +68,7 @@ function wearTex(): THREE.Texture {
 }
 const WEAR = wearTex();
 /** Chonk's dark worn iron (the meat hook, the pauldron): same wear as the steel, roughness ~0.5. */
-const iron = () => new THREE.MeshStandardMaterial({ color: "#3f3c39", roughness: 1.1, roughnessMap: WEAR, metalness: 0.65, bumpMap: WEAR, bumpScale: 0.8, envMapIntensity: 0.45 });
+const iron = () => new THREE.MeshStandardMaterial({ color: "#5a5652", roughness: 1.1, roughnessMap: WEAR, metalness: 0.6, bumpMap: WEAR, bumpScale: 0.8, envMapIntensity: 0.6 });
 const leather = () => new THREE.MeshStandardMaterial({ color: "#3b2516", roughness: 0.85, metalness: 0, bumpMap: WEAR, bumpScale: 0.4 });
 
 /** Chonk's meat hook in 3D: chonkArt's outline (shank, curve to a needle point) extruded, an eye for the chain and a

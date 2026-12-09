@@ -20,7 +20,7 @@ with sync_playwright() as p:
     for name, url in frames.items():
         im = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGBA")
         buf = io.BytesIO()
-        im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(buf, "PNG", optimize=True)
+        im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.FLOYDSTEINBERG).save(buf, "PNG", optimize=True)
         data = buf.getvalue()
         with open(os.path.join(out, f"stall-{name}.png"), "wb") as f:
             f.write(data)

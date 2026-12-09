@@ -123,7 +123,9 @@ export default function chonk(c: GameCtx): GameClient {
       g2.fillStyle = "rgba(255,123,84,.10)"; g2.fillRect(0, 0, 8, g.h);
       g2.fillStyle = "rgba(76,201,240,.10)"; g2.fillRect(g.w - 8, 0, 8, g.h);
       for (const [x, y, ww, hh] of g.rocks) drawRock(g2, x, y, ww, hh);
+      g2.save(); g2.beginPath(); g2.rect(0, -g.h, g.w, 3 * g.h); g2.clip(); // the stalls' shadows stop at the map's outer edges
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && near)); // the lantern burns while I can shop
+      g2.restore();
       blood.draw(g2, now);
       if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);

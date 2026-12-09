@@ -19,6 +19,8 @@ export const CREDITS: Section[] = [
       { what: 'Bling My Grunt shop icons (renders of the Warrok grunt; axe, armour and boots made in code; flame and glow effects)', by: 'Adobe Mixamo (Warrok); Nexin',
         url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html',
         usedIn: 'Bling My Grunt', note: 'Rendered by arcade-frontend/tools/shop-bake; only the baked icons ship.' },
+      { what: 'Chonk Sticks shop icons (renders of Warrok; meat hook, chain, haunch and pauldron made in code; dust effect)', by: 'Adobe Mixamo (Warrok); Nexin',
+        url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Chonk Sticks', note: 'Rendered by arcade-frontend/tools/shop-bake; only the baked icons ship.' },
       { what: 'European Dragon (our fire and ice dragons: recoloured, clips renamed, breath effects added)', by: 'ReginaCachoa (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/european-dragon-82f393a2e6c048ad80c171ce3b3a7b87', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Centauro (our centaur: walk, gallop, rear and fall made in code, game LOD)', by: 'AndresHM99 (Sketchfab)',
@@ -48,7 +50,7 @@ export const CREDITS: Section[] = [
     items: [
       { what: 'Realistic trees and bushes (ez-tree)', by: 'Daniel Greenheck', url: 'https://github.com/dgreenheck/ez-tree', ...MIT, usedIn: 'Tower Defense' },
       { what: 'Nature Kit (fallback trees)', by: 'Kenney', url: 'https://kenney.nl/assets/nature-kit', ...CC0, usedIn: 'Tower Defense' },
-      { what: 'Castle Kit', by: 'Kenney', url: 'https://kenney.nl/assets/castle-kit', ...CC0, usedIn: 'Tower Defense, Stronghold, Castle Squabble' },
+      { what: 'Castle Kit', by: 'Kenney', url: 'https://kenney.nl/assets/castle-kit', ...CC0, usedIn: 'Tower Defense, Stronghold, Castle Squabble, Chonk Sticks (shop stall base, baked by arcade-frontend/tools/stall-bake)' },
       { what: 'three.js (3D engine)', by: 'three.js authors', url: 'https://threejs.org', ...MIT, usedIn: 'Tower Defense, Menagerie, Terrain, Ice Shenanigans, Polar Pickup' },
     ],
   },
