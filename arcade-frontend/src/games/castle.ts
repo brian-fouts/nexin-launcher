@@ -1,7 +1,10 @@
 import { Hud } from "./hud";
 import { play } from "../audio";
 import { placeAt } from "./castlePlace";
-import { blendRows, color, fit, fmtTime, Snapshots, toWorld, type Fit } from "../util";
+import { blendRows, color, fmtTime, Snapshots, toWorld, type Fit } from "../util";
+import { cameraAt, CastleAlert, EDGE, edgeArrow, followTarget, onScreen, viewRect, viewScale, visible, type View } from "./castleCamera";
+import { follow, PAN_SPEED } from "./escapeCamera";
+import { worldBiggerThanScreen } from "./hudLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#e63946", "#3a86ff"];
@@ -84,8 +87,19 @@ export default function castle(c: GameCtx): GameClient {
   // every building, and the Rescue Strike, as a tile on the command bar along the bottom (owner: "the towers on castle
   // fight shouldn't be a scrollable list. it should be a pallette with every single option visible at all times")
   const HOT = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-"];
-  const hud = new Hud(c, { game: "castle-squabble" }); // the shared HUD (hud.ts): coins on top, the selection below
+  // the big map scrolls (brief "Big map"): Follow (default) keeps your castle centred; Manual pans by arrows, the
+  // screen edge or a drag; panning by hand switches to Manual; C (or the HUD button) toggles
+  const hud = new Hud(c, { game: "castle-squabble", camera: "follow" }); // the shared HUD (hud.ts): coins on top, the selection below
   const cmd = c.role === "player" ? hud.bar : null;
+  const cam = { x: 0, y: 0, set: false };
+  let view: View | null = null;
+  const keys = new Set<string>();
+  let drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
+  const alert = new CastleAlert();
+  let arrowAt: { x: number; y: number } | null = null;
+  const manual = () => hud.setCamera("manual");
+  /** Is my castle on screen right now? */
+  const homeVisible = (g: any) => !!(g?.me && f && view && onScreen(f, view, g.cx[g.me.tm], g.cyy, g.cr));
   let built = false;
 
   function buildPanel() {
@@ -120,20 +134,36 @@ export default function castle(c: GameCtx): GameClient {
   }
 
   const kd = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+    if (e.key.startsWith("Arrow")) { keys.add(e.key); manual(); e.preventDefault(); return; }
+    if (c.role !== "player") return;
     const n = HOT.indexOf(e.key);
     if (n >= 0 && n < ORDER.length) { sel = sel === ORDER[n] ? null : ORDER[n]; striking = false; refresh(); }
     if (e.key.toLowerCase() === "r") { striking = !striking; sel = null; refresh(); }
     if (e.key === "Escape") { sel = null; striking = false; refresh(); }
   };
+  const ku = (e: KeyboardEvent) => { keys.delete(e.key); };
   const mm = (e: PointerEvent) => {
     const r = c.canvas.getBoundingClientRect();
     mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.shift = e.shiftKey;
+    if (drag && f) { // drag pans (left button with nothing picked, or the middle button)
+      const dx = mouse.x - drag.x, dy = mouse.y - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; manual(); }
+      if (drag.moved) { cam.x = drag.cx - dx / f.s; cam.y = drag.cy - dy / f.s; }
+    }
   };
+  const mu = () => { drag = null; };
+  const ml = () => { mouse.x = mouse.y = -1; };
   const spotAt = (g: any, wx: number, wy: number) => placeAt(
     { x0: g.zx[g.me.tm], y0: g.zy, w: g.cols * g.cell, h: g.rows * g.cell, cell: g.cell },
     g.b.filter((b: any) => b[2] === g.me.tm).map((b: any) => [b[4], b[5]] as [number, number]), wx, wy);
   const md = (e: PointerEvent) => {
     mm(e);
+    if (arrowAt && Math.hypot(mouse.x - arrowAt.x, mouse.y - arrowAt.y) < 40) { hud.setCamera("follow"); return; } // jump home
+    if (e.button === 1 || (e.button === 0 && !sel && !striking && !e.shiftKey)) {
+      drag = { x: mouse.x, y: mouse.y, cx: cam.x, cy: cam.y, moved: false };
+      if (e.button === 1) { e.preventDefault(); return; }
+    }
     const g = snaps.latest();
     if (!g?.me || !f) return;
     if (e.button === 2) { sel = null; striking = false; refresh(); return; }
@@ -151,10 +181,11 @@ export default function castle(c: GameCtx): GameClient {
     if (sel && spot.ok) c.send({ act: "build", kind: sel, x: spot.x, y: spot.y });
   };
   const cm = (e: Event) => e.preventDefault();
-  if (c.role === "player") {
-    window.addEventListener("keydown", kd);
-    c.canvas.addEventListener("pointerdown", md);
-  }
+  window.addEventListener("keydown", kd);
+  window.addEventListener("keyup", ku);
+  c.canvas.addEventListener("pointerdown", md);
+  window.addEventListener("pointerup", mu);
+  c.canvas.addEventListener("pointerleave", ml);
   c.canvas.addEventListener("pointermove", mm);
   c.canvas.addEventListener("contextmenu", cm);
 
@@ -177,7 +208,10 @@ export default function castle(c: GameCtx): GameClient {
         else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
         else if (e.k === "strike") { play("boom1|boom2", { vol: 0.9 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 1.2, t0: now, life: 700, color: "#ff922b" }); }
         else if (e.k === "rubble") { play("boom3", { vol: 0.5 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#adb5bd" }); }
-        else if (e.k === "castle_hit") play("lowboom1|lowboom2", { vol: 0.12, gap: 0.6 });
+        else if (e.k === "castle_hit") {
+          play("lowboom1|lowboom2", { vol: 0.12, gap: 0.6 });
+          if (g.me && e.team === g.me.tm) alert.hit(now / 1000, homeVisible(g));
+        }
         else if (e.k === "castle_fall") play("boom3", { vol: 1 });
       }
     },
@@ -190,11 +224,31 @@ export default function castle(c: GameCtx): GameClient {
       if (!pair) return;
       const [a, b, t] = pair;
       const g = b;
-      const side = g.me ? 260 : 0;
-      f = fit(w - side, h - 70, g.w, g.h);
-      f.oy += 60;
-      if (g.me?.tm === 0) f.ox += side;
+      // the camera: exactly vw world units across the view (an old server without vw: the whole map)
+      const v = view = viewRect(w, h, g.me ? g.me.tm : null);
+      const s = viewScale(v, g.vw ?? g.w);
+      const camDt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+      hud.cameraAvailable(worldBiggerThanScreen(g.w, g.h, s, v.w, v.h));
+      const [hx, hy] = followTarget(g);
+      if (!cam.set) { cam.x = hx; cam.y = hy; cam.set = true; }
+      if (hud.cameraMode === "follow") { cam.x = follow(cam.x, hx, camDt); cam.y = follow(cam.y, hy, camDt); }
+      else {
+        let mx = 0, my = 0;
+        if (keys.has("ArrowLeft")) mx -= 1;
+        if (keys.has("ArrowRight")) mx += 1;
+        if (keys.has("ArrowUp")) my -= 1;
+        if (keys.has("ArrowDown")) my += 1;
+        if (!drag && mouse.x >= v.left && mouse.x <= v.left + v.w && mouse.y >= v.top && mouse.y <= v.top + v.h) { // edge pan (Manual only)
+          if (mouse.x < v.left + EDGE) mx -= 1; else if (mouse.x > v.left + v.w - EDGE) mx += 1;
+          if (mouse.y < v.top + EDGE) my -= 1; else if (mouse.y > v.top + v.h - EDGE) my += 1;
+        }
+        cam.x += mx * PAN_SPEED * camDt; cam.y += my * PAN_SPEED * camDt;
+      }
+      const at = cameraAt(cam.x, cam.y, v, s, g.w, g.h);
+      cam.x = at.cx; cam.y = at.cy;
+      f = at.f;
       g2.save();
+      g2.beginPath(); g2.rect(v.left, v.top, v.w, v.h); g2.clip();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
       // grass all round, a cobblestone battlefield between the castles (as in the owner's reference shots)
       g2.fillStyle = g2.createPattern(grassTile(), "repeat") ?? "#4f772d"; g2.fillRect(0, 0, g.w, g.h);
@@ -270,9 +324,12 @@ export default function castle(c: GameCtx): GameClient {
       if (monsters?.ready) { // (also with none alive: the fallen still lie there)
         const P = MONSTER_PAD;
         monsters.breaths = breaths3d(now);
+        // only the part of the field on screen is rendered (the full 4000-wide map would be a huge offscreen canvas)
+        const vis = visible(f, v), rx = Math.floor(vis.x0), ry = Math.floor(vis.y0);
+        const rw = Math.ceil(v.w / f.s) + 1, rh = Math.ceil(v.h / f.s) + 1; // steady size: no canvas resize while panning
         const img = monsters.render(shown.map(([id, kind, tm, x, y, , fight]) => ({ id, kind, tm, x, y, fight: !!fight })),
-          [g.w, g.h], (g.w + 2 * P) * f.s, (g.h + 2 * P) * f.s, dt);
-        if (img) g2.drawImage(img, -P, -P, g.w + 2 * P, g.h + 2 * P);
+          [rw, rh], (rw + 2 * P) * f.s, (rh + 2 * P) * f.s, dt, [rx, ry]);
+        if (img) g2.drawImage(img, rx - P, ry - P, rw + 2 * P, rh + 2 * P);
         for (const [, , , x, y, hp] of shown) if (hp < 1) bar(g2, x, y - 80, 30, 5, hp, "#51cf66");
       }
       for (const [x, y, left] of g.strikes) {
@@ -290,12 +347,24 @@ export default function castle(c: GameCtx): GameClient {
       drawBreaths(g2, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
+      // your castle is under attack while you look elsewhere: a banner and an arrow at the edge (click it or C: home)
+      alert.update(now / 1000, homeVisible(g));
+      arrowAt = null;
+      if (alert.active && g.me) {
+        const ar = edgeArrow(f, v, g.cx[g.me.tm], g.cyy);
+        arrowAt = { x: ar.x, y: ar.y };
+        g2.save(); g2.translate(ar.x, ar.y); g2.rotate(ar.angle);
+        g2.fillStyle = "#ff6b6b"; g2.strokeStyle = "#111"; g2.lineWidth = 2;
+        g2.beginPath(); g2.moveTo(26, 0); g2.lineTo(-14, -18); g2.lineTo(-6, 0); g2.lineTo(-14, 18); g2.closePath(); g2.fill(); g2.stroke();
+        g2.restore();
+        label(g2, "Your castle is under attack! (click the arrow or C)", v.left + v.w / 2, v.top + 26, 18, "#ff6b6b");
+      }
       // HUD
       label(g2, `${TEAM_NAME[0]} castle ${g.castle[0]}`, w / 2 - 30, 26, 16, TEAM[0], "right");
       label(g2, fmtTime(g.tl - g.t), w / 2, 26, 14, "#ccc");
       label(g2, `${g.castle[1]} ${TEAM_NAME[1]} castle`, w / 2 + 30, 26, 16, TEAM[1], "left");
       if (g.me) {
-        if (!sel && !striking) label(g2, "Pick a building below (1-9, 0, -), then click your build grid", w / 2, h - 12, 13, "#adb5bd");
+        if (!sel && !striking) label(g2, `Pick a building below (1-9, 0, -), then click your build grid · ${hud.cameraMode === "follow" ? "camera on your castle (C: manual)" : "arrows, screen edge or drag pan · C: home"}`, w / 2, h - 12, 13, "#adb5bd");
       }
       g.board.forEach((r: any, i: number) => {
         const x = r.tm === 0 ? (g.me?.tm === 0 ? 270 : 14) : (g.me?.tm === 1 ? w - 270 : w - 14);
@@ -307,6 +376,9 @@ export default function castle(c: GameCtx): GameClient {
       sprites?.dispose();
       monsters?.dispose();
       window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("pointerup", mu);
+      c.canvas.removeEventListener("pointerleave", ml);
       c.canvas.removeEventListener("pointerdown", md);
       c.canvas.removeEventListener("pointermove", mm);
       c.canvas.removeEventListener("contextmenu", cm);

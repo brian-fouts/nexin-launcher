@@ -161,3 +161,11 @@ jump home in Follow. No warning before the first hit (the owner wants the surpri
 9. vitest: visible width == `vw` at 1280x720 and 1920x1080; view clamped to the map; Follow centres own castle
    (clamped); at 1280x720 no view position shows both castles' pads; off-screen castle-hit arrow appears and clears.
 10. Live (after deploy, first 10+ real or bot-filled matches): median length 12-20 min, <= 20% end on time.
+
+**Built (2026-12-09, game-dev).** castle.py has the constants above; unit lookups (aggro, separation, towers, shrines,
+splash, castle guns, strikes, bot gate check) go through a per-tick spatial grid (`GRID = 40`) and each castle's
+threat list is built once a tick: 400 units in one clash + 120 buildings tick in ~6.7 ms on the Mac (pytest
+`test_castle_bigmap.py`). `MATCHLOG {"game":"castle-squabble",...}` lines carry duration, win (castle/time), castle HP
+and per-player spent/built for item 10. Client: `castleCamera.ts` (pure, vitest); edge pan works in Manual only (in
+Follow a pointer resting at the edge, e.g. on its way to the command bar, must not drop you out of Follow); a left
+drag with nothing picked (or a middle drag) pans; the 3D monster layer renders only the visible part of the field.

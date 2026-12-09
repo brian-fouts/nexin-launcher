@@ -63,7 +63,7 @@ to choose my camera mode (follow or manual)".
   still walks down. Bling's camera pans with the arrow keys only now (S is Stop).
 - **Camera Follow/Manual**: a HUD toggle + **C** where the world is bigger than the screen (mazes: shown only then,
   Manual = arrow keys; Bling: Follow eases after the selected grunts, else all yours; panning by hand switches to
-  Manual). Castle Squabble gets it with its big map (plan step 6).
+  Manual). Castle Squabble (big map, step 6): Follow = your castle centred; Manual = arrows, screen edge, drag.
 - One-time tip the first time you can afford something in a shop (Bling, Castle; remembered per game in localStorage).
 - **Look:** all HUD styling is in `src/games/hud.css` (CSS variables first); the stone/iron art pass restyles only that file.
 

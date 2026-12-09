@@ -51,8 +51,10 @@ export class CastleUnits {
     this.prev.delete(id);
   }
 
-  /** Renders the units at the field's size on screen (w x h pixels for the field plus PAD all round). */
-  render(list: UnitDraw[], field: [number, number], w: number, h: number, dt: number): HTMLCanvasElement | null {
+  /** Renders the units at the field's size on screen (w x h pixels for the field plus PAD all round). `field` is the
+   *  size of the part of the map drawn and `origin` its top-left corner (the scrolling camera draws only what's on
+   *  screen). */
+  render(list: UnitDraw[], field: [number, number], w: number, h: number, dt: number, origin: [number, number] = [0, 0]): HTMLCanvasElement | null {
     if (!this.ready || w < 2 || h < 2) return null;
     const [W, H] = field;
     const byKind = new Map<string, Parameters<Horde["update"]>[0]>();
@@ -70,7 +72,7 @@ export class CastleUnits {
     }
     for (const id of this.prev.keys()) if (!alive.has(id)) this.prev.delete(id);
     for (const [k, horde] of this.hordes) horde.update(byKind.get(k)!, dt);
-    tiltCamera(this.camera, W / 2, H / 2, W / 2 + PAD, H / 2 + PAD, undefined, CAMERA_DIST);
+    tiltCamera(this.camera, origin[0] + W / 2, origin[1] + H / 2, W / 2 + PAD, H / 2 + PAD, undefined, CAMERA_DIST);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const c = this.renderer.domElement;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
