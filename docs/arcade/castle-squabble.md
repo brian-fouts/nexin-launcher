@@ -192,3 +192,7 @@ scoreboard on the upper left or upper right of the screen. it should map player 
 to add a score. this should be collapsable by clicking on an expand/contract button (lightweight. just a triangle that
 points up or down)": shared HUD `hud.scoreboard(rows)` (hud.ts, hudLogic.ts scoreboardHtml), top right under the
 resource bar, colour swatch + name (you in bold), optional score column, ▲/▼ collapses it (remembered per browser).
+
+Owner, 2026-12-09: "the tower descriptions need to say: melee or ranged, ground or flying, whether it can attack land,
+air, or both". Each building's text (castleInfo.ts combatLine) now reads e.g. "Orc Grunts: melee, ground, hits land
+only. Heavy armor. Strong vs medium armor (minotaurs, trolls)."; the cost moved into the title ("Orc War Camp · 100 gold").

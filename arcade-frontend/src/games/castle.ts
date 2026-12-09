@@ -107,7 +107,7 @@ export default function castle(c: GameCtx): GameClient {
     cmd.setTiles([...ORDER.map((k, i) => {
       const b = stat.buildings[k];
       const u = b.unit ? stat.units[b.unit] : null;
-      return { key: k, hot: HOT[i], label: b.label, icon: ICON[k], desc: `${buildingText(k, b, u)} ${b.cost} gold.`, onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
+      return { key: k, hot: HOT[i], label: b.label, icon: ICON[k], desc: buildingText(k, b, u), onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
     }), { key: "strike", hot: "R", label: "Rescue Strike", icon: "☄", desc: "once per game · near your castle", onClick: () => { striking = !striking; sel = null; refresh(); } }]);
   }
 

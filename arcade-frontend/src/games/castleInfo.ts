@@ -8,28 +8,38 @@ export interface UnitSpec { name?: string; atk: string; armor: string; range: nu
 /** What each attack type is good against (the counter table). */
 export const STRONG: Record<string, string> = {
   normal: "medium armor (minotaurs, trolls)", pierce: "light armor (centaurs, goblins)",
-  magic: "heavy armor (orc grunts)", siege: "buildings and castles",
+  magic: "heavy armor (orc grunts)", siege: "buildings",
 };
 
 const plural = (n: string) => (n.endsWith("s") ? n : `${n}s`);
 
-/** One or two short sentences: what the building makes or does, and what that is good at. */
+/** Melee or ranged, ground or flying, and what it can attack (owner 2026-12-09: "the tower descriptions need to say:
+ *  melee or ranged, ground or flying, whether it can attack land, air, or both"). Melee ground units can't reach fliers
+ *  (castle.py can_hit, MELEE 60); ranged units and fliers hit both. */
+export function combatLine(u: UnitSpec): string {
+  const ranged = !!u.fly || u.range > 60;
+  const hits = ranged ? (u.vs_air && u.vs_air > 1 ? "hits land & air, best vs air" : u.fly ? "hits land & air, best vs land" : "hits land & air") : "hits land only";
+  return `${ranged ? "ranged" : "melee"}${u.splash ? " splash" : ""}, ${u.fly ? "flying" : "ground"}, ${hits}`;
+}
+
+/** What the building makes or does: the unit's combat line, armor, splash and what it is strong against. */
 export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null): string {
   if (u) {
     const who = plural(u.name ?? b.unit ?? k);
-    if (u.fly) return u.vs_air && u.vs_air > 1 ? `Trains ${who}: fliers that hunt other fliers.` : `Trains ${who}: fliers that burn ground armies.`;
-    const how = `${u.range > 60 ? "ranged" : "melee"}${u.splash ? " splash" : ""}`;
-    return `Trains ${who}: ${how}, ${u.armor} armor. Strong vs ${STRONG[u.atk] ?? u.atk}.`;
+    const strong = u.fly ? "" : ` Strong vs ${STRONG[u.atk] ?? u.atk}.`;
+    return `${who}: ${combatLine(u)}. ${cap(u.armor)} armor.${strong}`;
   }
-  if (k === "tower") return "Shoots arrows at enemies nearby, fliers too.";
-  if (k === "shrine") return "Heals your units nearby.";
-  if (k === "bank") return `+${b.income} gold every income. Doesn't fight.`;
+  if (k === "tower") return "Ranged, ground, hits land & air. Shoots arrows at enemies nearby.";
+  if (k === "shrine") return "Heals your units nearby, land & air. Doesn't attack.";
+  if (k === "bank") return `+${b.income} gold every income. Doesn't attack.`;
   return b.label;
 }
 
-/** The panel (260 px wide, 104 px bar): title + at most 3 lines of text, cost included (no rows: they would overflow). */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The panel (260 px wide, 104 px bar): title with the cost, then at most 3 lines of text (no rows: they'd overflow). */
 export function buildingInfo(k: string, b: BuildingSpec, u: UnitSpec | null): Selection {
-  return { title: b.label, text: `${buildingText(k, b, u)} ${b.cost} gold.` };
+  return { title: `${b.label} · ${b.cost} gold`, text: buildingText(k, b, u) };
 }
 
 /** Lines `text` takes at `charW` px a character in a `width` px box (word wrap, a generous width per character). */

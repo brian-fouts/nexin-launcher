@@ -40,17 +40,30 @@ describe("castle building info (owner: tell me what it is, not 'click to build' 
   it("names the counter for ground spawners", () => {
     expect(buildingText("barracks", B.barracks, U.footman)).toMatch(/Strong vs medium armor/);
     expect(buildingText("mage", B.mage, U.wizard)).toMatch(/Strong vs heavy armor/);
-    expect(buildingText("aerie", B.aerie, U.wyrm)).toMatch(/hunt other fliers/);
+  });
+
+  it("says melee or ranged, ground or flying, and land / air / both (owner 2026-12-09)", () => {
+    expect(buildingText("barracks", B.barracks, U.footman)).toMatch(/melee, ground, hits land only/);
+    expect(buildingText("range", B.range, U.archer)).toMatch(/melee, ground, hits land only/);
+    expect(buildingText("mage", B.mage, U.wizard)).toMatch(/ranged splash, ground, hits land & air/);
+    expect(buildingText("workshop", B.workshop, U.catapult)).toMatch(/ranged splash, ground, hits land & air/);
+    expect(buildingText("roost", B.roost, U.drake)).toMatch(/ranged splash, flying, hits land & air, best vs land/);
+    expect(buildingText("aerie", B.aerie, U.wyrm)).toMatch(/ranged, flying, hits land & air, best vs air/);
+    expect(buildingText("tower", B.tower, null)).toMatch(/Ranged, ground, hits land & air/);
+    for (const { k, b, u } of all) {
+      const t = buildingText(k, b, u);
+      if (u || k === "tower") expect(t, k).toMatch(/(melee|ranged)( splash)?, (ground|flying), hits land (only|& air)/i);
+    }
   });
 
   it("fits the 260 px selection panel: title + at most 3 lines (bar 104 px: 12 pad + 20 title + 3 x 16 = 80 <= 84)", () => {
     for (const { k, b, u } of all) expect(textLines(buildingInfo(k, b, u).text!), k).toBeLessThanOrEqual(3);
   });
 
-  it("renders as title and text, the cost in the text", () => {
+  it("renders as title (with the cost) and text", () => {
     const html = selectionHtml(buildingInfo("barracks", B.barracks, U.footman));
-    expect(html).toContain('class="hud-sel-title">Orc War Camp');
-    expect(html).toContain('class="hud-sel-text">Trains Orc Grunts');
+    expect(html).toContain('class="hud-sel-title">Orc War Camp · 100 gold');
+    expect(html).toContain('class="hud-sel-text">Orc Grunts: melee, ground');
     expect(html).toContain("100 gold");
     expect(html).not.toContain("hud-sel-hint");
   });
