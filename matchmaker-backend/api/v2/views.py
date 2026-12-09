@@ -203,7 +203,10 @@ def rematch(request, session_id):
                                          settings=schema_settings,
                                          watchers_allowed=bool(d.get("watchers_allowed", True)), now=now)
         offer.watcher_identities = _watcher_identities(d.get("watchers"), server.watchers_max)
-        if server.players_max == 1:  # single-player: Play again, immediately
+        # nobody else to accept: Play again, immediately. Single-player games, and a multiplayer game one human played
+        # (Castle Squabble vs bots; owner 2026-12-10: "the rematch button doesn't seem to work" - it waited for a
+        # second human forever)
+        if server.players_max == 1 or len(offer.eligible) <= 1:
             session, urls, watcher_urls = _rematch_create(offer, server, names, now)
             return Response({"session_id": session.session_id, "tickets": urls, "watcher_urls": watcher_urls},
                             status=status.HTTP_201_CREATED)

@@ -208,3 +208,18 @@ async def test_new_host_gets_the_grace_too(monkeypatch):
     clock.t += 3
     await r.command(b, {"type": "start"})
     assert r.phase == "playing"
+
+
+@pytest.mark.asyncio
+async def test_solo_vs_bots_rematch_redirects_straight_away():
+    """Owner 2026-12-10: "the rematch button doesn't seem to work" (Castle Squabble alone vs bots). The matchmaker
+    now answers a one-human rematch with the new session's tickets; the Room sends the player there at once."""
+    r = make("castle-squabble", {"seats": 4})
+    r.server.propose_rematch = lambda *a: {"session_id": "s2", "tickets": {"a": "https://x/new"}, "watcher_urls": []}
+    a = Sock()
+    await r.connect(a, seat("a"))
+    await r.command(a, {"type": "start"})
+    r.game.result = "East team won"
+    r.tick(1 / 20)
+    await r.command(a, {"type": "rematch"})
+    assert {"type": "redirect", "url": "https://x/new"} in a.sent

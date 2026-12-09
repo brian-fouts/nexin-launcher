@@ -66,6 +66,12 @@ they have decided the correct people are in the correct seats"
   N bots" (plus "Wait for players"); only a real mouse/touch click counts (Enter/Space on a focused button doesn't,
   and Start is not in the Tab order). The launcher's create button now says "Create" (it opens the lobby).
 
+## Rematch alone vs bots (owner, 2026-12-10)
+
+"the rematch button doesn't seem to work": the matchmaker treated Castle Squabble (1-10 players) as multiplayer and
+made a rematch offer that waited for a second human to accept; with one human and bots nobody else could. A finished
+session with one player now gets Play again straight away (new session, you land in its lobby).
+
 ## Big map (owner, 2026-12-08)
 
 "The map should be about 4 times as big, so that the screen can only really show 1 castle or the middle of the map

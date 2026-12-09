@@ -487,6 +487,21 @@ def test_play_again_single_player_is_immediate(game_api):
 
 
 @pytest.mark.django_db
+def test_rematch_of_a_one_human_multiplayer_game_is_immediate(game_api):
+    """Owner 2026-12-10, Castle Squabble (1-10 players) played alone vs bots: "the rematch button doesn't seem to
+    work". The offer waited for a second human who didn't exist; now it's Play again straight away."""
+    app = make_app("Castle Squabble")
+    c = app_client(app)
+    register(c, players={"min": 1, "max": 10})
+    a = browser("A")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    ia = a.me["identity_id"]
+    c.post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "East won", "roster": [ia]}, format="json")
+    r = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}}, format="json")
+    assert r.status_code == 201 and set(r.json()["tickets"]) == {ia} and "offer_id" not in r.json()
+
+
+@pytest.mark.django_db
 def test_rematch_more_than_two_players_reserves_seats(game_api, clock):
     app = make_app("Party")
     c = app_client(app)
