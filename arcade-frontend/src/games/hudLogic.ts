@@ -82,3 +82,17 @@ export class AffordTip {
     return `You can afford ${ok[0].label} (${ok[0].cost} coins): ${ok[0].how}`;
   }
 }
+
+// ------------------------------------------------------------------------------------------------ scoreboard
+/** A scoreboard row (owner 2026-12-09: "a compact scoreboard on the upper left or upper right ... map player name to
+ *  color. eventually we might want to add a score"): `score` shows only when given. */
+export interface ScoreRow { name: string; color: string; score?: string | number; me?: boolean }
+
+/** The scoreboard's HTML: a header with the collapse triangle (▲ open, ▼ closed), then one row per player. */
+export function scoreboardHtml(rows: ScoreRow[], open: boolean): string {
+  const head = `<button class="hud-sb-toggle" title="${open ? "Hide" : "Show"} players">${open ? "\u25B2" : "\u25BC"}</button>`;
+  if (!open) return head;
+  const body = rows.map((r) => `<div class="hud-sb-row${r.me ? " me" : ""}"><i style="background:${esc(r.color)}"></i>` +
+    `<span>${esc(r.name)}</span>${r.score !== undefined ? `<b>${esc(String(r.score))}</b>` : ""}</div>`).join("");
+  return head + body;
+}

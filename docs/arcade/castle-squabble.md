@@ -183,3 +183,12 @@ drag with nothing picked (or a middle drag) pans; the 3D monster layer renders o
 i need you to tell me what it is." The bottom-left panel shows the building's name and what it is (what it trains,
 melee/ranged, armor, what it's strong against; or what a tower/shrine/bank does) with its cost, at most 3 lines so it
 never overflows (castleInfo.ts, test castleInfo.test.ts). Hovering a tile shows the same text in that panel.
+
+## Scoreboard, no side column (owner, 2026-12-09)
+
+"you moved the menu from the left to the bottom, but now theres a big blank space on the left side": the 260 px column
+the old menu left on your side is gone (castleCamera.ts SIDE = 0); the map fills the width. "there should be a compact
+scoreboard on the upper left or upper right of the screen. it should map player name to color. eventually we might want
+to add a score. this should be collapsable by clicking on an expand/contract button (lightweight. just a triangle that
+points up or down)": shared HUD `hud.scoreboard(rows)` (hud.ts, hudLogic.ts scoreboardHtml), top right under the
+resource bar, colour swatch + name (you in bold), optional score column, ▲/▼ collapses it (remembered per browser).

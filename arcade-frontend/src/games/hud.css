@@ -160,3 +160,15 @@
 .shop-tip-lines .cost { color: var(--hud-gold); font-weight: 700; }
 .shop-tip-lines .cost.poor { color: var(--hud-danger); }
 .shop-tip-lines .max { color: var(--hud-brass-hi); font-weight: 700; }
+
+/* compact scoreboard: top right under the resource bar; the triangle collapses it */
+.hud-sb { position: absolute; right: 8px; top: calc(var(--hud-top-h) + 6px); z-index: 3; min-width: 120px; max-width: 220px; padding: 2px 8px 6px;
+  background: rgba(20, 21, 23, .78); border: 1px solid var(--hud-brass-lo); border-radius: 2px; color: var(--hud-text); text-shadow: var(--hud-text-shadow); font-size: 12px; }
+.hud-sb.closed { min-width: 0; padding: 0 2px; }
+.hud-sb-toggle { display: block; margin-left: auto; padding: 0 2px; background: none; border: 0; color: var(--hud-dim); font-size: 10px; line-height: 16px; cursor: pointer; }
+.hud-sb-toggle:hover { color: var(--hud-text); }
+.hud-sb-row { display: flex; align-items: center; gap: 6px; line-height: 17px; white-space: nowrap; }
+.hud-sb-row i { flex: none; width: 10px; height: 10px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+.hud-sb-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hud-sb-row.me span { font-weight: 700; }
+.hud-sb-row b { font-variant-numeric: tabular-nums; }

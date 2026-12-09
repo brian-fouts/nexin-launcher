@@ -359,10 +359,8 @@ export default function castle(c: GameCtx): GameClient {
       if (g.me) {
         if (!sel && !striking) label(g2, `Pick a building below (1-9, 0, -), then click your build grid · ${hud.cameraMode === "follow" ? "camera on your castle (C: manual)" : "arrows, screen edge or drag pan · C: home"}`, w / 2, h - 12, 13, "#adb5bd");
       }
-      g.board.forEach((r: any, i: number) => {
-        const x = r.tm === 0 ? (g.me?.tm === 0 ? 270 : 14) : (g.me?.tm === 1 ? w - 270 : w - 14);
-        label(g2, `${r.n} · +${r.inc} · ${r.k} kills${r.rs ? " · ☄" : ""}`, x, h - 16 - i * 17, 12, TEAM[r.tm], r.tm === 0 ? "left" : "right");
-      });
+      hud.scoreboard([...g.board].sort((a: any, b: any) => a.tm - b.tm)
+        .map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id })));
     },
     destroy() {
       destroyed = true;

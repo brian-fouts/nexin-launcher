@@ -6,8 +6,8 @@
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import {
-  AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, selectionHtml, STOP_KEY,
-  type Buyable, type CameraMode, type Resource, type Selection,
+  AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, STOP_KEY,
+  type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
 import type { GameCtx } from "./types";
 
@@ -27,6 +27,10 @@ export class Hud {
   private res = document.createElement("div");
   private camBtn: HTMLButtonElement | null = null;
   private tipEl = document.createElement("div");
+  private sb: HTMLDivElement | null = null;
+  private sbRows: ScoreRow[] = [];
+  private sbKey = "";
+  private sbOpen = true;
   private tip: AffordTip;
   private resKey = "";
   private selKey = "";
@@ -109,6 +113,34 @@ export class Hud {
     }));
   }
 
+  /** The compact scoreboard (top right, under the resource bar): player name -> colour, a score when given. The ▲/▼
+   *  triangle collapses it (remembered per browser). */
+  scoreboard(rows: ScoreRow[]) {
+    if (!this.sb) {
+      this.sb = document.createElement("div");
+      this.sb.className = "hud-sb";
+      try { this.sbOpen = window.localStorage.getItem("hud-scoreboard") !== "closed"; } catch { /* no storage */ }
+      this.sb.onclick = (e) => {
+        if (!(e.target as HTMLElement).closest(".hud-sb-toggle")) return;
+        this.sbOpen = !this.sbOpen;
+        try { window.localStorage.setItem("hud-scoreboard", this.sbOpen ? "open" : "closed"); } catch { /* no storage */ }
+        this.paintScoreboard();
+      };
+      this.c.hud.append(this.sb);
+    }
+    this.sbRows = rows;
+    this.paintScoreboard();
+  }
+
+  private paintScoreboard() {
+    if (!this.sb) return;
+    const html = scoreboardHtml(this.sbRows, this.sbOpen);
+    if (html === this.sbKey) return;
+    this.sbKey = html;
+    this.sb.innerHTML = html;
+    this.sb.classList.toggle("closed", !this.sbOpen);
+  }
+
   /** The bottom panel's selection details (or yours, where you are the one unit). */
   select(s: Selection | null) {
     const html = selectionHtml(s);
@@ -170,7 +202,7 @@ export class Hud {
   destroy() {
     window.removeEventListener("keydown", this.kd);
     clearTimeout(this.tipTimer);
-    this.top.remove(); this.tipEl.remove();
+    this.top.remove(); this.tipEl.remove(); this.sb?.remove();
     this.c.hud.style.removeProperty("--hud-panel-h"); this.c.hud.style.removeProperty("--hud-tip-lift");
     this.bar.destroy();
     this.c.canvas.style.top = "";

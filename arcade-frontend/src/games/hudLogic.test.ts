@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import css from "./hud.css?raw";
 import {
   AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, MAX_RESOURCES, nextCameraMode, resourceSlots, selectionHtml, STOP_KEY,
-  worldBiggerThanScreen, type Storage,
+  worldBiggerThanScreen, type Storage, scoreboardHtml,
 } from "./hudLogic";
 
 const memStore = (): Storage & { data: Record<string, string> } => {
@@ -81,5 +81,28 @@ describe("the afford tip never covers the tiles it points to", () => {
     const rule = css.match(/\.hud-tip \{[^}]*\}/)![0];
     expect(rule).toMatch(/bottom: calc\(var\(--hud-panel-h[^)]*\) \+ var\(--hud-tip-lift[^)]*\) \+ \d+px\)/);
     expect(rule).not.toMatch(/bottom: \d+px/);
+  });
+});
+
+describe("scoreboard (owner 2026-12-09: compact, name -> colour, collapsible by a triangle)", () => {
+  const rows = [{ name: "Ann", color: "#d62828", me: true }, { name: "Bot <2>", color: "#2f6fdf" }];
+  it("maps each player's name to a colour swatch, you in bold", () => {
+    const h = scoreboardHtml(rows, true);
+    expect(h).toContain('<i style="background:#d62828"></i><span>Ann</span>');
+    expect(h).toContain('class="hud-sb-row me"');
+    expect(h).toContain("Bot &lt;2&gt;");
+    expect(h).not.toContain("<b>"); // no score yet
+  });
+  it("shows a score only when one is given", () => {
+    expect(scoreboardHtml([{ name: "Ann", color: "#000", score: 7 }], true)).toContain("<b>7</b>");
+  });
+  it("collapses to just the triangle: ▲ open, ▼ closed", () => {
+    expect(scoreboardHtml(rows, true)).toContain("▲");
+    const closed = scoreboardHtml(rows, false);
+    expect(closed).toContain("▼");
+    expect(closed).not.toContain("Ann");
+  });
+  it("is styled as a small top-right overlay", () => {
+    expect(css).toMatch(/\.hud-sb \{[^}]*right: 8px/);
   });
 });

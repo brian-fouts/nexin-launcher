@@ -21,11 +21,12 @@ describe("castle camera (big map)", () => {
       for (const tm of [0, 1, null]) {
         const { box, s, v } = camera(cw, ch, tm, 2000, 800);
         expect(box.x1 - box.x0).toBeCloseTo(VW, 6);
-        expect(v.w).toBe(cw - (tm == null ? 0 : SIDE));
+        expect(v.w).toBe(cw); // no side column (SIDE = 0): the map fills the width
+        expect(SIDE).toBe(0);
         expect(s).toBeCloseTo(v.w / VW, 9);
       }
     }
-    expect(camera(1280, 720, 0, 0, 0).s).toBeCloseTo(0.567, 3); // the brief's number
+    expect(camera(1280, 720, 0, 0, 0).s).toBeCloseTo(1280 / 1800, 6); // full width now (was 0.567 with the 260 px column)
   });
 
   it("keeps the view inside the map", () => {

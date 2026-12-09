@@ -4,8 +4,9 @@
 import type { Fit } from "../util";
 import { clampCenter } from "./escapeCamera";
 
-/** The side panel (board column) a player's view leaves free, px; the strip above (castle HP) and below (hint). */
-export const SIDE = 260;
+/** The side column a player's view leaves free, px: none (owner 2026-12-09: the old menu column left "a big blank space
+ *  on the left side"; the scoreboard is a small HUD overlay now). The strip above (castle HP) and below (hint). */
+export const SIDE = 0;
 export const TOP = 60;
 export const BOTTOM = 10;
 /** Edge pan: the pointer this close to the view's edge pans in Manual (px). */
@@ -17,7 +18,7 @@ export const ALERT_QUIET = 10;
 /** The play view on the canvas, px. */
 export interface View { left: number; top: number; w: number; h: number }
 
-/** The view for a `cw` x `ch` canvas: a player's view leaves SIDE px for the board on their own side. */
+/** The view for a `cw` x `ch` canvas: the full width (SIDE = 0). */
 export function viewRect(cw: number, ch: number, team: number | null): View {
   const side = team == null ? 0 : SIDE;
   return { left: team === 0 ? side : 0, top: TOP, w: Math.max(1, cw - side), h: Math.max(1, ch - TOP - BOTTOM) };
