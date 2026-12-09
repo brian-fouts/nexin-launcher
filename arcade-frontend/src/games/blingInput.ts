@@ -7,7 +7,7 @@ import { imageUnits } from "./castleBuildingsLogic";
  *  your Garage moves the rally point"; a 95 x 110 ellipse was much smaller than the drawn model). In units of U
  *  (imageUnits()): half-width, how far up (the towers) and down (the front wall) from the Garage's centre, with a
  *  small margin. */
-export const GARAGE_HIT = { half: 0.64, up: 0.8, down: 0.46 };
+export const GARAGE_HIT = { half: 0.64, up: 1.0, down: 0.46 }; // up reaches the keep roof (verifier: model top ~y 228)
 
 export function onGarage(px: number, py: number, gx: number, gy: number, U = imageUnits()): boolean {
   return Math.abs(px - gx) <= GARAGE_HIT.half * U && py >= gy - GARAGE_HIT.up * U && py <= gy + GARAGE_HIT.down * U;

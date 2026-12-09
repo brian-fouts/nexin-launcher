@@ -10,13 +10,13 @@ describe("Bling: the Garage is easy to click", () => {
   const s = 576 / 1100, G = { x: 1000, y: 1000 };
   const world = ([sx, sy]: number[]) => [G.x + (sx - 640) / s, G.y + (sy - 330) / s];
   it("every click on the drawn fortress opens the shop", () => {
-    for (const p of [[700, 330], [580, 330], [640, 275], [720, 300], [560, 360], [700, 250], [600, 380], [640, 330], [640, 385]]) {
+    for (const p of [[700, 330], [580, 330], [640, 275], [720, 300], [560, 360], [700, 250], [600, 380], [640, 330], [640, 385], [640, 236], [640, 240], [640, 255], [690, 255], [590, 255]]) {
       const [x, y] = world(p);
       expect(onGarage(x, y, G.x, G.y), `screen ${p}`).toBe(true);
     }
   });
   it("open ground round it is still ground (the rally point)", () => {
-    for (const p of [[540, 330], [740, 330], [640, 215], [640, 405]]) {
+    for (const p of [[540, 330], [740, 330], [640, 190], [640, 405], [760, 200], [500, 250]]) {
       const [x, y] = world(p);
       expect(onGarage(x, y, G.x, G.y), `screen ${p}`).toBe(false);
     }
