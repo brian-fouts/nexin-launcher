@@ -55,6 +55,39 @@ def cost(slot, level):
     return int(TRACKS[slot][1] * 1.17 ** level)
 
 
+def splash_at(lv):
+    """(reach, share of the hit) at splash level `lv`."""
+    return (8 * lv + 16, 0.25 + 0.02 * lv) if lv else (0, 0.0)
+
+
+def armor_cut(armor):
+    """Warcraft-style armour: each point takes off a little less than the last."""
+    return 0.06 * armor / (1 + 0.06 * armor)
+
+
+def track_text(slot, lv):
+    """What `slot` at level `lv` means for one grunt, in words (the shop tooltip shows level and level + 1)."""
+    if slot == "atk_speed":
+        return f"{(1 + 0.06 * lv) / GRUNT['cd']:.2f} attacks a second"
+    if slot == "move_speed":
+        return f"speed {GRUNT['speed'] + 4 * lv}"
+    if slot == "armor":
+        a = GRUNT["armor"] + lv
+        return f"{a} armor (-{round(100 * armor_cut(a))}% damage taken)"
+    if slot == "health":
+        return f"{GRUNT['hp'] + 25 * lv} health"
+    if slot == "regen":
+        return f"{0.6 * lv:.1f} health a second"
+    if slot == "count":
+        return f"{COUNT0 + lv} grunts"
+    if slot == "damage":
+        return f"{GRUNT['dmg'] + 3 * lv} damage"
+    if slot == "splash":
+        r, k = splash_at(lv)
+        return f"{round(100 * k)}% of the hit within {r}" if lv else "no splash"
+    raise KeyError(slot)
+
+
 def plot_rect(i, j):
     return (GAP + i * (PLOT + GAP), GAP + j * (PLOT + GAP), PLOT, PLOT)
 
@@ -225,7 +258,7 @@ class Game(BaseGame):
                     u["order"], u["hold"] = (u["x"], u["y"]), True
                     u["tgt"], u["retarget"], u["via"] = None, 0.0, None
         elif act == "buy":
-            self.buy(pid, str(msg.get("slot")))
+            self.buy(pid, msg.get("slot"))
         elif act == "build":
             self.build(pid, str(msg.get("kind")), num(msg.get("x"), -1, -1, SIZE), num(msg.get("y"), -1, -1, SIZE),
                        bool(msg.get("rot")))
@@ -236,8 +269,10 @@ class Game(BaseGame):
                 del self.builds[b["id"]]
 
     def buy(self, pid, slot) -> bool:
+        """Server-side checks only (tech X2): the client sends the slot name; the whitelist (TRACKS), the price (cost())
+        and the level cap (MAX_LEVEL) are the server's. Bling's shop has no range: the Garage's shop is open anywhere."""
         p = self.p[pid]
-        if slot not in TRACKS or p["lv"][slot] >= MAX_LEVEL:
+        if not isinstance(slot, str) or slot not in TRACKS or p["lv"][slot] >= MAX_LEVEL:
             return False
         c = cost(slot, p["lv"][slot])
         if p["gold"] < c:
@@ -290,14 +325,11 @@ class Game(BaseGame):
             "armor": GRUNT["armor"] + lv["armor"],
             "regen": 0.6 * lv["regen"],
             "count": COUNT0 + lv["count"],
-            "splash_r": 8 * lv["splash"] + (16 if lv["splash"] else 0),
-            "splash_k": (0.25 + 0.02 * lv["splash"]) if lv["splash"] else 0.0,
+            "splash_r": splash_at(lv["splash"])[0],
+            "splash_k": splash_at(lv["splash"])[1],
         }
 
-    @staticmethod
-    def armor_cut(armor):
-        """Warcraft-style armour: each point takes off a little less than the last."""
-        return 0.06 * armor / (1 + 0.06 * armor)
+    armor_cut = staticmethod(armor_cut)
 
     def worth(self, pid):
         return BOUNTY_GRUNT + sum(self.p[pid]["lv"].values())
@@ -580,7 +612,9 @@ class Game(BaseGame):
     # ---------------------------------------------------------------- view
     def static(self):
         return {"size": SIZE, "plot": PLOT, "gap": GAP, "n": N, "walls": WALLS, "middle": list(MIDDLE),
-                "tracks": {k: {"label": v[0], "base": v[1], "does": v[2]} for k, v in TRACKS.items()}, "max": MAX_LEVEL,
+                "tracks": {k: {"label": v[0], "base": v[1], "does": v[2],
+                               "levels": [track_text(k, lv) for lv in range(MAX_LEVEL + 1)]} for k, v in TRACKS.items()},
+                "max": MAX_LEVEL,
                 "buildings": {k: {"label": v["label"], "cost": v["cost"]} for k, v in BUILDINGS.items()}}
 
     def _sees(self, pid, x, y):

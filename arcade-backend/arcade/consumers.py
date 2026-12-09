@@ -8,7 +8,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from nexin_game import MatchmakerError, SeatError
 
-from . import catalog, nexin
+from . import catalog, nexin, ratelimit
 from .room import get_room
 
 log = logging.getLogger(__name__)
@@ -18,6 +18,7 @@ class ArcadeConsumer(AsyncJsonWebsocketConsumer):
     seat = None
     room = None
     server = None
+    limiter = None
 
     def _query(self, key: str) -> str:
         qs = self.scope.get("query_string") or b""
@@ -52,6 +53,26 @@ class ArcadeConsumer(AsyncJsonWebsocketConsumer):
             return
         await self.room.disconnect(self)
         self.server.disconnect(self.seat)
+
+    async def receive(self, text_data=None, bytes_data=None, **kwargs):
+        """Rate and size cap before anything is decoded (tech X1: 30 msg/s, burst 60, 4 KB; excess dropped, sustained
+        abuse closes with 4008). See ratelimit.py."""
+        if self.limiter is None:
+            self.limiter = ratelimit.InputLimiter()
+        data = text_data if text_data is not None else bytes_data
+        size = len(data.encode() if isinstance(data, str) else data or b"")
+        verdict = self.limiter.check(size)
+        if verdict == ratelimit.CLOSE:
+            log.warning("closing a connection that keeps flooding (%s)", getattr(self.seat, "identity_id", "?"))
+            await self.close(code=ratelimit.CLOSE_CODE)
+            return
+        if verdict == ratelimit.DROP or not text_data:
+            return
+        try:
+            content = await self.decode_json(text_data)
+        except ValueError:
+            return
+        await self.receive_json(content, **kwargs)
 
     async def receive_json(self, content, **kwargs):
         if not self.seat or not self.room or not isinstance(content, dict):
