@@ -7,7 +7,9 @@ import { follow, PAN_SPEED } from "./escapeCamera";
 import { worldBiggerThanScreen } from "./hudLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
-const TEAM = ["#e63946", "#3a86ff"];
+/** Each side's colour: the colour of its first seated player (docs/art/castle-buildings.md: the main castle's roofs and
+ *  banners, its HP bar and its units' rings all match the roofs of that player's buildings). */
+const teamOf = (g: any): string[] => sideColors(g?.board).map(color);
 const TEAM_NAME = ["West", "East"];
 const ORDER = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
 const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", roost: "🐉", aerie: "❄️", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🪨",
@@ -19,7 +21,7 @@ const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", sieg
 import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
 import type { CastleBuildings } from "./castleBuildings";
-import { imageUnits } from "./castleBuildingsLogic";
+import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText } from "./castleInfo";
 import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
@@ -117,7 +119,8 @@ export default function castle(c: GameCtx): GameClient {
     const gold = g?.me?.gold ?? 0;
     for (const k of ORDER) {
       cmd.update(k, { cost: `${stat.buildings[k].cost}g`, disabled: gold < stat.buildings[k].cost, on: sel === k });
-      const img = towers?.ready && g?.me ? towers.get(k, g.me.tm) : null;
+      const mine = g?.me ? g.board?.find((r: any) => r.id === g.me.id)?.c ?? g.me.tm : 0; // your colour
+      const img = towers?.ready && g?.me ? towers.get(k, mine) : null;
       if (img) cmd.picture(k, img);
     }
     cmd.update("strike", { cost: g?.me?.strike ? "" : "used", disabled: !g?.me?.strike, on: striking });
@@ -221,6 +224,7 @@ export default function castle(c: GameCtx): GameClient {
       if (!pair) return;
       const [a, b, t] = pair;
       const g = b;
+      const TEAM = teamOf(g);
       // the camera: exactly vw world units across the view (an old server without vw: the whole map)
       const v = view = viewRect(w, h, g.me ? g.me.tm : null);
       const s = viewScale(v, g.vw ?? g.w);
@@ -264,7 +268,7 @@ export default function castle(c: GameCtx): GameClient {
         }
       }
       // castles
-      const art = sprites ? sprites.render([0, 1].map((tm) => g.castle[tm] / g.cmax), spriteSize(g.cr) * f.s, now) : null;
+      const art = sprites ? sprites.render([0, 1].map((tm) => g.castle[tm] / g.cmax), spriteSize(g.cr) * f.s, now, TEAM) : null;
       for (const tm of [0, 1]) {
         const x = g.cx[tm], y = g.cyy, r = g.cr;
         if (art) {
@@ -288,7 +292,7 @@ export default function castle(c: GameCtx): GameClient {
       for (const bd of [...g.b].sort((p: any, q: any) => p[5] - q[5])) { // back to front: tall towers overlap the row behind
         const [, kind, tm, col, x, y, hp, mine] = bd;
         const s = g.cell - 8;
-        const img = towers?.get(kind, tm);
+        const img = towers?.get(kind, col); // in its owner's colour (roofs, flag, door, trim)
         if (img) {
           g2.drawImage(img, x - bakedAt / 2, y - bakedAt / 2, bakedAt, bakedAt); // shadow baked in, shaped like the building
           if (hp < 1) bar(g2, x, y + s / 2 + 4, s - 8, 4, hp, "#51cf66");
@@ -309,7 +313,7 @@ export default function castle(c: GameCtx): GameClient {
       lastFrame = now;
       const shown = units.filter((u) => monsters?.has(u[1]));
       for (const [, kind, tm, x, y, hp] of units) {
-        if (!monsters?.has(kind)) { drawUnit(g2, kind, tm, x, y, hp); continue; }
+        if (!monsters?.has(kind)) { drawUnit(g2, kind, TEAM[tm], x, y, hp); continue; }
         // a team-coloured ring on the ground under each monster (which side it's on)
         g2.strokeStyle = TEAM[tm]; g2.lineWidth = 2.5; g2.globalAlpha = 0.85;
         g2.beginPath(); g2.ellipse(x, y, 24, 15, 0, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
@@ -364,6 +368,7 @@ export default function castle(c: GameCtx): GameClient {
     },
     destroy() {
       destroyed = true;
+      towers?.dispose();
       sprites?.dispose();
       monsters?.dispose();
       window.removeEventListener("keydown", kd);
@@ -378,8 +383,7 @@ export default function castle(c: GameCtx): GameClient {
   };
 }
 
-function drawUnit(g2: CanvasRenderingContext2D, kind: string, tm: number, x: number, y: number, hp: number) {
-  const col = TEAM[tm];
+function drawUnit(g2: CanvasRenderingContext2D, kind: string, col: string, x: number, y: number, hp: number) {
   g2.save();
   g2.translate(x, y); g2.scale(1.6, 1.6); g2.translate(-x, -y);
   g2.fillStyle = "rgba(0,0,0,.25)";

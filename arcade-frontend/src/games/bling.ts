@@ -52,7 +52,7 @@ export default function bling(c: GameCtx): GameClient {
   let bouncer: ModelLayer | null = null;
   import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) bouncer = new ModelLayer({ bouncer: { model: "troll", name: "The Bouncer", gait: "walk", height: 120 } }, 4000, 2); }).catch(() => { /* */ });
   let houses: CastleBuildings | null = null;
-  import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) houses = new CastleBuildings(COLORS.slice(0, 8), ["fortress", "fort", "barricade"]); }).catch(() => { /* */ });
+  import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) houses = new CastleBuildings(COLORS, ["fortress", "fort", "barricade"]); }).catch(() => { /* */ });
 
   // upgrades, buildings and the rally point as tiles on the command bar along the bottom (owner: "no game menu should
   // require scrolling ... pimp my peon also has a scrolling menu ... the bottom of the hud has a place for upgrade and
@@ -97,7 +97,7 @@ export default function bling(c: GameCtx): GameClient {
     for (const kind of Object.values(BUILD_KEYS)) {
       const b = stat.buildings[kind];
       cmd.update(kind, { cost: `${b.cost}g`, disabled: g.me.gold < b.cost || g.me.out, on: placing === kind });
-      const img = houses?.ready ? houses.get(kind === "tower" ? "fort" : "barricade", (g.bases?.find((bs: any) => bs.id === c.meId)?.c ?? 0) % 8) : null;
+      const img = houses?.ready ? houses.get(kind === "tower" ? "fort" : "barricade", (g.bases?.find((bs: any) => bs.id === c.meId)?.c ?? 0)) : null;
       if (img) cmd.picture(kind, img);
     }
     cmd.update("rally", { cost: "", disabled: g.me.out, on: placing === "rally" });
@@ -330,7 +330,7 @@ export default function bling(c: GameCtx): GameClient {
       const U = imageUnits();
       for (const bs of g.bases) {
         if (bs.out) { label(g2, `☠ ${bs.n}`, bs.x, bs.y, 30, "#888"); continue; }
-        const img = houses?.get("fortress", bs.c % 8);
+        const img = houses?.get("fortress", bs.c);
         // its shadow is baked into the image, shaped like the keep (no 2D disc under it)
         if (img) g2.drawImage(img, bs.x - U * 0.95, bs.y - U * 1.05, U * 1.9, U * 1.9);
         else { g2.fillStyle = color(bs.c); g2.fillRect(bs.x - 56, bs.y - 56, 112, 112); }
@@ -340,11 +340,11 @@ export default function bling(c: GameCtx): GameClient {
       for (const [, kind, owner, x, y, r, hp] of g.builds) {
         const col = color(owners.get(owner)?.c ?? 0);
         if (kind === "tower") {
-          const img = houses?.get("fort", (owners.get(owner)?.c ?? 0) % 8);
+          const img = houses?.get("fort", (owners.get(owner)?.c ?? 0));
           if (img) g2.drawImage(img, x - U * 0.6, y - U * 0.75, U * 1.2, U * 1.2);
           else { g2.fillStyle = col; g2.beginPath(); g2.arc(x, y, foot("tower")[0] / 2, 0, Math.PI * 2); g2.fill(); }
-        } else if (houses?.get("barricade", (owners.get(owner)?.c ?? 0) % 8)) { // the battlement wall (owner: "battlement walls are good")
-          const img = houses.get("barricade", (owners.get(owner)?.c ?? 0) % 8)!;
+        } else if (houses?.get("barricade", (owners.get(owner)?.c ?? 0))) { // the battlement wall (owner: "battlement walls are good")
+          const img = houses.get("barricade", (owners.get(owner)?.c ?? 0))!;
           g2.save(); g2.translate(x, y); if (r) g2.rotate(Math.PI / 2);
           g2.drawImage(img, -U * 0.55, -U * 0.62, U * 1.1, U * 1.1);
           g2.restore();
@@ -457,6 +457,7 @@ export default function bling(c: GameCtx): GameClient {
     },
     destroy() {
       destroyed = true;
+      houses?.dispose();
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       c.canvas.removeEventListener("pointerup", mu);
