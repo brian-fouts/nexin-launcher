@@ -45,3 +45,16 @@
 .ter-key i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 0.5rem; vertical-align: -1px; border: 1px solid rgba(0,0,0,0.25); }
 .mng-group h2 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 0.9rem 0 0.3rem; }
 .mng-group:first-child h2 { margin-top: 0; }
+/* Menagerie fits the window: no page scroll, the 3D view shrinks so the controls stay on screen.
+   While the page is mounted the app shell is locked to the viewport height. */
+.nexin-app:has(.mng-fit) { height: 100dvh; min-height: 0 !important; overflow: hidden; }
+.nexin-app:has(.mng-fit) > div { min-height: 0; }
+.nexin-app:has(.mng-fit) > div > aside { overflow-y: auto; }
+.nexin-app:has(.mng-fit) main { min-height: 0; overflow: hidden; padding-top: 1.25rem !important; padding-bottom: 1.25rem !important; }
+.mng-fit { gap: 0.6rem; }
+.mng-fit .mng-head h1 { font-size: 1.4rem; }
+.mng-fit .mng-body { min-height: 0; }
+.mng-fit .mng-list { max-height: none; }
+.mng-fit .mng-stage { min-height: 0; gap: 0.5rem; }
+.mng-fit .mng-view { min-height: 200px; }
+.mng-fit .mng-view canvas { position: absolute; inset: 0; }

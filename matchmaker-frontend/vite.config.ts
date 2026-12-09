@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { polarCoat } from './src/build/polarCoat'
@@ -10,6 +11,8 @@ export default defineConfig({
   // procedural-animals builds in module workers it creates itself (new URL('./worker.js', import.meta.url))
   worker: { format: 'es', plugins: () => [polarCoat()] },
   build: { target: 'es2022' },
+  // menagerieLayout.test.ts reads this stylesheet raw; vitest blanks CSS it isn't told to process
+  test: { css: { include: [/menagerie\.css/] } },
   optimizeDeps: {
     exclude: ['procedural-animals'],
     // Pre-bundle React and React Query so one copy is used (helps "invalid hook call" on some environments)
