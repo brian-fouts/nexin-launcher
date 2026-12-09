@@ -112,3 +112,9 @@ hints, rows ≤ 12 px) stay in the system sans for legibility. A 1 px dark text-
 6. Same HUD in all five screenshots; it sits with the castle stone tone of Stronghold, not against it.
 7. No web font, no new image > 64 KB, no running animation; UI/DOM ≤ 2 ms per frame (tech 1.1).
 8. Temporary emoji are toned down and listed as step 2 work, not removed half-way.
+
+## Follow-ups from review 1 (2026-12-09, next UI step, not this one)
+
+- Game-drawn UI that still looks like flat web UI: Bounty Hunters' yellow Dagger/Dash/Cloak/Decoy buttons, Bling's
+  "20 grunts selected" picker (navy box, green rim), the arcade page header (navy "Nexin Arcade" bar, Launcher
+  button). They should move onto the same stone/iron variables (step 2 popover is a good moment).
