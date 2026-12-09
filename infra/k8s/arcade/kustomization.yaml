@@ -15,7 +15,7 @@ configMapGenerator:
 images:
   - name: arcade-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-backend
-    newTag: "c9f37d190be1"
+    newTag: "5a107150d377"
   - name: arcade-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-frontend
-    newTag: "5dc1af0334d2"
+    newTag: "5a107150d377"
