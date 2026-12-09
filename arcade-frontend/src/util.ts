@@ -1,7 +1,10 @@
 // Small pure helpers (tested in util.test.ts).
 
-export const COLORS = ["#e63946", "#3a86ff", "#2ec4b6", "#ffbe0b", "#8338ec", "#fb5607", "#06d6a0", "#ff006e",
-  "#8ac926", "#adb5bd"];
+/** One colour per seat, in seat order (docs/art/castle-buildings.md "Palette", owner 2026-12-09: "every player should be
+ *  assigned a unique color (green, blue, red, yellow, orange, etc)"): red, blue, green, yellow, orange, purple, cyan,
+ *  magenta, ivory, lime. Mid values, none near black or the stone grey; used on roofs/flags/doors and the HUD alike. */
+export const COLORS = ["#d62828", "#2f6fdf", "#1f8a3c", "#f2c230", "#f07a1a", "#7b3fc4", "#22b8cf", "#e0469b",
+  "#efe9da", "#a4d11f"];
 export const color = (i: number) => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
 
 export interface Launch { slug: string; ticket: string; sessionId: string }

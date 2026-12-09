@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blendById, blendRows, fit, fmtTime, lerpAngle, moveVector, parseLaunch, Snapshots, toWorld, wsUrl } from "./util";
+import { blendById, blendRows, color, COLORS, fit, fmtTime, lerpAngle, moveVector, parseLaunch, Snapshots, toWorld, wsUrl } from "./util";
 import { launcherUrl, lobbyModel } from "./lobby";
 import { GAMES } from "./info";
 
@@ -16,6 +16,34 @@ describe("launch + urls", () => {
   it("every game has fun text", () => {
     expect(GAMES).toHaveLength(7);
     for (const g of GAMES) expect(g.fun.length).toBeGreaterThan(40);
+  });
+});
+
+describe("player palette (docs/art/castle-buildings.md, owner 2026-12-09)", () => {
+  /** sRGB hex -> CIELAB (D65). */
+  const lab = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+    const xyz = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883];
+    const f = xyz.map((t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116));
+    return [116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])];
+  };
+  it("is the brief's 10 colours in seat order", () => {
+    expect(COLORS).toEqual(["#d62828", "#2f6fdf", "#1f8a3c", "#f2c230", "#f07a1a", "#7b3fc4", "#22b8cf", "#e0469b", "#efe9da", "#a4d11f"]);
+    expect(color(10)).toBe(COLORS[0]);
+  });
+  it("10 distinct colours: every pair at least 25 apart (CIE76 dE), none near black or the stone grey", () => {
+    let min = Infinity;
+    for (let i = 0; i < COLORS.length; i++) for (let j = i + 1; j < COLORS.length; j++) {
+      const a = lab(COLORS[i]), b = lab(COLORS[j]);
+      min = Math.min(min, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+    }
+    expect(min).toBeGreaterThanOrEqual(25);
+    const stone = lab("#7a7a7a"); // the stone shader's mid grey
+    for (const c of COLORS) {
+      const l = lab(c);
+      expect(l[0], c).toBeGreaterThan(30); // not near black
+      expect(Math.hypot(l[0] - stone[0], l[1] - stone[1], l[2] - stone[2]), c).toBeGreaterThan(25);
+    }
   });
 });
 
