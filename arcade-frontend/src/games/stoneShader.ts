@@ -1,7 +1,10 @@
 // One realistic look for the Kenney Castle Kit pieces (owner: the towers "look like a completely different art style";
 // "nothing can be untextured"): the kit's flat pastel palette, toned down and matte, with real stone grain sampled
-// triplanar in world space from the CC0 rock texture. Used by the baked buildings and the castles.
+// triplanar in world space from the CC0 rock texture. Used by the baked buildings and the castles. Ownership (owner
+// 2026-12-09: "features of the buildings should contain that color. mostly rooftops and trim - NOT stone"): the
+// painted parts (aPaint = 1: roofs, flags, doors, wooden trim) take the player's colour; stone stays grey.
 import * as THREE from "three";
+import { isPaintUV } from "./castleBuildingsLogic";
 
 let rockP: Promise<THREE.Texture> | null = null;
 /** The CC0 rock texture, loaded once, repeating. */
@@ -14,28 +17,26 @@ export function loadRock(): Promise<THREE.Texture> {
   return rockP;
 }
 
-/** Ownership on a building (owner: "unless you are using a shader to change the pigment slightly"): every stone
- *  program shares this one uniform, the per-channel multiplier for the owner (pigmentMul); set it before rendering a
- *  team's building. White = no shift. */
-export const PIGMENT = { value: new THREE.Color(1, 1, 1) };
-/** Strength of the pigment shift before the cap (brief: 0.08, max 0.10). */
-export const PIGMENT_K = 0.05;
-/** Hard cap on any channel's shift (art-director review of dd4e292: at K 0.05 uncapped West read mauve-brown, Bling
- *  players pink/olive). "Same grey, slightly warmer/cooler": no channel moves more than 2.5%. */
-export const PIGMENT_CAP = 0.025;
-/** The multiplier for colour c (linear rgb): mix(1, c / luminance(c), K), its deviation scaled down so no channel
- *  moves more than PIGMENT_CAP. Scaling keeps the luminance exactly the same. */
-export function pigmentMul(c: [number, number, number], k = PIGMENT_K, cap = PIGMENT_CAP): [number, number, number] {
-  const l = Math.max(1e-4, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114);
-  const d = c.map((x) => (x / l - 1) * k);
-  const f = Math.min(1, cap / Math.max(1e-9, ...d.map(Math.abs)));
-  return d.map((x) => 1 + x * f) as [number, number, number];
+/** The owner's colour on the painted parts: one uniform every stone program shares (no material per building, player
+ *  or team); set it before rendering a player's building or a side's castle. */
+export const PLAYER = { value: new THREE.Color(1, 1, 1) };
+/** Sets the shared player colour (CSS hex; three.js converts it to linear), or back to white. */
+export function setPlayer(css: string | null) {
+  PLAYER.value.set(css ?? "#ffffff");
 }
-/** Sets the shared pigment to a team/player colour (CSS hex), or back to none. */
-export function setPigment(css: string | null) {
-  if (!css) { PIGMENT.value.setRGB(1, 1, 1); return; }
-  const c = new THREE.Color(css); // linear
-  PIGMENT.value.setRGB(...pigmentMul([c.r, c.g, c.b]));
+/** Painted parts are matte painted tile/cloth (brief: roughness 0.75), stone 0.95. */
+export const PAINT_ROUGHNESS = 0.75;
+
+/** Gives `geo` its `aPaint` attribute (1 on the kit's roof-blue and timber texels, 0 elsewhere: isPaintUV), once. A
+ *  geometry without one renders as stone everywhere (WebGL's default attribute value is 0). */
+export function paintAttr(geo: THREE.BufferGeometry): THREE.BufferAttribute {
+  const have = geo.getAttribute("aPaint") as THREE.BufferAttribute | undefined;
+  if (have) return have;
+  const uv = geo.getAttribute("uv"), n = geo.getAttribute("position").count, a = new Float32Array(n);
+  if (uv) for (let i = 0; i < n; i++) a[i] = isPaintUV(uv.getX(i), uv.getY(i)) ? 1 : 0;
+  const attr = new THREE.BufferAttribute(a, 1);
+  geo.setAttribute("aPaint", attr);
+  return attr;
 }
 
 /** A copy of `m` with stone grain (or just matte, without the texture). `scale`: grain repeats per world unit, or a
@@ -47,27 +48,33 @@ export function stone(m: THREE.Material, rock: THREE.Texture | null, scale: numb
   c.onBeforeCompile = (sh) => {
     sh.uniforms.uRock = { value: rock };
     sh.uniforms.uScale = typeof scale === "number" ? { value: scale } : scale;
-    sh.uniforms.uPigment = PIGMENT;
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGPos; varying vec3 vGNorm;")
-      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNorm = normalize(mat3(modelMatrix) * objectNormal);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uRock; uniform float uScale; uniform vec3 uPigment; varying vec3 vGPos; varying vec3 vGNorm;")
+    sh.uniforms.uPlayer = PLAYER;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aPaint; varying float vPaint; varying vec3 vGPos; varying vec3 vGNorm;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvPaint = aPaint; vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNorm = normalize(mat3(modelMatrix) * objectNormal);");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uRock; uniform float uScale; uniform vec3 uPlayer; varying float vPaint; varying vec3 vGPos; varying vec3 vGNorm;")
       .replace("#include <map_fragment>", `#include <map_fragment>
         vec3 bw = pow(abs(vGNorm), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
         vec3 grain = texture2D(uRock, vGPos.zy * uScale).rgb * bw.x + texture2D(uRock, vGPos.xz * uScale).rgb * bw.y + texture2D(uRock, vGPos.xy * uScale).rgb * bw.z;
         float lum = dot(grain, vec3(0.299, 0.587, 0.114));
         float g0 = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        float paint = step(0.5, vPaint);
         vec3 toned = mix(vec3(g0), diffuseColor.rgb, 0.03) * 0.8; // neutral grey stone: 3% of the kit's hue (art-director: walls read beige next to the paving) (owner: "all of the buildings are brown")
-        diffuseColor.rgb = toned * (0.35 + lum * 1.45);
-        diffuseColor.rgb *= uPigment; // the owner's slight, capped shift (pigmentMul)`);
+        vec3 stoneC = toned * (0.35 + lum * 1.45);
+        vec3 paintC = uPlayer * mix(1.0, 0.35 + lum * 1.45, 0.5); // the player's colour, the grain at half strength
+        diffuseColor.rgb = mix(stoneC, paintC, paint);`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, ${PAINT_ROUGHNESS.toFixed(2)}, step(0.5, vPaint));`);
   };
-  c.customProgramCacheKey = () => "stone";
+  c.customProgramCacheKey = () => "stone-paint";
   return c;
 }
 
-/** Every mesh under `root` gets the stone look. */
+/** Every mesh under `root` gets the stone look (and its painted parts marked). */
 export function stoneAll(root: THREE.Object3D, rock: THREE.Texture | null, scale = 1.3) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => stone(x, rock, scale)) : stone(m.material, rock, scale);
+    if (!m.isMesh) return;
+    paintAttr(m.geometry);
+    m.material = Array.isArray(m.material) ? m.material.map((x) => stone(x, rock, scale)) : stone(m.material, rock, scale);
   });
 }

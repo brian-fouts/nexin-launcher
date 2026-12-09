@@ -8,7 +8,7 @@ export const KIT_PIECES = ["wall", "wall-half", "wall-narrow", "wall-narrow-gate
   "metal-gate", "stairs-stone", "rocks-small", "rocks-large", "siege-ballista",
   "tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-top", "tower-hexagon-roof",
   "tower-square-base", "tower-square-mid-door", "tower-square-mid-windows", "tower-square-top",
-  "tower-square-top-roof-high", "tower-square-top-roof-high-windows"] as const;
+  "tower-square-top-roof-high", "tower-square-top-roof-high-windows", "flag", "flag-banner-long"] as const;
 export type KitPiece = (typeof KIT_PIECES)[number];
 
 /** Each piece's bounding box in kit tiles at scale 1 (read from the .glb files): [minX, maxX, height, minZ, maxZ]. */
@@ -22,6 +22,8 @@ export const PIECE_BOX: Record<KitPiece, [number, number, number, number, number
   "tower-square-base": [-0.5, 0.5, 1.01, -0.5, 0.5], "tower-square-mid-door": [-0.47, 0.47, 1.01, -0.47, 0.47],
   "tower-square-mid-windows": [-0.47, 0.47, 1.01, -0.47, 0.47], "tower-square-top": [-0.5, 0.5, 0.3, -0.5, 0.5],
   "tower-square-top-roof-high": [-0.5, 0.5, 1.35, -0.5, 0.5], "tower-square-top-roof-high-windows": [-0.5, 0.5, 1.08, -0.5, 0.5],
+  "flag": [-0.05, 0.05, 0.87, -0.38, 0.05], // the pole at the origin, the cloth out to -z (turn it -R: out to +x)
+  "flag-banner-long": [0, 0.04, 2.17, -0.32, 0.32], // the main castle's (Bling's Garage) wall banners
 };
 
 /** One piece placed in a building: position (kit tiles; y up from the ground), turn about y, scale (s, or per axis). */
@@ -41,75 +43,104 @@ const tower = (pieces: KitPiece[], x: number, z: number, s: number | [number, nu
   return pieces.map((piece) => { const part = p(piece, x, z, [w, h, w], ry, y); y += PIECE_BOX[piece][2] * h; return part; });
 };
 const R = Math.PI / 2;
+/** The owner's flag (brief 2026-12-09: "one flag per building, cloth in the colour"): planted at (x, z), its pole's
+ *  foot at height y, the cloth flying to the right (+x, in view of the camera). */
+const flag = (x: number, z: number, y: number, s: number): Part => p("flag", x, z, s, -R, y);
 
 export const RECIPES: Record<string, Recipe> = {
   // Orc War Camp: a squat square keep with a door, two half walls closing an L-shaped yard
   barracks: { parts: [
     ...tower(["tower-square-base", "tower-square-mid-door", "tower-square-top"], -0.18, -0.18, [0.5, 0.42]),
     p("wall-half", 0.25, -0.2, [0.42, 0.36, 0.42], R), p("wall-half", -0.18, 0.27, [0.42, 0.36, 0.42]),
-    p("rocks-small", 0.3, 0.3, 0.22, 1.1) ] },
+    p("rocks-small", 0.3, 0.3, 0.22, 1.1), flag(-0.18, -0.18, 0.85, 0.5) ] },
   // Centaur Grove: three slim roofed turrets in a triangle, joined by narrow walls
   range: { parts: [
     ...[[0, -0.3], [-0.3, 0.22], [0.3, 0.22]].flatMap(([x, z]) => tower(["tower-hexagon-base", "tower-hexagon-roof"], x, z, [0.3, 0.42])),
     p("wall-narrow", -0.15, -0.04, [0.36, 0.3, 0.36], -0.98), p("wall-narrow", 0.15, -0.04, [0.36, 0.3, 0.36], 0.98 + Math.PI),
-    p("wall-narrow", 0, 0.22, [0.36, 0.3, 0.36], R) ] },
+    p("wall-narrow", 0, 0.22, [0.36, 0.3, 0.36], R), flag(0, -0.3, 0.86, 0.4) ] },
   // Goblin Den: a low, wide mound of rocks over most of the cell, a doorway half buried in its front, a dark door in it
   kennel: { parts: [
     p("rocks-large", -0.22, -0.05, [0.46, 0.42, 0.42]), p("rocks-large", 0.22, -0.05, [0.44, 0.38, 0.42], 1.6),
     p("rocks-large", 0, -0.2, [0.48, 0.5, 0.34], 2.6), p("rocks-large", -0.27, 0.21, [0.34, 0.3, 0.32], 0.8),
     p("rocks-large", 0.27, 0.22, [0.34, 0.28, 0.3], 2.2),
     p("wall-doorway", 0.06, 0.16, [0.5, 0.3, 0.5], R, -0.11), p("gate", 0.06, 0.42, [0.5, 0.28, 0.5], R, -0.06),
-    p("rocks-large", -0.2, 0.32, [0.26, 0.24, 0.22], 1.1), p("rocks-large", 0.28, 0.32, [0.24, 0.22, 0.22], 2.4) ] },
-  // Minotaur Pen: a hollow square, three walls and an iron gate, pillars at the corners; the yard is open ground
+    p("rocks-large", -0.2, 0.32, [0.26, 0.24, 0.22], 1.1), p("rocks-large", 0.28, 0.32, [0.24, 0.22, 0.22], 2.4),
+    flag(-0.2, -0.12, 0.16, 0.55) ] },
+  // Minotaur Pen: a hollow square, three walls and a timber gate (in the owner's colour), pillars at the corners; the yard
+  // is open ground
   stable: { parts: [
     p("wall-narrow", 0, -0.24, [0.46, 0.32, 0.5], -R), p("wall-narrow", -0.24, 0, [0.46, 0.32, 0.5], 0), p("wall-narrow", 0.24, 0, [0.46, 0.32, 0.5], Math.PI),
-    p("metal-gate", 0, 0.25, [0.6, 0.4, 0.62], R),
-    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => p("wall-pillar", sx * 0.25, sz * 0.25, [0.14, 0.38, 0.14])) ] },
+    p("gate", 0, 0.25, [0.6, 0.38, 0.72], R),
+    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => p("wall-pillar", sx * 0.25, sz * 0.25, [0.14, 0.38, 0.14])),
+    flag(-0.25, -0.25, 0.5, 0.5) ] },
   // Shaman Hut: the tallest, thinnest needle
-  mage: { parts: tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-roof"], 0, 0, [0.34, 0.5]) },
+  mage: { parts: [...tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-roof"], 0, 0, [0.34, 0.5]),
+    flag(0, 0, 1.7, 0.35)] },
   // Troll Quarry: the widest low building, a broad lumpy heap of big rocks, a small gate in front, stone stairs up it
   workshop: { parts: [
     p("rocks-large", -0.27, -0.1, [0.5, 0.42, 0.42]), p("rocks-large", 0.27, -0.12, [0.5, 0.4, 0.42], Math.PI),
     p("rocks-large", 0, -0.32, [0.6, 0.48, 0.38], Math.PI), p("rocks-large", 0, -0.02, [0.5, 0.55, 0.42], R),
     p("rocks-large", -0.3, 0.28, [0.4, 0.3, 0.4]), p("rocks-large", 0.3, 0.28, [0.38, 0.28, 0.4], Math.PI),
-    p("wall-narrow-gate", 0.04, 0.38, [0.34, 0.3, 0.34], -R), p("stairs-stone", 0.3, 0.08, [0.35, 0.5, 0.35], R, 0.05) ] },
+    p("wall-narrow-gate", 0.04, 0.38, [0.34, 0.3, 0.34], -R), p("stairs-stone", 0.3, 0.08, [0.35, 0.5, 0.35], R, 0.05),
+    p("gate", 0.04, 0.42, [0.34, 0.26, 0.42], R), flag(-0.05, -0.08, 0.25, 0.45) ] },
   // Dragon Roost: a very tall open hexagon column (battlements, no roof), rocks at its foot
   roost: { parts: [
     ...tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-top"], 0, -0.04, [0.5, 0.55]),
-    p("rocks-large", -0.3, 0.24, 0.26, 0.5), p("rocks-small", 0.3, 0.2, 0.22, 2) ] },
+    p("rocks-large", -0.3, 0.24, 0.26, 0.5), p("rocks-small", 0.3, 0.2, 0.22, 2), flag(0.1, -0.14, 1.48, 0.45) ] },
   // Frost Aerie: twin battlemented hexagon towers joined by a wall
   aerie: { parts: [
     ...[-0.28, 0.28].flatMap((x) => tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-top"], x, 0, [0.34, 0.5])),
-    p("wall", 0, 0, [0.4, 0.46, 0.4], R) ] },
+    p("wall", 0, 0, [0.4, 0.46, 0.4], R), flag(-0.28, 0, 1.11, 0.4) ] },
   // Arrow Tower: a square tower with windows and battlements, a ballista on top (as Stronghold's arrow tower)
   tower: { parts: (() => {
     const t = tower(["tower-square-base", "tower-square-mid-windows", "tower-square-top"], 0, 0, [0.48, 0.5]);
     const top = t[2].y + 0.12 * 0.5;
-    return [...t, p("siege-ballista", 0, 0, 0.3, -R, top + 0.2 * 0.3)];
+    return [...t, p("siege-ballista", 0, 0, 0.3, -R, top + 0.2 * 0.3), flag(0.17, -0.17, 1.01, 0.4)];
   })() },
   // Healing Shrine: a ring of six standing stones round a low hexagon dais
   shrine: { parts: [
     p("tower-hexagon-base", 0, 0, [0.42, 0.12, 0.42]),
-    ...[0, 1, 2, 3, 4, 5].map((i) => p("wall-pillar", Math.cos(i * Math.PI / 3) * 0.36, Math.sin(i * Math.PI / 3) * 0.36, [0.1, 0.36, 0.1], i * Math.PI / 3)) ] },
+    ...[0, 1, 2, 3, 4, 5].map((i) => p("wall-pillar", Math.cos(i * Math.PI / 3) * 0.36, Math.sin(i * Math.PI / 3) * 0.36, [0.1, 0.36, 0.1], i * Math.PI / 3)),
+    flag(0, 0, 0.15, 0.6) ] },
   // Bank: a tall square tower with a steep windowed roof, a low strongroom beside it
   bank: { parts: [
     ...tower(["tower-square-base", "tower-square-mid-windows", "tower-square-top-roof-high-windows"], -0.1, -0.06, [0.46, 0.5]),
-    p("wall-half", 0.3, 0.12, [0.3, 0.32, 0.36], R) ] },
+    p("wall-half", 0.3, 0.12, [0.3, 0.32, 0.36], R), flag(-0.1, -0.06, 1.5, 0.35) ] },
   // Bling My Grunt's Garage: the main castle itself (td/render/castle.ts), smaller
   fortress: { parts: [], castle: { half: 1.3 }, draw: 1.9 },
   // Bling's Tower: a hexagon keep in a ring of four turrets on a narrow wall
   fort: { draw: 1.2, parts: [
     ...tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-top"], 0, 0, [0.6, 0.6]),
     ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([sx, sz]) => tower(["tower-hexagon-base", "tower-hexagon-top"], sx * 0.48, sz * 0.48, [0.32, 0.38])),
-    ...[[0, -1, -R], [0, 1, R], [-1, 0, 0], [1, 0, Math.PI]].map(([x, z, ry]) => p("wall-narrow", x * 0.48, z * 0.48, [0.7, 0.32, 0.7], ry)) ] },
+    ...[[0, -1, -R], [0, 1, R], [-1, 0, 0], [1, 0, Math.PI]].map(([x, z, ry]) => p("wall-narrow", x * 0.48, z * 0.48, [0.7, 0.32, 0.7], ry)),
+    flag(0, 0, 1.33, 0.5) ] },
   // Bling's barricade: a straight battlement wall, two tiles long, a pillar at each end
   barricade: { draw: 1.1, parts: [
     p("wall", -0.34, 0, [0.68, 0.42, 0.68], R), p("wall", 0.34, 0, [0.68, 0.42, 0.68], R),
-    p("wall-pillar", -0.72, 0, [0.16, 0.46, 0.16]), p("wall-pillar", 0.72, 0, [0.16, 0.46, 0.16]) ] },
+    p("wall-pillar", -0.72, 0, [0.16, 0.46, 0.16]), p("wall-pillar", 0.72, 0, [0.16, 0.46, 0.16]), flag(-0.72, 0, 0.6, 0.45) ] },
 };
 
-/** Each team's pigment for the stone shader's slight shift (the game's West red, East blue). */
-export const PIGMENTS = ["#e05252", "#4f8ff0"];
+/** The painted parts (owner 2026-12-09: "features of the buildings should contain that color. mostly rooftops and trim -
+ *  NOT stone"): the Castle Kit colour map's roof-blue and timber columns (u 0.5-0.75 of the lower half, v from the
+ *  top as glTF stores it: roofs, flag cloth and poles, door and gate planks, hoardings, the ballista's frame). Stone
+ *  (the tan/cream columns), iron (grey-blue), white trim and dark windows are not paint. */
+export function isPaintUV(u: number, v: number): boolean {
+  return u >= 0.5 && u < 0.75 && v >= 0.5 && v <= 1;
+}
+
+/** Each side's colour in Castle Squabble (brief: "the colour of the first seated player on that side", seat order,
+ *  bots included): the lowest colour index on the board per team; [0, 1] while a side has nobody. */
+export function sideColors(board: { tm: number; c: number }[] | undefined): [number, number] {
+  const out: [number, number] = [-1, -1];
+  for (const r of board ?? []) if (r.tm === 0 || r.tm === 1) out[r.tm] = out[r.tm] < 0 ? r.c : Math.min(out[r.tm], r.c);
+  return [out[0] < 0 ? 0 : out[0], out[1] < 0 ? 1 : out[1]];
+}
+
+/** Baked building sprites (tech D3): ≤ 512² each, at most SPRITE_CAP at 512²; past that Castle Squabble's spawners
+ *  bake at 384² (one (kind, player) sprite each: 11 kinds x 10 players could be 110). */
+export const SPRITE_PX = 512, SPRITE_PX_SMALL = 384, SPRITE_CAP = 64;
+export const SPAWNERS = ["barracks", "range", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
+export const bakePx = (live: number, kind: string) => (live >= SPRITE_CAP && SPAWNERS.includes(kind) ? SPRITE_PX_SMALL : SPRITE_PX);
 
 /** The baked image spans ±VIEW kit tiles around the building's foot; a kit tile is drawn this many game units wide. */
 export const VIEW = 2.4;

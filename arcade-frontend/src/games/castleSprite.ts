@@ -4,8 +4,7 @@
 import * as THREE from "three";
 import { buildCastle, type Castle } from "../td/render/castle";
 import { loadArt } from "../td/render/art";
-import { loadRock, setPigment, stoneAll } from "./stoneShader";
-import { PIGMENTS } from "./castleBuildingsLogic";
+import { loadRock, setPlayer, stoneAll } from "./stoneShader";
 import { Particles, type FX } from "../td/render/particles";
 import { CASTLE_VIEW, castleBurning, castleStage } from "./castleLook";
 
@@ -70,8 +69,9 @@ export class CastleSprites {
     }).catch(() => { /* the hand-built castle stays */ });
   }
 
-  /** Renders both castles for their health fractions; returns one canvas per team (square, ±CASTLE_VIEW units). */
-  render(fracs: number[], sizePx: number, now: number): HTMLCanvasElement[] {
+  /** Renders both castles for their health fractions, each with its side's colour (CSS hex: the first seated player's,
+   *  on the keep and tower roofs and the banners; stone stays grey); returns one canvas per team (±CASTLE_VIEW units). */
+  render(fracs: number[], sizePx: number, now: number, colors: string[]): HTMLCanvasElement[] {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.t += dt;
@@ -86,7 +86,7 @@ export class CastleSprites {
       o.castle.update(this.t, dt, o.fx);
       o.fx.glow.update(dt);
       o.fx.smoke.update(dt);
-      setPigment(PIGMENTS[tm]); // the side's slight stone pigment, as on its buildings
+      setPlayer(colors[tm] ?? null); // the side's colour on its roofs and banners, as on its buildings
       this.renderer.render(o.scene, this.camera);
       if (o.out.width !== px) { o.out.width = px; o.out.height = px; }
       const g = o.out.getContext("2d")!;
@@ -94,7 +94,7 @@ export class CastleSprites {
       g.drawImage(this.renderer.domElement, 0, 0);
       return o.out;
     });
-    setPigment(null);
+    setPlayer(null);
     return outs;
   }
 

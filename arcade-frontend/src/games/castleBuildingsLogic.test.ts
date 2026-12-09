@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CELL_UNITS, KIT_PIECES, PIECE_BOX, PIGMENTS, RECIPES, TILE_UNITS, alphaFaults, bounds, grainScale, imageUnits } from "./castleBuildingsLogic";
+import { CELL_UNITS, KIT_PIECES, PIECE_BOX, RECIPES, SPRITE_CAP, SPRITE_PX, SPRITE_PX_SMALL, TILE_UNITS, alphaFaults, bakePx, bounds, grainScale, imageUnits, isPaintUV, sideColors, type Recipe } from "./castleBuildingsLogic";
 import * as logic from "./castleBuildingsLogic";
 import { CASTLE_VIEW, spriteSize } from "./castleLook";
-import { PIGMENT_CAP, PIGMENT_K, pigmentMul } from "./stoneShader";
-import { COLORS } from "../util";
+import { PAINT_ROUGHNESS } from "./stoneShader";
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+import { readFileSync } from "node:fs";
+// @ts-ignore: as above
+import { fileURLToPath } from "node:url";
 import bakeSrc from "./castleBuildings.ts?raw";
 import castleSrc from "./castle.ts?raw";
 import blingSrc from "./bling.ts?raw";
@@ -33,23 +36,26 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
     expect(bakeSrc).toMatch(/models\/castle\/\$\{n\}\.glb/);
   });
 
-  it("one geometry and one shared stone material per building (tech D3), sprites at most 512 px", () => {
+  it("one geometry and one shared stone material per building (tech D3), sprites at most 512 px, 64 live at 512", () => {
     expect(bakeSrc).toMatch(/mergeGeometries/);
     expect((bakeSrc.match(/\bstone\(/g) ?? []).length).toBe(1); // the one shared material
-    expect(Number(/const PX = (\d+)/.exec(bakeSrc)![1])).toBeLessThanOrEqual(512);
+    expect(SPRITE_PX).toBeLessThanOrEqual(512);
+    expect([SPRITE_CAP, SPRITE_PX_SMALL]).toEqual([64, 384]);
+    expect(bakePx(0, "barracks")).toBe(512);
+    expect(bakePx(63, "aerie")).toBe(512);
+    expect(bakePx(64, "aerie")).toBe(384); // past the cap, spawners bake smaller
+    expect(bakePx(64, "tower")).toBe(512);
+    expect(bakeSrc).toMatch(/bakePx\(this\.imgs\.size, kind\)/);
   });
 
-  it("no team colour on any building: no tint, flag or banner in RECIPES (owner: pigment shift only)", () => {
+  it("no team tint, gold, trim box, plinth or tinted clone; one flag per building; the Garage keeps its banners", () => {
     const json = JSON.stringify(RECIPES);
     expect(json).not.toMatch(/"team"|"gold"|tint/);
-    expect(json).not.toMatch(/"flag/);
-    expect(bakeSrc).toMatch(/flag: none, "flag-banner-long": none/); // the Garage castle without its flags
-  });
-
-  it("the bake has no team trim, plinth, tinted clone or flag, and renders each kind once per team with the pigment", () => {
-    expect(bakeSrc).not.toMatch(/\btrim\b|\bslab\b[^)]|BoxGeometry|TINTS|tinted|art\.castle\.flag|this\.teams\[tm\]\s*[,}]/);
+    for (const [k, r] of Object.entries(RECIPES)) if (!r.castle) expect(r.parts.filter((q) => q.piece === "flag").length, k).toBe(1);
+    expect(bakeSrc).not.toMatch(/flag: none/);
+    expect(bakeSrc).not.toMatch(/\btrim\b[^)]*Mesh|\bslab\b[^)]|BoxGeometry|TINTS|tinted|art\.castle\.flag/);
     expect(bakeSrc).not.toMatch(/MODEL_LIFT|DEFAULT_LIFT|#5d6470|emissive/);
-    expect(bakeSrc).toMatch(/setPigment\(this\.teams\[tm\]\)/);
+    expect(bakeSrc).toMatch(/setPlayer\(css\)/); // one (kind, player) sprite, baked lazily in the player's colour
     expect(bakeSrc).toMatch(/ShadowMaterial/); // the shadow is baked, in the building's shape
   });
 
@@ -79,7 +85,8 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
   });
 
   it("Troll Quarry is the widest low building; Goblin Den a low wide mound with a door (art-director, step 9 review)", () => {
-    const q = bounds(RECIPES.workshop), d = bounds(RECIPES.kennel);
+    const noFlag = (r: Recipe) => bounds({ ...r, parts: r.parts.filter((p) => p.piece !== "flag") }); // a thin pole
+    const q = noFlag(RECIPES.workshop), d = noFlag(RECIPES.kennel);
     for (const k of SQUABBLE) expect(q.half, k).toBeGreaterThanOrEqual(bounds(RECIPES[k]).half - 1e-9);
     expect(q.height).toBeLessThan(0.7);
     expect(RECIPES.workshop.parts.filter((p) => p.piece === "rocks-large").length).toBeGreaterThanOrEqual(5);
@@ -129,29 +136,68 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
   });
 });
 
-describe("ownership = a slight stone pigment shift", () => {
-  const lin = (hex: string) => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
-  it("K is slight (0.05, capped; brief max 0.10) and the shader uses one shared uniform, stone stays grey (at most a quarter of the kit hue)", () => {
-    expect(PIGMENT_K).toBeGreaterThan(0); expect(PIGMENT_K).toBeLessThanOrEqual(0.08);
-    expect(shaderSrc).toMatch(/uPigment = PIGMENT;/);
+/** Area per class (paint / not) of a Castle Kit piece's triangles, read from its .glb (uv of each triangle's first
+ *  vertex: the kit maps every face to one flat colour-map cell). */
+function paintShare(piece: string): number {
+  const b = readFileSync(fileURLToPath(new URL(`../../public/models/castle/${piece}.glb`, import.meta.url)));
+  const jl = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + jl).toString()), bin = b.subarray(20 + jl + 8);
+  const acc = (i: number) => {
+    const a = j.accessors[i], bv = j.bufferViews[a.bufferView], n = { SCALAR: 1, VEC2: 2, VEC3: 3 }[a.type as string]!;
+    const size = { 5126: 4, 5123: 2, 5125: 4, 5121: 1 }[a.componentType as number]!, st = bv.byteStride ?? size * n;
+    const off = (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const rd = (o: number) => a.componentType === 5126 ? bin.readFloatLE(o) : a.componentType === 5123 ? bin.readUInt16LE(o) : a.componentType === 5125 ? bin.readUInt32LE(o) : bin.readUInt8(o);
+    return Array.from({ length: a.count }, (_, k) => Array.from({ length: n }, (_, c) => rd(off + k * st + c * size)));
+  };
+  let paint = 0, all = 0;
+  for (const m of j.meshes) for (const pr of m.primitives) {
+    const P = acc(pr.attributes.POSITION), U = acc(pr.attributes.TEXCOORD_0), I = acc(pr.indices).map((x) => x[0]);
+    for (let t = 0; t < I.length; t += 3) {
+      const [a, b2, c] = [P[I[t]], P[I[t + 1]], P[I[t + 2]]];
+      const u = [0, 1, 2].map((i) => b2[i] - a[i]), v = [0, 1, 2].map((i) => c[i] - a[i]);
+      const area = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+      all += area;
+      if (isPaintUV(U[I[t]][0], U[I[t]][1])) paint += area;
+    }
+  }
+  return paint / all;
+}
+
+describe("ownership = the player's colour on roofs, flags, doors and trim; stone never tinted (owner 2026-12-09)", () => {
+  it("the paint cells are the kit colour map's roof-blue and timber columns only", () => {
+    expect(isPaintUV(0.6, 0.6)).toBe(true); // roof blue
+    expect(isPaintUV(0.6, 0.9)).toBe(true); // timber
+    for (const [u, v] of [[0.85, 0.9], [0.95, 0.9], [0.2, 0.9], [0.4, 0.9], [0.05, 0.9], [0.6, 0.2], [0.1, 0.6]]) expect(isPaintUV(u, v), `${u},${v}`).toBe(false);
+  });
+  it("tint only on aPaint parts: roofs, flags and gates carry paint; walls, towers, battlements, pillars, stairs and rocks none", () => {
+    for (const k of ["tower-hexagon-roof", "tower-square-top-roof-high", "tower-square-top-roof-high-windows", "flag", "flag-banner-long", "gate", "siege-ballista"])
+      expect(paintShare(k), k).toBeGreaterThan(0.15);
+    for (const k of ["wall", "wall-half", "wall-narrow", "wall-pillar", "wall-doorway", "tower-square-base", "tower-square-top", "tower-hexagon-base", "tower-hexagon-top", "stairs-stone", "rocks-large", "rocks-small"])
+      expect(paintShare(k), k).toBe(0);
+    for (const k of ["tower-square-mid-windows", "tower-square-mid-door", "metal-gate"]) expect(paintShare(k), k).toBeLessThan(0.05);
+  });
+  it("the shader: one shared uPlayer uniform mixed in only where aPaint = 1; stone stays neutral grey; painted parts matte", () => {
+    expect(shaderSrc).toMatch(/uPlayer = PLAYER;/);
+    expect(shaderSrc).not.toMatch(/uPigment|PIGMENT_K|pigmentMul/);
+    expect(shaderSrc).toMatch(/diffuseColor\.rgb = mix\(stoneC, paintC, paint\);/);
+    expect(/vec3 stoneC = [^;]*;/.exec(shaderSrc)![0]).not.toMatch(/uPlayer/); // stone never tinted
     expect(Number(/mix\(vec3\(g0\), diffuseColor\.rgb, ([0-9.]+)\)/.exec(shaderSrc)![1])).toBeLessThanOrEqual(0.05); // neutral (art-director: walls read beige)
+    expect(PAINT_ROUGHNESS).toBe(0.75);
+    expect(bakeSrc).toMatch(/paint\.getX\(i\) > 0\.5 \? 1 : shade/); // rock/door shades never darken a painted part
   });
-  it("West reads faintly warm, East faintly cool, luminance within 3%", () => {
-    const [w, e] = PIGMENTS.map((p) => pigmentMul(lin(p)));
-    expect(w[0]).toBeGreaterThan(w[2]);
-    expect(e[2]).toBeGreaterThan(e[0]);
-    for (const m of [w, e]) {
-      expect(Math.abs(m[0] * 0.299 + m[1] * 0.587 + m[2] * 0.114 - 1)).toBeLessThan(0.03);
-      for (const x of m) expect(Math.abs(x - 1)).toBeLessThan(0.25);
-    }
+  it("each Castle Squabble side's colour is its first seated player's (seat order, bots included)", () => {
+    expect(sideColors([{ tm: 0, c: 0 }, { tm: 1, c: 1 }, { tm: 0, c: 2 }])).toEqual([0, 1]);
+    expect(sideColors([{ tm: 1, c: 0 }, { tm: 0, c: 1 }, { tm: 1, c: 2 }])).toEqual([1, 0]);
+    expect(sideColors([{ tm: 0, c: 4 }, { tm: 0, c: 3 }, { tm: 1, c: 7 }])).toEqual([3, 7]);
+    expect(sideColors(undefined)).toEqual([0, 1]);
+    expect(castleSrc).toMatch(/sprites\.render\([^;]*TEAM\)/); // the castles are rendered in their side's colour
+    expect(spriteSrc).toMatch(/setPlayer\(colors\[tm\]/);
+    expect(castleSrc).toMatch(/towers\?\.get\(kind, col\)/); // each building in its owner's colour
   });
-  it("the shift is capped: no channel of any team's or Bling player's stone moves more than 2.5% (no mauve, pink, olive)", () => {
-    expect(PIGMENT_CAP).toBeLessThanOrEqual(0.03);
-    for (const hex of [...PIGMENTS, ...COLORS.slice(0, 8)]) {
-      const m = pigmentMul(lin(hex));
-      for (const x of m) expect(Math.abs(x - 1), hex).toBeLessThanOrEqual(PIGMENT_CAP + 1e-9);
-      expect(Math.abs(m[0] * 0.299 + m[1] * 0.587 + m[2] * 0.114 - 1), hex).toBeLessThan(1e-9); // same brightness
-    }
+});
+
+describe("removed: the old pigment shift", () => {
+  it("no pigment shift left anywhere", () => {
+    for (const src of [shaderSrc, bakeSrc, spriteSrc, castleSrc, blingSrc]) expect(src).not.toMatch(/setPigment|PIGMENTS/);
   });
 });
 
