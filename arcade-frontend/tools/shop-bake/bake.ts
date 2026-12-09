@@ -14,13 +14,16 @@ import { dress } from "../../src/games/blingDress";
 import { lookFor, METALS, type Levels } from "../../src/games/blingLook";
 import { modelUrl } from "../../src/td/render/horde";
 import { SHOPS } from "../../src/games/shopLogic";
+import { hookOutline } from "../../src/games/chonkArt";
 
-const GAME = "bling-my-grunt";
+const GAME = new URLSearchParams(location.search).get("game") ?? "bling-my-grunt"; // or chonk-sticks (docs/art/chonk-shop.md)
 const HEAD_FROM = Number(new URLSearchParams(location.search).get("head") ?? "0.2"); // makeAxe: handle from y 0 up, head near the top
+const BUST_TURN = Number(new URLSearchParams(location.search).get("bturn") ?? "-0.8");
+const LEAN = Number(new URLSearchParams(location.search).get("lean") ?? "-1.2");
 const REGEN_TURN = Number(new URLSearchParams(location.search).get("turn") ?? "-1.3");
 const FRAME = 160; // px per sprite in the atlas
 const SS = 3; // rendered at 3x, then downscaled (clean edges)
-const COLS = 4;
+const COLS = GAME === "chonk-sticks" ? 3 : 4;
 const STEEL = METALS[2];
 const FILL = 0.68; // the subject's share of the frame
 const LOW = 0.51; // the subject's centre sits this far down the frame (slightly low)
@@ -64,8 +67,105 @@ function wearTex(): THREE.Texture {
   return t;
 }
 const WEAR = wearTex();
+/** Chonk's dark worn iron (the meat hook, the pauldron): same wear as the steel, roughness ~0.5. */
+const iron = () => new THREE.MeshStandardMaterial({ color: "#3f3c39", roughness: 1.1, roughnessMap: WEAR, metalness: 0.65, bumpMap: WEAR, bumpScale: 0.8, envMapIntensity: 0.45 });
+const leather = () => new THREE.MeshStandardMaterial({ color: "#3b2516", roughness: 0.85, metalness: 0, bumpMap: WEAR, bumpScale: 0.4 });
+
+/** Chonk's meat hook in 3D: chonkArt's outline (shank, curve to a needle point) extruded, an eye for the chain and a
+ *  barb raking back from the point. Hook units as the 2D hook (about 40 long); shank along +x, the curve hangs below. */
+function meatHook(): THREE.Group {
+  const g = new THREE.Group();
+  const pts = hookOutline(28);
+  const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, -y)));
+  const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 3, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.6, bevelSegments: 2, curveSegments: 4 }).translate(0, 0, -1.5), iron());
+  const eye = new THREE.Mesh(new THREE.TorusGeometry(4.5, 1.3, 10, 24), iron());
+  eye.position.set(-16, 0, 0);
+  const tip = pts[Math.floor(pts.length / 2)];
+  const th = -Math.PI / 2 + Math.PI * 1.05, bx = 6 + Math.cos(th) * 8, by = 10 + Math.sin(th) * 8;
+  const barb = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(bx + 1.5, -(by - 1.5)), new THREE.Vector2(bx - 6, -(by + 4.5)), new THREE.Vector2(bx + 2.5, -(by + 1.5))]),
+    { depth: 2, bevelEnabled: false }).translate(0, 0, -1), iron());
+  g.add(blade, eye, barb);
+  g.userData.tip = new THREE.Vector3(tip[0], -tip[1], 0);
+  return g;
+}
+/** An iron chain of `n` links from the origin along +x (links alternate flat / edge-on). */
+function chain(n: number, ghost = 0): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const m = iron();
+    if (ghost) { m.transparent = true; m.opacity = ghost; m.depthWrite = false; }
+    const l = new THREE.Mesh(new THREE.TorusGeometry(2.8, 1.1, 8, 18), m);
+    l.scale.set(1.5, 1, 1);
+    l.position.x = 2.6 + i * 5.4;
+    if (i % 2) l.rotation.x = Math.PI / 2;
+    g.add(l);
+  }
+  return g;
+}
+/** Raw meat: deep red with pale fat marbling. */
+function meatTex(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  const r = rng(9);
+  g.fillStyle = "#5c231e"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 400; i++) { const v = r(); g.fillStyle = `rgba(${80 + v * 60},${22 + v * 18},${20 + v * 14},0.35)`; g.beginPath(); g.arc(r() * 256, r() * 256, 3 + r() * 14, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = "rgba(214,190,170,0.22)"; // faint fat seams
+  for (let i = 0; i < 40; i++) { g.lineWidth = 0.6 + r() * 1.4; g.beginPath(); let x = r() * 256, y = r() * 256; g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 18; y += 6 + r() * 8; g.lineTo(x, y); } g.stroke(); }
+  g.fillStyle = "rgba(225,205,180,0.8)"; g.fillRect(0, 0, 256, 22); // the fat cap at the wide end
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** A haunch of meat: a fat ham shape (lathe) with its bone sticking out of the narrow end. Long axis +y, ~30 units. */
+function haunch(): THREE.Group {
+  const g = new THREE.Group();
+  const prof: THREE.Vector2[] = [];
+  for (let i = 0; i <= 16; i++) { const t = i / 16; prof.push(new THREE.Vector2(Math.max(0.01, Math.sin(Math.PI * Math.pow(t, 0.75)) * 11 * (1 - 0.55 * t)), -13 + t * 26)); }
+  const meat = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), new THREE.MeshStandardMaterial({ map: meatTex(), roughness: 0.5, metalness: 0, bumpMap: WEAR, bumpScale: 1.5 }));
+  meat.scale.set(1, 1, 0.85);
+  const boneM = new THREE.MeshStandardMaterial({ color: "#c9b994", roughness: 0.75, bumpMap: WEAR, bumpScale: 1 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2, 11, 12), boneM); shaft.position.y = 17;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 10), boneM); knob.scale.set(1.3, 0.8, 1); knob.position.y = 22.5;
+  g.add(meat, shaft, knob);
+  return g;
+}
+/** Dark blood drops (the game has blood; nothing beyond drips). */
+function drips(at: THREE.Vector3[], size: number): THREE.Group {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: "#5e0606", roughness: 0.2, metalness: 0 });
+  at.forEach((p, i) => { const d = new THREE.Mesh(new THREE.SphereGeometry(size * (1 - 0.15 * (i % 3)), 10, 8), m); d.scale.set(1, 1.7, 1); d.position.copy(p); g.add(d); });
+  return g;
+}
+/** A layered pauldron: three overlapping riveted lames (flattened dome caps with rolled lips) stepping down and out;
+ *  Chonk's in rough iron strapped on with leather and studs, Bling's in steel. */
+function pauldron(mat: () => THREE.Material, straps: boolean): THREE.Group {
+  const plate = new THREE.Group();
+  [[0.2, 0, 0], [0.23, -0.07, 0.03], [0.26, -0.14, 0.06]].reverse().forEach(([r, y, z]) => {
+    const lame = new THREE.Group();
+    const th = 1.15;
+    lame.add(new THREE.Mesh(new THREE.SphereGeometry(r, 40, 14, 0, Math.PI * 2, 0, th), mat()));
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(r * Math.sin(th), 0.013, 8, 48), mat());
+    lip.rotation.x = Math.PI / 2; lip.position.y = r * Math.cos(th);
+    lame.add(lip);
+    for (let k = 0; k < (straps ? 9 : 6); k++) { // rivets (studs on the iron one) just above the lip
+      const ph = (k / (straps ? 9 : 6)) * Math.PI * 2, t2 = th - 0.1;
+      const rv = new THREE.Mesh(straps ? new THREE.ConeGeometry(0.016, 0.03, 8) : new THREE.SphereGeometry(0.012, 8, 6), mat());
+      const n = new THREE.Vector3(Math.cos(ph) * Math.sin(t2), Math.cos(t2), Math.sin(ph) * Math.sin(t2));
+      rv.position.copy(n).multiplyScalar(r * 1.01);
+      rv.quaternion.setFromUnitVectors(UP, n);
+      lame.add(rv);
+    }
+    if (straps) for (const a of [Math.PI * 0.5 - 0.6, Math.PI * 0.5 + 0.6]) // two leather straps over every lame
+      lame.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.03, 6, 14, a - 0.13, 0.26, 0, th + 0.02), leather()));
+    lame.scale.y = 0.55;
+    lame.position.set(0, y, z);
+    plate.add(lame);
+  });
+  return plate;
+}
 // blingDress's steel (roughness 0.45) with wear: mottled roughness, scratches and a faint bump, so it reads as worn metal
-const steel = (glow = 0) => new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.62, roughnessMap: WEAR, metalness: 0.8,
+const steel = (glow = 0) => new THREE.MeshStandardMaterial({ color: STEEL, roughness: 1, roughnessMap: WEAR, metalness: 0.75,
   bumpMap: WEAR, bumpScale: 0.6, emissive: glow ? new THREE.Color("#ff6a00") : new THREE.Color(0), emissiveIntensity: glow * 2.2, envMapIntensity: 0.9 });
 
 /** An axe with its head in steel (as blingDress does), optionally burning. */
@@ -293,8 +393,41 @@ function bestTime(clip: string, pick: (r: THREE.Object3D) => number) {
   return best;
 }
 
-// ------------------------------------------------------------------------------------------------ the eight sprites
-const SPRITES: Record<string, () => HTMLCanvasElement> = {
+// ------------------------------------------------------------------------------------------------ the sprites
+/** Warrok head and shoulders, upright, front three-quarter, bright key + strong rim (health, Bling and Chonk alike). */
+function healthBust() {
+  const s = new THREE.Scene();
+  const o = orc({}, "idle", 0.4, undefined, false);
+  o.root.rotation.set(-0.42, AZ + BUST_TURN, 0, "YXZ"); // leaned back: Warrok's idle hunch, stood up straight
+  s.add(o.root);
+  o.root.updateMatrixWorld(true);
+  const neck = at(bone(o.root, "Neck")), chest = at(bone(o.root, "Spine1"));
+  const cut = keep(UP, chest.lerp(neck, 0.45));
+  clip(o.root, [cut]);
+  return shoot(s, pointsOf(o.root, [cut], 2));
+}
+/** Drops alpha islands smaller than `min` px (stray slivers of a clipped model). */
+function despeck(c: HTMLCanvasElement, min = 40) {
+  const g = c.getContext("2d")!;
+  const im = g.getImageData(0, 0, c.width, c.height), d = im.data, W = c.width, H = c.height;
+  const seen = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    if (seen[i] || d[i * 4 + 3] < 6) continue;
+    const comp: number[] = [i]; seen[i] = 1;
+    for (let k = 0; k < comp.length; k++) {
+      const j = comp[k], x = j % W, y = (j / W) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy, n = ny * W + nx;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[n] || d[n * 4 + 3] < 6) continue;
+        seen[n] = 1; comp.push(n);
+      }
+    }
+    if (comp.length < min) for (const j of comp) d[j * 4 + 3] = 0;
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+const BLING: Record<string, () => HTMLCanvasElement> = {
   damage() { // one big steel axe, diagonal, framed on its head; the handle runs out of the frame
     const s = new THREE.Scene();
     const axe = steelAxe();
@@ -338,24 +471,7 @@ const SPRITES: Record<string, () => HTMLCanvasElement> = {
   },
   armor() { // a layered steel pauldron (cap + two lames, riveted) in front of the spiked helmet
     const s = new THREE.Scene();
-    const plate = new THREE.Group(); // three overlapping lames, each a flattened dome cap with a rolled lip, stepping down and out
-    [[0.2, 0, 0], [0.23, -0.07, 0.03], [0.26, -0.14, 0.06]].reverse().forEach(([r, y, z]) => {
-      const lame = new THREE.Group();
-      const th = 1.15;
-      lame.add(new THREE.Mesh(new THREE.SphereGeometry(r, 40, 14, 0, Math.PI * 2, 0, th), steel()));
-      const lip = new THREE.Mesh(new THREE.TorusGeometry(r * Math.sin(th), 0.013, 8, 48), steel());
-      lip.rotation.x = Math.PI / 2; lip.position.y = r * Math.cos(th);
-      lame.add(lip);
-      for (let k = 0; k < 6; k++) { // rivets just above the lip
-        const ph = (k / 6) * Math.PI * 2, t2 = th - 0.1;
-        const rv = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), steel());
-        rv.position.set(Math.cos(ph) * Math.sin(t2) * r * 1.01, Math.cos(t2) * r * 1.01, Math.sin(ph) * Math.sin(t2) * r * 1.01);
-        lame.add(rv);
-      }
-      lame.scale.y = 0.55;
-      lame.position.set(0, y, z);
-      plate.add(lame);
-    });
+    const plate = pauldron(steel, false);
     plate.rotation.set(0.35, AZ, -0.35);
     plate.position.set(0.1, -0.03, 0.16);
     const helm = new THREE.Group();
@@ -371,16 +487,7 @@ const SPRITES: Record<string, () => HTMLCanvasElement> = {
     s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) (m.material as THREE.Material).side = THREE.DoubleSide; });
     return shoot(s, pointsOf(s, [], 1));
   },
-  health() { // Warrok head and shoulders at full bulk (health 20), front three-quarter
-    const s = new THREE.Scene();
-    const o = orc({ health: 20 }, "idle", 0.4, undefined, false);
-    o.root.rotation.y = AZ - 0.3;
-    s.add(o.root);
-    o.root.updateMatrixWorld(true);
-    const cut = keep(UP, at(bone(o.root, "Spine1")).lerp(at(bone(o.root, "Neck")), 0.35));
-    clip(o.root, [cut]);
-    return shoot(s, pointsOf(o.root, [cut], 2));
-  },
+  health: healthBust,
   regen() { // Warrok raising his fist (the swing's wind-up), the fist and forearm in the green life glow (regen 20)
     const s = new THREE.Scene();
     const t = bestTime("attack", (r) => at(bone(r, "RightHand")).y - at(bone(r, "Head")).y);
@@ -441,7 +548,7 @@ const SPRITES: Record<string, () => HTMLCanvasElement> = {
         size: o.h * (0.035 + 0.07 * k), color: new THREE.Color("#a5967c"), alpha: 0.5 - 0.32 * k };
     }));
     pts.push(heel.clone().addScaledVector(back, o.h * 0.15));
-    return shoot(s, pts);
+    return despeck(shoot(s, pts));
   },
   count() { // three whole grunts in a staggered row, nearest largest, soft contact shadows
     const s = new THREE.Scene();
@@ -465,6 +572,85 @@ const SPRITES: Record<string, () => HTMLCanvasElement> = {
 };
 
 // ------------------------------------------------------------------------------------------------ bake
+// Chonk Sticks (docs/art/chonk-shop.md Part B): upgrades don't change the orc's look, so the icons show the game's own
+// props (the meat hook and chain, Warrok) doing what the upgrade means.
+const HOOK_DIR = new THREE.Vector3().addScaledVector(RIGHT, 1).addScaledVector(SCREEN_UP, 0.75).normalize(); // up and to the right on screen
+/** Turns `o` (+x along its shank) to point along `dir`, flat side to the camera. */
+function aim(o: THREE.Object3D, dir: THREE.Vector3) {
+  const z = VIEW.clone(), x = dir.clone().sub(z.clone().multiplyScalar(dir.dot(z))).normalize(), y = new THREE.Vector3().crossVectors(z, x);
+  o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+const CHONK: Record<string, () => HTMLCanvasElement> = {
+  hook_speed() { // the hook in flight, chain stretched out diagonally behind it, motion blur on the chain only
+    const s = new THREE.Scene();
+    const h = meatHook(); aim(h, HOOK_DIR); h.scale.setScalar(1.35); s.add(h);
+    const c = chain(7); aim(c, HOOK_DIR.clone().negate()); c.position.copy(HOOK_DIR).multiplyScalar(-20); s.add(c);
+    for (let k = 1; k <= 4; k++) { // the blur: fading copies trailing behind
+      const gch = chain(7, 0.3 - 0.05 * k); aim(gch, HOOK_DIR.clone().negate()); gch.position.copy(HOOK_DIR).multiplyScalar(-20 - k * 2.4); s.add(gch);
+    }
+    return shoot(s, [...pointsOf(h, [], 1), ...pointsOf(c, [], 2)]);
+  },
+  hitbox() { // an oversized, wide-billed hook with a normal one behind it for scale
+    const s = new THREE.Scene();
+    const big = meatHook(); big.scale.set(1.25, 1.55, 1.3); aim(big, SCREEN_UP.clone().addScaledVector(RIGHT, 0.25)); big.scale.set(1.25, 1.55, 1.3);
+    const small = meatHook(); aim(small, SCREEN_UP.clone().addScaledVector(RIGHT, 0.25)); small.scale.setScalar(0.62);
+    small.position.copy(RIGHT).multiplyScalar(-24).addScaledVector(VIEW, -12).addScaledVector(SCREEN_UP, -6);
+    s.add(big, small);
+    return shoot(s, [...pointsOf(big, [], 1), ...pointsOf(small, [], 1)]);
+  },
+  run_speed() { // Warrok's bare clawed foot and shin, dust off the heel (chonks are barefoot)
+    const s = new THREE.Scene();
+    const o = orc({}, "idle", 0.4, undefined, false);
+    o.root.rotation.y = AZ + Math.PI / 2; // his right side to the camera, toes to the right
+    s.add(o.root);
+    o.root.updateMatrixWorld(true);
+    const r = o.root;
+    const ankle = at(bone(r, "RightFoot")), toe = at(bone(r, "RightToe_End")), knee = at(bone(r, "RightLeg")), other = at(bone(r, "LeftFoot"));
+    const side = ankle.clone().sub(other); side.y = 0; const sideN = side.clone().normalize();
+    const fwd = toe.clone().sub(ankle); fwd.y = 0; fwd.normalize();
+    const cuts = [keep(side, ankle.clone().lerp(other, 0.5)), keep(sideN.clone().negate(), ankle.clone().addScaledVector(sideN, o.h * 0.05)),
+      keep(fwd.clone().negate(), toe.clone().addScaledVector(fwd, o.h * 0.03)), keep(fwd, ankle.clone().addScaledVector(fwd, -o.h * 0.08)),
+      keep(UP.clone().negate().addScaledVector(VIEW, LEAN), knee.clone().lerp(ankle, 0.3))]; // the shin cut leans so we never look into the hollow leg
+    clip(r, cuts);
+    const pts = pointsOf(r, cuts, 1);
+    const heel = ankle.clone().addScaledVector(fwd, -o.h * 0.03); heel.y = o.h * 0.015;
+    s.add(puffs(46, 5, (rr) => {
+      const k = rr();
+      return { p: heel.clone().addScaledVector(fwd, -o.h * (0.01 + 0.08 * k)).add(new THREE.Vector3(0, o.h * 0.05 * k * rr(), 0)),
+        size: o.h * (0.03 + 0.05 * k), color: new THREE.Color("#a5967c"), alpha: 0.5 - 0.32 * k };
+    }));
+    pts.push(heel.clone().addScaledVector(fwd, -o.h * 0.09));
+    return despeck(shoot(s, pts), 400);
+  },
+  health: healthBust,
+  damage() { // the meat hook through a raw haunch, a few dark drips
+    const s = new THREE.Scene();
+    const ham = haunch();
+    ham.scale.setScalar(1.25);
+    ham.rotation.set(0.2, AZ, 0.35);
+    s.add(ham);
+    const h = meatHook(); aim(h, SCREEN_UP.clone().addScaledVector(RIGHT, -0.15)); // shank up, the point through the meat
+    h.scale.setScalar(1.15);
+    h.position.copy(SCREEN_UP).multiplyScalar(12).addScaledVector(RIGHT, -6);
+    // the point comes out of the meat's front: the part of the curve inside the ham is hidden by it
+    s.add(h);
+    ham.updateMatrixWorld(true);
+    const low = new THREE.Box3().setFromObject(ham).min;
+    s.add(drips([new THREE.Vector3(0.2, low.y + 1, 2), new THREE.Vector3(-3, low.y - 3, 1), new THREE.Vector3(3.5, low.y + 3, 3)].map((p) => p.add(new THREE.Vector3(0, 0, 0))), 1.1));
+    return shoot(s, [...pointsOf(ham, [], 1), ...pointsOf(h, [], 1), new THREE.Vector3(0, low.y - 5, 0)]);
+  },
+  armor() { // a rough iron pauldron strapped on with leather, studded, scratched
+    const s = new THREE.Scene();
+    const p = pauldron(iron, true);
+    p.rotation.set(0.35, AZ, -0.35);
+    s.add(p);
+    s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) (m.material as THREE.Material).side = THREE.DoubleSide; });
+    return shoot(s, pointsOf(s, [], 1));
+  },
+};
+const SPRITES = GAME === "chonk-sticks" ? CHONK : BLING;
+if (GAME === "chonk-sticks") { CHARACTERS.add("run_speed"); CHARACTERS.delete("move_speed"); CHARACTERS.delete("count"); CHARACTERS.delete("regen"); }
+
 async function bake() {
   await loadOrc();
   const keys = SHOPS[GAME].items.map((i) => i.key);
