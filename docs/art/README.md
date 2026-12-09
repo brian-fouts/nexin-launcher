@@ -24,6 +24,8 @@ fonts until a source is approved here (system serif for titles/numbers). Emoji i
 icons become baked renders of art-package models (plan 2026-12-08 step 2). Shop item sprites: one atlas per game,
 `arcade-frontend/public/sprites/<game>/shop.json` + its image (frames keyed by item, <= 1024 x 1024); the shop
 (shop.ts) uses it as soon as it is committed and complete, placeholders until then. Item keys per game: shopLogic.ts `SHOPS`.
+**Shop icons are renders of what the item visibly adds in the game** (same light rig for the whole set, transparent,
+no text, no emoji): brief [arcade-shop.md](arcade-shop.md).
 
 ## Asset sources
 
