@@ -51,3 +51,113 @@ team of players vs a team of bots the same size"
   fill in the unfilled seats with bots"): launcher setting "Players" (2/4/6/8/10), two even sides. The session takes at
   most that many players (matchmaker + SDK read `seats`); each player picks West or East in the lobby (a side with a
   free seat); at the start every empty seat is a bot.
+
+## Big map (owner, 2026-12-08)
+
+"The map should be about 4 times as big, so that the screen can only really show 1 castle or the middle of the map
+(no castles) at all. you should be surprised when enemies show up at your castle when you arent paying attention."
+Plus: "shared build area" (teammates keep sharing one build area). Plan: docs/feedback-2026-12-08.md step 6; tech
+S1, S5, D2 in docs/tech/feedback-2026-12-08.md.
+
+**What's new and what it teaches.** Nothing changes in the rules; the map does. New skill: *attention*. You can watch
+the front (read their mix, counter-build) or your gate (Rescue Strike, which needs you home: reach 420), not both.
+Home defense (Arrow Tower, Shrine, a spawner or two whose units are still near home) now matters because your army is
+far away. Counters take longer to land (build -> first unit at the middle: footman 7 + 26 = 33 s, was 17 s), so
+reading the enemy early is rewarded. No minimap in this step (it would kill the surprise).
+
+### Constants (castle.py; game-dev types these in)
+
+| Constant | Now | New | Why |
+|---|---|---|---|
+| `W, H` | 2000, 800 | **4000, 1600** | 2x per axis = 4x area |
+| `CASTLE_X` | (380, W-380) | **(380, W-380) = (380, 3620)** | formula stays; gap 1240 -> **3240** |
+| `CASTLE_Y` | H/2 = 400 | **H/2 = 800** | formula stays |
+| `ZONE_Y` | 40 | **CASTLE_Y - ROWS*CELL/2 = 440** | build area stays centred on its castle (write it as the formula) |
+| `zone_x0` | 30 / W-330 | **30 / W-330 = 3670** | formula stays: area behind the castle |
+| `CELL, COLS, ROWS` | 60, 5, 12 | **stay** (area 300 x 720, shared per team) | owner: shared area; same slot count keeps the economy |
+| `CASTLE_HP, CASTLE_R` | 4000, 60 | **stay** | siege phase unchanged |
+| `DEFEND_R` | 520 | **stays 520** | "near my castle" is a local idea, not a map fraction |
+| home-half test `abs(u.x-home) < W/2` | 1000 | **new `RECALL_R = 1000`** (absolute, replaces `W/2`) | must NOT scale to 2000: units at the middle (1620 out) stay committed; a footman 1000 out is home in 16 s, further out it's too late anyway |
+| `STRIKE_REACH, STRIKE_R, STRIKE_DMG, STRIKE_DELAY` | 420, 170, 450, 0.8 | **stay** | strike is a gate tool: you must be looking home |
+| `TOWER` range 230, `SHRINE` 150, `CASTLE_GUN` 270 | | **stay** | |
+| unit speeds, hp, dmg, cd, range, splash, bounties | | **stay** | per-unit feel unchanged; only march times grow |
+| lane spread `uniform(-90, 90)` | 90 | **stays; name it `LANE = 90`** | 2*LANE = 180 < min aggro 200: opposing streams always see each other (no ghosting past) |
+| aggro `max(200, range+60)` | | **stays** | |
+| `INCOME_EVERY, BASE_INCOME`, building costs/`every`/income | 10 s, 20 | **stay** | economy is map-independent |
+| `TIME_LIMIT` | 25 min | **stays** | math below |
+| bots: strike when >= 6 enemies within 330 of home; build timer 2-4 s; placement in `zone_x0`/`ZONE_Y` | | **stay** (placement follows the constants) | bots don't look at a screen |
+| new `UNIT_CAP` | none | **200 per team** (a spawner skips its spawn while its team has 200 units) | longer marches put more units in transit; bounds tick cost (S1/S5) |
+| new `CAM_VIEW_W` (sent in `view()` as `vw`) | fit whole map | **1800 world units** visible width at every canvas size | single source for the client camera |
+
+Camera (castle.ts): scale `s = (canvas width - side panel) / vw`, so every screen shows exactly 1800 units across
+(1280x720 with the 260 side panel: s = 0.567, units ~11% larger than today's 0.51; wide screens zoom in, never see
+more). Clamp the view inside [0, W] x [0, H]. Follow (default) = centred on your castle, clamped (West shows x 0..1800:
+your build area, castle and DEFEND_R ring out to 900); Manual = arrows / edge pan / drag; panning by hand switches to
+Manual; C toggles and recentres (shared HUD rule, docs/arcade/README.md). No zoom-out past `vw`.
+
+Geometry checks (castle drawn with its paving pad, half-width 170):
+- Two castles never on one screen: gap 3240 > vw + 2*170 = 2140 (margin 1100).
+- Middle shows no castle: view centred at 2000 spans 1100..2900; nearest castle pad edge 550 / 3450 (margin 550).
+- Middle to the enemy DEFEND_R edge: 2000 - (380+520) = **1100** units of no man's land (old map: 1000 - 900 = 100).
+
+### March time per speed band (castle to castle, `gap / speed`, no fights)
+
+| Band | Units (speed) | Now | Big map | Target |
+|---|---|---|---|---|
+| Fast (>= 90) | Goblin Raider 115, Minotaur 92 | 10.8, 13.5 s | **28.2, 35.2 s** | 25-40 s |
+| Medium (70-89) | Frost Dragon 85, Centaur 80, Fire Dragon 70 | 14.6, 15.5, 17.7 s | **38.1, 40.5, 46.3 s** | 35-50 s |
+| Slow (55-69) | Orc Grunt 62, Dark Shaman 58 | 20.0, 21.4 s | **52.3, 55.9 s** | 48-60 s |
+| Siege (< 55) | Troll 45 | 27.6 s | **72.0 s** | 65-80 s |
+
+Warning time ("surprise" but fair): Follow shows your side out to x 1800, i.e. 1420 from your castle; the fastest
+unit (raider) crosses that in 12 s, a grunt in 23 s. Looking at the middle, your gate is off-screen: you learn about a
+raid from the alert below.
+
+### A typical match still ends before TIME_LIMIT (math)
+
+Match = economy race (map-independent) + crossing + siege. The map adds only travel:
+1. **Latency per counter-swing:** extra gap 2000 / speed = 17 s (raider) to 44 s (troll), ~30 s for a typical mix.
+   A decided match has about 4 swings (opening, first counter, mid push, final push): +2.0 min.
+2. **Crossing the no man's land:** with a flow edge r = 1.3 (one good counter: MATRIX gives 1.25-2.0), Lanchester
+   survivors per clash sqrt(1 - 1/r^2) = 0.64; survivors march at full speed about half the time, so the front moves
+   ~0.32 x 62 = 20 u/s: 1100 / 20 = **55 s** (old map: 100 u, ~5 s). +0.9 min.
+3. **Opening:** first contact 7 + 1620/62 = 33 s (was 17 s). +0.3 min.
+4. **Siege unchanged:** a 10-unit mid-game push at the gate (4 grunts 9.6 dps vs fort, 2 trolls 46.7, 2 minotaurs
+   14.2, 2 raiders 9.0) = 178 dps -> 4000 HP in **22 s**; the castle gun (<= 37.5 dps) kills one grunt per ~10 s and
+   can't hold it. Same as today.
+5. In-transit units are a pipeline: flows (units/s) at the front don't depend on distance, so the stronger economy
+   still wins; distance adds delay, not a defender bonus (and RECALL_R keeps it so).
+Total added: **~3.2 min**. TIME_LIMIT 25 min therefore holds if today's decided matches run <= ~18 min; the target on
+the big map is a **median of 12-20 min and <= 20% of matches ending on time**. Today no castle match log exists, so
+the step adds one (as Chonk does): the review checks the numbers from real matches (step-6 live review), and if the
+median is > 20 min the fix is CASTLE_HP 4000 -> 3200 (siege 22 s -> 18 s and fewer swings needed), not a longer limit.
+
+Balance risks to watch (review, no new mechanic): bigger in-transit blobs favour splash (Shaman, Troll, Fire Dragon)
+and the Rescue Strike (170 radius); later first contact (+16 s) makes an opening Bank slightly safer; Arrow Tower and
+Shrine gain value as home defense. All stay within "viable, not required".
+
+### Feedback (why you lost the gate)
+
+Surprise is intended, unreadable loss is not: on `castle_hit` for your castle while it's off-screen, after >= 10 s
+without one, show "Your castle is under attack!" plus an arrow at the screen edge pointing at it; click it (or C) to
+jump home in Follow. No warning before the first hit (the owner wants the surprise).
+
+### Done means
+
+1. castle.py has the table's values: W, H = 4000, 1600; gap 3240; ZONE_Y = CASTLE_Y - ROWS*CELL/2 = 440; RECALL_R
+   = 1000; LANE = 90; UNIT_CAP = 200; CAM_VIEW_W = 1800 sent as `vw`; every "stays" constant unchanged.
+2. pytest geometry: gap > CAM_VIEW_W + 340; W/2 - CAM_VIEW_W/2 > CASTLE_X[0] + 170; build area inside the map,
+   centred on CASTLE_Y, 5x12, shared by the team (teammate A builds, teammate B can't overlap it).
+3. pytest march time: for every unit, `(CASTLE_X[1]-CASTLE_X[0]) / speed` is inside its band's target (table above);
+   none < 25 s or > 80 s.
+4. pytest `2 * LANE < 200` (min aggro); pytest STRIKE_REACH: strike at CASTLE_X[0]+420 accepted, +421 refused
+   (fix the old test's hard-coded 1900/400 to use the constants).
+5. pytest recall (single interaction, like the existing defend test): an enemy within DEFEND_R of home; own unit
+   900 from home turns back, one 1100 from home does not.
+6. pytest UNIT_CAP: with 200 team units a spawner's timer fires but no unit appears.
+7. pytest tick <= 10 ms at 2 x UNIT_CAP units + 120 buildings (assert 20 ms, one timed tick, S1/S5).
+8. Castle logs one match summary at the end (duration, win type castle/time, castle HP, per-player spent/built), so
+   item 10 is measurable.
+9. vitest: visible width == `vw` at 1280x720 and 1920x1080; view clamped to the map; Follow centres own castle
+   (clamped); at 1280x720 no view position shows both castles' pads; off-screen castle-hit arrow appears and clears.
+10. Live (after deploy, first 10+ real or bot-filled matches): median length 12-20 min, <= 20% end on time.
