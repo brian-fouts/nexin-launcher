@@ -50,7 +50,7 @@ export const CREDITS: Section[] = [
     items: [
       { what: 'Realistic trees and bushes (ez-tree)', by: 'Daniel Greenheck', url: 'https://github.com/dgreenheck/ez-tree', ...MIT, usedIn: 'Tower Defense' },
       { what: 'Nature Kit (fallback trees)', by: 'Kenney', url: 'https://kenney.nl/assets/nature-kit', ...CC0, usedIn: 'Tower Defense' },
-      { what: 'Castle Kit', by: 'Kenney', url: 'https://kenney.nl/assets/castle-kit', ...CC0, usedIn: 'Tower Defense, Stronghold, Castle Squabble, Chonk Sticks (shop stall base, baked by arcade-frontend/tools/stall-bake)' },
+      { what: 'Castle Kit', by: 'Kenney', url: 'https://kenney.nl/assets/castle-kit', ...CC0, usedIn: 'Tower Defense, Stronghold, Castle Squabble (castle and every building), Bling My Grunt (Garage, tower, barricade), Chonk Sticks (shop stall base, baked by arcade-frontend/tools/stall-bake)' },
       { what: 'three.js (3D engine)', by: 'three.js authors', url: 'https://threejs.org', ...MIT, usedIn: 'Tower Defense, Menagerie, Terrain, Ice Shenanigans, Polar Pickup' },
     ],
   },
