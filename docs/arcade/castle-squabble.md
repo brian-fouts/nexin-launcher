@@ -354,3 +354,314 @@ castleInfo.test.ts); the 1v1 measures 16.8 s with 365 hp left. One wording chang
 instead of "Strong vs dragons;" so it fits the 3-line panel test. Escort: target x = front - 60 (team direction),
 clamped at the 620 keep-out, y = castle line + the unit's lane; it hovers on arrival. The ice-dragon model stands in,
 untinted, until the artist's gargoyle (Done means 7); Done means 8 is the live review.
+
+## Roster: ground/air, melee/ranged, weapons (owner, 2026-12-10)
+
+Owner, verbatim: "there are 2 types of units: ground, air. there are the following attack classes: melee (can only
+attack the same type), ranged (which may or may not include the opposite type). so there should be foot soldiers that
+make a front line, archers that attack from the back, air units that attack ground units to counter players who
+haven't built ranged units, melee air units that counter when the opponent has built air. the game designer should
+make some choices about how to balance all of this, but that is the expectation. there may also be ground units that
+only attack air. im on the fence on this one, but it might make sense from a balancing perspective. we should have
+standard weapons (ex. arrows) as well as magic, area of effect, etc". Addition: "i would like a catapult wagon, which
+would be ranged aoe that only attacks ground". Supersedes the "Fliers" section and the unit lines of "Rules".
+
+### Taxonomy (every unit states all four)
+
+1. **Domain**: `ground` or `air` (UNITS `fly`).
+2. **Attack class**: `melee` (range <= MELEE 60) hits **its own domain only**; `ranged` states its domains per unit.
+   New field `hits`: `("ground",)`, `("air",)` or `("ground", "air")`; `can_hit` reads it (replaces the MELEE
+   inference and `air_only`). Buildings and the castle count as ground.
+3. **Weapon** (damage type, the MATRIX row; unchanged numbers): standard **blades/claws** = `normal`, standard
+   **arrows/hooves** = `pierce`, **magic** (incl. dragon fire), **siege**. **Area** (splash radius) is a modifier on top.
+4. **Armor**: light / medium / heavy (units), fort (buildings, castle).
+
+| MATRIX | light | medium | heavy | fort |
+|---|---|---|---|---|
+| blades `normal` | 1.0 | **1.5** | 1.0 | 0.6 |
+| arrows `pierce` | **1.5** | 0.75 | 1.0 | 0.35 |
+| magic | 1.25 | 0.75 | **2.0** | 0.35 |
+| siege | 0.5 | 0.6 | 1.0 | **2.0** |
+
+### Roles -> building -> creature (12 buildings = the 12-tile command bar)
+
+| Role | Building (key) | Unit (key) | Domain / class / hits | Weapon | Armor | Model |
+|---|---|---|---|---|---|---|
+| Front line, tank | Orc War Camp (`barracks`) | Orc Grunt (`footman`) | ground melee, land | blades | heavy | warrok (have) |
+| Front line, cheap swarm | Goblin Den (`kennel`) | Goblin Raider (`raider`) | ground melee, land | blades | light | goblin (have) |
+| Front line, bruiser | Minotaur Pen (`stable`) | Minotaur (`knight`) | ground melee, land | blades | medium | minotaur (have) |
+| Flanker, hunts light units | Centaur Grove (`range`) | Centaur (`archer`) | ground melee, land | hooves (pierce) | light | centaur (have) |
+| **Archers, from the back (new)** | **Archery Range (`archery`)** | **Archer (`bowman`)** | ground ranged, **land & air** | arrows (pierce), x1.25 vs air | light | **Erika the archer** (Mixamo, bow + arrows prop, shoot clip: have) |
+| Caster, anti-heavy | Shaman Hut (`mage`) | Dark Shaman (`wizard`) | ground ranged, land & air | magic, area 50 | light | nightshade (have) |
+| **Siege (replaces the Troll)** | **Siege Workshop (`workshop`)** | **Catapult Wagon (`catapult`)** | ground ranged, **land only** (units, buildings, castle) | siege, area 60 | medium | **new: catapult wagon** |
+| Air -> ground (punishes no ranged) | Dragon Roost (`roost`) | Fire Dragon (`drake`) | air ranged, **land only** (was land & air x0.35) | fire (magic), area 70 | medium | fire-dragon (have) |
+| Melee air (counters air) | Gargoyle Spire (`aerie`) | Gargoyle (`wyrm`) | air melee, air | claws (blades), x1.3 vs air | medium | **gargoyle (pending)** |
+| Home defense | Arrow Tower, Healing Shrine, Bank | | tower: land & air, pierce 22/1.0 s | | fort | unchanged |
+
+**Catapult Wagon vs the Troll Boulder-Hurler: replace.** Both would be "slow ground ranged siege area, land only":
+two buildings for one decision (no new choice, a wasted tile). The wagon takes the key (`catapult` was always a
+catapult), the Troll Quarry becomes the Siege Workshop. The troll model stays in the package (it fits a later heavy
+melee or the wagon's crew); it leaves this roster. Distinct identity of the wagon: it **outranges the Arrow Tower**
+(stands 220 + 37.5 = 257.5 from a tower's centre > 230) but not the castle gun (raise `CASTLE_GUN` range 270 -> **300**:
+it stands 220 + 60 = 280 from the castle centre), so it cracks home defenses and needs an escort at the gate.
+
+**Ground anti-air-only unit: NO (for now).** With only two fliers, the dragon already has four answers: Archers (edge
+1.84 per gold), Dark Shaman (1.32), Gargoyle (it can't hit back), Arrow Tower + castle gun at home. An anti-air-only
+ground unit (e.g. a harpoon crew, ranged pierce, air only) only earns its tile if it beats the dragon clearly better than
+archers at similar cost (edge >= 3.5); then the Roost faces a hard counter from 3 buildings and becomes a trap, and the
+new unit is itself a trap vs any side with no fliers (a second Spire problem, worse for bots and new players). It adds a
+counter, not a decision. Revisit if a third flier is added, or if live MATCHLOG shows a side with >= 3 dragons wins
+>= 60% of matches vs sides with >= 2 Archery Ranges.
+
+### Stats (castle.py UNITS / BUILDINGS; **bold** = changed)
+
+| Unit | hp | dmg | cd | range | speed | atk | armor | splash | hits | vs_air | bounty |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Orc Grunt | **300** | 16 | 1.0 | 28 | 62 | normal | heavy | 0 | ground | - | 6 |
+| Goblin Raider | 160 | 12 | 0.8 | 26 | 115 | normal | light | 0 | ground | - | 4 |
+| Minotaur | **560** | **28** | 1.1 | 30 | 92 | normal | medium | 0 | ground | - | **11** |
+| Centaur | **240** | **20** | **1.0** | 30 | **85** | pierce | light | 0 | ground | - | 6 |
+| **Archer** | 150 | 18 | 1.0 | 170 | 60 | pierce | light | 0 | ground, air | 1.25 | 6 |
+| Dark Shaman | **160** | **34** | **1.5** | 150 | 58 | magic | light | 50 | ground, air | 1.0 | **8** |
+| **Catapult Wagon** | 320 | 80 | 3.5 | 220 | 45 | siege | medium | 60 | ground (prefers buildings) | - | 12 |
+| Fire Dragon | **560** | 26 -> **28** | **2.0** | 120 | 70 | magic | medium | 70 | **ground** | **-** | 14 |
+| Gargoyle | 420 | 20 | 1.2 | 30 | 95 | normal | medium | 0 | air | 1.3 | 10 |
+
+| Building | cost | every | hp | income |
+|---|---|---|---|---|
+| Orc War Camp | 100 | 14 | 500 | 2 |
+| Goblin Den | 90 | **12** (was 9) | 400 | 2 |
+| Minotaur Pen | **160** (200) | **16** (22) | 600 | **3** |
+| Centaur Grove | 110 | 14 | 450 | 2 |
+| **Archery Range** | 100 | 14 | 450 | 2 |
+| Shaman Hut | **140** (180) | **15** (20) | 450 | 3 |
+| **Siege Workshop** | 200 (Troll Quarry 220) | 24 (26) | 550 | 4 |
+| Dragon Roost | **240** (260) | **22** (26) | 550 | 4 |
+| Gargoyle Spire | **160** (200) | **18** (20) | 500 | 3 |
+| Arrow Tower / Shrine / Bank | 150 / 160 / 150 | - | 700 / 450 / 400 | 1 / 1 / 10 |
+
+Why costs moved: a building buys a **stream**, so the price of one unit is `p = cost x every / 14` (gold per unit at a
+14 s spawn). The old Minotaur (p 314) and Dragon (p 483) lost every even fight per gold; they are now p 183 and 377.
+
+### Counter math (Lanchester square law per gold, no simulation)
+
+Edge(A vs B) = (dps_AB x hp_A / p_A^2) / (dps_BA x hp_B / p_B^2); dps includes MATRIX, vs_air and splash (x2 vs a
+ground blob, x1.5 vs fliers). > 1 = A wins with equal gold; inf = B can't hit A; 0 = A can't hit B. Row vs column:
+
+| A \ B | Grunt | Goblin | Mino | Centaur | Archer | Shaman | Wagon | Dragon | Gargoyle |
+|---|---|---|---|---|---|---|---|---|---|
+| Grunt | 1 | 1.19 | 1.69 | 1.21 | 1.78 | 0.74 | 5.8 | 0 | - |
+| Goblin | 0.84 | 1 | 1.42 | 0.68 | 1.00 | 1.00 | 9.7 | 0 | - |
+| Minotaur | 0.59 | 0.70 | 1 | 1.43 | 2.11 | 1.76 | 8.6 | 0 | - |
+| Centaur | 0.83 | 1.48 | 0.70 | 1 | 1.47 | 1.48 | 4.8 | 0 | - |
+| Archer | 0.56 | 1.00 | 0.48 | 0.68 | 1 | 1.01 | 3.3 | **1.84** | inf |
+| Shaman | **1.34** | 1.00 | 0.57 | 0.68 | 0.99 | 1 | 3.9 | **1.32** | inf |
+| Wagon | 0.17 | 0.10 | 0.12 | 0.21 | 0.31 | 0.26 | 1 | 0 | - |
+| Dragon | **inf** | **inf** | **inf** | **inf** | 0.54 | 0.76 | inf | - | 0 |
+| Gargoyle | - | - | - | - | 0 | 0 | - | **inf** | 1 |
+
+- **Every unit is beaten per gold by >= 1 other** (edge >= 1.25): Grunt by Shaman, Dragon; Goblin by Centaur, Dragon;
+  Minotaur by Grunt, Goblin, Dragon; Centaur by Minotaur, Dragon; Archer by Grunt, Minotaur, Centaur; Shaman by
+  Minotaur, Centaur; Wagon by all units (it is a building killer, below); Dragon by Archer, Shaman, Gargoyle;
+  Gargoyle by Archer, Shaman.
+- **Nothing dominant**: no unit wins more than 5 of 8 matchups; the best "generalists" (Grunt, Archer, Dragon: 5/8) each
+  have a hard counter.
+- The table understates ranged units: they take no damage until the front line in front of them falls (next section).
+  **Combined arms is the point**: Archers alone lose to Grunts 0.56, Archers behind Grunts don't get hit at all.
+- **Wagon's job is buildings**: hit 80 x 2.0 = 160 vs fort. Arrow Tower 700 hp in 5 hits = **14 s**, from outside its
+  range; a 500-hp spawner in 4 hits = 10.5 s; the castle 4000 in 25 hits = 84 s but inside the gun's 300 (gun: 30 x 1.5
+  = 45 a shot, 8 shots = **8.4 s**): alone it dies, escorted it breaks a turtle. Vs a ground blob it still
+  splashes (45.7 dps vs heavy with 2 caught). Text says "needs an escort", so building only wagons is a readable mistake.
+
+**TTK 1v1** (s, row kills column; `ceil(hp / hit) x cd`, '-' = can't hit):
+
+| | Grunt | Goblin | Mino | Centaur | Archer | Shaman | Wagon | Dragon | Gargoyle |
+|---|---|---|---|---|---|---|---|---|---|
+| Grunt | 19 | 10 | 24 | 15 | 10 | 10 | 14 | - | - |
+| Goblin | 20 | 11.2 | 25.6 | 16 | 10.4 | 11.2 | 14.4 | - | - |
+| Minotaur | 12.1 | 6.6 | 15.4 | 9.9 | 6.6 | 6.6 | 8.8 | - | - |
+| Centaur | 15 | 6 | 38 | 8 | 5 | 6 | 22 | - | - |
+| Archer | 17 | 6 | 42 | 9 | 6 | 6 | 24 | 34 | 25 |
+| Shaman | 7.5 | 6 | 33 | 9 | 6 | 6 | 19.5 | 33 | 25.5 |
+| Wagon | 14 | 14 | 42 | 21 | 14 | 14 | 24.5 | - | - |
+| Dragon | 12 | 10 | 54 | 14 | 10 | 10 | 32 | - | - |
+| Gargoyle | - | - | - | - | - | - | - | 18 | 13.2 |
+
+(Splash units kill a blob ~2x faster than the single-target TTK shows.)
+
+### The two loops (owner's expectations)
+
+- **No ranged -> air punishes you.** Melee ground can't hit a dragon (edge inf). One dragon kills a Grunt in 12 s
+  (two per breath with splash: ~6 s per grunt); a Roost (240 g) erases a War Camp's stream (one grunt / 14 s) and
+  then some. Outside the Arrow Tower / castle gun at home, a melee-only army has no answer. Fix the player can read:
+  build Archers (edge 1.84), Shamans (1.32) or a Spire.
+- **Air -> melee air counters.** Gargoyle kills a Fire Dragon in 18 s (+1 s to close) and **takes no damage** (the
+  dragon now hits land only). A Spire (160) emits one gargoyle / 18 s; a Roost (240) one dragon / 22 s: **one Spire
+  holds one Roost** for 2/3 the gold, but each dragon still breathes ~9 times on the ground before it dies, so the
+  Roost isn't a dead loss. Gargoyles vs anything on the ground: nothing (Spire vs no fliers = income 3; text says so).
+- **Gargoyle mass** is answered by Archers (25 s per gargoyle per archer; gargoyles can't hit back) and by simply
+  building ground (gargoyles never touch it).
+
+### Front line forms in front of the archers (speeds, ranges, one rule)
+
+1. **Speeds**: every ranged ground unit is slower than every melee ground unit: max ranged 60 (Archer) < min melee 62
+   (Grunt). Spawned together, the melee pull ahead.
+2. **New rule `HOLD_BACK = 80`** (castle.py; like the Gargoyle escort): a ranged ground unit never moves past
+   `front_melee[team] - ahead x HOLD_BACK`, where `front_melee` is the frontmost **melee ground** unit (computed in
+   `_index` with `front`). It stops there and shoots whatever is in range. No friendly melee ground unit on the field
+   -> no limit (it marches as today). Moving back (recall, chasing behind) is never limited.
+3. **Ranges fit the gap**: an enemy in melee with our front stands ~30 in front of it, so `HOLD_BACK + 30 = 110` from
+   our ranged units; every ranged ground range (Shaman 150, Archer 170, Wagon 220) > 110 (Shaman margin 40). Test it.
+4. **Aggro keeps enemies on the front**: enemy melee aggro (200) finds our front first (80 nearer than our archers),
+   so the archers are hit only after the front falls; enemy Centaurs/Goblins (fast) get to them when it does.
+
+### Bots
+
+Counter choice extends: enemy fliers >= 2 -> Archery Range / Shaman Hut / Gargoyle Spire (Spire only then: never vs
+no fliers); enemy heavy -> Shaman; light -> Archery Range / Centaur Grove; medium -> War Camp / Goblin Den; enemy
+melee-only (no ranged and no air) >= 4 units -> Dragon Roost; enemy has >= 2 Arrow Towers -> Siege Workshop. A bot
+that has spawners but no melee spawner builds one before a second ranged spawner (keeps the front line).
+
+### HUD info text (castleInfo.ts; 3 lines, title carries the cost)
+
+Fields, in this order: `<Units>: <ground|flying> <melee|ranged>, <weapon>[, area]. Hits <land only|air only|land &
+air>. <Armor> armor. <Strong vs ...>.` Weapon words: normal "blades" (Gargoyle "claws"), pierce "arrows (pierce)" /
+Centaur "hooves (pierce)", magic "magic" (Dragon "fire (magic)"), siege "siege". Generated from UNITS
+(`hits`, `fly`, `range`, `atk`, `splash`, a new display-only `weapon` field), never hand-written per unit. Examples:
+- "Archers: ground ranged, arrows (pierce). Hits land & air. Light armor. Strong vs light, fliers."
+- "Catapult Wagons: ground ranged, siege, area. Hits land only. Medium armor. Strong vs buildings; needs an escort."
+- "Fire Dragons: flying ranged, fire (magic), area. Hits land only. Medium armor. Punishes armies with no ranged."
+- "Gargoyles: flying melee, claws. Hits air only. Medium armor. Beats dragons; useless if no enemy fliers."
+If a line runs over 3 lines at 240 px, shorten the "Strong vs" clause, never drop domain/class/hits/weapon.
+
+### Art needs
+
+1. **Archer**: Erika the archer (Mixamo, in the Menagerie with bow/arrows prop and shoot clip). Artist confirms
+   walk, shoot, hit, die clips and a game LOD; player colour via ring + paint mask (art-director brief).
+2. **Catapult Wagon (new model)**: a vehicle in the castle style (Kenney Castle Kit / siege parts + stoneShader wood
+   and iron; CC0) or a CC0/CC-BY Sketchfab catapult. Four "clips" for a vehicle: **move** = wheels roll at the speed
+   (rolling/towed), **attack** = throwing arm swings and releases a boulder (shared projectile), **hit** = shake +
+   splinters, **destroyed** = breaks into parts + dust. Procedural animation of a rigid kit model counts for a vehicle
+   (it has no skeleton to animate; the "never hand-make animations" rule is about creature rigs): art-director confirms.
+3. **Gargoyle**: still pending (previous section).
+4. Troll model leaves Castle Squabble (kept in the Menagerie).
+
+### Tests (game-dev)
+
+pytest (math and single interactions, < 10 matches, each < 1 s):
+1. UNITS/BUILDINGS equal the tables above; `catapult` is "Catapult Wagon", `workshop` "Siege Workshop"; `bowman` /
+   `archery` exist; 12 buildings; CASTLE_GUN range 300.
+2. Taxonomy invariant for every unit: melee (range <= MELEE) => `hits == (own domain,)`; every unit has `hits`,
+   `weapon`; `can_hit` follows `hits` (Grunt can't target a dragon; Dragon can't target a gargoyle or dragon; Wagon
+   can't target a flier; Gargoyle can't target ground, buildings or castle; Archer/Shaman/Tower hit both).
+3. Counter table: recompute Edge from UNITS/BUILDINGS/MATRIX in the test (the formula above); assert every unit has
+   >= 1 counter with edge >= 1.25 and no unit has edge >= 1 vs all 8 others.
+4. Front line: `max(speed of ranged ground) < min(speed of melee ground)`; `HOLD_BACK + 30 < min(range of ranged
+   ground)`; interaction: Grunt at x=1500 + Archer at x=1600 (West, marching) -> after 2 s the Archer's x <= Grunt x -
+   80 + 1; with no melee friend it marches freely.
+5. Wagon: stands outside an Arrow Tower's range while hitting it (tower deals 0 damage, tower dies in 14 +- 1 s);
+   at the castle the gun hits it (dies in <= 10 s alone).
+6. Gargoyle vs Fire Dragon 1v1: dragon dead in 17-21 s, gargoyle at full hp (replaces the 300-400 hp test).
+7. March bands: Archer 50.7 s, Wagon 67.6 s, Centaur 35.8 s inside their bands.
+8. Bots: with no enemy fliers a bot never builds `aerie` (100 decisions); vs >= 2 enemy fliers it picks one of
+   archery/mage/aerie >= 70%.
+vitest castleInfo.test.ts: every building's text contains its domain, melee/ranged, a "Hits ..." clause and a weapon
+word, is <= 3 lines (`textLines`), and Archer/Shaman say "land & air", Wagon/Dragon "land only", Gargoyle "air only".
+
+### Done means
+
+1. Tests 1-8 and the vitest pass; castle.py has the stat tables and HOLD_BACK; info texts generated from UNITS.
+2. Archer (Erika) and Catapult Wagon render with move/attack/hit/die (or the vehicle equivalents) and credits.
+3. Live (10+ MATCHLOG matches): no single building > 35% of all spawner gold across matches; every spawner built in
+   >= 30% of matches; a side with no ranged and no Spire facing >= 3 dragons loses the field (bounty ratio) >= 70%;
+   Spires built vs no enemy fliers <= 1 per match. A failure on these is a fix=game-dev retune (numbers above).
+
+## Towers: a short-term defense, not a strategy (owner, 2026-12-10)
+
+Owner, verbatim: "towers should be a viable way to defend the castle in the short term, but it shouldn't be a viable
+long term strategy. towers should be ok at defending against cheap units but more expensive ones should overpower the
+tower easily. towers should generally be prioritized to be killed before the castle is attacked, but units attacking
+the castle should continue to do so even when a new tower is built. you can't just kite the units around by building
+towers". Applies to the Arrow Tower of the roster above.
+
+### Stats (**bold** = changed)
+
+| Arrow Tower | Now | New | Why |
+|---|---|---|---|
+| cost | 150 | **150 + 50 x towers you already own** (150, 200, 250, ...); title shows the current price | rising price: the 5th tower costs 350 |
+| hp / armor | 700 / fort | **800** / fort | survives a small cheap wave |
+| attack | pierce 22 / 1.0 s, range 230 | pierce **24** / 1.0 s, range 230 | pierce = x1.5 vs light (cheap units), x0.75 vs medium (expensive units) |
+| vs air | x1.0 | **x0.5** | "Hits land & air (weak vs air)": home AA stays Archers/Shamans/Spire/castle gun |
+| income | 1 | **0** | a tower is a pure cost; spawners pay 2-4 |
+| Fire Dragon vs buildings | magic x0.35 vs fort | **`vs_fort` 2.0 on the dragon** (fire burns roofs): 28 x 0.35 x 2 = 19.6 a breath | dragons are expensive: they must beat a tower too |
+
+Sell refunds half of what that tower cost. The MATRIX already does the cheap/expensive split: the cheap units are light
+(Goblin, Centaur, Archer, Shaman) or heavy (Grunt); the expensive ones are medium (Minotaur, Wagon, Dragon) or out-range it.
+
+### TTK both ways (one tower, 800 hp; tower hit = 24 x MATRIX pierce x vs_air)
+
+| Unit (p) | Tower kills one | One unit kills the tower | Units needed to kill it, units lost | Lost value vs tower 150 |
+|---|---|---|---|---|
+| Goblin (77) | 5 s | 89.6 s | 6, lose 4 (21 s) | 308 g: **tower wins** |
+| Grunt (100) | 13 s | 84 s | 4, lose 2 (24 s) | 200 g: **tower wins** |
+| Centaur (110) | 7 s | 115 s | 6, lose 3 (25 s) | 330 g: **tower wins** |
+| Archer (100) | 5 s | 127 s | 7, lose 5 (26 s) | 500 g: **tower wins** |
+| Dark Shaman (150) | 5 s | 102 s | 6, lose 5 (25 s) | 750 g: **tower wins** |
+| Minotaur (183) | 32 s | 52.8 s | **2, lose 0** (26 s) | 0: **overpowers** |
+| Catapult Wagon (343) | can't reach (it stands 257.5 out) | **14 s** (5 hits of 160) | **1, lose 0** | 0: **overpowers** |
+| Fire Dragon (377) | 63 s (x0.5 air) | 82 s | **2, lose 0** (41 s) | 0: **overpowers** |
+| Gargoyle | 47 s | can't hit buildings | - | ignores it |
+
+(Units needed: N attackers hit together while the tower kills one every "tower kills one" seconds; approach shots from
+230 down to the unit's reach included.) So a tower is the best gold you can spend against a stream of cheap units, and
+2 expensive units (or one wagon) delete it for free.
+
+### Why turtling loses long-term (math)
+
+1. **It can't win.** Towers never damage the enemy castle; a match is won by destroying it or by more castle HP at 25
+   min. A turtle can at best keep its castle at 4000 and hope the other castle is lower: it never is (the turtle
+   deals 0). One wagon shot at the turtle's castle and it loses on time.
+2. **It falls behind on income.** 10 min = 300 start + 60 incomes x 20 = 1500 g base. Turtle: 5 towers (150 + 200 +
+   250 + 300 + 350 = 1250 g), income stays 20. Builder: 1250 g of spawners = ~8 buildings at +2.5 = **+20 per income,
+   2x the turtle's income** from then on (and it keeps compounding: income is spent on more spawners).
+3. **Price outruns power.** Tower n costs 100 + 50n; its dps is fixed, so dps per gold falls to 24/350 at the 5th
+   (vs 24/150 for the 1st): the 5th tower is **43%** as efficient as the first.
+4. **The counters are cheap and loss-free.** 5 towers (1250 g) die to escorted wagons at 14 s each (one Siege
+   Workshop 200 g, one wagon / 24 s) or to Minotaur pairs that lose nothing. Each dead tower refunds the attacker a
+   quarter of 150 (bounty rule), the turtle nothing.
+5. **Short term it works.** Minute 1-4 the enemy has cheap units (Goblins/Grunts/Archers: one per 12-14 s per
+   spawner); one 150 g tower kills a Goblin every 5 s, more than one Goblin Den's stream (one per 12 s): it holds 2
+   dens' trickle. That's the owner's "viable in the short term".
+
+### Targeting rule (game-dev)
+
+1. **Towers first.** A unit that can hit buildings and is not locked targets, before any other building or the
+   castle, the nearest enemy Arrow Tower whose range covers it (`dist <= TOWER range + 40`). Enemy units in its aggro
+   still come first (unchanged).
+2. **Structure lock.** The first time a unit hits a structure (tower, building or castle) it stores it as `lock`; until
+   that structure is destroyed the unit never switches to another structure. It may still turn to fight an enemy unit
+   in its aggro, and returns to its lock afterwards. So towers built during a siege never pull units off the castle,
+   and alternating new towers can't kite units around.
+3. Siege `prefer_buildings` (Wagon) and the Gargoyle's "never structures" stay.
+
+### HUD text
+
+"Arrow Tower · 200 gold": "Ranged, ground, arrows (pierce). Hits land & air (weak vs air). Strong vs cheap light units;
+no income; each costs 50 more." (<= 3 lines; test with `textLines`.)
+
+### Tests (game-dev, pytest single interactions)
+
+1. Tower price: 150, 200, 250 for a player's 1st-3rd tower; sell refunds half the price paid; income 0.
+2. Lock: a Grunt hitting the castle, then an enemy tower built 100 away: after 10 s its target is still the castle.
+3. Approach: a Grunt marching at the castle with an existing enemy tower within 270 of it attacks the tower first
+   and only then the castle.
+4. Kiting: a Grunt hitting tower A; tower B built nearer: it keeps hitting A until A dies.
+5. Outcomes match the table (+-15%): 4 Goblins die without killing the tower; 6 Goblins kill it losing 3-5; 2
+   Minotaurs kill it losing 0 in 24-30 s; one Wagon kills it in 14 +- 1 s taking 0 damage; 2 Dragons kill it losing 0.
+6. vitest castleInfo: the tower title shows the current price; text <= 3 lines and says "no income".
+
+### Done means
+
+1. Tests 1-6 pass; BUILDINGS/TOWER have the numbers above; Dragon `vs_fort` 2.0.
+2. Live (10+ MATCHLOG matches): sides with >= 50% of their gold in towers win <= 20%; matches where a side built >= 1
+   tower in the first 4 min: that side's castle HP at min 5 >= the other side's in >= 50% (short-term defense works).
