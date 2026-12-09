@@ -53,6 +53,10 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
 - Stone is **grey** (the stoneShader keeps at most a quarter of the kit's hue), shared by castles, buildings and paving.
 - Paving is a grey photo-scanned CC0 texture (Castle Squabble: Poly Haven `cobblestone_floor_08`), scaled so one
   stone is at most a quarter of a tower's width.
+- Credit: **Cobblestone Floor 08** by Rob Tuytel, Poly Haven, **CC0** (https://polyhaven.com/a/cobblestone_floor_08),
+  1k diffuse, graded grey offline (22% of its colour kept, mean value 0.46, mean saturation 0.03) into
+  `arcade-frontend/public/art-textures/paving/cobblestone_floor_08_diff_1k.jpg`. Castle Squabble and Bling My Grunt
+  paving; one repeat = 56 game units (castleGround.ts `PAVING_UNITS`).
 
 ## Backlog (owner's requests, in order received)
 

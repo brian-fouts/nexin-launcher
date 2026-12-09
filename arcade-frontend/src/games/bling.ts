@@ -13,7 +13,7 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 import type { BlingGrunts } from "./blingGrunts";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
-import { cobbleTile } from "./castleGround";
+import { pavingFill, pavingReady } from "./castleGround";
 import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
 import type { ModelLayer } from "./modelLayer";
 
@@ -195,7 +195,7 @@ export default function bling(c: GameCtx): GameClient {
   let ground: HTMLCanvasElement | null = null;
   const BAKE = 0.5; // pixels per world unit in the baked image
   function bakeGround(): HTMLCanvasElement | null {
-    if (!groundReady()) return null;
+    if (!groundReady() || !pavingReady()) return null;
     const S = stat.size, cv = document.createElement("canvas");
     cv.width = cv.height = Math.round(S * BAKE);
     const g = cv.getContext("2d")!;
@@ -227,7 +227,7 @@ export default function bling(c: GameCtx): GameClient {
       for (let k = 40; k >= 0; k--) g.lineTo(x + (w * k) / 40, y + h + rag(k + 100));
       for (let k = 40; k >= 0; k--) g.lineTo(x - rag(k + 150), y + (h * k) / 40);
       g.closePath();
-      g.fillStyle = mid ? (g.createPattern(cobbleTile(), "repeat") ?? "#8a7a66") : dirtFill(g);
+      g.fillStyle = mid ? pavingFill(g, BAKE) : dirtFill(g);
       g.fill();
       g.clip();
       const rim = g.createRadialGradient(x + w / 2, y + h / 2, w * 0.25, x + w / 2, y + h / 2, w * 0.75); // darker toward the walls
@@ -330,7 +330,7 @@ export default function bling(c: GameCtx): GameClient {
       for (const bs of g.bases) {
         if (bs.out) { label(g2, `☠ ${bs.n}`, bs.x, bs.y, 30, "#888"); continue; }
         const img = houses?.get("fortress", bs.c % 8);
-        g2.fillStyle = "rgba(0,0,0,.3)"; g2.beginPath(); g2.ellipse(bs.x + 6, bs.y + 12, 70, 40, 0, 0, Math.PI * 2); g2.fill();
+        // its shadow is baked into the image, shaped like the keep (no 2D disc under it)
         if (img) g2.drawImage(img, bs.x - U * 0.95, bs.y - U * 1.05, U * 1.9, U * 1.9);
         else { g2.fillStyle = color(bs.c); g2.fillRect(bs.x - 45, bs.y - 45, 90, 90); }
         bar(g2, bs.x, bs.y + 62, 130, 9, bs.hp, color(bs.c));

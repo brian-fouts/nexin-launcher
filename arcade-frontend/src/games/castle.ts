@@ -22,7 +22,7 @@ import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
-import { cobbleTile, grassTile } from "./castleGround";
+import { grassTile, pavingFill } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { PAD as MONSTER_PAD } from "./castleUnitsLogic";
 
@@ -253,15 +253,13 @@ export default function castle(c: GameCtx): GameClient {
       // grass all round, a cobblestone battlefield between the castles (as in the owner's reference shots)
       g2.fillStyle = g2.createPattern(grassTile(), "repeat") ?? "#4f772d"; g2.fillRect(0, 0, g.w, g.h);
       g2.save();
-      g2.fillStyle = g2.createPattern(cobbleTile(), "repeat") ?? "#a98467";
+      g2.fillStyle = pavingFill(g2, f.s * Math.min(2, window.devicePixelRatio || 1)); // grey photo paving, mip level by zoom
       g2.shadowColor = "rgba(0,0,0,.45)"; g2.shadowBlur = 14;
       g2.beginPath(); g2.roundRect(g.cx[0] - 170, g.cyy - 170, g.cx[1] - g.cx[0] + 340, 340, 80); g2.fill();
       g2.restore();
-      // build zones
+      // build zones: no fill (owner: the ground under buildings must match the ground round them), only your own edge
       for (const tm of [0, 1]) {
         const mine = g.me?.tm === tm;
-        g2.fillStyle = mine ? "rgba(255,255,255,.10)" : "rgba(0,0,0,.12)";
-        g2.fillRect(g.zx[tm], g.zy, g.cols * g.cell, g.rows * g.cell);
         if (mine) { // just the area's edge: buildings go anywhere inside it, there is no grid
           g2.strokeStyle = "rgba(255,255,255,.25)"; g2.lineWidth = 2;
           g2.strokeRect(g.zx[tm], g.zy, g.cols * g.cell, g.rows * g.cell);
@@ -294,9 +292,7 @@ export default function castle(c: GameCtx): GameClient {
         const s = g.cell - 8;
         const img = towers?.get(kind, tm);
         if (img) {
-          g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(x + 4, y + 6, s * 0.55, s * 0.4, 0, 0, Math.PI * 2); g2.fill();
-          g2.drawImage(img, x - bakedAt / 2, y - bakedAt / 2, bakedAt, bakedAt);
-          g2.fillStyle = color(col); g2.beginPath(); g2.arc(x - s / 2 + 6, y + s / 2 - 6, 5, 0, Math.PI * 2); g2.fill(); // owner
+          g2.drawImage(img, x - bakedAt / 2, y - bakedAt / 2, bakedAt, bakedAt); // shadow baked in, shaped like the building
           g2.font = "14px system-ui"; g2.textAlign = "center"; g2.fillText(ICON[kind] || "", x + s / 2 - 6, y + s / 2 - 1);
           if (hp < 1) bar(g2, x, y + s / 2 + 4, s - 8, 4, hp, "#51cf66");
           if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }

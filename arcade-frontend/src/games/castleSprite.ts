@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { buildCastle, type Castle } from "../td/render/castle";
 import { loadArt } from "../td/render/art";
-import { loadRock, stoneAll } from "./stoneShader";
+import { loadRock, setPigment, stoneAll } from "./stoneShader";
+import { PIGMENTS } from "./castleBuildingsLogic";
 import { Particles, type FX } from "../td/render/particles";
 import { CASTLE_VIEW, castleBurning, castleStage } from "./castleLook";
 
@@ -75,7 +76,7 @@ export class CastleSprites {
     const px = Math.max(64, Math.min(512, Math.round(sizePx * Math.min(2, window.devicePixelRatio || 1))));
     if (px !== this.px) this.px = px;
     this.renderer.setSize(px, px, false);
-    return this.ones.map((o, tm) => {
+    const outs = this.ones.map((o, tm) => {
       const f = fracs[tm] ?? 1;
       if (o.castle.stage !== castleStage(f)) o.castle.setStage(castleStage(f));
       if (o.castle.burning !== castleBurning(f)) o.castle.setBurning(castleBurning(f));
@@ -83,6 +84,7 @@ export class CastleSprites {
       o.castle.update(this.t, dt, o.fx);
       o.fx.glow.update(dt);
       o.fx.smoke.update(dt);
+      setPigment(PIGMENTS[tm]); // the side's slight stone pigment, as on its buildings
       this.renderer.render(o.scene, this.camera);
       if (o.out.width !== px) { o.out.width = px; o.out.height = px; }
       const g = o.out.getContext("2d")!;
@@ -90,6 +92,8 @@ export class CastleSprites {
       g.drawImage(this.renderer.domElement, 0, 0);
       return o.out;
     });
+    setPigment(null);
+    return outs;
   }
 
   dispose() { this.renderer.dispose(); }

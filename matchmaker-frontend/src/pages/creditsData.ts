@@ -62,6 +62,7 @@ export const CREDITS: Section[] = [
       { what: 'Snow010A (packed snow)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow010A', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
       { what: 'Ice002, Ice003 (ice)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Ice002', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
       { what: 'Rock035 (boulders)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Rock035', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
+      { what: 'cobblestone_floor_08 (paving)', by: 'Rob Tuytel, Poly Haven', url: 'https://polyhaven.com/a/cobblestone_floor_08', ...CC0, usedIn: 'Castle Squabble paving, Bling My Grunt' },
       { what: 'brown_mud_dry (road)', by: 'Poly Haven', url: 'https://polyhaven.com/a/brown_mud_dry', ...CC0, usedIn: 'Tower Defense' },
       { what: 'coast_sand_01 (river banks)', by: 'Poly Haven', url: 'https://polyhaven.com/a/coast_sand_01', ...CC0, usedIn: 'Tower Defense' },
       { what: 'forest_leaves_02 (forest floor)', by: 'Poly Haven', url: 'https://polyhaven.com/a/forest_leaves_02', ...CC0, usedIn: 'Tower Defense' },

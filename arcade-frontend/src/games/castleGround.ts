@@ -1,10 +1,10 @@
 // Castle Squabble's ground (owner's reference shots: green grass build fields, a cobblestone battlefield between the
-// castles). Seamless tiles made once in code; drawn as canvas patterns.
+// castles). Grass is a seamless tile made once in code; the paving a graded CC0 photo scan. Drawn as canvas patterns.
 
 /** A tiny repeatable hash, 0..1. */
 export const hash = (a: number, b: number) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
 
-let grass: HTMLCanvasElement | null = null, cobble: HTMLCanvasElement | null = null;
+let grass: HTMLCanvasElement | null = null;
 
 /** Grass: a mottled green with short blades. */
 export function grassTile(size = 128): HTMLCanvasElement {
@@ -21,28 +21,66 @@ export function grassTile(size = 128): HTMLCanvasElement {
   return c;
 }
 
-/** Cobblestones: rounded grey-brown stones in dark mortar. */
-/** Paving (owner: "i dont like the circle bricks. i want them to be rectangular"): rectangular stone blocks laid in a
- *  running bond, each its own shade with a lit top edge and a shadowed bottom edge, dark joints; seamless. */
-export function cobbleTile(size = 128): HTMLCanvasElement {
-  if (cobble) return cobble;
-  const c = document.createElement("canvas"); c.width = c.height = size;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#2f2a22"; g.fillRect(0, 0, size, size); // joints
-  const rows = 6, rh = size / rows, bw = size / 3; // three blocks a row, each row offset by half a block
-  for (let j = 0; j < rows; j++) for (let i = -1; i < 4; i++) {
-    const x = i * bw + (j % 2) * bw / 2, y = j * rh;
-    const l = 34 + hash(i + 7, j) * 14, hue = 32 + hash(i, j + 5) * 8;
-    for (const ox of [-size, 0, size]) {
-      const gx = x + ox + 1.5, gy = y + 1.5, gw = bw - 3, gh = rh - 3;
-      if (gx > size || gx + gw < 0) continue;
-      const gr = g.createLinearGradient(0, gy, 0, gy + gh);
-      gr.addColorStop(0, `hsl(${hue}, 12%, ${l + 9}%)`); gr.addColorStop(0.5, `hsl(${hue}, 11%, ${l}%)`); gr.addColorStop(1, `hsl(${hue}, 12%, ${l - 9}%)`);
-      g.fillStyle = gr; g.beginPath(); g.roundRect(gx, gy, gw, gh, 2); g.fill();
-      g.fillStyle = "rgba(0,0,0,.12)"; // wear
-      for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(gx + hash(i * 5 + k, j) * gw, gy + hash(i, j * 5 + k) * gh, 0.8 + hash(k, i + j) * 1.4, 0, Math.PI * 2); g.fill(); }
+/** Paving (owner: rectangular stones, "way smaller and grey, not brown"): the Poly Haven `cobblestone_floor_08`
+ *  scan (Rob Tuytel, CC0), graded grey offline. One repeat of the texture covers PAVING_UNITS game units: ~7 setts
+ *  across, so a sett is ~8 units, about a fifth of a tower. */
+export const PAVING_URL = "/art-textures/paving/cobblestone_floor_08_diff_1k.jpg";
+export const PAVING_UNITS = 56;
+/** Mip levels (px) built once at load: canvas patterns don't mipmap, so the frame picks the level by zoom. */
+export const PAVING_LEVELS = [1024, 512, 256, 128, 64];
+/** While the texture loads (or if it fails): the paving's mean grey. */
+export const PAVING_FALLBACK = "#76746f";
+
+/** The smallest mip level at least as big as the tile on screen (`tilePx` device pixels), so the pattern is only
+ *  ever scaled down a little (no shimmer) and never blown up past the source. */
+export function pavingLevel(tilePx: number): number {
+  let best = PAVING_LEVELS[0];
+  for (const l of PAVING_LEVELS) if (l >= tilePx) best = l;
+  return best;
+}
+
+/** Scale that maps a level of `levelPx` pixels onto one PAVING_UNITS repeat in game units. */
+export const pavingScale = (levelPx: number) => PAVING_UNITS / levelPx;
+
+let levels: HTMLCanvasElement[] | null = null, pavingTried = false;
+const patterns = new WeakMap<CanvasRenderingContext2D, Map<number, CanvasPattern>>();
+
+function loadPaving() {
+  if (pavingTried || typeof Image === "undefined") return;
+  pavingTried = true;
+  const img = new Image();
+  img.onload = () => {
+    const out: HTMLCanvasElement[] = [];
+    let src: CanvasImageSource = img;
+    for (const l of PAVING_LEVELS) { // halve step by step with good filtering: a proper box-ish mip chain
+      const c = document.createElement("canvas"); c.width = c.height = l;
+      const g = c.getContext("2d")!;
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+      g.drawImage(src, 0, 0, l, l);
+      out.push(c); src = c;
     }
+    levels = out;
+  };
+  img.onerror = () => { levels = []; };
+  img.src = PAVING_URL;
+}
+
+/** True once the paving has loaded (or failed, then the flat fallback grey is used). */
+export function pavingReady(): boolean { loadPaving(); return levels !== null; }
+
+/** The paving fill for a context drawn at `pxPerUnit` device pixels per game unit (the pattern is in game units). */
+export function pavingFill(g: CanvasRenderingContext2D, pxPerUnit: number): CanvasPattern | string {
+  loadPaving();
+  if (!levels?.length) return PAVING_FALLBACK;
+  const level = pavingLevel(PAVING_UNITS * pxPerUnit);
+  let byLevel = patterns.get(g);
+  if (!byLevel) patterns.set(g, byLevel = new Map());
+  let pat = byLevel.get(level);
+  if (!pat) {
+    const p = g.createPattern(levels[PAVING_LEVELS.indexOf(level)], "repeat");
+    if (!p) return PAVING_FALLBACK;
+    p.setTransform(new DOMMatrix().scale(pavingScale(level)));
+    byLevel.set(level, pat = p);
   }
-  cobble = c;
-  return c;
+  return pat;
 }

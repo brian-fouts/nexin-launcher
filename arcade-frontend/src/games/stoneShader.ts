@@ -14,6 +14,20 @@ export function loadRock(): Promise<THREE.Texture> {
   return rockP;
 }
 
+/** Ownership on a building (owner: "unless you are using a shader to change the pigment slightly"): every stone
+ *  program shares this one uniform, the owner's colour in linear space; set it before rendering a team's building.
+ *  White = no shift. */
+export const PIGMENT = { value: new THREE.Color(1, 1, 1) };
+/** Strength of the pigment shift (brief: 0.08, max 0.10; 0.05 here: at 0.08 West read brown in the bake review). */
+export const PIGMENT_K = 0.05;
+/** Sets the shared pigment to a team/player colour (CSS hex), or back to none. */
+export function setPigment(css: string | null) { PIGMENT.value.set(css ?? "#ffffff"); }
+/** The multiplier the shader applies for colour c (linear rgb): mix(1, c / luminance(c), K). For tests and docs. */
+export function pigmentMul(c: [number, number, number], k = PIGMENT_K): [number, number, number] {
+  const l = Math.max(1e-4, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114);
+  return c.map((x) => 1 + (x / l - 1) * k) as [number, number, number];
+}
+
 /** A copy of `m` with stone grain (or just matte, without the texture). */
 export function stone(m: THREE.Material, rock: THREE.Texture | null, scale = 1.3): THREE.Material {
   const c = (m as THREE.MeshStandardMaterial).clone();
@@ -22,16 +36,18 @@ export function stone(m: THREE.Material, rock: THREE.Texture | null, scale = 1.3
   c.onBeforeCompile = (sh) => {
     sh.uniforms.uRock = { value: rock };
     sh.uniforms.uScale = { value: scale };
+    sh.uniforms.uPigment = PIGMENT;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGPos; varying vec3 vGNorm;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNorm = normalize(mat3(modelMatrix) * objectNormal);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uRock; uniform float uScale; varying vec3 vGPos; varying vec3 vGNorm;")
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uRock; uniform float uScale; uniform vec3 uPigment; varying vec3 vGPos; varying vec3 vGNorm;")
       .replace("#include <map_fragment>", `#include <map_fragment>
         vec3 bw = pow(abs(vGNorm), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
         vec3 grain = texture2D(uRock, vGPos.zy * uScale).rgb * bw.x + texture2D(uRock, vGPos.xz * uScale).rgb * bw.y + texture2D(uRock, vGPos.xy * uScale).rgb * bw.z;
         float lum = dot(grain, vec3(0.299, 0.587, 0.114));
         float g0 = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-        vec3 toned = mix(vec3(g0), diffuseColor.rgb, 0.72) * 0.8;
-        diffuseColor.rgb = toned * (0.35 + lum * 1.45);`);
+        vec3 toned = mix(vec3(g0), diffuseColor.rgb, 0.12) * 0.8; // grey stone: an eighth of the kit's hue (at most a quarter) (owner: "all of the buildings are brown")
+        diffuseColor.rgb = toned * (0.35 + lum * 1.45);
+        diffuseColor.rgb *= mix(vec3(1.0), uPigment / max(dot(uPigment, vec3(0.299, 0.587, 0.114)), 1e-4), ${PIGMENT_K.toFixed(2)});`);
   };
   c.customProgramCacheKey = () => "stone";
   return c;
