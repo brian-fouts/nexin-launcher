@@ -3,10 +3,11 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
-import { characterDetail, characterUrl, defaultGait, focusOf, type Creature } from './menagerieLogic'
+import { PLAYER_COLORS, characterDetail, characterUrl, defaultGait, focusOf, type Creature } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
+import { WagonActor } from './menagerieWagon'
 
-type Actor = Animal | CharacterActor
+type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
 
 const CIRCLE = 9 // metres: the path the animal walks around
@@ -90,7 +91,9 @@ export class MenagerieScene {
   async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | null> {
     const token = ++this.token
     const start = new THREE.Vector3(CIRCLE, 0, 0)
-    const a: Actor = c.model
+    const a: Actor = c.vehicle === 'wagon'
+      ? await WagonActor.load(start, this.color)
+      : c.model
       ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies })
       : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
     if (token !== this.token) { a.dispose(); return null }
@@ -105,8 +108,9 @@ export class MenagerieScene {
     a.on('death', () => { this.dead = true; this.emit() })
     // frame it: the camera distance from the animal's size (body length ~ size)
     // (the meshes carry a huge bounding sphere on purpose, so measure the built vertices instead)
-    let span = isCharacter(a) ? a.size * 1.2 : 2.2
-    if (!isCharacter(a)) {
+    const wagon = a instanceof WagonActor
+    let span = isCharacter(a) || wagon ? a.size * 1.2 : 2.2
+    if (!isCharacter(a) && !wagon) {
       const pos = (a as unknown as { data: { pos: Float32Array } }).data.pos
       span = Math.max(0.1, new THREE.Box3().setFromArray(pos).getSize(new THREE.Vector3()).length())
     }
@@ -134,6 +138,14 @@ export class MenagerieScene {
     if (this.dead) { if (!isCharacter(a)) a.play('stand'); this.dead = false }
     this.speed = a.gears[gait] ?? a.gears.walk ?? 1
     this.emit()
+  }
+
+  private color = PLAYER_COLORS[0]
+
+  /** The player colour of art that carries one (the Catapult Wagon's banner). */
+  setColor(css: string) {
+    this.color = css
+    if (this.animal instanceof WagonActor) this.animal.setColor(css)
   }
 
   standStill() {

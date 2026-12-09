@@ -1,13 +1,13 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, FIRST, DETAIL, buttons, search, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, DETAIL, PLAYER_COLORS, buttons, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import './menagerie.css'
 
 export default function Menagerie() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<MenagerieScene | null>(null)
-  const [creature, setCreature] = useState<Creature>(FIRST)
+  const [creature, setCreature] = useState<Creature>(() => startCreature(window.location.search))
   const [loading, setLoading] = useState<string | null>('Loading…')
   const [btns, setBtns] = useState<Button[]>([])
   const [state, setState] = useState<SceneState>({ gait: 'walk', acting: null, dead: false })
@@ -16,6 +16,7 @@ export default function Menagerie() {
   const [detail, setDetail] = useState<Detail>(() => startDetail(window.location.search))
   const [query, setQuery] = useState('')
   const shown = search(ALL, query)
+  const [color, setColor] = useState<string>(PLAYER_COLORS[0])
 
   useEffect(() => {
     let disposed = false
@@ -24,7 +25,7 @@ export default function Menagerie() {
       const s = new MenagerieScene(host.current)
       s.onState = setState
       sceneRef.current = s
-      void load(FIRST, detail)
+      void load(startCreature(window.location.search), detail)
     }).catch((e) => setLoading('Could not start 3D: ' + String(e)))
     return () => { disposed = true; sceneRef.current?.dispose(); sceneRef.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,6 +109,15 @@ export default function Menagerie() {
                 onClick={() => { setDetail(k); void load(creature, k) }}>{name}</button>
             ))}
           </div>
+          {creature.colors && (
+            <div className="mng-detail mng-colors">
+              Player colour:
+              {PLAYER_COLORS.map((css) => (
+                <button key={css} title={css} aria-label={`colour ${css}`} className={'mng-swatch' + (color === css ? ' on' : '')}
+                  style={{ background: css }} onClick={() => { setColor(css); sceneRef.current?.setColor(css) }} />
+              ))}
+            </div>
+          )}
           <div className="mng-buttons">
             {btns.map((b) => (
               <button key={b.kind + b.verb} disabled={!!loading}

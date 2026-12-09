@@ -34,6 +34,8 @@
 .mng-credit a { color: var(--text-dim); }
 .mng-detail { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.8rem; }
 .mng-detail .mng-btn { padding: 0.2rem 0.6rem; font-size: 0.75rem; }
+.mng-swatch { width: 22px; height: 22px; border: 2px solid var(--border); border-radius: 50%; cursor: pointer; padding: 0; }
+.mng-swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
 .mng-btn.on, .mng-btn.on:hover:not(:disabled) { background: rgba(232, 0, 14, 0.22); border-color: var(--accent); }
 .crd-section h2 { font-size: 1rem; font-weight: 600; margin: 1rem 0 0.5rem; }
 .crd-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }

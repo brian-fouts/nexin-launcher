@@ -17,8 +17,19 @@ for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/
          render/particles.ts render/rat.ts render/themes.ts render/tiers.ts; do
   cmp -s "$ROOT/tower-defense-frontend/src/$f" "$ROOT/matchmaker-frontend/src/stronghold/td/$f"; check "matchmaker-frontend/src/stronghold/td/$f is the shared copy" 0 $?
 done
-diff -rq "$ROOT/tower-defense-frontend/public/models" "$ROOT/matchmaker-frontend/public/models" > /dev/null
-check "matchmaker-frontend models (Kenney castle, trees) match Tower Defense's" 0 $?
+# every Tower Defense model is in $1 unchanged ($1 may hold more Kit pieces, e.g. Castle Squabble's; LICENSE.md lists them)
+td_models_in() { local f bad=0
+  while IFS= read -r f; do cmp -s "$ROOT/tower-defense-frontend/public/models/$f" "$1/$f" || bad=1
+  done < <(cd "$ROOT/tower-defense-frontend/public/models" && find . -type f ! -name LICENSE.md ! -name .DS_Store | sed 's#^\./##')
+  return $bad; }
+td_models_in "$ROOT/matchmaker-frontend/public/models"
+check "matchmaker-frontend models (Kenney castle, trees) include Tower Defense's" 0 $?
+# the Catapult Wagon in the Menagerie (owner 2026-12-10): Castle Squabble's code-animated wagon, copied from arcade-frontend
+for f in catapultWagon.ts catapultWagonLogic.ts stoneShader.ts castleBuildingsLogic.ts; do
+  cmp -s "$ROOT/arcade-frontend/src/games/$f" "$ROOT/matchmaker-frontend/src/castle/$f"; check "matchmaker-frontend/src/castle/$f is the shared copy" 0 $?
+done
+cmp -s "$ROOT/arcade-frontend/public/models/castle/siege-catapult.glb" "$ROOT/matchmaker-frontend/public/models/castle/siege-catapult.glb"
+check "matchmaker-frontend siege-catapult.glb is the arcade's" 0 $?
 # the centaur's made-in-code clips and the gait measure, shared by the Menagerie and Tower Defense's monsters
 for f in centaurClips.ts menagerieGait.ts handWeapon.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/tower-defense-frontend/src/art/$f"; check "tower-defense-frontend/src/art/$f is the shared copy" 0 $?
@@ -31,8 +42,8 @@ done
 for f in game/geometry.ts game/protocol.ts game/summary.ts render/art.ts render/castle.ts render/flame.ts render/particles.ts render/horde.ts art/centaurClips.ts art/menagerieGait.ts art/handWeapon.ts; do
   cmp -s "$ROOT/tower-defense-frontend/src/$f" "$ROOT/arcade-frontend/src/td/$f"; check "arcade-frontend/src/td/$f is the shared copy" 0 $?
 done
-diff -rq "$ROOT/tower-defense-frontend/public/models" "$ROOT/arcade-frontend/public/models" > /dev/null
-check "arcade-frontend models match Tower Defense's" 0 $?
+td_models_in "$ROOT/arcade-frontend/public/models"
+check "arcade-frontend models include Tower Defense's" 0 $?
 # the framerate badge every game shows (owner: "all games must show the framerate at all times")
 for d in tower-defense-frontend game-frontend holdem-frontend; do for f in fpsMeter.ts fpsMeter.test.ts; do
   cmp -s "$ROOT/arcade-frontend/src/$f" "$ROOT/$d/src/$f"; check "$d/src/$f is the shared copy" 0 $?

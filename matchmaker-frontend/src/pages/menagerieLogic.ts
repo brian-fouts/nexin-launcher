@@ -35,6 +35,10 @@ export type Creature = {
   flies?: boolean
   /** Buttons that replay a clip differently (menagerieCharacter Move): faster, from a later start, in a row. */
   moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number }>
+  /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
+  vehicle?: 'wagon'
+  /** It carries its owner's colour in the game: the page offers the player colours. */
+  colors?: boolean
   prop?: { kind: 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'dagger' | 'pistol' | 'drain'; hand?: string; spells?: Record<string, 'bolt' | 'ring' | 'drain'>; shots?: Record<string, number[]> }
 }
 
@@ -58,7 +62,7 @@ export const CREATURES: Creature[] = [
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', role: 'Castle Squabble: Archer', model: 'archer', seed: 1, review: 'New: Castle Squabble\'s Archer (walk, shoot, hit, die)', prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
@@ -84,6 +88,25 @@ export const CHARACTERS: Creature[] = [
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
 
+/** Vehicles, animated in code (owner 2026-12-10: "add the Catapult Wagon ... to the Menagerie"). */
+export const VEHICLES: Creature[] = [
+  { id: 'catapult-wagon', species: 'vehicle', name: 'Catapult Wagon', role: 'Castle Squabble: Catapult Wagon', vehicle: 'wagon', review: 'New: Castle Squabble\'s Catapult Wagon, code-animated',
+    seed: 1, colors: true, labels: { attack: 'Throw boulder' } },
+]
+
+/** The arcade's player colours (arcade-frontend src/util.ts COLORS: red, blue, green, yellow, orange, purple, cyan,
+ *  magenta, ivory, lime), for art that carries its owner's colour. */
+export const PLAYER_COLORS = ['#d62828', '#2f6fdf', '#1f8a3c', '#f2c230', '#f07a1a', '#7b3fc4', '#22b8cf', '#e0469b', '#efe9da', '#a4d11f']
+
+/** The wagon at the game's scale: an orc grunt is 80 game units and 1.8 m, so a game unit is 0.0225 m; it rolls at its
+ *  game speed (45 units/s) and throws at a point 200 units ahead. */
+export const WAGON = { metres: 1.8 / 80, speed: 45 * (1.8 / 80), size: 1.6, throwAt: 200, tone: 1 }
+
+/** The Menagerie's heading (0 faces +z, forward = (sin h, cos h)) as the game's (atan2 of the x/z forward). */
+export function wagonHeading(h: number): number {
+  return Math.atan2(Math.cos(h), Math.sin(h))
+}
+
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
 export type Detail = (typeof DETAIL)[number][0]
 
@@ -97,7 +120,7 @@ export function startDetail(search: string): Detail {
 export function ordered(list: Creature[]): Creature[] {
   return [...list].sort((a, b) => Number(!a.review) - Number(!b.review) || a.name.localeCompare(b.name))
 }
-export const ALL: Creature[] = ordered([...MONSTERS, ...CREATURES, ...CHARACTERS])
+export const ALL: Creature[] = ordered([...MONSTERS, ...CREATURES, ...CHARACTERS, ...VEHICLES])
 
 /** Shown first when the page opens: the first creature waiting for review, else the top of the list. */
 export const FIRST: Creature = ALL[0]
@@ -110,6 +133,12 @@ export function search(list: Creature[], query: string): Creature[] {
     const text = [c.name, c.role, c.species, c.review && 'review ' + c.review].filter(Boolean).join(' ').toLowerCase()
     return words.every((w) => text.includes(w))
   })
+}
+
+/** The creature the page opens on: ?pick=<id> in the address (a link to new art for review), else FIRST. */
+export function startCreature(address: string): Creature {
+  const id = new URLSearchParams(address).get('pick')
+  return ALL.find((c) => c.id === id) ?? FIRST
 }
 
 const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', attack: 'Attack', slash: 'Slash', shoot: 'Shoot arrow', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
