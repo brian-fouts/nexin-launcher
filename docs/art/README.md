@@ -37,7 +37,22 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
   animations. The repository is public, so Mixamo files never go into git: they live in a private S3 bucket and
   are pulled in at build time.
 - **Photo-scanned CC0 textures** (Poly Haven, ambientCG): ground, rock, bark.
-- **Kenney** (CC0): cartoony, being replaced (Tower Defense castle and towers).
+- **Kenney** (CC0): cartoony, being replaced for creatures, props and Tower Defense towers. **Exception, buildings
+  (owner 2026-12-08: "id rather you make stuff in the castle style than the fortress style"):** the **castle
+  style** = Kenney Castle Kit shapes + stoneShader (matte grey stone, real rock grain), as on the main castle, is the
+  style for every arcade building (Castle Squabble, Bling My Grunt, shop stalls). Sketchfab Fortress Kit / realistic
+  building models are not used for them. Brief: [castle-buildings.md](castle-buildings.md).
+
+## Buildings and ground (2026-12-09)
+
+- **Ownership on a building = a slight shader pigment shift only** (owner: "unless you are using a shader to change
+  the pigment slightly"): one shared stone material, team/player colour as a uniform or instance attribute,
+  strength K = 0.08 (max 0.10). Never dots, trims, plinths, outlines, team roofs, flags or banners.
+- Buildings stand directly on the map ground: no plinth, no 2D shadow disc, no area fill under them; shadows are
+  baked in the building's own shape. Sprites have clean alpha (no halo, no see-through faces).
+- Stone is **grey** (the stoneShader keeps at most a quarter of the kit's hue), shared by castles, buildings and paving.
+- Paving is a grey photo-scanned CC0 texture (Castle Squabble: Poly Haven `cobblestone_floor_08`), scaled so one
+  stone is at most a quarter of a tower's width.
 
 ## Backlog (owner's requests, in order received)
 
