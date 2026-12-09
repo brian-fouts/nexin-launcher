@@ -1,6 +1,6 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, FIRST, DETAIL, buttons, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, FIRST, DETAIL, buttons, search, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import './menagerie.css'
 
@@ -14,6 +14,8 @@ export default function Menagerie() {
   const [note, setNote] = useState<string | null>(null)
   const [stats, setStats] = useState<string>('')
   const [detail, setDetail] = useState<Detail>(() => startDetail(window.location.search))
+  const [query, setQuery] = useState('')
+  const shown = search(ALL, query)
 
   useEffect(() => {
     let disposed = false
@@ -66,8 +68,9 @@ export default function Menagerie() {
     <div className="mng-group">
       {items.map((c) => (
         <button key={c.id} className={'mng-pick' + (c.id === creature.id ? ' on' : '')} onClick={() => void load(c)}>
-          <span>{c.name}</span>
+          <span>{c.name}{c.review && <em className="mng-flag">Review</em>}</span>
           {c.role && <small>{c.role}</small>}
+          {c.review && <small className="mng-review">{c.review}</small>}
         </button>
       ))}
     </div>
@@ -80,8 +83,13 @@ export default function Menagerie() {
         <p>Every creature in our games, built live in your browser. Pick one, then make it move.</p>
       </div>
       <div className="mng-body">
-        <aside className="mng-list">
-          {list(ALL)}
+        <aside className="mng-side">
+          <input className="mng-search" type="search" placeholder="Search creatures…" value={query} aria-label="Search creatures"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) void load(shown[0]) }} />
+          <div className="mng-list">
+            {shown.length ? list(shown) : <p className="mng-none">Nothing matches “{query}”.</p>}
+          </div>
         </aside>
         <section className="mng-stage">
           <div className="mng-view" ref={host}>
@@ -89,6 +97,7 @@ export default function Menagerie() {
             <div className="mng-caption">
               <b>{creature.name}</b>{creature.role ? ` · ${creature.role}` : ''}
               {stats && <span> · {stats}</span>}
+              {creature.review && <div className="mng-review">For review: {creature.review}</div>}
             </div>
             <div className="mng-hint">drag to orbit · scroll to zoom</div>
           </div>

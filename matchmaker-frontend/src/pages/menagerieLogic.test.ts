@@ -1,13 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { ALL, CHARACTERS, FIRST, MONSTERS, buttons, defaultGait, label, startDetail } from './menagerieLogic'
+import { ALL, CHARACTERS, FIRST, MONSTERS, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
 
 describe('menagerie', () => {
-  it('the Tower Defense monsters are real animals; the list is one A-Z list that opens on the giant spider', () => {
+  it('the Tower Defense monsters are real animals, all in the one list', () => {
     expect(MONSTERS.map((m) => m.id)).toEqual(['grunt', 'runner', 'swarm', 'brute'])
     expect(MONSTERS.map((m) => m.species)).toEqual(['spider', 'wolf', 'rat', 'bear'])
-    expect(ALL.map((c) => c.name)).toEqual([...ALL.map((c) => c.name)].sort((a, b) => a.localeCompare(b)))
     for (const m of MONSTERS) expect(ALL).toContain(m)
-    expect(FIRST.species).toBe('spider')
+  })
+  it('creatures flagged for review come first and the page opens on one (owner: not the spider); each part A-Z', () => {
+    const flagged = ALL.filter((c) => c.review), rest = ALL.filter((c) => !c.review)
+    expect(ALL).toEqual([...flagged, ...rest])
+    const az = (l: Creature[]) => l.map((c) => c.name)
+    expect(az(flagged)).toEqual([...az(flagged)].sort((a, b) => a.localeCompare(b)))
+    expect(az(rest)).toEqual([...az(rest)].sort((a, b) => a.localeCompare(b)))
+    if (flagged.length) expect(FIRST).toBe(flagged[0])
+    else expect(FIRST).toBe(ALL[0])
+    const c = (name: string, review?: string) => ({ id: name, species: 'x', name, seed: 1, review } as Creature)
+    expect(ordered([c('Ant'), c('Zebra', 'new'), c('Bee'), c('Yak', 'fix')]).map((x) => x.name)).toEqual(['Yak', 'Zebra', 'Ant', 'Bee'])
+    expect(ordered([c('Bee'), c('Ant')])[0].name).toBe('Ant')
+  })
+  it('search matches name, game role, species and review, any case, every word', () => {
+    expect(search(ALL, '')).toBe(ALL)
+    expect(search(ALL, '  ')).toBe(ALL)
+    expect(search(ALL, 'WOLF').map((c) => c.id)).toEqual(expect.arrayContaining(['runner', 'wolf-grey', 'wolf-pale']))
+    expect(search(ALL, 'tower defense').map((c) => c.id).sort()).toEqual(['brute', 'grunt', 'runner', 'swarm'])
+    expect(search(ALL, 'black wolf').map((c) => c.id)).toEqual(['runner'])
+    expect(search(ALL, 'dragon').length).toBe(2)
+    expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
+    expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {
     expect(new Set(ALL.map((c) => c.id)).size).toBe(ALL.length)

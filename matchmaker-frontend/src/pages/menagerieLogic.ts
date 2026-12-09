@@ -8,6 +8,8 @@ export type Creature = {
   name: string
   /** Where it appears in our games, if anywhere. */
   role?: string
+  /** Waiting for the owner's review: what to look at. Flagged creatures go to the top and the page opens on one. */
+  review?: string
   variant?: string
   /** procedural-animals parameter overrides (e.g. the polar bear's coat and build). */
   overrides?: Record<string, unknown>
@@ -69,9 +71,9 @@ export const CHARACTERS: Creature[] = [
   { id: 'wendigo', species: 'human', name: 'Wendigo', model: 'wendigo', seed: 1, height: 2.4, labels: { attack: 'Claw rake', roar: 'Shriek' } },
   { id: 'frost-giant', species: 'human', name: 'Frost giant', model: 'frost-giant', seed: 1, height: 3.0, labels: { attack: 'Ground slam', roar: 'Roar' } },
   // Castle Squabble's Harpy (owner 2026-12-10: "harpy would be my preference"): hovers, claw swipe, hit, falls dead
-  { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, labels: { fly: 'Fly', attack: 'Claw swipe' } },
+  { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, review: 'New: Castle Squabble\'s flyer', labels: { fly: 'Fly', attack: 'Claw swipe' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
-  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
+  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
 
 export const DETAIL = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const
@@ -83,11 +85,24 @@ export function startDetail(search: string): Detail {
   return DETAIL.some(([k]) => k === d) ? (d as Detail) : 'high'
 }
 
-/** One list, no categories (owner), A to Z. */
-export const ALL: Creature[] = [...MONSTERS, ...CREATURES, ...CHARACTERS].sort((a, b) => a.name.localeCompare(b.name))
+/** One list, no categories (owner): flagged for review first, then the rest; each part A to Z. */
+export function ordered(list: Creature[]): Creature[] {
+  return [...list].sort((a, b) => Number(!a.review) - Number(!b.review) || a.name.localeCompare(b.name))
+}
+export const ALL: Creature[] = ordered([...MONSTERS, ...CREATURES, ...CHARACTERS])
 
-/** Shown first when the page opens. */
-export const FIRST: Creature = MONSTERS[0]
+/** Shown first when the page opens: the first creature waiting for review, else the top of the list. */
+export const FIRST: Creature = ALL[0]
+
+/** The search box: every word must appear in the name, game role, species or review note (any case). */
+export function search(list: Creature[], query: string): Creature[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return list
+  return list.filter((c) => {
+    const text = [c.name, c.role, c.species, c.review && 'review ' + c.review].filter(Boolean).join(' ').toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+}
 
 const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', attack: 'Attack', slash: 'Slash', shoot: 'Shoot arrow', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
 
