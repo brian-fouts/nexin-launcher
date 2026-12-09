@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { IceLand, iceSky } from './iceLand'
-import { ICE_SHAPE, type Landscape, type Piece } from './terrainLogic'
+import { ICE_SHAPE, framePropPiece, type Landscape, type Piece } from './terrainLogic'
 
 const T = ICE_SHAPE.tile
 const MARGIN_LEVEL = 10 // tiles of landscape beyond a level's edge, so it never ends in a cliff
@@ -110,6 +110,15 @@ export class TerrainScene {
 
     this.land = new IceLand(map, { margin: MARGIN, trees: piece ? (l.trees ?? []) : undefined, props: piece ? (l.props ?? []) : undefined, fog: piece && l.fog ? 1 : 0, ripples: piece ? l.ripples : undefined })
     this.scene.add(this.land.group)
+    if (piece && !tall && this.land.props.length) { // centre the props themselves (the snowman stands on a drift)
+      this.land.group.updateMatrixWorld(true)
+      const box = new THREE.Box3()
+      for (const o of this.land.props) box.expandByObject(o)
+      const f = framePropPiece(box.min.toArray(), box.max.toArray())
+      this.controls.target.fromArray(f.target)
+      this.persp.position.fromArray(f.camera)
+      this.controls.update()
+    }
   }
 
   private clear() {

@@ -316,3 +316,16 @@ export function surfaceMask(map: TileMap, surfaces: Surface[], res = 8, seed = 7
   }
   return a
 }
+
+/**
+ * The orbit camera for a catalogue piece of small props (a snowman, a log): aim at the middle of the props' box
+ * (a snowman stands on a drift, well above the ground the map sits at) and stand back far enough to see it all.
+ */
+export function framePropPiece(min: [number, number, number], max: [number, number, number]): { target: [number, number, number]; camera: [number, number, number] } {
+  const target = [0, 1, 2].map((i) => (min[i] + max[i]) / 2) as [number, number, number]
+  const span = Math.max(1.5, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]))
+  const dir = [-0.4, 0.45, 1], len = Math.hypot(...dir)
+  const dist = span * 2.2 // 40° field of view: the props fill about half the height
+  const camera = [0, 1, 2].map((i) => target[i] + (dir[i] / len) * dist) as [number, number, number]
+  return { target, camera }
+}

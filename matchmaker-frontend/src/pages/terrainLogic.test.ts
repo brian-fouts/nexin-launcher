@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, ROCK_SHAPES, propSpots, bankSnowmen, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
+import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, ROCK_SHAPES, propSpots, bankSnowmen, framePropPiece, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
 
 describe('terrain tiles', () => {
   it('reads the ice games letters', () => {
@@ -132,5 +132,20 @@ describe('snow scenery (owner: logs, snowmen, rock shapes, puddles, frozen water
   it('walking paths: bricks, grass and festive snow are walkable ground', () => {
     expect(['b', 'g', 'j', 'M'].map((ch) => surfaceOf(ch))).toEqual(['bricks', 'grass', 'festive', 'bricks'])
     for (const ch of 'bgjM') expect(walkable(surfaceOf(ch))).toBe(true)
+  })
+})
+
+describe('framing a prop piece (owner: the snowman was not centred)', () => {
+  it('aims at the middle of the props, not the ground under them', () => {
+    // a 1.7 m snowman standing on a 1.4 m drift
+    const f = framePropPiece([4.5, 1.4, 4.5], [5.5, 3.1, 5.5])
+    expect(f.target).toEqual([5, 2.25, 5])
+  })
+  it('stands back in proportion to the size, above and in front', () => {
+    const small = framePropPiece([0, 0, 0], [1, 2, 1]), big = framePropPiece([0, 0, 0], [4, 2, 4])
+    const d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+    expect(d(big.camera, big.target)).toBeGreaterThan(d(small.camera, small.target))
+    expect(small.camera[1]).toBeGreaterThan(small.target[1])
+    expect(small.camera[2]).toBeGreaterThan(small.target[2])
   })
 })

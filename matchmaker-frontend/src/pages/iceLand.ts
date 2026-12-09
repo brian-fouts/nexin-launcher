@@ -283,6 +283,8 @@ export type IceLandOptions = {
 /** The landscape for one map: add `group` to a scene, call update() per frame, dispose() when done. */
 export class IceLand {
   readonly group = new THREE.Group()
+  /** The scenery props built (logs, snowmen...), so a viewer can frame them. */
+  readonly props: THREE.Object3D[] = []
   /** World size of the map itself (metres): x across, z down the rows. */
   readonly width: number
   readonly depth: number
@@ -505,6 +507,7 @@ export class IceLand {
       const o = buildProp(pr, k * 13 + 5, propMats, own)
       o.position.set(pr.x * T, Math.max(0, heightAt(map, pr.x, pr.z)) - (pr.kind === 'puddle' ? 0.02 : 0.05), pr.z * T)
       this.group.add(o)
+      this.props.push(o)
     })
 
     // --- low drifting fog
