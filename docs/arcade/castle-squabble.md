@@ -665,3 +665,13 @@ no income; each costs 50 more." (<= 3 lines; test with `textLines`.)
 1. Tests 1-6 pass; BUILDINGS/TOWER have the numbers above; Dragon `vs_fort` 2.0.
 2. Live (10+ MATCHLOG matches): sides with >= 50% of their gold in towers win <= 20%; matches where a side built >= 1
    tower in the first 4 min: that side's castle HP at min 5 >= the other side's in >= 50% (short-term defense works).
+
+### Built (game-dev, 2026-12-10): "Roster" and "Towers"
+
+castle.py has the tables, `hits`/`weapon`, HOLD_BACK, tower lock / towers first (`TOWER_NOTICE` 40), `Game.price`
+(view `me.prices.tower`) and `_bot_choice`; tests in `arcade/tests/test_castle_roster.py`. Deviations: three HUD clauses
+ran to 4 lines and were shortened (brief's rule): Wagon "Razes buildings; escort it.", Dragon "Beats melee-only foes.",
+Tower "Vs cheap units. No income; +50 each.". "Strong vs" uses MATRIX >= 1.5 (the Shaman's 1.25 vs light is not
+listed). Art: Archer = Erika (`archer` GLB: walk, shoot, hit, die); Catapult Wagon = the artist's
+code-animated siege-catapult (already on main); Archery Range recipe is a placeholder (two roofed square towers + half
+wall), Siege Workshop keeps the Troll Quarry recipe, both pending the art-director.
