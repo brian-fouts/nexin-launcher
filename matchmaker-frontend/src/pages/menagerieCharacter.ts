@@ -158,7 +158,7 @@ export class CharacterActor {
     if (prop) {
       const bone = (n: string) => body.getObjectByName('mixamorig' + n) ?? null
       this.props = new PropRig(prop.kind, bone, () => this.object.parent, prop.hand,
-        () => new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion))
+        () => new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion), () => this.object.position.y - this.altitude)
       this.props.spells = prop.spells ?? {}
       this.props.shots = prop.shots ?? {}
       // each spell leaves the staff when the casting hand is furthest forward in its clip

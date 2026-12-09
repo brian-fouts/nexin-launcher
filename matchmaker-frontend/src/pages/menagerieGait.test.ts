@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { clipSpeed, plantedSpeed, slip, type FootSample } from './menagerieGait'
 import * as THREE from 'three'
-import { aimDirection, castAim, gripFrame, makeArrow } from './menagerieProps'
+import { aimDirection, castAim, gripFrame, keepAboveGround, makeArrow, STAFF_REACH } from './menagerieProps'
 import { warpRate } from './menagerieCharacter'
 import { released } from './menagerieProps'
 
@@ -74,6 +74,27 @@ describe('staff casting (owner: the staff angles forward as the spell leaves it)
     const bolt = aimDirection(f, 'bolt'), ring = aimDirection(f, 'ring')
     expect(bolt.z).toBeGreaterThan(0.6); expect(bolt.y).toBeGreaterThan(0.3)
     expect(ring.z).toBeGreaterThan(0.5); expect(ring.y).toBeLessThan(-0.4)
+  })
+})
+
+describe('staff stays above the ground (owner: raise the dead smashed the staff through the floor)', () => {
+  const f = new THREE.Vector3(0, 0, 1)
+  const ends = (d: THREE.Vector3, grip: number) => [grip + d.y * STAFF_REACH.head, grip - d.y * STAFF_REACH.foot]
+  it('a ring cast from a crouch tilts the staff up until its head clears the floor', () => {
+    const ring = aimDirection(f, 'ring'), grip = 0.7
+    expect(Math.min(...ends(ring, grip))).toBeLessThan(0) // the bug: the head ends up underground
+    const safe = keepAboveGround(ring, grip)
+    expect(Math.min(...ends(safe, grip))).toBeGreaterThanOrEqual(0.039)
+    expect(safe.length()).toBeCloseTo(1, 6)
+    expect(safe.z).toBeGreaterThan(0.5) // still points forward at the spell
+  })
+  it('an upright staff held low keeps its foot out of the floor', () => {
+    const safe = keepAboveGround(new THREE.Vector3(0, 1, 0), 0.4)
+    expect(Math.min(...ends(safe, 0.4))).toBeGreaterThanOrEqual(0.039)
+  })
+  it('leaves a staff that already clears the ground alone', () => {
+    const d = aimDirection(f, 'ring')
+    expect(keepAboveGround(d, 2).equals(d)).toBe(true)
   })
 })
 

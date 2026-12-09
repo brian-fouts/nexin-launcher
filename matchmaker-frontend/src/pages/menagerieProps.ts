@@ -165,6 +165,22 @@ export function aimDirection(facing: THREE.Vector3, spell: 'bolt' | 'ring'): THR
   return facing.clone().setY(0).normalize().addScaledVector(UP, spell === 'bolt' ? 0.6 : -0.75).normalize()
 }
 
+/** How far the staff reaches from the grip: the prong tips above it, the foot below it (see makeStaff). */
+export const STAFF_REACH = { head: 0.875 - 0.55 + 0.875 + 0.22, foot: 0.55 }
+
+/** Tilts the staff's axis `dir` (unit, grip toward head) just enough that neither the head nor the foot goes below
+ * `floor` (world y, plus a small margin), keeping its heading. Owner: raise the dead smashed the staff through the
+ * ground: the ring aim points it down and forward, and the crouching cast brings the hand low. */
+export function keepAboveGround(dir: THREE.Vector3, gripY: number, floor = 0, margin = 0.04): THREE.Vector3 {
+  const clear = gripY - floor - margin
+  const lo = Math.max(-1, -clear / STAFF_REACH.head), hi = Math.min(1, clear / STAFF_REACH.foot)
+  const y = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(dir.y, lo, hi)
+  if (y === dir.y) return dir.clone()
+  const flat = new THREE.Vector3(dir.x, 0, dir.z)
+  if (flat.lengthSq() < 1e-8) flat.set(0, 0, 1)
+  return flat.normalize().multiplyScalar(Math.sqrt(1 - y * y)).setY(y)
+}
+
 let glowTex: THREE.Texture | null = null
 function glowTexture(): THREE.Texture {
   if (glowTex) return glowTex
@@ -205,7 +221,8 @@ export class PropRig {
   private kick = 0
 
   constructor(private kind: PropKind, private bone: (name: string) => THREE.Object3D | null, private world: () => THREE.Object3D | null,
-    staffHand = 'RightHand', private facing: () => THREE.Vector3 = () => new THREE.Vector3(0, 0, 1)) {
+    staffHand = 'RightHand', private facing: () => THREE.Vector3 = () => new THREE.Vector3(0, 0, 1),
+    private ground: () => number = () => 0) {
     if (kind === 'staff' || kind === 'skullstaff') {
       this.staffHand = bone(staffHand)
       this.staff = makeStaff(kind === 'skullstaff' ? 'necro' : 'wizard')
@@ -272,6 +289,10 @@ export class PropRig {
           crystal.intensity = 12
         }
       } else this.cast = null
+      // never through the floor: tilt the staff back up until both ends clear the ground
+      const axis = UP.clone().applyQuaternion(this.staff.quaternion)
+      const safe = keepAboveGround(axis, a.y, this.ground())
+      if (!safe.equals(axis)) this.staff.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(axis, safe))
       crystal.intensity = THREE.MathUtils.lerp(crystal.intensity, spell ? 3.5 : 0.6, Math.min(1, dt * 4))
     }
     if (this.kind === 'drain' && w) this.updateDrain(dt, !!clip && this.spells[clip.name] === 'drain', w)
