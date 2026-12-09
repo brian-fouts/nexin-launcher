@@ -17,7 +17,95 @@ Team hook-shot arena (genre: "Pudge Wars"). Code: `arcade-backend/arcade/games/c
 ## Rules (v1 defaults)
 
 - 1-10 humans + bots, two teams (Left/Right bank), auto-balanced. Drop-in allowed.
-- WASD move (250 u/s, −12 per chonk level), mouse aim, click or Space = hook (2.6 s cooldown).
-- Hook: 1150 u/s, range 620 + 35 per level, 35 damage on hit + 30 chomp when dragged in; 100 HP.
-- You can't walk into the river toward the enemy, but if you're dragged across you can always walk home.
+- WASD / right-click move (125 u/s, −12 per chonk level), mouse aim, click or Space = hook (2.6 s cooldown).
+- Hook: 900 u/s, range 320 + 35 per level, radius 13, 35 damage on hit + 30 chomp when dragged in; 100 HP;
+  bullseye window 7 + 2 per chonk level (px from the target's center). Chonk radius 22 + 3 per level, MAX_CHONK 6.
+- Nobody walks over the river; dragged across, you stay on that bank until you die (a teammate's hook can pull you back).
 - Win: first team to the kill target (setting, default 15).
+
+## Economy + shop numbers (plan 2026-12-08 step 4: game-designer brief)
+
+Owner: Chonk gets gold (per kill + small passive) and a shop on each bank (step 5 ships it). This step only sets the
+numbers as top constants in `arcade-backend/arcade/games/chonk.py` (unused until step 5) plus a math-only pytest.
+**Math only (owner rule, S7):** the formulas below, no simulated matches. The level-designer may change any proposed
+number; the "Done means" bands are what count. Step 5b checks them against real matches.
+
+### Mechanic introduction (one match, no levels)
+
+| When | What's new | What it teaches |
+|---|---|---|
+| Spawn | 200 starting gold, the "you can afford something" tip (step 1) | the shop exists; walking to it costs fight time |
+| First kill | gold popup: team share for everyone, kill bonus for the killer | kills pay the whole team |
+| Killing an upgraded chonk | bigger popup "Bounty +N" | the most upgraded enemy is the juiciest target (board shows bought levels) |
+| Trailing by 2+ | "Comeback x1.N" on your team's kill popups | a losing team still keeps up |
+| Shop | six upgrades at once (flag: several new things together). Accepted: each maps to something the player already knows (hook, legs, HP), and every tooltip states cost + next-level effect in one line |
+
+### Decisions
+
+1. **Six upgrades, 20 levels each, flat price 100 gold per level** (120 levels in all). Proposed gains per level:
+   hook speed +6% (900 -> 1980), hook hitbox +1.25 px (13 -> 38), run speed +3.5% **multiplicative** with the
+   chonk-level speed (125 -> 212.5 at chonk 0; 53 -> 90 at chonk 6), health +4 max HP (100 -> 180), damage +2.5%
+   to hook and chomp (35/30 -> 52.5/45), armor -0.6 per hit to hook and chomp separately (max -12), each floored at 40% of the raw hit.
+2. **Kill levels stay** (radius +3, speed −12, range +35, bullseye +2 per level, MAX_CHONK 6). Run speed is
+   multiplicative so a big chonk stays slow: growing remains double-edged (chonk 6 vs chonk 0, no upgrades: KD 0.83;
+   with 20 run speed only 0.91).
+3. **Hitbox vs big chonk:** the hit corridor is target radius + hook radius: 35 base, 78 for max hitbox vs a chonk-6.
+   Big snack becomes **+13 px additive** (not x2); hook radius cap 40 including the snack (also bounds hook clashes,
+   which use both radii).
+4. **Bullseye stays an instant kill that ignores health and armor.** Armor narrows its window: window =
+   (7 + 2 x chonk level) x (1 − 0.025 x armor level), half at armor 20. The hitbox never widens it (a bigger corridor
+   lowers P(bullseye | hit), P per throw unchanged). Health = answer to chip damage, armor = answer to bullseyes.
+5. **No one-hit kill from stats:** max damage hook + chomp = 97.5 < 100. One-shots stay the bullseye's and the double
+   snack's signature. Heal snack heals to max HP.
+6. **Gold:** start 200; passive 1 g/s; every kill pays **each member of the killing team 80** (team share) and the
+   killer **30 + 5 x victim's bought levels** (bounty). **Catch-up rule:** a kill by the trailing team pays its team
+   share x (1 + 0.10 x kill deficit), max x2. Bounty on wealth works both ways (the leader is worth more, trailing
+   players are worth less). Team share instead of killer-only keeps gold per player independent of team size.
+7. **Bots** buy with the same rules (in shop range, same price) and always the even spread (lowest stat first): they
+   are the reference build.
+
+### Math model (the pytest implements exactly this; aim error e = 35 px skilled, 70 px casual: both must pass)
+
+- Hit chance per throw at distance 250: c = target radius + hook radius, t = 250 / hook speed,
+  P_hit = c / (c + e + target speed x t).
+- Per hit: hook = 35 x dmg mult − armor, chomp = 30 x dmg mult − armor (each ≥ 40% raw). Hits to kill: discrete by
+  summing hook, chomp, hook, ...; continuous N = max(1, (HP + chomp) / (hook + chomp)).
+- p_b = window / c; expected hits = (1 − (1 − p_b)^N) / p_b; TTK = expected hits x 3.1 s / P_hit.
+- KD(A vs B) = TTK(B kills A) / TTK(A kills B). Even spread = S/6 levels in each stat.
+- Match length T = 15 x TTK(even 2 vs even 2) / players per team; gold per player = start + team shares (with
+  comeback multiplier, kills interleaved evenly) + own bounties + 1 x T. Levels = gold / 100.
+
+Proposed numbers give (e = 35 / 70): single stat at 20 vs base KD 1.22-1.45 / 1.16-1.45; at equal spend 6/12/18
+every single-stat build 0.87-1.04 / 0.85-1.05 of the even spread, pairs 0.88-1.08; base TTK 16.7 / 22.3 s and
+even-vs-even TTK within 2% up to 24 levels (symmetric buying doesn't stretch matches); max damage vs max
+health+armor: 3 hits, 1.23-1.46x base TTK; base vs that tank 5 hits. Levels bought per player: 5v5 ≈ 15-17,
+3v3 ≈ 16-19, 1v1 ≈ 24-31 (typical 15-8..15-14); blowout loser (15-5) ≈ 10-12. 1v1 at e = 70, 15-14 is the edge.
+
+### Feedback (step 5 builds it)
+
+Gold popups by source (team share, bounty, comeback); board shows each chonk's bought levels; tooltips with cost and
+next-level effect or MAX; on death one line naming the killer's top two stats plus a counter when one applies (died to
+a bullseye: "Armor narrows bullseyes"; hooked from far by fast hooks: "Run speed dodges, hook speed catches"; chipped
+down by several hits: "Health soaks chip damage"). Game-over: each player's gold by source and levels per stat.
+
+**Logging for step 5b (per match):** humans and bots per team, duration, final score; per player gold by source
+(start, team share, comeback part, bounty, passive), gold spent and unspent, levels per stat.
+
+### Done means (level-designer; game-designer checks with the pytest output)
+
+1. Constants at the top of chonk.py: price, start gold, passive, team share, bounty base + per level, comeback step +
+   cap, level cap 20, per-level gain for each of the six stats, hook radius cap, big-snack bonus, bullseye armor factor.
+   Nothing reads them yet (step 5); existing tests unchanged.
+2. `arcade-backend/arcade/tests/test_chonk_economy.py` implements the model above from those constants (formulas only,
+   no game ticks, < 1 s) and asserts 3-9 for e = 35 and e = 70.
+3. Each single stat at 20 vs base: KD 1.15-1.50; highest / lowest ≤ 1.25 (no useless stat, no uber stat).
+4. Equal spend S = 6, 12, 18: every single-stat and every two-stat build KD vs the even spread in 0.85-1.10.
+5. Max damage vs max health + max armor: 3-4 discrete hits and 1.2-1.8x base-vs-base TTK; base vs that tank ≤ 6 hits;
+   no build kills a base chonk with one hook + chomp.
+6. Bullseye P(bullseye | hit): base 0.20; vs armor 20 ≤ 0.10; chonk-6 attacker vs armor 20 ≤ 0.30; hitbox doesn't
+   change the window. Chonk 6 with 20 run speed vs chonk 0: KD ≤ 1.0.
+7. Levels bought per player for 1-5 per team, scores 15-8..15-14: 15-30 (1v1 at e = 70 may reach 32); blowout loser
+   (15-5) ≥ 10; winner ≥ loser in every case; comeback multiplier ≤ 2.
+8. Even-vs-even TTK for spends 0-24 within ±10% of base (matches don't stretch).
+9. Hook radius incl. big snack ≤ 40; heal restores max HP (asserted on constants/formulas).
+10. This doc section updated with the final numbers and the test's printed table (one line per check).
