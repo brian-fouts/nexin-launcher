@@ -159,3 +159,9 @@ not clamped to its zone. Measured (90 s, player held at start): L4 necromancers 
 zones, L5 29.8. At runtime that breaks items 3 and 10 (bands' 6-tile safe run-out, no overlapping reaches, 2-3 clear
 tiles between hazards) on L4-L5. Fix (escape.py, game-dev): clamp wander targets and chase steps to the zone box
 (`zone` minus the body radius), so its reach stays zone + 0.63; add a test that a chaser stays in its zone for 120 s.
+
+Fix (game-dev, 2026-12-10): `escape.py` now keeps a chaser's centre inside its zone box minus its body radius
+(`_in_zone`): wander hops are clamped to the box (a hop the edge cuts to under half a tile is rejected, so it turns
+inward) and every chase/wander step is clamped too. Reach is therefore at most zone + 0.63 tiles.
+`test_a_chaser_stays_inside_its_zone_for_120_s` (L4, L5: 120 s with the player at the start, then 10 s with a player
+at each zone's far corner) measures 0 tiles outside; without the clamp it measures 36.7 (L4) and 33.7 (L5).

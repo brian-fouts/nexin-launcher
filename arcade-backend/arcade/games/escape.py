@@ -463,6 +463,9 @@ class EscapeGame(BaseGame):
                 e["hd"], e["wt"] = math.atan2(tgt.y - e["y"], tgt.x - e["x"]), None
             else:
                 self._wander(e, sp)
+            # game-designer: it never leaves its zone (centre kept in the zone box minus its body radius), so its reach
+            # stays within zone + 0.63 tiles and can't spill onto a band's run-out or another hazard's reach
+            e["x"], e["y"] = self._in_zone(e, e["x"], e["y"])
             e["pts"] = [(e["x"], e["y"])]
         elif e["type"] == "boom":
             # a volley on a spot (owner: "all hazards must be either monsters themselves or created by monsters (firing
@@ -498,6 +501,14 @@ class EscapeGame(BaseGame):
         n = max(1, int(dist(x0, y0, x1, y1) / (T / 4)))
         return all(self.tile(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) not in DEADLY for i in range(n + 1))
 
+    @staticmethod
+    def _in_zone(e, x, y):
+        """(x, y) clamped to a chaser's zone box (world units) shrunk by its body radius (less if the zone is narrower)."""
+        c0, r0, c1, r1_ = e["zone"]
+        pad = ENEMY_R * e.get("size", 1.0)
+        px, py = min(pad, (c1 + 1 - c0) * T / 2), min(pad, (r1_ + 1 - r0) * T / 2)
+        return (min(max(x, c0 * T + px), (c1 + 1) * T - px), min(max(y, r0 * T + py), (r1_ + 1) * T - py))
+
     def _wander(self, e, sp):
         """Owner: a chaser that isn't tracking anyone must "roam around randomly ... pick a random point on a circle in
         front of them and walk that way unless its into a wall" (it used to stand still and block the path forever)."""
@@ -512,6 +523,10 @@ class EscapeGame(BaseGame):
                 # first try ahead (within 60 degrees of the heading); boxed in, widen until it turns around
                 a = h + self.rng.uniform(-1, 1) * (math.pi / 3 if k < 10 else math.pi)
                 tx, ty = e["x"] + math.cos(a) * WANDER_R * T, e["y"] + math.sin(a) * WANDER_R * T
+                if "zone" in e:  # stay in the zone: a hop that the zone's edge cuts short to under half a tile is no hop
+                    tx, ty = self._in_zone(e, tx, ty)
+                    if dist(tx, ty, e["x"], e["y"]) < T / 2:
+                        continue
                 if self._clear_line(e["x"], e["y"], tx, ty):
                     wt = (tx, ty)
                     break

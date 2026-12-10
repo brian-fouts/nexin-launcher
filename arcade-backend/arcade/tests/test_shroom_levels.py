@@ -260,3 +260,45 @@ def test_crossing_a_band_toasts_checkpoint_k_of_n():
     assert stand(1) == [] and g.band_at == 2  # back onto band 1: no toast, you still respawn at band 2
     x, y = g.L["bands"][1][0]
     assert g.checkpoint == (x, y)
+
+
+# game-designer review of step 7: a necromancer never leaves its zone, so its reach stays zone + 0.63 tiles at runtime
+CHASE_LEVELS = [(i, L) for i, L in enumerate(levels.SUGAR) if any(e["type"] == "chase" for e in L["enemies"])]
+
+
+def test_the_chaser_levels_are_covered():
+    assert len(CHASE_LEVELS) >= 2  # L4 and L5 have necromancers
+
+
+@pytest.mark.parametrize("i,L", CHASE_LEVELS, ids=[L["name"] for _, L in CHASE_LEVELS])
+def test_a_chaser_stays_inside_its_zone_for_120_s(i, L):
+    from arcade.games import sugar
+    T = escape.T
+    g = sugar.Game({"start_level": i + 1}, random.Random(7))
+    g.add_player("a", "A")
+    g.begin()
+    a = g.players["a"]
+    chasers = [e for e in g.enemies if e["type"] == "chase"]
+    worst, seen = 0.0, {id(e): set() for e in chasers}
+
+    def run(seconds, check):
+        nonlocal worst
+        for _ in range(int(seconds * g.TICK)):
+            for e in chasers:
+                g._enemy_pos(e)
+                c0, r0, c1, r1 = e["zone"]
+                body = escape.ENEMY_R * e.get("size", 1.0)
+                out = max(c0 * T - (e["x"] - body), (e["x"] + body) - (c1 + 1) * T,
+                          r0 * T - (e["y"] - body), (e["y"] + body) - (r1 + 1) * T, 0)
+                worst = max(worst, out)
+                if check:
+                    seen[id(e)].add((int(e["x"] // T), int(e["y"] // T)))
+
+    run(120, True)  # the player held at the start: they only wander
+    assert worst <= 1e-6, f"a body edge left its zone by {worst / T:.2f} tiles"
+    assert all(len(s) >= 3 for s in seen.values())  # still roaming, not pinned to a wall of its zone
+    for e in chasers:  # someone walks into each zone and stands at its far corner: the chase step stays inside too
+        c0, r0, c1, r1 = e["zone"]
+        a.x, a.y = (c1 + 1) * T - 1, (r1 + 1) * T - 1
+        run(10, False)
+    assert worst <= 1e-6, f"a body edge left its zone by {worst / T:.2f} tiles"
