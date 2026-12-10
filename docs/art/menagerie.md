@@ -280,7 +280,7 @@ Nothing in the Menagerie entry. Bat form dropped (follow-up). The vampire game m
 
 ## Gunner (hooded long-gun hunter, plan 18)
 
-> Plan written 2026-12-10 (planner). Status: **planned**, not built. Entry id `gunner`, name "Gunner". The art-director
+> Plan written 2026-12-10 (planner). Status: **brief written** (18a, art-director, 2026-12-10), not built. Entry id `gunner`, name "Gunner". The art-director
 > fills Source, Look, Clips, Review shots and Done means in 18a; the step list below is the plan.
 > Tech limits: [docs/tech/gunner.md](../tech/gunner.md) (G1-G5, L1-L3, P1-P6, B1-B3, S1-S3). CTO review round 1
 > (2026-12-10, CHANGES): points 1-7 folded into 18b, 18d, 18f. Art-director review round 1 (2026-12-10, CHANGES):
@@ -323,6 +323,138 @@ gun without new character art. The game mode itself is not part of this plan.
   (credited), same realism bar as a sourced model: no flat-colour primitives.
 - **Body source:** a Mixamo stock character or a Sketchfab CC-BY/CC0 hooded figure (original, no AI), re-rigged on the
   Mixamo auto-rigger; clips from Mixamo's rifle set. The brief picks. Raw Mixamo files only in the private art folder.
+
+### Brief (art-director, 18a, 2026-12-10)
+
+Choices made here: body = **Nomad Marksman** (Sketchfab, CC-BY); gun = **Luka92's low-poly blunderbuss** (CC-BY,
+sourced, not code-built); **no `reload` clip** for the blunderbuss; on **death the gun drops and settles on the
+floor**; `butt` 0.32 m behind `grip`. Order stays as planned: 18b (game-dev seam) comes before the artist's 18c.
+
+#### Source (body)
+
+1. **Primary: "Nomad Marksman Rig" by SuperKapoo913**, Sketchfab, **CC-BY 4.0**, downloadable, 50,046 faces /
+   26,752 verts, 4 materials, 8 PBR textures, published 2022-11-22 (before AI generators; the author built the base
+   mesh in earlier uploads). https://sketchfab.com/3d-models/nomad-marksman-rig-aa3d08c56cc84d308e36920d3bcbe122
+   Why: a male hunter made to carry a flintlock long gun; head and shoulders wrapped in a cloth cowl, leather and cloth
+   wraps, bracers, boots. Earthy, worn, realistic PBR: right for "realistic rendering of a fantasy universe".
+   **Check on download (18d):** full body with separate fingers; his own flintlock + bayonet is a separate mesh or
+   cleanly selectable (it is **removed**; the body holds only our swappable gun); no AI signs (README backlog 17).
+   **Hood:** if the head reads as a wrapped sack mask rather than a hood from 3/4 front, the artist adds a deep hood
+   shell over the wrap (CC0 Poly Haven/ambientCG wool or leather, credited), weighted to head/neck/spine2 before the
+   Mixamo auto-rig, like the vampire's clothes. The face under it shows a shadowed jaw and eye line, not a blank sack.
+2. **Second pick: Mixamo "Arissa"** (stock character, hooded, leather bodice, bracers, long leather coat; native
+   Mixamo rig). She is close to Erika the archer (also hooded, black leather), so if used she is regraded: warm tan and
+   oxblood leather, olive hood, never Erika's black. Owner gave no gender; reviewers may swap 1 and 2.
+3. **Fallback: Mixamo "Morak"** (leather-strapped warrior) with an artist-built hood and leather jerkin shell
+   (CC0 textures, credited).
+- Rejected while searching: s8819296, rt699448, Atahan3D, ufrestudio, galaxyabundant, klrxyz and "[MESHY]" uploads
+  (AI signs or tags), "The Hooded Raven" (anthropomorphic bird), "Dark Hunter – Female Gunslinger" (western cowboy),
+  "Crimson Sharpshooter" (steampunk, tech), Witcher uploads (rips).
+
+#### Source (gun)
+
+1. **Primary: "Low-poly blunderbuss" by Luka92**, Sketchfab, **CC-BY 4.0**, 3,302 faces, 1 material, 2k PBR textures,
+   2021-01-27. https://sketchfab.com/3d-models/low-poly-blunderbuss-34418471b8f541749a64bb12592226a8
+   Wide flared black-iron barrel, dark walnut stock with a carved panel, flintlock, iron trigger guard. Trim to
+   <= 3,000 tris (G1), textures to 1024 px, rescale to 1.0 m (0.9-1.1 m) overall.
+2. **Second: "Blunderbuss" by dakotakimble** (CC-BY 4.0, 17,535 faces, 2019,
+   https://sketchfab.com/3d-models/blunderbuss-dabef1eda0e845efbbe3216cc07376f9): brass barrel with a small flare,
+   ornate stock. Decimate to 3k and widen the flare (mouth >= 2.5x barrel). Keep it in mind as the future long musket.
+3. **Fallback: code-built** from lathe/extrude shapes with Poly Haven/ambientCG wood + metal textures (credited);
+   same realism bar, no flat-colour primitives.
+- Out: "Asset Weapon scifi Shotgun Blunderbuss", "Looper weapon", "Boombox Blunderbuss" (sci-fi/tech), stylized and
+  flat-colour ones (cartoony), RDR1 (rip), pistol blunderbusses (not a long gun).
+
+#### Look
+
+- **Shape:** an upright, lean hunter, 1.80 m to the hood peak (same height as Erika and the Paladin within 5 cm).
+  Deep hood with a soft peak, drawn forward, a cowl/scarf over the shoulders; leather jerkin or brigandine with
+  stitched panels, bracers, a belt with pouches (a powder horn if the source has one); trousers wrapped at the shin,
+  boots. **No** tricorn, cape below the knee, plate armour, goggles, scopes or any tech (theme check).
+- **Palette:** earthy and dry. Leather warm brown (~#5a3e2b to #3a281c, edges and creases worn lighter), cloth
+  sand/ash (~#7a6e5c to #4a453c) as in the source, hood a shade darker than the body (charcoal-olive ~#3a3b33 if
+  regraded) so the hood reads from above. Metal: dark iron (~#3a3a3a) and dull tarnished brass for buckles only.
+  No black-on-black, no saturated colours, no glow.
+- **Materials (L1, <= 4 on the body):** leather 0.55-0.7 roughness with wear in the normal/roughness maps; cloth
+  0.85-0.95; skin/eyes if visible 0.5-0.6; iron/brass bits 0.35-0.5 metallic. Dry and dusty, no wet sheen.
+- **Blunderbuss (G1-G4):** walnut stock (roughness 0.5-0.65, oiled grain, wear at the wrist and butt), black iron
+  barrel (metallic, 0.35-0.5, pitting and rust in recesses), flare mouth >= 2.5x the barrel diameter and dark inside.
+  Anchors: `grip` at the stock's wrist behind the trigger guard (origin, barrel along +Z); `support` under the
+  fore-stock 0.30-0.40 m ahead of `grip`; `muzzle` at the centre of the flare mouth; **`butt` at the centre of the
+  butt plate, 0.32 m behind `grip` on -Z** (0.30-0.35 m allowed). Game gun (<= 400 tris): stock, barrel and a cone
+  flare kept as the silhouette.
+- **Scale:** gun 1.0 m against a 1.8 m man (about chest-to-floor when held down); next to the Gunslinger (pirate) he
+  is about the same height but reads as hood + long gun, not a pistol pirate.
+- **Game camera (top-down, ~75 px):** a hood peak and shoulders, with the long gun sticking out ahead of the body
+  (the flare a visible bump at the end). That pair is the read; never a brown blob.
+
+#### Clips (Mixamo; first choice, alternative in brackets)
+
+| Name | Kind | Label | Source clip | Gun |
+|---|---|---|---|---|
+| `idle` | gait | - | "Rifle Idle" (Two Hand Rifle Idle) | both hands, low ready |
+| `walk` | gait, required | - | "Walk Forward" (Rifle Walk Forward) ["Walk With Rifle", waist level] | both hands |
+| `run` | gait | - | "Run Forward" (Rifle Run Forward) ["Rifle Run", aimed] | both hands while the left is on |
+| `attack` | required | "Fire blunderbuss" | "Firing Rifle" (Firing A Rifle While Standing) | aimed, butt at shoulder; one shot at the recoil frame |
+| `hit` | required | - | "Hit Reaction" (While Holding A Rifle) | right hand only if the left leaves |
+| `die` | required | - | "Death From The Front" (Rifle) ["Rifle Death"] | drops at ground contact (below) |
+| `aim` | action | "Aim" | "Rifle Aiming Idle" | aimed, butt at shoulder |
+| `kneel` | action | "Kneel and fire" | "Rifle Kneel To Aim" ["Rifle Aim To Kneel"]; one shot once aimed on the knee | aimed from one knee |
+| `roll` | action | "Dodge roll" | "Dive Roll While Holding Rifle" ["Roll Left", aiming] | right hand only, gun never through the body |
+
+- 9 clips (no `reload`). Clips in place (root travel stripped, like every Menagerie clip); roll and kneel return to
+  the start spot through the normal blend, no visible snap.
+- **Reload: dropped for the blunderbuss.** Mixamo has no muzzle-loader clip (searched "musket", "ramrod": none; every
+  Mixamo reload is a magazine swap) and hand-keyed creature clips are out, so a ramrod prop would mime over the wrong
+  motion. Reload is a **per-gun** clip: a future gun with a matching action (e.g. the volley gun's hopper) adds its
+  own clip and prop in its plan. B1 cycles attack/aim/run instead (tell the CTO).
+- **Death: the gun drops.** At the clip's ground-contact time (entry field set by the artist from the clip), the gun
+  leaves the hand, falls under gravity (~0.3-0.5 s) with a small tumble and settles flat on the floor beside the
+  body (stock and barrel both touching, at most one small bounce < 5 cm), then lies still until the clip restarts.
+  Never floats, never through the floor or the body. The left hand lets go first (tracking off in `die`).
+- Shots: `attack` one shot; `kneel` one shot; fire kind `spread`. Recoil: the clip's kick, no extra code recoil.
+- Feet planted in walk/run (README item 12); hips within +-0.15 m of rest in walk/attack/hit.
+
+#### Muzzle fx per fire kind (no lights, P3/P4)
+
+- **`spread` (blunderbuss):** short orange-white flash at the flare (~0.25 m, <= 0.06 s, additive); 8-12 dark lead
+  pellets fanning in a ~10 deg cone, fading by ~8 m; 4-6 puffs of soft grey smoke (same look as /effects smoke) that
+  billow forward, then rise and drift for 1.5-2.5 s. No sparks shower, no tracer glow.
+- **`single` (later long musket):** narrow flash, one faint ball streak, 3-4 puffs.
+- **`burst` (later volley gun):** small flash per barrel, 1-2 puffs each, haze builds over a burst.
+- **`lob` (later mortar gun):** dull flash, a thick smoke ring, a dark bomb with a lit fuse spark (the only lit bit).
+
+#### What stays temporary
+
+Nothing in the Menagerie entry. Other guns, their reloads and the game mode are later plans (README backlog 19).
+
+#### Review shots (artist provides; 18c gun, 18d/18e early, 18f full)
+
+1. Gun alone side and 3/4 at 1024 px (flare, wood, iron); full and game gun; next to Erika for length (18c).
+2. Gunner beside Erika and the Gunslinger, same camera, full height.
+3. Head close-up 3/4 front (hood, face in shadow), full body front and back.
+4. Each clip mid-motion; `attack` at the shot frame from the side (butt at shoulder, left hand on the stock, barrel on
+   the facing); `die` start, drop and final pose from the side at floor level.
+5. The 18b test rod at 0.6 m and 1.6 m in `aim` (both hands on, butt at the shoulder).
+6. Game LOD at ~75 px top-down in walk and attack, alone and in the 100-crowd; /effects "Blunderbuss shot".
+
+#### Done means (art review)
+
+1. Reads as a hooded, leather-armoured fantasy hunter: hood with a peak, leather jerkin/bracers, earthy palette; no
+   tech, no tricorn; clearly not Erika (not black, carries a gun) and not the Gunslinger.
+2. Height 1.75-1.85 m; gun 0.9-1.1 m; the flare mouth at least 2.5x the barrel.
+3. Blunderbuss reads as walnut, black iron and (if any) brass, not plastic; flare dark inside.
+4. Aim/attack/kneel: right hand on the wrist, left hand on the fore-stock, butt at the right shoulder, barrel within
+   ~10 deg of the facing on the shot; gun never through the body, head or floor.
+5. Hit/roll: gun stays in the right hand in a plausible pose, no yank across the body when the left hand leaves.
+6. Die: gun leaves the hand at ground contact and lies flat on the floor beside the body; never floats, never through.
+7. No `reload` button for the blunderbuss; no empty-hand magazine mime anywhere.
+8. Walk, Fire blunderbuss, hit, die, idle, run, Aim, Kneel and fire, Dodge roll play; feet planted in walk/run.
+9. Fire: brief flash, pellet fan, soft grey smoke matching /effects; no light flash on the walls, no glow sprites.
+10. Game LOD at ~75 px top-down: hood peak + long gun with flare bump read; not a blob.
+11. Test rod 0.6 m and 1.6 m: both hands on, butt at shoulder (the swap works without new character art).
+12. /credits: Nomad Marksman (SuperKapoo913, CC-BY 4.0), Low-poly blunderbuss (Luka92, CC-BY 4.0), any CC0
+    textures, Mixamo; each with URL and what we changed.
 
 ### Steps (art-director brief -> artist -> art-director review; deploy after every art step)
 

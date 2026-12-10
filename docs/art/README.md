@@ -174,6 +174,24 @@ full model needs a game LOD; no Draco/meshopt/KTX2. `--report` prints the table 
 on 2026-12-10 are on the script's ALLOW list, each pinned to its exact file (sha256) with the reason: a replaced
 file must pass.
 
+## Gunner source pick (2026-12-10, plan step 18a)
+
+- **Body:** "Nomad Marksman Rig" by SuperKapoo913, Sketchfab, **CC-BY 4.0**, 50,046 faces, 2022,
+  https://sketchfab.com/3d-models/nomad-marksman-rig-aa3d08c56cc84d308e36920d3bcbe122 (his own flintlock removed; hood
+  shell added if the wrap reads as a sack). Second: Mixamo Arissa (regraded off Erika's black). Fallback: Mixamo Morak
+  + built hood. Brief: [menagerie.md](menagerie.md#gunner-hooded-long-gun-hunter-plan-18).
+- **Gun:** "Low-poly blunderbuss" by Luka92, Sketchfab, **CC-BY 4.0**, 3,302 faces, 2021,
+  https://sketchfab.com/3d-models/low-poly-blunderbuss-34418471b8f541749a64bb12592226a8. Second: "Blunderbuss" by
+  dakotakimble (CC-BY 4.0). Fallback: code-built with CC0 textures.
+- Credit line template: `<model>` by `<author>`, Sketchfab, CC-BY 4.0, `<URL>`; changed: `<removed/added parts>`,
+  regraded, decimated, rescaled to metres, anchors `grip`/`support`/`muzzle`/`butt` (gun), Mixamo auto-rig + clips
+  `<list>` (body), game LOD.
+- **Long guns (new, general):** every long gun is black-powder fantasy (wood, iron, brass, leather; no scopes, optics,
+  magazines or tech), modelled in metres with the four anchors (`butt` 0.30-0.35 m behind `grip`), a separate prop on
+  the character, never baked into a body. Muzzle fx never add a light. Reload clips are per gun and only where Mixamo
+  has a matching motion and the gun has the matching part (no empty-hand magazine mime). A dying gunner drops the gun,
+  which settles flat on the floor.
+
 ## Parked assets (in the private art image, not shown anywhere)
 
 - `parked/fae-sorceress.glb` + `parked/game/fae-sorceress.glb` (moved from `characters/fae.glb` +
@@ -238,3 +256,11 @@ file must pass.
     (bd57f8274b85), "Ice Golem" by caboose3d (f7370eebe4cf), "Wendigo" by DannyAg (28dea1b1f0eb). Rejected as rips:
     toro_ardido_modelos_3d uploads (Baldur's Gate, Black Desert, Diablo, League), "D&D Heroes (2003)", King's Raid.
     AI-generated (Meshy) uploads are out too. Done without tokens: Arctic wolf, Polar bear (coat added at build time by src/build/polarCoat.ts).
+19. **Gunner + long guns** (owner, 2026-12-10: "i'd like a new asset: gunner. it should have fantasy clothing like a
+    hood and leather armor and a blunderbus. i intend to use this to fire many different kinds of weapons for a new
+    game mode in the future (sniper, machine gun, shotgun, grenade launcher, etc). pretty much anything you can think of
+    that uses a long barrel gun"; mode inspired by Warcraft 3's Elimination Tournament, own brand name, not built yet).
+    Plan 18 builds the Gunner + blunderbuss + the swap seam. Later, one art step each, black-powder fantasy:
+    long musket with a brass spyglass (sniper; dakotakimble's blunderbuss is a candidate base), hand-cranked
+    multi-barrel volley gun (machine gun), double-barrel coach gun (shotgun), stubby mortar-mouthed launcher (grenade
+    launcher); each with its fire kind (`single`, `burst`, `spread`, `lob`) and, if a matching clip exists, its reload.
