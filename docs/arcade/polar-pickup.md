@@ -1,19 +1,150 @@
 # Polar Pickup
 
-Co-op sliding maze with rescues (genre: "Polar Escape"). Preset of the [escape engine](escape-games.md); 5 original
-levels: Boot Camp, Bootless, Penguin Parade, Seal Patrol, The Big Thaw.
+Co-op sliding maze, about half of it on foot (genre: "Polar Escape"). Preset of the [escape engine](escape-games.md);
+5 original levels: Boot Camp, Bootless, Rock Garden, Seal Patrol, The Big Thaw.
+
+Owner, 2026-12-08: "there is no penguin. im not sure where you got the penguin thing from. maybe the original had like a
+small penguin quest. its not a main feature and you shouldnt use it. the main difference between polar pickup and ice
+shenanigs is that polar pickup is about half land-based mazing and ice shenanigans is almost entirely ice with a few
+breaks."
 
 ## What makes it fun
 
-- **Boots turn sliding into aiming.** Without boots you can't steer on ice: you line up on the ground and launch
-  yourself across. Some levels hide the boots, so the first stretch is a pure aiming puzzle.
-- **Penguin conga lines.** Touch a stranded penguin and it follows you. Dragging a line of penguins through seal
-  patrols is ridiculous and tense: if you die, they waddle home.
-- **Team decisions.** Rescues are bonus points, not required. Does the team play it safe or go for every penguin?
+- **Half on foot, half on ice.** You pick your way through a maze of rocks on packed snow, then commit to a slide.
+  On foot you can stop and think; on ice you can't. Switching between the two is the game.
+- **Boots turn sliding into aiming.** Without boots you can't steer on ice: you line up on the snow and launch
+  yourself across. Some levels put the boots far ahead, so the first stretch is a pure aiming puzzle.
 - **Checkpoint comebacks.** Fallen teammates come back when anyone reaches a checkpoint, so one runner can save
   everybody.
 
 ## Rules
 
-Steering on ice only with boots (B, lasts the level). Revive: reaching a checkpoint revives everyone there (no
-touch revive). Penguin = +50 when its leader reaches the exit, level = +100. Enemies: hungry seals, spinning orcas.
+Steering on ice only with boots (B, lasts the level). Revive by touch, and reaching a checkpoint revives everyone there.
+Goal: get anyone to the exit (clears the level for the team). Enemies: seals (patrols). Rocks block walking; snowdrift
+(`#`) kills as everywhere in the engine.
+
+## Design brief: no penguins, half land (plan step 11, game-designer 2026-12-10)
+
+Plan: [docs/feedback-2026-12-08.md](../feedback-2026-12-08.md) step 11, tech check S6 (generation, if any, <= 200 ms,
+once per session). Game-dev removes the `p` tile, the rescue code (`_penguins`, `pg` snapshot field, +50 a rescue),
+the info.ts text and this doc's old wording; the level-designer rebuilds the 5 levels in `arcade-backend/arcade/games/levels.py`
+(`POLAR`) with tests in `arcade-backend/arcade/tests/test_polar_levels.py`.
+
+### Baseline (measured 2026-12-10, BFS shortest path S -> E, tiles)
+
+| Level | Path tiles | Ground share | Screens | New things |
+|---|---|---|---|---|
+| Boot Camp | 47 | 13% | 1.1 | boots, checkpoint, penguin |
+| Bootless | 43 | 19% | 0.9 | bootless aiming, polar bear patrol, penguin |
+| Penguin Parade | 53 | 9% | 1.0 | (penguins only) |
+| Seal Patrol | 56 | 18% | 0.9 | orca spinner, checkpoint revive |
+| The Big Thaw | 58 | 10% | 1.1 | fast ice + mirror ice at once |
+
+Today Polar is an ice game (9-19% ground), shorter than one screen per level, and L2 and L5 add two things at once.
+
+### Goal and score (replaces the rescue)
+
+- Goal: clear the level (anyone on `E`), as in every escape game. Nothing optional to collect.
+- Score (team): level clear +100; time bonus +2 per second under par, capped at +100 (par = 1.5 x the level's
+  estimated time, below); at the end of the game +50 per continue left. A clean fast run scores about 200 a level,
+  a scrappy one 100: you can see how well you did without a side quest.
+- The level-clear toast shows it: "Level clear +100, time +N (par Xs)"; the game-over / victory line shows continues
+  bonus. (Game-dev, with the penguin removal.)
+
+### Words
+
+- **Path**: the BFS shortest tile path S -> E over non-deadly, non-rock tiles (4-neighbour). **Ground share** = path
+  tiles in GROUND (`_ S C E B` and walking pieces) / path tiles. Ice = `. f`.
+- **Estimated time** (as icegen): sum over path tiles of 32 / speed (ice 210, fast 346.5, walk 150 u/s) + 0.6 s a turn
+  + 2.0 s a seal. One function, shared by tests and the par.
+- **Launch tolerance** of a bootless straight (ice run you enter without boots, corridor width w tiles, length L
+  tiles): `atan((w*32/2 - 9) / (32*L))` in degrees. Bigger = easier to aim.
+- **Seal margin** (normal, speed mult 1.0): half-cycle (path length / (70*speed/32) + 0.25) minus road-blocked time
+  ((w + 1.25) / (70*speed/32)) minus crossing time at ice speed ((1.25 + w) / 6.56). Hard = speed x 1.25.
+
+### Terrain: land is Terrain-page pieces
+
+- Walking parts use the Terrain page's pieces (matchmaker-frontend terrainLogic.ts): **packed snow** (`_`) for the
+  floor and **rocks** (`r`, the Rock shapes / Snow-capped boulder pieces) as the maze walls. No flat brick/grass tiles
+  in Polar.
+- `r` is new in the engine (game-dev): solid, blocks walking (push out like a wall), never kills, never on or next to
+  ice (at least 1 tile of packed snow between any `r` and any ice tile, so a slide never meets a rock). Snowdrift
+  `#` still borders everything and still kills; a land maze's inner walls are rocks, so a mis-click on foot bumps
+  instead of killing (readable, not punishing).
+
+### Mechanic order (one new thing per level after L1)
+
+| Level | New | Teaches | Allowed |
+|---|---|---|---|
+| 1 Boot Camp | core: walk on packed snow, slide on ice, boots (B on the start pad), checkpoint, exit | ice never stops; boots let you steer; snow is safe | `_ . B C S E` |
+| 2 Bootless | bootless aiming (first ice on the path comes before B) | line up on the snow, walk off aimed, slide straight | + bootless start |
+| 3 Rock Garden (new, replaces Penguin Parade) | land maze: rock walls `r` on packed snow | plan a route on foot, shift+click queues, short dead ends | + `r` |
+| 4 Seal Patrol | seals (patrol) | wait on the snow for the gap, then commit; checkpoint revive saves the team | + patrol |
+| 5 The Big Thaw | fast ice `f` | it turns wider: steer early; combine everything | + `f` |
+
+- Removed from Polar: mirror ice `m`, orca spinners, black ice, teleporters (Ice Shenanigans owns those). The Big Thaw
+  no longer introduces two ices at once.
+- The new thing's first appearance is alone: no seal within 6 path tiles of the first `r`, first bootless straight
+  or first `f` tile; the first seal sits on width >= 3 ice with a ground tile within 4 path tiles before it.
+- L1 is the warm-up (wipes free, as today): no enemies, no bootless ice.
+
+### Shape and difficulty curve
+
+1. Ground share along the path, every level: 40-60%. L3 at the top (50-60%), the others 40-55%.
+2. Land stretches are real mazing, not padding: L3 land maze >= 3 junctions and 2-4 dead ends, each <= 6 tiles deep
+   (a wrong turn is cheap and visible); L4-L5 each keep >= 1 rock-maze stretch with >= 1 junction.
+3. Estimated time (normal): L1 40-80 s, L2 50-90 s, L3 70-120 s, L4 80-140 s, L5 90-160 s; rises level to level.
+   Each level >= 2 screens (32 x 19.2 tiles), so the camera follows you (owner size rule for Polar: open question).
+4. Ice corridors >= 3 tiles wide everywhere (turn circle 1.5 tiles); fast ice only on straights, every corner plain
+   ice, fast stretches >= 4 wide where they end in a turn.
+5. Launch tolerance (bootless straights): L2 >= 8 deg on every one, L3-L5 >= 5 deg. L2 has >= 3 bootless straights,
+   the first one the easiest.
+6. Seals: L4 3-5 seals, minimum margin >= 1.5 s; L5 4-7 seals, minimum >= 1.0 s; every seal on hard >= 0.4 s.
+   Every L4 seal has ground within 4 path tiles before it (a place to stand and time it); L5 >= half do.
+7. Checkpoints: L1-L3 >= 1, L4-L5 >= 2, spaced so no stretch between checkpoints (or start/exit) is > 60 s estimated.
+   No seal's path within 2 tiles of a checkpoint tile.
+8. The hardest stretch of each level is its second half; L5's last third holds fast ice + seals together (the
+   combination is the finale).
+
+### Choice viability
+
+- Two ways through, both fine: a careful player walks every land stretch and slides only with boots; a bold player
+  takes the bootless launch shortcut where one exists. L3-L5 each have >= 1 optional bootless shortcut that saves
+  >= 15% of that stretch's estimated time at launch tolerance <= 6 deg (riskier, faster: earns the time bonus). No
+  shortcut is required, none bypasses a checkpoint.
+- Solo and team both work: every level is clearable by 1 player (no co-op-only switch).
+
+### Hints (levels.py, each names only that level's new thing)
+
+1. "Packed snow is solid ground: walk on it. Grab the BOOTS (B) to steer on ice, then reach the exit."
+2. "No boots yet: on ice you slide straight. Line up on the snow and walk off aimed where you want to go."
+3. "A maze on foot: rocks block the way. Shift+click queues your steps; dead ends are short."
+4. "Seals patrol the ice. Wait on the snow for a gap. Reach a checkpoint and fallen teammates come back."
+5. "Blue streaks are FAST ice: you turn wider. Steer early."
+
+### Feedback
+
+- Death text names the cause: "slid into a snowdrift" on ice with boots, "slid into a snowdrift (no boots: aim from
+  the snow)" on ice without boots (game-dev), "caught by a hungry seal" for seals.
+- Level-clear toast with the score breakdown and par (above); "Checkpoint k/n" toast as in Shroom World.
+
+### Done means (pytest `arcade-backend/arcade/tests/test_polar_levels.py`, plus the step's shot)
+
+1. `test_no_penguin`: no `p` tile in any POLAR map; "penguin" appears nowhere in arcade-backend/arcade/games/*.py or
+   arcade-frontend/src (case-insensitive); snapshot has no `pg` key.
+2. `test_five_levels_names`: names are Boot Camp, Bootless, Rock Garden, Seal Patrol, The Big Thaw; one S, one E each.
+3. `test_ground_share`: per level 40-60% (L3 50-60%, others 40-55%) along the BFS path.
+4. `test_one_new_mechanic`: features per level (bootless start, `r`, patrol, `f`) match the table; each level adds
+   <= 1 feature over all earlier levels; no `m`, `u`, `T`, spin anywhere.
+5. `test_rocks`: `r` only on land, >= 1 tile from any ice; no `b g j` tiles.
+6. `test_land_maze`: L3 >= 3 junctions, 2-4 dead ends <= 6 tiles; L4-L5 a rock stretch with >= 1 junction.
+7. `test_time_and_size`: estimated time inside the per-level band and rising; >= 2 screens each.
+8. `test_ice_width`: ice corridors >= 3 wide; `f` only on straights, corners plain ice.
+9. `test_launch_tolerance`: L2 >= 8 deg (>= 3 straights), L3-L5 >= 5 deg; optional shortcuts (L3-L5) save >= 15%.
+10. `test_seals`: counts and minimum margins per level (normal and hard); ground within 4 tiles before each L4 seal;
+    first new thing alone (no seal within 6 path tiles); no seal within 2 tiles of a checkpoint.
+11. `test_checkpoints`: counts per level; no stretch > 60 s between checkpoints/start/exit.
+12. `test_hints`: each hint names its level's new thing and no later one (e.g. "seal" only from L4, "fast" only L5).
+13. `test_score`: clearing gives +100 + time bonus (2/s under par, cap 100); +50 per continue left at the end.
+14. If levels are generated: generation <= 200 ms each, once per session (S6).
+15. Shot (verifier): one game-camera shot per game; Polar land reads as packed snow with rocks, ice as ice.
