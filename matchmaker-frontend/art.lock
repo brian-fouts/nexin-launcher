@@ -47,6 +47,7 @@
 #   1592bb6fac890d3dbff470282bbdc1071d268f26e5182cbf363fcd9b8c78fcf8  characters/game/vampire.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
+#   a4256616822ab45a82099ea79d9728d302757ff2dd8c6e87f7e1fe4a67a16a0e  characters/game/werewolf.glb
 #   ac478ff21ff8505992394ae9af57cd6afed41c7057efc8c8099da73166a77fae  characters/game/zombie.glb
 #   d94c7d684551b1d2e8e346ece7dadf274b7d76b00613966c92adfabacb86b669  characters/ganfaul.glb
 #   b046e370370b6370f51d558304eb106f2919f8f3420fc50642d6e62a80c7d1f3  characters/goblin.glb
@@ -66,7 +67,8 @@
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   0f3e0bcb4335984204515562f40512038a4b4d38511877eb858582ab5bf757b6  characters/wendigo.glb
+#   b86dd10e9e72327f6dfaf47ef02c0611ad897a6dd9554ac025806ae0ddb5321f  characters/werewolf.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
 #   3cbe5438ab551c36b6afce3f025a7555b2be7b9d18ef407775dd8cba7c306d88  parked/fae-sorceress.glb
 #   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  parked/game/fae-sorceress.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:ee5f1d3a092a163a84a1b7f3ba04c23542a03e812a85cf68c794bdbbec7f0fff
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:c2c293e0db89d3c0e117edb1ce15be1b9798ea27dcd170cf8f063a0bd08a25ac

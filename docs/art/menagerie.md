@@ -832,6 +832,21 @@ mid-motion; die from the side at floor level; game LOD at ~75 px top-down beside
 7. Feet planted in walk and Lope; die ends on the floor, nothing through it.
 8. Game LOD at ~75 px reads as a hunched furred biped with a muzzle, not a dark blob.
 
+**Build (step 3, artist, 2026-12-10): primary source, route b.** "Howling" by danieledefilippis (CC-BY 4.0; hand
+sculpt, normal and roughness maps, no AI markers) straightened from its crouch on a temporary rig, decimated to 12.6k
+body tris, 1,500 of 15.6k fur cards kept (widened 1.35x), eyes kept, eye shells dropped. Torn trousers (ragged hem at
+mid-shin, burst left thigh, torn right knee) and shirt shreds (waist band, right shoulder strip) cut from the body
+surface; **Poly Haven Denim Fabric (CC0, Rob Tuytel)** darkened and faded, linen (already credited) dirtied brown;
+blood baked on muzzle, chin, chest and claws; pink gums/tongue pulled to dark red. One 2048 atlas, shipped base 1536 /
+normal 1024 / roughness 512 webp; one material (MASK 0.5, double-sided), no emissive.
+Mixamo auto-rig only succeeded with the **no-fingers skeleton** (25 joints; Standard failed 8x on the claws), so the
+claws keep their sculpted curl in every clip (Maul is never a fist). Clips (none is the wendigo's Mutant set or
+base Hit/Run): Orc Walk, Quad Punch (Maul), Big Side Hit, Standing React Death Forward (ends face down), Roar (Howl;
+head goes up, not fully thrown back), Crouched Run (Lope), Standing Jump (Pounce). Nothing dropped.
+Gate: full 18,085 tris / 25 joints / 1 material / 1.73 MB; game LOD 2,996 tris / 0.48 MB (walk, run, attack, hit, die).
+Gait buttons now use the character's own labels (run shows "Lope"; the centaur's "Gallop" also appears now).
+Known: neck fur cards read as flat grey strips in close-up; die travels ~1.5 m from its start.
+
 ### Mummy (`mummy`, "Mummy")
 
 **Source (route b).**

@@ -183,6 +183,26 @@ describe('the Mummy (horror five, plan 2026-12-10 step 5)', () => {
   })
 })
 
+describe('the Werewolf (horror five, plan 2026-12-10 step 3)', () => {
+  it('is flagged for review, 2.3 m, no prop, not flying, with walk, Lope, Maul, hit, die, Howl and Pounce buttons', () => {
+    const m = CHARACTERS.find((c) => c.id === 'werewolf')!
+    expect(m).toMatchObject({ name: 'Werewolf', model: 'werewolf', height: 2.3, review: 'New: Werewolf (walk, maul, hit, die, howl, lope, pounce)' })
+    expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
+    // its GLB's clips: walk, run, attack, hit, die + extras roar, pounce (the game LOD carries walk, run, attack, hit, die)
+    const extra = ['roar', 'pounce']
+    const b = buttons(['walk', 'run'], ['attack', 'hit', 'die', ...extra], m.labels)
+    for (const verb of ['walk', 'run', 'still', 'attack', 'hit', 'die', 'roar', 'pounce']) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Maul')
+    expect(b.find((x) => x.verb === 'roar')!.label).toBe('Howl')
+    expect(b.find((x) => x.verb === 'pounce')!.label).toBe('Pounce')
+  })
+  it('gait buttons use the character\'s own labels too (run shows as Lope, the centaur\'s as Gallop)', () => {
+    const w = CHARACTERS.find((c) => c.id === 'werewolf')!
+    expect(buttons(['walk', 'run'], [], w.labels).find((x) => x.verb === 'run')!.label).toBe('Lope')
+    expect(buttons(['walk', 'run'], []).find((x) => x.verb === 'run')!.label).toBe('Run')
+  })
+})
+
 describe('the clip names (one list shared with the asset gate, scripts/art-check.mjs)', () => {
   it('move, attack, hit and die, as the plan names them (CTO F2), each clip > 0.2 s', async () => {
     const { CLIP_KINDS, MIN_CLIP_SECONDS } = await import('./menagerieLogic')

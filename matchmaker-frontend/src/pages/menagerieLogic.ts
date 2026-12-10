@@ -101,6 +101,11 @@ export const CHARACTERS: Creature[] = [
   // over Poly Haven's CC0 rough_linen weave, eye slit and torn mouth, loose alphaTest strips), Mixamo clips: Injured
   // Walk, Superhuman Choke Lift (Grasp), Shove Reaction, Standing Death Backward, Injured Hurting Idle, Stand Up (Rise)
   { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'New: Mummy (walk, grasp, hit, die, idle, rise)', labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
+  // the Werewolf (horror five, plan 2026-12-10 step 3): "Howling" (danieledefilippis, CC-BY) straightened, decimated, torn
+  // denim trousers and linen shirt shreds (Poly Haven CC0) and blood baked into one atlas, Mixamo auto-rig (no fingers:
+  // the claws stay curled), Mixamo clips Orc Walk, Quad Punch (Maul), Big Side Hit, Standing React Death Forward,
+  // Roar (Howl), Crouched Run (Lope), Standing Jump (Pounce); none are the wendigo's Mutant set
+  { id: 'werewolf', species: 'human', name: 'Werewolf', model: 'werewolf', seed: 1, height: 2.3, review: 'New: Werewolf (walk, maul, hit, die, howl, lope, pounce)', labels: { attack: 'Maul', roar: 'Howl', run: 'Lope', pounce: 'Pounce' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
@@ -206,7 +211,7 @@ export type Button = { kind: 'gait' | 'action' | 'still'; verb: string; label: s
 /** The buttons for one animal: its gaits (walk first), standing still, then every action, Die last. */
 export function buttons(gaits: string[], actions: string[], own?: Record<string, string>): Button[] {
   const g = [...gaits].sort((a, b) => (a === 'walk' ? -1 : b === 'walk' ? 1 : 0))
-  const out: Button[] = g.map((v) => ({ kind: 'gait' as const, verb: v, label: label(v) }))
+  const out: Button[] = g.map((v) => ({ kind: 'gait' as const, verb: v, label: label(v, own) }))
   out.push({ kind: 'still', verb: 'still', label: 'Stand still' })
   const acts = actions.filter((a) => !SKIP.has(a) && a !== 'idle')
   const last = (v: string) => (CLIP_KINDS.die.includes(v) ? 1 : 0)

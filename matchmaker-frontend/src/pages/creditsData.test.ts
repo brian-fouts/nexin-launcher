@@ -46,6 +46,14 @@ describe('credits', () => {
     expect(m.what).toMatch(/Mummy/); expect(m.what).toMatch(/Mixamo/); expect(m.what).toMatch(/LOD/)
     expect(m.usedIn).toContain('Menagerie')
   })
+  it('credits the Werewolf\'s source and its denim, authors, licenses and what we changed (plan 2026-12-10 step 3)', () => {
+    const w = all.find((c) => c.url === 'https://sketchfab.com/3d-models/howling-dcfbf9904cd64ea598d5600e7451a6d1')!
+    expect(w.by).toContain('danieledefilippis'); expect(w.license).toContain('BY')
+    expect(w.what).toMatch(/Werewolf/); expect(w.what).toMatch(/Mixamo/); expect(w.what).toMatch(/LOD/)
+    const d = all.find((c) => c.url === 'https://polyhaven.com/a/denim_fabric')!
+    expect(d.by).toContain('Rob Tuytel'); expect(d.license).toContain('CC0'); expect(d.what).toMatch(/Werewolf/)
+    for (const c of [w, d]) expect(c.usedIn).toContain('Menagerie')
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })
