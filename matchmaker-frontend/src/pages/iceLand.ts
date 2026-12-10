@@ -349,7 +349,12 @@ export class IceLand {
       colors.set([c.r, c.g, c.b], i * 3)
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    if (rip) shape(geo)
+    if (rip) {
+      shape(geo)
+      // the snow under rippled ice sits well below it: steep rings otherwise shadow the ice from just underneath
+      const sh = this.shaped[this.shaped.length - 1]
+      for (let i = 0; i < sh.base.length; i++) sh.base[i] -= 0.4 * sh.ice[i]
+    }
     geo.computeVertexNormals()
     const snowRepeat = (cols + MARGIN * 2) / 2
     const snowMat = own(new THREE.MeshStandardMaterial({
