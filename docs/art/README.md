@@ -121,7 +121,7 @@ in order to attack. the only time it should try to touch the ground is when it d
 - **Built:** "Leshy Foggy Faun" by viky.zhohova (Sketchfab, CC-BY 4.0) passed the AI-sign check and is used.
   Credit on /credits: model, author, CC-BY 4.0, URL; changed: decimated, Mixamo auto-rig, Mixamo clips (crouched
   walk, zombie swipe, flinch, falling back death), spine and floor contact adjusted, game LOD.
-- **Rig note:** 21 joints (Mixamo, unweighted leaves pruned), full model 10,850 vertices, within the 15b gate (F3/F4).
+- **Rig note:** 21 joints (Mixamo, unweighted leaves pruned), full model 17,407 tris / 10,850 vertices / 2 materials / 1.17 MB; game LOD 2,996 tris, 1 primitive, 256 px, 0.36 MB; both within the 15b gate (F3/F4).
   Antlers weighted 100% to the head (never stretch). Walk prowls 0.17 m below idle hips with feet planted (accepted).
   `art-anim` keeps `mixamorigHips` translation so crouched clips stay on the floor.
 - **Perf** (live, Chrome 158, Apple M2, 4x CPU throttle, fps capped at 60):
