@@ -1,0 +1,7 @@
+{
+  "move": ["walk", "run", "fly", "gallop"],
+  "attack": ["attack", "bite", "slash", "shoot", "cast", "smash", "breath"],
+  "hit": ["hit", "react"],
+  "die": ["die", "death"],
+  "minSeconds": 0.2
+}

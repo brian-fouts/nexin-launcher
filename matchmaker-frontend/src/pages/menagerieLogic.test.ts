@@ -127,3 +127,21 @@ describe('the new creatures are in the Menagerie for review', () => {
     expect(ALL.some((c) => /sorceress/i.test(c.name))).toBe(false)
   })
 })
+
+describe('the clip names (one list shared with the asset gate, scripts/art-check.mjs)', () => {
+  it('move, attack, hit and die, as the plan names them (CTO F2), each clip > 0.2 s', async () => {
+    const { CLIP_KINDS, MIN_CLIP_SECONDS } = await import('./menagerieLogic')
+    expect(CLIP_KINDS).toEqual({
+      move: ['walk', 'run', 'fly', 'gallop'],
+      attack: ['attack', 'bite', 'slash', 'shoot', 'cast', 'smash', 'breath'],
+      hit: ['hit', 'react'],
+      die: ['die', 'death'],
+    })
+    expect(MIN_CLIP_SECONDS).toBe(0.2)
+  })
+  it('the gaits the character plays (walk, run, fly) are move clips, and every die clip is the last button', async () => {
+    const { CLIP_KINDS } = await import('./menagerieLogic')
+    for (const g of ['walk', 'run', 'fly']) expect(CLIP_KINDS.move).toContain(g)
+    for (const d of CLIP_KINDS.die) { const b = buttons(['walk'], [d, 'attack', 'hit']); expect(b[b.length - 1].verb).toBe(d) }
+  })
+})

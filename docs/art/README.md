@@ -112,11 +112,23 @@ in order to attack. the only time it should try to touch the ground is when it d
 - New general rule: Sketchfab uploads whose page is tagged AI/Meshy, or whose files show AI signs (single baked-light
   texture, no joint edge loops), are out, same as rips (backlog 17).
 
+## Asset gate (scripts/art-check.mjs, plan step 15b)
+
+`scripts/art-image.sh` runs `node scripts/art-check.mjs <folder>` first (DRY_RUN too); a failure stops it before
+anything is hashed or built and art.lock stays as it was. It checks `characters/*.glb` (full) and
+`characters/game/*.glb` (game LOD): a move, attack, hit and die clip each > 0.2 s (names:
+`matchmaker-frontend/src/pages/menagerieClips.json`, the Menagerie's list); full <= 20k triangles, <= 65 joints,
+images <= 2048 px (warn > 1024), decoded textures <= 24 MB, <= 4 primitives and materials, <= 3 MB; game LOD
+<= 3,500 triangles, 1 primitive/material, images <= 256 px, <= 600 KB, same joints and clips as its full model; every
+full model needs a game LOD; no Draco/meshopt/KTX2. `--report` prints the table without failing. Files that failed
+on 2026-12-10 are on the script's ALLOW list, each pinned to its exact file (sha256) with the reason: a replaced
+file must pass.
+
 ## Parked assets (in the private art image, not shown anywhere)
 
-- `characters/fae.glb` + `characters/game/fae.glb` (plan 15b moves them to `parked/fae-sorceress.glb` +
-  `parked/game/fae-sorceress.glb`, outside `characters/`, so the new fae can use the `fae` id): the Mixamo-clip
-  "fae sorceress" (909b672). Removed from the
+- `parked/fae-sorceress.glb` + `parked/game/fae-sorceress.glb` (moved from `characters/fae.glb` +
+  `characters/game/fae.glb` in plan step 15b, 2026-12-10; outside `characters/`, so the asset gate skips it and the
+  new fae can use the `fae` id): the Mixamo-clip "fae sorceress" (909b672). Removed from the
   Menagerie 2026-12-10: her hover clip is horizontal (Superman pose) and she has a mechanical arm. Owner: "we might
   be able to use this asset for something, but as is it's not usable". Possible reuse: a sci-fi/steampunk caster
   that floats upright (replace the horizontal Flying clip).

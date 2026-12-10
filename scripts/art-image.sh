@@ -6,6 +6,8 @@
 #   <folder>'s contents land in /art of the image; the service's Dockerfile copies them (COPY --from=art /art ...).
 #   Tag = <service>-<hash of the files>: the same files always make the same tag (the repo's tags are immutable).
 #   NEXIN_AWS_PROFILE: as for build-push.sh (default nexin-terraform). DRY_RUN=1 prints instead of pushing.
+#   First, always (DRY_RUN too): scripts/art-check.mjs, the asset gate (clips, triangle/joint/texture/file budgets,
+#   decoders). If it fails, nothing is hashed, built or pushed and art.lock is left as it was.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
@@ -17,6 +19,12 @@ art_files() { (cd "$1" && find . -type f ! -name '.DS_Store' | sed 's#^\./##' | 
   printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -c1-64)" "$f"; done) ; }
 art_tag() { echo "$1-$(art_files "$2" | shasum -a 256 | cut -c1-12)"; }
 
+# the asset gate (plan 2026-12-08 step 15b): needs node (any version >= 16), no npm packages, no network
+art_check() {
+  command -v node > /dev/null || { echo "art-check needs node on PATH" >&2; return 1; }
+  node "$ROOT/scripts/art-check.mjs" "$1"
+}
+
 lock_text() { # service ref listing
   echo "# Private art for $1, built by scripts/art-image.sh from these files (sha256  path under /art):"
   sed 's/^/#   /' <<< "$3"
@@ -27,6 +35,7 @@ main() {
   local svc=${1:?service} src=${2:?folder} tag listing digest ref
   [[ -d "$ROOT/$svc" ]] || { echo "no service folder $svc" >&2; exit 1; }
   [[ -d "$src" ]] || { echo "no folder $src" >&2; exit 1; }
+  art_check "$src" >&2 || { echo "art-check failed: nothing built, $svc/art.lock unchanged" >&2; exit 1; }
   listing=$(art_files "$src")
   [[ -n "$listing" ]] || { echo "$src is empty" >&2; exit 1; }
   tag=$(art_tag "$svc" "$src")

@@ -1,5 +1,13 @@
 // The Menagerie: which creatures it shows and which buttons each one gets. Pure data, no three.js (tested).
 import { POLAR_BEAR } from '../build/polarCoat'
+import clips from './menagerieClips.json'
+
+/**
+ * The clip names every Menagerie creature needs, one of each kind (owner: move, attack, being hit, dying). The same
+ * file is the asset gate's list (scripts/art-check.mjs reads menagerieClips.json): a model missing a kind is refused.
+ */
+export const CLIP_KINDS: { move: string[]; attack: string[]; hit: string[]; die: string[] } = { move: clips.move, attack: clips.attack, hit: clips.hit, die: clips.die }
+export const MIN_CLIP_SECONDS: number = clips.minSeconds
 
 export type Creature = {
   id: string
@@ -121,7 +129,7 @@ export function buttons(gaits: string[], actions: string[], own?: Record<string,
   const out: Button[] = g.map((v) => ({ kind: 'gait' as const, verb: v, label: label(v) }))
   out.push({ kind: 'still', verb: 'still', label: 'Stand still' })
   const acts = actions.filter((a) => !SKIP.has(a) && a !== 'idle')
-  const last = (v: string) => (v === 'death' || v === 'die' ? 1 : 0)
+  const last = (v: string) => (CLIP_KINDS.die.includes(v) ? 1 : 0)
   acts.sort((a, b) => last(a) - last(b))
   for (const a of acts) out.push({ kind: 'action', verb: a, label: label(a, own) })
   return out
