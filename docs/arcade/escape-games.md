@@ -40,3 +40,94 @@ minute maximum"
   far more often. and more obstacles". The path is now mostly 1 tile wide (60%), sometimes 2 or 3; it wanders inside
   its lane, jogging sideways between cells, and wide runs fray; most straights carry a hazard and long ones two (about
   30-50 hazards a level, up from ~18). Checkpoint pads, the start and the exit stay 3 x 3.
+
+## Shroom World brief: linear maps + race checkpoints (plan step 7, game-designer 2026-12-10)
+
+Owner, 2026-12-08: "Maps should be linear and checkpoints should be a point towards progressing towards the end. they
+shouldn't be a platform you go to if you want, they are like the checkpoint on a racing game - it goes all the way
+across the road". Level-designer builds this in `arcade-backend/arcade/games/shroomgen.py` (+ hints in `levels.py`),
+tests in `arcade-backend/arcade/tests/`. Tech check S6 (generation <= 200 ms, once per session, never in a tick).
+Today (baseline, measured): 5-111 ms per level, 22-33 hazards, 278-343 s, 20.7-29 screens; pads are 3x3 squares
+stamped on the path (they bulge out of a 1-wide road: a platform), and L1 already mixes mutants and archers.
+
+### Words (all distances in tiles, 1 tile = 32 u; walking = 75 u/s = 2.34 tiles/s)
+
+- **Road**: every walkable tile (not `#`). **Route**: the ordered centre line S -> E. **Leg**: the route between two
+  consecutive gates (start, bands, exit). **Width** at a route tile: walkable tiles across the travel direction.
+- **Reach** of a hazard: every tile it can kill on: patrol = its path swept by (R + ENEMY_R)/T = 0.63; spin = circle of
+  radius + 0.63 round its centre; boom (archer, dragon) = circle radius + R/T (0.28); chase = its zone + 0.63.
+- **Margin** of a hazard (normal difficulty, enemy_mult 1.0): the clear window per cycle on the road minus the time to
+  walk through its reach. Patrol: half-cycle (path length / (70*speed/32) + 0.25) minus road-blocked time
+  ((width + 1.25) / (70*speed/32)), minus crossing (1.25 / 2.34). Boom: every - blast - (2*radius + 0.56) / 2.34.
+  Spin: 2*pi / (arms * 1.6 * speed) minus ball-pass time minus crossing. Chase: chase speed 60*speed u/s must be <
+  75 u/s and the zone's length along the route / 2.34 <= 4 s on L4, 3 s on L5. One function in shroomgen
+  (`margin(hazard, width)`), unit-tested on one hand-computed case per type.
+
+### Linear route (no side pads)
+
+1. One road, one way through: BFS from S to E over road tiles has length >= 0.95 x the route's length (no shortcut
+   where two lanes touch: the 1-tile void bank between lanes survives every wander/jog/fray).
+2. No pockets: every road tile is within 1 tile of the route's painted line; no dead-end spur deeper than 1 tile.
+   Start and exit sit at the two ends of the road (not beside it).
+
+### Checkpoint = a band across the road
+
+3. A band is `C` tiles that fill the road's whole cross-section: removing them disconnects S from E, and no `_`
+   tile lies beside a band tile across the travel direction. Band width = road width there (never wider: no bulge).
+4. Depth 2-3 tiles along travel; on a straight (no jog or turn within the band or 1 tile either side); the road is
+   2 or 3 wide through the band and 1 tile each side (room for a team of 4 to respawn on it).
+5. Safe: no hazard's reach comes within 1 tile of any band tile (arrow/dragon blasts, flail balls, mutant rounds,
+   necromancer zones). The server's `C` immunity stays as the second guarantee.
+6. **N = 6**: no hazard reach on the route within 6 tiles after a band (2.6 s walking: READY 1.5 s plus a look at
+   what comes next), and none within 2 tiles before it (the last step onto safety isn't a coin flip).
+7. Spacing: a band every 40-70 s of estimated time (walk + hazard waits); 3-6 bands a level; the route crosses
+   them in order (test walks the route and checks the order). The magic shroom is never within N tiles of a band.
+
+### Mechanic order: one new thing per level (was two on L1)
+
+| Level (hard) | New | Teaches | Hazards allowed |
+|---|---|---|---|
+| 1 The Come-Up (0.0) | path, bands, mutants; narrow road | wait for the window; bands are safe and save progress | mutant |
+| 2 Jester Alley (0.2) | archers (volley) | read the aim tell, time a fixed rhythm | + archer |
+| 3 Spiral Garden (0.45) | troll flail; hazards on 1-wide road | rotating timing with no room to dodge | + flail |
+| 4 The Melting Room (0.65) | necromancer | a hazard that comes to you: keep moving | + haunt |
+| 5 Peak Experience (0.85) | fire dragon | big fast blasts mixed with everything | + dragon |
+
+The new hazard's first appearance is alone in leg 2 (no other hazard in that leg before it, on width >= 2), and it
+appears at least 3 times that level. Hints in levels.py say what's new on that level only.
+
+### Path narrowing + hazard order (per level sequence)
+
+8. Width-1 share of route tiles: L1 35-50%, L2 45-55%, L3 55-65%, L4 60-70%, L5 65-75%.
+   Hazards placed on width-1 road: L1-L2 none, L3 <= 40%, L4 <= 55%, L5 any.
+9. Legs inside a level: leg 1 warm-up (known hazards only, <= median count), leg 2 the new hazard, one breather leg in
+   the second half (<= half the median hazard count, width >= 2), last leg the hardest (most hazards per tile and
+   narrowest). Hazards per level: L1 18-26, L2 22-30, L3 26-36, L4 28-40, L5 30-45.
+10. Hazard order: no two hazards' reaches overlap; between two consecutive hazards >= 3 tiles of clear road on L1-L2,
+    >= 2 on L3-L4, >= 1 on L5 (a place to stand and read the next one).
+
+### Difficulty curve (margins, normal difficulty)
+
+11. Minimum margin per level: L1 >= 4.0 s, L2 >= 3.0 s, L3 >= 2.2 s, L4 >= 1.6 s, L5 >= 1.1 s; median margin falls
+    level to level. On hard (enemy_mult 1.25) every hazard keeps margin >= 0.5 s (never impossible).
+12. Time 3-7 min per level (keep the 3.5-6 target), >= 20 screens (bounding box incl. margin, as today).
+
+### Feedback
+
+- Crossing a band: the existing "Checkpoint!" toast says "Checkpoint k/n" (n = bands this level), so a band reads as
+  progress in a race; the band art runs edge to edge across the road (art: step 10 style, no flat ring).
+- Death text names the hazard (`what`); the hint for each level names only its new hazard.
+
+### Done means (pytest, numbers in the review)
+
+1. Per level: BFS(S->E) >= 0.95 x route length; no spur > 1 tile; S and E at the road's ends.
+2. Every band is a cut of S->E, spans the full width, is 2-3 deep, on a straight, road 2-3 wide there.
+3. No hazard reach within 1 tile of a band; none within 6 tiles after or 2 tiles before along the route.
+4. Bands crossed in order; 3-6 per level; 40-70 s apart (estimated); shroom >= 6 tiles from any band.
+5. Each level's hazard types match the table; the new type appears first, alone, in leg 2, and >= 3 times.
+6. Width-1 share, width-1 hazard share and hazard count per level inside the bands of items 8-9; breather and
+   last-leg rules hold.
+7. Min margin per level meets item 11 and median margin falls L1 -> L5; hard-mode margin >= 0.5 s everywhere.
+8. 180-420 s (target 210-360 s) and >= 20 screens per level; `generate` <= 200 ms per level (timing assert, 2x slack
+   allowed on CI), called only at import of levels.py (once per session), never from a tick.
+9. The review gets a table per level: time, screens, bands, hazards by type, width-1 share, min/median margin.
