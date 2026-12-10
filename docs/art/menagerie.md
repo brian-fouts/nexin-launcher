@@ -904,6 +904,16 @@ skinning (weights and UVs interpolated). Howl: neck -12 and head -20 degrees eas
 muzzle points at the sky at mid-clip. Die: the hips' horizontal travel is eased back, so it ends where it started.
 Gate: full 17,784 tris / 25 joints / 1 material / 1.86 MB; game LOD 2,997 tris / 0.55 MB.
 
+**Review (round 2, art-director, 2026-12-10, shots `ww/review/r2-*`, `20b-back`, `22-die`): PASS.**
+1 PASS: shoulder/back mane, forearm and calf tufts now read as a fur mass from the back and 3/4; head-on the bare
+chest is flanked by mane, so with the wolf head it reads werewolf, not ghoul. 2 PASS: beside the wendigo the furred
+shoulders and bulk give a different outline. 3-6, 8 PASS as before (LOD top-down shows shaggy shoulders and muzzle).
+Howl: muzzle at the sky at the peak, as the clip table asks. 7 PASS: die ends prone in place.
+Notes (not blocking): a few head-fur cards float above the skull at the Howl peak and in the die fall (re-skin them
+to the head bone); a flat black patch on the left pec/shoulder in the 3/4 (atlas bleed?); head-on the neck cards
+still read as dark strips; credits line says "fur cards thinned", update to "fur cards added"; Black wolf comparison
+shot still owed when its glb exists.
+
 ### Mummy (`mummy`, "Mummy")
 
 **Source (route b).**
