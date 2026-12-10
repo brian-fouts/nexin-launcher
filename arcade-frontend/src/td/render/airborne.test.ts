@@ -59,3 +59,57 @@ describe("fliers fight flying (owner 2026-12-10, the Harpy)", () => {
     expect(airborneClips(dragon)).toBe(dragon);
   });
 });
+
+// The Harpy as three's GLTFLoader loads it: its export has a same-named helper node under every bone, so the loader
+// suffixes the animated bones ("mixamorigLeftUpLeg_1", "mixamorigHead_2"). The rake matched none of them and the attack
+// was the plain hover (owner 2026-12-11: "it just doesnt have an attack animation anymore"). Measured on a prone rig
+// shaped like the Harpy's (legs about 0.9 m, the bone's y down the leg as Mixamo has it, the model facing +z).
+describe("the talon rake moves the talons on a Harpy-like rig (suffixed bone names)", () => {
+  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const rig = () => {
+    const mk = (name: string, parent: THREE.Object3D | null, pos: [number, number, number], q = new THREE.Quaternion()) => {
+      const b = new THREE.Bone(); b.name = name; b.position.set(...pos); b.quaternion.copy(q); parent?.add(b); return b;
+    };
+    const hips = mk("mixamorigHips", null, [0, 1, 0]);
+    const spine2 = mk("mixamorigSpine2_2", hips, [0, 0.3, 0]);
+    const neck = mk("mixamorigNeck_2", spine2, [0, 0.25, 0]);
+    const head = mk("mixamorigHead_2", neck, [0, 0.15, 0]);
+    const beak = mk("beak", head, [0, 0.1, 0.12]);
+    const upLeg = mk("mixamorigLeftUpLeg_1", hips, [0.09, -0.06, 0], new THREE.Quaternion().setFromAxisAngle(Z, Math.PI));
+    const leg = mk("mixamorigLeftLeg_1", upLeg, [0, 0.43, 0]);
+    const foot = mk("mixamorigLeftFoot_1", leg, [0, 0.42, 0]);
+    const toe = mk("mixamorigLeftToeBase_1", foot, [0, 0.1, 0.08]);
+    const root = new THREE.Group(); root.add(hips);
+    const still = (b: THREE.Bone) => new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, [0, 2], [...b.quaternion.toArray(), ...b.quaternion.toArray()]);
+    const prone = new THREE.Quaternion().setFromAxisAngle(X, 1.3).toArray(); // the hover lies the body flat, head forward
+    const fly = new THREE.AnimationClip("fly", 2, [new THREE.VectorKeyframeTrack("mixamorigHips.position", [0, 2], [0, 1, 0, 0, 1, 0]),
+      new THREE.QuaternionKeyframeTrack("mixamorigHips.quaternion", [0, 2], [...prone, ...prone]), ...[spine2, neck, head, upLeg, leg, foot, toe].map(still)]);
+    return { root, toe, beak, fly };
+  };
+  const pose = (r: ReturnType<typeof rig>, clip: THREE.AnimationClip, t: number) => {
+    const mixer = new THREE.AnimationMixer(r.root);
+    mixer.clipAction(clip).play(); mixer.setTime(t); r.root.updateMatrixWorld(true);
+    return { toe: r.toe.getWorldPosition(new THREE.Vector3()), beak: r.beak.getWorldPosition(new THREE.Vector3()) };
+  };
+  it("at the peak the talons swing well forward and down from the hover, the beak lunges, then both come back", () => {
+    const r = rig();
+    const clips = airborneClips([r.fly, new THREE.AnimationClip("attack", 3, [])]);
+    const attack = clips.find((c) => c.name === "attack")!;
+    const peak = 0.38 * r.fly.duration;
+    const hover = pose(r, r.fly, peak), strike = pose(r, attack, peak);
+    const toe = strike.toe.clone().sub(hover.toe), beak = strike.beak.clone().sub(hover.beak);
+    expect(toe.z, "talons forward (m)").toBeGreaterThan(0.5);
+    expect(toe.y, "talons down (m)").toBeLessThan(-0.3);
+    expect(beak.length(), "beak lunge (m)").toBeGreaterThan(0.08);
+    expect(strike.toe.y, "still airborne: the talons stay off the ground").toBeGreaterThan(0.1);
+    const end = pose(r, attack, r.fly.duration * 0.99), endHover = pose(r, r.fly, r.fly.duration * 0.99);
+    expect(end.toe.distanceTo(endHover.toe)).toBeLessThan(1e-3);
+  });
+  it("the hit's jolt reaches suffixed bones too", () => {
+    const r = rig();
+    const hit = airborneClips([r.fly, new THREE.AnimationClip("hit", 1, [])]).find((c) => c.name === "hit")!;
+    const head = (c: THREE.AnimationClip) => c.tracks.find((t) => t.name === "mixamorigHead_2.quaternion")!;
+    const mid = new THREE.QuaternionLinearInterpolant(head(hit).times, head(hit).values, 4, new Float32Array(4)).evaluate(HIT_SECONDS / 4);
+    expect(new THREE.Quaternion().fromArray(Array.from(mid)).angleTo(new THREE.Quaternion())).toBeGreaterThan(0.1);
+  });
+});

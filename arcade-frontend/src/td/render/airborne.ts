@@ -7,17 +7,23 @@
 import * as THREE from "three";
 
 const M = "^mixamorig\\d*:?";
+// three's GLTFLoader makes node names unique with a "_1", "_2" suffix, and the Harpy's export has a same-named helper
+// node under every bone, so its animated bones are "mixamorigLeftUpLeg_1" etc. Without this suffix the rake matched
+// no track and the attack was the plain hover (owner 2026-12-11: "it just doesnt have an attack animation anymore").
+const END = "(?:_\\d+)?$";
 const bone = (t: THREE.KeyframeTrack) => t.name.slice(0, t.name.lastIndexOf("."));
 const prop = (t: THREE.KeyframeTrack) => t.name.slice(t.name.lastIndexOf(".") + 1);
 const ease = (u: number) => u * u * (3 - 2 * u);
 
 /** Rotations (radians, about each bone's own x) at the strike's peak: the legs swing forward and down, the claws open. */
 export const RAKE: [RegExp, number][] = [
-  [new RegExp(M + "(Left|Right)UpLeg$"), 2.1], [new RegExp(M + "(Left|Right)Leg$"), -0.7],
-  [new RegExp(M + "(Left|Right)Foot$"), 0.6], [new RegExp(M + "Neck$"), 0.3], [new RegExp(M + "Head$"), 0.2],
+  [new RegExp(M + "(Left|Right)UpLeg" + END), 2.1], [new RegExp(M + "(Left|Right)Leg" + END), -0.7],
+  [new RegExp(M + "(Left|Right)Foot" + END), 0.6], [new RegExp(M + "Spine2" + END), 0.15], [new RegExp(M + "Neck" + END), 0.55],
+  [new RegExp(M + "Head" + END), 0.4],
 ];
 /** The hit: the chest and head knocked back (small: the body keeps its flying pitch). */
-export const JOLT: [RegExp, number][] = [[new RegExp(M + "Spine1$"), -0.18], [new RegExp(M + "Spine2$"), -0.12], [new RegExp(M + "Head$"), -0.25]];
+export const JOLT: [RegExp, number][] = [[new RegExp(M + "Spine1" + END), -0.18], [new RegExp(M + "Spine2" + END), -0.12],
+  [new RegExp(M + "Head" + END), -0.25]];
 /** The hit's length in seconds. */
 export const HIT_SECONDS = 0.6;
 
@@ -55,7 +61,7 @@ export function overHover(name: string, hover: THREE.AnimationClip, duration: nu
  *  clips = the hover itself; the death is its own (it falls). Unchanged if the hover has no Mixamo hips (the dragons). */
 export function airborneClips(clips: THREE.AnimationClip[], hover = "fly"): THREE.AnimationClip[] {
   const fly = clips.find((c) => c.name === hover);
-  if (!fly || !fly.tracks.some((t) => new RegExp(M + "Hips$").test(bone(t)))) return clips;
+  if (!fly || !fly.tracks.some((t) => new RegExp(M + "Hips" + END).test(bone(t)))) return clips;
   return clips.map((c) => {
     if (c === fly || c.name === "die") return c;
     if (c.name === "attack") return overHover("attack", fly, fly.duration, RAKE, rakeCurve);
