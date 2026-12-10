@@ -117,6 +117,13 @@ export const BUILDINGS: Creature[] = ([
   ...(review ? { review } : {}),
 }))
 
+/** The shop building every game with a walk-up shop uses (owner 2026-12-10: "a shop from a nomadic traveler or maybe
+ *  a renaissance bazaar"; docs/art/shop-stall.md): the shared merchant stall, built live, no player colour. */
+export const SHOP_BUILDINGS: Creature[] = [
+  { id: 'building-shop', species: 'building', name: 'Merchant Stall (shop)', role: 'Shop building: Chonk Sticks and every game with a walk-up shop',
+    building: 'shop', seed: 1, review: 'New: the shop building, a travelling merchant\'s bazaar stall (lanterns lit = you can shop)' },
+]
+
 /** Buildings at the game's scale (a kit tile is 65 game units, a game unit 0.0225 m) and the "game camera" view: the
  *  baked sprite on grass at the full-map camera (~0.7 CSS px a game unit, the review sheets' 1.4 on Retina) and 3x;
  *  grass drawn with one 2.5 m tile (the meadow's) every grassPx. */
@@ -156,7 +163,7 @@ export function startDetail(search: string): Detail {
 export function ordered(list: Creature[]): Creature[] {
   return [...list].sort((a, b) => Number(!a.review) - Number(!b.review) || a.name.localeCompare(b.name))
 }
-export const ALL: Creature[] = ordered([...MONSTERS, ...CREATURES, ...CHARACTERS, ...VEHICLES, ...BUILDINGS])
+export const ALL: Creature[] = ordered([...MONSTERS, ...CREATURES, ...CHARACTERS, ...VEHICLES, ...BUILDINGS, ...SHOP_BUILDINGS])
 
 /** Shown first when the page opens: the first creature waiting for review, else the top of the list. */
 export const FIRST: Creature = ALL[0]

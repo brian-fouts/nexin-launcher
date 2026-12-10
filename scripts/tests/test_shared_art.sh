@@ -25,7 +25,8 @@ td_models_in() { local f bad=0
 td_models_in "$ROOT/matchmaker-frontend/public/models"
 check "matchmaker-frontend models (Kenney castle, trees) include Tower Defense's" 0 $?
 # the Catapult Wagon in the Menagerie (owner 2026-12-10): Castle Squabble's code-animated wagon, copied from arcade-frontend
-for f in catapultWagon.ts catapultWagonLogic.ts stoneShader.ts castleBuildingsLogic.ts castleKitGeometry.ts; do
+# and the shared shop building (merchant bazaar stall, docs/art/shop-stall.md)
+for f in catapultWagon.ts catapultWagonLogic.ts stoneShader.ts castleBuildingsLogic.ts castleKitGeometry.ts merchantStall.ts; do
   cmp -s "$ROOT/arcade-frontend/src/games/$f" "$ROOT/matchmaker-frontend/src/castle/$f"; check "matchmaker-frontend/src/castle/$f is the shared copy" 0 $?
 done
 cmp -s "$ROOT/arcade-frontend/public/models/castle/siege-catapult.glb" "$ROOT/matchmaker-frontend/public/models/castle/siege-catapult.glb"

@@ -10,6 +10,9 @@
 
 ## Part A: the stall (one per bank)
 
+> **Superseded 2026-12-10** by [shop-stall.md](shop-stall.md): the owner asked for a nomadic trader / renaissance
+> bazaar look for every game's shop building. Footprint, camera, no-team-colour and lantern tell carry over.
+
 **What it is:** an orc war-camp trader's stall: a squat base of the **main castle's stone** (Kenney Castle Kit wall
 pieces + stoneShader, same matte stone tone as Stronghold's castle and Castle Squabble; owner: "make stuff in the
 castle style") carrying a heavy timber counter under a hide awning on two rough posts. Dressed with Chonk's own

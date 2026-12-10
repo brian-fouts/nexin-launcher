@@ -1,4 +1,4 @@
-"""Saves the baked stall frames (docs/art/chonk-shop.md Part A).
+"""Saves the baked stall frames (docs/art/shop-stall.md).
 
 Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir, e.g. ../../public/sprites/chonk-sticks>
 Opens tools/stall-bake/index.html, waits for window.__bake = {frames: {name: png data url}}, writes stall-<name>.png,

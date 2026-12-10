@@ -7,7 +7,12 @@ import { flatten } from '../stronghold/td/render/art'
 import { loadRock } from '../castle/stoneShader'
 import { GRAIN_UNITS, RECIPES, TILE_UNITS } from '../castle/castleBuildingsLogic'
 import { BakeRig, buildingMaterial, loadKit, recipeGeometry, type Kit } from '../castle/castleKitGeometry'
+import { buildMerchantStall } from '../castle/merchantStall'
 import { BUILDING, gameViewSize } from './menagerieLogic'
+
+/** The shop building (docs/art/shop-stall.md): the shared merchant stall, Chonk Sticks' 36 x 60 footprint, game units
+ *  in metres like the units (a grunt is 80 units, 1.8 m), lanterns lit (the in-reach look); the arcade's tilted camera. */
+export const SHOP = { kind: 'shop', w: 36, d: 60, metres: 1.8 / 80, tilt: 0.6 }
 
 type Listener = (e: { name?: string }) => void
 
@@ -23,10 +28,12 @@ export class BuildingActor {
   private geo: THREE.BufferGeometry | null = null
   private mat: THREE.Material | null = null
 
-  private constructor(at: THREE.Vector3, readonly kind: string, private kit: Kit, private rock: THREE.Texture | null, color: string) {
+  private constructor(at: THREE.Vector3, readonly kind: string, private kit: Kit | null, private rock: THREE.Texture | null, color: string) {
     this.position.copy(at)
     this.object.position.copy(at)
     this.player.value.set(color)
+    if (kind === SHOP.kind) { this.shop(); return }
+    if (!kit) return
     this.geo = recipeGeometry(kit, RECIPES[kind])
     if (!this.geo) return
     // grain: grainScale() repeats per kit tile, the building here is BUILDING.metres a tile
@@ -43,9 +50,62 @@ export class BuildingActor {
   }
 
   static async load(at: THREE.Vector3, kind: string, color: string): Promise<BuildingActor> {
+    if (kind === SHOP.kind) return new BuildingActor(at, kind, null, null, color)
     const [kit, rock] = await Promise.all([loadKit(flatten), loadRock().catch(() => null)])
     if (!RECIPES[kind]) throw new Error(`no building recipe "${kind}"`)
     return new BuildingActor(at, kind, kit, rock, color)
+  }
+
+  /** The shared shop stall, centred on the actor, lanterns lit. No player colour: every side's stall is the same. */
+  private shop() {
+    const s = buildMerchantStall({ w: SHOP.w, d: SHOP.d, lit: true })
+    s.position.set(-SHOP.w / 2, 0, -SHOP.d / 2)
+    const holder = new THREE.Group()
+    holder.add(s)
+    holder.scale.setScalar(SHOP.metres)
+    this.object.add(holder)
+    s.traverse((o) => { // the lanterns' lights shrink with the model: range in metres, strength by the falloff
+      const l = o as THREE.PointLight
+      if (l.isPointLight) { l.distance *= SHOP.metres; l.intensity *= Math.pow(SHOP.metres, l.decay) }
+    })
+    s.traverse((o) => {
+      const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null
+      if (!g) return
+      this.stats.vertices += g.attributes.position.count
+      this.stats.triangles += (g.index ? g.index.count : g.attributes.position.count) / 3
+    })
+    this.size = SHOP.d * SHOP.metres * 2
+  }
+
+  /** The shop stall from the arcade's tilted game camera (sun top left, shadow to the bottom right), the same square
+   *  of game units the building sprites cover; transparent around it. */
+  private bakeShop(px: number): HTMLCanvasElement {
+    const units = 2 * 2.4 * 65
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+    r.setPixelRatio(1); r.setSize(px, px); r.setClearColor(0, 0)
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15
+    const scene = new THREE.Scene()
+    const s = buildMerchantStall({ w: SHOP.w, d: SHOP.d, lit: true })
+    s.position.set(-SHOP.w / 2, 0, -SHOP.d / 2)
+    scene.add(s, new THREE.HemisphereLight('#dfe8ff', '#6b7a53', 1.7))
+    const sun = new THREE.DirectionalLight('#fff1dc', 2.6)
+    sun.position.set(-50, 230, -62); sun.castShadow = true
+    sun.shadow.mapSize.set(2048, 2048)
+    Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 500 })
+    sun.shadow.bias = -0.0005
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.38 }))
+    ground.receiveShadow = true
+    scene.add(sun, sun.target, ground)
+    const c = Math.cos(SHOP.tilt), half = units / 2
+    const cam = new THREE.OrthographicCamera(-half, half, half * c, -half * c, 1, 4000)
+    cam.position.set(0, 1500 * c, 1500 * Math.sin(SHOP.tilt)); cam.lookAt(0, 0, 0)
+    r.render(scene, cam)
+    const out = document.createElement('canvas')
+    out.width = out.height = px
+    out.getContext('2d')!.drawImage(r.domElement, 0, 0)
+    r.dispose()
+    return out
   }
 
   /** The roofs', flags', doors' and targets' colour (a player's colour, CSS). */
@@ -67,10 +127,14 @@ export class BuildingActor {
       g.fillStyle = pat
     } else g.fillStyle = '#4c7a2c'
     g.fillRect(0, 0, w, h)
-    if (!this.geo) return out
-    const rig = new BakeRig(this.kit, this.rock)
-    const img = rig.bake(this.geo, css, 512, RECIPES[this.kind].draw)
-    rig.dispose()
+    let img: HTMLCanvasElement | HTMLImageElement
+    if (this.kind === SHOP.kind) img = this.bakeShop(512)
+    else {
+      if (!this.geo || !this.kit) return out
+      const rig = new BakeRig(this.kit, this.rock)
+      img = rig.bake(this.geo, css, 512, RECIPES[this.kind].draw)
+      rig.dispose()
+    }
     g.drawImage(img, one.x - one.size / 2, one.y - one.size / 2, one.size, one.size)
     g.save() // the 3x view: the middle of the sprite, in its own square
     g.beginPath(); g.rect(three.x - three.size * 0.3, 24, three.size * 0.6, h - 24); g.clip()
@@ -89,6 +153,7 @@ export class BuildingActor {
 
   dispose() {
     this.object.removeFromParent()
+    this.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose() })
     this.geo?.dispose()
     this.mat?.dispose()
   }

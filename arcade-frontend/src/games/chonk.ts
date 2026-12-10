@@ -252,8 +252,8 @@ export default function chonk(c: GameCtx): GameClient {
 }
 
 const stallImgs = new Map<string, HTMLImageElement>();
-/** The shop stall (docs/art/chonk-shop.md Part A, baked by tools/stall-bake): an orc trader's stall on a stone base,
- *  its ground footprint on the solid rect, the awning rising above it; the lantern is lit while you're in reach. */
+/** The shop stall (docs/art/shop-stall.md, baked by tools/stall-bake): the shared merchant's bazaar stall, its ground
+ *  footprint on the solid rect, the pavilion rising above it; the lanterns are lit while you're in reach. */
 function drawStall(g2: CanvasRenderingContext2D, r: [number, number, number, number], tm: number, lit: boolean) {
   const name = stallFrame(tm, lit);
   let im = stallImgs.get(name);

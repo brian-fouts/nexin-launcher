@@ -343,3 +343,7 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   target priority in the tower panel. **Note:** deploy.sh needs a clean tree; when another session has uncommitted
   work in the repo, don't stash it (it is being edited live) - wait or ask.
 
+- 2026-12-10: **Shop building art** (owner: "a shop from a nomadic traveler or maybe a renaissance bazaar", for every
+  game with a shop; docs/art/shop-stall.md): one code-built merchant's bazaar stall (striped pavilion, kilim-draped
+  counter with spices and jugs, brass lanterns lit while you can shop), `arcade-frontend/src/games/merchantStall.ts`.
+  Chonk Sticks' stall frames rebaked with it; the Menagerie shows it as "Merchant Stall (shop)" for review.
