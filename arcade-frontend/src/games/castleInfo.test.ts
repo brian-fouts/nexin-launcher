@@ -15,11 +15,13 @@ const U: Record<string, UnitSpec> = {
   catapult: { name: "Catapult Wagon", atk: "siege", armor: "medium", range: 220, splash: 60, hits: G, weapon: "siege" },
   drake: { name: "Fire Dragon", atk: "magic", armor: "medium", range: 120, splash: 70, fly: true, hits: G, weapon: "fire" },
   wyrm: { name: "Harpy", atk: "normal", armor: "medium", range: 30, fly: true, vs_air: 1.3, hits: A, weapon: "claws" },
+  troll: { name: "Troll", atk: "normal", armor: "heavy", range: 32, splash: 40, hits: G, weapon: "club" },
 };
 const B: Record<string, BuildingSpec> = {
   barracks: { label: "Orc War Camp", cost: 100, unit: "footman", income: 2 },
   kennel: { label: "Goblin Den", cost: 90, unit: "raider", income: 2 },
   stable: { label: "Minotaur Pen", cost: 160, unit: "knight", income: 3 },
+  quarry: { label: "Troll Quarry", cost: 160, unit: "troll", income: 3 },
   range: { label: "Centaur Grove", cost: 110, unit: "archer", income: 2 },
   archery: { label: "Archery Range", cost: 100, unit: "bowman", income: 2 },
   mage: { label: "Shaman Hut", cost: 140, unit: "wizard", income: 3 },
@@ -35,8 +37,8 @@ const all = Object.entries(B).map(([k, b]) => ({ k, b, u: b.unit ? U[b.unit] : n
 const spawners = all.filter((x) => x.u);
 
 describe("castle building info (owner: tell me what it is, not 'click to build' / 'spawns every')", () => {
-  it("12 buildings, each says what it is, with no build instructions or spawn timer", () => {
-    expect(all.length).toBe(12);
+  it("13 buildings, each says what it is, with no build instructions or spawn timer", () => {
+    expect(all.length).toBe(13);
     for (const { k, b, u } of all) {
       const t = buildingText(k, b, u, { tower: TOWER });
       expect(t).not.toMatch(/click|every \d|spawns every/i);
@@ -49,7 +51,7 @@ describe("castle building info (owner: tell me what it is, not 'click to build' 
       const t = buildingText(k, b, u);
       expect(t, k).toMatch(/: (ground|flying) (melee|ranged), /);
       expect(t, k).toMatch(/Hits (land only|air only|land & air)\./);
-      expect(t, k).toMatch(/, (blades|claws|arrows \(pierce\)|hooves \(pierce\)|magic|fire \(magic\)|siege)[,.]/);
+      expect(t, k).toMatch(/, (blades|claws|arrows \(pierce\)|hooves \(pierce\)|magic|fire \(magic\)|siege|club)[,.]/);
       expect(t, k).toMatch(/(Light|Medium|Heavy) armor\./);
     }
     expect(buildingText("archery", B.archery, U.bowman)).toMatch(/land & air/);
@@ -67,6 +69,11 @@ describe("castle building info (owner: tell me what it is, not 'click to build' 
     expect(unitText(U.footman)).toBe("Orc Grunts: ground melee, blades. Hits land only. Heavy armor. Strong vs medium armor.");
     expect(unitText(U.archer)).toContain("hooves (pierce)");
     expect(unitText(U.wizard)).toContain("Strong vs heavy armor.");
+    // brief "The Troll returns": ground melee with splash smashes crowds; weak to the type dealing >= 2.0 to heavy
+    expect(unitText(U.troll)).toBe("Trolls: ground melee, club, area. Hits land only. Heavy armor. Smashes crowds; weak to magic.");
+    expect(textLines(unitText(U.troll))).toBeLessThanOrEqual(3);
+    expect(unitText({ ...U.troll, armor: "light" })).toMatch(/Smashes crowds\.$/); // nothing deals 2.0 to light
+    expect(unitText(U.catapult)).not.toMatch(/Smashes/); // ranged area: not a crowd smasher
   });
 
   it("the Arrow Tower: current price in the title, weak vs air, no income, rising cost", () => {

@@ -830,3 +830,14 @@ after `stable`, hotkey T selects it, existing hotkeys unchanged; `barLayout(14, 
 2. Live (10+ MATCHLOG matches): bots reach >= 55 team buildings in matches longer than 15 min and no bot banks > 2000;
    the Troll Quarry is built in >= 30% of matches and holds <= 35% of spawner gold; sides with >= 3 Goblin Dens facing
    >= 1 Troll Quarry lose the field (bounty ratio) >= 60%. Failures here are a fix=game-dev retune of the numbers above.
+
+### Built (game-dev, 2026-12-10)
+
+- castle.py: `troll` / `quarry` as tabled; the melee splash `swing` event carries `x2, y2, r` so the client draws the
+  club's sweep (an arc of the splash round the target, `sweepArc` in castleUnitsLogic.ts) over the Menagerie troll's
+  own smash clip, played at `2.67 / 1.6` so one smash = one hit. No new art.
+- Bots: `lattice` / `bot_spot` / `swap_out` (rules 1-2). The seeded bot-only 2v2 test runs to its end (~6 min game, ~4 s);
+  the brief's "< 1 s each" can't hold for a whole match.
+- Command bar: castleBar.ts holds ORDER and the keys (T = Troll Quarry); hint "1-9, 0, -, =, T".
+- Buildings: `quarry` has the rock heap again. **The Siege Workshop still uses the same rock heap as a placeholder**
+  (castleBuildingsLogic `ROCK_HEAP`, excluded from the "every spawner unique" test) until the art-director briefs its look.

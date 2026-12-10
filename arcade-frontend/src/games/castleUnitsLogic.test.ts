@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CASTLE_ROSTER, VEHICLES, headingFrom } from "./castleUnitsLogic";
+import { CASTLE_ROSTER, TROLL_SMASH_S, VEHICLES, headingFrom, sweepArc } from "./castleUnitsLogic";
 
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
   it("every unit is a monster from the art package", () => {
-    // the 9 units of the roster (brief "Roster", owner 2026-12-10: Archer added, the Catapult Wagon replaces the Troll)
-    expect(Object.keys(CASTLE_ROSTER).sort()).toEqual(["archer", "bowman", "catapult", "drake", "footman", "knight", "raider", "wizard", "wyrm"]);
-    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "archer", "nightshade", "fire-dragon", "harpy", "siege-catapult"]).toContain(r.model);
+    // the 10 units of the roster (brief "Roster", owner 2026-12-10: Archer added, the Catapult Wagon; "The Troll returns")
+    expect(Object.keys(CASTLE_ROSTER).sort()).toEqual(["archer", "bowman", "catapult", "drake", "footman", "knight", "raider", "troll", "wizard", "wyrm"]);
+    for (const r of Object.values(CASTLE_ROSTER)) expect(["warrok", "centaur", "minotaur", "goblin", "archer", "nightshade", "fire-dragon", "harpy", "siege-catapult", "troll"]).toContain(r.model);
     // the Catapult Wagon (owner 2026-12-10): a vehicle about a grunt's footprint, a bit lower
     expect(CASTLE_ROSTER.catapult.name).toBe("Catapult Wagon");
     expect(VEHICLES.has("catapult")).toBe(true);
@@ -18,13 +18,30 @@ describe("Castle Squabble's monsters (owner: real monsters)", () => {
     expect(new RegExp(CASTLE_ROSTER.wyrm.paint!).test("paint_feathers")).toBe(true);
     for (const m of ["skin", "hair", "claws", "eyes"]) expect(new RegExp(CASTLE_ROSTER.wyrm.paint!).test(m), m).toBe(false);
     expect(CASTLE_ROSTER.wyrm.height).toBeGreaterThan(CASTLE_ROSTER.raider.height); // stronger than a hawk; reads big
-    expect(Object.values(CASTLE_ROSTER).some((r) => /Troll/.test(r.name))).toBe(false);
+  });
+
+  it("the Troll is the Menagerie's troll with its own clips (walk, attack, hit, die), the biggest on the ground", () => {
+    expect(CASTLE_ROSTER.troll).toMatchObject({ model: "troll", name: "Troll", gait: "walk" });
+    expect(CASTLE_ROSTER.troll.attack ?? "attack").toBe("attack"); // the Menagerie labels it "Smash"
+    expect(VEHICLES.has("troll")).toBe(false);
+    for (const k of ["footman", "knight", "raider", "archer", "bowman", "wizard"]) expect(CASTLE_ROSTER.troll.height, k).toBeGreaterThan(CASTLE_ROSTER[k].height);
   });
 
   it("the Archer is Erika shooting her bow (her game GLB has walk, shoot, hit and die), a head below a grunt", () => {
     expect(CASTLE_ROSTER.bowman).toMatchObject({ model: "archer", name: "Archer", gait: "walk", attack: "shoot" });
     expect(CASTLE_ROSTER.bowman.height).toBeLessThan(CASTLE_ROSTER.footman.height);
     expect(VEHICLES.has("bowman")).toBe(false);
+  });
+
+  it("the troll smashes once per hit, and its club sweep is a half circle of the splash round the target, on its far side", () => {
+    expect(CASTLE_ROSTER.troll.attackRate! * 1.6).toBeCloseTo(TROLL_SMASH_S); // castle.py troll cd 1.6
+    const a = sweepArc(0, 0, 30, 0, 40, 0); // the troll west of its target
+    expect(a).toMatchObject({ cx: 30, cy: 0, r: 40 });
+    expect(a.a0).toBeCloseTo(-Math.PI / 2);
+    expect(a.a1).toBeCloseTo(a.a0); // nothing swept yet
+    expect(sweepArc(0, 0, 30, 0, 40, 0.25).a1).toBeCloseTo(0); // halfway: straight through the far side
+    expect(sweepArc(0, 0, 30, 0, 40, 0.9).a1).toBeCloseTo(Math.PI / 2); // done: the whole half circle
+    expect(sweepArc(5, 5, 5, 5, 40, 1).a1 - sweepArc(5, 5, 5, 5, 40, 1).a0).toBeCloseTo(Math.PI); // on top of it: still a sweep
   });
 
   it("units face the way they move, the enemy when new, and keep facing while they fight", () => {
