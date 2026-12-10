@@ -114,8 +114,8 @@ Nothing for the Menagerie entry. In-game use (which game gets the fae) is not pa
 > Plan: [docs/feedback-2026-12-08.md](../feedback-2026-12-08.md#step-17-in-detail-vampire-planned-2026-12-10), step 17a
 > (brief) -> 17b gate -> 17c model -> 17c2 early review -> 17d wings -> 17e flight -> 17f ash -> 17g review -> 17h docs.
 > Tech limits: [V1-V10](../tech/feedback-2026-12-08.md#step-17-vampire-added-2026-12-10-modeplan-17a-17h).
-> Written 2026-12-10 (art-director, mode=brief). Status: **17c built and live (matchmaker-frontend 8badfac8b7f9),
-> live review PASS with notes; 17d brief below**. Entry id `vampire-demon`,
+> Written 2026-12-10 (art-director, mode=brief). Status: **17d built and live (matchmaker-frontend 9b6143f59e10),
+> live review PASS (framing fix moved into 17e); 17e brief below**. Entry id `vampire-demon`,
 > name "Vampire". Bloodreaver (`vampire`) stays as it is.
 
 ### Owner's words
@@ -356,6 +356,86 @@ Pounce is a crouched tuck, not a flip; wings flare wide in the leap and the body
 top: fine). Die wings lie on the floor beside/over the body. Menagerie note updated. Pounce touchdown slide
 (7-12 cm, in the source clip, not from the resample) goes to 17h IK bake. Notes for 17g: one die wing still arcs
 ~0.3 m off the floor in e17-die; claw points still too small to read at Menagerie distance.
+
+### Live review 17d (2026-12-10, art-director, matchmaker-frontend 9b6143f59e10): PASS, framing fix in 17e
+
+Wings live as briefed: wrap at idle, closed fold with two peaks in walk/run, wide taut flare with holes in hiss,
+claw rake and pounce, flinch on hit, crumpled on the floor after die (vd-high-Die-2). No regressions. **Framing (fix in
+17e, Done means 9):** die and rise drift ~2-3 m and end half out of the bottom-left of the default view
+(vd-high-Die-long3, sheet4/5), dash leaves the left edge, and the flared tips in hiss/claw rake/pounce are cut by the
+top and right edges. The owner judges in the Menagerie, so the default view must show the whole pose. 17e needs a
+wider fit for the hover anyway, so the fix goes there, not in a new step.
+
+### 17e brief: optional upright flight (`fly`, `takeoff`, `land`)
+
+**Hover source: Mixamo "Floating"** (upright, legs hanging, slow arm drift). Not yet downloaded by any step (the
+wraith brief names it too, unbuilt), so the artist's **first act is to confirm it exists** in Mixamo search on the
+vampire rig and preview it. Accept only if: spine within 25 deg of vertical the whole loop, legs hang with toes down
+(knee swing <= 15 deg, no paddling), arms drift with claws forward, no swimming stroke. **Rejected as sources:**
+"Flying" (Superman pose, banned), "Treading Water" (swimming), "Falling Idle" (flailing: reads as falling), any
+code-only body pose. If "Floating" is missing or fails the check, **flight is dropped**: write "17e dropped: <reason,
+what was previewed>" here and in Done means 11 above, remove the fly/takeoff/land rows, still do the framing fix, deploy.
+Takeoff: "Jumping Up"; land: "Falling To Landing" (or "Hard Landing"), as in the clip table.
+
+**Wing flap (`vampireWings.ts`, new pose `flap`, rotation only, built once at load, <= 30 keys/s):**
+- Cycle ~1.2 flaps/s, rounded so the `fly` loop holds a whole number of flaps (e.g. 4.0 s clip = 5 flaps); first key =
+  last key, no pop at the loop.
+- Downstroke ~55% of the cycle: struts spread, membrane taut, tips from ~60 deg above to ~40 deg below horizontal,
+  span at mid-downstroke 3.2-4.0 m. Upstroke: struts half-closed along the forearm (membrane slack, bat-like, not a
+  rigid paddle), wrists lead. Never through the head or body, struts never cross.
+- Body answers the beat: hips rise 5-8 cm on the downstroke, sink on the upstroke (in phase, not floaty drift).
+- Moving in `fly`: forward body pitch <= 25 deg (never horizontal), same flap.
+
+**Takeoff (1.0-1.4 s):** crouch 0-0.3 s with wings flaring up; first big downstroke 0.3-0.55 s and the feet leave
+the floor on it (never before); second downstroke ~0.75-0.95 s; ends at hover height in the `fly` first pose. Feet
+flat on the floor, no slide, until liftoff.
+**Land (1.0-1.4 s):** wings cupped forward to brake, legs reach down, feet touch at ~65-75% of the clip, knees bend to
+absorb, wings snap to the fold pose by the end (blends into idle's wrap). Nothing through the floor; feet slide
+<= 3 cm after touchdown.
+**Height:** the climb (code altitude or Hips translation, one source, not both) syncs with the clip: feet off the floor
+only from the first downstroke, back on it at touchdown. Hover with the feet 0.8-1.3 m above the floor (lower than the
+dragons' scaled altitude, so the creature stays in view and reads as hovering, not gone).
+
+**Menagerie:** `fly` is a gait button "Fly" next to walk/run; the creature starts grounded (not `flies`). Fly from the
+ground plays takeoff, then the `fly` loop; walk/stop from the air plays land first. "Take off" and "Land" also stand
+as action buttons. Attack/hit while flying are not required (grounded clips may land first).
+
+**Framing (17d live notes):** at the default Menagerie camera every vampire clip keeps the whole body in view and the
+flared wings at most touching the edges (cut <= ~10% of the span): hiss, claw rake, pounce, hover at mid-downstroke,
+takeoff top, and the end poses of die, rise, dash and land. How is the artist's choice (fit the camera to the
+creature's largest clip bounds, follow the hips on one-shots, or cap the root drift in die/rise/dash to <= 0.5 m from
+the start); other creatures' default views must not change except to fit better.
+
+**Tech (CTO V7):** the flight layer reuses `airborne.ts` with `wings = false`; anything that runs per frame (flap
+phase, altitude, hip sync) uses module-level scratch `Vector3`/`Quaternion`, no `new` per frame or per instance.
+Load-time clip building (like `overHover`) may allocate. Vitest: spine within 25 deg of vertical through `fly`, feet on
+the floor at the start of `takeoff` and the end of `land`, `fly` loops seamlessly, flap rotation-only <= 30 keys/s.
+
+**Size:** fly/takeoff/land each <= 40 KB (resample tolerance up to 1e-3 like 17d's long clips); full .glb <= 2.3 MB;
+game LOD <= 600 KB and carries `fly`. Only if 600 KB fails after the cut-down may `takeoff`, then `land`, be left out of
+the LOD, named in the `ALL_CLIPS` reason string. Gate must pass.
+
+**Review shots (artist, `scripts/art-image.sh`, plus live Menagerie default view):** `fly` side view at mid-downstroke
+and top of upstroke; `fly` from the front (span) and from behind; takeoff at liftoff and at its end; land at touchdown
+and its end at floor level from the side; default-view frames of hiss, claw rake, pounce, die end, rise end, dash end,
+fly; LOD at ~75 px top-down in `fly`; full and LOD sizes from the gate.
+
+### 17e Done means
+
+1. "Floating" confirmed and used; or flight dropped with the reason written here (then only 9 and 10 apply).
+2. `fly` hovers upright (spine within 25 deg of vertical, pitch <= 25 deg moving), legs hang toes down, no swimming
+   or paddling; never the Superman pose.
+3. Wings flap in a full bat cycle: taut spread downstroke, half-folded upstroke, span 3.2-4.0 m; body bobs with the
+   beat; loop has no pop; no wing through the body, no crossed struts.
+4. Takeoff: crouch, feet leave the floor on the first downstroke (no hanging in the air before a beat), ends in the
+   hover; no slide before liftoff.
+5. Land: wings brake, feet touch and stay (<= 3 cm slide), nothing through the floor, wings end folded.
+6. Hover height feet 0.8-1.3 m; grounded by default; "Fly" gait plus "Take off"/"Land" buttons work in the Menagerie.
+7. LOD at ~75 px in `fly`: wide flapping bat outline, not a blob.
+8. Sizes: new clips <= 40 KB each, full <= 2.3 MB, LOD <= 600 KB with `fly`; only takeoff, then land, may be missing.
+9. Framing: at the default view, die/rise/dash end poses fully in view; flared wings in hiss, claw rake, pounce and fly
+   at most touch the edges.
+10. V7 held (no per-frame allocation); Vitest per the Tech list; 17d items unchanged (wrap, fold, flare, crumple).
 
 ## Gunner (hooded long-gun hunter, plan 18)
 
