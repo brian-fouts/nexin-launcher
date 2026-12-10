@@ -847,6 +847,20 @@ Gate: full 18,085 tris / 25 joints / 1 material / 1.73 MB; game LOD 2,996 tris /
 Gait buttons now use the character's own labels (run shows "Lope"; the centaur's "Gallop" also appears now).
 Known: neck fur cards read as flat grey strips in close-up; die travels ~1.5 m from its start.
 
+**Review (step 4, art-director, 2026-12-10, pre-deploy shots in the private art folder `ww/review/`): FAIL.**
+PASS 2 (no skull/antlers, heavier, not a recolour), 3 (lighter chest, amber eyes no glow, denim reads), 4 (deep red
+mouth/claws, not cartoon), 5 (2.3 m), 6 (all seven clips, nothing dropped, Maul hands stay claws), 7 (feet planted;
+die ends prone on the floor), 8 (LOD reads as a hunched biped, lighter than the wendigo). **FAIL 1:** the "thick fur
+mass on neck, shoulders and forearms" is a thin ruff of flat strips at the neck only; torso, shoulders and arms read
+as bare grey skin, so beside the wendigo it reads as a hairless ghoul with a wolf head. Fix: shoulders/upper back
+mane, forearm and calf tufts in fur cards (bushier, tapered, alphaTest, tinted to the body), staying <= 20k tris by
+decimating the body further (12.6k -> ~9-10k is fine at this size) and dropping eye/mouth interior tris if needed;
+paint fur strokes into the albedo/normal on shoulders and forearms so the silhouette and surface agree.
+Also fix in the same pass (brief clip table, cheap): Howl keys the neck/head up so the muzzle points at the sky at
+the peak. Notes (not blocking): die travels ~1.5 m (pull it back in place so the side shot stays framed); add the
+Black wolf comparison shot when its glb exists; front view of the open maw with side-set eyes looks odd head-on,
+the 3/4 and profile are the views that sell it.
+
 ### Mummy (`mummy`, "Mummy")
 
 **Source (route b).**
