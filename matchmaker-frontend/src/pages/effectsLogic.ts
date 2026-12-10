@@ -26,7 +26,7 @@ export const RAMPS = {
   oil: [[0, [0.08, 0.07, 0.06]], [1, [0.05, 0.05, 0.05]]],
 } satisfies Record<string, Ramp>
 
-export type EffectId = 'arrows' | 'fire' | 'frost' | 'water' | 'oil' | 'poison' | 'plague' | 'missile' | 'laser' | 'beam' | 'smoke' | 'explosion' | 'lightning'
+export type EffectId = 'arrows' | 'fire' | 'frost' | 'water' | 'oil' | 'poison' | 'plague' | 'missile' | 'laser' | 'beam' | 'smoke' | 'explosion' | 'lightning' | 'blunderbuss'
 
 export type Effect = { id: EffectId; name: string; blurb: string; usedIn?: string; period: number }
 
@@ -45,7 +45,14 @@ export const EFFECTS: Effect[] = [
   { id: 'smoke', name: 'Smoke cloud', blurb: 'A thick, billowing cloud of smoke that spreads and drifts.', usedIn: 'Castle Squabble, Bling My Grunt', period: 5 },
   { id: 'explosion', name: 'Explosion', blurb: 'A flash, a fireball, flying debris and a smoke column.', usedIn: 'Tower Defense (cannon, rocket)', period: 3.5 },
   { id: 'lightning', name: 'Lightning', blurb: 'A forked bolt that jumps between targets.', usedIn: 'Tower Defense (tesla)', period: 2 },
+  { id: 'blunderbuss', name: 'Blunderbuss shot', blurb: 'A flared black-powder gun on a rest fires: a short flash, a fan of lead shot and soft grey smoke.', usedIn: 'Gunner (Menagerie)', period: 3 },
 ]
+
+/** The effect a `?fx=<id>` link asks for (review links), or null. */
+export function effectFromQuery(search: string): Effect | null {
+  const id = new URLSearchParams(search).get('fx')
+  return EFFECTS.find((e) => e.id === id) ?? null
+}
 
 /** Where a thrown or shot object is along a ballistic arc (start, end, peak height above the higher end; t 0..1). */
 export function arc(from: [number, number, number], to: [number, number, number], peak: number, t: number): [number, number, number] {
@@ -68,3 +75,12 @@ export function bolt(a: [number, number, number], b: [number, number, number], s
 
 /** The phase (0..1) of a looping effect `period` seconds long. */
 export const phase = (time: number, period: number) => ((time % period) + period) % period / period
+
+/** Blunderbuss recoil (plan 18c): kick back (m) and muzzle lift (rad), reached in `rise` s, settling at `decay` /s. */
+export const KICK = { back: 0.06, lift: 0.12, rise: 0.03, decay: 9 } as const
+
+/** Recoil envelope 0..1 for `age` seconds after a shot: a fast kick, then a damped settle back to rest. */
+export function recoil(age: number): number {
+  if (age < 0 || age > 1.5) return 0
+  return age < KICK.rise ? age / KICK.rise : Math.exp(-(age - KICK.rise) * KICK.decay)
+}

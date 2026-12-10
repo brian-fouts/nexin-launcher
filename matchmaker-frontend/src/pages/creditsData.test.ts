@@ -34,6 +34,12 @@ describe('credits', () => {
     expect(s.what).toMatch(/Skeleton/); expect(s.what).toMatch(/Mixamo/); expect(s.what).toMatch(/LOD/)
     expect(s.usedIn).toContain('Menagerie')
   })
+  it('credits the Blunderbuss\'s source model, its author, CC-BY and what we changed (plan 18c)', () => {
+    const g = all.find((c) => c.url.includes('low-poly-blunderbuss-34418471b8f541749a64bb12592226a8'))!
+    expect(g.by).toContain('Luka92'); expect(g.license).toContain('BY')
+    expect(g.what).toMatch(/Blunderbuss/); expect(g.what).toMatch(/anchors/); expect(g.what).toMatch(/LOD/)
+    expect(g.usedIn).toContain('Menagerie'); expect(g.usedIn).toContain('Effects')
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })

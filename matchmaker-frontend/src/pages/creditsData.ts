@@ -37,6 +37,8 @@ export const CREDITS: Section[] = [
         url: 'https://sketchfab.com/3d-models/skeleton-animated-9210377c7a514cf6b48a31b9d3991ff3', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Albine Vampire (our Vampire: tail removed, ragged clothes added (Poly Haven CC0 denim and jersey), recoloured ash grey with blood, wings split off and rigged on added wing bones, body rigged on Mixamo with Mixamo clips, game LOD)', by: 'Pebegou (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/albine-vampire-96dc3c5227f746ab988e8fcbdb3f611b', ...CCBY4, usedIn: 'Menagerie' },
+      { what: 'Low-poly blunderbuss (our Blunderbuss, the Gunner\'s swappable long gun: barrel slimmed and bell widened, fore-stock slimmed, rescaled to 1.0 m with grip/support/muzzle/butt anchors, decimated, regraded to walnut and black iron, smaller textures; game LOD built from its measurements)', by: 'Luka92 (Sketchfab)',
+        url: 'https://sketchfab.com/3d-models/low-poly-blunderbuss-34418471b8f541749a64bb12592226a8', ...CCBY4, usedIn: 'Menagerie, Effects' },
       { what: 'Mountain Ogre (our frost giant: tinted ice blue with a cold glow, clips renamed, a Mixamo hit added, game LOD)', by: 'Sam.Hendy (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/f18e6fb4a07b445095b5fcb5bec7fa7a', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Medieval Castle (our Fortress: its ground and water left out, smaller textures)', by: 'UgurYksk (Sketchfab)',

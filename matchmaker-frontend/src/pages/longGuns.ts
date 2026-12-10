@@ -16,8 +16,10 @@ export type GunDetail = 'hero' | 'game'
 /** A gun in the registry: a file pair under /art/characters/guns/ (full + game LOD), or code-built (`build`). */
 export type GunEntry = { name: string; fire: FireKind; build?: () => THREE.Object3D; test?: boolean }
 
-/** The gun registry. 18c adds `blunderbuss` (fire `spread`); later guns follow (README backlog). */
+/** The gun registry; later guns follow (README backlog). */
 export const GUNS: Record<string, GunEntry> = {
+  // 18c: Luka92's "Low-poly blunderbuss" (CC-BY 4.0), 1.0 m, flared bell; files in the private art image
+  blunderbuss: { name: 'Blunderbuss', fire: 'spread' },
   // test rods (the 18b seam, review shot 5): any length from 0.6 to 1.6 m fits the same clips
   rod06: { name: 'Test rod 0.6 m', fire: 'single', build: () => makeRod(0.6), test: true },
   rod10: { name: 'Test rod 1.0 m', fire: 'spread', build: () => makeRod(1.0), test: true },

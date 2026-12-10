@@ -563,6 +563,20 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    shown live on /effects as "Blunderbuss shot". creditsData.ts if sourced (and for the textures if code-built: Poly Haven/ambientCG
    wood + metal). Ramrod prop if 18a picked it. Tests: effectsLogic.test.ts, creditsData.test.ts, longGuns test that
    the shipped gun has all four anchors. Deploy matchmaker-frontend.
+   **Built 2026-12-10** (artist). Luka92's blunderbuss (CC-BY 4.0, passed: original low-poly, 2021) reworked by
+   `~/nexin-art-work/gun/tools/build-full.mjs` (private): barrel outer radius slimmed to 0.64 of the source and the
+   bell widened (mouth 0.171 m vs barrel 0.062 m = 2.75x; bore dark inside), fore-stock slimmed, rescaled to 1.0 m,
+   barrel +Z from `grip` (the wrist behind the trigger guard) to `muzzle` (mouth centre); `support` 0.31 m ahead under
+   the barrel, `butt` 0.322 m behind (butt-plate centre). 2,839 tris, 1 material, webp textures 1024 (base: walnut
+   mean #4a3222, black iron mean #3b3a38) + 256 normal + 256 metal/roughness (iron 0.5 metal, 0.36-0.5 rough; wood 0,
+   0.5-0.65), 0.24 MB. Game gun code-built from the full gun's measured sections (lofted stock, 8-sided lathed barrel
+   and bell, dark bore, lock block): 224 tris, vertex colours, 8 KB. Gate: both pass. /effects "Blunderbuss shot"
+   (`?fx=blunderbuss` link): the gun on a forked wooden rest fires every 3 s through the 18b muzzle-fx pool (no
+   light), recoil kick 6 cm / 0.12 rad (effectsLogic `recoil`). Credit in creditsData.ts.
+   **Art image pending:** the gun files are in the shared stage `~/nexin-art-work/mbuild/m/art/characters/guns/`, but
+   art.lock is not rebuilt yet: another session's uncommitted art.lock (vampire-demon game file) holds it. The next
+   `scripts/art-image.sh matchmaker-frontend ~/nexin-art-work/mbuild/m/art` after that lands ships the gun; until
+   then /effects "Blunderbuss shot" shows the target only (load failure is caught).
 18c2. **Gun review** (art-director; -). Flared muzzle reads; wood/iron/brass read as material, not plastic; length
    0.9-1.1 m against a 1.8 m human (shot beside an existing Menagerie human); game-LOD gun readable at ~75 px; muzzle
    smoke realistic soft grey on /effects. Fail goes back to 18c; 18d starts after a pass.

@@ -3,11 +3,14 @@
 // ramps). Loaded only on the Effects page.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { RAMPS, arc, bolt, phase, rampAt, type EffectId, type Ramp } from './effectsLogic'
+import { KICK, RAMPS, arc, bolt, phase, rampAt, recoil, type EffectId, type Ramp } from './effectsLogic'
+import { loadGun, muzzleFx, type GunTemplate, type MuzzleFx } from './longGuns'
 import { makeArrow } from './menagerieProps'
 
 const TARGET = new THREE.Vector3(0, 1.1, -3)
 const ORIGIN = new THREE.Vector3(0, 1.4, 7)
+/** Where the blunderbuss's grip sits on its rest, aimed at the target (plan 18c). */
+const GUN_AT = new THREE.Vector3(0.5, 1.2, 3.4)
 
 function softTexture(hard = 0.4): THREE.Texture {
   const c = document.createElement('canvas'); c.width = c.height = 64
@@ -93,6 +96,15 @@ export class EffectsScene {
   private stuck: { o: THREE.Object3D; until: number }[] = []
   private state: Record<string, unknown> = {}
   private framed = false
+  // the blunderbuss (plan 18c): the shared gun file's node tree on a wooden rest, outside `stage` (whose meshes are
+  // disposed on every switch: the gun's geometry and materials belong to the gun cache); its muzzle fx pool (P3)
+  private gun = new THREE.Group()
+  private gunKick = new THREE.Group()
+  private gunT: GunTemplate | null = null
+  private gunFx: MuzzleFx | null = null
+  private gunLoading = false
+  private shotAt = -1e9
+  private scratch = { at: new THREE.Vector3(), dir: new THREE.Vector3() }
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -120,6 +132,9 @@ export class EffectsScene {
     court.position.y = 0.01
     court.receiveShadow = true
     this.scene.add(grass, court, this.target())
+    this.gun.visible = false
+    this.gun.add(this.gunKick)
+    this.scene.add(this.gun)
     this.parts = new Particles(this.scene)
     const k = (ramp: Ramp, tex: THREE.Texture, additive: boolean, opacity = 1): Kind => ({ ramp, tex, additive, opacity })
     this.K = {
@@ -183,7 +198,7 @@ export class EffectsScene {
   show(id: EffectId) {
     if (id !== this.effect || !this.framed) { // frame each effect (arrows are small: watch them from the side, close)
       this.framed = true
-      const [cam, at] = id === 'arrows' ? [[7, 3.2, 3.5], [0, 2.3, 1.5]] : [[9, 6, 11], [0, 1.2, 0]]
+      const [cam, at] = id === 'arrows' ? [[7, 3.2, 3.5], [0, 2.3, 1.5]] : id === 'blunderbuss' ? [[2.3, 1.9, 6.1], [-0.1, 1.15, 1.2]] : [[9, 6, 11], [0, 1.2, 0]]
       this.camera.position.set(cam[0], cam[1], cam[2])
       this.controls.target.set(at[0], at[1], at[2])
     }
@@ -194,6 +209,9 @@ export class EffectsScene {
     this.stuck = []
     this.state = {}
     this.light.intensity = 0
+    this.gun.visible = id === 'blunderbuss'
+    this.shotAt = -1e9
+    if (id === 'blunderbuss') this.loadBlunderbuss()
   }
 
   /** `per` particles a second (fractional counts carry to the next frame). */
@@ -338,6 +356,19 @@ export class EffectsScene {
         this.light.color.set('#b8d4ff'); this.light.position.set(0, 3, 0); this.light.intensity = ph < 0.25 ? 50 * (Math.sin(t * 80) > 0 ? 1 : 0.3) : 0
         break
       }
+      case 'blunderbuss': {
+        if (this.gunT && this.gunFx && this.crossed(0.12, 3)) {
+          const m = this.gunKick.children[0], a = this.gunT.anchors
+          m.updateWorldMatrix(true, false)
+          const at = m.localToWorld(this.scratch.at.copy(a.muzzle)), dir = this.scratch.dir.set(0, 0, 1).transformDirection(m.matrixWorld)
+          this.gunFx.emit('spread', at, dir) // flash, 8-12 pellets in a ~10 deg cone, 4-6 smoke puffs; no light (P4)
+          this.shotAt = t
+        }
+        const k = recoil(t - this.shotAt)
+        this.gunKick.position.z = -KICK.back * k
+        this.gunKick.rotation.x = -KICK.lift * k
+        break
+      }
       case 'arrows': {
         if (this.crossed(0.02, 3)) this.state.volley = Array.from({ length: 6 }, (_, i) => ({ at: TARGET.clone().add(v3(rnd(-0.45, 0.45), rnd(-0.45, 0.45), 0.25)), from: ORIGIN.clone().add(v3(rnd(-1.5, 1.5), 0, rnd(0, 1))), delay: i * 0.09, a: null as THREE.Object3D | null }))
         const ph = phase(t, 3) * 3
@@ -358,6 +389,41 @@ export class EffectsScene {
       }
     }
     for (const s of this.stuck) if (t > s.until) s.o.visible = false
+  }
+
+  /** The blunderbuss on a wooden shooting rest, aimed at the target; loaded once (the gun file is cached, P1). */
+  private loadBlunderbuss() {
+    if (this.gunT || this.gunLoading) return
+    this.gunLoading = true
+    loadGun('blunderbuss', 'hero').then((t) => {
+      this.gunT = t
+      this.gunFx = muzzleFx(this.scene)
+      const g = t.object.clone() // shares geometry and materials with the cache
+      g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+      this.gunKick.add(g)
+      this.gun.position.copy(GUN_AT)
+      this.gun.lookAt(TARGET) // +Z (the barrel) toward the target
+      this.gun.updateMatrixWorld(true)
+      // the rest: a forked post under the fore-stock and a block post under the butt, standing on the court
+      const wood = new THREE.MeshStandardMaterial({ color: '#5a3d24', roughness: 0.85 })
+      const post = (local: THREE.Vector3, r: number) => {
+        const top = this.gun.localToWorld(local.clone())
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.15, top.y, 8), wood)
+        p.position.set(top.x, top.y / 2, top.z)
+        p.castShadow = true
+        this.gun.attach(p)
+        return top
+      }
+      const fork = post(new THREE.Vector3(0, -0.055, t.anchors.support.z), 0.03)
+      for (const side of [-1, 1]) {
+        const prong = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.12, 6), wood)
+        prong.position.copy(fork).add(new THREE.Vector3(side * 0.035, 0.04, 0))
+        prong.rotation.z = -side * 0.35
+        prong.castShadow = true
+        this.gun.attach(prong)
+      }
+      post(new THREE.Vector3(0, -0.13, t.anchors.butt.z + 0.08), 0.045)
+    }).catch((e) => console.warn('blunderbuss', e)).finally(() => { this.gunLoading = false })
   }
 
   // ---- props each effect needs (built on first use, cleared when switching)
@@ -557,6 +623,7 @@ export class EffectsScene {
       b.m.rotation.x += b.v.length() * dt
     }
     this.parts.update(dt)
+    this.gunFx?.tick()
   }
 
   private loop = () => {

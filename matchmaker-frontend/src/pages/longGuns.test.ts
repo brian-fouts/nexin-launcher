@@ -85,6 +85,27 @@ describe('long-gun anchors (G4: grip, support, muzzle, butt)', () => {
   })
 })
 
+describe('the shipped blunderbuss (18c)', () => {
+  // The GLB lives in the private art image (not in this repo); art-check.mjs runs G1-G4 on the real file before every
+  // art image build. These are its anchors as built (gun/tools/build-full.mjs, metres, grip at the origin), so the
+  // runtime check readAnchors() is held to the same file layout here.
+  const SHIPPED = { grip: [0, 0, 0], support: [0, 0, 0.31], muzzle: [0, 0, 0.68], butt: [0, -0.0419, -0.3222] }
+  it('is registered as a file-based spread gun, not a test rod, with full and game files', () => {
+    const g = GUNS.blunderbuss
+    expect(g).toBeDefined(); expect(g.fire).toBe('spread'); expect(g.test).toBeFalsy(); expect(g.build).toBeUndefined()
+    expect(gunUrl('blunderbuss', 'hero')).toBe('/art/characters/guns/blunderbuss.glb')
+    expect(gunUrl('blunderbuss', 'game')).toBe('/art/characters/guns/game/blunderbuss.glb')
+  })
+  it('has all four anchors: butt 0.30-0.35 m behind grip, support 0.30-0.40 m ahead on the axis, 1.0 m overall', () => {
+    const root = new THREE.Group()
+    for (const [name, p] of Object.entries(SHIPPED)) { const o = new THREE.Object3D(); o.name = name; o.position.fromArray(p); root.add(o) }
+    const a = readAnchors(root)
+    expect(-a.butt.z).toBeGreaterThanOrEqual(0.3); expect(-a.butt.z).toBeLessThanOrEqual(0.35)
+    expect(a.support.z).toBeGreaterThanOrEqual(0.3); expect(a.support.z).toBeLessThanOrEqual(0.4)
+    expect(a.length - a.butt.z).toBeGreaterThanOrEqual(0.9); expect(a.length - a.butt.z).toBeLessThanOrEqual(1.1)
+  })
+})
+
 describe('the gun in both hands (left hand only when it is on the gun)', () => {
   it('gripFrameInto is handWeapon.gripFrame without allocations', () => {
     const w = V(1, 2, 3), i = V(1.08, 2.02, 2.97), m = V(1.09, 2, 3), p = V(1.07, 1.98, 3.03)

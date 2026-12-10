@@ -1,13 +1,13 @@
 // Effects: the special effects our games use, each looping live in your browser.
 import { useEffect, useRef, useState } from 'react'
-import { EFFECTS, type Effect } from './effectsLogic'
+import { EFFECTS, effectFromQuery, type Effect } from './effectsLogic'
 import type { EffectsScene } from './effectsScene'
 import './menagerie.css'
 
 export default function Effects() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<EffectsScene | null>(null)
-  const [effect, setEffect] = useState<Effect>(EFFECTS[1])
+  const [effect, setEffect] = useState<Effect>(() => effectFromQuery(window.location.search) ?? EFFECTS[1])
   const [loading, setLoading] = useState<string | null>('Loading…')
 
   useEffect(() => {
