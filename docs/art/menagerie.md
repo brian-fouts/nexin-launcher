@@ -114,7 +114,8 @@ Nothing for the Menagerie entry. In-game use (which game gets the fae) is not pa
 > Plan: [docs/feedback-2026-12-08.md](../feedback-2026-12-08.md#step-17-in-detail-vampire-planned-2026-12-10), step 17a
 > (brief) -> 17b gate -> 17c model -> 17c2 early review -> 17d wings -> 17e flight -> 17f ash -> 17g review -> 17h docs.
 > Tech limits: [V1-V10](../tech/feedback-2026-12-08.md#step-17-vampire-added-2026-12-10-modeplan-17a-17h).
-> Written 2026-12-10 (art-director, mode=brief). Status: **brief written**, not built. Entry id `vampire-demon`,
+> Written 2026-12-10 (art-director, mode=brief). Status: **17c built and live (matchmaker-frontend 8badfac8b7f9),
+> live review PASS with notes; 17d brief below**. Entry id `vampire-demon`,
 > name "Vampire". Bloodreaver (`vampire`) stays as it is.
 
 ### Owner's words
@@ -216,7 +217,7 @@ row of smaller sharp teeth, yellowed ivory, gums dark red, all visible from 3/4 
 |---|---|---|---|---|
 | `idle` | gait | - | Mixamo "Zombie Idle" (hunched breathing idle) | wing-wrap: drawn around the body like a cloak, slow breathing sway |
 | `walk` | gait, required | - | "Sneak Walk" (or "Crouched Walking"; the one the fae didn't take; no Mutant clip, those are the wendigo's) | folded against the back, small counter-sway |
-| `run` | gait | "Lope" | "Zombie Running" (low, hunched) | half-open, rising and falling with the stride |
+| `run` | gait | "Lope" | "Zombie Running" (low, hunched) | folded flat like walk (changed in 17d), small rise and fall with the stride |
 | `attack` | required | "Claw rake" | "Zombie Attack" (or "Mutant Swiping") | flared on the wind-up, sweeping forward on the strike |
 | `hit` | required | - | "Hit Reaction" (or "Zombie Reaction Hit") | thrown out wide, then refold |
 | `die` | required | - | a fall forward or to the side ("Zombie Dying" variants, "Dying"); not a backward fall that crushes the wings out of sight | spasm open, then crumple on the floor beside/over the body |
@@ -266,7 +267,7 @@ Nothing in the Menagerie entry. Bat form dropped (follow-up). The vampire game m
 5. Under the standard Menagerie light face, claws, clothes and wing struts read (no black blob); skin lighter than cloth.
 6. Membranes are alphaTest cutouts (ragged edges, holes), double-sided, no translucency, no alpha-blend sorting errors.
 7. Height 1.9-2.1 m standing; folded peaks above the shoulders, tips never on the floor; flared span 3.2-4.0 m.
-8. Wings move in every clip as in the table: wrapped at idle, folded in walk, half-open in run, flared in hiss and the
+8. Wings move in every clip as in the table: wrapped at idle, folded in walk and run, flared in hiss and the
    attack wind-up, thrown out on hit, crumpled on the floor after die. Never rigid, never stretched into spikes, never
    through the body or floor.
 9. Walk, attack (Claw rake), hit and die play, plus idle, run and at least three of Feed, Hiss, Pounce, Rise, Dash.
@@ -277,6 +278,64 @@ Nothing in the Menagerie entry. Bat form dropped (follow-up). The vampire game m
 13. Game LOD at ~75 px: two wing peaks above the shoulders in walk, wide bat outline in hiss; not a dark blob.
 14. /credits names every source (model(s), fabric texture, Mixamo), author, licence, URL and what we changed.
 15. Bloodreaver, the Harpy and the fae are still in the Menagerie with their buttons; V9 numbers recorded (17h).
+
+### Live review 17c (2026-12-10, art-director, matchmaker-frontend 8badfac8b7f9)
+
+PASS for the 17c/17c2 items (wings are 17d's). Bat ears, bat muzzle and open snarl read; claws on hands and feet;
+dark ash-grey skin lighter than the near-black cloth; membranes are cutouts with ragged edges and holes; no glow; LOD
+keeps the same shapes. Notes carried into 17d: (a) light skin patches showing through the sleeve rags and trouser
+tears read as camo blotches, not tears; (b) no clean claw close-up yet (c6); (c) the face shot is a crop because the
+camera aims at mid-body, and the chest reads almost black from the front-shade side; (d) wings stand up like sails or
+hang like a cloak in stand/walk/hiss: 17d.
+
+### 17d brief: wing motion (code-made, `vampireWings.ts`)
+
+Route 2 layer per plan 17d and V6: pure module, tested like `centaurClips.ts`. Per clip a wing pose curve built from
+five key poses (wrap, fold, flare, flinch, crumple; flap only for 17e), **quaternion rotation tracks on the 12 wing
+bones only**, <= 30 keys/s, built once per clip at model load and merged into the shared AnimationClip every clone
+reuses; nothing per frame or per instance. Vitest: all clips built in <= 20 ms. Body tracks stay the Mixamo clips.
+
+Pose per clip (replaces the "Wing pose" column above where they differ):
+
+| Clip | Wing pose |
+|---|---|
+| `idle` | **wing-wrap**: wings forward around the body like a cloak, tips in front of the shins (above the ankles), slow breathing sway (+-3 deg, ~0.25 Hz) |
+| `walk`, `run`, `dash` | **folded flat** against the back: digit struts closed along the forearm, wing-wrists form two peaks 0.25-0.4 m above the shoulders, tips above the ankles; small counter-sway with the stride (+-4 deg). From behind it must read as folded bat wings (wrist peaks, strut lines, gaps at the sides showing the legs), **never a cloak or a wall, also in the crouched clips** (Sneak Walk, Zombie Running): fold tighter in, not down, when the spine bends |
+| `hiss`, `attack`, `pounce` | **flared**: span 3.2-4.0 m wingtip to wingtip, struts spread so the membrane is taut with its holes visible; hiss holds the flare at its peak (>= 0.5 s), attack flares on the wind-up and sweeps forward on the strike, pounce flares in the leap and snaps folded on landing |
+| `hit` | **flinch**: thrown out and up (~half span) in the first 0.15-0.25 s, then refold to the fold pose by the clip end |
+| `die` | **crumple**: a short spasm open, then the wings fall with the body and end limp on the floor beside/over it: membrane on the ground (within 0.05 m, never below), struts bent, not spread flat like a rug and not standing up |
+| `bite` | half-open, curling forward around the prey |
+| `rise` | starts crumpled on the floor (as die's end), pushes, half-opens, ends in the fold pose |
+
+- Blend into and out of each pose over 0.15-0.3 s; looping clips (idle, walk, run) loop seamlessly (first key = last key).
+- Angle limits per wing bone (in the module, tested): no strut bent backwards past the forearm, no wing through the
+  torso, head or legs in any pose, no stretched/spiky membrane (struts may not cross).
+- **Sleeve rags and tears (note a):** give the cloth cutouts a ragged, frayed alpha edge (torn threads, irregular
+  outline from a CC0 fabric-tear or noise mask) and darken the skin seen through the tears (shadow/dirt in the skin
+  texture under them), so they read as torn cloth, not camo blotches.
+- **Size budget (CTO):** cut the long full-model clips `die`, `pounce`, `rise`, `hiss` to <= 40 KB each with resample
+  tolerance 5e-4 to 1e-3 (only those four; others stay at 1e-4); full .glb <= 2.3 MB after the wing tracks are in;
+  no visible pops or foot slide from the coarser resample (check die and pounce landing).
+- **Review shots (artist, `scripts/art-image.sh`):** each clip at its pose moment (idle, walk, run, hiss peak,
+  attack wind-up and strike, hit flinch, die end at floor level from the side, rise start); walk and run **from
+  behind** (fold check); hiss from the front (span); a **clean claw close-up** (note b, c6: hand filling the frame,
+  claws, horn colour, blood); a **head close-up framed on the head**, not a crop of a mid-body shot (note c); LOD at
+  ~75 px top-down in walk and hiss.
+
+### 17d Done means
+
+1. Idle: wings wrapped forward around the body like a cloak, tips above the ankles, slow sway; nothing through the body.
+2. Walk/run/dash: two wing-wrist peaks 0.25-0.4 m above the shoulders, struts folded, tips off the floor; from behind
+   it reads as folded bat wings, not a cloak or sails, also while crouched.
+3. Hiss, attack wind-up and pounce leap: flared, span 3.2-4.0 m, membrane taut with holes visible.
+4. Hit: wings flinch out and refold within the clip.
+5. Die ends with wings crumpled on the floor beside/over the body, none below the floor, none standing up.
+6. No wing through body, head, legs or floor in any clip; no spiky stretched membrane; loops have no pop.
+7. Sleeve rags and trouser tears read as torn cloth (frayed edges, dark skin under), not camo blotches.
+8. Claw close-up and head close-up are clean, framed shots: claws dark horn with paler tips and blood; fangs visible.
+9. LOD at ~75 px: walk shows two peaks above the shoulders, hiss a wide bat outline.
+10. Size: die/pounce/rise/hiss each <= 40 KB, full .glb <= 2.3 MB, gate passes; no new foot slide from the resample.
+11. Vitest: wing tracks in every clip, rotation only, <= 30 keys/s, poses per the table, limits held, build <= 20 ms.
 
 ## Gunner (hooded long-gun hunter, plan 18)
 
