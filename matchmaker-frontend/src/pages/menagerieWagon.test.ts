@@ -2,12 +2,17 @@ import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { ALL, FIRST, PLAYER_COLORS, VEHICLES, WAGON, buttons, startCreature, wagonHeading } from './menagerieLogic'
 import { WagonActor } from './menagerieWagon'
-import { WAGON_CLIPS, WAGON_HEIGHT } from '../castle/catapultWagonLogic'
+import { WAGON_CLIPS, WAGON_HEIGHT, WAGON_LENGTH, stretched } from '../castle/catapultWagonLogic'
 
 // a wagon without its kit (no WebGL, no .glb in tests): the fleet draws nothing, the actor's state still runs
 const make = () => new (WagonActor as unknown as new (at: THREE.Vector3, c: string) => WagonActor)(new THREE.Vector3(9, 0, 0), PLAYER_COLORS[1])
 
 describe('Menagerie: Castle Squabble art (owner 2026-12-10)', () => {
+  it('the wagon is longer than the kit, same height (owner: "id make it longer"), like Castle Squabble\'s', () => {
+    expect(WAGON_LENGTH).toBeGreaterThanOrEqual(1.3)
+    expect(WAGON_HEIGHT).toBe(44)
+    expect(stretched(-0.62)).toBeCloseTo(-0.62 * WAGON_LENGTH)
+  })
   it('lists the Catapult Wagon and Erika as Castle Squabble units', () => {
     const wagon = ALL.find((c) => c.id === 'catapult-wagon')!
     expect(VEHICLES).toContain(wagon)

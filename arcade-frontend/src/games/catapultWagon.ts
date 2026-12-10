@@ -8,7 +8,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadRock, paintAttr, stone } from "./stoneShader";
 import { GRAIN_UNITS } from "./castleBuildingsLogic";
 import {
-  COOLDOWN, KIT, KIT_GROUND, THROW, WAGON_FILE, WAGON_NODES, WAGON_SCALE, WRECK, armAngle, bob, clipOf, flightTime,
+  COOLDOWN, KIT, KIT_GROUND, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_SCALE, stretched, WRECK, armAngle, bob, clipOf, flightTime,
   lob, released, shake, wheelSpin, wreck, wreckOpacity, type WagonClip, type WagonPart,
 } from "./catapultWagonLogic";
 
@@ -237,6 +237,9 @@ export class WagonFleet {
     // the kit hangs the arm and wheels under the frame's node; lift them out so each moves (and breaks off) on its own
     shaker.add(wagon);
     for (const o of [arm, ...wheels]) shaker.attach(o);
+    // longer than the kit (owner): the frame stretched along x, the axles and the arm's pivot moved out with it
+    body.scale.x *= WAGON_LENGTH;
+    for (const o of [arm, ...wheels]) o.position.x = stretched(o.position.x);
     const boulder = this.boulder(css);
     boulder.position.set(KIT.cupX, 0.1, 0);
     arm.add(boulder);
@@ -244,7 +247,7 @@ export class WagonFleet {
     own(banner, true);
     banner.scale.setScalar(1.05);
     banner.rotation.y = BANNER_YAW;
-    banner.position.set(-0.62, 0.14, 0.36); // on the rear corner, its cloth over the frame
+    banner.position.set(stretched(-0.62), 0.14, 0.36); // on the rear corner, its cloth over the frame
     shaker.add(banner);
     const parts = { body, arm, wheel0: wheels[0], wheel1: wheels[1], wheel2: wheels[2], wheel3: wheels[3], boulder, banner } as Record<WagonPart, THREE.Object3D>;
     const rest = new Map<THREE.Object3D, THREE.Vector3>();

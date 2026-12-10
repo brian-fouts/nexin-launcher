@@ -25,6 +25,13 @@ export const KIT_GROUND = KIT.wheelY - KIT.wheelR;
 export const WAGON_HEIGHT = 44;
 export const WAGON_SCALE = WAGON_HEIGHT / (KIT.top - KIT_GROUND);
 
+/** The wagon drawn longer than the kit (owner 2026-12-10: "the catapult looks fine, but id make it longer"): the frame
+ *  stretched along its length (kit x) and the axles, arm pivot and banner moved out with it; same height and width,
+ *  round wheels (a ~48-unit frame becomes ~65). */
+export const WAGON_LENGTH = 1.35;
+/** A kit x position on the longer wagon. */
+export const stretched = (x: number) => x * WAGON_LENGTH;
+
 /** Wheel spin (radians about the axle) after rolling `dist` game units: rolls without slipping, forward = -z rotation. */
 export function wheelSpin(dist: number): number {
   return -dist / (KIT.wheelR * WAGON_SCALE);

@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  COOLDOWN, HIT_TIME, KIT, THROW, WAGON_CLIPS, WAGON_FILE, WAGON_HEIGHT, WAGON_NODES, WAGON_PARTS, WAGON_SCALE, WRECK,
-  armAngle, bob, clipOf, lob, released, shake, shooterOf, wheelSpin, wreck, wreckOpacity,
+  COOLDOWN, HIT_TIME, KIT, THROW, WAGON_CLIPS, WAGON_FILE, WAGON_HEIGHT, WAGON_LENGTH, WAGON_NODES, WAGON_PARTS, WAGON_SCALE, WRECK,
+  armAngle, bob, clipOf, lob, released, shake, shooterOf, stretched, wheelSpin, wreck, wreckOpacity,
 } from "./catapultWagonLogic";
 
 /** The .glb's JSON chunk (nodes, meshes, accessors, images). */
@@ -32,11 +32,19 @@ describe("Catapult Wagon model (Kenney Castle Kit siege-catapult, CC0)", () => {
     expect(json.images.map((i: { uri: string }) => i.uri)).toEqual(["Textures/colormap.png"]); // the kit's one colour map
     expect(bytes).toBeLessThan(200_000);
   });
+  it("is longer than the kit, same height (owner 2026-12-10: \"id make it longer\")", () => {
+    expect(WAGON_LENGTH).toBeGreaterThanOrEqual(1.3);
+    expect(WAGON_HEIGHT).toBe(44); // unchanged
+    // the axles move out with the frame: the wheelbase grows by the same factor, the track (kit z) doesn't change
+    const base = stretched(0.4717) - stretched(-0.3669);
+    expect(base / (0.4717 + 0.3669)).toBeCloseTo(WAGON_LENGTH);
+    expect(base * WAGON_SCALE).toBeGreaterThan(35); // game units (the kit: 27.8)
+  });
   it("is about a grunt's footprint and a bit lower", () => {
     expect(WAGON_HEIGHT).toBeLessThan(80);
     expect(WAGON_HEIGHT).toBeGreaterThan(30);
-    const long = 1.47 * WAGON_SCALE, wide = (2 * 0.538 + 2 * 0.067) * WAGON_SCALE;
-    expect(long).toBeGreaterThan(35); expect(long).toBeLessThan(65);
+    const long = 1.47 * WAGON_LENGTH * WAGON_SCALE, wide = (2 * 0.538 + 2 * 0.067) * WAGON_SCALE;
+    expect(long).toBeGreaterThan(35); expect(long).toBeLessThan(75);
     expect(wide).toBeLessThan(50);
   });
 });
