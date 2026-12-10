@@ -349,6 +349,14 @@ of flaring, and the leap leaves the Menagerie frame; compare against the source 
 resample is a pop) and flare the wings in the leap; then check die and pounce landings for foot slide.
 Also update the Menagerie note "wings folded for now".
 
+### Review 17d round 2 (2026-12-10, art-director, 118dc28, matchmaker-frontend 7c6e838e346c): PASS
+
+Walk/run fold closed along the forearm, peaks above the shoulders, legs visible from behind (e17-all, m17e-a-Walk).
+Pounce is a crouched tuck, not a flip; wings flare wide in the leap and the body stays in view (tips touch the frame
+top: fine). Die wings lie on the floor beside/over the body. Menagerie note updated. Pounce touchdown slide
+(7-12 cm, in the source clip, not from the resample) goes to 17h IK bake. Notes for 17g: one die wing still arcs
+~0.3 m off the floor in e17-die; claw points still too small to read at Menagerie distance.
+
 ## Gunner (hooded long-gun hunter, plan 18)
 
 > Plan written 2026-12-10 (planner). Status: **18b seam built** (game-dev, 2026-12-10; notes under 18b), brief written (18a), gun and body not built. Entry id `gunner`, name "Gunner". The art-director
