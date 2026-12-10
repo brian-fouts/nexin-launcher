@@ -106,7 +106,7 @@ export class MenagerieScene {
       : c.vehicle === 'wagon'
       ? await WagonActor.load(start, this.color)
       : c.model
-      ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies })
+      ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint })
       : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
     if (token !== this.token) { a.dispose(); return null }
     this.animal?.dispose()

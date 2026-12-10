@@ -9,6 +9,9 @@ import clips from './menagerieClips.json'
 export const CLIP_KINDS: { move: string[]; attack: string[]; hit: string[]; die: string[] } = { move: clips.move, attack: clips.attack, hit: clips.hit, die: clips.die }
 export const MIN_CLIP_SECONDS: number = clips.minSeconds
 
+/** The frost giant's tint: about -10% red, -7% green, blue kept (plan 2026-12-08 step 12, D5). */
+export const FROST_GIANT_TINT = '#E4EEFF'
+
 export type Creature = {
   id: string
   /** Species id in procedural-animals. */
@@ -29,6 +32,9 @@ export type Creature = {
   labels?: Record<string, string>
   /** Standing height in metres (people are 1.8). */
   height?: number
+  /** Multiplies the character's (cloned) materials' base colour at load: the frost giant's cool blue-white
+   *  (owner 2026-12-08: "a blue-ish white tone ... just a slight adjustment"; docs/art/menagerie.md, step 12). */
+  tint?: string
   /** A dragon's breath (its 'breath' button). */
   breath?: 'fire' | 'frost'
   /** Always in the air (dragons: owner). */
@@ -89,7 +95,7 @@ export const CHARACTERS: Creature[] = [
   { id: 'minotaur', species: 'human', name: 'Minotaur', model: 'minotaur', seed: 1, labels: { attack: 'Claw smash' } },
   // owner's backlog: "frost giant, ice golem, wendigo, fae" (for review here first)
   { id: 'wendigo', species: 'human', name: 'Wendigo', model: 'wendigo', seed: 1, height: 2.4, labels: { attack: 'Claw rake', roar: 'Shriek' } },
-  { id: 'frost-giant', species: 'human', name: 'Frost giant', model: 'frost-giant', seed: 1, height: 3.0, labels: { attack: 'Ground slam', roar: 'Roar' } },
+  { id: 'frost-giant', species: 'human', name: 'Frost giant', model: 'frost-giant', seed: 1, height: 3.0, tint: FROST_GIANT_TINT, labels: { attack: 'Ground slam', roar: 'Roar' } },
   // Castle Squabble's Harpy (owner 2026-12-10: "harpy would be my preference"): hovers, claw swipe, hit, falls dead
   { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, review: 'New: Castle Squabble\'s flyer', labels: { fly: 'Fly', attack: 'Talon rake' } },
   // the fae (owner 2026-12-08: "closer to a wendigo than a sorceress ... forest creatures"): a leshy, bark, moss and

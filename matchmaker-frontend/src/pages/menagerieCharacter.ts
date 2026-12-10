@@ -47,10 +47,33 @@ export type CharacterOptions = {
   flies?: boolean
   /** Floats upright with no legs (wraithFloat.ts); load() sets it from the model id. */
   floats?: boolean
+  /** Multiplies every material's base colour (the frost giant's blue-white): on per-actor clones, never the cached ones. */
+  tint?: string
 }
 
 /** What a character holds: `longgun` carries `gun` (a GUNS id, swappable) and `drop` (s into `die` the gun falls). */
 export type PropSpec = { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]>; gun?: string; drop?: number }
+
+/** Multiplies each mesh's material colour by `tint` on clones, so the cached GLB (and every other actor) keeps its own.
+ *  Returns the clones (the actor disposes them). */
+export function tintMaterials(root: THREE.Object3D, tint: string): THREE.Material[] {
+  const c = new THREE.Color(tint)
+  const done = new Map<THREE.Material, THREE.Material>()
+  const one = (m: THREE.Material) => {
+    let t = done.get(m)
+    if (!t) {
+      t = m.clone()
+      ;(t as THREE.MeshStandardMaterial).color?.multiply(c)
+      done.set(m, t)
+    }
+    return t
+  }
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material)
+  })
+  return [...done.values()]
+}
 
 const ALTITUDE = 3.5 // metres above the ground while flying (scaled with the creature)
 const reachCache = new WeakMap<THREE.AnimationClip, THREE.Box3>()
@@ -106,6 +129,8 @@ export class CharacterActor {
   readonly reach: THREE.Box3 | null = null
 
   private runs = 0
+  /** Materials cloned for a tint (tintMaterials): this actor's own, disposed with it. */
+  private tinted: THREE.Material[] = []
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: PropSpec, moves: Record<string, Move> = {},
     opts: CharacterOptions = {}, gun?: GunTemplate) {
     const body = SkeletonUtils.clone(model) as THREE.Group
@@ -128,6 +153,7 @@ export class CharacterActor {
         if (m.isSkinnedMesh) m.skeleton.bones.forEach((b) => bones.add(b))
       }
     })
+    if (opts.tint) this.tinted = tintMaterials(body, opts.tint)
     // stand it on the ground at HEIGHT tall
     body.updateMatrixWorld(true)
     const box = new THREE.Box3().setFromObject(body, true) // precise: the skinned shape, not the raw buffers
@@ -455,6 +481,7 @@ export class CharacterActor {
     this.mixer.stopAllAction()
     this.props?.dispose()
     this.breath?.dispose()
+    this.tinted.forEach((m) => m.dispose())
     this.object.removeFromParent()
   }
 }
