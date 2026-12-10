@@ -729,6 +729,12 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    on the game actor and read with its flare; (3) the pale cream leg/arm wraps read as mummy bandages: tone them
    down to leather browns so it reads as a leather jerkin + bracers; (4) re-shoot sheet-clips from the front/side
    3/4 with clip labels (back views hide the hold), and the lineup with the gun in hand.
+   **Fixed 2026-12-10 (artist, round 1):** (1) hood: pointed peak at the back-top (+6.5% of height, tipped back),
+   five soft drape folds, wool built from Caban's weave (its colour map is flat: cavities from the normal map, relief
+   x3, tiled 3x3), roughness 1; (2) the gun is on the game actor in the Menagerie (Low detail); the earlier 75 px
+   render was a bare-GLB preview without it: new shots are the real game actor top-down; (3) attire highlights
+   compressed (knee 95, slope 0.3), so wraps read as leather browns; (4) clip sheet re-shot front/side 3/4 with labels,
+   lineup re-rendered with the blunderbuss in his hands.
 18f. **Review + perf** [L3, B1-B3] (art-director; -). Shots per 18a, the `die` end pose from the side at floor
    level, and the 18b test rod at 0.6 m and 1.6 m in the aim pose (both hands on, barrel on the aim line, butt at the
    shoulder); game LOD at ~75 px top-down with hood and gun readable (L3). 4x CPU throttle, ~10 s each: B1 Menagerie full Gunner cycling attack/aim/run (no reload clip, 18a) >= 30 fps, p95
