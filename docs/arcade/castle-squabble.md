@@ -943,3 +943,20 @@ Pi; record the Pi number once with `kubectl exec`).
 P1 (bench) -> P3 (castles, small) -> P4 (sprites) -> P8 (compositing, allocations) -> P5 (VAT units) + P7; the artist
 does P6 in parallel (battle LODs as separate `*-battle.glb`, so TD/Menagerie keep their models). Report the P1
 numbers before and after each step in "Built".
+
+### Built (game-dev, 2026-12-11): P1 bench
+
+`/castle-squabble?bench=1` (dev and prod; `&zoom=game` = the server's 2600 view on the West castle, `&seed=N`) runs
+the real client on castleBench.ts's seeded scene at 10 Hz: 400 units (40 per kind incl. wagons, half fighting), 6
+deaths/s (~30 corpses), 120 buildings (13 kinds, 10 colours), castles at 20% (stage 4, burning), a breath every
+0.2 s and a boulder every 0.25 s. Counters: castlePerf.ts (`window.__castlePerf`: 60-frame means; `ms.ui` added for
+P2's UI/DOM line; `groupCalls` per renderer: castles / units / bakes). Bench: `node arcade-frontend/scripts/castle-bench.mjs
+--url http://localhost:5300/castle-squabble?bench=1 [--shot x.png] [--only P3,P4]` (Node 16 ok: CDP over
+`--remote-debugging-pipe`; 15 s unthrottled warm-up, then 4x, 10 s; `--swiftshader` for a GPU-less host). Not
+measured yet: P8's GC-pause trace (the bench prints the heap slope only).
+
+Bench numbers (M2 Mac, headless Chrome, Metal, 1280x800 at dpr 2, 4x throttle, whole map):
+
+| Step | total ms | p95 ms | units | castles | canvas2d | gl | calls (castles) | tris | sprite MB (live) | GL ctx |
+|---|---|---|---|---|---|---|---|---|---|---|
+| before (P1 only) | 199 | 321 | 27.2 | 4.87 | 2.51 | 163.6 | 2721 (280) | 1.57M | 102.2 (121) | 3 |

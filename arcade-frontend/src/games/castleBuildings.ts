@@ -12,6 +12,7 @@ import { loadRock } from "./stoneShader";
 import { RECIPES, bakePx } from "./castleBuildingsLogic";
 import { BakeRig, loadKit, recipeGeometry, type Kit } from "./castleKitGeometry";
 import { COLORS } from "../util";
+import { perfRenderer } from "./castlePerf";
 
 /** New sprites baked per 16 ms at most (a match's first frames ask for many at once). */
 const BAKES_PER_FRAME = 3;
@@ -36,6 +37,13 @@ export class CastleBuildings {
 
   /** How many sprites are baked (live for the match). */
   get live() { return this.imgs.size; }
+
+  /** MB of the baked canvases kept (RGBA). */
+  get megabytes() {
+    let b = 0;
+    for (const c of this.imgs.values()) b += c.width * c.height * 4;
+    return Math.round(b / 1048576 * 10) / 10;
+  }
 
   /** The bake's renderer (the review page reads its draw-call and triangle counts). */
   get renderer() { return this.rig?.renderer ?? null; }
@@ -63,6 +71,7 @@ export class CastleBuildings {
 
   private setup(kit: Kit, rock: THREE.Texture | null) {
     this.rig = new BakeRig(kit, rock);
+    perfRenderer(this.rig.renderer, "bakes");
     for (const [kind, r] of Object.entries(RECIPES)) {
       if (this.kinds && !this.kinds.includes(kind)) continue;
       const geo = recipeGeometry(kit, r, r.castle ? garage(kit, r.castle.half) : undefined);

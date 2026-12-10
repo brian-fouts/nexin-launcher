@@ -7,6 +7,7 @@ import { loadArt } from "../td/render/art";
 import { loadRock, setPlayer, stoneAll } from "./stoneShader";
 import { Particles, type FX } from "../td/render/particles";
 import { CASTLE_VIEW, castleBurning, castleStage } from "./castleLook";
+import { perfRenderer } from "./castlePerf";
 
 function softDot(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -35,6 +36,7 @@ export class CastleSprites {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    perfRenderer(this.renderer, "castles");
     // from above and a little to the south, so walls and towers show their faces (the game is seen from above)
     this.camera.position.set(0, 50, 46);
     this.camera.lookAt(0, 0, 0);

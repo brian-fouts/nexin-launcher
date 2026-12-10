@@ -260,5 +260,8 @@ function playPage(gi: GameInfo) {
   void lastLobby;
 }
 
-if (info && launch.ticket) playPage(info);
+if (launch.slug === "castle-squabble" && new URLSearchParams(location.search).has("bench")) {
+  // Castle Squabble's bench scene (no server: castleBenchPage.ts), for scripts/castle-bench.mjs
+  import("./games/castleBenchPage").then(({ benchPage }) => benchPage(app));
+} else if (info && launch.ticket) playPage(info);
 else landing();

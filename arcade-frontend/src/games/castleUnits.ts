@@ -10,6 +10,7 @@ import type { Breath } from "./breathFxLogic";
 import { CAMERA_DIST, CASTLE_ROSTER, PAD, VEHICLES, headingFrom } from "./castleUnitsLogic";
 import { WagonFleet, type WagonDraw } from "./catapultWagon";
 import { shooterOf } from "./catapultWagonLogic";
+import { perfAdd, perfRenderer, pnow } from "./castlePerf";
 
 export type UnitDraw = { id: number; kind: string; tm: number; x: number; y: number; fight: boolean;
   /** hp 0..1 and its side's colour (CSS): the Catapult Wagon shakes when hit and flies its side's banner */
@@ -34,6 +35,7 @@ export class CastleUnits {
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 2; // the skins are dark: lit up to read on the dirt
+    perfRenderer(this.renderer, "units");
     const sun = new THREE.DirectionalLight("#fff1dc", 3);
     sun.position.set(-300, 900, 500);
     const front = new THREE.DirectionalLight("#ffffff", 1.5);
@@ -74,6 +76,7 @@ export class CastleUnits {
    *  screen). */
   render(list: UnitDraw[], field: [number, number], w: number, h: number, dt: number, origin: [number, number] = [0, 0]): HTMLCanvasElement | null {
     if (!this.ready || w < 2 || h < 2) return null;
+    let t0 = pnow();
     const [W, H] = field;
     const byKind = new Map<string, Parameters<Horde["update"]>[0]>();
     for (const k of this.hordes.keys()) byKind.set(k, []);
@@ -101,8 +104,13 @@ export class CastleUnits {
       this.renderer.setSize(w, h, false);
     }
     this.clock += dt;
+    perfAdd("units", t0);
+    t0 = pnow();
     this.breath.update(this.breaths, this.clock, dt);
+    perfAdd("fx", t0);
+    t0 = pnow();
     this.renderer.render(this.scene, this.camera);
+    perfAdd("gl", t0);
     return c;
   }
 

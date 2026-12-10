@@ -28,8 +28,12 @@ import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo"
 import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { perfAdd, perfFrame, pnow } from "./castlePerf";
 
-export default function castle(c: GameCtx): GameClient {
+/** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame). */
+export type CastleOpts = { fitAll?: boolean };
+
+export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // the castles are Tower Defense's (owner), rendered in 3D offscreen (loaded on demand; plain squares until then)
   let sprites: CastleSprites | null = null;
   let destroyed = false;
@@ -211,6 +215,7 @@ export default function castle(c: GameCtx): GameClient {
 
   return {
     state(g, events, s, now) {
+      const t0 = pnow();
       if (s) { stat = s; buildPanel(); }
       snaps.push(g, now);
       refresh();
@@ -240,12 +245,19 @@ export default function castle(c: GameCtx): GameClient {
         }
         else if (e.k === "castle_fall") play("boom3", { vol: 1 });
       }
+      perfAdd("logic", t0);
     },
     frame(now) {
+      const tFrame = pnow();
+      let t0 = tFrame;
       hud.fit();
+      perfAdd("ui", t0);
+      t0 = pnow();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#11161b"; g2.fillRect(0, 0, w, h);
+      perfAdd("canvas2d", t0);
+      t0 = pnow();
       const pair = snaps.pair(now);
       if (!pair) return;
       const [a, b, t] = pair;
@@ -253,7 +265,8 @@ export default function castle(c: GameCtx): GameClient {
       const TEAM = teamOf(g);
       // the camera: the map's full height, at most vw world units across (wider: dark bars either side); it scrolls
       // sideways only (owner 2026-12-09: "the map should not be vertically scrollable")
-      const fit = fitView(viewRect(w, h, g.me ? g.me.tm : null), g.h, g.vw ?? Infinity);
+      const fit = opts.fitAll ? fitAll(viewRect(w, h, g.me ? g.me.tm : null), g.w, g.h)
+        : fitView(viewRect(w, h, g.me ? g.me.tm : null), g.h, g.vw ?? Infinity);
       const v = view = fit.v;
       const s = fit.s;
       const camDt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
@@ -265,6 +278,8 @@ export default function castle(c: GameCtx): GameClient {
       const at = cameraAt(cam.x, cam.y, v, s, g.w, g.h);
       cam.x = at.cx; cam.y = at.cy;
       f = at.f;
+      perfAdd("logic", t0);
+      t0 = pnow();
       g2.save();
       g2.beginPath(); g2.rect(v.left, v.top, v.w, v.h); g2.clip();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
@@ -284,6 +299,8 @@ export default function castle(c: GameCtx): GameClient {
           g2.strokeRect(g.zx[tm], g.zy, g.cols * g.cell, g.rows * g.cell);
         }
       }
+      perfAdd("canvas2d", t0);
+      t0 = pnow();
       // castles
       const art = sprites ? sprites.render([0, 1].map((tm) => g.castle[tm] / g.cmax), spriteSize(g.cr) * f.s, now, TEAM) : null;
       for (const tm of [0, 1]) {
@@ -301,6 +318,8 @@ export default function castle(c: GameCtx): GameClient {
         g2.fillStyle = TEAM[tm]; g2.fillRect(x - 6, y - r - 40, 4, 40); g2.fillRect(x - 2, y - r - 40, 26, 16);
         bar(g2, x, y + r + 14, 120, 8, g.castle[tm] / g.cmax, TEAM[tm]);
       }
+      perfAdd("castles", t0);
+      t0 = pnow();
       if (g.me && striking) {
         g2.strokeStyle = "rgba(255,146,43,.7)"; g2.setLineDash([10, 8]); g2.lineWidth = 3;
         g2.beginPath(); g2.arc(g.cx[g.me.tm], g.cyy, g.me.reach, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]);
@@ -325,16 +344,22 @@ export default function castle(c: GameCtx): GameClient {
         if (hp < 1) bar(g2, x, y + s / 2 - 6, s - 8, 4, hp, "#51cf66");
         if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }
       }
+      perfAdd("canvas2d", t0);
+      t0 = pnow();
       const units = blendRows(a.u, b.u, t, 3, 4);
       const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
       lastFrame = now;
       const shown = units.filter((u) => monsters?.has(u[1]));
+      perfAdd("logic", t0);
+      t0 = pnow();
       for (const [, kind, tm, x, y, hp] of units) {
         if (!monsters?.has(kind)) { drawUnit(g2, kind, TEAM[tm], x, y, hp); continue; }
         // a team-coloured ring on the ground under each monster (which side it's on)
         g2.strokeStyle = TEAM[tm]; g2.lineWidth = 2.5; g2.globalAlpha = 0.85;
         g2.beginPath(); g2.ellipse(x, y, 24, 15, 0, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
       }
+      perfAdd("canvas2d", t0);
+      t0 = pnow();
       if (monsters?.ready) { // (also with none alive: the fallen still lie there)
         const P = MONSTER_PAD;
         monsters.breaths = breaths3d(now);
@@ -344,7 +369,10 @@ export default function castle(c: GameCtx): GameClient {
         const side = teamOf(g);
         const img = monsters.render(shown.map(([id, kind, tm, x, y, hp, fight]) => ({ id, kind, tm, x, y, fight: !!fight, hp, col: side[tm] })),
           [rw, rh], (rw + 2 * P) * f.s, (rh + 2 * P) * f.s, dt, [rx, ry]);
+        const tc = pnow();
         if (img) g2.drawImage(img, rx - P, ry - P, rw + 2 * P, rh + 2 * P);
+        perfAdd("gl", tc); // the GPU -> 2D copy of the units' layer (P8)
+        t0 = pnow();
         for (const [, , , x, y, hp] of shown) if (hp < 1) bar(g2, x, y - 80, 30, 5, hp, "#51cf66");
       }
       for (const [x, y, left] of g.strikes) {
@@ -359,10 +387,14 @@ export default function castle(c: GameCtx): GameClient {
         g2.fillStyle = ok ? "rgba(81,207,102,.45)" : "rgba(255,107,107,.45)";
         g2.fillRect(spot.x - g.cell / 2 + 2, spot.y - g.cell / 2 + 2, g.cell - 4, g.cell - 4);
       }
+      perfAdd("canvas2d", t0);
+      t0 = pnow();
       drawBreaths(g2, now);
       drawSweeps(g2, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
+      perfAdd("fx", t0);
+      t0 = pnow();
       // your castle is under attack while you look elsewhere: a banner and an arrow at the edge (click it or C: home)
       alert.update(now / 1000, homeVisible(g));
       arrowAt = null;
@@ -384,6 +416,9 @@ export default function castle(c: GameCtx): GameClient {
       }
       hud.scoreboard([...g.board].sort((a: any, b: any) => a.tm - b.tm)
         .map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id })));
+      perfAdd("ui", t0);
+      perfAdd("total", tFrame);
+      perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: towers?.megabytes ?? 0 });
     },
     destroy() {
       destroyed = true;
@@ -400,6 +435,12 @@ export default function castle(c: GameCtx): GameClient {
       hud.destroy();
     },
   };
+}
+
+/** The whole W x H map in the view, centred (the bench's camera: every unit and building on screen). */
+function fitAll(base: View, W: number, H: number): { v: View; s: number } {
+  const s = Math.min(base.w / W, base.h / H);
+  return { v: { left: base.left + (base.w - W * s) / 2, top: base.top + (base.h - H * s) / 2, w: W * s, h: H * s }, s };
 }
 
 function drawUnit(g2: CanvasRenderingContext2D, kind: string, col: string, x: number, y: number, hp: number) {
