@@ -31,6 +31,8 @@ export const CREDITS: Section[] = [
         url: 'https://sketchfab.com/3d-models/f5914415149a48d184480540aa5873ac', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Weekly 37 Harpy cleanup (our harpy: rigged and animated on Mixamo, recoloured, game LOD)', by: 'caffeinepainter (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/756739260dc04c4b89bc38f31683eb27', ...CCBY4, usedIn: 'Menagerie, Castle Squabble' },
+      { what: 'Leshy Foggy Faun (our fae: decimated, rigged on Mixamo with Mixamo clips (crouched walk, zombie swipe, flinch, falling back death), spine and floor contact adjusted, game LOD)', by: 'viky.zhohova (Sketchfab)',
+        url: 'https://sketchfab.com/3d-models/leshy-foggy-faun-710f985f55f845b98c350bfd10a858cf', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Mountain Ogre (our frost giant: tinted ice blue with a cold glow, clips renamed, a Mixamo hit added, game LOD)', by: 'Sam.Hendy (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/f18e6fb4a07b445095b5fcb5bec7fa7a', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Medieval Castle (our Fortress: its ground and water left out, smaller textures)', by: 'UgurYksk (Sketchfab)',

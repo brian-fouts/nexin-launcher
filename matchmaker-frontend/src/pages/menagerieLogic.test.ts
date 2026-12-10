@@ -123,8 +123,18 @@ describe('the new creatures are in the Menagerie for review', () => {
     for (const id of ['wendigo', 'frost-giant']) expect(ids).toContain(id)
   })
   it('the flying fae sorceress is gone (owner: flies, mech arm, not a fae)', () => {
-    expect(ALL.map((c) => c.id)).not.toContain('fae')
     expect(ALL.some((c) => /sorceress/i.test(c.name))).toBe(false)
+  })
+  it('the fae is a grounded forest beast with walk, attack, hit and die buttons (plan 15c)', () => {
+    const f = CHARACTERS.find((c) => c.id === 'fae')!
+    expect(f).toMatchObject({ model: 'fae', height: 2.4 })
+    expect(f.flies).toBeFalsy()
+    expect(f.name).not.toMatch(/sorceress/i)
+    expect(f.name).toMatch(/forest beast/i)
+    // its GLB's clips: idle, walk, attack, hit, die (no fly)
+    const b = buttons(['walk'], ['attack', 'hit', 'die'], f.labels)
+    expect(b.map((x) => x.verb)).toEqual(['walk', 'still', 'attack', 'hit', 'die'])
+    expect(b.map((x) => x.label)).toContain('Claw swipe')
   })
 })
 

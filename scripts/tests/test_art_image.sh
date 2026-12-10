@@ -112,6 +112,10 @@ check "cut-down: non-Hips translation, scale and rest-pose constant tracks dropp
 has "cut-down: Spine translation, Spine scale, LeftArm (at rest) gone; Head (constant, not rest) keeps 2 keys" "Spine.t=x Spine.s=x LeftArm.r=x Head.r=2" "$(sed -n 1p <<< "$out")"
 check "cut-down: <= 30 keys/s, fixture clip less than half, a steady turn under 10 keys, a swing under 61" "true true true true" "$(sed -n 2p <<< "$out")"
 check "cut-down: kept keys follow the curve, tolerance 1e-4" "true 0.0001" "$(sed -n 3p <<< "$out")"
+out=$(node --input-type=module -e "
+  import { isHips } from '$DIR/art-anim.mjs'
+  console.log(['mixamorig:Hips', 'mixamorig_Hips', 'mixamorigHips', 'mixamorig1Hips', 'Hips', 'Armature|Hips', 'mixamorigLeftHips', 'NotHips'].map(isHips).join(' '))")
+check "cut-down: the root is Hips in every Mixamo spelling (mixamorigHips: three.js export), not a bone ending in Hips" "true true true true true true false false" "$out"
 has "art-lod.mjs runs the shared cut-down" "cutAnim(doc)" "$(cat "$DIR/art-lod.mjs")"
 
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone

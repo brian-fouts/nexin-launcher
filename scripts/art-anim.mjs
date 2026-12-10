@@ -11,8 +11,9 @@
 
 export const TOLERANCE = 1e-4
 export const MAX_FPS = 30
-/** Mixamo names the root bone mixamorig:Hips (mixamorig_Hips after some exporters), others just Hips. */
-export const isHips = (name) => /(^|[:_|])Hips$/.test(name ?? '')
+/** Mixamo names the root bone mixamorig:Hips (mixamorig_Hips after some exporters, mixamorigHips after three.js's
+ * FBXLoader + GLTFExporter: the fae, 2026-12-10), others just Hips. */
+export const isHips = (name) => /(^|[:_|]|^mixamorig\d*)Hips$/.test(name ?? '')
 
 const dot4 = (v, i, j) => v[i * 4] * v[j * 4] + v[i * 4 + 1] * v[j * 4 + 1] + v[i * 4 + 2] * v[j * 4 + 2] + v[i * 4 + 3] * v[j * 4 + 3]
 
