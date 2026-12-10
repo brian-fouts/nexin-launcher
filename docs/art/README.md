@@ -162,6 +162,22 @@ in order to attack. the only time it should try to touch the ground is when it d
 - **Blood (new, general):** deep red (dried ~#3e0a0c, fresh ~#6e0f12), may look wet via roughness only; never cartoon red,
   never emissive. Horror creatures stay dark but must read under the scene's standard light (no black blob).
 
+## Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations")
+
+- **Built (2026-12-10):** Menagerie id `bones`, "Skeleton" (bare bones, unarmed; the Mixamo "Skeleton zombie" stays).
+  Source "Skeleton animated" by danielmclogan, Sketchfab, **CC-BY 4.0**, 6,821 faces, 2020 (anatomy thesis work, not
+  AI, not a rip), https://sketchfab.com/3d-models/skeleton-animated-9210377c7a514cf6b48a31b9d3991ff3. Credited in
+  creditsData.ts; changed: its Bip01 rig replaced by a Mixamo auto-rig, bone colour lightened, Mixamo clips, floor
+  contact adjusted, game LOD.
+- **Rig note (general):** Mixamo's auto-rigger fails on a bare skeleton ("Unknown error while generating motion": thin,
+  disconnected bones). Fix: rig an inflated proxy (voxel remesh, +2.5 cm along normals, remesh again) and copy its
+  weights to the real mesh in Blender (Data Transfer, nearest face interpolated, 4 weights per vertex); the proxy's
+  thicker soles float the real feet ~1.7 cm, so the hips are lowered per clip to the measured floor contact.
+- Clips: idle (Zombie Standing Idle), walk (Zombie Walking), run (Zombie Running), attack "Claw strike" (Zombie Attack
+  With Right Hand, lowest vertex glued to the floor per key), hit (Hit Reaction), die (Zombie Getting Hit And Falling
+  Onto Back, ends lying on the floor). Gate: full 6,821 tris, 25 joints (Mixamo NoFingers), 1 prim/material, 0.65 MB;
+  game 2,999 tris, 25 joints, 0.34 MB, every clip.
+
 ## Asset gate (scripts/art-check.mjs, plan step 15b)
 
 `scripts/art-image.sh` runs `node scripts/art-check.mjs <folder>` first (DRY_RUN too); a failure stops it before

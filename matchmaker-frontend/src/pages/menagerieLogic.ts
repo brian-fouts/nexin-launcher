@@ -93,6 +93,10 @@ export const CHARACTERS: Creature[] = [
   // Mixamo with the wings split off and reattached on 12 wing joints; wings ride folded until 17d. Bloodreaver stays.
   // height 2.05 = the folded wing peaks; the head top stands at ~2.0 m (17c2)
   { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 2.05, review: 'New: the Vampire, demonic and part bat (wings folded for now)', labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
+  // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
+  // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
+  // back), Mixamo clips idle, walk, run, attack (right-hand claw), hit, die (falls onto its back). Skeleton zombie stays.
+  { id: 'bones', species: 'human', name: 'Skeleton', model: 'bones', seed: 1, review: 'New: Skeleton (walk, attack, hit, die)', labels: { attack: 'Claw strike' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]

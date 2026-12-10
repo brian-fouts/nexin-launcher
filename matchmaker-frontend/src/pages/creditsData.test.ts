@@ -28,6 +28,12 @@ describe('credits', () => {
     expect(v.what).toMatch(/Vampire/); expect(v.what).toMatch(/Mixamo/); expect(v.what).toMatch(/LOD/)
     expect(v.usedIn).toContain('Menagerie')
   })
+  it('credits the Skeleton\'s source model, its author, CC-BY and what we changed (owner 2026-12-10)', () => {
+    const s = all.find((c) => c.url.includes('9210377c7a514cf6b48a31b9d3991ff3'))!
+    expect(s.by).toContain('danielmclogan'); expect(s.license).toContain('BY')
+    expect(s.what).toMatch(/Skeleton/); expect(s.what).toMatch(/Mixamo/); expect(s.what).toMatch(/LOD/)
+    expect(s.usedIn).toContain('Menagerie')
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })

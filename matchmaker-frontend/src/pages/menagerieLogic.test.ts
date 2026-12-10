@@ -154,6 +154,19 @@ describe('the Vampire (plan 17c)', () => {
   })
 })
 
+describe('the Skeleton (owner 2026-12-10)', () => {
+  it('is bare bones beside the Skeleton zombie, unarmed, with walk, run, attack, hit and die buttons', () => {
+    const s = CHARACTERS.find((c) => c.id === 'bones')!
+    expect(s).toMatchObject({ name: 'Skeleton', model: 'bones', review: 'New: Skeleton (walk, attack, hit, die)' })
+    expect(s.flies).toBeFalsy(); expect(s.prop).toBeUndefined()
+    expect(CHARACTERS.find((c) => c.id === 'skeleton')!.name).toBe('Skeleton zombie')
+    // its GLB's clips: idle, walk, run, attack, hit, die
+    const b = buttons(['walk', 'run'], ['attack', 'hit', 'die'], s.labels)
+    for (const verb of ['walk', 'run', 'attack', 'hit', 'die']) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Claw strike')
+  })
+})
+
 describe('the clip names (one list shared with the asset gate, scripts/art-check.mjs)', () => {
   it('move, attack, hit and die, as the plan names them (CTO F2), each clip > 0.2 s', async () => {
     const { CLIP_KINDS, MIN_CLIP_SECONDS } = await import('./menagerieLogic')
