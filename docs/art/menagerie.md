@@ -840,6 +840,14 @@ PASS: 4 (no glow, no object), 5 (1.85 m), 6 (all six clips; Rise lies on its bac
    shadow-casting plane clipping the floor. DM7.
 Reshoot 30, 31, 34, 35 after the fix.
 
+**Review round 2 (step 6, art-director, 2026-12-10, shots 40-46 on 11797fc): PASS.** Round-1 fixes land: wrapped
+feet, no boots/laces/belt (DM1); ears tucked, eye gap and torn mouth with teeth read (DM1); linen lifted to a pale
+grey-brown, clearly lighter than the zombie at 75 px (DM8); hip/waist strips visible at full body (DM1/DM7); die
+lies flat with hands on the floor, no sliver (DM7). DM2-6 unchanged from round 1 (PASS). Polish notes for a later
+step, not blocking: wrap edges still read partly as painted dark lines on the torso and legs (more height relief
+would help DM3); two strips stand up off the chest/shoulder in the die pose instead of lying flat; a faint
+waistband line remains at the back of the hips; shoulder texture stretch close up.
+
 ### Flesh golem (`flesh-golem`, "Flesh golem")
 
 **Source (route a, reworked: ready Mixamo character + CC0 textures).**
