@@ -6,7 +6,7 @@ import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLog
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripSway } from "./shroomTheme";
-import { raceLine, raceTip } from "./escapeRace";
+import { checkpointText, raceLine, raceTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
@@ -269,7 +269,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "too_slow") c.toast(`${e.name} ran out of time on this level`, "#ff8787");
         else if (e.k === "all_out") c.toast("Every team is down: on to the next level", "#ff8787");
         else if (e.k === "restart") fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 500, color: "#fff" });
-        else if (e.k === "checkpoint") { play("turn", { vol: 0.5 }); c.toast(`Checkpoint! (${e.who})`, "#69db7c"); }
+        else if (e.k === "checkpoint") { play("turn", { vol: 0.5 }); c.toast(checkpointText(e), "#69db7c"); }
         else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(e.winner ? `${e.winner} won level ${e.n} (${e.t}s)` : `Level ${e.n} cleared in ${e.t}s${e.saved ? ` · ${e.saved} penguins saved` : ""}`, "#ffd43b"); }
         else if (e.k === "continue") { play("e_gasp", { vol: 0.6 }); c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });

@@ -130,6 +130,10 @@ class EscapeGame(BaseGame):
         self.rows, self.cols = len(self.grid), len(self.grid[0])
         self.starts = [(c, r) for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch == "S"]
         self.checkpoint = None  # (col, row) of the last reached checkpoint
+        # Shroom World's checkpoints are bands across the road (owner: "like the checkpoint on a racing game"): each C
+        # tile -> its band number; a band counts once, in order, and the toast says "Checkpoint k/n"
+        self.band_of = {tuple(t): k + 1 for k, b in enumerate(L.get("bands", [])) for t in b}
+        self.bands_n, self.band_at = len(L.get("bands", [])), 0
         self.milestone: dict = {}  # team -> (col, row) of its milestone (its respawn point)
         # teleporters: from (col, row) -> to (col, row); a T tile without a pair does nothing
         self.teleports = {tuple(a): tuple(b) for a, b in L.get("teleports", [])}
@@ -651,9 +655,15 @@ class EscapeGame(BaseGame):
             if not hit:
                 continue
             c, r = hit[0]
+            band = self.band_of.get((c, r))
+            if band is not None:  # a band: only the next one along counts (a band behind you doesn't move you back)
+                if band <= self.band_at:
+                    continue
+                self.band_at = band
             if self.checkpoint != (c, r):
                 self.checkpoint = (c, r)
-                self.emit("checkpoint", x=(c + .5) * T, y=(r + .5) * T, who=q.name)
+                self.emit("checkpoint", x=(c + .5) * T, y=(r + .5) * T, who=q.name,
+                          **({"band": band, "of": self.bands_n} if band else {}))
                 if self.PRESET.revive_checkpoint:
                     for p in self.players.values():
                         if not p.alive:

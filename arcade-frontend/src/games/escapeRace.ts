@@ -40,3 +40,9 @@ export function raceTip(g: RaceView, me: { tm: number; bn?: boolean } | undefine
   if (fin.length && g.close != null) return `${Math.ceil(g.close)}s left to reach the exit!`;
   return "";
 }
+
+/** The toast when a team reaches a checkpoint: Shroom World's bands across the road read as race progress
+ * ("Checkpoint 2/5"); other games' checkpoint pads keep "Checkpoint!". */
+export function checkpointText(e: { who: string; band?: number; of?: number }): string {
+  return e.band && e.of ? `Checkpoint ${e.band}/${e.of}! (${e.who})` : `Checkpoint! (${e.who})`;
+}

@@ -129,13 +129,14 @@ POLAR = [
 ]
 
 # ------------------------------------------------------------------------------------------ Shroom World (was Sugar Rush Funhouse)
-SUGAR = [  # owner: big scrolling maps (about 20 screens, 3-7 minutes a level), safe brick checkpoints, and monsters
-    # whose rounds take them far off the path on level 1 (a long window), shorter later; generated (shroomgen.py)
-    shroomgen.generate(seed, name, hint, hard)[0] for seed, name, hint, hard in [
-        (5, "The Come-Up", "Stay on the path. Mutants wander far off it: wait for your window. Brick checkpoints are safe.", 0.0),
-        (8, "Jester Alley", "Trolls swing flails across the path now. Archers volley the marked spots: time them.", 0.2),
-        (13, "Spiral Garden", "A necromancer haunts some stretches. One magic shroom grows here, never somewhere safe.", 0.45),
-        (21, "The Melting Room", "A dragon burns the path ahead. Revive friends by walking over them.", 0.65),
-        (34, "Peak Experience", "Everything at once, and the windows are short. Breathe on the bricks.", 0.85),
-    ]
+# Brief (docs/arcade/escape-games.md "Shroom World brief: linear maps + race checkpoints"): one linear road per level,
+# brick bands right across it as race checkpoints, and one new hazard per level; each hint names only what's new.
+SHROOM_LEVELS = [  # (seed, name, hint, level)
+    (5, "The Come-Up", "Stay on the road. Mutants cross it: wait for your window. Brick bands across the road are "
+                       "checkpoints: safe, and they save your place.", 1),
+    (8, "Jester Alley", "New: archers. Their ring fills while they aim, then the arrows land. Go right after a volley.", 2),
+    (13, "Spiral Garden", "New: trolls swing flails over the narrow road. Let the ball pass, then go.", 3),
+    (21, "The Melting Room", "New: a necromancer haunts some stretches and comes after you. Keep moving.", 4),
+    (34, "Peak Experience", "New: the fire dragon. Big blasts, short windows. Breathe on the bricks.", 5),
 ]
+SUGAR = [shroomgen.generate(seed, name, hint, level)[0] for seed, name, hint, level in SHROOM_LEVELS]

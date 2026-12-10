@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { raceLine, raceTip } from "./escapeRace";
+import { checkpointText, raceLine, raceTip } from "./escapeRace";
 
 const TEAMS = ["Red team", "Blue team", "Green team", "Gold team"];
 const pl = [{ tm: 0, n: "A" }, { tm: 1, n: "B" }, { tm: 2, n: "C" }];
@@ -19,5 +19,14 @@ describe("race standings", () => {
     expect(raceTip(g, { tm: 0 })).toBe("42s left to reach the exit!");
     expect(raceTip({ ...g, rw: "last standing", fin: [], close: null, elim: [0] }, { tm: 0 })).toBe("Out of the race: watching the survivors");
     expect(raceTip({ mode: "2 teams", pl }, { tm: 0 })).toBe("");
+  });
+});
+
+describe("checkpoint toast", () => {
+  it("a Shroom World band reads as race progress, k of n", () => {
+    expect(checkpointText({ who: "A", band: 2, of: 5 })).toBe("Checkpoint 2/5! (A)");
+  });
+  it("a checkpoint pad without a band number keeps the plain toast", () => {
+    expect(checkpointText({ who: "B" })).toBe("Checkpoint! (B)");
   });
 });

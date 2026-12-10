@@ -131,3 +131,20 @@ appears at least 3 times that level. Hints in levels.py say what's new on that l
 8. 180-420 s (target 210-360 s) and >= 20 screens per level; `generate` <= 200 ms per level (timing assert, 2x slack
    allowed on CI), called only at import of levels.py (once per session), never from a tick.
 9. The review gets a table per level: time, screens, bands, hazards by type, width-1 share, min/median margin.
+
+### Shroom World review table (level-designer, 2026-12-10)
+
+Numbers from `shroomgen.survey()` on the shipped levels (`levels.SHROOM_LEVELS`); pinned by
+`arcade-backend/arcade/tests/test_shroom_levels.py`. Margins in seconds (min / median / hard-mode min).
+
+| Level | Time s | Screens | Bands | Hazards by type | w1 share / w1 hazards | Margin | Hazards per leg | Leg times s |
+|---|---|---|---|---|---|---|---|---|
+| 1 The Come-Up | 260 | 22.7 | 4 | 21 (mutant 21) | 0.41 / 0.00 | 5.62 / 7.15 / 4.44 | 0-6-5-1-9 | 47 51 55 42 59 |
+| 2 Jester Alley | 241 | 26.7 | 4 | 29 (mutant 14, archer 15) | 0.47 / 0.00 | 3.31 / 4.11 / 3.31 | 4-7-7-2-9 | 48 45 49 42 52 |
+| 3 Spiral Garden | 254 | 38.5 | 4 | 31 (mutant 10, archer 4, flail 17) | 0.60 / 0.26 | 2.36 / 2.70 / 1.68 | 5-7-7-3-9 | 43 50 51 47 58 |
+| 4 The Melting Room | 301 | 27.5 | 5 | 29 (mutant 8, archer 5, flail 9, necro 7) | 0.63 / 0.45 | 1.68 / 2.15 / 0.75 | 4-4-6-6-2-7 | 47 49 53 51 44 50 |
+| 5 Peak Experience | 322 | 24.9 | 5 | 38 (mutant 10, archer 5, flail 5, necro 5, dragon 13) | 0.67 / 0.71 | 1.20 / 1.52 / 0.53 | 5-7-7-7-3-9 | 45 57 53 51 43 66 |
+
+Interpretations: "no two reaches overlap" counts road tiles only (a crossing path overlapping another in the void is
+harmless); necromancer margin = zone length / chase speed - zone length / walk speed (the brief gives none).
+Known gap (game-dev): the necromancer's wander isn't clamped to its zone, so its real reach can exceed zone + 1 tile.

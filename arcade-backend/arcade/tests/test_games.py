@@ -1064,15 +1064,15 @@ def test_shroom_world_levels_big_scrolling_safe_checkpoints_one_hard_shroom():
         shrooms = [(c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch in "o*"]
         assert len(shrooms) == 1, (L["name"], shrooms)
         kinds = [e["type"] for e in L["enemies"]]
-        assert "boom" in kinds and {"patrol", "spin", "chase"} & set(kinds), L["name"]
-        pads = sum(row.count("C") for row in m) // 9
-        assert pads >= 2, L["name"]
+        assert len(kinds) >= 18  # obstacles everywhere: mutants from level 1, archers' volleys from level 2
+        assert len(L["bands"]) >= 3  # safe brick checkpoints, right across the road
         marks = [(c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch in "SCE"]
         for e in L["enemies"]:
-            if e["type"] == "boom":  # never on a safe pad, the start or the exit
+            if e["type"] == "boom":  # never on a safe band, the start or the exit
                 assert all(math.hypot(c - e["c"][0], r - e["c"][1]) > e["radius"] + 0.5 for c, r in marks), (L["name"], e)
-    for seed, hard in ((5, 0.0), (34, 0.85)):
-        _, st = shroomgen.generate(seed, "x", "y", hard)
+    assert {"boom"} <= {e["type"] for L in levels.SUGAR[1:] for e in L["enemies"]}
+    for seed, name, hint, lv in (levels.SHROOM_LEVELS[0], levels.SHROOM_LEVELS[-1]):
+        _, st = shroomgen.generate(seed, name, hint, lv)
         assert shroomgen.MIN_TIME <= st["time"] <= shroomgen.MAX_TIME
 
 
@@ -1121,7 +1121,7 @@ def _shroom(level=1):
 
 
 def test_puffballs_swell_then_blast_only_inside_their_ring():
-    g = _shroom()
+    g = _shroom(2)  # archers arrive on level 2
     e = next(e for e in g.enemies if e["type"] == "boom")
     g.enemies = [e]  # just this volley (the big maps put other monsters nearby)
     a = g.players["a"]
