@@ -165,3 +165,15 @@ Fix (game-dev, 2026-12-10): `escape.py` now keeps a chaser's centre inside its z
 inward) and every chase/wander step is clamped too. Reach is therefore at most zone + 0.63 tiles.
 `test_a_chaser_stays_inside_its_zone_for_120_s` (L4, L5: 120 s with the player at the start, then 10 s with a player
 at each zone's far corner) measures 0 tiles outside; without the clamp it measures 36.7 (L4) and 33.7 (L5).
+
+### Game-designer review of step 7, round 2 (2026-12-10): PASS
+
+- Item 11 (necromancer stays in its zone): PASS. `test_shroom_levels.py` 48/48; an independent probe (L4 7 chasers,
+  L5 5; seeds 1, 2, 3, 11, 42; 60 s wander, then a player swept through every zone's corners, centre and just
+  outside each edge) measures 0.000 tiles of body outside the zone (round 1: 37.9 / 29.8).
+- Item 3 (bands safe, 6-tile run-out, 2 before): PASS at runtime. The body stays in the zone box, so its kill reach
+  stays inside shroomgen's static chase reach (zone + a 1-tile ring), which the band tests already clear.
+- Item 10 (no overlapping reaches, clear tiles between hazards): PASS at runtime for the same reason; the static
+  checks now describe what the player meets.
+- Margins unchanged (clamp never speeds a chaser); the chase-margin formula (leave the zone and it can't follow) is
+  now exact. Done means 1-9 still hold.
