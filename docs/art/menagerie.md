@@ -746,6 +746,15 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    teal back emblem toned to leather); unweighted leaf bones pruned (60 joints). Same nine Mixamo rifle clips, same
    shot/drop times (gunnerHands.json re-sampled, tests pass). Full 7,322 tris / 2.0 MB; game LOD 3,399 tris, 1 draw,
    256 px, 0.35 MB. Nomad Marksman and Caban credits replaced by Arissa (Mixamo).
+   **Review 2026-12-11 (162a352): FAIL -> artist.** Pass: real face framed by a hood that belongs to the cloak (owner's
+   two points fixed); warm brown + oxblood reads apart from Erika's black; two-hand hold in aim/fire/kneel; gun with
+   flare reads at 75 px. Fix: (1) bare midriff, crop top and deep neckline read as a rogue, not the "leather armor"
+   the owner asked for: close the torso with a leather jerkin/bodice (navel to collarbone covered, stitched leather
+   panels, a belt), keep the cloak; (2) arm tattoo off (or under a leather sleeve/bracer to the elbow); (3) the back
+   emblem still reads as a pink/red logo patch on every back view: paint it out to plain cloak leather; (4) `die`: the
+   cloak sticks out stiff and horizontal above her back (bad skin weights on the cloak): it must hang/fall with the
+   body, never a board in the air; (5) new shots: lineup Erika | Gunner | Gunslinger with the gun, `die` end pose,
+   and a front 3/4 of `attack` showing the butt at the right shoulder.
 18f. **Review + perf** [L3, B1-B3] (art-director; -). Shots per 18a, the `die` end pose from the side at floor
    level, and the 18b test rod at 0.6 m and 1.6 m in the aim pose (both hands on, barrel on the aim line, butt at the
    shoulder); game LOD at ~75 px top-down with hood and gun readable (L3). 4x CPU throttle, ~10 s each: B1 Menagerie full Gunner cycling attack/aim/run (no reload clip, 18a) >= 30 fps, p95
