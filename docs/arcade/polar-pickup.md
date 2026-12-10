@@ -200,3 +200,12 @@ Fast ice stays on the straights (74-80 and 61-66 on row 50, 63-72 and 80-85 on r
 A). Every seal in every level now has ground 1-2 path tiles before it and sits alone on its ice run; `test_seals`
 asserts both for all levels (replaces L5's "half need ground"). L5 still has 6 seals, margins unchanged (min 1.09 s
 normal / 0.79 s hard); ground 49.4%, est. time 109.6 s (par 164 s).
+
+### Review round 2 (game-designer, 2026-12-11): PASS
+
+Item 10 re-checked on 4ca432f (path recount plus the same launch-window estimate). The Big Thaw finale seals sit at
+(87,50), (68,50) and (78,58), each alone on its ice run. On every level, every run has at most 1 seal, with snow 3-4
+path tiles before it. Launch from that snow: each finale seal passes about 32% of launch moments (29% on hard), and
+every session has clean launches (worst phase 27%), down from 1.9% for the chained version. Margins are unchanged
+(L4 1.62/1.22 s, L5 min 1.09/0.79 s). Ground is 49.4% and the time 109.6 s, both in band and still rising. All 15
+items pass; item 15 (the screenshot) is the verifier's.
