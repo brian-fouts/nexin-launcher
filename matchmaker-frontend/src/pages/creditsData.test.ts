@@ -22,6 +22,12 @@ describe('credits', () => {
     expect(f.what).toMatch(/fae/); expect(f.what).toMatch(/Mixamo/); expect(f.what).toMatch(/LOD/)
     expect(f.usedIn).toContain('Menagerie')
   })
+  it('credits the Vampire\'s source model, its author, CC-BY and what we changed (plan 17c)', () => {
+    const v = all.find((c) => c.url.includes('albine-vampire-96dc3c5227f746ab988e8fcbdb3f611b'))!
+    expect(v.by).toContain('Pebegou'); expect(v.license).toContain('BY')
+    expect(v.what).toMatch(/Vampire/); expect(v.what).toMatch(/Mixamo/); expect(v.what).toMatch(/LOD/)
+    expect(v.usedIn).toContain('Menagerie')
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })

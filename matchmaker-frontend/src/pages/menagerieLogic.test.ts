@@ -138,6 +138,20 @@ describe('the new creatures are in the Menagerie for review', () => {
   })
 })
 
+describe('the Vampire (plan 17c)', () => {
+  it('is a grounded winged demon beside Bloodreaver, with a button and label for every clip', () => {
+    const v = CHARACTERS.find((c) => c.id === 'vampire-demon')!
+    expect(v).toMatchObject({ name: 'Vampire', model: 'vampire-demon', height: 2.1 })
+    expect(v.flies).toBeFalsy(); expect(v.prop).toBeUndefined()
+    expect(CHARACTERS.find((c) => c.id === 'vampire')!.name).toBe('Bloodreaver')
+    // its GLB's clips (17c): idle, walk, run, attack, hit, die, bite, hiss, pounce, rise, dash
+    const extra = ['bite', 'hiss', 'pounce', 'rise', 'dash']
+    const b = buttons(['walk', 'run'], ['attack', 'hit', 'die', ...extra], v.labels)
+    for (const verb of ['walk', 'run', 'attack', 'hit', 'die', ...extra]) expect(b.map((x) => x.verb)).toContain(verb)
+    for (const c of extra) expect(v.labels?.[c]).toBeTruthy()
+  })
+})
+
 describe('the clip names (one list shared with the asset gate, scripts/art-check.mjs)', () => {
   it('move, attack, hit and die, as the plan names them (CTO F2), each clip > 0.2 s', async () => {
     const { CLIP_KINDS, MIN_CLIP_SECONDS } = await import('./menagerieLogic')
