@@ -702,6 +702,13 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
 18e. **Early review** (art-director; -). Hood, leather armour, two-hand hold (no gun through the body, left hand on
    the stock, butt at the shoulder in aim/fire), muzzle at the target line on Fire, gun in the `die` end pose per 18a
    (in hand or settled on the floor), reload per 18a. Fail goes back to 18d (or 18b for the hold).
+   **Reviewed 2026-12-10 (8620f77): FAIL -> artist.** Pass: two-hand hold, butt at shoulder, barrel on the target line
+   in fire/aim/kneel; gun settles flat beside the body in `die`; no reload; warm flash + soft smoke; /effects gun lit.
+   Fix: (1) hood is a smooth, untextured dome with no peak (reads as a sock/plastic): give it a pointed peak and wool
+   weave/roughness, slight drape folds; (2) game LOD at 75 px shows no gun at all (Done means 10): the gun must be
+   on the game actor and read with its flare; (3) the pale cream leg/arm wraps read as mummy bandages: tone them
+   down to leather browns so it reads as a leather jerkin + bracers; (4) re-shoot sheet-clips from the front/side
+   3/4 with clip labels (back views hide the hold), and the lineup with the gun in hand.
 18f. **Review + perf** [L3, B1-B3] (art-director; -). Shots per 18a, the `die` end pose from the side at floor
    level, and the 18b test rod at 0.6 m and 1.6 m in the aim pose (both hands on, barrel on the aim line, butt at the
    shoulder); game LOD at ~75 px top-down with hood and gun readable (L3). 4x CPU throttle, ~10 s each: B1 Menagerie full Gunner cycling attack/aim/run (no reload clip, 18a) >= 30 fps, p95
