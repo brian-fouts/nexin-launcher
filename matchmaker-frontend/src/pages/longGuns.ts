@@ -272,6 +272,8 @@ class Layer {
   born: Float32Array; life: Float32Array; size: Float32Array; grow: Float32Array; drag: Float32Array; lift: Float32Array
   p0: Float32Array; v0: Float32Array
   private pos: THREE.BufferAttribute; private sz: THREE.BufferAttribute; private al: THREE.BufferAttribute
+  /** Drawn once (its shader compiled with the scene, P4); after that hidden whenever nothing is live. */
+  rendered = false
   constructor(readonly look: Look, n: number) {
     this.n = n
     this.born = new Float32Array(n).fill(-1e9); this.life = new Float32Array(n).fill(1)
@@ -296,6 +298,7 @@ class Layer {
     this.points.renderOrder = 2
     // points sized in metres: scale by the viewport height and the camera's focal length
     this.points.onBeforeRender = (renderer, _scene, camera) => {
+      this.rendered = true
       renderer.getDrawingBufferSize(s.v2)
       mat.uniforms.uScale.value = (s.v2.y * camera.projectionMatrix.elements[5]) / 2
     }
@@ -330,7 +333,8 @@ class Layer {
       A[i] = this.look === 'flash' ? 1 - k : this.look === 'pellet' ? 1 - k * k : 0.5 * Math.min(1, k * 8) * (1 - k)
     }
     this.points.geometry.setDrawRange(0, any ? this.n : 0)
-    this.pos.needsUpdate = any; this.sz.needsUpdate = any; this.al.needsUpdate = true
+    this.points.visible = any || !this.rendered // idle: not drawn at all (CTO 18b review)
+    if (any) { this.pos.needsUpdate = true; this.sz.needsUpdate = true; this.al.needsUpdate = true }
   }
 }
 
@@ -342,8 +346,8 @@ export class MuzzleFx {
   private last = NaN
   constructor(readonly scene: THREE.Object3D, private rand: () => number = Math.random) {
     this.layers = { flash: new Layer('flash', POOL.flash), pellet: new Layer('pellet', POOL.pellet), smoke: new Layer('smoke', POOL.smoke) }
-    // always in the scene (empty draw range when idle: no draw call), so its shaders compile with the scene, not on
-    // the first shot (P4); renderer.compile(scene, camera) covers it too
+    // in the scene from the start and visible until first drawn, so its shaders compile with the scene, not on the
+    // first shot (P4); hidden whenever idle after that
     for (const l of Object.values(this.layers)) scene.add(l.points)
   }
   get capacity() { return POOL_SIZE }

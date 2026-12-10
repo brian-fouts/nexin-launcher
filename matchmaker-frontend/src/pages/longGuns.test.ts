@@ -292,6 +292,16 @@ describe('shots and the muzzle-fx pool (P3, P5)', () => {
     now = 3; fx.tick()
     expect(fx.live()).toBe(0)
     expect(fx.layers.smoke.points.geometry.drawRange.count).toBe(0) // idle: no draw call
+    expect(Object.values(fx.layers).every((l) => l.points.visible)).toBe(true) // not drawn yet: kept visible to compile (P4)
+    for (const l of Object.values(fx.layers)) l.points.onBeforeRender({ getDrawingBufferSize: (v: THREE.Vector2) => v.set(800, 600) } as never, scene, new THREE.PerspectiveCamera(), l.points.geometry, l.points.material as THREE.Material, null as never)
+    now = 3.1; fx.tick()
+    expect(Object.values(fx.layers).some((l) => l.points.visible)).toBe(false) // idle after the first draw: hidden
+    const al = fx.layers.smoke.points.geometry.attributes.alpha as THREE.BufferAttribute, v = al.version
+    now = 3.2; fx.tick()
+    expect(al.version).toBe(v) // idle: nothing uploaded
+    fx.emit('spread', at, dir); now = 3.25; fx.tick()
+    expect(fx.layers.smoke.points.visible).toBe(true)
+    expect(al.version).toBeGreaterThan(v)
   })
 })
 
