@@ -804,6 +804,26 @@ Gate: full 16,071 tris / 65 joints / 1 material / 1.41 MB with all extras (nothi
 0.47 MB (walk, attack, hit, die). Known: the walk leans forward more than "upright"; the shoulder tops show some
 texture stretch close up.
 
+**Review (step 6, art-director, 2026-12-10, local shots 30-35): FAIL, fix=artist.** Accepted deviations: the source
+swap to Mixamo Romero (both brief picks rightly rejected); one-hand Superhuman Choke Lift as "Grasp" (still a throat
+grab, unlike the zombie's swipe); Injured Walk's forward lean (the brief named that clip); Shove Reaction and Stand Up.
+PASS: 4 (no glow, no object), 5 (1.85 m), 6 (all six clips; Rise lies on its back, ends standing). FAIL:
+1. **Laced boots** (Romero's shoes) on both feet: wrap the feet like the shins (reshape to a wrapped foot or paint
+   the shoe as wrapped linen, no laces, no sole edge). DM1.
+2. **Head reads as a bald man with striped paint**: the ears stick out bare; tuck/flatten them under the wrap and
+   paint them as linen. Give the skull wrap a visible layered edge (normal map from the strip-edge height; same
+   single material). DM1/DM3.
+3. **Linen reads as a skin-tight printed suit, too dark**: whole body sits around #5c5244, close to the floor. Lift the
+   base toward the brief's #8a7d66 highlights (stains stay #3a3128), add the strip-edge normal map so wraps have
+   relief, hide the trouser waistband line. DM3.
+4. **Loose strips barely visible** in every shot: make 3-6 strips 30-50 cm, linen-light, readable at full-body framing.
+   DM1/DM7.
+5. **Game LOD at 75 px is a dark brown figure on a brown floor**, darker than the zombie's shirt: must read pale after
+   fix 3. DM8.
+6. Die side shot: a thin black sliver lies under the right hand at floor level; remove it if it is a strip or a
+   shadow-casting plane clipping the floor. DM7.
+Reshoot 30, 31, 34, 35 after the fix.
+
 ### Flesh golem (`flesh-golem`, "Flesh golem")
 
 **Source (route a, reworked: ready Mixamo character + CC0 textures).**
