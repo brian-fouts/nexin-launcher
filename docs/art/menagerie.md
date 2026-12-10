@@ -447,6 +447,16 @@ fly; LOD at ~75 px top-down in `fly`; full and LOD sizes from the gate.
    at most touch the edges.
 10. V7 held (no per-frame allocation); Vitest per the Tech list; 17d items unchanged (wrap, fold, flare, crumple).
 
+### Review 17e (2026-12-10, art-director, commit 97987f7): PASS
+
+1. PASS (dropped): f17e-floating shows knees pumping to hip height and arms flailing, a running/treading stroke;
+   the reason is written in the 17e brief and Done means 11. Flight stays out until an upright, legs-hanging hover exists.
+9. PASS: at the default view hiss, claw rake and pounce (0.9 s) keep both flared wings inside the frame with margin;
+   die ends lying fully in view, centred; rise and dash return to centre (n17e-frame, n17e-*-<clip>). The follow is
+   continuous past the 0.3 m dead zone and damped (exp, 6/s), so no jump or jitter by design.
+10. PASS: 17d wrap, fold, flare and crumple unchanged in the frame sheet. Review note: the plain n17e-<clip>.png shots
+   all show Walk (the clip click hadn't landed); use the -<clip> suffixed ones.
+
 ## Gunner (hooded long-gun hunter, plan 18)
 
 > Plan written 2026-12-10 (planner). Status: **18b seam built** (game-dev, 2026-12-10; notes under 18b), brief written (18a), gun and body not built. Entry id `gunner`, name "Gunner". The art-director
