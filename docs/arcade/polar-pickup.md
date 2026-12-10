@@ -167,3 +167,27 @@ First appearances: boots L1 (row across the start pad), bootless L2, `r` L3 (two
 <= 6 tiles; rock slalom to the exit), seals L4 (3-wide road with 4-deep ice bays; seal crosses, 8 tiles), `f` L5
 (finale: two fast straights with 3 seals in the last third). Checkpoints are bands right across the way
 ("Checkpoint k/n"); L4-L5 have 2. Seals still use the polar-bear model on the 3D board (art follow-up).
+
+### Review (game-designer, 2026-12-11): FAIL, fix=level-designer (one item: the L5 finale)
+
+Checked by math on the built maps (polarmath.survey, own recount): items 1-9, 11-14 PASS (ground 44-53%, times
+51.9/54.0/79.4/84.5/108.7 s rising and in band, launch tolerances 15.5/9.8/8.7 and 5.4-5.8 deg, shortcuts save
+22/16/16%, rocks never touch ice, L3 5 junctions / 4 dead ends, checkpoint stretches <= 43.9 s, one new thing per
+level). Item 15 is the verifier's shot. The flagged edges are fine: L2 54.0 s vs L1 51.9 s still rises (L2's
+difficulty is the aiming); L4 seal margin 1.62 s >= 1.5; Ice L1-L2 losing the troll is welcome (owner called the L1
+troll impossible; trolls now start at Frostbite Run, the fair-troll test still guards them).
+
+**FAIL, item 10 (spirit): the Big Thaw finale chains three seals on one ice run.** Seals at (76,50), (68,50) and
+(80,58) sit on a single uninterrupted slide from the snow at (92,48) to (87,58): no ground between them, so you can't
+wait for each gap. Seal phases are random per session (`escape.py` `ph=rng.random()`), and seal 3 has a different
+speed, so the three windows only line up by chance. Per seal the margin is 1.09-1.16 s, but together (same blocking
+rule as the margin, launch from (92,48)): median 1.9% of launch moments pass all three (1.3% on hard); in ~50% of
+sessions no launch in 30 s passes cleanly. One seal alone passes 40% of moments; two in a row already leave 22% of
+sessions with no clean launch. That's a lottery, not timing, and the failure isn't readable.
+
+Fix (level-designer, polarmaps.py `big_thaw` + test):
+1. **New rule, all levels: at most one seal per ice run** (a run = path stretch between two ground tiles), and that
+   seal has ground within 4 path tiles before it. L5's "only half need ground" is replaced by this rule.
+2. Keep the finale's idea (fast ice + seals in the last third): e.g. a 3x3 packed-snow pad between the two seals on
+   the row-50 straight and another before the row-58 seal, so each fast straight is launched from snow with one seal on it.
+3. `test_seals`: assert the rule (count seal crossings per ice run <= 1); keep L5 4-7 seals, margin >= 1.0 / 0.4 hard.
