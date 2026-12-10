@@ -28,6 +28,10 @@ icons become baked renders of art-package models (plan 2026-12-08 step 2). Shop 
 no text, no emoji): brief [arcade-shop.md](arcade-shop.md).
 **In-world "you can use this" tells** (shops, interactables) are lit lanterns, light pools or similar props, never a
 pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.md)).
+**Hazard tells and hit areas are in-world too** (owner 2026-12-08: a target circle "feels like a debug feature"):
+the monster visibly aims/winds up, the ground reacts (falling shadow, heat glow, soft edge, no stroke), and the ground
+keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's palette, never gore. Brief:
+[shroom-world.md](shroom-world.md).
 
 ## Asset sources
 
