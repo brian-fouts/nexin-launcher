@@ -169,13 +169,13 @@ describe('the Vampire (plan 17c)', () => {
 describe('the Skeleton (owner 2026-12-10)', () => {
   it('is bare bones beside the Skeleton zombie, unarmed, with walk, run, attack, hit and die buttons', () => {
     const s = CHARACTERS.find((c) => c.id === 'bones')!
-    expect(s).toMatchObject({ name: 'Skeleton', model: 'bones', review: 'New: Skeleton (walk, attack, hit, die)' })
+    expect(s).toMatchObject({ name: 'Skeleton', model: 'bones', review: 'Skeleton: upright clips, no zombie moves' })
     expect(s.flies).toBeFalsy(); expect(s.prop).toBeUndefined()
     expect(CHARACTERS.find((c) => c.id === 'skeleton')!.name).toBe('Skeleton zombie')
     // its GLB's clips: idle, walk, run, attack, hit, die
     const b = buttons(['walk', 'run'], ['attack', 'hit', 'die'], s.labels)
     for (const verb of ['walk', 'run', 'attack', 'hit', 'die']) expect(b.map((x) => x.verb)).toContain(verb)
-    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Claw strike')
+    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Right hook')
   })
 })
 

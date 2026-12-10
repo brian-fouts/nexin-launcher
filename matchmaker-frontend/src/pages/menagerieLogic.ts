@@ -101,8 +101,9 @@ export const CHARACTERS: Creature[] = [
   { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 2.05, review: 'New: the Vampire, demonic and part bat; wings now move in every clip', labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
-  // back), Mixamo clips idle, walk, run, attack (right-hand claw), hit, die (falls onto its back). Skeleton zombie stays.
-  { id: 'bones', species: 'human', name: 'Skeleton', model: 'bones', seed: 1, review: 'New: Skeleton (walk, attack, hit, die)', labels: { attack: 'Claw strike' } },
+  // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.
+  // Owner 2026-12-11: walk -> attack looked like a different persona (zombie clips): one upright unarmed set now.
+  { id: 'bones', species: 'human', name: 'Skeleton', model: 'bones', seed: 1, review: 'Skeleton: upright clips, no zombie moves', labels: { attack: 'Right hook' } },
   // the Mummy (horror five, plan 2026-12-10 step 5): Mixamo's Romero wrapped in grey-brown linen bandages (painted atlas
   // over Poly Haven's CC0 rough_linen weave, eye slit and torn mouth, loose alphaTest strips), Mixamo clips: Injured
   // Walk, Superhuman Choke Lift (Grasp), Shove Reaction, Standing Death Backward, Injured Hurting Idle, Stand Up (Rise)

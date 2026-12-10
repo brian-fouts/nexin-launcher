@@ -192,10 +192,11 @@ in order to attack. the only time it should try to touch the ground is when it d
   adds a 66th `neutral_bone` for vertices the weight copy left empty: fill them from the nearest weighted vertex, and
   drop `neutral_bone` from the skin if it still appears. Fingers fanned ~10 deg in the bind pose so the rigger
   separates them. Hood material needs any image texture in Blender, or its UVs are not exported.
-- Clips: idle (Zombie Standing Idle), walk (Zombie Walking), run (Zombie Running), attack "Claw strike" (Zombie Attack
-  With Right Hand, lowest vertex glued to the floor per key), hit (Hit Reaction), die (Zombie Getting Hit And Falling
-  Onto Back, ends lying on the floor). Gate: full 6,821 tris, 25 joints (Mixamo NoFingers), 1 prim/material, 0.65 MB;
-  game 2,999 tris, 25 joints, 0.34 MB, every clip.
+- Clips (owner 2026-12-11: "transition from walk to attack is like a whole different persona", the zombie clips):
+  one upright, unarmed set. idle (Unarmed Idle 01), walk (Unarmed Walk Forward), run (Standard Run), attack "Right
+  hook" (Right Hook Punch From Idle: starts from a standing idle, so walk -> attack keeps the posture; lowest vertex
+  glued to the floor per key), hit (Hit Reaction), die (Falling Back Death, ends lying on its back). No Zombie/Mutant
+  clips on this character. Gate: full 6,821 tris, 25 joints, 1 prim/material, 0.63 MB; game 2,999 tris, 0.31 MB.
 
 ## Asset gate (scripts/art-check.mjs, plan step 15b)
 
