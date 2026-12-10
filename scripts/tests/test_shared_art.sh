@@ -10,6 +10,8 @@ check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; fails
 for f in iceLand.ts terrainLogic.ts terrainPines.ts iceProps.ts iceRipples.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
+# the Effects-page arrow, stuck in Shroom World's ground (docs/art/shroom-world.md step 10)
+cmp -s "$ROOT/matchmaker-frontend/src/pages/arrowProp.ts" "$ROOT/arcade-frontend/src/art/arrowProp.ts"; check "arcade-frontend/src/art/arrowProp.ts is the shared copy" 0 $?
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/ice" "$ROOT/arcade-frontend/public/art-textures/ice" > /dev/null
 check "arcade-frontend ice textures match" 0 $?
 # Tower Defense's towers and castle, shown on the matchmaker's Stronghold page (copies under src/stronghold/td)

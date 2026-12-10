@@ -133,14 +133,6 @@ export function drawGiantShroom(g: CanvasRenderingContext2D, x: number, y: numbe
   g.restore();
 }
 
-/** A spore puffball's look (owner: "timing for explosions"): it swells and reddens as the fuse burns (fz 0..1), and
- *  the blast fills its whole ring. Returns the body radius, the filled share of the danger ring and its colour. */
-export function puffball(fz: number, live: boolean, ring: number): { body: number; fill: number; color: string } {
-  const f = Math.max(0, Math.min(1, fz));
-  if (live) return { body: ring * 0.45, fill: 1, color: "rgba(255,170,60,.75)" };
-  return { body: 9 + 7 * f, fill: f, color: `rgba(${Math.round(180 + 75 * f)},${Math.round(90 - 40 * f)},${Math.round(255 - 155 * f)},${(0.15 + 0.3 * f).toFixed(2)})` };
-}
-
 /** The trip's camera sway (owner: "the camera starts moving around. you can still see your character, but the ground
  *  starts moving from under your cursor. the more you trip, the more it moves and faster"): world-unit drift and a
  *  slight roll for `trip` shrooms eaten (0..5), never more than `cap` units so your character stays on screen. */

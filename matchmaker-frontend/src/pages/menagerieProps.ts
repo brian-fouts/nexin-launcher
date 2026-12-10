@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { darkSteel, gripFrame, leather, makeAxe, makeDagger, steel, walnut } from './handWeapon'
 import type { LongGun } from './longGuns'
+import { makeArrow } from './arrowProp'
 
 /** `longgun`: a two-handed swappable gun (longGuns.ts, the Gunner); the actor attaches it (`longGun`). */
 export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'dagger' | 'pistol' | 'drain' | 'longgun'
@@ -12,6 +13,7 @@ export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' 
 export const RIGID: PropKind[] = ['greatsword', 'axe', 'dagger', 'pistol']
 
 export { gripFrame, makeAxe, makeDagger } from './handWeapon'
+export { makeArrow } from './arrowProp'
 
 /** A two-handed great sword: 1.05 m blade with a fuller, crossguard, leather grip, pommel. Grip at the origin. */
 export function makeGreatSword(): THREE.Group {
@@ -91,25 +93,6 @@ export function makeStaff(variant: 'wizard' | 'necro' = 'wizard'): THREE.Group {
   light.position.y = top + 0.11
   light.name = 'glow'
   g.add(light)
-  g.traverse((o) => { o.castShadow = true })
-  return g
-}
-
-/** A 75 cm arrow along +z: its nock at the origin, the head at +z. */
-export function makeArrow(): THREE.Group {
-  const g = new THREE.Group()
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.72, 6).rotateX(Math.PI / 2).translate(0, 0, 0.36),
-    new THREE.MeshStandardMaterial({ color: '#a07a4e', roughness: 0.7 }))
-  const head = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.05, 4).rotateX(Math.PI / 2).translate(0, 0, 0.745),
-    new THREE.MeshStandardMaterial({ color: '#5d6166', roughness: 0.35, metalness: 0.8 }))
-  const fletch = new THREE.MeshStandardMaterial({ color: '#7a1f1a', roughness: 0.9, side: THREE.DoubleSide })
-  for (let k = 0; k < 3; k++) {
-    // a feather along the shaft near the nock (z 0.05..0.15), standing out radially from it
-    const vane = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.1).translate(0.011, 0, 0).rotateX(Math.PI / 2).translate(0, 0, 0.1), fletch)
-    vane.rotation.z = (k / 3) * Math.PI * 2
-    g.add(vane)
-  }
-  g.add(shaft, head)
   g.traverse((o) => { o.castShadow = true })
   return g
 }

@@ -50,3 +50,6 @@ arcade-frontend/tools/buildings-review/.out/
 
 # Catapult Wagon review images and the private art they borrow (tools/wagon-review)
 arcade-frontend/tools/wagon-review/.out/
+
+# Shroom World ground-marks review (recordings, images, the private art they borrow; tools/shroom-review)
+arcade-frontend/tools/shroom-review/.out/

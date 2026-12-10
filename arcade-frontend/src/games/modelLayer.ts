@@ -41,6 +41,13 @@ export class ModelLayer {
     }
   }
 
+  private extras: ((dt: number) => void)[] = [];
+  /** Adds something to the scene (e.g. Shroom World's stuck arrows) with its per-frame update, run before each render. */
+  add(obj: THREE.Object3D, update: (dt: number) => void) { this.scene.add(obj); this.extras.push(update); }
+
+  /** The characters of a kind on the field (their roots), e.g. to find a bone. */
+  roots(kind: string): THREE.Object3D[] { return this.hordes.get(kind)?.group.children ?? []; }
+
   /** Is this kind drawn as a model yet (loaded)? */
   has(kind: string) { return !!this.hordes.get(kind)?.ready; }
 
@@ -80,6 +87,7 @@ export class ModelLayer {
     }
     this.clock += dt;
     this.breath.update(this.breaths, this.clock, dt);
+    for (const u of this.extras) u(dt);
     this.renderer.render(this.scene, this.camera);
     return c;
   }

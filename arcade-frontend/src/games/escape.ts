@@ -14,6 +14,10 @@ import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRec
 import { Hud } from "./hud";
 import { worldBiggerThanScreen } from "./hudLogic";
 import { RESEND_GAP_MS, targetDue } from "./sendRate";
+import { MarkPool } from "./groundMarksLogic";
+import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
+import { pathRuns } from "./groundMarksLogic";
+import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -40,7 +44,12 @@ export default function escape(c: GameCtx): GameClient {
   // Shroom World's players and monsters are Menagerie characters (owner: "all pc and npc art must be one of the models
   // from the menagerie"); loaded on first sight of the shroom rules, 2D stand-ins until then
   let cast: ModelLayer | null = null, castLoading = false, castT = 0;
-  const shots = new Map<string, number>(); // archer hazard -> when its arrow flew (for the tracer and the stuck arrow)
+  // Shroom World's ground keeps the damage (holes, stuck arrows, craters: groundMarks*.ts, at most 150, pooled)
+  const shots = new Map<string, Shot>(); // hazard -> when it last fired and where its arrow hit
+  const marks = new MarkPool();
+  let atlas: HTMLCanvasElement | null = null, marksLevel = -1, frameNow = 0, pathArea: Path2D | null = null;
+  const aims = Array.from({ length: 8 }, () => ({ x: 0, z: 0, k: 0 })); // dragons taking aim (their throats glow)
+  const aiming: typeof aims = [];
   let levelShown = -1;
   let theme = THEMES.ice;
   const keys = new Set<string>();
@@ -273,7 +282,10 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(e.winner ? `${e.winner} won level ${e.n} (${e.t}s)` : `Level ${e.n} cleared in ${e.t}s${e.saved ? ` · ${e.saved} penguins saved` : ""}`, "#ffd43b"); }
         else if (e.k === "continue") { play("e_gasp", { vol: 0.6 }); c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
-        else if (e.k === "boom") { play("boom1|boom2|boom3", { vol: 0.45, gap: 0.08 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r, t0: now, life: 400, color: "#ffa94d" }); }
+        else if (e.k === "boom") { // Shroom World: no ring, the ground shows the hit (groundMarks*.ts)
+          play("boom1|boom2|boom3", { vol: 0.45, gap: 0.08 });
+          if (!g.rules.sugar) fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r, t0: now, life: 400, color: "#ffa94d" });
+        }
         else if (e.k === "candy") { play("chips1", { vol: 0.3, gap: 0.05 }); fx.push({ kind: "text", text: "+10", x: e.x, y: e.y, t0: now, life: 600, color: "#ff7eb6" }); }
         else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden shroom: +1 continue!`, "#ffd43b"); }
         else if (e.k === "skates") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "SKATES ON (yours for good)", x: e.x, y: e.y, t0: now, life: 1200, color: "#74c0fc" }); }
@@ -354,6 +366,22 @@ export default function escape(c: GameCtx): GameClient {
         const vw2 = Math.min(tiles.width - x0, x1 - x0 + 1), vh2 = Math.min(tiles.height - y0, y1 - y0 + 1);
         if (vw2 > 0 && vh2 > 0) g2.drawImage(tiles, x0, y0, vw2, vh2, x0, y0, vw2, vh2);
       }
+      frameNow = now;
+      if (trippy) { // the ground keeps the damage, and shows where the next hit lands (no rings: docs/art/shroom-world.md)
+        atlas ??= buildAtlas();
+        if (marksLevel !== g.lvl.i) { marks.clear(); shots.clear(); marksLevel = g.lvl.i; pathArea = new Path2D(); for (const [r, c0, n] of pathRuns(g.lvl.map)) pathArea.rect(c0 * T, r * T, n * T, T); }
+        marks.update(now);
+        g2.save(); g2.clip(pathArea!); // marks lie on the path, never on the void
+        drawMarks(g2, atlas, marks, now, view, !cast?.ready);
+        drawTells(g2, atlas, g.en, now);
+        g2.restore();
+        drawFires(g2, atlas, marks, g.en, now);
+        aiming.length = 0;
+        for (const e of g.en) if (e.k === "boom" && e.by === "fire-dragon" && e.s && aiming.length < aims.length) {
+          const a = aims[aiming.length]; a.x = e.s[0]; a.z = e.s[1]; a.k = e.bl ? 1 : Math.max(0, ((e.fz ?? 0) - 0.1) / 0.9);
+          aiming.push(a);
+        }
+      }
       g2.font = "20px system-ui"; g2.textAlign = "center";
       // teleporters: a swirling violet portal on each T, a faint ring where it sends you
       for (const [[tc, tr], [dc, dr]] of g.lvl.tp ?? []) {
@@ -377,7 +405,11 @@ export default function escape(c: GameCtx): GameClient {
         g2.font = "18px system-ui"; g2.fillText("🐧", x, y + 6);
         if (!led) label(g2, "help!", x, y - 12, 10, "#fff");
       }
-      for (const e of g.en) {
+      const hz: HazardCtx | null = trippy ? { now, T, key: "", marks, rng: Math.random, atlas: atlas!, shots, emoji: theme.enemy,
+        has: (k) => !!cast?.has(k), ok: (x, y) => { const ch = g.lvl.map[Math.floor(y / T)]?.[Math.floor(x / T)]; return ch !== undefined && ch !== "#" && ch !== "C"; } } : null;
+      for (let ei = 0; ei < g.en.length; ei++) {
+        const e = g.en[ei];
+        if (hz) { hz.key = `${g.lvl.i}:${ei}`; shroomHazard2D(g2, e, hz); continue; } // Shroom World: shroomHazards.ts
         // owner: "nothing invisible should kill a person": every enemy gets a red danger ring on the 2D layer, whatever
         // the 3D board shows; a troll also shows how far it lunges
         for (const [x, y] of e.p) {
@@ -399,59 +431,12 @@ export default function escape(c: GameCtx): GameClient {
           }
           continue;
         }
-        if (e.k === "boom") { // an archer (or a dragon) at its post aims at a marked spot, then lets fly
-          // owner: "arrows aren't shot 20 at a time and they dont explode ... use an effect from tower defense": one
-          // arrow, drawn as Tower Defense's tracer (a hot streak, a flash at the bow and a spark where it lands), then
-          // it stands in the ground; a dragon breathes Tower Defense's flame jet onto the spot (modelLayer/breathFx)
-          const [sx, sy] = e.s ?? [e.h[0], e.h[1] - 3 * T];
-          const dragon = e.by === "fire-dragon";
-          if (!e.bl && (e.fz ?? 0) > 0.35) { // taking aim: where it will land
-            g2.strokeStyle = "rgba(255,80,60,.5)"; g2.lineWidth = 1.5; g2.setLineDash([3, 5]);
-            g2.beginPath(); g2.moveTo(sx, sy); g2.lineTo(e.h[0], e.h[1]); g2.stroke(); g2.setLineDash([]);
-          }
-          const key = `${g.lvl.i}:${g.en.indexOf(e)}`;
-          if (e.bl && !shots.has(key)) shots.set(key, now);
-          if (!e.bl && shots.has(key) && now - shots.get(key)! > 1200) shots.delete(key);
-          const since = shots.has(key) ? now - shots.get(key)! : Infinity;
-          if (!dragon && since < 1200) {
-            const ang = Math.atan2(e.h[1] - sy, e.h[0] - sx);
-            if (since < 140) { // TD's tracer: line (3, 2.4, 1.2) at 0.9, flash #ffd68a at the bow, sparks #fff0c0 at the hit
-              const k = 1 - since / 140;
-              g2.strokeStyle = `rgba(255,220,160,${0.9 * k})`; g2.lineWidth = 2.2;
-              g2.beginPath(); g2.moveTo(sx, sy); g2.lineTo(e.h[0], e.h[1]); g2.stroke();
-              g2.fillStyle = `rgba(255,214,138,${k})`; g2.beginPath(); g2.arc(sx, sy, 6 * k + 2, 0, Math.PI * 2); g2.fill();
-              g2.fillStyle = `rgba(255,240,192,${k})`; g2.beginPath(); g2.arc(e.h[0], e.h[1], 4, 0, Math.PI * 2); g2.fill();
-            }
-            // the arrow, stuck in the ground where it hit, tilted back toward the archer
-            const fade = since > 900 ? 1 - (since - 900) / 300 : 1;
-            g2.globalAlpha = Math.max(0, fade);
-            g2.strokeStyle = "#5c3d1e"; g2.lineWidth = 2;
-            g2.beginPath(); g2.moveTo(e.h[0], e.h[1]); g2.lineTo(e.h[0] - Math.cos(ang) * 10, e.h[1] - Math.sin(ang) * 10 - 9); g2.stroke();
-            g2.fillStyle = "#e9ecef"; g2.fillRect(e.h[0] - Math.cos(ang) * 10 - 2, e.h[1] - Math.sin(ang) * 10 - 11, 4, 3);
-            g2.globalAlpha = 1;
-          }
-          if (dragon && e.bl && !(trippy && cast?.has("fire-dragon"))) { // fallback until the 3D layer is up
-            const grad = g2.createRadialGradient(e.h[0], e.h[1], 2, e.h[0], e.h[1], e.r);
-            grad.addColorStop(0, "rgba(255,160,40,.8)"); grad.addColorStop(1, "rgba(200,40,10,0)");
-            g2.fillStyle = grad; g2.beginPath(); g2.arc(e.h[0], e.h[1], e.r, 0, Math.PI * 2); g2.fill();
-          }
-          if (!cast?.has(dragon ? "fire-dragon" : "archer")) { // until the model loads: a marker at the post
-            g2.fillStyle = "#c92a2a"; g2.beginPath(); g2.arc(sx, sy, 8, 0, Math.PI * 2); g2.fill();
-          }
-        } else if (e.k === "spin" && g.rules.sugar) { // a troll swinging spiked iron balls on chains
-          g2.strokeStyle = "#495057"; g2.lineWidth = 3;
-          for (const [x, y] of e.p) { g2.beginPath(); g2.moveTo(e.c[0], e.c[1]); g2.lineTo(x, y); g2.stroke(); }
-          for (const [x, y] of e.p) {
-            g2.fillStyle = "#343a40"; g2.beginPath(); g2.arc(x, y, 10, 0, Math.PI * 2); g2.fill();
-            g2.strokeStyle = "#adb5bd"; g2.lineWidth = 2;
-            for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + now / 200; g2.beginPath(); g2.moveTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9); g2.lineTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14); g2.stroke(); }
-          }
-        } else if (e.k === "spin") {
+        if (e.k === "spin") {
           g2.strokeStyle = "rgba(0,0,0,.25)"; g2.lineWidth = 2;
           for (const [x, y] of e.p) { g2.beginPath(); g2.moveTo(e.c[0], e.c[1]); g2.lineTo(x, y); g2.stroke(); }
-          g2.fillStyle = g.rules.sugar ? "#e64980" : g.rules.boots ? "#1c7ed6" : "#f8f9fa";
+          g2.fillStyle = g.rules.boots ? "#1c7ed6" : "#f8f9fa";
           for (const [x, y] of e.p) { g2.beginPath(); g2.arc(x, y, 11, 0, Math.PI * 2); g2.fill(); g2.strokeStyle = "#333"; g2.stroke(); }
-        } else if (!(trippy && cast?.has(e.k === "chase" ? "nightshade" : "mutant"))) {
+        } else {
           for (const [x, y] of e.p) {
             g2.fillStyle = "rgba(0,0,0,.25)"; g2.beginPath(); g2.ellipse(x, y + 10, 11, 4, 0, 0, Math.PI * 2); g2.fill();
             g2.font = "22px system-ui"; g2.fillText(theme.enemy[e.k] || "👾", x, y + 8);
@@ -462,7 +447,13 @@ export default function escape(c: GameCtx): GameClient {
       if (trippy) { // the Menagerie cast: heroes and monsters, over the paths and under the labels
         if (!cast && !castLoading) {
           castLoading = true;
-          import("./modelLayer").then(({ ModelLayer }) => { cast = new ModelLayer(SHROOM_ROSTER, 3000, 1.8); }).catch(() => { /* 2D stays */ });
+          Promise.all([import("./modelLayer"), import("./groundMarks3d")]).then(([{ ModelLayer }, { StuckArrows, ThroatGlows }]) => {
+            const layer = new ModelLayer(SHROOM_ROSTER, 3000, 1.8);
+            const arrows = new StuckArrows(), glows = new ThroatGlows(); // stuck arrows, dragons' glowing throats
+            layer.add(arrows.group, () => arrows.update(marks, frameNow));
+            layer.add(glows.group, () => glows.update(layer.roots("fire-dragon"), aiming, frameNow));
+            cast = layer;
+          }).catch(() => { /* 2D stays */ });
         }
         const dtc = castT ? Math.min(0.1, (now - castT) / 1000) : 0;
         castT = now;
