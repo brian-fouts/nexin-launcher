@@ -10,8 +10,25 @@ export const HOTKEYS: Record<string, string> = {
   tower: "0", shrine: "-", bank: "=", quarry: "T",
 };
 
-/** The hint's key list. */
-export const PICK_KEYS = "1-9, 0, -, =, T";
+/** The number row's order; any other key (letters) follows it, alphabetically. */
+const ROW = "1234567890-=";
+/** The hint's key list, built from HOTKEYS: number-row keys in row order, a run of 3+ digits collapsed ("1-9"), then
+ *  letters. Shared by the in-game hint and the lobby's How to Play (info.ts), so a new key shows in both. */
+export function pickKeys(keys: string[] = Object.values(HOTKEYS)): string {
+  const rank = (k: string) => (ROW.includes(k) ? ROW.indexOf(k) : ROW.length + k.charCodeAt(0));
+  const sorted = [...new Set(keys)].sort((a, b) => rank(a) - rank(b));
+  const digit = (k: string) => k >= "1" && k <= "9";
+  const out: string[] = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (j + 1 < sorted.length && digit(sorted[i]) && digit(sorted[j + 1]) && +sorted[j + 1] === +sorted[j] + 1) j++;
+    if (j - i >= 2) out.push(`${sorted[i]}-${sorted[j]}`);
+    else out.push(...sorted.slice(i, j + 1));
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+export const PICK_KEYS = pickKeys();
 
 /** The building a key picks (letters either case), or null. */
 export function kindForKey(key: string): string | null {

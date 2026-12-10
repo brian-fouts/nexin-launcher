@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CASTLE_ROSTER, TROLL_SMASH_S, VEHICLES, headingFrom, sweepArc } from "./castleUnitsLogic";
+import { CASTLE_ROSTER, TROLL_SMASH_S, VEHICLES, headingFrom, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
   it("every unit is a monster from the art package", () => {
@@ -49,5 +49,16 @@ describe("Castle Squabble's monsters (owner: real monsters)", () => {
     expect(headingFrom(undefined, 0, 0, 1)).toBe(Math.PI);
     expect(headingFrom({ x: 0, y: 0, heading: 0 }, 0, 5, 0)).toBeCloseTo(Math.PI / 2);
     expect(headingFrom({ x: 3, y: 3, heading: 1.2 }, 3, 3, 0)).toBe(1.2);
+  });
+  it("the sweep's dust is one dark, thick, short-lived stroke that fades out", () => {
+    const a = sweepStyle(0), b = sweepStyle(0.5), end = sweepStyle(1);
+    const rgba = (c: string) => c.match(/[\d.]+/g)!.map(Number);
+    const [r, g, bl, al] = rgba(a.color);
+    expect(0.299 * r + 0.587 * g + 0.114 * bl).toBeLessThan(90); // darker than the grey road
+    expect(al).toBeGreaterThan(0.9);
+    expect(a.width).toBeGreaterThanOrEqual(12);
+    expect(rgba(b.color)[3]).toBeLessThan(al);
+    expect(rgba(end.color)[3]).toBe(0);
+    expect(SWEEP_LIFE).toBeLessThanOrEqual(500);
   });
 });

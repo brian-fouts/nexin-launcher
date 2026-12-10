@@ -27,7 +27,7 @@ import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo";
 import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
-import { PAD as MONSTER_PAD, sweepArc } from "./castleUnitsLogic";
+import { PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 
 export default function castle(c: GameCtx): GameClient {
   // the castles are Tower Defense's (owner), rendered in 3D offscreen (loaded on demand; plain squares until then)
@@ -87,18 +87,15 @@ export default function castle(c: GameCtx): GameClient {
   }
   // the Troll's club sweeps (no new art: the smash clip plus an arc of dust swept through everyone it hits)
   const sweeps: { x: number; y: number; x2: number; y2: number; r: number; t0: number }[] = [];
-  const SWEEP_LIFE = 420;
   function drawSweeps(g2: CanvasRenderingContext2D, now: number) {
     for (let i = sweeps.length - 1; i >= 0; i--) {
       const w = sweeps[i], p = (now - w.t0) / SWEEP_LIFE;
       if (p >= 1) { sweeps.splice(i, 1); continue; }
-      const a = sweepArc(w.x, w.y, w.x2, w.y2, w.r, p);
+      const a = sweepArc(w.x, w.y, w.x2, w.y2, w.r, p), st = sweepStyle(p);
       g2.save();
       g2.lineCap = "round";
-      g2.strokeStyle = `rgba(214,196,160,${0.85 * (1 - p)})`; g2.lineWidth = 9;
+      g2.strokeStyle = st.color; g2.lineWidth = st.width; // one stroke per sweep: dark dust that reads on the road
       g2.beginPath(); g2.arc(a.cx, a.cy, a.r, a.a0, a.a1); g2.stroke();
-      g2.strokeStyle = `rgba(255,255,255,${0.7 * (1 - p)})`; g2.lineWidth = 3;
-      g2.beginPath(); g2.arc(a.cx, a.cy, a.r, Math.max(a.a0, a.a1 - 0.6), a.a1); g2.stroke(); // the club's leading edge
       g2.restore();
     }
   }

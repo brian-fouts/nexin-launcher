@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HOTKEYS, ORDER, PICK_KEYS, kindForKey } from "./castleBar";
+import { HOTKEYS, ORDER, PICK_KEYS, kindForKey, pickKeys } from "./castleBar";
+import { GAMES } from "../info";
 import { barLayout } from "./commandBarLogic";
 import castleSrc from "./castle.ts?raw";
 
@@ -21,6 +22,15 @@ describe("Castle Squabble command bar (brief \"The Troll returns\")", () => {
     expect(Object.keys(HOTKEYS).sort()).toEqual([...ORDER].sort());
     expect(new Set(Object.values(HOTKEYS)).size).toBe(ORDER.length);
     expect(PICK_KEYS).toContain("T");
+  });
+
+  it("the key list is built from the bar, and the lobby's How to Play shows it", () => {
+    expect(PICK_KEYS).toBe("1-9, 0, -, =, T");
+    expect(pickKeys(["T", "=", "2", "1", "0"])).toBe("1, 2, 0, =, T");
+    expect(pickKeys(["3", "1", "2", "5"])).toBe("1-3, 5");
+    const castle = GAMES.find((g) => g.slug === "castle-squabble")!;
+    expect(castle.controls[0]).toContain(`(${PICK_KEYS})`);
+    expect(castle.controls[0]).not.toContain("(1-9, 0, -)");
   });
 
   it("14 tiles (with the Rescue Strike) fit one row on a 1920 px window", () => {

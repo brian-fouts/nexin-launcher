@@ -42,6 +42,15 @@ export function sweepArc(x: number, y: number, x2: number, y2: number, r: number
   return { cx: x2, cy: y2, r, a0, a1: a0 + Math.PI * Math.min(1, Math.max(0, p) * 2) };
 }
 
+/** How long a sweep's dust lasts (ms): short, a beat after the club lands. */
+export const SWEEP_LIFE = 380;
+/** The sweep's one stroke at life `p` (0..1): dark packed-earth dust, thick, so it reads over the grey road in a crowd
+ *  (verifier 2026-12-10: the pale tan arc vanished there). One stroke per sweep, no second pass. */
+export function sweepStyle(p: number): { color: string; width: number } {
+  const q = Math.min(1, Math.max(0, p));
+  return { color: `rgba(74,52,30,${(0.95 * (1 - q)).toFixed(3)})`, width: 14 - 4 * q };
+}
+
 /** Units that are vehicles (rigid kit models animated in code, not Horde characters). */
 export const VEHICLES = new Set(["catapult"]);
 

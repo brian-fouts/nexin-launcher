@@ -45,6 +45,10 @@ export function paintAttr(geo: THREE.BufferGeometry, kit = true): THREE.BufferAt
  *  Wagons, passes one per side). */
 export function stone(m: THREE.Material, rock: THREE.Texture | null, scale: number | { value: number } = 1.3,
   player: { value: THREE.Color } = PLAYER): THREE.Material {
+  // only lit (standard/physical) materials: the patch reads objectNormal and roughnessFactor, which an unlit
+  // MeshBasicMaterial's program doesn't declare (verifier 2026-12-10: the castle's crack material failed to compile,
+  // "'objectNormal' : undeclared identifier", and the cracks never drew)
+  if (!isStoneable(m)) return m;
   const c = (m as THREE.MeshStandardMaterial).clone();
   c.roughness = 0.95; c.metalness = 0;
   if (!rock) return c;
@@ -72,6 +76,11 @@ export function stone(m: THREE.Material, rock: THREE.Texture | null, scale: numb
   return c;
 }
 
+/** Whether `m` takes the stone patch: MeshStandardMaterial and its subclasses (MeshPhysicalMaterial) only. */
+export function isStoneable(m: THREE.Material): boolean {
+  return !!(m as THREE.MeshStandardMaterial).isMeshStandardMaterial;
+}
+
 /** Every mesh under `root` gets the stone look (and its painted parts marked). */
 export function stoneAll(root: THREE.Object3D, rock: THREE.Texture | null, scale = 1.3) {
   root.traverse((o) => {
@@ -80,6 +89,7 @@ export function stoneAll(root: THREE.Object3D, rock: THREE.Texture | null, scale
     // only the kit's colour-mapped pieces have paint cells; a hand-made plinth, box or cylinder has generic uvs
     // (its top cap would read as a painted courtyard: art-director round 1), so it is all stone
     const mats = Array.isArray(m.material) ? m.material : [m.material];
+    if (!mats.some(isStoneable)) return; // unlit pieces (the cracks) keep their own material
     paintAttr(m.geometry, mats.some((x) => !!(x as THREE.MeshStandardMaterial).map));
     m.material = Array.isArray(m.material) ? m.material.map((x) => stone(x, rock, scale)) : stone(m.material, rock, scale);
   });
