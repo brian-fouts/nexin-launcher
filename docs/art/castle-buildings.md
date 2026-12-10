@@ -135,7 +135,7 @@ Each **spawner has its own silhouette** (readable as a 40-60 px shape at the ful
 | kennel | Goblin Den | `wall-doorway` at 0.8 height half buried in a heap of `rocks-large` + `rocks-small` | a low rock mound with a dark door |
 | stable | Minotaur Pen | hollow square: `wall-narrow` x3 + `metal-gate` (or `gate`), `wall-pillar` corners; the yard inside is open (map ground shows) | empty square ring |
 | mage | Shaman Hut | needle spire: `tower-hexagon-base` + `tower-hexagon-mid` x3 + `tower-hexagon-roof`, width 0.5 | tallest thin needle |
-| workshop | Troll Quarry | `wall-narrow-gate` front, a big heap of `rocks-large` behind, `stairs-stone` up the heap | broad lumpy heap + gate |
+| quarry (was workshop) | Troll Quarry | `wall-narrow-gate` front, a big heap of `rocks-large` behind, `stairs-stone` up the heap | broad lumpy heap + gate |
 | roost | Dragon Roost | very tall open hexagon: base + mid x3 + `tower-hexagon-top` (battlements, no roof), `rocks-large` at its foot | tall open-topped column |
 | aerie | Frost Aerie | twin hexagon towers (base + mid x2 + top) joined by a `wall` | two towers + bridge wall |
 | tower | Arrow Tower | `tower-square-base` + `tower-square-mid-windows` + `tower-square-top` with `siege-ballista` on top (matches Stronghold's arrow tower) | square tower with a ballista |
@@ -201,3 +201,78 @@ Player colour + size (owner 2026-12-09):
   a flag and a door.
 - Paving at full-map zoom and 2x zoom next to a tower (scale and shimmer).
 - Step 9: the main castle with every building around it in one image.
+
+## Archery Range and Siege Workshop (2026-12-10)
+
+> Written 2026-12-10 (art-director, mode=brief). Game doc: [castle-squabble.md](../arcade/castle-squabble.md) "Built
+> (game-dev, 2026-12-10)" and "The Troll returns". Today `archery` is a placeholder (two roofed square towers + half
+> wall: War Camp pieces) and `workshop` borrows the Troll Quarry rock heap, which goes back to `quarry`.
+> Code: castleBuildingsLogic.ts `RECIPES` (arcade-frontend; the matchmaker-frontend/src/castle copy must match).
+
+Same castle style as step 9: Kenney Castle Kit pieces (CC0) + stoneShader, grey stone (a quarter of the kit hue at
+most), wood grey-brown as on the Catapult Wagon (README "Vehicles": the buildings' material, `WOOD_TONE` look; no
+orange-brown timber), player colour only on roofs, flags, doors, target faces and wooden trim (never stone, never
+the siege engines' frames). Bake sun, camera, 1.25x size and footprint (≤ one 75-unit cell) as the others.
+Neighbours to stay distinct from: War Camp (squat square keep, high roof, L yard), Bank (tall square, steep roof),
+Arrow Tower (square tower + ballista), Centaur Grove (three cones), Troll Quarry (rock heap + gate).
+
+### Archery Range (`archery`): "a low roofed shooting shed and a row of targets"
+
+- **Back half:** an open shooting shed along the back edge of the cell: `wall-half` back wall (full cell width,
+  height ~0.35) under one long low roof (`tower-slant-roof` if the kit download has it, else `tower-square-top-roof-high`
+  scaled wide and flat, pitch ≤ 30°) in the owner's colour; two `wall-pillar` posts hold its front edge, so the
+  shed reads open (dark shade under the roof, no front wall).
+- **Front half:** an open lane of map ground (nothing baked on it) ending in **three target butts** on short posts
+  near the front edge, facing the shed. Targets are not in the kit: a disc (12-sided, ≤ 40 tris each) plus a
+  `wall-pillar` sliver as the post, built in code into the same merged geometry; the disc's UVs sit in the kit
+  colormap so it uses the shared material: outer ring = paint (owner colour), centre = the kit's cream/white trim.
+  Optional: a `flag` on the shed's end post.
+- **Silhouette at game zoom:** a low coloured bar across the back + three small coloured dots in front. The lowest
+  spawner after the Goblin Den; roof eaves about a grunt's shoulder.
+
+### Siege Workshop (`workshop`): "a stone workshop with a trebuchet in its yard"
+
+- **Back corner:** a small stone workshop: two `wall` pieces in an L (or `tower-square-base` scaled 0.6 wide, 0.5 high)
+  under a roof in the owner's colour, a large timber `gate`/`wall-doorway` (painted door) facing the camera.
+- **Yard (the rest of the cell):** the kit's **`siege-trebuchet`** (Kenney Castle Kit, CC0; if absent from the
+  download, the kit `siege-catapult` the wagon uses, scaled 1.3x with the arm raised, and say so) as the landmark:
+  tall A-frame and long diagonal arm, frame grey wood + iron like the wagon, **never painted**. Beside it a pile of
+  2-3 `rocks-small` boulders and a spare wheel or beam if the kit has one (`siege-catapult-demolished` parts are fine).
+- **Silhouette at game zoom:** a tall A-frame with a long diagonal arm next to a low roofed block; the only building
+  with a diagonal timber line. Trebuchet top between the War Camp roof and the Arrow Tower top; never above the keep.
+
+### Limits (tech D3, unchanged)
+
+Kit pieces merged into one geometry per building type with the one shared material (`aPaint` for the colour);
+≤ 20 parts and ≤ 15k triangles per recipe (bake only; the map draws baked sprites); sprites ≤ 512², lazy per
+(kind, player), the 64-sprite cap and 384² fallback hold (13 spawner kinds now); full map ≤ 150 draw calls, ≤ 300k
+triangles. New kit .glb files (CC0, small) go into `public/models/castle/` in both frontends and `KIT_PIECES`/`PIECE_BOX`;
+credits: Kenney Castle Kit line names the new pieces.
+
+### Where the owner reviews it
+
+The Menagerie (`/menagerie`) gets a **Buildings** group, like the Vehicles group: one entry per Castle Squabble
+building (all 13 spawners + Arrow Tower, Shrine, Bank), built live from `RECIPES` with the stoneShader, orbitable,
+with the player-colour swatches (`colors: true`). Archery Range and Siege Workshop carry `review: 'New: ...'`; the
+Troll Quarry carries "Back: the Troll's building". A "game camera" toggle shows the baked sprite at 1x on grass.
+Deploy after the art lands (owner wants progress asap).
+
+### Done means (checked on the review images)
+
+23. Archery Range reads as a shooting range: low open shed with a coloured roof at the back, three targets in
+    front, open ground between; not two towers, not War Camp pieces.
+24. Siege Workshop reads as a siege yard: trebuchet (or the scaled catapult) with its arm clearly visible beside a
+    small roofed workshop; no rock heap that could be mistaken for the Troll Quarry.
+25. Squint test, contact sheet of all 13 spawners + Arrow Tower, Shrine, Bank at the full-map camera, one player
+    colour: both new buildings are distinct from every other (Range vs Centaur Grove/Bank, Workshop vs Quarry/
+    Arrow Tower/War Camp).
+26. Stone grey, wood grey-brown like the Catapult Wagon (one image with the wagon parked by the Workshop: same
+    wood tone); colour only on roofs/doors/flags/target rings; trebuchet/catapult frame unpainted.
+27. Scale: both fit their cell; a grunt beside the Range reaches above its eaves; trebuchet top below the Arrow
+    Tower top and the keep; the parked wagon is clearly smaller than the trebuchet.
+28. No slab, outline, halo, dot or fill; clean alpha (items 5-8 hold).
+29. All 10 colours on one sheet for each new building: the targets and roof show every colour, ivory reads as paint.
+30. Menagerie Buildings group live with both buildings flagged Review; credits list any new kit pieces.
+
+Review images: the contact sheet (25), each new building at 1x and a 3x crop, the 10-colour sheets (29), the
+wagon-beside-workshop shot (26/27), an in-game Castle Squabble shot with both on the map, and a Menagerie screenshot.
