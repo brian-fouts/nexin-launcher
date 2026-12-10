@@ -896,6 +896,14 @@ the peak. Notes (not blocking): die travels ~1.5 m (pull it back in place so the
 Black wolf comparison shot when its glb exists; front view of the open maw with side-set eyes looks odd head-on,
 the 3/4 and profile are the views that sell it.
 
+**Fix (round 1, artist, 2026-12-10).** Fur mass: 1,350 added tapered alphaTest cards (950 mane over the shoulders,
+upper back and back of the neck, 130 per forearm, 70 per calf), roots sunk into the skin, lifted 15-40 degrees,
+cut from the source hair texture (the whole texture is now baked into the fur atlas region) and darkened to the
+charcoal body; fur strokes painted into albedo and normal under the cards. Body decimated 12.6k -> 9.6k tris after
+skinning (weights and UVs interpolated). Howl: neck -12 and head -20 degrees eased in over the clip's peak, so the
+muzzle points at the sky at mid-clip. Die: the hips' horizontal travel is eased back, so it ends where it started.
+Gate: full 17,784 tris / 25 joints / 1 material / 1.86 MB; game LOD 2,997 tris / 0.55 MB.
+
 ### Mummy (`mummy`, "Mummy")
 
 **Source (route b).**
