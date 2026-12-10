@@ -37,7 +37,7 @@ export const CREDITS: Section[] = [
         url: 'https://sketchfab.com/3d-models/skeleton-animated-9210377c7a514cf6b48a31b9d3991ff3', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Albine Vampire (our Vampire: tail removed, ragged clothes added (Poly Haven CC0 denim and jersey), recoloured ash grey with blood, wings split off and rigged on added wing bones, body rigged on Mixamo with Mixamo clips, game LOD)', by: 'Pebegou (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/albine-vampire-96dc3c5227f746ab988e8fcbdb3f611b', ...CCBY4, usedIn: 'Menagerie' },
-      { what: 'Howling (our Werewolf: straightened from its crouch, decimated, fur cards thinned, torn trousers and shirt shreds added (Poly Haven CC0 denim and linen), blood added, one atlas, Mixamo auto-rig with Mixamo clips, game LOD)', by: 'danieledefilippis (Sketchfab)',
+      { what: 'Howling (our Werewolf: straightened from its crouch, decimated, source fur cards thinned and a mane, forearm and calf fur cards added, torn trousers and shirt shreds added (Poly Haven CC0 denim and linen), blood added, one atlas, Mixamo auto-rig with Mixamo clips (Howl and die adjusted), game LOD)', by: 'danieledefilippis (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/howling-dcfbf9904cd64ea598d5600e7451a6d1', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Denim Fabric (our Werewolf\'s torn trousers: darkened, faded and dirtied, frayed edges)', by: 'Rob Tuytel, Poly Haven',
         url: 'https://polyhaven.com/a/denim_fabric', ...CC0, usedIn: 'Menagerie' },

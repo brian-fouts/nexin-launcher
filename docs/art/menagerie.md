@@ -914,6 +914,14 @@ skinning (weights and UVs interpolated). Howl: neck -12 and head -20 degrees eas
 muzzle points at the sky at mid-clip. Die: the hips' horizontal travel is eased back, so it ends where it started.
 Gate: full 17,784 tris / 25 joints / 1 material / 1.86 MB; game LOD 2,997 tris / 0.55 MB.
 
+**Fix (live check, artist, 2026-12-11): die sank through the floor.** Mixamo's death clip assumes Mixamo proportions:
+skinned vertices went ~25% of the height below the floor (-0.56 m) from t=1 s on, already in the first build (the
+round-1 in-place edit touched only the horizontal hips channels). Now every clip is grounded at build time: per frame
+the lowest skinned vertex is measured and the hips lifted by exactly what is below the rest floor (never lowered).
+Checked by skinning the shipped GLBs outside Blender (`ww/scripts/floorcheck.py`, every 0.05 s): die lowest -0.2% of
+the height (~5 mm), all clips within -0.6%, full model and game LOD. Crown fur cards (445, centre above the head
+joint) are bound to the head bone only. Credit text: fur cards added, not only thinned.
+
 **Review (round 2, art-director, 2026-12-10, shots `ww/review/r2-*`, `20b-back`, `22-die`): PASS.**
 1 PASS: shoulder/back mane, forearm and calf tufts now read as a fur mass from the back and 3/4; head-on the bare
 chest is flanked by mane, so with the wolf head it reads werewolf, not ghoul. 2 PASS: beside the wendigo the furred

@@ -50,6 +50,7 @@ describe('credits', () => {
     const w = all.find((c) => c.url === 'https://sketchfab.com/3d-models/howling-dcfbf9904cd64ea598d5600e7451a6d1')!
     expect(w.by).toContain('danieledefilippis'); expect(w.license).toContain('BY')
     expect(w.what).toMatch(/Werewolf/); expect(w.what).toMatch(/Mixamo/); expect(w.what).toMatch(/LOD/)
+    expect(w.what).toMatch(/fur cards added/)   // art review round 1: cards were added, not only thinned
     const d = all.find((c) => c.url === 'https://polyhaven.com/a/denim_fabric')!
     expect(d.by).toContain('Rob Tuytel'); expect(d.license).toContain('CC0'); expect(d.what).toMatch(/Werewolf/)
     for (const c of [w, d]) expect(c.usedIn).toContain('Menagerie')
