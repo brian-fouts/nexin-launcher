@@ -1298,3 +1298,39 @@ close-up; side view in every clip (upright, hem above the floor, no legs); die f
 5. /credits names every source (models, Mixamo, CC0 textures) with author, licence, URL and what we changed.
 6. Gate and perf: full and game LOD pass F3/F4 with no ALLOW entry; H9 numbers recorded per creature.
 7. All earlier creatures and their buttons remain.
+
+## Frost giant tint (plan 2026-12-08 step 12, D5)
+
+### Owner's words
+
+"I like it. lets give it more of a blue-ish white tone though. not a lot, just a slight adjustment"
+
+### Brief (art-director, 2026-12-11)
+
+- **Target:** multiply every frost-giant material's base `color` by **`#E4EEFF`** (r 0.894, g 0.933, b 1.0) at load
+  time. That pulls warm/neutral greys toward a cool blue-white by about 10% in red, 7% in green, none in blue: a cold
+  tone, not ice-blue paint. Ceiling: the blue channel of the skin's mid-tone may exceed red by at most ~12% in the
+  render; anything stronger reads as a Smurf/ice golem and fails.
+- **Where:** one named constant in `matchmaker-frontend/src/pages/menagerieLogic.ts` (e.g. an optional `tint` on the
+  `frost-giant` entry, `tint: '#E4EEFF'`) applied by the character loader to cloned materials (never the shared cached
+  ones, so no other creature changes). A unit test asserts the frost giant's tint value and that no other entry has
+  one unless set. No new texture, no .glb change, no art.lock change.
+- **Stays unchanged:** model, textures, clips, height 3.0, labels, roughness/metalness/normal maps, emissive (none
+  added), the scene lights (sun `#fff1dc` 2.8 + hemisphere `#dfe8f4` 1.2), all other creatures, any game LOD.
+- **Not this step:** frost, glossy ice or sparkle on the skin (that is the ice golem's look, step 14); keep the two
+  apart.
+
+### Review shots (artist provides, same standard Menagerie light and camera for each pair)
+
+1. Before/after, full body front 3/4, side by side, idle pose.
+2. Before/after, head and shoulders close-up (skin tone, beard/hair if any).
+3. After, beside the Troll and the Wendigo at true scale, same camera.
+
+### Done means
+
+1. After vs before: the skin and cloth read a slightly cooler blue-white; the change is visible side by side but subtle.
+2. Not saturated: no surface reads as ice-blue or painted blue; blue exceeds red by <= ~12% on the skin mid-tone.
+3. Highlights stay white, not cyan; shadows not purple.
+4. Detail unchanged: texture, roughness and normal detail identical, no flat or plastic look.
+5. Troll and Wendigo beside it look exactly as before (no tint leak).
+6. Tint is one constant in menagerieLogic.ts with a test; no texture or .glb change.
