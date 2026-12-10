@@ -729,6 +729,10 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    on the game actor and read with its flare; (3) the pale cream leg/arm wraps read as mummy bandages: tone them
    down to leather browns so it reads as a leather jerkin + bracers; (4) re-shoot sheet-clips from the front/side
    3/4 with clip labels (back views hide the hold), and the lineup with the gun in hand.
+   **Round 2 (b30fa31): PASS.** Peaked wool hood, matte, with folds; wraps now leather browns; gun on the game actor
+   reads with its flare at 75 px; all nine clips hold the gun plausibly (two hands in aim/fire/kneel, in hand in
+   hit/roll, flat on the floor at die end). For 18f: hood peak is faint from straight above (accept; check at the
+   game camera tilt), and shoot `attack` from the side to confirm the butt sits at the shoulder, not mid-chest.
    **Fixed 2026-12-10 (artist, round 1):** (1) hood: pointed peak at the back-top (+6.5% of height, tipped back),
    five soft drape folds, wool built from Caban's weave (its colour map is flat: cavities from the normal map, relief
    x3, tiled 3x3), roughness 1; (2) the gun is on the game actor in the Menagerie (Low detail); the earlier 75 px
