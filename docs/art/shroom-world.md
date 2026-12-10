@@ -93,3 +93,11 @@ holes in the ground. If it's a grenade then it should look blown up. make it fit
 - Holes read as black pepper dots at game camera. Keep 0.08-0.12 T, but give each a lighter grit lip (path `#5a2a78`
   ring of specks) so it reads as a puncture, not debris.
 - Craters: the raised, broken rim is not visible yet; add a thin lighter churned edge on part of the bowl.
+
+### Live review 2026-12-11 (716355e, arcade.loki-console.com): PASS
+
+1-2 PASS: 3 arrows + holes clustered at the L2 archer spot; shaft, head, red fletching read; leaning, none floating.
+3 PASS: archer drawn and aimed before release; ground shadow is faint but the pose carries the tell.
+4-6 PASS: fresh crater (flame, embers, glow) and cooled purple char with cracks; irregular, no disc; heat glow soft.
+7 PASS: no flat hazard/enemy circles in Shroom World (only the hero ring, which stays temporary). 8-9 PASS (verifier perf; credits unchanged, no Kenney added).
+Next step (not this brief): Polar Pickup and Ice Shenanigans still draw red hazard rings under seals/snowballs; give them the same in-world treatment.
