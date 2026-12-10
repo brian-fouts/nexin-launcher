@@ -284,6 +284,19 @@ export type IceLandOptions = {
 
 const ICE_KINDS: Surface[] = ['ice', 'mirror', 'fast', 'black']
 
+/** A surface mask as an alpha texture over the whole map. */
+function maskTexture(m: Float32Array, mw: number, mh: number): THREE.DataTexture {
+  const data = new Uint8Array(mw * mh * 4)
+  for (let z = 0; z < mh; z++) for (let x = 0; x < mw; x++) {
+    const v = Math.round(m[z * mw + x] * 255), i = ((mh - 1 - z) * mw + x) * 4 // texture rows run bottom-up
+    data[i] = data[i + 1] = data[i + 2] = data[i + 3] = v
+  }
+  const t = new THREE.DataTexture(data, mw, mh)
+  t.magFilter = t.minFilter = THREE.LinearFilter
+  t.needsUpdate = true
+  return t
+}
+
 /** The landscape for one map: add `group` to a scene, call update() per frame, dispose() when done. */
 export class IceLand {
   readonly group = new THREE.Group()
@@ -349,12 +362,7 @@ export class IceLand {
       colors.set([c.r, c.g, c.b], i * 3)
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    if (rip) {
-      shape(geo)
-      // the snow under rippled ice sits well below it: steep rings otherwise shadow the ice from just underneath
-      const sh = this.shaped[this.shaped.length - 1]
-      for (let i = 0; i < sh.base.length; i++) sh.base[i] -= 0.4 * sh.ice[i]
-    }
+    if (rip) shape(geo)
     geo.computeVertexNormals()
     const snowRepeat = (cols + MARGIN * 2) / 2
     const snowMat = own(new THREE.MeshStandardMaterial({
@@ -370,18 +378,20 @@ export class IceLand {
     // --- the walkable ground: full-map layers, each cut out by its natural-edged mask (packed snow under all of it,
     // then the lake ice, then mirror and fast ice on top)
     const iceGeo = rip ? own(new THREE.PlaneGeometry(W, H, cols * perTile, rows * perTile).rotateX(-Math.PI / 2).translate(W / 2, 0, H / 2)) : null
-    if (iceGeo) shape(iceGeo)
+    if (iceGeo) {
+      shape(iceGeo)
+      // the ice layers are see-through and write no depth, so a ring's far slope would paint over the crest in front:
+      // an invisible copy of the rippled ice writes depth first (cut to the ice), and hidden slopes fail the test
+      const pre = new THREE.Mesh(iceGeo, own(new THREE.MeshBasicMaterial({
+        colorWrite: false, alphaMap: own(maskTexture(surfaceMask(map, ICE_KINDS, RES), mw, mh)), alphaTest: 0.5,
+      })))
+      pre.position.y = -0.01
+      pre.renderOrder = 0
+      this.group.add(pre)
+    }
     const layer = (surfaces: Surface[], mat: THREE.MeshStandardMaterial, order: number, perTile = 0) => {
       const m = order === 0 ? walkMask : surfaceMask(map, surfaces, RES)
-      const data = new Uint8Array(mw * mh * 4)
-      for (let z = 0; z < mh; z++) for (let x = 0; x < mw; x++) {
-        const v = Math.round(m[z * mw + x] * 255), i = ((mh - 1 - z) * mw + x) * 4 // texture rows run bottom-up
-        data[i] = data[i + 1] = data[i + 2] = data[i + 3] = v
-      }
-      const alpha = own(new THREE.DataTexture(data, mw, mh))
-      alpha.magFilter = alpha.minFilter = THREE.LinearFilter
-      alpha.needsUpdate = true
-      mat.alphaMap = alpha
+      mat.alphaMap = own(maskTexture(m, mw, mh))
       mat.transparent = true
       mat.depthWrite = false
       mat.polygonOffset = true
