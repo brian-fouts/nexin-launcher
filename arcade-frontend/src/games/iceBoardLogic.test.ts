@@ -55,4 +55,10 @@ describe("pines clear of the paths (owner: angled camera; tall pines must not hi
     const kept = pinesClearOfPaths([[4.5, 3.5, 1], [4.5, 6.5, 1]], map);
     expect(kept).toEqual([[4.5, 6.5, 1]]);
   });
+  it("Polar's rock tiles stay snow-capped boulders on the board", () => {
+    const board = boardMap(["#####", "#_r_#", "#S.E#", "#####"]);
+    expect(board[1][2]).toBe("r");
+    expect(surfaceOf(board[1][2])).toBe("rock");
+    expect(surfaceOf(board[1][1])).toBe("packed");
+  });
 });

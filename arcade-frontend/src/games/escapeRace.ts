@@ -46,3 +46,11 @@ export function raceTip(g: RaceView, me: { tm: number; bn?: boolean } | undefine
 export function checkpointText(e: { who: string; band?: number; of?: number }): string {
   return e.band && e.of ? `Checkpoint ${e.band}/${e.of}! (${e.who})` : `Checkpoint! (${e.who})`;
 }
+
+/** The level-clear toast. Polar Pickup scores the clear plus a time bonus under par (docs/arcade/polar-pickup.md
+ * "Goal and score"): "Level clear +100, time +N (par Xs)"; races name the winner; other games give the time. */
+export function levelClearText(e: { n: number; t: number; winner?: string | null; clear?: number; bonus?: number; par?: number }): string {
+  if (e.winner) return `${e.winner} won level ${e.n} (${e.t}s)`;
+  if (e.clear !== undefined && e.par) return `Level clear +${e.clear}, time +${e.bonus ?? 0} (par ${e.par}s) · ${e.t}s`;
+  return `Level ${e.n} cleared in ${e.t}s`;
+}

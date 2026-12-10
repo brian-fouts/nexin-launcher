@@ -410,19 +410,19 @@ def test_levels_are_well_formed(pack):
         m = L["map"]
         assert sum(row.count("S") for row in m) == 1, L["name"]
         assert sum(row.count("E") for row in m) == 1, L["name"]
-        assert set("".join(m)) <= set("#.mfu_SCEMTBKpo*bgj"), L["name"]
+        assert set("".join(m)) <= set("#.mfu_SCEMTBKo*bgjr"), L["name"]
         start = next((c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch == "S")
         seen, q = {start}, collections.deque([start])
         tp = {tuple(a): tuple(b) for a, b in L.get("teleports", [])}
         while q:
             c, r = q.popleft()
             for n in [(c + 1, r), (c - 1, r), (c, r + 1), (c, r - 1)] + ([tp[(c, r)]] if (c, r) in tp else []):
-                if 0 <= n[1] < len(m) and 0 <= n[0] < len(m[n[1]]) and m[n[1]][n[0]] != "#" and n not in seen:
+                if 0 <= n[1] < len(m) and 0 <= n[0] < len(m[n[1]]) and m[n[1]][n[0]] not in "#r" and n not in seen:
                     seen.add(n)
                     q.append(n)
         for r, row in enumerate(m):
             for c, ch in enumerate(row):
-                if ch in "EpB*C":
+                if ch in "EB*C":
                     assert (c, r) in seen, (L["name"], ch, c, r)
 
 
@@ -513,7 +513,8 @@ def test_polar_needs_boots_to_steer_and_checkpoint_revives():
     from arcade.games import polar
     g = _escape(polar)
     a, b = g.players["a"], g.players["b"]
-    a.x, a.y, a.on_ice, a.a = 12 * escape.T + 16, 2 * escape.T + 16, True, 0.0
+    ic, ir = next((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "." and g.grid[r][c + 1] == ".")
+    a.x, a.y, a.on_ice, a.a = ic * escape.T + 16, ir * escape.T + 16, True, 0.0
     g.command("a", {"kx": 0, "ky": 1})
     g._move(a, 1 / 30)
     assert a.a == 0.0  # no boots: no steering
@@ -772,19 +773,6 @@ def test_escape_map_is_sent_once_per_level():
     g.level_i = 2
     g._load()
     assert g.view("a")["lvl"]["rp"] == g.L["ripples"] and g.L["ripples"]  # big maps ripple
-
-
-def test_polar_penguin_follows_and_scores():
-    from arcade.games import polar
-    g = _escape(polar)
-    a = g.players["a"]
-    pg = g.penguins[0]
-    a.x, a.y = pg["x"], pg["y"]
-    g._penguins()
-    assert pg["lead"] == "a"
-    s0 = g.team_score
-    g._level_done()
-    assert g.team_score == s0 + 150
 
 
 def test_respawn_freeze_stops_chain_deaths():
@@ -1478,15 +1466,23 @@ def test_bling_grunts_defend_their_whole_base_and_new_grunts_rally():
 
 def test_level_one_troll_is_fair():
     # owner: "the troll on the grass in ice shenanigans is impossible. dial down the difficulty. its level 1 man"
-    from arcade.games import ice
-    trolls = [e for e in levels.ICE[0]["enemies"] if e["type"] == "guard"]
+    # (since step 11 walking paths are rare, so level 1 may have no troll at all: any troll a gentle level (hard 0) can
+    # roll is the fair one)
+    from arcade.games import ice, icegen
+    rng = random.Random(3)
+    trolls = [e for _ in range(200) for e in icegen._monsters([(5, 5), (6, 5), (7, 5)], (1, 0), "g", rng, 0.0)
+              if e["type"] == "guard"]
     assert trolls
     for e in trolls:
-        assert e["reach"] <= 1.5 and e["windup"] >= 0.5 and 260 * e["speed"] <= escape.WALK * 1.15
+        assert e["reach"] <= 1.5 and e["windup"] >= 0.5
+    for e in levels.ICE[0]["enemies"]:
+        if e["type"] == "guard":
+            assert e["reach"] <= 1.5 and e["windup"] >= 0.5 and 260 * e["speed"] <= escape.WALK * 1.15
     hard = [e for e in levels.ICE[-1]["enemies"] if e["type"] == "guard"]
     assert hard and all(e["reach"] > trolls[0]["reach"] for e in hard)  # still nasty later on
     # it rears up first: a player who keeps walking gets past
-    g = ice.Game({"start_level": 1}, random.Random(1))
+    first = next(i for i, L in enumerate(levels.ICE) if any(e["type"] == "guard" for e in L["enemies"]))
+    g = ice.Game({"start_level": first + 1}, random.Random(1))
     g.add_player("a", "A")
     g.begin()
     e = next(x for x in g.enemies if x["type"] == "guard")

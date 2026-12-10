@@ -9,6 +9,7 @@ tile wide between neighbours). It comes in sections: each ends on a teleporter t
 start pad. `generate` retries seeds until the estimated time and the turn count are inside the owner's limits.
 """
 import random
+from collections import deque
 
 CS = 4  # tiles per coarse cell: a 3-tile corridor plus a 1-tile bank
 UNITS = 32  # world units per tile (escape.T)
@@ -25,6 +26,11 @@ SCREEN_TILES = (32, 19.2)  # one screen at play zoom (arcade-frontend escapeCame
 MILESTONE_EVERY = 50.0  # seconds of route between milestones
 ICE_KINDS = ".fmu"
 WALKS = "bgj"  # brick path, grass path, festive snowy path
+# owner 2026-12-08: "ice shenanigans is almost entirely ice with a few breaks" (docs/arcade/ice-shenanigans.md "Audit"):
+# along the shortest route S -> E at most 15% of the tiles are ground, with at least 2 walking breaks
+GROUND = set("_SEKMTbgj")
+MAX_GROUND_SHARE, MIN_BREAKS = 0.15, 2
+MAX_WALK_CELLS = 4  # a walking path segment is at most this many cells, and a section has at most one
 
 
 def _segments(free, used, start, want, rng, gw, gh):
@@ -51,10 +57,11 @@ def _segments(free, used, start, want, rng, gw, gh):
 
 
 def _pick_surfaces(segs, rng, hard):
-    """A surface for each segment: mostly plain ice, some fast, mirror and black ice, and some walking paths."""
-    weights = [(".", 40), ("f", 8 + 6 * hard), ("m", 8 + 6 * hard), ("u", 5 + 4 * hard), ("b", 5), ("g", 5), ("j", 5)]
+    """A surface for each segment: mostly plain ice, some fast, mirror and black ice, and now and then a short walking
+    path (at most one per section, at most MAX_WALK_CELLS cells)."""
+    weights = [(".", 40), ("f", 8 + 6 * hard), ("m", 8 + 6 * hard), ("u", 5 + 4 * hard), ("b", 2), ("g", 2), ("j", 2)]
     kinds, total = [k for k, _ in weights], sum(w for _, w in weights)
-    out, prev = [], None
+    out, prev, walked = [], None, False
     for cells, _ in segs:
         while True:
             x, k = rng.random() * total, None
@@ -66,9 +73,12 @@ def _pick_surfaces(segs, rng, hard):
             k = k or kinds[0]
             if k == "u" and len(cells) < 4:
                 continue  # black ice only on long straights: nobody can turn on it
+            if k in WALKS and (walked or len(cells) > MAX_WALK_CELLS):
+                continue  # a few short breaks, not long walks
             if k == prev and k != ".":
                 continue
             break
+        walked = walked or k in WALKS
         out.append(k)
         prev = k
     return out
@@ -217,8 +227,46 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270):
     return level, {"time": round(t, 1), "turns": turns, "cells": sum(len(s) for s in route), "screens": round(screens, 1)}
 
 
+def route_tiles(level):
+    """The shortest tile route S -> E (4-neighbour, teleporters as edges), as a list of (col, row)."""
+    m = level["map"]
+    tp = {tuple(a): tuple(b) for a, b in level.get("teleports", [])}
+    start = next((c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch == "S")
+    end = next((c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch == "E")
+    prev, q = {start: None}, deque([start])
+    while q:
+        c, r = q.popleft()
+        if (c, r) == end:
+            break
+        for n in [(c + 1, r), (c - 1, r), (c, r + 1), (c, r - 1)] + ([tp[(c, r)]] if (c, r) in tp else []):
+            if n not in prev and 0 <= n[1] < len(m) and 0 <= n[0] < len(m[n[1]]) and m[n[1]][n[0]] != "#":
+                prev[n] = (c, r)
+                q.append(n)
+    out, at = [], end
+    while at is not None:
+        out.append(at)
+        at = prev[at]
+    return out[::-1]
+
+
+def ground_survey(level):
+    """(ground share along the route, walking breaks): breaks are runs of ground between ice, start and exit pads not
+    counted."""
+    m = level["map"]
+    on = [m[r][c] in GROUND for c, r in route_tiles(level)]
+    runs, inside = 0, False
+    for i, g in enumerate(on):
+        if g and not inside and 0 < i and not all(on[:i]):
+            runs += 1
+        inside = g
+    if on and on[-1]:
+        runs -= 1  # the run that ends on the exit pad
+    return sum(on) / len(on), runs
+
+
 def generate(seed, name, hint, hard=0.0, tries=400):
-    """The first attempt from `seed` on that meets the owner's limits (3-5 minutes, 30-100 turns, >= 20 screens)."""
+    """The first attempt from `seed` on that meets the owner's limits (3-5 minutes, 30-100 turns, >= 20 screens, almost
+    all ice: <= 15% ground along the route with >= 2 walking breaks)."""
     for k in range(tries):
         rng = random.Random(seed * 7919 + k)
         got = build(seed * 7919 + k, name, hint, hard, cells=rng.randrange(200, 330))
@@ -227,5 +275,9 @@ def generate(seed, name, hint, hard=0.0, tries=400):
         level, st = got
         if MIN_TIME <= st["time"] <= MAX_TIME and MIN_TURNS <= st["turns"] <= MAX_TURNS \
                 and st["screens"] >= MIN_SCREENS:
-            return level, st
+            share, breaks = ground_survey(level)
+            walks = any(ch in row for row in level["map"] for ch in WALKS)  # "some parts are just walking paths"
+            if share <= MAX_GROUND_SHARE and breaks >= MIN_BREAKS and walks:
+                st.update(ground=round(share, 3), breaks=breaks)
+                return level, st
     raise RuntimeError(f"icegen: no level for seed {seed} within the limits")

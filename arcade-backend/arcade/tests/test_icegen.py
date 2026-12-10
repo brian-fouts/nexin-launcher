@@ -50,3 +50,18 @@ def test_every_ice_maze_is_about_twenty_screens():
         w, h = len(L["map"][0]), len(L["map"])
         assert w * h / (icegen.SCREEN_TILES[0] * icegen.SCREEN_TILES[1]) >= icegen.MIN_SCREENS, L["name"]
         assert w > 100 and h > 60 and L["teleports"]
+
+
+@pytest.mark.parametrize("L", ICE, ids=[L["name"] for L in ICE])
+def test_almost_all_ice_with_a_few_breaks(L):
+    # owner: "ice shenanigans is almost entirely ice with a few breaks" (docs/arcade/ice-shenanigans.md "Audit"): the
+    # shortest route S -> E (teleporters as edges) is at most 15% ground and has at least 2 walking breaks
+    share, breaks = icegen.ground_survey(L)
+    assert share <= 0.15 and breaks >= 2, (L["name"], round(share, 3), breaks)
+
+
+def test_ground_survey_by_hand():
+    level = {"map": ["##########", "#S..__..E#", "##########"]}
+    assert icegen.route_tiles(level)[0] == (1, 1) and len(icegen.route_tiles(level)) == 8
+    share, breaks = icegen.ground_survey(level)
+    assert share == pytest.approx(4 / 8) and breaks == 1  # S and E pads don't count as breaks

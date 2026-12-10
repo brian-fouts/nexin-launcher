@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkpointText, raceLine, raceTip } from "./escapeRace";
+import { checkpointText, levelClearText, raceLine, raceTip } from "./escapeRace";
 
 const TEAMS = ["Red team", "Blue team", "Green team", "Gold team"];
 const pl = [{ tm: 0, n: "A" }, { tm: 1, n: "B" }, { tm: 2, n: "C" }];
@@ -28,5 +28,21 @@ describe("checkpoint toast", () => {
   });
   it("a checkpoint pad without a band number keeps the plain toast", () => {
     expect(checkpointText({ who: "B" })).toBe("Checkpoint! (B)");
+  });
+});
+
+describe("level clear toast", () => {
+  it("Polar Pickup shows the score breakdown and par (no penguins)", () => {
+    expect(levelClearText({ n: 2, t: 41.5, clear: 100, bonus: 38, par: 81 })).toBe("Level clear +100, time +38 (par 81s) · 41.5s");
+    expect(levelClearText({ n: 2, t: 90, clear: 100, bonus: 0, par: 81 })).toBe("Level clear +100, time +0 (par 81s) · 90s");
+  });
+  it("other games keep the time, races the winner", () => {
+    expect(levelClearText({ n: 1, t: 12 })).toBe("Level 1 cleared in 12s");
+    expect(levelClearText({ n: 1, t: 12, winner: "Red team" })).toBe("Red team won level 1 (12s)");
+  });
+  it("no penguin anywhere in the arcade frontend", () => {
+    const files = import.meta.glob("../**/*.{ts,css,html}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(Object.keys(files).length).toBeGreaterThan(10);
+    for (const [f, text] of Object.entries(files)) expect(text.toLowerCase().includes("pen" + "guin"), f).toBe(false);
   });
 });

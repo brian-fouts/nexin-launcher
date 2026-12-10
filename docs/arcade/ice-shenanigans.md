@@ -40,5 +40,10 @@ teleporter and start pads. Fix (level-designer, icegen.py): cut walking weights 
 segment per section, each <= 4 cells; re-check the time/turns/screens limits still pass. Test in
 `arcade-backend/arcade/tests/test_icegen.py`: every ICE level ground share <= 15% and >= 2 walking breaks.
 
+Fixed 2026-12-11 (level-designer): walking weights 5 -> 2 each, at most one walking segment per section (<= 4 cells),
+and `icegen.generate` only accepts a level with <= 15% ground, >= 2 breaks and some walking path. Now: Bunny Slope 5.8%
+(6 breaks), Zig and Zag 6.5% (6), Frostbite Run 5.6% (6), Glacier Maze 8.2% (7), Teleport Tundra 6.1% (4), The Long
+Freeze 6.8% (7). Bunny Slope and Zig and Zag no longer roll a troll.
+
 Follow-up (not step 11, for the next Ice pass): the L2 hint introduces mirror ice, fast ice and portals at once, and
 walking paths are first named in L5's hint although they appear from L1. One new thing per level applies here too.

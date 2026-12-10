@@ -6,7 +6,7 @@ import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLog
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripSway } from "./shroomTheme";
-import { checkpointText, raceLine, raceTip } from "./escapeRace";
+import { checkpointText, levelClearText, raceLine, raceTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
@@ -151,6 +151,7 @@ export default function escape(c: GameCtx): GameClient {
       else if (ch === "b") fill = "#8c4a3a";
       else if (ch === "g") fill = "#6f8f4e";
       else if (ch === "j") fill = "#f1f3f5";
+      else if (ch === "r") fill = "#6b7178"; // Polar's rocks (the 3D board draws snow-capped boulders)
       if (!markersOnly) { g.fillStyle = fill; g.fillRect(x, y, T, T); }
       if (!markersOnly && theme === THEMES.sugar && ch !== "#") { // dark purple paving that glitters
         for (let k = 0; k < 14; k++) {
@@ -279,7 +280,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "all_out") c.toast("Every team is down: on to the next level", "#ff8787");
         else if (e.k === "restart") fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 500, color: "#fff" });
         else if (e.k === "checkpoint") { play("turn", { vol: 0.5 }); c.toast(checkpointText(e), "#69db7c"); }
-        else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(e.winner ? `${e.winner} won level ${e.n} (${e.t}s)` : `Level ${e.n} cleared in ${e.t}s${e.saved ? ` · ${e.saved} penguins saved` : ""}`, "#ffd43b"); }
+        else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(levelClearText(e), "#ffd43b"); }
         else if (e.k === "continue") { play("e_gasp", { vol: 0.6 }); c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
         else if (e.k === "boom") { // Shroom World: no ring, the ground shows the hit (groundMarks*.ts)
@@ -291,7 +292,6 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "skates") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "SKATES ON (yours for good)", x: e.x, y: e.y, t0: now, life: 1200, color: "#74c0fc" }); }
         else if (e.k === "boost") { play("whoosh1|whoosh2|whoosh3", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 22, t0: now, life: 350, color: "#ffd43b" }); }
         else if (e.k === "boots") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "BOOTS ON", x: e.x, y: e.y, t0: now, life: 900, color: "#ffd43b" }); }
-        else if (e.k === "penguin") { play("e_kiss", { vol: 0.5 }); fx.push({ kind: "text", text: "🐧 rescued!", x: e.x, y: e.y, t0: now, life: 900, color: "#fff" }); }
       }
     },
     frame(now) {
@@ -399,11 +399,6 @@ export default function escape(c: GameCtx): GameClient {
         else if (ch === "K") g2.fillText("⛸️", x, y + Math.sin(now / 300) * 1.5);
         else if (ch === "o") drawShroom(g2, x, y - 7, now, col * 31 + row);
         else if (ch === "*") { if (g.rules.sugar) drawShroom(g2, x, y - 7, now, 0, true); else g2.fillText("🌟", x, y + Math.sin(now / 200) * 2); }
-      }
-      for (const [x, y, led, saved] of g.pg) {
-        if (saved) continue;
-        g2.font = "18px system-ui"; g2.fillText("🐧", x, y + 6);
-        if (!led) label(g2, "help!", x, y - 12, 10, "#fff");
       }
       const hz: HazardCtx | null = trippy ? { now, T, key: "", marks, rng: Math.random, atlas: atlas!, shots, emoji: theme.enemy,
         has: (k) => !!cast?.has(k), ok: (x, y) => { const ch = g.lvl.map[Math.floor(y / T)]?.[Math.floor(x / T)]; return ch !== undefined && ch !== "#" && ch !== "C"; } } : null;

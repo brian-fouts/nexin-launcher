@@ -4,7 +4,7 @@ One engine, three presets (`arcade-backend/arcade/games/escape.py`, levels in `l
 `ice.py`, `polar.py`, `sugar.py`; client `arcade-frontend/src/games/escape.ts`).
 
 - Tile grid, 32 u tiles: `#` deadly, `.` ice, `m` mirror ice, `f` fast ice, `_` ground, `S` start, `C` checkpoint,
-  `E` exit, `B` boots, `p` penguin, `o` candy, `*` golden candy.
+  `E` exit, `B` boots, `r` rock (Polar land mazes: solid, bumps, never kills), `o` candy, `*` golden candy.
 - On ice you never stop (210 u/s, fast ice x1.65); input only turns you (5.5 rad/s). Mirror ice reverses the turn.
   On ground you walk (150 u/s) toward the click or with WASD.
 - Deadly tiles kill after a grace time (0.1 s on ice maps, 0 in the funhouse). Enemies: patrols (back and forth),

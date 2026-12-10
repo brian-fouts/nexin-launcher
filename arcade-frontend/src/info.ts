@@ -49,10 +49,10 @@ export const GAMES: GameInfo[] = [
   },
   {
     slug: "polar-pickup", name: "Polar Pickup", accent: "#b8f2e6",
-    tagline: "Escape the ice with your team and rescue stranded penguins. No boots, no steering.",
-    controls: ["Click/hold or WASD to steer (only with BOOTS on ice) · shift+click queues waypoints (S stops) · C camera", "Touch a penguin: it follows you to the exit for bonus points",
-      "Slide over a fallen teammate to revive them · checkpoints bring everyone back"],
-    fun: "Bootless sections turn sliding into aiming puzzles, and dragging a conga line of penguins through seal patrols is ridiculous and tense. The team decides together: play safe or go for every penguin.",
+    tagline: "Half on foot, half on ice: pick your way through rock mazes on packed snow, then commit to a slide. No boots, no steering.",
+    controls: ["Click/hold or WASD: walk on snow, steer on ice (only with BOOTS) · shift+click queues waypoints (S stops) · C camera", "No boots? Line up on the snow and walk off aimed: you slide straight",
+      "Slide over a fallen teammate to revive them · checkpoints bring everyone back · score: clear +100, time under par, continues left"],
+    fun: "On foot you can stop and think; on ice you can't. Bootless stretches turn sliding into aiming puzzles, seals make you wait for the gap, and one runner reaching a checkpoint saves the whole team.",
   },
   {
     slug: "sugar-rush", name: "Shroom World", accent: "#b46cff",

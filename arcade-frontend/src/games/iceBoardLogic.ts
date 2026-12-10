@@ -4,10 +4,11 @@ import { distanceToWalkable, noise2, surfaceOf, walkable } from "../art/terrainL
 
 /**
  * Items lie on packed snow. Both ice games skate between snow banks (owner: no open sea in Polar Pickup) with pines
- * (the landscape plants those) and a few snow-capped boulders here, deep in the banks, away from the paths.
+ * (the landscape plants those) and a few snow-capped boulders here, deep in the banks, away from the paths. Polar's
+ * rock tiles (r, its land-maze walls) stay rocks: the Terrain page's snow-capped boulders on packed snow.
  */
 export function boardMap(map: string[]): string[] {
-  let flat = map.map((row) => row.replace(/[BKTpo*]/g, "_"));
+  let flat = map.map((row) => row.replace(/[BKTo*]/g, "_"));
   // a milestone's whole ground pad is brick paving (owner: milestones are ground tiled with bricks)
   const near = (r: number, c: number) => [-1, 0, 1].some((dr) => [-1, 0, 1].some((dc) => map[r + dr]?.[c + dc] === "M"));
   flat = flat.map((row, r) => [...row].map((ch, c) => (ch === "_" && near(r, c) ? "M" : ch)).join(""));

@@ -1,14 +1,15 @@
 """The escape engine behind Ice Shenanigans, Polar Pickup and Sugar Rush Funhouse (docs/arcade/escape-games.md).
 A co-op team crosses tile-grid levels. On ice you never stop: you only choose where you face, and you turn at a
 limited rate. Off the path (#) is death. Each game is a Preset: how you revive, whether you can steer on ice, what
-there is to collect.
+there is to collect, how a level is scored.
 
 Tiles: # deadly  . ice  m mirror ice (steering reversed)  f fast ice  u black ice (no steering, even with skates)
        T teleporter (one way; the level's "teleports" list pairs it with where it sends you)  M milestone
        b g j walking paths (bricks, grass, festive snowy path): ground, no sliding
+       r rock (Polar's land mazes): solid, you bump into it (pushed out like a wall), it never kills
        _ ground  S start  C checkpoint  E exit
        B boots (Polar: steer on ice)  K ice skates (Ice: steer on the preset's `skates` ice; kept for the whole game)
-       p penguin to rescue (Polar)  o candy (Sugar)  * golden candy (+1 continue)
+       o candy (Sugar)  * golden candy (+1 continue)
 """
 import math
 
@@ -35,7 +36,9 @@ READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key c
 DEADLY = set("#")
 ICE = set(".mfu")
 UNSTEERABLE = set("u")
-GROUND = "_SCEMTBKpo*bgj"  # tiles you can stand on still (spawns spread over these)
+GROUND = "_SCEMTBKo*bgj"  # tiles you can stand on still (spawns spread over these)
+SOLID = set("r")  # rocks: you can't stand in them, you bump off them
+PAR_BONUS, PAR_CAP, CLEAR_POINTS, CONTINUE_POINTS = 2, 100, 100, 50  # Polar's score: per second under par, its cap, ...
 FFA_RESPAWN = 1.0  # free for all: seconds after a death until you start over at the beginning
 TEAM_NAMES = ["Red team", "Blue team", "Green team", "Gold team"]
 # owner: a race is won either by finishing order (each level ranks the teams by when their first player reaches the exit)
@@ -59,6 +62,9 @@ class Preset:
     walk: float = WALK  # walking speed off the ice (Shroom World: half, owner "the movement speed in shroom world is too fast. half it")
     sugar: bool = False  # Shroom World: each shroom (o) deepens your trip; the TRIP_DEATH-th is a bad trip
     grace: float = 0.1  # seconds you may hang over a deadly tile
+    # Polar (docs/arcade/polar-pickup.md "Goal and score"): a clear is +100 plus 2 per second under the level's par (cap
+    # +100); the end of the game adds 50 per continue left
+    par_score: bool = False
 
 
 class Player:
@@ -72,6 +78,7 @@ class Player:
         self.route: list = []  # shift-clicked waypoints after it
         self.kx = self.ky = 0.0  # keyboard direction
         self.on_ice = False
+        self.slid = False  # the last safe tile you were on was ice (a snowdrift death says how it happened)
         self.over = 0.0  # time spent over a deadly tile
         self.boots = False
         self.boosted = 0.0  # seconds of boost left
@@ -140,9 +147,7 @@ class EscapeGame(BaseGame):
         self.out: set = set()  # race: teams with every member down (out of this level)
         self.finished: list = []  # race: teams in the order they reached the exit this level
         self.close_in = None  # race: seconds left for the others once the first team finished
-        self.items = {(c, r): ch for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch in "BKpo*"}
-        self.penguins = [{"home": (c, r), "x": (c + .5) * T, "y": (r + .5) * T, "lead": None, "saved": False}
-                         for (c, r), ch in self.items.items() if ch == "p"]
+        self.items = {(c, r): ch for r, row in enumerate(self.grid) for c, ch in enumerate(row) if ch in "BKo*"}
         self.enemies = [dict(e, ph=self.rng.random()) for e in L.get("enemies", [])]
         self.level_time = 0.0
         for p in self.players.values():
@@ -292,7 +297,6 @@ class EscapeGame(BaseGame):
         self._pickups()
         self._revives()
         self._deaths(dt)
-        self._penguins()
         if self.result:
             return
         living = [p for p in self.players.values() if p.alive]
@@ -307,15 +311,13 @@ class EscapeGame(BaseGame):
             if self.level_i > 0:  # level 1 is a warm-up: wipes there are free
                 self.continues -= 1
             if self.continues < 0:
-                self.result = f"out of continues on level {self.level_i + 1}: {self.L['name']}"
+                self.result = f"out of continues on level {self.level_i + 1}: {self.L['name']}" + \
+                    (f" ({self.team_score} points, no continues left: +0)" if self.PRESET.par_score else "")
                 self.emit("gameover")
                 return
             self.emit("continue", left=self.continues)
             for p in self.players.values():
                 self._respawn(p)
-            for pg in self.penguins:
-                if not pg["saved"]:
-                    pg["lead"] = None
         for p in living:
             if p.alive and self.touching(p.x, p.y, "E"):
                 self._level_done(p)
@@ -323,6 +325,8 @@ class EscapeGame(BaseGame):
 
     def _move(self, p, dt):
         tile = self.tile(p.x, p.y)
+        if tile not in DEADLY:
+            p.slid = tile in ICE
         want = self._desired(p)
         if tile in ICE:
             p.boosted = max(0.0, p.boosted - dt)
@@ -356,6 +360,27 @@ class EscapeGame(BaseGame):
                 stepd = min(stepd, dist(p.x, p.y, p.tx, p.ty))
             p.x += math.cos(p.a) * stepd
             p.y += math.sin(p.a) * stepd
+        self._bump(p)
+
+    def _bump(self, p):
+        """Rocks are solid: a body overlapping one is pushed back out along the shortest way (you slide along it)."""
+        for _ in range(2):  # a corner between two rocks can need a second push
+            hit = self.touching(p.x, p.y, SOLID)
+            if not hit:
+                return
+            for c, r in hit:
+                x0, y0 = c * T, r * T
+                nx, ny = min(max(p.x, x0), x0 + T), min(max(p.y, y0), y0 + T)
+                d = dist(p.x, p.y, nx, ny)
+                if d >= R:
+                    continue
+                if d > 1e-6:
+                    k = (R - d) / d
+                    p.x, p.y = p.x + (p.x - nx) * k, p.y + (p.y - ny) * k
+                else:  # the centre is inside the rock: out through the nearest side
+                    out = min(((p.x - x0, -1, 0), (x0 + T - p.x, 1, 0), (p.y - y0, 0, -1), (y0 + T - p.y, 0, 1)))
+                    p.x += out[1] * (out[0] + R)
+                    p.y += out[2] * (out[0] + R)
 
     @staticmethod
     def _along(pts, u, pause=0.0):
@@ -547,6 +572,8 @@ class EscapeGame(BaseGame):
                 p.over += dt
                 if p.over > self.PRESET.grace * (1.5 if self.diff == "easy" else 1.0):
                     why = self.L.get("death", "snow")
+                    if self.PRESET.boots and p.slid:  # Polar: say what went wrong on the ice
+                        why = "slid into a snowdrift" + ("" if p.boots else " (no boots: aim from the snow)")
             else:
                 p.over = 0.0
             # owner: "the checkpoints are safe areas with bricks that no monsters can attack you on"
@@ -621,10 +648,6 @@ class EscapeGame(BaseGame):
         # the body rests on the nearest safe tile so teammates can reach it
         p.body = self._safe_near(p.x, p.y)
         self.emit("die", x=r1(p.x), y=r1(p.y), who=p.name, why=why, c=p.color)
-        for pg in self.penguins:
-            if pg["lead"] == p.pid:
-                pg["lead"] = None
-                pg["x"], pg["y"] = (pg["home"][0] + .5) * T, (pg["home"][1] + .5) * T
 
     def _safe_near(self, x, y):
         """The nearest point where a body lies fully on safe ground (any point, not a tile centre)."""
@@ -634,7 +657,7 @@ class EscapeGame(BaseGame):
         best, bd = (x, y), 1e9
         for r in range(r0 - 3, r0 + 4):
             for c in range(c0 - 3, c0 + 4):
-                if 0 <= r < self.rows and 0 <= c < self.cols and self.grid[r][c] not in DEADLY:
+                if 0 <= r < self.rows and 0 <= c < self.cols and self.grid[r][c] not in DEADLY | SOLID:
                     cx = min(max(x, c * T + R), (c + 1) * T - R)
                     cy = min(max(y, r * T + R), (r + 1) * T - R)
                     d = dist(x, y, cx, cy)
@@ -722,8 +745,7 @@ class EscapeGame(BaseGame):
             if not p.alive:
                 continue
             # an item is a small thing lying at its spot: you grab it when your body touches it, from any side
-            near = [k for k, ch in self.items.items()
-                    if ch != "p" and dist(p.x, p.y, (k[0] + .5) * T, (k[1] + .5) * T) < R + ITEM_R]
+            near = [k for k, ch in self.items.items() if dist(p.x, p.y, (k[0] + .5) * T, (k[1] + .5) * T) < R + ITEM_R]
             for key in near:
                 self._grab(p, key, self.items[key])
 
@@ -749,36 +771,20 @@ class EscapeGame(BaseGame):
             self.team_score += 50
             self.emit("golden", x=r1(p.x), y=r1(p.y), who=p.name)
 
-    def _penguins(self):
-        followers: dict = {}
-        for pg in self.penguins:
-            if pg["saved"]:
-                continue
-            if pg["lead"] is None:
-                for p in self.players.values():
-                    if p.alive and dist(p.x, p.y, pg["x"], pg["y"]) < R + 14:
-                        pg["lead"] = p.pid
-                        self.emit("penguin", who=p.name, x=r1(pg["x"]), y=r1(pg["y"]))
-                        break
-            if pg["lead"] is not None:
-                p = self.players[pg["lead"]]
-                n = followers.get(p.pid, 0)
-                followers[p.pid] = n + 1
-                # trail behind the leader
-                gap = 20 * (n + 1)
-                tx, ty = p.x - math.cos(p.a) * gap, p.y - math.sin(p.a) * gap
-                pg["x"] += (tx - pg["x"]) * 0.25
-                pg["y"] += (ty - pg["y"]) * 0.25
+    def time_bonus(self):
+        """Polar: 2 points per second under the level's par, at most PAR_CAP."""
+        par = self.L.get("par")
+        if not self.PRESET.par_score or not par:
+            return 0
+        return int(min(PAR_CAP, max(0.0, PAR_BONUS * (par - self.level_time))))
+
+    def continues_bonus(self):
+        """Polar, at the end of the game: 50 points per continue left."""
+        return CONTINUE_POINTS * max(0, self.continues) if self.PRESET.par_score else 0
 
     def _level_done(self, by=None):
-        saved = 0
-        for pg in self.penguins:
-            if pg["lead"] is not None and not pg["saved"]:
-                pg["saved"] = True
-                saved += 1
-        self.team_score += 100 + 50 * saved
-        for p in self.players.values():
-            p.score += 0
+        bonus = self.time_bonus()
+        self.team_score += CLEAR_POINTS + bonus
         self.times.append(round(self.level_time, 1))
         winner = None
         if self.race:
@@ -788,7 +794,8 @@ class EscapeGame(BaseGame):
             winner = self.finished[0] if self.finished else None
             if winner is not None:
                 self.wins[winner] = self.wins.get(winner, 0) + 1
-        self.emit("level", n=self.level_i + 1, name=self.L["name"], t=round(self.level_time, 1), saved=saved,
+        self.emit("level", n=self.level_i + 1, name=self.L["name"], t=round(self.level_time, 1),
+                  **({"clear": CLEAR_POINTS, "bonus": bonus, "par": self.L.get("par")} if self.PRESET.par_score else {}),
                   winner=None if winner is None else self._team_name(winner),
                   order=[self._team_name(t) for t in self.finished])
         if self.level_i + 1 >= len(self.PRESET.levels) and self.race:
@@ -807,7 +814,11 @@ class EscapeGame(BaseGame):
             return
         if self.level_i + 1 >= len(self.PRESET.levels):
             deaths = sum(p.deaths for p in self.players.values())
-            self.result = f"escaped all {len(self.PRESET.levels)} levels! ({deaths} deaths, {self.team_score} points)"
+            extra = self.continues_bonus()
+            self.team_score += extra
+            left = max(0, self.continues)
+            tail = f", +{extra} for {left} continue{'s' if left != 1 else ''} left" if self.PRESET.par_score else ""
+            self.result = f"escaped all {len(self.PRESET.levels)} levels! ({deaths} deaths, {self.team_score} points{tail})"
             return
         self.level_i += 1
         if self.level_i % 2 == 0:
@@ -865,7 +876,6 @@ class EscapeGame(BaseGame):
                         "bl": e.get("live", False), "by": e.get("by", "archer"),
                         "s": [r1(e["src"][0]), r1(e["src"][1])] if "src" in e else None} if e["type"] == "boom" else {})}
                    for e in self.enemies],
-            "pg": [[r1(pg["x"]), r1(pg["y"]), pg["lead"] is not None, pg["saved"]] for pg in self.penguins],
             "me": me and {"id": me.pid, "alive": me.alive, "tm": me.team},
             "mode": self.mode, "out": sorted(self.out), "wins": {str(k): v for k, v in self.wins.items()},
             "rw": self.race_win, "fin": self.finished, "elim": self.eliminated,

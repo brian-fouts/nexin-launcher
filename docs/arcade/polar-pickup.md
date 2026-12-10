@@ -20,8 +20,9 @@ breaks."
 ## Rules
 
 Steering on ice only with boots (B, lasts the level). Revive by touch, and reaching a checkpoint revives everyone there.
-Goal: get anyone to the exit (clears the level for the team). Enemies: seals (patrols). Rocks block walking; snowdrift
-(`#`) kills as everywhere in the engine.
+Goal: get anyone to the exit (clears the level for the team). Score: clear +100, +2 per second under par (cap +100),
++50 per continue left at the end. Enemies: seals (patrols). Rocks (`r`) block walking; snowdrift (`#`) kills as
+everywhere in the engine.
 
 ## Design brief: no penguins, half land (plan step 11, game-designer 2026-12-10)
 
@@ -148,3 +149,21 @@ Today Polar is an ice game (9-19% ground), shorter than one screen per level, an
 13. `test_score`: clearing gives +100 + time bonus (2/s under par, cap 100); +50 per continue left at the end.
 14. If levels are generated: generation <= 200 ms each, once per session (S6).
 15. Shot (verifier): one game-camera shot per game; Polar land reads as packed snow with rocks, ice as ice.
+
+### Built (level-designer, 2026-12-11)
+
+Levels painted in `arcade-backend/arcade/games/polarmaps.py` (built once at import, 110 ms for all 5), measured by
+`polarmath.py` (the Words above; one function for tests and par), checked by `tests/test_polar_levels.py` (40 checks).
+
+| Level | Path | Ground | Est. time | Par | Screens | Bootless straights (deg, w x L) | Seals: margin normal / hard |
+|---|---|---|---|---|---|---|---|
+| Boot Camp | 253 | 47.8% | 51.9 s | 78 s | 2.0 | none | none |
+| Bootless | 244 | 44.3% | 54.0 s | 81 s | 2.8 | 15.5 (5x8), 9.8 (4x10), 8.7 (3x8) | none |
+| Rock Garden | 297 | 52.9% | 79.4 s | 119 s | 4.6 | 5.8 (3x12), optional, saves 22% | none |
+| Seal Patrol | 341 | 44.9% | 84.5 s | 127 s | 8.5 | 5.8 (3x12), optional, saves 16% | 5 seals, 1.62 / 1.22 s each |
+| The Big Thaw | 393 | 47.6% | 108.7 s | 163 s | 10.9 | 5.4 (3x13), optional, saves 16% | 6 seals, min 1.09 / 0.79 s |
+
+First appearances: boots L1 (row across the start pad), bootless L2, `r` L3 (two rock mazes: 5 junctions, 4 dead ends
+<= 6 tiles; rock slalom to the exit), seals L4 (3-wide road with 4-deep ice bays; seal crosses, 8 tiles), `f` L5
+(finale: two fast straights with 3 seals in the last third). Checkpoints are bands right across the way
+("Checkpoint k/n"); L4-L5 have 2. Seals still use the polar-bear model on the 3D board (art follow-up).
