@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { IceLand, iceSky } from './iceLand'
+import { RIPPLE_SLIDERS, rippleDetail, type Ripple } from './iceRipples'
 import { ICE_SHAPE, framePropPiece, type Landscape, type Piece } from './terrainLogic'
 
 const T = ICE_SHAPE.tile
@@ -108,7 +109,8 @@ export class TerrainScene {
     this.sun.position.set(W / 2 - 30, 45, H / 2 + 24)
     this.sun.target.position.set(W / 2, 0, H / 2)
 
-    this.land = new IceLand(map, { margin: MARGIN, trees: piece ? (l.trees ?? []) : undefined, props: piece ? (l.props ?? []) : undefined, fog: piece && l.fog ? 1 : 0, ripples: piece ? l.ripples : undefined })
+    this.land = new IceLand(map, { margin: MARGIN, trees: piece ? (l.trees ?? []) : undefined, props: piece ? (l.props ?? []) : undefined, fog: piece && l.fog ? 1 : 0, ripples: piece ? l.ripples : undefined,
+      rippleDetail: rippleDetail([{ x: 0, z: 0, amp: 0, freq: RIPPLE_SLIDERS.freq.max, reach: 1 }]) }) // room for the tightest slider
     this.scene.add(this.land.group)
     if (piece && !tall && this.land.props.length) { // centre the props themselves (the snowman stands on a drift)
       this.land.group.updateMatrixWorld(true)
@@ -120,6 +122,9 @@ export class TerrainScene {
       this.controls.update()
     }
   }
+
+  /** Reshapes the rippled ice in place (the amplitude and intensity sliders). */
+  setRipples(rs: Ripple[]) { this.land?.setRipples(rs) }
 
   private clear() {
     this.land?.dispose()

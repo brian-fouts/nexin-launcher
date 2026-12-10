@@ -10,9 +10,10 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
    dying and new levels keep them. They let you steer on mirror and fast ice.
 2. **Kinds of ice** (done): normal `.` (always steerable), fast `f` and reverse/mirror `m` (steerable with skates),
    black ice `u` (never steerable, even with skates).
-3. **Ripples.** Any kind of ice can ripple. Waves come out of an epicenter with an amplitude and a frequency. They make
-   the ice harder to see but do not affect steering. They ripple the ice only, never the ground or the snow. Players
-   and monsters ride on top of the waves and never clip through.
+3. **Ripples.** Any kind of ice can ripple. The ice itself is shaped in frozen rings round an epicenter, with an
+   amplitude and an intensity (owner 2026-12-10: "make the shape of the ground different, not an animation on top").
+   They make the ice harder to see but do not affect steering. They shape the ice only, never the ground or the snow.
+   Players and monsters ride on top of the bumps and never clip through.
 4. **Teleporters** take you to another part of the level, as part of the level's route. A teleporter is not a
    milestone.
 5. **Milestones** are ground tiles paved with bricks. Reaching one brings all your allies to it and makes it your
@@ -71,9 +72,10 @@ Sugar Rush Funhouse (docs/arcade/escape-games.md); everything below is switched 
   seeds; three sections joined by teleporters, milestones every ~50 s of route, wolves on some straights, walking
   paths `b` bricks / `g` grass / `j` festive snow), scrolling camera (escapeCamera.ts; C toggles follow/free, arrows
   pan in free; WASD/mouse steer), maps sent once per level (room static_version), ~5 snowmen on the banks a level.
-- Done: ripples (level `"ripples": [{x, z (tiles), amp (m), freq (Hz), reach (tiles)}]`, up to 4; generated maps get
-  1-4 by difficulty). The ice shader tilts its normal and wobbles the picture (iceRipples.ts); players and monsters
-  bob with the wave height under them (bigger on a crest). Steering is untouched.
+- Done: ripples (level `"ripples": [{x, z (tiles), amp (m), freq (rings per tile), reach (tiles)}]`, up to 4; generated maps get
+  1-4 by difficulty). The ice mesh itself is bent into still rings (iceLand.ts setRipples, heights from
+  iceRipples.ts; no animation); players and monsters ride the height under them (bigger on a crest). Steering is
+  untouched. The Terrain page's Rippling ice piece has Amplitude and Intensity sliders that reshape it live.
 - Done (behaviour): goblins (`pack`: n in single file along a side lane), trolls (`guard`: lunge within `reach` tiles,
   1.6x hit size, then lumber back; on walking paths), centaurs (`charge`: gallop a long straight, rest, turn). Drawn
   for now as a brown rat (x1.6), a grizzly (x1.35) and a black wolf (x1.2); real models wait for the owner's tokens.

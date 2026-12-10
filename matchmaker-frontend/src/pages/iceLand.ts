@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { PineForest, barkTexture } from './terrainPines'
 import { IceMist, buildProp } from './iceProps'
-import { rippleMaterial, type Ripple } from './iceRipples'
+import { rippleDetail, rippleHeight, type Ripple } from './iceRipples'
 import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, tilesOf, treeSpots, propSpots, bankSnowmen, type Prop, type Surface, type TileMap } from './terrainLogic'
 
 const TEX = '/art-textures/ice/'
@@ -276,9 +276,13 @@ export type IceLandOptions = {
   props?: Prop[]
   /** Low drifting fog, 0..1 (default none). */
   fog?: number
-  /** Waves on the ice (every kind of ice; never the ground or snow). */
+  /** Frozen waves shaping the ice (every kind of ice; never the ground or snow). */
   ripples?: Ripple[]
+  /** Vertices per tile for rippled ice (default: enough for these ripples; more if setRipples will tighten them). */
+  rippleDetail?: number
 }
+
+const ICE_KINDS: Surface[] = ['ice', 'mirror', 'fast', 'black']
 
 /** The landscape for one map: add `group` to a scene, call update() per frame, dispose() when done. */
 export class IceLand {
@@ -292,7 +296,8 @@ export class IceLand {
   private snow: THREE.Points | null = null
   private mist: IceMist | null = null
   private disposables: { dispose(): void }[] = []
-  private rippleTime = { value: 0 }
+  /** Rippled ice: each mesh bent by the ripples, its flat heights, and how much ice is under each vertex (0..1). */
+  private shaped: { geo: THREE.BufferGeometry; base: Float32Array; ice: Float32Array }[] = []
 
   constructor(map: TileMap, opts: IceLandOptions) {
     const MARGIN = opts.margin
@@ -313,8 +318,20 @@ export class IceLand {
       return a * (1 - kz) + b * kz
     }
 
+    // --- rippled ice: the drifts and the ice share one fine grid, so the snow under the ice follows its shape exactly
+    const rip = opts.ripples?.length ? opts.ripples : null
+    const perTile = rip ? Math.max(PER_TILE, opts.rippleDetail ?? rippleDetail(rip)) : PER_TILE
+    const iceMask = rip ? surfaceMask(map, ICE_KINDS, RES) : null
+    const iceAt = (x: number, z: number) => iceMask && x >= 0 && z >= 0 && x < cols && z < rows ? sample(iceMask, x, z) : 0
+    const shape = (geo: THREE.BufferGeometry) => {
+      const p = geo.attributes.position as THREE.BufferAttribute
+      const base = new Float32Array(p.count), ice = new Float32Array(p.count)
+      for (let i = 0; i < p.count; i++) { base[i] = p.getY(i); ice[i] = iceAt(p.getX(i) / T, p.getZ(i) / T) }
+      this.shaped.push({ geo, base, ice })
+    }
+
     // --- snow: the drifts, and the shore under the water, as one heightfield with the map's margin
-    const gx = (cols + MARGIN * 2) * PER_TILE, gz = (rows + MARGIN * 2) * PER_TILE
+    const gx = (cols + MARGIN * 2) * perTile, gz = (rows + MARGIN * 2) * perTile
     const geo = own(new THREE.PlaneGeometry((cols + MARGIN * 2) * T, (rows + MARGIN * 2) * T, gx, gz).rotateX(-Math.PI / 2))
     geo.translate(W / 2, 0, H / 2)
     const pos = geo.attributes.position as THREE.BufferAttribute
@@ -332,6 +349,7 @@ export class IceLand {
       colors.set([c.r, c.g, c.b], i * 3)
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    if (rip) shape(geo)
     geo.computeVertexNormals()
     const snowRepeat = (cols + MARGIN * 2) / 2
     const snowMat = own(new THREE.MeshStandardMaterial({
@@ -346,6 +364,8 @@ export class IceLand {
 
     // --- the walkable ground: full-map layers, each cut out by its natural-edged mask (packed snow under all of it,
     // then the lake ice, then mirror and fast ice on top)
+    const iceGeo = rip ? own(new THREE.PlaneGeometry(W, H, cols * perTile, rows * perTile).rotateX(-Math.PI / 2).translate(W / 2, 0, H / 2)) : null
+    if (iceGeo) shape(iceGeo)
     const layer = (surfaces: Surface[], mat: THREE.MeshStandardMaterial, order: number, perTile = 0) => {
       const m = order === 0 ? walkMask : surfaceMask(map, surfaces, RES)
       const data = new Uint8Array(mw * mh * 4)
@@ -357,9 +377,6 @@ export class IceLand {
       alpha.magFilter = alpha.minFilter = THREE.LinearFilter
       alpha.needsUpdate = true
       mat.alphaMap = alpha
-      if (opts.ripples?.length && surfaces.every((s) => s === 'ice' || s === 'mirror' || s === 'fast' || s === 'black')) {
-        rippleMaterial(mat, opts.ripples, T, this.rippleTime)
-      }
       mat.transparent = true
       mat.depthWrite = false
       mat.polygonOffset = true
@@ -368,8 +385,10 @@ export class IceLand {
       const k = perTile || (order === 0 ? 2 : 12) // one ice picture spans 24 m, so its cracks don't visibly repeat (owner: looked tiled)
       for (const t of [mat.map, mat.normalMap]) if (t) t.repeat.set(cols / k, rows / k)
       if (mat.emissiveMap) mat.emissiveMap.repeat.set(cols / 2, rows / 2)
-      const mesh = new THREE.Mesh(own(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2)), mat)
-      mesh.position.set(W / 2, 0.02, H / 2)
+      // layers holding ice share the rippled grid (bent with it); the rest stay one flat quad
+      const mesh = new THREE.Mesh(surfaces.some((s) => ICE_KINDS.includes(s)) && iceGeo ? iceGeo
+        : own(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2).translate(W / 2, 0, H / 2)), mat)
+      mesh.position.set(0, 0.02, 0)
       mesh.renderOrder = 1 + order
       mesh.receiveShadow = true
       this.group.add(mesh)
@@ -526,6 +545,18 @@ export class IceLand {
     pg.setAttribute('position', new THREE.BufferAttribute(flakes, 3))
     this.snow = new THREE.Points(pg, own(new THREE.PointsMaterial({ color: '#ffffff', size: 0.16, transparent: true, opacity: 0.85, depthWrite: false })))
     this.group.add(this.snow)
+    if (rip) this.setRipples(rip)
+  }
+
+  /** Bends the ice into these frozen waves (the Terrain page's sliders call it again; no rebuild). */
+  setRipples(rs: Ripple[]) {
+    for (const { geo, base, ice } of this.shaped) {
+      const p = geo.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < p.count; i++) p.setY(i, base[i] + (ice[i] && ice[i] * rippleHeight(rs, p.getX(i), p.getZ(i), T)))
+      p.needsUpdate = true
+      geo.computeVertexNormals()
+      geo.computeBoundingSphere()
+    }
   }
 
   private boulder(at: THREE.Vector3, size: number, seed: number, rockMat: THREE.Material, snowMat: THREE.Material,
@@ -569,9 +600,8 @@ export class IceLand {
     place(new THREE.Mesh(cap, snowMat))
   }
 
-  /** Animates the waves and the falling snow (hide the snow for a top-down camera: it would only speckle the view). */
+  /** Animates the sea and the falling snow (hide the snow for a top-down camera: it would only speckle the view). */
   update(dt: number, now: number, showSnow = true) {
-    this.rippleTime.value = now / 1000
     this.mist?.update(now)
     if (this.water) {
       const m = this.water.material as THREE.MeshPhysicalMaterial

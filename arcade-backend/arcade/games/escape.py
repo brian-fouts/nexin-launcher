@@ -811,7 +811,8 @@ class EscapeGame(BaseGame):
         """The level as it changes per send (small); the map itself goes in static() once per level."""
         return {"i": self.level_i, "v": self.static_version, "name": self.L["name"], "hint": self.L.get("hint", ""),
                 "t": T, "tp": [[list(a), list(b)] for a, b in self.teleports.items()],
-                # ripples on the ice (looks only: they never change steering): epicenter (tiles), amp (m), freq, reach
+                # ripples on the ice (looks only: they never change steering): epicenter (tiles), amp (m),
+                # freq (rings per tile), reach; the ice is shaped in frozen rings
                 "rp": self.L.get("ripples", [])}
 
     def static(self):

@@ -2,16 +2,20 @@
 // see how each looks and give feedback; not whole levels).
 import { useEffect, useRef, useState } from 'react'
 import { PIECES, type Piece } from './terrainLogic'
+import { RIPPLE_SLIDERS, withSliders } from './iceRipples'
 import type { TerrainScene } from './terrainScene'
 import './menagerie.css'
 
 const GROUPS = [...new Set(PIECES.map((p) => p.group))]
+/** A rippled piece's slider start: its first source's amplitude and intensity. */
+const ripOf = (p: Piece) => ({ amp: p.ripples?.[0]?.amp ?? 0, freq: p.ripples?.[0]?.freq ?? 1 })
 
 export default function Terrain() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<TerrainScene | null>(null)
   const [piece, setPiece] = useState<Piece>(PIECES[0])
   const [loading, setLoading] = useState<string | null>('Loading…')
+  const [rip, setRip] = useState(() => ripOf(PIECES[0]))
 
   useEffect(() => {
     let disposed = false
@@ -26,7 +30,16 @@ export default function Terrain() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  function pick(p: Piece) { setPiece(p); sceneRef.current?.show(p) }
+  function pick(p: Piece) {
+    setPiece(p)
+    sceneRef.current?.show(p)
+    setRip(ripOf(p))
+  }
+  function tune(k: 'amp' | 'freq', v: number) {
+    const next = { ...rip, [k]: v }
+    setRip(next)
+    if (piece.ripples) sceneRef.current?.setRipples(withSliders(piece.ripples, next.amp, next.freq))
+  }
 
   return (
     <div className="mng">
@@ -52,6 +65,14 @@ export default function Terrain() {
             {loading && <div className="mng-loading">{loading}</div>}
             <div className="mng-caption"><b>{piece.name}</b> · {piece.blurb}</div>
             <div className="mng-hint">drag to orbit · scroll to zoom</div>
+            {piece.ripples?.length ? (
+              <div className="mng-sliders">
+                <label>Amplitude <input type="range" aria-label="Amplitude" {...RIPPLE_SLIDERS.amp} value={rip.amp}
+                  onChange={(e) => tune('amp', +e.target.value)} /> <span>{rip.amp.toFixed(2)} m</span></label>
+                <label>Intensity <input type="range" aria-label="Intensity" {...RIPPLE_SLIDERS.freq} value={rip.freq}
+                  onChange={(e) => tune('freq', +e.target.value)} /> <span>{rip.freq.toFixed(2)} rings / tile</span></label>
+              </div>
+            ) : null}
           </div>
         </section>
       </div>

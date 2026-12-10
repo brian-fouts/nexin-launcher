@@ -144,7 +144,7 @@ export type Piece = {
   props?: Prop[]
   /** Low drifting fog over it. */
   fog?: boolean
-  /** Waves on its ice. */
+  /** Frozen waves shaping its ice. */
   ripples?: Ripple[]
 }
 
@@ -242,7 +242,7 @@ export const PIECES: Piece[] = [
   { id: 'brick-path', name: 'Brick path', group: 'Snow', blurb: 'A walking path of frosted bricks: no sliding.', map: ['#########', '#bbbbbbb#', '#bbbbbbb#', '#########'] },
   { id: 'grass-path', name: 'Grass path', group: 'Snow', blurb: 'A thawed walking path of grass between the drifts.', map: ['#########', '#ggggggg#', '#ggggggg#', '#########'] },
   { id: 'festive-path', name: 'Festive snowy path', group: 'Snow', blurb: 'Trodden snow strewn with ornaments: a walking path.', map: ['#########', '#jjjjjjj#', '#jjjjjjj#', '#########'] },
-  { id: 'ripples', name: 'Rippling ice', group: 'Ice', blurb: 'Waves spread from an epicenter and ripple the ice (never the snow): harder to read, same steering.', map: ring('.', 9, 7),
+  { id: 'ripples', name: 'Rippling ice', group: 'Ice', blurb: 'The ice itself is shaped in frozen rings round an epicenter (never the snow): harder to read, same steering.', map: ring('.', 9, 7),
     ripples: [{ x: 5, z: 4.5, amp: 0.35, freq: 0.6, reach: 5 }] },
   { id: 'fast', name: 'Fast ice', group: 'Ice', blurb: 'Polished blue ice with speed streaks: you slide faster.', map: ring('f') },
   { id: 'sea', name: 'Polar sea with floes', group: 'Water', blurb: 'Open water with ice floes you can stand on.',
@@ -315,4 +315,17 @@ export function surfaceMask(map: TileMap, surfaces: Surface[], res = 8, seed = 7
     a[y * W + x] = smoothstep(0.32, 0.68, a[y * W + x] + wob)
   }
   return a
+}
+
+/**
+ * The orbit camera for a catalogue piece of small props (a snowman, a log): aim at the middle of the props' box
+ * (a snowman stands on a drift, well above the ground the map sits at) and stand back far enough to see it all.
+ */
+export function framePropPiece(min: [number, number, number], max: [number, number, number]): { target: [number, number, number]; camera: [number, number, number] } {
+  const target = [0, 1, 2].map((i) => (min[i] + max[i]) / 2) as [number, number, number]
+  const span = Math.max(1.5, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]))
+  const dir = [-0.4, 0.45, 1], len = Math.hypot(...dir)
+  const dist = span * 2.2 // 40° field of view: the props fill about half the height
+  const camera = [0, 1, 2].map((i) => target[i] + (dir[i] / len) * dist) as [number, number, number]
+  return { target, camera }
 }

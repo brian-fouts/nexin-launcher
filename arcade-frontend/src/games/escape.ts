@@ -311,11 +311,11 @@ export default function escape(c: GameCtx): GameClient {
       if (!g.rules.sugar) wantBoard();
       const three = !g.rules.sugar && board ? board : null;
       if (three) three.setLevel(g.lvl.i, g.lvl.map, g.lvl.rp);
-      // riders on the waves (owner: players and monsters ride on top of the ripples, only on the ice)
+      // riders over the frozen ripples (owner: players and monsters ride on top of the bumps, only on the ice)
       const rp = g.lvl.rp ?? [];
       const waveAt = (x: number, y: number) => {
         if (!rp.length || !".mfu".includes(g.lvl.map[Math.floor(y / T)]?.[Math.floor(x / T)] ?? "#")) return 0;
-        return rippleHeight(rp, x / T * 2, y / T * 2, now / 1000);
+        return rippleHeight(rp, x / T * 2, y / T * 2);
       };
       const key = `${g.lvl.i}:${g.rules.sugar}:${g.rules.boots}:${three ? 3 : 2}`;
       if (key !== tilesKey) { tiles = bakeTiles(g.lvl, !!three); tilesKey = key; }

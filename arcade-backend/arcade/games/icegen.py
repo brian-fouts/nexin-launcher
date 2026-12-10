@@ -186,7 +186,8 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270):
     for c in milestones:
         mx, my = _centre(c)
         grid[my][mx] = "M"
-    # ripples (owner: waves from an epicenter, on the ice only; harder to read, same steering): more on harder maps
+    # ripples (owner: the ice itself shaped in frozen rings round an epicenter, ice only; harder to read, same steering):
+    # more on harder maps; freq is rings per tile
     ice_cells = [c for sec in route for c, _ in sec if grid[_centre(c)[1]][_centre(c)[0]] in ICE_KINDS]
     ripples = []
     for _ in range(min(4, 1 + round(hard * 3)) if ice_cells else 0):

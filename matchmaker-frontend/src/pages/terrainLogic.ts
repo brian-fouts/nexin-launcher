@@ -144,7 +144,7 @@ export type Piece = {
   props?: Prop[]
   /** Low drifting fog over it. */
   fog?: boolean
-  /** Waves on its ice. */
+  /** Frozen waves shaping its ice. */
   ripples?: Ripple[]
 }
 
@@ -242,7 +242,7 @@ export const PIECES: Piece[] = [
   { id: 'brick-path', name: 'Brick path', group: 'Snow', blurb: 'A walking path of frosted bricks: no sliding.', map: ['#########', '#bbbbbbb#', '#bbbbbbb#', '#########'] },
   { id: 'grass-path', name: 'Grass path', group: 'Snow', blurb: 'A thawed walking path of grass between the drifts.', map: ['#########', '#ggggggg#', '#ggggggg#', '#########'] },
   { id: 'festive-path', name: 'Festive snowy path', group: 'Snow', blurb: 'Trodden snow strewn with ornaments: a walking path.', map: ['#########', '#jjjjjjj#', '#jjjjjjj#', '#########'] },
-  { id: 'ripples', name: 'Rippling ice', group: 'Ice', blurb: 'Waves spread from an epicenter and ripple the ice (never the snow): harder to read, same steering.', map: ring('.', 9, 7),
+  { id: 'ripples', name: 'Rippling ice', group: 'Ice', blurb: 'The ice itself is shaped in frozen rings round an epicenter (never the snow): harder to read, same steering.', map: ring('.', 9, 7),
     ripples: [{ x: 5, z: 4.5, amp: 0.35, freq: 0.6, reach: 5 }] },
   { id: 'fast', name: 'Fast ice', group: 'Ice', blurb: 'Polished blue ice with speed streaks: you slide faster.', map: ring('f') },
   { id: 'sea', name: 'Polar sea with floes', group: 'Water', blurb: 'Open water with ice floes you can stand on.',
