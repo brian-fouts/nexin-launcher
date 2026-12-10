@@ -580,6 +580,10 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
 18c2. **Gun review** (art-director; -). Flared muzzle reads; wood/iron/brass read as material, not plastic; length
    0.9-1.1 m against a 1.8 m human (shot beside an existing Menagerie human); game-LOD gun readable at ~75 px; muzzle
    smoke realistic soft grey on /effects. Fail goes back to 18c; 18d starts after a pass.
+   **Reviewed 2026-12-10: PASS** (art-director). Bell 2.75x, dark bore; walnut grain + black iron read as material
+   (no brass, allowed); 1.0 m beside the archer; game LOD at 75 px shows stock, barrel and flare bump; smoke soft
+   grey-white, pellets small dark dots. Carry into 18d/18f (not blocking): flash core warmer (orange-yellow, not a
+   white halo); the /effects gun is near-silhouette in the dark scene, so add a little key/rim light on the rest.
 18d. **Gunner model, rig, clips, LOD** [L1-L2, S1-S3] (artist; matchmaker-frontend). Download/clean, Mixamo
    auto-rig, required 4 clips then extras, art-anim cut-down, game LOD. If the clips push the game LOD over 600 KB,
    compress with art-anim; if still over, the game LOD keeps walk/attack/hit/die/idle/run and the extras live in the
