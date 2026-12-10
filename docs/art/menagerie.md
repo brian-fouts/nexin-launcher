@@ -1089,6 +1089,13 @@ planted right ankle with straight legs (0.35-2.75 s; Hips lifted per key so the 
 arms lift forward to the mummy reach on the way up, then settles into the idle stance (spine half way: ends 8 deg
 from vertical, idle is 16). The rise moves Hips ~0.9 m in Z (lying to standing), the attack none. Pose check
 passes on both files. Full 16,089 tris / 1.19 MB, game LOD 2,998 / 0.43 MB (smaller than before).
+Round 1 fixes (artist, 2026-12-11, AD review FAIL R1/R6): Grasp 2.0 s: starts from idle with the arms low, both
+rise together into the reach (0.1-0.75 s), clamp at 0.75-0.92 s; pelvis, legs and spine straighten toward the bind
+pose during the reach (right ankle pinned by Hips translation), 15 deg lean; elbows straight, wrists in line with
+the forearm, hands turn 35 deg inward and fingers curl 55 deg at the clamp. Loose strips (model change, both files):
+the two arm strips turned from hanging straight down in the bind to trailing along the arm (75 deg), rigidly
+skinned to arm/forearm, so they no longer stick out as boards with the arms down or forward; thigh strips 100%
+UpLeg (no Hips share). Full 1.21 MB, game 0.44 MB.
 
 ### Flesh golem (`flesh-golem`, "Flesh golem")
 
