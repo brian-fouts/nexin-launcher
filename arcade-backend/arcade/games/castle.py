@@ -81,6 +81,11 @@ UNITS = {
     # attacks ground units, buildings or the castle)
     "wyrm": dict(name="Harpy", hp=420, dmg=20, range=30, speed=95, cd=1.2, atk="normal", armor="medium", bounty=10,
                  splash=0, fly=True, hits=("air",), vs_air=1.3, weapon="claws"),
+    # owner 2026-12-10 (brief "The Troll returns: ground melee area"): "the troll seems like it would be melee aoe and the
+    # catapult would be ranged aoe". The crowd smasher: its club sweep hits every enemy ground unit within `splash` of its
+    # target (never buildings); a club smashes walls too (vs_fort, like the dragon's fire). Slowest melee: 62 > Archer 60
+    "troll": dict(name="Troll", hp=650, dmg=28, range=32, speed=62, cd=1.6, atk="normal", armor="heavy", bounty=10,
+                  splash=40, hits=("ground",), vs_fort=2.0, weapon="club"),
 }
 MELEE = 60  # a unit with a reach up to this fights hand to hand: it hits its own domain only
 DEFEND_R = 520  # enemies this close to your castle draw every unit still on your half
@@ -121,6 +126,7 @@ BUILDINGS = {
     "barracks": dict(cost=100, unit="footman", every=14, hp=500, income=2, label="Orc War Camp"),
     "kennel": dict(cost=90, unit="raider", every=12, hp=400, income=2, label="Goblin Den"),
     "stable": dict(cost=160, unit="knight", every=16, hp=600, income=3, label="Minotaur Pen"),
+    "quarry": dict(cost=160, unit="troll", every=18, hp=600, income=3, label="Troll Quarry"),
     "range": dict(cost=110, unit="archer", every=14, hp=450, income=2, label="Centaur Grove"),
     "archery": dict(cost=100, unit="bowman", every=14, hp=450, income=2, label="Archery Range"),
     "mage": dict(cost=140, unit="wizard", every=15, hp=450, income=3, label="Shaman Hut"),
@@ -136,6 +142,10 @@ BUILDINGS = {
 TOWER = dict(dmg=24, range=230, cd=1.0, atk="pierce", vs_air=0.5, step=50)
 # "Towers first": a unit inside an enemy tower's range (+ this) goes for the tower before other buildings or the castle
 TOWER_NOTICE = 40
+# bots (brief "The Troll returns", "Bots: placement and spending"): candidate spots on a LATTICE grid (divides CELL);
+# when the area is full a bot with >= price + SWAP_MARGIN gold sells a duplicate spawner to build its choice
+LATTICE = 15
+SWAP_MARGIN = 100
 SHRINE = dict(range=150, heal=10)
 CASTLE_GUN = dict(dmg=30, range=300, cd=1.2, atk="normal")
 
@@ -287,11 +297,17 @@ class Game(BaseGame):
         elif act == "strike":
             self.strike(pid, num(msg.get("x"), 0, 0, W), num(msg.get("y"), 0, 0, H))
         elif act == "sell":
-            b = self.buildings.get(int(num(msg.get("id"), -1)))
-            if b and b["owner"] == pid:
-                p["gold"] += b.get("paid", BUILDINGS[b["kind"]]["cost"]) // 2  # half of what it cost (towers rise)
-                del self.buildings[b["id"]]
-                self.emit("sell", x=b["x"], y=b["y"])
+            self.sell(pid, int(num(msg.get("id"), -1)))
+
+    def sell(self, pid, bid):
+        """Sell one of your buildings: half of what it cost back (towers rise). Returns the building, or None."""
+        b = self.buildings.get(bid)
+        if not b or b["owner"] != pid:
+            return None
+        self.players[pid]["gold"] += b.get("paid", BUILDINGS[b["kind"]]["cost"]) // 2
+        del self.buildings[bid]
+        self.emit("sell", x=b["x"], y=b["y"])
+        return b
 
     def occupied(self, team, x, y):
         """True when a building at (x, y) would overlap one of the team's buildings (touching is fine)."""
@@ -581,6 +597,8 @@ class Game(BaseGame):
             u["lock"] = u["tgt"]  # the first structure it hits: it stays on it (brief "Towers", rule 2)
         if not is_melee(spec):  # ranged: a shot (the Fire Dragon breathes); melee, the Harpy's claws too, swings
             self.emit("shot", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], a="fire" if u["kind"] == "drake" else spec["atk"])
+        elif spec["splash"]:  # the Troll's club sweeps through everyone round its target (the client draws the arc)
+            self.emit("swing", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], r=spec["splash"])
         else:
             self.emit("swing", x=u["x"], y=u["y"])
         dmg = self.roll(spec["dmg"])  # one roll per attack: a splash hits everyone in it for the same roll
@@ -657,31 +675,63 @@ class Game(BaseGame):
             return
         self.ai_t[pid] = self.rng.uniform(2.0, 4.0)
         choice = self._bot_choice(pid)
-        if p["gold"] < self.price(pid, choice):
+        price = self.price(pid, choice)
+        if p["gold"] < price:
             return
-        # any free point of the build area (no grid): towers and shrines toward the castle, spawners anywhere
-        x0 = zone_x0(team)
-        free = [(x, y) for x, y in ((self.rng.uniform(x0 + FOOT, x0 + COLS * CELL - FOOT),
-                                     self.rng.uniform(ZONE_Y + FOOT, ZONE_Y + ROWS * CELL - FOOT)) for _ in range(60))
-                if not self.occupied(team, x, y)]
-        if not free:
-            return
-        if choice in ("tower", "shrine"):
-            spot = max(free, key=lambda c: c[0] if team == 0 else -c[0])
-        else:
-            spot = self.rng.choice(free)
+        spot = self.bot_spot(team, choice)
+        if spot is None:
+            # the area is full (brief "Bots: placement and spending" rule 2): keep spending, one swap a decision
+            if p["gold"] < price + SWAP_MARGIN:
+                return
+            old = self.swap_out(pid, choice)
+            if old is None:
+                return
+            self.sell(pid, old)
+            spot = self.bot_spot(team, choice)
+            if spot is None:
+                return
         self.build(pid, choice, *spot)
 
-    MELEE_SPAWNERS = ("barracks", "kennel", "stable", "range")
+    def lattice(self, team, from_back):
+        """The bot's candidate spots (brief "Bots" rule 1): the build area on a LATTICE grid, column by column from the
+        back edge (far from the enemy) or the front edge, each column top to bottom. LATTICE divides CELL, so lattice
+        spots line up with the 6 x 10 slots and first-fit from both ends packs all of them."""
+        x0 = zone_x0(team)
+        xs = [x0 + FOOT + LATTICE * i for i in range(int((COLS - 1) * CELL / LATTICE) + 1)]
+        ys = [ZONE_Y + FOOT + LATTICE * j for j in range(int((ROWS - 1) * CELL / LATTICE) + 1)]
+        back_first = (team == 0) == from_back  # West's back edge is its smallest x
+        for x in (xs if back_first else xs[::-1]):
+            for y in ys:
+                yield x, y
+
+    def bot_spot(self, team, choice):
+        """The first free lattice point: spawners and the Bank from the back edge, towers and shrines from the front."""
+        front = choice in ("tower", "shrine")
+        return next(((x, y) for x, y in self.lattice(team, from_back=not front) if not self.occupied(team, x, y)), None)
+
+    def swap_out(self, pid, choice):
+        """Which of the bot's buildings it sells to make room (rule 2): its cheapest spawner of a kind it owns >= 2 of,
+        never a Bank, a tower or the choice's kind; ties: the oldest. None = nothing to sell."""
+        mine = [b for b in self.buildings.values() if b["owner"] == pid]
+        count: dict = {}
+        for b in mine:
+            count[b["kind"]] = count.get(b["kind"], 0) + 1
+        sellable = [b for b in mine if BUILDINGS[b["kind"]]["unit"] and b["kind"] != choice and count[b["kind"]] >= 2]
+        if not sellable:
+            return None
+        return min(sellable, key=lambda b: (BUILDINGS[b["kind"]]["cost"], b["id"]))["id"]
+
+    MELEE_SPAWNERS = ("barracks", "kennel", "stable", "range", "quarry")
     RANGED_SPAWNERS = ("archery", "mage", "workshop")
     ANY = ("barracks", "range", "kennel", "stable", "mage", "archery", "workshop", "roost", "tower", "shrine", "stable",
-           "mage", "archery")
+           "mage", "archery", "quarry")
 
     def _bot_choice(self, pid):
         """What a bot builds next (brief "Bots"): counter what the enemy fields. Enemy fliers >= 2: Archery Range /
         Shaman Hut / Harpy Eyrie (the Spire never otherwise); heavy -> Shaman; light -> Archery Range / Centaur
         Grove; medium -> War Camp / Goblin Den; a melee-only enemy (>= 4 units) -> Dragon Roost; >= 2 enemy Arrow
-        Towers -> Siege Workshop. A bot with spawners but no melee spawner builds one before a second ranged spawner."""
+        Towers -> Siege Workshop; >= 4 enemy Goblins -> Troll Quarry (its own roll, before the melee-only and armor
+        counters). A bot with spawners but no melee spawner builds one before a second ranged spawner."""
         team = self.players[pid]["team"]
         mine = [b["kind"] for b in self.buildings.values() if b["owner"] == pid]
         foes = [UNITS[u["kind"]] for u in self.units.values() if u["team"] != team]
@@ -693,6 +743,7 @@ class Game(BaseGame):
         counter = {"light": ["archery", "range"], "medium": ["barracks", "kennel"], "heavy": ["mage"]}
         melee_only = len(foes) >= 4 and not any(s.get("fly") or not is_melee(s) for s in foes)
         enemy_towers = sum(1 for b in self.buildings.values() if b["team"] != team and b["kind"] == "tower")
+        goblins = sum(1 for u in self.units.values() if u["team"] != team and u["kind"] == "raider")
         r = self.rng.random()
         if len(mine) < 2:
             choice = self.rng.choice(["barracks", "range", "kennel"])
@@ -702,6 +753,8 @@ class Game(BaseGame):
             choice = "bank"
         elif enemy_towers >= 2 and r < 0.6:
             choice = "workshop"
+        elif goblins >= 4 and self.rng.random() < 0.6:  # the crowd smasher vs the swarm (brief "The Troll returns")
+            choice = "quarry"
         elif melee_only and r < 0.6:
             choice = "roost"
         elif armor[top] >= 3 and r < 0.8:

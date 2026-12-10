@@ -49,6 +49,14 @@ const BANNER_Z = 0.36;
  *  foot at height y, the cloth flying to the right (+x, in view of the camera). */
 const flag = (x: number, z: number, y: number, s: number): Part => p("flag", x, z, s, -R, y);
 
+/** The Troll Quarry's rock heap (the Siege Workshop's placeholder too, for now). */
+const ROCK_HEAP: Part[] = [
+  p("rocks-large", -0.27, -0.1, [0.5, 1.3, 0.42]), p("rocks-large", 0.27, -0.12, [0.5, 1.25, 0.42], Math.PI),
+  p("rocks-large", 0, -0.32, [0.6, 1.6, 0.38], Math.PI), p("rocks-large", 0, -0.02, [0.5, 1.8, 0.42], R),
+  p("rocks-large", -0.3, 0.28, [0.4, 0.8, 0.4]), p("rocks-large", 0.3, 0.28, [0.38, 0.75, 0.4], Math.PI),
+  p("wall-narrow-gate", 0.04, 0.38, [0.34, 0.7, 0.34], -R), p("stairs-stone", 0.3, 0.08, [0.35, 1.3, 0.35], R, 0.05),
+  p("gate", 0.04, 0.42, [0.42, 0.62, 0.42], R), flag(-0.05, -0.08, 0.85, 0.6) ];
+
 export const RECIPES: Record<string, Recipe> = {
   // Orc War Camp: a squat square keep under a high roof (in the owner's colour), its timber door on the camera side,
   // two half walls closing an L-shaped yard (art-director round 1: "coloured roof, visible coloured door, bigger flag")
@@ -85,13 +93,11 @@ export const RECIPES: Record<string, Recipe> = {
   // Shaman Hut: the tallest, thinnest needle
   mage: { parts: [...tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-roof"], 0, 0, [0.34, 0.5]),
     flag(0, 0, 1.7, 0.35)] },
-  // Troll Quarry: the widest low building, a broad lumpy heap of big rocks, a small gate in front, stone stairs up it
-  workshop: { parts: [
-    p("rocks-large", -0.27, -0.1, [0.5, 1.3, 0.42]), p("rocks-large", 0.27, -0.12, [0.5, 1.25, 0.42], Math.PI),
-    p("rocks-large", 0, -0.32, [0.6, 1.6, 0.38], Math.PI), p("rocks-large", 0, -0.02, [0.5, 1.8, 0.42], R),
-    p("rocks-large", -0.3, 0.28, [0.4, 0.8, 0.4]), p("rocks-large", 0.3, 0.28, [0.38, 0.75, 0.4], Math.PI),
-    p("wall-narrow-gate", 0.04, 0.38, [0.34, 0.7, 0.34], -R), p("stairs-stone", 0.3, 0.08, [0.35, 1.3, 0.35], R, 0.05),
-    p("gate", 0.04, 0.42, [0.42, 0.62, 0.42], R), flag(-0.05, -0.08, 0.85, 0.6) ] },
+  // Troll Quarry (brief "The Troll returns", owner 2026-12-10): the widest low building, a broad lumpy heap of big
+  // rocks, a small gate in front, stone stairs up it (its own recipe again: the Siege Workshop had borrowed it)
+  quarry: { parts: ROCK_HEAP },
+  // Siege Workshop: PLACEHOLDER, still the Troll Quarry's rock heap until the art-director briefs its own look
+  workshop: { parts: ROCK_HEAP },
   // Dragon Roost: a very tall open hexagon column (battlements, no roof), rocks at its foot
   roost: { parts: [
     ...tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-top"], 0, -0.04, [0.5, 0.55]),
@@ -150,9 +156,9 @@ export function sideColors(board: { tm: number; c: number }[] | undefined): [num
 }
 
 /** Baked building sprites (tech D3): ≤ 512² each, at most SPRITE_CAP at 512²; past that Castle Squabble's spawners
- *  bake at 384² (one (kind, player) sprite each: 12 kinds x 10 players could be 120). */
+ *  bake at 384² (one (kind, player) sprite each: 13 kinds x 10 players could be 130). */
 export const SPRITE_PX = 512, SPRITE_PX_SMALL = 384, SPRITE_CAP = 64;
-export const SPAWNERS = ["barracks", "range", "archery", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
+export const SPAWNERS = ["barracks", "range", "archery", "kennel", "stable", "quarry", "mage", "workshop", "roost", "aerie"];
 export const bakePx = (live: number, kind: string) => (live >= SPRITE_CAP && SPAWNERS.includes(kind) ? SPRITE_PX_SMALL : SPRITE_PX);
 
 /** The baked image spans ±VIEW kit tiles around the building's foot; a kit tile is drawn this many game units wide. */

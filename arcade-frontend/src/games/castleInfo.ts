@@ -40,6 +40,9 @@ export function hitsWord(hits: string[]): string {
 /** A damage type is "strong vs" an armour it deals at least this much to (the 1.5 / 2.0 counters of the MATRIX). */
 export const STRONG = 1.5;
 
+/** A unit is "weak to" a damage type that deals at least this much to its armour (magic vs heavy). */
+export const WEAK = 2.0;
+
 /** The "Strong vs" clause, from the data: a flier that hits land only punishes armies with no ranged; an air-only one
  *  beats dragons and is useless without enemy fliers; siege is for buildings; otherwise the armour its damage type is
  *  strong against (MATRIX >= STRONG), plus fliers when it hits air harder (vs_air > 1). */
@@ -47,6 +50,12 @@ export function strongVs(u: UnitSpec, matrix = MATRIX): string {
   const g = u.hits.includes("ground"), a = u.hits.includes("air");
   if (u.fly && g && !a) return "Beats melee-only foes."; // brief: "Punishes armies with no ranged." (4 lines)
   if (a && !g) return "Beats dragons; useless if no enemy fliers.";
+  // brief "The Troll returns": a ground melee unit with a splash smashes crowds; its weakness is the damage type that
+  // deals >= WEAK to its armour
+  if (!u.fly && u.range <= MELEE && u.splash) {
+    const weak = Object.keys(matrix).filter((k) => (matrix[k]?.[u.armor] ?? 0) >= WEAK);
+    return `Smashes crowds${weak.length ? `; weak to ${weak.join(", ")}` : ""}.`;
+  }
   const row = matrix[u.atk] ?? {};
   // (brief: "Strong vs buildings; needs an escort." ran to 4 lines: shortened, per the brief's 3-line rule)
   if ((row.fort ?? 0) >= STRONG) return "Razes buildings; escort it.";

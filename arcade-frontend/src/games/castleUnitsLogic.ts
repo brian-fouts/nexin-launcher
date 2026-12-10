@@ -3,6 +3,9 @@
 import type { RosterEntry } from "../td/render/horde";
 import { WAGON_FILE, WAGON_HEIGHT } from "./catapultWagonLogic";
 
+/** The troll's "attack" (Smash) clip, seconds (its game LOD). */
+export const TROLL_SMASH_S = 2.67;
+
 /** Unit key (the game's) -> character. Heights are in game units (a build cell is 60; drawn big enough
  *  to read on a 2000-unit-wide field). */
 export const CASTLE_ROSTER: Record<string, RosterEntry> = {
@@ -16,6 +19,10 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   bowman: { model: "archer", name: "Archer", gait: "walk", height: 72, attack: "shoot" },
   // the Catapult Wagon (owner 2026-12-10): a vehicle, the Kenney Castle Kit siege-catapult moved in code (catapultWagon.ts)
   catapult: { model: WAGON_FILE, name: "Catapult Wagon", gait: "walk", height: WAGON_HEIGHT },
+  // the Troll returns (brief "The Troll returns", owner 2026-12-10: "the troll looks really good"): the Menagerie's troll
+  // (game LOD: walk, attack "Smash", hit, die), the biggest on the ground. One smash per hit: the 2.67 s clip plays at
+  // the club's 1.6 s cooldown (castle.py), and the sweep through the crowd is drawn as an arc on the ground (castle.ts)
+  troll: { model: "troll", name: "Troll", gait: "walk", height: 100, attackRate: TROLL_SMASH_S / 1.6 },
   raider: { model: "goblin", name: "Goblin Raider", gait: "run", height: 62, weapon: { kind: "dagger", metres: 1.3 } },
   // the fliers (Menagerie dragons): fly above the field, wings beating at a steady rate. Owner 2026-12-09: "the dragons
   // are quite big compared to everything else" (were 95 / 85: the wings made them read twice a grunt's size)
@@ -25,6 +32,15 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   // Body untinted, the wing feathers take the owner's colour; a little shorter than an orc grunt
   wyrm: { model: "harpy", name: "Harpy", gait: "fly", height: 76, attack: "attack", rate: 1, altitude: 80, paint: "^paint" },
 };
+
+/** The Troll's club sweep (castle.py emits "swing" with the target x2/y2 and the splash r): an arc round the target, a
+ *  half circle on the far side of it swept from one side to the other in the first half of the effect's life `p` (0..1).
+ *  Angles in the field's x/y (canvas arc), radius `r` = the splash: everything inside it took the hit. */
+export function sweepArc(x: number, y: number, x2: number, y2: number, r: number, p: number): { cx: number; cy: number; r: number; a0: number; a1: number } {
+  const dir = Math.hypot(x2 - x, y2 - y) < 1e-6 ? 0 : Math.atan2(y2 - y, x2 - x);
+  const a0 = dir - Math.PI / 2;
+  return { cx: x2, cy: y2, r, a0, a1: a0 + Math.PI * Math.min(1, Math.max(0, p) * 2) };
+}
 
 /** Units that are vehicles (rigid kit models animated in code, not Horde characters). */
 export const VEHICLES = new Set(["catapult"]);

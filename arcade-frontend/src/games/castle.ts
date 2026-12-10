@@ -11,9 +11,9 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
  *  banners, its HP bar and its units' rings all match the roofs of that player's buildings). */
 const teamOf = (g: any): string[] => sideColors(g?.board).map(color);
 const TEAM_NAME = ["West", "East"];
-// the 12 buildings of the roster (brief "Roster", owner 2026-12-10): one tile each on the command bar
-const ORDER = ["barracks", "range", "archery", "kennel", "stable", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
-const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", archery: "🏹", roost: "🐉", aerie: "🦇", kennel: "🗡", stable: "🐂", mage: "✨", workshop: "🛞",
+// the 13 buildings of the roster, one tile each on the command bar, and their keys (castleBar.ts)
+import { HOTKEYS, ORDER, PICK_KEYS, kindForKey } from "./castleBar";
+const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", archery: "🏹", roost: "🐉", aerie: "🦇", kennel: "🗡", stable: "🐂", quarry: "🪨", mage: "✨", workshop: "🛞",
   tower: "🗼", shrine: "✚", bank: "💰" };
 /** How far above its ground spot the Fire Dragon's mouth shows (altitude plus most of its height, foreshortened by the
  *  tilt; drawn smaller 2026-12-09: was 78). The only breather: the Harpy that replaced the Frost Dragon claws. */
@@ -27,7 +27,7 @@ import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo";
 import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
-import { PAD as MONSTER_PAD } from "./castleUnitsLogic";
+import { PAD as MONSTER_PAD, sweepArc } from "./castleUnitsLogic";
 
 export default function castle(c: GameCtx): GameClient {
   // the castles are Tower Defense's (owner), rendered in 3D offscreen (loaded on demand; plain squares until then)
@@ -85,10 +85,26 @@ export default function castle(c: GameCtx): GameClient {
       }
     }
   }
+  // the Troll's club sweeps (no new art: the smash clip plus an arc of dust swept through everyone it hits)
+  const sweeps: { x: number; y: number; x2: number; y2: number; r: number; t0: number }[] = [];
+  const SWEEP_LIFE = 420;
+  function drawSweeps(g2: CanvasRenderingContext2D, now: number) {
+    for (let i = sweeps.length - 1; i >= 0; i--) {
+      const w = sweeps[i], p = (now - w.t0) / SWEEP_LIFE;
+      if (p >= 1) { sweeps.splice(i, 1); continue; }
+      const a = sweepArc(w.x, w.y, w.x2, w.y2, w.r, p);
+      g2.save();
+      g2.lineCap = "round";
+      g2.strokeStyle = `rgba(214,196,160,${0.85 * (1 - p)})`; g2.lineWidth = 9;
+      g2.beginPath(); g2.arc(a.cx, a.cy, a.r, a.a0, a.a1); g2.stroke();
+      g2.strokeStyle = `rgba(255,255,255,${0.7 * (1 - p)})`; g2.lineWidth = 3;
+      g2.beginPath(); g2.arc(a.cx, a.cy, a.r, Math.max(a.a0, a.a1 - 0.6), a.a1); g2.stroke(); // the club's leading edge
+      g2.restore();
+    }
+  }
   const mouse = { x: -1, y: -1, shift: false };
   // every building, and the Rescue Strike, as a tile on the command bar along the bottom (owner: "the towers on castle
   // fight shouldn't be a scrollable list. it should be a pallette with every single option visible at all times")
-  const HOT = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
   // the big map scrolls (brief "Big map"): Follow (default) keeps your castle centred; Manual pans by arrows, the
   // screen edge or a drag; panning by hand switches to Manual; C (or the HUD button) toggles
   const hud = new Hud(c, { game: "castle-squabble", camera: "follow" }); // the shared HUD (hud.ts): coins on top, the selection below
@@ -107,10 +123,10 @@ export default function castle(c: GameCtx): GameClient {
   function buildPanel() {
     if (!stat || built || !cmd) return;
     built = true;
-    cmd.setTiles([...ORDER.map((k, i) => {
+    cmd.setTiles([...ORDER.map((k) => {
       const b = stat.buildings[k];
       const u = b.unit ? stat.units[b.unit] : null;
-      return { key: k, hot: HOT[i], label: b.label, icon: ICON[k], desc: buildingText(k, b, u, info()), onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
+      return { key: k, hot: HOTKEYS[k], label: b.label, icon: ICON[k], desc: buildingText(k, b, u, info()), onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
     }), { key: "strike", hot: "R", label: "Rescue Strike", icon: "☄", desc: "once per game · near your castle", onClick: () => { striking = !striking; sel = null; refresh(); } }]);
   }
 
@@ -136,15 +152,15 @@ export default function castle(c: GameCtx): GameClient {
     hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null, price(sel, g), info())
       : striking ? { title: "Rescue Strike", hint: "click near your castle" }
       : { title: `${TEAM_NAME[g.me.tm]} castle`, rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
-    hud.afford(g.me.gold, ORDER.map((k, i) => ({ label: stat.buildings[k].label, cost: price(k, g), how: `press ${HOT[i]} or click its tile below, then your build grid` })));
+    hud.afford(g.me.gold, ORDER.map((k) => ({ label: stat.buildings[k].label, cost: price(k, g), how: `press ${HOTKEYS[k]} or click its tile below, then your build grid` })));
   }
 
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT") return;
     if (e.key.startsWith("Arrow")) { keys.add(e.key); manual(); e.preventDefault(); return; }
     if (c.role !== "player") return;
-    const n = HOT.indexOf(e.key);
-    if (n >= 0 && n < ORDER.length) { sel = sel === ORDER[n] ? null : ORDER[n]; striking = false; refresh(); }
+    const pick = kindForKey(e.key);
+    if (pick) { sel = sel === pick ? null : pick; striking = false; refresh(); }
     if (e.key.toLowerCase() === "r") { striking = !striking; sel = null; refresh(); }
     if (e.key === "Escape") { sel = null; striking = false; refresh(); }
   };
@@ -211,7 +227,11 @@ export default function castle(c: GameCtx): GameClient {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
           if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
           else if (e.a === "magic") play("zap1|zap2", { vol: 0.12, gap: 0.15 });
-        } else if (e.k === "swing") play("ratchet", { vol: 0.05, gap: 0.25 });
+        } else if (e.k === "swing") {
+          play("ratchet", { vol: 0.05, gap: 0.25 });
+          // the Troll's club sweeps through the crowd round its target (castle.py sends the splash r): a dust arc
+          if (e.r && e.x2 != null) sweeps.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, r: e.r, t0: now });
+        }
         else if (e.k === "die") { if (e.id != null) monsters?.died(e.id, e.kind); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
         else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
         else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
@@ -343,6 +363,7 @@ export default function castle(c: GameCtx): GameClient {
         g2.fillRect(spot.x - g.cell / 2 + 2, spot.y - g.cell / 2 + 2, g.cell - 4, g.cell - 4);
       }
       drawBreaths(g2, now);
+      drawSweeps(g2, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
       // your castle is under attack while you look elsewhere: a banner and an arrow at the edge (click it or C: home)
@@ -362,7 +383,7 @@ export default function castle(c: GameCtx): GameClient {
       label(g2, fmtTime(g.tl - g.t), w / 2, 26, 14, "#ccc");
       label(g2, `${g.castle[1]} ${TEAM_NAME[1]} castle`, w / 2 + 30, 26, 16, TEAM[1], "left");
       if (g.me) {
-        if (!sel && !striking) label(g2, `Pick a building below (1-9, 0, -), then click your build grid · ${hud.cameraMode === "follow" ? "camera on your castle (C: manual)" : "arrows, screen edge or drag pan · C: home"}`, w / 2, h - 12, 13, "#adb5bd");
+        if (!sel && !striking) label(g2, `Pick a building below (${PICK_KEYS}), then click your build grid · ${hud.cameraMode === "follow" ? "camera on your castle (C: manual)" : "arrows, screen edge or drag pan · C: home"}`, w / 2, h - 12, 13, "#adb5bd");
       }
       hud.scoreboard([...g.board].sort((a: any, b: any) => a.tm - b.tm)
         .map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id })));
@@ -398,6 +419,7 @@ function drawUnit(g2: CanvasRenderingContext2D, kind: string, col: string, x: nu
     case "knight": g2.arc(x, y, 11, 0, Math.PI * 2); break;
     case "wizard": for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 4 : 10; g2.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g2.closePath(); break;
     case "catapult": g2.rect(x - 12, y - 7, 24, 14); break;
+    case "troll": g2.arc(x, y, 13, 0, Math.PI * 2); break;
     case "drake": case "wyrm": g2.moveTo(x - 14, y); g2.lineTo(x, y - 8); g2.lineTo(x + 14, y); g2.lineTo(x, y + 6); g2.closePath(); break;
     default: g2.arc(x, y, 6, 0, Math.PI * 2);
   }

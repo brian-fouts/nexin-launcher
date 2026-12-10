@@ -14,12 +14,14 @@ import blingSrc from "./bling.ts?raw";
 import shaderSrc from "./stoneShader.ts?raw";
 import spriteSrc from "./castleSprite.ts?raw";
 
-const SPAWNERS = ["barracks", "range", "archery", "kennel", "stable", "mage", "workshop", "roost", "aerie"];
+const SPAWNERS = ["barracks", "range", "archery", "kennel", "stable", "quarry", "mage", "workshop", "roost", "aerie"];
 const SQUABBLE = [...SPAWNERS, "tower", "shrine", "bank"];
+/** The Siege Workshop still wears the Troll Quarry's rock heap (placeholder until the art-director briefs its look). */
+const UNIQUE = SPAWNERS.filter((k) => k !== "workshop");
 
 describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
   it("every building is built from Castle Kit pieces only, all of them in the repo", () => {
-    expect(Object.keys(RECIPES).sort()).toEqual(["aerie", "archery", "bank", "barracks", "barricade", "fort", "fortress", "kennel", "mage", "range", "roost", "shrine", "stable", "tower", "workshop"]);
+    expect(Object.keys(RECIPES).sort()).toEqual(["aerie", "archery", "bank", "barracks", "barricade", "fort", "fortress", "kennel", "mage", "quarry", "range", "roost", "shrine", "stable", "tower", "workshop"]);
     const files = Object.keys(import.meta.glob("../../public/models/castle/*.glb")).map((f) => f.split("/").pop()!.replace(".glb", ""));
     for (const p of KIT_PIECES) expect(files, p).toContain(p);
     for (const p of Object.keys(PIECE_BOX)) expect(KIT_PIECES).toContain(p);
@@ -80,18 +82,23 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
 
   it("every spawner has its own look and its own overall shape (owner: completely unique from the others)", () => {
     const look = (k: string) => JSON.stringify(RECIPES[k].parts.map((q) => [q.piece, Math.round(q.x * 10), Math.round(q.z * 10)]));
-    expect(new Set(SPAWNERS.map(look)).size).toBe(SPAWNERS.length);
+    expect(new Set(UNIQUE.map(look)).size).toBe(UNIQUE.length);
     const shape = (k: string) => { const b = bounds(RECIPES[k]); return `${Math.round(b.half * 10)}:${Math.round(b.height * 5)}:${[...new Set(RECIPES[k].parts.map((q) => q.piece))].sort()}`; };
-    expect(new Set(SPAWNERS.map(shape)).size).toBe(SPAWNERS.length);
+    expect(new Set(UNIQUE.map(shape)).size).toBe(UNIQUE.length);
+  });
+
+  it("the Troll Quarry has the rock heap back; the Siege Workshop keeps it as a placeholder for now", () => {
+    expect(RECIPES.quarry.parts).toBe(RECIPES.workshop.parts);
+    expect(logic.SPAWNERS).toEqual(SPAWNERS);
   });
 
   it("Troll Quarry is the widest building; Goblin Den a wide mound with a door (art-director, step 9 review)", () => {
     const noFlag = (r: Recipe) => bounds({ ...r, parts: r.parts.filter((p) => p.piece !== "flag") }); // a thin pole
-    const q = noFlag(RECIPES.workshop), d = noFlag(RECIPES.kennel);
+    const q = noFlag(RECIPES.quarry), d = noFlag(RECIPES.kennel);
     for (const k of SQUABBLE) expect(q.half, k).toBeGreaterThanOrEqual(bounds(RECIPES[k]).half - 1e-9);
-    expect(RECIPES.workshop.parts.filter((p) => p.piece === "rocks-large").length).toBeGreaterThanOrEqual(5);
-    const gate = RECIPES.workshop.parts.find((p) => p.piece === "wall-narrow-gate")!;
-    expect(gate.sx).toBeLessThan(Math.max(...RECIPES.workshop.parts.filter((p) => p.piece === "rocks-large").map((p) => p.sx)));
+    expect(RECIPES.quarry.parts.filter((p) => p.piece === "rocks-large").length).toBeGreaterThanOrEqual(5);
+    const gate = RECIPES.quarry.parts.find((p) => p.piece === "wall-narrow-gate")!;
+    expect(gate.sx).toBeLessThan(Math.max(...RECIPES.quarry.parts.filter((p) => p.piece === "rocks-large").map((p) => p.sx)));
     expect(d.half).toBeGreaterThan(0.45);
     expect(RECIPES.kennel.parts.map((p) => p.piece)).toEqual(expect.arrayContaining(["wall-doorway", "gate"]));
   });
@@ -105,7 +112,7 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
   it("the small buildings stand up to an Orc Grunt: a grunt beside one reaches about its eaves, none taller than the keep (art-director round 1)", () => {
     const noFlag = (r: Recipe) => bounds({ ...r, parts: r.parts.filter((p) => p.piece !== "flag") });
     const cu = spriteSize(60) / (2 * CASTLE_VIEW), keep = 21.4 * cu, grunt = CASTLE_ROSTER.footman.height;
-    for (const k of ["kennel", "workshop", "stable", "shrine"]) {
+    for (const k of ["kennel", "quarry", "stable", "shrine"]) {
       const h = noFlag(RECIPES[k]).height * TILE_UNITS;
       expect(h, k).toBeGreaterThanOrEqual(0.7 * grunt);
       expect(h, k).toBeLessThan(keep);
