@@ -70,10 +70,10 @@ export const CHARACTERS: Creature[] = [
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
-  // the Gunner (plan 18, owner 2026-12-10: hood, leather armour, a blunderbuss; future long-gun mode): "Nomad Marksman"
-  // (SuperKapoo913, CC-BY) with his flintlock removed, a wool hood shell added, regraded warm brown, auto-rigged on
-  // Mixamo; Mixamo rifle clips. The gun is a separate, swappable prop (longGuns.ts GUNS), dropped on death.
-  { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, review: 'New: the Gunner, hooded hunter with a blunderbuss (walk, fire, hit, die, aim, kneel, roll)', prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', roll: 'Dodge roll' } },
+  // the Gunner (plan 18, owner 2026-12-10: hood, leather armour, a blunderbuss; future long-gun mode; 2026-12-11: "the
+  // hood looks out of place and it has no face"): Mixamo's Arissa, whose hood is part of her cloak and open at the front,
+  // regraded warm brown leather, face paint cleaned off; Mixamo rifle clips. The gun is a separate, swappable prop (longGuns.ts GUNS), dropped on death.
+  { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, review: 'Updated: the Gunner now shows her face, hood part of the cloak; blunderbuss (walk, fire, hit, die, aim, kneel, roll)', prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', roll: 'Dodge roll' } },
   { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' } },
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },

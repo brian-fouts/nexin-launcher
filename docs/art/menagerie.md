@@ -739,6 +739,13 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    render was a bare-GLB preview without it: new shots are the real game actor top-down; (3) attire highlights
    compressed (knee 95, slope 0.3), so wraps read as leather browns; (4) clip sheet re-shot front/side 3/4 with labels,
    lineup re-rendered with the blunderbuss in his hands.
+   **Owner feedback 2026-12-11:** "gunner looks ok. the hood looks out of place and it has no face". **Fixed (artist):**
+   body switched to the brief's fallback, Mixamo's Arissa: real face (eyes, nose, mouth, skin; her red face paint
+   painted out) framed by a hood that is part of her cloak/mantle over the shoulders, open at the front. Her bow and
+   daggers removed; black/teal leather regraded to warm brown with oxblood trim (hood and cloak same leather family,
+   teal back emblem toned to leather); unweighted leaf bones pruned (60 joints). Same nine Mixamo rifle clips, same
+   shot/drop times (gunnerHands.json re-sampled, tests pass). Full 7,322 tris / 2.0 MB; game LOD 3,399 tris, 1 draw,
+   256 px, 0.35 MB. Nomad Marksman and Caban credits replaced by Arissa (Mixamo).
 18f. **Review + perf** [L3, B1-B3] (art-director; -). Shots per 18a, the `die` end pose from the side at floor
    level, and the 18b test rod at 0.6 m and 1.6 m in the aim pose (both hands on, barrel on the aim line, butt at the
    shoulder); game LOD at ~75 px top-down with hood and gun readable (L3). 4x CPU throttle, ~10 s each: B1 Menagerie full Gunner cycling attack/aim/run (no reload clip, 18a) >= 30 fps, p95
