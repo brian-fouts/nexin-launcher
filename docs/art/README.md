@@ -264,3 +264,9 @@ file must pass.
     long musket with a brass spyglass (sniper; dakotakimble's blunderbuss is a candidate base), hand-cranked
     multi-barrel volley gun (machine gun), double-barrel coach gun (shotgun), stubby mortar-mouthed launcher (grenade
     launcher); each with its fire kind (`single`, `burst`, `spread`, `lob`) and, if a matching clip exists, its reload.
+20. **Horror five** (owner, 2026-12-10: "please use your judgement to add a few more horror kind of characters. we
+    already have a vampire, skeleton (requested), zombie, ghoul, necromancer.. we should have like 5ish more of these
+    sort of things."): werewolf, mummy, flesh golem, scarecrow, wraith. Brief:
+    [menagerie.md](menagerie.md#horror-five-werewolf-mummy-flesh-golem-scarecrow-wraith) (plan feedback-2026-12-10).
+    New general rules: a new creature never reuses its nearest existing neighbour's walk or attack clip; a floating
+    spectre floats upright with no legs and its hem never touches the floor except in `die`.

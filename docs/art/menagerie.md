@@ -525,3 +525,358 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
 8. /credits names every source (model(s), textures, Mixamo). The gun is a separate prop (switching `gun` in the entry
    needs no new character file; 18b tests prove it).
 9. Other Menagerie entries keep their buttons; B1-B3 numbers recorded in docs/art/README.md.
+
+## Horror five (werewolf, mummy, flesh golem, scarecrow, wraith)
+
+> Plan: [docs/feedback-2026-12-10.md](../feedback-2026-12-10.md#horror-five-werewolf-mummy-flesh-golem-scarecrow-wraith-planned-2026-12-10),
+> step 1 (brief) -> 2 gate ids + wraith float -> one build + one review per creature -> 13 docs. Tech limits:
+> [H1-H10](../tech/feedback-2026-12-10.md) on top of F3/F4/F9/F10/V2/V4/V5 of
+> [feedback-2026-12-08](../tech/feedback-2026-12-08.md). Written 2026-12-10 (art-director, mode=brief). Status:
+> **brief written**, none built. Ids fixed: `werewolf`, `mummy`, `flesh-golem`, `scarecrow`, `wraith`.
+
+### Owner's words
+
+- 2026-12-10: "please use your judgement to add a few more horror kind of characters. we already have a vampire,
+  skeleton (requested), zombie, ghoul, necromancer.. we should have like 5ish more of these sort of things."
+- Standing rules: never import a creature missing move, attack, hit or die (2026-12-08); Mixamo auto-rigger approved;
+  owner wants these quickly, so a ready Mixamo character is the first choice where one fits.
+
+### Shared direction (all five)
+
+- **Style:** dark horror, realistic rendering (README). Grimy, matte, worn; nothing glossy, plastic, cute or cartoon.
+  No glow except, where a section allows it, dim eyes (emissive <= 0.3, H3). No particles, no cloth sim.
+- **Blood:** deep red only (dried ~#3e0a0c, fresh ~#6e0f12; wet only in the roughness map), never cartoon red,
+  orange-red or emissive. Only where the section says.
+- **Readability:** under the standard Menagerie light every one must read as shapes and materials, never a black blob:
+  keep the darkest large area above ~#2a2a2a and the key feature (face, claws, hands, straw) lighter than the body.
+- **Loose detail** (cloth tears, bandage strips, straw, robe hem and wisps): skinned mesh with alphaTest cutout
+  (>= 0.5, double-sided), weighted to existing joints only (H3, V5). <= 4 materials full, 1 on the game LOD.
+- **No props:** `prop` unset on every entry. Claws, sickles and twig fingers are part of the hand mesh. No post,
+  sarcophagus, scythe, lantern or weapon.
+- **Sources:** route a (ready Mixamo character + Mixamo clips), b (CC0/CC-BY Sketchfab, regraded, Mixamo auto-rig +
+  Mixamo clips), c (two sources, each credited). Download per 15a/F11 (token from tokens.env, archive in its own new
+  empty folder, nothing in it executed). Raw Mixamo files only in the private art folder, never in git.
+- **AI check on every Sketchfab download** (README backlog 17, fae brief): reject a source with "Meshy/Tripo/Rodin/AI"
+  anywhere in the archive or page, a single baked-light texture with no roughness/normal map, or triangle soup with no
+  edge loops at the joints. Then take the second pick and say so in the report.
+- **Swap rule (plan):** a creature with no a/b/c source in one search session is replaced by a stand-in from banshee,
+  plague doctor (no mask IP), headless horseman (on foot), lich; the artist records the swap here, no owner question.
+- **Clips:** every clip below is a real Mixamo name (checked 2026-12-10 in the Mixamo catalogue). First choice, then
+  the alternative in brackets. No pick reuses its nearest neighbour's walk or attack, and none of the five uses
+  Zombie Walk, Zombie Attack or Zombie Dying (zombie, Mutant, vampire-demon) or the Mutant pack (wendigo, Mutant).
+  Known neighbour clips: wendigo and Mutant = Mutant Walking / Mutant Swiping / Mutant Roaring / Mutant Dying;
+  zombie and skeleton = Zombie Walk / Zombie Attack / Zombie Dying; vampire-demon = Sneak Walk, Zombie Attack, Hit
+  Reaction, Zombie Dying, Zombie Stand Up, Mutant Jump Attack (README 17c); fae = Crouched Walking, zombie swipe,
+  flinch, Falling Back Death. Troll, frost giant and Black wolf use their own source clips; Nightshade uses Mixamo
+  caster clips. The artist confirms the neighbour's actual clip in the private art folder before baking and writes
+  it in the "neighbour" column of the build report. Clip names in the file follow H2 (attack = `attack`, `slash` or
+  `smash`; labels are labels only); root motion stripped, in place; feet planted in walk/run (no sliding).
+- **H1 drop order** if the full .glb is over 3 MB after `art-anim.mjs`: drop extras from the end of each table's
+  extras first (never walk/attack/hit/die) and record the dropped clip in that creature's section.
+
+### Build order (quickest first)
+
+1. **Mummy**: one textured, fully bandaged Sketchfab body; only the head wrap and loose strips to add.
+2. **Werewolf**: one textured Sketchfab body; torn trousers and shirt shreds to add.
+3. **Scarecrow**: one Sketchfab model if it passes the AI check; else route c (slower).
+4. **Flesh golem**: Mixamo body already rigged, but skin repaint, stitches and the oversized arm take time.
+5. **Wraith**: two sources plus step 2's `wraithFloat.ts` (must land first) and the H6/H7 leg and die work.
+
+Each build deploys on its own (`scripts/deploy.sh matchmaker-frontend`) and is reviewed live before the next.
+
+### Werewolf (`werewolf`, "Werewolf")
+
+**Source (route b).**
+1. **Primary: "Howling" by danieledefilippis**, Sketchfab, **CC-BY 4.0**, 52,300 faces / 32.7k verts, textured PBR
+   game model, no rig, 2021-10-08. https://sketchfab.com/3d-models/howling-dcfbf9904cd64ea598d5600e7451a6d1
+   Why: a full-body original werewolf game model (author's UE5 portfolio piece): long snarling muzzle with fangs,
+   upright ears, a shaggy mane over the shoulders, long clawed hands, heels lifted. Nude: clothes are added.
+2. **Second: "Alpha werewolf" by sprngtrp727**, CC-BY 4.0, 28,946 faces, textured, 2021-11-26,
+   https://sketchfab.com/3d-models/alpha-werewolf-8eb41176dece43998661b8fa14c1da33
+Rejected: "AWIL Werewolf" (film IP: An American Werewolf in London), "Skyrim Werewolf Rig" (game rip), Mulberry_Bill
+"Werewolf" (456k untextured sculpt), Tilt Brush and furry/Aphmau uploads (cartoony), "Werewolf Walking (Furry)".
+
+**Look.**
+- Shape: hulking and heavy, ~2.3 m to the ear tips standing, wider in the chest and shoulders than the wendigo, a thick
+  fur mass on neck, shoulders and forearms, long muzzle, upright ears, heels lifted (digitigrade or close to it).
+  The wendigo is gaunt with a skull face and antlers; side by side they must not share an outline.
+- Fur: charcoal to dark grey-brown, lighter ash grey on chest, throat and inner arms so the body reads (no black blob).
+  Mane as alphaTest fur cards. Skin on pads, nose and lips dark grey, matte. Not the wendigo's bone grey and dark red.
+- Clothes (artist builds, like the vampire's): human trousers ripped off at mid-shin with ragged hems, burst at the
+  thigh; the shirt is almost gone, shreds hanging from one shoulder and the waist. CC0 Poly Haven/ambientCG fabric,
+  dark denim or brown wool, tears as cutouts. No belt buckles, armour or straps.
+- Blood: muzzle, chin, chest fur and claws, deep red. Teeth yellowed ivory, gums dark red. Eyes amber with a wet
+  highlight, **no glow**. Claws dark horn, 6-10 cm.
+- Materials (<= 4): fur/skin, fur cards, cloth, mouth/eyes. Fur roughness 0.8-0.9, cloth 0.85-0.95, teeth 0.4.
+
+**Clips.**
+
+| Name | Label | Mixamo clip (alternative) | Must look like |
+|---|---|---|---|
+| `walk` | - | Orc Walk (Dwarf Walk) | heavy, rolling, shoulders forward; not the wendigo's Mutant Walking |
+| `attack` | "Maul" | Quad Punch (Combo Punch) | fast claw flurry with open hands (fingers baked to a claw curl, never fists) |
+| `hit` | - | Big Side Hit (Standing React Large From Front) | |
+| `die` | - | Standing React Death Forward (Death From The Front) | ends face down on the floor |
+| `roar` | "Howl" | Roar (Yelling Out) | head thrown back at the peak (artist keys the neck up if the clip doesn't) |
+| `run` | "Lope" | Crouched Run (Medium Run) | secondary to `walk` (H2) |
+| `pounce` | "Pounce" | Jump Attack (Standing Jump) | ends on the floor; not vampire-demon's Mutant Jump Attack |
+
+H1 drop order: `pounce`, then `run`.
+
+**Credit line:** "Howling" by danieledefilippis (Sketchfab, CC-BY 4.0, URL); changed: torn clothes added (Poly Haven/
+ambientCG CC0 fabric, credited), blood added, decimated, Mixamo auto-rig, Mixamo clips, game LOD.
+
+**Review shots:** beside the wendigo and the Black wolf; head 3/4 close-up (muzzle, fangs, blood); each clip
+mid-motion; die from the side at floor level; game LOD at ~75 px top-down beside the wendigo, in walk.
+
+**Done means (werewolf).**
+1. Reads as a werewolf: wolf head with long muzzle, upright ears, fangs, fur mass, clawed hands, torn human clothes.
+2. Beside the wendigo: heavier, furred, no skull face, no antlers; clearly a different creature, not a recolour.
+3. Fur charcoal/grey-brown with lighter chest; face, claws and clothes read under the Menagerie light; no glow.
+4. Blood deep red on muzzle and claws, never cartoon red.
+5. Height ~2.3 m (2.1-2.5) to the ear tips.
+6. Walk, Maul, hit, die, Howl, Lope, Pounce play (or the dropped extras are recorded); Maul hands are claws, not fists.
+7. Feet planted in walk and Lope; die ends on the floor, nothing through it.
+8. Game LOD at ~75 px reads as a hunched furred biped with a muzzle, not a dark blob.
+
+### Mummy (`mummy`, "Mummy")
+
+**Source (route b).**
+1. **Primary: "The Mummy" by apsmassi**, Sketchfab, **CC-BY 4.0**, 30,374 faces / 15.3k verts, textured, no rig,
+   2022-06-13. https://sketchfab.com/3d-models/the-mummy-39aa60338db4419abd5bd512babb56f1
+   Why: full body wrapped in layered bandage strips with a few loose ends already modelled; A-pose, so it auto-rigs
+   cleanly. Its head is a bare grey human face: the artist wraps it (see Look).
+2. **Second (route c): "Zombie_Smoke_Mummy_Character" by ahmagh2e**, CC-BY 4.0, 15,649 faces, textured, 2024-12-31,
+   https://sketchfab.com/3d-models/zombiesmokemummycharacter12mb-855ade268167415e954f4377ed4519c5 (a desiccated
+   body, no bandages) + bandage shell and strips built by the artist with a CC0 linen/gauze texture. Post-2023: the
+   AI check is strict here.
+Rejected: PUBG/Fortnite mummy skins (game IP), "Murray - Hotel Transylvania" (film IP), D3mtt "Mummy" (cartoon
+head bust), "Stylized"/chibi mummies (cartoony), s8819296 uploads (AI dumps), museum scans (real human remains).
+
+**Look.**
+- Shape: gaunt, stiff, upright-ish, ~1.85 m. Not a wrapped zombie: no hunch, no lolling head; arms move stiffly.
+- Linen: grey-brown, dirty and aged (#8a7d66 highlights to #5c5244, stains #3a3128), layered wraps with visible strip
+  edges. 3-6 loose strips (20-50 cm) trailing from forearms, waist and one knee, alphaTest, frayed ends.
+- Head: fully wrapped except a gap over the eyes and a torn gap at the mouth showing dried leathery skin (#3b2a20)
+  and a few yellowed teeth. Eye sockets dark; at most a faint dull glint (emissive <= 0.3) or none.
+- Gaps elsewhere (a hand, a shin) show the same dried skin. Dust in the crevices. No gold, jewellery, pharaoh
+  headdress or Egyptian props; no blood (dry undead).
+- Materials (<= 4): linen (roughness 0.9-0.95), linen strips (alphaTest), dried skin/teeth/eyes (0.7-0.8).
+
+**Clips.**
+
+| Name | Label | Mixamo clip (alternative) | Must look like |
+|---|---|---|---|
+| `walk` | - | Injured Walk (Walker Walk) | stiff, dragging shamble, upright torso; not Zombie Walk |
+| `attack` | "Grasp" | Strangling (Grab And Slam) | both hands reach and clamp at throat height |
+| `hit` | - | Stomach Hit (Getting Hit) | stiff recoil |
+| `die` | - | Standing Death Backward 01 (Dying Backwards) | topples back stiffly, ends flat on the floor |
+| `idle` | "Idle" | Injured Hurting Idle (Injured Idle) | |
+| `rise` | "Rise" | Getting Up (Standing Up) | starts lying on its back on the floor, no sarcophagus; not vampire-demon's Zombie Stand Up |
+
+H1 drop order: `idle`, then `rise`.
+
+**Credit line:** "The Mummy" by apsmassi (Sketchfab, CC-BY 4.0, URL); changed: head wrapped, loose strips added,
+regraded, decimated, Mixamo auto-rig, Mixamo clips, game LOD.
+
+**Review shots:** beside the zombie; head close-up (wrap, eye gap, mouth tear); each clip mid-motion; rise from its
+first frame (lying) to standing; die from the side at floor level; game LOD at ~75 px beside the zombie, in walk.
+
+**Done means (mummy).**
+1. Reads as a mummy: wrapped head to foot in aged grey-brown linen with trailing strips; dried skin in a few gaps.
+2. Beside the zombie: upright and stiff, wrapped silhouette, different walk and attack; not a wrapped zombie.
+3. Linen reads as cloth with strip edges and stains, matte; not a smooth plastic suit, not bright white.
+4. No glow beyond a faint eye glint; no gold, headdress, sarcophagus or other object.
+5. Height ~1.85 m (1.75-1.95).
+6. Walk, Grasp, hit, die, Idle and Rise play (or the drop is recorded); Rise starts on the floor and ends standing.
+7. Strips swing with the body (skinned), never stretch into spikes or poke through the floor; die ends on the floor.
+8. Game LOD at ~75 px reads as a pale wrapped figure, lighter than the zombie.
+
+### Flesh golem (`flesh-golem`, "Flesh golem")
+
+**Source (route a, reworked: ready Mixamo character + CC0 textures).**
+1. **Primary: Mixamo "Brute"** (Adobe Mixamo, rigged, textured): a big bald shirtless man in work trousers. Already
+   rigged on Mixamo, so no auto-rig step. The artist turns him into the golem: repainted patchwork skin, stitches and
+   staples, one oversized arm, hunch, scaled to 2.6 m. Skin patch and stitch detail from CC0 textures (ambientCG/Poly
+   Haven leather/skin/fabric, credited) painted into his texture.
+2. **Second (route b): "Flesh Golem" by Eddie06**, Sketchfab, CC-BY 4.0, 15,575 faces, 2024-12-12,
+   https://sketchfab.com/3d-models/flesh-golem-0381d36635c746adbb968112d5e906d5: an original amalgam of body parts
+   and overgrown muscle (portfolio lore piece). Red demonic tint today: regrade to the palette below; drop horns or
+   spikes if it has them. Post-2023: AI check strict.
+Rejected: Marvel "Abomination" uploads (IP), "Frankenstein's Monster" fan models (flat head/bolts look, Fate IP),
+abcd.169306 "Flesh Golem" (a multi-limbed insect beast, 425k), s8819296 "Stitched Patchwork Abomination" (AI dump),
+Atahan3D 2026 bulk uploads (AI signs), Mixamo "Pumpkinhulk" (pumpkin head) and "Parasite" (reptile head, too close
+to the Mutant).
+
+**Look.**
+- Shape: ~2.6 m, hunched, lumbering. Uneven shoulders: the right arm and shoulder ~1.3x the left (mesh scaled before
+  weighting is kept; joints stay at 65 or fewer), right hand big enough to wrap a head. Bald, lumpy, scarred head of
+  normal shape: **no flat top, no neck bolts, no green skin**.
+- Skin: a patchwork of mismatched tones: pale grey-pink, sallow yellow, bruised purple-grey, one darker brown patch.
+  Patches meet at crude dark stitches (thick black-brown thread, X-stitches) and dull rusty iron staples. Seams
+  weep dried deep-red blood; a few puckered scars. Matte (0.7-0.85), slight wet sheen only on the weeping seams.
+- Clothes: Brute's trousers torn and stained; barefoot or boots split open. No belts with buckles, chains or armour.
+- Versus Troll, Frost giant, Mutant: no tusks, no ice, no reptile head; the stitched patchwork and the one huge arm
+  carry the read.
+- Eyes: mismatched (one clouded), no glow.
+
+**Clips.**
+
+| Name | Label | Mixamo clip (alternative) | Must look like |
+|---|---|---|---|
+| `walk` | - | Dwarf Walk (Walker Walk) | slow, heavy, side-to-side lumber at 2.6 m scale |
+| `smash` | "Crush" | Smash (Grab And Slam) | overhead two-hand slam led by the big arm |
+| `hit` | - | Big Stomach Hit (Big Hit To Head) | barely staggers: heavy |
+| `die` | - | Falling Forward Death (Knocked Down) | falls forward like a felled tree, ends on the floor |
+| `roar` | "Bellow" | Standing Yell (Yelling While Standing) | |
+| `idle` | "Idle" | Orc Idle (Dwarf Idle) | |
+
+H1 drop order: `idle`, then `roar`.
+
+**Credit line:** Adobe Mixamo "Brute" (Mixamo licence); changed: patchwork skin repainted with CC0 textures (named,
+author, licence), stitches and staples, right arm enlarged, scaled to 2.6 m, Mixamo clips, game LOD. If pick 2:
+"Flesh Golem" by Eddie06 (CC-BY 4.0, URL); changed: regraded, decimated, Mixamo auto-rig, clips, game LOD.
+
+**Review shots:** beside the Troll, Frost giant and Mutant (true scale, same camera); head and big-arm close-up
+(stitches, staples, skin tones); each clip mid-motion; die at floor level; top-down game camera at ~75 px beside Troll,
+Frost giant and Mutant.
+
+**Done means (flesh golem).**
+1. Reads as a stitched flesh golem: patchwork of mismatched skin tones, crude stitches and staples, scars.
+2. No green skin, flat head or neck bolts (not the film monster).
+3. Hunched, uneven shoulders, one clearly oversized arm; ~2.6 m (2.45-2.75), taller than the Mutant.
+4. Beside Troll, Frost giant and Mutant: a different creature at a glance (outline and skin).
+5. Blood only as dried deep-red seepage at seams; no glow.
+6. Walk, Crush, hit, die, Bellow, Idle play (or the drop is recorded); label reads "Crush", not "Smash".
+7. Feet planted; die ends on the floor, nothing through it.
+8. Game LOD at ~75 px: the lopsided big-arm outline still shows.
+
+### Scarecrow (`scarecrow`, "Scarecrow")
+
+**Source.**
+1. **Primary (route b): "Creepy Scarecrow – Horror Stylized" by Purple.Point**, Sketchfab, **CC-BY 4.0**, 39,921
+   faces, textured, 1 animation, 2025-07-27.
+   https://sketchfab.com/3d-models/creepy-scarecrow-horror-stylized-7e2c4f8cef9e4cb682dbd265d7641dea
+   Why: full walking body (legs, boots, no post), a sack-cloth face with a stitched grin, battered hat, long torn coat,
+   straw bursting at collar, cuffs and hem, twig-like hands. Risk: 2025 upload with marketing copy and a burst of
+   same-month horror uploads by the author: **the AI check decides**. Also reject it if it renders cartoony after the
+   regrade (rounded toy proportions, flat painted texture). Its own animation and rig are discarded.
+2. **Second (route c): Mixamo "Peasant Man"** (ragged clothes, rigged) + parts built by the artist: a burlap sack
+   head over the head (stitched mouth, cut eye holes, tied at the neck with twine), straw cards bursting at collar,
+   cuffs, waist and holes, a battered wide hat, and long curved twig/sickle fingers as part of the hand mesh. Burlap,
+   straw and wood from CC0 textures (Poly Haven/ambientCG), each credited.
+Rejected: Batman "Scarecrow" uploads (DC IP), "Dark Deception" and "Poppy Playtime" scarecrows (game IP), stylized
+post scarecrows (unalaltindag, baardus, smartinius: props on a pole, cartoony), ahmagh2e "Scarecrow" (hooded robe on
+a post: too close to the wraith's outline), Phu.99 low-poly/chibi.
+
+**Look.**
+- Shape: ~2.0 m, thin, lanky, slightly too-long arms; moves jerkily. Head = sack face with a stitched grin and dark
+  eye holes (or a carved pumpkin if the source has one; not both), battered hat optional.
+- Straw: dried muted yellow-ochre (#b89a5a to #7d6a3e), never bright cartoon yellow; bursting from collar, cuffs,
+  waist and tears, alphaTest cards.
+- Cloth: coat and trousers dirt brown, faded olive and grey, patched and torn, matte (0.85-0.95). Burlap face
+  #7a6648, grimy.
+- Hands: long curved twig fingers ending in sickle-like points (dark weathered wood, tips iron-dark), 15-25 cm, part
+  of the hand mesh; never a held sickle or scythe.
+- Eyes: dark holes; at most a dim ember-orange glint (emissive <= 0.3). Blood: a little dried deep red on the claws only.
+- Versus the fae: no bark skin, no antlers, no moss; cloth, straw and a sack face carry the read.
+
+**Clips.**
+
+| Name | Label | Mixamo clip (alternative) | Must look like |
+|---|---|---|---|
+| `walk` | - | Scary Clown Walk (Walker Walk) | jerky, uneven; not the fae's Crouched Walking |
+| `slash` | "Reap" | Stable Sword Outward Slash (Hook Punch) | a wide sideways rake with the sickle fingers, open hand |
+| `hit` | - | Hit On Side Of Head (Head Hit) | head snaps over, loose and floppy |
+| `die` | - | Knocked Out (Crouch Death) | crumples like an empty sack, ends on the floor |
+| `idle` | "Idle" | Scary Clown Idle (Breathing Idle) | |
+| `rise` | "Wake" | crucified pose held ~0.6 s, then Shaking It Off (Agony) | starts standing, arms straight out, head slumped, feet on the floor, no post; drops the arms and comes alive |
+
+`rise`: the artist keys the crucified hold and blends into the Mixamo clip in Blender. H1 drop order: `idle`, then `rise`.
+
+**Credit line:** "Creepy Scarecrow" by Purple.Point (Sketchfab, CC-BY 4.0, URL); changed: regraded, straw cards,
+decimated, Mixamo auto-rig, Mixamo clips, game LOD. If pick 2: Adobe Mixamo "Peasant Man" + each CC0 texture.
+
+**Review shots:** beside the fae; head close-up (sack face, grin, hat) and a hand close-up (sickle twigs); each clip
+mid-motion incl. the first frame of Wake; die at floor level; game LOD at ~75 px beside the fae, in walk.
+
+**Done means (scarecrow).**
+1. Reads as a scarecrow come alive: sack (or pumpkin) head, straw bursting from rags, twig-sickle hands.
+2. Not cartoony: grimy cloth and burlap, muted straw; no toy proportions or flat cartoon paint.
+3. Beside the fae: clearly different (cloth and straw, no bark, moss or antlers).
+4. Sickle claws are part of the hands; no held weapon, no post.
+5. Height ~2.0 m (1.9-2.15); thin and lanky.
+6. Walk (jerky), Reap, hit, die, Idle and Wake play (or the drop is recorded); Wake starts arms-out, no post.
+7. Feet planted; die collapses onto the floor, nothing through it; eyes at most a dim glint.
+8. Game LOD at ~75 px: hat/head and long arms read; straw-ochre accents visible.
+
+### Wraith (`wraith`, "Wraith")
+
+**Source (route c, two sources; no single CC0/CC-BY original hooded wraith found that is not a rip or AI).**
+1. **Robe and hood: "Cloaked Figure" by mysterypancake**, Sketchfab, **CC-BY 4.0**, 1,778 faces, 2018-03-30 (Maya,
+   AIE course work), https://sketchfab.com/3d-models/cloaked-figure-f4e2c262ed4e456484f232d6afa99629. A deep hood
+   with an empty dark opening and a long robe with sleeves, T-pose. The artist tears the hem and sleeve ends into
+   ragged strips (alphaTest), adds a few longer wisps trailing from the hem, and textures it with a CC0 wool/linen.
+2. **Body: Mixamo "Skeletonzombie T Avelange"** (rigged): skull inside the hood and the skeletal hands only. **Legs
+   deleted** (H6); torso bones that the robe covers may stay. Bones regraded darker, aged grey-brown, fingertips
+   lengthened into 4-6 cm claws, so it is not the Skeleton entry's bone white.
+3. **Second robe: "Cloth Ghost" by andrey.sk**, CC-BY 4.0, 76,464 faces, 2021,
+   https://sketchfab.com/3d-models/cloth-ghost-f4fc1cd448c04a809d106975cfa7011b (Marvelous Designer sheet): cut a
+   hood opening and the hands out, decimate hard.
+Rejected: "Wraith" by johnalejandro_13 (Evolve's Wraith, a game rip), the 21,037-face "Reaper" re-uploaded by three
+users (not original), "GRIM REAPER" by norberto3d ("3d model downloaded": not the uploader's model), Vasian-Digital3D
+"Grim Reaper" (Painkiller rip), Apex/Halo/Dota wraiths (IP), s8819296 and Atahan3D wraiths (AI), "Banshee" by Bapts
+(470k, a hunched hag, not a floating spectre).
+
+**Look (from the plan).**
+- Floats **upright**, never horizontal. Hem and wisps instead of legs; the hem never touches or passes through the
+  floor except in `die` (hover: hem 0.15-0.3 m above the floor). Top of hood ~2.1 m.
+- Robe charcoal to ash grey (#4a4744 to #6b6763) with lighter worn edges and frayed hems (#8a857e), dusty. **Never pure
+  black.** Inside of the hood darker (#1e1c1b) so the skull sits in shadow; the skull's brow and cheekbones catch light.
+- Eyes: the only glow, dim cold grey-white or pale blue-grey (emissive <= 0.3), small points.
+- Hands: long skeletal claws, the lightest thing in the outline after the eyes.
+- No blood, no chains, no lantern, no scythe, no particles.
+- Versus Nightshade (hooded caster) and the Skeleton: no legs, floats, robe hem in tatters, claws; nothing held.
+
+**Clips (legs dropped and spine kept upright by `wraithFloat.ts`, step 2).**
+
+| Name | Label | Mixamo clip (alternative) | Must look like |
+|---|---|---|---|
+| `walk` | "Glide" | Floating (Breathing Idle) | upper body sways, arms hang forward with claws loose; whole body bobs ~5 cm |
+| `attack` | "Soul rake" | Right Hook (Slash Advance) | one-arm claw rake, open hand; label only: no glow, no particles; not a Nightshade caster clip |
+| `hit` | - | Standing React Large From Front (Getting Hit Backwards) | jolts back, stays upright |
+| `die` | - | Crouch Death (Standing Death Forward 01) | sinks straight down: robe collapses into a heap on the floor, the skeletal hands fall into it |
+
+`die` uses rotations + Hips translation only (H7). If it doesn't read as a collapse, the build stops and game-dev adds
+the keep-scale list first (plan step 11). No extras.
+
+**Credit line:** "Cloaked Figure" by mysterypancake (Sketchfab, CC-BY 4.0, URL); Adobe Mixamo "Skeletonzombie";
+CC0 robe texture (name, author); changed: hem torn into wisps, regraded, legs removed, robe weighted to the Mixamo
+rig, clips made to float, game LOD.
+
+**Review shots:** beside Nightshade and the Skeleton; hood close-up 3/4 front (skull in shadow, dim eyes) and a hand
+close-up; side view in every clip (upright, hem above the floor, no legs); die final frame at floor level; game LOD at
+~75 px beside Nightshade, in Glide.
+
+**Done means (wraith).**
+1. Reads as a wraith: hooded tattered robe, skull in shadow, skeletal clawed hands, wisps instead of legs.
+2. Floats upright in every clip (spine within 20 deg of vertical); never horizontal.
+3. No leg visible in any clip; no leg vertex below the hem.
+4. Hem 0.15-0.3 m above the floor in walk/attack/hit; touches the floor only in `die`.
+5. Robe charcoal to ash grey with lighter worn edges; never a black blob under the Menagerie light.
+6. Only the eyes glow, dimly; no particles, no glow on the attack.
+7. Glide, Soul rake, hit, die play; die ends as a robe heap on the floor with the hands in it, nothing through the floor.
+8. Beside Nightshade and the Skeleton: clearly different; bones darker than the Skeleton's.
+9. Game LOD at ~75 px: a grey hooded shape with a ragged hem, not a black dot.
+
+### Done means (all five, checked at each review and at step 13)
+
+1. Each entry has `review: 'New: ...'`, walk, attack, hit and die buttons that play, every extra labelled, no `prop`,
+   not `flies`.
+2. Each is beside its neighbour in shot and clearly different (outline, palette, gait); no walk or attack clip shared
+   with that neighbour.
+3. Dark horror look, realistic, readable under the Menagerie light; glow only on eyes and dim; blood deep red.
+4. Every `die` ends on the floor with nothing through it.
+5. /credits names every source (models, Mixamo, CC0 textures) with author, licence, URL and what we changed.
+6. Gate and perf: full and game LOD pass F3/F4 with no ALLOW entry; H9 numbers recorded per creature.
+7. All earlier creatures and their buttons remain.
