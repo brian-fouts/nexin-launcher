@@ -35,7 +35,7 @@
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
 #   5a412185bd92b0e738b0372b2154075801ead734a473cb34bce2329b3900ac5b  characters/game/knight.glb
 #   417da04c327ddecfad4f006a48de8b549312f6b83dafe5a4eabc89ee62c1bab6  characters/game/minotaur.glb
-#   107c999213559b79d052432cf2aa3d53d638a148f84dc50b521a7c2383f1320c  characters/game/mummy.glb
+#   1265e4962085baf78faf00283d89e7d38d845f2df43ff0718fc628c5a41960b9  characters/game/mummy.glb
 #   e7cd70a197b148f7351607847ef4d45eeecc4b1e71ed69512dfd33a1eee8cdbb  characters/game/mutant.glb
 #   db98f10e172d612b91168b32c1ed46ea79460db42773688aa723bf3918ebe0f5  characters/game/nightshade.glb
 #   be57139508c06724c1cc37b1c3804cf8dcf0a79738901161ec9327d0774c4f84  characters/game/ninja.glb
@@ -54,7 +54,7 @@
 #   1b3125bc1eecc0fe808d89e8a76c087d803023546fd49af2a4b9a9656621eab1  characters/ice-dragon.glb
 #   ddbad591384e91c1d16714eb733ea7fa0dbb7c685359b5631bcb4c2645679373  characters/knight.glb
 #   7b8644a0e87602e434c2f6779d32eda37d55fb76826a069ec773094848d43334  characters/minotaur.glb
-#   adb23b7ce6d0e928193bf9cb16c87f673842a35dce0d64c4453b917d9caa6a8e  characters/mummy.glb
+#   df839c08ddb9b6b6e07000e6a7b8265e40cb7ae15579d8fad3113cd75624fe84  characters/mummy.glb
 #   bf62deaa764cfe775724221a354cf1384bc166ee9c7d4dd68c9cffd8172c3ea0  characters/mutant.glb
 #   356fc788bcd9700c7ada551b5d347f964051a8f28625c04f8b176a5d89fda7f2  characters/nightshade.glb
 #   cdfe2efd840c952d7c5f45bc4d1f53e5c1cfe1fc3965e2542f4e2155b97dd037  characters/ninja.glb
@@ -69,4 +69,4 @@
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
 #   3cbe5438ab551c36b6afce3f025a7555b2be7b9d18ef407775dd8cba7c306d88  parked/fae-sorceress.glb
 #   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  parked/game/fae-sorceress.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:83d075fca5ed7665517ed380f41796a76b8df694fc5c949981396818a7e86612
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:de81e9041eb72dcb400dbfcdf9eedd4bec75c28d4c71ff0917277ac4901b7fc3

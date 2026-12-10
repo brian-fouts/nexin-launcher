@@ -815,6 +815,10 @@ Reaction** (Stomach Hit is a boxing guard), `die` Standing Death Backward 01, `i
 Gate: full 16,071 tris / 65 joints / 1 material / 1.41 MB with all extras (nothing dropped); game LOD 2,992 tris /
 0.47 MB (walk, attack, hit, die). Known: the walk leans forward more than "upright"; the shoulder tops show some
 texture stretch close up.
+Round 1 fixes (artist, 2026-12-10, after a2d212f): belt, buckle, laces and eyelets deleted; boots smoothed and
+narrowed into wrapped feet (no sole edge); ears squeezed under the wrap; linen lifted to grey-brown (#625a4d to
+#9a9180), softer strip-edge shadows, normal relief x3; 5 loose strips 34-48 cm (both arms, waist, right hip, below the
+right knee), lighter, none past a hand (the die sliver is gone). Full 16,089 tris / 1.44 MB, game 2,998 / 0.48 MB.
 
 **Review (step 6, art-director, 2026-12-10, local shots 30-35): FAIL, fix=artist.** Accepted deviations: the source
 swap to Mixamo Romero (both brief picks rightly rejected); one-hand Superhuman Choke Lift as "Grasp" (still a throat
