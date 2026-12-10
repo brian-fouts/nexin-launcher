@@ -85,3 +85,11 @@ holes in the ground. If it's a grenade then it should look blown up. make it fit
 ### Stays temporary
 
 - Hero team rings, click/revive/boost pulses (UI feedback; a later step may turn them in-world too).
+
+### Review 2026-12-10 (9b6143f): PASS. Carry to the next art step
+
+- Dragon rear: the dragon only hovers during the fuse; it needs a rear/inhale clip (head up, wings spread) so the
+  tell reads from the model too, not only from the ground glow and throat sprite.
+- Holes read as black pepper dots at game camera. Keep 0.08-0.12 T, but give each a lighter grit lip (path `#5a2a78`
+  ring of specks) so it reads as a puncture, not debris.
+- Craters: the raised, broken rim is not visible yet; add a thin lighter churned edge on part of the bowl.
