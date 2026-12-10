@@ -53,6 +53,8 @@ export type CharacterOptions = {
 export type PropSpec = { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]>; gun?: string; drop?: number }
 
 const ALTITUDE = 3.5 // metres above the ground while flying (scaled with the creature)
+const reachCache = new WeakMap<THREE.AnimationClip, THREE.Box3>()
+const DRIFT = new THREE.Vector3() // scratch for drift(): no allocation per frame
 
 /**
  * A button that plays a clip differently: from `start`, `times` in a row, and time-warped (`warp`: [until clip
@@ -98,6 +100,10 @@ export class CharacterActor {
   private dying: number | null = null
   private fallSpeed = 0
   private longGunTemplate: GunTemplate | null = null
+  /** The Hips bone, for drift(): the camera follows a clip that carries the body away (17e framing). */
+  private hips: THREE.Object3D | null = null
+  /** Winged characters: the box every clip's poses fill, hips-centred, in the actor's frame (camera fit, 17e). */
+  readonly reach: THREE.Box3 | null = null
 
   private runs = 0
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: PropSpec, moves: Record<string, Move> = {},
@@ -166,6 +172,8 @@ export class CharacterActor {
       for (const name of neckOrder(named.map((o) => o.name))) { const o = named.find((x) => x.name === name)!; joints.push([o, o.position.clone()]) }
       this.pose = { body, q: body.quaternion.clone(), p: body.position.clone(), pivot: H * 0.55, neck: joints }
     }
+    body.traverse((o) => { if (!this.hips && /Hips(_\d+)?$/.test(o.name)) this.hips = o })
+    if (hasWings(body) && this.hips) this.reach = this.measureReach(body, animations, this.hips)
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
     this.position.copy(at)
     this.object.position.copy(at)
@@ -217,6 +225,41 @@ export class CharacterActor {
       this.props.calibrate(new THREE.Vector3(0, 0, 1))
       if (opts.crowd) this.props.crowd()
     }
+  }
+
+  /**
+   * The box all clips fill (8 poses per clip, precise skinned bounds), each pose shifted so its hips sit over the
+   * origin: the camera follows the hips (drift), so only the pose's own extent matters, wings flared included.
+   * Load time only, cached per clip set (the wing layer shares its clips between clones).
+   */
+  private measureReach(body: THREE.Object3D, animations: THREE.AnimationClip[], hips: THREE.Object3D): THREE.Box3 {
+    const known = animations[0] && reachCache.get(animations[0])
+    if (known) return known
+    const all = new THREE.Box3(), box = new THREE.Box3(), h = new THREE.Vector3()
+    for (const clip of animations) {
+      const action = this.mixer.clipAction(clip)
+      action.reset().setEffectiveWeight(1).play()
+      for (let i = 0; i <= 8; i++) {
+        this.mixer.setTime((clip.duration * i) / 8)
+        body.updateMatrixWorld(true)
+        box.setFromObject(body, true)
+        hips.getWorldPosition(h)
+        box.translate(h.set(-h.x, 0, -h.z))
+        all.union(box)
+      }
+      action.stop()
+    }
+    this.mixer.setTime(0)
+    if (animations[0]) reachCache.set(animations[0], all)
+    return all
+  }
+
+  /** The hips' horizontal offset from the character's spot (metres, world): what a clip's root motion carried away. */
+  drift(out = DRIFT): THREE.Vector3 {
+    out.set(0, 0, 0)
+    if (!this.hips) return out
+    this.hips.getWorldPosition(out).sub(this.object.position)
+    return out.setY(0)
   }
 
   /** Plays the clip in place on the (still unplaced) body and reads both feet on the ground. */

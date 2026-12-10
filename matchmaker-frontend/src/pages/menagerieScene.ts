@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
-import { PLAYER_COLORS, characterDetail, characterUrl, defaultGait, focusOf, type Creature } from './menagerieLogic'
+import { PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, focusOf, type Creature } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { BuildingActor } from './menagerieBuilding'
@@ -12,6 +12,15 @@ type Actor = Animal | CharacterActor | WagonActor | BuildingActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
 
 const CIRCLE = 9 // metres: the path the animal walks around
+const REACH_FIT = 0.6 // span per metre of a winged character's widest-pose box diagonal
+const FOCUS = new THREE.Vector3(), SHIFT = new THREE.Vector3() // per-frame scratch (no allocation per frame)
+/** Where the camera looks this frame: the focus plus the part of a clip's hips drift past the dead zone. */
+function aim(a: Actor): THREE.Vector3 {
+  FOCUS.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)
+  if (!isCharacter(a)) return FOCUS
+  const d = a.drift(SHIFT)
+  return FOCUS.addScaledVector(d, driftShare(d.x, d.z))
+}
 
 /** Photo-scanned grass (ambientCG Grass004, CC0; the same as Tower Defense), one tile every 2.5 m. */
 function meadow(): THREE.MeshStandardMaterial {
@@ -125,6 +134,10 @@ export class MenagerieScene {
       const box = new THREE.Box3().setFromObject(a.object, true)
       lift = box.getCenter(new THREE.Vector3()).y - a.object.position.y
       span = Math.max(span, box.getSize(new THREE.Vector3()).length() * 0.8)
+      if (a.reach) { // winged: fit the widest pose of any clip (flared wings), the camera follows the hips
+        lift = a.reach.getCenter(new THREE.Vector3()).y
+        span = Math.max(span, a.reach.getSize(new THREE.Vector3()).length() * REACH_FIT)
+      }
     }
     this.controls.target.copy(this.follow).add(new THREE.Vector3(0, lift, 0))
     this.camera.position.copy(this.controls.target).add(new THREE.Vector3(span * 1.1, span * 0.55, span * 1.5))
@@ -208,7 +221,7 @@ export class MenagerieScene {
       a.update(dt)
       // the camera keeps its offset and follows the animal
       const prev = this.follow.clone()
-      this.follow.lerp(focusOf(a, isCharacter(a)), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude
+      this.follow.lerp(aim(a), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude and a clip's root drift
       const d = this.follow.clone().sub(prev)
       this.controls.target.add(d)
       this.camera.position.add(d)

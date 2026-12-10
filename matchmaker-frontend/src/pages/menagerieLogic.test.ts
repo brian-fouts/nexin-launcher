@@ -115,6 +115,18 @@ describe('camera focus', () => {
     expect(focusOf(beast, false)).toBe('walking')
     expect(focusOf(beast, true)).toBe('origin')
   })
+
+  it('follows a clip that carries the hips away, but not the sway inside the dead zone (17e framing)', async () => {
+    const { driftShare, DRIFT_DEADZONE } = await import('./menagerieLogic')
+    expect(DRIFT_DEADZONE).toBe(0.3)
+    expect(driftShare(0.1, 0.2)).toBe(0) // walk/idle sway: the camera stays put
+    expect(driftShare(0, 0.3)).toBe(0)
+    // a dash 2.5 m to the side: the camera follows all but 0.3 m of it, so the body stays near the centre
+    expect(2.5 * driftShare(2.5, 0)).toBeCloseTo(2.2, 6)
+    expect(1.5 * driftShare(0, 1.5)).toBeCloseTo(1.2, 6) // die falls 1.5 m forward
+    // continuous at the edge of the dead zone: no jump when the drift crosses it
+    expect(driftShare(0.30001, 0)).toBeLessThan(1e-4)
+  })
 })
 
 describe('the new creatures are in the Menagerie for review', () => {
@@ -183,6 +195,28 @@ describe('the Mummy (horror five, plan 2026-12-10 step 5)', () => {
   })
 })
 
+describe('the Gunner (plan 18d)', () => {
+  it('is flagged for review, not flying, holds the blunderbuss, with walk, Fire, hit, die and every extra labelled', () => {
+    const g = CHARACTERS.find((c) => c.id === 'gunner')!
+    expect(g).toMatchObject({ name: 'Gunner', model: 'gunner', species: 'human' })
+    expect(g.review).toBeTruthy(); expect(g.flies).toBeFalsy()
+    expect(g.prop).toMatchObject({ kind: 'longgun', gun: 'blunderbuss' })
+    expect(g.prop!.shots!.attack.length).toBe(1); expect(g.prop!.shots!.kneel.length).toBe(1)
+    expect(g.prop!.drop).toBeGreaterThan(0)
+    // its GLB's clips: idle, walk, run, attack, hit, die + extras aim, kneel, roll (no reload: 18a)
+    const extra = ['aim', 'kneel', 'roll']
+    const b = buttons(['walk', 'run'], ['attack', 'hit', 'die', ...extra], g.labels)
+    for (const verb of ['walk', 'run', 'still', 'attack', 'hit', 'die', ...extra]) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Fire blunderbuss')
+    for (const c of extra) expect(g.labels?.[c]).toBeTruthy()
+    expect(b.map((x) => x.verb)).not.toContain('reload')
+  })
+  it('keeps the other characters, the Gunslinger included', () => {
+    for (const id of ['pirate', 'bones', 'mummy', 'vampire-demon', 'nightshade']) expect(CHARACTERS.find((c) => c.id === id)).toBeDefined()
+    expect(CHARACTERS.find((c) => c.id === 'pirate')!.prop!.kind).toBe('pistol')
+  })
+})
+
 describe('the Werewolf (horror five, plan 2026-12-10 step 3)', () => {
   it('is flagged for review, 2.3 m, no prop, not flying, with walk, Lope, Maul, hit, die, Howl and Pounce buttons', () => {
     const m = CHARACTERS.find((c) => c.id === 'werewolf')!
@@ -215,28 +249,6 @@ describe('the clip names (one list shared with the asset gate, scripts/art-check
     expect(MIN_CLIP_SECONDS).toBe(0.2)
   })
   it('the gaits the character plays (walk, run, fly) are move clips, and every die clip is the last button', async () => {
-describe('the Gunner (plan 18d)', () => {
-  it('is flagged for review, not flying, holds the blunderbuss, with walk, Fire, hit, die and every extra labelled', () => {
-    const g = CHARACTERS.find((c) => c.id === 'gunner')!
-    expect(g).toMatchObject({ name: 'Gunner', model: 'gunner', species: 'human' })
-    expect(g.review).toBeTruthy(); expect(g.flies).toBeFalsy()
-    expect(g.prop).toMatchObject({ kind: 'longgun', gun: 'blunderbuss' })
-    expect(g.prop!.shots!.attack.length).toBe(1); expect(g.prop!.shots!.kneel.length).toBe(1)
-    expect(g.prop!.drop).toBeGreaterThan(0)
-    // its GLB's clips: idle, walk, run, attack, hit, die + extras aim, kneel, roll (no reload: 18a)
-    const extra = ['aim', 'kneel', 'roll']
-    const b = buttons(['walk', 'run'], ['attack', 'hit', 'die', ...extra], g.labels)
-    for (const verb of ['walk', 'run', 'still', 'attack', 'hit', 'die', ...extra]) expect(b.map((x) => x.verb)).toContain(verb)
-    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Fire blunderbuss')
-    for (const c of extra) expect(g.labels?.[c]).toBeTruthy()
-    expect(b.map((x) => x.verb)).not.toContain('reload')
-  })
-  it('keeps the other characters, the Gunslinger included', () => {
-    for (const id of ['pirate', 'bones', 'mummy', 'vampire-demon', 'nightshade']) expect(CHARACTERS.find((c) => c.id === id)).toBeDefined()
-    expect(CHARACTERS.find((c) => c.id === 'pirate')!.prop!.kind).toBe('pistol')
-  })
-})
-
     const { CLIP_KINDS } = await import('./menagerieLogic')
     for (const g of ['walk', 'run', 'fly']) expect(CLIP_KINDS.move).toContain(g)
     for (const d of CLIP_KINDS.die) { const b = buttons(['walk'], [d, 'attack', 'hit']); expect(b[b.length - 1].verb).toBe(d) }

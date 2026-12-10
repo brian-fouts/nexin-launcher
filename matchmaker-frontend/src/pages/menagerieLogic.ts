@@ -252,3 +252,14 @@ export function characterDetail(d: Detail): CharacterDetail {
 export function focusOf<V>(a: { position: V; object: { position: V } }, character: boolean): V {
   return character ? a.object.position : a.position
 }
+
+/** Metres a clip may carry the hips away from the character's spot before the camera follows (17e framing). */
+export const DRIFT_DEADZONE = 0.3
+/**
+ * How much of a horizontal hips drift (x, z metres) the camera follows: none inside the dead zone (walk sway, idle),
+ * then everything past it, so a die, rise, dash or pounce that carries the body 2-3 m stays in view.
+ */
+export function driftShare(x: number, z: number, dead = DRIFT_DEADZONE): number {
+  const d = Math.hypot(x, z)
+  return d <= dead ? 0 : 1 - dead / d
+}

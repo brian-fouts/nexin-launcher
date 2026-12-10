@@ -226,9 +226,6 @@ row of smaller sharp teeth, yellowed ivory, gums dark red, all visible from 3/4 
 | `pounce` | action | "Pounce" | "Mutant Jump Attack" (or "Jump Attack"); ends on the floor | flared during the leap, snap folded on landing |
 | `rise` | action | "Rise" | "Zombie Stand Up" (from lying on the back) | flat on the floor, push up, unfold and fold |
 | `dash` | action | "Dash" | a fast lunge or dodge ("Standing Dodge Left/Right", "Dodging") | swept back, folded tight |
-| `fly` | gait (optional) | "Fly" | **Mixamo "Floating"** (upright hover) | full flap cycle, ~1.2 flaps/s |
-| `takeoff` | action (optional) | "Take off" | "Jumping Up" | two big downstrokes |
-| `land` | action (optional) | "Land" | "Falling To Landing" (or "Hard Landing") | flared to brake, then folded |
 | `ash` | code effect | "Die to ash" | plays `die`, then dissolves to ash (17f) | as `die` |
 
 - Mixamo "Flying" (horizontal Superman pose) is **banned**. Flight uses "Floating"; if it reads as swimming or limp
@@ -274,6 +271,11 @@ Nothing in the Menagerie entry. Bat form dropped (follow-up). The vampire game m
 10. Feet planted in walk/run; nothing through the floor; die ends lying on the floor.
 11. Flight, if built: upright hover with flapping wings, takeoff and land with feet on the floor at start/end; never
     horizontal. If dropped, the reason is written here.
+    17e dropped (artist, 2026-12-10): Mixamo "Floating" (id c9c6d01a, "Floating In Air Flailing Arms", 3.6 s) was
+    downloaded on the vampire rig and previewed (review/f17e-floating.png). The spine passes (6-9 deg from vertical), but
+    the legs pedal: the knees swing 15-110 deg each half cycle (limit 15 deg) like a running or treading stroke, the feet
+    stay level instead of hanging toes down, and the arms flail. No other Mixamo hover passed the brief (the other
+    "floating" hits are static "Dynamic Pose" stills, plus the rejected "Treading Water").
 12. "Die to ash" ends in dark matte ash; plain `die` keeps the crumpled wings.
 13. Game LOD at ~75 px: two wing peaks above the shoulders in walk, wide bat outline in hiss; not a dark blob.
 14. /credits names every source (model(s), fabric texture, Mixamo), author, licence, URL and what we changed.
@@ -367,6 +369,14 @@ top and right edges. The owner judges in the Menagerie, so the default view must
 wider fit for the hover anyway, so the fix goes there, not in a new step.
 
 ### 17e brief: optional upright flight (`fly`, `takeoff`, `land`)
+
+> **17e dropped** (artist, 2026-12-10): Mixamo "Floating" (id c9c6d01a, "Floating In Air Flailing Arms", 3.6 s) was
+> downloaded on the vampire rig and previewed (review/f17e-floating.png). The spine passes (6-9 deg from vertical), but
+> the legs pedal: the knees swing 15-110 deg each half cycle (limit 15 deg) like a running or treading stroke, the feet
+> stay level instead of hanging toes down, and the arms flail. No other Mixamo hover passed the brief (the other
+> "floating" hits are static "Dynamic Pose" stills, plus the rejected "Treading Water").
+> Built instead (framing only): the Menagerie camera follows a clip's hips drift past a 0.3 m dead zone, and a
+> winged character is fitted to the widest pose of all its clips (menagerieScene.ts, menagerieCharacter.ts).
 
 **Hover source: Mixamo "Floating"** (upright, legs hanging, slow arm drift). Not yet downloaded by any step (the
 wraith brief names it too, unbuilt), so the artist's **first act is to confirm it exists** in Mixamo search on the
