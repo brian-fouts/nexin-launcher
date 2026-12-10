@@ -8,7 +8,10 @@
 
 > Plan: [docs/feedback-2026-12-08.md](../feedback-2026-12-08.md#step-15-in-detail-fae-redo-planned-2026-12-10), step 15a
 > (brief) -> 15b asset gate -> 15c artist -> 15d review -> 15e docs. Written 2026-12-10 (art-director, mode=brief).
-> Status: **built** (15c, fb02c69); 15d review 2026-12-10: PASS (perf F9/F10 measured live after deploy).
+> Status: **built and live** (15c fb02c69, deployed matchmaker-frontend dd31008ee331). 15d review 2026-12-10: PASS.
+> Live verdict 2026-12-10 (art-director on the verifier's screenshots): **PASS**, all 14 Done means. Perf numbers in
+> [README.md](README.md#fae-perf-2026-12-10-plan-15e). Next wishes (not blocking): more feral eyes; the die pose
+> leaves one forearm raised off the floor, lay it down.
 
 ### Owner's words
 

@@ -116,6 +116,19 @@ in order to attack. the only time it should try to touch the ground is when it d
 - New general rule: Sketchfab uploads whose page is tagged AI/Meshy, or whose files show AI signs (single baked-light
   texture, no joint edge loops), are out, same as rips (backlog 17).
 
+## Fae perf (2026-12-10, plan 15e)
+
+- **Built:** "Leshy Foggy Faun" by viky.zhohova (Sketchfab, CC-BY 4.0) passed the AI-sign check and is used.
+  Credit on /credits: model, author, CC-BY 4.0, URL; changed: decimated, Mixamo auto-rig, Mixamo clips (crouched
+  walk, zombie swipe, flinch, falling back death), spine and floor contact adjusted, game LOD.
+- **Rig note:** 21 joints (Mixamo, unweighted leaves pruned), full model 10,850 vertices, within the 15b gate (F3/F4).
+  Antlers weighted 100% to the head (never stretch). Walk prowls 0.17 m below idle hips with feet planted (accepted).
+  `art-anim` keeps `mixamorigHips` translation so crouched clips stay on the floor.
+- **Perf** (live, Chrome 158, Apple M2, 4x CPU throttle, fps capped at 60):
+  - F9 Menagerie, full fae: 60 fps, p95 frame 16.8 ms, 5 draw calls, 34.8k tris in the scene (target >= 30 fps, <= 6 calls).
+  - F10 Crowd of 100 fae (game LOD, game camera, shadows off): 60 fps, 101 draw calls, 300k tris, update 1.1-2.6 ms,
+    render 2.5-5.5 ms (targets >= 30 fps, <= 110 calls, <= 350k tris, update <= 4, render <= 8).
+
 ## Vampire source pick (2026-12-10, plan step 17a)
 
 - **Primary:** "Albine Vampire" by Pebegou, Sketchfab, **CC-BY 4.0**, 115,668 faces, no rig, 2020,
