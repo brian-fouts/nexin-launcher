@@ -1334,3 +1334,14 @@ close-up; side view in every clip (upright, hem above the floor, no legs); die f
 4. Detail unchanged: texture, roughness and normal detail identical, no flat or plastic look.
 5. Troll and Wendigo beside it look exactly as before (no tint leak).
 6. Tint is one constant in menagerieLogic.ts with a test; no texture or .glb change.
+
+### Review (art-director, 2026-12-11): PASS
+
+Built in 1848299; shots in ~/nexin-art-work/frosttint/rv/. Lit belly b/r 0.87 -> 0.93 (limit 1.12).
+1. PASS: warm grey-green skin now reads cooler grey-white side by side; subtle, as the owner asked.
+2. PASS: no ice-blue or painted look; b/r 0.93 is well inside the ceiling.
+3. PASS: belly and pec highlights stay white, shadows neutral grey, not purple.
+4. PASS: skin pores, shoulder scales, knee folds and loincloth wear identical; no flat or plastic surfaces.
+5. PASS: Troll and Wendigo identical in the before/after lineup (pixels unchanged per artist).
+6. PASS: FROST_GIANT_TINT in menagerieLogic.ts, menagerieTint.test.ts; no .glb, texture or art.lock change.
+Note for later: horns/tusks were already blue-white; if the owner wants more, raise to #DCE8FF, not further.
