@@ -96,7 +96,7 @@ describe('the harpy (Castle Squabble, owner 2026-12-10: "harpy would be my prefe
     expect(h).toMatchObject({ model: 'harpy', flies: true })
     // its GLB's clips: fly (= walk = idle), attack, hit, die; a flier shows only the fly gait
     const labels = buttons(['fly'], ['attack', 'hit', 'die'], h.labels).map((b) => b.label)
-    expect(labels).toEqual(expect.arrayContaining(['Fly', 'Claw swipe']))
+    expect(labels).toEqual(expect.arrayContaining(['Fly', 'Talon rake']))
   })
 })
 

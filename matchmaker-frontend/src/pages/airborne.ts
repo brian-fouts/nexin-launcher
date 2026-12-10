@@ -1,29 +1,67 @@
 // Fliers never land except to die (owner 2026-12-10, the Harpy: "this is supposed to be a class that never lands. the
-// animation lands in order to attack. the only time it should try to touch the ground is when it dies").
-// A Mixamo flier's ground clips (attack, hit, ...) keep their upper body and the hips' turn (upright: the hover's lies the
-// body flat, which tipped a swipe upside down) but take the hips' height (root) and the legs from its hover;
-// `wings` also takes the arms (a hit: the wings keep beating). Kept in step with
-// arcade-frontend/src/td/render/airborne.ts (Castle Squabble).
+// animation lands in order to attack. the only time it should try to touch the ground is when it dies"), and they
+// fight flying (owner, same day: "it should mostly not flip. it shouldn't attack with its wings - it should attack with
+// its beak or its feet"). So a Mixamo flier's attack and hit are made from its hover in code: the hips (root height and
+// body pitch) and the arms (wings, still flapping) are the hover's; the attack rakes the talons forward and lunges the
+// head; the hit jolts the spine back a little. Kept in step with arcade-frontend/src/td/render/airborne.ts (Castle Squabble).
 import * as THREE from 'three';
 
-const LOWER = /^mixamorig\d*:?(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase))$/;
-const ARMS = /^mixamorig\d*:?(Left|Right)(Shoulder|Arm|ForeArm|Hand)$/;
+const M = "^mixamorig\\d*:?";
 const bone = (t: THREE.KeyframeTrack) => t.name.slice(0, t.name.lastIndexOf("."));
+const prop = (t: THREE.KeyframeTrack) => t.name.slice(t.name.lastIndexOf(".") + 1);
+const ease = (u: number) => u * u * (3 - 2 * u);
 
-/** `clip` with its hips and legs (and arms, with `wings`) from `hover`; unchanged if the hover has no Mixamo hips. */
-export function airborne(clip: THREE.AnimationClip, hover: THREE.AnimationClip, wings = false): THREE.AnimationClip {
-  const take = (t: THREE.KeyframeTrack) => { const n = bone(t); return (LOWER.test(n) && !/Hips\.quaternion$/.test(t.name)) || (wings && ARMS.test(n)); };
-  const from = hover.tracks.filter(take);
-  if (!from.some((t) => /Hips$/.test(bone(t)))) return clip;
-  const tracks = [...clip.tracks.filter((t) => !take(t)), ...from.map((t) => t.clone())];
-  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+/** Rotations (radians, about each bone's own x) at the strike's peak: the legs swing forward and down, the claws open. */
+export const RAKE: [RegExp, number][] = [
+  [new RegExp(M + "(Left|Right)UpLeg$"), 2.1], [new RegExp(M + "(Left|Right)Leg$"), -0.7],
+  [new RegExp(M + "(Left|Right)Foot$"), 0.6], [new RegExp(M + "Neck$"), 0.3], [new RegExp(M + "Head$"), 0.2],
+];
+/** The hit: the chest and head knocked back (small: the body keeps its flying pitch). */
+export const JOLT: [RegExp, number][] = [[new RegExp(M + "Spine1$"), -0.18], [new RegExp(M + "Spine2$"), -0.12], [new RegExp(M + "Head$"), -0.25]];
+/** The hit's length in seconds. */
+export const HIT_SECONDS = 0.6;
+
+/** The attack's strike, 0..1 over the clip (u = time / duration): a fast rake forward, a slower draw back. */
+export function rakeCurve(u: number): number {
+  const w = (u - 0.2) / 0.6;
+  if (w <= 0 || w >= 1) return 0;
+  return w < 0.3 ? ease(w / 0.3) : 1 - ease((w - 0.3) / 0.7);
+}
+/** The hit's knock, 0..1 over its length. */
+export const joltCurve = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * Math.sqrt(u)));
+
+/** The hover with `offsets` added on top (about each bone's own x, scaled by `curve(time / duration)`). */
+export function overHover(name: string, hover: THREE.AnimationClip, duration: number, offsets: [RegExp, number][],
+  curve: (u: number) => number): THREE.AnimationClip {
+  const X = new THREE.Vector3(1, 0, 0), q = new THREE.Quaternion(), o = new THREE.Quaternion();
+  const tracks = hover.tracks.map((t) => {
+    const hit = prop(t) === "quaternion" ? offsets.find(([re]) => re.test(bone(t))) : undefined;
+    if (!hit) return t.clone();
+    const n = Math.max(2, Math.round(duration * 30) + 1), times = new Float32Array(n), values = new Float32Array(n * 4);
+    const at = new THREE.QuaternionLinearInterpolant(t.times, t.values, 4, new Float32Array(4));
+    for (let i = 0; i < n; i++) {
+      const time = (i / (n - 1)) * duration;
+      times[i] = time;
+      q.fromArray(at.evaluate(Math.min(time, hover.duration)));
+      q.multiply(o.setFromAxisAngle(X, hit[1] * curve(time / duration)));
+      q.toArray(values, i * 4);
+    }
+    return new THREE.QuaternionKeyframeTrack(t.name, times as unknown as number[], values as unknown as number[]);
+  });
+  return new THREE.AnimationClip(name, duration, tracks);
 }
 
-/** A flier's clips made airborne: every clip but the hover and the death; `hit` keeps the wings beating too. */
+/** A flier's clips: attack = a talon rake + beak lunge over the hover, hit = a small knock over it, the other ground
+ *  clips = the hover itself; the death is its own (it falls). Unchanged if the hover has no Mixamo hips (the dragons). */
 export function airborneClips(clips: THREE.AnimationClip[], hover = "fly"): THREE.AnimationClip[] {
   const fly = clips.find((c) => c.name === hover);
-  if (!fly) return clips;
-  return clips.map((c) => (c === fly || c.name === "die" ? c : airborne(c, fly, c.name === "hit")));
+  if (!fly || !fly.tracks.some((t) => new RegExp(M + "Hips$").test(bone(t)))) return clips;
+  return clips.map((c) => {
+    if (c === fly || c.name === "die") return c;
+    if (c.name === "attack") return overHover("attack", fly, fly.duration, RAKE, rakeCurve);
+    if (c.name === "hit") return overHover("hit", fly, HIT_SECONDS, JOLT, joltCurve);
+    return Object.assign(fly.clone(), { name: c.name });
+  });
 }
 
 /** Height above the ground of a flier falling dead: `altitude` at t = 0, down to 0 (accelerating) at `dur`. */

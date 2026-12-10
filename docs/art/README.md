@@ -102,9 +102,11 @@ in order to attack. the only time it should try to touch the ground is when it d
 
 - A flying unit or creature stays at its hover altitude through idle, fly, attack and hit: no clip may bring the root down
   or plant the feet. Only the death comes down: it falls from the air to the ground and lies there.
-- Ground clips on a flier (Mixamo attacks and hits) are made airborne in code, `airborne.ts` (arcade-frontend
-  `src/td/render/`, matchmaker-frontend `src/pages/`, tested): the hips' height and the legs come from the hover clip, the
-  upper body and the hips' turn from the clip; a hit also keeps the wings (arms) beating.
+- Fliers fight flying (owner, same day: "it should mostly not flip. it shouldn't attack with its wings - it should
+  attack with its beak or its feet"): attack and hit keep the hover's body pitch (within 20 deg) and its wingbeat; the
+  strike is talons or beak, never a wing/arm swipe. `airborne.ts` (arcade-frontend `src/td/render/`, matchmaker-frontend
+  `src/pages/`, tested) builds a Mixamo flier's attack and hit over its hover clip: attack = a talon rake (legs swing
+  down and forward) with a head lunge, hit = a small knock of the chest and head; other ground clips = the hover.
 - The death clip must end lying on the ground (no sinking, no drift); the game drops the root from altitude to the
   ground while it plays (`fallHeight`, Menagerie `fallStep`).
 - Prefer a source clip that is airborne already; review renders show every clip at hover height.
