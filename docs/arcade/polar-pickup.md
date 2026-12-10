@@ -209,3 +209,28 @@ path tiles before it. Launch from that snow: each finale seal passes about 32% o
 every session has clean launches (worst phase 27%), down from 1.9% for the chained version. Margins are unchanged
 (L4 1.62/1.22 s, L5 min 1.09/0.79 s). Ground is 49.4% and the time 109.6 s, both in band and still rising. All 15
 items pass; item 15 (the screenshot) is the verifier's.
+
+### Verifier, step 11 local (2026-12-11): FAIL (clear toast never seen; frame budget)
+
+Build 4ca432f. Local harness (arcade-backend natively under daphne + fake matchmaker, vite dev, /art proxied to the live
+matchmaker), Chrome headless (--mute-audio), Apple M2, ANGLE Metal, 1280x720. Tests: arcade-backend 362 passed + the
+known flaky `test_tick_at_max_units_is_fast` (26 ms, passes alone); arcade-frontend 259 passed.
+
+Play: no penguins (code and screen); Rock Garden is a walking maze of snow-capped boulders on packed snow, cleared by a
+scripted walker in 66-73 s; bootless death reads "slid into a snowdrift (no boots: aim from the snow)"; Ice Shenanigans
+Bunny Slope is ice apart from the start pad. Level clear sends "Level clear +100, time +92 (par 119s) · 72.7s" and the
+score adds up, but **nobody sees it**: building the next board blocks the main thread 3.4 s (long task right after the
+toast, unthrottled), and the 3.3 s toast timer removes it before the next frame paints.
+
+Performance (~10 s at 4x CPU throttle, walking the route from the start; same counters as escape-games.md):
+
+| Build / scene | FPS (rAF avg / badge) | Draw calls/frame | Triangles/frame |
+|---|---|---|---|
+| 4ca432f L5 The Big Thaw, 2 runs | 21.8 / 19-25; 29.9 / 21-41 | 1700-1730 | 4.3M |
+| 4ca432f L3 Rock Garden | 24.5 / 21-27 | 2290 | 1.6M |
+| ae6df27^ (before) L5 The Big Thaw, start view | 60.0 / 60 | 384 | 0.57M |
+| 4ca432f Ice L6 The Long Freeze (not changed by step 11) | 12.1 / 9-15 | 2020 | 17.9M |
+| ae6df27^ Ice L6 The Long Freeze | 18.9 / 15-23 | 1340 | 17.9M |
+
+Below the 30 FPS budget (tech "Frame budget"): the bigger Polar maps (rocks, trees, ~11 screens) cost ~4.5x the draw
+calls. Ice Shenanigans was already over budget before this step.
