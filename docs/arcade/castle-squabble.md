@@ -841,3 +841,105 @@ after `stable`, hotkey T selects it, existing hotkeys unchanged; `barLayout(14, 
 - Command bar: castleBar.ts holds ORDER and the keys (T = Troll Quarry); hint "1-9, 0, -, =, T".
 - Buildings: `quarry` has the rock heap again. **The Siege Workshop still uses the same rock heap as a placeholder**
   (castleBuildingsLogic `ROCK_HEAP`, excluded from the "every spawner unique" test) until the art-director briefs its look.
+
+## Performance (cto, 2026-12-11)
+
+Target: 30 FPS (33 ms/frame) on a mid-range laptop, Chrome CPU throttled 4x, at the heaviest scene: 10 players (5v5),
+both sides at UNIT_CAP 200 = **400 units** (all 10 creature kinds + Catapult Wagons, corpses lying), **120 buildings**
+(60 per side, 13 kinds, 10 player colours), both castles burning, breath/boulder/sweep effects on screen.
+
+### What the code does today (measured from code and the live models, 716355e)
+
+| Layer | Today | Why |
+|---|---|---|
+| Main castles (castleSprite.ts) | ~162 draw calls per castle, x2 castles, **every frame**, + shadow pass (1024² map) + 2 GL->2D `drawImage` copies | one Mesh per kit piece (td/render/castle.ts); re-rendered each frame for smoke/fire; `preserveDrawingBuffer` |
+| Building sprites (castleBuildings.ts) | ~110 live (art-director), up to **130** (13 kinds x 10 colours) + bar icons, 512² RGBA = 1 MB each | `SPRITE_CAP` only switches spawners to 384²; nothing is ever evicted |
+| Units (castleUnits.ts, td/render/horde.ts) | 1 SkinnedMesh clone + own cloned materials + 1 AnimationMixer **per unit**, `frustumCulled=false`, all units passed (no culling) | Horde cap 150 per kind |
+| Unit models (live /art/characters/game) | tris / draw primitives / bones: warrok 2990/1/81 (+axe), centaur 4828/**21**/79, minotaur 3000/1/59, nightshade 2996/1/68, archer 3031/6/70, troll 2997/1/64, goblin 3005/2/69 (+dagger), fire-dragon 6152/5/**169**, harpy 6416/5/22 | full-detail models on ~90 px tall units |
+| Per frame on 400 units | worst ~400-2100 draw calls, ~1.4M triangles, 400 mixer updates (~25k bone matrices), per-unit `color.set(cssString)` and emissive copies, fresh `UnitDraw`/`HordeDraw` objects and arrays | |
+| Compositing | 3 WebGL contexts; the units' full-viewport canvas (`preserveDrawingBuffer`) is `drawImage`d into the 2D canvas every frame (1920x1080 @ dpr 2 = 33 MB/frame) | |
+
+No headless late-game run was made: there is no way yet to stage a 400-unit scene without a 20-minute bot match. P1
+below builds it; every later number is checked with it.
+
+### Requirements (each numbered, each with its test)
+
+**P1. Bench scene + counters (first; everything else is checked with it).** `castle.ts` with `?bench=1` (dev and prod
+build) skips the server and plays a fixed, seeded state (castleBench.ts, pure): 400 units (40 of each creature kind +
+wagons, half fighting, 30 corpses), 120 buildings (13 kinds, 10 colours), both castles at 20% hp (burning), 5 breaths,
+4 boulders in flight, camera at the full map. It exposes `window.__castlePerf = { calls, tris, ms: {logic, units, castles,
+fx, canvas2d, gl, total}, spritesLive, spriteMB, glContexts }` averaged over the last 60 frames (calls/tris summed over
+every renderer that drew this frame; `renderer.info.autoReset=false`, reset once per frame).
+Test: vitest `castleBench.test.ts` (state has 400 units, 120 buildings, every kind and colour, deterministic per seed);
+`arcade-frontend/scripts/castle-bench.mjs` (headless Chrome, **--mute-audio**, CDP `Emulation.setCPUThrottlingRate 4`,
+1280x800, 10 s) prints `__castlePerf` and exits non-zero when any P2-P8 limit fails. The verifier runs it on every
+Castle Squabble build candidate; the numbers go into the "Built" note.
+
+**P2. Frame budget at the bench scene, 4x throttle (avg over 10 s; p95 frame ≤ 50 ms).**
+logic+interp ≤ 3 ms, unit animation ≤ 4 ms, castles ≤ 1 ms avg, effects ≤ 3 ms, 2D canvas (ground, buildings, rings,
+bars) ≤ 5 ms, GL submit ≤ 8 ms, UI/DOM ≤ 2 ms; total ≤ 33 ms. **Whole map: ≤ 150 draw calls and ≤ 300k triangles
+per frame** (castles ≤ 10 avg, units ≤ 60, wagons ≤ 8, effects ≤ 10, the rest headroom). Test: castle-bench.mjs.
+
+**P3. Main castles: cached, merged, no per-frame shadow.** In castleSprite.ts / td/render/castle.ts:
+(a) merge each castle stage's static kit pieces into one geometry per material (`BufferGeometryUtils.mergeGeometries`,
+team colour via the `aPaint`/`uPlayer` path the buildings already use): **≤ 8 draw calls per castle render** incl.
+fire/smoke points; (b) re-render a castle only when its stage, burning flag, colour or pixel size changes, or at
+**≤ 10 Hz** while burning (smoke/fire); otherwise return the cached canvas; (c) `shadowMap.autoUpdate = false`,
+`needsUpdate = true` only on stage change; (d) one shared renderer for both castles stays, no new context.
+Test: vitest `castleLook.test.ts`: pure `castleNeedsRender(prev, next, now)` returns false for an unchanged intact
+castle over 60 frames and true ≤ 10 times/s burning; headless: castle calls per frame ≤ 10 avg (P1 counter).
+
+**P4. Building sprites: a real cap by memory, bake once per kind.** In castleBuildings.ts / castleBuildingsLogic.ts:
+(a) bake each kind **once** as two images: stone/shading (paint areas neutral) + paint mask (alpha where `aPaint`=1);
+the per-player image is a 2D composite (mask tinted with `source-in`, multiplied over the base), no GL render per
+colour; (b) composite size = on-screen need, not 512: `px = clamp(step(bakedAt * f.s * dpr), 256, 512)` with steps
+256/384/512, re-composited only when the step changes; (c) **≤ 48 MB** of live building canvases in total
+(`spriteMB`, base+mask+composites), LRU-evicting composites whose (kind, colour) is not on the map or in my bar;
+(d) the sort in the draw loop is done once per snapshot, not per frame (`[...g.b].sort` today).
+Test: vitest on pure `spriteBudget(entries, need)` (eviction order, MB sum ≤ 48 for 13 kinds x 10 colours at dpr 2)
+and `bakeStep(px)`; headless: `spriteMB ≤ 48`, `spritesLive ≤ 13 x 2 + composites in use`.
+
+**P5. Units: instanced, GPU-animated, one draw per kind.** Replace per-unit SkinnedMesh clones in castleUnits.ts with
+an `InstancedMesh` per creature kind using a **vertex animation texture** (VAT) baked at load from the model's clips
+(walk/run/fly, attack/shoot, die; 15 fps; RGBA16F positions + normals; per-instance attributes: clip, phase, rate,
+side colour, fade). No AnimationMixer per unit; side colour is an instance attribute (no cloned materials; no
+`color.set(string)` per frame). Corpses are instances on the die clip's last frame with a fade attribute.
+Limits: **≤ 1 draw call per creature kind** (≤ 12 incl. weapons merged into the body), VAT memory ≤ 2 MB per kind,
+≤ 20 MB total; animation CPU ≤ 4 ms at 400 units (only instance-attribute writes). Frustum: cull per instance on the
+CPU against the visible rect + MONSTER_PAD (castle.ts `visible()`), so off-screen units cost no vertices.
+Test: vitest `castleUnitsLogic.test.ts`: pure `vatFrame(clip, phase, t, fps)` and `instanceSlots` (stable slot per
+unit id, freed on fade-out, cap per kind = UNIT_CAP x 2); headless: units calls ≤ 12, units ms ≤ 4.
+(If VAT slips, interim fix with the same tests' limits relaxed to ≤ 60 calls: one shared material per (kind, side),
+mixer updates time-sliced to every 2nd frame beyond 100 units, frustum culling on with a fixed bounding sphere.)
+
+**P6. Unit model detail (artist).** Battle LOD per creature: **≤ 750 triangles, 1 primitive, 1 material, one
+≤ 1024² texture atlas, ≤ 70 bones** (fire-dragon 169 and centaur 21 primitives are the outliers), weapon merged in.
+At the full-map camera a unit is ~90 px tall at dpr 2; 750 tris is the most that reads at that size. 400 x 750 =
+300k tris = the whole-map cap, so P5's frustum culling and ≤ 260k units tris on screen hold the cap.
+Test: `arcade-frontend/scripts/check-models.mjs` (or vitest reading the .glb headers) asserts tris/primitives/
+bones/texture size for every CASTLE_ROSTER model; the Menagerie/TD keep the full models.
+
+**P7. Catapult Wagons and effects.** WagonFleet: one `InstancedMesh` per wagon part (body, wheel, arm, boulder):
+**≤ 6 draw calls for all wagons**; boulders pooled (no `new Mesh` per shot). BreathFx and castle particles: ≤ 1200
+live particles total, one Points draw per system, buffers preallocated. Test: vitest that `fire()` 50 times allocates
+no new Mesh after warm-up (pool size); headless wagons+fx calls ≤ 14.
+
+**P8. One composite, no per-frame GPU->2D copy, no GC spikes.** Stack the units' WebGL canvas as a DOM layer between
+the 2D ground/buildings canvas and a 2D overlay canvas (rings under, hp bars/strikes/HUD over), `preserveDrawingBuffer:
+false`, so the full-viewport `drawImage(img)` per frame goes away; castle canvases are only copied when P3 re-renders.
+Per-frame allocations: reuse `UnitDraw`/`HordeDraw` arrays and the `byKind` map; no `filter/map/sort` copies of the
+unit list per frame. Limits: ≤ 3 WebGL contexts (castles, bakes, units; bakes may share the castles' renderer),
+**no GC pause > 5 ms** and heap growth ≤ 1 MB/s in the 10 s bench (Performance trace / `performance.memory`).
+Test: vitest that `CastleUnits.render` called twice returns the same internal arrays (identity); headless bench
+prints `glContexts ≤ 3` and the heap slope.
+
+**P9. Server tick (already incremental, keep it so).** castle.py uses the per-tick spatial GRID and UNIT_CAP 200 per
+team. Requirement: the 400-unit tick ≤ 10 ms on a Pi 5 (≤ 20% of the 50 ms tick). Test: pytest
+`test_tick_cost_400_units` (seeded 5v5 at UNIT_CAP, median of 50 ticks, budget scaled 3x for CI hosts slower than a
+Pi; record the Pi number once with `kubectl exec`).
+
+### Order for the game-dev
+
+P1 (bench) -> P3 (castles, small) -> P4 (sprites) -> P8 (compositing, allocations) -> P5 (VAT units) + P7; the artist
+does P6 in parallel (battle LODs as separate `*-battle.glb`, so TD/Menagerie keep their models). Report the P1
+numbers before and after each step in "Built".
