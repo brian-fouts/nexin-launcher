@@ -337,6 +337,18 @@ Pose per clip (replaces the "Wing pose" column above where they differ):
 10. Size: die/pounce/rise/hiss each <= 40 KB, full .glb <= 2.3 MB, gate passes; no new foot slide from the resample.
 11. Vitest: wing tracks in every clip, rotation only, <= 30 keys/s, poses per the table, limits held, build <= 20 ms.
 
+### Review 17d (2026-12-10, art-director, 0defccf, matchmaker-frontend d9ae492dab5c): FAIL
+
+PASS: 1 idle wrap, 3 hiss and claw-rake flare (taut, holes, span in range), 4 hit, 5 die crumple (one tip still
+points up, minor), 7 tears frayed with dark skin under, 8 claw and head close-ups clean (pale claw points too small
+to read at Menagerie distance: note, not a fail), 9 LOD. 11 trusted to Vitest.
+FAIL: (2) walk/run still read as half-open sails: struts spread, membrane open in a wide V from behind and in the
+Menagerie walk; fold the struts along the forearm, peaks 0.25-0.4 m, gaps at the sides showing the legs.
+(3/6/10) pounce: the body turns upside down in the leap (d17-pounce, d17-side), wings trail like a tail instead
+of flaring, and the leap leaves the Menagerie frame; compare against the source clip at 1e-4 (a flip from the coarse
+resample is a pop) and flare the wings in the leap; then check die and pounce landings for foot slide.
+Also update the Menagerie note "wings folded for now".
+
 ## Gunner (hooded long-gun hunter, plan 18)
 
 > Plan written 2026-12-10 (planner). Status: **18b seam built** (game-dev, 2026-12-10; notes under 18b), brief written (18a), gun and body not built. Entry id `gunner`, name "Gunner". The art-director
