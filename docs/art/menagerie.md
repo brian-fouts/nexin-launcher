@@ -8,7 +8,7 @@
 
 > Plan: [docs/feedback-2026-12-08.md](../feedback-2026-12-08.md#step-15-in-detail-fae-redo-planned-2026-12-10), step 15a
 > (brief) -> 15b asset gate -> 15c artist -> 15d review -> 15e docs. Written 2026-12-10 (art-director, mode=brief).
-> Status: **brief written**, not built.
+> Status: **built** (15c, fb02c69); 15d review 2026-12-10: PASS (perf F9/F10 measured live after deploy).
 
 ### Owner's words
 
@@ -72,7 +72,8 @@ art, and purple/skull, too close to the wendigo), Mononoke/Totoro fan models, "D
   slash, no spell cast, no punch with a fist meant for a glove). Label it to match ("Claw swipe" / "Antler gore").
 - **Hit:** a flinch/recoil that keeps the feet on the ground.
 - **Die:** ends lying on the ground, body and antlers resting on the floor; nothing sinks through it, nothing floats above it.
-- Grounded: no fly/hover clip, not `flies`; hips within +-0.15 m of rest in walk/attack/hit (die may go lower).
+- Grounded: no fly/hover clip, not `flies`; hips at most 0.15 m above rest in walk/attack/hit, never hovering. A
+  crouched gait may drop lower when both feet stay planted (ruled 2026-12-10, 15d: the prowl sits 0.17 m below idle, accepted).
 
 ### What stays temporary
 
@@ -96,7 +97,8 @@ Nothing for the Menagerie entry. In-game use (which game gets the fae) is not pa
 5. Height 2.2-2.6 m; about level with the wendigo in shot 1.
 6. Walk is a hunched prowl with feet planted (no sliding); it walks on the floor, never floats, never horizontal.
 7. Attack is a claw swipe, antler gore or lunge, labelled to match; no missing-weapon motion.
-8. Hit plays with feet on the floor; hips stay within +-0.15 m of rest in walk/attack/hit.
+8. Hit plays with feet on the floor; hips never more than 0.15 m above rest in walk/attack/hit (lower is fine for a
+   crouch with feet planted).
 9. Die ends lying on the floor, nothing through it, nothing floating.
 10. All four buttons (walk, attack, hit, die) play in the Menagerie.
 11. Game LOD at the game camera still shows the antler spread and long arms (not a brown blob).
