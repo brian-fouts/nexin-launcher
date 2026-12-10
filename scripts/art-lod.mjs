@@ -5,10 +5,11 @@
 // Game LOD of a character GLB: same skeleton + clips, simplified mesh, small textures.
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
-import { weld, simplify, textureCompress, prune, dedup, resample, join, flatten } from '@gltf-transform/functions'
+import { weld, simplify, textureCompress, prune, dedup, join, flatten } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer'
 import { joinPrimitives } from '@gltf-transform/functions'
 import sharp from 'sharp'
+import { cutAnim } from './art-anim.mjs'
 const [src, out, target = '3000', tex = '256'] = process.argv.slice(2)
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
 const doc = await io.read(src)
@@ -40,8 +41,11 @@ for (const mesh of doc.getRoot().listMeshes()) {
 await doc.transform(join({ keepNamed: false }), weld())
 // one ratio for all primitives, from the triangle budget; lockBorder off so seams can collapse
 const ratio = Math.min(1, Number(target) / tris())
+// the shared animation cut-down (art-anim.mjs, the same one the full model gets): Hips-only translation, no scale or
+// constant tracks, <= 30 keys/s, resampled at tolerance 1e-4
+cutAnim(doc)
 await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio, error: Number(process.argv[6] ?? 0.02), lockBorder: false }),
-  resample(), prune(), dedup(),
+  prune(), dedup(),
   textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [Number(tex), Number(tex)], quality: 80 }))
 await io.write(out, doc)
 console.log(src.split('/').pop(), Math.round(before), '->', Math.round(tris()), 'tris')

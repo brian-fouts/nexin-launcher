@@ -1,9 +1,9 @@
 // Tiny GLB fixtures for scripts/art-check.mjs (scripts/tests/test_art_image.sh). Plain Node, no packages.
 // Each file carries only what the gate reads (accessor counts, skins, clip times, image headers), so it stays < 10 KB
 // (except the file-size case, padded on purpose; it is generated in a temp folder, never committed).
-//   node scripts/tests/art-fixtures.mjs <out folder> <case>
+//   node scripts/tests/art-fixtures.mjs <out folder> <case> [model id=beast]
 // Cases: pass, no-move, no-attack, no-hit, no-die, short-clip, triangles, joints, image-size, file-size,
-//        game-lod-missing, extension, game-triangles, game-joints
+//        game-lod-missing, extension, game-triangles, game-joints, all-clips, all-clips-missing
 import fs from 'fs'
 import path from 'path'
 
@@ -47,6 +47,8 @@ export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, c
 
 const CLIPS = [['walk', 1.0], ['attack', 1.2], ['hit', 0.6], ['die', 2.0], ['idle', 3.0]]
 const without = (name) => CLIPS.filter(([n]) => n !== name)
+/** The vampire's extras (plan step 17): the game LOD must carry them all (rule game-clips-all). */
+const EXTRAS = [...CLIPS, ['run', 0.8], ['bite', 1.5], ['hiss', 1.4], ['takeoff', 1.0], ['land', 0.9]]
 
 /** The full model and game LOD for one case (game: null = no LOD). */
 export function fixture(name) {
@@ -68,6 +70,8 @@ export function fixture(name) {
     case 'extension': return { full: { ...full, required: ['KHR_draco_mesh_compression'] }, game }
     case 'game-triangles': return { full, game: { ...game, tris: 3501 } }
     case 'game-joints': return { full, game: { ...game, joints: 40 } }
+    case 'all-clips': return both({ clips: EXTRAS })
+    case 'all-clips-missing': return { full: { ...full, clips: EXTRAS }, game: { ...game, clips: EXTRAS.filter(([n]) => n !== 'bite' && n !== 'takeoff') } }
     default: throw new Error(`unknown case ${name}`)
   }
 }
@@ -79,4 +83,4 @@ export function write(dir, name, id = 'beast') {
   if (game) fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), glb(game))
 }
 
-if (process.argv[1] && process.argv[1].endsWith('art-fixtures.mjs')) write(process.argv[2], process.argv[3])
+if (process.argv[1] && process.argv[1].endsWith('art-fixtures.mjs')) write(process.argv[2], process.argv[3], process.argv[4])

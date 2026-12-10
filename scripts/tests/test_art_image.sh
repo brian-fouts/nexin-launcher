@@ -56,6 +56,64 @@ out=$(node --input-type=module -e "
   console.log(ok.rows.map((r) => r.file + '=' + r.fails.length + '/' + r.allowed.length).join(' '), ok.stale.length)")
 check "gate: allowlist applies to its exact file only, other version reported stale" "characters/beast.glb=0/1 characters/game/beast.glb=1/0 1" "$out"
 
+# ---- step 17b (CTO V1-V3): game-clips-all for ALL_CLIPS models (vampire-demon), which never get an allowance
+node "$FX" "$T/fx/allc" all-clips vampire-demon
+out=$(node "$CHECK" "$T/fx/allc"); check "game-clips-all: vampire-demon LOD with every clip passes" 0 $?
+node "$FX" "$T/fx/allm" all-clips-missing vampire-demon
+out=$(node "$CHECK" "$T/fx/allm"); check "game-clips-all: vampire-demon LOD missing clips fails" 1 $?
+has "game-clips-all: names the rule and the missing clips" "x game-clips-all: missing bite, takeoff" "$out"
+node "$FX" "$T/fx/allb" all-clips-missing beast
+node "$CHECK" "$T/fx/allb" > /dev/null; check "game-clips-all: only for models in ALL_CLIPS" 0 $?
+out=$(node --input-type=module -e "
+  import { checkFolder, configErrors, ALL_CLIPS, ALLOW, FULL, GAME } from '$CHECK'
+  const drop = checkFolder('$T/fx/allm', {}, { 'vampire-demon': { drop: ['takeoff'], reason: 'test' } })
+  console.log(drop.rows.find((r) => r.file === 'characters/game/vampire-demon.glb').fails.map((f) => f.msg).join('|'))
+  console.log(configErrors({}, { 'vampire-demon': { drop: ['walk'], reason: 't' } }).length, configErrors({}, { 'vampire-demon': { drop: ['land'], reason: 't' } }).length)
+  console.log('vampire-demon' in ALL_CLIPS, configErrors().length, Object.keys(ALLOW).some((k) => k.includes('vampire-demon')))
+  console.log(FULL.joints, FULL.fileBytes, GAME.joints, GAME.fileBytes)")
+check "game-clips-all: a takeoff drop leaves only bite missing" "missing bite (vampire-demon needs every clip of its full model in the game LOD)" "$(sed -n 1p <<< "$out")"
+check "game-clips-all: only takeoff, then land, may be dropped" "1 1" "$(sed -n 2p <<< "$out")"
+check "game-clips-all: vampire-demon is in ALL_CLIPS, never in ALLOW" "true 0 false" "$(sed -n 3p <<< "$out")"
+check "vampire limits: 65 joints, full 3 MB, game 600 KB" "65 3145728 65 614400" "$(sed -n 4p <<< "$out")"
+mkdir -p "$T/fx/vj"; node --input-type=module -e "import { write } from '$FX'; write('$T/fx/vj', 'joints', 'vampire-demon')"
+out=$(node --input-type=module -e "
+  import { checkFolder, report } from '$CHECK'; import crypto from 'crypto'; import fs from 'fs'
+  const f = '$T/fx/vj/characters/vampire-demon.glb', sha = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 12)
+  const r = checkFolder('$T/fx/vj', { 'characters/vampire-demon.glb': { sha, rules: ['joints'], reason: 'test' } })
+  console.log(r.rows[0].fails.map((x) => x.rule).join(','), r.rows[0].allowed.length, r.config.length, report(r).failed)")
+check "never allowed: a vampire-demon ALLOW entry is ignored and is itself an error" "joints 0 1 3" "$out"
+
+# ---- the shared animation cut-down, scripts/art-anim.mjs: a fixture clip shrinks
+out=$(node --input-type=module -e "
+  import { cutTrack, keysPerSecond, MAX_FPS, TOLERANCE } from '$DIR/art-anim.mjs'
+  const n = 121, times = Float32Array.from({ length: n }, (_, i) => i / 60) // 2 s at 60 keys/s
+  const vec = (f) => Float32Array.from({ length: n * 3 }, (_, j) => f(times[Math.floor(j / 3)], j % 3))
+  const quat = (f) => Array.from({ length: n }, (_, i) => { const a = f(times[i]) / 2; return [0, Math.sin(a), 0, Math.cos(a)] }).flat()
+  const clip = [
+    { node: 'mixamorig:Hips', path: 'translation', values: vec((t, c) => (c === 1 ? 1 + 0.05 * Math.sin(3 * t) : 0.1 * c)), rest: [0, 1, 0.2] },
+    { node: 'mixamorig:Spine', path: 'translation', values: vec((t, c) => 0.1 * c), rest: [0, 0.1, 0.2] },
+    { node: 'mixamorig:Spine', path: 'scale', values: vec(() => 1), rest: [1, 1, 1] },
+    { node: 'mixamorig:LeftArm', path: 'rotation', values: Float32Array.from(quat(() => 0.3)), rest: [0, Math.sin(0.15), 0, Math.cos(0.15)] },
+    { node: 'mixamorig:Head', path: 'rotation', values: Float32Array.from(quat(() => 0.5)), rest: [0, 0, 0, 1] },
+    { node: 'mixamorig:RightArm', path: 'rotation', values: Float32Array.from(quat((t) => 0.8 * Math.sin(2 * t))), rest: [0, 0, 0, 1] },
+    { node: 'mixamorig:RightHand', path: 'rotation', values: Float32Array.from(quat((t) => 0.4 * t)), rest: [0, 0, 0, 1] },
+  ]
+  let before = 0, after = 0, worst = 0
+  const res = clip.map((tr) => { before += n * (1 + tr.values.length / n); const o = cutTrack({ ...tr, times }); if (o) after += o.times.length * (1 + o.values.length / o.times.length); return o })
+  console.log(res.map((o, i) => clip[i].node.split(':')[1] + '.' + clip[i].path[0] + '=' + (o ? o.times.length : 'x')).join(' '))
+  console.log(res.every((o) => !o || keysPerSecond(o.times) <= MAX_FPS), after < before / 2, res[6].times.length < 10, res[5].times.length < 61)
+  // the kept keys still give the 30 keys/s curve: check the RightArm at every original key within 1e-3
+  const o = res[5]
+  for (let i = 0; i < n; i++) { let j = 0; while (j < o.times.length - 2 && o.times[j + 1] <= times[i]) j++
+    const u = (times[i] - o.times[j]) / (o.times[j + 1] - o.times[j]), y = o.values[j * 4 + 1] * (1 - u) + o.values[j * 4 + 5] * u
+    worst = Math.max(worst, Math.abs(y - clip[5].values[i * 4 + 1])) }
+  console.log(worst < 1e-3, TOLERANCE)")
+check "cut-down: non-Hips translation, scale and rest-pose constant tracks dropped" "Hips.t" "$(sed -n 1p <<< "$out" | cut -d= -f1)"
+has "cut-down: Spine translation, Spine scale, LeftArm (at rest) gone; Head (constant, not rest) keeps 2 keys" "Spine.t=x Spine.s=x LeftArm.r=x Head.r=2" "$(sed -n 1p <<< "$out")"
+check "cut-down: <= 30 keys/s, fixture clip less than half, a steady turn under 10 keys, a swing under 61" "true true true true" "$(sed -n 2p <<< "$out")"
+check "cut-down: kept keys follow the curve, tolerance 1e-4" "true 0.0001" "$(sed -n 3p <<< "$out")"
+has "art-lod.mjs runs the shared cut-down" "cutAnim(doc)" "$(cat "$DIR/art-lod.mjs")"
+
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone
 R="$T/repo"; mkdir -p "$R/scripts" "$R/svc" "$R/matchmaker-frontend/src/pages" "$T/bin"
 cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$R/scripts/"

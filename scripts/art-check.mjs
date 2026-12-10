@@ -84,6 +84,30 @@ export const ALLOW = {
   'characters/game/zombie.glb': { sha: 'ac478ff21ff8', rules: ['primitives', 'materials', 'file-size'], reason: MIXAMO },
 }
 
+/**
+ * Step 17b (CTO V3): models whose game LOD must carry every clip of the full model (the vampire mode loads the game
+ * LOD, not the full model). id -> { drop, reason }: `drop` may name only takeoff, then land, and only if the game LOD
+ * still fails 600 KB after the art-anim.mjs cut-down; the reason says so.
+ */
+export const ALL_CLIPS = {
+  'vampire-demon': { drop: [], reason: 'vampire mode (plan step 17) plays every clip from the game LOD' },
+}
+/** The only clips ALL_CLIPS may leave out of a game LOD, in the order they may go. */
+export const DROPPABLE = ['takeoff', 'land']
+/** Models that must pass with no allowance (V1-V3): an ALLOW entry for them is an error, never applied. */
+export const NEVER_ALLOW = ['vampire-demon']
+const modelId = (rel) => path.basename(rel, '.glb')
+
+/** Config errors: bad ALL_CLIPS drops (only takeoff, then land) and ALLOW entries for NEVER_ALLOW models. */
+export function configErrors(allow = ALLOW, allClips = ALL_CLIPS) {
+  const errs = []
+  for (const [id, { drop }] of Object.entries(allClips)) {
+    if (drop.some((c, i) => c !== DROPPABLE[i])) errs.push(`ALL_CLIPS ${id}: may drop only ${DROPPABLE.join(', then ')} (got ${drop.join(', ')})`)
+  }
+  for (const rel of Object.keys(allow)) if (NEVER_ALLOW.includes(modelId(rel))) errs.push(`ALLOW ${rel}: ${modelId(rel)} must pass, it may never be allowed`)
+  return errs
+}
+
 // ---------- GLB parsing ----------
 
 export function parseGlb(buf) {
@@ -183,7 +207,7 @@ const fmtMB = (n) => (n < MB ? (n / 1024).toFixed(0) + ' KB' : (n / MB).toFixed(
 const sha12 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12)
 
 /** Failures and warnings for one model: [{ rule, msg }]. `full` is the matching full model's measure (game LODs). */
-export function check(m, kind, full) {
+export function check(m, kind, full, id = null, allClips = ALL_CLIPS) {
   const L = kind === 'full' ? FULL : GAME, fails = [], warns = []
   const fail = (rule, msg) => fails.push({ rule, msg })
   const kinds = clipKinds(m.clips)
@@ -208,12 +232,16 @@ export function check(m, kind, full) {
     const fullKinds = clipKinds(full.clips), names = new Set(m.clips.map((c) => c.name))
     const missing = KINDS.map((k) => fullKinds[k].clip).filter((c) => c && !names.has(c))
     if (missing.length) fail('game-clips', `missing the full model's clips ${missing.join(', ')}`)
+    if (id && allClips[id]) {
+      const all = full.clips.map((c) => c.name).filter((c) => !names.has(c) && !allClips[id].drop.includes(c))
+      if (all.length) fail('game-clips-all', `missing ${all.join(', ')} (${id} needs every clip of its full model in the game LOD)`)
+    }
   }
   return { fails, warns, kinds }
 }
 
 /** Every character file in an art folder, checked: [{ file, kind, m, fails, warns, allowed }]. */
-export function checkFolder(dir, allow = ALLOW) {
+export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS) {
   const list = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.glb')).sort() : [])
   const fullNames = list(path.join(dir, 'characters')), gameNames = list(path.join(dir, 'characters/game'))
   const measured = new Map(), rows = []
@@ -224,25 +252,26 @@ export function checkFolder(dir, allow = ALLOW) {
   const add = (rel, kind, extra = []) => {
     const m = get(rel)
     const fullRel = 'characters/' + path.basename(rel), full = kind === 'game' && fullNames.includes(path.basename(rel)) ? get(fullRel) : null
-    const r = m.error ? { fails: [{ rule: 'glb', msg: m.error }], warns: [], kinds: {} } : check(m, kind, full && !full.error ? full : null)
-    const entry = allow[rel], fails = [...extra, ...r.fails]
+    const r = m.error ? { fails: [{ rule: 'glb', msg: m.error }], warns: [], kinds: {} } : check(m, kind, full && !full.error ? full : null, modelId(rel), allClips)
+    const entry = NEVER_ALLOW.includes(modelId(rel)) ? null : allow[rel], fails = [...extra, ...r.fails]
     const rules = entry && entry.sha === sha12(path.join(dir, rel)) ? entry.rules : []
     rows.push({ file: rel, kind, m, warns: r.warns, kinds: r.kinds,
       fails: fails.filter((f) => !rules.includes(f.rule)), allowed: fails.filter((f) => rules.includes(f.rule)) })
   }
   for (const f of fullNames) add('characters/' + f, 'full', gameNames.includes(f) ? [] : [{ rule: 'game-lod-missing', msg: `no game LOD characters/game/${f}` }])
   for (const f of gameNames) add('characters/game/' + f, 'game')
-  const stale = []
+  const stale = [], config = configErrors(allow, allClips)
   for (const [rel, { rules }] of Object.entries(allow)) {
+    if (NEVER_ALLOW.includes(modelId(rel))) continue // a config error, never applied
     const row = rows.find((r) => r.file === rel)
     if (!row) continue // another service's folder
     if (allow[rel].sha !== sha12(path.join(dir, rel))) { stale.push(`${rel}: allowed version ${allow[rel].sha} was replaced, the new file gets no allowance`); continue }
     for (const rule of rules) if (!row.allowed.some((a) => a.rule === rule)) stale.push(`${rel}: ${rule} (passes now, remove it)`)
   }
-  return { rows, stale }
+  return { rows, stale, config }
 }
 
-export function report({ rows, stale }, allow = ALLOW) {
+export function report({ rows, stale, config = [] }, allow = ALLOW) {
   const lines = ['result   file                                   tris  joints prims mats  images        MB     clips (move/attack/hit/die)']
   for (const r of rows) {
     const m = r.m, status = r.fails.length ? 'FAIL' : r.allowed.length ? 'ALLOWED' : 'pass'
@@ -255,7 +284,8 @@ export function report({ rows, stale }, allow = ALLOW) {
     for (const w of r.warns) lines.push(`           ! ${w}`)
   }
   for (const s of stale) lines.push(`stale allowlist entry: ${s}`)
-  const failed = rows.filter((r) => r.fails.length).length
+  for (const c of config) lines.push(`x config: ${c}`)
+  const failed = rows.filter((r) => r.fails.length).length + config.length
   lines.push(`${rows.length} files: ${failed} failing, ${rows.filter((r) => !r.fails.length && r.allowed.length).length} allowed, ${rows.filter((r) => !r.fails.length && !r.allowed.length).length} passing`)
   return { text: lines.join('\n'), failed }
 }
