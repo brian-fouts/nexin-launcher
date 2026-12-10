@@ -1,6 +1,6 @@
 // The bench page (?bench=1, dev and prod builds; docs/arcade/castle-squabble.md "Performance", P1): Castle Squabble's
 // real client fed the seeded late-game scene (castleBench.ts) at 10 Hz, no server, counters on (castlePerf.ts).
-// Options: &seed=N, &zoom=game (the server's view width, camera on the West castle) instead of the whole map.
+// Options: &seed=N, &castle=0..1 (castle health; 0.2 default), &zoom=game (the server's view width, camera on the West castle) instead of the whole map.
 import castle from "./castle";
 import { BENCH_HZ, benchScene, benchStatic, benchTick } from "./castleBench";
 import { perfOn } from "./castlePerf";
@@ -21,6 +21,7 @@ function countGl(): () => number {
 export function benchPage(app: HTMLElement) {
   const q = new URLSearchParams(location.search);
   const seed = Number(q.get("seed")) || 1, zoom = q.get("zoom") === "game" ? "game" : "map";
+  const frac = q.has("castle") ? Number(q.get("castle")) : undefined; // &castle=1: intact castles (a look check)
   document.title = "Castle Squabble bench";
   const glContexts = countGl();
   perfOn();
@@ -34,7 +35,7 @@ export function benchPage(app: HTMLElement) {
   const sc = benchScene(seed);
   let k = 0;
   const push = () => {
-    const { g, events } = benchTick(sc, k, zoom);
+    const { g, events } = benchTick(sc, k, zoom, frac);
     client.state(g, events, k === 0 ? benchStatic() : undefined, performance.now());
     k++;
   };

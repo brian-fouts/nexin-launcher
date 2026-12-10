@@ -5,9 +5,9 @@
 // No dependencies (runs on Node 16): CDP over --remote-debugging-pipe.
 //
 // Usage: node scripts/castle-bench.mjs [--url http://localhost:5300/castle-squabble?bench=1] [--secs 10] [--warm 15]
-//        [--throttle 4] [--dpr 2] [--zoom map|game] [--shot out.png] [--only P2,P3] [--swiftshader] [--json]
+//        [--throttle 4] [--dpr 2] [--zoom map|game] [--castle 0..1] [--shot out.png] [--only P2,P3] [--swiftshader] [--json] [--probe expr.js]
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,7 +15,7 @@ const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/M
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const flag = (k) => process.argv.includes(`--${k}`);
 const zoom = arg("zoom", "map");
-const url = arg("url", "http://localhost:5300/castle-squabble?bench=1") + (zoom === "game" ? "&zoom=game" : "");
+const url = arg("url", "http://localhost:5300/castle-squabble?bench=1") + (zoom === "game" ? "&zoom=game" : "") + (arg("castle", null) ? `&castle=${arg("castle")}` : "");
 const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 15)), throttle = Number(arg("throttle", 4));
 const dpr = Number(arg("dpr", 2)), shot = arg("shot", null), only = arg("only", null)?.split(",") ?? null;
 
@@ -84,6 +84,8 @@ async function main() {
     const { data } = await s("Page.captureScreenshot", { format: "png" });
     writeFileSync(shot, Buffer.from(data, "base64"));
   }
+  // --probe <file.js>: an expression run in the page after the measurement, its value printed (a look inside)
+  if (arg("probe", null)) console.log("probe:", JSON.stringify(await evalJs(readFileSync(arg("probe"), "utf8"))));
   const mean = (f) => samples.reduce((a, x) => a + (f(x) ?? 0), 0) / samples.length;
   const r2 = (v) => Math.round(v * 100) / 100;
   const last = samples[samples.length - 1];

@@ -960,3 +960,13 @@ Bench numbers (M2 Mac, headless Chrome, Metal, 1280x800 at dpr 2, 4x throttle, w
 | Step | total ms | p95 ms | units | castles | canvas2d | gl | calls (castles) | tris | sprite MB (live) | GL ctx |
 |---|---|---|---|---|---|---|---|---|---|---|
 | before (P1 only) | 199 | 321 | 27.2 | 4.87 | 2.51 | 163.6 | 2721 (280) | 1.57M | 102.2 (121) | 3 |
+| P3 castles | 191 | 343 | 28.3 | 1.47 | 3.02 | 157.0 | 2433 (8) | 1.55M | 102.2 (121) | 3 |
+
+P3 (castleSprite.ts + castleMerge.ts; td/render/castle.ts untouched, so Tower Defense and the Stronghold copy are
+unchanged): the castle's own static meshes move to layer 1 and merged copies per look draw instead (the kit's 7
+colour-map copies count as one look): stage 4 burning = 8 draws (kit, plinth, 2 rubble, cracks, fire, smoke, embers);
+re-merged + shadow redrawn (`shadowMap.autoUpdate = false`) only on a stage change. Re-render by `castleNeedsRender`:
+on stage / fire / colour / px change, else ≤ 10 Hz while smoking (stage ≥ 2) or burning, and when both castles only
+need an animation frame the staler one renders (one castle render a frame). At the bench's 3 fps that is 8 calls a
+frame; at 30 fps it is ≤ 5.3. Look: game-zoom shots at 100%, 50% and 20% castle health match before/after (flags'
+slow sway is now frozen between stage changes: invisible at game zoom).

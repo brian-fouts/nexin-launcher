@@ -85,7 +85,7 @@ function pos(s: Slot, t: number): [number, number] {
 
 /** The snapshot (castle.py `view` for player "me") and its events at tick `k` (BENCH_HZ a second). `zoom` "game"
  *  sends the server's view width; "map" (the bench) the whole map's. */
-export function benchTick(sc: Bench, k: number, zoom: "map" | "game" = "map"): { g: any; events: any[] } {
+export function benchTick(sc: Bench, k: number, zoom: "map" | "game" = "map", frac = CASTLE_FRAC): { g: any; events: any[] } {
   const t = k / BENCH_HZ, tp = (k - 1) / BENCH_HZ;
   const events: any[] = [];
   const u: any[][] = [];
@@ -107,7 +107,7 @@ export function benchTick(sc: Bench, k: number, zoom: "map" | "game" = "map"): {
     const w = fighters("catapult"), q = w[Math.floor(t / BOULDER_EVERY) % w.length], [x, y] = pos(q.s, t);
     events.push({ k: "shot", a: "siege", x, y, x2: x + (q.s.tm === 0 ? 220 : -220), y2: y });
   }
-  const castle = [CASTLE_HP * CASTLE_FRAC, CASTLE_HP * CASTLE_FRAC];
+  const castle = [CASTLE_HP * frac, CASTLE_HP * frac];
   const g = { w: W, h: H, vw: zoom === "map" ? W : 2600, cell: CELL, cols: COLS, rows: ROWS, zy: ZONE_Y, zx: ZONE_X,
     cx: CASTLE_X, cyy: CASTLE_Y, cr: CASTLE_R, castle, cmax: CASTLE_HP, t: Math.round(t), tl: 1800, income_in: 5,
     b: sc.b, u, strikes: [], board: sc.board,
