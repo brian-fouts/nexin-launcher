@@ -237,6 +237,20 @@ describe('the Werewolf (horror five, plan 2026-12-10 step 3)', () => {
   })
 })
 
+describe('the Scarecrow (horror five, plan 2026-12-10 step 9)', () => {
+  it('is flagged for review, 2.05 m, no prop, not flying, with walk, Reap, hit, die, Idle and Wake buttons', () => {
+    const m = CHARACTERS.find((c) => c.id === 'scarecrow')!
+    expect(m).toMatchObject({ name: 'Scarecrow', model: 'scarecrow', height: 2.05, review: 'New: Scarecrow (walk, reap, hit, die, idle, wake)' })
+    expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
+    // its GLB's clips: walk, slash, hit, die + extras idle, rise (the game LOD carries walk, slash, hit, die)
+    const b = buttons(['walk'], ['slash', 'hit', 'die', 'idle', 'rise'], m.labels)
+    for (const verb of ['walk', 'still', 'slash', 'hit', 'die', 'rise']) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'slash')!.label).toBe('Reap')
+    expect(b.find((x) => x.verb === 'rise')!.label).toBe('Wake')
+    expect(b[b.length - 1].verb).toBe('die')
+  })
+})
+
 describe('the clip names (one list shared with the asset gate, scripts/art-check.mjs)', () => {
   it('move, attack, hit and die, as the plan names them (CTO F2), each clip > 0.2 s', async () => {
     const { CLIP_KINDS, MIN_CLIP_SECONDS } = await import('./menagerieLogic')

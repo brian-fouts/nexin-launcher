@@ -54,6 +54,15 @@ describe('credits', () => {
     expect(d.by).toContain('Rob Tuytel'); expect(d.license).toContain('CC0'); expect(d.what).toMatch(/Werewolf/)
     for (const c of [w, d]) expect(c.usedIn).toContain('Menagerie')
   })
+  it('credits the Scarecrow\'s CC0 textures, authors and what we changed (plan 2026-12-10 step 9)', () => {
+    const h = all.find((c) => c.url === 'https://polyhaven.com/a/hessian_230')!
+    expect(h.by).toContain('Poly Haven'); expect(h.license).toContain('CC0')
+    expect(h.what).toMatch(/Scarecrow/); expect(h.what).toMatch(/Peasant Man/); expect(h.what).toMatch(/Mixamo/); expect(h.what).toMatch(/LOD/)
+    const r = all.find((c) => c.url === 'https://polyhaven.com/a/reed_roof_04')!
+    const b = all.find((c) => c.url === 'https://polyhaven.com/a/bark_willow_02')!
+    expect(r.by).toContain('Rob Tuytel'); expect(b.by).toContain('Charlotte Baglioni')
+    for (const c of [h, r, b]) { expect(c.license).toContain('CC0'); expect(c.what).toMatch(/Scarecrow/); expect(c.usedIn).toContain('Menagerie') }
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })

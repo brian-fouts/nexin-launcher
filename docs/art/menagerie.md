@@ -1146,6 +1146,24 @@ mid-motion incl. the first frame of Wake; die at floor level; game LOD at ~75 px
 7. Feet planted; die collapses onto the floor, nothing through it; eyes at most a dim glint.
 8. Game LOD at ~75 px: hat/head and long arms read; straw-ochre accents visible.
 
+**Build (step 9, artist, 2026-12-11): route c (pick 1 rejected).** Purple.Point "Creepy Scarecrow" fails the AI
+check: its own page says "Created using AI (Sora + Hunyuan3D)" and is tagged ai-generated. Fallback per the brief:
+Mixamo **Peasant Man**, stretched lanky (legs 1.24x, arms 1.12-1.16x, spine 1.08x, boots 0.82x; rest skeleton edited
+to match) and slimmed toward the bones; head, eyes and belly pouch deleted. Added: burlap sack head (**Poly Haven
+Hessian 230, CC0**) with ragged cut eye holes, a stitched grin, a twine tie and a skirt over the collar; battered wide
+hat with a torn brim edge; 94 crossed straw clumps (alphaTest; colours from **Poly Haven Reed Roof 04, CC0**) at
+collar, under the hat, cuffs, waist, boot tops and shirt tears; ten curved twig-sickle claws (14-23 cm) in the hand
+mesh, hands repainted as dark wood (**Poly Haven Bark Willow 02, CC0**), iron-dark tips with dried blood. Clothes
+regraded to dirt brown / faded olive / grey (stripes flattened). One 2048 atlas, one material (MASK 0.5,
+double-sided), no emissive. Fingers stay at rest in every clip (open claws, never a fist).
+Clips (fae's are Crouched Walk, Zombie Swipe Attack, Zombie Reaction Hit Flinches, die3 Dying, Zombie Scratch Idle:
+none reused): Scary Clown Walk, Stable Sword Outward Slash (`slash`, "Reap"), Hit On Side Of Head (in place),
+Knocked Out (falling to stomach), Scary Clown Idle, `rise` "Wake" = 0.6 s crucified hold (T-pose arms, head slumped,
+feet on the floor, no post) blended into Shaking It Off. Floor contact fixed per clip. Nothing dropped.
+Gate: full 7,165 tris / 43 joints / 1 material / 1.13 MB; game LOD 2,999 tris / 0.40 MB (walk, slash, hit, die).
+Known: Peasant Man's barrel torso still reads a bit stocky; idle head-down hides the face under the brim; die rests
+on hat and toes with the chest slightly arched.
+
 ### Wraith (`wraith`, "Wraith")
 
 **Source (route c, two sources; no single CC0/CC-BY original hooded wraith found that is not a rip or AI).**

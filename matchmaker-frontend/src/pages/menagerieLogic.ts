@@ -112,6 +112,12 @@ export const CHARACTERS: Creature[] = [
   // the claws stay curled), Mixamo clips Orc Walk, Quad Punch (Maul), Big Side Hit, Standing React Death Forward,
   // Roar (Howl), Crouched Run (Lope), Standing Jump (Pounce); none are the wendigo's Mutant set
   { id: 'werewolf', species: 'human', name: 'Werewolf', model: 'werewolf', seed: 1, height: 2.3, review: 'New: Werewolf (walk, maul, hit, die, howl, lope, pounce)', labels: { attack: 'Maul', roar: 'Howl', run: 'Lope', pounce: 'Pounce' } },
+  // the Scarecrow (horror five, plan 2026-12-10 step 9): pick 1 (Purple.Point) failed the AI check (its page says Sora +
+  // Hunyuan3D), so route c: Mixamo's Peasant Man stretched lanky and slimmed, head replaced by a burlap sack (Poly Haven
+  // CC0 hessian: stitched grin, cut eye holes, twine tie), battered hat, straw cards (reed thatch), twig-sickle claws on
+  // the hands (willow bark), one atlas. Mixamo clips: Scary Clown Walk, Stable Sword Outward Slash (Reap, open claws),
+  // Hit On Side Of Head, Knocked Out, Scary Clown Idle, Shaking It Off after a crucified hold (Wake); none are the fae's
+  { id: 'scarecrow', species: 'human', name: 'Scarecrow', model: 'scarecrow', seed: 1, height: 2.05, review: 'New: Scarecrow (walk, reap, hit, die, idle, wake)', labels: { slash: 'Reap', idle: 'Idle', rise: 'Wake' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
