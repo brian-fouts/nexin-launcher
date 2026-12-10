@@ -112,6 +112,25 @@ in order to attack. the only time it should try to touch the ground is when it d
 - New general rule: Sketchfab uploads whose page is tagged AI/Meshy, or whose files show AI signs (single baked-light
   texture, no joint edge loops), are out, same as rips (backlog 17).
 
+## Vampire source pick (2026-12-10, plan step 17a)
+
+- **Primary:** "Albine Vampire" by Pebegou, Sketchfab, **CC-BY 4.0**, 115,668 faces, no rig, 2020,
+  https://sketchfab.com/3d-models/albine-vampire-96dc3c5227f746ab988e8fcbdb3f611b. Second: "Bat Demon" by Mulberry_Bill
+  (CC-BY 4.0, https://sketchfab.com/3d-models/bat-demon-8cb88b6f02c549ee812e092a2e948e1c). Fallback: "Vurdalak" by
+  sanyaork + "Demon Wings" by Sleepingcattoo (both CC-BY 4.0, credited separately). Torn clothes built by the artist with
+  a CC0 photo-scanned fabric texture (credited).
+- **Rig:** route 2: Mixamo auto-rig of the body with the wings split off, <= 6 Blender bones per wing, wing motion as a
+  code layer (`vampireWings.ts`). Static open snarl, no jaw bone.
+- Credit line (when built): model, author, CC-BY 4.0, URL; changed: regraded skin, torn clothes added, membranes cut out,
+  decimated, rigged (Mixamo + wing bones), clips, game LOD.
+- **Inspiration rule (new, general):** when the owner names a game character as inspiration (2026-12-10: Dota's Night
+  Stalker for the vampire), we take mood and genre only. Our creature is an original design (not its name, silhouette
+  details, colour scheme or armour/clothing) and nothing from that game, its rips or fan-ports is used as a source.
+- **Wing membranes (new, general):** bat/dragon/demon membranes are alphaTest cutouts (>= 0.5, double-sided) with thin
+  areas painted lighter; never alpha blend or translucency.
+- **Blood (new, general):** deep red (dried ~#3e0a0c, fresh ~#6e0f12), may look wet via roughness only; never cartoon red,
+  never emissive. Horror creatures stay dark but must read under the scene's standard light (no black blob).
+
 ## Asset gate (scripts/art-check.mjs, plan step 15b)
 
 `scripts/art-image.sh` runs `node scripts/art-check.mjs <folder>` first (DRY_RUN too); a failure stops it before
@@ -169,7 +188,11 @@ file must pass.
     "forest creatures in tune with nature", "closer to a wendigo than a sorceress"): bestial forest fae (see item 3),
     plus a pirate (owner: "id like a pirate too"; the Gunslinger
     model is the Void Pirate, but a proper cutlass-and-tricorn pirate is still wanted).
-13. **A real vampire** (owner: the Mixamo 'vampire' became Bloodreaver; we still want a vampire) and **dragons: fire and ice
+13. **A real vampire** (owner 2026-12-10: "a demonic type of vampire with wings and human clothes. it should feel like
+    it's part bat, and have wings that animate. doesn't have to fly, but i wouldn't mind if that was an option. this is a
+    horror themed character, and so the art style needs to be dark. needs teeth, claws, maybe torn clothing, blood. it
+    doesn't hold a weapon - it IS a weapon"; extra clips wanted for a future vampire mode; Bloodreaver stays).
+    Brief: [menagerie.md](menagerie.md#vampire-demonic-part-bat) (plan step 17). And **dragons: fire and ice
     at least** (flying, breath attack, death). Mixamo has no dragons: find a realistic, animated source.
 14. **Game budget (owner, 2026-12-07):** in play a monster is top-down, ~75x75 px; 100 on screen must hold >= 30 fps.
     So every character needs a game LOD: simplified mesh (~2-4k triangles), 256 px textures, baked animation texture +
