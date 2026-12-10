@@ -117,6 +117,8 @@ Nothing for the Menagerie entry. In-game use (which game gets the fae) is not pa
 > Written 2026-12-10 (art-director, mode=brief). Status: **17d built and live (matchmaker-frontend 9b6143f59e10),
 > live review PASS (framing fix moved into 17e); 17e brief below**. Entry id `vampire-demon`,
 > name "Vampire". Bloodreaver (`vampire`) stays as it is.
+> **2026-12-11: rejected by the owner and redone on a dressed human (step 17R). See "Redo 17R" below: it overrides
+> Source, Fangs, Look, Clips and Done means here.**
 
 ### Owner's words
 
@@ -456,6 +458,204 @@ fly; LOD at ~75 px top-down in `fly`; full and LOD sizes from the gate.
    continuous past the 0.3 m dead zone and damped (exp, 6/s), so no jump or jitter by design.
 10. PASS: 17d wrap, fold, flare and crumple unchanged in the frame sheet. Review note: the plain n17e-<clip>.png shots
    all show Walk (the clip click hadn't landed); use the -<clip> suffixed ones.
+
+### Redo 17R: human vampire in people clothes (brief 17Ra, 2026-12-11)
+
+> Plan: [docs/feedback-2026-12-08.md](../feedback-2026-12-08.md#step-17r-in-detail-vampire-redo-human-base-planned-2026-12-11),
+> 17Ra brief -> 17Rb look checkpoint (idle, walk, attack, hit, die) -> 17Rc review (clothes gate) -> owner OK ->
+> 17Rd extra clips -> 17Re review -> 17f ash, 17g, 17h. Written 2026-12-11 (art-director, mode=brief).
+> **This part overrides Source, Fangs, Look, Clips and Done means of the Vampire section above where they differ.**
+> Still valid from above: owner's words, inspiration rule (Night Stalker = mood only), wing membranes, blood colours,
+> no glow, no props, ash (17f), future-mode notes, the 17d wing poses per clip, the 17e framing. Limits: V1-V10 as is.
+
+#### Owner's words (2026-12-11, verbatim)
+
+- "this is terrible. its just a bat with human feet animations. i asked for a human with bat characteristics, not a
+  bat with bad animations"
+- "if you can't dress the vampire in people clothes, then you have missed the mark"
+- Still the target (2026-12-10): "a demonic type of vampire with wings and human clothes. it should feel like it's part
+  bat, and have wings that animate ... dark ... teeth, claws, maybe torn clothing, blood ... it IS a weapon".
+
+**What went wrong:** the Albine source is a bat-beast (bat head, muzzle, beast body) with rags shrink-wrapped on.
+The redo starts from a **man who is already dressed**; the bat is added in small, readable traits.
+
+#### Source (picked; checked 2026-12-11 via the Sketchfab API and thumbnails)
+
+1. **Primary: "Eric Rigged 001 - Rigged 3D Business Man" by Renderpeople**, Sketchfab, **CC-BY 4.0**, downloadable,
+   20,542 faces / 10,353 verts, 1 material, diffuse + normal + alpha maps (8k), rigged, published 2020-05-14,
+   22k downloads. https://sketchfab.com/3d-models/eric-rigged-001-rigged-3d-business-man-a46bc9f67aaa415bb4f3241eef900e7f
+   (uid a46bc9f67aaa415bb4f3241eef900e7f). A photogrammetry scan by the studio that sells it (their own work, not AI,
+   not a rip). Full body A-pose, head to shoes: **white long-sleeved shirt** (turned-down collar, button placket,
+   cuffs), **dark buttoned waistcoat** (front buttons, back panel), **dark trousers** with belt, **leather shoes**,
+   necktie. The garments are the scanned outer surface: real folds, collar, lapel edges and hems in the geometry, seams
+   and buttons in the texture and normal map. Nothing painted on bare skin. Why: shirt + waistcoat + trousers is the
+   period silhouette (reads 1890s once the tie is gone) and realistic, not cartoony; low poly; a lean build.
+   Changes: tie removed (collar open, placket repainted), shirt sleeves torn off ragged at mid-forearm (claws show),
+   cuffs gone, back slits for the wings, regrade (palette below). Shoes stay (they read as boots-dark at distance).
+2. **Second: "Western Cowboy (Rigged)" by stevedaman**, Sketchfab, CC-BY 4.0, 35,370 faces, 1 material, 2022,
+   8.4k downloads, https://sketchfab.com/3d-models/western-cowboy-rigged-160bf043b71c458984c81c717b7483c9. Full body:
+   button-front collared shirt with sleeves, belt, trousers, boots. Remove hat, holsters and guns (no weapon); plaid
+   regraded to near-black so it reads as a dark shirt, not a lumberjack. Decimate to the budget.
+3. **Third: "Sea Naval Officer" by rakshaan**, Sketchfab, CC-BY 4.0, 15,516 faces, 1 material, 2018,
+   https://sketchfab.com/3d-models/sea-naval-officer-17b60fbfe4914df3a7bad03e54b37780. Full body: frock coat with
+   lapels and turned cuffs, **laced** shirt, trousers, tall boots. Tricorn removed; coat recoloured near-black/oxblood;
+   coat tails cut above the knee with a torn hem (clipping rule). Simple texture: add CC0 fabric normal detail.
+4. **Fallback (no dressed source passes): body + clothing set.** Body "Male Body" by Dessen (CC-BY 4.0, 20,764 faces,
+   clean quads, untextured, 2018, https://sketchfab.com/3d-models/male-body-15a422001834483c9750ce6117d59cc1) +
+   clothes **"Merchant's Clothing Free" by Red_Ilya** (CC-BY 4.0, 10,302 faces, 1 PBR material, 2021, 2.5k downloads,
+   https://sketchfab.com/3d-models/merchants-clothing-free-8179436ddc934b409efaa9abeb906e1a): collared linen shirt
+   with full sleeves, buttoned waistcoat, breeches, buckled boots, all separate geometry. Fit the clothes to the body
+   (scale, Shrinkwrap only where it floats), delete the body faces hidden under cloth (keep head, neck, hands; no
+   poke-through possible), join into one mesh and send that to the Mixamo auto-rigger so the clothes are weighted with
+   the body. Skin painted ash by the artist (CC0 detail normal). Each source credited.
+
+**Check on download (artist, 17Rb), for whichever pick is used; report each line:** legs and both feet present (not a
+bust or half body); garments have their own silhouette volume (collar stands off the neck, waistcoat edge, trouser
+hems, a gap at the sleeve opening); no "Meshy/Tripo/Rodin/AI" in the archive; no Daz, Fuse, MetaHuman or game-rip
+base named in the archive or textures (their licences forbid redistribution); licence on the download page still
+CC-BY 4.0 or CC0. Download per F11 (token via `read -s`, archive in its own new empty folder, nothing executed). If a
+pick fails one line, move to the next pick and say why.
+
+Rejected while searching 2026-12-11 (for the record): "Man In Coat" (saitam_ha) and "old man in coat" (kasit), both
+built from Adobe Fuse library garments (not the uploader's original work); "Elegant Vampire Lord" (galaxyabundant) and
+"Fantasy Villager" (790-880k-face sculpt dumps, no textures: AI signs); restore50 "Gentleman in a ... waistcoat/overcoat"
+(2026 bulk uploads, AI style); "Victorian Gentleman by Tripo" (AI); jekelon 17th-century townsman (states AI); "Arthur
+Morgan rigged" (RDR2 rip); "Dracula" (mansuorsrt: a nude body); "Old Hunter" (Blue-Spirit: masked face, a Bloodborne
+hunter look, long coat); "Lumberjack A pose" (kilt, bare chest); Svend tunics (barefoot tunic); "Worker Man Rigged"
+(shirtless); "Vampire Lord" (sleepwalker77: a bat gargoyle again); "Nosferatu" (4k faces, film likeness); "Peasant"
+(jubabuba2512: Garry's Mod hooded tunic).
+
+#### Rig and joints (V1)
+
+Discard the source rig. Mixamo auto-rig of the joined body+clothes mesh (wings off), prune to 52 joints (3 per finger
+for the claws), then the 12 wing joints (root on Spine2, upper arm, forearm, 3 struts per wing) = 64. A jaw bone would
+make 65 (allowed, no more). Raw Mixamo files only in the private art folder.
+
+#### Bat traits (added to the human)
+
+- **Wings:** reuse the **Albine wing mesh and its 12-bone wing rig** (already cut out, painted, rigged, and passed 17d
+  with `vampireWings.ts`). Detach wing mesh + wing bones + weights from the parked Albine file, reattach the two roots
+  on the new Spine2 at the shoulder blades, 6-9 cm apart from the spine, scaled so the flared span is 3.2-4.0 m on a
+  1.85-1.95 m man. The wings come **out through two vertical slits** (12-18 cm) in the back of the waistcoat and shirt,
+  torn edges (alphaTest) with a little dark blood around them. `vampireWings.ts` is retuned only for the new rest pose.
+  Backup: "Demon Wings" by Sleepingcattoo (above) if the Albine wings will not sit on a human back. Credit: "Albine
+  Vampire by Pebegou (wings only)".
+- **Claws:** the fingers stay human but long and bony; each finger ends in a dark horn claw 7-10 cm (curved, pale
+  tip), weighted to the last finger joint so it moves with the finger, never stretches. Thumbs too. Big enough to read
+  at Menagerie distance (17d note: the old points were too small). Fingernails dark at the base. Feet stay in shoes.
+- **Fangs:** **static snarl, no jaw bone** (64 joints). Sculpt the lips parted and pulled back once in the rest pose:
+  two long upper canines (3-4 cm) over the lower lip, smaller lower fangs, a row of sharp teeth, dark gums, a dark
+  mouth interior. Visible from 3/4 front at Menagerie distance. A jaw bone (65th joint) only if the artist wants hiss
+  and bite to open the mouth: then the mouth interior must be built and the snarl still shows at rest.
+- **Ears (optional, recommended):** the human ears drawn up into a point (tip 3-5 cm above the normal ear top), not bat
+  ears, not taller than the skull.
+- **Face:** a human face made gaunt and demonic: sunken cheeks and eye sockets (normal map and a light sculpt),
+  darkened sockets, dull red irises with a wet highlight (no glow), dark grey-violet lips, raised dark veins at the
+  temples and neck. Hair: keep short, dark, slicked back (alphaTest cards >= 0.5 on the mouth/eyes material, never
+  blend). No muzzle, no snout, no bat nose, no horns.
+- **Torn and bloody on top of the real garments:** shirt sleeves ragged at mid-forearm, the collar open with the top
+  of the shirt torn down to the sternum on one side, a claw-tear across the waistcoat front (3 parallel slashes), the
+  trouser hems frayed and one knee torn. Tears are alphaTest cutouts on the cloth with frayed edges and shadowed skin or
+  lining under them (no light skin patches that read as camo, 17c note). Blood (README colours) on mouth, chin and
+  throat, down the shirt front, on the cuffs/forearms and the claws, splashes on the waistcoat. Never cartoon red.
+
+#### Look
+
+- **Palette (skin lighter than every garment, so the man separates from his clothes):** skin pale ash ~#8a837f, recesses
+  ~#3e3839, cold, no blue or purple, no living pink. Shirt dirty ash-grey ~#5c5650 (was white: dull it, it must still
+  read lighter than the waistcoat). Waistcoat near-black ~#1c1a19 with a faint oxblood weave ~#3a1a1a and dull dark-brass
+  buttons. Trousers charcoal ~#262220. Shoes black leather, scuffed. Wings dark membrane ~#2a2224 with red-brown thin
+  areas ~#5a2e28 (as built). Blood dried ~#3e0a0c, fresh ~#6e0f12.
+- **Materials (V5, <= 4):** skin (body, claws), cloth (shirt, waistcoat, trousers, shoes on one atlas, alphaTest tears),
+  wing membrane (alphaTest, double-sided), mouth/eyes/hair. Roughness: skin 0.6-0.75, shirt 0.85-0.9, waistcoat 0.7-0.8
+  (a faint woven sheen), trousers 0.85-0.95, shoes 0.45-0.6, fresh blood 0.25-0.35 in the roughness map only. Textures
+  WebP <= 1024 (from the 8k scan maps; keep the cloth normal detail: seams, buttons, folds must survive the downscale).
+- **Shape and scale:** a gaunt man, 1.85-1.95 m to the top of the head, slightly hunched shoulders, long arms. Folded
+  wing peaks 0.25-0.4 m above the shoulders, tips above the ankles; flared span 3.2-4.0 m. Shorter than the wendigo
+  (2.4 m), about Bloodreaver's height without the wing peaks.
+- **Not Bloodreaver:** Bloodreaver (Mixamo) is a dressed human vampire too. Ours differs at a glance: wings with peaks
+  above the shoulders, shirt-sleeves and waistcoat (no long coat, no cape, no hood), ash skin, long claws, torn bloody
+  clothes, no green life drain.
+- **Game camera (~75 px top-down):** two wing peaks above the shoulders in walk; wide bat outline in hiss; the pale
+  head and arms read against the dark waistcoat. LOD wings stay cards/locked vertices on the single atlas (V3/V5).
+
+#### Clips (Mixamo on the new rig; first choice, alternative in brackets; names and labels as before, V4)
+
+The motion must read as a **menacing man**: upright spine, weight forward, slow and deliberate, then fast and
+violent. No shamble, no zombie arms-out walk, no tiptoe-cartoon sneak. If a clip name is not in Mixamo's search, take
+the alternative and write which one in the report.
+
+| Name | Label | Clip (alternative) | Reads as |
+|---|---|---|---|
+| `idle` | - | "Offensive Idle" ("Breathing Idle" + 10-15 deg forward hunch on Spine1 baked in) | braced, breathing, ready to spring |
+| `walk` (17Rb) | - | "Sneaking Forward" ("Walking", tempo -15%, Spine forward lean 10 deg) | a slow stalk with the head level, not a tiptoe |
+| `attack` (17Rb) | "Claw rake" | "Standing Melee Attack Horizontal" (unarmed, reads as a one-arm claw rake) ("Zombie Attack" only if it reads as a swipe, not flailing) | wind-up, fast slash, recover |
+| `hit` (17Rb) | - | "Hit Reaction" ("Stomach Hit") | a short recoil, then back to menace |
+| `die` (17Rb) | - | "Falling Forward Death" ("Zombie Dying", forward/side) | falls forward or sideways (wings crumple beside him); never backwards onto the wings |
+| `run` | "Lope" | "Fast Run" ("Running") | low and fast, arms pumping |
+| `bite` | "Feed" | "Zombie Neck Bite" ("Zombie Biting") | grabs and bites downward |
+| `hiss` | "Hiss" | "Zombie Scream" ("Standing Taunt Battlecry") | arms out, head forward, fangs bared |
+| `pounce` | "Pounce" | "Mutant Jump Attack" (as 17d, leap 0.2x) ("Jump Attack" is the werewolf's: not that) | leap, land low on both feet |
+| `rise` | "Rise" | "Zombie Stand Up" ("Getting Up") | from lying on the back, push up, stand tall |
+| `dash` | "Dash" | "Standing Dodge Left" ("Dodging Right") | quick sidestep, wings swept back |
+
+17Rb builds `idle`, `walk`, `attack`, `hit`, `die` only; the rest in 17Rd. Wing poses per clip: the 17d table.
+In place for the Menagerie (root motion stripped where needed). Feet planted in walk/run, nothing through the floor.
+
+#### Clothes gate (checked at 17Rc; any fail = FAIL back to 17Rb)
+
+At the Menagerie default distance and under the standard light:
+1. A stranger would say "a man in a shirt, waistcoat and trousers": the collar, sleeves, the waistcoat's front edge
+   and buttons, the belt line and the trouser legs each read as a separate garment.
+2. The garments have volume: the collar and waistcoat edge cast small shadows, the trousers hang off the knee, hems
+   show an edge. Not a body painted grey.
+3. Seams, buttons or laces are visible in the clothes close-up (c-shot 2 below), and still visible as shapes after the
+   1024 texture downscale.
+4. In `walk` (and `run`, `attack`, `hit`, `die` at 17Re): nothing stretches (no fabric pulled into spikes at the
+   armpit, crotch or back of the knee, buttons stay round), and no leg, knee or hand clips through the trousers or
+   waistcoat. Checked side-on at 4 frames per step.
+5. The tears and blood sit **on** the garments (cutouts with frayed edges, blood on the fabric), the garments are still
+   whole enough to read as clothes (no more than ~20% of the shirt torn away).
+6. The wing slits are in the back of the waistcoat and shirt, the wing roots come out of them, no wing poking through
+   the front or the sleeves.
+
+#### Review shots (artist provides, 17Rb; same Menagerie light and camera)
+
+1. Full body front, back and 3/4, wings folded; then front with wings flared.
+2. **Clothes close-up** chest to knees, 3/4 front (collar, placket, buttons, waistcoat edge, belt, tears, blood).
+3. Head close-up 3/4 front (human face, fangs in the snarl, ears, eyes) and a hand close-up (claws, blood).
+4. **Walk side view** 4 frames per step (contact, down, passing, up), both sides; die end pose from the side at floor
+   level; attack and hit mid-motion.
+5. Beside Bloodreaver and the wendigo, same camera, full height.
+6. Game LOD at ~75 px top-down in walk; gate report (tris, joints, MB per file).
+7. 17Rd adds: `run` side view 4 frames per step, every extra clip mid-motion.
+
+#### What stays temporary
+
+Only the 17Rd clips (not yet built at 17Rb). Shoes instead of boots is accepted. Nothing else.
+
+#### Done means (17R; checked at 17Rc for the 17Rb items and 17Re for the rest)
+
+1. Reads as a **man** first: human face and head (no muzzle, snout, bat nose or bat ears); gaunt, ash-pale, demonic.
+2. **Clothes gate 1-6 above all pass** (people clothes: shirt, waistcoat, trousers, shoes; volume; seams/buttons;
+   no stretch or clip in walk; tears and blood on real garments; wing slits).
+3. Bat traits read at Menagerie distance: fangs in a snarl, claws 7-10 cm on every finger, pointed ears if built,
+   membrane wings through the back slits with peaks above the shoulders when folded.
+4. Palette: skin lighter than every garment; shirt lighter than waistcoat; dark overall; no blue/purple skin; blood
+   deep red; nothing glows; under the standard light face, hands, clothes and wings read (no black blob).
+5. Height 1.85-1.95 m; folded peaks 0.25-0.4 m above the shoulders, tips never on the floor; flared span 3.2-4.0 m.
+6. Motion reads as a menacing human (table above): no shamble, no tiptoe, no beast gait. Feet planted, no sliding;
+   nothing through the floor; die ends lying forward or sideways, fully in the default view.
+7. Wings move per the 17d table in every clip (wrap, fold, flare, flinch, crumple); never rigid, stretched or through
+   the body.
+8. 17Rb: idle, walk, attack, hit, die play; 17Re: plus run, bite, hiss, pounce, rise, dash with their labels.
+9. Clearly not Bloodreaver side by side (wings, waistcoat and shirtsleeves, ash skin, claws, torn bloody clothes).
+10. Gate passes with no ALLOW entry (V1 <= 65 joints, V2 <= 3 MB / <= 20k tris, V3 game LOD with every clip, V5 <= 4
+    materials, alphaTest only).
+11. /credits: the body source (author, CC-BY 4.0, URL, changes: tie removed, regraded, torn, bloodied, fangs, claws,
+    ears, rigged, decimated), "Albine Vampire by Pebegou (wings only)" if its wings are used, every CC0 texture, Mixamo.
+    The Albine entry otherwise gone. Albine files parked as `parked/vampire-albine.glb` + `parked/game/vampire-albine.glb`.
+12. Bloodreaver, the Harpy and the fae still in the Menagerie with their buttons.
 
 ## Gunner (hooded long-gun hunter, plan 18)
 

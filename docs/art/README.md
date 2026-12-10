@@ -176,6 +176,23 @@ in order to attack. the only time it should try to touch the ground is when it d
 - **Blood (new, general):** deep red (dried ~#3e0a0c, fresh ~#6e0f12), may look wet via roughness only; never cartoon red,
   never emissive. Horror creatures stay dark but must read under the scene's standard light (no black blob).
 
+## Vampire redo source pick (2026-12-11, plan step 17Ra)
+
+- Owner 2026-12-11 rejected the Albine build: "its just a bat with human feet animations. i asked for a human with bat
+  characteristics"; "if you can't dress the vampire in people clothes, then you have missed the mark".
+- **Primary:** "Eric Rigged 001" by Renderpeople, Sketchfab, **CC-BY 4.0**, 20,542 faces, photogrammetry scan, 2020,
+  https://sketchfab.com/3d-models/eric-rigged-001-rigged-3d-business-man-a46bc9f67aaa415bb4f3241eef900e7f (shirt,
+  waistcoat, trousers, shoes; tie removed). Second: "Western Cowboy (Rigged)" by stevedaman; third: "Sea Naval Officer"
+  by rakshaan (both CC-BY 4.0). Fallback: "Male Body" by Dessen + "Merchant's Clothing Free" by Red_Ilya (CC-BY 4.0).
+- Bat traits added: Albine wings and 12 wing joints reused (credit "wings only"), claws 7-10 cm, static fanged snarl,
+  pointed ears, ash skin. Brief: [menagerie.md](menagerie.md#redo-17r-human-vampire-in-people-clothes-brief-17ra-2026-12-11).
+- **Clothes rule (new, general):** when the owner asks for clothes, start from a source that is already dressed with
+  modelled garments (or a separate CC0/CC-BY clothing set fitted and rigged with the body). Rags shrink-wrapped or
+  painted on a nude/creature body do not count. Garments must read as garments at showcase distance (collar, sleeves,
+  seams, buttons or laces, volume) and never stretch or clip in walk/run.
+- **Creature-from-human rule (new, general):** "a human with X traits" = a human source with the traits added (wings,
+  claws, fangs, ears); never an X-creature source with human clothes added.
+
 ## Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations")
 
 - **Built (2026-12-10):** Menagerie id `bones`, "Skeleton" (bare bones, unarmed; the Mixamo "Skeleton zombie" stays).
@@ -246,6 +263,12 @@ drifts <= 0.05 m X/Z while on the floor (within 3 cm of its rest height) in `att
   be able to use this asset for something, but as is it's not usable". Possible reuse: a sci-fi/steampunk caster
   that floats upright (replace the horizontal Flying clip).
 
+- `parked/vampire-albine.glb` + `parked/game/vampire-albine.glb` (to be moved from `characters/vampire-demon.glb` +
+  `characters/game/vampire-demon.glb` in plan step 17Rb, 2026-12-11): the Albine Vampire build (17c-17e), a bat-beast
+  in rags. Owner 2026-12-11: "this is terrible. its just a bat with human feet animations. i asked for a human with bat
+  characteristics, not a bat with bad animations". Its wing mesh and 12 wing joints are reused on the new human
+  vampire. Possible reuse of the rest: a bat-demon or gargoyle creature (not a vampire).
+
 ## Backlog (owner's requests, in order received)
 
 1. **Characters (Mixamo)**: archer (Erika, bow), sword-and-shield soldier (Paladin), armored knight (Knight
@@ -286,7 +309,10 @@ drifts <= 0.05 m X/Z while on the floor (within 3 cm of its rest height) in `att
     it's part bat, and have wings that animate. doesn't have to fly, but i wouldn't mind if that was an option. this is a
     horror themed character, and so the art style needs to be dark. needs teeth, claws, maybe torn clothing, blood. it
     doesn't hold a weapon - it IS a weapon"; extra clips wanted for a future vampire mode; Bloodreaver stays).
-    Brief: [menagerie.md](menagerie.md#vampire-demonic-part-bat) (plan step 17). And **dragons: fire and ice
+    Brief: [menagerie.md](menagerie.md#vampire-demonic-part-bat) (plan step 17). **Redo 2026-12-11** (owner: "this is
+    terrible. its just a bat with human feet animations. i asked for a human with bat characteristics, not a bat with
+    bad animations"; "if you can't dress the vampire in people clothes, then you have missed the mark"): rebuilt on a
+    dressed human, brief "Redo 17R" in menagerie.md (plan step 17R). And **dragons: fire and ice
     at least** (flying, breath attack, death). Mixamo has no dragons: find a realistic, animated source.
 14. **Game budget (owner, 2026-12-07):** in play a monster is top-down, ~75x75 px; 100 on screen must hold >= 30 fps.
     So every character needs a game LOD: simplified mesh (~2-4k triangles), 256 px textures, baked animation texture +
