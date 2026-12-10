@@ -37,6 +37,8 @@ export type Creature = {
   moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number }>
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
   vehicle?: 'wagon'
+  /** A Castle Squabble building (its RECIPES kind, src/castle/castleBuildingsLogic.ts): built live, no moves. */
+  building?: string
   /** It carries its owner's colour in the game: the page offers the player colours. */
   colors?: boolean
   prop?: { kind: 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'dagger' | 'pistol' | 'drain'; hand?: string; spells?: Record<string, 'bolt' | 'ring' | 'drain'>; shots?: Record<string, number[]> }
@@ -100,6 +102,33 @@ export const VEHICLES: Creature[] = [
     seed: 1, colors: true, labels: { attack: 'Throw boulder' } },
 ]
 
+/** Castle Squabble's buildings (art brief 2026-12-10, "Where the owner reviews it"): every spawner plus the Arrow
+ *  Tower, Healing Shrine and Bank, each built live from the game's recipe in the player's colour. */
+export const BUILDINGS: Creature[] = ([
+  ['barracks', 'Orc War Camp'], ['kennel', 'Goblin Den'], ['stable', 'Minotaur Pen'], ['range', 'Centaur Grove'],
+  ['archery', 'Archery Range', 'New: a low roofed shooting shed and three targets (roof and target rings in the player colour)'],
+  ['mage', 'Shaman Hut'],
+  ['workshop', 'Siege Workshop', 'New: a small roofed workshop with a trebuchet in its yard (unpainted grey wood, as the Catapult Wagon)'],
+  ['roost', 'Dragon Roost'], ['aerie', 'Harpy Eyrie'], ['quarry', 'Troll Quarry', "Back: the Troll's building"],
+  ['tower', 'Arrow Tower'], ['shrine', 'Healing Shrine'], ['bank', 'Bank'],
+] as [string, string, string?][]).map(([kind, name, review]) => ({
+  id: `building-${kind}`, species: 'building', name, role: 'Castle Squabble building', building: kind, colors: true, seed: 1,
+  ...(review ? { review } : {}),
+}))
+
+/** Buildings at the game's scale (a kit tile is 65 game units, a game unit 0.0225 m) and the "game camera" view: the
+ *  baked sprite on grass at the full-map camera (~0.7 CSS px a game unit, the review sheets' 1.4 on Retina) and 3x;
+ *  grass drawn with one 2.5 m tile (the meadow's) every grassPx. */
+export const BUILDING = { metres: 65 * (1.8 / 80), pxPerUnit: 0.7, grassPx: (2.5 / (1.8 / 80)) * 0.7 }
+
+/** The game-camera panel (CSS px): the 1x and 3x sprites side by side; a sprite covers imageUnits() game units
+ *  (2 x VIEW 2.4 x 65 = 312), drawn centred a little low (the building's foot is the image centre). */
+export function gameViewSize(units = 2 * 2.4 * 65) {
+  const one = units * BUILDING.pxPerUnit, three = 3 * one * 0.6 // the 3x view is cropped to the middle 60%
+  const w = Math.round(one + three + 24), h = Math.round(Math.max(one, three) + 24)
+  return { w, h, one: { x: one / 2 + 8, y: h / 2 + 12, size: one }, three: { x: one + 16 + three / 2, y: h / 2 + 12, size: 3 * one } }
+}
+
 /** The arcade's player colours (arcade-frontend src/util.ts COLORS: red, blue, green, yellow, orange, purple, cyan,
  *  magenta, ivory, lime), for art that carries its owner's colour. */
 export const PLAYER_COLORS = ['#d62828', '#2f6fdf', '#1f8a3c', '#f2c230', '#f07a1a', '#7b3fc4', '#22b8cf', '#e0469b', '#efe9da', '#a4d11f']
@@ -126,7 +155,7 @@ export function startDetail(search: string): Detail {
 export function ordered(list: Creature[]): Creature[] {
   return [...list].sort((a, b) => Number(!a.review) - Number(!b.review) || a.name.localeCompare(b.name))
 }
-export const ALL: Creature[] = ordered([...MONSTERS, ...CREATURES, ...CHARACTERS, ...VEHICLES])
+export const ALL: Creature[] = ordered([...MONSTERS, ...CREATURES, ...CHARACTERS, ...VEHICLES, ...BUILDINGS])
 
 /** Shown first when the page opens: the first creature waiting for review, else the top of the list. */
 export const FIRST: Creature = ALL[0]

@@ -66,6 +66,11 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
 - Buildings may add tiny code-built shapes the kit lacks (e.g. archery target discs, ≤ 40 tris) only inside the
   merged geometry with UVs in the kit colormap (shared material); siege-engine frames stay unpainted grey wood.
 - New building art is reviewed by the owner in the Menagerie's **Buildings** group (live recipes, colour swatches).
+- Archery Range + Siege Workshop (2026-12-10, artist): Kenney Castle Kit (CC0, kenney.nl/assets/castle-kit, Castle Kit
+  2.0) pieces `tower-slant-roof` (shed roof, workshop roof) and `siege-trebuchet` (arm posed raised in code, never
+  painted, wood vertex shade 1.8 = the wagon's grey) added to `public/models/castle/` in arcade-frontend and
+  matchmaker-frontend; three 36-triangle code-built target discs. Geometry + bake rig shared:
+  `castleKitGeometry.ts` (arcade `src/games`, matchmaker `src/castle`). Review: `arcade-frontend/tools/buildings-review/new.html`.
 
 ## Vehicles (2026-12-10)
 

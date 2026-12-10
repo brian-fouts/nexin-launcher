@@ -25,7 +25,7 @@ describe('menagerie', () => {
     expect(search(ALL, 'WOLF').map((c) => c.id)).toEqual(expect.arrayContaining(['runner', 'wolf-grey', 'wolf-pale']))
     expect(search(ALL, 'tower defense').map((c) => c.id).sort()).toEqual(['brute', 'grunt', 'runner', 'swarm'])
     expect(search(ALL, 'black wolf').map((c) => c.id)).toEqual(['runner'])
-    expect(search(ALL, 'dragon').length).toBe(2)
+    expect(search(ALL, 'dragon').filter((c) => !c.building).length).toBe(2) // (and the Dragon Roost building)
     expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -52,7 +52,7 @@ describe('menagerie', () => {
     expect(startDetail('?detail=ultra')).toBe('high')
   })
   it('only beasts the owner allows (each has an attack animation)', () => {
-    for (const c of ALL) if (!c.model && !c.vehicle) expect(['rat', 'spider', 'wolf', 'bear', 'snake']).toContain(c.species)
+    for (const c of ALL) if (!c.model && !c.vehicle && !c.building) expect(['rat', 'spider', 'wolf', 'bear', 'snake']).toContain(c.species)
   })
   it('characters: walk and run are gaits, idle is Stand still, Die last', () => {
     const b = buttons(['walk', 'run'], ['cast', 'die', 'hit'])

@@ -8,26 +8,34 @@ import { CASTLE_ROSTER } from "./castleUnitsLogic";
 import { readFileSync } from "node:fs";
 // @ts-ignore: as above
 import { fileURLToPath } from "node:url";
-import bakeSrc from "./castleBuildings.ts?raw";
+import bakeOnly from "./castleBuildings.ts?raw";
+import kitSrc from "./castleKitGeometry.ts?raw";
 import castleSrc from "./castle.ts?raw";
 import blingSrc from "./bling.ts?raw";
 import shaderSrc from "./stoneShader.ts?raw";
 import spriteSrc from "./castleSprite.ts?raw";
+import * as THREE from "three";
+import { WAGON_HEIGHT } from "./catapultWagonLogic";
+import { ARCHERY, CODE_PIECES, PIECE_POSE, TARGET, UNPAINTED, WORKSHOP, targetMesh } from "./castleBuildingsLogic";
+
+/** The bake: castleBuildings.ts (the game's sprite cache) on castleKitGeometry.ts (geometry and rig, shared with the
+ *  Menagerie). */
+const bakeSrc = bakeOnly + "\n" + kitSrc;
 
 const SPAWNERS = ["barracks", "range", "archery", "kennel", "stable", "quarry", "mage", "workshop", "roost", "aerie"];
 const SQUABBLE = [...SPAWNERS, "tower", "shrine", "bank"];
-/** The Siege Workshop still wears the Troll Quarry's rock heap (placeholder until the art-director briefs its look). */
-const UNIQUE = SPAWNERS.filter((k) => k !== "workshop");
+/** Every spawner its own silhouette (the Siege Workshop has its own since 2026-12-10). */
+const UNIQUE = SPAWNERS;
 
 describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
   it("every building is built from Castle Kit pieces only, all of them in the repo", () => {
     expect(Object.keys(RECIPES).sort()).toEqual(["aerie", "archery", "bank", "barracks", "barricade", "fort", "fortress", "kennel", "mage", "quarry", "range", "roost", "shrine", "stable", "tower", "workshop"]);
     const files = Object.keys(import.meta.glob("../../public/models/castle/*.glb")).map((f) => f.split("/").pop()!.replace(".glb", ""));
     for (const p of KIT_PIECES) expect(files, p).toContain(p);
-    for (const p of Object.keys(PIECE_BOX)) expect(KIT_PIECES).toContain(p);
+    for (const p of Object.keys(PIECE_BOX)) expect([...KIT_PIECES, ...CODE_PIECES]).toContain(p);
     for (const [k, r] of Object.entries(RECIPES)) {
       expect(r.parts.length + (r.castle ? 1 : 0), k).toBeGreaterThan(0);
-      for (const q of r.parts) expect(KIT_PIECES, k).toContain(q.piece);
+      for (const q of r.parts) expect([...KIT_PIECES, ...CODE_PIECES], k).toContain(q.piece);
     }
     expect(RECIPES.fortress.castle).toBeTruthy(); // Bling's Garage = the main castle, smaller
   });
@@ -87,8 +95,10 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
     expect(new Set(UNIQUE.map(shape)).size).toBe(UNIQUE.length);
   });
 
-  it("the Troll Quarry has the rock heap back; the Siege Workshop keeps it as a placeholder for now", () => {
-    expect(RECIPES.quarry.parts).toBe(RECIPES.workshop.parts);
+  it("the Troll Quarry keeps the rock heap; the Siege Workshop has none (brief 2026-12-10: not mistaken for the Quarry)", () => {
+    expect(RECIPES.quarry.parts).not.toBe(RECIPES.workshop.parts);
+    expect(RECIPES.quarry.parts.filter((q) => q.piece === "rocks-large").length).toBeGreaterThanOrEqual(5);
+    expect(RECIPES.workshop.parts.filter((q) => q.piece === "rocks-large")).toHaveLength(0);
     expect(logic.SPAWNERS).toEqual(SPAWNERS);
   });
 
@@ -250,5 +260,133 @@ describe("baked sprite alpha (no halo, no sticker edge)", () => {
   it("a clean bake passes; a pale halo or plinth round it fails", () => {
     expect(alphaFaults(sprite(false), 40, 40)).toBe(0);
     expect(alphaFaults(sprite(true), 40, 40)).toBeGreaterThan(100);
+  });
+});
+
+/** A kit .glb's JSON chunk. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function glb(piece: string): { j: any } {
+  const b = readFileSync(fileURLToPath(new URL(`../../public/models/castle/${piece}.glb`, import.meta.url)));
+  const jl = b.readUInt32LE(12);
+  return { j: JSON.parse(b.subarray(20, 20 + jl).toString()) };
+}
+/** Triangles in a kit piece's .glb (every mesh node; posePiece drops the trebuchet's loose duplicates, counted here
+ *  too: an upper bound). */
+function glbTris(piece: string): number {
+  const { j } = glb(piece);
+  let n = 0;
+  const walk = (i: number) => { const nd = j.nodes[i]; if (nd.mesh != null) for (const pr of j.meshes[nd.mesh].primitives) n += j.accessors[pr.indices].count / 3; for (const c of nd.children ?? []) walk(c); };
+  for (const r of j.scenes[0].nodes) walk(r);
+  return n;
+}
+/** A piece's box [minX, maxX, height, minZ, maxZ] from its .glb nodes (accessor min/max corners through each node's
+ *  transform), with PIECE_POSE applied as posePiece does it. */
+function glbBox(piece: string): number[] {
+  const { j } = glb(piece), pose = PIECE_POSE[piece as keyof typeof PIECE_POSE];
+  const box = new THREE.Box3();
+  const walk = (i: number, parent: THREE.Matrix4, parentName: string, top: boolean) => {
+    const nd = j.nodes[i], name = nd.name ?? "";
+    if (pose && !top && pose.drop.includes(name) && parentName !== pose.node) return;
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(...(nd.translation ?? [0, 0, 0])),
+      new THREE.Quaternion(...(nd.rotation ?? [0, 0, 0, 1])), new THREE.Vector3(...(nd.scale ?? [1, 1, 1])));
+    if (pose && name === pose.node) m.multiply(new THREE.Matrix4().makeRotationZ(pose.rz));
+    if (pose && parentName === pose.node && pose.hang.includes(name)) m.multiply(new THREE.Matrix4().makeRotationZ(-pose.rz));
+    const w = parent.clone().multiply(m);
+    if (nd.mesh != null) for (const pr of j.meshes[nd.mesh].primitives) {
+      const a = j.accessors[pr.attributes.POSITION];
+      for (const x of [a.min[0], a.max[0]]) for (const y of [a.min[1], a.max[1]]) for (const z of [a.min[2], a.max[2]]) box.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(w));
+    }
+    for (const c of nd.children ?? []) walk(c, w, name, false);
+  };
+  for (const r of j.scenes[0].nodes) walk(r, new THREE.Matrix4(), "", true);
+  return [box.min.x, box.max.x, box.max.y, box.min.z, box.max.z];
+}
+
+describe("Archery Range and Siege Workshop (art brief 2026-12-10)", () => {
+  const noFlag = (r: Recipe) => bounds({ ...r, parts: r.parts.filter((q) => q.piece !== "flag") });
+  const tris = (r: Recipe) => r.parts.reduce((n, q) => n + (q.piece === "target" ? targetMesh().pos.length / 9 : glbTris(q.piece)), 0);
+
+  it("the new kit pieces' boxes match their .glb files (the trebuchet as posed: arm raised, sling and weight hanging)", () => {
+    for (const k of ["tower-slant-roof", "siege-trebuchet"] as const) {
+      const want = glbBox(k);
+      PIECE_BOX[k].forEach((v, i) => expect(v, `${k} ${i}`).toBeCloseTo(want[i], 1));
+    }
+    expect(PIECE_POSE["siege-trebuchet"]!.rz).toBeLessThan(-0.4); // a clearly diagonal arm (> 23°)
+    expect(glbBox("siege-trebuchet")[2]).toBeGreaterThan(1.96); // raised above its rest pose
+  });
+
+  it("limits (tech D3): ≤ 20 parts and ≤ 15k triangles per recipe, every building fits its 75-unit cell", () => {
+    for (const [k, r] of Object.entries(RECIPES)) {
+      if (r.castle) continue;
+      expect(r.parts.length, k).toBeLessThanOrEqual(20);
+      expect(tris(r), k).toBeLessThanOrEqual(15000);
+    }
+    for (const k of ["archery", "workshop"]) expect(bounds(RECIPES[k]).half * 2 * TILE_UNITS, k).toBeLessThanOrEqual(CELL_UNITS);
+  });
+
+  it("target disc: 12 sides, ≤ 40 triangles, a bullseye on both faces (ring = paint cell, centre = white trim)", () => {
+    const t = targetMesh(), n = t.pos.length / 9;
+    expect(TARGET.sides).toBe(12);
+    expect(n).toBeLessThanOrEqual(40);
+    let paint = 0, white = 0;
+    for (let i = 0; i < n; i++) {
+      const p = isPaintUV(t.uv[i * 6], t.uv[i * 6 + 1]);
+      if (p) paint++; else white++;
+      const v = [0, 1, 2].map((k) => t.pos.slice(i * 9 + k * 3, i * 9 + k * 3 + 3));
+      const cz = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[1][1] - v[0][1]) * (v[2][0] - v[0][0]);
+      expect(Math.sign(cz), `winding ${i}`).toBe(Math.sign(t.normal[i * 9 + 2])); // front faces face their normal
+    }
+    expect(white).toBeGreaterThan(0);
+    expect(paint).toBeGreaterThan(white);
+    expect(t.normal.filter((z, i) => i % 3 === 2 && z > 0).length).toBe(t.normal.filter((z, i) => i % 3 === 2 && z < 0).length);
+    for (let i = 0; i < t.pos.length; i += 3) { // a disc 1 across standing on its rim
+      expect(Math.hypot(t.pos[i], t.pos[i + 1] - 0.5)).toBeLessThanOrEqual(0.5 + 1e-9);
+      expect(t.pos[i + 1]).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("Archery Range: a low open shed (half wall at the back, a low roof in the owner's colour on two posts), three targets in front, open ground between", () => {
+    const r = RECIPES.archery.parts, by = (piece: string) => r.filter((q) => q.piece === piece);
+    const targets = by("target"), roof = by("tower-slant-roof"), back = by("wall-half");
+    expect(targets).toHaveLength(3);
+    expect(roof).toHaveLength(1);
+    expect(back).toHaveLength(1);
+    expect(paintShare("tower-slant-roof")).toBeGreaterThan(0.15); // the roof takes the owner's colour
+    const shedFront = Math.max(...r.filter((q) => !["target", "wall-pillar"].includes(q.piece) || q.z < 0).map((q) => q.z));
+    for (const t of targets) expect(t.z).toBeGreaterThan(shedFront + 0.4); // a lane of map ground between
+    expect(back[0].z).toBeLessThan(-0.35); // along the back edge
+    expect(r.some((q) => q.piece.startsWith("tower-square") || q.piece === "tower-square-top-roof-high")).toBe(false); // not War Camp pieces
+    // pitch ≤ 30°: the roof's rise over half its depth
+    expect(ARCHERY.roof / (PIECE_BOX["tower-slant-roof"][4] * roof[0].sz)).toBeLessThanOrEqual(Math.tan(Math.PI / 6));
+    // low: a grunt reaches above its eaves; the lowest spawner (the Goblin Den included)
+    expect(ARCHERY.eaves * TILE_UNITS).toBeLessThan(CASTLE_ROSTER.footman.height * 0.8);
+    for (const k of SPAWNERS.filter((x) => x !== "archery")) expect(noFlag(RECIPES.archery).height, k).toBeLessThan(noFlag(RECIPES[k]).height);
+  });
+
+  it("Siege Workshop: a small roofed workshop with a painted door, the trebuchet in its yard, unpainted; between the wagon and the Arrow Tower in height", () => {
+    const r = RECIPES.workshop.parts, by = (piece: string) => r.filter((q) => q.piece === piece);
+    const tre = by("siege-trebuchet");
+    expect(tre).toHaveLength(1);
+    expect(UNPAINTED).toContain("siege-trebuchet");
+    expect(paintShare("siege-trebuchet")).toBeGreaterThan(0); // the kit would paint its timber: UNPAINTED keeps it grey
+    expect(kitSrc).toMatch(/paintAttr\(g, false\); \/\/ all 0: grey wood and iron/);
+    expect(by("gate")).toHaveLength(1);
+    expect(by("tower-slant-roof")).toHaveLength(1);
+    const house = by("tower-square-base")[0];
+    expect(house.x).toBeLessThan(0); expect(house.z).toBeLessThan(0); // back corner
+    expect(tre[0].z).toBeGreaterThan(house.z); // the yard in front
+    const treTop = (PIECE_BOX["siege-trebuchet"][2] * WORKSHOP.trebuchet.s) * TILE_UNITS;
+    expect(tre[0].sx).toBe(WORKSHOP.trebuchet.s);
+    expect(treTop).toBeGreaterThan(WAGON_HEIGHT * 1.5); // the parked wagon clearly smaller
+    expect(treTop).toBeLessThanOrEqual(bounds(RECIPES.tower).height * TILE_UNITS);
+    const cu = spriteSize(60) / (2 * CASTLE_VIEW);
+    expect(treTop).toBeLessThan(21.4 * cu); // below the keep
+  });
+
+  it("the bake: posed pieces, unpainted siege engines in grey wood, code-built targets in the one shared material", () => {
+    expect(kitSrc).toMatch(/flatten\(posePiece\(n, g\.scene\)\)/);
+    expect(kitSrc).toMatch(/WOOD_SHADE = \d/);
+    expect(kitSrc).toMatch(/material: kit\.wall\.parts\[0\]\.material, name: "target"/);
+    expect((kitSrc.match(/\bstone\(/g) ?? []).length).toBe(1);
   });
 });

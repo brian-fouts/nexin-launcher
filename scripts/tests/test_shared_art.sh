@@ -25,11 +25,15 @@ td_models_in() { local f bad=0
 td_models_in "$ROOT/matchmaker-frontend/public/models"
 check "matchmaker-frontend models (Kenney castle, trees) include Tower Defense's" 0 $?
 # the Catapult Wagon in the Menagerie (owner 2026-12-10): Castle Squabble's code-animated wagon, copied from arcade-frontend
-for f in catapultWagon.ts catapultWagonLogic.ts stoneShader.ts castleBuildingsLogic.ts; do
+for f in catapultWagon.ts catapultWagonLogic.ts stoneShader.ts castleBuildingsLogic.ts castleKitGeometry.ts; do
   cmp -s "$ROOT/arcade-frontend/src/games/$f" "$ROOT/matchmaker-frontend/src/castle/$f"; check "matchmaker-frontend/src/castle/$f is the shared copy" 0 $?
 done
 cmp -s "$ROOT/arcade-frontend/public/models/castle/siege-catapult.glb" "$ROOT/matchmaker-frontend/public/models/castle/siege-catapult.glb"
 check "matchmaker-frontend siege-catapult.glb is the arcade's" 0 $?
+# the Menagerie's Buildings group builds every Castle Squabble building from the arcade's kit pieces (same files)
+bad=0; for f in "$ROOT"/arcade-frontend/public/models/castle/*.glb "$ROOT"/arcade-frontend/public/models/castle/Textures/colormap.png; do
+  cmp -s "$f" "$ROOT/matchmaker-frontend/public/models/castle/${f#"$ROOT"/arcade-frontend/public/models/castle/}" || bad=1; done
+check "matchmaker-frontend castle kit pieces are the arcade's" 0 $bad
 # the centaur's made-in-code clips and the gait measure, shared by the Menagerie and Tower Defense's monsters
 for f in centaurClips.ts menagerieGait.ts handWeapon.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/tower-defense-frontend/src/art/$f"; check "tower-defense-frontend/src/art/$f is the shared copy" 0 $?

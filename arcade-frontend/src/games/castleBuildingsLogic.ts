@@ -8,11 +8,27 @@ export const KIT_PIECES = ["wall", "wall-half", "wall-narrow", "wall-narrow-gate
   "metal-gate", "stairs-stone", "rocks-small", "rocks-large", "siege-ballista",
   "tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-top", "tower-hexagon-roof",
   "tower-square-base", "tower-square-mid-door", "tower-square-mid-windows", "tower-square-top",
-  "tower-square-top-roof-high", "tower-square-top-roof-high-windows", "flag", "flag-banner-long"] as const;
+  "tower-square-top-roof-high", "tower-square-top-roof-high-windows", "flag", "flag-banner-long",
+  // 2026-12-10: the Archery Range's shed roof and the Siege Workshop's landmark (docs/art/castle-buildings.md)
+  "tower-slant-roof", "siege-trebuchet"] as const;
 export type KitPiece = (typeof KIT_PIECES)[number];
+/** Tiny shapes the kit lacks, built in code into the same merged geometry with UVs in the kit colour map (art README:
+ *  "buildings may add tiny code-built shapes ... ≤ 40 tris"): the Archery Range's target discs (targetMesh). */
+export const CODE_PIECES = ["target"] as const;
+export type Piece = KitPiece | (typeof CODE_PIECES)[number];
+/** Kit pieces never painted, whatever their colour-map cells (brief 2026-12-10: "never the siege engines' frames"):
+ *  grey wood and iron, as on the Catapult Wagon. */
+export const UNPAINTED: readonly Piece[] = ["siege-trebuchet"];
+/** Kit pieces posed before they are flattened: the trebuchet's arm raised into a long diagonal (brief: "the only
+ *  building with a diagonal timber line"), turned `rz` about z round its pivot; the sling and counterweight on it
+ *  (`hang`) turned back, so they hang straight down. The kit file also has a loose second copy of the sling and
+ *  weight at its root (they would stay at the rest pose): those are dropped. */
+export const PIECE_POSE: Partial<Record<KitPiece, { node: string; rz: number; hang: string[]; drop: string[] }>> = {
+  "siege-trebuchet": { node: "arm", rz: -0.7, hang: ["catapult", "weight"], drop: ["catapult", "weight"] },
+};
 
 /** Each piece's bounding box in kit tiles at scale 1 (read from the .glb files): [minX, maxX, height, minZ, maxZ]. */
-export const PIECE_BOX: Record<KitPiece, [number, number, number, number, number]> = {
+export const PIECE_BOX: Record<Piece, [number, number, number, number, number]> = {
   "wall": [-0.5, 0.5, 1.31, -0.5, 0.5], "wall-half": [-0.5, 0.5, 1.31, -0.5, 0.5], "wall-narrow": [-0.5, 0, 1.31, -0.5, 0.5],
   "wall-narrow-gate": [-0.13, 0.5, 1.31, -0.5, 0.5], "wall-doorway": [-0.5, 0, 1.31, -0.5, 0.5], "wall-pillar": [-0.5, 0.5, 1.31, -0.5, 0.5],
   "gate": [-0.08, 0.08, 0.91, -0.33, 0.33], "metal-gate": [-0.04, 0.04, 0.73, -0.35, 0.35], "stairs-stone": [-0.12, 0.12, 0.67, -0.41, 0.41],
@@ -24,15 +40,18 @@ export const PIECE_BOX: Record<KitPiece, [number, number, number, number, number
   "tower-square-top-roof-high": [-0.5, 0.5, 1.35, -0.5, 0.5], "tower-square-top-roof-high-windows": [-0.5, 0.5, 1.08, -0.5, 0.5],
   "flag": [-0.05, 0.05, 0.87, -0.38, 0.05], // the pole at the origin, the cloth out to -z (turn it -R: out to +x)
   "flag-banner-long": [0, 0.04, 2.17, -0.32, 0.32], // the main castle's (Bling's Garage) wall banners
+  "tower-slant-roof": [-0.59, 0.59, 2.14, -0.57, 0.57],
+  "siege-trebuchet": [-0.89, 0.73, 2.23, -0.63, 0.63], // as posed (PIECE_POSE); the tests check it against the .glb
+  "target": [-0.5, 0.5, 1, -0.01, 0.01], // a disc 1 across standing on its rim, facing ±z (targetMesh)
 };
 
 /** One piece placed in a building: position (kit tiles; y up from the ground), turn about y, scale (s, or per axis). */
-export type Part = { piece: KitPiece; x: number; y: number; z: number; ry: number; sx: number; sy: number; sz: number };
+export type Part = { piece: Piece; x: number; y: number; z: number; ry: number; sx: number; sy: number; sz: number };
 /** A building: its pieces, or (Bling's Garage) the main castle itself; `draw` = how many kit tiles of the baked image
  *  the game draws per baked tile (1 in Castle Squabble), so the stone grain comes out the same size on screen. */
 export type Recipe = { parts: Part[]; castle?: { half: number }; draw?: number };
 
-const p = (piece: KitPiece, x: number, z: number, s: number | [number, number, number] = 1, ry = 0, y = 0): Part => {
+const p = (piece: Piece, x: number, z: number, s: number | [number, number, number] = 1, ry = 0, y = 0): Part => {
   const [sx, sy, sz] = typeof s === "number" ? [s, s, s] : s;
   return { piece, x, y, z, ry, sx, sy, sz };
 };
@@ -49,7 +68,38 @@ const BANNER_Z = 0.36;
  *  foot at height y, the cloth flying to the right (+x, in view of the camera). */
 const flag = (x: number, z: number, y: number, s: number): Part => p("flag", x, z, s, -R, y);
 
-/** The Troll Quarry's rock heap (the Siege Workshop's placeholder too, for now). */
+/** The Archery Range's heights (kit tiles): the shed's eaves (back wall and front posts) and its roof's rise (pitch
+ *  ≤ 30°: rise / half the roof's depth). */
+export const ARCHERY = { eaves: 0.42, roof: 0.1 };
+/** The Siege Workshop: its walls' and roof's heights (kit tiles) and the trebuchet's place and scale. */
+export const WORKSHOP = { walls: 0.4, roof: 0.34, trebuchet: { x: 0.08, z: 0.18, s: 0.55 } };
+
+/** The Archery Range's target disc (CODE_PIECES "target"): `sides`-sided, 1 across, standing on its rim (y 0..1) in
+ *  the x-y plane, a bullseye on both faces: the outer ring on the kit colour map's paint cell (the owner's colour), a
+ *  `centre`-sided centre on the kit's white trim cell. Flat lists (three.js order) of positions, normals and uvs. */
+export const TARGET = { sides: 12, centre: 4, inner: 0.42, paintUV: [0.53, 0.62], whiteUV: [0.4, 0.8] } as const;
+export function targetMesh(): { pos: number[]; normal: number[]; uv: number[] } {
+  const { sides, centre, inner, paintUV, whiteUV } = TARGET, per = sides / centre;
+  const O = (i: number) => { const a = (i % sides) * 2 * Math.PI / sides; return [0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a)]; };
+  const I = (j: number) => { const a = (j % centre) * 2 * Math.PI / centre; return [0.5 * inner * Math.cos(a), 0.5 + 0.5 * inner * Math.sin(a)]; };
+  const tris: [number[], number[], number[], readonly number[]][] = [];
+  for (let j = 0; j < centre; j++) {
+    const o = j * per; // the outer corners between centre corners j and j + 1, joined by a fan (CCW from +z)
+    for (let k = 0; k < per; k++) {
+      const half = Math.floor(per / 2);
+      if (k === half) tris.push([I(j), O(o + k), I(j + 1), paintUV]);
+      tris.push([k < half ? I(j) : I(j + 1), O(o + k), O(o + k + 1), paintUV]);
+    }
+  }
+  for (let j = 1; j + 1 < centre; j++) tris.push([I(0), I(j), I(j + 1), whiteUV]);
+  const pos: number[] = [], normal: number[] = [], uv: number[] = [];
+  for (const side of [1, -1]) for (const [a, b, c, t] of tris) for (const v of side > 0 ? [a, b, c] : [a, c, b]) {
+    pos.push(v[0], v[1], side * 0.005); normal.push(0, 0, side); uv.push(t[0], t[1]);
+  }
+  return { pos, normal, uv };
+}
+
+/** The Troll Quarry's rock heap. */
 const ROCK_HEAP: Part[] = [
   p("rocks-large", -0.27, -0.1, [0.5, 1.3, 0.42]), p("rocks-large", 0.27, -0.12, [0.5, 1.25, 0.42], Math.PI),
   p("rocks-large", 0, -0.32, [0.6, 1.6, 0.38], Math.PI), p("rocks-large", 0, -0.02, [0.5, 1.8, 0.42], R),
@@ -70,11 +120,17 @@ export const RECIPES: Record<string, Recipe> = {
     ...[[0, -0.3], [-0.3, 0.22], [0.3, 0.22]].flatMap(([x, z]) => tower(["tower-hexagon-base", "tower-hexagon-roof"], x, z, [0.3, 0.42])),
     p("wall-narrow", -0.15, -0.04, [0.36, 0.3, 0.36], -0.98), p("wall-narrow", 0.15, -0.04, [0.36, 0.3, 0.36], 0.98 + Math.PI),
     p("wall-narrow", 0, 0.22, [0.36, 0.3, 0.36], R), flag(0, -0.3, 0.86, 0.4) ] },
-  // Archery Range (brief "Roster", 2026-12-10). PLACEHOLDER for the art-director/artist: two slim square towers under
-  // high roofs (the War Camp's pieces) joined by a half wall, so it bakes with its own silhouette until designed
+  // Archery Range (brief 2026-12-10: "a low roofed shooting shed and a row of targets"): along the back edge an open
+  // shed, a half-wall back under one long low roof in the owner's colour held up in front by two pillar posts (no
+  // front wall: dark shade under the roof); in front an open lane of map ground ending in three target butts on short
+  // posts, facing the shed (bullseye both faces: the ring in the owner's colour); the flag on the shed's end post
   archery: { parts: [
-    ...[-0.26, 0.26].flatMap((x) => tower(["tower-square-base", "tower-square-top-roof-high"], x, 0, [0.3, 0.45])),
-    p("wall-half", 0, 0, [0.34, 0.3, 0.36], R), flag(0, 0, 0.39, 0.45) ] },
+    p("wall-half", 0, -0.42, [0.3, ARCHERY.eaves / 1.31, 0.98], R),
+    ...[-0.43, 0.43].map((x) => p("wall-pillar", x, -0.1, [0.07, ARCHERY.eaves / 1.31, 0.07])),
+    p("tower-slant-roof", 0, -0.27, [0.92, ARCHERY.roof / 2.14, 0.32], 0, ARCHERY.eaves),
+    // each target's post stands just behind its disc, up to the disc's centre
+    ...[-0.32, 0, 0.32].flatMap((x) => [p("wall-pillar", x, 0.37, [0.035, 0.17, 0.035]), p("target", x, 0.4, 0.2, 0, 0.12)]),
+    flag(-0.43, -0.1, ARCHERY.eaves, 0.5) ] },
   // Goblin Den: a low, wide mound of rocks over most of the cell, a doorway half buried in its front, a dark door in it
   kennel: { parts: [
     p("rocks-large", -0.22, -0.05, [0.46, 1.4, 0.42]), p("rocks-large", 0.22, -0.05, [0.44, 1.3, 0.42], 1.6),
@@ -96,8 +152,17 @@ export const RECIPES: Record<string, Recipe> = {
   // Troll Quarry (brief "The Troll returns", owner 2026-12-10): the widest low building, a broad lumpy heap of big
   // rocks, a small gate in front, stone stairs up it (its own recipe again: the Siege Workshop had borrowed it)
   quarry: { parts: ROCK_HEAP },
-  // Siege Workshop: PLACEHOLDER, still the Troll Quarry's rock heap until the art-director briefs its own look
-  workshop: { parts: ROCK_HEAP },
+  // Siege Workshop (brief 2026-12-10: "a stone workshop with a trebuchet in its yard"): a small stone workshop in the
+  // back corner under a roof in the owner's colour, its big timber door (painted) to the camera; in the yard the kit's
+  // trebuchet, arm raised on a long diagonal, grey wood and iron (never painted), a few boulders by it
+  workshop: { parts: [
+    p("tower-square-base", -0.32, -0.32, [0.44, WORKSHOP.walls / 1.01, 0.44]),
+    // a gabled roof, its gable end to the camera over the door
+    p("tower-slant-roof", -0.32, -0.32, [0.4, WORKSHOP.roof / 2.14, 0.4], R, WORKSHOP.walls),
+    p("gate", -0.32, -0.1, [0.4, 0.44, 0.4], R),
+    p("siege-trebuchet", WORKSHOP.trebuchet.x, WORKSHOP.trebuchet.z, WORKSHOP.trebuchet.s, Math.PI),
+    p("rocks-small", -0.42, 0.3, 0.13, 0.4), p("rocks-small", -0.3, 0.42, 0.1, 2.1), p("rocks-small", -0.46, 0.45, 0.09, 1.3),
+    flag(-0.12, -0.5, WORKSHOP.walls, 0.5) ] },
   // Dragon Roost: a very tall open hexagon column (battlements, no roof), rocks at its foot
   roost: { parts: [
     ...tower(["tower-hexagon-base", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-mid", "tower-hexagon-top"], 0, -0.04, [0.5, 0.55]),
