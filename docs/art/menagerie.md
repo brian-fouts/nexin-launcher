@@ -280,7 +280,7 @@ Nothing in the Menagerie entry. Bat form dropped (follow-up). The vampire game m
 
 ## Gunner (hooded long-gun hunter, plan 18)
 
-> Plan written 2026-12-10 (planner). Status: **brief written** (18a, art-director, 2026-12-10), not built. Entry id `gunner`, name "Gunner". The art-director
+> Plan written 2026-12-10 (planner). Status: **18b seam built** (game-dev, 2026-12-10; notes under 18b), brief written (18a), gun and body not built. Entry id `gunner`, name "Gunner". The art-director
 > fills Source, Look, Clips, Review shots and Done means in 18a; the step list below is the plan.
 > Tech limits: [docs/tech/gunner.md](../tech/gunner.md) (G1-G5, L1-L3, P1-P6, B1-B3, S1-S3). CTO review round 1
 > (2026-12-10, CHANGES): points 1-7 folded into 18b, 18d, 18f. Art-director review round 1 (2026-12-10, CHANGES):
@@ -483,6 +483,22 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    50 shots leave the scene child count and pool size unchanged, shots fire once per loop incl. loop wrap and low
    fps, 100 crowd gunners add <= 2 draw calls; test_art_image.sh gets the five G5 fixtures (passing rod; too many
    tris, missing `muzzle`, skinned gun, 2-primitive game gun, 2 m gun). `scripts/deploy.sh matchmaker-frontend`.
+   **Built 2026-12-10** (`longGuns.ts`, `longGuns.test.ts`, art-check `GUN_FULL`/`GUN_GAME`/`GUN_ANCHORS`, G5 fixtures).
+   How it holds: the gun's grip anchor sits in the right palm (`gripFrameInto`, allocation-free `gripFrame`); the
+   one-hand pose is the fist plus a per-character offset measured once in the idle pose (barrel from the right palm
+   through the left palm there; `GRIP_ROT` if the idle is not two-handed). The barrel turns onto the left palm while
+   that palm is within 10 cm of where it held the gun in idle (never in `die`/`reload`), blended over 0.15 s; letting
+   go fades from the last two-hand hold riding the right fist (never chases the left hand). Death: at `prop.drop` s
+   into `die` (default half the clip; the artist sets it in 18d) the gun falls 0.3-0.5 s with a tumble, lands on its
+   side beside the body (pushed away from the hips), one 3 cm bounce, then still; back in the hand when the actor
+   moves. Shots: `prop.shots` per button, once per loop incl. wrap/repeats and the tail at low fps (actor `finish`).
+   Fx: one pool per scene (16 flash + 144 pellet + 96 smoke = 256), three `THREE.Points` with a small size/alpha
+   shader, closed-form motion, empty draw range when idle, no lights. Crowd: one `InstancedMesh` per gun mesh per
+   scene. Entry shape for 18d: `prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [t], kneel: [t] },
+   drop: t }`; menagerieLogic's `prop` type needs `'longgun'`, `gun` and `drop` added then (not touched in 18b).
+   Gun files: `/art/characters/guns/<id>.glb` (hero) and `guns/game/<id>.glb` (game LOD actors). Test rods:
+   `GUNS.rod06/rod10/rod16` (code-built, `test: true`); 18f's rod shots need a way to pick them in the Menagerie
+   (e.g. `CharacterActor.setGun`, already there).
 18c. **Blunderbuss prop** [G1-G4, S2] (artist; matchmaker-frontend). Full + game-LOD gun with `grip`/`support`/`muzzle`/`butt` nodes via
    the private art folder and `scripts/art-image.sh` (gate passes); registry entry `blunderbuss` (fire `spread`);
    shown live on /effects as "Blunderbuss shot". creditsData.ts if sourced (and for the textures if code-built: Poly Haven/ambientCG
@@ -503,7 +519,7 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    (in hand or settled on the floor), reload per 18a. Fail goes back to 18d (or 18b for the hold).
 18f. **Review + perf** [L3, B1-B3] (art-director; -). Shots per 18a, the `die` end pose from the side at floor
    level, and the 18b test rod at 0.6 m and 1.6 m in the aim pose (both hands on, barrel on the aim line, butt at the
-   shoulder); game LOD at ~75 px top-down with hood and gun readable (L3). 4x CPU throttle, ~10 s each: B1 Menagerie full Gunner cycling attack/reload/run >= 30 fps, p95
+   shoulder); game LOD at ~75 px top-down with hood and gun readable (L3). 4x CPU throttle, ~10 s each: B1 Menagerie full Gunner cycling attack/aim/run (no reload clip, 18a) >= 30 fps, p95
    <= 33 ms, <= 8 calls, heap flat over 10 s of firing (no sawtooth > 2 MB); B2 Crowd of 100 all firing >= 30 fps,
    <= 115 calls, <= 400k tris, update <= 4 ms, render <= 8 ms, fx < 3 ms; B3 /effects "Blunderbuss shot" 10 s, live
    particles never above the pool cap. Fail goes back to the step that made it.

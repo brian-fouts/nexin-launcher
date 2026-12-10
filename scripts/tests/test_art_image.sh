@@ -137,6 +137,28 @@ out=$(node --input-type=module -e "
 check "cut-down: the root is Hips in every Mixamo spelling (mixamorigHips: three.js export), not a bone ending in Hips" "true true true true true true false false" "$out"
 has "art-lod.mjs runs the shared cut-down" "cutAnim(doc)" "$(cat "$DIR/art-lod.mjs")"
 
+# ---- plan 18b (docs/tech/gunner.md G1-G5): swappable long guns under characters/guns/ (full) + guns/game/
+node "$FX" "$T/fx/gun-pass" gun-pass; out=$(node "$CHECK" "$T/fx/gun-pass"); check "guns: a 1 m rod with grip/support/muzzle/butt passes" 0 $?
+has "guns: the full and the game gun are both checked" "characters/guns/game/rod.glb" "$out"
+for c in gun-triangles:triangles gun-no-muzzle:gun-anchors gun-skinned:gun-skin gun-game-primitives:primitives gun-long:gun-length; do
+  name=${c%%:*} rule=${c#*:}
+  node "$FX" "$T/fx/$name" "$name"
+  out=$(node "$CHECK" "$T/fx/$name"); code=$?
+  check "guns: $name fails" 1 "$code"
+  has "guns: $name names the rule ($rule)" "x $rule:" "$out"
+done
+[[ $(wc -c < "$T/fx/gun-pass/characters/guns/rod.glb") -lt 10240 ]]; check "guns: fixtures stay under 10 KB" 0 $?
+rm "$T/fx/gun-pass/characters/guns/game/rod.glb"; out=$(node "$CHECK" "$T/fx/gun-pass")
+has "guns: a full gun without its game gun fails" "x gun-game-missing:" "$out"
+out=$(node --input-type=module -e "
+  import { GUN_FULL, GUN_GAME, GUN_ANCHORS, ALL_CLIPS, configErrors } from '$CHECK'
+  console.log(GUN_FULL.tris, GUN_FULL.primitives, GUN_FULL.materials, GUN_FULL.imagePx, GUN_FULL.fileBytes, GUN_GAME.tris, GUN_GAME.primitives, GUN_GAME.materials, GUN_GAME.imagePx, GUN_GAME.fileBytes)
+  console.log(GUN_ANCHORS.names.join(','), GUN_ANCHORS.butt.join('-'), GUN_ANCHORS.length.join('-'), GUN_ANCHORS.supportOffAxis)
+  console.log('gunner' in ALL_CLIPS, configErrors({}, { gunner: { ...ALL_CLIPS.gunner, drop: ['roll', 'kneel'] } }).length, configErrors({}, { gunner: { ...ALL_CLIPS.gunner, drop: ['aim'] } }).length)")
+check "guns: G1/G2 limits" "3000 2 2 1024 524288 400 1 1 128 65536" "$(sed -n 1p <<< "$out")"
+check "guns: G4 anchors, butt 0.30-0.35 m, length 0.6-1.6 m, support within 3 cm" "grip,support,muzzle,butt 0.3-0.35 0.6-1.6 0.03" "$(sed -n 2p <<< "$out")"
+check "gunner: in ALL_CLIPS; may drop roll, then kneel (then aim) only" "true 0 1" "$(sed -n 3p <<< "$out")"
+
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone
 R="$T/repo"; mkdir -p "$R/scripts" "$R/svc" "$R/matchmaker-frontend/src/pages" "$T/bin"
 cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$R/scripts/"

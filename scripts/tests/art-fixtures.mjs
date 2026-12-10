@@ -4,6 +4,8 @@
 //   node scripts/tests/art-fixtures.mjs <out folder> <case> [model id=beast]
 // Cases: pass, no-move, no-attack, no-hit, no-die, short-clip, triangles, joints, image-size, file-size,
 //        game-lod-missing, extension, game-triangles, game-joints, all-clips, all-clips-missing
+// Gun cases (G5, plan 18; characters/guns/ + characters/guns/game/): gun-pass (a 1 m rod), gun-triangles,
+//        gun-no-muzzle, gun-skinned, gun-game-primitives, gun-long (a 2 m gun)
 import fs from 'fs'
 import path from 'path'
 
@@ -45,6 +47,52 @@ export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, c
   return out
 }
 
+/** A gun GLB: a root node with the mesh and the anchor nodes as children (`anchors`: name -> [x, y, z] metres). */
+export function gunGlb({ tris = 2000, primitives = 1, materials = 1, anchors = {}, skinned = false, images = [] }) {
+  const base = JSON.parse(parseJson(glb({ tris, primitives, materials, joints: 0, images })))
+  const names = Object.keys(anchors)
+  base.nodes = [{ name: 'gun', mesh: 0, children: names.map((_, i) => i + 1) }, ...names.map((n) => ({ name: n, translation: anchors[n] }))]
+  base.scenes = [{ nodes: [0] }]
+  if (skinned) { base.skins = [{ joints: [1, 2] }]; base.nodes[0].skin = 0 } else delete base.skins
+  delete base.animations
+  return withJson(glb({ tris, primitives, materials, joints: 0, images }), base)
+}
+const parseJson = (buf) => buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8')
+/** The same GLB with its JSON chunk replaced. */
+function withJson(buf, json) {
+  const jsonLen = buf.readUInt32LE(12), rest = buf.subarray(20 + jsonLen)
+  let j = Buffer.from(JSON.stringify(json)); j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)])
+  const h = Buffer.alloc(8); h.writeUInt32LE(j.length, 0); h.writeUInt32LE(0x4e4f534a, 4)
+  const out = Buffer.concat([Buffer.alloc(12), h, j, rest])
+  out.write('glTF', 0, 'latin1'); out.writeUInt32LE(2, 4); out.writeUInt32LE(out.length, 8)
+  return out
+}
+const ROD = { grip: [0, 0, 0], support: [0, -0.02, 0.35], muzzle: [0, 0, 1.0], butt: [0, -0.03, -0.32] }
+
+/** The full gun and game gun for one gun case. */
+export function gunFixture(name) {
+  const full = { tris: 2400, primitives: 2, materials: 2, anchors: ROD, images: [png(1024, 1024)] }
+  const game = { tris: 380, primitives: 1, materials: 1, anchors: ROD, images: [png(128, 128)] }
+  const { muzzle, ...noMuzzle } = ROD // eslint-disable-line no-unused-vars
+  const long = { ...ROD, muzzle: [0, 0, 2.0] }
+  switch (name) {
+    case 'gun-pass': return { full, game }
+    case 'gun-triangles': return { full: { ...full, tris: 3001 }, game }
+    case 'gun-no-muzzle': return { full: { ...full, anchors: noMuzzle }, game: { ...game, anchors: noMuzzle } }
+    case 'gun-skinned': return { full: { ...full, skinned: true }, game }
+    case 'gun-game-primitives': return { full, game: { ...game, primitives: 2 } }
+    case 'gun-long': return { full: { ...full, anchors: long }, game: { ...game, anchors: long } }
+    default: throw new Error(`unknown gun case ${name}`)
+  }
+}
+
+export function writeGun(dir, name, id = 'rod') {
+  const { full, game } = gunFixture(name)
+  fs.mkdirSync(path.join(dir, 'characters/guns/game'), { recursive: true })
+  fs.writeFileSync(path.join(dir, `characters/guns/${id}.glb`), gunGlb(full))
+  fs.writeFileSync(path.join(dir, `characters/guns/game/${id}.glb`), gunGlb(game))
+}
+
 const CLIPS = [['walk', 1.0], ['attack', 1.2], ['hit', 0.6], ['die', 2.0], ['idle', 3.0]]
 const without = (name) => CLIPS.filter(([n]) => n !== name)
 /** The vampire's extras (plan step 17): the game LOD must carry them all (rule game-clips-all). */
@@ -83,4 +131,4 @@ export function write(dir, name, id = 'beast') {
   if (game) fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), glb(game))
 }
 
-if (process.argv[1] && process.argv[1].endsWith('art-fixtures.mjs')) write(process.argv[2], process.argv[3], process.argv[4])
+if (process.argv[1] && process.argv[1].endsWith('art-fixtures.mjs')) (process.argv[3].startsWith('gun-') ? writeGun : write)(process.argv[2], process.argv[3], process.argv[4])

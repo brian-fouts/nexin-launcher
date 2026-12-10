@@ -4,7 +4,8 @@
 // Plain Node (16+), no npm packages, no network: reads each GLB's JSON chunk, accessor counts and image headers.
 //
 // Usage: node scripts/art-check.mjs [--report] <folder>
-//   Checks characters/*.glb (full models) and characters/game/*.glb (game LODs); nothing else in the folder.
+//   Checks characters/*.glb (full models), characters/game/*.glb (game LODs) and the swappable long guns
+//   characters/guns/*.glb + characters/guns/game/*.glb (plan 18, docs/tech/gunner.md G1-G4); nothing else.
 //   --report prints the same table but always exits 0 (rollout, F5).
 //
 // Clips (F2): the clip names come from matchmaker-frontend/src/pages/menagerieClips.json, the list
@@ -23,6 +24,14 @@ const MB = 1024 * 1024
 export const FULL = { tris: 20000, joints: 65, imagePx: 2048, warnPx: 1024, textureBytes: 24 * MB, primitives: 4, materials: 4, fileBytes: 3 * MB }
 /** F4: game LODs, characters/game/*.glb (joints: the same count as the full model, and <= 65) */
 export const GAME = { tris: 3500, joints: 65, imagePx: 256, primitives: 1, materials: 1, fileBytes: 600 * 1024 }
+/** G1: full guns, characters/guns/*.glb (no skin, joints or clips: G3) */
+export const GUN_FULL = { tris: 3000, imagePx: 1024, textureBytes: 6 * MB, primitives: 2, materials: 2, fileBytes: 512 * 1024 }
+/** G2: game guns, characters/guns/game/*.glb */
+export const GUN_GAME = { tris: 400, imagePx: 128, primitives: 1, materials: 1, fileBytes: 64 * 1024 }
+/** G1: guns allowed more triangles, id -> limit (a future multi-barrel volley gun: 4,000). */
+export const GUN_TRIS = {}
+/** G4: anchor nodes (metres, grip at the origin, barrel along +Z), each exactly once. */
+export const GUN_ANCHORS = { names: ['grip', 'support', 'muzzle', 'butt'], origin: 0.01, muzzleOffAxis: 0.02, supportOffAxis: 0.03, butt: [0.3, 0.35], length: [0.6, 1.6] }
 
 /** F6: what the Menagerie's GLTFLoader decodes today (no Draco, meshopt or KTX2 decoder is wired up). */
 const DECODED = (ext) => ext === 'EXT_texture_webp' || ext === 'KHR_texture_transform' || ext.startsWith('KHR_materials_')
@@ -91,8 +100,9 @@ export const ALLOW = {
  */
 export const ALL_CLIPS = {
   'vampire-demon': { drop: [], reason: 'vampire mode (plan step 17) plays every clip from the game LOD' },
+  gunner: { drop: [], droppable: ['roll', 'kneel', 'aim'], reason: 'the future gun mode plays the game LOD (plan 18, L2): every clip, unless the extras push it over 600 KB after art-anim; then roll, kneel, aim (in that order) live in the full file only and are named in drop' },
 }
-/** The only clips ALL_CLIPS may leave out of a game LOD, in the order they may go. */
+/** The only clips ALL_CLIPS may leave out of a game LOD, in the order they may go (an entry's `droppable` overrides). */
 export const DROPPABLE = ['takeoff', 'land']
 /** Models that must pass with no allowance (V1-V3; horror five, plan 2026-12-10 H1): an ALLOW entry for them is an
  * error, never applied. */
@@ -102,8 +112,8 @@ const modelId = (rel) => path.basename(rel, '.glb')
 /** Config errors: bad ALL_CLIPS drops (only takeoff, then land) and ALLOW entries for NEVER_ALLOW models. */
 export function configErrors(allow = ALLOW, allClips = ALL_CLIPS) {
   const errs = []
-  for (const [id, { drop }] of Object.entries(allClips)) {
-    if (drop.some((c, i) => c !== DROPPABLE[i])) errs.push(`ALL_CLIPS ${id}: may drop only ${DROPPABLE.join(', then ')} (got ${drop.join(', ')})`)
+  for (const [id, { drop, droppable = DROPPABLE }] of Object.entries(allClips)) {
+    if (drop.some((c, i) => c !== droppable[i])) errs.push(`ALL_CLIPS ${id}: may drop only ${droppable.join(', then ')} (got ${drop.join(', ')})`)
   }
   for (const rel of Object.keys(allow)) if (NEVER_ALLOW.includes(modelId(rel))) errs.push(`ALLOW ${rel}: ${modelId(rel)} must pass, it may never be allowed`)
   return errs
@@ -204,6 +214,75 @@ export function clipKinds(clips) {
   return out
 }
 
+// ---------- swappable long guns (G1-G4) ----------
+
+/** Column-major 4x4 helpers for node transforms (glTF `matrix` or TRS). */
+function nodeMatrix(n) {
+  if (n.matrix) return n.matrix.slice()
+  const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], [sx, sy, sz] = n.scale ?? [1, 1, 1], [tx, ty, tz] = n.translation ?? [0, 0, 0]
+  return [
+    (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
+    2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
+    tx, ty, tz, 1,
+  ]
+}
+function mul(a, b) {
+  const o = new Array(16).fill(0)
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]
+  return o
+}
+
+/** Gun facts beyond measure(): skins, clips, cameras, lights, and the anchor nodes' positions in the scene. */
+export function measureGun(file) {
+  const m = measure(file), { json } = parseGlb(fs.readFileSync(file))
+  const anchors = {}
+  const walk = (i, parent) => {
+    const n = json.nodes[i], w = mul(parent, nodeMatrix(n))
+    if (GUN_ANCHORS.names.includes(n.name)) (anchors[n.name] ??= []).push([w[12], w[13], w[14]])
+    for (const c of n.children ?? []) walk(c, w)
+  }
+  const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+  for (const i of json.scenes?.[json.scene ?? 0]?.nodes ?? []) walk(i, I)
+  const lights = (json.extensions?.KHR_lights_punctual?.lights ?? []).length + (json.nodes ?? []).filter((n) => n.extensions?.KHR_lights_punctual).length
+  return { ...m, skins: (json.skins ?? []).length, animations: (json.animations ?? []).length, cameras: (json.cameras ?? []).length, lights, anchors }
+}
+
+/** G1-G4 failures for one gun file: [{ rule, msg }]. */
+export function checkGun(m, kind, id = null) {
+  const L = kind === 'gun' ? GUN_FULL : GUN_GAME, fails = [], warns = []
+  const fail = (rule, msg) => fails.push({ rule, msg })
+  const tris = kind === 'gun' && id && GUN_TRIS[id] ? GUN_TRIS[id] : L.tris
+  if (m.tris > tris) fail('triangles', `${m.tris} triangles > ${tris}`)
+  if (m.primitives > L.primitives) fail('primitives', `${m.primitives} primitives > ${L.primitives}`)
+  if (m.materials > L.materials) fail('materials', `${m.materials} materials > ${L.materials}`)
+  if (m.bytes > L.fileBytes) fail('file-size', `${fmtMB(m.bytes)} > ${fmtMB(L.fileBytes)}`)
+  let texture = 0
+  for (const img of m.images) {
+    if (img.error) { fail('image-format', `image ${img.i}: ${img.error}`); continue }
+    texture += img.w * img.h * 4 * 1.33
+    if (Math.max(img.w, img.h) > L.imagePx) fail('image-size', `image ${img.i} is ${img.w}x${img.h} > ${L.imagePx}`)
+  }
+  if (L.textureBytes && texture > L.textureBytes) fail('texture-memory', `decoded textures ${fmtMB(texture)} > ${fmtMB(L.textureBytes)}`)
+  const bad = [...new Set([...m.required.filter((e) => !DECODED(e)), ...m.used.filter((e) => NO_DECODER.includes(e))])]
+  if (bad.length) fail('extensions', `no decoder for ${bad.join(', ')}`)
+  if (m.skins || m.joints) fail('gun-skin', `a gun is a rigid prop: ${m.skins} skin(s), ${m.joints} joints`)
+  if (m.animations) fail('gun-animations', `${m.animations} animation(s); a gun has none`)
+  if (m.cameras || m.lights) fail('gun-camera-light', `${m.cameras} camera(s), ${m.lights} light(s); a gun has none`)
+  const A = GUN_ANCHORS, a = m.anchors, off = (p) => Math.hypot(p[0], p[1])
+  const counted = A.names.filter((n) => (a[n]?.length ?? 0) !== 1)
+  if (counted.length) fail('gun-anchors', counted.map((n) => `"${n}" found ${a[n]?.length ?? 0} times`).join(', ') + ' (want each exactly once)')
+  else {
+    const [grip, support, muzzle, butt] = A.names.map((n) => a[n][0])
+    if (Math.hypot(...grip) > A.origin) fail('gun-anchors', `grip is ${Math.hypot(...grip).toFixed(3)} m from the origin`)
+    if (off(muzzle) > A.muzzleOffAxis || muzzle[2] <= 0) fail('gun-anchors', `muzzle not on +Z (${muzzle.map((v) => v.toFixed(3)).join(', ')})`)
+    if (muzzle[2] < A.length[0] || muzzle[2] > A.length[1]) fail('gun-length', `grip to muzzle ${muzzle[2].toFixed(2)} m, want ${A.length[0]}-${A.length[1]} m (metres?)`)
+    if (off(support) > A.supportOffAxis || support[2] <= 0 || support[2] >= muzzle[2]) fail('gun-anchors', `support ${(off(support) * 100).toFixed(1)} cm off the barrel axis (want <= ${A.supportOffAxis * 100}) or not between grip and muzzle`)
+    if (-butt[2] < A.butt[0] - 1e-6 || -butt[2] > A.butt[1] + 1e-6) fail('gun-anchors', `butt ${(-butt[2]).toFixed(3)} m behind grip, want ${A.butt[0]}-${A.butt[1]}`)
+  }
+  return { fails, warns, kinds: {} }
+}
+
 const fmtMB = (n) => (n < MB ? (n / 1024).toFixed(0) + ' KB' : (n / MB).toFixed(2) + ' MB')
 const sha12 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12)
 
@@ -261,6 +340,15 @@ export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS) {
   }
   for (const f of fullNames) add('characters/' + f, 'full', gameNames.includes(f) ? [] : [{ rule: 'game-lod-missing', msg: `no game LOD characters/game/${f}` }])
   for (const f of gameNames) add('characters/game/' + f, 'game')
+  const gunNames = list(path.join(dir, 'characters/guns')), gunGames = list(path.join(dir, 'characters/guns/game'))
+  const addGun = (rel, kind, extra = []) => {
+    let m
+    try { m = measureGun(path.join(dir, rel)) } catch (e) { m = { error: e.message } }
+    const r = m.error ? { fails: [{ rule: 'glb', msg: m.error }], warns: [], kinds: {} } : checkGun(m, kind, modelId(rel))
+    rows.push({ file: rel, kind, m, warns: r.warns, kinds: r.kinds, fails: [...extra, ...r.fails], allowed: [] }) // guns get no allowance
+  }
+  for (const f of gunNames) addGun('characters/guns/' + f, 'gun', gunGames.includes(f) ? [] : [{ rule: 'gun-game-missing', msg: `no game gun characters/guns/game/${f}` }])
+  for (const f of gunGames) addGun('characters/guns/game/' + f, 'gun-game')
   const stale = [], config = configErrors(allow, allClips)
   for (const [rel, { rules }] of Object.entries(allow)) {
     if (NEVER_ALLOW.includes(modelId(rel))) continue // a config error, never applied

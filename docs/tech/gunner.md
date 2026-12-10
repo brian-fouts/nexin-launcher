@@ -54,7 +54,7 @@ P6 Crowd mode: guns cast no shadow; crowd guns drawn as one `InstancedMesh` per 
 
 ## B: benchmarks (18f, 4x CPU throttle, record numbers in docs/art/README.md)
 
-B1 Menagerie, full Gunner + full blunderbuss cycling attack/reload/run: ≥ 30 fps, p95 frame ≤ 33 ms, ≤ 8 draw calls,
+B1 Menagerie, full Gunner + full blunderbuss cycling attack/aim/run (18a: the blunderbuss has no reload clip): ≥ 30 fps, p95 frame ≤ 33 ms, ≤ 8 draw calls,
    ≤ 30k tris in the scene, heap flat (no sawtooth > 2 MB over 10 s of firing in the Performance panel).
 B2 Crowd of 100 gunners (game LOD + game gun, all firing): ≥ 30 fps, ≤ 115 calls, ≤ 400k tris, update ≤ 4 ms,
    render ≤ 8 ms, fx ≤ 3 ms.

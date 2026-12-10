@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
 import { PropRig, type PropKind, type Spells } from './menagerieProps'
+import { LongGun, loadGun, type GunTemplate } from './longGuns'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
 import { centaurClips, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
@@ -46,6 +47,9 @@ export type CharacterOptions = {
   /** Floats upright with no legs (wraithFloat.ts); load() sets it from the model id. */
   floats?: boolean
 }
+
+/** What a character holds: `longgun` carries `gun` (a GUNS id, swappable) and `drop` (s into `die` the gun falls). */
+export type PropSpec = { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]>; gun?: string; drop?: number }
 
 const ALTITUDE = 3.5 // metres above the ground while flying (scaled with the creature)
 
@@ -92,9 +96,11 @@ export class CharacterActor {
   private lunge = 0
   private dying: number | null = null
   private fallSpeed = 0
+  private longGunTemplate: GunTemplate | null = null
 
-  private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> }, moves: Record<string, Move> = {},
-    opts: CharacterOptions = {}) {
+  private runs = 0
+  private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: PropSpec, moves: Record<string, Move> = {},
+    opts: CharacterOptions = {}, gun?: GunTemplate) {
     const body = SkeletonUtils.clone(model) as THREE.Group
     if (isCentaurRig(body) && !animations.some((c) => c.name === 'walk')) { // only an idle: its gaits are made in code
       const idle = animations.find((c) => c.name.toLowerCase() === 'idle')
@@ -169,6 +175,14 @@ export class CharacterActor {
         () => new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion), () => this.object.position.y - this.altitude)
       this.props.spells = prop.spells ?? {}
       this.props.shots = prop.shots ?? {}
+      if (prop.kind === 'longgun' && gun) {
+        const names = new Map<string, THREE.Object3D>() // hand bones resolved once, never searched per frame (P1)
+        body.traverse((o) => { if (o.name.startsWith('mixamorig')) names.set(o.name.replace(/^mixamorig:?/, ''), o) })
+        this.props.longGun = new LongGun({ bone: (n) => names.get(n) ?? null, world: () => this.object.parent,
+          ground: () => this.object.position.y - this.altitude, facing: () => new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion),
+          crowd: opts.crowd, shots: prop.shots, drop: prop.drop })
+        this.longGunTemplate = gun
+      }
       // each spell leaves the staff when the casting hand is furthest forward in its clip
       const hand = this.props.castingHand, hips = bone('Hips')
       this.loop?.stop() // measure each spell clip on its own, not blended with the idle
@@ -226,11 +240,26 @@ export class CharacterActor {
     return { speed: clipSpeed(L, R, HEIGHT * 0.02), left: L, right: R }
   }
 
-  static async load(url: string, at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> },
+  static async load(url: string, at: THREE.Vector3, prop?: PropSpec,
     moves?: Record<string, Move>, opts?: CharacterOptions): Promise<CharacterActor> {
     const g = await loadGlb(url)
-    return new CharacterActor(g.scene, g.animations, at, prop, moves, { ...opts, floats: opts?.floats ?? floatsUpright(url) })
+    // a long gun at the character's detail: the game LOD holds the game gun
+    const gun = prop?.kind === 'longgun' ? await loadGun(prop.gun ?? 'rod10', url.includes('/characters/game/') ? 'game' : 'hero') : undefined
+    return new CharacterActor(g.scene, g.animations, at, prop, moves, { ...opts, floats: opts?.floats ?? floatsUpright(url) }, gun)
   }
+
+  /** Builds an actor from a model already loaded (tests; callers that load their own files). */
+  static fromModel(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: PropSpec, moves?: Record<string, Move>,
+    opts?: CharacterOptions, gun?: GunTemplate): CharacterActor {
+    return new CharacterActor(model, animations, at, prop, moves, opts, gun)
+  }
+
+  /** Kind `longgun`: hands the character another gun (attached within the frame, P1). */
+  setGun(gun: GunTemplate) {
+    this.longGunTemplate = gun
+    if (this.object.parent) this.props?.longGun?.setGun(gun)
+  }
+  get longGun() { return this.props?.longGun ?? null }
 
   on(type: string, fn: Listener) {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set())
@@ -290,6 +319,7 @@ export class CharacterActor {
     this.loop?.fadeOut(0.15)
     this.loop = null
     this.emit('actionStart', { name: button })
+    this.runs++
     return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action, resolve } })
   }
 
@@ -303,6 +333,7 @@ export class CharacterActor {
       return
     }
     this.oneShot = null
+    this.props?.finish(s.button, this.runs, action.getClip().duration)
     this.emit('actionEnd', { name: s.button })
     s.resolve('done')
     if (s.name !== 'die') {
@@ -339,9 +370,11 @@ export class CharacterActor {
       this.breath.update(dt, this.oneShot?.button === 'breath')
     }
     if (this.props) {
+      const lg = this.props.longGun
+      if (lg && this.longGunTemplate && lg.template !== this.longGunTemplate && this.object.parent) lg.setGun(this.longGunTemplate) // once in a scene
       this.object.updateMatrixWorld(true)
       const s = this.oneShot
-      this.props.update(dt, s ? { name: s.name, button: s.button, time: s.action.time, duration: s.action.getClip().duration } : null)
+      this.props.update(dt, s ? { name: s.name, button: s.button, time: s.action.time, duration: s.action.getClip().duration, run: this.runs } : null, this.dead)
     }
   }
 

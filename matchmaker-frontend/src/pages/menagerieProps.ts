@@ -3,8 +3,10 @@
 // iron broadhead, three fletchings) that are nocked, drawn and loosed in time with the "Shooting Arrow" clip.
 import * as THREE from 'three'
 import { darkSteel, gripFrame, leather, makeAxe, makeDagger, steel, walnut } from './handWeapon'
+import type { LongGun } from './longGuns'
 
-export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'dagger' | 'pistol' | 'drain'
+/** `longgun`: a two-handed swappable gun (longGuns.ts, the Gunner); the actor attaches it (`longGun`). */
+export type PropKind = 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'dagger' | 'pistol' | 'drain' | 'longgun'
 
 /** Weapons held rigidly in the fist (their grip follows the hand's knuckles, see gripFrame). */
 export const RIGID: PropKind[] = ['greatsword', 'axe', 'dagger', 'pistol']
@@ -219,6 +221,8 @@ export class PropRig {
   shots: Record<string, number[]> = {}
   private shotClock: { name: string; t: number } | null = null
   private kick = 0
+  /** Kind `longgun`: the gun in both hands (set by the actor once the gun file is loaded). */
+  longGun: LongGun | null = null
 
   constructor(private kind: PropKind, private bone: (name: string) => THREE.Object3D | null, private world: () => THREE.Object3D | null,
     staffHand = 'RightHand', private facing: () => THREE.Vector3 = () => new THREE.Vector3(0, 0, 1),
@@ -235,6 +239,7 @@ export class PropRig {
 
   /** Call once, in the rest (idle) pose: the staff stands upright in the hand, tipped a little forward. */
   calibrate(forward: THREE.Vector3) {
+    this.longGun?.calibrate()
     const h = this.staffHand
     if (!h || !this.staff) return
     h.updateWorldMatrix(true, false)
@@ -256,7 +261,8 @@ export class PropRig {
   setRelease(clip: string, t: number) { this.released.set(clip, t) }
 
   /** Per frame, after the mixer: follow the hands; `clip` is the playing one-shot ('shoot' drives the arrow). */
-  update(dt: number, clip: { name: string; time: number; duration?: number; button?: string } | null) {
+  update(dt: number, clip: { name: string; time: number; duration?: number; button?: string; run?: number } | null, dead = false) {
+    if (this.longGun) { this.longGun.update(dt, clip, dead); return }
     const { a, b, q, s } = this.tmp
     const w = this.world()
     if (this.staff && this.staffHand && w) {
@@ -490,7 +496,11 @@ export class PropRig {
     }
   }
 
+  /** A one-shot ran to its end (shots after the last frame still go off). */
+  finish(button: string, run: number, duration: number) { this.longGun?.finish(button, run, duration) }
+
   dispose() {
+    this.longGun?.dispose()
     this.staff?.removeFromParent()
     this.weapon?.removeFromParent()
     this.fx.forEach((f) => f.obj.removeFromParent())
