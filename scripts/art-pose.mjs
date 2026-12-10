@@ -1,0 +1,277 @@
+// Clip pose check (plan feedback-2026-12-11 "Mummy attack and rise" step 2a, CTO M2/M3, art-director A1).
+// Reads a built full model (characters/<id>.glb) and its game LOD (characters/game/<id>.glb), samples every clip at
+// >= MIN_FRAMES evenly spaced frames (30 per second when longer), poses the skeleton from the animation tracks and
+// checks joint world positions (metres, glTF space: +Y up, the model faces +Z, the floor is Y = 0).
+// Plain Node (16+), no npm packages. Per model, not part of the default gate (a model's rules are in POSE):
+//   node scripts/art-check.mjs --clip-pose <id> <art folder>      (or: node scripts/art-pose.mjs <id> <art folder>)
+import fs from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
+import { parseGlb } from './art-check.mjs'
+
+export const MIN_FRAMES = 12
+export const FPS = 30
+/** A foot is on the floor while its joint is within this of its height in the rest pose (bind, standing). */
+export const PLANT_HEIGHT = 0.03
+
+/**
+ * Per-model rules. floor: lowest joint Y on every frame of every clip. Per clip: seconds [min, max]; handsBelowHead
+ * (every frame); reach: both hands this far in front of Hips (+Z) at the clamp (the frame where the nearer hand is
+ * furthest forward); start: frame 0 Hips Y max, spine (Hips->Head) max degrees from horizontal, face up; endUpright:
+ * last-frame spine max degrees from vertical; feetPlanted: each foot's X/Z drift max while on the floor; endLikeIdle:
+ * last frame vs `idle` frame 0 (of the full model): Hips height difference and spine angle.
+ */
+export const POSE = {
+  mummy: {
+    floor: -0.02,
+    idle: 'idle',
+    clips: {
+      attack: { seconds: [1.0, 2.2], handsBelowHead: true, reach: 0.35, feetPlanted: 0.05, endLikeIdle: { hips: 0.05, spineDeg: 10 } },
+      rise: {
+        seconds: [2.0, 4.5], start: { hipsY: 0.35, fromHorizontalDeg: 25, faceUp: true }, endUprightDeg: 10, feetPlanted: 0.05,
+        endLikeIdle: { hips: 0.05, spineDeg: 10 },
+      },
+    },
+  },
+}
+/** Face up: the head's forward axis (+Z in the rest pose) at most this many degrees from straight up. */
+export const FACE_UP_DEG = 45
+
+// ---------- accessors and sampling ----------
+
+const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }
+const COMP = { 5120: [1, 'readInt8', 127], 5121: [1, 'readUInt8', 255], 5122: [2, 'readInt16LE', 32767], 5123: [2, 'readUInt16LE', 65535], 5125: [4, 'readUInt32LE', 1], 5126: [4, 'readFloatLE', 1] }
+
+/** An accessor's values as a flat Float64Array (normalized integers mapped to -1..1 / 0..1). */
+export function readAccessor(json, bin, i) {
+  const a = json.accessors[i], k = SIZE[a.type], [bytes, fn, max] = COMP[a.componentType]
+  if (a.sparse) throw new Error(`accessor ${i} is sparse (not supported)`)
+  const out = new Float64Array(a.count * k)
+  if (a.bufferView === undefined) return out
+  const v = json.bufferViews[a.bufferView], stride = v.byteStride || bytes * k, base = (v.byteOffset ?? 0) + (a.byteOffset ?? 0)
+  for (let n = 0; n < a.count; n++) for (let c = 0; c < k; c++) {
+    const x = bin[fn](base + n * stride + c * bytes)
+    out[n * k + c] = a.componentType === 5126 ? x : a.normalized ? Math.max(x / max, -1) : x
+  }
+  return out
+}
+
+function slerp(a, b, u) {
+  let [bx, by, bz, bw] = b, d = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw
+  if (d < 0) { bx = -bx; by = -by; bz = -bz; bw = -bw; d = -d }
+  let s0 = 1 - u, s1 = u
+  if (d < 0.9995) { const th = Math.acos(d), sn = Math.sin(th); s0 = Math.sin((1 - u) * th) / sn; s1 = Math.sin(u * th) / sn }
+  return normQ([a[0] * s0 + bx * s1, a[1] * s0 + by * s1, a[2] * s0 + bz * s1, a[3] * s0 + bw * s1])
+}
+const normQ = (q) => { const l = Math.hypot(...q) || 1; return q.map((x) => x / l) }
+
+/** One channel's value at time t (STEP, LINEAR with slerp for rotations, CUBICSPLINE), clamped to its key range. */
+export function sampleChannel({ times, values, k, interp, quat }, t) {
+  const n = times.length, cubic = interp === 'CUBICSPLINE'
+  const key = (i, part = 1) => Array.from(values.subarray(cubic ? (i * 3 + part) * k : i * k, (cubic ? (i * 3 + part) * k : i * k) + k))
+  if (n === 1 || t <= times[0]) return quat ? normQ(key(0)) : key(0)
+  if (t >= times[n - 1]) return quat ? normQ(key(n - 1)) : key(n - 1)
+  let i = 0
+  while (i < n - 2 && times[i + 1] <= t) i++
+  const dt = times[i + 1] - times[i], u = dt > 0 ? (t - times[i]) / dt : 0
+  if (interp === 'STEP') return key(i)
+  if (cubic) {
+    const p0 = key(i), m0 = key(i, 2), p1 = key(i + 1), m1 = key(i + 1, 0), u2 = u * u, u3 = u2 * u
+    const v = p0.map((_, c) => (2 * u3 - 3 * u2 + 1) * p0[c] + (u3 - 2 * u2 + u) * dt * m0[c] + (-2 * u3 + 3 * u2) * p1[c] + (u3 - u2) * dt * m1[c])
+    return quat ? normQ(v) : v
+  }
+  const a = key(i), b = key(i + 1)
+  return quat ? slerp(a, b, u) : a.map((x, c) => x + (b[c] - x) * u)
+}
+
+// ---------- transforms (column-major 4x4) ----------
+
+function trs([tx, ty, tz], [x, y, z, w], [sx, sy, sz]) {
+  return [
+    (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
+    2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
+    tx, ty, tz, 1,
+  ]
+}
+function mul(a, b) {
+  const o = new Array(16).fill(0)
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]
+  return o
+}
+const I = trs([0, 0, 0], [0, 0, 0, 1], [1, 1, 1])
+/** Matrix times a direction (no translation). */
+const dir = (m, [x, y, z]) => [m[0] * x + m[4] * y + m[8] * z, m[1] * x + m[5] * y + m[9] * z, m[2] * x + m[6] * y + m[10] * z]
+const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l) }
+const deg = (r) => (r * 180) / Math.PI
+
+/** The bone name without its rig prefix: "mixamorig5:LeftHand", "mixamorig_LeftHand", "mixamorigLeftHand" -> "LeftHand". */
+export const bone = (name) => (name ?? '').replace(/^.*[:|]/, '').replace(/^mixamorig\d*_?/, '')
+
+/** A loaded model: its nodes, scene roots, skin joints and clips, ready to pose. */
+export function loadModel(file) {
+  const { json, bin } = parseGlb(fs.readFileSync(file))
+  const nodes = json.nodes ?? [], parent = new Array(nodes.length).fill(-1)
+  nodes.forEach((n, i) => (n.children ?? []).forEach((c) => (parent[c] = i)))
+  const joints = [...new Set((json.skins ?? []).flatMap((s) => s.joints))]
+  const byBone = {}
+  for (const j of joints) byBone[bone(nodes[j].name)] ??= j
+  const clips = (json.animations ?? []).map((a, ai) => {
+    const channels = a.channels.filter((c) => c.target.node !== undefined && ['translation', 'rotation', 'scale'].includes(c.target.path)).map((c) => {
+      const s = a.samplers[c.sampler], quat = c.target.path === 'rotation'
+      return { node: c.target.node, path: c.target.path, times: readAccessor(json, bin, s.input), values: readAccessor(json, bin, s.output), k: quat ? 4 : 3, interp: s.interpolation ?? 'LINEAR', quat }
+    })
+    const seconds = Math.max(0, ...channels.map((c) => c.times[c.times.length - 1]))
+    return { name: a.name ?? `animation ${ai}`, channels, seconds }
+  })
+  const roots = json.scenes?.[json.scene ?? 0]?.nodes ?? nodes.map((_, i) => i).filter((i) => parent[i] < 0)
+  return { nodes, parent, roots, joints, byBone, clips }
+}
+
+/** World matrices of every node for a clip at time t (clip null: the rest pose). */
+export function pose(model, clip, t) {
+  const local = model.nodes.map((n) => (n.matrix ? null : { t: n.translation ?? [0, 0, 0], r: n.rotation ?? [0, 0, 0, 1], s: n.scale ?? [1, 1, 1] }))
+  if (clip) for (const c of clip.channels) if (local[c.node]) local[c.node][c.path[0]] = sampleChannel(c, t)
+  const world = new Array(model.nodes.length)
+  const walk = (i, m) => {
+    world[i] = mul(m, local[i] ? trs(local[i].t, local[i].r, local[i].s) : model.nodes[i].matrix)
+    for (const c of model.nodes[i].children ?? []) walk(c, world[i])
+  }
+  for (const r of model.roots) walk(r, I)
+  return world
+}
+
+/** The sample times of a clip: at least MIN_FRAMES, else FPS per second, first and last frame included. */
+export function frameTimes(seconds) {
+  const n = Math.max(MIN_FRAMES, Math.ceil(seconds * FPS) + 1)
+  return Array.from({ length: n }, (_, i) => (seconds * i) / (n - 1))
+}
+
+const pos = (m) => [m[12], m[13], m[14]]
+
+/** Per frame: { t, joints: [[x,y,z]...], hips, head, hands: [l, r], feet: [l, r], face } (missing bones are null). */
+export function frames(model, clip) {
+  const B = model.byBone, rest = pose(model, null, 0)
+  const headFwd = B.Head !== undefined ? dir(transpose3(rest[B.Head]), [0, 0, 1]) : null
+  return frameTimes(clip.seconds).map((t) => {
+    const w = pose(model, clip, t), at = (b) => (B[b] === undefined ? null : pos(w[B[b]]))
+    return {
+      t, joints: model.joints.map((j) => ({ name: model.nodes[j].name, p: pos(w[j]) })),
+      hips: at('Hips'), head: at('Head'), hands: [at('LeftHand'), at('RightHand')], feet: [at('LeftFoot'), at('RightFoot')],
+      face: headFwd ? unit(dir(w[B.Head], headFwd)) : null,
+    }
+  })
+}
+/** The inverse rotation of a (uniformly scaled) world matrix, as a matrix: transpose of the normalized 3x3. */
+function transpose3(m) {
+  const c = [0, 1, 2].map((i) => unit([m[i * 4], m[i * 4 + 1], m[i * 4 + 2]]))
+  return [c[0][0], c[1][0], c[2][0], 0, c[0][1], c[1][1], c[2][1], 0, c[0][2], c[1][2], c[2][2], 0, 0, 0, 0, 1]
+}
+
+/** Spine (Hips -> Head) angle from vertical, degrees. */
+export const fromVertical = (f) => { const v = unit(f.head.map((x, i) => x - f.hips[i])); return deg(Math.acos(Math.max(-1, Math.min(1, v[1])))) }
+const angleBetween = (a, b) => deg(Math.acos(Math.max(-1, Math.min(1, unit(a).reduce((s, x, i) => s + x * unit(b)[i], 0)))))
+const spine = (f) => f.head.map((x, i) => x - f.hips[i])
+const f2 = (x) => x.toFixed(2)
+
+// ---------- rules ----------
+
+/** Pose failures for one model file: [{ rule, clip, msg }]. `idle` = frames of the full model's idle clip (for game LODs). */
+export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {}) {
+  const fails = [], fail = (rule, clip, msg) => fails.push({ rule, clip, msg })
+  const need = ['Hips', 'Head', 'LeftHand', 'RightHand', 'LeftFoot', 'RightFoot'].filter((b) => model.byBone[b] === undefined)
+  if (need.length) return [{ rule: 'pose-joints', clip: '-', msg: `no ${need.join(', ')} joint in the skin` }]
+  const rest = pose(model, null, 0), restFeet = ['LeftFoot', 'RightFoot'].map((b) => pos(rest[model.byBone[b]])[1])
+  const idleClip = model.clips.find((c) => c.name === rules.idle)
+  const idle0 = idleFrames ? idleFrames[0] : idleClip ? frames(model, idleClip)[0] : null
+  for (const clip of model.clips) {
+    const fr = frames(model, clip)
+    // M3a: nothing through the floor
+    let low = { y: Infinity }
+    for (const f of fr) for (const j of f.joints) if (j.p[1] < low.y) low = { y: j.p[1], name: bone(j.name), t: f.t }
+    if (low.y < rules.floor) fail('pose-floor', clip.name, `${low.name} at Y ${low.y.toFixed(3)} m (t ${f2(low.t)} s), want >= ${rules.floor}`)
+    const r = rules.clips[clip.name]
+    if (!r) continue
+    // M2: length
+    if (r.seconds && (clip.seconds < r.seconds[0] - 1e-3 || clip.seconds > r.seconds[1] + 1e-3)) fail('pose-length', clip.name, `${f2(clip.seconds)} s, want ${r.seconds[0]}-${r.seconds[1]} s`)
+    // M3b: hands below the head on every frame, both forward at the clamp
+    if (r.handsBelowHead) {
+      const bad = fr.filter((f) => f.hands.some((h) => h[1] >= f.head[1]))
+      if (bad.length) { const f = bad[0], h = Math.max(f.hands[0][1], f.hands[1][1]); fail('pose-hands-high', clip.name, `${bad.length}/${fr.length} frames with a hand above the head (first t ${f2(f.t)} s: hand Y ${f2(h)} m, head ${f2(f.head[1])} m)`) }
+    }
+    if (r.reach !== undefined) {
+      const clamp = fr.reduce((b, f) => { const z = Math.min(f.hands[0][2], f.hands[1][2]) - f.hips[2]; return z > b.z ? { z, t: f.t } : b }, { z: -Infinity })
+      if (clamp.z < r.reach) fail('pose-reach', clip.name, `both hands at most ${f2(clamp.z)} m in front of Hips (t ${f2(clamp.t)} s), want >= ${r.reach}`)
+    }
+    // M3c: rise starts lying flat face up and ends upright
+    if (r.start) {
+      const f = fr[0], hz = 90 - fromVertical(f)
+      const s = r.start, why = []
+      if (f.hips[1] > s.hipsY) why.push(`Hips Y ${f2(f.hips[1])} m (want <= ${s.hipsY})`)
+      if (Math.abs(hz) > s.fromHorizontalDeg) why.push(`spine ${Math.abs(hz).toFixed(0)} deg from horizontal (want <= ${s.fromHorizontalDeg})`)
+      if (s.faceUp && f.face && deg(Math.acos(Math.max(-1, Math.min(1, f.face[1])))) > FACE_UP_DEG) why.push(`face ${deg(Math.acos(Math.max(-1, Math.min(1, f.face[1])))).toFixed(0)} deg from up (want <= ${FACE_UP_DEG})`)
+      if (why.length) fail('pose-start', clip.name, `frame 0 is not lying flat face up: ${why.join(', ')}`)
+    }
+    if (r.endUprightDeg !== undefined) {
+      const a = fromVertical(fr[fr.length - 1])
+      if (a > r.endUprightDeg) fail('pose-end-upright', clip.name, `last frame spine ${a.toFixed(0)} deg from vertical, want <= ${r.endUprightDeg}`)
+    }
+    // A1: feet planted (no sliding) while on the floor
+    if (r.feetPlanted !== undefined) {
+      for (const [i, side] of ['left', 'right'].entries()) {
+        let start = null, worst = { d: 0 }
+        for (const f of fr) {
+          const p = f.feet[i]
+          if (p[1] > restFeet[i] + PLANT_HEIGHT) { start = null; continue }
+          if (!start) start = p
+          const d = Math.hypot(p[0] - start[0], p[2] - start[2])
+          if (d > worst.d) worst = { d, t: f.t }
+        }
+        if (worst.d > r.feetPlanted) fail('pose-foot-slide', clip.name, `${side} foot slides ${f2(worst.d)} m on the floor (by t ${f2(worst.t)} s), want <= ${r.feetPlanted}`)
+      }
+    }
+    // M2: the last frame blends into idle frame 0
+    if (r.endLikeIdle) {
+      if (!idle0) fail('pose-end-idle', clip.name, `no ${rules.idle} clip to compare the last frame with`)
+      else {
+        const last = fr[fr.length - 1], dh = Math.abs(last.hips[1] - idle0.hips[1]), da = angleBetween(spine(last), spine(idle0))
+        if (dh > r.endLikeIdle.hips || da > r.endLikeIdle.spineDeg) fail('pose-end-idle', clip.name, `last frame vs ${rules.idle} frame 0: Hips height ${f2(dh)} m apart (want <= ${r.endLikeIdle.hips}), spine ${da.toFixed(0)} deg apart (want <= ${r.endLikeIdle.spineDeg})`)
+      }
+    }
+  }
+  if (kind === 'full') for (const name of Object.keys(rules.clips)) if (!model.clips.some((c) => c.name === name)) fail('pose-clip-missing', name, `no ${name} clip`)
+  if (kind === 'game' && rules.clips.attack && !model.clips.some((c) => c.name === 'attack')) fail('pose-clip-missing', 'attack', 'no attack clip in the game LOD')
+  return fails
+}
+
+/** Check one model's full file and game LOD in an art folder: { lines, failed }. */
+export function checkModelPose(dir, id, rules = POSE[id]) {
+  if (!rules) return { lines: [`no pose rules for ${id} (known: ${Object.keys(POSE).join(', ')})`], failed: 1, usage: true }
+  const lines = [], fullFile = path.join(dir, `characters/${id}.glb`), gameFile = path.join(dir, `characters/game/${id}.glb`)
+  let failed = 0, idleFrames = null
+  for (const [rel, file, kind] of [[`characters/${id}.glb`, fullFile, 'full'], [`characters/game/${id}.glb`, gameFile, 'game']]) {
+    if (!fs.existsSync(file)) { lines.push(`FAIL     ${rel}`, `           x pose-file: missing`); failed++; continue }
+    let fails
+    try {
+      const model = loadModel(file)
+      if (kind === 'full') { const idle = model.clips.find((c) => c.name === rules.idle); if (idle && model.byBone.Hips !== undefined && model.byBone.Head !== undefined) idleFrames = frames(model, idle) }
+      fails = checkPose(model, rules, { idleFrames, kind })
+      lines.push(`${fails.length ? 'FAIL' : 'pass'}     ${rel}  clips ${model.clips.map((c) => `${c.name} ${f2(c.seconds)}s`).join(', ')}`)
+    } catch (e) { fails = [{ rule: 'glb', clip: '-', msg: e.message }]; lines.push(`FAIL     ${rel}`) }
+    for (const f of fails) lines.push(`           x ${f.rule}: ${f.clip}: ${f.msg}`)
+    if (fails.length) failed++
+  }
+  lines.push(`clip pose ${id}: ${failed ? `${failed} file(s) failing` : 'pass'}`)
+  return { lines, failed }
+}
+
+export function main(argv) {
+  const [id, dir] = argv
+  if (!id || !dir || !fs.existsSync(dir)) { console.error('usage: node scripts/art-check.mjs --clip-pose <model id> <art folder>'); return 2 }
+  const t0 = Date.now(), { lines, failed, usage } = checkModelPose(dir, id)
+  console.log(lines.join('\n'))
+  console.log(`art-pose ${id} ${dir}: ${Date.now() - t0} ms`)
+  return usage ? 2 : failed ? 1 : 0
+}
+
+if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1])) process.exitCode = main(process.argv.slice(2))

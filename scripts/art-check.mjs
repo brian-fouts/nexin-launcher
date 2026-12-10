@@ -7,6 +7,9 @@
 //   Checks characters/*.glb (full models), characters/game/*.glb (game LODs) and the swappable long guns
 //   characters/guns/*.glb + characters/guns/game/*.glb (plan 18, docs/tech/gunner.md G1-G4); nothing else.
 //   --report prints the same table but always exits 0 (rollout, F5).
+// Usage: node scripts/art-check.mjs --clip-pose <model id> <folder>
+//   Clip pose check for one model (scripts/art-pose.mjs, plan feedback-2026-12-11 step 2a, CTO M2/M3): joint world
+//   positions over sampled frames of the full model and its game LOD, against that model's rules in POSE.
 //
 // Clips (F2): the clip names come from matchmaker-frontend/src/pages/menagerieClips.json, the list
 // menagerieLogic.ts uses too. Every model needs a move, attack, hit and die clip, each longer than minSeconds.
@@ -407,4 +410,9 @@ function main(argv) {
 }
 
 // run as a script (compare real paths: /var vs /private/var on macOS must not skip the gate)
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1])) process.exitCode = main(process.argv.slice(2))
+if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1])) {
+  const argv = process.argv.slice(2)
+  // per-model clip pose check (scripts/art-pose.mjs), not part of the default gate
+  if (argv[0] === '--clip-pose') import('./art-pose.mjs').then((p) => { process.exitCode = p.main(argv.slice(1)) })
+  else process.exitCode = main(argv)
+}

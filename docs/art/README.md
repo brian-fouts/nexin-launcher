@@ -210,6 +210,15 @@ full model needs a game LOD; no Draco/meshopt/KTX2. `--report` prints the table 
 on 2026-12-10 are on the script's ALLOW list, each pinned to its exact file (sha256) with the reason: a replaced
 file must pass.
 
+**Clip pose check** (`node scripts/art-check.mjs --clip-pose <id> <folder>`, scripts/art-pose.mjs; plan
+feedback-2026-12-11 step 2a, CTO M2/M3, A1). Per model, not in the default gate. Poses the skeleton at >= 12 frames
+per clip (30/s when longer) in the full model and the game LOD and checks joint world positions (metres, +Z facing,
+floor Y = 0) against that model's rules in `POSE`. Mummy: no joint below -0.02 m in any clip; `attack` 1.0-2.2 s,
+both hands below the Head every frame and >= 0.35 m in front of the Hips at the clamp; `rise` 2.0-4.5 s, frame 0 Hips
+<= 0.35 m, spine within 25 deg of horizontal, face up (within 45 deg), last frame within 10 deg of vertical; each foot
+drifts <= 0.05 m X/Z while on the floor (within 3 cm of its rest height) in `attack` and `rise`; both end within
+0.05 m Hips height and 10 deg spine of `idle` frame 0. The old Choke Lift/Stand Up clips fail it (2026-12-11).
+
 ## Gunner source pick (2026-12-10, plan step 18a)
 
 - **Body:** "Nomad Marksman Rig" by SuperKapoo913, Sketchfab, **CC-BY 4.0**, 50,046 faces, 2022,

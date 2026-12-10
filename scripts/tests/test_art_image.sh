@@ -165,6 +165,37 @@ check "guns: G1/G2 limits" "3000 2 2 1024 524288 400 1 1 128 65536" "$(sed -n 1p
 check "guns: G4 anchors, butt 0.30-0.35 m, length 0.6-1.6 m, support within 3 cm" "grip,support,muzzle,butt 0.3-0.35 0.6-1.6 0.03" "$(sed -n 2p <<< "$out")"
 check "gunner: in ALL_CLIPS; may drop roll, then kneel (then aim) only" "true 0 1" "$(sed -n 3p <<< "$out")"
 
+# ---- plan feedback-2026-12-11 step 2a (CTO M2/M3, A1): clip pose check, per model (art-check.mjs --clip-pose <id>)
+# Not in the default gate: the mummy's old Grasp/Rise fail it until step 2b rebuilds them (run it on the art folder by hand).
+node "$FX" "$T/fx/pose-pass" pose-pass; out=$(node "$CHECK" --clip-pose mummy "$T/fx/pose-pass"); code=$?
+check "pose: a stiff reach and a heel-pivot rise pass (full and game LOD)" 0 "$code"
+has "pose: the game LOD is checked too" "pass     characters/game/mummy.glb" "$out"
+for c in pose-floor:pose-floor pose-hands-high:pose-hands-high pose-reach:pose-reach pose-length:pose-length pose-start:pose-start \
+         pose-face-down:pose-start pose-end-upright:pose-end-upright pose-foot-slide:pose-foot-slide pose-end-idle:pose-end-idle \
+         pose-missing:pose-clip-missing; do
+  name=${c%%:*} rule=${c#*:}
+  node "$FX" "$T/fx/$name" "$name"
+  out=$(node "$CHECK" --clip-pose mummy "$T/fx/$name"); code=$?
+  check "pose: $name fails" 1 "$code"
+  has "pose: $name names the rule ($rule)" "x $rule:" "$out"
+done
+has "pose: face down is not face up" "face 180 deg from up" "$(node "$CHECK" --clip-pose mummy "$T/fx/pose-face-down")"
+[[ $(node "$CHECK" --clip-pose mummy "$T/fx/pose-end-idle" | grep -c "x ") == 2 ]]; check "pose: one rule fails per broken clip (end-idle: full + game)" 0 $?
+[[ $(wc -c < "$T/fx/pose-pass/characters/mummy.glb") -lt 10240 ]]; check "pose: fixtures stay under 10 KB" 0 $?
+node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?
+node "$CHECK" --clip-pose mummy "$T/fx/missing" > /dev/null 2>&1; check "pose: no folder, usage error" 2 $?
+out=$(node "$CHECK" "$T/fx/pose-reach"); check "pose: the default gate does not run the pose check (a pose failure passes the gate)" 0 $?
+[[ "$out" != *"x pose-"* ]]; check "pose: no pose rule in the default gate output" 0 $?
+out=$(node --input-type=module -e "
+  import { POSE, MIN_FRAMES, frameTimes, sampleChannel } from '$DIR/art-pose.mjs'
+  const m = POSE.mummy.clips
+  console.log(MIN_FRAMES, frameTimes(0.2).length, frameTimes(2).length, POSE.mummy.floor, m.attack.seconds.join('-'), m.rise.seconds.join('-'), m.attack.reach, m.rise.start.hipsY, m.rise.start.fromHorizontalDeg, m.rise.endUprightDeg, m.attack.feetPlanted, m.rise.endLikeIdle.hips, m.rise.endLikeIdle.spineDeg)
+  const q = Math.SQRT1_2, s = (i) => sampleChannel({ times: Float64Array.from([0, 1]), values: Float64Array.from([0, 0, 0, 1, q, 0, 0, q]), k: 4, interp: i, quat: true }, 0.5).map((x) => x.toFixed(4)).join(',')
+  const c = sampleChannel({ times: Float64Array.from([0, 1]), values: Float64Array.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0]), k: 3, interp: 'CUBICSPLINE', quat: false }, 0.5)
+  console.log(s('LINEAR'), s('STEP'), c.join(','))")
+check "pose: M2/M3/A1 limits, >= 12 frames (30/s when longer)" "12 12 61 -0.02 1-2.2 2-4.5 0.35 0.35 25 10 0.05 0.05 10" "$(sed -n 1p <<< "$out")"
+check "pose: slerp halfway, step, cubic spline" "0.3827,0.0000,0.0000,0.9239 0.0000,0.0000,0.0000,1.0000 1,1,1" "$(sed -n 2p <<< "$out")"
+
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone
 R="$T/repo"; mkdir -p "$R/scripts" "$R/svc" "$R/matchmaker-frontend/src/pages" "$T/bin"
 cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$R/scripts/"

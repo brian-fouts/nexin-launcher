@@ -6,6 +6,8 @@
 //        game-lod-missing, extension, anim-inputs, game-triangles, game-joints, all-clips, all-clips-missing
 // Gun cases (G5, plan 18; characters/guns/ + characters/guns/game/): gun-pass (a 1 m rod), gun-triangles,
 //        gun-no-muzzle, gun-skinned, gun-game-primitives, gun-long (a 2 m gun)
+// Clip pose cases (scripts/art-pose.mjs, model id mummy): pose-pass, pose-floor, pose-hands-high, pose-reach,
+//        pose-length, pose-start, pose-face-down, pose-end-upright, pose-foot-slide, pose-end-idle, pose-missing
 import fs from 'fs'
 import path from 'path'
 
@@ -126,6 +128,80 @@ export function fixture(name) {
   }
 }
 
+// ---------- clip pose fixtures (scripts/art-pose.mjs; plan feedback-2026-12-11 step 2a, CTO M2/M3, A1) ----------
+// A 7-joint stick rig under a root scaled 0.01 (Mixamo-style centimetres): Hips (1 m up) -> Spine -> Head (1.65 m),
+// hands on the Spine, feet on the Hips (0.1 m up). The model faces +Z. Clips are keyed tracks: [node, path, times, values].
+const HIPS = 1, SPINE = 2, HEAD = 3, LHAND = 4, RHAND = 5, LFOOT = 6, RFOOT = 7
+const qx = (deg) => [Math.sin((deg * Math.PI) / 360), 0, 0, Math.cos((deg * Math.PI) / 360)]
+const keys = (n, s) => Array.from({ length: n }, (_, i) => (s * i) / (n - 1))
+const still = (s, hips = [0, 100, 0]) => [[HIPS, 'translation', [0, s], [...hips, ...hips]]]
+/** Board-stiff rise: the body pivots up from the heels, `from` -> `to` degrees about X (-90 = lying face up). */
+function rise(s, { from = -90, to = 0, slide = 0, n = 13 } = {}) {
+  const t = keys(n, s), th = t.map((x) => from + ((to - from) * x) / s)
+  const r = (d) => (d * Math.PI) / 180
+  return [[HIPS, 'rotation', t, th.flatMap(qx)],
+    [HIPS, 'translation', t, th.flatMap((d, i) => [0, 10 + 90 * Math.cos(r(d)), 90 * Math.sin(r(d)) + (slide * t[i]) / s])]]
+}
+/** Two-handed reach: the hands go from the sides to `reach` cm ahead at `y` cm above the Spine, then back. */
+function grasp(s, { reach = 50, y = 15, endHips = 100 } = {}) {
+  const t = [0, s / 2, s]
+  return [[LHAND, 'translation', t, [25, 10, 0, 20, y, reach, 25, 10, 0]], [RHAND, 'translation', t, [-25, 10, 0, -20, y, reach, -25, 10, 0]],
+    [HIPS, 'translation', [0, s], [0, 100, 0, 0, endHips, 0]]]
+}
+export function poseClips(name) {
+  const c = { idle: still(2), walk: still(1), hit: still(0.6), die: still(2), attack: grasp(1.6), rise: rise(3) }
+  switch (name) {
+    case 'pose-pass': break
+    case 'pose-floor': c.die = still(2, [0, 5, 0]); break
+    case 'pose-hands-high': c.attack = grasp(1.6, { y: 40 }); break
+    case 'pose-reach': c.attack = grasp(1.6, { reach: 20 }); break
+    case 'pose-length': c.attack = grasp(3); break
+    case 'pose-start': c.rise = still(3); break
+    case 'pose-face-down': c.rise = rise(3, { from: 90 }); break
+    case 'pose-end-upright': c.rise = rise(3, { to: -30 }); break
+    case 'pose-foot-slide': c.rise = rise(3, { slide: 20 }); break
+    case 'pose-end-idle': c.attack = grasp(1.6, { endHips: 92 }); break
+    case 'pose-missing': delete c.rise; break
+    default: throw new Error(`unknown pose case ${name}`)
+  }
+  return c
+}
+/** A rig-only GLB with these clips (no mesh: the pose check reads only nodes, the skin's joints and the animations). */
+export function poseGlb(clips) {
+  const parts = [], bufferViews = [], accessors = []
+  let at = 0
+  const acc = (arr, type) => {
+    const b = Buffer.alloc(arr.length * 4); arr.forEach((v, i) => b.writeFloatLE(v, i * 4))
+    bufferViews.push({ buffer: 0, byteOffset: at, byteLength: b.length }); parts.push(b); at += b.length
+    const k = { SCALAR: 1, VEC3: 3, VEC4: 4 }[type]
+    accessors.push({ bufferView: bufferViews.length - 1, componentType: 5126, type, count: arr.length / k, ...(type === 'SCALAR' ? { min: [arr[0]], max: [arr[arr.length - 1]] } : {}) })
+    return accessors.length - 1
+  }
+  const animations = Object.entries(clips).map(([name, tracks]) => {
+    const samplers = tracks.map(([, p, times, values]) => ({ input: acc(times, 'SCALAR'), output: acc(values, p === 'rotation' ? 'VEC4' : 'VEC3'), interpolation: 'LINEAR' }))
+    return { name, samplers, channels: tracks.map(([node, p], i) => ({ sampler: i, target: { node, path: p } })) }
+  })
+  const n = (name, translation, children) => ({ name: `mixamorig:${name}`, translation, ...(children ? { children } : {}) })
+  const json = {
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 8] }],
+    nodes: [{ name: 'rig', scale: [0.01, 0.01, 0.01], children: [HIPS] }, n('Hips', [0, 100, 0], [SPINE, LFOOT, RFOOT]), n('Spine', [0, 30, 0], [HEAD, LHAND, RHAND]),
+      n('Head', [0, 35, 0]), n('LeftHand', [25, 10, 0]), n('RightHand', [-25, 10, 0]), n('LeftFoot', [10, -90, 0]), n('RightFoot', [-10, -90, 0]), { name: 'body', skin: 0 }],
+    skins: [{ joints: [HIPS, SPINE, HEAD, LHAND, RHAND, LFOOT, RFOOT] }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
+  }
+  let j = Buffer.from(JSON.stringify(json)); j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)])
+  const bin = Buffer.concat(parts), chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]) }
+  const out = Buffer.concat([Buffer.alloc(12), chunk(0x4e4f534a, j), chunk(0x004e4942, bin)])
+  out.write('glTF', 0, 'latin1'); out.writeUInt32LE(2, 4); out.writeUInt32LE(out.length, 8)
+  return out
+}
+/** Full rig (every clip) and game LOD rig (walk/attack/hit/die, as F4) for one pose case. */
+export function writePose(dir, name, id = 'mummy') {
+  const c = poseClips(name), { idle, rise: r, ...game } = c // eslint-disable-line no-unused-vars
+  fs.mkdirSync(path.join(dir, 'characters/game'), { recursive: true })
+  fs.writeFileSync(path.join(dir, `characters/${id}.glb`), poseGlb(c))
+  fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game))
+}
+
 export function write(dir, name, id = 'beast') {
   const { full, game } = fixture(name)
   fs.mkdirSync(path.join(dir, 'characters/game'), { recursive: true })
@@ -133,4 +209,4 @@ export function write(dir, name, id = 'beast') {
   if (game) fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), glb(game))
 }
 
-if (process.argv[1] && process.argv[1].endsWith('art-fixtures.mjs')) (process.argv[3].startsWith('gun-') ? writeGun : write)(process.argv[2], process.argv[3], process.argv[4])
+if (process.argv[1] && process.argv[1].endsWith('art-fixtures.mjs')) (process.argv[3].startsWith('gun-') ? writeGun : process.argv[3].startsWith('pose-') ? writePose : write)(process.argv[2], process.argv[3], process.argv[4])
