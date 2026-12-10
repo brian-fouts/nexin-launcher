@@ -82,6 +82,25 @@ out=$(node --input-type=module -e "
   const r = checkFolder('$T/fx/vj', { 'characters/vampire-demon.glb': { sha, rules: ['joints'], reason: 'test' } })
   console.log(r.rows[0].fails.map((x) => x.rule).join(','), r.rows[0].allowed.length, r.config.length, report(r).failed)")
 check "never allowed: a vampire-demon ALLOW entry is ignored and is itself an error" "joints 0 1 3" "$out"
+# horror five (plan 2026-12-10 step 2, CTO H1): each id is on NEVER_ALLOW; an ALLOW entry for one (full or game LOD)
+# is a config error and is never applied
+out=$(node --input-type=module -e "
+  import { configErrors, NEVER_ALLOW, ALLOW } from '$CHECK'
+  const ids = ['werewolf', 'mummy', 'flesh-golem', 'scarecrow', 'wraith']
+  const allow = (rel) => ({ [rel]: { sha: 'x', rules: ['tris'], reason: 't' } })
+  console.log(ids.every((id) => NEVER_ALLOW.includes(id)),
+    ids.map((id) => configErrors(allow('characters/' + id + '.glb'), {}).length + configErrors(allow('characters/game/' + id + '.glb'), {}).length).join(','),
+    configErrors(allow('characters/zombie.glb'), {}).length, Object.keys(ALLOW).some((k) => ids.some((id) => k.endsWith('/' + id + '.glb'))))
+  console.log(configErrors(allow('characters/game/wraith.glb'), {})[0])")
+check "horror five: all five ids are never allowed, an ALLOW entry for each is an error, others are not" "true 2,2,2,2,2 0 false" "$(sed -n 1p <<< "$out")"
+check "horror five: the error names the model" "ALLOW characters/game/wraith.glb: wraith must pass, it may never be allowed" "$(sed -n 2p <<< "$out")"
+mkdir -p "$T/fx/wj"; node --input-type=module -e "import { write } from '$FX'; write('$T/fx/wj', 'joints', 'wraith')"
+out=$(node --input-type=module -e "
+  import { checkFolder } from '$CHECK'; import crypto from 'crypto'; import fs from 'fs'
+  const f = '$T/fx/wj/characters/wraith.glb', sha = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 12)
+  const r = checkFolder('$T/fx/wj', { 'characters/wraith.glb': { sha, rules: ['joints'], reason: 'test' } })
+  console.log(r.rows[0].fails.map((x) => x.rule).join(','), r.rows[0].allowed.length, r.config.length)")
+check "horror five: a wraith ALLOW entry is ignored (still fails) and is itself an error" "joints 0 1" "$out"
 
 # ---- the shared animation cut-down, scripts/art-anim.mjs: a fixture clip shrinks
 out=$(node --input-type=module -e "

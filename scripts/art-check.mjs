@@ -94,8 +94,9 @@ export const ALL_CLIPS = {
 }
 /** The only clips ALL_CLIPS may leave out of a game LOD, in the order they may go. */
 export const DROPPABLE = ['takeoff', 'land']
-/** Models that must pass with no allowance (V1-V3): an ALLOW entry for them is an error, never applied. */
-export const NEVER_ALLOW = ['vampire-demon']
+/** Models that must pass with no allowance (V1-V3; horror five, plan 2026-12-10 H1): an ALLOW entry for them is an
+ * error, never applied. */
+export const NEVER_ALLOW = ['vampire-demon', 'werewolf', 'mummy', 'flesh-golem', 'scarecrow', 'wraith']
 const modelId = (rel) => path.basename(rel, '.glb')
 
 /** Config errors: bad ALL_CLIPS drops (only takeoff, then land) and ALLOW entries for NEVER_ALLOW models. */

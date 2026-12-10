@@ -11,6 +11,7 @@ import { BreathRig, type Breath } from './menagerieBreath'
 import { PropRig, type PropKind, type Spells } from './menagerieProps'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
 import { centaurClips, isCentaurRig } from './centaurClips'
+import { floatsUpright, wraithFloat } from './wraithFloat'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
 const SPEED: Record<string, number> = { walk: 1.3, run: 3.6, fly: 7 }
@@ -42,6 +43,8 @@ export type CharacterOptions = {
   breath?: Breath
   /** Always airborne (owner: dragons never land; they hover when still and attack from the air). */
   flies?: boolean
+  /** Floats upright with no legs (wraithFloat.ts); load() sets it from the model id. */
+  floats?: boolean
 }
 
 const ALTITUDE = 3.5 // metres above the ground while flying (scaled with the creature)
@@ -119,6 +122,8 @@ export class CharacterActor {
     const H = opts.height ?? HEIGHT
     body.scale.multiplyScalar(H / h)
     body.position.y = -box.min.y * (H / h)
+    // the wraith hovers upright: its clips are rebuilt once per clip (cached) for the Menagerie and the Crowd alike
+    if (opts.floats) animations = wraithFloat(body, animations)
     this.object.add(body)
     this.size = H
     this.stats = { vertices, bones: bones.size }
@@ -224,7 +229,7 @@ export class CharacterActor {
   static async load(url: string, at: THREE.Vector3, prop?: { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]> },
     moves?: Record<string, Move>, opts?: CharacterOptions): Promise<CharacterActor> {
     const g = await loadGlb(url)
-    return new CharacterActor(g.scene, g.animations, at, prop, moves, opts)
+    return new CharacterActor(g.scene, g.animations, at, prop, moves, { ...opts, floats: opts?.floats ?? floatsUpright(url) })
   }
 
   on(type: string, fn: Listener) {
