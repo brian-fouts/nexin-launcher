@@ -182,7 +182,7 @@ describe('the Skeleton (owner 2026-12-10)', () => {
 describe('the Mummy (horror five, plan 2026-12-10 step 5)', () => {
   it('is flagged for review, 1.85 m, no prop, not flying, with walk, Grasp, hit, die and labelled Idle and Rise buttons', () => {
     const m = CHARACTERS.find((c) => c.id === 'mummy')!
-    expect(m).toMatchObject({ name: 'Mummy', model: 'mummy', height: 1.85, review: 'New: Mummy (walk, grasp, hit, die, idle, rise)' })
+    expect(m).toMatchObject({ name: 'Mummy', model: 'mummy', height: 1.85, review: 'Updated: Mummy Grasp (two-arm reach) and Rise (stiff rise from its back)' })
     expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
     // its GLB's clips: walk, attack, hit, die + extras idle, rise (the game LOD carries walk, attack, hit, die)
     const extra = ['idle', 'rise']

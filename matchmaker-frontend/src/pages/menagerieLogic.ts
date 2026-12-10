@@ -113,7 +113,7 @@ export const CHARACTERS: Creature[] = [
   // the Mummy (horror five, plan 2026-12-10 step 5): Mixamo's Romero wrapped in grey-brown linen bandages (painted atlas
   // over Poly Haven's CC0 rough_linen weave, eye slit and torn mouth, loose alphaTest strips), Mixamo clips: Injured
   // Walk, Superhuman Choke Lift (Grasp), Shove Reaction, Standing Death Backward, Injured Hurting Idle, Stand Up (Rise)
-  { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'New: Mummy (walk, grasp, hit, die, idle, rise)', labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
+  { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'Updated: Mummy Grasp (two-arm reach) and Rise (stiff rise from its back)', labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
   // the Werewolf (horror five, plan 2026-12-10 step 3): "Howling" (danieledefilippis, CC-BY) straightened, decimated, torn
   // denim trousers and linen shirt shreds (Poly Haven CC0) and blood baked into one atlas, Mixamo auto-rig (no fingers:
   // the claws stay curled), Mixamo clips Orc Walk, Quad Punch (Maul), Big Side Hit, Standing React Death Forward,

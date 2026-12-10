@@ -1078,6 +1078,18 @@ R5. Both clips end in the idle stance with no visible pop; Grasp returns to its 
 R6. From the game camera both read at a glance as "mummy grabs" and "mummy rises"; nothing cartoony or comic.
 R7. Walk, hit, die and Idle unchanged; zombie and vampire-demon unchanged; game LOD attack is the new Grasp.
 
+**Build (rework step 2b-2d, artist, 2026-12-11): both clips hand-keyed** (no Mixamo candidate: Grab And Slam lifts,
+floor-to-stand clips push off). Keys computed by forward kinematics on the Romero rig (script
+`~/nexin-art-work/mummy/tools/keymummy.mjs`), rotations on every idle-keyed joint + Hips translation, no scale, linear.
+`attack` "Grasp" 1.85 s, 30 keys/s: starts and ends on `idle` frame 0 (legs and Hips untouched: feet do not move);
+both arms rise slowly straight ahead, palms down, just below shoulder height (0-0.55 s), sudden 15 deg lean with
+hands converging and fingers clamping at chest/throat height (0.55-0.75 s), short squeeze tremor, release to idle.
+`rise` "Rise" 3.75 s, 20 keys/s: lies flat on its back, hands on the thighs (0-0.35 s), board-stiff pivot about the
+planted right ankle with straight legs (0.35-2.75 s; Hips lifted per key so the lowest skinned vertex stays at Y 0),
+arms lift forward to the mummy reach on the way up, then settles into the idle stance (spine half way: ends 8 deg
+from vertical, idle is 16). The rise moves Hips ~0.9 m in Z (lying to standing), the attack none. Pose check
+passes on both files. Full 16,089 tris / 1.19 MB, game LOD 2,998 / 0.43 MB (smaller than before).
+
 ### Flesh golem (`flesh-golem`, "Flesh golem")
 
 **Source (route a, reworked: ready Mixamo character + CC0 textures).**
