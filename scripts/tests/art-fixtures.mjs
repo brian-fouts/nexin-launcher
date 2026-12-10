@@ -3,7 +3,7 @@
 // (except the file-size case, padded on purpose; it is generated in a temp folder, never committed).
 //   node scripts/tests/art-fixtures.mjs <out folder> <case> [model id=beast]
 // Cases: pass, no-move, no-attack, no-hit, no-die, short-clip, triangles, joints, image-size, file-size,
-//        game-lod-missing, extension, game-triangles, game-joints, all-clips, all-clips-missing
+//        game-lod-missing, extension, anim-inputs, game-triangles, game-joints, all-clips, all-clips-missing
 // Gun cases (G5, plan 18; characters/guns/ + characters/guns/game/): gun-pass (a 1 m rod), gun-triangles,
 //        gun-no-muzzle, gun-skinned, gun-game-primitives, gun-long (a 2 m gun)
 import fs from 'fs'
@@ -14,7 +14,7 @@ const jpeg = (w, h) => { const b = Buffer.alloc(2 + 18 + 19); b.writeUInt16BE(0x
 const webp = (w, h) => { const b = Buffer.alloc(30); b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(22, 4); b.write('WEBPVP8X', 8, 'latin1'); b.writeUInt32LE(10, 16); b.writeUIntLE(w - 1, 24, 3); b.writeUIntLE(h - 1, 27, 3); return b }
 
 /** One GLB: `clips` = [[name, seconds]], `images` = header buffers, `pad` = extra bytes in BIN. */
-export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, clips = [], images = [], required = [], pad = 0 }) {
+export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, clips = [], images = [], required = [], pad = 0, flatTimes = false }) {
   const accessors = [], bufferViews = [], parts = []
   let at = 0
   const view = (buf) => { bufferViews.push({ buffer: 0, byteOffset: at, byteLength: buf.length }); parts.push(buf); at += buf.length; const p = (4 - (at % 4)) % 4; if (p) { parts.push(Buffer.alloc(p)); at += p } return bufferViews.length - 1 }
@@ -25,7 +25,8 @@ export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, c
     return { attributes: { POSITION: accessors.length - 2 }, indices: accessors.length - 1, material: Math.min(i, materials - 1) }
   }) }]
   const animations = clips.map(([name, seconds]) => {
-    accessors.push({ componentType: 5126, type: 'SCALAR', count: 2, min: [0], max: [seconds] })
+    const t = Buffer.alloc(8); t.writeFloatLE(flatTimes ? seconds : 0, 0); t.writeFloatLE(seconds, 4) // [0, s]; anim-inputs case: [s, s]
+    accessors.push({ bufferView: view(t), componentType: 5126, type: 'SCALAR', count: 2, min: [flatTimes ? seconds : 0], max: [seconds] })
     accessors.push({ componentType: 5126, type: 'VEC4', count: 2 })
     return { name, channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }], samplers: [{ input: accessors.length - 2, output: accessors.length - 1 }] }
   })
@@ -116,6 +117,7 @@ export function fixture(name) {
     case 'file-size': return { full: { ...full, pad: 3 * 1024 * 1024 }, game }
     case 'game-lod-missing': return { full, game: null }
     case 'extension': return { full: { ...full, required: ['KHR_draco_mesh_compression'] }, game }
+    case 'anim-inputs': return { full: { ...full, flatTimes: true }, game }
     case 'game-triangles': return { full, game: { ...game, tris: 3501 } }
     case 'game-joints': return { full, game: { ...game, joints: 40 } }
     case 'all-clips': return both({ clips: EXTRAS })

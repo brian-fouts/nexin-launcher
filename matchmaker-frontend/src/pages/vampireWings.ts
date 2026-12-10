@@ -9,7 +9,7 @@
 // relative to the spine (they bend with it); `crumple` is given in the model frame (the wings lie on the floor).
 import * as THREE from 'three'
 
-export const WINGS = { fps: 15, blend: 0.25, floor: 0.02, unbend: 0.6 }
+export const WINGS = { fps: 15, blend: 0.25, floor: 0.02, unbend: 0.85 }
 export const PARTS = ['root', 'upper', 'forearm', 'digit1', 'digit2', 'digit3'] as const
 export type Part = (typeof PARTS)[number]
 type Side = 'L' | 'R'
@@ -26,9 +26,11 @@ export type Pose = { frame: 'body' | 'model'; dirs?: Partial<Record<Part, V>>; f
 export const POSES: Record<string, Pose> = {
   // folded flat on the back: upper arm back and down, forearm up to the wrist peak, digits closed back down along it
   // (nearly antiparallel to the forearm, so the membrane between them closes to a strip)
-  fold: { frame: 'body', dirs: { upper: [0.35, -0.5, -0.8], forearm: [0.05, 0.85, 0.45] }, fan: { toward: [0.04, -0.86, -0.4], deg: [170, 173, 176] } },
+  fold: { frame: 'body', dirs: { upper: [-0.15, -0.55, -0.82], forearm: [-0.3, 0.94, -0.12] }, fan: { toward: [0.3, -0.94, -0.05], deg: [170, 172.5, 175] } },
   // wrapped forward round the body like a cloak, tips in front of the shins
   wrap: { frame: 'body', dirs: { upper: [0.55, 0.45, 0.45], forearm: [0.02, -0.35, 0.95] }, fan: { toward: [-0.1, -1, 0.36], deg: [42, 56, 72] } },
+  // flared in the leap: the bind wing swept back and lowered (stays in the Menagerie view), world-aligned
+  leap: { frame: 'model', rigid: [-8, -45, -40] },
   // flared: the bind wing (struts spread, membrane taut) turned out and a little back
   flare: { frame: 'body', rigid: [-8, 0, 0] },
   // the attack's strike: the flare swept forward
@@ -36,7 +38,7 @@ export const POSES: Record<string, Pose> = {
   // half-open, curling forward round the prey
   bite: { frame: 'body', dirs: { upper: [0.6, 0.35, 0.35], forearm: [0.25, -0.1, 0.95] }, fan: { toward: [-0.2, -0.6, 0.75], deg: [30, 45, 62] } },
   // limp on the floor beside the body, struts bent in a loose fan (not a flat rug)
-  crumple: { frame: 'model', dirs: { upper: [0.75, -0.65, -0.1], forearm: [0.85, 0.3, 0.15] }, fan: { toward: [0.3, -0.15, -0.95], deg: [30, 60, 95] } },
+  crumple: { frame: 'model', dirs: { upper: [0.75, -0.65, -0.1], forearm: [0.85, 0.2, 0.15] }, fan: { toward: [0.3, -0.35, -0.9], deg: [30, 60, 95] } },
 }
 /** Blends of two poses (slerp of the bones' local rotations). */
 const MIX: Record<string, [string, string, number]> = { flinch: ['fold', 'flare', 0.3], half: ['fold', 'flare', 0.45] }
@@ -51,7 +53,7 @@ export function timeline(name: string, d: number, landing?: number): { keys: [nu
     case 'attack': return { keys: [[0, 'fold'], [0.2 * d, 'flare'], [0.34 * d, 'flare'], [0.45 * d, 'strike'], [0.6 * d, 'flare'], [0.85 * d, 'fold']] }
     case 'pounce': {
       const land = landing ?? 0.7 * d
-      return { keys: [[0, 'fold'], [Math.min(0.5 * land, land - 0.3), 'flare'], [land - 0.05, 'flare'], [land + b, 'fold']] }
+      return { keys: [[0, 'fold'], [Math.min(0.5 * land, land - 0.3), 'leap'], [land - 0.05, 'leap'], [land + b, 'fold']] }
     }
     case 'hit': return { keys: [[0, 'fold'], [0.2, 'flinch'], [Math.max(0.5, 0.8 * d), 'fold']] }
     // a short spasm, then limp (crumple hangs from the shoulders while the body falls, and lies on the floor after)
@@ -175,7 +177,7 @@ function wingClip(clip: THREE.AnimationClip, r: Rig): THREE.AnimationClip {
   const vals = r.wings.map(() => PARTS.map(() => new Float32Array(n * 4)))
   const M = new THREE.Matrix4(), T = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3()
   const spineQ = new THREE.Quaternion(), spineM = new THREE.Matrix4()
-  const up = new THREE.Vector3(), rel = new THREE.Quaternion(), fix = new THREE.Quaternion(), bindInv = r.bindParent.clone().invert()
+  const up = new THREE.Vector3(), rel = new THREE.Quaternion(), fix = new THREE.Quaternion(), ident = new THREE.Quaternion(), bindInv = r.bindParent.clone().invert()
   const poseCache = new Map<string, Record<Part, THREE.Quaternion>[]>()
   const posed = (name: string) => {
     let v = poseCache.get(name)
@@ -214,13 +216,13 @@ function wingClip(clip: THREE.AnimationClip, r: Rig): THREE.AnimationClip {
     const u = next ? ease((t - (next[0] - span)) / span) : 0
     r.wings.forEach((w, wi) => {
       const A = localsAt(a, wi), L = next && u > 0 ? A.map((x, k) => x.clone().slerp(localsAt(next[1], wi)[k], u)) : A
-      // the wings take only part of the spine's forward bend, so a crouch folds them over the back, not up in the air
-      const crumpled = (name: string) => name === 'crumple'
+      // the wings take only part of the spine's lean, so a crouch folds them over the back, not out like sails
+      const crumpled = (name: string) => POSES[name]?.frame === 'model' // world-frame poses take no spine compensation
       const k = WINGS.unbend * (crumpled(a) ? (next ? u : 0) : 1) * (next && crumpled(next[1]) ? 1 - u : 1)
       if (k > 0) {
+        // the spine's lean (pitch and roll, not its heading) away from its bind pose, taken back by k
         up.set(0, 1, 0).applyQuaternion(rel.copy(spineQ).multiply(bindInv))
-        const pitch = Math.atan2(up.z, up.y)
-        fix.setFromAxisAngle(X, -k * pitch)
+        fix.setFromUnitVectors(up, Y).slerp(ident, 1 - k)
         L[0] = spineQ.clone().invert().multiply(fix).multiply(spineQ).multiply(L[0])
       }
       if (plan.sway) {

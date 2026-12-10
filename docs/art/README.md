@@ -162,6 +162,12 @@ in order to attack. the only time it should try to touch the ground is when it d
   once per clip at load: wrap in idle, fold in walk/run/dash, flare in hiss/attack/pounce, flinch, crumple in die/rise).
   Torn cloth with frayed edges and shadowed skin under it; dark horn claws with pale points. die/pounce/rise/hiss
   resampled at 1e-3 (fingers 1.5e-2) with int16 rotations: 35/29/29/26 KB. Full 1.71 MB; game LOD 0.59 MB.
+- **Built (17d round 2, 2026-12-10, AD review 17d):** walk/run fold closed along the forearm (peaks 0.25-0.4 m over
+  the shoulders, legs visible); pounce leap height cut to 0.2x (Hips rise 0.41) and the wings flare world-aligned in the
+  leap, swept forward and lowered (span 3.2-4.0 m) so the body stays in the Menagerie view; die wings lie on the floor.
+  Constant tracks with no time span now keep 1 key (art-anim), new gate rule anim-inputs (strictly increasing times).
+  All clips int16 rotations: idle/attack/bite 37/40/33 KB. Full 1.61 MB; game LOD 0.59 MB. Open: the source pounce
+  slides the left foot ~7-12 cm at touchdown (2.85-3.0 s); pinning it needs an IK bake (17h).
 - **Inspiration rule (new, general):** when the owner names a game character as inspiration (2026-12-10: Dota's Night
   Stalker for the vampire), we take mood and genre only. Our creature is an original design (not its name, silhouette
   details, colour scheme or armour/clothing) and nothing from that game, its rips or fan-ports is used as a source.

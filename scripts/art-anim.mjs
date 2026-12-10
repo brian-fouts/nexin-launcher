@@ -1,6 +1,6 @@
 // Animation cut-down shared by the full model and its game LOD (plan 2026-12-08 step 17b, CTO V2).
 // Per channel: translation only on the Hips, no scale tracks, constant tracks at the rest pose dropped (other
-// constant tracks keep 2 keys), at most MAX_FPS keys per second, then resample at TOLERANCE (a key goes when
+// constant tracks keep 2 keys, or 1 when the source spans no time), at most MAX_FPS keys per second, then resample at TOLERANCE (a key goes when
 // interpolating its kept neighbours lands within TOLERANCE on every component, as gltf-transform's resample()).
 //
 // The core (cutTrack, resample, cap) is plain JS on arrays, so scripts/tests/test_art_image.sh runs it on Node 16 with
@@ -97,6 +97,8 @@ export function cutTrack({ node, path, times, values, rest, interpolation = 'LIN
   if (c?.atRest) return null
   if (c) {
     const n = times.length
+    // one key when the source has no time span (a single key, or all at one time): glTF wants strictly increasing times
+    if (!(times[n - 1] > times[0])) return { times: Float32Array.of(times[0]), values: Float32Array.from(v.subarray(0, k)) }
     return { times: Float32Array.of(times[0], times[n - 1]), values: Float32Array.from([...v.subarray(0, k), ...v.subarray(0, k)]) }
   }
   const capped = cap(times, v, k, quat, fps)

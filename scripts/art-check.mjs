@@ -177,6 +177,22 @@ function accessorMax(json, bin, i) {
   return max
 }
 
+/** Animation channels whose input times are not strictly increasing (glTF requires it): "clip/node.path" each. */
+function badInputs(json, bin) {
+  const out = []
+  for (const [ai, a] of (json.animations ?? []).entries()) for (const c of a.channels) {
+    const acc = json.accessors[a.samplers[c.sampler].input], v = json.bufferViews[acc.bufferView]
+    const stride = v?.byteStride || 4, base = (v?.byteOffset ?? 0) + (acc.byteOffset ?? 0)
+    const at = (k) => (v ? bin.readFloatLE(base + k * stride) : 0) // no bufferView: all zeros (glTF)
+    for (let k = 1; k < acc.count; k++) {
+      if (!(at(k) > at(k - 1))) {
+        out.push(`${a.name ?? `animation ${ai}`}/${json.nodes[c.target.node]?.name ?? c.target.node}.${c.target.path}`); break
+      }
+    }
+  }
+  return out
+}
+
 /** The numbers the rules look at, for one GLB file. */
 export function measure(file) {
   const buf = fs.readFileSync(file)
@@ -198,6 +214,7 @@ export function measure(file) {
     bytes: buf.length, tris, primitives, materials: (json.materials ?? []).length,
     joints: Math.max(0, ...(json.skins ?? []).map((s) => s.joints.length)),
     images, clips, required: json.extensionsRequired ?? [], used: json.extensionsUsed ?? [],
+    badInputs: badInputs(json, bin),
   }
 }
 
@@ -307,6 +324,7 @@ export function check(m, kind, full, id = null, allClips = ALL_CLIPS) {
   if (L.textureBytes && texture > L.textureBytes) fail('texture-memory', `decoded textures ${fmtMB(texture)} > ${fmtMB(L.textureBytes)}`)
   const bad = [...new Set([...m.required.filter((e) => !DECODED(e)), ...m.used.filter((e) => NO_DECODER.includes(e))])]
   if (bad.length) fail('extensions', `no decoder for ${bad.join(', ')}`)
+  if (m.badInputs?.length) fail('anim-inputs', `${m.badInputs.length} animation channel(s) with input times not strictly increasing (glTF requires it), e.g. ${m.badInputs[0]}`)
   if (kind === 'game' && full) {
     if (m.joints !== full.joints) fail('game-joints', `${m.joints} joints, its full model has ${full.joints}`)
     const fullKinds = clipKinds(full.clips), names = new Set(m.clips.map((c) => c.name))

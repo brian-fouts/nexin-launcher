@@ -36,7 +36,7 @@ FX="$DIR/tests/art-fixtures.mjs"; CHECK="$DIR/art-check.mjs"
 node "$FX" "$T/fx/pass" pass; out=$(node "$CHECK" "$T/fx/pass"); check "gate: a model within every limit passes" "0" "$?"
 has "gate: the pass fixture reads PNG, JPEG and WebP sizes" "1024,512" "$out"
 for c in no-move:move no-attack:attack no-hit:hit no-die:die short-clip:hit triangles:triangles joints:joints \
-         image-size:image-size file-size:file-size game-lod-missing:game-lod-missing extension:extensions \
+         image-size:image-size file-size:file-size game-lod-missing:game-lod-missing extension:extensions anim-inputs:anim-inputs \
          game-triangles:triangles game-joints:game-joints; do
   name=${c%%:*} rule=${c#*:}
   node "$FX" "$T/fx/$name" "$name"
@@ -131,6 +131,12 @@ check "cut-down: non-Hips translation, scale and rest-pose constant tracks dropp
 has "cut-down: Spine translation, Spine scale, LeftArm (at rest) gone; Head (constant, not rest) keeps 2 keys" "Spine.t=x Spine.s=x LeftArm.r=x Head.r=2" "$(sed -n 1p <<< "$out")"
 check "cut-down: <= 30 keys/s, fixture clip less than half, a steady turn under 10 keys, a swing under 61" "true true true true" "$(sed -n 2p <<< "$out")"
 check "cut-down: kept keys follow the curve, tolerance 1e-4" "true 0.0001" "$(sed -n 3p <<< "$out")"
+out=$(node --input-type=module -e "
+  import { cutTrack } from '$DIR/art-anim.mjs'
+  const q = [0, 0.3, 0, Math.sqrt(1 - 0.09)], one = cutTrack({ node: 'mixamorig:Head', path: 'rotation', times: [0], values: q, rest: [0, 0, 0, 1] })
+  const flat = cutTrack({ node: 'mixamorig:Head', path: 'rotation', times: [0.5, 0.5], values: [...q, ...q], rest: [0, 0, 0, 1] })
+  console.log(Array.from(one.times).join(','), Array.from(flat.times).join(','), one.values.length)")
+check "cut-down: a constant track with no time span keeps 1 key (times strictly increasing)" "0 0.5 4" "$out"
 out=$(node --input-type=module -e "
   import { isHips } from '$DIR/art-anim.mjs'
   console.log(['mixamorig:Hips', 'mixamorig_Hips', 'mixamorigHips', 'mixamorig1Hips', 'Hips', 'Armature|Hips', 'mixamorigLeftHips', 'NotHips'].map(isHips).join(' '))")
