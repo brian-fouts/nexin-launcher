@@ -724,3 +724,109 @@ Tests (`test_castle_end.py`): rolls stay in range and average to the base; unit/
 the schema and reaches `time_limit`/`view.tl`; a draw at exactly the configured limit (summary, MATCHLOG); bots act in
 seat order; 4 seeded 4-player games each end with a result (5-min limit) and a seed replays identically; a lone
 Goblin at home doesn't pull an archer back. Exact-hit tests in `test_castle_roster.py` pin `DMG_SPREAD = 0`.
+
+## The Troll returns: ground melee area (owner, 2026-12-10)
+
+Owner, verbatim: "ill leave your judgement. the troll seems like it would be melee aoe and the catapult would be ranged
+aoe". The Troll comes back as the **crowd smasher**: a ground melee unit whose club sweep hits every enemy ground unit
+within `splash` of its target. Distinct from the Catapult Wagon (ranged siege area, buildings) and from the Grunt
+(cheap single-target tank). All other stats, MATRIX and counters above are unchanged.
+
+### Stats (castle.py)
+
+| Unit (key) | hp | dmg | cd | range | speed | atk / weapon | armor | splash | hits | vs_fort | bounty |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Troll (`troll`) | 650 | 28 | 1.6 | 32 | 62 | normal / **"club"** | heavy | 40 | ground | 2.0 | 10 |
+
+| Building (key) | cost | every | hp | income | unit price p = cost x every / 14 |
+|---|---|---|---|---|---|
+| Troll Quarry (`quarry`) | 160 | 18 | 600 | 3 | 206 |
+
+- Speed 62 = the slowest melee (still > Archer 60: front-line rule 1 holds). Splash uses the existing code path
+  (`spec["splash"] and kind == "u"`: one roll, every ground enemy within 40 of the target; never buildings). Land only.
+- `vs_fort 2.0` (a club smashes walls, like the dragon's fire): 28 x 0.6 x 2 / 1.6 = 21 dps vs structures, so two trolls
+  overpower an Arrow Tower (owner's tower rule: expensive units beat towers) without making it a siege unit (Wagon 45.7).
+- **Building**: no troll building exists in BUILDINGS today. The rock-heap recipe that the Siege Workshop borrowed
+  (castleBuildingsLogic `workshop`, "Troll Quarry" comment) goes back to `quarry`; the Siege Workshop gets its own
+  recipe from the art-director (it was already "pending"). Troll model: the Menagerie `troll` (attack "Smash"); artist
+  confirms walk, smash, hit, die clips and a game LOD; player colour per the art brief.
+- **Command bar: a 13th building tile** (14 with the Rescue Strike), not a replacement: no slot is weak enough to cut
+  (every spawner has a job in the counter table; Shrine and Bank are the only non-army choices). `barLayout` already
+  wraps: it only adds a row at window widths 1530-1619 px (13 columns). ORDER inserts `quarry` after `stable` (melee
+  group); existing hotkeys keep their keys, the Troll Quarry is **T** (unused: arrows, R, C, Esc are taken); the
+  "Pick a building (1-9, 0, -)" hint adds T.
+
+### Counter math (same formula as "Counter math"; melee splash factor)
+
+A melee splash lands on the enemy's front edge: half its circle is our own side. So the troll counts **x1.5** vs ground
+(the ranged splash units count x2), except **x2 vs Goblins**: the fastest, most numerous unit per gold surrounds it.
+
+| Edge | Grunt | Goblin | Mino | Centaur | Archer | Shaman | Wagon | Dragon | Harpy |
+|---|---|---|---|---|---|---|---|---|---|
+| Troll vs | 0.84 | **1.33** | **1.42** | 1.02 | 1.49 | 0.63 | 4.9 | 0 | - |
+| vs Troll | 1.19 | 0.75 | 0.70 | 0.98 | 0.67 | **1.60** | 0.21 | **inf** | - |
+
+Equal-gold fights (1000 g each, Lanchester ODE on the table dps, ranged fire 2.2 s before contact = (170 - 32) / 62):
+trolls vs Goblins: trolls win, **50% left**; vs Grunts: lose (Grunts 40% left); vs Shamans: lose in 5 s (89% left);
+vs Archers alone: trolls win (31% left), like Grunts beat lone Archers (1.78, accepted above); **vs Grunts + Archers
+(500 + 500): trolls lose, enemy 15% left**: Archers beat trolls behind a front, which is how they are meant to play.
+
+- **Counters swarms**: best edge of any ground unit vs Goblins after the Centaur (1.48); 1000 g of trolls keep half.
+- **Loses to** Shaman (magic x2.0 vs heavy: 1.60), Dragon (can't hit it), Grunt (1.19, the cheap tank soaks the club),
+  Archers behind a front line. Harpy: neither can hit the other.
+- **Doesn't dominate**: wins 5 of 9 (Goblin, Mino, Centaur ~even, lone Archer, Wagon), same as Grunt/Archer; two hard
+  counters. **Counters intact**: no existing number changes, so every unit keeps its counters (Goblin, Mino and Archer
+  gain one); the invariants still hold: every unit has a counter >= 1.25, none has edge >= 1 vs all 9 others.
+- **Towers**: tower kills a troll in 650 / 24 = 27 s; one troll kills a tower in 38 s (tower wins vs one); two trolls
+  42 dps: 3.2 s walk-in + 19 s = **22 s, lose 0** (overpowers, like 2 Minotaurs). Castle gun: 25 dps, 26 s per troll.
+
+### HUD text (castleInfo.ts, generated)
+
+New `strongVs` rule, before the MATRIX clause: ground melee with splash -> "Smashes crowds; weak to magic." (weakness
+= the attack type dealing >= 2.0 to its armor). Weapon word "club" (`weapon` field, atk normal). Result, <= 3 lines:
+"Trolls: ground melee, club, area. Hits land only. Heavy armor. Smashes crowds; weak to magic."
+
+### Bots: placement and spending (fixes "bots stop at ~36 buildings, bank 10k+")
+
+Cause: `_bot` samples 60 random points; random packing of 75-wide squares jams at ~55% of the 60 slots, then almost no
+sample is free and the bot returns without spending, every decision, forever.
+
+1. **Placement: any free spot, packed.** Candidates are the build area on a 15-unit lattice (x0 + FOOT + 15i,
+   ZONE_Y + FOOT + 15j: 26 x 46 points; 15 divides 75, so lattice spots line up with the 6 x 10 slots). Spawners and
+   the Bank take the **first free point scanning from the back edge** (far from the enemy), row by row; towers and
+   shrines the first free point **from the front edge**. First-fit from both ends packs all 60 slots when only bots
+   build, and still finds any lattice gap a human leaves. Cost: <= 1196 x 60 overlap checks per bot decision (2-4 s).
+2. **Keep spending when full.** No free point and gold >= price(choice) + 100: sell the bot's own cheapest spawner of a
+   kind it owns >= 2 of (never a Bank, a tower, or the choice's kind; ties: oldest) and build the choice in its place.
+   One swap per decision. Refund is half, so each swap nets >= 95 g spent.
+3. **Spend cap sanity**: a bot's max income is 20 + 30 buildings x ~2.5 = 95 g / 10 s (2 bots share 60 slots); one
+   swap per 3 s spends >= 95 g, ~3x income: banked gold stays bounded. Rule to test: after minute 2, a bot's gold is
+   <= 1000 at >= 90% of its decisions and never > 2000 (the price of the dearest building x 8).
+4. **Choice**: `quarry` joins MELEE_SPAWNERS and ANY; enemy Goblins >= 4 -> Troll Quarry (r < 0.6), checked before
+   the armor counter. Enemy trolls count as heavy (-> Shaman Hut, existing rule).
+
+### Tests (game-dev)
+
+pytest (single interactions, < 10 matches, each < 1 s; DMG_SPREAD = 0 where exact):
+1. UNITS["troll"] / BUILDINGS["quarry"] equal the tables; 13 buildings; troll is melee (range <= MELEE), hits ("ground",),
+   weapon "club"; can't target a dragon or harpy.
+2. Splash: a troll hitting a Goblin with 2 more Goblins within 40 and one at 60 damages exactly 3; a nearby enemy
+   dragon and enemy buildings take 0.
+3. The roster test's counter-table check (recomputed in the test, troll factor x1.5 / x2 vs Goblin) passes with 10 units.
+4. Tower: one troll vs a tower: troll dies, tower lives; two trolls kill it losing 0 in 22 +- 3 s.
+5. Front line: `min(speed of melee ground) = 62 > max(speed of ranged ground) = 60`.
+6. Bot placement: one bot, 100 000 gold, no enemy, 300 decisions: it owns 60 buildings (all slots), none overlapping.
+   With 5 human buildings at off-lattice points: the bot still fills every remaining lattice gap (no free 15-lattice
+   point left).
+7. Bot spending: a full area and 5000 gold: within 10 decisions the bot swaps (sells one cheapest duplicate, builds the
+   choice); never sells a Bank or tower. Seeded bot-only 2v2 (600 gold, 15 min): every bot's gold obeys rule 3.
+8. Bot choice: vs 5 enemy Goblins, `quarry` >= 40% of 100 decisions; vs no Goblins and no heavy, `quarry` <= 15%.
+vitest: castleInfo troll text equals the line above and is <= 3 lines; castle.ts ORDER has 13 buildings with `quarry`
+after `stable`, hotkey T selects it, existing hotkeys unchanged; `barLayout(14, 1920).rows === 1`.
+
+### Done means
+
+1. Tests 1-8 and the vitest pass; the Troll renders with walk/smash/hit/die and the Troll Quarry has the rock heap.
+2. Live (10+ MATCHLOG matches): bots reach >= 55 team buildings in matches longer than 15 min and no bot banks > 2000;
+   the Troll Quarry is built in >= 30% of matches and holds <= 35% of spawner gold; sides with >= 3 Goblin Dens facing
+   >= 1 Troll Quarry lose the field (bounty ratio) >= 60%. Failures here are a fix=game-dev retune of the numbers above.
