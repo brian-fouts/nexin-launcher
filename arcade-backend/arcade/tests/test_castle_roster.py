@@ -60,13 +60,16 @@ UNIT_TABLE = {  # hp, dmg, cd, range, speed, atk, armor, splash, hits, vs_air, b
     "catapult": (320, 80, 3.5, 220, 45, "siege", "medium", 60, ("ground",), None, 12),
     "drake": (560, 28, 2.0, 120, 70, "magic", "medium", 70, ("ground",), None, 14),
     "wyrm": (420, 20, 1.2, 30, 95, "normal", "medium", 0, ("air",), 1.3, 10),
+    "troll": (650, 28, 1.6, 32, 62, "normal", "heavy", 40, ("ground",), None, 10),
 }
 NAMES = {"footman": "Orc Grunt", "raider": "Goblin Raider", "knight": "Minotaur", "archer": "Centaur", "bowman": "Archer",
-         "wizard": "Dark Shaman", "catapult": "Catapult Wagon", "drake": "Fire Dragon", "wyrm": "Harpy"}
+         "wizard": "Dark Shaman", "catapult": "Catapult Wagon", "drake": "Fire Dragon", "wyrm": "Harpy",
+         "troll": "Troll"}
 BUILDING_TABLE = {  # cost, unit, every, hp, income, label
     "barracks": (100, "footman", 14, 500, 2, "Orc War Camp"),
     "kennel": (90, "raider", 12, 400, 2, "Goblin Den"),
     "stable": (160, "knight", 16, 600, 3, "Minotaur Pen"),
+    "quarry": (160, "troll", 18, 600, 3, "Troll Quarry"),
     "range": (110, "archer", 14, 450, 2, "Centaur Grove"),
     "archery": (100, "bowman", 14, 450, 2, "Archery Range"),
     "mage": (140, "wizard", 15, 450, 3, "Shaman Hut"),
@@ -88,14 +91,15 @@ def test_units_and_buildings_equal_the_brief_tables():
                                                              vs_air, bounty), k
     assert C.UNITS["catapult"]["name"] == "Catapult Wagon" and C.BUILDINGS["workshop"]["label"] == "Siege Workshop"
     assert C.UNITS["drake"]["vs_fort"] == 2.0
-    assert len(C.BUILDINGS) == 12  # the 12-tile command bar
+    assert len(C.BUILDINGS) == 13  # the 13-tile command bar (brief "The Troll returns")
     for k, (cost, u, every, hp, income, label) in BUILDING_TABLE.items():
         b = C.BUILDINGS[k]
         assert (b["cost"], b["unit"], b["every"], b["hp"], b["income"], b["label"]) == (cost, u, every, hp, income, label), k
     assert C.CASTLE_GUN["range"] == 300 and C.HOLD_BACK == 80
     assert C.TOWER == dict(dmg=24, range=230, cd=1.0, atk="pierce", vs_air=0.5, step=50)
-    assert not any("Troll" in s["name"] for s in C.UNITS.values())
-    assert not any("Troll" in b["label"] for b in C.BUILDINGS.values())
+    # the Troll returns as the ground melee area unit, not the old Boulder-Hurler (brief "The Troll returns")
+    assert [s["name"] for s in C.UNITS.values() if "Troll" in s["name"]] == ["Troll"]
+    assert C.UNITS["troll"]["vs_fort"] == 2.0 and C.UNITS["troll"]["weapon"] == "club"
 
 
 # ---------------------------------------------------------------- test 2: taxonomy
@@ -140,12 +144,15 @@ def per_unit_price(kind):
 
 
 def dps(a, b):
-    """A's damage per second against B (MATRIX, vs_air, splash x2 vs a ground blob / x1.5 vs fliers); 0 = can't hit."""
+    """A's damage per second against B (MATRIX, vs_air, splash x2 vs a ground blob / x1.5 vs fliers; a melee splash
+    lands on the enemy's front edge: x1.5, x2 vs the Goblin swarm); 0 = can't hit."""
     sa, sb = C.UNITS[a], C.UNITS[b]
     if not C.can_hit(sa, b):
         return 0.0
     d = sa["dmg"] * C.MATRIX[sa["atk"]][sb["armor"]] * C.air_mult(sa, b) / sa["cd"]
-    if sa["splash"]:
+    if sa["splash"] and C.is_melee(sa):
+        d *= 2.0 if b == "raider" else 1.5
+    elif sa["splash"]:
         d *= 1.5 if sb.get("fly") else 2.0
     return d
 
