@@ -13,6 +13,7 @@ import { LongGun, loadGun, type GunTemplate } from './longGuns'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
 import { centaurClips, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
+import { hasWings, vampireWings } from './vampireWings'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
 const SPEED: Record<string, number> = { walk: 1.3, run: 3.6, fly: 7 }
@@ -130,6 +131,8 @@ export class CharacterActor {
     body.position.y = -box.min.y * (H / h)
     // the wraith hovers upright: its clips are rebuilt once per clip (cached) for the Menagerie and the Crowd alike
     if (opts.floats) animations = wraithFloat(body, animations)
+    // the vampire's wings: rotation tracks per clip, built once at load (cached) and shared by every clone
+    if (hasWings(body)) animations = vampireWings(body, animations)
     this.object.add(body)
     this.size = H
     this.stats = { vertices, bones: bones.size }

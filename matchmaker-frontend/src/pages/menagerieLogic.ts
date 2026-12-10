@@ -92,7 +92,7 @@ export const CHARACTERS: Creature[] = [
   // the Vampire (demonic, part bat; plan 2026-12-08 step 17c): Albine Vampire (CC-BY) in ragged clothes, rigged on
   // Mixamo with the wings split off and reattached on 12 wing joints; wings ride folded until 17d. Bloodreaver stays.
   // height 2.05 = the folded wing peaks; the head top stands at ~2.0 m (17c2)
-  { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 2.05, review: 'New: the Vampire, demonic and part bat (wings folded for now)', labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
+  { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 2.05, review: 'New: the Vampire, demonic and part bat; wings now move in every clip', labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right-hand claw), hit, die (falls onto its back). Skeleton zombie stays.

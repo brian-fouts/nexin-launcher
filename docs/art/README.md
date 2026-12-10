@@ -154,6 +154,10 @@ in order to attack. the only time it should try to touch the ground is when it d
   Dying), bite (Zombie Biting), hiss (Zombie Scream), pounce (Mutant Jump Attack), rise (Zombie Stand Up), dash (Standing
   Dodge Left), game LOD). Gate: full 17,749 tris, 64 joints, 4 prims, 3 materials, 1.92 MB; game 3,399 tris, 64 joints,
   0.57 MB with all 11 clips (finger channels baked to a curled rest pose and a 2e-3 resample on the LOD only).
+- **Built (17d, 2026-12-10):** wing motion from src/pages/vampireWings.ts (rotation tracks on the 12 wing bones, built
+  once per clip at load: wrap in idle, fold in walk/run/dash, flare in hiss/attack/pounce, flinch, crumple in die/rise).
+  Torn cloth with frayed edges and shadowed skin under it; dark horn claws with pale points. die/pounce/rise/hiss
+  resampled at 1e-3 (fingers 1.5e-2) with int16 rotations: 35/29/29/26 KB. Full 1.71 MB; game LOD 0.59 MB.
 - **Inspiration rule (new, general):** when the owner names a game character as inspiration (2026-12-10: Dota's Night
   Stalker for the vampire), we take mood and genre only. Our creature is an original design (not its name, silhouette
   details, colour scheme or armour/clothing) and nothing from that game, its rips or fan-ports is used as a source.
