@@ -2,6 +2,7 @@
 // clips (idle, walk, run, hit, die and its signature moves). Walk/run loop in place while the scene moves the
 // character around its circle; every other clip plays once, then the character goes back to what it was doing
 // (die holds its last frame until the character is told to move again).
+import { airborneClips } from './airborne'
 import * as THREE from 'three'
 import { NECK_BONE, LUNGE, dragonPose, fallStep, lungeStep, neckOrder, type Pose } from './dragonPose'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -122,6 +123,8 @@ export class CharacterActor {
     this.size = H
     this.stats = { vertices, bones: bones.size }
     this.mixer = new THREE.AnimationMixer(body)
+    // fliers never land except to die (owner 2026-12-10, the Harpy): ground clips take the hover's hips and legs
+    if (opts.flies) animations = airborneClips(animations)
     for (const clip of animations) this.clips.set(clip.name, this.mixer.clipAction(clip))
     const names = [...this.clips.keys()]
     this.flies = !!opts.flies && names.includes('fly')
@@ -274,7 +277,7 @@ export class CharacterActor {
       action = this.clips.get(key)!
     }
     if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted') }
-    if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death') }
+    if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death'); if (this.flies) { this.dying = 0; this.fallSpeed = 0 } } // falls to the ground
     action.reset().setLoop(sameAsLoop ? THREE.LoopRepeat : THREE.LoopOnce, sameAsLoop ? Infinity : 1).fadeIn(0.15).play()
     action.time = sameAsLoop ? loopTime : move.start ?? 0
     action.timeScale = warpRate(move.warp, action.time)

@@ -2,6 +2,7 @@
 // so many to choose from now"). One skinned, animated character per monster, from the game versions of the
 // Menagerie's models (private art: /art/characters/game/<model>.glb). Each walks (or gallops) at the speed it moves,
 // so its feet don't slide; it freezes when frozen, glows in its status colour and plays its death where it fell.
+import { airborneClips, fallHeight } from "./airborne";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -56,7 +57,9 @@ export type HordeDraw = { id: number; x: number; y: number; z: number; heading: 
 
 type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.AnimationAction; die?: THREE.AnimationAction;
   atk?: THREE.AnimationAction; fighting: boolean; mats: THREE.MeshStandardMaterial[]; paints: THREE.MeshStandardMaterial[];
-  dying: number | null };
+  dying: number | null;
+  /** where a flier falls dead to: the ground under it and its height above it */
+  ground: number; alt: number };
 
 /** All monsters of one kind as characters. `ready` once the model has loaded (until then the old renderer draws). */
 export class Horde {
@@ -86,6 +89,7 @@ export class Horde {
       const idle = anims.find((c) => c.name.toLowerCase() === "idle");
       anims = [...(idle ? [Object.assign(idle.clone(), { name: "idle" })] : []), ...centaurClips(model, idle)];
     }
+    if (this.spec?.gait === "fly") anims = airborneClips(anims); // fliers never land except to die
     for (const c of anims) this.clips.set(c.name, c);
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model, true);
@@ -130,7 +134,7 @@ export class Horde {
     if (die) { die.setLoop(THREE.LoopOnce, 1); die.clampWhenFinished = true; }
     const atkClip = this.clips.get(this.spec?.attack ?? "attack");
     const atk = atkClip ? mixer.clipAction(atkClip) : undefined;
-    return { root, mixer, move, die, atk, fighting: false, mats, paints, dying: null };
+    return { root, mixer, move, die, atk, fighting: false, mats, paints, dying: null, ground: 0, alt: 0 };
   }
 
   private take(): Inst | null {
@@ -183,7 +187,9 @@ export class Horde {
         this.live.set(d.id, inst);
       }
       const height = (this.spec?.height ?? 4) * d.scale;
-      inst.root.position.set(d.x, d.y + (this.spec?.altitude ?? 0) * d.scale, d.z);
+      inst.alt = (this.spec?.altitude ?? 0) * d.scale;
+      inst.ground = d.y;
+      inst.root.position.set(d.x, d.y + inst.alt, d.z);
       inst.root.rotation.y = yawFor(d.heading);
       inst.root.scale.setScalar(height / this.unit);
       const fight = !!d.attacking && !!inst.atk && !d.frozen; // standing and fighting: the attack clip, looped
@@ -209,6 +215,8 @@ export class Horde {
     this.dead = this.dead.filter((inst) => {
       inst.dying! += dt;
       inst.mixer.update(dt);
+      // a flier with a death clip falls out of the air to the ground as it plays (the only time it comes down)
+      if (inst.die && inst.alt > 0) inst.root.position.y = inst.ground + fallHeight(inst.alt, inst.dying!, inst.die.getClip().duration * 0.6);
       const fade = (inst.dying! - CORPSE.lie) / CORPSE.fade;
       if (fade >= 1) { this.release(inst); return false; }
       if (fade > 0) for (const m of inst.mats) { m.transparent = true; m.opacity = 1 - fade; }

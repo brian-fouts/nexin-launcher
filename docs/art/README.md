@@ -86,6 +86,20 @@ pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.
   limbs, armour plating, tech) fails review. A humanoid caster may float (sorcerer, djinn) but stays upright: a
   horizontal "Superman" flying pose fails (owner 2026-12-10: "it should be upright. not superman").
 
+## Fliers never land except to die (owner, 2026-12-10)
+
+Owner on the Harpy: "the harpy seems misunderstood. this is supposed to be a class that never lands. the animation lands
+in order to attack. the only time it should try to touch the ground is when it dies".
+
+- A flying unit or creature stays at its hover altitude through idle, fly, attack and hit: no clip may bring the root down
+  or plant the feet. Only the death comes down: it falls from the air to the ground and lies there.
+- Ground clips on a flier (Mixamo attacks and hits) are made airborne in code, `airborne.ts` (arcade-frontend
+  `src/td/render/`, matchmaker-frontend `src/pages/`, tested): the hips' height and the legs come from the hover clip, the
+  upper body and the hips' turn from the clip; a hit also keeps the wings (arms) beating.
+- The death clip must end lying on the ground (no sinking, no drift); the game drops the root from altitude to the
+  ground while it plays (`fallHeight`, Menagerie `fallStep`).
+- Prefer a source clip that is airborne already; review renders show every clip at hover height.
+
 ## Fae source pick (2026-12-10, plan step 15a)
 
 - **Primary:** "Leshy Foggy Faun" by viky.zhohova, Sketchfab, **CC-BY 4.0**, 72,544 faces, no rig,
