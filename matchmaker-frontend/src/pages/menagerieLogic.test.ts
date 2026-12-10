@@ -167,6 +167,22 @@ describe('the Skeleton (owner 2026-12-10)', () => {
   })
 })
 
+describe('the Mummy (horror five, plan 2026-12-10 step 5)', () => {
+  it('is flagged for review, 1.85 m, no prop, not flying, with walk, Grasp, hit, die and labelled Idle and Rise buttons', () => {
+    const m = CHARACTERS.find((c) => c.id === 'mummy')!
+    expect(m).toMatchObject({ name: 'Mummy', model: 'mummy', height: 1.85, review: 'New: Mummy (walk, grasp, hit, die, idle, rise)' })
+    expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
+    // its GLB's clips: walk, attack, hit, die + extras idle, rise (the game LOD carries walk, attack, hit, die)
+    const extra = ['idle', 'rise']
+    const b = buttons(['walk'], ['attack', 'hit', 'die', ...extra], m.labels)
+    // idle plays on Stand still (buttons() never lists idle as an action); rise gets its own button
+    for (const verb of ['walk', 'still', 'attack', 'hit', 'die', 'rise']) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Grasp')
+    for (const c of extra) expect(m.labels?.[c]).toBeTruthy()
+    expect(b.find((x) => x.verb === 'rise')!.label).toBe('Rise')
+  })
+})
+
 describe('the clip names (one list shared with the asset gate, scripts/art-check.mjs)', () => {
   it('move, attack, hit and die, as the plan names them (CTO F2), each clip > 0.2 s', async () => {
     const { CLIP_KINDS, MIN_CLIP_SECONDS } = await import('./menagerieLogic')

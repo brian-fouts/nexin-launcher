@@ -40,6 +40,12 @@ describe('credits', () => {
     expect(g.what).toMatch(/Blunderbuss/); expect(g.what).toMatch(/anchors/); expect(g.what).toMatch(/LOD/)
     expect(g.usedIn).toContain('Menagerie'); expect(g.usedIn).toContain('Effects')
   })
+  it('credits the Mummy\'s linen source, its authors, CC0 and what we changed (plan 2026-12-10 step 5)', () => {
+    const m = all.find((c) => c.url === 'https://polyhaven.com/a/rough_linen')!
+    expect(m.by).toContain('Poly Haven'); expect(m.license).toContain('CC0')
+    expect(m.what).toMatch(/Mummy/); expect(m.what).toMatch(/Mixamo/); expect(m.what).toMatch(/LOD/)
+    expect(m.usedIn).toContain('Menagerie')
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })

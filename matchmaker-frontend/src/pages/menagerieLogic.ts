@@ -97,6 +97,10 @@ export const CHARACTERS: Creature[] = [
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right-hand claw), hit, die (falls onto its back). Skeleton zombie stays.
   { id: 'bones', species: 'human', name: 'Skeleton', model: 'bones', seed: 1, review: 'New: Skeleton (walk, attack, hit, die)', labels: { attack: 'Claw strike' } },
+  // the Mummy (horror five, plan 2026-12-10 step 5): Mixamo's Romero wrapped in grey-brown linen bandages (painted atlas
+  // over Poly Haven's CC0 rough_linen weave, eye slit and torn mouth, loose alphaTest strips), Mixamo clips: Injured
+  // Walk, Superhuman Choke Lift (Grasp), Shove Reaction, Standing Death Backward, Injured Hurting Idle, Stand Up (Rise)
+  { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'New: Mummy (walk, grasp, hit, die, idle, rise)', labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]

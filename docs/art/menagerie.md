@@ -785,6 +785,25 @@ first frame (lying) to standing; die from the side at floor level; game LOD at ~
 7. Strips swing with the body (skinned), never stretch into spikes or poke through the floor; die ends on the floor.
 8. Game LOD at ~75 px reads as a pale wrapped figure, lighter than the zombie.
 
+**Build (step 5, artist, 2026-12-10): source swap to route c.** Both picks failed the checks: apsmassi's "The Mummy"
+ships textures named `T_M_MED_Critter_Maniac_*` (Fortnite naming: probable game rip); ahmagh2e's mesh is one
+triangle soup with no edge loops at the joints and holes (fails the AI check). No other usable CC0/CC-BY mummy found
+(cartoon, PUBG or fan models only). Built instead: Mixamo's **Romero** (gaunt, bald; Mixamo terms; Prisoner B Styperek
+tried first, but he lacks a right forearm and hand) decimated to 16k tris, clothes slimmed, re-UVed per limb onto one
+painted 2048 atlas (shipped at 1024 webp): layered helical strips with crossing wraps, strip-edge shadows, dust and
+stains, weave from **Poly Haven rough_linen (CC0, colormass and Rico Cilliers)**, eye slit and torn mouth (teeth
+kept, dulled), dried-skin gaps on the left forearm and thigh, right shin and right hand; 4 loose alphaTest strips
+(both forearms, waist to thigh, below the right knee) skinned to existing joints. One material (MASK 0.5,
+double-sided), 65 joints, no emissive.
+Clips (none is a zombie clip; zombie uses Zombie Walk/Attack/Reaction Hit/Death): `walk` Injured Walk (right leg
+and arm, c9c6eaa4), `attack` "Grasp" **Superhuman Choke Lift** (one-hand throat grab and lift, frames 20-165, turned
+to face front, in place; Strangling was a struggle from behind, Grab And Slam ends crouched), `hit` **Shove
+Reaction** (Stomach Hit is a boxing guard), `die` Standing Death Backward 01, `idle` Injured Hurting Idle, `rise`
+**Stand Up** (from lying on its back; Getting Up ends in a boxing guard). Floor contact fixed per clip.
+Gate: full 16,071 tris / 65 joints / 1 material / 1.41 MB with all extras (nothing dropped); game LOD 2,992 tris /
+0.47 MB (walk, attack, hit, die). Known: the walk leans forward more than "upright"; the shoulder tops show some
+texture stretch close up.
+
 ### Flesh golem (`flesh-golem`, "Flesh golem")
 
 **Source (route a, reworked: ready Mixamo character + CC0 textures).**
