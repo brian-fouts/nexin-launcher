@@ -177,3 +177,21 @@ at each zone's far corner) measures 0 tiles outside; without the clamp it measur
   checks now describe what the player meets.
 - Margins unchanged (clamp never speeds a chaser); the chase-margin formula (leave the zone and it can't follow) is
   now exact. Done means 1-9 still hold.
+
+### Verifier, step 7 local (2026-12-10): performance record + play check
+
+Local harness (arcade-backend at d757db0 run natively under daphne + fake matchmaker, vite dev, /art proxied to the
+live matchmaker so the 3D cast loads), Chrome headless on the Mac (Apple M2, ANGLE Metal), 1280x720, CPU throttled
+4x, one player walking the route from the level start (normal difficulty), ~11 s per run. FPS from fpsMeter.ts (badge
+sampled each second) and rAF frame count; draw calls/triangles counted per frame by wrapping the WebGL draw calls
+(renderer.info summed over every renderer on the page).
+
+| Level (start view) | FPS (avg / badge) | Draw calls/frame | Triangles/frame |
+|---|---|---|---|
+| 5 Peak Experience (heaviest) | 57.6 / 50-60 (50 only in the first second, while the cast loads) | 123 | 158k |
+| 3 Spiral Garden | 59.7 / 56-60 | 55 | 96k |
+| 1 The Come-Up | 60.0 / 60 | 25 | 66k |
+
+Play check (L1, easy, 240 s): road is one linear route; each band is a brick strip edge to edge across the road,
+3 deep; crossing them toasted "Checkpoint 1/4! (alice)" through "Checkpoint 4/4! (alice)" in order (48 s, 121 s,
+164 s, 202 s). Generation of all 5 levels at import: 0.37 s total. Console: only a dev-server favicon 404.
