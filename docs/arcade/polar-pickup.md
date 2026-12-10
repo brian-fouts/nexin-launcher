@@ -161,11 +161,11 @@ Levels painted in `arcade-backend/arcade/games/polarmaps.py` (built once at impo
 | Bootless | 244 | 44.3% | 54.0 s | 81 s | 2.8 | 15.5 (5x8), 9.8 (4x10), 8.7 (3x8) | none |
 | Rock Garden | 297 | 52.9% | 79.4 s | 119 s | 4.6 | 5.8 (3x12), optional, saves 22% | none |
 | Seal Patrol | 341 | 44.9% | 84.5 s | 127 s | 8.5 | 5.8 (3x12), optional, saves 16% | 5 seals, 1.62 / 1.22 s each |
-| The Big Thaw | 393 | 47.6% | 108.7 s | 163 s | 10.9 | 5.4 (3x13), optional, saves 16% | 6 seals, min 1.09 / 0.79 s |
+| The Big Thaw | 393 | 49.4% | 109.6 s | 164 s | 10.9 | 5.4 (3x13), optional, saves 16% | 6 seals, min 1.09 / 0.79 s |
 
 First appearances: boots L1 (row across the start pad), bootless L2, `r` L3 (two rock mazes: 5 junctions, 4 dead ends
 <= 6 tiles; rock slalom to the exit), seals L4 (3-wide road with 4-deep ice bays; seal crosses, 8 tiles), `f` L5
-(finale: two fast straights with 3 seals in the last third). Checkpoints are bands right across the way
+(finale: fast straights with 3 seals in the last third, one seal per ice run, each launched from snow). Checkpoints are bands right across the way
 ("Checkpoint k/n"); L4-L5 have 2. Seals still use the polar-bear model on the 3D board (art follow-up).
 
 ### Review (game-designer, 2026-12-11): FAIL, fix=level-designer (one item: the L5 finale)
@@ -191,3 +191,12 @@ Fix (level-designer, polarmaps.py `big_thaw` + test):
 2. Keep the finale's idea (fast ice + seals in the last third): e.g. a 3x3 packed-snow pad between the two seals on
    the row-50 straight and another before the row-58 seal, so each fast straight is launched from snow with one seal on it.
 3. `test_seals`: assert the rule (count seal crossings per ice run <= 1); keep L5 4-7 seals, margin >= 1.0 / 0.4 hard.
+
+### Fix (level-designer, 2026-12-11): one seal per ice run
+
+`big_thaw` finale rebuilt: seal A (87,50) is launched from the snow connector (cols 91-93, extended to row 51); a 3x3
+packed-snow pad at cols 71-73 row 50 comes before seal B (68,50); a pad at cols 73-75 row 58 before seal C (78,58).
+Fast ice stays on the straights (74-80 and 61-66 on row 50, 63-72 and 80-85 on row 58; first `f` 7 tiles after seal
+A). Every seal in every level now has ground 1-2 path tiles before it and sits alone on its ice run; `test_seals`
+asserts both for all levels (replaces L5's "half need ground"). L5 still has 6 seals, margins unchanged (min 1.09 s
+normal / 0.79 s hard); ground 49.4%, est. time 109.6 s (par 164 s).

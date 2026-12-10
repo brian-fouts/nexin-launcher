@@ -211,7 +211,14 @@ def test_seals(n, L, paths):
         cps = pm.checkpoints(L)
         for c, r in pm.seal_patrol_tiles(e):
             assert all(max(abs(c - x), abs(r - y)) > 2 for x, y in cps), (L["name"], e)
-    assert all(ground_before) if n == 4 else sum(ground_before) * 2 >= len(seals), (L["name"], ground_before)
+    assert all(ground_before), (L["name"], ground_before)  # a place to stand and time every seal
+    # at most one seal per ice run (the path between two ground tiles): each gap is timed on its own, never a chain of
+    # random phases (game-designer review 2026-12-11: three seals on one slide passed 1.9% of launches)
+    run = [0] * len(p)
+    for i in range(1, len(p)):
+        run[i] = run[i - 1] + (pm.at(L, *p[i]) not in pm.GROUND and pm.at(L, *p[i - 1]) in pm.GROUND)
+    per_run = [run[pm.seal_crossing(L, e, p)] for e in seals]
+    assert len(per_run) == len(set(per_run)), (L["name"], per_run)
     # each new thing's first appearance is alone: no seal crossing within 6 path tiles of it
     firsts = [_first_index(p, L, "r"), _first_index(p, L, "f")]
     st = pm.bootless_straights(L, p)

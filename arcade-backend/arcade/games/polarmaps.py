@@ -210,12 +210,18 @@ def big_thaw():
     for c in range(64, 88, 3):    # a rock slalom to the exit
         for r in ((65, 67) if (c // 3) % 2 else (66,)):
             k.put(c, r, "r")
-    # the finale: fast ice straights (corners stay plain ice) with seals crossing them
-    k.rect(64, 49, 85, 51, "f")
-    k.rect(63, 57, 85, 59, "f")
-    en.append(seal(k, 76, 50, 1.1))
-    en.append(seal(k, 68, 50, 1.1))
-    en.append(seal(k, 80, 58, 1.15))
+    # the finale: fast ice straights (corners stay plain ice) with seals crossing them, one seal per ice run, each
+    # launched from packed snow (game-designer review: three seals on one slide was a lottery, not timing)
+    k.rect(91, 42, 93, 51, "_")   # stand on the snow and time seal A
+    k.rect(74, 49, 80, 51, "f")
+    k.rect(61, 49, 66, 51, "f")
+    k.rect(63, 57, 72, 59, "f")
+    k.rect(80, 57, 85, 59, "f")
+    en.append(seal(k, 87, 50, 1.1))   # A: row 50, from the snow at col 91
+    en.append(seal(k, 68, 50, 1.1))   # B: row 50, from the pad at cols 71-73
+    en.append(seal(k, 78, 58, 1.15))  # C: row 58, from the pad at cols 73-75
+    k.rect(71, 49, 73, 51, "_")
+    k.rect(73, 57, 75, 59, "_")
     k.put(2, 6, "S")
     boots(k, 22, (5, 6, 7))
     c1 = band(k, [(44, r) for r in (25, 26, 27)])
