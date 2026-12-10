@@ -1190,6 +1190,20 @@ Gate: full 7,165 tris / 43 joints / 1 material / 1.13 MB; game LOD 2,999 tris / 
 Known: Peasant Man's barrel torso still reads a bit stocky; idle head-down hides the face under the brim; die rests
 on hat and toes with the chest slightly arched.
 
+**Review (step 10, art-director, 2026-12-11, commit 1d4a90d): FAIL fix=artist.** PASS: 1 (sack head, grin, hat,
+straw, claws read), 3 (cloth/straw vs the fae's bark/moss/antlers), 4 (claws in the hands, no weapon or post), 6 (all six
+clips play; Reap is an open-hand rake), credits (Mixamo + Hessian 230, Reed Roof 04, Bark Willow 02). FAIL:
+- 5: not lanky. Barrel torso, wide waist, bent-knee idle and wide stance read short and squat beside the 2.4 m fae
+  (looks ~1.75 m). Narrow chest and waist hard (gaps where a body would be), stretch legs/arms further, straighter idle.
+- 7: die ends as a rigid plank arched on hat and toes with the torso off the floor. Must crumple: chest, hips and
+  arms resting on the floor, limbs loose (key a settle at the end of Knocked Out or lower the hips/spine).
+- 2: face reads as a friendly Halloween smiley: clean light-tan burlap, round soft eye holes. Burlap to #7a6648 with
+  grime and stains (darker round the eyes/mouth), ragged torn eye holes, uneven stitched grin; neck skirt darker too.
+- 8: at ~75 px top view the straw is not visible. Bigger, denser straw clumps on the game LOD at collar, cuffs and
+  hat-brim fringe (muted ochre, no brighter than #b89a5a).
+Notes (not blocking): Wake first frame should have the head slumped (it reads upright in 12-clips); the hand behind the
+claws is a flat paddle close up (thin it into knuckled twigs); idle head-down hides the face under the brim.
+
 ### Wraith (`wraith`, "Wraith")
 
 **Source (route c, two sources; no single CC0/CC-BY original hooded wraith found that is not a rip or AI).**
