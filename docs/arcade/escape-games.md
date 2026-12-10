@@ -195,3 +195,21 @@ sampled each second) and rAF frame count; draw calls/triangles counted per frame
 Play check (L1, easy, 240 s): road is one linear route; each band is a brick strip edge to edge across the road,
 3 deep; crossing them toasted "Checkpoint 1/4! (alice)" through "Checkpoint 4/4! (alice)" in order (48 s, 121 s,
 164 s, 202 s). Generation of all 5 levels at import: 0.37 s total. Console: only a dev-server favicon 404.
+
+### Verifier, step 10 local (2026-12-10): ground marks, performance record
+
+Build 9b6143f, same local harness as step 7 (arcade-backend natively under daphne + fake matchmaker, vite dev, /art
+proxied to the live matchmaker), Chrome headless (--mute-audio), Apple M2, ANGLE Metal, 1280x720. Heaviest scene:
+L5 Peak Experience, easy, after 35 s of walking the route (marks at the 150 cap: 8 fading, ~42 holes, ~15 arrows,
+~93 craters), then ~12 s at 4x CPU throttle. Baseline = parent 510d6f1 (no marks), same scene and method.
+
+| Build | FPS (rAF avg / badge) | Draw calls/frame | Triangles/frame | Live marks |
+|---|---|---|---|---|
+| 9b6143f (step 10), 2 runs | 40.0 / 36-49; 43.3 / 37-53 | 128 | 159k | 150 (cap) |
+| 510d6f1 (before), 2 runs | 46.6 / 40-55; 58.5 / 55-60 | 123 | 158k | - |
+
+Above the 30 FPS budget; marks add 5 draw calls (instanced arrow parts) and cost roughly 5-15 FPS at 4x throttle.
+Play check, 62 s each: L2 (normal) marks 65 at 10 s, 150 from 30 s on, never above 150; L5 (normal, game over at
+46 s; easy, full 62 s) 150 cap held, 8 oldest fading. No archer/puffball reach rings, aim lines, boom rings or red
+ellipses on screen; holes, stuck arrows and craters with scorch visible. Ice Shenanigans L1 and Polar Pickup L4
+still draw their red danger rings. Console: only a dev-server favicon 404.
