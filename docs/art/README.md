@@ -305,3 +305,6 @@ file must pass.
     [menagerie.md](menagerie.md#horror-five-werewolf-mummy-flesh-golem-scarecrow-wraith) (plan feedback-2026-12-10).
     New general rules: a new creature never reuses its nearest existing neighbour's walk or attack clip; a floating
     spectre floats upright with no legs and its hem never touches the floor except in `die`.
+    Rule (2026-12-11, mummy rework): an attack's hands move toward the target; no clip that reads as a victory or
+    celebration pose (single fist or arm overhead). A stiff undead (mummy, golem) rises without hand push-offs or
+    athletic moves. Mummy Grasp/Rise rework: [menagerie.md](menagerie.md#mummy-mummy-mummy) (plan feedback-2026-12-11).

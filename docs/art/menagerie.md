@@ -953,11 +953,11 @@ head bust), "Stylized"/chibi mummies (cartoony), s8819296 uploads (AI dumps), mu
 | Name | Label | Mixamo clip (alternative) | Must look like |
 |---|---|---|---|
 | `walk` | - | Injured Walk (Walker Walk) | stiff, dragging shamble, upright torso; not Zombie Walk |
-| `attack` | "Grasp" | Strangling (Grab And Slam) | both hands reach and clamp at throat height |
+| `attack` | "Grasp" | **2026-12-11:** Grab And Slam, reach + clamp only, cut before any lift/slam/crouch (Standing Melee Attack Downward as a two-hand forward-down club; else hand-keyed). Was Superhuman Choke Lift: rejected | the classic mummy reach: both arms come up straight ahead together at or just below shoulder height, torso leans in a little, hands clamp at chest/throat height, back to stance. Never a hand above the head, a single raised arm, a fist in the air or a victim lift (owner: "like freddy murcury"); not the zombie's swipe |
 | `hit` | - | Stomach Hit (Getting Hit) | stiff recoil |
 | `die` | - | Standing Death Backward 01 (Dying Backwards) | topples back stiffly, ends flat on the floor |
 | `idle` | "Idle" | Injured Hurting Idle (Injured Idle) | |
-| `rise` | "Rise" | Getting Up (Standing Up) | starts lying on its back on the floor, no sarcophagus; not vampire-demon's Zombie Stand Up |
+| `rise` | "Rise" | **2026-12-11:** hand-keyed in Blender on the Romero rig (preferred); a Mixamo supine floor-to-stand clip only if it has no push-off. Was Stand Up: rejected | starts flat on its back, face up; rises board-stiff: body straight, pivots up from the planted heels with arms lifting forward (or a straight-torso sit-up from the waist, then a slow stiff stand). No hand push-off, roll, kneel or scramble; feet never slide. Ends upright in the idle stance. No sarcophagus or props; no zombie clip, not vampire-demon's Zombie Stand Up |
 
 H1 drop order: `idle`, then `rise`.
 
@@ -1027,6 +1027,32 @@ lies flat with hands on the floor, no sliver (DM7). DM2-6 unchanged from round 1
 step, not blocking: wrap edges still read partly as painted dark lines on the torso and legs (more height relief
 would help DM3); two strips stand up off the chest/shoulder in the die pose instead of lying flat; a faint
 waistband line remains at the back of the hips; shoulder texture stretch close up.
+
+**Rework: Grasp and Rise (brief, art-director, 2026-12-11; plan feedback-2026-12-11 "Mummy attack and rise").**
+Owner (verbatim): "the mummy attack seems like nonsense. its like freddy murcury. also rise seems like nonsense".
+Choke Lift read as a victory fist; Stand Up read as a man getting off the floor. Only `attack` and `rise` change
+(clip table above); model, texture, other clips and credits stay. Game LOD: walk/attack/hit/die with the new attack.
+- Mood: Karloff-style undead stiffness. Joints barely bend: elbows near straight, knees locked in the rise pivot,
+  head fixed on the spine; slow in, sudden clamp (attack), slow and even throughout (rise). No bounce, no athletics.
+- Limits (tech M1/M2): rotations any joint, translation on Hips only, no scale, <= 30 keys/s; in place (Hips X/Z
+  drift <= 0.15 m, the lunge returns to start); each foot joint X/Z drift <= 0.05 m while on the floor; `attack`
+  1.0-2.2 s, `rise` 2.0-4.5 s; last frame within 0.05 m Hips height and 10 deg spine of `idle` frame 0 (no pop).
+- Pose check (M3) is the gate for floor/hands/spine; the shots below are the gate for the look.
+
+**Review shots (rework):** attack at wind-up, reach and clamp, front and side, beside the zombie's attack at the
+same moments; rise at first frame, 1/3, 2/3 and end, side view; rise frame 0 low side view at floor level; attack
+clamp and rise 1/3 at the Menagerie/game camera angle.
+
+**Done means (rework).**
+R1. Grasp reads as the classic mummy reach: both arms straight out ahead together, hands at chest/throat height and
+    >= 0.35 m in front of the hips at the clamp; no hand above the head on any frame; no single raised arm, fist or lift.
+R2. Grasp beside the zombie's attack: clearly different (straight two-arm reach vs swipe).
+R3. Rise frame 0: flat on its back, face up, whole body on the floor; no strip, head wrap or hand through the floor.
+R4. Rise reads stiff and undead: straight body pivot (or straight-torso sit-up then slow stand); no hand push-off,
+    roll, kneel or scramble; feet stay planted, no sliding.
+R5. Both clips end in the idle stance with no visible pop; Grasp returns to its start spot.
+R6. From the game camera both read at a glance as "mummy grabs" and "mummy rises"; nothing cartoony or comic.
+R7. Walk, hit, die and Idle unchanged; zombie and vampire-demon unchanged; game LOD attack is the new Grasp.
 
 ### Flesh golem (`flesh-golem`, "Flesh golem")
 
