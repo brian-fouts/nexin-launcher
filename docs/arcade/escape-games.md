@@ -148,3 +148,14 @@ Numbers from `shroomgen.survey()` on the shipped levels (`levels.SHROOM_LEVELS`)
 Interpretations: "no two reaches overlap" counts road tiles only (a crossing path overlapping another in the void is
 harmless); necromancer margin = zone length / chase speed - zone length / walk speed (the brief gives none).
 Known gap (game-dev): the necromancer's wander isn't clamped to its zone, so its real reach can exceed zone + 1 tile.
+
+### Game-designer review of step 7 (2026-12-10): FAIL fix=game-dev (levels pass)
+
+Done means 1-9 all PASS on the shipped maps (45/45 in `test_shroom_levels.py`; margins match the brief's formulas;
+mechanic order one per level; medians 7.15 > 4.11 > 2.70 > 2.15 > 1.52; hard min 0.53 s). Both level-designer
+interpretations accepted: overlap on road tiles only (the contiguous-coverage check already stops a reach touching two
+lanes); chase margin = zone length / chase speed - zone length / walk speed. Blocking: the necromancer's wander is
+not clamped to its zone. Measured (90 s, player held at start): L4 necromancers drift up to 37.9 tiles outside their
+zones, L5 29.8. At runtime that breaks items 3 and 10 (bands' 6-tile safe run-out, no overlapping reaches, 2-3 clear
+tiles between hazards) on L4-L5. Fix (escape.py, game-dev): clamp wander targets and chase steps to the zone box
+(`zone` minus the body radius), so its reach stays zone + 0.63; add a test that a chaser stays in its zone for 120 s.
