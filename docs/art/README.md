@@ -152,7 +152,7 @@ in order to attack. the only time it should try to touch the ground is when it d
   Rico Cilliers), regraded ash grey with blood, membranes cut out, decimated, Mixamo rig + 12 wing joints, Mixamo clips
   idle (Zombie Idle), walk (Sneak Walk), run (Zombie Running), attack (Zombie Attack), hit (Hit Reaction), die (Zombie
   Dying), bite (Zombie Biting), hiss (Zombie Scream), pounce (Mutant Jump Attack), rise (Zombie Stand Up), dash (Standing
-  Dodge Left), game LOD). Gate: full 17,749 tris, 64 joints, 4 prims, 3 materials, 1.93 MB; game 3,399 tris, 64 joints,
+  Dodge Left), game LOD). Gate: full 17,749 tris, 64 joints, 4 prims, 3 materials, 1.92 MB; game 3,399 tris, 64 joints,
   0.57 MB with all 11 clips (finger channels baked to a curled rest pose and a 2e-3 resample on the LOD only).
 - **Inspiration rule (new, general):** when the owner names a game character as inspiration (2026-12-10: Dota's Night
   Stalker for the vampire), we take mood and genre only. Our creature is an original design (not its name, silhouette

@@ -91,7 +91,8 @@ export const CHARACTERS: Creature[] = [
   { id: 'fae', species: 'human', name: 'Fae (forest beast)', model: 'fae', seed: 1, height: 2.4, review: 'New: the fae, a forest beast (walk, claw swipe, hit, die)', labels: { attack: 'Claw swipe' } },
   // the Vampire (demonic, part bat; plan 2026-12-08 step 17c): Albine Vampire (CC-BY) in ragged clothes, rigged on
   // Mixamo with the wings split off and reattached on 12 wing joints; wings ride folded until 17d. Bloodreaver stays.
-  { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 2.1, review: 'New: the Vampire, demonic and part bat (wings folded for now)', labels: { run: 'Lope', attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
+  // height 2.05 = the folded wing peaks; the head top stands at ~2.0 m (17c2)
+  { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 2.05, review: 'New: the Vampire, demonic and part bat (wings folded for now)', labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]

@@ -141,7 +141,9 @@ describe('the new creatures are in the Menagerie for review', () => {
 describe('the Vampire (plan 17c)', () => {
   it('is a grounded winged demon beside Bloodreaver, with a button and label for every clip', () => {
     const v = CHARACTERS.find((c) => c.id === 'vampire-demon')!
-    expect(v).toMatchObject({ name: 'Vampire', model: 'vampire-demon', height: 2.1 })
+    expect(v).toMatchObject({ name: 'Vampire', model: 'vampire-demon', height: 2.05 })
+    // buttons() labels actions only: a gait label would never show, so none is set (17c2)
+    expect(v.labels?.run).toBeUndefined(); expect(v.labels?.walk).toBeUndefined()
     expect(v.flies).toBeFalsy(); expect(v.prop).toBeUndefined()
     expect(CHARACTERS.find((c) => c.id === 'vampire')!.name).toBe('Bloodreaver')
     // its GLB's clips (17c): idle, walk, run, attack, hit, die, bite, hiss, pounce, rise, dash
