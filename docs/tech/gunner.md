@@ -21,7 +21,8 @@ G1 Full gun: ≤ 3,000 tris (≤ 4,000 for a future multi-barrel volley gun, not
    ≤ 2 materials, textures ≤ 1024 px (base colour + optional normal/ORM, ≤ 6 MB GPU incl. mips), file ≤ 512 KB.
 G2 Game gun: ≤ 400 tris, 1 primitive, 1 material, texture ≤ 128 px (or vertex colours, no texture), file ≤ 64 KB.
 G3 Both: no skin, no joints, no animations, no cameras/lights; only decodable extensions (F6 list); units metres.
-G4 Anchor nodes `grip` (at origin), `support`, `muzzle`, each exactly once. Barrel axis +Z from grip to muzzle;
+G4 Anchor nodes `grip` (at origin), `support`, `muzzle`, `butt` (0.30-0.35 m behind `grip` on -Z; added 2026-12-10,
+   art-director review), each exactly once. Barrel axis +Z from grip to muzzle;
    `support` within 3 cm of that axis; grip→muzzle length 0.6-1.6 m. art-check fails a file that breaks G1-G4.
 G5 Gate fixtures in `test_art_image.sh`: a passing rod; failing files for too many tris, missing `muzzle`, a skinned
    gun, a 2-primitive game gun, a 2 m gun.

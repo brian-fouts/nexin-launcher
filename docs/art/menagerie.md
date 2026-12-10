@@ -277,3 +277,119 @@ Nothing in the Menagerie entry. Bat form dropped (follow-up). The vampire game m
 13. Game LOD at ~75 px: two wing peaks above the shoulders in walk, wide bat outline in hiss; not a dark blob.
 14. /credits names every source (model(s), fabric texture, Mixamo), author, licence, URL and what we changed.
 15. Bloodreaver, the Harpy and the fae are still in the Menagerie with their buttons; V9 numbers recorded (17h).
+
+## Gunner (hooded long-gun hunter, plan 18)
+
+> Plan written 2026-12-10 (planner). Status: **planned**, not built. Entry id `gunner`, name "Gunner". The art-director
+> fills Source, Look, Clips, Review shots and Done means in 18a; the step list below is the plan.
+> Tech limits: [docs/tech/gunner.md](../tech/gunner.md) (G1-G5, L1-L3, P1-P6, B1-B3, S1-S3). CTO review round 1
+> (2026-12-10, CHANGES): points 1-7 folded into 18b, 18d, 18f. Art-director review round 1 (2026-12-10, CHANGES):
+> points 1-8 folded in (gun review 18c2, `butt` anchor, conditional left-hand tracking, muzzle-loader reload, death
+> gun, test-rod shots, Done means additions, textured code-built gun).
+
+### Owner's words
+
+- 2026-12-10: "i'd like a new asset: gunner. it should have fantasy clothing like a hood and leather armor and a
+  blunderbus. i intend to use this to fire many different kinds of weapons for a new game mode in the future (sniper,
+  machine gun, shotgun, grenade launcher, etc). pretty much anything you can think of that uses a long barrel gun. the
+  game mode will be Elimination Tournament from warcraft 3 (with our own kirkland brand name). we won't build that mode
+  yet, but i want the art for that character".
+- Hard rule 2026-12-08: never import a Menagerie creature missing move, attack, hit or die. Mixamo auto-rigger approved.
+
+### Goal
+
+A hooded, leather-armoured fantasy gunner in the Menagerie, rigged with two-handed long-gun clips, holding a
+blunderbuss that is a **separate, swappable prop** (not baked into the mesh), so the future mode can hand him any long
+gun without new character art. The game mode itself is not part of this plan.
+
+### Defaults taken (reviewers may overrule)
+
+- **Guns are black-powder fantasy** (theme check: no tech): wood, iron, brass, leather. Future guns follow suit (long
+  musket with a brass spyglass = sniper, hand-cranked multi-barrel volley gun = machine gun, coach-gun = shotgun,
+  stubby mortar-mouthed launcher = grenade launcher). This plan builds the **blunderbuss only** plus the swap seam;
+  the other guns are a later art plan (one step each), recorded in README backlog.
+- **Inspiration rule:** Elimination Tournament / Warcraft 3 is mode inspiration only; the gunner is not a dwarf
+  rifleman or any WC3 unit, and no WC3/Dota assets, rips or fan-ports. Brand name for the mode: open (later plan).
+- **Gun anchors, not per-gun calibration:** every long gun is modelled in metres with four named nodes: `grip`
+  (right hand, origin), `support` (left hand on the fore-stock), `muzzle`, `butt` (end of the stock, 0.30-0.35 m
+  behind `grip`, sits at the right shoulder in aim/fire). At runtime the gun sits in the right fist
+  (handWeapon.ts `gripFrame`) and its barrel axis is turned to point from the right palm through the left palm, so
+  one set of Mixamo rifle clips fits guns of any length (0.6-1.6 m). Per gun: `fire` kind (`spread`, `single`,
+  `burst`, `lob`), recoil, shot times per clip.
+- **Left hand only when it is there:** the barrel turns toward the left palm only while that palm is within ~10 cm
+  of `support` (aim, fire, idle, walk); otherwise (hit, die, reload, roll, run, kneel when the hand leaves) the gun
+  keeps the plain right-hand grip-frame pose, blended over ~0.15 s, never yanked across the body.
+- **Code-built guns** (if 18a picks code over a sourced model) use Poly Haven/ambientCG wood and metal textures
+  (credited), same realism bar as a sourced model: no flat-colour primitives.
+- **Body source:** a Mixamo stock character or a Sketchfab CC-BY/CC0 hooded figure (original, no AI), re-rigged on the
+  Mixamo auto-rigger; clips from Mixamo's rifle set. The brief picks. Raw Mixamo files only in the private art folder.
+
+### Steps (art-director brief -> artist -> art-director review; deploy after every art step)
+
+18a. **Brief** (art-director; -). Fill this section: source pick + second pick + fallback (URL, author, licence,
+   faces, AI/rip check), look (hood, leather armour, palette, materials <= 4, height ~1.8 m), blunderbuss design
+   (sourced CC0/CC-BY model or code-built, flared muzzle, length ~0.9-1.1 m), clip table (required: `walk` rifle
+   walk, `attack` "Fire blunderbuss", `hit` rifle hit reaction, `die` rifle death; extras for the future mode:
+   `idle` rifle idle, `run`, `aim`, `reload`, `kneel` kneeling fire, `roll` dodge), muzzle fx look per fire kind,
+   review shots, Done means. Also picks: **reload** for a muzzle-loader (a ramrod prop drawn and rammed in `reload`,
+   or `reload` dropped for the blunderbuss with clip labels per gun; never an empty-hand magazine mime); **death**
+   (gun stays in hand, or drops and settles on the floor; never floats, never through the floor); the `butt` anchor
+   at 0.30-0.35 m behind `grip`. README: backlog item (owner's words, future guns list), credit line template.
+18b. **Long-gun seam + gate** [G1-G5, P1-P6, S1; G4 now incl. `butt`] (game-dev; matchmaker-frontend). `longGuns.ts` (pure, shared copy rule
+   like handWeapon.ts): gun registry, files loaded once per URL and shared (P1); `setGun(id)` swaps in <= 1 frame,
+   leaves exactly one gun attached and reads the anchor offsets once (P1); per-frame pose (right grip frame, barrel
+   turned to the left palm only while it is within ~10 cm of `support`, else the grip-frame pose, ~0.15 s blend)
+   from module scratch objects, zero allocations (P2); a death drop (if 18a picks it) settles the gun on the floor. PropRig kind `longgun` with `gun`
+   and `shots`; shots once per clip loop (P5). Muzzle fx: one fixed per-scene pool (<= 256 particles, preallocated,
+   oldest recycled) drawn as `THREE.Points` or `InstancedMesh` per fx texture (P3); do not copy the pistol's per-shot
+   Sprite/SpriteMaterial (menagerieProps.ts ~425-440) or effectsScene.ts's per-spawn clone()/needsUpdate. No
+   PointLight for the flash (additive sprite/emissive quad); fx materials compiled at warm-up (P4). Crowd page: guns
+   cast no shadow and draw as one InstancedMesh per gun id (P6). art-check.mjs: `gunner` in `ALL_CLIPS`; `GUN_FULL`/
+   `GUN_GAME` limits for `characters/guns/` (G1-G4). Test gun = a code-built rod with the four anchors (0.6, 1.0
+   and 1.6 m). Tests: vitest anchors resolve, `butt` 0.30-0.35 m behind `grip`, barrel axis follows right->left palm for 0.6/1.0/1.6 m, left-hand tracking switches off in `die` and `reload`
+   frames (gun keeps the grip-frame pose, never above/through the floor at the end of `die`), swap keeps one gun attached,
+   50 shots leave the scene child count and pool size unchanged, shots fire once per loop incl. loop wrap and low
+   fps, 100 crowd gunners add <= 2 draw calls; test_art_image.sh gets the five G5 fixtures (passing rod; too many
+   tris, missing `muzzle`, skinned gun, 2-primitive game gun, 2 m gun). `scripts/deploy.sh matchmaker-frontend`.
+18c. **Blunderbuss prop** [G1-G4, S2] (artist; matchmaker-frontend). Full + game-LOD gun with `grip`/`support`/`muzzle`/`butt` nodes via
+   the private art folder and `scripts/art-image.sh` (gate passes); registry entry `blunderbuss` (fire `spread`);
+   shown live on /effects as "Blunderbuss shot". creditsData.ts if sourced (and for the textures if code-built: Poly Haven/ambientCG
+   wood + metal). Ramrod prop if 18a picked it. Tests: effectsLogic.test.ts, creditsData.test.ts, longGuns test that
+   the shipped gun has all four anchors. Deploy matchmaker-frontend.
+18c2. **Gun review** (art-director; -). Flared muzzle reads; wood/iron/brass read as material, not plastic; length
+   0.9-1.1 m against a 1.8 m human (shot beside an existing Menagerie human); game-LOD gun readable at ~75 px; muzzle
+   smoke realistic soft grey on /effects. Fail goes back to 18c; 18d starts after a pass.
+18d. **Gunner model, rig, clips, LOD** [L1-L2, S1-S3] (artist; matchmaker-frontend). Download/clean, Mixamo
+   auto-rig, required 4 clips then extras, art-anim cut-down, game LOD. If the clips push the game LOD over 600 KB,
+   compress with art-anim; if still over, the game LOD keeps walk/attack/hit/die/idle/run and the extras live in the
+   full file only (L2; the split is recorded here and in README, and `gunner`'s ALL_CLIPS reason names it); entry `gunner` with `review` note, labels and
+   `prop: { kind: 'longgun', gun: 'blunderbuss', shots }`; credits. Tests: menagerieLogic.test.ts (present, not
+   `flies`, walk/attack/hit/die buttons, every extra labelled, prop gun = blunderbuss; other entries kept), a vitest
+   that the left palm stays within 8 cm of the `support` anchor in `aim`/`attack` frames. Deploy matchmaker-frontend.
+18e. **Early review** (art-director; -). Hood, leather armour, two-hand hold (no gun through the body, left hand on
+   the stock, butt at the shoulder in aim/fire), muzzle at the target line on Fire, gun in the `die` end pose per 18a
+   (in hand or settled on the floor), reload per 18a. Fail goes back to 18d (or 18b for the hold).
+18f. **Review + perf** [L3, B1-B3] (art-director; -). Shots per 18a, the `die` end pose from the side at floor
+   level, and the 18b test rod at 0.6 m and 1.6 m in the aim pose (both hands on, barrel on the aim line, butt at the
+   shoulder); game LOD at ~75 px top-down with hood and gun readable (L3). 4x CPU throttle, ~10 s each: B1 Menagerie full Gunner cycling attack/reload/run >= 30 fps, p95
+   <= 33 ms, <= 8 calls, heap flat over 10 s of firing (no sawtooth > 2 MB); B2 Crowd of 100 all firing >= 30 fps,
+   <= 115 calls, <= 400k tris, update <= 4 ms, render <= 8 ms, fx < 3 ms; B3 /effects "Blunderbuss shot" 10 s, live
+   particles never above the pool cap. Fail goes back to the step that made it.
+18g. **Docs** (art-director; -). Section marked built with verdict; README credits, gate numbers, perf numbers.
+
+### Done means (verifier, live)
+
+1. matchmaker.loki-console.com/menagerie shows "Gunner" (flagged for review): hooded, leather-armoured fantasy figure,
+   no tech; reads differently from the Gunslinger (Void Pirate) and the pirate: hood + leather, no tricorn.
+2. Holds a blunderbuss in both hands in aim/fire: left hand on the stock, butt at the shoulder, gun never through the
+   body or floor; on Fire the barrel is within ~10 deg of the facing.
+3. Walk, Fire blunderbuss, hit and die play, plus idle, run and at least three of aim, reload, kneel, roll. No foot
+   sliding in walk/run (README item 12); roll/kneel stay in place or use root motion, no snap back.
+4. Reload is a muzzle-loader reload with the ramrod (or reload is absent for the blunderbuss); no empty-hand magazine mime.
+5. Die: the gun stays in hand or drops and settles on the floor (per 18a); never floats, never through the floor.
+6. Fire shows a muzzle flash, realistic soft grey smoke (matching /effects) and a spread of pellets from the flared
+   muzzle. /effects has "Blunderbuss shot".
+7. Game LOD at ~75 px top-down: hood and long gun readable.
+8. /credits names every source (model(s), textures, Mixamo). The gun is a separate prop (switching `gun` in the entry
+   needs no new character file; 18b tests prove it).
+9. Other Menagerie entries keep their buttons; B1-B3 numbers recorded in docs/art/README.md.
