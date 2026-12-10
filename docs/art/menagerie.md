@@ -691,6 +691,14 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    `prop: { kind: 'longgun', gun: 'blunderbuss', shots }`; credits. Tests: menagerieLogic.test.ts (present, not
    `flies`, walk/attack/hit/die buttons, every extra labelled, prop gun = blunderbuss; other entries kept), a vitest
    that the left palm stays within 8 cm of the `support` anchor in `aim`/`attack` frames. Deploy matchmaker-frontend.
+   **Done 2026-12-10 (artist):** Nomad Marksman (flintlock and bone shapes dropped, fingers fanned for the rigger,
+   decimated) + a wool hood shell (Poly Haven Caban, charcoal-olive), attire regraded warm brown, head wrap shaded
+   under the hood; Mixamo auto-rig on a voxel proxy (full 65-joint finger skeleton), weights copied back. Clips: idle
+   (Two Hand Rifle Idle), walk (rifle walk, waist level, upright), run, attack "Fire blunderbuss" (Firing Rifle, shot
+   0.22 s), hit, die (falls, gun drops at 1.9 s), aim, kneel "Kneel and fire" (shot 0.75 s), roll "Dodge roll"; no
+   reload. Full 18,852 tris, 65 joints, 3 prims, 2.03 MB; game LOD 3,398 tris, 1 prim/material, 256 px atlas,
+   0.35 MB with all nine clips (no L2 split; finger tracks dropped). Flash warmed to #ffa040; key + rim light on the
+   /effects rest. Hand samples for the palm test: matchmaker-frontend/src/pages/gunnerHands.json.
 18e. **Early review** (art-director; -). Hood, leather armour, two-hand hold (no gun through the body, left hand on
    the stock, butt at the shoulder in aim/fire), muzzle at the target line on Fire, gun in the `die` end pose per 18a
    (in hand or settled on the floor), reload per 18a. Fail goes back to 18d (or 18b for the hold).

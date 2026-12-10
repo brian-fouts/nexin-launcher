@@ -187,6 +187,11 @@ in order to attack. the only time it should try to touch the ground is when it d
   disconnected bones). Fix: rig an inflated proxy (voxel remesh, +2.5 cm along normals, remesh again) and copy its
   weights to the real mesh in Blender (Data Transfer, nearest face interpolated, 4 weights per vertex); the proxy's
   thicker soles float the real feet ~1.7 cm, so the hips are lowered per clip to the measured floor contact.
+- **Rig note (Gunner, 18d):** in the rig request `"skeleton-lod": "Standard"` failed every upload ("Unknown error while
+  generating motion"); `""` gives the full 65-joint finger skeleton and works (`NoFingers` too). Blender's glTF exporter
+  adds a 66th `neutral_bone` for vertices the weight copy left empty: fill them from the nearest weighted vertex, and
+  drop `neutral_bone` from the skin if it still appears. Fingers fanned ~10 deg in the bind pose so the rigger
+  separates them. Hood material needs any image texture in Blender, or its UVs are not exported.
 - Clips: idle (Zombie Standing Idle), walk (Zombie Walking), run (Zombie Running), attack "Claw strike" (Zombie Attack
   With Right Hand, lowest vertex glued to the floor per key), hit (Hit Reaction), die (Zombie Getting Hit And Falling
   Onto Back, ends lying on the floor). Gate: full 6,821 tris, 25 joints (Mixamo NoFingers), 1 prim/material, 0.65 MB;

@@ -423,6 +423,13 @@ export class EffectsScene {
         this.gun.attach(prong)
       }
       post(new THREE.Vector3(0, -0.13, t.anchors.butt.z + 0.08), 0.045)
+      // 18c2: the night court left the gun a dark shape; a small warm key from the front-right and a cool rim from
+      // behind pick out the wood and the brass bell (no shadows, short range: they light the rest only)
+      const key = new THREE.SpotLight('#ffd2a0', 6, 4, 0.45, 0.6), rim = new THREE.PointLight('#a8c4ff', 3, 2.5)
+      key.position.copy(this.gun.localToWorld(new THREE.Vector3(1.1, 0.9, 0.4)))
+      key.target.position.copy(this.gun.localToWorld(new THREE.Vector3(0, 0, t.anchors.support.z)))
+      rim.position.copy(this.gun.localToWorld(new THREE.Vector3(-0.5, 0.6, t.anchors.butt.z - 0.5)))
+      for (const l of [key, key.target, rim]) this.gun.attach(l)
     }).catch((e) => console.warn('blunderbuss', e)).finally(() => { this.gunLoading = false })
   }
 

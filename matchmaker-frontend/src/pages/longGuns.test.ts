@@ -290,6 +290,14 @@ describe('shots and the muzzle-fx pool (P3, P5)', () => {
     r.scene.traverse((o) => expect((o as THREE.Light).isLight).not.toBe(true)) // no light for the flash (P4)
   })
 
+  it('the flash is warm orange-yellow, not a white halo (18c2)', () => {
+    const fx = new MuzzleFx(new THREE.Scene())
+    const c = (fx.layers.flash.points.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Color, hsl = { h: 0, s: 0, l: 0 }
+    c.getHSL(hsl, THREE.SRGBColorSpace)
+    expect(hsl.h * 360).toBeGreaterThan(20); expect(hsl.h * 360).toBeLessThan(50)
+    expect(hsl.s).toBeGreaterThan(0.6)
+  })
+
   it('a spread shot: one flash, 8-12 pellets in a ~10 deg cone, 4-6 smoke puffs that rise and never go under the floor', () => {
     const scene = new THREE.Scene(); let now = 0
     const fx = new MuzzleFx(scene); fx.clock = () => now

@@ -232,7 +232,7 @@ type Look = 'flash' | 'pellet' | 'smoke'
 export const POOL = { flash: 16, pellet: 144, smoke: 96 } as const
 export const POOL_SIZE = POOL.flash + POOL.pellet + POOL.smoke
 const LOOK: Record<Look, { color: string; additive: boolean; soft: number; lumpy: number }> = {
-  flash: { color: '#ffd9a0', additive: true, soft: 0.2, lumpy: 0 },
+  flash: { color: '#ffa040', additive: true, soft: 0.2, lumpy: 0 }, // warm orange-yellow, not a white halo (18c2)
   pellet: { color: '#2a2622', additive: false, soft: 0.6, lumpy: 0 },
   smoke: { color: '#b4ada2', additive: false, soft: 0.05, lumpy: 1 },
 }
