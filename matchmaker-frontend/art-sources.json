@@ -80,5 +80,62 @@
       "clip": "kneel",
       "scale": 1
     }
+  },
+  "vampire-demon": {
+    "idle": {
+      "file": "vr/src/idle2.glb",
+      "clip": "idle2",
+      "scale": 100
+    },
+    "walk": {
+      "file": "vr/src/walk.glb",
+      "clip": "walk",
+      "scale": 100
+    },
+    "attack": {
+      "file": "vr/src/attack.glb",
+      "clip": "attack",
+      "scale": 100
+    },
+    "hit": {
+      "file": "vr/src/hit.glb",
+      "clip": "hit",
+      "scale": 100
+    },
+    "die": {
+      "file": "vr/src/die.glb",
+      "clip": "die",
+      "scale": 100
+    },
+    "run": {
+      "file": "vr/src/run.glb",
+      "clip": "run",
+      "scale": 100
+    },
+    "bite": {
+      "file": "vr/src/bite.glb",
+      "clip": "bite",
+      "scale": 100
+    },
+    "hiss": {
+      "file": "vr/src/hiss.glb",
+      "clip": "hiss",
+      "scale": 100
+    },
+    "pounce": {
+      "file": "vr/src/pounce.glb",
+      "clip": "pounce",
+      "scale": 100
+    },
+    "rise": {
+      "file": "vr/src/rise.glb",
+      "clip": "rise",
+      "scale": 100
+    },
+    "dash": {
+      "file": "vr/src/dash.glb",
+      "clip": "dash",
+      "scale": 100
+    }
   }
 }

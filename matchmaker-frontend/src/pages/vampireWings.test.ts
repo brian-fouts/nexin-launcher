@@ -236,7 +236,7 @@ describe('vampireWings (17d, CTO V6)', () => {
   })
 
   it('times the key poses per the brief', () => {
-    expect(timeline('hiss', 2.2).keys.map((k) => k[1])).toEqual(['fold', 'flare', 'flare', 'fold'])
+    expect(timeline('hiss', 2.2).keys.map((k) => k[1])).toEqual(['fold', 'spread', 'spread', 'fold'])
     const h = timeline('hiss', 2.2).keys
     expect(h[2][0] - h[1][0]).toBeGreaterThanOrEqual(0.5)
     expect(WINGS.blend).toBeGreaterThanOrEqual(0.15); expect(WINGS.blend).toBeLessThanOrEqual(0.3)

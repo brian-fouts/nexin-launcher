@@ -61,7 +61,8 @@ export function timeline(name: string, d: number, landing?: number): { keys: [nu
     case 'idle': return { keys: [[0, 'fold'], [0.3 * d, 'fold'], [0.45 * d, 'foldUp'], [0.6 * d, 'fold'], [0.78 * d, 'fold'], [0.78 * d + 0.12, 'twitch'], [0.78 * d + 0.3, 'fold']], sway: { deg: 3, axis: 'z' } }
     // the sneak walk keeps the default unbend (17Rc: less of it wrapped the fold over his bent head)
     case 'walk': case 'run': case 'dash': return { keys: [[0, 'fold']], sway: { deg: 4, axis: 'y' } }
-    case 'hiss': return { keys: [[0, 'fold'], [0.25, 'flare'], [Math.max(0.85, d - 0.5), 'flare'], [Math.max(1.1, d - 0.15), 'fold']] }
+    // the wide spread of the attack (17Rd): on the human the plain flare stood up over his head as a sail
+    case 'hiss': return { keys: [[0, 'fold'], [0.25, 'spread'], [Math.max(0.85, d - 0.5), 'spread'], [Math.max(1.1, d - 0.15), 'fold']] }
     // one flare on the wind-up, the forward sweep on the strike, then folded (17Rc: no second pump)
     case 'attack': return { keys: [[0, 'fold'], [0.2 * d, 'spread'], [0.36 * d, 'spread'], [0.42 * d, 'rake'], [0.55 * d, 'rake'], [0.8 * d, 'fold']] }
     case 'pounce': {

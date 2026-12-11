@@ -152,6 +152,9 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
     const axisW = unit(cross(up, fold))
     return { name: m, u: B[u], m: B[m], e: B[e], axis: rotT(bind.world[B[u]], axisW) }
   })
+  // wing_* joints (the Vampire) carry no tracks in the file: vampireWings.ts poses them at load and keeps them off the
+  // floor (vampireWings.test.ts "never below the floor"), so their static rest pose is left out of the floor checks
+  const codeMade = joints.map((j) => /^wing_/.test(bone(model.nodes[j].name)))
   for (const clip of model.clips) {
     const fail = (rule, msg) => fails.push({ rule, clip: clip.name, msg })
     const times = frameTimes(clip.seconds), n = times.length, dt = n > 1 ? times[1] - times[0] : 1 / FPS
@@ -223,7 +226,7 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
     let low = { y: Infinity }, high = { y: -Infinity }
     pos.forEach((ps, i) => {
       let y = Infinity, at = 0
-      ps.forEach((p, k) => { if (p[1] < y) { y = p[1]; at = k } })
+      ps.forEach((p, k) => { if (!codeMade[k] && p[1] < y) { y = p[1]; at = k } })
       const name = bone(model.nodes[joints[at]].name)
       if (y < low.y) low = { y, joint: name, t: times[i] }
       if ((planted[0][i] || planted[1][i]) && y > high.y) high = { y, joint: name, t: times[i] }

@@ -233,6 +233,8 @@ for c in motion-pass motion-sign; do
   check "motion: $c passes (full and game LOD)" 0 "$code"
   has "motion: $c checks the game LOD" "pass     characters/game/werewolf.glb" "$out"
 done
+node "$FX" "$T/mo/motion-wing" motion-wing; out=$(motion motion-wing); code=$?
+check "motion: a static code-animated wing joint below the floor is not a sink (vampireWings.ts poses it)" 0 "$code"
 has "motion: the in-place walk is carried at its ground speed" "carried 0.80 m/s" "$(motion motion-pass)"
 has "motion: per-clip numbers for the reviews (W10)" "walk 1.00s: slide 0.000 m, flip 11 deg, bend 0/67 deg (hyper/flex)" "$(motion motion-pass)"
 # rule:only = no other rule may fire for this fixture

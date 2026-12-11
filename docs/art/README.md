@@ -234,6 +234,15 @@ in order to attack. the only time it should try to touch the ground is when it d
     hole showed the tie's dark inner layer. Wing normals smoothed over welded positions.
   - Bind box: the wings' rest fold now matches the game fold, so the box the Menagerie scales to 1.9 m is the man
     (0-1.90 m). Before this, the rest-fold struts hung 0.2 m below the floor and he showed at ~1.72 m.
+- **17Rd (2026-12-11): extra clips.** The brief's table, as the Albine build: Zombie Running (`run`, a gait), Zombie
+  Biting (`bite`, "Feed"), Zombie Scream (`hiss`), Mutant Jump Attack (`pounce`), Zombie Stand Up (`rise`), Standing
+  Dodge Left (`dash`); 11 clips in the full model and the game LOD. Wings per clip from vampireWings.ts; hiss uses the
+  attack's wide `spread` (the plain flare stood up as a sail on the human). Source clips converted unchanged to
+  ~/nexin-art-work/vr/src/*.glb and recorded in matchmaker-frontend/art-sources.json (scale 100, W3). `die` and
+  `rise` are no longer lifted by the build's grounding (it lifted the hips 3-13 cm off the source, W3); the rise's
+  push-up puts the left ring finger 3-5 cm into the floor (source clip). Mouth inside lifted to #a02a2e (read black
+  under the Menagerie light). The wing joints carry no tracks in the file (vampireWings.ts poses them at load), so
+  the motion check leaves them out of its floor rule.
 - **Creature-from-human rule (new, general):** "a human with X traits" = a human source with the traits added (wings,
   claws, fangs, ears); never an X-creature source with human clothes added.
 

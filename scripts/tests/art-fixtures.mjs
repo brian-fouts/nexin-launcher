@@ -10,7 +10,7 @@
 // Clip pose cases (scripts/art-pose.mjs, model id mummy): pose-pass, pose-floor, pose-hands-high, pose-reach,
 //        pose-length, pose-start, pose-face-down, pose-end-upright, pose-foot-slide, pose-end-idle, pose-missing
 // Motion cases (scripts/art-motion.mjs, model id werewolf; writes <out>/art, <out>/sources, <out>/art-sources.json):
-//        motion-pass, motion-sign, motion-slide, motion-flip, motion-bend, motion-jitter, motion-sink, motion-float,
+//        motion-pass, motion-wing, motion-sign, motion-slide, motion-flip, motion-bend, motion-jitter, motion-sink, motion-float,
 //        motion-loop, motion-hip-lift, motion-no-record, motion-joints, motion-units
 import fs from 'fs'
 import path from 'path'
@@ -245,7 +245,7 @@ export function motionClips(name) {
   }
   const t19 = keys(19, 0.6)
   switch (name) {
-    case 'motion-pass': case 'motion-float': case 'motion-no-record': case 'motion-joints': case 'motion-units': break
+    case 'motion-pass': case 'motion-float': case 'motion-no-record': case 'motion-joints': case 'motion-units': case 'motion-wing': break
     case 'motion-sign': c.idle[1] = [M.SPINE, 'rotation', sway, sway.flatMap((x, i) => (i % 2 ? neg : (q) => q)(qx(2 * Math.sin(Math.PI * x))))]; break
     case 'motion-slide': c.hit.push([M.LFOOT, 'translation', [0, 0.6], [0, -45, 0, 8, -45, 0]]); break
     case 'motion-flip': c.hit[1] = [M.SPINE, 'rotation', [0, 0.3, 0.3001, 0.6], [...qx(0), ...qx(0), ...qx(120), ...qx(120)]]; break // a pop between two frames
@@ -259,7 +259,7 @@ export function motionClips(name) {
   return c
 }
 /** A rig-only GLB (no mesh) with these clips; `lift` cm moves the whole rig up (float), `rename` renames joints, `scale` 1 = a centimetre file. */
-export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01 } = {}) {
+export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01, wing = false } = {}) {
   const parts = [], bufferViews = [], accessors = []
   let at = 0
   const acc = (arr, type) => {
@@ -277,11 +277,13 @@ export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01 } = {}) {
   const arm = (s, x) => [n(`${s}Arm`, [15 * x, 15, 0], [M[`${s[0]}FORE`]]), n(`${s}ForeArm`, [25 * x, 0, 0], [M[`${s[0]}HAND`]]), n(`${s}Hand`, [25 * x, 0, 0])]
   const leg = (s, x) => [n(`${s}UpLeg`, [10 * x, -5, 0], [M[`${s[0]}LEG`]]), n(`${s}Leg`, [0, -45, 0], [M[`${s[0]}FOOT`]]), n(`${s}Foot`, [0, -45, 0], [M[`${s[0]}TOE`]]), n(`${s}ToeBase`, [0, -5, 10])]
   const nodes = [{ name: 'rig', scale: [scale, scale, scale], translation: [0, lift / 100, 0], children: [M.HIPS] },
-    n('Hips', [0, 100, 0], [M.SPINE, M.LUP, M.RUP]), n('Spine', [0, 20, 0], [M.HEAD, M.LARM, M.RARM]), n('Head', [0, 40, 0]),
-    ...arm('Left', 1), ...arm('Right', -1), ...leg('Left', 1), ...leg('Right', -1), { name: 'body', skin: 0 }]
+    n('Hips', [0, 100, 0], [M.SPINE, M.LUP, M.RUP]), n('Spine', [0, 20, 0], [M.HEAD, M.LARM, M.RARM, ...(wing ? [19] : [])]), n('Head', [0, 40, 0]),
+    ...arm('Left', 1), ...arm('Right', -1), ...leg('Left', 1), ...leg('Right', -1), { name: 'body', skin: 0 },
+    // motion-wing: a code-animated wing joint (vampireWings.ts poses it at load), static here 1.5 m down through the floor
+    ...(wing ? [{ name: 'wing_L_digit1', translation: [0, -150, 0] }] : [])]
   const json = {
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 18] }], nodes,
-    skins: [{ joints: Array.from({ length: 17 }, (_, i) => i + 1) }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
+    skins: [{ joints: [...Array.from({ length: 17 }, (_, i) => i + 1), ...(wing ? [19] : [])] }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
   }
   let j = Buffer.from(JSON.stringify(json)); j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)])
   const bin = Buffer.concat(parts), chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]) }
@@ -295,7 +297,7 @@ export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01 } = {}) {
  */
 export function writeMotion(dir, name, id = 'werewolf') {
   const c = motionClips(name), { idle, ...game } = c // eslint-disable-line no-unused-vars
-  const opts = { lift: name === 'motion-float' ? 6 : 0, rename: name === 'motion-joints' ? { LeftForeArm: 'LeftElbow' } : {}, scale: name === 'motion-units' ? 1 : 0.01 }
+  const opts = { lift: name === 'motion-float' ? 6 : 0, rename: name === 'motion-joints' ? { LeftForeArm: 'LeftElbow' } : {}, scale: name === 'motion-units' ? 1 : 0.01, wing: name === 'motion-wing' }
   const art = path.join(dir, 'art')
   fs.mkdirSync(path.join(art, 'characters/game'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'sources'), { recursive: true })
