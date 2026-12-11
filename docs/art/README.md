@@ -375,3 +375,10 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
     Rule (2026-12-11, mummy rework): an attack's hands move toward the target; no clip that reads as a victory or
     celebration pose (single fist or arm overhead). A stiff undead (mummy, golem) rises without hand push-offs or
     athletic moves. Mummy Grasp/Rise rework: [menagerie.md](menagerie.md#mummy-mummy-mummy) (plan feedback-2026-12-11).
+
+## Frost giant tint perf (2026-12-11, plan 2026-12-08 step 12, verifier local)
+
+- Build 1848299 (local, private art, headless Chrome 158, Apple M2, 4x CPU throttle, ~10 s): Crowd of 100, mixed roster
+  with frost giants, game LOD, shadows off: 14-17 fps, 462-530 draw calls, 373-374k tris, animate 14.7-17.0 ms,
+  draw 42.5-52.5 ms. Unthrottled: 59 fps, 469 calls. Console clean. The mixed-roster crowd was already below 30 fps
+  at 4x before this step (6.1 fps, plan step 15 notes); the tint adds no textures or draw calls (cloned materials only).
