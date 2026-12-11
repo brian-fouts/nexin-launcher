@@ -51,6 +51,18 @@ for g in $GAMES; do
     check "$g missing /art/ file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
     check "$g missing /art/ file: no-store" "no-store" "$(cc "$hdrs")"
     check "$g missing /art/ file: still allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
+    # art-versioned URLs (src/artVersion.ts) serve the same file, with the art headers
+    for d in art art-textures; do
+      mkdir -p "$html/$d/sub"; echo "v-$d" > "$html/$d/sub/ver-probe.bin"
+      body="$(curl -s -D "$tmp/h" -H "Origin: $ORIGIN" "http://127.0.0.1:$port/$d/_v/0123abcdef45/sub/ver-probe.bin")"
+      hdrs="$(tr -d '\r' < "$tmp/h")"
+      check "$g /$d/_v/<hash>/ file: 200" "200" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+      check "$g /$d/_v/<hash>/ file: same file" "v-$d" "$body"
+      check "$g /$d/_v/<hash>/ file: hour cache" "public, max-age=3600" "$(cc "$hdrs")"
+      check "$g /$d/_v/<hash>/ file: allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
+      hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/$d/_v/0123abcdef45/sub/missing-XYZ.bin" | tr -d '\r')"
+      check "$g missing /$d/_v/<hash>/ file: no-store" "no-store" "$(cc "$hdrs")"
+    done
   fi
 done
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

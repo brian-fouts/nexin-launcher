@@ -1,7 +1,12 @@
 import "./style.css";
+import { DefaultLoadingManager } from "three";
 import { mountFps } from "./fpsMeter";
+import { artUrl } from "./artVersion";
 
 mountFps(); // owner: every game shows its framerate at all times
+// every three.js load (textures, models and the textures inside them) of /art/ or /art-textures/ goes to its
+// art-versioned URL, so changed art is never served stale (artVersion.ts)
+DefaultLoadingManager.setURLModifier((u) => artUrl(u));
 import { isMuted, play, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";

@@ -10,15 +10,16 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { Heights, POWER_LOOK, Ring, TEAM, rayGround, type Static } from "./flintlockLogic";
 import { WALL_DRAW, arenaLayout, loadGate, type ArenaStatus, type Layout } from "./flintlockArena";
-import { arenaTextureUrls } from "./flintlockArenaTextures";
+import { arenaFetchUrls, arenaTextureUrls } from "./flintlockArenaTextures";
+import { artUrl } from "../artVersion";
 import { ArenaView } from "./flintlockArenaView";
 import { RING_MS, explosionParts, fireColor, partAlpha, partAt, scorchAlpha, type Part, type PartKind } from "./flintlockFxLogic";
 
 const CAM = { up: 820, back: 430, fov: 45 };
 const BODY = 74; // a Gunner's height in world units (the server's BODY_H 72)
 const base = () => (import.meta.env.BASE_URL ?? "/").replace(/\/?$/, "/");
-export const GUNNER_URL = () => `${base()}art/characters/game/gunner.glb`;
-export const GUN_URL = () => `${base()}art/characters/guns/game/blunderbuss.glb`;
+export const GUNNER_URL = () => artUrl(`${base()}art/characters/game/gunner.glb`);
+export const GUN_URL = () => artUrl(`${base()}art/characters/guns/game/blunderbuss.glb`);
 
 export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: number; moving: boolean; rolling: boolean;
   firing: boolean; carry: number; shield: boolean; buffs: string[] };
@@ -113,9 +114,9 @@ export class FlintScene {
     const token = ++this.arenaToken;
     let layout: Layout;
     try { layout = arenaLayout(st); } catch (e) { console.error(e); this.arenaState = "error"; return; }
-    const urls = arenaTextureUrls(layout.arena);
+    const urls = arenaTextureUrls(layout.arena), fetchUrls = arenaFetchUrls(layout.arena);
     const loader = new THREE.TextureLoader();
-    loadGate(urls.map((u) => () => loader.loadAsync(u))).then((texs) => {
+    loadGate(fetchUrls.map((u) => () => loader.loadAsync(u))).then((texs) => {
       if (this.dead || token !== this.arenaToken) { texs.forEach((t) => t.dispose()); return; }
       const view = new ArenaView(layout, new Map(urls.map((u, i) => [u, texs[i]])), this.renderer.capabilities.getMaxAnisotropy());
       view.applyLook(this.sun, this.hemi, this.scene.fog as THREE.Fog, this.renderer);

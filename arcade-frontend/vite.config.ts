@@ -1,9 +1,30 @@
 import { defineConfig } from "vitest/config";
 import type { Plugin } from "vite";
-import { readdirSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { manifest, type BuiltFile } from "./src/preloadManifest";
 import { polarCoat } from "./src/build/polarCoat";
+import { artUrl } from "./src/artVersion";
+
+/** The art version (src/artVersion.ts): a hash of every file under public/art (the private art image, copied in by
+ *  the Dockerfile before the build) and public/art-textures, paths and contents. Changes whenever any art changes. */
+let artVer: string | null = null;
+function artVersion(): string {
+  if (artVer !== null) return artVer;
+  const h = createHash("sha256");
+  const walk = (dir: string) => {
+    if (!existsSync(dir)) return;
+    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else { h.update(relative(__dirname, p)); h.update("\0"); h.update(readFileSync(p)); }
+    }
+  };
+  walk(resolve(__dirname, "public/art"));
+  walk(resolve(__dirname, "public/art-textures"));
+  return (artVer = h.digest("hex").slice(0, 12));
+}
 
 // Writes dist/preload.json (src/preloadManifest.ts) so the matchmaker can preload this game's files.
 function preloadManifestPlugin(): Plugin {
@@ -22,12 +43,17 @@ function preloadManifestPlugin(): Plugin {
         }
       };
       walk(out);
-      writeFileSync(join(out, "preload.json"), JSON.stringify(manifest(files)));
+      // art files are requested at their versioned URL (src/artVersion.ts), so that's what the matchmaker preloads
+      const ver = artVersion();
+      const versioned = files.map((f) => ({ ...f, path: artUrl("/" + f.path, ver).slice(1) }));
+      writeFileSync(join(out, "preload.json"), JSON.stringify(manifest(versioned)));
     },
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // the art version only in builds; the dev server serves /art/ unversioned (src/artVersion.ts)
+  define: command === "build" ? { __ART_VER__: JSON.stringify(artVersion()) } : {},
   plugins: [preloadManifestPlugin(), polarCoat()],
   // the ice games' monsters come from procedural-animals, which builds in module workers it creates itself
   worker: { format: "es", plugins: () => [polarCoat()] },
@@ -44,4 +70,4 @@ export default defineConfig({
   },
   // css: hud.css is processed (not blanked) so its tests can read it with ?raw
   test: { environment: "node", include: ["src/**/*.test.ts"], css: { include: [/hud\.css/] } },
-});
+}));

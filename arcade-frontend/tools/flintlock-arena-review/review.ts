@@ -14,7 +14,7 @@ import type { Static } from "../../src/games/flintlockLogic";
 
 type Any = any; // the scene's private parts, for the mask pass only
 
-THREE.DefaultLoadingManager.setURLModifier((u) => u.replace(/^\/art\//, "/tools/flintlock-arena-review/.out/art/"));
+THREE.DefaultLoadingManager.setURLModifier((u) => u.replace(/^\/art\/(_v\/[0-9a-f]+\/)?/, "/tools/flintlock-arena-review/.out/art/"));
 const W = 1400, H = 620;
 // tuning aids: ?look={"Quarry":{"exposure":1.2,...}} overrides ARENA_LOOK fields; ?levels=1 takes only the level shots
 const q = new URLSearchParams(location.search);

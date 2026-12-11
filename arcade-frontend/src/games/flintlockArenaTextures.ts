@@ -2,7 +2,9 @@
 // pass"; tech L3/L4). Poly Haven CC0 1k JPG, graded offline to the brief: diffuse + nor_gl (OpenGL normal), roughness a
 // material constant, skirt diffuse-only at 512. The files ship in the private art image (`/art/textures/flintlock/`,
 // scripts/art-image.sh) except the cobble diffuse, which is the repo's graded copy shared with Castle Squabble.
-// Only the selected arena's files are fetched. DOM-free: tested in flintlockArenaTextures.test.ts.
+// Only the selected arena's files are fetched, at their art-versioned URL (artVersion.ts). DOM-free: tested in flintlockArenaTextures.test.ts.
+
+import { ART_VER, artUrl } from "../artVersion";
 
 export type ArenaName = "Old Fort" | "Quarry";
 
@@ -58,6 +60,12 @@ export const ARENA_TEXTURES: Record<ArenaName, ArenaTextures> = {
 export function arenaTextureUrls(arena: ArenaName): string[] {
   const t = ARENA_TEXTURES[arena];
   return [...t.sets, t.skirt].flatMap((s) => (s.normal ? [s.diffuse, s.normal] : [s.diffuse]));
+}
+
+/** The URLs the arena actually requests: arenaTextureUrls with the art version in the path, so a regraded texture is
+ *  never served stale by CloudFront or the browser (artVersion.ts). Same order. */
+export function arenaFetchUrls(arena: ArenaName, ver: string = ART_VER): string[] {
+  return arenaTextureUrls(arena).map((u) => artUrl(u, ver));
 }
 
 /** GPU bytes of the arena's textures once uploaded: RGBA8 with a full mip chain (x4/3), as tech L3 counts them. */
