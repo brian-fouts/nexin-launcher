@@ -116,7 +116,9 @@ render_releases() { # template image old-rendered-file tag... -> the rendered fi
 
 release_status() { # namespace service tag -> the release's status JSON (nexin_game.write_status); fails if unknown
   [[ "${DRY_RUN:-0}" != 1 ]] || return 1
-  ssh "$SERVER" "sudo k3s kubectl -n $1 exec deploy/$2-$3 -- cat $STATUS_FILE" 2> /dev/null
+  # -n: never read stdin. Called inside main's `while read ... < $DEPLOY_TAGS` loop, ssh ate the remaining services
+  # (2026-12-11: arcade-frontend and matchmaker-frontend were built and pushed but never pinned or rolled out).
+  ssh -n "$SERVER" "sudo k3s kubectl -n $1 exec deploy/$2-$3 -- cat $STATUS_FILE" 2> /dev/null
 }
 
 session_count() { # status JSON on stdin -> number of live sessions, or "?" if it can't be read
@@ -338,7 +340,7 @@ main() {
   sync_to_origin
   echo "== pinning on origin/main $(git rev-parse --short=12 HEAD)"
   local pinned; pinned=$(mktemp)
-  while read -r s line; do
+  while read -r -u 3 s line; do  # fd 3: commands in the loop may read stdin
     tag=${line##*:}
     [[ "$tag" != *dirty* ]] || { echo "$s built from a dirty tree ($tag): refusing" >&2; rm -f "$pinned"; exit 1; }
     ns=$(namespace_for "$s")
@@ -352,7 +354,7 @@ main() {
       if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ update_releases $s $tag"
       else rel=$(update_releases "$s" "$tag") || { echo "release update for $s failed" >&2; exit 1; }; files+=("$rel"); fi
     fi
-  done < "$DEPLOY_TAGS"
+  done 3< "$DEPLOY_TAGS"
   mv "$pinned" "$DEPLOY_TAGS"
   if (( ${#files[@]} )) && ! git diff --quiet -- "${files[@]}"; then
     run git add -- "${files[@]}"
@@ -368,10 +370,10 @@ main() {
   for s in "$@"; do  # only after the new release is up: remove drained/stopped releases (and the old Deployment)
     if releases_enabled "$s"; then run gc_releases "$s"; fi
   done
-  while read -r s line; do
+  while read -r -u 3 s line; do  # fd 3: commands in the loop may read stdin
     repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
     run move_stable "$repo" "$tag"
-  done < "$DEPLOY_TAGS"
+  done 3< "$DEPLOY_TAGS"
   echo "deployed: $* ($built), pushed to GitHub"
 }
 
