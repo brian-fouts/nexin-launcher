@@ -87,7 +87,10 @@ const DRIFT = new THREE.Vector3() // scratch for drift(): no allocation per fram
  * time, playback rate] segments). The archer's 1-second shot is the 5-second 'Shooting Arrow' clip, fast through
  * the draw and the long hold at full draw (owner: about one arrow a second).
  */
-export type Move = { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number }
+export type Move = { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number
+  /** Seconds the one-shot cross-fades in over the loop (default 0.15), and a ground walker eases its speed to 0 over the
+   *  same time instead of stopping dead (owner 2026-12-11, the Mummy's walk -> Grasp snapped its leaning torso upright). */
+  blendIn?: number }
 
 /** Playback rate at clip time t: the first warp segment that t hasn't passed yet. */
 export function warpRate(warp: [number, number][] | undefined, t: number): number {
@@ -438,15 +441,16 @@ export class CharacterActor {
     if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted') }
     // after die (held by clampWhenFinished) the next clip (a rise, an attack) takes over at full weight
     if (this.dead && name !== 'die') { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(0.15) }
+    const blend = move.blendIn ?? 0.15 // the loop fades out over the same time, so the weights always sum to 1
     if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death'); if (this.flies) { this.dying = 0; this.fallSpeed = 0 } } // falls to the ground
-    action.reset().setLoop(sameAsLoop ? THREE.LoopRepeat : THREE.LoopOnce, sameAsLoop ? Infinity : 1).fadeIn(0.15).play()
+    action.reset().setLoop(sameAsLoop ? THREE.LoopRepeat : THREE.LoopOnce, sameAsLoop ? Infinity : 1).fadeIn(blend).play()
     action.time = sameAsLoop ? loopTime : move.start ?? 0
     action.timeScale = warpRate(move.warp, action.time)
     // every one-shot holds its last frame when it ends (owner 2026-12-11, the Harpy popping upright after its rake): an
     // unclamped LoopOnce action switches itself off on its last frame, so its fade-out did nothing and the loop fading back
     // in shared its weight with the rest pose (a frame of the T-pose, blending away over FADE)
     action.clampWhenFinished = true
-    this.loop?.fadeOut(0.15)
+    this.loop?.fadeOut(blend)
     this.loop = null
     this.emit('actionStart', { name: button })
     this.runs++
@@ -475,9 +479,12 @@ export class CharacterActor {
   }
 
   update(dt: number) {
-    if (this.speed > 0 && !this.dead && (!this.oneShot || this.flies)) { // a flyer keeps flying while it attacks
-      this.position.x += Math.sin(this.heading) * this.speed * dt
-      this.position.z += Math.cos(this.heading) * this.speed * dt
+    // a flyer keeps flying while it attacks; a walker stops for a one-shot, easing to 0 over its blendIn as the walk fades out
+    const shot = this.flies ? null : this.oneShot, ease = shot?.move.blendIn
+    const speed = !shot ? this.speed : ease && shot.elapsed < ease ? this.speed * (1 - shot.elapsed / ease) : 0
+    if (speed > 0 && !this.dead) {
+      this.position.x += Math.sin(this.heading) * speed * dt
+      this.position.z += Math.cos(this.heading) * speed * dt
     }
     // take off / land
     if (this.dying !== null) { this.dying += dt; [this.altitude, this.fallSpeed] = fallStep(this.altitude, this.fallSpeed, dt) }

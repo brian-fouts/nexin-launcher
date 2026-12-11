@@ -41,7 +41,7 @@ export type Creature = {
   /** Always in the air (dragons: owner). */
   flies?: boolean
   /** Buttons that replay a clip differently (menagerieCharacter Move): faster, from a later start, in a row. */
-  moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number }>
+  moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number; blendIn?: number }>
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
   vehicle?: 'wagon'
   /** A Castle Squabble building (its RECIPES kind, src/castle/castleBuildingsLogic.ts): built live, no moves. */
@@ -114,7 +114,10 @@ export const CHARACTERS: Creature[] = [
   // the Mummy (horror five, plan 2026-12-10 step 5): Mixamo's Romero wrapped in grey-brown linen bandages (painted atlas
   // over Poly Haven's CC0 rough_linen weave, eye slit and torn mouth, loose alphaTest strips), Mixamo clips: Injured
   // Walk, Superhuman Choke Lift (Grasp), Shove Reaction, Standing Death Backward, Injured Hurting Idle, Stand Up (Rise)
-  { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'Updated: Mummy Grasp (two-arm reach) and Rise (stiff rise from its back)', labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
+  { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'Updated: Mummy Grasp (two-arm reach) and Rise (stiff rise from its back)',
+    // owner 2026-12-11 "the transition from walk to attack doesn't look that smooth": Injured Walk leans the hips ~25 deg
+    // off Grasp/Shove frame 0, so both cross-fade in slower and the walk eases to a stop (Move.blendIn, menagerieBlend.test.ts)
+    moves: { attack: { clip: 'attack', blendIn: 0.35 }, hit: { clip: 'hit', blendIn: 0.3 } }, labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
   // the Werewolf was pulled 2026-12-11 (owner: "has no redeeming qualities"); its files are parked in the art image
   // (parked/werewolf-howling.glb) and it returns rebuilt in plan feedback-2026-12-11 "Werewolf redo" step 5
   // the Scarecrow (horror five, plan 2026-12-10 step 9): pick 1 (Purple.Point) failed the AI check (its page says Sora +
