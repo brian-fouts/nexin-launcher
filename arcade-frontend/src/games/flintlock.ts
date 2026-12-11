@@ -6,9 +6,12 @@ import "./flintlock.css";
 import { play } from "../audio";
 import { Snapshots, blendById, lerp, moveVector } from "../util";
 import { Hud } from "./hud";
+import { Shop } from "./shop";
+import { SHOPS } from "./shopLogic";
+import { ShopProximity } from "./chonkShopLogic";
 import type { Tile } from "./commandBar";
 import {
-  BUY_KEYS, GADGET_ICON, MoveLatch, gunVerb, rollVerb, GADGET_KEYS, GUN_ICON, GUN_KEYS, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction,
+  GADGET_ICON, MoveLatch, flintShopItems, gunVerb, rollVerb, GADGET_KEYS, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction,
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
@@ -40,6 +43,9 @@ export default function flintlock(c: GameCtx): GameClient {
   const aim = { x: 0, y: 0 };
   const floats: { x: number; y: number; text: string; color: string; t0: number }[] = [];
   const isPlayer = c.role === "player";
+  const shop = isPlayer ? new Shop(c.hud, SHOPS["flintlock-flags"], "flintlock-flags",
+    (k) => send(st?.guns[k] ? { act: "gun", gun: k } : { act: "buy", item: k })) : null;
+  const prox = new ShopProximity();
 
   const say = (html: string) => {
     feed.push({ html, t0: performance.now() });
@@ -60,6 +66,13 @@ export default function flintlock(c: GameCtx): GameClient {
     const k = e.key.toLowerCase();
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat) {
+      if (k === "b" && shop) {
+        if (shop.isOpen) { shop.close(); prox.dismiss(); }
+        else if (lastG?.me?.base) { shop.open(); prox.reopen(); }
+        else c.toast("The shop is at your base (the glowing circle)", "#ffd43b");
+        return;
+      }
+      if (k === "escape" && shop?.isOpen) { shop.close(); prox.dismiss(); return; }
       if (k === " ") send({ act: "roll" });
       else act(keyAction(k, order));
     }
@@ -102,10 +115,10 @@ export default function flintlock(c: GameCtx): GameClient {
   }
   const timer = setInterval(() => { if (mouse.right) walk(); else send(); }, 50);
 
-  /** Bottom bar tiles: your gadgets (1-5) always; at your base also buying (6-0) and the armory (Z X C V). */
-  const tiles = (inBase: boolean) => {
+  /** Bottom bar tiles: the verbs only: Fire, Roll and your gadgets (1-5). */
+  const tiles = () => {
     if (!st) return;
-    const key = `${inBase}|${lastG?.me?.gun}`; // the Fire tile shows the gun in hand
+    const key = `${lastG?.me?.gun}`; // the Fire tile shows the gun in hand
     if (key === tileKey) return;
     tileKey = key;
     const myGun = lastG?.me?.gun ?? "musket";
@@ -121,12 +134,7 @@ export default function flintlock(c: GameCtx): GameClient {
       key: `use-${g}`, hot: GADGET_KEYS[i], label: st!.gadgets[g].name, icon: GADGET_ICON[g] ?? "•", desc: st!.gadgets[g].desc,
       onClick: () => send({ act: "use", item: g }),
     })));
-    if (inBase) {
-      order.gadgets.forEach((g, i) => list.push({ key: `buy-${g}`, hot: BUY_KEYS[i], label: `Buy ${st!.gadgets[g].name}`,
-        icon: "🪙", desc: `${st!.gadgets[g].desc} Costs ${st!.gadgets[g].cost} coins.`, onClick: () => send({ act: "buy", item: g }) }));
-      order.guns.forEach((g, i) => list.push({ key: `gun-${g}`, hot: GUN_KEYS[i].toUpperCase(), label: st!.guns[g].name,
-        icon: GUN_ICON[g] ?? "🔫", desc: `${st!.guns[g].desc} Swapping takes ${st!.swap_lock} s to unpack.`, onClick: () => send({ act: "gun", gun: g }) }));
-    }
+    // buying and the armory are the shop popover's (owner: never in the bar where you use things)
     shell.setTiles(list);
   };
 
@@ -182,16 +190,19 @@ export default function flintlock(c: GameCtx): GameClient {
       shell.scoreboard((g.board as any[]).slice().sort((a, b) => a.tm - b.tm || b.k - a.k).map((p) => ({
         name: p.n, color: TEAM[p.tm], score: `${p.k}/${p.d}${p.c ? ` 🚩${p.c}` : ""}${p.st >= 2 ? ` [${p.st}]` : ""}`, me: p.id === myId })));
       if (me && st) {
-        tiles(me.base);
+        tiles();
+        if (shop) {
+          const to = prox.update(!!me.base && me.alive, shop.isOpen);
+          if (to === "open") shop.open(); else if (to === "close") shop.close();
+          shop.update(flintShopItems(st, me), me.coins, !me.base || !me.alive);
+        }
         const gv = gunVerb(me, st.swap_lock), rv = rollVerb(me, st.roll_cd ?? 3);
         shell.bar.update("fire", { cost: gv.left, ready: gv.ready, cool: gv.cool, on: mouse.down && gv.ready });
         shell.bar.update("roll", { cost: rv.left, ready: rv.ready, cool: rv.cool });
         for (const gd of order.gadgets) {
           const have = me.alive && me.inv[gd] > 0;
           shell.bar.update(`use-${gd}`, { cost: `x${me.inv[gd] ?? 0}`, disabled: !have, ready: have });
-          shell.bar.update(`buy-${gd}`, { cost: `${st.gadgets[gd].cost}`, disabled: me.coins < st.gadgets[gd].cost });
         }
-        for (const gn of order.guns) shell.bar.update(`gun-${gn}`, { on: me.gun === gn });
         const buffs = Object.entries(me.bf ?? {}).map(([k, v]) => `${k} ${v}s`).join(", ");
         shell.select({
           title: me.alive ? `You: ${gunName(me.gun)}` : `Back in ${me.rs.toFixed(0)} s`,
@@ -202,9 +213,9 @@ export default function flintlock(c: GameCtx): GameClient {
             ...(buffs ? [["Power", buffs] as [string, string]] : []),
             ...(me.fl !== null && me.fl !== undefined ? [["Flag", "you carry it: run home!"] as [string, string]] : []),
           ],
-          hint: me.base ? "At your base: 6-0 buy gadgets, Z X C V swap guns" : "Your base (the glowing circle) has the armory and the shop",
+          hint: me.base ? "At your base: the shop (B) sells gadgets and swaps guns" : "Your base (the glowing circle) has the armory and the shop (B)",
         });
-        shell.afford(me.coins, order.gadgets.map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press its number (6-0)" })));
+        shell.afford(me.coins, order.gadgets.map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base: its shop (B) opens there" })));
         banner.textContent = !me.alive ? `Respawning in ${Math.ceil(me.rs)}` : me.fl !== null && me.fl !== undefined ? "You have the flag: bring it home!" : "";
         banner.classList.toggle("show", !!banner.textContent);
       }
@@ -239,6 +250,7 @@ export default function flintlock(c: GameCtx): GameClient {
         return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: latch.moving(p.id, step, now),
           rolling: p.rl, firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf };
       });
+      shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, shell.bottomH);
       scene.resize(w, h, dpr);
       scene.draw(now, dt, draw, { ...b, pr });
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
@@ -311,6 +323,7 @@ export default function flintlock(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointermove", pm);
       c.canvas.removeEventListener("pointerdown", pd);
       c.canvas.removeEventListener("contextmenu", cm);
+      shop?.destroy();
       shell.destroy();
       scene.destroy();
     },

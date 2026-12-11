@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Heights, Ring, flagLine, fmtClock, gunState, keyAction, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
-import { MoveLatch, gunVerb, rollVerb } from "./flintlockLogic";
+import { MoveLatch, flintShopItems, gunVerb, rollVerb, type Static } from "./flintlockLogic";
+import { SHOPS, costText, tooltip } from "./shopLogic";
 
 const grid = ["####", "#01#", "#ab#", "####"];
 const hs = new Heights(grid, 64, 64, 256);
@@ -112,5 +113,29 @@ describe("verb buttons (owner: the main gun is a big icon, green when ready, gre
   it("roll: recharge from the server's roll_cd", () => {
     expect(rollVerb(me, 3)).toMatchObject({ ready: true });
     expect(rollVerb({ ...me, roll: 1.5 }, 3)).toEqual({ ready: false, cool: 0.5, left: "1.5s" });
+  });
+});
+
+describe("the base shop popover (owner: never buy from the bar where you use things)", () => {
+  const st = {
+    gadgets: { bomb: { name: "Powder bomb", desc: "Boom.", cost: 15 }, tar: { name: "Tar pot", desc: "Sticky.", cost: 10 },
+      keg: { name: "Powder keg", desc: "Big boom.", cost: 30 }, mantlet: { name: "Mantlet", desc: "Cover.", cost: 20 },
+      tonic: { name: "Tonic", desc: "Heals.", cost: 12 } },
+    guns: { musket: { name: "Long musket", desc: "Far." }, blunderbuss: { name: "Blunderbuss", desc: "Near." },
+      volley: { name: "Volley gun", desc: "Many." }, mortar: { name: "Mortar gun", desc: "Lobs." } },
+    swap_lock: 1.5,
+  } as unknown as Static;
+  it("lists every gadget (with how many you carry) and every gun (the one in hand held), matching the shop's cells", () => {
+    const items = flintShopItems(st, { inv: { bomb: 2 }, gun: "musket" });
+    expect(items.map((i) => i.key)).toEqual(SHOPS["flintlock-flags"].items.map((i) => i.key));
+    const bomb = items.find((i) => i.key === "bomb")!, musket = items.find((i) => i.key === "musket")!, mortar = items.find((i) => i.key === "mortar")!;
+    expect(bomb.badge).toBe("x2");
+    expect(costText(bomb)).toBe("15 coins");
+    expect(tooltip(bomb, 10)).toMatchObject({ title: "Powder bomb · x2", can: false });
+    expect(tooltip(bomb, 10).lines[0]).toBe("Cost: 15 coins (need 5 more)");
+    expect(costText(musket)).toBe("held");
+    expect(tooltip(musket, 0)).toMatchObject({ can: false, lines: ["In your hands", expect.stringContaining("Far.")] });
+    expect(costText(mortar)).toBe("free");
+    expect(tooltip(mortar, 0).can).toBe(true);
   });
 });

@@ -1,6 +1,8 @@
 // Flintlock Flags' DOM-free parts (tested in flintlockLogic.test.ts): the arena's heights from the server's grid,
 // where the cursor's ray meets the ground, the kill feed's lines, the HUD's numbers and tiles, the scorch-mark ring.
 
+import type { ShopItem } from "./shopLogic";
+
 export const TEAM = ["#e0473a", "#3fbf6a"]; // Red, Green: the flag circles, rings and name plates
 export const TEAM_NAMES = ["Red", "Green"];
 
@@ -179,4 +181,18 @@ export function gunVerb(me: { cd: number; lock: number; burst: number; rl: numbe
 export function rollVerb(me: { roll: number; alive: boolean }, rollCd: number): VerbLook {
   if (!me.alive) return { ready: false, cool: 1, left: "" };
   return verb(me.roll, rollCd);
+}
+
+/** The base shop popover's items (shopLogic SHOPS["flintlock-flags"]): gadgets with how many you carry, and the
+ *  armory's guns (free; the one in hand is "held"). */
+export function flintShopItems(st: Static, me: { inv: Record<string, number>; gun: string }): ShopItem[] {
+  const gadgets = Object.entries(st.gadgets).map(([k, g], i) => ({
+    key: k, label: g.name, hot: BUY_KEYS[i], level: 0, max: 99, cost: g.cost, unit: " coins",
+    badge: `x${me.inv[k] ?? 0}`, about: g.desc,
+  }));
+  const guns = Object.entries(st.guns).map(([k, g], i) => ({
+    key: k, label: g.name, hot: GUN_KEYS[i]?.toUpperCase(), level: 0, max: 1, cost: 0, held: me.gun === k, badge: "",
+    about: `${g.desc} Swapping takes ${st.swap_lock} s to unpack.`,
+  }));
+  return [...gadgets, ...guns];
 }

@@ -20,6 +20,18 @@ export const SHOPS: Record<string, ShopDef> = {
     ],
   },
   // plan 2026-12-08 step 5: the six 20-level upgrades at your bank's shop (only open while you stand at it)
+  // owner 2026-12-11: buying lives in its own popover, never in the bar where you use things. Gadgets (6-0) and the
+  // armory's guns (Z X C V); opens when you step into your base.
+  "flintlock-flags": {
+    title: "Base armory & shop", key: "b",
+    items: [
+      { key: "bomb", hot: "6", placeholder: "💣" }, { key: "tar", hot: "7", placeholder: "🟤" },
+      { key: "keg", hot: "8", placeholder: "🛢️" }, { key: "mantlet", hot: "9", placeholder: "🛡️" },
+      { key: "tonic", hot: "0", placeholder: "🧪" },
+      { key: "musket", hot: "Z", placeholder: "🎯" }, { key: "blunderbuss", hot: "X", placeholder: "💥" },
+      { key: "volley", hot: "C", placeholder: "⚙️" }, { key: "mortar", hot: "V", placeholder: "🎆" },
+    ],
+  },
   "chonk-sticks": {
     title: "Chonk shop", key: "u",
     items: [
@@ -70,13 +82,26 @@ export interface ShopItem {
   cost: number; // the next level's price (ignored at MAX)
   now?: string; next?: string; // what the current and the next level give, in words
   does?: string; // one level's change, in words
+  // shops of things you stock up on or pick (Flintlock's gadgets and armory) rather than level up:
+  badge?: string; // shown instead of "level/max" (e.g. "x2" owned)
+  unit?: string; // the currency after a price (default "g")
+  held?: boolean; // already yours (the gun in hand): nothing to buy
+  about?: string; // what it does, a tooltip line
 }
 
 export const isMax = (i: ShopItem) => i.level >= i.max;
-export const costText = (i: ShopItem) => (isMax(i) ? "MAX" : `${i.cost}g`);
+export const costText = (i: ShopItem) => (i.held ? "held" : isMax(i) ? "MAX" : i.cost ? `${i.cost}${i.unit ?? "g"}` : "free");
 
 /** The tooltip's lines (plain text: shop.ts sets them with textContent). Always the cost (or MAX) and the next level. */
 export function tooltip(i: ShopItem, gold: number): { title: string; lines: string[]; can: boolean } {
+  if (i.badge !== undefined || i.held) {
+    const title = i.badge ? `${i.label} · ${i.badge}` : i.label;
+    if (i.held) return { title, lines: ["In your hands", ...(i.about ? [i.about] : [])], can: false };
+    const u = i.unit ?? "g";
+    const can = gold >= i.cost;
+    return { title, can, lines: [i.cost ? `Cost: ${i.cost}${u}${can ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}` : "Free",
+      ...(i.about ? [i.about] : []), can ? "Right-click to get it" : "Not enough coins"] };
+  }
   const title = `${i.label} · level ${i.level}/${i.max}`;
   if (isMax(i)) return { title, lines: ["MAX", ...(i.now ? [`Now: ${i.now}`] : [])], can: false };
   const lines = [`Cost: ${i.cost}g${gold < i.cost ? ` (need ${i.cost - Math.floor(gold)} more)` : ""}`];

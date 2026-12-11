@@ -84,7 +84,7 @@ export class Shop {
       b.onpointerleave = () => { if (this.hover === it.key) { this.hover = null; this.paintTip(); } };
       b.onpointerdown = (e) => {
         const what = shopClick(e.button);
-        if (what === "buy" && !b.classList.contains("off")) { e.preventDefault(); this.onBuy(it.key); }
+        if (what === "buy" && !b.classList.contains("off") && !b.classList.contains("max")) { e.preventDefault(); this.onBuy(it.key); }
         if (what) { this.hover = it.key; this.paintTip(); }
       };
       this.grid.append(b);
@@ -124,7 +124,7 @@ export class Shop {
   /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */
   update(items: ShopItem[], gold: number, disabled = false) {
     const g = Math.floor(gold);
-    const key = JSON.stringify([items.map((i) => [i.level, i.cost]), g, disabled]);
+    const key = JSON.stringify([items.map((i) => [i.level, i.cost, i.badge, i.held]), g, disabled]);
     if (key === this.stateKey) return;
     this.stateKey = key;
     this.gold = g;
@@ -132,11 +132,11 @@ export class Shop {
       this.items.set(it.key, it);
       const c = this.cells.get(it.key);
       if (!c) continue;
-      c.lv.textContent = `${it.level}/${it.max}`;
+      c.lv.textContent = it.badge ?? `${it.level}/${it.max}`;
       c.cost.textContent = costText(it);
       c.el.classList.toggle("off", disabled); // not `disabled`: a disabled button gets no hover, and the tooltip must show
-      c.el.classList.toggle("max", isMax(it));
-      c.el.classList.toggle("poor", !isMax(it) && g < it.cost);
+      c.el.classList.toggle("max", isMax(it) || !!it.held);
+      c.el.classList.toggle("poor", !isMax(it) && !it.held && g < it.cost);
       c.el.setAttribute("aria-label", `${it.label}, level ${it.level} of ${it.max}, ${costText(it)}`);
     }
     this.paintTip();
@@ -145,7 +145,7 @@ export class Shop {
   private paintTip() {
     const it = this.hover ? this.items.get(this.hover) : null;
     if (!it) {
-      this.tipTitle.textContent = "Hover an upgrade";
+      this.tipTitle.textContent = "Hover an item";
       this.tipLines.replaceChildren(Object.assign(document.createElement("div"), { textContent: "Right-click buys it" }));
       return;
     }
