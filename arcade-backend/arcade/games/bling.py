@@ -21,6 +21,9 @@ from . import route
 from .base import BaseGame, circle_rect_push, clamp, dist, num, r1
 
 TICK = 20
+# the scoreboard's columns (Tab / Scores in game and the game-over table; plan 2026-12-11 step 3): key, header
+SCORE_COLS = [["st", "Status"], ["hp", "Garage %"], ["n_units", "Grunts"], ["k", "Kills"], ["lost", "Lost"],
+              ["gk", "Garages"], ["bling", "Bling lv"]]
 PLOT, GAP = 600, 150
 N = 3
 SIZE = N * PLOT + (N + 1) * GAP  # 2400
@@ -284,6 +287,7 @@ class Game(BaseGame):
         gx, gy = plot_center(*home)
         self.p[pid] = {"name": name, "color": len(self.p), "home": home, "gx": gx, "gy": gy, "garage": GARAGE_HP,
                        "gold": float(self.start_gold), "lv": {k: 0 for k in TRACKS}, "spawn": 0.0, "kills": 0,
+                       "lost": 0, "gk": 0, "n_units": 0,  # the scoreboard (plan 2026-12-11 step 3, tech B6)
                        "rally": self._yard(gx, gy), "out": False, "ai": {"t": 0.0}}
         self.names[pid] = name
         return True
@@ -461,6 +465,7 @@ class Game(BaseGame):
         p, s = self.p[pid], self.stats(pid)
         a = self.rng.uniform(0, 2 * math.pi)
         uid = self._id()
+        p["n_units"] += 1
         self.units[uid] = {"id": uid, "owner": pid, "x": p["gx"] + math.cos(a) * (GARAGE_R + 16),
                            "y": p["gy"] + math.sin(a) * (GARAGE_R + 16), "hp": float(s["hp"]), "cd": 0.0, "tgt": None,
                            "lock": 0, "fight": False, "via": None, "direct": True, "stuck": 0.0, "route": [], "hold": False}
@@ -651,6 +656,10 @@ class Game(BaseGame):
             if v["hp"] <= 0:
                 del self.units[ref]
                 self.emit("die", x=r1(v["x"]), y=r1(v["y"]), id=ref)
+                lost = self.p.get(v["owner"])
+                if lost:
+                    lost["lost"] += 1
+                    lost["n_units"] -= 1
                 if by in self.p:
                     self.p[by]["kills"] += 1
                     self.p[by]["gold"] += self.worth(v["owner"])
@@ -675,13 +684,14 @@ class Game(BaseGame):
 
     def _eliminate(self, pid, by):
         p = self.p[pid]
-        p["out"], p["garage"] = True, 0
+        p["out"], p["garage"], p["n_units"] = True, 0, 0
         for uid in [k for k, u in self.units.items() if u["owner"] == pid]:
             del self.units[uid]
         for bid in [k for k, b in self.builds.items() if b["owner"] == pid]:
             del self.builds[bid]
         if by in self.p:
             self.p[by]["gold"] += BOUNTY_GARAGE
+            self.p[by]["gk"] += 1
         self.emit("garage_down", who=p["name"], by=self.names.get(by, "?"))
 
     def _towers(self, dt):
@@ -732,9 +742,34 @@ class Game(BaseGame):
         return {"size": SIZE, "plot": PLOT, "gap": GAP, "n": N, "walls": WALLS,
                 "tracks": {k: {"label": v[0], "base": v[1], "does": v[2],
                                "levels": [track_text(k, lv) for lv in range(MAX_LEVEL + 1)]} for k, v in TRACKS.items()},
-                "max": MAX_LEVEL,
+                "max": MAX_LEVEL, "score_cols": SCORE_COLS,
                 "buildings": {k: {"label": v["label"], "cost": v["cost"],  # + the footprint (the client's ghost)
                                   **{q: v[q] for q in ("w", "h", "r") if q in v}} for k, v in BUILDINGS.items()}}
+
+    def score_rows(self):
+        """The scoreboard's rows (Tab in game, and the game-over table): sorted by the win rule, Garages standing
+        first, then kills (the time-limit winner). The client builds the same rows from `bases` (scoreboardLogic.ts)."""
+        rows = [{"id": q, "n": p["name"], "bot": q in self.bots, "sw": p["color"], "out": p["out"],
+                 "st": "Out" if p["out"] else "Alive", "hp": round(100 * p["garage"] / GARAGE_HP), "n_units": p["n_units"],
+                 "k": p["kills"], "lost": p["lost"], "gk": p["gk"], "bling": sum(p["lv"].values())} for q, p in self.p.items()]
+        rows.sort(key=lambda r: (r["out"], -r["k"]))
+        return rows
+
+    def summary(self):
+        """The game-over table: the same columns and rows as the in-game scoreboard; the winner on top."""
+        if not self.result:
+            return None
+        rows = self.score_rows()
+        if self.result.startswith("Draw"):
+            teams = [{"name": "Everyone", "won": False, "draw": True, "note": "the last Garages fell together", "players": rows}]
+        else:
+            top = rows[0]
+            note = "last Garage standing" if "standing" in self.result else f"{top['k']} kills"
+            teams = [{"name": top["n"], "won": True, "note": note, "players": rows[:1]}]
+            if rows[1:]:
+                teams.append({"name": "The rest", "won": False, "note": f"{sum(r['out'] for r in rows[1:])} Garages fell",
+                              "players": rows[1:]})
+        return {"teams": teams, "cols": SCORE_COLS}
 
     def _sees(self, pid, x, y, mine=None):
         """Fog of war: is (x, y) within sight of anything `pid` owns? (`mine`: pid's grunts bucketed by SIGHT["grunt"])"""
@@ -785,7 +820,8 @@ class Game(BaseGame):
             "t": round(self.t), "tl": self.time_limit, "fog": fog,
             "units": units, "builds": builds,
             "bases": [{"id": q, "n": p["name"], "c": p["color"], "x": p["gx"], "y": p["gy"], "home": list(p["home"]),
-                       "hp": round(p["garage"] / GARAGE_HP, 2), "out": p["out"], "k": p["kills"], "lv": p["lv"]}
+                       "hp": round(p["garage"] / GARAGE_HP, 2), "out": p["out"], "k": p["kills"], "lv": p["lv"],
+                       "lost": p["lost"], "gk": p["gk"], "n_units": p["n_units"]}
                       for q, p in self.p.items()],
         }
         if me:

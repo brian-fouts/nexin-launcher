@@ -185,6 +185,13 @@ Technical requirements: docs/tech/bling-my-grunt.md B1-B14 (CTO review 2026-12-1
    Tests: pytest fields + counters; vitest scoreboardLogic (sort, row keys, throttle, fit at 1280x720 with 8).
    Verifier records UI/DOM time with 8 players and the board open: <= 2 ms/frame, and sends art-director a 1280x720
    screenshot (8 players, board open) for review.
+   **Done 2026-12-11:** bling.py `bases[]` adds `lost`/`gk`/`n_units` (changed in `_spawn`, the grunt-death branch of
+   `_damage` and `_eliminate` only; +~296 B at 8 players worst case), `SCORE_COLS` in `static().score_cols`, and
+   `summary()` (game-over table: winner, then the rest; a draw is one table) from the same `score_rows()`. Client:
+   scoreboard.ts / scoreboardLogic.ts (Tab or the top-bar "Scores (Tab)" button; fixed 770x292 px, sized for 8;
+   rows rewritten per key change, <= 4/s; closes on Tab up, Escape, blur), styles in hud.css `.sb`; the game-over
+   table gains the colour swatch and red out rows. Tests: test_bling_scoreboard.py; vitest scoreboardLogic.test.ts.
+   Verifier still owes the UI/DOM time record and the art-director screenshot.
 4. **Map layout and pacing spec** (game-designer brief -> level-designer -> game-designer review; no deploy; B8, B9).
    Math only, no simulation. Game-designer review points 2026-12-11 folded in:
    - View math: visible world = 1100/zoom units on the short screen side x aspect on the long side. Garage spacing

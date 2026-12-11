@@ -17,3 +17,8 @@ export function teamHeading(t: SummaryTeam): { text: string; cls: string } {
   if (t.draw) return { text: `🤝 Draw: ${what}`, cls: "draw" };
   return t.won ? { text: `🏆 Winners: ${what}`, cls: "won" } : { text: `Defeated: ${what}`, cls: "lost" };
 }
+
+/** A row's class: "out" for an eliminated player (Bling My Grunt sends `out`), drawn in dried-blood red. */
+export function rowClass(p: Record<string, any>): string {
+  return p.out ? "out" : "";
+}

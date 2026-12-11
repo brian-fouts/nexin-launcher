@@ -57,11 +57,11 @@
   background: radial-gradient(circle at 35% 30%, #fff1c2 0 1px, #f0cd72 2.5px, #d9a940 5px, #a87a26 7px, #6e4f18 8px);
   box-shadow: inset 0 0 0 1px rgba(80,56,14,.8), 0 1px 1px rgba(0,0,0,.7); }
 /* the camera toggle: an iron switch plate; Follow = brass rim, pressed in */
-.hud-cam { flex: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--hud-text); text-shadow: var(--hud-text-shadow); padding: 4px 12px; cursor: pointer;
+.hud-cam, .hud-btn { flex: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--hud-text); text-shadow: var(--hud-text-shadow); padding: 4px 12px; cursor: pointer;
   background: linear-gradient(#45474b, #333538 60%, #2a2c2f); border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron);
   border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 1px 2px rgba(0,0,0,.6); transition: border-color .12s, transform .12s; }
-.hud-cam:hover { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
-.hud-cam.on { background: linear-gradient(#2a2c2f, #303235); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass);
+.hud-cam:hover, .hud-btn:hover { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
+.hud-cam.on, .hud-btn.on { background: linear-gradient(#2a2c2f, #303235); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass);
   box-shadow: inset 0 2px 4px rgba(0,0,0,.75), inset 0 0 0 1px rgba(210,173,90,.22); transform: translateY(1px); }
 
 /* ---- the one-time tip, just above the bottom panel (hud.ts sets --hud-panel-h from its measured height, so a two-row
@@ -179,3 +179,31 @@
 .cmdtile.cooling .ic { filter: grayscale(1) brightness(.6); }
 .cmdtile.cooling::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--cool, 0%); background: rgba(0, 0, 0, .45); pointer-events: none; }
 .cmdtile.cooling .cost { color: #e9ecef; }
+
+/* ---- the scoreboard popover (scoreboard.ts; Bling My Grunt, plan 2026-12-11 step 3): hold Tab or click Scores. A stone
+   slab in an iron frame over the play area (an overlay: nothing else moves or resizes); fixed size from
+   scoreboardLogic.SB through the --sb-* variables, never scrolls. Player colour only as a small swatch; names stay bone;
+   eliminated rows dried-blood red. */
+.sb { position: absolute; left: 50%; top: calc(var(--hud-top-h) + 24px); transform: translateX(-50%); z-index: 4; box-sizing: border-box;
+  padding: calc(var(--sb-frame) - 2px); overflow: hidden; pointer-events: none; color: #e4dac4; text-shadow: var(--hud-text-shadow);
+  background: var(--hud-rivet) left 3px top 3px / 6px 6px no-repeat, var(--hud-rivet) right 3px top 3px / 6px 6px no-repeat,
+    var(--hud-rivet) left 3px bottom 3px / 6px 6px no-repeat, var(--hud-rivet) right 3px bottom 3px / 6px 6px no-repeat, var(--hud-stone);
+  border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.08), 0 6px 18px rgba(0,0,0,.65); }
+.sb[hidden] { display: none; }
+.sb-title { height: var(--sb-title); display: flex; align-items: flex-start; justify-content: space-between;
+  font-family: var(--hud-serif); font-weight: 700; font-size: 15px; letter-spacing: .3px; color: var(--hud-brass-hi); }
+.sb-title small { font-family: inherit; font-weight: 400; font-size: 11px; color: #9c927e; }
+.sb table { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sb th { height: var(--sb-head); width: var(--sb-col); box-sizing: border-box; padding: 0 6px; text-align: right; vertical-align: middle;
+  font-size: 11px; font-weight: 700; color: #9c927e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--hud-recess); box-shadow: inset 0 -1px 0 var(--hud-iron-lo), inset 0 -2px 0 rgba(107,110,114,.35); }
+.sb th:first-child { width: var(--sb-name); text-align: left; }
+.sb td { height: var(--sb-row); box-sizing: border-box; padding: 0 6px; text-align: right; vertical-align: middle; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid rgba(12,12,12,.55); }
+.sb td:first-child { text-align: left; }
+.sb-sw { display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.25); }
+.sb tr.me td:first-child span { font-weight: 700; }
+.sb td.best { color: var(--hud-gold); font-weight: 700; }
+.sb tr.out td, .sb tr.out td.best { color: #a8443a; font-weight: 400; }

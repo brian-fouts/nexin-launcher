@@ -3,6 +3,7 @@
 // Grunts are the Menagerie's Warrok, dressed by your levels (blingGrunts.ts).
 import { Hud } from "./hud";
 import { Shop } from "./shop";
+import { ScoreBoard } from "./scoreboard";
 import { SHOPS, type ShopItem } from "./shopLogic";
 import { follow } from "./escapeCamera";
 import { buildFoot, followPoint, onGarage, SEL_HINT, selectedPaths } from "./blingInput";
@@ -55,6 +56,8 @@ export default function bling(c: GameCtx): GameClient {
   // status")
   const hud = new Hud(c, { game: "bling-my-grunt", camera: "manual", onStop: () => stop() });
   const cmd = c.role === "player" ? hud.bar : null;
+  // hold Tab or click Scores: every player's stats, the game-over table's columns (plan 2026-12-11 step 3)
+  const board = new ScoreBoard(c.hud, hud.top, c.meId);
   const shop = c.role === "player" ? new Shop(c.hud, SHOP, "bling-my-grunt", (slot) => c.send({ act: "buy", slot })) : null;
   const manual = () => hud.setCamera("manual"); // panning by hand leaves Follow
   const stop = () => { // owner: "the S key should clear the command queue and make the selected units stop moving"
@@ -267,8 +270,9 @@ export default function bling(c: GameCtx): GameClient {
 
   return {
     state(g, events, s, now) {
-      if (s) { stat = s; buildPanel(); }
+      if (s) { stat = s; buildPanel(); board.setCols(s.score_cols); }
       snaps.push(g, now);
+      board.update(g.bases, now);
       if (!cam.set && stat) {
         const me = g.bases.find((b: any) => b.id === g.me?.id);
         cam.x = me ? me.x : stat.size / 2; cam.y = me ? me.y : stat.size / 2; cam.set = true;
@@ -447,7 +451,7 @@ export default function bling(c: GameCtx): GameClient {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       c.canvas.removeEventListener("pointerup", mu);
-      grunts?.dispose(); hud.destroy(); shop?.destroy();
+      grunts?.dispose(); board.destroy(); hud.destroy(); shop?.destroy();
     },
   };
 }

@@ -12,7 +12,7 @@ import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import type { GameClient, GameFactory } from "./games/types";
 import { lobbyModel, launcherUrl, startButton, startClick } from "./lobby";
-import { cellClass, teamHeading, type SummaryTeam } from "./summaryLogic";
+import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
 import castle from "./games/castle";
@@ -40,13 +40,19 @@ function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any
   for (const t of sum.teams) {
     const head = el("tr", {}, el("th", {}, "Player"), ...sum.cols.map(([, label]) => el("th", {}, label)));
     const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
-    const rows = t.players.map((p) => el("tr", {}, el("td", {}, p.n + (p.bot ? " 🤖" : "")),
+    const rows = t.players.map((p) => el("tr", { class: rowClass(p) }, el("td", {}, ...nameCell(p)),
       ...sum.cols.map(([k]) => el("td", { class: cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
     const h = teamHeading(t);
     wrap.append(el("h2", { class: h.cls }, h.text),
       el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
   }
   return wrap;
+}
+
+/** The name cell: a small colour swatch where the game sends one (`sw`, Bling My Grunt), the name, a bot mark. */
+function nameCell(p: Record<string, any>): (Node | string)[] {
+  const name = p.n + (p.bot ? " 🤖" : "");
+  return typeof p.sw === "number" ? [el("i", { class: "sw", style: `background:${color(p.sw)}` }), name] : [name];
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, any> = {}, ...kids: (Node | string)[]) {
