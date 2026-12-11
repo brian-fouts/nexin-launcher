@@ -2155,6 +2155,15 @@ Live shots /tmp/vg-live/ and my own live Hit film /tmp/ad-golem-live/{front,game
 - My side film missed the clip (8 s of idle), so the side view rests on the verifier's side strip, which shows the
   held crouch with feet planted.
 
+#### Art-director review, 14e game LOD 22 joints (2026-12-11, d79fc35): PASS
+
+Strips: ~/nexin-art-work/strips-14e/ice-golem/{walk,attack,hit,die}-low-strip.png (side + game camera), attack vs
+strips-14e-old. The fists stay on the arms in every frame: no detached, flipped or stretched hands. Attack poses are
+identical to the 52-joint LOD frame for frame (raise 0.00-0.21 s, slam 0.43-0.86 s, rise 1.07-1.50 s). The only
+change is closed fists on the floor instead of splayed fingers, which reads better as a hammer blow at game size.
+Walk, hit and die match the round-3 films (heavy lumber; hit crouch and hold; knees, then face down with arms
+overhead). The 8-frame strips show no pops. Fingers no longer curl on the game LOD, which is invisible at ~75 px.
+
 #### Art-director motion review, round 2 (2026-12-11, 5fc42ab): dragons PASS (pending owner motion check)
 
 Films: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,game}/hit (23-24 frames each) and the fire
