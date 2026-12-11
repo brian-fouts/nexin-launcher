@@ -71,7 +71,8 @@ main_checkout() { dirname "$(git_common_dir "$1")"; }
 check_source() { # refuse if this checkout has commits that aren't on origin/main: they would silently not ship
   local ahead
   git -C "$ROOT" fetch -q origin main
-  ahead=$(git -C "$ROOT" rev-list --count origin/main..HEAD)
+  # --cherry-pick: a commit already pushed as a cherry-pick (same patch, other SHA) is on origin/main
+  ahead=$(git -C "$ROOT" rev-list --count --cherry-pick --right-only origin/main...HEAD)
   (( ahead == 0 )) || { echo "$ahead commit(s) here are not on origin/main: push them first (deploys ship origin/main)" >&2; return 1; }
   git -C "$ROOT" diff --quiet HEAD -- || echo "note: uncommitted changes here are not deployed (deploys ship origin/main)" >&2
 }

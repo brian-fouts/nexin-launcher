@@ -44,6 +44,11 @@ err=$(check_source 2>&1); check "source: other sessions' uncommitted edits don't
 check "source: says uncommitted edits aren't deployed" 1 "$(grep -c 'not deployed' <<< "$err")"
 g commit -q -am local
 check_source 2> /dev/null; check "source: unpushed commit refused (it would silently not ship)" 1 $?
+# pushed from another worktree as a cherry-pick (same patch, other SHA) while this checkout was behind: not "unpushed"
+git clone -q "$T/origin.git" "$T/cp" && git -C "$T/cp" fetch -q "$T/w" main && git -C "$T/cp" -c user.email=t@t -c user.name=t commit -q --allow-empty -m other \
+  && git -C "$T/cp" -c user.email=t@t -c user.name=t cherry-pick "$(g rev-parse HEAD)" > /dev/null && git -C "$T/cp" push -q origin HEAD:main
+check_source 2> /dev/null; check "source: commit already on origin/main as a cherry-pick passes" 0 $?
+git -C "$T/cp" reset -q --hard HEAD~2 && git -C "$T/cp" push -q -f origin HEAD:main && rm -rf "$T/cp"
 
 # Worktree: exactly origin/main, without the source checkout's local commits or edits; the lock dir is shared
 echo z > "$T/w/f"
