@@ -228,3 +228,52 @@ stopPropagation before any branch; off/max cells send nothing; flintlockShopClic
 (no fire:1/go/move); shopCellClick greps every `new Shop(` game's window/document pointer listeners. No per-frame,
 allocation or protocol change. Note for the Castle shop (uncommitted in the shared tree): castle.ts has a window
 `pointerup` and will trip that grep until castle gets a cell-click test like flintlockShopClick (intended).
+
+## Owner feedback: jump, not roll (plan steps 1-5; cto mode=plan 2026-12-11)
+
+Plan: [docs/arcade/flintlock-flags.md, "Owner feedback: jump, not roll"](../arcade/flintlock-flags.md#owner-feedback-jump-not-roll-planned-2026-12-11).
+Sim-rule, bot-pathing, map and one-clip-set change. No endpoint, DB, dependency or pod-resource change (S4, H1, R1-R5,
+A1-A5, L1-L8 apply). Read from the code (4c9a593): Flintlock runs at the default 30 Hz (dt 33 ms); body z is read as
+`ar.ground(g.x, g.y)` or `self.lv(g)` at about 15 places (flintlock.py 481, 517, 529, 591, 598-615, 701, 734, 741,
+808, 860, 985); knockback already sub-steps at R/2; `field()` is a 4-neighbour BFS cached per goal.
+
+J1 One body-height source: `feet_z(g)` (= `ground + jz` in the air, ground otherwise) replaces `ar.ground(g.x, g.y)`
+   for the body in the shot hit test (591), the muzzle/lob origin (517, 529) and blast/tar reach (701, 734, 741).
+   `sight_lv(g)` (= takeoff level in the air) replaces `self.lv(g)` for sight/fog (985) only. Movement in the air
+   never calls `lv(g)`. grep test: no `ground(g.x, g.y)` left on a Gunner outside the two helpers.
+J2 Air movement sub-steps at ≤ R/2 (9 u) like knockback: 418 u/s × 33 ms = 14 u/tick, so ≥ 2 sub-steps, and a jump
+   plus a max knock never skips a wall or a higher-ground tile. "ground > z blocks" is checked for every tile under
+   the body circle, not only the centre tile. pytest: a jump into a 1-tile wall and into a 1-level-higher tile at
+   max speed + max knock never ends past or on top of it (both arenas' thinnest wall).
+J3 Landing is always legal: after touchdown the body is not inside a wall, a higher tile or a mantlet rect (same
+   corner-push rule as `_move`); pytest lands a jump on a mantlet tile and at a cliff foot.
+J4 Closed-form reach: `reach(drop)` and the apex live in one Python function used by the server step, the bot edges
+   and the map tests (no copy of the constants in tests). Server step vs formula within R for drops 0/1/2 (as planned).
+J5 Server cost: a jump adds O(sub-steps × tiles under the circle) per airborne Gunner per tick; 600 ticks with 12 bots
+   all jumping on cooldown stay within 10% of the step-1 baseline (one pytest timing, recorded in the commit).
+J6 Bot jump edges (step 2) are built once per arena (≤ 960 tiles × 4 dirs × ≤ 6 tiles scanned), stored as a reverse
+   adjacency list, and reused by every `field()` call; `field()` stays a cached BFS (≤ 2x today's time per goal).
+   pytest timing: edge build ≤ 20 ms and one field ≤ 5 ms on the Mac (≈ 3x on a Pi; both well under a 33 ms tick).
+   Bot jump decision is O(1) per bot per tick (read the edge from the takeoff tile); no per-tick search.
+J7 Input: `act:"jump"` is honoured only when alive, on the ground, cooldown 0, not stuck, and no `result`; anything
+   else is ignored silently. Direction comes from the server's own mx/my/facing, never from the message. pytest: 30
+   jump messages in one second give exactly one jump; NaN/inf/huge mx/my are already rejected (keep that test).
+J8 Snapshot: `jz` int (0 on ground, ≤ 2 bytes per Gunner), `me.jump`, `jump_cd`; state size growth ≤ 1%. `rl`,
+   `me.roll`, `roll_cd` removed in the same deploy; the client treats a missing `jz` as 0 (no throw if a frontend
+   meets an older backend during the rollout).
+J9 Client: `jz` is interpolated between snapshots the same way as x/y (no 30 Hz stair-step on a 0.55 s arc); the
+   Gunner lift writes the existing root position, zero allocations per frame (A1). The three jump clips (step 5) get
+   their `AnimationAction`s created once per actor at load, never per jump; clip switching ≤ 0.1 ms per frame at
+   12 Gunners (counts toward the 3 ms mixer line).
+J10 Art size (step 4): the three clips add ≤ 150 KB to the Gunner GLB (keyframes resampled ≤ 30 fps, unused tracks
+   stripped), the bone count is unchanged and L1 (≤ 3.5k tris) holds. Both art images' growth recorded (S4). The
+   `roll` clip is removed from the shipped GLB, not just unused.
+J11 Maps (step 3): each new gap adds cliff faces; the L1/L2 vitest (arena calls ≤ 24, tris ≤ 150k) and B1 counts are
+   re-run on both arenas and recorded in the step 3 commit. No new piece kind unless it fits L1's split.
+J12 No new pits: no tile can kill by falling (owner rule in the plan); pytest: every non-wall tile is standable and
+   reachable (walk + jump edges) from every spawn, so no player or bot can be stuck in a gap.
+
+Plan review (2026-12-11): CHANGES. The plan covers the reach math, the bot BFS timing and the map reach tests.
+Missing: J1 (one feet_z helper at every body-z site), J2 (air sub-steps + footprint check), J3 (landing on a mantlet),
+J6 (edges built once per arena, with timings), J7 (jump spam test), J8 (missing-jz tolerance), J9 (jz interpolation,
+actions created once), J10 (clip size, roll clip removed) and J11 (arena budgets re-run in step 3).
