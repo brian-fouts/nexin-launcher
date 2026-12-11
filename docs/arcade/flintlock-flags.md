@@ -699,7 +699,12 @@ lands.
 
 **CTO plan review (2026-12-11, CHANGES):** J1-J12 in docs/tech/flintlock-flags.md "jump replaces roll", folded into steps 1-5 by id. **CTO round 2: OK** (asks J4, J5 carried in the text; done).
 **Art-director plan review (2026-12-11, CHANGES):** A1-A9 folded in below by id. **Order:** step 4 (clips) starts
-alongside step 1, since the clips don't depend on the server.
+alongside step 1, since the clips don't depend on the server. **Round 2: OK** (the art-director adds to the step 4
+brief: a hit taken in the air plays upper-body only).
+**Game-designer plan review (2026-12-11, CHANGES):** the numbers check out (g 1269, vz 349, v 418; reach
+230/291/335). Jump spam moves 14.5% faster than walking (the roll gave 9%). G1-G5 are folded in below.
+**Gap rule (G2):** a gap is jumpable when `reach(drop) >= gap + 3R` (take off R back from the edge, land at least R
+onto the far tile). Flat, that allows gaps up to 176 u: 2 tiles (128) pass, 3 tiles (192) fail.
 
 ### Steps
 1. **Jump replaces roll** (game-dev; arcade-backend, arcade-frontend).
@@ -707,7 +712,8 @@ alongside step 1, since the clips don't depend on the server.
      that moves by `_move(air_z=...)` against "ground > z blocks", landing, `jz` in the view, and `act:"jump"`.
      "roll" is no longer accepted. Shot hit tests use the body's z.
    - Client: `jumpVerb` replaces `rollVerb`, a "Jump" tile (Space) with "Leap off a ledge or across a gap", and
-     Space sends `jump`. The scene lifts the Gunner by `jz` (hips height comes only from `jz`, A2). Until step 5
+     Space sends `jump`. G4: the Jump tile shows the 2 s cooldown, and the first jump blocked by a higher cliff
+     shows the toast "Too high to jump up: take a ramp" (once per life). The scene lifts the Gunner by `jz` (hips height comes only from `jz`, A2). Until step 5
      lands, it holds the last `run` frame while `jz > 0` (A1, temporary). The `roll` clip is no longer used. Takeoff whoosh and a landing thud come from the existing set.
    - Docs: Rules, Controls and "What makes it fun" say jump.
    - CTO (docs/tech/flintlock-flags.md J1-J3, J7-J9):
@@ -741,12 +747,16 @@ alongside step 1, since the clips don't depend on the server.
      - J1: the grep test for Gunner height reads.
      - J8: the state message size with 12 Gunners grows <= 1%.
      - J5: the 600-tick timing above.
-   - vitest: jumpVerb, Space -> jump, the Gunner y = ground + jz, and no "roll"/"Roll" left in the flintlock client
+     - G3: the dodge window, meaning the time per jump with feet above 32 u, is at most 0.35 s (now 0.12-0.43 s =
+       0.32 s), so no retune can make jumping a hard counter to the long musket. The value goes in the tuning
+       record.
+     - G4: the first time a jump is blocked by a higher cliff, an event fires.
+   - vitest: jumpVerb (2 s cooldown), the G4 toast shown once, Space -> jump, the Gunner y = ground + jz, and no "roll"/"Roll" left in the flintlock client
      (grep).
    - Deploy arcade-backend arcade-frontend.
 2. **Bots jump** (game-dev; arcade-backend).
    - `field()` adds jump edges: a straight line in each of the 4 directions to the first standable tile within
-     `reach(drop) - R`, using the same "ground > z blocks" rule. `_bot_steer` sends `jump` from the takeoff tile,
+     `reach(drop) - 3R` (the G2 rule), using the same "ground > z blocks" rule. `_bot_steer` sends `jump` from the takeoff tile,
      facing the edge.
    - J6: the jump edges are built once per arena and reused by every `field()`; the per-tick bot decision is an
      O(1) lookup.
@@ -759,13 +769,17 @@ alongside step 1, since the clips don't depend on the server.
 3. **Ledge-to-platform gaps on both arenas** (game-designer brief -> level-designer -> game-designer review;
    arcade-backend, arcade-frontend).
    - Brief: 3-4 mirrored jump spots per arena, cut as 1-2 tile gaps of lower ground between platforms. Each must make
-     sense as a route: Quarry's nests and plateau to a mid platform; Old Fort's ramparts to an outer platform. The
-     flag-run times on foot stay within 10% (BFS math).
+     sense as a route: Quarry's nests and plateau to a mid platform; Old Fort's ramparts to an outer platform.
+     - G5: at least one jump spot per team sits on the natural first route out of spawn. It is a one-level drop
+       shortcut and is never required.
+     - G1 (BFS math, both teams): with jump edges, the flag run is at most 15% faster than walking; cutting the gaps
+       lengthens the walking-only flag run by no more than 10%.
    - Edit `flintlock_maps.py` and the arena fixtures.
    - Tests:
      - Both arenas are mirrored.
      - Every standable tile and both flags can be reached from every spawn by walking plus jump edges.
-     - Every designed gap is crossable with a margin of at least R (`reach` formula).
+     - Every designed gap passes the G2 rule (`reach(drop) >= gap + 3R`, the imported formula).
+     - The G1 flag-run limits, both teams, both arenas.
      - No spot, power-up or barrel sits in a gap.
      - L1/L2 arena budgets hold.
      - J12: every non-wall tile is reachable and escapable (walking plus jump edges).
@@ -821,6 +835,10 @@ alongside step 1, since the clips don't depend on the server.
 - A jump at a higher cliff face never ends on top of it.
 - Each new gap is crossed by a running jump, and a short jump drops to the floor below alive.
 - Bots jump down ledges and across gaps.
+- Recorded in the doc for each arena:
+  - a table of the gaps (width, drop, reach, margin);
+  - flag-run times walking vs with jumps, for both teams;
+  - the bots' flag-run time with jump edges (G1).
 - HUD size is unchanged and there are no console errors.
 
 ## Next steps
