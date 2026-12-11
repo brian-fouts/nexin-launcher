@@ -20,6 +20,9 @@
 - 2026-12-10: the sorceress "is flying ... horizontal ... not superman"; "a mech arm ... not in theme".
   Upright floating is allowed for casters in general; **this fae walks**.
 - Hard rule 2026-12-08: never import a Menagerie creature missing move, attack, hit or die. Mixamo auto-rigger approved.
+- 2026-12-11 (17Rc, on the live 17Rb build afacf22): "vampire looks solid". The owner's OK on the look: keep the
+  overall look, colours, wing framing and the Sneaking Forward walk. This overrides art-director round 1 fixes 1 (walk
+  swap), 8 (shirt regrade) and 9 (wing normals; kept only as the already-made, invisible-at-distance smoothing).
 
 ### Source (picked)
 
