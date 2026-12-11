@@ -1272,3 +1272,72 @@ the ultra-wide case; (c)/(d) run for windows up to 2600 units.
 - Steps 7 (arrow mesh) and 8 (arrows): taken by the "castle archer projectile renderer" session (6ff1142, flying arrows). Not done here.
 - Steps 5 and 6 (Centaur part): **dropped**. The "centaur bow melee attack" session settled it the other way: the bow, quiver and arrows were removed and Centaurs stay melee kickers (arcade-frontend 061d40ccd5cd).
 - **Still open here: Harpy only.** Step 3a (shriek caps, value per gold, Eyrie rules) -> step 6 Harpy part (aggro 450 vs fliers via per-team flier lists, shriek, slowed cue, pooled ripple) -> step 9 (Harpy shriek clip, motion review).
+
+### Step 3a brief: Harpy aggro + shriek (game-designer, 2026-12-11; math only)
+
+Owner: "harpy range detection is bad. it needs to be way bigger. harpies need more stuff to do." Scope: the Harpy only.
+Independent of the concurrent castle.py work (forward-only movement, building levels to 10, kill bounty): every number
+below is flat (no level scaling), the shriek deals no damage (no bounty), and nothing here moves a unit.
+
+**1. Aggro vs fliers 200 -> 450 (confirmed).** `UNITS["wyrm"]["aggro"] = 450` (the `aggro(spec)` hook from step 1;
+every other unit keeps `max(200, range + 60)`). Why 200 misses: the Harpy escorts 60 behind its front; an enemy Dragon
+breathes on that front from 120 ahead; lanes put them up to 2 x LANE = 180 apart in y -> sqrt(180^2 + 180^2) = **255**
+> 200. At 450 the same dragon is seen with 195 to spare, i.e. (450 - 255) / 70 = ~2.8 s before it reaches breath range.
+450 < half the lane height + the 1050 map, so it is "sees the dragons over our army", not "sees the whole map".
+The aggro applies to air targets only (the Harpy hits air only); per-team flier lists (U3c) keep the cost flat.
+
+**2. Shriek (new job when no flier is near).** A Harpy with **no enemy flier within 450** and at least one enemy ground
+unit within the radius shrieks from where it stands (escort spot or home spot; no move):
+| constant | value | why |
+|---|---|---|
+| `SHRIEK_R` | **180** (<= 200, U3d) | escort spot is 60 behind our front, the enemy front ~30 ahead of it: dx ~90, dy <= 150 -> ~175 |
+| `SHRIEK_N` | **5** enemy ground units, nearest **not already slowed** first | so 2 Harpies cover 10 units, not the same 5 |
+| `SHRIEK_SLOW` | **0.20**: a slowed unit's next attack interval = cd x 1.25 (dps x 0.8); move speed unchanged | middle of 15-25% |
+| `SHRIEK_DUR` | **3.0 s**; re-shriek sets `slow_until = max(slow_until, now + 3)`: refresh, **never stacks** | |
+| `SHRIEK_CD` | **4.0 s** (>= 2 s, U3d); first shriek at a random phase 0-4 s after spawn | uptime 3/4 |
+Hits enemy **ground units** only: never fliers, buildings, towers, the castle, own units. A Harpy with an enemy flier
+within 450 fights it and never shrieks (no double value).
+
+**3. Harpy value per gold.** Unit price p = cost x every / 14 = 160 x 18 / 14 = **205.7 g**. Square-law value of a
+unit ~ sqrt(dps x hp); a slow s at uptime D/C costs each target `1 - sqrt(1 - s x D/C)`. Reference enemy = mean p of the
+8 ground units (Grunt 100, Goblin 77.1, Minotaur 182.9, Troll 205.7, Centaur 110, Archer 100, Shaman 150, Wagon 342.9)
+= **158.6 g**. Per Harpy: 5 x (1 - sqrt(0.85)) = 0.390 unit-equivalents x 158.6 = **61.9 g of enemy strength
+suppressed = 0.30 per gold** (a ground unit fighting = 1.0). Band over 15-25%: 0.22-0.38. Linear in Harpies while
+there are unslowed enemies in range, so massing never passes 1.0. Vs fliers unchanged: Harpy vs Dragon edge inf,
+one Eyrie holds one Roost; aggro 450 makes that happen live.
+
+**4. Eyrie vs no enemy fliers: edge per gold 0.30 (> 0, < 1.0).** A useful side job, never a substitute for a ground
+spawner (a War Camp's stream is worth 1.0 per gold + it holds ground). Counter-play stays readable: the shrieking Harpy
+hovers ~170 from enemy Archers (range 170) and takes 18 x 0.75 x 1.25 = 16.9 dps: dead in ~25 s; melee can't touch it.
+
+**5. Roster / bot rules (restated, unchanged).** Bots never build `aerie` vs no enemy fliers (roster test 8 stays, 100
+decisions); vs >= 2 enemy fliers they pick archery/mage/aerie >= 70%. Live: Eyries vs no enemy fliers <= 1 per match
+(median); sides with 3+ Eyries vs no enemy fliers win <= 50% (Done means 8).
+
+**6. Feedback (both sides must read it).** Shrieking Harpy: `shriek` event -> muted pooled ripple (cap 32) + shriek clip
+(step 9; attack clip until then). Every slowed enemy unit shows a **slowed cue** for exactly its slow time (e.g. a small
+grey ruffled-feather mote / dim ring over the head, in the overlay pass, no neon); the snapshot carries it (1 bit in the
+unit code or a small `sl` id list; steady snapshot stays <= 10 240 B). HUD text (<= 3 lines): "Harpies: flying melee,
+claws. Hits air only. Medium armor. Beats dragons; shrieks slow nearby foes' attacks." ("useless if no enemy fliers" gone).
+
+**7. Tests (game-dev, pytest single interactions, each < 1 s; vitest).**
+a. Aggro: West Harpy, East Dragon at dx +440 (same y) is locked on one retarget; at +460 it is not; a Grunt's aggro is still 200.
+b. Call-count: a Harpy retarget with no enemy fliers touches 0 ground units (U3c).
+c. Shriek: with 7 enemy ground units within 180 it slows exactly 5 (nearest first), none of own units, fliers, buildings
+   or castle; no hp change, no bounty; one `shriek` event per 4.0 s per Harpy.
+d. Slow: a slowed Grunt's hits in 10 s vs a 1000-hp dummy = 8 (unslowed 10); expires 3.0 s after the last shriek;
+   a second Harpy's shriek on it refreshes, never stacks (interval stays cd x 1.25).
+e. Two Harpies, 10 enemies in range: 10 distinct units slowed.
+f. A Harpy with an enemy flier within 450 never shrieks.
+g. Math: value = SHRIEK_N x (1 - sqrt(1 - SHRIEK_SLOW x SHRIEK_DUR / SHRIEK_CD)) x mean ground p / Harpy p, computed
+   from UNITS/BUILDINGS: 0.15 <= value <= 0.5; SHRIEK_CD >= 2, SHRIEK_R <= 200, 0.15 <= SHRIEK_SLOW <= 0.25.
+h. Roster test 8 unchanged and passing. vitest: Harpy info text <= 3 lines and mentions "shriek"; slowed cue shown iff
+   the unit's slowed flag is set; ripple pool never > 32.
+
+**Done means** (game-designer checks with numbers; verifier live):
+1. castle.py: `wyrm` aggro 450; SHRIEK_R 180, N 5, SLOW 0.20, DUR 3.0, CD 4.0 (or within the bands above, test g passing).
+2. Tests a-h pass; U1 tick at 400 units / 40 Harpies still <= 10 ms on the Pi.
+3. Live: Harpies engage enemy dragons from across the lane; with no enemy fliers they visibly shriek and enemy units
+   near our front show the slowed cue.
+4. MATCHLOG (10+ matches): Eyries vs no enemy fliers <= 1 per match (median); 3+ Eyries vs no fliers win <= 50%;
+   Harpy Eyrie built in >= 30% of matches. A failure is a fix=game-dev retune of SHRIEK_SLOW / SHRIEK_N.
