@@ -46,7 +46,7 @@ Teammates and flag carriers are always visible. Firing reveals you for 1 s.
 | End | Time limit (5-25 min, default 10): most captures wins. 3 ahead ends it early. A tie goes to sudden death (next capture wins, a draw after 5 min) |
 | Teams | Red and Green, balanced on join, up to 12 players. Bots fill (5-11, host's choice) |
 
-Guns (constants in `flintlock.py`):
+Guns (constants in `flintlock.py`). **Ammo is infinite** (owner 2026-12-11: "primary weapon must have infinite ammo"): only the reload limits a gun; `test_every_gun_has_infinite_ammo` guards it.
 
 | Gun | Shot | Damage | Reload |
 |---|---|---|---|

@@ -380,3 +380,21 @@ def test_bots_finish_a_match(arena):
     roles = sorted(p.ai["role"] for p in g.gunners.values() if p.pid in g.bots)
     assert {"runner", "hunter", "defender"} <= set(roles)
     json.dumps(g.summary())
+
+
+@pytest.mark.parametrize("gun", list(F.GUNS))
+def test_every_gun_has_infinite_ammo(gun):
+    """Owner rule (2026-12-11): the primary weapon never runs out. Only the reload limits it."""
+    g = game()
+    g.add_player("a", "A")
+    a = g.gunners["a"]
+    a.shield = a.lock = 0.0
+    put(a, 11.5, 1.5)
+    a.gun = gun
+    a.ax, a.ay = 18 * T, 1.5 * T
+    a.fire = True
+    counts = []
+    for _ in range(6):  # 6 x 15 s of holding the trigger
+        run(g, 15)
+        counts.append(a.shots)
+    assert all(later > earlier for earlier, later in zip(counts, counts[1:])), counts
