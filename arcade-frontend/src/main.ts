@@ -269,6 +269,7 @@ function playPage(gi: GameInfo) {
     row.append(watch);
     overlay.replaceChildren(el("div", { class: lobby.summary ? "card wide" : "card" },
       el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, lobby.result || ""),
+      lobby.summary?.fell?.[me.id] ? el("p", { style: "color:#ff8787" }, lobby.summary.fell[me.id]) : "", // Bling: who took your Garage
       lobby.summary ? summaryTable(lobby.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
   }

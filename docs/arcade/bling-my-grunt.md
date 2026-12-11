@@ -17,8 +17,8 @@ Free-for-all base wars with visible upgrades (genre: "Pimp My Peon"). Code:
 
 ## Rules (v1 defaults)
 
-- 1-8 humans + bots (default 3), bases on a ring around a central arena. Late arrivals watch (bases are placed at
-  the start). Eliminated players keep watching.
+- 1-8 humans + bots (default 3), walled base plots far apart on open ground, one layout per player count (step 5 of
+  the 2026-12-11 plan; seats are assigned at the start). Late arrivals watch. Eliminated players keep watching.
 - The Garage spawns a grunt every 4 s up to 8 grunts. Grunts fight anything hostile within 150 u on the way to
   your rally point. The Garage has 2500 HP and a turret.
 - Shop (5 levels each, cost x1.6 per level): Sword +5 dmg, Helmet +20 HP, Shield −8% damage, Boots +10 speed,
@@ -232,6 +232,25 @@ Technical requirements: docs/tech/bling-my-grunt.md B1-B14 (CTO review 2026-12-1
    Before the deploy, game-designer checks the build by math (no simulation): constants match the step 4 table,
    pairwise Garage separation holds for every player count, whole yard fits the view at MIN_ZOOM; and art-director
    looks at the new ground and minimap (screenshots at min and max zoom) with the deploy.
+   **Done 2026-12-11 (game-dev):** bling.py builds a `Map` per bling_layouts layout at import (nav build 2-37 ms each,
+   <= 105 waypoints: 13 a plot + one centre waypoint, so hexagon/ring8 cross-map walks go through the middle, e.g.
+   ring8 farthest 9959 -> 9410); seats at begin() (`_seat`: 1 -> pair, 5/7 -> one random empty seat; `static_version`
+   bumps so the room resends static). `static()` sends `plots`, `walls`, `roads` (every nav hop on a Garage-to-Garage
+   shortest path), `layout`, `min_zoom`, `view_short`; `bases[].home` / `me.home` are seat numbers. Constants: INCOME 5,
+   grunt bounty round(1.8 x (10 + levels)), Garage bounty 300 + 20 x levels, Garage max HP 3000 x (1 + levels/20)
+   with current HP rising with it (real n = 4 nearest path is 3072, not shorter: base stays 3000), SIGHT garage 700,
+   time limit 20 min. Bots follow rules (1)-(5) with `Map.walk` (nav path lengths); a 4-player bot game's first fight
+   came at 27-44 s (bound 61 s), an 8-bot game ended by elimination at ~8.5 min. `under_attack` event (<= 1 per 10 s per
+   player, attacker colour) -> toast + minimap ping; `summary().fell` / `garage_down.army`: "Your Garage fell to X;
+   your army was 2900 away" (game-over card and the watching line). Client (bling.ts + blingMap.ts): zoom clamped from
+   `min_zoom` to 1.8, `viewScale` caps the view at view_short vertically and 2.37 x view_short horizontally (portrait
+   and > 21:9 screens zoom in); ground in lazy 1024 px tiles (LODs 0.5-2 px/unit, sharp at max zoom unless more than
+   15 tiles would be needed, LRU of 15 = 60 MB + 512 px overview + 256 px minimap <= 64 MB, <= 1 bake a frame, 2 px
+   overlap, world-anchored patterns, rim as one pre-baked image); worn dirt paths along `roads`; minimap from its own
+   256 px image with readable walls, Garages in owner colour, yours bigger with a white ring. Fog canvas <= 512 px.
+   Tile bake measured in headless Chrome: ~0.2 ms main thread with GPU canvas, 5-13 ms in software raster (no
+   throttle): the verifier's perf record decides. Tests: test_bling_map.py (37), blingMap.test.ts (11), updated
+   test_games / test_bling_orders. Tick 0.9 ms at 8 x 26 grunts on ring8; snapshot test <= 30 KB passes; static 8.6 KB.
 6. **Ground dressing for the bigger yards** (art-director writes the brief docs/art/bling-my-grunt.md (new) -> artist
    -> art-director review on the deployed arcade and Menagerie; deploy `arcade-frontend`; B13). The brief waits until
    step 5's tile bake is in. Rocks, tufts, ruts, debris stamped into the ground tiles at bake time (no extra draw

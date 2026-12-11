@@ -7,16 +7,18 @@
   defend enemies that are attacking your base".
 - "you get gold for upgrades as a distribution over time (passive) and you get gold from killing other grunts and
   buildings".
-- "you will need to implement fog of war, and the grid layout": the map is a 3 x 3 grid of walled base plots (the
-  reference's minimap), grass corridors between them, gates in every plot wall; the middle plot is empty
-  (the Bouncer was removed, owner 2026-12-11: "the boss fight is not supposed to be there").
-  Positions are continuous (no grid movement); grunts route through the gates.
+- "you will need to implement fog of war, and the grid layout": walled base plots with a gate in every wall. Since the
+  owner's 2026-12-11 feedback ("the map is way to crowded ... garages need to be much further apart. only 1 should be
+  on the map at the same time") the plots are 950 across on open ground, one layout per player count
+  (bling_layouts.py: pair, triangle, diamond, hexagon, ring of 8), no middle plot and no Bouncer, and no two Garages
+  ever fit in one view at the layout's min zoom. Positions are continuous; grunts route through the gates.
 
 Your Garage spawns grunts up to your grunt count; you never micro them, you point them (rally). Last Garage standing
 wins; on time, most kills."""
 import heapq
 import math
 
+from . import bling_layouts as L
 from . import route
 from .base import BaseGame, circle_rect_push, clamp, dist, num, r1
 
@@ -24,18 +26,19 @@ TICK = 20
 # the scoreboard's columns (Tab / Scores in game and the game-over table; plan 2026-12-11 step 3): key, header
 SCORE_COLS = [["st", "Status"], ["hp", "Garage %"], ["n_units", "Grunts"], ["k", "Kills"], ["lost", "Lost"],
               ["gk", "Garages"], ["bling", "Bling lv"]]
-PLOT, GAP = 600, 150
-N = 3
-SIZE = N * PLOT + (N + 1) * GAP  # 2400
-WALL, GATE = 26, 170  # plot wall thickness; the gap in the middle of every side
+# the map (plan 2026-12-11 step 5, the step 4 layout spec in bling_layouts.py): walled PLOT-sided base plots on open
+# ground, one layout per player count, chosen and seated at begin(); WALL thick, a GATE gap mid-side
+PLOT, WALL, GATE = L.PLOT, L.WALL, L.GATE
 # buildings drawn 1.25x (owner 2026-12-09, art brief castle-buildings.md "Size"): collision grows with the drawing
-GARAGE_HP, GARAGE_R = 3000, 62.5
+# Garage max HP = GARAGE_HP x (1 + owner levels / 20) (step 4 anti-turtling); current HP rises with the max
+GARAGE_HP, GARAGE_R = L.GARAGE_HP, 62.5
 R = 11  # a grunt's radius
 GRUNT = dict(hp=120, dmg=12, speed=75, range=26, cd=1.1, armor=0)
 AGGRO = 260  # owner: "the perception radius needs to increase so they will auto-attack stuff in their base"
-SIGHT = dict(grunt=230, tower=300, barricade=120, garage=380)  # fog of war: what you see around your things
+# fog of war: what you see round your things (garage 380 -> 700 in step 5: it sees raiders anywhere in its yard)
+SIGHT = dict(grunt=230, tower=300, barricade=120, garage=L.SIGHT_GARAGE)
 START_GOLD = 150
-INCOME = 4.0  # gold a second, for everyone still in
+INCOME = L.INCOME  # gold a second, for everyone still in (4 -> 5 with the longer walks, step 4)
 SPAWN_EVERY = 2.5
 MAX_LEVEL = 20
 TRACKS = {  # slot: (label, base cost, what one level does)
@@ -53,7 +56,8 @@ BUILDINGS = {
     "barricade": dict(cost=35, hp=700, w=112, h=28, label="Barricade", bounty=12),
     "tower": dict(cost=120, hp=650, r=28, label="Tower", bounty=45, dmg=24, range=240, cd=1.0),
 }
-BOUNTY_GRUNT, BOUNTY_GARAGE = 10, 300
+BOUNTY_GRUNT, KILL_PAY = 10, L.KILL_PAY  # a grunt pays round(KILL_PAY x (BOUNTY_GRUNT + its owner's levels))
+GARAGE_UNDER_ATTACK = 10.0  # s between "Your Garage is under attack" events per player
 # plan 2026-12-08 step 3 (tech S1-S3): queued orders, a spatial grid, staggered retargeting
 RETARGET_TICKS = 5  # a grunt looks for a new target at most every 0.25 s (20 Hz), staggered by id
 LEASH = 1.5 * AGGRO  # a grunt chases its target until it is this far away, then goes back to its queue
@@ -98,35 +102,6 @@ def track_text(slot, lv):
         r, k = splash_at(lv)
         return f"{round(100 * k)}% of the hit within {r}" if lv else "no splash"
     raise KeyError(slot)
-
-
-def plot_rect(i, j):
-    return (GAP + i * (PLOT + GAP), GAP + j * (PLOT + GAP), PLOT, PLOT)
-
-
-def plot_center(i, j):
-    x, y, w, h = plot_rect(i, j)
-    return (x + w / 2, y + h / 2)
-
-
-# the 8 base plots round the edge (clockwise from the top left); the middle plot is empty (no Bouncer since 2026-12-11)
-HOMES = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (0, 1)]
-MIDDLE = (1, 1)
-
-
-def plot_walls(i, j):
-    """Each side of a plot is two wall pieces with a GATE-wide gap in the middle."""
-    x, y, w, h = plot_rect(i, j)
-    side = (PLOT - GATE) / 2
-    return [
-        (x, y, side, WALL), (x + side + GATE, y, side, WALL),  # top
-        (x, y + h - WALL, side, WALL), (x + side + GATE, y + h - WALL, side, WALL),  # bottom
-        (x, y, WALL, side), (x, y + side + GATE, WALL, side),  # left
-        (x + w - WALL, y, WALL, side), (x + w - WALL, y + side + GATE, WALL, side),  # right
-    ]
-
-
-WALLS = [r for i in range(N) for j in range(N) for r in plot_walls(i, j)]
 
 
 def seg_clear(x1, y1, x2, y2, rects, pad=R):
@@ -188,72 +163,101 @@ def near(grid, cell, x, y):
             yield from grid.get((i, j), ())
 
 
-def plot_of(x, y):
-    """The (i, j) plot (x, y) is in, or None in the corridors."""
-    i, j = int((x - GAP) // (PLOT + GAP)), int((y - GAP) // (PLOT + GAP))
-    if 0 <= i < N and 0 <= j < N:
-        px, py, pw, ph = plot_rect(i, j)
-        if px <= x <= px + pw and py <= y <= py + ph:
-            return (i, j)
-    return None
+class Map:
+    """One layout of bling_layouts (plan 2026-12-11 step 5): plots, walls, the nav graph and its tables. Built once per
+    layout at import (tech B9: <= 200 ms each; NODES <= 200, NEXT is n^2)."""
+
+    def __init__(self, name):
+        lay = L.layout(name)
+        self.name, self.size = name, lay["size"]
+        self.min_zoom, self.view_short = lay["min_zoom"], round(lay["view_short"], 1)
+        self.centres = [(float(x), float(y)) for x, y in lay["centres"]]
+        self.plots = [tuple(float(v) for v in p) for p in lay["plots"]]
+        self.walls = [tuple(float(v) for v in w) for w in lay["walls"]]
+        # 13 waypoints a plot (centre = node 13 x seat), plus one in the middle of the map: cross-map walks go straight
+        # through the empty middle instead of hopping round the plots (game-designer review, step 5)
+        self.nodes = L.nav_nodes(lay) + [(self.size / 2, self.size / 2)]
+        self.next, self.dist, adj = self._nav(L.nav_cut(lay))
+        n = len(self.centres)
+        self.walk = [[self.dist[13 * i][13 * j] for j in range(n)] for i in range(n)]  # Garage -> Garage path length
+        self.nearest = min(self.walk[i][j] for i in range(n) for j in range(n) if i != j)
+        self.roads = self._roads()
+        self.wall_grid: dict = {}
+        for w in self.walls:
+            for c in rect_cells(w, R, OB_CELL):
+                self.wall_grid[c] = self.wall_grid.get(c, ()) + (w,)
+
+    def _nav(self, cut):
+        """next[a][b]: the next waypoint on the shortest walk from a to b; dist[a][b] its length (straight, wall-free
+        hops no longer than `cut`, 1.5 x the nearest Garage pitch)."""
+        nodes, n = self.nodes, len(self.nodes)
+        # bbox prefilter (tech B9): only the walls of plots the hop's bounding box touches are tested
+        boxes = [((px - R, py - R, px + pw + R, py + ph + R), self.walls[8 * k:8 * k + 8])
+                 for k, (px, py, pw, ph) in enumerate(self.plots)]
+        adj = [[] for _ in range(n)]
+        for a in range(n):
+            ax, ay = nodes[a]
+            for b in range(a + 1, n):
+                bx, by = nodes[b]
+                d = dist(ax, ay, bx, by)
+                if d >= cut:
+                    continue
+                lx, hx, ly, hy = min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)
+                near_walls = [w for (x0, y0, x1, y1), ws in boxes if x0 < hx and lx < x1 and y0 < hy and ly < y1
+                              for w in ws]
+                if seg_clear(ax, ay, bx, by, near_walls):
+                    adj[a].append((b, d))
+                    adj[b].append((a, d))
+        nxt, dd = [], []
+        for src in range(n):  # Dijkstra from every node; record the first hop toward each
+            best = [math.inf] * n
+            first = [-1] * n
+            best[src] = 0.0
+            q = [(0.0, src, src)]
+            while q:
+                d, u, f = heapq.heappop(q)
+                if d > best[u]:
+                    continue
+                for v, w in adj[u]:
+                    nd = d + w
+                    if nd < best[v]:
+                        best[v] = nd
+                        first[v] = v if u == src else f
+                        heapq.heappush(q, (nd, v, first[v]))
+            nxt.append(first)
+            dd.append(best)
+        return nxt, dd, adj
+
+    def _roads(self):
+        """The worn dirt paths the client bakes: every hop on the shortest walk between any two Garages, once each
+        ([x1, y1, x2, y2], rounded)."""
+        hops = set()
+        n = len(self.centres)
+        for i in range(n):
+            for j in range(n):
+                if i == j:
+                    continue
+                a, b = 13 * i, 13 * j
+                while a != b and self.next[a][b] >= 0:
+                    c = self.next[a][b]
+                    hops.add((min(a, c), max(a, c)))
+                    a = c
+        return [[round(v) for v in (*self.nodes[a], *self.nodes[b])] for a, b in sorted(hops)]
+
+    def plot_of(self, x, y):
+        """The seat whose plot (x, y) is in, or None on the open ground."""
+        for k, (px, py, pw, ph) in enumerate(self.plots):
+            if px <= x <= px + pw and py <= y <= py + ph:
+                return k
+        return None
 
 
-def _nav_nodes():
-    """Waypoints: every plot's centre, a point just inside and just outside each gate, and every corridor crossing."""
-    nodes = []
-    for i in range(N):
-        for j in range(N):
-            x, y, w, h = plot_rect(i, j)
-            cx, cy = x + w / 2, y + h / 2
-            nodes.append((cx, cy))
-            for (dx, dy) in ((0, -1), (0, 1), (-1, 0), (1, 0)):
-                gx, gy = cx + dx * PLOT / 2, cy + dy * PLOT / 2
-                nodes.append((gx - dx * 60, gy - dy * 60))
-                nodes.append((gx + dx * GAP / 2, gy + dy * GAP / 2))
-    for a in range(N + 1):
-        for b in range(N + 1):
-            nodes.append((GAP / 2 + a * (PLOT + GAP), GAP / 2 + b * (PLOT + GAP)))
-    return nodes
+MAPS = {name: Map(name) for name in L.LAYOUTS}
 
 
-NODES = _nav_nodes()
-
-
-def _nav_table():
-    """next_hop[a][b]: the next waypoint on the shortest walk from waypoint a to b (straight, wall-free hops)."""
-    n = len(NODES)
-    adj = [[] for _ in range(n)]
-    for a in range(n):
-        for b in range(a + 1, n):
-            d = dist(*NODES[a], *NODES[b])
-            if d < PLOT + GAP and seg_clear(*NODES[a], *NODES[b], WALLS):
-                adj[a].append((b, d))
-                adj[b].append((a, d))
-    nxt = [[-1] * n for _ in range(n)]
-    for src in range(n):  # Dijkstra from every node; record the first hop toward each
-        best = [math.inf] * n
-        first = [-1] * n
-        best[src] = 0.0
-        q = [(0.0, src, src)]
-        while q:
-            d, u, f = heapq.heappop(q)
-            if d > best[u]:
-                continue
-            for v, w in adj[u]:
-                nd = d + w
-                if nd < best[v]:
-                    best[v] = nd
-                    first[v] = v if u == src else f
-                    heapq.heappush(q, (nd, v, first[v]))
-        nxt[src] = first
-    return nxt
-
-
-NEXT = _nav_table()
-WALL_GRID: dict = {}
-for _w in WALLS:
-    for _c in rect_cells(_w, R, OB_CELL):
-        WALL_GRID[_c] = WALL_GRID.get(_c, ()) + (_w,)
+def map_for(count):
+    """The layout for `count` players (humans + bots at begin()); 1 player plays on the pair layout."""
+    return MAPS[L.FOR_COUNT[max(1, min(8, count))]]
 
 
 class Game(BaseGame):
@@ -276,31 +280,52 @@ class Game(BaseGame):
         self.raiders: dict = {}  # home plot -> enemy grunts inside it
         self._stc: dict = {}  # stats per player for this tick
         self._nn: dict = {}  # nearest-waypoint cache by 20-unit cell
+        self.map = map_for(1)  # the lobby's map; begin() picks the one for the final player count and seats everyone
+        self.static_version = 0  # room.py resends static() when it changes (the map is chosen at begin())
 
     # ---------------------------------------------------------------- players
     def add_player(self, pid, name):
         if pid in self.p:
             return True
-        if self.started or len(self.p) >= len(HOMES):
+        if self.started or len(self.p) >= 8:
             return False
-        home = HOMES[len(self.p)]
-        gx, gy = plot_center(*home)
-        self.p[pid] = {"name": name, "color": len(self.p), "home": home, "gx": gx, "gy": gy, "garage": GARAGE_HP,
-                       "gold": float(self.start_gold), "lv": {k: 0 for k in TRACKS}, "spawn": 0.0, "kills": 0,
+        self.p[pid] = {"name": name, "color": len(self.p), "home": 0, "gx": 0.0, "gy": 0.0, "garage": float(GARAGE_HP),
+                       "gmax": float(GARAGE_HP), "gold": float(self.start_gold), "lv": {k: 0 for k in TRACKS},
+                       "spawn": 0.0, "kills": 0,
                        "lost": 0, "gk": 0, "n_units": 0,  # the scoreboard (plan 2026-12-11 step 3, tech B6)
-                       "rally": self._yard(gx, gy), "out": False, "ai": {"t": 0.0}}
+                       "rally": (0.0, 0.0), "out": False, "ai": {"t": 0.0, "tgt": None}, "hit_t": -GARAGE_UNDER_ATTACK,
+                       "fell": None}
         self.names[pid] = name
+        self._seat()
         return True
 
     def begin(self):
+        self._seat(final=True)
         self.started = True
 
-    @staticmethod
-    def _yard(gx, gy):
+    def _seat(self, final=False):
+        """The layout for the player count, everyone on a seat in join order (plan 2026-12-11 step 5). In the lobby it
+        follows each join; at begin() it is final: 5 and 7 players leave one random seat of the 6 / 8 layout empty."""
+        m = map_for(len(self.p))
+        seats = list(range(len(m.centres)))
+        if final and len(seats) > len(self.p):
+            seats.remove(self.rng.choice(seats))
+        if m is not self.map:
+            self.map, self._nn = m, {}
+        self.static_version += 1
+        for k, p in enumerate(self.p.values()):
+            p["home"] = seats[k]
+            p["gx"], p["gy"] = m.centres[seats[k]]
+            p["rally"] = self._yard(p["gx"], p["gy"])
+
+    def _yard(self, gx, gy):
         """The default rally point: in your yard, between the Garage and the gate toward the middle."""
-        cx, cy = SIZE / 2, SIZE / 2
+        cx = cy = self.map.size / 2
         d = dist(gx, gy, cx, cy) or 1
         return (gx + (cx - gx) / d * 170, gy + (cy - gy) / d * 170)
+
+    def plot_rect(self, pid):
+        return self.map.plots[self.p[pid]["home"]]
 
     def _id(self):
         self.nid += 1
@@ -313,14 +338,16 @@ class Game(BaseGame):
             return
         act = msg.get("act")
         if act == "rally":
-            p["rally"] = (num(msg.get("x"), p["gx"], 0, SIZE), num(msg.get("y"), p["gy"], 0, SIZE))
+            S = self.map.size
+            p["rally"] = (num(msg.get("x"), p["gx"], 0, S), num(msg.get("y"), p["gy"], 0, S))
         elif act in ("order", "release"):
             # owner: "i need to be able to select some units and move them without moving others": the chosen grunts go
             # (and fight their way) to the spot and stay there; the rest keep following the rally point.
             # Plan 2026-12-08 step 3: orders use route.py: shift+click (`queue`) adds a waypoint to the end, a plain
             # click replaces the whole queue
             ids = msg.get("ids") if isinstance(msg.get("ids"), list) else []
-            spot = (num(msg.get("x"), p["gx"], 0, SIZE), num(msg.get("y"), p["gy"], 0, SIZE))
+            S = self.map.size
+            spot = (num(msg.get("x"), p["gx"], 0, S), num(msg.get("y"), p["gy"], 0, S))
             queue = act == "order" and bool(msg.get("queue"))
             for i in ids[:200]:
                 u = self.units.get(int(num(i, -1)))
@@ -348,7 +375,8 @@ class Game(BaseGame):
         elif act == "buy":
             self.buy(pid, msg.get("slot"))
         elif act == "build":
-            self.build(pid, str(msg.get("kind")), num(msg.get("x"), -1, -1, SIZE), num(msg.get("y"), -1, -1, SIZE),
+            self.build(pid, str(msg.get("kind")), num(msg.get("x"), -1, -1, self.map.size),
+                       num(msg.get("y"), -1, -1, self.map.size),
                        bool(msg.get("rot")))
         elif act == "sell":
             b = self.builds.get(int(num(msg.get("id"), -1)))
@@ -367,6 +395,9 @@ class Game(BaseGame):
             return False
         p["gold"] -= c
         p["lv"][slot] += 1
+        gmax = L.garage_max_hp(sum(p["lv"].values()))  # the Garage grows with your bling; current HP rises with it
+        p["garage"] += gmax - p["gmax"]
+        p["gmax"] = gmax
         self._stc.pop(pid, None)
         self.emit("bling", who=p["name"], slot=slot, lv=p["lv"][slot], pid=pid)
         return True
@@ -386,7 +417,7 @@ class Game(BaseGame):
         spec = BUILDINGS.get(kind)
         if not spec or p["gold"] < spec["cost"]:
             return False
-        px, py, pw, ph = plot_rect(*p["home"])
+        px, py, pw, ph = self.plot_rect(pid)
         fx, fy, fw, fh = self.footprint(kind, x, y, rot)
         if not (px + WALL <= fx and fx + fw <= px + pw - WALL and py + WALL <= fy and fy + fh <= py + ph - WALL):
             return False
@@ -428,7 +459,8 @@ class Game(BaseGame):
         return st
 
     def worth(self, pid):
-        return BOUNTY_GRUNT + sum(self.p[pid]["lv"].values())
+        """A grunt of `pid`'s pays its killer this (x KILL_PAY since step 5: fewer fights, each worth more)."""
+        return round(KILL_PAY * (BOUNTY_GRUNT + sum(self.p[pid]["lv"].values())))
 
     # ---------------------------------------------------------------- simulation
     def step(self, dt):
@@ -471,10 +503,10 @@ class Game(BaseGame):
                            "lock": 0, "fight": False, "via": None, "direct": True, "stuck": 0.0, "route": [], "hold": False}
 
     def _obstacles(self):
-        return WALLS + [b["rect"] for b in self.builds.values() if b["kind"] == "barricade"]
+        return self.map.walls + [b["rect"] for b in self.builds.values() if b["kind"] == "barricade"]
 
     def _in_plot(self, pid, x, y):
-        px, py, pw, ph = plot_rect(*self.p[pid]["home"])
+        px, py, pw, ph = self.plot_rect(pid)
         return px <= x <= px + pw and py <= y <= py + ph
 
     def _index(self):
@@ -483,6 +515,7 @@ class Game(BaseGame):
         self.bgrid = bucket(self.builds.values(), AGGRO, lambda b: (b["x"], b["y"]))
         homes = {p["home"]: q for q, p in self.p.items() if not p["out"]}
         self.raiders = {}
+        plot_of = self.map.plot_of
         for u in self.units.values():
             q = homes.get(plot_of(u["x"], u["y"]))
             if q is not None and q != u["owner"]:
@@ -533,8 +566,9 @@ class Game(BaseGame):
         k = self._nn.get(key)
         if k is None:
             k = 0
-            for d, i in sorted((dist(x, y, nx, ny), i) for i, (nx, ny) in enumerate(NODES)):
-                if seg_clear(x, y, *NODES[i], WALLS, R * 0.5):
+            nodes = self.map.nodes
+            for d, i in sorted((dist(x, y, nx, ny), i) for i, (nx, ny) in enumerate(nodes)):
+                if seg_clear(x, y, *nodes[i], self.map.walls, R * 0.5):
                     k = i
                     break
             self._nn[key] = k
@@ -543,11 +577,12 @@ class Game(BaseGame):
     def _steer(self, u, tx, ty, think=True):
         """Where to walk next toward (tx, ty): straight if the way is clear, else the next waypoint round the walls.
         The (costly) clear-way check runs only when `think` (the grunt's 0.25 s slot) or once a waypoint is reached."""
+        NODES, NEXT = self.map.nodes, self.map.next
         if u["via"] is None and u["direct"] and not think:
             return tx, ty
         if u["via"] is not None and dist(u["x"], u["y"], *NODES[u["via"]]) > 14 and not think:
             return NODES[u["via"]]
-        if seg_clear(u["x"], u["y"], tx, ty, WALLS, R * 0.7):
+        if seg_clear(u["x"], u["y"], tx, ty, self.map.walls, R * 0.7):
             u["via"], u["direct"] = None, True
             return tx, ty
         u["direct"] = False
@@ -576,7 +611,8 @@ class Game(BaseGame):
     def _units(self, dt):
         self.ticks += 1
         self._index()
-        ob = dict(WALL_GRID)
+        ob = dict(self.map.wall_grid)
+        S = self.map.size
         for b in self.builds.values():
             if b["kind"] == "barricade":
                 for c in rect_cells(b["rect"], R, OB_CELL):
@@ -626,7 +662,7 @@ class Game(BaseGame):
             for rect in ob.get((int(nx // OB_CELL), int(ny // OB_CELL)), ()):
                 nx, ny, _ = circle_rect_push(nx, ny, R, rect)
             moved = dist(u["x"], u["y"], nx, ny)
-            u["x"], u["y"] = clamp(nx, R, SIZE - R), clamp(ny, R, SIZE - R)
+            u["x"], u["y"] = clamp(nx, R, S - R), clamp(ny, R, S - R)
             # blocked by an enemy barricade: smash it
             u["stuck"] = u["stuck"] + dt if moved < step * 0.3 else 0.0
             if u["stuck"] > 0.6:
@@ -679,20 +715,31 @@ class Game(BaseGame):
                 return
             p["garage"] -= dmg
             self.emit("garage_hit", pid=ref)
+            if self.t - p["hit_t"] >= GARAGE_UNDER_ATTACK and by in self.p:
+                # with one Garage per screen your base is off-screen while you attack: tell its owner (a toast and a
+                # minimap ping in the attacker's colour), at most every 10 s (game-designer, step 5)
+                p["hit_t"] = self.t
+                self.emit("under_attack", pid=ref, by=by, c=self.p[by]["color"], x=p["gx"], y=p["gy"])
             if p["garage"] <= 0:
                 self._eliminate(ref, by)
 
     def _eliminate(self, pid, by):
         p = self.p[pid]
+        # the game-over line: who took your Garage and how far your army was (its grunts' mean distance, to 100)
+        away = [dist(u["x"], u["y"], p["gx"], p["gy"]) for u in self.units.values() if u["owner"] == pid]
+        army = int(round(sum(away) / len(away), -2)) if away else None
+        taker = self.names.get(by, "?")
+        p["fell"] = (f"Your Garage fell to {taker}; your army was {army} away" if army is not None
+                     else f"Your Garage fell to {taker}; you had no grunts left")
         p["out"], p["garage"], p["n_units"] = True, 0, 0
         for uid in [k for k, u in self.units.items() if u["owner"] == pid]:
             del self.units[uid]
         for bid in [k for k, b in self.builds.items() if b["owner"] == pid]:
             del self.builds[bid]
         if by in self.p:
-            self.p[by]["gold"] += BOUNTY_GARAGE
+            self.p[by]["gold"] += L.garage_bounty(sum(p["lv"].values()))  # the midgame prize: 300 + 20 / victim level
             self.p[by]["gk"] += 1
-        self.emit("garage_down", who=p["name"], by=self.names.get(by, "?"))
+        self.emit("garage_down", who=p["name"], by=taker, pid=pid, army=army)
 
     def _towers(self, dt):
         spec = BUILDINGS["tower"]
@@ -712,34 +759,72 @@ class Game(BaseGame):
 
     # ---------------------------------------------------------------- bots
     def _bot(self, pid, dt):
+        """The bot rally rule (step 4 brief, rules 1-5), thought over every 1-2 s."""
         p = self.p[pid]
         ai = p["ai"]
         ai["t"] -= dt
         if ai["t"] > 0:
             return
         ai["t"] = 1.0 + self.rng.random()
-        mine_b = [b for b in self.builds.values() if b["owner"] == pid]
-        # a couple of towers by the gates and a barricade, then bling
-        if len([b for b in mine_b if b["kind"] == "tower"]) < 2 and p["gold"] >= BUILDINGS["tower"]["cost"] and self.t > 20:
-            px, py, pw, ph = plot_rect(*p["home"])
-            for _ in range(10):
-                if self.build(pid, "tower", self.rng.uniform(px + 70, px + pw - 70), self.rng.uniform(py + 70, py + ph - 70)):
-                    break
+        # (5) one tower on the gate facing the nearest neighbour once t > 20 s
+        if self.t > 20 and p["gold"] >= BUILDINGS["tower"]["cost"] and not any(
+                b["owner"] == pid and b["kind"] == "tower" for b in self.builds.values()):
+            self._gate_tower(pid)
         order = sorted(TRACKS, key=lambda k: cost(k, p["lv"][k]) * (0.6 if k in ("count", "damage") else 1.0))
         for k in order:
             if self.buy(pid, k):
                 break
         mine = [u for u in self.units.values() if u["owner"] == pid]
+        home = self._yard(p["gx"], p["gy"])
+        # (4) recall: raiders outnumber the grunts at home by 3 and the Garage is under 70%
+        at_home = sum(1 for u in mine if self._in_plot(pid, u["x"], u["y"]))
+        if len(self.raiders.get(pid, ())) >= at_home + 3 and p["garage"] < 0.7 * p["gmax"]:
+            ai["tgt"], p["rally"] = None, home
+            return
+        # (3) commit: keep the target until it is out or the army is down to 2 (then rally home)
+        tgt = ai.get("tgt")
+        if tgt is not None and (tgt not in self.p or self.p[tgt]["out"] or len(mine) < 3):
+            ai["tgt"], tgt, p["rally"] = None, None, home
         foes = [q for q, o in self.p.items() if q != pid and not o["out"]]
-        if foes and len(mine) >= max(5, int(self.stats(pid)["count"] * 0.7)):
-            q = min(foes, key=lambda q: dist(p["gx"], p["gy"], self.p[q]["gx"], self.p[q]["gy"]) * (0.5 + self.p[q]["garage"] / GARAGE_HP))
-            p["rally"] = (self.p[q]["gx"], self.p[q]["gy"])
+        # (1) muster: max(5, ceil(0.7 x count)) grunts and t >= 10 s
+        if tgt is None and foes and self.t >= 10 and len(mine) >= max(5, math.ceil(0.7 * self.stats(pid)["count"])):
+            speed, walk = self.stats(pid)["speed"], self.map.walk[p["home"]]
+
+            def score(q):  # (2) nav walk time x (0.5 + its Garage HP share) x 1.5 per other bot already on it
+                o = self.p[q]
+                others = sum(1 for b in self.bots if b != pid and not self.p[b]["out"] and self.p[b]["ai"].get("tgt") == q)
+                return walk[o["home"]] / speed * (0.5 + o["garage"] / o["gmax"]) * 1.5 ** others
+
+            tgt = ai["tgt"] = min(foes, key=score)
+        if tgt is not None:
+            p["rally"] = (self.p[tgt]["gx"], self.p[tgt]["gy"])
         elif len(mine) < 3:
-            p["rally"] = self._yard(p["gx"], p["gy"])
+            p["rally"] = home
+
+    def _gate_tower(self, pid):
+        """Bot rule (5): a tower just inside the gate that faces the nearest neighbour (by walk), beside the lane."""
+        p = self.p[pid]
+        others = [o for q, o in self.p.items() if q != pid and not o["out"]]
+        if not others:
+            return False
+        o = min(others, key=lambda o: self.map.walk[p["home"]][o["home"]])
+        dx, dy = o["gx"] - p["gx"], o["gy"] - p["gy"]
+        sx, sy = ((1 if dx > 0 else -1), 0) if abs(dx) >= abs(dy) else (0, (1 if dy > 0 else -1))
+        for depth in (110, 160, 210):
+            inx, iny = p["gx"] + sx * (PLOT / 2 - WALL - depth), p["gy"] + sy * (PLOT / 2 - WALL - depth)
+            for side in (1, -1):
+                off = side * (GATE / 2 + BUILDINGS["tower"]["r"] + 12)  # beside the gate, the lane stays open
+                if self.build(pid, "tower", inx + abs(sy) * off, iny + abs(sx) * off):
+                    return True
+        return False
 
     # ---------------------------------------------------------------- view
     def static(self):
-        return {"size": SIZE, "plot": PLOT, "gap": GAP, "n": N, "walls": WALLS,
+        m = self.map
+        # the map (step 5): plots (every seat's, empty ones too), walls, the worn paths along the nav routes, and the
+        # camera's limits (tech B8: the client clamps zoom from min_zoom / view_short only)
+        return {"size": m.size, "plot": PLOT, "wall": WALL, "layout": m.name, "plots": [list(r) for r in m.plots],
+                "walls": m.walls, "roads": m.roads, "min_zoom": m.min_zoom, "view_short": m.view_short,
                 "tracks": {k: {"label": v[0], "base": v[1], "does": v[2],
                                "levels": [track_text(k, lv) for lv in range(MAX_LEVEL + 1)]} for k, v in TRACKS.items()},
                 "max": MAX_LEVEL, "score_cols": SCORE_COLS,
@@ -750,7 +835,7 @@ class Game(BaseGame):
         """The scoreboard's rows (Tab in game, and the game-over table): sorted by the win rule, Garages standing
         first, then kills (the time-limit winner). The client builds the same rows from `bases` (scoreboardLogic.ts)."""
         rows = [{"id": q, "n": p["name"], "bot": q in self.bots, "sw": p["color"], "out": p["out"],
-                 "st": "Out" if p["out"] else "Alive", "hp": round(100 * p["garage"] / GARAGE_HP), "n_units": p["n_units"],
+                 "st": "Out" if p["out"] else "Alive", "hp": round(100 * p["garage"] / p["gmax"]), "n_units": p["n_units"],
                  "k": p["kills"], "lost": p["lost"], "gk": p["gk"], "bling": sum(p["lv"].values())} for q, p in self.p.items()]
         rows.sort(key=lambda r: (r["out"], -r["k"]))
         return rows
@@ -769,7 +854,8 @@ class Game(BaseGame):
             if rows[1:]:
                 teams.append({"name": "The rest", "won": False, "note": f"{sum(r['out'] for r in rows[1:])} Garages fell",
                               "players": rows[1:]})
-        return {"teams": teams, "cols": SCORE_COLS}
+        # each fallen player's own line: who took their Garage and how far their army was (game-designer, step 5)
+        return {"teams": teams, "cols": SCORE_COLS, "fell": {q: p["fell"] for q, p in self.p.items() if p["fell"]}}
 
     def _sees(self, pid, x, y, mine=None):
         """Fog of war: is (x, y) within sight of anything `pid` owns? (`mine`: pid's grunts bucketed by SIGHT["grunt"])"""
@@ -819,8 +905,8 @@ class Game(BaseGame):
         out = {
             "t": round(self.t), "tl": self.time_limit, "fog": fog,
             "units": units, "builds": builds,
-            "bases": [{"id": q, "n": p["name"], "c": p["color"], "x": p["gx"], "y": p["gy"], "home": list(p["home"]),
-                       "hp": round(p["garage"] / GARAGE_HP, 2), "out": p["out"], "k": p["kills"], "lv": p["lv"],
+            "bases": [{"id": q, "n": p["name"], "c": p["color"], "x": p["gx"], "y": p["gy"], "home": p["home"],
+                       "hp": round(p["garage"] / p["gmax"], 2), "out": p["out"], "k": p["kills"], "lv": p["lv"],
                        "lost": p["lost"], "gk": p["gk"], "n_units": p["n_units"]}
                       for q, p in self.p.items()],
         }
@@ -829,5 +915,5 @@ class Game(BaseGame):
             out["me"] = {"id": pid, "gold": int(me["gold"]), "lv": me["lv"], "rally": [r1(me["rally"][0]), r1(me["rally"][1])],
                          "out": me["out"], "count": s["count"], "have": sum(1 for u in self.units.values() if u["owner"] == pid),
                          "costs": {k: cost(k, me["lv"][k]) for k in TRACKS}, "income": INCOME,
-                         "sight": SIGHT, "home": list(me["home"]), "paths": self.paths(pid)}
+                         "sight": SIGHT, "home": me["home"], "paths": self.paths(pid)}
         return out

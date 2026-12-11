@@ -1,6 +1,6 @@
 """Bling My Grunt map layouts per player count: the step 4 spec (plan 2026-12-11, docs/arcade/bling-my-grunt.md
-"Step 4 layout spec"), as data plus pure geometry/economy math. Not wired into bling.py yet: step 5 (game-dev) builds
-the game from these numbers. Stdlib only, no game state, no simulation.
+"Step 4 layout spec"), as data plus pure geometry/economy math. bling.py (step 5) builds its maps (bling.Map) and
+constants from it. Stdlib only, no game state, no simulation.
 
 Coordinates are map units, origin top left, like bling.py. Every plot is a PLOT-sided walled square with a GATE gap
 mid-side (WALL thick); its Garage sits at the plot centre. Plots stand on open ground (no corridor grid, no middle
@@ -139,11 +139,20 @@ def nav_cut(lay):
 
 def nav_graph(lay):
     nodes, cut = nav_nodes(lay), nav_cut(lay)
+    # bbox prefilter: only the walls of plots a hop's bounding box touches (tech B9: build <= 200 ms)
+    boxes = [((px - R, py - R, px + pw + R, py + ph + R), lay["walls"][8 * k:8 * k + 8])
+             for k, (px, py, pw, ph) in enumerate(lay["plots"])]
     adj = [[] for _ in nodes]
     for a in range(len(nodes)):
+        (ax, ay) = nodes[a]
         for b in range(a + 1, len(nodes)):
+            (bx, by) = nodes[b]
             d = math.dist(nodes[a], nodes[b])
-            if d < cut and seg_clear(*nodes[a], *nodes[b], lay["walls"]):
+            if d >= cut:
+                continue
+            walls = [w for (x0, y0, x1, y1), ws in boxes if x0 < max(ax, bx) and min(ax, bx) < x1
+                     and y0 < max(ay, by) and min(ay, by) < y1 for w in ws]
+            if seg_clear(ax, ay, bx, by, walls):
                 adj[a].append((b, d))
                 adj[b].append((a, d))
     return nodes, adj

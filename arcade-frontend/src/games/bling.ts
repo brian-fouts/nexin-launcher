@@ -1,5 +1,6 @@
-// Bling My Grunt (owner's spec, 2026-12-07; arcade-backend bling.py): a 3 x 3 grid of walled base plots (the middle one
-// empty: owner 2026-12-11 removed the Bouncer), fog of war, eight upgrade tracks of 20 levels shown on every grunt you own, barricades and towers.
+// Bling My Grunt (owner's spec, 2026-12-07; arcade-backend bling.py): walled base plots far apart on open ground, one
+// layout per player count (owner 2026-12-11: "garages need to be much further apart. only 1 should be on the map at the
+// same time"; plan step 5), fog of war, eight upgrade tracks of 20 levels shown on every grunt you own, barricades and towers.
 // Grunts are the Menagerie's Warrok, dressed by your levels (blingGrunts.ts).
 import { Hud } from "./hud";
 import { Shop } from "./shop";
@@ -15,6 +16,7 @@ import type { BlingGrunts } from "./blingGrunts";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
 import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
+import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, roadLine, TILE_PX, TileCache, tileRect, tilesIn, touches, viewScale } from "./blingMap";
 
 // the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
 // right-click buys, 1-8 still buy straight away
@@ -66,6 +68,8 @@ export default function bling(c: GameCtx): GameClient {
     if (ids.length) c.send({ act: "stop", ids });
   };
   let built = false;
+  let fellLine = "", attackedAt = -Infinity;
+  const pings: { x: number; y: number; c: number; t0: number }[] = [];
 
   function buildPanel() {
     if (!stat || built || !cmd) return;
@@ -108,7 +112,7 @@ export default function bling(c: GameCtx): GameClient {
   });
   const toggleShop = () => { shop?.toggle(); const g = snaps.latest(); if (g) refresh(g); };
 
-  const plotRect = (i: number, j: number) => [stat.gap + i * (stat.plot + stat.gap), stat.gap + j * (stat.plot + stat.gap), stat.plot, stat.plot];
+  const plotRect = (seat: number): number[] => stat.plots[seat];
   const minimap = (w: number, h: number) => { const s = 170; return { x: w - s - 12, y: h - s - 12, s }; };
 
   const kd = (e: KeyboardEvent) => {
@@ -179,7 +183,8 @@ export default function bling(c: GameCtx): GameClient {
     else c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) });
     fx.push({ kind: "ring", x: p.x, y: p.y, r: 30, t0: performance.now(), life: 500, color: ids.length ? "#69db7c" : "#fff" });
   };
-  const wheel = (e: WheelEvent) => { cam.zoom = Math.min(1.8, Math.max(0.45, cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1))); e.preventDefault(); };
+  // zoom limits come only from the server's min_zoom (tech B8): fully out shows your whole yard and no other Garage
+  const wheel = (e: WheelEvent) => { cam.zoom = clampZoom(cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1), stat?.min_zoom ?? 1); e.preventDefault(); };
   const cm = (e: Event) => e.preventDefault();
   window.addEventListener("keydown", kd);
   window.addEventListener("keyup", ku);
@@ -189,58 +194,90 @@ export default function bling(c: GameCtx): GameClient {
   c.canvas.addEventListener("wheel", wheel, { passive: false });
   c.canvas.addEventListener("contextmenu", cm);
 
-  // the ground, baked once (owner: "pimp my peon needs better terrain art. no dev graphics. nothing can be untextured"):
-  // textured grass, worn dirt paths down the corridors, trampled-earth plots with ragged edges and dark rims (the
-  // empty middle plot looks like any other), stone walls
-  let ground: HTMLCanvasElement | null = null;
-  const BAKE = 0.5; // pixels per world unit in the baked image
-  function bakeGround(): HTMLCanvasElement | null {
-    if (!groundReady()) return null;
-    const S = stat.size, cv = document.createElement("canvas");
-    cv.width = cv.height = Math.round(S * BAKE);
-    const g = cv.getContext("2d")!;
-    g.scale(BAKE, BAKE);
-    g.fillStyle = grassFill(g); g.fillRect(0, 0, S, S);
-    const gap = stat.gap, step = stat.plot + stat.gap;
-    g.save(); // worn paths down the middle of every corridor
-    g.globalAlpha = 0.55; g.fillStyle = dirtFill(g);
-    for (let k = 0; k <= stat.n; k++) {
-      const m = gap / 2 + k * step;
+  // the ground (owner: "pimp my peon needs better terrain art. no dev graphics. nothing can be untextured"): textured
+  // grass, worn dirt paths along the nav routes between the bases (static.roads), trampled-earth plots with ragged edges
+  // and dark rims, stone walls. Plan 2026-12-11 step 5 / tech B11: baked lazily in 1024 px tiles (blingMap.ts), at most
+  // one a frame, over a small overview image; patterns anchored in world space, so tiles meet without seams
+  const mkCanvas = (px: number) => { const cv = document.createElement("canvas"); cv.width = cv.height = px; return cv; };
+  function paintGround(g: CanvasRenderingContext2D, box: [number, number, number, number]) {
+    g.fillStyle = grassFill(g); g.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
+    g.save(); // worn paths: every hop of the routes between the Garages
+    g.globalAlpha = 0.55; g.strokeStyle = dirtFill(g); g.lineWidth = 56; g.lineCap = "round"; g.lineJoin = "round";
+    for (const [x1, y1, x2, y2] of stat.roads ?? []) {
+      if (!touches([Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)], box, 60)) continue;
       g.beginPath();
-      for (let t = 0; t <= S; t += 40) g.lineTo(m - 26 - 10 * Math.sin(t * 0.013 + k), t);
-      for (let t = S; t >= 0; t -= 40) g.lineTo(m + 26 + 10 * Math.cos(t * 0.011 + k), t);
-      g.fill();
-      g.beginPath();
-      for (let t = 0; t <= S; t += 40) g.lineTo(t, m - 26 - 10 * Math.sin(t * 0.012 + k));
-      for (let t = S; t >= 0; t -= 40) g.lineTo(t, m + 26 + 10 * Math.cos(t * 0.014 + k));
-      g.fill();
+      for (const [x, y] of roadLine(x1, y1, x2, y2)) g.lineTo(x, y);
+      g.stroke();
     }
     g.restore();
-    for (let i = 0; i < stat.n; i++) for (let j = 0; j < stat.n; j++) {
-      const [x, y, w, h] = plotRect(i, j);
+    stat.plots.forEach(([x, y, w, h]: number[], k: number) => {
+      if (!touches([x, y, w, h], box, 30)) return;
       g.save(); // a ragged edge, a little past the walls, where the earth frays into the grass
       g.beginPath();
-      const rag = (k: number) => 6 + 8 * Math.abs(Math.sin(k * 1.7 + i * 3 + j * 5));
-      for (let k = 0; k <= 40; k++) g.lineTo(x + (w * k) / 40, y - rag(k));
-      for (let k = 0; k <= 40; k++) g.lineTo(x + w + rag(k + 50), y + (h * k) / 40);
-      for (let k = 40; k >= 0; k--) g.lineTo(x + (w * k) / 40, y + h + rag(k + 100));
-      for (let k = 40; k >= 0; k--) g.lineTo(x - rag(k + 150), y + (h * k) / 40);
+      const rag = (n: number) => 6 + 8 * Math.abs(Math.sin(n * 1.7 + k * 3));
+      for (let n = 0; n <= 60; n++) g.lineTo(x + (w * n) / 60, y - rag(n));
+      for (let n = 0; n <= 60; n++) g.lineTo(x + w + rag(n + 70), y + (h * n) / 60);
+      for (let n = 60; n >= 0; n--) g.lineTo(x + (w * n) / 60, y + h + rag(n + 140));
+      for (let n = 60; n >= 0; n--) g.lineTo(x - rag(n + 210), y + (h * n) / 60);
       g.closePath();
       g.fillStyle = dirtFill(g);
       g.fill();
-      g.clip();
-      const rim = g.createRadialGradient(x + w / 2, y + h / 2, w * 0.25, x + w / 2, y + h / 2, w * 0.75); // darker toward the walls
-      rim.addColorStop(0, "rgba(0,0,0,0)"); rim.addColorStop(1, "rgba(30,18,8,.35)");
-      g.fillStyle = rim; g.fillRect(x - 20, y - 20, w + 40, h + 40);
       g.restore();
-    }
-    for (const [x, y, w, h] of stat.walls) drawRock(g, x, y, w, h);
-    return cv;
+      g.drawImage(rimImage(), x, y, w, h); // darker toward the walls (one small image: no clip, no gradient per tile)
+    });
+    for (const [x, y, w, h] of stat.walls) if (touches([x, y, w, h], box, 12)) drawRock(g, x, y, w, h);
   }
-  function drawTerrain(g2: CanvasRenderingContext2D) {
-    if (!ground) ground = bakeGround();
-    if (ground) { g2.drawImage(ground, 0, 0, stat.size, stat.size); return; }
-    g2.fillStyle = "#2f5a24"; g2.fillRect(0, 0, stat.size, stat.size); // a moment while the textures load
+  let rim: HTMLCanvasElement | null = null;
+  function rimImage(): HTMLCanvasElement {
+    if (rim) return rim;
+    rim = mkCanvas(128);
+    const g = rim.getContext("2d")!, gr = g.createRadialGradient(64, 64, 32, 64, 64, 96);
+    gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(30,18,8,.35)");
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return rim;
+  }
+  const tiles = new TileCache<HTMLCanvasElement>(() => mkCanvas(TILE_PX), (cv, lod, tx, ty) => {
+    const [x, y, side] = tileRect(lod, tx, ty), g = cv.getContext("2d")!;
+    g.setTransform(lod, 0, 0, lod, -x * lod, -y * lod);
+    paintGround(g, [x, y, x + side, y + side]);
+  });
+  let overview: HTMLCanvasElement | null = null, mini: HTMLCanvasElement | null = null;
+  function bakeOverview(): boolean { // the whole map, small: under the tiles while they bake, and the minimap's source
+    if (overview) return true;
+    if (!groundReady()) return false;
+    const px = overviewPx(stat.size), k = px / stat.size;
+    overview = mkCanvas(px);
+    const g = overview.getContext("2d")!;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    paintGround(g, [0, 0, stat.size, stat.size]);
+    // the minimap's own image (<= 256 px): the overview scaled down, walls drawn readable (no dressing noise)
+    const m = MINIMAP_PX, km = m / stat.size;
+    mini = mkCanvas(m);
+    const mg = mini.getContext("2d")!;
+    mg.drawImage(overview, 0, 0, m, m);
+    mg.fillStyle = "#cfc6b4";
+    for (const [x, y, w, h] of stat.walls) mg.fillRect(x * km, y * km, Math.max(1.2, w * km), Math.max(1.2, h * km));
+    return false; // tiles start next frame (one bake a frame)
+  }
+  function drawTerrain(g2: CanvasRenderingContext2D, view: [number, number, number, number], s: number) {
+    tiles.frame();
+    const slot = bakeOverview();
+    if (!overview) { g2.fillStyle = "#2f5a24"; g2.fillRect(0, 0, stat.size, stat.size); return; } // while the textures load
+    const lod = pickLod(view, s, stat.size);
+    const got = slot ? tilesIn(view, lod, stat.size).map(([tx, ty]) => [tiles.get(lod, tx, ty), tx, ty] as const) : [];
+    if (!slot || got.some(([cv]) => !cv)) { // a tile is still baking: the overview stands in, under the tiles we have
+      const k = overview.width / stat.size, x0 = Math.max(0, view[0]), y0 = Math.max(0, view[1]);
+      const x1 = Math.min(stat.size, view[2]), y1 = Math.min(stat.size, view[3]);
+      if (x1 > x0 && y1 > y0) g2.drawImage(overview, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
+    }
+    for (const [cv, tx, ty] of got) {
+      if (!cv) continue;
+      const [x, y, side] = tileRect(lod, tx, ty);
+      g2.drawImage(cv, x, y, side, side);
+    }
+  }
+  function newMap() { // begin() picked the layout for the final player count: new ground, camera back home
+    tiles.clear(); overview = null; mini = null; fogCv = null; cam.set = false;
   }
 
   // fog of war: a small offscreen canvas (8 world units a pixel), dark, with soft holes erased where you can see;
@@ -248,7 +285,7 @@ export default function bling(c: GameCtx): GameClient {
   let fogCv: HTMLCanvasElement | null = null;
   function drawFog(g2: CanvasRenderingContext2D, g: any) {
     if (!g.fog || !g.me) return;
-    const K = 8, n = Math.ceil(stat.size / K);
+    const K = Math.max(8, Math.ceil(stat.size / 512)), n = Math.ceil(stat.size / K); // <= 512 px, redrawn each frame
     if (!fogCv) { fogCv = document.createElement("canvas"); fogCv.width = fogCv.height = n; }
     const fg = fogCv.getContext("2d")!;
     fg.globalCompositeOperation = "source-over";
@@ -270,7 +307,12 @@ export default function bling(c: GameCtx): GameClient {
 
   return {
     state(g, events, s, now) {
-      if (s) { stat = s; buildPanel(); board.setCols(s.score_cols); }
+      if (s) {
+        const moved = stat && (s.layout !== stat.layout || s.size !== stat.size || JSON.stringify(s.plots) !== JSON.stringify(stat.plots));
+        stat = s; buildPanel(); board.setCols(s.score_cols);
+        if (moved) newMap();
+        cam.zoom = clampZoom(cam.zoom, s.min_zoom ?? 1);
+      }
       snaps.push(g, now);
       board.update(g.bases, now);
       if (!cam.set && stat) {
@@ -286,7 +328,15 @@ export default function bling(c: GameCtx): GameClient {
         else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
         else if (e.k === "rubble") { play("thud1|thud2", { vol: 0.4 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: "#b08968" }); }
         else if (e.k === "bling") { if (e.pid === g.me?.id) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) c.toast(`${e.who} maxed ${stat?.tracks[e.slot]?.label ?? e.slot}!`, "#ffd166"); }
-        else if (e.k === "garage_down") { play("boom3", { vol: 0.9 }); c.toast(`💥 ${e.who}'s Garage fell to ${e.by}`, "#ff8787"); }
+        else if (e.k === "garage_down") {
+          play("boom3", { vol: 0.9 }); c.toast(`💥 ${e.who}'s Garage fell to ${e.by}`, "#ff8787");
+          if (e.pid === g.me?.id) fellLine = fellText(e.by, e.army);
+        } else if (e.k === "under_attack" && e.pid === g.me?.id && now - attackedAt >= 10000) {
+          // your base is off-screen while you attack (one Garage per screen): a toast and a minimap ping in the attacker's colour
+          attackedAt = now;
+          c.toast("Your Garage is under attack!", color(e.c));
+          pings.push({ x: e.x, y: e.y, c: e.c, t0: now });
+        }
       }
     },
     frame(now) {
@@ -314,14 +364,14 @@ export default function bling(c: GameCtx): GameClient {
         const tx = fp.n ? fp.x : home?.x ?? cam.x, ty = fp.n ? fp.y : home?.y ?? cam.y;
         cam.x = follow(cam.x, tx, dt); cam.y = follow(cam.y, ty, dt);
       }
-      const s = Math.min(w, h) / 1100 * cam.zoom;
+      const s = viewScale(w, h, cam.zoom, stat.view_short ?? 1100);
       cam.x = Math.min(stat.size, Math.max(0, cam.x + mx * PAN * dt / cam.zoom));
       cam.y = Math.min(stat.size, Math.max(0, cam.y + my * PAN * dt / cam.zoom));
       f = { s, ox: w / 2 - cam.x * s, oy: h / 2 - cam.y * s };
       const view: [number, number, number, number] = [-f.ox / s, -f.oy / s, (w - f.ox) / s, (h - f.oy) / s];
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(s, s);
-      drawTerrain(g2);
+      drawTerrain(g2, view, s);
       // garages and buildings (Castle Kit, baked in each player's colour)
       const owners = new Map<string, any>(g.bases.map((bs: any) => [bs.id, bs]));
       const U = imageUnits();
@@ -397,7 +447,7 @@ export default function bling(c: GameCtx): GameClient {
         g2.beginPath(); g2.moveTo(rx, ry - 46); g2.quadraticCurveTo(rx + 14, ry - 44 + wave, rx + 26, ry - 38); g2.quadraticCurveTo(rx + 14, ry - 33 + wave, rx, ry - 30); g2.closePath(); g2.fill(); g2.stroke();
         if (placing && placing !== "rally" && mouse.x >= 0) {
           const p = toWorld(f, mouse.x, mouse.y);
-          const [i, j] = g.me.home, [px, py, pw, ph] = plotRect(i, j);
+          const [px, py, pw, ph] = plotRect(g.me.home);
           const [bw, bh] = foot(placing, rot);
           const inside = p.x - bw / 2 >= px + 26 && p.x + bw / 2 <= px + pw - 26 && p.y - bh / 2 >= py + 26 && p.y + bh / 2 <= py + ph - 26;
           const free = !g.builds.some((bd: any) => { const [ow, oh] = foot(bd[1], !!bd[5]); return Math.abs(bd[3] - p.x) < (bw + ow) / 2 && Math.abs(bd[4] - p.y) < (bh + oh) / 2; });
@@ -431,19 +481,32 @@ export default function bling(c: GameCtx): GameClient {
         });
         if (sel.length > 32) label(g2, `+${sel.length - 32}`, cx0 + cw - 18, cy0 + 15, 12, "#b2f2bb");
       }
-      // minimap
+      // minimap: its own <= 256 px image (ground, walls), every Garage in its owner's colour (yours ringed in white),
+      // grunts, pings where your Garage is hit
       const mmap = minimap(w, h), k = mmap.s / stat.size;
       g2.fillStyle = "rgba(10,14,18,.85)"; g2.fillRect(mmap.x - 3, mmap.y - 3, mmap.s + 6, mmap.s + 6);
-      g2.fillStyle = "#3d6b2a"; g2.fillRect(mmap.x, mmap.y, mmap.s, mmap.s);
-      for (let i = 0; i < stat.n; i++) for (let j = 0; j < stat.n; j++) { const [x, y, pw, ph] = plotRect(i, j); g2.fillStyle = "#7a5a36"; g2.fillRect(mmap.x + x * k, mmap.y + y * k, pw * k, ph * k); }
-      for (const bs of g.bases) if (!bs.out) { g2.fillStyle = color(bs.c); g2.fillRect(mmap.x + bs.x * k - 5, mmap.y + bs.y * k - 5, 10, 10); }
+      if (mini) g2.drawImage(mini, mmap.x, mmap.y, mmap.s, mmap.s);
+      else { g2.fillStyle = "#3d6b2a"; g2.fillRect(mmap.x, mmap.y, mmap.s, mmap.s); }
       for (const u of g.units) { g2.fillStyle = color(owners.get(u[1])?.c ?? 0); g2.fillRect(mmap.x + u[2] * k - 1, mmap.y + u[3] * k - 1, 2.5, 2.5); }
+      for (const bs of g.bases) {
+        const x = mmap.x + bs.x * k, y = mmap.y + bs.y * k, mine = bs.id === g.me?.id;
+        if (bs.out) { g2.fillStyle = "#555"; g2.fillRect(x - 3, y - 3, 6, 6); continue; }
+        const r = mine ? 7 : 5;
+        g2.fillStyle = color(bs.c); g2.fillRect(x - r, y - r, 2 * r, 2 * r);
+        g2.strokeStyle = mine ? "#fff" : "rgba(0,0,0,.8)"; g2.lineWidth = mine ? 2 : 1; g2.strokeRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      for (let i = pings.length - 1; i >= 0; i--) {
+        const p = pings[i], age = (now - p.t0) / 1600;
+        if (age >= 1) { pings.splice(i, 1); continue; }
+        g2.strokeStyle = color(p.c); g2.globalAlpha = 1 - age; g2.lineWidth = 2.5;
+        g2.beginPath(); g2.arc(mmap.x + p.x * k, mmap.y + p.y * k, 6 + 22 * age, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
+      }
       g2.strokeStyle = "#fff"; g2.lineWidth = 1;
       g2.strokeRect(mmap.x + view[0] * k, mmap.y + view[1] * k, (view[2] - view[0]) * k, (view[3] - view[1]) * k);
       // top line
       const mins = Math.max(0, Math.floor((g.tl - g.t) / 60)), secs = Math.max(0, Math.floor(g.tl - g.t) % 60);
       label(g2, `${mins}:${String(secs).padStart(2, "0")} · ${hud.cameraMode === "follow" ? "camera follows (C: manual)" : "arrows pan · C: follow"} · wheel zoom · Space home${placing === "rally" ? " · click where new grunts should rally" : placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them (shift queues) · S stop · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
-      if (g.me?.out) label(g2, "Your Garage fell: watching", w / 2, h / 2, 28, "#ff8787");
+      if (g.me?.out) label(g2, `${fellLine || "Your Garage fell"}: watching`, w / 2, h / 2, 28, "#ff8787");
     },
     destroy() {
       destroyed = true;

@@ -39,7 +39,7 @@ def near(u, x, y, r):
 
 def yard(g, pid="p0"):
     """Three open spots inside pid's plot (a little L, no walls in the way)."""
-    px, py, pw, ph = bling.plot_rect(*g.p[pid]["home"])
+    px, py, pw, ph = g.plot_rect(pid)
     return (px + 120.0, py + 120.0), (px + pw - 120.0, py + 120.0), (px + pw - 120.0, py + ph - 120.0)
 
 
@@ -163,7 +163,7 @@ def test_retargeting_is_at_most_every_quarter_second_and_staggered():
 
 
 def full_house(pids):
-    """8 players x 26 grunts (the worst case), everyone at war round the (empty) middle plot, some towers and barricades."""
+    """8 players x 26 grunts (the worst case), everyone at war on the open ground in the middle of the ring of 8, some towers and barricades."""
     g = bling.Game({}, random.Random(5))
     for k, pid in enumerate(pids):
         g.add_player(pid, f"Player {k}")
@@ -175,10 +175,11 @@ def full_house(pids):
             g._spawn(pid)
         g.build(pid, "tower", p["gx"] + 120, p["gy"])
         g.build(pid, "barricade", p["gx"], p["gy"] + 120)
-        p["rally"] = (bling.SIZE / 2 + 40 * math.cos(k), bling.SIZE / 2 + 40 * math.sin(k))
+        mid = g.map.size / 2
+        p["rally"] = (mid + 40 * math.cos(k), mid + 40 * math.sin(k))
         for u in [u for u in g.units.values() if u["owner"] == pid]:  # spread into the corridors round the middle
             a = g.rng.uniform(0, 2 * math.pi)
-            u["x"], u["y"] = bling.SIZE / 2 + 380 * math.cos(a), bling.SIZE / 2 + 380 * math.sin(a)
+            u["x"], u["y"] = mid + 380 * math.cos(a), mid + 380 * math.sin(a)
     return g
 
 

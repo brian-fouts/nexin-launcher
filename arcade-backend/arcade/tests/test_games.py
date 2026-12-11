@@ -354,8 +354,7 @@ def test_bling_fog_of_war_hides_what_you_cant_see():
 
 
 def test_bling_grid_of_walled_bases_and_grunts_route_through_the_gates():
-    # owner: "the grid layout": a 3 x 3 grid of walled plots with gates (positions stay continuous)
-    assert len(bling.HOMES) == 8 and bling.MIDDLE == (1, 1)
+    # owner: "the grid layout": walled plots with gates (positions stay continuous); 2 players: the pair layout
     g = bling.Game({}, random.Random(2))
     g.add_player("a", "A")
     g.add_player("b", "B")
@@ -370,7 +369,7 @@ def test_bling_grid_of_walled_bases_and_grunts_route_through_the_gates():
         g._units(1 / bling.TICK)
         if uid not in g.units:
             break
-        for (rx, ry, rw, rh) in bling.WALLS:
+        for (rx, ry, rw, rh) in g.map.walls:
             assert not (rx < u["x"] < rx + rw and ry < u["y"] < ry + rh)  # never inside a wall
         if dist_(u["x"], u["y"], tx, ty) < 80 or u["fight"]:
             break
@@ -402,11 +401,11 @@ def test_bling_has_no_bouncer():
     assert "boss" not in g.view("a") and "boss" not in g.view(None)
     assert "boss" not in json.dumps(g.static()).lower() and "middle" not in g.static()
     assert not hasattr(bling, "BOSS") and not hasattr(g, "boss") and not hasattr(g, "_boss")
-    # no grunt targets anything at the old middle: a grunt parked in the empty middle plot with nobody near finds nothing
+    # no grunt targets anything at the old middle: a grunt parked in the empty middle of the map with nobody near finds nothing
     g.units.clear()
     g._spawn("a")
     (u,) = g.units.values()
-    u["x"], u["y"] = bling.plot_center(*bling.MIDDLE)
+    u["x"], u["y"] = g.map.size / 2, g.map.size / 2
     g._index()
     assert g._find(u) is None
     u["hold"] = True
@@ -1481,7 +1480,7 @@ def test_bling_grunts_defend_their_whole_base_and_new_grunts_rally():
     g.begin()
     g.units.clear()
     a = g.p["a"]
-    px, py, pw, ph = bling.plot_rect(*a["home"])
+    px, py, pw, ph = g.plot_rect("a")
     g._spawn("a")
     g._spawn("b")
     mine, raider = (u for u in g.units.values())
