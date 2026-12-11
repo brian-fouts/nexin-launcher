@@ -60,7 +60,10 @@ frames. Rules:
    "beats its wings and lunges forward with both feet"); whether that matches what the clip is supposed to be;
    pops/snaps between frames; limbs through the body or the ground; joints bending the wrong way; feet sliding while
    planted; floating; mesh tearing or stretching at the joints; wings/arms/props doing something physically
-   impossible; the body facing or moving the wrong way; a motion too small to see from the game camera.
+   impossible; the body facing or moving the wrong way; a motion too small to see from the game camera; **missing
+   secondary motion** (body/root not reacting to wingbeats or steps, rigid limbs or tail with no follow-through, a
+   machine-perfect loop). "Pinned to a rail", "stiff", "only X moves" are FAILs, never "minor" (owner 2026-12-11:
+   the Harpy body sat still under its flapping wings and a review called that minor).
 4. **Name the worst flaw of every clip**, or write "none visible" with the frame range you checked. A review that only
    lists PASS lines is not a review.
 5. You may FAIL animation on your own. You **may not PASS** a new creature's motion alone: the last step is the owner

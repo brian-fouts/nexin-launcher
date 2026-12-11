@@ -120,6 +120,13 @@ in order to attack. the only time it should try to touch the ground is when it d
   fly, attack, hit) shows a visible wingbeat the whole clip: no frozen or gliding wings, no held poses. Only the death
   may stop the wings (it is falling). Review check: in every airborne clip's strip the wings are at clearly different
   stroke positions across the frames, with at least one full down+up stroke per clip.
+- **The wings move the whole body** (owner, 2026-12-11, on the Harpy's new wingbeat: "the whole harpy body seems
+  un-naturally still when the wings flap ... we are missing the mark on natural movement"). Each downstroke lifts the
+  body and each upstroke lets it sink (root bob in phase with the beat, a few % of body height); the torso pitches and
+  the spine/chest flex with the stroke; the neck counters so the head stays steadier than the body (birds stabilise the
+  head); legs, feet and tail trail and swing with a lag (follow-through), never rigid; small side-to-side drift and
+  roll so the hover isn't machine-perfect. A body that holds still while only the wings move reads as a puppet on a
+  wire: that is a FAIL, not a polish note.
 - The death clip must end lying on the ground (no sinking, no drift); the game drops the root from altitude to the
   ground while it plays (`fallHeight`, Menagerie `fallStep`).
 - Prefer a source clip that is airborne already; review renders show every clip at hover height.

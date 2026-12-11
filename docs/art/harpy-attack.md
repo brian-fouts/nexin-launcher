@@ -85,3 +85,19 @@ Fly, hover and hit unchanged except the tail pin below. Recording: ~/nexin-art-w
 - Tail: pinTail now pins the whole strand to the hips (blend +0.03 to -0.03 m at the rump, where it is already ~85% hips),
   so it keeps its hover curl through the rake: no kink, no drop. It now tilts only with the body (the wind-up's 12 deg rear).
 - Still open: in the wind-up (0.13-0.27) and the rake-back (0.60-0.73) the tucked feet hang about as low as the hover's.
+
+## Round 3: natural movement (owner 2026-12-11)
+
+Owner after build 2: "the whole harpy body seems un-naturally still when the wings flap. the attack animation doesn't
+seem bad, but i feel like we are missing the mark on natural movement". Applies to fly, hover, hit and the attack.
+
+Done means (on an art-motion.py recording, side + game, plus a front view for the roll):
+1. Root bob locked to the beat: rises through each downstroke, sinks through the upstroke, peak-to-peak 4-8% of body
+   height in the hover (visible in the side strip against the horizon).
+2. Torso pitch oscillates with the stroke (+-4-8 deg); chest/spine flex shows the wings pulling the body.
+3. Head steadier than the body: neck counter-rotates so the head moves less than half the root bob.
+4. Legs and feet swing with a lag of ~1/4 beat (follow-through), not rigid; tail follows the hips with a lag.
+5. Non-repeating feel: slow side drift and roll (+-2-4 deg) over a longer period than the beat, so the hover isn't
+   machine-perfect; loop seam still clean.
+6. Attack keeps its round-2 path and timing; the body reactions ride on top (the strike downstroke gives a visible lift).
+7. Nothing else from rounds 1-2 regresses (wings always beat, no snaps, talons ahead of the head at contact).
