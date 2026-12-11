@@ -219,3 +219,6 @@ F9 Server tick: the new checks are O(1) per Gunner per event; tick cost unchange
    unless a pytest timing of 600 ticks at 12 bots grows > 10%).
 F10 Security: all shop/gun/grace rules enforced server-side only (client gating is cosmetic); a client sending
    `buy`/`gun` every 50 ms changes nothing beyond what coins allow; no new message type; no error text echoed back.
+
+Plan review round 2 (2026-12-11): OK. All F1-F10 items are in the plan steps. Implementer note for step 3: extend the
+shopNoAutoOpen.test.ts grep to the Armory `Shop`/`ShopAvailability` (F1 covers both popovers).
