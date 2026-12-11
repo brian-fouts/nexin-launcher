@@ -30,9 +30,14 @@ describe('LongGun.update allocations and cost (P2)', () => {
     const clip = { name: 'attack', button: 'attack', time: 0, duration: 1, run: 1 }
     for (let i = 0; i < 100; i++) { clip.time = (i % 60) / 60; g.update(1 / 60, clip) } // warm: pools made
     made.n = 0
-    const t0 = performance.now()
-    for (let i = 0; i < 1000; i++) { clip.time = (i % 60) / 60; g.update(1 / 60, clip) }
-    const ms = (performance.now() - t0) / 1000
+    // Best of 5 batches: one wall-clock sample is noisy when other jobs load the machine; a real slowdown
+    // shows in every batch, so the minimum still catches it.
+    let ms = Infinity
+    for (let b = 0; b < 5; b++) {
+      const t0 = performance.now()
+      for (let i = 0; i < 1000; i++) { clip.time = (i % 60) / 60; g.update(1 / 60, clip) }
+      ms = Math.min(ms, (performance.now() - t0) / 1000)
+    }
     expect(made.n).toBe(0)
     expect(g.tracking).toBe(true)
     expect(g.shotsFired).toBeGreaterThan(15) // the shot path ran too

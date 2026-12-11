@@ -49,7 +49,7 @@ export const CREDITS: Section[] = [
         url: 'https://polyhaven.com/a/bark_willow_02', ...CC0, usedIn: 'Menagerie' },
       { what: 'Rough Linen (our Mummy: Mixamo\'s Romero wrapped in bandage strips painted over this linen weave, eye slit and torn mouth, loose strips added, Mixamo clips, floor contact adjusted, game LOD)', by: 'colormass and Rico Cilliers, Poly Haven',
         url: 'https://polyhaven.com/a/rough_linen', ...CC0, usedIn: 'Menagerie' },
-      { what: 'Arissa (our Gunner: her bow and daggers removed, face paint cleaned off, leather and hooded cloak regraded to warm brown with oxblood trim, Mixamo rifle clips (idle, walk, run, fire, hit, death, aim, kneel, dodge roll), game LOD)', by: 'Adobe Mixamo',
+      { what: 'Arissa (our Gunner: her bow and daggers removed, face paint and tattoo cleaned off, midriff and arms covered in painted leather (jerkin, sleeves), leather and hooded cloak regraded to warm brown with oxblood trim, cloak made to fall with her in death, Mixamo rifle clips (idle, walk, run, fire, hit, death, aim, kneel, dodge roll), game LOD)', by: 'Adobe Mixamo',
         url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Menagerie' },
       { what: 'Low-poly blunderbuss (our Blunderbuss, the Gunner\'s swappable long gun: barrel slimmed and bell widened, fore-stock slimmed, rescaled to 1.0 m with grip/support/muzzle/butt anchors, decimated, regraded to walnut and black iron, smaller textures; game LOD built from its measurements)', by: 'Luka92 (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/low-poly-blunderbuss-34418471b8f541749a64bb12592226a8', ...CCBY4, usedIn: 'Menagerie, Effects' },
