@@ -1,6 +1,8 @@
 // The wraith floats (plan 2026-12-10 step 2, CTO H4/H5/H8): an upright hooded spectre with a robe hem instead of legs,
 // moving with ordinary Mixamo clips. At load, once per clip (cached, shared by every clone; nothing per frame):
-// - the leg tracks are dropped (the build deletes the leg geometry, H6),
+// - the leg tracks are dropped (the build deletes the leg geometry, H6), except the thigh and shin rotations in the
+//   loops (SWAY: idle, walk), which the build keys as small swings so the robe weighted to them sways (Wraith review
+//   2026-12-11: Glide was a rigid column); attack/hit keep none (their hidden legs crouch with the source's hips),
 // - the hips are held at hover height (hem HOVER above the floor, the clip's own bob kept up to BOB),
 // - the spine is kept upright: the hips turn back whenever hips -> neck leans more than TILT from vertical,
 // - except `die` (follow-up to step 11): the hips sink on an eased curve of clip time from hover height to DIE_HIPS,
@@ -25,6 +27,9 @@ export function floatsUpright(url: string): boolean {
 }
 
 const LEG = /(Left|Right)(UpLeg|Leg|Foot|ToeBase|Toe_End)$/
+/** The skirt joints (the robe is weighted to them) and the clips that keep their rotations to sway the robe. */
+const SKIRT = /(Left|Right)(UpLeg|Leg)$/
+export const SWAY = ['idle', 'walk']
 const cache = new WeakMap<THREE.AnimationClip, Map<string, THREE.AnimationClip>>()
 
 function find(root: THREE.Object3D, re: RegExp): THREE.Object3D | undefined {
@@ -65,7 +70,12 @@ function floatClip(root: THREE.Object3D, clip: THREE.AnimationClip, hips: THREE.
   const of = (o: THREE.Object3D, prop: string) => clip.tracks.find((t) => { const p = node(t); return p.nodeName === o.name && p.propertyName === prop })
   const hipsPos = of(hips, 'position'), hipsRot = of(hips, 'quaternion')
   const die = clip.name === 'die'
-  const kept = clip.tracks.filter((t) => t !== hipsPos && t !== hipsRot && (die || !LEG.test(node(t).nodeName ?? '')))
+  const sway = SWAY.includes(clip.name)
+  const legKept = (t: THREE.KeyframeTrack) => {
+    const p = node(t)
+    return die || !LEG.test(p.nodeName ?? '') || (sway && SKIRT.test(p.nodeName ?? '') && p.propertyName === 'quaternion')
+  }
+  const kept = clip.tracks.filter((t) => t !== hipsPos && t !== hipsRot && legKept(t))
   const n = clip.duration > 0 ? Math.max(2, Math.ceil(clip.duration * WRAITH.fps) + 1) : 1
   const times = Array.from({ length: n }, (_, i) => (n > 1 ? (clip.duration * i) / (n - 1) : 0))
   const sampler = (t: THREE.KeyframeTrack | undefined) => {

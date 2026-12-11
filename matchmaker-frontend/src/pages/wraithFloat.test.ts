@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { DIE, FLOATERS, WRAITH, floatsUpright, sinkCurve, wraithFloat } from './wraithFloat'
+import { DIE, FLOATERS, SWAY, WRAITH, floatsUpright, sinkCurve, wraithFloat } from './wraithFloat'
 import menagerieSrc from './menagerieScene.ts?raw'
 import crowdSrc from './crowdScene.ts?raw'
 
@@ -197,6 +197,21 @@ describe('wraith float (plan 2026-12-10 step 2, CTO H4/H5/H8)', () => {
       expect(b.tracks.map((t) => [t.name, Array.from(t.times), Array.from(t.values)]))
         .toEqual(a.tracks.map((t) => [t.name, Array.from(t.times), Array.from(t.values)]))
     }
+  })
+
+  it('loops (idle, walk) keep only the thigh/shin rotations (the robe sways with them); attack/hit keep no leg track', () => {
+    const t = span(1)
+    const legs = (name: string) => new THREE.AnimationClip(name, 1, [quatTrack('Spine', t, () => 0.1),
+      ...['Left', 'Right'].flatMap((s) => [quatTrack(`${s}UpLeg`, t, (x) => 0.05 * Math.sin(6 * x)), quatTrack(`${s}Leg`, t, () => 0.02),
+        quatTrack(`${s}Foot`, t, () => 0.5), quatTrack(`${s}ToeBase`, t, () => 0.3), posTrack(`${s}UpLeg`, t, () => -5)])])
+    const out = wraithFloat(rig(), ['idle', 'walk', 'attack', 'hit'].map(legs), HEM)
+    const legTracks = (c: THREE.AnimationClip) => c.tracks.map((k) => k.name).filter((n) => /(UpLeg|Leg|Foot|ToeBase)\./.test(n)).sort()
+    for (const c of out.slice(0, 2)) {
+      expect(SWAY).toContain(c.name)
+      expect(legTracks(c)).toEqual(['mixamorigLeftLeg.quaternion', 'mixamorigLeftUpLeg.quaternion', 'mixamorigRightLeg.quaternion', 'mixamorigRightUpLeg.quaternion'])
+    }
+    for (const c of out.slice(2)) expect(legTracks(c)).toEqual([])
+    for (const c of out) expect(c.tracks.some((k) => k.name === 'mixamorigSpine.quaternion')).toBe(true)
   })
 
   it('[H4] built once per clip and shared by every clone; all clips (die floor guard included) in <= 20 ms', () => {

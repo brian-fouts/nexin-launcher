@@ -1684,6 +1684,33 @@ lowest robe vertex 0.03 m, nothing below the floor (the limit is the guard's rig
 art-motion passes (die: bend -3/144 deg, slide 0, acc 1 deg). Known: for about one frame (~0.8 s) the robe's open top
 shows its dark inside from the front while the back half swings up.
 
+**Motion round 2 (2026-12-11, artist; art-director FAIL f637167).**
+1. **No T-pose after actions.** The wraith now has an `idle`: "Hover", from Glide's source (Breathing Idle) without the
+   reach. The arms hang loose at the sides with a slow out-of-phase sway, the fingers stay still (that keeps the game LOD
+   at 544 KB, under 600), and it gets the skirt and body sway below. Code fallback: `loopClip()` in
+   menagerieCharacter.ts plays the loop asked for, else `idle`, else `walk` in place, else `fly`, else the first clip
+   that is not `die`. So no creature without an `idle` can end in its bind pose (menagerieLoopClip.test.ts).
+2. **Glide sways.** `wraithFloat.ts` now keeps the thigh/shin rotations in the loops (`SWAY` = idle, walk; Foot/Toe and
+   leg positions still dropped; attack/hit keep no leg track, because their hidden legs crouch with the source's hips).
+   The build keys those joints as small swings:
+   - Glide: thighs 2.6 deg out of phase between the front and back halves, 5 cycles per loop, a lagging shin ripple and
+     2.5 deg of trail, so the hem ripples ~4-6 cm and trails back.
+   - Idle: 1.8 deg, 4 cycles, no trail.
+   - Spine/neck sway: 4 deg in Glide, 3.5 deg in idle, at 3 and 2 cycles per loop (seamless).
+   - The hidden feet turn level, so the toes clear the floor in file space.
+3. **Die lies down.**
+   - The hands end laid flat in the heap (palm down, claws along the robe, fingers nearly straight), at 0.59/0.44 m;
+     they no longer stand on their fingertips.
+   - The bottom ~14 cm of the skirt (the hem band) is now weighted to the feet. In die, the front foot curls it 95 deg
+     down onto the floor once the leg is up, which closes the laid-out front half's open end. The back foot keeps its
+     band along the fold. Toes (no skin) are turned up, and the feet lift their balls early, so the file passes the sink
+     check.
+   - Hips: 0.42 m full, 0.40 m game LOD. Nothing below the floor.
+4. **Hood mark.** The dark star at the back of the neck was a gap in the robe mesh. Split vertices on the upper back are
+   now merged (1.2 cm) and the small holes left there filled. A faint seam remains in the texture.
+
+art-motion passes for all five clips (idle and walk: slide 0, seam 0).
+
 **Art-director review (2026-12-11, plan step 12, motion first): FAIL.** Filmed with `scripts/art-motion.py` (side,
 front, game) on a local build of 4cbe961 with the heap file, and live after the deploy; `art-pose --motion wraith`
 passes. Look passes (grey robe, dim eyes, darker bones than the Skeleton, LOD reads as a grey hooded shape).

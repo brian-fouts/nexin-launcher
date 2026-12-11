@@ -52,7 +52,7 @@
 #   1592bb6fac890d3dbff470282bbdc1071d268f26e5182cbf363fcd9b8c78fcf8  characters/game/vampire.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
-#   51eaf6533757826af669cdd9b19afe28fe9fcda9d3106df7d64d522cd1e40d8c  characters/game/wraith.glb
+#   a0b3af119e847e431caecd1b0a1b18e1ad15f83a748f9e7ae7ad62caa4af7ecd  characters/game/wraith.glb
 #   ac478ff21ff8505992394ae9af57cd6afed41c7057efc8c8099da73166a77fae  characters/game/zombie.glb
 #   d94c7d684551b1d2e8e346ece7dadf274b7d76b00613966c92adfabacb86b669  characters/ganfaul.glb
 #   b046e370370b6370f51d558304eb106f2919f8f3420fc50642d6e62a80c7d1f3  characters/goblin.glb
@@ -77,7 +77,7 @@
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   0f3e0bcb4335984204515562f40512038a4b4d38511877eb858582ab5bf757b6  characters/wendigo.glb
-#   da0b38922a06f31d6575bb23e4232fccfd7707e70b5ef33e43b2277271af3a7c  characters/wraith.glb
+#   4e36060e4287a8f92c636cbd10a46fc15bb1db79fe37dc0dec7192bdd59a0bf3  characters/wraith.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
 #   3cbe5438ab551c36b6afce3f025a7555b2be7b9d18ef407775dd8cba7c306d88  parked/fae-sorceress.glb
 #   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  parked/game/fae-sorceress.glb
@@ -85,4 +85,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:9cda673bb0fc42db807f9fb499b9e620db11ef8b3d3619a4829a9f7e3b8ee4bd
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:b66df07fc0ea82ac6d0bc19cbf85e4889d187240ffea222d64ab4e71b39cb7ee

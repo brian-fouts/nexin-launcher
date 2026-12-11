@@ -57,6 +57,16 @@ export type PropSpec = { kind: PropKind; hand?: string; spells?: Spells; shots?:
 
 /** Multiplies each mesh's material colour by `tint` on clones, so the cached GLB (and every other actor) keeps its own.
  *  Returns the clones (the actor disposes them). */
+/**
+ * The clip a loop request plays: the one asked for, else `idle`, else `walk` (in place: the scene doesn't move a still
+ * creature), else the first looping-safe clip (not a one-shot `die`). Never none while the model has any clip, so a
+ * creature without an `idle` can't fall back to its bind T-pose after an action (Wraith review 2026-12-11).
+ */
+export function loopClip(name: string, names: string[]): string | undefined {
+  for (const n of [name, 'idle', 'walk', 'fly']) if (names.includes(n)) return n
+  return names.find((n) => n !== 'die') ?? names[0]
+}
+
 export function tintMaterials(root: THREE.Object3D, tint: string): THREE.Material[] {
   const c = new THREE.Color(tint)
   const done = new Map<THREE.Material, THREE.Material>()
@@ -386,7 +396,8 @@ export class CharacterActor {
   private emit(type: string, e: { name?: string } = {}) { this.listeners.get(type)?.forEach((f) => f(e)) }
 
   private setLoop(name: string) {
-    const next = this.clips.get(name) ?? this.clips.get('idle')
+    const key = loopClip(name, [...this.clips.keys()])
+    const next = key ? this.clips.get(key) : undefined
     if (!next || next === this.loop) return
     next.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(FADE).play()
     this.loop?.fadeOut(FADE)

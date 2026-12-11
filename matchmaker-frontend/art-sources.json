@@ -61,6 +61,11 @@
     }
   },
   "wraith": {
+    "idle": {
+      "file": "wr/src/clips/walk2.glb",
+      "clip": "walk2",
+      "scale": 1
+    },
     "walk": {
       "file": "wr/src/clips/walk2.glb",
       "clip": "walk2",
