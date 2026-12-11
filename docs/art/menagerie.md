@@ -1652,10 +1652,8 @@ pale tips toward the claws, eyes emissive 0.3. Full 13,161 tris / 55 joints / 1 
 `walk` Breathing Idle + keyed reaching arms (4 slow out-of-phase sways per loop, finger ripple); `attack` Standing Melee
 Attack Horizontal with open hooked claws; `hit` Zombie Reaction Hit (flinches back, stays upright); `die` Kneeling
 Down's hip drop + a keyed slump (spine folds ~85 deg, head droops, arms fall limp forward). The hidden legs are re-solved
-by IK so the file passes art-motion (they are dropped at load). **Die limit:** wraithFloat sinks the hips only to the
-hem (hips at ~1.0 m), so with rotations only the robe can't fold into a heap: the die is a slump over a standing robe,
-hands ~0.5 m above the floor. A true heap needs the hips below the hem plus a squash (plan step 11 / H7: game-dev's
-keep-scale list, or the helper sinking further with the skirt hidden by the floor).
+by IK so the file passes art-motion (they are dropped at load). The first build's die was a slump over a standing robe
+(skirt rigid on Hips); the heap below replaced it.
 
 **Die sink (2026-12-11, game-dev, step 11 follow-up).** `wraithFloat.ts` now sinks the hips in `die` on a smootherstep
 of clip time (timed to the clip's own 5%-95% hip drop) from hover height to `DIE.hips` = 0.4 m, keeps die's leg tracks,
@@ -1668,6 +1666,23 @@ Left/RightUpLeg, back skirt above the knee to UpLeg and below it to Left/RightLe
 reached 0.64 m in the probe). If the kneel still holds the hips up, re-key die's legs to fold flatter (thighs nearer
 horizontal forward, shins tucked back flat). The spine fold (~85 deg) needs no re-key: at hips 0.4 m the raw clip puts
 the head at ~0.65 m and the hands at ~0.4-0.55 m.
+
+**Die heap (2026-12-11, artist, step 11 follow-up).** The skirt now rides the invisible leg joints, split **fore and
+aft** rather than by height: front half to the Left chain, back half to the Right chain (blend over +-6 cm at the side
+seams), UpLeg above the knee and Leg below (blend +-2.5 cm: the back half folds 138 deg there), Hips over the top ~10 cm.
+Walk/attack/hit drop the leg tracks, so the legs stay at bind and the robe is unchanged there. `die`'s legs are keyed
+(the Kneeling Down leg solve is gone): each leg bone turns from rest about the hip axis by an eased angle (frame 0 = bind,
+no pop). The left leg swings forward to 80/77 deg (thigh/shin), so the front half lays out flat on the floor. The right
+leg swings back level (90 deg) and its knee folds 138 deg the natural way, so the back half folds up and over itself
+into the heap behind the body. The back fold runs first (frames 4-44) and finishes before the hips get low; the front
+keeps pace with the sink (frames 24-58), so it never swings up in the air. The feet carry no skin and are turned level
+forward from frame 0, which keeps the toes clear in file space. Why not the by-height re-weight with thighs forward and
+shins tucked back: a tube folded about one axis stays as tall as its flare (~0.45 m radius at the knee), the guard is
+conservative (every vertex/bone pair as a rigid point), and that held the hips at 0.59 m with the hem flared into an
+open bell. Measured with the helper's guard at 1.95 m: full model hips 0.42 m, game LOD 0.40 m; hands 0.56/0.42 m;
+lowest robe vertex 0.03 m, nothing below the floor (the limit is the guard's rigid copies of the back-fold knee band).
+art-motion passes (die: bend -3/144 deg, slide 0, acc 1 deg). Known: for about one frame (~0.8 s) the robe's open top
+shows its dark inside from the front while the back half swings up.
 
 **Done means (wraith).**
 1. Reads as a wraith: hooded tattered robe, skull in shadow, skeletal clawed hands, wisps instead of legs.
