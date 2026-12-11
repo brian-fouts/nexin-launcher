@@ -41,7 +41,8 @@
     "attack": {
       "file": "ig/src/attack.glb",
       "clip": "attack",
-      "scale": 100
+      "scale": 100,
+      "start": 0.8333
     },
     "hit": {
       "file": "ig/src/hit.glb",
