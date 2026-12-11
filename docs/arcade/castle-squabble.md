@@ -962,6 +962,7 @@ Bench numbers (M2 Mac, headless Chrome, Metal, 1280x800 at dpr 2, 4x throttle, w
 | before (P1 only) | 199 | 321 | 27.2 | 4.87 | 2.51 | 163.6 | 2721 (280) | 1.57M | 102.2 (121) | 3 |
 | P3 castles | 191 | 343 | 28.3 | 1.47 | 3.02 | 157.0 | 2433 (8) | 1.55M | 102.2 (121) | 3 |
 | P4 sprites | 182 | 319 | 26.3 | 1.27 | 2.12 | 151.7 | 2433 (8) | n/m | 4.9 (147: 26 bakes + 121 in use) | 3 |
+| P8 layers | 168 | 255 | 25.4 | 1.22 | 2.10 | 138.6 | 2463 (8) | 1.56M | 4.9 (147) | 3 |
 
 P3 (castleSprite.ts + castleMerge.ts; td/render/castle.ts untouched, so Tower Defense and the Stronghold copy are
 unchanged): the castle's own static meshes move to layer 1 and merged copies per look draw instead (the kit's 7
@@ -981,3 +982,12 @@ painted albedo), not the brief's `source-in` multiply (that would lose the paint
 48 MB (`spriteBudget`: never in use, never a kind's bakes); the buildings sorted once a snapshot. Bench: 102.2 MB ->
 4.9 MB (map), 8.1 MB at game zoom (bakes 2.2 MB). Game-zoom shot of the building grid matches P3 by eye. The old
 `get(kind, player)` (one GL bake per colour) stays for bling.ts and the review tools.
+
+P8 (castle.ts, castleUnits.ts, castleUnitLists.ts): the units' WebGL canvas (`preserveDrawingBuffer: false`) is a DOM
+layer, clipped to the view and moved by a CSS transform, between the 2D ground/buildings canvas (rings drawn there,
+under the units) and a new 2D overlay canvas (HP bars, strikes, ghost, breath, sweeps, effects, HUD text); the layers
+follow the canvas when the HUD moves it. No per-frame `drawImage` of the GL image. The unit lists (per-kind Horde
+draws, wagons, last positions) and castle.ts's draw list are pooled: no per-frame Map / filter / map / objects. 3 WebGL
+contexts. Heap slope on the bench: 1.5 MB/s (limit 1): what is left is outside P8's lists (`blendRows`' 400 rows a
+frame in util.ts, Horde internals): deferred, with the GC-pause trace. Look: game-zoom shots match P3 (units on their
+rings, bars and text on top).

@@ -1,0 +1,67 @@
+// P8 (docs/arcade/castle-squabble.md "Performance"): the per-frame unit lists for CastleUnits, built into arrays and
+// objects kept from frame to frame (no per-frame Map/array/object garbage at 400 units). Pure (tested).
+import type { HordeDraw } from "../td/render/horde";
+import type { WagonDraw } from "./catapultWagon";
+import { VEHICLES, headingFrom } from "./castleUnitsLogic";
+
+export type UnitDraw = { id: number; kind: string; tm: number; x: number; y: number; fight: boolean;
+  /** hp 0..1 and its side's colour (CSS): the Catapult Wagon shakes when hit and flies its side's banner */
+  hp?: number; col?: string };
+
+type Prev = { x: number; y: number; heading: number; speed: number; seen: number };
+
+/** A growable list of reused objects: `next()` hands out the i-th one (made once), `items` is the live part. */
+export class Pool<T> {
+  readonly items: T[] = [];
+  private all: T[] = [];
+  constructor(private readonly make: () => T) {}
+  reset() { this.items.length = 0; }
+  next(): T {
+    const n = this.items.length;
+    if (n === this.all.length) this.all.push(this.make());
+    const o = this.all[n];
+    this.items.push(o);
+    return o;
+  }
+}
+
+export class UnitLists {
+  /** Per Horde kind: this frame's draws (the same array and objects every frame). */
+  readonly byKind = new Map<string, Pool<HordeDraw>>();
+  readonly wagons = new Pool<WagonDraw>(() => ({ id: 0, x: 0, z: 0, heading: 0, speed: 0, attacking: false }));
+  private prev = new Map<number, Prev>();
+  private frame = 0;
+
+  constructor(kinds: Iterable<string>) {
+    for (const k of kinds) this.byKind.set(k, new Pool<HordeDraw>(() => ({ id: 0, x: 0, y: 0, z: 0, heading: 0, scale: 1, speed: 0, frozen: false, tint: null })));
+  }
+
+  /** This frame's units into byKind / wagons (heading from the last position, speed smoothed); units gone are forgotten. */
+  build(list: readonly UnitDraw[], dt: number) {
+    const f = ++this.frame;
+    for (const p of this.byKind.values()) p.reset();
+    this.wagons.reset();
+    for (const u of list) {
+      let p = this.prev.get(u.id);
+      const heading = headingFrom(p, u.x, u.y, u.tm);
+      let speed = 0;
+      if (p && dt > 0) speed = p.speed + (Math.hypot(u.x - p.x, u.y - p.y) / dt - p.speed) * Math.min(1, dt * 8);
+      if (!p) this.prev.set(u.id, (p = { x: 0, y: 0, heading: 0, speed: 0, seen: 0 }));
+      p.x = u.x; p.y = u.y; p.heading = heading; p.speed = speed; p.seen = f;
+      if (VEHICLES.has(u.kind)) {
+        const w = this.wagons.next();
+        w.id = u.id; w.x = u.x; w.z = u.y; w.heading = heading; w.speed = speed; w.attacking = u.fight; w.hp = u.hp; w.color = u.col;
+        continue;
+      }
+      const pool = this.byKind.get(u.kind);
+      if (!pool) continue;
+      const d = pool.next();
+      d.id = u.id; d.x = u.x; d.y = 0; d.z = u.y; d.heading = heading; d.scale = 1; d.speed = speed; d.frozen = false;
+      d.tint = null; d.attacking = u.fight; d.color = u.col;
+    }
+    for (const [id, p] of this.prev) if (p.seen !== f) this.prev.delete(id);
+  }
+
+  /** A unit died: forget its last position. */
+  forget(id: number) { this.prev.delete(id); }
+}

@@ -22,6 +22,7 @@ const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", sieg
 
 import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
+import { Pool, type UnitDraw } from "./castleUnitLists";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo";
@@ -49,6 +50,19 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   const snaps = new Snapshots<any>(130);
   let sortedFor: any[] | null = null, sorted: any[] = []; // the buildings back to front, sorted once a snapshot
   let mapStep: number = STEPS[STEPS.length - 1]; // the buildings' composite size on the map now (P4)
+  // P8: the units' WebGL canvas is a DOM layer (clipped to the view) between the 2D ground/buildings (c.canvas) and a
+  // 2D overlay (bars, strikes, breath, effects, HUD text): no per-frame copy of the GL image into the 2D canvas
+  const layers = document.createElement("div");
+  layers.style.cssText = "position:absolute;left:0;right:0;top:0;height:100%;pointer-events:none;overflow:hidden";
+  const unitClip = document.createElement("div");
+  unitClip.style.cssText = "position:absolute;overflow:hidden;pointer-events:none;display:none";
+  const over = document.createElement("canvas");
+  over.style.pointerEvents = "none";
+  layers.append(unitClip, over);
+  c.canvas.after(layers);
+  const o2 = over.getContext("2d")!;
+  let clipAt = "", unitAt = "";
+  const drawPool = new Pool<UnitDraw>(() => ({ id: 0, kind: "", tm: 0, x: 0, y: 0, fight: false })); // reused (P8)
   let f: Fit | null = null;
   let stat: any = null;
   let sel: string | null = null;
@@ -216,6 +230,21 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   c.canvas.addEventListener("pointermove", mm);
   c.canvas.addEventListener("contextmenu", cm);
 
+  /** The units' canvas in its clip box (the view) at (x, y) in the box (CSS px); styles only change when they do. */
+  const placeUnits = (img: HTMLCanvasElement, v: View, x: number, y: number) => {
+    if (img.parentElement !== unitClip) {
+      Object.assign(img.style, { position: "absolute", left: "0", top: "0", right: "auto", bottom: "auto", pointerEvents: "none" });
+      unitClip.append(img);
+    }
+    const ca = `${v.left},${v.top},${v.w},${v.h}`;
+    if (ca !== clipAt) {
+      clipAt = ca;
+      Object.assign(unitClip.style, { left: `${v.left}px`, top: `${v.top}px`, width: `${v.w}px`, height: `${v.h}px` });
+    }
+    const ua = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px)`;
+    if (ua !== unitAt) { unitAt = ua; img.style.transform = ua; }
+  };
+
   return {
     state(g, events, s, now) {
       const t0 = pnow();
@@ -257,8 +286,13 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       perfAdd("ui", t0);
       t0 = pnow();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
-      const g2 = c.g2;
+      let g2 = c.g2; // the ground and buildings; the overlay (o2) after the units' layer
       g2.fillStyle = "#11161b"; g2.fillRect(0, 0, w, h);
+      const cs = c.canvas.style; // the HUD moves the canvas below its top bar and above the command bar: match it
+      const lt = cs.top || "0px", lh = cs.height || "100%";
+      if (layers.style.top !== lt || layers.style.height !== lh) { layers.style.top = lt; layers.style.height = lh; }
+      sizeCanvas(over, o2);
+      o2.clearRect(0, 0, w, h);
       perfAdd("canvas2d", t0);
       t0 = pnow();
       const pair = snaps.pair(now);
@@ -359,7 +393,12 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       const units = blendRows(a.u, b.u, t, 3, 4);
       const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
       lastFrame = now;
-      const shown = units.filter((u) => monsters?.has(u[1]));
+      drawPool.reset();
+      for (const [id, kind, tm, x, y, hp, fight] of units) {
+        if (!monsters?.has(kind)) continue;
+        const d = drawPool.next();
+        d.id = id; d.kind = kind; d.tm = tm; d.x = x; d.y = y; d.fight = !!fight; d.hp = hp; d.col = TEAM[tm];
+      }
       perfAdd("logic", t0);
       t0 = pnow();
       for (const [, kind, tm, x, y, hp] of units) {
@@ -376,15 +415,17 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         // only the part of the field on screen is rendered (the full 4000-wide map would be a huge offscreen canvas)
         const vis = visible(f, v), rx = Math.floor(vis.x0), ry = Math.floor(vis.y0);
         const rw = Math.ceil(v.w / f.s) + 1, rh = Math.ceil(v.h / f.s) + 1; // steady size: no canvas resize while panning
-        const side = teamOf(g);
-        const img = monsters.render(shown.map(([id, kind, tm, x, y, hp, fight]) => ({ id, kind, tm, x, y, fight: !!fight, hp, col: side[tm] })),
-          [rw, rh], (rw + 2 * P) * f.s, (rh + 2 * P) * f.s, dt, [rx, ry]);
-        const tc = pnow();
-        if (img) g2.drawImage(img, rx - P, ry - P, rw + 2 * P, rh + 2 * P);
-        perfAdd("gl", tc); // the GPU -> 2D copy of the units' layer (P8)
+        const img = monsters.render(drawPool.items, [rw, rh], (rw + 2 * P) * f.s, (rh + 2 * P) * f.s, dt, [rx, ry]);
+        if (img) placeUnits(img, v, f.ox + (rx - P) * f.s - v.left, f.oy + (ry - P) * f.s - v.top);
+        unitClip.style.display = img ? "" : "none";
         t0 = pnow();
-        for (const [, , , x, y, hp] of shown) if (hp < 1) bar(g2, x, y - 80, 30, 5, hp, "#51cf66");
       }
+      g2.restore(); // the rest goes over the units: the overlay, same view and camera
+      g2 = o2;
+      g2.save();
+      g2.beginPath(); g2.rect(v.left, v.top, v.w, v.h); g2.clip();
+      g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
+      if (monsters?.ready) for (const d of drawPool.items) if (d.hp! < 1) bar(g2, d.x, d.y - 80, 30, 5, d.hp!, "#51cf66");
       for (const [x, y, left] of g.strikes) {
         g2.strokeStyle = "#ff922b"; g2.lineWidth = 4;
         g2.beginPath(); g2.arc(x, y, 170 * (1 - left / 0.8), 0, Math.PI * 2); g2.stroke();
@@ -432,6 +473,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     },
     destroy() {
       destroyed = true;
+      layers.remove();
       towers?.dispose();
       sprites?.dispose();
       monsters?.dispose();

@@ -1,20 +1,19 @@
 // Castle Squabble's armies as real monsters (castleUnitsLogic.ts says who is who): Tower Defense's Horde (shared copy
 // in src/td) per unit kind, in one small three.js scene seen from the same forward-tilted camera as the ice board and
-// Chonk Sticks, copied into the 2D canvas over the ground. They walk at the speed they move, swing when they fight and
+// Chonk Sticks, its canvas a DOM layer between the 2D ground and the 2D overlay (P8: no copy). They walk at the speed they move, swing when they fight and
 // fall where they die.
 import * as THREE from "three";
 import { Horde, modelUrl } from "../td/render/horde";
 import { tiltCamera } from "./iceBoardCamera";
 import { BreathFx } from "./breathFx";
 import type { Breath } from "./breathFxLogic";
-import { CAMERA_DIST, CASTLE_ROSTER, PAD, VEHICLES, headingFrom } from "./castleUnitsLogic";
-import { WagonFleet, type WagonDraw } from "./catapultWagon";
+import { CAMERA_DIST, CASTLE_ROSTER, PAD, VEHICLES } from "./castleUnitsLogic";
+import { WagonFleet } from "./catapultWagon";
+import { UnitLists, type UnitDraw } from "./castleUnitLists";
 import { shooterOf } from "./catapultWagonLogic";
 import { perfAdd, perfRenderer, pnow } from "./castlePerf";
 
-export type UnitDraw = { id: number; kind: string; tm: number; x: number; y: number; fight: boolean;
-  /** hp 0..1 and its side's colour (CSS): the Catapult Wagon shakes when hit and flies its side's banner */
-  hp?: number; col?: string };
+export type { UnitDraw };
 
 export class CastleUnits {
   ready = false;
@@ -23,7 +22,8 @@ export class CastleUnits {
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
   private hordes = new Map<string, Horde>();
   private wagons = new WagonFleet();
-  private prev = new Map<number, { x: number; y: number; heading: number; speed: number }>();
+  /** The per-frame lists, reused (P8). */
+  readonly lists: UnitLists;
   private dead = false;
   private breath = new BreathFx();
   private clock = 0;
@@ -31,7 +31,7 @@ export class CastleUnits {
   breaths: Breath[] = [];
 
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 2; // the skins are dark: lit up to read on the dirt
@@ -42,6 +42,7 @@ export class CastleUnits {
     front.position.set(0, 300, 900);
     this.scene.add(sun, front, new THREE.HemisphereLight("#eef4ff", "#8a7a5a", 2.6), this.breath.group);
     this.scene.add(this.wagons.group);
+    this.lists = new UnitLists(Object.keys(CASTLE_ROSTER).filter((k) => !VEHICLES.has(k)));
     this.wagons.load().then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no kit: the 2D markers stay */ });
     for (const [kind, r] of Object.entries(CASTLE_ROSTER)) {
       if (VEHICLES.has(kind)) continue;
@@ -68,8 +69,11 @@ export class CastleUnits {
   died(id: number, kind: string) {
     if (VEHICLES.has(kind)) this.wagons.kill(id);
     else this.hordes.get(kind)?.kill(id);
-    this.prev.delete(id);
+    this.lists.forget(id);
   }
+
+  /** The units' layer (stacked between the 2D canvases by castle.ts). */
+  get canvas() { return this.renderer.domElement; }
 
   /** Renders the units at the field's size on screen (w x h pixels for the field plus PAD all round). `field` is the
    *  size of the part of the map drawn and `origin` its top-left corner (the scrolling camera draws only what's on
@@ -78,30 +82,16 @@ export class CastleUnits {
     if (!this.ready || w < 2 || h < 2) return null;
     let t0 = pnow();
     const [W, H] = field;
-    const byKind = new Map<string, Parameters<Horde["update"]>[0]>();
-    for (const k of this.hordes.keys()) byKind.set(k, []);
-    const wagons: WagonDraw[] = [];
-    const alive = new Set<number>();
-    for (const u of list) {
-      alive.add(u.id);
-      const p = this.prev.get(u.id);
-      const heading = headingFrom(p, u.x, u.y, u.tm);
-      let speed = 0;
-      if (p && dt > 0) speed = p.speed + (Math.hypot(u.x - p.x, u.y - p.y) / dt - p.speed) * Math.min(1, dt * 8);
-      this.prev.set(u.id, { x: u.x, y: u.y, heading, speed });
-      if (VEHICLES.has(u.kind)) { wagons.push({ id: u.id, x: u.x, z: u.y, heading, speed, attacking: u.fight, hp: u.hp, color: u.col }); continue; }
-      byKind.get(u.kind)?.push({ id: u.id, x: u.x, y: 0, z: u.y, heading, scale: 1, speed, frozen: false,
-        tint: null, attacking: u.fight, color: u.col });
-    }
-    for (const id of this.prev.keys()) if (!alive.has(id)) this.prev.delete(id);
-    for (const [k, horde] of this.hordes) horde.update(byKind.get(k)!, dt);
-    this.wagons.update(wagons, dt);
+    const L = this.lists;
+    L.build(list, dt);
+    for (const [k, horde] of this.hordes) horde.update(L.byKind.get(k)!.items, dt);
+    this.wagons.update(L.wagons.items, dt);
     tiltCamera(this.camera, origin[0] + W / 2, origin[1] + H / 2, W / 2 + PAD, H / 2 + PAD, undefined, CAMERA_DIST);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const c = this.renderer.domElement;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
       this.renderer.setPixelRatio(dpr);
-      this.renderer.setSize(w, h, false);
+      this.renderer.setSize(w, h, true); // (a DOM layer: its CSS size too)
     }
     this.clock += dt;
     perfAdd("units", t0);
