@@ -281,3 +281,25 @@ Tests (vitest):
   - merges are correct and grid chunks have no seams
   - heightSampler equals heightAt
 - matchmaker `sceneryBatch.test.ts` and the `heightSampler` test in terrainLogic.test.ts cover the shared originals.
+
+### Verifier, step 11 local round 2 (2026-12-11): PASS
+
+Build 352b036 (fixes cb168f9, a456158, ff7362a, plus a6bc22d for the tsc break below). Same harness as round 1, run
+natively (Docker hung): arcade-backend under daphne + fake matchmaker, vite dev with /art proxied to the live matchmaker,
+Chrome headless --mute-audio, M2, 1280x720.
+
+- Tests: arcade-backend 370 passed, 1 failed = the known `test_no_penguin` hit on escapeRace.test.ts ("no penguins" in
+  a test name); arcade-frontend vitest 289 passed, tsc clean; matchmaker sceneryBatch + terrainLogic 23 passed, tsc
+  clean; test_shared_art.sh all ok. At ff7362a both frontends failed `tsc -b` (TS6133 unused `dy` in terrainLogic.ts
+  blur, from cb168f9): fixed by a6bc22d before this record.
+- Toast: Rock Garden cleared by the scripted walker; "Level clear +100, time +100 (par 119s) · 59.9s" visible over the
+  Seal Patrol board for 3.7 s (sampled every 0.5 s); longest task at the clear 0.36 s.
+- Look: unchanged from round 1. Rock Garden reads as packed snow with snow-capped boulder walls; ice reads as ice.
+
+| Scene (4x CPU throttle, ~10 s walking, 2 runs) | FPS (rAF avg / badge) | Draw calls/frame | Triangles/frame |
+|---|---|---|---|
+| Polar L3 Rock Garden | 60.0, 59.9 / 59-60 | 217 | 1.01M |
+| Polar L5 The Big Thaw | 60.0, 60.0 / 60 | 244 | 1.27M |
+| Ice L6 The Long Freeze | 60.0, 58.8 / 57-60 | 363 | 2.61M |
+
+All >= 30 fps, <= 400 draw calls, Ice under the 3M-triangle limit (D6).
