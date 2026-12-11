@@ -46,5 +46,11 @@ for g in $GAMES; do
   hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/sfx/missing-XYZ.mp3" | tr -d '\r')"
   check "$g missing art file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
   check "$g missing art file: not cached for an hour" "" "$(cc "$hdrs" | grep max-age)"
+  if [[ $g == arcade-frontend ]]; then  # docs/tech/flintlock-flags.md C4: a missing /art/ file answers no-store
+    hdrs="$(curl -s -D - -o /dev/null -H "Origin: $ORIGIN" "http://127.0.0.1:$port/art/characters/game/missing-XYZ.glb" | tr -d '\r')"
+    check "$g missing /art/ file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+    check "$g missing /art/ file: no-store" "no-store" "$(cc "$hdrs")"
+    check "$g missing /art/ file: still allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
+  fi
 done
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
