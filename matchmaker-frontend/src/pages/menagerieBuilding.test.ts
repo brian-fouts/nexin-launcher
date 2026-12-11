@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL, BUILDING, BUILDINGS, FIRST, SHOP_BUILDINGS, WAGON, gameViewSize, search, startCreature } from './menagerieLogic'
+import { ALL, BUILDING, BUILDINGS, SHOP_BUILDINGS, WAGON, gameViewSize, search, startCreature } from './menagerieLogic'
 import { SHOP } from './menagerieBuilding'
 import { RECIPES, SPAWNERS, TILE_UNITS, imageUnits } from '../castle/castleBuildingsLogic'
 import pageSrc from './Menagerie.tsx?raw'
@@ -18,13 +18,8 @@ describe('Menagerie Buildings group (art brief 2026-12-10: the owner reviews new
     expect(new Set(BUILDINGS.map((b) => b.name)).size).toBe(BUILDINGS.length)
   })
 
-  it('flags the two new buildings for review, and the Troll Quarry as back', () => {
-    const by = (k: string) => BUILDINGS.find((b) => b.building === k)!
-    expect(by('archery').review).toMatch(/^New: /)
-    expect(by('workshop').review).toMatch(/^New: /)
-    expect(by('quarry').review).toBe("Back: the Troll's building")
-    expect(BUILDINGS.filter((b) => b.review)).toHaveLength(3)
-    expect(FIRST.review).toBeTruthy() // flagged items open first
+  it('carries no review flag once the owner has OK\'d the buildings (owner 2026-12-11: unflag what was reviewed)', () => {
+    expect(BUILDINGS.filter((b) => b.review)).toEqual([])
     expect(startCreature('?pick=building-workshop').building).toBe('workshop')
     expect(search(ALL, 'archery range').map((c) => c.id)).toContain('building-archery')
     expect(search(ALL, 'castle squabble building')).toHaveLength(BUILDINGS.length)
@@ -52,12 +47,12 @@ describe('Menagerie Buildings group (art brief 2026-12-10: the owner reviews new
 })
 
 describe('the shop building in the Menagerie (docs/art/shop-stall.md)', () => {
-  it('lists the merchant stall once, flagged for review, with no player colours', () => {
+  it('lists the merchant stall once, reviewed (no flag), with no player colours', () => {
     expect(SHOP_BUILDINGS).toHaveLength(1)
     const shop = SHOP_BUILDINGS[0]
     expect(shop).toMatchObject({ id: 'building-shop', species: 'building', building: SHOP.kind })
     expect(shop.colors).toBeFalsy() // the same stall for every side
-    expect(shop.review).toMatch(/^New: /)
+    expect(shop.review).toBeUndefined()
     expect(ALL).toContain(shop)
     expect(startCreature('?pick=building-shop').building).toBe('shop')
     expect(search(ALL, 'merchant stall').map((c) => c.id)).toContain('building-shop')

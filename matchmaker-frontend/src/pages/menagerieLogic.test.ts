@@ -162,7 +162,7 @@ describe('the new creatures are in the Menagerie for review', () => {
 describe('the Vampire (17R redo: a human in people clothes, bat traits)', () => {
   it('is a grounded human vampire beside Bloodreaver, unarmed, with walk, attack, hit and die buttons', () => {
     const v = CHARACTERS.find((c) => c.id === 'vampire-demon')!
-    expect(v).toMatchObject({ name: 'Vampire', model: 'vampire-demon', height: 1.9, review: 'Redo: human vampire in people clothes, judge the look' })
+    expect(v).toMatchObject({ name: 'Vampire', model: 'vampire-demon', height: 1.9 })
     expect(v.flies).toBeFalsy(); expect(v.prop).toBeUndefined()
     expect(CHARACTERS.find((c) => c.id === 'vampire')!.name).toBe('Bloodreaver')
     // its GLB's clips (17R): idle, walk, attack, hit, die
@@ -181,7 +181,7 @@ describe('the Vampire (17R redo: a human in people clothes, bat traits)', () => 
 describe('the Skeleton (owner 2026-12-10)', () => {
   it('is bare bones beside the Skeleton zombie, unarmed, with walk, run, attack, hit and die buttons', () => {
     const s = CHARACTERS.find((c) => c.id === 'bones')!
-    expect(s).toMatchObject({ name: 'Skeleton', model: 'bones', review: 'Skeleton: upright clips, no zombie moves' })
+    expect(s).toMatchObject({ name: 'Skeleton', model: 'bones' })
     expect(s.flies).toBeFalsy(); expect(s.prop).toBeUndefined()
     expect(CHARACTERS.find((c) => c.id === 'skeleton')!.name).toBe('Skeleton zombie')
     // its GLB's clips: idle, walk, run, attack, hit, die
@@ -192,9 +192,9 @@ describe('the Skeleton (owner 2026-12-10)', () => {
 })
 
 describe('the Mummy (horror five, plan 2026-12-10 step 5)', () => {
-  it('is flagged for review, 1.85 m, no prop, not flying, with walk, Grasp, hit, die and labelled Idle and Rise buttons', () => {
+  it('is 1.85 m, no prop, not flying, with walk, Grasp, hit, die and labelled Idle and Rise buttons', () => {
     const m = CHARACTERS.find((c) => c.id === 'mummy')!
-    expect(m).toMatchObject({ name: 'Mummy', model: 'mummy', height: 1.85, review: 'Updated: Mummy Grasp (two-arm reach) and Rise (stiff rise from its back)' })
+    expect(m).toMatchObject({ name: 'Mummy', model: 'mummy', height: 1.85 })
     expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
     // its GLB's clips: walk, attack, hit, die + extras idle, rise (the game LOD carries walk, attack, hit, die)
     const extra = ['idle', 'rise']
@@ -208,9 +208,9 @@ describe('the Mummy (horror five, plan 2026-12-10 step 5)', () => {
 })
 
 describe('the Wraith (horror five, plan 2026-12-10 step 11)', () => {
-  it('is flagged for review, ~1.9 m, no prop, not flying, with Glide, Soul rake, hit and die buttons', () => {
+  it('is ~1.9 m, no prop, not flying, with Glide, Soul rake, hit and die buttons', () => {
     const w = CHARACTERS.find((c) => c.id === 'wraith')!
-    expect(w).toMatchObject({ name: 'Wraith', model: 'wraith', height: 1.92, review: 'New: Wraith (glide, soul rake, hit, die)' })
+    expect(w).toMatchObject({ name: 'Wraith', model: 'wraith', height: 1.92 })
     expect(w.flies).toBeFalsy(); expect(w.prop).toBeUndefined()
     // its GLB's clips: walk, attack, hit, die (no extras); it floats upright by wraithFloat.ts, not by flying
     const b = buttons(['walk'], ['attack', 'hit', 'die'], w.labels)
@@ -221,10 +221,10 @@ describe('the Wraith (horror five, plan 2026-12-10 step 11)', () => {
 })
 
 describe('the Gunner (plan 18d)', () => {
-  it('is flagged for review, not flying, holds the blunderbuss, with walk, Fire, hit, die and every extra labelled', () => {
+  it('is not flying, holds the blunderbuss, with walk, Fire, hit, die and every extra labelled', () => {
     const g = CHARACTERS.find((c) => c.id === 'gunner')!
     expect(g).toMatchObject({ name: 'Gunner', model: 'gunner', species: 'human' })
-    expect(g.review).toBeTruthy(); expect(g.flies).toBeFalsy()
+    expect(g.flies).toBeFalsy()
     expect(g.prop).toMatchObject({ kind: 'longgun', gun: 'blunderbuss' })
     expect(g.prop!.shots!.attack.length).toBe(1); expect(g.prop!.shots!.kneel.length).toBe(1)
     expect(g.prop!.drop).toBeGreaterThan(0)
@@ -257,9 +257,9 @@ describe('the Werewolf (pulled 2026-12-11, plan feedback-2026-12-11 Werewolf red
 })
 
 describe('the Scarecrow (horror five, plan 2026-12-10 step 9)', () => {
-  it('is flagged for review, 2.05 m, no prop, not flying, with walk, Reap, hit, die, Idle and Wake buttons', () => {
+  it('is 2.05 m, no prop, not flying, with walk, Reap, hit, die, Idle and Wake buttons', () => {
     const m = CHARACTERS.find((c) => c.id === 'scarecrow')!
-    expect(m).toMatchObject({ name: 'Scarecrow', model: 'scarecrow', height: 2.12, review: 'Scarecrow fixes: lankier, grimy sack face, crumpling die, more straw' })
+    expect(m).toMatchObject({ name: 'Scarecrow', model: 'scarecrow', height: 2.12 })
     expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
     // its GLB's clips: walk, slash, hit, die + extras idle, rise (the game LOD carries walk, slash, hit, die)
     const b = buttons(['walk'], ['slash', 'hit', 'die', 'idle', 'rise'], m.labels)
@@ -271,9 +271,9 @@ describe('the Scarecrow (horror five, plan 2026-12-10 step 9)', () => {
 })
 
 describe('the Flesh golem (horror five, plan 2026-12-10 step 7)', () => {
-  it('is flagged for review, 2.6 m, no prop, not flying, with walk, Crush, hit, die and Bellow buttons (idle = Stand still)', () => {
+  it('is 2.6 m, no prop, not flying, with walk, Crush, hit, die and Bellow buttons (idle = Stand still)', () => {
     const m = CHARACTERS.find((c) => c.id === 'flesh-golem')!
-    expect(m).toMatchObject({ name: 'Flesh golem', model: 'flesh-golem', height: 2.6, review: 'New: Flesh golem (walk, crush, hit, die, bellow, idle)' })
+    expect(m).toMatchObject({ name: 'Flesh golem', model: 'flesh-golem', height: 2.6 })
     expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
     // its GLB's clips: walk, smash, hit, die + extras roar, idle (the game LOD carries walk, smash, hit, die)
     const b = buttons(['walk'], ['smash', 'hit', 'die', 'roar', 'idle'], m.labels)
@@ -286,9 +286,9 @@ describe('the Flesh golem (horror five, plan 2026-12-10 step 7)', () => {
 })
 
 describe('the Ice golem (plan 2026-12-08 step 14)', () => {
-  it('is flagged for review, 2.7 m, no prop, no tint, not flying, with walk, Hammer blow, hit and die buttons (idle = Idle)', () => {
+  it('is 2.7 m, no prop, no tint, not flying, with walk, Hammer blow, hit and die buttons (idle = Idle)', () => {
     const m = CHARACTERS.find((c) => c.id === 'ice-golem')!
-    expect(m).toMatchObject({ name: 'Ice golem', model: 'ice-golem', species: 'human', height: 2.7, review: 'Updated: Ice golem, two-fisted hammer blow, heavy flinch, clean fall, ice shards (walk, hammer blow, hit, die, idle)' })
+    expect(m).toMatchObject({ name: 'Ice golem', model: 'ice-golem', species: 'human', height: 2.7 })
     expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined(); expect(m.tint).toBeUndefined()
     // its GLB's clips: walk, attack, hit, die + idle (the game LOD: walk, attack, hit, die, as the flesh golem's)
     const b = buttons(['walk'], ['attack', 'hit', 'die', 'idle'], m.labels)

@@ -73,14 +73,14 @@ export const CREATURES: Creature[] = [
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', role: 'Castle Squabble: Archer', model: 'archer', seed: 1, review: 'New: Castle Squabble\'s Archer (walk, shoot, hit, die)', prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', role: 'Castle Squabble: Archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
   // the Gunner (plan 18, owner 2026-12-10: hood, leather armour, a blunderbuss; future long-gun mode; 2026-12-11: "the
   // hood looks out of place and it has no face"): Mixamo's Arissa, whose hood is part of her cloak and open at the front,
   // regraded warm brown leather, face paint cleaned off; Mixamo rifle clips. The gun is a separate, swappable prop (longGuns.ts GUNS), dropped on death.
-  { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, review: 'Updated: the Gunner now shows her face, hood part of the cloak; blunderbuss (walk, fire, hit, die, aim, kneel, roll)', prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', roll: 'Dodge roll' } },
+  { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', roll: 'Dodge roll' } },
   { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' } },
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
@@ -97,25 +97,25 @@ export const CHARACTERS: Creature[] = [
   // owner's backlog: "frost giant, ice golem, wendigo, fae" (for review here first)
   { id: 'wendigo', species: 'human', name: 'Wendigo', model: 'wendigo', seed: 1, height: 2.4, labels: { attack: 'Claw rake', roar: 'Shriek' } },
   { id: 'frost-giant', species: 'human', name: 'Frost giant', model: 'frost-giant', seed: 1, height: 3.0, tint: FROST_GIANT_TINT, labels: { attack: 'Ground slam', roar: 'Roar' } },
-  { id: 'ice-golem', species: 'human', name: 'Ice golem', model: 'ice-golem', seed: 1, height: 2.7, review: 'Updated: Ice golem, two-fisted hammer blow, heavy flinch, clean fall, ice shards (walk, hammer blow, hit, die, idle)', labels: { attack: 'Hammer blow', idle: 'Idle' } },
+  { id: 'ice-golem', species: 'human', name: 'Ice golem', model: 'ice-golem', seed: 1, height: 2.7, labels: { attack: 'Hammer blow', idle: 'Idle' } },
   // Castle Squabble's Harpy (owner 2026-12-10: "harpy would be my preference"): hovers, claw swipe, hit, falls dead
-  { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, review: 'New: Castle Squabble\'s flyer', labels: { fly: 'Fly', attack: 'Talon rake' } },
+  { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, labels: { fly: 'Fly', attack: 'Talon rake' } },
   // the fae (owner 2026-12-08: "closer to a wendigo than a sorceress ... forest creatures"): a leshy, bark, moss and
   // antlers; it walks (no flies), prowls, claws, flinches and falls dead on its back (plan 2026-12-08 step 15c)
-  { id: 'fae', species: 'human', name: 'Fae (forest beast)', model: 'fae', seed: 1, height: 2.4, review: 'New: the fae, a forest beast (walk, claw swipe, hit, die)', labels: { attack: 'Claw swipe' } },
+  { id: 'fae', species: 'human', name: 'Fae (forest beast)', model: 'fae', seed: 1, height: 2.4, labels: { attack: 'Claw swipe' } },
   // the Vampire (demonic, part bat; plan 2026-12-08 step 17c): Albine Vampire (CC-BY) in ragged clothes, rigged on
   // Mixamo with the wings split off and reattached on 12 wing joints; wings ride folded until 17d. Bloodreaver stays.
   // height 2.05 = the folded wing peaks; the head top stands at ~2.0 m (17c2)
-  { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 1.9, review: 'Redo: human vampire in people clothes, judge the look', labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
+  { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 1.9, labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.
   // Owner 2026-12-11: walk -> attack looked like a different persona (zombie clips): one upright unarmed set now.
-  { id: 'bones', species: 'human', name: 'Skeleton', model: 'bones', seed: 1, review: 'Skeleton: upright clips, no zombie moves', labels: { attack: 'Right hook' } },
+  { id: 'bones', species: 'human', name: 'Skeleton', model: 'bones', seed: 1, labels: { attack: 'Right hook' } },
   // the Mummy (horror five, plan 2026-12-10 step 5): Mixamo's Romero wrapped in grey-brown linen bandages (painted atlas
   // over Poly Haven's CC0 rough_linen weave, eye slit and torn mouth, loose alphaTest strips), Mixamo clips: Injured
   // Walk, Superhuman Choke Lift (Grasp), Shove Reaction, Standing Death Backward, Injured Hurting Idle, Stand Up (Rise)
-  { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'Updated: Mummy Grasp (two-arm reach) and Rise (stiff rise from its back)',
+  { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85,
     // owner 2026-12-11 "the transition from walk to attack doesn't look that smooth": Injured Walk leans the hips ~25 deg
     // off Grasp/Shove frame 0, so both cross-fade in slower and the walk eases to a stop (Move.blendIn, menagerieBlend.test.ts)
     moves: { attack: { clip: 'attack', blendIn: 0.35 }, hit: { clip: 'hit', blendIn: 0.3 },
@@ -128,25 +128,25 @@ export const CHARACTERS: Creature[] = [
   // CC0 hessian: stitched grin, cut eye holes, twine tie), battered hat, straw cards (reed thatch), twig-sickle claws on
   // the hands (willow bark), one atlas. Mixamo clips: Scary Clown Walk, Stable Sword Outward Slash (Reap, open claws),
   // Hit On Side Of Head, Knocked Out, Scary Clown Idle, Shaking It Off after a crucified hold (Wake); none are the fae's
-  { id: 'scarecrow', species: 'human', name: 'Scarecrow', model: 'scarecrow', seed: 1, height: 2.12, review: 'Scarecrow fixes: lankier, grimy sack face, crumpling die, more straw', labels: { slash: 'Reap', idle: 'Idle', rise: 'Wake' } },
+  { id: 'scarecrow', species: 'human', name: 'Scarecrow', model: 'scarecrow', seed: 1, height: 2.12, labels: { slash: 'Reap', idle: 'Idle', rise: 'Wake' } },
   // the Flesh golem (horror five, plan 2026-12-10 step 7): Mixamo's Brute stitched into a patchwork abomination (skin
   // repainted as mismatched patches with X-stitched seams, rusty staples and dried seepage; right shoulder, arm and hand
   // enlarged; hunched; torn trousers, split boots), Mixamo clips: Dwarf Walk, Bash (Crush, the big arm overhead), Big Hit To Head,
   // Falling Forward Death, Standing Yell (Bellow), Orc Idle; none are the Troll's or Mutant's Mutant set
-  { id: 'flesh-golem', species: 'human', name: 'Flesh golem', model: 'flesh-golem', seed: 1, height: 2.6, review: 'New: Flesh golem (walk, crush, hit, die, bellow, idle)', labels: { smash: 'Crush', roar: 'Bellow', idle: 'Idle' } },
+  { id: 'flesh-golem', species: 'human', name: 'Flesh golem', model: 'flesh-golem', seed: 1, height: 2.6, labels: { smash: 'Crush', roar: 'Bellow', idle: 'Idle' } },
   // the Wraith (horror five, plan 2026-12-10 step 11): "Cloaked Figure" (mysterypancake, CC-BY) robe torn into hem tongues
   // and ragged cuffs over Poly Haven's CC0 rough_linen, charcoal-to-ash grey, worn edges lighter, dark hood lining; Mixamo's
   // Skeletonzombie kept only as the skull and clawed hands (legs deleted, bones regraded grey-brown, pale claw tips, dim
   // eyes). Floats upright (wraithFloat.ts). Mixamo clips: Breathing Idle + keyed reaching arms (Glide), Standing Melee
   // Attack Horizontal with open claws (Soul rake), Zombie Reaction Hit, a keyed slump on Kneeling Down's hip drop (die)
-  { id: 'wraith', species: 'human', name: 'Wraith', model: 'wraith', seed: 1, height: 1.92, review: 'New: Wraith (glide, soul rake, hit, die)', labels: { walk: 'Glide', attack: 'Soul rake' } },
+  { id: 'wraith', species: 'human', name: 'Wraith', model: 'wraith', seed: 1, height: 1.92, labels: { walk: 'Glide', attack: 'Soul rake' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
-  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
+  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]
 
 /** Vehicles, animated in code (owner 2026-12-10: "add the Catapult Wagon ... to the Menagerie"). */
 export const VEHICLES: Creature[] = [
-  { id: 'catapult-wagon', species: 'vehicle', name: 'Catapult Wagon', role: 'Castle Squabble: Catapult Wagon', vehicle: 'wagon', review: 'New: Castle Squabble\'s Catapult Wagon, code-animated',
+  { id: 'catapult-wagon', species: 'vehicle', name: 'Catapult Wagon', role: 'Castle Squabble: Catapult Wagon', vehicle: 'wagon',
     seed: 1, colors: true, labels: { attack: 'Throw boulder' } },
 ]
 
@@ -154,10 +154,10 @@ export const VEHICLES: Creature[] = [
  *  Tower, Healing Shrine and Bank, each built live from the game's recipe in the player's colour. */
 export const BUILDINGS: Creature[] = ([
   ['barracks', 'Orc War Camp'], ['kennel', 'Goblin Den'], ['stable', 'Minotaur Pen'], ['range', 'Centaur Grove'],
-  ['archery', 'Archery Range', 'New: a low roofed shooting shed and three targets (roof and target rings in the player colour)'],
+  ['archery', 'Archery Range'],
   ['mage', 'Shaman Hut'],
-  ['workshop', 'Siege Workshop', 'New: a small roofed workshop with a trebuchet in its yard (unpainted grey wood, as the Catapult Wagon)'],
-  ['roost', 'Dragon Roost'], ['aerie', 'Harpy Eyrie'], ['quarry', 'Troll Quarry', "Back: the Troll's building"],
+  ['workshop', 'Siege Workshop'],
+  ['roost', 'Dragon Roost'], ['aerie', 'Harpy Eyrie'], ['quarry', 'Troll Quarry'],
   ['tower', 'Arrow Tower'], ['shrine', 'Healing Shrine'], ['bank', 'Bank'],
 ] as [string, string, string?][]).map(([kind, name, review]) => ({
   id: `building-${kind}`, species: 'building', name, role: 'Castle Squabble building', building: kind, colors: true, seed: 1,
@@ -168,7 +168,7 @@ export const BUILDINGS: Creature[] = ([
  *  a renaissance bazaar"; docs/art/shop-stall.md): the shared merchant stall, built live, no player colour. */
 export const SHOP_BUILDINGS: Creature[] = [
   { id: 'building-shop', species: 'building', name: 'Merchant Stall (shop)', role: 'Shop building: Chonk Sticks and every game with a walk-up shop',
-    building: 'shop', seed: 1, review: 'New: the shop building, a travelling merchant\'s bazaar stall (lanterns lit = you can shop)' },
+    building: 'shop', seed: 1 },
 ]
 
 /** Buildings at the game's scale (a kit tile is 65 game units, a game unit 0.0225 m) and the "game camera" view: the
