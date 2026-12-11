@@ -391,6 +391,18 @@ L-10. /credits lists `stone_brick_wall_001`, `rocky_gravel`, `quarry_wall`, `roc
 - The Quarry read as flat beige clay. Both `rocky_gravel` and `quarry_wall` keep their means and hue but get a
   contrast stretch (p1 about 0.25, p99 about 0.78). The Quarry floor and rock materials use `normalScale` 1.8.
 
+### Step 3 fix round rulings (2026-12-11, d9f0756)
+
+- Old Fort stone is accepted. The albedo is neutral (saturation 0.03). The 0.12-0.18 warmth on the rendered frame
+  comes from the late-afternoon sun (`#ffe2bc`) and is intended. The "rendered ≤ 0.08" line above is withdrawn; the
+  rule is albedo saturation ≤ 0.05 for stone and cobbles.
+- Quarry rock is accepted: its grain now shows on blocks and cliffs.
+- **Follow-up, step 5 (artist):** the Quarry floor still reads as smooth packed sand at the game camera, because the
+  `rocky_gravel` grain averages out at that distance. Step 5 must make it read as gravel and broken rock. Swap
+  set 1 for a coarser CC0 rock-strewn ground (Poly Haven, stones about 5-15 cm, same grade, mean and hue), or use a
+  ≥ 2x repeat, either way with the step 5 scatter on top. Done means for this: the floor's rendered texture std is
+  ≥ 0.045 (today 0.026), and pebbles are visible in the level close-ups.
+
 ### What stays temporary in this pass
 
 Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
