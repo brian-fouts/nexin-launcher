@@ -47,6 +47,8 @@ export const CREDITS: Section[] = [
         url: 'https://polyhaven.com/a/reed_roof_04', ...CC0, usedIn: 'Menagerie' },
       { what: 'Bark Willow 02 (our Scarecrow\'s twig hands and sickle claws: darkened, iron-dark tips with dried blood)', by: 'Charlotte Baglioni, Poly Haven',
         url: 'https://polyhaven.com/a/bark_willow_02', ...CC0, usedIn: 'Menagerie' },
+      { what: 'Brute (our Flesh golem: hair, moustache, earrings and axe removed, right shoulder, arm and hand enlarged, lumpy scalp, skin repainted as a stitched patchwork of mismatched tones with staples, scars and dried blood, trousers torn and stained, boots split, hunched posture, Mixamo clips, floor contact adjusted, game LOD)', by: 'Adobe Mixamo',
+        url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Menagerie' },
       { what: 'Rough Linen (our Mummy: Mixamo\'s Romero wrapped in bandage strips painted over this linen weave, eye slit and torn mouth, loose strips added, Mixamo clips, floor contact adjusted, game LOD)', by: 'colormass and Rico Cilliers, Poly Haven',
         url: 'https://polyhaven.com/a/rough_linen', ...CC0, usedIn: 'Menagerie' },
       { what: 'Arissa (our Gunner: her bow and daggers removed, face paint and tattoo cleaned off, midriff and arms covered in painted leather (jerkin, sleeves), leather and hooded cloak regraded to warm brown with oxblood trim, cloak made to fall with her in death, Mixamo rifle clips (idle, walk, run, fire, hit, death, aim, kneel, dodge roll), game LOD)', by: 'Adobe Mixamo',

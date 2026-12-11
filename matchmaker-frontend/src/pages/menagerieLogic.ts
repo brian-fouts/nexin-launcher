@@ -123,6 +123,11 @@ export const CHARACTERS: Creature[] = [
   // the hands (willow bark), one atlas. Mixamo clips: Scary Clown Walk, Stable Sword Outward Slash (Reap, open claws),
   // Hit On Side Of Head, Knocked Out, Scary Clown Idle, Shaking It Off after a crucified hold (Wake); none are the fae's
   { id: 'scarecrow', species: 'human', name: 'Scarecrow', model: 'scarecrow', seed: 1, height: 2.12, review: 'Scarecrow fixes: lankier, grimy sack face, crumpling die, more straw', labels: { slash: 'Reap', idle: 'Idle', rise: 'Wake' } },
+  // the Flesh golem (horror five, plan 2026-12-10 step 7): Mixamo's Brute stitched into a patchwork abomination (skin
+  // repainted as mismatched patches with X-stitched seams, rusty staples and dried seepage; right shoulder, arm and hand
+  // enlarged; hunched; torn trousers, split boots), Mixamo clips: Dwarf Walk, Bash (Crush, the big arm overhead), Big Hit To Head,
+  // Falling Forward Death, Standing Yell (Bellow), Orc Idle; none are the Troll's or Mutant's Mutant set
+  { id: 'flesh-golem', species: 'human', name: 'Flesh golem', model: 'flesh-golem', seed: 1, height: 2.6, review: 'New: Flesh golem (walk, crush, hit, die, bellow, idle)', labels: { smash: 'Crush', roar: 'Bellow', idle: 'Idle' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]

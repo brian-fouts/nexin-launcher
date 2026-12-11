@@ -5,6 +5,7 @@
   "centaur": ["Idle"],
   "fae": ["attack","die","hit","idle","walk"],
   "fire-dragon": ["fly","idle","run","sit","walk"],
+  "flesh-golem": ["die","hit","idle","roar","smash","walk"],
   "frost-giant": ["attack","die","hit","idle","roar","run","walk"],
   "ganfaul": ["cast","die","hit","idle","run","walk"],
   "goblin": ["attack","die","hit","idle","run","walk"],

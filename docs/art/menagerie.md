@@ -1425,6 +1425,22 @@ H1 drop order: `idle`, then `roar`.
 author, licence), stitches and staples, right arm enlarged, scaled to 2.6 m, Mixamo clips, game LOD. If pick 2:
 "Flesh Golem" by Eddie06 (CC-BY 4.0, URL); changed: regraded, decimated, Mixamo auto-rig, clips, game LOD.
 
+**Build notes (2026-12-11, plan 2026-12-10 step 7).** Pick 1, Mixamo Brute. Axe, earrings, hair, moustache, lashes,
+belt buckle and loops removed; hair/weapon/eye bones dropped (65 joints). Right shoulder 1.35x, arm 1.6x thick and 1.12x
+long, hand 1.7x; hunch and a raised right shoulder as constant joint offsets. Skin painted procedurally in the
+build (about 67 Voronoi patches in the six brief tones, cut seams, X-stitches, rusty staples, seepage, scars, one
+clouded eye), so no CC0 texture files were used. Clips (none shared with Troll/Mutant (Mutant set) or Frost giant):
+walk Dwarf Walk, smash Bash, hit Big Hit To Head, die Falling Forward Death, roar Standing Yell, idle Orc Idle.
+Deviations: Crush is Bash, a one-arm overhead hammer-fist led by the big arm. Smash is a sideways swing, and Grab And
+Slam turned the body 90 degrees mid-clip and read as a grab. Hit is the alternative because Big Stomach Hit doubles
+him over. Hips: untouched, so they track the source exactly (art-sources.json, W3 0.000 m). In die the enlarged
+chest and arm would sink, so the arms, spine, left hip, hand, toe and foot are re-posed with eased extra rotations.
+Raw-export mocap noise (one-frame toe flick, trembling hands) is smoothed per joint: rotation only, never hip height.
+`art-pose --motion` passes on both files. The heel kick on landing is in the source clip. Every clip was checked in
+motion (10-12 frame strips at a fixed scale, side view and game camera).
+Gate: full 14,920 tris, 65 joints, 1 material, textures 1536/1024/1024, 1.31 MB; game LOD 2,999 tris, 0.41 MB,
+walk/smash/hit/die (idle and roar dropped per H1).
+
 **Review shots:** beside the Troll, Frost giant and Mutant (true scale, same camera); head and big-arm close-up
 (stitches, staples, skin tones); each clip mid-motion; die at floor level; top-down game camera at ~75 px beside Troll,
 Frost giant and Mutant.

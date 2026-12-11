@@ -1,3 +1,35 @@
 {
-  "_about": "Per model and clip, the source animation the built clip came from (CTO W3, docs/tech/feedback-2026-12-11.md). file: a .glb under ~/nexin-art-work (never in git); clip: its animation name; scale: built metres per source metre; start: seconds into the source clip (optional, default 0). Checked by node scripts/art-pose.mjs --motion <id> <art folder>: built Hips Y = source Hips Y x scale within 0.01 m on every frame. Example: \"werewolf\": { \"walk\": { \"file\": \"ww/src/walk.glb\", \"clip\": \"Walking\", \"scale\": 1 } }"
+  "_about": "Per model and clip, the source animation the built clip came from (CTO W3, docs/tech/feedback-2026-12-11.md). file: a .glb under ~/nexin-art-work (never in git); clip: its animation name; scale: built metres per source metre; start: seconds into the source clip (optional, default 0). Checked by node scripts/art-pose.mjs --motion <id> <art folder>: built Hips Y = source Hips Y x scale within 0.01 m on every frame. Example: \"werewolf\": { \"walk\": { \"file\": \"ww/src/walk.glb\", \"clip\": \"Walking\", \"scale\": 1 } }",
+  "flesh-golem": {
+    "walk": {
+      "file": "golem/src/walk.glb",
+      "clip": "walk",
+      "scale": 1
+    },
+    "smash": {
+      "file": "golem/src/smash3.glb",
+      "clip": "smash3",
+      "scale": 1
+    },
+    "hit": {
+      "file": "golem/src/hit2.glb",
+      "clip": "hit2",
+      "scale": 1
+    },
+    "die": {
+      "file": "golem/src/die.glb",
+      "clip": "die",
+      "scale": 1
+    },
+    "roar": {
+      "file": "golem/src/roar.glb",
+      "clip": "roar",
+      "scale": 1
+    },
+    "idle": {
+      "file": "golem/src/idle.glb",
+      "clip": "idle",
+      "scale": 1
+    }
+  }
 }

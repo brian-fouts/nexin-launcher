@@ -66,6 +66,12 @@ describe('credits', () => {
     expect(r.by).toContain('Rob Tuytel'); expect(b.by).toContain('Charlotte Baglioni')
     for (const c of [h, r, b]) { expect(c.license).toContain('CC0'); expect(c.what).toMatch(/Scarecrow/); expect(c.usedIn).toContain('Menagerie') }
   })
+  it('credits the Flesh golem\'s Mixamo source and what we changed (plan 2026-12-10 step 7)', () => {
+    const g = all.find((c) => c.what.includes('Flesh golem'))!
+    expect(g.by).toContain('Mixamo'); expect(g.license).toMatch(/Mixamo/)
+    expect(g.what).toMatch(/Brute/); expect(g.what).toMatch(/patchwork/); expect(g.what).toMatch(/LOD/)
+    expect(g.usedIn).toContain('Menagerie')
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })

@@ -254,6 +254,21 @@ describe('the Scarecrow (horror five, plan 2026-12-10 step 9)', () => {
   })
 })
 
+describe('the Flesh golem (horror five, plan 2026-12-10 step 7)', () => {
+  it('is flagged for review, 2.6 m, no prop, not flying, with walk, Crush, hit, die and Bellow buttons (idle = Stand still)', () => {
+    const m = CHARACTERS.find((c) => c.id === 'flesh-golem')!
+    expect(m).toMatchObject({ name: 'Flesh golem', model: 'flesh-golem', height: 2.6, review: 'New: Flesh golem (walk, crush, hit, die, bellow, idle)' })
+    expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
+    // its GLB's clips: walk, smash, hit, die + extras roar, idle (the game LOD carries walk, smash, hit, die)
+    const b = buttons(['walk'], ['smash', 'hit', 'die', 'roar', 'idle'], m.labels)
+    for (const verb of ['walk', 'still', 'smash', 'hit', 'die', 'roar']) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'smash')!.label).toBe('Crush')
+    expect(b.find((x) => x.verb === 'roar')!.label).toBe('Bellow')
+    expect(m.labels!.idle).toBe('Idle')
+    expect(b.map((x) => x.label)).not.toContain('Smash')
+  })
+})
+
 describe('the clip names (one list shared with the asset gate, scripts/art-check.mjs)', () => {
   it('move, attack, hit and die, as the plan names them (CTO F2), each clip > 0.2 s', async () => {
     const { CLIP_KINDS, MIN_CLIP_SECONDS } = await import('./menagerieLogic')
