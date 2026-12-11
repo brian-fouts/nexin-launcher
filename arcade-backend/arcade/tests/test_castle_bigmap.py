@@ -29,13 +29,14 @@ def two_players():
 
 
 def test_constants_match_the_brief():
-    # brief "No vertical scroll, Gargoyle replaces the Frost Dragon" Done means 1
-    assert (C.W, C.H) == (4150, 840)
-    assert C.CASTLE_X == (555, 3595) and C.CASTLE_X[1] - C.CASTLE_X[0] == 3040
+    # plan "Feedback 2026-12-11" step 1: 12 x 13 slots, H 1050 (zoom out 20%), W 5050, the gap stays 3040
+    assert (C.W, C.H) == (5050, 1050)
+    assert C.CASTLE_X == (1005, 4045) and C.CASTLE_X[1] - C.CASTLE_X[0] == 3040
     assert C.CASTLE_X[0] == 30 + C.COLS * C.CELL + 75
-    assert C.CASTLE_Y == 420 and C.ZONE_Y == C.CASTLE_Y - C.ROWS * C.CELL / 2 == 45
+    assert C.CASTLE_Y == 525 and C.ZONE_Y == C.CASTLE_Y - C.ROWS * C.CELL / 2 == 37.5
     assert (C.RECALL_R, C.LANE, C.UNIT_CAP, C.CAM_VIEW_MAX) == (1000, 90, 200, 2600)
-    assert (C.CELL, C.COLS, C.ROWS) == (75, 6, 10)
+    assert (C.CELL, C.COLS, C.ROWS, C.LATTICE) == (75, 12, 13, 75)
+    assert C.H / 840 == 1.25  # the view shows 1.25x the height: everything 20% smaller on screen
     # every "stays" constant unchanged
     assert (C.CASTLE_HP, C.CASTLE_R, C.DEFEND_R) == (4000, 60, 520)
     assert C.FOOT == 37.5  # building contact/hit radius (CELL / 2)
@@ -43,9 +44,10 @@ def test_constants_match_the_brief():
     # the castle gun reaches 300 (brief "Roster": it outranges the Catapult Wagon at the gate, 220 + 60 = 280)
     assert (C.TOWER["range"], C.SHRINE["range"], C.CASTLE_GUN["range"]) == (230, 150, 300)
     assert (C.INCOME_EVERY, C.BASE_INCOME, C.TIME_LIMIT) == (10.0, 20, 20 * 60)  # owner 2026-12-10: default 20 min
-    assert (C.zone_x0(0), C.zone_x0(1)) == (30, 3670)
+    assert (C.zone_x0(0), C.zone_x0(1)) == (30, 4120)
     v = two_players().view("a")
-    assert v["vw"] == C.CAM_VIEW_MAX == 2600 and v["w"] == C.W and v["h"] == C.H == 840
+    assert v["vw"] == C.CAM_VIEW_MAX == 2600 and v["w"] == C.W and v["h"] == C.H == 1050
+    assert (v["cols"], v["rows"], v["zy"], v["zx"]) == (12, 13, 37.5, [30, 4120])
 
 
 def test_geometry_one_screen_shows_one_castle_or_the_middle():
@@ -53,6 +55,9 @@ def test_geometry_one_screen_shows_one_castle_or_the_middle():
     assert C.CAM_VIEW_MAX + 2 * PAD_HALF < gap  # two castles never on one screen (the widest view is the cap)
     assert C.W / 2 - C.CAM_VIEW_MAX / 2 > C.CASTLE_X[0] + PAD_HALF  # the middle shows no castle
     assert C.W / 2 + C.CAM_VIEW_MAX / 2 < C.CASTLE_X[1] - PAD_HALF
+    assert C.W / 2 - C.CAM_VIEW_MAX / 2 - (C.CASTLE_X[0] + PAD_HALF) == 50  # the plan's margin
+    # scrolled to an edge the whole castle (to 1125 incl. its sprite) shows in a 1704-wide view (the narrowest listed)
+    assert C.CASTLE_X[0] + 120 <= 1704 and C.W - (C.CASTLE_X[1] - 120) <= 1704
 
 
 def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
@@ -61,11 +66,11 @@ def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
         assert 0 <= x0 and x0 + C.COLS * C.CELL <= C.W
         assert 0 <= C.ZONE_Y and C.ZONE_Y + C.ROWS * C.CELL <= C.H
         assert C.ZONE_Y + C.ROWS * C.CELL / 2 == C.CASTLE_Y
-        assert C.ZONE_Y >= 40 and C.H - (C.ZONE_Y + C.ROWS * C.CELL) >= 40  # >= 40 margin top and bottom
+        assert C.ZONE_Y >= 37.5 and C.H - (C.ZONE_Y + C.ROWS * C.CELL) >= 37.5  # >= 37.5 margin top and bottom
         assert x0 >= 30 and C.W - (x0 + C.COLS * C.CELL) >= 30
-    assert C.ROWS * C.CELL == 750 and C.COLS * C.CELL == 450
-    assert (C.zone_x0(0), C.zone_x0(0) + C.COLS * C.CELL, C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL) == (30, 480, 45, 795)
-    assert C.COLS * C.ROWS == 60  # slots per team (owner: "60 buildings sounds good")
+    assert C.ROWS * C.CELL == 975 and C.COLS * C.CELL == 900
+    assert (C.zone_x0(0), C.zone_x0(0) + C.COLS * C.CELL, C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL) == (30, 930, 37.5, 1012.5)
+    assert C.COLS * C.ROWS == 156  # slots per team (was 60)
     # behind each castle: the area ends before the castle's body (its model half-width ~ CASTLE_R) starts
     assert C.zone_x0(0) + C.COLS * C.CELL < C.CASTLE_X[0] - C.CASTLE_R
     assert C.zone_x0(1) > C.CASTLE_X[1] + C.CASTLE_R
@@ -76,7 +81,7 @@ def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
     assert g.players["a"]["team"] == g.players["b"]["team"] == 0
     x, y = C.zone_x0(0) + C.FOOT, C.ZONE_Y + C.FOOT
     assert g.build("a", "barracks", x, y)
-    assert not g.build("b", "barracks", x + 10, y + 10)  # one area per team: the teammate can't overlap it
+    assert not g.build("b", "barracks", x + 10, y + 10)  # one area per team: the teammate can't take the slot
     assert g.build("b", "barracks", x + C.CELL, y)
 
 
@@ -127,42 +132,205 @@ def test_unit_cap_skips_the_spawn():
     assert len(g.units) == C.UNIT_CAP  # below the cap again: it spawns
 
 
-def test_tick_at_max_units_is_fast():
-    """S1/S5: 2 x UNIT_CAP units in one clash at the middle + 120 buildings, one timed tick <= 20 ms (10 ms target)."""
-    rng = random.Random(7)
-    g = C.Game({"starting_gold": 10 ** 6, "seats": 10}, random.Random(3))
-    pids = [f"p{i}" for i in range(10)]
+def full_map(seats=10, gold=10 ** 6):
+    """Every slot of both areas built (312 buildings, every kind round, the team's players in turn)."""
+    g = C.Game({"starting_gold": gold, "seats": seats}, random.Random(3))
+    pids = [f"p{i}" for i in range(seats)]
     for p in pids:
         g.add_player(p, p)
     kinds = list(C.BUILDINGS)
-    for p in pids:  # 12 buildings each, all 60 of a team's slots, 120 in all
-        t = g.players[p]["team"]
-        n = 0
-        for y in (C.ZONE_Y + C.FOOT + r * C.CELL for r in range(C.ROWS)):
-            for x in (C.zone_x0(t) + C.FOOT + c * C.CELL for c in range(C.COLS)):
-                if n < 12 and g.build(p, kinds[(n + len(g.buildings)) % len(kinds)], x, y):
-                    n += 1
-    assert len(g.buildings) == 120
+    for t in (0, 1):
+        team = [p for p in pids if g.players[p]["team"] == t]
+        for i, (c, r) in enumerate((c, r) for r in range(C.ROWS) for c in range(C.COLS)):
+            p = team[i % len(team)]
+            g.players[p]["gold"] = gold
+            assert g.build(p, kinds[i % len(kinds)], *C.cell_center(t, c, r))
+    assert len(g.buildings) == 2 * C.COLS * C.ROWS == 312
+    return g, pids
+
+
+def test_tick_at_max_units_is_fast(monkeypatch):
+    """U1: 400 units (40 of them Harpies at aggro 450) + 312 buildings: median of 20 ticks <= 20 ms in CI; the target
+    is <= 3 ms on the dev Mac and <= 10 ms on a Pi 5 (the printed number goes into the plan's "Built")."""
+    monkeypatch.setitem(C.UNITS["wyrm"], "aggro", 450)  # step 6's Harpy aggro, measured now
+    rng = random.Random(7)
+    g, pids = full_map()
+    kinds = [k for k in C.UNITS if k != "wyrm"]
     units = {}
     for i in range(2 * C.UNIT_CAP):
         t = i % 2
-        kind = rng.choice(list(C.UNITS))
-        x = C.W / 2 + (-1 if t == 0 else 1) * rng.uniform(0, 250)
+        kind = "wyrm" if i < 40 else rng.choice(kinds)
+        if i % 4 == 3 and not C.UNITS[kind].get("fly"):  # a quarter raids the enemy's build area
+            x0 = C.zone_x0(1 - t)
+            x, y = rng.uniform(x0, x0 + C.COLS * C.CELL), rng.uniform(C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL)
+        else:  # the rest clash in the middle
+            x, y = C.W / 2 + (-1 if t == 0 else 1) * rng.uniform(0, 250), C.CASTLE_Y + rng.uniform(-C.LANE, C.LANE)
         uid = 10000 + i
-        units[uid] = unit(uid, kind, t, x, C.CASTLE_Y + rng.uniform(-C.LANE, C.LANE), pids[t])
+        units[uid] = unit(uid, kind, t, x, y, pids[t])
         units[uid]["hp"] = units[uid]["max"] = 1e9  # nobody dies: every timed tick runs at the full 400
     g.units = units
+    for b in g.buildings.values():  # nobody razes a building either
+        b["hp"] = b["max"] = 1e12
     g.step(1 / C.TICK)  # every unit picks a target once (untimed)
     for u in g.units.values():  # steady state: retargets staggered over 0.5-0.8 s, as in play
         u["retarget"] = rng.uniform(0, 0.8)
-    best = 1e9
-    for _ in range(3):  # min of 3 single ticks: one scheduler hiccup doesn't fail CI
+    times = []
+    for _ in range(20):
         t0 = time.perf_counter()
         g.step(1 / C.TICK)
-        best = min(best, time.perf_counter() - t0)
-    print(f"castle tick at {len(g.units)} units + {len(g.buildings)} buildings: {best * 1000:.2f} ms")
-    assert len(g.units) >= 2 * C.UNIT_CAP
-    assert best <= 0.020
+        times.append(time.perf_counter() - t0)
+    times.sort()
+    med = (times[9] + times[10]) / 2
+    print(f"castle tick at {len(g.units)} units + {len(g.buildings)} buildings: median {med * 1000:.2f} ms, "
+          f"max {times[-1] * 1000:.2f} ms")
+    assert len(g.units) >= 2 * C.UNIT_CAP and len(g.buildings) == 312
+    assert med <= 0.020
+
+
+# ---------------------------------------------------------------- grid snap and the slot index (U2)
+def test_build_snaps_to_the_slot_centre_and_a_taken_slot_fails_for_free():
+    g = two_players()
+    for t, pid in ((0, "a"), (1, "b")):
+        cx, cy = C.cell_center(t, 4, 7)
+        gold = g.players[pid]["gold"]
+        assert g.build(pid, "barracks", cx + 20, cy - 30)
+        (b,) = [b for b in g.buildings.values() if b["owner"] == pid]
+        assert (b["x"], b["y"]) == (cx, cy)
+        assert g.slots[(t, 4, 7)] == b["id"]
+        spent = gold - g.players[pid]["gold"]
+        assert spent == C.BUILDINGS["barracks"]["cost"]
+        gold = g.players[pid]["gold"]
+        assert not g.build(pid, "stable", cx - 30, cy + 36)  # the same slot: fails, costs nothing
+        assert g.players[pid]["gold"] == gold and len(g.slots) == len(g.buildings)
+        assert g.build(pid, "stable", cx + 40, cy)  # the next slot over
+        assert g.buildings[g.slots[(t, 5, 7)]]["x"] == cx + C.CELL
+    # outside the area: rejected (in front of the West castle, above the area, the enemy's area)
+    x0 = C.zone_x0(0)
+    for x, y in ((x0 + C.COLS * C.CELL + 1, C.CASTLE_Y), (x0 + 10, C.ZONE_Y - 1), (x0 - 1, C.CASTLE_Y),
+                 (C.zone_x0(1) + 10, C.CASTLE_Y), (x0 + 10, C.ZONE_Y + C.ROWS * C.CELL + 0.1)):
+        assert not g.build("a", "barracks", x, y), (x, y)
+    # the command path snaps too (a float position from the client)
+    g.command("a", {"act": "build", "kind": "range", "x": x0 + 2.4 * C.CELL, "y": C.ZONE_Y + 0.9 * C.CELL})
+    assert g.buildings[g.slots[(0, 2, 0)]]["x"] == C.cell_center(0, 2, 0)[0]
+
+
+def test_slots_stay_in_sync_through_build_sell_and_raze():
+    g = two_players()
+    x0 = C.zone_x0(0)
+    ids = []
+    for c in range(4):
+        assert g.build("a", "barracks", x0 + c * C.CELL + 5, C.ZONE_Y + 5)
+        ids.append(max(g.buildings))
+
+    def in_sync():
+        assert len(g.slots) == len(g.buildings)
+        for slot, bid in g.slots.items():
+            assert g.buildings[bid]["slot"] == slot
+            assert C.slot_at(slot[0], g.buildings[bid]["x"], g.buildings[bid]["y"]) == slot[1:]
+
+    in_sync()
+    g.sell("a", ids[1])
+    in_sync()
+    assert (0, 1, 0) not in g.slots and not g.occupied(0, x0 + C.CELL + 30, C.ZONE_Y + 30)
+    assert g.build("a", "kennel", x0 + C.CELL + 30, C.ZONE_Y + 30)  # the slot is free again
+    in_sync()
+    # raze: an enemy unit knocks one down
+    raider = unit(99, "knight", 1, g.buildings[ids[2]]["x"] + 40, g.buildings[ids[2]]["y"], "b")
+    g.units = {99: raider}
+    g.buildings[ids[2]]["hp"] = 1
+    raider["tgt"] = ("b", ids[2])
+    g._attack(raider, C.UNITS["knight"], g._target_pos(raider["tgt"]))
+    assert ids[2] not in g.buildings
+    in_sync()
+    assert (0, 2, 0) not in g.slots
+    # the running counters follow (income, tower count)
+    assert g.income("a") == C.BASE_INCOME + sum(C.BUILDINGS[b["kind"]]["income"] for b in g.buildings.values())
+    assert g.build("a", "tower", x0 + 5, C.ZONE_Y + C.CELL + 5) and g.price("a", "tower") == 200
+    g.sell("a", max(g.buildings))
+    assert g.price("a", "tower") == 150
+    in_sync()
+
+
+def test_bot_lattice_is_the_156_slot_centres():
+    g = two_players()
+    for t in (0, 1):
+        spots = list(g.lattice(t, True))
+        assert len(spots) == len(set(spots)) == 156
+        assert {C.slot_at(t, x, y) for x, y in spots} == {(c, r) for c in range(C.COLS) for r in range(C.ROWS)}
+        assert all((x, y) == C.cell_center(t, *C.slot_at(t, x, y)) for x, y in spots)
+
+
+def test_a_bot_fills_all_156_slots():
+    g = two_players()
+    g.bots.add("a")
+    for _ in range(2000):
+        if len(g.slots) >= 156:
+            break
+        g.players["a"]["gold"] = 10 ** 6
+        g.ai_t["a"] = 0
+        g._bot("a", 0)
+    assert len(g.slots) == len(g.buildings) == 156
+    assert g.bot_spot(0, "barracks") is None and g.bot_spot(0, "tower") is None
+
+
+# ---------------------------------------------------------------- local building search (U3a)
+def brute_target(g, u):
+    """The old full scan (towers covering it first, then the nearest structure within aggro, then the castle)."""
+    spec = C.UNITS[u["kind"]]
+    best, bd = None, C.aggro(spec)
+    covering = [(C.dist(u["x"], u["y"], b["x"], b["y"]), b["id"]) for b in g.buildings.values()
+                if b["team"] != u["team"] and b["kind"] == "tower"
+                and C.dist(u["x"], u["y"], b["x"], b["y"]) <= C.TOWER["range"] + C.TOWER_NOTICE]
+    if covering:
+        return ("b", min(covering)[1])
+    for b in g.buildings.values():
+        if b["team"] != u["team"]:
+            d = C.dist(u["x"], u["y"], b["x"], b["y"]) - C.CELL / 2
+            if d < bd:
+                best, bd = ("b", b["id"]), d
+    ex = C.CASTLE_X[1 - u["team"]]
+    if C.dist(u["x"], u["y"], ex, C.CASTLE_Y) - C.CASTLE_R < bd:
+        best = ("c", 1 - u["team"])
+    return best
+
+
+def test_find_target_checks_at_most_30_buildings_with_312_on_the_map():
+    g, pids = full_map()
+    rng = random.Random(5)
+    worst = 0
+    spots = []
+    for t in (0, 1):  # inside the enemy area, at its edges and corners, in front of it, mid-map
+        x0 = C.zone_x0(1 - t)
+        for _ in range(150):
+            spots.append((t, rng.uniform(x0 - 300, x0 + C.COLS * C.CELL + 300), rng.uniform(20, C.H - 20)))
+        spots += [(t, C.W / 2, C.CASTLE_Y), (t, x0, C.ZONE_Y), (t, x0 + C.COLS * C.CELL, C.ZONE_Y + C.ROWS * C.CELL)]
+    for t, x, y in spots:
+        for kind in ("footman", "catapult", "bowman"):
+            g.units = {1: unit(1, kind, t, x, y, pids[t])}
+            g._index()
+            g.bchecks = 0
+            got = g._find_target(g.units[1])
+            worst = max(worst, g.bchecks)
+            exp = brute_target(g, g.units[1])
+            if got != exp:  # only an exact tie in distance may pick another building
+                assert got[0] == exp[0] == "b"
+                pos = lambda r: g._target_pos(r)  # noqa: E731
+                assert abs(C.dist(x, y, *pos(got)[:2]) - C.dist(x, y, *pos(exp)[:2])) < 1e-9
+    print(f"_find_target: at most {worst} buildings checked with {len(g.buildings)} on the map")
+    assert worst <= 30
+
+
+def test_find_target_still_finds_buildings_placed_anywhere():
+    # interaction tests (and any future path) may place a building off the slots: the per-tick index has it
+    g = two_players()
+    bid = g._id()
+    g.buildings[bid] = {"id": bid, "kind": "barracks", "team": 1, "owner": "b", "x": 2000.0, "y": C.CASTLE_Y,
+                        "hp": 500, "max": 500, "spawn": 9, "cd": 0.0, "paid": 100}
+    g.units = {1: unit(1, "footman", 0, 1850, C.CASTLE_Y + 40)}
+    g._index()
+    assert g._find_target(g.units[1]) == ("b", bid)
+    del g.buildings[bid]  # sold this tick: never targeted from the stale index
+    assert g._find_target(g.units[1]) is None
 
 
 def test_match_log_summary():

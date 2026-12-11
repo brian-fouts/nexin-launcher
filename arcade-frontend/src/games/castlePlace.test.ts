@@ -1,20 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { placeAt, type Zone } from "./castlePlace";
+import { GRID_STYLE, gridKey, gridLines, placeAt, slotAt, slotCenter, type Zone } from "./castlePlace";
 
-const Z: Zone = { x0: 30, y0: 40, w: 375, h: 900, cell: 75 }; // castle.py: 5 x 12 cells of 75
+// castle.py (plan "Feedback 2026-12-11" step 1): the West area, 12 x 13 slots of 75 from (30, 37.5)
+const Z: Zone = { x0: 30, y0: 37.5, w: 900, h: 975, cell: 75 };
 
-describe("castle placement (no grid)", () => {
-  it("puts a building exactly where you point", () => {
-    expect(placeAt(Z, [], 101.37, 222.91)).toEqual({ x: 101.4, y: 222.9, ok: true });
+describe("castle placement snaps to the slot grid (owner 2026-12-11)", () => {
+  it("snaps the pointer to the centre of the slot under it", () => {
+    const [cx, cy] = slotCenter(Z, 4, 7);
+    expect([cx, cy]).toEqual([30 + 4.5 * 75, 37.5 + 7.5 * 75]);
+    expect(placeAt(Z, [], cx + 20, cy - 30)).toEqual({ x: cx, y: cy, ok: true, slot: [4, 7] });
+    expect(placeAt(Z, [], cx + 37.4, cy + 37.4).slot).toEqual([4, 7]);
+    expect(placeAt(Z, [], cx + 37.6, cy).slot).toEqual([5, 7]);
   });
-  it("refuses overlap but allows touching and offsets", () => {
-    expect(placeAt(Z, [[100, 200]], 174, 200).ok).toBe(false);
-    expect(placeAt(Z, [[100, 200]], 175, 200).ok).toBe(true);
-    expect(placeAt(Z, [[100, 200]], 175, 231.5).ok).toBe(true);
+  it("a taken slot is not ok; the slot beside it is", () => {
+    const [cx, cy] = slotCenter(Z, 2, 2);
+    expect(placeAt(Z, [[cx, cy]], cx - 30, cy + 30).ok).toBe(false);
+    expect(placeAt(Z, [[cx, cy]], cx + 40, cy).ok).toBe(true);
   });
-  it("keeps the whole footprint inside your build area", () => {
-    expect(placeAt(Z, [], 67, 200).ok).toBe(false);
-    expect(placeAt(Z, [], 67.5, 200).ok).toBe(true);
-    expect(placeAt(Z, [], 200, 903).ok).toBe(false);
+  it("outside the area: no slot, not ok", () => {
+    for (const [x, y] of [[29, 200], [931, 200], [200, 37], [200, 1013]]) {
+      expect(slotAt(Z, x, y)).toBeNull();
+      expect(placeAt(Z, [], x, y).ok).toBe(false);
+    }
+    expect(slotAt(Z, 30, 37.5)).toEqual([0, 0]);
+    expect(slotAt(Z, 929.9, 1012.4)).toEqual([11, 12]);
+  });
+  it("grid: 11 + 12 inner lines, one cached path per area (key)", () => {
+    const lines = gridLines(Z);
+    expect(lines).toHaveLength(11 + 12);
+    expect(lines[0]).toEqual([105, 37.5, 105, 1012.5]);
+    expect(lines[11]).toEqual([30, 112.5, 930, 112.5]);
+    expect(gridKey(Z)).toBe(gridKey({ ...Z }));
+    expect(gridKey(Z)).not.toBe(gridKey({ ...Z, x0: 4120 }));
+  });
+  it("the art brief's look: bone grey, no neon", () => {
+    expect(GRID_STYLE.line).toBe("rgba(232,226,210,0.22)");
+    expect(GRID_STYLE.hover).toBe("rgba(232,226,210,0.45)");
+    expect(GRID_STYLE.bad).toBe("rgba(150,52,40,0.6)");
+    expect([GRID_STYLE.ghost, GRID_STYLE.ghostBad]).toEqual([0.55, 0.35]);
   });
 });

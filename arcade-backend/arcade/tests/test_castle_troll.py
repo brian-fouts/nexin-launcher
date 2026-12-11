@@ -95,15 +95,15 @@ def overlapping(g):
             if a["team"] == b["team"] and abs(a["x"] - b["x"]) < C.CELL - 1e-6 and abs(a["y"] - b["y"]) < C.CELL - 1e-6]
 
 
-def test_a_bot_packs_all_60_slots():
+def test_a_bot_packs_all_156_slots():
     g = game()
     g.bots.add("a")
-    decide(g, "a", 300)
+    decide(g, "a", 600)
     assert sum(1 for b in g.buildings.values() if b["owner"] == "a") == C.COLS * C.ROWS
     assert not overlapping(g)
 
 
-def test_a_bot_fills_every_lattice_gap_round_a_humans_off_lattice_buildings():
+def test_a_bot_fills_every_slot_round_a_humans_buildings():
     g = game()
     g.add_player("h", "H")  # West, with the bot
     assert g.players["h"]["team"] == 0
@@ -112,8 +112,9 @@ def test_a_bot_fills_every_lattice_gap_round_a_humans_off_lattice_buildings():
                                 (x0 + 120, C.ZONE_Y + 600), (x0 + 300, C.ZONE_Y + 700))):
         assert g.build("h", "barracks", x, y), i
     g.bots.add("a")
-    decide(g, "a", 300)
+    decide(g, "a", 600)
     assert not overlapping(g)
+    assert len(g.slots) == C.COLS * C.ROWS
     assert g.bot_spot(0, "barracks") is None and g.bot_spot(0, "tower") is None  # no free lattice point left
     assert all(not g.occupied(0, x, y) is False for x, y in g.lattice(0, True))
 
@@ -132,7 +133,7 @@ def test_spawners_from_the_back_towers_from_the_front():
 # ---------------------------------------------------------------- 7: bot spending
 def fill(g, pid):
     """The bot's whole area: banks and towers in the first slots, then duplicates of three spawners."""
-    kinds = ["bank", "bank", "tower", "tower"] + ["barracks", "stable", "kennel", "mage"] * 14
+    kinds = ["bank", "bank", "tower", "tower"] + ["barracks", "stable", "kennel", "mage"] * 38
     for i, (x, y) in enumerate(p for p in g.lattice(0, True) if not g.occupied(0, *p)):
         pass
     n = 0
@@ -158,7 +159,7 @@ def test_a_full_bot_swaps_its_cheapest_duplicate_for_its_choice_never_a_bank_or_
         decide(g, "a")
         if g.players["a"]["gold"] != gold:
             swapped += 1
-        assert len(g.buildings) == n == 60
+        assert len(g.buildings) == n == C.COLS * C.ROWS
         assert sum(1 for b in g.buildings.values() if b["kind"] == "bank") >= before["bank"]
         assert sum(1 for b in g.buildings.values() if b["kind"] == "tower") >= before["tower"]
     assert swapped >= 1

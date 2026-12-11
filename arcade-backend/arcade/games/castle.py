@@ -12,13 +12,16 @@ TICK = 20
 # "Big map")
 # owner 2026-12-09: "the map should not be vertically scrollable" (brief "No vertical scroll"): every screen shows the
 # full height H, so H = 840 keeps the widest common view (aspect 3.08) under one castle; the castle gap stays 3040
-W, H = 4150, 840
+# owner 2026-12-11 (plan "Feedback 2026-12-11" step 1): "add 2x as much space behind the castle, zoom out by 20% and then
+# expand the buildable area vertically": the view shows H 1050 (was 840: 1.25x the world, units 20% smaller on screen),
+# 12 x 13 slots a team (was 6 x 10), the castle gap stays 3040 (march times unchanged), so W = 5050
+W, H = 5050, 1050
 # buildings drawn 1.25x (owner 2026-12-09: "the buildings should be about 25% larger"; art brief castle-buildings.md
-# "Size"): the footprint grows with them, 60 -> 75. Owner 2026-12-09: "60 buildings sounds good": 6 x 10 cells =
-# 450 x 750 behind each castle (West x 30-480, y 45-795), each castle one cell in front of its area
+# "Size"): the footprint grows with them, 60 -> 75. 12 x 13 cells = 900 x 975 behind each castle (West x 30-930,
+# y 37.5-1012.5), each castle one cell in front of its area
 CELL = 75
-COLS, ROWS = 6, 10  # one build area per team, shared by its players: 60 slots
-CASTLE_X = (30 + COLS * CELL + CELL, W - 30 - COLS * CELL - CELL)  # (555, 3595)
+COLS, ROWS = 12, 13  # one build area per team, shared by its players: 156 slots
+CASTLE_X = (30 + COLS * CELL + CELL, W - 30 - COLS * CELL - CELL)  # (1005, 4045)
 CASTLE_Y = H / 2
 ZONE_Y = CASTLE_Y - ROWS * CELL / 2  # top of the build area: centred on its castle
 RECALL_R = 1000  # units closer than this to home turn back to defend it (absolute: doesn't scale with the map)
@@ -144,7 +147,7 @@ TOWER = dict(dmg=24, range=230, cd=1.0, atk="pierce", vs_air=0.5, step=50)
 TOWER_NOTICE = 40
 # bots (brief "The Troll returns", "Bots: placement and spending"): candidate spots on a LATTICE grid (divides CELL);
 # when the area is full a bot with >= price + SWAP_MARGIN gold sells a duplicate spawner to build its choice
-LATTICE = 15
+LATTICE = CELL  # owner 2026-12-11 "snap all towers to a grid": the lattice is the 156 slot centres
 SWAP_MARGIN = 100
 SHRINE = dict(range=150, heal=10)
 CASTLE_GUN = dict(dmg=30, range=300, cd=1.2, atk="normal")
@@ -155,13 +158,24 @@ def zone_x0(team):
 
 
 def cell_center(team, cx, cy):
-    """Legacy clients still send a column/row: the centre of that spot."""
+    """The centre of slot (column cx, row cy) of the team's build area."""
     return zone_x0(team) + cx * CELL + CELL / 2, ZONE_Y + cy * CELL + CELL / 2
 
 
-# owner: "none of the games should be on a grid system": a building stands at any point of your build area (its
-# square footprint, CELL wide, inside the area) as long as it doesn't overlap another of your buildings
+# owner 2026-12-11: "snap all towers to a grid so they are easier to place efficiently" (supersedes "none of the games
+# should be on a grid system" for Castle Squabble only): every building stands on the centre of one CELL slot
 FOOT = CELL / 2
+
+
+def slot_at(team, x, y):
+    """The slot (column, row) of the team's build area under (x, y), or None outside the area."""
+    cx, cy = int((x - zone_x0(team)) // CELL), int((y - ZONE_Y) // CELL)
+    return (cx, cy) if 0 <= cx < COLS and 0 <= cy < ROWS else None
+
+
+def aggro(spec):
+    """How far a unit looks for enemies."""
+    return spec.get("aggro") or max(200, spec["range"] + 60)
 
 
 def in_zone(team, x, y):
@@ -187,6 +201,16 @@ class Game(BaseGame):
         self.castle = [CASTLE_HP, CASTLE_HP]
         self.castle_cd = [0.0, 0.0]
         self.buildings: dict = {}  # id -> dict
+        # U2: (team, col, row) -> building id, kept on build / sell / raze; `occupied` is one lookup
+        self.slots: dict = {}
+        # U3a: the buildings by CELL bucket (team, bx, by) -> [buildings], rebuilt once a tick in _index (towers apart),
+        # with each team's bucket box: target search looks only round the unit
+        self.bidx: dict = {}
+        self.tidx: dict = {}
+        self.bbox: list = [None, None]
+        self.bchecks = 0  # buildings looked at by target searches (the call-count test reads it)
+        self.bver = 0  # bumped whenever a building is built or leaves
+        self._bkey = None
         self.units: dict = {}
         self.strikes: list = []
         self.income_t = INCOME_EVERY
@@ -212,7 +236,7 @@ class Game(BaseGame):
             team = 0 if sizes[0] <= sizes[1] else 1
         self.players[pid] = {"team": team, "gold": self.start_gold, "strike": True, "color": len(self.players),
                              "kills": 0, "built": 0, "dmg": 0.0, "castle_dmg": 0.0, "spent": 0, "spawned": 0, "lost": 0,
-                             "razed": 0}
+                             "razed": 0, "binc": 0, "towers": 0}
         self.names[pid] = name
         return True
 
@@ -305,27 +329,47 @@ class Game(BaseGame):
         if not b or b["owner"] != pid:
             return None
         self.players[pid]["gold"] += b.get("paid", BUILDINGS[b["kind"]]["cost"]) // 2
-        del self.buildings[bid]
+        self._drop(b)
         self.emit("sell", x=b["x"], y=b["y"])
         return b
 
+    def _drop(self, b):
+        """A building leaves (sold or razed): out of the buildings, its slot and its owner's counters."""
+        self.buildings.pop(b["id"], None)
+        self.bver += 1
+        slot = b.get("slot")
+        if slot is None:  # placed directly (interaction tests): in no slot, not counted
+            return
+        if self.slots.get(slot) == b["id"]:
+            del self.slots[slot]
+        p = self.players.get(b["owner"])
+        if p:
+            p["binc"] -= BUILDINGS[b["kind"]]["income"]
+            p["towers"] -= b["kind"] == "tower"
+
     def occupied(self, team, x, y):
-        """True when a building at (x, y) would overlap one of the team's buildings (touching is fine)."""
-        return any(b["team"] == team and abs(b["x"] - x) < CELL - 1e-6 and abs(b["y"] - y) < CELL - 1e-6
-                   for b in self.buildings.values())
+        """True when the slot under (x, y) holds a building, or (x, y) is outside the team's area."""
+        s = slot_at(team, x, y)
+        return s is None or (team, *s) in self.slots
 
     def price(self, pid, kind) -> int:
         """What `kind` costs this player now: the table's cost; an Arrow Tower costs TOWER["step"] more for every
-        tower the player already owns (brief "Towers": 150, 200, 250, ...)."""
+        tower the player already owns (brief "Towers": 150, 200, 250, ...): a running count (U2)."""
         cost = BUILDINGS[kind]["cost"]
         if kind == "tower":
-            cost += TOWER["step"] * sum(1 for b in self.buildings.values() if b["owner"] == pid and b["kind"] == "tower")
+            cost += TOWER["step"] * self.players[pid]["towers"]
         return cost
 
     def build(self, pid, kind, x, y) -> bool:
+        """Build `kind` on the slot under (x, y), at the slot's centre (owner 2026-12-11: "snap all towers to a grid").
+        An occupied slot or one outside the area fails and costs nothing."""
         p = self.players[pid]
         spec = BUILDINGS.get(kind)
-        if not spec or not in_zone(p["team"], x, y) or self.occupied(p["team"], x, y):
+        s = slot_at(p["team"], x, y)
+        if not spec or s is None:
+            return False
+        slot = (p["team"], *s)
+        if slot in self.slots:
             return False
         cost = self.price(pid, kind)
         if p["gold"] < cost:
@@ -333,11 +377,15 @@ class Game(BaseGame):
         p["gold"] -= cost
         p["built"] += 1
         p["spent"] += cost
-        x, y = round(x, 1), round(y, 1)
+        p["binc"] += spec["income"]
+        p["towers"] += kind == "tower"
+        x, y = cell_center(p["team"], *s)
         bid = self._id()
         self.buildings[bid] = {"id": bid, "kind": kind, "team": p["team"], "owner": pid,
                                "x": x, "y": y, "hp": spec["hp"], "max": spec["hp"],
-                               "spawn": spec["every"] * 0.5, "cd": 0.0, "paid": cost}
+                               "spawn": spec["every"] * 0.5, "cd": 0.0, "paid": cost, "slot": slot}
+        self.slots[slot] = bid
+        self.bver += 1
         self.emit("build", x=x, y=y, kind=kind)
         return True
 
@@ -410,6 +458,54 @@ class Game(BaseGame):
             if dist(u["x"], u["y"], CASTLE_X[home], CASTLE_Y) < DEFEND_R:
                 threats[home].append(u)
         self.grid, self.team_units, self.threats, self.front, self.front_melee = grid, counts, threats, front, front_melee
+        # the buildings by CELL bucket (U3a), rebuilt when a building came or went (build / sell / raze bump `bver`;
+        # the dict's identity and size catch a building placed directly, as interaction tests do)
+        key = (self.bver, id(self.buildings), len(self.buildings))
+        if key == self._bkey:
+            return
+        self._bkey = key
+        bidx: dict = {}
+        tidx: dict = {}
+        box: list = [None, None]
+        for b in self.buildings.values():
+            t, bx, by = b["team"], int(b["x"] // CELL), int(b["y"] // CELL)
+            key = (t, bx, by)
+            bidx.setdefault(key, []).append(b)
+            if b["kind"] == "tower":
+                tidx.setdefault(key, []).append(b)
+            k = box[t]
+            if k is None:
+                box[t] = [bx, by, bx, by]
+            else:
+                k[0], k[1], k[2], k[3] = min(k[0], bx), min(k[1], by), max(k[2], bx), max(k[3], by)
+        self.bidx, self.tidx, self.bbox = bidx, tidx, box
+
+    def _nearest_building(self, index, team, x, y, bd, pad):
+        """The live building of `team` in `index` (bidx or tidx) nearest (x, y) with dist - pad < bd, and that
+        distance; (None, bd) if none. Ring search over the CELL buckets round (x, y), clipped to the team's bucket box,
+        stopping once a ring can't hold anything nearer (a building k rings out is >= (k - 1) CELL away): a unit only
+        looks at the buildings round it (U3a)."""
+        box = self.bbox[team]
+        if box is None:
+            return None, bd
+        x0, y0, x1, y1 = box
+        cx, cy = int(x // CELL), int(y // CELL)
+        best = None
+        buildings = self.buildings
+        for k in range(max(cx - x0, x1 - cx, cy - y0, y1 - cy) + 1):
+            if (k - 1) * CELL - pad >= bd:
+                break
+            for bx in range(max(x0, cx - k), min(x1, cx + k) + 1):
+                rows = range(max(y0, cy - k), min(y1, cy + k) + 1) if abs(bx - cx) == k else (cy - k, cy + k)
+                for by in rows:
+                    for b in index.get((team, bx, by), ()):
+                        if b["id"] not in buildings:
+                            continue
+                        self.bchecks += 1
+                        d = dist(x, y, b["x"], b["y"]) - pad
+                        if d < bd:
+                            best, bd = b, d
+        return best, bd
 
     def _near(self, x, y, r):
         """Live units in the GRID cells that touch the square of half-width r around (x, y) (callers check distance)."""
@@ -423,7 +519,7 @@ class Game(BaseGame):
         return out
 
     def income(self, pid):
-        return BASE_INCOME + sum(BUILDINGS[b["kind"]]["income"] for b in self.buildings.values() if b["owner"] == pid)
+        return BASE_INCOME + self.players[pid]["binc"]  # a running sum (U2)
 
     def _buildings(self, dt):
         for b in list(self.buildings.values()):
@@ -480,16 +576,27 @@ class Game(BaseGame):
             if threats:
                 v = min(threats, key=lambda v: dist(u["x"], u["y"], v["x"], v["y"]))
                 return ("u", v["id"])
-        aggro = max(200, spec["range"] + 60)
-        best, bd = None, aggro
+        reach = aggro(spec)
+        best, bd = None, reach
         prefer_buildings = spec["atk"] == "siege"
-        for v in self._near(u["x"], u["y"], aggro):
-            if v["team"] != u["team"] and can_hit(spec, v["kind"]):
-                d = dist(u["x"], u["y"], v["x"], v["y"]) * (1.6 if prefer_buildings else 1.0)
-                if spec.get("vs_air", 1.0) > 1.0 and UNITS[v["kind"]].get("fly"):
-                    d *= 0.5  # an anti-air unit goes for fliers first
-                if d < bd:
-                    best, bd = ("u", v["id"]), d
+        # the nearest enemy unit it can hit within its aggro: _near's cells walked inline (the tick's hottest loop: no
+        # list, no per-unit calls; same cells, same order, same result)
+        ux, uy, team, units, grid, hypot = u["x"], u["y"], u["team"], self.units, self.grid, math.hypot
+        hits_air, hits_ground = "air" in spec["hits"], "ground" in spec["hits"]
+        aa, mult = spec.get("vs_air", 1.0) > 1.0, 1.6 if prefer_buildings else 1.0
+        for cx in range(int((ux - reach) // GRID), int((ux + reach) // GRID) + 1):
+            for cy in range(int((uy - reach) // GRID), int((uy + reach) // GRID) + 1):
+                for v in grid.get((cx, cy), ()):
+                    if v["team"] == team:
+                        continue
+                    fly = UNITS[v["kind"]].get("fly")
+                    if not (hits_air if fly else hits_ground) or v["id"] not in units:
+                        continue
+                    d = hypot(ux - v["x"], uy - v["y"]) * mult
+                    if aa and fly:
+                        d *= 0.5  # an anti-air unit goes for fliers first
+                    if d < bd:
+                        best, bd = ("u", v["id"]), d
         if not hits_structures(spec):  # the Harpy: never buildings or the castle
             return best
         # structure lock (brief "Towers", targeting rule 2): once it has hit a structure it stays on it until it falls;
@@ -506,16 +613,13 @@ class Game(BaseGame):
             u["lock"] = None
         # towers first (rule 1): an enemy Arrow Tower whose range covers it, before any other building or the castle;
         # enemy units in its aggro still come first
-        covering = [(dist(u["x"], u["y"], b["x"], b["y"]), b["id"]) for b in self.buildings.values()
-                    if b["team"] != u["team"] and b["kind"] == "tower"
-                    and dist(u["x"], u["y"], b["x"], b["y"]) <= TOWER["range"] + TOWER_NOTICE]
-        if covering:
-            return best or ("b", min(covering)[1])
-        for b in self.buildings.values():
-            if b["team"] != u["team"]:
-                d = dist(u["x"], u["y"], b["x"], b["y"]) - CELL / 2
-                if d < bd:
-                    best, bd = ("b", b["id"]), d
+        foe = 1 - u["team"]
+        tower, _ = self._nearest_building(self.tidx, foe, u["x"], u["y"], TOWER["range"] + TOWER_NOTICE + 1e-9, 0)
+        if tower is not None:
+            return best or ("b", tower["id"])
+        b, d = self._nearest_building(self.bidx, foe, u["x"], u["y"], bd, CELL / 2)
+        if b is not None:
+            best, bd = ("b", b["id"]), d
         ex = CASTLE_X[1 - u["team"]]
         if dist(u["x"], u["y"], ex, CASTLE_Y) - CASTLE_R < bd:
             best = ("c", 1 - u["team"])
@@ -621,7 +725,7 @@ class Game(BaseGame):
                 b["hp"] -= hit
                 self._credit(u["owner"], "dmg", hit)
                 if b["hp"] <= 0:
-                    del self.buildings[ref]
+                    self._drop(b)
                     self.emit("rubble", x=b["x"], y=b["y"])
                     if u["owner"] in self.players:
                         self.players[u["owner"]]["gold"] += BUILDINGS[b["kind"]]["cost"] // 4
@@ -693,9 +797,8 @@ class Game(BaseGame):
         self.build(pid, choice, *spot)
 
     def lattice(self, team, from_back):
-        """The bot's candidate spots (brief "Bots" rule 1): the build area on a LATTICE grid, column by column from the
-        back edge (far from the enemy) or the front edge, each column top to bottom. LATTICE divides CELL, so lattice
-        spots line up with the 6 x 10 slots and first-fit from both ends packs all of them."""
+        """The bot's candidate spots (brief "Bots" rule 1): the 156 slot centres (LATTICE = CELL), column by column
+        from the back edge (far from the enemy) or the front edge, each column top to bottom."""
         x0 = zone_x0(team)
         xs = [x0 + FOOT + LATTICE * i for i in range(int((COLS - 1) * CELL / LATTICE) + 1)]
         ys = [ZONE_Y + FOOT + LATTICE * j for j in range(int((ROWS - 1) * CELL / LATTICE) + 1)]
@@ -705,7 +808,8 @@ class Game(BaseGame):
                 yield x, y
 
     def bot_spot(self, team, choice):
-        """The first free lattice point: spawners and the Bank from the back edge, towers and shrines from the front."""
+        """The first free slot centre: spawners and the Bank from the back edge, towers and shrines from the front.
+        O(slots): one dict lookup a slot."""
         front = choice in ("tower", "shrine")
         return next(((x, y) for x, y in self.lattice(team, from_back=not front) if not self.occupied(team, x, y)), None)
 

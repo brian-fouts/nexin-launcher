@@ -1,6 +1,7 @@
 import { Hud } from "./hud";
 import { play } from "../audio";
-import { placeAt } from "./castlePlace";
+import { GRID_STYLE, gridKey, gridLines, placeAt, type Zone } from "./castlePlace";
+import { layerBounds, layerBytes, layerNeedsRedraw, layerScale, layerSig, type LayerState } from "./castleLayer";
 import { RowBlender, color, fmtTime, Snapshots, toWorld, type Fit } from "../util";
 import { cameraAt, CastleAlert, edgeArrow, fitView, followTarget, onScreen, panDir, viewRect, visible, type View } from "./castleCamera";
 import { follow, PAN_SPEED } from "./escapeCamera";
@@ -50,6 +51,12 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   const snaps = new Snapshots<any>(130);
   let sortedFor: any[] | null = null, sorted: any[] = []; // the buildings back to front, sorted once a snapshot
   let mapStep: number = STEPS[STEPS.length - 1]; // the buildings' composite size on the map now (P4)
+  // U7: each team's buildings drawn into one cached canvas (redrawn on a list / damage / level / zoom step change)
+  type Layer = { cv: HTMLCanvasElement | null; st: LayerState | null; x: number; y: number; w: number; h: number };
+  const blayers: Layer[] = [0, 1].map(() => ({ cv: null, st: null, x: 0, y: 0, w: 0, h: 0 }));
+  const sigs = ["", ""];
+  // U10: the slot grid, one cached path for the area (drawn only while a building is picked)
+  let gridPath: Path2D | null = null, gridAt = "";
   // P8: the units' WebGL canvas is a DOM layer (clipped to the view) between the 2D ground/buildings (c.canvas) and a
   // 2D overlay (bars, strikes, breath, effects, HUD text): no per-frame copy of the GL image into the 2D canvas
   const layers = document.createElement("div");
@@ -197,9 +204,43 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   };
   const mu = () => { drag = null; };
   const ml = () => { mouse.x = mouse.y = -1; };
-  const spotAt = (g: any, wx: number, wy: number) => placeAt(
-    { x0: g.zx[g.me.tm], y0: g.zy, w: g.cols * g.cell, h: g.rows * g.cell, cell: g.cell },
+  const zoneOf = (g: any): Zone => ({ x0: g.zx[g.me.tm], y0: g.zy, w: g.cols * g.cell, h: g.rows * g.cell, cell: g.cell });
+  const spotAt = (g: any, wx: number, wy: number) => placeAt(zoneOf(g),
     g.b.filter((b: any) => b[2] === g.me.tm).map((b: any) => [b[4], b[5]] as [number, number]), wx, wy);
+  /** My colour index (the board's), for the ghost. */
+  const myColor = (g: any) => g.board?.find((r: any) => r.id === g.me.id)?.c ?? g.me.tm;
+
+  /** Draw team `tm`'s buildings into its layer canvas at `scale` px per world unit (U7). Sprites not made yet draw as
+   *  squares and leave the layer incomplete: it is drawn again next frame. */
+  function drawLayer(L: Layer, tm: number, scale: number, step: number, bakedAt: number, now: number) {
+    let complete = !!towers?.ready;
+    const items = sorted.filter((r: any) => r[2] === tm).map((r: any) => {
+      const [, kind, , col, x, y] = r;
+      const sp = towers?.sprite(kind, col, step) ?? null;
+      if (!sp || (sp as any).step !== step) complete = false;
+      const q = g0 - 8;
+      const box: [number, number, number, number] = sp
+        ? [x - bakedAt / 2 + sp.x0 * bakedAt, y - bakedAt / 2 + sp.y0 * bakedAt, sp.w * bakedAt, sp.h * bakedAt]
+        : [x - q / 2, y - q / 2, q + 5, q + 5];
+      return { r, sp, box };
+    });
+    const bb = layerBounds(items, (it) => it.box);
+    L.st = { sig: sigs[tm], scale, complete, t: now };
+    if (!bb) { L.w = 0; return; }
+    const cv = L.cv ??= document.createElement("canvas");
+    const cw = Math.max(1, Math.ceil(bb[2] * scale) + 2), ch = Math.max(1, Math.ceil(bb[3] * scale) + 2);
+    const lg = cv.getContext("2d")!;
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; } // (a resize clears it)
+    else { lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, cw, ch); }
+    lg.setTransform(scale, 0, 0, scale, -bb[0] * scale, -bb[1] * scale);
+    lg.imageSmoothingQuality = "high";
+    for (const { r, sp, box } of items) {
+      if (sp) lg.drawImage(sp.img, box[0], box[1], box[2], box[3]);
+      else squareBuilding(lg, r[1], TEAM[tm], r[3], r[4], r[5], g0 - 8);
+    }
+    L.x = bb[0]; L.y = bb[1]; L.w = cv.width / scale; L.h = cv.height / scale;
+  }
+  let g0 = 75; // the snapshot's cell (the fallback squares' size)
   const md = (e: PointerEvent) => {
     mm(e);
     if (arrowAt && Math.hypot(mouse.x - arrowAt.x, mouse.y - arrowAt.y) < 40) { hud.setCamera("follow"); return; } // jump home
@@ -332,12 +373,20 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       g2.beginPath(); g2.roundRect(g.cx[0] - 170, g.cyy - 170, g.cx[1] - g.cx[0] + 340, 340, 80); g2.fill();
       pavingTone(g2); // low-frequency light/dark patches: the texture's repeat doesn't show
       g2.restore();
-      // build zones: no fill (owner: the ground under buildings must match the ground round them), only your own edge
-      for (const tm of [0, 1]) {
-        const mine = g.me?.tm === tm;
-        if (mine) { // just the area's edge: buildings go anywhere inside it, there is no grid
-          g2.strokeStyle = "rgba(255,255,255,.25)"; g2.lineWidth = 2;
-          g2.strokeRect(g.zx[tm], g.zy, g.cols * g.cell, g.rows * g.cell);
+      // build zones: no fill (owner: the ground under buildings must match the ground round them), only your own edge;
+      // the slot grid only while a building is picked (owner 2026-12-11: "snap all towers to a grid"; art brief step 1)
+      if (g.me) {
+        const tm = g.me.tm;
+        g2.strokeStyle = "rgba(255,255,255,.25)"; g2.lineWidth = 2;
+        g2.strokeRect(g.zx[tm], g.zy, g.cols * g.cell, g.rows * g.cell);
+        if (sel) {
+          const z = zoneOf(g), key = gridKey(z);
+          if (key !== gridAt || !gridPath) {
+            gridAt = key; gridPath = new Path2D();
+            for (const [x1, y1, x2, y2] of gridLines(z)) { gridPath.moveTo(x1, y1); gridPath.lineTo(x2, y2); }
+          }
+          g2.strokeStyle = GRID_STYLE.line; g2.lineWidth = 1 / f.s; // 1 css px
+          g2.stroke(gridPath);
         }
       }
       perfAdd("canvas2d", t0);
@@ -371,26 +420,19 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         sortedFor = g.b;
         sorted = [...g.b].sort((p: any, q: any) => p[5] - q[5]);
         towers?.inUse(g.b.map((r: any) => [r[1], r[3]] as [string, number]));
+        sigs[0] = layerSig(g.b, 0); sigs[1] = layerSig(g.b, 1);
       }
-      for (const bd of sorted) {
-        const [, kind, tm, col, x, y, hp, mine] = bd;
-        const s = g.cell - 8;
-        const sp = towers?.sprite(kind, col, step); // in its owner's colour (roofs, flag, door, trim)
-        if (sp) {
-          // shadow baked in, shaped like the building; the image is cropped to it (sp: its part of the bake frame)
-          g2.drawImage(sp.img, x - bakedAt / 2 + sp.x0 * bakedAt, y - bakedAt / 2 + sp.y0 * bakedAt, sp.w * bakedAt, sp.h * bakedAt);
-          if (hp < 1) bar(g2, x, y + s / 2 + 4, s - 8, 4, hp, "#51cf66");
-          if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }
-          continue;
+      // U7: two cached layers, <= 2 drawImage a frame for every building (each in its owner's colour, shadow baked in)
+      g0 = g.cell;
+      const lscale = layerScale(f.s, window.devicePixelRatio);
+      let layerMB = 0;
+      for (const tm of [0, 1]) {
+        const L = blayers[tm];
+        if (layerNeedsRedraw(L.st, { sig: sigs[tm], scale: lscale }, now)) drawLayer(L, tm, lscale, step, bakedAt, now);
+        if (L.cv && L.w > 0) {
+          g2.drawImage(L.cv, L.x, L.y, L.w, L.h);
+          layerMB += layerBytes(L.cv.width, L.cv.height) / 1048576;
         }
-        g2.fillStyle = "rgba(0,0,0,.3)"; g2.fillRect(x - s / 2 + 4, y - s / 2 + 5, s, s);
-        g2.fillStyle = "#ddd3c4"; g2.fillRect(x - s / 2, y - s / 2, s, s);
-        g2.strokeStyle = TEAM[tm]; g2.lineWidth = 4; g2.strokeRect(x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4);
-        g2.fillStyle = color(col); g2.fillRect(x - s / 2 + 2, y - s / 2 + 2, 10, 10);
-        g2.font = "26px system-ui"; g2.textAlign = "center"; g2.fillStyle = "#222";
-        g2.fillText(ICON[kind] || "?", x, y + 9);
-        if (hp < 1) bar(g2, x, y + s / 2 - 6, s - 8, 4, hp, "#51cf66");
-        if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }
       }
       perfAdd("canvas2d", t0);
       t0 = pnow();
@@ -430,17 +472,34 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       g2.beginPath(); g2.rect(v.left, v.top, v.w, v.h); g2.clip();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
       if (monsters?.ready) for (const d of drawPool.items) if (d.hp! < 1) bar(g2, d.x, d.y - 80, 30, 5, d.hp!, "#51cf66");
+      { // the buildings' bars (damaged ones only) and, shift held, the outline of the ones you can sell
+        const q = g.cell - 8;
+        for (const bd of sorted) {
+          if (bd[6] < 1) bar(g2, bd[4], bd[5] + q / 2 + 4, q - 8, 4, bd[6], "#51cf66");
+          if (bd[7] && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
+        }
+      }
       for (const [x, y, left] of g.strikes) {
         g2.strokeStyle = "#ff922b"; g2.lineWidth = 4;
         g2.beginPath(); g2.arc(x, y, 170 * (1 - left / 0.8), 0, Math.PI * 2); g2.stroke();
       }
-      // ghost
-      if (g.me && sel && stat) {
+      // ghost (art brief step 1): the real building in your colour, snapped to the slot, translucent; an invalid spot
+      // (taken, outside your area, too dear) desaturated and fainter, its slot outlined muted brick red
+      if (g.me && sel && stat && mouse.x >= 0) {
         const p = toWorld(f, mouse.x, mouse.y);
         const spot = spotAt(g, p.x, p.y);
         const ok = spot.ok && g.me.gold >= price(sel, g);
-        g2.fillStyle = ok ? "rgba(81,207,102,.45)" : "rgba(255,107,107,.45)";
-        g2.fillRect(spot.x - g.cell / 2 + 2, spot.y - g.cell / 2 + 2, g.cell - 4, g.cell - 4);
+        const sp = towers?.ready ? towers.sprite(sel, myColor(g), step) : null;
+        g2.save();
+        g2.globalAlpha = ok ? GRID_STYLE.ghost : GRID_STYLE.ghostBad;
+        if (!ok) g2.filter = "grayscale(1)";
+        if (sp) g2.drawImage(sp.img, spot.x - bakedAt / 2 + sp.x0 * bakedAt, spot.y - bakedAt / 2 + sp.y0 * bakedAt, sp.w * bakedAt, sp.h * bakedAt);
+        else { g2.fillStyle = "#ddd3c4"; g2.fillRect(spot.x - g.cell / 2 + 4, spot.y - g.cell / 2 + 4, g.cell - 8, g.cell - 8); }
+        g2.restore();
+        if (spot.slot) {
+          g2.strokeStyle = ok ? GRID_STYLE.hover : GRID_STYLE.bad; g2.lineWidth = 1 / f.s;
+          g2.strokeRect(spot.x - g.cell / 2, spot.y - g.cell / 2, g.cell, g.cell);
+        }
       }
       perfAdd("canvas2d", t0);
       t0 = pnow();
@@ -476,7 +535,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       hud.scoreboard(board);
       perfAdd("ui", t0);
       perfAdd("total", tFrame);
-      perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: towers?.megabytes ?? 0, spritesInUse: towers?.inUseCount ?? 0, spriteBaseMB: towers?.baseMegabytes ?? 0, spriteStep: towers?.step ?? 0 });
+      perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: Math.round(((towers?.megabytes ?? 0) + layerMB) * 10) / 10, layerMB: Math.round(layerMB * 10) / 10, spritesInUse: towers?.inUseCount ?? 0, spriteBaseMB: towers?.baseMegabytes ?? 0, spriteStep: towers?.step ?? 0 });
     },
     destroy() {
       destroyed = true;
@@ -500,6 +559,16 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
 function fitAll(base: View, W: number, H: number): { v: View; s: number } {
   const s = Math.min(base.w / W, base.h / H);
   return { v: { left: base.left + (base.w - W * s) / 2, top: base.top + (base.h - H * s) / 2, w: W * s, h: H * s }, s };
+}
+
+/** A building before its sprite is made: a stone square with its side's edge, its owner's corner and its icon. */
+function squareBuilding(g2: CanvasRenderingContext2D, kind: string, team: string, col: number, x: number, y: number, s: number) {
+  g2.fillStyle = "rgba(0,0,0,.3)"; g2.fillRect(x - s / 2 + 4, y - s / 2 + 5, s, s);
+  g2.fillStyle = "#ddd3c4"; g2.fillRect(x - s / 2, y - s / 2, s, s);
+  g2.strokeStyle = team; g2.lineWidth = 4; g2.strokeRect(x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4);
+  g2.fillStyle = color(col); g2.fillRect(x - s / 2 + 2, y - s / 2 + 2, 10, 10);
+  g2.font = "26px system-ui"; g2.textAlign = "center"; g2.fillStyle = "#222";
+  g2.fillText(ICON[kind] || "?", x, y + 9);
 }
 
 function drawUnit(g2: CanvasRenderingContext2D, kind: string, col: string, x: number, y: number, hp: number) {

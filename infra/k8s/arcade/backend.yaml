@@ -42,7 +42,8 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
           resources:
-            requests: { cpu: 50m, memory: 128Mi }
+            # Castle Squabble at 400 units + 312 buildings: ~6.4-8.7 ms a 50 ms tick on a Pi 5 (> 5 ms: tech U13)
+            requests: { cpu: 250m, memory: 128Mi }
             limits: { memory: 384Mi }
 ---
 apiVersion: v1

@@ -24,12 +24,17 @@ describe("castle bench scene (P1)", () => {
     expect(new Set(g.u.map((u: any[]) => u[0])).size).toBe(400);
   });
 
-  it("has 120 buildings, every kind and every colour, 60 a side", () => {
-    expect(g.b).toHaveLength(120);
+  it("has 312 buildings (12 x 13 a side), every kind and every colour", () => {
+    expect(g.b).toHaveLength(312);
     expect(new Set(g.b.map((b: any[]) => b[1]))).toEqual(new Set(ORDER));
     expect(new Set(g.b.map((b: any[]) => b[3]))).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
-    expect(g.b.filter((b: any[]) => b[2] === 0)).toHaveLength(60);
-    expect(new Set(g.b.map((b: any[]) => `${b[4]},${b[5]}`)).size).toBe(120); // one per cell
+    expect(g.b.filter((b: any[]) => b[2] === 0)).toHaveLength(156);
+    expect(new Set(g.b.map((b: any[]) => `${b[4]},${b[5]}`)).size).toBe(312); // one per slot
+    for (const b of g.b) { // inside its side's area (castle.py zone_x0, ZONE_Y)
+      const x0 = b[2] === 0 ? 30 : W - 30 - 900;
+      expect(b[4]).toBeGreaterThan(x0); expect(b[4]).toBeLessThan(x0 + 900);
+      expect(b[5]).toBeGreaterThan(37.5); expect(b[5]).toBeLessThan(37.5 + 975);
+    }
     expect(g.board).toHaveLength(10);
   });
 

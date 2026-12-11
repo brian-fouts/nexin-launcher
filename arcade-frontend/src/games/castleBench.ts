@@ -1,12 +1,13 @@
 // Castle Squabble's bench scene (docs/arcade/castle-squabble.md "Performance", P1): the heaviest late game, staged
 // without a server. A fixed, seeded state in the server's view format (castle.py `view`/`static`): 10 players (5v5),
 // 400 units (40 of each kind, Catapult Wagons included; half fighting, the rest marching), units dying and replaced at
-// 6 a second so ~30 corpses lie on the field, 120 buildings (13 kinds, 10 colours), both castles at 20% (burning),
+// 6 a second so ~30 corpses lie on the field, 312 buildings (every slot of both 12 x 13 areas, 13 kinds, 10 colours;
+// plan "Feedback 2026-12-11" step 1, U14), both castles at 20% (burning),
 // ~5 dragon breaths and ~4 boulders in the air. Pure (tested): castle.ts's bench page feeds it at 10 Hz.
 import { ORDER } from "./castleBar";
 
 // the map (castle.py)
-export const W = 4150, H = 840, CELL = 75, COLS = 6, ROWS = 10, CASTLE_R = 60, CASTLE_HP = 4000;
+export const W = 5050, H = 1050, CELL = 75, COLS = 12, ROWS = 13, CASTLE_R = 60, CASTLE_HP = 4000;
 export const CASTLE_X = [30 + COLS * CELL + CELL, W - 30 - COLS * CELL - CELL];
 export const CASTLE_Y = H / 2, ZONE_Y = CASTLE_Y - (ROWS * CELL) / 2;
 export const ZONE_X = [30, W - 30 - COLS * CELL];
@@ -17,7 +18,7 @@ export const BENCH_HZ = 10;
 export const BENCH_KINDS = ["footman", "raider", "knight", "archer", "bowman", "wizard", "catapult", "drake", "wyrm", "troll"];
 export const PER_KIND = 40;
 export const UNITS = BENCH_KINDS.length * PER_KIND;
-export const BUILDINGS = 120;
+export const BUILDINGS = 2 * COLS * ROWS; // 312
 /** Deaths (and new units) a second: corpses lie 5 s (td/render/horde.ts CORPSE), so ~30 lie at once. */
 export const DEATHS_PER_S = 6;
 /** Each slot's unit lives this long before it dies and a new one takes its slot. */
@@ -57,7 +58,7 @@ export function benchScene(seed = 1): Bench {
     slots.push({ kind, tm, fight, x0, y: CASTLE_Y - 240 + r() * 480, speed: SPEED[kind], phase: r() * LIFE,
       hp: Math.round((0.3 + r() * 0.7) * 100) / 100 });
   }
-  // 60 buildings a side: every cell of both build areas, 13 kinds round, each side's 5 players' colours
+  // 156 buildings a side: every slot of both build areas, 13 kinds round, each side's 5 players' colours
   const b: any[][] = [];
   for (let i = 0; i < BUILDINGS; i++) {
     const tm = i < BUILDINGS / 2 ? 0 : 1, k = i % (BUILDINGS / 2), c = k % COLS, row = Math.floor(k / COLS);

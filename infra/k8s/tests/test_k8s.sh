@@ -128,6 +128,8 @@ before=$(cat "$ARC_ENV"); ensure_arcade_env "$ARC_ENV"
 check "arcade: credentials are kept on re-run" "$before" "$(cat "$ARC_ENV")"
 check "arcade: one replica, replaced not rolled" "1 Recreate" \
   "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "arcade-backend") | "\(.spec.replicas) \(.spec.strategy.type)"')"
+check "arcade: backend CPU request 250m (Castle Squabble tick on a Pi > 5 ms, tech U13)" 250m \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "arcade-backend") | .spec.template.spec.containers[0].resources.requests.cpu')"
 check "arcade: the ECR refresher reaches its namespace" 1 "$(grep -c 'holdem arcade" }' "$K/ecr-refresh/refresher.yaml")"
 bash -n "$K/apply.sh"; check "apply.sh syntax" 0 $?
 

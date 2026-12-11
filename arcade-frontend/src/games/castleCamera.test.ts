@@ -4,9 +4,9 @@ import { TOP_H } from "./hud";
 import { spriteSize } from "./castleLook";
 import { ALERT_QUIET, cameraAt, CastleAlert, EDGE, edgeArrow, fitView, followTarget, onScreen, panDir, SIDE, viewRect, visible } from "./castleCamera";
 
-// the server's map (castle.py, brief "No vertical scroll"): W, H, CASTLE_X, CASTLE_Y, CASTLE_R, CAM_VIEW_MAX (sent as
-// vw); a castle's paving pad is 170 half-wide
-const W = 4150, H = 840, CX = [555, 3595], CY = 420, CR = 60, VW = 2600, PAD = 170;
+// the server's map (castle.py, plan "Feedback 2026-12-11" step 1: H 1050 = zoomed out 20%, W 5050, 12 x 13 slots
+// behind each castle): W, H, CASTLE_X, CASTLE_Y, CASTLE_R, CAM_VIEW_MAX (sent as vw); a castle's paving pad is 170 half-wide
+const W = 5050, H = 1050, CX = [1005, 4045], CY = 525, CR = 60, VW = 2600, PAD = 170;
 const game = (tm?: number) => ({ w: W, h: H, cx: CX, cyy: CY, me: tm == null ? undefined : { tm } });
 /** The brief's windows: the canvas is the window less the top bar and the command bar (12 tiles at that width). */
 const WINDOWS = [[1280, 720], [1366, 768], [1512, 860], [1920, 1080], [1024, 768], [1600, 1200], [2560, 1080], [1280, 600]];
@@ -22,8 +22,9 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
   it("the brief's view sizes and scales", () => {
     const exp: Record<string, [number, number]> = { // view h px, visible width (world units)
       // the command bar is a fixed two tile rows in every window (owner 2026-12-11: the hud never changes size)
-      "1280x720": [416, 2585], "1366x768": [464, 2473], "1512x860": [556, 2284], "1920x1080": [776, 2078],
-      "1024x768": [464, 1854], "1600x1200": [896, 1500], "2560x1080": [776, 2600], "1280x600": [296, 2600],
+      // H 1050 shows 1.25x the world: windows wider than 2600 units are pillarboxed at vw
+      "1280x720": [416, 2600], "1366x768": [464, 2600], "1512x860": [556, 2600], "1920x1080": [776, 2598],
+      "1024x768": [464, 2317], "1600x1200": [896, 1875], "2560x1080": [776, 2600], "1280x600": [296, 2600],
     };
     for (const [ww, wh] of WINDOWS) {
       const { v, box } = camera(ww, canvasH(ww, wh), 0, 0, 0);

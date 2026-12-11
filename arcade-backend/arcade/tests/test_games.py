@@ -1211,18 +1211,19 @@ def test_the_shadow_still_hunts_whoever_walks_into_its_room():
         g._enemy_pos(e)
     assert math.hypot(a.x - e["x"], a.y - e["y"]) < d0 - 20
 
-def test_castle_buildings_stand_anywhere_not_on_a_grid():
-    # owner: "none of the games should be on a grid system"
+def test_castle_buildings_snap_to_the_slot_grid():
+    # owner 2026-12-11: "snap all towers to a grid so they are easier to place efficiently" (Castle Squabble only;
+    # supersedes "none of the games should be on a grid system" there: docs/arcade/castle-squabble.md step 1)
     g = castle.Game({"starting_gold": 1000}, random.Random(1))
     g.add_player("a", "A")
     x0, y0 = castle.zone_x0(0) + castle.FOOT, castle.ZONE_Y + castle.FOOT
-    assert g.build("a", "barracks", x0 + 17.3, y0 + 41.7)
+    assert g.build("a", "barracks", x0 + 17.3, y0 + 31.7)
     b = next(iter(g.buildings.values()))
-    assert (b["x"], b["y"]) == (x0 + 17.3, y0 + 41.7)  # exactly where it was put
-    assert g.build("a", "barracks", x0 + 17.3 + castle.CELL, y0 + 41.7 + 23.9)  # right beside it, offset: fine
-    assert not g.build("a", "barracks", x0 + 17.3 + castle.CELL - 1, y0 + 41.7)  # one unit of overlap: no
+    assert (b["x"], b["y"]) == (x0, y0)  # on the slot's centre
+    assert not g.build("a", "barracks", x0 - 20, y0 + 10)  # the same slot
+    assert g.build("a", "barracks", x0 + castle.CELL - 20, y0 + 10)  # the next slot
     g.command("a", {"act": "build", "kind": "range", "x": x0 + 200.5, "y": y0 + 300.25})
-    assert any(abs(b["x"] - (x0 + 200.5)) < 0.1 and abs(b["y"] - (y0 + 300.25)) < 0.1 for b in g.buildings.values())
+    assert any((b["x"], b["y"]) == castle.cell_center(0, 3, 4) for b in g.buildings.values())
 
 
 # ---------------------------------------------------------------------------------------- no grid

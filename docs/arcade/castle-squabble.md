@@ -1186,3 +1186,42 @@ docs/art/castle-squabble.md is written by the art-director in mode=brief before 
 8. Live, over 10+ MATCHLOG matches: median match 12-20 min, <= 20% draws; upgrades bought in >= 50% of matches
    longer than 8 min; no unit kind/level > 35% of spawner gold; every spawner (incl. Archery Range, Harpy Eyrie) built
    in >= 30% of matches; sides with 3+ Eyries vs no enemy fliers win <= 50%. Failures: a game-designer retune.
+
+### Built (game-dev, 2026-12-11): step 1, bigger area + grid snap
+
+Server (castle.py): W 5050, H 1050, 12 x 13 slots a team (156), CASTLE_X (1005, 4045), ZONE_Y 37.5, gap 3040.
+`build` snaps to the slot under (x, y) (`slot_at`), rejects a taken slot or one outside the area at no cost;
+`self.slots[(team, col, row)] -> bid` kept on build / sell / raze (`_drop`), `occupied` = one lookup; LATTICE = CELL
+(the bot lattice is the 156 slot centres); per-player running `binc` / `towers` counters feed `income` / `price` / `view`.
+U3a: buildings by CELL bucket per team (rebuilt only when a building comes or goes), `_find_target` ring-searches round
+the unit and stops once a ring can't be nearer: at most **23** buildings checked with 312 on the map (test: <= 30, and
+the same target as the old full scan). The nearest-enemy-unit loop in `_find_target` walks the grid cells inline (no
+list, no per-unit calls; same result). `aggro(spec)` reads an optional `aggro` key (step 6's Harpy 450 plugs in there).
+
+Tick at 400 units (40 Harpies at aggro 450) + 312 buildings, median of 20-200 ticks:
+- dev Mac (M2, Python 3.11, machine under load avg 6-10 from other sessions): **3.1-4.2 ms** (old code at 120
+  buildings on the same box at the same time: 4.0-6.2 ms). The <= 3 ms target is not met under that load; CI ceiling 20 ms passes.
+- **Pi 5** (lab-node-1, `kubectl exec` into arcade-backend, Python 3.12): **6.4 ms** (a quarter of the units raiding
+  build areas) / **8.7 ms** (all 400 in one mid-map clash). <= 10 ms holds; > 5 ms, so per U13 the arcade-backend CPU
+  request goes 50m -> **250m** (infra/k8s/arcade/backend.yaml, checked in test_k8s.sh).
+
+Client: castlePlace.ts snaps (`slotAt`, `placeAt` -> slot centre, `gridLines`, `gridKey`); the slot grid (bone grey
+hairlines, 1 css px, one cached Path2D per area) shows only while a building is picked; the ghost is the real sprite in
+your colour at alpha 0.55 with the slot outlined at 0.45, invalid = desaturated at 0.35 with a muted brick-red outline
+(art brief step 1). castleLayer.ts + castle.ts: each team's buildings are drawn into one cached canvas at the zoom step
+(px per unit, dpr <= 2, 1/20 steps), redrawn on a list / damage / level / zoom step change (incomplete while sprites
+are still being made: retried every 100 ms): **2 drawImage a frame** for all buildings; HP bars (damaged only) and the
+shift-sell outlines moved to the overlay. Layers count in `spriteMB`. Ground: grass fills the whole map, paving still
+gate to gate (unchanged patterns, U11). Camera tests recomputed for H 1050: 1280x720, 1366x768, **1512x860** and
+2560x1080 now show the full 2600 cap and are pillarboxed (the plan's "1512x860 sees 2457" assumed a taller view than the
+fixed two-row command bar leaves: 556 px tall -> 2855 wide uncapped); 1920x1080 2598, 1024x768 2317, 1600x1200 1875.
+
+P1 bench (castleBench.ts: 312 buildings, 12 x 13 a side; M2 headless, 4x, dpr 2, local prod image):
+
+| zoom | total ms | p95 ms | units | castles | canvas2d | gl | calls (units) | tris | sprite MB (incl. layers) |
+|---|---|---|---|---|---|---|---|---|---|
+| map | 7.08 | 26.9 | 2.47 | 0.49 | **1.61** (was 4.06 at 120) | 1.64 | 54 (51) | 1.65M | 6.9 |
+| game | 6.02 | 25.1 | 1.84 | 0.48 | 1.41 | 1.45 | 54 (51) | 1.24M | 15.1 |
+
+Same P2 fails as before (triangles and the units' calls wait for P6's battle LODs). Art-director review (squint test
+at the new zoom) still to do.
