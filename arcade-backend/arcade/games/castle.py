@@ -183,9 +183,13 @@ def in_zone(team, x, y):
     return x0 + FOOT <= x <= x0 + COLS * CELL - FOOT and ZONE_Y + FOOT <= y <= ZONE_Y + ROWS * CELL - FOOT
 
 
+UKIND = {k: i for i, k in enumerate(UNITS)}  # a unit kind's index in the snapshot (`wire_units`)
+
+
 class Game(BaseGame):
     TICK = TICK
     SEND_EVERY = 2  # 10 Hz
+    view_since = True  # view(pid, since): the room passes the building-list version this socket holds (U5)
     MAX_BOTS = 0  # the seats decide the bots (team_size): no separate bot count in the lobby
     TEAM_SIZE = 5
 
@@ -871,25 +875,45 @@ class Game(BaseGame):
         return choice
 
     # ---------------------------------------------------------------- view
-    def view(self, pid):
+    def view(self, pid, since=None):
+        """One viewer's snapshot (U5, docs/tech/castle-squabble.md). `since` is the building-list version (`bv`) this
+        viewer already holds (the room keeps it per socket): the list `b` is sent only when it changed (build / sell /
+        raze bump `bver`), so a new socket (join, reconnect) gets it in full. Building hp goes every time as the small
+        `bh` list of the damaged ones only ([id, hp 0..1]; absent = all whole). Units go as one flat int list
+        (`wire_units`)."""
         me = self.players.get(pid)
         out = {
             "w": W, "h": H, "vw": CAM_VIEW_MAX, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
             "cx": CASTLE_X, "cyy": CASTLE_Y, "cr": CASTLE_R, "castle": [round(c) for c in self.castle],
             "cmax": CASTLE_HP, "t": round(self.t), "tl": self.time_limit, "income_in": round(self.income_t, 1),
-            "b": [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],
-                   round(b["hp"] / b["max"], 2), b["owner"] == pid] for b in self.buildings.values()],
-            "u": [[u["id"], u["kind"], u["team"], r1(u["x"]), r1(u["y"]), round(u["hp"] / u["max"], 2),
-                   1 if u.get("fight") else 0]
-                  for u in self.units.values()],
+            "bv": self.bver,
+            "u": self.wire_units(),
             "strikes": [[r1(s["x"]), r1(s["y"]), round(s["t"], 2)] for s in self.strikes],
             "board": [{"id": q, "n": self.names[q], "tm": p["team"], "c": p["color"], "k": p["kills"],
                        "inc": self.income(q), "rs": p["strike"]} for q, p in self.players.items()],
         }
+        if since != self.bver:
+            out["b"] = [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],
+                         round(b["hp"] / b["max"], 2), b["owner"] == pid] for b in self.buildings.values()]
+        bh = [[b["id"], round(b["hp"] / b["max"], 2)] for b in self.buildings.values() if b["hp"] < b["max"]]
+        if bh:
+            out["bh"] = bh
         if me:
             out["me"] = {"id": pid, "tm": me["team"], "gold": me["gold"], "inc": self.income(pid),
                          "strike": me["strike"], "reach": STRIKE_REACH, "prices": {"tower": self.price(pid, "tower")}}
         return out
 
+    def wire_units(self) -> list:
+        """The units as one flat int list, 5 numbers a unit (U5: 400 units in ~9 KB, not 15): id minus the previous
+        id, code = ((kind index x 3 + level - 1) x 2 + team) x 2 + fighting (kind index into static `ukinds`; level
+        1-3, so a level costs no bytes), x, y (whole world units) and hp in percent. castleSnap.ts decodes it."""
+        out, prev = [], 0
+        for u in self.units.values():
+            lvl = min(3, max(1, int(u.get("lvl", 1))))
+            out += (u["id"] - prev, ((UKIND[u["kind"]] * 3 + lvl - 1) * 2 + u["team"]) * 2 + (1 if u.get("fight") else 0),
+                    round(u["x"]), round(u["y"]), max(0, min(100, round(100 * u["hp"] / u["max"]))))
+            prev = u["id"]
+        return out
+
     def static(self):
-        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER}
+        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER, "ukinds": list(UNITS)}
