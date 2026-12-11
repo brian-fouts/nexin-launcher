@@ -43,7 +43,7 @@ Budgets: triangles per instance and draw calls for the whole kind, inside R1/R2.
 | 1 | `placeholderGunner` (capsule, cone hood, box cape, box gun) | the plan-18 Gunner game LOD + Luka92 blunderbuss game LOD, held by shared `longGuns.ts` | Mixamo Arissa (credited), Luka92 CC-BY 4.0 (credited) | 3.4k + 224 | ≤ 26 (12 Gunners + guns) | 2-3 |
 | 2 | team `RingGeometry` under every player, pulsing for the shield | **deleted.** Team = dyed cloak (mask); shield = rim sheen on the Gunner material | `gunner-team-mask.png` (artist, from the game LOD UVs) | 0 | 0 | 2-3 |
 | 3 | `bob()` and the tilt-over death | the real clips (`run`, `die`), with the gun drop from `longGuns.ts` | Gunner clips | - | - | 3 |
-| 4 | floors: instanced `BoxGeometry` + canvas `gridTex` per level | **Old Fort:** cobbles `cobblestone_floor_08` (PH, Rob Tuytel, already in the repo). **Quarry:** `rocky_gravel` (PH, Dario Barresi, Dimitrios Savva) | as listed | merged per level | ≤ 3 | 4 |
+| 4 | floors: instanced `BoxGeometry` + canvas `gridTex` per level | **Old Fort:** cobbles `cobblestone_floor_08` (PH, Rob Tuytel, already in the repo). **Quarry:** `rocks_ground_01` (PH, Rob Tuytel; replaced `rocky_gravel` in step 5) | as listed | merged per level | ≤ 3 | 4 |
 | 5 | cliff faces: the sides of the floor boxes (flat colour) | **Old Fort:** dressed stone, Poly Haven `stone_brick_wall_001` (Dimitrios Savva, Rico Cilliers) graded grey (level art pass). **Quarry:** `quarry_wall` (PH, Dimitrios Savva), with uneven, chiselled-looking ledges (vertex jitter ≤ 4 units, baked into the geometry and never over a walkable top, C1/C2) | as listed | merged | ≤ 2 | 4 |
 | 6 | ramps: boxes + canvas `rampTex` white chevrons | **Old Fort:** Kenney `stairs-stone` (stoneShader). **Quarry:** the same stair piece in the quarry rock material, so it reads as rough steps cut in the rock. Chevrons deleted | Kenney + PH | as shipped | ≤ 2 | 4 |
 | 7 | walls: grey boxes (`#3f3b36`) | **Old Fort:** Kenney `wall` / `wall-pillar` / `wall-doorway` (crenellated tops, stoneShader grey), stretched to 64 x 110 per tile. **Quarry:** rock pillars and blocks: an artist-built rock block (bevelled, broken top, ≤ 200 tris) in `quarry_wall` | Kenney / PH | ≤ 400 per tile piece | ≤ 4 | 4 |
@@ -134,7 +134,7 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
 
 ### Quarry: a sunken pit of pale rock at midday haze
 
-- **Floors:** gravel and broken rock (`rocky_gravel`). Level 0, the quarry floor, is the darkest and is damp
+- **Floors:** gravel and broken rock (`rocks_ground_01`). Level 0, the quarry floor, is the darkest and is damp
   (roughness 0.75). Levels 1 and 2 are drier, paler and warmer (roughness 0.95). Rendered values: see "Level art pass" (0.40/0.50/0.60).
 - **Cliffs and the mesa:** `quarry_wall` faces with the horizontal tool marks running level, so the cliffs read as cut
   stone, not a natural mountain.
@@ -363,7 +363,7 @@ Roughness is a material constant (no Rough/ARM map). Ids and authors checked on 
 | Old Fort | 1 floor | `cobblestone_floor_08` (Rob Tuytel) | all floors, roads in the skirt | repo diffuse (already graded grey) + **download `nor_gl` 1k** | mean value 0.46, saturation ≤ 0.04 (as shipped) |
 | Old Fort | 2 dressed stone | `stone_brick_wall_001` (Dimitrios Savva, Rico Cilliers) | cliff faces, braziers | diffuse + nor_gl | grey: keep ≤ 25% of its colour (stoneShader rule), mean value 0.42 |
 | Old Fort | skirt | `forest_ground_04` (Rob Tuytel, Rico Cilliers) | earth outside the walls | diffuse 512 only | keep 60% colour, mean value 0.36 |
-| Quarry | 1 floor | `rocky_gravel` (Dario Barresi, Dimitrios Savva) | all floors | diffuse + nor_gl | pale warm stone: keep 35% of its colour (it ships red-brown), hue 30-40°, mean value 0.52 |
+| Quarry | 1 floor | `rocks_ground_01` (Rob Tuytel; step 5, replaced `rocky_gravel`) | all floors | diffuse + nor_gl | pale warm stone: saturation 0.13, hue 35, mean value 0.52, large patches flattened |
 | Quarry | 2 rock | `quarry_wall` (Dimitrios Savva) | cliff faces, rock blocks, lips, rock steps, scatter, braziers, the shelf face | diffuse + nor_gl | the same pale warm grade as the gravel, mean value 0.50 |
 | Quarry | skirt | `rocky_terrain` (Amal Kumar) | the rim shelf top | diffuse 512 only | keep 70% colour (moss allowed), mean value 0.45 |
 
@@ -378,7 +378,7 @@ A repeat equal to the tile (64) or a multiple of it draws a grid: that is the de
 |---|---|---|
 | `cobblestone_floor_08` | 82 (2.0 m sample) | stones about 6-8 units, well under a quarter tile |
 | `stone_brick_wall_001` | 103 (2.5 m) | blocks about 20 units: three courses on a 64-unit cliff |
-| `rocky_gravel` | 74 (1.81 m) | |
+| `rocks_ground_01` | 82 (2.0 m) | stones 5-15 cm read as gravel and broken rock at the game camera |
 | `quarry_wall` | 74 (1.8 m) | |
 | `forest_ground_04` (skirt) | 129 (3.15 m) | |
 | `rocky_terrain` (skirt) | 300 | the scan covers 90 m; 300 keeps the slabs about 1 m and 0.6 units per texel at 512 |
@@ -448,7 +448,7 @@ L-7. Braziers read as stone fire bowls in the arena's own stone, burning; flag s
 L-8. Beyond the edge: Old Fort earth with cobble roads out of the gates, Quarry a moss-patched rock shelf with a
      rock face down to the pit; no gap or void from the watcher camera.
 L-9. Every temporary stand-in gone by step 7: grid lines, chevrons, box walls or ramps, railings, ring, disc.
-L-10. /credits lists `stone_brick_wall_001`, `rocky_gravel`, `quarry_wall`, `rocky_terrain`, `forest_ground_04`,
+L-10. /credits lists `stone_brick_wall_001`, `rocks_ground_01`, `quarry_wall`, `rocky_terrain`, `forest_ground_04`,
      `stone_fire_pit` with their authors and "Flintlock Flags" (and `cobblestone_floor_08` gets "Flintlock Flags").
 
 ### Step 2 review rulings (2026-12-11, 7baa1f9)
@@ -504,6 +504,22 @@ L-10. /credits lists `stone_brick_wall_001`, `rocky_gravel`, `quarry_wall`, `roc
 - **Motion check:** a Gunner running up and down one stair flight is filmed live at the game camera. It must climb
   smoothly with no pop at the flight's ends and no sinking into the treads. This goes to the owner for the motion
   check.
+
+### Step 5 review rulings (2026-12-12, a482016)
+
+- Accepted:
+  - The `rocks_ground_01` floor reads as gravel and broken rock (std 0.08-0.09).
+  - The rock lips are jagged and lighter than the floor.
+  - The 4-tread rock steps have Gunners on the treads.
+  - The cliffs show quarry_wall grain.
+  - No box walls, ramps or railings are left. Red and Green both read on all three levels in greyscale.
+- **Block tops and the outer rim:** at the game camera they show a patchwork of square light and dark patches.
+  Each facet picks its own box-projection axis and is flat-shaded, so it reads as voxels, not broken rock.
+  - Up-facing facets (normal.y > 0.5) take one top-down projection, so the texture runs across the whole top.
+  - The broken top gets smoothed normals (shared vertices, or an angle-weighted normal) inside the top.
+  - Hard edges stay only where the top meets the sides.
+  - The scatter rocks on the rim get the same treatment.
+- Review reports from now on measure each team's dyed-pixel grey per level (the L-4 rule). Step 5's report has none.
 
 ### What stays temporary in this pass
 
