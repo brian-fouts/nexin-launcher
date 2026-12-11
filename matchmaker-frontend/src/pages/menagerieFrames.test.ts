@@ -26,10 +26,10 @@ describe('?frames= request (CTO W9)', () => {
 })
 
 describe('frame strip cameras', () => {
-  it('side: level, from the left (+x), at mid-height, 3 heights away', () => {
+  it('side: level, from the left (+x), at mid-height, 3.6 heights away', () => {
     const c = frameCamera('side', [9, 0, 0], 1.8)
     expect(c.target).toEqual([9, 0.9, 0])
-    expect(c.position[0]).toBeCloseTo(9 + 5.4)
+    expect(c.position[0]).toBeCloseTo(9 + 6.48)
     expect(c.position[1]).toBeCloseTo(0.9)
     expect(c.position[2]).toBeCloseTo(0)
   })

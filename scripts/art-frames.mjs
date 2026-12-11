@@ -86,7 +86,11 @@ function chrome() {
     waiting.set(id, [ok, ko])
     out.write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + '\0')
   })
-  const close = () => { p.kill(); fs.rmSync(prof, { recursive: true, force: true }) }
+  const exited = new Promise((r) => p.once('exit', r))
+  const close = async () => { // Chrome writes its profile until it exits: remove it after, best effort
+    p.kill(); await Promise.race([exited, sleep(5000)])
+    try { fs.rmSync(prof, { recursive: true, force: true }) } catch { /* a temp folder; the OS cleans it */ }
+  }
   return { send, close }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -163,7 +167,7 @@ export async function main(argv) {
   } catch (e) {
     console.error(`art-frames: ${e.message}`)
     return 1
-  } finally { c.close() }
+  } finally { await c.close() }
 }
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1])) main(process.argv.slice(2)).then((code) => { process.exitCode = code })

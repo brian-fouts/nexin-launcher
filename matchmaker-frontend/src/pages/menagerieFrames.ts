@@ -8,7 +8,7 @@ export const FRAME_VIEWS: readonly FrameView[] = ['side', 'game']
 /** Radians from straight down: the arcade's tilted game camera (arcade-frontend iceBoardCamera.ts TILT). */
 export const GAME_TILT = 0.6
 /** Camera distance per metre of character height: the whole body plus a die or pounce that carries it ~1 body away. */
-export const SIDE_DISTANCE = 3
+export const SIDE_DISTANCE = 3.6
 export const GAME_DISTANCE = 3.4
 
 export type FramesHook = {
