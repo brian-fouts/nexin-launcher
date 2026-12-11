@@ -1,11 +1,11 @@
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { WALL_DRAW, arenaLayout, faceEdge, stairY, tris, type MeshData } from "./flintlockArena";
+import { WALL_DRAW, arenaLayout, faceEdge, floorUv, stairY, tris, type MeshData } from "./flintlockArena";
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import { ARENA_TEXTURES } from "./flintlockArenaTextures";
 import {
-  BLOCK_DROP, BLOCK_SEG, BLOCK_SHOULDER, LIP_DEPTH, LIP_H, ROCK_CAPS, SCATTER_MAX, STEP_JITTER, STEP_N, blockMesh, blockTopAt,
+  BLOCK_DROP, BLOCK_SEG, BLOCK_SHOULDER, LIP_DEPTH, LIP_H, ROCK_CAPS, SCATTER_MAX, STEP_JITTER, STEP_N, UP_Y, blockMesh, blockTopAt,
   isWallTile, lipMesh, rockMeshes, scatterPlacements, scatterRock, stepsMesh, treadY,
 } from "./flintlockRock";
 
@@ -120,6 +120,58 @@ describe("Quarry scatter", () => {
       expect(a.y).toBeLessThan(WALL_DRAW);
       expect(a.y).toBeGreaterThan(WALL_DRAW - BLOCK_DROP[1] - BLOCK_SHOULDER - 2);
     }
+  });
+});
+
+describe("step 5 review: no voxel patchwork on block tops, the rim and scatter", () => {
+  const R = rockMeshes(L);
+  const at = (m: MeshData, i: number) => ({ p: [m.pos[3 * i], m.pos[3 * i + 1], m.pos[3 * i + 2]], n: [m.nrm[3 * i], m.nrm[3 * i + 1], m.nrm[3 * i + 2]], uv: [m.uv[2 * i], m.uv[2 * i + 1]] });
+  it("every up-facing vertex (normal.y > 0.5) of blocks, steps and lips takes the one top-down projection", () => {
+    for (const m of [R.blocks, R.steps, R.lips]) {
+      let up = 0;
+      for (let i = 0; i < m.pos.length / 3; i++) {
+        const v = at(m, i);
+        if (v.n[1] <= UP_Y) continue;
+        up++;
+        const [u, w] = floorUv(v.p[0], v.p[2], 0, SET.repeat);
+        expect(v.uv[0]).toBeCloseTo(u, 9); expect(v.uv[1]).toBeCloseTo(w, 9);
+      }
+      expect(up).toBeGreaterThan(0);
+    }
+  });
+  it("scatter rocks: up-facing facets project top-down in the rock's own x, z", () => {
+    const m = R.scatter.mesh;
+    let up = 0;
+    for (let i = 0; i < m.pos.length / 3; i++) {
+      const v = at(m, i);
+      if (v.n[1] <= UP_Y) continue;
+      up++;
+      expect(v.uv[0]).toBeCloseTo(v.p[0] * 0.08, 9); expect(v.uv[1]).toBeCloseTo(v.p[2] * 0.08, 9);
+    }
+    expect(up).toBeGreaterThan(0);
+  });
+  it("block tops are smooth-shaded: one normal per top point, the same across neighbouring blocks; hard edges only at the sides", () => {
+    const m = R.blocks, byPos = new Map<string, number[][]>();
+    for (let i = 0; i < m.pos.length / 3; i++) {
+      const v = at(m, i);
+      if (v.n[1] <= UP_Y) continue;
+      const k = v.p.map((c) => c.toFixed(3)).join(",");
+      byPos.set(k, [...(byPos.get(k) ?? []), v.n]);
+    }
+    let shared = 0;
+    for (const ns of byPos.values()) {
+      if (ns.length > 1) shared++;
+      for (const n of ns) for (let c = 0; c < 3; c++) expect(n[c]).toBeCloseTo(ns[0][c], 9);
+    }
+    expect(shared).toBeGreaterThan(50); // seams between blocks share their normal
+    // inside one block's top: (S + 1)^2 shared vertices, 2 S^2 triangles, and the normals vary (not one flat facet each)
+    const one = mesh(), [cx, cy] = L.walls[Math.floor(L.walls.length / 2)], G = (BLOCK_SEG + 1) ** 2;
+    blockMesh(one, L, cx, cy, SET);
+    const topIdx = one.idx.slice(0, 6 * BLOCK_SEG * BLOCK_SEG);
+    expect(Math.max(...topIdx)).toBe(G - 1); // the top's triangles index one shared grid
+    expect(new Set(Array.from({ length: G }, (_, i) => one.nrm[3 * i].toFixed(4))).size).toBeGreaterThan(BLOCK_SEG);
+    // a side vertex on the top edge keeps its own horizontal normal (the hard edge)
+    expect(m.nrm.some((y, i) => i % 3 === 1 && Math.abs(y) < 1e-9)).toBe(true);
   });
 });
 

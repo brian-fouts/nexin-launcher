@@ -37,12 +37,18 @@ const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = (a: P3): P3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-/** Appends a flat-shaded quad facing the side of `hint` (its real normal from the corners). */
-function quad(m: MeshData, c: P3[], uv: [number, number][], hint: P3) {
+/** Up-facing facets (normal.y > UP_Y) all take the one top-down projection, so the texture runs across a whole top
+ *  (step 5 review: per-facet projections read as voxels). */
+export const UP_Y = 0.5;
+
+/** Appends a flat-shaded quad facing the side of `hint` (its real normal from the corners). An up-facing quad's
+ *  UVs are replaced by the top-down projection at `repeat`. */
+function quad(m: MeshData, c: P3[], uv: [number, number][], hint: P3, repeat: number) {
   let n = norm(cross(sub(c[1], c[0]), sub(c[2], c[0])));
   const flip = dot(n, hint) < 0;
   if (flip) n = [-n[0], -n[1], -n[2]];
   const i0 = m.pos.length / 3;
+  if (n[1] > UP_Y) uv = c.map(([x, , z]) => floorUv(x, z, 0, repeat));
   for (let k = 0; k < 4; k++) { m.pos.push(...c[k]); m.uv.push(...uv[k]); m.nrm.push(...n); }
   if (!flip) m.idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
   else m.idx.push(i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2);
@@ -77,10 +83,19 @@ const DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /** One wall tile's rock block (top + the sides that face an open tile), appended to m. */
 export function blockMesh(m: MeshData, L: Layout, cx: number, cy: number, set: TexSet) {
   const T = L.heights.tile, S = BLOCK_SEG, d = T / S, i0 = cx * S, j0 = cy * S;
-  const top = (i: number, j: number): P3 => [i * d, blockTopAt(L, i, j), j * d];
-  for (let a = 0; a < S; a++) for (let b = 0; b < S; b++) {
-    const c = [top(i0 + a, j0 + b), top(i0 + a, j0 + b + 1), top(i0 + a + 1, j0 + b + 1), top(i0 + a + 1, j0 + b)];
-    quad(m, c, c.map(([x, , z]) => floorUv(x, z, 0, set.repeat)), [0, 1, 0]);
+  // the broken top: one shared vertex grid with smooth normals from the world heightfield (central differences, so
+  // neighbouring blocks match at their seam); hard edges only where the top meets a side (the sides' own vertices)
+  const v0 = m.pos.length / 3;
+  for (let b = 0; b <= S; b++) for (let a = 0; a <= S; a++) {
+    const i = i0 + a, j = j0 + b, x = i * d, z = j * d;
+    const gx = (blockTopAt(L, i + 1, j) - blockTopAt(L, i - 1, j)) / (2 * d), gz = (blockTopAt(L, i, j + 1) - blockTopAt(L, i, j - 1)) / (2 * d);
+    m.pos.push(x, blockTopAt(L, i, j), z);
+    m.nrm.push(...norm([-gx, 1, -gz]));
+    m.uv.push(...floorUv(x, z, 0, set.repeat));
+  }
+  const vi = (a: number, b: number) => v0 + b * (S + 1) + a;
+  for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
+    m.idx.push(vi(a, b), vi(a, b + 1), vi(a + 1, b + 1), vi(a, b), vi(a + 1, b + 1), vi(a + 1, b));
   }
   for (const [dx, dy] of DIRS) {
     if (isWallTile(L, cx + dx, cy + dy)) continue; // shared with the next block: never seen
@@ -104,7 +119,7 @@ export function blockMesh(m: MeshData, L: Layout, cx: number, cy: number, set: T
     };
     for (let k = 0; k < S; k++) for (let r = 0; r < rows; r++) {
       const kr: [number, number][] = [[k, r], [k + 1, r], [k + 1, r + 1], [k, r + 1]];
-      quad(m, kr.map(([a, b]) => at(a, b)), kr.map(([a, b]) => sideUv(n, set)(flat(a, b))), n);
+      quad(m, kr.map(([a, b]) => at(a, b)), kr.map(([a, b]) => sideUv(n, set)(flat(a, b))), n, set.repeat);
     }
   }
 }
@@ -135,15 +150,15 @@ export function stepsMesh(m: MeshData, L: Layout, s: Stair, set: TexSet) {
     for (let c = 0; c < STEP_COLS; c++) {
       const w0 = c / STEP_COLS, w1 = (c + 1) / STEP_COLS;
       const tread = [tv(k, u0, w0), tv(k, u1, w0), tv(k, u1, w1), tv(k, u0, w1)];
-      quad(m, tread, tread.map(([x, , z]) => floorUv(x, z, 0, set.repeat)), [0, 1, 0]);
+      quad(m, tread, tread.map(([x, , z]) => floorUv(x, z, 0, set.repeat)), [0, 1, 0], set.repeat);
       const riser = [tv(k - 1, u0, w0), tv(k - 1, u0, w1), tv(k, u0, w1), tv(k, u0, w0)];
       const back: P3 = [-up[0], 0, -up[2]];
-      quad(m, riser, riser.map(sideUv(back, set)), back);
+      quad(m, riser, riser.map(sideUv(back, set)), back, set.repeat);
     }
     for (const w of [0, 1]) { // the flight's two sides, down to the foot
       const out: P3 = w ? across : [-across[0], 0, -across[2]];
       const side = [fl(u0, w), fl(u1, w), tv(k, u1, w), tv(k, u0, w)];
-      quad(m, side, side.map(sideUv(out, set)), out);
+      quad(m, side, side.map(sideUv(out, set)), out, set.repeat);
     }
   }
 }
@@ -163,16 +178,16 @@ export function lipMesh(m: MeshData, L: Layout, f: Face, set: TexSet) {
   const along: P3 = norm([bx - ax, 0, bz - az]), inn: P3 = [-n[0], 0, -n[2]];
   for (let k = 0; k < LIP_SEG; k++) {
     const outer = [pt(k, 0, base), pt(k + 1, 0, base), outerTop(k + 1), outerTop(k)];
-    quad(m, outer, outer.map(sideUv(n, set)), n);
+    quad(m, outer, outer.map(sideUv(n, set)), n, set.repeat);
     const inner = [pt(k, LIP_DEPTH, base), pt(k + 1, LIP_DEPTH, base), innerTop(k + 1), innerTop(k)];
-    quad(m, inner, inner.map(sideUv(inn, set)), inn);
+    quad(m, inner, inner.map(sideUv(inn, set)), inn, set.repeat);
     const top = [outerTop(k), outerTop(k + 1), innerTop(k + 1), innerTop(k)];
-    quad(m, top, top.map(([x, , z]) => floorUv(x, z, 0, set.repeat)), [0, 1, 0]);
+    quad(m, top, top.map(([x, , z]) => floorUv(x, z, 0, set.repeat)), [0, 1, 0], set.repeat);
   }
   for (const [k, dir] of [[0, -1], [LIP_SEG, 1]] as const) {
     const o: P3 = [along[0] * dir, 0, along[2] * dir];
     const cap = [pt(k, 0, base), pt(k, LIP_DEPTH, base), innerTop(k), outerTop(k)];
-    quad(m, cap, cap.map(sideUv(o, set)), o);
+    quad(m, cap, cap.map(sideUv(o, set)), o, set.repeat);
   }
 }
 
@@ -199,7 +214,9 @@ export function scatterRock(): MeshData {
   for (const [a, b, c] of tri) {
     const pa = P[a], pb = P[b], pc = P[c], n = norm(cross(sub(pb, pa), sub(pc, pa)));
     const i0 = m.pos.length / 3;
-    for (const p of [pa, pb, pc]) { m.pos.push(...p); m.nrm.push(...n); m.uv.push(p[0] * 0.08 + p[1] * 0.05, p[2] * 0.08 - p[1] * 0.05); }
+    // up-facing facets: the one top-down projection (local x, z); the flanks lean theirs with height
+    const up = n[1] > UP_Y;
+    for (const p of [pa, pb, pc]) { m.pos.push(...p); m.nrm.push(...n); m.uv.push(p[0] * 0.08 + (up ? 0 : p[1] * 0.05), p[2] * 0.08 - (up ? 0 : p[1] * 0.05)); }
     m.idx.push(i0, i0 + 1, i0 + 2);
   }
   return m;

@@ -11,6 +11,7 @@ import { FlintScene, type PlayerDraw } from "../../src/games/flintlockScene";
 import { ARENA_FIXTURES } from "../../src/games/flintlockArena.fixture";
 import { ARENA_LOOK } from "../../src/games/flintlockArena";
 import type { Static } from "../../src/games/flintlockLogic";
+import { MASK_URL } from "../../src/games/flintlockGunner";
 
 type Any = any; // the scene's private parts, for the mask pass only
 
@@ -86,6 +87,40 @@ function idPass(fs: FlintScene): Uint8Array {
   const ids = new Uint8Array(px.length / 4);
   for (let i = 0; i < ids.length; i++) ids[i] = px[i * 4];
   return ids;
+}
+
+/** Each team's dyed-pixel grey (brief L-4): a pass drawing only the Gunners with their team mask (red = mask,
+ *  green = mask on team 1), then the mean luma of the colour shot where the mask is > 0.5, per team. */
+let maskTex: THREE.Texture | null = null;
+async function dyed(fs: FlintScene, col: Uint8Array) {
+  if (!maskTex) { maskTex = await new THREE.TextureLoader().loadAsync(MASK_URL()); maskTex.flipY = false; maskTex.colorSpace = THREE.NoColorSpace; }
+  const s = fs as Any, scene: THREE.Scene = s.scene, r: THREE.WebGLRenderer = fs.renderer;
+  const saved = new Map<THREE.Object3D, THREE.Material | THREE.Material[] | boolean>();
+  const team = new Map<THREE.Object3D, number>();
+  for (const a of s.actors.values()) a.g.root.traverse((o: Any) => { if (o.isMesh) team.set(o, a.tm); });
+  scene.traverse((o: Any) => {
+    if (!o.isMesh && !o.isSprite && !o.isLine && !o.isPoints) return;
+    const tm = team.get(o);
+    if (tm === undefined) { saved.set(o, o.visible); o.visible = false; return; }
+    saved.set(o, o.material);
+    o.material = new THREE.MeshBasicMaterial({ map: maskTex, color: new THREE.Color(1, tm, 0) });
+  });
+  const fog = scene.fog, tm = r.toneMapping, cs = r.outputColorSpace;
+  scene.fog = null; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace;
+  r.setClearColor("#000");
+  r.render(scene, fs.camera);
+  const gl = r.getContext(), px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (const [o, m] of saved) { if (typeof m === "boolean") o.visible = m; else (o as Any).material = m; }
+  scene.fog = fog; r.toneMapping = tm; r.outputColorSpace = cs;
+  r.setClearColor(ARENA_LOOK[s.arenaView.layout.arena as "Quarry"].sky);
+  const acc = [{ s: 0, n: 0 }, { s: 0, n: 0 }];
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i] < 128) continue;
+    const t = px[i + 1] > 64 ? 1 : 0;
+    acc[t].s += luma(col[i], col[i + 1], col[i + 2]); acc[t].n++;
+  }
+  return { red: { grey: acc[0].n ? +(acc[0].s / acc[0].n).toFixed(3) : null, px: acc[0].n }, green: { grey: acc[1].n ? +(acc[1].s / acc[1].n).toFixed(3) : null, px: acc[1].n } };
 }
 
 function colourPx(fs: FlintScene): Uint8Array {
@@ -189,7 +224,7 @@ async function run() {
       const col = colourPx(fs);
       await shot(`level${lv}`);
       const ids = idPass(fs);
-      (report[arena] as Any).levels[`level${lv}`] = { at: [x, y], ...means(col, ids) };
+      (report[arena] as Any).levels[`level${lv}`] = { at: [x, y], ...means(col, ids), dyedGrey: await dyed(fs, col) };
     }
     if (levelsOnly) { fs.destroy(); continue; }
     // flag rooms, mid-map, cliff + ramp, watcher
