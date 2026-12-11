@@ -156,21 +156,51 @@ describe("the talon rake (docs/art/harpy-attack.md)", () => {
     const nose = (p: ReturnType<typeof at>) => new THREE.Vector3(0, 1, 0).applyQuaternion(p.chest).y;
     expect(nose(wind)).toBeGreaterThan(nose(hover)); // reared up
   });
-  it("contact: the talons are the frontmost point, ahead of the head, near her height; they travelled 30+ units", () => {
+  const part = (n: string, t: number) => {
+    const mixer = new THREE.AnimationMixer(r.root); mixer.clipAction(attack).play(); mixer.setTime(Math.min(t, ATTACK_S - 1e-6)); r.root.updateMatrixWorld(true);
+    const o = r.root.getObjectByName(n)!, out = { at: o.getWorldPosition(new THREE.Vector3()), q: o.getWorldQuaternion(new THREE.Quaternion()) };
+    mixer.stopAllAction(); mixer.uncacheRoot(r.root);
+    return out;
+  };
+  const feet = (t: number) => ["Left", "Right"].flatMap((s) => ["Foot_1", "ToeBase_1"].map((b) => part(`mixamorig${s}${b}`, t).at));
+  it("no frame puts a foot more than half a body length below the hips, nor lower than the hover's own feet (no stomp)", () => {
+    const half = 0.5 * (r.beak.getWorldPosition(new THREE.Vector3()).y - r.root.getObjectByName("mixamorigLeftToeBase_1")!.getWorldPosition(new THREE.Vector3()).y);
+    const low = (t: number) => Math.min(...feet(t).map((f) => f.y)) - at(t).hips.y, hover = low(0);
+    for (const t of frames(ATTACK_S, 30)) {
+      expect(low(t), `foot below the hips at ${t.toFixed(2)} s (half a body: ${half.toFixed(2)})`).toBeGreaterThan(-half);
+      expect(low(t), `below the hover's feet at ${t.toFixed(2)} s`).toBeGreaterThan(hover - 0.02);
+    }
+  });
+  it("the strike is one forward whip: from the wind-up to contact the talons only rise and come forward", () => {
+    let prev = at(0.28).toe;
+    for (let t = 0.3; t <= CONTACT_S + 1e-9; t += 1 / 30) {
+      const toe = at(t).toe;
+      expect(toe.y, `no dip at ${t.toFixed(2)}`).toBeGreaterThan(prev.y - 0.05);
+      expect(toe.z, `forward at ${t.toFixed(2)}`).toBeGreaterThan(prev.z - 0.01);
+      prev = toe;
+    }
+  });
+  it("contact: talons level with the head, spread wider than the shoulders (framing it); they travelled 30+ units", () => {
     const c = at(CONTACT_S), wind = at(0.28);
-    expect(c.toe.z - c.beak.z, "talons ahead of the head (m; the Harpy herself: 0.23)").toBeGreaterThan(0);
-    expect(c.toe.y, "near her height, not plumb down").toBeGreaterThan(c.hips.y - 0.5);
+    expect(Math.abs(c.toe.y - c.beak.y), "talons at the head's height (m)").toBeLessThan(0.3);
+    expect(c.toe.z, "level with the head or ahead of it").toBeGreaterThan(c.beak.z - 0.15);
+    const [l, rt] = [part("mixamorigLeftToeBase_1", CONTACT_S).at, part("mixamorigRightToeBase_1", CONTACT_S).at];
+    const shoulders = Math.abs(part("mixamorigLeftArm_1", CONTACT_S).at.x - part("mixamorigRightArm_1", CONTACT_S).at.x);
+    expect(Math.abs(l.x - rt.x), "talons spread past the shoulders").toBeGreaterThan(shoulders);
     expect(c.toe.z - wind.toe.z, "talon travel (m; 30 game units = 0.32 m)").toBeGreaterThan(0.32);
   });
-  it("the head lunges forward at the strike (a head-butt, not a bow) and the body surges", () => {
+  it("the head stays up through the strike (face no more downturned than in the hover); the body surges forward and up", () => {
     const start = at(0), c = at(CONTACT_S);
+    const face = (t: number) => new THREE.Vector3(0, 0, 1).applyQuaternion(part("mixamorigHead_2", t).q).y;
+    for (const t of [0.4, CONTACT_S, 0.5]) expect(face(t), `face at ${t}`).toBeGreaterThan(face(0) - 0.02);
     expect(c.beak.z - start.beak.z, "head forward (m)").toBeGreaterThan(0.15);
-    expect(c.hips.z - start.hips.z, "surge (m)").toBeGreaterThan(0.15);
+    expect(c.hips.z - start.hips.z, "surge forward (m)").toBeGreaterThan(0.15);
+    expect(c.hips.y - start.hips.y, "surge up (m; 5-10 game units = 0.05-0.11)").toBeGreaterThan(0.05);
   });
   it("the legs rake back only after contact, and are back in the hover by 1.1 s", () => {
     const hip = curve(RAKE_BONES.find(([r]) => r.test("mixamorigLeftUpLeg_1"))![1]);
     for (let t = 0; t < 0.54; t += 0.01) expect(hip(t + 0.01), `hip swings forward only, ${t}`).toBeGreaterThanOrEqual(hip(t) - 1e-9);
-    expect(hip(0.7)).toBeLessThan(hip(CONTACT_S) - 0.5); // then rakes back
+    expect(hip(0.8)).toBeLessThan(hip(CONTACT_S) - 0.5); // then rakes back
     expect(at(0.75).toe.z).toBeLessThan(at(CONTACT_S).toe.z - 0.3);
     expect(at(1.1).toe.distanceTo(at(0).toe)).toBeLessThan(0.02);
   });
@@ -188,7 +218,7 @@ describe("the tail trails with the body (pinTail, docs/art/harpy-attack.md fault
     const hipsI = bones.indexOf(r.hips), legI = bones.findIndex((b) => b.name === "mixamorigLeftUpLeg_1");
     // three vertices (bind space): the tail's tip (behind and below the rump), its root, and one on the thigh
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.55, -0.35, 0, 0.6, 0.02, 0.12, 0.6, 0], 3));
+    g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.55, -0.35, 0, 0.6, 0.05, 0.12, 0.6, 0], 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, -1, 0, 0, -1, 1, 0, 0], 3));
     g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute([legI, hipsI, 0, 0, legI, hipsI, 0, 0, legI, 0, 0, 0], 4));
     g.setAttribute("skinWeight", new THREE.Float32BufferAttribute([0.8, 0.2, 0, 0, 0.6, 0.4, 0, 0, 1, 0, 0, 0], 4));
@@ -197,7 +227,8 @@ describe("the tail trails with the body (pinTail, docs/art/harpy-attack.md fault
     mesh.bind(new THREE.Skeleton(bones));
     r.root.add(mesh);
     expect(tailShare(new THREE.Vector3(0, 0.55, -0.35))).toBe(1);
-    expect(tailShare(new THREE.Vector3(0, 0.6, 0.02))).toBe(0);
+    expect(tailShare(new THREE.Vector3(0, 0.6, 0.05))).toBe(0);
+    expect(tailShare(new THREE.Vector3(0, 0.6, -0.04)), "the whole strand behind the rump rides with the hips").toBe(1);
     expect(tailShare(new THREE.Vector3(TAIL.halfWidth + 0.01, 0.55, -0.35))).toBe(0);
     const clips = build(r), idle = get(clips, "idle"), attack = get(clips, "attack");
     const posed = (clip: THREE.AnimationClip, t: number) => {
@@ -220,5 +251,11 @@ describe("the tail trails with the body (pinTail, docs/art/harpy-attack.md fault
     expect(legsForward[0].distanceTo(after[0]), "unpinned it swung with the legs").toBeGreaterThan(0.3);
     expect(strike[0].distanceTo(after[0].clone().add(hipsMoved)), "pinned it stays by the rump").toBeLessThan(0.15);
     expect(strike[2].distanceTo(legsForward[2])).toBeLessThan(1e-4);
+    // and all through the rake (wind-up to recovery) the tip keeps its place on the hips: no drop, no kink at the root
+    const hover = pose(r, idle, 0).hips, hoverTip = after[0].clone().sub(hover);
+    for (const t of frames(0.67).filter((t) => t >= 0.13)) {
+      const p = pose(r, attack, t), tip = posed(attack, t)[0].sub(p.hips);
+      expect(tip.y, `tip not hanging below the hover's at ${t}`).toBeGreaterThan(hoverTip.y - 0.12);
+    }
   });
 });

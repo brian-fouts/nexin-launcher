@@ -67,20 +67,26 @@ export const CONTACT_S = 0.45;
 /** The talon rake, keyed over the hover (t in s). Wings: degrees, absolute (the hover's beat is -WING_DEG at t = 0 and
  *  ATTACK_S): rise to the top in the wind-up, the hard downstroke drives the strike, then two beats back into the hover. */
 export const RAKE_WING: Keys = [[0, -WING_DEG], [0.3, 50], [0.45, -40], [0.64, WING_DEG], [0.83, -WING_DEG], [1.0, WING_DEG], [ATTACK_S, -WING_DEG]];
-/** Body pitch over the hover (deg, + nose down): rears 12 in the wind-up, pitches 10 down into the strike. */
-export const RAKE_PITCH: Keys = [[0, 0], [0.3, -12], [0.47, 10], [0.56, 7], [0.9, 0], [ATTACK_S, 0]];
+/** Body pitch over the hover (deg, + nose down): rears 12 in the wind-up, levels a little into the strike (head stays up). */
+export const RAKE_PITCH: Keys = [[0, 0], [0.3, -12], [0.47, 4], [0.56, 3], [0.9, 0], [ATTACK_S, 0]];
 /** The hips forward (m): back in the wind-up, a surge into the strike, a little recoil at contact. */
 export const RAKE_SURGE: Keys = [[0, 0], [0.3, -0.08], [0.46, 0.21], [0.56, 0.17], [0.95, 0], [ATTACK_S, 0]];
-/** Per bone, its own x (rad) over the hover: the legs drawn up under the chest, whipped forward past the head, toes
- *  closing at contact, raked back after it (knees folding) and back in the hover by ~1.0; the head back, then a lunge forward and up. */
-export const RAKE_BONES: [RegExp, Keys][] = [
-  [re("(Left|Right)UpLeg"), [[0, 0], [0.12, 0.8], [0.28, 2.3], [0.36, 2.85], [0.45, 3.15], [0.54, 3.15], [0.62, 3.05], [0.7, 2.5], [0.8, 1.55], [0.9, 0.65], [1.04, 0], [ATTACK_S, 0]]],
-  [re("(Left|Right)Leg"), [[0, 0], [0.12, -1.6], [0.28, -2.3], [0.36, -1.3], [0.45, 0.25], [0.54, 0.25], [0.62, -1.3], [0.7, -2.3], [0.8, -2.2], [0.9, -1.2], [1.04, 0], [ATTACK_S, 0]]],
+/** The hips up (m) with the surge, so it reads up-screen from the game's camera (never below the hover). */
+export const RAKE_LIFT: Keys = [[0, 0], [0.3, 0], [0.45, 0.08], [0.56, 0.06], [0.95, 0], [ATTACK_S, 0]];
+/** Per bone, its own x (rad; or z, the legs' spread) over the hover: the legs drawn up under the chest, knees forward and
+ *  up first (0.33), then the shins whip the talons forward at chest height (0.37) to the head's height, spread past the
+ *  shoulders to frame it at contact; raked back after it (knees folding) and back in the hover by ~1.06. No frame puts a
+ *  foot lower under the hips than the hover does (review 2026-12-11: no stomp). The head tips back and stays up. */
+export const RAKE_BONES: [RegExp, Keys, Axis?][] = [
+  [re("(Left|Right)UpLeg"), [[0, 0], [0.12, 1.5], [0.28, 2.9], [0.33, 3.4], [0.37, 3.5], [0.45, 3.5], [0.52, 3.5], [0.62, 3.5], [0.72, 3.0], [0.84, 1.4], [0.96, 0.4], [1.06, 0], [ATTACK_S, 0]]],
+  [re("LeftUpLeg"), [[0, 0], [0.3, 0.1], [0.45, 0.35], [0.56, 0.35], [0.75, 0.1], [0.95, 0], [ATTACK_S, 0]], "z"],
+  [re("RightUpLeg"), [[0, 0], [0.3, -0.15], [0.45, -0.55], [0.56, -0.55], [0.75, -0.15], [0.95, 0], [ATTACK_S, 0]], "z"],
+  [re("(Left|Right)Leg"), [[0, 0], [0.12, -2.2], [0.28, -2.6], [0.33, -2.1], [0.37, -1.1], [0.45, -0.3], [0.52, -0.3], [0.6, -1.1], [0.7, -2.3], [0.78, -2.6], [0.84, -2.2], [0.96, -1.0], [1.06, 0], [ATTACK_S, 0]]],
   [re("(Left|Right)Foot"), [[0, 0], [0.28, -0.4], [0.45, 0.1], [0.72, 0.2], [0.9, 0], [ATTACK_S, 0]]],
   [re("(Left|Right)ToeBase"), [[0, 0], [0.28, -0.3], [0.4, -0.1], [0.56, 0.7], [0.75, 0.6], [0.92, 0], [ATTACK_S, 0]]],
-  [re("Spine2"), [[0, 0], [0.28, -0.1], [0.45, 0.12], [0.9, 0], [ATTACK_S, 0]]],
-  [re("Neck"), [[0, 0], [0.25, -0.3], [0.45, 0.2], [0.55, 0.2], [0.9, 0], [ATTACK_S, 0]]],
-  [re("Head"), [[0, 0], [0.28, -0.25], [0.45, -0.4], [0.55, -0.35], [0.9, 0], [ATTACK_S, 0]]],
+  [re("Spine2"), [[0, 0], [0.28, -0.1], [0.45, 0.05], [0.9, 0], [ATTACK_S, 0]]],
+  [re("Neck"), [[0, 0], [0.25, -0.3], [0.45, 0.05], [0.55, 0.05], [0.9, 0], [ATTACK_S, 0]]],
+  [re("Head"), [[0, 0], [0.28, -0.25], [0.45, -0.3], [0.55, -0.3], [0.9, 0], [ATTACK_S, 0]]],
 ];
 /** The hit: the chest and head knocked back (small: the body keeps its flying pitch), rad at the knock's peak. */
 export const JOLT: [RegExp, number][] = [[re("Spine1"), -0.18], [re("Spine2"), -0.12], [re("Head"), -0.25]];
@@ -88,6 +94,9 @@ export const JOLT: [RegExp, number][] = [[re("Spine1"), -0.18], [re("Spine2"), -
 export const joltCurve = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * Math.sqrt(u)));
 /** The hover's legs, own x (rad): drawn back a little so the tail trails behind the more upright body. */
 const HOVER_LEGS: [RegExp, number][] = [[re("(Left|Right)UpLeg"), -0.15]];
+
+type Axis = "x" | "z";
+const AXES: Record<Axis, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), z: new THREE.Vector3(0, 0, 1) };
 
 /** What a rebuilt clip does over its base (the glide), at clip time t. */
 interface Layer {
@@ -99,8 +108,10 @@ interface Layer {
   pitch: (t: number) => number;
   /** hips forward, m */
   surge: (t: number) => number;
-  /** per bone, rad about its own x */
-  bones: [RegExp, (t: number) => number][];
+  /** hips up, m (>= 0) */
+  lift?: (t: number) => number;
+  /** per bone, rad about its own x (or z) */
+  bones: [RegExp, (t: number) => number, Axis?][];
 }
 
 const FPS = 30;
@@ -116,7 +127,7 @@ function build(name: string, base: THREE.AnimationClip, duration: number, layer:
   const n = Math.max(2, Math.round(duration * FPS) + 1);
   const quats = base.tracks.filter((t) => prop(t) === "quaternion");
   const find = (r: RegExp) => quats.findIndex((t) => r.test(bone(t)));
-  const offs = quats.map((t) => layer.bones.filter(([r]) => r.test(bone(t))).map(([, f]) => f));
+  const offs = quats.map((t) => layer.bones.filter(([r]) => r.test(bone(t))).map(([, f, a]) => [f, AXES[a ?? "x"]] as const));
   const chain = ["Hips", "Spine", "Spine1", "Spine2"].map((b) => find(re(b)));
   const arms = ([["Left", 1], ["Right", -1]] as const).map(([name, side]) =>
     [side, [...ARM.map(([b, s]) => [find(re(name + b)), s] as const), [find(re(name + "ForeArm")), 0] as const]] as const);
@@ -133,7 +144,7 @@ function build(name: string, base: THREE.AnimationClip, duration: number, layer:
     const t = times[i], tb = Math.min(Math.max(layer.at(t), 0), base.duration);
     quats.forEach((_, k) => {
       local[k].fromArray(qi[k].evaluate(tb));
-      for (const f of offs[k]) local[k].multiply(q.setFromAxisAngle(X, f(t)));
+      for (const [f, a] of offs[k]) local[k].multiply(q.setFromAxisAngle(a, f(t)));
     });
     if (hips >= 0) local[hips].premultiply(q.setFromAxisAngle(X, layer.pitch(t)));
     // the wings: each arm swings toward the back (the upstroke) and away from it (the downstroke), about the axis
@@ -171,6 +182,7 @@ function build(name: string, base: THREE.AnimationClip, duration: number, layer:
       const v = vi[k].evaluate(tb), s = tr.getValueSize();
       if (bone(tr) === bone(quats[hips] ?? tr) && prop(tr) === "position") {
         v[1] += BOB * Math.max(0, (WING_DEG - deg) / (2 * WING_DEG)); // rides up on the downstroke, never below the glide
+        v[1] += layer.lift?.(t) ?? 0;
         v[2] += layer.surge(t);
       }
       ov[k].set(v.subarray(0, s), i * s);
@@ -197,7 +209,8 @@ function airborneSet(fly: THREE.AnimationClip): Record<string, THREE.AnimationCl
   const pitch = curve(RAKE_PITCH), rake = curve(RAKE_WING), last = ATTACK_S - (1 - UP) * beat;
   const wing = (t: number) => (t < 0 ? beating(t) : t >= last ? beating(t - ATTACK_S) : rake(t));
   out.attack = build("attack", fly, ATTACK_S, { at: still, wing, pitch: (t) => HOVER_PITCH + pitch(t) * D,
-    surge: curve(RAKE_SURGE), bones: [...hoverBones(), ...RAKE_BONES.map(([r, k]) => [r, curve(k)] as [RegExp, (t: number) => number])] });
+    surge: curve(RAKE_SURGE), lift: curve(RAKE_LIFT),
+    bones: [...hoverBones(), ...RAKE_BONES.map(([r, k, a]) => [r, curve(k), a] as [RegExp, (t: number) => number, Axis?])] });
   out.hit = build("hit", fly, hitSeconds(fly), { at: still, wing: beating, pitch: () => HOVER_PITCH, surge: still,
     bones: [...hoverBones(), ...JOLT.map(([r, a]) => [r, (t: number) => a * joltCurve(t / hitSeconds(fly))] as [RegExp, (t: number) => number])] });
   HOVERS.add(out.idle);
@@ -226,8 +239,9 @@ export function airborneClips(clips: THREE.AnimationClip[], hover = "fly"): THRE
 
 /** The Harpy's tail (bind space, m): a short spur behind the rump, skinned ~80% to the thighs, so it swung down with the
  *  legs whenever they came forward (docs/art/harpy-attack.md fault 7). Pinned to the hips from `root` behind the rump
- *  (none) to `tip` (all), smoothly, so the tail's root doesn't tear. */
-export const TAIL = { halfWidth: 0.07, low: 0.4, high: 0.85, root: -0.03, tip: -0.2 };
+ *  (none) to `tip` (all). The blend sits where the strand leaves the rump (already ~85% hips), so the whole strand moves
+ *  with the hips: a longer blend let the tucked thighs drag its root down into a right-angle kink (review 2026-12-11). */
+export const TAIL = { halfWidth: 0.07, low: 0.4, high: 0.85, root: 0.03, tip: -0.03 };
 /** How much of a bind-space vertex goes to the hips (0..1). */
 export function tailShare(v: THREE.Vector3): number {
   if (Math.abs(v.x) >= TAIL.halfWidth || v.y <= TAIL.low || v.y >= TAIL.high) return 0;

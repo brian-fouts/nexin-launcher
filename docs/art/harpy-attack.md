@@ -73,3 +73,15 @@ the hover on Stand still. Exceeding 15 deg per 1/15 s frame by design: wings (th
 (72 deg at 0.40), hip in the recovery (38 deg), toe curl (23 deg); body, neck and head stay under 15.
 Recording: `~/nexin-art-work/harpy-attack/build-2026-12-11` (art-motion.py, side + game). `art-motion.py` now pauses the page
 clock: before, real time leaked in and clips ran ~3x fast in recordings.
+
+## Build 2 (artist, 2026-12-11, after the art-director's FAIL of the Talon rake)
+Fly, hover and hit unchanged except the tail pin below. Recording: ~/nexin-art-work/harpy-attack/build2-2026-12-11.
+- Strike path: knees forward and up first (0.33, talons ahead at chest height), shins whip out at 0.37, talons at the
+  head's height by 0.40. On the real model no foot goes more than 0.32 m below the hips in any frame (the hover's own
+  feet: 0.29; half a body ~0.4); the old 0.33 s stomp is gone.
+- Contact 0.40-0.53: toes 0.05-0.10 m under the head bone, spread 0.56 m (shoulders 0.32 m) via a per-side thigh spread
+  about z; head keys tip it back, body pitch at the strike cut from +10 to +4 deg, so the face stays visible side-on.
+- Surge: forward 0.21 m plus a new lift curve, +0.08 m (~7.5 game units) over 0.30-0.45.
+- Tail: pinTail now pins the whole strand to the hips (blend +0.03 to -0.03 m at the rump, where it is already ~85% hips),
+  so it keeps its hover curl through the rake: no kink, no drop. It now tilts only with the body (the wind-up's 12 deg rear).
+- Still open: in the wind-up (0.13-0.27) and the rake-back (0.60-0.73) the tucked feet hang about as low as the hover's.
