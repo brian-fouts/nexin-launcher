@@ -59,3 +59,17 @@ gaps at the top of the upstroke; +-25-30 deg is the safe fallback). Everything e
 the 25-bone Mixamo rig has; it must be hand-keyed or a procedural layer over the hover (no Mixamo clip does this).
 Talon curl = foot/toe-base flex only; tail = reweight only; no beak or jaw, so the head part is a lunge/head-butt.
 A new model is needed only for true arm-wings, a beak or grasping talons.
+
+## Build (artist, 2026-12-11)
+
+Built in `airborne.ts` (both copies): fly, hover (idle, 24 deg more upright), attack and hit are rebuilt from the Mixamo
+glide once at load, hand-keyed (monotone cubic keys, 30 fps). Wings flap +-45 deg from shoulder (30%) and upper arm (70%)
+about the axis across the arm and the back's normal, spread 25 deg on the downstroke, forearm trailing 0.06 s; 6 beats per
+2.63 s loop (~2.3 Hz). Attack = the table above; contact 0.45 s; its last downstroke and the hit (one beat) are the hover's own
+beat, so both seams match the hover's first frame. The tail is reweighted toward the hips in code (`pinTail`, smooth blend
+from the rump) so it no longer swings with the legs. Castle Squabble: attack clip at its own pace (1.2 s = cd), started
+0.3 s in so contact lands as the 0.15 s fade-in ends (castle.py hits as a fight starts, then every cd). The Menagerie plays
+the hover on Stand still. Exceeding 15 deg per 1/15 s frame by design: wings (the beat, 32-39 deg), knee in the strike
+(72 deg at 0.40), hip in the recovery (38 deg), toe curl (23 deg); body, neck and head stay under 15.
+Recording: `~/nexin-art-work/harpy-attack/build-2026-12-11` (art-motion.py, side + game). `art-motion.py` now pauses the page
+clock: before, real time leaked in and clips ran ~3x fast in recordings.

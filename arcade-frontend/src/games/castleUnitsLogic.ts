@@ -29,9 +29,10 @@ export const CASTLE_ROSTER: Record<string, RosterEntry> = {
   drake: { model: "fire-dragon", name: "Fire Dragon", gait: "fly", height: 60, attack: "fly", rate: 1, altitude: 70 },
   // the Harpy (owner 2026-12-10: "harpy would be my preference"; replaced the Gargoyle that replaced the Frost Dragon):
   // caffeinepainter's Weekly 37 Harpy (CC-BY) rigged on Mixamo: hovers ("fly"), talon rake ("attack", made over the hover), hit, falls dead.
-  // Body untinted, the wing feathers take the owner's colour; a little shorter than an orc grunt; one talon rake (airborne.ts)
-  // per 2.63 s hover cycle, sped to its 1.2 s attack
-  wyrm: { model: "harpy", name: "Harpy", gait: "fly", height: 76, attack: "attack", rate: 1, altitude: 80, paint: "^paint", attackRate: 2.2 },
+  // Body untinted, the wing feathers take the owner's colour; a little shorter than an orc grunt. One talon rake per
+  // attack: the clip (airborne.ts) is the 1.2 s cooldown (castle.py wyrm cd), contact at 0.45 s; castle.py hits as the
+  // fight starts and every cd after, so the clip starts 0.3 s in (the strike): contact lands as the 0.15 s fade-in ends
+  wyrm: { model: "harpy", name: "Harpy", gait: "fly", height: 76, attack: "attack", rate: 1, altitude: 80, paint: "^paint", attackStart: 0.3 },
 };
 
 /** The Troll's club sweep (castle.py emits "swing" with the target x2/y2 and the splash r): an arc round the target, a

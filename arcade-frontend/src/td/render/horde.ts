@@ -2,7 +2,7 @@
 // so many to choose from now"). One skinned, animated character per monster, from the game versions of the
 // Menagerie's models (private art: /art/characters/game/<model>.glb). Each walks (or gallops) at the speed it moves,
 // so its feet don't slide; it freezes when frozen, glows in its status colour and plays its death where it fell.
-import { airborneClips, fallHeight } from "./airborne";
+import { airborneClips, fallHeight, pinTail } from "./airborne";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -22,6 +22,9 @@ export type RosterEntry = { model: string; name: string; gait: "walk" | "run" | 
   altitude?: number;
   /** how fast it swings when fighting (attack speed; 1 = the clip's own pace) */
   attackRate?: number;
+  /** the attack clip's time (s) when a fight starts: the server's first hit lands as the fight starts, so a clip whose
+   *  contact is late starts part-way in (the Harpy: her strike, contact 0.15 s in, as the fade-in completes) */
+  attackStart?: number;
   /** materials (name regex) that take the owner's colour as their base colour, e.g. the harpy's wing feathers */
   paint?: string;
   /** dresses the loaded model once (gear on its bones, e.g. Bling My Grunt's upgrades); `h` = its height in model units */
@@ -89,7 +92,7 @@ export class Horde {
       const idle = anims.find((c) => c.name.toLowerCase() === "idle");
       anims = [...(idle ? [Object.assign(idle.clone(), { name: "idle" })] : []), ...centaurClips(model, idle)];
     }
-    if (this.spec?.gait === "fly") anims = airborneClips(anims); // fliers never land except to die
+    if (this.spec?.gait === "fly") { anims = airborneClips(anims); pinTail(model, anims); } // fliers never land except to die
     for (const c of anims) this.clips.set(c.name, c);
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model, true);
@@ -197,6 +200,7 @@ export class Horde {
         const [from, to] = fight ? [inst.move, inst.atk!] : [inst.atk!, inst.move];
         from.fadeOut(0.15);
         to.reset().setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1).fadeIn(0.15).play();
+        if (fight) to.time = this.spec?.attackStart ?? 0;
         inst.fighting = fight;
       }
       if (!fight) inst.move.setEffectiveTimeScale(this.spec?.rate != null ? (d.frozen ? 0 : this.spec.rate) : gaitRate(d.speed, height, this.perHeight, d.frozen));

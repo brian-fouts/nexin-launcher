@@ -2,7 +2,7 @@
 // clips (idle, walk, run, hit, die and its signature moves). Walk/run loop in place while the scene moves the
 // character around its circle; every other clip plays once, then the character goes back to what it was doing
 // (die holds its last frame until the character is told to move again).
-import { airborneClips } from './airborne'
+import { airborneClips, isHover, pinTail } from './airborne'
 import * as THREE from 'three'
 import { NECK_BONE, LUNGE, dragonPose, fallStep, lungeStep, neckOrder, type Pose } from './dragonPose'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -119,6 +119,8 @@ export class CharacterActor {
   private breath: BreathRig | null = null
   private flying = false
   private readonly flies: boolean
+  /** A Mixamo flier (the Harpy) hovers on Stand still: its rebuilt idle, more upright, wings beating (airborne.ts). */
+  private readonly hovers: boolean
   private altitude = 0
   /** A dragon's body-language overlay (dragonPose.ts): the model, its rest pose and the neck joints it stretches. */
   private pose: { body: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3; pivot: number; neck: [THREE.Object3D, THREE.Vector3][] } | null = null
@@ -175,10 +177,11 @@ export class CharacterActor {
     this.stats = { vertices, bones: bones.size }
     this.mixer = new THREE.AnimationMixer(body)
     // fliers never land except to die (owner 2026-12-10, the Harpy): ground clips take the hover's hips and legs
-    if (opts.flies) animations = airborneClips(animations)
+    if (opts.flies) { animations = airborneClips(animations); pinTail(body, animations) } // the tail trails with the body
     for (const clip of animations) this.clips.set(clip.name, this.mixer.clipAction(clip))
     const names = [...this.clips.keys()]
     this.flies = !!opts.flies && names.includes('fly')
+    this.hovers = this.flies && isHover(this.clips.get('idle')?.getClip())
     this.flying = this.flies
     this.gaits = this.flies ? ['fly'] : ['walk', 'run', 'fly'].filter((g) => names.includes(g))
     this.moves = moves
@@ -370,7 +373,7 @@ export class CharacterActor {
       if (speed <= 0) this.flying = false
     }
     if (this.dead) { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(FADE) }
-    if (!this.oneShot) this.setLoop(this.flying ? 'fly' : speed <= 0 ? 'idle' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
+    if (!this.oneShot) this.setLoop(this.flying ? (this.hovers && speed <= 0 ? 'idle' : 'fly') : speed <= 0 ? 'idle' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
   }
   stop() { this.move({ speed: 0 }) }
 

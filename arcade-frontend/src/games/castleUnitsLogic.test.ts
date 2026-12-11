@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CASTLE_ROSTER, TROLL_SMASH_S, VEHICLES, headingFrom, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { ATTACK_S, CONTACT_S } from "../td/render/airborne";
 
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
   it("every unit is a monster from the art package", () => {
@@ -31,6 +32,14 @@ describe("Castle Squabble's monsters (owner: real monsters)", () => {
     expect(CASTLE_ROSTER.bowman).toMatchObject({ model: "archer", name: "Archer", gait: "walk", attack: "shoot" });
     expect(CASTLE_ROSTER.bowman.height).toBeLessThan(CASTLE_ROSTER.footman.height);
     expect(VEHICLES.has("bowman")).toBe(false);
+  });
+
+  it("the Harpy rakes once per hit, her contact frame on the server's damage tick (docs/art/harpy-attack.md)", () => {
+    const h = CASTLE_ROSTER.wyrm;
+    expect(h.attackRate ?? 1).toBe(1); // the clip is one 1.2 s cycle, played at its own pace
+    expect(ATTACK_S).toBeCloseTo(1.2); // castle.py wyrm cd 1.2
+    // castle.py hits as the fight starts; the clip starts at attackStart and fades in over 0.15 s: contact as it ends
+    expect(CONTACT_S - h.attackStart!).toBeCloseTo(0.15);
   });
 
   it("the troll smashes once per hit, and its club sweep is a half circle of the splash round the target, on its far side", () => {

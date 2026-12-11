@@ -95,6 +95,9 @@ def main(argv=None):
             page.add_style_tag(content=".mng-caption,.mng-hint,.mng-loading{display:none!important}")
             page.clock.install()
             page.clock.run_for(500)
+            # paused: only run_for moves the page's time. An installed clock still runs on real time too, so each slow
+            # screenshot let clips run ~3x fast (2026-12-11: the Harpy's 1.2 s rake filmed as 0.45 s)
+            page.clock.pause_at(page.evaluate("Date.now()") + 1)
             buttons = page.eval_on_selector_all(".mng-buttons button", "bs => bs.map(b => ({label: b.textContent, kind: b.className.split(' ')[1]}))")
             view_dir = os.path.join(a.out, v)
             only = {x.strip().lower() for x in a.only.split(",") if x.strip()}

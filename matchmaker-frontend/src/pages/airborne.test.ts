@@ -1,127 +1,224 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { HIT_SECONDS, airborneClips, fallHeight, rakeCurve, windCurve } from "./airborne";
+import { ATTACK_S, CONTACT_S, HOVER_PITCH, RAKE_BONES, TAIL, WING_DEG, airborneClips, beatFor, curve, fallHeight, isHover, pinTail, stroke, tailShare } from "./airborne";
 
-// A hover (prone, flapping) and Mixamo ground clips whose hips drop and whose hips flip the body upright.
-const vec = (name: string, ys: number[]) => new THREE.VectorKeyframeTrack(name, ys.map((_, i) => i), ys.flatMap((y) => [0, y, 0]));
-const rotX = (name: string, angles: number[]) => new THREE.QuaternionKeyframeTrack(name, angles.map((_, i) => i),
-  angles.flatMap((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a).toArray()));
-const hover = new THREE.AnimationClip("fly", 2, [vec("mixamorigHips.position", [1, 1.02, 1]), rotX("mixamorigHips.quaternion", [1.3, 1.3, 1.3]),
-  rotX("mixamorigLeftArm.quaternion", [0, 0.8, 0]), rotX("mixamorigLeftUpLeg.quaternion", [0.2, 0.2, 0.2]),
-  rotX("mixamorigSpine1.quaternion", [0, 0, 0]), rotX("mixamorigSpine2.quaternion", [0, 0, 0]), rotX("mixamorigHead.quaternion", [0, 0, 0])]);
-const ground = (name: string) => new THREE.AnimationClip(name, 3, [vec("mixamorigHips.position", [0.9, 0.85, 0.9]),
-  rotX("mixamorigHips.quaternion", [0, 0, 0]), rotX("mixamorigLeftArm.quaternion", [1.5, 1.5, 1.5])]);
-const clips = airborneClips([hover, ground("idle"), ground("attack"), ground("hit"), ground("die")]);
-const get = (n: string) => clips.find((c) => c.name === n)!;
-/** A bone's rotation (a quaternion) in a clip at time t. */
-const at = (c: THREE.AnimationClip, track: string, t: number) => {
-  const tr = c.tracks.find((x) => x.name === track)!;
-  const n = tr.getValueSize();
-  const it = n === 4 ? new THREE.QuaternionLinearInterpolant(tr.times, tr.values, 4, new Float32Array(4)) : new THREE.LinearInterpolant(tr.times, tr.values, n, new Float32Array(n));
-  return Array.from(it.evaluate(t));
+// A rig shaped like the Harpy's as three's GLTFLoader loads it: Mixamo names with the "_1"/"_2" suffix on the animated
+// bones, legs about 1 m, arms out to the sides, the model facing +z. Its Mixamo "fly" is a still glide: the hips lie
+// the body 69 deg forward, everything else at rest (the real clip barely moves either).
+const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+const rig = () => {
+  const mk = (name: string, parent: THREE.Object3D | null, pos: [number, number, number], q = new THREE.Quaternion()) => {
+    const b = new THREE.Bone(); b.name = name; b.position.set(...pos); b.quaternion.copy(q); parent?.add(b); return b;
+  };
+  const hips = mk("mixamorigHips", null, [0, 1, 0]);
+  const spine = mk("mixamorigSpine", hips, [0, 0.1, 0]);
+  const spine1 = mk("mixamorigSpine1_1", spine, [0, 0.12, 0]);
+  const spine2 = mk("mixamorigSpine2_2", spine1, [0, 0.14, 0]);
+  const neck = mk("mixamorigNeck_2", spine2, [0, 0.15, 0]);
+  const head = mk("mixamorigHead_2", neck, [0, 0.15, 0]);
+  const beak = mk("beak", head, [0, 0.1, 0.12]);
+  const arm = (side: "Left" | "Right", s: number) => {
+    const sh = mk(`mixamorig${side}Shoulder_1`, spine2, [0.05 * s, 0.12, 0], new THREE.Quaternion().setFromAxisAngle(Z, -s * Math.PI / 2));
+    const up = mk(`mixamorig${side}Arm_1`, sh, [0, 0.15, 0], new THREE.Quaternion().setFromAxisAngle(Z, s * 0.5)); // drooping
+    const fore = mk(`mixamorig${side}ForeArm_1`, up, [0, 0.29, 0]);
+    return mk(`mixamorig${side}Hand`, fore, [0, 0.21, 0]);
+  };
+  const hand = arm("Left", 1); arm("Right", -1);
+  const leg = (side: "Left" | "Right", s: number) => {
+    const up = mk(`mixamorig${side}UpLeg_1`, hips, [0.09 * s, -0.06, 0], new THREE.Quaternion().setFromAxisAngle(Z, Math.PI));
+    const knee = mk(`mixamorig${side}Leg_1`, up, [0, 0.43, 0]);
+    const foot = mk(`mixamorig${side}Foot_1`, knee, [0, 0.34, 0]);
+    return mk(`mixamorig${side}ToeBase_1`, foot, [0, 0.22, 0]);
+  };
+  const toe = leg("Left", 1); leg("Right", -1);
+  const root = new THREE.Group(); root.add(hips);
+  const bones: THREE.Bone[] = [];
+  root.traverse((o) => { if ((o as THREE.Bone).isBone && o.name !== "beak" && o !== hips && !/Hand$|ToeBase_1$/.test(o.name)) bones.push(o as THREE.Bone); });
+  const still = (b: THREE.Bone) => new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, [0, 2.63], [...b.quaternion.toArray(), ...b.quaternion.toArray()]);
+  const prone = new THREE.Quaternion().setFromAxisAngle(X, 1.2).toArray();
+  const fly = new THREE.AnimationClip("fly", 2.63, [new THREE.VectorKeyframeTrack("mixamorigHips.position", [0, 2.63], [0, 1, 0, 0, 1, 0]),
+    new THREE.QuaternionKeyframeTrack("mixamorigHips.quaternion", [0, 2.63], [...prone, ...prone]), ...bones.map(still)]);
+  return { root, hips, spine2, toe, beak, hand, fly };
 };
-const quat = (a: number[]) => new THREE.Quaternion().fromArray(a);
-/** The body's pitch change vs the hover: hips and chest together. */
-const bodyTurn = (c: THREE.AnimationClip, t: number) => {
-  const body = (k: THREE.AnimationClip) => ["Hips", "Spine1", "Spine2"].reduce((q, b) => q.multiply(quat(at(k, `mixamorig${b}.quaternion`, t))), new THREE.Quaternion());
-  return THREE.MathUtils.radToDeg(body(c).angleTo(body(hover)));
+type Rig = ReturnType<typeof rig>;
+const ground = (name: string, d = 3) => new THREE.AnimationClip(name, d, [new THREE.VectorKeyframeTrack("mixamorigHips.position", [0, d], [0, 0.9, 0, 0, 0.85, 0])]);
+const build = (r: Rig) => airborneClips([r.fly, ground("idle"), ground("attack"), ground("hit"), ground("die"), ground("walk")]);
+const get = (clips: THREE.AnimationClip[], n: string) => clips.find((c) => c.name === n)!;
+/** The rig posed by `clip` at time t. */
+const pose = (r: Rig, clip: THREE.AnimationClip, t: number) => {
+  const mixer = new THREE.AnimationMixer(r.root);
+  mixer.clipAction(clip).play(); mixer.setTime(Math.min(t, clip.duration - 1e-6)); r.root.updateMatrixWorld(true);
+  const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+  const chest = r.spine2.getWorldQuaternion(new THREE.Quaternion());
+  const back = new THREE.Vector3(0, 0, -1).applyQuaternion(chest);
+  const shoulder = at(r.hand.parent!.parent!.parent!);
+  const out = { hips: at(r.hips), toe: at(r.toe), beak: at(r.beak), chest, hand: at(r.hand),
+    /** the wing's stroke: how far the hand is toward the back, -1..1 (sin of the angle off the body's side plane) */
+    wing: at(r.hand).sub(shoulder).normalize().dot(back) };
+  mixer.stopAllAction(); mixer.uncacheRoot(r.root);
+  return out;
 };
-const times = (d: number) => Array.from({ length: 21 }, (_, i) => (i / 20) * d);
+const frames = (d: number, fps = 15) => Array.from({ length: Math.round(d * fps) + 1 }, (_, i) => Math.min(i / fps, d));
+const deg = (a: THREE.Quaternion, b: THREE.Quaternion) => THREE.MathUtils.radToDeg(a.angleTo(b));
 
-describe("fliers fight flying (owner 2026-12-10, the Harpy)", () => {
-  it("root height stays at the hover's through idle / fly / attack / hit; only the death comes down", () => {
-    for (const n of ["fly", "idle", "attack", "hit"]) for (const t of times(get(n).duration)) expect(at(get(n), "mixamorigHips.position", t)[1], n).toBeGreaterThan(0.99);
-    expect(at(get("die"), "mixamorigHips.position", 0)[1]).toBeCloseTo(0.9); // its own clip
+describe("hand-keyed curves", () => {
+  it("curve passes through its keys, never overshoots them and is flat at both ends", () => {
+    const c = curve([[0, 0], [0.3, 1], [0.45, -1], [1, 0]]);
+    expect(c(0)).toBe(0); expect(c(0.3)).toBeCloseTo(1); expect(c(0.45)).toBeCloseTo(-1); expect(c(1)).toBe(0);
+    for (let t = 0; t <= 1; t += 0.01) expect(Math.abs(c(t))).toBeLessThanOrEqual(1 + 1e-9);
+    expect(c(0.001)).toBeCloseTo(0, 4); expect(c(1.2)).toBe(0);
+  });
+  it("the stroke is -1 at the bottom (phase 0), +1 at the top, one beat per phase unit, downstroke the quicker", () => {
+    expect(stroke(0)).toBeCloseTo(-1); expect(stroke(1)).toBeCloseTo(-1); expect(stroke(0.55)).toBeCloseTo(1);
+    expect(stroke(0.3)).toBeCloseTo(stroke(1.3));
+    expect(beatFor(2.63) * 6).toBeCloseTo(2.63); // six beats a glide loop, ~2.3 a second
+  });
+});
+
+describe("fliers never land, fight flying and never stop flapping (owner 2026-12-10 / 2026-12-11, the Harpy)", () => {
+  const r = rig(), clips = build(r);
+  const idle0 = pose(r, get(clips, "idle"), 0);
+  it("clip lengths: attack = the 1.2 s attack cycle, hit = one beat, fly and hover = the glide's loop; the death is its own", () => {
+    expect(get(clips, "attack").duration).toBeCloseTo(ATTACK_S);
+    expect(ATTACK_S).toBeCloseTo(1.2);
+    expect(CONTACT_S).toBeCloseTo(0.45);
+    expect(get(clips, "hit").duration).toBeCloseTo(beatFor(2.63));
+    for (const n of ["fly", "idle", "walk"]) expect(get(clips, n).duration, n).toBeCloseTo(2.63);
+    expect(get(clips, "die").duration).toBe(3);
+    for (const c of clips) for (const t of c.tracks) expect(t.times[t.times.length - 1], c.name).toBeLessThanOrEqual(c.duration + 1e-6);
+    expect(isHover(get(clips, "idle"))).toBe(true);
+    expect(isHover(get(clips, "fly"))).toBe(false);
+  });
+  it("the root never drops below the hover's height in fly / hover / attack / hit; only the death comes down", () => {
+    for (const n of ["fly", "idle", "attack", "hit"]) for (const t of frames(get(clips, n).duration)) {
+      expect(pose(r, get(clips, n), t).hips.y, `${n} ${t}`).toBeGreaterThanOrEqual(1 - 1e-6);
+    }
     expect(fallHeight(80, 0, 2)).toBe(80);
     expect(fallHeight(80, 1, 2)).toBeLessThan(80);
     expect(fallHeight(80, 2, 2)).toBe(0);
   });
-  it("no flip: the body keeps the hover's pitch (within 20 deg) through attack and hit", () => {
-    for (const n of ["attack", "hit"]) for (const t of times(get(n).duration)) expect(bodyTurn(get(n), t), `${n} ${t}`).toBeLessThan(20);
-    expect(get("hit").duration).toBe(HIT_SECONDS);
-  });
-  it("the wings keep flapping through attack and hit (the hover's arms, not a wing swipe)", () => {
-    for (const n of ["attack", "hit"]) for (const t of times(get(n).duration)) {
-      expect(quat(at(get(n), "mixamorigLeftArm.quaternion", t)).angleTo(quat(at(hover, "mixamorigLeftArm.quaternion", t))), `${n} ${t}`).toBeLessThan(1e-3);
+  it("the hover is more upright than the glide; attack and hit keep within 20 deg of the hover's pitch every frame", () => {
+    expect(deg(idle0.chest, pose(r, get(clips, "fly"), 0).chest)).toBeCloseTo(-THREE.MathUtils.radToDeg(HOVER_PITCH), 0);
+    for (const n of ["attack", "hit"]) for (const t of frames(get(clips, n).duration)) {
+      expect(deg(pose(r, get(clips, n), t).chest, idle0.chest), `${n} ${t}`).toBeLessThan(20);
     }
-    const arm = times(2).map((t) => quat(at(get("attack"), "mixamorigLeftArm.quaternion", t)).angleTo(new THREE.Quaternion()));
-    expect(Math.max(...arm) - Math.min(...arm)).toBeGreaterThan(0.5); // it beats
   });
-  it("the strike is a talon rake: the legs swing out from the hover and back", () => {
-    const leg = (t: number) => quat(at(get("attack"), "mixamorigLeftUpLeg.quaternion", t)).angleTo(quat(at(hover, "mixamorigLeftUpLeg.quaternion", t)));
-    expect(leg(0)).toBeLessThan(1e-3);
-    expect(leg(2 * 0.38)).toBeGreaterThan(1.5); // the peak (rakeCurve = 1)
-    expect(leg(2)).toBeLessThan(1e-3);
-    expect(rakeCurve(0.38)).toBeCloseTo(1);
+  it("no snaps: body, neck and head move < 15 deg per 1/15 s frame, the attack's first frame included", () => {
+    const body = /Hips|Spine|Neck|Head/;
+    for (const n of ["fly", "idle", "attack", "hit"]) {
+      const c = get(clips, n);
+      for (const tr of c.tracks.filter((x) => x.name.endsWith(".quaternion") && body.test(x.name))) {
+        const it = new THREE.QuaternionLinearInterpolant(tr.times, tr.values, 4, new Float32Array(4));
+        const ts = frames(c.duration);
+        for (let i = 1; i < ts.length; i++) {
+          const a = new THREE.Quaternion().fromArray(it.evaluate(ts[i - 1])), b = new THREE.Quaternion().fromArray(it.evaluate(ts[i]));
+          expect(deg(a, b), `${n} ${tr.name} ${ts[i]}`).toBeLessThan(15);
+        }
+      }
+    }
   });
-  it("no dead start: a wind-up moves the legs from the first frames, then the strike takes over (owner 2026-12-11)", () => {
-    const leg = (t: number) => quat(at(get("attack"), "mixamorigLeftUpLeg.quaternion", t)).angleTo(quat(at(hover, "mixamorigLeftUpLeg.quaternion", t)));
-    expect(leg(0.15), "drawn back 0.15 s in").toBeGreaterThan(0.1);
-    expect(windCurve(0.1)).toBeCloseTo(1);
-    expect(windCurve(0.2)).toBe(0);
-    expect(rakeCurve(0.1)).toBe(0);
-    for (let u = 0; u <= 1.0001; u += 0.01) expect(rakeCurve(u) * windCurve(u), `u ${u}`).toBeLessThan(0.25); // one or the other
+  it("every airborne clip beats its wings the whole clip: big strokes, at least one full down + up", () => {
+    for (const n of ["fly", "idle", "attack", "hit"]) {
+      const w = frames(get(clips, n).duration, 30).map((t) => pose(r, get(clips, n), t).wing);
+      const amp = THREE.MathUtils.radToDeg(Math.asin(Math.max(...w)) - Math.asin(Math.min(...w)));
+      expect(amp, `${n} stroke (deg)`).toBeGreaterThan(1.5 * WING_DEG);
+      let flips = 0, side = Math.sign(w[0]);
+      for (const x of w) if (Math.abs(x) > 0.3 && Math.sign(x) !== side) { flips++; side = Math.sign(x); }
+      expect(flips, `${n} strokes`).toBeGreaterThanOrEqual(2);
+    }
+    // the attack's strike is a downstroke: wings at the top in the wind-up, down by contact
+    expect(pose(r, get(clips, "attack"), 0.3).wing).toBeGreaterThan(0.6);
+    expect(pose(r, get(clips, "attack"), CONTACT_S).wing).toBeLessThan(-0.4);
+  });
+  it("loop seams: attack and hit start and end on the hover's first frame; fly and hover loop clean", () => {
+    const same = (a: THREE.AnimationClip, ta: number, b: THREE.AnimationClip, tb: number) => {
+      for (const tr of a.tracks) {
+        const o = b.tracks.find((x) => x.name === tr.name)!, n = tr.getValueSize();
+        const va = Array.from(tr.values.slice(tr.values.length - n)), vb = Array.from(o.values.slice(0, n));
+        const pa = ta === 0 ? Array.from(tr.values.slice(0, n)) : va, pb = tb === 0 ? vb : Array.from(o.values.slice(o.values.length - n));
+        const d = n === 4 ? deg(new THREE.Quaternion().fromArray(pa), new THREE.Quaternion().fromArray(pb)) : Math.max(...pa.map((x, i) => Math.abs(x - pb[i])));
+        expect(d, `${a.name}@${ta} vs ${b.name}@${tb} ${tr.name}`).toBeLessThan(0.05);
+      }
+    };
+    const idle = get(clips, "idle");
+    for (const n of ["attack", "hit"]) { same(get(clips, n), 0, idle, 0); same(get(clips, n), 1, idle, 0); }
+    for (const n of ["fly", "idle"]) same(get(clips, n), 1, get(clips, n), 0);
+  });
+});
+
+describe("the talon rake (docs/art/harpy-attack.md)", () => {
+  const r = rig(), clips = build(r), attack = get(clips, "attack");
+  const at = (t: number) => pose(r, attack, t);
+  it("wind-up ~0.25 s: body nose-up, legs drawn up and forward from the trailing hover, off the ground", () => {
+    const hover = at(0), wind = at(0.27);
+    expect(wind.toe.z - hover.toe.z, "talons come forward (m)").toBeGreaterThan(0.3);
+    expect(wind.toe.y, "drawn up, not hanging plumb").toBeGreaterThan(wind.hips.y - 0.6);
+    const nose = (p: ReturnType<typeof at>) => new THREE.Vector3(0, 1, 0).applyQuaternion(p.chest).y;
+    expect(nose(wind)).toBeGreaterThan(nose(hover)); // reared up
+  });
+  it("contact: the talons are the frontmost point, ahead of the head, near her height; they travelled 30+ units", () => {
+    const c = at(CONTACT_S), wind = at(0.28);
+    expect(c.toe.z - c.beak.z, "talons ahead of the head (m; the Harpy herself: 0.23)").toBeGreaterThan(0);
+    expect(c.toe.y, "near her height, not plumb down").toBeGreaterThan(c.hips.y - 0.5);
+    expect(c.toe.z - wind.toe.z, "talon travel (m; 30 game units = 0.32 m)").toBeGreaterThan(0.32);
+  });
+  it("the head lunges forward at the strike (a head-butt, not a bow) and the body surges", () => {
+    const start = at(0), c = at(CONTACT_S);
+    expect(c.beak.z - start.beak.z, "head forward (m)").toBeGreaterThan(0.15);
+    expect(c.hips.z - start.hips.z, "surge (m)").toBeGreaterThan(0.15);
+  });
+  it("the legs rake back only after contact, and are back in the hover by 1.1 s", () => {
+    const hip = curve(RAKE_BONES.find(([r]) => r.test("mixamorigLeftUpLeg_1"))![1]);
+    for (let t = 0; t < 0.54; t += 0.01) expect(hip(t + 0.01), `hip swings forward only, ${t}`).toBeGreaterThanOrEqual(hip(t) - 1e-9);
+    expect(hip(0.7)).toBeLessThan(hip(CONTACT_S) - 0.5); // then rakes back
+    expect(at(0.75).toe.z).toBeLessThan(at(CONTACT_S).toe.z - 0.3);
+    expect(at(1.1).toe.distanceTo(at(0).toe)).toBeLessThan(0.02);
   });
   it("a model with no Mixamo hips (the dragons) is left as it is", () => {
-    const dragon = [new THREE.AnimationClip("fly", 1, [rotX("DEF-spine.quaternion", [0])]), ground("sit")];
+    const dragon = [new THREE.AnimationClip("fly", 1, [new THREE.QuaternionKeyframeTrack("DEF-spine.quaternion", [0], [0, 0, 0, 1])]), ground("sit")];
     expect(airborneClips(dragon)).toBe(dragon);
   });
 });
 
-// The Harpy as three's GLTFLoader loads it: its export has a same-named helper node under every bone, so the loader
-// suffixes the animated bones ("mixamorigLeftUpLeg_1", "mixamorigHead_2"). The rake matched none of them and the attack
-// was the plain hover (owner 2026-12-11: "it just doesnt have an attack animation anymore"). Measured on a prone rig
-// shaped like the Harpy's (legs about 0.9 m, the bone's y down the leg as Mixamo has it, the model facing +z).
-describe("the talon rake moves the talons on a Harpy-like rig (suffixed bone names)", () => {
-  const BEAK_MIN = 0.15; // the head's lunge, m (was 0.04 m live: "weak in motion", 2026-12-11)
-  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
-  const rig = () => {
-    const mk = (name: string, parent: THREE.Object3D | null, pos: [number, number, number], q = new THREE.Quaternion()) => {
-      const b = new THREE.Bone(); b.name = name; b.position.set(...pos); b.quaternion.copy(q); parent?.add(b); return b;
+describe("the tail trails with the body (pinTail, docs/art/harpy-attack.md fault 7)", () => {
+  it("tail vertices move to the hips, keep their hover shape, and no longer swing with the legs", () => {
+    const r = rig();
+    const bones: THREE.Bone[] = [];
+    r.root.traverse((o) => { if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone); });
+    const hipsI = bones.indexOf(r.hips), legI = bones.findIndex((b) => b.name === "mixamorigLeftUpLeg_1");
+    // three vertices (bind space): the tail's tip (behind and below the rump), its root, and one on the thigh
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.55, -0.35, 0, 0.6, 0.02, 0.12, 0.6, 0], 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, -1, 0, 0, -1, 1, 0, 0], 3));
+    g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute([legI, hipsI, 0, 0, legI, hipsI, 0, 0, legI, 0, 0, 0], 4));
+    g.setAttribute("skinWeight", new THREE.Float32BufferAttribute([0.8, 0.2, 0, 0, 0.6, 0.4, 0, 0, 1, 0, 0, 0], 4));
+    const mesh = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial());
+    r.root.updateMatrixWorld(true);
+    mesh.bind(new THREE.Skeleton(bones));
+    r.root.add(mesh);
+    expect(tailShare(new THREE.Vector3(0, 0.55, -0.35))).toBe(1);
+    expect(tailShare(new THREE.Vector3(0, 0.6, 0.02))).toBe(0);
+    expect(tailShare(new THREE.Vector3(TAIL.halfWidth + 0.01, 0.55, -0.35))).toBe(0);
+    const clips = build(r), idle = get(clips, "idle"), attack = get(clips, "attack");
+    const posed = (clip: THREE.AnimationClip, t: number) => {
+      const mixer = new THREE.AnimationMixer(r.root); mixer.clipAction(clip).play(); mixer.setTime(t); r.root.updateMatrixWorld(true);
+      mesh.skeleton.update();
+      const out = [0, 1, 2].map((i) => mesh.getVertexPosition(i, new THREE.Vector3()));
+      mixer.stopAllAction(); mixer.uncacheRoot(r.root);
+      return out;
     };
-    const hips = mk("mixamorigHips", null, [0, 1, 0]);
-    const spine2 = mk("mixamorigSpine2_2", hips, [0, 0.3, 0]);
-    const neck = mk("mixamorigNeck_2", spine2, [0, 0.25, 0]);
-    const head = mk("mixamorigHead_2", neck, [0, 0.15, 0]);
-    const beak = mk("beak", head, [0, 0.1, 0.12]);
-    const upLeg = mk("mixamorigLeftUpLeg_1", hips, [0.09, -0.06, 0], new THREE.Quaternion().setFromAxisAngle(Z, Math.PI));
-    const leg = mk("mixamorigLeftLeg_1", upLeg, [0, 0.43, 0]);
-    const foot = mk("mixamorigLeftFoot_1", leg, [0, 0.42, 0]);
-    const toe = mk("mixamorigLeftToeBase_1", foot, [0, 0.1, 0.08]);
-    const root = new THREE.Group(); root.add(hips);
-    const still = (b: THREE.Bone) => new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, [0, 2], [...b.quaternion.toArray(), ...b.quaternion.toArray()]);
-    const prone = new THREE.Quaternion().setFromAxisAngle(X, 1.3).toArray(); // the hover lies the body flat, head forward
-    const fly = new THREE.AnimationClip("fly", 2, [new THREE.VectorKeyframeTrack("mixamorigHips.position", [0, 2], [0, 1, 0, 0, 1, 0]),
-      new THREE.QuaternionKeyframeTrack("mixamorigHips.quaternion", [0, 2], [...prone, ...prone]), ...[spine2, neck, head, upLeg, leg, foot, toe].map(still)]);
-    return { root, toe, beak, fly };
-  };
-  const pose = (r: ReturnType<typeof rig>, clip: THREE.AnimationClip, t: number) => {
-    const mixer = new THREE.AnimationMixer(r.root);
-    mixer.clipAction(clip).play(); mixer.setTime(t); r.root.updateMatrixWorld(true);
-    return { toe: r.toe.getWorldPosition(new THREE.Vector3()), beak: r.beak.getWorldPosition(new THREE.Vector3()) };
-  };
-  it("at the peak the talons swing well forward and down from the hover, the beak lunges, then both come back", () => {
-    const r = rig();
-    const clips = airborneClips([r.fly, new THREE.AnimationClip("attack", 3, [])]);
-    const attack = clips.find((c) => c.name === "attack")!;
-    const peak = 0.38 * r.fly.duration;
-    const hover = pose(r, r.fly, peak), strike = pose(r, attack, peak);
-    const toe = strike.toe.clone().sub(hover.toe), beak = strike.beak.clone().sub(hover.beak);
-    expect(toe.z, "talons forward (m)").toBeGreaterThan(0.5);
-    expect(toe.y, "talons down (m)").toBeLessThan(-0.3);
-    expect(beak.length(), "beak lunge (m)").toBeGreaterThan(BEAK_MIN);
-    const wound = pose(r, attack, 0.1 * r.fly.duration), atWind = pose(r, r.fly, 0.1 * r.fly.duration);
-    expect(wound.beak.y - atWind.beak.y, "the head rears up in the wind-up (m)").toBeGreaterThan(0.03);
-    expect(wound.beak.y - strike.beak.y, "then the beak drives down from the rear (m)").toBeGreaterThan(BEAK_MIN);
-    expect(strike.toe.y, "still airborne: the talons stay off the ground").toBeGreaterThan(0.1);
-    const end = pose(r, attack, r.fly.duration * 0.99), endHover = pose(r, r.fly, r.fly.duration * 0.99);
-    expect(end.toe.distanceTo(endHover.toe)).toBeLessThan(1e-3);
-  });
-  it("the hit's jolt reaches suffixed bones too", () => {
-    const r = rig();
-    const hit = airborneClips([r.fly, new THREE.AnimationClip("hit", 1, [])]).find((c) => c.name === "hit")!;
-    const head = (c: THREE.AnimationClip) => c.tracks.find((t) => t.name === "mixamorigHead_2.quaternion")!;
-    const mid = new THREE.QuaternionLinearInterpolant(head(hit).times, head(hit).values, 4, new Float32Array(4)).evaluate(HIT_SECONDS / 4);
-    expect(new THREE.Quaternion().fromArray(Array.from(mid)).angleTo(new THREE.Quaternion())).toBeGreaterThan(0.1);
+    const before = posed(idle, 0), legsForward = posed(attack, CONTACT_S);
+    pinTail(r.root, clips);
+    pinTail(r.root, clips); // once per geometry
+    const after = posed(idle, 0);
+    for (let i = 0; i < 3; i++) expect(after[i].distanceTo(before[i]), `vertex ${i} keeps its hover place`).toBeLessThan(1e-4);
+    expect(Array.from(g.attributes.skinWeight.array.slice(0, 4))).toEqual([1, 0, 0, 0]);
+    expect(g.attributes.skinIndex.getX(0)).toBe(hipsI);
+    // in the strike the legs swing ~180 deg forward: the tip now rides with the hips, the thigh vertex still follows the leg
+    const strike = posed(attack, CONTACT_S);
+    const hipsMoved = pose(r, attack, CONTACT_S).hips.clone().sub(pose(r, idle, 0).hips);
+    expect(legsForward[0].distanceTo(after[0]), "unpinned it swung with the legs").toBeGreaterThan(0.3);
+    expect(strike[0].distanceTo(after[0].clone().add(hipsMoved)), "pinned it stays by the rump").toBeLessThan(0.15);
+    expect(strike[2].distanceTo(legsForward[2])).toBeLessThan(1e-4);
   });
 });
