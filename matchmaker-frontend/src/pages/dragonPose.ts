@@ -16,12 +16,14 @@ export function lungeStep(k: number, breathing: boolean, dt: number): number {
 export const DEATH = { wings: 0.9, roll: 1.3, gravity: 9.8 }
 
 /**
- * Hit (art brief 2026-12-11): knocked back in the air. The neck snaps back and up, the body pitches nose up and rolls,
- * the wings stall (it drops), then two hard catching beats lift it back to its hover height and it levels out.
- * Seconds unless named: `in` rise, `hold` at the peak, `out` ease back; `neckUp` / `pitch` / `roll` radians at the peak;
- * `drop` metres (for a 3 m dragon); `stall` / `beat` the wing rates.
+ * Hit (art brief 2026-12-11, motion review 19ccb9b): knocked back in the air. The neck snaps back and up and the head
+ * tosses aside (held ~0.2 s), the body pitches nose up and rolls, the wings stall thrown up above the back (it drops),
+ * then hard catching beats lift it back to its hover height and it levels out.
+ * Seconds unless named: `in` rise, `hold` at the peak, `out` ease back; `neckUp` / `toss` / `pitch` / `roll` radians at
+ * the peak; `drop` metres (for a 3 m dragon); `stall` / `beat` the wing rates; `wingsUp` [from, to] s the wings are
+ * held up (thrown up over the first, let go over 0.08 s).
  */
-export const RECOIL = { length: 0.9, in: 0.1, hold: 0.12, out: 0.6, neckUp: 0.4, pitch: 0.3, roll: 0.2, drop: 0.45, stall: 0.3, beat: 1.8 }
+export const RECOIL = { length: 0.9, in: 0.1, hold: 0.2, out: 0.5, neckUp: 0.45, toss: 0.45, pitch: 0.3, roll: 0.2, drop: 0.55, stall: 0.3, beat: 1.8, wingsUp: [0.1, 0.3] as const }
 
 const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }
 
@@ -37,6 +39,21 @@ export function recoilDrop(t: number | null): number {
   return RECOIL.drop * ease(t / 0.3) * (1 - ease((t - 0.36) / 0.44))
 }
 
+/** How far the wings are thrown up over the back at `t` s into a hit (0..1: blend toward the fly clip's wings-up frame). */
+export function recoilWingsUp(t: number | null): number {
+  if (t === null || t <= 0 || t >= RECOIL.length) return 0
+  const [a, b] = RECOIL.wingsUp
+  return ease(t / a) * (1 - ease((t - b) / 0.08))
+}
+
+/** The time in a wingbeat clip when the wings are highest, from `heights` sampled evenly over its `duration`. */
+export function wingsUpTime(heights: number[], duration: number): number {
+  if (!heights.length) return 0
+  let best = 0
+  heights.forEach((h, i) => { if (h > heights[best]) best = i })
+  return (duration * best) / heights.length
+}
+
 /** The wing rate at `t` s into a hit: 1, stalls to RECOIL.stall for ~0.2 s, then RECOIL.beat for the catching beats. */
 export function recoilWingRate(t: number | null): number {
   if (t === null || t <= 0 || t >= RECOIL.length) return 1
@@ -47,7 +64,7 @@ export function recoilWingRate(t: number | null): number {
 
 /** `straight`: 0..1, how far the neck straightens out along the line of fire (owner: the neck must move, not just
  * the whole dragon rotating). `neckUp`: radians the neck bends back and up (a hit); `drop`: metres below hover. */
-export type Pose = { pitch: number; roll: number; stretch: number; wingRate: number; straight: number; neckUp: number; drop: number }
+export type Pose = { pitch: number; roll: number; stretch: number; wingRate: number; straight: number; neckUp: number; drop: number; toss: number; wingsUp: number }
 
 /** The overlay pose: lunge 0..1 (breathing), dying = seconds since death (null when alive), hit = seconds into a hit
  * (null when none; ignored while dying). */
@@ -57,11 +74,12 @@ export function dragonPose(lunge: number, dying: number | null, hit: number | nu
   const straight = LUNGE.straight * lunge
   if (dying === null) {
     const w = recoilWeight(hit)
-    return { pitch: pitch - RECOIL.pitch * w, roll: RECOIL.roll * w, stretch, wingRate: recoilWingRate(hit), straight, neckUp: RECOIL.neckUp * w, drop: recoilDrop(hit) }
+    return { pitch: pitch - RECOIL.pitch * w, roll: RECOIL.roll * w, stretch, wingRate: recoilWingRate(hit), straight, neckUp: RECOIL.neckUp * w, drop: recoilDrop(hit),
+      toss: RECOIL.toss * w, wingsUp: recoilWingsUp(hit) }
   }
   const w = Math.min(1, dying / DEATH.wings), r = Math.min(1, dying / DEATH.roll)
   // the wings stall, the body rolls onto its side and the nose drops as it falls
-  return { pitch: pitch * (1 - r) + 0.5 * ease(r), roll: (Math.PI / 2) * ease(r), stretch: stretch * (1 - r), wingRate: 1 - ease(w), straight: straight * (1 - r), neckUp: 0, drop: 0 }
+  return { pitch: pitch * (1 - r) + 0.5 * ease(r), roll: (Math.PI / 2) * ease(r), stretch: stretch * (1 - r), wingRate: 1 - ease(w), straight: straight * (1 - r), neckUp: 0, drop: 0, toss: 0, wingsUp: 0 }
 }
 
 /** Free fall to the ground: [altitude, downward speed] after dt (lands at 0 and stays). */

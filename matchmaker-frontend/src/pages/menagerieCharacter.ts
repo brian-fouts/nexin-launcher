@@ -4,7 +4,7 @@
 // (die holds its last frame until the character is told to move again).
 import { airborneClips, isHover, pinTail } from './airborne'
 import * as THREE from 'three'
-import { NECK_BONE, LUNGE, RECOIL, dragonPose, fallStep, lungeStep, neckOrder, type Pose } from './dragonPose'
+import { NECK_BONE, LUNGE, RECOIL, dragonPose, fallStep, lungeStep, neckOrder, wingsUpTime, type Pose } from './dragonPose'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
@@ -128,6 +128,9 @@ export class CharacterActor {
   private dying: number | null = null
   /** Seconds into a dragon's hit (dragonPose RECOIL), null when none. */
   private recoil: number | null = null
+  /** A dragon's fly clip held at its wings-up frame (a hit's stall), and that frame's time (s). */
+  private wingsUp: THREE.AnimationAction | null = null
+  wingsUpAt = 0
   private fallSpeed = 0
   private longGunTemplate: GunTemplate | null = null
   /** The Hips bone, for drift(): the camera follows a clip that carries the body away (17e framing). */
@@ -207,6 +210,28 @@ export class CharacterActor {
       body.traverse((o) => { if (NECK_BONE.test(o.name)) named.push(o) })
       for (const name of neckOrder(named.map((o) => o.name))) { const o = named.find((x) => x.name === name)!; joints.push([o, o.position.clone()]) }
       this.pose = { body, q: body.quaternion.clone(), p: body.position.clone(), pivot: H * 0.55, neck: joints }
+      // a hit throws the wings up over the back (motion review 19ccb9b): the fly clip held at its wings-up frame, blended in
+      const fly = this.clips.get('fly')?.getClip()
+      const tips: THREE.Object3D[] = []
+      body.traverse((o) => { if (/^DEF-Wing_Fold_[34]\.?03\.?[LR]_\d+$/.test(o.name)) tips.push(o) }) // the wing tips (membrane)
+      if (fly && tips.length) {
+        const rest: [THREE.Object3D, THREE.Vector3, THREE.Quaternion, THREE.Vector3][] = []
+        body.traverse((o) => rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]))
+        const probe = new THREE.AnimationMixer(body), a = probe.clipAction(fly), heights: number[] = [], v = new THREE.Vector3()
+        a.play()
+        for (let i = 0; i < 48; i++) {
+          probe.setTime((fly.duration * i) / 48)
+          body.updateMatrixWorld(true)
+          heights.push(tips.reduce((h, o) => h + o.getWorldPosition(v).y, 0)) // the model stands upright here: world up
+        }
+        probe.stopAllAction(); probe.uncacheRoot(body)
+        for (const [o, pos, q, sc] of rest) { o.position.copy(pos); o.quaternion.copy(q); o.scale.copy(sc) } // back to rest
+        body.updateMatrixWorld(true)
+        this.wingsUpAt = wingsUpTime(heights, fly.duration)
+        const up = this.mixer.clipAction(Object.assign(fly.clone(), { name: 'fly#up' }))
+        up.play(); up.time = this.wingsUpAt; up.timeScale = 0; up.setEffectiveWeight(0)
+        this.wingsUp = up
+      }
     }
     body.traverse((o) => { if (!this.hips && /Hips(_\d+)?$/.test(o.name)) this.hips = o })
     if (hasWings(body) && this.hips) this.reach = this.measureReach(body, animations, this.hips)
@@ -465,7 +490,7 @@ export class CharacterActor {
     if (this.oneShot?.move.warp) this.oneShot.action.timeScale = warpRate(this.oneShot.move.warp, this.oneShot.action.time)
     if (this.recoil !== null && (this.recoil += dt) >= RECOIL.length) this.recoil = null
     const pose = this.pose ? dragonPose(this.lunge = lungeStep(this.lunge, this.oneShot?.button === 'breath', dt), this.dying, this.recoil) : null
-    if (pose?.drop) this.object.position.y -= Math.min(pose.drop * (this.size / 3), this.altitude) // never through the ground
+    if (this.wingsUp && pose) this.wingsUp.setEffectiveWeight(9 * pose.wingsUp) // its share: 9 / (1 + 9) = 0.9 at full
     this.mixer.timeScale = pose ? pose.wingRate : 1
     this.mixer.update(dt)
     if (pose && this.pose) this.applyPose(pose)
@@ -492,8 +517,10 @@ export class CharacterActor {
     body.quaternion.copy(q).premultiply(r)
     const c = new THREE.Vector3(0, pivot, 0)
     body.position.copy(p).sub(c).applyQuaternion(r).add(c)
+    // a hit's drop moves the body, not the actor: the camera keeps the hover height, so it sinks against the horizon
+    if (pose.drop) body.position.y -= Math.min(pose.drop * (this.size / 3), this.altitude) // never through the ground
     for (const [j, rest] of neck) j.position.copy(rest).multiplyScalar(1 + pose.stretch)
-    if (!neck.length || (pose.straight <= 0 && pose.neckUp <= 0)) return
+    if (!neck.length || (pose.straight <= 0 && pose.neckUp <= 0 && pose.toss <= 0)) return
     // the neck straightens out along the line of fire, bone by bone from its base (each bone points along its local +y):
     // forward and down toward what it breathes on
     this.object.updateMatrixWorld(true)
@@ -502,6 +529,7 @@ export class CharacterActor {
     const wq = new THREE.Quaternion(), pq = new THREE.Quaternion(), dir = new THREE.Vector3(), turn = new THREE.Quaternion()
     // a hit bends it back and up instead: each bone turns its share of neckUp about the sideways axis (nose toward the sky)
     const back = new THREE.Quaternion().setFromAxisAngle(facing.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), pose.neckUp / neck.length)
+      .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pose.toss / neck.length)) // and tossed aside
     for (const [j] of neck) {
       j.updateWorldMatrix(true, false)
       j.getWorldQuaternion(wq)
@@ -511,7 +539,7 @@ export class CharacterActor {
         turn.slerp(new THREE.Quaternion(), 1 - pose.straight)
         wq.premultiply(turn)
       }
-      if (pose.neckUp > 0) wq.premultiply(back)
+      if (pose.neckUp > 0 || pose.toss > 0) wq.premultiply(back)
       j.parent!.getWorldQuaternion(pq)
       j.quaternion.copy(pq.invert().multiply(wq))
     }

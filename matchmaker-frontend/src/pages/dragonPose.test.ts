@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEATH, LUNGE, RECOIL, dragonPose, fallStep, lungeStep, neckOrder, recoilDrop, recoilWeight, recoilWingRate } from './dragonPose'
+import { DEATH, LUNGE, RECOIL, dragonPose, fallStep, lungeStep, neckOrder, recoilDrop, recoilWeight, recoilWingRate, recoilWingsUp, wingsUpTime } from './dragonPose'
 
 describe('dragon breath lunge', () => {
   it('eases in while breathing and back out after', () => {
@@ -16,7 +16,7 @@ describe('dragon breath lunge', () => {
     expect(a).toBeCloseTo(b, 6)
   })
   it('levels the body and stretches the neck at full lunge', () => {
-    expect(dragonPose(0, null)).toEqual({ pitch: 0, roll: 0, stretch: 0, wingRate: 1, straight: 0, neckUp: 0, drop: 0 })
+    expect(dragonPose(0, null)).toEqual({ pitch: 0, roll: 0, stretch: 0, wingRate: 1, straight: 0, neckUp: 0, drop: 0, toss: 0, wingsUp: 0 })
     const p = dragonPose(1, null)
     expect(p.pitch).toBe(LUNGE.pitch)
     expect(p.stretch).toBe(LUNGE.stretch)
@@ -75,8 +75,10 @@ describe('dragon hit (art brief 2026-12-11): knocked back in the air, then recov
   })
   it('snaps the neck back and up, pitches nose up and rolls, within the brief', () => {
     const p = dragonPose(0, null, RECOIL.in + 0.05)
-    expect(p.neckUp).toBeGreaterThanOrEqual(0.3)
+    expect(p.neckUp).toBeGreaterThanOrEqual(0.4) // motion review 19ccb9b: near the 0.45 cap
     expect(p.neckUp).toBeLessThanOrEqual(0.45)
+    expect(p.toss).toBeGreaterThanOrEqual(0.25) // a sideways head toss, readable from the front
+    expect(p.toss).toBeLessThanOrEqual(0.45)
     expect(p.pitch).toBeLessThan(0) // nose up (the breath's positive pitch is nose forward)
     expect(p.roll).toBeGreaterThanOrEqual(0.15)
     expect(p.roll).toBeLessThanOrEqual(0.25)
@@ -105,7 +107,26 @@ describe('dragon hit (art brief 2026-12-11): knocked back in the air, then recov
     const fly = dragonPose(0, null)
     expect(dragonPose(0, null, 0)).toEqual(fly)
     expect(dragonPose(0, null, RECOIL.length)).toEqual(fly)
-    expect(dragonPose(1, null, null)).toEqual({ ...dragonPose(1, null), neckUp: 0, drop: 0 })
+    expect(dragonPose(1, null, null)).toEqual({ ...dragonPose(1, null), neckUp: 0, drop: 0, toss: 0, wingsUp: 0 })
     expect(dragonPose(1, 0.5, 0.2)).toEqual(dragonPose(1, 0.5))
+  })
+  it('holds the snap ~0.2 s at full weight (motion review 19ccb9b: it must read, not twitch)', () => {
+    const held = ts.filter((t) => recoilWeight(t) >= 0.95).length / 1000
+    expect(held).toBeGreaterThanOrEqual(0.18)
+    expect(held).toBeLessThan(0.4)
+    expect(dragonPose(0, null, 0.2).toss).toBeCloseTo(RECOIL.toss, 2)
+  })
+  it('throws the wings up over the back while they stall (head clear from the side), then lets them beat', () => {
+    expect(recoilWingsUp(0)).toBe(0)
+    expect(recoilWingsUp(null)).toBe(0)
+    expect(recoilWingsUp(RECOIL.length)).toBe(0)
+    for (const t of [0.1, 0.15, 0.2, 0.25]) expect(recoilWingsUp(t)).toBeGreaterThan(0.95)
+    expect(recoilWingsUp(0.4)).toBe(0) // released before the catching beats peak
+    expect(Math.max(...ts.filter((t) => t > 0.45).map(recoilWingRate))).toBeGreaterThanOrEqual(1.6)
+  })
+  it('finds the wings-up frame of a wingbeat from sampled wing heights', () => {
+    expect(wingsUpTime([0, 1, 3, 2, 0, -1], 3)).toBe(1)
+    expect(wingsUpTime([5, 1, 0], 1.5)).toBe(0)
+    expect(wingsUpTime([], 2)).toBe(0)
   })
 })
