@@ -966,6 +966,13 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    cloak sticks out stiff and horizontal above her back (bad skin weights on the cloak): it must hang/fall with the
    body, never a board in the air; (5) new shots: lineup Erika | Gunner | Gunslinger with the gun, `die` end pose,
    and a front 3/4 of `attack` showing the butt at the right shoulder.
+   **Fixed 2026-12-11 (artist, round 2):** (1) torso closed: the bare skin from navel to collarbone (UV islands
+   skinned to Hips..Spine2) is now a brown leather jerkin with vertical stitched panels, over her belts; (2) arms
+   (shoulder to bracer) sleeved in darker leather, tattoo gone; (3) back emblem painted out to plain cloak leather
+   (colour and normal map flattened); (4) `die`: the cloak chain (Cloak1..7) is baked to hang under gravity, and on
+   the floor it lies flat along the body toward the feet (width levelled, kept 9 cm off the floor), so no stiff board
+   in the air; other clips keep her own cloak motion; (5) shots: lineup Erika | Gunner | Gunslinger with the gun,
+   `die` end pose from above and from the side at floor level, `attack` front 3/4 at the shot. Same sizes and gates.
 18f. **Review + perf** [L3, B1-B3] (art-director; -). Shots per 18a, the `die` end pose from the side at floor
    level, and the 18b test rod at 0.6 m and 1.6 m in the aim pose (both hands on, barrel on the aim line, butt at the
    shoulder); game LOD at ~75 px top-down with hood and gun readable (L3). 4x CPU throttle, ~10 s each: B1 Menagerie full Gunner cycling attack/aim/run (no reload clip, 18a) >= 30 fps, p95
@@ -1785,3 +1792,167 @@ stall; (b) neck snap bigger and held: neckUp toward the 0.45 cap with the hold ~
 (away from the hit) so it reads from the front too; (c) make the drop visible in the Menagerie: the camera follow
 must not cancel recoil drop (follow horizontally, or follow the hover height, not the dropped body). Re-film
 side/front/game; I check the head is visible at 0.1-0.3 s and the body sinks against the horizon then climbs back.
+
+## Ice golem (plan 2026-12-08 step 14, D5, X5)
+
+> Plan: [docs/feedback-2026-12-08.md](../feedback-2026-12-08.md) step 14 (the vampire half moved to step 17). Written
+> 2026-12-11 (art-director, mode=brief). Order: **14a** brief -> **14b** artist look + motion checkpoint (model, ice
+> material, rig, idle + the four required clips, game LOD, deployed) -> **14c** art-director motion review -> owner
+> watches it live -> **14d** extras -> **14e** review + perf + docs. Deploy after 14b and 14d
+> (`scripts/deploy.sh matchmaker-frontend`).
+
+### Owner's words
+
+- 2026-12-08: "yes you may use the rigger. you may not ever import managerie creatures that are missing an animation
+  for: movement, attack, being hit, or dying."
+- Plan step 14: the ice golem looks cold: blue-white, frost, glossy ice, not plastic.
+- 2026-12-11 (frost giant, step 12): the giant got only a slight `#E4EEFF` tint; frost, gloss and sparkle were left
+  to the golem. The two must not look like the same creature in two strengths of blue.
+
+### Why the downloaded file is dropped
+
+`~/nexin-art-work/sketchfab/dl-ice-golem/ice-golem.glb` is not caboose3d's golem: it is **"Ice Elemental" by
+InaLaAtzu** (aad46bfde099, CC-BY, 7,877 tris, Rigify rig of 63 joints, one clip). It fails twice: the look is
+saturated blue with glowing cyan veins (glow, not ice), and the body is a knuckle-walker with short legs and arms to
+the floor, so Mixamo human clips would mean straightening a beast (README "Body fits its animation"); its own rig has
+one clip, not four. "Ice golem" by CyberDriger83 (4070bce5, 17 clips) is the same 7,877-face mesh re-uploaded a year
+later with no description: not original, rejected. caboose3d's "Ice Golem" (f7370eebe4cf, 2017, the README backlog 18
+candidate) is original and icy, but sculpted in a hunched gorilla pose with knuckles near the floor: same body rule,
+rejected for Mixamo. Others seen 2026-12-11 (Sketchfab API, downloadable, CC-BY/CC0, queries ice/frost/snow/crystal/
+rock/stone golem, ice elemental, ice giant/troll/monster, golem rigged/animated): CuiZiheng001 and cemdemir9199 "Ice
+Golem" (cartoon toy cyan), Rufian (voxel), TheRealGlaucus (tagged Rodin / createdwithai), liquidkryptonite "Stone
+Golem" (Meshy), Vasian-Digital3D "Mutant Golem" (Wars of Prasia game asset), FourthGreen "Golem Rigged" (floating
+boulder limbs, 107-joint own rig, one clip), RickyPaulClub "Golem T-Pose" (low-poly flat colour), rmorais "Summoned
+Golem" (hunched, purple glow), Minecraft snow golems.
+
+### Source (picked)
+
+1. **"Rune Golem Free" by Red_Ilya**, Sketchfab, **CC-BY 4.0**, downloadable, 9,108 faces / 4,556 verts, one
+   material, PBR set (BaseColor, Normal, Roughness, Emissive, 4k), published 2026-04-06.
+   https://sketchfab.com/3d-models/rune-golem-free-023b0543be71480784ba7a90e82baed0 (uid 023b0543be71480784ba7a90e82baed0).
+   Why: a **T-posed, human-proportioned** golem of carved stone plates (big shoulders and forearms, but upright, legs
+   and arms of human length, separate fingers): the Mixamo auto-rigger and Mixamo clips fit it without re-posing, so
+   it obeys the body-fits-animation rule. The plate layout (separate blocks with seams between them) is exactly what
+   ice blocks need. Author: a long CC-BY catalogue since 2021 (Merchant's Clothing, BlackSmith, medieval outfits; we
+   already list one as a vampire fallback), no AI tags, a real 4-map PBR set.
+   **Originality/AI check on download (artist, 14b):** reject it if the archive or page says Meshy/Tripo/Rodin/AI, if
+   the maps turn out to be one baked-light texture, or if the mesh is triangle soup with no edge loops at the elbows,
+   knees and shoulders. Archive into its own new empty folder (token from tokens.env, used inline), nothing in it run.
+2. **No second pick qualifies** (list above). If pick 1 fails the check or the auto-rigger, stop and report
+   `BLOCKED` to the coordinator with what failed; do not fall back to a hunched golem on Mixamo clips.
+
+This is the same golem in a **new material**: what we change is the surface, so the credit says so (below). The stone
+read must be gone: a viewer who knows the source sees ice, not stone painted blue.
+
+### Rig route
+
+- Mixamo auto-rigger (approved). Request with `"skeleton-lod": ""` or `NoFingers` (README rig notes; "Standard"
+  fails). <= 65 joints after pruning unweighted `*_End` leaves.
+- **Ice is rigid.** Each plate moves with one bone: weight every plate whole to the bone it sits on (forearm plates
+  to the forearm, chest plates to Spine2, and so on); blending is allowed only in the seams between plates, so the
+  joints bend in the gaps and no plate ever bends, stretches or shears. Added shards (below) are 100% on their bone.
+- Clips baked in place, root motion stripped, walk carried at its ground speed by the Menagerie (feet planted).
+  Every clip gets its record in `matchmaker-frontend/art-sources.json` (source .glb under ~/nexin-art-work, clip,
+  scale); no hip lifts (Hips Y = source clip).
+
+### Look
+
+- **Palette:** plate faces pale blue-white (about `#c9dcea` to `#e6f0f7`), seams and deep cracks a darker cold blue
+  (`#3d6680` to `#5a86a3`), frost and packed snow on the upward faces (head, shoulders, tops of forearms and fists)
+  near white `#eef4f8`. Hue stays between blue and blue-grey: **no cyan, no teal, no saturated blue**. On the lit plate
+  mid-tone blue exceeds red by 15-35% (the frost giant's skin is capped at 12%: the golem is clearly the icier one).
+- **Materials:** ice plates **glossy**: roughness 0.08-0.25, a sharp sun highlight on the plate faces; frost/snow matte
+  (0.6-0.85) with fine glints (sparkle) from a high-frequency normal/roughness grain, no shader animation; seams 0.35-0.5.
+  Metalness 0. Clearcoat (MeshPhysicalMaterial, clearcoat 0.5-1, clearcoatRoughness <= 0.1) is allowed for the wet
+  ice skin; no transmission, refraction or real-time subsurface (cost). Depth in the ice is faked in the albedo: cloudy
+  white streaks and trapped bubbles under the surface, darker toward the seams. Keep the source normal map (plate
+  edges, cracks, carved runes) so it never looks like smooth plastic. Ice and snow from CC0 sets (ambientCG or Poly
+  Haven, e.g. an ice and a snow set), named in the credits.
+- **Not stone:** all moss and green gone; the runes stay as engraved lines filled with frost, **not glowing**. Eyes
+  only: pale ice blue `#bfe6ff`, emissive <= 0.3, no yellow, no light added. No glow anywhere else.
+- **Silhouette additions:** jagged ice shards growing out of both shoulders and the upper back (3-6 per side, 0.2-0.5 m,
+  pointing up and back), a few short icicles under the forearms and the jaw. They break the blocky stone outline so it
+  reads as ice from above; built in Blender as part of the mesh, rigid on their bone, <= 1,500 triangles together.
+- **Scale:** **2.7 m** (2.6-2.8) to the top of the head; shards may rise above. Shorter than the frost giant (3.0) but
+  broader in the shoulders for its height; taller than the troll (2.6) and wendigo (2.4). The fists reach mid-thigh.
+- **Distinct from the frost giant** (fleshy grey-blue ogre, pot belly, loincloth, horns): angular plates instead of
+  skin, gloss instead of matte, shards instead of horns, no clothing, no belly.
+- **Game camera (top-down, ~75 px):** a pale blue-white mass with wide shoulder shards and two big forearms; must not
+  turn into a white blob on snow levels: the darker seams must still show on the game LOD (bake them into its 256 px map).
+- **Light:** the Menagerie's standard rig (sun `#fff1dc` 2.8 + hemisphere `#dfe8f4` 1.2); no special light.
+
+### Clips (Mixamo names checked in the catalogue 2026-12-11; first choice, alternative in brackets)
+
+None used by a neighbour: flesh golem = Dwarf Walk / Smash / Big Stomach Hit / Falling Forward Death / Orc Idle;
+werewolf plan = Orc Walk; wendigo/Mutant pack and Zombie pack excluded; frost giant = its own source clips.
+
+| Name | Label | Mixamo clip (alternative) | Must look like |
+|---|---|---|---|
+| `walk` | - | Walking "Male Brutal Walk" (Old Man Walk only if Brutal fails) | slow, heavy, shoulders rolling; hips drop and the upper body lurches on each footfall; arms swing with lag; time scale 0.75-1.0 for weight, ground speed matched (no sliding) |
+| `attack` | "Hammer blow" | Bash "Overhead Bashing Swing" (Punching "Hook Punch With The Rear Hand") | fists swing down at a target in front at chest height; hands end toward the target; reject it if the hands close round a missing haft (no-missing-weapon rule) and take the alternative |
+| `hit` | - | Big Body Blow (Big Rib Hit) | barely staggers: a half step back, torso jolts, feet stay planted |
+| `die` | - | Dying "Dying Front Head Impact To Two Knees" (Knocked Down "Knocked Down To Stomach") | drops to both knees, topples forward, **ends lying face down**, shards and fists on the floor, nothing through it; pick the Dying variant that ends flat on the floor and name it in the report |
+| `idle` | "Idle" | Idle "Weight Shift Idle" (Standing Idle) | slow weight shift; not breathing heavily (it is ice) |
+| `stomp` (14d) | "Stomp" | Stomp "Hard Floor Stomp" (Stomping) | one heavy foot stomp, the body drops into it |
+
+No `run`: a golem lumbers. H1 drop order if over 3 MB: `stomp`, then `idle`. Clip names follow H2. Record the line from
+`node scripts/art-check.mjs --clip-list <art folder> ice-golem` in `menagerieModelClips.json`.
+
+### Menagerie entry
+
+`{ id: 'ice-golem', species: 'human', name: 'Ice golem', model: 'ice-golem', height: 2.7, labels: { attack: 'Hammer
+blow', idle: 'Idle' } }` (`stomp: 'Stomp'` added in 14d), next to the frost giant and wendigo. No `prop`, no `tint`,
+not `flies`. Tests: menagerieLogic.test.ts (entry, labels, no prop), menagerieClipRule.test.ts passes with
+`CLIP_RULE_EXCEPTIONS` still empty, creditsData.test.ts (new source).
+
+### Limits and gate (D5, X5)
+
+Full model <= 20k triangles (about 10.6k with shards), <= 65 joints, textures <= 2048 px (1024 preferred; decoded total
+<= 24 MB, so 1024 for base colour and roughness, the normal 1024 or 2048 if the total fits), <= 4 primitives and
+materials, .glb <= 3 MB. **No Draco/meshopt/KTX2** (the Menagerie loader has no decoder; D5 correction 2026-12-10).
+Game LOD <= 3,500 triangles, 1 material, 256 px, <= 600 KB, same joints and clips. Raw files only through
+`scripts/art-image.sh` (private image; it runs `scripts/art-check.mjs` first); Mixamo files never in git, no ALLOW
+entry. `node scripts/art-pose.mjs --motion ice-golem <folder>` passes on every clip, full and LOD.
+
+### Credit line
+
+"Rune Golem Free" by Red_Ilya, Sketchfab, CC-BY 4.0, https://sketchfab.com/3d-models/rune-golem-free-023b0543be71480784ba7a90e82baed0;
+changed: re-surfaced as ice (stone, moss and rune glow removed; ice and snow from `<CC0 sets, author, licence, URL>`),
+ice shards and icicles added, eyes recoloured, textures downscaled, Mixamo auto-rig and clips (`<list>`), game LOD.
+Plus one /credits row per CC0 texture set.
+
+### Review shots and motion (artist provides, 14b and 14d)
+
+1. Beside the frost giant, troll and wendigo, true scale, same camera, full height.
+2. Close-up of head, shoulder shards and a forearm in the sun: gloss highlight, frost, seams, sparkle.
+3. Source stone vs our ice, same angle (proves it is a new surface, not stone tinted blue).
+4. Game LOD at the game camera (~75 px), alone, beside the frost giant, and in the Crowd of 100.
+5. `scripts/art-motion.py ice-golem <out> --base http://localhost:5173` (then live after deploy): every clip, side,
+   front and game camera; list the strip and GIF paths. Plus the `art-pose.mjs --motion` line per clip (full + LOD)
+   and the die end pose seen from the side at floor level.
+6. 14e: perf (Menagerie at 4x CPU throttle; Crowd of 100) recorded in docs/art/README.md.
+
+### What stays temporary
+
+Nothing on the Menagerie entry. No game uses the golem yet; an ice-death shatter, breath frost and footprint frost are
+wishes for when a game adopts it, not this step.
+
+### Done means
+
+1. Reads as a golem **made of ice**: glossy blue-white plates with a visible sun highlight, darker cold-blue seams,
+   frost and snow on the upper faces; not stone tinted blue (shot 3), not plastic (normal detail and cracks visible).
+2. Palette in range: no cyan, teal or saturated blue; plate mid-tone b/r 1.15-1.35; frost near white, highlights white.
+3. No moss, no green, no glowing runes; only the eyes glow, pale ice blue, dim (emissive <= 0.3).
+4. Shoulder/back shards and icicles present, rigid, never bending or stretching in any clip.
+5. 2.6-2.8 m; beside the frost giant it is clearly a different creature (outline, surface, gloss) at a glance.
+6. No plate bends, stretches or shears in any clip: joints bend only in the seams.
+7. Walk: heavy lumber, feet planted while on the floor (no sliding), hips drop and the torso lurches with each step,
+   arms swing with follow-through; loop seam invisible.
+8. Attack "Hammer blow": fists travel toward a target in front; no missing-weapon grip; no victory pose.
+9. Hit: small heavy stagger, feet stay planted, returns to the idle pose without a pop.
+10. Die: knees, then forward, ends face down flat on the floor; nothing sinks through it or floats above it.
+11. Walk, Hammer blow, Hit, Die and Idle buttons play in the Menagerie (14b); Stomp added in 14d.
+12. Game LOD at ~75 px: pale blue-white with visible seams and the shoulder shards; not a white blob, not the giant.
+13. Gate, clip-list and `art-pose.mjs --motion` pass for full and LOD with no ALLOW entry; .glb <= 3 MB, no Draco.
+14. /credits names Red_Ilya's model (title, CC-BY 4.0, URL, what changed), Mixamo, and each CC0 texture set.
+15. Perf recorded (14e); every earlier creature and button still on the page.

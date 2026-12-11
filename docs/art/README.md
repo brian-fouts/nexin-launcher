@@ -362,7 +362,14 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
 
 18. **Ice monsters** (owner, 2026-12-07; before the ice maze): Arctic wolf (procedural wolf, arctic coat) is in.
     Candidates (CC-BY, original, static: rig with Mixamo's auto-rigger): "Frosty the frost giant" by olf94
-    (bd57f8274b85), "Ice Golem" by caboose3d (f7370eebe4cf), "Wendigo" by DannyAg (28dea1b1f0eb). Rejected as rips:
+    (bd57f8274b85), "Ice Golem" by caboose3d (f7370eebe4cf), "Wendigo" by DannyAg (28dea1b1f0eb).
+    **Ice golem source (2026-12-11, plan 2026-12-08 step 14):** "Rune Golem Free" by Red_Ilya (CC-BY, 023b0543,
+    T-posed, human proportions) re-surfaced as ice; caboose3d's golem and InaLaAtzu's "Ice Elemental" are hunched or
+    knuckle-walking bodies (no Mixamo clips on them). Brief: [menagerie.md](menagerie.md#ice-golem-plan-2026-12-08-step-14-d5-x5).
+    **Ice creatures (new, general):** ice reads as ice: glossy plates (roughness 0.08-0.25, a sun highlight), darker
+    cold-blue seams, matte frost/snow with fine glints on upward faces, depth faked in the albedo (no transmission).
+    Blue-white to blue-grey, never cyan/teal or glowing veins; only eyes may glow, dim. Ice parts are rigid: they bend
+    only in the seams, never stretch. Rejected as rips:
     toro_ardido_modelos_3d uploads (Baldur's Gate, Black Desert, Diablo, League), "D&D Heroes (2003)", King's Raid.
     AI-generated (Meshy) uploads are out too. Done without tokens: Arctic wolf, Polar bear (coat added at build time by src/build/polarCoat.ts).
 19. **Gunner + long guns** (owner, 2026-12-10: "i'd like a new asset: gunner. it should have fantasy clothing like a
