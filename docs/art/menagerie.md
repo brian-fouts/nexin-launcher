@@ -2012,3 +2012,17 @@ the hold).
 
 GIFs for the owner: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,game}/hit.gif and
 /tmp/hitwork/motion/centaur/{side,front,game}/hit.gif.
+
+#### Verifier, local (2026-12-11, clean worktree of origin/main cc0db02, Node 22 native): PASS
+
+- matchmaker-frontend: `tsc -b` clean; vitest 34 files / 309 tests pass, incl. menagerieClipRule (34), dragonPose
+  (15), centaurClips (7), menagerieLogic (34). `CLIP_RULE_EXCEPTIONS` is `{}` (tested); `CLIP_KIND_EXCEPTIONS` in
+  art-check.mjs still centaur, fire-dragon, ice-dragon, reason now says hit is code-made (Done means 2, 10).
+- tower-defense-frontend: tsc clean, 16 files / 122 tests pass. arcade-frontend: tsc clean, 48 files / 307 pass
+  (one iceBoardPerf timing assert failed only while three suites ran at once; passes alone and in a solo full run).
+- scripts/tests/test_shared_art.sh 54 ok (centaurClips.ts identical in all three); test_art_image.sh 212 ok, 0 FAIL
+  (clip-list rule, clip rule ALLOW, short-clip hit).
+- Browser (local build, headless Chrome, muted; art from the live image): centaur buttons Walk, Gallop, Stand still,
+  Rear and kick, **Hit**, Die; fire/ice dragon Fly, Stand still, Fire/Frost breath, **Hit**, Die. Every button
+  clicked; Hit sets acting=hit and ends (centaur ~0.6 s, dragons ~0.8 s); attack/breath/die still play. No console
+  errors. Shots: /tmp/verify-menag-shots/{centaur,fire-dragon,ice-dragon}-{page,hit}.png (Done means 1).
