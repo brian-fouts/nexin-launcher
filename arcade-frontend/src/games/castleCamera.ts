@@ -1,6 +1,6 @@
 // Castle Squabble's scrolling camera (docs/arcade/castle-squabble.md "No vertical scroll"): every screen shows the
-// map's full height, and at most `vw` world units across (the server sends it), so a screen holds one castle or the
-// middle. It scrolls sideways only: Follow centres on your castle; Manual pans by arrows, screen edge or drag.
+// map's full height across the whole canvas width (no bars; the server's `vw` is no longer a cap). It scrolls
+// sideways only: Follow centres on your castle; Manual pans by arrows, screen edge or drag.
 // Pure (tested); castle.ts draws with it.
 import type { Fit } from "../util";
 import { clampCenter } from "./escapeCamera";
@@ -29,12 +29,12 @@ export function viewRect(cw: number, ch: number, team: number | null): View {
  *  vertically scrollable"), so y never scrolls; the width shown follows from the view's aspect. */
 export const viewScale = (v: View, H: number) => v.h / H;
 
-/** The view and its scale for a map H tall: the full height, at most `vwMax` world units across (the server's `vw`).
- *  Wider than that (very wide or short windows), the view narrows to `vwMax * s` px, centred: dark bars either side. */
-export function fitView(base: View, H: number, vwMax: number): { v: View; s: number } {
-  const s = viewScale(base, H);
-  const w = Math.min(base.w, vwMax * s);
-  return { v: { ...base, left: base.left + (base.w - w) / 2, w }, s };
+/** The view and its scale for a W x H map: the view always fills the canvas edge to edge (owner 2026-12-11: "expand
+ *  the view port horizontally to fill the screen ... we should not have unused space"), showing the map's full height
+ *  and as much width as the window's aspect gives. No pillarbox. Only a window wider than the whole map (aspect over
+ *  W/H, about 4.8:1) zooms in to the map's width instead, cropping top and bottom equally, so it never shows bars. */
+export function fitView(base: View, W: number, H: number): { v: View; s: number } {
+  return { v: { ...base }, s: Math.max(viewScale(base, H), base.w / W) };
 }
 
 /** The transform drawing world point (cx, H/2) at the view's centre, after clamping the view inside the W x H map.

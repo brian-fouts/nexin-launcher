@@ -349,10 +349,10 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       const g = b;
       if (teamFor !== g) { teamFor = g; TEAM = teamOf(g); } // once a snapshot
       health[0] = g.castle[0] / g.cmax; health[1] = g.castle[1] / g.cmax;
-      // the camera: the map's full height, at most vw world units across (wider: dark bars either side); it scrolls
-      // sideways only (owner 2026-12-09: "the map should not be vertically scrollable")
+      // the camera: the map's full height across the whole canvas width (owner 2026-12-11: no unused space); it
+      // scrolls sideways only (owner 2026-12-09: "the map should not be vertically scrollable")
       const fit = opts.fitAll ? fitAll(viewRect(w, h, g.me ? g.me.tm : null), g.w, g.h)
-        : fitView(viewRect(w, h, g.me ? g.me.tm : null), g.h, g.vw ?? Infinity);
+        : fitView(viewRect(w, h, g.me ? g.me.tm : null), g.w, g.h);
       const v = view = fit.v;
       const s = fit.s;
       const camDt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;

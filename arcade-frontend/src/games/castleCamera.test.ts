@@ -6,14 +6,14 @@ import { ALERT_QUIET, cameraAt, CastleAlert, EDGE, edgeArrow, fitView, followTar
 
 // the server's map (castle.py, plan "Feedback 2026-12-11" step 1: H 1050 = zoomed out 20%, W 5050, 12 x 13 slots
 // behind each castle): W, H, CASTLE_X, CASTLE_Y, CASTLE_R, CAM_VIEW_MAX (sent as vw); a castle's paving pad is 170 half-wide
-const W = 5050, H = 1050, CX = [1005, 4045], CY = 525, CR = 60, VW = 2600, PAD = 170;
+const W = 5050, H = 1050, CX = [1005, 4045], CY = 525, CR = 60, PAD = 170;
 const game = (tm?: number) => ({ w: W, h: H, cx: CX, cyy: CY, me: tm == null ? undefined : { tm } });
 /** The brief's windows: the canvas is the window less the top bar and the command bar (12 tiles at that width). */
 const WINDOWS = [[1280, 720], [1366, 768], [1512, 860], [1920, 1080], [1024, 768], [1600, 1200], [2560, 1080], [1280, 600]];
 const canvasH = (ww: number, wh: number) => wh - TOP_H - barLayout(12, ww).height;
 
 function camera(cw: number, ch: number, tm: number | null, x: number, y: number) {
-  const { v, s } = fitView(viewRect(cw, ch, tm), H, VW);
+  const { v, s } = fitView(viewRect(cw, ch, tm), W, H);
   const at = cameraAt(x, y, v, s, W, H);
   return { v, s, ...at, box: visible(at.f, v) };
 }
@@ -22,9 +22,9 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
   it("the brief's view sizes and scales", () => {
     const exp: Record<string, [number, number]> = { // view h px, visible width (world units)
       // the command bar is a fixed two tile rows in every window (owner 2026-12-11: the hud never changes size)
-      // H 1050 shows 1.25x the world: windows wider than 2600 units are pillarboxed at vw
-      "1280x720": [416, 2600], "1366x768": [464, 2600], "1512x860": [556, 2600], "1920x1080": [776, 2598],
-      "1024x768": [464, 2317], "1600x1200": [896, 1875], "2560x1080": [776, 2600], "1280x600": [296, 2600],
+      // the view fills the canvas width (owner 2026-12-11: no unused space): visible width = view.w * H / view.h
+      "1280x720": [416, 3231], "1366x768": [464, 3091], "1512x860": [556, 2855], "1920x1080": [776, 2598],
+      "1024x768": [464, 2317], "1600x1200": [896, 1875], "2560x1080": [776, 3464], "1280x600": [296, 4541],
     };
     for (const [ww, wh] of WINDOWS) {
       const { v, box } = camera(ww, canvasH(ww, wh), 0, 0, 0);
@@ -47,22 +47,28 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
     }
   });
 
-  it("(b) visible width = min(view.w * H / view.h, vw); 1280x600 is pillarboxed, centred", () => {
+  it("(b) the view fills the canvas edge to edge at every window: no bars, visible width = view.w * H / view.h", () => {
     for (const [ww, wh] of WINDOWS) {
       const ch = canvasH(ww, wh);
       const base = viewRect(ww, ch, 0);
       const { box, v, s } = camera(ww, ch, 0, 2000, CY);
+      expect(v, `${ww}x${wh}`).toEqual(base); // the full canvas, no pillarbox
+      expect(v.w).toBe(ww);
       expect(s).toBeCloseTo(base.h / H, 9);
-      expect(box.x1 - box.x0, `${ww}x${wh}`).toBeCloseTo(Math.min(base.w * H / base.h, VW), 6);
+      expect(box.x1 - box.x0, `${ww}x${wh}`).toBeCloseTo(base.w * H / base.h, 6);
       expect(SIDE).toBe(0);
-      if (base.w * H / base.h <= VW) expect(v).toEqual(base); // the full width: no bars
     }
-    const ch = canvasH(1280, 600);
-    const { v, s } = camera(1280, ch, 0, 2000, CY);
-    expect(v.w).toBeCloseTo(VW * s, 6); // 2600 * s px wide ...
-    expect(v.w).toBeLessThan(1280);
-    expect(v.left).toBeCloseTo((1280 - v.w) / 2, 6); // ... centred: equal dark bars left and right
-    expect(v.left + v.w / 2).toBeCloseTo(640, 6);
+  });
+
+  it("a window wider than the whole map zooms to the map's width: still no bars, cropped top and bottom equally", () => {
+    const base = viewRect(6000, 360, 0); // aspect 20:1, wider than W/H
+    const { v, s } = fitView(base, W, H);
+    expect(v).toEqual(base);
+    expect(s).toBeCloseTo(6000 / W, 9);
+    const box = visible(cameraAt(W / 2, CY, v, s, W, H).f, v);
+    expect(box.x0).toBeCloseTo(0, 6);
+    expect(box.x1).toBeCloseTo(W, 6);
+    expect(box.y0 + box.y1).toBeCloseTo(H, 6); // centred on H/2
   });
 
   it("keeps the view inside the map", () => {
@@ -85,9 +91,12 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
     expect(followTarget(game())).toEqual([W / 2, H / 2]); // a spectator watches the middle
   });
 
-  it("(c) no camera x shows any part of both pads; (d) centred on W/2 shows no pad", () => {
+  it("(c) no camera x shows any part of both pads; (d) centred on W/2 shows no pad (windows up to 2600 units wide)", () => {
+    // filling the screen (owner 2026-12-11) beats one-castle-per-screen: wider windows may see both pads
     for (const [ww, wh] of WINDOWS) {
       const ch = canvasH(ww, wh);
+      const base = viewRect(ww, ch, 0);
+      if (base.w * H / base.h > 2600) continue;
       for (let x = 0; x <= W; x += 25) {
         const { box } = camera(ww, ch, 0, x, CY);
         const sees = (cx: number) => box.x1 >= cx - PAD && box.x0 <= cx + PAD;
@@ -101,7 +110,7 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
 
   it("(f) ArrowUp/ArrowDown and the top/bottom edge don't pan; left/right do", () => {
     const ch = canvasH(1512, 860);
-    const v = fitView(viewRect(1512, ch, 0), H, VW).v;
+    const v = fitView(viewRect(1512, ch, 0), W, H).v;
     const mid = { x: v.left + v.w / 2, y: v.top + v.h / 2 };
     expect(panDir(new Set(["ArrowUp"]), mid, v, false)).toBe(0);
     expect(panDir(new Set(["ArrowDown"]), mid, v, false)).toBe(0);
@@ -117,7 +126,7 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
   });
 
   it("the off-screen castle-hit arrow appears and clears", () => {
-    const { f, v } = camera(1280, canvasH(1280, 720), 0, W / 2, CY); // looking at the middle: home is off-screen
+    const { f, v } = camera(1920, canvasH(1920, 1080), 0, W / 2, CY); // looking at the middle: home is off-screen
     expect(onScreen(f, v, CX[0], CY, CR)).toBe(false);
     const ar = edgeArrow(f, v, CX[0], CY);
     expect(ar.x).toBeGreaterThanOrEqual(v.left);

@@ -1250,3 +1250,17 @@ the previous id; code = ((kind index x 3 + lvl - 1) x 2 + team) x 2 + fighting; 
 Measured (test_castle_snapshot.py, U1 state: 312 buildings, every 5th damaged, 400 units with 6-digit ids, mixed hp,
 80% fighting, 10 players): steady **8.5 KB** per player (limit 10 240), with a building change **21.3 KB** (limit 24 KB),
 10 players at 10 Hz with one building change in the second **0.98 MB/s** (limit 1 MB/s). Was 28.7 KB a snapshot.
+
+## Feedback 2026-12-11: fill the screen (owner)
+
+"there is a lot of unused screen real estate in castle fight. expand the view port horizontally to fill the screen.
+in general, we should not have unused space."
+
+Supersedes the `CAM_VIEW_MAX` pillarbox of "1. Camera: the full map height, always". The view is now the whole canvas
+at every window size: `s = max(view.h / H, view.w / W)`, so it shows the full map height and as much width as the
+window's aspect gives (1280x720: 3231 units, 1920x1080: 2598, 2560x1080: 3464). Only a window wider than the whole map
+(aspect > W/H, about 4.8:1) zooms in to the map width, cropping top and bottom equally, so there are never bars.
+The server still sends `vw`, but the client no longer uses it as a cap. Trade-off: on windows wider than 2600 units
+(e.g. 1280x720, 2560x1080) one screen can show both castles' pads, so "one castle or the middle per screen" now
+holds only up to 2600 units. Tests: castleCamera.test.ts (b) the view equals the canvas rect at all 8 windows, plus
+the ultra-wide case; (c)/(d) run for windows up to 2600 units.
