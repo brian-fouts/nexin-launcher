@@ -682,3 +682,72 @@ def test_closed_keeps_created_by_when_grace_expires(checkers, game_api, clock):
     clock.t += reg.GRACE_SECONDS + 1
     assert beat(c, s, empty).json()["close"] == [{"session_id": sid, "reason": "game abandoned"}]
     assert REGISTRY.closed[sid].created_by == a.me["identity_id"]
+
+
+# ------------------------------------------------------ release-based deploys (feedback 2026-12-08 step 16)
+@pytest.mark.django_db
+def test_new_sessions_go_to_the_newest_release_not_a_draining_one(checkers, game_api, clock):
+    c = checkers["c"]
+    old = checkers["server_id"]
+    clock.t += 1
+    new = register(c, release="bbbbbbbbbbbb").json()["server_id"]
+    assert beat(c, old, snap("s0", roster=["x"], connected=["x"], state="in_progress")).status_code == 200
+    c.post("/api/v2/server/heartbeat", {"server_id": old, "sessions": [snap("s0", roster=["x"], connected=["x"])],
+                                        "draining": True}, format="json")
+    assert REGISTRY.servers[old].draining and not REGISTRY.servers[new].draining
+    for _ in range(3):
+        assert browser("A").post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json").status_code == 201
+    assert [x["server"] for x in game_api["calls"]] == [new, new, new]
+    # the draining release keeps its session: still listed, still resumable
+    detail = browser().get(f"/api/v2/games/{checkers['game_id']}").json()
+    assert "s0" in [s["session_id"] for s in detail["sessions"]]
+
+
+@pytest.mark.django_db
+def test_draining_flag_sent_at_registration_survives_a_matchmaker_restart(checkers, game_api, clock):
+    """After a matchmaker restart every release re-registers in any order: the draining one says so up front."""
+    REGISTRY.__init__()
+    c = checkers["c"]
+    new = register(c, release="bbbbbbbbbbbb").json()["server_id"]
+    clock.t += 1
+    register(c, release="aaaaaaaaaaaa", draining=True)
+    assert browser("A").post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json").status_code == 201
+    assert game_api["calls"][0]["server"] == new
+
+
+@pytest.mark.django_db
+def test_all_draining_falls_back_to_the_newest(checkers, game_api, clock):
+    c = checkers["c"]
+    clock.t += 1
+    newest = register(c, draining=True).json()["server_id"]
+    REGISTRY.servers[checkers["server_id"]].draining = True
+    assert browser("A").post(f"/api/v2/games/{checkers['game_id']}/sessions", {}, format="json").status_code == 201
+    assert game_api["calls"][0]["server"] == newest
+
+
+@pytest.mark.django_db
+def test_heartbeat_without_draining_keeps_the_flag(checkers):
+    REGISTRY.servers[checkers["server_id"]].draining = True
+    assert beat(checkers["c"], checkers["server_id"]).status_code == 200
+    assert REGISTRY.servers[checkers["server_id"]].draining is True
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("release", ["../x", "ABC", "a" * 41, "abc def"])
+def test_release_must_be_a_sha(release):
+    assert register(app_client(make_app()), release=release).status_code == 400
+
+
+@pytest.mark.django_db
+def test_rematch_goes_to_the_newest_release(checkers, game_api, clock):
+    a, b = browser("A"), browser("B")
+    sid, ia, ib = _finished(checkers, game_api, a, b)
+    c = checkers["c"]
+    clock.t += 1
+    new = register(c, release="bbbbbbbbbbbb").json()["server_id"]
+    REGISTRY.servers[checkers["server_id"]].draining = True
+    offer = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}},
+                   format="json").json()
+    r = c.post(f"/api/v2/server/rematch/{offer['offer_id']}/accept", {"identity": {"identity_id": ib, "name": "B"}},
+               format="json")
+    assert r.status_code == 201 and game_api["calls"][-1]["server"] == new

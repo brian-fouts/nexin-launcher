@@ -48,6 +48,9 @@ class GameServer:
     watchers_max: int
     settings_schema: list
     last_heartbeat: float
+    release: str = ""  # the game's image tag (release-based deploys, feedback 2026-12-08 step 16)
+    draining: bool = False  # a newer release took over: keeps its sessions, gets no new ones
+    registered_at: float = 0.0
 
 
 @dataclass
@@ -117,7 +120,7 @@ class Registry:
 
     # ---------------------------------------------------------------- servers
     def register(self, *, game_id, name, frontend_url, control_url, control_token, mode, roster, players_min,
-                 players_max, watchers_max, settings_schema, now) -> GameServer:
+                 players_max, watchers_max, settings_schema, now, release="", draining=False) -> GameServer:
         with self._lock:
             if mode == "singleton":
                 # One world per singleton game: a new registration replaces the old server (covers restarts).
@@ -127,7 +130,8 @@ class Registry:
                 server_id=str(uuid.uuid4()), game_id=str(game_id), name=name, frontend_url=frontend_url,
                 control_url=control_url, control_token=control_token, mode=mode, roster=roster,
                 players_min=players_min, players_max=players_max, watchers_max=watchers_max,
-                settings_schema=settings_schema, last_heartbeat=now,
+                settings_schema=settings_schema, last_heartbeat=now, release=release, draining=bool(draining),
+                registered_at=now,
             )
             self.servers[server.server_id] = server
             return server
@@ -157,12 +161,21 @@ class Registry:
         self.prune(now)
         return [s for s in self.servers.values() if s.game_id == str(game_id)]
 
+    def serving_servers(self, game_id: str, now: float) -> list[GameServer]:
+        """Servers that take new sessions, newest first: every live one that isn't draining. If all are draining
+        (a new release that crashed), the newest of them, so the game stays playable."""
+        live = [s for _, s in sorted(enumerate(self.live_servers(game_id, now)),
+                                     key=lambda p: (p[1].registered_at, p[0]), reverse=True)]
+        return [s for s in live if not s.draining] or live[:1]
+
     # --------------------------------------------------------------- heartbeat
-    def heartbeat(self, *, server_id, game_id, snapshots: list[dict], now) -> list[dict]:
+    def heartbeat(self, *, server_id, game_id, snapshots: list[dict], now, draining=None) -> list[dict]:
         """Apply a full snapshot of the server's sessions. Returns sessions the game must close [{id, reason}]."""
         with self._lock:
             server = self.server(server_id, game_id)
             server.last_heartbeat = now
+            if draining is not None:
+                server.draining = bool(draining)
             seen = set()
             close = []
             for snap in snapshots or []:

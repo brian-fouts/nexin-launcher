@@ -11,8 +11,12 @@ Nexin game-server SDK (docs/matchmaker-spec.md §4, §7). Standard library only.
     seat = gs.join(ticket)                       # on WebSocket connect: validates the ticket, seats the identity
     gs.disconnect(seat)                          # on WebSocket close
     gs.complete(session_id, "Brian won")
+
+Release-based deploys (several releases side by side, docs/deploys.md): pass release=<image tag> and
+draining=draining_from_file(release, "/etc/nexin-release/current"); call write_status(...) every few seconds.
 """
 from .client import MatchmakerClient, MatchmakerError
-from .server import GameServer, Seat, SeatError, Session, SessionRefused
+from .server import GameServer, Seat, SeatError, Session, SessionRefused, draining_from_file, write_status
 
-__all__ = ["GameServer", "MatchmakerClient", "MatchmakerError", "Seat", "SeatError", "Session", "SessionRefused"]
+__all__ = ["GameServer", "MatchmakerClient", "MatchmakerError", "Seat", "SeatError", "Session", "SessionRefused",
+           "draining_from_file", "write_status"]
