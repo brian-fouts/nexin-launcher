@@ -183,3 +183,13 @@ across the lane: circle to wait, then slide behind them. Violet portals carry yo
   4 tiles wall to wall. Speed / W easy, normal, hard (s): 0.56 / 3.27 2.30 1.86; 0.53 / 3.45 2.43 1.96;
   0.57 / 3.21 2.27 1.82; 0.55 / 3.32 2.35 1.89; 0.51 / 3.58 2.52 2.03. All >= 1.5 s on hard (old L1: 0.30 s).
 - Skates `K` on L2's pad (L2-L6 all keep theirs); L1/L2 hints per the brief.
+
+### Step 5 review (game-designer, 2026-12-11): PASS
+
+Re-computed from `icegen.generate(7, ..., first=4, GENTLE)` (5 ms, one attempt), no sim. 1 PASS: 0 `f m u K`, 0 ripples,
+every open tile in an open 5x5, cs=6 (1-tile banks). 2 PASS: 5 patrol wolves, speed 0.51-0.57, paths 128 u bank to
+bank, route cells 9/33/77/115/144 (gaps >= 24, first > 8). 3 PASS: W hard 1.82-2.03 s (normal 2.27-2.52, easy
+3.21-3.58). 4 PASS: 186.7 s, 33 turns, 21.3 screens, ground 11.8%, 8 breaks. 5 PASS: 13095 <= 14065 tiles, 8410 <= 11626
+banks. 6 PASS: `K` on L2-L6 pads, hints as briefed. 7 PASS: L2-L6 maps JSON-identical to the pre-step-4 generator;
+pack test in place (7 Shroom mutant meetings are Shroom's own follow-up). 8 PASS: `bank_depth=4.0`, x1.5 on easy.
+Next Ice pass (carried): L1 -> L2 is now a big step (3-tile lanes, 12 monsters, skates + mirror + fast at once).
