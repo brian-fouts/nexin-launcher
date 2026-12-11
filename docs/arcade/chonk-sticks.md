@@ -219,6 +219,11 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    rewrite the proximity test in chonkShopLogic.test.ts; random-sequence test (1000 random available/isOpen
    sequences never yield anything but "close"/null, "close" only when unavailable and open) (C5); a grep-style test
    that no game calls `shop.open()` outside a key/click handler. Deploy arcade-frontend.
+   **Done 2026-12-11:** `ShopAvailability` + `shopCue` in shopLogic.ts (`ShopProximity` removed); Chonk opens on U,
+   the HUD Shop tile or a click on your stall's drawn frame (`onStall`); Flintlock on B, the HUD Shop tile or a click
+   on the "B: shop" sign over your base. Flintlock deviation: a click on the base circle itself would swallow
+   shots at intruders on your flag (left click fires), so the sign is the click target. Tests: shopLogic.test.ts
+   (availability + 1000-sequence random test), chonkShopLogic.test.ts (stall hit test), shopNoAutoOpen.test.ts (grep).
 2. **Spawn at the stall + shop while dead** (game-dev; arcade-backend, arcade-frontend). chonk.py: `spawn_slots(r)`
    generated per chonk radius from real geometry: centers in the band in front of your own stall within
    `SHOP_REACH`, nearest-first, spaced 2r + 2; `_spawn` takes the first slot free of chonks and rocks, fallback: the

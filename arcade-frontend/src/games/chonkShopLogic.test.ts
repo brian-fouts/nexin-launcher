@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SHOP, ShopProximity, chonkShopItems, goldPopups, hotkeySlot, type ChonkStatic } from "./chonkShopLogic";
+import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, type ChonkStatic } from "./chonkShopLogic";
+import { stallPlace } from "./chonkStallLogic";
 import { tooltip } from "./shopLogic";
 
 // what the server's Game.static() sends (arcade-backend chonk.py stat_text), trimmed to two levels of text per stat
@@ -25,16 +26,15 @@ describe("Chonk shop (plan 2026-12-08 step 5)", () => {
     expect(tooltip(armor, 1000).lines[0]).toBe("MAX");
     expect(items.find((i) => i.key === "hitbox")!.level).toBe(0); // not bought yet
   });
-  it("opens when you step up to the stall, closes when you walk off, and stays shut if you closed it there", () => {
-    const p = new ShopProximity();
-    expect(p.update(false, false)).toBe(null);
-    expect(p.update(true, false)).toBe("open");
-    expect(p.update(true, true)).toBe(null);
-    p.dismiss();
-    expect(p.update(true, false)).toBe(null); // closed by hand: stays closed while standing there
-    expect(p.update(false, false)).toBe(null);
-    expect(p.update(true, false)).toBe("open"); // came back: opens again
-    expect(p.update(false, true)).toBe("close");
+  it("a click on your stall (its whole drawn frame) is a shop click; anywhere else is a hook throw", () => {
+    const r = STAT.shops[0];
+    const [x, y, w, h] = stallPlace(r);
+    expect(onStall(r[0] + r[2] / 2, r[1] + r[3] / 2, r)).toBe(true); // the counter
+    expect(onStall(x + w / 2, y + 2, r)).toBe(true); // the awning
+    expect(onStall(x + w + 1, y + h / 2, r)).toBe(false);
+    expect(onStall(x - 1, y + h / 2, r)).toBe(false);
+    expect(onStall(x + w / 2, y + h + 1, r)).toBe(false);
+    expect(onStall(222, 420, r)).toBe(false); // the river
   });
   it("number keys buy only at the stall", () => {
     expect(hotkeySlot("4", true)).toBe("health");

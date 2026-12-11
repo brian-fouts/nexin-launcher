@@ -7,8 +7,7 @@ import { play } from "../audio";
 import { Snapshots, blendById, lerp, moveVector } from "../util";
 import { Hud } from "./hud";
 import { Shop } from "./shop";
-import { SHOPS } from "./shopLogic";
-import { ShopProximity } from "./chonkShopLogic";
+import { SHOPS, ShopAvailability, shopCue } from "./shopLogic";
 import type { Tile } from "./commandBar";
 import {
   GADGET_ICON, MoveLatch, flintShopItems, gunVerb, rollVerb, GADGET_KEYS, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction,
@@ -18,6 +17,7 @@ import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { arenaStatusLine, flintPixelRatio } from "./flintlockArena";
 import { sizeCanvas, type GameClient, type GameCtx } from "./types";
 
+const CUE = shopCue(SHOPS["flintlock-flags"]); // "B: shop"
 const GUN_SOUND: Record<string, [string, number]> = {
   musket: ["boom2", 0.3], blunderbuss: ["boom3", 0.35], volley: ["thud2", 0.22], mortar: ["lowboom1", 0.4],
 };
@@ -47,7 +47,17 @@ export default function flintlock(c: GameCtx): GameClient {
   const isPlayer = c.role === "player";
   const shop = isPlayer ? new Shop(c.hud, SHOPS["flintlock-flags"], "flintlock-flags",
     (k) => send(st?.guns[k] ? { act: "gun", gun: k } : { act: "buy", item: k })) : null;
-  const prox = new ShopProximity();
+  // owner 2026-12-11: the shop never pops up by itself. B, the HUD's Shop tile or a click on the "B: shop" sign over
+  // your base opens it while you're in your base (the tile lights and the sign shows then); it closes when you leave.
+  // (A click on the base circle itself would eat shots fired at intruders on your flag, so the sign is the click target.)
+  const avail = new ShopAvailability();
+  const cue = { x: 0, y: 0, w: 0, h: 0, on: false }; // the sign's screen rect, for the click
+  const toggleShop = () => { // key and click handlers only (the per-frame path can only close it: shopLogic C5)
+    if (!shop) return;
+    if (shop.isOpen) shop.close();
+    else if (lastG?.me?.base && lastG.me.alive) shop.open();
+    else c.toast("The shop is at your base (the glowing circle)", "#ffd43b");
+  };
 
   const say = (html: string) => {
     feed.push({ html, t0: performance.now() });
@@ -68,13 +78,8 @@ export default function flintlock(c: GameCtx): GameClient {
     const k = e.key.toLowerCase();
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat) {
-      if (k === "b" && shop) {
-        if (shop.isOpen) { shop.close(); prox.dismiss(); }
-        else if (lastG?.me?.base) { shop.open(); prox.reopen(); }
-        else c.toast("The shop is at your base (the glowing circle)", "#ffd43b");
-        return;
-      }
-      if (k === "escape" && shop?.isOpen) { shop.close(); prox.dismiss(); return; }
+      if (k === SHOPS["flintlock-flags"].key && shop) { toggleShop(); return; }
+      if (k === "escape" && shop?.isOpen) { shop.close(); return; }
       if (k === " ") send({ act: "roll" });
       else act(keyAction(k, order));
     }
@@ -97,6 +102,7 @@ export default function flintlock(c: GameCtx): GameClient {
   };
   const pd = (e: PointerEvent) => {
     pm(e);
+    if (e.button === 0 && cue.on && mouse.x >= cue.x && mouse.x <= cue.x + cue.w && mouse.y >= cue.y && mouse.y <= cue.y + cue.h) { toggleShop(); return; }
     if (e.button === 0) { mouse.down = true; send(); }
     if (e.button === 2) { mouse.right = true; walk(); }
   };
@@ -136,8 +142,12 @@ export default function flintlock(c: GameCtx): GameClient {
       key: `use-${g}`, hot: GADGET_KEYS[i], label: st!.gadgets[g].name, icon: GADGET_ICON[g] ?? "•", desc: st!.gadgets[g].desc,
       onClick: () => send({ act: "use", item: g }),
     })));
-    // buying and the armory are the shop popover's (owner: never in the bar where you use things)
+    // buying and the armory are the shop popover's (owner: never in the bar where you use things); the Shop tile only
+    // opens it, lit while you're in your base
+    if (shop) list.push({ key: "shop", hot: SHOPS["flintlock-flags"].key.toUpperCase(), label: "Shop", icon: "🛒",
+      desc: "gadgets and the armory: lit while you're in your base; right-click an item to buy", onClick: toggleShop });
     shell.setTiles(list);
+    avail.repaint(); // new tiles: light the Shop tile again on the next update
   };
 
   return {
@@ -194,8 +204,9 @@ export default function flintlock(c: GameCtx): GameClient {
       if (me && st) {
         tiles();
         if (shop) {
-          const to = prox.update(!!me.base && me.alive, shop.isOpen);
-          if (to === "open") shop.open(); else if (to === "close") shop.close();
+          const ok = !!me.base && me.alive;
+          if (avail.update(ok, shop.isOpen) === "close") shop.close();
+          if (avail.changed) shell.bar.update("shop", { ready: ok }); // class toggled on change only (C2)
           shop.update(flintShopItems(st, me), me.coins, !me.base || !me.alive);
         }
         const gv = gunVerb(me, st.swap_lock), rv = rollVerb(me, st.roll_cd ?? 3);
@@ -217,7 +228,7 @@ export default function flintlock(c: GameCtx): GameClient {
           ],
           hint: me.base ? "At your base: the shop (B) sells gadgets and swaps guns" : "Your base (the glowing circle) has the armory and the shop (B)",
         });
-        shell.afford(me.coins, order.gadgets.map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base: its shop (B) opens there" })));
+        shell.afford(me.coins, order.gadgets.map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press B" })));
         banner.textContent = !me.alive ? `Respawning in ${Math.ceil(me.rs)}` : me.fl !== null && me.fl !== undefined ? "You have the flag: bring it home!" : "";
         banner.classList.toggle("show", !!banner.textContent);
       }
@@ -303,6 +314,21 @@ export default function flintlock(c: GameCtx): GameClient {
         g2.fillStyle = p.hp > 50 ? "#69db7c" : p.hp > 25 ? "#ffd43b" : "#ff6b6b";
         g2.fillRect(s.x - 18, s.y - 2, 36 * Math.max(0, Math.min(1, p.hp / 100)), 5);
         if (p.wd > 0) { g2.fillStyle = "#69a7ff"; g2.fillRect(s.x - 18, s.y + 4, 36 * Math.min(1, p.wd / 50), 3); }
+      }
+      // the availability cue: "B: shop" over my base while I'm in it and the shop is closed (it never opens itself)
+      cue.on = false;
+      const myBase = me && avail.available && shop && !shop.isOpen ? st.bases[me.tm] : null;
+      if (myBase) {
+        const s = scene.toScreen(myBase[0], myBase[1], 150, w, h);
+        if (s.on) {
+          g2.font = "700 15px system-ui, sans-serif";
+          const tw = g2.measureText(CUE).width;
+          cue.x = s.x - tw / 2 - 6; cue.y = s.y - 18; cue.w = tw + 12; cue.h = 24; cue.on = true;
+          g2.fillStyle = "rgba(0,0,0,.55)";
+          g2.fillRect(cue.x, cue.y, cue.w, cue.h);
+          g2.fillStyle = "#ffd43b";
+          g2.fillText(CUE, s.x, s.y);
+        }
       }
       // floating coin pops
       for (let i = floats.length - 1; i >= 0; i--) {

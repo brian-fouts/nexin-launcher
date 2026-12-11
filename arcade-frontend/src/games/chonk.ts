@@ -1,6 +1,6 @@
 import { play } from "../audio";
 import { Blood, drawBanks, drawChain, drawMeatHook, drawRiver, drawRock } from "./chonkArt";
-import { blendById, color, fit, Snapshots, type Fit } from "../util";
+import { blendById, color, fit, Snapshots, toWorld, type Fit } from "../util";
 import { arenaInput } from "./input";
 import { Hud } from "./hud";
 import { drawQueue } from "./queuePath";
@@ -9,10 +9,12 @@ import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
 import { stallFrame, stallPlace } from "./chonkStallLogic";
-import { SHOP, ShopProximity, chonkShopItems, goldPopups, hotkeySlot, type ChonkStatic } from "./chonkShopLogic";
+import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, type ChonkStatic } from "./chonkShopLogic";
+import { ShopAvailability, shopCue } from "./shopLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
+const CUE = shopCue(SHOP); // "U: shop"
 const SNACK: Record<string, [string, string]> = { speed: ["⚡", "#ffe066"], double: ["✖2", "#ff6b6b"], big: ["◎", "#b197fc"], heal: ["✚", "#69db7c"] };
 
 export default function chonk(c: GameCtx): GameClient {
@@ -26,26 +28,41 @@ export default function chonk(c: GameCtx): GameClient {
   const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop") });
   const blood = new Blood();
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
-  // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle; the popover opens when you step up to it.
-  // The client only sends intent ({act: "buy", slot}); range, price, cap and slot are the server's checks.
+  // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
+  // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and "U: shop"
+  // shows at the stall then); it closes on its own when you walk off. The client only sends intent ({act: "buy", slot});
+  // range, price, cap and slot are the server's checks.
   let stat: ChonkStatic | null = null;
   let near = false;
-  const prox = new ShopProximity();
+  let myTm = -1;
+  const avail = new ShopAvailability();
   const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks", (slot) => c.send({ act: "buy", slot })) : null;
-  const toggleShop = () => {
+  const toggleShop = () => { // key and click handlers only (the per-frame path can only close it: shopLogic C5)
     if (!shop) return;
-    if (shop.isOpen) { shop.close(); prox.dismiss(); }
-    else if (near) { shop.open(); prox.reopen(); }
+    if (shop.isOpen) shop.close();
+    else if (near) shop.open();
     else c.toast("Walk up to your shop (the stall at your bank's outer edge) to buy", "#ffd43b");
   };
+  if (shop) shell.setTiles([{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
+    desc: "the six upgrades: lit while you stand at your stall (or click the stall); right-click an item to buy", onClick: toggleShop }]);
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || c.role !== "player") return;
     const k = e.key.toLowerCase();
     if (k === SHOP.key) toggleShop();
-    else if (k === "escape" && shop?.isOpen) { shop.close(); prox.dismiss(); }
+    else if (k === "escape" && shop?.isOpen) shop.close();
     else { const slot = hotkeySlot(k, near); if (slot) c.send({ act: "buy", slot }); }
   };
   window.addEventListener("keydown", kd);
+  // a left click on your own stall opens the shop instead of throwing (capture: runs before arenaInput's hook throw)
+  const stallClick = (e: PointerEvent) => {
+    const r = stat?.shops[myTm];
+    if (e.button !== 0 || !shop || !f || !r) return;
+    const b = c.canvas.getBoundingClientRect(), p = toWorld(f, e.clientX - b.left, e.clientY - b.top);
+    if (!onStall(p.x, p.y, r)) return;
+    e.stopImmediatePropagation();
+    toggleShop();
+  };
+  if (shop) c.canvas.addEventListener("pointerdown", stallClick, { capture: true });
   /** Blood erupts out of whoever the hook hit, sprayed away from the thrower. */
   const gore = (g: any, e: any, now: number, n: number) => {
     const hk = (g.hooks as any[]).reduce((best: any, h: any) => !best || Math.hypot(h.x - e.x, h.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? h : best, null);
@@ -60,14 +77,15 @@ export default function chonk(c: GameCtx): GameClient {
       snaps.push(g, now);
       const myId = g.me?.id;
       near = !!g.me?.shop;
+      myTm = g.me?.tm ?? -1;
       if (shop && stat && g.me) {
-        const to = prox.update(near, shop.isOpen);
-        if (to === "open") shop.open(); else if (to === "close") shop.close();
+        if (avail.update(near, shop.isOpen) === "close") shop.close();
+        if (avail.changed) shell.bar.update("shop", { ready: near }); // the lit tile: class toggled on change only (C2)
         if (near || shop.isOpen) shell.hideTip(); // the tip said "walk up to the stall": done, and it would cover the stall
         const items = chonkShopItems(stat, g.me.up ?? {});
         shop.update(items, g.me.gold ?? 0, !near || !g.me.alive);
         shell.afford(g.me.gold ?? 0, items.filter((i) => i.level < i.max).map((i) => ({ label: i.label, cost: i.cost,
-          how: "walk up to the stall at your bank's outer edge and right-click it in the shop" })));
+          how: "walk up to the stall at your bank's outer edge, press U and right-click it" })));
       }
       for (const e of events) {
         if (e.k === "throw") {
@@ -127,6 +145,10 @@ export default function chonk(c: GameCtx): GameClient {
       g2.save(); g2.beginPath(); g2.rect(0, -g.h, g.w, 3 * g.h); g2.clip(); // the stalls' shadows stop at the map's outer edges
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && near)); // the lantern burns while I can shop
       g2.restore();
+      if (shop && near && !shop.isOpen && stat && g.me) { // the availability cue at my stall (shop closed: it never opens itself)
+        const [sx, sy, sw] = stallPlace(stat.shops[g.me.tm]);
+        label(g2, CUE, sx + sw / 2, sy - 6, 14, "#ffd43b");
+      }
       blood.draw(g2, now);
       if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
@@ -238,7 +260,7 @@ export default function chonk(c: GameCtx): GameClient {
         { key: "kills", icon: "🪝", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" },
         { key: "bought", icon: "⚒", value: row.b ?? 0, title: "upgrade levels bought" }] : []);
       shell.select(row ? { title: `${row.n}${me.alive ? "" : " (down)"}`, rows: [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`], ["Hook", me.cd > 0 ? `${me.cd.toFixed(1)}s` : "ready"],
-          ["Shop", near ? "open (U)" : "walk to your stall"]],
+          ["Shop", near ? "U or click the stall" : "walk to your stall"]],
         hint: "right-click: walk · shift queues · S stops · U shop at your stall" } : { title: "Watching" });
       if (me && !me.alive) label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, h / 2, 26, "#ffd43b");
       if (me) {
@@ -247,7 +269,7 @@ export default function chonk(c: GameCtx): GameClient {
         label(g2, me.cd > 0 ? `Hook ${me.cd.toFixed(1)}` : "HOOK READY", w / 2, h - 24, 14, me.cd > 0 ? "#9aa0b8" : "#1a1a1a", "center", false);
       }
     },
-    destroy() { window.removeEventListener("keydown", kd); input?.destroy(); orcs.dispose(); shop?.destroy(); shell.destroy(); },
+    destroy() { window.removeEventListener("keydown", kd); c.canvas.removeEventListener("pointerdown", stallClick, { capture: true }); input?.destroy(); orcs.dispose(); shop?.destroy(); shell.destroy(); },
   };
 }
 

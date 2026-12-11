@@ -1,8 +1,9 @@
 // Chonk Sticks' shop and gold, the DOM-free part (plan 2026-12-08 step 5; docs/arcade/chonk-sticks.md "Economy + shop
 // numbers"). The server decides everything (range, price, cap, which slots exist, tech X2): this only turns its view
-// and static data into shop items, the stall's "you're close enough" state, and the gold popups.
+// and static data into shop items, the stall hit test, and the gold popups.
 import type { ShopItem } from "./shopLogic";
 import { SHOPS } from "./shopLogic";
+import { stallPlace } from "./chonkStallLogic";
 
 export const SHOP = SHOPS["chonk-sticks"];
 
@@ -21,23 +22,11 @@ export function chonkShopItems(st: ChonkStatic, up: Record<string, number>): Sho
   });
 }
 
-/** Should the popover be open? It follows the stall: opens when you step up to it, closes when you walk off. A player
- *  who closed it by hand keeps it closed until they leave and come back. */
-export class ShopProximity {
-  private was = false;
-  private dismissed = false;
-  /** Returns "open" / "close" when the popover should change, else null. */
-  update(near: boolean, isOpen: boolean): "open" | "close" | null {
-    const entered = near && !this.was, left = !near && this.was;
-    this.was = near;
-    if (left) { this.dismissed = false; return isOpen ? "close" : null; }
-    if (entered && !this.dismissed) return isOpen ? null : "open";
-    if (!near && isOpen) return "close";
-    return null;
-  }
-  /** The player closed it (Esc, ✕ or U) while standing at the stall. */
-  dismiss() { this.dismissed = true; }
-  reopen() { this.dismissed = false; }
+/** A click at world point (x, y) is on the stall drawn for rect r (its whole baked frame, awning included): that
+ *  click opens the shop (owner 2026-12-11: it opens only on U or a click, never by itself). */
+export function onStall(x: number, y: number, r: [number, number, number, number]): boolean {
+  const [fx, fy, fw, fh] = stallPlace(r);
+  return x >= fx && x <= fx + fw && y >= fy && y <= fy + fh;
 }
 
 /** The number keys buy while you're at the stall (1-6, the items' hot keys). */

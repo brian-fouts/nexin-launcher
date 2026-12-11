@@ -42,6 +42,31 @@ export const SHOPS: Record<string, ShopDef> = {
   },
 };
 
+// ------------------------------------------------------------------------------------------------ availability
+/** What the per-frame path may do to an open shop: close it, or nothing. There is no "open" (owner 2026-12-11: "shop
+ *  should never pop up automatically in any map"; tech C5): only a key (the shop's hotkey) or a click (the HUD Shop tile,
+ *  your stall / base) opens it. */
+export type ShopChange = "close" | null;
+
+/** Is the shop available (Chonk: at your stall; Flintlock: in your base)? It closes on its own when it stops being
+ *  available (closing is not popping up), never opens. `changed` says the availability cue (the lit HUD tile) needs
+ *  repainting this update, so the cue is touched only when it changes (tech C2). */
+export class ShopAvailability {
+  private last: boolean | null = null;
+  changed = false;
+  get available() { return this.last === true; }
+  update(available: boolean, isOpen: boolean): ShopChange {
+    this.changed = available !== this.last;
+    this.last = available;
+    return !available && isOpen ? "close" : null;
+  }
+  /** Forget the cue's state (the bar's tiles were rebuilt), so the next update repaints it. */
+  repaint() { this.last = null; }
+}
+
+/** The label drawn at the stall / base while the shop is available, e.g. "U: shop". */
+export const shopCue = (def: ShopDef) => `${def.key.toUpperCase()}: shop`;
+
 // ------------------------------------------------------------------------------------------------ layout
 /** One cell of the grid (hud.css .shop-cell must match), the gap between cells, the frame round the grid. */
 export const CELL = 76, CELL_MIN = 52, CELL_GAP = 6, FRAME = 14, HEAD_H = 30, TIP_H = 92;

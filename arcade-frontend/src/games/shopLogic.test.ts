@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import {
   ATLAS_MAX, atlasImageUrl, atlasProblems, costText, HUD_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
-  spriteCss, tooltip, hasAtlas, SHIPPED_ATLASES, type ShopItem,
+  spriteCss, tooltip, hasAtlas, SHIPPED_ATLASES, ShopAvailability, shopCue, type ShopItem,
 } from "./shopLogic";
 
 const item = (o: Partial<ShopItem> = {}): ShopItem => ({
@@ -111,5 +111,46 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
   it("finds the image next to the json", () => {
     expect(atlasImageUrl("/sprites/bling-my-grunt/shop.json", "shop.png")).toBe("/sprites/bling-my-grunt/shop.png");
     expect(atlasImageUrl("/sprites/x/shop.json", "data:image/png;base64,AA")).toBe("data:image/png;base64,AA");
+  });
+});
+
+describe("shop availability: closes on its own, never opens (owner 2026-12-11, tech C5)", () => {
+  it("closes when it stops being available while open; otherwise nothing", () => {
+    const a = new ShopAvailability();
+    expect(a.update(false, false)).toBe(null);
+    expect(a.update(true, false)).toBe(null); // stepped up to the stall: lights the cue, no pop-up
+    expect(a.available).toBe(true);
+    expect(a.update(true, true)).toBe(null); // opened by hand
+    expect(a.update(false, true)).toBe("close"); // walked off
+    expect(a.update(false, false)).toBe(null);
+  });
+  it("`changed` fires only when availability flips (the HUD tile is repainted then only, C2); repaint() forces one", () => {
+    const a = new ShopAvailability();
+    const seen = [false, false, true, true, true, false].map((v) => { a.update(v, false); return a.changed; });
+    expect(seen).toEqual([true, false, true, false, false, true]);
+    a.repaint();
+    a.update(false, false);
+    expect(a.changed).toBe(true);
+  });
+  it("1000 random enter/leave/dead/alive sequences (200+ steps): only close/null, close only when unavailable and open", () => {
+    let seed = 12345;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (let n = 0; n < 1000; n++) {
+      const a = new ShopAvailability();
+      let near = rnd() < 0.5, alive = true, open = false;
+      for (let i = 0, steps = 200 + Math.floor(rnd() * 100); i < steps; i++) {
+        const r = rnd();
+        if (r < 0.15) near = !near; else if (r < 0.25) alive = !alive; else if (r < 0.35) open = !open; // keys, clicks, Esc
+        const ok = near && alive;
+        const to = a.update(ok, open);
+        expect(to === null || to === "close").toBe(true);
+        expect(to === "close").toBe(!ok && open);
+        if (to === "close") open = false;
+      }
+    }
+  });
+  it("the cue names the shop's key", () => {
+    expect(shopCue(SHOPS["chonk-sticks"])).toBe("U: shop");
+    expect(shopCue(SHOPS["flintlock-flags"])).toBe("B: shop");
   });
 });
