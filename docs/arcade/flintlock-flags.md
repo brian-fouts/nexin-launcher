@@ -133,9 +133,165 @@ One human player (who mostly idled) played against 5 bots:
 
 Screenshots are in `~/Documents/elimination-tournament-research/screenshots/`.
 
+## Art redo: the real Gunner, no temp graphics (planned 2026-12-11)
+
+Owner feedback (verbatim, 2026-12-11):
+1. "i told you i set up the gunner model for you and you didnt use it"
+2. "also you used dev graphics. that's not allowed"
+
+**Type:** feedback on an existing game (art). Owner answers: none needed. The game is live, so the arcade rule (no
+blocking questions until play-testable on production) no longer applies, but every gap below has a sensible default.
+
+**Diagnosis.** The scene loads `/art/characters/game/gunner.glb` + `/art/characters/guns/game/blunderbuss.glb`, but
+those files are only in matchmaker-frontend's art image (`matchmaker.loki-console.com/art/...` is 200,
+`arcade.loki-console.com/art/...` is 404), so every player sees the capsule + cone + box placeholder. The
+rest of `flintlockScene.ts` is temp graphics too, which breaks docs/art/README.md rules 11 (no placeholder
+characters) and 16 (every game gets real art, no temp graphics), plus the "Buildings and ground" rules (no
+circles, fills or plinths on the ground):
+- instanced boxes with canvas grid and chevron textures for floors, walls and ramps
+- box railings on cliff edges
+- cylinder barrels and kegs, box mantlets
+- icosahedron power-ups
+- plane-on-a-pole flags
+- a glowing team ring and disc under each flag room, and a team ring under every player
+- radial-gradient sprites for scorch marks, tar splats and muzzle flashes
+- a sphere fireball for blasts
+
+**Goal.** Every Flintlock Flags player is the owner-approved Gunner (Arissa body, Luka92 blunderbuss, nine clips),
+held and animated the way the Menagerie does it. Every other thing drawn in the arena comes from the art package or
+from shared, already approved art code: no code-built primitive stand-ins and no fallback shapes, not even when the
+art fails to load. Gameplay, server rules, HUD, sounds and the existing tests (backend 400, frontend 337) stay as they
+are. Collision stays exactly as it is: the drawn ground keeps `tileBox` tops and `WALL_DRAW`, so aiming
+(`rayGround`) and fog are unchanged.
+
+**Defaults the plan takes (instead of questions):**
+- **Arena style = the castle style** (docs/art/README.md "Asset sources", Kenney exception), as Castle Squabble uses it:
+  - floors: grey cobblestone paving (Poly Haven `cobblestone_floor_08`, already in arcade-frontend), one shade per level
+  - walls and the Old Fort keep: Kenney Castle Kit wall pieces with `stoneShader`
+  - ramps: `stairs-stone` steps
+  - cliff faces: a grey CC0 photo-scanned rock
+  - cliff edges: low stone parapets (`wall-half` / battlement pieces) instead of the metal railings
+  - Quarry: rock cliffs and a rocky mesa (CC0 rock texture; `rocks-large` / `rocks-small` as scatter on unwalkable
+    edges only)
+- **Team identity without ground circles:** the team colour goes on the Gunner's cloak trim and hood lining, using a
+  mask texture in the art image. `gunner.glb` stays byte-identical to the matchmaker's file. This follows the
+  ownership rule (colour on trim and banners, never rings or fills). Name plates (HUD) already show the team.
+- **Flag rooms:** a team flag on a stone flag stand (Kenney `flag` / `flag-banner-long`, team colour on the cloth), plus
+  team banners on the room's walls or poles at its edge. No ring and no disc. The capture radius stays a server number.
+  The art-director decides how the room reads.
+- **Shield** (4 s after respawn): a pale rim sheen on the Gunner's own material, not a pulsing ring.
+- **Props** (CC0 only, credited):
+  - powder barrel (red-painted), powder keg (smaller, its fuse glows while lit), mantlet (a wooden pavise)
+  - power-ups as potion bottles or rune stones: Ward, Fury and Haste keep the `POWER_LOOK` colours
+  - a carried flag on the back is the same flag model, scaled down
+- **Effects** come from approved shared code:
+  - each shot: the Effects page's "Blunderbuss shot" (flash, smoke, no light) at the muzzle anchor
+  - blasts: Tower Defense's explosion (flash, fireball, debris, smoke)
+  - scorch and tar marks: a CC0 photo-scanned or atlas decal per the brief
+  - balls stay small lead spheres (a ball really is a sphere); the mortar shell is a black iron ball with a fuse spark
+- **The other three guns** (long musket, volley gun, mortar) get their own models (README backlog 19). Until each one
+  ships, the Gunner holds the blunderbuss: real art, not a shape.
+- **Loading:** the match view waits for the Gunner and the arena art, with a loading line in the shared HUD. If loading
+  fails, the HUD shows an error and the scene draws no characters. Placeholders never appear. Local dev without the
+  art image shows the same error.
+
+### Steps
+1. **Brief** (art-director). Write `docs/art/flintlock-flags.md` covering:
+   - a table with one row per temp graphic above: what replaces it, its source (URL, author, license) or the shared
+     art code it reuses, and its triangle and draw-call budget
+   - the arena look for Quarry and Old Fort, at the game camera
+   - the team-colour mask on the Gunner
+   - how flag rooms read without circles
+   - the shield sheen
+   - effects and decals
+   - perf: 12 Gunners plus arena at >= 30 FPS
+   It also names what counts as a fail in review (any ring or disc on the ground, any primitive standing in for a
+   thing, a halo, a plinth). Services: none.
+2. **Gunner and blunderbuss in the arcade art image** (artist).
+   - Copy the matchmaker image's `characters/game/gunner.glb` (sha256 47272672...) and
+     `characters/guns/game/blunderbuss.glb` (922bf515...) into `~/nexin-art-work/stage-arcade`, byte-identical.
+     Copy the full `characters/guns/blunderbuss.glb` too if the gate requires it.
+   - Add the team-colour mask (`characters/game/gunner-team-mask.png`, <= 256 px, UVs of the game LOD).
+   - Run `scripts/art-image.sh arcade-frontend ~/nexin-art-work/stage-arcade` and commit `arcade-frontend/art.lock`.
+   - Credits: Arissa and Luka92 are already on /credits; add "Flintlock Flags" to their "used in".
+   - Tests: `scripts/tests/test_shared_art.sh` asserts that the arcade lock's sha for both gun/Gunner paths equals
+     the matchmaker lock's.
+   - Deploy: `scripts/deploy.sh arcade-frontend`. Check that `arcade.loki-console.com/art/characters/game/gunner.glb`
+     is 200.
+3. **Gunner in play, no fallback** (game-dev, then an art-director live review).
+   - Hold and animate the gun the Menagerie's way: `matchmaker-frontend/src/pages/longGuns.ts` becomes a shared copy
+     at `arcade-frontend/src/art/longGuns.ts` (two-hand hold, `muzzle` anchor, the death drop), replacing `attachGun`.
+   - Delete `placeholderGunner`, `bob`, the tilt-over death and the per-player ring.
+   - Team tint from the mask (one uniform per team, no per-player materials). Shield rim sheen.
+   - The loading gate and the error from Defaults. Plays `hit` on damage and `die` on death.
+   - Change the HUD hint "the glowing circle" to the new flag-room wording.
+   - Tests:
+     - test_shared_art.sh compares the longGuns.ts copy with the original
+     - clip choice moves into `flintlockLogic.ts` (roll > attack > run > aim, plus hit and die), with vitest cases
+     - a vitest that scans `flintlockScene.ts` and fails on `CapsuleGeometry|ConeGeometry|IcosahedronGeometry|RingGeometry|CircleGeometry|placeholder`
+       (the scan grows with steps 4-6)
+   - Deploy: arcade-frontend.
+4. **Arena ground, walls, ramps, cliffs** (art-director brief from step 1, then artist, then art-director review).
+   - Replace the grid and chevron boxes and the railings with the castle-style kit:
+     - cobblestone floors per level
+     - stone cliff faces
+     - `stairs-stone` ramps
+     - kit walls (`stoneShader`)
+     - parapets on cliff edges
+   - Drawn tops stay at `tileBox` heights. Instanced or merged per piece kind (draw calls within the brief's budget).
+   - Tests:
+     - a pure layout function in `flintlockLogic.ts` (or a new `flintlockArena.ts`) that maps each tile and edge to a
+       kit piece and a transform, with vitest cases for both arenas, including that tops equal `Heights.ground`
+     - the scan forbids `BoxGeometry` and canvas grid/ramp textures
+   - Deploy: arcade-frontend.
+5. **Flags, flag rooms and props** (art-director, then artist, then art-director review).
+   - Kenney flags on stands with team cloth; room banners; no ring or disc.
+   - CC0 barrel, keg (lit fuse), mantlet (pavise, scaled to the server rectangle) and power-up models; the carried flag.
+   - Tests:
+     - pool sizes and placement transforms in logic tests
+     - the scan forbids `CylinderGeometry` and `PlaneGeometry` flags
+     - credits entries
+   - Deploy: arcade-frontend.
+6. **Effects and marks** (art-director, then artist, then art-director review).
+   - The Effects-page blunderbuss shot at the muzzle anchor on every `shot` event, sized per gun.
+   - TD's explosion for blasts, as a shared copy.
+   - Scorch decals from the brief's source, keeping the newest 60; tar splats fade.
+   - Remove `radialTex` and the sphere fireball.
+   - Tests:
+     - test_shared_art.sh compares the shared copies
+     - the scan forbids `createRadialGradient` and `SphereGeometry` except for balls and shells
+     - pool caps (no allocation per shot)
+   - Deploy: arcade-frontend.
+7. **Long musket model** (art-director brief, then artist, then art-director review).
+   - Source pick, then build (black-powder rules, four anchors, gate G1-G4).
+   - Ship it to both art images and add it to the Menagerie `GUNS` registry.
+   - Tests: art-check fixtures and `longGuns.test.ts`.
+   - Deploy: matchmaker-frontend and arcade-frontend.
+8. **The gun in the hand follows the player's gun** (game-dev). The view's `gun` picks the registry model, swapped on
+   change, with the blunderbuss for guns that have no model yet. Tests: a vitest for the choice function. Deploy:
+   arcade-frontend.
+9. **Volley gun model** (art-director, then artist, then art-director review). As step 7, with the gate's 4,000-tri
+   volley limit. Deploy: matchmaker-frontend and arcade-frontend.
+10. **Mortar model** (art-director, then artist, then art-director review). As step 7 (`lob` fire kind). Deploy:
+    matchmaker-frontend and arcade-frontend.
+11. **Perf and docs** (cto sets the budget, verifier measures).
+    - Live GPU check: 12 players (bots), both arenas, >= 30 FPS. Record it in this doc.
+    - Rewrite "Look and placeholders" as "Look" with credits.
+
+**Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, a 6+ bot match):
+- `/art/characters/game/gunner.glb` and the blunderbuss return 200.
+- Every player is the animated Gunner, team colour on the cloak, gun in both hands, the right clip for run, aim, fire,
+  roll, hit and die.
+- The arena, flags, props and effects match the brief.
+- A frame inspection shows no primitive stand-ins: no capsule, cone, box floors, icosahedrons or plane flags.
+- No ring, disc or circle on the ground anywhere.
+- After steps 7-10, each gun shows its own model.
+- No console errors. >= 30 FPS on a GPU.
+- All tests pass.
+
 ## Next steps
 
-1. **Gunner art in the arcade.** Add `characters/game/gunner.glb` and `characters/guns/game/blunderbuss.glb` (plus
+1. **Gunner art in the arcade** (now steps 2-3 of "Art redo" above). Add `characters/game/gunner.glb` and `characters/guns/game/blunderbuss.glb` (plus
    musket, volley gun and mortar models when they exist) to the arcade-frontend art image:
    `scripts/art-image.sh arcade-frontend <folder>`, a private ECR push. The scene picks them up with no code change.
    Per-gun models in the hand are not wired yet. The Gunner always holds the blunderbuss.
