@@ -379,6 +379,17 @@ wider fit for the hover anyway, so the fix goes there, not in a new step.
 > "floating" hits are static "Dynamic Pose" stills, plus the rejected "Treading Water").
 > Built instead (framing only): the Menagerie camera follows a clip's hips drift past a 0.3 m dead zone, and a
 > winged character is fitted to the widest pose of all its clips (menagerieScene.ts, menagerieCharacter.ts).
+> **17e fix round 1 (2026-12-11):** the verify of 97987f7 found Feed's near wing 1.9 s below the bottom edge (NDC
+> -1.14): the hips-centred box fit (0.6 x diagonal) ignored perspective, and Feed lunges at the camera. Now the reach
+> is a lathe profile (farthest vertex from the hips per 0.25 m height slice, all clips, 9 poses each), so it holds for
+> any facing, and `reachFit` (menagerieLogic.ts) solves the smallest span that keeps every slice's rim, grown by
+> 0.45 m (the 0.3 m drift dead zone + follow lag), inside 92% of the frame, perspective included, choosing the
+> look-at height too (the camera looks down, so the near low side binds): vampire span 4.27 -> about 4.8. Local run
+> (1400x900, high and low): no frame out of view in any clip; Feed's lowest point NDC -0.71 (was -1.14), widest -0.93.
+> The camera's drift share now eases back (rate 2.5/s) when a clip ends or the hips snap back (Pounce, Dash,
+> Hiss): peak camera speed after a 2 m snap ~2.7 m/s, was 11.6. measureReach skins the vertices itself (bone matrices,
+> <= 1500 sampled per mesh): about 90-120 ms once per session on the Mac for the full model, 30-40 ms for the game
+> LOD (was ~560 ms with Box3 precise bounds). Other creatures have no reach and keep their framing.
 
 **Hover source: Mixamo "Floating"** (upright, legs hanging, slow arm drift). Not yet downloaded by any step (the
 wraith brief names it too, unbuilt), so the artist's **first act is to confirm it exists** in Mixamo search on the

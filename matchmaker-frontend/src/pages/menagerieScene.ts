@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
-import { PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, focusOf, type Creature } from './menagerieLogic'
+import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, easeDrift, focusOf, reachFit, type Creature } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { BuildingActor } from './menagerieBuilding'
@@ -12,14 +12,16 @@ type Actor = Animal | CharacterActor | WagonActor | BuildingActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
 
 const CIRCLE = 9 // metres: the path the animal walks around
-const REACH_FIT = 0.6 // span per metre of a winged character's widest-pose box diagonal
-const FOCUS = new THREE.Vector3(), SHIFT = new THREE.Vector3() // per-frame scratch (no allocation per frame)
+// per-frame scratch (no allocation per frame); EASED is the drift the camera follows, eased on its way back
+const FOCUS = new THREE.Vector3(), SHIFT = new THREE.Vector3(), EASED = new THREE.Vector3(), PREV = new THREE.Vector3()
 /** Where the camera looks this frame: the focus plus the part of a clip's hips drift past the dead zone. */
-function aim(a: Actor): THREE.Vector3 {
+function aim(a: Actor, dt: number): THREE.Vector3 {
   FOCUS.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)
   if (!isCharacter(a)) return FOCUS
   const d = a.drift(SHIFT)
-  return FOCUS.addScaledVector(d, driftShare(d.x, d.z))
+  const k = driftShare(d.x, d.z)
+  easeDrift(EASED, d.x * k, d.z * k, dt) // out at once, back eased: no lurch when the hips snap back (17e)
+  return FOCUS.add(EASED)
 }
 
 /** Photo-scanned grass (ambientCG Grass004, CC0; the same as Tower Defense), one tile every 2.5 m. */
@@ -127,6 +129,7 @@ export class MenagerieScene {
       span = Math.max(0.1, new THREE.Box3().setFromArray(pos).getSize(new THREE.Vector3()).length())
     }
     this.follow.copy(focusOf(a, isCharacter(a))) // a flyer is framed in the air
+    EASED.set(0, 0, 0)
     let lift = span * 0.25
     if (isCharacter(a)) { // frame the posed body (a flying clip can carry it well above its origin)
       a.update(0.3)
@@ -134,13 +137,14 @@ export class MenagerieScene {
       const box = new THREE.Box3().setFromObject(a.object, true)
       lift = box.getCenter(new THREE.Vector3()).y - a.object.position.y
       span = Math.max(span, box.getSize(new THREE.Vector3()).length() * 0.8)
-      if (a.reach) { // winged: fit the widest pose of any clip (flared wings), the camera follows the hips
-        lift = a.reach.getCenter(new THREE.Vector3()).y
-        span = Math.max(span, a.reach.getSize(new THREE.Vector3()).length() * REACH_FIT)
+      if (a.reach) { // winged: fit the widest pose of any clip (flared wings) at any facing, perspective included
+        const fit = reachFit(a.reach, this.camera.fov, this.camera.aspect)
+        lift = fit.lift
+        span = Math.max(span, fit.span)
       }
     }
     this.controls.target.copy(this.follow).add(new THREE.Vector3(0, lift, 0))
-    this.camera.position.copy(this.controls.target).add(new THREE.Vector3(span * 1.1, span * 0.55, span * 1.5))
+    this.camera.position.copy(this.controls.target).add(new THREE.Vector3(...CAMERA_DIR).multiplyScalar(span))
     this.controls.minDistance = span * 0.5
     this.controls.maxDistance = span * 12
     this.setGait(defaultGait(a.gaits))
@@ -220,11 +224,11 @@ export class MenagerieScene {
       }
       a.update(dt)
       // the camera keeps its offset and follows the animal
-      const prev = this.follow.clone()
-      this.follow.lerp(aim(a), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude and a clip's root drift
-      const d = this.follow.clone().sub(prev)
-      this.controls.target.add(d)
-      this.camera.position.add(d)
+      PREV.copy(this.follow)
+      this.follow.lerp(aim(a, dt), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude and a clip's root drift
+      PREV.subVectors(this.follow, PREV)
+      this.controls.target.add(PREV)
+      this.camera.position.add(PREV)
       this.sun.position.set(this.follow.x + 6, 12, this.follow.z + 5)
       this.sun.target.position.copy(this.follow)
     }

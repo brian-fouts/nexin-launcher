@@ -276,3 +276,102 @@ export function driftShare(x: number, z: number, dead = DRIFT_DEADZONE): number 
   const d = Math.hypot(x, z)
   return d <= dead ? 0 : 1 - dead / d
 }
+
+/**
+ * A winged character's widest pose as a hips-centred lathe shape (17e framing): per height slice (`rings`, metres
+ * above the spot), the farthest any vertex of any clip's poses gets from the hips horizontally; `radius` is the
+ * largest, `low`/`high` the lowest/highest point. Turning it about the hips changes nothing, so it holds for every
+ * facing: the character can stand any way round when a clip lunges at the camera.
+ */
+export type Reach = { radius: number; low: number; high: number; rings: { y0: number; y1: number; r: number }[] }
+/** The Menagerie camera's offset per metre of span from the point it looks at. */
+export const CAMERA_DIR: readonly [number, number, number] = [1.1, 0.55, 1.5]
+/** The share of the half-frame (NDC) a fitted reach may fill, so a wing tip never touches an edge. */
+export const REACH_LIMIT = 0.92
+/** Extra horizontal reach for the camera not being exactly over the hips: the drift dead zone plus follow lag. */
+export const REACH_PAD = DRIFT_DEADZONE + 0.15
+const RIM = 48 // points per rim of the cylinder
+
+/** NDC [x, y] of point (px, py, pz), relative to the look-at point, with the camera at that point + span * dir. */
+export function ndcOf(px: number, py: number, pz: number, span: number, fov: number, aspect: number,
+  dir: readonly [number, number, number] = CAMERA_DIR): [number, number] {
+  const [x, y, z] = viewOf(px, py, pz, dir)
+  const depth = z + span * Math.hypot(dir[0], dir[1], dir[2])
+  const t = Math.tan((fov * Math.PI) / 360)
+  return [x / (depth * t * aspect), y / (depth * t)]
+}
+
+/** A point in view axes for a camera looking along -dir: [right, up, distance in front of the look-at plane]. */
+function viewOf(px: number, py: number, pz: number, dir: readonly [number, number, number]): [number, number, number] {
+  const L = Math.hypot(dir[0], dir[1], dir[2])
+  const fx = -dir[0] / L, fy = -dir[1] / L, fz = -dir[2] / L // forward
+  const rl = Math.hypot(fz, fx), rx = -fz / rl, rz = fx / rl // right = forward x world up
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy // up = right x forward
+  return [px * rx + pz * rz, px * ux + py * uy + pz * uz, px * fx + py * fy + pz * fz]
+}
+
+/**
+ * The smallest camera span that keeps the whole reach (every ring grown by `pad`, every facing) inside `limit` of the
+ * frame, with the camera looking at height `lift`, perspective included: the near side of a lunge toward the camera
+ * projects larger than the far side. Pure math.
+ */
+export function reachSpan(r: Reach, fov: number, aspect: number, lift = (r.low + r.high) / 2,
+  dir: readonly [number, number, number] = CAMERA_DIR, limit = REACH_LIMIT, pad = REACH_PAD): number {
+  const L = Math.hypot(dir[0], dir[1], dir[2]), t = Math.tan((fov * Math.PI) / 360)
+  let span = 0
+  rim(r, pad, (px, py, pz) => {
+    const [x, y, z] = viewOf(px, py - lift, pz, dir)
+    // |x| <= limit * t * aspect * (z + span * L), the same for y
+    span = Math.max(span, (Math.abs(x) / (limit * t * aspect) - z) / L, (Math.abs(y) / (limit * t) - z) / L)
+  })
+  return span
+}
+
+/**
+ * The camera fit for a winged character: the look-at height (`lift`, metres above the spot) that needs the smallest
+ * span, and that span. The camera looks down, so the near, low side binds and the best lift sits below the middle.
+ * 41 heights x the rim points: well under a millisecond, once per creature.
+ */
+export function reachFit(r: Reach, fov: number, aspect: number): { span: number; lift: number } {
+  let best = { span: Infinity, lift: (r.low + r.high) / 2 }
+  for (let i = 0; i <= 40; i++) {
+    const lift = r.low + ((r.high - r.low) * i) / 40, span = reachSpan(r, fov, aspect, lift)
+    if (span < best.span) best = { span, lift }
+  }
+  return best
+}
+
+/** The largest |NDC| any rim point of the reach (grown by `pad`) reaches with the camera at `span`, looking at `lift`. */
+export function reachNdc(r: Reach, span: number, fov: number, aspect: number, lift = (r.low + r.high) / 2, pad = 0,
+  dir: readonly [number, number, number] = CAMERA_DIR): number {
+  let worst = 0
+  rim(r, pad, (px, py, pz) => {
+    const [x, y] = ndcOf(px, py - lift, pz, span, fov, aspect, dir)
+    worst = Math.max(worst, Math.abs(x), Math.abs(y))
+  })
+  return worst
+}
+
+/** Every rim point of the reach: each slice's circle (radius + pad) at its bottom and top, RIM points round. */
+function rim(r: Reach, pad: number, at: (x: number, y: number, z: number) => void) {
+  for (const { y0, y1, r: R } of r.rings) {
+    for (let i = 0; i < RIM; i++) {
+      const a = (2 * Math.PI * i) / RIM, x = (R + pad) * Math.cos(a), z = (R + pad) * Math.sin(a)
+      at(x, y0, z); at(x, y1, z)
+    }
+  }
+}
+
+/** Seconds-scale rate the camera's drift share eases back at when a clip ends or the hips snap back to the spot. */
+export const DRIFT_RETURN = 2.5
+/**
+ * Eases the drift the camera follows (`eased`, written in place, x/z): out at once (a pounce stays in view), back
+ * with a first-order ease so the camera doesn't lurch when the hips snap back. Feeds the scene's own follow lerp,
+ * so the camera's speed after a snap starts at zero and peaks near 2.7 m/s for a 2 m snap (was 11.6 m/s).
+ */
+export function easeDrift(eased: { x: number; z: number }, x: number, z: number, dt: number, rate = DRIFT_RETURN): void {
+  if (Math.hypot(x, z) >= Math.hypot(eased.x, eased.z)) { eased.x = x; eased.z = z; return }
+  const k = 1 - Math.exp(-dt * rate)
+  eased.x += (x - eased.x) * k
+  eased.z += (z - eased.z) * k
+}

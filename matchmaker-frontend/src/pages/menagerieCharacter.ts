@@ -14,6 +14,7 @@ import { clipSpeed, slip, type FootSample } from './menagerieGait'
 import { centaurClips, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
 import { hasWings, vampireWings } from './vampireWings'
+import type { Reach } from './menagerieLogic'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
 const SPEED: Record<string, number> = { walk: 1.3, run: 3.6, fly: 7 }
@@ -76,7 +77,9 @@ export function tintMaterials(root: THREE.Object3D, tint: string): THREE.Materia
 }
 
 const ALTITUDE = 3.5 // metres above the ground while flying (scaled with the creature)
-const reachCache = new WeakMap<THREE.AnimationClip, THREE.Box3>()
+/** Reach per clip set, keyed by its first clip; the whole list is checked so another set starting alike can't reuse it. */
+const reachCache = new WeakMap<THREE.AnimationClip, { clips: THREE.AnimationClip[]; reach: Reach }>()
+const sameClips = (a: THREE.AnimationClip[], b: THREE.AnimationClip[]) => a.length === b.length && a.every((c, i) => c === b[i])
 const DRIFT = new THREE.Vector3() // scratch for drift(): no allocation per frame
 
 /**
@@ -125,8 +128,10 @@ export class CharacterActor {
   private longGunTemplate: GunTemplate | null = null
   /** The Hips bone, for drift(): the camera follows a clip that carries the body away (17e framing). */
   private hips: THREE.Object3D | null = null
-  /** Winged characters: the box every clip's poses fill, hips-centred, in the actor's frame (camera fit, 17e). */
-  readonly reach: THREE.Box3 | null = null
+  /** Winged characters: the lathe shape every clip's poses fill, hips-centred (camera fit, 17e). */
+  readonly reach: Reach | null = null
+  /** Milliseconds measureReach took (0 when cached or wingless): the one-time cost, read by the bench (17e-b). */
+  reachMs = 0
 
   private runs = 0
   /** Materials cloned for a tint (tintMaterials): this actor's own, disposed with it. */
@@ -254,38 +259,23 @@ export class CharacterActor {
   }
 
   /**
-   * The box all clips fill (8 poses per clip, precise skinned bounds), each pose shifted so its hips sit over the
-   * origin: the camera follows the hips (drift), so only the pose's own extent matters, wings flared included.
+   * The lathe shape all clips fill (9 poses per clip, skinned vertices), hips-centred: per 0.25 m height slice, each
+   * pose's farthest vertex from its own hips horizontally, and the lowest/highest point. The camera follows the hips
+   * (drift), so only the pose's own extent matters, wings flared included; a lathe shape holds for any facing.
    * Load time only, cached per clip set (the wing layer shares its clips between clones).
    */
-  private measureReach(body: THREE.Object3D, animations: THREE.AnimationClip[], hips: THREE.Object3D): THREE.Box3 {
-    const known = animations[0] && reachCache.get(animations[0])
-    if (known) return known
-    const all = new THREE.Box3(), box = new THREE.Box3(), h = new THREE.Vector3()
-    for (const clip of animations) {
-      const action = this.mixer.clipAction(clip)
-      action.reset().setEffectiveWeight(1).play()
-      for (let i = 0; i <= 8; i++) {
-        this.mixer.setTime((clip.duration * i) / 8)
-        body.updateMatrixWorld(true)
-        box.setFromObject(body, true)
-        hips.getWorldPosition(h)
-        box.translate(h.set(-h.x, 0, -h.z))
-        all.union(box)
-      }
-      action.stop()
-    }
-    this.mixer.setTime(0)
-    if (animations[0]) reachCache.set(animations[0], all)
-    return all
+  private measureReach(body: THREE.Object3D, animations: THREE.AnimationClip[], hips: THREE.Object3D): Reach {
+    return cachedReach(animations, () => {
+      const t0 = performance.now()
+      const reach = measureReach(this.mixer, body, animations, hips)
+      this.reachMs = performance.now() - t0
+      return reach
+    })
   }
 
   /** The hips' horizontal offset from the character's spot (metres, world): what a clip's root motion carried away. */
   drift(out = DRIFT): THREE.Vector3 {
-    out.set(0, 0, 0)
-    if (!this.hips) return out
-    this.hips.getWorldPosition(out).sub(this.object.position)
-    return out.setY(0)
+    return this.hips ? hipsDrift(this.hips, this.object.position, out) : out.set(0, 0, 0)
   }
 
   /** Plays the clip in place on the (still unplaced) body and reads both feet on the ground. */
@@ -484,4 +474,99 @@ export class CharacterActor {
     this.tinted.forEach((m) => m.dispose())
     this.object.removeFromParent()
   }
+}
+
+
+/** The reach of a clip set, measured once per set: the same array contents give the same object (17e-c). */
+export function cachedReach(animations: THREE.AnimationClip[], measure: () => Reach): Reach {
+  const known = animations[0] && reachCache.get(animations[0])
+  if (known && sameClips(known.clips, animations)) return known.reach
+  const reach = measure()
+  if (animations[0]) reachCache.set(animations[0], { clips: animations.slice(), reach })
+  return reach
+}
+
+/** The hips' horizontal offset (world, y = 0) from `spot`, written into `out`. */
+export function hipsDrift(hips: THREE.Object3D, spot: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  return hips.getWorldPosition(out).sub(spot).setY(0)
+}
+
+const REACH_RING = 0.25 // metres: the height slices of the reach's lathe profile
+const REACH_VERTS = 1500 // vertices sampled per mesh and pose: neighbours are cm apart (same reach as every vertex)
+
+/** One mesh's vertices ready for measureReach: bind-space positions and four bone influences each, read once. */
+type ReachMesh = { mesh: THREE.Mesh; pos: Float32Array; bones: Uint16Array | null; weights: Float32Array | null }
+
+function reachMesh(mesh: THREE.Mesh): ReachMesh {
+  const a = mesh.geometry.attributes, n = a.position.count, pos = new Float32Array(n * 3), v = new THREE.Vector3()
+  const skinned = (mesh as THREE.SkinnedMesh).isSkinnedMesh && a.skinIndex && a.skinWeight ? (mesh as THREE.SkinnedMesh) : null
+  const bones = skinned ? new Uint16Array(n * 4) : null, weights = skinned ? new Float32Array(n * 4) : null
+  for (let k = 0; k < n; k++) {
+    v.fromBufferAttribute(a.position as THREE.BufferAttribute, k)
+    if (skinned) v.applyMatrix4(skinned.bindMatrix)
+    pos[k * 3] = v.x; pos[k * 3 + 1] = v.y; pos[k * 3 + 2] = v.z
+    if (bones && weights) for (let j = 0; j < 4; j++) {
+      bones[k * 4 + j] = a.skinIndex.getComponent(k, j)
+      weights[k * 4 + j] = a.skinWeight.getComponent(k, j)
+    }
+  }
+  return { mesh, pos, bones, weights }
+}
+
+/**
+ * Plays every clip on the unplaced body at 9 poses and returns the hips-centred lathe shape its vertices fill (see
+ * CharacterActor.measureReach). Skins the vertices itself from the bone matrices (the same sum as three's
+ * SkinnedMesh.applyBoneTransform, without its four matrix products per vertex). Exported for the tests (17e-a).
+ */
+export function measureReach(mixer: THREE.AnimationMixer, body: THREE.Object3D, animations: THREE.AnimationClip[],
+  hips: THREE.Object3D): Reach {
+  const h = new THREE.Vector3(), W = new THREE.Matrix4(), meshes: ReachMesh[] = []
+  body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry.attributes.position) meshes.push(reachMesh(m)) })
+  let r2 = 0, low = Infinity, high = -Infinity
+  const rings = new Map<number, number>() // height slice -> farthest squared distance from the hips
+  for (const clip of animations) {
+    const action = mixer.clipAction(clip)
+    action.reset().setEffectiveWeight(1).play()
+    for (let i = 0; i <= 8; i++) {
+      mixer.setTime((clip.duration * i) / 8)
+      body.updateMatrixWorld(true)
+      hips.getWorldPosition(h)
+      for (const { mesh, pos, bones, weights } of meshes) {
+        const sk = bones ? (mesh as THREE.SkinnedMesh) : null
+        if (sk) { sk.skeleton.update(); W.multiplyMatrices(sk.matrixWorld, sk.bindMatrixInverse) } else W.copy(mesh.matrixWorld)
+        const bm = sk ? sk.skeleton.boneMatrices : null, w = W.elements
+        for (let k = 0, n = pos.length / 3, step = Math.max(1, Math.round(n / REACH_VERTS)); k < n; k += step) {
+          let x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2]
+          if (bm && bones && weights) {
+            let sx = 0, sy = 0, sz = 0
+            for (let j = k * 4; j < k * 4 + 4; j++) {
+              const f = weights[j]
+              if (f === 0) continue
+              const b = bones[j] * 16
+              sx += f * (bm[b] * x + bm[b + 4] * y + bm[b + 8] * z + bm[b + 12])
+              sy += f * (bm[b + 1] * x + bm[b + 5] * y + bm[b + 9] * z + bm[b + 13])
+              sz += f * (bm[b + 2] * x + bm[b + 6] * y + bm[b + 10] * z + bm[b + 14])
+            }
+            x = sx; y = sy; z = sz
+          }
+          const wx = w[0] * x + w[4] * y + w[8] * z + w[12], wy = w[1] * x + w[5] * y + w[9] * z + w[13]
+          const wz = w[2] * x + w[6] * y + w[10] * z + w[14]
+          const dx = wx - h.x, dz = wz - h.z, d2 = dx * dx + dz * dz, ring = Math.floor(wy / REACH_RING)
+          if (d2 > r2) r2 = d2
+          if (d2 > (rings.get(ring) ?? -1)) rings.set(ring, d2)
+          if (wy < low) low = wy
+          if (wy > high) high = wy
+        }
+      }
+    }
+    action.stop()
+  }
+  mixer.setTime(0)
+  if (!(low <= high)) return { radius: 0, low: 0, high: 0, rings: [] }
+  const out: Reach['rings'] = []
+  for (let i = Math.floor(low / REACH_RING); i <= Math.floor(high / REACH_RING); i++) {
+    const d2 = rings.get(i)
+    if (d2 !== undefined) out.push({ y0: Math.max(low, i * REACH_RING), y1: Math.min(high, (i + 1) * REACH_RING), r: Math.sqrt(d2) })
+  }
+  return { radius: Math.sqrt(r2), low, high, rings: out }
 }
