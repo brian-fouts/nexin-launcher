@@ -1455,6 +1455,19 @@ Frost giant and Mutant.
 7. Feet planted; die ends on the floor, nothing through it.
 8. Game LOD at ~75 px: the lopsided big-arm outline still shows.
 
+**Review round 1 (art-director, 2026-12-11, d2b3503): FAIL, motion.** Look PASS (patchwork, stitches, staples,
+clouded eye, no green/flat head/bolts, taller than the Mutant, lopsided arm). Crush accepted as the one-arm Bash.
+Fix: (1) `hit` is a boxer clip: fists up in a guard at the face from t=0 to the end, head snap back; the idle and walk
+never raise the hands, so every hit snaps into a prizefighter guard. Use Big Stomach Hit with its fold damped, or
+Standing React Large From Front; arms start and end hanging as in idle, small rock, no guard. (2) `die` end pose holds
+the near leg lifted off the floor (frozen mid heel-kick): the kick may stay, but both legs settle flat by the last
+0.5 s. (3) `roar` (Standing Yell) starts and ends in a deep squat with hands on knees and peaks bolt upright with both
+arms pushed forward: reads as squat-then-sleepwalker, the hunch is gone. Swap to Yelling While Standing (hunch kept,
+head and chest up, big arm flexed) or drop `roar` per H1 and record it. Notes: Crush stands still ~0.9 s before the
+wind-up (trim); idle barely moves over 5.4 s; the patch pattern is evenly sized cells (vary sizes next pass).
+Review is pre-deploy: art-motion.py could not film it (not live; local dev lacks deps), so judged from the artist's
+strips + art-pose (pass). Next review films it live with art-motion.py.
+
 ### Scarecrow (`scarecrow`, "Scarecrow")
 
 **Source.**
