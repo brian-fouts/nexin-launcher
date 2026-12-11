@@ -130,3 +130,45 @@ S4 Image growth over steps 2-10:
    - matchmaker art image ≤ +4 MB (three guns)
    - record each step's growth
    - pod resources stay unchanged (static nginx)
+
+## Level art pass (plan "Level art: real arenas, no dev textures", steps 1-8; cto mode=plan 2026-12-11)
+
+R1-R5, A1-A5, C1-C4, B1-B2 and S1-S4 above apply unchanged; "step 11" there means step 8 here. Read from the code:
+one DirectionalLight + one HemisphereLight in `flintlockScene.ts` (kept, no others), fog `#14171a` 1400-2600, camera
+far 6000, MSAA on, DPR uncapped, no KTX2Loader in arcade-frontend. Only one arena is built per match.
+
+L1 Arena draw calls ≤ 24, counted per arena by a pure vitest from `arenaLayout()` (one call per piece kind ×
+   material), not only from `renderer.info`. Target split: floors ≤ 3 (one merged mesh; per-level shade by material
+   colour or vertex colour), cliffs ≤ 2, walls/pillars/doorways ≤ 3, stairs/steps 1, parapets/lips 1, flag rooms ≤ 5
+   (flag, stand, banners, braziers instanced over both bases), scatter ≤ 2, skirt + road ≤ 3. Every Kenney piece used
+   must be single-material (one colormap); a multi-material piece counts once per material.
+L2 Arena triangles ≤ 150k, also from the vitest: Σ(instances × piece tris) from the layout and each GLB's tri count.
+   Wall piece ≤ 300 tris (Old Fort 252 wall tiles → ≤ 76k), stairs ≤ 200, parapet ≤ 100, rock block ≤ 200 (step 5),
+   brazier ≤ 400, scatter ≤ 300 instances total, skirt ≤ 2k, floor + cliffs ≤ 20k. Decimate any piece over its line.
+L3 Arena texture memory ≤ 40 MB GPU (mips in), leaving ≥ 24 MB of R3 for Gunners/props/decals. With JPG (no KTX2
+   transcoder added this pass) a 1024 map costs 5.3 MB, so per arena: ≤ 3 sets at 1024 (diffuse + normal; roughness
+   as a material constant or packed into one ORM map, not a third 1024 map per set), skirt diffuse-only ≤ 512 px.
+   Only the selected arena's textures are fetched and uploaded. `colorSpace` SRGB on diffuse only; anisotropy ≤ 4.
+   The plan's "one 1024 px texture set per arena" is read as "≤ 3 sets per arena, shared by all its levels".
+L4 Load: arena textures + pieces ≤ 4 MB over the wire per arena (record in the step 2 commit); all of it inside the
+   C3 load gate; every arena texture uploaded and every arena material compiled at the gate (`renderer.initTexture`,
+   `renderer.compile`), so the first frame after the gate has no upload stall (> 50 ms frame = FAIL in B1 trace).
+   Match view ready ≤ 3 s after the gate's fetches finish on a laptop. No fallback geometry on failure (C3 error).
+L5 No runtime lights: braziers/fire are emissive + the pooled additive fire, never PointLight/SpotLight; shadows off;
+   the light rig is still exactly the 2 lights above (values per the brief). vitest scan of the arena files forbids
+   `PointLight`, `SpotLight`, `castShadow = true`, `shadowMap.enabled`.
+L6 Static geometry: arena meshes have `matrixAutoUpdate = false` and are built once at match start; zero per-frame
+   work in `flintlockArenaView.ts` except the flag sway (one uniform or one instance matrix per flag, no alloc, A1).
+   Flag sway + fire ≤ 0.3 ms per frame.
+L7 Fill rate: normal-mapped MeshStandard floors on a 2x laptop screen are the new heavy cost. Cap renderer pixel ratio
+   at min(devicePixelRatio, 1.5) in the Flintlock view (CSS size unchanged, so HUD unaffected) unless step 8 shows
+   ≥ 30 fps p95 at DPR 2. Skirt and far terrain use MeshLambert or MeshStandard without normal map.
+L8 Frustum: merged floor/skirt meshes get correct bounding spheres; skirt is 4 side pieces (not one ring) so most
+   are culled from the steep camera; skirt never enters `rayGround`/`Heights.ground` (vitest, plan step 7).
+H1 HUD/viewport fixed (owner rule, commit 938157d): no step edits `hud.css`, `commandBar*.ts` or the HUD layout; the
+   canvas CSS size is identical before/after at 1280x720, 1440x900 and 1920x1080 (harness check in step 8). The
+   loading line and error use the existing HUD status line. The step 6 hint text must fit the fixed bar at 1280 px
+   wide without adding a row (truncate with ellipsis, never wrap to a new row); vitest on the hint/bar logic.
+B3 B1 counts after steps 3, 4, 5, 6 and 7, both arenas, plus the L1/L2 vitest numbers; step 8 runs B2 on both arenas
+   with the full split (render submit ≤ 8 ms with the new arena) and records the L3 texture total
+   (`renderer.info.memory.textures` and the computed MB).
