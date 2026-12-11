@@ -53,3 +53,118 @@ then record its `first`.
 
 Follow-up (not step 11, for the next Ice pass): the L2 hint introduces mirror ice, fast ice and portals at once, and
 walking paths are first named in L5's hint although they appear from L1. One new thing per level applies here too.
+
+## Plan 2026-12-11: owner feedback (easier level 1, purple ice, stacked monsters)
+
+Owner, 2026-12-11 (verbatim): "level 1 needs to be significantly easier.. wider lanes, fewer obstacles, NO SPECIAL
+ICE!!! monsters should patrol slower on a much bigger range so its easier to get the timing right. the purple ice
+throws people into the bank but doesn't kil the,. there is no reason for 3 monsters to be pacing on top of each other"
+
+Goal: Bunny Slope (L1) becomes a gentle first map: wide lanes, plain ice only, few slow monsters with long, readable
+patrols. Banks always kill when you visibly go into them, and no monsters walk through each other on any level.
+
+Findings from the code (planner, 2026-12-11):
+- **Purple ice = mirror ice `m`.** Mirrored steering sends people toward the bank (a click-to-steer target makes you
+  turn away from it). Death in the snow is time-based only (`escape._deaths`: centre over `#` for more than 0.1 s, 0.15 s
+  on easy). At 210 u/s that lets a body dip ~21 units (2/3 of the 1-tile bank) into the drift, which rises from the
+  path edge (`terrainLogic.heightAt`), and slide back out alive. Wobbling along the edge on mirror ice does exactly that.
+  Decision (no question asked; owner may override): what you see is what kills. Die once the centre is more than a
+  few units into the snow (`bank_depth`, Ice preset), keeping the 0.1 s grace only for grazes shallower than that.
+- **"3 monsters pacing on top of each other" = the goblin pack** (`icegen._monsters`, type `pack`, n=3, gap 0.9 tiles on
+  a ping-pong path, `escape._enemy_pos`): at each end the leader turns and walks back through its own followers.
+- Level 1 today: corridor 3 tiles (`icegen.CS = 4`), fast/mirror/black ice by weight, 1 ripple, wolves patrol across the
+  corridor (2 tiles, speed ~0.85-1.15), goblin packs and centaurs possible; skates `K` on its start pad.
+- Owner limits that stay: 3-5 min, 30-100 turns, >= 20 screens, <= 15% ground with >= 2 walking breaks.
+
+Steps:
+1. **game-designer (brief)**, no deploy. Numbers for L1 in this section: lane width (proposal 5 tiles, bank 1-2),
+   monster cap per level and kinds (proposal: wolves only, about half today's count), patrol speed and range
+   (proposal: speed <= 0.6, range = full lane width or a long run along it) with the safe-window math per patrol
+   (time the line is clear >= 2x the time to cross it); `bank_depth` value; pack spacing rule. L2-L6 unchanged except
+   for the pack fix. Ripples and teleporters on L1: ripples off (they hide the ice), teleporters stay (route structure).
+2. **game-dev, arcade-backend**: bank kill by depth. `Preset.bank_depth` (Ice only; Polar/Shroom unchanged), checked
+   in `_deaths` from the centre's distance into the nearest `#` tile. Tests (new `tests/test_escape_bank.py`): sliding
+   straight into a bank kills at plain, fast and boosted speed on normal and easy; a shallow graze (< bank_depth) does
+   not; nobody crosses a 1-tile bank alive; Polar's grace behaviour unchanged. Deploy `scripts/deploy.sh arcade-backend`.
+   CTO (docs/tech/ice-shenanigans.md I1-I3): sweep the tick's movement segment in sub-steps of <= 8 u (max 624 u/s =
+   20.8 u a tick could tunnel past the depth); depth = distance to the nearest non-`#` tile in the 3x3 neighbourhood,
+   never a full-map scan. Tests: 624 u/s at 0/45/90 deg into a 1-tile bank dies; a convex-corner graze survives; perf:
+   8 players hugging a bank for 300 ticks, mean tick < 1.5 ms on the Mac.
+3. **game-dev, arcade-backend (+arcade-frontend only if the goblin drawing assumes the old file)**: packs never overlap.
+   The file walks a loop (out on one side lane, back on the other) or turns as a group, per the brief. Test: for every
+   level of every escape game, sample positions over one full patrol cycle (formula, `_along`; no game loop): any two
+   monster bodies stay >= 1.5 * ENEMY_R apart. Deploy arcade-backend (and arcade-frontend if touched).
+   CTO (I4-I6): positions stay a pure formula of `self.t` (no per-tick state, no pairwise avoidance); the spacing test
+   samples every <= 4 u of travel, excludes guards (trolls lunge by design; say so in a comment) and runs < 2 s;
+   frontend changes reuse existing objects: no per-frame allocation, no extra draw calls.
+4. **level-designer, arcade-backend**: icegen per-level knobs (lane width, `special=False` -> only `.` ice and no
+   ripples, monster cap/kinds, patrol speed/range); L1 uses them; skates `K` move from L1 to L2's start pad; L1 hint
+   names only what L1 has. Search a new L1 seed/`first`, re-pin the map hash. Tests in `test_icegen.py`: L1 has no
+   `f m u` tiles and no ripples, every lane >= the brief's width, monsters within cap/speed/range, the safe-window
+   formula holds, owner limits still pass, L1 generates in one attempt under 200 ms. Deploy arcade-backend.
+   CTO (I7-I8): test that L1's grid size and wall/bank tile count are <= the max of L2-L6; the seed search runs
+   offline only (never at import); the shipped L1 is one pinned attempt < 200 ms and all Ice levels build < 1 s at
+   import.
+5. **game-designer (review)** of step 4 against the brief (map stats + safe windows); fixes loop back to step 4.
+
+Done means (verifier, live at arcade on loki-console.com, Ice Shenanigans): L1 Bunny Slope shows only plain ice
+(no purple, blue-streak or black ice, no ripples), lanes visibly wider than L2, few wolves pacing slowly across long
+spans, no skates on L1 (they are on L2's pad); on L2, sliding into a bank on mirror ice kills you (body in the drift =
+death toast); on any level no group of goblins walks through each other at the ends of their path.
+
+### Brief: step 1 (game-designer, 2026-12-11)
+
+Plan review: OK. Notes folded in here: the plan's "clear >= 2x crossing time" test also passes today's wolves
+(0.59 s clear vs 0.19 s), so it can't show "easier"; this brief uses an absolute launch window instead. Steered grazes
+already die at ~2-6 u of depth (turn radius 24 u, 0.1/0.15 s grace), so `bank_depth` must be small to match what the
+owner sees. Feasibility (map generation only, 300 attempts each, no game sim): 5-tile lanes fit the owner limits and
+I7 with `gw=24, gh=16, sections=4-5`: 7-14% of attempts pass (time >= 180 s is what fails most), so search offline.
+
+**Mechanic order.** L1 Bunny Slope: steering on plain ice, wolves (timing: wait, then go), portals, walking breaks,
+milestones. L2 Zig and Zag: skates `K` on its pad + mirror and fast ice. L3-L6 unchanged. Watch: L2 is now a big step
+up from L1 (3-tile lanes, 12 monsters, two special ices at once); next Ice pass: L2 teaches mirror only, fast ice on L3.
+
+**L1 layout.** Lanes 5 tiles wide, bank 1 tile between neighbouring lanes (`CS = 6`, `_centre` = the middle tile).
+A full waiting loop (48 u across) fits 3x across a lane. Only `.` ice: no `f m u`, no ripples, no `K`. Walking breaks,
+milestones and portals stay (owner limits). Fewer obstacles: 30-45 turns (today 50), time 180-220 s.
+
+**L1 monsters.** Arctic wolves (`patrol`) only: 3-5 (today 10: 6 wolves, 2 goblin packs, 2 centaurs); no trolls on the
+walking breaks. Each wolf paces across the lane at the middle cell of a straight >= 4 cells long, path between the two
+outer lane tile centres (4 tiles = 128 u, today 64 u). Speed field 0.5-0.6 (35-42 u/s, a fifth of plain ice; today
+0.93-1.15). At least 12 tiles (2 cells) of straight before each wolf's line, >= 10 route cells between wolves, none in
+the first 8 route cells (learn to steer first).
+
+**Safe window** per wolf, at its worst lateral line (mid-lane, two equal gaps per cycle), box approximation:
+`W = (L - 2(R + ENEMY_R)) / v + TURN_PAUSE - 2(R + ENEMY_R) / 210`, `v = 70 * speed * enemy_mult`, L in units.
+Target W >= 1.5 s on hard (two 0.72 s waiting loops, so circling once always lands in a window).
+
+| Wolf | v (u/s) | W normal | W hard | W easy |
+|---|---|---|---|---|
+| Today L1 (64 u, 1.15) | 80.5 | 0.36 s | 0.30 s | 0.56 s |
+| New L1 (128 u, 0.6) | 42.0 | 2.15 s | 1.74 s | 3.05 s |
+| New L1 (128 u, 0.5) | 35.0 | 2.57 s | 2.08 s | 3.65 s |
+
+**Bank depth** (Ice only): `bank_depth = 4` u on normal/hard, `6` u on easy (centre that deep in the snow = dead at
+once; ~72% of the body past the edge). Shallower dips keep today's time grace (0.1 / 0.15 s). Max depth inside a 1-tile
+bank is 16 u, so 4 u leaves 12 u of margin against tunnelling (with the CTO's I1 sweep). Death text on `m`: "steered into
+the bank on mirror ice (purple flips your steering)", so the failure is readable.
+
+**Pack spacing** (all levels): the file turns as a group. The rear goblin ping-pongs over the path shortened by the
+file length `(n-1) * gap * T`; members stay `gap * T` apart along the path; at each end all stop `TURN_PAUSE`, face
+back, and the last goblin leads the way back. `gap` stays 0.9 tiles (28.8 u >= 2 * ENEMY_R = 22: bodies never touch).
+Same lane, same sweep as today, so L2-L6 difficulty is unchanged. A path shorter than the file + 2 tiles gets fewer goblins.
+
+**Feedback.** L1 hint names only L1: "On ice you never stop: click (or WASD) to choose where you face. Wolves pace
+across the lane: circle to wait, then slide behind them. Violet portals carry you on." L2 hint adds skates on its pad.
+
+**Done means** (level-designer measures, game-designer re-checks with these numbers):
+1. L1 map: 0 tiles of `f m u K`, 0 ripples; every route cell carved 5x5 (lane 5 tiles), banks 1 tile.
+2. L1 enemies: only `patrol`, count 3-5, speed field 0.5-0.6, path 4 tiles across the lane, mid cell of a straight >= 4
+   cells, >= 12 tiles of straight before it, >= 10 route cells apart, none in the first 8.
+3. Every L1 wolf: W >= 1.5 s at enemy_mult 1.25 (formula above, asserted in `test_icegen.py`).
+4. L1 owner limits: time 180-220 s, turns 30-45, screens >= 20, ground <= 15%, >= 2 breaks; one pinned attempt < 200 ms.
+5. I7: L1 w x h <= 14065 and bank/wall tiles <= 11626 (the max of L2-L6 today).
+6. Skates `K` on L2's start pad; L1/L2 hints as above.
+7. All levels, all escape games: goblins of one pack >= 22 u apart at every sample; any two monster bodies >= 16.5 u
+   (guards excluded); L2-L6 maps byte-identical apart from the pack motion.
+8. `bank_depth` 4 u (6 u easy) on Ice; Polar and Shroom unchanged.
