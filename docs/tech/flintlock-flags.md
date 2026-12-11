@@ -277,3 +277,9 @@ Plan review (2026-12-11): CHANGES. The plan covers the reach math, the bot BFS t
 Missing: J1 (one feet_z helper at every body-z site), J2 (air sub-steps + footprint check), J3 (landing on a mantlet),
 J6 (edges built once per arena, with timings), J7 (jump spam test), J8 (missing-jz tolerance), J9 (jz interpolation,
 actions created once), J10 (clip size, roll clip removed) and J11 (arena budgets re-run in step 3).
+
+Plan review round 2 (65b33e0, 2026-12-11): OK. J1-J3 and J6-J12 are in steps 1-5 with tests. Implementer notes, checked
+at build review: J4 (`reach()`/apex in one Python function that the server step, the bot jump routes and the map
+tests import; no copied constants in the tests) and J5 (a step 1 pytest timing of 600 ticks with 12 bots jumping
+whenever off cooldown, within 10% of the pre-jump baseline, recorded in the commit) are not written into the plan
+text yet.
