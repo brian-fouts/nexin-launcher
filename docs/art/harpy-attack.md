@@ -101,3 +101,14 @@ Done means (on an art-motion.py recording, side + game, plus a front view for th
    machine-perfect; loop seam still clean.
 6. Attack keeps its round-2 path and timing; the body reactions ride on top (the strike downstroke gives a visible lift).
 7. Nothing else from rounds 1-2 regresses (wings always beat, no snaps, talons ahead of the head at contact).
+
+## Build 3 (artist, 2026-12-11): the wings move the whole body
+Recording: ~/nexin-art-work/harpy-attack/build3-2026-12-11 (side, game, front; 30 fps). airborne.ts `BODY`, one layer
+in `build` for fly, hover, attack and hit, driven by each clip's own wing angle (so the strike's downstroke lifts too).
+Measured on the real GLB (fk): hover root bob 0.063 m peak to peak (7.8% of 0.81 m), fly 0.053 m; the root sways
+fore-aft (0.08 m hover) under a steady head: head moves 0.015 m up/down and 0.019 m fore-aft in the hover
+(about 0.4 of the bob). Torso pitches nose-down as it rises (~8-9 deg chest p-p, 35% of it as spine flex), the neck counters.
+Legs keep the hips' pitch from 1/4 beat ago and trail the bob (droop); off during the strike/rake (0.1-0.85 s) so the
+round-2 path is unchanged. Tail: on a new bone under the hips (`mixamorigTail`, added by pinTail) keyed to 60% of the
+hips' turn from 1/4 beat ago plus a droop of up to 0.15 rad as the body rises. Roll about +-3 deg (fly +-2.4) and a 2 cm side
+drift over the 2.63 s loop, two staggered waves; one-shots get their own, zero at both ends.

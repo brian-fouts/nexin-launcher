@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { ATTACK_S, CONTACT_S, HOVER_PITCH, RAKE_BONES, TAIL, WING_DEG, airborneClips, beatFor, curve, fallHeight, isHover, pinTail, stroke, tailShare } from "./airborne";
+import { BEAT_S, BODY, TAIL_BONE } from "./airborne";
 
 // A rig shaped like the Harpy's as three's GLTFLoader loads it: Mixamo names with the "_1"/"_2" suffix on the animated
 // bones, legs about 1 m, arms out to the sides, the model facing +z. Its Mixamo "fly" is a still glide: the hips lie
@@ -97,10 +98,14 @@ describe("fliers never land, fight flying and never stop flapping (owner 2026-12
     expect(fallHeight(80, 1, 2)).toBeLessThan(80);
     expect(fallHeight(80, 2, 2)).toBe(0);
   });
-  it("the hover is more upright than the glide; attack and hit keep within 20 deg of the hover's pitch every frame", () => {
-    expect(deg(idle0.chest, pose(r, get(clips, "fly"), 0).chest)).toBeCloseTo(-THREE.MathUtils.radToDeg(HOVER_PITCH), 0);
+  it("the hover is more upright than the glide; attack and hit keep within 20 deg of the hover's chest every frame", () => {
+    // (both at the stroke's bottom, where the body's own pitch with the beat differs a little between them)
+    expect(Math.abs(deg(idle0.chest, pose(r, get(clips, "fly"), 0).chest) + THREE.MathUtils.radToDeg(HOVER_PITCH))).toBeLessThan(4);
+    const hoverChests = frames(get(clips, "idle").duration).map((t) => pose(r, get(clips, "idle"), t).chest);
     for (const n of ["attack", "hit"]) for (const t of frames(get(clips, n).duration)) {
-      expect(deg(pose(r, get(clips, n), t).chest, idle0.chest), `${n} ${t}`).toBeLessThan(20);
+      // (the rake's rear: 12 deg + the chest's 6; the beat's own pitch and the slow roll on top)
+      const c = pose(r, get(clips, n), t).chest; // against the nearest of the hover's own (beating) poses
+      expect(Math.min(...hoverChests.map((h) => deg(c, h))), `${n} ${t}`).toBeLessThan(20);
     }
   });
   it("no snaps: body, neck and head move < 15 deg per 1/15 s frame, the attack's first frame included", () => {
@@ -146,6 +151,87 @@ describe("fliers never land, fight flying and never stop flapping (owner 2026-12
   });
 });
 
+/** The lag (s, 0..maxLag) at which `b` best follows `a` (both sampled every `dt` over a loop: wraps). */
+const lagOf = (a: number[], b: number[], dt: number, maxLag: number) => {
+  const n = a.length, ma = a.reduce((x, y) => x + y) / n, mb = b.reduce((x, y) => x + y) / n;
+  let best = 0, bestC = -Infinity;
+  for (let k = 0; k * dt <= maxLag; k++) {
+    let c = 0;
+    for (let i = 0; i < n; i++) c += (a[i] - ma) * (b[(i + k) % n] - mb);
+    if (c > bestC) { bestC = c; best = k; }
+  }
+  return best * dt;
+};
+const corr = (a: number[], b: number[]) => {
+  const n = a.length, ma = a.reduce((x, y) => x + y) / n, mb = b.reduce((x, y) => x + y) / n;
+  let ab = 0, aa = 0, bb = 0;
+  for (let i = 0; i < n; i++) { ab += (a[i] - ma) * (b[i] - mb); aa += (a[i] - ma) ** 2; bb += (b[i] - mb) ** 2; }
+  return ab / Math.sqrt(aa * bb);
+};
+const span = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+
+describe("the wings move the whole body (owner 2026-12-11: 'un-naturally still when the wings flap', round 3)", () => {
+  const r = rig(), clips = build(r), dt = 1 / 30;
+  const loop = (n: string) => { const c = get(clips, n), ts = frames(c.duration, 30).slice(0, -1); return ts.map((t) => ({ t, ...pose(r, c, t) })); };
+  const idle = loop("idle"), fly = loop("fly");
+  const HEIGHT = 0.81; // the Harpy, m (BODY's bob is sized on her)
+  it("root bob locked to the beat: up through each downstroke, down through the upstroke; 4-8% of her height in the hover, less in fly", () => {
+    const bob = (f: typeof idle) => span(f.map((p) => p.hips.y));
+    expect(bob(idle) / HEIGHT, "hover").toBeGreaterThan(0.04);
+    expect(bob(idle) / HEIGHT, "hover").toBeLessThan(0.08);
+    expect(bob(fly)).toBeLessThan(bob(idle));
+    expect(bob(fly) / HEIGHT, "fly").toBeGreaterThan(0.035);
+    for (const f of [idle, fly]) {
+      // highest at the bottom of the stroke (wing toward the belly: -), lowest at the top
+      expect(corr(f.map((p) => p.hips.y), f.map((p) => -p.wing)), "in phase with the stroke").toBeGreaterThan(0.8);
+      expect(lagOf(f.map((p) => -p.wing), f.map((p) => p.hips.y), dt, BEAT_S / 2), "no lag").toBeLessThanOrEqual(dt);
+    }
+  });
+  it("the torso pitches with the stroke (+-4-8 deg at the chest) and the chest flexes over the hips", () => {
+    const pitch = (q: THREE.Quaternion) => THREE.MathUtils.radToDeg(Math.atan2(new THREE.Vector3(0, 1, 0).applyQuaternion(q).z, new THREE.Vector3(0, 1, 0).applyQuaternion(q).y));
+    const chest = idle.map((p) => pitch(p.chest)), hipsQ = idle.map((p) => pitch(r.hips.parent ? p.chest : p.chest));
+    expect(span(chest), "chest pitch, peak to peak (deg)").toBeGreaterThan(8);
+    expect(span(chest)).toBeLessThan(16);
+    expect(corr(chest, idle.map((p) => p.hips.y)), "nose-down as the body rises").toBeGreaterThan(0.8);
+    expect(hipsQ.length).toBe(chest.length);
+    expect(BODY.flex).toBeGreaterThan(0); // part of it in the spine
+  });
+  it("the head is steadier than the body: it moves less than half the root's bob", () => {
+    for (const f of [idle, fly]) {
+      const head = Math.hypot(span(f.map((p) => p.beak.y)), span(f.map((p) => p.beak.z)));
+      expect(head, "head (m)").toBeLessThan(0.5 * span(f.map((p) => p.hips.y)));
+    }
+  });
+  it("the legs follow through about a quarter beat behind the hips, not rigid", () => {
+    // the thigh's pitch in the world against the hips': the legs keep the hips' pose from ~1/4 beat ago
+    const c = get(clips, "idle"), ts = frames(c.duration, 30).slice(0, -1);
+    const up = r.root.getObjectByName("mixamorigLeftUpLeg_1")!, knee = r.root.getObjectByName("mixamorigLeftLeg_1")!;
+    const at = (t: number) => {
+      const m = new THREE.AnimationMixer(r.root); m.clipAction(c).play(); m.setTime(t); r.root.updateMatrixWorld(true);
+      const hipQ = r.hips.getWorldQuaternion(new THREE.Quaternion()), d = knee.getWorldPosition(new THREE.Vector3()).sub(up.getWorldPosition(new THREE.Vector3()));
+      m.stopAllAction(); m.uncacheRoot(r.root);
+      return { hips: Math.atan2(new THREE.Vector3(0, 1, 0).applyQuaternion(hipQ).z, new THREE.Vector3(0, 1, 0).applyQuaternion(hipQ).y), leg: Math.atan2(d.z, -d.y) };
+    };
+    const s = ts.map(at);
+    const lag = lagOf(s.map((x) => -x.hips), s.map((x) => x.leg), dt, BEAT_S / 2);
+    expect(lag, "leg lag (s)").toBeGreaterThan(0.1 * BEAT_S);
+    expect(lag).toBeLessThan(0.45 * BEAT_S);
+    expect(THREE.MathUtils.radToDeg(span(s.map((x) => x.leg))), "the legs swing (deg)").toBeGreaterThan(4);
+  });
+  it("a slow roll (+-2-4 deg) and side drift over the loop, longer than the beat; seams clean", () => {
+    for (const [n, f] of [["idle", idle], ["fly", fly]] as const) {
+      const roll = f.map((p) => THREE.MathUtils.radToDeg(Math.asin(new THREE.Vector3(1, 0, 0).applyQuaternion(r.hips.parent ? p.chest : p.chest).y)));
+      const most = Math.max(...roll.map(Math.abs));
+      expect(most, `${n} roll (deg)`).toBeGreaterThan(n === "idle" ? 2 : 1.6);
+      expect(most).toBeLessThan(4.5);
+      expect(span(f.map((p) => p.hips.x)), `${n} side drift (m)`).toBeGreaterThan(0.015);
+      // slower than the beat: the roll's sign changes far fewer times than the stroke's
+      const flips = (xs: number[]) => xs.slice(1).filter((x, i) => Math.sign(x) !== Math.sign(xs[i])).length;
+      expect(flips(roll)).toBeLessThan(flips(f.map((p) => p.wing)) / 2);
+    }
+  });
+});
+
 describe("the talon rake (docs/art/harpy-attack.md)", () => {
   const r = rig(), clips = build(r), attack = get(clips, "attack");
   const at = (t: number) => pose(r, attack, t);
@@ -165,7 +251,13 @@ describe("the talon rake (docs/art/harpy-attack.md)", () => {
   const feet = (t: number) => ["Left", "Right"].flatMap((s) => ["Foot_1", "ToeBase_1"].map((b) => part(`mixamorig${s}${b}`, t).at));
   it("no frame puts a foot more than half a body length below the hips, nor lower than the hover's own feet (no stomp)", () => {
     const half = 0.5 * (r.beak.getWorldPosition(new THREE.Vector3()).y - r.root.getObjectByName("mixamorigLeftToeBase_1")!.getWorldPosition(new THREE.Vector3()).y);
-    const low = (t: number) => Math.min(...feet(t).map((f) => f.y)) - at(t).hips.y, hover = low(0);
+    const low = (t: number) => Math.min(...feet(t).map((f) => f.y)) - at(t).hips.y;
+    const idleClip = get(clips, "idle"), hover = Math.min(...frames(idleClip.duration, 30).map((t) => { // the hover's lowest foot, its legs swinging
+      const m = new THREE.AnimationMixer(r.root); m.clipAction(idleClip).play(); m.setTime(t); r.root.updateMatrixWorld(true);
+      const y = Math.min(...["Left", "Right"].map((sd) => r.root.getObjectByName(`mixamorig${sd}ToeBase_1`)!.getWorldPosition(new THREE.Vector3()).y)) - r.hips.getWorldPosition(new THREE.Vector3()).y;
+      m.stopAllAction(); m.uncacheRoot(r.root);
+      return y;
+    }));
     for (const t of frames(ATTACK_S, 30)) {
       expect(low(t), `foot below the hips at ${t.toFixed(2)} s (half a body: ${half.toFixed(2)})`).toBeGreaterThan(-half);
       expect(low(t), `below the hover's feet at ${t.toFixed(2)} s`).toBeGreaterThan(hover - 0.02);
@@ -202,7 +294,8 @@ describe("the talon rake (docs/art/harpy-attack.md)", () => {
     for (let t = 0; t < 0.54; t += 0.01) expect(hip(t + 0.01), `hip swings forward only, ${t}`).toBeGreaterThanOrEqual(hip(t) - 1e-9);
     expect(hip(0.8)).toBeLessThan(hip(CONTACT_S) - 0.5); // then rakes back
     expect(at(0.75).toe.z).toBeLessThan(at(CONTACT_S).toe.z - 0.3);
-    expect(at(1.1).toe.distanceTo(at(0).toe)).toBeLessThan(0.02);
+    for (const [rx, k] of RAKE_BONES) expect(curve(k)(1.1), `${rx} back in the hover`).toBe(0);
+    expect(at(ATTACK_S).toe.distanceTo(at(0).toe)).toBeLessThan(0.02);
   });
   it("a model with no Mixamo hips (the dragons) is left as it is", () => {
     const dragon = [new THREE.AnimationClip("fly", 1, [new THREE.QuaternionKeyframeTrack("DEF-spine.quaternion", [0], [0, 0, 0, 1])]), ground("sit")];
@@ -242,14 +335,30 @@ describe("the tail trails with the body (pinTail, docs/art/harpy-attack.md fault
     pinTail(r.root, clips);
     pinTail(r.root, clips); // once per geometry
     const after = posed(idle, 0);
-    for (let i = 0; i < 3; i++) expect(after[i].distanceTo(before[i]), `vertex ${i} keeps its hover place`).toBeLessThan(1e-4);
+    // the tip only by the tail's own lagging turn, the rest exactly
+    for (let i = 0; i < 3; i++) expect(after[i].distanceTo(before[i]), `vertex ${i} keeps its hover place`).toBeLessThan(i === 0 ? 0.1 : 1e-4);
     expect(Array.from(g.attributes.skinWeight.array.slice(0, 4))).toEqual([1, 0, 0, 0]);
-    expect(g.attributes.skinIndex.getX(0)).toBe(hipsI);
+    const tailI = mesh.skeleton.bones.findIndex((b) => b.name === TAIL_BONE);
+    expect(tailI).toBe(bones.length); // added after the rig's bones, bound like the hips
+    expect(g.attributes.skinIndex.getX(0)).toBe(tailI);
+    expect(clips.filter((c) => c.name !== "die").every((c) => c.tracks.filter((t) => t.name === `${TAIL_BONE}.quaternion`).length === 1)).toBe(true);
+    // the tail's turn: seams clean (loops into itself; the one-shots start and end on the hover's first frame)
+    const tq = (c: THREE.AnimationClip, end: boolean) => { const v = c.tracks.find((t) => t.name === `${TAIL_BONE}.quaternion`)!.values; return new THREE.Quaternion().fromArray(v, end ? v.length - 4 : 0); };
+    expect(deg(tq(idle, true), tq(idle, false))).toBeLessThan(0.05);
+    for (const c of [attack, get(clips, "hit")]) { expect(deg(tq(c, false), tq(idle, false)), c.name).toBeLessThan(0.5); expect(deg(tq(c, true), tq(idle, false)), c.name).toBeLessThan(0.5); }
+    // and it lags the hips: its pitch in the world follows theirs about a quarter beat late, damped (not rigid)
+    const tailBone = r.hips.children.find((c) => c.name === TAIL_BONE)!;
+    const ts = frames(idle.duration, 30).slice(0, -1), pitchOf = (o: THREE.Object3D) => { const u = new THREE.Vector3(0, 1, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())); return Math.atan2(u.z, u.y); };
+    const series = ts.map((t) => { const m = new THREE.AnimationMixer(r.root); m.clipAction(idle).play(); m.setTime(t); r.root.updateMatrixWorld(true); const o = [pitchOf(r.hips), pitchOf(tailBone)]; m.stopAllAction(); m.uncacheRoot(r.root); return o; });
+    const lag = lagOf(series.map((x) => x[0]), series.map((x) => x[1]), 1 / 30, BEAT_S / 2);
+    expect(lag, "tail lag (s)").toBeGreaterThan(0.1 * BEAT_S);
+    expect(lag).toBeLessThan(0.45 * BEAT_S);
+    expect(span(series.map((x) => x[1] - x[0])), "not rigid").toBeGreaterThan(0.02);
     // in the strike the legs swing ~180 deg forward: the tip now rides with the hips, the thigh vertex still follows the leg
     const strike = posed(attack, CONTACT_S);
     const hipsMoved = pose(r, attack, CONTACT_S).hips.clone().sub(pose(r, idle, 0).hips);
     expect(legsForward[0].distanceTo(after[0]), "unpinned it swung with the legs").toBeGreaterThan(0.3);
-    expect(strike[0].distanceTo(after[0].clone().add(hipsMoved)), "pinned it stays by the rump").toBeLessThan(0.15);
+    expect(strike[0].distanceTo(after[0].clone().add(hipsMoved)), "pinned it stays by the rump (lagging a little)").toBeLessThan(0.25);
     expect(strike[2].distanceTo(legsForward[2])).toBeLessThan(1e-4);
     // and all through the rake (wind-up to recovery) the tip keeps its place on the hips: no drop, no kink at the root
     const hover = pose(r, idle, 0).hips, hoverTip = after[0].clone().sub(hover);

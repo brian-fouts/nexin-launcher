@@ -88,12 +88,30 @@ export const RAKE_BONES: [RegExp, Keys, Axis?][] = [
   [re("Neck"), [[0, 0], [0.25, -0.3], [0.45, 0.05], [0.55, 0.05], [0.9, 0], [ATTACK_S, 0]]],
   [re("Head"), [[0, 0], [0.28, -0.25], [0.45, -0.3], [0.55, -0.3], [0.9, 0], [ATTACK_S, 0]]],
 ];
+/** How much the legs follow the body in the attack (0..1): not while they strike and rake (the round-2 path). */
+export const ATTACK_FOLLOW: Keys = [[0, 1], [0.1, 0], [0.85, 0], [1.05, 1], [ATTACK_S, 1]];
 /** The hit: the chest and head knocked back (small: the body keeps its flying pitch), rad at the knock's peak. */
 export const JOLT: [RegExp, number][] = [[re("Spine1"), -0.18], [re("Spine2"), -0.12], [re("Head"), -0.25]];
 /** The hit's knock, 0..1 over its length. */
 export const joltCurve = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * Math.sqrt(u)));
 /** The hover's legs, own x (rad): drawn back a little so the tail trails behind the more upright body. */
 const HOVER_LEGS: [RegExp, number][] = [[re("(Left|Right)UpLeg"), -0.15]];
+
+/** The wings move the whole body (owner 2026-12-11: "the whole harpy body seems un-naturally still when the wings
+ *  flap"; docs/art/README.md). Per wingbeat: the root rises through each downstroke and sinks through the upstroke
+ *  (`bob`, m peak to peak: 4-8% of the Harpy's ~0.81 m), the torso pitches nose-down as it rises (`gain` x the bob over
+ *  the head's reach, so the head drops back by ~0.3 of the bob) with the chest flexing (`flex` of it in the spine), the
+ *  root swaying back under the head so the head barely moves, the neck countering the pitch; the legs keep the hips'
+ *  pose from `lag` beats ago and trail the bob (`droop`, rad per m). Slower: a roll (`roll`, rad) and a side drift
+ *  (`drift`, m) over the whole loop, two staggered waves so it isn't machine-perfect. */
+export const BODY = { hover: 0.055, fly: 0.045, gain: 1.3, flex: 0.35, lag: 0.25, droop: 4, roll: 3 * D, drift: 0.02 };
+/** The head from the hips in the Mixamo glide (m, up and forward; the Harpy, tuned on her so the head holds stillest), turned with the clip's pitch. */
+export const HEAD_REACH = { y: 0.14, z: 0.62 };
+/** A slow roll / drift over a loop of `T` s, `amp` at most ~1.15x: zero at 0, periodic in T. */
+export const sway = (amp: number, T: number, phase: number) => (t: number) =>
+  amp * (0.8 * Math.sin((2 * Math.PI * t) / T + phase) - 0.8 * Math.sin(phase) + 0.35 * Math.sin((4 * Math.PI * t) / T + 0.9 + phase) - 0.35 * Math.sin(0.9 + phase));
+/** The same for a one-shot of `d` s: zero at both ends (it starts and ends on the hover's first frame). */
+export const swayOnce = (amp: number, d: number, phase: number) => (t: number) => amp * 0.7 * Math.sin((Math.PI * t) / d) * Math.cos((Math.PI * t) / d + phase);
 
 type Axis = "x" | "z";
 const AXES: Record<Axis, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), z: new THREE.Vector3(0, 0, 1) };
@@ -112,6 +130,20 @@ interface Layer {
   lift?: (t: number) => number;
   /** per bone, rad about its own x (or z) */
   bones: [RegExp, (t: number) => number, Axis?][];
+  /** the body's reaction to the wings (BODY): bob peak to peak (m), roll (rad) and side drift (m) over time, and how much
+   *  the legs follow (0..1; the attack keeps its strike path) */
+  body?: { bob: number; roll: (t: number) => number; drift: (t: number) => number; follow?: (t: number) => number };
+}
+
+/** The body's wing-driven motion at t (see BODY): root up/forward/side (m), torso pitch (rad, + nose down). */
+function bodyAt(layer: Layer, t: number) {
+  const b = layer.body;
+  if (!b) return { up: 0, back: 0, side: 0, pitch: 0, roll: 0 };
+  const n = Math.min(1, Math.max(0, (WING_DEG - layer.wing(t)) / (2 * WING_DEG))); // 0 at the top of the stroke, 1 at the bottom
+  const p = layer.pitch(t), reachZ = HEAD_REACH.z * Math.cos(p) + HEAD_REACH.y * Math.sin(p);
+  const reachY = HEAD_REACH.y * Math.cos(p) - HEAD_REACH.z * Math.sin(p);
+  const up = b.bob * n, pitch = (BODY.gain * up) / reachZ;
+  return { up, back: -reachY * pitch, side: b.drift(t), pitch, roll: b.roll(t) };
 }
 
 const FPS = 30;
@@ -127,7 +159,18 @@ function build(name: string, base: THREE.AnimationClip, duration: number, layer:
   const n = Math.max(2, Math.round(duration * FPS) + 1);
   const quats = base.tracks.filter((t) => prop(t) === "quaternion");
   const find = (r: RegExp) => quats.findIndex((t) => r.test(bone(t)));
-  const offs = quats.map((t) => layer.bones.filter(([r]) => r.test(bone(t))).map(([, f, a]) => [f, AXES[a ?? "x"]] as const));
+  const lag = (t: number) => t - BODY.lag * BEAT_S;
+  const follow = (t: number) => (layer.body?.follow?.(t) ?? 1);
+  const legs = (t: number) => { // the legs keep the hips' pitch from a quarter beat ago and trail the bob
+    const now = bodyAt(layer, t), then = bodyAt(layer, lag(t));
+    return follow(t) * ((1 - BODY.flex) * (now.pitch - then.pitch) + BODY.droop * (now.up - then.up));
+  };
+  const reacts: [RegExp, (t: number) => number, Axis?][] = layer.body ? [
+    [re("Spine1"), (t) => (BODY.flex / 2) * bodyAt(layer, t).pitch], [re("Spine2"), (t) => (BODY.flex / 2) * bodyAt(layer, t).pitch],
+    [re("Neck"), (t) => -0.5 * bodyAt(layer, t).pitch], [re("Head"), (t) => -0.5 * bodyAt(layer, t).pitch],
+    [re("(Left|Right)UpLeg"), legs], [re("(Left|Right)Leg"), (t) => -0.6 * legs(t)], [re("(Left|Right)Foot"), (t) => 0.5 * legs(t)],
+  ] : [];
+  const offs = quats.map((t) => [...layer.bones, ...reacts].filter(([r]) => r.test(bone(t))).map(([, f, a]) => [f, AXES[a ?? "x"]] as const));
   const chain = ["Hips", "Spine", "Spine1", "Spine2"].map((b) => find(re(b)));
   const arms = ([["Left", 1], ["Right", -1]] as const).map(([name, side]) =>
     [side, [...ARM.map(([b, s]) => [find(re(name + b)), s] as const), [find(re(name + "ForeArm")), 0] as const]] as const);
@@ -137,7 +180,7 @@ function build(name: string, base: THREE.AnimationClip, duration: number, layer:
   const vi = others.map((t) => new THREE.LinearInterpolant(t.times, t.values, t.getValueSize(), new Float32Array(t.getValueSize())));
   const times = Float32Array.from({ length: n }, (_, i) => (i / (n - 1)) * duration);
   const qv = quats.map(() => new Float32Array(n * 4)), ov = others.map((t) => new Float32Array(n * t.getValueSize()));
-  const X = new THREE.Vector3(1, 0, 0), axis = new THREE.Vector3(), back = new THREE.Vector3(), out = new THREE.Vector3(), wide = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
+  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), axis = new THREE.Vector3(), back = new THREE.Vector3(), out = new THREE.Vector3(), wide = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
   const w = new THREE.Quaternion(), wi = new THREE.Quaternion(), prev = quats.map(() => new THREE.Quaternion());
   const local = quats.map(() => new THREE.Quaternion());
   for (let i = 0; i < n; i++) {
@@ -146,7 +189,8 @@ function build(name: string, base: THREE.AnimationClip, duration: number, layer:
       local[k].fromArray(qi[k].evaluate(tb));
       for (const [f, a] of offs[k]) local[k].multiply(q.setFromAxisAngle(a, f(t)));
     });
-    if (hips >= 0) local[hips].premultiply(q.setFromAxisAngle(X, layer.pitch(t)));
+    const body = bodyAt(layer, t);
+    if (hips >= 0) local[hips].premultiply(q.setFromAxisAngle(X, layer.pitch(t) + (1 - BODY.flex) * body.pitch)).premultiply(q.setFromAxisAngle(Z, body.roll));
     // the wings: each arm swings toward the back (the upstroke) and away from it (the downstroke), about the axis
     // across the arm and the back's normal, in the rig's frame: shoulder first, then the upper arm, the forearm trailing
     w.identity();
@@ -181,9 +225,10 @@ function build(name: string, base: THREE.AnimationClip, duration: number, layer:
     others.forEach((tr, k) => {
       const v = vi[k].evaluate(tb), s = tr.getValueSize();
       if (bone(tr) === bone(quats[hips] ?? tr) && prop(tr) === "position") {
-        v[1] += BOB * Math.max(0, (WING_DEG - deg) / (2 * WING_DEG)); // rides up on the downstroke, never below the glide
+        v[0] += body.side;
+        v[1] += (layer.body ? 0 : BOB * Math.max(0, (WING_DEG - deg) / (2 * WING_DEG))) + body.up; // up on the downstroke, never below the glide
         v[1] += layer.lift?.(t) ?? 0;
-        v[2] += layer.surge(t);
+        v[2] += layer.surge(t) + body.back;
       }
       ov[k].set(v.subarray(0, s), i * s);
     });
@@ -202,16 +247,20 @@ function airborneSet(fly: THREE.AnimationClip): Record<string, THREE.AnimationCl
   const beat = beatFor(fly.duration);
   const beating = (t: number) => WING_DEG * stroke(t / beat);
   const out: Record<string, THREE.AnimationClip> = {
-    fly: build("fly", fly, fly.duration, { at: (t) => t, wing: beating, pitch: still, surge: still, bones: [] }),
-    idle: build("idle", fly, fly.duration, { at: (t) => t, wing: beating, pitch: () => HOVER_PITCH, surge: still, bones: hoverBones() }),
+    fly: build("fly", fly, fly.duration, { at: (t) => t, wing: beating, pitch: still, surge: still, bones: [],
+      body: { bob: BODY.fly, roll: sway(0.8 * BODY.roll, fly.duration, 0.6), drift: sway(BODY.drift, fly.duration, 2.2) } }),
+    idle: build("idle", fly, fly.duration, { at: (t) => t, wing: beating, pitch: () => HOVER_PITCH, surge: still, bones: hoverBones(),
+      body: { bob: BODY.hover, roll: sway(BODY.roll, fly.duration, 0), drift: sway(BODY.drift, fly.duration, 1.9) } }),
   };
   // before the clip and over its last downstroke the wings are the hover's own beat, so both seams (forearm lag included) match
   const pitch = curve(RAKE_PITCH), rake = curve(RAKE_WING), last = ATTACK_S - (1 - UP) * beat;
   const wing = (t: number) => (t < 0 ? beating(t) : t >= last ? beating(t - ATTACK_S) : rake(t));
   out.attack = build("attack", fly, ATTACK_S, { at: still, wing, pitch: (t) => HOVER_PITCH + pitch(t) * D,
     surge: curve(RAKE_SURGE), lift: curve(RAKE_LIFT),
+    body: { bob: BODY.hover, roll: swayOnce(BODY.roll, ATTACK_S, 0.4), drift: swayOnce(BODY.drift, ATTACK_S, 1.2), follow: curve(ATTACK_FOLLOW) },
     bones: [...hoverBones(), ...RAKE_BONES.map(([r, k, a]) => [r, curve(k), a] as [RegExp, (t: number) => number, Axis?])] });
   out.hit = build("hit", fly, hitSeconds(fly), { at: still, wing: beating, pitch: () => HOVER_PITCH, surge: still,
+    body: { bob: BODY.hover, roll: swayOnce(BODY.roll, hitSeconds(fly), -0.5), drift: swayOnce(BODY.drift, hitSeconds(fly), 0) },
     bones: [...hoverBones(), ...JOLT.map(([r, a]) => [r, (t: number) => a * joltCurve(t / hitSeconds(fly))] as [RegExp, (t: number) => number])] });
   HOVERS.add(out.idle);
   return out;
@@ -249,25 +298,90 @@ export function tailShare(v: THREE.Vector3): number {
   return u * u * (3 - 2 * u);
 }
 
-/** Reweights a Mixamo flier's tail toward the hips (tailShare), keeping the shape it has in the hover's first frame: from
- *  then on it trails with the body and no longer follows the legs. Once per geometry (clones share it); no-op without a
- *  hover. */
+/** The bone the tail rides on: a child of the hips at its origin (bound like the hips), keyed to keep the hips' pose from
+ *  TAIL_LAG s ago and to droop as the body rises (TAIL_DROOP, rad per m): it follows the body, never rigid. */
+export const TAIL_BONE = "mixamorigTail";
+export const TAIL_LAG = 0.25 * BEAT_S;
+export const TAIL_DROOP = 4;
+/** ...at most this far (rad): the strike's surge must not swing it down. */
+export const TAIL_DROOP_MAX = 0.15;
+/** How much of the hips' turn since TAIL_LAG ago the tail holds back (0..1): a damped follow. */
+export const TAIL_FOLLOW = 0.6;
+
+/** Adds the tail bone under the hips to every skeleton in `model` that lacks it (after the existing bones). */
+function addTailBone(model: THREE.Object3D): void {
+  const done = new Map<THREE.Skeleton, THREE.Skeleton>();
+  model.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const sk = mesh.skeleton, hi = sk.bones.findIndex((b) => re("Hips").test(b.name));
+    if (hi < 0 || sk.bones.some((b) => b.name === TAIL_BONE)) return;
+    let next = done.get(sk);
+    if (!next) {
+      const hipsBone = sk.bones[hi];
+      let tail = hipsBone.children.find((c) => c.name === TAIL_BONE) as THREE.Bone | undefined;
+      if (!tail) { tail = new THREE.Bone(); tail.name = TAIL_BONE; hipsBone.add(tail); }
+      next = new THREE.Skeleton([...sk.bones, tail], [...sk.boneInverses, sk.boneInverses[hi].clone()]);
+      done.set(sk, next);
+    }
+    mesh.bind(next, mesh.bindMatrix);
+  });
+}
+
+/** The tail bone's track for `clip`: its local turn under the hips (the hips' pose TAIL_LAG ago, drooping as the root
+ *  rises). Before a one-shot's start it looks back into the hover (`hover`); a loop looks back into itself. */
+export function tailTrack(clip: THREE.AnimationClip, hover: THREE.AnimationClip): THREE.QuaternionKeyframeTrack | undefined {
+  const find = (c: THREE.AnimationClip, p: string) => c.tracks.find((t) => re("Hips").test(bone(t)) && prop(t) === p);
+  const sample = (c: THREE.AnimationClip, t: number) => {
+    const q = find(c, "quaternion"), v = find(c, "position");
+    const tt = Math.min(Math.max(t, 0), c.duration);
+    return {
+      q: q ? new THREE.Quaternion().fromArray(new THREE.QuaternionLinearInterpolant(q.times, q.values, 4, new Float32Array(4)).evaluate(tt)) : new THREE.Quaternion(),
+      y: v ? new THREE.LinearInterpolant(v.times, v.values, 3, new Float32Array(3)).evaluate(tt)[1] : 0,
+    };
+  };
+  const qt = find(clip, "quaternion");
+  if (!qt) return undefined;
+  const loops = clip === hover || clip.name === "fly";
+  const back = (t: number) => (t >= 0 ? sample(clip, t) : loops ? sample(clip, t + clip.duration) : sample(hover, t + hover.duration));
+  const X = new THREE.Vector3(1, 0, 0), values: number[] = [], prev = new THREE.Quaternion();
+  for (const t of qt.times) {
+    const now = sample(clip, t), then = back(t - TAIL_LAG);
+    const q = now.q.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(X, -TAIL_DROOP_MAX * Math.tanh((TAIL_DROOP * (now.y - then.y)) / TAIL_DROOP_MAX)).multiply(then.q));
+    q.slerp(new THREE.Quaternion(), 1 - TAIL_FOLLOW);
+    if (prev.dot(q) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+    prev.copy(q);
+    values.push(...q.toArray());
+  }
+  return new THREE.QuaternionKeyframeTrack(`${TAIL_BONE}.quaternion`, Array.from(qt.times), values);
+}
+
+/** Moves a Mixamo flier's tail onto the tail bone (tailShare; the bone sits on the hips), keeping the shape it has in the
+ *  hover's first frame: from then on it trails the body with a lag and no longer follows the legs. Every rebuilt clip
+ *  gets the tail bone's track. Weights once per geometry (clones share it); no-op without a hover. */
 export function pinTail(model: THREE.Object3D, clips: THREE.AnimationClip[]): void {
   const hover = clips.find((c) => isHover(c));
   if (!hover) return;
+  addTailBone(model);
+  for (const c of clips) {
+    if (c.name === "die" || c.tracks.some((t) => bone(t) === TAIL_BONE)) continue;
+    const tr = tailTrack(c, hover);
+    if (tr) c.tracks.push(tr);
+  }
   const meshes: THREE.SkinnedMesh[] = [];
   model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
   if (!meshes.some((m) => !m.geometry.userData.tailPinned)) return;
+  // posed by the hover without the tail's own turn: the tail bone then skins exactly like the hips
   const mixer = new THREE.AnimationMixer(model);
-  mixer.clipAction(hover).play();
+  mixer.clipAction(new THREE.AnimationClip("pose", hover.duration, hover.tracks.filter((t) => bone(t) !== TAIL_BONE))).play();
   mixer.setTime(0);
   model.updateMatrixWorld(true);
   const v = new THREE.Vector3(), posed = new THREE.Vector3(), n = new THREE.Vector3(), sum = new THREE.Vector3();
   const m = new THREE.Matrix4(), skin = new THREE.Matrix4(), nm = new THREE.Matrix3();
   for (const mesh of meshes) {
     const g = mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-    const hips = mesh.skeleton.bones.findIndex((b) => re("Hips").test(b.name));
-    if (hips < 0 || !si || !sw || g.userData.tailPinned) continue;
+    const hips = mesh.skeleton.bones.findIndex((b) => re("Hips").test(b.name)), tailI = mesh.skeleton.bones.findIndex((b) => b.name === TAIL_BONE);
+    if (hips < 0 || tailI < 0 || !si || !sw || g.userData.tailPinned) continue;
     g.userData.tailPinned = true;
     mesh.skeleton.update();
     // bone j's skinning in mesh space: bindMatrixInverse * boneMatrix(j) * bindMatrix
@@ -281,6 +395,7 @@ export function pinTail(model: THREE.Object3D, clips: THREE.AnimationClip[]): vo
       for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0) w.push([si.getComponent(i, k), sw.getComponent(i, k) * (1 - f)]);
       const h = w.find(([j]) => j === hips);
       if (h) h[1] += f; else w.push([hips, f]);
+      for (const x of w) if (x[0] === hips) x[0] = tailI; // the hips' share rides the tail bone (bound like the hips)
       w.sort((a, b) => b[1] - a[1]).splice(4);
       const total = w.reduce((a, [, x]) => a + x, 0);
       skin.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
