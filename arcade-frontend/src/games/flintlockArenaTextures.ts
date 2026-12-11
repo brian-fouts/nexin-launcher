@@ -45,8 +45,9 @@ export const ARENA_TEXTURES: Record<ArenaName, ArenaTextures> = {
   },
   Quarry: {
     sets: [
-      { id: "rocky_gravel", use: "all floors", diffuse: of("quarry", "rocky_gravel_diff.jpg"), normal: of("quarry", "rocky_gravel_nor_gl.jpg"),
-        px: 1024, repeat: 74, roughness: [0.75, 0.95, 0.95], albedo: 0.52 },
+      // step 5 (step-3 ruling): a coarser rock-strewn ground than rocky_gravel, whose grain averaged out to packed sand
+      { id: "rocks_ground_01", use: "all floors (gravel and broken rock)", diffuse: of("quarry", "rocks_ground_01_diff.jpg"),
+        normal: of("quarry", "rocks_ground_01_nor_gl.jpg"), px: 1024, repeat: 82, roughness: [0.75, 0.95, 0.95], albedo: 0.52 },
       { id: "quarry_wall", use: "cliff faces, rock blocks, lips, rock steps, scatter, braziers, the shelf face",
         diffuse: of("quarry", "quarry_wall_diff.jpg"), normal: of("quarry", "quarry_wall_nor_gl.jpg"),
         px: 1024, repeat: 74, roughness: 0.9, albedo: 0.5, grainDeg: -35 },

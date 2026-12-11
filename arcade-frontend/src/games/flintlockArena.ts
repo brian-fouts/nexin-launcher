@@ -6,6 +6,7 @@
 import { ARENA_TEXTURES, type ArenaName, type TexSet } from "./flintlockArenaTextures";
 import { Heights, tileBox } from "./flintlockLogic";
 import { PARAPET_DEPTH, PARAPET_H, bakeParapet, bakeStairs, bakeWall, type Kit, type KitName } from "./flintlockKit";
+import type { RockDraw } from "./flintlockRock";
 
 export const WALL_DRAW = 110; // walls block everything on the server; drawn lower so the tilted camera sees past them
 
@@ -26,12 +27,12 @@ export type WallPiece = { cx: number; cy: number; piece: "wall" | "wall-pillar";
 /** A stair flight on a ramp tile: from `foot` (level below) up to `top` (level above), climbing toward (dx, dy). */
 export type Stair = { cx: number; cy: number; lv: number; foot: number; top: number; dx: number; dy: number };
 
-/** Arenas drawn with the Kenney castle kit (step 4); the others keep the step-3 boxes until their own step. */
+/** Arenas drawn with the Kenney castle kit (step 4); the others (Quarry) with the rock pieces (flintlockRock.ts, step 5). */
 export const KIT_ARENAS: ReadonlySet<ArenaName> = new Set<ArenaName>(["Old Fort"]);
 
 export type Layout = {
   arena: ArenaName;
-  /** Kit walls, stairs and parapets (Old Fort) instead of the temporary boxes and railings. */
+  /** Kit walls, stairs and parapets (Old Fort); else rock blocks, steps and lips (Quarry). */
   kit: boolean;
   heights: Heights;
   /** Walkable flat tiles per level 0/1/2: [cx, cy]. */
@@ -39,7 +40,7 @@ export type Layout = {
   faces: Face[];
   walls: [number, number][];
   ramps: [number, number, number][]; // cx, cy, level (0.5 / 1.5)
-  rails: Face[]; // cliff edges of level 1+ tops: kit parapets (Old Fort), temporary railings until step 5 (Quarry)
+  rails: Face[]; // cliff edges of level 1+ tops: kit parapets (Old Fort), rock lips (Quarry)
   wallPieces: WallPiece[];
   stairs: Stair[];
   bases: { x: number; z: number; y: number; r: number }[];
@@ -60,11 +61,11 @@ export function arenaLayout(st: ArenaStatic): Layout {
     if (lv === null) { L.walls.push([cx, cy]); L.wallPieces.push(wallPiece(hs, cx, cy)); continue; }
     if (isRamp(lv)) { L.ramps.push([cx, cy, lv]); L.stairs.push(stair(hs, cx, cy, lv)); }
     else L.floors[lv].push([cx, cy]);
-    if (kit && isRamp(lv)) continue; // the stair flight draws the ramp tile's sides
+    if (isRamp(lv)) continue; // the stair flight (kit stairs or rock steps) draws the ramp tile's sides
     for (const [dx, dy] of DIRS) {
       let nb = hs.levelAt(cx + dx, cy + dy);
-      // kit: a face toward a ramp tile runs down to the stair's foot (the wall the flight leans on)
-      if (kit && isRamp(nb)) nb = Math.floor(nb!);
+      // a face toward a ramp tile runs down to the stair's foot (the wall the flight leans on)
+      if (isRamp(nb)) nb = Math.floor(nb!);
       if (nb === null || nb >= lv) continue; // walls and higher ground draw their own sides
       const face: Face = { kind: hs.cliff(cx, cy, dx, dy) ? "cliff" : "riser", cx, cy, dx, dy, foot: nb * st.lh, top: lv * st.lh };
       L.faces.push(face);
@@ -117,9 +118,9 @@ export function floorUv(x: number, z: number, level: number, repeat: number): [n
   return [x / repeat + LEVEL_UV_OFFSET * level, -z / repeat + LEVEL_UV_OFFSET * level];
 }
 
-/** Ramp tiles whose stair flight starts on `level` (kit arenas): the floor runs on under the flight. */
+/** Ramp tiles whose stair flight starts on `level`: the floor runs on under the flight. */
 export function underStairs(L: Layout, level: number): [number, number][] {
-  return L.kit ? L.stairs.filter((s) => s.foot === level).map((s) => [s.cx, s.cy]) : [];
+  return L.stairs.filter((s) => s.foot === level).map((s) => [s.cx, s.cy]);
 }
 
 export function floorMesh(L: Layout, level: number, set: TexSet): MeshData {
@@ -191,72 +192,19 @@ export function faceMesh(L: Layout, set: TexSet, kinds: Face["kind"][] = ["cliff
   return m;
 }
 
-/** An axis-aligned box (no bottom face) with world-space UVs, appended to m. */
-export function boxMesh(m: MeshData, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, repeat: number) {
-  const x0 = cx - sx / 2, x1 = cx + sx / 2, y0 = cy - sy / 2, y1 = cy + sy / 2, z0 = cz - sz / 2, z1 = cz + sz / 2;
-  const top: P3[] = [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]];
-  quad(m, top, top.map(([x, , z]) => floorUv(x, z, 0, repeat)), [0, 1, 0]);
-  const sides: [P3, P3[]][] = [
-    [[1, 0, 0], [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]]],
-    [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]],
-    [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
-    [[0, 0, -1], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]]],
-  ];
-  for (const [n, c] of sides) {
-    const { right } = faceFrame(n[0], n[2]);
-    quad(m, c, c.map((p) => { const u = (p[0] * right[0] + p[2] * right[2]) / repeat; return [u, p[1] / repeat] as [number, number]; }), n);
-  }
-}
-export const BOX_TRIS = 10;
-
-/** Temporary box walls (step 4/5 replace them), WALL_DRAW tall, in the arena's stone/rock set. */
-export function wallMesh(L: Layout, set: TexSet): MeshData {
-  const m = mesh(), T = L.heights.tile;
-  if (L.kit) return m; // kit walls (kitMeshes)
-  for (const [cx, cy] of L.walls) {
-    const { top, h } = tileBox(null, L.heights.lh, WALL_DRAW);
-    boxMesh(m, (cx + 0.5) * T, top - h / 2, (cy + 0.5) * T, T, h, T, set.repeat);
-  }
-  return m;
-}
-
-/** Temporary box ramps (steps 4/5 bring stairs), flat at the ramp's ground height as the server. */
-export function rampMesh(L: Layout, set: TexSet): MeshData {
-  const m = mesh(), T = L.heights.tile;
-  if (L.kit) return m; // kit stairs
-  for (const [cx, cy, lv] of L.ramps) {
-    const { top, h } = tileBox(lv, L.heights.lh, WALL_DRAW);
-    boxMesh(m, (cx + 0.5) * T, top - h / 2, (cy + 0.5) * T, T, h, T, set.repeat);
-  }
-  return m;
-}
-
-/** Temporary metal railings on cliff edges (steps 4/5 bring parapets and rock lips): 18 tall, inside their tile. */
-export function railMesh(L: Layout): MeshData {
-  const m = mesh(), T = L.heights.tile;
-  if (L.kit) return m; // kit parapets
-  for (const f of L.rails) {
-    const px = (f.cx + 0.5 + f.dx * 0.47) * T, pz = (f.cy + 0.5 + f.dy * 0.47) * T;
-    boxMesh(m, px, f.top + 9, pz, f.dx ? 3 : T, 18, f.dx ? T : 3, 64);
-  }
-  return m;
-}
-
 /** Temporary until step 6: each flag room's team ring and glow disc (RingGeometry/CircleGeometry, 48 segments). */
 export const BASE_SEGMENTS = 48;
 export const BASE_TRIS = { ring: BASE_SEGMENTS * 2, disc: BASE_SEGMENTS };
 
-/** Every static mesh of the arena, by piece. One draw call each (one material each). */
-export type ArenaMeshes = { floors: MeshData[]; cliffs: MeshData; walls: MeshData; ramps: MeshData; rails: MeshData };
+/** Every static mesh of the arena's ground, by piece. One draw call each (one material each). Walls, stairs and
+ *  edges are kit pieces (kitMeshes, Old Fort) or rock pieces (flintlockRock.ts rockMeshes, Quarry). */
+export type ArenaMeshes = { floors: MeshData[]; cliffs: MeshData };
 
 export function arenaMeshes(L: Layout): ArenaMeshes {
   const [floor, stone] = ARENA_TEXTURES[L.arena].sets;
   return {
     floors: [0, 1, 2].map((lv) => floorMesh(L, lv, floor)),
     cliffs: faceMesh(L, stone),
-    walls: wallMesh(L, stone),
-    ramps: rampMesh(L, stone),
-    rails: railMesh(L),
   };
 }
 
@@ -266,7 +214,7 @@ export function arenaMeshes(L: Layout): ArenaMeshes {
  *  the stair's up direction, so a Gunner stands on the treads (within one step) instead of floating or sinking.
  *  null off the stairs (or in arenas without kit stairs). */
 export function stairY(L: Layout, x: number, y: number): number | null {
-  if (!L.kit || !L.stairs.length) return null;
+  if (!L.stairs.length) return null;
   const T = L.heights.tile, cx = Math.floor(x / T), cy = Math.floor(y / T);
   let idx = stairIndex.get(L);
   if (!idx) stairIndex.set(L, (idx = new Map(L.stairs.map((s) => [s.cy * L.heights.cols + s.cx, s]))));
@@ -322,15 +270,18 @@ export function kitMeshes(L: Layout, kit: Kit): KitDraw[] {
 export type Budget = { calls: number; tris: number; floorAndCliffTris: number; pieces: Record<string, { calls: number; tris: number }> };
 
 /** L1/L2: draw calls and triangles of the arena, from the layout (one call per non-empty piece mesh; 2 per base). */
-export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L), K: KitDraw[] = []): Budget {
+export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L), K: KitDraw[] = [], R: RockDraw | null = null): Budget {
   const pieces: Budget["pieces"] = {};
   const add = (k: string, m: MeshData) => { if (tris(m)) pieces[k] = { calls: 1, tris: tris(m) }; };
   for (const d of K) pieces[d.kind] = { calls: d.materials, tris: d.at.length * tris(d.mesh) };
   M.floors.forEach((f, i) => add(`floor${i}`, f));
   add("cliffs", M.cliffs);
-  add("walls", M.walls);
-  add("ramps", M.ramps);
-  add("rails", M.rails);
+  if (R) {
+    add("blocks", R.blocks);
+    add("steps", R.steps);
+    add("lips", R.lips);
+    if (R.scatter.at.length) pieces.scatter = { calls: 1, tris: R.scatter.at.length * tris(R.scatter.mesh) };
+  }
   if (L.bases.length) pieces.bases = { calls: 2 * L.bases.length, tris: L.bases.length * (BASE_TRIS.ring + BASE_TRIS.disc) };
   const vals = Object.values(pieces);
   return {
@@ -356,6 +307,8 @@ export type ArenaLook = {
   /** Kit arenas: the grey of each kit piece kind under stoneShader (neutral: no Kenney colour). Parapets read lighter
    *  than the floor they sit on (brief: ≥ 0.06). */
   kitShade?: Record<KitPieceKind, number>;
+  /** Rock arenas: the rock lips' colour (lighter than the floor they sit on, brief: ≥ 0.04 rendered). */
+  lipShade?: number;
 };
 
 /** The brief's "Light and surroundings": Old Fort late afternoon, Quarry midday haze. Still exactly 2 lights (L5). */
@@ -378,9 +331,10 @@ export const ARENA_LOOK: Record<ArenaName, ArenaLook> = {
     sun: { color: "#fff1dc", elevDeg: 55, azDeg: 200, intensity: 2.4 },
     hemi: { sky: "#d2d4d2", ground: "#4a4238", intensity: 2.2 }, // shaded cliffs 0.23
     exposure: 1.2,
-    floorShade: [0.42, 0.64, 0.92],
+    floorShade: [0.56, 0.8, 1], // step 5: rocks_ground_01 renders darker than rocky_gravel did
     stoneShade: 0.95,
     normalScale: 1.8,
+    lipShade: 1.2,
   },
 };
 

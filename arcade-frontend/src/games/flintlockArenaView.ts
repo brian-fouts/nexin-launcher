@@ -1,6 +1,7 @@
 // Flintlock Flags arena, drawn (level art plan 2026-12-11 step 3; tech L1-L8): the layout's mesh data
-// (flintlockArena.ts) as a few static meshes: one textured floor per level, the cliff faces, and the temporary box
-// walls, box ramps, railings and base rings (gone in steps 4-6). Built once at match start, never touched per frame
+// (flintlockArena.ts) as a few static meshes: one textured floor per level, the cliff faces, the Old Fort kit pieces
+// (instanced) or the Quarry rock pieces (flintlockRock.ts: merged blocks, steps and lips, instanced scatter), and the
+// temporary base rings (gone in step 6). Built once at match start, never touched per frame
 // (matrixAutoUpdate off), no lights of its own (the scene's sun + hemisphere are set from ARENA_LOOK), no shadows.
 // Textures come in through the load gate (flintlockScene.ts) and are uploaded + compiled before the first frame.
 import * as THREE from "three";
@@ -9,6 +10,7 @@ import type { Kit } from "./flintlockKit";
 import { paintAttr, stone } from "./stoneShader";
 import { ARENA_TEXTURES, type TexSet } from "./flintlockArenaTextures";
 import { TEAM } from "./flintlockLogic";
+import { rockMeshes, type ScatterAt } from "./flintlockRock";
 
 export const MAX_ANISOTROPY = 4;
 
@@ -94,9 +96,13 @@ export class ArenaView {
     });
     const stoneMat = std(stoneSet, look.stoneShade, stoneSet.roughness as number);
     this.add(M.cliffs, stoneMat, "cliffs");
-    this.add(M.walls, stoneMat, "walls"); // temporary until step 5 (Quarry)
-    this.add(M.ramps, stoneMat, "ramps"); // temporary until step 5 (Quarry)
-    this.add(M.rails, this.mat(new THREE.MeshStandardMaterial({ color: "#9aa3ab", metalness: 0.6, roughness: 0.4 })), "rails"); // temporary (Quarry)
+    if (!layout.kit) { // Quarry: rock blocks, steps, lips and scatter in the rock set
+      const R = rockMeshes(layout);
+      this.add(R.blocks, stoneMat, "rock:blocks");
+      this.add(R.steps, stoneMat, "rock:steps");
+      this.add(R.lips, std(stoneSet, look.lipShade ?? look.stoneShade, stoneSet.roughness as number), "rock:lips");
+      if (R.scatter.at.length) this.addScatter(R.scatter.mesh, R.scatter.at, stoneMat);
+    }
     if (layout.kit) {
       if (!kit) throw new Error("arena kit missing");
       const grain = get(stoneSet.diffuse, true)!;
@@ -132,6 +138,19 @@ export class ArenaView {
     im.matrixAutoUpdate = false;
     im.updateMatrix();
     this.kit.push(im);
+    this.group.add(im);
+  }
+
+  /** The scatter rocks: one InstancedMesh (one draw call), static. */
+  private addScatter(d: MeshData, at: ScatterAt[], m: THREE.Material) {
+    const im = new THREE.InstancedMesh(this.geo(geometry(d)), m, at.length);
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), mx = new THREE.Matrix4();
+    at.forEach((a, i) => im.setMatrixAt(i, mx.compose(new THREE.Vector3(a.x, a.y, a.z), q.setFromAxisAngle(up, a.rotY), new THREE.Vector3(a.sx, a.sy, a.sz))));
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    im.name = "rock:scatter";
+    im.matrixAutoUpdate = false;
+    im.updateMatrix();
     this.group.add(im);
   }
 

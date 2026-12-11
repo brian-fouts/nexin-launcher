@@ -68,7 +68,8 @@ function idPass(fs: FlintScene): Uint8Array {
     if (!o.isMesh && !o.isSprite) return;
     saved.set(o, o.material);
     const lv = floors.indexOf(o);
-    const kit = { "kit:parapet": 40, "kit:wall": 50, "kit:pillar": 50, "kit:stairs": 60, cliffs: 70 }[o.name as string];
+    const kit = { "kit:parapet": 40, "kit:wall": 50, "kit:pillar": 50, "kit:stairs": 60, cliffs: 70,
+      "rock:blocks": 50, "rock:steps": 60, "rock:lips": 80, "rock:scatter": 90 }[o.name as string];
     // walls and cliffs split by the sun: faces turned away from it (N.L ≤ 0.05) are "in shade" (id + 1)
     const lit = kit === 50 || kit === 70;
     o.material = lv >= 0 ? basic(10 * (lv + 1)) : rings.has(o) ? basic(100 + rings.get(o)!) : lit ? shadeId(kit!, sunDir) : kit ? basic(kit) : basic(0);
@@ -97,17 +98,18 @@ function means(col: Uint8Array, ids: Uint8Array) {
   const acc = new Map<number, { s: number; n: number; v: number[] }>();
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
-    if (![10, 20, 30, 40, 50, 51, 60, 70, 71, 100, 101].includes(id)) continue; // MSAA edge blends are skipped
+    if (![10, 20, 30, 40, 50, 51, 60, 70, 71, 80, 90, 100, 101].includes(id)) continue; // MSAA edge blends are skipped
     const l = luma(col[i * 4], col[i * 4 + 1], col[i * 4 + 2]);
     const e = acc.get(id) ?? { s: 0, n: 0, v: [] };
     e.s += l; e.n++; if (id < 100) e.v.push(l);
     acc.set(id, e);
   }
-  const out: Record<string, { mean: number; px: number; p99?: number }> = {};
+  const out: Record<string, { mean: number; px: number; p99?: number; std?: number }> = {};
   for (const [id, e] of acc) {
-    const k = id >= 100 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 51: "wallShade", 60: "stairs", 70: "cliff", 71: "cliffShade" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
+    const k = id >= 100 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 51: "wallShade", 60: "stairs", 70: "cliff", 71: "cliffShade", 80: "lip", 90: "scatter" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
     const p99 = e.v.length ? e.v.sort((a, b) => a - b)[Math.floor(e.v.length * 0.99)] : undefined;
-    out[k] = { mean: +(e.s / e.n).toFixed(3), px: e.n, ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}) };
+    const m = e.s / e.n, std = e.v.length ? Math.sqrt(e.v.reduce((a, v) => a + (v - m) ** 2, 0) / e.v.length) : undefined; // texture std (step 5 Done)
+    out[k] = { mean: +m.toFixed(3), px: e.n, ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}), ...(std !== undefined ? { std: +std.toFixed(3) } : {}) };
   }
   return out;
 }
@@ -217,6 +219,18 @@ async function run() {
       await close("close_stairs", sx + T / 2, sy + 10, 120, 200, -190, onStair);
       (report[arena] as Any).stairDraw = onStair.map((p) => ({ x: p.x, y: p.y, drawY: fs.ground(p.x, p.y), serverY: (fs as Any).hs.ground(p.x, p.y) }));
       await close("close_parapet", 20 * T, 9.2 * T, 150, 230); // the centre mound's coping edge (level 1 above level 0)
+    } else { // Quarry rock pieces (step 5)
+      const T = st.tile;
+      await close("close_block", 15 * T, 5.3 * T, 200, 300); // the 2x2 rock block north of mid-map
+      await close("close_lip", 9.6 * T, 12 * T, 150, 230, 140); // the west plateau's rock lip (level 1 above level 0)
+      // the rock steps at tile 18,8 (climbing south onto the centre plateau): Gunners at the bottom, middle and top
+      const sx = 18.5 * T, sy = 8 * T;
+      const onSteps = [P("red", 0, sx, sy + 4), P("green", 1, sx, sy + T / 2), P("red2", 0, sx, sy + T - 4)];
+      await close("close_steps", sx, sy + T / 2, 150, -230, -150, onSteps); // from the north-west, below the flight
+      (report[arena] as Any).stairDraw = onSteps.map((p) => ({ x: p.x, y: p.y, drawY: fs.ground(p.x, p.y), serverY: (fs as Any).hs.ground(p.x, p.y) }));
+      await close("close_scatter", 20 * T, 2 * T, 380, 300); // rubble on the north border blocks
+      await close("close_floor", 20 * T, 5.5 * T, 140, 200); // level 0 gravel and broken rock
+      await close("close_floor2", 3.5 * T, 3 * T, 140, 200); // level 2 shelf
     }
     fs.destroy();
   }
@@ -224,6 +238,7 @@ async function run() {
   out.report = report;
   const pre = document.createElement("pre");
   pre.id = "out";
+  pre.style.display = "none"; // tens of MB of data URLs: laying them out as text froze the page
   pre.textContent = JSON.stringify(out);
   document.body.append(pre);
 }

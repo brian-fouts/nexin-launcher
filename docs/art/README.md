@@ -430,6 +430,13 @@ Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private 
   quarry_wall contrast-stretched to luma p1 0.25 / p99 0.78 (means and hue kept); Quarry `normalScale` 1.8 (ARENA_LOOK).
 - Normals re-encoded q88 4:4:4, diffuse q82. Download Old Fort 1.56 MB, Quarry 2.06 MB (L4 ≤ 4); GPU 22.7 MB each (L3 ≤ 40).
 - Tools (outside the repo): `~/nexin-art-work/ff-arena/tools/{grade,sheet,stats}.py`; raw downloads in `ff-arena/raw/`.
+- Step 5 (2026-12-12): Quarry floors now `rocks_ground_01` (Rob Tuytel, CC0, https://polyhaven.com/a/rocks_ground_01;
+  stones ~5-15 cm, per the step-3 ruling) instead of `rocky_gravel` (removed from the image and credits). Graded to mean
+  0.52, hue 35, saturation 0.13, then large-scale patches flattened (`tools/flatten.py`, periodic blur r40) so the repeat
+  doesn't band at the game camera. Rendered floor std 0.08-0.09 at the game camera (Done ≥ 0.045), means 0.41/0.51/0.57
+  (floorShade 0.56/0.8/1). Quarry download 2.13 MB (L4 ≤ 4), GPU 22.7 MB. Rock blocks, steps, lips and scatter are procedural
+  meshes in `flintlockRock.ts` textured with `quarry_wall` (no new download); lips (lipShade 1.2) render 0.06-0.09
+  lighter than the floor under them. Raw downloads in `ff-arena/raw5/`.
 
 ## Parked assets (in the private art image, not shown anywhere)
 
