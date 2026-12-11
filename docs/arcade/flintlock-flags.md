@@ -1,4 +1,19 @@
-# Flintlock Flags
+# Capture the Flag
+
+**Renamed 2026-12-11** (owner: "rename this game to "capture the flag""): formerly Flintlock Flags. URL
+`/capture-the-flag`; the code keeps its `flintlock*` file names, and the matchmaker App keeps its `FLINTLOCK_FLAGS_*`
+credentials (catalog `env="FLINTLOCK_FLAGS"`), so `ensure_game_app` renames the same App in place.
+
+**Art redo shipped 2026-12-11** (owner: "lets get the new art out the door and then do polish after"):
+- Step 3: the plan-18 Gunner with clips, team dye through the mask, shield sheen, blunderbuss via the shared
+  `src/art/longGuns.ts`. No placeholder Gunner and no rings under players. The HUD shows loading or an error until
+  both the arena and the Gunner are in (20 s gate). Files: `flintlockGunner.ts`.
+- Steps 5-6: Kenney flags and banners in the team dye, stone fire-pit braziers, Poly Haven barrel, keg and tar pot,
+  plank mantlets, glass flasks for power-ups; tracers, iron balls, pooled particles, 60 scorch and 32 tar instanced
+  decals. Files: `flintlockProps.ts`, `flintlockAssets.ts`.
+- The arena is the level-art plan's (steps 3-4 below). Still to do there: Quarry rock pieces (step 5) and the
+  surroundings (step 7).
+- Polish later: musket, volley and mortar models (steps 7-10), shield flicker timing, a perf pass with `renderer.info`.
 
 Two teams of Gunners with black-powder guns play capture the flag on arenas with real heights. It is the first arcade
 game drawn in 3D: three.js renders into the game canvas, with the shared HUD on top.

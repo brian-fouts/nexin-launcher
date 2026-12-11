@@ -1,4 +1,4 @@
-// Flintlock Flags (docs/arcade/flintlock-flags.md): team capture-the-flag with black-powder guns on arenas with real
+// Capture the Flag, formerly Flintlock Flags (docs/arcade/flintlock-flags.md): team capture-the-flag with black-powder guns on arenas with real
 // heights. WASD move, the mouse aims at the ground under it (heights count), hold the left button to fire, Space rolls
 // (and drops you down a ledge), 1-5 use gadgets; at your base 6-0 buy them and Z X C V swap guns.
 // Server-authoritative: this only sends intent and draws what the server lets you see.
@@ -17,7 +17,7 @@ import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { arenaStatusLine, flintPixelRatio } from "./flintlockArena";
 import { sizeCanvas, type GameClient, type GameCtx } from "./types";
 
-const CUE = shopCue(SHOPS["flintlock-flags"]); // "B: shop"
+const CUE = shopCue(SHOPS["capture-the-flag"]); // "B: shop"
 const GUN_SOUND: Record<string, [string, number]> = {
   musket: ["boom2", 0.3], blunderbuss: ["boom3", 0.35], volley: ["thud2", 0.22], mortar: ["lowboom1", 0.4],
 };
@@ -26,7 +26,7 @@ export default function flintlock(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(110);
   const latch = new MoveLatch();
   const scene = new FlintScene();
-  const shell = new Hud(c, { game: "flintlock-flags" });
+  const shell = new Hud(c, { game: "capture-the-flag" });
   const feed: FeedLine[] = [];
   const feedEl = document.createElement("div");
   feedEl.className = "ff-feed";
@@ -45,7 +45,7 @@ export default function flintlock(c: GameCtx): GameClient {
   const aim = { x: 0, y: 0 };
   const floats: { x: number; y: number; text: string; color: string; t0: number }[] = [];
   const isPlayer = c.role === "player";
-  const shop = isPlayer ? new Shop(c.hud, SHOPS["flintlock-flags"], "flintlock-flags",
+  const shop = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag"], "capture-the-flag",
     (k) => send(st?.guns[k] ? { act: "gun", gun: k } : { act: "buy", item: k })) : null;
   // owner 2026-12-11: the shop never pops up by itself. B, the HUD's Shop tile or a click on the "B: shop" sign over
   // your base opens it while you're in your base (the tile lights and the sign shows then); it closes when you leave.
@@ -56,7 +56,7 @@ export default function flintlock(c: GameCtx): GameClient {
     if (!shop) return;
     if (shop.isOpen) shop.close();
     else if (lastG?.me?.base && lastG.me.alive) shop.open();
-    else c.toast("The shop is at your base (the glowing circle)", "#ffd43b");
+    else c.toast("The shop is at your base, between your banners and braziers", "#ffd43b");
   };
 
   const say = (html: string) => {
@@ -78,7 +78,7 @@ export default function flintlock(c: GameCtx): GameClient {
     const k = e.key.toLowerCase();
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat) {
-      if (k === SHOPS["flintlock-flags"].key && shop) { toggleShop(); return; }
+      if (k === SHOPS["capture-the-flag"].key && shop) { toggleShop(); return; }
       if (k === "escape" && shop?.isOpen) { shop.close(); return; }
       if (k === " ") send({ act: "roll" });
       else act(keyAction(k, order));
@@ -144,7 +144,7 @@ export default function flintlock(c: GameCtx): GameClient {
     })));
     // buying and the armory are the shop popover's (owner: never in the bar where you use things); the Shop tile only
     // opens it, lit while you're in your base
-    if (shop) list.push({ key: "shop", hot: SHOPS["flintlock-flags"].key.toUpperCase(), label: "Shop", icon: "🛒",
+    if (shop) list.push({ key: "shop", hot: SHOPS["capture-the-flag"].key.toUpperCase(), label: "Shop", icon: "🛒",
       desc: "gadgets and the armory: lit while you're in your base; click an item to buy", onClick: toggleShop });
     shell.setTiles(list);
     avail.repaint(); // new tiles: light the Shop tile again on the next update
@@ -167,11 +167,11 @@ export default function flintlock(c: GameCtx): GameClient {
         if (e.k === "shot") {
           const [snd, vol] = GUN_SOUND[e.gun] ?? ["thud1", 0.2];
           play(snd, { vol: e.pid === myId ? vol : vol * 0.6, gap: 0.04 });
-          scene.flash(e.x, e.y, now, e.gun === "blunderbuss" ? 40 : 26);
+          scene.shot(e.pid, now);
         } else if (e.k === "boom") { play("boom1|lowboom2", { vol: 0.55, gap: 0.05 }); scene.boom(e.x, e.y, e.r, now); }
-        else if (e.k === "hit") { play("thud1", { vol: 0.35, gap: 0.05 }); scene.flash(e.x, e.y, now, 18, "#ff5a4a"); }
-        else if (e.k === "puff") scene.flash(e.x, e.y, now, 12, "#b9b2a6");
-        else if (e.k === "tar") { play("slime1", { vol: 0.5 }); scene.splat(e.x, e.y, e.r, "rgba(60,38,20,0.85)"); }
+        else if (e.k === "hit") { play("thud1", { vol: 0.35, gap: 0.05 }); scene.hit(e.pid, now); }
+        else if (e.k === "puff") scene.puff(e.x, e.y);
+        else if (e.k === "tar") { play("slime1", { vol: 0.5 }); scene.splat(e.x, e.y, e.r, now); }
         else if (e.k === "kill") {
           scene.died(e.vid);
           play("groan1|groan2", { vol: 0.5 });
@@ -226,7 +226,7 @@ export default function flintlock(c: GameCtx): GameClient {
             ...(buffs ? [["Power", buffs] as [string, string]] : []),
             ...(me.fl !== null && me.fl !== undefined ? [["Flag", "you carry it: run home!"] as [string, string]] : []),
           ],
-          hint: me.base ? "At your base: the shop (B) sells gadgets and swaps guns" : "Your base (the glowing circle) has the armory and the shop (B)",
+          hint: me.base ? "At your base: the shop (B) sells gadgets and swaps guns" : "Your base (the flag between your banners and braziers) has the armory and the shop (B)",
         });
         shell.afford(me.coins, order.gadgets.map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press B" })));
         banner.textContent = !me.alive ? `Respawning in ${Math.ceil(me.rs)}` : me.fl !== null && me.fl !== undefined ? "You have the flag: bring it home!" : "";
@@ -264,7 +264,7 @@ export default function flintlock(c: GameCtx): GameClient {
         const nb = nextOf.get(p.id);
         const step = q && nb ? Math.hypot(nb.x - q.x, nb.y - q.y) : 0;
         return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: latch.moving(p.id, step, now),
-          rolling: p.rl, firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf };
+          rolling: p.rl, firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf, tar: p.tar };
       });
       shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, shell.bottomH);
       scene.resize(w, h, dpr);

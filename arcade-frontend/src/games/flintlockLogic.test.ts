@@ -127,7 +127,7 @@ describe("the base shop popover (owner: never buy from the bar where you use thi
   } as unknown as Static;
   it("lists every gadget (with how many you carry) and every gun (the one in hand held), matching the shop's cells", () => {
     const items = flintShopItems(st, { inv: { bomb: 2 }, gun: "musket" });
-    expect(items.map((i) => i.key)).toEqual(SHOPS["flintlock-flags"].items.map((i) => i.key));
+    expect(items.map((i) => i.key)).toEqual(SHOPS["capture-the-flag"].items.map((i) => i.key));
     const bomb = items.find((i) => i.key === "bomb")!, musket = items.find((i) => i.key === "musket")!, mortar = items.find((i) => i.key === "mortar")!;
     expect(bomb.badge).toBe("x2");
     expect(costText(bomb)).toBe("15 coins");

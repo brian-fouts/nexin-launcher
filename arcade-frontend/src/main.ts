@@ -25,7 +25,7 @@ import { NetMeter, PING_EVERY } from "./netMeter";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
-  "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "flintlock-flags": flintlock,
+  "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "capture-the-flag": flintlock,
 };
 
 const app = document.getElementById("app")!;

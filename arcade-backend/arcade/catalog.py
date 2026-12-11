@@ -10,13 +10,14 @@ class GameSpec:
     module: str  # arcade.games.<module>, which defines Game
     players: tuple  # (min, max) humans
     schema: list = field(default_factory=list)  # launcher create-form settings (all have defaults)
+    env: str = ""  # credential prefix when it differs from the slug's (a renamed game keeps its matchmaker App)
 
     def game_class(self):
         return importlib.import_module(f"arcade.games.{self.module}").Game
 
     @property
     def env_prefix(self) -> str:
-        return self.slug.upper().replace("-", "_")
+        return self.env or self.slug.upper().replace("-", "_")
 
 
 def _bots(default: int, mx: int = 7) -> dict:
@@ -74,13 +75,13 @@ GAMES = {g.slug: g for g in [
     ]),
     # 2026-12-11 (owner's brief): team capture-the-flag shooter with real heights, played by the Gunner; 2-12 players
     # in two teams, the host fills seats with bots; timed (5-25 min, default 10), mercy at 3 captures ahead
-    GameSpec("flintlock-flags", "Flintlock Flags", "flintlock", (1, 12), [
+    GameSpec("capture-the-flag", "Capture the Flag", "flintlock", (1, 12), [
         _bots(5, 11),
         {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Quarry", "Old Fort", "random"],
          "default": "Quarry"},
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
          "min": 5, "max": 25, "default": 10},
-    ]),
+    ], env="FLINTLOCK_FLAGS"),  # renamed from Flintlock Flags (owner 2026-12-11): same matchmaker App
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS]),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS]),
     GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS]),

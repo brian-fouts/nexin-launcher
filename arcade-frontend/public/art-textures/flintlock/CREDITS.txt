@@ -1,0 +1,13 @@
+Capture the Flag (formerly Flintlock Flags): CC0 sources from Poly Haven (https://polyhaven.com, CC0 1.0).
+Textures resized to 512 px; models decimated (Blender) and their colour map kept at 256 px.
+
+art-textures/flintlock/
+  weathered_planks_diff_512.jpg  weathered_planks   Dario Barresi, Dimitrios Savva   (mantlets)
+  decals.png                     burned_ground_01 (Rob Tuytel) and asphalt_02 (Rob Tuytel): scorch and tar cut-outs
+
+models/flintlock/
+  barrel.glb    barrel_03       Serhii Khromov     (powder barrel and keg, <= 400 tris)
+  fire-pit.glb  stone_fire_pit  Sebastian Platen   (flag-room braziers, <= 400 tris)
+  tar-pot.glb   ceramic_pot     Aron Lyczek        (tar bomb, <= 150 tris)
+
+Also used: Kenney Castle Kit (CC0, models/castle/: flag, flag-banner-long).

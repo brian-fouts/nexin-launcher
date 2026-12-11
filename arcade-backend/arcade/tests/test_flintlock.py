@@ -515,3 +515,12 @@ def test_knockback_is_harder_point_blank_than_far_and_capped():
     (k_near, _), (k_far, _) = shove(1.0), shove(5.0)
     assert k_near > k_far > 0 or k_far == 0
     assert k_near <= F.KNOCK_MAX + 1e-6
+
+
+def test_renamed_to_capture_the_flag_keeping_its_app():
+    """Owner 2026-12-11: the game is "Capture the Flag" at /capture-the-flag; it keeps the FLINTLOCK_FLAGS credentials,
+    so the matchmaker App is renamed in place (ensure_game_app), not duplicated."""
+    from arcade.catalog import GAMES
+    spec = GAMES["capture-the-flag"]
+    assert spec.name == "Capture the Flag" and spec.env_prefix == "FLINTLOCK_FLAGS"
+    assert "flintlock-flags" not in GAMES

@@ -22,7 +22,7 @@ export const SHOPS: Record<string, ShopDef> = {
   // plan 2026-12-08 step 5: the six 20-level upgrades at your bank's shop (only open while you stand at it)
   // owner 2026-12-11: buying lives in its own popover, never in the bar where you use things. Gadgets (6-0) and the
   // armory's guns (Z X C V); opens when you step into your base.
-  "flintlock-flags": {
+  "capture-the-flag": {
     title: "Base armory & shop", key: "b",
     items: [
       { key: "bomb", hot: "6", placeholder: "💣" }, { key: "tar", hot: "7", placeholder: "🟤" },

@@ -183,7 +183,7 @@ export function rollVerb(me: { roll: number; alive: boolean }, rollCd: number): 
   return verb(me.roll, rollCd);
 }
 
-/** The base shop popover's items (shopLogic SHOPS["flintlock-flags"]): gadgets with how many you carry, and the
+/** The base shop popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry, and the
  *  armory's guns (free; the one in hand is "held"). */
 export function flintShopItems(st: Static, me: { inv: Record<string, number>; gun: string }): ShopItem[] {
   const gadgets = Object.entries(st.gadgets).map(([k, g], i) => ({
@@ -195,4 +195,12 @@ export function flintShopItems(st: Static, me: { inv: Record<string, number>; gu
     about: `${g.desc} Swapping takes ${st.swap_lock} s to unpack.`,
   }));
   return [...gadgets, ...guns];
+}
+
+/** A promise that rejects after `ms` (the Gunner art's load gate: a stuck download ends in an error, never a hang). */
+export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${what}: timed out after ${ms / 1000} s`)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
 }

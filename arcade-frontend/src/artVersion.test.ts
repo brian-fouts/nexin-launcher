@@ -27,7 +27,9 @@ describe("art-versioned URLs (stale CloudFront art, 2026-12-11)", () => {
       for (const u of got) expect(u).toMatch(/^\/(art|art-textures)\/_v\/0123abcdef45\//);
     }
     expect(src("./games/flintlockScene.ts")).toMatch(/arenaFetchUrls\(layout\.arena\)/);
-    expect(src("./games/flintlockScene.ts")).toMatch(/GUNNER_URL = \(\) => artUrl\(/);
+    expect(src("./games/flintlockGunner.ts")).toMatch(/GUNNER_URL = \(\) => artUrl\(/);
+    expect(src("./games/flintlockGunner.ts")).toMatch(/MASK_URL = \(\) => artUrl\(/);
+    expect(src("./games/flintlockAssets.ts")).toMatch(/loadAsync\(artUrl\(/);
   });
   it("the version is a content hash of the art, defined only in builds; preload.json lists versioned paths", () => {
     const v = src("../vite.config.ts");

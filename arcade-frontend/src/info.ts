@@ -62,7 +62,7 @@ export const GAMES: GameInfo[] = [
     fun: "Greed versus control: every shroom makes you faster, the world breathes harder and the paths feel narrower. Grinning jesters, whirling spirals and your own runaway shadow keep the team scrambling.",
   },
   {
-    slug: "flintlock-flags", name: "Flintlock Flags", accent: "#e0473a",
+    slug: "capture-the-flag", name: "Capture the Flag", accent: "#e0473a",
     tagline: "Two teams of Gunners, black-powder guns and real heights. Steal the enemy flag and bring it home.",
     controls: ["WASD move · mouse aims at the ground under it · hold left click to fire · Space roll (drops you down a ledge)",
       "1-5 use gadgets · at your base: 6-0 buy gadgets, Z X C V swap guns (5 s to unpack)",

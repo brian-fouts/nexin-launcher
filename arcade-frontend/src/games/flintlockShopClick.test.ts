@@ -20,7 +20,7 @@ vi.mock("./flintlockScene", () => ({
   FlintScene: class {
     arenaStatus = "ready";
     renderer = { domElement: {} };
-    arena() {} flash() {} boom() {} splat() {} died() {} follow() {} resize() {} draw() {} destroy() {}
+    arena() {} flash() {} shot() {} hit() {} puff() {} boom() {} splat() {} died() {} follow() {} resize() {} draw() {} destroy() {}
     pick() { return { x: 500, y: 500 }; }
     toScreen() { return { x: 640, y: 300, on: true }; }
   },
@@ -66,7 +66,7 @@ beforeEach(async () => {
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const cellOf = (key: string) => {
-  const i = SHOPS["flintlock-flags"].items.findIndex((it) => it.key === key);
+  const i = SHOPS["capture-the-flag"].items.findIndex((it) => it.key === key);
   return dom.hud.all("shop-cell")[i];
 };
 const gameInput = () => sent.filter((m) => m.fire === 1 || "go" in m || (m.act && m.act !== "buy" && m.act !== "gun"));

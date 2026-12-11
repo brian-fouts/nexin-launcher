@@ -92,7 +92,7 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
   it("only games that ship an atlas fetch one (no shop.json 404s)", () => {
     const shipped = Object.keys(ATLASES).map((k) => k.split("/").slice(-2)[0]).sort();
     expect([...SHIPPED_ATLASES].sort()).toEqual(shipped);
-    for (const g of ["flintlock-flags", "castle-squabble", "bounty-hunters"]) expect(hasAtlas(g)).toBe(false);
+    for (const g of ["capture-the-flag", "castle-squabble", "bounty-hunters"]) expect(hasAtlas(g)).toBe(false);
     for (const g of shipped) expect(hasAtlas(g)).toBe(true);
     expect(SHOP_SRC).toMatch(/if \(!hasAtlas\(game\)\) return drawPlaceholders\(def\);[^\n]*\n\s*try \{\s*\n\s*const url = atlasUrl\(game\);/);
   });
@@ -152,6 +152,6 @@ describe("shop availability: closes on its own, never opens (owner 2026-12-11, t
   });
   it("the cue names the shop's key", () => {
     expect(shopCue(SHOPS["chonk-sticks"])).toBe("U: shop");
-    expect(shopCue(SHOPS["flintlock-flags"])).toBe("B: shop");
+    expect(shopCue(SHOPS["capture-the-flag"])).toBe("B: shop");
   });
 });

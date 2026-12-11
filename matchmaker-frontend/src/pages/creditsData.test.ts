@@ -46,12 +46,12 @@ describe('credits', () => {
     expect(g.what).toMatch(/Blunderbuss/); expect(g.what).toMatch(/anchors/); expect(g.what).toMatch(/LOD/)
     expect(g.usedIn).toContain('Menagerie'); expect(g.usedIn).toContain('Effects')
   })
-  it('credits the Gunner (Arissa) and the Blunderbuss in Flintlock Flags, where every player is the Gunner (art redo step 2)', () => {
+  it('credits the Gunner (Arissa) and the Blunderbuss in Capture the Flag, where every player is the Gunner (art redo step 2)', () => {
     const a = all.find((c) => c.what.startsWith('Arissa (our Gunner'))!
-    expect(a.usedIn).toContain('Menagerie'); expect(a.usedIn).toContain('Flintlock Flags')
+    expect(a.usedIn).toContain('Menagerie'); expect(a.usedIn).toContain('Capture the Flag')
     expect(a.what).toMatch(/team colour/)
     const g = all.find((c) => c.url.includes('low-poly-blunderbuss-34418471b8f541749a64bb12592226a8'))!
-    expect(g.usedIn).toContain('Flintlock Flags')
+    expect(g.usedIn).toContain('Capture the Flag')
   })
   it('credits the Mummy\'s linen source, its authors, CC0 and what we changed (plan 2026-12-10 step 5)', () => {
     const m = all.find((c) => c.url === 'https://polyhaven.com/a/rough_linen')!
@@ -101,17 +101,20 @@ describe('credits', () => {
       expect(c.license).toContain('CC0'); expect(c.usedIn).toContain('Menagerie'); expect(c.what).toMatch(/Ice golem/)
     }
   })
-  it('credits the Flintlock Flags arena textures with their Poly Haven authors (level art plan step 2)', () => {
+  it('credits the Capture the Flag arena textures with their Poly Haven authors (level art plan step 2)', () => {
     const want: Record<string, string[]> = {
       cobblestone_floor_08: ['Rob Tuytel'], stone_brick_wall_001: ['Dimitrios Savva', 'Rico Cilliers'],
       forest_ground_04: ['Rob Tuytel', 'Rico Cilliers'], rocky_gravel: ['Dario Barresi', 'Dimitrios Savva'],
       quarry_wall: ['Dimitrios Savva'], rocky_terrain: ['Amal Kumar'],
+      // the props and marks (art redo steps 5-6)
+      barrel_03: ['Serhii Khromov'], stone_fire_pit: ['Sebastian Platen'], ceramic_pot: ['Aron Lyczek'],
+      weathered_planks: ['Dario Barresi', 'Dimitrios Savva'], burned_ground_01: ['Rob Tuytel'], asphalt_02: ['Rob Tuytel'],
     }
     for (const [id, authors] of Object.entries(want)) {
       const c = all.find((x) => x.url === `https://polyhaven.com/a/${id}`)!
       expect(c, id).toBeTruthy()
       for (const a of authors) expect(c.by).toContain(a)
-      expect(c.license).toContain('CC0'); expect(c.usedIn).toContain('Flintlock Flags')
+      expect(c.license).toContain('CC0'); expect(c.usedIn).toContain('Capture the Flag')
     }
   })
   it('attribution licenses name their author', () => {
