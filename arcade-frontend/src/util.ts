@@ -7,18 +7,25 @@ export const COLORS = ["#d62828", "#2f6fdf", "#1f8a3c", "#f2c230", "#f07a1a", "#
   "#efe9da", "#a4d11f"];
 export const color = (i: number) => COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length];
 
-export interface Launch { slug: string; ticket: string; sessionId: string }
+/** `release` = the backend release (image tag) holding this session, from the launcher's `?r=` (release-based
+ *  deploys, feedback 2026-12-08 step 16): the socket goes to /r/<tag>/ws/... so a reconnect reaches the same pod even
+ *  after a newer release took over. Empty (old links, bad value) = /ws/..., the newest release. */
+export interface Launch { slug: string; ticket: string; sessionId: string; release?: string }
+
+const RELEASE = /^[0-9a-f]{7,40}$/;
 
 export function parseLaunch(pathname: string, search: string): Launch {
   const slug = (pathname.split("/").filter(Boolean)[0] || "").toLowerCase();
   const q = new URLSearchParams(search);
-  return { slug, ticket: q.get("ticket") || "", sessionId: q.get("session_id") || "" };
+  const r = q.get("r") || "";
+  return { slug, ticket: q.get("ticket") || "", sessionId: q.get("session_id") || "", release: RELEASE.test(r) ? r : "" };
 }
 
 export function wsUrl(loc: { protocol: string; host: string }, l: Launch): string {
   const proto = loc.protocol === "https:" ? "wss:" : "ws:";
   const q = new URLSearchParams({ ticket: l.ticket, session_id: l.sessionId });
-  return `${proto}//${loc.host}/ws/arcade/${encodeURIComponent(l.slug)}/?${q}`;
+  const base = l.release && RELEASE.test(l.release) ? `/r/${l.release}/ws` : "/ws";
+  return `${proto}//${loc.host}${base}/arcade/${encodeURIComponent(l.slug)}/?${q}`;
 }
 
 /** Fit a world of size ww x wh into a canvas of size cw x ch, centered. */

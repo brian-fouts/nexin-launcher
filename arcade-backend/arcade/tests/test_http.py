@@ -40,3 +40,37 @@ def test_schema_defaults_valid(slug):
     for f in spec.schema:
         assert "default" in f and f["key"]
     assert spec.env_prefix.replace("_", "").isalnum()
+
+
+# ------------------------------------------------------------- release-based deploys (feedback 2026-12-08 step 16)
+def test_ws_routes_plain_and_per_release():
+    from config.routing import websocket_urlpatterns
+    pat = websocket_urlpatterns[0].pattern
+    assert pat.match("ws/arcade/chonk-sticks/")[2]["slug"] == "chonk-sticks"
+    assert pat.match("r/0123456789ab/ws/arcade/castle-squabble/")[2]["slug"] == "castle-squabble"
+    assert pat.match("r/../ws/arcade/x/") is None and pat.match("r/XYZ/ws/arcade/x/") is None
+    assert pat.match("internal/x/sessions") is None
+
+
+def test_release_env_reaches_the_game_server(monkeypatch, tmp_path):
+    current = tmp_path / "current"
+    current.write_text("0123456789ab")
+    monkeypatch.setenv("NEXIN_RELEASE", "0123456789ab")
+    monkeypatch.setenv("NEXIN_RELEASE_FILE", str(current))
+    monkeypatch.setenv("CHONK_STICKS_APP_ID", "id")
+    monkeypatch.setenv("CHONK_STICKS_SECRET", "s" * 40)
+    nexin._servers.pop("chonk-sticks", None)
+    try:
+        srv = nexin.server("chonk-sticks")
+        st, body = srv.handle_control({"Authorization": f"Bearer {srv.control_token}"}, {"creator": {"identity_id": "x"}})
+        assert st == 201 and body["connect"]["params"] == {"r": "0123456789ab"}
+        assert srv.is_draining() is False
+        current.write_text("ba9876543210")
+        assert srv.is_draining() is True
+        out = tmp_path / "status.json"
+        nexin.write_status_once(str(out))
+        data = json.loads(out.read_text())
+        assert data["release"] == "0123456789ab" and data["draining"] is True
+        assert [s["session_id"] for s in data["sessions"] if s["game"] == "Chonk Sticks"] == [body["session_id"]]
+    finally:
+        nexin.set_for_tests("chonk-sticks", None)
