@@ -1,7 +1,7 @@
 namespace: arcade
 resources:
   - namespace.yaml
-  - backend.yaml
+  - arcade-backend-releases.yaml
   - frontend.yaml
   - ingress.yaml
 configMapGenerator:
@@ -15,7 +15,7 @@ configMapGenerator:
 images:
   - name: arcade-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-backend
-    newTag: "07110f0546f4"
+    newTag: "dc49874aa070"
   - name: arcade-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-frontend
     newTag: "61d82eaf68fc"
