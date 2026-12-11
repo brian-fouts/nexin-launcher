@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Heights, Ring, flagLine, fmtClock, gunState, keyAction, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
+import { Heights, Ring, GADGET_CODES, GADGET_HOT, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
 import { MoveLatch, flintArmoryItems, flintSupplyItems, gunVerb, rollVerb, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
 
@@ -72,11 +72,37 @@ describe("feed and HUD", () => {
     expect(gunState({ cd: 2.34, lock: 0, burst: 0, gun: "m" }, "Musket")).toBe("Musket: reloading (2.3 s)");
     expect(gunState({ cd: 0, lock: 4, burst: 0, gun: "m" }, "Musket")).toContain("unpacking");
   });
-  it("maps keys to gadget use only: no buy keys (6-0), no gun keys (z x c v) (owner 2026-12-11, F5)", () => {
+  it("uses gadgets on the keys around WASD by e.code: Q bomb, E tonic, R tar, F mantlet, G keg (F5, G5)", () => {
     const order = { gadgets: ["bomb", "tar", "keg", "mantlet", "tonic"] };
-    expect(keyAction("1", order)).toEqual({ act: "use", item: "bomb" });
-    expect(keyAction("5", order)).toEqual({ act: "use", item: "tonic" });
-    for (const k of ["6", "7", "8", "9", "0", "z", "x", "c", "v", "b"]) expect(keyAction(k, order), k).toBeNull();
+    const want: Record<string, string> = { KeyQ: "bomb", KeyE: "tonic", KeyR: "tar", KeyF: "mantlet", KeyG: "keg" };
+    for (const [code, g] of Object.entries(want)) {
+      expect(keyAction({ key: code.slice(3).toLowerCase(), code }, order), code).toEqual({ act: "use", item: g });
+    }
+    // AZERTY: physical Q types "a", physical W types "z": the gadget follows the position, not the letter
+    expect(keyAction({ key: "a", code: "KeyQ" }, order)).toEqual({ act: "use", item: "bomb" });
+    expect(keyAction({ key: "q", code: "KeyA" }, order)).toBeNull();
+    expect(keyName({ key: "z", code: "KeyW" })).toBe("w");
+    expect(keyName({ key: "q", code: "KeyA" })).toBe("a");
+    expect(keyName({ key: "a", code: "KeyQ" })).toBe("q");
+    // 1-0 and z x v (and every old buy/gun key) use nothing
+    for (const code of ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0",
+      "KeyZ", "KeyX", "KeyV", "Numpad1"]) expect(keyAction({ key: "", code }, order), code).toBeNull();
+    // no gadget on WASD, B (Supplies), C (Armory), Space, Escape
+    for (const code of ["KeyW", "KeyA", "KeyS", "KeyD", "KeyB", "KeyC", "Space", "Escape"]) {
+      expect(GADGET_CODES[code], code).toBeUndefined();
+      expect(keyAction({ key: "", code }, order), code).toBeNull();
+    }
+    // a held key uses one: auto-repeat ignored; modifier combos ignored
+    expect(keyAction({ key: "q", code: "KeyQ", repeat: true }, order)).toBeNull();
+    for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) expect(keyAction({ key: "q", code: "KeyQ", [m]: true }, order), m).toBeNull();
+    // a gadget the arena doesn't sell uses nothing
+    expect(keyAction({ key: "q", code: "KeyQ" }, { gadgets: ["tar"] })).toBeNull();
+  });
+  it("labels each gadget with its key (bar tile, Supplies tooltip); keys are distinct", () => {
+    expect(GADGET_HOT).toEqual({ bomb: "Q", tonic: "E", tar: "R", mantlet: "F", keg: "G" });
+    expect(new Set(Object.values(GADGET_HOT)).size).toBe(5);
+    const st = { gadgets: { bomb: { name: "Powder bomb", desc: "Boom.", cost: 15 } } } as never;
+    expect(flintSupplyItems(st, { inv: {} })[0].about).toBe("Boom. Use with Q.");
   });
   it("keeps the newest scorch marks", () => {
     const r = new Ring<number>(2);

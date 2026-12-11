@@ -70,15 +70,16 @@ Guns (constants in `flintlock.py`). **Ammo is infinite** (owner 2026-12-11: "pri
 | Volley gun | 15 balls, one every 0.2 s, you move at half speed while cranking | 15 each | 4 s |
 | Mortar | a lobbed shell up to 900 away, blast radius 90 plus fragments out to 190 | 40 / 12 | 3 s |
 
-Gadgets (bought at base with keys 6-0, used with 1-5):
+Gadgets (bought in the Supplies popover, B, at your base or while dead; used with the key in the table, matched by
+position so AZERTY works; holding a key uses one):
 
-| Gadget | Cost | Effect |
-|---|---|---|
-| Powder bomb | 15 | thrown up to 620, blast radius 120 |
-| Tar bomb | 10 | thrown up to 620: stuck for 1 s, then slowed for 2.5 s, radius 160 |
-| Powder keg | 30 | placed at your feet: goes off after 10 s or when shot, big blast (200) |
-| Mantlet | 10 | a wooden cover (140 HP) for 60 s, at most 2 each. Lobbed shells pass over it |
-| Healing tonic | 15 | heals 50 over 7 s |
+| Gadget | Key | Cost | Effect |
+|---|---|---|---|
+| Powder bomb | Q | 15 | thrown up to 620, blast radius 120 |
+| Tar bomb | R | 10 | thrown up to 620: stuck for 1 s, then slowed for 2.5 s, radius 160 |
+| Powder keg | G | 30 | placed at your feet: goes off after 10 s or when shot, big blast (200) |
+| Mantlet | F | 10 | a wooden cover (140 HP) for 60 s, at most 2 each. Lobbed shells pass over it |
+| Healing tonic | E | 15 | heals 50 over 7 s |
 
 Map pieces:
 - Power-ups are placed on the centre line and come back 45 s after pickup:
@@ -102,7 +103,9 @@ reaches captures within the first minute.
 ## Controls and screen
 
 - WASD moves. The mouse aims at the ground under the cursor, and heights count: the ray stops on a raised tile.
-- Hold the left button to fire. Space rolls. 1-5 use gadgets.
+- Hold the left button to fire. Space rolls. Gadgets on the keys around WASD: **Q bomb, E tonic, R tar, F mantlet,
+  G keg** (most used nearest). Letter keys count by position (`e.code`), so WASD and Q E R F G sit in the same place
+  on AZERTY. Holding a key uses one gadget (no auto-repeat); Ctrl/Alt/Shift/Cmd combos use nothing; 1-0 do nothing.
 - Two popovers, available at your base or while dead (server `can_shop`, sent as `me.shop`): **B = Supplies**
   (gadgets for coins) and **C = Armory** (pick your gun, free). The bar's Supplies and Armory tiles (lit when you can
   shop) and the "B: shop" sign over your base open them too. One at a time; Esc closes; neither ever opens by itself,
@@ -638,6 +641,11 @@ protected enemies; keys on `e.code` (AZERTY) with bomb/tonic on Q/E.
    flintlockLogic keyAction by code (KeyQ..KeyG -> bomb, tonic, tar, mantlet, keg; AZERTY
    layout keys map by position; 1-0, z x v null; no gadget key in w a s d b c space escape; repeat ignored).
    Update "Controls and screen" + the gadget table. Deploy arcade-frontend.
+   *Done 2026-12-12:* `GADGET_CODES` (KeyQ bomb, KeyE tonic, KeyR tar, KeyF mantlet, KeyG keg) and `keyName(e)`: letter
+   keys by `e.code` for moving, B, C and gadgets (AZERTY by position), Space/Esc/arrows by `e.key`; `keyAction(e)`
+   drops repeats and Ctrl/Alt/Shift/Cmd combos. Bar tiles and Supplies tooltips show the key; info card updated.
+   Tests: flintlockLogic (codes, AZERTY, digits, no clash with WASD/B/C/Space/Esc, repeat, modifiers), flintlockShopWalk
+   (real client: held Q uses one, AZERTY moves + throws, B/C still open, tiles read Q/E).
 5. **5 s spawn grace** (game-dev; arcade-backend, arcade-frontend). F6: `SHIELD = 5.0`; one `_break_shield(g)` called
    from the fire path, `use()`, any flag touch (enemy flag pickup ~869 and returning your own dropped flag), a
    power-up pickup (G1: Quarry's centre power-up is ~3.3 s from spawn) and, per tick, being more than 640 u

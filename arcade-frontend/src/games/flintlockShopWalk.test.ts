@@ -200,3 +200,45 @@ describe("Flintlock: the shop never opens by itself (F1)", () => {
     expect(shops[1].isOpen).toBe(true);
   });
 });
+
+describe("Capture the Flag: gadget keys around WASD by position (step 4, F5)", () => {
+  const kd = (o: Record<string, unknown>) => fire(win, "keydown", { repeat: false, target: {}, ...o });
+  const uses = () => sent.filter((m) => m.act === "use").map((m) => m.item);
+
+  it("Q uses a bomb and E a tonic once per press, holding a key uses one, digits and combos use nothing", () => {
+    step(me({}), [], ST);
+    kd({ key: "q", code: "KeyQ" });
+    kd({ key: "q", code: "KeyQ", repeat: true });
+    kd({ key: "q", code: "KeyQ", repeat: true });
+    kd({ key: "e", code: "KeyE" });
+    for (let d = 0; d < 10; d++) kd({ key: String(d), code: `Digit${d}` });
+    kd({ key: "q", code: "KeyQ", ctrlKey: true });
+    kd({ key: "Q", code: "KeyQ", shiftKey: true });
+    expect(uses()).toEqual(["bomb", "tonic"]);
+  });
+
+  it("AZERTY: physical Z/Q (W/A positions) move, physical A (Q position) throws the bomb and does not move", () => {
+    step(me({}), [], ST);
+    kd({ key: "z", code: "KeyW" });
+    kd({ key: "a", code: "KeyQ" });
+    const use = sent.find((m) => m.act === "use")!;
+    expect([use.item, use.mx, use.my]).toEqual(["bomb", 0, -1]); // moving forward, not left
+    fire(win, "keyup", { key: "z", code: "KeyW" });
+    fire(win, "keyup", { key: "a", code: "KeyQ" });
+    kd({ key: "q", code: "KeyA" }); // AZERTY's Q sits where A is: moves left, uses nothing
+    vi.advanceTimersByTime(60);
+    expect(uses()).toEqual(["bomb"]);
+    expect([sent.at(-1)!.mx, sent.at(-1)!.my]).toEqual([-1, 0]);
+  });
+
+  it("B and C still open Supplies and the Armory by position; the bar tiles read Q and E", () => {
+    step(me({ base: true, shop: true }), [], ST);
+    kd({ key: "b", code: "KeyB" });
+    expect(shops[0].isOpen).toBe(true);
+    kd({ key: "c", code: "KeyC" });
+    expect(shops[1].isOpen).toBe(true);
+    expect(uses()).toEqual([]);
+    const hot = Object.fromEntries((tiles as any[]).filter((t: any) => t.key.startsWith("use-")).map((t: any) => [t.key, t.hot]));
+    expect(hot).toEqual({ "use-bomb": "Q", "use-tonic": "E" });
+  });
+});

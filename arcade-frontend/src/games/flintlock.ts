@@ -1,6 +1,6 @@
 // Capture the Flag, formerly Flintlock Flags (docs/arcade/flintlock-flags.md): team capture-the-flag with black-powder guns on arenas with real
 // heights. WASD move, the mouse aims at the ground under it (heights count), hold the left button to fire, Space rolls
-// (and drops you down a ledge), 1-5 use gadgets. At your base or while dead, B opens Supplies (gadgets) and C the
+// (and drops you down a ledge), Q E R F G use gadgets (by key position, AZERTY too). At your base or while dead, B opens Supplies (gadgets) and C the
 // Armory (guns); a click buys. Neither popover ever opens by itself.
 // Server-authoritative: this only sends intent and draws what the server lets you see.
 import "./flintlock.css";
@@ -11,7 +11,7 @@ import { Shop } from "./shop";
 import { SHOPS, ShopAvailability, shopCue } from "./shopLogic";
 import type { Tile } from "./commandBar";
 import {
-  GADGET_ICON, MoveLatch, flintArmoryItems, flintSupplyItems, gunVerb, rollVerb, GADGET_KEYS, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction,
+  GADGET_ICON, MoveLatch, flintArmoryItems, flintSupplyItems, gunVerb, rollVerb, GADGET_HOT, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
@@ -99,19 +99,19 @@ export default function flintlock(c: GameCtx): GameClient {
 
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat) {
       if (k === SHOPS["capture-the-flag"].key && shop) { toggleShop("supplies"); return; }
       if (k === SHOPS["capture-the-flag-armory"].key && armory) { toggleShop("armory"); return; }
       if (k === "escape" && (shop?.isOpen || armory?.isOpen)) { shop?.close(); armory?.close(); return; }
       if (k === " ") send({ act: "roll" });
-      else act(keyAction(k, order));
+      else act(keyAction(e, order));
     }
     keys.add(k);
     if ("wasd".includes(k) && k.length === 1) walkTo = null;
   };
-  const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+  const ku = (e: KeyboardEvent) => keys.delete(keyName(e));
   const pm = (e: PointerEvent) => {
     const r = c.canvas.getBoundingClientRect();
     mouse.x = e.clientX - r.left;
@@ -148,7 +148,7 @@ export default function flintlock(c: GameCtx): GameClient {
   }
   const timer = setInterval(() => { if (mouse.right) walk(); else send(); }, 50);
 
-  /** Bottom bar tiles: the verbs only: Fire, Roll and your gadgets (1-5). */
+  /** Bottom bar tiles: the verbs only: Fire, Roll and your gadgets (Q E R F G). */
   const tiles = () => {
     if (!st) return;
     const key = `${lastG?.me?.gun}`; // the Fire tile shows the gun in hand
@@ -163,8 +163,8 @@ export default function flintlock(c: GameCtx): GameClient {
         desc: `Dive out of trouble (and down a ledge). Recharges in ${st.roll_cd ?? 3} s.`,
         onClick: () => send({ act: "roll" }) },
     ];
-    list.push(...order.gadgets.map((g, i) => ({
-      key: `use-${g}`, hot: GADGET_KEYS[i], label: st!.gadgets[g].name, icon: GADGET_ICON[g] ?? "•", desc: st!.gadgets[g].desc,
+    list.push(...order.gadgets.map((g) => ({
+      key: `use-${g}`, hot: GADGET_HOT[g] ?? "", label: st!.gadgets[g].name, icon: GADGET_ICON[g] ?? "•", desc: st!.gadgets[g].desc,
       onClick: () => send({ act: "use", item: g }),
     })));
     // buying and guns are the popovers' (owner: never in the bar where you use things); these tiles only open them,
