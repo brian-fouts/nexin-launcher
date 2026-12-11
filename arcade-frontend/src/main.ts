@@ -14,7 +14,7 @@ import castle from "./games/castle";
 import bling from "./games/bling";
 import escape from "./games/escape";
 import { icePreload } from "./games/iceLoading";
-import { ToastClock } from "./toastClock";
+import { TOAST_MS, ToastClock, paintToast, toastLook } from "./toastClock";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -111,6 +111,7 @@ function playPage(gi: GameInfo) {
   const toast = (text: string, c?: string) => {
     const t = el("div", { class: "toast" }, text);
     if (c) t.style.color = c;
+    paintToast(t, toastLook(TOAST_MS)); // invisible until its first frame
     toasts.append(t);
     toastClock.add(t);
     while (toasts.children.length > 4) { const old = toasts.firstChild as HTMLElement; toastClock.remove(old); old.remove(); }
@@ -254,6 +255,7 @@ function playPage(gi: GameInfo) {
   function frame(now: number) {
     if (client) client.frame(now);
     for (const t of toastClock.tick(performance.now(), !!client?.busy?.())) t.remove();
+    for (const [t, look] of toastClock.looks()) paintToast(t, look); // the fade follows the clock, not wall time
     if (!client) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       canvas.width = w; canvas.height = h;
