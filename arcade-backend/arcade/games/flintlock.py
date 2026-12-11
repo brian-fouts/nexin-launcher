@@ -242,6 +242,10 @@ class Gunner:
 
 class Game(BaseGame):
     MAX_BOTS = 11
+    # the lobby is a seat grid (room.py): 2 teams of 6 seats; players sit, the host seats bots, Start plays those seats
+    TEAM_SEATS = 6
+    TEAM_NAMES = ("Red", "Green")
+    _seat_team = None
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
@@ -274,15 +278,28 @@ class Game(BaseGame):
         if len(self.gunners) >= 12:
             return False
         sizes = [sum(1 for g in self.gunners.values() if g.team == t) for t in (0, 1)]
-        team = 0 if sizes[0] <= sizes[1] else 1
+        team = self._seat_team if self._seat_team in (0, 1) else 0 if sizes[0] <= sizes[1] else 1
         g = Gunner(pid, name, team)
         self.gunners[pid] = g
         self.names[pid] = name
         self._spawn(g)
         return True
 
-    def add_bot(self):
-        pid = super().add_bot()
+    def seat(self, pid, name, team) -> bool:
+        """A player from the lobby's seat on `team` (0 Red, 1 Green)."""
+        self._seat_team = team
+        try:
+            return self.add_player(pid, name)
+        finally:
+            self._seat_team = None
+
+    def add_bot(self, team=None):
+        """A bot, on `team` when the host seated it there in the lobby, else on the smaller team."""
+        self._seat_team = team
+        try:
+            pid = super().add_bot()
+        finally:
+            self._seat_team = None
         if pid:
             g = self.gunners[pid]
             n = sum(1 for b in self.bots if self.gunners[b].team == g.team)

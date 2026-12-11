@@ -59,7 +59,7 @@ Teammates and flag carriers are always visible. Firing reveals you for 1 s.
 | Coins | 50 at the start, +1 per 2.5 s, a kill pays (streak + 1) x 5 |
 | Flags | Touch to take. A capture needs only the enemy flag in your circle. A dropped flag goes home after 10 s (or when touched by its team). A new flag appears 10 s after a capture |
 | End | Time limit (5-25 min, default 10): most captures wins. 3 ahead ends it early. A tie goes to sudden death (next capture wins, a draw after 5 min) |
-| Teams | Red and Green, balanced on join, up to 12 players. Bots fill (5-11, host's choice) |
+| Teams | Red and Green, 6 seats each (up to 12). The lobby starts empty: players sit in any open seat or stand up; the host puts bots in specific seats; the host's Start plays exactly those seats (empty seats stay empty, anyone standing watches). Owner 2026-12-11 |
 
 Guns (constants in `flintlock.py`). **Ammo is infinite** (owner 2026-12-11: "primary weapon must have infinite ammo"): only the reload limits a gun; `test_every_gun_has_infinite_ammo` guards it.
 

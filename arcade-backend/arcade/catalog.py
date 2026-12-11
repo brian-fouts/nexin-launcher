@@ -74,9 +74,9 @@ GAMES = {g.slug: g for g in [
          "max": 60, "default": 20},
     ]),
     # 2026-12-11 (owner's brief): team capture-the-flag shooter with real heights, played by the Gunner; 2-12 players
-    # in two teams, the host fills seats with bots; timed (5-25 min, default 10), mercy at 3 captures ahead
+    # in two teams, the host fills seats with bots; timed (5-25 min, default 10), mercy at 3 captures ahead. The lobby is
+    # a seat grid (room.py TEAM_SEATS): players sit where they like, the host puts bots in specific seats, so no bot count
     GameSpec("capture-the-flag", "Capture the Flag", "flintlock", (1, 12), [
-        _bots(5, 11),
         {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Quarry", "Old Fort", "random"],
          "default": "Quarry"},
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",

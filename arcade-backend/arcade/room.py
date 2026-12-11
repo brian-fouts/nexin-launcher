@@ -2,7 +2,8 @@
 daphne's one event loop and Game methods never await, so no locks are needed. Matchmaker calls go to threads.
 
 Protocol (JSON over /ws/arcade/<slug>/?ticket=…&session_id=…)
-  client -> server: start | bots {n} | input {...game specific...} | rematch | ping
+  client -> server: start | bots {n} | side {side} | sit {team, seat} | stand | bot_seat {team, seat}
+                    | input {...game specific...} | rematch | ping
   server -> client: hello {you, game, name} | state {phase, lobby, g, fx} | error {message, fatal}
                     | ended {result} | redirect {url}
 """
@@ -24,6 +25,7 @@ STOP_AFTER_END_SECONDS = 900
 # seats". Prod logs showed each start ~1.3 s after the host's page connected (a click landing on Start as the lobby
 # appeared). A start this soon after someone became host is refused; the lobby greys Start out for the same time.
 START_GRACE_SECONDS = 3.0
+BOT = "@bot"  # a seat the host gave to a bot (games with TEAM_SEATS)
 
 
 def get_room(spec: catalog.GameSpec, session, server) -> "Room":
@@ -50,6 +52,15 @@ class Room:
         default = next((f.get("default", 0) for f in spec.schema if f["key"] == "bots"), 0)
         self.bots = int(settings.get("bots", default) or 0)
         self.sides: dict = {}  # pid -> side picked in the lobby (games with SIDES)
+        # games with TEAM_SEATS (Flintlock Flags). Owner 2026-12-11: "the lobby starts empty with 2 teams and slots for
+        # users to sit at. players sit on whatever open seat they want or they can stand up and unseat themselves. the
+        # host assigns bots to specific seats. the game starts when the host clicks start game." Each cell: None (open),
+        # a player id, or BOT. Exactly these seats play; nobody is seated for them and no seat fills itself.
+        cls = spec.game_class()
+        per = getattr(cls, "TEAM_SEATS", 0)
+        self.grid: list | None = [[None] * per for _ in range(len(getattr(cls, "TEAM_NAMES", ())) or 2)] if per else None
+        if self.grid is not None:
+            self.bots = 0
         self.phase = "lobby"  # lobby | playing | ended
         self.game = None
         self.result = None
@@ -107,7 +118,8 @@ class Room:
             elif self.host is None or self.host not in self.humans_connected():
                 self._set_host(seat.identity_id)
             if self.game is not None:
-                ok = seat.identity_id in self.game.names or self.game.add_player(seat.identity_id, seat.name)
+                ok = seat.identity_id in self.game.names or (self.grid is None and
+                                                              self.game.add_player(seat.identity_id, seat.name))
                 if not ok:
                     role = "watcher"
                 else:
@@ -131,6 +143,7 @@ class Room:
                     self.game.set_connected(seat.identity_id, False)
                 elif seat.identity_id in self.order:  # left the lobby
                     self.order.remove(seat.identity_id)
+                    self._unseat(seat.identity_id)
                 if self.host == seat.identity_id:
                     rest = self.humans_connected()
                     self._set_host(rest[0] if rest else None)
@@ -167,6 +180,8 @@ class Room:
                 return await self._error(consumer, "Only the host can start the game.")
             if self.start_wait() > 0:
                 return await self._error(consumer, "Give everyone a moment to join and pick a side first.")
+            if self.grid is not None and not any(c for team in self.grid for c in team):
+                return await self._error(consumer, "Every seat is empty: sit down or put a bot in a seat first.")
             self._begin()
         elif kind == "bots":
             if self.phase != "lobby" or me != self.host:
@@ -191,8 +206,50 @@ class Room:
                 return await self._error(consumer, "That side is full.")
             self.sides[me] = t
             self.dirty = True
+        elif kind in ("sit", "stand", "bot_seat"):
+            if self.phase != "lobby" or self.grid is None or not is_player:
+                return
+            if kind == "stand":
+                self._unseat(me)
+                self.dirty = True
+                return
+            cell = self._cell(msg)
+            if cell is None:
+                return
+            t, i = cell
+            here = self.grid[t][i]
+            if kind == "sit":
+                if here is not None and here != me:
+                    return await self._error(consumer, "That seat is taken.")
+                self._unseat(me)
+                self.grid[t][i] = me
+            else:  # the host puts a bot in an open seat, or takes one out
+                if me != self.host:
+                    return await self._error(consumer, "Only the host can seat bots.")
+                if here is None:
+                    self.grid[t][i] = BOT
+                elif here == BOT:
+                    self.grid[t][i] = None
+                else:
+                    return await self._error(consumer, "A player is sitting there.")
+            self.dirty = True
         elif kind == "rematch":
             await self._rematch(consumer, seat)
+
+    def _cell(self, msg):
+        try:
+            t, i = int(msg.get("team")), int(msg.get("seat"))
+        except (TypeError, ValueError):
+            return None
+        if not (0 <= t < len(self.grid) and 0 <= i < len(self.grid[t])):
+            return None
+        return t, i
+
+    def _unseat(self, pid):
+        for team in self.grid or []:
+            for i, c in enumerate(team):
+                if c == pid:
+                    team[i] = None
 
     async def _error(self, consumer, message):
         await consumer.send_json({"type": "error", "message": message})
@@ -201,6 +258,9 @@ class Room:
         cls = self.spec.game_class()
         self.game = cls(self.session.settings or {}, self.rng)
         self.view_sent.clear()
+        if self.grid is not None:
+            self._begin_seats()
+            return
         for pid in self.order:
             if getattr(cls, "SIDES", 0) and hasattr(self.game, "seat"):
                 self.game.seat(pid, self.names.get(pid, "Player"), self._side_of(pid))
@@ -209,6 +269,22 @@ class Room:
             self.game.set_connected(pid, pid in self.humans_connected())
         for _ in range(self.bots):
             self.game.add_bot()
+        self.game.begin()
+        self.phase = "playing"
+        self.dirty = True
+        self._later(self.server.mark_started, self.session.session_id)
+
+    def _begin_seats(self):
+        """Games with TEAM_SEATS: exactly the seated players and seated bots play, each on their seat's team. Anyone
+        still standing watches."""
+        humans = self.humans_connected()
+        for t, team in enumerate(self.grid):
+            for c in team:
+                if c == BOT:
+                    self.game.add_bot(t)
+                elif c is not None:
+                    self.game.seat(c, self.names.get(c, "Player"), t)
+                    self.game.set_connected(c, c in humans)
         self.game.begin()
         self.phase = "playing"
         self.dirty = True
@@ -283,10 +359,16 @@ class Room:
             for p in self.order:
                 self._side_of(p)
             side_view = {"n": sides, "per": self._per_side(), "of": {p: self.sides.get(p, 0) for p in self.order}}
+        grid_view = None
+        if self.grid is not None:
+            grid_view = {"teams": list(getattr(cls, "TEAM_NAMES", ())) or [f"Team {t + 1}" for t in range(len(self.grid))],
+                         "seats": [[{"bot": True} if c == BOT else {"id": c} if c else None for c in team]
+                                   for team in self.grid]}
         return {"players": [{"id": p, "name": self.names.get(p, "Player"), "connected": p in connected,
                              "host": p == self.host} for p in self.order],
+                "grid": grid_view,
                 "host": self.host, "start_in": round(self.start_wait(), 1) if self.phase == "lobby" else 0,
-                "bots": self.bots, "max_bots": getattr(cls, "MAX_BOTS", 7),
+                "bots": self.bots, "max_bots": 0 if self.grid is not None else getattr(cls, "MAX_BOTS", 7),
                 "watchers": sorted(s.name for s in self.sockets.values() if s.role == "watcher"),
                 "rematch": self.rematch and {"from": self.rematch["from"], "names": self.rematch["names"]},
                 "sides": side_view,

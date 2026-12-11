@@ -164,3 +164,41 @@ describe("host Start button (owner 2026-12-09: the host starts AFTER the right p
     expect(startClick(startButton(full, 0, false), mouse)).toBe("send");
   });
 });
+
+describe("lobby seat grid (owner 2026-12-11, Flintlock Flags: sit, stand up, the host seats bots, host starts)", () => {
+  const players = [{ id: "a", name: "A", connected: true, host: true }, { id: "b", name: "B", connected: true, host: false },
+    { id: "c", name: "C", connected: true, host: false }];
+  const empty = { players, host: "a", bots: 0, max_bots: 0, watchers: [], sides: null,
+    grid: { teams: ["Red", "Green"], seats: [[null, null, null], [null, null, null]] } };
+  it("starts empty: everyone stands, any player may sit anywhere, only the host may add bots", () => {
+    const m = lobbyModel(empty, "b", "player");
+    expect(m.grid!.teams.map((t) => t.name)).toEqual(["Red", "Green"]);
+    expect(m.grid!.standing.map((p) => p.id)).toEqual(["a", "b", "c"]);
+    expect(m.grid!.teams.flatMap((t) => t.seats.map((s) => [s.kind, s.canSit, s.canBot]))).toEqual(Array(6).fill(["open", true, false]));
+    expect(lobbyModel(empty, "a", "player").grid!.teams[0].seats[0].canBot).toBe(true);
+    expect(lobbyModel(empty, "w", "watcher").grid!.teams[0].seats[0].canSit).toBe(false);
+    expect(lobbyModel(empty, "b", "player").sides).toBeNull();
+  });
+  it("shows who sits where, bots the host can take out, and who still stands", () => {
+    const lobby = { ...empty, grid: { teams: ["Red", "Green"], seats: [[{ id: "b" }, { bot: true }, null], [null, null, { id: "a" }]] } };
+    const host = lobbyModel(lobby, "a", "player").grid!;
+    expect(host.teams[0].seats.map((s) => [s.kind, s.player?.id ?? null, s.canBot])).toEqual(
+      [["player", "b", false], ["bot", null, true], ["open", null, true]]);
+    expect(host.standing.map((p) => p.id)).toEqual(["c"]);
+    expect(host.seated && host.filled === 3).toBe(true);
+    const b = lobbyModel(lobby, "b", "player");
+    expect(b.grid!.teams[0].seats[1].canBot).toBe(false);
+    expect(b.grid!.teams[0].seats[0].player!.you).toBe(true);
+  });
+  it("Start: greyed out while every seat is empty, never a bot-fill confirm, standing players are told they watch", () => {
+    const m0 = lobbyModel(empty, "a", "player");
+    expect(startButton(m0, 0, false).enabled).toBe(false);
+    const lobby = { ...empty, grid: { teams: ["Red", "Green"], seats: [[{ id: "a" }, null, null], [{ bot: true }, null, null]] } };
+    const m = lobbyModel(lobby, "a", "player");
+    const sb = startButton(m, 0, false);
+    expect(sb.enabled && !sb.confirm).toBe(true);
+    expect(sb.note).toContain("2 standing players will watch");
+    expect(startClick(sb, { detail: 1 })).toBe("send");
+    expect(startButton(m, 1500, false).enabled).toBe(false);
+  });
+});

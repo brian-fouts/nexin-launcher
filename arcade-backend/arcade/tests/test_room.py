@@ -295,3 +295,113 @@ async def test_no_creator_keeps_first_come_host():
     await r.connect(a, seat("a"))
     await r.connect(b, seat("b"))
     assert r.host == "a"
+
+
+# ------------------------------------------------------------------------------- seat grid (Flintlock Flags)
+# Owner 2026-12-11: "the lobby starts empty with 2 teams and slots for users to sit at. players sit on whatever open
+# seat they want or they can stand up and unseat themselves. the host assigns bots to specific seats. the game starts
+# when the host clicks start game."
+
+def make_flags(clock):
+    return make_clocked("capture-the-flag", {"bots": 5}, clock)
+
+
+def grid_of(sock):
+    return [m for m in sock.sent if m["type"] == "state"][-1]["lobby"]["grid"]
+
+
+@pytest.mark.asyncio
+async def test_seat_grid_starts_empty_two_teams(monkeypatch):
+    from arcade import room as room_mod
+    monkeypatch.setattr(room_mod, "START_GRACE_SECONDS", 0.0)
+    r = make_flags(Clock())
+    a = Sock()
+    await r.connect(a, seat("a"))
+    await r.broadcast()
+    g = grid_of(a)
+    assert g["teams"] == ["Red", "Green"]
+    assert g["seats"] == [[None] * 6, [None] * 6]  # nobody seated, no bots, whatever the old bots setting says
+    lobby = [m for m in a.sent if m["type"] == "state"][-1]["lobby"]
+    assert lobby["max_bots"] == 0 and r.bots == 0
+    await r.command(a, {"type": "start"})  # nothing to play with
+    assert r.phase == "lobby" and a.sent[-1]["type"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_players_sit_move_and_stand(monkeypatch):
+    r = make_flags(Clock())
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    await r.command(a, {"type": "sit", "team": 1, "seat": 3})
+    assert r.grid[1][3] == "a"
+    await r.command(b, {"type": "sit", "team": 1, "seat": 3})  # taken
+    assert r.grid[1][3] == "a" and b.sent[-1]["type"] == "error"
+    await r.command(a, {"type": "sit", "team": 0, "seat": 0})  # moving frees the old seat
+    assert r.grid[0][0] == "a" and r.grid[1][3] is None
+    await r.command(a, {"type": "stand"})
+    assert all(c is None for team in r.grid for c in team)
+    for bad in ({"team": 2, "seat": 0}, {"team": 0, "seat": 6}, {"team": "x", "seat": 0}, {"team": -1, "seat": 0}):
+        await r.command(a, {"type": "sit", **bad})
+    assert all(c is None for team in r.grid for c in team)
+    await r.command(b, {"type": "sit", "team": 0, "seat": 2})
+    await r.disconnect(b)  # leaving the lobby frees the seat
+    assert r.grid[0][2] is None
+
+
+@pytest.mark.asyncio
+async def test_only_the_host_seats_bots_and_not_on_players(monkeypatch):
+    r = make_flags(Clock())
+    a, b, w = Sock(), Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    await r.connect(w, seat("w", "watcher"))
+    await r.command(b, {"type": "bot_seat", "team": 0, "seat": 1})
+    await r.command(w, {"type": "bot_seat", "team": 0, "seat": 1})
+    await r.command(w, {"type": "sit", "team": 0, "seat": 1})  # watchers don't sit
+    assert r.grid[0][1] is None
+    await r.command(a, {"type": "bot_seat", "team": 0, "seat": 1})
+    assert r.grid[0][1] == "@bot"
+    await r.command(b, {"type": "sit", "team": 0, "seat": 1})  # a bot's seat is taken
+    assert r.grid[0][1] == "@bot"
+    await r.command(a, {"type": "bot_seat", "team": 0, "seat": 1})  # the host takes the bot out again
+    assert r.grid[0][1] is None
+    await r.command(b, {"type": "sit", "team": 0, "seat": 1})
+    await r.command(a, {"type": "bot_seat", "team": 0, "seat": 1})  # not on a player
+    assert r.grid[0][1] == "b"
+    await r.broadcast()
+    assert grid_of(a)["seats"][0][1] == {"id": "b"}
+
+
+@pytest.mark.asyncio
+async def test_host_start_plays_exactly_the_seats(monkeypatch):
+    from arcade import room as room_mod
+    monkeypatch.setattr(room_mod, "START_GRACE_SECONDS", 3.0)
+    clock = Clock()
+    r = make_flags(clock)
+    a, b, c = Sock(), Sock(), Sock()
+    for s, pid in ((a, "a"), (b, "b"), (c, "c")):
+        await r.connect(s, seat(pid))
+    await r.command(a, {"type": "sit", "team": 1, "seat": 0})
+    await r.command(b, {"type": "sit", "team": 1, "seat": 5})  # both humans on Green
+    for i in (0, 2):
+        await r.command(a, {"type": "bot_seat", "team": 0, "seat": i})
+    await r.command(a, {"type": "bot_seat", "team": 1, "seat": 3})
+    for _ in range(20):  # nothing starts it on its own
+        r.tick(0.5)
+        clock.t += 0.5
+    assert r.phase == "lobby"
+    await r.command(b, {"type": "start"})  # not the host
+    assert r.phase == "lobby"
+    await r.command(a, {"type": "start"})
+    assert r.phase == "playing"
+    teams = {pid: g.team for pid, g in r.game.gunners.items()}
+    assert teams["a"] == 1 and teams["b"] == 1 and "c" not in teams  # c stood: c watches
+    bots = [pid for pid in teams if pid in r.game.bots]
+    assert sorted(teams[p] for p in bots) == [0, 0, 1] and len(teams) == 5
+    late = Sock()
+    assert await r.connect(late, seat("late")) == "watcher"  # seats were fixed at the start
+    c2 = Sock()
+    assert await r.connect(c2, seat("c")) == "watcher"
+    a2 = Sock()
+    assert await r.connect(a2, seat("a")) == "player"  # a seated player coming back keeps playing

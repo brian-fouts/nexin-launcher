@@ -207,7 +207,36 @@ function playPage(gi: GameInfo) {
         players.append(col);
       }
     }
-    for (const p of model.sides ? [] : model.players) {
+    if (model.grid) { // two teams of seats: sit / stand up; the host puts bots in seats (owner 2026-12-11)
+      const tint = ["#ff6b6b", "#69db7c"];
+      players.setAttribute("style", "display:flex;gap:14px;flex-wrap:wrap");
+      for (const t of model.grid.teams) {
+        const col = el("div", { style: "flex:1;min-width:200px;background:rgba(255,255,255,.04);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px" },
+          el("b", { style: `color:${tint[t.index] ?? "#fff"}` }, t.name));
+        for (const s of t.seats) {
+          const cell = el("div", { style: "display:flex;gap:6px;align-items:center;min-height:30px" },
+            el("span", { style: "color:#9aa0b8;width:18px" }, String(s.seat + 1)));
+          if (s.kind === "player" && s.player) {
+            const p = s.player;
+            cell.append(el("span", { class: "chip" + (p.connected ? "" : " off") }, p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")));
+            if (p.you) { const b = el("button", {}, "Stand up"); b.onclick = () => sendRaw({ type: "stand" }); cell.append(b); }
+          } else if (s.kind === "bot") {
+            cell.append(el("span", { class: "chip" }, "🤖 Bot"));
+            if (s.canBot) { const b = el("button", {}, "Remove bot"); b.onclick = () => sendRaw({ type: "bot_seat", team: s.team, seat: s.seat }); cell.append(b); }
+          } else {
+            cell.append(el("span", { class: "chip", style: "opacity:.5" }, "open"));
+            if (s.canSit) { const b = el("button", {}, "Sit"); b.onclick = () => sendRaw({ type: "sit", team: s.team, seat: s.seat }); cell.append(b); }
+            if (s.canBot) { const b = el("button", {}, "+ Bot"); b.onclick = () => sendRaw({ type: "bot_seat", team: s.team, seat: s.seat }); cell.append(b); }
+          }
+          col.append(cell);
+        }
+        players.append(col);
+      }
+      const st = model.grid.standing;
+      players.append(el("div", { style: "flex-basis:100%;color:#9aa0b8" }, st.length
+        ? "Standing: " + st.map((p) => p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")).join(", ") : "Everyone is seated."));
+    }
+    for (const p of model.sides || model.grid ? [] : model.players) {
       players.append(el("span", { class: "chip" + (p.connected ? "" : " off") },
         el("span", { style: `color:${color(p.index)}` }, "●"), p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")));
     }
