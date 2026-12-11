@@ -1233,3 +1233,20 @@ the bookkeeping: a corpse's id can't re-enter live until the corpse is gone (the
 slot's owner frees it. Tests: killed-id-still-listed, fade-end-after-reuse, revival, 20000-step seeded fuzz.
 Wagon "grey, half-faded" check: same frame, the batched wagons and an in-page rebuild of the pre-P7 per-mesh stone
 material look the same; live instances have fade 1, opaque, same colour/roughness. No material regression found.
+
+### Built (game-dev, 2026-12-11): step 1b, snapshot size (U5)
+
+Server (castle.py `view(pid, since)`): every snapshot carries `bv` (the building-list version, bumped on build / sell /
+raze; step 4's upgrade must bump it too). The list `b` goes only when the socket's held version differs: room.py keeps
+`view_sent[consumer] = ((game, viewer), bv)` for games with `view_since`, cleared on disconnect and on a new game, so a
+join, late join or reconnect (a new socket) gets the full list. Damaged buildings' hp go every snapshot as `bh` =
+`[[id, hp 0..1]]` (absent = all whole). Units: the row format was 15 KB at 400 units (the cto's 6.3 KB was measured
+below the cap), so the steady limit needed a smaller unit encoding too: `u` is one flat int list, 5 a unit (id minus
+the previous id; code = ((kind index x 3 + lvl - 1) x 2 + team) x 2 + fighting; x; y; hp %), kind order in static
+`ukinds`. The level rides in the code ("lvl only when > 1" costs 0 bytes at any level). Client: castleSnap.ts
+`BuildingList.merge` (same array back while nothing changed, so sorting/layer signatures run only on a change) and
+`decodeUnits` turn it back into the old rows in `state()`; nothing else in the client changed.
+
+Measured (test_castle_snapshot.py, U1 state: 312 buildings, every 5th damaged, 400 units with 6-digit ids, mixed hp,
+80% fighting, 10 players): steady **8.5 KB** per player (limit 10 240), with a building change **21.3 KB** (limit 24 KB),
+10 players at 10 Hz with one building change in the second **0.98 MB/s** (limit 1 MB/s). Was 28.7 KB a snapshot.

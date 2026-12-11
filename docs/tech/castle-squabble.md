@@ -62,6 +62,7 @@ Unit rows add `lvl` only when > 1. Limits at the bench state (400 units, 312 bui
 snapshot **≤ 10 KB** per player, a snapshot with a building change ≤ 24 KB; total ≤ 1 MB/s for a 10-player match.
 Test: pytest building the U1 state and asserting `len(json.dumps(view, separators=(",", ":")))` ≤ 10 240 when no
 building changed since the viewer's last snapshot and that the client-side merge (vitest) rebuilds the same list.
+(Built 2026-12-11, step 1b: unit rows were 15 KB at 400 units, so units also go as a flat int list; see the plan's "Built".)
 
 **U6. Upgrade action security.** `act: "upgrade"` with `id`: (a) `id` parsed with `int(num(...))`, unknown id → no-op;
 (b) building must be owned by the sender (`b["owner"] == pid`, not just same team), be a spawner, below the level cap,

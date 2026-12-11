@@ -219,3 +219,83 @@ def test_client_refreshes_token_once_on_401():
 
     assert MatchmakerClient("http://mm", "a", "s", transport=transport).post("x", {}) == {"ok": True}
     assert calls == ["auth/app-token/", "x", "auth/app-token/", "x"]
+
+
+# ------------------------------------------------------------- release-based deploys (feedback 2026-12-08 step 16)
+def release_env(tmp_path, release="abc123def456"):
+    mm = FakeMatchmaker()
+    current = tmp_path / "current"
+    gs = GameServer(MatchmakerClient("http://mm", "app", "secret", transport=mm), name="Chonk Sticks",
+                    frontend_url="https://arcade.loki-console.com/chonk-sticks", control_url="http://a:8030/internal/x/",
+                    players=(1, 4), clock=Clock(), release=release,
+                    draining=srv.draining_from_file(release, str(current)))
+    return mm, gs, current
+
+
+def test_draining_from_file(tmp_path):
+    f = tmp_path / "current"
+    d = srv.draining_from_file("aaa", str(f))
+    assert d() is False  # no file yet: serve
+    f.write_text("aaa\n")
+    assert d() is False  # we are the newest
+    f.write_text("bbb")
+    assert d() is True  # a newer release took over
+    f.write_text("")
+    assert d() is False
+    assert srv.draining_from_file("", str(f))() is False  # no release of our own: never drains
+
+
+def test_release_rides_in_the_connect_params(tmp_path):
+    _, gs, _ = release_env(tmp_path)
+    status, body = gs.handle_control({"Authorization": f"Bearer {gs.control_token}"}, {"creator": {"identity_id": "A"}})
+    assert status == 201 and body["connect"]["params"] == {"r": "abc123def456"}
+
+
+def test_no_release_no_params(env):
+    _, gs, _ = env
+    status, body = gs.handle_control({"Authorization": f"Bearer {gs.control_token}"}, {"creator": {"identity_id": "A"}})
+    assert body["connect"]["params"] == {}
+
+
+def test_register_and_heartbeat_report_draining(tmp_path):
+    mm, gs, current = release_env(tmp_path)
+    current.write_text("abc123def456")
+    gs.tick()
+    reg = next(b for p, b in mm.calls if p == "server/register")
+    assert reg["release"] == "abc123def456" and reg["draining"] is False
+    assert [b["draining"] for p, b in mm.calls if p == "server/heartbeat"] == [False]
+    current.write_text("fff000fff000")
+    gs.tick()
+    assert [b["draining"] for p, b in mm.calls if p == "server/heartbeat"] == [False, True]
+
+
+def test_draining_server_keeps_its_sessions(tmp_path):
+    mm, gs, current = release_env(tmp_path)
+    gs.tick()
+    sid = create(gs)
+    current.write_text("fff000fff000")
+    gs.tick()
+    assert gs.is_draining() and [s.session_id for s in gs.live_sessions()] == [sid]
+    assert [s["session_id"] for s in gs.snapshot()] == [sid]
+
+
+def test_broken_drain_check_never_stops_the_game(env):
+    _, gs, _ = env
+    gs._draining = lambda: 1 / 0
+    assert gs.is_draining() is False
+
+
+def test_write_status_lists_live_sessions(tmp_path):
+    mm, gs, _ = release_env(tmp_path)
+    gs.tick()
+    sid = create(gs)
+    gs.join(mm.ticket("Ann", sid))
+    done = create(gs)
+    gs.complete(done, "x")
+    out = tmp_path / "status.json"
+    srv.write_status(str(out), [gs], release="abc123def456", draining=True, clock=lambda: 5.0)
+    import json
+    data = json.loads(out.read_text())
+    assert data == {"release": "abc123def456", "draining": True, "updated": 5.0, "sessions": [
+        {"game": "Chonk Sticks", "session_id": sid, "state": "waiting", "players": ["Ann"], "connected": 1}]}
+    assert not (tmp_path / "status.json.tmp").exists()

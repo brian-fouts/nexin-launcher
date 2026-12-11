@@ -94,6 +94,87 @@ LOCK_WAIT=0 acquire_lock "deploy h" 2> /dev/null && echo 99999 > "$LOCK_DIR/pid"
 release_lock; [[ -e "$LOCK_DIR" ]]; check "lock: never releases a lock another deploy took over" 0 $?
 rm -rf "$LOCK_DIR"; LOCK_HELD=0
 
+# --- release-based services (feedback 2026-12-08 step 16)
+R="$T/rel"; mkdir -p "$R/infra/k8s/arcade"; cd "$R"
+cat > infra/k8s/arcade/kustomization.yaml <<'Y'
+namespace: arcade
+resources:
+  - namespace.yaml
+  - backend.yaml
+images:
+  - name: arcade-backend
+    newName: reg/arcade-backend
+    newTag: "000000000000"
+Y
+cat > infra/k8s/arcade/arcade-backend.release.yaml <<'Y'
+#@legacy backend.yaml
+#@release
+---
+kind: Deployment
+metadata: { name: arcade-backend-__TAG__ }
+image: __IMAGE__:__TAG__
+#@shared
+---
+kind: Service
+newest: __NEWEST__
+paths:
+#@path
+  - /r/__TAG__/ws
+#@end
+Y
+releases_enabled arcade-backend; check "releases: opt-in by template" 0 $?
+releases_enabled arcade-frontend; check "releases: other services stay single-Deployment" 1 $?
+check "releases: deploy_name before the first release" arcade-backend "$(deploy_name arcade-backend)"
+check "releases: deploy_name of a plain service" arcade-frontend "$(deploy_name arcade-frontend)"
+STATUS="$T/status"; mkdir -p "$STATUS"
+release_status() { cat "$STATUS/$3.json" 2> /dev/null; }  # fake cluster: one status file per release
+busy() { echo '{"release":"'"$1"'","sessions":[{"game":"Castle Squabble","session_id":"abcdef1234567890","state":"in_progress","players":["Ann","Bo"]}]}' > "$STATUS/$1.json"; }
+idle() { echo '{"release":"'"$1"'","sessions":[]}' > "$STATUS/$1.json"; }
+check "status: live session count" 1 "$(busy x1; release_status arcade arcade-backend x1 | session_count)"
+check "status: unreadable -> ?" "?" "$(echo nope | session_count)"
+check "status: describes each session" "  Castle Squabble abcdef12 in_progress: Ann, Bo" "$(release_status arcade arcade-backend x1 | describe_sessions)"
+rel() { update_releases arcade-backend "$1" 2> "$T/rel.err" > /dev/null; live_releases infra/k8s/arcade/arcade-backend-releases.yaml | tr '\n' ' ' | sed 's/ $//'; }
+check "releases: first deploy" "aaaaaaaaaaa1" "$(rel aaaaaaaaaaa1)"
+check "releases: first deploy replaces the old Deployment in the kustomization" "  - arcade-backend-releases.yaml" "$(sed -n 4p infra/k8s/arcade/kustomization.yaml)"
+grep -qx "  - backend.yaml" infra/k8s/arcade/kustomization.yaml; check "releases: old Deployment file no longer applied" 1 $?
+check "releases: deploy_name is the newest release" arcade-backend-aaaaaaaaaaa1 "$(deploy_name arcade-backend)"
+check "releases: rendered from the template" "image: reg/arcade-backend:aaaaaaaaaaa1" "$(grep image: infra/k8s/arcade/arcade-backend-releases.yaml)"
+check "releases: redeploying the newest changes nothing" "aaaaaaaaaaa1" "$(rel aaaaaaaaaaa1)"
+check "releases: kustomization edited once" 1 "$(grep -c 'arcade-backend-releases.yaml' infra/k8s/arcade/kustomization.yaml)"
+idle aaaaaaaaaaa1
+check "releases: the previous newest drains even when empty" "bbbbbbbbbbb2 aaaaaaaaaaa1" "$(rel bbbbbbbbbbb2)"
+busy bbbbbbbbbbb2
+check "releases: an empty draining release is removed" "ccccccccccc3 bbbbbbbbbbb2" "$(rel ccccccccccc3)"
+grep -q "aaaaaaaaaaa1 drained (removed)" "$T/rel.err"; check "releases: says which drained" 0 $?
+busy ccccccccccc3
+check "releases: newest + 2 draining" "ddddddddddd4 ccccccccccc3 bbbbbbbbbbb2" "$(rel ddddddddddd4)"
+busy ddddddddddd4
+check "releases: a 4th live release stops the oldest" "eeeeeeeeeee5 ddddddddddd4 ccccccccccc3" "$(rel eeeeeeeeeee5)"
+grep -q "stopping bbbbbbbbbbb2, over the cap of 3 live releases (1 sessions" "$T/rel.err"; check "releases: logs the release the cap stops" 0 $?
+idle ddddddddddd4; busy eeeeeeeeeee5; busy ccccccccccc3
+check "releases: over the cap, an empty release goes before a busy one" "fffffffffff6 eeeeeeeeeee5 ccccccccccc3" "$(rel fffffffffff6)"
+rm -f "$STATUS/eeeeeeeeeee5.json" "$STATUS/ccccccccccc3.json"; busy fffffffffff6
+check "releases: unreadable status counts as busy (oldest stopped by the cap only)" "ggggggggggg7 fffffffffff6 eeeeeeeeeee5" "$(rel ggggggggggg7)"
+blk() { awk -v t="$1" '$0 == "#@begin " t { on = 1; next } $0 == "#@end " t { on = 0 } on' infra/k8s/arcade/arcade-backend-releases.yaml; }
+before=$(blk fffffffffff6); sed -i.bak 's/image: __IMAGE__/image: changed\/__IMAGE__/' infra/k8s/arcade/arcade-backend.release.yaml
+busy ggggggggggg7; busy eeeeeeeeeee5; rel hhhhhhhhhhh8 > /dev/null
+check "releases: a kept release's block is frozen (a template change never restarts a draining pod)" "$before" "$(blk fffffffffff6)"
+check "releases: a new release uses the current template" "image: changed/reg/arcade-backend:hhhhhhhhhhh8" "$(blk hhhhhhhhhhh8 | grep image:)"
+check "releases: shared part names the newest and routes every live release" "newest: hhhhhhhhhhh8 /r/hhhhhhhhhhh8/ws /r/ggggggggggg7/ws /r/fffffffffff6/ws" \
+  "$(sed -n '/^#@shared/,$p' infra/k8s/arcade/arcade-backend-releases.yaml | grep -E 'newest|/r/' | tr -s ' ' | sed 's/^ //; s/^- //' | tr '\n' ' ' | sed 's/ $//')"
+# gc: deletes every Deployment of the service that isn't listed, logs its sessions, keeps the shared Service name
+SSH_LOG="$T/ssh.log"; : > "$SSH_LOG"
+ssh() { shift; echo "$*" >> "$SSH_LOG"; case "$*" in *"get deploy -l app=arcade-backend"*) printf 'deployment.apps/%s\n' arcade-backend arcade-backend-hhhhhhhhhhh8 arcade-backend-ggggggggggg7 arcade-backend-fffffffffff6 arcade-backend-eeeeeeeeeee5 ;; esac; }
+release_status() { [[ "$3" == "" ]] && return 1; cat "$STATUS/$3.json" 2> /dev/null; }
+out=$(gc_releases arcade-backend)
+check "gc: deletes only unlisted releases (and the old Deployment, not its Service name)" \
+  "sudo k3s kubectl -n arcade delete deploy/arcade-backend --ignore-not-found|sudo k3s kubectl -n arcade delete deploy/arcade-backend-eeeeeeeeeee5 svc/arcade-backend-eeeeeeeeeee5 --ignore-not-found" \
+  "$(grep delete "$SSH_LOG" | paste -sd'|' -)"
+check "gc: logs the sessions a stop ends" "stopping arcade-backend: its sessions are unknown (no status file: a pre-release build or not running)|stopping arcade-backend-eeeeeeeeeee5: ends 1 session(s)|  Castle Squabble abcdef12 in_progress: Ann, Bo" \
+  "$(paste -sd'|' - <<< "$out")"
+unset -f ssh
+cd "$DIR/.."
+
 out=$("$DIR/deploy.sh" 2>&1); check "usage without services" 2 $?
 "$DIR/deploy.sh" discord-bot > /dev/null 2>&1; check "unknown service refused before anything runs" 1 $?
 

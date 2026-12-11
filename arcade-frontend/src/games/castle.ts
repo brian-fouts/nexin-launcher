@@ -32,6 +32,7 @@ import { spriteSize } from "./castleLook";
 import { STEPS, bakeStep } from "./castleSpriteLogic";
 import { PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
+import { BuildingList, decodeUnits } from "./castleSnap";
 
 /** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame). */
 export type CastleOpts = { fitAll?: boolean };
@@ -75,6 +76,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   const health = [1, 1]; // the castles' health 0..1 this frame (reused)
   let f: Fit | null = null;
   let stat: any = null;
+  const blist = new BuildingList(); // the building list this socket holds (castleSnap.ts)
   let sel: string | null = null;
   let striking = false;
   const fx: Fx[] = [];
@@ -293,6 +295,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     state(g, events, s, now) {
       const t0 = pnow();
       if (s) { stat = s; buildPanel(); }
+      g.b = blist.merge(g); // U5: the list comes only when it changed, hp as `bh`
+      g.u = decodeUnits(g.u, stat?.ukinds); // U5: units as a flat int list
       snaps.push(g, now);
       refresh();
       for (const e of events) {

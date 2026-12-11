@@ -26,10 +26,12 @@ check "all other workloads on the Pis" "" \
   "$(q "$PODS | select(.name != \"db\") | select(.spec.nodeSelector[\"workload-type\"] != \"pi\") | .name")"
 check "app pods pull with ecr-registry" "" \
   "$(q "$PODS | select(.spec.containers[0].image | test(\"dkr.ecr\")) | select((.spec.imagePullSecrets // []) | map(.name) | index(\"ecr-registry\") | not) | .name")"
-check "backends single replica, replaced not rolled" "1 Recreate|1 Recreate|1 Recreate|1 Recreate|1 Recreate" \
-  "$(q '[.[] | select(.kind == "Deployment" and (.metadata.name | test("backend$"))) | "\(.spec.replicas) \(.spec.strategy.type)"] | join("|")')"
+# A backend is <name>-backend, or one release of it: <name>-backend-<tag> (release-based deploys, docs/deploys.md)
+BACKEND='test("backend(-[0-9a-f]{7,40})?$")'
+check "backends: 5 of them, each pod single replica, replaced not rolled" "5 1 Recreate" \
+  "$(q "[.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND))] | \"\([map(.metadata.labels.app // .metadata.name) | unique[]] | length) \(map(\"\(.spec.replicas) \(.spec.strategy.type)\") | unique | join(\"|\"))\"")"
 check "backend probes send Host: localhost (ALLOWED_HOSTS)" "" \
-  "$(q "$PODS | select(.name | test(\"backend$\")) | .spec.containers[0] | (.readinessProbe, .livenessProbe) | select(.httpGet.httpHeaders[0].value != \"localhost\") | .httpGet.path")"
+  "$(q "$PODS | select(.name | $BACKEND) | .spec.containers[0] | (.readinessProbe, .livenessProbe) | select(.httpGet.httpHeaders[0].value != \"localhost\") | .httpGet.path")"
 check "game-backend: only migrate runs before it starts (it registers itself)" "migrate" \
   "$(q "$PODS | select(.name == \"game-backend\") | [.spec.initContainers[].name] | join(\" \")")"
 check "game-backend CONTROL_URL is in-cluster" "http://game-backend.checkers:8001/internal/" \
@@ -41,9 +43,11 @@ check "no Ingress routes /internal (control API stays in-cluster)" "" \
 for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "game.loki-console.com game-backend game-frontend" "checkers.loki-console.com game-backend game-frontend" "towerdefense.loki-console.com tower-defense-backend tower-defense-frontend" "holdem.loki-console.com holdem-backend holdem-frontend" "arcade.loki-console.com arcade-backend arcade-frontend"; do
   read -r host be fe <<< "$h"
   check "ingress $host: /api /ws -> $be, / -> $fe" "/api=$be /ws=$be /=$fe" \
-    "$(q ".[] | select(.kind == \"Ingress\") | .spec.rules[] | select(.host == \"$host\") | [.http.paths[] | \"\(.path)=\(.backend.service.name)\"] | join(\" \")")"
+    "$(q ".[] | select(.kind == \"Ingress\" and (.metadata.name | endswith(\"-releases\") | not)) | .spec.rules[] | select(.host == \"$host\") | [.http.paths[] | \"\(.path)=\(.backend.service.name)\"] | join(\" \")")"
 done
-check "ingresses use Traefik" "traefik traefik traefik traefik traefik" "$(q '[.[] | select(.kind == "Ingress") | .spec.ingressClassName] | join(" ")')"
+check "ingresses use Traefik" "traefik" "$(q '[.[] | select(.kind == "Ingress") | .spec.ingressClassName] | unique | join(" ")')"
+check "per-release routes are only /r/<tag>/ws, each to its own release" "" \
+  "$(q '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.path | startswith("/r/")) | select((.path | test("^/r/[0-9a-f]{7,40}/ws$") | not) or (.backend.service.name | endswith("-" + (.path | split("/")[2])) | not)) | .path')"
 check "game-backend talks to matchmaker in-cluster" "http://matchmaker-backend.matchmaker:8000" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.BACKEND_URL')"
 check "debug off in all backends" "false false false false false" \
@@ -120,17 +124,53 @@ grep -q "td_db_sql \"\$(env_get" "$K/apply.sh" && ! grep -q "psql.*TOWERDEFENSE_
 check "analytics DB: password goes over stdin, never in a command line" 0 $?
 ! grep -A2 "^ensure_td_db" "$K/apply.sh" | grep -q "sh -c"
 check "analytics DB: no 'sh -c' through ssh (ssh drops the quotes)" 0 $?
-check "arcade: every game gets an app id + secret" "7 7" \
+check "arcade: every game gets an app id + secret" "8 8" \
   "$(grep -c '_APP_ID=' "$ARC_ENV") $(grep -c '_SECRET=' "$ARC_ENV")"
 check "arcade: secret carries the chonk credentials" "$(env_get "$ARC_ENV" CHONK_STICKS_APP_ID)" "$(dec arcade-backend-secret CHONK_STICKS_APP_ID)"
 check "arcade: secret carries the flintlock credentials" "$(env_get "$ARC_ENV" FLINTLOCK_FLAGS_APP_ID)" "$(dec arcade-backend-secret FLINTLOCK_FLAGS_APP_ID)"
 before=$(cat "$ARC_ENV"); ensure_arcade_env "$ARC_ENV"
 check "arcade: credentials are kept on re-run" "$before" "$(cat "$ARC_ENV")"
 check "arcade: one replica, replaced not rolled" "1 Recreate" \
-  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "arcade-backend") | "\(.spec.replicas) \(.spec.strategy.type)"')"
+  "$(q '[.[] | select(.kind == "Deployment" and .metadata.labels.app == "arcade-backend") | "\(.spec.replicas) \(.spec.strategy.type)"] | unique | join("|")')"
 check "arcade: backend CPU request 250m (Castle Squabble tick on a Pi > 5 ms, tech U13)" 250m \
-  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "arcade-backend") | .spec.template.spec.containers[0].resources.requests.cpu')"
+  "$(q '[.[] | select(.kind == "Deployment" and .metadata.labels.app == "arcade-backend") | .spec.template.spec.containers[0].resources.requests.cpu] | unique | join("|")')"
 check "arcade: the ECR refresher reaches its namespace" 1 "$(grep -c 'holdem arcade" }' "$K/ecr-refresh/refresher.yaml")"
 bash -n "$K/apply.sh"; check "apply.sh syntax" 0 $?
+
+# --- release-based services (feedback 2026-12-08 step 16): render 4 deploys into a copy of the tree, as deploy.sh does
+R="$T/rel"; mkdir -p "$R/infra"; cp -R "$K" "$R/infra/k8s"; rm -f "$R/infra/k8s/"*/*-releases.yaml
+for t in $(cd "$K" && ls */*.release.yaml 2> /dev/null); do
+  ns=${t%%/*}; svc=$(basename "$t" .release.yaml)
+  git -C "$R" init -q 2> /dev/null
+  rq=$(cd "$R" && bash -c 'DEPLOY_LIB_ONLY=1 . "$0"; set +e
+    release_status() { echo "{\"sessions\": [{\"game\": \"g\", \"session_id\": \"s\", \"state\": \"in_progress\", \"players\": []}]}"; }
+    for tag in 1111111aaaaa 2222222bbbbb 3333333ccccc 4444444ddddd; do update_releases "$1" $tag > /dev/null 2>&1; done
+    live_releases "$(release_file "$1")" | tr "\n" " "' "$K/../../scripts/deploy.sh" "$svc")
+  check "$svc: a 4th deploy keeps 3 live releases, the oldest stopped" "4444444ddddd 3333333ccccc 2222222bbbbb " "$rq"
+  kubectl kustomize "$R/infra/k8s" > "$T/rel.yaml" 2> "$T/err" || { check "$svc: releases render" ok "$(cat "$T/err")"; continue; }
+  ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(File.read(ARGV[0])).compact)' "$T/rel.yaml" > "$T/rel.json"
+  r() { jq -r "$@" "$T/rel.json"; }
+  check "$svc: one Deployment + Service per release, image tag = release id" \
+    "$svc-2222222bbbbb=2222222bbbbb $svc-3333333ccccc=3333333ccccc $svc-4444444ddddd=4444444ddddd" \
+    "$(r "[.[] | select(.kind == \"Deployment\" and .metadata.labels.app == \"$svc\") | \"\(.metadata.name)=\(.spec.template.spec.containers[0].image | split(\":\")[-1])\"] | sort | join(\" \")")"
+  check "$svc: the old single Deployment is gone from the tree" "" "$(r ".[] | select(.kind == \"Deployment\" and .metadata.name == \"$svc\") | .metadata.name")"
+  check "$svc: each release has its own Service" "3" "$(r "[.[] | select(.kind == \"Service\" and (.metadata.name | startswith(\"$svc-\")))] | length")"
+  check "$svc: release routes are /r/<tag>/ws only" "/r/4444444ddddd/ws=$svc-4444444ddddd /r/3333333ccccc/ws=$svc-3333333ccccc /r/2222222bbbbb/ws=$svc-2222222bbbbb" \
+    "$(r '[.[] | select(.kind == "Ingress" and (.metadata.name | endswith("-releases"))) | .spec.rules[].http.paths[] | "\(.path)=\(.backend.service.name)"] | join(" ")')"  # newest first
+  check "$svc: no Ingress routes /internal" "" "$(r '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.path | test("internal")) | .path')"
+  check "$svc: the shared Service and the drain ConfigMap name the newest" "4444444ddddd 4444444ddddd" \
+    "$(r "[(.[] | select(.kind == \"Service\" and .metadata.name == \"$svc\") | .spec.selector.release), (.[] | select(.kind == \"ConfigMap\" and .metadata.name == \"$svc-release\") | .data.current)] | join(\" \")")"
+  check "$svc: each release's control URL is its own Service" "3" \
+    "$(r "[.[] | select(.kind == \"Deployment\" and .metadata.labels.app == \"$svc\") | .metadata.labels.release as \$t | select(.spec.template.spec.containers[0].env[] | select(.name == \"CONTROL_URL\") | .value == \"http://$svc-\(\$t).$ns:8030/internal\")] | length" 2> /dev/null || echo err)"
+  check "$svc: release pods use no generated (hash-named) ConfigMap: a config change must not restart draining releases" "" \
+    "$(r ".[] | select(.kind == \"Deployment\" and .metadata.labels.app == \"$svc\") | .spec.template.spec.containers[0].envFrom[]? | select(.configMapRef) | .configMapRef.name")"
+  # Tech R2: everything requested on the workers, with 3 releases live, fits 2 workers (one of the 3 down).
+  # Worker allocatable read 2026-12-11 (kubectl get nodes): 4 CPU, 8255824Ki each.
+  fit=$(r '[.[] | select(.kind == "Deployment" and .spec.template.spec.nodeSelector["workload-type"] == "pi") | . as $d | .spec.template.spec.containers[].resources.requests as $q
+    | {cpu: ((($q.cpu // "0") | if endswith("m") then (rtrimstr("m") | tonumber) else (tonumber * 1000) end) * $d.spec.replicas),
+       mem: ((($q.memory // "0") | if endswith("Mi") then (rtrimstr("Mi") | tonumber * 1024) elif endswith("Gi") then (rtrimstr("Gi") | tonumber * 1048576) else (rtrimstr("Ki") | tonumber) end) * $d.spec.replicas)}]
+    | {cpu: (map(.cpu) | add), mem: (map(.mem) | add)} | if (.cpu | type) == "number" and .cpu > 0 and .cpu < 2 * 4000 and .mem > 0 and .mem < 2 * 8255824 then "fits" else "too much or unreadable: \(.)" end')
+  check "$svc: requests of all releases + everything else fit the workers with one down (R2)" fits "$fit"
+done
 
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

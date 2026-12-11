@@ -61,6 +61,9 @@ class Room:
         # consumer -> version of the game's static data (map, catalog) it already has; a game that changes it (a new
         # level) bumps `static_version` and everyone gets it again
         self.static_sent: dict = {}
+        # consumer -> ((game, viewer), version) of the part of the view a game sends only when it changed (Castle
+        # Squabble's building list, U5): a game with `view_since` gets the version back; a new socket gets it all
+        self.view_sent: dict = {}
         self._task = None
         self._background: set = set()
 
@@ -118,6 +121,7 @@ class Room:
     async def disconnect(self, consumer):
         seat = self.sockets.pop(consumer, None)
         self.static_sent.pop(consumer, None)
+        self.view_sent.pop(consumer, None)
         if not seat:
             return
         if seat.role == "player":
@@ -196,6 +200,7 @@ class Room:
     def _begin(self):
         cls = self.spec.game_class()
         self.game = cls(self.session.settings or {}, self.rng)
+        self.view_sent.clear()
         for pid in self.order:
             if getattr(cls, "SIDES", 0) and hasattr(self.game, "seat"):
                 self.game.seat(pid, self.names.get(pid, "Player"), self._side_of(pid))
@@ -296,7 +301,13 @@ class Room:
         msg = {"type": "state", "phase": self.phase, "lobby": self.lobby_view()}
         if self.game is not None:
             pid = seat.identity_id if seat.role == "player" and seat.identity_id in self.game.names else None
-            msg["g"] = self.game.view(pid)
+            if getattr(self.game, "view_since", False):
+                key = (id(self.game), pid)
+                sent = self.view_sent.get(consumer)
+                msg["g"] = self.game.view(pid, sent[1] if sent and sent[0] == key else None)
+                self.view_sent[consumer] = (key, msg["g"].get("bv"))
+            else:
+                msg["g"] = self.game.view(pid)
             msg["fx"] = fx or []
             ver = getattr(self.game, "static_version", 0)
             if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver:

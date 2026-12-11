@@ -64,12 +64,15 @@ def register(request):
             raise ValueError("players.min can't exceed players.max.")
         wmax = _int((d.get("watchers") or {}).get("max", 0), "watchers.max", 0)
         schema = validate_schema(d.get("settings_schema"))
+        release = str(d.get("release") or "")
+        if not re.match(r"^[0-9a-f]{0,40}$", release):
+            raise ValueError("release must be a git SHA (image tag).")
     except (ValueError, SettingsError) as e:
         return _err(e, status.HTTP_400_BAD_REQUEST)
     server = REGISTRY.register(
         game_id=str(request.app.app_id), name=name, frontend_url=frontend_url, control_url=control_url,
         control_token=control_token, mode=mode, roster=roster, players_min=pmin, players_max=pmax,
-        watchers_max=wmax, settings_schema=schema, now=_now(),
+        watchers_max=wmax, settings_schema=schema, now=_now(), release=release, draining=d.get("draining") is True,
     )
     return Response({"server_id": server.server_id, "heartbeat_seconds": HEARTBEAT_SECONDS},
                     status=status.HTTP_201_CREATED)
@@ -84,7 +87,8 @@ def heartbeat(request):
         return _err("sessions must be a list.", 400)
     try:
         close = REGISTRY.heartbeat(server_id=d.get("server_id"), game_id=str(request.app.app_id),
-                                   snapshots=[s for s in sessions if isinstance(s, dict)], now=_now())
+                                   snapshots=[s for s in sessions if isinstance(s, dict)], now=_now(),
+                                   draining=d["draining"] if isinstance(d.get("draining"), bool) else None)
     except RuleError as e:
         return _err(e, e.status)
     return Response({"close": close})
@@ -200,7 +204,7 @@ def rematch(request, session_id):
     names = {pid: str(proposer.get("name") or "Player")}
     game_id = str(request.app.app_id)
     try:
-        servers = REGISTRY.live_servers(game_id, now)
+        servers = REGISTRY.serving_servers(game_id, now)  # a rematch goes to the newest release
         if not servers:
             raise RuleError("Register first.", 404)
         server = servers[0]
@@ -239,7 +243,7 @@ def rematch_accept(request, offer_id):
         names = getattr(offer, "names", {})
         names[wid] = str(who.get("name") or "Player")
         offer.names = names
-        servers = REGISTRY.live_servers(game_id, now)
+        servers = REGISTRY.serving_servers(game_id, now)  # a rematch goes to the newest release
         if not servers:
             raise RuleError("Register first.", 404)
         server = servers[0]
@@ -251,6 +255,7 @@ def rematch_accept(request, offer_id):
                             status=status.HTTP_201_CREATED)
         # Late acceptance: the rematch already exists; hand this player a ticket if a seat is free.
         session = REGISTRY.session(offer.new_session_id)
+        server = REGISTRY.server(session.server_id)  # the server that holds the rematch, not merely the newest
         url = _player_url(server, session, {"identity_id": wid, "name": names[wid], "kind": "player"}, now)
         return Response({"session_id": session.session_id, "tickets": {wid: url}, "watcher_urls": []})
     except RuleError as e:
@@ -344,7 +349,8 @@ def create_session(request, game_id):
     if not who:
         return _err("Pick a name first.", 401)
     now = _now()
-    servers = [s for s in REGISTRY.live_servers(str(game_id), now)]
+    # Draining servers (an older release finishing its matches) get no new sessions: newest release first.
+    servers = REGISTRY.serving_servers(str(game_id), now)
     if not servers:
         return _err("This game isn't running right now.", 404)
     if servers[0].mode != "creatable":
@@ -353,7 +359,7 @@ def create_session(request, game_id):
     counts = {s.server_id: 0 for s in servers}
     for x in REGISTRY.sessions_for_game(str(game_id), now):
         counts[x.server_id] = counts.get(x.server_id, 0) + 1
-    server = min(servers, key=lambda s: counts.get(s.server_id, 0))
+    server = min(servers, key=lambda s: counts.get(s.server_id, 0))  # ties: the newest (list order)
     try:
         chosen = resolve(server.settings_schema, d.get("settings"))
         session = _create(server, creator=who, settings_=chosen,
