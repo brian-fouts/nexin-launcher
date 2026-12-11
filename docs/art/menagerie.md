@@ -2026,3 +2026,14 @@ GIFs for the owner: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,ga
   Rear and kick, **Hit**, Die; fire/ice dragon Fly, Stand still, Fire/Frost breath, **Hit**, Die. Every button
   clicked; Hit sets acting=hit and ends (centaur ~0.6 s, dragons ~0.8 s); attack/breath/die still play. No console
   errors. Shots: /tmp/verify-menag-shots/{centaur,fire-dragon,ice-dragon}-{page,hit}.png (Done means 1).
+
+#### Art-director live review, steps 12 + 13 (2026-12-11, matchmaker-frontend cc0db02, verifier 39eef29): PASS
+
+Live shots /tmp/vfy-frost/shots/ and strips /tmp/vfy-frost/strips/{frost-giant,centaur}/. Same look as the PASS renders:
+no lighting or bundle difference on the live site.
+- Frost giant (step 12): cool grey-white skin, white highlights, neutral shadows, horns/tusks blue-white, detail intact;
+  lit skin b/r 1.01-1.09 (limit 1.12). Troll and Wendigo unchanged (dark, no blue cast). All seven clips still play.
+- Centaur hit: forehand up, near front leg snaps up 0.1-0.2 s and stamps by 0.3 s, torso back, hind hooves planted,
+  idle by 0.6 s. Matches round 1.
+- Dragon hit (fire, ice): wings thrown up into the V, body rolls and sinks, hard beats, back level on the fly loop.
+  Matches round 2. Worst flaw (all three): the one-frame impact entry, accepted in rounds 1-2.
