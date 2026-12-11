@@ -65,4 +65,27 @@ for g in $GAMES; do
     done
   fi
 done
+# matchmaker-frontend (feedback 2026-12-08 step 14): a missing /assets chunk must be 404 no-store, never the SPA
+# fallback (200 + index.html, which CloudFront could cache as the chunk); app routes keep the SPA fallback.
+if [[ "${MATCHMAKER:-1}" == 1 ]]; then
+  g=matchmaker-frontend; html="$tmp/$g"; mkdir -p "$html/assets"
+  echo '<html>spa</html>' > "$html/index.html"; echo 'x' > "$html/assets/index-abc.js"
+  cid="$(docker run -d --rm -P -v "$ROOT/$g/nginx.conf:/etc/nginx/conf.d/default.conf:ro" -v "$html:/usr/share/nginx/html:ro" nginx:alpine)"
+  cids+=("$cid")
+  port=""; for _ in $(seq 1 50); do port="$(docker port "$cid" 80/tcp 2>/dev/null | head -1 | sed 's/.*://')"; [[ -n "$port" ]] && curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.1; done
+  cc() { grep -i '^cache-control:' <<< "$1" | sed 's/^[^:]*: //'; }
+  hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/assets/index-abc.js" | tr -d '\r')"
+  check "$g existing /assets file: 200" "200" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+  check "$g existing /assets file: year cache" "public, max-age=31536000, immutable" "$(cc "$hdrs")"
+  body="$(curl -s -D "$tmp/h" "http://127.0.0.1:$port/assets/missing-XYZ.js")"; hdrs="$(tr -d '\r' < "$tmp/h")"
+  check "$g missing /assets file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+  check "$g missing /assets file: no-store" "no-store" "$(cc "$hdrs")"
+  check "$g missing /assets file: not index.html" "" "$(grep -o spa <<< "$body")"
+  body="$(curl -s -D "$tmp/h" "http://127.0.0.1:$port/rooms/42")"; hdrs="$(tr -d '\r' < "$tmp/h")"
+  check "$g app route: 200" "200" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+  check "$g app route: SPA fallback" "spa" "$(grep -o spa <<< "$body")"
+  check "$g app route: no cache header (unchanged)" "" "$(cc "$hdrs")"
+  hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/index.html" | tr -d '\r')"
+  check "$g index.html: no cache header (unchanged)" "" "$(cc "$hdrs")"
+fi
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
