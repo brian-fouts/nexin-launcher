@@ -7,10 +7,14 @@
 #   1. refuse if the checkout you run it from has commits that aren't on origin/main (push them first)
 #   2. run the service's tests (scripts/test-backend.sh / scripts/test-frontend.sh)
 #   3. build + push the arm64 images (scripts/build-push.sh; tag = the commit's 12-char SHA)
-#   4. pin the new tags in infra/k8s/<namespace>/kustomization.yaml
-#   5. apply (infra/k8s/apply.sh) and wait for each rollout
-#   6. commit "Deploy <services> <tag>" and push it to main on GitHub (rebasing over commits pushed meanwhile)
+#   4. move the worktree to the newest origin/main (fetched now, after the build) and pin the new tags there in
+#      infra/k8s/<namespace>/kustomization.yaml; a service whose tag on origin/main is already newer (our commit is
+#      its ancestor) is skipped, never downgraded
+#   5. commit "Deploy <services> <tag>" and push it to main on GitHub (rebasing over commits pushed meanwhile)
+#   6. apply exactly what was pushed (infra/k8s/apply.sh, fast-forwarded to origin/main again) and wait for each rollout
 #   7. move the ECR tag `stable` to the deployed images (the lifecycle policy never expires `stable`)
+# Why 4-6 in this order: apply.sh applies every namespace, so the tree it applies must carry every other deploy's
+# tags. A tree snapshot from before the build rolled back a concurrent deploy (feedback 2026-12-08 step 11).
 #
 # Usage: scripts/deploy.sh <service>...     e.g. scripts/deploy.sh tower-defense-backend tower-defense-frontend
 #        DRY_RUN=1 scripts/deploy.sh ...     print the steps, change nothing
@@ -74,11 +78,15 @@ check_source() { # refuse if this checkout has commits that aren't on origin/mai
 
 path_age() { perl -e 'my $m = (stat $ARGV[0])[9]; print defined $m ? time - $m : 1e9' "$1"; }
 
+pid_alive() { # kill -0 fails with EPERM in some sandboxes even for a live process; ps needs no signal permission
+  kill -0 "$1" 2> /dev/null || ps -p "$1" > /dev/null 2>&1
+}
+
 lock_stale() { # 0 if the lock's process is gone, or the lock is older than LOCK_TTL
   local pid started
   pid=$(cat "$LOCK_DIR/pid" 2> /dev/null || true); started=$(cat "$LOCK_DIR/started" 2> /dev/null || true)
   if [[ -z "$pid" || -z "$started" ]]; then (( $(path_age "$LOCK_DIR") >= 60 )); return; fi  # half-written: being taken now
-  kill -0 "$pid" 2> /dev/null || return 0
+  pid_alive "$pid" || return 0
   (( $(date +%s) - started >= LOCK_TTL ))
 }
 
@@ -113,6 +121,20 @@ make_worktree() { # source checkout -> path of a new detached worktree at origin
   echo "$wt"
 }
 
+sync_to_origin() { # move this worktree to the newest origin/main (images are built; only manifests matter now)
+  git fetch -q origin main
+  git checkout -q --force --detach origin/main
+}
+
+current_tag() { # kustomization service -> its newTag, unquoted
+  awk -v svc="$2" '$0 == "  - name: " svc { hit = 1 }
+    hit && $1 == "newTag:" { gsub(/"/, "", $2); print $2; exit }' "$1"
+}
+
+tag_is_older() { # ours theirs: 0 if theirs is a strictly newer commit (ours is its ancestor): never downgrade to ours
+  [[ -n "$2" && "$1" != "$2" ]] && git merge-base --is-ancestor "$1" "$2" 2> /dev/null || return 1
+}
+
 push_main() { # push HEAD to main, rebasing over commits other sessions pushed meanwhile
   local i
   for i in 1 2 3 4 5; do
@@ -145,7 +167,7 @@ move_stable() { # repo tag
 
 main() {
   (( $# )) || { echo "usage: $0 <service>..." >&2; exit 2; }
-  local s ns line repo tag namespaces=() files=() main_co
+  local s ns line repo tag cur built files=() main_co
   for s in "$@"; do namespace_for "$s" > /dev/null; done
   SRC_ROOT=$ROOT
   check_source
@@ -160,33 +182,44 @@ main() {
   if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
     for s in "$@"; do echo "== test $s"; run $(tests_for "$s"); done
   fi
+  built=$(git rev-parse --short=12 HEAD)
   DEPLOY_TAGS=$(mktemp)
   TAGS_FILE="$DEPLOY_TAGS" run scripts/build-push.sh "$@"
   [[ "${DRY_RUN:-0}" == 1 ]] && for s in "$@"; do
-    echo "$s x/$(BUILD_PUSH_LIB_ONLY=1 . scripts/build-push.sh; repo_for "$s"):$(git rev-parse --short=12 HEAD)" >> "$DEPLOY_TAGS"
+    echo "$s x/$(BUILD_PUSH_LIB_ONLY=1 . scripts/build-push.sh; repo_for "$s"):$built" >> "$DEPLOY_TAGS"
   done
+  # The build took minutes: other deploys may have pushed tags meanwhile. Pin on top of the newest origin/main.
+  sync_to_origin
+  echo "== pinning on origin/main $(git rev-parse --short=12 HEAD)"
+  local pinned; pinned=$(mktemp)
   while read -r s line; do
     tag=${line##*:}
-    [[ "$tag" != *dirty* ]] || { echo "$s built from a dirty tree ($tag): refusing" >&2; exit 1; }
+    [[ "$tag" != *dirty* ]] || { echo "$s built from a dirty tree ($tag): refusing" >&2; rm -f "$pinned"; exit 1; }
     ns=$(namespace_for "$s")
+    cur=$(current_tag "infra/k8s/$ns/kustomization.yaml" "$s")
+    if tag_is_older "$tag" "$cur"; then
+      echo "skip $s: origin/main already pins a newer build ($cur, ours $tag)" >&2; continue
+    fi
     run pin_tag "infra/k8s/$ns/kustomization.yaml" "$s" "$tag"
-    files+=("infra/k8s/$ns/kustomization.yaml"); namespaces+=("$ns")
+    files+=("infra/k8s/$ns/kustomization.yaml"); echo "$s $line" >> "$pinned"
   done < "$DEPLOY_TAGS"
+  mv "$pinned" "$DEPLOY_TAGS"
+  if (( ${#files[@]} )) && ! git diff --quiet -- "${files[@]}"; then
+    run git add -- "${files[@]}"
+    run git commit -q -m "Deploy $* $built"
+  fi
+  run push_main
+  # Apply the tree that is on GitHub (fast-forward if a commit landed since the push), never an older snapshot.
+  if [[ "${DRY_RUN:-0}" != 1 ]]; then git fetch -q origin main && git merge -q --ff-only origin/main; fi
   run infra/k8s/apply.sh
   for s in "$@"; do
     run ssh "$SERVER" "sudo k3s kubectl -n $(namespace_for "$s") rollout status deploy/$s --timeout=300s"
   done
-  tag=$(git rev-parse --short=12 HEAD)
-  if ! git diff --quiet -- "${files[@]}"; then
-    run git add -- "${files[@]}"
-    run git commit -q -m "Deploy $* $tag"
-  fi
-  run push_main
   while read -r s line; do
     repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
     run move_stable "$repo" "$tag"
   done < "$DEPLOY_TAGS"
-  echo "deployed: $* ($tag), pushed to GitHub"
+  echo "deployed: $* ($built), pushed to GitHub"
 }
 
 [[ "${DEPLOY_LIB_ONLY:-0}" == 1 ]] || main "$@"
