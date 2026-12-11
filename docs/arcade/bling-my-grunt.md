@@ -130,3 +130,112 @@ selected, a plain right-click plus 5 shift+right-click waypoints, queued paths d
 
 Server tick at 8 players x 26 grunts: test_tick_is_cheap_at_eight_players_of_26_grunts (<= 10 ms target, asserted
 <= 20 ms) passes; worst-case snapshot <= 30 KB per client: test_snapshot_is_small_and_paths_go_only_to_the_owner passes.
+
+## Owner feedback 2026-12-11: space, one Garage per screen, scoreboard, leader, no Bouncer (planned 2026-12-11)
+
+Owner (verbatim): "bling my grunt feedback: the map is way to crowded. need more space in each garage, and garages
+need to be much further apart. only 1 should be on the map at the same time. needs a score board. leader is changing
+after rematch. the boss fight is not supposed to be there"
+
+**Type:** feedback on an existing game. **Goal:** a roomy map where each base plot has far more yard and no two
+Garages are ever on screen together, no Bouncer, a live scoreboard, and the lobby leader (host) survives a rematch.
+
+Owner answers: none asked. Readings taken as defaults (say so if wrong):
+- "garage" in "more space in each garage" = the walled base plot round the Garage (yard for grunts and buildings).
+- "only 1 should be on the map at the same time" = at most one Garage visible in the play view at any zoom; all
+  Garages stay on the minimap (they are not hidden by fog today and stay that way).
+- "boss fight" = the Bouncer (troll in the middle plot, BOSS in bling.py). Removed outright, not made optional.
+- "leader" = the room host (Start/bots). Found cause: a rematch creates the new session with the *proposer* as
+  creator (matchmaker v2 views.py `_rematch_create`), and arcade room.py makes host whoever connects first.
+
+### Steps
+
+Technical requirements: docs/tech/bling-my-grunt.md B1-B14 (CTO review 2026-12-11); each step cites the ones it meets.
+
+1. **Leader keeps the host seat through a rematch** (game-dev; deploy `matchmaker-backend arcade-backend`; B1-B4).
+   matchmaker registry.py: every close path (ended, abandoned, expired) copies the Session's `created_by` into
+   `Closed`; `propose_rematch` reads the old host only from that server-side record (never from the request) into
+   `RematchOffer.old_host`. `_rematch_create` makes the old host the creator only if they are already in
+   `offer.accepted`, else the proposer (CREATOR_TIMEOUT would otherwise abandon a session whose creator never
+   comes). A late acceptance by the old host leaves the creator unchanged (documented here). arcade room.py: in the
+   lobby only, `session.creator_id` takes the host seat on connect even if someone connected first (START_GRACE
+   restarts); never mid-game; no client message can set host; host still passes on when they leave. Applies to every
+   arcade game. Tests: test_v2.py (non-host proposes + host accepted -> creator = old host; host not accepted ->
+   proposer; host accepts late -> creator unchanged; created_by kept on each close path), test_room.py (creator
+   reclaims in lobby; not mid-game; creator leaves -> next human). Full arcade-backend pytest run.
+2. **Remove the Bouncer** (game-dev; deploy `arcade-backend arcade-frontend`; B5). bling.py: drop BOSS, `_boss`, boss
+   targeting in `_find`/`_pos`/`_damage`, `boss` in view, "the Bouncer won" (all out at once = draw), Garage-down by
+   "the Bouncer"; the middle plot stays an empty plot until step 5. bling.ts: drop the troll ModelLayer, labels,
+   boss_down toast, minimap mark, the middle plot's cobbled-arena bake (the empty plot looks like any other plot); info.ts / catalog / this doc's rules text. Troll
+   stays in the Menagerie. Tests: pytest `"boss"` in neither view nor static, no grunt targets anything at the old
+   middle, result text when the last two Garages fall together; vitest: Bling preload no longer fetches the troll.
+3. **Scoreboard** (game-dev; deploy `arcade-backend arcade-frontend`; B6, B7). Hold **Tab** (and a top-bar "Scores"
+   button) opens a fixed-size popover in the docs/art/arcade-hud.md palette (stone panel, iron trim, text bone
+   #e4dac4, dim #9c927e, eliminated rows #a8443a), never scrolls with 8 players at 1280x720: player colour as a small
+   swatch (name stays bone, not coloured), name,
+   status, Garage HP, grunts alive, grunt kills, grunts lost, Garages destroyed, total bling levels; sorted by the win
+   rule. Headers are text or the CSS coin, no new emoji. Same table as the game-over summary (summaryLogic). Server: `bases[]` adds only `lost`, `gk`, `n_units` (no
+   gold, income or orders), counted where kills / Garage losses already happen. Client: rows rebuilt only when a row
+   key changes, <= 4 updates/s; Tab is preventDefault'ed (focus never moves), the popover closes on window blur.
+   Tests: pytest fields + counters; vitest scoreboardLogic (sort, row keys, throttle, fit at 1280x720 with 8).
+   Verifier records UI/DOM time with 8 players and the board open: <= 2 ms/frame, and sends art-director a 1280x720
+   screenshot (8 players, board open) for review.
+4. **Map layout and pacing spec** (game-designer brief -> level-designer -> game-designer review; no deploy; B8, B9).
+   Math only, no simulation. Game-designer review points 2026-12-11 folded in:
+   - View math: visible world = 1100/zoom units on the short screen side x aspect on the long side. Garage spacing
+     and MIN_ZOOM must hold on the 21:9 long side (2560x1080) as well as 1280x720 and 1920x1080.
+   - Yard: "2.5x" means area (plot side ~950, today 600). Yard side + ~100 margin <= view short side at MIN_ZOOM,
+     so a fully zoomed-out player sees the whole yard (checked at 1280x720).
+   - Zoom trade-off: with 8 bases, SIZE 8000 and 950 plots, neighbours are ~3375 apart, so MIN_ZOOM is about 0.8 or
+     more (today 0.45), and the widest view is ~1375x2444 at 16:9. The brief says so: the minimap is the overview;
+     the play view is your yard.
+   - SIZE scales with player count (bases spread evenly; no middle plot; caps SIZE <= 8000, <= 200 nav waypoints).
+     Table for 2/3/4/6/8 players: neighbour distance, walk time at speed level 0 and 10 (75 + 4/level), first-clash
+     estimate, each within its band (neighbour walk 30-60 s at level 0).
+   - Replace the Bouncer's decision (the 400 g neutral objective): update "What makes it fun" with what fills the
+     midgame (kills, the piñata bounty, Garages worth 300); check by formula that gold by minute 10 buys about the
+     same upgrade levels as today, else retune INCOME.
+   - Anti-turtling: a formula target that an even attack kills an undefended Garage before defender reinforcements
+     arrive (spawn rate x walk time); every plot keeps walls + gates so barricades still matter; time limit aligned
+     with walk times so most games end by elimination. Bot rally targets that send bots out to attack.
+   - Output (step 4 is done when this doc has): per player count PLOT, GAP, SIZE, MIN_ZOOM, VIEW_SHORT; minimum
+     Garage separation vs 21:9 view width + footprint, with margin; the walk/first-clash table; gold by minute 10;
+     the siege-vs-reinforcement margin; the bot rally rule; any retuned INCOME / SPAWN_EVERY / AGGRO / sight / time
+     limit.
+5. **Build the new map** (game-dev; deploy `arcade-backend arcade-frontend`; B8-B12). bling.py layout from step 4;
+   `static()` sends `min_zoom` and `view_short`, the client clamps zoom only from those. Ground (art-director review
+   2026-12-11): lazy 1024 px tiles (<= 1 baked per frame, <= 8 ms each, no canvas > 2048 px, <= 64 MB in all) at
+   >= 0.5 px/unit, or the screen px/unit at max zoom if higher; no whole-map image (at SIZE > 4096 it would be blurry).
+   Patterns anchored in world space (no seams), textures at true world scale (docs/art/README.md). Worn dirt paths
+   follow the nav routes between bases and gates (replaces the grid-line corridor code, bling.ts ~205). Grass
+   repetition is accepted until step 6. Minimap: its own image <= 256 px, downsampled ground without dressing
+   noise, walls readable, every Garage in its owner colour (castle-buildings palette), your own base distinct, no
+   Bouncer or middle plot. Tests: pytest every Garage pair farther
+   apart than the 21:9 view at min zoom + footprint, SIZE <= 8000, NODES <= 200, nav build <= 200 ms, nav reaches
+   every base, tick <= 10 ms mean at 8 x 26 grunts (asserted <= 20 ms), snapshot <= 30 KB; vitest zoom clamp, no view
+   rect at min zoom holds two Garages (1280x720, 1920x1080, 2560x1080), bake size/memory caps, minimap size.
+   Verifier perf record fully zoomed out over the busiest base at 1280x720 and 2560x1080, 4x CPU throttle: >= 30 FPS,
+   <= 250 draw calls, <= 200k triangles, no frame > 50 ms. Then `kubectl top pods -n arcade` during an 8-player match:
+   memory limit (384 Mi) >= 1.5x peak and CPU not throttled, else adjust infra/k8s/arcade/backend.yaml (B14).
+   Before the deploy, game-designer checks the build by math (no simulation): constants match the step 4 table,
+   pairwise Garage separation holds for every player count, whole yard fits the view at MIN_ZOOM; and art-director
+   looks at the new ground and minimap (screenshots at min and max zoom) with the deploy.
+6. **Ground dressing for the bigger yards** (art-director writes the brief docs/art/bling-my-grunt.md (new) -> artist
+   -> art-director review on the deployed arcade and Menagerie; deploy `arcade-frontend`; B13). The brief waits until
+   step 5's tile bake is in. Rocks, tufts, ruts, debris stamped into the ground tiles at bake time (no extra draw
+   calls), within the B11 budget of <= 8 ms per tile. Sources: Poly Haven CC0 models rendered top-down or ambientCG CC0
+   decals; no Kenney; credits. Done means: (a) dressing reads as flat ground detail, not obstacles, units or
+   pickups, and nothing sits on paths or gates; (b) world scale against a grunt, same sun direction as the building
+   sprites; (c) no visible repeat or grid at min zoom at 1280x720; (d) team colours >= 0.10 grey-level apart from the
+   ground; (e) no tile seams; (f) one atlas <= 1024x1024, <= 1 MB, credits committed.
+
+### Done means (verifier, live at arcade.loki-console.com from the launcher)
+- Two accounts play, rematch with the non-host proposing: the same player is host in the new lobby.
+- No Bouncer/troll anywhere in Bling (map, minimap, toasts, help text).
+- Tab and the Scores button show all players' stats live; the game-over table matches.
+- At 1280x720, 1920x1080 and 2560x1080, zoomed fully out over your base: no other Garage in view, your whole yard
+  in view; yards visibly larger.
+- With 4 bases (you + 3 bots), the first fight comes within step 4's computed first-clash bound for 4 players.
+- Step 5 perf record met (>= 30 FPS fully zoomed out, 4x throttle).
+- Minimap (<= 256 px) shows every Garage in its owner colour, your base distinct, walls readable, no middle plot.
+- Ground: no tile seams, paths follow the routes between bases; after step 6, the dressing checks (a)-(f) pass.
