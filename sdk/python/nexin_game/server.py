@@ -4,7 +4,9 @@ endpoint the matchmaker calls to create sessions, ticket-based seating and compl
 mounts `handle_control` on its control URL and calls `join` / `disconnect` / `touch` from its WebSocket handlers.
 """
 import hmac
+import json
 import logging
+import os
 import secrets
 import threading
 import time
@@ -19,6 +21,34 @@ CREATOR_TIMEOUT = 60  # a new session whose creator never connects is closed as 
 ACTIVE_SECONDS = 60  # a player counts as active this long after their last WebSocket message
 CLOSED_KEEP_SECONDS = 3600  # finished sessions stay known this long (Play again, rematch, late messages)
 ABANDONED = "game abandoned"
+
+
+def draining_from_file(release: str, path: str):
+    """Release-based deploys (feedback 2026-12-08 step 16): `path` holds the newest release's tag (a ConfigMap
+    mounted as a volume, so it changes without a restart). This release drains once the file names another release.
+    Missing/empty file or no release of our own: never draining."""
+    def draining() -> bool:
+        if not release or not path:
+            return False
+        try:
+            with open(path) as f:
+                current = f.read().strip()
+        except OSError:
+            return False
+        return bool(current) and current != release
+    return draining
+
+
+def write_status(path: str, servers, release: str = "", draining: bool = False, clock=time.time) -> None:
+    """Write the live sessions of `servers` to a local JSON file (atomically). deploy.sh reads it with kubectl exec
+    to decide whether a draining release is empty and to log which sessions a forced stop ends. A file, not an
+    endpoint: nothing new is reachable over the network (CTO X3)."""
+    data = {"release": release, "draining": bool(draining), "updated": clock(),
+            "sessions": [e for s in servers for e in s.status_entries()]}
+    tmp = f"{path}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
 
 
 class SessionRefused(Exception):
@@ -65,7 +95,8 @@ class Seat:
 class GameServer:
     def __init__(self, client: MatchmakerClient, *, name: str, frontend_url: str, control_url: str,
                  players: tuple, watchers_max: int = 0, mode: str = "creatable", roster: str = "locked",
-                 settings_schema=None, connect_path: str = "", on_create=None, on_close=None, clock=time.time):
+                 settings_schema=None, connect_path: str = "", on_create=None, on_close=None, clock=time.time,
+                 release: str = "", draining=None):
         self.client = client
         self.name = name
         self.frontend_url = frontend_url
@@ -79,6 +110,8 @@ class GameServer:
         self.on_create = on_create  # (session) -> None; may raise SessionRefused
         self.on_close = on_close  # (session, reason) -> None; the matchmaker closed it (15-min rule)
         self.clock = clock
+        self.release = release  # image tag: new sessions' connect URLs carry it (?r=<tag>) so players reach this pod
+        self._draining = draining  # () -> bool, e.g. draining_from_file(...); None = never drains
         self.control_token = secrets.token_urlsafe(32)
         self.server_id = None
         self.heartbeat_seconds = 5
@@ -88,12 +121,29 @@ class GameServer:
         self._thread = None
 
     # ------------------------------------------------------------------ registration + heartbeat
+    def is_draining(self) -> bool:
+        """A newer release took over: keep serving the sessions we have, take no new ones."""
+        try:
+            return bool(self._draining and self._draining())
+        except Exception:  # a broken drain check must never stop a live game
+            return False
+
+    def live_sessions(self) -> list:
+        with self._lock:
+            return [s for s in self.sessions.values() if s.state != "complete"]
+
+    def status_entries(self) -> list:
+        """Live sessions for write_status: game, id, state and the players' names."""
+        return [{"game": self.name, "session_id": s.session_id, "state": s.state,
+                 "players": [s.names.get(i, "Player") for i in s.roster], "connected": len(s.connected_players())}
+                for s in self.live_sessions()]
+
     def register(self) -> None:
         body = self.client.post("server/register", {
             "name": self.name, "frontend_url": self.frontend_url, "control_url": self.control_url,
             "control_token": self.control_token, "mode": self.mode, "roster": self.roster_mode,
             "players": {"min": self.players_min, "max": self.players_max}, "watchers": {"max": self.watchers_max},
-            "settings_schema": self.settings_schema,
+            "settings_schema": self.settings_schema, "release": self.release, "draining": self.is_draining(),
         })
         self.server_id = body["server_id"]
         self.heartbeat_seconds = int(body.get("heartbeat_seconds") or 5)
@@ -120,13 +170,17 @@ class GameServer:
                     self._finish(s, ABANDONED)
         if not self.server_id:
             self.register()
+
+        def beat():
+            return self.client.post("server/heartbeat", {"server_id": self.server_id, "sessions": self.snapshot(),
+                                                         "draining": self.is_draining()})
         try:
-            reply = self.client.post("server/heartbeat", {"server_id": self.server_id, "sessions": self.snapshot()})
+            reply = beat()
         except MatchmakerError as e:
             if e.status != 404:
                 raise
             self.register()
-            reply = self.client.post("server/heartbeat", {"server_id": self.server_id, "sessions": self.snapshot()})
+            reply = beat()
         for item in reply.get("close") or []:
             with self._lock:
                 s = self.sessions.get(item.get("session_id"))
@@ -170,7 +224,8 @@ class GameServer:
             return 409, {"reason": str(e) or "The game can't start a session right now."}
         with self._lock:
             self.sessions[s.session_id] = s
-        return 201, {"session_id": s.session_id, "connect": {"path": self.connect_path, "params": {}}}
+        params = {"r": self.release} if self.release else {}
+        return 201, {"session_id": s.session_id, "connect": {"path": self.connect_path, "params": params}}
 
     def open_world(self, session_id: str = "world") -> Session:
         """Singleton games: the one persistent session, created at startup."""
