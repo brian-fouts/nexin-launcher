@@ -31,5 +31,32 @@
       "clip": "idle",
       "scale": 1
     }
+  },
+  "ice-golem": {
+    "walk": {
+      "file": "ig/src/walk.glb",
+      "clip": "walk",
+      "scale": 100
+    },
+    "attack": {
+      "file": "ig/src/attack.glb",
+      "clip": "attack",
+      "scale": 100
+    },
+    "hit": {
+      "file": "ig/src/hit.glb",
+      "clip": "hit",
+      "scale": 100
+    },
+    "die": {
+      "file": "ig/src/die.glb",
+      "clip": "die",
+      "scale": 100
+    },
+    "idle": {
+      "file": "ig/src/idle.glb",
+      "clip": "idle",
+      "scale": 100
+    }
   }
 }

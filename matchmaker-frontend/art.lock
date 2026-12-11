@@ -36,6 +36,7 @@
 #   47272672d07cefc70f3912a12f6006e43eadd91edd61da512a7563f4ddfa3d3b  characters/game/gunner.glb
 #   fadd1c714bffcdf2301c49e825ff5f48f196934e24a6d809e8deb4038c0c9c24  characters/game/harpy.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
+#   06af252bbb5daa163865e4c60939dd77795b8ee2689e6c306cb0e34f41b475ae  characters/game/ice-golem.glb
 #   5a412185bd92b0e738b0372b2154075801ead734a473cb34bce2329b3900ac5b  characters/game/knight.glb
 #   417da04c327ddecfad4f006a48de8b549312f6b83dafe5a4eabc89ee62c1bab6  characters/game/minotaur.glb
 #   157b14b67fe907932a43d14baed2a698d78da5347f9a1b9ba24b0bb1d8f72bd2  characters/game/mummy.glb
@@ -59,6 +60,7 @@
 #   922bf5159424b34e1fa423996da64a88dc6db1f1d46d9c4632450e54a9d36f72  characters/guns/game/blunderbuss.glb
 #   1487b803562222de3e9987d5ad819a6116bd34337be748cbbb44399a68fbc20e  characters/harpy.glb
 #   1b3125bc1eecc0fe808d89e8a76c087d803023546fd49af2a4b9a9656621eab1  characters/ice-dragon.glb
+#   a61af9af48d7680430fdec03d1409d28268394208272e0467b0cc4996cd68b3a  characters/ice-golem.glb
 #   ddbad591384e91c1d16714eb733ea7fa0dbb7c685359b5631bcb4c2645679373  characters/knight.glb
 #   7b8644a0e87602e434c2f6779d32eda37d55fb76826a069ec773094848d43334  characters/minotaur.glb
 #   be5c8aa3e502070e77691c92720fe6733bfa52d16da8cb7199abb27215ad47ce  characters/mummy.glb
@@ -81,4 +83,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:eae471e2271d65441a7d06226173b4cb460e3b95a4e792ad1d164d72437fa534
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:9ff162b7845d304de183951072f6f3e30404a3f3c8603c5f29ab9fec3d32cf47

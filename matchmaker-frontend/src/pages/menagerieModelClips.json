@@ -11,6 +11,7 @@
   "goblin": ["attack","die","hit","idle","run","walk"],
   "gunner": ["aim","attack","die","hit","idle","kneel","roll","run","walk"],
   "harpy": ["attack","die","fly","hit","idle","walk"],
+  "ice-golem": ["attack","die","hit","idle","walk"],
   "ice-dragon": ["fly","idle","run","sit","walk"],
   "knight": ["attack","die","hit","idle","run","slash","walk"],
   "minotaur": ["attack","die","hit","idle","roar","run","walk"],

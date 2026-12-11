@@ -78,6 +78,15 @@ describe('credits', () => {
     expect(g.what).toMatch(/Brute/); expect(g.what).toMatch(/patchwork/); expect(g.what).toMatch(/LOD/)
     expect(g.usedIn).toContain('Menagerie')
   })
+  it('credits the Ice golem\'s CC-BY source, its CC0 ice and snow, and what we changed (plan 2026-12-08 step 14)', () => {
+    const g = all.find((c) => c.url === 'https://sketchfab.com/3d-models/rune-golem-free-023b0543be71480784ba7a90e82baed0')!
+    expect(g.by).toContain('Red_Ilya'); expect(g.license).toBe('CC BY 4.0')
+    expect(g.what).toMatch(/Ice golem/); expect(g.what).toMatch(/ice/); expect(g.what).toMatch(/Mixamo/); expect(g.what).toMatch(/LOD/)
+    for (const id of ['Ice002', 'Snow005']) {
+      const c = all.find((x) => x.url === `https://ambientcg.com/view?id=${id}`)!
+      expect(c.license).toContain('CC0'); expect(c.usedIn).toContain('Menagerie'); expect(c.what).toMatch(/Ice golem/)
+    }
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })

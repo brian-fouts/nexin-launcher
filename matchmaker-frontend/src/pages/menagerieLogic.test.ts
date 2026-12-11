@@ -267,6 +267,22 @@ describe('the Flesh golem (horror five, plan 2026-12-10 step 7)', () => {
   })
 })
 
+describe('the Ice golem (plan 2026-12-08 step 14)', () => {
+  it('is flagged for review, 2.7 m, no prop, no tint, not flying, with walk, Hammer blow, hit and die buttons (idle = Idle)', () => {
+    const m = CHARACTERS.find((c) => c.id === 'ice-golem')!
+    expect(m).toMatchObject({ name: 'Ice golem', model: 'ice-golem', species: 'human', height: 2.7, review: 'New: Ice golem (walk, hammer blow, hit, die, idle)' })
+    expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined(); expect(m.tint).toBeUndefined()
+    // its GLB's clips: walk, attack, hit, die + idle (the game LOD carries the same)
+    const b = buttons(['walk'], ['attack', 'hit', 'die', 'idle'], m.labels)
+    for (const verb of ['walk', 'still', 'attack', 'hit', 'die']) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Hammer blow')
+    expect(m.labels!.idle).toBe('Idle')
+    // next to the frost giant
+    const ids = CHARACTERS.map((c) => c.id)
+    expect(ids.indexOf('ice-golem')).toBe(ids.indexOf('frost-giant') + 1)
+  })
+})
+
 describe('the clip names (one list shared with the asset gate, scripts/art-check.mjs)', () => {
   it('move, attack, hit and die, as the plan names them (CTO F2), each clip > 0.2 s', async () => {
     const { CLIP_KINDS, MIN_CLIP_SECONDS } = await import('./menagerieLogic')
