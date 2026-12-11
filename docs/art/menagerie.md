@@ -1393,6 +1393,16 @@ Grasp: finger curl about each joint's own bind-pose axis (no flips), Hips lifted
 touched below the floor. Arm strips lie flat along the arm, 75% length, on the arm's underside (no jut in die).
 Menagerie: Rise cuts in (blendIn 0): any cross-fade from standing swings the legs through the floor.
 
+**Review (rework step 3, art-director, 2026-12-11, live build d899690e11d1, verifier live PASS): PASS.** R1-R7 PASS
+(rounds: review2 FAIL R1/R6 no wind-up, limp hands; review3 PASS; fix round 1 PASS; live PASS). Grasp is the classic
+straight two-arm reach with a fist clamp at chest/throat height; Rise is the board-stiff pivot from its back with
+no push-off; walk->Grasp blends smoothly (verify-mummy-live/trans). Game LOD (22 joints, no finger curl) still reads
+as a wrapped mummy in walk/Grasp/hit/die at ~75 px. Minor, accepted: in the die end, front view, the left upper-arm
+strip shows edge-on as a small dark blade (close-up only). Known: from the near top-down game camera the forward
+arms foreshorten; if fights use that camera, angle the Grasp hands slightly down and out (later step).
+Crowd (100 game-LOD, 4x throttle, live, same session): mummy 52-60 fps, animate 6.4/7.6 ms, draw 8.7/11.1 ms,
+102 calls, 301k tris; fae control 57-60 fps, 5.9/7.0, 9.1/11.4 ms, 152 calls, 308k (mummy on par with fae).
+
 ### Flesh golem (`flesh-golem`, "Flesh golem")
 
 **Source (route a, reworked: ready Mixamo character + CC0 textures).**

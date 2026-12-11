@@ -426,6 +426,10 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
     Rule (2026-12-11, mummy rework): an attack's hands move toward the target; no clip that reads as a victory or
     celebration pose (single fist or arm overhead). A stiff undead (mummy, golem) rises without hand push-offs or
     athletic moves. Mummy Grasp/Rise rework: [menagerie.md](menagerie.md#mummy-mummy-mummy) (plan feedback-2026-12-11).
+    Mummy row (live PASS 2026-12-11, build d899690e11d1): full 16,089 tris / 65 joints / 1.21 MB; game LOD 2,998 tris /
+    22 joints (no fingers) / 0.30 MB. Crowd 100 game-LOD mummies, 4x throttle: 52-60 fps (47-50 low), animate 6.4/7.6
+    ms, draw 8.7/11.1 ms, 102 calls, 301k tris; fae control same session 57-60 (49-56) fps, 5.9/7.0, 9.1/11.4 ms, 152
+    calls, 308k. The absolute ms are over H9's 4/8 ms at 4x on this machine for both; the mummy matches the fae.
 
 ## Frost giant tint perf (2026-12-11, plan 2026-12-08 step 12, verifier local)
 
