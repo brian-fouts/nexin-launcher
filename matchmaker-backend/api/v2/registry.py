@@ -84,6 +84,7 @@ class Closed:
     settings: dict
     watchers_allowed: bool
     at: float
+    created_by: str | None = None  # the session's creator (host), copied at close: the rematch's old host
 
 
 @dataclass
@@ -99,6 +100,7 @@ class RematchOffer:
     expires_at: float
     accepted: list = field(default_factory=list)
     new_session_id: str | None = None
+    old_host: str | None = None  # from the Closed record only (never a request field)
 
 
 def _ids(values) -> list:
@@ -212,7 +214,7 @@ class Registry:
         self.closed[session.session_id] = Closed(
             session_id=session.session_id, game_id=session.game_id, reason=reason, roster=list(session.roster),
             watchers=session.watchers, settings=dict(session.settings), watchers_allowed=session.watchers_allowed,
-            at=now,
+            at=now, created_by=session.created_by,
         )
 
     def complete(self, *, session_id, game_id, reason, now, roster=None, watchers=None) -> None:
@@ -322,7 +324,7 @@ class Registry:
                 offer_id=secrets.token_urlsafe(16), old_session_id=old.session_id, game_id=old.game_id,
                 proposer=proposer, eligible=list(old.roster), settings=dict(settings),
                 watchers_allowed=watchers_allowed, watchers=old.watchers, expires_at=now + REMATCH_OFFER_SECONDS,
-                accepted=[proposer],
+                accepted=[proposer], old_host=old.created_by,
             )
             self.offers[offer.offer_id] = offer
             return offer

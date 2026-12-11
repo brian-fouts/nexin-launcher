@@ -94,7 +94,14 @@ class Room:
             if seat.identity_id not in self.order:
                 self.order.append(seat.identity_id)
             self.names[seat.identity_id] = seat.name
-            if self.host is None or self.host not in self.humans_connected():
+            creator = getattr(self.session, "creator_id", "") or ""
+            if self.phase == "lobby" and creator and seat.identity_id == creator:
+                # The session's creator (matchmaker create call; on a rematch the old host if they had already
+                # accepted, see matchmaker _rematch_create) takes the host seat back in the lobby even if someone
+                # connected first; START_GRACE restarts. Never mid-game. Identity is the ticket-validated seat, no
+                # client message can set or claim host. (Bling My Grunt 2026-12-11 step 1, B3.)
+                self._set_host(seat.identity_id)
+            elif self.host is None or self.host not in self.humans_connected():
                 self._set_host(seat.identity_id)
             if self.game is not None:
                 ok = seat.identity_id in self.game.names or self.game.add_player(seat.identity_id, seat.name)

@@ -170,8 +170,14 @@ def _watcher_urls(server, session, count, now, identities=None):
 
 
 def _rematch_create(offer, server, names, now):
-    """Create the rematch session and hand out tickets: accepted players + the old session's watchers."""
-    creator = {"identity_id": offer.proposer, "name": names.get(offer.proposer, "Player")}
+    """Create the rematch session and hand out tickets: accepted players + the old session's watchers.
+
+    The creator (the game's host) is the old session's host if they already accepted, else the proposer (who always
+    has). A creator who never accepted would never connect, and the SDK closes a session whose creator doesn't come
+    within CREATOR_TIMEOUT (60 s). An old host who accepts after the session exists does not become the creator
+    (late acceptance, rematch_accept). Bling My Grunt 2026-12-11 step 1, B1/B4."""
+    lead = offer.old_host if offer.old_host and offer.old_host in offer.accepted else offer.proposer
+    creator = {"identity_id": lead, "name": names.get(lead, "Player")}
     reserve = REMATCH_RESERVE_SECONDS if server.players_max > 2 else 0.0
     session = _create(server, creator=creator, settings_=offer.settings, watchers_allowed=offer.watchers_allowed,
                       now=now, reserved_for=offer.eligible if reserve else None, reserve_seconds=reserve)

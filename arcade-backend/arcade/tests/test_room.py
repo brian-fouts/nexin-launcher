@@ -223,3 +223,75 @@ async def test_solo_vs_bots_rematch_redirects_straight_away():
     r.tick(1 / 20)
     await r.command(a, {"type": "rematch"})
     assert {"type": "redirect", "url": "https://x/new"} in a.sent
+
+
+def make_created(slug, settings, creator, clock):
+    spec = catalog.GAMES[slug]
+    session = SimpleNamespace(session_id="s1", settings=settings, watchers_allowed=True, creator_id=creator)
+    return Room(spec, session, FakeServer(), clock=clock, rng=random.Random(1))
+
+
+@pytest.mark.asyncio
+async def test_creator_reclaims_host_in_lobby(monkeypatch):
+    """Bling 2026-12-11 step 1 (B3): the leader keeps the host seat through a rematch. The session's creator takes the
+    host seat on connect in the lobby even if someone else connected first; the start grace restarts."""
+    from arcade import room as room_mod
+    monkeypatch.setattr(room_mod, "START_GRACE_SECONDS", 3.0)
+    clock = Clock()
+    r = make_created("bling-my-grunt", {"bots": 0}, "lead", clock)
+    b, lead = Sock(), Sock()
+    await r.connect(b, seat("b"))
+    assert r.host == "b"
+    clock.t += 10
+    await r.connect(lead, seat("lead"))
+    assert r.host == "lead" and r.lobby_view()["start_in"] == 3.0
+    await r.command(b, {"type": "start"})
+    assert r.phase == "lobby"
+    # creator leaves -> next human; creator reconnects in the lobby -> host again
+    await r.disconnect(lead)
+    assert r.host == "b"
+    lead2 = Sock()
+    await r.connect(lead2, seat("lead"))
+    assert r.host == "lead"
+
+
+@pytest.mark.asyncio
+async def test_creator_does_not_take_host_mid_game():
+    clock = Clock()
+    r = make_created("bounty-hunters", {"bots": 0}, "lead", clock)
+    lead, b = Sock(), Sock()
+    await r.connect(lead, seat("lead"))
+    await r.connect(b, seat("b"))
+    await r.command(lead, {"type": "start"})
+    assert r.phase == "playing"
+    await r.disconnect(lead)
+    assert r.host == "b"
+    lead2 = Sock()
+    await r.connect(lead2, seat("lead"))
+    assert r.host == "b"  # host does not move during a game
+
+
+@pytest.mark.asyncio
+async def test_no_client_message_sets_host():
+    clock = Clock()
+    r = make_created("bling-my-grunt", {"bots": 0}, "lead", clock)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    for msg in ({"type": "host", "id": "b"}, {"type": "claim_host"}, {"type": "side", "side": 0, "host": "b"},
+                {"type": "bots", "n": 1, "host": True}):
+        await r.command(b, msg)
+    assert r.host == "a"
+    # a non-creator seat claiming to be "creator" in a message changes nothing either
+    await r.command(b, {"type": "start", "creator_id": "b"})
+    assert r.phase == "lobby" and r.host == "a"
+
+
+@pytest.mark.asyncio
+async def test_no_creator_keeps_first_come_host():
+    clock = Clock()
+    r = make_created("bling-my-grunt", {"bots": 0}, "", clock)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    assert r.host == "a"

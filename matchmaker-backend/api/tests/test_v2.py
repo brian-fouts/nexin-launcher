@@ -589,3 +589,96 @@ def test_session_list_shows_who_is_in_each_game():
               for i in sorted(taken, key=lambda i: (i != s.created_by, s.names.get(i, "")))]
     assert roster == [{"name": "Hosty", "host": True}, {"name": "Bea", "host": False}]
     assert "roster" in open(views.__file__).read()
+
+
+# ------------------------------------------------- leader keeps the host seat (Bling My Grunt 2026-12-11 step 1)
+def _party_finished(game_api, players=3):
+    app = make_app("Party")
+    c = app_client(app)
+    s = register(c, players={"min": 2, "max": 4}).json()["server_id"]
+    bs = [browser(n) for n in "ABCD"[:players]]
+    ids = [b.me["identity_id"] for b in bs]
+    sid = bs[0].post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    beat(c, s, snap(sid, roster=ids, connected=ids))
+    c.post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "done"}, format="json")
+    return c, sid, ids
+
+
+def _propose(c, sid, who, **extra):
+    return c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": who, "name": who}, **extra},
+                  format="json").json()
+
+
+def _accept(c, offer, who):
+    return c.post(f"/api/v2/server/rematch/{offer['offer_id']}/accept",
+                  {"identity": {"identity_id": who, "name": who}}, format="json")
+
+
+@pytest.mark.django_db
+def test_rematch_creator_is_old_host_when_host_accepted(checkers, game_api):
+    """B1: a non-host proposes, the old host accepts -> the new session's creator is the old host."""
+    a, b = browser("A"), browser("B")
+    sid, ia, ib = _finished(checkers, game_api, a, b)
+    c = checkers["c"]
+    offer = _propose(c, sid, ib)
+    assert _accept(c, offer, ia).status_code == 201
+    assert game_api["calls"][-1]["creator"]["identity_id"] == ia
+    assert REGISTRY.sessions["s2"].created_by == ia
+
+
+@pytest.mark.django_db
+def test_rematch_creator_is_proposer_when_old_host_not_accepted(game_api):
+    """B1: the old host hasn't accepted when the session is made -> the proposer creates it (a creator who never
+    connects would get the session closed after CREATOR_TIMEOUT)."""
+    c, sid, (ia, ib, ic) = _party_finished(game_api)
+    offer = _propose(c, sid, ib)
+    r = _accept(c, offer, ic)
+    assert r.status_code == 201
+    assert game_api["calls"][-1]["creator"]["identity_id"] == ib
+    new = r.json()["session_id"]
+    # B4: the old host accepting late gets a ticket but leaves the creator unchanged
+    late = _accept(c, offer, ia)
+    assert late.status_code == 200 and set(late.json()["tickets"]) == {ia}
+    assert REGISTRY.sessions[new].created_by == ib and len(game_api["calls"]) == 2
+
+
+@pytest.mark.django_db
+def test_rematch_old_host_never_from_the_request(game_api):
+    """B2: a request can't name the old host; only the Closed record does."""
+    c, sid, (ia, ib, ic) = _party_finished(game_api)
+    offer = _propose(c, sid, ib, old_host=ic, created_by=ic, host=ic)
+    assert REGISTRY.offers[offer["offer_id"]].old_host == ia
+    _accept(c, offer, ic)
+    assert game_api["calls"][-1]["creator"]["identity_id"] == ib
+
+
+@pytest.mark.django_db
+def test_closed_keeps_created_by_when_the_game_ends(checkers, game_api):
+    """B2, close path 1: the game completes the session (complete call)."""
+    a = browser("A")
+    sid = _session(checkers, game_api, a)
+    checkers["c"].post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "A won"}, format="json")
+    assert REGISTRY.closed[sid].created_by == a.me["identity_id"]
+
+
+@pytest.mark.django_db
+def test_closed_keeps_created_by_when_heartbeat_reports_complete(checkers, game_api):
+    """B2, close path 2: a heartbeat says complete (also how the SDK reports CREATOR_TIMEOUT "game abandoned")."""
+    a = browser("A")
+    sid = _session(checkers, game_api, a)
+    ia = a.me["identity_id"]
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia], state="complete", complete_reason="game abandoned"))
+    assert REGISTRY.closed[sid].created_by == ia and REGISTRY.closed[sid].reason == "game abandoned"
+
+
+@pytest.mark.django_db
+def test_closed_keeps_created_by_when_grace_expires(checkers, game_api, clock):
+    """B2, close path 3: the 15-minute empty-session rule expires it."""
+    a = browser("A")
+    sid = _session(checkers, game_api, a)
+    c, s = checkers["c"], checkers["server_id"]
+    empty = snap(sid, roster=["a", "b"], connected=[], state="in_progress")
+    beat(c, s, empty)
+    clock.t += reg.GRACE_SECONDS + 1
+    assert beat(c, s, empty).json()["close"] == [{"session_id": sid, "reason": "game abandoned"}]
+    assert REGISTRY.closed[sid].created_by == a.me["identity_id"]

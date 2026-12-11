@@ -34,7 +34,10 @@
 - **Rematch** (multiplayer): a player opens the create dialog; the new session is offered to the other players for
   **60 s**; the first acceptance creates it (no session with fewer than 2 people), the old one closes for good,
   **watchers move along**. More than 2 players: the rematch roster is **locked for 60 s** for the previous players.
-  Single-player: **Play again**, immediate.
+  Single-player: **Play again**, immediate. The new session's creator (the game's host) is the old session's creator
+  if they had already accepted when it is created, else the proposer (a creator who never connects gets the session
+  closed by the SDK's 60 s creator timeout). The old host is read only from the server's closed-session record. An
+  old host who accepts after the session exists gets a seat but does not become its creator.
 
 **Singleton games (open worlds)**
 - One world per game, one global server. No creating. **Never ends**, no 15-minute rule. Full → **"server is full"**.
@@ -70,7 +73,8 @@ GameServer  game_id, server_id, name, frontend_url, control_url, mode (creatable
 Session     session_id, game_id, state (waiting|in_progress|complete), settings {}, watchers_allowed,
             roster [identity_id], roster_locked, connected_players [identity_id], active_players [identity_id],
             watchers (count), empty_since, created_by, created_at, complete_reason
-RematchOffer old_session_id, new_session_id, proposer, settings, watchers_allowed, expires_at (60 s), accepted_by
+RematchOffer old_session_id, new_session_id, proposer, old_host (closed session's created_by), settings,
+             watchers_allowed, expires_at (60 s), accepted_by
 ```
 
 - A new session starts in `waiting` as soon as the game server confirms its creation (D4). If its creator never
