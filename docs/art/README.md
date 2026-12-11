@@ -240,6 +240,22 @@ both hands below the Head every frame and >= 0.35 m in front of the Hips at the 
 drifts <= 0.05 m X/Z while on the floor (within 3 cm of its rest height) in `attack` and `rise`; both end within
 0.05 m Hips height and 10 deg spine of `idle` frame 0. The old Choke Lift/Stand Up clips fail it (2026-12-11).
 
+**Motion checks** (`node scripts/art-pose.mjs --motion <id> <folder>`, scripts/art-motion.mjs; plan feedback-2026-12-11
+"Werewolf redo" step 2, CTO W1-W5). Any model id, no rules to write: full model and game LOD (or `preview/` when
+`characters/` has none), every clip at 30 fps, one numbers line per clip for the reviews (W10). Fails on: a planted
+toe sliding > 0.05 m (walk/run in place are carried at their ground speed first, as the Menagerie moves them); a
+joint turning > 60 deg between frames; a knee/elbow bending the wrong way > 10 deg or folding > 160 deg; angular
+acceleration > 20 deg per frame pair or > 2 reversals (> 3 deg) in 0.3 s; a joint below -0.02 m, or the lowest joint
+above 0.05 m while a foot is planted; idle/walk/run not looping (10 deg, 3 cm Hips); a file not in metres; and Hips Y
+off its source clip by > 0.01 m (no hip lifts): every clip needs a record in `matchmaker-frontend/art-sources.json`
+(source .glb under ~/nexin-art-work, clip name, scale); a missing record fails. On 2026-12-11 the shipped Mixamo
+mummy fails the reversal and slide limits on some clips and the zombie file is in centimetres: numbers for the CTO.
+
+**Frame strips** (`node scripts/art-frames.mjs <id> [clip] [--live] [--detail low]`, W6/W7): headless Chrome (muted)
+opens `/menagerie?pick=<id>&frames=1` (local vite at :4173 by default, `--url` for another, `--live` for the site),
+seeks each clip by clip time and writes one PNG per clip, side view over game camera, >= 8 frames, to
+`~/nexin-art-work/strips/<id>/<clip>-strip.png`. Never into the art folder: art-image.sh refuses any `*strip*.png`.
+
 ## Gunner source pick (2026-12-10, plan step 18a)
 
 - **Body:** "Nomad Marksman Rig" by SuperKapoo913, Sketchfab, **CC-BY 4.0**, 50,046 faces, 2022,

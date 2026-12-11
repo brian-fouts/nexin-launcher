@@ -25,6 +25,9 @@ art_check() {
   node "$ROOT/scripts/art-check.mjs" "$1"
 }
 
+# review frame strips that must never ship (W7): *strip*.png anywhere in the folder
+strip_files() { find "$1" -type f -iname '*strip*.png' | LC_ALL=C sort; }
+
 lock_text() { # service ref listing
   echo "# Private art for $1, built by scripts/art-image.sh from these files (sha256  path under /art):"
   sed 's/^/#   /' <<< "$3"
@@ -35,6 +38,8 @@ main() {
   local svc=${1:?service} src=${2:?folder} tag listing digest ref
   [[ -d "$ROOT/$svc" ]] || { echo "no service folder $svc" >&2; exit 1; }
   [[ -d "$src" ]] || { echo "no folder $src" >&2; exit 1; }
+  # frame strips (scripts/art-frames.mjs) are review images, never shipped (CTO W7: this folder goes into the image)
+  if [[ -n "$(strip_files "$src")" ]]; then echo "frame strips in $src (move them out, e.g. ~/nexin-art-work/strips/):" >&2; strip_files "$src" >&2; exit 1; fi
   art_check "$src" >&2 || { echo "art-check failed: nothing built, $svc/art.lock unchanged" >&2; exit 1; }
   listing=$(art_files "$src")
   [[ -n "$listing" ]] || { echo "$src is empty" >&2; exit 1; }

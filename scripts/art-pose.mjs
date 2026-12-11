@@ -4,6 +4,8 @@
 // checks joint world positions (metres, glTF space: +Y up, the model faces +Z, the floor is Y = 0).
 // Plain Node (16+), no npm packages. Per model, not part of the default gate (a model's rules are in POSE):
 //   node scripts/art-check.mjs --clip-pose <id> <art folder>      (or: node scripts/art-pose.mjs <id> <art folder>)
+// Motion checks for any model id (no POSE entry needed; W1-W5, scripts/art-motion.mjs):
+//   node scripts/art-pose.mjs --motion <id> <art folder> [--sources <dir>] [--record <art-sources.json>]
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -86,7 +88,7 @@ export function sampleChannel({ times, values, k, interp, quat }, t) {
 
 // ---------- transforms (column-major 4x4) ----------
 
-function trs([tx, ty, tz], [x, y, z, w], [sx, sy, sz]) {
+export function trs([tx, ty, tz], [x, y, z, w], [sx, sy, sz]) {
   return [
     (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
     2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
@@ -94,7 +96,7 @@ function trs([tx, ty, tz], [x, y, z, w], [sx, sy, sz]) {
     tx, ty, tz, 1,
   ]
 }
-function mul(a, b) {
+export function mul(a, b) {
   const o = new Array(16).fill(0)
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]
   return o
@@ -266,6 +268,8 @@ export function checkModelPose(dir, id, rules = POSE[id]) {
 }
 
 export function main(argv) {
+  // generic motion checks for any model id (plan feedback-2026-12-11 "Werewolf redo" step 2, CTO W1-W5): art-motion.mjs
+  if (argv[0] === '--motion') return import('./art-motion.mjs').then((m) => m.main(argv.slice(1)))
   const [id, dir] = argv
   if (!id || !dir || !fs.existsSync(dir)) { console.error('usage: node scripts/art-check.mjs --clip-pose <model id> <art folder>'); return 2 }
   const t0 = Date.now(), { lines, failed, usage } = checkModelPose(dir, id)
@@ -274,4 +278,4 @@ export function main(argv) {
   return usage ? 2 : failed ? 1 : 0
 }
 
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1])) process.exitCode = main(process.argv.slice(2))
+if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1])) Promise.resolve(main(process.argv.slice(2))).then((c) => { process.exitCode = c })

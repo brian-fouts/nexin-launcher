@@ -196,6 +196,88 @@ out=$(node --input-type=module -e "
 check "pose: M2/M3/A1 limits, >= 12 frames (30/s when longer)" "12 12 61 -0.02 1-2.2 2-4.5 0.35 0.35 25 10 0.05 0.05 10" "$(sed -n 1p <<< "$out")"
 check "pose: slerp halfway, step, cubic spline" "0.3827,0.0000,0.0000,0.9239 0.0000,0.0000,0.0000,1.0000 1,1,1" "$(sed -n 2p <<< "$out")"
 
+# ---- plan feedback-2026-12-11 "Werewolf redo" step 2 (CTO W1-W5): generic motion checks, art-pose.mjs --motion <id>
+# One pass and one fail fixture per check; the walk is a real in-place IK cycle carried at its ground speed.
+POSE="$DIR/art-pose.mjs"
+motion() { node "$POSE" --motion werewolf "$T/mo/$1/art" --sources "$T/mo/$1/sources" --record "$T/mo/$1/art-sources.json"; }
+for c in motion-pass motion-sign; do
+  node "$FX" "$T/mo/$c" "$c"; out=$(motion "$c"); code=$?
+  check "motion: $c passes (full and game LOD)" 0 "$code"
+  has "motion: $c checks the game LOD" "pass     characters/game/werewolf.glb" "$out"
+done
+has "motion: the in-place walk is carried at its ground speed" "carried 0.80 m/s" "$(motion motion-pass)"
+has "motion: per-clip numbers for the reviews (W10)" "walk 1.00s: slide 0.000 m, flip 11 deg, bend 0/67 deg (hyper/flex)" "$(motion motion-pass)"
+# rule:only = no other rule may fire for this fixture
+for c in motion-slide:motion-slide:only motion-flip:motion-flip: motion-bend:motion-bend:only motion-jitter:motion-jitter:only \
+         motion-sink:motion-sink:only motion-float:motion-float:only motion-loop:motion-loop:only motion-hip-lift:motion-hip-lift:only \
+         motion-no-record:motion-source:only motion-joints:motion-joints:only motion-units:motion-units:only; do
+  IFS=: read -r name rule only <<< "$c"
+  node "$FX" "$T/mo/$name" "$name"
+  out=$(motion "$name"); code=$?
+  check "motion: $name fails" 1 "$code"
+  has "motion: $name names the rule ($rule)" "x $rule:" "$out"
+  [[ -z "$only" ]] || check "motion: $name fails only $rule" 0 "$(grep '    x ' <<< "$out" | grep -vc "x $rule:")"
+done
+out=$(motion motion-flip); has "motion: a flip names joint, frames and angle" "x motion-flip: hit: Spine turns 120 deg between t 0.28 and 0.32 s, want <= 60" "$out"
+out=$(motion motion-slide); has "motion: a slide names toe, contact and drift" "LeftToeBase slides 0.080 m while planted (t 0.00-0.60 s), want <= 0.05" "$out"
+out=$(motion motion-bend); has "motion: a hyperextended knee" "LeftLeg bends the wrong way by 20 deg (t 0.00 s), want <= 10" "$out"
+out=$(motion motion-jitter); has "motion: jitter by acceleration" "Spine angular acceleration 24 deg per frame pair" "$out"
+has "motion: jitter by reversals" "Spine reverses 7 times within 0.3 s" "$out"
+out=$(motion motion-sink); has "motion: sink" "x motion-sink: die: LeftToeBase at Y -0.030 m" "$out"
+out=$(motion motion-float); has "motion: float while planted" "lowest joint LeftToeBase at Y 0.060 m while a foot is planted" "$out"
+out=$(motion motion-loop); has "motion: loop pop (W2)" "x motion-loop: idle: Spine is 30 deg apart between the last frame and frame 0, want <= 10" "$out"
+out=$(motion motion-hip-lift); has "motion: hip lift vs the source clip (W3)" "x motion-hip-lift: die: Hips Y 0.050 m off source werewolf-src.glb \"Source die\" x 1" "$out"
+out=$(motion motion-no-record); has "motion: a missing source record fails (W3)" "x motion-source: hit: no source recorded for werewolf hit" "$out"
+out=$(motion motion-joints); has "motion: missing Mixamo bones are named (W4)" "no LeftForeArm joint in the skin" "$out"
+out=$(node "$POSE" --motion werewolf "$T/mo/motion-pass/art" --sources "$T/mo/nowhere" --record "$T/mo/motion-pass/art-sources.json")
+has "motion: a missing source file fails, never skips" "x motion-source: walk: source file werewolf-src.glb not found" "$out"
+node "$POSE" --motion werewolf "$T/mo/missing" > /dev/null 2>&1; check "motion: no folder, usage error" 2 $?
+mkdir -p "$T/mo/pv/art/preview/game"; cp "$T/mo/motion-pass/art/characters/werewolf.glb" "$T/mo/pv/art/preview/"; cp "$T/mo/motion-pass/art/characters/game/werewolf.glb" "$T/mo/pv/art/preview/game/"
+out=$(node "$POSE" --motion werewolf "$T/mo/pv/art" --sources "$T/mo/motion-pass/sources" --record "$T/mo/motion-pass/art-sources.json"); code=$?
+check "motion: preview files (W8) are checked when characters/ has none" 0 "$code"
+has "motion: preview game LOD checked" "pass     characters/game/werewolf.glb" "$(motion motion-pass)"
+has "motion: preview path reported" "pass     preview/game/werewolf.glb" "$out"
+s0=$(date +%s); for i in 1 2 3; do motion motion-pass > /dev/null; done; s1=$(date +%s)
+[[ $((s1 - s0)) -le 15 ]]; check "motion: a full model, all clips, full + LOD within 5 s (x3)" 0 $?
+out=$(node --input-type=module -e "
+  import { MOTION, LOOPS, REQUIRED } from '$DIR/art-motion.mjs'
+  import { PLANT_HEIGHT } from '$POSE'
+  const m = MOTION
+  console.log(PLANT_HEIGHT, m.plantSpeed, m.slide, m.flipDeg, m.hyperDeg, m.flexDeg, m.accDeg, m.reversalDeg, m.reversalWindow, m.reversals, m.sink, m.float, m.seamDeg, m.seamHips, m.hipsTrack)
+  console.log(LOOPS.join(','), REQUIRED.length)
+  import('$DIR/art-motion.mjs').then(({ qangle }) => console.log(qangle([0, 0, 0, 1], [0, 0, 0, -1]).toFixed(3), qangle([0, 0, 0, 1], [Math.SQRT1_2, 0, 0, Math.SQRT1_2]).toFixed(1)))")
+check "motion: W1/W2/W3 limits" "0.03 0.25 0.05 60 10 160 20 3 0.3 2 -0.02 0.05 10 0.03 0.01" "$(sed -n 1p <<< "$out")"
+check "motion: seams on idle/walk/run; 15 Mixamo bones required" "idle,walk,run 15" "$(sed -n 2p <<< "$out")"
+check "motion: |dot| angle: q and -q are no turn, 90 deg is 90" "0.000 90.0" "$(sed -n 3p <<< "$out")"
+out=$(node --input-type=module -e "
+  import { turningTimes, densest } from '$DIR/art-motion.mjs'
+  const t = Array.from({ length: 31 }, (_, i) => i / 30)
+  console.log(turningTimes(t.map((x) => 10 * Math.sin(2 * Math.PI * x)), t, 3).map((x) => x.toFixed(2)).join(' '), turningTimes(t.map((x, i) => (i % 2 ? 1 : -1)), t, 3).length)
+  console.log(densest([0, 0.1, 0.2, 0.25, 0.9], 0.3).n, densest([0, 0.5, 1], 0.3).n)")
+check "motion: turning points with 3 deg hysteresis (a 1 Hz swing turns twice, 2 deg noise never)" "0.23 0.73 0" "$(sed -n 1p <<< "$out")"
+check "motion: most turning points in any 0.3 s window" "4 1" "$(sed -n 2p <<< "$out")"
+[[ "$(node "$CHECK" --clip-pose mummy "$T/fx/pose-pass")" != *"motion-"* ]]; check "motion: the mummy's clip pose check is unchanged (no motion rules)" 0 $?
+python3 -c "import json,sys; d=json.load(open('$DIR/../matchmaker-frontend/art-sources.json')); sys.exit(0 if '_about' in d else 1)"; check "motion: art-sources.json is in git, valid JSON, with its format note (W3)" 0 $?
+
+# ---- frame strips, scripts/art-frames.mjs (W6/W7): frame-time math, layout, never into the shipped art folder
+FR="$DIR/art-frames.mjs"
+out=$(node --input-type=module -e "
+  import { stripTimes, stripLayout, insideDir, frameUrl, stripFile, LOOPS, MIN_FRAMES } from '$FR'
+  const f = (a) => a.map((x) => +x.toFixed(4)).join(',')
+  console.log(f(stripTimes(2, 'die')), '|', f(stripTimes(1, 'walk')), '|', stripTimes(1, 'attack', 3).length, stripTimes(1.5, 'rise', 12).length, stripTimes(3, 'rise', 12)[11])
+  console.log(JSON.stringify(stripLayout(8)), JSON.stringify(stripLayout(12)), JSON.stringify(stripLayout(24)), LOOPS.join(','), MIN_FRAMES)
+  console.log(insideDir('/a/art/strips', '/a/art'), insideDir('/a/art', '/a/art'), insideDir('/a/strips/x', '/a/art'), insideDir('/a/artwork', '/a/art'))
+  console.log(frameUrl('http://localhost:4173/', 'were wolf'), frameUrl('https://x', 'werewolf', 'low'), stripFile('/o', 'werewolf', 'die'), stripFile('/o', 'werewolf', 'die', 'low'))")
+check "frames: one-shots include the last frame, loops stop one step short, never fewer than 8" "0,0.2857,0.5714,0.8571,1.1429,1.4286,1.7143,2 | 0,0.125,0.25,0.375,0.5,0.625,0.75,0.875 | 8 12 3" "$(sed -n 1p <<< "$out")"
+check "frames: two rows, 256 px cells, never wider than 2048" '{"cell":256,"width":2048,"height":512} {"cell":170,"width":2040,"height":340} {"cell":85,"width":2040,"height":170} idle,walk,run,fly 8' "$(sed -n 2p <<< "$out")"
+check "frames: inside-folder test" "true true false false" "$(sed -n 3p <<< "$out")"
+check "frames: URL and strip file names" "http://localhost:4173/menagerie?pick=were%20wolf&frames=1 https://x/menagerie?pick=werewolf&frames=1&detail=low /o/werewolf/die-strip.png /o/werewolf/die-low-strip.png" "$(sed -n 4p <<< "$out")"
+mkdir -p "$T/artw"; out=$(node "$FR" werewolf --art "$T/artw" --out "$T/artw/strips" 2>&1); code=$?
+check "frames: refuses to write into the art folder (W7), before starting Chrome" 2 "$code"
+has "frames: says why" "refusing to write strips into the art folder" "$out"
+has "frames: headless Chrome is always muted" "'--mute-audio'" "$(cat "$FR")"
+has "frames: seeks by clip time through the hook, never by wall clock" "window.__menagerieFrames.show(" "$(cat "$FR")"
+
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone
 R="$T/repo"; mkdir -p "$R/scripts" "$R/svc" "$R/matchmaker-frontend/src/pages" "$T/bin"
 cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$R/scripts/"
@@ -212,5 +294,12 @@ check "art-image: failed gate never reaches aws or docker build" "no" "$([[ -e "
 check "art-image: failed gate, art.lock unchanged" "$before" "$(shasum "$R/svc/art.lock")"
 out=$(PATH="$T/bin:$PATH" DRY_RUN=1 "$R/scripts/art-image.sh" svc "$T/fx/pass" 2>/dev/null)
 has "art-image DRY_RUN: passing gate prints the lock listing" "characters/game/beast.glb" "$out"
+# W7: frame strips never ship: art-image.sh refuses a folder holding any *strip*.png (the build context is the folder)
+mkdir -p "$T/fx/pass/review" && echo png > "$T/fx/pass/review/walk-strip.png"
+out=$(PATH="$T/bin:$PATH" DRY_RUN=1 "$R/scripts/art-image.sh" svc "$T/fx/pass" 2>"$T/err"); code=$?
+check "art-image: a folder with frame strips is refused (W7)" 1 "$code"
+has "art-image: names the strip" "review/walk-strip.png" "$(cat "$T/err")"
+check "art-image: strips refused, art.lock unchanged" "$before" "$(shasum "$R/svc/art.lock")"
+rm -r "$T/fx/pass/review"
 
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

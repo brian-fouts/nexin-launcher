@@ -8,6 +8,9 @@
 //        gun-no-muzzle, gun-skinned, gun-game-primitives, gun-long (a 2 m gun)
 // Clip pose cases (scripts/art-pose.mjs, model id mummy): pose-pass, pose-floor, pose-hands-high, pose-reach,
 //        pose-length, pose-start, pose-face-down, pose-end-upright, pose-foot-slide, pose-end-idle, pose-missing
+// Motion cases (scripts/art-motion.mjs, model id werewolf; writes <out>/art, <out>/sources, <out>/art-sources.json):
+//        motion-pass, motion-sign, motion-slide, motion-flip, motion-bend, motion-jitter, motion-sink, motion-float,
+//        motion-loop, motion-hip-lift, motion-no-record, motion-joints, motion-units
 import fs from 'fs'
 import path from 'path'
 
@@ -202,6 +205,101 @@ export function writePose(dir, name, id = 'mummy') {
   fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game))
 }
 
+// ---------- motion fixtures (scripts/art-motion.mjs; plan feedback-2026-12-11 "Werewolf redo" step 2, CTO W1-W5) ----------
+// A 17-joint Mixamo-named stick rig under a root scaled 0.01 (centimetres), facing +Z: Hips 1 m up, Spine, Head,
+// T-pose arms (Arm, ForeArm, Hand along X), legs UpLeg -> Leg (45 cm) -> Foot (45 cm) -> ToeBase (toes on the floor).
+// The walk is a real in-place cycle (2-link IK, 20 keys/s): each toe moves back at 0.8 m/s while down, then swings.
+const M = { HIPS: 1, SPINE: 2, HEAD: 3, LARM: 4, LFORE: 5, LHAND: 6, RARM: 7, RFORE: 8, RHAND: 9, LUP: 10, LLEG: 11, LFOOT: 12, LTOE: 13, RUP: 14, RLEG: 15, RFOOT: 16, RTOE: 17 }
+const qy = (deg) => [0, Math.sin((deg * Math.PI) / 360), 0, Math.cos((deg * Math.PI) / 360)]
+const neg = (q) => q.map((x) => -x)
+/** Leg angles (deg) putting the foot joint `dz` cm ahead of / `dy` cm below the hip joint: [thigh forward swing, knee fold]. */
+function legIK(dz, dy, L = 45) {
+  const d = Math.min(Math.hypot(dz, dy), 2 * L - 1e-6), k = Math.PI - Math.acos((2 * L * L - d * d) / (2 * L * L))
+  const a = Math.atan2(dz, dy) + Math.acos(d / (2 * L))
+  return [(a * 180) / Math.PI, (k * 180) / Math.PI]
+}
+/** The in-place walk: Hips 95 cm (hip joints 90), a 1 s cycle, stance z +20 -> -20 cm, swing lifted 10 cm. */
+function walkTracks(s = 1, n = 21) {
+  const t = keys(n, s), foot = (u) => (u < 0.5 ? [20 - 80 * u, 85] : [-20 + 80 * (u - 0.5), 85 - 10 * Math.sin(Math.PI * (u - 0.5) * 2)])
+  const legs = [[M.LUP, M.LLEG, M.LFOOT, 0], [M.RUP, M.RLEG, M.RFOOT, 0.5]].flatMap(([up, leg, ft, ph]) => {
+    const ang = t.map((x) => legIK(...foot(((x / s) + ph) % 1)))
+    return [[up, 'rotation', t, ang.flatMap(([a]) => qx(-a))], [leg, 'rotation', t, ang.flatMap(([, k]) => qx(k))], [ft, 'rotation', t, ang.flatMap(([a, k]) => qx(a - k))]]
+  })
+  return [[M.HIPS, 'translation', [0, s], [0, 95, 0, 0, 95, 0]], ...legs]
+}
+const hipsAt = (s, y = 100) => [M.HIPS, 'translation', [0, s], [0, y, 0, 0, y, 0]]
+export function motionClips(name) {
+  const sway = keys(5, 2), c = {
+    idle: [hipsAt(2), [M.SPINE, 'rotation', sway, sway.flatMap((x) => qx(2 * Math.sin(Math.PI * x)))]],
+    walk: walkTracks(),
+    attack: [hipsAt(1.2), [M.RFORE, 'rotation', [0, 0.6, 1.2], [...qy(0), ...qy(90), ...qy(0)]]],
+    hit: [hipsAt(0.6), [M.SPINE, 'rotation', [0, 0.3, 0.6], [...qx(0), ...qx(-10), ...qx(0)]]],
+    die: [hipsAt(2)],
+  }
+  const t19 = keys(19, 0.6)
+  switch (name) {
+    case 'motion-pass': case 'motion-float': case 'motion-no-record': case 'motion-joints': case 'motion-units': break
+    case 'motion-sign': c.idle[1] = [M.SPINE, 'rotation', sway, sway.flatMap((x, i) => (i % 2 ? neg : (q) => q)(qx(2 * Math.sin(Math.PI * x))))]; break
+    case 'motion-slide': c.hit.push([M.LFOOT, 'translation', [0, 0.6], [0, -45, 0, 8, -45, 0]]); break
+    case 'motion-flip': c.hit[1] = [M.SPINE, 'rotation', [0, 0.3, 0.3001, 0.6], [...qx(0), ...qx(0), ...qx(120), ...qx(120)]]; break // a pop between two frames
+    case 'motion-bend': c.hit.push([M.LLEG, 'rotation', [0, 0.6], [...qx(-20), ...qx(-20)]]); break
+    case 'motion-jitter': c.hit[1] = [M.SPINE, 'rotation', t19, t19.flatMap((_, i) => qx(i % 2 ? -6 : 6))]; break
+    case 'motion-sink': c.die = [hipsAt(2, 97)]; break
+    case 'motion-loop': c.idle[1] = [M.SPINE, 'rotation', [0, 2], [...qx(0), ...qx(30)]]; break
+    case 'motion-hip-lift': c.die = [hipsAt(2, 105)]; break
+    default: throw new Error(`unknown motion case ${name}`)
+  }
+  return c
+}
+/** A rig-only GLB (no mesh) with these clips; `lift` cm moves the whole rig up (float), `rename` renames joints, `scale` 1 = a centimetre file. */
+export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01 } = {}) {
+  const parts = [], bufferViews = [], accessors = []
+  let at = 0
+  const acc = (arr, type) => {
+    const b = Buffer.alloc(arr.length * 4); arr.forEach((v, i) => b.writeFloatLE(v, i * 4))
+    bufferViews.push({ buffer: 0, byteOffset: at, byteLength: b.length }); parts.push(b); at += b.length
+    const k = { SCALAR: 1, VEC3: 3, VEC4: 4 }[type]
+    accessors.push({ bufferView: bufferViews.length - 1, componentType: 5126, type, count: arr.length / k, ...(type === 'SCALAR' ? { min: [arr[0]], max: [arr[arr.length - 1]] } : {}) })
+    return accessors.length - 1
+  }
+  const animations = Object.entries(clips).map(([name, tracks]) => {
+    const samplers = tracks.map(([, p, times, values]) => ({ input: acc(times, 'SCALAR'), output: acc(values, p === 'rotation' ? 'VEC4' : 'VEC3'), interpolation: 'LINEAR' }))
+    return { name, samplers, channels: tracks.map(([node, p], i) => ({ sampler: i, target: { node, path: p } })) }
+  })
+  const n = (name, translation, children) => ({ name: `mixamorig:${rename[name] ?? name}`, translation, ...(children ? { children } : {}) })
+  const arm = (s, x) => [n(`${s}Arm`, [15 * x, 15, 0], [M[`${s[0]}FORE`]]), n(`${s}ForeArm`, [25 * x, 0, 0], [M[`${s[0]}HAND`]]), n(`${s}Hand`, [25 * x, 0, 0])]
+  const leg = (s, x) => [n(`${s}UpLeg`, [10 * x, -5, 0], [M[`${s[0]}LEG`]]), n(`${s}Leg`, [0, -45, 0], [M[`${s[0]}FOOT`]]), n(`${s}Foot`, [0, -45, 0], [M[`${s[0]}TOE`]]), n(`${s}ToeBase`, [0, -5, 10])]
+  const nodes = [{ name: 'rig', scale: [scale, scale, scale], translation: [0, lift / 100, 0], children: [M.HIPS] },
+    n('Hips', [0, 100, 0], [M.SPINE, M.LUP, M.RUP]), n('Spine', [0, 20, 0], [M.HEAD, M.LARM, M.RARM]), n('Head', [0, 40, 0]),
+    ...arm('Left', 1), ...arm('Right', -1), ...leg('Left', 1), ...leg('Right', -1), { name: 'body', skin: 0 }]
+  const json = {
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 18] }], nodes,
+    skins: [{ joints: Array.from({ length: 17 }, (_, i) => i + 1) }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
+  }
+  let j = Buffer.from(JSON.stringify(json)); j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)])
+  const bin = Buffer.concat(parts), chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]) }
+  const out = Buffer.concat([Buffer.alloc(12), chunk(0x4e4f534a, j), chunk(0x004e4942, bin)])
+  out.write('glTF', 0, 'latin1'); out.writeUInt32LE(2, 4); out.writeUInt32LE(out.length, 8)
+  return out
+}
+/**
+ * Full rig (every clip) + game LOD (walk/attack/hit/die) under <dir>/art, the source clips under <dir>/sources/<id>-src.glb
+ * (the case's own clips, except motion-hip-lift: the unlifted pass clips) and <dir>/art-sources.json recording them.
+ */
+export function writeMotion(dir, name, id = 'werewolf') {
+  const c = motionClips(name), { idle, ...game } = c // eslint-disable-line no-unused-vars
+  const opts = { lift: name === 'motion-float' ? 6 : 0, rename: name === 'motion-joints' ? { LeftForeArm: 'LeftElbow' } : {}, scale: name === 'motion-units' ? 1 : 0.01 }
+  const art = path.join(dir, 'art')
+  fs.mkdirSync(path.join(art, 'characters/game'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'sources'), { recursive: true })
+  fs.writeFileSync(path.join(art, `characters/${id}.glb`), motionGlb(c, opts))
+  fs.writeFileSync(path.join(art, `characters/game/${id}.glb`), motionGlb(game, opts))
+  const src = name === 'motion-hip-lift' ? motionClips('motion-pass') : c
+  fs.writeFileSync(path.join(dir, `sources/${id}-src.glb`), motionGlb(Object.fromEntries(Object.entries(src).map(([k, v]) => [`Source ${k}`, v])), opts))
+  const rec = Object.fromEntries(Object.keys(c).filter((k) => !(name === 'motion-no-record' && k === 'hit')).map((k) => [k, { file: `${id}-src.glb`, clip: `Source ${k}`, scale: 1 }]))
+  fs.writeFileSync(path.join(dir, 'art-sources.json'), JSON.stringify({ [id]: rec }, null, 1))
+}
+
 export function write(dir, name, id = 'beast') {
   const { full, game } = fixture(name)
   fs.mkdirSync(path.join(dir, 'characters/game'), { recursive: true })
@@ -209,4 +307,4 @@ export function write(dir, name, id = 'beast') {
   if (game) fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), glb(game))
 }
 
-if (process.argv[1] && process.argv[1].endsWith('art-fixtures.mjs')) (process.argv[3].startsWith('gun-') ? writeGun : process.argv[3].startsWith('pose-') ? writePose : write)(process.argv[2], process.argv[3], process.argv[4])
+if (process.argv[1] && process.argv[1].endsWith('art-fixtures.mjs')) (process.argv[3].startsWith('gun-') ? writeGun : process.argv[3].startsWith('pose-') ? writePose : process.argv[3].startsWith('motion-') ? writeMotion : write)(process.argv[2], process.argv[3], process.argv[4])
