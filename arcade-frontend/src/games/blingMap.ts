@@ -76,6 +76,8 @@ export class TileCache<C> {
   private spare: C[] = [];
   private slot = true;
   bakes = 0;
+  /** The last 200 bake times, ms (the verifier's B11 check: <= 8 ms at 4x throttle). */
+  readonly ms: number[] = [];
   constructor(private make: () => C, private bake: (cv: C, lod: number, tx: number, ty: number) => void) {}
   frame() { this.slot = true; }
   get(lod: number, tx: number, ty: number): C | null {
@@ -91,7 +93,10 @@ export class TileCache<C> {
       cv = c;
     }
     cv ??= this.make();
+    const t0 = performance.now();
     this.bake(cv, lod, tx, ty);
+    this.ms.push(performance.now() - t0);
+    if (this.ms.length > 200) this.ms.shift();
     this.bakes++;
     this.tiles.set(key, cv);
     return cv;

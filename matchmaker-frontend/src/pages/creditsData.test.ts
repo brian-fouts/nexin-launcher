@@ -15,6 +15,11 @@ describe('credits', () => {
     for (const s of ['mixamo.com', 'threejs-procedural-animals', 'ez-tree', 'polyhaven.com', 'ambientcg.com', 'Kenney'])
       expect(by).toContain(s)
   })
+  it('credits every source of Bling My Grunt\'s ground dressing atlas (CC0, plan 2026-12-11 step 6)', () => {
+    const b = all.filter((c) => c.usedIn.includes('Bling My Grunt')).map((c) => c.what + ' ' + c.by + ' ' + c.license).join('\n')
+    for (const s of ['Namaqualand Stones 01', 'Rock Moss Set 02', 'Stone 01', 'Grass Medium 01', 'Weed Plant 02', 'Dandelion 01',
+      'Celandine 01', 'Dry Branches Medium 01', 'Ground037', 'Ground048', 'ThatchedRoof001A', 'CC0']) expect(b).toContain(s)
+  })
   it('credits the fae\'s source model, its author, CC-BY and what we changed (plan 15c)', () => {
     const f = all.find((c) => c.url.includes('leshy-foggy-faun-710f985f55f845b98c350bfd10a858cf'))!
     expect(f.by).toContain('viky.zhohova')

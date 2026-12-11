@@ -15,8 +15,10 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 import type { BlingGrunts } from "./blingGrunts";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
-import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
-import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, roadPolys, roadStride, traceRoads, type RoadPoly, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
+import { dirtFill, drawRock, groundReady } from "./chonkArt";
+import { buildMask, DRESS_MIN_LOD, forkAprons, stampsIn, type DressMask } from "./blingDressing";
+import { bandImage, blingGroundReady, dressingAtlas, grassFillBling, paintMacro, paintStamps } from "./blingGround";
+import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, polyArea, roadPolys, roadStride, traceRoads, type RoadPoly, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
 
 // the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
 // a left or right click buys, 1-8 still buy straight away
@@ -26,6 +28,7 @@ const SHOP_KEY = SHOP.key;
 const BUILD_KEYS: Record<string, string> = { t: "tower", b: "barricade" };
 const RALLY_KEY = "y"; // owner: "spawned units automatically rally to a point": Y (or the button), then click
 const PAN = 1100;
+const MINIMAP_VIEW = "#e4dac4"; // the minimap's view rectangle: bone (art brief step 6), never pure white
 
 export default function bling(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(130);
@@ -202,8 +205,13 @@ export default function bling(c: GameCtx): GameClient {
   // and dark rims, stone walls. Plan 2026-12-11 step 5 / tech B11: baked lazily in 1024 px tiles (blingMap.ts), at most
   // one a frame, over a small overview image; patterns anchored in world space, so tiles meet without seams
   const mkCanvas = (px: number) => { const cv = document.createElement("canvas"); cv.width = cv.height = px; return cv; };
+  // Step 6 (art brief docs/art/bling-my-grunt.md): Bling's own olive-sage grass with drier and lusher macro patches,
+  // stone-free yard earth, fork aprons where routes split at a gate, then the dressing stamps (blingDressing.ts)
+  const WALL_SHADOW: [number, number] = [7, -9];
+  const YARD_SHADE = "rgb(170,166,160)"; // multiply: yard earth ~.37 -> ~.24 grey // the building bake sun: shadows fall up and to the right
   function paintGround(g: CanvasRenderingContext2D, box: [number, number, number, number], lod: number) {
-    g.fillStyle = grassFill(g); g.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
+    g.fillStyle = grassFillBling(g); g.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
+    paintMacro(g, stat.size);
     // worn paths (blingMap.roadPolys): every polygon of every route that touches this box goes into ONE path, filled
     // once with the yard's dirt, a shade darker (packed earth), then one faint rut down the middle: no stacking
     const roads = roadMesh(), stride = roadStride(lod);
@@ -222,28 +230,48 @@ export default function bling(c: GameCtx): GameClient {
       for (let n = 60; n >= 0; n--) g.lineTo(x + (w * n) / 60, y + h + rag(n + 140));
       for (let n = 60; n >= 0; n--) g.lineTo(x - rag(n + 210), y + (h * n) / 60);
       g.closePath();
-      g.fillStyle = dirtFill(g);
+      g.fillStyle = yardDirt(g);
       g.fill();
       g.restore();
       g.drawImage(rimImage(), x, y, w, h); // darker toward the walls (one small image: no clip, no gradient per tile)
     });
-    for (const [x, y, w, h] of stat.walls) if (touches([x, y, w, h], box, 12)) drawRock(g, x, y, w, h);
+    const d = lod >= DRESS_MIN_LOD ? dressingAtlas() : null; // the overview and minimap: no dressing
+    if (d) paintStamps(g, stampsIn(dressMask(), d.a, box, lod), d.a, d.im);
+    for (const [x, y, w, h] of stat.walls) if (touches([x, y, w, h], box, 12)) drawRock(g, x, y, w, h, WALL_SHADOW);
+  }
+  let dmask: { roads: unknown; m: DressMask } | null = null;
+  function dressMask(): DressMask { // built once per static, like the road mesh
+    if (dmask?.roads !== stat.roads) dmask = { roads: stat.roads, m: buildMask(stat) };
+    return dmask!.m;
   }
   let mesh: { roads: unknown; dirt: RoadPoly[]; rut: RoadPoly[] } | null = null;
   function roadMesh() { // built once per static (a few ms on the biggest map), shared by every tile bake
     if (mesh?.roads !== stat.roads) {
       const m = { roads: stat.roads, dirt: [] as RoadPoly[], rut: [] as RoadPoly[] };
       for (const r of stat.roads ?? []) { const p = roadPolys(r); m.dirt.push(...p.dirt); m.rut.push(...p.rut); }
+      if (m.dirt.length) m.dirt.push(...forkAprons(stat.roads, polyArea(m.dirt[0].pts))); // no grass wedge in a fork
       mesh = m;
     }
     return mesh!;
+  }
+  // team colours (util.COLORS, grey .36-.91 on a grunt) must stay >= 0.10 grey-level from every ground (brief check d):
+  // the ground moves, never the team colour, so Bling's earth is the stone-free dirt tile darkened to ~.24 grey
+  let yard: HTMLCanvasElement | null = null;
+  function yardDirt(g: CanvasRenderingContext2D): CanvasPattern | string {
+    if (!yard && groundReady()) {
+      yard = mkCanvas(256);
+      const yg = yard.getContext("2d")!;
+      yg.fillStyle = dirtFill(yg, false); yg.fillRect(0, 0, 256, 256);
+      yg.globalCompositeOperation = "multiply"; yg.fillStyle = YARD_SHADE; yg.fillRect(0, 0, 256, 256);
+    }
+    return (yard && g.createPattern(yard, "repeat")) || "#5a4028";
   }
   let packed: HTMLCanvasElement | null = null;
   function packedDirt(g: CanvasRenderingContext2D): CanvasPattern | string { // the yard's 256-unit dirt tile, darker
     if (!packed && groundReady()) {
       packed = mkCanvas(256);
       const pg = packed.getContext("2d")!;
-      pg.fillStyle = dirtFill(pg); pg.fillRect(0, 0, 256, 256);
+      pg.fillStyle = yardDirt(pg); pg.fillRect(0, 0, 256, 256);
       pg.fillStyle = "rgba(52,32,14,.2)"; pg.fillRect(0, 0, 256, 256);
     }
     return (packed && g.createPattern(packed, "repeat")) || "#6f4e30";
@@ -262,10 +290,12 @@ export default function bling(c: GameCtx): GameClient {
     g.setTransform(lod, 0, 0, lod, -x * lod, -y * lod);
     paintGround(g, [x, y, x + side, y + side], lod);
   });
+  const PERF = /[?&]perf=1/.test(location.search);
+  if (PERF) (window as any).__blingTiles = tiles; // bake times for the perf record
   let overview: HTMLCanvasElement | null = null, mini: HTMLCanvasElement | null = null;
   function bakeOverview(): boolean { // the whole map, small: under the tiles while they bake, and the minimap's source
     if (overview) return true;
-    if (!groundReady()) return false;
+    if (!groundReady() || !blingGroundReady()) return false;
     const px = overviewPx(stat.size), k = px / stat.size;
     overview = mkCanvas(px);
     const g = overview.getContext("2d")!;
@@ -282,7 +312,13 @@ export default function bling(c: GameCtx): GameClient {
   }
   function drawTerrain(g2: CanvasRenderingContext2D, view: [number, number, number, number], s: number) {
     tiles.frame();
-    const slot = bakeOverview();
+    let slot = bakeOverview();
+    if (slot && dmask?.roads !== stat.roads) { // the dressing mask (~10 ms) gets a frame of its own, before any tile
+      dressMask();
+      const d = dressingAtlas(); // and decode the atlas now, not in the first tile's bake
+      if (d) mkCanvas(1).getContext("2d")!.drawImage(d.im, 0, 0, 1, 1);
+      slot = false;
+    }
     if (!overview) { g2.fillStyle = "#2f5a24"; g2.fillRect(0, 0, stat.size, stat.size); return; } // while the textures load
     const lod = pickLod(view, s, stat.size);
     const got = slot ? tilesIn(view, lod, stat.size).map(([tx, ty]) => [tiles.get(lod, tx, ty), tx, ty] as const) : [];
@@ -304,6 +340,18 @@ export default function bling(c: GameCtx): GameClient {
   // fog of war: a small offscreen canvas (8 world units a pixel), dark, with soft holes erased where you can see;
   // overlapping sight just merges (owner: "you will need to implement fog of war")
   let fogCv: HTMLCanvasElement | null = null;
+  /** The pillarbox / letterbox bands round a capped view: baked stone + iron images (blingGround.bandImage), the iron
+   *  edge on the side that faces the play view. */
+  function drawBands(g2: CanvasRenderingContext2D, w: number, h: number) {
+    const put = (x: number, y: number, bw: number, bh: number, edge: "l" | "r" | "t" | "b") => {
+      if (bw < 0.5 || bh < 0.5) return;
+      const im = bandImage(Math.ceil(bw), Math.ceil(bh), edge);
+      if (im) g2.drawImage(im, x, y); else { g2.fillStyle = "#1a1918"; g2.fillRect(x, y, bw, bh); }
+    };
+    if (box.x > 0) { put(0, 0, box.x, h, "r"); put(box.x + box.w, 0, w - box.x - box.w, h, "l"); }
+    if (box.y > 0) { put(0, 0, w, box.y, "b"); put(0, box.y + box.h, w, h - box.y - box.h, "t"); }
+  }
+
   function drawFog(g2: CanvasRenderingContext2D, g: any) {
     if (!g.fog || !g.me) return;
     const K = Math.max(8, Math.ceil(stat.size / 512)), n = Math.ceil(stat.size / K); // <= 512 px, redrawn each frame
@@ -396,6 +444,7 @@ export default function bling(c: GameCtx): GameClient {
       g2.beginPath(); g2.rect(box.x, box.y, box.w, box.h); g2.clip();
       g2.translate(f.ox, f.oy); g2.scale(s, s);
       drawTerrain(g2, view, s);
+      if (PERF) (window as any).__view = view; // the review harness reads the view box
       // garages and buildings (Castle Kit, baked in each player's colour)
       const owners = new Map<string, any>(g.bases.map((bs: any) => [bs.id, bs]));
       const U = imageUnits();
@@ -481,12 +530,7 @@ export default function bling(c: GameCtx): GameClient {
       }
       drawFx(g2, fx, now, s);
       g2.restore();
-      if (box.w < w || box.h < h) { // the bands either side of the view (dark stone, an iron edge)
-        g2.fillStyle = "#14110d";
-        if (box.x > 0) { g2.fillRect(0, 0, box.x, h); g2.fillRect(box.x + box.w, 0, w - box.x - box.w, h); }
-        if (box.y > 0) { g2.fillRect(0, 0, w, box.y); g2.fillRect(0, box.y + box.h, w, h - box.y - box.h); }
-        g2.strokeStyle = "#4a4238"; g2.lineWidth = 2; g2.strokeRect(box.x - 1, box.y - 1, box.w + 2, box.h + 2);
-      }
+      if (box.w < w || box.h < h) drawBands(g2, w, h); // dark stone in a forged iron frame, <= 4 drawImage
       for (const id of [...selected]) if (!g.units.some((u: any) => u[0] === id)) selected.delete(id); // fallen
       if (drag) { // the selection box
         g2.strokeStyle = "#69db7c"; g2.lineWidth = 1.5; g2.fillStyle = "rgba(105,219,124,.12)";
@@ -531,8 +575,11 @@ export default function bling(c: GameCtx): GameClient {
         g2.strokeStyle = color(p.c); g2.globalAlpha = 1 - age; g2.lineWidth = 2.5;
         g2.beginPath(); g2.arc(mmap.x + p.x * k, mmap.y + p.y * k, 6 + 22 * age, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
       }
-      g2.strokeStyle = "#fff"; g2.lineWidth = 1;
-      g2.strokeRect(mmap.x + view[0] * k, mmap.y + view[1] * k, (view[2] - view[0]) * k, (view[3] - view[1]) * k);
+      { // the view rectangle: bone over a dark hairline (readable over grass, dirt and the fog)
+        const vx = mmap.x + view[0] * k, vy = mmap.y + view[1] * k, vw = (view[2] - view[0]) * k, vh = (view[3] - view[1]) * k;
+        g2.strokeStyle = "rgba(12,12,12,.7)"; g2.lineWidth = 3; g2.strokeRect(vx, vy, vw, vh);
+        g2.strokeStyle = MINIMAP_VIEW; g2.lineWidth = 1.5; g2.strokeRect(vx, vy, vw, vh);
+      }
       // top line
       const mins = Math.max(0, Math.floor((g.tl - g.t) / 60)), secs = Math.max(0, Math.floor(g.tl - g.t) % 60);
       label(g2, `${mins}:${String(secs).padStart(2, "0")} · ${hud.cameraMode === "follow" ? "camera follows (C: manual)" : "arrows pan · C: follow"} · wheel zoom · Space home${placing === "rally" ? " · click where new grunts should rally" : placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them (shift queues) · S stop · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);

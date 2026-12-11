@@ -36,7 +36,7 @@ function grassTile(): HTMLCanvasElement | null {
   return (grass = c);
 }
 
-let dirt: HTMLCanvasElement | null = null;
+const dirts: (HTMLCanvasElement | null)[] = [null, null]; // [with stones, without]
 /** Seamless value noise on a `period`-cell lattice, sampled at (x, y) in cells (wraps, so the tile repeats cleanly). */
 function vnoise(x: number, y: number, period: number, seed: number): number {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
@@ -47,8 +47,9 @@ function vnoise(x: number, y: number, period: number, seed: number): number {
 }
 /** A 256 px tile of trampled earth (owner: "the dirt looks really bad"): five octaves of seamless noise through a warm
  *  brown ramp (dark loam to dry, sun-bleached dust), fine grit, a few small stones with shadows. */
-function dirtTile(): HTMLCanvasElement | null {
-  if (dirt) return dirt;
+function dirtTile(stones = true): HTMLCanvasElement | null {
+  const have = dirts[stones ? 0 : 1];
+  if (have) return have;
   const S = 256, c = document.createElement("canvas"); c.width = c.height = S;
   const g = c.getContext("2d")!;
   const im = g.createImageData(S, S);
@@ -63,18 +64,19 @@ function dirtTile(): HTMLCanvasElement | null {
     im.data[o] = a[0] + (b[0] - a[0]) * f + grit; im.data[o + 1] = a[1] + (b[1] - a[1]) * f + grit; im.data[o + 2] = a[2] + (b[2] - a[2]) * f + grit * 0.8; im.data[o + 3] = 255;
   }
   g.putImageData(im, 0, 0);
-  for (let i = 0; i < 22; i++) { // small stones
+  for (let i = 0; i < (stones ? 22 : 0); i++) { // small stones
     const x = hash(i, 21) * S, y = hash(i, 22) * S, r = 1.2 + hash(i, 23) * 2.6;
     g.fillStyle = "rgba(35,24,14,.5)"; g.beginPath(); g.ellipse(x + 1, y + 1.2, r * 1.2, r, 0, 0, Math.PI * 2); g.fill();
     const v = 150 + hash(i, 24) * 50;
     g.fillStyle = `rgb(${v},${v - 10},${v - 25})`; g.beginPath(); g.ellipse(x, y, r * 1.2, r, hash(i, 25) * 3, 0, Math.PI * 2); g.fill();
   }
-  return (dirt = c);
+  return (dirts[stones ? 0 : 1] = c);
 }
 
-/** Trampled earth as a fill (Bling My Grunt's bases and paths). */
-export function dirtFill(g2: CanvasRenderingContext2D): CanvasPattern | string {
-  const t = dirtTile();
+/** Trampled earth as a fill. `stones` false: the bare ramp (Bling My Grunt step 6: its stones are clustered dressing,
+ *  the tile's even pale specks read as snow). */
+export function dirtFill(g2: CanvasRenderingContext2D, stones = true): CanvasPattern | string {
+  const t = dirtTile(stones);
   return (t && g2.createPattern(t, "repeat")) || "#86603a";
 }
 
@@ -135,11 +137,12 @@ export function drawRiver(g2: CanvasRenderingContext2D, h: number, river: [numbe
   }
 }
 
-/** A rock wall: textured stone with a rounded top, lit from the top left, a dark base and a cast shadow. */
-export function drawRock(g2: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+/** A rock wall: textured stone with a rounded top, lit from the top left, a dark base and a cast shadow offset by
+ *  `shadow` (Chonk Sticks: down-right; Bling My Grunt passes the building bake sun's up-right). */
+export function drawRock(g2: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, shadow: [number, number] = [7, 9]) {
   const rock = img("rock_color.jpg");
   const r = Math.min(12, w / 3, h / 3);
-  g2.fillStyle = "rgba(0,0,0,.35)"; g2.beginPath(); g2.roundRect(x + 7, y + 9, w, h, r); g2.fill();
+  g2.fillStyle = "rgba(0,0,0,.35)"; g2.beginPath(); g2.roundRect(x + shadow[0], y + shadow[1], w, h, r); g2.fill();
   g2.fillStyle = "#aaa294"; g2.beginPath(); g2.roundRect(x, y, w, h, r); g2.fill(); // weathered grey-brown stone
   if (rock) { g2.save(); g2.globalCompositeOperation = "overlay"; g2.fillStyle = g2.createPattern(rock, "repeat")!; g2.beginPath(); g2.roundRect(x, y, w, h, r); g2.fill(); g2.restore(); }
   const lit = g2.createLinearGradient(x, y, x + w * 0.4, y + h);

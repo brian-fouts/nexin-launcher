@@ -1,0 +1,20 @@
+Bling My Grunt ground dressing (ground-dressing.webp + ground-dressing.json), all CC0 1.0 (public domain).
+Top-down Blender Cycles renders of Poly Haven models lit by the arcade's building bake sun, plus decals cut from
+ambientCG textures; graded and packed into one atlas.
+
+Poly Haven (https://polyhaven.com, CC0):
+- Namaqualand Stones 01 by Greg Zaal, Jenelle van Heerden - https://polyhaven.com/a/namaqualand_stones_01 (stone clusters)
+- Rock Moss Set 02 by Kless Gyzen - https://polyhaven.com/a/rock_moss_set_02 (stone clusters)
+- Stone 01 by Dario Barresi, Rico Cilliers - https://polyhaven.com/a/stone_01 (stone clusters)
+- Grass Medium 01 by Rob Tuytel, Rico Cilliers - https://polyhaven.com/a/grass_medium_01 (tussocks)
+- Weed Plant 02 by Rob Tuytel, Rico Cilliers - https://polyhaven.com/a/weed_plant_02 (weeds)
+- Dandelion 01 by Rob Tuytel, Rico Cilliers - https://polyhaven.com/a/dandelion_01 (flowers)
+- Celandine 01 by Rob Tuytel, Rico Cilliers - https://polyhaven.com/a/celandine_01 (flowers)
+- Dry Branches Medium 01 by Rico Cilliers - https://polyhaven.com/a/dry_branches_medium_01 (yard debris)
+
+ambientCG (https://ambientcg.com, CC0):
+- Ground037 - https://ambientcg.com/view?id=Ground037 (bare-earth scars)
+- ThatchedRoof001A - https://ambientcg.com/view?id=ThatchedRoof001A (straw litter)
+- Ground048 - https://ambientcg.com/view?id=Ground048 (boot scuffs, cart ruts)
+
+The grass (Grass004) and the pillarbox stone (Rock035) reuse ../ice/ (ambientCG, CC0), credited there.
