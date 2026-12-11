@@ -13,12 +13,13 @@ import chonk from "./games/chonk";
 import castle from "./games/castle";
 import bling from "./games/bling";
 import escape from "./games/escape";
+import flintlock from "./games/flintlock";
 import { icePreload } from "./games/iceLoading";
 import { TOAST_MS, ToastClock, paintToast, toastLook } from "./toastClock";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
-  "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape,
+  "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "flintlock-flags": flintlock,
 };
 
 const app = document.getElementById("app")!;

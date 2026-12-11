@@ -61,6 +61,14 @@ export const GAMES: GameInfo[] = [
       "Walk over fallen friends to revive. A golden shroom gives +1 continue"],
     fun: "Greed versus control: every shroom makes you faster, the world breathes harder and the paths feel narrower. Grinning jesters, whirling spirals and your own runaway shadow keep the team scrambling.",
   },
+  {
+    slug: "flintlock-flags", name: "Flintlock Flags", accent: "#e0473a",
+    tagline: "Two teams of Gunners, black-powder guns and real heights. Steal the enemy flag and bring it home.",
+    controls: ["WASD move · mouse aims at the ground under it · hold left click to fire · Space roll (drops you down a ledge)",
+      "1-5 use gadgets · at your base: 6-0 buy gadgets, Z X C V swap guns (5 s to unpack)",
+      "Most captures when time runs out wins; 3 ahead ends it early; a tie goes to sudden death"],
+    fun: "Every shot is a real ball in the air: hold the high ground, shoot down over the edge, lob a shell over a mantlet. Kills pay the victim's streak, so the hot player is the richest target and the flag carrier is everyone's business.",
+  },
 ];
 
 export function infoFor(slug: string): GameInfo | undefined {
