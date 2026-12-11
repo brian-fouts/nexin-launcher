@@ -66,6 +66,11 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
 - Stone is **grey** (the stoneShader keeps at most a quarter of the kit's hue), shared by castles, buildings and paving.
 - Paving is a grey photo-scanned CC0 texture (Castle Squabble: Poly Haven `cobblestone_floor_08`), scaled so one
   stone is at most a quarter of a tower's width.
+- **Ground textures at true world scale** (2026-12-11, Flintlock level art): a tiling texture repeats at its photo
+  sample's real size in game units, never at the tile size or a multiple of it (that draws a grid: the "dev texture"
+  look). Floors use world-space UVs across tiles; walls and cliffs world-space u/v, so no face stretches.
+- **Team colour vs ground** (2026-12-11): the mean grey of each team's colour differs from every walkable floor by
+  ≥ 0.10 on the rendered frame (greyscale); move the floor value, never the team colour.
 - Credit: **Cobblestone Floor 08** by Rob Tuytel, Poly Haven, **CC0** (https://polyhaven.com/a/cobblestone_floor_08),
   1k diffuse, graded grey offline (22% of its colour kept, mean value 0.46, mean saturation 0.03) into
   `arcade-frontend/public/art-textures/paving/cobblestone_floor_08_diff_1k.jpg`. Castle Squabble and Bling My Grunt

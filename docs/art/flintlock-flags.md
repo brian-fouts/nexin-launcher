@@ -44,12 +44,12 @@ Budgets: triangles per instance and draw calls for the whole kind, inside R1/R2.
 | 2 | team `RingGeometry` under every player, pulsing for the shield | **deleted.** Team = dyed cloak (mask); shield = rim sheen on the Gunner material | `gunner-team-mask.png` (artist, from the game LOD UVs) | 0 | 0 | 2-3 |
 | 3 | `bob()` and the tilt-over death | the real clips (`run`, `die`), with the gun drop from `longGuns.ts` | Gunner clips | - | - | 3 |
 | 4 | floors: instanced `BoxGeometry` + canvas `gridTex` per level | **Old Fort:** cobbles `cobblestone_floor_08` (PH, Rob Tuytel, already in the repo). **Quarry:** `rocky_gravel` (PH, Dario Barresi, Dimitrios Savva) | as listed | merged per level | ≤ 3 | 4 |
-| 5 | cliff faces: the sides of the floor boxes (flat colour) | **Old Fort:** dressed stone, `stoneShader` grey on a kit wall-face texture. **Quarry:** `quarry_wall` (PH, Dimitrios Savva), with uneven, chiselled-looking ledges (vertex jitter ≤ 4 units, baked into the geometry and never over a walkable top, C1/C2) | as listed | merged | ≤ 2 | 4 |
+| 5 | cliff faces: the sides of the floor boxes (flat colour) | **Old Fort:** dressed stone, Poly Haven `stone_brick_wall_001` (Dimitrios Savva, Rico Cilliers) graded grey (level art pass). **Quarry:** `quarry_wall` (PH, Dimitrios Savva), with uneven, chiselled-looking ledges (vertex jitter ≤ 4 units, baked into the geometry and never over a walkable top, C1/C2) | as listed | merged | ≤ 2 | 4 |
 | 6 | ramps: boxes + canvas `rampTex` white chevrons | **Old Fort:** Kenney `stairs-stone` (stoneShader). **Quarry:** the same stair piece in the quarry rock material, so it reads as rough steps cut in the rock. Chevrons deleted | Kenney + PH | as shipped | ≤ 2 | 4 |
 | 7 | walls: grey boxes (`#3f3b36`) | **Old Fort:** Kenney `wall` / `wall-pillar` / `wall-doorway` (crenellated tops, stoneShader grey), stretched to 64 x 110 per tile. **Quarry:** rock pillars and blocks: an artist-built rock block (bevelled, broken top, ≤ 200 tris) in `quarry_wall` | Kenney / PH | ≤ 400 per tile piece | ≤ 4 | 4 |
 | 8 | cliff-edge railings: thin metal boxes | **Old Fort:** a low coping-stone parapet (the Kenney `wall-half` profile cut down to ≤ 20 tall, without merlons). **Quarry:** a broken rock lip ≤ 12 tall | Kenney / PH | ≤ 60 per tile edge | ≤ 2 | 4 |
 | 9 | `#14171a` clear colour and fog (a void beyond the edge) | the surroundings skirt and the sky colour (see "Light and surroundings") | Old Fort: `forest_ground_04` (PH, Rob Tuytel, Rico Cilliers). Quarry: `rocky_terrain` (PH, Amal Kumar) + kit `rocks-large`/`rocks-small` | ≤ 6k | ≤ 3 | 4 |
-| 10 | flag rooms: a team `RingGeometry` + a glowing `CircleGeometry` | **deleted.** The flag on its stand, two team banners and two lit braziers (see "Flag rooms") | Kenney `flag`, `flag-banner-long`; PH `stone_fire_pit` (Sebastian Platen), decimated; Effects-page fire | flag+stand ≤ 800, banner ≤ 200, brazier ≤ 400 | ≤ 4 | 5 |
+| 10 | flag rooms: a team `RingGeometry` + a glowing `CircleGeometry` | **deleted.** The flag on its stand, two team banners and two lit braziers (see "Flag rooms") | Kenney `flag`, `flag-banner-long`; PH `stone_fire_pit` (Sebastian Platen) geometry, decimated and retextured with the arena's stone set (level art pass); Effects-page fire | flag+stand ≤ 800, banner ≤ 200, brazier ≤ 400 | ≤ 4 | 5 |
 | 11 | `flagModel`: `CylinderGeometry` pole + `PlaneGeometry` cloth (base flag and carried flag) | Kenney `flag` with team cloth through one shared material (colour as a uniform, castle-buildings rule) | Kenney | ≤ 800 | in #10 | 5 |
 | 12 | powder barrel: red `CylinderGeometry` | PH `barrel_03` (Serhii Khromov), decimated to ≤ 400, staves painted dull red (`#7a2a1e`, roughness 0.8, worn to bare wood on the edges), black iron hoops, white powder stencil "XXX" baked into the texture | PH | ≤ 400 | 1 (instanced) | 5 |
 | 13 | powder keg: `CylinderGeometry` + emissive flicker | the same barrel scaled to keg size, unpainted dark oak with rope bands, plus a modelled fuse (≤ 20 tris) whose tip is emissive orange. The fuse sparks from the shared particles while lit (no light, R5) | PH + artist | ≤ 400 | 1 | 5 |
@@ -123,8 +123,7 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
 
 ### Old Fort: a grey keep in late afternoon
 
-- **Floors:** cobbles, one stone at most a quarter of a tile. Level 0 is shaded to a mean value of about 0.34, level 1
-  about 0.44, level 2 about 0.54, all grey (stoneShader rule: at most a quarter of the hue).
+- **Floors:** cobbles, one stone at most a quarter of a tile. Level values: see "Level art pass" (0.42/0.51/0.60, rendered), all grey (stoneShader rule: at most a quarter of the hue).
 - **Walls and the keep:** Kenney castle-kit walls with crenellated tops, doorways where the grid has gaps, and pillars
   at corners and ends. Matte grey stone with real grain (stoneShader), no tint. Ramparts are level-2 walkways with a
   parapet on the open side.
@@ -136,8 +135,7 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
 ### Quarry: a sunken pit of pale rock at midday haze
 
 - **Floors:** gravel and broken rock (`rocky_gravel`). Level 0, the quarry floor, is the darkest and is damp
-  (roughness 0.75). Levels 1 and 2 are drier, paler and warmer (roughness 0.95). Mean values are about 0.32, 0.45 and
-  0.57.
+  (roughness 0.75). Levels 1 and 2 are drier, paler and warmer (roughness 0.95). Rendered values: see "Level art pass" (0.40/0.50/0.60).
 - **Cliffs and the mesa:** `quarry_wall` faces with the horizontal tool marks running level, so the cliffs read as cut
   stone, not a natural mountain.
 - **Walls:** rock blocks and pillars of the same rock, with broken tops.
@@ -158,7 +156,7 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
   players are not drawn).
 - **Beyond the edge:** a skirt of terrain at least 600 units wide on every side, so the watcher camera (`far`, x1.9)
   never sees void.
-  - **Old Fort:** trampled earth and grass outside the outer wall, with a few kit `rocks-small` and a road leading out
+  - **Old Fort:** trampled earth (`forest_ground_04`) outside the outer wall, with a few kit `rocks-small` and a road leading out
     of each gate if a gate faces outward.
   - **Quarry:** the quarry rim, a rock shelf one level above the outer edge (`rocky_terrain`), so the arena reads as a
     pit cut into the hill.
@@ -268,3 +266,112 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
 
 - Until steps 7-10 ship, every Gunner holds the blunderbuss, whatever gun the server says (real art, not a shape).
 - HUD gadget icons are the shared arcade set (arcade-shop brief); baked prop renders replace them later.
+
+## Level art pass (plan "Level art: real arenas, no dev textures", step 1; art-director 2026-12-11)
+
+Owner: "the level art needs to get better. its just dev textures". This section is the authority for plan steps 2-8;
+where it differs from rows 4-10 or "Arena look" above, this section wins. Tech limits: L1-L8, H1, B3 in
+[docs/tech/flintlock-flags.md](../tech/flintlock-flags.md).
+
+### Texture sets (L3: ≤ 3 sets per arena at 1024, diffuse + normal; skirt diffuse-only 512)
+
+All from Poly Haven (CC0), 1k JPG: `Diffuse` + `nor_gl` (OpenGL normal, what three.js expects; never `nor_dx`).
+Roughness is a material constant (no Rough/ARM map). Ids and authors checked on api.polyhaven.com 2026-12-11.
+
+| Arena | Set | Poly Haven id (authors) | Used on | Maps | Albedo grade |
+|---|---|---|---|---|---|
+| Old Fort | 1 floor | `cobblestone_floor_08` (Rob Tuytel) | all floors, roads in the skirt | repo diffuse (already graded grey) + **download `nor_gl` 1k** | mean value 0.46, saturation ≤ 0.04 (as shipped) |
+| Old Fort | 2 dressed stone | `stone_brick_wall_001` (Dimitrios Savva, Rico Cilliers) | cliff faces, braziers | diffuse + nor_gl | grey: keep ≤ 25% of its colour (stoneShader rule), mean value 0.42 |
+| Old Fort | skirt | `forest_ground_04` (Rob Tuytel, Rico Cilliers) | earth outside the walls | diffuse 512 only | keep 60% colour, mean value 0.36 |
+| Quarry | 1 floor | `rocky_gravel` (Dario Barresi, Dimitrios Savva) | all floors | diffuse + nor_gl | pale warm stone: keep 35% of its colour (it ships red-brown), hue 30-40°, mean value 0.52 |
+| Quarry | 2 rock | `quarry_wall` (Dimitrios Savva) | cliff faces, rock blocks, lips, rock steps, scatter, braziers, the shelf face | diffuse + nor_gl | the same pale warm grade as the gravel, mean value 0.50 |
+| Quarry | skirt | `rocky_terrain` (Amal Kumar) | the rim shelf top | diffuse 512 only | keep 70% colour (moss allowed), mean value 0.45 |
+
+Set 3 stays empty in both arenas (headroom). Kenney kit pieces keep the shared castle colormap under stoneShader
+(not counted as a set). Expected GPU: about 23 MB per arena (4 x 1024 maps with mips + one 512), inside 40.
+
+### Repeat scale (41 units = 1 m; true world scale, never a multiple of the 64-unit tile)
+
+A repeat equal to the tile (64) or a multiple of it draws a grid: that is the dev look the owner rejected.
+
+| Set | World units per repeat | Why |
+|---|---|---|
+| `cobblestone_floor_08` | 82 (2.0 m sample) | stones about 6-8 units, well under a quarter tile |
+| `stone_brick_wall_001` | 103 (2.5 m) | blocks about 20 units: three courses on a 64-unit cliff |
+| `rocky_gravel` | 74 (1.81 m) | |
+| `quarry_wall` | 74 (1.8 m) | |
+| `forest_ground_04` (skirt) | 129 (3.15 m) | |
+| `rocky_terrain` (skirt) | 300 | the scan covers 90 m; 300 keeps the slabs about 1 m and 0.6 units per texel at 512 |
+
+- Floors: planar UV from world x/z, so the pattern runs on across tiles and levels with no seam.
+- Cliff faces and walls: world-space UV (u along the face, v = world height), so a 64-unit face never stretches.
+  Quarry: the rock's grain runs horizontal (cut stone). Old Fort: brick courses horizontal, a course line at the
+  foot of every cliff (the "mortar line").
+- Each level's floor is offset by a fixed amount (e.g. 0.37 of a repeat per level), so stacked levels don't line up.
+- Rock pieces (blocks, lips, steps, scatter) and braziers: the artist re-UVs them by box projection at their set's
+  scale above. The original `stone_fire_pit` textures are never shipped.
+
+### Floor values and team readability (replaces the values in "Arena look")
+
+Measured on the rendered game-camera frame (greyscale = Rec.709 luma of the sRGB image, mean over the floor pixels
+of a level, players and effects masked out):
+
+| Level | Old Fort | Quarry | Roughness |
+|---|---|---|---|
+| 0 (bottom) | 0.42 | 0.40 | Old Fort 0.9, Quarry 0.75 (damp) |
+| 1 | 0.51 | 0.50 | 0.9 / 0.95 |
+| 2 (top) | 0.60 | 0.60 | 0.9 / 0.95 |
+
+- Why not the old 0.34/0.44/0.54: the Red cloak renders at about 0.31 grey and the Green at about 0.70. On a 0.34
+  floor a Red Gunner vanishes in greyscale. **Rule: the mean grey of each team's dyed pixels differs from the floor
+  under it by ≥ 0.10 on every level** (measured, not assumed). If a level fails, move the floor value, never the dye.
+- Hue: Old Fort floors grey (saturation ≤ 0.06), Quarry warm pale stone (hue 30-40°, saturation 0.10-0.18).
+- Per-level shade is the material colour (≤ 1.0) on a texture graded to the albedo above; the artist tunes it with
+  the light rig to hit the rendered values. Level 2 never clips: no floor pixel brighter than 0.92 at p99.
+- Cliff faces read darker than the top they drop from (Old Fort south faces in shade at late afternoon).
+- Parapets (Old Fort) are lighter than the floor they sit on by ≥ 0.06; rock lips (Quarry) by ≥ 0.04.
+
+### Braziers
+
+`stone_fire_pit` geometry, decimated to ≤ 400 tris, re-UV'd by box projection, in the arena's stone set
+(`stone_brick_wall_001` in Old Fort, `quarry_wall` in Quarry). The coals in the bowl are a second material slot only
+if it stays inside L1; otherwise the coal glow is the pooled fire's emissive base. No light (L5).
+
+### Review shots (every step from 3 on; local before deploy, then live)
+
+Game camera, 1400x620 canvas, 6+ bots, both arenas:
+1. Each flag room (2 per arena).
+2. Mid-map, showing all three levels in one frame.
+3. One cliff + ramp area.
+4. The watcher camera at the arena edge (void until step 7, then the skirt join).
+5. **Per level: a Red and a Green Gunner standing side by side on that level** (3 shots per arena), each in colour
+   and a greyscale copy, with the measured floor mean and each team's dyed-pixel mean written on the report.
+6. One close-up per new piece (wall, pillar, doorway, stairs, parapet, rock block, lip, rock step, brazier, banner,
+   flag, skirt join).
+7. Step 6 only, in motion: `scripts/art-motion.py`-style strips or GIFs at the game camera of the flag sway and the
+   brazier fire (one full loop each, seam frames opened).
+Plus `renderer.info` and the L1/L2 vitest numbers (B3).
+
+### Done means (level art pass; checked on the review shots, then live)
+
+L-1. Old Fort reads as a grey keep in late afternoon: cobble floors, dressed-stone cliffs with horizontal courses,
+     crenellated kit walls, stone stairs, coping parapets. Nothing cartoony; no Kenney colour.
+L-2. Quarry reads as a pale sunken quarry at midday haze: gravel floors, cut-rock cliffs with horizontal grain,
+     rock blocks with broken tops, rock steps, a rock lip; no cobbles, no red-brown dirt look.
+L-3. Rendered level means within ±0.05 of the table above, darkest at the bottom.
+L-4. Red and Green each differ from every floor by ≥ 0.10 grey and read at a glance in greyscale on every level.
+L-5. No tiling grid: no pattern repeat lines up with the tile grid or between stacked levels; no stretched or
+     smeared texture on any cliff, wall or step face.
+L-6. Merlons within ±25% of the kit's proportions; stairs visibly climb toward the upper level.
+L-7. Braziers read as stone fire bowls in the arena's own stone, burning; flag sways slowly, never spins; the fire
+     loop has no visible seam.
+L-8. Beyond the edge: Old Fort earth with cobble roads out of the gates, Quarry a moss-patched rock shelf with a
+     rock face down to the pit; no gap or void from the watcher camera.
+L-9. Every temporary stand-in gone by step 7: grid lines, chevrons, box walls or ramps, railings, ring, disc.
+L-10. /credits lists `stone_brick_wall_001`, `rocky_gravel`, `quarry_wall`, `rocky_terrain`, `forest_ground_04`,
+     `stone_fire_pit` with their authors and "Flintlock Flags" (and `cobblestone_floor_08` gets "Flintlock Flags").
+
+### What stays temporary in this pass
+
+Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
+steps 3-6: the void beyond the edge (until step 7). Reviews do not fail these before their step.
