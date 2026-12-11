@@ -56,3 +56,4 @@ arcade-frontend/tools/shroom-review/.out/
 
 # Flintlock arena review shots and the private art they borrow (tools/flintlock-arena-review)
 arcade-frontend/tools/flintlock-arena-review/.out/
+*.tsbuildinfo
