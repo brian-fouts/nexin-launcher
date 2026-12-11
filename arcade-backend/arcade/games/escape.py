@@ -426,23 +426,31 @@ class EscapeGame(BaseGame):
                     p.y += out[2] * (out[0] + R)
 
     @staticmethod
-    def _along(pts, u, pause=0.0):
-        """Where you are `u` units along a ping-pong walk of the path `pts` (tiles), as world units, and which way you
-        face (radians, world x/y). At each end you stand still for `pause` units of the walk, already facing back."""
-        segs = [(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
-        lens = [math.hypot(b[0] - a[0], b[1] - a[1]) * T for a, b in segs]
-        total = sum(lens) or 1
+    def _length(pts):
+        """A path's length (`pts` in tiles) in world units."""
+        return sum(math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) * T for i in range(len(pts) - 1))
+
+    @staticmethod
+    def _pingpong(total, u, pause=0.0):
+        """`u` units into a ping-pong walk over a span `total` units long that stands still `pause` units at each end
+        (already facing back): (how far along the span, walking back?)."""
+        total = total or 1
         s = u % (2 * (total + pause))
         if s <= total:
-            back = False
-        elif s <= total + pause:
-            s, back = total, True  # at the far end: turned around, not moving yet
-        elif s <= 2 * total + pause:
-            s, back = 2 * total + pause - s, True
-        else:
-            s, back = 0.0, False  # back at the start: turned around again
-        for (a, b), ln in zip(segs, lens):
-            if s <= ln or (a, b) == segs[-1]:
+            return s, False
+        if s <= total + pause:
+            return total, True  # at the far end: turned around, not moving yet
+        if s <= 2 * total + pause:
+            return 2 * total + pause - s, True
+        return 0.0, False  # back at the start: turned around again
+
+    @staticmethod
+    def _at(pts, s, back=False):
+        """The point `s` units along the path `pts` (tiles), as world units, and the way you face there (radians)."""
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            ln = math.hypot(b[0] - a[0], b[1] - a[1]) * T
+            if s <= ln or i == len(pts) - 2:
                 f = min(1.0, s / ln) if ln else 0
                 face = math.atan2(b[1] - a[1], b[0] - a[0]) + (math.pi if back else 0)
                 return (a[0] + (b[0] - a[0]) * f + .5) * T, (a[1] + (b[1] - a[1]) * f + .5) * T, face
@@ -450,17 +458,38 @@ class EscapeGame(BaseGame):
         b = pts[-1]
         return (b[0] + .5) * T, (b[1] + .5) * T, 0.0
 
+    @classmethod
+    def _along(cls, pts, u, pause=0.0):
+        """Where you are `u` units along a ping-pong walk of the path `pts` (tiles), as world units, and which way you
+        face (radians, world x/y). At each end you stand still for `pause` units of the walk, already facing back."""
+        s, back = cls._pingpong(cls._length(pts), u, pause)
+        return cls._at(pts, s, back)
+
+    @staticmethod
+    def pack_size(e, total):
+        """Goblins in a pack: its `n`, fewer if the path is shorter than the file plus 2 tiles (brief step 1)."""
+        n, gap = e.get("n", 3), e.get("gap", 0.9) * T
+        while n > 1 and (n - 1) * gap + 2 * T > total:
+            n -= 1
+        return n
+
     def _enemy_pos(self, e):
         sp = e.get("speed", 1.0) * self.enemy_mult
         if e["type"] in ("patrol", "pack"):
             pts = e["path"]
-            total = sum(math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) * T for i in range(len(pts) - 1)) or 1
+            total = self._length(pts) or 1
             pause = 70 * sp * TURN_PAUSE
-            u = self.t * 70 * sp + e["ph"] * (total + pause) * 2
-            e["x"], e["y"], _ = self._along(pts, u, pause)
-            # goblins (pack): a few of them in single file behind the leader, `gap` tiles apart
-            n = e.get("n", 3) if e["type"] == "pack" else 1
-            at = [self._along(pts, u - k * e.get("gap", 0.9) * T, pause) for k in range(n)]
+            # goblins (pack): a few in single file, `gap` tiles apart along the path. Owner: "there is no reason for 3
+            # monsters to be pacing on top of each other": the file turns as a group (brief step 1). The rear goblin
+            # ping-pongs over the path shortened by the file's length; at each end they all stop and face back, and
+            # the last one leads the way back. Still a pure formula of self.t (tech I4); a wolf is a file of one.
+            n = self.pack_size(e, total) if e["type"] == "pack" else 1
+            gap = e.get("gap", 0.9) * T
+            span = total - (n - 1) * gap
+            u = self.t * 70 * sp + e["ph"] * (span + pause) * 2
+            s, back = self._pingpong(span, u, pause)
+            at = [self._at(pts, s + (n - 1 - k) * gap, back) for k in range(n)]  # k = 0 heads the file going out
+            e["x"], e["y"] = at[0][0], at[0][1]
             e["pts"] = [(x, y) for x, y, _ in at]
             e["face"] = [f for _, _, f in at]
         elif e["type"] == "guard":
