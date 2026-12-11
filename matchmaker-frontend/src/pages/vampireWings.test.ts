@@ -220,7 +220,23 @@ describe('vampireWings (17d, CTO V6)', () => {
       expect(span(sample(c, t).at)).toBeLessThanOrEqual(4.0)
       expect(Math.min(...tips(sample(c, t).at).map((v) => v.y))).toBeGreaterThanOrEqual(0)
     }
+    // round 2: after the slam the wings never hold still for more than 4 frames (15 fps), and the tips go on down
+    const key = (t: number) => tips(sample(c, t).at).map((v) => v.toArray().map((x) => x.toFixed(3)).join()).join()
+    let still = 0, most = 0
+    for (let t = hitT - 0.1 * d; t < 0.85 * d; t += 1 / 15) { still = key(t) === key(t + 1 / 15) ? still + 1 : 0; most = Math.max(most, still) }
+    expect(most, 'held frames after the slam').toBeLessThanOrEqual(3)
+    const low = (t: number) => Math.min(...tips(sample(c, t).at).map((v) => v.y))
+    expect(low(0.6 * d), 'follow-through goes on down').toBeLessThan(low(0.53 * d))
     expect(Math.abs(span(sample(c, d).at) - rest)).toBeLessThan(0.1)
+  })
+
+  it('feed unmantles over >= 6 frames at its end (round 2: no snap to the fold)', () => {
+    // the tips' travel per 1/15 s over the last 0.8 s: no frame step carries more than a third of the whole move
+    const c = byName(built(), 'bite'), d = c.duration, at = (t: number) => tips(sample(c, t).at)
+    const dist = (a: THREE.Vector3[], b: THREE.Vector3[]) => Math.max(...a.map((v, i) => v.distanceTo(b[i])))
+    const ts = Array.from({ length: 13 }, (_, i) => d - 0.8 + i / 15), total = dist(at(ts[0]), at(d))
+    expect(total).toBeGreaterThan(0.3)
+    for (let i = 1; i < ts.length; i++) expect(dist(at(ts[i - 1]), at(ts[i])), `step ${i}`).toBeLessThan(total / 3)
   })
 
   it('flinches out and up in hit, then refolds by the end', () => {

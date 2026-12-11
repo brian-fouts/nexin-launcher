@@ -281,6 +281,14 @@ in order to attack. the only time it should try to touch the ground is when it d
   still to 4.6 s); wings open, wind up flared back and rolled down (`windBack`), pull half shut (`whip`) and snap
   forward, tips slashing down in front (`slam`), then refold. Span <= 4 m, tips above the floor (tests). Game LOD
   lodpost tolerance 4e-3 -> 7e-3 (13 clips: 586 KB <= 600 KB). Sources vr/src/{punch,wingstrike}.glb.
+- **17Rf round 2 (2026-12-12, final fix pass):** Feed unmantles in steps over its last 0.8 s (no 1-2 frame snap).
+  Pounce: the build's ROOTFLAT takes the hips' 1.76 m forward travel out (none before take-off, eased out in the air,
+  all of it after landing), so he lands on his start spot and the return to idle no longer slides him back on planted
+  feet. Fist strike: FIST curls every finger joint into a fist for the whole clip (the source opened them into claws);
+  ARMEXT straightens the right elbow 85% toward the straight bind arm around contact (0.33 s). The game LOD drops
+  finger channels (size budget), so its hands keep the bind pose. Wing strike: the 10-frame hold after the slam is
+  now a follow-through (`slamFollow`: tips on down and in; `slamRipple`: the digits part) into the half spread; no
+  frame of it holds still.
 - **Creature-from-human rule (new, general):** "a human with X traits" = a human source with the traits added (wings,
   claws, fangs, ears); never an X-creature source with human clothes added.
 
