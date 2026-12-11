@@ -9,5 +9,6 @@ resource "aws_ecr_repository" "art" {
 
 resource "aws_ecr_lifecycle_policy" "art" {
   repository = aws_ecr_repository.art.name
-  policy     = file("${path.module}/../../ecr/lifecycle-policy.json")
+  # its own policy: pin-* images (any art.lock ever pinned, scripts/art-image.sh) never expire (2026-12-11)
+  policy = file("${path.module}/../../ecr/art-lifecycle-policy.json")
 }

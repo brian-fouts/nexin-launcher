@@ -250,4 +250,11 @@ run "private_art_lives_in_its_own_private_ecr_repo" {
     condition     = aws_ecr_repository.art.image_tag_mutability == "IMMUTABLE"
     error_message = "art images are content-addressed: a tag must never be moved"
   }
+  assert {
+    condition = (
+      jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[0].selection.tagPatternList == ["pin-*"] &&
+      jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[0].selection.countNumber >= 100000
+    )
+    error_message = "pinned art (pin-*, every digest an art.lock pins) must never expire: rule 1 shields it from the keep-20 rule"
+  }
 }

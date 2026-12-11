@@ -246,6 +246,16 @@ in order to attack. the only time it should try to touch the ground is when it d
   hit untouched; skel/bl/armclear.py measures it. Lesson: Mixamo clips on a bare skeleton need a rib-clearance pass
   (the clips assume a fleshed torso the arms swing around, not through).
 
+## Pinned art never expires (2026-12-11)
+
+The art-private repo kept only the 20 newest tagged images across all services, which expired TD's pinned image and
+broke its build. Now `scripts/art-image.sh` adds a second tag `pin-<service>-<hash>` to every image it writes into an
+art.lock, and the repo's own policy (`infra/ecr/art-lifecycle-policy.json`, Terraform `ecr-art.tf`) never expires
+`pin-*`; the keep-20 rule only removes unpinned builds. `scripts/art-image.sh --pin-locks` checks every art.lock
+digest in ECR, pins any unpinned one and lists missing ones (exit 1). Pins accumulate (one per art.lock write):
+prune old ones by hand only with the owner's OK. TD's art was rebuilt from `~/nexin-art-work/stage-td` (same four
+game LODs, new digest).
+
 ## Asset gate (scripts/art-check.mjs, plan step 15b)
 
 `scripts/art-image.sh` runs `node scripts/art-check.mjs <folder>` first (DRY_RUN too); a failure stops it before

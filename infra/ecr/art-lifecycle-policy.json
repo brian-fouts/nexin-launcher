@@ -1,0 +1,26 @@
+{
+  "rules": [
+    {
+      "rulePriority": 1,
+      "description": "Never expire pinned art: scripts/art-image.sh tags every image it writes into an art.lock pin-<service>-<hash>. The count is never reached, so this rule expires nothing; it shields pinned images from rule 2.",
+      "selection": {
+        "tagStatus": "tagged",
+        "tagPatternList": ["pin-*"],
+        "countType": "imageCountMoreThan",
+        "countNumber": 100000
+      },
+      "action": { "type": "expire" }
+    },
+    {
+      "rulePriority": 2,
+      "description": "Keep the 20 most recent unpinned tagged images (builds never written into an art.lock).",
+      "selection": {
+        "tagStatus": "tagged",
+        "tagPatternList": ["*"],
+        "countType": "imageCountMoreThan",
+        "countNumber": 20
+      },
+      "action": { "type": "expire" }
+    }
+  ]
+}

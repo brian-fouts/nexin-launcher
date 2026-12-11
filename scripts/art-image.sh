@@ -8,11 +8,60 @@
 #   NEXIN_AWS_PROFILE: as for build-push.sh (default nexin-terraform). DRY_RUN=1 prints instead of pushing.
 #   First, always (DRY_RUN too): scripts/art-check.mjs, the asset gate (clips, triangle/joint/texture/file budgets,
 #   decoders). If it fails, nothing is hashed, built or pushed and art.lock is left as it was.
+#   Every image written into an art.lock also gets a second tag pin-<tag>: the repo's lifecycle policy
+#   (infra/ecr/art-lifecycle-policy.json) never expires pin-* images, so a pinned digest can't vanish (2026-12-11:
+#   the old keep-20 rule expired TD's pinned image and broke its build).
+#
+#        scripts/art-image.sh --pin-locks
+#   Checks every <service>/art.lock digest in ECR: pins any that lack a pin-* tag, lists the missing ones (exit 1).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
 REGION="${AWS_REGION:-us-east-1}"
 REPO=loadstone-gaming/art-private
+PIN=pin-
+
+ecr() { aws ecr "$@" --region "$REGION" --profile "${NEXIN_AWS_PROFILE:-nexin-terraform}" --repository-name "$REPO"; }
+
+# digest pinned by <service>/art.lock (the first non-comment line, after the @)
+lock_digest() { [[ -f "$1" ]] || return 1; local ref; ref=$(grep -v '^#' "$1" | grep -m1 .) || return 1; [[ "$ref" == *@sha256:* ]] || return 1; echo "${ref#*@}"; }
+
+# Give the image <digest> the tag pin-<tag> (same manifest, same digest), unless it already has a pin-* tag.
+# <tag> defaults to the image's <service>- tag, else <service>-<digest prefix>. Prints the pin tag.
+pin_digest() { # service digest [tag]
+  local svc=$1 digest=$2 tag=${3:-} tags t f
+  tags=$(ecr describe-images --image-ids imageDigest="$digest" --query 'imageDetails[0].imageTags' --output text) || return 1
+  for t in $tags; do [[ "$t" == "$PIN"* ]] && { echo "$t"; return 0; }; done
+  if [[ -z "$tag" ]]; then for t in $tags; do [[ "$t" == "$svc"-* ]] && { tag=$t; break; }; done; fi
+  [[ -n "$tag" ]] || tag="$svc-${digest:7:12}"
+  f=$(mktemp)
+  # the manifest bytes must be exact (put-image checks them against --image-digest): write the raw JSON string
+  ecr batch-get-image --image-ids imageDigest="$digest" \
+      --accepted-media-types application/vnd.oci.image.index.v1+json application/vnd.oci.image.manifest.v1+json \
+        application/vnd.docker.distribution.manifest.list.v2+json application/vnd.docker.distribution.manifest.v2+json \
+      --query 'images[0].[imageManifestMediaType,imageManifest]' --output json |
+    python3 -c 'import json,sys; m=json.load(sys.stdin); open(sys.argv[1],"w").write(m[1]); print(m[0])' "$f" > "$f.type" || { rm -f "$f" "$f.type"; return 1; }
+  ecr put-image --image-tag "$PIN$tag" --image-digest "$digest" --image-manifest "file://$f" \
+    --image-manifest-media-type "$(cat "$f.type")" > /dev/null || { rm -f "$f" "$f.type"; return 1; }
+  rm -f "$f" "$f.type"
+  echo "$PIN$tag"
+}
+
+# every <service>/art.lock: pinned (ok), pinned now, or missing from ECR. Exit 1 if any is missing or unreadable.
+pin_locks() {
+  local lock svc digest bad=0 pin
+  for lock in "$ROOT"/*/art.lock; do
+    [[ -f "$lock" ]] || continue
+    svc=$(basename "$(dirname "$lock")")
+    if ! digest=$(lock_digest "$lock"); then echo "BAD     $svc: no image@sha256 reference in art.lock"; bad=1; continue; fi
+    if ! ecr describe-images --image-ids imageDigest="$digest" > /dev/null 2>&1; then
+      echo "MISSING $svc $digest (not in $REPO: rebuild it with scripts/art-image.sh $svc <folder>)"; bad=1; continue
+    fi
+    if pin=$(pin_digest "$svc" "$digest"); then echo "ok      $svc $digest $pin"
+    else echo "FAILED  $svc $digest (could not add the pin tag)"; bad=1; fi
+  done
+  return $bad
+}
 
 # sha256 of every file, path-sorted: "hash  relative/path" lines
 art_files() { (cd "$1" && find . -type f ! -name '.DS_Store' | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do
@@ -59,8 +108,11 @@ main() {
   digest=$(aws ecr describe-images --region "$REGION" --profile "${NEXIN_AWS_PROFILE:-nexin-terraform}" \
     --repository-name "$REPO" --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)
   ref="$REGISTRY/$REPO@$digest"
+  pin_digest "$svc" "$digest" "$tag" > /dev/null || { echo "could not pin $tag ($digest): $svc/art.lock unchanged" >&2; exit 1; }
   lock_text "$svc" "$ref" "$listing" > "$ROOT/$svc/art.lock"
   echo "$svc/art.lock -> $ref ($tag)"
 }
 
-[[ "${ART_IMAGE_LIB_ONLY:-0}" == 1 ]] || main "$@"
+if [[ "${ART_IMAGE_LIB_ONLY:-0}" != 1 ]]; then
+  if [[ "${1:-}" == --pin-locks ]]; then pin_locks; else main "$@"; fi
+fi

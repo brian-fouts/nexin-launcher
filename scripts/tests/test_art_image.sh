@@ -333,4 +333,58 @@ has "art-image: names the strip" "review/walk-strip.png" "$(cat "$T/err")"
 check "art-image: strips refused, art.lock unchanged" "$before" "$(shasum "$R/svc/art.lock")"
 rm -r "$T/fx/pass/review"
 
+# ---- pinned art never expires (2026-12-11: the keep-20 rule expired TD's pinned image and broke its build)
+POL="$DIR/../infra/ecr/art-lifecycle-policy.json"
+out=$(python3 - "$POL" <<'PY'
+import json, sys
+r = sorted(json.load(open(sys.argv[1]))["rules"], key=lambda x: x["rulePriority"])
+first = r[0]["selection"]
+print(first["tagStatus"], first["tagPatternList"], first["countType"], first["countNumber"] >= 100000)
+# every rule that can expire a pin-* image comes after the pin rule (ECR: a higher-priority match shields an image)
+print(all(x["rulePriority"] > r[0]["rulePriority"] for x in r[1:]), len(r))
+PY
+)
+check "policy: rule 1 keeps every pin-* image (count never reached)" "tagged ['pin-*'] imageCountMoreThan True" "$(sed -n 1p <<< "$out")"
+check "policy: the keep-20 rule ranks below the pin rule" "True 2" "$(sed -n 2p <<< "$out")"
+has "policy: the art repo uses the art policy, not the shared one" 'ecr/art-lifecycle-policy.json' "$(cat "$DIR/../infra/terraform/proxy/ecr-art.tf")"
+check "policy: pin prefix in art-image.sh matches the policy" "pin-" "$PIN"
+has "art-image: pins the image before writing art.lock" 'pin_digest "$svc" "$digest" "$tag" > /dev/null ||' "$(cat "$DIR/art-image.sh")"
+# every committed art.lock pins a digest, and its image carries the pin tag (lock_digest = what --pin-locks checks)
+for lock in "$DIR"/../*/art.lock; do
+  d=$(lock_digest "$lock"); [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]]; check "lock: $(basename "$(dirname "$lock")")/art.lock pins a digest" 0 $?
+done
+lock_digest "$T/nolock" > /dev/null; check "lock: no file, no digest" 1 $?
+printf '# c\nREF:tag\n' > "$T/badlock"; lock_digest "$T/badlock" > /dev/null; check "lock: a tag reference (not a digest) is refused" 1 $?
+
+# pin_digest / pin_locks against a fake ECR (the ecr function): images = digest -> tags
+D1=sha256:$(printf '1%.0s' {1..64}) D2=sha256:$(printf '2%.0s' {1..64}) D3=sha256:$(printf '3%.0s' {1..64})
+ecr() {
+  echo "$*" >> "$T/ecr.log"
+  local d; d=$(sed -n 's/.*imageDigest=\(sha256:[0-9a-f]*\).*/\1/p' <<< "$*")
+  case "$1" in
+    describe-images) case "$d" in "$D1") [[ "$*" != *--query* ]] || echo "svc-aaaaaaaaaaaa" ;; "$D2") [[ "$*" != *--query* ]] || printf 'pin-svc-b\tsvc-b\n' ;; *) return 254 ;; esac ;;
+    batch-get-image) printf '["application/vnd.oci.image.index.v1+json", "{\\n  \\"schemaVersion\\": 2\\n}\\n"]\n' ;;
+    put-image) cp "$(sed -n 's#.*file://\([^ ]*\).*#\1#p' <<< "$*")" "$T/put-manifest" ;;
+  esac
+}
+: > "$T/ecr.log"
+check "pin: an unpinned image gets pin-<its service tag>" "pin-svc-aaaaaaaaaaaa" "$(pin_digest svc "$D1")"
+has "pin: put-image keeps the digest" "put-image --image-tag pin-svc-aaaaaaaaaaaa --image-digest $D1" "$(cat "$T/ecr.log")"
+has "pin: with the source media type" "--image-manifest-media-type application/vnd.oci.image.index.v1+json" "$(cat "$T/ecr.log")"
+check "pin: the manifest bytes are passed exactly (trailing newline kept)" "$(printf '{\n  "schemaVersion": 2\n}\nX')" "$(cat "$T/put-manifest"; echo X)"
+: > "$T/ecr.log"
+check "pin: an image already pinned is left alone" "pin-svc-b" "$(pin_digest svc "$D2")"
+[[ "$(cat "$T/ecr.log")" != *put-image* ]]; check "pin: no put-image when pinned" 0 $?
+check "pin: a given tag wins (art-image.sh passes the new image's tag)" "pin-svc-new" "$(pin_digest svc "$D1" svc-new)"
+R2="$T/locks"; mkdir -p "$R2/a" "$R2/b" "$R2/c" "$R2/d"
+printf '# x\nREF@%s\n' "$D1" > "$R2/a/art.lock"; printf '# x\nREF@%s\n' "$D2" > "$R2/b/art.lock"
+printf '# x\nREF@%s\n' "$D3" > "$R2/c/art.lock"; printf '# x\nREF:latest\n' > "$R2/d/art.lock"
+out=$(ROOT=$R2 pin_locks); code=$?
+check "pin-locks: a missing or bad lock fails" 1 "$code"
+has "pin-locks: pins the unpinned" "ok      a $D1 pin-a-" "$out"
+has "pin-locks: keeps the pinned" "ok      b $D2 pin-svc-b" "$out"
+has "pin-locks: names the missing digest" "MISSING c $D3" "$out"
+has "pin-locks: names a lock without a digest" "BAD     d" "$out"
+rm "$R2/c/art.lock" "$R2/d/art.lock"; ROOT=$R2 pin_locks > /dev/null; check "pin-locks: all present, exit 0" 0 $?
+
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
