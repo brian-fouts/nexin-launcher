@@ -116,8 +116,6 @@ export function gunState(me: { cd: number; lock: number; burst: number; gun: str
 }
 
 export const GADGET_KEYS = ["1", "2", "3", "4", "5"]; // use
-export const BUY_KEYS = ["6", "7", "8", "9", "0"]; // buy (at your base)
-export const GUN_KEYS = ["z", "x", "c", "v"]; // swap (at your base)
 export const GADGET_ICON: Record<string, string> = { bomb: "💣", tar: "🟤", keg: "🛢️", mantlet: "🛡️", tonic: "🧪" };
 export const GUN_ICON: Record<string, string> = { musket: "🎯", blunderbuss: "💥", volley: "⚙️", mortar: "🎆" };
 export const POWER_LOOK: Record<string, { color: string; label: string }> = {
@@ -125,15 +123,11 @@ export const POWER_LOOK: Record<string, { color: string; label: string }> = {
   haste: { color: "#ffd34a", label: "Haste (faster)" },
 };
 
-/** Which key does what this press (null = not ours). In base the buy and gun keys work too. */
-export function keyAction(k: string, order: { gadgets: string[]; guns: string[] }):
-  { act: "use" | "buy"; item: string } | { act: "gun"; gun: string } | null {
+/** Which key does what this press (null = not ours). Only gadget use: buying and guns are clicks in the Supplies (B)
+ *  and Armory (C) popovers (owner 2026-12-11; C must open the Armory, never swap a gun). */
+export function keyAction(k: string, order: { gadgets: string[] }): { act: "use"; item: string } | null {
   const u = GADGET_KEYS.indexOf(k);
   if (u >= 0 && order.gadgets[u]) return { act: "use", item: order.gadgets[u] };
-  const b = BUY_KEYS.indexOf(k);
-  if (b >= 0 && order.gadgets[b]) return { act: "buy", item: order.gadgets[b] };
-  const g = GUN_KEYS.indexOf(k);
-  if (g >= 0 && order.guns[g]) return { act: "gun", gun: order.guns[g] };
   return null;
 }
 
@@ -183,18 +177,20 @@ export function rollVerb(me: { roll: number; alive: boolean }, rollCd: number): 
   return verb(me.roll, rollCd);
 }
 
-/** The base shop popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry, and the
- *  armory's guns (free; the one in hand is "held"). */
-export function flintShopItems(st: Static, me: { inv: Record<string, number>; gun: string }): ShopItem[] {
-  const gadgets = Object.entries(st.gadgets).map(([k, g], i) => ({
-    key: k, label: g.name, hot: BUY_KEYS[i], level: 0, max: 99, cost: g.cost, unit: " coins",
-    badge: `x${me.inv[k] ?? 0}`, about: g.desc,
+/** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry. */
+export function flintSupplyItems(st: Static, me: { inv: Record<string, number> }): ShopItem[] {
+  return Object.entries(st.gadgets).map(([k, g]) => ({
+    key: k, label: g.name, level: 0, max: 99, cost: g.cost, unit: " coins", badge: `x${me.inv[k] ?? 0}`, about: g.desc,
   }));
-  const guns = Object.entries(st.guns).map(([k, g], i) => ({
-    key: k, label: g.name, hot: GUN_KEYS[i]?.toUpperCase(), level: 0, max: 1, cost: 0, held: me.gun === k, badge: "",
-    about: `${g.desc} Swapping takes ${st.swap_lock} s to unpack.`,
+}
+
+/** The Armory popover's items (shopLogic SHOPS["capture-the-flag-armory"]): the guns, free; the one in hand is "held". A gun
+ *  picked while dead (on the respawn screen) has no unpack wait. */
+export function flintArmoryItems(st: Static, me: { gun: string }): ShopItem[] {
+  return Object.entries(st.guns).map(([k, g]) => ({
+    key: k, label: g.name, level: 0, max: 1, cost: 0, held: me.gun === k, badge: "",
+    about: `${g.desc} Swapping at your base takes ${st.swap_lock} s to unpack; picked while dead, none.`,
   }));
-  return [...gadgets, ...guns];
 }
 
 /** A promise that rejects after `ms` (the Gunner art's load gate: a stuck download ends in an error, never a hang). */

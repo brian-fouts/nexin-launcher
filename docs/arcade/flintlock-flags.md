@@ -103,8 +103,12 @@ reaches captures within the first minute.
 
 - WASD moves. The mouse aims at the ground under the cursor, and heights count: the ray stops on a raised tile.
 - Hold the left button to fire. Space rolls. 1-5 use gadgets.
-- At your base, the bottom bar adds the shop (6-0) and the armory (Z X C V). Every tile is clickable too.
-- In the shop popover a left (or right) click on an item buys it; the click stays in the popover (no shot, no walk).
+- Two popovers, available at your base or while dead (server `can_shop`, sent as `me.shop`): **B = Supplies**
+  (gadgets for coins) and **C = Armory** (pick your gun, free). The bar's Supplies and Armory tiles (lit when you can
+  shop) and the "B: shop" sign over your base open them too. One at a time; Esc closes; neither ever opens by itself,
+  and both close when you can no longer shop. No buy or gun hotkeys (6-0 and Z X C V do nothing).
+- A gun picked while dead has no unpack wait (it shows on respawn); a swap at your base still unpacks for 5 s.
+- In a popover a left (or right) click on an item buys it; the click stays in the popover (no shot, no walk).
 - Top bar: coins, the score (Red : Green), the clock (or "sudden death"), your K/D and your streak.
 - Scoreboard: K/D, captures and streak in brackets.
 - Kill feed, top left: the killer, the gun and the victim, with the bounty paid as `[streak] +coins`. Flag events and
@@ -624,6 +628,10 @@ protected enemies; keys on `e.code` (AZERTY) with bomb/tonic on Q/E.
    vitest disjoint item sets, b/c unique, C/B open the right popover, shopNoAutoOpen.test.ts grep extended to the
    Armory's `Shop`/`ShopAvailability` (CTO round 2), both close when `me.shop` goes false, closed
    popover gets no DOM writes, 6-0 and z x c v send no buy/gun. Deploy arcade-backend arcade-frontend.
+   *Done 2026-12-11:* backend `can_shop`, `me.shop`, swap refuses after `result`, dead swap lock 0 with no `swap`
+   effect; client SHOPS "flintlock-flags" (Supplies) + "flintlock-armory" (Armory), two `Shop`s / `ShopAvailability`s,
+   closed popovers get no update()/fit() calls, tiles Supplies + Armory (9 tiles: 1 row at 1280 px, bar height fixed).
+   Tests: test_flintlock (2 new), flintlockLogic, flintlockShopClick, flintlockShopWalk, shopLogic, shopNoAutoOpen.
 4. **Gadget keys around WASD** (game-dev; arcade-frontend). F5: gadget keys on keydown with `!e.repeat` (holding Q uses
    one), matched on **`e.code`** (KeyQ, KeyE, KeyR, KeyF, KeyG; WASD too, KeyW..KeyD) so AZERTY works (G5; flintlock.ts
    reads `e.key` today). Most used nearest: **Q bomb, E tonic, R tar, F mantlet, G keg** (G5); 1-0 and z x v do nothing; modifier combos ignored; bar tiles show Q E R F G. Tests:

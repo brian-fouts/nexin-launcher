@@ -20,16 +20,21 @@ export const SHOPS: Record<string, ShopDef> = {
     ],
   },
   // plan 2026-12-08 step 5: the six 20-level upgrades at your bank's shop (only open while you stand at it)
-  // owner 2026-12-11: buying lives in its own popover, never in the bar where you use things. Gadgets (6-0) and the
-  // armory's guns (Z X C V); opens when you step into your base.
+  // owner 2026-12-11: buying lives in its own popover, never in the bar where you use things, and "selecting your
+  // class/gun should be a seperate shop from the one that sells consumables": Supplies (B, gadgets) and the Armory
+  // (C, guns). No buy hotkeys: a click buys. Both open at your base or while dead, never by themselves.
   "capture-the-flag": {
-    title: "Base armory & shop", key: "b",
+    title: "Supplies", key: "b",
     items: [
-      { key: "bomb", hot: "6", placeholder: "💣" }, { key: "tar", hot: "7", placeholder: "🟤" },
-      { key: "keg", hot: "8", placeholder: "🛢️" }, { key: "mantlet", hot: "9", placeholder: "🛡️" },
-      { key: "tonic", hot: "0", placeholder: "🧪" },
-      { key: "musket", hot: "Z", placeholder: "🎯" }, { key: "blunderbuss", hot: "X", placeholder: "💥" },
-      { key: "volley", hot: "C", placeholder: "⚙️" }, { key: "mortar", hot: "V", placeholder: "🎆" },
+      { key: "bomb", placeholder: "💣" }, { key: "tar", placeholder: "🟤" }, { key: "keg", placeholder: "🛢️" },
+      { key: "mantlet", placeholder: "🛡️" }, { key: "tonic", placeholder: "🧪" },
+    ],
+  },
+  "capture-the-flag-armory": {
+    title: "Armory", key: "c",
+    items: [
+      { key: "musket", placeholder: "🎯" }, { key: "blunderbuss", placeholder: "💥" },
+      { key: "volley", placeholder: "⚙️" }, { key: "mortar", placeholder: "🎆" },
     ],
   },
   "chonk-sticks": {

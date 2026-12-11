@@ -219,6 +219,38 @@ def test_guns_swap_and_gadgets_sell_only_at_your_base():
     assert a.shots == 0, "the swap lockout stops firing"
 
 
+def test_shop_and_armory_open_at_base_or_while_dead():
+    """can_shop = dead or in your base; buy, swap and me.shop all follow it (step 3, F3)."""
+    g = game()
+    a, _ = two(g)
+    put(a, 18.5, 3.0)  # mid map, alive: refused
+    assert not g.can_shop(a) and not g.view("a")["me"]["shop"]
+    assert not g.swap("a", "musket") and not g.buy("a", "bomb")
+    g._kill(a, None, None)
+    assert g.can_shop(a) and g.view("a")["me"]["shop"]
+    assert g.buy("a", "bomb") and a.inv["bomb"] == 1
+    other = next(k for k in F.GUNS if k != a.gun)
+    g.fx.clear()
+    assert g.swap("a", other) and a.gun == other and a.lock == 0
+    assert not any(e["k"] == "swap" for e in g.fx), "no swap effect at the corpse"
+    run(g, F.RESPAWN + 0.5)
+    assert a.alive and a.gun == other and a.lock == 0, "a gun picked while dead has no unpack wait"
+    assert g.view("a")["me"]["gun"] == other
+
+
+def test_buy_and_swap_refuse_after_the_result_for_spectators_and_bad_items():
+    g = game()
+    a, _ = two(g)
+    a.x, a.y = g.arena.flag[0]
+    assert not g.swap("a", a.gun), "same gun"
+    assert not g.swap("a", "cannon") and not g.buy("a", "cannon") and not g.swap("a", None)
+    assert not g.swap("watcher", "musket") and not g.buy("watcher", "bomb")
+    assert "shop" not in g.view("watcher").get("me", {})
+    g.result = "Red won 3-0"
+    other = next(k for k in F.GUNS if k != a.gun)
+    assert not g.swap("a", other) and not g.buy("a", "bomb")
+
+
 def test_a_mantlet_stops_shots_and_breaks():
     g = game()
     a, b = two(g)

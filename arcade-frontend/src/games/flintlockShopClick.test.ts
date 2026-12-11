@@ -1,7 +1,7 @@
 // Owner 2026-12-11: "buying from the shop should be left click to hit the button" (plan docs/arcade/flintlock-flags.md
 // "Owner feedback: shop, keys, armory, spawn grace" step 2, tech F2). The real flintlock client with the real shop
-// popover in a tiny DOM (scene and HUD shell stubbed): a pointerdown/up on a shop cell buys and never fires (`fire: 1`)
-// or walks (`go`); a disabled cell (out of your base) sends no buy either.
+// popovers (Supplies and the Armory, step 3) in a tiny DOM (scene and HUD shell stubbed): a pointerdown/up on a shop
+// cell buys and never fires (`fire: 1`) or walks (`go`); out of your base neither popover opens.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 import { SHOPS } from "./shopLogic";
@@ -65,14 +65,20 @@ beforeEach(async () => {
 });
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+/** A cell of Supplies (built first) or the Armory (built second): the hud's cells in that order. */
 const cellOf = (key: string) => {
-  const i = SHOPS["capture-the-flag"].items.findIndex((it) => it.key === key);
-  return dom.hud.all("shop-cell")[i];
+  const sup = SHOPS["capture-the-flag"].items, arm = SHOPS["capture-the-flag-armory"].items;
+  const i = sup.findIndex((it) => it.key === key);
+  return dom.hud.all("shop-cell")[i >= 0 ? i : sup.length + arm.findIndex((it) => it.key === key)];
 };
+const press = (key: string) => dom.dispatch(dom.window, "keydown", { key, repeat: false });
+const popovers = () => dom.hud.all("shop");
 const gameInput = () => sent.filter((m) => m.fire === 1 || "go" in m || (m.act && m.act !== "buy" && m.act !== "gun"));
 
 describe("Flintlock: a click on a shop cell buys and never fires or walks (F2)", () => {
   it("left and right click on a gadget buy it; no fire: 1, no go", () => {
+    press("b");
+    expect(popovers().map((p) => p.hidden)).toEqual([false, true]);
     for (const button of [0, 2]) {
       dom.dispatch(cellOf("bomb"), "pointerdown", { button });
       dom.dispatch(cellOf("bomb"), "pointerup", { button });
@@ -81,21 +87,31 @@ describe("Flintlock: a click on a shop cell buys and never fires or walks (F2)",
     expect(gameInput()).toEqual([]);
   });
 
-  it("a left click on a gun swaps to it (the armory half) without firing", () => {
+  it("a left click on a gun in the Armory (C) swaps to it without firing", () => {
+    press("c");
+    expect(popovers().map((p) => p.hidden)).toEqual([true, false]);
     dom.dispatch(cellOf("blunderbuss"), "pointerdown", { button: 0 });
     dom.dispatch(cellOf("blunderbuss"), "pointerup", { button: 0 });
     expect(sent.filter((m) => m.act === "gun").map((m) => m.gun)).toEqual(["blunderbuss"]);
     expect(gameInput()).toEqual([]);
   });
 
-  it("out of your base the cells are disabled: a click sends no buy, no swap, no fire, no walk", () => {
-    state(me({ base: false }));
+  it("out of your base (me.shop false) B and C open nothing and send nothing", () => {
+    state(me({ base: false, shop: false }));
     sent = [];
-    for (const button of [0, 1, 2]) {
-      dom.dispatch(cellOf("bomb"), "pointerdown", { button });
-      dom.dispatch(cellOf("bomb"), "pointerup", { button });
-    }
+    press("b");
+    press("c");
+    expect(popovers().map((p) => p.hidden)).toEqual([true, true]);
     expect(sent.filter((m) => m.act || m.fire === 1 || "go" in m)).toEqual([]);
+  });
+
+  it("while dead (me.shop true) the Armory opens and a click picks next life's gun", () => {
+    state(me({ base: false, alive: false, shop: true }));
+    press("c");
+    expect(popovers().map((p) => p.hidden)).toEqual([true, false]);
+    dom.dispatch(cellOf("blunderbuss"), "pointerdown", { button: 0 });
+    expect(sent.filter((m) => m.act === "gun").map((m) => m.gun)).toEqual(["blunderbuss"]);
+    expect(cellOf("blunderbuss").classList.contains("off")).toBe(false);
   });
 
   it("the same click on the canvas still fires and walks (the cell, not the game, stops it)", () => {

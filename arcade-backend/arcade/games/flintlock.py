@@ -310,6 +310,10 @@ class Game(BaseGame):
         fx, fy = self.arena.flag[g.team]
         return g.alive and dist(g.x, g.y, fx, fy) <= BASE_R
 
+    def can_shop(self, g):
+        """Supplies and the Armory are open at your base or while dead (pick next life's gun on the respawn screen)."""
+        return not g.alive or self.in_base(g)
+
     def lv(self, g):
         lv = self.arena.level(g.x, g.y)
         return 0.0 if lv is None else lv
@@ -349,7 +353,7 @@ class Game(BaseGame):
         if g is None or self.result or not isinstance(item, str) or item not in GADGETS:
             return False
         cost = GADGETS[item]["cost"]
-        if g.coins < cost or not self.in_base(g):
+        if g.coins < cost or not self.can_shop(g):
             return False
         g.coins -= cost
         g.inv[item] += 1
@@ -358,8 +362,13 @@ class Game(BaseGame):
 
     def swap(self, pid, gun) -> bool:
         g = self.gunners.get(pid)
-        if g is None or not isinstance(gun, str) or gun not in GUNS or gun == g.gun or not self.in_base(g):
+        if g is None or self.result or not isinstance(gun, str) or gun not in GUNS or gun == g.gun:
             return False
+        if not self.can_shop(g):
+            return False
+        if not g.alive:
+            self._set_gun(g, gun, lock=False)  # picked on the respawn screen: no unpack wait, no effect at the corpse
+            return True
         self._set_gun(g, gun)
         self.emit("swap", pid=pid, gun=gun)
         return True
@@ -1071,7 +1080,8 @@ class Game(BaseGame):
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "rs": round(max(0.0, me.respawn), 1),
                          "hp": round(me.hp), "wd": round(me.ward), "coins": int(me.coins), "gun": me.gun,
                          "cd": round(me.cd, 1), "rl": GUNS[me.gun]["reload"], "lock": round(me.lock, 1),
-                         "burst": me.burst, "inv": me.inv, "base": self.in_base(me), "roll": round(me.roll_cd, 1),
+                         "burst": me.burst, "inv": me.inv, "base": self.in_base(me), "shop": self.can_shop(me),
+                         "roll": round(me.roll_cd, 1),
                          "bf": {k: round(v) for k, v in me.buffs.items()}, "tar": me.stuck > 0 or me.slow > 0,
                          "heal": me.heal > 0, "k": me.kills, "d": me.deaths, "st": me.streak, "fl": me.carry}
         return out
