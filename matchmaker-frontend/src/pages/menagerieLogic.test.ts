@@ -295,6 +295,8 @@ describe('the Ice golem (plan 2026-12-08 step 14)', () => {
     for (const verb of ['walk', 'still', 'attack', 'hit', 'die']) expect(b.map((x) => x.verb)).toContain(verb)
     expect(b.find((x) => x.verb === 'attack')!.label).toBe('Hammer blow')
     expect(m.labels!.idle).toBe('Idle')
+    // 14b round 3: the hammer blow starts at the raise, so it eases in over 0.25 s instead of the default 0.15 s
+    expect(m.moves?.attack).toEqual({ clip: 'attack', blendIn: 0.25 })
     // next to the frost giant
     const ids = CHARACTERS.map((c) => c.id)
     expect(ids.indexOf('ice-golem')).toBe(ids.indexOf('frost-giant') + 1)
