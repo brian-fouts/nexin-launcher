@@ -234,3 +234,50 @@ Performance (~10 s at 4x CPU throttle, walking the route from the start; same co
 
 Below the 30 FPS budget (tech "Frame budget"): the bigger Polar maps (rocks, trees, ~11 screens) cost ~4.5x the draw
 calls. Ice Shenanigans was already over budget before this step.
+
+### Fix (game-dev, 2026-12-11): toast held while loading; scenery batched
+
+**Toast.** Toasts now age in visible frame time (`arcade-frontend/src/toastClock.ts`). Each frame ages them by at most
+100 ms, and not at all while the game shows its loading screen (`GameClient.busy()`, set by escape.ts). A 3.4 s
+board build can no longer use up a 3.3 s toast. The build itself is also much shorter (below). Checked on the harness:
+cleared Rock Garden with the scripted walker. "Level clear +100, time +100 (par 119s) · 59.4s" stayed on screen 3.7 s
+after the next board drew; the longest task at the clear was 0.33-0.37 s, down from 3.4 s.
+
+**Frame budget.** All of this is in the shared art (matchmaker-frontend/src/pages, copied to arcade-frontend/src/art):
+- **Batching** (`sceneryBatch.ts`): static scenery is merged into one mesh per 12-tile chunk and material, so frustum
+  culling still skips chunks out of view. This covers boulders, pines, logs, snowmen, rocks and puddles.
+- **Boulders** are 8 shared low-poly shapes (icosahedron detail 3), down from a fresh shape per boulder. Their snow
+  caps cast no shadow.
+- **Props:** a big map builds each prop kind in 6 shapes and places copies of them.
+- **Terrain layers** are cut into chunks along the same grid, so the normals still meet without seams. A layer's chunk
+  is only built where that layer's mask is non-zero.
+- **Faster sampling:** `heightSampler` gives heightAt's heights from a precomputed walk grid, and surfaceMask blurs
+  with running sums.
+
+In arcade-frontend/src/games:
+- The shadow camera box fits the view (`iceBoardShadow.ts`).
+- Animals, snowballs and horde characters out of view are not drawn.
+
+**Measurements.** Same harness as the verifier, 4x CPU throttle, ~10 s walking from the start, heroes loading
+(/art proxy). Board build time is unthrottled.
+
+| Scene | Before (HEAD 4bb0173): fps / calls / tris | After: fps / calls / tris | Board build before -> after |
+|---|---|---|---|
+| Polar L5 The Big Thaw | 39.6 / 1472 / 4.21M | 59.9 / 244 / 1.27M | 3.8 s -> 0.35 s |
+| Polar L3 Rock Garden | 44.8 / 2266 / 1.63M | 60.0 / 217 / 1.01M | -> 0.19 s |
+| Ice L6 The Long Freeze | 16.2 / 2023 / 17.86M | 60.0 / 363 / 2.61M | 6.7 s -> 1.28 s |
+
+Before-change fps on this machine/load was higher than the verifier's run (21.8 on L5), so compare within a row.
+Targets met: >= 30 fps and <= 400 draw calls everywhere, ~1M triangles on Polar. Ice L6 stays at 2.6M triangles: about
+1M is the rippled terrain grid (7 cells per tile on a big map), the rest is fur-shell monsters (~0.4M per wolf
+pack in view). With 8-tile chunks it drops to 2.3M but costs 537 draw calls, so the chunk size stays 12. Looks
+unchanged in the L3/L5/Ice L6 shots.
+
+Tests (vitest):
+- `toastClock.test.ts`: a toast survives a 3.4 s frame and the loading hold.
+- `iceBoardPerf.test.ts`:
+  - draw calls per chunk and piece type are bounded, and triangles per boulder too
+  - build time stays under a bound with slack, on a 150x80 map
+  - merges are correct and grid chunks have no seams
+  - heightSampler equals heightAt
+- matchmaker `sceneryBatch.test.ts` and the `heightSampler` test in terrainLogic.test.ts cover the shared originals.

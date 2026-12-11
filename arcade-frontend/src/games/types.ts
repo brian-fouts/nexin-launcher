@@ -12,6 +12,8 @@ export interface GameClient {
   state(g: any, fx: any[], stat: any | undefined, now: number): void;
   frame(now: number): void;
   destroy(): void;
+  /** True while the game shows a loading screen (e.g. building a level's board): toasts wait, so none runs out unseen. */
+  busy?(): boolean;
 }
 
 export type GameFactory = (c: GameCtx) => GameClient;

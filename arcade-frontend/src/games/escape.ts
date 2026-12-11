@@ -245,7 +245,9 @@ export default function escape(c: GameCtx): GameClient {
     return cv;
   }
 
+  let loading = false; // the loading screen is up (main.ts holds the toasts)
   return {
+    busy: () => loading,
     state(g, events, stat, now) {
       // the map comes once per level (static); every state carries the level's version
       if (stat?.map) maps.set(stat.v, stat.map);
@@ -338,8 +340,10 @@ export default function escape(c: GameCtx): GameClient {
       if (!g.rules.sugar && !failed && !(icePreload.ready && three?.ready)) {
         // owner: just "Loading" with a bar until everything is ready; never a partly loaded game
         drawLoading(g2, w, h, progress(icePreload.files, three ? three.loadSteps() : { done: 0, total: 4 }));
+        loading = true;
         return;
       }
+      loading = false;
       g2.save();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
       const trippy = !!g.rules.sugar;

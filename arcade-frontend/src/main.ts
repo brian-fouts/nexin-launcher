@@ -14,6 +14,7 @@ import castle from "./games/castle";
 import bling from "./games/bling";
 import escape from "./games/escape";
 import { icePreload } from "./games/iceLoading";
+import { ToastClock } from "./toastClock";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -104,12 +105,15 @@ function playPage(gi: GameInfo) {
   let phase = "connecting";
   let fatal = false;
 
+  // a toast stays up for TOAST_MS of frames the player sees (toastClock.ts): not while the game is loading (a new
+  // level's board) or one long frame blocks the page
+  const toastClock = new ToastClock<HTMLElement>();
   const toast = (text: string, c?: string) => {
     const t = el("div", { class: "toast" }, text);
     if (c) t.style.color = c;
     toasts.append(t);
-    while (toasts.children.length > 4) toasts.firstChild!.remove();
-    setTimeout(() => t.remove(), 3300);
+    toastClock.add(t);
+    while (toasts.children.length > 4) { const old = toasts.firstChild as HTMLElement; toastClock.remove(old); old.remove(); }
   };
 
   const ws = new WebSocket(wsUrl(location, launch));
@@ -249,7 +253,8 @@ function playPage(gi: GameInfo) {
 
   function frame(now: number) {
     if (client) client.frame(now);
-    else {
+    for (const t of toastClock.tick(performance.now(), !!client?.busy?.())) t.remove();
+    if (!client) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       canvas.width = w; canvas.height = h;
       g2.fillStyle = "#12141c"; g2.fillRect(0, 0, w, h);
