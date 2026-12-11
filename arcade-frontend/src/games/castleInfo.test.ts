@@ -14,7 +14,7 @@ const U: Record<string, UnitSpec> = {
   wizard: { name: "Dark Shaman", atk: "magic", armor: "light", range: 150, splash: 50, hits: GA, weapon: "magic" },
   catapult: { name: "Catapult Wagon", atk: "siege", armor: "medium", range: 220, splash: 60, hits: G, weapon: "siege" },
   drake: { name: "Fire Dragon", atk: "magic", armor: "medium", range: 120, splash: 70, fly: true, hits: G, weapon: "fire" },
-  wyrm: { name: "Harpy", atk: "normal", armor: "medium", range: 30, fly: true, vs_air: 1.3, hits: A, weapon: "claws" },
+  wyrm: { name: "Harpy", atk: "normal", armor: "medium", range: 30, fly: true, vs_air: 1.3, hits: A, weapon: "claws", shriek: true },
   troll: { name: "Troll", atk: "normal", armor: "heavy", range: 32, splash: 40, hits: G, weapon: "club" },
 };
 const B: Record<string, BuildingSpec> = {
@@ -65,7 +65,11 @@ describe("castle building info (owner: tell me what it is, not 'click to build' 
     expect(unitText(U.bowman)).toBe("Archers: ground ranged, arrows (pierce). Hits land & air. Light armor. Strong vs light, fliers.");
     expect(unitText(U.catapult)).toBe("Catapult Wagons: ground ranged, siege, area. Hits land only. Medium armor. Razes buildings; escort it."); // shortened: the brief's clause ran to 4 lines
     expect(unitText(U.drake)).toBe("Fire Dragons: flying ranged, fire (magic), area. Hits land only. Medium armor. Beats melee-only foes."); // shortened: the brief's clause ran to 4 lines
-    expect(unitText(U.wyrm)).toBe("Harpies: flying melee, claws. Hits air only. Medium armor. Beats dragons; useless if no enemy fliers.");
+    // plan step 3a: the Harpy shrieks when no enemy flier is near ("useless if no enemy fliers" gone)
+    expect(unitText(U.wyrm)).toBe("Harpies: flying melee, claws. Hits air only. Medium armor. Beats dragons; shrieks slow foes' attacks.");
+    expect(textLines(unitText(U.wyrm))).toBeLessThanOrEqual(3);
+    expect(unitText(U.wyrm)).toMatch(/shriek/);
+    expect(unitText({ ...U.wyrm, shriek: false })).toMatch(/useless if no enemy fliers\.$/);
     expect(unitText(U.footman)).toBe("Orc Grunts: ground melee, blades. Hits land only. Heavy armor. Strong vs medium armor.");
     expect(unitText(U.archer)).toContain("hooves (pierce)");
     expect(unitText(U.wizard)).toContain("Strong vs heavy armor.");

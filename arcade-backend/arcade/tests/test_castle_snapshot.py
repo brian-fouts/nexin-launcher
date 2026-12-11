@@ -21,13 +21,14 @@ def size(v) -> int:
 
 
 def decode_units(flat, kinds):
-    """castleSnap.ts decodeUnits in Python: [id, kind, team, x, y, hp 0..1, fight, lvl]."""
+    """castleSnap.ts decodeUnits in Python: [id, kind, team, x, y, hp 0..1, fight, lvl, slowed]."""
     rows, uid = [], 0
     for i in range(0, len(flat), 5):
         d, code, x, y, hp = flat[i:i + 5]
         uid += d
-        q = code >> 2
-        rows.append([uid, kinds[q % len(kinds)], (code >> 1) & 1, x, y, hp / 100, code & 1, q // len(kinds) + 1])
+        q = code >> 3
+        rows.append([uid, kinds[q % len(kinds)], (code >> 2) & 1, x, y, hp / 100, (code >> 1) & 1, q // len(kinds) + 1,
+                     code & 1])
     return rows
 
 
@@ -44,6 +45,8 @@ def battle(seed=7):
         u = unit(nid, "wyrm" if i < 40 else rng.choice(kinds), t, rng.uniform(0, C.W), rng.uniform(0, C.H), pids[t])
         u["hp"] = u["max"] * rng.random()
         u["fight"] = rng.random() < 0.8
+        if rng.random() < 0.5:  # half of them under a Harpy's shriek (step 3a: the slowed bit costs no field)
+            u["slow"] = 1.0
         g.units[nid] = u
     for b in list(g.buildings.values())[::5]:
         b["hp"] = b["max"] * rng.uniform(0.05, 0.95)
@@ -139,7 +142,7 @@ def test_units_wire_format_round_trips_and_level_1_costs_nothing():
         assert r[0] == u["id"] and r[1] == u["kind"] and r[2] == u["team"]
         assert r[3] == round(u["x"]) and r[4] == round(u["y"])
         assert abs(r[5] - u["hp"] / u["max"]) <= 0.005 and r[6] == (1 if u["fight"] else 0)
-        assert r[7] == u.get("lvl", 1)
+        assert r[7] == u.get("lvl", 1) and r[8] == (1 if u.get("slow", 0.0) > g.t else 0)
     assert all(isinstance(n, int) for n in v["u"])
     assert len(v["u"]) == 5 * len(g.units)  # a level is in the code: no extra field
 

@@ -155,7 +155,7 @@ def full_map(seats=10, gold=10 ** 6):
 def test_tick_at_max_units_is_fast(monkeypatch):
     """U1: 400 units (40 of them Harpies at aggro 450) + 312 buildings: median of 20 ticks <= 20 ms in CI; the target
     is <= 3 ms on the dev Mac and <= 10 ms on a Pi 5 (the printed number goes into the plan's "Built")."""
-    monkeypatch.setitem(C.UNITS["wyrm"], "aggro", 450)  # step 6's Harpy aggro, measured now
+    assert C.aggro(C.UNITS["wyrm"]) == 450  # step 3a's Harpy aggro (vs its team's enemy flier list)
     rng = random.Random(7)
     g, pids = full_map()
     kinds = [k for k in C.UNITS if k != "wyrm"]
@@ -177,6 +177,8 @@ def test_tick_at_max_units_is_fast(monkeypatch):
     g.step(1 / C.TICK)  # every unit picks a target once (untimed)
     for u in g.units.values():  # steady state: retargets staggered over 0.5-0.8 s, as in play
         u["retarget"] = rng.uniform(0, 0.8)
+        if C.UNITS[u["kind"]].get("shriek"):  # Harpies shriek at their random phase (step 3a), as spawned ones do
+            u["shriek"] = rng.uniform(0, C.SHRIEK_CD)
     times = []
     for _ in range(20):
         t0 = time.perf_counter()

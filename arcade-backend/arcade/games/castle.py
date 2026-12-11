@@ -82,8 +82,11 @@ UNITS = {
                   splash=70, fly=True, hits=("ground",), vs_fort=2.0, weapon="fire"),
     # owner: "melee air units that counter when the opponent has built air": the Harpy (owner 2026-12-10: "harpy would be my preference"; was the Harpy), claws, air only (it never
     # attacks ground units, buildings or the castle)
+    # plan "Feedback 2026-12-11" step 3a (owner: "harpy range detection is bad. it needs to be way bigger. harpies need
+    # more stuff to do"): it sees fliers 450 away (vs air only: the per-team flier lists, U3c) and, with no enemy flier
+    # within that, shrieks (SHRIEK_*)
     "wyrm": dict(name="Harpy", hp=420, dmg=20, range=30, speed=95, cd=1.2, atk="normal", armor="medium", bounty=10,
-                 splash=0, fly=True, hits=("air",), vs_air=1.3, weapon="claws"),
+                 splash=0, fly=True, hits=("air",), vs_air=1.3, weapon="claws", aggro=450, shriek=True),
     # owner 2026-12-10 (brief "The Troll returns: ground melee area"): "the troll seems like it would be melee aoe and the
     # catapult would be ranged aoe". The crowd smasher: its club sweep hits every enemy ground unit within `splash` of its
     # target (never buildings); a club smashes walls too (vs_fort, like the dragon's fire). Slowest melee: 62 > Archer 60
@@ -102,6 +105,12 @@ HOLD_BACK = 80
 # unit just spawned at home) is no front line. Without this a fresh Goblin at home pulled a 150-archer army in the middle
 # back to the castle every spawn, and the army walked to and fro for 25 min without a fight (2026-12-10, seeded bot game)
 HOLD_REACH = 300
+# the Harpy's shriek (brief "Step 3a: Harpy aggro + shriek", flat numbers: no level scaling, no damage, no bounty, no
+# move): every SHRIEK_CD s (first one at a random phase after spawn), a Harpy with no enemy flier within its aggro and an
+# enemy ground unit within SHRIEK_R slows the SHRIEK_N nearest of them (not-yet-slowed first): their attack interval is
+# cd / (1 - SHRIEK_SLOW) for SHRIEK_DUR s; a re-shriek refreshes the slow, never stacks. With nothing to shriek at it
+# looks again SHRIEK_RETRY s later
+SHRIEK_R, SHRIEK_N, SHRIEK_SLOW, SHRIEK_DUR, SHRIEK_CD, SHRIEK_RETRY = 180, 5, 0.20, 3.0, 4.0, 0.25
 
 
 def domain(spec):
@@ -265,6 +274,7 @@ class Game(BaseGame):
         self.ai_t: dict = {}
         self.grid: dict = {}  # (cx, cy) -> units in that GRID cell, rebuilt at the start of each tick
         self.threats: list = [[], []]  # per team: enemy units within DEFEND_R of its castle (this tick)
+        self.fliers: list = [[], []]  # per team: its flying units (this tick): what air-only units scan (U3c)
         self.team_units = [0, 0]
         self.front: list = [None, None]  # per team: the x of its frontmost ground unit (this tick), for escorts
         self.front_melee: list = [None, None]  # per team: the x of its frontmost melee ground unit (HOLD_BACK)
@@ -518,6 +528,7 @@ class Game(BaseGame):
         grid: dict = {}
         counts = [0, 0]
         threats: list = [[], []]
+        fliers: list = [[], []]
         front: list = [None, None]
         front_melee: list = [None, None]
         for u in self.units.values():
@@ -525,7 +536,9 @@ class Game(BaseGame):
             t = u["team"]
             counts[t] += 1
             spec = UNITS[u["kind"]]
-            if not spec.get("fly"):
+            if spec.get("fly"):
+                fliers[t].append(u)
+            else:
                 if front[t] is None or (u["x"] > front[t] if t == 0 else u["x"] < front[t]):
                     front[t] = u["x"]
                 if is_melee(spec) and (front_melee[t] is None or (u["x"] > front_melee[t] if t == 0 else u["x"] < front_melee[t])):
@@ -534,6 +547,7 @@ class Game(BaseGame):
             if dist(u["x"], u["y"], CASTLE_X[home], CASTLE_Y) < DEFEND_R:
                 threats[home].append(u)
         self.grid, self.team_units, self.threats, self.front, self.front_melee = grid, counts, threats, front, front_melee
+        self.fliers = fliers
         # the buildings by CELL bucket (U3a), rebuilt when a building came or went (build / sell / raze bump `bver`;
         # the dict's identity and size catch a building placed directly, as interaction tests do)
         key = (self.bver, id(self.buildings), len(self.buildings))
@@ -635,6 +649,8 @@ class Game(BaseGame):
                            "x": b["x"] + (CELL / 2 if b["team"] == 0 else -CELL / 2), "y": b["y"],
                            "hp": hp, "max": hp, "cd": 0.0, "tgt": None, "retarget": 0.0,
                            "lane": self.rng.uniform(-LANE, LANE), "lvl": lvl}
+        if spec.get("shriek"):  # the first shriek at a random phase (brief step 3a)
+            self.units[uid]["shriek"] = self.rng.uniform(0, SHRIEK_CD)
 
     def _nearest_unit(self, team, x, y, rng):
         best, bd = None, rng
@@ -658,6 +674,8 @@ class Game(BaseGame):
                 return ("u", v["id"])
         reach = aggro(spec)
         best, bd = None, reach
+        if "ground" not in spec["hits"]:  # air only (the Harpy): its team's enemy flier list, no grid walk (U3c)
+            return self._nearest_flier(u, reach)
         prefer_buildings = spec["atk"] == "siege"
         # the nearest enemy unit it can hit within its aggro: _near's cells walked inline (the tick's hottest loop: no
         # list, no per-unit calls; same cells, same order, same result)
@@ -709,6 +727,42 @@ class Game(BaseGame):
             best = ("c", 1 - u["team"])
         return best
 
+    def _nearest_flier(self, u, reach):
+        """("u", id) of the live enemy flier nearest u within reach, or None: scans only the enemy's flier list (U3c),
+        so a retarget with no enemy fliers looks at no unit at all."""
+        best, bd, units, ux, uy, hypot = None, reach, self.units, u["x"], u["y"], math.hypot
+        for v in self.fliers[1 - u["team"]]:
+            if v["id"] in units:
+                d = hypot(ux - v["x"], uy - v["y"])
+                if d <= bd:
+                    best, bd = ("u", v["id"]), d
+        return best
+
+    def _shriek(self, u):
+        """The Harpy's shriek (brief step 3a), when its timer is up: none while an enemy flier is within its aggro (it
+        fights that); else the SHRIEK_N enemy ground units within SHRIEK_R nearest first, not-yet-slowed before slowed,
+        get `slow` = max(slow, now + SHRIEK_DUR) (refresh, never stack). One `_near` a shriek. True if it shrieked."""
+        if self._nearest_flier(u, aggro(UNITS[u["kind"]])) is not None:
+            u["shriek"] = SHRIEK_RETRY
+            return False
+        foe, ux, uy, now = 1 - u["team"], u["x"], u["y"], self.t
+        cands = []
+        for v in self._near(ux, uy, SHRIEK_R):
+            if v["team"] == foe and not UNITS[v["kind"]].get("fly"):
+                d = dist(ux, uy, v["x"], v["y"])
+                if d <= SHRIEK_R:
+                    cands.append((v.get("slow", 0.0) > now, d, v["id"], v))
+        if not cands:
+            u["shriek"] = SHRIEK_RETRY
+            return False
+        cands.sort(key=lambda c: c[:3])
+        until = now + SHRIEK_DUR
+        for c in cands[:SHRIEK_N]:
+            c[3]["slow"] = max(c[3].get("slow", 0.0), until)
+        u["shriek"] = SHRIEK_CD
+        self.emit("shriek", id=u["id"], x=ux, y=uy, r=SHRIEK_R)
+        return True
+
     def _target_pos(self, tgt):
         kind, ref = tgt
         if kind == "u":
@@ -729,6 +783,10 @@ class Game(BaseGame):
             if u["retarget"] <= 0 or u["tgt"] is None or self._target_pos(u["tgt"]) is None:
                 u["tgt"] = self._find_target(u)
                 u["retarget"] = 0.5 + self.rng.random() * 0.3
+            if "shriek" in u:  # a Harpy: shrieks from where it stands when its timer is up (no move)
+                u["shriek"] -= dt
+                if u["shriek"] <= 0:
+                    self._shriek(u)
             pos = self._target_pos(u["tgt"]) if u["tgt"] else None
             if pos is None and not hits_structures(spec):  # nothing in the air to fight: escort the army
                 tx, ty, rad = self._escort(u), CASTLE_Y + u["lane"], 0
@@ -740,8 +798,8 @@ class Game(BaseGame):
             d = dist(u["x"], u["y"], tx, ty)
             u["fight"] = pos is not None and d - rad <= spec["range"]
             if u["fight"]:
-                if u["cd"] <= 0:
-                    u["cd"] = spec["cd"]
+                if u["cd"] <= 0:  # a shrieked unit attacks SHRIEK_SLOW slower: cd x 1.25 (move speed unchanged)
+                    u["cd"] = spec["cd"] / (1 - SHRIEK_SLOW) if u.get("slow", 0.0) > self.t else spec["cd"]
                     self._attack(u, spec, pos)
                 continue
             held = False
@@ -1015,13 +1073,14 @@ class Game(BaseGame):
 
     def wire_units(self) -> list:
         """The units as one flat int list, 5 numbers a unit (U5: 400 units in ~9 KB, not 15): id minus the previous
-        id, code = (((level - 1) x len(UNITS) + kind index) x 2 + team) x 2 + fighting (kind index into static `ukinds`;
-        level 1-MAX_LEVEL: a level-1 unit's code is < 40, two digits), x, y (whole world units) and hp in percent.
-        castleSnap.ts decodes it."""
-        out, prev = [], 0
+        id, code = ((((level - 1) x len(UNITS) + kind index) x 2 + team) x 2 + fighting) x 2 + slowed (kind index into
+        static `ukinds`; level 1-MAX_LEVEL: a level-1 unit's code is < 80, two digits; slowed = under a Harpy's shriek,
+        step 3a), x, y (whole world units) and hp in percent. castleSnap.ts decodes it."""
+        out, prev, now = [], 0, self.t
         for u in self.units.values():
             lvl = min(MAX_LEVEL, max(1, int(u.get("lvl", 1))))
-            out += (u["id"] - prev, (((lvl - 1) * NKINDS + UKIND[u["kind"]]) * 2 + u["team"]) * 2 + (1 if u.get("fight") else 0),
+            out += (u["id"] - prev, ((((lvl - 1) * NKINDS + UKIND[u["kind"]]) * 2 + u["team"]) * 2 + (1 if u.get("fight") else 0)) * 2
+                    + (1 if u.get("slow", 0.0) > now else 0),
                     round(u["x"]), round(u["y"]), max(0, min(100, round(100 * u["hp"] / u["max"]))))
             prev = u["id"]
         return out

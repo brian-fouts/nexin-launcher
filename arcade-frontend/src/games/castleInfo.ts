@@ -6,7 +6,9 @@ import type { Selection } from "./hudLogic";
 
 export interface BuildingSpec { label: string; cost: number; unit: string | null; income: number }
 export interface UnitSpec { name?: string; atk: string; armor: string; range: number; fly?: boolean; vs_air?: number;
-  splash?: number; hits: string[]; weapon?: string }
+  splash?: number; hits: string[]; weapon?: string;
+  /** castle.py UNITS: the Harpy shrieks (slows nearby foes' attacks) when no enemy flier is near (plan step 3a) */
+  shriek?: boolean }
 /** castle.py TOWER (only what the text reads). */
 export interface TowerSpec { atk: string; vs_air?: number; step: number }
 /** What the server sends with the specs (castle.py static: TOWER, MATRIX); the local mirrors stand in without it. */
@@ -44,12 +46,12 @@ export const STRONG = 1.5;
 export const WEAK = 2.0;
 
 /** The "Strong vs" clause, from the data: a flier that hits land only punishes armies with no ranged; an air-only one
- *  beats dragons and is useless without enemy fliers; siege is for buildings; otherwise the armour its damage type is
+ *  beats dragons (and, if it shrieks, slows nearby foes' attacks; else it is useless without enemy fliers); siege is for buildings; otherwise the armour its damage type is
  *  strong against (MATRIX >= STRONG), plus fliers when it hits air harder (vs_air > 1). */
 export function strongVs(u: UnitSpec, matrix = MATRIX): string {
   const g = u.hits.includes("ground"), a = u.hits.includes("air");
   if (u.fly && g && !a) return "Beats melee-only foes."; // brief: "Punishes armies with no ranged." (4 lines)
-  if (a && !g) return "Beats dragons; useless if no enemy fliers.";
+  if (a && !g) return u.shriek ? "Beats dragons; shrieks slow foes' attacks." : "Beats dragons; useless if no enemy fliers.";
   // brief "The Troll returns": a ground melee unit with a splash smashes crowds; its weakness is the damage type that
   // deals >= WEAK to its armour
   if (!u.fly && u.range <= MELEE && u.splash) {

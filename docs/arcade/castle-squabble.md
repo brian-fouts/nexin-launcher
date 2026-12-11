@@ -1392,3 +1392,20 @@ every level, <= the 75 cell), and the stone tint by tier: L1-3 plain grey, **L4-
 sandstone, L10 gold**; roofs, flags and doors keep the owner's colour. One bake per (kind, level) on demand; while a
 level bakes, the level below stands in and the layer redraws when the real one is ready. Art-director review of the
 tiers on the live game is still to do.
+
+**Built (step 6, Harpy part; game-dev, 2026-12-11).** castle.py: `UNITS["wyrm"]` gets `aggro=450` and `shriek=True`;
+`_index` builds per-team flier lists and an air-only unit's `_find_target` scans only the enemy's list
+(`_nearest_flier`, no grid walk: a retarget with no enemy fliers looks at no unit). Note: the old grid scan halved an
+anti-air unit's distance to fliers, so the Harpy really saw fliers at ~400, not 200; now it is exactly 450.
+`SHRIEK_R, N, SLOW, DUR, CD = 180, 5, 0.20, 3.0, 4.0` (+ `SHRIEK_RETRY` 0.25 s when there is nothing to shriek at or a
+flier is within 450). A spawned Harpy gets `shriek` = uniform(0, 4) (its phase); `_shriek` does one `_near`, sorts
+(already slowed, distance), sets `slow = max(slow, now + 3)` on the first 5 and emits `shriek` (id, x, y, r). A slowed
+unit's attack interval is cd / 0.8 = cd x 1.25; move speed unchanged. Wire: the unit code gets a low slowed bit
+(`((((lvl - 1) x 10 + kind) x 2 + team) x 2 + fight) x 2 + slowed`), no new field. Client (castleShriek.ts): `ShriekRipples`
+(fixed pool of 32, oldest reused; two 1.5 css px rings, 0.12 s apart, 10 -> 180 in 0.4 s, alpha 0.30 -> 0, 1 : 0.6,
+bone `rgb(225,220,205)`, from 60 units up: the head), `ShriekClips` (the Harpy plays its attack clip 0.8 s after a
+shriek, until step 9's clip), and the slowed cue (two bone-grey arcs bracketing the head, 12 css px, alpha 0.4,
++-1 px at 6 Hz) on every row with the slowed flag. Not done: playing a slowed unit's own clips slower (the VAT layer
+has no per-instance time scale); the cue is the tell. HUD text: "Harpies: flying melee, claws. Hits air only. Medium
+armor. Beats dragons; shrieks slow foes' attacks." (brief text ran to 4 lines: "nearby" dropped). Tests: test_castle_shriek.py (a-g), roster test 8,
+test_castle_snapshot.py (slowed bit round trip, half the 400 units slowed), castleShriek.test.ts, castleSnap/castleInfo tests.
