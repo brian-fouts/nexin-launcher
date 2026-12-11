@@ -1,6 +1,6 @@
 // Capture the Flag, formerly Flintlock Flags (docs/arcade/flintlock-flags.md): team capture-the-flag with black-powder guns on arenas with real
-// heights. WASD move, the mouse aims at the ground under it (heights count), hold the left button to fire, Space rolls
-// (and drops you down a ledge), Q E R F G use gadgets (by key position, AZERTY too). At your base or while dead, B opens Supplies (gadgets) and C the
+// heights. WASD move, the mouse aims at the ground under it (heights count), hold the left button to fire, Space jumps
+// (off a ledge, across a gap), Q E R F G use gadgets (by key position, AZERTY too). At your base or while dead, B opens Supplies (gadgets) and C the
 // Armory (guns); a click buys. Neither popover ever opens by itself.
 // Server-authoritative: this only sends intent and draws what the server lets you see.
 import "./flintlock.css";
@@ -11,7 +11,7 @@ import { Shop } from "./shop";
 import { SHOPS, ShopAvailability, shopCue } from "./shopLogic";
 import type { Tile } from "./commandBar";
 import {
-  GADGET_ICON, MoveLatch, flintArmoryItems, flintSupplyItems, gunVerb, rollVerb, GADGET_HOT, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
+  GADGET_ICON, MoveLatch, CliffToast, blendJz, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GADGET_HOT, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
@@ -27,6 +27,7 @@ const GUN_SOUND: Record<string, [string, number]> = {
 export default function flintlock(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(110);
   const latch = new MoveLatch();
+  const tooHigh = new CliffToast();
   const scene = new FlintScene();
   const shell = new Hud(c, { game: "capture-the-flag" });
   const feed: FeedLine[] = [];
@@ -108,7 +109,7 @@ export default function flintlock(c: GameCtx): GameClient {
       if (k === SHOPS["capture-the-flag"].key && shop) { toggleShop("supplies"); return; }
       if (k === SHOPS["capture-the-flag-armory"].key && armory) { toggleShop("armory"); return; }
       if (k === "escape" && (shop?.isOpen || armory?.isOpen)) { shop?.close(); armory?.close(); return; }
-      if (k === " ") send({ act: "roll" });
+      if (k === " ") send({ act: "jump" });
       else act(keyAction(e, order));
     }
     keys.add(k);
@@ -151,7 +152,7 @@ export default function flintlock(c: GameCtx): GameClient {
   }
   const timer = setInterval(() => { if (mouse.right) walk(); else send(); }, 50);
 
-  /** Bottom bar tiles: the verbs only: Fire, Roll and your gadgets (Q E R F G). */
+  /** Bottom bar tiles: the verbs only: Fire, Jump and your gadgets (Q E R F G). */
   const tiles = () => {
     if (!st) return;
     const key = `${lastG?.me?.gun}`; // the Fire tile shows the gun in hand
@@ -162,9 +163,9 @@ export default function flintlock(c: GameCtx): GameClient {
       { key: "fire", hot: "LMB", label: st.guns[myGun]?.name ?? "Fire", icon: GUN_ICON[myGun] ?? "🔫",
         desc: `${st.guns[myGun]?.desc ?? ""} Hold the left mouse button to fire at the cursor; right click walks there.`,
         onClick: () => { send({ fire: 1 }); setTimeout(() => send(), 60); } },
-      { key: "roll", hot: "Space", label: "Roll", icon: "🌀",
-        desc: `Dive out of trouble (and down a ledge). Recharges in ${st.roll_cd ?? 3} s.`,
-        onClick: () => send({ act: "roll" }) },
+      { key: "jump", hot: "Space", label: "Jump", icon: "🦘",
+        desc: `Leap off a ledge or across a gap (never up a cliff). Recharges ${st.jump_cd ?? 2} s after you land.`,
+        onClick: () => send({ act: "jump" }) },
     ];
     list.push(...order.gadgets.map((g) => ({
       key: `use-${g}`, hot: GADGET_HOT[g] ?? "", label: st!.gadgets[g].name, icon: GADGET_ICON[g] ?? "•", desc: st!.gadgets[g].desc,
@@ -194,6 +195,7 @@ export default function flintlock(c: GameCtx): GameClient {
       lastG = g;
       const me = g.me;
       const myId = me?.id;
+      if (me) tooHigh.alive(!!me.alive);
       for (const e of events) {
         if (e.k === "shot") {
           const [snd, vol] = GUN_SOUND[e.gun] ?? ["thud1", 0.2];
@@ -217,7 +219,9 @@ export default function flintlock(c: GameCtx): GameClient {
         } else if (e.k === "power") { play("zap1", { vol: 0.4 }); if (e.pid === myId) c.toast(POWER_LOOK[e.kind]?.label ?? e.kind, POWER_LOOK[e.kind]?.color); }
         else if (e.k === "buy" && e.pid === myId) play("chips1|chips2", { vol: 0.5 });
         else if (e.k === "swap" && e.pid === myId) play("ratchet", { vol: 0.5 });
-        else if (e.k === "roll") play("whoosh1|whoosh2", { vol: 0.3, gap: 0.1 });
+        else if (e.k === "jump") play("whoosh1|whoosh2", { vol: 0.3, gap: 0.1 });
+        else if (e.k === "land") play("thud2", { vol: e.pid === myId ? 0.3 : 0.15, gap: 0.08 });
+        else if (e.k === "cliff" && e.pid === myId) { const t = tooHigh.cliff(); if (t) c.toast(t, "#ffd43b"); }
         else if (e.k === "splinter") play("wrench", { vol: 0.4 });
         else if (e.k === "block") play("anvil", { vol: 0.15, gap: 0.15 });
         else if (e.k === "blocked") { scene.blocked(e.x, e.y); marks.add(e.x, e.y, now); play("anvil", { vol: 0.2, gap: 0.15 }); }
@@ -244,9 +248,9 @@ export default function flintlock(c: GameCtx): GameClient {
           if (shop.isOpen) paint("supplies"); // only the open popover repaints (F4)
           if (armory.isOpen) paint("armory");
         }
-        const gv = gunVerb(me, st.swap_lock), rv = rollVerb(me, st.roll_cd ?? 3);
+        const gv = gunVerb(me, st.swap_lock), jv = jumpVerb(me, st.jump_cd ?? 2);
         shell.bar.update("fire", { cost: gv.left, ready: gv.ready, cool: gv.cool, on: mouse.down && gv.ready });
-        shell.bar.update("roll", { cost: rv.left, ready: rv.ready, cool: rv.cool });
+        shell.bar.update("jump", { cost: jv.left, ready: jv.ready, cool: jv.cool });
         for (const gd of order.gadgets) {
           const have = me.alive && me.inv[gd] > 0;
           shell.bar.update(`use-${gd}`, { cost: `x${me.inv[gd] ?? 0}`, disabled: !have, ready: have });
@@ -257,7 +261,7 @@ export default function flintlock(c: GameCtx): GameClient {
           rows: [
             ["Health", `${me.hp}${me.wd ? ` + ${me.wd} ward` : ""}${me.heal ? " (healing)" : ""}`],
             ["Gun", gunState(me, gunName(me.gun))],
-            ["Roll", me.roll > 0 ? `${me.roll} s` : "ready (Space)"],
+            ["Jump", me.jump > 0 ? `${me.jump} s` : "ready (Space)"],
             ...(buffs ? [["Power", buffs] as [string, string]] : []),
             ...(me.fl !== null && me.fl !== undefined ? [["Flag", "you carry it: run home!"] as [string, string]] : []),
           ],
@@ -304,7 +308,7 @@ export default function flintlock(c: GameCtx): GameClient {
         const nb = nextOf.get(p.id);
         const step = q && nb ? Math.hypot(nb.x - q.x, nb.y - q.y) : 0;
         return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: latch.moving(p.id, step, now),
-          rolling: p.rl, firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf, tar: p.tar };
+          jz: blendJz(q?.jz, nb?.jz, t), firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf, tar: p.tar };
       });
       fitShops(); // the open popover only
       scene.resize(w, h, dpr);

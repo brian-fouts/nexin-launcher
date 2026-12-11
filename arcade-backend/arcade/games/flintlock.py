@@ -25,7 +25,10 @@ SPEED = 250
 KNOCK_MAX = 1500  # knockback speed cap (units/s; decays 6/s: at most ~250 units of shove)
 KNOCK_FAR = 0.3  # a pellet at the end of its range pushes this much of a point-blank one
 INPUT_STALE = 0.35  # s without an input from a human: they stop (the client sends one every 50 ms)
-ROLL_DIST, ROLL_TIME, ROLL_CD = 150, 0.3, 3.0
+# the jump (owner 2026-12-11: "they jump, usually off a ledge to another platform"): a ballistic arc, JUMP_DIST on the
+# flat in JUMP_TIME with apex JUMP_H (< LH: never a full level up); it comes down only where z meets the ground, so a
+# drop carries it further (jump_arc). Cooldown counts from landing.
+JUMP_DIST, JUMP_TIME, JUMP_H, JUMP_CD = 230, 0.55, 48, 2.0
 VIEW = 760  # how far you see
 SEE_UP = 150  # you see someone above you (up a cliff) only this close
 HP = 100
@@ -93,6 +96,33 @@ BOT_SCREEN = (680, 554, 355)
 BOT_MEMORY = 6.0  # s a bot remembers an enemy it lost sight of
 
 
+def jump_arc(drop=0.0):
+    """The jump in closed form, the one source for the server step, the bot jump edges and the map tests (J4).
+    `drop`: how many levels below the takeoff ground you come down. g = 8H/T^2, vz = 4H/T, ground speed v = D/T;
+    reach(drop) = v * (vz + sqrt(vz^2 + 2 g drop)) / g (230 u flat, ~291 off one level, ~335 off two)."""
+    g = 8 * JUMP_H / JUMP_TIME ** 2
+    vz = 4 * JUMP_H / JUMP_TIME
+    v = JUMP_DIST / JUMP_TIME
+    air = (vz + math.sqrt(vz * vz + 2 * g * max(0.0, drop) * LH)) / g
+    return {"g": g, "vz": vz, "v": v, "apex": vz * vz / (2 * g), "air": air, "reach": v * air}
+
+
+def reach(drop=0.0):
+    """How far (units) a jump carries you when you land `drop` levels below where you took off."""
+    return jump_arc(drop)["reach"]
+
+
+def dodge_window(above):
+    """Seconds per jump with the feet more than `above` units over the takeoff ground (G3: a ball at that height
+    passes under a jumper only this long)."""
+    a = jump_arc()
+    disc = a["vz"] ** 2 - 2 * a["g"] * above
+    return 2 * math.sqrt(disc) / a["g"] if disc > 0 else 0.0
+
+
+JUMP = jump_arc()
+
+
 def tile_height(ch):
     if ch == "#":
         return None
@@ -138,9 +168,9 @@ class Arena:
         lv = self.level(x, y)
         return WALL_H if lv is None else lv * LH
 
-    def can_walk(self, from_lv, cx, cy, rolling=False):
-        """May someone standing at level `from_lv` step onto tile (cx, cy)? Ramps are half steps; a roll may drop
-        down a cliff, nothing climbs one."""
+    def can_walk(self, from_lv, cx, cy, drop=False):
+        """May someone standing at level `from_lv` step onto tile (cx, cy)? Ramps are half steps; a knockback (`drop`)
+        may shove you down a cliff, nothing climbs one."""
         if not (0 <= cx < self.cols and 0 <= cy < self.rows):
             return False
         to = self.hgt[cy][cx]
@@ -148,7 +178,7 @@ class Arena:
             return False
         if abs(to - from_lv) <= 0.51:
             return True
-        return rolling and to < from_lv
+        return drop and to < from_lv
 
     def sees(self, x1, y1, lv1, x2, y2, lv2, revealed=False):
         """Sight from a body at level lv1 to one at lv2: within VIEW, not up a cliff (unless close or revealed by
@@ -212,9 +242,12 @@ class Gunner:
         self.burst = 0  # volley balls fired this crank
         self.burst_t = 0.0
         self.firing = 99.0  # seconds since the last shot (for the volley gun's slow walk and the reveal)
-        self.roll = 0.0
-        self.roll_cd = 0.0
-        self.roll_dir = (1.0, 0.0)
+        self.air = False  # jumping: feet at z (absolute), rising at vz, carried along jdir; jlv = takeoff level
+        self.z = self.vz = 0.0
+        self.jdir = (1.0, 0.0)
+        self.jlv = 0.0
+        self.jump_cd = 0.0  # counts from landing
+        self.cliff_told = False  # G4: the "too high" event once per life
         self.kx = self.ky = 0.0  # knockback velocity
         self.coins = float(START_COINS)
         self.inv = {g: 0 for g in GADGET_IDS}
@@ -318,7 +351,8 @@ class Game(BaseGame):
         g.x, g.y = x + self.rng.uniform(-14, 14), y + self.rng.uniform(-14, 14)
         g.hp, g.alive, g.shield, g.ward = HP, True, SHIELD, 0.0
         g.kx = g.ky = 0.0
-        g.stuck = g.slow = g.heal = g.roll = 0.0
+        g.stuck = g.slow = g.heal = 0.0
+        g.air, g.vz, g.cliff_told = False, 0.0, False
         g.buffs.clear()
         g.cd = 0.0
         g.burst = 0
@@ -335,6 +369,18 @@ class Game(BaseGame):
     def lv(self, g):
         lv = self.arena.level(g.x, g.y)
         return 0.0 if lv is None else lv
+
+    # J1: the body's height has one source. feet_z for shots, the muzzle, lobs and blast reach; sight_lv (the takeoff
+    # level while in the air) for sight and fog only.
+    def feet_z(self, g):
+        return g.z if g.air else self.arena.ground(g.x, g.y)
+
+    def jz(self, g):
+        """Feet above the ground under you (0 on the ground): the view's `jz`."""
+        return max(0.0, g.z - self.arena.ground(g.x, g.y)) if g.air else 0.0
+
+    def sight_lv(self, g):
+        return g.jlv if g.air else self.lv(g)
 
     # ------------------------------------------------------------ input (never trusted)
     def command(self, pid, msg):
@@ -353,8 +399,8 @@ class Game(BaseGame):
         elif isinstance(go, (list, tuple)) and len(go) == 2:
             g.goal = (num(go[0], g.x, 0, self.arena.w), num(go[1], g.y, 0, self.arena.h))
         act = msg.get("act")
-        if act == "roll":
-            self._roll(g)
+        if act == "jump":
+            self._jump(g)
         elif act == "use":
             self.use(g, msg.get("item"))
         elif act == "buy":
@@ -398,13 +444,16 @@ class Game(BaseGame):
         g.cd = 0.0
         g.burst = 0
 
-    def _roll(self, g):
-        if not g.alive or g.roll_cd > 0 or g.stuck > 0:
+    def _jump(self, g):
+        """J7: only alive, on the ground, off cooldown, not stuck, game on. The way comes from the server's own WASD
+        state, else the facing; it is fixed until you land (no steering in the air)."""
+        if self.result or not g.alive or g.air or g.jump_cd > 0 or g.stuck > 0:
             return
         m = math.hypot(g.mx, g.my)
-        g.roll_dir = (g.mx / m, g.my / m) if m else (math.cos(g.a), math.sin(g.a))
-        g.roll, g.roll_cd = ROLL_TIME, ROLL_CD
-        self.emit("roll", pid=g.pid)
+        g.jdir = (g.mx / m, g.my / m) if m else (math.cos(g.a), math.sin(g.a))
+        g.z, g.jlv = self.feet_z(g), self.lv(g)
+        g.air, g.vz = True, JUMP["vz"]
+        self.emit("jump", pid=g.pid, x=g.x, y=g.y)
 
     # ------------------------------------------------------------ simulation
     def step(self, dt):
@@ -469,7 +518,8 @@ class Game(BaseGame):
                 if k == "ward":
                     g.ward = 0.0
         g.shield = max(0.0, g.shield - dt)
-        g.roll_cd = max(0.0, g.roll_cd - dt)
+        if not g.air:
+            g.jump_cd = max(0.0, g.jump_cd - dt)
         g.stuck = max(0.0, g.stuck - dt)
         g.slow = max(0.0, g.slow - dt)
         g.firing += dt
@@ -483,23 +533,21 @@ class Game(BaseGame):
             step = min(dt, g.heal)
             g.hp = min(HP, g.hp + TONIC[0] / TONIC[1] * step)
             g.heal -= step
-        # move: a roll, else WASD, plus knockback; collisions by the walking rules
-        if g.roll > 0:
-            step = min(dt, g.roll)
-            g.roll -= step
-            sp = ROLL_DIST / ROLL_TIME * step
-            self._move(g, g.roll_dir[0] * sp, g.roll_dir[1] * sp, rolling=True)
+        # move: in the air the jump's arc (plus any knock), else WASD plus knockback by the walking rules
+        if g.air:
+            self._air(g, dt)
         else:
             m = math.hypot(g.mx, g.my)
             if m > 0:
                 self._move(g, g.mx / m * g.speed * dt, g.my / m * g.speed * dt)
+            if g.kx or g.ky:
+                # knocked: may go off a ledge, never up one or through a wall, in short steps so a hard shove can't
+                # skip a wall tile
+                dx, dy = g.kx * dt, g.ky * dt
+                n = max(1, math.ceil(math.hypot(dx, dy) / (R / 2)))
+                for _ in range(n):
+                    self._move(g, dx / n, dy / n, drop=True)
         if g.kx or g.ky:
-            # knocked: by the roll's rules (may go off a ledge, never up one or through a wall), in short steps so
-            # a hard shove can't jump a wall tile
-            dx, dy = g.kx * dt, g.ky * dt
-            n = max(1, math.ceil(math.hypot(dx, dy) / (R / 2)))
-            for _ in range(n):
-                self._move(g, dx / n, dy / n, rolling=True)
             decay = max(0.0, 1 - 6 * dt)
             g.kx, g.ky = g.kx * decay, g.ky * decay
             if abs(g.kx) + abs(g.ky) < 5:
@@ -513,7 +561,7 @@ class Game(BaseGame):
     @staticmethod
     def _break_shield(g):
         """The one way the spawn grace ends early: firing, a gadget, touching any flag, taking a power-up, or leaving
-        the spawn zone. Moving, walking to, rolling, buying, swapping and aiming keep it."""
+        the spawn zone. Moving, walking to, jumping, buying, swapping and aiming keep it."""
         g.shield = 0.0
 
     @staticmethod
@@ -527,23 +575,74 @@ class Game(BaseGame):
         if sp > KNOCK_MAX:
             v.kx, v.ky = v.kx / sp * KNOCK_MAX, v.ky / sp * KNOCK_MAX
 
-    def _move(self, g, dx, dy, rolling=False):
+    def _air(self, g, dt):
+        """One tick of a jump: the arc in sub-steps of at most R/2 (J2, jump + knock), each a move by the air rule;
+        a wall, mantlet or higher ground ahead stops the forward motion (you drop where you are); you land where z
+        meets the ground under you, never inside anything (J3). Tar stops the forward motion too."""
+        if g.stuck > 0:
+            g.jdir = (0.0, 0.0)
+        a = JUMP
+        vx, vy = g.jdir[0] * a["v"] + g.kx, g.jdir[1] * a["v"] + g.ky
+        n = max(1, math.ceil(math.hypot(vx, vy) * dt / (R / 2)))
+        h = dt / n
+        for _ in range(n):
+            g.z += g.vz * h - 0.5 * a["g"] * h * h
+            g.vz -= a["g"] * h
+            x0, y0 = g.x, g.y
+            hit = self._move(g, vx * h, vy * h, air_z=g.z)
+            fwd = vx * g.jdir[0] + vy * g.jdir[1]
+            if hit and fwd > 0 and ((g.x - x0) * g.jdir[0] + (g.y - y0) * g.jdir[1]) < 0.5 * fwd * h:
+                g.jdir = (0.0, 0.0)  # blocked: no more forward motion, fall here
+                vx, vy = g.kx, g.ky
+                if hit == "cliff" and not g.cliff_told:
+                    g.cliff_told = True
+                    self.emit("cliff", pid=g.pid)
+            if self.jz(g) <= 0:  # z met the ground under you
+                g.air, g.vz = False, 0.0
+                g.jump_cd = JUMP_CD
+                self.emit("land", pid=g.pid, x=g.x, y=g.y)
+                return
+
+    def _move(self, g, dx, dy, drop=False, air_z=None):
+        """Move by (dx, dy) with collisions. On the ground by the walking rules (`drop`: may go down a cliff); in the
+        air (`air_z` = the feet) every tile under the body circle whose ground is above max(z, the ground under you
+        + a half step) blocks like a wall. Returns what pushed it ("cliff", "wall", "mantlet") or None."""
         ar = self.arena
+        hgt, cols, rows = ar.hgt, ar.cols, ar.rows
         lv = self.lv(g)
+        # a tile at or below `lo` and at or above `hi` levels is open (None = no bound); walls and outside never are
+        if air_z is None:
+            lo, hi = lv + 0.51, (None if drop else lv - 0.51)
+        else:
+            lo, hi = max(air_z / LH, lv + 0.51) + 1e-6 / LH, None
+
+        def blocked(cx, cy):
+            if not (0 <= cx < cols and 0 <= cy < rows):
+                return True
+            to = hgt[cy][cx]
+            return to is None or to > lo or (hi is not None and to < hi)
+
+        hit = None
         nx = clamp(g.x + dx, R, ar.w - R)
         ny = clamp(g.y + dy, R, ar.h - R)
-        tx0, ty0 = ar.tile(nx - R, ny - R)
-        tx1, ty1 = ar.tile(nx + R, ny + R)
+        tx0, ty0 = int((nx - R) // TILE), int((ny - R) // TILE)
+        tx1, ty1 = int((nx + R) // TILE), int((ny + R) // TILE)
         for cy in range(ty0, ty1 + 1):
             for cx in range(tx0, tx1 + 1):
-                if not ar.can_walk(lv, cx, cy, rolling):
-                    nx, ny, _ = circle_rect_push(nx, ny, R, (cx * TILE, cy * TILE, TILE, TILE))
+                if blocked(cx, cy):
+                    nx, ny, t = circle_rect_push(nx, ny, R, (cx * TILE, cy * TILE, TILE, TILE))
+                    if t:
+                        wall = not (0 <= cx < cols and 0 <= cy < rows) or hgt[cy][cx] is None
+                        hit = (hit or "wall") if wall else "cliff"
         for m in self.mantlets:
-            nx, ny, _ = circle_rect_push(nx, ny, R, m["rect"])
+            nx, ny, t = circle_rect_push(nx, ny, R, m["rect"])
+            if t:
+                hit = hit or "mantlet"
         # never end up inside a tile we may not stand on (a corner push can do that): then don't move
-        if not ar.can_walk(lv, *ar.tile(nx, ny), rolling):
-            return
+        if blocked(int(nx // TILE), int(ny // TILE)):
+            return hit or "wall"
         g.x, g.y = nx, ny
+        return hit
 
     # ------------------------------------------------------------ guns and shots
     def _gun(self, g, dt):
@@ -565,7 +664,7 @@ class Game(BaseGame):
             self._fire(g, gun)
 
     def _origin(self, g):
-        return g.x + math.cos(g.a) * (R + 6), g.y + math.sin(g.a) * (R + 6), self.arena.ground(g.x, g.y) + GUN_Z
+        return g.x + math.cos(g.a) * (R + 6), g.y + math.sin(g.a) * (R + 6), self.feet_z(g) + GUN_Z
 
     def _fire(self, g, gun):
         self._break_shield(g)
@@ -640,7 +739,7 @@ class Game(BaseGame):
                 t = seg_circle_hit(x1, y1, x2, y2, g.x, g.y, R)
                 if t is not None and t < best:
                     zt = z1 + (z2 - z1) * t
-                    gz = ar.ground(g.x, g.y)
+                    gz = self.feet_z(g)  # J1: an airborne body is hit at its real height
                     if gz - 4 <= zt <= gz + BODY_H:
                         if g.shield > 0:
                             if ghost is None or t < ghost[0]:
@@ -753,7 +852,7 @@ class Game(BaseGame):
             if not g.alive or (not everyone and g.team == team):
                 continue
             d = dist(g.x, g.y, x, y)
-            if d > radius + R or abs(self.arena.ground(g.x, g.y) - z) > 2 * LH:
+            if d > radius + R or abs(self.feet_z(g) - z) > 2 * LH:
                 continue
             if self.arena.wall_between(x, y, g.x, g.y):
                 continue
@@ -811,6 +910,7 @@ class Game(BaseGame):
 
     def _kill(self, v, by, gun):
         v.alive, v.hp, v.respawn = False, 0, RESPAWN
+        v.air = False  # death ends a jump
         v.deaths += 1
         bounty = v.streak
         v.streak = 0
@@ -1086,7 +1186,7 @@ class Game(BaseGame):
             return True
         if b.carry is not None:
             return True  # a flag carrier's flag shows them to everyone
-        return self.arena.sees(a.x, a.y, self.lv(a), b.x, b.y, self.lv(b), revealed=b.firing < 1.0)
+        return self.arena.sees(a.x, a.y, self.sight_lv(a), b.x, b.y, self.sight_lv(b), revealed=b.firing < 1.0)
 
     def view(self, pid):
         me = self.gunners.get(pid)
@@ -1102,11 +1202,7 @@ class Game(BaseGame):
 
         out = {
             "t": round(self.time_left), "sd": self.sudden, "score": self.score, "mercy": MERCY,
-            "p": [{"id": g.pid, "n": g.name, "tm": g.team, "x": r1(g.x), "y": r1(g.y), "a": round(g.a, 2),
-                   "hp": round(g.hp), "wd": round(g.ward), "gun": g.gun, "st": g.streak,
-                   "fl": -1 if g.carry is None else g.carry, "sh": math.ceil(g.shield * 10), "rl": g.roll > 0,
-                   "bf": sorted(g.buffs), "tar": g.stuck > 0 or g.slow > 0, "f": g.firing < 0.25}
-                  for g in self.gunners.values() if g.alive and seen_g(g)],
+            "p": [self._pview(g) for g in self.gunners.values() if g.alive and seen_g(g)],
             "pr": [[s["id"], r1(s["x"]), r1(s["y"]), r1(s["z"]), round(s["vx"]), round(s["vy"]), round(s["vz"]),
                     s["k"], s["tm"]] for s in self.shots if near(s["x"], s["y"], s["tm"])],
             "fl": [{"tm": f["team"], "st": f["state"], "x": r1(f["x"]), "y": r1(f["y"]),
@@ -1125,10 +1221,20 @@ class Game(BaseGame):
                          "hp": round(me.hp), "wd": round(me.ward), "coins": int(me.coins), "gun": me.gun,
                          "cd": round(me.cd, 1), "rl": GUNS[me.gun]["reload"], "lock": round(me.lock, 1),
                          "burst": me.burst, "inv": me.inv, "base": self.in_base(me), "shop": self.can_shop(me),
-                         "roll": round(me.roll_cd, 1),
+                         "jump": JUMP_CD if me.air else round(me.jump_cd, 1),
                          "bf": {k: round(v) for k, v in me.buffs.items()}, "tar": me.stuck > 0 or me.slow > 0,
                          "heal": me.heal > 0, "k": me.kills, "d": me.deaths, "st": me.streak, "fl": me.carry}
         return out
+
+    def _pview(self, g):
+        p = {"id": g.pid, "n": g.name, "tm": g.team, "x": r1(g.x), "y": r1(g.y), "a": round(g.a, 2),
+             "hp": round(g.hp), "wd": round(g.ward), "gun": g.gun, "st": g.streak,
+             "fl": -1 if g.carry is None else g.carry, "sh": math.ceil(g.shield * 10),
+             "bf": sorted(g.buffs), "tar": g.stuck > 0 or g.slow > 0, "f": g.firing < 0.25}
+        jz = round(self.jz(g))
+        if jz:  # J8: only in the air (a missing jz is 0 on the client)
+            p["jz"] = jz
+        return p
 
     def static(self):
         """Sent once per connection: the arena, the bases, and the guns and gadgets (tooltips come from here)."""
@@ -1139,7 +1245,7 @@ class Game(BaseGame):
                 "guns": {k: {"name": v["name"], "desc": v["desc"], "kind": v["kind"], "reload": v["reload"],
                              "range": v["range"]} for k, v in GUNS.items()},
                 "gadgets": {k: {"name": v["name"], "desc": v["desc"], "cost": v["cost"]} for k, v in GADGETS.items()},
-                "swap_lock": SWAP_LOCK, "roll_cd": ROLL_CD}
+                "swap_lock": SWAP_LOCK, "jump_cd": JUMP_CD}
 
     # ------------------------------------------------------------ end of game
     def summary(self):

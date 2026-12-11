@@ -5,7 +5,7 @@
 // rooms and pooled effects (flintlockProps.ts). No primitive stand-ins: until the arena and the Gunner art are in, the
 // HUD shows the loading line, and on a failure its error (the C3 load gate).
 import * as THREE from "three";
-import { Heights, rayGround, type Static } from "./flintlockLogic";
+import { Heights, gunnerFeet, rayGround, type Static } from "./flintlockLogic";
 import { WALL_DRAW, arenaLayout, loadGate, stairY, type ArenaStatus, type Layout } from "./flintlockArena";
 import { arenaFetchUrls, arenaTextureUrls } from "./flintlockArenaTextures";
 import { ArenaView } from "./flintlockArenaView";
@@ -18,7 +18,8 @@ import { base } from "./flintlockAssets";
 const CAM = { up: 820, back: 430, fov: 45 };
 const RUN = 250; // the server's run speed (haste x1.4, tar x0.5): drives the run clip's pace
 
-export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: number; moving: boolean; rolling: boolean;
+/** jz: feet above the ground under the Gunner (a jump; 0 on the ground), blended like x/y. */
+export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: number; moving: boolean; jz: number;
   firing: boolean; carry: number; shield: number | boolean; buffs: string[]; tar?: boolean }; // shield: the server's `sh`
 type Actor = { g: Gunner; tm: number; seen: number; diedAt: number | null };
 
@@ -226,7 +227,7 @@ export class FlintScene {
         const speed = p.moving ? RUN * (p.buffs?.includes("haste") ? 1.4 : 1) * (p.tar ? 0.5 : 1) : 0;
         const left = graceLeft(p.shield);
         const gz = this.ground(p.x, p.y);
-        a.g.update(now, dt, { x: p.x, y: p.y, z: gz, a: p.a, speed, rolling: p.rolling, cranking: false,
+        a.g.update(now, dt, { x: p.x, y: p.y, z: gunnerFeet(gz, p.jz), a: p.a, speed, air: p.jz > 0, cranking: false,
           shield: left > 0, shieldLeft: left });
         if (left > 0) this.grace.put(p.x, gz, p.y, graceFrac(p.shield));
       }

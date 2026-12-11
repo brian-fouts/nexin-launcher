@@ -77,16 +77,16 @@ def test_arenas_are_well_formed_and_every_spawn_reaches_both_flags(name):
         assert ar.level(x, y) is not None
 
 
-def test_walking_never_climbs_a_cliff_and_a_roll_drops_down_one():
+def test_walking_never_climbs_a_cliff_and_a_jump_drops_down_one():
     g = game()
     a, _ = two(g)
     put(a, 9.6, 12.5)  # Quarry: the plateau's edge (level 1); level 0 starts at column 10
     a.mx = 1.0
     run(g, 1.0)
     assert g.arena.level(a.x, a.y) == 1.0 and a.x < 10 * T
-    a.roll_cd = 0.0
-    g._roll(a)
-    run(g, 0.5)
+    a.jump_cd = 0.0
+    g._jump(a)
+    run(g, 1.0)
     assert g.arena.level(a.x, a.y) == 0.0
     a.mx = -1.0  # and back up: no
     run(g, 1.0)
@@ -211,13 +211,13 @@ def test_every_spawn_is_inside_the_spawn_zone(name):
             assert F.dist(sx, sy, *ar.flag[t]) < F.GRACE_R - 2 * F.R, (name, t)
 
 
-def test_moving_rolling_buying_swapping_and_aiming_keep_the_grace(wide_zone):
+def test_moving_jumping_buying_swapping_and_aiming_keep_the_grace(wide_zone):
     g = game()
     a, _ = two(g)
     a.x, a.y = g.arena.flag[0]
     a.x += 3 * T
     a.shield = F.SHIELD
-    for msg in ({"mx": 1, "my": 0}, {"mx": 0, "my": 0, "go": [a.x - 2 * T, a.y]}, {"act": "roll"},
+    for msg in ({"mx": 1, "my": 0}, {"mx": 0, "my": 0, "go": [a.x - 2 * T, a.y]}, {"act": "jump"},
                 {"act": "buy", "item": "bomb"}, {"act": "gun", "gun": "mortar"}, {"ax": 0, "ay": 0},
                 {"act": "stop"}):
         g.command("a", msg)

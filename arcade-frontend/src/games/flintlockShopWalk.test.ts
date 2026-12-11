@@ -61,16 +61,16 @@ const ST = {
   guns: { musket: { name: "Long musket", desc: "", kind: "ball", reload: 1.6, range: 900 },
     blunderbuss: { name: "Blunderbuss", desc: "", kind: "spread", reload: 1.2, range: 400 } },
   gadgets: { bomb: { name: "Powder bomb", desc: "", cost: 20 }, tonic: { name: "Tonic", desc: "", cost: 15 } },
-  swap_lock: 5, roll_cd: 3,
+  swap_lock: 5, jump_cd: 2,
 };
 const me = (o: Record<string, unknown>) => ({
   id: "me", tm: 0, alive: true, base: false, coins: 80, inv: { bomb: 1 }, gun: "musket", hp: 100, k: 0, d: 0, st: 0,
-  rs: 0, roll: 0, fl: null, bf: {}, wd: 0, heal: false, cd: 0, lock: 0, burst: 0, rl: 1.6, sh: false, ...o,
+  rs: 0, jump: 0, fl: null, bf: {}, wd: 0, heal: false, cd: 0, lock: 0, burst: 0, rl: 1.6, sh: false, ...o,
 });
 const view = (m: ReturnType<typeof me>) => ({
   me: m, score: [0, 0], t: 300, sd: false,
   board: [{ id: "me", n: "Me", tm: 0, k: m.k, d: m.d, st: 0, c: 0 }],
-  p: m.alive ? [{ id: "me", n: "Me", tm: 0, x: 40, y: 40, a: 0, hp: m.hp, st: 0, wd: 0, f: 0, rl: 0, fl: null, sh: m.sh }] : [],
+  p: m.alive ? [{ id: "me", n: "Me", tm: 0, x: 40, y: 40, a: 0, hp: m.hp, st: 0, wd: 0, f: 0, fl: null, sh: m.sh }] : [],
   pr: [],
 });
 

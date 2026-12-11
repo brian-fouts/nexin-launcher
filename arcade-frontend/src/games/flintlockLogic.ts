@@ -12,7 +12,7 @@ export interface Static {
   guns: Record<string, { name: string; desc: string; kind: string; reload: number; range: number }>;
   gadgets: Record<string, { name: string; desc: string; cost: number }>;
   swap_lock: number;
-  roll_cd?: number;
+  jump_cd?: number;
 }
 
 /** A tile's level: 0/1/2, ramps half-way, walls null (as the server's tile_height). */
@@ -186,9 +186,34 @@ export function gunVerb(me: { cd: number; lock: number; burst: number; rl: numbe
   return verb(me.cd, me.rl);
 }
 
-export function rollVerb(me: { roll: number; alive: boolean }, rollCd: number): VerbLook {
+/** The jump: recharges JUMP_CD s from landing (the server sends the full cooldown while you're in the air). */
+export function jumpVerb(me: { jump?: number; alive: boolean }, jumpCd: number): VerbLook {
   if (!me.alive) return { ready: false, cool: 1, left: "" };
-  return verb(me.roll, rollCd);
+  return verb(me.jump ?? 0, jumpCd);
+}
+
+/** G4: the toast for a jump stopped by a higher cliff, at most once per life (the server's "cliff" event). */
+export const TOO_HIGH = "Too high to jump up: take a ramp";
+export class CliffToast {
+  private shown = false;
+  /** Call on each of my views (alive or not) and on my "cliff" event; returns the text to toast, or null. */
+  alive(alive: boolean) { if (!alive) this.shown = false; }
+  cliff(): string | null {
+    if (this.shown) return null;
+    this.shown = true;
+    return TOO_HIGH;
+  }
+}
+
+/** A Gunner's height above the ground under it, blended between two views like x/y (J9; a missing jz is 0, J8). */
+export function blendJz(a: number | undefined, b: number | undefined, t: number): number {
+  const x = a ?? 0, y = b ?? 0;
+  return x + (y - x) * t;
+}
+
+/** Where the scene puts a Gunner's feet: the ground under it plus its jump height. */
+export function gunnerFeet(ground: number, jz: number | undefined): number {
+  return ground + (jz ?? 0);
 }
 
 /** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry. */

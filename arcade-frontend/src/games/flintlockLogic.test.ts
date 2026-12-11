@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Heights, Ring, GADGET_CODES, GADGET_HOT, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
-import { MoveLatch, flintArmoryItems, flintSupplyItems, gunVerb, rollVerb, type Static } from "./flintlockLogic";
+import { CliffToast, MoveLatch, TOO_HIGH, blendJz, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
 
 const grid = ["####", "#01#", "#ab#", "####"];
@@ -127,7 +127,7 @@ describe("run/stand latch (owner: the character vibrated while moving)", () => {
 });
 
 describe("verb buttons (owner: the main gun is a big icon, green when ready, grey on cooldown)", () => {
-  const me = { cd: 0, lock: 0, burst: 0, rl: 4.5, alive: true, roll: 0 };
+  const me = { cd: 0, lock: 0, burst: 0, rl: 4.5, alive: true, jump: 0 };
   it("gun: ready, reloading with the part left, unpacking after a swap, firing a burst, dead", () => {
     expect(gunVerb(me, 1.5)).toEqual({ ready: true, cool: 0, left: "" });
     expect(gunVerb({ ...me, cd: 2.25 }, 1.5)).toEqual({ ready: false, cool: 0.5, left: "2.3s" });
@@ -135,9 +135,35 @@ describe("verb buttons (owner: the main gun is a big icon, green when ready, gre
     expect(gunVerb({ ...me, burst: 3, cd: 0 }, 1.5).ready).toBe(true);
     expect(gunVerb({ ...me, alive: false }, 1.5).ready).toBe(false);
   });
-  it("roll: recharge from the server's roll_cd", () => {
-    expect(rollVerb(me, 3)).toMatchObject({ ready: true });
-    expect(rollVerb({ ...me, roll: 1.5 }, 3)).toEqual({ ready: false, cool: 0.5, left: "1.5s" });
+  it("jump: the 2 s cooldown from the server's jump_cd (full while in the air), not ready when dead", () => {
+    expect(jumpVerb(me, 2)).toMatchObject({ ready: true });
+    expect(jumpVerb({ ...me, jump: 2 }, 2)).toEqual({ ready: false, cool: 1, left: "2.0s" });
+    expect(jumpVerb({ ...me, jump: 0.5 }, 2)).toEqual({ ready: false, cool: 0.25, left: "0.5s" });
+    expect(jumpVerb({ alive: true }, 2).ready).toBe(true); // an older backend sends no jump: ready
+    expect(jumpVerb({ ...me, alive: false }, 2).ready).toBe(false);
+  });
+});
+
+describe("jump (owner: players jump off a ledge to another platform, not roll)", () => {
+  it("G4: the 'too high' toast shows once per life", () => {
+    const t = new CliffToast();
+    t.alive(true);
+    expect(t.cliff()).toBe(TOO_HIGH);
+    expect(TOO_HIGH).toBe("Too high to jump up: take a ramp");
+    expect(t.cliff()).toBeNull();
+    t.alive(true);
+    expect(t.cliff()).toBeNull();
+    t.alive(false); // died: the next life may be told again
+    t.alive(true);
+    expect(t.cliff()).toBe(TOO_HIGH);
+  });
+  it("J8/J9: jz blends like x/y between two views and a missing jz is 0; the feet sit at ground + jz", () => {
+    expect(blendJz(0, 40, 0.5)).toBe(20);
+    expect(blendJz(undefined, 40, 0.25)).toBe(10);
+    expect(blendJz(undefined, undefined, 0.7)).toBe(0);
+    expect(gunnerFeet(64, 30)).toBe(94);
+    expect(gunnerFeet(128, undefined)).toBe(128);
+    expect(gunnerFeet(0, 0)).toBe(0);
   });
 });
 

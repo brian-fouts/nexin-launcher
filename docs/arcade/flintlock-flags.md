@@ -31,7 +31,8 @@ Code:
 
 - **Every shot is a real ball in the air.** Balls fly in 3D and hit the first thing in their way: a wall, a cliff
   edge, a mantlet, a powder keg, a barrel or a body. High ground matters because you shoot down over the edge while
-  the cliff covers you. A mortar shell arcs over a mantlet, and a jump carries you off a ledge onto a flag runner (plan "jump, not roll").
+  the cliff covers you. A mortar shell arcs over a mantlet, and a jump carries you off a ledge onto a flag runner: dropping off the high
+  ground is fast, but climbing back means walking round to a ramp.
 - **The bounty economy makes the hot player a piñata.** A kill pays (the victim's streak + 1) x 5 coins. The kill
   feed shows the streak in brackets, so everyone sees who is worth chasing. Coins buy gadgets at your base.
 - **Four guns with distinct jobs, swapped only at base (5 s unpack) or while dead (ready on respawn).** The long musket is a one-ball sniper
@@ -55,7 +56,7 @@ Teammates and flag carriers are always visible. Firing reveals you for 1 s.
 | Thing | Value |
 |---|---|
 | Health | 100. Respawn after 8 s with a 5 s spawn grace (no damage, tar or knockback; shots pass through; ends on firing, a gadget, a flag or power-up touch, or going > 640 u from your flag; owner 2026-12-11) |
-| Move | 250 u/s. Roll: 150 u in 0.3 s, 3 s cooldown, and the only way down a cliff |
+| Move | 250 u/s. Jump (Space): 230 u flat in 0.55 s, apex 48 u (< one level), 2 s cooldown from landing; further off a drop (`reach(drop)`, about 291 u off one level, 335 off two). The only way down a cliff; never up one |
 | Coins | 50 at the start, +1 per 2.5 s, a kill pays (streak + 1) x 5 |
 | Flags | Touch to take. A capture needs only the enemy flag in your circle. A dropped flag goes home after 10 s (or when touched by its team). A new flag appears 10 s after a capture |
 | End | Time limit (5-25 min, default 10): most captures wins. 3 ahead ends it early. A tie goes to sudden death (next capture wins, a draw after 5 min) |
@@ -103,7 +104,7 @@ reaches captures within the first minute.
 ## Controls and screen
 
 - WASD moves. The mouse aims at the ground under the cursor, and heights count: the ray stops on a raised tile.
-- Hold the left button to fire. Space rolls. Gadgets on the keys around WASD: **Q bomb, E tonic, R tar, F mantlet,
+- Hold the left button to fire. Space jumps (off a ledge, across a gap; never up a cliff). Gadgets on the keys around WASD: **Q bomb, E tonic, R tar, F mantlet,
   G keg** (most used nearest). Letter keys count by position (`e.code`), so WASD and Q E R F G sit in the same place
   on AZERTY. Holding a key uses one gadget (no auto-repeat); Ctrl/Alt/Shift/Cmd combos use nothing; 1-0 do nothing.
 - Two popovers, available at your base or while dead (server `can_shop`, sent as `me.shop`): **B = Supplies**
@@ -849,6 +850,21 @@ onto the far tile). Flat, that allows gaps up to 176 u: 2 tiles (128) pass, 3 ti
      - A5 priority order, including firing in the air.
      - A4 landing hand-off to `run` <= 0.08 s with input held.
    - Deploy arcade-frontend.
+
+**Step 1 built (2026-12-12).** What the code does, and the choices the plan left open:
+- `jump_arc(drop)` in `flintlock.py` is the one source of g, vz, v, apex, airtime and reach (J4); `reach()` and
+  `dodge_window()` call it. The server step integrates the same arc exactly in sub-steps of at most R/2 (J2), so its
+  landing matches the formula within a few units (tests: drops 0/1/2, within R).
+- In the air, a tile blocks like a wall when its ground is above max(feet z, the ground under you + a half step). The
+  half step keeps ramps jumpable from their foot (as walking), and the feet term keeps a falling body out of any
+  cliff face it drops beside. A block that stops the forward motion drops you where you are.
+- `jz` is the feet above the ground under the body now (not the takeoff ground), so the client's `ground + jz` is
+  right over a gap too. It is sent only while it is above 0 (a missing `jz` is 0, J8), which makes the 12-Gunner
+  state no bigger than the old one with `rl`.
+- The view's `me.jump` is the full 2 s while in the air, then counts down from landing.
+- Events: `jump` (whoosh), `land` (thud), `cliff` (G4 toast "Too high to jump up: take a ramp", sent once per life).
+- **G3 tuning record:** the dodge window, the time per jump with the feet above 32 u, is `dodge_window(32)` =
+  0.318 s of the 0.55 s airtime. The test caps it at 0.35 s.
 
 **Done means** (verifier, arcade.loki-console.com Flintlock Flags vs bots, both arenas):
 - The bar shows "Jump (Space)" and there is no "Roll" anywhere.

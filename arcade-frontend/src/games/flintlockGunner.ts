@@ -72,9 +72,9 @@ export function loadGunnerArt(): Promise<GunnerArt> {
   return artPromise;
 }
 
-const ONCE = new Set(["die", "hit", "roll", "attack"]);
+const ONCE = new Set(["die", "hit", "attack"]);
 const FADE = 0.15;
-const RUN_SPEED = 250, ROLL_TIME = 0.3;
+const RUN_SPEED = 250;
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 /** One Gunner on the field: the skinned body (shared geometry, one of the four materials), clips, the gun. */
@@ -145,7 +145,7 @@ export class Gunner {
   }
 
   /** Per frame: place (metres), pick the clip from what the server says the player does, step the mixer and gun. */
-  update(now: number, dt: number, s: { x: number; y: number; z: number; a: number; speed: number; rolling: boolean;
+  update(now: number, dt: number, s: { x: number; y: number; z: number; a: number; speed: number; air: boolean;
     cranking: boolean; shield: boolean; shieldLeft: number }) {
     this.root.position.set(s.x / UNITS_PER_M, s.z / UNITS_PER_M, s.y / UNITS_PER_M);
     this.root.rotation.y = Math.PI / 2 - s.a; // the model faces +Z; world angle 0 = +x
@@ -154,7 +154,9 @@ export class Gunner {
     for (const m of this.mesh) if (m.material !== mat) m.material = mat;
     if (this.dead) this.dead = false; // seen alive again: respawned
     if (this.once && now >= this.once.until) this.once = null;
-    if (s.rolling) { this.once = null; this.play("roll", (this.acts.get("roll")?.getClip().duration ?? ROLL_TIME) / ROLL_TIME); }
+    // in the air (a jump): hold the run frame until the jump clips land (plan step 5; A1, temporary); hips height comes
+    // only from the root's lift (A2)
+    if (s.air) { if (!this.once) this.play("run", 0); }
     else if (this.once) { /* the one-shot plays out */ }
     else if (s.speed > 20) {
       if (s.cranking) this.play("walk", Math.min(1.4, s.speed / (RUN_SPEED * 0.5)));
