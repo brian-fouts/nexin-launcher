@@ -73,6 +73,8 @@ and for the ball-shaped shell or bomb geometry if the artist's model is not used
   colours. The team must read **from every facing**: seen from the back the cloak carries it; facing the camera,
   the hood, the lining and the cloak edges at the shoulders must still be at least a quarter of the Gunner's
   pixels at 25 px (step 2 review: with the outer face alone, a Gunner facing the camera showed only a hood tip).
+  The cloth waist sash is dyed too (accepted in the step 2 re-review: without it a Gunner turned 20-45° to camera-left
+  was only 14-20% dyed). Built (905f458): 24-41% dyed facing, 51-69% from the side and back, at 25 px.
 - **The dye:** a dyed wool, not paint. It is muted and keeps the fabric's light and shade: tint = base / mean(base over
   the masked cloth) x dye, so the cloth's mean equals the dye (the cloak texture is very dark, linear luma about 0.03,
   so a fixed luma factor turns both teams black). Blended by the mask; no flat fill, no emissive. Lit highlights
