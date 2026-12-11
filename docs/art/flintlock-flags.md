@@ -521,6 +521,16 @@ L-10. /credits lists `stone_brick_wall_001`, `rocks_ground_01`, `quarry_wall`, `
   - The scatter rocks on the rim get the same treatment.
 - Review reports from now on measure each team's dyed-pixel grey per level (the L-4 rule). Step 5's report has none.
 
+### Step 5 fix round rulings (2026-12-12, 736e13b)
+
+- Accepted: block tops, rim, lips and scatter use one top-down projection with smooth tops, and the patchwork is gone.
+- **Follow-up, step 7 (Quarry floor values, L-4):** the measured dyed-pixel grey is Red 0.16-0.18 and Green
+  0.57-0.58 in the Quarry. Green sits within 0.06 of level 1 (0.51) and 0 of level 2 (0.57), so it fails the
+  ≥ 0.10 rule. The rule moves the floors, not the dye.
+  - New Quarry targets: **0.34 / 0.45 / 0.70** (level 0 damp, level 2 sunlit pale rock, p99 ≤ 0.92).
+  - Every floor must sit outside 0.47-0.68 and be ≥ 0.28.
+  - Old Fort passes (Red 0.18-0.22, Green 0.63-0.65 against 0.42/0.53) and keeps its values.
+
 ### What stays temporary in this pass
 
 Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
