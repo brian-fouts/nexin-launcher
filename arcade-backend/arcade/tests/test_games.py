@@ -232,9 +232,9 @@ def test_castle_units_are_monsters_that_show_when_they_fight():
     fought = died = False
     for _ in range(int(240 * castle.TICK)):
         g.step(1 / castle.TICK)
-        flat = g.view("h")["u"]  # 5 ints a unit (castle.py wire_units): code bit 0 = fighting
+        flat = g.view("h")["u"]  # 5 ints a unit (castle.py wire_units): code bit 1 = fighting (bit 0 = slowed)
         assert len(flat) == 5 * len(g.units)
-        fought = fought or any(flat[i + 1] & 1 for i in range(0, len(flat), 5))
+        fought = fought or any(flat[i + 1] & 2 for i in range(0, len(flat), 5))
         for e in g.fx:
             if e.get("k") == "die":
                 assert "id" in e
