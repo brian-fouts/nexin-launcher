@@ -1384,6 +1384,14 @@ the forearm, hands turn 35 deg inward and fingers curl 55 deg at the clamp. Loos
 the two arm strips turned from hanging straight down in the bind to trailing along the arm (75 deg), rigidly
 skinned to arm/forearm, so they no longer stick out as boards with the arms down or forward; thigh strips 100%
 UpLeg (no Hips share). Full 1.21 MB, game 0.44 MB.
+Live verify fixes (artist, 2026-12-11): game LOD skeleton pruned 65 -> 22 joints (fingers, HeadTop_End, Toe_End
+dropped, their vertices on the hand/head/foot; gate rule game-joints now allows a subset of the full model's joints);
+Crowd, 100 game-LOD mummies at 4x throttle (local file, same session): 57-60 fps, animate 6.2-6.9 ms, draw 7.8-9.5 ms,
+102 calls, 301k tris (65 joints: 31-34 fps, 11.3-13.7 / 15.6-18.7 ms; fae control 58-60 fps, 5.1-5.6 / 7.9-8.8 ms).
+Rise: the left foot lifts to its idle height before stepping to the idle spot (two-bone IK; toe slide 0.048 m).
+Grasp: finger curl about each joint's own bind-pose axis (no flips), Hips lifted 8 mm where the straightened toes
+touched below the floor. Arm strips lie flat along the arm, 75% length, on the arm's underside (no jut in die).
+Menagerie: Rise cuts in (blendIn 0): any cross-fade from standing swings the legs through the floor.
 
 ### Flesh golem (`flesh-golem`, "Flesh golem")
 

@@ -118,7 +118,9 @@ export const CHARACTERS: Creature[] = [
   { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'Updated: Mummy Grasp (two-arm reach) and Rise (stiff rise from its back)',
     // owner 2026-12-11 "the transition from walk to attack doesn't look that smooth": Injured Walk leans the hips ~25 deg
     // off Grasp/Shove frame 0, so both cross-fade in slower and the walk eases to a stop (Move.blendIn, menagerieBlend.test.ts)
-    moves: { attack: { clip: 'attack', blendIn: 0.35 }, hit: { clip: 'hit', blendIn: 0.3 } }, labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
+    moves: { attack: { clip: 'attack', blendIn: 0.35 }, hit: { clip: 'hit', blendIn: 0.3 },
+      // Rise starts lying down: a cross-fade from standing swings the legs through the floor, so it cuts (menagerieBlend.test.ts)
+      rise: { clip: 'rise', blendIn: 0 } }, labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
   // the Werewolf was pulled 2026-12-11 (owner: "has no redeeming qualities"); its files are parked in the art image
   // (parked/werewolf-howling.glb) and it returns rebuilt in plan feedback-2026-12-11 "Werewolf redo" step 5
   // the Scarecrow (horror five, plan 2026-12-10 step 9): pick 1 (Purple.Point) failed the AI check (its page says Sora +

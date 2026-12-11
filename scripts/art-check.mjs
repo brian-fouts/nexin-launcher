@@ -35,7 +35,7 @@ export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
 const MB = 1024 * 1024
 /** F3: full models, characters/*.glb */
 export const FULL = { tris: 20000, joints: 65, imagePx: 2048, warnPx: 1024, textureBytes: 24 * MB, primitives: 4, materials: 4, fileBytes: 3 * MB }
-/** F4: game LODs, characters/game/*.glb (joints: the same count as the full model, and <= 65) */
+/** F4: game LODs, characters/game/*.glb (joints: a subset of the full model's, by name, and <= 65) */
 export const GAME = { tris: 3500, joints: 65, imagePx: 256, primitives: 1, materials: 1, fileBytes: 600 * 1024 }
 /** G1: full guns, characters/guns/*.glb (no skin, joints or clips: G3) */
 export const GUN_FULL = { tris: 3000, imagePx: 1024, textureBytes: 6 * MB, primitives: 2, materials: 2, fileBytes: 512 * 1024 }
@@ -230,6 +230,7 @@ export function measure(file) {
   return {
     bytes: buf.length, tris, primitives, materials: (json.materials ?? []).length,
     joints: Math.max(0, ...(json.skins ?? []).map((s) => s.joints.length)),
+    jointNames: [...new Set((json.skins ?? []).flatMap((s) => s.joints.map((j) => json.nodes?.[j]?.name ?? `node ${j}`)))],
     images, clips, required: json.extensionsRequired ?? [], used: json.extensionsUsed ?? [],
     badInputs: badInputs(json, bin),
   }
@@ -343,7 +344,10 @@ export function check(m, kind, full, id = null, allClips = ALL_CLIPS) {
   if (bad.length) fail('extensions', `no decoder for ${bad.join(', ')}`)
   if (m.badInputs?.length) fail('anim-inputs', `${m.badInputs.length} animation channel(s) with input times not strictly increasing (glTF requires it), e.g. ${m.badInputs[0]}`)
   if (kind === 'game' && full) {
-    if (m.joints !== full.joints) fail('game-joints', `${m.joints} joints, its full model has ${full.joints}`)
+    // a game LOD may drop joints (fingers, end joints: the crowd's per-frame cost) but never add or rename one
+    // (live verify 2026-12-11, 100 mummies at 4x throttle: 65 joints cost 15 ms update)
+    const extra = (m.jointNames ?? []).filter((n) => !(full.jointNames ?? []).includes(n))
+    if (m.joints > full.joints || extra.length) fail('game-joints', `${m.joints} joints, its full model has ${full.joints}${extra.length ? `; not in the full model: ${extra.slice(0, 3).join(', ')}` : ''}`)
     const fullKinds = clipKinds(full.clips), names = new Set(m.clips.map((c) => c.name))
     const missing = KINDS.map((k) => fullKinds[k].clip).filter((c) => c && !names.has(c))
     if (missing.length) fail('game-clips', `missing the full model's clips ${missing.join(', ')}`)

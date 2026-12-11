@@ -48,6 +48,7 @@ for c in no-move:move no-attack:attack no-hit:hit no-die:die short-clip:hit tria
   has "gate: $name names the rule ($rule)" "x $rule:" "$out"
   node "$CHECK" --report "$T/fx/$name" > /dev/null; check "gate: $name in report mode exits 0" 0 $?
 done
+node "$FX" "$T/fx/game-joints-subset" game-joints-subset; node "$CHECK" "$T/fx/game-joints-subset" > /dev/null; check "gate: a game LOD with fewer joints than its full model passes" 0 $?
 [[ $(wc -c < "$T/fx/pass/characters/beast.glb") -lt 10240 ]]; check "gate: fixtures stay under 10 KB" 0 $?
 out=$(node "$CHECK" "$T/fx/pass/missing-folder" 2>&1); check "gate: no folder, usage error" 2 $?
 has "gate: reads the clip names from the Menagerie's list" "matchmaker-frontend/src/pages/menagerieClips.json" "$(cat "$CHECK")"

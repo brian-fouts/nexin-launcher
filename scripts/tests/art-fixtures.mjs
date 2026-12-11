@@ -3,7 +3,7 @@
 // (except the file-size case, padded on purpose; it is generated in a temp folder, never committed).
 //   node scripts/tests/art-fixtures.mjs <out folder> <case> [model id=beast]
 // Cases: pass, no-move, no-attack, no-hit, no-die, short-clip, triangles, joints, image-size, file-size,
-//        game-lod-missing, extension, anim-inputs, game-triangles, game-joints, all-clips, all-clips-missing
+//        game-lod-missing, extension, anim-inputs, game-triangles, game-joints, game-joints-subset, all-clips, all-clips-missing
 // Gun cases (G5, plan 18; characters/guns/ + characters/guns/game/): gun-pass (a 1 m rod), gun-triangles,
 //        gun-no-muzzle, gun-skinned, gun-game-primitives, gun-long (a 2 m gun)
 // Clip pose cases (scripts/art-pose.mjs, model id mummy): pose-pass, pose-floor, pose-hands-high, pose-reach,
@@ -124,7 +124,8 @@ export function fixture(name) {
     case 'extension': return { full: { ...full, required: ['KHR_draco_mesh_compression'] }, game }
     case 'anim-inputs': return { full: { ...full, flatTimes: true }, game }
     case 'game-triangles': return { full, game: { ...game, tris: 3501 } }
-    case 'game-joints': return { full, game: { ...game, joints: 40 } }
+    case 'game-joints': return { full, game: { ...game, joints: 60 } }
+    case 'game-joints-subset': return { full, game: { ...game, joints: 22 } }
     case 'all-clips': return both({ clips: EXTRAS })
     case 'all-clips-missing': return { full: { ...full, clips: EXTRAS }, game: { ...game, clips: EXTRAS.filter(([n]) => n !== 'bite' && n !== 'takeoff') } }
     default: throw new Error(`unknown case ${name}`)

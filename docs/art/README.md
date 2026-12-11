@@ -253,7 +253,7 @@ anything is hashed or built and art.lock stays as it was. It checks `characters/
 `characters/game/*.glb` (game LOD): a move, attack, hit and die clip each > 0.2 s (names:
 `matchmaker-frontend/src/pages/menagerieClips.json`, the Menagerie's list); full <= 20k triangles, <= 65 joints,
 images <= 2048 px (warn > 1024), decoded textures <= 24 MB, <= 4 primitives and materials, <= 3 MB; game LOD
-<= 3,500 triangles, 1 primitive/material, images <= 256 px, <= 600 KB, same joints and clips as its full model; every
+<= 3,500 triangles, 1 primitive/material, images <= 256 px, <= 600 KB, its joints a subset of the full model's (by name: a game LOD may drop fingers and end joints, live verify 2026-12-11) and the same clips; every
 full model needs a game LOD; no Draco/meshopt/KTX2. `--report` prints the table without failing. Files that failed
 on 2026-12-10 are on the script's ALLOW list, each pinned to its exact file (sha256) with the reason: a replaced
 file must pass.
