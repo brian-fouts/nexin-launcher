@@ -62,3 +62,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .summary td.best { color: #ffd43b; font-weight: 700; }
 .summary tr.out td, .summary tr.out td.best { color: #a8443a; font-weight: 400; }
 .summary td .sw { display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.7); }
+
+/* No selectable text anywhere in a game: drag-select and double-click selection steal focus and break hotkeys.
+   Typing fields stay selectable. Guarded by noTextSelect.test.ts. */
+html, body, *, *::before, *::after { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }

@@ -185,3 +185,8 @@ button { font: inherit; cursor: pointer; }
   .seat-name { font-size: 12px; max-width: 90px; }
   .blinds .muted { display: none; }
 }
+
+/* No selectable text anywhere in a game: drag-select and double-click selection steal focus and break hotkeys.
+   Typing fields stay selectable. Guarded by noTextSelect.test.ts. */
+html, body, *, *::before, *::after { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
