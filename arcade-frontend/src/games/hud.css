@@ -52,6 +52,12 @@
 .hud-res-slot b { font-family: var(--hud-serif); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .2px; }
 .hud-res-slot small { color: var(--hud-dim); font-size: 11px; }
 .hud-res-coins b { color: var(--hud-gold); }
+/* a counter that just went up from something you did (Hud.pulse: castle kill gold) */
+.hud-res-pulse { animation: hud-res-pulse .6s ease-out; }
+.hud-res-pulse b { animation: hud-res-pop .6s ease-out; display: inline-block; }
+@keyframes hud-res-pulse { 0% { box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55), 0 0 14px 3px rgba(240,205,114,.85); }
+  100% { box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55), 0 0 0 0 rgba(240,205,114,0); } }
+@keyframes hud-res-pop { 0% { transform: scale(1.35); color: #fff1c2; } 100% { transform: scale(1); } }
 /* the coin: a drawn gold disc instead of the emoji glyph */
 .hud-res-coins .ic { align-self: center; flex: none; width: 16px; height: 16px; font-size: 0; color: transparent; text-shadow: none; filter: none; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff1c2 0 1px, #f0cd72 2.5px, #d9a940 5px, #a87a26 7px, #6e4f18 8px);

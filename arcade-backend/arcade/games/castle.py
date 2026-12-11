@@ -730,10 +730,14 @@ class Game(BaseGame):
                 self._credit(u["owner"], "dmg", hit)
                 if b["hp"] <= 0:
                     self._drop(b)
-                    self.emit("rubble", x=b["x"], y=b["y"])
                     if u["owner"] in self.players:
-                        self.players[u["owner"]]["gold"] += BUILDINGS[b["kind"]]["cost"] // 4
+                        loot = BUILDINGS[b["kind"]]["cost"] // 4
+                        self.players[u["owner"]]["gold"] += loot
                         self.players[u["owner"]]["razed"] += 1
+                        # `by` + `g`: the earner's client floats "+g" over the rubble (castleGold.ts)
+                        self.emit("rubble", x=b["x"], y=b["y"], by=u["owner"], g=loot)
+                    else:
+                        self.emit("rubble", x=b["x"], y=b["y"])
         else:
             hit = min(self.castle[ref], dmg * MATRIX[spec["atk"]]["fort"] * spec.get("vs_fort", 1.0))
             self.castle[ref] -= hit
@@ -751,10 +755,14 @@ class Game(BaseGame):
         if v["hp"] <= 0 and v["id"] in self.units:
             del self.units[v["id"]]
             self._credit(v["owner"], "lost", 1)
-            self.emit("die", id=v["id"], x=v["x"], y=v["y"], kind=v["kind"])
             if by in self.players:
-                self.players[by]["gold"] += UNITS[v["kind"]]["bounty"]
+                bounty = UNITS[v["kind"]]["bounty"]
+                self.players[by]["gold"] += bounty
                 self.players[by]["kills"] += 1
+                # `by` + `g`: the killer's client floats "+g" gold over the body (castleGold.ts)
+                self.emit("die", id=v["id"], x=v["x"], y=v["y"], kind=v["kind"], by=by, g=bounty)
+            else:  # the castle gun: no one is paid
+                self.emit("die", id=v["id"], x=v["x"], y=v["y"], kind=v["kind"])
 
     def _castles(self, dt):
         for t in (0, 1):

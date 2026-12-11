@@ -25,6 +25,9 @@ Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/ca
   Tower, Healing Shrine, Bank. Sell for half. (2026-12-07, owner: "real towers and real monsters": the units are the
   art package's monsters, 3D and animated; the code keeps the old keys footman/archer/raider/knight/wizard/catapult.)
 - Kill bounty goes to the owner of the killing unit's building; destroying a building pays a quarter of its cost.
+  Feedback (owner 2026-12-11: "when you kill an enemy ... you should get gold. please create a feedback mechanism"):
+  each kill that pays you floats a gold "+N" up from the body (razed building: a bigger one), plays a coin clink and
+  makes the coin counter glow (`die`/`rubble` events carry `by` + `g`; `castleGold.ts`, `Hud.pulse`).
 - Castles have 4000 HP and a defensive gun. Win: destroy the enemy castle; after 25 minutes, more castle HP wins.
 
 ## Fliers (owner, 2026-12-07)

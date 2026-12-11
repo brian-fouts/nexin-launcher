@@ -34,6 +34,7 @@ import { PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUn
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
 import { ARROW_WEAPONS, drawArrows, newArrow, type Arrow } from "./arrowFx";
+import { goldPops } from "./castleGold";
 
 /** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame). */
 export type CastleOpts = { fitAll?: boolean };
@@ -329,6 +330,10 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         }
         else if (e.k === "castle_fall") play("boom3", { vol: 1 });
       }
+      // kill gold (owner 2026-12-11): "+6" floats up from each kill that paid you, a coin clink, the coin counter glows
+      const pops = goldPops(events, g.me?.id);
+      for (const p of pops) fx.push({ kind: "text", x: p.x, y: p.y, t0: now, life: p.big ? 1400 : 1000, color: "#f0cd72", text: p.text, size: p.big ? 22 : 15 });
+      if (pops.length) { play("chips1|chips2", { vol: 0.18, gap: 0.25 }); hud.pulse("coins"); }
       perfAdd("logic", t0);
     },
     frame(now) {

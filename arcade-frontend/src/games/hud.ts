@@ -33,6 +33,8 @@ export class Hud {
   private sbOpen = true;
   private tip: AffordTip;
   private resKey = "";
+  private pulseKey = "";
+  private pulseUntil = 0;
   private selKey = "";
   private bottom = -1;
   private tipTimer = 0;
@@ -103,7 +105,7 @@ export class Hud {
     this.resKey = key;
     this.res.replaceChildren(...slots.map((r) => {
       const d = document.createElement("div");
-      d.className = `hud-res-slot hud-res-${r.key}`;
+      d.className = `hud-res-slot hud-res-${r.key}${r.key === this.pulseKey && performance.now() < this.pulseUntil ? " hud-res-pulse" : ""}`;
       if (r.title) d.title = r.title;
       const ic = document.createElement("span"); ic.className = "ic"; ic.textContent = r.icon;
       const v = document.createElement("b"); v.textContent = fmtAmount(r.value);
@@ -111,6 +113,18 @@ export class Hud {
       if (r.rate) { const s = document.createElement("small"); s.textContent = r.rate; d.append(s); }
       return d;
     }));
+  }
+
+  /** Flashes one counter (e.g. coins when a kill pays you): a short brass glow + pop (hud.css .hud-res-pulse). Each call
+   *  restarts it, so a run of kills keeps it lit. */
+  pulse(key: string, ms = 600) {
+    this.pulseKey = key;
+    this.pulseUntil = performance.now() + ms;
+    const el = this.res.querySelector<HTMLElement>(`.hud-res-${key}`);
+    if (!el) return;
+    el.classList.remove("hud-res-pulse");
+    void el.offsetWidth; // restart the animation
+    el.classList.add("hud-res-pulse");
   }
 
   /** The compact scoreboard (top right, under the resource bar): player name -> colour, a score when given. The ▲/▼
