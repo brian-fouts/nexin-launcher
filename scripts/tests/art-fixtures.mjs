@@ -3,7 +3,8 @@
 // (except the file-size case, padded on purpose; it is generated in a temp folder, never committed).
 //   node scripts/tests/art-fixtures.mjs <out folder> <case> [model id=beast]
 // Cases: pass, no-move, no-attack, no-hit, no-die, short-clip, triangles, joints, image-size, file-size,
-//        game-lod-missing, extension, anim-inputs, game-triangles, game-joints, game-joints-subset, all-clips, all-clips-missing
+//        game-lod-missing, extension, anim-inputs, game-triangles, game-joints, game-joints-subset,
+//        game-joints-renamed, all-clips, all-clips-missing
 // Gun cases (G5, plan 18; characters/guns/ + characters/guns/game/): gun-pass (a 1 m rod), gun-triangles,
 //        gun-no-muzzle, gun-skinned, gun-game-primitives, gun-long (a 2 m gun)
 // Clip pose cases (scripts/art-pose.mjs, model id mummy): pose-pass, pose-floor, pose-hands-high, pose-reach,
@@ -18,8 +19,10 @@ const png = (w, h) => { const b = Buffer.alloc(33); b.writeUInt32BE(0x89504e47, 
 const jpeg = (w, h) => { const b = Buffer.alloc(2 + 18 + 19); b.writeUInt16BE(0xffd8, 0); b.writeUInt16BE(0xffe0, 2); b.writeUInt16BE(16, 4); b.write('JFIF', 6, 'latin1'); b.writeUInt16BE(0xffc0, 20); b.writeUInt16BE(17, 22); b[24] = 8; b.writeUInt16BE(h, 25); b.writeUInt16BE(w, 27); b[29] = 3; return b }
 const webp = (w, h) => { const b = Buffer.alloc(30); b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(22, 4); b.write('WEBPVP8X', 8, 'latin1'); b.writeUInt32LE(10, 16); b.writeUIntLE(w - 1, 24, 3); b.writeUIntLE(h - 1, 27, 3); return b }
 
-/** One GLB: `clips` = [[name, seconds]], `images` = header buffers, `pad` = extra bytes in BIN. */
-export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, clips = [], images = [], required = [], pad = 0, flatTimes = false }) {
+/** One GLB: `clips` = [[name, seconds]], `images` = header buffers, `pad` = extra bytes in BIN.
+ *  Skin joints are distinct named nodes, `mixamorig:J<i>` (so a smaller LOD's joints are a by-name subset of the full
+ *  model's); `rename` maps a joint index to another name (the game-joints-renamed case, M8). */
+export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, rename = {}, clips = [], images = [], required = [], pad = 0, flatTimes = false }) {
   const accessors = [], bufferViews = [], parts = []
   let at = 0
   const view = (buf) => { bufferViews.push({ buffer: 0, byteOffset: at, byteLength: buf.length }); parts.push(buf); at += buf.length; const p = (4 - (at % 4)) % 4; if (p) { parts.push(Buffer.alloc(p)); at += p } return bufferViews.length - 1 }
@@ -36,8 +39,10 @@ export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, c
     return { name, channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }], samplers: [{ input: accessors.length - 2, output: accessors.length - 1 }] }
   })
   const json = {
-    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, skin: 0 }],
-    meshes, accessors, animations, skins: [{ joints: Array.from({ length: joints }, () => 0) }],
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, skin: 0, ...(joints ? { children: Array.from({ length: joints }, (_, i) => i + 1) } : {}) },
+      ...Array.from({ length: joints }, (_, i) => ({ name: rename[i] ?? `mixamorig:J${i}` }))],
+    meshes, accessors, animations, skins: [{ joints: Array.from({ length: joints }, (_, i) => i + 1) }],
     materials: Array.from({ length: materials }, (_, i) => ({ name: `m${i}` })),
     images: images.map((b) => ({ bufferView: view(b), mimeType: 'image/png' })),
     ...(required.length ? { extensionsUsed: required, extensionsRequired: required } : {}),
@@ -126,6 +131,7 @@ export function fixture(name) {
     case 'game-triangles': return { full, game: { ...game, tris: 3501 } }
     case 'game-joints': return { full, game: { ...game, joints: 60 } }
     case 'game-joints-subset': return { full, game: { ...game, joints: 22 } }
+    case 'game-joints-renamed': return { full, game: { ...game, joints: 22, rename: { 21: 'mixamorig:Extra' } } } // fewer joints, one not in the full model (M8)
     case 'all-clips': return both({ clips: EXTRAS })
     case 'all-clips-missing': return { full: { ...full, clips: EXTRAS }, game: { ...game, clips: EXTRAS.filter(([n]) => n !== 'bite' && n !== 'takeoff') } }
     default: throw new Error(`unknown case ${name}`)

@@ -40,7 +40,7 @@ node "$FX" "$T/fx/pass" pass; out=$(node "$CHECK" "$T/fx/pass"); check "gate: a 
 has "gate: the pass fixture reads PNG, JPEG and WebP sizes" "1024,512" "$out"
 for c in no-move:move no-attack:attack no-hit:hit no-die:die short-clip:hit triangles:triangles joints:joints \
          image-size:image-size file-size:file-size game-lod-missing:game-lod-missing extension:extensions anim-inputs:anim-inputs \
-         game-triangles:triangles game-joints:game-joints; do
+         game-triangles:triangles game-joints:game-joints game-joints-renamed:game-joints; do
   name=${c%%:*} rule=${c#*:}
   node "$FX" "$T/fx/$name" "$name"
   out=$(node "$CHECK" "$T/fx/$name"); code=$?
@@ -49,6 +49,8 @@ for c in no-move:move no-attack:attack no-hit:hit no-die:die short-clip:hit tria
   node "$CHECK" --report "$T/fx/$name" > /dev/null; check "gate: $name in report mode exits 0" 0 $?
 done
 node "$FX" "$T/fx/game-joints-subset" game-joints-subset; node "$CHECK" "$T/fx/game-joints-subset" > /dev/null; check "gate: a game LOD with fewer joints than its full model passes" 0 $?
+# M8: fewer joints but one name the full model lacks fails on the name, not the count
+has "gate: game-joints-renamed names the joint not in the full model" "not in the full model: mixamorig:Extra" "$(node "$CHECK" "$T/fx/game-joints-renamed")"
 [[ $(wc -c < "$T/fx/pass/characters/beast.glb") -lt 10240 ]]; check "gate: fixtures stay under 10 KB" 0 $?
 out=$(node "$CHECK" "$T/fx/pass/missing-folder" 2>&1); check "gate: no folder, usage error" 2 $?
 has "gate: reads the clip names from the Menagerie's list" "matchmaker-frontend/src/pages/menagerieClips.json" "$(cat "$CHECK")"
@@ -318,6 +320,9 @@ check "art-image DRY_RUN: art.lock unchanged" "$before" "$(shasum "$R/svc/art.lo
 PATH="$T/bin:$PATH" "$R/scripts/art-image.sh" svc "$T/fx/no-die" > /dev/null 2>&1
 check "art-image: failed gate never reaches aws or docker build" "no" "$([[ -e "$T/called" ]] && echo yes || echo no)"
 check "art-image: failed gate, art.lock unchanged" "$before" "$(shasum "$R/svc/art.lock")"
+PATH="$T/bin:$PATH" DRY_RUN=1 "$R/scripts/art-image.sh" svc "$T/fx/game-joints-renamed" > /dev/null 2>&1
+check "art-image: renamed game LOD joint (M8) fails the gate" 1 $?
+check "art-image: renamed game LOD joint, art.lock unchanged" "$before" "$(shasum "$R/svc/art.lock")"
 out=$(PATH="$T/bin:$PATH" DRY_RUN=1 "$R/scripts/art-image.sh" svc "$T/fx/pass" 2>/dev/null)
 has "art-image DRY_RUN: passing gate prints the lock listing" "characters/game/beast.glb" "$out"
 # W7: frame strips never ship: art-image.sh refuses a folder holding any *strip*.png (the build context is the folder)
