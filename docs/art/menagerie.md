@@ -1999,6 +1999,46 @@ wishes for when a game adopts it, not this step.
 14. /credits names Red_Ilya's model (title, CC-BY 4.0, URL, what changed), Mixamo, and each CC0 texture set.
 15. Perf recorded (14e); every earlier creature and button still on the page.
 
+#### Art-director review, 14b look + motion checkpoint (2026-12-11, 2927e88, not deployed): FAIL fix=artist
+
+Films: ~/nexin-art-work/ig/film/{side,front,game}/<clip>-strip.png + frames (15 fps); every strip opened in all three
+views, frames opened around the attack exit, hit entry/exit, die drop and leg swing, walk loop seam.
+
+1. PASS (surface): glossy pale blue-white plates with a sun highlight, dark cold-blue seams, frost-filled runes; shot 3
+   proves it is not the stone tinted. FAIL (detail): smeared streak texture on the right pec (f-close), the outer
+   forearm plates (front idle) and the pelvis plate (front die f028-f037, 1.87-2.47 s): stretched UVs/projection.
+   The shards are flat untextured grey-white prisms: they read as plastic, not ice.
+2. PASS: no cyan or teal; the blue stays pale. 3. PASS: no moss or green, no rune glow; eyes dim pale blue.
+4. PASS: shards and icicles stay rigid in every clip (look: see 1). 5. PASS: ~2.7 m; beside the frost giant it reads as
+   a different creature (angular plates, gloss, shards, no clothes).
+6. FAIL: die front f028-f037: the pelvis plate smears sideways as the knees splay (same streaks as 1). Elsewhere plates
+   stay rigid; the knees crease only in the seams (walk side f016-f019).
+7. PASS: hunched heavy lumber, arms forward with lag, torso rolls, continuous seam f045->f000. Worst flaw: the trailing
+   shin kicks up to horizontal behind (side f016-f019 and f028-f031): a jaunty heel flick, not a lumber. Sliding is not
+   measurable (the camera tracks the turning walk); the planted foot holds over f020-f023.
+8. FAIL: Hook Punch reads as a boxer: fists up at the face in a guard f001-f015, the hook sweeps across at shoulder
+   height (front f006-f008). Worst flaw: the exit, side f016-f019 (1.07-1.27 s): the arm whips from guard to straight
+   forward to hanging, and the crouch snaps upright, in 0.2 s. Keep the clip's own recovery, or a longer blend.
+9. FAIL: Big Rib Hit is not "barely staggers": guard to the face in one frame (front f000->f001), then the torso twists
+   ~90 deg away and doubles over for 1.7 s (side 0.40-1.67 s, back to camera), the front foot shifts (f001-f003).
+   Return to idle is smooth (f025-f028). Needs a short, heavy flinch: a jolt and a half step, no boxer guard.
+10. FAIL (partial): drops to its knees and ends face down, flat, arms forward (game cam 3.8-5.3 s). Worst flaw: side
+   f046-f055 (3.07-3.67 s), after the body is down, one shin swings straight up to vertical and back: a rag-doll
+   kick no 2.7 m ice body does. Also front 1.47-2.40 s the knees splay sideways into a sumo squat with the smeared pelvis.
+11. PASS: Walk, Hammer blow, Hit, Die and the idle button play. Idle: weight shift present but tiny (front f008-f038),
+   arms hang dead straight like a bind pose; acceptable for ice, owner to judge.
+12. PASS with a gap: game cam reads pale blue-white with shards; seams faint but there. Missing shots: LOD beside the
+   frost giant and in the Crowd of 100 (brief shot 4). 13. Not re-run here (artist reports pass). 14. PASS: credits
+   name Red_Ilya (CC-BY 4.0, URL, changes, clips), Mixamo clips, ambientCG Ice002 + Snow005.
+
+Fix list for the artist (14b round 2): (a) hit: replace Big Rib Hit with a small heavy flinch, no guard (e.g. "Hit
+Reaction" / "Light Hit To Body" class: jolt + half step, < 1 s); (b) attack: keep the hook's recovery frames or cross-
+fade out over >= 0.4 s so it doesn't snap upright; prefer a non-boxing forward/downward swing with no face guard if
+one exists outside the neighbours' packs (Mutant and Zombie packs stay excluded); (c) die: kill the
+leg swing f046-f055 (freeze or damp that leg after impact, or trim) and fix the pelvis smear; (d) re-project the
+streaked albedo on pec, outer forearms and pelvis; (e) give the shards the ice material (gloss, cloudy albedo,
+frost at the base), not flat white; (f) add brief shot 4 (LOD beside the frost giant, Crowd of 100).
+
 #### Art-director motion review, round 2 (2026-12-11, 5fc42ab): dragons PASS (pending owner motion check)
 
 Films: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,game}/hit (23-24 frames each) and the fire
