@@ -377,7 +377,10 @@ export class CharacterActor {
     action.reset().setLoop(sameAsLoop ? THREE.LoopRepeat : THREE.LoopOnce, sameAsLoop ? Infinity : 1).fadeIn(0.15).play()
     action.time = sameAsLoop ? loopTime : move.start ?? 0
     action.timeScale = warpRate(move.warp, action.time)
-    action.clampWhenFinished = name === 'die'
+    // every one-shot holds its last frame when it ends (owner 2026-12-11, the Harpy popping upright after its rake): an
+    // unclamped LoopOnce action switches itself off on its last frame, so its fade-out did nothing and the loop fading back
+    // in shared its weight with the rest pose (a frame of the T-pose, blending away over FADE)
+    action.clampWhenFinished = true
     this.loop?.fadeOut(0.15)
     this.loop = null
     this.emit('actionStart', { name: button })

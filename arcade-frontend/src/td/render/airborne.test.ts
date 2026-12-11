@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { HIT_SECONDS, airborneClips, fallHeight, rakeCurve } from "./airborne";
+import { HIT_SECONDS, airborneClips, fallHeight, rakeCurve, windCurve } from "./airborne";
 
 // A hover (prone, flapping) and Mixamo ground clips whose hips drop and whose hips flip the body upright.
 const vec = (name: string, ys: number[]) => new THREE.VectorKeyframeTrack(name, ys.map((_, i) => i), ys.flatMap((y) => [0, y, 0]));
@@ -54,6 +54,14 @@ describe("fliers fight flying (owner 2026-12-10, the Harpy)", () => {
     expect(leg(2)).toBeLessThan(1e-3);
     expect(rakeCurve(0.38)).toBeCloseTo(1);
   });
+  it("no dead start: a wind-up moves the legs from the first frames, then the strike takes over (owner 2026-12-11)", () => {
+    const leg = (t: number) => quat(at(get("attack"), "mixamorigLeftUpLeg.quaternion", t)).angleTo(quat(at(hover, "mixamorigLeftUpLeg.quaternion", t)));
+    expect(leg(0.15), "drawn back 0.15 s in").toBeGreaterThan(0.1);
+    expect(windCurve(0.1)).toBeCloseTo(1);
+    expect(windCurve(0.2)).toBe(0);
+    expect(rakeCurve(0.1)).toBe(0);
+    for (let u = 0; u <= 1.0001; u += 0.01) expect(rakeCurve(u) * windCurve(u), `u ${u}`).toBeLessThan(0.25); // one or the other
+  });
   it("a model with no Mixamo hips (the dragons) is left as it is", () => {
     const dragon = [new THREE.AnimationClip("fly", 1, [rotX("DEF-spine.quaternion", [0])]), ground("sit")];
     expect(airborneClips(dragon)).toBe(dragon);
@@ -65,6 +73,7 @@ describe("fliers fight flying (owner 2026-12-10, the Harpy)", () => {
 // was the plain hover (owner 2026-12-11: "it just doesnt have an attack animation anymore"). Measured on a prone rig
 // shaped like the Harpy's (legs about 0.9 m, the bone's y down the leg as Mixamo has it, the model facing +z).
 describe("the talon rake moves the talons on a Harpy-like rig (suffixed bone names)", () => {
+  const BEAK_MIN = 0.15; // the head's lunge, m (was 0.04 m live: "weak in motion", 2026-12-11)
   const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
   const rig = () => {
     const mk = (name: string, parent: THREE.Object3D | null, pos: [number, number, number], q = new THREE.Quaternion()) => {
@@ -100,7 +109,10 @@ describe("the talon rake moves the talons on a Harpy-like rig (suffixed bone nam
     const toe = strike.toe.clone().sub(hover.toe), beak = strike.beak.clone().sub(hover.beak);
     expect(toe.z, "talons forward (m)").toBeGreaterThan(0.5);
     expect(toe.y, "talons down (m)").toBeLessThan(-0.3);
-    expect(beak.length(), "beak lunge (m)").toBeGreaterThan(0.08);
+    expect(beak.length(), "beak lunge (m)").toBeGreaterThan(BEAK_MIN);
+    const wound = pose(r, attack, 0.1 * r.fly.duration), atWind = pose(r, r.fly, 0.1 * r.fly.duration);
+    expect(wound.beak.y - atWind.beak.y, "the head rears up in the wind-up (m)").toBeGreaterThan(0.03);
+    expect(wound.beak.y - strike.beak.y, "then the beak drives down from the rear (m)").toBeGreaterThan(BEAK_MIN);
     expect(strike.toe.y, "still airborne: the talons stay off the ground").toBeGreaterThan(0.1);
     const end = pose(r, attack, r.fly.duration * 0.99), endHover = pose(r, r.fly, r.fly.duration * 0.99);
     expect(end.toe.distanceTo(endHover.toe)).toBeLessThan(1e-3);

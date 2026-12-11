@@ -15,30 +15,39 @@ const bone = (t: THREE.KeyframeTrack) => t.name.slice(0, t.name.lastIndexOf(".")
 const prop = (t: THREE.KeyframeTrack) => t.name.slice(t.name.lastIndexOf(".") + 1);
 const ease = (u: number) => u * u * (3 - 2 * u);
 
-/** Rotations (radians, about each bone's own x) at the strike's peak: the legs swing forward and down, the claws open. */
-export const RAKE: [RegExp, number][] = [
-  [new RegExp(M + "(Left|Right)UpLeg" + END), 2.1], [new RegExp(M + "(Left|Right)Leg" + END), -0.7],
-  [new RegExp(M + "(Left|Right)Foot" + END), 0.6], [new RegExp(M + "Spine2" + END), 0.15], [new RegExp(M + "Neck" + END), 0.55],
-  [new RegExp(M + "Head" + END), 0.4],
+/** Per bone: [name, rotation at the strike's peak, rotation at the wind-up's top] (radians, about the bone's own x).
+ *  The wind-up draws the legs back and rears the head; the strike swings the talons forward and down (claws open) and
+ *  snaps the neck and beak down at the target, with a little chest lean (the hips, so the body's pitch, stay the hover's). */
+export const RAKE: [RegExp, number, number][] = [
+  [new RegExp(M + "(Left|Right)UpLeg" + END), 2.1, -0.6], [new RegExp(M + "(Left|Right)Leg" + END), -0.7, 0.8],
+  [new RegExp(M + "(Left|Right)Foot" + END), 0.6, -0.2], [new RegExp(M + "Spine1" + END), 0.1, -0.05],
+  [new RegExp(M + "Spine2" + END), 0.15, -0.08], [new RegExp(M + "Neck" + END), 0.85, -0.8], [new RegExp(M + "Head" + END), 0.55, -0.5],
 ];
 /** The hit: the chest and head knocked back (small: the body keeps its flying pitch). */
-export const JOLT: [RegExp, number][] = [[new RegExp(M + "Spine1" + END), -0.18], [new RegExp(M + "Spine2" + END), -0.12],
-  [new RegExp(M + "Head" + END), -0.25]];
+export const JOLT: [RegExp, number, number][] = [[new RegExp(M + "Spine1" + END), -0.18, 0], [new RegExp(M + "Spine2" + END), -0.12, 0],
+  [new RegExp(M + "Head" + END), -0.25, 0]];
 /** The hit's length in seconds. */
 export const HIT_SECONDS = 0.6;
 
-/** The attack's strike, 0..1 over the clip (u = time / duration): a fast rake forward, a slower draw back. */
+/** The attack's strike, 0..1 over the clip (u = time / duration): up from u 0.1, a fast rake to the peak at 0.24, held
+ *  to 0.42, a slower draw back to the hover by 0.8 (the clip ends on the hover's own pose, so the loop picks up clean). */
 export function rakeCurve(u: number): number {
-  const w = (u - 0.2) / 0.6;
-  if (w <= 0 || w >= 1) return 0;
-  return w < 0.3 ? ease(w / 0.3) : 1 - ease((w - 0.3) / 0.7);
+  if (u <= 0.1 || u >= 0.8) return 0;
+  if (u < 0.24) return ease((u - 0.1) / 0.14);
+  if (u <= 0.42) return 1;
+  return 1 - ease((u - 0.42) / 0.38);
+}
+/** The wind-up, 0..1: from the first frame (no dead start), top at u 0.1, gone by 0.2 as the strike comes through. */
+export function windCurve(u: number): number {
+  if (u <= 0 || u >= 0.2) return 0;
+  return u < 0.1 ? ease(u / 0.1) : 1 - ease((u - 0.1) / 0.1);
 }
 /** The hit's knock, 0..1 over its length. */
 export const joltCurve = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * Math.sqrt(u)));
 
-/** The hover with `offsets` added on top (about each bone's own x, scaled by `curve(time / duration)`). */
-export function overHover(name: string, hover: THREE.AnimationClip, duration: number, offsets: [RegExp, number][],
-  curve: (u: number) => number): THREE.AnimationClip {
+/** The hover with `offsets` added on top (about each bone's own x): strike * `curve(u)` + wind-up * `wind(u)`, u = time / duration. */
+export function overHover(name: string, hover: THREE.AnimationClip, duration: number, offsets: [RegExp, number, number][],
+  curve: (u: number) => number, wind: (u: number) => number = () => 0): THREE.AnimationClip {
   const X = new THREE.Vector3(1, 0, 0), q = new THREE.Quaternion(), o = new THREE.Quaternion();
   const tracks = hover.tracks.map((t) => {
     const hit = prop(t) === "quaternion" ? offsets.find(([re]) => re.test(bone(t))) : undefined;
@@ -46,10 +55,10 @@ export function overHover(name: string, hover: THREE.AnimationClip, duration: nu
     const n = Math.max(2, Math.round(duration * 30) + 1), times = new Float32Array(n), values = new Float32Array(n * 4);
     const at = new THREE.QuaternionLinearInterpolant(t.times, t.values, 4, new Float32Array(4));
     for (let i = 0; i < n; i++) {
-      const time = (i / (n - 1)) * duration;
+      const time = (i / (n - 1)) * duration, u = time / duration;
       times[i] = time;
       q.fromArray(at.evaluate(Math.min(time, hover.duration)));
-      q.multiply(o.setFromAxisAngle(X, hit[1] * curve(time / duration)));
+      q.multiply(o.setFromAxisAngle(X, hit[1] * curve(u) + hit[2] * wind(u)));
       q.toArray(values, i * 4);
     }
     return new THREE.QuaternionKeyframeTrack(t.name, times as unknown as number[], values as unknown as number[]);
@@ -64,7 +73,7 @@ export function airborneClips(clips: THREE.AnimationClip[], hover = "fly"): THRE
   if (!fly || !fly.tracks.some((t) => new RegExp(M + "Hips" + END).test(bone(t)))) return clips;
   return clips.map((c) => {
     if (c === fly || c.name === "die") return c;
-    if (c.name === "attack") return overHover("attack", fly, fly.duration, RAKE, rakeCurve);
+    if (c.name === "attack") return overHover("attack", fly, fly.duration, RAKE, rakeCurve, windCurve);
     if (c.name === "hit") return overHover("hit", fly, HIT_SECONDS, JOLT, joltCurve);
     return Object.assign(fly.clone(), { name: c.name });
   });
