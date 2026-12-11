@@ -12,6 +12,7 @@ and <out>/index.json (clip, view, seconds, frame count, paths).
 
 Needs Python 3 with playwright 1.49 + Pillow, and Google Chrome (venv: ~/nexin-art-work/motion-venv). Sound is muted.
 Usage: art-motion.py <creature id> <out dir> [--base URL] [--views side,front,game] [--fps 15] [--detail high|low]
+       [--only 'Talon rake,Hit']   film only these buttons
 """
 import argparse
 import json
@@ -80,6 +81,7 @@ def main(argv=None):
     ap.add_argument("--views", default="side,front,game")
     ap.add_argument("--fps", type=int, default=15)
     ap.add_argument("--detail", default="high")
+    ap.add_argument("--only", default="", help="comma-separated button labels to film (default: every button)")
     a = ap.parse_args(argv)
     from playwright.sync_api import sync_playwright
     index = []
@@ -95,7 +97,10 @@ def main(argv=None):
             page.clock.run_for(500)
             buttons = page.eval_on_selector_all(".mng-buttons button", "bs => bs.map(b => ({label: b.textContent, kind: b.className.split(' ')[1]}))")
             view_dir = os.path.join(a.out, v)
+            only = {x.strip().lower() for x in a.only.split(",") if x.strip()}
             for i, btn in enumerate(buttons):
+                if only and btn["label"].lower() not in only:
+                    continue
                 page.locator(".mng-buttons button").nth(i).click()
                 page.clock.run_for(50)
                 slug = btn["label"].lower().replace(" ", "-").replace("(", "").replace(")", "")
