@@ -1032,3 +1032,111 @@ at the map's 148 px they drew twice as big and the smoke, clipped by the sprite'
 `fxPointScale(px)` (castleLook.ts) scales them with the sprite: same at game zoom, the ruin shows at map zoom.
 Look: game-zoom shots before/after match by eye (units, Harpy colour wings and hover, dragons, centaurs, wagons with
 side banners, burning castle).
+
+## Feedback 2026-12-11: upgrades, grid, bigger build area, forward only, harpies, arrows, centaurs (owner)
+
+Owner, verbatim: "castle fight feedback: units must be upgradable, snap all towers to a grid so they are easier to place
+efficiently, buildable area needs to be considerably bigger. add 2x as much space behind the castle, zoom out by 20% and
+then expand the buildable area vertically. units can never ever go backwards. they will go forwards to the castle if
+there is nothing to fight in front of them. harpy range detection is bad. it needs to be way bigger. harpies need more
+stuff to do. archers are firing lasers instead of arrows. centaurs have bows but are melee"
+
+**Goal.** A bigger, grid-snapped build area seen from 20% further out; spawner buildings upgrade their units; armies
+only ever march forward; harpies find fliers from far away and have a job when there are none; every arrow is a
+visible arrow; the bow-carrying centaur becomes a mounted archer.
+
+**Design calls (planner, no owner question needed; the owner can overrule any):**
+1. "Snap all towers to a grid" = every building snaps to the CELL 75 slot grid (supersedes the 2026-12 "no grid" rule
+   for Castle Squabble only). Server snaps `build` x/y to the nearest slot centre; the client ghost snaps and draws the
+   slot grid of your area while a building is picked.
+2. Geometry (math, not simulation): "2x space behind the castle" = COLS 6 -> **12** (900 wide). "Zoom out 20%" = the
+   view shows 1.25x the height: H 840 -> **1050** (`s = view.h / H` stays). "Expand vertically" = ROWS 10 -> **13**
+   (975 tall, ZONE_Y = CASTLE_Y - 487.5 = 37.5). 156 slots a team (was 60). CASTLE_X = 30 + 900 + 75 = **(1005,
+   W-1005)**; gap stays **3040** (march times unchanged) so **W = 5050**. CAM_VIEW_MAX stays 2600: MacBook 1512x860
+   sees 2457 (castles-apart margin 243), 1920x1080 2328, 1366x768 2589; 1280x720 (3231) is pillarboxed to 2600.
+   Middle shows no castle (2525 +- 1300 vs pads 1175 / 3875: margin 50). Scrolled to an edge the whole castle
+   (to 1125) shows at every listed window (min V 1704). Units and buildings draw 20% smaller on screen (the zoom-out).
+3. "Never go backwards": a unit's x never moves toward its own castle (West: x never decreases; y free). It only
+   targets enemies in front of it or within its own reach behind it (hit without stepping back); RECALL_R / home
+   recall is removed (supersedes "walk to defend your castle", 2026-12-07). HOLD_BACK and the Harpy escort stop a
+   unit, never pull it back. Home defense = fresh spawns (they appear behind the castle, so threats are in front),
+   towers, castle gun, Rescue Strike.
+4. Upgrades: each spawner building has levels 1-3, bought in a popover (memory "shop is a popover": click your own
+   building -> popover with Upgrade · N gold and Sell; shift-click sell stays). Units spawned after an upgrade carry
+   that level (hp/dmg multipliers, rank pips); existing units keep theirs. Numbers from the game-designer (step 3).
+5. Harpy: aggro **450** for fliers (game-designer may tune) so it finds dragons/harpies across the lane height. New job
+   that keeps the owner's taxonomy (melee air hits air only): with no flier to fight it **shrieks** over the front,
+   rattling enemy ground units in a radius (slower attacks for a few seconds; no damage). HUD drops "useless if no
+   enemy fliers".
+6. Centaur = mounted archer (reverses 2026-12-10 "supposed to kick": the model carries a bow): ranged, arrows (pierce),
+   hits land only, fast skirmisher; still the light-unit hunter. HOLD_BACK keeps it behind the front, so front-line
+   rule 1 (ranged slower than melee) exempts it. Needs a draw-and-loose clip made in code like its other clips.
+7. "Lasers": pierce shots (Archer, Centaur, Arrow Tower) fly as arrows on a short arc (flight = dist / ~700 u/s),
+   pooled instances; the server's damage stays instant. Magic, siege and the castle gun keep their effects.
+
+**Steps** (each built, tested, deployed on its own via `scripts/deploy.sh`; tech requirements U1-U14 in
+docs/tech/castle-squabble.md, cto review 2026-12-11 folded in):
+1. **Bigger area + grid snap** (game-dev; arcade-backend, arcade-frontend). castle.py constants (call 2); `build`
+   snaps to the slot centre; slot index `self.slots[(team, col, row)] -> bid` updated on build/sell/raze (U2),
+   `occupied` = one lookup; bot lattice = the 156 slot centres (LATTICE = CELL); running counters for income and tower
+   count (no per-call sums in `price`/`income`/`view`). Local building search: per-team building index so
+   `_find_target` checks only buildings in aggro / towers in range + NOTICE (U3a). Client: castlePlace.ts snaps; slot
+   grid overlay cached per zoom step and drawn only while placing (U10); buildings drawn into a cached layer canvas per
+   build area, <= 2 drawImage/frame, redrawn only on list/level/damage/zoom-step change (U7). Ground stays patterns (U11).
+   Tests: test_castle_bigmap.py geometry with the new numbers (gap, middle, edge, area inside map, 156 slots); build at
+   (x+20, y-30) lands on the slot centre, a second build in that slot fails and costs nothing; slots dict stays in sync
+   through build/sell/raze (U2); call-count test: `_find_target` checks <= 30 buildings with 312 on the map (U3);
+   bot fills all 156 slots; tick test at 400 units + 312 buildings + 40 Harpies at aggro 450: CI asserts median of 20
+   ticks <= 20 ms, target **<= 3 ms Mac / <= 10 ms Pi 5** (U1), both numbers recorded in "Built" (Pi via `kubectl exec`);
+   if the Pi median is > 5 ms raise the arcade-backend CPU request 50m -> 250m (U13), report either way; vitest
+   castleCamera windows recomputed for H 1050, castlePlace snap, `layerNeedsRedraw`, overlay cache key. castleBench.ts
+   raised to 312 buildings (12 x 13 a side, levels 1-3 mixed once step 4 lands), new H/W/area; re-report the P1 row
+   (U14): canvas2d <= 5 ms at 4x, sprite memory incl. layers <= 48 MB (U7).
+1b. **Snapshot size** (game-dev; arcade-backend, arcade-frontend). Send `b` only when the building list changed
+   (`bv` version: build/sell/raze/upgrade), damaged-building hp as a small `bh` list `[id, hp]`; unit rows add `lvl`
+   only when > 1 (U5). Tests: pytest at the U1 state, steady snapshot <= 10 240 bytes compact JSON per player, with a
+   building change <= 24 KB, 10-player match <= 1 MB/s; vitest client merge rebuilds the same building list.
+2. **Forward only** (game-dev; arcade-backend). End of each move: one `max`/`min` against the unit's previous x, after
+   the separation push (U4); "in front or within own reach behind" filter inside the existing `_near` loop; recall
+   removed and `threats` dropped from `_index` (U3b); HOLD_BACK/escort stand instead of retreat. Tests: 60 s seeded
+   bot match, every unit's x monotone per tick; enemy passing behind a Grunt is ignored; a unit with nothing ahead walks
+   to the castle; replace test_recall_radius; front-line tests still pass; U1 tick test re-run.
+3. **Balance brief** (game-designer brief -> level-designer -> game-designer review; -). Upgrade levels (costs,
+   hp/dmg multipliers, income, per-gold math), Centaur ranged stats, Harpy aggro and shriek numbers (shriek cooldown
+   >= 2 s, radius <= 200 per U3d), recomputed counter table (every unit has a counter >= 1.25, none dominant), bot
+   upgrade rule. Math only.
+4. **Upgrades** (game-dev; arcade-backend, arcade-frontend). `act: "upgrade"`, building `lvl`, unit `lvl` (view only
+   exposes `lvl`, U6f), popover via shop.ts, HUD text, bots per brief, MATCHLOG upgrades; building layer redraws on a
+   level change (U7). Security tests (U6): another player's (same-team) building fails; at level cap fails; without gold
+   fails and gold unchanged; non-spawner fails; float/str/negative/unknown id is a no-op; after the match ends a no-op;
+   price from the server table only (message `lvl`/`kind`/price ignored); sell refunds half of everything paid
+   (build + upgrades); slots stay in sync through upgrade. Also: new spawns carry the level, old units don't; bot
+   upgrades; vitest popover + info text <= 3 lines. Re-report the P1 row (U14).
+5. **Centaur ranged + Harpy aggro/shriek** (game-dev; arcade-backend, arcade-frontend). Stats from step 3; air-only
+   units scan a per-team flier list built in `_index`, not `_near(450)` (U3c); shriek = one `_near` per shriek, slow
+   stored as `slow_until` on the unit (U3d); `shriek` event -> ring fx pooled (cap 32) in the existing overlay pass,
+   <= 0.2 ms (U10); castleInfo/info.ts texts ("centaur javelins" gone). Tests: taxonomy; centaur shoots from range and
+   is held behind the front; harpy acquires a dragon at 440 / not 460; call-count: a Harpy retarget with no enemy
+   fliers touches 0 ground units; shriek slows only enemy ground units and expires.
+6. **Arrows, not lasers** (game-dev; arcade-frontend). Pierce `shot` (Archer, Centaur, Arrow Tower) -> one instanced
+   arrow draw, pool cap 512 (oldest recycled), mesh <= 24 tris, no allocation per shot, flight = dist / 700 capped at
+   0.6 s, analytic arc; pierce "line" fx removed (U9). vitest: fire 1000 -> live <= 512, pool array identity unchanged
+   after warm-up, `arrowPos(t)` apex/flight; bench adds ~60 pierce shots/s and reports calls (arrows <= 1 call, <= 0.5 ms
+   at 300 live, fx group <= 10 calls). Re-report the P1 row (U14).
+7. **Art: arrow, centaur loose clip, upgrade look** (art-director brief -> artist -> art-director review;
+   arcade-frontend). CC0 arrow (or Erika's arrow prop, <= 24 tris); centaur draw-and-loose clip (code-made like its
+   gallop) as one more VAT clip row, bow merged into the body draw, VAT within P5/P6 limits (U12); building level trim
+   as a small overlay (3 images or 2D strokes, not a composite per kind x colour x level) and unit rank pips as an
+   instance attribute or in the existing overlay pass, no extra draw calls, <= 0.3 ms at 400 units (U8); credits; live
+   in the Menagerie for review; deploy after each. Bench `spritesLive` and `calls(units)` unchanged; re-report P1 (U14).
+
+**Done means** (verifier, live castle-squabble at 1512x860, 1v1 vs bots):
+1. The view shows the full 1050 height (units visibly ~20% smaller than before); your area is 12 x 13 slots with the
+   castle in front of it; with a building picked the grid shows and the ghost snaps; buildings land on slot centres.
+2. Over 3 minutes of watching, no unit ever steps back toward its own castle; units with nothing in front walk on to
+   the enemy castle.
+3. Clicking your spawner opens a popover; Upgrade spends gold, the building shows its level and new units show rank.
+4. Harpies engage enemy dragons from far across the lane; with no enemy fliers they shriek over the front (ring fx).
+5. Archers, centaurs and towers shoot visible flying arrows (no lines); centaurs shoot from range with bows.
+6. All pytest/vitest pass; "Built" records the tick at the max state (Mac <= 3 ms, Pi <= 10 ms), the snapshot size
+   (<= 10 KB steady) and the P1 bench rows after steps 1, 4, 6, 7 within the P2 limits.
