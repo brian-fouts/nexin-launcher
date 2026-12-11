@@ -22,6 +22,8 @@ R = 18  # body radius
 BODY_H = 72  # a body is hit between its feet and this
 GUN_Z = 46  # shots leave the gun at this height above your feet
 SPEED = 250
+KNOCK_MAX = 1500  # knockback speed cap (units/s; decays 6/s: at most ~250 units of shove)
+KNOCK_FAR = 0.3  # a pellet at the end of its range pushes this much of a point-blank one
 INPUT_STALE = 0.35  # s without an input from a human: they stop (the client sends one every 50 ms)
 ROLL_DIST, ROLL_TIME, ROLL_CD = 150, 0.3, 3.0
 VIEW = 760  # how far you see
@@ -460,7 +462,12 @@ class Game(BaseGame):
             if m > 0:
                 self._move(g, g.mx / m * g.speed * dt, g.my / m * g.speed * dt)
         if g.kx or g.ky:
-            self._move(g, g.kx * dt, g.ky * dt)
+            # knocked: by the roll's rules (may go off a ledge, never up one or through a wall), in short steps so
+            # a hard shove can't jump a wall tile
+            dx, dy = g.kx * dt, g.ky * dt
+            n = max(1, math.ceil(math.hypot(dx, dy) / (R / 2)))
+            for _ in range(n):
+                self._move(g, dx / n, dy / n, rolling=True)
             decay = max(0.0, 1 - 6 * dt)
             g.kx, g.ky = g.kx * decay, g.ky * decay
             if abs(g.kx) + abs(g.ky) < 5:
@@ -557,7 +564,7 @@ class Game(BaseGame):
         mult = 2.0 if g.buffs.get("fury") else 1.0
         self.shots.append({"id": self.mid, "sid": self.sid, "o": g.pid, "tm": g.team, "k": kind, "x": x, "y": y, "z": z,
                            "vx": vx, "vy": vy, "vz": vz, "g": grav, "gun": gun, "dmg": dmg * mult, "left": rng,
-                           "knock": knock, "mult": mult, "grp": grp if grp is not None else {"hit": False}})
+                           "knock": knock, "rng0": rng, "mult": mult, "grp": grp if grp is not None else {"hit": False}})
 
     def _shots(self, dt):
         self.shots = [s for s in self.shots if self._fly(s, dt)]
@@ -631,9 +638,16 @@ class Game(BaseGame):
                 self._credit(s, o)
                 self.damage(who, s["dmg"], o, s["gun"])
                 if s["knock"] and who.alive:
+                    # owner 2026-12-11: a close blast knocks the target back, off a ledge too (never through a
+                    # wall): harder the closer it was fired, capped so it shoves rather than flings
                     d = math.hypot(s["vx"], s["vy"]) or 1
-                    who.kx += s["vx"] / d * s["knock"] * 4
-                    who.ky += s["vy"] / d * s["knock"] * 4
+                    rng0 = s.get("rng0") or 1
+                    close = max(KNOCK_FAR, 1 - (rng0 - s["left"]) / rng0)
+                    who.kx += s["vx"] / d * s["knock"] * 4 * close
+                    who.ky += s["vy"] / d * s["knock"] * 4 * close
+                    sp = math.hypot(who.kx, who.ky)
+                    if sp > KNOCK_MAX:
+                        who.kx, who.ky = who.kx / sp * KNOCK_MAX, who.ky / sp * KNOCK_MAX
                 self.emit("hit", x=who.x, y=who.y, pid=who.pid)
             else:
                 self.emit("block", x=x, y=y)

@@ -455,3 +455,63 @@ def test_right_click_walks_to_the_spot_around_walls_and_keys_take_over():
     assert a.goal is None
     g.command("a", {"mx": 0, "my": 0, "go": ["x", None]})  # junk: ignored, falls back to standing spot
     assert a.goal is None or all(isinstance(v, float) for v in a.goal)
+
+
+def _find(ar, want):
+    """The first row-run of tiles left to right whose heights match `want` (None = wall), as (cx, cy) of its first."""
+    for cy in range(1, ar.rows - 1):
+        for cx in range(1, ar.cols - len(want)):
+            if all(ar.hgt[cy][cx + i] == w for i, w in enumerate(want)):
+                # and the rows above and below match too, so a body (radius R) fits the run
+                if all(ar.hgt[cy + dy][cx + i] == w for dy in (-1, 1) for i, w in enumerate(want)):
+                    return cx, cy
+    return None
+
+
+def _blast_at_point_blank(name, want):
+    for arena in ARENAS:
+        g = game(arena)
+        spot = _find(g.arena, want)
+        if spot:
+            return g, spot
+    pytest.skip(f"no arena has {name}")
+
+
+def test_a_close_blunderbuss_blast_knocks_the_target_off_a_ledge():
+    """Owner 2026-12-11: a close shotgun blast knocks the target back, over ledges (down a level)."""
+    g, (cx, cy) = _blast_at_point_blank("a ledge", [1, 1, 1, 0, 0, 0])
+    a, b = two(g)
+    put(a, cx + 0.5, cy + 0.5)
+    put(b, cx + 2.6, cy + 0.5)  # at the lip of the drop
+    fire_once(g, a, (b.x, b.y), gun="blunderbuss", seconds=0.8)
+    assert g.lv(b) == 0 and b.x > (cx + 3) * T, (b.x / T, g.lv(b))
+
+
+def test_a_knockback_never_goes_through_a_wall_or_up_a_cliff():
+    g, (cx, cy) = _blast_at_point_blank("a thin wall", [0, 0, None, 0])
+    a, b = two(g)
+    put(a, cx + 0.5, cy + 0.5)
+    put(b, cx + 1.6, cy + 0.5)  # against the wall
+    b.kx = F.KNOCK_MAX  # the hardest shove there is
+    run(g, 1.0)
+    assert b.x < (cx + 2) * T - F.R + 1, b.x / T
+    g2, (cx, cy) = _blast_at_point_blank("a cliff up", [0, 0, 1, 1])
+    a, b = two(g2)
+    put(b, cx + 1.6, cy + 0.5)
+    b.kx = F.KNOCK_MAX
+    run(g2, 1.0)
+    assert g2.lv(b) == 0
+
+
+def test_knockback_is_harder_point_blank_than_far_and_capped():
+    def shove(dist_tiles):
+        g = game()
+        a, b = two(g)
+        put(a, 11.5, 12.5)
+        put(b, 11.5 + dist_tiles, 12.5)
+        x0 = b.x
+        fire_once(g, a, (b.x, b.y), gun="blunderbuss", seconds=0.1)
+        return b.kx, b.x - x0
+    (k_near, _), (k_far, _) = shove(1.0), shove(5.0)
+    assert k_near > k_far > 0 or k_far == 0
+    assert k_near <= F.KNOCK_MAX + 1e-6
