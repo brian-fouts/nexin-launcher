@@ -79,3 +79,15 @@ C19 Nothing new is exposed: no IPs/ids in the new fields, MATCHLOG keeps no name
    relaxed check and is covered by C8 tests (alive + far = refused; dead anywhere = OK; after `result` = refused).
 
 Round 2 (plan commit cefd1a5): C1-C19 folded into steps 1-5 and the budget line; all checkable as written. OK.
+
+### Review step 1 (mode=review, 2026-12-11, commit 5296dbc): PASS
+- C1 PASS: frontend only, no pod/image change. C3 n/a (no server field yet).
+- C2 PASS: tile class toggled only on `avail.changed`; Flintlock tiles cached by `tileKey` (repaint only on rebuild);
+  cue = one canvas label per frame, no new objects/DOM. No perf re-measure needed (adds one fillText).
+- C5 PASS: `update()` typed `ShopChange` close|null; 1000 random 200+ step sequences; shopNoAutoOpen.test.ts greps
+  every game for open()/toggle() outside toggleShop or a tile onClick. Chonk stall click (capture) and Flintlock
+  sign click only call toggleShop.
+- C6 PASS: commit holds only shop hunks in chonk.ts/flintlock.ts; hud.css, main.ts, style.css, flintlockArena* untouched.
+- Non-blocking (verifier note, UI): Chonk "U: shop" is centered on the stall frame (x = -40 + 58 = 18 world on the
+  left bank, W - 18 on the right), so half the text falls off the field edge. Next Chonk step: clamp the label's x to
+  [textWidth/2 + 4, W - textWidth/2 - 4] and use 16 px, test in chonkStallLogic.test.ts.
