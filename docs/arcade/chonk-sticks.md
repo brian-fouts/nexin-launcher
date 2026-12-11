@@ -36,7 +36,7 @@ number; the "Done means" bands are what count. Step 5b checks them against real 
 
 | When | What's new | What it teaches |
 |---|---|---|
-| Spawn | 200 starting gold, the "you can afford something" tip (step 1) | the shop exists; walking to it costs fight time |
+| Spawn | 300 starting gold, you appear at your stall with the shop available (U); during each respawn countdown the shop is open to you (owner 2026-12-11) | shop during your respawn countdown; leaving the stall costs your spawn shield, not fight time |
 | First kill | gold popup: team share for everyone, kill bonus for the killer | kills pay the whole team |
 | Killing an upgraded chonk | bigger popup "Bounty +N" | the most upgraded enemy is the juiciest target (board shows bought levels) |
 | Trailing by 2+ | "Comeback x1.N" on your team's kill popups | a losing team still keeps up |
@@ -203,6 +203,8 @@ already opens only on U / Garage click).
   throw. Buying, opening the shop, Stop (S), aiming and being dragged by a teammate do not end it. While shielded:
   no hook hit (no drag, damage or bullseye) and no chomp damage. Same rules for bots.
 
+**Game-designer review round 1 (2026-12-11, CHANGES):** G1-G6 folded in below (spawn camping, slot spread,
+MATCHLOG collection, bot shield idle, human spread + bot-driven disconnected seats, shadow-area cover).
 **CTO review round 1 (2026-12-11, CHANGES):** C1-C19 in docs/tech/chonk-sticks.md folded in below.
 Budgets for every step: no pod request/limit changes (C1); shield ring + countdown + shop cue <= 0.2 ms/frame, no
 per-frame allocations (C2); `sh` = remaining shield in 0.1 s (number, 0 = none), 5v5 state msg <= 2.5 KB (C3); no
@@ -223,7 +225,11 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    nearest free point outside the band (C7). `can_shop(c)` = dead, or alive and within reach of SHOPS[c.team]
    (replaces `near_shop` in `buy`, the view's `me.shop` and bots) (C8). Bots buy while dead, in `_bot` before the
    dead return, one buy loop per tick (C9). Client: shop available on the respawn screen, popover above the
-   countdown. Tests (test_chonk_shop.py + new test_chonk_spawn.py): radii 22-37 (chonk 0-5) x 1-5 per bank: every
+   countdown. Slots: first those within reach, then spread along the back edge (x <= stall front + 2r) away from
+   the stall, so a full team never stacks in one spot (game-designer G1).
+   **Before this step's arcade-backend deploy:** collect the step 5b MATCHLOG lines from the running pod into this
+   doc (or record "none since the last deploy"), since every deploy wipes them (G3).
+   Tests (test_chonk_shop.py + new test_chonk_spawn.py): radii 22-37 (chonk 0-5) x 1-5 per bank: every
    spawn in reach when the band has room (big chonks fit only 4: 5th uses the fallback), no overlaps (C7); alive +
    far = refused, dead anywhere = OK, after `result` = refused (C19).
 3. **5 s spawn shield** (game-dev; arcade-backend, arcade-frontend). `SHIELD = 5.0`; one helper `_break_shield(c)`
@@ -232,21 +238,31 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    stop and zero-WASD messages keep the shield; move, right-click and hook end it (C11). One `v.shield > 0` early
    return in `_damage`, plus `_land` skips the chomp and the bullseye is skipped (C12). Client: ring with a 5 s
    countdown arc from `sh`, gone the moment it breaks. Tests: lasts 5 s idle; shielded chonk takes no hook, chomp or
-   bullseye; bots follow the same rules.
+   bullseye; bots follow the same rules. Bots (G4): rules stay uniform, but a shielded bot idles a random 1-2 s
+   (or until an enemy hook comes within 260 px) before moving or throwing, so it doesn't drop its shield on its first
+   tick; it still buys while shielded. Test: a freshly spawned bot keeps its shield >= 1 s with no enemy hook near,
+   and drops it at once when one comes near.
 4. **Even teams** (game-dev; arcade-backend, arcade-frontend). a) First fix `BaseGame.add_bot` pid reuse
    (`bot-{len+1}` collides after a removal and silently adds nothing): monotonic counter + test (C13).
    b) chonk.py `rebalance()` runs from `begin()` (room._begin adds humans, then host bots, then begin) and after any
    drop-in `add_player` once begun, never during setup (C14): if banks differ, remove a bot from the bigger bank,
-   else add one to the smaller (cap 10); a human joining a full 10 replaces a bot on the bank they join. Removing a
+   else add one to the smaller (cap 10). Humans are spread so per-bank human counts differ by <= 1 (G5); a human
+   joining a full 10 replaces a bot on the bank with more bots. A disconnected human's chonk is bot-driven until they
+   reconnect (no idle seat feeding gold, bounty and kills to the enemy). Removing a
    bot drops it from chonks/bots/names, removes its hooks and releases any hook carrying it (C15). Lobby shows
    "N bots (+1 to even the teams)". Tests: humans 1-10 x host bots 0-9 through the real `Room._begin` path give
-   equal banks (C16); drop-in sequences stay equal; full-room drop-in replaces a bot; disconnects keep seats.
+   equal banks (C16); drop-in sequences stay equal; full-room drop-in replaces a bot on the more-bots bank; human counts per bank differ by <= 1
+   in every case; a disconnected seat is bot-driven and returns to the human on reconnect.
 5. **Declutter the banks** (game-designer brief -> level-designer -> game-designer review; arcade-backend,
    arcade-frontend). New rocks layout, at most 4 rocks per bank (C18), H may change; BANK/RIVER_W and the "hook
    reaches across from the river edge" rule stay. Math-only `tests/test_chonk_layout.py` (no game ticks, < 1 s,
    level-6 chonk r 40, C17): every gap rock-rock, rock-edge, rock-stall, rock-river is 0 (flush) or >= 88 px; the
-   step 2 slot ring and a 120 px band in front of each stall are rock-free; walkable bank area per chonk at 5v5 >=
-   the designer's band; each bank keeps >= 2 rocks that block line of sight from the enemy river edge (cover);
+   step 2 slot ring and a walk-out lane from it are rock-free; walkable bank area per chonk at 5v5 >= the designer's
+   band, counting the slot ring as occupied; a full team of 5 respawns at once with no overlap and every slot keeps a
+   free walk-out (G2); cover = shadow area: 15-30% of each bank's walkable area is hidden from every point on the
+   enemy river edge (direct hooks only; the brief owns the exact band) (G6); spawn camping (G1): every spawn slot
+   has a cover pocket (a spot in that shadow a chonk fits in) within <= 125 px walk, i.e. <= 1.0 s at chonk 0 and
+   <= 2.5 s at chonk 6;
    `_path_to_shop` succeeds from a grid of start points (if any needs more than one rock corner, add a cached grid
    search, computed once per layout); mirror symmetry. Re-run test_chonk_shop.py (bot paths, bounce, shield). Re-run
    the Performance record (4x throttle, 2v2, 10 s) and append a row: >= 30 fps, draw calls and triangles within
@@ -256,4 +272,6 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
 equal (1 human + 2 bots starts 2v2, 3 humans + 0 bots starts 2v2); you spawn touching your stall, with a shield ring for 5 s while idle or buying,
 gone on the first move or hook; walking up to the stall never opens the shop, U or a click does; U opens it while
 dead and purchases land; the shop closes when you walk off; Flintlock's shop no longer opens on entering your base
-(B does); the banks show no rock pockets narrower than a big chonk near the back edge; all arcade tests pass.
+(B does); per-bank human counts differ by <= 1; from any spawn you reach cover from the enemy river
+edge within 1.0 s (chonk 0) / 2.5 s (chonk 6); the banks show no rock pockets narrower than a big chonk near the back edge; all arcade tests pass. After a week of play: MATCHLOG win rate of the bank
+with more bots recorded here (target 35-50%; outside it, a game-designer retune follows).
