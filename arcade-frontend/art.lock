@@ -32,4 +32,13 @@
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
 #   922bf5159424b34e1fa423996da64a88dc6db1f1d46d9c4632450e54a9d36f72  characters/guns/game/blunderbuss.glb
 #   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  parked/game/fae-sorceress.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:fbc8999bbd2bf143e78fb025b7611d0d7d061188ff91033a1012f381556980c8
+#   dd523b3b2da9fe780b505dc9d9e3b3fdfa34473ac00014cd904fdeac686e0824  textures/flintlock/old-fort/cobblestone_floor_08_nor_gl.jpg
+#   534fd7cc95da7c2cd984ae44b162e3a110cbbbf3b11d9f2232e9a9e6871765c6  textures/flintlock/old-fort/forest_ground_04_diff_512.jpg
+#   5be5cb0c2751605e927a19f1bd803454bb848ee1dce8874685b42c1d1091c4ad  textures/flintlock/old-fort/stone_brick_wall_001_diff.jpg
+#   8a0c20f7b87bbf055212e72930ec75932ebd0e2a00513bc12f6a524774004739  textures/flintlock/old-fort/stone_brick_wall_001_nor_gl.jpg
+#   92cbdbe616f34a266bad3fd6475fbf4f5a1ab0bfb12f5c317d8dfd55e7347b8f  textures/flintlock/quarry/quarry_wall_diff.jpg
+#   9f2e79d4f7768bc635b6c6175ffce78c6d5fa27cdc55071519c59648b0fa7398  textures/flintlock/quarry/quarry_wall_nor_gl.jpg
+#   e028d0538131f74f522e414f8a71053c5c0cecf494d35a4cbfa4d99f95a11fa4  textures/flintlock/quarry/rocky_gravel_diff.jpg
+#   8224b06fe0cdfad64802b6590c2e0387719cfa14a7a19d196db86c4e0cbc43aa  textures/flintlock/quarry/rocky_gravel_nor_gl.jpg
+#   87f2a8ca9232b61637721a2c842e8299eb2c57f11d16daf420aa44f21256ab04  textures/flintlock/quarry/rocky_terrain_diff_512.jpg
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:48f18e52b52db5f838c6efacb541f81a9ef0787b909ea3f5db909818316576b8

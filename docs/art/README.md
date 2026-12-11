@@ -383,6 +383,19 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
 - **A goal area reads through props** (flag on a stand, banners, lit braziers), never a drawn circle.
 - Brief: [flintlock-flags.md](flintlock-flags.md).
 
+## Flintlock Flags arena textures (2026-12-11, level art step 2)
+
+Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private art image under
+`/art/textures/flintlock/{old-fort,quarry}/`; manifest `arcade-frontend/src/games/flintlockArenaTextures.ts`.
+- Old Fort: `cobblestone_floor_08` (Rob Tuytel; repo diffuse + new `nor_gl`), `stone_brick_wall_001` (Dimitrios
+  Savva, Rico Cilliers; 25% colour, mean 0.42), skirt `forest_ground_04` (Rob Tuytel, Rico Cilliers; 512, 60%, 0.36).
+- Quarry: `rocky_gravel` (Dario Barresi, Dimitrios Savva; mean 0.52, hue 35), `quarry_wall` (Dimitrios Savva; 0.50,
+  hue 35, grain about -35 deg: face UVs rotate to level it), skirt `rocky_terrain` (Amal Kumar; 512, 70%, 0.45).
+- Grading: luma by a gamma curve (never clips), chroma scaled with it. Gravel and quarry_wall are set to a mean-colour
+  saturation of 0.13 (keep 14% / 38%): at the brief's 35% the gravel stayed red-brown (sat 0.30, outside 0.10-0.18).
+- Normals re-encoded q88 4:4:4, diffuse q82. Download Old Fort 1.56 MB, Quarry 1.84 MB (L4 ≤ 4); GPU 22.7 MB each (L3 ≤ 40).
+- Tools (outside the repo): `~/nexin-art-work/ff-arena/tools/{grade,sheet,stats}.py`; raw downloads in `ff-arena/raw/`.
+
 ## Parked assets (in the private art image, not shown anywhere)
 
 - `parked/fae-sorceress.glb` + `parked/game/fae-sorceress.glb` (moved from `characters/fae.glb` +

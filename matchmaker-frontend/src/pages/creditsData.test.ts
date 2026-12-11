@@ -101,6 +101,19 @@ describe('credits', () => {
       expect(c.license).toContain('CC0'); expect(c.usedIn).toContain('Menagerie'); expect(c.what).toMatch(/Ice golem/)
     }
   })
+  it('credits the Flintlock Flags arena textures with their Poly Haven authors (level art plan step 2)', () => {
+    const want: Record<string, string[]> = {
+      cobblestone_floor_08: ['Rob Tuytel'], stone_brick_wall_001: ['Dimitrios Savva', 'Rico Cilliers'],
+      forest_ground_04: ['Rob Tuytel', 'Rico Cilliers'], rocky_gravel: ['Dario Barresi', 'Dimitrios Savva'],
+      quarry_wall: ['Dimitrios Savva'], rocky_terrain: ['Amal Kumar'],
+    }
+    for (const [id, authors] of Object.entries(want)) {
+      const c = all.find((x) => x.url === `https://polyhaven.com/a/${id}`)!
+      expect(c, id).toBeTruthy()
+      for (const a of authors) expect(c.by).toContain(a)
+      expect(c.license).toContain('CC0'); expect(c.usedIn).toContain('Flintlock Flags')
+    }
+  })
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })
