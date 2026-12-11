@@ -221,9 +221,12 @@ in order to attack. the only time it should try to touch the ground is when it d
     0.25 in walk), so it lies against it instead of riding up in a hump.
   - Idle: breathing added on Spine1/Spine2 (1.5 deg) and the shoulders (3 deg), 3 cycles per loop. Wing life: the
     peak rises ~3 cm and settles (`foldUp`), then a membrane twitch (`twitch`); the clip starts and ends folded.
-  - Attack: the spine's twist about its length scaled to 35% and the clip turned so the chest's mean heading is
-    straight ahead (the source swings the torso ~200 deg). Wings: one flare on the wind-up, the forward sweep on the
-    strike (reached at 0.42 of the clip, with the arm), then folded; no second pump.
+  - Attack: the spine's twist about its length scaled to 35%, the clip turned so the shoulder line's mean heading is
+    straight ahead, and each key's remaining swing taken back 80% at the hips (feet pivot in place): the source swings
+    the torso ~185 deg, now -12..+25 deg. Wings: one wide spread on the wind-up (`spread`, the flare rolled 14 deg out
+    and down: no sail standing over his head), the forward sweep on the strike (`rake`, at 0.42 of the clip, with the
+    arm), then folded; no second pump. Build trap: a Blender export failing silently left an old body.glb in place
+    (check asm.log for Traceback after each build).
   - Look: dark horn claws (#2a2220, 8.5 cm, thick base, curved, pale tip only, matte); snarl (upper lip lifted
     4.5 mm over the canines, lower lip pulled down), a row of small sharp teeth between the fangs, dark gums, the
     mouth inside dark red (#6a1418). Forearms and hands regraded to the face's ash (no white sleeve luminance) with

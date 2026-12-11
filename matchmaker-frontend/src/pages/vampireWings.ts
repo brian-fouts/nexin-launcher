@@ -40,6 +40,10 @@ export const POSES: Record<string, Pose> = {
   flare: { frame: 'body', rigid: [-8, 0, 0] },
   // the attack's strike: the flare swept forward
   strike: { frame: 'body', rigid: [-10, -35, -4] },
+  // the attack's wind-up and strike (17Rc round 2): the same, rolled 14 deg out and down, so the wings spread wide
+  // to the sides instead of standing up as a sail over his head
+  spread: { frame: 'body', rigid: [-8, 0, -14] },
+  rake: { frame: 'body', rigid: [-10, -35, -14] },
   // half-open, curling forward round the prey
   bite: { frame: 'body', dirs: { upper: [0.6, 0.35, 0.35], forearm: [0.25, -0.1, 0.95] }, fan: { toward: [-0.2, -0.6, 0.75], deg: [30, 45, 62] } },
   // limp on the floor beside the body, struts bent in a loose fan (not a flat rug)
@@ -60,7 +64,7 @@ export function timeline(name: string, d: number, landing?: number): { keys: [nu
     case 'run': case 'dash': return { keys: [[0, 'fold']], sway: { deg: 4, axis: 'y' } }
     case 'hiss': return { keys: [[0, 'fold'], [0.25, 'flare'], [Math.max(0.85, d - 0.5), 'flare'], [Math.max(1.1, d - 0.15), 'fold']] }
     // one flare on the wind-up, the forward sweep on the strike, then folded (17Rc: no second pump)
-    case 'attack': return { keys: [[0, 'fold'], [0.2 * d, 'flare'], [0.36 * d, 'flare'], [0.42 * d, 'strike'], [0.55 * d, 'strike'], [0.8 * d, 'fold']] }
+    case 'attack': return { keys: [[0, 'fold'], [0.2 * d, 'spread'], [0.36 * d, 'spread'], [0.42 * d, 'rake'], [0.55 * d, 'rake'], [0.8 * d, 'fold']] }
     case 'pounce': {
       const land = landing ?? 0.7 * d
       return { keys: [[0, 'fold'], [Math.min(0.5 * land, land - 0.3), 'leap'], [land - 0.05, 'leap'], [land + b, 'fold']] }
