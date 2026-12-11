@@ -414,6 +414,17 @@ L-10. /credits lists `stone_brick_wall_001`, `rocky_gravel`, `quarry_wall`, `roc
 - Wall faces in shade read as flat blue-black at the game camera. Shaded faces must have a mean ≥ 0.20 with the
   stone grain visible, raised by the hemisphere fill (still 2 lights), not by emissive. Lit and shade still split.
 
+### Step 4 fix round rulings (2026-12-11, 2af181e)
+
+- Accepted: Gunners now stand on the stairs, the slits are removed with every face solid, and shaded faces are at
+  0.24 to 0.25.
+- **Follow-up, step 7 (light pass with the skirt):** shaded faces still read cool slate with faint grain. Warm the
+  hemisphere ground colour or lower the sky's blue, so that shaded stone is neutral grey (rendered saturation ≤ 0.06,
+  never bluer than the lit stone is warm) and the block joints can be seen at the game camera.
+- **Motion check:** a Gunner running up and down one stair flight is filmed live at the game camera. It must climb
+  smoothly with no pop at the flight's ends and no sinking into the treads. This goes to the owner for the motion
+  check.
+
 ### What stays temporary in this pass
 
 Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
