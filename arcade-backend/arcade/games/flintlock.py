@@ -1,0 +1,1072 @@
+"""Flintlock Flags: two teams of Gunners play timed capture-the-flag on arenas with real heights
+(docs/arcade/flintlock-flags.md). The genre comes from the Warcraft III map Elimination Tournament (research in
+~/Documents/elimination-tournament-research); names, guns, arenas and art are our own (black-powder fantasy).
+
+What makes it play like that genre:
+- Shots are 3D balls under gravity. They hit the first thing in their path: ground, walls, mantlets, allies (who block
+  but take no damage) and enemies. Shooting up at a cliff without a clear line hits the cliff.
+- Heights: tiles have levels 0-2 joined by ramps. You see your level and below, not up a cliff (except close to it);
+  walls and cliffs block sight. The server sends only what you can see (anti-cheat).
+- The bounty economy: every kill pays (victim's streak + 1) x 5 coins, so a hot streak makes you a target.
+- Guns are free (swap at your base armory, with a reload lockout); gadgets cost coins."""
+import math
+from collections import deque
+
+from .base import BaseGame, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
+from .flintlock_maps import ARENA_NAMES, ARENAS, TILE
+
+# ------------------------------------------------------------------------------------------------ numbers (v1 guesses)
+LH = 64  # height of one level, in units
+WALL_H = 4 * LH
+R = 18  # body radius
+BODY_H = 72  # a body is hit between its feet and this
+GUN_Z = 46  # shots leave the gun at this height above your feet
+SPEED = 250
+ROLL_DIST, ROLL_TIME, ROLL_CD = 150, 0.3, 3.0
+VIEW = 760  # how far you see
+SEE_UP = 150  # you see someone above you (up a cliff) only this close
+HP = 100
+RESPAWN, SHIELD = 8.0, 4.0
+START_COINS, INCOME_EVERY, PAY = 50, 2.5, 5  # kill pays (victim streak + 1) x PAY
+SWAP_LOCK = 5.0
+FLAG_TOUCH, CAPTURE_R = 34, 80
+FLAG_RETURN, NEW_FLAG = 10.0, 10.0
+BASE_R = 320  # armory and gadget shop: within this of your flag base
+MERCY = 3
+SUDDEN_MAX = 300.0  # sudden death that long ends in a draw
+G_BALL = 250  # gravity on gun balls (they drop a little)
+G_LOB = 1400  # gravity on shells and thrown gadgets
+MAX_SHOTS = 400
+TEAM_NAMES = ["Red", "Green"]
+
+# fire kinds: single (one ball), spread (pellets), burst (held: a ball every `every` s), lob (a shell that bursts)
+GUNS = {
+    "musket": {"name": "Long musket", "kind": "single", "dmg": 50, "speed": 2600, "range": 3400, "reload": 4.5,
+               "desc": "One heavy ball, 50 damage, across the whole map. 4.5 s to reload."},
+    "blunderbuss": {"name": "Blunderbuss", "kind": "spread", "dmg": 9, "pellets": 8, "spread": 10, "speed": 1500,
+                    "range": 390, "reload": 2.5, "knock": 110,
+                    "desc": "8 pellets x 9 in a 20-degree cone, short range, knocks back. 2.5 s to reload."},
+    "volley": {"name": "Volley gun", "kind": "burst", "dmg": 15, "every": 0.2, "balls": 15, "speed": 1900,
+               "range": 1000, "reload": 4.0, "spread": 3, "slow": 0.5,
+               "desc": "Hold to crank: a 15-damage ball every 0.2 s (up to 15), walking slowly. 4 s reload after."},
+    "mortar": {"name": "Mortar gun", "kind": "lob", "dmg": 40, "frag": 12, "r": 90, "frag_r": 190, "range": 900,
+               "reload": 3.0, "desc": "Lobs a shell to the cursor: 40 where it lands, 12 around it. 3 s to reload."},
+}
+GUN_IDS = list(GUNS)
+START_GUN = "musket"  # everyone starts with the long gun (as the genre's sniper)
+
+GADGETS = {
+    "bomb": {"name": "Powder bomb", "cost": 15, "range": 620,
+             "desc": "Thrown to the cursor; bursts on landing: up to 120 damage, 220 radius."},
+    "tar": {"name": "Tar bomb", "cost": 10, "range": 620,
+            "desc": "Thrown; enemies within 160 are stuck for 1 s and slowed for 2.5 s."},
+    "keg": {"name": "Powder keg", "cost": 30,
+            "desc": "Set at your feet. Blows after 10 s, or when shot: up to 200 damage, 260 radius."},
+    "mantlet": {"name": "Mantlet", "cost": 10,
+                "desc": "A wooden shield wall in front of you (140 HP, 60 s). Blocks shots and feet."},
+    "tonic": {"name": "Healing tonic", "cost": 15, "desc": "Heals 50 over 7 s."},
+}
+GADGET_IDS = list(GADGETS)
+BOMB = (120, 20, 220)  # damage at the centre, at the edge, radius
+TAR_R, TAR_STUCK, TAR_SLOW = 160, 1.0, 2.5
+KEG = (200, 40, 260)
+KEG_FUSE = 10.0
+BARREL = (100, 20, 180)  # barrels hurt everyone, friend and foe
+BARREL_BACK = 60.0
+MANTLET_HP, MANTLET_LIFE, MANTLET_H, MANTLET_MAX = 140, 60.0, 80, 2
+TONIC = (50, 7.0)
+POWERUPS = {"ward": 45.0, "fury": 30.0, "haste": 20.0}  # seconds each lasts
+WARD_HP, HASTE = 50, 1.4
+POWER_BACK = 45.0
+
+BOT_ROLES = ["runner", "hunter", "defender"]
+BOT_GUN = {"runner": "blunderbuss", "hunter": "volley", "defender": "musket"}
+BOT_AIM_ERR = 34  # units of aim error at the target (bots are good, not perfect)
+
+
+def tile_height(ch):
+    if ch == "#":
+        return None
+    if ch == "a":
+        return 0.5
+    if ch == "b":
+        return 1.5
+    return float(ch)
+
+
+class Arena:
+    """The ground: tile heights, walking rules, sight and paths (all static per game)."""
+
+    def __init__(self, name):
+        spec = ARENAS[name]
+        self.name = name
+        self.grid = spec["grid"]
+        self.rows, self.cols = len(self.grid), len(self.grid[0])
+        self.w, self.h = self.cols * TILE, self.rows * TILE
+        self.hgt = [[tile_height(c) for c in row] for row in self.grid]  # None = wall
+        mx = lambda p: (self.cols - p[0], p[1])  # noqa: E731 (mirror a left-half spot to the right half)
+        self.flag = [self._pt(spec["flag"]), self._pt(mx(spec["flag"]))]
+        self.spawns = [[self._pt(s) for s in spec["spawns"]], [self._pt(mx(s)) for s in spec["spawns"]]]
+        self.powerups = [self._pt(p) for p in spec["powerups"]]
+        self.barrels = [self._pt(b) for b in spec["barrels"]] + [self._pt(mx(b)) for b in spec["barrels"]]
+        self._fields: dict = {}
+
+    @staticmethod
+    def _pt(p):
+        return (p[0] * TILE, p[1] * TILE)
+
+    def tile(self, x, y):
+        return int(x // TILE), int(y // TILE)
+
+    def level(self, x, y):
+        """The ground level under a point (None = wall or outside)."""
+        cx, cy = self.tile(x, y)
+        if not (0 <= cx < self.cols and 0 <= cy < self.rows):
+            return None
+        return self.hgt[cy][cx]
+
+    def ground(self, x, y):
+        lv = self.level(x, y)
+        return WALL_H if lv is None else lv * LH
+
+    def can_walk(self, from_lv, cx, cy, rolling=False):
+        """May someone standing at level `from_lv` step onto tile (cx, cy)? Ramps are half steps; a roll may drop
+        down a cliff, nothing climbs one."""
+        if not (0 <= cx < self.cols and 0 <= cy < self.rows):
+            return False
+        to = self.hgt[cy][cx]
+        if to is None:
+            return False
+        if abs(to - from_lv) <= 0.51:
+            return True
+        return rolling and to < from_lv
+
+    def sees(self, x1, y1, lv1, x2, y2, lv2, revealed=False):
+        """Sight from a body at level lv1 to one at lv2: within VIEW, not up a cliff (unless close or revealed by
+        firing), and no wall or higher ground in between."""
+        d = math.hypot(x2 - x1, y2 - y1)
+        if d > VIEW:
+            return False
+        if lv2 > lv1 + 0.51 and d > SEE_UP and not revealed:
+            return False
+        top = max(lv1, lv2) + 0.51
+        n = int(d // 24) + 1
+        for i in range(1, n):
+            t = i / n
+            lv = self.level(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
+            if lv is None or (lv > top and not revealed):
+                return False
+        return True
+
+    def wall_between(self, x1, y1, x2, y2):
+        n = int(math.hypot(x2 - x1, y2 - y1) // 24) + 1
+        return any(self.level(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n) is None for i in range(1, n))
+
+    def field(self, goal):
+        """Walking distance (in tiles) from every tile to `goal` (a tile), by the walking rules; cached per goal."""
+        if goal in self._fields:
+            return self._fields[goal]
+        far = 10 ** 6
+        f = [[far] * self.cols for _ in range(self.rows)]
+        gx, gy = goal
+        if self.hgt[gy][gx] is None:
+            self._fields[goal] = f
+            return f
+        f[gy][gx] = 0
+        q = deque([goal])
+        while q:
+            cx, cy = q.popleft()
+            for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                # the field runs backwards: I can come from (nx, ny) to (cx, cy) if walking that way is allowed
+                if 0 <= nx < self.cols and 0 <= ny < self.rows and f[ny][nx] == far and self.hgt[ny][nx] is not None \
+                        and self.can_walk(self.hgt[ny][nx], cx, cy):
+                    f[ny][nx] = f[cy][cx] + 1
+                    q.append((nx, ny))
+        self._fields[goal] = f
+        return f
+
+
+class Gunner:
+    def __init__(self, pid, name, team):
+        self.pid, self.name, self.team = pid, name, team
+        self.x = self.y = 0.0
+        self.a = 0.0
+        self.mx = self.my = 0.0
+        self.ax = self.ay = 0.0
+        self.fire = False
+        self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
+        self.gun = START_GUN
+        self.cd = 0.0  # reload left
+        self.lock = 0.0  # gun swap lockout left
+        self.burst = 0  # volley balls fired this crank
+        self.burst_t = 0.0
+        self.firing = 99.0  # seconds since the last shot (for the volley gun's slow walk and the reveal)
+        self.roll = 0.0
+        self.roll_cd = 0.0
+        self.roll_dir = (1.0, 0.0)
+        self.kx = self.ky = 0.0  # knockback velocity
+        self.coins = float(START_COINS)
+        self.inv = {g: 0 for g in GADGET_IDS}
+        self.ward = 0.0
+        self.buffs: dict = {}  # fury / haste / ward -> seconds left
+        self.stuck = self.slow = 0.0
+        self.heal = 0.0  # tonic seconds left
+        self.carry = None  # enemy team whose flag I carry
+        # stats
+        self.kills = self.deaths = self.streak = self.best = 0
+        self.caps = self.returns = 0
+        self.shots = self.hits = 0
+        self.gun_kills = {g: 0 for g in GUN_IDS}
+        self.gun_kills["gadgets"] = 0
+        self.ai = {"role": None, "t": 0.0, "goal": None, "throw": 0.0}
+
+    @property
+    def speed(self):
+        s = SPEED * (HASTE if self.buffs.get("haste") else 1.0)
+        if self.slow > 0:
+            s *= 0.5
+        if self.gun == "volley" and self.firing < 0.3:
+            s *= GUNS["volley"]["slow"]
+        return 0.0 if self.stuck > 0 else s
+
+
+class Game(BaseGame):
+    MAX_BOTS = 11
+
+    def __init__(self, settings, rng=None):
+        super().__init__(settings, rng)
+        name = self.settings.get("arena", "Quarry")
+        if name not in ARENAS:
+            name = self.rng.choice(ARENA_NAMES)
+        self.arena = Arena(name)
+        minutes = int(num(self.settings.get("time_limit", 10), 10, 2, 60))
+        self.time_left = minutes * 60.0
+        self.sudden = False
+        self.sudden_t = 0.0
+        self.gunners: dict = {}
+        self.shots: list = []
+        self.sid = 0
+        self.score = [0, 0]
+        self.flags = [{"team": t, "state": "home", "x": self.arena.flag[t][0], "y": self.arena.flag[t][1],
+                       "pid": None, "timer": 0.0} for t in (0, 1)]
+        self.power = [{"x": x, "y": y, "k": None, "timer": 0.0} for x, y in self.arena.powerups]
+        self.barrels = [{"x": x, "y": y, "timer": 0.0} for x, y in self.arena.barrels]
+        self.mantlets: list = []
+        self.kegs: list = []
+        self.pending: list = []  # chain explosions waiting a moment: (delay, fn)
+        self.income = 0.0
+        self.mid = 0
+
+    # ------------------------------------------------------------ players
+    def add_player(self, pid, name):
+        if pid in self.gunners:
+            return True
+        if len(self.gunners) >= 12:
+            return False
+        sizes = [sum(1 for g in self.gunners.values() if g.team == t) for t in (0, 1)]
+        team = 0 if sizes[0] <= sizes[1] else 1
+        g = Gunner(pid, name, team)
+        self.gunners[pid] = g
+        self.names[pid] = name
+        self._spawn(g)
+        return True
+
+    def add_bot(self):
+        pid = super().add_bot()
+        if pid:
+            g = self.gunners[pid]
+            n = sum(1 for b in self.bots if self.gunners[b].team == g.team)
+            g.ai["role"] = BOT_ROLES[(n - 1) % len(BOT_ROLES)]
+            self._set_gun(g, BOT_GUN[g.ai["role"]], lock=False)
+        return pid
+
+    def begin(self):
+        for p in self.power:
+            p["k"] = self.rng.choice(list(POWERUPS))
+
+    def _spawn(self, g):
+        spots = self.arena.spawns[g.team]
+        x, y = spots[self.rng.randrange(len(spots))]
+        g.x, g.y = x + self.rng.uniform(-14, 14), y + self.rng.uniform(-14, 14)
+        g.hp, g.alive, g.shield, g.ward = HP, True, SHIELD, 0.0
+        g.kx = g.ky = 0.0
+        g.stuck = g.slow = g.heal = g.roll = 0.0
+        g.buffs.clear()
+        g.cd = 0.0
+        g.burst = 0
+        g.carry = None
+
+    def in_base(self, g):
+        fx, fy = self.arena.flag[g.team]
+        return g.alive and dist(g.x, g.y, fx, fy) <= BASE_R
+
+    def lv(self, g):
+        lv = self.arena.level(g.x, g.y)
+        return 0.0 if lv is None else lv
+
+    # ------------------------------------------------------------ input (never trusted)
+    def command(self, pid, msg):
+        g = self.gunners.get(pid)
+        if not g or not isinstance(msg, dict):
+            return
+        g.mx, g.my = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
+        if "ax" in msg:
+            g.ax = num(msg.get("ax"), g.x, -500, self.arena.w + 500)
+            g.ay = num(msg.get("ay"), g.y, -500, self.arena.h + 500)
+        g.fire = bool(msg.get("fire"))
+        act = msg.get("act")
+        if act == "roll":
+            self._roll(g)
+        elif act == "use":
+            self.use(g, msg.get("item"))
+        elif act == "buy":
+            self.buy(pid, msg.get("item"))
+        elif act == "gun":
+            self.swap(pid, msg.get("gun"))
+        elif act == "stop":
+            g.mx = g.my = 0.0
+            g.fire = False
+
+    def buy(self, pid, item) -> bool:
+        g = self.gunners.get(pid)
+        if g is None or self.result or not isinstance(item, str) or item not in GADGETS:
+            return False
+        cost = GADGETS[item]["cost"]
+        if g.coins < cost or not self.in_base(g):
+            return False
+        g.coins -= cost
+        g.inv[item] += 1
+        self.emit("buy", pid=pid, item=item)
+        return True
+
+    def swap(self, pid, gun) -> bool:
+        g = self.gunners.get(pid)
+        if g is None or not isinstance(gun, str) or gun not in GUNS or gun == g.gun or not self.in_base(g):
+            return False
+        self._set_gun(g, gun)
+        self.emit("swap", pid=pid, gun=gun)
+        return True
+
+    @staticmethod
+    def _set_gun(g, gun, lock=True):
+        g.gun = gun
+        g.lock = SWAP_LOCK if lock else 0.0
+        g.cd = 0.0
+        g.burst = 0
+
+    def _roll(self, g):
+        if not g.alive or g.roll_cd > 0 or g.stuck > 0:
+            return
+        m = math.hypot(g.mx, g.my)
+        g.roll_dir = (g.mx / m, g.my / m) if m else (math.cos(g.a), math.sin(g.a))
+        g.roll, g.roll_cd = ROLL_TIME, ROLL_CD
+        self.emit("roll", pid=g.pid)
+
+    # ------------------------------------------------------------ simulation
+    def step(self, dt):
+        if self.result:
+            return
+        self.t += dt
+        self._clock(dt)
+        self.income += dt
+        while self.income >= INCOME_EVERY:
+            self.income -= INCOME_EVERY
+            for g in self.gunners.values():
+                g.coins += 1
+        for pid in self.bots:
+            self._bot(self.gunners[pid], dt)
+        for g in self.gunners.values():
+            self._tick_gunner(g, dt)
+        self._shots(dt)
+        self._flags(dt)
+        self._things(dt)
+        if self.pending:  # chain blasts: the ones due now go off (and may queue more)
+            due = [(d - dt, fn) for d, fn in self.pending]
+            self.pending = [p for p in due if p[0] > 0]
+            for d, fn in due:
+                if d <= 0:
+                    fn()
+
+    def _clock(self, dt):
+        if self.sudden:
+            self.sudden_t += dt
+            if self.sudden_t >= SUDDEN_MAX:
+                self.result = f"Draw {self.score[0]}-{self.score[1]}"
+            return
+        self.time_left -= dt
+        if self.time_left <= 0:
+            self.time_left = 0.0
+            if self.score[0] != self.score[1]:
+                self._win(0 if self.score[0] > self.score[1] else 1)
+            else:
+                self.sudden = True
+                self.emit("sudden")
+
+    def _win(self, t):
+        self.result = f"{TEAM_NAMES[t]} won {self.score[t]}-{self.score[1 - t]}"
+
+    def _tick_gunner(self, g, dt):
+        for k in list(g.buffs):
+            g.buffs[k] -= dt
+            if g.buffs[k] <= 0:
+                del g.buffs[k]
+                if k == "ward":
+                    g.ward = 0.0
+        g.shield = max(0.0, g.shield - dt)
+        g.roll_cd = max(0.0, g.roll_cd - dt)
+        g.stuck = max(0.0, g.stuck - dt)
+        g.slow = max(0.0, g.slow - dt)
+        g.firing += dt
+        if not g.alive:
+            g.respawn -= dt
+            if g.respawn <= 0:
+                self._spawn(g)
+                self.emit("spawn", pid=g.pid, x=g.x, y=g.y)
+            return
+        if g.heal > 0:
+            step = min(dt, g.heal)
+            g.hp = min(HP, g.hp + TONIC[0] / TONIC[1] * step)
+            g.heal -= step
+        # move: a roll, else WASD, plus knockback; collisions by the walking rules
+        if g.roll > 0:
+            step = min(dt, g.roll)
+            g.roll -= step
+            sp = ROLL_DIST / ROLL_TIME * step
+            self._move(g, g.roll_dir[0] * sp, g.roll_dir[1] * sp, rolling=True)
+        else:
+            m = math.hypot(g.mx, g.my)
+            if m > 0:
+                self._move(g, g.mx / m * g.speed * dt, g.my / m * g.speed * dt)
+        if g.kx or g.ky:
+            self._move(g, g.kx * dt, g.ky * dt)
+            decay = max(0.0, 1 - 6 * dt)
+            g.kx, g.ky = g.kx * decay, g.ky * decay
+            if abs(g.kx) + abs(g.ky) < 5:
+                g.kx = g.ky = 0.0
+        g.a = math.atan2(g.ay - g.y, g.ax - g.x)
+        self._gun(g, dt)
+        self._pickups(g)
+
+    def _move(self, g, dx, dy, rolling=False):
+        ar = self.arena
+        lv = self.lv(g)
+        nx = clamp(g.x + dx, R, ar.w - R)
+        ny = clamp(g.y + dy, R, ar.h - R)
+        tx0, ty0 = ar.tile(nx - R, ny - R)
+        tx1, ty1 = ar.tile(nx + R, ny + R)
+        for cy in range(ty0, ty1 + 1):
+            for cx in range(tx0, tx1 + 1):
+                if not ar.can_walk(lv, cx, cy, rolling):
+                    nx, ny, _ = circle_rect_push(nx, ny, R, (cx * TILE, cy * TILE, TILE, TILE))
+        for m in self.mantlets:
+            nx, ny, _ = circle_rect_push(nx, ny, R, m["rect"])
+        # never end up inside a tile we may not stand on (a corner push can do that): then don't move
+        if not ar.can_walk(lv, *ar.tile(nx, ny), rolling):
+            return
+        g.x, g.y = nx, ny
+
+    # ------------------------------------------------------------ guns and shots
+    def _gun(self, g, dt):
+        g.lock = max(0.0, g.lock - dt)
+        gun = GUNS[g.gun]
+        if gun["kind"] == "burst":
+            if g.burst and (not g.fire or g.burst >= gun["balls"]):  # let go (or out of balls): crank back
+                g.cd, g.burst = gun["reload"], 0
+            g.cd = max(0.0, g.cd - dt)
+            g.burst_t = max(0.0, g.burst_t - dt)
+            if g.fire and g.cd <= 0 and g.lock <= 0 and g.burst_t <= 0:
+                g.burst_t = gun["every"]
+                g.burst += 1
+                self._fire(g, gun)
+            return
+        g.cd = max(0.0, g.cd - dt)
+        if g.fire and g.cd <= 0 and g.lock <= 0:
+            g.cd = gun["reload"]
+            self._fire(g, gun)
+
+    def _origin(self, g):
+        return g.x + math.cos(g.a) * (R + 6), g.y + math.sin(g.a) * (R + 6), self.arena.ground(g.x, g.y) + GUN_Z
+
+    def _fire(self, g, gun):
+        g.shield = 0.0  # firing ends the spawn shield
+        g.firing = 0.0
+        self.sid += 1
+        grp = {"hit": False}
+        ox, oy, oz = self._origin(g)
+        kind = gun["kind"]
+        if kind == "lob":
+            self._lob(g, "shell", ox, oy, oz, gun["range"], gun=g.gun, grp=grp)
+        else:
+            tz = self.arena.ground(g.ax, g.ay) + BODY_H * 0.5
+            n = gun.get("pellets", 1)
+            for i in range(n):
+                spread = math.radians(gun.get("spread", 0))
+                off = 0.0 if n == 1 and kind == "single" else self.rng.uniform(-spread, spread)
+                if n > 1:
+                    off = -spread + 2 * spread * (i + self.rng.random()) / n
+                a = g.a + off
+                d = max(40.0, dist(ox, oy, g.ax, g.ay))
+                horiz = gun["speed"]
+                tflight = d / horiz
+                vz = (tz - oz) / tflight + 0.5 * G_BALL * tflight
+                vz = clamp(vz, -horiz * 0.6, horiz * 0.6)
+                self._add_shot(g, "pellet" if kind == "spread" else "ball", ox, oy, oz, math.cos(a) * horiz,
+                               math.sin(a) * horiz, vz, G_BALL, gun=g.gun, dmg=gun["dmg"], rng=gun["range"],
+                               knock=gun.get("knock", 0), grp=grp)
+        g.shots += 1
+        self.emit("shot", pid=g.pid, gun=g.gun, x=ox, y=oy, a=round(g.a, 2))
+
+    def _lob(self, g, kind, ox, oy, oz, rng, gun=None, grp=None):
+        tx, ty = g.ax, g.ay
+        d = dist(ox, oy, tx, ty)
+        if d > rng:
+            tx, ty = ox + (tx - ox) / d * rng, oy + (ty - oy) / d * rng
+            d = rng
+        tz = self.arena.ground(tx, ty)
+        tflight = clamp(1.0 + d / 900, 1.0, 2.0)  # high arcs: a shell clears a wall between you and the target
+        vx, vy = (tx - ox) / tflight, (ty - oy) / tflight
+        vz = (tz - oz + 0.5 * G_LOB * tflight * tflight) / tflight
+        self._add_shot(g, kind, ox, oy, oz, vx, vy, vz, G_LOB, gun=gun, dmg=0, rng=99999, knock=0, grp=grp)
+
+    def _add_shot(self, g, kind, x, y, z, vx, vy, vz, grav, gun, dmg, rng, knock, grp=None):
+        if len(self.shots) >= MAX_SHOTS:
+            self.shots.pop(0)
+        self.mid += 1
+        mult = 2.0 if g.buffs.get("fury") else 1.0
+        self.shots.append({"id": self.mid, "sid": self.sid, "o": g.pid, "tm": g.team, "k": kind, "x": x, "y": y, "z": z,
+                           "vx": vx, "vy": vy, "vz": vz, "g": grav, "gun": gun, "dmg": dmg * mult, "left": rng,
+                           "knock": knock, "mult": mult, "grp": grp if grp is not None else {"hit": False}})
+
+    def _shots(self, dt):
+        self.shots = [s for s in self.shots if self._fly(s, dt)]
+
+    def _fly(self, s, dt):
+        """Move one shot one tick in sub-steps; False when it is gone (hit something or flew its range)."""
+        ar = self.arena
+        speed = math.sqrt(s["vx"] ** 2 + s["vy"] ** 2 + s["vz"] ** 2)
+        n = max(1, int(speed * dt // 24) + 1)
+        h = dt / n
+        for _ in range(n):
+            x1, y1, z1 = s["x"], s["y"], s["z"]
+            s["vz"] -= s["g"] * h
+            x2, y2, z2 = x1 + s["vx"] * h, y1 + s["vy"] * h, z1 + s["vz"] * h
+            moved = math.hypot(x2 - x1, y2 - y1)
+            # bodies (enemies take the hit; allies block it; the owner's own shot never hits the owner)
+            best, who = 2.0, None
+            for g in self.gunners.values():
+                if not g.alive or g.pid == s["o"]:
+                    continue
+                t = seg_circle_hit(x1, y1, x2, y2, g.x, g.y, R)
+                if t is not None and t < best:
+                    zt = z1 + (z2 - z1) * t
+                    gz = ar.ground(g.x, g.y)
+                    if gz - 4 <= zt <= gz + BODY_H:
+                        best, who = t, g
+            # mantlets, kegs, barrels
+            thing = None
+            for m in self.mantlets:
+                t = _seg_rect_t(x1, y1, x2, y2, m["rect"])
+                if t is not None and t < best and z1 + (z2 - z1) * t <= ar.ground(*_rect_mid(m["rect"])) + MANTLET_H:
+                    best, who, thing = t, None, ("mantlet", m)
+            for kg in self.kegs:
+                t = seg_circle_hit(x1, y1, x2, y2, kg["x"], kg["y"], 16)
+                if t is not None and t < best and z1 + (z2 - z1) * t <= ar.ground(kg["x"], kg["y"]) + 40 \
+                        and kg["tm"] != s["tm"]:
+                    best, who, thing = t, None, ("keg", kg)
+            for b in self.barrels:
+                if b["timer"] > 0:
+                    continue
+                t = seg_circle_hit(x1, y1, x2, y2, b["x"], b["y"], 20)
+                if t is not None and t < best and z1 + (z2 - z1) * t <= ar.ground(b["x"], b["y"]) + 48:
+                    best, who, thing = t, None, ("barrel", b)
+            # the ground and walls: first sample along the sub-step below the ground
+            gt = None
+            for i in range(1, 5):
+                t = i / 4
+                if z1 + (z2 - z1) * t < ar.ground(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t):
+                    gt = t
+                    break
+            if gt is not None and gt < best:
+                best, who, thing = gt, None, ("ground", None)
+            if best <= 1.0:
+                px, py, pz = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best, z1 + (z2 - z1) * best
+                self._impact(s, px, py, pz, who, thing)
+                return False
+            s["x"], s["y"], s["z"] = x2, y2, z2
+            s["left"] -= moved
+            if s["left"] <= 0 or not (-200 < x2 < ar.w + 200 and -200 < y2 < ar.h + 200) or z2 < -400:
+                return False
+        return True
+
+    def _impact(self, s, x, y, z, who, thing):
+        o = self.gunners.get(s["o"])
+        lob = s["k"] in ("shell", "bomb", "tar")
+        if lob:
+            self._burst(s, x, y, z)
+            return
+        if who is not None:
+            if who.team != s["tm"] and o is not None:
+                self._credit(s, o)
+                self.damage(who, s["dmg"], o, s["gun"])
+                if s["knock"] and who.alive:
+                    d = math.hypot(s["vx"], s["vy"]) or 1
+                    who.kx += s["vx"] / d * s["knock"] * 4
+                    who.ky += s["vy"] / d * s["knock"] * 4
+                self.emit("hit", x=who.x, y=who.y, pid=who.pid)
+            else:
+                self.emit("block", x=x, y=y)
+            return
+        kind = thing[0] if thing else "ground"
+        if kind == "mantlet":
+            m = thing[1]
+            m["hp"] -= s["dmg"]
+            self.emit("thunk", x=x, y=y)
+            if m["hp"] <= 0:
+                self.mantlets.remove(m)
+                self.emit("splinter", x=x, y=y)
+        elif kind == "keg":
+            self._keg_blow(thing[1])
+        elif kind == "barrel":
+            self._barrel_blow(thing[1], o)
+        else:
+            self.emit("puff", x=x, y=y, z=z)
+
+    def _burst(self, s, x, y, z):
+        o = self.gunners.get(s["o"])
+        if s["k"] == "shell":
+            gun = GUNS["mortar"]
+            mult = s["mult"]
+            if self.explode(x, y, z, gun["frag_r"], gun["frag"] * mult, gun["frag"] * mult, o, s["tm"], "mortar",
+                            inner=(gun["r"], gun["dmg"] * mult)) and o is not None:
+                self._credit(s, o)
+        elif s["k"] == "bomb":
+            self.explode(x, y, z, BOMB[2], BOMB[0] * s["mult"], BOMB[1] * s["mult"], o, s["tm"], "gadgets")
+        elif s["k"] == "tar":
+            for g in self.gunners.values():
+                if g.alive and g.team != s["tm"] and dist(g.x, g.y, x, y) <= TAR_R and g.shield <= 0:
+                    g.stuck, g.slow = TAR_STUCK, TAR_SLOW
+            self.emit("tar", x=x, y=y, r=TAR_R)
+
+    @staticmethod
+    def _credit(s, o):
+        """Accuracy: a trigger pull that hits an enemy counts once, however many pellets land."""
+        if not s["grp"]["hit"]:
+            s["grp"]["hit"] = True
+            o.hits += 1
+
+    def explode(self, x, y, z, radius, dmg_c, dmg_e, owner, team, gun, everyone=False, inner=None):
+        """A blast: damage falls from dmg_c at the centre to dmg_e at the edge; walls shelter. Allies of the owner
+        are safe unless `everyone` (barrels). Kegs and barrels in reach go off too, a moment later."""
+        hit_any = False
+        for g in self.gunners.values():
+            if not g.alive or (not everyone and g.team == team):
+                continue
+            d = dist(g.x, g.y, x, y)
+            if d > radius + R or abs(self.arena.ground(g.x, g.y) - z) > 2 * LH:
+                continue
+            if self.arena.wall_between(x, y, g.x, g.y):
+                continue
+            f = clamp(d / radius, 0, 1)
+            dmg = dmg_c + (dmg_e - dmg_c) * f
+            if inner and d <= inner[0] + R:
+                dmg = inner[1]
+            if owner is not None and owner.team != g.team:
+                hit_any = True
+            self.damage(g, dmg, owner if owner is not None and (owner.team != g.team) else None, gun)
+        for m in list(self.mantlets):
+            if dist(*_rect_mid(m["rect"]), x, y) <= radius:
+                m["hp"] -= dmg_c * 0.6
+                if m["hp"] <= 0:
+                    self.mantlets.remove(m)
+                    self.emit("splinter", x=_rect_mid(m["rect"])[0], y=_rect_mid(m["rect"])[1])
+        for kg in list(self.kegs):
+            if dist(kg["x"], kg["y"], x, y) <= radius and not kg.get("lit"):
+                kg["lit"] = True
+                self.pending.append((0.15, lambda kg=kg: self._keg_blow(kg)))
+        for b in self.barrels:
+            if b["timer"] <= 0 and dist(b["x"], b["y"], x, y) <= radius and not b.get("lit"):
+                b["lit"] = True
+                self.pending.append((0.15, lambda b=b, o=owner: self._barrel_blow(b, o)))
+        self.emit("boom", x=x, y=y, z=round(z), r=radius)
+        return hit_any
+
+    def _keg_blow(self, kg):
+        if kg not in self.kegs:
+            return
+        self.kegs.remove(kg)
+        o = self.gunners.get(kg["o"])
+        self.explode(kg["x"], kg["y"], self.arena.ground(kg["x"], kg["y"]) + 20, KEG[2], KEG[0], KEG[1], o, kg["tm"],
+                     "gadgets")
+
+    def _barrel_blow(self, b, owner):
+        if b["timer"] > 0:
+            return
+        b["timer"], b["lit"] = BARREL_BACK, False
+        self.explode(b["x"], b["y"], self.arena.ground(b["x"], b["y"]) + 24, BARREL[2], BARREL[0], BARREL[1],
+                     owner, -1, "gadgets", everyone=True)
+
+    def damage(self, v, amount, by, gun):
+        if not v.alive or v.shield > 0 or amount <= 0:
+            return
+        if v.ward > 0:
+            soak = min(v.ward, amount)
+            v.ward -= soak
+            amount -= soak
+            if v.ward <= 0:
+                v.buffs.pop("ward", None)
+        v.hp -= amount
+        if v.hp <= 0:
+            self._kill(v, by, gun)
+
+    def _kill(self, v, by, gun):
+        v.alive, v.hp, v.respawn = False, 0, RESPAWN
+        v.deaths += 1
+        bounty = v.streak
+        v.streak = 0
+        if v.carry is not None:
+            f = self.flags[v.carry]
+            f.update(state="dropped", x=v.x, y=v.y, pid=None, timer=FLAG_RETURN)
+            v.carry = None
+            self.emit("flag", e="dropped", tm=f["team"], who=v.name, x=v.x, y=v.y)
+        pay = 0
+        if by is not None and by.team != v.team:
+            pay = (bounty + 1) * PAY
+            by.coins += pay
+            by.kills += 1
+            by.streak += 1
+            by.best = max(by.best, by.streak)
+            by.gun_kills[gun if gun in by.gun_kills else "gadgets"] += 1
+        self.emit("kill", by=by.name if by else None, kt=by.team if by else -1, kid=by.pid if by else None,
+                  v=v.name, vt=v.team, vid=v.pid, b=bounty, pay=pay, gun=gun, x=v.x, y=v.y)
+
+    # ------------------------------------------------------------ gadgets and pickups
+    def use(self, g, item) -> bool:
+        if not isinstance(item, str) or item not in GADGETS or not g.alive or g.inv.get(item, 0) <= 0:
+            return False
+        ox, oy, oz = self._origin(g)
+        if item in ("bomb", "tar"):
+            self.sid += 1
+            self._lob(g, item, ox, oy, oz, GADGETS[item]["range"])
+        elif item == "keg":
+            self.mid += 1
+            self.kegs.append({"id": self.mid, "x": g.x, "y": g.y, "fuse": KEG_FUSE, "o": g.pid, "tm": g.team})
+        elif item == "mantlet":
+            mine = [m for m in self.mantlets if m["o"] == g.pid]
+            if len(mine) >= MANTLET_MAX:
+                self.mantlets.remove(mine[0])
+            cx, cy = g.x + math.cos(g.a) * 52, g.y + math.sin(g.a) * 52
+            w, h = (24, 96) if abs(math.cos(g.a)) >= abs(math.sin(g.a)) else (96, 24)
+            if self.arena.level(cx, cy) is None:
+                return False
+            self.mid += 1
+            self.mantlets.append({"id": self.mid, "rect": (cx - w / 2, cy - h / 2, w, h), "hp": MANTLET_HP,
+                                  "t": MANTLET_LIFE, "o": g.pid, "tm": g.team})
+        elif item == "tonic":
+            g.heal = TONIC[1]
+        g.inv[item] -= 1
+        g.shield = 0.0
+        self.emit("use", pid=g.pid, item=item, x=g.x, y=g.y)
+        return True
+
+    def _pickups(self, g):
+        lv = self.lv(g)
+        for p in self.power:
+            if p["k"] and dist(g.x, g.y, p["x"], p["y"]) <= R + 16 and abs(self.arena.level(p["x"], p["y"]) - lv) <= 0.51:
+                if p["k"] == "ward" and g.carry is not None:
+                    continue  # no ward for flag carriers
+                g.buffs[p["k"]] = POWERUPS[p["k"]]
+                if p["k"] == "ward":
+                    g.ward = WARD_HP
+                self.emit("power", pid=g.pid, who=g.name, kind=p["k"], x=p["x"], y=p["y"])
+                p["k"], p["timer"] = None, POWER_BACK
+
+    def _things(self, dt):
+        for p in self.power:
+            if p["k"] is None:
+                p["timer"] -= dt
+                if p["timer"] <= 0:
+                    p["k"] = self.rng.choice(list(POWERUPS))
+        for b in self.barrels:
+            if b["timer"] > 0:
+                b["timer"] = max(0.0, b["timer"] - dt)
+        for m in list(self.mantlets):
+            m["t"] -= dt
+            if m["t"] <= 0:
+                self.mantlets.remove(m)
+        for kg in list(self.kegs):
+            kg["fuse"] -= dt
+            if kg["fuse"] <= 0:
+                self._keg_blow(kg)
+
+    # ------------------------------------------------------------ flags
+    def _flags(self, dt):
+        ar = self.arena
+        for f in self.flags:
+            if f["state"] == "dropped":
+                f["timer"] -= dt
+                if f["timer"] <= 0:
+                    self._flag_home(f)
+                    self.emit("flag", e="returned", tm=f["team"], who=None, x=f["x"], y=f["y"])
+            elif f["state"] == "away":
+                f["timer"] -= dt
+                if f["timer"] <= 0:
+                    self._flag_home(f)
+                    self.emit("flag", e="new", tm=f["team"], who=None, x=f["x"], y=f["y"])
+            elif f["state"] == "carried":
+                c = self.gunners.get(f["pid"])
+                if c is None or not c.alive or c.carry != f["team"]:
+                    self._flag_home(f)
+                else:
+                    f["x"], f["y"] = c.x, c.y
+        for g in self.gunners.values():
+            if not g.alive:
+                continue
+            lv = self.lv(g)
+            for f in self.flags:
+                if f["state"] not in ("home", "dropped"):
+                    continue
+                flv = ar.level(f["x"], f["y"]) or 0.0
+                if dist(g.x, g.y, f["x"], f["y"]) > FLAG_TOUCH or abs(flv - lv) > 0.51:
+                    continue
+                if f["team"] != g.team and g.carry is None:
+                    f.update(state="carried", pid=g.pid)
+                    g.carry = f["team"]
+                    g.buffs.pop("ward", None)
+                    g.ward = 0.0
+                    self.emit("flag", e="taken", tm=f["team"], who=g.name, pid=g.pid, x=g.x, y=g.y)
+                elif f["team"] == g.team and f["state"] == "dropped":
+                    self._flag_home(f)
+                    g.returns += 1
+                    self.emit("flag", e="returned", tm=f["team"], who=g.name, x=f["x"], y=f["y"])
+            if g.carry is not None:
+                bx, by = ar.flag[g.team]
+                if dist(g.x, g.y, bx, by) <= CAPTURE_R:
+                    self._capture(g)
+
+    def _flag_home(self, f):
+        x, y = self.arena.flag[f["team"]]
+        f.update(state="home", x=x, y=y, pid=None, timer=0.0)
+
+    def _capture(self, g):
+        f = self.flags[g.carry]
+        g.carry = None
+        g.caps += 1
+        self.score[g.team] += 1
+        f.update(state="away", pid=None, timer=NEW_FLAG, x=self.arena.flag[f["team"]][0], y=self.arena.flag[f["team"]][1])
+        self.emit("flag", e="captured", tm=f["team"], who=g.name, by=g.team, x=g.x, y=g.y)
+        t = g.team
+        if self.sudden or self.score[t] - self.score[1 - t] >= MERCY:
+            self._win(t)
+
+    # ------------------------------------------------------------ bots
+    def _bot(self, g, dt):
+        if not g.alive:
+            g.fire = False
+            return
+        ai = g.ai
+        ai["t"] -= dt
+        ai["throw"] = max(0.0, ai["throw"] - dt)
+        if ai["t"] <= 0 or ai["goal"] is None:
+            ai["t"] = 0.5
+            ai["goal"] = self._bot_goal(g)
+        if self.in_base(g):
+            if g.gun != BOT_GUN[ai["role"]] and g.lock <= 0:
+                self._set_gun(g, BOT_GUN[ai["role"]])
+            if g.inv["bomb"] < 2:
+                self.buy(g.pid, "bomb")
+            if g.inv["tonic"] < 1 and g.coins >= 40:
+                self.buy(g.pid, "tonic")
+        if g.hp < 50 and g.inv["tonic"] and g.heal <= 0:
+            self.use(g, "tonic")
+        # walk the distance field toward the goal tile
+        g.mx, g.my = self._bot_steer(g, ai["goal"])
+        # fight: the nearest enemy I can see, in my gun's reach
+        foes = [e for e in self.gunners.values() if e.alive and e.team != g.team and self._sees(g, e)]
+        g.fire = False
+        if not foes:
+            g.ax, g.ay = g.x + g.mx * 200, g.y + g.my * 200
+            return
+        e = min(foes, key=lambda e: (e.carry is None, dist(g.x, g.y, e.x, e.y)))
+        d = dist(g.x, g.y, e.x, e.y)
+        gun = GUNS[g.gun]
+        reach = gun["range"] if gun["kind"] != "single" else VIEW
+        lead = d / gun.get("speed", 650)
+        m = math.hypot(e.mx, e.my) or 1
+        err = BOT_AIM_ERR * (0.5 + d / VIEW)
+        g.ax = e.x + e.mx / m * e.speed * lead * 0.7 + self.rng.gauss(0, err)
+        g.ay = e.y + e.my / m * e.speed * lead * 0.7 + self.rng.gauss(0, err)
+        if d <= reach * 0.95:
+            g.fire = True
+        if g.inv["bomb"] and ai["throw"] <= 0 and 220 < d < GADGETS["bomb"]["range"] and self.rng.random() < 0.03:
+            ai["throw"] = 4.0
+            g.ax, g.ay = e.x, e.y
+            self.use(g, "bomb")
+
+    def _bot_goal(self, g):
+        ar = self.arena
+        me, them = g.team, 1 - g.team
+        own, enemy = self.flags[me], self.flags[them]
+        role = g.ai["role"]
+        foes = [e for e in self.gunners.values() if e.alive and e.team != me]
+        if g.carry is not None:
+            return ar.flag[me]
+        if role == "defender":
+            if own["state"] == "dropped":
+                return own["x"], own["y"]
+            if own["state"] == "carried":
+                return own["x"], own["y"]
+            fx, fy = ar.flag[me]
+            return fx + self.rng.uniform(-150, 150), fy + self.rng.uniform(-150, 150)
+        if role == "hunter":
+            seen = [e for e in foes if self._sees(g, e)]
+            if own["state"] == "carried":
+                return own["x"], own["y"]
+            if seen:
+                e = min(seen, key=lambda e: dist(g.x, g.y, e.x, e.y))
+                return e.x, e.y
+            if own["state"] == "dropped":
+                return own["x"], own["y"]
+            return ar.w / 2 + self.rng.uniform(-300, 300), self.rng.uniform(100, ar.h - 100)
+        # runner
+        if enemy["state"] in ("home", "dropped"):
+            return enemy["x"], enemy["y"]
+        if enemy["state"] == "carried":
+            return enemy["x"], enemy["y"]  # escort the carrier
+        return ar.w / 2, ar.h / 2
+
+    def _bot_steer(self, g, goal):
+        ar = self.arena
+        gx, gy = ar.tile(clamp(goal[0], 1, ar.w - 1), clamp(goal[1], 1, ar.h - 1))
+        if ar.hgt[gy][gx] is None:
+            return 0.0, 0.0
+        f = ar.field((gx, gy))
+        cx, cy = ar.tile(g.x, g.y)
+        here = f[cy][cx]
+        if here == 0:
+            d = dist(g.x, g.y, *goal)
+            return ((goal[0] - g.x) / d, (goal[1] - g.y) / d) if d > 12 else (0.0, 0.0)
+        best, nxt = here, None
+        lv = self.lv(g)
+        for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+            if 0 <= nx < ar.cols and 0 <= ny < ar.rows and f[ny][nx] < best and ar.can_walk(lv, nx, ny):
+                best, nxt = f[ny][nx], (nx, ny)
+        if nxt is None:
+            return 0.0, 0.0
+        tx, ty = (nxt[0] + 0.5) * TILE, (nxt[1] + 0.5) * TILE
+        # cut the corner a little: aim between the next tile's centre and the one after when it's straight on
+        d = dist(g.x, g.y, tx, ty) or 1
+        return (tx - g.x) / d, (ty - g.y) / d
+
+    # ------------------------------------------------------------ sight and views
+    def _sees(self, a, b):
+        if a.team == b.team:
+            return True
+        if b.carry is not None:
+            return True  # a flag carrier's flag shows them to everyone
+        return self.arena.sees(a.x, a.y, self.lv(a), b.x, b.y, self.lv(b), revealed=b.firing < 1.0)
+
+    def view(self, pid):
+        me = self.gunners.get(pid)
+        fog = me is not None
+
+        def seen_g(g):
+            return not fog or g.team == me.team or (me.alive and self._sees(me, g)) or g.carry is not None
+
+        def near(x, y, tm=None):
+            if not fog or tm == me.team:
+                return True
+            return me.alive and dist(me.x, me.y, x, y) <= VIEW and not self.arena.wall_between(me.x, me.y, x, y)
+
+        out = {
+            "t": round(self.time_left), "sd": self.sudden, "score": self.score, "mercy": MERCY,
+            "p": [{"id": g.pid, "n": g.name, "tm": g.team, "x": r1(g.x), "y": r1(g.y), "a": round(g.a, 2),
+                   "hp": round(g.hp), "wd": round(g.ward), "gun": g.gun, "st": g.streak,
+                   "fl": -1 if g.carry is None else g.carry, "sh": g.shield > 0, "rl": g.roll > 0,
+                   "bf": sorted(g.buffs), "tar": g.stuck > 0 or g.slow > 0, "f": g.firing < 0.25}
+                  for g in self.gunners.values() if g.alive and seen_g(g)],
+            "pr": [[s["id"], r1(s["x"]), r1(s["y"]), r1(s["z"]), round(s["vx"]), round(s["vy"]), round(s["vz"]),
+                    s["k"], s["tm"]] for s in self.shots if near(s["x"], s["y"], s["tm"])],
+            "fl": [{"tm": f["team"], "st": f["state"], "x": r1(f["x"]), "y": r1(f["y"]),
+                    "tm_left": round(f["timer"], 1)} for f in self.flags],
+            "pu": [{"x": p["x"], "y": p["y"], "k": p["k"]} for p in self.power],
+            "m": [{"id": m["id"], "r": [r1(v) for v in m["rect"]], "hp": round(m["hp"]), "tm": m["tm"]}
+                  for m in self.mantlets if near(*_rect_mid(m["rect"]), m["tm"])],
+            "kg": [{"id": k["id"], "x": r1(k["x"]), "y": r1(k["y"]), "fuse": round(k["fuse"], 1), "tm": k["tm"]}
+                   for k in self.kegs if near(k["x"], k["y"], k["tm"])],
+            "br": [[b["x"], b["y"]] for b in self.barrels if b["timer"] <= 0],
+            "board": [{"id": g.pid, "n": g.name, "tm": g.team, "k": g.kills, "d": g.deaths, "st": g.streak,
+                       "c": g.caps} for g in self.gunners.values()],
+        }
+        if me:
+            out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "rs": round(max(0.0, me.respawn), 1),
+                         "hp": round(me.hp), "wd": round(me.ward), "coins": int(me.coins), "gun": me.gun,
+                         "cd": round(me.cd, 1), "rl": GUNS[me.gun]["reload"], "lock": round(me.lock, 1),
+                         "burst": me.burst, "inv": me.inv, "base": self.in_base(me), "roll": round(me.roll_cd, 1),
+                         "bf": {k: round(v) for k, v in me.buffs.items()}, "tar": me.stuck > 0 or me.slow > 0,
+                         "heal": me.heal > 0, "k": me.kills, "d": me.deaths, "st": me.streak, "fl": me.carry}
+        return out
+
+    def static(self):
+        """Sent once per connection: the arena, the bases, and the guns and gadgets (tooltips come from here)."""
+        ar = self.arena
+        return {"arena": ar.name, "blurb": ARENAS[ar.name]["blurb"], "tile": TILE, "lh": LH, "wall_h": WALL_H,
+                "grid": ar.grid, "w": ar.w, "h": ar.h, "bases": [list(p) for p in ar.flag], "base_r": BASE_R,
+                "capture_r": CAPTURE_R, "view": VIEW, "teams": TEAM_NAMES,
+                "guns": {k: {"name": v["name"], "desc": v["desc"], "kind": v["kind"], "reload": v["reload"],
+                             "range": v["range"]} for k, v in GUNS.items()},
+                "gadgets": {k: {"name": v["name"], "desc": v["desc"], "cost": v["cost"]} for k, v in GADGETS.items()},
+                "swap_lock": SWAP_LOCK}
+
+    # ------------------------------------------------------------ end of game
+    def summary(self):
+        """The end-of-game statistics board (as the genre's): per player kills, deaths, captures, returns, best streak,
+        shots, accuracy and favourite gun."""
+        if not self.result:
+            return None
+        if self.result.startswith("Draw"):
+            order, won = (0, 1), None
+        else:
+            won = 0 if self.result.startswith(TEAM_NAMES[0]) else 1
+            order = (won, 1 - won)
+        teams = []
+        for t in order:
+            rows = []
+            for g in self.gunners.values():
+                if g.team != t:
+                    continue
+                fav = max(g.gun_kills, key=lambda k: g.gun_kills[k])
+                rows.append({"n": g.name, "bot": g.pid in self.bots, "k": g.kills, "d": g.deaths, "c": g.caps,
+                             "r": g.returns, "best": g.best, "shots": g.shots,
+                             "acc": round(100 * g.hits / g.shots) if g.shots else 0,
+                             "fav": (GUNS[fav]["name"] if fav in GUNS else "Gadgets") if g.gun_kills[fav] else "-"})
+            rows.sort(key=lambda r: (-r["c"], -r["k"]))
+            teams.append({"name": TEAM_NAMES[t], "won": won == t, "draw": won is None,
+                          "note": f"{self.score[t]} captures", "players": rows})
+        return {"teams": teams,
+                "cols": [["k", "Kills"], ["d", "Deaths"], ["c", "Captures"], ["r", "Returns"], ["best", "Best streak"],
+                         ["shots", "Shots"], ["acc", "Accuracy %"], ["fav", "Favourite gun"]]}
+
+
+def _rect_mid(rect):
+    x, y, w, h = rect
+    return x + w / 2, y + h / 2
+
+
+def _seg_rect_t(x1, y1, x2, y2, rect):
+    """Where (0..1) the segment enters the rectangle, or None (Liang-Barsky)."""
+    rx, ry, rw, rh = rect
+    t0, t1 = 0.0, 1.0
+    dx, dy = x2 - x1, y2 - y1
+    for p, q in ((-dx, x1 - rx), (dx, rx + rw - x1), (-dy, y1 - ry), (dy, ry + rh - y1)):
+        if p == 0:
+            if q < 0:
+                return None
+        else:
+            t = q / p
+            if p < 0:
+                t0 = max(t0, t)
+            else:
+                t1 = min(t1, t)
+            if t0 > t1:
+                return None
+    return t0

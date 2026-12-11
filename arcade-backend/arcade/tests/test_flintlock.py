@@ -1,0 +1,382 @@
+"""Flintlock Flags (docs/arcade/flintlock-flags.md): arenas, 3D shots and heights, flags, the bounty economy,
+the armory and shop, sight, and bots finishing matches."""
+import json
+import random
+
+import pytest
+
+from arcade.games import flintlock as F
+from arcade.games.flintlock_maps import ARENAS, TILE
+
+T = TILE
+
+
+def game(arena="Quarry", **settings):
+    g = F.Game({"arena": arena, **settings}, random.Random(1))
+    g.begin()
+    return g
+
+
+def two(g):
+    """Human a (Red, team 0) and b (Green, team 1), both alive with no spawn shield."""
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    a, b = g.gunners["a"], g.gunners["b"]
+    for p in (a, b):
+        p.shield = 0.0
+        p.lock = 0.0
+    return a, b
+
+
+def put(p, tx, ty):
+    p.x, p.y = tx * T, ty * T
+
+
+def run(g, seconds):
+    for _ in range(int(seconds * g.TICK)):
+        g.step(1.0 / g.TICK)
+        if g.result:
+            break
+
+
+def fire_once(g, shooter, target_xy, gun="musket", seconds=1.0):
+    shooter.gun, shooter.cd, shooter.lock = gun, 0.0, 0.0
+    shooter.ax, shooter.ay = target_xy
+    shooter.fire = True
+    g.fx.clear()
+    run(g, seconds)
+    shooter.fire = False
+    return [e["k"] for e in g.fx]
+
+
+# ------------------------------------------------------------------------------------------------ arenas
+@pytest.mark.parametrize("name", list(ARENAS))
+def test_arenas_are_well_formed_and_every_spawn_reaches_both_flags(name):
+    ar = F.Arena(name)
+    assert all(len(r) == ar.cols for r in ar.grid) and ar.rows == 24 and ar.cols == 40
+    assert all(c == "#" for c in ar.grid[0] + ar.grid[-1]) and all(r[0] == r[-1] == "#" for r in ar.grid)
+    assert all(r == r[::-1] for r in ar.grid), "mirrored: both teams get the same ground"
+    for y, row in enumerate(ar.grid):  # a ramp joins the two levels it sits between
+        for x, c in enumerate(row):
+            if c in "ab":
+                lo, hi = (0.0, 1.0) if c == "a" else (1.0, 2.0)
+                near = {ar.hgt[y + dy][x + dx] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+                assert lo in near and hi in near, (name, x, y)
+    for t in (0, 1):
+        for fx, fy in ar.flag:
+            f = ar.field(ar.tile(fx, fy))
+            for sx, sy in ar.spawns[t]:
+                cx, cy = ar.tile(sx, sy)
+                assert f[cy][cx] < 10 ** 6, (name, t, (sx, sy))
+    for x, y in ar.powerups + ar.barrels:
+        assert ar.level(x, y) is not None
+
+
+def test_walking_never_climbs_a_cliff_and_a_roll_drops_down_one():
+    g = game()
+    a, _ = two(g)
+    put(a, 9.6, 12.5)  # Quarry: the plateau's edge (level 1); level 0 starts at column 10
+    a.mx = 1.0
+    run(g, 1.0)
+    assert g.arena.level(a.x, a.y) == 1.0 and a.x < 10 * T
+    a.roll_cd = 0.0
+    g._roll(a)
+    run(g, 0.5)
+    assert g.arena.level(a.x, a.y) == 0.0
+    a.mx = -1.0  # and back up: no
+    run(g, 1.0)
+    assert g.arena.level(a.x, a.y) == 0.0
+
+
+# ------------------------------------------------------------------------------------------------ shots
+def test_a_ball_hits_an_enemy_on_level_ground():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 12.5)
+    put(b, 14.5, 12.5)
+    fire_once(g, a, (b.x, b.y))
+    assert b.hp == 50 and a.shots == 1 and a.hits == 1
+
+
+def test_shooting_up_at_a_cliff_without_a_clear_line_hits_the_cliff():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 12.5)  # quarry floor (level 0)
+    put(b, 3.5, 12.5)  # far back on the plateau (level 1); the cliff face is close to the shooter
+    kinds = fire_once(g, a, (b.x, b.y))
+    assert b.hp == 100 and "puff" in kinds
+
+
+def test_high_ground_shoots_down_over_the_edge():
+    g = game()
+    a, b = two(g)
+    put(a, 7.5, 12.5)  # plateau
+    put(b, 13.5, 12.5)  # floor below
+    fire_once(g, a, (b.x, b.y))
+    assert b.hp == 50
+
+
+def test_allies_block_shots_but_take_no_damage():
+    g = game()
+    a, b = two(g)
+    g.add_player("c", "C")
+    c = g.gunners["c"]
+    assert c.team == a.team
+    c.shield = 0.0
+    put(a, 11.5, 12.5)
+    put(c, 13.5, 12.5)
+    put(b, 15.5, 12.5)
+    kinds = fire_once(g, a, (b.x, b.y))
+    assert c.hp == 100 and b.hp == 100 and "block" in kinds
+
+
+def test_blunderbuss_pellets_count_as_one_hit_and_knock_back():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 12.5)
+    put(b, 13.5, 12.5)
+    x0 = b.x
+    fire_once(g, a, (b.x, b.y), gun="blunderbuss", seconds=0.5)
+    assert b.hp < 100 and a.shots == 1 and a.hits == 1 and b.x > x0
+
+
+def test_mortar_lobs_over_a_mantlet_and_bursts():
+    g = game("Quarry")
+    a, b = two(g)
+    put(a, 11.5, 1.5)
+    put(b, 16.5, 1.5)
+    b.a = 3.14159  # facing a: the mantlet goes up between them
+    b.inv["mantlet"] = 1
+    assert g.use(b, "mantlet")
+    assert "puff" not in fire_once(g, a, (b.x, b.y), seconds=0.6) and b.hp == 100, "a ball stops at the mantlet"
+    kinds = fire_once(g, a, (b.x, b.y), gun="mortar", seconds=2.5)
+    assert "boom" in kinds and b.hp <= 60, "a shell arcs over it"
+
+
+def test_the_volley_gun_fires_while_held_then_cranks_back():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 1.5)
+    a.gun = "volley"
+    a.ax, a.ay = 18 * T, 1.5 * T
+    a.fire = True
+    run(g, 1.0)
+    assert a.shots == 5
+    a.fire = False
+    run(g, 0.1)
+    assert a.cd > 3.5 and a.burst == 0
+
+
+def test_spawn_shield_blocks_damage_and_ends_when_you_fire():
+    g = game()
+    a, b = two(g)
+    b.shield = 4.0
+    g.damage(b, 50, a, "musket")
+    assert b.hp == 100
+    put(b, 14.5, 1.5)
+    fire_once(g, b, (18 * T, 1.5 * T), seconds=0.1)
+    assert b.shield == 0.0
+
+
+# ------------------------------------------------------------------------------------------------ economy
+def test_a_kill_pays_the_victims_streak_plus_one_times_five():
+    g = game()
+    a, b = two(g)
+    b.streak = 2
+    coins = a.coins
+    g.damage(b, 200, a, "musket")
+    assert not b.alive and a.coins - coins == 15 and b.streak == 0 and a.streak == 1 and a.kills == 1
+    assert a.gun_kills["musket"] == 1
+
+
+def test_coins_trickle_in_one_every_two_and_a_half_seconds():
+    g = game()
+    a, _ = two(g)
+    put(a, 11.5, 3.0)
+    run(g, 10.0)
+    assert a.coins == F.START_COINS + 4
+
+
+def test_guns_swap_and_gadgets_sell_only_at_your_base():
+    g = game()
+    a, _ = two(g)
+    put(a, 18.5, 3.0)  # mid map
+    assert not g.swap("a", "blunderbuss") and not g.buy("a", "bomb")
+    a.x, a.y = g.arena.flag[0]
+    a.x += 60
+    assert g.swap("a", "blunderbuss") and a.lock == F.SWAP_LOCK
+    assert g.buy("a", "bomb") and a.coins == F.START_COINS - 15 and a.inv["bomb"] == 1
+    a.coins = 5
+    assert not g.buy("a", "bomb")
+    a.ax, a.ay = a.x + 100, a.y
+    a.fire = True
+    run(g, 1.0)
+    assert a.shots == 0, "the swap lockout stops firing"
+
+
+def test_a_mantlet_stops_shots_and_breaks():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 1.5)
+    put(b, 16.5, 1.5)
+    b.a = 3.14159  # facing a
+    b.inv["mantlet"] = 1
+    assert g.use(b, "mantlet") and len(g.mantlets) == 1
+    for _ in range(3):
+        fire_once(g, a, (b.x, b.y), seconds=4.4)  # one ball each (the musket reloads in 4.5 s)
+    assert b.hp == 100 and not g.mantlets
+
+
+def test_a_keg_blows_on_its_fuse_and_spares_allies():
+    g = game()
+    a, b = two(g)
+    put(a, 14.0, 1.5)
+    put(b, 14.5, 2.0)
+    a.inv["keg"] = 1
+    g.use(a, "keg")
+    a.x += 400
+    g.add_player("c", "C")
+    c = g.gunners["c"]
+    c.shield = 0.0
+    c.x, c.y = b.x + 10, b.y + 30
+    run(g, F.KEG_FUSE + 0.2)
+    assert not b.alive and c.alive and c.hp == 100
+
+
+# ------------------------------------------------------------------------------------------------ flags
+def test_take_drop_return_and_capture_without_your_own_flag_home():
+    g = game()
+    a, b = two(g)
+    a.x, a.y = g.arena.flag[1]  # Red takes Green's flag
+    run(g, 0.1)
+    assert a.carry == 1 and g.flags[1]["state"] == "carried"
+    put(a, 18, 3)
+    b.x, b.y = g.arena.flag[0]  # Green takes Red's flag: now both flags are out
+    run(g, 0.1)
+    assert b.carry == 0
+    a.x, a.y = g.arena.flag[0]  # Red scores although its own flag is away
+    run(g, 0.1)
+    assert g.score == [1, 0] and g.flags[1]["state"] == "away" and a.caps == 1
+    run(g, F.NEW_FLAG + 0.2)
+    assert g.flags[1]["state"] == "home"
+    bx, by = b.x, b.y
+    g.damage(b, 200, a, "musket")  # the carrier dies: Red's flag drops where Green fell
+    assert g.flags[0]["state"] == "dropped" and (g.flags[0]["x"], g.flags[0]["y"]) == (bx, by)
+    a.x, a.y = bx, by  # a teammate's touch returns it
+    run(g, 0.1)
+    assert g.flags[0]["state"] == "home" and a.returns == 1
+
+
+def test_a_dropped_flag_returns_by_itself_after_ten_seconds():
+    g = game()
+    a, b = two(g)
+    a.x, a.y = g.arena.flag[1]
+    run(g, 0.1)
+    put(a, 18, 3)
+    g.damage(a, 200, b, "musket")
+    assert g.flags[1]["state"] == "dropped"
+    run(g, F.FLAG_RETURN + 0.2)
+    assert g.flags[1]["state"] == "home"
+
+
+def test_mercy_rule_ends_the_game_three_captures_ahead():
+    g = game()
+    a, _ = two(g)
+    g.score = [2, 0]
+    a.x, a.y = g.arena.flag[1]
+    run(g, 0.1)
+    a.x, a.y = g.arena.flag[0]
+    run(g, 0.1)
+    assert g.result == "Red won 3-0"
+    assert json.dumps(g.summary()) and g.summary()["teams"][0]["won"]
+
+
+def test_a_tie_at_the_time_limit_goes_to_sudden_death():
+    g = game(time_limit=5)
+    a, b = two(g)
+    put(a, 18, 3)
+    put(b, 21, 20)
+    g.time_left = 0.05
+    run(g, 0.2)
+    assert g.sudden and not g.result
+    b.x, b.y = g.arena.flag[0]
+    run(g, 0.1)
+    b.x, b.y = g.arena.flag[1]
+    run(g, 0.1)
+    assert g.result == "Green won 1-0"
+
+
+def test_time_limit_with_a_lead_ends_the_game():
+    g = game()
+    two(g)
+    g.score = [1, 2]
+    g.time_left = 0.05
+    run(g, 0.2)
+    assert g.result == "Green won 2-1"
+
+
+# ------------------------------------------------------------------------------------------------ sight and views
+def test_you_cannot_see_up_a_cliff_unless_close_or_they_fire():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 12.5)  # floor
+    put(b, 7.5, 12.5)  # plateau, 256 away
+    assert not g._sees(a, b)
+    assert g._sees(b, a), "high ground sees down"
+    b.firing = 0.2
+    assert g._sees(a, b)
+    b.firing = 5.0
+    put(b, 9.5, 12.5)  # right at the edge, 128 away
+    assert g._sees(a, b)
+
+
+def test_walls_block_sight_and_the_view_hides_what_you_cannot_see():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 7.5)
+    put(b, 15.5, 7.5)  # Quarry's rock at columns 12-13, rows 7-8 stands between
+    assert not g._sees(a, b)
+    ids = [p["id"] for p in g.view("a")["p"]]
+    assert "a" in ids and "b" not in ids
+    assert "b" in [p["id"] for p in g.view(None)["p"]], "watchers see everyone"
+    a.x, a.y = g.arena.flag[1]  # a flag carrier shows to everyone
+    run(g, 0.1)
+    put(a, 11.5, 7.5)
+    put(b, 15.5, 7.5)
+    assert "a" in [p["id"] for p in g.view("b")["p"]]
+
+
+def test_static_and_views_are_json():
+    g = game("Old Fort")
+    a, b = two(g)
+    s = g.static()
+    assert s["arena"] == "Old Fort" and len(s["grid"]) == 24 and set(s["guns"]) == set(F.GUNS)
+    for pid in ("a", "b", None):
+        json.dumps(g.view(pid))
+
+
+def test_rejects_garbage_input():
+    g = game()
+    a, _ = two(g)
+    for msg in [{"mx": "x", "ay": float("nan")}, {"act": "buy", "item": ["bomb"]}, {"act": "gun", "gun": 3},
+                {"act": "use", "item": "nuke"}, {"act": "roll"}, "nope", None, {"fire": {"a": 1}}]:
+        g.command("a", msg)
+    run(g, 0.5)
+    assert a.alive and abs(a.mx) <= 1
+
+
+# ------------------------------------------------------------------------------------------------ bots
+@pytest.mark.parametrize("arena", list(ARENAS))
+def test_bots_finish_a_match(arena):
+    g = F.Game({"arena": arena, "time_limit": 5}, random.Random(7))
+    g.add_player("h1", "Human")
+    for _ in range(9):
+        g.add_bot()
+    g.begin()
+    run(g, 5 * 60 + F.SUDDEN_MAX + 5)
+    assert g.result
+    assert sum(p.kills for p in g.gunners.values()) > 10
+    assert sum(g.score) >= 1 or g.result.startswith("Draw")
+    roles = sorted(p.ai["role"] for p in g.gunners.values() if p.pid in g.bots)
+    assert {"runner", "hunter", "defender"} <= set(roles)
+    json.dumps(g.summary())

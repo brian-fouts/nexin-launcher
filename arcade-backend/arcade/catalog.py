@@ -72,6 +72,15 @@ GAMES = {g.slug: g for g in [
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,
          "max": 60, "default": 20},
     ]),
+    # 2026-12-11 (owner's brief): team capture-the-flag shooter with real heights, played by the Gunner; 2-12 players
+    # in two teams, the host fills seats with bots; timed (5-25 min, default 10), mercy at 3 captures ahead
+    GameSpec("flintlock-flags", "Flintlock Flags", "flintlock", (1, 12), [
+        _bots(5, 11),
+        {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Quarry", "Old Fort", "random"],
+         "default": "Quarry"},
+        {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
+         "min": 5, "max": 25, "default": 10},
+    ]),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS]),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS]),
     GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS]),
