@@ -10,8 +10,9 @@ Free-for-all base wars with visible upgrades (genre: "Pimp My Peon"). Code:
   into a winged, gold-chained horde is the whole point.
 - **Kills pay for bling, and bling pays the killer.** A grunt is worth more gold the more blinged its owner is, so
   the rich player is everyone's piñata. That keeps the game from snowballing.
-- **Simple orders, big decisions.** You only set a rally point. Who to attack, when to defend, when to go for the
-  Bouncer (a big neutral in the middle worth 300 gold) is the game.
+- **Simple orders, big decisions.** You only set a rally point. Who to attack, when to defend, and when to march
+  your army across the map for an enemy Garage (worth 300 + 20 per level of its owner, but your own Garage is open
+  while you're gone) is the game.
 - **Free-for-all politics.** Two neighbors fighting each other is your chance to hit the weakened one.
 
 ## Rules (v1 defaults)
@@ -239,3 +240,93 @@ Technical requirements: docs/tech/bling-my-grunt.md B1-B14 (CTO review 2026-12-1
 - Step 5 perf record met (>= 30 FPS fully zoomed out, 4x throttle).
 - Minimap (<= 256 px) shows every Garage in its owner colour, your base distinct, walls readable, no middle plot.
 - Ground: no tile seams, paths follow the routes between bases; after step 6, the dressing checks (a)-(f) pass.
+
+## Step 4 design brief: map, pacing and economy per player count (game-designer, 2026-12-11)
+
+For the level-designer (plan 2026-12-11 step 4; tech B8-B10). Math only, no simulation. The reference numbers below
+are mine; the level-designer replaces every "est." with the real nav-path length and fills the final table here.
+
+**What the map should feel like.** Your yard is your screen: fully zoomed out you see your whole plot and nothing
+else's Garage. The minimap is the overview. Leaving home is a real decision: your army is ~45 s from a neighbour, so
+an attack leaves your Garage open for ~1.5 minutes round trip, and a Garage kill is the big midgame prize that
+replaces the Bouncer.
+
+**View rule (B8).** View short side VS = 1100 / MIN_ZOOM; long side = 2.37 x VS at most (21:9). The client caps any
+wider or portrait screen to VS on the vertical and 2.37 x VS on the horizontal (raise zoom or letterbox), so the rule
+holds on every screen. Garage footprint as drawn (blingInput GARAGE_HIT, U = 312): 400 wide, 456 tall; use
+F_x = 450, F_y = 500 with name/HP bar. Margin M = 100. **Separation rule, every pair of Garages, every count:**
+`|dx| >= 2.37*VS + F_x + M  or  |dy| >= VS + F_y + M`. (One axis is enough: no axis-aligned view rect then holds both.)
+
+**Layout family.** Square map, walled plots (PLOT 950, wall 26, a 170 gate mid-side, as today), open ground between
+plots (no corridor grid, no middle plot), EDGE 300 from plot to map edge. SIZE = centre extent + PLOT + 2 x EDGE.
+Garage at plot centre. Centres relative to map centre:
+
+| n | MIN_ZOOM | VS | 21:9 view | layout (centres) | SIZE | GAP (min wall-to-wall) | spare vs rule |
+|---|---|---|---|---|---|---|---|
+| 2 | 0.8 | 1375 | 3259 x 1375 | diagonal corners (+-1100, +-1100) | 3750 | 1250 | 225 |
+| 3 | 0.9 | 1222 | 2897 x 1222 | triangle (0,-1516) (+-1750, 1516) | 5050 | 2081 | 53 |
+| 4 | 0.8 | 1375 | 3259 x 1375 | diamond (0,+-2000) (+-2000,0) | 5550 | 1050 | 25 |
+| 5, 6 | 1.0 | 1100 | 2607 x 1100 | hexagon (+-1600,+-2771) (+-3200,0) | 7950 | 1821 | 43 |
+| 7, 8 | 1.0 | 1100 | 2607 x 1100 | 3x3 ring minus middle, pitch 3200 | 7950 | 2250 | 43 |
+
+5 and 7 players use the 6 and 8 layouts with one random empty seat. Layout is chosen at `begin()` from the final
+player count (today add_player assigns homes on join: step 5 must re-seat at begin). "Spare" is beyond M, so the
+tightest real margin is 125 units (n = 4). Yard: PLOT + 100 = 1050 <= VS for every row (whole yard in view at
+MIN_ZOOM). Nav estimate: 9 nodes per plot + 4 outside-corner nodes = 13 per plot = 104 at n = 8 (<= 200, B9); the
+`d < PLOT + GAP` adjacency cut in `_nav_table` must become ~1.5 x pitch, with a bbox/WALL_GRID prefilter for the
+200 ms build. Exposure: at n = 8 edge-middle bases have 4 bases within 4525, corners 2 (same as today); the bot rule
+below keeps that from becoming a dogpile.
+
+**Walk and first-clash table** (speed 75 at level 0, 115 at move speed 10; est. path = 1.1 x centre distance;
+first clash: both muster 5 grunts by t = 10 s; "both" = neighbours attack each other, "one" = one walks to the other):
+
+| n | nearest | walk lv0 / lv10 | farthest walk lv0 | first clash both / one | duty (below) | siege ratio lv0 |
+|---|---|---|---|---|---|---|
+| 2 | 3111 | 46 / 30 s | 46 s | 33 / 56 s | 0.38 | 0.91 |
+| 3 | 3500 | 51 / 34 s | 51 s | 36 / 61 s | 0.35 | 0.81 |
+| 4 | 2828 | 42 / 27 s | 59 s | 31 / 52 s | 0.40 | 0.99 |
+| 6 | 3200 | 47 / 31 s | 94 s | 33 / 57 s | 0.37 | 0.88 |
+| 8 | 3200 | 47 / 31 s | 133 s | 33 / 57 s | 0.37 | 0.88 |
+
+Band: nearest walk at level 0 30-60 s (all pass est.). First-clash bound for the live check = 10 + nearest walk + 10 s
+(4 players: <= 62 s est.).
+
+**Economy without the Bouncer (formula).** Model per player: duty = (R + F) / (R + W + F), R = 12.5 s regrow,
+F = 15 s fight, W = nearest walk; kills/s = 0.4 x duty; kill pay = KILL_PAY x (10 + victim levels); levels bought
+evenly = 8 x ln(1 + gold/2000) / ln 1.17. Today (W = 10, duty 0.73, Bouncer 400 g per 120 s shared): 111 levels by
+minute 10 (n = 4), kill share 0.84. New walks cut duty to ~0.37, so at INCOME 4 and KILL_PAY 1: 75-80 levels (-30%).
+**Retune: INCOME 5, KILL_PAY 1.8** (BOUNTY_GRUNT worth x 1.8, rounded): 104-111 levels for n = 2-8, kill share
+0.77-0.81 (kills still pay for bling; fewer fights, each worth more; the piñata grows with it). Garage bounty becomes
+the midgame prize: **BOUNTY_GARAGE = 300 + 20 x victim levels** (~2400 g at minute 10, ~1.5 min of kill income).
+
+**Anti-turtling.** Siege ratio = T_kill / (W_home + 5 s), T_kill = Garage HP / (army dps), army = COUNT0 grunts at
+level 0 (65.5 dps). Targets: (a) level 0, undefended (army away, at cap, so the Garage spawns nothing): ratio 0.7-1.0
+(table: 0.81-0.99 with GARAGE_HP 3000); if a final path makes it > 1.0, lower GARAGE_HP to 0.9 x 65.5 x (W + 5).
+(b) One tower + one barricade on the facing gate (155 g) holds >= W_home + 5: est. 11 s barricade + 10 s tower (2
+attackers die) + 3000/43.6 = 69 s = 90 s, so defending is viable. (c) Minute-10 army (13 levels a track: 19 grunts x
+82.5 dps) must not delete a Garage in 2 s as it would today: **Garage max HP = 3000 x (1 + owner levels / 20)**
+(current HP rises with the max; game-dev, step 5), giving T_kill 12 s, ratio 0.37 at speed lv13; target 0.3-0.6.
+Walls + 4 gates on every plot stay (barricades still matter). Time limit stays 20 min: target >= 12 x (R + W + F)
+at n = 8 = 15 min. Sight: SIGHT garage 380 -> 700 (>= 0.71 x PLOT + 25: you see raiders anywhere in your yard).
+AGGRO 260, SPAWN_EVERY 2.5 unchanged (home defence already engages raiders anywhere in your plot).
+
+**Bot rally rule.** Every 1-2 s as now, plus: (1) muster at max(5, ceil(0.7 x count)) grunts and t >= 10 s; (2) target
+score = nav walk time x (0.5 + target Garage HP share) x 1.5 per other bot already targeting that player (no dogpile,
+humans included); (3) commit: keep the target until it is out or own army < 3 (then rally home; no mid-walk
+switching); (4) recall home when enemy grunts in own plot >= own grunts there + 3 and own Garage < 70%; (5) one tower
+on the gate facing the nearest neighbour once t > 20 s (replaces 2 random towers).
+
+**Readable feedback (step 5, game-dev).** With one Garage per screen your base is off-screen while you attack: a
+"Your Garage is under attack" toast (max once per 10 s) plus a minimap ping in the attacker's colour; game-over line
+names who took your Garage and how far your army was ("army 2900 away"). Scoreboard (step 3) shows Garages destroyed.
+
+**Done means** (level-designer fills, game-designer checks by math):
+1. A final table here per n = 2..8: PLOT, GAP, EDGE, SIZE, MIN_ZOOM, VS and every Garage centre.
+2. Every Garage pair for every n meets the separation rule, with the smallest spare (beyond M = 100) stated; >= 0.
+3. PLOT >= 950 (2.5x today's area) and PLOT + 100 <= VS for every n; SIZE <= 8000; nav nodes counted <= 200.
+4. Walk table from real nav paths: nearest walk at level 0 within 30-60 s for every n; first-clash bound per n.
+5. Gold-by-minute-10 model with the final W: total levels within +-10% of 111 for every n; kill share 0.7-0.9.
+6. Siege ratios: level 0 undefended 0.7-1.0; tower + barricade hold >= W_home + 5 s; minute 10 0.3-0.6.
+7. Final constants listed: INCOME, KILL_PAY, BOUNTY_GARAGE formula, Garage HP formula, SIGHT garage, time limit,
+   bot rule (1)-(5), each with the number above or a stated reason for a different one.
+8. "What makes it fun" no longer mentions the Bouncer (game-designer updated it with this brief).
