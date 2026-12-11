@@ -514,6 +514,14 @@ describe("caching (owner: after a deploy the game looked exactly the same)", () 
     const conf = readFileSync(new URL("../../nginx.conf", import.meta.url), "utf8");
     expect(conf).toMatch(/location = \/index\.html \{\s*add_header Cache-Control "no-cache" always;/);
     expect(conf).toMatch(/location \/ \{\s*add_header Cache-Control "no-cache" always;/);
-    expect(conf).toMatch(/location \/assets\/ \{\s*add_header Cache-Control "public, max-age=31536000, immutable" always;/);
+    // Year-long cache on 200s only (no `always`), so a chunk missing during a rollout isn't cached as 404 for a year.
+    const assets = /location \/assets\/ \{([^}]*)\}/.exec(conf)?.[1] ?? "";
+    expect(assets).toMatch(/add_header Cache-Control "public, max-age=31536000, immutable";/);
+    expect(assets).toMatch(/error_page 404 = @missing_asset;/);
+    const missing = /location @missing_asset \{([^}]*)\}/.exec(conf)?.[1] ?? "";
+    expect(missing).toMatch(/add_header Cache-Control "no-store" always;/);
+    expect(missing).toMatch(/return 404;/);
+    // No long-lived cache header may apply to error responses anywhere.
+    expect(conf).not.toMatch(/Cache-Control "[^"]*max-age=[1-9][^"]*" always;/);
   });
 });
