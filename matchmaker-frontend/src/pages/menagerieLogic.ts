@@ -97,7 +97,7 @@ export const CHARACTERS: Creature[] = [
   // owner's backlog: "frost giant, ice golem, wendigo, fae" (for review here first)
   { id: 'wendigo', species: 'human', name: 'Wendigo', model: 'wendigo', seed: 1, height: 2.4, labels: { attack: 'Claw rake', roar: 'Shriek' } },
   { id: 'frost-giant', species: 'human', name: 'Frost giant', model: 'frost-giant', seed: 1, height: 3.0, tint: FROST_GIANT_TINT, labels: { attack: 'Ground slam', roar: 'Roar' } },
-  { id: 'ice-golem', species: 'human', name: 'Ice golem', model: 'ice-golem', seed: 1, height: 2.7, review: 'New: Ice golem (walk, hammer blow, hit, die, idle)', labels: { attack: 'Hammer blow', idle: 'Idle' } },
+  { id: 'ice-golem', species: 'human', name: 'Ice golem', model: 'ice-golem', seed: 1, height: 2.7, review: 'Updated: Ice golem, two-fisted hammer blow, heavy flinch, clean fall, ice shards (walk, hammer blow, hit, die, idle)', labels: { attack: 'Hammer blow', idle: 'Idle' } },
   // Castle Squabble's Harpy (owner 2026-12-10: "harpy would be my preference"): hovers, claw swipe, hit, falls dead
   { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, review: 'New: Castle Squabble\'s flyer', labels: { fly: 'Fly', attack: 'Talon rake' } },
   // the fae (owner 2026-12-08: "closer to a wendigo than a sorceress ... forest creatures"): a leshy, bark, moss and

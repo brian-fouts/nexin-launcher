@@ -283,9 +283,9 @@ describe('the Flesh golem (horror five, plan 2026-12-10 step 7)', () => {
 describe('the Ice golem (plan 2026-12-08 step 14)', () => {
   it('is flagged for review, 2.7 m, no prop, no tint, not flying, with walk, Hammer blow, hit and die buttons (idle = Idle)', () => {
     const m = CHARACTERS.find((c) => c.id === 'ice-golem')!
-    expect(m).toMatchObject({ name: 'Ice golem', model: 'ice-golem', species: 'human', height: 2.7, review: 'New: Ice golem (walk, hammer blow, hit, die, idle)' })
+    expect(m).toMatchObject({ name: 'Ice golem', model: 'ice-golem', species: 'human', height: 2.7, review: 'Updated: Ice golem, two-fisted hammer blow, heavy flinch, clean fall, ice shards (walk, hammer blow, hit, die, idle)' })
     expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined(); expect(m.tint).toBeUndefined()
-    // its GLB's clips: walk, attack, hit, die + idle (the game LOD carries the same)
+    // its GLB's clips: walk, attack, hit, die + idle (the game LOD: walk, attack, hit, die, as the flesh golem's)
     const b = buttons(['walk'], ['attack', 'hit', 'die', 'idle'], m.labels)
     for (const verb of ['walk', 'still', 'attack', 'hit', 'die']) expect(b.map((x) => x.verb)).toContain(verb)
     expect(b.find((x) => x.verb === 'attack')!.label).toBe('Hammer blow')
