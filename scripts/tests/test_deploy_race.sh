@@ -28,7 +28,7 @@ setup() { # fresh origin with arcade + matchmaker kustomizations, fake build-pus
   cat > "$T/seed/scripts/build-push.sh" <<'B'
 #!/usr/bin/env bash
 # fake: "build" each service at HEAD, optionally run a hook (another deploy pushing meanwhile)
-tag=$(git rev-parse --short=12 HEAD)
+tag=${FAKE_TAG:-$(git rev-parse --short=12 HEAD)}
 [[ -z "${FAKE_DURING_BUILD:-}" ]] || bash -c "$FAKE_DURING_BUILD"
 [[ -z "${FAKE_BUILD_SLEEP:-}" ]] || sleep "$FAKE_BUILD_SLEEP"
 for s in "$@"; do echo "$s x/loadstone-gaming/$s:$tag" >> "$TAGS_FILE"; done
@@ -84,6 +84,69 @@ a=$(origin_tag arcade arcade-frontend); m=$(origin_tag matchmaker matchmaker-fro
 check "concurrent: both tags pinned on origin/main" "yes yes" "$([[ $a != 000000000000 ]] && echo yes) $([[ $m != 000000000000 ]] && echo yes)"
 check "concurrent: last apply has both tags" "apply arcade-frontend=$a matchmaker-frontend=$m" "$(tail -1 "$LOG")"
 check "concurrent: the second deploy waited for the lock" 1 "$(grep -c 'waiting for the deploy lock' "$T/out2")"
+
+# 4. Release-based arcade-backend (feedback 2026-12-08 step 16): deploys never wait, 3 live releases at most, the
+#    oldest stopped and its sessions logged, drained ones removed, the old single Deployment removed after the first.
+setup
+C="$T/cluster"; mkdir -p "$C/status"; echo arcade-backend > "$C/deploys"  # the old single Deployment is running
+cat > "$T/bin/ssh" <<'S'
+#!/usr/bin/env bash
+# fake k3s server: deployments in $C/deploys, each release's status file in $C/status/<deployment>.json
+shift; cmd="$*"; echo "$cmd" >> "$C/ssh.log"
+case "$cmd" in
+  *"get deploy -l app=arcade-backend"*) sed 's|^|deployment.apps/|' "$C/deploys" ;;
+  *" exec deploy/"*) d=${cmd#* exec deploy/}; d=${d%% *}; cat "$C/status/$d.json" 2> /dev/null || exit 1 ;;
+  *" delete deploy/"*) d=${cmd#* delete deploy/}; d=${d%% *}; grep -vx "$d" "$C/deploys" > "$C/d.tmp"; mv "$C/d.tmp" "$C/deploys" ;;
+esac
+exit 0
+S
+chmod +x "$T/bin/ssh"; export C
+d="$T/seed2"; git clone -q "$T/origin.git" "$d"
+sed -i.bak 's|  - name: arcade-backend|  - name: arcade-backend\n    newName: reg/arcade-backend|' "$d/infra/k8s/arcade/kustomization.yaml"
+printf 'resources:\n  - backend.yaml\n' >> "$d/infra/k8s/arcade/kustomization.yaml"; rm -f "$d"/infra/k8s/arcade/*.bak
+printf '#@legacy backend.yaml\n#@release\n---\nimage: __IMAGE__:__TAG__\n#@shared\n---\ncurrent: __NEWEST__\n#@path\n- /r/__TAG__/ws\n#@end\n' \
+  > "$d/infra/k8s/arcade/arcade-backend.release.yaml"
+cat >> "$d/infra/k8s/apply.sh" <<'A'
+# fake: the cluster runs every release in the applied tree
+[[ -f arcade/arcade-backend-releases.yaml ]] && awk '$1 == "#@begin" { print "arcade-backend-" $2 }' arcade/arcade-backend-releases.yaml >> "$C/deploys" \
+  && sort -u "$C/deploys" -o "$C/deploys"
+A
+git -C "$d" add -A && git -C "$d" commit -q -m "enable releases for arcade-backend" && git -C "$d" push -q origin HEAD:main
+git -C "$T/src" pull -q
+busy() { echo '{"sessions":[{"game":"Castle Squabble","session_id":"'"$2"'0000000000","state":"in_progress","players":["Ann"]}]}' > "$C/status/arcade-backend-$1.json"; }
+rdeploy() { git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work $1" && git -C "$T/src" push -q origin HEAD:main
+  t=$(git -C "$T/src" rev-parse --short=12 HEAD); deploy arcade-backend > "$T/rout" 2>&1; echo "$? $t"; }
+live() { git -C "$T/origin.git" show main:infra/k8s/arcade/arcade-backend-releases.yaml | awk '$1 == "#@begin" { print $2 }' | tr '\n' ' ' | sed 's/ $//'; }
+read -r rc t1 <<< "$(rdeploy 1)"; check "releases: first deploy succeeds" 0 "$rc"
+check "releases: first release live" "$t1" "$(live)"
+check "releases: rollout waits for the new release" 1 "$(grep -c "rollout status deploy/arcade-backend-$t1 " "$C/ssh.log")"
+check "releases: the old single Deployment is removed after the rollout" "arcade-backend-$t1" "$(paste -sd' ' "$C/deploys")"
+grep -q "stopping arcade-backend: its sessions are unknown" "$T/rout"; check "releases: says the old Deployment's sessions are unknown" 0 $?
+busy "$t1" aaaaaaaa
+read -r rc t2 <<< "$(rdeploy 2)"; busy "$t2" bbbbbbbb
+read -r rc t3 <<< "$(rdeploy 3)"; busy "$t3" cccccccc
+check "releases: busy releases keep draining, no deploy waits" "$t3 $t2 $t1" "$(live)"
+check "releases: the cluster runs all three" "3" "$(wc -l < "$C/deploys" | tr -d ' ')"
+read -r rc t4 <<< "$(rdeploy 4)"; check "releases: 4th deploy succeeds" 0 "$rc"
+check "releases: a 4th deploy stops the oldest" "$t4 $t3 $t2" "$(live)"
+check "releases: the oldest is deleted from the cluster" "" "$(grep -x "arcade-backend-$t1" "$C/deploys")"
+grep -q "stopping arcade-backend-$t1: ends 1 session(s)" "$T/rout" && grep -q "Castle Squabble aaaaaaaa in_progress: Ann" "$T/rout"
+check "releases: logs which sessions the stop ends" 0 $?
+echo '{"sessions":[]}' > "$C/status/arcade-backend-$t3.json"; echo '{"sessions":[]}' > "$C/status/arcade-backend-$t4.json"
+read -r rc t5 <<< "$(rdeploy 5)"
+check "releases: a drained release is removed (the previous newest still drains)" "$t5 $t4 $t2" "$(live)"
+check "releases: its Deployment and Service are deleted" 1 "$(grep -c "delete deploy/arcade-backend-$t3 svc/arcade-backend-$t3" "$C/ssh.log")"
+before=$(git -C "$T/origin.git" rev-parse main); n=$(wc -l < "$C/ssh.log"); FAKE_TAG=$t5 deploy arcade-backend > "$T/rout" 2>&1
+check "releases: redeploying the newest build is a no-op (idempotent)" "0 $before $t5 $t4 $t2" "$? $(git -C "$T/origin.git" rev-parse main) $(live)"
+check "releases: ... and deletes nothing" 0 "$(tail -n +$((n + 1)) "$C/ssh.log" | grep -c delete)"
+# never downgrade still holds: another session deploys a newer arcade-backend while ours builds
+git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 6" && git -C "$T/src" push -q origin HEAD:main
+OTHER_BE='set -e; d=$(mktemp -d); git clone -q "'"$T"'/origin.git" "$d/o"; cd "$d/o"; git commit -q --allow-empty -m newer
+  t=$(git rev-parse --short=12 HEAD); sed -i.bak "/name: arcade-backend$/,/newTag/s/newTag: .*/newTag: \"$t\"/" infra/k8s/arcade/kustomization.yaml; rm -f infra/k8s/arcade/*.bak
+  git commit -q -am "Deploy arcade-backend $t"; git push -q origin HEAD:main'
+FAKE_DURING_BUILD="$OTHER_BE" deploy arcade-backend > "$T/rout" 2>&1
+check "releases: an older build is skipped, the release list untouched" "0 $t5 $t4 $t2" "$? $(live)"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 
 # Lock: a live holder whose pid can't be signalled (sandbox EPERM) is still alive, not stale
 DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh"; set +e +o pipefail
