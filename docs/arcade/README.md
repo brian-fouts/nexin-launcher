@@ -1,6 +1,6 @@
 # Nexin Arcade
 
-Seven multiplayer games on one host, https://arcade.loki-console.com, each listed separately in the launcher.
+Eight multiplayer games on one host, https://arcade.loki-console.com, each listed separately in the launcher.
 Original names, art (drawn on a 2D canvas) and levels. The mechanics follow genres popularised by classic Warcraft III
 custom maps (research in the older docs: castle-fight, pimp-my-peon, ice-escape, polar-escape, shroom-world,
 assassins and pudge-wars design docs).
@@ -14,6 +14,7 @@ assassins and pudge-wars design docs).
 | Ice Shenanigans | co-op sliding maze | 1-8 | [ice-shenanigans.md](ice-shenanigans.md) |
 | Polar Pickup | co-op sliding maze + rescue | 1-8 | [polar-pickup.md](polar-pickup.md) |
 | Sugar Rush Funhouse | co-op walking maze | 1-8 | [sugar-rush.md](sugar-rush.md) |
+| Flintlock Flags | team capture the flag, 3D shots and heights (three.js) | 1-12 + bots | [flintlock-flags.md](flintlock-flags.md) |
 
 The three maze games share one engine: [escape-games.md](escape-games.md).
 
