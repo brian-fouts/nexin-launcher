@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
-  WALL_DRAW, arenaBudget, arenaLayout, arenaMeshes, kitMeshes, place, stair, wallPiece, type Layout,
+  WALL_DRAW, arenaBudget, arenaLayout, arenaMeshes, kitMeshes, place, stair, stairY, wallPiece, type Layout,
 } from "./flintlockArena";
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import { ARENA_TEXTURES, arenaTextureUrls } from "./flintlockArenaTextures";
 import { ArenaView, STONE_GRAIN_VS, kitMaterial } from "./flintlockArenaView";
 import {
-  KIT_CAP_Y, KIT_PIECES, KIT_WALL_H, PARAPET_DEPTH, PARAPET_H, bakeParapet, bakeStairs, bakeWall, merlonDims, tris,
+  KIT_BODY, KIT_CAP_Y, KIT_PIECES, KIT_WALL_H, PARAPET_DEPTH, closeSlits, PARAPET_H, bakeParapet, bakeStairs, bakeWall, merlonDims, tris,
 } from "./flintlockKit";
 import { kitFromDisk } from "./flintlockKit.fixture";
 import { Heights } from "./flintlockLogic";
@@ -224,5 +224,63 @@ describe("no Kenney colour, Old Fort boxes gone, Quarry untouched until step 5",
     console.log(`Old Fort with kit: ${b.calls} calls, ${b.tris} tris`, JSON.stringify(b.pieces));
     expect(b.calls).toBeLessThanOrEqual(24);
     expect(b.tris).toBeLessThanOrEqual(150000);
+  });
+});
+
+describe("arrow slits are closed (step 4 review)", () => {
+  it("no stone stands proud of the wall body face: the face is the closed body plane, nothing shows through", () => {
+    for (const n of ["wall", "wall-half", "wall-pillar"] as const) {
+      const k = KIT[n], c = closeSlits(k);
+      for (let t = 0; t < c.idx.length; t += 3) {
+        const v = [c.idx[t], c.idx[t + 1], c.idx[t + 2]];
+        const inBand = v.every((i) => c.pos[3 * i + 1] > KIT_BODY.lo + 1e-4 && c.pos[3 * i + 1] < KIT_BODY.hi - 1e-4);
+        if (inBand) for (const i of v) expect(Math.abs(c.pos[3 * i])).toBeLessThanOrEqual(KIT_BODY.face + 1e-4);
+      }
+      // both body faces are still there, spanning the whole band and the whole length
+      for (const side of [1, -1]) {
+        const face = verts(c).filter(([x]) => Math.abs(x - side * KIT_BODY.face) < 1e-4);
+        expect(Math.min(...face.map((v) => v[1]))).toBeLessThanOrEqual(KIT_BODY.lo + 1e-3);
+        expect(Math.max(...face.map((v) => v[1]))).toBeGreaterThanOrEqual(KIT_BODY.hi - 1e-3);
+        if (n !== "wall-pillar") expect(Math.max(...face.map((v) => Math.abs(v[2])))).toBeCloseTo(0.5, 3);
+      }
+    }
+    expect(closeSlits(KIT.wall).idx.length / 3).toBe(148); // the 6 slit stones (5 tris each) are gone
+    expect(closeSlits(KIT["wall-pillar"]).idx.length / 3).toBe(186); // pillars have none
+  });
+});
+
+describe("Gunners stand on the stairs (draw-only, step 4 review)", () => {
+  it("stairY runs foot to top along the flight's up direction, on the treads within one step", () => {
+    const L = fort(), D = draws(L);
+    L.stairs.forEach((s, i) => {
+      const cx = (s.cx + 0.5) * T, cz = (s.cy + 0.5) * T;
+      const at = (u: number) => [cx + (u - 0.5) * T * s.dx, cz + (u - 0.5) * T * s.dy] as const;
+      expect(stairY(L, ...at(0.001))).toBeCloseTo(s.foot * LH, 0);
+      expect(stairY(L, ...at(0.999))).toBeCloseTo(s.top * LH, 0);
+      expect(stairY(L, cx, cz)).toBeCloseTo(L.heights.ground(cx, cz), 6); // the centre matches the server's ground
+      const w = verts(D.stairs.mesh).map((v) => place(v, D.stairs.at[i]));
+      const along = (v: number[]) => (v[0] - cx) * s.dx + (v[2] - cz) * s.dy;
+      const levels = new Set(w.map((v) => v[1].toFixed(3))).size - 1, step = ((s.top - s.foot) * LH) / levels;
+      for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) { // the tread surface under that point: the highest tread behind it
+        const a = (u - 0.5) * T, tread = Math.max(...w.filter((v) => along(v) <= a + 1e-6).map((v) => v[1]));
+        expect(Math.abs(stairY(L, ...at(u))! - tread)).toBeLessThanOrEqual(step + 1e-6);
+      }
+      // sideways across the flight the height does not change
+      const [x, y] = at(0.5);
+      expect(stairY(L, x + s.dy * 20, y + s.dx * 20)).toBeCloseTo(stairY(L, x, y)!, 6);
+    });
+  });
+  it("is null off the stairs and on arenas without kit stairs", () => {
+    const L = fort(), s = L.stairs[0];
+    const off = L.heights.levelAt(s.cx + s.dx, s.cy + s.dy) === s.top ? [s.cx + s.dx, s.cy + s.dy] : [0, 0];
+    expect(stairY(L, (off[0] + 0.5) * T, (off[1] + 0.5) * T)).toBeNull();
+    const Q = arenaLayout(ARENA_FIXTURES.Quarry);
+    expect(Q.ramps.length).toBeGreaterThan(0);
+    for (const r of Q.ramps) expect(stairY(Q, (r[0] + 0.5) * T, (r[1] + 0.5) * T)).toBeNull();
+  });
+  it("the scene draws actors with stairY but aims and picks on the server's heights", () => {
+    const scene = src("flintlockScene.ts");
+    expect(scene).toMatch(/stairY\(this\.layout, x, y\)\) \?\? this\.hs\.ground\(x, y\)/);
+    expect(scene).toMatch(/rayGround\([^)]*\{ x: d\.x[^)]*\}, this\.hs, WALL_DRAW\)/);
   });
 });

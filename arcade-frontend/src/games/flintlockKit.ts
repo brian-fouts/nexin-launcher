@@ -81,12 +81,30 @@ export function wallBodyScale(T: number, h: number, kitTop = KIT_WALL_H): number
   return (h - (kitTop - KIT_CAP_Y) * T) / KIT_CAP_Y;
 }
 
+/** The kit wall's body face band (between the plinth bevel and the coping) and its face plane |x|. */
+export const KIT_BODY = { lo: 0.45, hi: 1.01, face: 0.465 } as const;
+
+/** The wall's small stones standing proud of the body face (kit "slits": 0.025 deep, 0.1 tall): stretched with the
+ *  body, their up-facing tops caught the sky on shaded faces as white dashes (step 4 review). Dropped, so the face is
+ *  the closed body plane behind them. Pillar buttresses (they reach the plinth and coping) stay. */
+export function closeSlits(k: KitMesh): KitMesh {
+  const e = 1e-4, idx: number[] = [];
+  const y = (i: number) => k.pos[3 * i + 1], ax = (i: number) => Math.abs(k.pos[3 * i]);
+  for (let t = 0; t < k.idx.length; t += 3) {
+    const v = [k.idx[t], k.idx[t + 1], k.idx[t + 2]];
+    const inBand = v.every((i) => y(i) > KIT_BODY.lo + e && y(i) < KIT_BODY.hi - e);
+    if (inBand && v.some((i) => ax(i) > KIT_BODY.face + e)) continue;
+    idx.push(...v);
+  }
+  return { ...k, idx };
+}
+
 /** A wall or pillar baked to a T x T footprint, `h` tall, running along z (centre at the origin, foot at y = 0). */
 export function bakeWall(k: KitMesh, T: number, h: number): MeshData {
   const top = Math.max(...k.pos.filter((_, i) => i % 3 === 1)); // 1.31 as float32
   const sb = wallBodyScale(T, h, top);
   const fy = (y: number) => (y <= KIT_CAP_Y ? y * sb : KIT_CAP_Y * sb + (y - KIT_CAP_Y) * T);
-  return bake(k, (x, y, z) => [x * T, fy(y), z * T], (y) => [T, y <= KIT_CAP_Y ? sb : T, T]);
+  return bake(closeSlits(k), (x, y, z) => [x * T, fy(y), z * T], (y) => [T, y <= KIT_CAP_Y ? sb : T, T]);
 }
 
 /** Merlon size of a wall mesh running along z: its length along the run and its height above the crenel between

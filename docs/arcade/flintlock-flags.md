@@ -516,6 +516,17 @@ colormap is never fetched: no Kenney colour), bakes them and `kitMeshes()` place
   Quarry 55 / 53,548 / 23 / 21. First frame after the gate 32 ms (Old Fort) / 8 ms (Quarry): the gate now awaits
   `compileAsync` (a plain `compile()` left a 295 ms link stall on the kit's program).
 
+**Step 4 review fixes (2026-12-11, game-dev; rulings in docs/art/flintlock-flags.md).** Stairs: `stairY(layout,x,y)`
+gives the draw height on a kit stair, from the foot level at the downhill edge to the top level at the uphill edge (on
+the treads within one step; equals the server's ground at the tile centre). `FlintScene.ground` uses it for actors,
+flags and effects; `rayGround`, `Heights` and aim are unchanged (C1 hash test green). Slits: the kit's "slits" were
+six small stones standing 0.025 proud of the body face; their tops caught the sky on shaded faces. `closeSlits` drops
+them (wall 178 → 148 tris), so the face is the closed body plane. Shade: hemisphere fill raised (Old Fort 2.5 → 3.2,
+Quarry 1.6 → 2.2) with floorShade lowered to hold the floors; still 2 lights, no emissive. The harness now splits
+wall/cliff faces by the sun (N·L ≤ 0.05 = shade): shaded walls 0.24 (lit 0.53), Old Fort shaded cliffs 0.25, Quarry
+shaded cliffs 0.23; floors Old Fort 0.43/0.53, Quarry 0.41/0.52/0.62. renderer.info (12 Gunners): Old Fort 65 calls /
+90,368 tris, Quarry 55 / 53,548.
+
 **Every review from step 3 on** includes a Red and a Green Gunner on each level at the game camera, in colour and
 greyscale, and the measured mean value of each level floor.
 

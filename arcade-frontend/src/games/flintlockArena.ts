@@ -260,6 +260,23 @@ export function arenaMeshes(L: Layout): ArenaMeshes {
   };
 }
 
+// ------------------------------------------------------------------ draw height on stairs (step 4 review ruling)
+/** Where things are drawn on a kit stair (draw-only: the server's height, Heights.ground and rayGround stay flat at
+ *  the ramp's half level): from the foot level at the tile's downhill edge to the top level at its uphill edge, along
+ *  the stair's up direction, so a Gunner stands on the treads (within one step) instead of floating or sinking.
+ *  null off the stairs (or in arenas without kit stairs). */
+export function stairY(L: Layout, x: number, y: number): number | null {
+  if (!L.kit || !L.stairs.length) return null;
+  const T = L.heights.tile, cx = Math.floor(x / T), cy = Math.floor(y / T);
+  let idx = stairIndex.get(L);
+  if (!idx) stairIndex.set(L, (idx = new Map(L.stairs.map((s) => [s.cy * L.heights.cols + s.cx, s]))));
+  const s = idx.get(cy * L.heights.cols + cx);
+  if (!s) return null;
+  const u = Math.min(1, Math.max(0, (x / T - cx - 0.5) * s.dx + (y / T - cy - 0.5) * s.dy + 0.5));
+  return (s.foot + u * (s.top - s.foot)) * L.heights.lh;
+}
+const stairIndex = new WeakMap<Layout, Map<number, Stair>>();
+
 // ------------------------------------------------------------------ kit pieces (Old Fort, step 4)
 /** One instance: rotation about y (radians), then translation. Rotation + translation only, so proportions hold. */
 export type Placement = { x: number; y: number; z: number; rotY: number };
@@ -344,23 +361,24 @@ export type ArenaLook = {
 /** The brief's "Light and surroundings": Old Fort late afternoon, Quarry midday haze. Still exactly 2 lights (L5). */
 export const ARENA_LOOK: Record<ArenaName, ArenaLook> = {
   // shades and intensities measured on the review shots (tools/flintlock-arena-review, 2026-12-11): rendered floor
-  // means 0.42/0.51 (Old Fort has levels 0-1 only) and 0.40/0.51/0.61, level 2 p99 ≤ 0.92
+  // means 0.43/0.53 (Old Fort has levels 0-1 only) and 0.41/0.52/0.62, level 2 p99 ≤ 0.92; step 4 review: hemi raised so
+  // shaded wall/cliff faces read ≥ 0.20 (Old Fort 0.24, Quarry cliffs 0.23), floorShade lowered to hold the floors
   "Old Fort": {
     sky: "#8f9aa3",
     sun: { color: "#ffe2bc", elevDeg: 35, azDeg: 247.5, intensity: 4 },
-    hemi: { sky: "#c9d6e2", ground: "#4a4238", intensity: 2.5 },
+    hemi: { sky: "#c9d6e2", ground: "#4a4238", intensity: 3.2 }, // step 4 review: shaded faces ≥ 0.20 (now 0.24)
     exposure: 1.3,
-    floorShade: [0.52, 0.76, 1],
+    floorShade: [0.47, 0.69, 1],
     stoneShade: 0.95,
     normalScale: 1,
-    kitShade: { wall: 0.3, pillar: 0.3, stairs: 0.33, parapet: 0.62 }, // rendered (step 4 harness): walls 0.43, stairs 0.47, parapets 0.61 on 0.52 floors
+    kitShade: { wall: 0.3, pillar: 0.3, stairs: 0.33, parapet: 0.62 }, // rendered (step 4 fix harness): walls lit 0.53 / shade 0.24, stairs 0.51, parapets 0.65 on 0.53 floors
   },
   Quarry: {
     sky: "#a59c8c",
     sun: { color: "#fff1dc", elevDeg: 55, azDeg: 200, intensity: 2.4 },
-    hemi: { sky: "#d2d4d2", ground: "#4a4238", intensity: 1.6 },
+    hemi: { sky: "#d2d4d2", ground: "#4a4238", intensity: 2.2 }, // shaded cliffs 0.23
     exposure: 1.2,
-    floorShade: [0.46, 0.7, 1],
+    floorShade: [0.42, 0.64, 0.92],
     stoneShade: 0.95,
     normalScale: 1.8,
   },

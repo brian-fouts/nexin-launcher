@@ -37,20 +37,41 @@ function stat(fs: FlintScene, x: number, y: number, players: PlayerDraw[], g: An
   for (let i = 0; i < 8; i++) { fs.follow(x, y, far); fs.draw(performance.now(), 0.12, players, g); }
 }
 
+/** ID material that writes `id` on faces lit by the sun and `id + 1` on faces turned away from it. */
+function shadeId(id: number, sun: THREE.Vector3): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uSun: { value: sun.clone() }, uId: { value: id / 255 } },
+    vertexShader: `varying vec3 vN; void main() {
+      #ifdef USE_INSTANCING
+      vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+      #else
+      vN = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+      #endif
+    }`,
+    fragmentShader: `uniform vec3 uSun; uniform float uId; varying vec3 vN;
+      void main() { gl_FragColor = vec4(uId + (dot(normalize(vN), uSun) <= 0.05 ? 1.0 / 255.0 : 0.0), 0.0, 0.0, 1.0); }`,
+  });
+}
+
 /** Renders an ID pass: floor level k -> colour k, Red markers -> 10, Green -> 11, everything else 0; returns per-pixel ids. */
 function idPass(fs: FlintScene): Uint8Array {
   const s = fs as Any, scene: THREE.Scene = s.scene, r: THREE.WebGLRenderer = fs.renderer;
   const saved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   const basic = (v: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(v / 255, 0, 0), side: THREE.DoubleSide });
   const floors: THREE.Mesh[] = s.arenaView.floors;
+  const sunDir = new THREE.Vector3().subVectors(s.sun.position, s.sun.target.position).normalize();
   const rings = new Map<THREE.Object3D, number>();
   for (const a of s.actors.values()) rings.set(a.ring, a.tm);
   scene.traverse((o: Any) => {
     if (!o.isMesh && !o.isSprite) return;
     saved.set(o, o.material);
     const lv = floors.indexOf(o);
-    const kit = { "kit:parapet": 40, "kit:wall": 50, "kit:pillar": 50, "kit:stairs": 60 }[o.name as string];
-    o.material = lv >= 0 ? basic(10 * (lv + 1)) : rings.has(o) ? basic(100 + rings.get(o)!) : kit ? basic(kit) : basic(0);
+    const kit = { "kit:parapet": 40, "kit:wall": 50, "kit:pillar": 50, "kit:stairs": 60, cliffs: 70 }[o.name as string];
+    // walls and cliffs split by the sun: faces turned away from it (N.L ≤ 0.05) are "in shade" (id + 1)
+    const lit = kit === 50 || kit === 70;
+    o.material = lv >= 0 ? basic(10 * (lv + 1)) : rings.has(o) ? basic(100 + rings.get(o)!) : lit ? shadeId(kit!, sunDir) : kit ? basic(kit) : basic(0);
   });
   const fog = scene.fog, tm = r.toneMapping, cs = r.outputColorSpace;
   scene.fog = null; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -76,7 +97,7 @@ function means(col: Uint8Array, ids: Uint8Array) {
   const acc = new Map<number, { s: number; n: number; v: number[] }>();
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
-    if (![10, 20, 30, 40, 50, 60, 100, 101].includes(id)) continue; // MSAA edge blends are skipped
+    if (![10, 20, 30, 40, 50, 51, 60, 70, 71, 100, 101].includes(id)) continue; // MSAA edge blends are skipped
     const l = luma(col[i * 4], col[i * 4 + 1], col[i * 4 + 2]);
     const e = acc.get(id) ?? { s: 0, n: 0, v: [] };
     e.s += l; e.n++; if (id < 100) e.v.push(l);
@@ -84,7 +105,7 @@ function means(col: Uint8Array, ids: Uint8Array) {
   }
   const out: Record<string, { mean: number; px: number; p99?: number }> = {};
   for (const [id, e] of acc) {
-    const k = id >= 100 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 60: "stairs" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
+    const k = id >= 100 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 51: "wallShade", 60: "stairs", 70: "cliff", 71: "cliffShade" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
     const p99 = e.v.length ? e.v.sort((a, b) => a - b)[Math.floor(e.v.length * 0.99)] : undefined;
     out[k] = { mean: +(e.s / e.n).toFixed(3), px: e.n, ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}) };
   }
@@ -177,8 +198,8 @@ async function run() {
     stat(fs, ramp[0], ramp[1], pair(ramp[0], ramp[1]), g); await shot("cliff_ramp");
     stat(fs, st.w / 2, st.h / 2, [], g, true); await shot("watcher");
     // close-ups per new piece (step 4: kit walls, pillars, stairs, parapets): a low, near camera, re-rendered
-    const close = async (name: string, x: number, y: number, up = 260, back = 300, side = 0) => {
-      stat(fs, x, y, pair(x, y), g);
+    const close = async (name: string, x: number, y: number, up = 260, back = 300, side = 0, who = pair(x, y)) => {
+      stat(fs, x, y, who, g);
       const s = fs as Any, gz = fs.ground(x, y);
       fs.camera.position.set(x + side, gz + up, y + back); fs.camera.lookAt(x, gz, y);
       fs.renderer.render(s.scene, fs.camera);
@@ -190,7 +211,11 @@ async function run() {
       const T = st.tile;
       await close("close_wall", 6.5 * T, 4.5 * T, 200, 330); // the keep's north wall run + a corner pillar
       await close("close_pillar", 3.5 * T, 9 * T, 180, 260, 160); // wall ends at the gate stairs
-      await close("close_stairs", 14.5 * T, 12 * T, 150, 230, -170); // the stairs up onto the centre mound
+      // the stairs up onto the centre mound (tile 14,11 climbs east): Gunners at the bottom, middle and top of the flight
+      const sy = 11.5 * T, sx = 14 * T;
+      const onStair = [P("red", 0, sx + 4, sy), P("green", 1, sx + T / 2, sy), P("red2", 0, sx + T - 4, sy)];
+      await close("close_stairs", sx + T / 2, sy + 10, 120, 200, -190, onStair);
+      (report[arena] as Any).stairDraw = onStair.map((p) => ({ x: p.x, y: p.y, drawY: fs.ground(p.x, p.y), serverY: (fs as Any).hs.ground(p.x, p.y) }));
       await close("close_parapet", 20 * T, 9.2 * T, 150, 230); // the centre mound's coping edge (level 1 above level 0)
     }
     fs.destroy();

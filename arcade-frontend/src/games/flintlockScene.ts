@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { Heights, POWER_LOOK, Ring, TEAM, rayGround, type Static } from "./flintlockLogic";
-import { WALL_DRAW, arenaLayout, loadGate, type ArenaStatus, type Layout } from "./flintlockArena";
+import { WALL_DRAW, arenaLayout, loadGate, stairY, type ArenaStatus, type Layout } from "./flintlockArena";
 import { arenaFetchUrls, arenaTextureUrls } from "./flintlockArenaTextures";
 import { artUrl } from "../artVersion";
 import { ArenaView } from "./flintlockArenaView";
@@ -68,6 +68,7 @@ export class FlintScene {
   private arenaView: ArenaView | null = null;
   private arenaState: ArenaStatus = "loading";
   private arenaToken = 0;
+  private layout: Layout | null = null;
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -114,7 +115,9 @@ export class FlintScene {
     this.arenaState = "loading";
     const token = ++this.arenaToken;
     let layout: Layout;
+    this.layout = null;
     try { layout = arenaLayout(st); } catch (e) { console.error(e); this.arenaState = "error"; return; }
+    this.layout = layout;
     const urls = arenaTextureUrls(layout.arena), fetchUrls = arenaFetchUrls(layout.arena);
     const loader = new THREE.TextureLoader(), files = new THREE.FileLoader().setResponseType("arraybuffer");
     // kit arenas: the castle kit GLBs (read raw, never their colormap) inside the same gate (C3)
@@ -142,7 +145,12 @@ export class FlintScene {
     });
   }
 
-  ground(x: number, y: number) { return this.hs ? this.hs.ground(x, y) : 0; }
+  /** Draw height under a world point: the server's ground, except on kit stairs, where things stand on the treads
+   *  (stairY; draw-only, picking and aim still use rayGround on the server's heights). */
+  ground(x: number, y: number) {
+    if (!this.hs) return 0;
+    return (this.layout && stairY(this.layout, x, y)) ?? this.hs.ground(x, y);
+  }
 
   resize(w: number, h: number, dpr: number) {
     const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
