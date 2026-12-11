@@ -235,13 +235,17 @@ describe('the Gunner (plan 18d)', () => {
     expect(g.prop).toMatchObject({ kind: 'longgun', gun: 'blunderbuss' })
     expect(g.prop!.shots!.attack.length).toBe(1); expect(g.prop!.shots!.kneel.length).toBe(1)
     expect(g.prop!.drop).toBeGreaterThan(0)
-    // its GLB's clips: idle, walk, run, attack, hit, die + extras aim, kneel, roll (no reload: 18a)
-    const extra = ['aim', 'kneel', 'roll']
+    // its GLB's clips: idle, walk, run, attack, hit, die + extras aim, kneel and the Flintlock jump (no reload: 18a;
+    // no roll: plan "jump, not roll" step 4)
+    const extra = ['aim', 'kneel', 'jump_up', 'jump_air', 'jump_land']
     const b = buttons(['walk', 'run'], ['attack', 'hit', 'die', ...extra], g.labels)
     for (const verb of ['walk', 'run', 'still', 'attack', 'hit', 'die', ...extra]) expect(b.map((x) => x.verb)).toContain(verb)
     expect(b.find((x) => x.verb === 'attack')!.label).toBe('Fire blunderbuss')
     for (const c of extra) expect(g.labels?.[c]).toBeTruthy()
     expect(b.map((x) => x.verb)).not.toContain('reload')
+    expect(g.labels).toMatchObject({ jump_up: 'Jump up', jump_air: 'In the air', jump_land: 'Land' })
+    expect(g.labels).not.toHaveProperty('roll')
+    expect(g.moves?.jump_air).toEqual({ clip: 'jump_air', times: 3 })
   })
   it('keeps the other characters, the Gunslinger included', () => {
     for (const id of ['pirate', 'bones', 'mummy', 'vampire-demon', 'nightshade']) expect(CHARACTERS.find((c) => c.id === id)).toBeDefined()

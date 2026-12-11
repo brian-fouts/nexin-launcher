@@ -189,10 +189,10 @@ out=$(node --input-type=module -e "
   import { GUN_FULL, GUN_GAME, GUN_ANCHORS, ALL_CLIPS, configErrors } from '$CHECK'
   console.log(GUN_FULL.tris, GUN_FULL.primitives, GUN_FULL.materials, GUN_FULL.imagePx, GUN_FULL.fileBytes, GUN_GAME.tris, GUN_GAME.primitives, GUN_GAME.materials, GUN_GAME.imagePx, GUN_GAME.fileBytes)
   console.log(GUN_ANCHORS.names.join(','), GUN_ANCHORS.butt.join('-'), GUN_ANCHORS.length.join('-'), GUN_ANCHORS.supportOffAxis)
-  console.log('gunner' in ALL_CLIPS, configErrors({}, { gunner: { ...ALL_CLIPS.gunner, drop: ['roll', 'kneel'] } }).length, configErrors({}, { gunner: { ...ALL_CLIPS.gunner, drop: ['aim'] } }).length)")
+  console.log('gunner' in ALL_CLIPS, configErrors({}, { gunner: { ...ALL_CLIPS.gunner, drop: ['kneel'] } }).length, configErrors({}, { gunner: { ...ALL_CLIPS.gunner, drop: ['aim'] } }).length)")
 check "guns: G1/G2 limits" "3000 2 2 1024 524288 400 1 1 128 65536" "$(sed -n 1p <<< "$out")"
 check "guns: G4 anchors, butt 0.30-0.35 m, length 0.6-1.6 m, support within 3 cm" "grip,support,muzzle,butt 0.3-0.35 0.6-1.6 0.03" "$(sed -n 2p <<< "$out")"
-check "gunner: in ALL_CLIPS; may drop roll, then kneel (then aim) only" "true 0 1" "$(sed -n 3p <<< "$out")"
+check "gunner: in ALL_CLIPS; may drop kneel (then aim) only, never a jump clip" "true 0 1" "$(sed -n 3p <<< "$out")"
 
 # ---- plan feedback-2026-12-11 step 2a (CTO M2/M3, A1): clip pose check, per model (art-check.mjs --clip-pose <id>)
 # Not in the default gate: the mummy's old Grasp/Rise fail it until step 2b rebuilds them (run it on the art folder by hand).

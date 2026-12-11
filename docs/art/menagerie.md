@@ -797,7 +797,9 @@ floor**; `butt` 0.32 m behind `grip`. Order stays as planned: 18b (game-dev seam
 | `die` | required | - | "Death From The Front" (Rifle) ["Rifle Death"] | drops at ground contact (below) |
 | `aim` | action | "Aim" | "Rifle Aiming Idle" | aimed, butt at shoulder |
 | `kneel` | action | "Kneel and fire" | "Rifle Kneel To Aim" ["Rifle Aim To Kneel"]; one shot once aimed on the knee | aimed from one knee |
-| `roll` | action | "Dodge roll" | "Dive Roll While Holding Rifle" ["Roll Left", aiming] | right hand only, gun never through the body |
+| `jump_up` | action | "Jump up" | Pro Rifle Pack "Jump Up", trimmed to after the feet leave (0.13 s); replaces `roll` (flintlock-flags.md "Gunner jump") | both hands |
+| `jump_air` | action, loops | "In the air" (plays 3 loops) | Pro Rifle Pack "Jump Loop" (1.0 s loop), cloak baked to stream out behind | both hands |
+| `jump_land` | action | "Land" | Pro Rifle Pack "Jump Down", trimmed to the touchdown and knee bend (0.33 s) | both hands |
 
 - 9 clips (no `reload`). Clips in place (root travel stripped, like every Menagerie clip); roll and kneel return to
   the start spot through the normal blend, no visible snap.

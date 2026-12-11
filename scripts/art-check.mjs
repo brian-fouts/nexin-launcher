@@ -113,7 +113,7 @@ export const ALLOW = {
  */
 export const ALL_CLIPS = {
   'vampire-demon': { drop: [], reason: 'vampire mode (plan step 17) plays every clip from the game LOD' },
-  gunner: { drop: [], droppable: ['roll', 'kneel', 'aim'], reason: 'the future gun mode plays the game LOD (plan 18, L2): every clip, unless the extras push it over 600 KB after art-anim; then roll, kneel, aim (in that order) live in the full file only and are named in drop' },
+  gunner: { drop: [], droppable: ['kneel', 'aim'], reason: 'Flintlock plays the game LOD (plan 18, L2; the jump clips are its own): every clip, unless the extras push it over 600 KB after art-anim; then kneel, aim (in that order) live in the full file only and are named in drop' },
 }
 /** The only clips ALL_CLIPS may leave out of a game LOD, in the order they may go (an entry's `droppable` overrides). */
 export const DROPPABLE = ['takeoff', 'land']
