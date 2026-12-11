@@ -31,7 +31,7 @@ Code:
 
 - **Every shot is a real ball in the air.** Balls fly in 3D and hit the first thing in their way: a wall, a cliff
   edge, a mantlet, a powder keg, a barrel or a body. High ground matters because you shoot down over the edge while
-  the cliff covers you. A mortar shell arcs over a mantlet, and rolling drops you off a ledge onto a flag runner.
+  the cliff covers you. A mortar shell arcs over a mantlet, and a jump carries you off a ledge onto a flag runner (plan "jump, not roll").
 - **The bounty economy makes the hot player a piñata.** A kill pays (the victim's streak + 1) x 5 coins. The kill
   feed shows the streak in brackets, so everyone sees who is worth chasing. Coins buy gadgets at your base.
 - **Four guns with distinct jobs, swapped only at base (5 s unpack) or while dead (ready on respawn).** The long musket is a one-ball sniper
@@ -655,6 +655,115 @@ gadgets, 1-5 do nothing; after a respawn the ring and "Protected" countdown show
 unless you fire; a protected player can never take a power-up or the enemy flag and keep the grace, and loses it on
 leaving the spawn zone; shots pass through a protected player and show the "Protected" spark; Q/E/R/F/G work on AZERTY
 by position; Bling and Chonk shops buy on left click; HUD size unchanged; no console errors.
+
+## Owner feedback: jump, not roll (planned 2026-12-11)
+
+Owner (verbatim): "in ctf, the players do not "roll" - they jump. usually off a ledge to another platform"
+
+**Type:** feedback on an existing game. No questions asked: the code and the owner's words settle the defaults below.
+
+**Goal.** Space makes the Gunner jump: a real airborne arc that carries them off a ledge and across a gap onto
+another platform, drawn with a jump animation. The roll (move, clip, verb, sound, docs) is gone, and both arenas get
+ledge-to-platform gaps worth jumping.
+
+**Code facts (checked).** `ROLL_DIST/TIME/CD` = 150 u / 0.3 s / 3 s; `_roll` + `_move(rolling=True)` in
+`flintlock.py`; `can_walk(rolling)` lets a roll (and knockback) drop down a cliff, nothing climbs one. Bots' BFS
+`field()` uses plain walking, so bots never drop a cliff today. The view sends `rl` (rolling) and `me.roll`, and the
+static block sends `roll_cd`. On the client: `rollVerb`, the "Roll" bar tile, Space -> `{act:"roll"}`, a whoosh, and
+the `roll` clip in `flintlockScene.ts` (the Gunner glb has 9 clips and no jump). Neither arena has a gap today: the
+levels join edge to edge. The grid reaches the client in `static.grid`, and the arena view builds from it.
+`flintlock.py` has uncommitted edits from another session (spawn grace, step 5 above), so step 1 starts after that
+lands.
+
+**Defaults (sensible readings, no question asked):**
+- **Math, not tuning loops.** The jump is ballistic, with `JUMP_DIST` 230 u flat, `JUMP_TIME` 0.55 s, apex
+  `JUMP_H` 48 u (g = 8·H/T² ≈ 1270 u/s²), a constant ground speed v = D/T ≈ 418 u/s and `JUMP_CD` 2 s from landing.
+  It comes down only when z reaches the ground under you, so a drop goes further. The reach comes in closed form,
+  `reach(drop) = v·(vz + sqrt(vz² + 2g·drop))/g`: 230 u flat, about 290 u off one level and about 335 u off two.
+  The level designer and the tests use this formula, not runs.
+- **Down and across, never up a cliff.** Any tile whose ground is above your current z blocks the jump the way a wall
+  does: you stop moving forward and fall where you are. Since `JUMP_H` 48 is less than `LH` 64, a jump can never
+  land a full level up. Ramps (half levels) stay walkable as now. Walls and mantlets block. Jumping is still the only
+  way down a cliff.
+- In the air you can't steer (the jump takes WASD at takeoff, else your facing) and you can't jump again, but you can
+  aim and fire. Tar (`stuck`) and death stop a jump. Jumping keeps the spawn grace, as the roll did.
+- Shots hit an airborne body at its real z (feet = z), so a jumper can clear a low ball. Sight and fog use your
+  takeoff level until you land.
+- Knockback keeps its own "may be shoved off a ledge" rule (the `rolling` flag is renamed `drop`). A knock in the air
+  adds to the jump's ground motion under the same air rules.
+- **Gaps are lower ground, not pits.** A missed jump drops you to the floor below and costs you time, never your
+  life. There are no instant-death pits, so the existing rules hold everywhere.
+- View: `rl` becomes `jz` (int, z above your takeoff ground, 0 = on the ground), `me.roll` becomes `me.jump` and
+  `roll_cd` becomes `jump_cd`. The client draws the root at `ground + jz`, and the client and server deploy
+  together.
+
+### Steps
+1. **Jump replaces roll** (game-dev; arcade-backend, arcade-frontend).
+   - Backend: `JUMP_*` constants, `Gunner.jump` state (t, dir, z0, vz), `_jump()`, an air branch in `_tick_gunner`
+     that moves by `_move(air_z=...)` against "ground > z blocks", landing, `jz` in the view, and `act:"jump"`.
+     "roll" is no longer accepted. Shot hit tests use the body's z.
+   - Client: `jumpVerb` replaces `rollVerb`, a "Jump" tile (Space) with "Leap off a ledge or across a gap", and
+     Space sends `jump`. The scene lifts the Gunner by `jz` and plays `run` in the air until step 4 brings the jump
+     clip (the `roll` clip is no longer used). Takeoff whoosh and a landing thud come from the existing set.
+   - Docs: Rules, Controls and "What makes it fun" say jump.
+   - pytest:
+     - apex < LH.
+     - The `reach(drop)` formula matches the server's own step within R for drops 0/1/2 (one 1 s jump each).
+     - A jump off a level-2 edge lands on the lower floor at `reach(2)`.
+     - A jump at a higher cliff stops at the face and lands below it.
+     - A 2-tile gap between level-1 tiles is crossed.
+     - Walls and mantlets stop a jump. Tar and death cancel it, and cooldown is enforced.
+     - A ball at ground+30 misses a jumper at apex (feet at 48) and hits one standing.
+     - Sight uses the takeoff level. Knockback still drops off a ledge and never climbs.
+     - The jump keeps the grace. `act:"roll"` does nothing.
+   - vitest: jumpVerb, Space -> jump, the Gunner y = ground + jz, and no "roll"/"Roll" left in the flintlock client
+     (grep).
+   - Deploy arcade-backend arcade-frontend.
+2. **Bots jump** (game-dev; arcade-backend).
+   - `field()` adds jump edges: a straight line in each of the 4 directions to the first standable tile within
+     `reach(drop) - R`, using the same "ground > z blocks" rule. `_bot_steer` sends `jump` from the takeoff tile,
+     facing the edge.
+   - Tests:
+     - A bot on Quarry's level-2 nest reaches the level-0 floor by jumping.
+     - The field never routes up a cliff.
+     - 600 ticks at 12 bots stay within 10% of the step-1 time.
+   - Deploy arcade-backend.
+3. **Ledge-to-platform gaps on both arenas** (game-designer brief -> level-designer -> game-designer review;
+   arcade-backend, arcade-frontend).
+   - Brief: 3-4 mirrored jump spots per arena, cut as 1-2 tile gaps of lower ground between platforms. Each must make
+     sense as a route: Quarry's nests and plateau to a mid platform; Old Fort's ramparts to an outer platform. The
+     flag-run times on foot stay within 10% (BFS math).
+   - Edit `flintlock_maps.py` and the arena fixtures.
+   - Tests:
+     - Both arenas are mirrored.
+     - Every standable tile and both flags can be reached from every spawn by walking plus jump edges.
+     - Every designed gap is crossable with a margin of at least R (`reach` formula).
+     - No spot, power-up or barrel sits in a gap.
+     - L1/L2 arena budgets hold.
+   - The art-director checks game-camera screenshots of each gap (cliff faces on both sides, no z-fighting) before
+     deploy.
+   - Deploy arcade-backend arcade-frontend.
+4. **Gunner jump animation** (art-director brief -> artist -> art-director review; matchmaker-frontend,
+   arcade-frontend art image).
+   - Brief: CC0/Mixamo clips on the Arissa rig with the blunderbuss held: `jump_up` (takeoff about 0.1 s), a
+     `jump_air` loop and `jump_land` (about 0.15 s, knees absorb). The body reacts and nothing glides.
+   - Live in the Menagerie for owner review, with 2 views x clip strips. Then `scripts/art-image.sh arcade-frontend`
+     and update the credits.
+   - Deploy matchmaker-frontend arcade-frontend.
+5. **Wire the jump clips** (game-dev; arcade-frontend).
+   - The scene plays `jump_up` on a `jz` rise, `jump_air` while `jz > 0`, and `jump_land` on touchdown, with 0.15 s
+     fades. Drop `roll` from the clip list and the art doc's "Gunner in motion".
+   - vitest: the clip chooser for the jz sequence (pure function).
+   - Deploy arcade-frontend.
+
+**Done means** (verifier, arcade.loki-console.com Flintlock Flags vs bots, both arenas):
+- The bar shows "Jump (Space)" and there is no "Roll" anywhere.
+- Space lifts the Gunner in a visible arc, with the jump animation, and lands it.
+- Jumping off a level-2 nest lands on the floor further out than a flat jump.
+- A jump at a higher cliff face never ends on top of it.
+- Each new gap is crossed by a running jump, and a short jump drops to the floor below alive.
+- Bots jump down ledges and across gaps.
+- HUD size is unchanged and there are no console errors.
 
 ## Next steps
 
