@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FADE_S, SlotTable, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape, vatTexel } from "./castleVatLogic";
+import { FADE_S, SlotTable, UnitRoster, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape, vatTexel } from "./castleVatLogic";
 import { CULL_PAD, PAD, UNIT_CAP } from "./castleUnitsLogic";
 
 describe("VAT clip layout (P5)", () => {
@@ -83,5 +83,80 @@ describe("culling", () => {
     expect(onRect(r, 1000 + CULL_PAD + 1, 300, CULL_PAD)).toBe(false);
     expect(onRect(r, 500, -CULL_PAD - 1, CULL_PAD)).toBe(false);
     expect(CULL_PAD).toBeGreaterThan(PAD);
+  });
+});
+
+// Live bug 2026-12-11 (empty rings): one slot owned by a live unit and a corpse at once.
+describe("UnitRoster: every instance has one owner", () => {
+  /** No anim object (instance) is in both lists or twice in one; live keys match their anims' ids. */
+  const unique = (r: UnitRoster) => {
+    const all = [...r.live.values(), ...r.dead];
+    expect(new Set(all).size).toBe(all.length);
+    expect(new Set(all.map((u) => r.slot(u))).size).toBe(all.length);
+    for (const [id, u] of r.live) expect(u.id).toBe(id);
+  };
+  const fadedOut = () => false; // sweep keeps none: every corpse has finished fading
+
+  it("a killed id still listed does not come back on its corpse's slot", () => {
+    const r = new UnitRoster(4);
+    const u = r.enter(1)!.u;
+    r.kill(1);
+    expect(r.enter(1)).toBeNull(); // still listed by a late snapshot: stays a corpse only
+    expect(r.live.has(1)).toBe(false);
+    expect(r.dead).toEqual([u]);
+    unique(r);
+  });
+
+  it("a corpse fading out after its id was listed again never frees a live unit's slot", () => {
+    const r = new UnitRoster(2);
+    r.enter(1); r.kill(1);
+    r.enter(1); // ignored while it lies
+    const b = r.enter(2)!.u;
+    r.sweep(fadedOut); // corpse of 1 fades out: frees only its own slot
+    expect(r.dead.length).toBe(0);
+    expect(r.live.get(2)).toBe(b);
+    const c = r.enter(3)!.u; // takes 1's old slot, not 2's
+    expect(r.slot(c)).not.toBe(r.slot(b));
+    expect(r.enter(1)).toBeNull(); // may return once its corpse is gone, on a fresh slot (none left here)
+    unique(r);
+  });
+
+  it("revival after the corpse is gone gets a fresh slot", () => {
+    const r = new UnitRoster(3);
+    r.enter(1); r.kill(1); r.sweep(fadedOut);
+    const e = r.enter(1)!;
+    expect(e.fresh).toBe(true);
+    unique(r);
+  });
+
+  it("SlotTable frees a slot only for its owner", () => {
+    const t = new SlotTable(2);
+    const a = t.take(1)!;
+    t.release(1, a + 1);
+    expect(t.get(1)).toBe(a);
+    t.release(1, a);
+    expect(t.get(1)).toBeUndefined();
+  });
+
+  it("20000 seeded spawn/kill/leave/fade steps never share an instance", () => {
+    let s = 12345;
+    const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const cap = 24;
+    const r = new UnitRoster(cap);
+    const done = new Set<object>();
+    for (let step = 0; step < 20000; step++) {
+      const id = 1 + Math.floor(rnd() * 40);
+      const op = rnd();
+      if (op < 0.45) r.enter(id);
+      else if (op < 0.65) r.kill(id);
+      else if (op < 0.75) r.leave(id);
+      else {
+        done.clear();
+        for (const u of r.dead) if (rnd() < 0.3) done.add(u); // some corpses finish fading
+        r.sweep((u) => !done.has(u));
+      }
+      unique(r);
+      expect(r.live.size + r.dead.length).toBeLessThanOrEqual(cap);
+    }
   });
 });

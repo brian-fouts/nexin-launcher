@@ -101,14 +101,82 @@ export class SlotTable {
     return n;
   }
   get(id: number) { return this.byId.get(id); }
-  /** The unit is gone (faded out or left): its slot is free again. */
-  release(id: number) {
+  /** The unit is gone (faded out or left): its slot is free again. Only the slot's owner frees it: `slot`, when given,
+   *  must be the one this id holds. */
+  release(id: number, slot?: number) {
     const s = this.byId.get(id);
-    if (s == null) return;
+    if (s == null || (slot != null && s !== slot)) return;
     this.byId.delete(id);
     this.free.push(s);
   }
   get size() { return this.byId.size; }
+}
+
+/** Who holds which instance: the live units and the lying corpses, each with its own slot (its UnitAnim). Live bug
+ *  2026-12-11: a killed unit still listed by a later snapshot re-entered live on its corpse's slot (one object in both
+ *  lists); when the corpse faded the slot was freed under the live unit and a newcomer took it: one of the two vanished
+ *  (empty rings). Now a corpse's id cannot re-enter live until its corpse is gone, and only a slot's owner frees it. */
+export class UnitRoster {
+  readonly live = new Map<number, UnitAnim>();
+  readonly dead: UnitAnim[] = [];
+  private corpses = new Set<number>();
+  private slots: SlotTable;
+  private anims: UnitAnim[] = [];
+  private slotOf = new Map<UnitAnim, number>();
+
+  constructor(readonly cap: number) {
+    this.slots = new SlotTable(cap);
+    for (let i = 0; i < cap; i++) { const u = newAnim(); this.anims.push(u); this.slotOf.set(u, i); }
+  }
+
+  /** A listed unit: its anim, `fresh` true if it just arrived (the caller resets it); null while it lies dead (killed,
+   *  still listed) or when every slot is taken. */
+  enter(id: number): { u: UnitAnim; fresh: boolean } | null {
+    const have = this.live.get(id);
+    if (have) { this.ret.u = have; this.ret.fresh = false; return this.ret; }
+    if (this.corpses.has(id)) return null;
+    const s = this.slots.take(id);
+    if (s == null) return null;
+    const u = this.anims[s];
+    u.id = id;
+    this.live.set(id, u);
+    this.ret.u = u; this.ret.fresh = true;
+    return this.ret;
+  }
+  private ret = { u: null as unknown as UnitAnim, fresh: false };
+
+  /** A unit died: it moves to the corpses (same slot); null if it wasn't live. */
+  kill(id: number): UnitAnim | null {
+    const u = this.live.get(id);
+    if (!u) return null;
+    this.live.delete(id);
+    this.corpses.add(id);
+    this.dead.push(u);
+    return u;
+  }
+
+  /** A live unit left without dying (not listed any more): its slot is free. */
+  leave(id: number) {
+    const u = this.live.get(id);
+    if (!u) return;
+    this.live.delete(id);
+    this.slots.release(id, this.slotOf.get(u));
+  }
+
+  /** Keeps the corpses for which `keep(u)` is true; the others (faded out) free their slots. */
+  sweep(keep: (u: UnitAnim) => boolean) {
+    let k = 0;
+    for (let i = 0; i < this.dead.length; i++) {
+      const u = this.dead[i];
+      if (keep(u)) { this.dead[k++] = u; continue; }
+      this.corpses.delete(u.id);
+      this.slots.release(u.id, this.slotOf.get(u));
+    }
+    this.dead.length = k;
+  }
+
+  /** The slot an anim object is (tests). */
+  slot(u: UnitAnim) { return this.slotOf.get(u)!; }
 }
 
 /** A field rectangle (game units). */
