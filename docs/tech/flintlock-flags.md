@@ -93,8 +93,10 @@ C3 Load gate:
    - the error text names no URL, status code or stack trace (the details go to `console.error` only)
    - vitest covers success, failure and timeout
 C4 First-visit art download for a match: ≤ 10 MB over the wire. Record the real number in step 11.
-   arcade-frontend's art-image nginx must serve `/art/` with a long `Cache-Control`, so repeat visits are cached;
-   check the header in step 2.
+   Caching: `/art/` keeps `Cache-Control: public, max-age=3600` (arcade-frontend/nginx.conf, accepted 2026-12-11).
+   Art paths aren't content-hashed, so a longer max-age would serve stale art after a deploy. After the hour, nginx's
+   default ETag/Last-Modified turns a repeat visit into 304s, not a re-download. Step 2 checks only that a `/art/` GLB
+   returns this header and an `ETag`, and that a 404 is `no-store`.
 C5 Guns in the hand (step 8):
    - gunner.md P1 holds: `setGun` takes ≤ 1 frame, exactly one gun is attached, and anchors are read once
    - gun files load lazily on first use, and the blunderbuss stays in the hand until the new gun's file arrives
