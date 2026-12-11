@@ -19,7 +19,7 @@ Code:
   the cliff covers you. A mortar shell arcs over a mantlet, and rolling drops you off a ledge onto a flag runner.
 - **The bounty economy makes the hot player a piñata.** A kill pays (the victim's streak + 1) x 5 coins. The kill
   feed shows the streak in brackets, so everyone sees who is worth chasing. Coins buy gadgets at your base.
-- **Four guns with distinct jobs, swapped only at base and with a 5 s unpack.** The long musket is a one-ball sniper
+- **Four guns with distinct jobs, swapped only at base (5 s unpack) or while dead (ready on respawn).** The long musket is a one-ball sniper
   (50 damage). The blunderbuss shreds at close range and knocks people back. The volley gun cranks out 15 balls but
   slows you to a crawl. The mortar lobs shells over cover. Picking a gun is a commitment, not a menu reflex.
 - **CTF pacing that doesn't stall.** You can score without your own flag at home. A dropped flag goes home on its own
@@ -545,6 +545,97 @@ greyscale, and the measured mean value of each level floor.
 - /credits lists every new source with "Flintlock Flags".
 - Arena ≤ 24 calls, ≤ 150k triangles, ≤ 40 MB textures; no hitch on the first frame; ≥ 30 FPS on a GPU; canvas
   size unchanged at 1280/1440/1920 widths; no console errors; all tests pass.
+
+## Owner feedback: shop, keys, armory, spawn grace (planned 2026-12-11)
+
+Owner (verbatim; "elimination tournament" = this game, the genre it comes from): "the shop simply can't open
+automatically in the middle of a game. ever. it has to be an option made available. need grace period after
+respawning. hotkeys should be next to wasd - not 1234. buying from the shop should be left click to hit the button.
+selecting your class/gun should be a seperate shop from the one that sells consumables"
+
+**Goal.** The shop only ever opens when you ask; you get a visible spawn grace; gadgets are used from keys around WASD;
+a left click buys; guns ("classes") are picked in an Armory popover of their own, apart from the Supplies (gadgets).
+
+**Code facts (checked).** The no-auto-open fix (commit 5296dbc, `ShopAvailability` close-only, B / Shop tile /
+"B: shop" sign) is on main but **not deployed**: the last arcade-frontend deploy is 04441d5, so the owner played the
+old auto-opening shop. Today: one popover "Base armory & shop" (gadgets 6-0 + guns Z X C V), gadgets used with 1-5,
+`shopClick` buys on right click only (shared shop.ts, all games), spawn shield 4 s (`SHIELD`) that ends on firing or
+using a gadget, drawn only as a faint pulse of the team ring.
+
+**Readings (sensible defaults, no question asked):**
+- Keys: gadgets use **Q E R F G** (1-5 do nothing). **B** = Supplies (gadgets), **C** = Armory (guns). Space = roll,
+  S = stop/down as now. No buy hotkeys: buying is a click (owner: "left click to hit the button").
+- Left click buys in **every** arcade shop (one shared shop.ts, one HUD rule); right click also still buys, so the
+  2026-12-08 "right-click buys" habit keeps working in Bling and Chonk.
+- Both popovers are available at your base **or while dead** (pick next life's gun on the respawn screen; as in
+  Chonk, owner 2026-12-11 "can shop while dead"). A gun picked while dead has no 5 s unpack. Neither ever opens by
+  itself; each closes on its own when it stops being available.
+- Grace = 5 s (Chonk's number): no damage, tar or knockback. Moving, rolling, aiming, buying and opening a popover
+  keep it; firing, using a gadget, touching a flag, taking a power-up or leaving the
+  spawn zone end it; shots pass through you while protected. A bright ring with a countdown arc plus "Protected 4" on
+  the banner. Bots follow the same rules.
+
+**CTO review round 1 (2026-12-11, CHANGES):** F1-F10 in docs/tech/flintlock-flags.md folded in below (server
+`can_shop` + `me.shop`, keys removed no later than the Armory, one `_knock` guard, flag pickup breaks the grace,
+`stopPropagation` on cells, repaint only the open popover, `sh` as int tenths). All rules are server-side; client
+gating is cosmetic (F10). **CTO round 2: OK.**
+**Game-designer review round 1 (2026-12-11, CHANGES):** G1-G5 folded into steps 3-5: power-ups and any flag touch end
+the grace, so does leaving the spawn zone (> 640 u = 2 x BASE_R from your flag; Old Fort spawns sit ~420 u out);
+shots pass through a protected player (no body-blocking for a carrier); a "Protected" hit spark; bots don't target
+protected enemies; keys on `e.code` (AZERTY) with bomb/tonic on Q/E.
+
+### Steps
+1. **Ship the no-auto-open fix** (game-dev; arcade-frontend). F1: new test walks respawn -> enter base -> fire in base
+   -> die -> respawn screen and asserts no popover becomes open; the shopNoAutoOpen grep keeps the only `open()/toggle()`
+   call sites to the key, the HUD tile and the base-sign click. Deploy arcade-frontend.
+2. **Left click buys, all shops** (game-dev; arcade-frontend). F2: `shopClick(0)` and `shopClick(2)` = "buy", 1 = null
+   (touch buys too); cell `pointerdown` calls `preventDefault()` + `stopPropagation()`. Tests: shopLogic.test.ts; per
+   game with window/document input listeners (Flintlock, Chonk; grep the rest) a pointerdown/up on a cell sends no
+   `fire:1`, `go` or chonk move; a disabled/max cell sends nothing. Update the click wording in bling-my-grunt.md,
+   chonk-sticks.md and tooltips. Deploy arcade-frontend.
+3. **Armory apart from Supplies** (game-dev; arcade-backend, arcade-frontend). Backend (F3): `can_shop(g)` = `not
+   g.alive or in_base(g)`, used by `buy`, `swap` and the view; `me.shop` (bool) in the per-player view. `buy`/`swap`
+   refuse after `self.result` (swap lacks it today), for spectators, unknown keys and `gun == g.gun`. Dead swap: lock 0,
+   no `swap` effect at the corpse, the gun shows on respawn. Client (F4): `SHOPS["flintlock-flags"]` = Supplies (B, 5
+   gadgets), `SHOPS["flintlock-armory"]` = Armory (C, 4 guns, held gun marked); two `Shop`s, one `ShopAvailability`
+   each, both gated on `me.shop`; opening one closes the other; only the open one repaints (closed: zero DOM writes).
+   HUD tiles Supplies (B) and Armory (C) fit the fixed bar at 1280 px, no new row, no size change. **Removes
+   `BUY_KEYS` and `GUN_KEYS` here** (F5: C must not also swap guns); 1-5 still use gadgets until step 4.
+   Tests: pytest dead buy/swap accepted, alive far refused, after `result` refused, dead swap lock 0 after respawn;
+   vitest disjoint item sets, b/c unique, C/B open the right popover, shopNoAutoOpen.test.ts grep extended to the
+   Armory's `Shop`/`ShopAvailability` (CTO round 2), both close when `me.shop` goes false, closed
+   popover gets no DOM writes, 6-0 and z x c v send no buy/gun. Deploy arcade-backend arcade-frontend.
+4. **Gadget keys around WASD** (game-dev; arcade-frontend). F5: gadget keys on keydown with `!e.repeat` (holding Q uses
+   one), matched on **`e.code`** (KeyQ, KeyE, KeyR, KeyF, KeyG; WASD too, KeyW..KeyD) so AZERTY works (G5; flintlock.ts
+   reads `e.key` today). Most used nearest: **Q bomb, E tonic, R tar, F mantlet, G keg** (G5); 1-0 and z x v do nothing; modifier combos ignored; bar tiles show Q E R F G. Tests:
+   flintlockLogic keyAction by code (KeyQ..KeyG -> bomb, tonic, tar, mantlet, keg; AZERTY
+   layout keys map by position; 1-0, z x v null; no gadget key in w a s d b c space escape; repeat ignored).
+   Update "Controls and screen" + the gadget table. Deploy arcade-frontend.
+5. **5 s spawn grace** (game-dev; arcade-backend, arcade-frontend). F6: `SHIELD = 5.0`; one `_break_shield(g)` called
+   from the fire path, `use()`, any flag touch (enemy flag pickup ~869 and returning your own dropped flag), a
+   power-up pickup (G1: Quarry's centre power-up is ~3.3 s from spawn) and, per tick, being more than 640 u
+   (2 x BASE_R) from your own flag (G2; the 5 s length stays); never from `command()` for move/walk-to/roll/buy/
+   swap/aim. One `_knock(v, ...)` helper for every knockback on another gunner (shot knock ~640-647 and any blast
+   knock) that returns when `v.shield > 0`; `_damage` and tar keep their guards. G3: balls,
+   pellets and shells pass through a protected Gunner (enemy or ally) and fly on. G4: a ball that passes through a
+   protected Gunner emits `blocked` (x, y) once; the client draws a small spark and floats "Protected" (pooled, as F8).
+   Bots' target picker skips enemies with `shield > 0` (they still dodge and reposition). Bots use the same paths. F7: `sh` =
+   remaining tenths (int, 0 = off), <= 2 bytes per Gunner; client treats `sh === true` as on with no arc, so the
+   frontend can ship first. F8: ring + countdown arc <= 0.2 ms/frame for 12 Gunners, zero per-frame allocations
+   (pooled ring per Gunner, arc via drawRange/uniform); banner "Protected n" written only when n changes. Tests:
+   idle 5 s holds; move/roll/buy/swap/aim keep it; fire, use, enemy flag pickup, own-flag return, power-up
+   pickup and stepping past 640 u from your flag each end it; a ball aimed through a protected enemy hits the carrier
+   behind; a `blocked` event is emitted; a bot never picks a protected enemy as its target; shielded takes no shot, blast or tar;
+   enemy blunderbuss point-blank leaves hp and kx/ky unchanged; bots same; F9: 600 ticks at 12 bots within 10%.
+   Deploy arcade-backend arcade-frontend.
+
+**Done means** (verifier, arcade.loki-console.com Flintlock Flags vs bots): respawning, walking into the base and
+fighting there never opens a popover; B opens Supplies (gadgets only), C opens the Armory (guns only), one at a time,
+both usable on the respawn screen; a left click on a Supplies cell takes coins and fires no shot; Q E R F G use
+gadgets, 1-5 do nothing; after a respawn the ring and "Protected" countdown show and enemy hits do no damage for 5 s
+unless you fire; a protected player can never take a power-up or the enemy flag and keep the grace, and loses it on
+leaving the spawn zone; shots pass through a protected player and show the "Protected" spark; Q/E/R/F/G work on AZERTY
+by position; Bling and Chonk shops buy on left click; HUD size unchanged; no console errors.
 
 ## Next steps
 
