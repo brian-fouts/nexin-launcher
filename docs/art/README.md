@@ -286,6 +286,28 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   has a matching motion and the gun has the matching part (no empty-hand magazine mime). A dying gunner drops the gun,
   which settles flat on the floor.
 
+## Gunner built (2026-12-11, plan 18f/18g)
+
+- **Verdict:** owner 2026-12-11 "gunner looks good to me"; art-director PASS on looks (18c2 gun, 18e + two
+  owner-feedback rounds). Body is the second pick, **Mixamo Arissa** (Nomad Marksman dropped: owner "the hood looks
+  out of place and it has no face"): bow/daggers off, face paint and tattoo off, torso and arms closed with stitched
+  leather, cloak + hood regraded warm brown with oxblood trim. Gun: Luka92's blunderbuss (CC-BY 4.0), 1.0 m, bell 2.75x.
+- **Credits:** /credits lists Arissa (Adobe Mixamo, with the changes) and Low-poly blunderbuss (Luka92, CC-BY 4.0, URL).
+- **Gate:** gun full 2,839 tris, game 224 tris (vertex colours), four anchors; body full 7,322 tris / 2.0 MB, game LOD
+  3,399 tris, 1 draw, 256 px, 0.35 MB; 60 joints; nine clips (idle, walk, run, aim, attack, kneel, hit, roll, die).
+- **Perf** (live 709a98f, headless Chrome, Apple M2, 4x CPU throttle, fps capped at 60, WebGL calls counted per frame
+  incl. the shadow pass):
+  - B1 Menagerie, full Gunner cycling Fire/Aim/Run 10 s: 60 fps, p95 16.7 ms, 20.4k tris (<= 30k ok), draw calls 9 idle,
+    10 median, 12 max while the fx draw (target <= 8: **over**; Erika on the same page draws 13). Heap: a 6 MB
+    sawtooth (10-16 MB) that is the Menagerie page itself (Erika idle shows the same 6 MB), not the gun or fx.
+  - B2 not measurable as written: /crowd has no Gunner-only roster, so "100 gunners all firing" cannot be run live. The
+    mixed 100-roster crowd: 10-11 fps, 521-549 calls, 374k tris, animate 15-18 ms, draw 550-880 ms (the known mixed-crowd
+    problem, 6.1 fps before plan 18). Needs a `?only=<id>` roster filter on /crowd (game-dev), then re-measure.
+  - B3 /effects "Blunderbuss shot" 10 s: 59.6 fps, p95 16.8 ms, <= 25 calls, live particles max 16 (pool cap 256).
+- **Open items:** three thin hip strings stick out stiffly in the `die` end pose (artist, later); no Menagerie picker
+  for the 0.6/1.6 m test rods (only vitest covers them); scripts/art-frames.mjs strips do not run the long-gun pose or
+  the death drop (gun one-handed in `attack`, floating after the drop), so judge guns in the live page, not the strips.
+
 ## Parked assets (in the private art image, not shown anywhere)
 
 - `parked/fae-sorceress.glb` + `parked/game/fae-sorceress.glb` (moved from `characters/fae.glb` +

@@ -670,7 +670,7 @@ Only the 17Rd clips (not yet built at 17Rb). Shoes instead of boots is accepted.
 
 ## Gunner (hooded long-gun hunter, plan 18)
 
-> Plan written 2026-12-10 (planner). Status: **18b seam built** (game-dev, 2026-12-10; notes under 18b), brief written (18a), gun and body not built. Entry id `gunner`, name "Gunner". The art-director
+> Plan written 2026-12-10 (planner). Status: **built and live** (2026-12-11, owner: "gunner looks good to me"); perf B2 pending a /crowd roster filter (18f). Entry id `gunner`, name "Gunner". The art-director
 > fills Source, Look, Clips, Review shots and Done means in 18a; the step list below is the plan.
 > Tech limits: [docs/tech/gunner.md](../tech/gunner.md) (G1-G5, L1-L3, P1-P6, B1-B3, S1-S3). CTO review round 1
 > (2026-12-10, CHANGES): points 1-7 folded into 18b, 18d, 18f. Art-director review round 1 (2026-12-10, CHANGES):
@@ -979,7 +979,12 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    <= 33 ms, <= 8 calls, heap flat over 10 s of firing (no sawtooth > 2 MB); B2 Crowd of 100 all firing >= 30 fps,
    <= 115 calls, <= 400k tris, update <= 4 ms, render <= 8 ms, fx < 3 ms; B3 /effects "Blunderbuss shot" 10 s, live
    particles never above the pool cap. Fail goes back to the step that made it.
+   **Done 2026-12-11 (art-director, live 709a98f):** looks PASS (owner approved); Fire seen live from the side: butt at
+   the right shoulder, cheek on the stock; die end live: gun flat beside the body; hood peak reads from the game camera
+   tilt. Perf numbers in README "Gunner built": B1 60 fps / p95 16.7 ms / 20.4k tris but 9-12 calls (target 8); B3 pass;
+   **B2 not run** (/crowd cannot show 100 Gunners: needs a roster filter, game-dev). No test-rod picker in the UI.
 18g. **Docs** (art-director; -). Section marked built with verdict; README credits, gate numbers, perf numbers.
+   **Done 2026-12-11:** README "Gunner built" (verdict, credits, gate, perf, open items).
 
 ### Done means (verifier, live)
 
