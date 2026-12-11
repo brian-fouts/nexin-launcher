@@ -6,8 +6,9 @@ import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { PineForest, barkTexture } from './terrainPines'
 import { IceMist, buildProp } from './iceProps'
+import { batchPieces, gridChunks, piecesOf, type Piece } from './sceneryBatch'
 import { rippleDetail, rippleHeight, type Ripple } from './iceRipples'
-import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, tilesOf, treeSpots, propSpots, bankSnowmen, type Prop, type Surface, type TileMap } from './terrainLogic'
+import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, surfaceOf, heightSampler, tilesOf, treeSpots, propSpots, bankSnowmen, type Prop, type Surface, type TileMap } from './terrainLogic'
 
 const TEX = '/art-textures/ice/'
 const T = ICE_SHAPE.tile
@@ -280,9 +281,93 @@ export type IceLandOptions = {
   ripples?: Ripple[]
   /** Vertices per tile for rippled ice (default: enough for these ripples; more if setRipples will tighten them). */
   rippleDetail?: number
+  /**
+   * Big maps (the ice games): merge the scenery (boulders, pines, props) into one mesh per chunk of this many tiles
+   * and material, so a frame draws a few dozen meshes, not thousands. Default: props and pines stay separate objects
+   * (the Terrain page frames them) and the boulders are one batch.
+   */
+  batch?: number
+}
+
+/** Boulder shapes: a few are built once per page and every boulder is one of them, turned and sized (sceneryBatch). */
+export const BOULDER_VARIANTS = 8
+/** Shapes of each kind of prop on a batched map (logs, rocks, snowmen...): built once, placed many times. */
+export const PROP_VARIANTS = 6
+/** Icosahedron detail of a boulder: 20 * (detail + 1)^2 triangles (320), the snow cap as many again. */
+export const BOULDER_DETAIL = 3
+let boulderCache: { rock: THREE.BufferGeometry; cap: THREE.BufferGeometry }[] | null = null
+
+/**
+ * The boulder shapes at unit size: rough rock (indexed, so it's smooth-shaded) and its snow cap, the same rock pushed
+ * out a little where it faces up and sunk inside it elsewhere, so the snow's edge is a smooth line across the rock
+ * (with a noisy wobble), not a ragged row of triangles. Shared by every map (never disposed).
+ */
+export function boulderShapes(): { rock: THREE.BufferGeometry; cap: THREE.BufferGeometry }[] {
+  if (boulderCache) return boulderCache
+  boulderCache = Array.from({ length: BOULDER_VARIANTS }, (_, k) => {
+    const seed = k * 7 + 3, size = 1
+    const ico = new THREE.IcosahedronGeometry(size, BOULDER_DETAIL)
+    ico.deleteAttribute('normal')
+    const g = mergeVertices(ico)
+    ico.dispose()
+    const p = g.attributes.position as THREE.BufferAttribute
+    const v = new THREE.Vector3(), n = new THREE.Vector3()
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i)
+      n.copy(v).normalize()
+      const f = 0.72 + 0.45 * noise2(n.x * 2.2 + seed, n.z * 2.2 + n.y * 1.7, seed) + 0.12 * noise2(n.x * 6, n.y * 6 + n.z * 3, seed + 1)
+      v.multiplyScalar(f)
+      v.y *= 0.72
+      p.setXYZ(i, v.x, v.y, v.z)
+    }
+    g.computeVertexNormals()
+    const cap = g.clone()
+    const cp = cap.attributes.position as THREE.BufferAttribute, nrm = g.attributes.normal as THREE.BufferAttribute
+    for (let i = 0; i < cp.count; i++) {
+      v.fromBufferAttribute(cp, i)
+      n.fromBufferAttribute(nrm, i)
+      const w = smoothstep(0.35, 0.6, n.y + 0.3 * (noise2(v.x * 2.5 + seed, v.z * 2.5, seed + 4) - 0.5))
+      v.addScaledVector(n, size * (0.07 * w - 0.12 * (1 - w)))
+      cp.setXYZ(i, v.x, v.y, v.z)
+    }
+    cap.computeVertexNormals()
+    return { rock: g, cap }
+  })
+  return boulderCache
+}
+
+/**
+ * The boulders on a map's rock tiles (a big one and two small ones each) as batch pieces: rock casts shadows, the
+ * snow cap (just over the rock's top) only receives them.
+ */
+export function boulderPieces(map: TileMap, rockMat: THREE.Material, capMat: THREE.Material): Piece[] {
+  const shapes = boulderShapes(), out: Piece[] = []
+  const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), at = new THREE.Vector3()
+  tilesOf(map, 'rock').forEach(([c, rr], k) => {
+    const y = heightAt(map, c + 0.5, rr + 0.5) * 0.6
+    for (let j = 0; j < 3; j++) {
+      const size = (j === 0 ? 1.1 : 0.55) * (0.85 + noise2(k, j, 9) * 0.4), seed = k * 7 + j
+      at.set((c + 0.5) * T, y, (rr + 0.5) * T)
+      if (j) at.add(new THREE.Vector3(Math.cos(k + j * 2.3) * 1.1, -0.2, Math.sin(k + j * 2.3) * 1.1))
+      const stretch = 0.85 + 0.3 * noise2(k, j, 19)
+      const matrix = new THREE.Matrix4().compose(at, q.setFromAxisAngle(up, seed), sc.set(size * stretch, size, size / stretch))
+      const s = shapes[seed % BOULDER_VARIANTS]
+      out.push({ geo: s.rock, mat: rockMat, matrix, cast: true, receive: true }, { geo: s.cap, mat: capMat, matrix, cast: false, receive: true })
+    }
+  })
+  return out
 }
 
 const ICE_KINDS: Surface[] = ['ice', 'mirror', 'fast', 'black']
+
+/** Does a surface mask (`res` texels per tile, cols x rows tiles) show anything in this tile box? */
+export function maskAny(m: Float32Array, cols: number, rows: number, res: number, x0: number, z0: number, x1: number, z1: number): boolean {
+  const W = cols * res
+  const a = Math.max(0, Math.floor(x0 * res)), b = Math.min(W, Math.ceil(x1 * res))
+  const c = Math.max(0, Math.floor(z0 * res)), d = Math.min(rows * res, Math.ceil(z1 * res))
+  for (let y = c; y < d; y++) for (let x = a; x < b; x++) if (m[y * W + x] > 0.01) return true
+  return false
+}
 
 /** A surface mask as an alpha texture over the whole map. */
 function maskTexture(m: Float32Array, mw: number, mh: number): THREE.DataTexture {
@@ -331,11 +416,15 @@ export class IceLand {
       return a * (1 - kz) + b * kz
     }
 
+    // which surfaces this map has: a layer for a surface it doesn't have is never built (nor drawn)
+    const present = new Set<Surface>(map.flatMap((row) => [...row].map((ch) => surfaceOf(ch))))
+    const any = (ss: Surface[]) => ss.some((s) => present.has(s))
+
     // --- rippled ice: the drifts and the ice share one fine grid, so the snow under the ice follows its shape exactly
     const rip = opts.ripples?.length ? opts.ripples : null
     const perTile = rip ? Math.max(PER_TILE, opts.rippleDetail ?? rippleDetail(rip)) : PER_TILE
-    const iceMask = rip ? surfaceMask(map, ICE_KINDS, RES) : null
-    const iceAt = (x: number, z: number) => iceMask && x >= 0 && z >= 0 && x < cols && z < rows ? sample(iceMask, x, z) : 0
+    const iceMask = rip || any(ICE_KINDS) ? surfaceMask(map, ICE_KINDS, RES) : null
+    const iceAt = (x: number, z: number) => rip && iceMask && x >= 0 && z >= 0 && x < cols && z < rows ? sample(iceMask, x, z) : 0
     const shape = (geo: THREE.BufferGeometry) => {
       const p = geo.attributes.position as THREE.BufferAttribute
       const base = new Float32Array(p.count), ice = new Float32Array(p.count)
@@ -349,17 +438,19 @@ export class IceLand {
     geo.translate(W / 2, 0, H / 2)
     const pos = geo.attributes.position as THREE.BufferAttribute
     const colors = new Float32Array(pos.count * 3)
+    const hAt = heightSampler(map)
+    const white = new THREE.Color('#ffffff'), wetRock = new THREE.Color('#3d5566'), hollow = new THREE.Color('#dce9f7'), c = new THREE.Color()
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) / T, z = pos.getZ(i) / T
       // drifts settle down onto the (rounded) edge of the walkable ground
-      const raw = heightAt(map, x, z), walk = x >= 0 && z >= 0 && x < cols && z < rows ? sample(walkMask, x, z) : 0
+      const raw = hAt(x, z), walk = x >= 0 && z >= 0 && x < cols && z < rows ? sample(walkMask, x, z) : 0
       const y = raw > 0 ? Math.max(-0.05, raw * (1 - walk) - 0.05 * walk) : walk > 0.5 ? -0.05 : raw
       pos.setY(i, y)
       // under water the snow turns to dark, wet rock-grey; drifts stay white with a faint blue in the hollows
       const wet = THREE.MathUtils.smoothstep(-y, 0.1, 0.9)
-      const c = new THREE.Color('#ffffff').lerp(new THREE.Color('#3d5566'), wet)
-      if (y > 0) c.lerp(new THREE.Color('#dce9f7'), 0.35 * (1 - noise2(x * 0.7, z * 0.7, 5)))
-      colors.set([c.r, c.g, c.b], i * 3)
+      c.copy(white).lerp(wetRock, wet)
+      if (y > 0) c.lerp(hollow, 0.35 * (1 - noise2(x * 0.7, z * 0.7, 5)))
+      colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     if (rip) shape(geo)
@@ -374,23 +465,28 @@ export class IceLand {
     drifts.receiveShadow = true
     drifts.castShadow = true
     this.group.add(drifts)
+    // fine grids (cut into chunks on a big map, below) and the mask of what each layer on them shows
+    const grids = [{ geo, gx, gz, x0: -MARGIN, z0: -MARGIN, perTile }]
+    const masks = new Map<THREE.Mesh, Float32Array>()
 
     // --- the walkable ground: full-map layers, each cut out by its natural-edged mask (packed snow under all of it,
     // then the lake ice, then mirror and fast ice on top)
-    const iceGeo = rip ? own(new THREE.PlaneGeometry(W, H, cols * perTile, rows * perTile).rotateX(-Math.PI / 2).translate(W / 2, 0, H / 2)) : null
+    const iceGeo = rip && any(ICE_KINDS) ? own(new THREE.PlaneGeometry(W, H, cols * perTile, rows * perTile).rotateX(-Math.PI / 2).translate(W / 2, 0, H / 2)) : null
     if (iceGeo) {
       shape(iceGeo)
       // the ice layers are see-through and write no depth, so a ring's far slope would paint over the crest in front:
       // an invisible copy of the rippled ice writes depth first (cut to the ice), and hidden slopes fail the test
       const pre = new THREE.Mesh(iceGeo, own(new THREE.MeshBasicMaterial({
-        colorWrite: false, alphaMap: own(maskTexture(surfaceMask(map, ICE_KINDS, RES), mw, mh)), alphaTest: 0.5,
+        colorWrite: false, alphaMap: own(maskTexture(iceMask!, mw, mh)), alphaTest: 0.5,
       })))
       pre.position.y = -0.01
       pre.renderOrder = 0
       this.group.add(pre)
+      grids.push({ geo: iceGeo, gx: cols * perTile, gz: rows * perTile, x0: 0, z0: 0, perTile })
+      masks.set(pre, iceMask!)
     }
     const layer = (surfaces: Surface[], mat: THREE.MeshStandardMaterial, order: number, perTile = 0) => {
-      const m = order === 0 ? walkMask : surfaceMask(map, surfaces, RES)
+      const m = order === 0 ? walkMask : surfaces.length === ICE_KINDS.length && surfaces.every((x) => ICE_KINDS.includes(x)) && iceMask ? iceMask : surfaceMask(map, surfaces, RES)
       mat.alphaMap = own(maskTexture(m, mw, mh))
       mat.transparent = true
       mat.depthWrite = false
@@ -407,6 +503,7 @@ export class IceLand {
       mesh.renderOrder = 1 + order
       mesh.receiveShadow = true
       this.group.add(mesh)
+      masks.set(mesh, m)
     }
     layer(['packed', 'ice', 'mirror', 'fast', 'black', 'bricks', 'grass', 'festive'], own(new THREE.MeshStandardMaterial({
       // trodden snow: warm grey and grittier than the white banks either side (owner: the walkable snow has to read
@@ -414,17 +511,17 @@ export class IceLand {
       map: own(tuned('packed_color.jpg', 'brightness(0.85) contrast(1.35) saturate(0.6)', 1)), normalMap: own(plain('packed_normal.jpg', 1)),
       normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.75, color: '#c9bba4',
     })), 0)
-    layer(['ice', 'mirror', 'fast', 'black'], own(new THREE.MeshPhysicalMaterial({
+    if (any(ICE_KINDS)) layer(['ice', 'mirror', 'fast', 'black'], own(new THREE.MeshPhysicalMaterial({
       map: own(lakeIce('#4c8ac4', 11, 700)), // deep frosted blue, as in the owner's reference shots
       normalMap: own(plain('ice_normal.jpg', 1)), normalScale: new THREE.Vector2(0.12, 0.12),
       color: '#ffffff', roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.4,
     })), 1)
-    layer(['mirror'], own(new THREE.MeshPhysicalMaterial({
+    if (any(['mirror'])) layer(['mirror'], own(new THREE.MeshPhysicalMaterial({
       map: own(lakeIce('#8a78c4', 23)),
       normalMap: own(plain('ice_normal.jpg', 1)), normalScale: new THREE.Vector2(0.1, 0.1),
       color: '#ffffff', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8,
     })), 2)
-    layer(['fast'], own(new THREE.MeshPhysicalMaterial({
+    if (any(['fast'])) layer(['fast'], own(new THREE.MeshPhysicalMaterial({
       map: own(lakeIce('#3f8fd0', 37)),
       normalMap: own(plain('ice2_normal.jpg', 1)), normalScale: new THREE.Vector2(0.08, 0.08),
       color: '#ffffff', roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.0, envMapIntensity: 2,
@@ -443,7 +540,7 @@ export class IceLand {
     }
     // black ice: clear and glassy over dark water, almost no cracks or bubbles (owner: ice you can't steer on, even with
     // skates); it reads as a dark, mirror-smooth sheet against the pale lake ice
-    layer(['black'], own(new THREE.MeshPhysicalMaterial({
+    if (any(['black'])) layer(['black'], own(new THREE.MeshPhysicalMaterial({
       map: own(lakeIce('#14232e', 53)),
       normalMap: own(plain('ice2_normal.jpg', 1)), normalScale: new THREE.Vector2(0.03, 0.03),
       color: '#9fb4c2', roughness: 0.0, clearcoat: 1, clearcoatRoughness: 0.0, envMapIntensity: 2.4, metalness: 0.1,
@@ -513,19 +610,13 @@ export class IceLand {
     }))
     const capMat = own(snowMat.clone())
     capMat.vertexColors = false
-    tilesOf(map, 'rock').forEach(([c, rr], k) => {
-      const at = new THREE.Vector3((c + 0.5) * T, heightAt(map, c + 0.5, rr + 0.5) * 0.6, (rr + 0.5) * T)
-      for (let j = 0; j < 3; j++) {
-        const size = (j === 0 ? 1.1 : 0.55) * (0.85 + noise2(k, j, 9) * 0.4)
-        const off = j === 0 ? new THREE.Vector3() : new THREE.Vector3(Math.cos(k + j * 2.3) * 1.1, -0.2, Math.sin(k + j * 2.3) * 1.1)
-        this.boulder(at.clone().add(off), size, k * 7 + j, rockMat, capMat, own)
-      }
-    })
+    const chunk = opts.batch ? opts.batch * T : Infinity
+    const pieces = boulderPieces(map, rockMat, capMat)
 
     // --- snowy pine forest, deep in the drifts
     const spots = opts.trees ?? treeSpots(map, MARGIN)
     if (spots.length) {
-    const forest = own(new PineForest(spots.map(([x, z, k]) => [x * T, heightAt(map, x, z) - 0.15, z * T, k] as [number, number, number, number])))
+    const forest = own(new PineForest(spots.map(([x, z, k]) => [x * T, heightAt(map, x, z) - 0.15, z * T, k] as [number, number, number, number]), 3, opts.batch ? chunk : 0))
     this.group.add(forest.group)
     }
 
@@ -537,12 +628,26 @@ export class IceLand {
       bark: own(new THREE.MeshStandardMaterial({ map: bark, roughness: 0.95 })),
       ice: own(new THREE.MeshPhysicalMaterial({ color: '#7fa6bb', roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 })),
     }
+    // a big map batches them: each kind is built in PROP_VARIANTS shapes once, and every prop is one of those, placed
+    // (this.props stays empty then: nothing to frame)
+    const protos = new Map<string, Piece[]>()
+    const place = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), at = new THREE.Vector3()
     ;(opts.props ?? [...propSpots(map, MARGIN), ...bankSnowmen(map)]).forEach((pr, k) => {
+      const y = Math.max(0, heightAt(map, pr.x, pr.z)) - (pr.kind === 'puddle' ? 0.02 : 0.05)
+      if (opts.batch) {
+        const key = `${pr.kind}:${k % PROP_VARIANTS}`
+        let proto = protos.get(key)
+        if (!proto) protos.set(key, (proto = piecesOf(buildProp({ ...pr, x: 0, z: 0, rot: 0, scale: 1 }, (k % PROP_VARIANTS) * 13 + 5, propMats, own))))
+        place.compose(at.set(pr.x * T, y, pr.z * T), q.setFromAxisAngle(up, pr.rot), sc.setScalar(pr.scale))
+        for (const p of proto) pieces.push({ ...p, matrix: place.clone().multiply(p.matrix) })
+        return
+      }
       const o = buildProp(pr, k * 13 + 5, propMats, own)
-      o.position.set(pr.x * T, Math.max(0, heightAt(map, pr.x, pr.z)) - (pr.kind === 'puddle' ? 0.02 : 0.05), pr.z * T)
+      o.position.set(pr.x * T, y, pr.z * T)
       this.group.add(o)
       this.props.push(o)
     })
+    for (const m of batchPieces(pieces, chunk)) { own(m.geometry); this.group.add(m) }
 
     // --- low drifting fog
     if (opts.fog) {
@@ -561,6 +666,36 @@ export class IceLand {
     this.snow = new THREE.Points(pg, own(new THREE.PointsMaterial({ color: '#ffffff', size: 0.16, transparent: true, opacity: 0.85, depthWrite: false })))
     this.group.add(this.snow)
     if (rip) this.setRipples(rip)
+    // a big map: the fine grids in chunks, so the parts out of view aren't drawn, and a layer only where it shows
+    // (its normals were worked out on the whole grid, so no seams); such a land can't be reshaped (setRipples)
+    if (opts.batch) {
+      for (const gr of grids) {
+        const users = this.group.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).geometry === gr.geo)
+        if (!users.length) continue
+        for (const ch of gridChunks(gr.geo, gr.gx, gr.gz, opts.batch * gr.perTile)) {
+          // the chunk's tiles in map coordinates, a tile wider each side (the masks' soft edges)
+          const tx0 = gr.x0 + ch.i0 / gr.perTile - 1, tz0 = gr.z0 + ch.j0 / gr.perTile - 1
+          const tx1 = gr.x0 + ch.i1 / gr.perTile + 1, tz1 = gr.z0 + ch.j1 / gr.perTile + 1
+          let used = false
+          for (const u of users) {
+            const m = masks.get(u)
+            if (m && !maskAny(m, cols, rows, RES, tx0, tz0, tx1, tz1)) continue
+            const part = new THREE.Mesh(ch.geo, u.material)
+            part.position.copy(u.position)
+            part.renderOrder = u.renderOrder
+            part.castShadow = u.castShadow
+            part.receiveShadow = u.receiveShadow
+            this.group.add(part)
+            used = true
+          }
+          if (used) own(ch.geo)
+          else ch.geo.dispose()
+        }
+        for (const u of users) u.removeFromParent()
+        gr.geo.dispose()
+      }
+      this.shaped = []
+    }
   }
 
   /** Bends the ice into these frozen waves (the Terrain page's sliders call it again; no rebuild). */
@@ -572,47 +707,6 @@ export class IceLand {
       geo.computeVertexNormals()
       geo.computeBoundingSphere()
     }
-  }
-
-  private boulder(at: THREE.Vector3, size: number, seed: number, rockMat: THREE.Material, snowMat: THREE.Material,
-    own: <X extends { dispose(): void }>(x: X) => X) {
-    // indexed (shared vertices), so the rock is smooth-shaded instead of faceted
-    const ico = new THREE.IcosahedronGeometry(size, 4)
-    ico.deleteAttribute('normal')
-    const g = own(mergeVertices(ico))
-    ico.dispose()
-    const p = g.attributes.position as THREE.BufferAttribute
-    const v = new THREE.Vector3()
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i)
-      const n = v.clone().normalize()
-      const k = 0.72 + 0.45 * noise2(n.x * 2.2 + seed, n.z * 2.2 + n.y * 1.7, seed) + 0.12 * noise2(n.x * 6, n.y * 6 + n.z * 3, seed + 1)
-      v.multiplyScalar(k)
-      v.y *= 0.72
-      p.setXYZ(i, v.x, v.y, v.z)
-    }
-    g.computeVertexNormals()
-    const place = (m: THREE.Mesh) => {
-      m.position.copy(at)
-      m.rotation.y = seed
-      m.castShadow = m.receiveShadow = true
-      this.group.add(m)
-    }
-    place(new THREE.Mesh(g, rockMat))
-    // the snow cap: the same rock pushed out a little where it faces up and sunk inside it elsewhere, so the snow's
-    // edge is a smooth line across the rock (with a noisy wobble), not a ragged row of triangles
-    const cap = own(g.clone())
-    const cp = cap.attributes.position as THREE.BufferAttribute, nrm = g.attributes.normal as THREE.BufferAttribute
-    const n = new THREE.Vector3()
-    for (let i = 0; i < cp.count; i++) {
-      v.fromBufferAttribute(cp, i)
-      n.fromBufferAttribute(nrm, i)
-      const w = smoothstep(0.35, 0.6, n.y + 0.3 * (noise2(v.x * 2.5 + seed, v.z * 2.5, seed + 4) - 0.5))
-      v.addScaledVector(n, size * (0.07 * w - 0.12 * (1 - w)))
-      cp.setXYZ(i, v.x, v.y, v.z)
-    }
-    cap.computeVertexNormals()
-    place(new THREE.Mesh(cap, snowMat))
   }
 
   /** Animates the sea and the falling snow (hide the snow for a top-down camera: it would only speckle the view). */

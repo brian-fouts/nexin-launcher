@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, ROCK_SHAPES, propSpots, bankSnowmen, framePropPiece, distanceToWalkable, floeEdges, heightAt, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
+import { ICE_FIELD, ICE_SHAPE, LANDSCAPES, PIECES, ROCK_SHAPES, propSpots, bankSnowmen, framePropPiece, distanceToWalkable, floeEdges, heightAt, heightSampler, noise2, surfaceAt, surfaceMask, surfaceOf, tilesOf, treeSpots, walkable } from './terrainLogic'
 
 describe('terrain tiles', () => {
   it('reads the ice games letters', () => {
@@ -147,5 +147,15 @@ describe('framing a prop piece (owner: the snowman was not centred)', () => {
     expect(d(big.camera, big.target)).toBeGreaterThan(d(small.camera, small.target))
     expect(small.camera[1]).toBeGreaterThan(small.target[1])
     expect(small.camera[2]).toBeGreaterThan(small.target[2])
+  })
+})
+
+describe('heightfield sampler (the ice games build big maps fast)', () => {
+  it('gives heightAt\'s heights everywhere, in and round the map', () => {
+    const map = ICE_FIELD.map, h = heightSampler(map)
+    for (let i = 0; i < 1500; i++) {
+      const x = noise2(i, 1, 4) * (map[0].length + 2) - 1, z = noise2(i, 2, 4) * (map.length + 2) - 1
+      expect(h(x, z)).toBeCloseTo(heightAt(map, x, z), 9)
+    }
   })
 })

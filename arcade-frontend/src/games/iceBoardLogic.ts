@@ -44,3 +44,15 @@ export function pinesClearOfPaths(spots: [number, number, number][], map: string
     return true;
   });
 }
+
+/**
+ * The board merges its scenery (boulders, pines, props) into one mesh per chunk of this many tiles and material
+ * (art/sceneryBatch.ts): Polar Pickup's big maps drew ~1700-2300 meshes a frame (step 11 verifier). A chunk is about a
+ * third of a screen across, so chunks out of view (and out of the sun's shadow box) are skipped.
+ */
+export const SCENERY_CHUNK = 12;
+
+/** Is a point (metres) inside the view [x0, z0, x1, z1] (metres) grown by `margin`? No view = everything is in it. */
+export function inView(x: number, z: number, view: [number, number, number, number] | null, margin = 6): boolean {
+  return !view || (x >= view[0] - margin && x <= view[2] + margin && z >= view[1] - margin && z <= view[3] + margin);
+}

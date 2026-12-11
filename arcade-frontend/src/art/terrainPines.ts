@@ -1,8 +1,9 @@
 // Snow-laden pines for the Terrain page and the ice games: a tapered bark trunk and whorls of drooping needle
 // branches, each with a load of snow on top. A few variants are built once; a forest is instanced copies of them
-// (one draw call per variant and material).
+// (one draw call per variant and material), or on a big map one merged mesh per chunk and material (sceneryBatch).
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { batchPieces, type Piece } from './sceneryBatch'
 
 /** Seeded random in [0, 1). */
 function rand(seed: number) {
@@ -127,14 +128,30 @@ export class PineForest {
   readonly group = new THREE.Group()
   private owned: { dispose(): void }[] = []
 
-  /** spots: [x, y, z, scale] in metres; one of `variants` pine shapes is chosen per tree. */
-  constructor(spots: [number, number, number, number][], variants = 3) {
+  /**
+   * spots: [x, y, z, scale] in metres; one of `variants` pine shapes is chosen per tree. chunk > 0 (metres): merged
+   * per chunk of the map, so pines out of view are skipped (instanced copies are all drawn every frame).
+   */
+  constructor(spots: [number, number, number, number][], variants = 3, chunk = 0) {
     const needleMat = new THREE.MeshStandardMaterial({ map: needleTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9, color: '#c9d8cc' })
     const snowMat = new THREE.MeshStandardMaterial({ map: snowTexture(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85 })
     const barkMat = new THREE.MeshStandardMaterial({ map: barkTexture(), roughness: 0.95 })
     this.owned.push(needleMat, snowMat, barkMat, needleMat.map!, snowMat.map!, barkMat.map!)
     const shapes = Array.from({ length: variants }, (_, i) => buildPine(101 + i * 17, 7 + i * 1.4))
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3()
+    if (chunk > 0) {
+      const pieces: Piece[] = []
+      spots.forEach(([x, y, z, k], i) => {
+        const parts = shapes[i % variants]
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (x * 7.3 + z * 3.1) % (Math.PI * 2))
+        const matrix = new THREE.Matrix4().compose(p.set(x, y, z), q, s.setScalar(k))
+        for (const [geo, mat] of [[parts.trunk, barkMat], [parts.needles, needleMat], [parts.snow, snowMat]] as const)
+          pieces.push({ geo, mat, matrix, cast: true, receive: mat !== barkMat })
+      })
+      for (const mesh of batchPieces(pieces, chunk)) { this.group.add(mesh); this.owned.push(mesh.geometry) }
+      for (const parts of shapes) this.owned.push(parts.trunk, parts.needles, parts.snow)
+      return
+    }
     shapes.forEach((parts, v) => {
       const mine = spots.filter((_, k) => k % variants === v)
       if (!mine.length) return

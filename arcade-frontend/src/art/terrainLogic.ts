@@ -67,9 +67,45 @@ export const ICE_SHAPE: Shape = { drift: 1.4, depth: 1.2, tile: 2, rim: 0.5 }
  * below 0 (the flat tile covers it).
  */
 export function heightAt(map: TileMap, x: number, z: number, shape: Shape = ICE_SHAPE): number {
-  const s = surfaceAt(map, x, z)
+  return heightFrom(surfaceAt(map, x, z), (r) => distanceToWalkable(map, x, z, r), x, z, shape)
+}
+
+/**
+ * heightAt for many points of one map (a landscape's whole heightfield): the same heights, with the map's walkable
+ * tiles looked up once instead of letter by letter for every point (Polar Pickup step 11: the board build blocked the
+ * page for seconds).
+ */
+export function heightSampler(map: TileMap, shape: Shape = ICE_SHAPE): (x: number, z: number) => number {
+  const rows = map.length, cols = map[0].length
+  const surf: Surface[] = [], walk = new Uint8Array(rows * cols)
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const s = surfaceOf(map[r][c])
+    surf.push(s)
+    walk[r * cols + c] = walkable(s) ? 1 : 0
+  }
+  const dist = (x: number, z: number, reach: number) => {
+    let best = reach * reach
+    const c0 = Math.floor(x), r0 = Math.floor(z)
+    for (let r = Math.max(0, r0 - reach); r <= Math.min(rows - 1, r0 + reach); r++) {
+      const dz = Math.max(r - z, 0, z - (r + 1))
+      if (dz * dz >= best) continue
+      for (let c = Math.max(0, c0 - reach); c <= Math.min(cols - 1, c0 + reach); c++) {
+        if (!walk[r * cols + c]) continue
+        const dx = Math.max(c - x, 0, x - (c + 1)), d = dx * dx + dz * dz
+        if (d < best) best = d
+      }
+    }
+    return Math.sqrt(best)
+  }
+  return (x, z) => {
+    const r = Math.min(rows - 1, Math.max(0, Math.floor(z))), c = Math.min(cols - 1, Math.max(0, Math.floor(x)))
+    return heightFrom(surf[r * cols + c], (reach) => dist(x, z, reach), x, z, shape)
+  }
+}
+
+function heightFrom(s: Surface, distance: (reach: number) => number, x: number, z: number, shape: Shape): number {
   if (walkable(s)) return -0.05
-  const d = distanceToWalkable(map, x, z)
+  const d = distance(3)
   if (s === 'water') return -shape.depth * smoothstep(0, 0.7, d)
   const roll = 0.65 + 0.35 * noise2(x * 0.45, z * 0.45) + 0.15 * noise2(x * 1.7, z * 1.7, 2)
   const lip = shape.rim ? shape.rim * smoothstep(0, 0.3, d) * (1 - 0.45 * smoothstep(0.3, 0.9, d)) * (0.7 + 0.3 * noise2(x * 3.1, z * 3.1, 7)) : 0
@@ -291,21 +327,24 @@ export function treeSpots(map: TileMap, margin: number, clear = 1.6, seed = 3): 
  * tiles stays where it is (the 0.5 contour), so play still matches the tiles. Rows top to bottom, `cols*res` wide.
  */
 export function surfaceMask(map: TileMap, surfaces: Surface[], res = 8, seed = 7): Float32Array {
-  const W = map[0].length * res, H = map.length * res
+  const cols = map[0].length, W = cols * res, H = map.length * res
+  const inside = map.map((row) => Array.from({ length: cols }, (_, c) => (surfaces.includes(surfaceOf(row[c])) ? 1 : 0)))
   let a: Float32Array = new Float32Array(W * H)
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    a[y * W + x] = surfaces.includes(surfaceOf(map[Math.floor(y / res)][Math.floor(x / res)])) ? 1 : 0
-  }
-  const r = Math.max(1, Math.round(res * 0.35))
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = inside[Math.floor(y / res)][Math.floor(x / res)]
+  const r = Math.max(1, Math.round(res * 0.35)), n = 2 * r + 1
+  // a box blur along x (dx) or z, edges clamped: a running sum, so it costs the same for any radius
   const blur = (src: Float32Array, dx: number, dy: number) => {
     const out = new Float32Array(W * H)
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      let s = 0, n = 0
-      for (let k = -r; k <= r; k++) {
-        const xx = Math.min(W - 1, Math.max(0, x + k * dx)), yy = Math.min(H - 1, Math.max(0, y + k * dy))
-        s += src[yy * W + xx]; n++
+    const len = dx ? W : H, lines = dx ? H : W, step = dx ? 1 : W, line = dx ? W : 1
+    for (let l = 0; l < lines; l++) {
+      const o = l * line
+      const at = (i: number) => src[o + Math.min(len - 1, Math.max(0, i)) * step]
+      let s = 0
+      for (let k = -r; k <= r; k++) s += at(k)
+      for (let i = 0; i < len; i++) {
+        out[o + i * step] = s / n
+        s += at(i + r + 1) - at(i - r)
       }
-      out[y * W + x] = s / n
     }
     return out
   }

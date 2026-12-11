@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { rideScale } from "../art/iceRipples";
 import { createAnimal, type Animal } from "procedural-animals";
 import { POLAR_BEAR } from "../build/polarCoat";
+import { inView } from "./iceBoardLogic";
 import { BEAST_SCALE, ICE_ROSTER, SPIN_FROM, beastFor, characterFor, headingFrom, spinToward, type Placed } from "./iceMonstersLogic";
 import { Horde, modelUrl, type HordeDraw } from "../td/render/horde";
 
@@ -40,8 +41,11 @@ export class IceMonsters {
     this.snow = new THREE.MeshStandardMaterial({ color: "#f4f8fb", roughness: 0.85, emissive: "#9fb6c9", emissiveIntensity: 0.08 });
   }
 
-  /** Moves every monster to its place (creating new ones, removing gone ones) and animates them. */
-  update(list: Placed[], dt: number) {
+  /**
+   * Moves every monster to its place (creating new ones, removing gone ones) and animates them. Beasts outside `view`
+   * (metres [x0, z0, x1, z1], with a margin for their shadows) aren't drawn: a furry rat is ~150k triangles.
+   */
+  update(list: Placed[], dt: number, view: [number, number, number, number] | null = null) {
     for (const o of this.ones.values()) o.seen = false;
     const draws = new Map<string, HordeDraw[]>();
     for (const k of this.hordes.keys()) draws.set(k, []);
@@ -61,15 +65,18 @@ export class IceMonsters {
       if (spinning && o.animal) (o.animal as unknown as { motion: { reset(p: THREE.Vector3, h: number): void } }).motion.reset(at, o.heading);
       const lift = w.lift ?? 0; // riding a ripple: up with the wave (and a touch bigger from straight above)
       if (o.hordeId !== undefined) {
-        // the Horde's heading is measured from +x; ours from +z
-        draws.get(m.kind)?.push({ id: o.hordeId, x: at.x, y: lift / BEAST_SCALE, z: at.z, heading: Math.PI / 2 - o.heading, scale: rideScale(lift),
+        // the Horde's heading is measured from +x; ours from +z. Out of view it isn't drawn (the Horde hands its
+        // character back to the pool and takes one again when it comes into view)
+        if (inView(w.x, w.z, view)) draws.get(m.kind)?.push({ id: o.hordeId, x: at.x, y: lift / BEAST_SCALE, z: at.z, heading: Math.PI / 2 - o.heading, scale: rideScale(lift),
           speed: v.length(), frozen: false, tint: null });
       } else if (o.animal) {
+        o.animal.object.visible = inView(w.x, w.z, view);
         o.animal.follow(at, v, { heading: o.heading });
         o.animal.object.position.y = lift / BEAST_SCALE;
         o.animal.object.scale.setScalar((o.base ?? 1) * rideScale(lift)); // relative to the species' own size
       }
       else if (o.obj) {
+        o.obj.visible = inView(w.x, w.z, view);
         o.obj.position.set(at.x, 0.42 + lift / BEAST_SCALE, at.z);
         o.obj.scale.setScalar(rideScale(lift));
         o.obj.rotation.x += v.length() * dt / 0.42; // rolls

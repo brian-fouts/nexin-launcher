@@ -4,9 +4,10 @@
 import * as THREE from "three";
 import { IceLand, iceSky } from "../art/iceLand";
 import type { Ripple } from "../art/iceRipples";
-import { boardKey, boardMap, pinesClearOfPaths, toMetres } from "./iceBoardLogic";
+import { SCENERY_CHUNK, boardKey, boardMap, pinesClearOfPaths, toMetres } from "./iceBoardLogic";
 import { treeSpots } from "../art/terrainLogic";
 import { tiltCamera } from "./iceBoardCamera";
+import { shadowBox } from "./iceBoardShadow";
 import { IceMonsters } from "./iceMonsters";
 import type { Placed } from "./iceMonstersLogic";
 
@@ -62,7 +63,7 @@ export class IceBoard {
     this.land?.dispose();
     const board = boardMap(map);
     // the camera looks forward and down: no pines standing where they would cover the path (iceBoardLogic.ts)
-    this.land = new IceLand(board, { margin: 1, ripples, trees: pinesClearOfPaths(treeSpots(board, 1), board) });
+    this.land = new IceLand(board, { margin: 1, ripples, trees: pinesClearOfPaths(treeSpots(board, 1), board), batch: SCENERY_CHUNK });
     this.scene.add(this.land.group);
     const W = this.land.width, H = this.land.depth;
     // angled forward, framing exactly the map (the 2D layer draws players in the same rectangle; iceBoardCamera.ts)
@@ -80,16 +81,18 @@ export class IceBoard {
    */
   render(w: number, h: number, now: number, rect?: [number, number, number, number]): HTMLCanvasElement | null {
     if (!this.land || w < 2 || h < 2) return null;
+    let view: [number, number, number, number] | null = null;
     if (rect) {
       const [mx0, mz0] = toMetres(rect[0], rect[1]), [mx1, mz1] = toMetres(rect[2], rect[3]);
       const cx = (mx0 + mx1) / 2, cz = (mz0 + mz1) / 2, hw = (mx1 - mx0) / 2, hd = (mz1 - mz0) / 2;
+      view = [mx0, mz0, mx1, mz1];
       tiltCamera(this.camera, cx, cz, hw, hd);
-      // the sun's shadows cover what's in view (a big map can't fit one shadow map)
-      const r = Math.max(hw, hd) * 1.3, sc = this.sun.shadow.camera;
-      Object.assign(sc, { left: -r, right: r, top: r, bottom: -r });
-      sc.updateProjectionMatrix();
+      // the sun's shadows cover what's in view (a big map can't fit one shadow map): a box fitted to the view's ground
       this.sun.position.set(cx - 30, 45, cz + 24);
       this.sun.target.position.set(cx, 0, cz);
+      const sc = this.sun.shadow.camera;
+      Object.assign(sc, shadowBox(this.sun.position, this.sun.target.position, view));
+      sc.updateProjectionMatrix();
     }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const c = this.renderer.domElement;
@@ -100,7 +103,7 @@ export class IceBoard {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.land.update(dt, now, false); // no falling snow from straight above: it only speckles the board
-    this.monsters.update(this.placed, dt);
+    this.monsters.update(this.placed, dt, view);
     this.renderer.render(this.scene, this.camera);
     if (this.monsters.loading === 0) this.framesSinceLevel++;
     return c;
