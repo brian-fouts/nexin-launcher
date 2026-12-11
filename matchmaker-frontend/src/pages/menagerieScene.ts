@@ -7,6 +7,7 @@ import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, 
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { BuildingActor } from './menagerieBuilding'
+import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 
 type Actor = Animal | CharacterActor | WagonActor | BuildingActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
@@ -61,6 +62,8 @@ export class MenagerieScene {
   private lift = 0
   /** Motion review (?review): the camera keeps this view of the creature's own heading; null = free orbit. */
   review: ReviewView | null = null
+  /** ?frames= (framesHook): the clock is stopped; only seeks move the character, only the hook moves the camera. */
+  private frozen = false
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -210,6 +213,33 @@ export class MenagerieScene {
     return r
   }
 
+  /**
+   * Frame strips (?frames=, scripts/art-frames.mjs, CTO W6/W9): stops the walk and the clock, faces the character +z,
+   * and returns a hook that only seeks a clip and places the camera. null unless a character is on show.
+   */
+  framesHook(): FramesHook | null {
+    const a = this.animal
+    if (!a || !isCharacter(a)) return null
+    this.frozen = true
+    this.speed = 0
+    a.stop()
+    a.object.position.copy(a.position)
+    a.object.quaternion.identity()
+    const clips = a.clipList()
+    return {
+      clips,
+      show: (clip, t, view) => {
+        if (!validSeek(clips, clip, t, view) || !a.seek(clip, t)) return false
+        const p = a.object.position, cam = frameCamera(view, [p.x, p.y, p.z], a.size)
+        this.camera.position.set(...cam.position)
+        this.controls.target.set(...cam.target)
+        this.camera.lookAt(this.controls.target)
+        this.renderer.render(this.scene, this.camera)
+        return true
+      },
+    }
+  }
+
   get state(): SceneState { return { gait: this.gaitName, acting: this.acting, dead: this.dead } }
 
   private emit() { this.onState(this.state) }
@@ -220,6 +250,7 @@ export class MenagerieScene {
     const dt = Math.min(0.1, (now - this.last) / 1000)
     this.last = now
     const a = this.animal
+    if (this.frozen) { this.renderer.render(this.scene, this.camera); return }
     if (a) {
       if (this.speed > 0 && !this.dead) {
         // round the circle: heading is the tangent (heading 0 faces +z; forward = (sin h, 0, cos h))

@@ -273,6 +273,29 @@ export class CharacterActor {
     })
   }
 
+  /** Every clip with its length (seconds), for frame strips (?frames=, scripts/art-frames.mjs). */
+  clipList(): { name: string; seconds: number }[] {
+    return [...this.clips.entries()].filter(([k]) => !k.endsWith('#once')).map(([name, a]) => ({ name, seconds: a.getClip().duration }))
+  }
+
+  /**
+   * Frame strips (?frames=, CTO W6/W9): the clip alone at clip time t, by seeking the mixer (no fades, no wall clock).
+   * Loops wrap, one-shots hold their last frame at t = duration. Returns false for an unknown clip.
+   */
+  seek(name: string, t: number): boolean {
+    const action = this.clips.get(name)
+    if (!action || name.endsWith('#once')) return false
+    this.oneShot = null
+    this.loop = null
+    this.mixer.stopAllAction()
+    action.reset().setLoop(['idle', 'walk', 'run', 'fly'].includes(name) ? THREE.LoopRepeat : THREE.LoopOnce, Infinity)
+    action.clampWhenFinished = true
+    action.setEffectiveWeight(1).play()
+    this.mixer.setTime(Math.max(0, Math.min(t, action.getClip().duration)))
+    this.object.updateMatrixWorld(true)
+    return true
+  }
+
   /** The hips' horizontal offset from the character's spot (metres, world): what a clip's root motion carried away. */
   drift(out = DRIFT): THREE.Vector3 {
     return this.hips ? hipsDrift(this.hips, this.object.position, out) : out.set(0, 0, 0)

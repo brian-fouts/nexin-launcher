@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ALL, DETAIL, PLAYER_COLORS, buttons, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
+import { framesRequest, type FramesHook } from './menagerieFrames'
 import './menagerie.css'
 
 export default function Menagerie() {
@@ -38,7 +39,12 @@ export default function Menagerie() {
       sceneRef.current = s
       s.review = reviewView(window.location.search)
       if (s.review) (window as unknown as { menagerie: MenagerieScene }).menagerie = s // scripts/art-motion.py
-      void load(startCreature(window.location.search), detail)
+      void load(startCreature(window.location.search), detail).then(() => {
+        // frame strips for motion reviews (scripts/art-frames.mjs): only for ?frames=1&pick=<a character's id>
+        if (disposed || !framesRequest(window.location.search, ALL)) return
+        const hook = s.framesHook()
+        if (hook) (window as unknown as { __menagerieFrames?: FramesHook }).__menagerieFrames = hook
+      })
     }).catch((e) => setLoading('Could not start 3D: ' + String(e)))
     return () => { disposed = true; sceneRef.current?.dispose(); sceneRef.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
