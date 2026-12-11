@@ -54,6 +54,8 @@ describe('credits', () => {
     const d = all.find((c) => c.url === 'https://polyhaven.com/a/denim_fabric')!
     expect(d.by).toContain('Rob Tuytel'); expect(d.license).toContain('CC0'); expect(d.what).toMatch(/Werewolf/)
     for (const c of [w, d]) expect(c.usedIn).toContain('Menagerie')
+    // pulled 2026-12-11 (owner): the files still ship in the art image, so the credits stay, marked parked
+    for (const c of [w, d]) { expect(c.what).toMatch(/\(parked, not shown\)/); expect(c.usedIn).toMatch(/\(parked, not shown\)/) }
   })
   it('credits the Scarecrow\'s CC0 textures, authors and what we changed (plan 2026-12-10 step 9)', () => {
     const h = all.find((c) => c.url === 'https://polyhaven.com/a/hessian_230')!

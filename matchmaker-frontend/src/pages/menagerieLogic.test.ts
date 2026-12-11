@@ -217,23 +217,17 @@ describe('the Gunner (plan 18d)', () => {
   })
 })
 
-describe('the Werewolf (horror five, plan 2026-12-10 step 3)', () => {
-  it('is flagged for review, 2.3 m, no prop, not flying, with walk, Lope, Maul, hit, die, Howl and Pounce buttons', () => {
-    const m = CHARACTERS.find((c) => c.id === 'werewolf')!
-    expect(m).toMatchObject({ name: 'Werewolf', model: 'werewolf', height: 2.3, review: 'New: Werewolf (walk, maul, hit, die, howl, lope, pounce)' })
-    expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
-    // its GLB's clips: walk, run, attack, hit, die + extras roar, pounce (the game LOD carries walk, run, attack, hit, die)
-    const extra = ['roar', 'pounce']
-    const b = buttons(['walk', 'run'], ['attack', 'hit', 'die', ...extra], m.labels)
-    for (const verb of ['walk', 'run', 'still', 'attack', 'hit', 'die', 'roar', 'pounce']) expect(b.map((x) => x.verb)).toContain(verb)
-    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Maul')
-    expect(b.find((x) => x.verb === 'roar')!.label).toBe('Howl')
-    expect(b.find((x) => x.verb === 'pounce')!.label).toBe('Pounce')
+describe('the Werewolf (pulled 2026-12-11, plan feedback-2026-12-11 Werewolf redo step 1)', () => {
+  // owner: "the werewolf has no redeeming qualities"; flipped back when the rebuilt werewolf ships (step 5)
+  it('has no Menagerie entry: not by id, name or model', () => {
+    expect(CHARACTERS.find((c) => c.id === 'werewolf')).toBeUndefined()
+    expect(CHARACTERS.find((c) => c.model === 'werewolf' || /werewolf/i.test(c.name))).toBeUndefined()
   })
-  it('gait buttons use the character\'s own labels too (run shows as Lope, the centaur\'s as Gallop)', () => {
-    const w = CHARACTERS.find((c) => c.id === 'werewolf')!
-    expect(buttons(['walk', 'run'], [], w.labels).find((x) => x.verb === 'run')!.label).toBe('Lope')
+  it('gait buttons still use a character\'s own labels (the centaur\'s run shows as Gallop)', () => {
+    const c = CHARACTERS.find((x) => x.labels?.run)
+    if (c) expect(buttons(['walk', 'run'], [], c.labels).find((x) => x.verb === 'run')!.label).toBe(c.labels!.run)
     expect(buttons(['walk', 'run'], []).find((x) => x.verb === 'run')!.label).toBe('Run')
+    expect(buttons(['walk', 'run'], [], { run: 'Lope' }).find((x) => x.verb === 'run')!.label).toBe('Lope')
   })
 })
 

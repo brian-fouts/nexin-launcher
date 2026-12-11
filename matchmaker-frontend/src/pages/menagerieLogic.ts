@@ -114,11 +114,8 @@ export const CHARACTERS: Creature[] = [
   // over Poly Haven's CC0 rough_linen weave, eye slit and torn mouth, loose alphaTest strips), Mixamo clips: Injured
   // Walk, Superhuman Choke Lift (Grasp), Shove Reaction, Standing Death Backward, Injured Hurting Idle, Stand Up (Rise)
   { id: 'mummy', species: 'human', name: 'Mummy', model: 'mummy', seed: 1, height: 1.85, review: 'Updated: Mummy Grasp (two-arm reach) and Rise (stiff rise from its back)', labels: { attack: 'Grasp', idle: 'Idle', rise: 'Rise' } },
-  // the Werewolf (horror five, plan 2026-12-10 step 3): "Howling" (danieledefilippis, CC-BY) straightened, decimated, torn
-  // denim trousers and linen shirt shreds (Poly Haven CC0) and blood baked into one atlas, Mixamo auto-rig (no fingers:
-  // the claws stay curled), Mixamo clips Orc Walk, Quad Punch (Maul), Big Side Hit, Standing React Death Forward,
-  // Roar (Howl), Crouched Run (Lope), Standing Jump (Pounce); none are the wendigo's Mutant set
-  { id: 'werewolf', species: 'human', name: 'Werewolf', model: 'werewolf', seed: 1, height: 2.3, review: 'New: Werewolf (walk, maul, hit, die, howl, lope, pounce)', labels: { attack: 'Maul', roar: 'Howl', run: 'Lope', pounce: 'Pounce' } },
+  // the Werewolf was pulled 2026-12-11 (owner: "has no redeeming qualities"); its files are parked in the art image
+  // (parked/werewolf-howling.glb) and it returns rebuilt in plan feedback-2026-12-11 "Werewolf redo" step 5
   // the Scarecrow (horror five, plan 2026-12-10 step 9): pick 1 (Purple.Point) failed the AI check (its page says Sora +
   // Hunyuan3D), so route c: Mixamo's Peasant Man stretched lanky and slimmed, head replaced by a burlap sack (Poly Haven
   // CC0 hessian: stitched grin, cut eye holes, twine tie), battered hat, straw cards (reed thatch), twig-sickle claws on

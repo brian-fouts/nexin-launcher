@@ -287,6 +287,12 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   Menagerie 2026-12-10: her hover clip is horizontal (Superman pose) and she has a mechanical arm. Owner: "we might
   be able to use this asset for something, but as is it's not usable". Possible reuse: a sci-fi/steampunk caster
   that floats upright (replace the horizontal Flying clip).
+- `parked/werewolf-howling.glb` + `parked/game/werewolf-howling.glb` (moved from `characters/werewolf.glb` +
+  `characters/game/werewolf.glb`, plan feedback-2026-12-11 "Werewolf redo" step 1): the straightened "Howling"
+  werewolf on Mixamo clips. Removed from the Menagerie 2026-12-11. Owner (verbatim): "the werewolf has no redeeming
+  qualities. it looks like it's been animated by a 4 year old on heroin with down syndrom. literally nothing about
+  this makes sense". Credits stay marked "(parked, not shown)" while the files ship; `werewolf` stays on the gate's
+  NEVER_ALLOW. Not for reuse: the redo starts from a new source (menagerie.md "Werewolf").
 
 - `parked/vampire-albine.glb` + `parked/game/vampire-albine.glb` (to be moved from `characters/vampire-demon.glb` +
   `characters/game/vampire-demon.glb` in plan step 17Rb, 2026-12-11): the Albine Vampire build (17c-17e), a bat-beast
