@@ -1226,6 +1226,14 @@ P1 bench (castleBench.ts: 312 buildings, 12 x 13 a side; M2 headless, 4x, dpr 2,
 Same P2 fails as before (triangles and the units' calls wait for P6's battle LODs). Art-director review (squint test
 at the new zoom) still to do.
 
+Live fix (2026-12-11, missing units): a killed unit still listed by a later snapshot re-took its corpse's slot (one
+instance in both the live and the dead list); when the corpse faded its slot was freed under the live unit and a
+newcomer took it, so one of the two vanished (empty rings, 30+ by minute 5). `UnitRoster` (castleVatLogic.ts) now owns
+the bookkeeping: a corpse's id can't re-enter live until the corpse is gone (then it gets a fresh slot), and only a
+slot's owner frees it. Tests: killed-id-still-listed, fade-end-after-reuse, revival, 20000-step seeded fuzz.
+Wagon "grey, half-faded" check: same frame, the batched wagons and an in-page rebuild of the pre-P7 per-mesh stone
+material look the same; live instances have fade 1, opaque, same colour/roughness. No material regression found.
+
 ### Built (game-dev, 2026-12-11): step 1b, snapshot size (U5)
 
 Server (castle.py `view(pid, since)`): every snapshot carries `bv` (the building-list version, bumped on build / sell /

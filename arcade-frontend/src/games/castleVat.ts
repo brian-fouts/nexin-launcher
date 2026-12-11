@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { fallHeight } from "../td/render/airborne";
 import { CORPSE, gaitRate, loadCharacter, yawFor, type HordeDraw, type RosterEntry } from "../td/render/horde";
-import { SlotTable, VAT_FPS, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape,
+import { UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape,
   type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
 
 const MOVE = 0, ATK = 1, DIE = 2;
@@ -189,10 +189,7 @@ export class VatHorde {
   bytes = 0;
   private mesh: THREE.InstancedMesh | null = null;
   private baked: Baked | null = null;
-  private slots: SlotTable;
-  private anims: UnitAnim[] = [];
-  private dead: UnitAnim[] = [];
-  private live = new Map<number, UnitAnim>();
+  private book: UnitRoster;
   private seen = new Map<number, number>();
   private frame = 0;
   private perHeight = 0;
@@ -209,7 +206,7 @@ export class VatHorde {
 
   constructor(readonly kind: string, readonly cap: number, roster: Record<string, RosterEntry>) {
     this.spec = roster[kind];
-    this.slots = new SlotTable(cap);
+    this.book = new UnitRoster(cap);
   }
 
   async load(url: string, maxTextureSize = 4096): Promise<void> {
@@ -234,11 +231,12 @@ export class VatHorde {
     mesh.frustumCulled = false; // culled per instance on the CPU
     mesh.count = 0;
     this.group.add(mesh);
-    for (let i = 0; i < this.cap; i++) this.anims.push(newAnim());
     this.ready = true;
   }
   private hasAtk = false;
   private hasDie = false;
+  /** A corpse still lies or fades (not yet gone). */
+  private lying = (u: UnitAnim) => (u.dying - CORPSE.lie) / CORPSE.fade < 1;
 
   private paintIndex(css: string | undefined): number {
     const k = css ?? "";
@@ -253,12 +251,11 @@ export class VatHorde {
 
   /** A unit was killed: it plays its death where it stands, lies there a while, then fades. */
   kill(id: number) {
-    const u = this.live.get(id);
+    const u = this.book.kill(id);
     if (!u) return;
-    this.live.delete(id);
+    this.seen.delete(id);
     u.dying = 0;
     if (this.hasDie) startClip(u, DIE, 0, 1);
-    this.dead.push(u);
   }
 
   /** This frame's units (`list`, as the Horde takes them); only those in `view` (grown by `pad`) are drawn. */
@@ -267,14 +264,10 @@ export class VatHorde {
     if (!b || !mesh) return;
     const f = ++this.frame, spec = this.spec;
     for (const d of list) {
-      let u = this.live.get(d.id);
-      if (!u) {
-        const s = this.slots.take(d.id);
-        if (s == null) continue;
-        u = this.anims[s];
-        resetAnim(u, d.id, MOVE, Math.random() * b.clips[MOVE].duration, 1);
-        this.live.set(d.id, u);
-      }
+      const e = this.book.enter(d.id); // null while its corpse lies (a killed id still listed) or when full
+      if (!e) continue;
+      const u = e.u;
+      if (e.fresh) resetAnim(u, d.id, MOVE, Math.random() * b.clips[MOVE].duration, 1);
       this.seen.set(d.id, f);
       u.height = (spec?.height ?? 4) * d.scale;
       u.alt = (spec?.altitude ?? 0) * d.scale;
@@ -289,23 +282,20 @@ export class VatHorde {
       if (!fight) u.b.rate = spec?.rate != null ? (d.frozen ? 0 : spec.rate) : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
       stepAnim(u, dt);
     }
-    for (const [id, u] of this.live) if (this.seen.get(id) !== f) { this.live.delete(id); this.seen.delete(id); this.slots.release(u.id); }
+    const live = this.book.live;
+    for (const id of live.keys()) if (this.seen.get(id) !== f) { this.book.leave(id); this.seen.delete(id); }
     let n = 0;
-    for (const u of this.live.values()) if (onRect(view, u.x, u.z, pad)) this.write(n++, u, 1, u.ground + u.alt);
-    let k = 0;
+    for (const u of live.values()) if (onRect(view, u.x, u.z, pad)) this.write(n++, u, 1, u.ground + u.alt);
+    const dead = this.book.dead;
+    for (const u of dead) { u.dying += dt; stepAnim(u, dt); }
+    this.book.sweep(this.lying);
     const dieDur = b.clips[DIE].duration;
-    for (let i = 0; i < this.dead.length; i++) {
-      const u = this.dead[i];
-      u.dying += dt;
-      stepAnim(u, dt);
+    for (const u of dead) {
       const fade = (u.dying - CORPSE.lie) / CORPSE.fade;
-      if (fade >= 1) { this.seen.delete(u.id); this.slots.release(u.id); continue; }
-      this.dead[k++] = u;
       // a flier with a death clip falls out of the air to the ground as it plays (the only time it comes down)
       const y = this.hasDie && u.alt > 0 ? u.ground + fallHeight(u.alt, u.dying, dieDur * 0.6) : u.ground + u.alt;
       if (onRect(view, u.x, u.z, pad)) this.write(n++, u, fade > 0 ? 1 - fade : 1, y);
     }
-    this.dead.length = k;
     mesh.count = n;
     if (n) {
       mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, n * 16); mesh.instanceMatrix.needsUpdate = true;
@@ -328,7 +318,7 @@ export class VatHorde {
   }
 
   /** How many units are on the field (live + lying dead). */
-  get count() { return this.live.size + this.dead.length; }
+  get count() { return this.book.live.size + this.book.dead.length; }
   /** How many were drawn last frame. */
   get drawn() { return this.mesh?.count ?? 0; }
 }
