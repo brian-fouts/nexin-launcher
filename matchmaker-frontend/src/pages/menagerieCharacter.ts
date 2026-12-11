@@ -396,6 +396,8 @@ export class CharacterActor {
       action = this.clips.get(key)!
     }
     if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted') }
+    // after die (held by clampWhenFinished) the next clip (a rise, an attack) takes over at full weight
+    if (this.dead && name !== 'die') { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(0.15) }
     if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death'); if (this.flies) { this.dying = 0; this.fallSpeed = 0 } } // falls to the ground
     action.reset().setLoop(sameAsLoop ? THREE.LoopRepeat : THREE.LoopOnce, sameAsLoop ? Infinity : 1).fadeIn(0.15).play()
     action.time = sameAsLoop ? loopTime : move.start ?? 0
