@@ -222,3 +222,9 @@ F10 Security: all shop/gun/grace rules enforced server-side only (client gating 
 
 Plan review round 2 (2026-12-11): OK. All F1-F10 items are in the plan steps. Implementer note for step 3: extend the
 shopNoAutoOpen.test.ts grep to the Armory `Shop`/`ShopAvailability` (F1 covers both popovers).
+
+Build review step 2 (e70f692, 2026-12-11): F2 PASS. shopClick(0|2)="buy", 1=null; cell pointerdown preventDefault +
+stopPropagation before any branch; off/max cells send nothing; flintlockShopClick/chonkShopClick drive real clients
+(no fire:1/go/move); shopCellClick greps every `new Shop(` game's window/document pointer listeners. No per-frame,
+allocation or protocol change. Note for the Castle shop (uncommitted in the shared tree): castle.ts has a window
+`pointerup` and will trip that grep until castle gets a cell-click test like flintlockShopClick (intended).
