@@ -255,6 +255,17 @@ run "private_art_lives_in_its_own_private_ecr_repo" {
       jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[0].selection.tagPatternList == ["pin-*"] &&
       jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[0].selection.countNumber >= 100000
     )
-    error_message = "pinned art (pin-*, every digest an art.lock pins) must never expire: rule 1 shields it from the keep-20 rule"
+    error_message = "pinned art (pin-*, every digest an art.lock pins) must never expire: rule 1 shields it from rule 2"
+  }
+  assert {
+    condition = (
+      jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[1].rulePriority > jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[0].rulePriority &&
+      jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[1].selection.tagStatus == "any" &&
+      jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[1].selection.countType == "sinceImagePushed" &&
+      jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[1].selection.countUnit == "days" &&
+      jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[1].selection.countNumber >= 1 &&
+      jsondecode(aws_ecr_lifecycle_policy.art.policy).rules[1].selection.countNumber <= 3
+    )
+    error_message = "only the latest art stays: every unpinned image expires 1-3 days after its push (grace for an uncommitted art.lock)"
   }
 }
