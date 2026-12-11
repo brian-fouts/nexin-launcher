@@ -44,17 +44,22 @@ export const POSES: Record<string, Pose> = {
   // to the sides instead of standing up as a sail over his head
   spread: { frame: 'body', rigid: [-8, 0, -14] },
   rake: { frame: 'body', rigid: [-10, -35, -14] },
+  // the pounce's downstroke (17Re: fliers always flap): the spread swept down and forward, tips toward the floor (span stays <= 4 m)
+  beatDown: { frame: 'body', rigid: [40, 0, -60] },
   // half-open, curling forward round the prey
   bite: { frame: 'body', dirs: { upper: [0.6, 0.35, 0.35], forearm: [0.25, -0.1, 0.95] }, fan: { toward: [-0.2, -0.6, 0.75], deg: [30, 45, 62] } },
   // limp on the floor beside the body, struts bent in a loose fan (not a flat rug)
   crumple: { frame: 'model', dirs: { upper: [0.75, -0.65, -0.1], forearm: [0.85, 0.2, 0.15] }, fan: { toward: [0.3, -0.35, -0.9], deg: [30, 60, 95] } },
 }
 /** Blends of two poses (slerp of the bones' local rotations). */
-const MIX: Record<string, [string, string, number]> = { flinch: ['fold', 'flare', 0.3], half: ['fold', 'flare', 0.45] }
+const MIX: Record<string, [string, string, number]> = {
+  flinch: ['fold', 'flare', 0.3], half: ['fold', 'flare', 0.45],
+  // 17Re life: the pounce lands folding in two steps, the feed mantles, the rise's holds stir
+  spreadHalf: ['fold', 'spread', 0.5], biteOpen: ['bite', 'flare', 0.25], crumpleUp: ['crumple', 'flare', 0.12], halfFold: ['fold', 'flare', 0.3],
+}
 
 /** Key poses per clip: [seconds, pose]; plus a sway (degrees, cycles per clip, axis) on the roots. */
 export function timeline(name: string, d: number, landing?: number): { keys: [number, string][]; sway?: { deg: number; axis: 'y' | 'z' }; unbend?: number } {
-  const b = WINGS.blend
   switch (name) {
     // folded flat in idle too (17R: the human vampire's clothes stay in view; the cloak wrap hid them)
     // with slow life (17Rc): a peak rise and settle mid-clip, a membrane twitch late in it; starts and ends folded
@@ -65,15 +70,22 @@ export function timeline(name: string, d: number, landing?: number): { keys: [nu
     case 'hiss': return { keys: [[0, 'fold'], [0.25, 'spread'], [Math.max(0.85, d - 0.5), 'spread'], [Math.max(1.1, d - 0.15), 'fold']] }
     // one flare on the wind-up, the forward sweep on the strike, then folded (17Rc: no second pump)
     case 'attack': return { keys: [[0, 'fold'], [0.2 * d, 'spread'], [0.36 * d, 'spread'], [0.42 * d, 'rake'], [0.55 * d, 'rake'], [0.8 * d, 'fold']] }
+    // pounce (17Re): spread on take-off, one full wingbeat in the air (down, up), then folded over ~0.6 s after landing
     case 'pounce': {
-      const land = landing ?? 0.7 * d
-      return { keys: [[0, 'fold'], [Math.min(0.5 * land, land - 0.3), 'leap'], [land - 0.05, 'leap'], [land + b, 'fold']] }
+      const land = landing ?? 0.7 * d, up = Math.max(0.3, land - 0.95)
+      return { keys: [[0, 'fold'], [up, 'spread'], [up + 0.3, 'beatDown'], [up + 0.6, 'spread'], [land, 'spread'], [land + 0.3, 'spreadHalf'], [land + 0.6, 'fold']] }
     }
     case 'hit': return { keys: [[0, 'fold'], [0.2, 'flinch'], [Math.max(0.5, 0.8 * d), 'fold']] }
     // a short spasm, then limp (crumple hangs from the shoulders while the body falls, and lies on the floor after)
     case 'die': return { keys: [[0, 'fold'], [0.15, 'flinch'], [0.35, 'flinch'], [0.6, 'crumple']] }
-    case 'bite': return { keys: [[0, 'fold'], [0.3, 'bite'], [d - 0.4, 'bite'], [d - 0.1, 'fold']] }
-    case 'rise': return { keys: [[0, 'crumple'], [0.3 * d, 'crumple'], [0.55 * d, 'half'], [0.85 * d, 'fold']] }
+    // feed (17Re): curled forward round the prey, mantling (a little open and back) every ~0.6 s while he bites
+    case 'bite': {
+      const k: [number, string][] = [[0, 'fold'], [0.3, 'bite']]
+      for (let t = 0.9, i = 0; t < d - 0.7; t += 0.6, i++) k.push([t, i % 2 ? 'bite' : 'biteOpen'])
+      return { keys: [...k, [d - 0.4, 'bite'], [d - 0.1, 'fold']] }
+    }
+    // rise (17Re): the struts stir in the floor hold, the half-open hold settles in two steps
+    case 'rise': return { keys: [[0, 'crumple'], [0.15 * d, 'crumpleUp'], [0.3 * d, 'crumple'], [0.55 * d, 'half'], [0.68 * d, 'halfFold'], [0.76 * d, 'half'], [0.85 * d, 'fold']] }
     default: return { keys: [[0, 'fold']] }
   }
 }
@@ -181,7 +193,9 @@ function wingClip(clip: THREE.AnimationClip, r: Rig): THREE.AnimationClip {
   let landing: number | undefined
   const hp = pos[0]
   if (clip.name === 'pounce' && hp) {
-    const N = Math.max(2, Math.ceil(d * 30)), ys = Array.from({ length: N + 1 }, (_, i) => hp((d * i) / N)[1])
+    // heights in the model frame (17Re: the Mixamo hips' parent is rotated, its local y is not up)
+    const PM = r.base, v = new THREE.Vector3()
+    const N = Math.max(2, Math.ceil(d * 30)), ys = Array.from({ length: N + 1 }, (_, i) => v.fromArray(hp((d * i) / N)).applyMatrix4(PM).y)
     const top = ys.indexOf(Math.max(...ys)), i = ys.findIndex((y, k) => k > top && y <= ys[0] + 0.02)
     if (top > 0 && i > top) landing = (d * i) / N
   }

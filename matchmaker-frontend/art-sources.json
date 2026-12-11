@@ -119,8 +119,8 @@
       "scale": 100
     },
     "bite": {
-      "file": "vr/src/bite.glb",
-      "clip": "bite",
+      "file": "vr/src/bite2.glb",
+      "clip": "bite2",
       "scale": 100
     },
     "hiss": {
@@ -139,8 +139,8 @@
       "scale": 100
     },
     "dash": {
-      "file": "vr/src/dash.glb",
-      "clip": "dash",
+      "file": "vr/src/dash2.glb",
+      "clip": "dash2",
       "scale": 100
     }
   }

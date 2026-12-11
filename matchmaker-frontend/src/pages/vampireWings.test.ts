@@ -187,9 +187,16 @@ describe('vampireWings (17d, CTO V6)', () => {
     // the strike sweeps the tips forward of the wind-up
     const fwd = (t: number) => sample(atk, t).at.L_digit2_tip.z
     expect(fwd(0.45 * atk.duration)).toBeGreaterThan(fwd(0.34 * atk.duration) + 0.3)
-    const p = byName(cs, 'pounce'), air = span(sample(p, 1.3).at)
-    expect(air).toBeGreaterThanOrEqual(3.0); expect(air).toBeLessThanOrEqual(4.0)
-    expect(span(sample(p, p.duration).at), 'pounce snaps folded on landing').toBeLessThan(1.6)
+    // pounce (17Re): spread in the air with one full wingbeat (tips swing down, then back up), folded after landing
+    // (the fixture's hips are up from 0.6 to 2.0 s)
+    const p = byName(cs, 'pounce'), ts = Array.from({ length: 29 }, (_, i) => 0.6 + i * 0.05)
+    const lowTip = (t: number) => { const y = tips(sample(p, t).at).map((v) => v.y); return y.reduce((a, b) => a + b, 0) / y.length } // mean tip height
+    const ys = ts.map(lowTip), hi = ys.indexOf(Math.max(...ys)), lo = hi + ys.slice(hi).indexOf(Math.min(...ys.slice(hi)))
+    expect(ys[hi] - ys[lo], 'downstroke').toBeGreaterThan(0.4)
+    expect(Math.max(...ys.slice(lo)) - ys[lo], 'upstroke').toBeGreaterThan(0.4)
+    const spans = ts.map((t) => span(sample(p, t).at))
+    expect(Math.max(...spans)).toBeGreaterThanOrEqual(3.0); expect(Math.max(...spans)).toBeLessThanOrEqual(4.0)
+    expect(span(sample(p, p.duration).at), 'pounce folded after landing').toBeLessThan(1.6)
   })
 
   it('flinches out and up in hit, then refolds by the end', () => {
@@ -240,8 +247,13 @@ describe('vampireWings (17d, CTO V6)', () => {
     const h = timeline('hiss', 2.2).keys
     expect(h[2][0] - h[1][0]).toBeGreaterThanOrEqual(0.5)
     expect(WINGS.blend).toBeGreaterThanOrEqual(0.15); expect(WINGS.blend).toBeLessThanOrEqual(0.3)
+    // the landing folds over 0.6 s (17Re: >= 8 frames at 15 fps), through a half-folded step
     const pk = timeline('pounce', 3, 2.2).keys
-    expect(pk[pk.length - 1][0]).toBeCloseTo(2.2 + WINGS.blend)
+    expect(pk[pk.length - 1]).toEqual([expect.closeTo(2.8), 'fold'])
+    expect(pk.map((k) => k[1])).toEqual(['fold', 'spread', 'beatDown', 'spread', 'spread', 'spreadHalf', 'fold'])
+    // feed mantles while he bites; the rise's holds stir
+    expect(timeline('bite', 3).keys.map((k) => k[1])).toContain('biteOpen')
+    expect(timeline('rise', 6).keys.map((k) => k[1])).toEqual(expect.arrayContaining(['crumpleUp', 'halfFold']))
     expect(timeline('rise', 3).keys[0][1]).toBe('crumple')
     const dk = timeline('die', 3).keys
     expect(dk[dk.length - 1][1]).toBe('crumple')

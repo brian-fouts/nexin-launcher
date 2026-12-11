@@ -252,6 +252,13 @@ in order to attack. the only time it should try to touch the ground is when it d
   push-up puts the left ring finger 3-5 cm into the floor (source clip). Mouth inside lifted to #a02a2e (read black
   under the Menagerie light). The wing joints carry no tracks in the file (vampireWings.ts poses them at load), so
   the motion check leaves them out of its floor rule.
+- **17Re round 1 fixes (2026-12-11):** Feed is now Zombie Neck Bite (`bite2`: lunge, grab, bite from standing, a
+  real get-up) and Dash is Dodging Right in place (`dash2`: feet planted, no hop, no slide back); sources in
+  ~/nexin-art-work/vr/src/{bite2,dash2}.glb. Pounce departs from its source by design: the build's LEAP step cuts the
+  hips' lift to 0.2x (1.69 -> 0.34 m), turns the hips back toward upright while airborne, and turns the thighs and
+  shins 60% toward take-off (no horizontal dive, no trailing legs). Wings: spread on take-off, one full beat in the
+  air (`beatDown`), fold over 0.6 s after landing through a half step. Feed wings mantle every 0.6 s; Rise holds
+  breathe (Spine1, Neck) and the wings stir. Films: /tmp/vr/mo2 (Feed, Dash, Rise), /tmp/vr/mo3 (Pounce).
 - **Creature-from-human rule (new, general):** "a human with X traits" = a human source with the traits added (wings,
   claws, fangs, ears); never an X-creature source with human clothes added.
 
