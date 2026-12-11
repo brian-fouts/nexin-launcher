@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { ATTACK_S, CONTACT_S, HOVER_PITCH, RAKE_BONES, TAIL, WING_DEG, airborneClips, beatFor, curve, fallHeight, isHover, pinTail, stroke, tailShare } from "./airborne";
-import { BEAT_S, BODY, TAIL_BONE } from "./airborne";
+import { BEAT_S, BODY, SHRIEK_AT, SHRIEK_FLARE, SHRIEK_S, TAIL_BONE } from "./airborne";
 
 // A rig shaped like the Harpy's as three's GLTFLoader loads it: Mixamo names with the "_1"/"_2" suffix on the animated
 // bones, legs about 1 m, arms out to the sides, the model facing +z. Its Mixamo "fly" is a still glide: the hips lie
@@ -91,7 +91,7 @@ describe("fliers never land, fight flying and never stop flapping (owner 2026-12
     expect(isHover(get(clips, "fly"))).toBe(false);
   });
   it("the root never drops below the hover's height in fly / hover / attack / hit; only the death comes down", () => {
-    for (const n of ["fly", "idle", "attack", "hit"]) for (const t of frames(get(clips, n).duration)) {
+    for (const n of ["fly", "idle", "attack", "hit", "shriek"]) for (const t of frames(get(clips, n).duration)) {
       expect(pose(r, get(clips, n), t).hips.y, `${n} ${t}`).toBeGreaterThanOrEqual(1 - 1e-6);
     }
     expect(fallHeight(80, 0, 2)).toBe(80);
@@ -102,7 +102,7 @@ describe("fliers never land, fight flying and never stop flapping (owner 2026-12
     // (both at the stroke's bottom, where the body's own pitch with the beat differs a little between them)
     expect(Math.abs(deg(idle0.chest, pose(r, get(clips, "fly"), 0).chest) + THREE.MathUtils.radToDeg(HOVER_PITCH))).toBeLessThan(4);
     const hoverChests = frames(get(clips, "idle").duration).map((t) => pose(r, get(clips, "idle"), t).chest);
-    for (const n of ["attack", "hit"]) for (const t of frames(get(clips, n).duration)) {
+    for (const n of ["attack", "hit", "shriek"]) for (const t of frames(get(clips, n).duration)) {
       // (the rake's rear: 12 deg + the chest's 6; the beat's own pitch and the slow roll on top)
       const c = pose(r, get(clips, n), t).chest; // against the nearest of the hover's own (beating) poses
       expect(Math.min(...hoverChests.map((h) => deg(c, h))), `${n} ${t}`).toBeLessThan(20);
@@ -110,7 +110,7 @@ describe("fliers never land, fight flying and never stop flapping (owner 2026-12
   });
   it("no snaps: body, neck and head move < 15 deg per 1/15 s frame, the attack's first frame included", () => {
     const body = /Hips|Spine|Neck|Head/;
-    for (const n of ["fly", "idle", "attack", "hit"]) {
+    for (const n of ["fly", "idle", "attack", "hit", "shriek"]) {
       const c = get(clips, n);
       for (const tr of c.tracks.filter((x) => x.name.endsWith(".quaternion") && body.test(x.name))) {
         const it = new THREE.QuaternionLinearInterpolant(tr.times, tr.values, 4, new Float32Array(4));
@@ -123,7 +123,7 @@ describe("fliers never land, fight flying and never stop flapping (owner 2026-12
     }
   });
   it("every airborne clip beats its wings the whole clip: big strokes, at least one full down + up", () => {
-    for (const n of ["fly", "idle", "attack", "hit"]) {
+    for (const n of ["fly", "idle", "attack", "hit", "shriek"]) {
       const w = frames(get(clips, n).duration, 30).map((t) => pose(r, get(clips, n), t).wing);
       const amp = THREE.MathUtils.radToDeg(Math.asin(Math.max(...w)) - Math.asin(Math.min(...w)));
       expect(amp, `${n} stroke (deg)`).toBeGreaterThan(1.5 * WING_DEG);
@@ -146,7 +146,7 @@ describe("fliers never land, fight flying and never stop flapping (owner 2026-12
       }
     };
     const idle = get(clips, "idle");
-    for (const n of ["attack", "hit"]) { same(get(clips, n), 0, idle, 0); same(get(clips, n), 1, idle, 0); }
+    for (const n of ["attack", "hit", "shriek"]) { same(get(clips, n), 0, idle, 0); same(get(clips, n), 1, idle, 0); }
     for (const n of ["fly", "idle"]) same(get(clips, n), 1, get(clips, n), 0);
   });
 });
@@ -303,6 +303,52 @@ describe("the talon rake (docs/art/harpy-attack.md)", () => {
   it("a model with no Mixamo hips (the dragons) is left as it is", () => {
     const dragon = [new THREE.AnimationClip("fly", 1, [new THREE.QuaternionKeyframeTrack("DEF-spine.quaternion", [0], [0, 0, 0, 1])]), ground("sit")];
     expect(airborneClips(dragon)).toBe(dragon);
+  });
+});
+
+describe("the shriek (docs/art/castle-squabble.md step 9: rear, scream, recover; not the talon rake)", () => {
+  const r = rig(), clips = build(r), shriek = get(clips, "shriek");
+  const at = (t: number) => pose(r, shriek, t);
+  const nose = (p: ReturnType<typeof at>) => new THREE.Vector3(0, 1, 0).applyQuaternion(p.chest).y;
+  it("is its own 1.2 s clip, added to every Mixamo flier; the scream frame at 0.4 s", () => {
+    expect(shriek.duration).toBeCloseTo(SHRIEK_S);
+    expect(SHRIEK_S).toBeCloseTo(1.2);
+    expect(SHRIEK_AT).toBeCloseTo(0.4);
+    expect(clips.filter((c) => c.name === "shriek")).toHaveLength(1);
+  });
+  it("rear ~0.35 s: chest up and back, head drawn back, wings up in a flare wider than the hover's", () => {
+    const hover = at(0), rear = at(0.35);
+    expect(nose(rear), "reared up").toBeGreaterThan(nose(hover));
+    expect(rear.beak.z - rear.hips.z, "head drawn back toward the body").toBeLessThan(hover.beak.z - hover.hips.z);
+    const top = Math.max(...frames(get(clips, "idle").duration, 30).map((t) => pose(r, get(clips, "idle"), t).wing));
+    expect(rear.wing, "flared past the hover's top").toBeGreaterThan(top);
+  });
+  it("scream: the head thrusts forward of the body and of the hover's, wings driving down; feet stay behind the hips", () => {
+    const hover = at(0), s = at(0.55);
+    expect(s.beak.z - hover.beak.z, "head forward of where the hover holds it (m)").toBeGreaterThan(0.1);
+    expect(s.beak.z - at(0.35).beak.z, "the thrust (m)").toBeGreaterThan(0.2);
+    expect(at(0.42).wing, "downstroke under way at the scream frame").toBeLessThan(at(0.35).wing - 0.3);
+    for (const t of frames(SHRIEK_S, 30)) {
+      const p = at(t);
+      expect(p.toe.z, `talons behind the hips at ${t.toFixed(2)} (the rake brings them ahead)`).toBeLessThan(p.hips.z);
+      expect(p.toe.z, `talons never ahead of the hover's at ${t.toFixed(2)}`).toBeLessThan(hover.toe.z + 0.05);
+      expect(p.toe.y, `feet never kicked up over the back at ${t.toFixed(2)} (try 1)`).toBeLessThan(p.hips.y + 0.1);
+    }
+  });
+  it("wings beat 1.3x the hover's stroke through the scream: two full down + up strokes in 0.35-0.8 s", () => {
+    const w = frames(SHRIEK_S, 30).filter((t) => t >= 0.3 && t <= 0.85).map((t) => at(t).wing);
+    const amp = THREE.MathUtils.radToDeg(Math.asin(Math.max(...w)) - Math.asin(Math.min(...w)));
+    const idleW = frames(get(clips, "idle").duration, 30).map((t) => pose(r, get(clips, "idle"), t).wing);
+    const hoverAmp = THREE.MathUtils.radToDeg(Math.asin(Math.max(...idleW)) - Math.asin(Math.min(...idleW)));
+    expect(amp / hoverAmp).toBeGreaterThan(0.85 * SHRIEK_FLARE);
+    let flips = 0, side = Math.sign(w[0]);
+    for (const x of w) if (Math.abs(x) > 0.3 && Math.sign(x) !== side) { flips++; side = Math.sign(x); }
+    expect(flips).toBeGreaterThanOrEqual(3);
+  });
+  it("the body rises on the scream's downstrokes (lift + bob) and is back on the hover's first frame at the end", () => {
+    expect(at(0.5).hips.y - at(0).hips.y).toBeGreaterThan(0.08);
+    expect(at(SHRIEK_S).beak.distanceTo(at(0).beak)).toBeLessThan(0.02);
+    expect(at(SHRIEK_S).toe.distanceTo(at(0).toe)).toBeLessThan(0.02);
   });
 });
 

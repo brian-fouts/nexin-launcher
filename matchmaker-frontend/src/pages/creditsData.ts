@@ -31,7 +31,7 @@ export const CREDITS: Section[] = [
         url: 'https://sketchfab.com/3d-models/rune-golem-free-023b0543be71480784ba7a90e82baed0', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Wendigo (our wendigo: its stand removed, the Mutant\'s Mixamo clips added, game LOD)', by: 'ThatVincentGuy (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/f5914415149a48d184480540aa5873ac', ...CCBY4, usedIn: 'Menagerie' },
-      { what: 'Weekly 37 Harpy cleanup (our harpy: rigged and animated on Mixamo, recoloured, game LOD)', by: 'caffeinepainter (Sketchfab)',
+      { what: 'Weekly 37 Harpy cleanup (our harpy: rigged and animated on Mixamo (glide, death), recoloured, game LOD; wingbeat, hover, talon rake, hit and shriek made in code over the glide)', by: 'caffeinepainter (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/756739260dc04c4b89bc38f31683eb27', ...CCBY4, usedIn: 'Menagerie, Castle Squabble' },
       { what: 'Leshy Foggy Faun (our fae: decimated, rigged on Mixamo with Mixamo clips (crouched walk, zombie swipe, flinch, falling back death), spine and floor contact adjusted, game LOD)', by: 'viky.zhohova (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/leshy-foggy-faun-710f985f55f845b98c350bfd10a858cf', ...CCBY4, usedIn: 'Menagerie' },

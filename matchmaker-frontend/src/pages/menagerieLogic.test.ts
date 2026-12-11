@@ -107,6 +107,12 @@ describe('the harpy (Castle Squabble, owner 2026-12-10: "harpy would be my prefe
     const labels = buttons(['fly'], ['attack', 'hit', 'die'], h.labels).map((b) => b.label)
     expect(labels).toEqual(expect.arrayContaining(['Fly', 'Talon rake']))
   })
+  it('has a Shriek button (Castle Squabble step 9: the clip airborne.ts adds to every Mixamo flier)', async () => {
+    const { CHARACTERS, buttons } = await import('./menagerieLogic')
+    const h = CHARACTERS.find((c) => c.id === 'harpy')!
+    const b = buttons(['fly'], ['attack', 'hit', 'shriek', 'die'], h.labels)
+    expect(b.find((x) => x.verb === 'shriek')).toMatchObject({ kind: 'action', label: 'Shriek' })
+  })
 })
 
 describe('ice monsters', () => {

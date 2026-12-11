@@ -98,7 +98,8 @@ export const CHARACTERS: Creature[] = [
   // 14b round 3: the hammer blow starts at the raise (the source's spin cut off), so it eases in over 0.25 s
   { id: 'ice-golem', species: 'human', name: 'Ice golem', model: 'ice-golem', seed: 1, height: 2.7, moves: { attack: { clip: 'attack', blendIn: 0.25 } }, labels: { attack: 'Hammer blow', idle: 'Idle' } },
   // Castle Squabble's Harpy (owner 2026-12-10: "harpy would be my preference"): hovers, claw swipe, hit, falls dead
-  { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, labels: { fly: 'Fly', attack: 'Talon rake' } },
+  { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, labels: { fly: 'Fly', attack: 'Talon rake', shriek: 'Shriek' },
+    review: 'new Shriek (Castle Squabble): rears, screams with the head thrust forward, wings beating harder; feet stay back' },
   // the fae (owner 2026-12-08: "closer to a wendigo than a sorceress ... forest creatures"): a leshy, bark, moss and
   // antlers; it walks (no flies), prowls, claws, flinches and falls dead on its back (plan 2026-12-08 step 15c)
   { id: 'fae', species: 'human', name: 'Fae (forest beast)', model: 'fae', seed: 1, height: 2.4, labels: { attack: 'Claw swipe' } },

@@ -9,6 +9,8 @@
 //   attack = the talon rake over the hover: wind-up, a wing-driven strike with the talons ahead of the head, contact at
 //            CONTACT_S, rake back and recovery into the hover's beat; ATTACK_S long (Castle Squabble's 1.2 s cooldown)
 //   hit    = a knock of the chest and head over the hover, one wingbeat long
+//   shriek = rear, scream, recover over the hover (Castle Squabble's Harpy shriek, docs/art/castle-squabble.md step 9):
+//            wings flared and beating 1.3x the hover's stroke, head and neck thrust forward, feet kept back; SHRIEK_S long
 // The death is its own clip (it falls). Kept in step with arcade-frontend/src/td/render/airborne.ts (Castle Squabble).
 import * as THREE from 'three';
 
@@ -88,6 +90,34 @@ export const RAKE_BONES: [RegExp, Keys, Axis?][] = [
   [re("Neck"), [[0, 0], [0.25, -0.3], [0.45, 0.05], [0.55, 0.05], [0.9, 0], [ATTACK_S, 0]]],
   [re("Head"), [[0, 0], [0.28, -0.25], [0.45, -0.3], [0.55, -0.3], [0.9, 0], [ATTACK_S, 0]]],
 ];
+/** The shriek (docs/art/castle-squabble.md step 9): ~1.2 s rear / shriek / recover at hover height, the scream frame
+ *  (where the game starts the ripple) at SHRIEK_AT. Not the talon rake: the legs stay tucked and trail, the head leads. */
+export const SHRIEK_S = 1.2;
+export const SHRIEK_AT = 0.4;
+/** The shriek's wing stroke over the hover's (1.3x): the flared rear and every beat of the scream. */
+export const SHRIEK_FLARE = 1.3;
+const SW = SHRIEK_FLARE * WING_DEG;
+/** Wings, degrees, absolute (the hover's beat is -WING_DEG at t = 0 and SHRIEK_S): a slow rise into a big flared upstroke
+ *  (rear), a hard downstroke on the scream, a second 1.3x beat holding it, then back into the hover's own beat. */
+export const SHRIEK_WING: Keys = [[0, -WING_DEG], [0.35, SW], [0.47, -SW], [0.65, SW], [0.8, -SW], [1.0, WING_DEG], [SHRIEK_S, -WING_DEG]];
+/** Body pitch over the hover (deg, + nose down): the chest lifts and rears back, then comes forward into the scream. */
+export const SHRIEK_PITCH: Keys = [[0, 0], [0.35, -12], [0.55, 6], [0.8, 5], [1.05, 0], [SHRIEK_S, 0]];
+/** The hips forward (m): drawn back in the rear, thrown forward with the scream. */
+export const SHRIEK_SURGE: Keys = [[0, 0], [0.35, -0.06], [0.55, 0.13], [0.8, 0.1], [1.08, 0], [SHRIEK_S, 0]];
+/** The hips up (m, >= 0: never below the hover): the rear lifts, the scream's downstrokes carry it higher. */
+export const SHRIEK_LIFT: Keys = [[0, 0], [0.35, 0.05], [0.52, 0.1], [0.8, 0.08], [1.08, 0], [SHRIEK_S, 0]];
+/** Per bone, its own x (rad; y: the head's shake) over the hover. Rear: chest up, neck and head drawn back and up. Scream:
+ *  the chest and neck thrust forward and down at the front, the face lifted toward the enemy, a small shake of the head while it holds. Legs: thighs
+ *  a little back so the feet trail behind the body the whole clip (never forward: that is the rake; folded knees kicked
+ *  the feet up over the back, try 1). */
+export const SHRIEK_BONES: [RegExp, Keys, Axis?][] = [
+  [re("Spine2"), [[0, 0], [0.32, -0.08], [0.55, 0.14], [0.8, 0.1], [1.05, 0], [SHRIEK_S, 0]]],
+  [re("Neck"), [[0, 0], [0.32, -0.2], [0.56, 0.28], [0.8, 0.24], [1.06, 0], [SHRIEK_S, 0]]],
+  [re("Head"), [[0, 0], [0.32, -0.22], [0.56, -0.12], [0.8, -0.1], [1.06, 0], [SHRIEK_S, 0]]],
+  [re("Head"), [[0, 0], [0.5, 0], [0.56, 0.08], [0.63, -0.08], [0.7, 0.07], [0.77, -0.05], [0.85, 0], [SHRIEK_S, 0]], "y"],
+  [re("(Left|Right)UpLeg"), [[0, 0], [0.35, -0.2], [0.55, -0.12], [0.8, -0.1], [1.08, 0], [SHRIEK_S, 0]]],
+  [re("(Left|Right)Leg"), [[0, 0], [0.35, -0.15], [0.55, 0], [0.8, 0], [1.08, 0], [SHRIEK_S, 0]]],
+];
 /** How much the legs follow the body in the attack (0..1): not while they strike and rake (the round-2 path). */
 export const ATTACK_FOLLOW: Keys = [[0, 1], [0.1, 0], [0.85, 0], [1.05, 1], [ATTACK_S, 1]];
 /** The hit: the chest and head knocked back (small: the body keeps its flying pitch), rad at the knock's peak. */
@@ -115,8 +145,8 @@ export const sway = (amp: number, T: number, phase: number) => (t: number) =>
 /** The same for a one-shot of `d` s: zero at both ends (it starts and ends on the hover's first frame). */
 export const swayOnce = (amp: number, d: number, phase: number) => (t: number) => amp * 0.7 * Math.sin((Math.PI * t) / d) * Math.cos((Math.PI * t) / d + phase);
 
-type Axis = "x" | "z";
-const AXES: Record<Axis, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), z: new THREE.Vector3(0, 0, 1) };
+type Axis = "x" | "y" | "z";
+const AXES: Record<Axis, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
 /** What a rebuilt clip does over its base (the glide), at clip time t. */
 interface Layer {
@@ -263,6 +293,13 @@ function airborneSet(fly: THREE.AnimationClip): Record<string, THREE.AnimationCl
   out.hit = build("hit", fly, hitSeconds(fly), { at: still, wing: beating, pitch: () => HOVER_PITCH, surge: still,
     body: { bob: BODY.hover, roll: swayOnce(BODY.roll, hitSeconds(fly), -0.5), drift: swayOnce(BODY.drift, hitSeconds(fly), 0) },
     bones: [...hoverBones(), ...JOLT.map(([r, a]) => [r, (t: number) => a * joltCurve(t / hitSeconds(fly))] as [RegExp, (t: number) => number])] });
+  // the shriek: same seams as the attack (the hover's own beat before it and over its last downstroke)
+  const sPitch = curve(SHRIEK_PITCH), sWing = curve(SHRIEK_WING), sLast = SHRIEK_S - (1 - UP) * beat;
+  out.shriek = build("shriek", fly, SHRIEK_S, { at: still,
+    wing: (t) => (t < 0 ? beating(t) : t >= sLast ? beating(t - SHRIEK_S) : sWing(t)),
+    pitch: (t) => HOVER_PITCH + sPitch(t) * D, surge: curve(SHRIEK_SURGE), lift: curve(SHRIEK_LIFT),
+    body: { bob: BODY.hover, roll: swayOnce(BODY.roll, SHRIEK_S, 0.9), drift: swayOnce(BODY.drift, SHRIEK_S, -0.7) },
+    bones: [...hoverBones(), ...SHRIEK_BONES.map(([r, k, a]) => [r, curve(k), a] as [RegExp, (t: number) => number, Axis?])] });
   HOVERS.add(out.idle);
   return out;
 }
@@ -273,8 +310,8 @@ const HOVERS = new WeakSet<THREE.AnimationClip>();
 /** True for a flier's rebuilt hover ("idle"): the Menagerie plays it on Stand still. */
 export const isHover = (clip: THREE.AnimationClip | undefined) => !!clip && HOVERS.has(clip);
 
-/** A flier's clips: fly, idle (hover; added if missing), attack and hit rebuilt (above), other ground clips = the hover,
- *  the death its own (it falls). Unchanged if the "fly" clip has no Mixamo hips (the dragons). */
+/** A flier's clips: fly, idle (hover; added if missing), attack and hit rebuilt (above), shriek added, other ground clips
+ *  = the hover, the death its own (it falls). Unchanged if the "fly" clip has no Mixamo hips (the dragons). */
 export function airborneClips(clips: THREE.AnimationClip[], hover = "fly"): THREE.AnimationClip[] {
   const fly = clips.find((c) => c.name === hover);
   if (!fly || !fly.tracks.some((t) => re("Hips").test(bone(t)))) return clips;
@@ -284,7 +321,8 @@ export function airborneClips(clips: THREE.AnimationClip[], hover = "fly"): THRE
     if (c === fly) return Object.assign(set.fly, { name: c.name });
     return set[c.name] ?? Object.assign(set.idle.clone(), { name: c.name });
   });
-  return out.some((c) => c.name === "idle") ? out : [...out, set.idle]; // every Mixamo flier gets its hover
+  const extra = [set.idle, set.shriek].filter((s) => !out.some((c) => c.name === s.name)); // every Mixamo flier gets its hover and shriek
+  return [...out, ...extra];
 }
 
 /** The Harpy's tail (bind space, m): a short spur behind the rump, skinned ~80% to the thighs, so it swung down with the
