@@ -13,7 +13,7 @@ for g in $GAMES; do
   done
   grep -q "preloadManifestPlugin()" "$ROOT/$g/vite.config.ts"; check "$g: vite writes preload.json" 0 $?
   grep -A3 "location = /preload.json" "$ROOT/$g/nginx.conf" | grep -q "Access-Control-Allow-Origin"; check "$g: preload.json readable by the matchmaker" 0 $?
-  grep -c 'Access-Control-Allow-Origin "https://matchmaker.loki-console.com"' "$ROOT/$g/nginx.conf" | grep -qx 3; check "$g: preload.json, bundles and art allow the matchmaker" 0 $?
+  grep -c 'Access-Control-Allow-Origin "https://matchmaker.loki-console.com"' "$ROOT/$g/nginx.conf" | grep -qx 4; check "$g: preload.json, bundles, art and root files allow the matchmaker" 0 $?
   grep -q '\*' <<< "$(grep Access-Control-Allow-Origin "$ROOT/$g/nginx.conf")"; check "$g: no wildcard origin (credentialed requests)" 1 $?
 done
 [[ -f "$ref" ]]; check "reference copy exists" 0 $?
