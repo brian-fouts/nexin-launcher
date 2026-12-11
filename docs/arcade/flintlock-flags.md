@@ -413,7 +413,7 @@ the Quarry shelf has a rock face; temporary stand-ins are listed per step.
      brazier mesh is retextured with the arena's stone set.
    - World units per texture repeat for every set (cobbles 56 today; gravel, quarry_wall, cliff stone, skirt), and
      the cliff-face UV rule (world-space, no stretch).
-   - Per-level target values (Old Fort 0.34/0.44/0.54, Quarry 0.32/0.45/0.57), the light rig, Old Fort roads in the
+   - Per-level target values (Old Fort 0.42/0.51/0.60, Quarry 0.40/0.50/0.60: the brief's table, each team colour ≥ 0.10 grey from every floor), the light rig, Old Fort roads in the
      cobble or skirt diffuse (no new set), and the review shot list. Services: none.
 2. **Arena textures in the art image** (artist). Download the 1k CC0 sets from step 1 as JPG into
    `stage-arcade/textures/flintlock/<arena>/` (cobbles normal included), grade them to the brief's values, add
@@ -489,7 +489,7 @@ greyscale, and the measured mean value of each level floor.
 - Brief Done-means 5-9 and 14 hold: Old Fort reads as a grey keep in late afternoon (cobbles, crenellated kit walls,
   stone stairs, coping parapets); Quarry as a sunken pit at midday haze (gravel, tool-marked cliffs, rock steps, rock
   rim, no cobbles); terrain and haze beyond the edge, no void; flag rooms read as goals with no ring or disc.
-- Level floor means within ±0.05 of the brief (0.34/0.44/0.54 and 0.32/0.45/0.57), darkest at the bottom; Red and
+- Level floor means within ±0.05 of the brief's table (Old Fort 0.42/0.51/0.60, Quarry 0.40/0.50/0.60), darkest at the bottom; Red and
   Green Gunners read on every level, in greyscale too.
 - No visible tiling grid across a level floor; no stretched texture on cliff faces; merlons within ±25% of the
   kit's proportions; no Kenney colour on any piece.
