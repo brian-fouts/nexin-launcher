@@ -1,10 +1,13 @@
 """The generated Ice Shenanigans maps meet the owner's limits (3-5 minutes, 30-100 turns) and can be finished."""
+import hashlib
+import json
+import time
 from collections import deque
 
 import pytest
 
 from arcade.games import icegen
-from arcade.games.levels import ICE
+from arcade.games.levels import ICE, ICE_LEVELS
 
 
 def _reachable(level):
@@ -24,7 +27,7 @@ def _reachable(level):
 
 @pytest.mark.parametrize("seed", range(1, 21))
 def test_generated_levels_meet_the_owners_limits(seed):
-    level, st = icegen.generate(seed, "x", "y", hard=(seed % 5) / 5)
+    level, st = icegen.generate(seed, "x", "y", hard=(seed % 5) / 5, tries=400)  # some seeds need > 25 attempts
     assert icegen.MIN_TIME <= st["time"] <= icegen.MAX_TIME
     assert icegen.MIN_TURNS <= st["turns"] <= icegen.MAX_TURNS
     m = level["map"]
@@ -65,3 +68,33 @@ def test_ground_survey_by_hand():
     assert icegen.route_tiles(level)[0] == (1, 1) and len(icegen.route_tiles(level)) == 8
     share, breaks = icegen.ground_survey(level)
     assert share == pytest.approx(4 / 8) and breaks == 1  # S and E pads don't count as breaks
+
+
+# Tech S6a: the shipped levels are built at import, so each must be quick. levels.py records the attempt each seed is
+# accepted on (`first`), so each level takes exactly one attempt and the maps are the ones shipped before S6a.
+ICE_MAPS_SHA256 = "55402729fc632ab0967fa8eda84db3934c4d14a4716340ae2d4f173a86aede9e"
+
+
+@pytest.mark.parametrize("row", ICE_LEVELS, ids=[r[1] for r in ICE_LEVELS])
+def test_each_ice_level_is_accepted_on_its_first_attempt_within_200ms(row):
+    seed, name, hint, hard, first = row
+    t0 = time.perf_counter()
+    level, _ = icegen.generate(seed, name, hint, hard, first=first)
+    ms = (time.perf_counter() - t0) * 1000
+    assert ms <= 200, f"{name}: {ms:.0f} ms"  # one attempt is ~10-25 ms on the Mac: the limit itself has ~8x slack
+    assert icegen.generate(seed, name, hint, hard, first=first, tries=1)[0] == level  # the recorded attempt passes
+    if first:  # and no earlier attempt does: `first` is where the old search (from attempt 0) stopped
+        with pytest.raises(RuntimeError):
+            icegen.generate(seed, name, hint, hard, first=0, tries=first)
+
+
+def test_ice_maps_unchanged_by_s6a():
+    # everything but the texts (name, hint) is hashed: a map change has to be deliberate (update the hash)
+    maps = [{k: v for k, v in L.items() if k not in ("name", "hint")} for L in ICE]
+    assert hashlib.sha256(json.dumps(maps, sort_keys=True).encode()).hexdigest() == ICE_MAPS_SHA256
+
+
+def test_generate_starts_at_first_and_gives_up_after_tries():
+    assert icegen.generate(3, "a", "b", 0.2, first=35, tries=1)[0]["map"] == ICE[2]["map"]
+    with pytest.raises(RuntimeError):
+        icegen.generate(3, "a", "b", 0.2)  # the default 25 tries from attempt 0 stop short of attempt 35

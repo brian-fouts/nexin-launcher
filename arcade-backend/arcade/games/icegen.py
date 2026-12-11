@@ -264,10 +264,12 @@ def ground_survey(level):
     return sum(on) / len(on), runs
 
 
-def generate(seed, name, hint, hard=0.0, tries=400):
-    """The first attempt from `seed` on that meets the owner's limits (3-5 minutes, 30-100 turns, >= 20 screens, almost
-    all ice: <= 15% ground along the route with >= 2 walking breaks)."""
-    for k in range(tries):
+def generate(seed, name, hint, hard=0.0, tries=25, first=0):
+    """The first attempt from `seed` on (attempt `first`, `first + 1`, ...) that meets the owner's limits (3-5 minutes,
+    30-100 turns, >= 20 screens, almost all ice: <= 15% ground along the route with >= 2 walking breaks).
+    An attempt costs ~8 ms on the Mac, so 25 tries stay under 200 ms (tech S6a); levels.py passes each level's accepted
+    attempt as `first`, so the shipped maps take one attempt."""
+    for k in range(first, first + tries):
         rng = random.Random(seed * 7919 + k)
         got = build(seed * 7919 + k, name, hint, hard, cells=rng.randrange(200, 330))
         if got is None:

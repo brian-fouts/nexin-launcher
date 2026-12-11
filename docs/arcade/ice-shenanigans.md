@@ -45,5 +45,11 @@ and `icegen.generate` only accepts a level with <= 15% ground, >= 2 breaks and s
 (6 breaks), Zig and Zag 6.5% (6), Frostbite Run 5.6% (6), Glacier Maze 8.2% (7), Teleport Tundra 6.1% (4), The Long
 Freeze 6.8% (7). Bunny Slope and Zig and Zag no longer roll a troll.
 
+Load time, 2026-12-11 (tech S6a, CTO review FAIL: Frostbite Run took 284 ms to generate, limit 200 ms): the ground
+check rejects most attempts, so `levels.ICE_LEVELS` now records the attempt each seed is accepted on (`first`: 17, 6,
+35, 3, 0, 12) and `generate(..., first=k)` starts there. Maps are byte-identical (hash pinned in test_icegen.py) and
+each level takes one attempt (~10-25 ms). `tries` defaults to 25 (was 400). A new seed: search with a large `tries`,
+then record its `first`.
+
 Follow-up (not step 11, for the next Ice pass): the L2 hint introduces mirror ice, fast ice and portals at once, and
 walking paths are first named in L5's hint although they appear from L1. One new thing per level applies here too.
