@@ -1669,3 +1669,77 @@ added to either list. Plan: the artist adds a hit (centaur: code-made flinch lik
 clip or a code-made recoil); none is pulled from the page until the art-director decides. Not on the page and not
 checked: werewolf (pulled 2026-12-11; its parked file has all four) and flesh-golem (in progress; its file has all
 four: walk, smash, hit, die): record each in menagerieModelClips.json when its entry is added.
+
+### Art-director review of the audit and brief: a `hit` for the centaur and both dragons (2026-12-11)
+
+> Plan step 13 follow-up (art-director brief -> artist -> art-director motion review). Written 2026-12-11
+> (art-director, mode=brief).
+
+**Audit verdict: agreed.** The three failures are right and only `hit` is missing. None is pulled from the page: the
+centaur and the dragons are used by Tower Defense / the arcade TD (horde.ts, airborne.ts), and each fix is small.
+Each creature leaves `CLIP_RULE_EXCEPTIONS` (menagerieClipRule.test.ts) in the same commit that gives it a `hit`.
+`CLIP_KIND_EXCEPTIONS` in art-check stays for all three (it excuses the *file*; the clips are made in code), but its
+reason must say hit is code-made too. Nobody new goes on either list.
+
+**Route: code-made, both.** No sourced clip fits: the centaur's CAT rig and the dragon's Rigify rig have no
+matching clip library (no Mixamo for quadrupeds or dragons), and the dragon source ships no hit. Code clips match the
+style of the walk/rear/die and death already there.
+
+#### Centaur hit (`centaurClips.ts`, a 5th clip named `hit`)
+
+- **What a player sees:** struck from the front, the horse body **startles**: the forehand jolts up and back in a
+  small half-rear, one front leg snaps up and stamps back down, the tail flicks, and the human torso recoils
+  backward with the head turned aside; then it settles back to stand.
+- **Numbers:** length 0.6-0.75 s. Impact in 0.08-0.12 s (fast in), short hold, ease back over ~0.4 s. Pelvis/chest
+  pitch peak 0.15-0.25 rad (at most a third of REAR.pitch 0.75, so it never reads as the attack). One front leg
+  only (shoulder flex up, knee folded), one stamp, no repeated kicking. Torso (CATRigSpine*): 0.2-0.3 rad back
+  plus a head turn, if the bones are reachable by name; else the chest hub carries the recoil. Tail: one flick
+  (the Tail tracks are free in code clips).
+- **Grounded:** both hind hooves stay planted, no hub translation along the body (a dip of <= 0.05 m is fine); no
+  hoof below the floor. First and last frame equal the rest/idle pose (no pop when it blends back to idle).
+- **Shared copies:** centaurClips.ts is the same file in matchmaker-frontend, tower-defense-frontend and
+  arcade-frontend (scripts/tests/test_shared_art.sh). Copy it to all three; TD's horde code must ignore or use the
+  new clip without changing its gallop/attack/die. Update `CODE_CLIPS.centaur` in the test.
+
+#### Dragon hit (fire and ice, a `hit` move on top of the fly loop, pose in `dragonPose.ts`)
+
+- **What a player sees:** in the air, the dragon is **knocked back**: the head and neck snap back and up away from
+  the hit, the body pitches nose-up and rolls a little to one side, the wings stall for a moment (it drops), then two
+  hard catching beats lift it back to its hover height and it levels out.
+- **Numbers:** a recoil weight 0..1 in dragonPose (pure math, unit-tested like `lungeStep`/`DEATH`), ~0.8-1.0 s total,
+  rise <= 0.12 s. Neck: straightens *backward* (the opposite of the breath lunge), nose up 0.3-0.45 rad. Body roll
+  peak 0.15-0.25 rad. Altitude drop 0.3-0.6 m and recovered by the end. wingRate dips to ~0.3 for ~0.2 s, then
+  1.6-2.0x for the catching beats, back to 1.
+- **Rules:** never touches the ground or goes below its hover band; wings never pass through the body; no pop on
+  entry or exit (both ends equal the plain fly pose). A hit during breath cancels the breath (the lunge eases out and
+  the breath effect stops); a hit after die behaves like the other buttons after die (stands/flies it back up). Same
+  code for both dragons; nothing per-colour. Menagerie only this step (dragonPose is not used by the games).
+- Add `hit: 'Hit'` labelling only if the page doesn't already label the hit button for others (keep the same name).
+
+#### Readability
+
+- **Menagerie camera:** the peak recoil is clear in the side and front views (not a twitch you need frames for).
+- **Game camera (top-down, ~75 px):** the centaur's body visibly jolts and the tail flicks; the dragon's drop,
+  roll and wing stall show as a clear hitch in its flight. A motion only visible from the side fails.
+
+#### Review (art-director, motion review)
+
+The artist runs `scripts/art-motion.py centaur|fire-dragon|ice-dragon` (local build) and lists the hit GIFs and strips.
+I open every clip of the three, not just hit, to check nothing else changed.
+
+#### Done means
+
+1. Centaur, fire dragon and ice dragon each have a **Hit** button in the Menagerie that plays (all four kinds now).
+2. All three are gone from `CLIP_RULE_EXCEPTIONS`; the clip-rule test passes with the list empty;
+   `CLIP_KIND_EXCEPTIONS` reason updated, list unchanged.
+3. Centaur hit reads as a startle/recoil (forehand up, one front leg snaps and stamps, tail flick, torso back), not a
+   second rear-and-kick: peak pitch <= 0.25 rad, one leg, one stamp.
+4. Centaur hind hooves stay planted through hit (no sliding, nothing through the floor); no pop at start or end.
+5. Centaur walk, gallop, rear and die look exactly as before; centaurClips.ts identical in all three frontends.
+6. Dragon hit reads as being knocked back in the air: neck snaps back and up, wings stall then beat hard, it drops
+   and recovers to its hover height, then levels out.
+7. Dragon never touches the ground in hit; wings never through the body; no pop at start or end.
+8. Hit during breath cancels the breath cleanly; breath and the death fall look exactly as before.
+9. All three hits read from the game camera (body jolt / flight hitch), not only from the side.
+10. Unit tests: centaur hit length and peak pitch bounds, first/last frame = rest; dragon recoil weight curve,
+    altitude recovered at the end, wingRate back to 1.
