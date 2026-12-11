@@ -116,3 +116,14 @@ uses ~10-20% of a core) so the scheduler accounts for it; report the number eith
 **U14. Bench and tests updated.** castleBench.ts BUILDINGS 120 → 312 (12 x 13 per side, levels 1-3 mixed), the
 H/W/area constants from step 1, Harpies shrieking, ~60 pierce shots/s. Re-report the P1 table row (total, p95, units,
 castles, canvas2d, gl, calls, tris, spriteMB, heap slope) after steps 1, 4, 6 and 7. P2 limits stay the gate.
+
+### Review: step 1 (551c2d9, cto mode=review, 2026-12-11): PASS
+
+- U1 PASS: Pi 5 6.4 / 8.7 ms median (≤ 10). Mac 3.1-4.2 ms is above 3 ms but measured at load avg 6-10 (old code at 120
+  buildings read 4.0-6.2 ms in the same run): re-measure the Mac number on an idle box at step 2's re-run of U1.
+- U2 PASS: `slots` dict, `occupied` one lookup, `binc`/`towers` counters, snap + free fail, sync test (build/sell/raze).
+- U3a PASS: CELL-bucket ring search, ≤ 23 buildings checked (test ≤ 30); index rebuilt only when `bver` changes.
+- U7 PASS: 2 drawImage a frame, layer dpr capped at 2, signature rebuilt per snapshot only; canvas2d 1.61 ms (≤ 5),
+  spriteMB 15.1 (≤ 48). U10 grid: one cached Path2D per zoom key, only while picking. U11/U14: bench at 312 reported.
+- U13 PASS: request 250m (Pi tick > 5 ms); live pod 4m / 65Mi; workers request 160-320m of 4 cores, fits with a node down.
+- Open (pre-existing, P6): triangles 1.24-1.65M and units' calls 51; p95 25-27 ms (≤ 50).
