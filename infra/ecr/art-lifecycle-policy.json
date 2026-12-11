@@ -2,7 +2,7 @@
   "rules": [
     {
       "rulePriority": 1,
-      "description": "Never expire pinned art: scripts/art-image.sh tags every image it writes into an art.lock pin-<service>-<hash>. The count is never reached, so this rule expires nothing; it shields pinned images from rule 2.",
+      "description": "Never expire pinned art: scripts/art-image.sh tags the digest an art.lock pins pin-<service>-<hash> and moves that tag on the next pin. The count is never reached; this rule only shields pins from rule 2.",
       "selection": {
         "tagStatus": "tagged",
         "tagPatternList": ["pin-*"],
@@ -13,12 +13,12 @@
     },
     {
       "rulePriority": 2,
-      "description": "Keep the 20 most recent unpinned tagged images (builds never written into an art.lock).",
+      "description": "Only the latest stays (owner 2026-12-11): every unpinned image expires 2 days after its push (grace for an art.lock not committed yet).",
       "selection": {
-        "tagStatus": "tagged",
-        "tagPatternList": ["*"],
-        "countType": "imageCountMoreThan",
-        "countNumber": 20
+        "tagStatus": "any",
+        "countType": "sinceImagePushed",
+        "countUnit": "days",
+        "countNumber": 2
       },
       "action": { "type": "expire" }
     }

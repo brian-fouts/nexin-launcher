@@ -271,8 +271,15 @@ The art-private repo kept only the 20 newest tagged images across all services, 
 broke its build. Now `scripts/art-image.sh` adds a second tag `pin-<service>-<hash>` to every image it writes into an
 art.lock, and the repo's own policy (`infra/ecr/art-lifecycle-policy.json`, Terraform `ecr-art.tf`) never expires
 `pin-*`; the keep-20 rule only removes unpinned builds. `scripts/art-image.sh --pin-locks` checks every art.lock
-digest in ECR, pins any unpinned one and lists missing ones (exit 1). Pins accumulate (one per art.lock write):
-prune old ones by hand only with the owner's OK. TD's art was rebuilt from `~/nexin-art-work/stage-td` (same four
+digest in ECR, pins any unpinned one and lists missing ones (exit 1).
+
+**Only the latest stays (owner 2026-12-11: "we should only keep the latest").** The pin moves: when art-image.sh (or
+`--pin-locks`) pins a digest for a service, it removes the `pin-<service>-*` tag from that service's other images
+(only the tag; the image keeps its `<service>-<hash>` tag), except the digest origin/main's art.lock pins, which stays
+pinned until the new art.lock is committed and the next pin moves it. Rule 2 of the policy now expires every unpinned
+image (tagged or not) 2 days after its push: the grace covers an art.lock written but not yet committed. So the repo
+holds one pinned image per service plus the last 2 days of builds. Cleanup the same day: 19 builds older than 24 h
+deleted (1.8 GB), 30 kept. TD's art was rebuilt from `~/nexin-art-work/stage-td` (same four
 game LODs, new digest).
 
 ## Asset gate (scripts/art-check.mjs, plan step 15b)

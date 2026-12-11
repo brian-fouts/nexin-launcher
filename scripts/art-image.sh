@@ -10,10 +10,14 @@
 #   decoders). If it fails, nothing is hashed, built or pushed and art.lock is left as it was.
 #   Every image written into an art.lock also gets a second tag pin-<tag>: the repo's lifecycle policy
 #   (infra/ecr/art-lifecycle-policy.json) never expires pin-* images, so a pinned digest can't vanish (2026-12-11:
-#   the old keep-20 rule expired TD's pinned image and broke its build).
+#   the old keep-20 rule expired TD's pinned image and broke its build). The pin then MOVES: the service's older
+#   pin-<service>-* tags are removed (the image keeps its <service>- tag), except on the digest origin/main's art.lock
+#   pins (still deployed until the new art.lock is committed). Unpinned images expire 2 days after push (owner
+#   2026-12-11: "we should only keep the latest").
 #
 #        scripts/art-image.sh --pin-locks
-#   Checks every <service>/art.lock digest in ECR: pins any that lack a pin-* tag, lists the missing ones (exit 1).
+#   Checks every <service>/art.lock digest in ECR: pins any that lack a pin-* tag and moves the service's pin to it
+#   (same rule as above), lists the missing ones (exit 1).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
@@ -47,6 +51,26 @@ pin_digest() { # service digest [tag]
   echo "$PIN$tag"
 }
 
+# digest origin/main's <service>/art.lock pins (empty if none): its pin is kept until a new art.lock is committed
+main_digest() { local f; f=$(mktemp); git -C "$ROOT" show "origin/main:$1/art.lock" > "$f" 2> /dev/null && lock_digest "$f"; rm -f "$f"; }
+
+# Move <service>'s pin to <digest>: remove pin-<service>-* tags from every other digest except <keep> (origin/main's
+# lock digest). Removing a tag only untags (the image keeps its <service>- tag); an image whose only tag is the pin
+# is left alone (deleting its last tag would delete it). Prints the removed tags.
+unpin_others() { # service digest [keep]
+  local svc=$1 digest=$2 keep=${3:-} d tags t other
+  ecr describe-images --query 'imageDetails[].[imageDigest, join(`,`, imageTags || `[]`)]' --output text |
+  while read -r d tags; do
+    [[ "$d" == "$digest" || ( -n "$keep" && "$d" == "$keep" ) ]] && continue
+    other=0; for t in ${tags//,/ }; do [[ "$t" =~ ^$PIN$svc-[0-9a-f]{12}$ ]] || other=1; done
+    [[ $other == 1 ]] || continue
+    for t in ${tags//,/ }; do
+      [[ "$t" =~ ^$PIN$svc-[0-9a-f]{12}$ ]] || continue
+      ecr batch-delete-image --image-ids imageTag="$t" > /dev/null && echo "$t"
+    done
+  done
+}
+
 # every <service>/art.lock: pinned (ok), pinned now, or missing from ECR. Exit 1 if any is missing or unreadable.
 pin_locks() {
   local lock svc digest bad=0 pin
@@ -58,6 +82,7 @@ pin_locks() {
       echo "MISSING $svc $digest (not in $REPO: rebuild it with scripts/art-image.sh $svc <folder>)"; bad=1; continue
     fi
     if pin=$(pin_digest "$svc" "$digest"); then echo "ok      $svc $digest $pin"
+      for t in $(unpin_others "$svc" "$digest" "$(main_digest "$svc")"); do echo "unpin   $svc $t"; done
     else echo "FAILED  $svc $digest (could not add the pin tag)"; bad=1; fi
   done
   return $bad
@@ -109,6 +134,8 @@ main() {
     --repository-name "$REPO" --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)
   ref="$REGISTRY/$REPO@$digest"
   pin_digest "$svc" "$digest" "$tag" > /dev/null || { echo "could not pin $tag ($digest): $svc/art.lock unchanged" >&2; exit 1; }
+  # only the latest stays: the older pins of this service go (the lifecycle expires them 2 days after their push)
+  for t in $(unpin_others "$svc" "$digest" "$(main_digest "$svc")"); do echo "unpinned $t" >&2; done
   lock_text "$svc" "$ref" "$listing" > "$ROOT/$svc/art.lock"
   echo "$svc/art.lock -> $ref ($tag)"
 }

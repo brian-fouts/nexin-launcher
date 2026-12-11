@@ -345,7 +345,17 @@ print(all(x["rulePriority"] > r[0]["rulePriority"] for x in r[1:]), len(r))
 PY
 )
 check "policy: rule 1 keeps every pin-* image (count never reached)" "tagged ['pin-*'] imageCountMoreThan True" "$(sed -n 1p <<< "$out")"
-check "policy: the keep-20 rule ranks below the pin rule" "True 2" "$(sed -n 2p <<< "$out")"
+check "policy: the expiry rule ranks below the pin rule" "True 2" "$(sed -n 2p <<< "$out")"
+# only the latest stays (owner 2026-12-11): every unpinned image (tagged or not) expires 1-3 days after its push
+out=$(python3 - "$POL" <<'PY2'
+import json, sys
+r = sorted(json.load(open(sys.argv[1]))["rules"], key=lambda x: x["rulePriority"])[1]["selection"]
+print(r["tagStatus"], r["countType"], r["countUnit"], 1 <= r["countNumber"] <= 3)
+PY2
+)
+check "policy: unpinned images expire 1-3 days after push" "any sinceImagePushed days True" "$out"
+# ECR rejects a rule description over 255 characters (2026-12-11: the apply failed on 301)
+check "policy: every description fits ECR's 255 limit" "True" "$(python3 -c 'import json,sys; print(all(len(r["description"]) <= 255 for r in json.load(open(sys.argv[1]))["rules"]))' "$POL")"
 has "policy: the art repo uses the art policy, not the shared one" 'ecr/art-lifecycle-policy.json' "$(cat "$DIR/../infra/terraform/proxy/ecr-art.tf")"
 check "policy: pin prefix in art-image.sh matches the policy" "pin-" "$PIN"
 has "art-image: pins the image before writing art.lock" 'pin_digest "$svc" "$digest" "$tag" > /dev/null ||' "$(cat "$DIR/art-image.sh")"
@@ -386,5 +396,32 @@ has "pin-locks: keeps the pinned" "ok      b $D2 pin-svc-b" "$out"
 has "pin-locks: names the missing digest" "MISSING c $D3" "$out"
 has "pin-locks: names a lock without a digest" "BAD     d" "$out"
 rm "$R2/c/art.lock" "$R2/d/art.lock"; ROOT=$R2 pin_locks > /dev/null; check "pin-locks: all present, exit 0" 0 $?
+
+# the pin moves (owner 2026-12-11: "we should only keep the latest"): fake ECR with images E1..E4 of svc
+E1=sha256:$(printf 'a%.0s' {1..64}) E2=sha256:$(printf 'b%.0s' {1..64}) E3=sha256:$(printf 'c%.0s' {1..64}) E4=sha256:$(printf 'd%.0s' {1..64})
+ecr() {
+  echo "$*" >> "$T/ecr.log"
+  case "$1" in
+    describe-images) printf '%s\t%s\n' \
+      "$E1" "svc-111111111111,pin-svc-111111111111" "$E2" "pin-svc-222222222222,svc-222222222222" \
+      "$E3" "svc-333333333333" "$E4" "pin-svc-444444444444" "$D1" "pin-svcx-555555555555,svcx-555555555555" ;;
+  esac
+}
+: > "$T/ecr.log"
+out=$(unpin_others svc "$E3" "$E2")
+check "pin moves: the older pin is removed, main's lock pin kept" "pin-svc-111111111111" "$out"
+has "pin moves: by deleting only the tag" "batch-delete-image --image-ids imageTag=pin-svc-111111111111" "$(cat "$T/ecr.log")"
+[[ "$(cat "$T/ecr.log")" != *pin-svc-222222222222* ]]; check "pin moves: origin/main's lock digest keeps its pin" 0 $?
+[[ "$(cat "$T/ecr.log")" != *pin-svc-444444444444* ]]; check "pin moves: an image whose only tag is the pin is not deleted" 0 $?
+[[ "$(cat "$T/ecr.log")" != *pin-svcx-* ]]; check "pin moves: another service's pin (shared prefix) is untouched" 0 $?
+: > "$T/ecr.log"; out=$(unpin_others svc "$E3")
+check "pin moves: no main lock, every older pin goes" "pin-svc-111111111111 pin-svc-222222222222" "$(echo $out)"
+has "art-image: moves the pin after pinning, before writing art.lock" 'unpin_others "$svc" "$digest" "$(main_digest "$svc")"' "$(sed -n '/^main()/,/^}/p' "$DIR/art-image.sh")"
+has "pin-locks: moves the pin too" 'unpin_others "$svc" "$digest"' "$(sed -n '/^pin_locks()/,/^}/p' "$DIR/art-image.sh")"
+# main_digest reads origin/main's art.lock (a repo with one commit, origin/main = that commit)
+G="$T/git"; mkdir -p "$G/svc" && git -C "$G" init -q && printf '# x\nREF@%s\n' "$E2" > "$G/svc/art.lock" &&
+  git -C "$G" add . && git -C "$G" -c user.email=t@t -c user.name=t commit -qm x && git -C "$G" update-ref refs/remotes/origin/main HEAD
+check "main lock: origin/main's digest" "$E2" "$(ROOT=$G main_digest svc)"
+check "main lock: none for a service without one" "" "$(ROOT=$G main_digest other)"
 
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
