@@ -1052,7 +1052,7 @@ visible arrow; the bow-carrying centaur becomes a mounted archer.
 2. Geometry (math, not simulation): "2x space behind the castle" = COLS 6 -> **12** (900 wide). "Zoom out 20%" = the
    view shows 1.25x the height: H 840 -> **1050** (`s = view.h / H` stays). "Expand vertically" = ROWS 10 -> **13**
    (975 tall, ZONE_Y = CASTLE_Y - 487.5 = 37.5). 156 slots a team (was 60). CASTLE_X = 30 + 900 + 75 = **(1005,
-   W-1005)**; gap stays **3040** (march times unchanged) so **W = 5050**. CAM_VIEW_MAX stays 2600: MacBook 1512x860
+   W-1005)**; gap stays **3040** (castle-to-castle march times unchanged; a back-column spawner adds up to 900 / speed s, see step 3) so **W = 5050**. CAM_VIEW_MAX stays 2600: MacBook 1512x860
    sees 2457 (castles-apart margin 243), 1920x1080 2328, 1366x768 2589; 1280x720 (3231) is pillarboxed to 2600.
    Middle shows no castle (2525 +- 1300 vs pads 1175 / 3875: margin 50). Scrolled to an edge the whole castle
    (to 1125) shows at every listed window (min V 1704). Units and buildings draw 20% smaller on screen (the zoom-out).
@@ -1069,7 +1069,8 @@ visible arrow; the bow-carrying centaur becomes a mounted archer.
    rattling enemy ground units in a radius (slower attacks for a few seconds; no damage). HUD drops "useless if no
    enemy fliers".
 6. Centaur = mounted archer (reverses 2026-12-10 "supposed to kick": the model carries a bow): ranged, arrows (pierce),
-   hits land only, fast skirmisher; still the light-unit hunter. HOLD_BACK keeps it behind the front, so front-line
+   hits land only, fast skirmisher; still the light-unit hunter. Archer keeps its niche (game-designer): Centaur range ~120-130
+   (> HOLD_BACK + 30 = 110) vs the Archer's 170 and air, lower dps per gold, more hp. HOLD_BACK keeps it behind the front, so front-line
    rule 1 (ranged slower than melee) exempts it. Needs a draw-and-loose clip made in code like its other clips.
 7. "Lasers": pierce shots (Archer, Centaur, Arrow Tower) fly as arrows on a short arc (flight = dist / ~700 u/s),
    pooled instances; the server's damage stays instant. Magic, siege and the castle gun keep their effects.
@@ -1104,16 +1105,30 @@ docs/art/castle-squabble.md is written by the art-director in mode=brief before 
    the separation push (U4); "in front or within own reach behind" filter inside the existing `_near` loop; recall
    removed and `threats` dropped from `_index` (U3b); HOLD_BACK/escort stand instead of retreat. Tests: 60 s seeded
    bot match, every unit's x monotone per tick; enemy passing behind a Grunt is ignored; a unit with nothing ahead walks
-   to the castle; replace test_recall_radius; front-line tests still pass; U1 tick test re-run. Client (castleVat gait):
+   to the castle; a unit whose lock/target falls behind its reach retargets ahead or walks on, never stands still;
+   replace test_recall_radius; front-line tests still pass; U1 tick test re-run. Client (castleVat gait):
    a unit held (HOLD_BACK/escort) or pushed only in y plays idle, never the walk clip sideways/backwards (no foot
    sliding); it faces its move direction, or the enemy it is hitting (incl. one in reach behind it). vitest: gait/facing
    from x/y velocity and target (held + y drift -> idle; target behind -> faces it).
 3. **Balance brief** (game-designer brief -> level-designer -> game-designer review; -). Upgrade levels (costs,
    hp/dmg multipliers, income, per-gold math), Centaur ranged stats, Harpy aggro and shriek numbers (shriek cooldown
    >= 2 s, radius <= 200 per U3d), recomputed counter table (every unit has a counter >= 1.25, none dominant), bot
-   upgrade rule. Math only.
+   upgrade rule. Math only. Game-designer review points (2026-12-11):
+   a. Shriek: hits at most ~5 enemy units, slow 15-25%, non-stacking; Harpy value per gold stated; Eyrie vs no enemy
+      fliers edge per gold < 1.0 but > 0. Restate the roster rules: Eyries vs no enemy fliers <= 1 per match; bots never
+      build `aerie` vs no fliers (roster test 8 stays).
+   b. Centaur vs Archer: Centaur range ~120-130 (> 110), lower dps/gold, more hp; Archer keeps 170 + air. Test: no unit
+      weakly dominates another across every opponent.
+   c. March time per build column (col 1 at the back adds up to 900 px): front = fast, back = safe is a real choice;
+      check the bot back-edge fill still makes sense.
+   d. Castle gun 300 now covers ~11% of the build area (was 29%): check Fire Dragon raids on back rows and the Arrow
+      Tower's x0.5 vs air as home AA.
+   e. Upgrades: break-even vs building another copy (hp x dps x1.56 vs 2x stream + income); upgrades are the late sink
+      once slots / UNIT_CAP 200 bind; recheck the bot bank rule (gold <= 2000) with upgrades.
+   f. Counter edges >= 1.25 hold at equal levels; state the level gap at which a counter fails per gold.
 4. **Upgrades** (game-dev; arcade-backend, arcade-frontend). `act: "upgrade"`, building `lvl`, unit `lvl` (view only
-   exposes `lvl`, U6f), popover via shop.ts, HUD text, bots per brief, MATCHLOG upgrades; building layer redraws on a
+   exposes `lvl`, U6f), popover via shop.ts (Upgrade, "Upgrade all <kind> · N gold", Sell; states what it gives, e.g.
+   "+25% hp/dmg, new units"), HUD text, bots per brief, MATCHLOG upgrades; building layer redraws on a
    level change (U7). Security tests (U6): another player's (same-team) building fails; at level cap fails; without gold
    fails and gold unchanged; non-spawner fails; float/str/negative/unknown id is a no-op; after the match ends a no-op;
    price from the server table only (message `lvl`/`kind`/price ignored); sell refunds half of everything paid
@@ -1129,7 +1144,8 @@ docs/art/castle-squabble.md is written by the art-director in mode=brief before 
    units scan a per-team flier list built in `_index`, not `_near(450)` (U3c); shriek = one `_near` per shriek, slow
    stored as `slow_until` on the unit (U3d); `shriek` event -> ring fx pooled (cap 32) in the existing overlay pass,
    <= 0.2 ms (U10), muted fast-fading ripple (not a shield bubble, no neon; art brief); the Harpy's shriek clip from
-   step 9 (until then its attack clip); castleInfo/info.ts texts ("centaur javelins" gone). Tests: taxonomy; centaur shoots from range and
+   step 9 (until then its attack clip); a visible slowed cue on rattled enemy units (overlay pass);
+   castleInfo/info.ts texts ("centaur javelins" gone). Tests: taxonomy; centaur shoots from range and
    is held behind the front; harpy acquires a dragon at 440 / not 460; call-count: a Harpy retarget with no enemy
    fliers touches 0 ground units; shriek slows only enemy ground units and expires.
 7. **Art: arrow mesh + upgrade look, stills** (art-director brief -> artist -> art-director review; arcade-frontend).
@@ -1167,3 +1183,6 @@ docs/art/castle-squabble.md is written by the art-director in mode=brief before 
    (<= 10 KB steady) and the P1 bench rows after steps 1, 4, 7, 8 within the P2 limits.
 7. GIFs of the Centaur loose and the Harpy shriek are listed for the owner's motion check; credits list the arrow
    source and the code-made Centaur and Harpy clips.
+8. Live, over 10+ MATCHLOG matches: median match 12-20 min, <= 20% draws; upgrades bought in >= 50% of matches
+   longer than 8 min; no unit kind/level > 35% of spawner gold; every spawner (incl. Archery Range, Harpy Eyrie) built
+   in >= 30% of matches; sides with 3+ Eyries vs no enemy fliers win <= 50%. Failures: a game-designer retune.
