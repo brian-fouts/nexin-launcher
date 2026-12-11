@@ -3,6 +3,7 @@
 # logs a CORS error per file (feedback 2026-12-08, step 15 follow-up: holdem's /cards, /chips, /sfx were shadowed
 # by an earlier regex location without the header). Runs each game's real nginx.conf in nginx:alpine against a
 # fixture tree shaped like its build (one file per public/ entry, a bundle, the manifest) and checks the headers.
+# Also checks cache headers: a missing /assets or art file must never get a long-lived Cache-Control.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 GAMES="${GAMES:-tower-defense-frontend arcade-frontend holdem-frontend game-frontend}"
@@ -33,5 +34,17 @@ for g in $GAMES; do
     check "$g $p: 200" "200" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
     check "$g $p: allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
   done
+  # Cache headers (feedback 2026-12-08 step 11): a bundle that exists is kept a year; a missing one (mid-rollout)
+  # must answer 404 with no-store, never the year header, or CloudFront and browsers keep the 404 for a year.
+  cc() { grep -i '^cache-control:' <<< "$1" | sed 's/^[^:]*: //'; }
+  hdrs="$(curl -s -D - -o /dev/null -H "Origin: $ORIGIN" "http://127.0.0.1:$port/assets/index-abc.js" | tr -d '\r')"
+  check "$g existing /assets file: year cache" "public, max-age=31536000, immutable" "$(cc "$hdrs")"
+  hdrs="$(curl -s -D - -o /dev/null -H "Origin: $ORIGIN" "http://127.0.0.1:$port/assets/missing-XYZ.js" | tr -d '\r')"
+  check "$g missing /assets file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+  check "$g missing /assets file: no-store" "no-store" "$(cc "$hdrs")"
+  check "$g missing /assets file: still allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
+  hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/sfx/missing-XYZ.mp3" | tr -d '\r')"
+  check "$g missing art file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+  check "$g missing art file: not cached for an hour" "" "$(cc "$hdrs" | grep max-age)"
 done
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
