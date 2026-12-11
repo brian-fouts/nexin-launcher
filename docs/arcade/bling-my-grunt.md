@@ -36,7 +36,7 @@ to the base character. every upgrade should have, lets say 20 levels. you get go
 time (passive) and you get gold from killing other grunts and buildings". References: ~/nexin-art-refs/bling-my-grunt.
 
 - Map 2400 x 2400: a 3 x 3 grid of 600-unit walled plots, 150-unit grass corridors, a 170-unit gate in the middle of
-  every plot wall. 8 bases round the edge; the Bouncer (a giant troll) holds the middle plot. Positions are continuous;
+  every plot wall. 8 bases round the edge; the middle plot is empty (Bouncer removed 2026-12-11). Positions are continuous;
   grunts route through the gates over a precomputed waypoint graph (bling.py NODES / NEXT).
 - Eight tracks, 20 levels each, cost = base x 1.17^level: damage +3, attack speed +6%, splash (radius 8/level + 16,
   25% + 2%/level of the hit), armour +1 (Warcraft-style reduction), health +25, regen +0.6/s, move speed +4, grunts +1
@@ -45,7 +45,7 @@ time (passive) and you get gold from killing other grunts and buildings". Refere
   metal (iron/bronze/steel/gold every 5 levels), splash makes it burn, attack speed swings faster and adds a second axe
   at 10, armour adds shoulder plates and a helmet at 10, health makes him bigger, regen a green glow, move speed boots.
 - Gold: 4/s passive while your Garage stands; grunt kill = 10 + the victim owner's total levels; barricade 12, tower 45,
-  Garage 300, Bouncer 400.
+  Garage 300.
 - Buildings, placed anywhere inside your own plot: Barricade (35 g, 700 hp, blocks grunts, who smash it when stuck),
   Tower (120 g, 650 hp, 24 dmg, range 240).
 - Fog of war: you see 380 round your Garage, 230 round each grunt, 300 round towers; watchers see everything.
@@ -84,7 +84,7 @@ route.py like the escape games, Bounty and Chonk:
   gets it: `me.paths` = `[[ids], [[x, y], ...]]`, grunts with the same queue share one entry, at most 64 points each
   (route.view) and 640 in all.
 - Server cost (tech S1/S2): units and buildings go into a uniform grid (cell = AGGRO) once a tick; `_find`, towers,
-  splash and the Bouncer query 3 x 3 cells; the crowd push and wall push use their own small grids; a grunt
+  and splash query 3 x 3 cells; the crowd push and wall push use their own small grids; a grunt
   retargets and re-plans its way round walls at most every 0.25 s (5 ticks, staggered by id); seg_clear is an exact
   segment-vs-rect slab test with a bounding-box skip (it sampled every 10 units before). An 8 x 26-grunt brawl went
   from ~260 ms a tick to ~1.2 ms on the Mac (pytest asserts <= 20 ms mean, 2x slack over the 10 ms target).
@@ -170,6 +170,10 @@ Technical requirements: docs/tech/bling-my-grunt.md B1-B14 (CTO review 2026-12-1
    boss_down toast, minimap mark, the middle plot's cobbled-arena bake (the empty plot looks like any other plot); info.ts / catalog / this doc's rules text. Troll
    stays in the Menagerie. Tests: pytest `"boss"` in neither view nor static, no grunt targets anything at the old
    middle, result text when the last two Garages fall together; vitest: Bling preload no longer fetches the troll.
+   **Done 2026-12-11:** BOSS/`_boss`/boss targeting/`boss` view key and the `middle` static key are gone; all Garages
+   out in one tick = "Draw: the last Garages fell together". Client: no troll ModelLayer, labels, smash/boss_down
+   events; the middle plot is baked with the same dirt as every plot (pavingFill dropped). Tests: test_games.py
+   `test_bling_has_no_bouncer`, `test_bling_last_two_garages_falling_together_is_a_draw`; vitest blingNoBouncer.test.ts.
 3. **Scoreboard** (game-dev; deploy `arcade-backend arcade-frontend`; B6, B7). Hold **Tab** (and a top-bar "Scores"
    button) opens a fixed-size popover in the docs/art/arcade-hud.md palette (stone panel, iron trim, text bone
    #e4dac4, dim #9c927e, eliminated rows #a8443a), never scrolls with 8 players at 1280x720: player colour as a small
