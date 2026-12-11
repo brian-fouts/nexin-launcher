@@ -1972,3 +1972,25 @@ wishes for when a game adopts it, not this step.
 13. Gate, clip-list and `art-pose.mjs --motion` pass for full and LOD with no ALLOW entry; .glb <= 3 MB, no Draco.
 14. /credits names Red_Ilya's model (title, CC-BY 4.0, URL, what changed), Mixamo, and each CC0 texture set.
 15. Perf recorded (14e); every earlier creature and button still on the page.
+
+#### Art-director motion review, round 2 (2026-12-11, 5fc42ab): dragons PASS (pending owner motion check)
+
+Films: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,game}/hit (23-24 frames each) and the fire
+breath-then-hit sheet. No frozen film: every frame-to-frame difference is non-zero (smallest 2.2/255 mean, during
+the hold).
+
+6. PASS, both. Side f001-f004 (0.07-0.27 s): wings thrown up over the back, the head is clear, the snout snaps up
+   with the jaw open, and the whole body sinks ~30 px (half-scale frames) against the horizon. Front: the head tosses
+   to one side and the body sinks with it. Then hard beats from f005 on, and it climbs back: tail tip back at hover
+   height by 0.87 s, level by the end.
+7. PASS: well clear of the ground (lowest point ~0.55 m under hover), no wing through the body, ends on the fly loop.
+   Worst flaw: f004->f005 (0.27->0.33 s) the wings go from thrown up to mid-downstroke in one frame. That reads as
+   the first hard catching beat and is no faster than the fly loop's own downstroke, so I accept it. The entry is not
+   visible: f000 is already in the stall pose, which is also part of the normal upstroke.
+8. PASS: breath-then-hit: the hit knocks it out of the lunge (horizontal -> upright, wings up) in one frame. That
+   reads as being struck mid-breath, not as a glitch. The flame stops at once and what was out fades over ~1 s.
+9. PASS: from the game camera f001-f004 the wings fold up into a narrow V with the body rolled. This is a clear
+   0.27 s hitch, then the wings spread again.
+
+GIFs for the owner: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,game}/hit.gif and
+/tmp/hitwork/motion/centaur/{side,front,game}/hit.gif.
