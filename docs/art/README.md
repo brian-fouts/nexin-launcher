@@ -69,6 +69,13 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
 - **Ground textures at true world scale** (2026-12-11, Flintlock level art): a tiling texture repeats at its photo
   sample's real size in game units, never at the tile size or a multiple of it (that draws a grid: the "dev texture"
   look). Floors use world-space UVs across tiles; walls and cliffs world-space u/v, so no face stretches.
+- **Ground dressing** (2026-12-11, [bling-my-grunt.md](bling-my-grunt.md)): stones, tufts, scuffs and debris are
+  top-down renders of CC0 models (Poly Haven) or ambientCG decals in one atlas, stamped into the baked ground from a
+  world-space hash (seam-free, same at every LOD), lit by the building bake sun. Flat detail only (nothing that reads
+  as a blocker, unit or pickup), never on paths or gates. Stones come in mixed-size clusters with contact shadows,
+  never evenly spread pale specks (they read as snow). Big maps need macro variation (patches at 800-3000 units).
+- **Letterbox/pillarbox bands** around a capped play view are HUD: dark stone with a forged iron edge (bevel, rivets),
+  never a thin line ([arcade-hud.md](arcade-hud.md) palette).
 - **Team colour vs ground** (2026-12-11): the mean grey of each team's colour differs from every walkable floor by
   ≥ 0.10 on the rendered frame (greyscale); move the floor value, never the team colour.
 - Credit: **Cobblestone Floor 08** by Rob Tuytel, Poly Haven, **CC0** (https://polyhaven.com/a/cobblestone_floor_08),

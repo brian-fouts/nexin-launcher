@@ -1,0 +1,134 @@
+# Bling My Grunt: ground dressing for the bigger yards (art brief)
+
+> Art-director brief, 2026-12-11, for plan step 6 of
+> [docs/arcade/bling-my-grunt.md](../arcade/bling-my-grunt.md#owner-feedback-2026-12-11-space-one-garage-per-screen-scoreboard-leader-no-bouncer-planned-2026-12-11)
+> (tech B11, B13 in [docs/tech/bling-my-grunt.md](../tech/bling-my-grunt.md)). Code: `paintGround` / `packedDirt` /
+> `rimImage` / the pillarbox bands and minimap in `arcade-frontend/src/games/bling.ts`, tile maths in `blingMap.ts`,
+> grass/dirt tiles in `chonkArt.ts` (shared with Chonk Sticks: change Bling's ground through Bling-only functions, so
+> Chonk Sticks does not move under this step). Deploy `arcade-frontend`.
+
+## What it should look like
+
+The step 5 maps are big (SIZE 3750-7950) and today are one grass pattern and one dirt pattern repeated every 256
+units: fully zoomed out the grass shows a 5 x 5 wallpaper of the same tufts and flowers, and the yards' pale stones
+read as snow. Goal: a **worn, lived-in meadow between walled orc yards, late morning, dry weather**. Open ground is
+uneven grass with drier and lusher patches, the odd bare earth scar, stone clusters and weeds; yards are trampled
+earth with boot scuffs, cart ruts, straw and a little debris; paths are packed earth. Realistic rendering of a fantasy
+world (docs/art/README.md): photo-scanned CC0 detail, no cartoon outlines, no candy greens.
+
+## Palette and materials
+
+- **Grass:** keep Grass004 (ambientCG) as the base but pull the overlay green down toward a muted olive-sage
+  (no neon). Macro variation at 800-3000 units: drier yellow-ochre patches, darker lush hollows, value range of the
+  variation about ±0.06 grey-level. Matte (roughness ~0.9, no sheen). Flowers stay rare and small; never a regular
+  pattern of yellow dots.
+- **Yard earth:** the dirtTile brown ramp stays; its small pale stones go (they are the "snow"). Stones come back as
+  dressing: **clustered** (3-12 stones per cluster, sizes mixed, one or two bigger ones with smaller around them),
+  stone value no lighter than the dry-dust end of the ramp (#9e805a-ish) plus a 1-2 unit contact shadow, never
+  isolated bright single specks spread evenly.
+- **Paths:** keep step 5's packed dirt and centre rut; may gain faint wheel ruts and boot scuffs **inside** the path
+  only if they stay subtle (≤ 0.08 alpha over the path); no stones, tufts or debris on a path.
+- **Dry weather:** nothing wet or glossy; no puddles this step.
+- **Pillarbox / letterbox bands:** dark weathered stone (Rock035 under a dark grade, #26 25 23 → #1a1918, as
+  docs/art/arcade-hud.md) with a **forged iron edge** on the side facing the play view: 3-4 px bevel, gunmetal
+  #3d3f42, top/inner highlight #6b6e72, outer shadow #0c0c0c, small rivets every ~120 px. Today's 2 px #4a4238 line
+  is too weak to read as a frame. Baked once per band size, drawn as ≤ 4 drawImage a frame.
+- **Minimap view rectangle:** bone #e4dac4 (1.5 px) or aged brass #b8913f, not pure white; it must stay readable
+  over grass, dirt and the fog.
+
+## Light
+
+Same sun as the building sprites (castleKitGeometry.ts bake rig: `DirectionalLight` at (-4, 8, 5), warm #fff7ee,
+hemisphere sky #dfeaf7 / ground #5d6b3c). Every dressing stamp is rendered with this rig, so its lit side and its
+contact shadow point the same way as a Garage's baked shadow. Check against a Garage sprite in the same screenshot;
+if `drawRock`'s wall shadow (+7, +9) disagrees with the sprites, bring it in line too. Soft shadows, no hard black.
+
+## Scale (grunt = 80 units tall, about 2 m, so 40 units/m)
+
+| Thing | World size (units) | Notes |
+|---|---|---|
+| pebble | 2-6 | only inside clusters |
+| stone in a cluster | 6-18 | the biggest of a cluster ≤ a grunt's boot-to-knee (~20) |
+| grass tuft / weed clump | 12-30 across | flat top-down render, soft edge, not a bush |
+| bare-earth scar, scuff, straw litter | 40-160 | low contrast decal |
+| cart/wheel ruts in yards | 6-10 wide, 80-300 long | paired, faint |
+| debris (broken stave, splintered plank, bone, old cartwheel half sunk) | 15-40 | yards only, rare |
+
+Nothing taller-looking than a grunt's knee: no boulders, logs, bushes, trees or anything that reads as blocking
+(the nav does not know about dressing). Textures at true world scale (README "Ground textures at true world
+scale"): a stamp's source keeps its real size in units at every LOD.
+
+## Placement (deterministic, world-anchored, seam-free)
+
+- Placement comes from a world-space hash on a coarse grid (e.g. 128-unit cells; Poisson-ish jitter, cluster
+  seeds), never per tile, so every LOD and every tile agrees and the overview matches.
+- A stamp that overlaps a tile edge is drawn in every tile it overlaps (query by stamp bounding box + margin), so
+  tiles meet with no cut stamps (step 5 already bakes a 2 px overlap).
+- **Exclusions:** road polygons + 24 units; each gate's apron (gate width 170 + 40 each side, 220 units out and 120
+  in); walls + 20; Garage footprint (450 x 500); the map edge rim. Dressing inside a yard is sparser than outside and
+  keeps the area round the Garage and between the gates mostly clear (that's where grunts crowd).
+- **Density by LOD:** stamps under ~3 screen px at the tile's LOD are skipped (clusters drawn as one stamp
+  survive); the overview (< 0.5 px/unit) and the minimap get no dressing.
+- **Grass-wedge notch:** where routes leave the same gate and split (seen on the east gates in the step 5 review),
+  a thin grass wedge pokes into the fork and reads as a glitch. Fill the fork: where two road polygons diverge within
+  ~250 units of a gate, the gap between them closes as packed dirt (a worn apron), so the split starts as one wide
+  trodden area and the grass returns only where the gap is ≥ ~60 units wide.
+
+## Sources (allowed only)
+
+- **Poly Haven CC0 models, rendered top-down** with the bake rig above to transparent sprites: rock and moss-rock
+  sets, grass/weed clumps, dandelion-type weeds, small stumps or roots for flat debris (browse
+  https://polyhaven.com/models/nature and https://polyhaven.com/models?c=rocks; credit each by model page URL).
+- **ambientCG CC0** photo textures cut with soft alpha masks as decals: Gravel*, Ground*, Grass* (a second grass
+  for the macro patches), straw/leaf litter (https://ambientcg.com/list?category=Gravel etc.).
+- Wood debris may reuse the arcade's existing CC0 wood (Poly Haven) if graded to weathered grey-brown.
+- **Not allowed:** Kenney (cartoony), hand-painted or AI-generated sprites, code-drawn coloured dots standing in for
+  stones or flowers.
+- **One atlas** `arcade-frontend/public/art-textures/bling/ground-dressing.webp` (or .png) ≤ 1024 x 1024, ≤ 1 MB,
+  plus a frame JSON; a macro-variation image (≤ 256 px) and a second grass (≤ 512 px) count in the same 1 MB total.
+  `CREDITS.txt` beside it and a line per source in `matchmaker-frontend/src/pages/creditsData.ts`.
+
+## Performance (CTO, B11/B13; the verifier measures)
+
+Dressing is stamped into the ground tiles at bake time: zero extra draw calls a frame. Each tile bake (grass +
+macro + roads + yards + dressing + walls) ≤ 8 ms at 4x CPU throttle, ≤ 1 bake a frame. Stamps are plain `drawImage`
+from the one atlas (a `setTransform` for rotation is fine): no per-stamp paths, gradients, shadowBlur or filters.
+Cap ~250 stamps a tile at any LOD. Step 6 perf record re-runs the 8-base throttled pan (ring8, 1280x720 and
+2560x1080, min zoom, 4x throttle): ≥ 30 FPS and **no frame > 50 ms**.
+
+## Stays temporary
+
+Grunt, Garage and building sprites; fog; the HUD outside the pillarbox bands and the minimap rectangle. Seasonal
+or weather variants are not this step.
+
+## Review images (artist sends, art-director judges; nothing animates, stills are enough)
+
+Live arcade (or local build), 8-base ring8 match with bots, headless Chrome muted:
+1. 1280x720, min zoom, over your own base. 2. 1280x720, min zoom, over open ground between two bases.
+3. 2560x1080 min zoom over open ground. 4. Max zoom at a gate with a grunt standing on the path and a cluster near
+it (scale + sun). 5. Max zoom crop across a tile boundary (outlined in the report) inside a yard and on grass.
+6. The east-gate fork from step 5 at max zoom. 7. A wider-than-21:9 window (e.g. 2880x1080) showing both pillarbox
+bands. 8. Minimap crop with the view rectangle. 9. A greyscale measurement: mean grey of each of the 10 team
+colours as rendered on a grunt/roof vs the grass, yard earth and path (table). Plus the perf numbers.
+
+## Done means
+
+1. **(a) Flat detail, not obstacles:** dressing reads as ground texture (no stone, tuft or debris looks like a unit,
+   a pickup, a building or a blocker); nothing on any path, gate apron or wall; Garage area clear.
+2. **(b) Scale and sun:** at max zoom next to a grunt, stones and tufts match the scale table; every stamp's light
+   and shadow point the same way as the Garage sprite's baked shadow.
+3. **(c) No repeat:** at min zoom, 1280x720, over open ground, no tile-sized repeat, grid or wallpaper of identical
+   tufts/flowers is visible; drier and lusher patches vary across the view.
+4. **(d) Team colours:** each of the 10 team colours is ≥ 0.10 grey-level from grass, yard earth and path on the
+   rendered frame (table); if one fails, the ground value moves, never the team colour.
+5. **(e) No seams:** no cut stamps, step or line at tile boundaries at any LOD; overview fill-in while tiles bake
+   does not pop to a different colour.
+6. **(f) Assets:** one atlas ≤ 1024², all new ground art ≤ 1 MB, every source CC0 from Poly Haven or ambientCG,
+   `CREDITS.txt` + creditsData.ts lines committed; no Kenney.
+7. **Pebbles clustered:** no evenly spread pale specks anywhere ("snow" gone); stones sit in mixed-size clusters
+   with contact shadows.
+8. **Grass reads as grass:** muted olive-sage, not neon; flowers rare and irregular.
+9. **Pillarbox:** the bands read as dark stone in a forged iron frame (bevel + rivets) at 2880x1080, not a thin line.
+10. **Minimap rectangle:** bone or brass, readable over grass, dirt and fog.
+11. **Fork:** no grass wedge pokes into a path split near a gate; the split starts as one worn apron.
+12. **Perf:** tile bakes ≤ 8 ms at 4x throttle, ≤ 1 a frame; 8-base throttled pan with no frame > 50 ms, ≥ 30 FPS.
