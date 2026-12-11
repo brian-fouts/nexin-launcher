@@ -371,6 +371,17 @@ L-9. Every temporary stand-in gone by step 7: grid lines, chevrons, box walls or
 L-10. /credits lists `stone_brick_wall_001`, `rocky_gravel`, `quarry_wall`, `rocky_terrain`, `forest_ground_04`,
      `stone_fire_pit` with their authors and "Flintlock Flags" (and `cobblestone_floor_08` gets "Flintlock Flags").
 
+### Step 2 review rulings (2026-12-11, 7baa1f9)
+
+- Quarry gravel and rock: graded to mean-colour saturation 0.13 (the 0.10-0.18 band wins over "keep 35%").
+- `quarry_wall` grain runs about -35° in the image: step 3 rotates the face UVs by the manifest's `grainDeg` so the
+  grain runs level on every cliff and rock face (rotation keeps the tiling seamless).
+- Watch in step 3: the graded `quarry_wall` diffuse is low in contrast (p99 0.60 at mean 0.50). If Quarry cliffs read
+  as flat beige at the game camera, raise the diffuse contrast (not the mean) before step 5.
+- For step 7 (skirt): `rocky_terrain` is saturated (0.42) next to the pale pit (0.13), and its slabs repeat visibly
+  at 512. On the rendered frame, the rim reads as the same hill as the pit: saturation ≤ 0.25. The 4 side pieces each
+  get a different UV rotation and offset, so no repeat is visible from the watcher camera.
+
 ### What stays temporary in this pass
 
 Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
