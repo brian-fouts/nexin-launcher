@@ -4,7 +4,7 @@
 // (die holds its last frame until the character is told to move again).
 import { airborneClips, isHover, pinTail } from './airborne'
 import * as THREE from 'three'
-import { NECK_BONE, LUNGE, dragonPose, fallStep, lungeStep, neckOrder, type Pose } from './dragonPose'
+import { NECK_BONE, LUNGE, RECOIL, dragonPose, fallStep, lungeStep, neckOrder, type Pose } from './dragonPose'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
@@ -126,6 +126,8 @@ export class CharacterActor {
   private pose: { body: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3; pivot: number; neck: [THREE.Object3D, THREE.Vector3][] } | null = null
   private lunge = 0
   private dying: number | null = null
+  /** Seconds into a dragon's hit (dragonPose RECOIL), null when none. */
+  private recoil: number | null = null
   private fallSpeed = 0
   private longGunTemplate: GunTemplate | null = null
   /** The Hips bone, for drift(): the camera follows a clip that carries the body away (17e framing). */
@@ -384,11 +386,21 @@ export class CharacterActor {
     let action = this.clips.get(name)
     if (!action && name === 'die' && this.pose) { // no clip: the wings stall and it falls (dragonPose)
       if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted'); this.oneShot = null }
-      this.speed = 0; this.dead = true; this.dying = 0; this.fallSpeed = 0
+      this.speed = 0; this.dead = true; this.dying = 0; this.fallSpeed = 0; this.recoil = null
       this.emit('death')
       return Promise.resolve('done')
     }
     if (!action) return Promise.resolve('refused')
+    if (button === 'hit' && this.pose) this.recoil = 0 // a dragon: knocked back over its fly loop (dragonPose RECOIL)
+    const prev = this.oneShot
+    if (prev && !this.dead && prev.name === name && prev.action.loop === THREE.LoopRepeat) {
+      // another move on the same looping clip (a hit during the breath): the wingbeat carries on unbroken, the old move
+      // ends (the breath stops and its lunge eases out)
+      prev.resolve('interrupted')
+      this.emit('actionStart', { name: button })
+      this.runs++
+      return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action: prev.action, resolve } })
+    }
     // an attack over the loop that's playing (a dragon breathing while it flies): its own copy of the clip,
     // picked up at the same point in the wingbeat, so the loop isn't faded out from under itself
     const sameAsLoop = action === this.loop
@@ -451,7 +463,9 @@ export class CharacterActor {
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
     this.object.quaternion.slerp(q, Math.min(1, dt * 8))
     if (this.oneShot?.move.warp) this.oneShot.action.timeScale = warpRate(this.oneShot.move.warp, this.oneShot.action.time)
-    const pose = this.pose ? dragonPose(this.lunge = lungeStep(this.lunge, this.oneShot?.button === 'breath', dt), this.dying) : null
+    if (this.recoil !== null && (this.recoil += dt) >= RECOIL.length) this.recoil = null
+    const pose = this.pose ? dragonPose(this.lunge = lungeStep(this.lunge, this.oneShot?.button === 'breath', dt), this.dying, this.recoil) : null
+    if (pose?.drop) this.object.position.y -= Math.min(pose.drop * (this.size / 3), this.altitude) // never through the ground
     this.mixer.timeScale = pose ? pose.wingRate : 1
     this.mixer.update(dt)
     if (pose && this.pose) this.applyPose(pose)
@@ -479,20 +493,25 @@ export class CharacterActor {
     const c = new THREE.Vector3(0, pivot, 0)
     body.position.copy(p).sub(c).applyQuaternion(r).add(c)
     for (const [j, rest] of neck) j.position.copy(rest).multiplyScalar(1 + pose.stretch)
-    if (pose.straight <= 0 || !neck.length) return
+    if (!neck.length || (pose.straight <= 0 && pose.neckUp <= 0)) return
     // the neck straightens out along the line of fire, bone by bone from its base (each bone points along its local +y):
     // forward and down toward what it breathes on
     this.object.updateMatrixWorld(true)
     const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion).setY(0).normalize()
     const want = facing.multiplyScalar(Math.cos(LUNGE.aimDown)).add(new THREE.Vector3(0, -Math.sin(LUNGE.aimDown), 0)).normalize()
     const wq = new THREE.Quaternion(), pq = new THREE.Quaternion(), dir = new THREE.Vector3(), turn = new THREE.Quaternion()
+    // a hit bends it back and up instead: each bone turns its share of neckUp about the sideways axis (nose toward the sky)
+    const back = new THREE.Quaternion().setFromAxisAngle(facing.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), pose.neckUp / neck.length)
     for (const [j] of neck) {
       j.updateWorldMatrix(true, false)
       j.getWorldQuaternion(wq)
-      dir.set(0, 1, 0).applyQuaternion(wq)
-      turn.setFromUnitVectors(dir, want)
-      turn.slerp(new THREE.Quaternion(), 1 - pose.straight)
-      wq.premultiply(turn)
+      if (pose.straight > 0) {
+        dir.set(0, 1, 0).applyQuaternion(wq)
+        turn.setFromUnitVectors(dir, want)
+        turn.slerp(new THREE.Quaternion(), 1 - pose.straight)
+        wq.premultiply(turn)
+      }
+      if (pose.neckUp > 0) wq.premultiply(back)
       j.parent!.getWorldQuaternion(pq)
       j.quaternion.copy(pq.invert().multiply(wq))
     }

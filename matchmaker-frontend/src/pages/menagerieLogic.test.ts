@@ -87,6 +87,15 @@ describe('dragons (owner: fire and ice dragons at least)', () => {
     const labels = buttons(['walk', 'run', 'fly'], ['breath', 'sit'], fire.labels).map((b) => b.label)
     expect(labels).toContain('Fire breath'); expect(labels).toContain('Fly')
   })
+  it('both get a Hit button: a recoil over the fly loop, as long as dragonPose RECOIL (art brief 2026-12-11)', async () => {
+    const { CHARACTERS, buttons } = await import('./menagerieLogic')
+    const { RECOIL } = await import('./dragonPose')
+    for (const id of ['fire-dragon', 'ice-dragon']) {
+      const d = CHARACTERS.find((c) => c.id === id)!
+      expect(d.moves?.hit).toEqual({ clip: 'fly', length: RECOIL.length })
+      expect(buttons(['fly'], ['breath', 'hit', 'die'], d.labels).map((b) => b.label)).toContain('Hit')
+    }
+  })
 })
 
 describe('the harpy (Castle Squabble, owner 2026-12-10: "harpy would be my preference")', () => {

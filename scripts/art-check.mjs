@@ -26,8 +26,10 @@ export const CLIPS = JSON.parse(fs.readFileSync(path.join(HERE, '../matchmaker-f
 export const KINDS = ['move', 'attack', 'hit', 'die']
 /** menagerieModelClips.json (ART_MODEL_CLIPS: another file, for the gate's own fixture tests). */
 export const MODEL_CLIPS = JSON.parse(fs.readFileSync(process.env.ART_MODEL_CLIPS || path.join(HERE, '../matchmaker-frontend/src/pages/menagerieModelClips.json'), 'utf8'))
-/** The only models ALLOW may excuse a missing move/attack/hit/die (temporary, owner rule 2026-12-08: never add one;
- * the same names as CLIP_RULE_EXCEPTIONS in menagerieClipRule.test.ts). */
+/** The only models ALLOW may excuse a missing move/attack/hit/die in the *file* (owner rule 2026-12-08: never add one).
+ * Their clips are made in code, hit included since 2026-12-11: the centaur's walk, run, attack, die and hit in
+ * centaurClips.ts; the dragons' breath on the fly clip, their death fall and their hit recoil in dragonPose.ts. The
+ * Menagerie's own rule (menagerieClipRule.test.ts) checks all four kinds as the page plays them, with no exceptions. */
 export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
 
 const MB = 1024 * 1024

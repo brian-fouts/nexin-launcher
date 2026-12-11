@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEATH, LUNGE, dragonPose, fallStep, lungeStep, neckOrder } from './dragonPose'
+import { DEATH, LUNGE, RECOIL, dragonPose, fallStep, lungeStep, neckOrder, recoilDrop, recoilWeight, recoilWingRate } from './dragonPose'
 
 describe('dragon breath lunge', () => {
   it('eases in while breathing and back out after', () => {
@@ -16,7 +16,7 @@ describe('dragon breath lunge', () => {
     expect(a).toBeCloseTo(b, 6)
   })
   it('levels the body and stretches the neck at full lunge', () => {
-    expect(dragonPose(0, null)).toEqual({ pitch: 0, roll: 0, stretch: 0, wingRate: 1, straight: 0 })
+    expect(dragonPose(0, null)).toEqual({ pitch: 0, roll: 0, stretch: 0, wingRate: 1, straight: 0, neckUp: 0, drop: 0 })
     const p = dragonPose(1, null)
     expect(p.pitch).toBe(LUNGE.pitch)
     expect(p.stretch).toBe(LUNGE.stretch)
@@ -54,5 +54,58 @@ describe('dragon neck (owner: the neck must straighten, not just the whole drago
     expect(dragonPose(1, null).straight).toBeCloseTo(LUNGE.straight)
     expect(dragonPose(0, null).straight).toBe(0)
     expect(dragonPose(1, DEATH.roll + 1).straight).toBe(0)
+  })
+})
+
+describe('dragon hit (art brief 2026-12-11): knocked back in the air, then recovers', () => {
+  const ts = Array.from({ length: 901 }, (_, i) => i / 1000) // every ms of the hit
+  it('the recoil weight rises fast, peaks at 1 and is back to 0 by the end (no pop either side)', () => {
+    expect(recoilWeight(null)).toBe(0)
+    expect(recoilWeight(0)).toBe(0)
+    expect(recoilWeight(RECOIL.length)).toBe(0)
+    expect(recoilWeight(RECOIL.length - 0.01)).toBeLessThan(1e-6)
+    expect(recoilWeight(0.005)).toBeLessThan(0.02)
+    expect(RECOIL.in).toBeLessThanOrEqual(0.12)
+    expect(recoilWeight(RECOIL.in)).toBeCloseTo(1)
+    expect(Math.max(...ts.map(recoilWeight))).toBeCloseTo(1)
+    expect(RECOIL.length).toBeGreaterThanOrEqual(0.8)
+    expect(RECOIL.length).toBeLessThanOrEqual(1)
+    // a snap, but eased: no frame-to-frame jump at 60 fps bigger than 0.3 of the swing (smoothstep over 0.1 s: 0.25)
+    for (let t = 0; t < RECOIL.length; t += 1 / 60) expect(Math.abs(recoilWeight(t + 1 / 60) - recoilWeight(t))).toBeLessThan(0.3)
+  })
+  it('snaps the neck back and up, pitches nose up and rolls, within the brief', () => {
+    const p = dragonPose(0, null, RECOIL.in + 0.05)
+    expect(p.neckUp).toBeGreaterThanOrEqual(0.3)
+    expect(p.neckUp).toBeLessThanOrEqual(0.45)
+    expect(p.pitch).toBeLessThan(0) // nose up (the breath's positive pitch is nose forward)
+    expect(p.roll).toBeGreaterThanOrEqual(0.15)
+    expect(p.roll).toBeLessThanOrEqual(0.25)
+  })
+  it('drops 0.3-0.6 m in the stall and is back at its hover height at the end', () => {
+    const peak = Math.max(...ts.map(recoilDrop))
+    expect(peak).toBeGreaterThanOrEqual(0.3)
+    expect(peak).toBeLessThanOrEqual(0.6)
+    expect(recoilDrop(0)).toBe(0)
+    expect(recoilDrop(RECOIL.length - 0.05)).toBeLessThan(1e-6)
+    expect(dragonPose(0, null, RECOIL.length).drop).toBe(0)
+  })
+  it('the wings stall to ~0.3 for ~0.2 s, beat 1.6-2x to catch it, then back to 1', () => {
+    expect(recoilWingRate(0)).toBe(1)
+    expect(recoilWingRate(null)).toBe(1)
+    const stalled = ts.filter((t) => recoilWingRate(t) <= 0.35)
+    expect(stalled.length / 1000).toBeGreaterThan(0.12)
+    expect(stalled.length / 1000).toBeLessThan(0.28)
+    const peak = Math.max(...ts.map(recoilWingRate))
+    expect(peak).toBeGreaterThanOrEqual(1.6)
+    expect(peak).toBeLessThanOrEqual(2)
+    expect(recoilWingRate(RECOIL.length - 0.01)).toBeCloseTo(1, 3)
+    expect(dragonPose(0, null, RECOIL.length).wingRate).toBe(1)
+  })
+  it('both ends equal the plain fly pose; the breath lunge is untouched; a dying dragon ignores it', () => {
+    const fly = dragonPose(0, null)
+    expect(dragonPose(0, null, 0)).toEqual(fly)
+    expect(dragonPose(0, null, RECOIL.length)).toEqual(fly)
+    expect(dragonPose(1, null, null)).toEqual({ ...dragonPose(1, null), neckUp: 0, drop: 0 })
+    expect(dragonPose(1, 0.5, 0.2)).toEqual(dragonPose(1, 0.5))
   })
 })

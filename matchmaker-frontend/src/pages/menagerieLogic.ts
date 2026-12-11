@@ -1,5 +1,6 @@
 // The Menagerie: which creatures it shows and which buttons each one gets. Pure data, no three.js (tested).
 import { POLAR_BEAR } from '../build/polarCoat'
+import { RECOIL } from './dragonPose'
 import clips from './menagerieClips.json'
 
 /**
@@ -85,8 +86,8 @@ export const CHARACTERS: Creature[] = [
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
   { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1, prop: { kind: 'axe' }, labels: { attack: 'Axe chop' } },
   { id: 'vampire', species: 'human', name: 'Bloodreaver', model: 'vampire', seed: 1, prop: { kind: 'drain', spells: { cast: 'drain' } }, labels: { attack: 'Bite', cast: 'Life drain' } },
-  { id: 'fire-dragon', species: 'dragon', name: 'Fire dragon', model: 'fire-dragon', seed: 1, height: 3.2, breath: 'fire', flies: true, moves: { breath: { clip: 'fly', length: 2.6 } }, labels: { breath: 'Fire breath' } },
-  { id: 'ice-dragon', species: 'dragon', name: 'Ice dragon', model: 'ice-dragon', seed: 1, height: 3.2, breath: 'frost', flies: true, moves: { breath: { clip: 'fly', length: 2.6 } }, labels: { breath: 'Frost breath' } },
+  { id: 'fire-dragon', species: 'dragon', name: 'Fire dragon', model: 'fire-dragon', seed: 1, height: 3.2, breath: 'fire', flies: true, moves: { breath: { clip: 'fly', length: 2.6 }, hit: { clip: 'fly', length: RECOIL.length } }, labels: { breath: 'Fire breath' } },
+  { id: 'ice-dragon', species: 'dragon', name: 'Ice dragon', model: 'ice-dragon', seed: 1, height: 3.2, breath: 'frost', flies: true, moves: { breath: { clip: 'fly', length: 2.6 }, hit: { clip: 'fly', length: RECOIL.length } }, labels: { breath: 'Frost breath' } },
   { id: 'centaur', species: 'human', name: 'Centaur', model: 'centaur', seed: 1, height: 2.5, labels: { attack: 'Rear and kick', run: 'Gallop' } },
   { id: 'goblin', species: 'human', name: 'Goblin', model: 'goblin', seed: 1, prop: { kind: 'dagger' }, labels: { attack: 'Stab' } },
   // Bounty Hunters' rogue assassin (owner: "it should look like a rogue assassin. the weapons used in this game should be melee")

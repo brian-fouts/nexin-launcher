@@ -19,8 +19,7 @@ const KINDS: Kind[] = ['move', 'attack', 'hit', 'die']
  * the test (remove it). Audit and fix plan: docs/art/menagerie.md "Animation rule audit".
  */
 const CLIP_RULE_EXCEPTIONS: Record<string, { missing: Kind[]; reason: string }> = {
-  'fire-dragon': { missing: ['hit'], reason: 'no hit clip; attack is breath on the fly clip, death is posed in code (dragonPose); artist: add a hit' },
-  'ice-dragon': { missing: ['hit'], reason: 'no hit clip; attack is breath on the fly clip, death is posed in code (dragonPose); artist: add a hit' },
+  // empty since 2026-12-11: the centaur's hit is made in code (centaurClips.ts), the dragons' is a recoil (dragonPose)
 }
 
 /** Clips menagerieCharacter makes in code for a model (centaurClips.ts: only when the file has no walk). */
@@ -48,6 +47,10 @@ const creatures = ALL.filter((c) => !c.building) // buildings are not creatures:
 const expected = (c: Creature) => CLIP_RULE_EXCEPTIONS[c.id]?.missing ?? []
 
 describe('Menagerie animation rule: move, attack, hit and die for every creature (owner 2026-12-08)', () => {
+  it('the exception list is empty (every creature passes)', () => {
+    expect(CLIP_RULE_EXCEPTIONS).toEqual({})
+  })
+
   it('checks every entry but the buildings, and the exceptions name real creatures', () => {
     expect(creatures.length).toBeGreaterThan(30)
     expect(ALL.filter((c) => c.building).every((c) => !c.model && !c.vehicle)).toBe(true)
