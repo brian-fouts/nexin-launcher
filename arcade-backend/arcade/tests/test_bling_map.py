@@ -82,8 +82,12 @@ def test_map_caps_and_nav_build_time(name):
     for a in range(len(m.nodes)):
         for k in range(len(m.centres)):
             assert math.isfinite(m.dist[a][13 * k]), (name, a, k)
-    for x1, y1, x2, y2 in m.roads:
-        assert bling.seg_clear(x1, y1, x2, y2, m.walls, bling.R * 0.5)
+    for r in m.roads:  # worn paths stay clear of the walls (half a path width) and out of the yards
+        pts = list(zip(r[::2], r[1::2]))
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            assert bling.seg_clear(x1, y1, x2, y2, m.walls, 30), (name, r)
+        for (x1, y1), (x2, y2) in zip(pts[1:-2], pts[2:-1]):
+            assert bling.seg_clear(x1, y1, x2, y2, m.plots, 40), (name, r)
 
 
 @pytest.mark.parametrize("name", ["hexagon", "ring8"])
@@ -142,12 +146,46 @@ def test_static_sends_camera_limits_and_roads_and_the_view_stays_small():
     g = game(8)
     st = g.static()
     assert st["min_zoom"] == 1.0 and st["view_short"] == 1100.0
-    assert st["roads"] and all(len(r) == 4 for r in st["roads"])
-    # roads join every Garage to the open ground (a hop leaves each plot centre)
+    assert st["roads"] and all(len(r) >= 8 and len(r) % 2 == 0 for r in st["roads"])
+    # a worn path leaves every Garage's yard
     for cx, cy in g.map.centres:
-        assert any((r[0], r[1]) == (round(cx), round(cy)) or (r[2], r[3]) == (round(cx), round(cy)) for r in st["roads"])
+        assert any(abs(bling.dist(r[e], r[e + 1], cx, cy) - bling.L.PLOT / 2) < 1 for r in st["roads"] for e in (0, -2))
     v = g.view("p0")
     assert isinstance(v["bases"][0]["home"], int) and isinstance(v["me"]["home"], int)
+
+
+@pytest.mark.parametrize("name", list(bling.MAPS))
+def test_worn_paths_start_at_a_gate_centre_and_run_straight_out_before_turning(name):
+    """Art-director step 5 fix 2: each path starts at the centre of a gate, on the plot edge, and its first leg runs
+    ROAD_STUB straight out, perpendicular to the wall (the client keeps the first 100 units of it straight)."""
+    m = bling.MAPS[name]
+    gates = {(round(cx + dx * bling.L.PLOT / 2), round(cy + dy * bling.L.PLOT / 2)): (dx, dy)
+             for cx, cy in m.centres for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))}
+    for r in m.roads:
+        for (gx, gy), (sx, sy) in (((r[0], r[1]), (r[2], r[3])), ((r[-2], r[-1]), (r[-4], r[-3]))):
+            dx, dy = gates[(gx, gy)]  # KeyError: not a gate centre
+            assert (sx, sy) == (gx + dx * bling.ROAD_STUB, gy + dy * bling.ROAD_STUB), (name, r)
+    assert len({tuple(r) for r in m.roads}) == len(m.roads)  # each path once
+    # every Garage is reachable from every other along the paths (through the yards they cross)
+    links = {}
+    for r in m.roads:
+        a, b = (r[0], r[1]), (r[-2], r[-1])
+        links.setdefault(a, set()).add(b)
+        links.setdefault(b, set()).add(a)
+    plot_gates = {}
+    for g in gates:
+        k = min(range(len(m.centres)), key=lambda i: bling.dist(*g, *m.centres[i]))
+        plot_gates.setdefault(k, set()).add(g)
+    reach, todo = {0}, [0]
+    while todo:
+        k = todo.pop()
+        for g in plot_gates[k]:
+            for o in links.get(g, ()):
+                j = min(range(len(m.centres)), key=lambda i: bling.dist(*o, *m.centres[i]))
+                if j not in reach:
+                    reach.add(j)
+                    todo.append(j)
+    assert reach == set(range(len(m.centres)))
 
 
 # ------------------------------------------------------------------------------------------------ economy and Garage

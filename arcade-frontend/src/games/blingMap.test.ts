@@ -1,9 +1,10 @@
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
+import fixture from "./blingRoads.fixture.json";
 import { describe, expect, it } from "vitest";
 import {
   ASPECT_MAX, clampZoom, GROUND_BYTES_MAX, groundBytes, LODS, MAX_TILES, MAX_ZOOM, MINIMAP_PX, OVERVIEW_MAX, overviewPx,
-  fellText, PAD_PX, pickLod, roadLine, TILE_PX, TileCache, tileRect, tilesIn, tileWorld, viewBox, viewScale, clampCam,
+  fellText, PAD_PX, pickLod, TILE_PX, roadCentre, roadHalfWidth, roadPolys, polyArea, noise2, ROAD_HW, ROAD_STEP, ROAD_STRAIGHT, ROAD_TILE_VERTS, roadStride, traceRoads, TileCache, tileRect, tilesIn, tileWorld, viewBox, viewScale, clampCam,
 } from "./blingMap";
 
 // The step 4 layouts as bling_layouts.py builds them (pytest test_bling_map.py checks the server side of the same rule):
@@ -112,12 +113,71 @@ describe("Bling ground tiles (tech B11)", () => {
     expect(made).toBeLessThanOrEqual(MAX_TILES); // canvases are reused, not leaked
     expect(frames).toBe(200);
   });
-  it("a worn path's wobble depends only on world position (every tile draws the same line)", () => {
-    expect(roadLine(100, 200, 900, 700)).toEqual(roadLine(100, 200, 900, 700));
-    const pts = roadLine(0, 0, 1000, 0);
-    expect(pts[0]).toEqual([0, 0]);
-    expect(pts[pts.length - 1]).toEqual([1000, 0]);
-    expect(Math.max(...pts.map((p) => Math.abs(p[1])))).toBeLessThanOrEqual(14);
+});
+
+describe("Bling worn paths (art-director step 5 fix 2)", () => {
+  const maps = fixture as Record<string, { size: number; roads: number[][]; plots: number[][] }>;
+  const reverse = (r: number[]) => { const o: number[] = []; for (let k = r.length - 2; k >= 0; k -= 2) o.push(r[k], r[k + 1]); return o; };
+  it("leave every gate at its centre and run straight out, perpendicular to the wall, for ROAD_STRAIGHT", () => {
+    for (const { roads, plots } of Object.values(maps))
+      for (const r of roads)
+        for (const end of [r, reverse(r)]) {
+          const [gx, gy] = end, onEdge = plots.some(([x, y, w, h]) =>
+            (Math.abs(gx - x - w / 2) < 1 && (Math.abs(gy - y) < 1 || Math.abs(gy - y - h) < 1)) ||
+            (Math.abs(gy - y - h / 2) < 1 && (Math.abs(gx - x) < 1 || Math.abs(gx - x - w) < 1)));
+          expect(onEdge).toBe(true); // the gate centre, on the plot edge
+          const c = roadCentre(end), [dx, dy] = [end[2] - gx, end[3] - gy];
+          expect(dx === 0 || dy === 0).toBe(true); // the first leg is perpendicular to the wall
+          for (const p of c) {
+            const along = (p[0] - gx) * Math.sign(dx) + (p[1] - gy) * Math.sign(dy);
+            if (along > ROAD_STRAIGHT) break;
+            expect(Math.abs(dx ? p[1] - gy : p[0] - gx)).toBeLessThan(1e-6);
+          }
+        }
+  });
+  it("round every bend: no kink between samples, and the samples stay ~ROAD_STEP apart", () => {
+    for (const { roads } of Object.values(maps))
+      for (const r of roads) {
+        const c = roadCentre(r);
+        for (let k = 1; k < c.length; k++) {
+          expect(c[k - 1][2] * c[k][2] + c[k - 1][3] * c[k][3]).toBeGreaterThan(Math.cos(0.2)); // < ~11 deg a step
+          expect(Math.hypot(c[k][0] - c[k - 1][0], c[k][1] - c[k - 1][1])).toBeLessThanOrEqual(ROAD_STEP + 1e-6);
+        }
+        expect(c[0].slice(0, 2)).toEqual(r.slice(0, 2));
+        expect(c[c.length - 1][0]).toBeCloseTo(r[r.length - 2]);
+        expect(c[c.length - 1][1]).toBeCloseTo(r[r.length - 1]);
+      }
+  });
+  it("rough edges from world-anchored noise: same point, same width; widths vary within bounds", () => {
+    expect(noise2(12.3, 45.6)).toBe(noise2(12.3, 45.6));
+    const ws = Array.from({ length: 2000 }, (_, k) => roadHalfWidth(k * 3.7, 1000 - k * 1.3));
+    expect(Math.min(...ws)).toBeGreaterThan(ROAD_HW - 13);
+    expect(Math.max(...ws)).toBeLessThan(ROAD_HW + 13);
+    expect(Math.max(...ws) - Math.min(...ws)).toBeGreaterThan(10); // not a ruler-straight edge
+    expect(roadPolys(maps.ring8.roads[3])).toEqual(roadPolys(maps.ring8.roads[3]));
+  });
+  it("every polygon has the same winding, so one nonzero fill of all of them is their union (one mask, no stacking)", () => {
+    const signs = new Set<number>();
+    for (const { roads } of Object.values(maps))
+      for (const r of roads) {
+        for (const q of [roadPolys(r), roadPolys(reverse(r))]) /* either direction */ for (const p of [...q.dirt, ...q.rut]) signs.add(Math.sign(polyArea(p.pts)));
+      }
+    expect([...signs]).toEqual([signs.has(1) ? 1 : -1]);
+  });
+  it("B11: a tile bake fills a bounded number of road vertices at every LOD (biggest map)", () => {
+    const { size, roads } = maps.ring8, polys = roads.flatMap((r) => { const p = roadPolys(r); return [...p.dirt, ...p.rut]; });
+    const nop = { moveTo() {}, lineTo() {}, closePath() {} };
+    let worst = 0;
+    for (const lod of LODS) {
+      const [, , side] = tileRect(lod, 0, 0), n = Math.ceil(size / side);
+      for (let tx = 0; tx < n; tx++)
+        for (let ty = 0; ty < n; ty++) {
+          const [x, y] = tileRect(lod, tx, ty), b: [number, number, number, number] = [x, y, x + side, y + side];
+          worst = Math.max(worst, traceRoads(nop, polys, b, roadStride(lod)));
+        }
+    }
+    expect(worst).toBeLessThanOrEqual(ROAD_TILE_VERTS);
+    expect(traceRoads(nop, polys, [0, 0, size, size], roadStride(overviewPx(size) / size))).toBeLessThanOrEqual(ROAD_TILE_VERTS);
   });
 });
 

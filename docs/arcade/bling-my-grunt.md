@@ -251,6 +251,15 @@ Technical requirements: docs/tech/bling-my-grunt.md B1-B14 (CTO review 2026-12-1
    Tile bake measured in headless Chrome: ~0.2 ms main thread with GPU canvas, 5-13 ms in software raster (no
    throttle): the verifier's perf record decides. Tests: test_bling_map.py (37), blingMap.test.ts (11), updated
    test_games / test_bling_orders. Tick 0.9 ms at 8 x 26 grunts on ring8; snapshot test <= 30 KB passes; static 8.6 KB.
+   **Fix 2026-12-11 (art-director: worn paths):** `roads` is now one polyline per route over the open ground, gate
+   centre to gate centre (`Map._roads`; a route straight through another yard splits at its gates; duplicates
+   dropped), whose first and last legs run ROAD_STUB 190 straight out, perpendicular to the wall. The client
+   (blingMap `roadCentre` / `roadPolys` / `traceRoads`) rounds every bend (radius 120, first 100 units out of a gate
+   kept straight), samples every 4 units, offsets both edges by a world-anchored noise half width (34 +- 14: rough,
+   grass-broken), cuts each route into closed polygons of one winding and fills all of a tile's polygons as ONE path,
+   once, with the yard's dirt a shade darker (one 256 px packed-dirt pattern), then one faint centre rut the same
+   way: solid, no alpha stacking, no seams where routes share a gate. Road cost per 1024 px tile (ring8, worst tile,
+   software raster incl. flush): <= 4 ms, mean ~1 ms; vertices per tile <= 12000 (tested at every LOD).
 6. **Ground dressing for the bigger yards** (art-director writes the brief docs/art/bling-my-grunt.md (new) -> artist
    -> art-director review on the deployed arcade and Menagerie; deploy `arcade-frontend`; B13). The brief waits until
    step 5's tile bake is in. Rocks, tufts, ruts, debris stamped into the ground tiles at bake time (no extra draw

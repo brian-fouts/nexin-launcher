@@ -16,7 +16,7 @@ import type { BlingGrunts } from "./blingGrunts";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
 import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
-import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, roadLine, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
+import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, roadPolys, roadStride, traceRoads, type RoadPoly, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
 
 // the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
 // a left or right click buys, 1-8 still buy straight away
@@ -202,17 +202,16 @@ export default function bling(c: GameCtx): GameClient {
   // and dark rims, stone walls. Plan 2026-12-11 step 5 / tech B11: baked lazily in 1024 px tiles (blingMap.ts), at most
   // one a frame, over a small overview image; patterns anchored in world space, so tiles meet without seams
   const mkCanvas = (px: number) => { const cv = document.createElement("canvas"); cv.width = cv.height = px; return cv; };
-  function paintGround(g: CanvasRenderingContext2D, box: [number, number, number, number]) {
+  function paintGround(g: CanvasRenderingContext2D, box: [number, number, number, number], lod: number) {
     g.fillStyle = grassFill(g); g.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
-    g.save(); // worn paths: every hop of the routes between the Garages
-    g.globalAlpha = 0.55; g.strokeStyle = dirtFill(g); g.lineWidth = 56; g.lineCap = "round"; g.lineJoin = "round";
-    for (const [x1, y1, x2, y2] of stat.roads ?? []) {
-      if (!touches([Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)], box, 60)) continue;
-      g.beginPath();
-      for (const [x, y] of roadLine(x1, y1, x2, y2)) g.lineTo(x, y);
-      g.stroke();
-    }
-    g.restore();
+    // worn paths (blingMap.roadPolys): every polygon of every route that touches this box goes into ONE path, filled
+    // once with the yard's dirt, a shade darker (packed earth), then one faint rut down the middle: no stacking
+    const roads = roadMesh(), stride = roadStride(lod);
+    const poly = (list: RoadPoly[]) => { g.beginPath(); traceRoads(g, list, box, stride); };
+    poly(roads.dirt);
+    g.fillStyle = packedDirt(g); g.fill();
+    poly(roads.rut);
+    g.fillStyle = "rgba(38,22,8,.2)"; g.fill();
     stat.plots.forEach(([x, y, w, h]: number[], k: number) => {
       if (!touches([x, y, w, h], box, 30)) return;
       g.save(); // a ragged edge, a little past the walls, where the earth frays into the grass
@@ -230,6 +229,25 @@ export default function bling(c: GameCtx): GameClient {
     });
     for (const [x, y, w, h] of stat.walls) if (touches([x, y, w, h], box, 12)) drawRock(g, x, y, w, h);
   }
+  let mesh: { roads: unknown; dirt: RoadPoly[]; rut: RoadPoly[] } | null = null;
+  function roadMesh() { // built once per static (a few ms on the biggest map), shared by every tile bake
+    if (mesh?.roads !== stat.roads) {
+      const m = { roads: stat.roads, dirt: [] as RoadPoly[], rut: [] as RoadPoly[] };
+      for (const r of stat.roads ?? []) { const p = roadPolys(r); m.dirt.push(...p.dirt); m.rut.push(...p.rut); }
+      mesh = m;
+    }
+    return mesh!;
+  }
+  let packed: HTMLCanvasElement | null = null;
+  function packedDirt(g: CanvasRenderingContext2D): CanvasPattern | string { // the yard's 256-unit dirt tile, darker
+    if (!packed && groundReady()) {
+      packed = mkCanvas(256);
+      const pg = packed.getContext("2d")!;
+      pg.fillStyle = dirtFill(pg); pg.fillRect(0, 0, 256, 256);
+      pg.fillStyle = "rgba(52,32,14,.2)"; pg.fillRect(0, 0, 256, 256);
+    }
+    return (packed && g.createPattern(packed, "repeat")) || "#6f4e30";
+  }
   let rim: HTMLCanvasElement | null = null;
   function rimImage(): HTMLCanvasElement {
     if (rim) return rim;
@@ -242,7 +260,7 @@ export default function bling(c: GameCtx): GameClient {
   const tiles = new TileCache<HTMLCanvasElement>(() => mkCanvas(TILE_PX), (cv, lod, tx, ty) => {
     const [x, y, side] = tileRect(lod, tx, ty), g = cv.getContext("2d")!;
     g.setTransform(lod, 0, 0, lod, -x * lod, -y * lod);
-    paintGround(g, [x, y, x + side, y + side]);
+    paintGround(g, [x, y, x + side, y + side], lod);
   });
   let overview: HTMLCanvasElement | null = null, mini: HTMLCanvasElement | null = null;
   function bakeOverview(): boolean { // the whole map, small: under the tiles while they bake, and the minimap's source
@@ -252,7 +270,7 @@ export default function bling(c: GameCtx): GameClient {
     overview = mkCanvas(px);
     const g = overview.getContext("2d")!;
     g.setTransform(k, 0, 0, k, 0, 0);
-    paintGround(g, [0, 0, stat.size, stat.size]);
+    paintGround(g, [0, 0, stat.size, stat.size], k);
     // the minimap's own image (<= 256 px): the overview scaled down, walls drawn readable (no dressing noise)
     const m = MINIMAP_PX, km = m / stat.size;
     mini = mkCanvas(m);

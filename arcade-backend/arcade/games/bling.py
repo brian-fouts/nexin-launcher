@@ -33,6 +33,7 @@ PLOT, WALL, GATE = L.PLOT, L.WALL, L.GATE
 # Garage max HP = GARAGE_HP x (1 + owner levels / 20) (step 4 anti-turtling); current HP rises with the max
 GARAGE_HP, GARAGE_R = L.GARAGE_HP, 62.5
 R = 11  # a grunt's radius
+ROAD_STUB = 190  # a worn path runs this far straight out of a gate before its first (rounded) turn
 GRUNT = dict(hp=120, dmg=12, speed=75, range=26, cd=1.1, armor=0)
 AGGRO = 260  # owner: "the perception radius needs to increase so they will auto-attack stuff in their base"
 # fog of war: what you see round your things (garage 380 -> 700 in step 5: it sees raiders anywhere in its yard)
@@ -102,6 +103,13 @@ def track_text(slot, lv):
         r, k = splash_at(lv)
         return f"{round(100 * k)}% of the hit within {r}" if lv else "no splash"
     raise KeyError(slot)
+
+
+def seg_point_dist(x1, y1, x2, y2, px, py):
+    """Distance from (px, py) to the segment (x1, y1)-(x2, y2)."""
+    dx, dy = x2 - x1, y2 - y1
+    t = clamp(((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy or 1), 0.0, 1.0)
+    return dist(x1 + t * dx, y1 + t * dy, px, py)
 
 
 def seg_clear(x1, y1, x2, y2, rects, pad=R):
@@ -229,20 +237,75 @@ class Map:
         return nxt, dd, adj
 
     def _roads(self):
-        """The worn dirt paths the client bakes: every hop on the shortest walk between any two Garages, once each
-        ([x1, y1, x2, y2], rounded)."""
-        hops = set()
-        n = len(self.centres)
+        """The worn dirt paths the client bakes (art-director, step 5 fix 2): one polyline per pair of Garages
+        ([x0, y0, x1, y1, ...], rounded), following the nav route over the open ground. Each starts at the centre of
+        the gate it leaves by, on the plot edge, and runs ROAD_STUB straight out, perpendicular to the wall, before
+        the first turn (the client keeps the first ROAD_STRAIGHT of it straight and rounds the bends); it ends the
+        same way at the gate it enters by. Nodes near the gate (the gate-out waypoint) fold into the stub."""
+        n, out = len(self.centres), []
         for i in range(n):
-            for j in range(n):
-                if i == j:
-                    continue
-                a, b = 13 * i, 13 * j
-                while a != b and self.next[a][b] >= 0:
-                    c = self.next[a][b]
-                    hops.add((min(a, c), max(a, c)))
-                    a = c
-        return [[round(v) for v in (*self.nodes[a], *self.nodes[b])] for a, b in sorted(hops)]
+            for j in range(i + 1, n):
+                path, a = [13 * i], 13 * i
+                while a != 13 * j and self.next[a][13 * j] >= 0:
+                    a = self.next[a][13 * j]
+                    path.append(a)
+                line = []
+                for a, b in zip(path, path[1:]):
+                    na, nb = self.nodes[a], self.nodes[b]
+                    pa, pb = self.plot_of(*na), self.plot_of(*nb)
+                    if pa is not None and pa == pb:
+                        continue
+                    if pa is not None:  # leaves plot pa: start at its gate
+                        line = self._road_start(*self._gate(pa, na, nb))
+                    for k in self._plots_crossed(na, nb, (pa, pb)):  # straight through another yard, gate to gate
+                        self._road_end(line, out, *self._gate(k, na, na))
+                        line = self._road_start(*self._gate(k, nb, nb))
+                    if pb is None:
+                        self._road_point(line, nb)
+                    else:  # enters plot pb: end at its gate
+                        self._road_end(line, out, *self._gate(pb, na, nb))
+        seen, roads = set(), []
+        for r in out:  # once each (routes through a yard share the piece up to its gate)
+            pts = tuple(zip(r[::2], r[1::2]))
+            if pts not in seen and pts[::-1] not in seen:
+                seen.add(pts)
+                roads.append(r)
+        return roads
+
+    @staticmethod
+    def _road_start(gx, gy, dx, dy):
+        return [(gx, gy), (gx + dx * ROAD_STUB, gy + dy * ROAD_STUB)]
+
+    @staticmethod
+    def _road_end(line, out, gx, gy, dx, dy):
+        """Finish a path at the gate (gx, gy) with outward normal (dx, dy): drop the waypoints inside its stub."""
+        while len(line) > 2 and dist(*line[-1], gx, gy) < ROAD_STUB + 40:
+            line.pop()
+        line += [(gx + dx * ROAD_STUB, gy + dy * ROAD_STUB), (gx, gy)]
+        out.append([round(v) for p in line for v in p])
+
+    def _plots_crossed(self, a, b, skip):
+        """The plots a straight open-ground hop a -> b passes through (in through one gate, out the facing one),
+        nearest to a first."""
+        hit = [k for k, p in enumerate(self.plots) if k not in skip and not seg_clear(*a, *b, [p], 0)]
+        return sorted(hit, key=lambda k: dist(*a, *self.centres[k]))
+
+    @staticmethod
+    def _road_point(line, p):
+        """Append an open-ground waypoint unless it sits inside the gate stub just drawn."""
+        if line and not (len(line) == 2 and dist(*line[0], *p) < ROAD_STUB + 40):
+            line.append(p)
+
+    def _gate(self, k, a, b):
+        """The gate of plot k that the hop a -> b goes through: (centre x, y on the plot edge, outward normal x, y)."""
+        cx, cy = self.centres[k]
+        best = None
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            gx, gy = cx + dx * L.PLOT / 2, cy + dy * L.PLOT / 2
+            d = seg_point_dist(*a, *b, gx, gy)
+            if best is None or d < best[0]:
+                best = (d, gx, gy, dx, dy)
+        return best[1:]
 
     def plot_of(self, x, y):
         """The seat whose plot (x, y) is in, or None on the open ground."""
