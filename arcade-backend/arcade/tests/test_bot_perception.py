@@ -89,6 +89,7 @@ def chonks():
     bot, h = g.chonks[pid], g.chonks["h"]
     assert bot.team != h.team
     g.snack = None
+    bot.shield = 0  # past its after-spawn idle (test_chonk_shield.py covers that)
     bot.x, bot.y = (chonk.RIVER_L - 40, 300) if bot.team == 0 else (chonk.RIVER_R + 40, 300)
     h.x, h.y = (chonk.RIVER_R + 60, 300) if h.team == 1 else (chonk.RIVER_L - 60, 300)
     h.mx = h.my = 0.0

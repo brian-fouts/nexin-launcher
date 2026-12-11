@@ -809,8 +809,9 @@ class Game(BaseGame):
         if ai.get("idle") is None:
             ai["idle"] = self.rng.uniform(*BOT_SHIELD_IDLE)
         ai["idle"] -= dt
-        threat = any(not h["back"] and (o := self.chonks.get(h["o"])) and o.team != c.team
-                     and dist(h["x"], h["y"], c.x, c.y) < BOT_SHIELD_ALERT for h in self.hooks)
+        threat = any(not h["back"] and (o := self.chonks.get(h["o"])) and o.team != c.team  # a hook it can see (a0d3260)
+                     and dist(h["x"], h["y"], c.x, c.y) < BOT_SHIELD_ALERT
+                     and (bank_of(h["x"]) == c.team or in_sight(c.x, c.y, h["x"], h["y"])) for h in self.hooks)
         if ai["idle"] <= 0 or threat:
             ai["idle"] = 0.0
             return False
