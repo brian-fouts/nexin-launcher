@@ -1,13 +1,15 @@
 // Flintlock Flags' 3D view (three.js), copied each frame into the game's 2D canvas like Chonk Sticks' orcs, so the
 // shared HUD and the 2D name plates sit on top. The look follows the genre's (review page, 2026-12-11): a high, steep,
 // slightly tilted camera; a muted stone stage with railings on cliff edges and white paint on ramps; glowing team
-// circles under the flags; big blasts that leave scorch marks on the floor for good.
+// circles under the flags; big blasts (flintlockFxLogic.ts: flash, fireballs, smoke, sparks, a shockwave) leave scorch
+// marks that fade; bombs fly as fused grenades, mortar shells as cannonballs, tar as clay pots.
 // Gunners: the plan-18 Gunner (private art, /art/characters/game/gunner.glb + /art/characters/guns/game/blunderbuss.glb)
 // when the art image has it; until then (and in local dev) a placeholder Gunner of simple shapes, same interface.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { Heights, POWER_LOOK, Ring, TEAM, rayGround, tileBox, type Static } from "./flintlockLogic";
+import { RING_MS, explosionParts, fireColor, partAlpha, partAt, scorchAlpha, type Part, type PartKind } from "./flintlockFxLogic";
 
 const WALL_DRAW = 110; // walls block everything on the server; drawn lower so the tilted camera sees past them
 const CAM = { up: 820, back: 430, fov: 45 };
@@ -21,6 +23,8 @@ export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: numb
 type Actor = { root: THREE.Object3D; ring: THREE.Mesh; flag: THREE.Object3D; mixer: THREE.AnimationMixer | null;
   acts: Map<string, THREE.AnimationAction>; clip: string; dying: number | null; seen: number; tm: number };
 type Burst = { mesh: THREE.Mesh; t0: number; life: number; r: number };
+type Blast = { x: number; y: number; gz: number; t0: number; parts: Part[]; sprites: (THREE.Sprite | null)[]; ring: THREE.Mesh; r: number };
+type Scorch = { mesh: THREE.Mesh; t0: number };
 
 export class FlintScene {
   readonly renderer: THREE.WebGLRenderer;
@@ -33,7 +37,21 @@ export class FlintScene {
   private shotMesh: THREE.InstancedMesh;
   private lobMesh: THREE.InstancedMesh;
   private bursts: Burst[] = [];
-  private scorch = new Ring<THREE.Mesh>(60);
+  private scorch = new Ring<Scorch>(60);
+  private blasts: Blast[] = [];
+  private spritePool = new Map<PartKind, THREE.Sprite[]>(); // free sprites per kind
+  private fireTex = softTex(1);
+  private smokeTex = smokeTexture();
+  private sparkTex = radialTex("rgba(255,255,235,1)", "rgba(255,170,60,0)");
+  private ringMat = new THREE.MeshBasicMaterial({ color: "#ffe2b0", transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  private ringGeo = new THREE.RingGeometry(0.82, 1, 48);
+  // grenades (Powder bomb): a small iron ball with a brass fuse neck and a lit, sparking fuse; tar: a clay pot
+  private grenadeGeo = new THREE.SphereGeometry(6.5, 14, 10);
+  private neckGeo = new THREE.CylinderGeometry(2.2, 2.8, 4, 10);
+  private ironMat = new THREE.MeshStandardMaterial({ color: "#1d1d20", roughness: 0.35, metalness: 0.6 });
+  private brassMat = new THREE.MeshStandardMaterial({ color: "#c9a04a", roughness: 0.3, metalness: 0.9 });
+  private potMat = new THREE.MeshStandardMaterial({ color: "#8a5a32", roughness: 0.9 });
+  private trailT = 0;
   private scorchTex = radialTex("rgba(20,14,10,0.85)", "rgba(20,14,10,0)");
   private flashTex = radialTex("rgba(255,230,160,1)", "rgba(255,120,30,0)");
   private dyn = new THREE.Group(); // flags, power-ups, barrels, mantlets, kegs: rebuilt cheaply each frame from pools
@@ -233,7 +251,7 @@ export class FlintScene {
       if (a.dying !== null || now - a.seen > 30000) { this.scene.remove(a.root); this.actors.delete(id); }
     }
     this.things(g, now);
-    this.shots(g.pr ?? []);
+    this.shots(g.pr ?? [], now);
     this.tickBursts(now);
     this.renderer.render(this.scene, this.camera);
   }
@@ -286,14 +304,32 @@ export class FlintScene {
     }
   }
 
-  private shots(pr: any[]) {
+  private shots(pr: any[], now: number) {
     const m = new THREE.Matrix4();
+    const trail = now - this.trailT > 45; // a smoke puff behind lobbed things ~20 times a second
+    if (trail) this.trailT = now;
     let n = 0, l = 0;
     for (const s of pr) {
       const [, x, y, z, , , , k] = s;
       if (k === "ball" || k === "pellet") {
         if (n < 400) this.shotMesh.setMatrixAt(n++, m.makeScale(k === "pellet" ? 0.7 : 1.1, 1, 1).setPosition(x, z, y));
-      } else if (l < 64) this.lobMesh.setMatrixAt(l++, m.makeScale(k === "shell" ? 1 : 0.8, 1, 1).setPosition(x, z, y));
+      } else if (k === "shell") {
+        if (l < 64) this.lobMesh.setMatrixAt(l++, m.makeScale(1, 1, 1).setPosition(x, z, y));
+        if (trail) this.puff(x, y, z, "smoke", 14, 600);
+      } else {
+        const o = this.take(k === "tar" ? "tarpot" : "grenade", () => k === "tar" ? this.makePot() : this.makeGrenade());
+        o.position.set(x, z, y);
+        o.rotation.set(now / 90 + s[0], now / 140, 0); // tumbles in flight
+        if (k !== "tar") {
+          const spark = o.userData.spark as THREE.Sprite;
+          spark.scale.setScalar(10 + 6 * Math.random()); // the fuse sputters
+          if (trail) this.puff(x, y, z + 6, "smoke", 9, 500);
+        }
+      }
+    }
+    for (const kind of ["grenade", "tarpot"]) {
+      const list = this.pools.get(kind) ?? [];
+      for (let i = this.used.get(kind) ?? 0; i < list.length; i++) list[i].visible = false;
     }
     this.shotMesh.count = n;
     this.lobMesh.count = l;
@@ -303,12 +339,56 @@ export class FlintScene {
   // ------------------------------------------------------------------ effects
   /** An explosion: a fireball that grows and fades, and a scorch mark that stays. */
   boom(x: number, y: number, r: number, now: number) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12),
-      new THREE.MeshBasicMaterial({ color: "#ff9a2e", transparent: true, opacity: 0.95, depthWrite: false }));
-    mesh.position.set(x, this.ground(x, y) + 10, y);
-    this.scene.add(mesh);
-    this.bursts.push({ mesh, t0: now, life: 650, r: r * 0.75 });
-    this.decal(x, y, r * 0.8, this.scorchTex, true);
+    const parts = explosionParts(r);
+    const ring = new THREE.Mesh(this.ringGeo, this.ringMat.clone());
+    ring.rotation.x = -Math.PI / 2;
+    const gz = this.ground(x, y);
+    ring.position.set(x, gz + 2, y);
+    this.scene.add(ring);
+    this.blasts.push({ x, y, gz, t0: now, parts, sprites: parts.map(() => null), ring, r });
+    this.decal(x, y, r * 0.85, this.scorchTex, true, now);
+  }
+
+  /** A lone particle (a trail puff): a one-part blast with no ring. */
+  private puff(x: number, y: number, z: number, kind: PartKind, size: number, life: number) {
+    const p: Part = { kind, x: 0, y: 0, z, vx: 0, vy: 0, vz: 12, s0: size, s1: size * 2.4, delay: 0, life, grav: 0, drag: 0 };
+    this.blasts.push({ x, y, gz: 0, t0: performance.now(), parts: [p], sprites: [null], ring: null as unknown as THREE.Mesh, r: 0 });
+  }
+
+  private sprite(kind: PartKind): THREE.Sprite {
+    const free = this.spritePool.get(kind) ?? [];
+    this.spritePool.set(kind, free);
+    const s = free.pop();
+    if (s) { s.visible = true; return s; }
+    const additive = kind !== "smoke";
+    const n = new THREE.Sprite(new THREE.SpriteMaterial({ map: kind === "smoke" ? this.smokeTex : kind === "spark" ? this.sparkTex : this.fireTex,
+      transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false }));
+    n.renderOrder = kind === "smoke" ? 2 : 3;
+    this.scene.add(n);
+    return n;
+  }
+
+  private release(kind: PartKind, s: THREE.Sprite) {
+    s.visible = false;
+    this.spritePool.get(kind)!.push(s);
+  }
+
+  private makeGrenade(): THREE.Object3D {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(this.grenadeGeo, this.ironMat);
+    const neck = new THREE.Mesh(this.neckGeo, this.brassMat);
+    neck.position.y = 7;
+    const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.sparkTex, color: "#ffd27a", transparent: true,
+      depthWrite: false, blending: THREE.AdditiveBlending }));
+    spark.position.y = 11;
+    g.add(body, neck, spark);
+    g.userData.spark = spark;
+    return g;
+  }
+
+  private makePot(): THREE.Object3D {
+    const pts = [[0, -7], [6, -6], [8, -1], [6, 5], [3, 7], [3.5, 9]].map(([px, py]) => new THREE.Vector2(px, py));
+    return new THREE.Mesh(new THREE.LatheGeometry(pts, 12), this.potMat);
   }
 
   flash(x: number, y: number, now: number, size = 26, color = "#ffd27a") {
@@ -325,18 +405,19 @@ export class FlintScene {
     setTimeout(() => { this.scene.remove(d); }, 2600);
   }
 
-  private decal(x: number, y: number, r: number, tex: THREE.Texture, keep: boolean) {
+  private decal(x: number, y: number, r: number, tex: THREE.Texture, keep: boolean, now = 0) {
     const d = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2),
       new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     d.rotation.x = -Math.PI / 2;
     d.rotation.z = Math.random() * Math.PI * 2;
     d.position.set(x, this.ground(x, y) + 0.8, y);
     this.scene.add(d);
-    if (keep) { const old = this.scorch.push(d); if (old) this.scene.remove(old); }
+    if (keep) { const old = this.scorch.push({ mesh: d, t0: now }); if (old) this.scene.remove(old.mesh); }
     return d;
   }
 
   private tickBursts(now: number) {
+    this.tickBlasts(now);
     this.bursts = this.bursts.filter((b) => {
       const p = (now - b.t0) / b.life;
       if (p >= 1) { this.scene.remove(b.mesh); return false; }
@@ -348,6 +429,51 @@ export class FlintScene {
       } else (b.mesh.material as THREE.SpriteMaterial).opacity = 1 - p;
       return true;
     });
+  }
+
+  private tickBlasts(now: number) {
+    const col = new THREE.Color();
+    this.blasts = this.blasts.filter((b) => {
+      const t = now - b.t0;
+      let alive = false;
+      b.parts.forEach((p, i) => {
+        const at = partAt(p, t);
+        let s = b.sprites[i];
+        if (!at) {
+          if (s && t > p.delay) { this.release(p.kind, s); b.sprites[i] = null; }
+          if (t <= p.delay) alive = true;
+          return;
+        }
+        alive = true;
+        if (!s) s = b.sprites[i] = this.sprite(p.kind);
+        s.position.set(b.x + at.x, b.gz + at.z, b.y + at.y);
+        s.scale.setScalar(at.size);
+        const mat = s.material as THREE.SpriteMaterial;
+        mat.opacity = partAlpha(p.kind, at.age);
+        if (p.kind === "fire") { const [r, g, bl] = fireColor(at.age); mat.color.setRGB(r * 1.6, g * 1.3, bl); }
+        else if (p.kind === "smoke") mat.color.set(col.setRGB(0.22, 0.2, 0.19).lerp(new THREE.Color(0.45, 0.43, 0.41), at.age));
+        else if (p.kind === "flash") mat.color.setRGB(1.6, 1.5, 1.2);
+        else mat.color.setRGB(1.4, 1.1, 0.6);
+      });
+      if (b.ring) {
+        const k = t / RING_MS;
+        if (k < 1) {
+          b.ring.visible = true;
+          b.ring.scale.setScalar(b.r * (0.2 + 1.1 * Math.sqrt(k)));
+          (b.ring.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k);
+          alive = true;
+        } else if (b.ring.parent) { this.scene.remove(b.ring); (b.ring.material as THREE.Material).dispose(); }
+      }
+      if (!alive) b.sprites.forEach((s, i) => { if (s) this.release(b.parts[i].kind, s); });
+      return alive;
+    });
+    // scorch marks fade away (owner: "a decal on the ground that fades with time")
+    for (let i = this.scorch.items.length - 1; i >= 0; i--) {
+      const sc = this.scorch.items[i];
+      const a = scorchAlpha(now - sc.t0);
+      if (a <= 0) { this.scene.remove(sc.mesh); this.scorch.items.splice(i, 1); continue; }
+      (sc.mesh.material as THREE.MeshBasicMaterial).opacity = a;
+    }
   }
 
   destroy() {
@@ -437,5 +563,35 @@ function radialTex(inner: string, outer: string) {
     gr.addColorStop(1, outer);
     g.fillStyle = gr;
     g.fillRect(0, 0, s, s);
+  }, 128);
+}
+
+/** A soft white blob (tinted per sprite): fireballs. */
+function softTex(_: number) {
+  return canvasTex((g, sz) => {
+    const gr = g.createRadialGradient(sz / 2, sz / 2, 0, sz / 2, sz / 2, sz / 2);
+    gr.addColorStop(0, "rgba(255,255,255,1)");
+    gr.addColorStop(0.35, "rgba(255,255,255,0.85)");
+    gr.addColorStop(0.7, "rgba(255,255,255,0.25)");
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, sz, sz);
+  }, 128);
+}
+
+/** A lumpy smoke puff: overlapping soft blobs, so it doesn't read as a perfect disc. */
+function smokeTexture() {
+  return canvasTex((g, sz) => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 14; i++) {
+      const a = rnd() * Math.PI * 2, d = rnd() * sz * 0.22;
+      const cx = sz / 2 + Math.cos(a) * d, cy = sz / 2 + Math.sin(a) * d, r = sz * (0.16 + rnd() * 0.16);
+      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      gr.addColorStop(0, "rgba(255,255,255,0.5)");
+      gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, sz, sz);
+    }
   }, 128);
 }
