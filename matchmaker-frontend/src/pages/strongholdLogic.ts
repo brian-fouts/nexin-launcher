@@ -5,7 +5,12 @@
 export type Building = {
   id: string
   name: string
-  kind: 'tower' | 'castle' | 'model'
+  kind: 'tower' | 'castle' | 'model' | 'squabble' | 'shop'
+  /** a 'squabble' building or the 'shop': its Castle Squabble RECIPES kind (src/castle/castleBuildingsLogic.ts) or
+   *  'shop', built live by strongholdBuilding.ts */
+  recipe?: string
+  /** it carries its owner's colour in the game: the page offers the player colours */
+  colors?: boolean
   /** a 'model': its private-art file, /art/buildings/<model>.glb (realistic Sketchfab buildings, CC-BY: credits page) */
   model?: string
   /** Tower Defense tower type (models.ts buildTower) and its colour (tower-defense-backend game.json). */
@@ -59,6 +64,51 @@ export const BUILDINGS: Building[] = [
     ['log-tower', 'Log tower', 'A timber watchtower (Asset medieval log building by kifir).', 'candidate: Bling tower'],
   ] as const).map(([id, name, blurb, usedIn]) => ({ id, name, kind: 'model' as const, model: id, blurb, usedIn })),
 ]
+
+/** Castle Squabble's buildings (owner 2026-12-11: buildings belong in the Stronghold, not the Menagerie): every
+ *  spawner plus the Arrow Tower, Healing Shrine and Bank, each built live from the game's recipe in the player's colour. */
+export const SQUABBLE: Building[] = ([
+  ['barracks', 'Orc War Camp'], ['kennel', 'Goblin Den'], ['stable', 'Minotaur Pen'], ['range', 'Centaur Grove'],
+  ['archery', 'Archery Range'], ['mage', 'Shaman Hut'], ['workshop', 'Siege Workshop'],
+  ['roost', 'Dragon Roost'], ['aerie', 'Harpy Eyrie'], ['quarry', 'Troll Quarry'],
+  ['tower', 'Arrow Tower'], ['shrine', 'Healing Shrine'], ['bank', 'Bank'],
+] as const).map(([recipe, name]) => ({
+  id: `building-${recipe}`, name, kind: 'squabble' as const, recipe, colors: true,
+  blurb: 'Built live from the game\'s recipe; pick a player colour, or see the baked sprite at the game camera.',
+  usedIn: 'Castle Squabble',
+}))
+
+/** The shop building every game with a walk-up shop uses (docs/art/shop-stall.md): the shared merchant stall. */
+export const SHOP_STALL: Building = {
+  id: 'building-shop', name: 'Merchant Stall', kind: 'shop', recipe: 'shop',
+  blurb: 'The shared merchant stall, lanterns lit; the same for every side.', usedIn: 'Chonk Sticks and every game with a walk-up shop',
+}
+
+BUILDINGS.push(...SQUABBLE, SHOP_STALL)
+
+/** The list's groups, in order, and their headings. */
+export const GROUPS: [Building['kind'], string][] = [
+  ['model', 'New buildings (for review)'], ['squabble', 'Castle Squabble'], ['shop', 'Shop'], ['castle', 'Castles'], ['tower', 'Towers'],
+]
+
+/** The building the page opens on: ?pick=<id> in the address (a link to new art for review), else the first. */
+export function startBuilding(search: string): Building {
+  const id = new URLSearchParams(search).get('pick')
+  return BUILDINGS.find((b) => b.id === id) ?? BUILDINGS[0]
+}
+
+/** Castle Squabble buildings at the game's scale (a kit tile is 65 game units, a game unit 0.0225 m: an orc grunt is
+ *  80 units and 1.8 m) and the "game camera" view: the baked sprite on grass at the full-map camera (~0.7 CSS px a
+ *  game unit, the review sheets' 1.4 on Retina) and 3x; grass drawn with one 2.5 m tile (the meadow's) every grassPx. */
+export const BUILDING = { metres: 65 * (1.8 / 80), pxPerUnit: 0.7, grassPx: (2.5 / (1.8 / 80)) * 0.7 }
+
+/** The game-camera panel (CSS px): the 1x and 3x sprites side by side; a sprite covers imageUnits() game units
+ *  (2 x VIEW 2.4 x 65 = 312), drawn centred a little low (the building's foot is the image centre). */
+export function gameViewSize(units = 2 * 2.4 * 65) {
+  const one = units * BUILDING.pxPerUnit, three = 3 * one * 0.6 // the 3x view is cropped to the middle 60%
+  const w = Math.round(one + three + 24), h = Math.round(Math.max(one, three) + 24)
+  return { w, h, one: { x: one / 2 + 8, y: h / 2 + 12, size: one }, three: { x: one + 16 + three / 2, y: h / 2 + 12, size: 3 * one } }
+}
 
 /** Upgrade levels worth a look: each changes the build (twin weapons at 5, quad at 10). */
 export const LEVELS = [1, 3, 5, 7, 10] as const

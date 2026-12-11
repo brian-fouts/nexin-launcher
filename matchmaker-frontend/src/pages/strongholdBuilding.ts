@@ -1,5 +1,5 @@
-// A Castle Squabble building in the Menagerie's Buildings group (art brief 2026-12-10: the owner reviews new building
-// art here): built live from the game's RECIPES (src/castle, shared copies of arcade-frontend's) with the stone
+// A Castle Squabble building (or the shared shop stall) on the Stronghold page (owner 2026-12-11: buildings belong in
+// the Stronghold, not the Menagerie): built live from the game's RECIPES (src/castle, shared copies of arcade-frontend's) with the stone
 // shader, in metres at the game's scale, player colour from the swatches. `gameView` bakes the sprite exactly as the
 // game does (same rig) and draws it on grass at the full-map camera (1x) and 3x.
 import * as THREE from 'three'
@@ -8,20 +8,15 @@ import { loadRock } from '../castle/stoneShader'
 import { GRAIN_UNITS, RECIPES, TILE_UNITS } from '../castle/castleBuildingsLogic'
 import { BakeRig, buildingMaterial, loadKit, recipeGeometry, type Kit } from '../castle/castleKitGeometry'
 import { buildMerchantStall } from '../castle/merchantStall'
-import { BUILDING, gameViewSize } from './menagerieLogic'
+import { BUILDING, gameViewSize } from './strongholdLogic'
 
 /** The shop building (docs/art/shop-stall.md): the shared merchant stall, Chonk Sticks' 36 x 60 footprint, game units
  *  in metres like the units (a grunt is 80 units, 1.8 m), lanterns lit (the in-reach look); the arcade's tilted camera. */
 export const SHOP = { kind: 'shop', w: 36, d: 60, metres: 1.8 / 80, tilt: 0.6 }
 
-type Listener = (e: { name?: string }) => void
-
 export class BuildingActor {
   readonly object = new THREE.Group()
   readonly position = new THREE.Vector3()
-  readonly gaits: string[] = []
-  readonly actions: string[] = []
-  readonly gears: Record<string, number> = { walk: 0 } // it never moves
   readonly stats = { vertices: 0, bones: 0, triangles: 0 }
   size = 1
   private player = { value: new THREE.Color() }
@@ -144,12 +139,6 @@ export class BuildingActor {
     for (const [t, x] of [['1x (full-map camera)', 8], ['3x', one.x + one.size / 2 + 8]] as const) { g.strokeText(t, x, h - 8); g.fillText(t, x, h - 8) }
     return out
   }
-
-  on(_type: string, _fn: Listener) { /* a building never acts */ }
-  move(_o: { speed: number; heading?: number; gait?: string }) { /* it never moves */ }
-  stop() { /* */ }
-  async play(verb: string, _opts?: unknown): Promise<string> { return verb === 'stand' ? 'done' : 'refused' }
-  update(_dt: number) { /* still */ }
 
   dispose() {
     this.object.removeFromParent()

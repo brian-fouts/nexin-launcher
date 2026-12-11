@@ -6,10 +6,9 @@ import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
-import { BuildingActor } from './menagerieBuilding'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 
-type Actor = Animal | CharacterActor | WagonActor | BuildingActor
+type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
 
 const CIRCLE = 9 // metres: the path the animal walks around
@@ -111,9 +110,7 @@ export class MenagerieScene {
   async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | null> {
     const token = ++this.token
     const start = new THREE.Vector3(CIRCLE, 0, 0)
-    const a: Actor = c.building
-      ? await BuildingActor.load(start, c.building, this.color)
-      : c.vehicle === 'wagon'
+    const a: Actor = c.vehicle === 'wagon'
       ? await WagonActor.load(start, this.color)
       : c.model
       ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint })
@@ -130,7 +127,7 @@ export class MenagerieScene {
     a.on('death', () => { this.dead = true; this.emit() })
     // frame it: the camera distance from the animal's size (body length ~ size)
     // (the meshes carry a huge bounding sphere on purpose, so measure the built vertices instead)
-    const wagon = a instanceof WagonActor || a instanceof BuildingActor // sized in code
+    const wagon = a instanceof WagonActor // sized in code
     let span = isCharacter(a) || wagon ? a.size * 1.2 : 2.2
     if (!isCharacter(a) && !wagon) {
       const pos = (a as unknown as { data: { pos: Float32Array } }).data.pos
@@ -175,21 +172,7 @@ export class MenagerieScene {
   /** The player colour of art that carries one (the Catapult Wagon's banner). */
   setColor(css: string) {
     this.color = css
-    if (this.animal instanceof WagonActor || this.animal instanceof BuildingActor) this.animal.setColor(css)
-  }
-
-  private grass: HTMLImageElement | null = null
-
-  /** A building's baked sprite on grass as the game shows it (1x full-map camera, and 3x); null for anything else. */
-  async gameView(): Promise<HTMLCanvasElement | null> {
-    const a = this.animal
-    if (!(a instanceof BuildingActor)) return null
-    if (!this.grass) {
-      this.grass = new Image()
-      this.grass.src = '/art-textures/grass_color.jpg'
-    }
-    await this.grass.decode().catch(() => undefined)
-    return a.gameView(this.color, this.grass)
+    if (this.animal instanceof WagonActor) this.animal.setColor(css)
   }
 
   standStill() {

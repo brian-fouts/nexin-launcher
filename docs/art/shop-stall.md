@@ -29,6 +29,6 @@ One shop building for every game with a walk-up shop: a travelling merchant's ba
   `scripts/tests/test_shared_art.sh`).
 - **Chonk Sticks:** baked by `arcade-frontend/tools/stall-bake` (orcs' camera, sun top left) into
   `public/sprites/chonk-sticks/stall-{left,right}-{off,on}.png` (169 KB for all four); `drawStall()` unchanged.
-- **Review:** the Menagerie, "Merchant Stall (shop)" (`/menagerie?pick=building-shop`): 3D orbit (lanterns lit) and
+- **Review:** the Stronghold, "Merchant Stall" (`/stronghold?pick=building-shop`; moved from the Menagerie 2026-12-11): 3D orbit (lanterns lit) and
   the game-camera view.
 - A new game with a walk-up shop: bake its frames with the stall-bake rig at its own footprint, or build it live.

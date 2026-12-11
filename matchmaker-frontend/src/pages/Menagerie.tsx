@@ -18,17 +18,6 @@ export default function Menagerie() {
   const [query, setQuery] = useState('')
   const shown = search(ALL, query)
   const [color, setColor] = useState<string>(PLAYER_COLORS[0])
-  const [gameCam, setGameCam] = useState(false)
-  const camHost = useRef<HTMLDivElement>(null)
-
-  // a building's "game camera" view: its baked sprite on grass at 1x (full map) and 3x, redrawn per colour
-  useEffect(() => {
-    const el = camHost.current
-    if (!gameCam || !creature.building || loading || !el) return
-    let live = true
-    void sceneRef.current?.gameView().then((c) => { if (live && c) el.replaceChildren(c) })
-    return () => { live = false }
-  }, [gameCam, creature, color, loading])
 
   useEffect(() => {
     let disposed = false
@@ -59,8 +48,8 @@ export default function Menagerie() {
     try {
       const a = await s.show(c, d)
       if (!a) return // replaced by a newer pick
-      setBtns(c.building ? [] : buttons(a.gaits, a.actions, c.labels))
-      setStats(c.building ? `${('triangles' in a.stats ? a.stats.triangles : 0).toLocaleString()} triangles · baked into the game's sprite` : `${a.stats.vertices.toLocaleString()} vertices · ${a.stats.bones} bones` +
+      setBtns(buttons(a.gaits, a.actions, c.labels))
+      setStats(`${a.stats.vertices.toLocaleString()} vertices · ${a.stats.bones} bones` +
         (c.model ? (c.flies ? ` · flies ${(a.gears.fly ?? 0).toFixed(1)} m/s, always airborne` : ` · walks ${(a.gears.walk ?? 0).toFixed(2)} m/s`) : '') +
         (c.model && 'slip' in a && window.location.search.includes('debug') ? ` · foot slip ${JSON.stringify(a.slip)}` : ''))
       setLoading(null)
@@ -120,7 +109,6 @@ export default function Menagerie() {
               {creature.review && <div className="mng-review">For review: {creature.review}</div>}
             </div>
             <div className="mng-hint">drag to orbit · scroll to zoom</div>
-            {creature.building && gameCam && <div className="mng-gamecam" ref={camHost} aria-label="baked sprite at the game camera" />}
           </div>
           <div className="mng-detail">
             Detail:
@@ -136,13 +124,6 @@ export default function Menagerie() {
                 <button key={css} title={css} aria-label={`colour ${css}`} className={'mng-swatch' + (color === css ? ' on' : '')}
                   style={{ background: css }} onClick={() => { setColor(css); sceneRef.current?.setColor(css) }} />
               ))}
-            </div>
-          )}
-          {creature.building && (
-            <div className="mng-detail">
-              View:
-              <button className={'mng-btn' + (!gameCam ? ' on' : '')} onClick={() => setGameCam(false)}>3D (orbit)</button>
-              <button className={'mng-btn' + (gameCam ? ' on' : '')} disabled={!!loading} onClick={() => setGameCam(true)}>Game camera (baked sprite, 1x)</button>
             </div>
           )}
           <div className="mng-buttons">

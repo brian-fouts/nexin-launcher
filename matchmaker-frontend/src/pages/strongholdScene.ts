@@ -14,6 +14,8 @@ import { FlameJets, type JetInput } from '../stronghold/td/render/flame'
 import type { ProjectileRow, PuddleRow } from '../stronghold/td/game/protocol'
 import type { Building } from './strongholdLogic'
 import { arc, dummyAt, fireOf, flight, shotsDue } from './strongholdFire'
+import { BuildingActor } from './strongholdBuilding'
+import { PLAYER_COLORS } from './menagerieLogic'
 
 /** How far the practice dummy walks from the tower (Tower Defense units; tower ranges are ~28-45). */
 const RANGE = 30
@@ -66,6 +68,9 @@ export class StrongholdScene {
   private tower: TowerModel | null = null
   private castle: Castle | null = null
   private model: THREE.Object3D | null = null
+  private built: BuildingActor | null = null
+  private color = PLAYER_COLORS[0]
+  private grass: HTMLImageElement | null = null
   private fx: FX
   private raf = 0
   private last = performance.now()
@@ -149,6 +154,8 @@ export class StrongholdScene {
     if (this.tower) this.scene.remove(this.tower.root)
     if (this.castle) this.scene.remove(this.castle.group)
     if (this.model) this.scene.remove(this.model)
+    this.built?.dispose()
+    this.built = null
     this.tower = null
     this.castle = null
     this.model = null
@@ -167,6 +174,14 @@ export class StrongholdScene {
       this.scene.add(t.root)
       this.dummy.visible = this.firingOn
       this.frameObject(t.root, this.firingOn ? RANGE + 6 : 0)
+      return
+    }
+    if (b.kind === 'squabble' || b.kind === 'shop') { // built live from the game's recipe (or the shared stall), in metres
+      const a = await BuildingActor.load(new THREE.Vector3(), b.recipe!, this.color)
+      if (token !== this.token) { a.dispose(); return }
+      this.built = a
+      this.scene.add(a.object)
+      this.frameObject(a.object)
       return
     }
     if (b.kind === 'model') { // a realistic building from the private art, framed whole
@@ -282,6 +297,21 @@ export class StrongholdScene {
       return true
     })
   }
+  /** The player colour of a Castle Squabble building (roofs, flags, doors). */
+  setColor(css: string) { this.color = css; this.built?.setColor(css) }
+
+  /** A Castle Squabble building's baked sprite on grass as the game shows it (1x full-map camera, and 3x). */
+  async gameView(): Promise<HTMLCanvasElement | null> {
+    const a = this.built
+    if (!a) return null
+    if (!this.grass) {
+      this.grass = new Image()
+      this.grass.src = '/art-textures/grass_color.jpg'
+    }
+    await this.grass.decode().catch(() => undefined)
+    return a.gameView(this.color, this.grass)
+  }
+
   setStage(stage: number) { this.castle?.setStage(stage) }
   setBurning(on: boolean) { this.castle?.setBurning(on) }
 

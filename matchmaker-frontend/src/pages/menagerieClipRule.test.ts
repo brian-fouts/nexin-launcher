@@ -43,7 +43,7 @@ function missingKinds(gaits: string[], actions: string[]): Kind[] {
 }
 
 const rule = (c: Creature, clips: string[]) => { const { gaits, actions } = characterClips(c, clips); return missingKinds(gaits, actions) }
-const creatures = ALL.filter((c) => !c.building) // buildings are not creatures: no moves at all
+const creatures = ALL
 const expected = (c: Creature) => CLIP_RULE_EXCEPTIONS[c.id]?.missing ?? []
 
 describe('Menagerie animation rule: move, attack, hit and die for every creature (owner 2026-12-08)', () => {
@@ -51,9 +51,9 @@ describe('Menagerie animation rule: move, attack, hit and die for every creature
     expect(CLIP_RULE_EXCEPTIONS).toEqual({})
   })
 
-  it('checks every entry but the buildings, and the exceptions name real creatures', () => {
+  it('checks every entry (buildings live in the Stronghold), and the exceptions name real creatures', () => {
     expect(creatures.length).toBeGreaterThan(30)
-    expect(ALL.filter((c) => c.building).every((c) => !c.model && !c.vehicle)).toBe(true)
+    expect(ALL.some((c) => c.species === 'building')).toBe(false)
     for (const id of Object.keys(CLIP_RULE_EXCEPTIONS)) expect(creatures.map((c) => c.id)).toContain(id)
   })
 

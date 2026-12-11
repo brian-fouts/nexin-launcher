@@ -251,6 +251,10 @@ credits: Kenney Castle Kit line names the new pieces.
 
 ### Where the owner reviews it
 
+**Moved 2026-12-11 (owner: "buildings are in the beastiary managerie for some reason. those are meant to be in
+stronghold"):** the buildings now live on the Stronghold page (`/stronghold`, group "Castle Squabble", deep link
+`/stronghold?pick=building-<kind>`) with the same swatches and game-camera view. Original brief text:
+
 The Menagerie (`/menagerie`) gets a **Buildings** group, like the Vehicles group: one entry per Castle Squabble
 building (all 13 spawners + Arrow Tower, Shrine, Bank), built live from `RECIPES` with the stoneShader, orbitable,
 with the player-colour swatches (`colors: true`). Archery Range and Siege Workshop carry `review: 'New: ...'`; the
