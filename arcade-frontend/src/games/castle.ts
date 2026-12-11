@@ -33,6 +33,7 @@ import { STEPS, bakeStep } from "./castleSpriteLogic";
 import { PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
+import { ARROW_WEAPONS, drawArrows, newArrow, type Arrow } from "./arrowFx";
 
 /** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame). */
 export type CastleOpts = { fitAll?: boolean };
@@ -80,6 +81,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   let sel: string | null = null;
   let striking = false;
   const fx: Fx[] = [];
+  const arrows: Arrow[] = []; // archers' and arrow towers' shots in flight (arrowFx.ts), never a beam
   // dragon breath: a cone of fire from the Fire Dragon's mouth (it flies, so the mouth is above its ground spot)
   const breaths: { id: number; x: number; y: number; x2: number; y2: number; t0: number }[] = [];
   let breathId = 0;
@@ -305,6 +307,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           play("whoosh1|whoosh2|whoosh3", { vol: 0.3, gap: 0.15 });
         } else if (e.k === "shot" && e.a === "siege" && monsters?.fired(e.x, e.y, e.x2, e.y2)) {
           play("thud1|thud2", { vol: 0.25, gap: 0.2 }); // a Catapult Wagon's boulder (drawn in 3D: no line)
+        } else if (e.k === "shot" && ARROW_WEAPONS.has(e.a)) {
+          arrows.push(newArrow(e.x, e.y, e.x2, e.y2, now));
         } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
           if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
@@ -509,6 +513,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       t0 = pnow();
       drawBreaths(g2, now);
       drawSweeps(g2, now);
+      drawArrows(g2, arrows, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
       perfAdd("fx", t0);

@@ -66,7 +66,13 @@ frames. Rules:
    the Harpy body sat still under its flapping wings and a review called that minor).
 4. **Name the worst flaw of every clip**, or write "none visible" with the frame range you checked. A review that only
    lists PASS lines is not a review.
-5. You may FAIL animation on your own. You **may not PASS** a new creature's motion alone: the last step is the owner
+5. **Attacks and their effects match the weapon** (owner 2026-12-11: Castle Squabble archers "shooting lasers
+   instead of arrows"; no review caught it). For every attacking unit or tower, watch it fight in the game itself
+   (not only the Menagerie) and name what leaves the weapon: a bow looses a visible arrow that flies (shaft, head,
+   arc) and lands; a catapult throws a boulder; a dragon breathes; only magic may be a bolt or beam. A straight
+   line, flash or beam from a bow, crossbow, ballista or sling is a FAIL. Check the code path too when unsure
+   (`grep` the shot/fx handler for what each weapon draws).
+6. You may FAIL animation on your own. You **may not PASS** a new creature's motion alone: the last step is the owner
    watching the look checkpoint (static model + idle/move live in the Menagerie) and then the full set; write
    `RESULT: PASS (pending owner motion check)` and list the GIF paths for the owner.
 
