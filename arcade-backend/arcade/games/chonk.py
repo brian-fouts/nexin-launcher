@@ -23,7 +23,10 @@ HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 900, RIVER_W + BANK + 20, 13, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6
-RESPAWN, SHIELD = 3.0, 1.5
+# owner 2026-12-11: "invincible for 5 seconds after spawning or until taking a non-shop action"
+RESPAWN, SHIELD = 3.0, 5.0
+BOT_SHIELD_IDLE = (1.0, 2.0)  # a freshly spawned bot stands this long (s) before moving or throwing (G4)
+BOT_SHIELD_ALERT = 260  # ... unless an enemy hook flies this close (px), the same distance bots dodge at
 # a few boulders per bank to hide behind (x, y, w, h); mirrored across the river
 _LEFT = [(40, 150, 60, 70), (95, 420, 55, 90), (30, 690, 70, 60)]
 ROCKS = _LEFT + [(W - x - w, H - y - h, w, h) for x, y, w, h in _LEFT]
@@ -369,6 +372,9 @@ class Game(BaseGame):
         if msg.get("act") == "buy":  # intent only: the server checks range, price, level cap and the slot (tech X2)
             self.buy(pid, msg.get("slot"))
             return
+        # the spawn shield ends on a move (WASD or right-click) or a hook throw; aim, Stop and zero WASD keep it (C10/C11)
+        if num(msg.get("mx"), 0, -1, 1) or num(msg.get("my"), 0, -1, 1) or "gx" in msg or msg.get("act") == "hook":
+            self._break_shield(c)
         # WASD (mx/my) wins and drops the move orders; a right-click (gx/gy) orders a move, shift (queue) adds it
         c.kx, c.ky = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
         c.mx, c.my = c.kx, c.ky
@@ -385,7 +391,12 @@ class Game(BaseGame):
         if msg.get("act") == "hook":
             c.want_hook = True
 
-    # ---------------------------------------------------------------- movement
+    @staticmethod
+    def _break_shield(c):
+        """The one place the spawn shield ends early: a move order or a hook throw, from a person (command) or a bot (C10).
+        Buying, Stop, aiming, being dragged or pushed never call it."""
+        c.shield = 0.0
+
     # ---------------------------------------------------------------- shop
     @staticmethod
     def near_shop(c):
@@ -447,6 +458,7 @@ class Game(BaseGame):
         c.hp, c.alive, c.shield, c.dragged_by = c.max_hp, True, SHIELD, None
         c.life_hits = 0
         c.ai["path"] = []
+        c.ai["idle"] = None  # bots pick their after-spawn idle on their first shielded tick (G4)
 
     def _walk(self, c, nx, ny):
         r = c.r
@@ -469,6 +481,8 @@ class Game(BaseGame):
             if c.pid not in self.bots and not (c.kx or c.ky):
                 d = route.steer(c.route, c.x, c.y, 8)
                 c.mx, c.my = d if d else (0.0, 0.0)
+                if d and c.alive:  # following a move order is moving (an order given while down walks you on spawn)
+                    self._break_shield(c)
         for c in self.chonks.values():
             self._earn(c, "passive", PASSIVE_GOLD * dt)
             c.cd = max(0.0, c.cd - dt)
@@ -649,13 +663,13 @@ class Game(BaseGame):
             v.x, v.y = o.x + math.cos(a) * (o.r + v.r + 2), o.y + math.sin(a) * (o.r + v.r + 2)
             v.x, v.y = clamp(v.x, v.r, W - v.r), clamp(v.y, v.r, H - v.r)
             v.x = self._on_bank(bank_of(o.x), v.x, v.r)  # landed on the thrower's bank, never in the river
-            if v.alive and v.team != o.team:
+            if v.alive and v.team != o.team and v.shield <= 0:  # C12: no chomp on a shielded chonk
                 self.emit("chomp", x=v.x, y=v.y)
                 self._damage(o, v, CHOMP_DMG, how="chomp")
 
     def _damage(self, att, v, raw, how="hook"):
         """`raw` before upgrades and armor; a bullseye kills outright (ignores health and armor, Decision 4)."""
-        if not v.alive:
+        if not v.alive or v.shield > 0:  # C12: one guard, so every damage source respects the spawn shield
             return
         v.hp = 0 if how == "bullseye" else v.hp - self.hit_damage(raw, att, v)
         if v.hp <= 1e-9:
@@ -780,6 +794,34 @@ class Game(BaseGame):
             self._bot_buy(c)
             return
         ai = c.ai
+        if self._bot_shielded_idle(c, dt):
+            return
+        self._bot_act(c, dt)
+        if c.mx or c.my or c.want_hook:  # same rule as people: moving or throwing ends the shield (C10)
+            self._break_shield(c)
+
+    def _bot_shielded_idle(self, c, dt):
+        """G4: a freshly shielded bot stands still for a random 1-2 s (it may still buy) so it doesn't drop its shield
+        on its first tick; an enemy hook within BOT_SHIELD_ALERT px ends the wait. True while idling."""
+        ai = c.ai
+        if c.shield <= 0:
+            return False
+        if ai.get("idle") is None:
+            ai["idle"] = self.rng.uniform(*BOT_SHIELD_IDLE)
+        ai["idle"] -= dt
+        threat = any(not h["back"] and (o := self.chonks.get(h["o"])) and o.team != c.team
+                     and dist(h["x"], h["y"], c.x, c.y) < BOT_SHIELD_ALERT for h in self.hooks)
+        if ai["idle"] <= 0 or threat:
+            ai["idle"] = 0.0
+            return False
+        c.mx = c.my = 0.0
+        c.want_hook = False
+        if self.can_shop(c):
+            self._bot_buy(c)
+        return True
+
+    def _bot_act(self, c, dt):
+        ai = c.ai
         ai["t"] -= dt
         if self._bot_shop(c):
             gx, gy = ai["path"][0]
@@ -865,7 +907,7 @@ class Game(BaseGame):
         out = {
             "w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "score": self.score, "limit": self.limit,
             "chonks": [{"q": route.view(c.route, r1) if c.pid == pid else [], "id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),
-                        "a": round(c.a, 2), "r": c.r, "hp": round(c.hp, 1), "mhp": c.max_hp, "lv": c.level, "sh": c.shield > 0,
+                        "a": round(c.a, 2), "r": c.r, "hp": round(c.hp, 1), "mhp": c.max_hp, "lv": c.level, "sh": round(c.shield, 1) or 0,
                         "dr": c.dragged_by is not None, "bf": sorted(c.buffs)}
                        for c in self.chonks.values() if c.alive and seen(c)],
             "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks if hook_seen(h)],

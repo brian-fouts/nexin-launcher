@@ -272,6 +272,18 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    (or until an enemy hook comes within 260 px) before moving or throwing, so it doesn't drop its shield on its first
    tick; it still buys while shielded. Test: a freshly spawned bot keeps its shield >= 1 s with no enemy hook near,
    and drops it at once when one comes near.
+   **Done 2026-12-11:** `SHIELD = 5.0`; `_break_shield(c)` is the one place it ends early: `command()` on nonzero
+   mx/my, a `gx` key or `act: "hook"` (buy returns first; Stop, aim-only and zero-WASD packets keep it), `step()` when a
+   person's move order steers them (an order given while down walks you on spawn), and `_bot` when a bot sets mx/my or
+   wants a hook. `_damage` returns early on `v.shield > 0` and `_land` skips the chomp; the hook block (no drag, no
+   bullseye) was already there. Bots (G4): `_bot_shielded_idle` stands a shielded bot still for a random 1-2 s
+   (BOT_SHIELD_IDLE), ended early by an enemy hook within 260 px (BOT_SHIELD_ALERT); it still buys meanwhile.
+   Snapshot `sh` = seconds left (0.1 s, 0 = none). Client: chonkShieldLogic.ts `drawShield` (faint ring + countdown
+   arc from the top, two arc calls, no allocations), "BLOCKED" text + burst + anvil on a blocked hook, and a
+   "Shield Ns" row in your panel while it lasts. Tests: test_chonk_shield.py (client message shapes from input.ts:
+   aim/stop/buy keep it, WASD/right-click/hook end it; 5 s idle; no hook/bullseye/chomp/damage; teammate drag keeps
+   it; `sh` and the 5v5 state <= 2.5 KB; bot idle 1-2 s over 8 seeds, buys while shielded, hook near ends it, idles
+   again after respawn), chonkShieldLogic.test.ts.
 4. **Even teams** (game-dev; arcade-backend, arcade-frontend). a) First fix `BaseGame.add_bot` pid reuse
    (`bot-{len+1}` collides after a removal and silently adds nothing): monotonic counter + test (C13).
    b) chonk.py `rebalance()` runs from `begin()` (room._begin adds humans, then host bots, then begin) and after any

@@ -167,6 +167,7 @@ def test_bullseye_ignores_health_and_armor():
     a, b = left_right(g)
     b.up["armor"] = b.up["health"] = 20
     g._spawn(b)
+    b.shield = 0  # the 5 s spawn shield blocks every hit (owner 2026-12-11 step 3)
     g._damage(a, b, 0, how="bullseye")
     assert not b.alive and g.score[a.team] == 1
 
@@ -419,7 +420,7 @@ def test_match_log_has_what_step_5b_needs():
         g.step(DT)
     a = g.chonks["h"]
     v = next(c for c in g.chonks.values() if c.team != a.team)
-    v.alive = True
+    v.alive, v.shield = True, 0
     g._damage(a, v, 0, how="bullseye")
     g.step(DT)
     rec = g.match_log()
@@ -449,6 +450,7 @@ async def test_room_logs_one_matchlog_line_when_chonk_ends(caplog):
     await r.command(s, {"type": "start"})
     a = r.game.chonks["a"]
     v = next(c for c in r.game.chonks.values() if c.team != a.team)
+    v.shield = 0
     with caplog.at_level(logging.INFO, logger="arcade.matchlog"):
         r.game._damage(a, v, 0, how="bullseye")
         r.tick(DT)
