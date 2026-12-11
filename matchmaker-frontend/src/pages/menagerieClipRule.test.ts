@@ -19,13 +19,12 @@ const KINDS: Kind[] = ['move', 'attack', 'hit', 'die']
  * the test (remove it). Audit and fix plan: docs/art/menagerie.md "Animation rule audit".
  */
 const CLIP_RULE_EXCEPTIONS: Record<string, { missing: Kind[]; reason: string }> = {
-  centaur: { missing: ['hit'], reason: 'source has only an idle; centaurClips.ts makes walk, run, attack and die in code, no hit yet (artist: add a code-made hit flinch)' },
   'fire-dragon': { missing: ['hit'], reason: 'no hit clip; attack is breath on the fly clip, death is posed in code (dragonPose); artist: add a hit' },
   'ice-dragon': { missing: ['hit'], reason: 'no hit clip; attack is breath on the fly clip, death is posed in code (dragonPose); artist: add a hit' },
 }
 
 /** Clips menagerieCharacter makes in code for a model (centaurClips.ts: only when the file has no walk). */
-const CODE_CLIPS: Record<string, string[]> = { centaur: ['walk', 'run', 'attack', 'die'] }
+const CODE_CLIPS: Record<string, string[]> = { centaur: ['walk', 'run', 'attack', 'die', 'hit'] }
 const MANIFEST = modelClips as unknown as Record<string, string[]>
 
 /** A model's gaits and actions as menagerieCharacter derives them (gaits = walk/run/fly; the rest are actions). */
@@ -87,7 +86,7 @@ describe('Menagerie animation rule: move, attack, hit and die for every creature
     const base = { id: 'x', species: 'human', name: 'X', seed: 1, model: 'x' } as Creature
     expect(rule(base, ['walk', 'attack', 'die'])).toEqual(['hit'])
     expect(rule(base, ['idle'])).toEqual(['move', 'attack', 'hit', 'die'])
-    expect(rule({ ...base, model: 'centaur' }, ['Idle'])).toEqual(['hit'])
+    expect(rule({ ...base, model: 'centaur' }, ['Idle'])).toEqual([])
     const dragon = { ...base, flies: true, breath: 'fire', moves: { breath: { clip: 'fly' } } } as Creature
     expect(rule(dragon, ['fly', 'idle', 'sit', 'walk'])).toEqual(['hit'])
     expect(rule({ ...base, flies: true }, ['walk', 'attack', 'hit', 'die'])).toEqual(['move'])

@@ -12,7 +12,23 @@ export const GAITS = {
 } as const
 export const REAR = { length: 1.7, pitch: 0.75 }
 export const FALL = { length: 1.9, roll: 1.45 }
+/**
+ * Hit (art brief 2026-12-11): struck from the front, it startles. The forehand jolts up in a small half-rear (pelvis
+ * pitch, radians: at most a third of REAR.pitch, so it never reads as the attack), the left front leg snaps up and
+ * stamps once, the tail flicks once and the human torso recoils back with the head turned aside, then it settles.
+ * Seconds: `in` to the peak, `hold`, `out` to stand; `torso` / `head` radians.
+ */
+export const HIT = { length: 0.7, in: 0.1, hold: 0.06, out: 0.45, pitch: 0.2, torso: 0.25, head: 0.45, tail: 1.0 }
 const FPS = 30
+const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }
+
+/** The hit's weights at t: body recoil `r`, the front leg's snap-and-stamp `leg`, the tail flick `tail` (-1..1). */
+export function hitWeights(t: number): { r: number; leg: number; tail: number } {
+  const r = ease(t / HIT.in) * (1 - ease((t - HIT.in - HIT.hold) / HIT.out))
+  const leg = ease(t / 0.09) * (1 - ease((t - 0.15) / 0.17)) // up fast, stamped back down by ~0.32 s
+  const u = Math.min(1, Math.max(0, (t - 0.03) / 0.45))
+  return { r, leg, tail: Math.sin(Math.PI * u) * (1 - 0.6 * u) }
+}
 
 type Leg = 'LF' | 'RF' | 'LH' | 'RH'
 
@@ -35,8 +51,9 @@ function boneName(root: THREE.Object3D, part: string): string {
 }
 
 /**
- * The centaur's walk, run (gallop), attack (rears up and lashes out with its front hooves) and die (its legs buckle and
- * it rolls onto its side). `root` is the model at rest; `idle` (if any) gives the upper body's pose while it moves.
+ * The centaur's walk, run (gallop), attack (rears up and lashes out with its front hooves), die (its legs buckle and
+ * it rolls onto its side) and hit (HIT: it startles). `root` is the model at rest; `idle` (if any) gives the upper
+ * body's pose while it moves.
  */
 export function centaurClips(root: THREE.Object3D, idle?: THREE.AnimationClip): THREE.AnimationClip[] {
   root.updateMatrixWorld(true)
@@ -55,13 +72,18 @@ export function centaurClips(root: THREE.Object3D, idle?: THREE.AnimationClip): 
   // a rotation of `angle` about a world axis, as a change to `bone`'s local rotation (from its rest pose)
   const restQ = new Map<THREE.Object3D, THREE.Quaternion>(), restW = new Map<THREE.Object3D, THREE.Quaternion>()
   const remember = (o: THREE.Object3D) => { restQ.set(o, o.quaternion.clone()); restW.set(o, o.getWorldQuaternion(new THREE.Quaternion())) }
-  for (const o of [pelvis, chest, ...Object.values(legs).flat()]) remember(o)
+  // the hit's human torso (the spine under the chest hub), head and tail
+  const torso = ['Spine1', 'Spine2', 'Spine3'].map((n) => findUnder(chest, n)).filter(Boolean) as THREE.Object3D[]
+  const head = firstNamed(chest, /^(Cabeza|CATRigHead)/)
+  const tail = ['Tail1', 'Tail2', 'Tail3', 'Tail4', 'Tail5'].map((n) => findUnder(pelvis, n, chest)).filter(Boolean) as THREE.Object3D[]
+  for (const o of [pelvis, chest, ...Object.values(legs).flat(), ...torso, ...(head ? [head] : []), ...tail]) remember(o)
   const turn = (o: THREE.Object3D, axis: THREE.Vector3, angle: number, extra?: THREE.Quaternion) => {
     const local = axis.clone().applyQuaternion(restW.get(o)!.clone().invert())
     const q = restQ.get(o)!.clone().multiply(new THREE.Quaternion().setFromAxisAngle(local, angle))
     return extra ? q.multiply(extra) : q
   }
   const hubY = pelvis.position.clone()
+  const up = new THREE.Vector3(0, 1, 0)
 
   // the upper body holds the idle's first pose while the legs move
   const still = idle ? idle.tracks.filter((t) => !/LLeg|RLeg|Hub001|Tail/.test(t.name)).map((t) => {
@@ -69,6 +91,14 @@ export function centaurClips(root: THREE.Object3D, idle?: THREE.AnimationClip): 
     const T = t.constructor as new (n: string, times: number[], values: number[]) => THREE.KeyframeTrack
     return new T(t.name, [0], Array.from(t.values.slice(0, k)))
   }) : []
+
+  // the upper body's own pose in those clips (the idle's first frame), so the hit's torso recoil starts and ends on it
+  const held = new Map(still.filter((t) => t.name.endsWith('.quaternion')).map((t) => [t.name.slice(0, -'.quaternion'.length), new THREE.Quaternion().fromArray(Array.from(t.values))]))
+  const turnHeld = (o: THREE.Object3D, axis: THREE.Vector3, angle: number) => {
+    const parentW = restW.get(o)!.clone().multiply(restQ.get(o)!.clone().invert())
+    const local = axis.clone().applyQuaternion(parentW.invert())
+    return (held.get(o.name) ?? restQ.get(o)!).clone().premultiply(new THREE.Quaternion().setFromAxisAngle(local, angle))
+  }
 
   const clip = (name: string, length: number, pose: (t: number) => { q: Map<THREE.Object3D, THREE.Quaternion>; hub?: THREE.Vector3 }) => {
     const n = Math.max(2, Math.round(length * FPS)), times: number[] = [], qs = new Map<THREE.Object3D, number[]>(), hub: number[] = []
@@ -102,7 +132,6 @@ export function centaurClips(root: THREE.Object3D, idle?: THREE.AnimationClip): 
     })
   }
 
-  const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }
   const attack = clip('attack', REAR.length, (t) => {
     // up on its hind legs, front hooves lashing, then back down
     const r = ease(t / 0.45) * (1 - ease((t - 1.15) / 0.5))
@@ -128,7 +157,21 @@ export function centaurClips(root: THREE.Object3D, idle?: THREE.AnimationClip): 
     for (const leg of ['LH', 'RH'] as Leg[]) legs[leg].forEach((o, i) => q.set(o, turn(o, side, i === 0 ? 0.5 * b : i === 1 ? -1.1 * b : 1.0 * b)))
     return { q, hub: hubY.clone().multiply(new THREE.Vector3(1, 1 - 0.55 * b - 0.15 * roll, 1)) }
   })
-  return [gait('walk'), gait('run'), attack, die]
+  const hit = clip('hit', HIT.length, (t) => {
+    // the forehand jolts up (hind hooves planted: the hind legs turn back by as much as the pelvis tips), the left fore
+    // snaps up and stamps, the tail flicks, the torso recoils back and the head turns aside
+    const { r, leg, tail: f } = hitWeights(t)
+    const q = new Map<THREE.Object3D, THREE.Quaternion>()
+    q.set(pelvis, turn(pelvis, side, HIT.pitch * r))
+    for (const l of ['LH', 'RH'] as Leg[]) legs[l].forEach((o, i) => q.set(o, turn(o, side, i === 0 ? -HIT.pitch * r : 0)))
+    legs.LF.forEach((o, i) => q.set(o, turn(o, side, i === 0 ? 0.8 * leg : i === 1 ? -1.5 * leg : -0.4 * leg)))
+    legs.RF.forEach((o, i) => q.set(o, turn(o, side, i === 0 ? -0.5 * HIT.pitch * r : 0)))
+    torso.forEach((o) => q.set(o, turnHeld(o, side, (HIT.torso / torso.length) * r)))
+    if (head) q.set(head, turnHeld(head, up, HIT.head * r))
+    tail.forEach((o, i) => q.set(o, turn(o, forward, (HIT.tail / tail.length) * f * (1 + 0.3 * i)))) // the hanging tail swings sideways
+    return { q }
+  })
+  return [gait('walk'), gait('run'), attack, die, hit]
 }
 
 /** The first bone under `root` whose CAT name has `part` (not inside `skip`, e.g. the hind legs aren't the front's). */
@@ -141,4 +184,11 @@ function findUnder(root: THREE.Object3D, part: string, skip?: THREE.Object3D): T
   }
   root.children.forEach(visit)
   return hit
+}
+
+/** The first object under `root` (depth first) whose name matches. */
+function firstNamed(root: THREE.Object3D, re: RegExp): THREE.Object3D | null {
+  const found: THREE.Object3D[] = []
+  root.traverse((o) => { if (o !== root && re.test(o.name)) found.push(o) })
+  return found[0] ?? null
 }
