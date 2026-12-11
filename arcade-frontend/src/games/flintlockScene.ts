@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { Heights, POWER_LOOK, Ring, TEAM, rayGround, type Static } from "./flintlockLogic";
+import { Heights, POWER_LOOK, Ring, TEAM, rayGround, tileBox, type Static } from "./flintlockLogic";
 
 const WALL_DRAW = 110; // walls block everything on the server; drawn lower so the tilted camera sees past them
 const CAM = { up: 820, back: 430, fov: 45 };
@@ -83,9 +83,9 @@ export class FlintScene {
     const m = new THREE.Matrix4();
     for (let cy = 0; cy < hs.rows; cy++) for (let cx = 0; cx < hs.cols; cx++) {
       const lv = hs.levelAt(cx, cy);
-      const h = lv === null ? WALL_DRAW : Math.max(4, lv * st.lh);
+      const { top, h } = tileBox(lv, st.lh, WALL_DRAW); // the top is exactly the ground the rest of the scene uses
       const key = lv === null ? "wall" : lv === 0.5 || lv === 1.5 ? "ramp" : `l${lv}`;
-      groups[key].push(m.clone().compose(new THREE.Vector3((cx + 0.5) * T, h / 2, (cy + 0.5) * T), new THREE.Quaternion(),
+      groups[key].push(m.clone().compose(new THREE.Vector3((cx + 0.5) * T, top - h / 2, (cy + 0.5) * T), new THREE.Quaternion(),
         new THREE.Vector3(T, h, T)));
       if (lv !== null && lv >= 1) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         if (!hs.cliff(cx, cy, dx, dy)) continue; // a metal railing along the cliff edge (the genre's look)

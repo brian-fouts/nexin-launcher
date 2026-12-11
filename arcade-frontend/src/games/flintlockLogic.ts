@@ -49,6 +49,13 @@ export class Heights {
   }
 }
 
+/** A tile's box: its top is exactly the ground height (level 0 too: a thin slab sunk below 0, so nothing at ground
+ *  level is buried in the floor); walls are drawn `wallDraw` tall. */
+export function tileBox(lv: number | null, lh: number, wallDraw: number): { top: number; h: number } {
+  const top = lv === null ? wallDraw : lv * lh;
+  return { top, h: top + 4 };
+}
+
 export type V3 = { x: number; y: number; z: number };
 
 /** Where a ray (three.js axes: y up; world x = x, world y = z) first meets the ground, walls drawn `wallDraw` tall.

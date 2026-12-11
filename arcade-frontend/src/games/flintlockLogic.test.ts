@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Heights, Ring, flagLine, fmtClock, gunState, keyAction, killLine, rayGround, tileLevel } from "./flintlockLogic";
+import { Heights, Ring, flagLine, fmtClock, gunState, keyAction, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
 
 const grid = ["####", "#01#", "#ab#", "####"];
 const hs = new Heights(grid, 64, 64, 256);
@@ -12,6 +12,14 @@ describe("heights", () => {
     expect(hs.ground(64 + 10, 128 + 10)).toBe(32);
     expect(hs.ground(5, 5)).toBe(256);
     expect(hs.ground(-50, 5)).toBe(256);
+  });
+  it("puts every floor's top at its ground height, level 0 included", () => {
+    for (const lv of [0, 0.5, 1, 1.5, 2]) {
+      const { top, h } = tileBox(lv, 64, 110);
+      expect(top).toBe(hs.lh * lv);
+      expect(h).toBeGreaterThan(0);
+    }
+    expect(tileBox(null, 64, 110).top).toBe(110);
   });
   it("puts railings on cliff edges, not on ramps", () => {
     const q = new Heights(["0110", "0a10"], 64, 64, 256);
