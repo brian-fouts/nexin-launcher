@@ -58,6 +58,10 @@ export const VEHICLES = new Set(["catapult"]);
 
 /** Game units drawn around the field (a monster at the top edge stands up out of it). */
 export const PAD = 80;
+/** Units per team the server allows (castle.py UNIT_CAP): a kind's instance cap is twice it (both teams). */
+export const UNIT_CAP = 200;
+/** How far outside the rendered rect a unit still counts as on screen (its height and flight stand up out of it). */
+export const CULL_PAD = PAD * 3;
 /** The tilted camera's distance from the field's centre: well past its half-depth. */
 export const CAMERA_DIST = 4000;
 

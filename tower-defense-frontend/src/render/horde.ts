@@ -64,6 +64,35 @@ type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.Ani
   /** where a flier falls dead to: the ground under it and its height above it */
   ground: number; alt: number };
 
+/** A loaded character ready to clone or bake: `model` (a wrapper, feet on y = 0, weapon in hand, dressed), its clips by
+ *  name (the centaur's made in code, fliers' kept airborne), `unit` = its height in model units and `perHeight` = its
+ *  gait clip's ground speed in heights a second. Horde clones it per monster; Castle Squabble bakes it (castleVat.ts). */
+export type Character = { model: THREE.Object3D; clips: Map<string, THREE.AnimationClip>; unit: number; perHeight: number };
+
+export async function loadCharacter(url: string, spec?: RosterEntry): Promise<Character> {
+  const g = await new GLTFLoader().loadAsync(url);
+  const model = g.scene;
+  let anims = g.animations;
+  if (isCentaurRig(model) && !anims.some((c) => c.name === "walk")) {
+    const idle = anims.find((c) => c.name.toLowerCase() === "idle");
+    anims = [...(idle ? [Object.assign(idle.clone(), { name: "idle" })] : []), ...centaurClips(model, idle)];
+  }
+  if (spec?.gait === "fly") { anims = airborneClips(anims); pinTail(model, anims); } // fliers never land except to die
+  const clips = new Map<string, THREE.AnimationClip>();
+  for (const c of anims) clips.set(c.name, c);
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model, true);
+  const h = box.max.y - box.min.y || 1;
+  model.position.y = -box.min.y;
+  const arm = spec?.weapon;
+  if (arm) attachToHand(model, "Right", arm.kind === "axe" ? makeAxe() : makeDagger(), h / arm.metres);
+  spec?.dress?.(model, h);
+  const wrap = new THREE.Group();
+  wrap.add(model);
+  const gait = clips.get(spec?.gait ?? "walk") ?? clips.get("walk");
+  return { model: wrap, clips, unit: h, perHeight: gait ? measure(model, gait) / h : 0 };
+}
+
 /** All monsters of one kind as characters. `ready` once the model has loaded (until then the old renderer draws). */
 export class Horde {
   readonly group = new THREE.Group();
@@ -85,28 +114,11 @@ export class Horde {
   }
 
   async load(url: string): Promise<void> {
-    const g = await new GLTFLoader().loadAsync(url);
-    const model = g.scene;
-    let anims = g.animations;
-    if (isCentaurRig(model) && !anims.some((c) => c.name === "walk")) {
-      const idle = anims.find((c) => c.name.toLowerCase() === "idle");
-      anims = [...(idle ? [Object.assign(idle.clone(), { name: "idle" })] : []), ...centaurClips(model, idle)];
-    }
-    if (this.spec?.gait === "fly") { anims = airborneClips(anims); pinTail(model, anims); } // fliers never land except to die
-    for (const c of anims) this.clips.set(c.name, c);
-    model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(model, true);
-    const h = box.max.y - box.min.y || 1;
-    this.unit = h;
-    model.position.y = -box.min.y;
-    const arm = this.spec?.weapon;
-    if (arm) attachToHand(model, "Right", arm.kind === "axe" ? makeAxe() : makeDagger(), h / arm.metres);
-    this.spec?.dress?.(model, h);
-    const wrap = new THREE.Group();
-    wrap.add(model);
-    this.template = wrap;
-    const gait = this.clips.get(this.spec?.gait ?? "walk") ?? this.clips.get("walk");
-    if (gait) this.perHeight = measure(model, gait) / h;
+    const c = await loadCharacter(url, this.spec);
+    this.template = c.model;
+    this.clips = c.clips;
+    this.unit = c.unit;
+    this.perHeight = c.perHeight;
     this.ready = true;
   }
 

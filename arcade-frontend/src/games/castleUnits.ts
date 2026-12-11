@@ -1,17 +1,19 @@
-// Castle Squabble's armies as real monsters (castleUnitsLogic.ts says who is who): Tower Defense's Horde (shared copy
-// in src/td) per unit kind, in one small three.js scene seen from the same forward-tilted camera as the ice board and
+// Castle Squabble's armies as real monsters (castleUnitsLogic.ts says who is who): one instanced, GPU-animated VatHorde per unit
+// kind (castleVat.ts, P5; the Horde's characters baked), in one small three.js scene seen from the same forward-tilted camera as the ice board and
 // Chonk Sticks, its canvas a DOM layer between the 2D ground and the 2D overlay (P8: no copy). They walk at the speed they move, swing when they fight and
 // fall where they die.
 import * as THREE from "three";
-import { Horde, modelUrl } from "../td/render/horde";
+import { modelUrl } from "../td/render/horde";
+import { VatHorde } from "./castleVat";
+import type { Rect } from "./castleVatLogic";
 import { tiltCamera } from "./iceBoardCamera";
 import { BreathFx } from "./breathFx";
 import type { Breath } from "./breathFxLogic";
-import { CAMERA_DIST, CASTLE_ROSTER, PAD, VEHICLES } from "./castleUnitsLogic";
+import { CAMERA_DIST, CASTLE_ROSTER, CULL_PAD, PAD, UNIT_CAP, VEHICLES } from "./castleUnitsLogic";
 import { WagonFleet } from "./catapultWagon";
 import { UnitLists, type UnitDraw } from "./castleUnitLists";
 import { shooterOf } from "./catapultWagonLogic";
-import { perfAdd, perfRenderer, pnow } from "./castlePerf";
+import { perfAdd, perfEnabled, perfRenderer, pnow } from "./castlePerf";
 
 export type { UnitDraw };
 
@@ -20,7 +22,9 @@ export class CastleUnits {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
-  private hordes = new Map<string, Horde>();
+  private hordes = new Map<string, VatHorde>();
+  /** The part of the field rendered this frame (P5: units outside it are not drawn). */
+  private view: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private wagons = new WagonFleet();
   /** The per-frame lists, reused (P8). */
   readonly lists: UnitLists;
@@ -36,6 +40,7 @@ export class CastleUnits {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 2; // the skins are dark: lit up to read on the dirt
     perfRenderer(this.renderer, "units");
+    if (perfEnabled()) (window as any).__castleUnits = this; // the bench can look inside (vatMB, drawn)
     const sun = new THREE.DirectionalLight("#fff1dc", 3);
     sun.position.set(-300, 900, 500);
     const front = new THREE.DirectionalLight("#ffffff", 1.5);
@@ -46,14 +51,30 @@ export class CastleUnits {
     this.wagons.load().then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no kit: the 2D markers stay */ });
     for (const [kind, r] of Object.entries(CASTLE_ROSTER)) {
       if (VEHICLES.has(kind)) continue;
-      const h = new Horde(kind, 150, CASTLE_ROSTER);
+      const h = new VatHorde(kind, UNIT_CAP * 2, CASTLE_ROSTER);
       this.hordes.set(kind, h);
       this.scene.add(h.group);
-      h.load(modelUrl(r.model)).then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no art: the 2D markers stay */ });
+      h.load(modelUrl(r.model), this.renderer.capabilities.maxTextureSize).then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no art: the 2D markers stay */ });
     }
   }
 
   /** Is this kind drawn as a monster yet (its model loaded)? */
+  /** P5: the vertex animation textures' memory (MB), per kind and in all. */
+  get vatMB(): Record<string, number> {
+    const out: Record<string, number> = {};
+    let all = 0;
+    for (const [k, h] of this.hordes) { out[k] = Math.round(h.bytes / 10485.76) / 100; all += h.bytes; }
+    out.total = Math.round(all / 10485.76) / 100;
+    return out;
+  }
+
+  /** Units drawn last frame (P5 culling) per kind. */
+  get drawn(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [k, h] of this.hordes) out[k] = h.drawn;
+    return out;
+  }
+
   has(kind: string) { return VEHICLES.has(kind) ? this.wagons.ready : !!this.hordes.get(kind)?.ready; }
 
   /** A siege shot from game point (x, y) at (x2, y2): if a Catapult Wagon stands there it throws its boulder (true:
@@ -84,7 +105,9 @@ export class CastleUnits {
     const [W, H] = field;
     const L = this.lists;
     L.build(list, dt);
-    for (const [k, horde] of this.hordes) horde.update(L.byKind.get(k)!.items, dt);
+    const vw = this.view;
+    vw.x0 = origin[0]; vw.y0 = origin[1]; vw.x1 = origin[0] + W; vw.y1 = origin[1] + H;
+    for (const [k, horde] of this.hordes) horde.update(L.byKind.get(k)!.items, dt, vw, CULL_PAD);
     this.wagons.update(L.wagons.items, dt);
     tiltCamera(this.camera, origin[0] + W / 2, origin[1] + H / 2, W / 2 + PAD, H / 2 + PAD, undefined, CAMERA_DIST);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
