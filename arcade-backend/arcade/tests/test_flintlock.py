@@ -32,8 +32,13 @@ def put(p, tx, ty):
     p.x, p.y = tx * T, ty * T
 
 
-def run(g, seconds):
+def run(g, seconds, connected=True):
+    """`connected`: the humans' clients keep sending inputs (every 50 ms in the real client), so held keys and the
+    trigger stay held; False = their inputs stopped coming (lag)."""
     for _ in range(int(seconds * g.TICK)):
+        if connected:
+            for p in g.gunners.values():
+                p.seen = g.t
         g.step(1.0 / g.TICK)
         if g.result:
             break
@@ -398,3 +403,55 @@ def test_every_gun_has_infinite_ammo(gun):
         run(g, 15)
         counts.append(a.shots)
     assert all(later > earlier for earlier, later in zip(counts, counts[1:])), counts
+
+
+def test_a_human_whose_inputs_stop_coming_stops_and_holds_fire():
+    """Owner 2026-12-11: lag must not move you blind. A human with no input for INPUT_STALE stops and lets go of the
+    trigger; the next input moves them again. Bots are never stopped."""
+    g = game()
+    a, _ = two(g)
+    g.command("a", {"mx": 1, "my": 0, "fire": 1})
+    x0 = a.x
+    run(g, 0.2, connected=False)
+    assert a.x > x0 + 30 and a.fire  # still within INPUT_STALE: keeps going
+    run(g, 1.0, connected=False)
+    x1 = a.x
+    assert not a.fire and a.mx == 0 and a.my == 0
+    run(g, 0.5, connected=False)
+    assert abs(a.x - x1) < 1e-6  # stopped: not running blind
+    g.command("a", {"mx": -1, "my": 0})
+    run(g, 0.2, connected=False)
+    assert a.x < x1 - 30  # an input again: moves again
+
+
+def test_bots_are_never_stopped_for_missing_inputs():
+    g = game()
+    g.add_player("a", "A")
+    pid = g.add_bot()
+    bot = g.gunners[pid]
+    start = (bot.x, bot.y)
+    run(g, 5, connected=False)
+    assert (bot.x, bot.y) != start
+
+
+def test_right_click_walks_to_the_spot_around_walls_and_keys_take_over():
+    """Owner 2026-12-11: move with right click. `go` walks there by the bots' path steering and stops; WASD cancels."""
+    g = game()
+    a, _ = two(g)
+    sx, sy = a.x, a.y
+    tx, ty = g.arena.flag[1 - a.team]  # across the map: ramps, walls and all
+    g.gunners["b"].alive = False  # nobody shoots on the way
+    g.command("a", {"mx": 0, "my": 0, "go": [tx, ty]})
+    assert a.goal is not None
+    for _ in range(30 * 40):
+        g.command("a", {"mx": 0, "my": 0})  # the client's steady inputs don't cancel the walk
+        run(g, 1 / 30)
+        if a.goal is None:
+            break
+    assert a.goal is None and F.dist(a.x, a.y, tx, ty) < 40, (sx, sy, a.x, a.y, tx, ty)
+    g.command("a", {"mx": 0, "my": 0, "go": [sx, sy]})
+    run(g, 0.2)
+    g.command("a", {"mx": 1, "my": 0})
+    assert a.goal is None
+    g.command("a", {"mx": 0, "my": 0, "go": ["x", None]})  # junk: ignored, falls back to standing spot
+    assert a.goal is None or all(isinstance(v, float) for v in a.goal)

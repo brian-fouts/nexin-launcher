@@ -59,13 +59,17 @@ export class CommandBar {
   }
 
   /** A tile's state: its cost line (or "" / "MAX"), unaffordable, selected, a picture instead of the emoji. */
-  update(key: string, s: { cost?: string; disabled?: boolean; on?: boolean; desc?: string }) {
+  update(key: string, s: { cost?: string; disabled?: boolean; on?: boolean; desc?: string; ready?: boolean; cool?: number }) {
     const b = this.tiles.get(key);
     if (!b) return;
     const c = b.querySelector(".cost")!;
     if (s.cost !== undefined && c.textContent !== s.cost) c.textContent = s.cost;
     b.disabled = !!s.disabled;
     b.classList.toggle("on", !!s.on);
+    // a verb's charge: glows green when ready; while recharging greyed with a sweep that empties as it refills
+    b.classList.toggle("ready", !!s.ready);
+    b.classList.toggle("cooling", (s.cool ?? 0) > 0);
+    b.style.setProperty("--cool", `${Math.round((s.cool ?? 0) * 100)}%`);
     if (s.desc) this.descs.set(key, s.desc);
   }
 

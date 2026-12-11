@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Heights, Ring, flagLine, fmtClock, gunState, keyAction, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
+import { MoveLatch, gunVerb, rollVerb } from "./flintlockLogic";
 
 const grid = ["####", "#01#", "#ab#", "####"];
 const hs = new Heights(grid, 64, 64, 256);
@@ -83,5 +84,33 @@ describe("feed and HUD", () => {
     r.push(2);
     expect(r.push(3)).toBe(1);
     expect(r.items).toEqual([2, 3]);
+  });
+});
+
+describe("run/stand latch (owner: the character vibrated while moving)", () => {
+  it("stays running between views and through a short pause, stands after HOLD_MS still", () => {
+    const l = new MoveLatch();
+    expect(l.moving(1, 0, 0)).toBe(false);
+    expect(l.moving(1, 16, 0)).toBe(true);
+    expect(l.moving(1, 0, 60)).toBe(true); // next frame, same views: still running, no clip restart
+    expect(l.moving(1, 16, 66)).toBe(true);
+    expect(l.moving(1, 0, 66 + MoveLatch.HOLD_MS - 1)).toBe(true);
+    expect(l.moving(1, 0, 66 + MoveLatch.HOLD_MS + 1)).toBe(false);
+    expect(l.moving(2, 0.5, 0)).toBe(false); // a tiny nudge is not a run
+  });
+});
+
+describe("verb buttons (owner: the main gun is a big icon, green when ready, grey on cooldown)", () => {
+  const me = { cd: 0, lock: 0, burst: 0, rl: 4.5, alive: true, roll: 0 };
+  it("gun: ready, reloading with the part left, unpacking after a swap, firing a burst, dead", () => {
+    expect(gunVerb(me, 1.5)).toEqual({ ready: true, cool: 0, left: "" });
+    expect(gunVerb({ ...me, cd: 2.25 }, 1.5)).toEqual({ ready: false, cool: 0.5, left: "2.3s" });
+    expect(gunVerb({ ...me, lock: 1.5 }, 1.5)).toMatchObject({ ready: false, cool: 1 });
+    expect(gunVerb({ ...me, burst: 3, cd: 0 }, 1.5).ready).toBe(true);
+    expect(gunVerb({ ...me, alive: false }, 1.5).ready).toBe(false);
+  });
+  it("roll: recharge from the server's roll_cd", () => {
+    expect(rollVerb(me, 3)).toMatchObject({ ready: true });
+    expect(rollVerb({ ...me, roll: 1.5 }, 3)).toEqual({ ready: false, cool: 0.5, left: "1.5s" });
   });
 });

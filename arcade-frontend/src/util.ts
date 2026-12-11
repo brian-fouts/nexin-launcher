@@ -41,8 +41,27 @@ export function lerpAngle(a: number, b: number, t: number) {
 export class Snapshots<T> {
   buf: { t: number; v: T }[] = [];
   constructor(public delay = 110) {}
+  /** Views further apart than this (ms) are a stall (netMeter.ts STALL_MS): the old ones are dropped, so the draw
+   *  jumps to the new state at once (the stall banner said why) instead of sliding everyone across the gap. */
+  gap = 500;
+  /** Views are stamped on a smoothed timeline, not their raw arrival (owner: movement "chittered"): one average
+   *  interval after the previous stamp, kept within SLACK ms of the real arrival, so network jitter doesn't speed
+   *  up and slow down everyone drawn. */
+  static SLACK = 80;
+  private interval = 0;
+  private lastArrival: number | null = null;
   push(v: T, now: number) {
-    this.buf.push({ t: now, v });
+    const lastT = this.buf[this.buf.length - 1]?.t;
+    if (lastT !== undefined && now - lastT >= this.gap) { this.buf.length = 0; this.lastArrival = null; }
+    let t = now;
+    const prev = this.buf[this.buf.length - 1]?.t;
+    if (this.lastArrival !== null && prev !== undefined) {
+      const raw = now - this.lastArrival;
+      this.interval = this.interval ? this.interval + 0.1 * (raw - this.interval) : raw;
+      t = Math.min(now, Math.max(now - Snapshots.SLACK, prev + this.interval));
+    }
+    this.lastArrival = now;
+    this.buf.push({ t, v });
     if (this.buf.length > 30) this.buf.shift();
   }
   latest(): T | undefined { return this.buf[this.buf.length - 1]?.v; }

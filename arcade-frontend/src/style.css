@@ -9,6 +9,15 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .top a, .top button { color: var(--text); background: #2a2f44; border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; text-decoration: none; font: inherit; cursor: pointer; }
 .top a:hover, .top button:hover { background: #343a55; }
 .top .status { color: var(--dim); font-size: 13px; }
+.top .net { font: 600 12px ui-monospace, monospace; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); }
+.top .net::before { content: "● "; }
+.top .net.good::before { color: #69db7c; }
+.top .net.ok::before { color: #ffd43b; }
+.top .net.bad::before, .top .net.stalled::before, .top .net.lost::before { color: #ff6b6b; }
+.top .net.stalled, .top .net.lost { color: #ff8787; border-color: #ff6b6b; }
+/* lag banner (netMeter.ts): the server went quiet mid-game; says so instead of a silent freeze */
+.lag { position: absolute; top: 38%; left: 50%; transform: translateX(-50%); z-index: 5; pointer-events: none; background: rgba(60, 12, 12, .88); border: 1px solid #ff6b6b; color: #ffe3e3; padding: 10px 20px; border-radius: 10px; font-weight: 700; font-size: 18px; text-align: center; max-width: calc(100% - 32px); }
+.lag.hidden { display: none; }
 .stage { position: relative; flex: 1; min-height: 0; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 .hud { position: absolute; inset: 0; pointer-events: none; }

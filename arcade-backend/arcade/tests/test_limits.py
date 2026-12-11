@@ -108,6 +108,21 @@ async def test_consumer_caps_the_rate_and_closes_a_flood():
     assert c.closed == [4008]
 
 
+@pytest.mark.asyncio
+async def test_ping_is_answered_at_once_with_its_id_and_never_reaches_the_game():
+    """The client's ping meter (arcade-frontend netMeter.ts): {type: ping, t} -> {type: pong, t}; a bad t gets none."""
+    c = consumer()
+    sent = []
+
+    async def send_json(m):
+        sent.append(m)
+    c.send_json = send_json
+    for t in (7, "7", -1, True, 1.5, None):
+        await c.receive(text_data=json.dumps({"type": "ping", "t": t}))
+    await c.receive(text_data=json.dumps({"type": "ping"}))  # the old keep-alive: still fine, no answer
+    assert sent == [{"type": "pong", "t": 7}] and c.room.got == []
+
+
 # ------------------------------------------------------------------------------------------------ X2: Bling buys
 def _game(gold=10_000):
     g = bling.Game({"starting_gold": gold}, random.Random(1))

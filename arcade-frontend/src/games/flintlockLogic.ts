@@ -10,6 +10,7 @@ export interface Static {
   guns: Record<string, { name: string; desc: string; kind: string; reload: number; range: number }>;
   gadgets: Record<string, { name: string; desc: string; cost: number }>;
   swap_lock: number;
+  roll_cd?: number;
 }
 
 /** A tile's level: 0/1/2, ramps half-way, walls null (as the server's tile_height). */
@@ -142,4 +143,40 @@ export class Ring<T> {
     this.items.push(v);
     return this.items.length > this.cap ? this.items.shift() : undefined;
   }
+}
+
+/** Run or stand, per Gunner, steady from frame to frame (owner 2026-12-11: "my character chitters, it looks like it's
+ *  vibrating"): moving is judged from the step between the two snapshots being drawn (not the blended point, which
+ *  starts each snapshot interval on top of the older one), and holds HOLD_MS after the last step so the run clip is
+ *  never restarted between two views. */
+export class MoveLatch {
+  static HOLD_MS = 200;
+  static MIN_STEP = 1; // world units between two views (15 Hz) that count as moving
+  private until = new Map<string | number, number>();
+  moving(id: string | number, step: number, now: number): boolean {
+    if (step > MoveLatch.MIN_STEP) this.until.set(id, now + MoveLatch.HOLD_MS);
+    return (this.until.get(id) ?? -Infinity) > now;
+  }
+}
+
+/** A main verb's big button (owner 2026-12-11: "your main verbs need big buttons": green when ready, grey while it
+ *  recharges). cool: the part still to recharge, 1 = just used .. 0 = ready; left: seconds to go ("" when ready). */
+export type VerbLook = { ready: boolean; cool: number; left: string };
+
+function verb(left: number, total: number): VerbLook {
+  if (left <= 0) return { ready: true, cool: 0, left: "" };
+  return { ready: false, cool: Math.max(0, Math.min(1, left / (total || left))), left: `${left.toFixed(1)}s` };
+}
+
+/** The main gun: unpacking after a swap, cranking a burst, or reloading; else ready. Dead: not ready. */
+export function gunVerb(me: { cd: number; lock: number; burst: number; rl: number; alive: boolean }, swapLock: number): VerbLook {
+  if (!me.alive) return { ready: false, cool: 1, left: "" };
+  if (me.lock > 0) return verb(me.lock, swapLock);
+  if (me.burst > 0) return { ready: true, cool: 0, left: "" }; // firing a burst: still going
+  return verb(me.cd, me.rl);
+}
+
+export function rollVerb(me: { roll: number; alive: boolean }, rollCd: number): VerbLook {
+  if (!me.alive) return { ready: false, cool: 1, left: "" };
+  return verb(me.roll, rollCd);
 }

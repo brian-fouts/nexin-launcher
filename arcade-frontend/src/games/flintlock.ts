@@ -8,7 +8,7 @@ import { Snapshots, blendById, lerp, moveVector } from "../util";
 import { Hud } from "./hud";
 import type { Tile } from "./commandBar";
 import {
-  BUY_KEYS, GADGET_ICON, GADGET_KEYS, GUN_ICON, GUN_KEYS, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction,
+  BUY_KEYS, GADGET_ICON, MoveLatch, gunVerb, rollVerb, GADGET_KEYS, GUN_ICON, GUN_KEYS, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction,
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
@@ -20,6 +20,7 @@ const GUN_SOUND: Record<string, [string, number]> = {
 
 export default function flintlock(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(110);
+  const latch = new MoveLatch();
   const scene = new FlintScene();
   const shell = new Hud(c, { game: "flintlock-flags" });
   const feed: FeedLine[] = [];
@@ -34,7 +35,8 @@ export default function flintlock(c: GameCtx): GameClient {
   let last = performance.now();
   let lastG: any = null;
   const keys = new Set<string>();
-  const mouse = { x: 0, y: 0, down: false };
+  const mouse = { x: 0, y: 0, down: false, right: false };
+  let walkTo: { x: number; y: number; t0: number } | null = null; // right-click walk target, drawn as a marker
   const aim = { x: 0, y: 0 };
   const floats: { x: number; y: number; text: string; color: string; t0: number }[] = [];
   const isPlayer = c.role === "player";
@@ -62,6 +64,7 @@ export default function flintlock(c: GameCtx): GameClient {
       else act(keyAction(k, order));
     }
     keys.add(k);
+    if ("wasd".includes(k) && k.length === 1) walkTo = null;
   };
   const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
   const pm = (e: PointerEvent) => {
@@ -69,9 +72,24 @@ export default function flintlock(c: GameCtx): GameClient {
     mouse.x = e.clientX - r.left;
     mouse.y = e.clientY - r.top;
   };
-  const pd = (e: PointerEvent) => { pm(e); if (e.button === 0) { mouse.down = true; send(); } };
-  const pu = (e: PointerEvent) => { if (e.button === 0) { mouse.down = false; send(); } };
-  const blur = () => { keys.clear(); mouse.down = false; };
+  // right click (held: drag) walks to the ground point under the cursor, the genre's way; WASD takes over again
+  const walk = () => {
+    const [w, h] = [c.canvas.clientWidth, c.canvas.clientHeight];
+    const hit = scene.pick(mouse.x, mouse.y, w, h);
+    if (!hit) return;
+    walkTo = { x: hit.x, y: hit.y, t0: performance.now() };
+    send({ go: [Math.round(hit.x), Math.round(hit.y)] });
+  };
+  const pd = (e: PointerEvent) => {
+    pm(e);
+    if (e.button === 0) { mouse.down = true; send(); }
+    if (e.button === 2) { mouse.right = true; walk(); }
+  };
+  const pu = (e: PointerEvent) => {
+    if (e.button === 0) { mouse.down = false; send(); }
+    if (e.button === 2) mouse.right = false;
+  };
+  const blur = () => { keys.clear(); mouse.down = false; mouse.right = false; };
   const cm = (e: Event) => e.preventDefault();
   if (isPlayer) {
     window.addEventListener("keydown", kd);
@@ -82,18 +100,27 @@ export default function flintlock(c: GameCtx): GameClient {
     c.canvas.addEventListener("pointerdown", pd);
     c.canvas.addEventListener("contextmenu", cm);
   }
-  const timer = setInterval(() => send(), 50);
+  const timer = setInterval(() => { if (mouse.right) walk(); else send(); }, 50);
 
   /** Bottom bar tiles: your gadgets (1-5) always; at your base also buying (6-0) and the armory (Z X C V). */
   const tiles = (inBase: boolean) => {
     if (!st) return;
-    const key = `${inBase}`;
+    const key = `${inBase}|${lastG?.me?.gun}`; // the Fire tile shows the gun in hand
     if (key === tileKey) return;
     tileKey = key;
-    const list: Tile[] = order.gadgets.map((g, i) => ({
+    const myGun = lastG?.me?.gun ?? "musket";
+    const list: Tile[] = [
+      { key: "fire", hot: "LMB", label: st.guns[myGun]?.name ?? "Fire", icon: GUN_ICON[myGun] ?? "🔫",
+        desc: `${st.guns[myGun]?.desc ?? ""} Hold the left mouse button to fire at the cursor; right click walks there.`,
+        onClick: () => { send({ fire: 1 }); setTimeout(() => send(), 60); } },
+      { key: "roll", hot: "Space", label: "Roll", icon: "🌀",
+        desc: `Dive out of trouble (and down a ledge). Recharges in ${st.roll_cd ?? 3} s.`,
+        onClick: () => send({ act: "roll" }) },
+    ];
+    list.push(...order.gadgets.map((g, i) => ({
       key: `use-${g}`, hot: GADGET_KEYS[i], label: st!.gadgets[g].name, icon: GADGET_ICON[g] ?? "•", desc: st!.gadgets[g].desc,
       onClick: () => send({ act: "use", item: g }),
-    }));
+    })));
     if (inBase) {
       order.gadgets.forEach((g, i) => list.push({ key: `buy-${g}`, hot: BUY_KEYS[i], label: `Buy ${st!.gadgets[g].name}`,
         icon: "🪙", desc: `${st!.gadgets[g].desc} Costs ${st!.gadgets[g].cost} coins.`, onClick: () => send({ act: "buy", item: g }) }));
@@ -156,8 +183,12 @@ export default function flintlock(c: GameCtx): GameClient {
         name: p.n, color: TEAM[p.tm], score: `${p.k}/${p.d}${p.c ? ` 🚩${p.c}` : ""}${p.st >= 2 ? ` [${p.st}]` : ""}`, me: p.id === myId })));
       if (me && st) {
         tiles(me.base);
+        const gv = gunVerb(me, st.swap_lock), rv = rollVerb(me, st.roll_cd ?? 3);
+        shell.bar.update("fire", { cost: gv.left, ready: gv.ready, cool: gv.cool, on: mouse.down && gv.ready });
+        shell.bar.update("roll", { cost: rv.left, ready: rv.ready, cool: rv.cool });
         for (const gd of order.gadgets) {
-          shell.bar.update(`use-${gd}`, { cost: `x${me.inv[gd] ?? 0}`, disabled: !me.alive || !(me.inv[gd] > 0) });
+          const have = me.alive && me.inv[gd] > 0;
+          shell.bar.update(`use-${gd}`, { cost: `x${me.inv[gd] ?? 0}`, disabled: !have, ready: have });
           shell.bar.update(`buy-${gd}`, { cost: `${st.gadgets[gd].cost}`, disabled: me.coins < st.gadgets[gd].cost });
         }
         for (const gn of order.guns) shell.bar.update(`gun-${gn}`, { on: me.gun === gn });
@@ -195,6 +226,7 @@ export default function flintlock(c: GameCtx): GameClient {
       const [a, b, t] = pair;
       const ps = blendById(a.p, b.p, t, (p: any) => p.id, (p: any) => p.a, (p: any, v: number) => { p.a = v; });
       const prev = new Map((a.p as any[]).map((p) => [p.id, p]));
+      const nextOf = new Map((b.p as any[]).map((p) => [p.id, p]));
       const me = lastG?.me;
       const mine = ps.find((p: any) => p.id === me?.id);
       if (mine) scene.follow(mine.x, mine.y);
@@ -202,7 +234,9 @@ export default function flintlock(c: GameCtx): GameClient {
       const pr = blendShots(a.pr ?? [], b.pr ?? [], t);
       const draw: PlayerDraw[] = ps.map((p: any) => {
         const q = prev.get(p.id);
-        return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: !!q && Math.hypot(q.x - p.x, q.y - p.y) > 1,
+        const nb = nextOf.get(p.id);
+        const step = q && nb ? Math.hypot(nb.x - q.x, nb.y - q.y) : 0;
+        return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: latch.moving(p.id, step, now),
           rolling: p.rl, firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf };
       });
       scene.resize(w, h, dpr);
@@ -219,6 +253,19 @@ export default function flintlock(c: GameCtx): GameClient {
           g2.beginPath();
           g2.arc(p.x, p.y, 9, 0, Math.PI * 2);
           g2.moveTo(p.x - 14, p.y); g2.lineTo(p.x - 5, p.y); g2.moveTo(p.x + 5, p.y); g2.lineTo(p.x + 14, p.y);
+          g2.stroke();
+        }
+      }
+      // right-click walk target: a ring that shrinks in (gone once you are there)
+      if (walkTo && mine) {
+        if (Math.hypot(mine.x - walkTo.x, mine.y - walkTo.y) < 20) walkTo = null;
+        else {
+          const p = scene.toScreen(walkTo.x, walkTo.y, 2, w, h);
+          const k = Math.min(1, (now - walkTo.t0) / 250);
+          g2.strokeStyle = "rgba(105,219,124,.9)";
+          g2.lineWidth = 2;
+          g2.beginPath();
+          g2.ellipse(p.x, p.y, 16 - 8 * k, (16 - 8 * k) * 0.6, 0, 0, Math.PI * 2);
           g2.stroke();
         }
       }

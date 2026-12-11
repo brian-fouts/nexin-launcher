@@ -16,6 +16,7 @@ import escape from "./games/escape";
 import flintlock from "./games/flintlock";
 import { icePreload } from "./games/iceLoading";
 import { TOAST_MS, ToastClock, paintToast, toastLook } from "./toastClock";
+import { NetMeter, PING_EVERY } from "./netMeter";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -59,11 +60,12 @@ function topBar(title: string, accent: string) {
   const mute = el("button", { title: "Sound on/off" }, isMuted() ? "🔇" : "🔊");
   mute.onclick = () => { setMuted(!isMuted()); mute.textContent = isMuted() ? "🔇" : "🔊"; unlock(); };
   const status = el("span", { class: "status" });
+  const net = el("span", { class: "net unknown", title: "Round trip to the game server (ping)" }, "ping …");
   const bar = el("div", { class: "top" },
     el("div", { class: "brand" }, "Nexin ", el("span", {}, "Arcade")),
-    el("div", {}, title), status, el("div", { class: "spacer" }), mute,
+    el("div", {}, title), status, net, el("div", { class: "spacer" }), mute,
     el("a", { href: LAUNCHER }, "← Launcher"));
-  return { bar, status };
+  return { bar, status, net };
 }
 
 // ------------------------------------------------------------------------------- no ticket: a landing page
@@ -88,12 +90,13 @@ function playPage(gi: GameInfo) {
   document.title = `${gi.name} · Nexin Arcade`;
   // the ice games load their 3D board and textures while you wait in the lobby (owner: no loading bit by bit in play)
   if (gi.slug === "ice-shenanigans" || gi.slug === "polar-pickup") icePreload.start();
-  const { bar, status } = topBar(gi.name, gi.accent);
+  const { bar, status, net: netBadge } = topBar(gi.name, gi.accent);
   const canvas = el("canvas");
   const hud = el("div", { class: "hud" });
   const overlay = el("div", { class: "overlay" });
   const toasts = el("div", { class: "toasts" });
-  const stage = el("div", { class: "stage" }, canvas, hud, toasts, overlay);
+  const lagBanner = el("div", { class: "lag hidden" });
+  const stage = el("div", { class: "stage" }, canvas, hud, toasts, lagBanner, overlay);
   app.append(bar, stage);
   const g2 = canvas.getContext("2d")!;
 
@@ -120,7 +123,10 @@ function playPage(gi: GameInfo) {
 
   const ws = new WebSocket(wsUrl(location, launch));
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-  setInterval(() => sendRaw({ type: "ping" }), 20000);
+  // ping every second (also keeps the seat alive); the server answers with a pong at once (netMeter.ts)
+  const meter = new NetMeter();
+  setInterval(() => sendRaw({ type: "ping", t: meter.nextPing(performance.now()) }), PING_EVERY);
+  let shownNet = "";
   document.addEventListener("pointerdown", unlock);
   document.addEventListener("keydown", unlock);
 
@@ -139,7 +145,10 @@ function playPage(gi: GameInfo) {
       else toast(m.message, "#ff8080");
     } else if (m.type === "redirect") {
       location.href = m.url;
+    } else if (m.type === "pong") {
+      meter.pong(m.t, performance.now());
     } else if (m.type === "state") {
+      if (m.phase === "playing") meter.state(performance.now());
       onState(m);
     }
   };
@@ -253,8 +262,23 @@ function playPage(gi: GameInfo) {
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
   }
 
+  function paintNet(now: number) {
+    const look = meter.look(now, phase === "playing" && ws.readyState === WebSocket.OPEN);
+    const key = `${look.level}|${look.badge}|${look.banner}`;
+    if (key !== shownNet) {
+      shownNet = key;
+      netBadge.textContent = look.badge;
+      netBadge.className = `net ${look.level}`;
+      lagBanner.textContent = look.banner ?? "";
+      lagBanner.classList.toggle("hidden", !look.banner);
+    }
+    const gap = meter.takeRecovery();
+    if (gap !== null) toast(`Back after ${(gap / 1000).toFixed(1)} s of lag: everyone jumped to where they are now`, "#ffd43b");
+  }
+
   function frame(now: number) {
     if (client) client.frame(now);
+    paintNet(now);
     for (const t of toastClock.tick(performance.now(), !!client?.busy?.())) t.remove();
     for (const [t, look] of toastClock.looks()) paintToast(t, look); // the fade follows the clock, not wall time
     if (!client) {

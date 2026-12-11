@@ -172,3 +172,10 @@
 .hud-sb-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hud-sb-row.me span { font-weight: 700; }
 .hud-sb-row b { font-variant-numeric: tabular-nums; }
+
+/* verbs (commandBar update ready/cool): green when ready, grey + a draining sweep while recharging */
+.cmdtile.ready { border-color: #69db7c !important; box-shadow: 0 0 0 1px #69db7c, 0 0 14px rgba(105, 219, 124, .55), inset 0 0 18px rgba(105, 219, 124, .25); }
+.cmdtile.ready .ic { filter: none; }
+.cmdtile.cooling .ic { filter: grayscale(1) brightness(.6); }
+.cmdtile.cooling::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--cool, 0%); background: rgba(0, 0, 0, .45); pointer-events: none; }
+.cmdtile.cooling .cost { color: #e9ecef; }

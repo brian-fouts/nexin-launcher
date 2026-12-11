@@ -22,6 +22,7 @@ R = 18  # body radius
 BODY_H = 72  # a body is hit between its feet and this
 GUN_Z = 46  # shots leave the gun at this height above your feet
 SPEED = 250
+INPUT_STALE = 0.35  # s without an input from a human: they stop (the client sends one every 50 ms)
 ROLL_DIST, ROLL_TIME, ROLL_CD = 150, 0.3, 3.0
 VIEW = 760  # how far you see
 SEE_UP = 150  # you see someone above you (up a cliff) only this close
@@ -194,6 +195,8 @@ class Gunner:
         self.mx = self.my = 0.0
         self.ax = self.ay = 0.0
         self.fire = False
+        self.seen = 0.0  # game time of the last input (Game.command)
+        self.goal = None  # right-click walk target (x, y), walked by the bots' path steering; WASD cancels it
         self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
         self.gun = START_GUN
         self.cd = 0.0  # reload left
@@ -309,11 +312,17 @@ class Game(BaseGame):
         g = self.gunners.get(pid)
         if not g or not isinstance(msg, dict):
             return
+        g.seen = self.t
         g.mx, g.my = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
         if "ax" in msg:
             g.ax = num(msg.get("ax"), g.x, -500, self.arena.w + 500)
             g.ay = num(msg.get("ay"), g.y, -500, self.arena.h + 500)
         g.fire = bool(msg.get("fire"))
+        go = msg.get("go")
+        if g.mx or g.my:
+            g.goal = None  # keys take over from a right-click walk
+        elif isinstance(go, (list, tuple)) and len(go) == 2:
+            g.goal = (num(go[0], g.x, 0, self.arena.w), num(go[1], g.y, 0, self.arena.h))
         act = msg.get("act")
         if act == "roll":
             self._roll(g)
@@ -326,6 +335,7 @@ class Game(BaseGame):
         elif act == "stop":
             g.mx = g.my = 0.0
             g.fire = False
+            g.goal = None
 
     def buy(self, pid, item) -> bool:
         g = self.gunners.get(pid)
@@ -376,6 +386,18 @@ class Game(BaseGame):
         for pid in self.bots:
             self._bot(self.gunners[pid], dt)
         for g in self.gunners.values():
+            # a human whose inputs stopped coming (lag, a dropped connection) stops and holds fire, instead of
+            # running blind on the last keys and turning up somewhere else when the link comes back
+            if g.pid not in self.bots and self.t - g.seen > INPUT_STALE:
+                g.mx = g.my = 0.0
+                g.fire = False
+            if g.goal is not None and g.pid not in self.bots:
+                if not g.alive:
+                    g.goal = None
+                else:
+                    g.mx, g.my = self._bot_steer(g, g.goal)
+                    if not (g.mx or g.my):
+                        g.goal = None  # there (or no way there)
             self._tick_gunner(g, dt)
         self._shots(dt)
         self._flags(dt)
@@ -1015,7 +1037,7 @@ class Game(BaseGame):
                 "guns": {k: {"name": v["name"], "desc": v["desc"], "kind": v["kind"], "reload": v["reload"],
                              "range": v["range"]} for k, v in GUNS.items()},
                 "gadgets": {k: {"name": v["name"], "desc": v["desc"], "cost": v["cost"]} for k, v in GADGETS.items()},
-                "swap_lock": SWAP_LOCK}
+                "swap_lock": SWAP_LOCK, "roll_cd": ROLL_CD}
 
     # ------------------------------------------------------------ end of game
     def summary(self):

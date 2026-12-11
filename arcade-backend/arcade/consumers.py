@@ -79,5 +79,9 @@ class ArcadeConsumer(AsyncJsonWebsocketConsumer):
             return
         self.server.touch(self.seat)
         if content.get("type") == "ping":
+            # answered at once, outside the game clock, so the client can show its round trip (netMeter.ts)
+            t = content.get("t")
+            if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 2 ** 53:
+                await self.send_json({"type": "pong", "t": t})
             return
         await self.room.command(self, content)
