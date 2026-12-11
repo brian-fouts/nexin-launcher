@@ -1743,3 +1743,35 @@ I open every clip of the three, not just hit, to check nothing else changed.
 9. All three hits read from the game camera (body jolt / flight hitch), not only from the side.
 10. Unit tests: centaur hit length and peak pitch bounds, first/last frame = rest; dragon recoil weight curve,
     altitude recovered at the end, wingRate back to 1.
+
+#### Art-director motion review, round 1 (2026-12-11, 415c297 + da50f6d): FAIL (dragons), centaur PASS
+
+Films: /tmp/hitwork/motion/{centaur,fire-dragon,ice-dragon}/{side,front,game}/hit (every frame, 1/15 s), plus the
+artist's breath-then-hit and zoom sheets. Code read for "other clips unchanged" (no re-film): centaur gait/attack/die
+code untouched, centaurClips.ts identical (md5) in all three frontends; dragon death math unchanged.
+
+1. PASS: Hit button on all three (filmed from the page).
+2. PASS (per artist's commit; not re-run here): CLIP_RULE_EXCEPTIONS empty.
+3. PASS: centaur f001-f004 (0.07-0.27 s): forehand jolts up, near front leg snaps up folded and stamps down once by
+   f003, tail flicks back, torso leans back with the head thrown up and aside; well short of the rear. Reads as a startle.
+4. PASS: near hind hoof holds its spot f001-f008; settles into idle by 0.6 s with no pop. Worst flaw: the impact is
+   a one-frame jump (f000->f001), by design (rise 0.1 s); acceptable.
+5. PASS (code + md5), see above.
+6. FAIL, both dragons. What the frames show: a roll to one side (front, 0.13 s), the wings held, then fast beats
+   (front 1.13-1.40 s). Not visible: the neck snap and the drop, which are the hit. Side: the near wing, held
+   mid-downstroke, covers head and neck f000-f005 (0-0.33 s), i.e. the whole recoil peak; the head appears at 0.40 s
+   already back to the fly pose. Front: the head stays on the body's centre line at the same height (crest y within
+   +-5 px f000-f013); no snap back/up reads. Drop: the dragon's screen height doesn't change (tail tip +-5 px) while
+   the shadow rises ~20 px at 0.33-0.53 s: the Menagerie camera follows the hips, so the 0.45 m drop is cancelled.
+7. PASS: never near the ground, no wing through the body, start and end match the fly pose.
+8. PASS: breath-then-hit sheet: the flame stops at the hit and what was emitted fades over ~1 s; lunge eases out.
+9. Centaur PASS (game camera: torso tilt and tail flick at 0.13 s). Dragons borderline: the roll and the stall
+   read as a hitch from above, but nothing says "struck" (no drop, no head snap).
+10. Not judged here (unit tests are the verifier's).
+
+**Fix (artist, dragons only):** (a) stall the wings *thrown up* (above the back, near the top of the upstroke, the V
+seen from the game camera) instead of held mid-downstroke, so the head is clear from the side and it reads as a
+stall; (b) neck snap bigger and held: neckUp toward the 0.45 cap with the hold ~0.2 s, and add a head toss sideways
+(away from the hit) so it reads from the front too; (c) make the drop visible in the Menagerie: the camera follow
+must not cancel recoil drop (follow horizontally, or follow the hover height, not the dropped body). Re-film
+side/front/game; I check the head is visible at 0.1-0.3 s and the body sinks against the horizon then climbs back.
