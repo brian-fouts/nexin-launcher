@@ -38,7 +38,7 @@ Keep the task list (update_plan) current: one item per stage and per plan step.
    - `HANDOFF: next=deployer services=<list>` -> stage 3 for that step.
    - `HANDOFF: next=none` (docs/tuning-only step, nothing to deploy) -> next step.
    - `BLOCKED: <reason or question>` -> a question for the owner: ask, then resume that agent with SendMessage.
-     A technical block (dirty tree from another session, missing permission): see "Stops".
+     A technical block (deploy lock timeout, missing permission): see "Stops".
 3. **Verify locally.** Start `verifier` with the plan section, the step, the services and `mode=local`.
    - `RESULT: PASS` -> start `cto` mode=review on the build candidate (the step's commits + requirements doc).
      Its `RESULT: FAIL fix=<agent>` goes to that agent like a verifier FAIL (same 2-round limit); PASS -> stage 4.
@@ -61,8 +61,8 @@ check result, anything skipped or still open.
 - 2 fix rounds failed on one step: report the failing check + reproduction, ask how to proceed.
 - Anything irreversible or outside the hard limits (deleting/replacing AWS resources, brian-fouts.com, cost
   above budget, wiping data): the agent reports `BLOCKED: needs owner OK: ...`; ask the owner that exact thing.
-- Another session's uncommitted work blocks deploy.sh: never stash it. Wait (re-check every few minutes, up to
-  ~30 min) then report.
+- deploy.sh gives up waiting for the deploy lock (another deploy ran 45+ min): report who held it. Other
+  sessions' uncommitted work no longer blocks deploys (deploy.sh ships origin/main from its own worktree).
 - Permission gap: propose one durable fix (e.g. an allow rule), don't ask the owner to run steps by hand.
 
 ## Handoff lines (each agent's report ends with exactly one of these blocks)

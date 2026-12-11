@@ -347,3 +347,9 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   game with a shop; docs/art/shop-stall.md): one code-built merchant's bazaar stall (striped pavilion, kilim-draped
   counter with spices and jugs, brass lanterns lit while you can shop), `arcade-frontend/src/games/merchantStall.ts`.
   Chonk Sticks' stall frames rebaked with it; the Menagerie shows it as "Merchant Stall (shop)" for review.
+- 2026-12-11: **deploy.sh works alongside other sessions** (owner: "work together with other sessions. add a lock
+  file to the deploy script that times out ... only one deploy is running at a time"). Each deploy takes
+  `.git/deploy.lock` (shared by all worktrees; waits up to DEPLOY_LOCK_WAIT=2700 s; a lock whose process died or
+  older than DEPLOY_LOCK_TTL=3600 s is taken over), then ships origin/main from a fresh temporary worktree, so other
+  sessions' uncommitted edits never block it; unpushed local commits are refused; the Deploy commit is pushed with
+  rebase-and-retry. Secrets/terraform state are read from the main checkout. Tests: scripts/tests/test_deploy.sh.

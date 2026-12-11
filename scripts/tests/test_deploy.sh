@@ -33,25 +33,69 @@ pin_tag "$T/k.yaml" tower-defense-backend 982499186987
 check "pin: an all-digit tag stays a string (YAML would read a number)" "    newTag: \"982499186987\"" "$(sed -n 4p "$T/k.yaml")"
 pin_tag "$T/k.yaml" nope 1 2> /dev/null; check "pin: unknown image refused" 1 $?
 
-# Tree checks in a throwaway repo with its own origin
+# Source checks in a throwaway repo with its own origin
 g() { git -C "$T/w" -c user.email=t@t -c user.name=t "$@"; }
 git init -q --bare "$T/origin.git"
 git init -q -b main "$T/w" && g commit -q --allow-empty -m init && g remote add origin "$T/origin.git" && g push -q origin main
 ROOT="$T/w"
-check_tree 2> /dev/null; check "tree: clean main passes" 0 $?
-echo x > "$T/w/f" && g add f && g commit -q -m f && echo y > "$T/w/f"
-check_tree 2> /dev/null; check "tree: uncommitted changes refused" 1 $?
-g checkout -q -- f && g checkout -q -b feature
-check_tree 2> /dev/null; check "tree: other branch refused" 1 $?
-g checkout -q main && g push -q origin main && g reset -q --hard HEAD~1
-check_tree 2> /dev/null; check "tree: behind origin refused" 1 $?
+check_source 2> /dev/null; check "source: clean main passes" 0 $?
+echo x > "$T/w/f" && g add f && g commit -q -m f && g push -q origin main && echo y > "$T/w/f"
+err=$(check_source 2>&1); check "source: other sessions' uncommitted edits don't block" 0 $?
+check "source: says uncommitted edits aren't deployed" 1 "$(grep -c 'not deployed' <<< "$err")"
+g commit -q -am local
+check_source 2> /dev/null; check "source: unpushed commit refused (it would silently not ship)" 1 $?
+
+# Worktree: exactly origin/main, without the source checkout's local commits or edits; the lock dir is shared
+echo z > "$T/w/f"
+wt=$(make_worktree "$T/w")
+check "worktree: at origin/main" "$(git -C "$T/origin.git" rev-parse main)" "$(git -C "$wt" rev-parse HEAD)"
+check "worktree: source edits not in it" "x" "$(cat "$wt/f")"
+check "worktree: shares the lock location" "$(git_common_dir "$T/w")" "$(git_common_dir "$wt")"
+check "main checkout found from a worktree" "$(cd "$T/w" && pwd -P)" "$(main_checkout "$wt")"
+
+# Push: another session pushed meanwhile -> rebase and push, both commits on main
+git clone -q "$T/origin.git" "$T/other" && echo o > "$T/other/o" && git -C "$T/other" add o \
+  && git -C "$T/other" -c user.email=t@t -c user.name=t commit -q -m other && git -C "$T/other" push -q origin HEAD:main
+echo d > "$wt/k" && git -C "$wt" add k && git -C "$wt" -c user.email=t@t -c user.name=t commit -q -m "Deploy x"
+(cd "$wt" && GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t push_main); check "push: rebases over a concurrent push" 0 $?
+check "push: both commits on main" "Deploy x other" "$(git -C "$T/origin.git" log --format=%s -2 main | tr '\n' ' ' | sed 's/ $//')"
+git -C "$T/w" worktree remove --force "$wt"
+
+# Lock: one deploy at a time, waits, times out, takes over stale locks, releases only its own
+LOCK_DIR="$T/lock"; LOCK_POLL=1
+LOCK_WAIT=0 acquire_lock "deploy a" 2> /dev/null; check "lock: free lock taken" "0 1" "$? $LOCK_HELD"
+check "lock: records our pid" "$$" "$(cat "$LOCK_DIR/pid")"
+grep -q "^deploy a (pid $$" "$LOCK_DIR/info"; check "lock: records who holds it" 0 $?
+release_lock; [[ -e "$LOCK_DIR" ]]; check "lock: released" 1 $?
+sleep 30 & holder=$!
+mkdir "$LOCK_DIR" && echo $holder > "$LOCK_DIR/pid" && date +%s > "$LOCK_DIR/started" && echo "deploy b" > "$LOCK_DIR/info"
+err=$(LOCK_WAIT=0 acquire_lock "deploy c" 2>&1); check "lock: held by a live deploy -> gives up after the wait" 1 $?
+check "lock: says who holds it" 1 "$(grep -c 'deploy b' <<< "$err")"
+check "lock: live holder's lock untouched" "$holder" "$(cat "$LOCK_DIR/pid")"
+(command sleep 2; rm -rf "$LOCK_DIR") &
+LOCK_WAIT=10 acquire_lock "deploy d" 2> /dev/null; check "lock: waits, then takes it when released" "0 $$" "$? $(cat "$LOCK_DIR/pid")"
+release_lock
+mkdir "$LOCK_DIR" && echo $holder > "$LOCK_DIR/pid" && echo 1 > "$LOCK_DIR/started"
+LOCK_WAIT=0 LOCK_TTL=3600 acquire_lock "deploy e" 2> /dev/null; check "lock: older than the TTL -> taken over" "0 $$" "$? $(cat "$LOCK_DIR/pid")"
+release_lock
+kill $holder 2> /dev/null; wait $holder 2> /dev/null
+mkdir "$LOCK_DIR" && echo $holder > "$LOCK_DIR/pid" && date +%s > "$LOCK_DIR/started"
+LOCK_WAIT=0 acquire_lock "deploy f" 2> /dev/null; check "lock: holder process gone -> taken over" "0 $$" "$? $(cat "$LOCK_DIR/pid")"
+release_lock
+mkdir "$LOCK_DIR"
+LOCK_WAIT=0 acquire_lock "deploy g" 2> /dev/null; check "lock: half-written fresh lock is not stolen" 1 $?
+rmdir "$LOCK_DIR"
+LOCK_WAIT=0 acquire_lock "deploy h" 2> /dev/null && echo 99999 > "$LOCK_DIR/pid"
+release_lock; [[ -e "$LOCK_DIR" ]]; check "lock: never releases a lock another deploy took over" 0 $?
+rm -rf "$LOCK_DIR"; LOCK_HELD=0
 
 out=$("$DIR/deploy.sh" 2>&1); check "usage without services" 2 $?
 "$DIR/deploy.sh" discord-bot > /dev/null 2>&1; check "unknown service refused before anything runs" 1 $?
 
-# The EXIT trap runs after main returns: it must not depend on main's local variables (set -u)
-out=$(bash -c 'set -u; f() { local t; t=$(mktemp); '"$(grep -o "trap \".*\" EXIT" "$DIR/deploy.sh" | sed 's/tags_file/t/g')"'; }; f; echo done' 2>&1)
+# The EXIT trap runs after main returns: it must work with only globals set (set -u), and release the lock
+out=$(LOCK_DIR="$T/lock2" bash -c 'set -u; DEPLOY_LIB_ONLY=1; . "$0"; LOCK_DIR="'"$T"'/lock2"; LOCK_WAIT=0 acquire_lock x; trap cleanup EXIT; echo done' "$DIR/deploy.sh" 2>&1)
 check "cleanup trap survives set -u" "done" "$out"
+[[ -e "$T/lock2" ]]; check "cleanup trap releases the lock" 1 $?
 
 # The pipeline pushes as nexin-terraform (managed policy nexin-pipeline), never as the old loadstone user.
 grep -q 'export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/deploy.sh" && grep -q -- '--profile "${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/build-push.sh"
