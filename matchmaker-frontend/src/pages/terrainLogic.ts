@@ -333,7 +333,7 @@ export function surfaceMask(map: TileMap, surfaces: Surface[], res = 8, seed = 7
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = inside[Math.floor(y / res)][Math.floor(x / res)]
   const r = Math.max(1, Math.round(res * 0.35)), n = 2 * r + 1
   // a box blur along x (dx) or z, edges clamped: a running sum, so it costs the same for any radius
-  const blur = (src: Float32Array, dx: number, dy: number) => {
+  const blur = (src: Float32Array, dx: number, _dy: number) => {
     const out = new Float32Array(W * H)
     const len = dx ? W : H, lines = dx ? H : W, step = dx ? 1 : W, line = dx ? W : 1
     for (let l = 0; l < lines; l++) {
