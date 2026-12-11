@@ -1,0 +1,240 @@
+# Art brief: Flintlock Flags (art redo, no temp graphics)
+
+> Plan: [docs/arcade/flintlock-flags.md, "Art redo"](../arcade/flintlock-flags.md#art-redo-the-real-gunner-no-temp-graphics-planned-2026-12-11),
+> step 1 (this brief), used by steps 2-6. Steps 7, 9 and 10 (musket, volley gun, mortar) each get their own section
+> here when they start. Written 2026-12-11 (art-director, mode=brief). Tech limits:
+> [docs/tech/flintlock-flags.md](../tech/flintlock-flags.md) (R1-R5, A1-A5, C1-C6, S1-S4).
+> Code read: `arcade-frontend/src/games/flintlockScene.ts`, `flintlockLogic.ts`, `arcade-backend/arcade/games/flintlock.py`.
+> Live look: `~/Documents/elimination-tournament-research/screenshots/oldfort-fight.png`. At the game camera
+> (`CAM` up 820, back 430, fov 45, 1400x820), a Gunner is about **25 px tall**. Every readability call below is made
+> at that size.
+
+## Owner's words
+
+1. "i told you i set up the gunner model for you and you didnt use it"
+2. "also you used dev graphics. that's not allowed"
+
+Both are FAILs of README rules 11 and 16. Every row of the table below is a Done-means item.
+
+## Scale (world units; Gunner `BODY` 74 = 1.8 m, so 41 units = 1 m)
+
+| Thing | Size | Reads as |
+|---|---|---|
+| Gunner | 74 tall | the reference |
+| Wall (drawn, `WALL_DRAW`) | 110 | a Gunner is about 2/3 of a wall |
+| Tile / level step | 64 / 64 | 1.56 m, a man-high ledge |
+| Parapet (Old Fort) / rock lip (Quarry) | ≤ 20 / ≤ 12, inside its own tile (C2) | knee high |
+| Powder barrel | 40 tall, about 30 across | waist high |
+| Powder keg | 26 tall, about 22 across | knee high, clearly smaller than the barrel |
+| Mantlet (pavise) | 80 tall (`MANTLET_H`), 96 x 24 footprint | a shoulder-high wooden wall, as wide as the server rectangle |
+| Flag on stand (base flag) | 120-130 to the pole top | taller than a Gunner, the tallest thing in the room |
+| Carried flag | the same model at 0.55 | the cloth tip about 1.3x the Gunner's height, above the head |
+| Power-up flask | 30 tall | half a Gunner. Exaggerated on purpose, so it reads at about 10 px |
+| Ball / pellet / shell / powder bomb | radius 4 / 3 / 9 / 7 | see "Shots in flight" |
+
+## Replacement table: every temp graphic in flintlockScene.ts
+
+Budgets: triangles per instance and draw calls for the whole kind, inside R1/R2.
+"PH" = Poly Haven (CC0), "AC" = ambientCG (CC0), "Kenney" = Castle Kit 2.0 (CC0, kenney.nl/assets/castle-kit, already in
+`public/models/castle/`). Poly Haven authors are listed as on the asset page; the artist copies them into /credits.
+
+| # | Temp graphic today | Replacement | Source | Tris | Calls | Step |
+|---|---|---|---|---|---|---|
+| 1 | `placeholderGunner` (capsule, cone hood, box cape, box gun) | the plan-18 Gunner game LOD + Luka92 blunderbuss game LOD, held by shared `longGuns.ts` | Mixamo Arissa (credited), Luka92 CC-BY 4.0 (credited) | 3.4k + 224 | ≤ 26 (12 Gunners + guns) | 2-3 |
+| 2 | team `RingGeometry` under every player, pulsing for the shield | **deleted.** Team = dyed cloak (mask); shield = rim sheen on the Gunner material | `gunner-team-mask.png` (artist, from the game LOD UVs) | 0 | 0 | 2-3 |
+| 3 | `bob()` and the tilt-over death | the real clips (`run`, `die`), with the gun drop from `longGuns.ts` | Gunner clips | - | - | 3 |
+| 4 | floors: instanced `BoxGeometry` + canvas `gridTex` per level | **Old Fort:** cobbles `cobblestone_floor_08` (PH, Rob Tuytel, already in the repo). **Quarry:** `rocky_gravel` (PH, Dario Barresi, Dimitrios Savva) | as listed | merged per level | ≤ 3 | 4 |
+| 5 | cliff faces: the sides of the floor boxes (flat colour) | **Old Fort:** dressed stone, `stoneShader` grey on a kit wall-face texture. **Quarry:** `quarry_wall` (PH, Dimitrios Savva), with uneven, chiselled-looking ledges (vertex jitter ≤ 4 units, baked into the geometry and never over a walkable top, C1/C2) | as listed | merged | ≤ 2 | 4 |
+| 6 | ramps: boxes + canvas `rampTex` white chevrons | **Old Fort:** Kenney `stairs-stone` (stoneShader). **Quarry:** the same stair piece in the quarry rock material, so it reads as rough steps cut in the rock. Chevrons deleted | Kenney + PH | as shipped | ≤ 2 | 4 |
+| 7 | walls: grey boxes (`#3f3b36`) | **Old Fort:** Kenney `wall` / `wall-pillar` / `wall-doorway` (crenellated tops, stoneShader grey), stretched to 64 x 110 per tile. **Quarry:** rock pillars and blocks: an artist-built rock block (bevelled, broken top, ≤ 200 tris) in `quarry_wall` | Kenney / PH | ≤ 400 per tile piece | ≤ 4 | 4 |
+| 8 | cliff-edge railings: thin metal boxes | **Old Fort:** a low coping-stone parapet (the Kenney `wall-half` profile cut down to ≤ 20 tall, without merlons). **Quarry:** a broken rock lip ≤ 12 tall | Kenney / PH | ≤ 60 per tile edge | ≤ 2 | 4 |
+| 9 | `#14171a` clear colour and fog (a void beyond the edge) | the surroundings skirt and the sky colour (see "Light and surroundings") | Old Fort: `forest_ground_04` (PH, Rob Tuytel, Rico Cilliers). Quarry: `rocky_terrain` (PH, Amal Kumar) + kit `rocks-large`/`rocks-small` | ≤ 6k | ≤ 3 | 4 |
+| 10 | flag rooms: a team `RingGeometry` + a glowing `CircleGeometry` | **deleted.** The flag on its stand, two team banners and two lit braziers (see "Flag rooms") | Kenney `flag`, `flag-banner-long`; PH `stone_fire_pit` (Sebastian Platen), decimated; Effects-page fire | flag+stand ≤ 800, banner ≤ 200, brazier ≤ 400 | ≤ 4 | 5 |
+| 11 | `flagModel`: `CylinderGeometry` pole + `PlaneGeometry` cloth (base flag and carried flag) | Kenney `flag` with team cloth through one shared material (colour as a uniform, castle-buildings rule) | Kenney | ≤ 800 | in #10 | 5 |
+| 12 | powder barrel: red `CylinderGeometry` | PH `barrel_03` (Serhii Khromov), decimated to ≤ 400, staves painted dull red (`#7a2a1e`, roughness 0.8, worn to bare wood on the edges), black iron hoops, white powder stencil "XXX" baked into the texture | PH | ≤ 400 | 1 (instanced) | 5 |
+| 13 | powder keg: `CylinderGeometry` + emissive flicker | the same barrel scaled to keg size, unpainted dark oak with rope bands, plus a modelled fuse (≤ 20 tris) whose tip is emissive orange. The fuse sparks from the shared particles while lit (no light, R5) | PH + artist | ≤ 400 | 1 | 5 |
+| 14 | mantlet: brown `BoxGeometry` | a pavise: a standing wall of planks with two iron bands and a rear prop leg, with a rounded top edge. `weathered_planks` (PH, Dario Barresi, Dimitrios Savva). Built by the artist, scaled to the server rectangle (96 x 24 x 80) | PH texture, artist-built | ≤ 300 | 1 | 5 |
+| 15 | power-ups: emissive `IcosahedronGeometry` | a corked glass flask in a leather sling (artist-built lathe, ≤ 400 tris). The liquid is emissive in its `POWER_LOOK` colour (Ward blue, Fury red, Haste yellow), and a faint mote rises from the cork every 0.4 s (shared particles). The flask stands upright and rocks gently (±6°). It never spins and never floats | artist-built, `brown_leather` (PH) | ≤ 400 | ≤ 3 | 5 |
+| 16 | muzzle flash: `radialTex` sprite, a new Sprite per shot | the gun's own `muzzleFx` from `longGuns.ts` (`spread` blunderbuss, `single` musket, `burst` volley, `lob` mortar) at the `muzzle` anchor, converted from metres to units in the wrapper (C6) | shared code | particles | ≤ 2 (with #17) | 6 |
+| 17 | blast: a `SphereGeometry` fireball, new per blast | the Effects-page "Explosion" recipe (flame, smoke column, sparks, debris; used in Tower Defense) on the pooled `td/render/particles.ts`, sized to the blast radius, **without its PointLight** (R5): the first-frame flash is an additive flame burst | shared code | particles | ≤ 2 | 6 |
+| 18 | scorch: a `radialTex` gradient on a new plane per blast | a scorch decal atlas: 4 irregular soft-edged burns cut from `burned_ground_01` (PH, Rob Tuytel), soot at the centre fading to the floor, in one 60-slot InstancedMesh | PH | 2 per instance | 1 | 6 |
+| 19 | tar splat: `radialTex` with a new CanvasTexture per splat | 2 splat shapes in the same atlas, cut from `asphalt_02` (PH, Rob Tuytel) graded to near-black brown (`#1a120c`). Lit, roughness 0.15 so it reads wet and sticky. Fades over 2.6 s by a per-instance alpha. 32 slots | PH | 2 per instance | 1 | 6 |
+| 20 | balls: unlit `#fff2c0` spheres, 400 instanced | kept, as hot tracers (see "Shots in flight") | - | 48 | 1 | 6 |
+| 21 | shells and bombs: one dark sphere `lobMesh` | shell and powder bomb: a black iron ball with a short fuse stub (one geometry, ≤ 120 tris). Tar bomb: a clay pot sealed with tarred cloth (PH `ceramic_pot`, Aron Łyczek, decimated to ≤ 150), on a second InstancedMesh | PH + artist | ≤ 150 | 2 | 6 |
+
+Nothing in scene code may create Capsule, Cone, Icosahedron, Ring, Circle, Box, Cylinder or Plane geometry, a
+canvas texture, or `createRadialGradient` to stand in for a thing (the scan tests). Spheres are allowed only for balls
+and for the ball-shaped shell or bomb geometry if the artist's model is not used for them.
+
+## Team colour on the Gunner (mask)
+
+- **Coverage:** the hood and the outer face of the cloak, everything a steep camera sees from above and behind.
+  Leather armour, skin, the gun and the oxblood trim keep the approved colours. At 25 px the hood and the cloak are
+  about 40% of the Gunner's pixels, so they carry the team.
+- **The dye:** a dyed wool, not paint. It is muted and keeps the fabric's light and shade (tint = luma(base) x dye x 1.6,
+  blended by the mask; no flat fill, no emissive).
+  - **Red team: deep madder `#8e2a22`** (dark).
+  - **Green team: pale lichen green `#93c07a`** (light).
+  - The lightness gap is about L* 33 against L* 73, so the teams separate in greyscale and for red-green colour
+    blindness: Red reads as the dark cloaks, Green as the light cloaks.
+- The mask is `characters/game/gunner-team-mask.png`, ≤ 256 px, on the game LOD's UVs. R = dye weight, with soft
+  edges at the seams (no hard stair-steps on the hood rim). `gunner.glb` stays byte-identical to the matchmaker's file.
+- The same dye pair goes on every team cloth: base flags, banners and the carried flag. The HUD keeps `TEAM` for the
+  name plates and score. The hues must match (red against red, green against green).
+- **Shield (4 s after respawn):** the material swaps to that team's sheen twin. It adds a steady pale-gold Fresnel rim
+  (`#fff1d0`, power 2.5, about 0.6), emissive only. It doesn't pulse. In the last 0.6 s it flickers off and on at 5 Hz
+  by swapping materials (R4), so players see it ending. There is no ring, bubble or sprite.
+
+## Arena look
+
+Both arenas: the three levels are told apart **by value**, darkest at the bottom, so height reads at a glance. One
+texture set per arena, with the per-level shade from a material colour (R3). The steep camera sees the south-facing
+cliff faces, which show the drop. Ramps read as passable because they are visibly steps.
+
+### Old Fort: a grey keep in late afternoon
+
+- **Floors:** cobbles, one stone at most a quarter of a tile. Level 0 is shaded to a mean value of about 0.34, level 1
+  about 0.44, level 2 about 0.54, all grey (stoneShader rule: at most a quarter of the hue).
+- **Walls and the keep:** Kenney castle-kit walls with crenellated tops, doorways where the grid has gaps, and pillars
+  at corners and ends. Matte grey stone with real grain (stoneShader), no tint. Ramparts are level-2 walkways with a
+  parapet on the open side.
+- **Cliffs:** dressed stone faces with a darker mortar line at the foot.
+- **Parapets:** low coping stones on every cliff edge, ≤ 20 tall. They are a lighter grey than the floor they sit on,
+  so the edge reads as a line.
+- **Ramps:** stone stairs.
+
+### Quarry: a sunken pit of pale rock at midday haze
+
+- **Floors:** gravel and broken rock (`rocky_gravel`). Level 0, the quarry floor, is the darkest and is damp
+  (roughness 0.75). Levels 1 and 2 are drier, paler and warmer (roughness 0.95). Mean values are about 0.32, 0.45 and
+  0.57.
+- **Cliffs and the mesa:** `quarry_wall` faces with the horizontal tool marks running level, so the cliffs read as cut
+  stone, not a natural mountain.
+- **Walls:** rock blocks and pillars of the same rock, with broken tops.
+- **Rock lip:** a ≤ 12-tall broken rock edge on cliff edges. It has no railing and no parapet.
+- **Ramps:** steps cut in the rock.
+- **Scatter:** kit `rocks-small` / `rocks-large` in the rock material, on unwalkable edges only.
+- **Accents:** a few timber props (a winch frame, plank stacks) may stand on unwalkable tiles. This is optional, from
+  the Kenney siege-frame wood (unpainted grey wood), ≤ 600 tris in all.
+
+### Light and surroundings (both arenas; R5: no runtime lights, shadows off)
+
+- **Light:** one sun plus one hemisphere light, as today, but tuned. Old Fort is late afternoon: sun `#ffe2bc`, low
+  (about 35° up) from the west-south-west, so cliff and wall faces split into lit and shade. Quarry is a midday haze:
+  sun `#fff1dc`, about 55° up, with a slightly warmer sky fill. Hemisphere sky is `#c9d6e2` and ground `#4a4238`.
+  Exposure is tuned so level-2 floors never clip to white.
+- **Sky and fog:** the clear colour equals the fog colour, a hazy horizon (Old Fort `#8f9aa3`, Quarry `#a59c8c`). The
+  fog starts beyond the arena, so nothing inside the play area is fogged. Gameplay fog of war is unchanged (hidden
+  players are not drawn).
+- **Beyond the edge:** a skirt of terrain at least 600 units wide on every side, so the watcher camera (`far`, x1.9)
+  never sees void.
+  - **Old Fort:** trampled earth and grass outside the outer wall, with a few kit `rocks-small` and a road leading out
+    of each gate if a gate faces outward.
+  - **Quarry:** the quarry rim, a rock shelf one level above the outer edge (`rocky_terrain`), so the arena reads as a
+    pit cut into the hill.
+  - The skirt is decoration only. It is not walkable, has no collision change and is not in `rayGround`.
+
+## Flag rooms (no circles)
+
+- **The base flag:** the Kenney `flag` on its stand in the room's centre, cloth in the team dye. The cloth moves
+  slowly (a shader sway of the cloth vertices or a slow yaw of ±8°). The whole flag never spins (today it rotates
+  forever: delete that).
+- **Banners:** two Kenney `flag-banner-long` banners in the team dye. Old Fort hangs them on the room's walls. Quarry
+  plants them on poles at the room's back edge.
+- **Braziers:** two stone fire pits (PH `stone_fire_pit`) at the room's front corners, each burning with the
+  Effects-page fire (pooled particles, emissive, no light). They are the in-world "this is a goal" tell, readable from
+  across the map.
+- When the flag is away, the stand stays empty and the banners and braziers stay. The capture radius is not drawn.
+- **Carried flag:** the same model at 0.55, the pole along the spine, the cloth above the head in the enemy's dye.
+  It lags and sways a little with the run. A carrier reads as "Gunner with a flag" at 25 px.
+- **HUD hint:** "Your base (the glowing circle)" becomes "Your base (the flag between your banners and braziers)".
+
+## Shots in flight
+
+- **Balls stay hot tracers:** a lead ball at 1.3 px is invisible, and the game is about seeing shots. Each
+  instance is stretched along its velocity (x3 for musket balls, x2 for pellets, so it reads as a fast hot ball). It
+  is unlit `#ffd9a0`, with pellets dimmer (`#d9a070`). No glow sprite, no trail particles (400 balls).
+- **Mortar shell:** a black iron ball with a fuse spark. One spark particle per shell, plus a smoke puff every 80 ms
+  from the shared smoke pool (cap 64 puffs).
+- **Powder bomb:** the same iron-ball geometry, smaller, with the same spark, tumbling.
+- **Tar bomb:** the clay pot, tumbling, with no spark.
+
+## Effects and marks
+
+- Muzzle effects per gun come from `muzzleFx` (gunner.md P3/P4: ≤ 256 particles, no light). The size and the smoke
+  drift are judged at 25 px: the flash must be visible as a pop at the muzzle, and the smoke must thin out within 1.5 s.
+- Blasts: flame and smoke scale with the blast radius. Powder bomb 120 and mortar 90 (with fragment sparks out to 190)
+  are medium; keg 200 and barrel are big (a tall smoke column). At most 8 live blasts, the oldest recycled (A3).
+- Scorch marks stay for the match (newest 60). Each is randomly rotated and scaled 0.9-1.1 so repeats don't show. They
+  must read as burnt ground, not a black circle: irregular edge, soot texture, lit by the scene.
+- Tar: a glossy black splat that fades. Players stuck in tar need no extra effect (the HUD shows the slow).
+- No gore anywhere. A hit shows only the `hit` clip.
+
+## Gunner in motion (step 3)
+
+- Clip choice: roll > attack > run > aim, plus `hit` on damage and `die` on death. Fades are 0.15 s.
+- **Run speed:** the run clip's timeScale comes from its planted-foot stride against 250 u/s. Volley-gun cranking
+  (half speed) uses the walk clip at matching pace, not a slowed run. Haste (x1.4) speeds the run clip's timeScale up
+  to x1.4 at most.
+- `roll` covers the 150 units in 0.3 s, so the body never slides on the floor after the roll ends.
+- **Death:** `die` plays, the gun drops and settles flat (longGuns DROP), and the body lies until respawn. It does not
+  sink, tilt over or pop away mid-fall.
+- The gun is in both hands in aim, attack and run (two-hand hold), and fires from the muzzle anchor.
+
+## Review images (per step, before deploy; then the verifier's live screenshots)
+
+- **Step 2:** a Red and a Green Gunner side by side, at the game camera (about 25 px), plus a close-up, plus the same
+  pair desaturated to greyscale.
+- **Step 3:** frame strips (12 frames) or GIFs at the game camera from the local build, for run, aim, fire, roll, hit
+  and die, plus the shield on and its flicker-out. Then the same from live.
+- **Steps 4-6:** game-camera screenshots of both arenas (each flag room, mid-map, one cliff and ramp area, the watcher
+  view showing the edge), plus one close-up per new piece. Step 6 adds a burst of blasts, scorch and tar after 60 s of
+  bot play.
+- Every step records `renderer.info` (calls, triangles, geometries, textures) on Old Fort with 12 Gunners (B1).
+
+## What fails review (any one of these)
+
+- A ring, disc, circle, glow, fill, stencil or plinth on or under the ground: under players, flags, power-ups or
+  anything else.
+- Any primitive standing in for a thing: capsule, cone, box, cylinder, plane, icosahedron, or a radial-gradient sprite.
+- A halo or see-through edge around a model; a light added at runtime; pulsing UI-like glows.
+- Void beyond the arena; levels that can't be told apart; ramps that don't read as stairs.
+- Red and Green that can't be told apart in greyscale; team colour as a flat fill or emissive.
+- Foot sliding, a floating or one-handed gun, a gun left in the hands after death, a body sinking or popping away.
+- Kenney pieces left in their cartoony colours (stone must be stoneShader grey; flags are cloth in the team dye).
+- Anything over the R1-R3 budgets.
+
+## Done means (art-director checks on the review images; verifier checks live)
+
+1. Every player is the Gunner (hood, leather, cloak) with the blunderbuss in both hands; no placeholder ever shows,
+   including while loading (the HUD shows a loading line, then the match) and on failure (the HUD error, no
+   characters).
+2. At 25 px, Red (dark madder cloak) and Green (pale lichen cloak) are told apart at a glance, and also in greyscale.
+3. The shield shows as a steady pale-gold rim that flickers out at the end; no ring.
+4. Run, aim, fire, roll, hit and die play as described in "Gunner in motion": stride matches 250 u/s, cranking walks,
+   no foot sliding, the gun drops and lies flat.
+5. Old Fort reads as a grey castle keep at late afternoon: cobbled floors, crenellated kit walls, stone stairs, coping
+   parapets; nothing cartoony.
+6. Quarry reads as a sunken quarry at midday haze: gravel floors, cut rock cliffs with tool marks, rock steps, a rock
+   rim around the pit; no cobbles.
+7. The three levels are told apart by value at a glance, darkest at the bottom; cliff faces and edges are visible.
+8. The watcher camera sees terrain and haze beyond the arena edge, never a dark void.
+9. Each flag room reads as a goal from across the map: the flag on its stand, two team banners and two burning
+   braziers; no ring, no disc, the flag doesn't spin.
+10. A flag carrier is recognisable at 25 px (the enemy-dyed cloth above the head).
+11. Barrel (red-painted, waist high), keg (dark oak, smaller, a sparking fuse when lit), mantlet (a plank pavise as
+    wide as its rectangle, shoulder high) and the three flasks (glowing blue, red and yellow liquid, upright) read
+    as what they are at the game camera.
+12. Shots read as hot streaks; shells and powder bombs as dark iron balls with a fuse spark; tar bombs as clay pots.
+13. Muzzle flashes and smoke come from the muzzle; blasts are fireball, smoke and debris sized to the radius; scorch
+    marks look like burnt ground, not black discs, and stay; tar is a glossy splat that fades.
+14. Scale matches the Scale table: a Gunner is about 2/3 of a wall, a barrel is waist high, the flag stand is taller
+    than a Gunner.
+15. /credits lists every new source (Poly Haven assets with their authors, Kenney pieces) and adds "Flintlock Flags" to
+    the Arissa and Luka92 entries.
+16. `renderer.info` per step is within R1-R3 (calls ≤ 80, triangles ≤ 300k, textures ≤ 64 MB).
+
+## What stays temporary
+
+- Until steps 7-10 ship, every Gunner holds the blunderbuss, whatever gun the server says (real art, not a shape).
+- HUD gadget icons are the shared arcade set (arcade-shop brief); baked prop renders replace them later.

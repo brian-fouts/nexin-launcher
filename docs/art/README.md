@@ -368,6 +368,16 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   for the 0.6/1.6 m test rods (only vitest covers them); scripts/art-frames.mjs strips do not run the long-gun pose or
   the death drop (gun one-handed in `attack`, floating after the drop), so judge guns in the live page, not the strips.
 
+## Two-team games and shooters (2026-12-11, Flintlock Flags)
+
+- **Team colour on characters = dyed cloth the camera sees** (hood, cloak), through a mask on the shared model, never
+  a ring or disc under them. The two team dyes differ strongly in lightness (Flintlock: Red `#8e2a22` dark, Green
+  `#93c07a` light), so they read in greyscale and for colour-blind players. Flags and banners use the same dye pair.
+- **Shots in flight may be unlit hot tracers** stretched along their velocity (a real ball is invisible at game zoom);
+  no glow sprites. Game effects add no runtime lights (flashes are additive particles).
+- **A goal area reads through props** (flag on a stand, banners, lit braziers), never a drawn circle.
+- Brief: [flintlock-flags.md](flintlock-flags.md).
+
 ## Parked assets (in the private art image, not shown anywhere)
 
 - `parked/fae-sorceress.glb` + `parked/game/fae-sorceress.glb` (moved from `characters/fae.glb` +
