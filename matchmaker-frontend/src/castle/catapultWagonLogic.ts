@@ -128,3 +128,17 @@ export function shooterOf(wagons: Iterable<{ id: number; x: number; y: number }>
   }
   return best;
 }
+
+/** Boulders in flight a wagon may have at once (one throw per COOLDOWN, the longest lob ~4 s). */
+export const SHOTS_PER_WAGON = 2;
+
+/** A fixed set of reused objects (P7: boulders pooled, no new object per shot): `take()` hands out a free one (null when
+ *  all are in use), `free()` gives it back. Made once, up front. */
+export class FixedPool<T> {
+  private spare: T[];
+  readonly made: number;
+  constructor(size: number, make: () => T) { this.spare = Array.from({ length: size }, make); this.made = size; }
+  take(): T | null { return this.spare.pop() ?? null; }
+  free(o: T) { this.spare.push(o); }
+  get inUse() { return this.made - this.spare.length; }
+}

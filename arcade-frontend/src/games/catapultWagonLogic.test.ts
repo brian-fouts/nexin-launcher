@@ -7,6 +7,29 @@ import {
   COOLDOWN, HIT_TIME, KIT, THROW, WAGON_CLIPS, WAGON_FILE, WAGON_HEIGHT, WAGON_LENGTH, WAGON_NODES, WAGON_PARTS, WAGON_SCALE, WRECK,
   armAngle, bob, clipOf, lob, released, shake, shooterOf, stretched, wheelSpin, wreck, wreckOpacity,
 } from "./catapultWagonLogic";
+import { FixedPool, SHOTS_PER_WAGON } from "./catapultWagonLogic";
+
+describe("boulder pool (P7: no new boulder per shot)", () => {
+  it("50 throws after warm-up make no new boulder: all come from the pool made up front", () => {
+    let made = 0;
+    const pool = new FixedPool(60 * SHOTS_PER_WAGON, () => ({ n: ++made }));
+    expect(made).toBe(120);
+    const flying: { n: number }[] = [];
+    for (let i = 0; i < 50; i++) {
+      const s = pool.take()!;
+      expect(s).not.toBeNull();
+      flying.push(s);
+      if (flying.length > 5) pool.free(flying.shift()!); // landed
+    }
+    expect(made).toBe(120);
+    expect(pool.inUse).toBe(5);
+  });
+  it("hands out nothing when every boulder is in the air", () => {
+    const pool = new FixedPool(2, () => ({}));
+    expect(pool.take()).not.toBeNull(); expect(pool.take()).not.toBeNull();
+    expect(pool.take()).toBeNull();
+  });
+});
 
 /** The .glb's JSON chunk (nodes, meshes, accessors, images). */
 function gltf(file: string) {
