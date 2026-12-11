@@ -1075,8 +1075,8 @@ visible arrow; the bow-carrying centaur becomes a mounted archer.
    pooled instances; the server's damage stays instant. Magic, siege and the castle gun keep their effects.
 
 **Steps** (each built, tested, deployed on its own via `scripts/deploy.sh`; tech requirements U1-U14 in
-docs/tech/castle-squabble.md, cto review 2026-12-11 folded in; art-director review 2026-12-11 folded in, art brief
-docs/art/castle-squabble.md):
+docs/tech/castle-squabble.md, cto review 2026-12-11 folded in; art-director reviews 2026-12-11 folded in; the art brief
+docs/art/castle-squabble.md is written by the art-director in mode=brief before step 1):
 1. **Bigger area + grid snap** (game-dev; arcade-backend, arcade-frontend). castle.py constants (call 2); `build`
    snaps to the slot centre; slot index `self.slots[(team, col, row)] -> bid` updated on build/sell/raze (U2),
    `occupied` = one lookup; bot lattice = the 156 slot centres (LATTICE = CELL); running counters for income and tower
@@ -1118,23 +1118,28 @@ docs/art/castle-squabble.md):
    fails and gold unchanged; non-spawner fails; float/str/negative/unknown id is a no-op; after the match ends a no-op;
    price from the server table only (message `lvl`/`kind`/price ignored); sell refunds half of everything paid
    (build + upgrades); slots stay in sync through upgrade. Also: new spawns carry the level, old units don't; bot
-   upgrades; vitest popover + info text <= 3 lines. Level shown by a plain placeholder until step 6's art. Re-report
+   upgrades; vitest popover + info text <= 3 lines. Level shown by a plain placeholder until step 7's art. Re-report
    the P1 row (U14).
-5. **Centaur ranged + Harpy aggro/shriek** (game-dev; arcade-backend, arcade-frontend). Stats from step 3; air-only
+5. **Art: Centaur draw-and-loose clip** (art-director brief -> artist -> art-director motion review; arcade-frontend).
+   Runs before step 6 so the ranged Centaur ships with its bow clip: never deploy a kicking centaur that emits
+   arrows. Code-made like its gallop, one more VAT clip row, bow merged into the body draw, VAT within P5/P6 limits (U12); loose
+   frame marked for step 8's arrow release. Review via scripts/art-motion.py (side/front/game) ending "PASS (pending
+   owner motion check)"; GIF listed for the owner. Credits note the code-made clip. Deploy.
+6. **Centaur ranged + Harpy aggro/shriek** (game-dev; arcade-backend, arcade-frontend). Stats from step 3, Centaur on step 5's bow clip; air-only
    units scan a per-team flier list built in `_index`, not `_near(450)` (U3c); shriek = one `_near` per shriek, slow
    stored as `slow_until` on the unit (U3d); `shriek` event -> ring fx pooled (cap 32) in the existing overlay pass,
    <= 0.2 ms (U10), muted fast-fading ripple (not a shield bubble, no neon; art brief); the Harpy's shriek clip from
    step 9 (until then its attack clip); castleInfo/info.ts texts ("centaur javelins" gone). Tests: taxonomy; centaur shoots from range and
    is held behind the front; harpy acquires a dragon at 440 / not 460; call-count: a Harpy retarget with no enemy
    fliers touches 0 ground units; shriek slows only enemy ground units and expires.
-6. **Art: arrow mesh + upgrade look, stills** (art-director brief -> artist -> art-director review; arcade-frontend).
+7. **Art: arrow mesh + upgrade look, stills** (art-director brief -> artist -> art-director review; arcade-frontend).
    Arrow ~1.5x real scale, pale fletching, <= 24 tris, consistent with the Effects page arrows (CC0 source or Erika's
    arrow prop, credited). Upgrade look: each level adds stone, player-colour banners, iron/brass; no glow, stars or
    cartoon; levels 1-3 distinct at the game camera; a small overlay (3 images or 2D strokes, not a composite per kind x
    colour x level); rank pips = small metal chevrons readable at ~72 px, as an instance attribute or in the existing
    overlay pass, no extra draw calls, <= 0.3 ms at 400 units (U8). Shown first on the buildings review page with a
    level toggle, then in game. Bench `spritesLive` and `calls(units)` unchanged; re-report P1 (U14). Deploy.
-7. **Arrows, not lasers** (game-dev; arcade-frontend). Pool/arc code only, using step 6's mesh: pierce `shot` (Archer,
+8. **Arrows, not lasers** (game-dev; arcade-frontend). Pool/arc code only, using step 7's mesh: pierce `shot` (Archer,
    Centaur, Arrow Tower) -> one instanced arrow draw, pool cap 512 (oldest recycled), no allocation per shot, flight =
    dist / 700 capped at 0.6 s, analytic arc, nose-first and pitching down along the arc; spawned at the bow (Archer,
    Centaur) or the ballista top (Arrow Tower), released on the clip's loose frame; the Archer shows a drawn arrow;
@@ -1142,13 +1147,9 @@ docs/art/castle-squabble.md):
    pool array identity unchanged after warm-up, `arrowPos(t)` apex/flight/pitch, spawn offset per shooter; bench adds
    ~60 pierce shots/s and reports calls (arrows <= 1 call, <= 0.5 ms at 300 live, fx group <= 10 calls). Then
    **art-director motion review** of arrows in flight. Re-report P1 (U14).
-8. **Art: Centaur draw-and-loose clip** (art-director brief -> artist -> art-director motion review; arcade-frontend).
-   Code-made like its gallop, one more VAT clip row, bow merged into the body draw, VAT within P5/P6 limits (U12); loose
-   frame marked for step 7's arrow release. Review via scripts/art-motion.py (side/front/game) ending "PASS (pending
-   owner motion check)"; GIF listed for the owner. Credits note the code-made clip. Deploy.
 9. **Art: Harpy shriek clip** (art-director brief -> artist -> art-director motion review; arcade-frontend). Head
    back, wings flared, continuous wingbeat throughout (fliers always flap); body reacts (secondary motion). Same motion
-   review and owner GIF as step 8; credits note the clip source. Deploy.
+   review and owner GIF as step 5; credits note the clip source. Deploy.
 
 **Done means** (verifier, live castle-squabble at 1512x860, 1v1 vs bots):
 1. The view shows the full 1050 height (units visibly ~20% smaller than before); your area is 12 x 13 slots with the
@@ -1163,6 +1164,6 @@ docs/art/castle-squabble.md):
    down along the arc and vanish on hit; magic and siege effects unchanged; centaurs shoot from range with bows.
    Held or y-pushed units don't moonwalk or foot-slide.
 6. All pytest/vitest pass; "Built" records the tick at the max state (Mac <= 3 ms, Pi <= 10 ms), the snapshot size
-   (<= 10 KB steady) and the P1 bench rows after steps 1, 4, 6, 7 within the P2 limits.
+   (<= 10 KB steady) and the P1 bench rows after steps 1, 4, 7, 8 within the P2 limits.
 7. GIFs of the Centaur loose and the Harpy shriek are listed for the owner's motion check; credits list the arrow
    source and the code-made Centaur and Harpy clips.
