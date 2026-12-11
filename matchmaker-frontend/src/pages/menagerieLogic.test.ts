@@ -268,3 +268,23 @@ describe('the clip names (one list shared with the asset gate, scripts/art-check
     for (const d of CLIP_KINDS.die) { const b = buttons(['walk'], [d, 'attack', 'hit']); expect(b[b.length - 1].verb).toBe(d) }
   })
 })
+
+describe('motion review camera (?review, scripts/art-motion.py)', () => {
+  it('is off without ?review, side by default, and takes a named view', async () => {
+    const { reviewView } = await import('./menagerieLogic')
+    expect(reviewView('?pick=harpy')).toBeNull()
+    expect(reviewView('?pick=harpy&review')).toBe('side')
+    expect(reviewView('?review=game')).toBe('game')
+    expect(reviewView('?review=nonsense')).toBe('side')
+  })
+  it('puts the camera on the named side of the creature, at a distance from its span', async () => {
+    const { reviewOffset, REVIEW_VIEWS } = await import('./menagerieLogic')
+    expect(reviewOffset('side', 2)[0]).toBeGreaterThan(0)
+    expect(reviewOffset('front', 2)[2]).toBeGreaterThan(0)
+    expect(reviewOffset('back', 2)[2]).toBeLessThan(0)
+    const [, y, z] = reviewOffset('game', 2)
+    expect(y).toBeGreaterThan(Math.abs(z)) // steep, from above and behind
+    expect(z).toBeLessThan(0)
+    for (const v of REVIEW_VIEWS) expect(Math.hypot(...reviewOffset(v, 4))).toBeCloseTo(2 * Math.hypot(...reviewOffset(v, 2)))
+  })
+})

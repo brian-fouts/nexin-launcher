@@ -375,3 +375,31 @@ export function easeDrift(eased: { x: number; z: number }, x: number, z: number,
   eased.x += (x - eased.x) * k
   eased.z += (z - eased.z) * k
 }
+
+/**
+ * Motion review (art-director, scripts/art-motion.py): ?review=<view> pins the camera to the creature's own heading so
+ * a recorded clip reads the same from start to end. side = from its left, front, back, top = straight down,
+ * game = the games' steep three-quarter camera from above and behind.
+ */
+export const REVIEW_VIEWS = ['side', 'front', 'back', 'top', 'game'] as const
+export type ReviewView = (typeof REVIEW_VIEWS)[number]
+
+/** The review view in the address (?review, ?review=game ...): side when no view is named, null without ?review. */
+export function reviewView(search: string): ReviewView | null {
+  const p = new URLSearchParams(search)
+  if (!p.has('review')) return null
+  const v = p.get('review')
+  return REVIEW_VIEWS.find((k) => k === v) ?? 'side'
+}
+
+/** Camera offset from the look-at point in the creature's own frame (+z = forward, +x = its left), for a framing span. */
+export function reviewOffset(view: ReviewView, span: number): [number, number, number] {
+  const d = span * 1.7
+  switch (view) {
+    case 'side': return [d, span * 0.1, 0]
+    case 'front': return [0, span * 0.1, d]
+    case 'back': return [0, span * 0.1, -d]
+    case 'top': return [0, d * 1.2, 0.001]
+    case 'game': return [0, d * 1.1, -d * 0.6]
+  }
+}

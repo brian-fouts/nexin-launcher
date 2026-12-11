@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Motion review recorder: films every clip of one Menagerie creature, frame by frame, as the page really plays it.
+
+Stills hide motion faults (owner 2026-12-11: the werewolf and the harpy passed reviews made from single frames). This opens
+the real Menagerie (live by default) with ?review=<view>, which pins the camera to the creature's heading, fakes the
+page clock (Playwright clock: requestAnimationFrame and performance.now) and steps it 1/fps s at a time, so every frame
+lands at an exact time however slow the render. Per view and clip it writes:
+  <out>/<view>/<clip>/f000.png ...   every frame
+  <out>/<view>/<clip>.gif            the clip at real speed (for the owner)
+  <out>/<view>/<clip>-strip.png      12 frames evenly over the clip, labelled with their times (for the art-director)
+and <out>/index.json (clip, view, seconds, frame count, paths).
+
+Needs Python 3 with playwright 1.49 + Pillow, and Google Chrome (venv: ~/nexin-art-work/motion-venv). Sound is muted.
+Usage: art-motion.py <creature id> <out dir> [--base URL] [--views side,front,game] [--fps 15] [--detail high|low]
+"""
+import argparse
+import json
+import os
+import sys
+
+STRIP_FRAMES = 12
+GAIT_SECONDS = 3.0
+MAX_ACTION_SECONDS = 8.0
+TAIL_SECONDS = 0.6  # keep filming after an action ends (the settle back into the gait)
+
+
+def strip_indices(n, k=STRIP_FRAMES):
+    """k frame indices spread evenly from the first to the last of n frames (all of them when n <= k)."""
+    if n <= k:
+        return list(range(n))
+    return [round(i * (n - 1) / (k - 1)) for i in range(k)]
+
+
+def make_strip(paths, times, out, cols=6):
+    from PIL import Image, ImageDraw
+    ims = [Image.open(p).convert("RGB") for p in paths]
+    w, h = ims[0].size
+    tw, th = w // 2, h // 2
+    rows = (len(ims) + cols - 1) // cols
+    sheet = Image.new("RGB", (tw * cols, th * rows), "#222")
+    d = ImageDraw.Draw(sheet)
+    for i, (im, t) in enumerate(zip(ims, times)):
+        x, y = (i % cols) * tw, (i // cols) * th
+        sheet.paste(im.resize((tw, th)), (x, y))
+        d.rectangle([x, y, x + 64, y + 18], fill="#000")
+        d.text((x + 4, y + 3), f"t={t:.2f}s", fill="#fff")
+    sheet.save(out)
+
+
+def make_gif(paths, fps, out):
+    from PIL import Image
+    ims = [Image.open(p).convert("RGB").resize((480, 320)) for p in paths]
+    ims[0].save(out, save_all=True, append_images=ims[1:], duration=int(1000 / fps), loop=0, optimize=True)
+
+
+def record(page, view_dir, label, fps, until_done):
+    os.makedirs(os.path.join(view_dir, label), exist_ok=True)
+    view = page.locator(".mng-view canvas")
+    paths, times, t, done_at = [], [], 0.0, None
+    limit = MAX_ACTION_SECONDS if until_done else GAIT_SECONDS
+    while t <= limit + 1e-9:
+        p = os.path.join(view_dir, label, f"f{len(paths):03d}.png")
+        view.screenshot(path=p)
+        paths.append(p)
+        times.append(t)
+        if until_done and done_at is None and not page.evaluate("window.menagerie.state.acting") and t > 0.2:
+            done_at = t
+        if done_at is not None and t >= done_at + TAIL_SECONDS:
+            break
+        page.clock.run_for(int(1000 / fps))
+        t += 1 / fps
+    return paths, times
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pick")
+    ap.add_argument("out")
+    ap.add_argument("--base", default="https://matchmaker.loki-console.com")
+    ap.add_argument("--views", default="side,front,game")
+    ap.add_argument("--fps", type=int, default=15)
+    ap.add_argument("--detail", default="high")
+    a = ap.parse_args(argv)
+    from playwright.sync_api import sync_playwright
+    index = []
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(channel="chrome", args=["--mute-audio", "--use-angle=metal", "--autoplay-policy=user-gesture-required"])
+        for v in a.views.split(","):
+            page = b.new_page(viewport={"width": 1280, "height": 900})
+            page.on("pageerror", lambda e: print("PAGE ERROR", str(e)[:300], file=sys.stderr))
+            page.goto(f"{a.base}/menagerie?pick={a.pick}&review={v}&detail={a.detail}")
+            page.wait_for_function("window.menagerie && !document.querySelector('.mng-loading')", timeout=120000)
+            page.add_style_tag(content=".mng-caption,.mng-hint,.mng-loading{display:none!important}")
+            page.clock.install()
+            page.clock.run_for(500)
+            buttons = page.eval_on_selector_all(".mng-buttons button", "bs => bs.map(b => ({label: b.textContent, kind: b.className.split(' ')[1]}))")
+            view_dir = os.path.join(a.out, v)
+            for i, btn in enumerate(buttons):
+                page.locator(".mng-buttons button").nth(i).click()
+                page.clock.run_for(50)
+                slug = btn["label"].lower().replace(" ", "-").replace("(", "").replace(")", "")
+                paths, times = record(page, view_dir, slug, a.fps, btn["kind"] == "action")
+                strip = os.path.join(view_dir, f"{slug}-strip.png")
+                gif = os.path.join(view_dir, f"{slug}.gif")
+                idx = strip_indices(len(paths))
+                make_strip([paths[j] for j in idx], [times[j] for j in idx], strip)
+                make_gif(paths, a.fps, gif)
+                index.append({"view": v, "clip": btn["label"], "kind": btn["kind"], "seconds": round(times[-1], 2),
+                              "frames": len(paths), "strip": strip, "gif": gif, "frames_dir": os.path.join(view_dir, slug)})
+                print(f"{v} {btn['label']}: {len(paths)} frames, {times[-1]:.2f}s -> {strip}")
+                if btn["kind"] == "action" and btn["label"] == "Die":
+                    page.locator(".mng-buttons button").first.click()  # bring it back for the next view
+                    page.clock.run_for(800)
+            page.close()
+        b.close()
+    with open(os.path.join(a.out, "index.json"), "w") as f:
+        json.dump(index, f, indent=1)
+
+
+if __name__ == "__main__":
+    main()

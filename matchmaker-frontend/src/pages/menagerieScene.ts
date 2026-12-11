@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
-import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, easeDrift, focusOf, reachFit, type Creature } from './menagerieLogic'
+import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { BuildingActor } from './menagerieBuilding'
@@ -14,6 +14,7 @@ const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterAct
 const CIRCLE = 9 // metres: the path the animal walks around
 // per-frame scratch (no allocation per frame); EASED is the drift the camera follows, eased on its way back
 const FOCUS = new THREE.Vector3(), SHIFT = new THREE.Vector3(), EASED = new THREE.Vector3(), PREV = new THREE.Vector3()
+const REVIEW_OFFSET = new THREE.Vector3(), REVIEW_AT = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
 /** Where the camera looks this frame: the focus plus the part of a clip's hips drift past the dead zone. */
 function aim(a: Actor, dt: number): THREE.Vector3 {
   FOCUS.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)
@@ -56,6 +57,10 @@ export class MenagerieScene {
   onState: (s: SceneState) => void = () => {}
   private acting: string | null = null
   private dead = false
+  private span = 2
+  private lift = 0
+  /** Motion review (?review): the camera keeps this view of the creature's own heading; null = free orbit. */
+  review: ReviewView | null = null
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -145,6 +150,8 @@ export class MenagerieScene {
     }
     this.controls.target.copy(this.follow).add(new THREE.Vector3(0, lift, 0))
     this.camera.position.copy(this.controls.target).add(new THREE.Vector3(...CAMERA_DIR).multiplyScalar(span))
+    this.span = span
+    this.lift = lift
     this.controls.minDistance = span * 0.5
     this.controls.maxDistance = span * 12
     this.setGait(defaultGait(a.gaits))
@@ -229,11 +236,22 @@ export class MenagerieScene {
       PREV.subVectors(this.follow, PREV)
       this.controls.target.add(PREV)
       this.camera.position.add(PREV)
+      if (this.review) this.reviewCamera(a)
       this.sun.position.set(this.follow.x + 6, 12, this.follow.z + 5)
       this.sun.target.position.copy(this.follow)
     }
-    this.controls.update()
+    if (!this.review) this.controls.update()
+    else this.camera.lookAt(this.controls.target)
     this.renderer.render(this.scene, this.camera)
+  }
+
+  private reviewCamera(a: Actor) {
+    // locked on, no smoothing: the follow lerp trails a fast flyer off the frame
+    this.controls.target.copy(REVIEW_AT.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)).add(REVIEW_OFFSET.set(0, this.lift, 0))
+    const [x, y, z] = reviewOffset(this.review!, this.span)
+    const yaw = new THREE.Euler().setFromQuaternion(a.object.quaternion, 'YXZ').y
+    REVIEW_OFFSET.set(x, y, z).applyAxisAngle(UP, yaw)
+    this.camera.position.copy(this.controls.target).add(REVIEW_OFFSET)
   }
 
   dispose() {
