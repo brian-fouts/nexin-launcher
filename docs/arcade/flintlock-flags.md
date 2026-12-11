@@ -195,6 +195,11 @@ are. Collision stays exactly as it is: the drawn ground keeps `tileBox` tops and
   fails, the HUD shows an error and the scene draws no characters. Placeholders never appear. Local dev without the
   art image shows the same error.
 
+**CTO review round 1 (2026-12-11, CHANGES):** the requirements are in [docs/tech/flintlock-flags.md](../tech/flintlock-flags.md)
+(ee68d88) and are folded in below by item id. The definitions live there, not here. Every step from 3 to 6 records a
+`renderer.info` count in its commit message: calls, triangles, geometries and textures, on Old Fort with 12 Gunners.
+A count over the brief's budget fails that step's review [B1].
+
 ### Steps
 1. **Brief** (art-director). Write `docs/art/flintlock-flags.md` covering:
    - a table with one row per temp graphic above: what replaces it, its source (URL, author, license) or the shared
@@ -218,18 +223,31 @@ are. Collision stays exactly as it is: the drawn ground keeps `tileBox` tops and
      the matchmaker lock's.
    - Deploy: `scripts/deploy.sh arcade-frontend`. Check that `arcade.loki-console.com/art/characters/game/gunner.glb`
      is 200.
+   - Also check that `/art/` is served with a long `Cache-Control`, and that the first-visit art download for one
+     match is < 10 MB [C4].
+   - Record the art image size. Growth over steps 2-10 is capped at +15 MB for arcade and +4 MB for matchmaker [S4].
+     Steps 4-10 record the new size too.
 3. **Gunner in play, no fallback** (game-dev, then an art-director live review).
    - Hold and animate the gun the Menagerie's way: `matchmaker-frontend/src/pages/longGuns.ts` becomes a shared copy
      at `arcade-frontend/src/art/longGuns.ts` (two-hand hold, `muzzle` anchor, the death drop), replacing `attachGun`.
    - Delete `placeholderGunner`, `bob`, the tilt-over death and the per-player ring.
-   - Team tint from the mask (one uniform per team, no per-player materials). Shield rim sheen.
-   - The loading gate and the error from Defaults. Plays `hit` on damage and `die` on death.
+   - Team tint from the mask and the shield rim sheen: four shared Gunner materials (two teams, each with and without
+     the shield). A player's mesh swaps between them; materials are never cloned per player [R4].
+   - Units [C6]: longGuns.ts works in metres and the arena in world units. The shared copy stays byte-identical, and
+     the conversion lives only in the Flintlock wrapper.
+   - The loading gate and the error from Defaults, with a 20 s timeout. The HUD error shows no URL, status or stack;
+     those go to `console.error` [C3].
+   - Plays `hit` on damage and `die` on death.
    - Change the HUD hint "the glowing circle" to the new flag-room wording.
    - Tests:
      - test_shared_art.sh compares the longGuns.ts copy with the original
      - clip choice moves into `flintlockLogic.ts` (roll > attack > run > aim, plus hit and die), with vitest cases
      - a vitest that scans `flintlockScene.ts` and fails on `CapsuleGeometry|ConeGeometry|IcosahedronGeometry|RingGeometry|CircleGeometry|placeholder`
        (the scan grows with steps 4-6)
+     - the load gate: success, failure and timeout cases [C3]
+     - a vitest that the muzzle is 40-60 units above the ground in the aim pose [C6]
+     - a vitest that enters and leaves the match view 3 times and checks that `renderer.info.memory` returns to its
+       first value [A4]
    - Deploy: arcade-frontend.
 4. **Arena ground, walls, ramps, cliffs** (art-director brief from step 1, then artist, then art-director review).
    - Replace the grid and chevron boxes and the railings with the castle-style kit:
@@ -243,6 +261,9 @@ are. Collision stays exactly as it is: the drawn ground keeps `tileBox` tops and
      - a pure layout function in `flintlockLogic.ts` (or a new `flintlockArena.ts`) that maps each tile and edge to a
        kit piece and a transform, with vitest cases for both arenas, including that tops equal `Heights.ground`
      - the scan forbids `BoxGeometry` and canvas grid/ramp textures
+     - parapets are <= 20 units tall and stay inside their own tile, and nothing overhangs a walkable tile by more
+       than 4 units [C1]
+     - a diff check that `rayGround` and the fog code are unchanged against 8915094 [C2]
    - Deploy: arcade-frontend.
 5. **Flags, flag rooms and props** (art-director, then artist, then art-director review).
    - Kenney flags on stands with team cloth; room banners; no ring or disc.
@@ -257,10 +278,17 @@ are. Collision stays exactly as it is: the drawn ground keeps `tileBox` tops and
    - TD's explosion for blasts, as a shared copy.
    - Scorch decals from the brief's source, keeping the newest 60; tar splats fade.
    - Remove `radialTex` and the sphere fireball.
+   - Fix the allocations and leaks [A1-A3]:
+     - `flash()`, `boom()`, `decal()` and `splat()` stop creating a mesh, material, sprite or canvas texture per shot,
+       blast or mark; all of them use pools
+     - scorch marks go into one 60-slot `InstancedMesh`, tar into one 32-slot `InstancedMesh`
+     - `follow()` and `shots()` stop allocating per frame
    - Tests:
      - test_shared_art.sh compares the shared copies
      - the scan forbids `createRadialGradient` and `SphereGeometry` except for balls and shells
-     - pool caps (no allocation per shot)
+     - pool caps, plus an allocation test modelled on `matchmaker-frontend/src/pages/longGuns.alloc.test.ts`: firing,
+       blasts, marks and frames allocate nothing in steady state, and the geometry and texture counts stay flat
+       [A1-A3]
    - Deploy: arcade-frontend.
 7. **Long musket model** (art-director brief, then artist, then art-director review).
    - Source pick, then build (black-powder rules, four anchors, gate G1-G4).
