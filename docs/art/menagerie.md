@@ -2140,6 +2140,21 @@ deeper than "barely staggers". GIFs: ~/nexin-art-work/ig/film-r1/{side,front,gam
 ~/nexin-art-work/ig/review/film-r3hb/{side,front,game}/hammer-blow.gif, ~/nexin-art-work/ig/review/film-r3die/
 {side,front}/die.gif.
 
+#### Art-director live review, 14b (2026-12-11, matchmaker-frontend b8cf45d6bd64, verifier 5c332b7): PASS
+
+Live shots /tmp/vg-live/ and my own live Hit film /tmp/ad-golem-live/{front,game}/hit (25 frames, 15 fps).
+- Look matches round 3: same pale glossy blue-white plates, sun highlight, cold-blue seams, ice shards; same lighting,
+  no bundle difference. Beside the live frost giant (grey-green skin, clothes) it is clearly another creature.
+  Game-camera LOD reads pale ice with shards. Walk, Hammer blow (raise, two-fist slam, rise, no spin), Die (knees, face
+  down, still) play as filmed in round 3. Credits name Red_Ilya, CC-BY 4.0, changes and the Mixamo clips.
+- Hit, verifier question: no boost needed. The verifier strip begins already in the flinch pose, so it looked still.
+  From idle the golem jolts into a ~45 deg twist and crouch in 2 frames (front f000-f002, frame diff 11.4/8.9; game
+  cam 19.8/15.9), settles over 0.13-1.0 s (diffs fall from 4 to 0.4, it eases and does not freeze), and rises to idle
+  over f015-f019. From the game camera the twist and drop of the shoulder shards read clearly. Worst flaw: the hold
+  0.4-1.0 s is near-static. A heavy ice body may hold like that; the owner judges it with the rest.
+- My side film missed the clip (8 s of idle), so the side view rests on the verifier's side strip, which shows the
+  held crouch with feet planted.
+
 #### Art-director motion review, round 2 (2026-12-11, 5fc42ab): dragons PASS (pending owner motion check)
 
 Films: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,game}/hit (23-24 frames each) and the fire
