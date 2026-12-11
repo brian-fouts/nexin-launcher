@@ -230,6 +230,12 @@ in order to attack. the only time it should try to touch the ground is when it d
   hook" (Right Hook Punch From Idle: starts from a standing idle, so walk -> attack keeps the posture; lowest vertex
   glued to the floor per key), hit (Hit Reaction), die (Falling Back Death, ends lying on its back). No Zombie/Mutant
   clips on this character. Gate: full 6,821 tris, 25 joints, 1 prim/material, 0.63 MB; game 2,999 tris, 0.31 MB.
+- Arm clearance (owner 2026-12-11: "the arms are now inside the rib cage"): the unarmed walk/run/attack swing the elbows
+  to ~2 cm off the centre-line; the rib cage is 14.7 cm half-wide. skel/bl/assemble.py rotates each upper arm (then
+  forearm) outward about the chest's forward axis, per key, only as far as needed to keep the elbow >= 0.20 m and the
+  hand >= 0.17 m off the centre-line while inside the rib box (height and depth from the bind pose, +3 cm). Idle and
+  hit untouched; skel/bl/armclear.py measures it. Lesson: Mixamo clips on a bare skeleton need a rib-clearance pass
+  (the clips assume a fleshed torso the arms swing around, not through).
 
 ## Asset gate (scripts/art-check.mjs, plan step 15b)
 
