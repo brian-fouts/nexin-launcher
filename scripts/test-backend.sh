@@ -21,10 +21,19 @@ esac
 image=${TEST_IMAGE:-$(docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/$image_repo:" | head -1)}
 [[ -n "$image" ]] || { echo "no local image for $svc: run scripts/build-push.sh --no-push $svc" >&2; exit 1; }
 net=nexin-test-$$; db=nexin-test-db-$$
-cleanup() { docker rm -f "$db" > /dev/null 2>&1 || true; docker network rm "$net" > /dev/null 2>&1 || true; }
+cleanup() { docker rm -f -v "$db" > /dev/null 2>&1 || true; docker network rm "$net" > /dev/null 2>&1 || true; }
 trap cleanup EXIT
 docker network create "$net" > /dev/null
-docker run -d --name "$db" --network "$net" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin postgres:17-alpine > /dev/null
-until docker exec "$db" pg_isready -U nexin -q 2> /dev/null; do sleep 1; done
+# tmpfs data dir: no anonymous volume is left behind per run (they filled the Docker disk).
+docker run -d --name "$db" --network "$net" --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin postgres:17-alpine > /dev/null
+# Fail fast if Postgres dies or never comes up: a hung wait held the deploy lock for half an hour.
+waited=0
+until docker exec "$db" pg_isready -U nexin -q 2> /dev/null; do
+  if [[ "$(docker inspect -f '{{.State.Running}}' "$db" 2> /dev/null)" != true ]]; then
+    echo "test Postgres container exited:" >&2; docker logs --tail 20 "$db" >&2 2> /dev/null; exit 1
+  fi
+  (( waited++ >= ${TEST_DB_WAIT:-60} )) && { echo "test Postgres not ready after ${TEST_DB_WAIT:-60}s" >&2; exit 1; }
+  sleep 1
+done
 docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -v "$ROOT/sdk/python:/sdk:ro" -e PYTHONPATH=/sdk -e POSTGRES_HOST="$db" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin -e PYTHONDONTWRITEBYTECODE=1 \
   -e DJANGO_SECRET_KEY=test-only-secret-key-0123456789abcdef0123 --entrypoint python "$image" -m pytest -p no:cacheprovider -q "$@"
