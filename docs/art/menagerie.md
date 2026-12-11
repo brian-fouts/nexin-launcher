@@ -2093,6 +2093,33 @@ leg swing f046-f055 (freeze or damp that leg after impact, or trim) and fix the 
 streaked albedo on pec, outer forearms and pelvis; (e) give the shards the ice material (gloss, cloudy albedo,
 frost at the base), not flat white; (f) add brief shot 4 (LOD beside the frost giant, Crowd of 100).
 
+#### Art-director review, 14b round 2 (2026-12-11, 5c4ee51 + 4f237ef, not deployed): FAIL fix=artist
+
+Films: ~/nexin-art-work/ig/film-r1/{side,front,game} (all clips) and film-r1b/front/die. film-r1b/side is empty, so
+I used the side die from film-r1 (older leg) plus r1b-die-side-f36.png. Round 1 fail items re-checked in motion:
+
+1. Hit: PASS. A heavy jolt: it twists ~45 deg and drops into a crouch in 2 frames (front f000-f002), settles slowly
+   (f002-f015), and rises back to idle over f015-f019 (0.27 s, blended). No boxer guard, no turn of the back. Worst
+   flaw: the crouch is deeper than "barely staggers", acceptable for the owner to judge.
+2. Hammer blow: FAIL. Before the slam the golem spins a full turn with open, spell-casting hands, and its back faces
+   the target for ~0.5 s (front f001-f013, 0.07-0.87 s; game cam 0.27-0.80 s). The raise of both fists (f013-f016)
+   and the slam to the floor (f018-f023) read well, and so does the rise (f024-f035). Fix: start the clip at the
+   raise (~0.8 s into the current cut), blend in over ~0.25 s.
+3. Die: leg swing fixed, PASS: feet stay low after the fall (r1b side f48-f63). NEW FAIL: three jaw icicles float
+   detached above the head while it is thrown back. Front r1b f005-f015 (0.33-1.00 s) shows dark dots with sky between
+   them and the crown, and side film-r1 f005-f012 shows the same horizontal spikes floating clear of the head. Likely
+   cause: they are skinned to a bone that does not follow Head. Weight them 100% to Head.
+4. Texture: FAIL, partly fixed. The forearms (r1-arm) and front belly (r1-pel) are clean. Still smeared: the wedge
+   of white streaks on the outer right pec (r1-close, same place as round 1). Also the pelvis/belt plate during the
+   die squat (r1b front f028-f037, 1.87-2.47 s): a flat, featureless band with horizontal streaks.
+5. Shards: PASS. Cloudy ice with blue edges and a sheen (r1-shard), no longer flat white plastic.
+6. Shots: PASS. The LOD beside the frost giant is clearly a different creature. In the Crowd of 100 (61 fps) the golems
+   read as pale ice figures with shards. Seams are faint at that size but the silhouette carries it.
+
+Left for the owner (not changed): the walk's trailing-shin flick and the straight idle arms.
+Fix list (round 3): trim the attack spin; weight the jaw icicles to Head; repaint the right-pec wedge and the pelvis
+band. Then re-film die side + front and hammer blow in all three views.
+
 #### Art-director motion review, round 2 (2026-12-11, 5fc42ab): dragons PASS (pending owner motion check)
 
 Films: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,game}/hit (23-24 frames each) and the fire
