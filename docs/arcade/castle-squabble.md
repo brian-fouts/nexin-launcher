@@ -991,3 +991,44 @@ draws, wagons, last positions) and castle.ts's draw list are pooled: no per-fram
 contexts. Heap slope on the bench: 1.5 MB/s (limit 1): what is left is outside P8's lists (`blendRows`' 400 rows a
 frame in util.ts, Horde internals): deferred, with the GC-pause trace. Look: game-zoom shots match P3 (units on their
 rings, bars and text on top).
+
+### Built (game-dev, 2026-12-11): P5 VAT units, P7 wagons, heap, map-zoom castle fix
+
+Bench, same Mac and settings (local prod build + private art, whole map, 4x; "before" = live 4f679fa code run here):
+
+| Step | total ms | p95 ms | units | castles | canvas2d | gl | calls (units group) | tris | heap MB/s | GL ctx |
+|---|---|---|---|---|---|---|---|---|---|---|
+| before | 206 | 406 | 30.2 | 1.29 | 2.72 | 170.6 | 2426 (2418) | 1.54M | 0.35 | 3 |
+| P5 VAT units | 11.7 | 21.9 | 3.04 | 0.75 | 4.22 | 2.29 | 56 (53) | 1.65M | 1.07 | 3 |
+| + P7 wagons, heap, castle fix | 8.4-10.7 | 23-24 | 2.4-2.7 | 0.67 | 4.06 | 1.4-2.1 | 54 (51) | 1.66M | 0.4-0.87 | 3 |
+
+Game zoom, unthrottled: 14 -> 60 fps (total 73 -> 3.3 ms). P2 passes except triangles (1.66M; P6's battle LODs) and
+P5's call line (51: the full models' materials, centaur 12, archer 5, harpy 5, fire-dragon 4, warrok/goblin 2 with
+their weapon; becomes 1 a kind with P6).
+
+P5 (castleVat.ts, castleVatLogic.ts; td horde.ts gains the shared `loadCharacter`, TD unchanged): at load each kind's
+character (same model, clips, hand weapon, centaur/flier clips as the Horde) is posed through its gait, attack and die
+clips at 15 fps; every vertex (skinned on the CPU once) goes into a VAT (RGBA16F position, RGBA8 normal, one extra row
+per clip so frame f+1 never reads the next clip). One InstancedMesh per kind, one draw per model material; per unit only
+instance data is written (matrix, the two clip frames being cross-faded with their weight, fade, side colour). The
+Horde's behaviour is kept: 0.15 s cross-fades, gait rate from ground speed, attackRate/attackStart, fliers' altitude and
+death fall, corpse lie 4 s + fade 1 s (now a dissolve: instances stay opaque). Paint materials (Harpy wings) take the
+side colour per instance. Units outside the rendered rect + 3 x PAD are not written (game zoom: ~34 of ~45 a kind).
+Slots: stable per unit id, freed on fade-out, cap UNIT_CAP x 2 = 400 a kind. VAT memory with the full models: 52 MB
+(harpy 11.2, dragon 8.8, troll 6.2, rest 2.9-5.6; limit 20 MB / 2 MB a kind needs P6's LODs: ~0.6 MB a kind). Swapping a
+model for its battle LOD is a file change (modelUrl). Bench probe: `window.__castleUnits.vatMB` / `.drawn`.
+
+P7 (catapultWagon.ts, shared with the Menagerie): each wagon keeps its node tree (all the pose code unchanged), its
+meshes are never drawn; every kit mesh is one InstancedMesh (frame, arm, near wheel, far wheel (the kit's two wheel
+shapes), rock, flag: 6 draws for all wagons and flying boulders), written from the posed world matrices; side colour
+(banner) and wreck fade per instance; stone grain through the instance matrix. Boulders from a fixed pool (2 a wagon),
+wrecked wagons' trees reused. Breath fx unchanged (TD's shared flame: one draw per jet + one for the ground fires).
+
+Heap (util.ts RowBlender): the blended unit rows and the id map are reused (the map only rebuilt per snapshot); team
+colours, scoreboard and castle health built once a snapshot. Slope now 0.4-0.87 MB/s (noisy; limit 1).
+
+Map-zoom castle bug: the castle's smoke/fire particles had a fixed point scale tuned for the game zoom's 283 px sprite;
+at the map's 148 px they drew twice as big and the smoke, clipped by the sprite's edges, hid the castle (dark square).
+`fxPointScale(px)` (castleLook.ts) scales them with the sprite: same at game zoom, the ruin shows at map zoom.
+Look: game-zoom shots before/after match by eye (units, Harpy colour wings and hover, dragons, centaurs, wagons with
+side banners, burning castle).
