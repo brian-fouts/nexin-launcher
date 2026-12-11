@@ -9,7 +9,7 @@ import { buildCastle, type Castle } from "../td/render/castle";
 import { loadArt } from "../td/render/art";
 import { loadRock, setPlayer, stoneAll } from "./stoneShader";
 import { Particles, type FX } from "../td/render/particles";
-import { CASTLE_VIEW, castleBurning, castleNeedsRender, castleStage, type CastleLook } from "./castleLook";
+import { CASTLE_VIEW, castleBurning, castleNeedsRender, castleStage, fxPointScale, type CastleLook } from "./castleLook";
 import { HIDDEN_LAYER, mergeStatic } from "./castleMerge";
 import { perfEnabled, perfRenderer } from "./castlePerf";
 
@@ -25,7 +25,9 @@ function softDot(): THREE.CanvasTexture {
 
 type One = { scene: THREE.Scene; castle: Castle; fx: FX; out: HTMLCanvasElement;
   /** the merged static pieces drawn in place of the castle's own; `dirty`: re-merge (and redraw the shadow) next render */
-  merged: THREE.Mesh[]; dirty: boolean; look: CastleLook | null };
+  merged: THREE.Mesh[]; dirty: boolean; look: CastleLook | null;
+  /** the px its smoke and fire are scaled for (fxPointScale) */
+  fxPx: number };
 
 export class CastleSprites {
   private renderer: THREE.WebGLRenderer;
@@ -64,7 +66,7 @@ export class CastleSprites {
       const castle = buildCastle(0, 0, 16, gate(tm));
       scene.add(castle.group);
       const out = document.createElement("canvas");
-      this.ones.push({ scene, castle, fx, out, merged: [], dirty: true, look: null });
+      this.ones.push({ scene, castle, fx, out, merged: [], dirty: true, look: null, fxPx: 0 });
     }
     Promise.all([loadArt(), loadRock().catch(() => null)]).then(([art, rock]) => {
       this.ones.forEach((o, tm) => {
@@ -113,6 +115,11 @@ export class CastleSprites {
       }
       if (o.dirty) this.remerge(o);
       if (px !== this.size) { this.renderer.setSize(px, px, false); this.size = px; }
+      if (o.fxPx !== px) { // smoke and fire sized to the sprite, as at the game zoom (setViewportHeight's scale is px x 0.9)
+        o.fxPx = px;
+        o.fx.glow.setViewportHeight(fxPointScale(px) / 0.9);
+        o.fx.smoke.setViewportHeight(fxPointScale(px) / 0.9);
+      }
       setPlayer(colors[tm] ?? null); // the side's colour on its roofs and banners, as on its buildings
       this.renderer.render(o.scene, this.camera);
       if (o.out.width !== px) { o.out.width = px; o.out.height = px; }

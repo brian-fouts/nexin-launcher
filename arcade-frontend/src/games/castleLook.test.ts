@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { castleBurning, castleNeedsRender, castleStage, spriteSize, type CastleLook } from "./castleLook";
+import { FX_TUNED_PX, castleBurning, castleNeedsRender, castleStage, fxPointScale, spriteSize, type CastleLook } from "./castleLook";
 import { drawn, mergeStatic } from "./castleMerge";
+
+describe("castle smoke and fire at every zoom (bug: dark square hiding the castle at the whole-map zoom)", () => {
+  it("keeps the tuned scale at the game zoom and scales with the sprite", () => {
+    expect(fxPointScale(FX_TUNED_PX)).toBe(600);
+    expect(fxPointScale(148) / 148).toBeCloseTo(fxPointScale(283) / 283); // same size against the castle
+    expect(fxPointScale(148)).toBeLessThan(320);
+  });
+});
 
 describe("castle look", () => {
   it("crumbles in stages as health drops", () => {

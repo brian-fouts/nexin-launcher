@@ -34,3 +34,11 @@ export function castleNeedsRender(prev: CastleLook | null, next: Omit<CastleLook
   if (prev.stage !== next.stage || prev.burning !== next.burning || prev.color !== next.color || prev.px !== next.px) return true;
   return castleAnimated(next.stage, next.burning) && now - prev.t >= 1000 / CASTLE_FX_HZ - 0.5;
 }
+
+/** The castle sprite's size (px) at the game zoom on a dpr-2 screen, where the smoke and fire were tuned (particles'
+ *  fixed scale of 600). */
+export const FX_TUNED_PX = 283;
+/** The particles' point scale for a castle rendered `px` wide: in proportion to the sprite, so smoke and fire keep
+ *  their size against the castle at every zoom (bug 2026-12-11: at the whole-map zoom, px 148, the fixed scale drew
+ *  them twice as big: a dark square of smoke clipped by the sprite's edges hid the castle). */
+export const fxPointScale = (px: number) => (600 * px) / FX_TUNED_PX;
