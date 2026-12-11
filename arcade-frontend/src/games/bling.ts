@@ -16,7 +16,7 @@ import type { BlingGrunts } from "./blingGrunts";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
 import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
-import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, roadLine, TILE_PX, TileCache, tileRect, tilesIn, touches, viewScale } from "./blingMap";
+import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, roadLine, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
 
 // the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
 // a left or right click buys, 1-8 still buy straight away
@@ -30,6 +30,7 @@ const PAN = 1100;
 export default function bling(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(130);
   let f: Fit | null = null;
+  let box = { s: 1, x: 0, y: 0, w: 0, h: 0 }; // the screen rect the world is drawn in (viewBox)
   let stat: any = null;
   const foot = (kind: string, rot = false) => buildFoot(stat?.buildings?.[kind], kind, rot);
   const fx: Fx[] = [];
@@ -146,6 +147,7 @@ export default function bling(c: GameCtx): GameClient {
     }
     if (mouse.x >= mmap.x && mouse.y >= mmap.y) { manual(); cam.x = (mouse.x - mmap.x) / mmap.s * stat.size; cam.y = (mouse.y - mmap.y) / mmap.s * stat.size; return; }
     if (c.role !== "player") return;
+    if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // the bands
     const p = toWorld(f, mouse.x, mouse.y);
     if (placing === "rally") { c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) }); placing = null; fx.push({ kind: "ring", x: p.x, y: p.y, r: 34, t0: performance.now(), life: 600, color: "#ffd166" }); return; }
     const mine = g.bases.find((b: any) => b.id === g.me?.id);
@@ -176,6 +178,7 @@ export default function bling(c: GameCtx): GameClient {
   };
   const order = (e: PointerEvent) => { // right-click: the selected grunts go there; nothing selected: the rally point
     if (!f || c.role !== "player") return;
+    if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // the bands
     const p = toWorld(f, mouse.x, mouse.y);
     const g = snaps.latest();
     const ids = [...selected].filter((id) => g?.units.some((u: any) => u[0] === id));
@@ -364,12 +367,15 @@ export default function bling(c: GameCtx): GameClient {
         const tx = fp.n ? fp.x : home?.x ?? cam.x, ty = fp.n ? fp.y : home?.y ?? cam.y;
         cam.x = follow(cam.x, tx, dt); cam.y = follow(cam.y, ty, dt);
       }
-      const s = viewScale(w, h, cam.zoom, stat.view_short ?? 1100);
-      cam.x = Math.min(stat.size, Math.max(0, cam.x + mx * PAN * dt / cam.zoom));
-      cam.y = Math.min(stat.size, Math.max(0, cam.y + my * PAN * dt / cam.zoom));
-      f = { s, ox: w / 2 - cam.x * s, oy: h / 2 - cam.y * s };
-      const view: [number, number, number, number] = [-f.ox / s, -f.oy / s, (w - f.ox) / s, (h - f.oy) / s];
+      // the world rect: pillarboxed / letterboxed past 2.37 x view_short by view_short (canvas and HUD never resize)
+      box = viewBox(w, h, cam.zoom, stat.view_short ?? 1100);
+      const s = box.s;
+      cam.x = clampCam(cam.x + mx * PAN * dt / cam.zoom, box.w / s, stat.size); // never pans off the map
+      cam.y = clampCam(cam.y + my * PAN * dt / cam.zoom, box.h / s, stat.size);
+      f = { s, ox: box.x + box.w / 2 - cam.x * s, oy: box.y + box.h / 2 - cam.y * s };
+      const view: [number, number, number, number] = [(box.x - f.ox) / s, (box.y - f.oy) / s, (box.x + box.w - f.ox) / s, (box.y + box.h - f.oy) / s];
       g2.save();
+      g2.beginPath(); g2.rect(box.x, box.y, box.w, box.h); g2.clip();
       g2.translate(f.ox, f.oy); g2.scale(s, s);
       drawTerrain(g2, view, s);
       // garages and buildings (Castle Kit, baked in each player's colour)
@@ -457,6 +463,12 @@ export default function bling(c: GameCtx): GameClient {
       }
       drawFx(g2, fx, now, s);
       g2.restore();
+      if (box.w < w || box.h < h) { // the bands either side of the view (dark stone, an iron edge)
+        g2.fillStyle = "#14110d";
+        if (box.x > 0) { g2.fillRect(0, 0, box.x, h); g2.fillRect(box.x + box.w, 0, w - box.x - box.w, h); }
+        if (box.y > 0) { g2.fillRect(0, 0, w, box.y); g2.fillRect(0, box.y + box.h, w, h - box.y - box.h); }
+        g2.strokeStyle = "#4a4238"; g2.lineWidth = 2; g2.strokeRect(box.x - 1, box.y - 1, box.w + 2, box.h + 2);
+      }
       for (const id of [...selected]) if (!g.units.some((u: any) => u[0] === id)) selected.delete(id); // fallen
       if (drag) { // the selection box
         g2.strokeStyle = "#69db7c"; g2.lineWidth = 1.5; g2.fillStyle = "rgba(105,219,124,.12)";

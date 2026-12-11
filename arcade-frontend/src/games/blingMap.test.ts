@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   ASPECT_MAX, clampZoom, GROUND_BYTES_MAX, groundBytes, LODS, MAX_TILES, MAX_ZOOM, MINIMAP_PX, OVERVIEW_MAX, overviewPx,
-  fellText, PAD_PX, pickLod, roadLine, TILE_PX, TileCache, tileRect, tilesIn, tileWorld, viewScale,
+  fellText, PAD_PX, pickLod, roadLine, TILE_PX, TileCache, tileRect, tilesIn, tileWorld, viewBox, viewScale, clampCam,
 } from "./blingMap";
 
 // The step 4 layouts as bling_layouts.py builds them (pytest test_bling_map.py checks the server side of the same rule):
@@ -16,7 +16,10 @@ const LAYOUTS: Record<string, { zoom: number; size: number; c: [number, number][
   ring8: { zoom: 1.0, size: 7950, c: [[775, 775], [3975, 775], [7175, 775], [7175, 3975], [7175, 7175], [3975, 7175], [775, 7175], [775, 3975]] },
 };
 const FOOT_X = 450, FOOT_Y = 500; // a Garage as drawn, with its name and HP bar
-const SCREENS: [number, number][] = [[1280, 720], [1920, 1080], [2560, 1080], [3440, 1080], [720, 1280], [1024, 1024]];
+// the real play canvas (the screen minus the top bars and the command bar, ~285 px; verifier, step 5 fix round 1):
+// 1280x720 -> 1280x435, 1920x1080 -> 1920x795, 2560x1080 -> 2560x795; plus full screens, ultrawide and portrait
+const CANVASES: [number, number][] = [[1280, 435], [1920, 795], [2560, 795], [3440, 795]];
+const SCREENS: [number, number][] = [...CANVASES, [1280, 720], [1920, 1080], [2560, 1080], [720, 1280], [1024, 1024]];
 
 describe("Bling camera limits (tech B8)", () => {
   it("clamps zoom between the server's min_zoom and MAX_ZOOM", () => {
@@ -24,26 +27,42 @@ describe("Bling camera limits (tech B8)", () => {
     expect(clampZoom(5, 1)).toBe(MAX_ZOOM);
     expect(clampZoom(1.2, 0.9)).toBe(1.2);
   });
-  it("shows 1100 / zoom units on the short side, never more than view_short / 2.37 x view_short", () => {
+  it("shows 1100 / zoom units on the short side, never more than view_short / 2.37 x view_short (pillarbox)", () => {
     expect(viewScale(1280, 720, 1, 1100)).toBeCloseTo(720 / 1100);
     for (const [w, h] of SCREENS) {
-      const s = viewScale(w, h, 0.8, 1375);
-      expect(h / s).toBeLessThanOrEqual(1375 + 1e-6);
-      expect(w / s).toBeLessThanOrEqual(ASPECT_MAX * 1375 + 1e-6);
+      const b = viewBox(w, h, 0.8, 1375);
+      expect(b.h / b.s).toBeLessThanOrEqual(1375 + 1e-6);
+      expect(b.w / b.s).toBeLessThanOrEqual(ASPECT_MAX * 1375 + 1e-6);
+      expect(b.w).toBeLessThanOrEqual(w); expect(b.h).toBeLessThanOrEqual(h); // inside the canvas, never resizing it
+      expect(b.x).toBeCloseTo((w - b.w) / 2);
     }
+    const b = viewBox(1280, 435, 1, 1100); // the real 1280x720 canvas: pillarboxed, full height
+    expect(b.h).toBe(435);
+    expect(b.w).toBeCloseTo(435 * ASPECT_MAX);
   });
-  it("no view rect at min zoom holds two Garages (1280x720, 1920x1080, 2560x1080, ultrawide, portrait)", () => {
+  it("on the real play canvas at min zoom: no view holds two Garages, your whole yard fits", () => {
     for (const [name, L] of Object.entries(LAYOUTS)) {
       const vs = 1100 / L.zoom;
       for (const [w, h] of SCREENS) {
-        const s = viewScale(w, h, clampZoom(0.1, L.zoom), vs), vw = w / s, vh = h / s;
+        const b = viewBox(w, h, clampZoom(0.1, L.zoom), vs), vw = b.w / b.s, vh = b.h / b.s;
         for (let i = 0; i < L.c.length; i++) for (let j = i + 1; j < L.c.length; j++) {
           const dx = Math.abs(L.c[i][0] - L.c[j][0]), dy = Math.abs(L.c[i][1] - L.c[j][1]);
           expect(dx >= vw + FOOT_X || dy >= vh + FOOT_Y, `${name} ${w}x${h} seats ${i},${j}`).toBe(true);
         }
-        if (w >= h && w / h <= ASPECT_MAX) expect(950 + 100).toBeLessThanOrEqual(Math.min(vw, vh) + 1e-6); // whole yard in view
+        expect(Math.min(vw, vh), `${name} ${w}x${h} yard`).toBeGreaterThanOrEqual(950 + 100 - 1e-6);
+        // the camera clamp still lets the view centre on every Garage's yard (EDGE 300 to the map edge)
+        for (const [cx, cy] of L.c) {
+          const x = clampCam(cx, vw, L.size), y = clampCam(cy, vh, L.size);
+          expect(Math.abs(x - cx) + 475 <= vw / 2 + 1e-6 && Math.abs(y - cy) + 475 <= vh / 2 + 1e-6, `${name} ${w}x${h} home`).toBe(true);
+        }
       }
     }
+  });
+  it("the camera never pans off the map", () => {
+    expect(clampCam(-500, 2000, 7950)).toBe(1000);
+    expect(clampCam(9000, 2000, 7950)).toBe(6950);
+    expect(clampCam(3000, 2000, 7950)).toBe(3000);
+    expect(clampCam(10, 9000, 7950)).toBe(3975);
   });
 });
 

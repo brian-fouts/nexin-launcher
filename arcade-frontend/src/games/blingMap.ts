@@ -12,11 +12,24 @@ export function clampZoom(z: number, minZoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(minZoom, z));
 }
 
-/** Screen px per world unit. The short side shows 1100 / zoom units; on any screen the vertical shows at most
- *  view_short and the horizontal at most 2.37 x view_short (wider or portrait screens zoom in instead), so no view
- *  rect ever holds two Garages (tech B8). */
-export function viewScale(w: number, h: number, zoom: number, viewShort: number): number {
-  return Math.max((Math.min(w, h) / VIEW_UNITS) * zoom, h / viewShort, w / (ASPECT_MAX * viewShort));
+/** The play view on a w x h canvas: px per world unit `s` and the screen rect [x, y, w, h] the world is drawn in. The
+ *  short side shows 1100 / zoom units; the view is never more than view_short tall nor 2.37 x view_short wide, so no
+ *  view ever holds two Garages (tech B8). A canvas wider than that (the real 1280x720 play canvas is ~1280x435, 2.9:1)
+ *  is pillarboxed, a taller one letterboxed: the canvas and HUD never resize, only the drawn world rect narrows, so
+ *  your whole yard (view_short tall at min zoom) always fits (verifier, step 5 fix round 1). */
+export function viewBox(w: number, h: number, zoom: number, viewShort: number): { s: number; x: number; y: number; w: number; h: number } {
+  const s = (Math.min(w, h) / VIEW_UNITS) * Math.max(zoom, VIEW_UNITS / viewShort);
+  const bw = Math.min(w, ASPECT_MAX * viewShort * s), bh = Math.min(h, viewShort * s);
+  return { s, x: (w - bw) / 2, y: (h - bh) / 2, w: bw, h: bh };
+}
+
+/** Screen px per world unit (viewBox's `s`). */
+export const viewScale = (w: number, h: number, zoom: number, viewShort: number) => viewBox(w, h, zoom, viewShort).s;
+
+/** The camera centre kept so the view (`span` world units across) never leaves the map; a view wider than the map
+ *  centres on it. */
+export function clampCam(c: number, span: number, size: number): number {
+  return span >= size ? size / 2 : Math.min(size - span / 2, Math.max(span / 2, c));
 }
 
 // ------------------------------------------------------------------------------------------------ ground tiles (B11)

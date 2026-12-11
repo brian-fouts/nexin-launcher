@@ -47,6 +47,30 @@ def test_every_garage_pair_is_farther_apart_than_the_widest_view_at_min_zoom(n):
     assert st["plot"] + 100 <= vs
 
 
+# the real play canvas (screen minus the top bars and the command bar; verifier, step 5 fix round 1) and full screens
+CANVASES = [(1280, 435), (1920, 795), (2560, 795), (3440, 795), (1280, 720), (1920, 1080), (2560, 1080), (720, 1280)]
+
+
+def view_at_min_zoom(w, h, vs):
+    """blingMap.ts viewBox at min zoom, in world units: the short side shows view_short, the view is pillarboxed /
+    letterboxed to at most 2.37 x view_short by view_short."""
+    s = min(w, h) / vs
+    return min(w / s, L.ASPECT_MAX * vs), min(h / s, vs)
+
+
+@pytest.mark.parametrize("n", range(1, 9))
+@pytest.mark.parametrize("w,h", CANVASES)
+def test_on_the_real_canvas_one_garage_per_view_and_the_whole_yard(n, w, h):
+    g = game(n)
+    st = g.static()
+    vw, vh = view_at_min_zoom(w, h, st["view_short"])
+    assert min(vw, vh) >= st["plot"] + 100  # your whole yard
+    seats = [(p["gx"], p["gy"]) for p in g.p.values()]
+    for i, a in enumerate(seats):
+        for b in seats[i + 1:]:
+            assert abs(a[0] - b[0]) >= vw + L.FOOT_X or abs(a[1] - b[1]) >= vh + L.FOOT_Y, (n, w, h, a, b)
+
+
 @pytest.mark.parametrize("name", list(L.LAYOUTS))
 def test_map_caps_and_nav_build_time(name):
     """B9: SIZE <= 8000, nav NODES <= 200, the nav build (NODES / NEXT / wall grid) <= 200 ms."""
