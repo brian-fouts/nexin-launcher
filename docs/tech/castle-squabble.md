@@ -1,0 +1,118 @@
+# Technical requirements: Castle Squabble
+
+The perf baseline P1-P9 lives in docs/arcade/castle-squabble.md "Performance (cto, 2026-12-11)" and still holds.
+This file adds the requirements for later plans. Numbers here override P1-P9 only where they say so.
+
+## Feedback 2026-12-11: upgrades, grid, bigger area, forward only, harpies, arrows, centaurs (mode=plan, 2026-12-11)
+
+Plan: docs/arcade/castle-squabble.md "Feedback 2026-12-11", steps 1-7.
+
+### What I measured (read code at de773f5, one short run, live pod)
+
+- Tick at 400 units + 120 buildings (test_castle_bigmap setup, units at full hp, retargets staggered): median
+  **0.75 ms**, max 3.6 ms on an M2 (Python 3.11). A Pi 5 runs about 3-4x slower: ~3 ms. P9's 10 ms Pi budget has room
+  today, but three new costs grow with buildings or radius (see U3).
+- Snapshot size (`view(pid)`, compact JSON) at 120 buildings + 400 units: **12.1 KB** (buildings 4.8 KB = 40 B each,
+  units 6.3 KB). At 312 buildings + `lvl` fields: ~20 KB x 10 Hz x 10 players = **~2 MB/s (16 Mbit/s)** home
+  upload over WireGuard to the t4g.nano (baseline ~32 Mbit/s). Daphne sends it uncompressed. That is the biggest risk
+  in this plan (U5).
+- `_find_target` scans every building twice (tower `covering` + nearest structure) per retarget (~30 retargets a
+  tick at 400 units): about 18k distance checks a tick at 312 buildings. `occupied()`, `price("tower")`, `income()`
+  are linear in buildings. The bot `lattice` (LATTICE 15) at 12 x 13 would be 56 x 61 = 3416 spots, each with
+  `occupied()` over 312 buildings: ~1M ops per bot decision.
+- Client: bench canvas2d is 4.06 ms at 120 buildings (P2 limit 5 ms). The draw loop calls `drawImage` per building
+  per frame (castle.ts ~375), so 312 buildings would pass the 5 ms line.
+- arcade-backend pod: 26m CPU, 69 Mi live; requests 50m/128Mi, limit 384Mi memory, no CPU limit.
+
+### Requirements (each numbered and checkable)
+
+**U1. Server tick at the new maximum.** 400 units + **312 buildings** (156 a team, every slot, every kind incl.
+level-3 spawners) + 40 Harpies at aggro 450 + shrieks active: median tick **≤ 10 ms on a Pi 5** (P9 stands; the plan's
+"≤ 20 ms" in step 1 is the CI ceiling, not the target) and **≤ 3 ms median on the dev Mac**. Test:
+`test_tick_at_max_units_is_fast` grows to 312 buildings + Harpies and asserts median of 20 ticks ≤ 20 ms (CI) and
+prints the number; the game-dev records the Mac number and one Pi number (`kubectl exec` into arcade-backend) in "Built".
+
+**U2. Slots are an index, not a scan.** Grid snap makes a building's slot `(team, col, row)` its identity: keep
+`self.slots: dict[(team, col, row)] -> bid`, updated on build, sell and raze. `occupied()` is one dict lookup;
+`build` snaps to the slot centre, then rejects an occupied slot. Bot `lattice` = the 156 slot centres (LATTICE = CELL),
+`bot_spot` O(slots) at most. Per-player tower count and income are kept as running counters (or computed once a tick),
+not summed per call (`price`, `income`, `view`'s board call `income()` per player per viewer today: O(P² x B) per
+broadcast). Test: pytest that slots stay in sync through build / sell / raze / upgrade (dict size == buildings),
+build at (x+20, y-30) lands on the slot centre, a second build in the same slot fails and costs nothing.
+
+**U3. Target search stays local.** (a) Buildings: a per-team building index by slot column (or the GRID) so
+`_find_target` only checks enemy buildings within its aggro (and towers within TOWER range + NOTICE); the full-scan
+fallback for "nothing near" is the enemy castle, which needs no scan. (b) Forward-only (step 2): the "in front or
+within own reach behind" filter is applied inside the existing `_near` loop, no second pass; RECALL_R's per-unit
+`threats` list goes away with recall (drop `threats` from `_index` if nothing else uses it). (c) Harpy aggro 450:
+`_near(…, 450)` walks 23 x 23 = 529 GRID cells. Instead keep a per-team list of live fliers in `_index` (fliers are a
+small share) and let air-only units scan that list; cost per Harpy retarget ≤ number of enemy fliers. (d) Shriek: one
+`_near` per shriek (cooldown ≥ 2 s), radius ≤ 200, slow stored as an expiry time on the unit (`slow_until`), no
+per-tick list of effects. Test: pytest counting calls (monkeypatch `_near` / a counter) that a Harpy retarget with no
+enemy fliers touches 0 ground units, and that `_find_target` checks ≤ 30 buildings at 312 on the map.
+
+**U4. Forward-only clamp is O(1) per unit.** `x` never decreases (West) / increases (East) after the separation push:
+one `max`/`min` against the unit's previous x at the end of the move. No history kept. Test is the plan's monotone-x
+check (60 s seeded match); add the 312-building tick (U1) after step 2 too.
+
+**U5. Snapshot size (new; the bandwidth risk).** Buildings change rarely: send the building list only when it
+changed (build / sell / raze / upgrade / hp change), keyed by a `bv` version, and otherwise omit `b` (the client keeps
+the last list). Building hp goes in only for damaged buildings, or as a separate small `bh` list of `[id, hp]`.
+Unit rows add `lvl` only when > 1. Limits at the bench state (400 units, 312 buildings, 10 players): steady-state
+snapshot **≤ 10 KB** per player, a snapshot with a building change ≤ 24 KB; total ≤ 1 MB/s for a 10-player match.
+Test: pytest building the U1 state and asserting `len(json.dumps(view, separators=(",", ":")))` ≤ 10 240 when no
+building changed since the viewer's last snapshot and that the client-side merge (vitest) rebuilds the same list.
+
+**U6. Upgrade action security.** `act: "upgrade"` with `id`: (a) `id` parsed with `int(num(...))`, unknown id → no-op;
+(b) building must be owned by the sender (`b["owner"] == pid`, not just same team), be a spawner, below the level cap,
+and the game not ended; (c) price comes from the server table and the building's level only (never from the message);
+gold checked and debited in the same call; `paid` grows by the price so sell refunds half of the total (plan test);
+(d) no new fields trusted from the client (`lvl`, `kind` ignored); (e) it goes through the existing InputLimiter (30/s,
+4 KB) like every act, so no new rate limit is needed; a spammed upgrade at cap or without gold is a cheap no-op
+(no emit, no MATCHLOG line). (f) `view` exposes only `lvl` per building and unit; no owner ids beyond the existing
+`mine` flag. Tests: pytest upgrade of another player's (same-team) building fails; at cap fails; without gold fails
+and gold unchanged; a non-spawner fails; a float/str/negative id is a no-op; after the result is set it's a no-op.
+`build` keeps its clamp of x/y to the map and now also snaps; a slot outside the zone is rejected (existing in_zone).
+
+**U7. Client: 312 buildings on the 2D layer.** Buildings are static between building snapshots: draw them into a
+cached layer canvas per team area (at the current zoom step) and re-draw it only when the building list, a level,
+damage state or the zoom step changes; per frame it is ≤ 2 `drawImage` calls for all buildings. HP bars only for
+damaged buildings (overlay). Limit at the bench scene (P1 bench raised to 312 buildings, all three levels present):
+**canvas2d ≤ 5 ms** at 4x throttle, whole map; layer canvases count in `spriteMB`, still **≤ 48 MB total** (two
+area layers at dpr 2 ≈ 900 x 975 x s² x 4 B each; cap the layer at the composite step, not dpr 3). Test: vitest pure
+`layerNeedsRedraw(prev, next)` (same list → false; level/hp/zoom step change → true); headless bench.
+
+**U8. Upgrade look within the sprite budget.** Building level trim is a small separate overlay (one image per level,
+3 total, or a few 2D strokes), **not** a new composite per (kind, colour, level): composites stay ≤ 13 x 10. Unit rank
+pips: an instance attribute in the VAT shader (or one pip sprite atlas drawn in the existing overlay pass), never a
+per-unit DOM element or per-unit draw call: units group calls unchanged (≤ P5 limit), pip cost ≤ 0.3 ms at 400 units.
+Test: headless bench `spritesLive` and `calls(units)` unchanged vs before step 7.
+
+**U9. Arrows: one instanced draw, pooled.** All pierce projectiles (Archer, Centaur, Arrow Tower) are one
+`InstancedMesh` (or one Points/line batch) with a fixed pool: **cap 512 live arrows**, oldest recycled past the cap,
+**≤ 1 draw call** for all arrows, arrow mesh **≤ 24 triangles**, no `new` per shot (vector math into preallocated
+arrays). Flight time = dist / 700 capped at 0.6 s; arcs computed analytically per frame (no physics). Removing the
+pierce "line" fx is required (no double draw). Limits: arrows ms ≤ 0.5 ms at 4x throttle with 300 live; fx group still
+≤ 10 calls (P2). Test: vitest pool (fire 1000 → live ≤ 512, no allocation after warm-up: pool array identity),
+`arrowPos(t)` apex/flight; bench scene adds ~60 pierce shots/s (40 archers + 40 centaurs + towers) and reports calls.
+
+**U10. Shriek fx and grid overlay.** Shriek ring: pooled (cap 32 live), drawn in the existing 2D overlay pass, ≤ 0.2
+ms. Slot grid overlay: drawn only while a building is picked, from one cached path/canvas per zoom step (not 156
+`strokeRect` per frame recomputed). Test: vitest the overlay cache key; manual: canvas2d with grid shown ≤ 5 ms.
+
+**U11. Zoom-out (H 1050, W 5050).** The view shows 1.25x more world, so more of the 400 units are on screen at game
+zoom: P2's whole-map limits (≤ 150 calls, units ms ≤ 4) already cover it; tris stay under the P2/P6 caps.
+Ground: paving/grass stay patterns (no full-map bitmap of 5050 x 1050 x dpr²). Test: bench at `zoom=game` and map
+after step 1, numbers in "Built".
+
+**U12. Centaur model and clip (artist, step 7).** The draw-and-loose clip is one more VAT clip row: VAT stays within
+P5/P6 limits (≤ 2 MB per kind after battle LOD; it adds rows, not instances). Bow merged into the body draw (P6:
+1 primitive). Test: check-models / `__castleUnits.vatMB` per kind.
+
+**U13. Pod resources.** No new pods. arcade-backend today 26m / 69 Mi; state grows by ~200 buildings (< 1 MB). Keep
+requests 50m/128Mi, limit 384Mi. If U1's Pi tick is > 5 ms median, raise the CPU request to 250m (a 5v5 match then
+uses ~10-20% of a core) so the scheduler accounts for it; report the number either way.
+
+**U14. Bench and tests updated.** castleBench.ts BUILDINGS 120 → 312 (12 x 13 per side, levels 1-3 mixed), the
+H/W/area constants from step 1, Harpies shrieking, ~60 pierce shots/s. Re-report the P1 table row (total, p95, units,
+castles, canvas2d, gl, calls, tris, spriteMB, heap slope) after steps 1, 4, 6 and 7. P2 limits stay the gate.
