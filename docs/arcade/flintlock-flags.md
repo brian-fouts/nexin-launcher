@@ -398,71 +398,104 @@ flag-room part of step 5** of "Art redo" above, cut into smaller steps so the ow
   the watcher view of the edge, one close-up per new piece) before deploy, then live. Deploy after every step via
   `scripts/deploy.sh`.
 
+**Art-director review (2026-12-11, CHANGES), folded in:** brazier and cliff textures come from the arena's own
+sets (no 4th set); Old Fort cliffs use a photo dressed-stone set; texture scales are fixed per set; step 6 brings the
+pooled fire; merlons keep their proportions; Red and Green are checked on every level; step 6 gets a motion review;
+the Quarry shelf has a rock face; temporary stand-ins are listed per step.
+
 ### Steps
-1. **Level-art brief check** (art-director). Confirm or update the brief's rows 4-10 for this pass: exact Poly Haven
-   asset ids and resolutions (`rocky_gravel`, `quarry_wall`, `rocky_terrain`, `forest_ground_04`, `cobblestone_floor_08`
-   already in `public/art-textures/paving`, `stone_fire_pit`), per-level target values, light rig, and the review shot
-   list, within L3 (≤ 3 sets per arena at 1024, diffuse + normal, roughness constant or packed ORM; skirt
-   diffuse-only ≤ 512). Adds a "Level art pass" note to `docs/art/flintlock-flags.md`. Services: none.
-2. **Arena textures in the art image** (artist). Download the 1k CC0 sets as JPG (diffuse + normal; roughness as a
-   constant or one packed ORM) into `stage-arcade/textures/flintlock/<arena>/`, grade them to the brief's values,
-   add credits. Record in the commit: per-arena download size (≤ 4 MB with pieces, L4) and computed GPU MB
-   (≤ 40, L3), image growth (S4). Tests:
-   `creditsData.test.ts` entries; `test_shared_art.sh`/art-check passes on the new lock. Deploy: arcade-frontend,
-   matchmaker-frontend (credits).
-3. **Layout + floors, cliff faces, light and sky** (game-dev). Pure `arenaLayout(static)` in `flintlockArena.ts`
-   mapping every tile and cliff edge to a piece kind and transform; `flintlockArenaView.ts` draws floors (one merged
-   mesh per level, textured, shade per level) and cliff faces (dressed stone / `quarry_wall`, jitter ≤ 4 never over
-   a walkable top), the brief's sun/hemisphere per arena (still exactly 2 lights), sky = fog colour.
-   Only the selected arena's textures load; all are uploaded (`renderer.initTexture`) and every arena material
-   compiled at the load gate [L4]. Pixel ratio capped at min(DPR, 1.5) in the Flintlock view, CSS size unchanged
-   [L7]. Temporary: walls and ramps keep their current shapes but take the new stone/rock material. Tests (vitest):
+1. **Level-art brief check** (art-director). Add a "Level art pass" note to `docs/art/flintlock-flags.md`:
+   - Texture sets within L3 (≤ 3 per arena at 1024, diffuse + normal, roughness constant or packed ORM; skirt
+     diffuse-only ≤ 512). **Old Fort:** cobbles (`cobblestone_floor_08`; the repo has only the diffuse, step 2
+     downloads its normal), a CC0 photo dressed-stone set (Poly Haven ashlar or castle wall) for cliffs **and
+     braziers**, skirt `forest_ground_04`; kit walls stay stoneShader. **Quarry:** `rocky_gravel`, `quarry_wall`
+     (cliffs, rock pieces, braziers, the shelf face), skirt `rocky_terrain`. No `stone_fire_pit` textures: the
+     brazier mesh is retextured with the arena's stone set.
+   - World units per texture repeat for every set (cobbles 56 today; gravel, quarry_wall, cliff stone, skirt), and
+     the cliff-face UV rule (world-space, no stretch).
+   - Per-level target values (Old Fort 0.34/0.44/0.54, Quarry 0.32/0.45/0.57), the light rig, Old Fort roads in the
+     cobble or skirt diffuse (no new set), and the review shot list. Services: none.
+2. **Arena textures in the art image** (artist). Download the 1k CC0 sets from step 1 as JPG into
+   `stage-arcade/textures/flintlock/<arena>/` (cobbles normal included), grade them to the brief's values, add
+   credits. Record in the commit: per-arena download (≤ 4 MB with pieces, L4), computed GPU MB (≤ 40, L3), image
+   growth (S4). Tests: `creditsData.test.ts` entries; art-check passes on the new lock; a test that each arena's
+   manifest lists ≤ 3 sets plus the skirt. Deploy: arcade-frontend, matchmaker-frontend (credits).
+3. **Layout + floors, cliff faces, light and sky** (game-dev, art-director review). Pure `arenaLayout(static)` in
+   `flintlockArena.ts` maps every tile and cliff edge to a piece kind and transform; `flintlockArenaView.ts` draws
+   floors (one merged mesh per level, textured, shade per level at the step 1 repeat scale) and cliff faces (Old Fort
+   dressed stone / Quarry `quarry_wall`, world-space UVs, jitter ≤ 4 never over a walkable top), the brief's
+   sun/hemisphere (still exactly 2 lights), sky = fog colour. Only the selected arena's textures load; all are
+   uploaded (`renderer.initTexture`) and every arena material compiled at the load gate [L4]. Pixel ratio capped at
+   min(DPR, 1.5), CSS size unchanged [L7].
+   **Temporary until step 4 (Old Fort) / step 5 (Quarry):** box walls and box ramps (now in the arena's stone/rock
+   material) and the metal edge railings; reviews don't fail them. Tests (vitest):
    - tops equal `Heights.ground` ±0.5 on both arenas; cliff faces only where `hs.cliff`; jitter bound
+   - UV scale: world units per repeat match the step 1 table on floors and cliff faces (no stretch)
    - L1/L2 counter: per-arena draw calls (≤ 24) and triangles (≤ 150k) from `arenaLayout()` and per-piece tri
      counts; caps wall ≤ 300, stairs ≤ 200, parapet ≤ 100, rock block ≤ 200, brazier ≤ 400, scatter ≤ 300
      instances, skirt ≤ 2k, floor + cliffs ≤ 20k (`renderer.info` only a cross-check)
    - load gate: textures initialised and materials compiled before the first frame; first frame after the gate
-     < 50 ms in the harness trace [L4]
-   - the pixel-ratio cap
+     < 50 ms in the harness trace [L4]; the pixel-ratio cap
    - scan of the arena files forbids `gridTex`, `canvasTex`, `CanvasTexture`, `PointLight`, `SpotLight`,
      `castShadow = true`, `shadowMap.enabled` [L5]
    - diff check `rayGround`/fog vs 8915094 (C1). Deploy: arcade-frontend.
 4. **Old Fort walls, stairs, parapets** (game-dev, art-director review). Kenney `wall`/`wall-pillar`/`wall-doorway`
-   with `stoneShader` stretched to 64 x 110, `stairs-stone` on ramp tiles facing uphill, cut-down `wall-half` coping
-   parapets on cliff edges; one InstancedMesh per piece. Tests: piece choice per tile (pillar at ends/corners,
-   doorway at gaps), stairs orientation from the ramp's up direction, parapet height/inset (C2), every Kenney piece
-   used is single-material (or the L1 counter counts one call per material), L1/L2 counts updated. Deploy:
-   arcade-frontend.
+   with `stoneShader` to 64 x 110 per tile: scale non-uniformly only in the body, or stack/repeat pieces, so the
+   merlons stay within ±25% of the kit's proportions; `stairs-stone` on ramp tiles facing uphill; cut-down
+   `wall-half` coping parapets on cliff edges; one InstancedMesh per piece; no Kenney colour left on any piece.
+   Removes Old Fort's box walls, box ramps and railings. **Temporary until step 5:** Quarry's box walls, ramps and
+   railings. Tests: piece choice per tile (pillar at ends/corners, doorway at gaps), stairs orientation, parapet
+   height/inset (C2), merlon aspect ratio after transform within ±25% of the kit's, every Kenney piece used is
+   single-material (or counted once per material), L1/L2 counts. Deploy: arcade-frontend.
 5. **Quarry rock pieces** (art-director brief note, artist builds, art-director review). Artist-built rock block
-   (bevelled, broken top, ≤ 200 tris), rock lip ≤ 12 tall, rock-step ramp piece, in `quarry_wall`; game-dev wiring
-   folded in by the artist (same layout slots as step 4) plus `rocks-small`/`rocks-large` scatter on unwalkable
-   edges only. Tests: Quarry layout cases (no cobbles, lip ≤ 12, scatter never on walkable tiles). Deploy:
-   arcade-frontend.
-6. **Flag rooms without circles** (art-director, artist, art-director review). Delete the base ring and disc; the
-   Kenney `flag` on its stand in team dye (no spin, slow sway), two `flag-banner-long` banners, two decimated
-   `stone_fire_pit` braziers (≤ 400 tris) with the shared pooled fire, emissive only; HUD hint becomes "Your base
-   (the flag between your banners and braziers)". Braziers are emissive + the pooled fire only, no light [L5]; flag
-   sway is one uniform or instance matrix per flag, no allocation [L6]. Tests: placement transforms per base; scan
-   forbids `RingGeometry`/`CircleGeometry` and the L5 terms in arena files; the hint fits the fixed bar at 1280 px
-   with no new row (ellipsis) [H1]. Deploy: arcade-frontend, matchmaker-frontend (credits).
-7. **Surroundings beyond the edge** (artist, art-director review). Skirt ≥ 600 units each side: Old Fort earth and
-   grass with a road out of each outward gate; Quarry a rock shelf one level above the rim (`rocky_terrain`).
-   Decoration only, not in `rayGround`. Built as 4 side pieces with correct bounding spheres (culled by the steep
-   camera), MeshLambert or MeshStandard without a normal map, diffuse ≤ 512 px [L7, L8]. Tests: skirt covers the
-   watcher camera's frustum at `far` x1.9 (pure check); 4 pieces with bounding spheres enclosing their vertices;
-   skirt not in `rayGround`/`Heights.ground`; L1/L2 counts. Deploy: arcade-frontend.
+   (bevelled, broken top, ≤ 200 tris), rock lip ≤ 12 tall, rock-step ramp piece, in `quarry_wall`; wiring by the
+   artist (same layout slots as step 4) plus `rocks-small`/`rocks-large` scatter in the rock material on unwalkable
+   edges only. Removes Quarry's box walls, ramps and railings. **Temporary until step 6:** base ring and disc.
+   Tests: Quarry layout cases (no cobbles, lip ≤ 12, scatter never on walkable tiles); scan forbids `BoxGeometry`
+   in the arena files. Deploy: arcade-frontend.
+6. **Flag rooms without circles** (art-director, artist, art-director review in motion).
+   - Delete the base ring and disc. The Kenney `flag` on its stand in team dye: slow sway (one uniform or instance
+     matrix per flag, no allocation [L6]), never spins. The carried flag (Art redo step 5) shares this model and
+     material at 0.55.
+   - Two `flag-banner-long` banners in team dye.
+   - Two braziers: `stone_fire_pit` geometry decimated to ≤ 400 tris, retextured with the arena's stone set (adds no
+     texture set). Fire: this step brings the pooled particles in (shared copy of `td/render/particles.ts` and the
+     Effects-page fire, byte-compared in `test_shared_art.sh`, allocation-free per A1-A3), additive and emissive,
+     no light [L5]. Art redo step 6 reuses this copy.
+   - HUD hint becomes "Your base (the flag between your banners and braziers)", fitting the fixed bar at 1280 px
+     with no new row (ellipsis) [H1].
+   - Motion review: `scripts/art-motion.py` strips or game-camera GIFs (local, then live); result "PASS (pending
+     owner motion check)".
+   - Tests: placement transforms per base; braziers add no texture set; scan forbids `RingGeometry`/`CircleGeometry`
+     and the L5 terms; the particle pool cap and a steady-state no-allocation test; the hint-fit test; shared-copy
+     check. Deploy: arcade-frontend, matchmaker-frontend (credits).
+7. **Surroundings beyond the edge** (artist, art-director review). Skirt ≥ 600 units each side, as 4 side pieces
+   with correct bounding spheres (culled by the steep camera), MeshLambert or MeshStandard without a normal map,
+   diffuse ≤ 512 px [L7, L8]. Old Fort: earth and grass, roads out of each outward gate in the cobble or skirt
+   diffuse. Quarry: a rock shelf one level above the rim (`rocky_terrain`) with a `quarry_wall` face down to the
+   pit edge (no open gap). Decoration only. Tests: skirt covers the watcher camera's frustum at `far` x1.9 (pure
+   check); skirt edges meet the arena edge with no gap (pure check on the layout); 4 pieces with bounding spheres
+   enclosing their vertices; skirt not in `rayGround`/`Heights.ground`; L1/L2 counts. Deploy: arcade-frontend.
 8. **Perf and docs** (verifier with cto budget). Live GPU check on a laptop-class GPU, 12 players, both arenas,
    ≥ 30 FPS p95; B2 frame-budget split on both arenas (render submit ≤ 8 ms); arena texture total
    (`renderer.info.memory.textures` and computed MB, ≤ 40); try DPR 2 and lift the 1.5 cap only if it holds ≥ 30 fps
    [L7]; canvas CSS size identical to before at 1280x720, 1440x900, 1920x1080 [H1]. Record all here; rewrite "Look
    and placeholders" for the arena.
 
+**Every review from step 3 on** includes a Red and a Green Gunner on each level at the game camera, in colour and
+greyscale, and the measured mean value of each level floor.
+
 **Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, 6+ bot match):
 - Brief Done-means 5-9 and 14 hold: Old Fort reads as a grey keep in late afternoon (cobbles, crenellated kit walls,
   stone stairs, coping parapets); Quarry as a sunken pit at midday haze (gravel, tool-marked cliffs, rock steps, rock
-  rim, no cobbles); levels told apart by value, darkest at the bottom; terrain and haze beyond the edge, no void;
-  flag rooms read as goals with no ring or disc and a non-spinning flag.
-- No grid lines, chevrons, flat-colour boxes or metal railings anywhere in a frame inspection.
+  rim, no cobbles); terrain and haze beyond the edge, no void; flag rooms read as goals with no ring or disc.
+- Level floor means within ±0.05 of the brief (0.34/0.44/0.54 and 0.32/0.45/0.57), darkest at the bottom; Red and
+  Green Gunners read on every level, in greyscale too.
+- No visible tiling grid across a level floor; no stretched texture on cliff faces; merlons within ±25% of the
+  kit's proportions; no Kenney colour on any piece.
+- Every temporary stand-in is gone: no grid lines, chevrons, box walls or ramps, metal railings, base ring or disc.
+- The flag sways slowly and never spins; brazier fire loops with no visible seam.
+- No gap or seam where the skirt meets the arena edge from the watcher camera.
 - Aim, movement and collision feel unchanged; HUD and canvas size identical to before.
 - /credits lists every new source with "Flintlock Flags".
 - Arena ≤ 24 calls, ≤ 150k triangles, ≤ 40 MB textures; no hitch on the first frame; ≥ 30 FPS on a GPU; canvas
