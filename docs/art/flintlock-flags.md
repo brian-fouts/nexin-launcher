@@ -200,21 +200,101 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
 
 ## Gunner in motion (step 3)
 
-- Clip choice: roll > attack > run > aim, plus `hit` on damage and `die` on death. Fades are 0.15 s.
+- Clip choice (from the jump plan, A5): die > hit > jump_up / jump_air / jump_land > attack > run > aim. Fades are
+  0.15 s. Firing in the air keeps `jump_air` on the legs; the shot plays on the upper body only (or recoil only).
 - **Run speed:** the run clip's timeScale comes from its planted-foot stride against 250 u/s. Volley-gun cranking
   (half speed) uses the walk clip at matching pace, not a slowed run. Haste (x1.4) speeds the run clip's timeScale up
   to x1.4 at most.
-- `roll` covers the 150 units in 0.3 s, so the body never slides on the floor after the roll ends.
+- **No roll** (owner 2026-12-11: "the players do not \"roll\" - they jump"). The Gunner jumps: see "Gunner jump"
+  below. The `roll` clip, its Menagerie button and its credit line are removed.
 - **Death:** `die` plays, the gun drops and settles flat (longGuns DROP), and the body lies until respawn. It does not
   sink, tilt over or pop away mid-fall.
 - The gun is in both hands in aim, attack and run (two-hand hold), and fires from the muzzle anchor.
+
+## Gunner jump (plan "jump, not roll", step 4; art-director 2026-12-11)
+
+> Plan: [docs/arcade/flintlock-flags.md, "Owner feedback: jump, not roll"](../arcade/flintlock-flags.md#owner-feedback-jump-not-roll-planned-2026-12-11),
+> step 4 (this brief -> artist -> art-director motion review); runs alongside step 1. Tech limit: J10 in
+> [docs/tech/flintlock-flags.md](../tech/flintlock-flags.md). Owner: "in ctf, the players do not "roll" - they jump.
+> usually off a ledge to another platform".
+
+**What the player must see.** A hooded gunner who sees the edge coming, leaves the ledge and drops across the gap
+with knees tucked, cloak streaming, blunderbuss held across the body in both hands, then lands with bent knees and
+runs on. Weight and gravity, not a cartoon hop and not a superhero pose. The arc itself (230-335 u, apex 48 u,
+0.55 s flat, longer off a drop) comes from the server; the clips only give the body.
+
+**Clips** (Mixamo, on the Arissa rig the Gunner already uses; raw files only in the private art folder):
+
+| Name | Length | Source (first choice, fallback in brackets) | Body |
+|---|---|---|---|
+| `jump_up` | about 0.1 s (trim) | Pro Rifle Pack "Jump Up" (rifle, in place) ["Rifle Jump", trimmed after the feet leave] | starts **already airborne**: the last instant of the push, knees coming up |
+| `jump_air` | seamless loop, any length; plays over 0.55-0.80 s of airtime | Pro Rifle Pack "Jump Loop" ["Falling Idle" with the arms taken from the rifle loop] | tuck/hang: knees up, slight forward lean, cloak trailing, small arm and hip drift so it is not a frozen pose |
+| `jump_land` | about 0.15 s | Pro Rifle Pack "Jump Down" (trim to the impact and the knee bend) ["Falling To Landing"] | feet meet the ground, knees and hips absorb, torso dips and comes back up |
+
+Checks the clips are built and reviewed against (plan ids in brackets):
+
+1. **In place [A2].** All three clips are in place: hips X/Z travel stripped, as every Menagerie clip. The game moves
+   the root on the arc; the clip never adds travel.
+2. **Height comes only from `jz` [A2].** The hips in `jump_air` move vertically no more than a crouch (≤ 0.15 m around
+   the loop's mean). `jump_up` must not climb and `jump_land` must not drop more than the knee bend: the game supplies
+   all the height. The artist's script prints the hips' Y range per clip into the commit message.
+3. **No push off thin air, no glide [A3].** Nobody kicks off nothing: `jump_up` starts after the feet have left
+   (no crouch-and-spring, since the root is already rising when it plays). `jump_air` has no arms-out glide or
+   skydive spread: the body is falling and looks it (cloak and hood edge lifting, knees tucked).
+4. **Seamless air loop [A3].** `jump_air` loops with no pop: the last frame matches the first (hips, knees, cloak,
+   hands). Judged on the seam frames in the motion recording, at 0.55 s and at 0.80 s of play, so a short and a
+   long airtime both look continuous.
+5. **Land hands on to run [A4].** `jump_land` ends in a pose `run` can blend into within 0.08 s (step 5 wires it):
+   upright torso, feet under the hips, gun back at the run hold. No stand-up-to-idle tail.
+6. **Silhouette at the game camera [A6]** (820 up, 430 back, fov 45; the Gunner is 25-64 px; no shadows, no discs,
+   no ring). In the 12-frame strip a jumping Gunner reads apart from a running one: knees tucked high, cloak trailing
+   out behind, the gun held across the chest. If the tuck can't be seen at 25 px, the pose is too small: pick the
+   source with the bigger tuck.
+7. **Blunderbuss in both hands in all three clips [A7].** Left hand on `support`, right on `grip`, butt never through
+   the body or the cloak, barrel never through a leg in the tuck. (This is stricter than the hit/roll rule in the
+   Menagerie Gunner brief: a jump with the left hand flailing off the gun FAILs.)
+8. **Hit taken in the air [A5, round 2].** `hit` while airborne plays on the upper body only (spine up); the legs keep
+   `jump_air`. The artist checks the rifle hit clip has no root or leg motion that would show if layered; step 5
+   wires the mask. Review shows `hit` layered over `jump_air` once.
+9. **Menagerie and credits [A7].** The Gunner loses "Dodge roll" and gains three buttons: "Jump up", "In the air" (loops),
+   "Land". `menagerieModelClips.json` lists `jump_up`, `jump_air`, `jump_land` and no `roll`. The /credits Arissa line
+   replaces "dodge roll" with "jump up, jump loop, jump down" (Mixamo, and what we changed: trimmed, in place, resampled).
+10. **Size and rig [J10].** The three clips add ≤ 150 KB to the Gunner GLB (keyframes resampled ≤ 30 fps, unused
+    tracks stripped), the bone count is unchanged, L1 (≤ 3.5k tris) holds, and the `roll` clip is removed from the
+    shipped file, not just unused. Both art images' growth goes in the commit message.
+
+**Sources.** Mixamo only (Arissa rig; nothing in git). No hand-keyed clips, no Kenney, no procedural squash. If the
+rifle pack has no usable jump, the fallback is the plain Mixamo jump set with the gun held by the existing
+`support`/`grip` hand fit; if that can't keep both hands on the gun, stop and report BLOCKED, don't ship a
+one-handed jump.
+
+**Review (motion, never stills).** `scripts/art-motion.py gunner <out>` against the local build: side, front and
+game camera, a strip per clip, every frame, and a GIF. The art-director opens every strip, the seam frames of
+`jump_air`, and the first 3 frames of `jump_up` and `jump_land`. Then `scripts/art-image.sh arcade-frontend` and
+deploy matchmaker-frontend + arcade-frontend. At most `PASS (pending owner motion check)`; the owner watches the
+three buttons in the Menagerie. Until step 5 the game itself holds the last `run` frame while `jz > 0` (temporary).
+
+**Done means (jump clips):**
+
+1. The Menagerie Gunner has "Jump up", "In the air" and "Land" and no "Dodge roll"; each plays.
+2. `jump_up` starts with both feet already off the ground; no crouch, no spring, no push off nothing.
+3. `jump_air` is a tuck/hang with knees up and the cloak trailing; it loops with no visible seam (last vs first
+   frame), and the body still moves a little through the loop (not a frozen pose, not a glide spread).
+4. `jump_land`: feet meet the floor and stay planted, knees and hips absorb, no slide, no stand-up-to-idle.
+5. In all three clips the blunderbuss is in both hands; nothing passes through the body, cloak or legs.
+6. At the game camera, the `jump_air` strip reads as a jump next to the `run` strip (tuck, cloak out, gun across the
+   chest) at 25 px.
+7. Hips stay within a crouch in all three (printed Y range ≤ 0.15 m around the mean); no root travel.
+8. `hit` layered over `jump_air` moves only the upper body; the legs keep the tuck.
+9. /credits names the Mixamo jump clips on the Arissa line; "dodge roll" is gone.
+10. GLB growth ≤ 150 KB, bone count unchanged, no `roll` clip in the file.
 
 ## Review images (per step, before deploy; then the verifier's live screenshots)
 
 - **Step 2:** a Red and a Green Gunner side by side, at the game camera (about 25 px), plus a close-up, plus the same
   pair desaturated to greyscale.
-- **Step 3:** frame strips (12 frames) or GIFs at the game camera from the local build, for run, aim, fire, roll, hit
-  and die, plus the shield on and its flicker-out. Then the same from live.
+- **Step 3:** frame strips (12 frames) or GIFs at the game camera from the local build, for run, aim, fire, hit
+  and die (the jump has its own review below), plus the shield on and its flicker-out. Then the same from live.
 - **Steps 4-6:** game-camera screenshots of both arenas (each flag room, mid-map, one cliff and ramp area, the watcher
   view showing the edge), plus one close-up per new piece. Step 6 adds a burst of blasts, scorch and tar after 60 s of
   bot play.
@@ -239,7 +319,7 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
    characters).
 2. At 25 px, Red (dark madder cloak) and Green (pale lichen cloak) are told apart at a glance, and also in greyscale.
 3. The shield shows as a steady pale-gold rim that flickers out at the end; no ring.
-4. Run, aim, fire, roll, hit and die play as described in "Gunner in motion": stride matches 250 u/s, cranking walks,
+4. Run, aim, fire, hit and die play as described in "Gunner in motion": stride matches 250 u/s, cranking walks,
    no foot sliding, the gun drops and lies flat.
 5. Old Fort reads as a grey castle keep at late afternoon: cobbled floors, crenellated kit walls, stone stairs, coping
    parapets; nothing cartoony.
