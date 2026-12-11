@@ -30,6 +30,20 @@ Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/ca
   makes the coin counter glow (`die`/`rubble` events carry `by` + `g`; `castleGold.ts`, `Hud.pulse`).
 - Castles have 4000 HP and a defensive gun. Win: destroy the enemy castle; after 25 minutes, more castle HP wins.
 
+## Units never go backwards (owner, 2026-12-11)
+
+"Under no circumstances can monsters in castle fight go backwards. ever. they move towards the enemy castle, and engage
+in combat with obstacles between them and the castle." Overrides every older rule that turned a unit around:
+
+- Targets: a unit only picks an enemy unit, building, tower or castle that is ahead of it (or level, within the target's
+  radius: 10 for a unit, half a cell for a building, CASTLE_R for the castle). An enemy that slips past is ignored.
+- Defending home (RECALL_R): only units that still have the raider ahead of them (fresh spawns behind their castle)
+  go for it; units out in the field march on.
+- Movement: each tick a unit's x never moves toward its own side, whatever the goal (archer HOLD_BACK line, Harpy
+  escort spot) or the push from crowded friends. An archer past its front line waits; a Harpy whose front fell back
+  holds where it is.
+- Tests: `arcade-backend/arcade/tests/test_castle_forward.py` (every unit, every tick, of two 6-minute bot matches).
+
 ## Fliers (owner, 2026-12-07)
 
 "castle fight needs 2 types of flying characters with different kinds of attacks. one will be optimized to kill ground

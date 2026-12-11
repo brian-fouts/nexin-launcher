@@ -1416,7 +1416,9 @@ def test_castle_units_defend_their_castle_before_marching_on():
     g.add_player("b", "B")
     home = castle.CASTLE_X[0]
     g.units = {
-        1: {"id": 1, "kind": "footman", "team": 0, "owner": "a", "x": home + 450.0, "y": castle.CASTLE_Y + 150, "hp": 260, "max": 260, "cd": 0.0, "tgt": None, "retarget": 0.0, "lane": 0.0},
+        # a fresh unit from the build area behind the castle (owner 2026-12-11: never backwards, so only a unit that
+        # still has the raider ahead of it goes to defend)
+        1: {"id": 1, "kind": "footman", "team": 0, "owner": "a", "x": home - 300.0, "y": castle.CASTLE_Y + 150, "hp": 260, "max": 260, "cd": 0.0, "tgt": None, "retarget": 0.0, "lane": 0.0},
         2: {"id": 2, "kind": "raider", "team": 1, "owner": "b", "x": home + 80.0, "y": castle.CASTLE_Y - 200, "hp": 160, "max": 160, "cd": 0.0, "tgt": None, "retarget": 0.0, "lane": 0.0},
     }
     g._index()

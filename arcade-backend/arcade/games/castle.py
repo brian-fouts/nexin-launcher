@@ -178,6 +178,18 @@ def aggro(spec):
     return spec.get("aggro") or max(200, spec["range"] + 60)
 
 
+def fwd(team):
+    """+1 if the team marches toward larger x (West), -1 if toward smaller x (East)."""
+    return 1 if team == 0 else -1
+
+
+def not_behind(team, ux, tx, rad=0.0):
+    """owner 2026-12-11: "under no circumstances can monsters in castle fight go backwards. ever. they move towards the
+    enemy castle, and engage in combat with obstacles between them and the castle": a target counts only if it is ahead
+    of the unit (or level with it, within the target's own radius)."""
+    return (tx - ux) * fwd(team) >= -rad
+
+
 def in_zone(team, x, y):
     x0 = zone_x0(team)
     return x0 + FOOT <= x <= x0 + COLS * CELL - FOOT and ZONE_Y + FOOT <= y <= ZONE_Y + ROWS * CELL - FOOT
@@ -484,11 +496,12 @@ class Game(BaseGame):
                 k[0], k[1], k[2], k[3] = min(k[0], bx), min(k[1], by), max(k[2], bx), max(k[3], by)
         self.bidx, self.tidx, self.bbox = bidx, tidx, box
 
-    def _nearest_building(self, index, team, x, y, bd, pad):
+    def _nearest_building(self, index, team, x, y, bd, pad, ahead=0):
         """The live building of `team` in `index` (bidx or tidx) nearest (x, y) with dist - pad < bd, and that
         distance; (None, bd) if none. Ring search over the CELL buckets round (x, y), clipped to the team's bucket box,
         stopping once a ring can't hold anything nearer (a building k rings out is >= (k - 1) CELL away): a unit only
-        looks at the buildings round it (U3a)."""
+        looks at the buildings round it (U3a). With `ahead` (+1/-1, the asker's marching direction) a building behind
+        (x) by more than half a cell is skipped (not_behind)."""
         box = self.bbox[team]
         if box is None:
             return None, bd
@@ -503,7 +516,7 @@ class Game(BaseGame):
                 rows = range(max(y0, cy - k), min(y1, cy + k) + 1) if abs(bx - cx) == k else (cy - k, cy + k)
                 for by in rows:
                     for b in index.get((team, bx, by), ()):
-                        if b["id"] not in buildings:
+                        if b["id"] not in buildings or (ahead and (b["x"] - x) * ahead < -CELL / 2):
                             continue
                         self.bchecks += 1
                         d = dist(x, y, b["x"], b["y"]) - pad
@@ -576,7 +589,8 @@ class Game(BaseGame):
         # are near your castle, units still on your half go and fight them first
         home = CASTLE_X[u["team"]]
         if abs(u["x"] - home) < RECALL_R:
-            threats = [v for v in self.threats[u["team"]] if v["id"] in self.units and can_hit(spec, v["kind"])]
+            threats = [v for v in self.threats[u["team"]] if v["id"] in self.units and can_hit(spec, v["kind"])
+                       and not_behind(u["team"], u["x"], v["x"], 10)]
             if threats:
                 v = min(threats, key=lambda v: dist(u["x"], u["y"], v["x"], v["y"]))
                 return ("u", v["id"])
@@ -588,6 +602,7 @@ class Game(BaseGame):
         ux, uy, team, units, grid, hypot = u["x"], u["y"], u["team"], self.units, self.grid, math.hypot
         hits_air, hits_ground = "air" in spec["hits"], "ground" in spec["hits"]
         aa, mult = spec.get("vs_air", 1.0) > 1.0, 1.6 if prefer_buildings else 1.0
+        ahead = fwd(team)
         for cx in range(int((ux - reach) // GRID), int((ux + reach) // GRID) + 1):
             for cy in range(int((uy - reach) // GRID), int((uy + reach) // GRID) + 1):
                 for v in grid.get((cx, cy), ()):
@@ -595,6 +610,8 @@ class Game(BaseGame):
                         continue
                     fly = UNITS[v["kind"]].get("fly")
                     if not (hits_air if fly else hits_ground) or v["id"] not in units:
+                        continue
+                    if (v["x"] - ux) * ahead < -10:  # behind it: never turn back (not_behind, inline)
                         continue
                     d = hypot(ux - v["x"], uy - v["y"]) * mult
                     if aa and fly:
@@ -608,7 +625,7 @@ class Game(BaseGame):
         lock = u.get("lock")
         if lock is not None:
             pos = self._target_pos(lock)
-            if pos is not None:
+            if pos is not None and not_behind(u["team"], u["x"], pos[0], pos[2]):
                 if best is None:
                     return lock
                 if prefer_buildings and bd >= dist(u["x"], u["y"], pos[0], pos[1]) - pos[2]:
@@ -618,14 +635,15 @@ class Game(BaseGame):
         # towers first (rule 1): an enemy Arrow Tower whose range covers it, before any other building or the castle;
         # enemy units in its aggro still come first
         foe = 1 - u["team"]
-        tower, _ = self._nearest_building(self.tidx, foe, u["x"], u["y"], TOWER["range"] + TOWER_NOTICE + 1e-9, 0)
+        tower, _ = self._nearest_building(self.tidx, foe, u["x"], u["y"], TOWER["range"] + TOWER_NOTICE + 1e-9, 0,
+                                          fwd(u["team"]))
         if tower is not None:
             return best or ("b", tower["id"])
-        b, d = self._nearest_building(self.bidx, foe, u["x"], u["y"], bd, CELL / 2)
+        b, d = self._nearest_building(self.bidx, foe, u["x"], u["y"], bd, CELL / 2, fwd(u["team"]))
         if b is not None:
             best, bd = ("b", b["id"]), d
         ex = CASTLE_X[1 - u["team"]]
-        if dist(u["x"], u["y"], ex, CASTLE_Y) - CASTLE_R < bd:
+        if dist(u["x"], u["y"], ex, CASTLE_Y) - CASTLE_R < bd and not_behind(u["team"], u["x"], ex, CASTLE_R):
             best = ("c", 1 - u["team"])
         return best
 
@@ -673,8 +691,11 @@ class Game(BaseGame):
                     if (tx - limit) * ahead > 0:  # its goal is past the line: go only as far as the line
                         tx, held = limit, True
                         d = dist(u["x"], u["y"], tx, ty)
+            ahead = fwd(u["team"])
             if (pos is None or held) and d <= spec["speed"] * dt:  # at its escort spot or the line: stand there
-                u["x"], u["y"] = tx, ty
+                if (tx - u["x"]) * ahead > 0:  # never a step back (not_behind)
+                    u["x"] = tx
+                u["y"] = ty
                 continue
             # move, with a little push away from friends so they don't stack
             mx, my = (tx - u["x"]) / (d or 1), (ty - u["y"]) / (d or 1)
@@ -685,7 +706,9 @@ class Game(BaseGame):
                     if dd < 18:
                         sx += (u["x"] - v["x"]) or self.rng.uniform(-1, 1)
                         sy += (u["y"] - v["y"]) or self.rng.uniform(-1, 1)
-            u["x"] = clamp(u["x"] + (mx + sx * 0.05) * spec["speed"] * dt, 10, W - 10)
+            nx = clamp(u["x"] + (mx + sx * 0.05) * spec["speed"] * dt, 10, W - 10)
+            if (nx - u["x"]) * ahead > 0:  # never a step back, whatever the goal or the push (not_behind)
+                u["x"] = nx
             u["y"] = clamp(u["y"] + (my + sy * 0.05) * spec["speed"] * dt, 20, H - 20)
 
     def _escort(self, u):
