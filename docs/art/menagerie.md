@@ -1040,6 +1040,9 @@ Each build deploys on its own (`scripts/deploy.sh matchmaker-frontend`) and is r
 
 ### Werewolf (`werewolf`, "Werewolf")
 
+> **Superseded 2026-12-11:** this "Howling" build is parked (plan feedback-2026-12-11 step 1). The rebuild is
+> [Werewolf redo](#werewolf-redo-2026-12-11) below; the look goals here still apply where it says so.
+
 **Source (route b).**
 1. **Primary: "Howling" by danieledefilippis**, Sketchfab, **CC-BY 4.0**, 52,300 faces / 32.7k verts, textured PBR
    game model, no rig, 2021-10-08. https://sketchfab.com/3d-models/howling-dcfbf9904cd64ea598d5600e7451a6d1
@@ -1147,6 +1150,68 @@ Notes (not blocking): a few head-fur cards float above the skull at the Howl pea
 to the head bone); a flat black patch on the left pec/shoulder in the 3/4 (atlas bleed?); head-on the neck cards
 still read as dark strips; credits line says "fur cards thinned", update to "fur cards added"; Black wolf comparison
 shot still owed when its glb exists.
+
+#### Werewolf redo (2026-12-11)
+
+> Plan: [docs/feedback-2026-12-11.md](../feedback-2026-12-11.md#werewolf-redo-planned-2026-12-11) step 3 (brief).
+> Tech: W1-W10 in [docs/tech/feedback-2026-12-11.md](../tech/feedback-2026-12-11.md#werewolf-redo-mode-plan-2026-12-11).
+> Status: **BLOCKED at source pick** (art-director, 2026-12-11). No source meets rule (a) or (b); per the plan the
+> step stops here and the coordinator asks the owner. Nothing below may be built until a source is approved.
+
+**Owner (verbatim, 2026-12-11):** "the werewolf has no redeeming qualities. it looks like it's been animated by a 4
+year old on heroin with down syndrom. literally nothing about this makes sense"
+
+**Diagnosis.** "Howling" is a crouched digitigrade beast. It was straightened onto a Mixamo no-fingers rig, driven by
+human clips and lifted per frame to stay above the floor; the reviews judged stills, never motion. The rule now
+(README "Asset sources"): pick a body that suits its animation source, never straighten a crouched beast onto Mixamo.
+
+**Search session (2026-12-11, one session as the plan allows).** Sketchfab API, downloadable, CC-BY/CC0, queries
+werewolf, lycan, lycanthrope, wolfman, wolf man, worgen, wolf warrior, anthro wolf, beastman, wolf creature, werewolf
++ rigged/animated/attack/death/walk/t-pose/base mesh/game ready/realistic/pbr, sorted by likes and with
+`animated=true` (about 400 results). Mixamo character catalogue: no werewolf (wolf/beast/lycan return only Mutant).
+Finalists were downloaded (each archive in its own empty folder, nothing run) and the glTF clip list, joint names and
+materials read; bodies without clips were rendered front and side beside a Mixamo body at equal height
+(`/tmp/wwrender/`, Blender, not kept).
+
+**Route (a): own rig + own walk/attack/hit/die. None qualifies.**
+
+| Candidate | Clips found | Verdict |
+|---|---|---|
+| "Werewolf_animations", Howard the Lipscomb (95c125ca) | Idle, Walk, Run, AttackWalk, turns, Alerted; **no hit, no die** | fails clip rule; rig carries Unity FX nodes (FX_patrol, Particle Flames): a game export, shorts and sneakers |
+| "Nightmare Creature 1#" (9fb509d2), 21 clips | full set | re-upload of a Unity Asset Store pack ("support original creator"): not original |
+| "Skyrim Werewolf Rig", "Wolf. New Order" (Wolfenstein), "Dauntless Frostwulf", "Warcraft Rumble Worgen", "WEREWOLF from protofactor" (3 re-uploads), "Werewolf new deadlock", "LEGO Studios: The Werewolf", "Lycanis" (XFire Games) | 5-48 | game rips or commercial-asset re-uploads |
+| "Werewolf Final" ZionE (WC3, 2.5k tris), "Whulvk" (Blockbench), "Werewolf Stylized Animated", "Stylized Nightmarish Werewolf", "Werewolf" dartuchiwa (createdwithai) | 3-24 | cartoony/low-poly stylized, or AI |
+| "Werewolf" HiagoTadeu, nick_namz, "SHEWOLF", "Werewolf" alexthebear | 1 | one clip only |
+
+**Route (b): upright body with human-length limbs, Mixamo clips unchanged. None qualifies.**
+
+| Candidate | Body check | Verdict |
+|---|---|---|
+| "Werewolf" Raymond S G Foster (3d1d548b, CC-BY, 2023; MakeHuman-based 2018 "Were Wolf" 444a7edd) | T-pose, human proportions, fingers, rigify meta-rig: **fits Mixamo** | **look fails**: smooth furry-anthro fox head (white mask, blue eyes, closed mouth, white-tipped fox tail); needs a new head, not a regrade |
+| "Wolfman" aaolson817 (6f207297, 2018) | mid-stride with bent knees and a forward neck, untextured | needs re-posing (the banned straightening) and a full texture |
+| "Werewolf with fur" / "no Fur" gilles.schaeck (2021) | side view: hunched, neck horizontal, bent knees, digitigrade | crouched beast, same failure as Howling |
+| "Alpha werewolf", "Werewolf" 20mine07, "Lobin", "Lycan" KillerOz1, "Monster_ Werewolf" | crouched/feral poses or sculpt statues | crouched or not a game body |
+| "Werewolf in Glabro form" cainitech (2020) | A-pose, human proportions | untextured student sculpt, short near-human muzzle: no werewolf read |
+| "Lycanthropos" SammyTheCitipati | T-pose | DAZ content re-upload (author's uploads are DAZ/FNAF exports) |
+| "Hazasin Werewolf", "Werewolf in T pose" MAROUANE03, "Werewolf Horror Creature" herogaming0901, "FREE Werewolf in jacket" | upright | AI: author's other uploads tagged Meshy/createdwithai or mass single-`material_0` generator output |
+
+**Options for the owner (coordinator asks; one question).** All keep the motion rule; none straightens a beast.
+1. **Human body + werewolf head, Mixamo clips** (as the vampire redo 17Ra does on Renderpeople Eric): a CC-BY
+   Renderpeople/Mixamo-proportioned male body in torn clothes, with the "Howling" head and hands (CC-BY,
+   danieledefilippis; realistic snarling muzzle, already credited) grafted on, fur cards over neck/shoulders/forearms.
+   The body is human, so Mixamo clips fit; the head rides the Mixamo Head bone. Needs a rule change: two sources.
+2. **Raymond Foster body + Howling head:** the MakeHuman-proportioned T-pose body with its fox head and tail replaced
+   by the Howling head, regraded charcoal. Same rule change; fur reads better than option 1 out of the box.
+3. **Wait or commission:** no werewolf until a suitable (a)/(b) source appears; the Menagerie stays without one.
+My recommendation: option 1 (one human body proven in the vampire redo, head detail the owner hasn't objected to).
+
+**Carries over once a source is approved (rewritten then, with clip table, W4 joint map if route (a), credit line).**
+- Look from the old brief: hulking, ~2.3 m (2.1-2.5) to ear tips, fur mass on neck/shoulders/forearms (cards,
+  alphaTest), long muzzle with fangs, upright ears, amber eyes **no glow**, charcoal/grey-brown fur with lighter chest,
+  torn human trousers and shirt shreds, deep-red blood on muzzle/chest/claws; not the wendigo's outline or palette.
+- Motion review rule (plan): every clip as a >= 8-frame strip, side + game camera; feet planted while in contact, no
+  pops/flips/backward knees or elbows, no jitter, no sinking or floating, reads as its label; art-pose numbers pasted.
+- No hip lifts or floor hacks (W3); clips not retargeted across proportions they don't fit.
 
 ### Mummy (`mummy`, "Mummy")
 

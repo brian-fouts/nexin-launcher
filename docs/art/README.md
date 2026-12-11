@@ -41,6 +41,10 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
   animations. The repository is public, so Mixamo files never go into git: they live in a private S3 bucket and
   are pulled in at build time.
 - **Photo-scanned CC0 textures** (Poly Haven, ambientCG): ground, rock, bark.
+- **Body fits its animation (2026-12-11, werewolf redo):** a creature's body must suit the clips that drive it:
+  either its own authored clips on its own rig, or an upright human-proportioned body for Mixamo clips. Never
+  straighten a crouched or quadruped sculpt onto Mixamo, never lift hips per frame to fix floor contact, and judge
+  motion from frame strips, not stills. Brief: [menagerie.md](menagerie.md#werewolf-redo-2026-12-11).
 - **Kenney** (CC0): cartoony, being replaced for creatures, props and Tower Defense towers. **Exception, buildings
   (owner 2026-12-08: "id rather you make stuff in the castle style than the fortress style"):** the **castle
   style** = Kenney Castle Kit shapes + stoneShader (matte grey stone, real rock grain), as on the main castle, is the
