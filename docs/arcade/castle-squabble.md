@@ -1264,3 +1264,11 @@ The server still sends `vw`, but the client no longer uses it as a cap. Trade-of
 (e.g. 1280x720, 2560x1080) one screen can show both castles' pads, so "one castle or the middle per screen" now
 holds only up to 2600 units. Tests: castleCamera.test.ts (b) the view equals the canvas rect at all 8 windows, plus
 the ultra-wide case; (c)/(d) run for windows up to 2600 units.
+
+### Re-scope (orchestrator, 2026-12-11 evening, owner: "re-scope to what remains and hasn't been queued elsewhere")
+- Steps 1 and 1b: done and live.
+- Step 2 (forward only): taken by the "castle fight monster pathing" session. Not done here.
+- Step 4 + upgrade look in step 7 (upgrades): taken by the "castle fight building upgrades" session (levels up to 10, bigger units). Not done here.
+- Steps 7 (arrow mesh) and 8 (arrows): taken by the "castle archer projectile renderer" session (6ff1142, flying arrows). Not done here.
+- Steps 5 and 6 (Centaur part): **dropped**. The "centaur bow melee attack" session settled it the other way: the bow, quiver and arrows were removed and Centaurs stay melee kickers (arcade-frontend 061d40ccd5cd).
+- **Still open here: Harpy only.** Step 3a (shriek caps, value per gold, Eyrie rules) -> step 6 Harpy part (aggro 450 vs fliers via per-team flier lists, shriek, slowed cue, pooled ripple) -> step 9 (Harpy shriek clip, motion review).
