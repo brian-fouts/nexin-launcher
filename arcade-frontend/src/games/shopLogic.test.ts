@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import {
   ATLAS_MAX, atlasImageUrl, atlasProblems, costText, HUD_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
-  spriteCss, tooltip, type ShopItem,
+  spriteCss, tooltip, hasAtlas, SHIPPED_ATLASES, type ShopItem,
 } from "./shopLogic";
 
 const item = (o: Partial<ShopItem> = {}): ShopItem => ({
@@ -70,6 +70,7 @@ describe("shop input and tooltips", () => {
 
 // the artist's atlases, once committed (public/sprites/<game>/shop.json + image): checked like the placeholders
 const ATLASES = import.meta.glob("../../public/sprites/*/shop.json", { eager: true, import: "default" }) as Record<string, unknown>;
+const SHOP_SRC = (import.meta.glob("./shop.ts", { eager: true, query: "?raw", import: "default" }) as Record<string, string>)["./shop.ts"];
 const SPRITE_FILES = Object.keys(import.meta.glob("../../public/sprites/*/*", { query: "?url", import: "default" }));
 
 describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () => {
@@ -87,6 +88,13 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
       }
     });
   }
+  it("only games that ship an atlas fetch one (no shop.json 404s)", () => {
+    const shipped = Object.keys(ATLASES).map((k) => k.split("/").slice(-2)[0]).sort();
+    expect([...SHIPPED_ATLASES].sort()).toEqual(shipped);
+    for (const g of ["flintlock-flags", "castle-squabble", "bounty-hunters"]) expect(hasAtlas(g)).toBe(false);
+    for (const g of shipped) expect(hasAtlas(g)).toBe(true);
+    expect(SHOP_SRC).toMatch(/if \(!hasAtlas\(game\)\) return drawPlaceholders\(def\);[^\n]*\n\s*try \{\s*\n\s*const url = atlasUrl\(game\);/);
+  });
   it("rejects atlases that are too big, incomplete or out of bounds", () => {
     const ok = placeholderAtlas(["a", "b"]);
     expect(atlasProblems({ ...ok, width: 2048 }, ["a", "b"])[0]).toMatch(/size/);

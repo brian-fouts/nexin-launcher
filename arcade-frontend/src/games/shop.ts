@@ -4,13 +4,14 @@
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
-  atlasImageUrl, atlasProblems, atlasUrl, costText, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
+  atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopItem,
 } from "./shopLogic";
 
 /** The game's atlas: the artist's if it is there and complete, else placeholder icons drawn into one canvas. */
 export async function loadAtlas(game: string, def: ShopDef): Promise<Atlas> {
   const keys = def.items.map((i) => i.key);
+  if (!hasAtlas(game)) return drawPlaceholders(def); // no atlas shipped: no request (no 404 in the console)
   try {
     const url = atlasUrl(game);
     const r = await fetch(url, { cache: "no-cache" });
