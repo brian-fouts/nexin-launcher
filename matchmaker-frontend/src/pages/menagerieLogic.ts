@@ -134,6 +134,12 @@ export const CHARACTERS: Creature[] = [
   // enlarged; hunched; torn trousers, split boots), Mixamo clips: Dwarf Walk, Bash (Crush, the big arm overhead), Big Hit To Head,
   // Falling Forward Death, Standing Yell (Bellow), Orc Idle; none are the Troll's or Mutant's Mutant set
   { id: 'flesh-golem', species: 'human', name: 'Flesh golem', model: 'flesh-golem', seed: 1, height: 2.6, review: 'New: Flesh golem (walk, crush, hit, die, bellow, idle)', labels: { smash: 'Crush', roar: 'Bellow', idle: 'Idle' } },
+  // the Wraith (horror five, plan 2026-12-10 step 11): "Cloaked Figure" (mysterypancake, CC-BY) robe torn into hem tongues
+  // and ragged cuffs over Poly Haven's CC0 rough_linen, charcoal-to-ash grey, worn edges lighter, dark hood lining; Mixamo's
+  // Skeletonzombie kept only as the skull and clawed hands (legs deleted, bones regraded grey-brown, pale claw tips, dim
+  // eyes). Floats upright (wraithFloat.ts). Mixamo clips: Breathing Idle + keyed reaching arms (Glide), Standing Melee
+  // Attack Horizontal with open claws (Soul rake), Zombie Reaction Hit, a keyed slump on Kneeling Down's hip drop (die)
+  { id: 'wraith', species: 'human', name: 'Wraith', model: 'wraith', seed: 1, height: 1.92, review: 'New: Wraith (glide, soul rake, hit, die)', labels: { walk: 'Glide', attack: 'Soul rake' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]

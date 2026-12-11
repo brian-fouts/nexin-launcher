@@ -72,6 +72,13 @@ describe('credits', () => {
     expect(r.by).toContain('Rob Tuytel'); expect(b.by).toContain('Charlotte Baglioni')
     for (const c of [h, r, b]) { expect(c.license).toContain('CC0'); expect(c.what).toMatch(/Scarecrow/); expect(c.usedIn).toContain('Menagerie') }
   })
+  it('credits the Wraith\'s robe (CC-BY), its Mixamo skull and hands and its linen weave (plan 2026-12-10 step 11)', () => {
+    const r = all.find((c) => c.url === 'https://sketchfab.com/3d-models/cloaked-figure-f4e2c262ed4e456484f232d6afa99629')!
+    expect(r.by).toMatch(/mysterypancake/); expect(r.license).toBe('CC BY 4.0'); expect(r.what).toMatch(/Wraith/); expect(r.what).toMatch(/LOD/)
+    const s = all.find((c) => c.what.startsWith('Skeletonzombie'))!
+    expect(s.by).toBe('Adobe Mixamo'); expect(s.what).toMatch(/legs removed/)
+    expect(all.find((c) => c.url === 'https://polyhaven.com/a/rough_linen')!.what).toMatch(/Wraith/)
+  })
   it('credits the Flesh golem\'s Mixamo source and what we changed (plan 2026-12-10 step 7)', () => {
     const g = all.find((c) => c.what.includes('Flesh golem'))!
     expect(g.by).toContain('Mixamo'); expect(g.license).toMatch(/Mixamo/)

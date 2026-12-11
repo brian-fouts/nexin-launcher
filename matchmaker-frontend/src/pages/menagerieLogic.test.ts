@@ -202,6 +202,19 @@ describe('the Mummy (horror five, plan 2026-12-10 step 5)', () => {
   })
 })
 
+describe('the Wraith (horror five, plan 2026-12-10 step 11)', () => {
+  it('is flagged for review, ~1.9 m, no prop, not flying, with Glide, Soul rake, hit and die buttons', () => {
+    const w = CHARACTERS.find((c) => c.id === 'wraith')!
+    expect(w).toMatchObject({ name: 'Wraith', model: 'wraith', height: 1.92, review: 'New: Wraith (glide, soul rake, hit, die)' })
+    expect(w.flies).toBeFalsy(); expect(w.prop).toBeUndefined()
+    // its GLB's clips: walk, attack, hit, die (no extras); it floats upright by wraithFloat.ts, not by flying
+    const b = buttons(['walk'], ['attack', 'hit', 'die'], w.labels)
+    for (const verb of ['walk', 'still', 'attack', 'hit', 'die']) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'walk')!.label).toBe('Glide')
+    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Soul rake')
+  })
+})
+
 describe('the Gunner (plan 18d)', () => {
   it('is flagged for review, not flying, holds the blunderbuss, with walk, Fire, hit, die and every extra labelled', () => {
     const g = CHARACTERS.find((c) => c.id === 'gunner')!

@@ -58,5 +58,27 @@
       "clip": "idle",
       "scale": 100
     }
+  },
+  "wraith": {
+    "walk": {
+      "file": "wr/src/clips/walk2.glb",
+      "clip": "walk2",
+      "scale": 1
+    },
+    "attack": {
+      "file": "wr/src/clips/attack5.glb",
+      "clip": "attack5",
+      "scale": 1
+    },
+    "hit": {
+      "file": "wr/src/clips/hit3.glb",
+      "clip": "hit3",
+      "scale": 1
+    },
+    "die": {
+      "file": "wr/src/clips/kneel.glb",
+      "clip": "kneel",
+      "scale": 1
+    }
   }
 }

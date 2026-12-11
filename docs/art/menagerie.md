@@ -1630,6 +1630,20 @@ rig, clips made to float, game LOD.
 close-up; side view in every clip (upright, hem above the floor, no legs); die final frame at floor level; game LOD at
 ~75 px beside Nightshade, in Glide.
 
+**Build (2026-12-11, artist).** Robe: Cloaked Figure x1.15, one subdivision then decimate 0.62, sleeves unposed onto the
+T-pose arms, weights from the full Skeletonzombie body as a proxy (hood to Head/Neck, skirt to Hips). Skull and hands
+kept from the Skeletonzombie (hands x0.74 about the wrist), legs deleted, leg joints kept (art-motion W4). One atlas:
+linen weave regraded #4a4744-#6b6763, worn edges #8a857e, hood lining #1e1c1b, bones Image_0 regraded grey-brown with
+pale tips toward the claws, eyes emissive 0.3. Full 13,161 tris / 55 joints / 1 material / 1.1 MB; game LOD 3,000 tris
+/ 0.49 MB. Clips (neighbour check: not the Skeleton's Right Hook, no Zombie Walk/Attack/Dying, no Mutant pack):
+`walk` Breathing Idle + keyed reaching arms (4 slow out-of-phase sways per loop, finger ripple); `attack` Standing Melee
+Attack Horizontal with open hooked claws; `hit` Zombie Reaction Hit (flinches back, stays upright); `die` Kneeling
+Down's hip drop + a keyed slump (spine folds ~85 deg, head droops, arms fall limp forward). The hidden legs are re-solved
+by IK so the file passes art-motion (they are dropped at load). **Die limit:** wraithFloat sinks the hips only to the
+hem (hips at ~1.0 m), so with rotations only the robe can't fold into a heap: the die is a slump over a standing robe,
+hands ~0.5 m above the floor. A true heap needs the hips below the hem plus a squash (plan step 11 / H7: game-dev's
+keep-scale list, or the helper sinking further with the skirt hidden by the floor).
+
 **Done means (wraith).**
 1. Reads as a wraith: hooded tattered robe, skull in shadow, skeletal clawed hands, wisps instead of legs.
 2. Floats upright in every clip (spine within 20 deg of vertical); never horizontal.

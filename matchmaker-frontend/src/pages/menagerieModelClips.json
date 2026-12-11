@@ -28,5 +28,6 @@
   "vampire": ["attack","cast","die","hit","idle","run","walk"],
   "warrok": ["attack","die","hit","idle","roar","run","walk"],
   "wendigo": ["attack","die","hit","idle","roar","run","walk"],
-  "zombie": ["attack","die","hit","idle","run","walk"]
+  "zombie": ["attack","die","hit","idle","run","walk"],
+  "wraith": ["attack","die","hit","walk"]
 }
