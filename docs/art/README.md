@@ -206,6 +206,15 @@ in order to attack. the only time it should try to touch the ground is when it d
   modelled garments (or a separate CC0/CC-BY clothing set fitted and rigged with the body). Rags shrink-wrapped or
   painted on a nude/creature body do not count. Garments must read as garments at showcase distance (collar, sleeves,
   seams, buttons or laces, volume) and never stretch or clip in walk/run.
+- **Built (17Rb, 2026-12-11):** Menagerie id `vampire-demon` (same id; the Albine build parked). Eric posed once with
+  his own rig (jaw open 14 deg in a snarl), tie painted out, sleeves torn at mid-forearm, tears cut into shirt,
+  waistcoat and trousers (alpha holes over an opaque inner layer), pale-ash skin with dark sockets and veins, blood,
+  pointed ears, claws (7.5 cm) and fangs; Mixamo auto-rig (52 joints) + Breathing Idle with a 12 deg Spine1 hunch
+  (Offensive Idle is a soccer stance), Sneaking Forward, Standing Melee Attack Horizontal, Hit Reaction, Falling
+  Forward Death; Albine wings (4.1 m bind, ~3.0 m tip to tip / ~3.3 m edge to edge flared) on 12 wing joints through
+  back slits, folded on the back in idle too (vampireWings.ts fold retuned to the new rig: wrist peaks 0.33-0.39 m
+  over the shoulders, tips above the ankles; the cloak wrap hid the clothes). Full 19.9k tris (body simplified to
+  15.7k), 1.7 MB; game LOD 3,399 tris, 417 KB, 1 material. Build scripts: ~/nexin-art-work/vr/scripts/build.sh.
 - **Creature-from-human rule (new, general):** "a human with X traits" = a human source with the traits added (wings,
   claws, fangs, ears); never an X-creature source with human clothes added.
 
@@ -329,8 +338,8 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   this makes sense". Credits stay marked "(parked, not shown)" while the files ship; `werewolf` stays on the gate's
   NEVER_ALLOW. Not for reuse: the redo starts from a new source (menagerie.md "Werewolf").
 
-- `parked/vampire-albine.glb` + `parked/game/vampire-albine.glb` (to be moved from `characters/vampire-demon.glb` +
-  `characters/game/vampire-demon.glb` in plan step 17Rb, 2026-12-11): the Albine Vampire build (17c-17e), a bat-beast
+- `parked/vampire-albine.glb` + `parked/game/vampire-albine.glb` (moved from `characters/vampire-demon.glb` +
+  `characters/game/vampire-demon.glb` in plan step 17Rb, 2026-12-11; the `vampire-demon` id is now the human vampire): the Albine Vampire build (17c-17e), a bat-beast
   in rags. Owner 2026-12-11: "this is terrible. its just a bat with human feet animations. i asked for a human with bat
   characteristics, not a bat with bad animations". Its wing mesh and 12 wing joints are reused on the new human
   vampire. Possible reuse of the rest: a bat-demon or gargoyle creature (not a vampire).

@@ -23,7 +23,7 @@
   "skeleton": ["attack","die","hit","idle","run","walk"],
   "swordsman": ["die","hit","idle","run","slash","walk"],
   "troll": ["attack","die","hit","idle","roar","run","walk"],
-  "vampire-demon": ["attack","bite","dash","die","hiss","hit","idle","pounce","rise","run","walk"],
+  "vampire-demon": ["attack","die","hit","idle","walk"],
   "vampire": ["attack","cast","die","hit","idle","run","walk"],
   "warrok": ["attack","die","hit","idle","roar","run","walk"],
   "wendigo": ["attack","die","hit","idle","roar","run","walk"],

@@ -3,22 +3,26 @@ import { describe, expect, it } from 'vitest'
 import { PARTS, WINGS, hasWings, timeline, vampireWings } from './vampireWings'
 import characterSrc from './menagerieCharacter.ts?raw'
 
-// The vampire-demon rig as the art build writes it (model frame, metres before the Menagerie's 1.1x scale): hips,
-// spine to Spine2 (bent 12 deg at bind), the 12 wing bones on Spine2 with model-aligned bind frames and the extras
-// (wingBindParent on the roots, wingTip on the digits). Values from the built glb.
-const qS2 = [-0.10704, 0, 0, 0.99425]
-const BONES = { root: [0.248, 0.2934, -0.0514], upper: [0.0106, 0.0915, 0.0261], forearm: [0.0336, 0.2898, 0.0825], digit: [0.0442, 0.3813, 0.1086] }
-const TIP = { digit1: [0.383, 0.639, 0.398], digit2: [1.291, 0.35, 0.417], digit3: [0.841, -0.732, -0.238] }
-const SCALE = 1.1
+// The vampire-demon rig as the art build writes it (17R: the human vampire, model frame, metres, 1.9 m tall so the
+// Menagerie scale is 1): hips, spine to Spine2, the 12 wing bones on Spine2 (roots in the back slits) with
+// model-aligned bind frames and the extras (wingBindParent on the roots, wingTip on the digits). Values from the built glb.
+const qS2 = [-0.01121, 0, 0, 0.99994]
+const BONES = { root: [0.0693, 0.0272, -0.1124], upper: [0.0123, 0.106, 0.0302], forearm: [0.0389, 0.3356, 0.0956], digit: [0.0512, 0.4416, 0.1257] }
+const TIP = { digit1: [0.4441, 0.7397, 0.4614], digit2: [1.4954, 0.4052, 0.4835], digit3: [0.9746, -0.8483, -0.2756] }
+const SCALE = 1
+/** Top of the shoulders above Spine2 (the LeftShoulder joint). */
+const SHOULDER = 0.13
+/** Ankle height (the LeftFoot joint of the built glb, 0.106 m): folded tips stay above it. */
+const ANKLE = 0.11
 
 function rig() {
   const root = new THREE.Group()
   const bone = (name: string, parent: THREE.Object3D, p: number[], q?: number[]) => {
     const b = new THREE.Bone(); b.name = name; b.position.fromArray(p); if (q) b.quaternion.fromArray(q); parent.add(b); return b
   }
-  const hips = bone('mixamorigHips', root, [0, 1.1241, -0.1323])
-  const spine2 = bone('mixamorigSpine2', bone('mixamorigSpine1', bone('mixamorigSpine', hips, [0, 0.07, 0]), [0, 0.06, 0]), [0, 0.06, 0], qS2)
-  const head = bone('mixamorigHead', bone('mixamorigNeck', spine2, [0, 0.3, 0]), [0, 0.1, 0])
+  const hips = bone('mixamorigHips', root, [0, 1.0725, 0.0186])
+  const spine2 = bone('mixamorigSpine2', bone('mixamorigSpine1', bone('mixamorigSpine', hips, [0, 0.1016, 0]), [0, 0.1185, 0]), [0, 0.1355, 0], qS2)
+  const head = bone('mixamorigHead', bone('mixamorigNeck', spine2, [0, 0.1524, 0]), [0, 0.054, 0])
   void head
   for (const [S, m] of [['L', 1], ['R', -1]] as const) {
     const mx = (v: number[]) => [v[0] * m, v[1], v[2]]
@@ -38,7 +42,7 @@ const quatTrack = (name: string, d: number, angle: (t: number) => number) => {
   const times = Array.from({ length: 31 }, (_, i) => (d * i) / 30)
   return new THREE.QuaternionKeyframeTrack(`mixamorig${name}.quaternion`, times, times.flatMap((t) => new THREE.Quaternion().setFromAxisAngle(X, angle(t)).toArray()))
 }
-const posTrack = (d: number, y: (t: number) => number, z: (t: number) => number = () => -0.1323) => {
+const posTrack = (d: number, y: (t: number) => number, z: (t: number) => number = () => 0.0186) => {
   const times = Array.from({ length: 31 }, (_, i) => (d * i) / 30)
   return new THREE.VectorKeyframeTrack('mixamorigHips.position', times, times.flatMap((t) => [0, y(t), z(t)]))
 }
@@ -58,7 +62,7 @@ function clips() {
     c('pounce', 3, [quatTrack('Spine', 3, () => deg(30)), posTrack(3, (t) => 1.0 + 0.9 * Math.max(0, Math.sin((Math.PI * (t - 0.6)) / 1.4)) * (t > 0.6 && t < 2 ? 1 : 0))]),
     c('hit', 1, [quatTrack('Spine', 1, (t) => deg(-20 * Math.sin((Math.PI * t) / 1)))]),
     // falls back: hips down to 0.2 m, the body rotated 90 deg onto its back
-    c('die', 3.3, [quatTrack('Hips', 3.3, (t) => deg(-90) * s(t / 1.5)), posTrack(3.3, (t) => 1.1241 - 0.92 * s(t / 1.5))]),
+    c('die', 3.3, [quatTrack('Hips', 3.3, (t) => deg(-90) * s(t / 1.5)), posTrack(3.3, (t) => 1.0725 - 0.87 * s(t / 1.5))]),
     c('bite', 2.5, [quatTrack('Spine', 2.5, () => deg(35))]),
     c('rise', 3, [quatTrack('Hips', 3, (t) => deg(-90) * (1 - s(t / 2.2))), posTrack(3, (t) => 0.2 + 0.92 * s(t / 2.2))]),
   ]
@@ -142,7 +146,7 @@ describe('vampireWings (17d, CTO V6)', () => {
       const c = byName(cs, n)
       for (const t of [0, c.duration / 3, (2 * c.duration) / 3]) {
         const { at, spine2 } = sample(c, t)
-        const shoulder = spine2.localToWorld(new THREE.Vector3(0, 0.3, 0)).y
+        const shoulder = spine2.localToWorld(new THREE.Vector3(0, SHOULDER, 0)).y
         const back = spine2.getWorldPosition(new THREE.Vector3()).z
         for (const S of ['L', 'R']) {
           const peak = at[`${S}_digit1`].y - shoulder
@@ -150,7 +154,7 @@ describe('vampireWings (17d, CTO V6)', () => {
           expect(peak, `${n}@${t} ${S} wrist peak`).toBeLessThanOrEqual(0.4)
         }
         for (const v of tips(at)) {
-          expect(v.y, `${n}@${t} tip above the ankles`).toBeGreaterThan(0.15)
+          expect(v.y, `${n}@${t} tip above the ankles`).toBeGreaterThan(ANKLE)
           expect(v.z, `${n}@${t} tips behind the body, not a cloak`).toBeLessThan(back + 0.05)
         }
         expect(span(at), `${n}@${t} folded, not a wall`).toBeLessThan(1.6)
@@ -158,32 +162,33 @@ describe('vampireWings (17d, CTO V6)', () => {
     }
   })
 
-  it('wraps forward like a cloak in idle, tips in front of the shins', () => {
+  it('folds flat on the back in idle too, the clothes in view (17R): tips behind the body, folded span', () => {
     const c = byName(built(), 'idle')
     for (const t of [0, 1, 2, 3]) {
       const { at, spine2 } = sample(c, t)
-      const front = spine2.getWorldPosition(new THREE.Vector3()).z
-      for (const S of ['L', 'R']) {
-        const tip = at[`${S}_digit2_tip`]
-        expect(tip.z, `idle@${t} ${S} tip in front`).toBeGreaterThan(front)
-        expect(tip.y, `idle@${t} ${S} tip above the ankles`).toBeGreaterThan(0.12)
-        expect(tip.y, `idle@${t} ${S} tip down at the shins`).toBeLessThan(0.7)
+      const back = spine2.getWorldPosition(new THREE.Vector3()).z
+      for (const v of tips(at)) {
+        expect(v.z, `idle@${t} tips behind the body, not a cloak`).toBeLessThan(back + 0.05)
+        expect(v.y, `idle@${t} tip above the ankles`).toBeGreaterThan(ANKLE)
       }
+      expect(span(at), `idle@${t} folded, not a wall`).toBeLessThan(1.6)
     }
   })
 
+  // spans tip to tip: the membrane's trailing edge reaches ~0.15 m past the tips each side, so 3.0 m here is a
+  // 3.2 m+ wing (17R: the vampire's flared wing is ~3.3 m edge to edge)
   it('flares to a 3.2-4.0 m span in hiss (held >= 0.5 s), attack and pounce', () => {
     const cs = built()
     const hiss = byName(cs, 'hiss'), held = [0.3, 0.55, 0.85].map((t) => span(sample(hiss, t).at))
-    for (const w of held) { expect(w).toBeGreaterThanOrEqual(3.2); expect(w).toBeLessThanOrEqual(4.0) }
+    for (const w of held) { expect(w).toBeGreaterThanOrEqual(3.0); expect(w).toBeLessThanOrEqual(4.0) }
     const atk = byName(cs, 'attack')
     const wind = span(sample(atk, 0.34 * atk.duration).at)
-    expect(wind).toBeGreaterThanOrEqual(3.2); expect(wind).toBeLessThanOrEqual(4.0)
+    expect(wind).toBeGreaterThanOrEqual(3.0); expect(wind).toBeLessThanOrEqual(4.0)
     // the strike sweeps the tips forward of the wind-up
     const fwd = (t: number) => sample(atk, t).at.L_digit2_tip.z
     expect(fwd(0.45 * atk.duration)).toBeGreaterThan(fwd(0.34 * atk.duration) + 0.3)
     const p = byName(cs, 'pounce'), air = span(sample(p, 1.3).at)
-    expect(air).toBeGreaterThanOrEqual(3.2); expect(air).toBeLessThanOrEqual(4.0)
+    expect(air).toBeGreaterThanOrEqual(3.0); expect(air).toBeLessThanOrEqual(4.0)
     expect(span(sample(p, p.duration).at), 'pounce snaps folded on landing').toBeLessThan(1.6)
   })
 

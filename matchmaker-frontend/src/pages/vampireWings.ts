@@ -24,9 +24,10 @@ type V = [number, number, number]
  * fold back past the forearm. */
 export type Pose = { frame: 'body' | 'model'; dirs?: Partial<Record<Part, V>>; fan?: { toward: V; deg: V }; rigid?: V }
 export const POSES: Record<string, Pose> = {
-  // folded flat on the back: upper arm back and down, forearm up to the wrist peak, digits closed back down along it
-  // (nearly antiparallel to the forearm, so the membrane between them closes to a strip)
-  fold: { frame: 'body', dirs: { upper: [-0.15, -0.55, -0.82], forearm: [-0.3, 0.94, -0.12] }, fan: { toward: [0.3, -0.94, -0.05], deg: [170, 172.5, 175] } },
+  // folded flat on the back (17R, the human vampire: roots in slits at the shoulder blades): upper arm out along the
+  // back, forearm up and out to the wrist peak over the shoulder, digits closed back down along it (nearly antiparallel
+  // to the forearm, so the membrane between them closes to a strip), hanging just behind the back
+  fold: { frame: 'body', dirs: { upper: [0.2, -0.11, -0.15], forearm: [0.45, 1, 0.06] }, fan: { toward: [0.3, -0.94, -0.05], deg: [168, 171, 174] } },
   // wrapped forward round the body like a cloak, tips in front of the shins
   wrap: { frame: 'body', dirs: { upper: [0.55, 0.45, 0.45], forearm: [0.02, -0.35, 0.95] }, fan: { toward: [-0.1, -1, 0.36], deg: [42, 56, 72] } },
   // flared in the leap: the bind wing swept back and lowered (stays in the Menagerie view), world-aligned
@@ -47,7 +48,8 @@ const MIX: Record<string, [string, string, number]> = { flinch: ['fold', 'flare'
 export function timeline(name: string, d: number, landing?: number): { keys: [number, string][]; sway?: { deg: number; axis: 'y' | 'z' } } {
   const b = WINGS.blend
   switch (name) {
-    case 'idle': return { keys: [[0, 'wrap']], sway: { deg: 3, axis: 'z' } }
+    // folded flat in idle too (17R: the human vampire's clothes stay in view; the cloak wrap hid them)
+    case 'idle': return { keys: [[0, 'fold']], sway: { deg: 3, axis: 'z' } }
     case 'walk': case 'run': case 'dash': return { keys: [[0, 'fold']], sway: { deg: 4, axis: 'y' } }
     case 'hiss': return { keys: [[0, 'fold'], [0.25, 'flare'], [Math.max(0.85, d - 0.5), 'flare'], [Math.max(1.1, d - 0.15), 'fold']] }
     case 'attack': return { keys: [[0, 'fold'], [0.2 * d, 'flare'], [0.34 * d, 'flare'], [0.45 * d, 'strike'], [0.6 * d, 'flare'], [0.85 * d, 'fold']] }

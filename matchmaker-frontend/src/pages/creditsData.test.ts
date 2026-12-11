@@ -22,10 +22,16 @@ describe('credits', () => {
     expect(f.what).toMatch(/fae/); expect(f.what).toMatch(/Mixamo/); expect(f.what).toMatch(/LOD/)
     expect(f.usedIn).toContain('Menagerie')
   })
-  it('credits the Vampire\'s source model, its author, CC-BY and what we changed (plan 17c)', () => {
+  it('credits the Vampire\'s human source model, its author, CC-BY and what we changed (17R redo)', () => {
+    const v = all.find((c) => c.url.includes('eric-rigged-001-rigged-3d-business-man-a46bc9f67aaa415bb4f3241eef900e7f'))!
+    expect(v.by).toContain('Renderpeople'); expect(v.license).toContain('BY 4.0')
+    expect(v.what).toMatch(/Vampire/); expect(v.what).toMatch(/tie removed/); expect(v.what).toMatch(/Mixamo/); expect(v.what).toMatch(/LOD/)
+    expect(v.usedIn).toContain('Menagerie')
+  })
+  it('credits the Albine Vampire for the wings only (17R redo)', () => {
     const v = all.find((c) => c.url.includes('albine-vampire-96dc3c5227f746ab988e8fcbdb3f611b'))!
     expect(v.by).toContain('Pebegou'); expect(v.license).toContain('BY')
-    expect(v.what).toMatch(/Vampire/); expect(v.what).toMatch(/Mixamo/); expect(v.what).toMatch(/LOD/)
+    expect(v.what).toMatch(/wings only/)
     expect(v.usedIn).toContain('Menagerie')
   })
   it('credits the Skeleton\'s source model, its author, CC-BY and what we changed (owner 2026-12-10)', () => {

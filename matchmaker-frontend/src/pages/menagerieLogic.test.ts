@@ -159,19 +159,17 @@ describe('the new creatures are in the Menagerie for review', () => {
   })
 })
 
-describe('the Vampire (plan 17c)', () => {
-  it('is a grounded winged demon beside Bloodreaver, with a button and label for every clip', () => {
+describe('the Vampire (17R redo: a human in people clothes, bat traits)', () => {
+  it('is a grounded human vampire beside Bloodreaver, unarmed, with walk, attack, hit and die buttons', () => {
     const v = CHARACTERS.find((c) => c.id === 'vampire-demon')!
-    expect(v).toMatchObject({ name: 'Vampire', model: 'vampire-demon', height: 2.05 })
-    // buttons() labels actions only: a gait label would never show, so none is set (17c2)
-    expect(v.labels?.run).toBeUndefined(); expect(v.labels?.walk).toBeUndefined()
+    expect(v).toMatchObject({ name: 'Vampire', model: 'vampire-demon', height: 1.9, review: 'Redo: human vampire in people clothes, judge the look' })
     expect(v.flies).toBeFalsy(); expect(v.prop).toBeUndefined()
     expect(CHARACTERS.find((c) => c.id === 'vampire')!.name).toBe('Bloodreaver')
-    // its GLB's clips (17c): idle, walk, run, attack, hit, die, bite, hiss, pounce, rise, dash
-    const extra = ['bite', 'hiss', 'pounce', 'rise', 'dash']
-    const b = buttons(['walk', 'run'], ['attack', 'hit', 'die', ...extra], v.labels)
-    for (const verb of ['walk', 'run', 'attack', 'hit', 'die', ...extra]) expect(b.map((x) => x.verb)).toContain(verb)
-    for (const c of extra) expect(v.labels?.[c]).toBeTruthy()
+    // its GLB's clips (17R): idle, walk, attack, hit, die
+    const b = buttons(['walk'], ['attack', 'hit', 'die'], v.labels)
+    for (const verb of ['walk', 'attack', 'hit', 'die']) expect(b.map((x) => x.verb)).toContain(verb)
+    expect(b.find((x) => x.verb === 'attack')!.label).toBe('Claw rake')
+    for (const id of ['harpy', 'fae']) expect(CHARACTERS.find((c) => c.id === id)).toBeDefined()
   })
 })
 
