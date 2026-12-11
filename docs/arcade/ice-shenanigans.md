@@ -140,7 +140,7 @@ Target W >= 1.5 s on hard (two 0.72 s waiting loops, so circling once always lan
 
 | Wolf | v (u/s) | W normal | W hard | W easy |
 |---|---|---|---|---|
-| Today L1 (64 u, 1.15) | 80.5 | 0.36 s | 0.30 s | 0.56 s |
+| Today L1 (64 u, 1.15) | 80.5 | 0.36 s | 0.30 s | 0.49 s |
 | New L1 (128 u, 0.6) | 42.0 | 2.15 s | 1.74 s | 3.05 s |
 | New L1 (128 u, 0.5) | 35.0 | 2.57 s | 2.08 s | 3.65 s |
 
