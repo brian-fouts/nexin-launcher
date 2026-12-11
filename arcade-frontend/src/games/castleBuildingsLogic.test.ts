@@ -79,7 +79,7 @@ describe("buildings in the castle style (plan 2026-12-08 step 9)", () => {
   });
 
   it("no map emoji on a baked building (each spawner has its own silhouette)", () => {
-    const at = castleSrc.indexOf("const img = towers?.get");
+    const at = castleSrc.indexOf("const sp = towers?.sprite");
     expect(at).toBeGreaterThan(0);
     expect(castleSrc.slice(at, castleSrc.indexOf("continue;", at))).not.toMatch(/ICON|fillText/);
   });
@@ -234,7 +234,7 @@ describe("ownership = the player's colour on roofs, flags, doors and trim; stone
     expect(sideColors(undefined)).toEqual([0, 1]);
     expect(castleSrc).toMatch(/sprites\.render\([^;]*TEAM\)/); // the castles are rendered in their side's colour
     expect(spriteSrc).toMatch(/setPlayer\(colors\[tm\]/);
-    expect(castleSrc).toMatch(/towers\?\.get\(kind, col\)/); // each building in its owner's colour
+    expect(castleSrc).toMatch(/towers\?\.sprite\(kind, col, step\)/); // each building in its owner's colour
   });
 });
 

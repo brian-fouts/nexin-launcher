@@ -96,7 +96,7 @@ async function main() {
     ms: Object.fromEntries(Object.keys(last.ms).map((k) => [k, r2(mean((x) => x.ms[k]))])),
     calls: r2(mean((x) => x.calls)), tris: Math.round(mean((x) => x.tris)),
     groupCalls: Object.fromEntries(Object.keys(last.groupCalls).map((k) => [k, r2(mean((x) => x.groupCalls[k]))])),
-    spritesLive: last.spritesLive, spritesInUse: last.spritesInUse, spriteMB: last.spriteMB, glContexts: last.glContexts,
+    spritesLive: last.spritesLive, spritesInUse: last.spritesInUse, spriteMB: last.spriteMB, spriteBaseMB: last.spriteBaseMB, spriteStep: last.spriteStep, glContexts: last.glContexts,
     heapMB: r2(heap1 / 1048576), heapMBps: r2((heap1 - heap0) / 1048576 / dur),
   };
   const checks = LIMITS.filter(([p]) => !only || only.includes(p)).map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));

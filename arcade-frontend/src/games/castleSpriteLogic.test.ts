@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import castle from "./castle.ts?raw";
+import buildings from "./castleBuildings.ts?raw";
+import { DECODE, LIN_SCALE, SPRITE_MB, STEPS, aces, bakeStep, composite, contentBox, spriteBudget, type SpriteEntry } from "./castleSpriteLogic";
+
+const MB = 1048576;
+
+describe("P4 bakeStep: composites sized to the screen, 256/384/512", () => {
+  it("rounds up to the next step and clamps to 256..512", () => {
+    expect(STEPS).toEqual([256, 384, 512]);
+    expect([0, 100, 256, 257, 384, 385, 512, 900, 5000].map(bakeStep)).toEqual([256, 256, 256, 384, 384, 512, 512, 512, 512]);
+  });
+});
+
+describe("P4 spriteBudget: at most 48 MB of building canvases, LRU", () => {
+  const e = (key: string, mb: number, used: number, inUse = false, base = false): SpriteEntry => ({ key, bytes: mb * MB, used, inUse, base });
+
+  it("drops nothing under the cap", () => {
+    expect(spriteBudget([e("a", 10, 1), e("b", 10, 2)])).toEqual([]);
+  });
+
+  it("drops the least recently used first, never one in use or a kind's bake, only until it fits", () => {
+    const entries = [e("old", 10, 1), e("base", 20, 0, false, true), e("mid", 10, 5), e("new", 10, 9), e("shown", 10, 0, true)];
+    expect(spriteBudget(entries, 40)).toEqual(["old", "mid"]);
+    expect(spriteBudget(entries, 50)).toEqual(["old"]);
+  });
+
+  it("13 kinds x 10 colours at dpr 2 (step 512) fit 48 MB, even all on the map", () => {
+    // A bake frame is 512 px; buildings fill a small part of it once cropped (bench: 13 kinds' black+white bakes 2.2 MB,
+    // so about 9% of the frame each). Budget a generous 20% of the frame per image.
+    const img = 512 * 512 * 4 * 0.2;
+    const entries: SpriteEntry[] = [];
+    for (let k = 0; k < 13; k++) {
+      entries.push({ key: `base${k}`, bytes: 2 * img, used: 0, inUse: false, base: true });
+      for (let c = 0; c < 10; c++) entries.push({ key: `k${k}:${c}`, bytes: img, used: k * 10 + c, inUse: true });
+    }
+    const total = entries.reduce((a, x) => a + x.bytes, 0) / MB;
+    expect(total).toBeLessThanOrEqual(SPRITE_MB);
+    expect(spriteBudget(entries)).toEqual([]);
+  });
+
+  it("uncropped worst case: off-map composites go until the total fits 48 MB", () => {
+    const full = 512 * 512 * 4, entries: SpriteEntry[] = [];
+    for (let i = 0; i < 130; i++) entries.push({ key: `c${i}`, bytes: full, used: i, inUse: i >= 100 });
+    const drop = new Set(spriteBudget(entries));
+    expect([...drop].every((k) => Number(k.slice(1)) < 100)).toBe(true); // in use stays
+    const left = entries.filter((x) => !drop.has(x.key)).reduce((a, x) => a + x.bytes, 0) / MB;
+    expect(left).toBeLessThanOrEqual(SPRITE_MB);
+    expect(drop.has("c0")).toBe(true); // oldest first
+    expect(drop.has("c99")).toBe(false); // recent ones kept once it fits
+  });
+});
+
+describe("P4 composite: the GL bake's colour without a GL render per colour", () => {
+  it("aces matches three.js ACESFilmicToneMapping (black stays black, mid grey, highlights roll off)", () => {
+    const o = [0, 0, 0];
+    aces(0, 0, 0, o);
+    expect(o[0]).toBeCloseTo(0, 2);
+    aces(0.18, 0.18, 0.18, o);
+    expect(o[0]).toBeGreaterThan(0.2); expect(o[0]).toBeLessThan(0.35);
+    aces(10, 10, 10, o);
+    expect(o[0]).toBeGreaterThan(0.95); expect(o[0]).toBeLessThanOrEqual(1);
+  });
+
+  it("paint areas take the player colour, stone (same in both bakes) does not change, alpha is kept", () => {
+    const enc = (lin: number) => DECODE.findIndex((_, i) => i === 255 || DECODE[i + 1] > lin / LIN_SCALE);
+    // pixel 0: stone (black bake = white bake); pixel 1: paint (black bake dark, white bake bright); pixel 2: empty
+    const black = new Uint8ClampedArray([enc(0.3), enc(0.3), enc(0.3), 255, enc(0.02), enc(0.02), enc(0.02), 200, 0, 0, 0, 0]);
+    const white = new Uint8ClampedArray([enc(0.3), enc(0.3), enc(0.3), 255, enc(0.8), enc(0.8), enc(0.8), 200, 0, 0, 0, 0]);
+    const red = new Uint8ClampedArray(12), blue = new Uint8ClampedArray(12);
+    composite(black, white, [1, 0, 0], red);
+    composite(black, white, [0, 0, 1], blue);
+    expect([...red.slice(0, 4)]).toEqual([...blue.slice(0, 4)]);
+    expect(red[4]).toBeGreaterThan(red[6] + 100); // red roof
+    expect(blue[6]).toBeGreaterThan(blue[4] + 100); // blue roof
+    expect([red[7], red[11]]).toEqual([200, 0]);
+  });
+
+  it("contentBox crops to the pixels with alpha (1 px margin), null when empty", () => {
+    const w = 8, h = 6, px = new Uint8ClampedArray(w * h * 4);
+    expect(contentBox(px, w, h)).toBeNull();
+    px[(2 * w + 3) * 4 + 3] = 255; px[(4 * w + 5) * 4 + 3] = 9;
+    expect(contentBox(px, w, h)).toEqual([2, 1, 5, 5]);
+  });
+
+  it("castle.ts draws composites at the screen's step and sorts the buildings once a snapshot", () => {
+    expect(castle).toMatch(/towers\?\.sprite\(kind, col, step\)/);
+    expect(castle).toMatch(/bakeStep\(bakedAt \* f\.s \*/);
+    expect(castle).toMatch(/if \(sortedFor !== g\.b\)/);
+    expect(castle).not.toMatch(/for \(const bd of \[\.\.\.g\.b\]\.sort/);
+    const b = buildings;
+    expect(b).toMatch(/bakeLinear\(geo, css, SPRITE_PX, draw, LIN_SCALE\)/); // two GL bakes per kind, no GL per colour
+    expect(b).toMatch(/spriteBudget\(/);
+  });
+});

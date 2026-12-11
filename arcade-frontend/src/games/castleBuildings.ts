@@ -9,13 +9,19 @@ import * as THREE from "three";
 import { flatten, type CastlePiece, type Model } from "../td/render/art";
 import { buildCastle } from "../td/render/castle";
 import { loadRock } from "./stoneShader";
-import { RECIPES, bakePx } from "./castleBuildingsLogic";
+import { RECIPES, SPRITE_PX, bakePx } from "./castleBuildingsLogic";
+import { LIN_SCALE, SPRITE_MB, composite, contentBox, spriteBudget } from "./castleSpriteLogic";
 import { BakeRig, loadKit, recipeGeometry, type Kit } from "./castleKitGeometry";
 import { COLORS } from "../util";
 import { perfRenderer } from "./castlePerf";
 
 /** New sprites baked per 16 ms at most (a match's first frames ask for many at once). */
 const BAKES_PER_FRAME = 3;
+/** New 2D composites per 16 ms at most (P4: a few ms each). */
+const COMPOSITES_PER_FRAME = 4;
+
+/** A building composite cropped to its content: `x0`, `y0`, `w`, `h` are fractions of the bake frame (imageUnits). */
+export type Sprite = { img: HTMLCanvasElement; x0: number; y0: number; w: number; h: number };
 
 export class CastleBuildings {
   ready = false;
@@ -35,14 +41,108 @@ export class CastleBuildings {
     }).catch(() => { /* the squares stay */ });
   }
 
-  /** How many sprites are baked (live for the match). */
-  get live() { return this.imgs.size; }
+  /** How many building images are live: per-colour bakes (get), the per-kind bakes (2 each) and the composites. */
+  get live() { return this.imgs.size + 2 * this.bases.size + this.comps.size; }
 
-  /** MB of the baked canvases kept (RGBA). */
-  get megabytes() {
-    let b = 0;
+  /** MB of the building images kept (RGBA): bakes, the per-kind bakes, the composites and the scratch canvas. */
+  get megabytes() { return Math.round(this.bytes() / 1048576 * 10) / 10; }
+
+  /** MB of the per-kind bakes (black and white paint, cropped). */
+  get baseMegabytes() { let b = 0; for (const s of this.bases.values()) b += s.black.length + s.white.length; return Math.round(b / 1048576 * 10) / 10; }
+
+  /** The composites' size step now (the largest live one). */
+  get step() { let m = 0; for (const c of this.comps.values()) m = Math.max(m, c.step); return m; }
+
+  /** Composites whose (kind, colour) is on the map (inUse). */
+  get inUseCount() { let n = 0; for (const k of this.comps.keys()) if (this.used.has(k)) n++; return n; }
+
+  private bytes() {
+    let b = this.scratch ? this.scratch.width * this.scratch.height * 4 : 0;
     for (const c of this.imgs.values()) b += c.width * c.height * 4;
-    return Math.round(b / 1048576 * 10) / 10;
+    for (const s of this.bases.values()) b += s.black.length + s.white.length;
+    for (const c of this.comps.values()) b += c.img.width * c.img.height * 4;
+    return b;
+  }
+
+  // ---------------------------------------------------------------- P4: bake once per kind, composite per colour
+  private bases = new Map<string, { black: Uint8ClampedArray; white: Uint8ClampedArray; box: [number, number, number, number] }>();
+  private comps = new Map<string, Sprite & { step: number; last: number }>();
+  private used = new Set<string>();
+  private scratch: HTMLCanvasElement | null = null;
+  private cBudget = { t: 0, n: 0 };
+
+  /** The (kind, player colour) pairs on the map now: composites of others may be dropped past SPRITE_MB. */
+  inUse(pairs: Iterable<[string, number]>) {
+    this.used.clear();
+    for (const [k, p] of pairs) this.used.add(this.key(k, p));
+  }
+
+  /** Castle Squabble's building in player colour `player`, composited at size `step` (bakeStep: the bake frame's
+   *  px on screen) and cropped to its content (`x0`, `y0`, `w`, `h`: fractions of the bake frame). Null until it
+   *  is made (a few a frame); a composite at another step is returned meanwhile. */
+  sprite(kind: string, player: number, step: number): Sprite | null {
+    const key = this.key(kind, player), pc = Number(key.slice(key.indexOf(":") + 1));
+    const have = this.comps.get(key), now = performance.now();
+    if (have) have.last = now;
+    if (have?.step === step) return have;
+    if (!this.rig || !this.geos.has(kind)) return have ?? null;
+    let base = this.bases.get(kind);
+    if (!base) {
+      if (!this.spend(this.budget, BAKES_PER_FRAME, now)) return have ?? null;
+      base = this.bakeBase(kind) ?? undefined;
+      if (!base) return have ?? null;
+    }
+    if (!this.spend(this.cBudget, COMPOSITES_PER_FRAME, now)) return have ?? null;
+    const [, , bw, bh] = base.box;
+    const sc = this.scratch ??= document.createElement("canvas");
+    if (sc.width < bw || sc.height < bh) { sc.width = Math.max(sc.width, bw); sc.height = Math.max(sc.height, bh); }
+    const g = sc.getContext("2d", { willReadFrequently: true })!;
+    const data = g.createImageData(bw, bh);
+    const c = new THREE.Color(this.palette[pc]);
+    composite(base.black, base.white, [c.r, c.g, c.b], data.data);
+    g.clearRect(0, 0, sc.width, sc.height);
+    g.putImageData(data, 0, 0);
+    const k = step / SPRITE_PX, img = document.createElement("canvas");
+    img.width = Math.max(1, Math.round(bw * k)); img.height = Math.max(1, Math.round(bh * k));
+    const o = img.getContext("2d")!;
+    o.imageSmoothingQuality = "high";
+    o.drawImage(sc, 0, 0, bw, bh, 0, 0, img.width, img.height);
+    const [bx, by] = base.box;
+    const s = { img, x0: bx / SPRITE_PX, y0: by / SPRITE_PX, w: bw / SPRITE_PX, h: bh / SPRITE_PX, step, last: now };
+    this.comps.set(key, s);
+    this.used.add(key); // asked for now: on screen (or the bar)
+    for (const d of spriteBudget([...this.comps].map(([k, v]) => ({ key: k, bytes: v.img.width * v.img.height * 4, inUse: this.used.has(k) || k === key, used: v.last })),
+      SPRITE_MB - (this.bytes() - this.compBytes()) / 1048576)) this.comps.delete(d);
+    return s;
+  }
+
+  private compBytes() { let b = 0; for (const c of this.comps.values()) b += c.img.width * c.img.height * 4; return b; }
+  private key(kind: string, player: number) { const n = this.palette.length; return `${kind}:${((player % n) + n) % n}`; }
+  private spend(b: { t: number; n: number }, max: number, now: number) {
+    if (now - b.t > 16) { b.t = now; b.n = 0; }
+    if (b.n >= max) return false;
+    b.n++;
+    return true;
+  }
+
+  /** The kind lit with black and with white roofs/trim (linear, ÷ LIN_SCALE), cropped to the content. */
+  private bakeBase(kind: string) {
+    const geo = this.geos.get(kind)!, draw = RECIPES[kind].draw;
+    const read = (css: string) => {
+      const cv = this.rig!.bakeLinear(geo, css, SPRITE_PX, draw, LIN_SCALE);
+      return cv.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, SPRITE_PX, SPRITE_PX).data;
+    };
+    const black = read("#000000"), white = read("#ffffff");
+    const box = contentBox(white, SPRITE_PX, SPRITE_PX);
+    if (!box) return null;
+    const cut = (src: Uint8ClampedArray) => {
+      const [x, y, w, h] = box, out = new Uint8ClampedArray(w * h * 4);
+      for (let r = 0; r < h; r++) out.set(src.subarray(((y + r) * SPRITE_PX + x) * 4, ((y + r) * SPRITE_PX + x + w) * 4), r * w * 4);
+      return out;
+    };
+    const base = { black: cut(black), white: cut(white), box };
+    this.bases.set(kind, base);
+    return base;
   }
 
   /** The bake's renderer (the review page reads its draw-call and triangle counts). */

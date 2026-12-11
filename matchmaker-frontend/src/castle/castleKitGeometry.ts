@@ -221,6 +221,22 @@ export class BakeRig {
     return out;
   }
 
+  /** As `bake`, with the tone mapping off and the lights divided by `scale`: the linear lit colour (sRGB-encoded,
+   *  ÷ scale) for Castle Squabble's 2D composite per player colour (castleSpriteLogic.ts, P4). */
+  bakeLinear(geo: THREE.BufferGeometry, css: string, px: number, draw: number | undefined, scale: number): HTMLCanvasElement {
+    const r = this.renderer, tm = r.toneMapping;
+    const lights: THREE.Light[] = [];
+    this.scene.traverse((o) => { if ((o as THREE.Light).isLight) lights.push(o as THREE.Light); });
+    r.toneMapping = THREE.NoToneMapping;
+    for (const l of lights) l.intensity /= scale;
+    try {
+      return this.bake(geo, css, px, draw);
+    } finally {
+      r.toneMapping = tm;
+      for (const l of lights) l.intensity *= scale;
+    }
+  }
+
   dispose() {
     (this.mesh.material as THREE.Material).dispose();
     this.renderer.dispose();

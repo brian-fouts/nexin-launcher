@@ -961,6 +961,7 @@ Bench numbers (M2 Mac, headless Chrome, Metal, 1280x800 at dpr 2, 4x throttle, w
 |---|---|---|---|---|---|---|---|---|---|---|
 | before (P1 only) | 199 | 321 | 27.2 | 4.87 | 2.51 | 163.6 | 2721 (280) | 1.57M | 102.2 (121) | 3 |
 | P3 castles | 191 | 343 | 28.3 | 1.47 | 3.02 | 157.0 | 2433 (8) | 1.55M | 102.2 (121) | 3 |
+| P4 sprites | 182 | 319 | 26.3 | 1.27 | 2.12 | 151.7 | 2433 (8) | n/m | 4.9 (147: 26 bakes + 121 in use) | 3 |
 
 P3 (castleSprite.ts + castleMerge.ts; td/render/castle.ts untouched, so Tower Defense and the Stronghold copy are
 unchanged): the castle's own static meshes move to layer 1 and merged copies per look draw instead (the kit's 7
@@ -970,3 +971,13 @@ on stage / fire / colour / px change, else ≤ 10 Hz while smoking (stage ≥ 2)
 need an animation frame the staler one renders (one castle render a frame). At the bench's 3 fps that is 8 calls a
 frame; at 30 fps it is ≤ 5.3. Look: game-zoom shots at 100%, 50% and 20% castle health match before/after (flags'
 slow sway is now frozen between stage changes: invisible at game zoom).
+
+P4 (castleSpriteLogic.ts, castleBuildings.ts `sprite()`, castleKitGeometry.ts `bakeLinear`): each kind is baked
+twice in GL at 512 (paint black, paint white; tone mapping off, lights / 3, so the linear lit colour fits 8 bits),
+cropped to its content; a player's sprite is a 2D per-pixel composite `black + c x (white - black)` then three.js's
+ACES filmic curve and sRGB encoding, i.e. the same pixels as the old GL bake per colour (lighting is linear in the
+painted albedo), not the brief's `source-in` multiply (that would lose the paint's lighting and tone curve). Size =
+`bakeStep(bakedAt x f.s x dpr)` (256/384/512: map 256, game zoom 384), re-composited on a step change; LRU under
+48 MB (`spriteBudget`: never in use, never a kind's bakes); the buildings sorted once a snapshot. Bench: 102.2 MB ->
+4.9 MB (map), 8.1 MB at game zoom (bakes 2.2 MB). Game-zoom shot of the building grid matches P3 by eye. The old
+`get(kind, player)` (one GL bake per colour) stays for bling.ts and the review tools.

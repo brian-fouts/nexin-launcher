@@ -27,6 +27,7 @@ import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo";
 import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
+import { STEPS, bakeStep } from "./castleSpriteLogic";
 import { PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 
@@ -46,6 +47,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   let towers: CastleBuildings | null = null;
   import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) towers = new CastleBuildings(); }).catch(() => { /* squares stay */ });
   const snaps = new Snapshots<any>(130);
+  let sortedFor: any[] | null = null, sorted: any[] = []; // the buildings back to front, sorted once a snapshot
+  let mapStep: number = STEPS[STEPS.length - 1]; // the buildings' composite size on the map now (P4)
   let f: Fit | null = null;
   let stat: any = null;
   let sel: string | null = null;
@@ -143,7 +146,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     for (const k of ORDER) {
       cmd.update(k, { cost: `${price(k, g)}g`, disabled: gold < price(k, g), on: sel === k });
       const mine = g?.me ? g.board?.find((r: any) => r.id === g.me.id)?.c ?? g.me.tm : 0; // your colour
-      const img = towers?.ready && g?.me ? towers.get(k, mine) : null;
+      const img = towers?.ready && g?.me ? towers.sprite(k, mine, mapStep)?.img ?? null : null; // (at the map's size: one composite each; the bar crops anyway)
       if (img) cmd.picture(k, img);
     }
     cmd.update("strike", { cost: g?.me?.strike ? "" : "used", disabled: !g?.me?.strike, on: striking });
@@ -325,12 +328,19 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         g2.beginPath(); g2.arc(g.cx[g.me.tm], g.cyy, g.me.reach, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]);
       }
       const bakedAt = imageUnits();
-      for (const bd of [...g.b].sort((p: any, q: any) => p[5] - q[5])) { // back to front: tall towers overlap the row behind
+      const step = mapStep = bakeStep(bakedAt * f.s * Math.min(2, window.devicePixelRatio || 1)); // P4: composites sized to the screen
+      if (sortedFor !== g.b) { // once a snapshot (P4): back to front, tall towers overlap the row behind
+        sortedFor = g.b;
+        sorted = [...g.b].sort((p: any, q: any) => p[5] - q[5]);
+        towers?.inUse(g.b.map((r: any) => [r[1], r[3]] as [string, number]));
+      }
+      for (const bd of sorted) {
         const [, kind, tm, col, x, y, hp, mine] = bd;
         const s = g.cell - 8;
-        const img = towers?.get(kind, col); // in its owner's colour (roofs, flag, door, trim)
-        if (img) {
-          g2.drawImage(img, x - bakedAt / 2, y - bakedAt / 2, bakedAt, bakedAt); // shadow baked in, shaped like the building
+        const sp = towers?.sprite(kind, col, step); // in its owner's colour (roofs, flag, door, trim)
+        if (sp) {
+          // shadow baked in, shaped like the building; the image is cropped to it (sp: its part of the bake frame)
+          g2.drawImage(sp.img, x - bakedAt / 2 + sp.x0 * bakedAt, y - bakedAt / 2 + sp.y0 * bakedAt, sp.w * bakedAt, sp.h * bakedAt);
           if (hp < 1) bar(g2, x, y + s / 2 + 4, s - 8, 4, hp, "#51cf66");
           if (mine && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(x - s / 2, y - s / 2, s, s); }
           continue;
@@ -418,7 +428,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         .map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id })));
       perfAdd("ui", t0);
       perfAdd("total", tFrame);
-      perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: towers?.megabytes ?? 0 });
+      perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: towers?.megabytes ?? 0, spritesInUse: towers?.inUseCount ?? 0, spriteBaseMB: towers?.baseMegabytes ?? 0, spriteStep: towers?.step ?? 0 });
     },
     destroy() {
       destroyed = true;
