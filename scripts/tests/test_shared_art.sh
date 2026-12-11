@@ -55,4 +55,13 @@ check "arcade-frontend models include Tower Defense's" 0 $?
 for d in tower-defense-frontend game-frontend holdem-frontend; do for f in fpsMeter.ts fpsMeter.test.ts; do
   cmp -s "$ROOT/arcade-frontend/src/$f" "$ROOT/$d/src/$f"; check "$d/src/$f is the shared copy" 0 $?
 done; done
+# Flintlock Flags' Gunner and blunderbuss are the matchmaker's files, byte for byte (art redo step 2, CTO S3): the
+# arcade art image must list them with the same sha256 as matchmaker-frontend/art.lock
+lock_sha() { grep -E "^#   [0-9a-f]{64}  $2\$" "$ROOT/$1/art.lock" | awk '{print $2}'; }
+for f in characters/game/gunner.glb characters/guns/game/blunderbuss.glb; do
+  a=$(lock_sha arcade-frontend "$f"); m=$(lock_sha matchmaker-frontend "$f")
+  [[ -n "$a" && "$a" == "$m" ]]; check "arcade-frontend art.lock $f is the matchmaker's file" 0 $?
+done
+# ... and the arcade image carries the team-colour mask for the Gunner's game LOD
+[[ -n "$(lock_sha arcade-frontend characters/game/gunner-team-mask.png)" ]]; check "arcade-frontend art.lock has characters/game/gunner-team-mask.png" 0 $?
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

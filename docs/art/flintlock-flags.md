@@ -85,6 +85,17 @@ and for the ball-shaped shell or bomb geometry if the artist's model is not used
   (`#fff1d0`, power 2.5, about 0.6), emissive only. It doesn't pulse. In the last 0.6 s it flickers off and on at 5 Hz
   by swapping materials (R4), so players see it ending. There is no ring, bubble or sprite.
 
+**Step 2 as built (artist, 2026-12-11):**
+- `characters/game/gunner-team-mask.png`: 256 x 256 8-bit greyscale (read `.r`), in glTF image order, so load it
+  with `flipY = false` like the model's own textures. It covers two UV islands: the hood and the cloak's outer face
+  (the lining, leather, skin, gun and pauldron stay 0). The oxblood trim inside them is cut out. It grows 2 px into
+  the empty gutter and has a 3-tap blur, so the seams sample full weight.
+- **The dye gain is 33.7, not 1.6.** The game LOD's wool is very dark: its mean linear luma under the mask is
+  0.0297. The brief's `luma x dye x 1.6` would turn both teams almost black, so Green would no longer be light.
+  Compute `tint = luma_linear(base) x 33.7 x dye_linear` (= luma / mean luma x dye), blended by the mask. The
+  cloak's average is then the dye itself, and the wool keeps its own light and shade (p10-p90 = 0.46-1.55 x dye).
+  The review renders use exactly this.
+
 ## Arena look
 
 Both arenas: the three levels are told apart **by value**, darkest at the bottom, so height reads at a glance. One

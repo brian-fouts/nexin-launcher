@@ -16,6 +16,8 @@
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
 #   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
+#   555fc9c42caa3e64b7e3765a00eee229414247c7d18158b3a569710d53a2bd96  characters/game/gunner-team-mask.png
+#   47272672d07cefc70f3912a12f6006e43eadd91edd61da512a7563f4ddfa3d3b  characters/game/gunner.glb
 #   fadd1c714bffcdf2301c49e825ff5f48f196934e24a6d809e8deb4038c0c9c24  characters/game/harpy.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
 #   5a412185bd92b0e738b0372b2154075801ead734a473cb34bce2329b3900ac5b  characters/game/knight.glb
@@ -28,5 +30,6 @@
 #   3a9691006fb59300f05b904fca4ba7bbe7d4637b919646af30482265626666e5  characters/game/troll.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
+#   922bf5159424b34e1fa423996da64a88dc6db1f1d46d9c4632450e54a9d36f72  characters/guns/game/blunderbuss.glb
 #   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  parked/game/fae-sorceress.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:59db01ac5d7d3f3c3a250f0c327ee4cbcd064c3c645bef392eec7a0b2aa5c363
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:46f6336b4225f2cffc1f96b3dfcf13066d744f3628a72d48d2a6e1e7fc4b3bf7

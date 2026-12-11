@@ -46,6 +46,13 @@ describe('credits', () => {
     expect(g.what).toMatch(/Blunderbuss/); expect(g.what).toMatch(/anchors/); expect(g.what).toMatch(/LOD/)
     expect(g.usedIn).toContain('Menagerie'); expect(g.usedIn).toContain('Effects')
   })
+  it('credits the Gunner (Arissa) and the Blunderbuss in Flintlock Flags, where every player is the Gunner (art redo step 2)', () => {
+    const a = all.find((c) => c.what.startsWith('Arissa (our Gunner'))!
+    expect(a.usedIn).toContain('Menagerie'); expect(a.usedIn).toContain('Flintlock Flags')
+    expect(a.what).toMatch(/team colour/)
+    const g = all.find((c) => c.url.includes('low-poly-blunderbuss-34418471b8f541749a64bb12592226a8'))!
+    expect(g.usedIn).toContain('Flintlock Flags')
+  })
   it('credits the Mummy\'s linen source, its authors, CC0 and what we changed (plan 2026-12-10 step 5)', () => {
     const m = all.find((c) => c.url === 'https://polyhaven.com/a/rough_linen')!
     expect(m.by).toContain('Poly Haven'); expect(m.license).toContain('CC0')
