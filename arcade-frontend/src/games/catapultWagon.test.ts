@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { sameGeometry } from "./catapultWagon";
-import { WAGON_FILE, WAGON_NODES } from "./catapultWagonLogic";
+import { WagonFleet, sameGeometry, wagonLights } from "./catapultWagon";
+import { WAGON_FILE, WAGON_NODES, WAGON_RIG } from "./catapultWagonLogic";
+import { UNITS_EXPOSURE, drawPasses } from "./castleUnits";
 
 const geo = (pos: number[], idx: number[]) => {
   const g = new THREE.BufferGeometry();
@@ -52,5 +53,50 @@ describe("Catapult Wagon batches (P7: one draw per kit mesh for all wagons)", ()
     expect(sameGeometry(geoOf(j.meshes[j.nodes.find((n: { name: string }) => n.name === WAGON_NODES.arm).mesh].primitives[0]), gs[0])).toBe(false);
     // frame + arm + 2 wheels + rock + flag
     expect(2 + kinds.length + 2).toBeLessThanOrEqual(6);
+  });
+});
+
+describe("Catapult Wagon look (owner 2026-12-11: faded and see-through in matches, the Menagerie's is good)", () => {
+  it("the wagon is seen under the Menagerie's light: its sun and sky, exposure 1 (not the units' 2)", () => {
+    expect(WAGON_RIG.exposure).toBe(1);
+    expect(UNITS_EXPOSURE).toBe(2);
+    const [sun, sky] = wagonLights() as [THREE.DirectionalLight, THREE.HemisphereLight];
+    expect(sun.isDirectionalLight).toBe(true);
+    expect(sun.intensity).toBe(2.8);
+    expect(sun.color.getHexString()).toBe(new THREE.Color("#fff1dc").getHexString());
+    expect(sun.position.toArray()).toEqual([6, 12, 5]);
+    expect(sky.isHemisphereLight).toBe(true);
+    expect(sky.intensity).toBe(1.2);
+    expect(sky.color.getHexString()).toBe(new THREE.Color("#dfe8f4").getHexString());
+    expect(sky.groundColor.getHexString()).toBe(new THREE.Color("#5c5444").getHexString());
+  });
+
+  it("the wagons draw first under their rig, then the units over them in the same depth; the renderer is restored", () => {
+    const calls: { scene: string; exposure: number; autoClear: boolean }[] = [];
+    const r = { autoClear: true, toneMappingExposure: UNITS_EXPOSURE,
+      render(s: THREE.Object3D) { calls.push({ scene: s.name, exposure: this.toneMappingExposure, autoClear: this.autoClear }); } };
+    const wagons = new THREE.Scene(), units = new THREE.Scene();
+    wagons.name = "wagons"; units.name = "units";
+    drawPasses(r, new THREE.Camera(), [{ scene: wagons, exposure: WAGON_RIG.exposure }, { scene: units, exposure: UNITS_EXPOSURE }]);
+    expect(calls).toEqual([
+      { scene: "wagons", exposure: 1, autoClear: true }, // clears the frame
+      { scene: "units", exposure: 2, autoClear: false }, // keeps the wagons and their depth
+    ]);
+    expect(r.autoClear).toBe(true);
+    expect(r.toneMappingExposure).toBe(UNITS_EXPOSURE);
+  });
+
+  it("the wagon's material is solid: opaque, full opacity, writes depth, the kit's colour (no tone-down)", () => {
+    const fleet = new WagonFleet(1) as unknown as { kit: unknown; instancedStone(): THREE.MeshStandardMaterial };
+    const kitMat = new THREE.MeshStandardMaterial();
+    const wagon = new THREE.Group();
+    wagon.add(new THREE.Mesh(new THREE.BoxGeometry(), kitMat));
+    fleet.kit = { wagon, rock: new THREE.Group(), flag: new THREE.Group() };
+    const m = fleet.instancedStone();
+    expect(m.transparent).toBe(false);
+    expect(m.opacity).toBe(1);
+    expect(m.depthWrite).toBe(true);
+    expect(m.blending).toBe(THREE.NormalBlending);
+    expect(m.color.toArray()).toEqual([1, 1, 1]);
   });
 });

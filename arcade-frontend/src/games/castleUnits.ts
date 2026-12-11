@@ -10,12 +10,29 @@ import { tiltCamera } from "./iceBoardCamera";
 import { BreathFx } from "./breathFx";
 import type { Breath } from "./breathFxLogic";
 import { CAMERA_DIST, CASTLE_ROSTER, CULL_PAD, PAD, UNIT_CAP, VEHICLES } from "./castleUnitsLogic";
-import { WagonFleet } from "./catapultWagon";
+import { WagonFleet, wagonLights } from "./catapultWagon";
 import { UnitLists, type UnitDraw } from "./castleUnitLists";
-import { shooterOf } from "./catapultWagonLogic";
+import { WAGON_RIG, shooterOf } from "./catapultWagonLogic";
 import { perfAdd, perfEnabled, perfRenderer, pnow } from "./castlePerf";
 
 export type { UnitDraw };
+
+/** The units' tone-mapping exposure: the skins are dark, lit up to read on the dirt. */
+export const UNITS_EXPOSURE = 2;
+
+type PassRenderer = { autoClear: boolean; toneMappingExposure: number; render(s: THREE.Object3D, c: THREE.Camera): void };
+/** Draws `passes` in order into one frame: the first clears, the rest draw over it sharing its depth (a wagon hides the
+ *  units behind it and they hide it), each at its own exposure. The renderer is left as it was. */
+export function drawPasses(r: PassRenderer, camera: THREE.Camera, passes: { scene: THREE.Object3D; exposure: number }[]) {
+  const clear = r.autoClear, exposure = r.toneMappingExposure;
+  passes.forEach((p, i) => {
+    r.autoClear = i === 0 ? clear : false;
+    r.toneMappingExposure = p.exposure;
+    r.render(p.scene, camera);
+  });
+  r.autoClear = clear;
+  r.toneMappingExposure = exposure;
+}
 
 export class CastleUnits {
   ready = false;
@@ -26,6 +43,8 @@ export class CastleUnits {
   /** The part of the field rendered this frame (P5: units outside it are not drawn). */
   private view: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private wagons = new WagonFleet();
+  /** The wagons' own pass, under the Menagerie's light (WAGON_RIG): the units' rig washes the grey kit out. */
+  private wagonScene = new THREE.Scene();
   /** The per-frame lists, reused (P8). */
   readonly lists: UnitLists;
   private dead = false;
@@ -38,7 +57,7 @@ export class CastleUnits {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 2; // the skins are dark: lit up to read on the dirt
+    this.renderer.toneMappingExposure = UNITS_EXPOSURE;
     perfRenderer(this.renderer, "units");
     if (perfEnabled()) (window as any).__castleUnits = this; // the bench can look inside (vatMB, drawn)
     const sun = new THREE.DirectionalLight("#fff1dc", 3);
@@ -46,7 +65,7 @@ export class CastleUnits {
     const front = new THREE.DirectionalLight("#ffffff", 1.5);
     front.position.set(0, 300, 900);
     this.scene.add(sun, front, new THREE.HemisphereLight("#eef4ff", "#8a7a5a", 2.6), this.breath.group);
-    this.scene.add(this.wagons.group);
+    this.wagonScene.add(this.wagons.group, ...wagonLights());
     this.lists = new UnitLists(Object.keys(CASTLE_ROSTER).filter((k) => !VEHICLES.has(k)));
     this.wagons.load().then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no kit: the 2D markers stay */ });
     for (const [kind, r] of Object.entries(CASTLE_ROSTER)) {
@@ -122,7 +141,8 @@ export class CastleUnits {
     this.breath.update(this.breaths, this.clock, dt);
     perfAdd("fx", t0);
     t0 = pnow();
-    this.renderer.render(this.scene, this.camera);
+    drawPasses(this.renderer, this.camera, [
+      { scene: this.wagonScene, exposure: WAGON_RIG.exposure }, { scene: this.scene, exposure: UNITS_EXPOSURE }]);
     perfAdd("gl", t0);
     return c;
   }

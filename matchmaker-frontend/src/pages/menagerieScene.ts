@@ -6,6 +6,7 @@ import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
+import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 
 type Actor = Animal | CharacterActor | WagonActor
@@ -73,13 +74,14 @@ export class MenagerieScene {
     host.appendChild(this.renderer.domElement)
     this.scene.background = new THREE.Color('#a9bfd6')
     this.scene.fog = new THREE.Fog('#a9bfd6', 40, 140)
-    const sun = new THREE.DirectionalLight('#fff1dc', 2.8)
-    sun.position.set(6, 12, 5)
+    // the Catapult Wagon's light in the game too (WAGON_RIG: castleUnits draws the wagons under it)
+    const sun = new THREE.DirectionalLight(WAGON_RIG.sun.color, WAGON_RIG.sun.intensity)
+    sun.position.set(...WAGON_RIG.sun.from)
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
     Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 40 })
     sun.shadow.bias = -0.0004
-    this.scene.add(sun, sun.target, new THREE.HemisphereLight('#dfe8f4', '#5c5444', 1.2))
+    this.scene.add(sun, sun.target, new THREE.HemisphereLight(WAGON_RIG.sky.color, WAGON_RIG.sky.ground, WAGON_RIG.sky.intensity))
     this.sun = sun
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2),
       meadow())

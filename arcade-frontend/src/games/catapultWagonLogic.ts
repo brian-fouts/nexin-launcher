@@ -32,6 +32,17 @@ export const WAGON_LENGTH = 1.35;
 /** A kit x position on the longer wagon. */
 export const stretched = (x: number) => x * WAGON_LENGTH;
 
+/** The light the wagon is seen in, in the Menagerie (menagerieScene.ts builds its lights from this) and in the game
+ *  (castleUnits.ts draws the wagons in their own pass under it). Owner 2026-12-11: in matches the wagons read faded and
+ *  see-through, the Menagerie's is "good": the units' rig (exposure 2, a 2.6 hemisphere and a frontal fill, for the dark
+ *  character skins) washed the grey kit out to the paving's tone and flattened its shading, so the open frame melted
+ *  into the cobbles and the banner went pink. The wood is drawn in its kit colour (no tone-down) under this rig. */
+export const WAGON_RIG = {
+  exposure: 1,
+  sun: { color: "#fff1dc", intensity: 2.8, from: [6, 12, 5] as const },
+  sky: { color: "#dfe8f4", ground: "#5c5444", intensity: 1.2 },
+};
+
 /** Wheel spin (radians about the axle) after rolling `dist` game units: rolls without slipping, forward = -z rotation. */
 export function wheelSpin(dist: number): number {
   return -dist / (KIT.wheelR * WAGON_SCALE);

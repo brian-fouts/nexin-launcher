@@ -155,7 +155,7 @@ export const PLAYER_COLORS = ['#d62828', '#2f6fdf', '#1f8a3c', '#f2c230', '#f07a
 
 /** The wagon at the game's scale: an orc grunt is 80 game units and 1.8 m, so a game unit is 0.0225 m; it rolls at its
  *  game speed (45 units/s) and throws at a point 200 units ahead. */
-export const WAGON = { metres: 1.8 / 80, speed: 45 * (1.8 / 80), size: 1.6, throwAt: 200, tone: 1 }
+export const WAGON = { metres: 1.8 / 80, speed: 45 * (1.8 / 80), size: 1.6, throwAt: 200 }
 
 /** The Menagerie's heading (0 faces +z, forward = (sin h, cos h)) as the game's (atan2 of the x/z forward). */
 export function wagonHeading(h: number): number {

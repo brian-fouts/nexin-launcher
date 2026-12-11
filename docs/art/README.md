@@ -112,6 +112,13 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
   cobbles, plus a dust/rubble impact at the AoE spot (Effects backlog); banner must visibly lie flat on the wreck for
   every facing (blue west-facing wreck still looked upright); wreck wheels drop beside the frame, not spread like an
   exploded diagram.
+- 2026-12-11 (owner: in matches the wagons look faded/semi-transparent, the Menagerie one is good): cause was the
+  light, not alpha (the batches were always opaque, fade 1 alive). The units' rig (exposure 2, a 2.6 hemisphere and a
+  frontal fill, set up for the dark character skins) washed the grey kit out to the paving's tone and flattened its
+  shading, so the open frame melted into the cobbles and the banner went pink. Now the wagons draw in their own pass
+  (castleUnits.ts `drawPasses`, shared depth) under `WAGON_RIG`, the Menagerie's light (sun 2.8, hemisphere 1.2,
+  exposure 1; menagerieScene.ts builds its lights from it), wood in the kit colour (WOOD_TONE 0.42 and the
+  Menagerie's `lift()` gone). Same-moment comparison: `tools/wagon-review/look.html` (`save.py <url> <dir> look`).
 - Skeleton budget: a Mixamo character may be over the 65-bone limit only by unweighted leaf bones; prune `*_End`/
   unweighted leaves at import (keep finger bones a held prop needs, e.g. the archer's draw hand).
 
