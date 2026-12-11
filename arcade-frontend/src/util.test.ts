@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blendById, blendRows, color, COLORS, fit, fmtTime, lerpAngle, moveVector, parseLaunch, Snapshots, toWorld, wsUrl } from "./util";
+import { blendById, blendRows, RowBlender, color, COLORS, fit, fmtTime, lerpAngle, moveVector, parseLaunch, Snapshots, toWorld, wsUrl } from "./util";
 import { launcherUrl, lobbyModel, openSeats, startButton, startClick } from "./lobby";
 import { GAMES } from "./info";
 
@@ -78,6 +78,20 @@ describe("interpolation", () => {
   });
   it("blends rows", () => {
     expect(blendRows([[1, "k", 0, 0]], [[1, "k", 10, 10]], 0.5, 2, 3)[0]).toEqual([1, "k", 5, 5]);
+  });
+  it("RowBlender blends like blendRows and reuses its rows and list (no per-frame garbage)", () => {
+    const a = [[1, "k", 0, 0], [2, "k", 4, 4]], b = [[1, "k", 10, 10], [3, "k", 7, 7], [2, "k", 8, 0]];
+    const r = new RowBlender();
+    const one = r.blend(a, b, 0.5, 2, 3);
+    expect(one).toEqual(blendRows(a, b, 0.5, 2, 3));
+    const rows = [...one];
+    const two = r.blend(a, b, 0.25, 2, 3);
+    expect(two).toBe(one); // the same list
+    expect(two[0]).toBe(rows[0]); // the same row objects
+    expect(two).toEqual(blendRows(a, b, 0.25, 2, 3));
+    expect(b[0]).toEqual([1, "k", 10, 10]); // the snapshot is never changed
+    const c = [[1, "k", 20, 20]];
+    expect(r.blend(b, c, 0.5, 2, 3)).toEqual([[1, "k", 15, 15]]); // a new snapshot pair
   });
 });
 

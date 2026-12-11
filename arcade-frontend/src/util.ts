@@ -88,6 +88,38 @@ export function blendRows(a: any[][], b: any[][], f: number, xi: number, yi: num
   });
 }
 
+/** blendRows without per-frame garbage (Castle Squabble's 400 units a frame, P8 heap): the id lookup is rebuilt only
+ *  when snapshot `a` changes, and the blended rows and the list are reused frame to frame. The result is only valid
+ *  until the next `blend` call. */
+export class RowBlender {
+  private prevOf = new Map<unknown, any[]>();
+  private forA: any[][] | null = null;
+  private out: any[][] = [];
+  private rows: any[][] = [];
+
+  blend(a: any[][], b: any[][], f: number, xi: number, yi: number): any[][] {
+    if (this.forA !== a) {
+      this.forA = a;
+      this.prevOf.clear();
+      for (let i = 0; i < a.length; i++) this.prevOf.set(a[i][0], a[i]);
+    }
+    const out = this.out;
+    out.length = 0;
+    for (let i = 0; i < b.length; i++) {
+      const r = b[i], p = this.prevOf.get(r[0]);
+      if (!p) { out.push(r); continue; }
+      let o = this.rows[i];
+      if (!o) this.rows[i] = o = [];
+      o.length = r.length;
+      for (let k = 0; k < r.length; k++) o[k] = r[k];
+      o[xi] = lerp(p[xi], r[xi], f);
+      o[yi] = lerp(p[yi], r[yi], f);
+      out.push(o);
+    }
+    return out;
+  }
+}
+
 export function fmtTime(sec: number) {
   sec = Math.max(0, Math.floor(sec));
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;

@@ -1,7 +1,7 @@
 import { Hud } from "./hud";
 import { play } from "../audio";
 import { placeAt } from "./castlePlace";
-import { blendRows, color, fmtTime, Snapshots, toWorld, type Fit } from "../util";
+import { RowBlender, color, fmtTime, Snapshots, toWorld, type Fit } from "../util";
 import { cameraAt, CastleAlert, edgeArrow, fitView, followTarget, onScreen, panDir, viewRect, visible, type View } from "./castleCamera";
 import { follow, PAN_SPEED } from "./escapeCamera";
 import { worldBiggerThanScreen } from "./hudLogic";
@@ -63,6 +63,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   const o2 = over.getContext("2d")!;
   let clipAt = "", unitAt = "";
   const drawPool = new Pool<UnitDraw>(() => ({ id: 0, kind: "", tm: 0, x: 0, y: 0, fight: false })); // reused (P8)
+  const rowBlend = new RowBlender(); // the units blended between snapshots, rows reused (heap)
+  let teamFor: any = null, TEAM: string[] = [], boardFor: any = null, board: { name: string; color: string; me: boolean }[] = [];
+  const health = [1, 1]; // the castles' health 0..1 this frame (reused)
   let f: Fit | null = null;
   let stat: any = null;
   let sel: string | null = null;
@@ -299,7 +302,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       if (!pair) return;
       const [a, b, t] = pair;
       const g = b;
-      const TEAM = teamOf(g);
+      if (teamFor !== g) { teamFor = g; TEAM = teamOf(g); } // once a snapshot
+      health[0] = g.castle[0] / g.cmax; health[1] = g.castle[1] / g.cmax;
       // the camera: the map's full height, at most vw world units across (wider: dark bars either side); it scrolls
       // sideways only (owner 2026-12-09: "the map should not be vertically scrollable")
       const fit = opts.fitAll ? fitAll(viewRect(w, h, g.me ? g.me.tm : null), g.w, g.h)
@@ -339,7 +343,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       perfAdd("canvas2d", t0);
       t0 = pnow();
       // castles
-      const art = sprites ? sprites.render([0, 1].map((tm) => g.castle[tm] / g.cmax), spriteSize(g.cr) * f.s, now, TEAM) : null;
+      const art = sprites ? sprites.render(health, spriteSize(g.cr) * f.s, now, TEAM) : null;
       for (const tm of [0, 1]) {
         const x = g.cx[tm], y = g.cyy, r = g.cr;
         if (art) {
@@ -390,7 +394,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       }
       perfAdd("canvas2d", t0);
       t0 = pnow();
-      const units = blendRows(a.u, b.u, t, 3, 4);
+      const units = rowBlend.blend(a.u, b.u, t, 3, 4); // (reused rows: no per-frame garbage)
       const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
       lastFrame = now;
       drawPool.reset();
@@ -465,8 +469,11 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       if (g.me) {
         if (!sel && !striking) label(g2, `Pick a building below (${PICK_KEYS}), then click your build grid · ${hud.cameraMode === "follow" ? "camera on your castle (C: manual)" : "arrows, screen edge or drag pan · C: home"}`, w / 2, h - 12, 13, "#adb5bd");
       }
-      hud.scoreboard([...g.board].sort((a: any, b: any) => a.tm - b.tm)
-        .map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id })));
+      if (boardFor !== g) { // once a snapshot (heap: no per-frame copies)
+        boardFor = g;
+        board = [...g.board].sort((a: any, b: any) => a.tm - b.tm).map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id }));
+      }
+      hud.scoreboard(board);
       perfAdd("ui", t0);
       perfAdd("total", tFrame);
       perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: towers?.megabytes ?? 0, spritesInUse: towers?.inUseCount ?? 0, spriteBaseMB: towers?.baseMegabytes ?? 0, spriteStep: towers?.step ?? 0 });
