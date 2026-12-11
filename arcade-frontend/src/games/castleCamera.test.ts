@@ -21,8 +21,9 @@ function camera(cw: number, ch: number, tm: number | null, x: number, y: number)
 describe("castle camera: the full map height, always (owner 2026-12-09: no vertical scroll)", () => {
   it("the brief's view sizes and scales", () => {
     const exp: Record<string, [number, number]> = { // view h px, visible width (world units)
-      "1280x720": [416, 2585], "1366x768": [554, 2071], "1512x860": [646, 1966], "1920x1080": [866, 1862],
-      "1024x768": [464, 1853], "1600x1200": [986, 1363], "2560x1080": [866, 2483], "1280x600": [296, 2600],
+      // the command bar is a fixed two tile rows in every window (owner 2026-12-11: the hud never changes size)
+      "1280x720": [416, 2585], "1366x768": [464, 2473], "1512x860": [556, 2284], "1920x1080": [776, 2078],
+      "1024x768": [464, 1854], "1600x1200": [896, 1500], "2560x1080": [776, 2600], "1280x600": [296, 2600],
     };
     for (const [ww, wh] of WINDOWS) {
       const { v, box } = camera(ww, canvasH(ww, wh), 0, 0, 0);

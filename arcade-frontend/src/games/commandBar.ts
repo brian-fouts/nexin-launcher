@@ -49,8 +49,10 @@ export class CommandBar {
    *  HUD (hud.ts) sizes the play area from it. */
   fit(): number {
     const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
-    const { cols, height } = barLayout(this.tiles.size, width);
+    const { cols, height, tileW, tileH } = barLayout(this.tiles.size, width);
     this.grid.style.gridTemplateColumns = `repeat(${cols}, var(--tile-w))`;
+    this.el.style.setProperty("--tile-w", `${tileW}px`);
+    this.el.style.setProperty("--tile-h", `${tileH}px`);
     if (height !== this.height) {
       this.height = height;
       this.el.style.height = `${height}px`;

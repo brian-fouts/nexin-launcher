@@ -3,7 +3,7 @@
 // and the next level's effect (or MAX), right-click buys. Item pictures come from one sprite atlas per game
 // (public/sprites/<game>/shop.json + its image, <= 1024 x 1024, tech D1); until the artist's atlas exists the shop
 // draws placeholder icons into a 2D-canvas atlas of the same shape, so the real one drops in without code changes.
-import { PAD, TILE_H } from "./commandBarLogic";
+import { BAR_H, PAD } from "./commandBarLogic";
 
 // ------------------------------------------------------------------------------------------------ shops
 export interface ShopDef { title: string; key: string; items: { key: string; hot?: string; placeholder: string }[] }
@@ -60,8 +60,8 @@ export function shopLayout(n: number, w: number, h: number): ShopLayout {
 /** The play area the popover sits in at a window of `w` x `h` with a bottom panel `bottomH` px tall. */
 export function playArea(w: number, h: number, bottomH: number, topH = 40) { return { w, h: h - topH - bottomH }; }
 
-/** The bottom panel's height with one row of tiles (commandBarLogic), the usual case once a shop holds the upgrades. */
-export const ONE_ROW_BAR = TILE_H + 2 * PAD;
+/** The bottom panel's height: fixed, in every game (commandBarLogic BAR_H). */
+export const HUD_BAR = BAR_H;
 
 // ------------------------------------------------------------------------------------------------ items + tooltip
 export interface ShopItem {

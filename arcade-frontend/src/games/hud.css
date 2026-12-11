@@ -90,9 +90,9 @@
 .hud-sel-row b { color: var(--hud-text); font-variant-numeric: tabular-nums; }
 .hud-sel-text { font-size: 12px; line-height: 1.35; color: var(--hud-text); }
 .hud-sel-hint { font-size: 11px; color: var(--hud-dim); }
-.cmdbar-grid { display: grid; gap: 6px; grid-auto-rows: 84px; align-content: start; }
+.cmdbar-grid { display: grid; gap: 6px; grid-auto-rows: var(--tile-h, 84px); align-content: start; }
 /* tiles: stone blocks set in iron rims (lit from above) */
-.cmdtile { position: relative; width: var(--tile-w); height: 84px; padding: 2px 4px 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+.cmdtile { position: relative; width: var(--tile-w); height: var(--tile-h, 84px); overflow: hidden; padding: 2px 4px 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
   background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat; color: var(--hud-text); text-shadow: var(--hud-text-shadow);
   border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius);
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.09), inset 0 -3px 5px rgba(0,0,0,.45);

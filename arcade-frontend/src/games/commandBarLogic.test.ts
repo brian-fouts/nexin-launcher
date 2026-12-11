@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barLayout, GAP, LEFT_W, nameFits, nameLines, PAD, TILE_H, TILE_W } from "./commandBarLogic";
+import { BAR_H, barLayout, GAP, LEFT_W, nameFits, nameLines, PAD, TILE_H } from "./commandBarLogic";
 import css from "./hud.css?raw";
 
 describe("the command bar shows every option without scrolling", () => {
@@ -7,15 +7,35 @@ describe("the command bar shows every option without scrolling", () => {
     const l = barLayout(13, 1400);
     expect(l.cols * l.rows).toBeGreaterThanOrEqual(13);
     expect(l.rows).toBeLessThanOrEqual(2);
-    expect(LEFT_W + l.cols * (TILE_W + GAP) + 2 * PAD).toBeLessThanOrEqual(1400 + GAP);
+    expect(LEFT_W + l.cols * (l.tileW + GAP) + 3 * PAD).toBeLessThanOrEqual(1400 + GAP);
   });
   it("a narrow window adds rows instead of hiding tiles", () => {
     const l = barLayout(13, 700);
     expect(l.cols * l.rows).toBeGreaterThanOrEqual(13);
-    expect(l.height).toBe(l.rows * TILE_H + (l.rows - 1) * GAP + 2 * PAD);
+    expect(l.rows * l.tileH + (l.rows - 1) * GAP + 2 * PAD).toBeLessThanOrEqual(BAR_H);
+    expect(LEFT_W + l.cols * (l.tileW + GAP) + 3 * PAD).toBeLessThanOrEqual(700 + GAP);
   });
   it("few tiles: one row, no more columns than tiles", () => {
     expect(barLayout(5, 1600)).toMatchObject({ cols: 5, rows: 1 });
+  });
+});
+
+describe("the bar never changes size (owner 2026-12-11: the hud cannot change. ever. in any game for any reason)", () => {
+  it("is the same height for any number of tiles at any window width", () => {
+    for (const w of [640, 700, 1024, 1280, 1440, 1920, 2560]) {
+      for (let n = 0; n <= 40; n++) {
+        const l = barLayout(n, w);
+        expect(l.height, `${n} tiles at ${w}`).toBe(BAR_H);
+        expect(l.rows * l.tileH + (l.rows - 1) * GAP, `${n} tiles at ${w}`).toBeLessThanOrEqual(BAR_H - 2 * PAD);
+        expect(l.cols * l.rows).toBeGreaterThanOrEqual(n);
+      }
+    }
+  });
+  it("Flintlock out of base (7 tiles) and at base (16) at 1280: same bar, full-size tiles both times", () => {
+    const out = barLayout(7, 1280), base = barLayout(16, 1280);
+    expect(out.height).toBe(base.height);
+    expect(out.tileH).toBe(TILE_H);
+    expect(base.tileH).toBe(TILE_H);
   });
 });
 

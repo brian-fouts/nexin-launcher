@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import {
-  ATLAS_MAX, atlasImageUrl, atlasProblems, costText, ONE_ROW_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
+  ATLAS_MAX, atlasImageUrl, atlasProblems, costText, HUD_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
   spriteCss, tooltip, type ShopItem,
 } from "./shopLogic";
 
@@ -12,7 +12,7 @@ const item = (o: Partial<ShopItem> = {}): ShopItem => ({
 describe("shop popover: no scrolling, ever (plan 2026-12-08 step 2)", () => {
   for (const [game, def] of Object.entries(SHOPS)) {
     it(`${game}: every item fits its grid at 1280 x 720`, () => {
-      const { w, h } = playArea(1280, 720, ONE_ROW_BAR);
+      const { w, h } = playArea(1280, 720, HUD_BAR);
       const L = shopLayout(def.items.length, w, h);
       expect(L.fits).toBe(true);
       expect(L.cols * L.rows).toBeGreaterThanOrEqual(def.items.length);
@@ -21,7 +21,7 @@ describe("shop popover: no scrolling, ever (plan 2026-12-08 step 2)", () => {
     });
   }
   it("Bling's eight upgrades make an even 4 x 2 grid at full size", () => {
-    const { w, h } = playArea(1280, 720, ONE_ROW_BAR);
+    const { w, h } = playArea(1280, 720, HUD_BAR);
     expect(shopLayout(8, w, h)).toMatchObject({ cols: 4, rows: 2, cell: 76 });
   });
   it("shrinks the cells before it would ever need a scrollbar", () => {
@@ -33,8 +33,7 @@ describe("shop popover: no scrolling, ever (plan 2026-12-08 step 2)", () => {
   it("Bling's bottom panel is one row at 1280 px once the upgrades moved into the shop (Stop no longer wraps)", () => {
     // Upgrades, Tower, Barricade, Rally point, Stop
     expect(barLayout(5, 1280).rows).toBe(1);
-    expect(barLayout(5, 1280).height).toBe(ONE_ROW_BAR);
-    expect(barLayout(12, 1280).rows).toBe(2); // the old bar (8 upgrade tiles + 4): Stop wrapped onto its own row
+    expect(barLayout(5, 1280).height).toBe(HUD_BAR);
   });
 });
 

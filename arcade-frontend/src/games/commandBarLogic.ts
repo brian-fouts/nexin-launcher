@@ -1,12 +1,31 @@
 // The WebGL/DOM-free part of commandBar.ts: how many tile columns fit and how tall the bar is (every tile visible).
 export const TILE_W = 84, TILE_H = 84, GAP = 6, LEFT_W = 260, PAD = 10;
 
-/** Columns that fit beside the status area at this width (at least 4), and the bar's height for `n` tiles. */
-export function barLayout(n: number, width: number): { cols: number; rows: number; height: number } {
+/** The bar's height in px: the same in every game, at every window size, whatever the tiles (owner 2026-12-11: "the
+ *  size of the hud ... cannot change. ever. in any game for any reason"). Room for two rows of full-size tiles. */
+export const BAR_H = 2 * TILE_H + GAP + 2 * PAD;
+const MIN_W = 60; // narrowest a tile gets before the tiles go to more (shorter) rows instead
+
+/** How `n` tiles sit in the fixed-height bar at this window width: as few rows as keep tiles at least MIN_W wide
+ *  (narrower tiles before more rows; extra rows share BAR_H). `height` is always BAR_H. */
+export function barLayout(n: number, width: number): { cols: number; rows: number; height: number; tileW: number; tileH: number } {
   const room = Math.max(0, width - LEFT_W - 3 * PAD);
-  const cols = Math.max(4, Math.min(n || 1, Math.floor((room + GAP) / (TILE_W + GAP))));
-  const rows = Math.max(1, Math.ceil(n / cols));
-  return { cols, rows, height: rows * TILE_H + (rows - 1) * GAP + 2 * PAD };
+  const inner = BAR_H - 2 * PAD;
+  const fit = (rows: number) => {
+    const cols = Math.max(1, Math.ceil(Math.max(1, n) / rows));
+    const tileW = Math.min(TILE_W, Math.floor((room + GAP) / cols - GAP));
+    const tileH = Math.min(TILE_H, Math.floor((inner - (rows - 1) * GAP) / rows));
+    return { cols, rows, height: BAR_H, tileW, tileH };
+  };
+  for (const rows of [1, 2]) { // full-size tiles in the two rows the bar has room for
+    const l = fit(rows);
+    if (l.tileW >= TILE_W) return l;
+  }
+  for (let rows = 1; rows <= 6; rows++) { // else narrower tiles, then more (shorter) rows
+    const l = fit(rows);
+    if (l.tileW >= MIN_W || rows === 6) return l;
+  }
+  return fit(6);
 }
 
 /** A tile name's room: the tile less its 2 px borders and 4 px side padding (hud.css .cmdtile). */
