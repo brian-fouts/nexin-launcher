@@ -27,7 +27,7 @@ def decode_units(flat, kinds):
         d, code, x, y, hp = flat[i:i + 5]
         uid += d
         q = code >> 2
-        rows.append([uid, kinds[q // 3], (code >> 1) & 1, x, y, hp / 100, code & 1, q % 3 + 1])
+        rows.append([uid, kinds[q % len(kinds)], (code >> 1) & 1, x, y, hp / 100, code & 1, q // len(kinds) + 1])
     return rows
 
 

@@ -143,12 +143,42 @@ BUILDINGS = {
     "bank": dict(cost=150, unit=None, every=0, hp=400, income=10, label="Bank"),
 }
 TOWER = dict(dmg=24, range=230, cd=1.0, atk="pierce", vs_air=0.5, step=50)
+# owner 2026-12-11: "all placed buildings should be upgradable. lets say up to level 10. the same amount of gold should
+# produce a more useful army with upgraded buildings compared to un-upgraded buildings". Each level costs UPGRADE_FRAC of
+# the building's base cost and adds LEVEL_STEP of its level-1 hp and damage to the building and to every unit it spawns
+# (towers shoot harder, shrines heal more); its income grows with the gold in it (income per gold as a new building).
+# Per gold, by the brief's square-law edge (dps x hp / price^2): mult(L) / invested(L) > 1 at every level and rising,
+# (1 + 0.5 k) / (1 + 0.4 k): 1.07 at L2, 1.20 at L10. Spawn timers, speed and range don't change.
+MAX_LEVEL = 10
+UPGRADE_FRAC = 0.4
+LEVEL_STEP = 0.5
+
+
+def level_mult(lvl):
+    """hp and damage at level `lvl`, in level-1 units."""
+    return 1 + LEVEL_STEP * (lvl - 1)
+
+
+def upgrade_cost(kind):
+    """What one level costs: UPGRADE_FRAC of the base cost (an Arrow Tower's first price, never its risen one)."""
+    return int(BUILDINGS[kind]["cost"] * UPGRADE_FRAC)
+
+
+def level_income(kind, lvl):
+    """A building's income at `lvl`: its base income x the gold in it over its base cost (rounded)."""
+    return int(BUILDINGS[kind]["income"] * (1 + UPGRADE_FRAC * (lvl - 1)) + 0.5)
+
+
 # "Towers first": a unit inside an enemy tower's range (+ this) goes for the tower before other buildings or the castle
 TOWER_NOTICE = 40
 # bots (brief "The Troll returns", "Bots: placement and spending"): candidate spots on a LATTICE grid (divides CELL);
 # when the area is full a bot with >= price + SWAP_MARGIN gold sells a duplicate spawner to build its choice
 LATTICE = CELL  # owner 2026-12-11 "snap all towers to a grid": the lattice is the 156 slot centres
 SWAP_MARGIN = 100
+# bots level up (owner 2026-12-11 "all placed buildings should be upgradable"): once they own BOT_UPGRADE_MIN
+# buildings, BOT_UPGRADE of their decisions upgrade one (bot_upgrade_pick), and a full area upgrades before it swaps
+BOT_UPGRADE, BOT_UPGRADE_MIN = 0.35, 4
+BOT_RICH, BOT_RICH_EVERY = 800, 0.25
 SHRINE = dict(range=150, heal=10)
 CASTLE_GUN = dict(dmg=30, range=300, cd=1.2, atk="normal")
 
@@ -196,6 +226,7 @@ def in_zone(team, x, y):
 
 
 UKIND = {k: i for i, k in enumerate(UNITS)}  # a unit kind's index in the snapshot (`wire_units`)
+NKINDS = len(UNITS)
 
 
 class Game(BaseGame):
@@ -338,6 +369,34 @@ class Game(BaseGame):
             self.strike(pid, num(msg.get("x"), 0, 0, W), num(msg.get("y"), 0, 0, H))
         elif act == "sell":
             self.sell(pid, int(num(msg.get("id"), -1)))
+        elif act == "upgrade":
+            self.upgrade(pid, int(num(msg.get("id"), -1)))
+
+    def upgrade(self, pid, bid) -> bool:
+        """One more level for one of your buildings (MAX_LEVEL at most) for upgrade_cost: its hp and max grow by
+        LEVEL_STEP of the level-1 hp (the damage it has taken stays), its income to level_income; units it spawns from
+        now on come at its level. Selling refunds half of everything paid for it."""
+        b = self.buildings.get(bid)
+        p = self.players.get(pid)
+        if not b or not p or b["owner"] != pid or b.get("lvl", 1) >= MAX_LEVEL:
+            return False
+        cost = upgrade_cost(b["kind"])
+        if p["gold"] < cost:
+            return False
+        p["gold"] -= cost
+        p["spent"] += cost
+        b["paid"] = b.get("paid", BUILDINGS[b["kind"]]["cost"]) + cost
+        b["lvl"] = lvl = b.get("lvl", 1) + 1
+        grow = BUILDINGS[b["kind"]]["hp"] * level_mult(lvl) - b["max"]
+        b["max"] += grow
+        b["hp"] += grow
+        inc = level_income(b["kind"], lvl)
+        if b.get("slot") is not None:  # counted in its owner's income (_drop takes it off again)
+            p["binc"] += inc - b.get("inc", BUILDINGS[b["kind"]]["income"])
+        b["inc"] = inc
+        self.bver += 1
+        self.emit("upgrade", x=b["x"], y=b["y"], kind=b["kind"], lvl=lvl)
+        return True
 
     def sell(self, pid, bid):
         """Sell one of your buildings: half of what it cost back (towers rise). Returns the building, or None."""
@@ -360,7 +419,7 @@ class Game(BaseGame):
             del self.slots[slot]
         p = self.players.get(b["owner"])
         if p:
-            p["binc"] -= BUILDINGS[b["kind"]]["income"]
+            p["binc"] -= b.get("inc", BUILDINGS[b["kind"]]["income"])
             p["towers"] -= b["kind"] == "tower"
 
     def occupied(self, team, x, y):
@@ -399,7 +458,8 @@ class Game(BaseGame):
         bid = self._id()
         self.buildings[bid] = {"id": bid, "kind": kind, "team": p["team"], "owner": pid,
                                "x": x, "y": y, "hp": spec["hp"], "max": spec["hp"],
-                               "spawn": spec["every"] * 0.5, "cd": 0.0, "paid": cost, "slot": slot}
+                               "spawn": spec["every"] * 0.5, "cd": 0.0, "paid": cost, "slot": slot, "lvl": 1,
+                               "inc": spec["income"]}
         self.slots[slot] = bid
         self.bver += 1
         self.emit("build", x=x, y=y, kind=kind)
@@ -553,12 +613,12 @@ class Game(BaseGame):
                     if tgt:
                         b["cd"] = TOWER["cd"]
                         self.emit("shot", x=b["x"], y=b["y"], x2=tgt["x"], y2=tgt["y"], a="pierce")
-                        self._hurt_unit(tgt, self.roll(TOWER["dmg"]) * MATRIX[TOWER["atk"]][UNITS[tgt["kind"]]["armor"]]
+                        self._hurt_unit(tgt, self.roll(TOWER["dmg"]) * level_mult(b.get("lvl", 1)) * MATRIX[TOWER["atk"]][UNITS[tgt["kind"]]["armor"]]
                                         * air_mult(TOWER, tgt["kind"]), b["owner"])
             elif b["kind"] == "shrine":
                 for u in self._near(b["x"], b["y"], SHRINE["range"]):
                     if u["team"] == b["team"] and dist(u["x"], u["y"], b["x"], b["y"]) <= SHRINE["range"]:
-                        u["hp"] = min(u["max"], u["hp"] + SHRINE["heal"] * dt)
+                        u["hp"] = min(u["max"], u["hp"] + SHRINE["heal"] * level_mult(b.get("lvl", 1)) * dt)
 
     def _spawn_unit(self, b):
         if self.team_units[b["team"]] >= UNIT_CAP:  # the timer fired, but the team is at its cap: no unit this time
@@ -569,10 +629,12 @@ class Game(BaseGame):
         uid = self._id()
         if b["owner"] in self.players:
             self.players[b["owner"]]["spawned"] += 1
+        lvl = b.get("lvl", 1)  # the building's level: hp and damage x level_mult, drawn bigger (castleLevel.ts)
+        hp = spec["hp"] * level_mult(lvl)
         self.units[uid] = {"id": uid, "kind": kind, "team": b["team"], "owner": b["owner"],
                            "x": b["x"] + (CELL / 2 if b["team"] == 0 else -CELL / 2), "y": b["y"],
-                           "hp": spec["hp"], "max": spec["hp"], "cd": 0.0, "tgt": None, "retarget": 0.0,
-                           "lane": self.rng.uniform(-LANE, LANE)}
+                           "hp": hp, "max": hp, "cd": 0.0, "tgt": None, "retarget": 0.0,
+                           "lane": self.rng.uniform(-LANE, LANE), "lvl": lvl}
 
     def _nearest_unit(self, team, x, y, rng):
         best, bd = None, rng
@@ -732,7 +794,7 @@ class Game(BaseGame):
             self.emit("swing", x=u["x"], y=u["y"], x2=pos[0], y2=pos[1], r=spec["splash"])
         else:
             self.emit("swing", x=u["x"], y=u["y"])
-        dmg = self.roll(spec["dmg"])  # one roll per attack: a splash hits everyone in it for the same roll
+        dmg = self.roll(spec["dmg"]) * level_mult(u.get("lvl", 1))  # one roll per attack: a splash hits all for it
         if spec["splash"] and kind == "u":
             tx, ty = pos[0], pos[1]
             for v in self._near(tx, ty, spec["splash"]):
@@ -754,7 +816,7 @@ class Game(BaseGame):
                 if b["hp"] <= 0:
                     self._drop(b)
                     if u["owner"] in self.players:
-                        loot = BUILDINGS[b["kind"]]["cost"] // 4
+                        loot = b.get("paid", BUILDINGS[b["kind"]]["cost"]) // 4  # upgrades too
                         self.players[u["owner"]]["gold"] += loot
                         self.players[u["owner"]]["razed"] += 1
                         # `by` + `g`: the earner's client floats "+g" over the rubble (castleGold.ts)
@@ -779,7 +841,7 @@ class Game(BaseGame):
             del self.units[v["id"]]
             self._credit(v["owner"], "lost", 1)
             if by in self.players:
-                bounty = UNITS[v["kind"]]["bounty"]
+                bounty = round(UNITS[v["kind"]]["bounty"] * level_mult(v.get("lvl", 1)))
                 self.players[by]["gold"] += bounty
                 self.players[by]["kills"] += 1
                 # `by` + `g`: the killer's client floats "+g" gold over the body (castleGold.ts)
@@ -812,13 +874,21 @@ class Game(BaseGame):
                 self.strike(pid, cx, cy)
         if self.ai_t[pid] > 0:
             return
-        self.ai_t[pid] = self.rng.uniform(2.0, 4.0)
+        # a rich bot (bounties for levelled kills add up) decides again soon, so its gold is spent, not banked
+        self.ai_t[pid] = BOT_RICH_EVERY if p["gold"] > BOT_RICH else self.rng.uniform(2.0, 4.0)
+        # upgrades (owner 2026-12-11): a bot with a few buildings sometimes levels one up instead of building
+        up = self.bot_upgrade_pick(pid)
+        if up is not None and self.rng.random() < BOT_UPGRADE and self.upgrade(pid, up):
+            return
         choice = self._bot_choice(pid)
         price = self.price(pid, choice)
         if p["gold"] < price:
             return
         spot = self.bot_spot(team, choice)
         if spot is None:
+            # the area is full: level a building up before selling one (an upgrade is worth more per gold)
+            if up is not None and self.upgrade(pid, up):
+                return
             # the area is full (brief "Bots: placement and spending" rule 2): keep spending, one swap a decision
             if p["gold"] < price + SWAP_MARGIN:
                 return
@@ -830,6 +900,14 @@ class Game(BaseGame):
             if spot is None:
                 return
         self.build(pid, choice, *spot)
+
+    def bot_upgrade_pick(self, pid):
+        """The bot's building to level up: with >= BOT_UPGRADE_MIN buildings, its lowest-level spawner (else its
+        lowest-level building) below MAX_LEVEL; ties: the oldest. None = nothing to upgrade."""
+        mine = [b for b in self.buildings.values() if b["owner"] == pid and b.get("lvl", 1) < MAX_LEVEL]
+        if sum(1 for b in self.buildings.values() if b["owner"] == pid) < BOT_UPGRADE_MIN or not mine:
+            return None
+        return min(mine, key=lambda b: (not BUILDINGS[b["kind"]]["unit"], b.get("lvl", 1), b["id"]))["id"]
 
     def lattice(self, team, from_back):
         """The bot's candidate spots (brief "Bots" rule 1): the 156 slot centres (LATTICE = CELL), column by column
@@ -925,7 +1003,8 @@ class Game(BaseGame):
         }
         if since != self.bver:
             out["b"] = [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],
-                         round(b["hp"] / b["max"], 2), b["owner"] == pid] for b in self.buildings.values()]
+                         round(b["hp"] / b["max"], 2), b["owner"] == pid] + ([b["lvl"]] if b.get("lvl", 1) > 1 else [])
+                        for b in self.buildings.values()]  # a level only past 1 (castleLayer.ts reads r[8] ?? 1)
         bh = [[b["id"], round(b["hp"] / b["max"], 2)] for b in self.buildings.values() if b["hp"] < b["max"]]
         if bh:
             out["bh"] = bh
@@ -936,15 +1015,18 @@ class Game(BaseGame):
 
     def wire_units(self) -> list:
         """The units as one flat int list, 5 numbers a unit (U5: 400 units in ~9 KB, not 15): id minus the previous
-        id, code = ((kind index x 3 + level - 1) x 2 + team) x 2 + fighting (kind index into static `ukinds`; level
-        1-3, so a level costs no bytes), x, y (whole world units) and hp in percent. castleSnap.ts decodes it."""
+        id, code = (((level - 1) x len(UNITS) + kind index) x 2 + team) x 2 + fighting (kind index into static `ukinds`;
+        level 1-MAX_LEVEL: a level-1 unit's code is < 40, two digits), x, y (whole world units) and hp in percent.
+        castleSnap.ts decodes it."""
         out, prev = [], 0
         for u in self.units.values():
-            lvl = min(3, max(1, int(u.get("lvl", 1))))
-            out += (u["id"] - prev, ((UKIND[u["kind"]] * 3 + lvl - 1) * 2 + u["team"]) * 2 + (1 if u.get("fight") else 0),
+            lvl = min(MAX_LEVEL, max(1, int(u.get("lvl", 1))))
+            out += (u["id"] - prev, (((lvl - 1) * NKINDS + UKIND[u["kind"]]) * 2 + u["team"]) * 2 + (1 if u.get("fight") else 0),
                     round(u["x"]), round(u["y"]), max(0, min(100, round(100 * u["hp"] / u["max"]))))
             prev = u["id"]
         return out
 
     def static(self):
-        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER, "ukinds": list(UNITS)}
+        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER, "ukinds": list(UNITS),
+                "upgrade": {"max": MAX_LEVEL, "frac": UPGRADE_FRAC, "step": LEVEL_STEP,
+                            "cost": {k: upgrade_cost(k) for k in BUILDINGS}}}

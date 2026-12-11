@@ -22,8 +22,8 @@ function body(src: string, from: number): string {
 const OPEN = /\bshop\??\.(open|toggle)\(/g;
 
 describe("no game opens its shop by itself (tech C5)", () => {
-  it("finds the shop games (Bling, Chonk, Flintlock)", () => {
-    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "chonk.ts", "flintlock.ts"]);
+  it("finds the shop games (Bling, Castle Squabble, Chonk, Flintlock)", () => {
+    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "castle.ts", "chonk.ts", "flintlock.ts"]);
   });
   for (const { f, src } of games) {
     it(`${f}: shop.open()/toggle() only inside toggleShop or a tile's onClick`, () => {

@@ -20,7 +20,9 @@ export type WagonDraw = { id: number; x: number; z: number; heading: number; spe
   /** 0..1; a drop starts the hit shake */
   hp?: number;
   /** its side's colour (CSS) for the banner */
-  color?: string };
+  color?: string;
+  /** drawn this much bigger (Castle Squabble levels: castleLevel.ts unitScale) */
+  scale?: number };
 
 type Wagon = {
   root: THREE.Group; shaker: THREE.Group; parts: Record<WagonPart, THREE.Object3D>; rest: Map<THREE.Object3D, THREE.Vector3>;
@@ -195,6 +197,7 @@ export class WagonFleet {
       w.dist += moved;
       w.x = d.x; w.z = d.z;
       w.root.position.set(d.x, 0, d.z);
+      w.root.scale.setScalar(d.scale ?? 1);
       if (moved > 0.05) w.root.rotation.y = -d.heading;
       if (d.color && d.color !== w.color) w.color = d.color;
       if (d.hp != null && d.hp < w.hp - 1e-4) w.hitT = 0;

@@ -145,7 +145,8 @@ def fill(g, pid):
     assert n == C.COLS * C.ROWS
 
 
-def test_a_full_bot_swaps_its_cheapest_duplicate_for_its_choice_never_a_bank_or_tower():
+def test_a_full_bot_swaps_its_cheapest_duplicate_for_its_choice_never_a_bank_or_tower(monkeypatch):
+    monkeypatch.setattr(C, "MAX_LEVEL", 1)  # nothing to upgrade: a full bot upgrades before it swaps (test_castle_upgrade)
     g = game()
     g.bots.add("a")
     fill(g, "a")

@@ -84,7 +84,7 @@ describe("P4 composite: the GL bake's colour without a GL render per colour", ()
   });
 
   it("castle.ts draws composites at the screen's step and sorts the buildings once a snapshot", () => {
-    expect(castle).toMatch(/towers\?\.sprite\(kind, col, step\)/);
+    expect(castle).toMatch(/towers\?\.sprite\(kind, col, step, lvl\)/);
     expect(castle).toMatch(/bakeStep\(bakedAt \* f\.s \*/);
     expect(castle).toMatch(/if \(sortedFor !== g\.b\)/);
     expect(castle).not.toMatch(/for \(const bd of \[\.\.\.g\.b\]\.sort/);

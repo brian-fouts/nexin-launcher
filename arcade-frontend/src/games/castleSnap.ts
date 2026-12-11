@@ -3,20 +3,21 @@
 // flat int list. These turn a snapshot back into the rows the rest of the client draws from. Pure (tested).
 import type { BuildingRow } from "./castleLayer";
 
-/** One unit row as the client draws it: [id, kind, team, x, y, hp 0..1, fighting 0/1, level 1-3]. */
+/** One unit row as the client draws it: [id, kind, team, x, y, hp 0..1, fighting 0/1, level 1-10]. */
 export type UnitRow = [number, string, number, number, number, number, number, number];
 
-/** castle.py `wire_units`: 5 ints a unit (id minus the previous id, code = ((kind x 3 + level - 1) x 2 + team) x 2 +
- *  fighting, x, y, hp %) -> rows. Rows already decoded (the bench scene) pass through. */
+/** castle.py `wire_units`: 5 ints a unit (id minus the previous id, code = (((level - 1) x kinds + kind) x 2 + team)
+ *  x 2 + fighting, x, y, hp %) -> rows. Rows already decoded (the bench scene) pass through. */
 export function decodeUnits(u: readonly any[] | undefined, kinds: readonly string[] | undefined): any[] {
   if (!u || !u.length || typeof u[0] !== "number") return (u as any[]) ?? [];
   const out: UnitRow[] = new Array(Math.floor(u.length / 5));
   let id = 0;
+  const n = kinds?.length || 10; // castle.py UNITS
   for (let i = 0, j = 0; i + 4 < u.length; i += 5, j++) {
     id += u[i];
     const code = u[i + 1], q = code >> 2;
-    out[j] = [id, kinds?.[Math.floor(q / 3)] ?? String(Math.floor(q / 3)), (code >> 1) & 1, u[i + 2], u[i + 3],
-      u[i + 4] / 100, code & 1, (q % 3) + 1];
+    out[j] = [id, kinds?.[q % n] ?? String(q % n), (code >> 1) & 1, u[i + 2], u[i + 3],
+      u[i + 4] / 100, code & 1, Math.floor(q / n) + 1];
   }
   return out;
 }
