@@ -171,3 +171,15 @@ across the lane: circle to wait, then slide behind them. Violet portals carry yo
 7. All levels, all escape games: goblins of one pack >= 22 u apart at every sample; any two monster bodies >= 16.5 u
    (guards excluded); L2-L6 maps byte-identical apart from the pack motion.
 8. `bank_depth` 4 u (6 u easy) on Ice; Polar and Shroom unchanged.
+
+### Step 4 result (level-designer, 2026-12-11)
+
+`icegen` takes per-level knobs (`DEFAULT`, `GENTLE`); `levels.ICE_LEVELS` rows carry them. L1 Bunny Slope = `GENTLE`
+(`cs=6`, plain ice + walking paths only, no ripples/skates, `gw=24 gh=16 sections=5 cells 150-229`), seed 7, pinned
+`first=4` (offline: `python -m arcade.games.icegen <seed>`). L2-L6 byte-identical (own hash pin in `test_icegen.py`).
+- L1 map: 0 `f m u K`, 0 ripples, every open tile in an open 5x5 square; time 186.7 s, 33 turns, 21.3 screens,
+  ground 11.8% with 8 breaks, 4 portals, 2 milestones. Size 135x97 = 13095 tiles (max L2-L6 14065), banks 8410 (max 11626).
+- Wolves (5, only `patrol`): route cells 9, 33, 77, 115, 144; each mid cell of a plain-ice straight >= 4 cells, path
+  4 tiles wall to wall. Speed / W easy, normal, hard (s): 0.56 / 3.27 2.30 1.86; 0.53 / 3.45 2.43 1.96;
+  0.57 / 3.21 2.27 1.82; 0.55 / 3.32 2.35 1.89; 0.51 / 3.58 2.52 2.03. All >= 1.5 s on hard (old L1: 0.30 s).
+- Skates `K` on L2's pad (L2-L6 all keep theirs); L1/L2 hints per the brief.

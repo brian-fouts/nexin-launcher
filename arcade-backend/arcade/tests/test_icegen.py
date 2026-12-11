@@ -6,7 +6,7 @@ from collections import deque
 
 import pytest
 
-from arcade.games import icegen
+from arcade.games import escape, icegen
 from arcade.games.levels import ICE, ICE_LEVELS
 
 
@@ -72,29 +72,136 @@ def test_ground_survey_by_hand():
 
 # Tech S6a: the shipped levels are built at import, so each must be quick. levels.py records the attempt each seed is
 # accepted on (`first`), so each level takes exactly one attempt and the maps are the ones shipped before S6a.
-ICE_MAPS_SHA256 = "55402729fc632ab0967fa8eda84db3934c4d14a4716340ae2d4f173a86aede9e"
+# Plan 2026-12-11 step 4: Bunny Slope (L1) is a new GENTLE map; L2-L6 stay byte-identical (their own pin below).
+ICE_MAPS_SHA256 = "9e5d9ad97608fe7da9d65d24a2d7b46c6b6b3a6fcec4676fe873e26fae372163"
+ICE_L2_L6_SHA256 = "91b07d2cfbf4b70c814cd321f080419f45299282415c5756e978999fd9d10373"  # unchanged since S6a
 
 
 @pytest.mark.parametrize("row", ICE_LEVELS, ids=[r[1] for r in ICE_LEVELS])
 def test_each_ice_level_is_accepted_on_its_first_attempt_within_200ms(row):
-    seed, name, hint, hard, first = row
+    seed, name, hint, hard, first, kn = row
     t0 = time.perf_counter()
-    level, _ = icegen.generate(seed, name, hint, hard, first=first)
+    level, _ = icegen.generate(seed, name, hint, hard, first=first, knobs=kn)
     ms = (time.perf_counter() - t0) * 1000
     assert ms <= 200, f"{name}: {ms:.0f} ms"  # one attempt is ~10-25 ms on the Mac: the limit itself has ~8x slack
-    assert icegen.generate(seed, name, hint, hard, first=first, tries=1)[0] == level  # the recorded attempt passes
-    if first:  # and no earlier attempt does: `first` is where the old search (from attempt 0) stopped
+    assert icegen.generate(seed, name, hint, hard, first=first, tries=1, knobs=kn)[0] == level  # the recorded attempt
+    if first:  # and no earlier attempt does: `first` is where the search (from attempt 0) stopped
         with pytest.raises(RuntimeError):
-            icegen.generate(seed, name, hint, hard, first=0, tries=first)
+            icegen.generate(seed, name, hint, hard, first=0, tries=first, knobs=kn)
 
 
 def test_ice_maps_unchanged_by_s6a():
     # everything but the texts (name, hint) is hashed: a map change has to be deliberate (update the hash)
     maps = [{k: v for k, v in L.items() if k not in ("name", "hint")} for L in ICE]
     assert hashlib.sha256(json.dumps(maps, sort_keys=True).encode()).hexdigest() == ICE_MAPS_SHA256
+    assert hashlib.sha256(json.dumps(maps[1:], sort_keys=True).encode()).hexdigest() == ICE_L2_L6_SHA256
 
 
 def test_generate_starts_at_first_and_gives_up_after_tries():
     assert icegen.generate(3, "a", "b", 0.2, first=35, tries=1)[0]["map"] == ICE[2]["map"]
     with pytest.raises(RuntimeError):
         icegen.generate(3, "a", "b", 0.2)  # the default 25 tries from attempt 0 stop short of attempt 35
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Plan 2026-12-11 step 4 (docs/arcade/ice-shenanigans.md "Brief: step 1"): Bunny Slope is gentle. Owner: "level 1 needs
+# to be significantly easier.. wider lanes, fewer obstacles, NO SPECIAL ICE!!! monsters should patrol slower on a much
+# bigger range so its easier to get the timing right".
+L1 = ICE[0]
+LANE = 5
+
+
+def _open(m, c, r):
+    return 0 <= r < len(m) and 0 <= c < len(m[r]) and m[r][c] != "#"
+
+
+def _l1_stats():
+    seed, name, hint, hard, first, kn = ICE_LEVELS[0]
+    return icegen.generate(seed, name, hint, hard, first=first, tries=1, knobs=kn)[1]
+
+
+def test_level_one_is_plain_ice_without_ripples_or_skates():
+    tiles = {ch for row in L1["map"] for ch in row}
+    assert not tiles & set("fmuK") and "." in tiles
+    assert L1["ripples"] == []
+    assert ICE_LEVELS[0][5] is icegen.GENTLE and icegen.GENTLE["cs"] == LANE + 1  # 5-tile lanes, 1-tile banks
+
+
+def _in_open_square(m, c, r, n):
+    return any(all(_open(m, x, y) for x in range(c0, c0 + n) for y in range(r0, r0 + n))
+               for c0 in range(c - n + 1, c + 1) for r0 in range(r - n + 1, r + 1))
+
+
+def test_level_one_lanes_are_five_tiles_wide():
+    # every open tile lies in a fully open 5x5 square (a lane at least 5 tiles wide everywhere); L2's 3-tile lanes don't
+    m = L1["map"]
+    assert all(_in_open_square(m, c, r, LANE) for r, row in enumerate(m) for c, ch in enumerate(row) if ch != "#")
+    m2 = ICE[1]["map"]
+    assert not all(_in_open_square(m2, c, r, LANE) for r, row in enumerate(m2) for c, ch in enumerate(row) if ch != "#")
+
+
+def test_level_one_has_three_to_five_slow_wolves_pacing_across_the_whole_lane():
+    m, es = L1["map"], L1["enemies"]
+    assert 3 <= len(es) <= 5 and {e["type"] for e in es} == {"patrol"} and {e["what"] for e in es} == {"an arctic wolf"}
+    for e in es:
+        assert 0.5 <= e["speed"] <= 0.6
+        (ac, ar), (bc, br) = e["path"]
+        assert abs(bc - ac) + abs(br - ar) == LANE - 1 and (ac == bc or ar == br)  # 4 tiles = 128 u across the lane
+        dc, dr = (bc > ac) - (bc < ac), (br > ar) - (br < ar)
+        line = [(ac + dc * k, ar + dr * k) for k in range(LANE)]
+        assert all(m[r][c] == "." for c, r in line)  # on plain ice, wall to wall: the snow is right past both ends
+        assert not _open(m, ac - dc, ar - dr) and not _open(m, bc + dc, br + dr)
+        # >= 12 tiles of straight lane lead up to the line on one side
+        assert any(all(_open(m, c + s * k * dr, r + s * k * dc) for c, r in line for k in range(1, 13)) for s in (1, -1))
+    cells = _l1_stats()["wolf_cells"]
+    assert cells[0] >= 8 and all(b - a >= 10 for a, b in zip(cells, cells[1:]))  # none in the first 8; 10 cells apart
+
+
+def _window(e, mult):
+    """The brief's safe window (box approximation) at the wolf's worst lateral line, seconds."""
+    (ac, ar), (bc, br) = e["path"]
+    span, v, hit = (abs(bc - ac) + abs(br - ar)) * escape.T, 70 * e["speed"] * mult, escape.R + escape.ENEMY_R
+    return (span - 2 * hit) / v + escape.TURN_PAUSE - 2 * hit / escape.ICE_SPEED
+
+
+def test_every_level_one_wolf_leaves_a_safe_window_of_at_least_one_and_a_half_seconds_on_hard():
+    for e in L1["enemies"]:
+        assert _window(e, 1.25) >= 1.5, e
+    old = {"type": "patrol", "path": [[0, 0], [2, 0]], "speed": 1.15}  # today's fastest L1 wolf (brief table)
+    assert _window(old, 1.0) == pytest.approx(0.36, abs=0.01)
+    assert _window({**old, "path": [[0, 0], [4, 0]], "speed": 0.6}, 1.25) == pytest.approx(1.74, abs=0.01)
+
+
+def test_level_one_owner_limits_and_size():
+    st = _l1_stats()
+    assert 180 <= st["time"] <= 220 and 30 <= st["turns"] <= 45 and st["screens"] >= icegen.MIN_SCREENS
+    share, breaks = icegen.ground_survey(L1)
+    assert share <= icegen.MAX_GROUND_SHARE and breaks >= icegen.MIN_BREAKS
+    assert sum(row.count("M") for row in L1["map"]) >= 2 and L1["teleports"]
+    # tech I7: wider lanes don't make L1 the heaviest map
+    size = lambda L: len(L["map"]) * len(L["map"][0])
+    banks = lambda L: sum(row.count("#") for row in L["map"])
+    assert size(L1) <= max(size(L) for L in ICE[1:]) and banks(L1) <= max(banks(L) for L in ICE[1:])
+
+
+def test_skates_move_to_level_two_and_hints_name_only_their_level():
+    assert any("K" in row for row in ICE[1]["map"]) and all(any("K" in row for row in L["map"]) for L in ICE[1:])
+    assert "skates" not in L1["hint"].lower() and "MIRROR" not in L1["hint"] and "wolves" in L1["hint"].lower()
+    assert "skates" in ICE[1]["hint"]
+
+
+def test_gentle_attempts_keep_their_rules():
+    # any accepted GENTLE attempt (not just the shipped one) is plain ice with 3-5 slow wolves only
+    for seed in (1, 2, 4):
+        k, level, st = icegen.search(seed, "x", "", 0.0, icegen.GENTLE, tries=200)
+        assert not {ch for row in level["map"] for ch in row} & set("fmuK") and level["ripples"] == []
+        assert 3 <= len(level["enemies"]) <= 5 and all(e["type"] == "patrol" and 0.5 <= e["speed"] <= 0.6
+                                                         for e in level["enemies"])
+        assert 180 <= st["time"] <= 220 and 30 <= st["turns"] <= 45
+
+
+def test_all_ice_levels_build_in_under_a_second():
+    t0 = time.perf_counter()  # tech I8: they are built at import
+    for seed, name, hint, hard, first, kn in ICE_LEVELS:
+        icegen.generate(seed, name, hint, hard, first=first, tries=1, knobs=kn)
+    assert time.perf_counter() - t0 < 1.0
