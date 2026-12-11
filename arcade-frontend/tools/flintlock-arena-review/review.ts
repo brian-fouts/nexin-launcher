@@ -16,6 +16,12 @@ type Any = any; // the scene's private parts, for the mask pass only
 
 THREE.DefaultLoadingManager.setURLModifier((u) => u.replace(/^\/art\/(_v\/[0-9a-f]+\/)?/, "/tools/flintlock-arena-review/.out/art/"));
 const W = 1400, H = 620;
+// console errors and warnings (shader compile logs etc.) go into the report
+const consoleLog: string[] = [];
+for (const k of ["error", "warn"] as const) {
+  const orig = console[k].bind(console);
+  console[k] = (...a: unknown[]) => { consoleLog.push(`${k}: ${a.map(String).join(" ").slice(0, 2000)}`); orig(...a); };
+}
 // tuning aids: ?look={"Quarry":{"exposure":1.2,...}} overrides ARENA_LOOK fields; ?levels=1 takes only the level shots
 const q = new URLSearchParams(location.search);
 for (const [a, o] of Object.entries(JSON.parse(q.get("look") ?? "{}") as Record<string, Any>)) {
@@ -43,7 +49,8 @@ function idPass(fs: FlintScene): Uint8Array {
     if (!o.isMesh && !o.isSprite) return;
     saved.set(o, o.material);
     const lv = floors.indexOf(o);
-    o.material = lv >= 0 ? basic(10 * (lv + 1)) : rings.has(o) ? basic(100 + rings.get(o)!) : basic(0);
+    const kit = { "kit:parapet": 40, "kit:wall": 50, "kit:pillar": 50, "kit:stairs": 60 }[o.name as string];
+    o.material = lv >= 0 ? basic(10 * (lv + 1)) : rings.has(o) ? basic(100 + rings.get(o)!) : kit ? basic(kit) : basic(0);
   });
   const fog = scene.fog, tm = r.toneMapping, cs = r.outputColorSpace;
   scene.fog = null; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -69,7 +76,7 @@ function means(col: Uint8Array, ids: Uint8Array) {
   const acc = new Map<number, { s: number; n: number; v: number[] }>();
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
-    if (id !== 10 && id !== 20 && id !== 30 && id !== 100 && id !== 101) continue; // MSAA edge blends are skipped
+    if (![10, 20, 30, 40, 50, 60, 100, 101].includes(id)) continue; // MSAA edge blends are skipped
     const l = luma(col[i * 4], col[i * 4 + 1], col[i * 4 + 2]);
     const e = acc.get(id) ?? { s: 0, n: 0, v: [] };
     e.s += l; e.n++; if (id < 100) e.v.push(l);
@@ -77,7 +84,7 @@ function means(col: Uint8Array, ids: Uint8Array) {
   }
   const out: Record<string, { mean: number; px: number; p99?: number }> = {};
   for (const [id, e] of acc) {
-    const k = id >= 100 ? (id === 100 ? "red" : "green") : `floor${id / 10 - 1}`;
+    const k = id >= 100 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 60: "stairs" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
     const p99 = e.v.length ? e.v.sort((a, b) => a - b)[Math.floor(e.v.length * 0.99)] : undefined;
     out[k] = { mean: +(e.s / e.n).toFixed(3), px: e.n, ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}) };
   }
@@ -169,8 +176,26 @@ async function run() {
     const ramp = (() => { for (let cy = 0; cy < st.grid.length; cy++) { const cx = st.grid[cy].indexOf("a"); if (cx >= 0) return [(cx + 0.5) * st.tile, (cy + 0.5) * st.tile]; } return [st.w / 2, st.h / 2]; })();
     stat(fs, ramp[0], ramp[1], pair(ramp[0], ramp[1]), g); await shot("cliff_ramp");
     stat(fs, st.w / 2, st.h / 2, [], g, true); await shot("watcher");
+    // close-ups per new piece (step 4: kit walls, pillars, stairs, parapets): a low, near camera, re-rendered
+    const close = async (name: string, x: number, y: number, up = 260, back = 300, side = 0) => {
+      stat(fs, x, y, pair(x, y), g);
+      const s = fs as Any, gz = fs.ground(x, y);
+      fs.camera.position.set(x + side, gz + up, y + back); fs.camera.lookAt(x, gz, y);
+      fs.renderer.render(s.scene, fs.camera);
+      const col = colourPx(fs);
+      await shot(name);
+      (report[arena] as Any).levels[name] = means(col, idPass(fs));
+    };
+    if (arena === "Old Fort") {
+      const T = st.tile;
+      await close("close_wall", 6.5 * T, 4.5 * T, 200, 330); // the keep's north wall run + a corner pillar
+      await close("close_pillar", 3.5 * T, 9 * T, 180, 260, 160); // wall ends at the gate stairs
+      await close("close_stairs", 14.5 * T, 12 * T, 150, 230, -170); // the stairs up onto the centre mound
+      await close("close_parapet", 20 * T, 9.2 * T, 150, 230); // the centre mound's coping edge (level 1 above level 0)
+    }
     fs.destroy();
   }
+  report.console = consoleLog;
   out.report = report;
   const pre = document.createElement("pre");
   pre.id = "out";

@@ -495,6 +495,27 @@ load gate), `flintlockArenaView.ts` (static meshes), review harness `arcade-fron
 - Open for the art-director: `stone_brick_wall_001` reads warm tan, not grey; Quarry `quarry_wall` reads flat beige
   (the step-2 ruling: raise its diffuse contrast before step 5).
 
+**Step 4 result (2026-12-11, game-dev).** `flintlockKit.ts` reads the kit GLBs raw (no GLTFLoader, so the kit
+colormap is never fetched: no Kenney colour), bakes them and `kitMeshes()` places one InstancedMesh per kind:
+- Walls: `wall` mid-run, `wall-pillar` at ends, corners, junctions and lone tiles, turned along the run. Only the body
+  below the cap (kit y ≤ 1.11) is stretched (x1.37 vs the tile scale); the walkway and merlons keep the kit's
+  proportions exactly (merlon 16 x 2.9 units, aspect 5.56 = kit). 110 tall, footprint exactly the tile.
+- **`wall-doorway` is not used.** It is 500 tris (cap 300) and half a wall deep, and its arch would either draw over
+  walkable gap tiles or show an opening in a wall tile that blocks (C1/C2). Gaps get pillars at their ends. Open for
+  the art-director: keep pillars at gaps, or a decimated doorway re-cut to the gap width in a later step.
+- Stairs: `stairs-stone` per ramp tile, from the level below to the level above, turned uphill; the floor runs on under
+  each flight; faces toward a stair run down to its foot. The tread at the tile centre equals the ramp's ground (32);
+  at the tile's ends a Gunner (drawn at the server's flat 32) floats/sinks up to half a level over the steps.
+- Parapets: wall-half's plinth + flared coping (moved down) + a flat top, no merlons: 26 tris, 19 tall, 5 thick, flush
+  with the cliff edge inside its tile (C2).
+- Material: neutral grey under stoneShader (no map, no paint), grain = the arena's `stone_brick_wall_001` in world space
+  at its 103-unit repeat (no new texture), patched to sample per instance. Rendered: walls 0.43, stairs 0.47, parapets
+  0.61 on 0.52 floors (+0.09). Download added: 57 KB of GLBs (Old Fort remaining budget ~2.3 MB).
+- L1/L2 vitest: Old Fort 11 calls / 50,704 tris (wall 32,040, pillar 13,392, stairs 1,664, parapet 624); Quarry
+  unchanged (11 / 9,016). `renderer.info`, 12 Gunners: Old Fort 65 calls, 95,768 tris, 31 geometries, 21 textures;
+  Quarry 55 / 53,548 / 23 / 21. First frame after the gate 32 ms (Old Fort) / 8 ms (Quarry): the gate now awaits
+  `compileAsync` (a plain `compile()` left a 295 ms link stall on the kit's program).
+
 **Every review from step 3 on** includes a Red and a Green Gunner on each level at the game camera, in colour and
 greyscale, and the measured mean value of each level floor.
 

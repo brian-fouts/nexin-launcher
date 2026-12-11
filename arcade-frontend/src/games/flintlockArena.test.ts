@@ -11,6 +11,11 @@ import {
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockArenaTextures";
 import { ArenaView, MAX_ANISOTROPY } from "./flintlockArenaView";
+import { kitFromDisk } from "./flintlockKit.fixture";
+import { underStairs, kitMeshes } from "./flintlockArena";
+
+const KIT = kitFromDisk();
+const view = (a: ArenaName, tex = fakeTextures(a), aniso = 16) => new ArenaView(layout(a), tex, aniso, KIT);
 
 const ARENAS: ArenaName[] = ["Old Fort", "Quarry"];
 const layout = (a: ArenaName) => arenaLayout(ARENA_FIXTURES[a]);
@@ -28,16 +33,17 @@ describe("arena layout: tops, faces, jitter (C1, C2)", () => {
     it(`${a}: every floor top equals Heights.ground ±0.5`, () => {
       expect(tris(M.floors[0]) && tris(M.floors[1])).toBeGreaterThan(0); // Old Fort has no level 2
       M.floors.forEach((f, lv) => {
-        expect(tris(f)).toBe(2 * L.floors[lv].length);
+        const tiles = [...L.floors[lv], ...underStairs(L, lv)]; // kit arenas: the floor runs on under each stair flight
+        expect(tris(f)).toBe(2 * tiles.length);
         for (const [x, y, z] of verts(f)) {
           expect(Math.abs(y - lv * hs.lh)).toBeLessThanOrEqual(0.5);
-          // the vertex is a corner of a tile on this level
-          expect(L.floors[lv].some(([cx, cy]) => x >= cx * T && x <= (cx + 1) * T && z >= cy * T && z <= (cy + 1) * T)).toBe(true);
+          // the vertex is a corner of a tile on this level (or under a stair starting on it)
+          expect(tiles.some(([cx, cy]) => x >= cx * T && x <= (cx + 1) * T && z >= cy * T && z <= (cy + 1) * T)).toBe(true);
         }
         for (const [cx, cy] of L.floors[lv]) expect(Math.abs(hs.ground((cx + 0.5) * T, (cy + 0.5) * T) - lv * hs.lh)).toBeLessThanOrEqual(0.5);
       });
     });
-    it(`${a}: ramp tops equal the ground, walls draw at WALL_DRAW`, () => {
+    if (!L.kit) it(`${a}: ramp tops equal the ground, walls draw at WALL_DRAW`, () => {
       const rampTops = verts(M.ramps).reduce((m, v) => Math.max(m, v[1]), 0);
       expect(rampTops).toBeCloseTo(Math.max(...L.ramps.map((r) => r[2])) * hs.lh, 3);
       for (const [cx, cy, lv] of L.ramps) expect(hs.ground((cx + 0.5) * T, (cy + 0.5) * T)).toBe(lv * hs.lh);
@@ -54,11 +60,15 @@ describe("arena layout: tops, faces, jitter (C1, C2)", () => {
       }
       expect(cliffs.size).toBe(n);
       expect(n).toBeGreaterThan(10);
+      const ramp = (cx: number, cy: number) => (hs.levelAt(cx, cy) ?? 0) % 1 !== 0;
       for (const f of L.faces.filter((f) => f.kind === "riser")) {
         const drop = (f.top - f.foot) / hs.lh;
         expect(drop).toBeGreaterThan(0);
-        expect(drop).toBeLessThan(0.99);
+        // kit arenas: a face toward a stair runs down to the stair's foot (a whole level)
+        if (L.kit && ramp(f.cx + f.dx, f.cy + f.dy)) expect(f.foot).toBe(Math.floor(hs.levelAt(f.cx + f.dx, f.cy + f.dy)!) * hs.lh);
+        else expect(drop).toBeLessThan(0.99);
       }
+      if (L.kit) expect(L.faces.filter((f) => ramp(f.cx, f.cy))).toEqual([]); // the stair draws its own sides
       for (const f of L.faces) expect(f.top).toBe(hs.levelAt(f.cx, f.cy)! * hs.lh);
     });
     it(`${a}: face jitter pushes out 0..${JITTER} into the lower tile, never over a walkable top`, () => {
@@ -121,21 +131,23 @@ describe("UV scale: world units per repeat match the brief's table (no stretch, 
 describe("L1/L2 budget counted from arenaLayout()", () => {
   for (const a of ARENAS) {
     it(`${a}: ≤ 24 draw calls, ≤ 150k triangles, floor + cliffs ≤ 20k, piece caps`, () => {
-      const b = arenaBudget(layout(a));
+      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT));
       console.log(`${a}: ${b.calls} calls, ${b.tris} tris (floor+cliffs ${b.floorAndCliffTris})`, JSON.stringify(b.pieces));
       expect(b.calls).toBeLessThanOrEqual(24);
       expect(b.tris).toBeLessThanOrEqual(150000);
       expect(b.floorAndCliffTris).toBeLessThanOrEqual(20000);
       expect(Object.keys(b.pieces).filter((k) => k.startsWith("floor")).length).toBeLessThanOrEqual(3);
       expect(BOX_TRIS).toBeLessThanOrEqual(100); // box wall ≤ 300, box ramp ≤ 200, railing ≤ 100 (parapet line)
+      for (const d of kitMeshes(L, KIT)) expect(tris(d.mesh)).toBeLessThanOrEqual({ wall: 300, pillar: 300, stairs: 200, parapet: 100 }[d.kind]);
     });
     it(`${a}: the built view matches the counter (calls = meshes, same triangles), static meshes`, () => {
-      const L = layout(a), b = arenaBudget(L);
-      const v = new ArenaView(L, fakeTextures(a), 16);
+      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT));
+      const v = new ArenaView(L, fakeTextures(a), 16, KIT);
       const meshes: THREE.Mesh[] = [];
       v.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
       expect(meshes.length).toBe(b.calls);
-      const t = meshes.reduce((s, m) => s + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
+      const t = meshes.reduce((s, m) => s + ((m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1)
+        * (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
       expect(t).toBe(b.tris);
       for (const m of meshes) {
         expect(m.matrixAutoUpdate).toBe(false);
@@ -150,7 +162,7 @@ describe("textures and the load gate (L3, L4, C3)", () => {
   it("diffuse sRGB, normals linear, repeat wrap, anisotropy ≤ 4", () => {
     for (const a of ARENAS) {
       const tex = fakeTextures(a);
-      new ArenaView(layout(a), tex, 16);
+      view(a, tex);
       for (const s of [...ARENA_TEXTURES[a].sets, ARENA_TEXTURES[a].skirt]) {
         const d = tex.get(s.diffuse)!;
         expect(d.colorSpace).toBe(THREE.SRGBColorSpace);
@@ -167,7 +179,7 @@ describe("textures and the load gate (L3, L4, C3)", () => {
   });
   it("every texture is uploaded and the materials compiled before the view counts as ready", () => {
     const a: ArenaName = "Quarry", tex = fakeTextures(a);
-    const v = new ArenaView(layout(a), tex, 4);
+    const v = view(a, tex, 4);
     const r = { initTexture: vi.fn(), compile: vi.fn() };
     v.prepare(r, v.group, new THREE.PerspectiveCamera());
     expect(r.initTexture).toHaveBeenCalledTimes(tex.size);
@@ -181,7 +193,7 @@ describe("textures and the load gate (L3, L4, C3)", () => {
   });
   it("dispose frees every geometry, material and texture", () => {
     const a: ArenaName = "Old Fort", tex = fakeTextures(a);
-    const v = new ArenaView(layout(a), tex, 4);
+    const v = view(a, tex, 4);
     const spies = [...tex.values()].map((t) => vi.spyOn(t, "dispose"));
     const mats = v.materials.map((m) => vi.spyOn(m, "dispose"));
     v.dispose();
@@ -226,7 +238,7 @@ describe("light, sky, pixel ratio (L5, L7)", () => {
     expect(Math.atan2(y, Math.hypot(x, z)) * 180 / Math.PI).toBeCloseTo(35, 6);
   });
   it("applyLook sets the two lights, fog and clear colour", () => {
-    const v = new ArenaView(layout("Quarry"), fakeTextures("Quarry"), 4);
+    const v = view("Quarry", fakeTextures("Quarry"), 4);
     const sun = new THREE.DirectionalLight(), hemi = new THREE.HemisphereLight(), fog = new THREE.Fog("#000", 1400, 2600);
     const r = { setClearColor: vi.fn(), toneMappingExposure: 0 };
     v.applyLook(sun, hemi, fog, r);

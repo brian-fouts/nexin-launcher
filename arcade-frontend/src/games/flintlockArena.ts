@@ -5,6 +5,7 @@
 // draw-call / triangle budget (L1/L2) counted from the layout.
 import { ARENA_TEXTURES, type ArenaName, type TexSet } from "./flintlockArenaTextures";
 import { Heights, tileBox } from "./flintlockLogic";
+import { PARAPET_DEPTH, PARAPET_H, bakeParapet, bakeStairs, bakeWall, type Kit, type KitName } from "./flintlockKit";
 
 export const WALL_DRAW = 110; // walls block everything on the server; drawn lower so the tilted camera sees past them
 
@@ -19,15 +20,28 @@ export const tris = (m: MeshData) => m.idx.length / 3;
 /** A cliff (a drop of a whole level or more: hs.cliff) or a riser (a part-level step next to a ramp). */
 export type Face = { kind: "cliff" | "riser"; cx: number; cy: number; dx: number; dy: number; foot: number; top: number };
 
+/** Kenney kit wall piece on a wall tile (Old Fort): `wall` mid-run, `wall-pillar` at ends, corners, junctions and
+ *  lone tiles. `alongX`: the piece's run (its merlon rows) lies along world x (else along z). */
+export type WallPiece = { cx: number; cy: number; piece: "wall" | "wall-pillar"; alongX: boolean };
+/** A stair flight on a ramp tile: from `foot` (level below) up to `top` (level above), climbing toward (dx, dy). */
+export type Stair = { cx: number; cy: number; lv: number; foot: number; top: number; dx: number; dy: number };
+
+/** Arenas drawn with the Kenney castle kit (step 4); the others keep the step-3 boxes until their own step. */
+export const KIT_ARENAS: ReadonlySet<ArenaName> = new Set<ArenaName>(["Old Fort"]);
+
 export type Layout = {
   arena: ArenaName;
+  /** Kit walls, stairs and parapets (Old Fort) instead of the temporary boxes and railings. */
+  kit: boolean;
   heights: Heights;
   /** Walkable flat tiles per level 0/1/2: [cx, cy]. */
   floors: [number, number][][];
   faces: Face[];
   walls: [number, number][];
   ramps: [number, number, number][]; // cx, cy, level (0.5 / 1.5)
-  rails: Face[]; // temporary until steps 4/5: metal railings on cliff edges of level 1+ tops
+  rails: Face[]; // cliff edges of level 1+ tops: kit parapets (Old Fort), temporary railings until step 5 (Quarry)
+  wallPieces: WallPiece[];
+  stairs: Stair[];
   bases: { x: number; z: number; y: number; r: number }[];
 };
 
@@ -37,14 +51,20 @@ export function isArenaName(n: string): n is ArenaName { return n in ARENA_TEXTU
 export function arenaLayout(st: ArenaStatic): Layout {
   if (!isArenaName(st.arena)) throw new Error(`no arena art for ${st.arena}`);
   const hs = new Heights(st.grid, st.tile, st.lh, st.wall_h);
-  const L: Layout = { arena: st.arena, heights: hs, floors: [[], [], []], faces: [], walls: [], ramps: [], rails: [], bases: [] };
+  const kit = KIT_ARENAS.has(st.arena);
+  const L: Layout = { arena: st.arena, kit, heights: hs, floors: [[], [], []], faces: [], walls: [], ramps: [], rails: [], wallPieces: [],
+    stairs: [], bases: [] };
+  const isRamp = (l: number | null) => l !== null && l % 1 !== 0;
   for (let cy = 0; cy < hs.rows; cy++) for (let cx = 0; cx < hs.cols; cx++) {
     const lv = hs.levelAt(cx, cy);
-    if (lv === null) { L.walls.push([cx, cy]); continue; }
-    if (lv === 0.5 || lv === 1.5) L.ramps.push([cx, cy, lv]);
+    if (lv === null) { L.walls.push([cx, cy]); L.wallPieces.push(wallPiece(hs, cx, cy)); continue; }
+    if (isRamp(lv)) { L.ramps.push([cx, cy, lv]); L.stairs.push(stair(hs, cx, cy, lv)); }
     else L.floors[lv].push([cx, cy]);
+    if (kit && isRamp(lv)) continue; // the stair flight draws the ramp tile's sides
     for (const [dx, dy] of DIRS) {
-      const nb = hs.levelAt(cx + dx, cy + dy);
+      let nb = hs.levelAt(cx + dx, cy + dy);
+      // kit: a face toward a ramp tile runs down to the stair's foot (the wall the flight leans on)
+      if (kit && isRamp(nb)) nb = Math.floor(nb!);
       if (nb === null || nb >= lv) continue; // walls and higher ground draw their own sides
       const face: Face = { kind: hs.cliff(cx, cy, dx, dy) ? "cliff" : "riser", cx, cy, dx, dy, foot: nb * st.lh, top: lv * st.lh };
       L.faces.push(face);
@@ -55,6 +75,24 @@ export function arenaLayout(st: ArenaStatic): Layout {
   return L;
 }
 const DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+/** The kit piece for a wall tile: `wall` when its wall neighbours form one straight run through it (both ends),
+ *  else `wall-pillar` (an end, a corner, a junction or a lone tile). Runs along the axis with more wall neighbours. */
+export function wallPiece(hs: Heights, cx: number, cy: number): WallPiece {
+  const w = (dx: number, dy: number) => cx + dx >= 0 && cy + dy >= 0 && cx + dx < hs.cols && cy + dy < hs.rows && hs.levelAt(cx + dx, cy + dy) === null;
+  const e = w(1, 0), we = w(-1, 0), n = w(0, -1), s = w(0, 1);
+  const nx = +e + +we, nz = +n + +s;
+  if (nx === 2 && nz === 0) return { cx, cy, piece: "wall", alongX: true };
+  if (nz === 2 && nx === 0) return { cx, cy, piece: "wall", alongX: false };
+  return { cx, cy, piece: "wall-pillar", alongX: nx >= nz };
+}
+
+/** The stair on a ramp tile: it climbs toward the neighbour on the level above (the first in E, W, S, N order). */
+export function stair(hs: Heights, cx: number, cy: number, lv: number): Stair {
+  const foot = Math.floor(lv), top = Math.ceil(lv);
+  const up = DIRS.find(([dx, dy]) => hs.levelAt(cx + dx, cy + dy) === top) ?? DIRS.find(([dx, dy]) => (hs.levelAt(cx - dx, cy - dy) ?? -1) === foot) ?? [1, 0];
+  return { cx, cy, lv, foot, top, dx: up[0], dy: up[1] };
+}
 
 // ------------------------------------------------------------------ mesh data
 type P3 = [number, number, number];
@@ -79,9 +117,14 @@ export function floorUv(x: number, z: number, level: number, repeat: number): [n
   return [x / repeat + LEVEL_UV_OFFSET * level, -z / repeat + LEVEL_UV_OFFSET * level];
 }
 
+/** Ramp tiles whose stair flight starts on `level` (kit arenas): the floor runs on under the flight. */
+export function underStairs(L: Layout, level: number): [number, number][] {
+  return L.kit ? L.stairs.filter((s) => s.foot === level).map((s) => [s.cx, s.cy]) : [];
+}
+
 export function floorMesh(L: Layout, level: number, set: TexSet): MeshData {
   const m = mesh(), T = L.heights.tile, y = tileBox(level, L.heights.lh, WALL_DRAW).top;
-  for (const [cx, cy] of L.floors[level]) {
+  for (const [cx, cy] of [...L.floors[level], ...underStairs(L, level)]) {
     const x0 = cx * T, x1 = x0 + T, z0 = cy * T, z1 = z0 + T;
     const c: P3[] = [[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]];
     quad(m, c, c.map(([x, , z]) => floorUv(x, z, level, set.repeat)), [0, 1, 0]);
@@ -169,6 +212,7 @@ export const BOX_TRIS = 10;
 /** Temporary box walls (step 4/5 replace them), WALL_DRAW tall, in the arena's stone/rock set. */
 export function wallMesh(L: Layout, set: TexSet): MeshData {
   const m = mesh(), T = L.heights.tile;
+  if (L.kit) return m; // kit walls (kitMeshes)
   for (const [cx, cy] of L.walls) {
     const { top, h } = tileBox(null, L.heights.lh, WALL_DRAW);
     boxMesh(m, (cx + 0.5) * T, top - h / 2, (cy + 0.5) * T, T, h, T, set.repeat);
@@ -179,6 +223,7 @@ export function wallMesh(L: Layout, set: TexSet): MeshData {
 /** Temporary box ramps (steps 4/5 bring stairs), flat at the ramp's ground height as the server. */
 export function rampMesh(L: Layout, set: TexSet): MeshData {
   const m = mesh(), T = L.heights.tile;
+  if (L.kit) return m; // kit stairs
   for (const [cx, cy, lv] of L.ramps) {
     const { top, h } = tileBox(lv, L.heights.lh, WALL_DRAW);
     boxMesh(m, (cx + 0.5) * T, top - h / 2, (cy + 0.5) * T, T, h, T, set.repeat);
@@ -189,6 +234,7 @@ export function rampMesh(L: Layout, set: TexSet): MeshData {
 /** Temporary metal railings on cliff edges (steps 4/5 bring parapets and rock lips): 18 tall, inside their tile. */
 export function railMesh(L: Layout): MeshData {
   const m = mesh(), T = L.heights.tile;
+  if (L.kit) return m; // kit parapets
   for (const f of L.rails) {
     const px = (f.cx + 0.5 + f.dx * 0.47) * T, pz = (f.cy + 0.5 + f.dy * 0.47) * T;
     boxMesh(m, px, f.top + 9, pz, f.dx ? 3 : T, 18, f.dx ? T : 3, 64);
@@ -214,12 +260,55 @@ export function arenaMeshes(L: Layout): ArenaMeshes {
   };
 }
 
+// ------------------------------------------------------------------ kit pieces (Old Fort, step 4)
+/** One instance: rotation about y (radians), then translation. Rotation + translation only, so proportions hold. */
+export type Placement = { x: number; y: number; z: number; rotY: number };
+export type KitPieceKind = "wall" | "pillar" | "stairs" | "parapet";
+/** A kit piece kind as drawn: its baked geometry (world units, local), the kit file it comes from, how many materials
+ *  that file uses (one draw call each), and its instances. One InstancedMesh per kind. */
+export type KitDraw = { kind: KitPieceKind; src: KitName; mesh: MeshData; materials: number; at: Placement[] };
+
+/** A placement's world position of local point p. */
+export function place(p: [number, number, number], a: Placement): [number, number, number] {
+  const c = Math.cos(a.rotY), s = Math.sin(a.rotY);
+  return [p[0] * c + p[2] * s + a.x, p[1] + a.y, -p[0] * s + p[2] * c + a.z];
+}
+
+/** Every kit piece of a kit arena (empty for the others): walls and pillars on wall tiles (WALL_DRAW tall), a stair
+ *  flight per ramp tile turned to climb uphill, a coping parapet on every cliff edge of a level 1+ top. */
+export function kitMeshes(L: Layout, kit: Kit): KitDraw[] {
+  if (!L.kit) return [];
+  const T = L.heights.tile, lh = L.heights.lh;
+  const centre = (cx: number, cy: number) => [(cx + 0.5) * T, (cy + 0.5) * T];
+  const walls = (piece: "wall" | "wall-pillar") => L.wallPieces.filter((w) => w.piece === piece).map((w) => {
+    const [x, z] = centre(w.cx, w.cy);
+    return { x, y: 0, z, rotY: w.alongX ? Math.PI / 2 : 0 };
+  });
+  const stairs = L.stairs.map((s) => {
+    const [x, z] = centre(s.cx, s.cy);
+    return { x, y: s.foot * lh, z, rotY: Math.atan2(s.dx, s.dy) };
+  });
+  const parapets = L.rails.map((f) => {
+    const [x, z] = centre(f.cx, f.cy), off = T / 2 - PARAPET_DEPTH / 2;
+    // edges along x sit 0.5 lower, so where two parapets meet at a corner their tops never z-fight
+    return f.dx ? { x: x + f.dx * off, y: f.top, z, rotY: 0 } : { x, y: f.top - 0.5, z: z + f.dy * off, rotY: Math.PI / 2 };
+  });
+  const rise = L.stairs.length ? (L.stairs[0].top - L.stairs[0].foot) * lh : lh;
+  return ([
+    { kind: "wall", src: "wall", mesh: bakeWall(kit.wall, T, WALL_DRAW), materials: kit.wall.materials, at: walls("wall") },
+    { kind: "pillar", src: "wall-pillar", mesh: bakeWall(kit["wall-pillar"], T, WALL_DRAW), materials: kit["wall-pillar"].materials, at: walls("wall-pillar") },
+    { kind: "stairs", src: "stairs-stone", mesh: bakeStairs(kit["stairs-stone"], T, rise), materials: kit["stairs-stone"].materials, at: stairs },
+    { kind: "parapet", src: "wall-half", mesh: bakeParapet(kit["wall-half"], T, PARAPET_DEPTH, PARAPET_H), materials: kit["wall-half"].materials, at: parapets },
+  ] as KitDraw[]).filter((d) => d.at.length);
+}
+
 export type Budget = { calls: number; tris: number; floorAndCliffTris: number; pieces: Record<string, { calls: number; tris: number }> };
 
 /** L1/L2: draw calls and triangles of the arena, from the layout (one call per non-empty piece mesh; 2 per base). */
-export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L)): Budget {
+export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L), K: KitDraw[] = []): Budget {
   const pieces: Budget["pieces"] = {};
   const add = (k: string, m: MeshData) => { if (tris(m)) pieces[k] = { calls: 1, tris: tris(m) }; };
+  for (const d of K) pieces[d.kind] = { calls: d.materials, tris: d.at.length * tris(d.mesh) };
   M.floors.forEach((f, i) => add(`floor${i}`, f));
   add("cliffs", M.cliffs);
   add("walls", M.walls);
@@ -247,6 +336,9 @@ export type ArenaLook = {
   stoneShade: number;
   /** normalScale on the floor and stone/rock materials (step 3 review: the Quarry read as flat clay). */
   normalScale: number;
+  /** Kit arenas: the grey of each kit piece kind under stoneShader (neutral: no Kenney colour). Parapets read lighter
+   *  than the floor they sit on (brief: ≥ 0.06). */
+  kitShade?: Record<KitPieceKind, number>;
 };
 
 /** The brief's "Light and surroundings": Old Fort late afternoon, Quarry midday haze. Still exactly 2 lights (L5). */
@@ -261,6 +353,7 @@ export const ARENA_LOOK: Record<ArenaName, ArenaLook> = {
     floorShade: [0.52, 0.76, 1],
     stoneShade: 0.95,
     normalScale: 1,
+    kitShade: { wall: 0.3, pillar: 0.3, stairs: 0.33, parapet: 0.62 }, // rendered (step 4 harness): walls 0.43, stairs 0.47, parapets 0.61 on 0.52 floors
   },
   Quarry: {
     sky: "#a59c8c",

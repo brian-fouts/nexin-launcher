@@ -4,7 +4,9 @@
 // (matrixAutoUpdate off), no lights of its own (the scene's sun + hemisphere are set from ARENA_LOOK), no shadows.
 // Textures come in through the load gate (flintlockScene.ts) and are uploaded + compiled before the first frame.
 import * as THREE from "three";
-import { ARENA_LOOK, BASE_SEGMENTS, arenaMeshes, sunPosition, type Layout, type MeshData } from "./flintlockArena";
+import { ARENA_LOOK, BASE_SEGMENTS, arenaMeshes, kitMeshes, sunPosition, type KitDraw, type Layout, type MeshData } from "./flintlockArena";
+import type { Kit } from "./flintlockKit";
+import { paintAttr, stone } from "./stoneShader";
 import { ARENA_TEXTURES, type TexSet } from "./flintlockArenaTextures";
 import { TEAM } from "./flintlockLogic";
 
@@ -30,8 +32,33 @@ function geometry(d: MeshData): THREE.BufferGeometry {
   return g;
 }
 
+/** The stoneShader's world-space grain, made instance-aware: its patch reads the model matrix only, so on an
+ *  InstancedMesh every instance would sample the same local grain. Same look, per-instance world position. */
+export const STONE_GRAIN_VS = "vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNorm = normalize(mat3(modelMatrix) * objectNormal);";
+export const STONE_GRAIN_VS_INSTANCED = `
+#ifdef USE_INSTANCING
+vGPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vGNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+#else
+${STONE_GRAIN_VS}
+#endif`;
+
+/** A kit piece material: a neutral grey (no map: the kit's colormap is never loaded, so no Kenney colour) under
+ *  stoneShader, its grain the arena's dressed stone in world space at the set's repeat. */
+export function kitMaterial(shade: number, grain: THREE.Texture, repeat: number): THREE.MeshStandardMaterial {
+  const m = stone(new THREE.MeshStandardMaterial({ color: new THREE.Color(shade, shade, shade) }), grain, 1 / repeat) as THREE.MeshStandardMaterial;
+  const inner = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    inner.call(m, sh, r);
+    if (!sh.vertexShader.includes(STONE_GRAIN_VS)) throw new Error("stoneShader grain patch changed");
+    sh.vertexShader = sh.vertexShader.replace(STONE_GRAIN_VS, STONE_GRAIN_VS_INSTANCED);
+  };
+  m.customProgramCacheKey = () => "stone-paint-instanced";
+  return m;
+}
+
 /** The renderer calls the load gate needs (a WebGLRenderer, or a stub in tests). */
-export type GateRenderer = { initTexture(t: THREE.Texture): void; compile(s: THREE.Object3D, c: THREE.Camera): unknown };
+export type GateRenderer = { initTexture(t: THREE.Texture): void; compile(s: THREE.Object3D, c: THREE.Camera): unknown;
+  compileAsync?(s: THREE.Object3D, c: THREE.Camera): Promise<unknown> };
 
 export class ArenaView {
   readonly group = new THREE.Group();
@@ -40,8 +67,10 @@ export class ArenaView {
   readonly textures: THREE.Texture[];
   private geos: THREE.BufferGeometry[] = [];
 
-  /** `tex`: the loaded textures by URL (arenaTextureUrls of this arena). */
-  constructor(readonly layout: Layout, tex: Map<string, THREE.Texture>, maxAniso: number) {
+  readonly kit: THREE.InstancedMesh[] = [];
+
+  /** `tex`: the loaded textures by URL (arenaTextureUrls of this arena); `kit`: the castle kit pieces (kit arenas). */
+  constructor(readonly layout: Layout, tex: Map<string, THREE.Texture>, maxAniso: number, kit: Kit | null = null) {
     const arena = layout.arena, look = ARENA_LOOK[arena], sets = ARENA_TEXTURES[arena];
     this.group.name = `arena:${arena}`;
     this.textures = [...tex.values()];
@@ -61,13 +90,18 @@ export class ArenaView {
       if (!d.idx.length) return;
       const r = Array.isArray(floorSet.roughness) ? floorSet.roughness[lv] : floorSet.roughness;
       const mesh = this.add(d, std(floorSet, look.floorShade[lv], r), `floor${lv}`);
-      this.floors[lv] = mesh;
+      if (mesh) this.floors[lv] = mesh;
     });
-    const stone = std(stoneSet, look.stoneShade, stoneSet.roughness as number);
-    this.add(M.cliffs, stone, "cliffs");
-    this.add(M.walls, stone, "walls"); // temporary (steps 4/5)
-    this.add(M.ramps, stone, "ramps"); // temporary (steps 4/5)
-    this.add(M.rails, this.mat(new THREE.MeshStandardMaterial({ color: "#9aa3ab", metalness: 0.6, roughness: 0.4 })), "rails"); // temporary
+    const stoneMat = std(stoneSet, look.stoneShade, stoneSet.roughness as number);
+    this.add(M.cliffs, stoneMat, "cliffs");
+    this.add(M.walls, stoneMat, "walls"); // temporary until step 5 (Quarry)
+    this.add(M.ramps, stoneMat, "ramps"); // temporary until step 5 (Quarry)
+    this.add(M.rails, this.mat(new THREE.MeshStandardMaterial({ color: "#9aa3ab", metalness: 0.6, roughness: 0.4 })), "rails"); // temporary (Quarry)
+    if (layout.kit) {
+      if (!kit) throw new Error("arena kit missing");
+      const grain = get(stoneSet.diffuse, true)!;
+      for (const d of kitMeshes(layout, kit)) this.addKit(d, this.mat(kitMaterial(look.kitShade![d.kind], grain, stoneSet.repeat)));
+    }
     // temporary until step 6: the flag rooms' team ring and glow disc
     layout.bases.forEach((b, t) => {
       const ringG = this.geo(new THREE.RingGeometry(b.r - 10, b.r, BASE_SEGMENTS));
@@ -85,7 +119,24 @@ export class ArenaView {
   private mat<T extends THREE.Material>(m: T): T { this.materials.push(m); return m; }
   private geo(g: THREE.BufferGeometry) { g.computeBoundingSphere(); this.geos.push(g); return g; }
 
-  private add(d: MeshData, m: THREE.Material, name: string): THREE.Mesh {
+  /** One InstancedMesh per kit piece kind (one draw call), static. */
+  private addKit(d: KitDraw, m: THREE.Material) {
+    const g = this.geo(geometry(d.mesh));
+    paintAttr(g, false); // all stone: nothing takes a player colour
+    const im = new THREE.InstancedMesh(g, m, d.at.length);
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), mx = new THREE.Matrix4();
+    d.at.forEach((a, i) => im.setMatrixAt(i, mx.compose(new THREE.Vector3(a.x, a.y, a.z), q.setFromAxisAngle(up, a.rotY), one)));
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    im.name = `kit:${d.kind}`;
+    im.matrixAutoUpdate = false;
+    im.updateMatrix();
+    this.kit.push(im);
+    this.group.add(im);
+  }
+
+  private add(d: MeshData, m: THREE.Material, name: string): THREE.Mesh | null {
+    if (!d.idx.length) return null;
     const mesh = new THREE.Mesh(this.geo(geometry(d)), m);
     mesh.name = name;
     mesh.matrixAutoUpdate = false; // static (L6)
@@ -114,10 +165,13 @@ export class ArenaView {
   }
 
   /** L4: upload every texture and compile every material now (inside the gate), so the first frame has no stall. */
-  prepare(r: GateRenderer, scene: THREE.Object3D, camera: THREE.Camera) {
+  prepare(r: GateRenderer, scene: THREE.Object3D, camera: THREE.Camera): Promise<void> {
     for (const t of this.textures) r.initTexture(t);
-    r.compile(scene, camera);
+    // compileAsync waits for the driver to finish linking (parallel shader compile): the kit's stone program took
+    // ~290 ms on the first frame with a plain compile() (step 4 harness)
+    return Promise.resolve(r.compileAsync ? r.compileAsync(scene, camera) : r.compile(scene, camera)).then(() => undefined);
   }
+
 
   dispose() {
     this.group.removeFromParent();

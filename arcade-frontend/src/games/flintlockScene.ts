@@ -13,6 +13,7 @@ import { WALL_DRAW, arenaLayout, loadGate, type ArenaStatus, type Layout } from 
 import { arenaFetchUrls, arenaTextureUrls } from "./flintlockArenaTextures";
 import { artUrl } from "../artVersion";
 import { ArenaView } from "./flintlockArenaView";
+import { KIT_PIECES, kitUrl, parseGlb, type Kit, type KitMesh } from "./flintlockKit";
 import { RING_MS, explosionParts, fireColor, partAlpha, partAt, scorchAlpha, type Part, type PartKind } from "./flintlockFxLogic";
 
 const CAM = { up: 820, back: 430, fov: 45 };
@@ -115,16 +116,26 @@ export class FlintScene {
     let layout: Layout;
     try { layout = arenaLayout(st); } catch (e) { console.error(e); this.arenaState = "error"; return; }
     const urls = arenaTextureUrls(layout.arena), fetchUrls = arenaFetchUrls(layout.arena);
-    const loader = new THREE.TextureLoader();
-    loadGate(fetchUrls.map((u) => () => loader.loadAsync(u))).then((texs) => {
+    const loader = new THREE.TextureLoader(), files = new THREE.FileLoader().setResponseType("arraybuffer");
+    // kit arenas: the castle kit GLBs (read raw, never their colormap) inside the same gate (C3)
+    const kitNames = layout.kit ? KIT_PIECES : [];
+    const tasks: (() => Promise<THREE.Texture | KitMesh>)[] = [
+      ...fetchUrls.map((u) => () => loader.loadAsync(u)),
+      ...kitNames.map((n) => () => files.loadAsync(kitUrl(n, base())).then((b) => parseGlb(b as ArrayBuffer, n))),
+    ];
+    loadGate(tasks).then((got) => {
+      const texs = got.slice(0, urls.length) as THREE.Texture[];
       if (this.dead || token !== this.arenaToken) { texs.forEach((t) => t.dispose()); return; }
-      const view = new ArenaView(layout, new Map(urls.map((u, i) => [u, texs[i]])), this.renderer.capabilities.getMaxAnisotropy());
+      const kit = layout.kit ? Object.fromEntries(kitNames.map((n, i) => [n, got[urls.length + i]])) as Kit : null;
+      const view = new ArenaView(layout, new Map(urls.map((u, i) => [u, texs[i]])), this.renderer.capabilities.getMaxAnisotropy(), kit);
       view.applyLook(this.sun, this.hemi, this.scene.fog as THREE.Fog, this.renderer);
       this.scene.add(view.group);
-      view.prepare(this.renderer, this.scene, this.camera);
-      this.arenaView = view;
-      this.arenaState = "ready";
-    }, (e) => {
+      this.arenaView = view; // disposed with the scene even while it compiles
+      return view.prepare(this.renderer, this.scene, this.camera).then(() => {
+        if (this.dead || token !== this.arenaToken) return;
+        this.arenaState = "ready";
+      });
+    }).catch((e) => { // a failed fetch, a bad GLB or a failed compile: the HUD error, no fallback shapes (C3)
       if (token !== this.arenaToken) return;
       console.error("Flintlock arena art failed to load", e);
       this.arenaState = "error";
