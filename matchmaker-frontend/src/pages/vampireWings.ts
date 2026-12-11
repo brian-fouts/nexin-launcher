@@ -46,6 +46,12 @@ export const POSES: Record<string, Pose> = {
   rake: { frame: 'body', rigid: [-10, -35, -14] },
   // the pounce's downstroke (17Re: fliers always flap): the spread swept down and forward, tips toward the floor (span stays <= 4 m)
   beatDown: { frame: 'body', rigid: [40, 0, -60] },
+  // the fist strike (17Rf): on the punch the wings pull in tight, elbows back, out of the arm's way
+  tuck: { frame: 'body', dirs: { upper: [0.15, -0.11, -0.3], forearm: [0.35, 1, -0.3] }, fan: { toward: [0.3, -0.94, -0.12], deg: [170, 173, 176] } },
+  // the wing strike (17Rf): wound up flared back (rolled out and down like the spread, so no sail over his head),
+  // then whipped forward together, tips slashing down in front of him
+  windBack: { frame: 'body', rigid: [-25, 55, -60] },
+  slam: { frame: 'body', rigid: [70, -60, -40] },
   // half-open, curling forward round the prey
   bite: { frame: 'body', dirs: { upper: [0.6, 0.35, 0.35], forearm: [0.25, -0.1, 0.95] }, fan: { toward: [-0.2, -0.6, 0.75], deg: [30, 45, 62] } },
   // limp on the floor beside the body, struts bent in a loose fan (not a flat rug)
@@ -56,6 +62,8 @@ const MIX: Record<string, [string, string, number]> = {
   flinch: ['fold', 'flare', 0.3], half: ['fold', 'flare', 0.45],
   // 17Re life: the pounce lands folding in two steps, the feed mantles, the rise's holds stir
   spreadHalf: ['fold', 'spread', 0.5], biteOpen: ['bite', 'flare', 0.25], crumpleUp: ['crumple', 'flare', 0.12], halfFold: ['fold', 'flare', 0.3],
+  // 17Rf: the wing strike's whip pulls the wings half shut before they snap forward (never broadside past 4 m)
+  whip: ['fold', 'windBack', 0.5],
 }
 
 /** Key poses per clip: [seconds, pose]; plus a sway (degrees, cycles per clip, axis) on the roots. */
@@ -75,6 +83,11 @@ export function timeline(name: string, d: number, landing?: number): { keys: [nu
       const land = landing ?? 0.7 * d, up = Math.max(0.3, land - 0.95)
       return { keys: [[0, 'fold'], [up, 'spread'], [up + 0.3, 'beatDown'], [up + 0.6, 'spread'], [land, 'spread'], [land + 0.3, 'spreadHalf'], [land + 0.6, 'fold']] }
     }
+    // fist strike (17Rf): a small flare on the wind-up, wings tucked back while the fist lands, refolded by the end
+    case 'punch': return { keys: [[0, 'fold'], [0.18 * d, 'flinch'], [0.4 * d, 'tuck'], [0.7 * d, 'tuck'], [Math.max(0.85 * d, d - 0.1), 'fold']] }
+    // wing strike (17Rf): open, wound up flared back while the arms rise, whipped forward together as he slams down,
+    // held a beat, then refolded through a half step
+    case 'wingstrike': return { keys: [[0, 'fold'], [0.17 * d, 'spreadHalf'], [0.33 * d, 'windBack'], [0.43 * d, 'windBack'], [0.48 * d, 'whip'], [0.53 * d, 'slam'], [0.66 * d, 'slam'], [0.83 * d, 'spreadHalf'], [d - 0.05, 'fold']] }
     case 'hit': return { keys: [[0, 'fold'], [0.2, 'flinch'], [Math.max(0.5, 0.8 * d), 'fold']] }
     // a short spasm, then limp (crumple hangs from the shoulders while the body falls, and lies on the floor after)
     case 'die': return { keys: [[0, 'fold'], [0.15, 'flinch'], [0.35, 'flinch'], [0.6, 'crumple']] }

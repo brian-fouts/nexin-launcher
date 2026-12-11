@@ -273,6 +273,14 @@ in order to attack. the only time it should try to touch the ground is when it d
   shins 60% toward take-off (no horizontal dive, no trailing legs). Wings: spread on take-off, one full beat in the
   air (`beatDown`), fold over 0.6 s after landing through a half step. Feed wings mantle every 0.6 s; Rise holds
   breathe (Spine1, Neck) and the wings stir. Films: /tmp/vr/mo2 (Feed, Dash, Rise), /tmp/vr/mo3 (Pounce).
+- **17Rf (2026-12-11): two more attacks** (owner: "2 different attack animations: 1 with fists and one with the
+  wings"; the Claw rake stays). `punch` "Fist strike" = Mixamo Right Hook (Right Hook Punch From Idle): the build's
+  per-clip counter-turn (NOYAWC punch:0.55:Spine) keeps him facing forward with half the torso drive, feet planted;
+  wings flare a little on the wind-up and tuck in on the punch. `wingstrike` "Wing strike" = Mixamo Zombie Overhead
+  Two-Hand Attack as the body (arms up, lean and slam, feet braced), cut to its first 3.0 s (CUT; the source holds
+  still to 4.6 s); wings open, wind up flared back and rolled down (`windBack`), pull half shut (`whip`) and snap
+  forward, tips slashing down in front (`slam`), then refold. Span <= 4 m, tips above the floor (tests). Game LOD
+  lodpost tolerance 4e-3 -> 7e-3 (13 clips: 586 KB <= 600 KB). Sources vr/src/{punch,wingstrike}.glb.
 - **Creature-from-human rule (new, general):** "a human with X traits" = a human source with the traits added (wings,
   claws, fangs, ears); never an X-creature source with human clothes added.
 

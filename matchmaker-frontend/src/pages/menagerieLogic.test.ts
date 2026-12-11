@@ -170,8 +170,9 @@ describe('the Vampire (17R redo: a human in people clothes, bat traits)', () => 
     for (const verb of ['walk', 'attack', 'hit', 'die']) expect(b.map((x) => x.verb)).toContain(verb)
     expect(b.find((x) => x.verb === 'attack')!.label).toBe('Claw rake')
     // 17Rd: the extra clips, each with its own button label (run is a gait: plain "Run")
-    const x = buttons(['walk', 'run'], ['attack', 'bite', 'hiss', 'pounce', 'rise', 'dash', 'hit', 'die'], v.labels)
-    const want: Record<string, string> = { bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' }
+    const x = buttons(['walk', 'run'], ['attack', 'bite', 'hiss', 'pounce', 'rise', 'dash', 'punch', 'wingstrike', 'hit', 'die'], v.labels)
+    // 17Rf (owner: one attack with fists, one with the wings; the Claw rake stays)
+    const want: Record<string, string> = { bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash', punch: 'Fist strike', wingstrike: 'Wing strike', attack: 'Claw rake' }
     for (const [verb, l] of Object.entries(want)) expect(x.find((y) => y.verb === verb)!.label).toBe(l)
     expect(x.find((y) => y.verb === 'run')!.kind).toBe('gait')
     for (const id of ['harpy', 'fae']) expect(CHARACTERS.find((c) => c.id === id)).toBeDefined()

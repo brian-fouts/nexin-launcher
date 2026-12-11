@@ -142,6 +142,16 @@
       "file": "vr/src/dash2.glb",
       "clip": "dash2",
       "scale": 100
+    },
+    "punch": {
+      "file": "vr/src/punch.glb",
+      "clip": "punch",
+      "scale": 100
+    },
+    "wingstrike": {
+      "file": "vr/src/wingstrike.glb",
+      "clip": "wingstrike",
+      "scale": 100
     }
   }
 }
