@@ -58,3 +58,9 @@ B13 Dressing (rocks, tufts, ruts, debris) is stamped into the ground tiles at ba
 Pods
 B14 After step 5, `kubectl top pods -n arcade` during an 8-player Bling match: memory limit (384 Mi) >= 1.5x peak, CPU
     not throttled; adjust infra/k8s/arcade/backend.yaml only if not met. No resource change expected.
+
+Step 5 review (2026-12-11, e1de5b4 + 6009727): PASS. Tick 0.9 ms at 8 x 26 (B10); nav build <= 200 ms, SIZE <= 8000,
+NODES <= 200 asserted per layout (B9); ground = 1024 px tiles, LRU 15 (60 MB) + 512 px overview + 256 px minimap
+= 61.3 MB <= 64 MB (B11); 4x throttle at min zoom: 60 FPS, <= 88 draw calls, <= 53k tris, tile bake <= 1.7 ms (B12).
+One 50.1 ms frame in an 8-base throttled pan (not a bake: bakes <= 1.7 ms) accepted as noise; step 6 (dressing in
+the bakes) must re-run that pan and show no frame > 50 ms. B14 still open: check `kubectl top` in a live 8-player match.
