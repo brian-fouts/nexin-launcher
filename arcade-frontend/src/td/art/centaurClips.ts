@@ -41,6 +41,30 @@ export function legAngles(p: number, swing: number, lift: number, hind: boolean)
   return hind ? [hip, -lift * up, lift * 0.9 * up] : [hip, -lift * up, -0.45 * lift * up]
 }
 
+/** The centaur model's bow (Arco), quiver (Carcaj) and arrows (Flechas): separate meshes, by glTF mesh name. Our
+ *  centaurs are melee (owner: they "are supposed to kick"; then "holds a bow but does a melee attack. makes no sense"),
+ *  so they carry no bow. The shoulder guard (Hombrera) stays. */
+export const CENTAUR_GEAR = /^(Arco|Carcaj|Flechas)_/;
+
+/** The glTF node names whose mesh is centaur gear (CENTAUR_GEAR), from the file's JSON (the loader names each three.js
+ *  object after its node, "Object_20", and drops the mesh's own name). */
+export function centaurGearNodes(json: { nodes?: { name?: string; mesh?: number }[]; meshes?: { name?: string }[] }): Set<string> {
+  const out = new Set<string>();
+  for (const n of json.nodes ?? []) {
+    const m = n.mesh === undefined ? undefined : json.meshes?.[n.mesh];
+    if (n.name && m?.name && CENTAUR_GEAR.test(m.name)) out.add(n.name);
+  }
+  return out;
+}
+
+/** Hide the centaur's bow, quiver and arrows (centaurGearNodes) in a loaded model; returns how many meshes it hid. */
+export function hideCentaurGear(root: THREE.Object3D, json: Parameters<typeof centaurGearNodes>[0]): number {
+  const gear = centaurGearNodes(json);
+  let hid = 0;
+  root.traverse((o) => { if (gear.has(o.name) && (o as THREE.Mesh).isMesh) { o.visible = false; hid++ } });
+  return hid;
+}
+
 /** Is this the centaur's rig? */
 export const isCentaurRig = (root: THREE.Object3D) => !!root.getObjectByName(boneName(root, 'Hub001'))
 
