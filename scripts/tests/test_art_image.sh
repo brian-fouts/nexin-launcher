@@ -9,6 +9,9 @@ has()   { if [[ "$3" == *"$2"* ]]; then echo "ok   $1"; else echo "FAIL $1: [$2]
 ART_IMAGE_LIB_ONLY=1 . "$DIR/art-image.sh"
 set +e +o pipefail
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+# the fixtures reuse real model ids (vampire-demon, mummy): keep them off the real clip list (rule clip-list)
+real_clips=$(env -u ART_MODEL_CLIPS node --input-type=module -e "import { MODEL_CLIPS } from '$DIR/art-check.mjs'; console.log(MODEL_CLIPS.centaur.join())")
+echo '{}' > "$T/model-clips.json"; export ART_MODEL_CLIPS="$T/model-clips.json"
 mkdir -p "$T/a/characters" && echo one > "$T/a/characters/x.glb" && echo two > "$T/a/y.txt" && touch "$T/a/.DS_Store"
 l=$(art_files "$T/a")
 check "listing: every file, sorted, with its sha256" "2" "$(wc -l <<< "$l" | tr -d ' ')"
@@ -101,6 +104,28 @@ out=$(node --input-type=module -e "
   const r = checkFolder('$T/fx/wj', { 'characters/wraith.glb': { sha, rules: ['joints'], reason: 'test' } })
   console.log(r.rows[0].fails.map((x) => x.rule).join(','), r.rows[0].allowed.length, r.config.length)")
 check "horror five: a wraith ALLOW entry is ignored (still fails) and is itself an error" "joints 0 1" "$out"
+# owner rule 2026-12-08 (plan step 13): only the named temporary exceptions may be excused a move/attack/hit/die, and
+# a model listed in menagerieModelClips.json must carry exactly those clips (rule clip-list)
+out=$(node --input-type=module -e "
+  import { configErrors, CLIP_KIND_EXCEPTIONS, ALLOW, KINDS } from '$CHECK'
+  const allow = (id, rules) => ({ ['characters/' + id + '.glb']: { sha: 'x', rules, reason: 't' } })
+  console.log(CLIP_KIND_EXCEPTIONS.join(','), configErrors(allow('zombie', ['hit']), {}).length, configErrors(allow('zombie', ['joints']), {}).length,
+    configErrors(allow('centaur', ['hit']), {}).length, configErrors().length,
+    Object.entries(ALLOW).every(([rel, a]) => !a.rules.some((r) => KINDS.includes(r)) || CLIP_KIND_EXCEPTIONS.some((id) => rel.endsWith('/' + id + '.glb'))))
+  console.log(configErrors(allow('beast', ['die', 'joints']), {})[0])")
+check "clip rule: only centaur and the dragons may be excused a clip kind, and ALLOW keeps to that" "centaur,fire-dragon,ice-dragon 1 0 0 0 true" "$(sed -n 1p <<< "$out")"
+check "clip rule: the error names the model and the kinds" "ALLOW characters/beast.glb: may not excuse die (owner rule: move, attack, hit and die are required)" "$(sed -n 2p <<< "$out")"
+node "$FX" "$T/fx/cl" pass
+out=$(node --input-type=module -e "
+  import { checkFolder } from '$CHECK'
+  const run = (mc) => checkFolder('$T/fx/cl', {}, {}, mc).rows.filter((r) => r.file === 'characters/beast.glb')[0].fails.map((f) => f.rule).join(',') || 'pass'
+  const names = checkFolder('$T/fx/cl', {}, {}, {}).rows[0].m.clips.map((c) => c.name)
+  console.log(run({}), run({ beast: names }), run({ beast: [...names].reverse() }), run({ beast: names.slice(1) }))")
+check "clip-list: the gate reads matchmaker-frontend's menagerieModelClips.json by default" "Idle" "$real_clips"
+check "clip-list: unlisted passes, same clips (any order) pass, a different list fails" "pass pass pass clip-list" "$out"
+out=$(node "$CHECK" --clip-list "$T/fx/cl" beast)
+has "clip-list: --clip-list prints the line to record" '"beast": [' "$out"
+node "$CHECK" --clip-list "$T/fx/cl/none" > /dev/null 2>&1; check "clip-list: no folder, usage error" 2 $?
 
 # ---- the shared animation cut-down, scripts/art-anim.mjs: a fixture clip shrinks
 out=$(node --input-type=module -e "

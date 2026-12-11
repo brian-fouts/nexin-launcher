@@ -13,6 +13,9 @@
 //
 // Clips (F2): the clip names come from matchmaker-frontend/src/pages/menagerieClips.json, the list
 // menagerieLogic.ts uses too. Every model needs a move, attack, hit and die clip, each longer than minSeconds.
+// Clip list (owner rule 2026-12-08, plan step 13): a model listed in menagerieModelClips.json must have exactly those
+// clip names in its full .glb (rule clip-list; menagerieClipRule.test.ts checks the Menagerie entries against it).
+// Usage: node scripts/art-check.mjs --clip-list <folder> [model id...]  prints the JSON lines to record.
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
@@ -21,6 +24,11 @@ import { fileURLToPath } from 'url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const CLIPS = JSON.parse(fs.readFileSync(path.join(HERE, '../matchmaker-frontend/src/pages/menagerieClips.json'), 'utf8'))
 export const KINDS = ['move', 'attack', 'hit', 'die']
+/** menagerieModelClips.json (ART_MODEL_CLIPS: another file, for the gate's own fixture tests). */
+export const MODEL_CLIPS = JSON.parse(fs.readFileSync(process.env.ART_MODEL_CLIPS || path.join(HERE, '../matchmaker-frontend/src/pages/menagerieModelClips.json'), 'utf8'))
+/** The only models ALLOW may excuse a missing move/attack/hit/die (temporary, owner rule 2026-12-08: never add one;
+ * the same names as CLIP_RULE_EXCEPTIONS in menagerieClipRule.test.ts). */
+export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
 
 const MB = 1024 * 1024
 /** F3: full models, characters/*.glb */
@@ -119,6 +127,10 @@ export function configErrors(allow = ALLOW, allClips = ALL_CLIPS) {
     if (drop.some((c, i) => c !== droppable[i])) errs.push(`ALL_CLIPS ${id}: may drop only ${droppable.join(', then ')} (got ${drop.join(', ')})`)
   }
   for (const rel of Object.keys(allow)) if (NEVER_ALLOW.includes(modelId(rel))) errs.push(`ALLOW ${rel}: ${modelId(rel)} must pass, it may never be allowed`)
+  for (const [rel, { rules }] of Object.entries(allow)) {
+    const kinds = rules.filter((r) => KINDS.includes(r))
+    if (kinds.length && !CLIP_KIND_EXCEPTIONS.includes(modelId(rel))) errs.push(`ALLOW ${rel}: may not excuse ${kinds.join(', ')} (owner rule: move, attack, hit and die are required)`)
+  }
   return errs
 }
 
@@ -342,7 +354,15 @@ export function check(m, kind, full, id = null, allClips = ALL_CLIPS) {
 }
 
 /** Every character file in an art folder, checked: [{ file, kind, m, fails, warns, allowed }]. */
-export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS) {
+/** clip-list: the full model's clip names against its menagerieModelClips.json line (unlisted models: no check). */
+export function clipListFails(id, m, modelClips = MODEL_CLIPS) {
+  const want = modelClips[id]
+  if (!want || m.error) return []
+  const have = m.clips.map((c) => c.name).sort()
+  return have.join() === [...want].sort().join() ? [] : [{ rule: 'clip-list', msg: `clips ${have.join(', ')} but menagerieModelClips.json has ${want.join(', ')} (update it: node scripts/art-check.mjs --clip-list <folder> ${id})` }]
+}
+
+export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS, modelClips = MODEL_CLIPS) {
   const list = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.glb')).sort() : [])
   const fullNames = list(path.join(dir, 'characters')), gameNames = list(path.join(dir, 'characters/game'))
   const measured = new Map(), rows = []
@@ -354,6 +374,7 @@ export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS) {
     const m = get(rel)
     const fullRel = 'characters/' + path.basename(rel), full = kind === 'game' && fullNames.includes(path.basename(rel)) ? get(fullRel) : null
     const r = m.error ? { fails: [{ rule: 'glb', msg: m.error }], warns: [], kinds: {} } : check(m, kind, full && !full.error ? full : null, modelId(rel), allClips)
+    if (kind === 'full') extra = [...extra, ...clipListFails(modelId(rel), m, modelClips)]
     const entry = NEVER_ALLOW.includes(modelId(rel)) ? null : allow[rel], fails = [...extra, ...r.fails]
     const rules = entry && entry.sha === sha12(path.join(dir, rel)) ? entry.rules : []
     rows.push({ file: rel, kind, m, warns: r.warns, kinds: r.kinds,
@@ -400,6 +421,17 @@ export function report({ rows, stale, config = [] }, allow = ALLOW) {
   return { text: lines.join('\n'), failed }
 }
 
+/** The menagerieModelClips.json lines for the full models in <folder>/characters (all, or the ids given). */
+function clipList(dir, ids) {
+  const d = dir && path.join(dir, 'characters')
+  if (!d || !fs.existsSync(d)) { console.error('usage: node scripts/art-check.mjs --clip-list <art folder> [model id...]'); return 2 }
+  for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.glb')).sort()) {
+    const id = modelId(f)
+    if (!ids.length || ids.includes(id)) console.log(`  ${JSON.stringify(id)}: ${JSON.stringify(measure(path.join(d, f)).clips.map((c) => c.name).sort())},`)
+  }
+  return 0
+}
+
 function main(argv) {
   const reportOnly = argv.includes('--report'), dir = argv.filter((a) => a !== '--report')[0]
   if (!dir || !fs.existsSync(dir)) { console.error('usage: node scripts/art-check.mjs [--report] <art folder>'); return 2 }
@@ -414,5 +446,6 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   const argv = process.argv.slice(2)
   // per-model clip pose check (scripts/art-pose.mjs), not part of the default gate
   if (argv[0] === '--clip-pose') import('./art-pose.mjs').then((p) => { process.exitCode = p.main(argv.slice(1)) })
+  else if (argv[0] === '--clip-list') process.exitCode = clipList(argv[1], argv.slice(2))
   else process.exitCode = main(argv)
 }

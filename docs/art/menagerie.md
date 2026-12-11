@@ -1640,3 +1640,32 @@ Built in 1848299; shots in ~/nexin-art-work/frosttint/rv/. Lit belly b/r 0.87 ->
 5. PASS: Troll and Wendigo identical in the before/after lineup (pixels unchanged per artist).
 6. PASS: FROST_GIANT_TINT in menagerieLogic.ts, menagerieTint.test.ts; no .glb, texture or art.lock change.
 Note for later: horns/tusks were already blue-white; if the owner wants more, raise to #DCE8FF, not further.
+
+## Animation rule audit (plan 2026-12-08 step 13, 2026-12-11): for the art-director
+
+Owner's hard rule (2026-12-08): "you may not ever import managerie creatures that are missing an animation for:
+movement, attack, being hit, or dying." Checked two ways:
+
+- **Per Menagerie entry** (`matchmaker-frontend/src/pages/menagerieClipRule.test.ts`): the creature as the page
+  plays it: a move gait (walk/run/fly; any procedural-animals gait), plus an attack, hit and die action (names in
+  `menagerieClips.json`). Model clips come from `menagerieModelClips.json` (each full .glb's clip names); code-made
+  clips count (centaurClips.ts, a dragon's breath move and code death). Beasts are built with procedural-animals.
+- **Per file** (`scripts/art-check.mjs`, run by art-image.sh): unchanged kind rules; new rule `clip-list` (a model's
+  .glb must have exactly its recorded clip names) and `CLIP_KIND_EXCEPTIONS`: only the three below may ever be
+  excused a kind in ALLOW. `node scripts/art-check.mjs --clip-list <art folder> <id>` prints the line to record.
+
+Audit (art folder of 2026-12-11; every entry but the buildings):
+
+| Creature | In the .glb | Missing (as played) | Note |
+|---|---|---|---|
+| Centaur (`centaur`) | Idle only | **hit** | walk, run (gallop), attack (rear), die are code-made (centaurClips.ts) |
+| Fire dragon (`fire-dragon`) | fly, walk, run, idle, sit | **hit** | attack = breath on the fly clip; death posed in code (dragonPose) |
+| Ice dragon (`ice-dragon`) | fly, walk, run, idle, sit | **hit** | as the fire dragon |
+| everyone else (24 models, the Catapult Wagon, 12 procedural beasts incl. the TD spider, wolf, rat, bear) | | none | |
+
+The three are a named, temporary exception list in the test (`CLIP_RULE_EXCEPTIONS`) and in art-check
+(`CLIP_KIND_EXCEPTIONS`); a fixed creature fails the test until its entry is removed, and no new creature may be
+added to either list. Plan: the artist adds a hit (centaur: code-made flinch like its other clips; dragons: a hit
+clip or a code-made recoil); none is pulled from the page until the art-director decides. Not on the page and not
+checked: werewolf (pulled 2026-12-11; its parked file has all four) and flesh-golem (in progress; its file has all
+four: walk, smash, hit, die): record each in menagerieModelClips.json when its entry is added.

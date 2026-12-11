@@ -1,0 +1,95 @@
+// Owner's hard rule (2026-12-08): "you may not ever import managerie creatures that are missing an animation for:
+// movement, attack, being hit, or dying." Plan docs/feedback-2026-12-08.md step 13. Every Menagerie creature, as the
+// page plays it, needs a move gait and an attack, hit and die action. The model clip names come from the .glb files
+// (menagerieModelClips.json, kept in step with the files by scripts/art-check.mjs rule clip-list); the beasts are
+// built here with procedural-animals; code-made clips (centaur, dragon death) are added as menagerieCharacter adds them.
+import * as THREE from 'three'
+import { createAnimal } from 'procedural-animals'
+import { describe, expect, it } from 'vitest'
+import { ALL, CLIP_KINDS, type Creature } from './menagerieLogic'
+import { WagonActor } from './menagerieWagon'
+import modelClips from './menagerieModelClips.json'
+
+type Kind = 'move' | 'attack' | 'hit' | 'die'
+const KINDS: Kind[] = ['move', 'attack', 'hit', 'die']
+
+/**
+ * TEMPORARY exceptions: creatures already in the Menagerie on 2026-12-08 that fail the rule, by Menagerie id, with the
+ * kinds they lack and why. Never add a creature here: a new one must pass. An entry whose creature passes now fails
+ * the test (remove it). Audit and fix plan: docs/art/menagerie.md "Animation rule audit".
+ */
+const CLIP_RULE_EXCEPTIONS: Record<string, { missing: Kind[]; reason: string }> = {
+  centaur: { missing: ['hit'], reason: 'source has only an idle; centaurClips.ts makes walk, run, attack and die in code, no hit yet (artist: add a code-made hit flinch)' },
+  'fire-dragon': { missing: ['hit'], reason: 'no hit clip; attack is breath on the fly clip, death is posed in code (dragonPose); artist: add a hit' },
+  'ice-dragon': { missing: ['hit'], reason: 'no hit clip; attack is breath on the fly clip, death is posed in code (dragonPose); artist: add a hit' },
+}
+
+/** Clips menagerieCharacter makes in code for a model (centaurClips.ts: only when the file has no walk). */
+const CODE_CLIPS: Record<string, string[]> = { centaur: ['walk', 'run', 'attack', 'die'] }
+const MANIFEST = modelClips as unknown as Record<string, string[]>
+
+/** A model's gaits and actions as menagerieCharacter derives them (gaits = walk/run/fly; the rest are actions). */
+function characterClips(c: Creature, fileClips: string[]): { gaits: string[]; actions: string[] } {
+  let names = fileClips
+  if (CODE_CLIPS[c.model!] && !names.includes('walk')) names = [...names.filter((n) => n.toLowerCase() !== 'idle'), 'idle', ...CODE_CLIPS[c.model!]]
+  const gaits = c.flies ? (names.includes('fly') ? ['fly'] : []) : ['walk', 'run', 'fly'].filter((g) => names.includes(g))
+  const actions = [...names.filter((n) => !['walk', 'run', 'idle', 'fly'].includes(n)), ...Object.keys(c.moves ?? {}),
+    ...(c.breath && !names.includes('die') ? ['die'] : [])]
+  return { gaits, actions }
+}
+
+/** The kinds a creature lacks: move from its gaits, attack/hit/die from its actions (CLIP_KINDS names). */
+function missingKinds(gaits: string[], actions: string[]): Kind[] {
+  const has = (k: Kind) => (k === 'move' ? gaits.length > 0 : actions.some((a) => CLIP_KINDS[k].includes(a.toLowerCase())))
+  return KINDS.filter((k) => !has(k))
+}
+
+const rule = (c: Creature, clips: string[]) => { const { gaits, actions } = characterClips(c, clips); return missingKinds(gaits, actions) }
+const creatures = ALL.filter((c) => !c.building) // buildings are not creatures: no moves at all
+const expected = (c: Creature) => CLIP_RULE_EXCEPTIONS[c.id]?.missing ?? []
+
+describe('Menagerie animation rule: move, attack, hit and die for every creature (owner 2026-12-08)', () => {
+  it('checks every entry but the buildings, and the exceptions name real creatures', () => {
+    expect(creatures.length).toBeGreaterThan(30)
+    expect(ALL.filter((c) => c.building).every((c) => !c.model && !c.vehicle)).toBe(true)
+    for (const id of Object.keys(CLIP_RULE_EXCEPTIONS)) expect(creatures.map((c) => c.id)).toContain(id)
+  })
+
+  it('every model creature has its .glb clips recorded (menagerieModelClips.json)', () => {
+    const missing = creatures.filter((c) => c.model && !MANIFEST[c.model]).map((c) => c.model)
+    expect(missing, 'record them: node scripts/art-check.mjs --clip-list <art folder>').toEqual([])
+  })
+
+  for (const c of creatures.filter((x) => x.model)) {
+    it(`${c.name} (${c.model}.glb): ${expected(c).length ? 'temporary exception, missing ' + expected(c).join(', ') : 'move, attack, hit, die'}`, () => {
+      expect(rule(c, MANIFEST[c.model!] ?? [])).toEqual(expected(c))
+    })
+  }
+
+  for (const c of creatures.filter((x) => x.vehicle)) {
+    it(`${c.name} (code-animated): move, attack, hit, die`, () => {
+      const w = new (WagonActor as unknown as new (at: THREE.Vector3, col: string) => WagonActor)(new THREE.Vector3(), '#fff')
+      expect(missingKinds(w.gaits, w.actions)).toEqual(expected(c))
+    })
+  }
+
+  it('every procedural-animals beast (the TD spider, wolf, rat and bear among them): a gait, attack, hit and death', async () => {
+    const out: Record<string, Kind[]> = {}
+    for (const c of creatures.filter((x) => !x.model && !x.vehicle)) {
+      const a = await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality: 'crowd' })
+      const miss = missingKinds(a.gaits, a.actions)
+      if (miss.join() !== expected(c).join()) out[c.id] = miss
+    }
+    expect(out).toEqual({})
+  }, 60000)
+
+  it('the rule itself: a model without hit, or with only an idle, fails; code clips and moves count', () => {
+    const base = { id: 'x', species: 'human', name: 'X', seed: 1, model: 'x' } as Creature
+    expect(rule(base, ['walk', 'attack', 'die'])).toEqual(['hit'])
+    expect(rule(base, ['idle'])).toEqual(['move', 'attack', 'hit', 'die'])
+    expect(rule({ ...base, model: 'centaur' }, ['Idle'])).toEqual(['hit'])
+    const dragon = { ...base, flies: true, breath: 'fire', moves: { breath: { clip: 'fly' } } } as Creature
+    expect(rule(dragon, ['fly', 'idle', 'sit', 'walk'])).toEqual(['hit'])
+    expect(rule({ ...base, flies: true }, ['walk', 'attack', 'hit', 'die'])).toEqual(['move'])
+  })
+})
