@@ -5,7 +5,7 @@ instant kill. Hook a teammate to rescue them, hook the river snacks for power-up
 import math
 
 from . import route
-from .base import BaseGame, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
+from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
 
 # owner: "the map is too wide. each side should be about 1.5x as wide as the current river, and the hook should go all
 # the way across when standing at the rivers edge": the river stays 120, each bank is 180
@@ -13,6 +13,8 @@ RIVER_W = 120
 BANK = int(RIVER_W * 1.5)
 W, H = 2 * BANK + RIVER_W, 900
 RIVER_L, RIVER_R = BANK, BANK + RIVER_W
+BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-11: bots aren't omniscient)
+BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
 MID = (RIVER_L + RIVER_R) / 2
 HP = 100
 BASE_R, BASE_SPEED = 22, 125  # owner: "the characters move too fast. they should move at about half this pace"
@@ -753,21 +755,46 @@ class Game(BaseGame):
             gx, gy = ai["goal"]
             m = dist(c.x, c.y, gx, gy) or 1
             c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
-        # dodge a hook coming at me
+        # owner 2026-12-11: a bot sees what a player in its seat sees (the view's fog: its own bank, plus line of sight
+        # past the rocks on the far bank) and remembers the rest from when it last saw it
+        def sees(x, y, r=0.0):
+            return bank_of(x) == c.team or in_sight(c.x, c.y, x, y, r)
+
+        # dodge a hook coming at me (only one I can see)
         for h in self.hooks:
             o = self.chonks.get(h["o"])
-            if o and o.team != c.team and not h["back"] and dist(h["x"], h["y"], c.x, c.y) < 260:
+            if (o and o.team != c.team and not h["back"] and dist(h["x"], h["y"], c.x, c.y) < 260
+                    and sees(h["x"], h["y"])):
                 c.mx, c.my = -h["vy"], h["vx"]
                 break
-        enemies = [e for e in self.chonks.values() if e.team != c.team and e.alive and e.dragged_by is None]
+        mem = ai.setdefault("mem", Sightings(BOT_MEMORY))
+        enemies = []
+        for e in self.chonks.values():
+            if e.team == c.team:
+                continue
+            if not e.alive:
+                mem.drop(e.pid)  # a death shows on the board
+            elif sees(e.x, e.y, e.r):
+                m2 = math.hypot(e.mx, e.my) or 1
+                mem.saw(e.pid, self.t, e.x, e.y, e.mx / m2 * e.speed, e.my / m2 * e.speed, low=e.hp < 0.4 * e.max_hp)
+                if e.dragged_by is None:
+                    enemies.append(e)
         if self.snack and self.rng.random() < 0.3 and dist(c.x, c.y, self.snack["x"], self.snack["y"]) < c.hook_range:
             c.ax, c.ay = self.snack["x"], self.snack["y"] + self.snack["dir"] * 40
             if c.cd <= 0 and self.rng.random() < 0.05:
                 c.want_hook = True
             return
         if not enemies:
+            # nobody in sight: look where one was last seen (heading on), and now and then throw a hook into the fog
+            for key, m in mem.fresh(self.t):
+                gx, gy = mem.guess(key, self.t)
+                c.ax, c.ay = gx + self.rng.uniform(-45, 45), gy + self.rng.uniform(-45, 45)
+                if dist(c.x, c.y, gx, gy) < c.hook_range and c.cd <= 0 and self.rng.random() < BOT_BLIND_HOOK:
+                    c.want_hook = True
+                break
             return
-        e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y))
+        # the nearest, and a low-health one (its bar shows) counts as nearer
+        e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y) * (0.7 if e.hp < 0.4 * e.max_hp else 1.0))
         d = dist(c.x, c.y, e.x, e.y)
         lead = d / c.hook_speed
         m2 = math.hypot(e.mx, e.my) or 1
