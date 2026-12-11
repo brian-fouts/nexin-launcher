@@ -19,7 +19,7 @@ import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
 import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, roadLine, TILE_PX, TileCache, tileRect, tilesIn, touches, viewScale } from "./blingMap";
 
 // the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
-// right-click buys, 1-8 still buy straight away
+// a left or right click buys, 1-8 still buy straight away
 const SHOP = SHOPS["bling-my-grunt"];
 const TRACKS = SHOP.items.map((i) => i.key);
 const SHOP_KEY = SHOP.key;
@@ -75,7 +75,7 @@ export default function bling(c: GameCtx): GameClient {
     if (!stat || built || !cmd) return;
     built = true;
     hud.setTiles([
-      { key: "shop", hot: SHOP_KEY.toUpperCase(), label: "Upgrades", icon: "⚒", desc: "your grunts' eight upgrades (or click your Garage); right-click an item to buy",
+      { key: "shop", hot: SHOP_KEY.toUpperCase(), label: "Upgrades", icon: "⚒", desc: "your grunts' eight upgrades (or click your Garage); click an item to buy",
         onClick: () => shop?.toggle() },
       ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ key: kind, hot: key.toUpperCase(), label: stat.buildings[kind].label,
         icon: kind === "tower" ? "🗼" : "🧱", desc: kind === "tower" ? "shoots enemy grunts in your base" : "keeps grunts out (R turns it)",
@@ -93,7 +93,7 @@ export default function bling(c: GameCtx): GameClient {
       ["Fighting", String(sel.filter((u: any) => u[5]).length)], ["Own orders", String(sel.filter((u: any) => u[6]).length)]],
       hint: SEL_HINT }
       : { title: "Your Garage", rows: [["Grunts", `${g.me.have}/${g.me.count}`], ["Income", `+${g.me.income}/s`]], hint: "drag or click to select grunts (F: all)" });
-    hud.afford(g.me.gold, [...TRACKS.map((k) => ({ label: stat.tracks[k].label, cost: g.me.costs[k], how: `press ${SHOP_KEY.toUpperCase()} (or click your Garage) and right-click it` })),
+    hud.afford(g.me.gold, [...TRACKS.map((k) => ({ label: stat.tracks[k].label, cost: g.me.costs[k], how: `press ${SHOP_KEY.toUpperCase()} (or click your Garage) and click it` })),
       ...Object.entries(BUILD_KEYS).map(([key, kind]) => ({ label: stat.buildings[kind].label, cost: stat.buildings[kind].cost, how: `press ${key.toUpperCase()}, then click inside your base` }))]);
     shop?.update(shopItems(g), g.me.gold, g.me.out);
     cmd.update("shop", { cost: "", disabled: g.me.out, on: !!shop?.isOpen });

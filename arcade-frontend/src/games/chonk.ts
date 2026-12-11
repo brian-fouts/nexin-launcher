@@ -44,7 +44,7 @@ export default function chonk(c: GameCtx): GameClient {
     else c.toast("Walk up to your shop (the stall at your bank's outer edge) to buy", "#ffd43b");
   };
   if (shop) shell.setTiles([{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
-    desc: "the six upgrades: lit while you stand at your stall (or click the stall); right-click an item to buy", onClick: toggleShop }]);
+    desc: "the six upgrades: lit while you stand at your stall (or click the stall); click an item to buy", onClick: toggleShop }]);
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || c.role !== "player") return;
     const k = e.key.toLowerCase();
@@ -85,7 +85,7 @@ export default function chonk(c: GameCtx): GameClient {
         const items = chonkShopItems(stat, g.me.up ?? {});
         shop.update(items, g.me.gold ?? 0, !near || !g.me.alive);
         shell.afford(g.me.gold ?? 0, items.filter((i) => i.level < i.max).map((i) => ({ label: i.label, cost: i.cost,
-          how: "walk up to the stall at your bank's outer edge, press U and right-click it" })));
+          how: "walk up to the stall at your bank's outer edge, press U and click it" })));
       }
       for (const e of events) {
         if (e.k === "throw") {

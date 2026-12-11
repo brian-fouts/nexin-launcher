@@ -1,6 +1,6 @@
 // The shared shop popover (plan 2026-12-08 step 2): a stone/iron grid of item sprites over the play area, opened by a
-// hotkey or by touching the game's shop building; hover = tooltip (cost + the next level's effect, or MAX), right-click
-// buys. Never scrolls (shopLogic.shopLayout). Pictures come from the game's sprite atlas (public/sprites/<game>/
+// hotkey or by touching the game's shop building; hover = tooltip (cost + the next level's effect, or MAX), a left
+// (or right) click buys. Never scrolls (shopLogic.shopLayout). Pictures come from the game's sprite atlas (public/sprites/<game>/
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
@@ -83,10 +83,13 @@ export class Shop {
       b.append(hot, pic, lv, cost);
       b.onpointerenter = () => { this.hover = it.key; this.paintTip(); };
       b.onpointerleave = () => { if (this.hover === it.key) { this.hover = null; this.paintTip(); } };
+      // a click on a cell is the shop's alone (tech F2): never a shot, a walk order or a move in the game under it
       b.onpointerdown = (e) => {
-        const what = shopClick(e.button);
-        if (what === "buy" && !b.classList.contains("off") && !b.classList.contains("max")) { e.preventDefault(); this.onBuy(it.key); }
-        if (what) { this.hover = it.key; this.paintTip(); }
+        e.preventDefault();
+        e.stopPropagation();
+        if (shopClick(e.button) !== "buy") return;
+        if (!b.classList.contains("off") && !b.classList.contains("max")) this.onBuy(it.key);
+        this.hover = it.key; this.paintTip();
       };
       this.grid.append(b);
       this.cells.set(it.key, { el: b, pic, lv, cost });
@@ -147,7 +150,7 @@ export class Shop {
     const it = this.hover ? this.items.get(this.hover) : null;
     if (!it) {
       this.tipTitle.textContent = "Hover an item";
-      this.tipLines.replaceChildren(Object.assign(document.createElement("div"), { textContent: "Right-click buys it" }));
+      this.tipLines.replaceChildren(Object.assign(document.createElement("div"), { textContent: "Click an item to buy it" }));
       return;
     }
     const t = tooltip(it, this.gold);

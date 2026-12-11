@@ -38,10 +38,11 @@ describe("shop popover: no scrolling, ever (plan 2026-12-08 step 2)", () => {
 });
 
 describe("shop input and tooltips", () => {
-  it("right-click buys, left-click only inspects", () => {
+  it("left click (and a tap) buys, right click still buys, the middle button does nothing (owner 2026-12-11, F2)", () => {
+    expect(shopClick(0)).toBe("buy");
     expect(shopClick(2)).toBe("buy");
-    expect(shopClick(0)).toBe("inspect");
     expect(shopClick(1)).toBe(null);
+    expect(shopClick(3)).toBe(null);
   });
   for (const [game, def] of Object.entries(SHOPS)) {
     it(`${game}: every item's tooltip shows its cost and the next level's effect`, () => {

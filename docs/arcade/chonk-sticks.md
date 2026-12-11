@@ -149,7 +149,7 @@ down by several hits: "Health soaks chip damage"). Game-over: each player's gold
   `{act: "buy", slot}`; range, price, cap and the slot whitelist are checked server-side (tech X2). Buying health also
   adds its +4 HP; heal and respawn fill to max HP. Bullseye ignores health and armor; armor narrows its window.
 - **UI:** the shared shop popover (games/shop.ts) opens when you step up to your stall and closes when you walk off
-  (U toggles while there, 1-6 buy, right-click buys); tooltips = cost + the server's now -> next text (`stat_text`,
+  (U toggles while there, 1-6 buy, a left or right click buys, owner 2026-12-11); tooltips = cost + the server's now -> next text (`stat_text`,
   sent once in `static()`), or MAX. Coins first in the HUD bar (+1/s), bought levels on the board (⚒N), gold popups
   (team share, Comeback xN, Bounty +N), the death toast names the killer's top two stats plus a counter. Game-over
   summary: gold by source, spent, levels per stat. The stall is the shared merchant's bazaar stall

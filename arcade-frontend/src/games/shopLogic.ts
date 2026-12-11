@@ -1,6 +1,6 @@
 // The DOM-free part of the shared shop popover (shop.ts; plan 2026-12-08 step 2, owner: "no game menu should require
 // scrolling ... this is not how games work"): a stone/iron popover grid of item sprites, hover = tooltip with the cost
-// and the next level's effect (or MAX), right-click buys. Item pictures come from one sprite atlas per game
+// and the next level's effect (or MAX), a left or right click buys. Item pictures come from one sprite atlas per game
 // (public/sprites/<game>/shop.json + its image, <= 1024 x 1024, tech D1); until the artist's atlas exists the shop
 // draws placeholder icons into a 2D-canvas atlas of the same shape, so the real one drops in without code changes.
 import { BAR_H, PAD } from "./commandBarLogic";
@@ -125,20 +125,21 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
     const u = i.unit ?? "g";
     const can = gold >= i.cost;
     return { title, can, lines: [i.cost ? `Cost: ${i.cost}${u}${can ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}` : "Free",
-      ...(i.about ? [i.about] : []), can ? "Right-click to get it" : "Not enough coins"] };
+      ...(i.about ? [i.about] : []), can ? "Click to get it" : "Not enough coins"] };
   }
   const title = `${i.label} · level ${i.level}/${i.max}`;
   if (isMax(i)) return { title, lines: ["MAX", ...(i.now ? [`Now: ${i.now}`] : [])], can: false };
   const lines = [`Cost: ${i.cost}g${gold < i.cost ? ` (need ${i.cost - Math.floor(gold)} more)` : ""}`];
   if (i.next) lines.push(`Next level: ${i.now ? `${i.now} → ` : ""}${i.next}`);
   else if (i.does) lines.push(`Next level: ${i.does}`);
-  lines.push(gold >= i.cost ? "Right-click to buy" : "Not enough gold");
+  lines.push(gold >= i.cost ? "Click to buy" : "Not enough gold");
   return { title, lines, can: gold >= i.cost };
 }
 
-/** What a mouse button does on a shop item: right-click buys, left-click (or a tap) only shows the tooltip. */
-export function shopClick(button: number): "buy" | "inspect" | null {
-  return button === 2 ? "buy" : button === 0 ? "inspect" : null;
+/** What a mouse button does on a shop item. Owner 2026-12-11: "buying from the shop should be left click to hit the
+ *  button": left click (and a tap) buys; right click still buys too (the 2026-12-08 habit); middle does nothing. */
+export function shopClick(button: number): "buy" | null {
+  return button === 0 || button === 2 ? "buy" : null;
 }
 
 // ------------------------------------------------------------------------------------------------ sprite atlas

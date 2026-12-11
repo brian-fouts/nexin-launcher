@@ -89,6 +89,7 @@ reaches captures within the first minute.
 - WASD moves. The mouse aims at the ground under the cursor, and heights count: the ray stops on a raised tile.
 - Hold the left button to fire. Space rolls. 1-5 use gadgets.
 - At your base, the bottom bar adds the shop (6-0) and the armory (Z X C V). Every tile is clickable too.
+- In the shop popover a left (or right) click on an item buys it; the click stays in the popover (no shot, no walk).
 - Top bar: coins, the score (Red : Green), the clock (or "sudden death"), your K/D and your streak.
 - Scoreboard: K/D, captures and streak in brackets.
 - Kill feed, top left: the killer, the gun and the victim, with the bounty paid as `[streak] +coins`. Flag events and
@@ -593,6 +594,9 @@ protected enemies; keys on `e.code` (AZERTY) with bomb/tonic on Q/E.
    game with window/document input listeners (Flintlock, Chonk; grep the rest) a pointerdown/up on a cell sends no
    `fire:1`, `go` or chonk move; a disabled/max cell sends nothing. Update the click wording in bling-my-grunt.md,
    chonk-sticks.md and tooltips. Deploy arcade-frontend.
+   *Done 2026-12-11:* shop.ts cells preventDefault + stopPropagation on every pointerdown; tests shopCellClick (real
+   Shop in a mini DOM + a grep that every window/document pointer listener in a shop game is driven by a test),
+   flintlockShopClick, chonkShopClick. Bling's pointer input is canvas-only (the popover is the canvas's sibling).
 3. **Armory apart from Supplies** (game-dev; arcade-backend, arcade-frontend). Backend (F3): `can_shop(g)` = `not
    g.alive or in_base(g)`, used by `buy`, `swap` and the view; `me.shop` (bool) in the per-player view. `buy`/`swap`
    refuse after `self.result` (swap lacks it today), for spectators, unknown keys and `gun == g.gun`. Dead swap: lock 0,

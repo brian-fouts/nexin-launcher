@@ -55,7 +55,7 @@ time (passive) and you get gold from killing other grunts and buildings". Refere
 Owner: "no game menu should require scrolling ... this is not how games work". The eight upgrade tracks left the
 bottom panel for a stone/iron **shop popover** (arcade-frontend shop.ts + shopLogic.ts, styles in hud.css):
 - Opens with **U**, the **Upgrades** tile, or a **click on your Garage**; Esc / U / the X close it. 4 x 2 grid of item
-  sprites, never scrolls (shopLayout shrinks cells before it would). **Right-click buys**; 1-8 still buy directly.
+  sprites, never scrolls (shopLayout shrinks cells before it would). **A left or right click buys** (owner 2026-12-11; the cell click never reaches the map); 1-8 still buy directly.
 - Hover = tooltip strip under the grid: level n/20, cost (or MAX), and the next level in words
   ("21 damage → 24 damage"). The words come from the server (`static().tracks[slot].levels`, bling.py
   `track_text`), so they can't drift from the real stats.

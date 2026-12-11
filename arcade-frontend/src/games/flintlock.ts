@@ -145,7 +145,7 @@ export default function flintlock(c: GameCtx): GameClient {
     // buying and the armory are the shop popover's (owner: never in the bar where you use things); the Shop tile only
     // opens it, lit while you're in your base
     if (shop) list.push({ key: "shop", hot: SHOPS["flintlock-flags"].key.toUpperCase(), label: "Shop", icon: "🛒",
-      desc: "gadgets and the armory: lit while you're in your base; right-click an item to buy", onClick: toggleShop });
+      desc: "gadgets and the armory: lit while you're in your base; click an item to buy", onClick: toggleShop });
     shell.setTiles(list);
     avail.repaint(); // new tiles: light the Shop tile again on the next update
   };
