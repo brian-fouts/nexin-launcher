@@ -90,16 +90,28 @@ and for the ball-shaped shell or bomb geometry if the artist's model is not used
   (`#fff1d0`, power 2.5, about 0.6), emissive only. It doesn't pulse. In the last 0.6 s it flickers off and on at 5 Hz
   by swapping materials (R4), so players see it ending. There is no ring, bubble or sprite.
 
-**Step 2 as built (artist, 2026-12-11):**
+**Step 2 as built (artist, 2026-12-11, review round 2):**
 - `characters/game/gunner-team-mask.png`: 256 x 256 8-bit greyscale (read `.r`), in glTF image order, so load it
-  with `flipY = false` like the model's own textures. It covers two UV islands: the hood and the cloak's outer face
-  (the lining, leather, skin, gun and pauldron stay 0). The oxblood trim inside them is cut out. It grows 2 px into
-  the empty gutter and has a 3-tap blur, so the seams sample full weight.
-- **The dye gain is 33.7, not 1.6.** The game LOD's wool is very dark: its mean linear luma under the mask is
-  0.0297. The brief's `luma x dye x 1.6` would turn both teams almost black, so Green would no longer be light.
-  Compute `tint = luma_linear(base) x 33.7 x dye_linear` (= luma / mean luma x dye), blended by the mask. The
-  cloak's average is then the dye itself, and the wool keeps its own light and shade (p10-p90 = 0.46-1.55 x dye).
-  The review renders use exactly this.
+  with `flipY = false` like the model's own textures. It covers five UV-island groups:
+  - the hood (double-sided, so this includes the inside of its rim)
+  - the cloak's outer face
+  - the cloak lining
+  - the collar where the cloak meets the shoulders
+  - the cloth waist sash
+- Skin, the leather (jerkin, sleeves, pauldrons, boots) and the gun stay 0. The oxblood trim inside the dyed islands
+  is cut out. The mask grows 2 px into the empty gutter and has a 3-tap blur, so the seams sample full weight.
+- **The sash goes beyond the coverage list above.** The hood, lining and collar alone gave 14-20% of the Gunner's
+  pixels when a Gunner faces 20-45° to the camera's left. With the sash, that facing is 24-26%. Straight on it is
+  26-41%, three-quarter on the cloak side 51-55%, and from behind 62-69% (25 px game camera, aim pose; the right
+  share needs about one more pixel at the worst facing).
+- **The dye:** `r = min(luma_lin(base) x 39.8, 1.6)`, where 39.8 = 1 / 0.0251, the mean linear luma under the mask.
+  Then `c = mix(dye_lin, vec3(luma(dye_lin)), k x smoothstep(1, 2, r))` with k = 0.5 for Red and 0.6 for Green, and
+  `tint = r x c`, blended by the mask.
+  - The cloth's mean is the dye.
+  - The cap at 1.6 stops the folds blowing out.
+  - The highlight desaturation keeps the bright folds wool.
+  - Measured on the review renders (brightest 10% of the dyed pixels, HSV saturation at p90): Red 0.72-0.74, Green
+    0.39-0.41.
 
 ## Arena look
 
