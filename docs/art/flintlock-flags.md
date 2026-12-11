@@ -382,6 +382,15 @@ L-10. /credits lists `stone_brick_wall_001`, `rocky_gravel`, `quarry_wall`, `roc
   at 512. On the rendered frame, the rim reads as the same hill as the pit: saturation ≤ 0.25. The 4 side pieces each
   get a different UV rotation and offset, so no repeat is visible from the watcher camera.
 
+### Step 3 review rulings (2026-12-11, adc94a5)
+
+- Team readability (L-4) is judged on the cloak dye, not the temporary team rings; it is measured again when the
+  Art-redo cloak dye lands. The floor values stay as they are (measured 0.42/0.52 and 0.40/0.51/0.61).
+- `stone_brick_wall_001` rendered warm tan under the late-afternoon sun. It must be regraded to neutral grey
+  (albedo saturation ≤ 0.05, mean 0.42), so that rendered stone is at most 0.08 saturated, the same as the cobbles.
+- The Quarry read as flat beige clay. Both `rocky_gravel` and `quarry_wall` keep their means and hue but get a
+  contrast stretch (p1 about 0.25, p99 about 0.78). The Quarry floor and rock materials use `normalScale` 1.8.
+
 ### What stays temporary in this pass
 
 Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
