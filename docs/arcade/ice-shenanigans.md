@@ -16,7 +16,8 @@ Bunny Slope, Zig and Zag, Roundabout, Yeti Gauntlet, Mirror Mirror, Final Freeze
 
 ## Rules
 
-Revive by touch (slide over the ✖). Snow kills after 0.1 s. Enemies: grumpy yetis (patrols), snowball spinners.
+Revive by touch (slide over the ✖). Snow kills at once when your centre is more than 4 u into it (6 u on easy;
+swept along each tick's move), else after 0.1 s (0.15 s easy). A bank death after mirror ice (with skates) says so. Enemies: grumpy yetis (patrols), snowball spinners.
 
 ## Audit: almost all ice (plan step 11, game-designer 2026-12-10)
 
