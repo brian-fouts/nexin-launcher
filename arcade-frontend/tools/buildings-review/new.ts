@@ -17,7 +17,9 @@ import { COLORS } from "../../src/util";
 THREE.DefaultLoadingManager.setURLModifier((u) => u.replace(/^\/art\/characters\/game\//, "/tools/buildings-review/.out/art/"));
 
 const SQUABBLE = ["barracks", "kennel", "stable", "range", "archery", "mage", "workshop", "roost", "aerie", "quarry", "tower", "shrine", "bank"];
-const NEW = ["archery", "workshop"];
+// ?new=bank (comma list) picks the buildings under review; the Archery Range and Siege Workshop by default
+const NEW = (new URLSearchParams(location.search).get("new") ?? "archery,workshop").split(",");
+const NEW_NAME = NEW.join(" + ");
 const NAMES = ["Red", "Blue", "Green", "Yellow", "Orange", "Purple", "Cyan", "Magenta", "Ivory", "Lime"];
 const U = imageUnits();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -110,10 +112,10 @@ async function main() {
   const only = new URLSearchParams(location.search).get("only");
   // each new building at 3x, two players, grass and paving (the sticker/halo check), and at the game scale
   out.new_3x = (await sheet(sq, NEW, [{ pc: 0, pav: false }, { pc: 1, pav: true }, { pc: 2, pav: false }], 120, 3,
-    "Archery Range and Siege Workshop, 3x (Red grass, Blue paving, Green grass); cell 75 units")).toDataURL();
+    NEW_NAME + ", 3x (Red grass, Blue paving, Green grass); cell 75 units")).toDataURL();
   if (only !== "3x") {
     out.new_1x = (await sheet(sq, NEW, [0, 1, 2, 3].flatMap((pc) => [{ pc, pav: false }, { pc, pav: true }]), 2 * 75, 1.4,
-      "Archery Range and Siege Workshop at the game scale (1.4 px/unit = full map on Retina), four players, grass and paving")).toDataURL();
+      NEW_NAME + " at the game scale (1.4 px/unit = full map on Retina), four players, grass and paving")).toDataURL();
     // Done 25: the squint sheet, every Castle Squabble building, one player colour, full-map camera
     out.squint_1x = (await sheet(sq, SQUABBLE, [{ pc: 2, pav: false }], 2 * 75, 1.4,
       "Squint test: every Castle Squabble building (Green), full-map camera 1.4 px/unit: " + SQUABBLE.join(", "), false, SQUABBLE.length)).toDataURL();
@@ -121,7 +123,7 @@ async function main() {
       "Every Castle Squabble building (Green), 2.5 px/unit", true, 7)).toDataURL();
     // Done 29: all 10 colours for each new building
     out.new_colors = (await sheet(sq, NEW, COLORS.map((_, pc) => ({ pc, pav: false })), 110, 2.4,
-      "All 10 player colours, Archery Range and Siege Workshop, 2.4 px/unit, grass", true, 10)).toDataURL();
+      "All 10 player colours, " + NEW_NAME + ", 2.4 px/unit, grass", true, 10)).toDataURL();
     out.new_colors_paving = (await sheet(sq, NEW, COLORS.map((_, pc) => ({ pc, pav: true })), 110, 2.4,
       "All 10 player colours on paving", true, 10)).toDataURL();
     // Done 27: an Orc Grunt beside each (game sizes) and the Catapult Wagon parked by the Workshop (Done 26)

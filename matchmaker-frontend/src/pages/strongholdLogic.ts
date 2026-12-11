@@ -18,6 +18,8 @@ export type Building = {
   color?: string
   blurb: string
   usedIn: string
+  /** waiting for the owner's review: what to look at (a Review flag in the list, the note under the caption) */
+  review?: string
 }
 
 const TOWERS: [string, string, string, string][] = [
@@ -71,11 +73,14 @@ export const SQUABBLE: Building[] = ([
   ['barracks', 'Orc War Camp'], ['kennel', 'Goblin Den'], ['stable', 'Minotaur Pen'], ['range', 'Centaur Grove'],
   ['archery', 'Archery Range'], ['mage', 'Shaman Hut'], ['workshop', 'Siege Workshop'],
   ['roost', 'Dragon Roost'], ['aerie', 'Harpy Eyrie'], ['quarry', 'Troll Quarry'],
-  ['tower', 'Arrow Tower'], ['shrine', 'Healing Shrine'], ['bank', 'Bank'],
-] as const).map(([recipe, name]) => ({
+  ['tower', 'Arrow Tower'], ['shrine', 'Healing Shrine'],
+  // owner 2026-12-11: "the bank building should look like a bank. at least put like a dollar sign on it or something"
+  ['bank', 'Bank', 'Now reads as a bank: a big gold coin with a dark $ on its front, heaps of gold coins by the door; roof and door in the player colour'],
+] as [string, string, string?][]).map(([recipe, name, review]) => ({
   id: `building-${recipe}`, name, kind: 'squabble' as const, recipe, colors: true,
   blurb: 'Built live from the game\'s recipe; pick a player colour, or see the baked sprite at the game camera.',
   usedIn: 'Castle Squabble',
+  ...(review ? { review } : {}),
 }))
 
 /** The shop building every game with a walk-up shop uses (docs/art/shop-stall.md): the shared merchant stall. */

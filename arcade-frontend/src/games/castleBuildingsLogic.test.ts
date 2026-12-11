@@ -16,7 +16,7 @@ import shaderSrc from "./stoneShader.ts?raw";
 import spriteSrc from "./castleSprite.ts?raw";
 import * as THREE from "three";
 import { WAGON_HEIGHT } from "./catapultWagonLogic";
-import { ARCHERY, CODE_PIECES, PIECE_POSE, TARGET, UNPAINTED, WORKSHOP, targetMesh } from "./castleBuildingsLogic";
+import { ARCHERY, BANK, CODE_PIECES, COIN, DOLLAR_SHADE, GOLD_PAINT, GOLD_SRGB, PIECE_POSE, TARGET, UNPAINTED, WORKSHOP, codeMesh, targetMesh } from "./castleBuildingsLogic";
 
 /** The bake: castleBuildings.ts (the game's sprite cache) on castleKitGeometry.ts (geometry and rig, shared with the
  *  Menagerie). */
@@ -304,7 +304,7 @@ function glbBox(piece: string): number[] {
 
 describe("Archery Range and Siege Workshop (art brief 2026-12-10)", () => {
   const noFlag = (r: Recipe) => bounds({ ...r, parts: r.parts.filter((q) => q.piece !== "flag") });
-  const tris = (r: Recipe) => r.parts.reduce((n, q) => n + (q.piece === "target" ? targetMesh().pos.length / 9 : glbTris(q.piece)), 0);
+  const tris = (r: Recipe) => r.parts.reduce((n, q) => n + ((CODE_PIECES as readonly string[]).includes(q.piece) ? codeMesh(q.piece as (typeof CODE_PIECES)[number]).pos.length / 9 : glbTris(q.piece)), 0);
 
   it("the new kit pieces' boxes match their .glb files (the trebuchet as posed: arm raised, sling and weight hanging)", () => {
     for (const k of ["tower-slant-roof", "siege-trebuchet"] as const) {
@@ -386,7 +386,82 @@ describe("Archery Range and Siege Workshop (art brief 2026-12-10)", () => {
   it("the bake: posed pieces, unpainted siege engines in grey wood, code-built targets in the one shared material", () => {
     expect(kitSrc).toMatch(/flatten\(posePiece\(n, g\.scene\)\)/);
     expect(kitSrc).toMatch(/WOOD_SHADE = \d/);
-    expect(kitSrc).toMatch(/material: kit\.wall\.parts\[0\]\.material, name: "target"/);
+    expect(kitSrc).toMatch(/material: kit\.wall\.parts\[0\]\.material, name: piece/);
     expect((kitSrc.match(/\bstone\(/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("the Bank reads as a bank (owner 2026-12-11: \"at least put like a dollar sign on it\")", () => {
+  const r = RECIPES.bank.parts, by = (piece: string) => r.filter((q) => q.piece === piece);
+  const tri = (m: { pos: number[] }) => m.pos.length / 9;
+
+  it("a big gold coin with a \"$\" on the tower's front, a door under it, gold heaps by the door, the strongroom", () => {
+    expect(by("coin")).toHaveLength(1);
+    expect(by("dollar")).toHaveLength(1);
+    expect(by("gold-heap").length).toBeGreaterThanOrEqual(2);
+    expect(by("gate")).toHaveLength(1);
+    expect(by("wall-half")).toHaveLength(1);
+    const coin = by("coin")[0], dollar = by("dollar")[0], keep = by("tower-square-mid-windows")[0];
+    expect([dollar.x, dollar.y, dollar.z, dollar.sx]).toEqual([coin.x, coin.y, coin.z, coin.sx]); // the "$" on the coin
+    // on the windowed storey's front face (camera side), not inside it, and big: about the storey's width
+    expect(coin.z + PIECE_BOX.coin[3] * coin.sz).toBeGreaterThanOrEqual(keep.z + PIECE_BOX["tower-square-mid-windows"][4] * keep.sz - 1e-9);
+    expect(coin.sx).toBeGreaterThanOrEqual(0.4);
+    expect(coin.y).toBeGreaterThanOrEqual(keep.y);
+    expect(coin.y + coin.sy).toBeLessThanOrEqual(keep.y + PIECE_BOX["tower-square-mid-windows"][2] * keep.sy + 0.05);
+    for (const h of by("gold-heap")) expect(h.z, "heaps in front").toBeGreaterThan(coin.z);
+    expect(BANK.coin.s).toBe(coin.sx);
+  });
+
+  it("code-built pieces: each ≤ 40 triangles, facing outward, inside their boxes; the gold GOLD_PAINT, the \"$\" stone shaded dark", () => {
+    for (const k of CODE_PIECES) expect(tri(codeMesh(k)), k).toBeLessThanOrEqual(40);
+    expect(codeMesh("coin").paint).toBe(GOLD_PAINT);
+    expect(codeMesh("gold-heap").paint).toBe(GOLD_PAINT);
+    expect(codeMesh("dollar").paint).toBe(0);
+    expect(codeMesh("target").paint).toBeNull(); // from its uvs, as before
+    expect(DOLLAR_SHADE).toBeLessThan(0.35);
+    expect(COIN.sides).toBeGreaterThanOrEqual(10);
+    // the "$" faces the camera (+z), within the coin's face, just in front of it; winding agrees with the normal
+    const d = codeMesh("dollar");
+    for (let i = 0; i < d.pos.length; i += 3) {
+      expect(d.normal[i + 2]).toBeCloseTo(1);
+      expect(Math.hypot(d.pos[i], d.pos[i + 1] - 0.5)).toBeLessThan(0.5);
+      expect(d.pos[i + 2]).toBeGreaterThan(COIN.depth / 2);
+    }
+    for (let t = 0; t < tri(d); t++) {
+      const v = [0, 1, 2].map((k) => d.pos.slice(t * 9 + k * 3, t * 9 + k * 3 + 3));
+      expect((v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[1][1] - v[0][1]) * (v[2][0] - v[0][0])).toBeGreaterThan(0);
+    }
+    for (const k of ["coin", "dollar", "gold-heap"] as const) {
+      const m = codeMesh(k), [x0, x1, h, z0, z1] = PIECE_BOX[k];
+      for (let i = 0; i < m.pos.length; i += 3) {
+        expect(m.pos[i], k).toBeGreaterThanOrEqual(x0 - 1e-9); expect(m.pos[i], k).toBeLessThanOrEqual(x1 + 1e-9);
+        expect(m.pos[i + 1], k).toBeGreaterThanOrEqual(-1e-9); expect(m.pos[i + 1], k).toBeLessThanOrEqual(h + 1e-9);
+        expect(m.pos[i + 2], k).toBeGreaterThanOrEqual(z0 - 1e-9); expect(m.pos[i + 2], k).toBeLessThanOrEqual(z1 + 1e-9);
+      }
+      for (let t = 0; t < tri(m); t++) { // outward: away from the piece's middle
+        const c = [0, 1, 2].map((a) => (m.pos[t * 9 + a] + m.pos[t * 9 + 3 + a] + m.pos[t * 9 + 6 + a]) / 3);
+        const n = m.normal.slice(t * 9, t * 9 + 3);
+        if (k === "gold-heap") expect(n[0] * c[0] + n[1] * Math.max(c[1], 0.01) + n[2] * c[2], `${k} ${t}`).toBeGreaterThan(0);
+        if (k === "coin") expect(n[2] > 0.99 || n[0] * c[0] + n[1] * (c[1] - 0.5) > 0, `${k} ${t}`).toBe(true);
+      }
+    }
+  });
+
+  it("gold in the one shared material: aPaint 2 draws the gold, never the player's colour; a warm gold, not stone grey", () => {
+    expect(shaderSrc).toMatch(/float gold = step\(1\.5, vPaint\);/);
+    expect(shaderSrc).toMatch(/float paint = step\(0\.5, vPaint\) - gold;/);
+    expect(shaderSrc).toMatch(/diffuseColor\.rgb = mix\(diffuseColor\.rgb, uGold [^;]*, gold\);/);
+    expect(kitSrc).toMatch(/q\.piece === "dollar"\) piece\.userData\.shade = DOLLAR_SHADE/);
+    expect((kitSrc.match(/\bstone\(/g) ?? []).length).toBe(1);
+    const [rr, gg, bb] = [1, 3, 5].map((i) => parseInt(GOLD_SRGB.slice(i, i + 2), 16));
+    expect(rr).toBeGreaterThan(bb + 120); expect(gg).toBeGreaterThan(bb + 80); expect(rr).toBeGreaterThan(gg);
+    expect(JSON.stringify(RECIPES)).not.toMatch(/"gold"/); // no gold tint on the building itself (brief H)
+  });
+
+  it("still its own shape: no other building has a coin, and it stays in its cell", () => {
+    for (const [k, rr] of Object.entries(RECIPES)) if (k !== "bank") expect(rr.parts.some((q) => ["coin", "dollar", "gold-heap"].includes(q.piece)), k).toBe(false);
+    expect(bounds(RECIPES.bank).half * 2 * TILE_UNITS).toBeLessThanOrEqual(CELL_UNITS);
+    const shape = (k: string) => `${Math.round(bounds(RECIPES[k]).half * 10)}:${Math.round(bounds(RECIPES[k]).height * 5)}:${[...new Set(RECIPES[k].parts.map((q) => q.piece))].sort()}`;
+    for (const k of SQUABBLE.filter((x) => x !== "bank")) expect(shape(k), k).not.toBe(shape("bank"));
   });
 });

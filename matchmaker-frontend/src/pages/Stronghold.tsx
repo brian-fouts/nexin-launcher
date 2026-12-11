@@ -61,8 +61,9 @@ export default function Stronghold() {
               <h2>{heading}</h2>
               {BUILDINGS.filter((x) => x.kind === k).map((x) => (
                 <button key={x.id} className={'mng-pick' + (x.id === b.id ? ' on' : '')} onClick={() => pick(x)}>
-                  <span>{x.name}</span>
+                  <span>{x.name}{x.review && <em className="mng-flag">Review</em>}</span>
                   <small>{x.usedIn}</small>
+                  {x.review && <small className="mng-review">{x.review}</small>}
                 </button>
               ))}
             </div>
@@ -71,7 +72,7 @@ export default function Stronghold() {
         <section className="mng-stage">
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
-            <div className="mng-caption"><b>{b.name}</b> · {b.blurb}</div>
+            <div className="mng-caption"><b>{b.name}</b> · {b.blurb}{b.review && <div className="mng-review">For review: {b.review}</div>}</div>
             <div className="mng-hint">drag to orbit · scroll to zoom</div>
             {live && gameCam && <div className="mng-gamecam" ref={camHost} aria-label="baked sprite at the game camera" />}
           </div>

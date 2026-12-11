@@ -79,6 +79,10 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
 - Buildings may add tiny code-built shapes the kit lacks (e.g. archery target discs, ≤ 40 tris) only inside the
   merged geometry with UVs in the kit colormap (shared material); siege-engine frames stay unpainted grey wood.
 - New building art is reviewed by the owner in the Menagerie's **Buildings** group (live recipes, colour swatches).
+- Bank (2026-12-11, artist; owner: "the bank building should look like a bank. at least put like a dollar sign on
+  it"): code-built gold coin (10-sided, 30 tris) with a dark "$" (22 tris) on the tower front and two gold-coin heaps
+  (24 tris) by the door; gold = `aPaint` 2 in the same shared stone material (`#e0a92a`, roughness 0.45), never the
+  player colour. No new assets (no new credits). Review: `buildings-review/new.html?new=bank`.
 - Archery Range + Siege Workshop (2026-12-10, artist): Kenney Castle Kit (CC0, kenney.nl/assets/castle-kit, Castle Kit
   2.0) pieces `tower-slant-roof` (shed roof, workshop roof) and `siege-trebuchet` (arm posed raised in code, never
   painted, wood vertex shade 1.8 = the wagon's grey) added to `public/models/castle/` in arcade-frontend and

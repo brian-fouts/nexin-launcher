@@ -28,6 +28,12 @@ describe('Castle Squabble buildings live in the Stronghold (owner 2026-12-11: "t
     expect(menagerieSceneSrc).not.toMatch(/BuildingActor/)
   })
 
+  it('flags only the Bank for the owner\'s review (owner 2026-12-11: "the bank building should look like a bank"), shown in the list', () => {
+    expect(BUILDINGS.filter((b) => b.review).map((b) => b.id)).toEqual(['building-bank'])
+    expect(startBuilding('?pick=building-bank').review).toMatch(/\$/)
+    expect(pageSrc).toMatch(/x\.review && <em className="mng-flag">Review<\/em>/)
+  })
+
   it('opens on a building from ?pick=<id> (review links), else the first in the list', () => {
     expect(startBuilding('?pick=building-workshop').recipe).toBe('workshop')
     expect(startBuilding('?pick=building-shop')).toBe(SHOP_STALL)

@@ -13,8 +13,10 @@ export const KIT_PIECES = ["wall", "wall-half", "wall-narrow", "wall-narrow-gate
   "tower-slant-roof", "siege-trebuchet"] as const;
 export type KitPiece = (typeof KIT_PIECES)[number];
 /** Tiny shapes the kit lacks, built in code into the same merged geometry with UVs in the kit colour map (art README:
- *  "buildings may add tiny code-built shapes ... ≤ 40 tris"): the Archery Range's target discs (targetMesh). */
-export const CODE_PIECES = ["target"] as const;
+ *  "buildings may add tiny code-built shapes ... ≤ 40 tris"): the Archery Range's target discs (targetMesh); the
+ *  Bank's gold coin emblem, the dark "$" on it and its heaps of gold coins (codeMesh; owner 2026-12-11: "the bank
+ *  building should look like a bank. at least put like a dollar sign on it or something"). */
+export const CODE_PIECES = ["target", "coin", "dollar", "gold-heap"] as const;
 export type Piece = KitPiece | (typeof CODE_PIECES)[number];
 /** Kit pieces never painted, whatever their colour-map cells (brief 2026-12-10: "never the siege engines' frames"):
  *  grey wood and iron, as on the Catapult Wagon. */
@@ -43,6 +45,9 @@ export const PIECE_BOX: Record<Piece, [number, number, number, number, number]> 
   "tower-slant-roof": [-0.59, 0.59, 2.14, -0.57, 0.57],
   "siege-trebuchet": [-0.89, 0.73, 2.23, -0.63, 0.63], // as posed (PIECE_POSE); the tests check it against the .glb
   "target": [-0.5, 0.5, 1, -0.01, 0.01], // a disc 1 across standing on its rim, facing ±z (targetMesh)
+  "coin": [-0.5, 0.5, 1, -0.04, 0.04], // a gold coin 1 across standing on its rim, its face to +z (codeMesh)
+  "dollar": [-0.2, 0.2, 0.86, 0.045, 0.045], // the "$" just in front of the coin's face (codeMesh)
+  "gold-heap": [-0.5, 0.5, 0.5, -0.5, 0.5], // a low heap of gold coins (codeMesh)
 };
 
 /** One piece placed in a building: position (kit tiles; y up from the ground), turn about y, scale (s, or per axis). */
@@ -98,6 +103,83 @@ export function targetMesh(): { pos: number[]; normal: number[]; uv: number[] } 
   }
   return { pos, normal, uv };
 }
+
+/** aPaint on the Bank's gold (CODE_PIECES "coin", "gold-heap"): the stone shader draws GOLD_SRGB there, never the
+ *  player's colour (0 = stone, 1 = the player's colour). Still one material: gold is a value of the same attribute. */
+export const GOLD_PAINT = 2;
+/** The gold's albedo (sRGB): a warm coin gold, not the stone grey and not a palette roof colour. */
+export const GOLD_SRGB = "#e0a92a";
+/** The "$" relief on the coin: the stone's colour shaded this dark (vertex shade), so it reads on the gold. */
+export const DOLLAR_SHADE = 0.22;
+/** A code-built piece: flat lists (three.js order) of positions, normals, uvs and its aPaint (null: from the uvs). */
+export type CodeMesh = { pos: number[]; normal: number[]; uv: number[]; paint: number | null };
+/** Flat-shaded triangles (each [a, b, c], counter-clockwise seen from outside) to a CodeMesh, uvs on the kit's white
+ *  trim cell (the gold ignores it; the "$" is shaded dark). */
+function flat(tris: number[][][], paint: number | null): CodeMesh {
+  const pos: number[] = [], normal: number[] = [], uv: number[] = [];
+  for (const [a, b, c] of tris) {
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const l = Math.hypot(n[0], n[1], n[2]) || 1;
+    for (const v of [a, b, c]) { pos.push(v[0], v[1], v[2]); normal.push(n[0] / l, n[1] / l, n[2] / l); uv.push(TARGET.whiteUV[0], TARGET.whiteUV[1]); }
+  }
+  return { pos, normal, uv, paint };
+}
+/** The Bank's coin: `sides`-sided, 1 across, standing on its rim (y 0..1), its face at z = +depth/2 and a rim band
+ *  back to -depth/2 (the back is against the wall, never seen), all gold. */
+export const COIN = { sides: 10, depth: 0.08 } as const;
+function coinMesh(): CodeMesh {
+  const { sides, depth } = COIN, f = depth / 2;
+  const at = (i: number, z: number) => { const a = (i % sides) * 2 * Math.PI / sides + Math.PI / 2; return [0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a), z]; };
+  const tris: number[][][] = [];
+  for (let i = 0; i < sides; i++) {
+    tris.push([[0, 0.5, f], at(i, f), at(i + 1, f)]); // the face (a fan, CCW seen from +z)
+    tris.push([at(i, -f), at(i + 1, -f), at(i + 1, f)], [at(i, -f), at(i + 1, f), at(i, f)]); // the rim, facing out
+  }
+  return flat(tris, GOLD_PAINT);
+}
+/** The "$" on the coin (the coin's frame: 1 = its size): an S of two arcs and a bar through it, a stroke `w` wide,
+ *  just in front of the coin's face, facing +z. */
+export const DOLLAR = { w: 0.085, r: 0.135, seg: 5, z: 0.045 } as const;
+function dollarMesh(): CodeMesh {
+  const { w, r, seg, z } = DOLLAR, h = w / 2, deg = Math.PI / 180;
+  const arc = (cy: number, a0: number, a1: number) => Array.from({ length: seg + 1 }, (_, k) => {
+    const a = (a0 + (a1 - a0) * k / seg) * deg; return [r * Math.cos(a), cy + r * Math.sin(a)]; });
+  // the upper arc from the top right over the top and down the left into the middle; the lower arc round the right
+  // and out at the bottom left
+  const line = [...arc(0.5 + r, 25, 270), ...arc(0.5 - r, 90, -155).slice(1)];
+  const tris: number[][][] = [];
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [x0, y0] = line[i], [x1, y1] = line[i + 1], l = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const nx = -(y1 - y0) / l * h, ny = (x1 - x0) / l * h;
+    const a = [x0 - nx, y0 - ny, z], b = [x1 - nx, y1 - ny, z], c = [x1 + nx, y1 + ny, z], d = [x0 + nx, y0 + ny, z];
+    tris.push([a, b, c], [a, c, d]);
+  }
+  const top = 0.5 + 2 * r + 0.08, bot = 0.5 - 2 * r - 0.08, bw = w * 0.4;
+  tris.push([[-bw, bot, z], [bw, bot, z], [bw, top, z]], [[-bw, bot, z], [bw, top, z], [-bw, top, z]]);
+  // a stroke quad's winding follows the stroke's direction: turn every triangle to face +z
+  for (const t of tris) if ((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0) [t[1], t[2]] = [t[2], t[1]];
+  return flat(tris, 0);
+}
+/** A heap of gold coins: an uneven 8-sided mound 1 across and 0.5 high (two rings and a top), all gold. */
+function heapMesh(): CodeMesh {
+  const n = 8, lump = [1, 0.86, 0.97, 0.8, 0.94, 0.84, 1, 0.9];
+  const ring = (i: number, r: number, y: number) => { const a = (i % n) * 2 * Math.PI / n, k = lump[i % n]; return [r * k * Math.cos(a), y, -r * k * Math.sin(a)]; };
+  const tris: number[][][] = [];
+  for (let i = 0; i < n; i++) {
+    const b0 = ring(i, 0.5, 0), b1 = ring(i + 1, 0.5, 0), m0 = ring(i, 0.3, 0.3), m1 = ring(i + 1, 0.3, 0.3);
+    tris.push([b0, b1, m1], [b0, m1, m0], [m0, m1, [0.03, 0.5, 0.02]]);
+  }
+  return flat(tris, GOLD_PAINT);
+}
+/** A code-built piece's mesh (CODE_PIECES). */
+export function codeMesh(piece: (typeof CODE_PIECES)[number]): CodeMesh {
+  if (piece === "target") return { ...targetMesh(), paint: null };
+  return piece === "coin" ? coinMesh() : piece === "dollar" ? dollarMesh() : heapMesh();
+}
+/** The Bank's coin emblem: on the tower's front face, in front of the windowed storey (x, z), its foot at height y,
+ *  `s` across (kit tiles). */
+export const BANK = { coin: { x: -0.1, z: 0.18, y: 0.56, s: 0.42 } } as const;
 
 /** The Troll Quarry's rock heap. */
 const ROCK_HEAP: Part[] = [
@@ -183,10 +265,15 @@ export const RECIPES: Record<string, Recipe> = {
     ...tower(["tower-hexagon-base", "tower-hexagon-roof"], 0, 0, [0.3, 0.5], 0, 0.15),
     ...[0, 1, 2, 3, 4, 5].map((i) => p("wall-pillar", Math.cos(i * Math.PI / 3) * 0.38, Math.sin(i * Math.PI / 3) * 0.38, [0.1, 0.62, 0.1], i * Math.PI / 3)),
     flag(0.12, -0.08, 0.6, 0.5) ] },
-  // Bank: a tall square tower with a steep windowed roof, a low strongroom beside it
+  // Bank (owner 2026-12-11: "the bank building should look like a bank. at least put like a dollar sign on it or
+  // something"): a tall square tower under a steep windowed roof, a big gold coin with a dark "$" on its front, a door
+  // in the owner's colour under it, heaps of gold coins either side of the door, a low strongroom beside it
   bank: { parts: [
     ...tower(["tower-square-base", "tower-square-mid-windows", "tower-square-top-roof-high-windows"], -0.1, -0.06, [0.46, 0.5]),
-    p("wall-half", 0.3, 0.12, [0.3, 0.32, 0.36], R), flag(-0.1, -0.06, 1.5, 0.35) ] },
+    p("coin", BANK.coin.x, BANK.coin.z, BANK.coin.s, 0, BANK.coin.y), p("dollar", BANK.coin.x, BANK.coin.z, BANK.coin.s, 0, BANK.coin.y),
+    p("gate", -0.1, 0.19, [0.46, 0.3, 0.46], R),
+    p("gold-heap", 0.14, 0.33, [0.27, 0.28, 0.27], 0.4), p("gold-heap", -0.34, 0.31, [0.21, 0.24, 0.21], 2.1),
+    p("wall-half", 0.3, 0.06, [0.3, 0.32, 0.36], R), flag(-0.1, -0.06, 1.5, 0.35) ] },
   // Bling My Grunt's Garage: the main castle itself (td/render/castle.ts), smaller
   fortress: { parts: [], castle: { half: 1.3 }, draw: 1.9 },
   // Bling's Tower: a hexagon keep in a ring of four turrets on a narrow wall

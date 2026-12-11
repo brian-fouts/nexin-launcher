@@ -140,7 +140,7 @@ Each **spawner has its own silhouette** (readable as a 40-60 px shape at the ful
 | aerie | Frost Aerie | twin hexagon towers (base + mid x2 + top) joined by a `wall` | two towers + bridge wall |
 | tower | Arrow Tower | `tower-square-base` + `tower-square-mid-windows` + `tower-square-top` with `siege-ballista` on top (matches Stronghold's arrow tower) | square tower with a ballista |
 | shrine | Healing Shrine | ring of 6 `wall-pillar` standing stones round a low `tower-hexagon-base` dais | low circle of stones |
-| bank | Bank | `tower-square-base` + `tower-square-mid-windows` + `tower-square-top-roof-high-windows`, a `wall-half` strongroom beside it; no gold tint | tall square with steep roof |
+| bank | Bank | `tower-square-base` + `tower-square-mid-windows` + `tower-square-top-roof-high-windows`, a `wall-half` strongroom beside it; no gold tint on the building. 2026-12-11 (owner: "should look like a bank"): a code-built gold coin with a dark "$" on the front, gold-coin heaps by a painted door | tall square with steep roof and a gold $ coin |
 | fortress | Bling Garage | the main castle itself: `buildCastle` (td/render/castle.ts) at the garage footprint, stage 0, same stone material, owner colour on roofs/banners | the main castle, smaller |
 | fort | Bling Tower | hexagon keep (base + mid x2 + top) with four `tower-hexagon-base`+`top` turrets on a `wall-narrow` ring | keep in a turret ring |
 | barricade | Bling barricade | `wall-fortified` (or `wall`) 2 tiles long, `wall-pillar` at each end | straight battlement wall |

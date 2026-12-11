@@ -1,13 +1,16 @@
 // The castle-style buildings' geometry and bake rig (castleBuildingsLogic.ts has the recipes), shared by the game
 // (castleBuildings.ts bakes the sprites) and the Menagerie's Buildings group (matchmaker-frontend src/castle: an
 // identical copy, scripts/tests/test_shared_art.sh). Each building is its Kenney Castle Kit pieces (CC0) plus tiny
-// code-built shapes (the Archery Range's targets) merged into one geometry under one shared stone material (tech D3):
-// `aPaint` = 1 on roofs, flags, doors and trim (the player's colour), stone grey; the siege engines never painted.
+// code-built shapes (the Archery Range's targets, the Bank's coin, "$" and gold heaps) merged into one geometry under
+// one shared stone material (tech D3): `aPaint` = 1 on roofs, flags, doors and trim (the player's colour), 2 on the
+// Bank's gold, 0 stone grey; the siege engines never painted.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { paintAttr, setPlayer, stone } from "./stoneShader";
-import { KIT_PIECES, PIECE_POSE, UNPAINTED, VIEW, grainScale, targetMesh, type KitPiece, type Piece, type Recipe } from "./castleBuildingsLogic";
+import { CODE_PIECES, DOLLAR_SHADE, KIT_PIECES, PIECE_POSE, UNPAINTED, VIEW, codeMesh, grainScale, type KitPiece, type Piece, type Recipe } from "./castleBuildingsLogic";
+
+type CodePiece = (typeof CODE_PIECES)[number];
 
 /** A kit piece flattened to its meshes (node transforms baked in): td/render/art.ts's Model. */
 export type KitModel = { parts: { geometry: THREE.BufferGeometry; material: THREE.Material; name: string }[]; size: THREE.Vector3 };
@@ -103,19 +106,22 @@ export function wallTexel(kit: Kit): [number, number] {
 
 const variants = new WeakMap<Kit, Map<string, KitModel>>();
 /** A piece's model as a building uses it: rocks in the walls' stone texel (never painted), the siege engines with no
- *  paint, the target disc built in code; any other piece as the kit has it. Cached per kit. */
+ *  paint, the code-built pieces (target disc, coin, "$", gold heap); any other piece as the kit has it. Cached per kit. */
 function model(kit: Kit, piece: Piece): KitModel {
-  if (!STONE_RECOLOR.has(piece) && !UNPAINTED.includes(piece) && piece !== "target") return kit[piece as KitPiece];
+  const code = (CODE_PIECES as readonly Piece[]).includes(piece);
+  if (!STONE_RECOLOR.has(piece) && !UNPAINTED.includes(piece) && !code) return kit[piece as KitPiece];
   let cache = variants.get(kit);
   if (!cache) variants.set(kit, (cache = new Map()));
   let m = cache.get(piece);
   if (m) return m;
-  if (piece === "target") {
-    const t = targetMesh(), g = new THREE.BufferGeometry();
+  if (code) {
+    const t = codeMesh(piece as CodePiece), g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(t.pos, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(t.normal, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(t.uv, 2));
-    m = { size: new THREE.Vector3(1, 1, 0.01), parts: [{ geometry: g, material: kit.wall.parts[0].material, name: "target" }] };
+    // the Bank's gold (GOLD_PAINT) and its "$" (stone, shaded dark) say their paint; the target's comes from its uvs
+    if (t.paint !== null) g.setAttribute("aPaint", new THREE.Float32BufferAttribute(new Float32Array(t.pos.length / 3).fill(t.paint), 1));
+    m = { size: new THREE.Vector3(1, 1, 0.01), parts: [{ geometry: g, material: kit.wall.parts[0].material, name: piece }] };
   } else if (STONE_RECOLOR.has(piece)) {
     const [u, v] = wallTexel(kit);
     m = { size: kit[piece as KitPiece].size, parts: kit[piece as KitPiece].parts.map((p) => {
@@ -149,6 +155,7 @@ export function recipeGroup(kit: Kit, r: Recipe, extra?: THREE.Object3D): THREE.
     if (STONE_RECOLOR.has(q.piece)) piece.userData.shade = ROCK_SHADE[Math.round(Math.abs(q.x * 37 + q.z * 61)) % ROCK_SHADE.length];
     if (q.piece === "gate") piece.userData.shade = DOOR_SHADE; // its iron bands; the planks are the owner's colour
     if (UNPAINTED.includes(q.piece)) piece.userData.shade = WOOD_SHADE;
+    if (q.piece === "dollar") piece.userData.shade = DOLLAR_SHADE; // the dark "$" on the Bank's gold coin
     g.add(piece);
   }
   return g;
