@@ -122,7 +122,7 @@ export const CHARACTERS: Creature[] = [
   // CC0 hessian: stitched grin, cut eye holes, twine tie), battered hat, straw cards (reed thatch), twig-sickle claws on
   // the hands (willow bark), one atlas. Mixamo clips: Scary Clown Walk, Stable Sword Outward Slash (Reap, open claws),
   // Hit On Side Of Head, Knocked Out, Scary Clown Idle, Shaking It Off after a crucified hold (Wake); none are the fae's
-  { id: 'scarecrow', species: 'human', name: 'Scarecrow', model: 'scarecrow', seed: 1, height: 2.05, review: 'New: Scarecrow (walk, reap, hit, die, idle, wake)', labels: { slash: 'Reap', idle: 'Idle', rise: 'Wake' } },
+  { id: 'scarecrow', species: 'human', name: 'Scarecrow', model: 'scarecrow', seed: 1, height: 2.12, review: 'Scarecrow fixes: lankier, grimy sack face, crumpling die, more straw', labels: { slash: 'Reap', idle: 'Idle', rise: 'Wake' } },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, review: 'Staff no longer goes through the ground on Raise the dead', prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]

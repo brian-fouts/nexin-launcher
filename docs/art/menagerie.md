@@ -1523,6 +1523,16 @@ clips play; Reap is an open-hand rake), credits (Mixamo + Hessian 230, Reed Roof
 Notes (not blocking): Wake first frame should have the head slumped (it reads upright in 12-clips); the hand behind the
 claws is a flat paddle close up (thin it into knuckled twigs); idle head-down hides the face under the brim.
 
+**Round 1 fixes (artist, 2026-12-11).** DM5: torso slimmed hard (spine 0.58-0.64x, hips 0.68x across), shoulders
+0.72x, limbs 0.72x thick; legs 1.5x, arms 1.24-1.3x; idle is now Mixamo Breathing Idle (straight, head up); menagerie
+height 2.12 m. DM7: die crumples: from 55% to 80% of Knocked Out every spine/limb bone is eased so it lies along the
+floor (limb tips to floor + their radius), and the hat (now skinned to HeadTop_End) tips off the head and lands upright
+beside it; whole clip glued to the floor per Hips key. Sampled skinned verts at the end: body min 0.0-0.04 m, straw
+card tips at most 4 cm under the body (squashed, hidden). DM2: burlap #7a6648 with blotches and stains, soot darkest
+round eyes and mouth, torn eye holes slanted inward, uneven grin with light twine cross stitches, darker skirt. DM8:
+collar, cuffs, boot and brim straw clumps larger (0.27 m at collar and brim, 22 each), denser strands, capped at
+#b89a5a. Cheap notes: Wake starts head slumped (neck 22, head 26 deg); paddle hands slimmed 0.7x into the twigs.
+Motion check per clip (8-frame strips, side and game camera): ~/nexin-art-work/sc/review/strips/.
 ### Wraith (`wraith`, "Wraith")
 
 **Source (route c, two sources; no single CC0/CC-BY original hooded wraith found that is not a rip or AI).**

@@ -243,7 +243,7 @@ describe('the Werewolf (pulled 2026-12-11, plan feedback-2026-12-11 Werewolf red
 describe('the Scarecrow (horror five, plan 2026-12-10 step 9)', () => {
   it('is flagged for review, 2.05 m, no prop, not flying, with walk, Reap, hit, die, Idle and Wake buttons', () => {
     const m = CHARACTERS.find((c) => c.id === 'scarecrow')!
-    expect(m).toMatchObject({ name: 'Scarecrow', model: 'scarecrow', height: 2.05, review: 'New: Scarecrow (walk, reap, hit, die, idle, wake)' })
+    expect(m).toMatchObject({ name: 'Scarecrow', model: 'scarecrow', height: 2.12, review: 'Scarecrow fixes: lankier, grimy sack face, crumpling die, more straw' })
     expect(m.flies).toBeFalsy(); expect(m.prop).toBeUndefined()
     // its GLB's clips: walk, slash, hit, die + extras idle, rise (the game LOD carries walk, slash, hit, die)
     const b = buttons(['walk'], ['slash', 'hit', 'die', 'idle', 'rise'], m.labels)
