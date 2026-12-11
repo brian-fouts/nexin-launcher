@@ -165,17 +165,31 @@ are. Collision stays exactly as it is: the drawn ground keeps `tileBox` tops and
 (`rayGround`) and fog are unchanged.
 
 **Defaults the plan takes (instead of questions):**
-- **Arena style = the castle style** (docs/art/README.md "Asset sources", Kenney exception), as Castle Squabble uses it:
-  - floors: grey cobblestone paving (Poly Haven `cobblestone_floor_08`, already in arcade-frontend), one shade per level
-  - walls and the Old Fort keep: Kenney Castle Kit wall pieces with `stoneShader`
-  - ramps: `stairs-stone` steps
-  - cliff faces: a grey CC0 photo-scanned rock
-  - cliff edges: low stone parapets (`wall-half` / battlement pieces) instead of the metal railings
-  - Quarry: rock cliffs and a rocky mesa (CC0 rock texture; `rocks-large` / `rocks-small` as scatter on unwalkable
-    edges only)
-- **Team identity without ground circles:** the team colour goes on the Gunner's cloak trim and hood lining, using a
-  mask texture in the art image. `gunner.glb` stays byte-identical to the matchmaker's file. This follows the
-  ownership rule (colour on trim and banners, never rings or fills). Name plates (HUD) already show the team.
+- **Arena look, one default per arena:**
+  - **Old Fort** uses the castle style (docs/art/README.md "Asset sources", Kenney exception), as Castle Squabble
+    does:
+    - floors: grey cobblestone paving (Poly Haven `cobblestone_floor_08`, already in arcade-frontend)
+    - walls and the keep: Kenney Castle Kit wall pieces with `stoneShader`
+    - ramps: `stairs-stone` steps
+    - cliff edges: low stone parapets (`wall-half` / battlement pieces)
+  - **Quarry** is not cobbled:
+    - floors: a CC0 photo-scanned quarry rock or gravel texture
+    - cliffs and the mesa: CC0 photo-scanned rock faces
+    - `rocks-large` / `rocks-small` as scatter on unwalkable edges only
+    - ramps: cut rock steps or a gravel slope, per the brief
+  - **Both arenas:**
+    - the three levels are told apart at a glance (by value and material, set in the brief)
+    - ramps read as passable without chevrons
+  - **Lighting and surroundings:** no `#14171a` void. The brief sets the time of day and the light rig, and what lies
+    beyond the arena edge (terrain or a rock skirt).
+- **What "no primitives" forbids:** primitive shapes built in scene code (boxes, cylinders, planes, rings and the like)
+  that stand in for things. A prop modelled offline that passed the gate and ships in the art image is allowed.
+- **Team identity without ground circles:** the team colour goes on the cloth the camera sees, using a mask texture in
+  the art image; the brief sets the coverage.
+  - Aim: the hood and outer cloak in muted dyed cloth. Trim alone is unreadable at about 25 px, and the Gunner's trim
+    is already oxblood.
+  - Red and Green also differ in lightness, so colour-blind players can tell them apart.
+  - `gunner.glb` stays byte-identical to the matchmaker's file. Name plates (HUD) already show the team.
 - **Flag rooms:** a team flag on a stone flag stand (Kenney `flag` / `flag-banner-long`, team colour on the cloth), plus
   team banners on the room's walls or poles at its edge. No ring and no disc. The capture radius stays a server number.
   The art-director decides how the room reads.
@@ -188,7 +202,9 @@ are. Collision stays exactly as it is: the drawn ground keeps `tileBox` tops and
   - each shot: the Effects page's "Blunderbuss shot" (flash, smoke, no light) at the muzzle anchor
   - blasts: Tower Defense's explosion (flash, fireball, debris, smoke)
   - scorch and tar marks: a CC0 photo-scanned or atlas decal per the brief
-  - balls stay small lead spheres (a ball really is a sphere); the mortar shell is a black iron ball with a fuse spark
+  - shots in flight: balls stay spheres (a ball really is a sphere). The brief picks either unlit tracer balls
+    (`#fff2c0`) or dark lead with a short visible smoke trail. The mortar shell is a black iron ball with a fuse spark.
+  - thrown powder bombs and tar bombs in flight get real models, sharing `lobMesh` with the shell (step 6)
 - **The other three guns** (long musket, volley gun, mortar) get their own models (README backlog 19). Until each one
   ships, the Gunner holds the blunderbuss: real art, not a shape.
 - **Loading:** the match view waits for the Gunner and the arena art, with a loading line in the shared HUD. If loading
@@ -205,7 +221,9 @@ A count over the brief's budget fails that step's review [B1].
    - a table with one row per temp graphic above: what replaces it, its source (URL, author, license) or the shared
      art code it reuses, and its triangle and draw-call budget
    - the arena look for Quarry and Old Fort, at the game camera
-   - the team-colour mask on the Gunner
+   - the team-colour mask: its coverage and the lightness difference between Red and Green
+   - per arena: the floor, cliffs, ramps, the light rig and time of day, and the surroundings beyond the edge
+   - the balls (tracer or lead with smoke) and the bombs in flight
    - how flag rooms read without circles
    - the shield sheen
    - effects and decals
@@ -219,6 +237,8 @@ A count over the brief's budget fails that step's review [B1].
    - Add the team-colour mask (`characters/game/gunner-team-mask.png`, <= 256 px, UVs of the game LOD).
    - Run `scripts/art-image.sh arcade-frontend ~/nexin-art-work/stage-arcade` and commit `arcade-frontend/art.lock`.
    - Credits: Arissa and Luka92 are already on /credits; add "Flintlock Flags" to their "used in".
+   - Art-director review before `deploy.sh`: renders of a Red and a Green Gunner at the game camera (about 25 px) and
+     close up.
    - Tests: `scripts/tests/test_shared_art.sh` asserts that the arcade lock's sha for both gun/Gunner paths equals
      the matchmaker lock's.
    - Deploy: `scripts/deploy.sh arcade-frontend`. Check that `arcade.loki-console.com/art/characters/game/gunner.glb`
@@ -227,7 +247,7 @@ A count over the brief's budget fails that step's review [B1].
      match is < 10 MB [C4].
    - Record the art image size. Growth over steps 2-10 is capped at +15 MB for arcade and +4 MB for matchmaker [S4].
      Steps 4-10 record the new size too.
-3. **Gunner in play, no fallback** (game-dev, then an art-director live review).
+3. **Gunner in play, no fallback** (game-dev, then an art-director review in motion).
    - Hold and animate the gun the Menagerie's way: `matchmaker-frontend/src/pages/longGuns.ts` becomes a shared copy
      at `arcade-frontend/src/art/longGuns.ts` (two-hand hold, `muzzle` anchor, the death drop), replacing `attachGun`.
    - Delete `placeholderGunner`, `bob`, the tilt-over death and the per-player ring.
@@ -248,14 +268,20 @@ A count over the brief's budget fails that step's review [B1].
      - a vitest that the muzzle is 40-60 units above the ground in the aim pose [C6]
      - a vitest that enters and leaves the match view 3 times and checks that `renderer.info.memory` returns to its
        first value [A4]
+   - Review in motion, in the game. First a frame strip or GIF at the game camera from the local build, then live.
+     It covers run, aim, fire, roll, hit and die, and checks:
+     - the run stride matches 250 u/s, half speed while cranking, and Haste x1.4
+     - no foot sliding
+     - the dropped gun settles flat
    - Deploy: arcade-frontend.
-4. **Arena ground, walls, ramps, cliffs** (art-director brief from step 1, then artist, then art-director review).
-   - Replace the grid and chevron boxes and the railings with the castle-style kit:
-     - cobblestone floors per level
-     - stone cliff faces
-     - `stairs-stone` ramps
-     - kit walls (`stoneShader`)
-     - parapets on cliff edges
+4. **Arena ground, walls, ramps, cliffs, light and surroundings** (art-director brief from step 1, then artist, then
+   art-director review).
+   - Replace the grid and chevron boxes and the railings with each arena's own look (see Defaults):
+     - Old Fort: cobblestone, kit walls with `stoneShader`, `stairs-stone` ramps, parapets
+     - Quarry: rock and gravel floors, rock cliffs and mesa, rock ramps
+   - Add the light rig and the surroundings beyond the arena edge (no void).
+   - The levels and ramps must read at a glance.
+   - Credits: the ground and rock textures and the Kenney kit pieces.
    - Drawn tops stay at `tileBox` heights. Instanced or merged per piece kind (draw calls within the brief's budget).
    - Tests:
      - a pure layout function in `flintlockLogic.ts` (or a new `flintlockArena.ts`) that maps each tile and edge to a
@@ -278,6 +304,8 @@ A count over the brief's budget fails that step's review [B1].
    - TD's explosion for blasts, as a shared copy.
    - Scorch decals from the brief's source, keeping the newest 60; tar splats fade.
    - Remove `radialTex` and the sphere fireball.
+   - Balls per the brief. Powder and tar bombs in flight get models and share `lobMesh` with the shell.
+   - Credits: the decal sources.
    - Fix the allocations and leaks [A1-A3]:
      - `flash()`, `boom()`, `decal()` and `splat()` stop creating a mesh, material, sprite or canvas texture per shot,
        blast or mark; all of them use pools
@@ -290,6 +318,8 @@ A count over the brief's budget fails that step's review [B1].
        blasts, marks and frames allocate nothing in steady state, and the geometry and texture counts stay flat
        [A1-A3]
    - Deploy: arcade-frontend.
+   **Review images for steps 4-6.** Before deploy: game-camera screenshots of both arenas plus one close-up, from the
+   local build. After deploy: the verifier's live screenshots.
 7. **Long musket model** (art-director brief, then artist, then art-director review).
    - Source pick, then build (black-powder rules, four anchors, gate G1-G4).
    - Ship it to both art images and add it to the Menagerie `GUNS` registry.
@@ -308,11 +338,22 @@ A count over the brief's budget fails that step's review [B1].
 
 **Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, a 6+ bot match):
 - `/art/characters/game/gunner.glb` and the blunderbuss return 200.
-- Every player is the animated Gunner, team colour on the cloak, gun in both hands, the right clip for run, aim, fire,
+- Every player is the animated Gunner, team colour on the cloth the camera sees, gun in both hands, the right clip for run, aim, fire,
   roll, hit and die.
 - The arena, flags, props and effects match the brief.
 - A frame inspection shows no primitive stand-ins: no capsule, cone, box floors, icosahedrons or plane flags.
 - No ring, disc or circle on the ground anywhere.
+- Red and Green are told apart at the game camera, in greyscale too.
+- Scale:
+  - a Gunner is about 2/3 the height of a drawn wall
+  - a barrel is waist high
+  - a flag stand is taller than a Gunner
+- A flag carrier is recognisable from the camera.
+- A flag room reads as a goal without any ring.
+- Nothing outside the arena is empty void.
+- The levels and ramps can be told apart.
+- In motion: the run stride matches the speed (including half speed while cranking and Haste), no foot sliding, and
+  the dropped gun settles flat.
 - After steps 7-10, each gun shows its own model.
 - No console errors. >= 30 FPS on a GPU.
 - All tests pass.
