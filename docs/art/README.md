@@ -393,7 +393,9 @@ Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private 
   hue 35, grain about -35 deg: face UVs rotate to level it), skirt `rocky_terrain` (Amal Kumar; 512, 70%, 0.45).
 - Grading: luma by a gamma curve (never clips), chroma scaled with it. Gravel and quarry_wall are set to a mean-colour
   saturation of 0.13 (keep 14% / 38%): at the brief's 35% the gravel stayed red-brown (sat 0.30, outside 0.10-0.18).
-- Normals re-encoded q88 4:4:4, diffuse q82. Download Old Fort 1.56 MB, Quarry 1.84 MB (L4 ≤ 4); GPU 22.7 MB each (L3 ≤ 40).
+- Step 3 review (de773f5): `stone_brick_wall_001` regraded neutral (albedo saturation 0.03, mean 0.42); gravel and
+  quarry_wall contrast-stretched to luma p1 0.25 / p99 0.78 (means and hue kept); Quarry `normalScale` 1.8 (ARENA_LOOK).
+- Normals re-encoded q88 4:4:4, diffuse q82. Download Old Fort 1.56 MB, Quarry 2.06 MB (L4 ≤ 4); GPU 22.7 MB each (L3 ≤ 40).
 - Tools (outside the repo): `~/nexin-art-work/ff-arena/tools/{grade,sheet,stats}.py`; raw downloads in `ff-arena/raw/`.
 
 ## Parked assets (in the private art image, not shown anywhere)

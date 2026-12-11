@@ -53,7 +53,8 @@ export class ArenaView {
     };
     for (const s of [...sets.sets, sets.skirt]) { get(s.diffuse, true); get(s.normal, false); }
     const std = (s: TexSet, shade: number, rough: number) => this.mat(new THREE.MeshStandardMaterial({
-      map: get(s.diffuse, true), normalMap: get(s.normal, false), color: new THREE.Color(shade, shade, shade), roughness: rough, metalness: 0 }));
+      map: get(s.diffuse, true), normalMap: get(s.normal, false), color: new THREE.Color(shade, shade, shade), roughness: rough, metalness: 0,
+      normalScale: new THREE.Vector2(look.normalScale, look.normalScale) }));
     const [floorSet, stoneSet] = sets.sets;
     const M = arenaMeshes(layout);
     M.floors.forEach((d, lv) => {

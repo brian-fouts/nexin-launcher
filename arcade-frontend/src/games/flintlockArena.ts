@@ -245,6 +245,8 @@ export type ArenaLook = {
   floorShade: [number, number, number];
   /** Cliff / wall / ramp stone colour (multiplies the graded diffuse). */
   stoneShade: number;
+  /** normalScale on the floor and stone/rock materials (step 3 review: the Quarry read as flat clay). */
+  normalScale: number;
 };
 
 /** The brief's "Light and surroundings": Old Fort late afternoon, Quarry midday haze. Still exactly 2 lights (L5). */
@@ -258,6 +260,7 @@ export const ARENA_LOOK: Record<ArenaName, ArenaLook> = {
     exposure: 1.3,
     floorShade: [0.52, 0.76, 1],
     stoneShade: 0.95,
+    normalScale: 1,
   },
   Quarry: {
     sky: "#a59c8c",
@@ -266,6 +269,7 @@ export const ARENA_LOOK: Record<ArenaName, ArenaLook> = {
     exposure: 1.2,
     floorShade: [0.46, 0.7, 1],
     stoneShade: 0.95,
+    normalScale: 1.8,
   },
 };
 

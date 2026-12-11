@@ -209,6 +209,8 @@ describe("light, sky, pixel ratio (L5, L7)", () => {
   it("each arena: clear colour = fog colour (sky), sun from the brief", () => {
     expect(ARENA_LOOK["Old Fort"].sky).toBe("#8f9aa3");
     expect(ARENA_LOOK.Quarry.sky).toBe("#a59c8c");
+    expect(ARENA_LOOK.Quarry.normalScale).toBe(1.8); // step 3 review: Quarry floor + rock relief
+    expect(ARENA_LOOK["Old Fort"].normalScale).toBe(1);
     expect(ARENA_LOOK["Old Fort"].sun).toMatchObject({ color: "#ffe2bc", elevDeg: 35 });
     expect(ARENA_LOOK.Quarry.sun).toMatchObject({ color: "#fff1dc", elevDeg: 55 });
     for (const a of ARENAS) {
