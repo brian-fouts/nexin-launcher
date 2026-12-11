@@ -172,3 +172,50 @@ H1 HUD/viewport fixed (owner rule, commit 938157d): no step edits `hud.css`, `co
 B3 B1 counts after steps 3, 4, 5, 6 and 7, both arenas, plus the L1/L2 vitest numbers; step 8 runs B2 on both arenas
    with the full split (render submit ≤ 8 ms with the new arena) and records the L3 texture total
    (`renderer.info.memory.textures` and the computed MB).
+
+## Owner feedback: shop, keys, armory, spawn grace (plan steps 1-5; cto mode=plan 2026-12-11)
+
+Plan: [docs/arcade/flintlock-flags.md, "Owner feedback: shop, keys, armory, spawn grace"](../arcade/flintlock-flags.md#owner-feedback-shop-keys-armory-spawn-grace-planned-2026-12-11).
+UI, input and sim-rule changes only: no new endpoint, no DB, no new dependency, pod resources unchanged (S4, H1 apply).
+Read from the code: `ShopAvailability.update` is already close-only (5296dbc); `shopClick` buys on button 2 only
+(shopLogic.ts:140); shop cells are DOM in `c.hud`, the game's pointerdown listener is on the canvas plus a window
+`pointerup`; client gates the shop on `me.base && me.alive` (flintlock.ts:207), and `in_base()` requires `alive`, so
+nothing is shoppable while dead today; `SHIELD = 4.0`, `sh` is a bool; the shot knock at flintlock.py:640-647 writes
+`kx/ky` without a shield check; flag pickup (flintlock.py:869) does not end the shield; `swap()` has no `self.result` check.
+
+F1 No auto-open (step 1): C5 of docs/tech/chonk-sticks.md holds for Flintlock: `update()` returns close|null only; the
+   only `open()/toggle()` call sites are the B/C key, the HUD tile and the base-sign click (shopNoAutoOpen.test.ts
+   grep covers both Flintlock popovers after step 3). New test walks respawn -> enter base -> fire in base -> die ->
+   respawn screen and asserts no popover becomes open.
+F2 Left click buys (step 2): `shopClick(0)` and `shopClick(2)` = "buy", 1 = null; touch (pointerType touch, button 0)
+   buys too (accepted). Cell `pointerdown` calls `preventDefault()` + `stopPropagation()`. Test per game that has an
+   input listener on window or document (Flintlock, Chonk; grep the others): a dispatched pointerdown/pointerup on a
+   cell produces no `fire:1`, `go`, or chonk move message. A disabled/max cell on left click sends nothing.
+F3 One shop rule (step 3): server helper `can_shop(g)` = `not g.alive or in_base(g)`, used by `buy`, `swap` and the
+   view; `me.shop` (bool) is added to the per-player view and the client gates both popovers on `me.shop`, not on
+   `base && alive` (otherwise both close on death, contradicting the plan). `buy`/`swap` refuse when `self.result`, for
+   a non-gunner pid (spectator), for unknown keys, and for `gun == g.gun`. Dead swap: `lock = 0`, no `swap` effect
+   at the corpse position; the gun shows on respawn. pytest: dead buy/swap accepted; alive far from base refused;
+   after `result` refused; dead swap leaves lock 0 after respawn.
+F4 Two popovers, one at a time: `SHOPS["flintlock-flags"]` (Supplies, key b, 5 gadgets) and `SHOPS["flintlock-armory"]`
+   (Armory, key c, 4 guns); vitest: item sets disjoint, keys b/c unique across all SHOPS for this game. Only the open
+   popover is repainted per frame (closed one: zero DOM writes; check with a counter or a spy). Both HUD tiles fit the
+   fixed command bar at 1280 px with no new row and no size change (H1).
+F5 Keys (step 4): Q E R F G use gadgets on keydown with `!e.repeat` (holding Q uses one); 1-0 and z x v do nothing;
+   no gadget key in w a s d b c space escape; modifier combos ignored (existing guard). Must ship in the same deploy
+   as F4 or earlier: while `GUN_KEYS` holds "c", C both opens the Armory and swaps to gun 3.
+F6 Grace rules (step 5): `SHIELD = 5.0`; one `_break_shield(g)` called from the fire path (flintlock.py:520), `use()`
+   and flag pickup (869), and nowhere in `command()` for mx/my/go/roll/buy/swap/aim. One guard for every effect on a
+   shielded victim: `_damage` (exists), tar (exists, 682), and every `kx/ky +=` on another gunner (640-647 and any
+   blast knock): put it in one `_knock(v, ...)` helper that returns on `v.shield > 0`. Bots use the same paths (no
+   bot-only shield code). pytest per item in the plan's test list, including an enemy blunderbuss point-blank on a
+   shielded Gunner: hp and kx/ky unchanged.
+F7 Snapshot: `sh` = remaining tenths (int, 0 when off); +≤ 2 bytes per Gunner, state message size growth ≤ 1%.
+   Client treats `sh === true` as "on, no arc" so a frontend ahead of the backend never throws.
+F8 Grace visuals: ring + countdown arc for all visible shielded Gunners ≤ 0.2 ms/frame total at 12 Gunners, zero
+   per-frame allocations (A1): one pooled ring mesh per Gunner, arc via `drawRange`/a uniform, never new geometry;
+   banner "Protected n" written to the DOM only when n changes. Counts toward the 3 ms effects line.
+F9 Server tick: the new checks are O(1) per Gunner per event; tick cost unchanged within noise (no measurement needed
+   unless a pytest timing of 600 ticks at 12 bots grows > 10%).
+F10 Security: all shop/gun/grace rules enforced server-side only (client gating is cosmetic); a client sending
+   `buy`/`gun` every 50 ms changes nothing beyond what coins allow; no new message type; no error text echoed back.
