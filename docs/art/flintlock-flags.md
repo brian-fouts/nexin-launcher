@@ -403,6 +403,17 @@ L-10. /credits lists `stone_brick_wall_001`, `rocky_gravel`, `quarry_wall`, `roc
   ≥ 2x repeat, either way with the step 5 scatter on top. Done means for this: the floor's rendered texture std is
   ≥ 0.045 (today 0.026), and pebbles are visible in the level close-ups.
 
+### Step 4 review rulings (2026-12-11, e6ff576)
+
+- `wall-doorway` is dropped, which is accepted: gaps end in pillars and read as openings.
+- Gunners on stairs: the drawn character follows the stair surface. On a ramp tile its draw y comes from the
+  position along the ramp's up direction, from the bottom tread to the top. This is draw-only: server height,
+  `rayGround` and aim are untouched. A Gunner floating or sunk by up to half a level is a FAIL (no floating, README).
+- The Kenney wall's arrow slits are holes. On faces in shade they show bright sky or lit stone through them, as
+  white dashes. The slits must be closed (backed by the wall body), so nothing shows through any face.
+- Wall faces in shade read as flat blue-black at the game camera. Shaded faces must have a mean ≥ 0.20 with the
+  stone grain visible, raised by the hemisphere fill (still 2 lights), not by emissive. Lit and shade still split.
+
 ### What stays temporary in this pass
 
 Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
