@@ -32,7 +32,7 @@ describe("flintlock arena textures (level art step 2, tech L3)", () => {
   });
   it("repeat scales follow the brief and never line up with the 64-unit tile", () => {
     const want: Record<string, number> = { cobblestone_floor_08: 82, stone_brick_wall_001: 103, forest_ground_04: 129,
-      rocky_gravel: 74, quarry_wall: 74, rocky_terrain: 300 };
+      rocks_ground_01: 82, quarry_wall: 74, rocky_terrain: 300 };
     for (const a of ARENAS) for (const s of [...ARENA_TEXTURES[a].sets, ARENA_TEXTURES[a].skirt]) {
       expect(s.repeat, s.id).toBe(want[s.id]);
       expect(s.repeat % 64, s.id).not.toBe(0);
@@ -53,7 +53,7 @@ describe("flintlock arena textures (level art step 2, tech L3)", () => {
   });
   it("graded albedo matches the brief within 0.01", () => {
     const want: Record<string, number> = { cobblestone_floor_08: 0.46, stone_brick_wall_001: 0.42, forest_ground_04: 0.36,
-      rocky_gravel: 0.52, quarry_wall: 0.5, rocky_terrain: 0.45 };
+      rocks_ground_01: 0.52, quarry_wall: 0.5, rocky_terrain: 0.45 };
     for (const a of ARENAS) for (const s of [...ARENA_TEXTURES[a].sets, ARENA_TEXTURES[a].skirt])
       expect(Math.abs(s.albedo - want[s.id]), s.id).toBeLessThanOrEqual(0.01);
   });

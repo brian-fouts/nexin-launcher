@@ -23,6 +23,10 @@
 - 2026-12-11 (17Rc, on the live 17Rb build afacf22): "vampire looks solid". The owner's OK on the look: keep the
   overall look, colours, wing framing and the Sneaking Forward walk. This overrides art-director round 1 fixes 1 (walk
   swap), 8 (shirt regrade) and 9 (wing normals; kept only as the already-made, invisible-at-distance smoothing).
+- 2026-12-11 (17Rf, on the live 17Rd vampire): "this looks amazing! good job! i'd like 2 different attack animations:
+  1 with fists and one with the wings". Adds `punch` ("Fist strike": a Mixamo punch with hip/shoulder drive, wings flare
+  on the wind-up and pull back on the strike) and `wingstrike` ("Wing strike": wings flared back, whipped forward
+  together in front of him, body leaning and bracing into it). The Claw rake stays.
 
 ### Source (picked)
 

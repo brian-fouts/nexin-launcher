@@ -1,6 +1,7 @@
 // Capture the Flag, formerly Flintlock Flags (docs/arcade/flintlock-flags.md): team capture-the-flag with black-powder guns on arenas with real
 // heights. WASD move, the mouse aims at the ground under it (heights count), hold the left button to fire, Space rolls
-// (and drops you down a ledge), 1-5 use gadgets; at your base 6-0 buy them and Z X C V swap guns.
+// (and drops you down a ledge), Q E R F G use gadgets (by key position, AZERTY too). At your base or while dead, B opens Supplies (gadgets) and C the
+// Armory (guns); a click buys. Neither popover ever opens by itself.
 // Server-authoritative: this only sends intent and draws what the server lets you see.
 import "./flintlock.css";
 import { play } from "../audio";
@@ -10,7 +11,7 @@ import { Shop } from "./shop";
 import { SHOPS, ShopAvailability, shopCue } from "./shopLogic";
 import type { Tile } from "./commandBar";
 import {
-  GADGET_ICON, MoveLatch, flintShopItems, gunVerb, rollVerb, GADGET_KEYS, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction,
+  GADGET_ICON, MoveLatch, flintArmoryItems, flintSupplyItems, gunVerb, rollVerb, GADGET_HOT, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
@@ -34,7 +35,7 @@ export default function flintlock(c: GameCtx): GameClient {
   banner.className = "ff-banner";
   c.hud.append(feedEl, banner);
   let st: Static | null = null;
-  let order = { gadgets: [] as string[], guns: [] as string[] };
+  let order = { gadgets: [] as string[] };
   let tileKey = "";
   let last = performance.now();
   let lastG: any = null;
@@ -45,18 +46,41 @@ export default function flintlock(c: GameCtx): GameClient {
   const aim = { x: 0, y: 0 };
   const floats: { x: number; y: number; text: string; color: string; t0: number }[] = [];
   const isPlayer = c.role === "player";
-  const shop = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag"], "capture-the-flag",
-    (k) => send(st?.guns[k] ? { act: "gun", gun: k } : { act: "buy", item: k })) : null;
-  // owner 2026-12-11: the shop never pops up by itself. B, the HUD's Shop tile or a click on the "B: shop" sign over
-  // your base opens it while you're in your base (the tile lights and the sign shows then); it closes when you leave.
-  // (A click on the base circle itself would eat shots fired at intruders on your flag, so the sign is the click target.)
+  // Supplies (B: gadgets) and the Armory (C: guns), two popovers, one open at a time (owner 2026-12-11: "selecting
+  // your class/gun should be a seperate shop from the one that sells consumables").
+  const shop = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag"], "capture-the-flag", (k) => send({ act: "buy", item: k })) : null;
+  const armory = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag-armory"], "capture-the-flag-armory", (k) => send({ act: "gun", gun: k })) : null;
+  // owner 2026-12-11: a shop never pops up by itself. B / C, the HUD's Supplies / Armory tiles or a click on the
+  // "B: shop" sign over your base open them while the server says you can shop (me.shop: in your base or dead); they
+  // close on their own when that stops. (A click on the base circle itself would eat shots fired at intruders on
+  // your flag, so the sign is the click target.)
   const avail = new ShopAvailability();
+  const armoryAvail = new ShopAvailability();
   const cue = { x: 0, y: 0, w: 0, h: 0, on: false }; // the sign's screen rect, for the click
-  const toggleShop = () => { // key and click handlers only (the per-frame path can only close it: shopLogic C5)
-    if (!shop) return;
-    if (shop.isOpen) shop.close();
-    else if (lastG?.me?.base && lastG.me.alive) shop.open();
-    else c.toast("The shop is at your base, between your banners and braziers", "#ffd43b");
+  const canShop = (me: any) => !!(me?.shop ?? (me?.base && me?.alive)); // older servers sent only `base`
+  /** Fill a popover with the latest view (only ever the open one, or the one being opened: closed ones get no DOM writes). */
+  const paint = (which: "supplies" | "armory") => {
+    const me = lastG?.me;
+    if (!st || !me) return;
+    const off = !canShop(me);
+    if (which === "supplies") shop?.update(flintSupplyItems(st, me), me.coins, off);
+    else armory?.update(flintArmoryItems(st, me), me.coins, off);
+  };
+  const fitShops = () => {
+    const [w, h, b] = [c.canvas.clientWidth, c.canvas.clientHeight, shell.bottomH];
+    if (shop?.isOpen) shop.fit(w, h, b);
+    if (armory?.isOpen) armory.fit(w, h, b);
+  };
+  const toggleShop = (which: "supplies" | "armory" = "supplies") => { // key and click handlers only (shopLogic C5)
+    const it = which === "armory" ? armory : shop, other = which === "armory" ? shop : armory;
+    if (!it) return;
+    if (it.isOpen) { it.close(); return; }
+    if (!canShop(lastG?.me)) { c.toast(`The ${which === "armory" ? "Armory" : "Supplies"} are at your base (between your banners and braziers), or while you wait to respawn`, "#ffd43b"); return; }
+    other?.close();
+    paint(which);
+    if (which === "armory") armory!.open();
+    else shop!.open();
+    fitShops();
   };
 
   const say = (html: string) => {
@@ -71,22 +95,23 @@ export default function flintlock(c: GameCtx): GameClient {
     const [mx, my] = moveVector(keys);
     c.send({ mx, my, ax: Math.round(aim.x), ay: Math.round(aim.y), fire: mouse.down ? 1 : 0, ...extra });
   };
-  const act = (a: ReturnType<typeof keyAction>) => { if (a) send(a.act === "gun" ? { act: "gun", gun: a.gun } : { act: a.act, item: a.item }); };
+  const act = (a: ReturnType<typeof keyAction>) => { if (a) send({ act: a.act, item: a.item }); };
 
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat) {
-      if (k === SHOPS["capture-the-flag"].key && shop) { toggleShop(); return; }
-      if (k === "escape" && shop?.isOpen) { shop.close(); return; }
+      if (k === SHOPS["capture-the-flag"].key && shop) { toggleShop("supplies"); return; }
+      if (k === SHOPS["capture-the-flag-armory"].key && armory) { toggleShop("armory"); return; }
+      if (k === "escape" && (shop?.isOpen || armory?.isOpen)) { shop?.close(); armory?.close(); return; }
       if (k === " ") send({ act: "roll" });
-      else act(keyAction(k, order));
+      else act(keyAction(e, order));
     }
     keys.add(k);
     if ("wasd".includes(k) && k.length === 1) walkTo = null;
   };
-  const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+  const ku = (e: KeyboardEvent) => keys.delete(keyName(e));
   const pm = (e: PointerEvent) => {
     const r = c.canvas.getBoundingClientRect();
     mouse.x = e.clientX - r.left;
@@ -102,7 +127,7 @@ export default function flintlock(c: GameCtx): GameClient {
   };
   const pd = (e: PointerEvent) => {
     pm(e);
-    if (e.button === 0 && cue.on && mouse.x >= cue.x && mouse.x <= cue.x + cue.w && mouse.y >= cue.y && mouse.y <= cue.y + cue.h) { toggleShop(); return; }
+    if (e.button === 0 && cue.on && mouse.x >= cue.x && mouse.x <= cue.x + cue.w && mouse.y >= cue.y && mouse.y <= cue.y + cue.h) { toggleShop("supplies"); return; }
     if (e.button === 0) { mouse.down = true; send(); }
     if (e.button === 2) { mouse.right = true; walk(); }
   };
@@ -123,7 +148,7 @@ export default function flintlock(c: GameCtx): GameClient {
   }
   const timer = setInterval(() => { if (mouse.right) walk(); else send(); }, 50);
 
-  /** Bottom bar tiles: the verbs only: Fire, Roll and your gadgets (1-5). */
+  /** Bottom bar tiles: the verbs only: Fire, Roll and your gadgets (Q E R F G). */
   const tiles = () => {
     if (!st) return;
     const key = `${lastG?.me?.gun}`; // the Fire tile shows the gun in hand
@@ -138,23 +163,26 @@ export default function flintlock(c: GameCtx): GameClient {
         desc: `Dive out of trouble (and down a ledge). Recharges in ${st.roll_cd ?? 3} s.`,
         onClick: () => send({ act: "roll" }) },
     ];
-    list.push(...order.gadgets.map((g, i) => ({
-      key: `use-${g}`, hot: GADGET_KEYS[i], label: st!.gadgets[g].name, icon: GADGET_ICON[g] ?? "•", desc: st!.gadgets[g].desc,
+    list.push(...order.gadgets.map((g) => ({
+      key: `use-${g}`, hot: GADGET_HOT[g] ?? "", label: st!.gadgets[g].name, icon: GADGET_ICON[g] ?? "•", desc: st!.gadgets[g].desc,
       onClick: () => send({ act: "use", item: g }),
     })));
-    // buying and the armory are the shop popover's (owner: never in the bar where you use things); the Shop tile only
-    // opens it, lit while you're in your base
-    if (shop) list.push({ key: "shop", hot: SHOPS["capture-the-flag"].key.toUpperCase(), label: "Shop", icon: "🛒",
-      desc: "gadgets and the armory: lit while you're in your base; click an item to buy", onClick: toggleShop });
+    // buying and guns are the popovers' (owner: never in the bar where you use things); these tiles only open them,
+    // lit while you can shop (in your base, or dead)
+    if (shop) list.push({ key: "shop", hot: SHOPS["capture-the-flag"].key.toUpperCase(), label: "Supplies", icon: "🛒",
+      desc: "Gadgets for coins: lit at your base or while you wait to respawn; click an item to buy", onClick: () => toggleShop("supplies") });
+    if (armory) list.push({ key: "armory", hot: SHOPS["capture-the-flag-armory"].key.toUpperCase(), label: "Armory", icon: "🔫",
+      desc: "Pick your gun (free): lit at your base or while you wait to respawn; picked while dead, no unpack wait", onClick: () => toggleShop("armory") });
     shell.setTiles(list);
-    avail.repaint(); // new tiles: light the Shop tile again on the next update
+    avail.repaint(); // new tiles: light the tiles again on the next update
+    armoryAvail.repaint();
   };
 
   return {
     state(g, events, s, now) {
       if (s) {
         st = s as Static;
-        order = { gadgets: Object.keys(st.gadgets), guns: Object.keys(st.guns) };
+        order = { gadgets: Object.keys(st.gadgets) };
         scene.arena(st);
         tileKey = "";
         say(`<b>${st.arena}</b>: ${st.blurb}`);
@@ -203,11 +231,14 @@ export default function flintlock(c: GameCtx): GameClient {
         name: p.n, color: TEAM[p.tm], score: `${p.k}/${p.d}${p.c ? ` 🚩${p.c}` : ""}${p.st >= 2 ? ` [${p.st}]` : ""}`, me: p.id === myId })));
       if (me && st) {
         tiles();
-        if (shop) {
-          const ok = !!me.base && me.alive;
+        if (shop && armory) {
+          const ok = canShop(me); // the server's rule (can_shop); this gating is only cosmetic (F10)
           if (avail.update(ok, shop.isOpen) === "close") shop.close();
+          if (armoryAvail.update(ok, armory.isOpen) === "close") armory.close();
           if (avail.changed) shell.bar.update("shop", { ready: ok }); // class toggled on change only (C2)
-          shop.update(flintShopItems(st, me), me.coins, !me.base || !me.alive);
+          if (armoryAvail.changed) shell.bar.update("armory", { ready: ok });
+          if (shop.isOpen) paint("supplies"); // only the open popover repaints (F4)
+          if (armory.isOpen) paint("armory");
         }
         const gv = gunVerb(me, st.swap_lock), rv = rollVerb(me, st.roll_cd ?? 3);
         shell.bar.update("fire", { cost: gv.left, ready: gv.ready, cool: gv.cool, on: mouse.down && gv.ready });
@@ -226,7 +257,7 @@ export default function flintlock(c: GameCtx): GameClient {
             ...(buffs ? [["Power", buffs] as [string, string]] : []),
             ...(me.fl !== null && me.fl !== undefined ? [["Flag", "you carry it: run home!"] as [string, string]] : []),
           ],
-          hint: me.base ? "At your base: the shop (B) sells gadgets and swaps guns" : "Your base (the flag between your banners and braziers) has the armory and the shop (B)",
+          hint: canShop(me) ? "Supplies (B) sell gadgets; the Armory (C) swaps guns" : "Your base (the flag between your banners and braziers) has Supplies (B) and the Armory (C)",
         });
         shell.afford(me.coins, order.gadgets.map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press B" })));
         banner.textContent = !me.alive ? `Respawning in ${Math.ceil(me.rs)}` : me.fl !== null && me.fl !== undefined ? "You have the flag: bring it home!" : "";
@@ -266,7 +297,7 @@ export default function flintlock(c: GameCtx): GameClient {
         return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: latch.moving(p.id, step, now),
           rolling: p.rl, firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf, tar: p.tar };
       });
-      shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, shell.bottomH);
+      fitShops(); // the open popover only
       scene.resize(w, h, dpr);
       scene.draw(now, dt, draw, { ...b, pr });
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
@@ -317,7 +348,7 @@ export default function flintlock(c: GameCtx): GameClient {
       }
       // the availability cue: "B: shop" over my base while I'm in it and the shop is closed (it never opens itself)
       cue.on = false;
-      const myBase = me && avail.available && shop && !shop.isOpen ? st.bases[me.tm] : null;
+      const myBase = me && me.alive && avail.available && shop && !shop.isOpen && !armory?.isOpen ? st.bases[me.tm] : null;
       if (myBase) {
         const s = scene.toScreen(myBase[0], myBase[1], 150, w, h);
         if (s.on) {
@@ -357,6 +388,7 @@ export default function flintlock(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointerdown", pd);
       c.canvas.removeEventListener("contextmenu", cm);
       shop?.destroy();
+      armory?.destroy();
       shell.destroy();
       scene.destroy();
     },

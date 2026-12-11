@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Fn = ReturnType<typeof vi.fn>;
-const shops: { open: Fn; close: Fn; toggle: Fn; isOpen: boolean }[] = [];
+const shops: { open: Fn; close: Fn; toggle: Fn; update: Fn; fit: Fn; isOpen: boolean }[] = [];
 let tiles: { key: string; onClick?: () => void }[] = [];
 
 /** Anything: every property and call returns another stub (the HUD shell's many paint calls). */
@@ -23,8 +23,8 @@ vi.mock("./shop", () => ({
     open = vi.fn(() => { this.isOpen = true; });
     close = vi.fn(() => { this.isOpen = false; });
     toggle = vi.fn(() => { this.isOpen = !this.isOpen; });
-    update() {}
-    fit() {}
+    update = vi.fn();
+    fit = vi.fn();
     destroy() {}
     constructor() { shops.push(this as any); }
   },
@@ -75,6 +75,7 @@ const view = (m: ReturnType<typeof me>) => ({
 });
 
 let client: any;
+let sent: Record<string, any>[] = [];
 let now = 1000;
 const step = (m: ReturnType<typeof me>, events: any[] = [], s?: unknown) => {
   for (let i = 0; i < 6; i++) { // a few 50 ms server views + frames each
@@ -86,6 +87,7 @@ const step = (m: ReturnType<typeof me>, events: any[] = [], s?: unknown) => {
 
 beforeEach(async () => {
   shops.length = 0;
+  sent = [];
   for (const k of Object.keys(win)) delete win[k];
   for (const k of Object.keys(cvs)) delete cvs[k];
   const el = () => ({ className: "", innerHTML: "", textContent: "", classList: { toggle: () => {} } });
@@ -95,15 +97,15 @@ beforeEach(async () => {
   const flintlock = (await import("./flintlock")).default;
   const canvas = { ...on(cvs), clientWidth: 1280, clientHeight: 720, width: 1280, height: 720,
     getBoundingClientRect: () => ({ left: 0, top: 0 }) };
-  client = flintlock({ canvas, g2: any(), hud: { append: () => {} }, send: () => {}, meId: "me", role: "player",
+  client = flintlock({ canvas, g2: any(), hud: { append: () => {} }, send: (m: any) => sent.push(m), meId: "me", role: "player",
     toast: () => {} } as any);
 });
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("Flintlock: the shop never opens by itself (F1)", () => {
   it("respawn -> enter base -> fire in base -> die -> respawn screen -> respawn in base: no popover opens", () => {
-    expect(shops).toHaveLength(1);
-    const shop = shops[0];
+    expect(shops).toHaveLength(2); // Supplies, the Armory
+    const [shop, armory] = shops;
     step(me({ sh: true }), [], ST); // respawned, outside the base, shielded
     step(me({ base: true, sh: true })); // walks into the base
     // fires in the base: the left button goes down on the canvas away from the "B: shop" sign
@@ -115,9 +117,11 @@ describe("Flintlock: the shop never opens by itself (F1)", () => {
     step(me({ base: false, alive: false, hp: 0, d: 1, rs: 3 })); // respawn screen
     step(me({ base: true, sh: true, d: 1 })); // back in the base
     step(me({ base: true, d: 1, coins: 500 })); // rich enough to buy everything
-    expect(shop.open).not.toHaveBeenCalled();
-    expect(shop.toggle).not.toHaveBeenCalled();
-    expect(shop.isOpen).toBe(false);
+    for (const s of [shop, armory]) {
+      expect(s.open).not.toHaveBeenCalled();
+      expect(s.toggle).not.toHaveBeenCalled();
+      expect(s.isOpen).toBe(false);
+    }
   });
 
   it("opens only on request (B, the Shop tile, the sign) and closes by itself when you leave or die", () => {
@@ -137,5 +141,104 @@ describe("Flintlock: the shop never opens by itself (F1)", () => {
     fire(cvs, "pointerdown", { button: 0, clientX: 640, clientY: 295 }); // the "B: shop" sign over the base
     expect(shop.isOpen).toBe(true);
     expect(shop.open).toHaveBeenCalledTimes(3);
+  });
+
+  it("B opens Supplies, C the Armory, one at a time; both on the respawn screen (me.shop); Esc closes", () => {
+    const [shop, armory] = shops;
+    step(me({ base: false, shop: false }), [], ST);
+    const key = (k: string) => fire(win, "keydown", { key: k, repeat: false, target: {} });
+    key("b"); key("c");
+    expect([shop.isOpen, armory.isOpen]).toEqual([false, false]);
+    step(me({ base: true, shop: true }));
+    key("b");
+    expect([shop.isOpen, armory.isOpen]).toEqual([true, false]);
+    key("c"); // opening one closes the other
+    expect([shop.isOpen, armory.isOpen]).toEqual([false, true]);
+    key("escape");
+    expect([shop.isOpen, armory.isOpen]).toEqual([false, false]);
+    step(me({ base: false, alive: false, rs: 4, shop: true })); // dead: both available
+    key("c");
+    expect(armory.isOpen).toBe(true);
+    tiles.find((t) => t.key === "shop")!.onClick!();
+    expect([shop.isOpen, armory.isOpen]).toEqual([true, false]);
+    tiles.find((t) => t.key === "armory")!.onClick!();
+    expect([shop.isOpen, armory.isOpen]).toEqual([false, true]);
+  });
+
+  it("both close by themselves when me.shop goes false, and never reopen", () => {
+    const [shop, armory] = shops;
+    step(me({ base: true, shop: true }), [], ST);
+    fire(win, "keydown", { key: "c", repeat: false, target: {} });
+    step(me({ base: false, shop: false }));
+    expect(armory.isOpen).toBe(false);
+    fire(win, "keydown", { key: "b", repeat: false, target: {} });
+    expect(shop.isOpen).toBe(false);
+    step(me({ base: true, shop: true }));
+    expect([shop.isOpen, armory.isOpen]).toEqual([false, false]);
+  });
+
+  it("only the open popover is repainted or refitted; a closed one gets no DOM writes", () => {
+    const [shop, armory] = shops;
+    step(me({ base: true, shop: true }), [], ST);
+    step(me({ base: true, shop: true, coins: 90 }));
+    expect(shop.update).not.toHaveBeenCalled();
+    expect(armory.update).not.toHaveBeenCalled();
+    expect(shop.fit).not.toHaveBeenCalled();
+    expect(armory.fit).not.toHaveBeenCalled();
+    fire(win, "keydown", { key: "b", repeat: false, target: {} });
+    step(me({ base: true, shop: true, coins: 95 }));
+    expect(shop.update.mock.calls.length).toBeGreaterThan(1);
+    expect(shop.fit.mock.calls.length).toBeGreaterThan(1);
+    expect(armory.update).not.toHaveBeenCalled();
+    expect(armory.fit).not.toHaveBeenCalled();
+  });
+
+  it("6-0 and z x c v send no buy and no gun swap (C only opens the Armory)", () => {
+    step(me({ base: true, shop: true }), [], ST);
+    for (const k of ["6", "7", "8", "9", "0", "z", "x", "c", "v"]) fire(win, "keydown", { key: k, repeat: false, target: {} });
+    expect(sent.filter((m) => m.act === "buy" || m.act === "gun")).toEqual([]);
+    expect(shops[1].isOpen).toBe(true);
+  });
+});
+
+describe("Capture the Flag: gadget keys around WASD by position (step 4, F5)", () => {
+  const kd = (o: Record<string, unknown>) => fire(win, "keydown", { repeat: false, target: {}, ...o });
+  const uses = () => sent.filter((m) => m.act === "use").map((m) => m.item);
+
+  it("Q uses a bomb and E a tonic once per press, holding a key uses one, digits and combos use nothing", () => {
+    step(me({}), [], ST);
+    kd({ key: "q", code: "KeyQ" });
+    kd({ key: "q", code: "KeyQ", repeat: true });
+    kd({ key: "q", code: "KeyQ", repeat: true });
+    kd({ key: "e", code: "KeyE" });
+    for (let d = 0; d < 10; d++) kd({ key: String(d), code: `Digit${d}` });
+    kd({ key: "q", code: "KeyQ", ctrlKey: true });
+    kd({ key: "Q", code: "KeyQ", shiftKey: true });
+    expect(uses()).toEqual(["bomb", "tonic"]);
+  });
+
+  it("AZERTY: physical Z/Q (W/A positions) move, physical A (Q position) throws the bomb and does not move", () => {
+    step(me({}), [], ST);
+    kd({ key: "z", code: "KeyW" });
+    kd({ key: "a", code: "KeyQ" });
+    const use = sent.find((m) => m.act === "use")!;
+    expect([use.item, use.mx, use.my]).toEqual(["bomb", 0, -1]); // moving forward, not left
+    fire(win, "keyup", { key: "z", code: "KeyW" });
+    fire(win, "keyup", { key: "a", code: "KeyQ" });
+    kd({ key: "q", code: "KeyA" }); // AZERTY's Q sits where A is: moves left, uses nothing
+    vi.advanceTimersByTime(60);
+    expect(uses()).toEqual(["bomb"]);
+    expect([sent.at(-1)!.mx, sent.at(-1)!.my]).toEqual([-1, 0]);
+  });
+
+  it("B and C still open Supplies and the Armory by position; the bar tiles read Q and E", () => {
+    step(me({ base: true, shop: true }), [], ST);
+    kd({ key: "b", code: "KeyB" });
+    expect(shops[0].isOpen).toBe(true);
+    kd({ key: "c", code: "KeyC" });
+    expect(shops[1].isOpen).toBe(true);
+    expect(uses()).toEqual([]);
+    const hot = Object.fromEntries((tiles as any[]).filter((t: any) => t.key.startsWith("use-")).map((t: any) => [t.key, t.hot]));
+    expect(hot).toEqual({ "use-bomb": "Q", "use-tonic": "E" });
   });
 });

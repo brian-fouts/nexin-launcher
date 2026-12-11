@@ -5,7 +5,7 @@ instant kill. Hook a teammate to rescue them, hook the river snacks for power-up
 import math
 
 from . import route
-from .base import BaseGame, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
+from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
 
 # owner: "the map is too wide. each side should be about 1.5x as wide as the current river, and the hook should go all
 # the way across when standing at the rivers edge": the river stays 120, each bank is 180
@@ -13,6 +13,8 @@ RIVER_W = 120
 BANK = int(RIVER_W * 1.5)
 W, H = 2 * BANK + RIVER_W, 900
 RIVER_L, RIVER_R = BANK, BANK + RIVER_W
+BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-11: bots aren't omniscient)
+BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
 MID = (RIVER_L + RIVER_R) / 2
 HP = 100
 BASE_R, BASE_SPEED = 22, 125  # owner: "the characters move too fast. they should move at about half this pace"
@@ -21,7 +23,10 @@ HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 900, RIVER_W + BANK + 20, 13, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6
-RESPAWN, SHIELD = 3.0, 1.5
+# owner 2026-12-11: "invincible for 5 seconds after spawning or until taking a non-shop action"
+RESPAWN, SHIELD = 3.0, 5.0
+BOT_SHIELD_IDLE = (1.0, 2.0)  # a freshly spawned bot stands this long (s) before moving or throwing (G4)
+BOT_SHIELD_ALERT = 260  # ... unless an enemy hook flies this close (px), the same distance bots dodge at
 # a few boulders per bank to hide behind (x, y, w, h); mirrored across the river
 _LEFT = [(40, 150, 60, 70), (95, 420, 55, 90), (30, 690, 70, 60)]
 ROCKS = _LEFT + [(W - x - w, H - y - h, w, h) for x, y, w, h in _LEFT]
@@ -149,85 +154,130 @@ def stall_gap(x, y, rect):
 
 
 def _spot_ok(team, x, y, r):
-    """A chonk of radius r fits at (x, y): on the field, on its own bank, clear of rocks and stalls."""
+    """A chonk of radius r fits at (x, y): on the field, on its own bank, clear of rocks and stalls (only this bank's:
+    the river is wider than any chonk, so nothing on the far bank can touch it)."""
     lo, hi = (r, RIVER_L - r) if team == 0 else (RIVER_R + r, W - r)
-    return (lo <= x <= hi and r <= y <= H - r
-            and all(stall_gap(x, y, rc) >= r + 1 for rc in ROCKS + SHOPS))
+    if not (lo <= x <= hi and r <= y <= H - r):
+        return False
+    lim = (r + 1) * (r + 1)
+    for rx, ry, rx2, ry2 in _OBSTACLES[team]:  # (x0, y0, x1, y1): squared gap to each rect, no calls (import-time cost)
+        dx = rx - x if x < rx else (x - rx2 if x > rx2 else 0)
+        dy = ry - y if y < ry else (y - ry2 if y > ry2 else 0)
+        if dx * dx + dy * dy < lim:
+            return False
+    return True
 
 
 SPAWN_SLOTS = 10  # one team never has more than this many chonks
+SPAWN_RADII = tuple(BASE_R + 3 * lv for lv in range(MAX_CHONK + 1))  # every chonk size there is
+FALLBACK_GRID = 8  # px between fallback points
+_OBSTACLES = [[(x, y, x + w, y + h) for x, y, w, h in ROCKS + SHOPS if bank_of(x + w / 2) == t] for t in (0, 1)]
 _SLOTS: dict = {}
 _FALLBACK: dict = {}
 
 
-def _curve(team, r, d):
-    """Points (about 4 px apart, free spots only) on the curve at gap d around the stall's open sides, in order along it: the top face
-    from the outer edge, the corner arc, the front, the other arc, the bottom face back to the edge."""
-    sx, sy, sw, sh = SHOPS[team]
+def _curve(r, d):
+    """Left bank: points (about 4 px apart, free spots only) on the curve at gap d around the stall's open sides, in
+    order along it: the top face from the outer edge, the corner arc, the front, the other arc, the bottom face back."""
+    sx, sy, sw, sh = SHOPS[0]
     cy = sy + sh / 2
     pts = []
     for yy in range(-int(sh / 2 + d), int(sh / 2 + d) + 1, 4):
         ex = max(0.0, abs(yy) - sh / 2)
         face = [float(u) for u in range(r + 1, sw, 4)] if ex >= d else []
         for u in (face if yy < 0 else []) + [sw + math.sqrt(max(0.0, d * d - ex * ex))] + face[::-1] * (yy > 0):
-            pts.append((u if team == 0 else W - u, cy + yy))
-    return [p for p in pts if _spot_ok(team, *p, r)]
+            pts.append((u, cy + yy))
+    return [p for p in pts if _spot_ok(0, *p, r)]
 
 
-def spawn_slots(team, r):
-    """Spawn slots for a chonk of radius r, generated from the real geometry (C7) and cached per (team, r).
-    First the band in front of your own stall within SHOP_REACH (center gap r..r + SHOP_REACH), centers 2r + 2 apart:
-    the slot touching the stall's front first, then the packing that fits the most, nearest first. Then spread along
-    the back edge (u <= stall front + 2r) away from the stall, so a full team never stacks in one spot (G1).
-    u = distance from your bank's outer edge."""
-    key = (team, r)
-    if key in _SLOTS:
-        return _SLOTS[key]
-    stall = SHOPS[team]
+def _apart(r, x, y, chosen):
+    """(x, y) stays 2r + 2 from every chosen center (squared distances, no sqrt)."""
+    lim = (2 * r + 2) ** 2
+    return all((x - px) ** 2 + (y - py) ** 2 >= lim for px, py in chosen)
+
+
+def _pack(r, pts):
+    """Greedy: every point of pts that stays apart from the ones taken before it."""
+    out: list = []
+    for x, y in pts:
+        if _apart(r, x, y, out):
+            out.append((x, y))
+    return out
+
+
+def _build_slots(r):
+    """Left-bank spawn slots for radius r from the real geometry (C7). First the band in front of the stall within
+    SHOP_REACH (center gap r..r + SHOP_REACH), centers 2r + 2 apart: the slot touching the stall's front first, then the
+    packing that fits the most, nearest first. Then spread along the back edge (u <= stall front + 2r) walking away
+    from the stall, but never farther than r + SHOP_REACH + 2r + 8 from it (C7 bound), so a full team never stacks in
+    one spot (G1). Built at import for every radius (C1): a handful of curves and shifts keeps it to a few ms."""
+    stall = SHOPS[0]
     sx, sy, sw, sh = stall
     cy = sy + sh / 2
 
-    def ok(x, y, chosen):  # curve points are already free of rocks and stalls
-        return all(dist(x, y, px, py) >= 2 * r + 2 for px, py in chosen)
-    curves = [_curve(team, r, r + 1 + i) for i in range(0, SHOP_REACH, 3)] + [_curve(team, r, r + SHOP_REACH)]
-    near = sorted((p for c in curves for p in c), key=lambda p: (stall_gap(*p, stall), abs(p[1] - cy)))
-    seed = near[:1]
+    def key(p):
+        return stall_gap(*p, stall), abs(p[1] - cy)
+    # three curves (touching, middle, the reach edge) and shifts along them find the same packings as every 3 px did
+    # (r 22: 5 in reach, r 25-28: 4, r 31+: 2 with today's rocks) at a tenth of the cost (C1)
+    curves = [_curve(r, r + 1 + i) for i in (0, 15, SHOP_REACH - 1)]
+    near = sorted((p for c in curves for p in c), key=key)
     best: list = []
-    for start in ([], [s for s in seed if s]):  # with and without the touching front slot
+    for start in ([], near[:1]):  # with and without the touching front slot forced first
         for curve in curves:
             for shift in range(0, r // 2 + 1, 2):
-                chosen = list(start)
-                for p in curve[shift:]:
-                    if ok(*p, chosen):
-                        chosen.append(p)
-                for p in near:  # whatever still fits, nearest first
-                    if ok(*p, chosen):
-                        chosen.append(p)
-                if (len(chosen), bool(start)) > (len(best), bool(best) and best[0] == seed[0]):
+                chosen = _pack(r, start + curve[shift:] + near)
+                touching = any(stall_gap(*p, stall) <= r + 1.5 for p in chosen)
+                if touching and len(chosen) > len(best):
                     best = chosen
-    out = sorted(best, key=lambda p: (stall_gap(*p, stall), abs(p[1] - cy)))
-    # then the back edge, walking outward from the stall (alternating sides, nearest first)
-    for k in range(0, int(H / 2), 2):
+    out = sorted(best, key=key)
+    far = 3 * r + SHOP_REACH + 8
+    for k in range(0, int(sh / 2 + far) + 1, 4):
         if len(out) >= SPAWN_SLOTS:
             break
         for y in (cy - k, cy + k):
             for u in range(r + 1, int(sw + 2 * r) + 1, 4):
-                x = u if team == 0 else W - u
-                if _spot_ok(team, x, y, r) and ok(x, y, out):
-                    out.append((x, y))
+                if stall_gap(u, y, stall) <= far and _apart(r, u, y, out) and _spot_ok(0, u, y, r):
+                    out.append((u, y))
                     break
-    _SLOTS[key] = out
     return out
 
 
+def _build_fallback(r):
+    """Every free point on the left bank (FALLBACK_GRID px grid), nearest to the stall first."""
+    pts = [(x, y) for x in range(0, RIVER_L + 1, FALLBACK_GRID) for y in range(0, H + 1, FALLBACK_GRID) if _spot_ok(0, x, y, r)]
+    return sorted(pts, key=lambda p: stall_gap(p[0], p[1], SHOPS[0]))
+
+
+def build_spawn_tables():
+    """All 14 (team, radius) slot and fallback lists, once at import, i.e. at pod start before readiness (C1): no match,
+    begin(), add_player or tick ever builds one. The map is symmetric under a half turn about its center (rocks and
+    stalls), so the right bank is the left bank's points turned: (W - x, H - y)."""
+    for r in SPAWN_RADII:
+        slots, fb = _build_slots(r), _build_fallback(r)
+        _SLOTS[(0, r)], _FALLBACK[(0, r)] = slots, fb
+        turned = [(W - x, H - y) for x, y in slots]
+        # float rounding in the turn can swap two equal gaps: keep "nearest first" exact on the right bank too
+        n = sum(stall_gap(x, y, SHOPS[1]) <= r + SHOP_REACH for x, y in turned)
+        _SLOTS[(1, r)] = sorted(turned[:n], key=lambda p: stall_gap(*p, SHOPS[1])) + turned[n:]
+        _FALLBACK[(1, r)] = [(W - x, H - y) for x, y in fb]
+
+
+def _bucket(r):
+    """The precomputed radius for r: the smallest one >= r (bigger spacing never overlaps), else the biggest."""
+    return next((b for b in SPAWN_RADII if b >= r), SPAWN_RADII[-1])
+
+
+def spawn_slots(team, r):
+    """Spawn slots for a chonk of radius r on that team's bank (precomputed, _build_slots)."""
+    return _SLOTS[(team, _bucket(r))]
+
+
 def spawn_fallback(team, r):
-    """Every free point on your bank (4 px grid), nearest to the stall first: used only when every slot is taken."""
-    key = (team, r)
-    if key not in _FALLBACK:
-        xs = range(0, RIVER_L + 1, 4) if team == 0 else range(RIVER_R, W + 1, 4)
-        pts = [(x, y) for x in xs for y in range(0, H + 1, 4) if _spot_ok(team, x, y, r)]
-        _FALLBACK[key] = sorted(pts, key=lambda p: stall_gap(p[0], p[1], SHOPS[team]))
-    return _FALLBACK[key]
+    """Every free point on your bank, nearest to the stall first: used only when every slot is taken."""
+    return _FALLBACK[(team, _bucket(r))]
+
+
+build_spawn_tables()
 
 
 class Chonk:
@@ -315,12 +365,6 @@ class Game(BaseGame):
         self._spawn(c)
         return True
 
-    def begin(self):
-        # spawn slots for every chonk size, computed once per process here so no tick pays for them mid-match (C1)
-        for team in (0, 1):
-            for lv in range(MAX_CHONK + 1):
-                spawn_slots(team, BASE_R + 3 * lv)
-
     def command(self, pid, msg):
         c = self.chonks.get(pid)
         if not c:
@@ -328,6 +372,9 @@ class Game(BaseGame):
         if msg.get("act") == "buy":  # intent only: the server checks range, price, level cap and the slot (tech X2)
             self.buy(pid, msg.get("slot"))
             return
+        # the spawn shield ends on a move (WASD or right-click) or a hook throw; aim, Stop and zero WASD keep it (C10/C11)
+        if num(msg.get("mx"), 0, -1, 1) or num(msg.get("my"), 0, -1, 1) or "gx" in msg or msg.get("act") == "hook":
+            self._break_shield(c)
         # WASD (mx/my) wins and drops the move orders; a right-click (gx/gy) orders a move, shift (queue) adds it
         c.kx, c.ky = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
         c.mx, c.my = c.kx, c.ky
@@ -344,7 +391,12 @@ class Game(BaseGame):
         if msg.get("act") == "hook":
             c.want_hook = True
 
-    # ---------------------------------------------------------------- movement
+    @staticmethod
+    def _break_shield(c):
+        """The one place the spawn shield ends early: a move order or a hook throw, from a person (command) or a bot (C10).
+        Buying, Stop, aiming, being dragged or pushed never call it."""
+        c.shield = 0.0
+
     # ---------------------------------------------------------------- shop
     @staticmethod
     def near_shop(c):
@@ -406,6 +458,7 @@ class Game(BaseGame):
         c.hp, c.alive, c.shield, c.dragged_by = c.max_hp, True, SHIELD, None
         c.life_hits = 0
         c.ai["path"] = []
+        c.ai["idle"] = None  # bots pick their after-spawn idle on their first shielded tick (G4)
 
     def _walk(self, c, nx, ny):
         r = c.r
@@ -428,6 +481,8 @@ class Game(BaseGame):
             if c.pid not in self.bots and not (c.kx or c.ky):
                 d = route.steer(c.route, c.x, c.y, 8)
                 c.mx, c.my = d if d else (0.0, 0.0)
+                if d and c.alive:  # following a move order is moving (an order given while down walks you on spawn)
+                    self._break_shield(c)
         for c in self.chonks.values():
             self._earn(c, "passive", PASSIVE_GOLD * dt)
             c.cd = max(0.0, c.cd - dt)
@@ -608,13 +663,13 @@ class Game(BaseGame):
             v.x, v.y = o.x + math.cos(a) * (o.r + v.r + 2), o.y + math.sin(a) * (o.r + v.r + 2)
             v.x, v.y = clamp(v.x, v.r, W - v.r), clamp(v.y, v.r, H - v.r)
             v.x = self._on_bank(bank_of(o.x), v.x, v.r)  # landed on the thrower's bank, never in the river
-            if v.alive and v.team != o.team:
+            if v.alive and v.team != o.team and v.shield <= 0:  # C12: no chomp on a shielded chonk
                 self.emit("chomp", x=v.x, y=v.y)
                 self._damage(o, v, CHOMP_DMG, how="chomp")
 
     def _damage(self, att, v, raw, how="hook"):
         """`raw` before upgrades and armor; a bullseye kills outright (ignores health and armor, Decision 4)."""
-        if not v.alive:
+        if not v.alive or v.shield > 0:  # C12: one guard, so every damage source respects the spawn shield
             return
         v.hp = 0 if how == "bullseye" else v.hp - self.hit_damage(raw, att, v)
         if v.hp <= 1e-9:
@@ -739,6 +794,34 @@ class Game(BaseGame):
             self._bot_buy(c)
             return
         ai = c.ai
+        if self._bot_shielded_idle(c, dt):
+            return
+        self._bot_act(c, dt)
+        if c.mx or c.my or c.want_hook:  # same rule as people: moving or throwing ends the shield (C10)
+            self._break_shield(c)
+
+    def _bot_shielded_idle(self, c, dt):
+        """G4: a freshly shielded bot stands still for a random 1-2 s (it may still buy) so it doesn't drop its shield
+        on its first tick; an enemy hook within BOT_SHIELD_ALERT px ends the wait. True while idling."""
+        ai = c.ai
+        if c.shield <= 0:
+            return False
+        if ai.get("idle") is None:
+            ai["idle"] = self.rng.uniform(*BOT_SHIELD_IDLE)
+        ai["idle"] -= dt
+        threat = any(not h["back"] and (o := self.chonks.get(h["o"])) and o.team != c.team
+                     and dist(h["x"], h["y"], c.x, c.y) < BOT_SHIELD_ALERT for h in self.hooks)
+        if ai["idle"] <= 0 or threat:
+            ai["idle"] = 0.0
+            return False
+        c.mx = c.my = 0.0
+        c.want_hook = False
+        if self.can_shop(c):
+            self._bot_buy(c)
+        return True
+
+    def _bot_act(self, c, dt):
+        ai = c.ai
         ai["t"] -= dt
         if self._bot_shop(c):
             gx, gy = ai["path"][0]
@@ -753,21 +836,46 @@ class Game(BaseGame):
             gx, gy = ai["goal"]
             m = dist(c.x, c.y, gx, gy) or 1
             c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
-        # dodge a hook coming at me
+        # owner 2026-12-11: a bot sees what a player in its seat sees (the view's fog: its own bank, plus line of sight
+        # past the rocks on the far bank) and remembers the rest from when it last saw it
+        def sees(x, y, r=0.0):
+            return bank_of(x) == c.team or in_sight(c.x, c.y, x, y, r)
+
+        # dodge a hook coming at me (only one I can see)
         for h in self.hooks:
             o = self.chonks.get(h["o"])
-            if o and o.team != c.team and not h["back"] and dist(h["x"], h["y"], c.x, c.y) < 260:
+            if (o and o.team != c.team and not h["back"] and dist(h["x"], h["y"], c.x, c.y) < 260
+                    and sees(h["x"], h["y"])):
                 c.mx, c.my = -h["vy"], h["vx"]
                 break
-        enemies = [e for e in self.chonks.values() if e.team != c.team and e.alive and e.dragged_by is None]
+        mem = ai.setdefault("mem", Sightings(BOT_MEMORY))
+        enemies = []
+        for e in self.chonks.values():
+            if e.team == c.team:
+                continue
+            if not e.alive:
+                mem.drop(e.pid)  # a death shows on the board
+            elif sees(e.x, e.y, e.r):
+                m2 = math.hypot(e.mx, e.my) or 1
+                mem.saw(e.pid, self.t, e.x, e.y, e.mx / m2 * e.speed, e.my / m2 * e.speed, low=e.hp < 0.4 * e.max_hp)
+                if e.dragged_by is None:
+                    enemies.append(e)
         if self.snack and self.rng.random() < 0.3 and dist(c.x, c.y, self.snack["x"], self.snack["y"]) < c.hook_range:
             c.ax, c.ay = self.snack["x"], self.snack["y"] + self.snack["dir"] * 40
             if c.cd <= 0 and self.rng.random() < 0.05:
                 c.want_hook = True
             return
         if not enemies:
+            # nobody in sight: look where one was last seen (heading on), and now and then throw a hook into the fog
+            for key, m in mem.fresh(self.t):
+                gx, gy = mem.guess(key, self.t)
+                c.ax, c.ay = gx + self.rng.uniform(-45, 45), gy + self.rng.uniform(-45, 45)
+                if dist(c.x, c.y, gx, gy) < c.hook_range and c.cd <= 0 and self.rng.random() < BOT_BLIND_HOOK:
+                    c.want_hook = True
+                break
             return
-        e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y))
+        # the nearest, and a low-health one (its bar shows) counts as nearer
+        e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y) * (0.7 if e.hp < 0.4 * e.max_hp else 1.0))
         d = dist(c.x, c.y, e.x, e.y)
         lead = d / c.hook_speed
         m2 = math.hypot(e.mx, e.my) or 1
@@ -799,7 +907,7 @@ class Game(BaseGame):
         out = {
             "w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "score": self.score, "limit": self.limit,
             "chonks": [{"q": route.view(c.route, r1) if c.pid == pid else [], "id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),
-                        "a": round(c.a, 2), "r": c.r, "hp": round(c.hp, 1), "mhp": c.max_hp, "lv": c.level, "sh": c.shield > 0,
+                        "a": round(c.a, 2), "r": c.r, "hp": round(c.hp, 1), "mhp": c.max_hp, "lv": c.level, "sh": round(c.shield, 1) or 0,
                         "dr": c.dragged_by is not None, "bf": sorted(c.buffs)}
                        for c in self.chonks.values() if c.alive and seen(c)],
             "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks if hook_seen(h)],

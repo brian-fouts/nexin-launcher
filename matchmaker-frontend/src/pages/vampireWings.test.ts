@@ -60,6 +60,8 @@ function clips() {
     c('hiss', 2.2, [quatTrack('Spine', 2.2, (t) => deg(15 * Math.sin((Math.PI * t) / 2.2)))]),
     c('attack', 2.5, [quatTrack('Spine', 2.5, (t) => deg(30 * Math.sin((Math.PI * t) / 2.5)))]),
     c('pounce', 3, [quatTrack('Spine', 3, () => deg(30)), posTrack(3, (t) => 1.0 + 0.9 * Math.max(0, Math.sin((Math.PI * (t - 0.6)) / 1.4)) * (t > 0.6 && t < 2 ? 1 : 0))]),
+    c('punch', 1.1, [quatTrack('Spine', 1.1, (t) => deg(10 + 15 * Math.sin((Math.PI * t) / 1.1)))]),
+    c('wingstrike', 3, [quatTrack('Spine', 3, (t) => deg(10 + 30 * Math.max(0, Math.sin((Math.PI * (t - 1.2)) / 1.4)) * (t > 1.2 && t < 2.6 ? 1 : 0)))]),
     c('hit', 1, [quatTrack('Spine', 1, (t) => deg(-20 * Math.sin((Math.PI * t) / 1)))]),
     // falls back: hips down to 0.2 m, the body rotated 90 deg onto its back
     c('die', 3.3, [quatTrack('Hips', 3.3, (t) => deg(-90) * s(t / 1.5)), posTrack(3.3, (t) => 1.0725 - 0.87 * s(t / 1.5))]),
@@ -197,6 +199,28 @@ describe('vampireWings (17d, CTO V6)', () => {
     const spans = ts.map((t) => span(sample(p, t).at))
     expect(Math.max(...spans)).toBeGreaterThanOrEqual(3.0); expect(Math.max(...spans)).toBeLessThanOrEqual(4.0)
     expect(span(sample(p, p.duration).at), 'pounce folded after landing').toBeLessThan(1.6)
+  })
+
+  // 17Rf (owner: "2 different attack animations: 1 with fists and one with the wings")
+  it('fist strike: a small flare on the wind-up, tucked in on the punch, folded at the end', () => {
+    const c = byName(built(), 'punch'), d = c.duration, rest = span(sample(c, 0).at)
+    const wind = span(sample(c, 0.18 * d).at), hitS = span(sample(c, 0.55 * d).at)
+    expect(wind).toBeGreaterThan(rest + 0.5); expect(wind).toBeLessThan(2.8)
+    expect(hitS).toBeLessThanOrEqual(rest)
+    expect(Math.abs(span(sample(c, d).at) - rest)).toBeLessThan(0.1)
+  })
+  it('wing strike: wound up flared back, whipped forward in front of him, refolded; within 4 m, above the floor', () => {
+    const c = byName(built(), 'wingstrike'), d = c.duration, rest = span(sample(c, 0).at)
+    const fwd = (t: number) => Math.max(...tips(sample(c, t).at).map((v) => v.z)), top = (t: number) => Math.max(...tips(sample(c, t).at).map((v) => v.y))
+    const wind = 0.38 * d, hitT = 0.6 * d
+    expect(fwd(wind), 'wound up behind').toBeLessThan(0.2)
+    expect(fwd(hitT), 'tips slash in front').toBeGreaterThan(fwd(wind) + 1.5)
+    expect(top(hitT), 'no sail over his head on the strike').toBeLessThan(top(wind))
+    for (let t = 0; t <= d; t += 0.05) {
+      expect(span(sample(c, t).at)).toBeLessThanOrEqual(4.0)
+      expect(Math.min(...tips(sample(c, t).at).map((v) => v.y))).toBeGreaterThanOrEqual(0)
+    }
+    expect(Math.abs(span(sample(c, d).at) - rest)).toBeLessThan(0.1)
   })
 
   it('flinches out and up in hit, then refolds by the end', () => {

@@ -12,7 +12,7 @@ What makes it play like that genre:
 import math
 from collections import deque
 
-from .base import BaseGame, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
+from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
 from .flintlock_maps import ARENA_NAMES, ARENAS, TILE
 
 # ------------------------------------------------------------------------------------------------ numbers (v1 guesses)
@@ -85,6 +85,11 @@ POWER_BACK = 45.0
 BOT_ROLES = ["runner", "hunter", "defender"]
 BOT_GUN = {"runner": "blunderbuss", "hunter": "volley", "defender": "musket"}
 BOT_AIM_ERR = 34  # units of aim error at the target (bots are good, not perfect)
+# owner 2026-12-11: "I've seen bots attack me from off screen". A bot sees what a player in its seat sees: the fog
+# (VIEW, walls, cliffs) AND the screen, which is smaller than VIEW. Player camera (flintlockScene.ts CAM up 820,
+# back 430, fov 45, 16:9): +-680 across, 554 up the screen (-y), 355 down it (+y).
+BOT_SCREEN = (680, 554, 355)
+BOT_MEMORY = 6.0  # s a bot remembers an enemy it lost sight of
 
 
 def tile_height(ch):
@@ -237,6 +242,10 @@ class Gunner:
 
 class Game(BaseGame):
     MAX_BOTS = 11
+    # the lobby is a seat grid (room.py): 2 teams of 6 seats; players sit, the host seats bots, Start plays those seats
+    TEAM_SEATS = 6
+    TEAM_NAMES = ("Red", "Green")
+    _seat_team = None
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
@@ -269,15 +278,28 @@ class Game(BaseGame):
         if len(self.gunners) >= 12:
             return False
         sizes = [sum(1 for g in self.gunners.values() if g.team == t) for t in (0, 1)]
-        team = 0 if sizes[0] <= sizes[1] else 1
+        team = self._seat_team if self._seat_team in (0, 1) else 0 if sizes[0] <= sizes[1] else 1
         g = Gunner(pid, name, team)
         self.gunners[pid] = g
         self.names[pid] = name
         self._spawn(g)
         return True
 
-    def add_bot(self):
-        pid = super().add_bot()
+    def seat(self, pid, name, team) -> bool:
+        """A player from the lobby's seat on `team` (0 Red, 1 Green)."""
+        self._seat_team = team
+        try:
+            return self.add_player(pid, name)
+        finally:
+            self._seat_team = None
+
+    def add_bot(self, team=None):
+        """A bot, on `team` when the host seated it there in the lobby, else on the smaller team."""
+        self._seat_team = team
+        try:
+            pid = super().add_bot()
+        finally:
+            self._seat_team = None
         if pid:
             g = self.gunners[pid]
             n = sum(1 for b in self.bots if self.gunners[b].team == g.team)
@@ -304,6 +326,10 @@ class Game(BaseGame):
     def in_base(self, g):
         fx, fy = self.arena.flag[g.team]
         return g.alive and dist(g.x, g.y, fx, fy) <= BASE_R
+
+    def can_shop(self, g):
+        """Supplies and the Armory are open at your base or while dead (pick next life's gun on the respawn screen)."""
+        return not g.alive or self.in_base(g)
 
     def lv(self, g):
         lv = self.arena.level(g.x, g.y)
@@ -344,7 +370,7 @@ class Game(BaseGame):
         if g is None or self.result or not isinstance(item, str) or item not in GADGETS:
             return False
         cost = GADGETS[item]["cost"]
-        if g.coins < cost or not self.in_base(g):
+        if g.coins < cost or not self.can_shop(g):
             return False
         g.coins -= cost
         g.inv[item] += 1
@@ -353,8 +379,13 @@ class Game(BaseGame):
 
     def swap(self, pid, gun) -> bool:
         g = self.gunners.get(pid)
-        if g is None or not isinstance(gun, str) or gun not in GUNS or gun == g.gun or not self.in_base(g):
+        if g is None or self.result or not isinstance(gun, str) or gun not in GUNS or gun == g.gun:
             return False
+        if not self.can_shop(g):
+            return False
+        if not g.alive:
+            self._set_gun(g, gun, lock=False)  # picked on the respawn screen: no unpack wait, no effect at the corpse
+            return True
         self._set_gun(g, gun)
         self.emit("swap", pid=pid, gun=gun)
         return True
@@ -916,13 +947,13 @@ class Game(BaseGame):
             self.use(g, "tonic")
         # walk the distance field toward the goal tile
         g.mx, g.my = self._bot_steer(g, ai["goal"])
-        # fight: the nearest enemy I can see, in my gun's reach
-        foes = [e for e in self.gunners.values() if e.alive and e.team != g.team and self._sees(g, e)]
+        # fight: the nearest enemy on my screen, in my gun's reach (carriers first)
+        foes = self._bot_look(g)
         g.fire = False
         if not foes:
             g.ax, g.ay = g.x + g.mx * 200, g.y + g.my * 200
             return
-        e = min(foes, key=lambda e: (e.carry is None, dist(g.x, g.y, e.x, e.y)))
+        e = foes[0]
         d = dist(g.x, g.y, e.x, e.y)
         gun = GUNS[g.gun]
         reach = gun["range"] if gun["kind"] != "single" else VIEW
@@ -943,7 +974,6 @@ class Game(BaseGame):
         me, them = g.team, 1 - g.team
         own, enemy = self.flags[me], self.flags[them]
         role = g.ai["role"]
-        foes = [e for e in self.gunners.values() if e.alive and e.team != me]
         if g.carry is not None:
             return ar.flag[me]
         if role == "defender":
@@ -954,12 +984,21 @@ class Game(BaseGame):
             fx, fy = ar.flag[me]
             return fx + self.rng.uniform(-150, 150), fy + self.rng.uniform(-150, 150)
         if role == "hunter":
-            seen = [e for e in foes if self._sees(g, e)]
+            seen = self._bot_look(g)
             if own["state"] == "carried":
                 return own["x"], own["y"]
             if seen:
                 e = min(seen, key=lambda e: dist(g.x, g.y, e.x, e.y))
                 return e.x, e.y
+            # nobody on screen: go where one was last seen, carried on along its heading (a low-health one first);
+            # got there and nobody: forget it
+            mem = g.ai["mem"]
+            for key, m in sorted(mem.fresh(self.t), key=lambda km: not km[1]["low"]):
+                spot = mem.guess(key, self.t)
+                if dist(g.x, g.y, *spot) < 2 * TILE:
+                    mem.drop(key)
+                    continue
+                return spot
             if own["state"] == "dropped":
                 return own["x"], own["y"]
             return ar.w / 2 + self.rng.uniform(-300, 300), self.rng.uniform(100, ar.h - 100)
@@ -992,6 +1031,27 @@ class Game(BaseGame):
         # cut the corner a little: aim between the next tile's centre and the one after when it's straight on
         d = dist(g.x, g.y, tx, ty) or 1
         return (tx - g.x) / d, (ty - g.y) / d
+
+    def _bot_look(self, g):
+        """The enemies bot `g` perceives now, as a player in its seat would (fog + screen), remembered in g.ai["mem"]
+        with their heading and what showed (carrying a flag, low health). Flag carriers first, then nearest."""
+        mem = g.ai.setdefault("mem", Sightings(BOT_MEMORY))
+        hw, up, down = BOT_SCREEN
+        out = []
+        for e in self.gunners.values():
+            if e.team == g.team:
+                continue
+            if not e.alive:
+                mem.drop(e.pid)
+                continue
+            dx, dy = e.x - g.x, e.y - g.y
+            if abs(dx) <= hw and -up <= dy <= down and self._sees(g, e):
+                m = math.hypot(e.mx, e.my) or 1
+                mem.saw(e.pid, self.t, e.x, e.y, e.mx / m * e.speed, e.my / m * e.speed,
+                        carry=e.carry is not None, low=e.hp < 50)
+                out.append(e)
+        out.sort(key=lambda e: (e.carry is None, dist(g.x, g.y, e.x, e.y)))
+        return out
 
     # ------------------------------------------------------------ sight and views
     def _sees(self, a, b):
@@ -1037,7 +1097,8 @@ class Game(BaseGame):
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "rs": round(max(0.0, me.respawn), 1),
                          "hp": round(me.hp), "wd": round(me.ward), "coins": int(me.coins), "gun": me.gun,
                          "cd": round(me.cd, 1), "rl": GUNS[me.gun]["reload"], "lock": round(me.lock, 1),
-                         "burst": me.burst, "inv": me.inv, "base": self.in_base(me), "roll": round(me.roll_cd, 1),
+                         "burst": me.burst, "inv": me.inv, "base": self.in_base(me), "shop": self.can_shop(me),
+                         "roll": round(me.roll_cd, 1),
                          "bf": {k: round(v) for k, v in me.buffs.items()}, "tar": me.stuck > 0 or me.slow > 0,
                          "heal": me.heal > 0, "k": me.kills, "d": me.deaths, "st": me.streak, "fl": me.carry}
         return out

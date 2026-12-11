@@ -1,0 +1,128 @@
+// Building levels (owner 2026-12-11): monsters of an upgraded building are drawn bigger; buildings look upgraded and
+// stay in their square; the panel says what a level gives and costs.
+import { describe, expect, it } from "vitest";
+import { MAX_LEVEL, UPGRADE_SHOP, clampLevel, levelIncome, levelMult, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems,
+  type UpgradeSpec } from "./castleLevel";
+import { shopLayout, tooltip } from "./shopLogic";
+import { CELL_UNITS, LEVEL_TINTS, RECIPES, TILE_UNITS, VIEW, bounds, levelRecipe, levelTier, levelTint } from "./castleBuildingsLogic";
+import { UnitLists, type UnitDraw } from "./castleUnitLists";
+import castleSrc from "./castle.ts?raw";
+
+const UP: UpgradeSpec = { max: 10, frac: 0.4, step: 0.5, cost: { barracks: 40, bank: 60, tower: 60 } };
+const CASTLE_KINDS = ["barracks", "kennel", "stable", "quarry", "range", "archery", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
+
+describe("monsters: every level is bigger", () => {
+  it("grows 7% a level, level 10 about 1.6x, clamped to 1..10", () => {
+    for (let l = 2; l <= MAX_LEVEL; l++) expect(unitScale(l)).toBeGreaterThan(unitScale(l - 1));
+    expect(unitScale(1)).toBe(1);
+    expect(unitScale(10)).toBeCloseTo(1.63);
+    expect(unitScale(undefined)).toBe(1);
+    expect(unitScale(42)).toBe(unitScale(10));
+    expect(clampLevel(0)).toBe(1);
+  });
+
+  it("the draw lists carry the scale to the 3D monsters and the wagons", () => {
+    const u = (id: number, kind: string, lvl: number): UnitDraw => ({ id, kind, tm: 0, x: id, y: 0, fight: false, lvl });
+    const L = new UnitLists(["footman"]);
+    L.build([u(1, "footman", 1), u(2, "footman", 5), u(3, "catapult", 10)], 0.1);
+    expect(L.byKind.get("footman")!.items.map((d) => d.scale)).toEqual([1, unitScale(5)]);
+    expect(L.wagons.items[0].scale).toBe(unitScale(10));
+  });
+});
+
+describe("buildings: upgraded looks, same square", () => {
+  it("every Castle Squabble building at every level keeps its footprint and inside its cell", () => {
+    for (const k of CASTLE_KINDS) {
+      const base = bounds(RECIPES[k]);
+      for (let l = 1; l <= MAX_LEVEL; l++) {
+        const b = bounds(levelRecipe(RECIPES[k], l));
+        expect(b.half, `${k} ${l}`).toBeCloseTo(base.half, 9);
+        expect(2 * b.half * TILE_UNITS, `${k} ${l}`).toBeLessThanOrEqual(CELL_UNITS); // never into a neighbour's square
+      }
+    }
+  });
+
+  it("each level is taller than the last, and still fits the bake frame", () => {
+    const UP_ON_SCREEN = Math.sqrt(1 - (50 / Math.hypot(50, 46)) ** 2); // the bake camera's tilt (castleKitGeometry)
+    for (const k of CASTLE_KINDS) for (let l = 2; l <= MAX_LEVEL; l++) {
+      const h = bounds(levelRecipe(RECIPES[k], l)).height, prev = bounds(levelRecipe(RECIPES[k], l - 1)).height;
+      expect(h, `${k} ${l}`).toBeGreaterThan(prev);
+      expect(h * UP_ON_SCREEN + bounds(RECIPES[k]).half, k).toBeLessThan(VIEW);
+    }
+  });
+
+  it("the stone tint changes by tier (4, 7, 10) and leaves level 1-3 plain; the recipe itself is untouched", () => {
+    expect([1, 2, 3].map(levelTint)).toEqual([undefined, undefined, undefined]);
+    expect([1, 3, 4, 6, 7, 9, 10].map(levelTier)).toEqual([0, 0, 1, 1, 2, 2, 3]);
+    expect(levelRecipe(RECIPES.barracks, 10).tint).toEqual(LEVEL_TINTS[0][1]);
+    expect(levelRecipe(RECIPES.barracks, 1)).toBe(RECIPES.barracks);
+    const before = JSON.stringify(RECIPES.tower);
+    levelRecipe(RECIPES.tower, 8);
+    expect(JSON.stringify(RECIPES.tower)).toBe(before);
+  });
+});
+
+describe("the picked building's panel", () => {
+  const camp = { label: "Orc War Camp", income: 2, unit: "footman" };
+  it("says the level, what it gives and what the next costs", () => {
+    const s = upgradeInfo(camp, "barracks", 3, 100, UP);
+    expect(s.title).toBe("Orc War Camp · level 3/10");
+    expect(s.rows).toEqual([["Strength", "x2.0 units' hp & damage"], ["Income", "+4 / 10s"], ["Next level", "40g: x2.5, +4 income"]]);
+    expect(s.hint).toMatch(/^upgrade it in the popover \(U\)/);
+    expect(upgradeInfo(camp, "barracks", 3, 10, UP).hint).toMatch(/^need 30g more/);
+    expect(upgradeInfo(camp, "barracks", 10, 999, UP).hint).toMatch(/^fully upgraded/);
+  });
+
+  it("income and strength mirror castle.py (level_income, level_mult)", () => {
+    expect([1, 2, 5, 10].map((l) => levelIncome(10, l))).toEqual([10, 14, 26, 46]);
+    expect([1, 2, 3].map((l) => levelIncome(3, l))).toEqual([3, 4, 5]); // int(3 x 1.4 + 0.5) = 4, int(3 x 1.8 + 0.5) = 5
+    expect(levelMult(10)).toBe(5.5);
+  });
+
+  it("reads a building row's level (index 8, absent = 1)", () => {
+    expect(rowLevel([1, "bank", 0, 0, 0, 0, 1, true])).toBe(1);
+    expect(rowLevel([1, "bank", 0, 0, 0, 0, 1, true, 7])).toBe(7);
+  });
+});
+
+describe("the upgrade popover's clicks never reach the map (shop F2)", () => {
+  it("window pointerup acts only on a press that began on the map canvas (drag is set only by its pointerdown)", () => {
+    expect(castleSrc).toMatch(/window\.addEventListener\("pointerup", mu\)/);
+    expect(castleSrc).toMatch(/c\.canvas\.addEventListener\("pointerdown", md\)/);
+    const mu = castleSrc.slice(castleSrc.indexOf("const mu = () => {"), castleSrc.indexOf("\n  };", castleSrc.indexOf("const mu = () => {")));
+    expect(mu).toMatch(/const click = drag && !drag\.moved && drag\.button === 0;\s*drag = null;/);
+    expect(mu).toMatch(/if \(!click \|\|/);
+    expect(castleSrc.match(/drag = \{/g)).toHaveLength(1); // only in md
+  });
+});
+
+describe("the upgrade popover (memory: buy in a popover)", () => {
+  const camp = { label: "Orc War Camp", income: 2, unit: "footman" };
+  it("this building: level, cost, now and next", () => {
+    const [one] = upgradeItems(camp, "barracks", 2, [2, 5, 10], UP);
+    expect(one).toMatchObject({ key: "one", label: "Orc War Camp", level: 2, max: 10, cost: 40 });
+    expect(tooltip(one, 100).lines).toEqual(["Cost: 40g", "Next level: x1.5 units' hp & damage, +3 income → x2.0 units' hp & damage, +4 income", "Click to buy"]);
+    expect(upgradeItems(camp, "barracks", 10, [10], UP)[0].level).toBe(10); // MAX
+  });
+
+  it("every one of its kind: the ones below max, priced together; all max = MAX", () => {
+    const all = upgradeItems(camp, "barracks", 2, [2, 5, 10], UP)[1];
+    expect(all).toMatchObject({ key: "all", cost: 80, badge: "x2" });
+    expect(tooltip(all, 50).lines[0]).toBe("Cost: 80g (need 30 more)");
+    const done = upgradeItems(camp, "barracks", 10, [10, 10], UP)[1];
+    expect(done.level).toBe(done.max);
+  });
+
+  it("'all' upgrades the lowest first, only as many as your gold pays for, only yours of that kind", () => {
+    const rows = [[1, "barracks", 0, 0, 0, 0, 1, true, 4], [2, "barracks", 0, 0, 0, 0, 1, true], [3, "barracks", 0, 0, 0, 0, 1, false],
+      [4, "kennel", 0, 0, 0, 0, 1, true], [5, "barracks", 0, 0, 0, 0, 1, true, 10], [6, "barracks", 0, 0, 0, 0, 1, true, 2]];
+    expect(upgradeAllIds(rows, "barracks", 1000, UP)).toEqual([2, 6, 1]);
+    expect(upgradeAllIds(rows, "barracks", 85, UP)).toEqual([2, 6]);
+    expect(upgradeAllIds(rows, "barracks", 39, UP)).toEqual([]);
+  });
+
+  it("fits the play area at 1280 x 720 without scrolling", () => {
+    expect(UPGRADE_SHOP.items.map((i) => i.key)).toEqual(["one", "all"]);
+    expect(shopLayout(UPGRADE_SHOP.items.length, 1280, 720 - 200).fits).toBe(true);
+  });
+});

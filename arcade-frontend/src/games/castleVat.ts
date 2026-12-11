@@ -11,6 +11,10 @@ import { UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startCli
   type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
 
 const MOVE = 0, ATK = 1, DIE = 2;
+/** The VAT row of a flier's "shriek" clip (airborne.ts: the Harpy's 1.2 s rear / scream / recover, scream frame at
+ *  SHRIEK_AT 0.4 s; starts and ends on the hover's first frame, so play it once, then go back to MOVE). Baked only for a
+ *  kind whose model has the clip (hasShriek): others bake no extra rows. */
+export const SHRIEK = 3;
 
 /** What a bake makes: the merged geometry (one group per material), its materials and the two textures. */
 type Baked = { geometry: THREE.BufferGeometry; materials: THREE.Material[]; pos: THREE.DataTexture; nrm: THREE.DataTexture;
@@ -214,8 +218,10 @@ export class VatHorde {
     const gait = c.clips.get(this.spec?.gait ?? "walk") ?? c.clips.get("walk") ?? [...c.clips.values()][0] ?? null;
     const atk = c.clips.get(this.spec?.attack ?? "attack") ?? null;
     const die = c.clips.get("die") ?? null;
-    const b = this.baked = bakeVat(c.model, [gait, atk ?? gait, die ?? gait], c.unit, [true, true, !die], maxTextureSize);
-    this.hasAtk = !!atk; this.hasDie = !!die;
+    const shriek = c.clips.get("shriek") ?? null;
+    const b = this.baked = bakeVat(c.model, [gait, atk ?? gait, die ?? gait, ...(shriek ? [shriek] : [])], c.unit,
+      [true, true, !die, ...(shriek ? [true] : [])], maxTextureSize);
+    this.hasAtk = !!atk; this.hasDie = !!die; this.hasShriek = !!shriek;
     this.bytes = b.bytes;
     this.perHeight = c.perHeight;
     const paint = this.spec?.paint ? new RegExp(this.spec.paint, "i") : null;
@@ -235,6 +241,8 @@ export class VatHorde {
   }
   private hasAtk = false;
   private hasDie = false;
+  /** The model has a shriek clip, baked at row SHRIEK. */
+  hasShriek = false;
   /** A corpse still lies or fades (not yet gone). */
   private lying = (u: UnitAnim) => (u.dying - CORPSE.lie) / CORPSE.fade < 1;
 

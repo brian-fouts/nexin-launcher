@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { flatten, type CastlePiece, type Model } from "../td/render/art";
 import { buildCastle } from "../td/render/castle";
 import { loadRock } from "./stoneShader";
-import { RECIPES, SPRITE_PX, bakePx } from "./castleBuildingsLogic";
+import { RECIPES, SPRITE_PX, bakePx, levelRecipe } from "./castleBuildingsLogic";
 import { LIN_SCALE, SPRITE_MB, composite, contentBox, spriteBudget } from "./castleSpriteLogic";
 import { BakeRig, loadKit, recipeGeometry, type Kit } from "./castleKitGeometry";
 import { COLORS } from "../util";
@@ -21,7 +21,9 @@ const BAKES_PER_FRAME = 3;
 const COMPOSITES_PER_FRAME = 4;
 
 /** A building composite cropped to its content: `x0`, `y0`, `w`, `h` are fractions of the bake frame (imageUnits). */
-export type Sprite = { img: HTMLCanvasElement; x0: number; y0: number; w: number; h: number };
+export type Sprite = { img: HTMLCanvasElement; x0: number; y0: number; w: number; h: number;
+  /** the level it shows (a stand-in one level down while a new level bakes) */
+  lvl?: number };
 
 export class CastleBuildings {
   ready = false;
@@ -71,25 +73,26 @@ export class CastleBuildings {
   private scratch: HTMLCanvasElement | null = null;
   private cBudget = { t: 0, n: 0 };
 
-  /** The (kind, player colour) pairs on the map now: composites of others may be dropped past SPRITE_MB. */
-  inUse(pairs: Iterable<[string, number]>) {
+  /** The (kind, player colour, level) on the map now: composites of others may be dropped past SPRITE_MB. */
+  inUse(pairs: Iterable<[string, number, number?]>) {
     this.used.clear();
-    for (const [k, p] of pairs) this.used.add(this.key(k, p));
+    for (const [k, p, l] of pairs) this.used.add(this.key(lk(k, l), p));
   }
 
   /** Castle Squabble's building in player colour `player`, composited at size `step` (bakeStep: the bake frame's
    *  px on screen) and cropped to its content (`x0`, `y0`, `w`, `h`: fractions of the bake frame). Null until it
    *  is made (a few a frame); a composite at another step is returned meanwhile. */
-  sprite(kind: string, player: number, step: number): Sprite | null {
-    const key = this.key(kind, player), pc = Number(key.slice(key.indexOf(":") + 1));
+  sprite(kind: string, player: number, step: number, lvl = 1): Sprite | null {
+    const kl = lk(kind, lvl), key = this.key(kl, player), pc = Number(key.slice(key.indexOf(":") + 1));
     const have = this.comps.get(key), now = performance.now();
     if (have) have.last = now;
     if (have?.step === step) return have;
-    if (!this.rig || !this.geos.has(kind)) return have ?? null;
-    let base = this.bases.get(kind);
+    if (!this.rig || !this.geos.has(kind)) return have ?? (lvl > 1 ? this.sprite(kind, player, step) : null);
+    let base = this.bases.get(kl);
     if (!base) {
-      if (!this.spend(this.budget, BAKES_PER_FRAME, now)) return have ?? null;
-      base = this.bakeBase(kind) ?? undefined;
+      // a level not baked yet: the building one level down (or at level 1) stands in until it is
+      if (!this.spend(this.budget, BAKES_PER_FRAME, now)) return have ?? (lvl > 1 ? this.sprite(kind, player, step, lvl - 1) : null);
+      base = this.bakeBase(kind, lvl) ?? undefined;
       if (!base) return have ?? null;
     }
     if (!this.spend(this.cBudget, COMPOSITES_PER_FRAME, now)) return have ?? null;
@@ -108,7 +111,7 @@ export class CastleBuildings {
     o.imageSmoothingQuality = "high";
     o.drawImage(sc, 0, 0, bw, bh, 0, 0, img.width, img.height);
     const [bx, by] = base.box;
-    const s = { img, x0: bx / SPRITE_PX, y0: by / SPRITE_PX, w: bw / SPRITE_PX, h: bh / SPRITE_PX, step, last: now };
+    const s = { img, x0: bx / SPRITE_PX, y0: by / SPRITE_PX, w: bw / SPRITE_PX, h: bh / SPRITE_PX, step, last: now, lvl };
     this.comps.set(key, s);
     this.used.add(key); // asked for now: on screen (or the bar)
     for (const d of spriteBudget([...this.comps].map(([k, v]) => ({ key: k, bytes: v.img.width * v.img.height * 4, inUse: this.used.has(k) || k === key, used: v.last })),
@@ -125,9 +128,11 @@ export class CastleBuildings {
     return true;
   }
 
-  /** The kind lit with black and with white roofs/trim (linear, ÷ LIN_SCALE), cropped to the content. */
-  private bakeBase(kind: string) {
-    const geo = this.geos.get(kind)!, draw = RECIPES[kind].draw;
+  /** The kind (at `lvl`: castleBuildingsLogic levelRecipe) lit with black and with white roofs/trim (linear,
+   *  ÷ LIN_SCALE), cropped to the content. */
+  private bakeBase(kind: string, lvl = 1) {
+    const geo = this.geoAt(kind, lvl), draw = RECIPES[kind].draw;
+    if (!geo) return null;
     const read = (css: string) => {
       const cv = this.rig!.bakeLinear(geo, css, SPRITE_PX, draw, LIN_SCALE);
       return cv.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, SPRITE_PX, SPRITE_PX).data;
@@ -141,8 +146,21 @@ export class CastleBuildings {
       return out;
     };
     const base = { black: cut(black), white: cut(white), box };
-    this.bases.set(kind, base);
+    this.bases.set(lk(kind, lvl), base);
     return base;
+  }
+
+  private kit: Kit | null = null;
+  /** The kind's geometry at `lvl` (made once a level: a few hundred triangles each). */
+  private geoAt(kind: string, lvl: number): THREE.BufferGeometry | null {
+    if (lvl <= 1) return this.geos.get(kind) ?? null;
+    const k = lk(kind, lvl);
+    let g = this.geos.get(k);
+    if (!g && this.kit && RECIPES[kind] && !RECIPES[kind].castle) {
+      g = recipeGeometry(this.kit, levelRecipe(RECIPES[kind], lvl)) ?? undefined;
+      if (g) this.geos.set(k, g);
+    }
+    return g ?? null;
   }
 
   /** The bake's renderer (the review page reads its draw-call and triangle counts). */
@@ -171,6 +189,7 @@ export class CastleBuildings {
 
   private setup(kit: Kit, rock: THREE.Texture | null) {
     this.rig = new BakeRig(kit, rock);
+    this.kit = kit;
     perfRenderer(this.rig.renderer, "bakes");
     for (const [kind, r] of Object.entries(RECIPES)) {
       if (this.kinds && !this.kinds.includes(kind)) continue;
@@ -181,6 +200,9 @@ export class CastleBuildings {
     }
   }
 }
+
+/** A kind at a level, as a cache key ("barracks", "barracks@3"). */
+const lk = (kind: string, lvl = 1) => (lvl > 1 ? `${kind}@${lvl}` : kind);
 
 /** Bling's Garage: the main castle (td/render/castle.ts, intact, its flags and banners in the owner's colour) without
  *  its plinth, scaled so its half-width is `half` kit tiles, standing on the ground, gate to the south (toward the

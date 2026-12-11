@@ -112,6 +112,13 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
   cobbles, plus a dust/rubble impact at the AoE spot (Effects backlog); banner must visibly lie flat on the wreck for
   every facing (blue west-facing wreck still looked upright); wreck wheels drop beside the frame, not spread like an
   exploded diagram.
+- 2026-12-11 (owner: in matches the wagons look faded/semi-transparent, the Menagerie one is good): cause was the
+  light, not alpha (the batches were always opaque, fade 1 alive). The units' rig (exposure 2, a 2.6 hemisphere and a
+  frontal fill, set up for the dark character skins) washed the grey kit out to the paving's tone and flattened its
+  shading, so the open frame melted into the cobbles and the banner went pink. Now the wagons draw in their own pass
+  (castleUnits.ts `drawPasses`, shared depth) under `WAGON_RIG`, the Menagerie's light (sun 2.8, hemisphere 1.2,
+  exposure 1; menagerieScene.ts builds its lights from it), wood in the kit colour (WOOD_TONE 0.42 and the
+  Menagerie's `lift()` gone). Same-moment comparison: `tools/wagon-review/look.html` (`save.py <url> <dir> look`).
 - Skeleton budget: a Mixamo character may be over the 65-bone limit only by unweighted leaf bones; prune `*_End`/
   unweighted leaves at import (keep finger bones a held prop needs, e.g. the archer's draw hand).
 
@@ -266,6 +273,14 @@ in order to attack. the only time it should try to touch the ground is when it d
   shins 60% toward take-off (no horizontal dive, no trailing legs). Wings: spread on take-off, one full beat in the
   air (`beatDown`), fold over 0.6 s after landing through a half step. Feed wings mantle every 0.6 s; Rise holds
   breathe (Spine1, Neck) and the wings stir. Films: /tmp/vr/mo2 (Feed, Dash, Rise), /tmp/vr/mo3 (Pounce).
+- **17Rf (2026-12-11): two more attacks** (owner: "2 different attack animations: 1 with fists and one with the
+  wings"; the Claw rake stays). `punch` "Fist strike" = Mixamo Right Hook (Right Hook Punch From Idle): the build's
+  per-clip counter-turn (NOYAWC punch:0.55:Spine) keeps him facing forward with half the torso drive, feet planted;
+  wings flare a little on the wind-up and tuck in on the punch. `wingstrike` "Wing strike" = Mixamo Zombie Overhead
+  Two-Hand Attack as the body (arms up, lean and slam, feet braced), cut to its first 3.0 s (CUT; the source holds
+  still to 4.6 s); wings open, wind up flared back and rolled down (`windBack`), pull half shut (`whip`) and snap
+  forward, tips slashing down in front (`slam`), then refold. Span <= 4 m, tips above the floor (tests). Game LOD
+  lodpost tolerance 4e-3 -> 7e-3 (13 clips: 586 KB <= 600 KB). Sources vr/src/{punch,wingstrike}.glb.
 - **Creature-from-human rule (new, general):** "a human with X traits" = a human source with the traits added (wings,
   claws, fangs, ears); never an X-creature source with human clothes added.
 
@@ -415,6 +430,13 @@ Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private 
   quarry_wall contrast-stretched to luma p1 0.25 / p99 0.78 (means and hue kept); Quarry `normalScale` 1.8 (ARENA_LOOK).
 - Normals re-encoded q88 4:4:4, diffuse q82. Download Old Fort 1.56 MB, Quarry 2.06 MB (L4 ≤ 4); GPU 22.7 MB each (L3 ≤ 40).
 - Tools (outside the repo): `~/nexin-art-work/ff-arena/tools/{grade,sheet,stats}.py`; raw downloads in `ff-arena/raw/`.
+- Step 5 (2026-12-12): Quarry floors now `rocks_ground_01` (Rob Tuytel, CC0, https://polyhaven.com/a/rocks_ground_01;
+  stones ~5-15 cm, per the step-3 ruling) instead of `rocky_gravel` (removed from the image and credits). Graded to mean
+  0.52, hue 35, saturation 0.13, then large-scale patches flattened (`tools/flatten.py`, periodic blur r40) so the repeat
+  doesn't band at the game camera. Rendered floor std 0.08-0.09 at the game camera (Done ≥ 0.045), means 0.41/0.51/0.57
+  (floorShade 0.56/0.8/1). Quarry download 2.13 MB (L4 ≤ 4), GPU 22.7 MB. Rock blocks, steps, lips and scatter are procedural
+  meshes in `flintlockRock.ts` textured with `quarry_wall` (no new download); lips (lipShade 1.2) render 0.06-0.09
+  lighter than the floor under them. Raw downloads in `ff-arena/raw5/`.
 
 ## Parked assets (in the private art image, not shown anywhere)
 

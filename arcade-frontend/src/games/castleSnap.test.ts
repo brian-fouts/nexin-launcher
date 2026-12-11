@@ -54,14 +54,15 @@ describe("snapshot buildings (U5)", () => {
 
 describe("snapshot units (U5)", () => {
   it("decodes castle.py wire_units: ids by difference, kind/level/team/fight in one code", () => {
-    // (id 250010 footman W fighting 100%) (id 250013 wyrm E lvl 3 45%) (id 250020 troll W lvl 2 0%)
-    const code = (k: number, lvl: number, tm: number, f: number) => ((k * 3 + lvl - 1) * 2 + tm) * 2 + f;
-    const flat = [250010, code(0, 1, 0, 1), 1200, 525, 100, 3, code(8, 3, 1, 0), 3999, 40, 45, 7, code(9, 2, 0, 0), 5050, 1050, 0];
+    // (id 250010 footman W fighting 100%) (id 250013 wyrm E lvl 3 45%) (id 250020 troll W lvl 10 0%)
+    const code = (k: number, lvl: number, tm: number, f: number) => (((lvl - 1) * KINDS.length + k) * 2 + tm) * 2 + f;
+    const flat = [250010, code(0, 1, 0, 1), 1200, 525, 100, 3, code(8, 3, 1, 0), 3999, 40, 45, 7, code(9, 10, 0, 0), 5050, 1050, 0];
     expect(decodeUnits(flat, KINDS)).toEqual([
       [250010, "footman", 0, 1200, 525, 1, 1, 1],
       [250013, "wyrm", 1, 3999, 40, 0.45, 0, 3],
-      [250020, "troll", 0, 5050, 1050, 0, 0, 2],
+      [250020, "troll", 0, 5050, 1050, 0, 0, 10],
     ]);
+    expect(code(9, 1, 1, 1)).toBeLessThan(40); // a level-1 unit's code stays two digits (snapshot bytes)
   });
 
   it("rows already decoded (bench) and empty lists pass through", () => {

@@ -358,3 +358,13 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   NEXIN_QUEUE_TTL=7200 s skipped). deploy.sh, build-push.sh, test-backend.sh, test-frontend.sh, art-image.sh queue
   themselves; nested calls (deploy -> tests -> build) run inside the parent's turn via NEXIN_QUEUE_HELD. Fixes
   parallel builds/tests/prunes breaking Docker and deploys. Tests: scripts/tests/test_queue.sh.
+- 2026-12-11 Castle Squabble: every building upgradable to level 10 (owner ask). A level costs 40% of the base cost and
+  adds +50% of its hp/damage (spawned units, tower arrows, shrine heal); income grows with the gold in it. Same gold
+  buys a stronger army (square-law edge 1.43 at L10). Units drawn 7%/level bigger; buildings 3%/level taller in the same
+  square, stone tint by tier (L4 limestone, L7 sandstone, L10 gold). Upgrade popover (click your building / U). Bots
+  upgrade too. Details: docs/arcade/castle-squabble.md "Built (2026-12-11)".
+- 2026-12-11 Bots perceive like players (owner: "ive seen bots attack me from off screen"). Shared `Sightings`
+  memory (games/base.py): last-seen spot, heading, carry/low notes, fades. Flintlock bots fire only inside a
+  player-sized screen (BOT_SCREEN 680 across / 554 up / 355 down, was the 760 fog radius) and hunters chase last-seen
+  spots; Chonk bots hook/dodge only what the rocks let them see; Bounty bots hunt last-seen spots. Rule for all future
+  bots: docs/arcade/README.md "Bots perceive like players".

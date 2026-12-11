@@ -54,6 +54,47 @@ class BaseGame:
         self.fx.append({"k": _kind, **{k: (round(v, 1) if isinstance(v, float) else v) for k, v in data.items()}})
 
 
+
+class Sightings:
+    """A bot's memory of the others (owner 2026-12-11: "bots ... perceive other players with the same rules and
+    limitations as players, and they remember where they were last seen, what direction they were moving, and whether
+    they had important things to know (ex. carrying a flag, low health)"). A bot acts only on what it saw itself: call
+    `saw` for each target that passes the game's player-equivalent sight check this tick, then decide from `fresh` /
+    `guess`. A memory fades after `forget` seconds, and is dropped when the bot reaches the spot and nobody is there."""
+
+    def __init__(self, forget: float = 6.0):
+        self.forget = forget
+        self.seen: dict = {}  # key -> {"t", "x", "y", "vx", "vy", **notes}
+
+    def saw(self, key, t: float, x: float, y: float, vx: float = 0.0, vy: float = 0.0, **notes) -> None:
+        """`vx, vy`: its velocity when last seen (units/s); `notes`: what showed (carry=True, low=True, ...)."""
+        self.seen[key] = {"t": t, "x": x, "y": y, "vx": vx, "vy": vy, **notes}
+
+    def last(self, key, t: float):
+        m = self.seen.get(key)
+        if m is not None and t - m["t"] > self.forget:
+            del self.seen[key]
+            return None
+        return m
+
+    def fresh(self, t: float) -> list:
+        """(key, memory) for every target not yet forgotten, newest first."""
+        out = [(k, m) for k in list(self.seen) if (m := self.last(k, t)) is not None]
+        out.sort(key=lambda km: -km[1]["t"])
+        return out
+
+    def guess(self, key, t: float, ahead: float = 1.5):
+        """Where it probably is now: the last-seen spot carried on along its heading for up to `ahead` seconds."""
+        m = self.last(key, t)
+        if m is None:
+            return None
+        k = min(t - m["t"], ahead)
+        return m["x"] + m["vx"] * k, m["y"] + m["vy"] * k
+
+    def drop(self, key) -> None:
+        self.seen.pop(key, None)
+
+
 # ------------------------------------------------------------------------------- small helpers
 def clamp(v, lo, hi):
     return lo if v < lo else hi if v > hi else v

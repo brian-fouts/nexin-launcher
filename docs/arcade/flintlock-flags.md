@@ -31,7 +31,7 @@ Code:
 
 - **Every shot is a real ball in the air.** Balls fly in 3D and hit the first thing in their way: a wall, a cliff
   edge, a mantlet, a powder keg, a barrel or a body. High ground matters because you shoot down over the edge while
-  the cliff covers you. A mortar shell arcs over a mantlet, and rolling drops you off a ledge onto a flag runner.
+  the cliff covers you. A mortar shell arcs over a mantlet, and a jump carries you off a ledge onto a flag runner (plan "jump, not roll").
 - **The bounty economy makes the hot player a piñata.** A kill pays (the victim's streak + 1) x 5 coins. The kill
   feed shows the streak in brackets, so everyone sees who is worth chasing. Coins buy gadgets at your base.
 - **Four guns with distinct jobs, swapped only at base (5 s unpack) or while dead (ready on respawn).** The long musket is a one-ball sniper
@@ -59,7 +59,7 @@ Teammates and flag carriers are always visible. Firing reveals you for 1 s.
 | Coins | 50 at the start, +1 per 2.5 s, a kill pays (streak + 1) x 5 |
 | Flags | Touch to take. A capture needs only the enemy flag in your circle. A dropped flag goes home after 10 s (or when touched by its team). A new flag appears 10 s after a capture |
 | End | Time limit (5-25 min, default 10): most captures wins. 3 ahead ends it early. A tie goes to sudden death (next capture wins, a draw after 5 min) |
-| Teams | Red and Green, balanced on join, up to 12 players. Bots fill (5-11, host's choice) |
+| Teams | Red and Green, 6 seats each (up to 12). The lobby starts empty: players sit in any open seat or stand up; the host puts bots in specific seats; the host's Start plays exactly those seats (empty seats stay empty, anyone standing watches). Owner 2026-12-11 |
 
 Guns (constants in `flintlock.py`). **Ammo is infinite** (owner 2026-12-11: "primary weapon must have infinite ammo"): only the reload limits a gun; `test_every_gun_has_infinite_ammo` guards it.
 
@@ -70,15 +70,16 @@ Guns (constants in `flintlock.py`). **Ammo is infinite** (owner 2026-12-11: "pri
 | Volley gun | 15 balls, one every 0.2 s, you move at half speed while cranking | 15 each | 4 s |
 | Mortar | a lobbed shell up to 900 away, blast radius 90 plus fragments out to 190 | 40 / 12 | 3 s |
 
-Gadgets (bought at base with keys 6-0, used with 1-5):
+Gadgets (bought in the Supplies popover, B, at your base or while dead; used with the key in the table, matched by
+position so AZERTY works; holding a key uses one):
 
-| Gadget | Cost | Effect |
-|---|---|---|
-| Powder bomb | 15 | thrown up to 620, blast radius 120 |
-| Tar bomb | 10 | thrown up to 620: stuck for 1 s, then slowed for 2.5 s, radius 160 |
-| Powder keg | 30 | placed at your feet: goes off after 10 s or when shot, big blast (200) |
-| Mantlet | 10 | a wooden cover (140 HP) for 60 s, at most 2 each. Lobbed shells pass over it |
-| Healing tonic | 15 | heals 50 over 7 s |
+| Gadget | Key | Cost | Effect |
+|---|---|---|---|
+| Powder bomb | Q | 15 | thrown up to 620, blast radius 120 |
+| Tar bomb | R | 10 | thrown up to 620: stuck for 1 s, then slowed for 2.5 s, radius 160 |
+| Powder keg | G | 30 | placed at your feet: goes off after 10 s or when shot, big blast (200) |
+| Mantlet | F | 10 | a wooden cover (140 HP) for 60 s, at most 2 each. Lobbed shells pass over it |
+| Healing tonic | E | 15 | heals 50 over 7 s |
 
 Map pieces:
 - Power-ups are placed on the centre line and come back 45 s after pickup:
@@ -102,9 +103,15 @@ reaches captures within the first minute.
 ## Controls and screen
 
 - WASD moves. The mouse aims at the ground under the cursor, and heights count: the ray stops on a raised tile.
-- Hold the left button to fire. Space rolls. 1-5 use gadgets.
-- At your base, the bottom bar adds the shop (6-0) and the armory (Z X C V). Every tile is clickable too.
-- In the shop popover a left (or right) click on an item buys it; the click stays in the popover (no shot, no walk).
+- Hold the left button to fire. Space rolls. Gadgets on the keys around WASD: **Q bomb, E tonic, R tar, F mantlet,
+  G keg** (most used nearest). Letter keys count by position (`e.code`), so WASD and Q E R F G sit in the same place
+  on AZERTY. Holding a key uses one gadget (no auto-repeat); Ctrl/Alt/Shift/Cmd combos use nothing; 1-0 do nothing.
+- Two popovers, available at your base or while dead (server `can_shop`, sent as `me.shop`): **B = Supplies**
+  (gadgets for coins) and **C = Armory** (pick your gun, free). The bar's Supplies and Armory tiles (lit when you can
+  shop) and the "B: shop" sign over your base open them too. One at a time; Esc closes; neither ever opens by itself,
+  and both close when you can no longer shop. No buy or gun hotkeys (6-0 and Z X C V do nothing).
+- A gun picked while dead has no unpack wait (it shows on respawn); a swap at your base still unpacks for 5 s.
+- In a popover a left (or right) click on an item buys it; the click stays in the popover (no shot, no walk).
 - Top bar: coins, the score (Red : Green), the clock (or "sudden death"), your K/D and your streak.
 - Scoreboard: K/D, captures and streak in brackets.
 - Kill feed, top left: the killer, the gun and the victim, with the bounty paid as `[streak] +coins`. Flag events and
@@ -624,12 +631,21 @@ protected enemies; keys on `e.code` (AZERTY) with bomb/tonic on Q/E.
    vitest disjoint item sets, b/c unique, C/B open the right popover, shopNoAutoOpen.test.ts grep extended to the
    Armory's `Shop`/`ShopAvailability` (CTO round 2), both close when `me.shop` goes false, closed
    popover gets no DOM writes, 6-0 and z x c v send no buy/gun. Deploy arcade-backend arcade-frontend.
+   *Done 2026-12-11:* backend `can_shop`, `me.shop`, swap refuses after `result`, dead swap lock 0 with no `swap`
+   effect; client SHOPS "flintlock-flags" (Supplies) + "flintlock-armory" (Armory), two `Shop`s / `ShopAvailability`s,
+   closed popovers get no update()/fit() calls, tiles Supplies + Armory (9 tiles: 1 row at 1280 px, bar height fixed).
+   Tests: test_flintlock (2 new), flintlockLogic, flintlockShopClick, flintlockShopWalk, shopLogic, shopNoAutoOpen.
 4. **Gadget keys around WASD** (game-dev; arcade-frontend). F5: gadget keys on keydown with `!e.repeat` (holding Q uses
    one), matched on **`e.code`** (KeyQ, KeyE, KeyR, KeyF, KeyG; WASD too, KeyW..KeyD) so AZERTY works (G5; flintlock.ts
    reads `e.key` today). Most used nearest: **Q bomb, E tonic, R tar, F mantlet, G keg** (G5); 1-0 and z x v do nothing; modifier combos ignored; bar tiles show Q E R F G. Tests:
    flintlockLogic keyAction by code (KeyQ..KeyG -> bomb, tonic, tar, mantlet, keg; AZERTY
    layout keys map by position; 1-0, z x v null; no gadget key in w a s d b c space escape; repeat ignored).
    Update "Controls and screen" + the gadget table. Deploy arcade-frontend.
+   *Done 2026-12-12:* `GADGET_CODES` (KeyQ bomb, KeyE tonic, KeyR tar, KeyF mantlet, KeyG keg) and `keyName(e)`: letter
+   keys by `e.code` for moving, B, C and gadgets (AZERTY by position), Space/Esc/arrows by `e.key`; `keyAction(e)`
+   drops repeats and Ctrl/Alt/Shift/Cmd combos. Bar tiles and Supplies tooltips show the key; info card updated.
+   Tests: flintlockLogic (codes, AZERTY, digits, no clash with WASD/B/C/Space/Esc, repeat, modifiers), flintlockShopWalk
+   (real client: held Q uses one, AZERTY moves + throws, B/C still open, tiles read Q/E).
 5. **5 s spawn grace** (game-dev; arcade-backend, arcade-frontend). F6: `SHIELD = 5.0`; one `_break_shield(g)` called
    from the fire path, `use()`, any flag touch (enemy flag pickup ~869 and returning your own dropped flag), a
    power-up pickup (G1: Quarry's centre power-up is ~3.3 s from spawn) and, per tick, being more than 640 u
@@ -655,6 +671,191 @@ gadgets, 1-5 do nothing; after a respawn the ring and "Protected" countdown show
 unless you fire; a protected player can never take a power-up or the enemy flag and keep the grace, and loses it on
 leaving the spawn zone; shots pass through a protected player and show the "Protected" spark; Q/E/R/F/G work on AZERTY
 by position; Bling and Chonk shops buy on left click; HUD size unchanged; no console errors.
+
+## Owner feedback: jump, not roll (planned 2026-12-11)
+
+Owner (verbatim): "in ctf, the players do not "roll" - they jump. usually off a ledge to another platform"
+
+**Type:** feedback on an existing game. No questions asked: the code and the owner's words settle the defaults below.
+
+**Goal.** Space makes the Gunner jump: a real airborne arc that carries them off a ledge and across a gap onto
+another platform, drawn with a jump animation. The roll (move, clip, verb, sound, docs) is gone, and both arenas get
+ledge-to-platform gaps worth jumping.
+
+**Code facts (checked).** `ROLL_DIST/TIME/CD` = 150 u / 0.3 s / 3 s; `_roll` + `_move(rolling=True)` in
+`flintlock.py`; `can_walk(rolling)` lets a roll (and knockback) drop down a cliff, nothing climbs one. Bots' BFS
+`field()` uses plain walking, so bots never drop a cliff today. The view sends `rl` (rolling) and `me.roll`, and the
+static block sends `roll_cd`. On the client: `rollVerb`, the "Roll" bar tile, Space -> `{act:"roll"}`, a whoosh, and
+the `roll` clip in `flintlockScene.ts` (the Gunner glb has 9 clips and no jump). Neither arena has a gap today: the
+levels join edge to edge. The grid reaches the client in `static.grid`, and the arena view builds from it.
+`flintlock.py` has uncommitted edits from another session (spawn grace, step 5 above), so step 1 starts after that
+lands.
+
+**Defaults (sensible readings, no question asked):**
+- **Math, not tuning loops.** The jump is ballistic, with `JUMP_DIST` 230 u flat, `JUMP_TIME` 0.55 s, apex
+  `JUMP_H` 48 u (g = 8·H/T² ≈ 1270 u/s²), a constant ground speed v = D/T ≈ 418 u/s and `JUMP_CD` 2 s from landing.
+  It comes down only when z reaches the ground under you, so a drop goes further. The reach comes in closed form,
+  `reach(drop) = v·(vz + sqrt(vz² + 2g·drop))/g`: 230 u flat, about 290 u off one level and about 335 u off two.
+  The level designer and the tests use this formula, not runs.
+- **Down and across, never up a cliff.** Any tile whose ground is above your current z blocks the jump the way a wall
+  does: you stop moving forward and fall where you are. Since `JUMP_H` 48 is less than `LH` 64, a jump can never
+  land a full level up. Ramps (half levels) stay walkable as now. Walls and mantlets block. Jumping is still the only
+  way down a cliff.
+- In the air you can't steer (the jump takes WASD at takeoff, else your facing) and you can't jump again, but you can
+  aim and fire. Tar (`stuck`) and death stop a jump. Jumping keeps the spawn grace, as the roll did.
+- Shots hit an airborne body at its real z (feet = z), so a jumper can clear a low ball. Sight and fog use your
+  takeoff level until you land.
+- Knockback keeps its own "may be shoved off a ledge" rule (the `rolling` flag is renamed `drop`). A knock in the air
+  adds to the jump's ground motion under the same air rules.
+- **Gaps are lower ground, not pits.** A missed jump drops you to the floor below and costs you time, never your
+  life. There are no instant-death pits, so the existing rules hold everywhere.
+- View: `rl` becomes `jz` (int, z above your takeoff ground, 0 = on the ground), `me.roll` becomes `me.jump` and
+  `roll_cd` becomes `jump_cd`. The client draws the root at `ground + jz`, and the client and server deploy
+  together.
+
+**CTO plan review (2026-12-11, CHANGES):** J1-J12 in docs/tech/flintlock-flags.md "jump replaces roll", folded into steps 1-5 by id. **CTO round 2: OK** (asks J4, J5 carried in the text; done).
+**Art-director plan review (2026-12-11, CHANGES):** A1-A9 folded in below by id. **Order:** step 4 (clips) starts
+alongside step 1, since the clips don't depend on the server. **Round 2: OK** (the art-director adds to the step 4
+brief: a hit taken in the air plays upper-body only).
+**Game-designer plan review (2026-12-11, CHANGES):** the numbers check out (g 1269, vz 349, v 418; reach
+230/291/335). Jump spam moves 14.5% faster than walking (the roll gave 9%). G1-G5 are folded in below.
+**Gap rule (G2):** a gap is jumpable when `reach(drop) >= gap + 3R` (take off R back from the edge, land at least R
+onto the far tile). Flat, that allows gaps up to 176 u: 2 tiles (128) pass, 3 tiles (192) fail.
+
+### Steps
+1. **Jump replaces roll** (game-dev; arcade-backend, arcade-frontend).
+   - Backend: `JUMP_*` constants, `Gunner.jump` state (t, dir, z0, vz), `_jump()`, an air branch in `_tick_gunner`
+     that moves by `_move(air_z=...)` against "ground > z blocks", landing, `jz` in the view, and `act:"jump"`.
+     "roll" is no longer accepted. Shot hit tests use the body's z.
+   - Client: `jumpVerb` replaces `rollVerb`, a "Jump" tile (Space) with "Leap off a ledge or across a gap", and
+     Space sends `jump`. G4: the Jump tile shows the 2 s cooldown, and the first jump blocked by a higher cliff
+     shows the toast "Too high to jump up: take a ramp" (once per life). The scene lifts the Gunner by `jz` (hips height comes only from `jz`, A2). Until step 5
+     lands, it holds the last `run` frame while `jz > 0` (A1, temporary). The `roll` clip is no longer used. Takeoff whoosh and a landing thud come from the existing set.
+   - Docs: Rules, Controls and "What makes it fun" say jump.
+   - CTO (docs/tech/flintlock-flags.md J1-J3, J7-J9):
+     - J1: one height source `feet_z(g)` = ground + jz, used by the shot hit test, the muzzle and lob origins and
+       blast/tar reach; `sight_lv(g)` (takeoff level) is used for sight/fog only. A grep test fails on any other
+       `ground(g.x, g.y)` read on a Gunner.
+     - J2: air movement is substepped at <= R/2 = 9 u (as knockback), and "ground above z blocks" is checked for
+       every tile under the body circle.
+     - J3: a landing never ends inside a wall, a higher tile or a mantlet.
+     - J7: `act:"jump"` counts only if alive, grounded, off cooldown, not stuck and no result; the direction comes
+       from server state.
+     - J8: the client treats a missing `jz` as 0; the state message grows <= 1%.
+     - J9: `jz` is interpolated like x/y, with zero per-frame allocations.
+     - J4: `reach(drop)` and the apex live in one Python function. The server, the bot jump edges and the map
+       tests import it; tests copy no constants.
+     - J5: a pytest timing of 600 ticks with 12 bots jumping whenever off cooldown stays within 10% of the
+       pre-jump timing, with the numbers in the commit message.
+   - pytest:
+     - apex < LH.
+     - The `reach(drop)` formula matches the server's own step within R for drops 0/1/2 (one 1 s jump each).
+     - A jump off a level-2 edge lands on the lower floor at `reach(2)`.
+     - A jump at a higher cliff stops at the face and lands below it.
+     - A 2-tile gap between level-1 tiles is crossed.
+     - Walls and mantlets stop a jump. Tar and death cancel it, and cooldown is enforced.
+     - A ball at ground+30 misses a jumper at apex (feet at 48) and hits one standing.
+     - Sight uses the takeoff level. Knockback still drops off a ledge and never climbs.
+     - The jump keeps the grace. `act:"roll"` does nothing.
+     - J2: jump + max knockback into a 1-tile wall or a higher tile never ends past it or on top.
+     - J3: landing on a mantlet's tile and at a cliff foot ends outside both.
+     - J7: 30 jump messages in 1 s give one jump.
+     - J1: the grep test for Gunner height reads.
+     - J8: the state message size with 12 Gunners grows <= 1%.
+     - J5: the 600-tick timing above.
+     - G3: the dodge window, meaning the time per jump with feet above 32 u, is at most 0.35 s (now 0.12-0.43 s =
+       0.32 s), so no retune can make jumping a hard counter to the long musket. The value goes in the tuning
+       record.
+     - G4: the first time a jump is blocked by a higher cliff, an event fires.
+   - vitest: jumpVerb (2 s cooldown), the G4 toast shown once, Space -> jump, the Gunner y = ground + jz, and no "roll"/"Roll" left in the flintlock client
+     (grep).
+   - Deploy arcade-backend arcade-frontend.
+2. **Bots jump** (game-dev; arcade-backend).
+   - `field()` adds jump edges: a straight line in each of the 4 directions to the first standable tile within
+     `reach(drop) - 3R` (the G2 rule), using the same "ground > z blocks" rule. `_bot_steer` sends `jump` from the takeoff tile,
+     facing the edge.
+   - J6: the jump edges are built once per arena and reused by every `field()`; the per-tick bot decision is an
+     O(1) lookup.
+   - Tests:
+     - A bot on Quarry's level-2 nest reaches the level-0 floor by jumping.
+     - The field never routes up a cliff.
+     - 600 ticks at 12 bots stay within 10% of the step-1 time.
+     - J6 pytest timings: the edge build takes <= 20 ms and a `field()` <= 5 ms.
+   - Deploy arcade-backend.
+3. **Ledge-to-platform gaps on both arenas** (game-designer brief -> level-designer -> game-designer review;
+   arcade-backend, arcade-frontend).
+   - Brief: 3-4 mirrored jump spots per arena, cut as 1-2 tile gaps of lower ground between platforms. Each must make
+     sense as a route: Quarry's nests and plateau to a mid platform; Old Fort's ramparts to an outer platform.
+     - G5: at least one jump spot per team sits on the natural first route out of spawn. It is a one-level drop
+       shortcut and is never required.
+     - G1 (BFS math, both teams): with jump edges, the flag run is at most 15% faster than walking; cutting the gaps
+       lengthens the walking-only flag run by no more than 10%.
+   - Edit `flintlock_maps.py` and the arena fixtures.
+   - Tests:
+     - Both arenas are mirrored.
+     - Every standable tile and both flags can be reached from every spawn by walking plus jump edges.
+     - Every designed gap passes the G2 rule (`reach(drop) >= gap + 3R`, the imported formula).
+     - The G1 flag-run limits, both teams, both arenas.
+     - No spot, power-up or barrel sits in a gap.
+     - L1/L2 arena budgets hold.
+     - J12: every non-wall tile is reachable and escapable (walking plus jump edges).
+   - A8, gaps read as jumpable:
+     - Gap floors follow the level shading (darker = lower), with cliff faces (`quarry_wall` /
+       `stone_brick_wall_001`) and a mortar line on both sides.
+     - Old Fort parapets stay <= 20 tall, but each takeoff edge gets a coping break or worn step; Quarry's rock lip
+       does the same.
+     - No scatter, braziers or props in gaps.
+   - J11: rerun the L1/L2 arena budgets and the B1 render counts on both arenas; record them in the commit message.
+   - Before deploy, the art-director reviews each gap from the game camera and the watcher view, plus one close-up
+     (cliff faces on both sides, no z-fighting, A8).
+   - Deploy arcade-backend arcade-frontend.
+4. **Gunner jump animation** (art-director brief -> artist -> art-director review; matchmaker-frontend,
+   arcade-frontend art image; runs alongside step 1, A1).
+   - Brief: the art-director rewrites `docs/art/flintlock-flags.md` from roll to jump (A9). It asks for CC0/Mixamo
+     clips on the Arissa rig, all in place (A2), with the blunderbuss in both hands in all three (A7):
+     - `jump_up`: about 0.1 s and already airborne; no push off thin air (A3).
+     - `jump_air`: a seamless tuck/hang loop that covers 0.55-0.80 s of airtime, judged on the seam, with no glide
+       pose (A3).
+     - `jump_land`: about 0.15 s, knees absorb.
+   - The body reacts.
+   - A6: the jump reads from the silhouette at the steep camera (820 up, 430 back; no shadows or discs): knees
+     tucked, cloak trailing, both hands on the gun.
+   - A2 test: `jump_air` hips travel vertically no more than a crouch.
+   - A7 checks:
+     - The Menagerie Gunner loses its Roll button and gains Jump up / In the air / Land.
+     - The credits name the Mixamo clips.
+     - Motion review (`art-motion.py`, side + game camera, loop seam).
+     - The art-director gives at most PASS, pending the owner's motion check in the Menagerie.
+   - Then `scripts/art-image.sh arcade-frontend`.
+   - J10: the three clips add <= 150 KB to the Gunner GLB, the bone count is unchanged, and the `roll` clip is
+     removed from the file.
+   - Deploy matchmaker-frontend arcade-frontend.
+5. **Wire the jump clips** (game-dev; arcade-frontend).
+   - The scene plays `jump_up` on a `jz` rise, `jump_air` while `jz > 0`, and `jump_land` on touchdown, with 0.15 s
+     fades. Drop `roll` from the clip list (the art doc was already rewritten in step 4).
+   - A5: the chooser order is die > hit > jump_* > attack > run > aim. Firing in the air keeps `jump_air` on the
+     legs, with attack on the upper body only (or recoil only).
+   - A4: landing with move input held hands `jump_land` to `run` within <= 0.08 s, or plays it upper-body only.
+   - J9: the jump clip actions are created once per Gunner at load, never per jump.
+   - vitest:
+     - The clip chooser for the jz sequence (pure function).
+     - A5 priority order, including firing in the air.
+     - A4 landing hand-off to `run` <= 0.08 s with input held.
+   - Deploy arcade-frontend.
+
+**Done means** (verifier, arcade.loki-console.com Flintlock Flags vs bots, both arenas):
+- The bar shows "Jump (Space)" and there is no "Roll" anywhere.
+- At the game camera (~25 px), a jumping Gunner can be told apart from a running one in the 12-frame strip (A6).
+  Until step 5 the air pose is the held run frame, which is temporary.
+- Jumping off a level-2 nest lands on the floor further out than a flat jump.
+- A jump at a higher cliff face never ends on top of it.
+- Each new gap is crossed by a running jump, and a short jump drops to the floor below alive.
+- Bots jump down ledges and across gaps.
+- Recorded in the doc for each arena:
+  - a table of the gaps (width, drop, reach, margin);
+  - flag-run times walking vs with jumps, for both teams;
+  - the bots' flag-run time with jump edges (G1).
+- HUD size is unchanged and there are no console errors.
 
 ## Next steps
 

@@ -7,7 +7,7 @@ E = decoy. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 poi
 import math
 
 from . import route
-from .base import BaseGame, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
+from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
 
 W, H = 1600, 1000
 R = 16  # hunter radius
@@ -23,6 +23,7 @@ FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.5, 4.0, 11.0, 8.0
 DASH_DIST, CLOAK_TIME, DECOY_TIME = 170, 3.0, 3.5  # owner: cloak "lasts for only a few seconds"
 REVEAL_DIST = 120  # cloaked hunters closer than this are shown (faintly)
 SIGHT = 520  # fog of war (owner: "assassins needs fog of war"): you see this far, and walls block your line of sight
+BOT_MEMORY = 5.0  # s a bot remembers a hunter it lost sight of (owner 2026-12-11: bots aren't omniscient)
 RESPAWN, SHIELD = 3.0, 1.5
 BOUNTY_STREAK, BOUNTY_POINTS = 3, 3
 TIME_LIMIT = 600
@@ -285,10 +286,26 @@ class Game(BaseGame):
         # bots play by the fog too, and can't stab the cloaked
         targets = [o for o in self.hunters.values() if o is not h and o.alive and o.cloak <= 0 and self.visible_to(h, o)]
         bounty = self.bounty()
+        # owner 2026-12-11: bots remember where they last saw someone, which way they went and if they were hurt
+        mem = ai.setdefault("mem", Sightings(BOT_MEMORY))
+        for o in targets:
+            m = math.hypot(o.mx, o.my) or 1
+            mem.saw(o.pid, self.t, o.x, o.y, o.mx / m * SPEED, o.my / m * SPEED, low=o.hp <= DAGGER_DMG)
         target = None
         if targets:
             target = min(targets, key=lambda o: dist(h.x, h.y, o.x, o.y) * (0.6 if o is bounty else 1.0))
         if target is None:
+            # out of sight: hunt the freshest memory (a hurt one first), forget it on arrival
+            for key, m in sorted(mem.fresh(self.t), key=lambda km: not km[1]["low"]):
+                o = self.hunters.get(key)
+                spot = mem.guess(key, self.t)
+                if o is None or not o.alive or dist(h.x, h.y, *spot) < 40:
+                    mem.drop(key)
+                    continue
+                d = dist(h.x, h.y, *spot) or 1
+                h.mx, h.my = (spot[0] - h.x) / d, (spot[1] - h.y) / d
+                h.ax, h.ay = spot
+                return
             if ai["wander"] is None or dist(h.x, h.y, *ai["wander"]) < 40 or ai["t"] <= 0:
                 ai["wander"] = self.rng.choice(SPAWNS + ORB_SPOTS)
                 ai["t"] = 3.0

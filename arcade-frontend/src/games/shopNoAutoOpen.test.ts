@@ -19,11 +19,13 @@ function body(src: string, from: number): string {
   }
   throw new Error("unbalanced braces");
 }
-const OPEN = /\bshop\??\.(open|toggle)\(/g;
+// any popover: the shop, and Flintlock's Armory (step 3: Supplies and the Armory are two `Shop`s)
+const OPEN = /\b(shop|armory)[?!]?\.(open|toggle)\(/g;
+const OPEN_ANY = /\b\w+[?!]?\.(open|toggle)\(\)/g;
 
 describe("no game opens its shop by itself (tech C5)", () => {
-  it("finds the shop games (Bling, Chonk, Flintlock)", () => {
-    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "chonk.ts", "flintlock.ts"]);
+  it("finds the shop games (Bling, Castle Squabble, Chonk, Flintlock)", () => {
+    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "castle.ts", "chonk.ts", "flintlock.ts"]);
   });
   for (const { f, src } of games) {
     it(`${f}: shop.open()/toggle() only inside toggleShop or a tile's onClick`, () => {
@@ -36,6 +38,10 @@ describe("no game opens its shop by itself (tech C5)", () => {
         expect(inToggle || /onClick: \(\) => shop\?\.toggle\(\)/.test(line), `${f}: ${line.trim()}`).toBe(true);
       }
     });
+    it(`${f}: every popover variable is one the grep knows (no Shop the OPEN grep would miss)`, () => {
+      for (const m of src.matchAll(/const (\w+) = [^;]*new Shop\(/g)) expect(["shop", "armory"], f).toContain(m[1]);
+      for (const m of src.matchAll(OPEN_ANY)) expect(m[0], f).toMatch(new RegExp(OPEN.source));
+    });
     it(`${f}: state() and frame() never open it (they may only close it)`, () => {
       for (const name of ["state(", "frame("]) {
         const at = src.indexOf(`\n    ${name}`);
@@ -47,4 +53,21 @@ describe("no game opens its shop by itself (tech C5)", () => {
       }
     });
   }
+});
+
+describe("Flintlock: Supplies and the Armory are both under the grep (CTO round 2)", () => {
+  const src = games.find((g) => g.f === "flintlock.ts")!.src;
+  it("has two popovers, each with its own close-only ShopAvailability", () => {
+    expect(src.match(/new Shop\(/g)).toHaveLength(2);
+    expect(src).toMatch(/const armory = [^;]*new Shop\(c\.hud, SHOPS\["capture-the-flag-armory"\]/);
+    expect(src.match(/new ShopAvailability\(\)/g)).toHaveLength(2);
+    expect(src).toMatch(/if \(armoryAvail\.update\(ok, armory\.isOpen\) === "close"\) armory\.close\(\);/);
+  });
+  it("the Armory opens only inside toggleShop", () => {
+    const at = src.indexOf("const toggleShop = ");
+    const ts = body(src, src.indexOf("=>", at));
+    expect(ts).toMatch(/armory!\.open\(\)/);
+    const outside = src.slice(0, src.indexOf(ts)) + src.slice(src.indexOf(ts) + ts.length);
+    expect(outside).not.toMatch(/\barmory[?!]?\.(open|toggle)\(/);
+  });
 });

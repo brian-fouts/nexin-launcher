@@ -35,6 +35,8 @@ import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
 import { ARROW_WEAPONS, drawArrows, newArrow, type Arrow } from "./arrowFx";
 import { goldPops } from "./castleGold";
+import { UPGRADE_SHOP, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
+import { Shop } from "./shop";
 
 /** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame). */
 export type CastleOpts = { fitAll?: boolean };
@@ -81,6 +83,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   const blist = new BuildingList(); // the building list this socket holds (castleSnap.ts)
   let sel: string | null = null;
   let striking = false;
+  // owner 2026-12-11 "all placed buildings should be upgradable": click one of yours (or U over it) to pick it: its level
+  // in the panel and the upgrade popover open on it (memory "shop is a popover")
+  let picked: number | null = null;
   const fx: Fx[] = [];
   const arrows: Arrow[] = []; // archers' and arrow towers' shots in flight (arrowFx.ts), never a beam
   // dragon breath: a cone of fire from the Fire Dragon's mouth (it flies, so the mouth is above its ground spot)
@@ -142,10 +147,24 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // screen edge or a drag; panning by hand switches to Manual; C (or the HUD button) toggles
   const hud = new Hud(c, { game: "castle-squabble", camera: "follow" }); // the shared HUD (hud.ts): coins on top, the selection below
   const cmd = c.role === "player" ? hud.bar : null;
+  // the upgrade popover (castleLevel.ts UPGRADE_SHOP): "one" = the picked building, "all" = every one of yours of its kind
+  const shop = c.role === "player" ? new Shop(c.hud, UPGRADE_SHOP, "castle-squabble", (key) => {
+    const g = snaps.latest(), pk = picked != null ? g?.b?.find((r: any) => r[0] === picked && r[7]) : null;
+    if (!pk || !g?.me) return;
+    const ids = key === "all" ? upgradeAllIds(g.b, pk[1], g.me.gold, stat?.upgrade) : [pk[0]];
+    for (const id of ids) c.send({ act: "upgrade", id });
+  }) : null;
+  /** Opens the upgrade popover on your building `id`; the same one again, or none, shuts it. */
+  const toggleShop = (id: number | null) => {
+    if (!shop) return;
+    if (id == null || (shop.isOpen && id === picked)) { shop.close(); picked = null; }
+    else { picked = id; shop.open(); }
+    refresh();
+  };
   const cam = { x: 0, y: 0, set: false };
   let view: View | null = null;
   const keys = new Set<string>();
-  let drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
+  let drag: { x: number; y: number; cx: number; cy: number; moved: boolean; button: number } | null = null;
   const alert = new CastleAlert();
   let arrowAt: { x: number; y: number } | null = null;
   const manual = () => hud.setCamera("manual");
@@ -182,6 +201,11 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     if (!g?.me) return;
     hud.resources([{ key: "coins", icon: "💰", value: g.me.gold, rate: `+${g.me.inc} / 10s`, title: `next income in ${Math.ceil(g.income_in)}s` }]);
     const b = sel ? stat.buildings[sel] : null;
+    const pk = picked != null ? g.b?.find((r: any) => r[0] === picked && r[7]) : null;
+    if (picked != null && !pk && g.b) { picked = null; shop?.close(); } // sold or razed
+    if (pk) shop?.update(upgradeItems(stat.buildings[pk[1]], pk[1], rowLevel(pk),
+      g.b.filter((r: any) => r[7] && r[1] === pk[1]).map(rowLevel), stat.upgrade), gold);
+    if (pk && !sel && !striking) { hud.select(upgradeInfo(stat.buildings[pk[1]], pk[1], rowLevel(pk), gold, stat.upgrade)); return; }
     hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null, price(sel, g), info())
       : striking ? { title: "Rescue Strike", hint: "click near your castle" }
       : { title: `${TEAM_NAME[g.me.tm]} castle`, rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
@@ -195,7 +219,11 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     const pick = kindForKey(e.key);
     if (pick) { sel = sel === pick ? null : pick; striking = false; refresh(); }
     if (e.key.toLowerCase() === "r") { striking = !striking; sel = null; refresh(); }
-    if (e.key === "Escape") { sel = null; striking = false; refresh(); }
+    if (e.key === "Escape") { if (shop?.isOpen) { toggleShop(null); return; } sel = null; striking = false; picked = null; refresh(); }
+    if (e.key.toLowerCase() === "u") { // the upgrade popover on your building under the pointer (else the picked one)
+      const g = snaps.latest();
+      toggleShop((g?.me && f ? mineAt(g, toWorld(f, mouse.x, mouse.y))?.[0] : null) ?? picked);
+    }
   };
   const ku = (e: KeyboardEvent) => { keys.delete(e.key); };
   const mm = (e: PointerEvent) => {
@@ -207,7 +235,18 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       if (drag.moved) cam.x = drag.cx - dx / f.s; // sideways only: the whole height is always on screen
     }
   };
-  const mu = () => { drag = null; };
+  /** Your building whose slot holds world point p, if any. */
+  const mineAt = (g: any, p: { x: number; y: number }) =>
+    g.b?.find((b: any) => b[7] && Math.abs(b[4] - p.x) < g.cell / 2 && Math.abs(b[5] - p.y) < g.cell / 2) ?? null;
+  const mu = () => {
+    // a left click (no drag) with nothing picked on the bar: the upgrade popover on your building there (elsewhere: shut)
+    const click = drag && !drag.moved && drag.button === 0;
+    drag = null;
+    const g = snaps.latest();
+    if (!click || !g?.me || !f || sel || striking) return;
+    const b = mineAt(g, toWorld(f, mouse.x, mouse.y));
+    if (b || shop?.isOpen) toggleShop(b ? b[0] : null);
+  };
   const ml = () => { mouse.x = mouse.y = -1; };
   const zoneOf = (g: any): Zone => ({ x0: g.zx[g.me.tm], y0: g.zy, w: g.cols * g.cell, h: g.rows * g.cell, cell: g.cell });
   const spotAt = (g: any, wx: number, wy: number) => placeAt(zoneOf(g),
@@ -221,8 +260,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     let complete = !!towers?.ready;
     const items = sorted.filter((r: any) => r[2] === tm).map((r: any) => {
       const [, kind, , col, x, y] = r;
-      const sp = towers?.sprite(kind, col, step) ?? null;
-      if (!sp || (sp as any).step !== step) complete = false;
+      const lvl = rowLevel(r);
+      const sp = towers?.sprite(kind, col, step, lvl) ?? null;
+      if (!sp || (sp as any).step !== step || (sp.lvl ?? 1) !== lvl) complete = false; // (a stand-in: drawn again)
       const q = g0 - 8;
       const box: [number, number, number, number] = sp
         ? [x - bakedAt / 2 + sp.x0 * bakedAt, y - bakedAt / 2 + sp.y0 * bakedAt, sp.w * bakedAt, sp.h * bakedAt]
@@ -250,12 +290,12 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     mm(e);
     if (arrowAt && Math.hypot(mouse.x - arrowAt.x, mouse.y - arrowAt.y) < 40) { hud.setCamera("follow"); return; } // jump home
     if (e.button === 1 || (e.button === 0 && !sel && !striking && !e.shiftKey)) {
-      drag = { x: mouse.x, y: mouse.y, cx: cam.x, cy: cam.y, moved: false };
+      drag = { x: mouse.x, y: mouse.y, cx: cam.x, cy: cam.y, moved: false, button: e.button };
       if (e.button === 1) { e.preventDefault(); return; }
     }
     const g = snaps.latest();
     if (!g?.me || !f) return;
-    if (e.button === 2) { sel = null; striking = false; refresh(); return; }
+    if (e.button === 2) { sel = null; striking = false; picked = null; shop?.close(); refresh(); return; }
     if (view && (mouse.x < view.left || mouse.x > view.left + view.w)) return; // a click on the dark side bars
     const p = toWorld(f, mouse.x, mouse.y);
     if (striking) {
@@ -320,6 +360,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           if (e.r && e.x2 != null) sweeps.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, r: e.r, t0: now });
         }
         else if (e.k === "die") { if (e.id != null) monsters?.died(e.id, e.kind); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
+        else if (e.k === "upgrade") { play("wrench", { vol: 0.35 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 30 + 3 * e.lvl, t0: now, life: 500, color: "#f0cd72" }); }
         else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
         else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
         else if (e.k === "strike") { play("boom1|boom2", { vol: 0.9 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 1.2, t0: now, life: 700, color: "#ff922b" }); }
@@ -340,6 +381,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       const tFrame = pnow();
       let t0 = tFrame;
       hud.fit();
+      shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
       perfAdd("ui", t0);
       t0 = pnow();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
@@ -432,7 +474,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       if (sortedFor !== g.b) { // once a snapshot (P4): back to front, tall towers overlap the row behind
         sortedFor = g.b;
         sorted = [...g.b].sort((p: any, q: any) => p[5] - q[5]);
-        towers?.inUse(g.b.map((r: any) => [r[1], r[3]] as [string, number]));
+        towers?.inUse(g.b.map((r: any) => [r[1], r[3], rowLevel(r)] as [string, number, number]));
         sigs[0] = layerSig(g.b, 0); sigs[1] = layerSig(g.b, 1);
       }
       // U7: two cached layers, <= 2 drawImage a frame for every building (each in its owner's colour, shadow baked in)
@@ -453,18 +495,19 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
       lastFrame = now;
       drawPool.reset();
-      for (const [id, kind, tm, x, y, hp, fight] of units) {
+      for (const [id, kind, tm, x, y, hp, fight, lvl] of units) {
         if (!monsters?.has(kind)) continue;
         const d = drawPool.next();
-        d.id = id; d.kind = kind; d.tm = tm; d.x = x; d.y = y; d.fight = !!fight; d.hp = hp; d.col = TEAM[tm];
+        d.id = id; d.kind = kind; d.tm = tm; d.x = x; d.y = y; d.fight = !!fight; d.hp = hp; d.col = TEAM[tm]; d.lvl = lvl;
       }
       perfAdd("logic", t0);
       t0 = pnow();
-      for (const [, kind, tm, x, y, hp] of units) {
-        if (!monsters?.has(kind)) { drawUnit(g2, kind, TEAM[tm], x, y, hp); continue; }
-        // a team-coloured ring on the ground under each monster (which side it's on)
+      for (const [, kind, tm, x, y, hp, , lvl] of units) {
+        const k = unitScale(lvl); // an upgraded building's monsters are bigger (castleLevel.ts)
+        if (!monsters?.has(kind)) { drawUnit(g2, kind, TEAM[tm], x, y, hp, k); continue; }
+        // a team-coloured ring on the ground under each monster (which side it's on), as big as the monster
         g2.strokeStyle = TEAM[tm]; g2.lineWidth = 2.5; g2.globalAlpha = 0.85;
-        g2.beginPath(); g2.ellipse(x, y, 24, 15, 0, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
+        g2.beginPath(); g2.ellipse(x, y, 24 * k, 15 * k, 0, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
       }
       perfAdd("canvas2d", t0);
       t0 = pnow();
@@ -484,12 +527,13 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       g2.save();
       g2.beginPath(); g2.rect(v.left, v.top, v.w, v.h); g2.clip();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
-      if (monsters?.ready) for (const d of drawPool.items) if (d.hp! < 1) bar(g2, d.x, d.y - 80, 30, 5, d.hp!, "#51cf66");
+      if (monsters?.ready) for (const d of drawPool.items) if (d.hp! < 1) bar(g2, d.x, d.y - 80 * unitScale(d.lvl), 30, 5, d.hp!, "#51cf66");
       { // the buildings' bars (damaged ones only) and, shift held, the outline of the ones you can sell
         const q = g.cell - 8;
         for (const bd of sorted) {
           if (bd[6] < 1) bar(g2, bd[4], bd[5] + q / 2 + 4, q - 8, 4, bd[6], "#51cf66");
           if (bd[7] && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
+          else if (bd[0] === picked) { g2.strokeStyle = "#ffd166"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
         }
       }
       for (const [x, y, left] of g.strikes) {
@@ -564,6 +608,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       c.canvas.removeEventListener("pointerdown", md);
       c.canvas.removeEventListener("pointermove", mm);
       c.canvas.removeEventListener("contextmenu", cm);
+      shop?.destroy();
       hud.destroy();
     },
   };
@@ -585,9 +630,9 @@ function squareBuilding(g2: CanvasRenderingContext2D, kind: string, team: string
   g2.fillText(ICON[kind] || "?", x, y + 9);
 }
 
-function drawUnit(g2: CanvasRenderingContext2D, kind: string, col: string, x: number, y: number, hp: number) {
+function drawUnit(g2: CanvasRenderingContext2D, kind: string, col: string, x: number, y: number, hp: number, k = 1) {
   g2.save();
-  g2.translate(x, y); g2.scale(1.6, 1.6); g2.translate(-x, -y);
+  g2.translate(x, y); g2.scale(1.6 * k, 1.6 * k); g2.translate(-x, -y);
   g2.fillStyle = "rgba(0,0,0,.25)";
   g2.beginPath(); g2.ellipse(x + 2, y + 7, 9, 4, 0, 0, Math.PI * 2); g2.fill();
   g2.fillStyle = col; g2.strokeStyle = "#111"; g2.lineWidth = 1.5;

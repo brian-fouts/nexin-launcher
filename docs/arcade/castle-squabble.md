@@ -30,6 +30,20 @@ Lane auto-battler (genre: "Castle Fight"). Code: `arcade-backend/arcade/games/ca
   makes the coin counter glow (`die`/`rubble` events carry `by` + `g`; `castleGold.ts`, `Hud.pulse`).
 - Castles have 4000 HP and a defensive gun. Win: destroy the enemy castle; after 25 minutes, more castle HP wins.
 
+## Units never go backwards (owner, 2026-12-11)
+
+"Under no circumstances can monsters in castle fight go backwards. ever. they move towards the enemy castle, and engage
+in combat with obstacles between them and the castle." Overrides every older rule that turned a unit around:
+
+- Targets: a unit only picks an enemy unit, building, tower or castle that is ahead of it (or level, within the target's
+  radius: 10 for a unit, half a cell for a building, CASTLE_R for the castle). An enemy that slips past is ignored.
+- Defending home (RECALL_R): only units that still have the raider ahead of them (fresh spawns behind their castle)
+  go for it; units out in the field march on.
+- Movement: each tick a unit's x never moves toward its own side, whatever the goal (archer HOLD_BACK line, Harpy
+  escort spot) or the push from crowded friends. An archer past its front line waits; a Harpy whose front fell back
+  holds where it is.
+- Tests: `arcade-backend/arcade/tests/test_castle_forward.py` (every unit, every tick, of two 6-minute bot matches).
+
 ## Fliers (owner, 2026-12-07)
 
 "castle fight needs 2 types of flying characters with different kinds of attacks. one will be optimized to kill ground
@@ -1344,3 +1358,37 @@ h. Roster test 8 unchanged and passing. vitest: Harpy info text <= 3 lines and m
    near our front show the slowed cue.
 4. MATCHLOG (10+ matches): Eyries vs no enemy fliers <= 1 per match (median); 3+ Eyries vs no fliers win <= 50%;
    Harpy Eyrie built in >= 30% of matches. A failure is a fix=game-dev retune of SHRIEK_SLOW / SHRIEK_N.
+### Built (2026-12-11): step 4, upgrades to level 10 (owner's new ask)
+
+Owner, verbatim: "in castle fight, all placed buildings should be upgradable. lets say up to level 10. the same amount
+of gold should produce a more useful army with upgraded buildings compared to un-upgraded buildings. every time we
+upgrade a building, the monsters it produces should show that they are upgraded somehow. the easy solution is probably
+to just make them bigger. we can start with that. the towers should also look upgraded. you need to figure out how to
+do that. they must still sit in the same square without bleeding into neighboring squares". Supersedes design call 4's
+"levels 1-3" and "rank pips" (bigger instead) and covers every building, not only spawners.
+
+Numbers (castle.py, math only): a level costs **40%** of the building's base cost (`upgrade_cost`; the Arrow Tower from
+150, never its risen price) and adds **50%** of its level-1 hp and damage (`level_mult`): to the building, to every unit
+it spawns from then on (old units keep theirs), the Arrow Tower's arrows, the Healing Shrine's heal. Income grows with
+the gold in it (`level_income` = base x (1 + 0.4 (L-1)), rounded: income per gold as a new building). Spawn timer,
+speed and range unchanged. Per gold by the brief's square-law edge (dps x hp / price^2): (mult / invested)^2 =
+((1 + 0.5k) / (1 + 0.4k))^2 > 1 at every level and rising, 1.15 at L2, **1.43** at L10 (linear law: 1.6 to 6.6). Test:
+equal gold, 9 L1 Grunts lose to 5 L3, 23 L1 lose to 5 L10. Bounty x level_mult; razing pays a quarter of all paid; sell
+refunds half of all paid. Bots: with >= 4 buildings, 35% of decisions upgrade their lowest-level spawner, a full area
+upgrades before it swaps, and a bot over 800 gold decides every 0.25 s (levelled bounties made bots bank 2 300 gold;
+the 2v2 gold-bound test holds). Seeded 2v2 bot matches still end by castle in 6-8 min, as before.
+
+Wire: unit code = (((lvl - 1) x 10 + kind) x 2 + team) x 2 + fight (a level-1 unit's code < 40: the 10-player second
+went 0.98 -> **0.97 MB/s**); a building row gets its level as `r[8]` only past 1; static `upgrade` {max, frac, step,
+cost}. `act: "upgrade", id` (yours only, gold checked, server prices only), `upgrade` event.
+
+Client: click your building (or U over it) opens the upgrade popover (shop.ts, memory "shop is a popover"): "this
+building" (level, cost, now -> next) and "every <kind> (n)" (lowest first, as many as your gold pays); the panel shows
+its level, strength, income and next cost; the picked building is outlined gold; shift-click still sells.
+Look (castleLevel.ts, castleBuildingsLogic.ts `levelRecipe`): monsters **+7% size a level** (L10 1.63x), on the 3D
+horde, the Catapult Wagon, the team ring and the hp bar. Buildings: **+3% height a level** (every piece's height and
+the height it stands at; flags keep their size and ride up), footprint never wider (test: `bounds().half` unchanged at
+every level, <= the 75 cell), and the stone tint by tier: L1-3 plain grey, **L4-6 pale limestone, L7-9 honey
+sandstone, L10 gold**; roofs, flags and doors keep the owner's colour. One bake per (kind, level) on demand; while a
+level bakes, the level below stands in and the layer redraws when the real one is ready. Art-director review of the
+tiers on the live game is still to do.

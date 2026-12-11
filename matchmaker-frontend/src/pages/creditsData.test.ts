@@ -109,7 +109,7 @@ describe('credits', () => {
   it('credits the Capture the Flag arena textures with their Poly Haven authors (level art plan step 2)', () => {
     const want: Record<string, string[]> = {
       cobblestone_floor_08: ['Rob Tuytel'], stone_brick_wall_001: ['Dimitrios Savva', 'Rico Cilliers'],
-      forest_ground_04: ['Rob Tuytel', 'Rico Cilliers'], rocky_gravel: ['Dario Barresi', 'Dimitrios Savva'],
+      forest_ground_04: ['Rob Tuytel', 'Rico Cilliers'], rocks_ground_01: ['Rob Tuytel'],
       quarry_wall: ['Dimitrios Savva'], rocky_terrain: ['Amal Kumar'],
       // the props and marks (art redo steps 5-6)
       barrel_03: ['Serhii Khromov'], stone_fire_pit: ['Sebastian Platen'], ceramic_pot: ['Aron Lyczek'],

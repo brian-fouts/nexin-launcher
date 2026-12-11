@@ -213,10 +213,8 @@ describe("no Kenney colour, Old Fort boxes gone, Quarry untouched until step 5",
     expect(s).toMatch(/files\.loadAsync\(kitUrl\(n, base\(\)\)\)\.then\(\(b\) => parseGlb\(/);
     expect(ARENA_TEXTURES["Old Fort"].sets[1].id).toBe("stone_brick_wall_001");
   });
-  it("Old Fort draws no box walls, box ramps or railings; Quarry keeps them until step 5", () => {
-    const F = arenaMeshes(fort()), Q = arenaMeshes(arenaLayout(ARENA_FIXTURES.Quarry));
-    expect([F.walls.idx.length, F.ramps.idx.length, F.rails.idx.length]).toEqual([0, 0, 0]);
-    expect(Q.walls.idx.length * Q.ramps.idx.length * Q.rails.idx.length).toBeGreaterThan(0);
+  it("no arena draws box walls, box ramps or railings; the Quarry draws rock pieces, not the kit", () => {
+    for (const L of [fort(), arenaLayout(ARENA_FIXTURES.Quarry)]) expect(Object.keys(arenaMeshes(L)).sort()).toEqual(["cliffs", "floors"]);
     expect(kitMeshes(arenaLayout(ARENA_FIXTURES.Quarry), KIT)).toEqual([]);
   });
   it("Old Fort budget with the kit: ≤ 24 calls, ≤ 150k triangles", () => {
@@ -270,13 +268,13 @@ describe("Gunners stand on the stairs (draw-only, step 4 review)", () => {
       expect(stairY(L, x + s.dy * 20, y + s.dx * 20)).toBeCloseTo(stairY(L, x, y)!, 6);
     });
   });
-  it("is null off the stairs and on arenas without kit stairs", () => {
-    const L = fort(), s = L.stairs[0];
-    const off = L.heights.levelAt(s.cx + s.dx, s.cy + s.dy) === s.top ? [s.cx + s.dx, s.cy + s.dy] : [0, 0];
-    expect(stairY(L, (off[0] + 0.5) * T, (off[1] + 0.5) * T)).toBeNull();
-    const Q = arenaLayout(ARENA_FIXTURES.Quarry);
-    expect(Q.ramps.length).toBeGreaterThan(0);
-    for (const r of Q.ramps) expect(stairY(Q, (r[0] + 0.5) * T, (r[1] + 0.5) * T)).toBeNull();
+  it("is null off the stairs, in both arenas (the Quarry's rock steps use it too)", () => {
+    for (const L of [fort(), arenaLayout(ARENA_FIXTURES.Quarry)]) {
+      const s = L.stairs[0];
+      const off = L.heights.levelAt(s.cx + s.dx, s.cy + s.dy) === s.top ? [s.cx + s.dx, s.cy + s.dy] : [0, 0];
+      expect(stairY(L, (off[0] + 0.5) * T, (off[1] + 0.5) * T)).toBeNull();
+      expect(L.stairs.length).toBe(L.ramps.length);
+    }
   });
   it("the scene draws actors with stairY but aims and picks on the server's heights", () => {
     const scene = src("flintlockScene.ts");

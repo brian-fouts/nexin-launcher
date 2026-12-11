@@ -91,11 +91,11 @@ const games: { f: string; src: string }[] = (readdirSync(dir) as string[])
   .filter((f: string) => f.endsWith(".ts") && !f.includes(".test.") && !f.includes(".fixture."))
   .map((f: string) => ({ f, src: readFileSync(new URL(f, dir), "utf8") as string }))
   .filter(({ src }: { src: string }) => src.includes("new Shop("));
-const COVERED: Record<string, string[]> = { "flintlock.ts": ["window pointerup"] };
+const COVERED: Record<string, string[]> = { "flintlock.ts": ["window pointerup"], "castle.ts": ["window pointerup"] };
 
 describe("shop games' window / document pointer listeners are all covered by a cell-click test (F2)", () => {
   it("finds the shop games", () => {
-    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "chonk.ts", "flintlock.ts"]);
+    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "castle.ts", "chonk.ts", "flintlock.ts"]);
   });
   for (const { f, src } of games) {
     it(`${f}: no unchecked pointer/mouse/click listener on window or document`, () => {

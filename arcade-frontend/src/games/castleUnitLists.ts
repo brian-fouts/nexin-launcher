@@ -3,10 +3,13 @@
 import type { HordeDraw } from "../td/render/horde";
 import type { WagonDraw } from "./catapultWagon";
 import { VEHICLES, headingFrom } from "./castleUnitsLogic";
+import { unitScale } from "./castleLevel";
 
 export type UnitDraw = { id: number; kind: string; tm: number; x: number; y: number; fight: boolean;
   /** hp 0..1 and its side's colour (CSS): the Catapult Wagon shakes when hit and flies its side's banner */
-  hp?: number; col?: string };
+  hp?: number; col?: string;
+  /** its level 1-10 (castle.py: its building's): drawn bigger (castleLevel.ts unitScale) */
+  lvl?: number };
 
 type Prev = { x: number; y: number; heading: number; speed: number; seen: number };
 
@@ -50,13 +53,13 @@ export class UnitLists {
       p.x = u.x; p.y = u.y; p.heading = heading; p.speed = speed; p.seen = f;
       if (VEHICLES.has(u.kind)) {
         const w = this.wagons.next();
-        w.id = u.id; w.x = u.x; w.z = u.y; w.heading = heading; w.speed = speed; w.attacking = u.fight; w.hp = u.hp; w.color = u.col;
+        w.id = u.id; w.x = u.x; w.z = u.y; w.heading = heading; w.speed = speed; w.attacking = u.fight; w.hp = u.hp; w.color = u.col; w.scale = unitScale(u.lvl);
         continue;
       }
       const pool = this.byKind.get(u.kind);
       if (!pool) continue;
       const d = pool.next();
-      d.id = u.id; d.x = u.x; d.y = 0; d.z = u.y; d.heading = heading; d.scale = 1; d.speed = speed; d.frozen = false;
+      d.id = u.id; d.x = u.x; d.y = 0; d.z = u.y; d.heading = heading; d.scale = unitScale(u.lvl); d.speed = speed; d.frozen = false;
       d.tint = null; d.attacking = u.fight; d.color = u.col;
     }
     for (const [id, p] of this.prev) if (p.seen !== f) this.prev.delete(id);

@@ -98,14 +98,15 @@ export const CHARACTERS: Creature[] = [
   // 14b round 3: the hammer blow starts at the raise (the source's spin cut off), so it eases in over 0.25 s
   { id: 'ice-golem', species: 'human', name: 'Ice golem', model: 'ice-golem', seed: 1, height: 2.7, moves: { attack: { clip: 'attack', blendIn: 0.25 } }, labels: { attack: 'Hammer blow', idle: 'Idle' } },
   // Castle Squabble's Harpy (owner 2026-12-10: "harpy would be my preference"): hovers, claw swipe, hit, falls dead
-  { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, labels: { fly: 'Fly', attack: 'Talon rake' } },
+  { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, labels: { fly: 'Fly', attack: 'Talon rake', shriek: 'Shriek' },
+    review: 'new Shriek (Castle Squabble): rears, screams with the head thrust forward, wings beating harder; feet stay back' },
   // the fae (owner 2026-12-08: "closer to a wendigo than a sorceress ... forest creatures"): a leshy, bark, moss and
   // antlers; it walks (no flies), prowls, claws, flinches and falls dead on its back (plan 2026-12-08 step 15c)
   { id: 'fae', species: 'human', name: 'Fae (forest beast)', model: 'fae', seed: 1, height: 2.4, labels: { attack: 'Claw swipe' } },
   // the Vampire (demonic, part bat; plan 2026-12-08 step 17c): Albine Vampire (CC-BY) in ragged clothes, rigged on
   // Mixamo with the wings split off and reattached on 12 wing joints; wings ride folded until 17d. Bloodreaver stays.
   // height 2.05 = the folded wing peaks; the head top stands at ~2.0 m (17c2)
-  { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 1.9, labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash' } },
+  { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 1.9, labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash', punch: 'Fist strike', wingstrike: 'Wing strike' } },
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.
@@ -155,7 +156,7 @@ export const PLAYER_COLORS = ['#d62828', '#2f6fdf', '#1f8a3c', '#f2c230', '#f07a
 
 /** The wagon at the game's scale: an orc grunt is 80 game units and 1.8 m, so a game unit is 0.0225 m; it rolls at its
  *  game speed (45 units/s) and throws at a point 200 units ahead. */
-export const WAGON = { metres: 1.8 / 80, speed: 45 * (1.8 / 80), size: 1.6, throwAt: 200, tone: 1 }
+export const WAGON = { metres: 1.8 / 80, speed: 45 * (1.8 / 80), size: 1.6, throwAt: 200 }
 
 /** The Menagerie's heading (0 faces +z, forward = (sin h, cos h)) as the game's (atan2 of the x/z forward). */
 export function wagonHeading(h: number): number {

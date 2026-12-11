@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { ALL, FIRST, PLAYER_COLORS, VEHICLES, WAGON, buttons, startCreature, wagonHeading } from './menagerieLogic'
 import { WagonActor } from './menagerieWagon'
-import { WAGON_CLIPS, WAGON_HEIGHT, WAGON_LENGTH, stretched } from '../castle/catapultWagonLogic'
+import { WAGON_CLIPS, WAGON_HEIGHT, WAGON_LENGTH, WAGON_RIG, stretched } from '../castle/catapultWagonLogic'
+// @ts-ignore: a Node builtin (vitest runs in Node)
+import { readFileSync } from 'node:fs'
 
 // a wagon without its kit (no WebGL, no .glb in tests): the fleet draws nothing, the actor's state still runs
 const make = () => new (WagonActor as unknown as new (at: THREE.Vector3, c: string) => WagonActor)(new THREE.Vector3(9, 0, 0), PLAYER_COLORS[1])
@@ -74,5 +76,15 @@ describe('Menagerie: Castle Squabble art (owner 2026-12-10)', () => {
     expect(a.position.z).toBeCloseTo(z + 1)
     expect(seen).toEqual(['start hit', 'end hit', 'start attack', 'end attack', 'death'])
     vi.useRealTimers()
+  })
+})
+
+describe("Menagerie: the wagon in the game's light (owner 2026-12-11)", () => {
+  it('the Menagerie lights its scene with WAGON_RIG, the rig the game draws its wagons under (they cannot drift)', () => {
+    const src = readFileSync(new URL('./menagerieScene.ts', import.meta.url), 'utf8') as string
+    expect(src).toContain('new THREE.DirectionalLight(WAGON_RIG.sun.color, WAGON_RIG.sun.intensity)')
+    expect(src).toContain('new THREE.HemisphereLight(WAGON_RIG.sky.color, WAGON_RIG.sky.ground, WAGON_RIG.sky.intensity)')
+    expect(src).not.toMatch(/toneMappingExposure/) // three's default, 1
+    expect(WAGON_RIG.exposure).toBe(1)
   })
 })

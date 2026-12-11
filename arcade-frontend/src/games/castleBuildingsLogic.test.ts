@@ -225,7 +225,7 @@ describe("ownership = the player's colour on roofs, flags, doors and trim; stone
     expect(/vec3 stoneC = [^;]*;/.exec(shaderSrc)![0]).not.toMatch(/uPlayer/); // stone never tinted
     expect(Number(/mix\(vec3\(g0\), diffuseColor\.rgb, ([0-9.]+)\)/.exec(shaderSrc)![1])).toBeLessThanOrEqual(0.05); // neutral (art-director: walls read beige)
     expect(PAINT_ROUGHNESS).toBe(0.75);
-    expect(bakeSrc).toMatch(/paint\.getX\(i\) > 0\.5 \? 1 : shade/); // rock/door shades never darken a painted part
+    expect(bakeSrc).toMatch(/if \(paint\.getX\(i\) > 0\.5\) col\.fill\(1, [^;]*;\s*else \{ col\[i \* 3\] = shade \* tint\[0\]/); // rock/door shades and level tints never touch a painted part
   });
   it("each Castle Squabble side's colour is its first seated player's (seat order, bots included)", () => {
     expect(sideColors([{ tm: 0, c: 0 }, { tm: 1, c: 1 }, { tm: 0, c: 2 }])).toEqual([0, 1]);
@@ -234,7 +234,7 @@ describe("ownership = the player's colour on roofs, flags, doors and trim; stone
     expect(sideColors(undefined)).toEqual([0, 1]);
     expect(castleSrc).toMatch(/sprites\.render\([^;]*TEAM\)/); // the castles are rendered in their side's colour
     expect(spriteSrc).toMatch(/setPlayer\(colors\[tm\]/);
-    expect(castleSrc).toMatch(/towers\?\.sprite\(kind, col, step\)/); // each building in its owner's colour
+    expect(castleSrc).toMatch(/towers\?\.sprite\(kind, col, step, lvl\)/); // each building in its owner's colour
   });
 });
 

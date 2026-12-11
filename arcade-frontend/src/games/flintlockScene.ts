@@ -53,13 +53,30 @@ export class FlintScene {
     this.sun.position.set(-600, 1200, 400);
     this.metres.scale.setScalar(UNITS_PER_M);
     this.scene.add(this.sun, this.hemi, this.metres, this.props.group);
-    loadGunnerArt().then((art) => { if (!this.dead) { this.art = art; this.artState = "ready"; } })
+    loadGunnerArt().then((art) => this.warmGunners(art)).then(() => { if (!this.dead) this.artState = "ready"; })
       .catch((e) => { console.error("[capture-the-flag] Gunner art failed to load", e); this.artState = "error"; });
     this.props.load().then(() => this.rooms())
       .catch((e) => console.error("[capture-the-flag] props failed to load", e));
   }
 
   get usingArt() { return this.art !== null; }
+
+  /** L4 (step 5 review: the first frame with 12 Gunners took 52.6 ms): inside the load gate, compile the Gunner
+   *  programs (both teams, with and without the shield sheen, plus the gun) and upload their shared geometry with one
+   *  hidden draw, so the first frame with players only clones skeletons. The warm-up Gunners are thrown away. */
+  private async warmGunners(art: GunnerArt) {
+    if (this.dead) return;
+    this.art = art;
+    const ws = [0, 1, 0, 1].map((t) => new Gunner(art, t, this.metres));
+    ws.slice(2).forEach((w, t) => w.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && art.mats[t].includes((o as THREE.Mesh).material as THREE.Material)) (o as THREE.Mesh).material = art.mats[t][1]; }));
+    try {
+      const r = this.renderer as THREE.WebGLRenderer & { compileAsync?: (s: THREE.Object3D, c: THREE.Camera) => Promise<unknown> };
+      if (r.compileAsync) await r.compileAsync(this.scene, this.camera); else r.compile(this.scene, this.camera);
+      if (!this.dead) r.render(this.scene, this.camera); // still behind the HUD's loading line
+    } finally {
+      ws.forEach((w) => w.dispose());
+    }
+  }
 
   /** What the HUD shows: loading until the arena and the Gunners are in; an error if either failed. */
   get arenaStatus(): ArenaStatus {
@@ -101,6 +118,7 @@ export class FlintScene {
       this.arenaView = view; // disposed with the scene even while it compiles
       return view.prepare(this.renderer, this.scene, this.camera).then(() => {
         if (this.dead || token !== this.arenaToken) return;
+        this.renderer.render(this.scene, this.camera); // L4: uploads the arena's buffers inside the gate (behind the loading line)
         this.arenaState = "ready";
         this.rooms();
       });

@@ -11,6 +11,7 @@ import { FlintScene, type PlayerDraw } from "../../src/games/flintlockScene";
 import { ARENA_FIXTURES } from "../../src/games/flintlockArena.fixture";
 import { ARENA_LOOK } from "../../src/games/flintlockArena";
 import type { Static } from "../../src/games/flintlockLogic";
+import { MASK_URL } from "../../src/games/flintlockGunner";
 
 type Any = any; // the scene's private parts, for the mask pass only
 
@@ -68,7 +69,8 @@ function idPass(fs: FlintScene): Uint8Array {
     if (!o.isMesh && !o.isSprite) return;
     saved.set(o, o.material);
     const lv = floors.indexOf(o);
-    const kit = { "kit:parapet": 40, "kit:wall": 50, "kit:pillar": 50, "kit:stairs": 60, cliffs: 70 }[o.name as string];
+    const kit = { "kit:parapet": 40, "kit:wall": 50, "kit:pillar": 50, "kit:stairs": 60, cliffs: 70,
+      "rock:blocks": 50, "rock:steps": 60, "rock:lips": 80, "rock:scatter": 90 }[o.name as string];
     // walls and cliffs split by the sun: faces turned away from it (N.L ≤ 0.05) are "in shade" (id + 1)
     const lit = kit === 50 || kit === 70;
     o.material = lv >= 0 ? basic(10 * (lv + 1)) : rings.has(o) ? basic(100 + rings.get(o)!) : lit ? shadeId(kit!, sunDir) : kit ? basic(kit) : basic(0);
@@ -87,6 +89,40 @@ function idPass(fs: FlintScene): Uint8Array {
   return ids;
 }
 
+/** Each team's dyed-pixel grey (brief L-4): a pass drawing only the Gunners with their team mask (red = mask,
+ *  green = mask on team 1), then the mean luma of the colour shot where the mask is > 0.5, per team. */
+let maskTex: THREE.Texture | null = null;
+async function dyed(fs: FlintScene, col: Uint8Array) {
+  if (!maskTex) { maskTex = await new THREE.TextureLoader().loadAsync(MASK_URL()); maskTex.flipY = false; maskTex.colorSpace = THREE.NoColorSpace; }
+  const s = fs as Any, scene: THREE.Scene = s.scene, r: THREE.WebGLRenderer = fs.renderer;
+  const saved = new Map<THREE.Object3D, THREE.Material | THREE.Material[] | boolean>();
+  const team = new Map<THREE.Object3D, number>();
+  for (const a of s.actors.values()) a.g.root.traverse((o: Any) => { if (o.isMesh) team.set(o, a.tm); });
+  scene.traverse((o: Any) => {
+    if (!o.isMesh && !o.isSprite && !o.isLine && !o.isPoints) return;
+    const tm = team.get(o);
+    if (tm === undefined) { saved.set(o, o.visible); o.visible = false; return; }
+    saved.set(o, o.material);
+    o.material = new THREE.MeshBasicMaterial({ map: maskTex, color: new THREE.Color(1, tm, 0) });
+  });
+  const fog = scene.fog, tm = r.toneMapping, cs = r.outputColorSpace;
+  scene.fog = null; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace;
+  r.setClearColor("#000");
+  r.render(scene, fs.camera);
+  const gl = r.getContext(), px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (const [o, m] of saved) { if (typeof m === "boolean") o.visible = m; else (o as Any).material = m; }
+  scene.fog = fog; r.toneMapping = tm; r.outputColorSpace = cs;
+  r.setClearColor(ARENA_LOOK[s.arenaView.layout.arena as "Quarry"].sky);
+  const acc = [{ s: 0, n: 0 }, { s: 0, n: 0 }];
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i] < 128) continue;
+    const t = px[i + 1] > 64 ? 1 : 0;
+    acc[t].s += luma(col[i], col[i + 1], col[i + 2]); acc[t].n++;
+  }
+  return { red: { grey: acc[0].n ? +(acc[0].s / acc[0].n).toFixed(3) : null, px: acc[0].n }, green: { grey: acc[1].n ? +(acc[1].s / acc[1].n).toFixed(3) : null, px: acc[1].n } };
+}
+
 function colourPx(fs: FlintScene): Uint8Array {
   const gl = fs.renderer.getContext(), px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
   gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -97,17 +133,18 @@ function means(col: Uint8Array, ids: Uint8Array) {
   const acc = new Map<number, { s: number; n: number; v: number[] }>();
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
-    if (![10, 20, 30, 40, 50, 51, 60, 70, 71, 100, 101].includes(id)) continue; // MSAA edge blends are skipped
+    if (![10, 20, 30, 40, 50, 51, 60, 70, 71, 80, 90, 100, 101].includes(id)) continue; // MSAA edge blends are skipped
     const l = luma(col[i * 4], col[i * 4 + 1], col[i * 4 + 2]);
     const e = acc.get(id) ?? { s: 0, n: 0, v: [] };
     e.s += l; e.n++; if (id < 100) e.v.push(l);
     acc.set(id, e);
   }
-  const out: Record<string, { mean: number; px: number; p99?: number }> = {};
+  const out: Record<string, { mean: number; px: number; p99?: number; std?: number }> = {};
   for (const [id, e] of acc) {
-    const k = id >= 100 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 51: "wallShade", 60: "stairs", 70: "cliff", 71: "cliffShade" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
+    const k = id >= 100 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 51: "wallShade", 60: "stairs", 70: "cliff", 71: "cliffShade", 80: "lip", 90: "scatter" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
     const p99 = e.v.length ? e.v.sort((a, b) => a - b)[Math.floor(e.v.length * 0.99)] : undefined;
-    out[k] = { mean: +(e.s / e.n).toFixed(3), px: e.n, ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}) };
+    const m = e.s / e.n, std = e.v.length ? Math.sqrt(e.v.reduce((a, v) => a + (v - m) ** 2, 0) / e.v.length) : undefined; // texture std (step 5 Done)
+    out[k] = { mean: +m.toFixed(3), px: e.n, ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}), ...(std !== undefined ? { std: +std.toFixed(3) } : {}) };
   }
   return out;
 }
@@ -187,7 +224,7 @@ async function run() {
       const col = colourPx(fs);
       await shot(`level${lv}`);
       const ids = idPass(fs);
-      (report[arena] as Any).levels[`level${lv}`] = { at: [x, y], ...means(col, ids) };
+      (report[arena] as Any).levels[`level${lv}`] = { at: [x, y], ...means(col, ids), dyedGrey: await dyed(fs, col) };
     }
     if (levelsOnly) { fs.destroy(); continue; }
     // flag rooms, mid-map, cliff + ramp, watcher
@@ -217,6 +254,18 @@ async function run() {
       await close("close_stairs", sx + T / 2, sy + 10, 120, 200, -190, onStair);
       (report[arena] as Any).stairDraw = onStair.map((p) => ({ x: p.x, y: p.y, drawY: fs.ground(p.x, p.y), serverY: (fs as Any).hs.ground(p.x, p.y) }));
       await close("close_parapet", 20 * T, 9.2 * T, 150, 230); // the centre mound's coping edge (level 1 above level 0)
+    } else { // Quarry rock pieces (step 5)
+      const T = st.tile;
+      await close("close_block", 15 * T, 5.3 * T, 200, 300); // the 2x2 rock block north of mid-map
+      await close("close_lip", 9.6 * T, 12 * T, 150, 230, 140); // the west plateau's rock lip (level 1 above level 0)
+      // the rock steps at tile 18,8 (climbing south onto the centre plateau): Gunners at the bottom, middle and top
+      const sx = 18.5 * T, sy = 8 * T;
+      const onSteps = [P("red", 0, sx, sy + 4), P("green", 1, sx, sy + T / 2), P("red2", 0, sx, sy + T - 4)];
+      await close("close_steps", sx, sy + T / 2, 150, -230, -150, onSteps); // from the north-west, below the flight
+      (report[arena] as Any).stairDraw = onSteps.map((p) => ({ x: p.x, y: p.y, drawY: fs.ground(p.x, p.y), serverY: (fs as Any).hs.ground(p.x, p.y) }));
+      await close("close_scatter", 20 * T, 2 * T, 380, 300); // rubble on the north border blocks
+      await close("close_floor", 20 * T, 5.5 * T, 140, 200); // level 0 gravel and broken rock
+      await close("close_floor2", 3.5 * T, 3 * T, 140, 200); // level 2 shelf
     }
     fs.destroy();
   }
@@ -224,6 +273,7 @@ async function run() {
   out.report = report;
   const pre = document.createElement("pre");
   pre.id = "out";
+  pre.style.display = "none"; // tens of MB of data URLs: laying them out as text froze the page
   pre.textContent = JSON.stringify(out);
   document.body.append(pre);
 }

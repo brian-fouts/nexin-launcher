@@ -119,6 +119,15 @@ The Harpy's job with no enemy fliers: hovering over the front, she rears and scr
 - No jaw on the rig: the scream is sold by the head/neck thrust, the flared wings and the ripple.
 - Distinct from the attack at the game camera: wings at full flare and head forward, feet stay back.
 
+Build (artist, 2026-12-11): clip `shriek` in airborne.ts (all three copies), added to every Mixamo flier, keyed over the
+hover like the rake (SHRIEK_WING / PITCH / SURGE / LIFT / BONES, 30 fps, the BODY wing reaction on top, legs following).
+Rear to 0.35 (-12 deg pitch, chest/neck/head back, wings to +58.5 = 1.3x), hard downstroke 0.35-0.47 with the neck thrust
+(scream frame SHRIEK_AT 0.40), a second 1.3x beat, then the hover's own beat from ~1.0 s; ends on the hover's first frame.
+Head shake: Head about y, +-0.08 rad, 0.5-0.85 s. Legs: thighs -0.1 to -0.2 back, no knee fold (try 1's fold kicked the
+feet up over the back). Castle VAT: row SHRIEK = 3 (castleVat.ts), baked only if the model has the clip: +19 rows,
+~1.9 MB on the Harpy (8446 game-LOD vertices; ~10.6 MB before). Menagerie: Shriek button, harpy flagged for review.
+Recording: ~/nexin-art-work/harpy-shriek/review-2026-12-11 (side, front, game; Shriek and Talon rake for comparison).
+
 ## Sources and credits
 
 All existing: Centauro (AndresHM99, CC-BY), Harpy (caffeinepainter Weekly 37, CC-BY, Mixamo rig), Erika the archer

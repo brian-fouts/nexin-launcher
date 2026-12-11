@@ -252,6 +252,16 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    test_chonk_shop.py (dead buys, alive+far / after result refused, dead bot one loop per tick), chonkStallLogic
    and chonkShopLogic tests. **MATCHLOG (G3), collected 2026-12-11 before this deploy:** none since the last deploy
    (both running arcade-backend release pods, 3faaaa50e8d3 and 49c1f4eb2d5a, had 0 MATCHLOG lines).
+   **CTO C1 fix (2026-12-11):** the slot/fallback tables were built in `begin()` (682 ms on the M2, ~2 s on a Pi,
+   blocking the shared event loop) and lazily in `add_player`/ticks (fallback 24 ms per pair). Now
+   `build_spawn_tables()` builds all 14 team x radius tables once at module import (pod start, before readiness),
+   ~45-100 ms on the Mac: the right bank is the left bank turned half way (the map is symmetric), the fallback grid is
+   8 px, slot packing tries 3 curves (gap r+1, r+16, r+SHOP_REACH) instead of 9, and `_spot_ok` checks only this
+   bank's rocks with inline math. Same in-reach capacity as before (r 22: 5, r 25-28: 4, r 31+: 2); back-edge slots
+   are now capped at the C7 bound (3r + 32 from the stall), so 6-9 slots per size and the fallback covers the rest.
+   `spawn_slots`/`spawn_fallback` only read (a radius maps to the smallest built size >= it). Tests:
+   test_chonk_spawn.py (all 14 built at import, build <= 300 ms best of 3, 100 spawns leave the tables unchanged,
+   C7 bound, half-turn symmetry).
 3. **5 s spawn shield** (game-dev; arcade-backend, arcade-frontend). `SHIELD = 5.0`; one helper `_break_shield(c)`
    used by `command()` (nonzero mx/my, a `gx` key, `act: "hook"`) and by the bot code where it sets `c.mx/c.my` or
    wants a hook (C10). Tests use the real client message shapes from the shared input code: aim-only, buy-only,
@@ -262,6 +272,18 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    (or until an enemy hook comes within 260 px) before moving or throwing, so it doesn't drop its shield on its first
    tick; it still buys while shielded. Test: a freshly spawned bot keeps its shield >= 1 s with no enemy hook near,
    and drops it at once when one comes near.
+   **Done 2026-12-11:** `SHIELD = 5.0`; `_break_shield(c)` is the one place it ends early: `command()` on nonzero
+   mx/my, a `gx` key or `act: "hook"` (buy returns first; Stop, aim-only and zero-WASD packets keep it), `step()` when a
+   person's move order steers them (an order given while down walks you on spawn), and `_bot` when a bot sets mx/my or
+   wants a hook. `_damage` returns early on `v.shield > 0` and `_land` skips the chomp; the hook block (no drag, no
+   bullseye) was already there. Bots (G4): `_bot_shielded_idle` stands a shielded bot still for a random 1-2 s
+   (BOT_SHIELD_IDLE), ended early by an enemy hook within 260 px (BOT_SHIELD_ALERT); it still buys meanwhile.
+   Snapshot `sh` = seconds left (0.1 s, 0 = none). Client: chonkShieldLogic.ts `drawShield` (faint ring + countdown
+   arc from the top, two arc calls, no allocations), "BLOCKED" text + burst + anvil on a blocked hook, and a
+   "Shield Ns" row in your panel while it lasts. Tests: test_chonk_shield.py (client message shapes from input.ts:
+   aim/stop/buy keep it, WASD/right-click/hook end it; 5 s idle; no hook/bullseye/chomp/damage; teammate drag keeps
+   it; `sh` and the 5v5 state <= 2.5 KB; bot idle 1-2 s over 8 seeds, buys while shielded, hook near ends it, idles
+   again after respawn), chonkShieldLogic.test.ts.
 4. **Even teams** (game-dev; arcade-backend, arcade-frontend). a) First fix `BaseGame.add_bot` pid reuse
    (`bot-{len+1}` collides after a removal and silently adds nothing): monotonic counter + test (C13).
    b) chonk.py `rebalance()` runs from `begin()` (room._begin adds humans, then host bots, then begin) and after any

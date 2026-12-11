@@ -1,0 +1,140 @@
+"""Owner 2026-12-11: bots perceive other players with the same rules and limits as players (fog, line of sight, the
+size of the screen) and act on what they remember: where someone was last seen, which way they were heading, and what
+showed (carrying a flag, low health). "I've seen bots attack me from off screen and they shouldn't have known."""
+import random
+
+import pytest
+
+from arcade.games import bounty, chonk
+from arcade.games import flintlock as F
+from arcade.games.base import Sightings
+
+
+# ------------------------------------------------------------------ the shared memory
+def test_sightings_remember_heading_and_notes_then_forget():
+    m = Sightings(forget=2.0)
+    m.saw("x", 10.0, 100, 200, vx=50, vy=0, carry=True)
+    assert m.last("x", 11.0)["carry"] is True
+    assert m.guess("x", 11.0) == (150, 200)  # carried on along its heading
+    assert m.guess("x", 11.9, ahead=1.0) == (150, 200)  # but only so far
+    assert [k for k, _ in m.fresh(11.5)] == ["x"]
+    assert m.last("x", 12.5) is None and m.fresh(12.5) == []  # faded
+    m.saw("y", 0.0, 0, 0)
+    m.drop("y")
+    assert m.last("y", 0.0) is None
+
+
+# ------------------------------------------------------------------ Flintlock: the screen, not just the fog
+def flint():
+    g = F.Game({"arena": "Quarry"}, random.Random(1))
+    g.begin()
+    g.add_player("h", "H")
+    pid = g.add_bot()
+    bot, h = g.gunners[pid], g.gunners["h"]
+    if bot.team == h.team:
+        pytest.skip("same team")
+    for p in (bot, h):
+        p.shield, p.lock = 0.0, 0.0
+    return g, bot, h
+
+
+@pytest.mark.parametrize("dx,dy,on", [
+    (0, -500, True),     # up the screen, inside its 554
+    (0, 500, False),     # down the screen: past 355, though inside the fog's 760
+    (0, 340, True),
+    (700, 0, False),     # past the screen's side
+    (600, 0, True),
+])
+def test_flintlock_bot_sees_only_what_fits_a_players_screen(dx, dy, on):
+    g, bot, h = flint()
+    g._sees = lambda a, b: True  # isolate the screen rule from walls and cliffs
+    h.x, h.y = bot.x + dx, bot.y + dy
+    assert (h in g._bot_look(bot)) is on
+
+
+def test_flintlock_bot_never_fires_at_someone_off_screen():
+    g, bot, h = flint()
+    g._sees = lambda a, b: True
+    h.x, h.y = bot.x, bot.y + 600  # in the fog's reach, below the screen
+    g._bot(bot, 1 / 30)
+    assert bot.fire is False
+    h.y = bot.y + 200  # now on screen
+    g._bot(bot, 1 / 30)
+    assert bot.fire is True
+
+
+def test_flintlock_hunter_goes_where_it_last_saw_you_not_where_you_are():
+    g, bot, h = flint()
+    bot.ai["role"] = "hunter"
+    seen = {"on": True}
+    g._sees = lambda a, b: seen["on"]
+    h.x, h.y, h.mx, h.my = bot.x + 300, bot.y, 1.0, 0.0
+    g._bot_look(bot)  # sees it heading east
+    seen["on"] = False
+    h.x, h.y = bot.x - 400, bot.y + 300  # it slipped away elsewhere, unseen
+    g.t += 1.0
+    gx, gy = g._bot_goal(bot)
+    assert gx > bot.x + 300 and abs(gy - bot.y) < 1  # the last-seen spot, carried on east
+    g.t += F.BOT_MEMORY + 1
+    gx, gy = g._bot_goal(bot)
+    assert (gx, gy) != (h.x, h.y)  # forgotten: wanders, still doesn't know
+
+
+# ------------------------------------------------------------------ Chonk: the far bank's rocks hide you
+def chonks():
+    g = chonk.Game({}, random.Random(3))
+    g.add_player("h", "H")
+    pid = g.add_bot()
+    g.begin()
+    bot, h = g.chonks[pid], g.chonks["h"]
+    assert bot.team != h.team
+    g.snack = None
+    bot.x, bot.y = (chonk.RIVER_L - 40, 300) if bot.team == 0 else (chonk.RIVER_R + 40, 300)
+    h.x, h.y = (chonk.RIVER_R + 60, 300) if h.team == 1 else (chonk.RIVER_L - 60, 300)
+    h.mx = h.my = 0.0
+    assert chonk.in_sight(bot.x, bot.y, h.x, h.y, h.r)  # a clear row: no rock between
+    return g, bot, h
+
+
+def test_chonk_bot_never_hooks_someone_it_cannot_see(monkeypatch):
+    g, bot, h = chonks()
+    monkeypatch.setattr(chonk, "in_sight", lambda *a, **k: False)  # behind a rock
+    for _ in range(300):
+        bot.cd, bot.want_hook = 0.0, False
+        g._bot(bot, 1 / 30)
+        assert not bot.want_hook
+        assert (bot.ax, bot.ay) != (h.x, h.y)
+
+
+def test_chonk_bot_aims_where_it_last_saw_you(monkeypatch):
+    g, bot, h = chonks()
+    g._bot(bot, 1 / 30)  # in plain sight: remembered
+    assert "h" in bot.ai["mem"].seen
+    monkeypatch.setattr(chonk, "in_sight", lambda *a, **k: False)
+    last = (h.x, h.y)
+    h.y = 150  # moved off, now hidden
+    g._bot(bot, 1 / 30)
+    assert abs(bot.ax - last[0]) <= 46 and abs(bot.ay - last[1]) <= 46
+    g.t += chonk.BOT_MEMORY + 1
+    before = (bot.ax, bot.ay)
+    g._bot(bot, 1 / 30)
+    assert (bot.ax, bot.ay) == before  # forgotten: nothing to aim at
+
+
+# ------------------------------------------------------------------ Bounty: hunt the last-seen spot
+def test_bounty_bot_hunts_the_last_seen_spot_not_your_real_one():
+    g = bounty.Game({}, random.Random(5))
+    g.add_player("h", "Human")
+    g.add_bot()
+    g.begin()
+    h = g.hunters["h"]
+    bot = next(x for x in g.hunters.values() if x.pid != "h")
+    bot.x, bot.y, h.x, h.y = 800.0, 250.0, 1000.0, 250.0
+    h.mx = h.my = 0.0
+    seen = {"on": True}
+    g.visible_to = lambda viewer, o: seen["on"]
+    g._bot(bot, 1 / 30)
+    seen["on"] = False
+    h.x, h.y = 200.0, 900.0  # gone, unseen
+    g._bot(bot, 1 / 30)
+    assert (bot.ax, bot.ay) == (1000.0, 250.0) and bot.mx > 0.9

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import {
-  ARENA_LOOK, BOX_TRIS, FACE_SEG_U, JITTER, LEVEL_UV_OFFSET, MAX_DPR, WALL_DRAW, arenaBudget, arenaLayout, arenaMeshes,
+  ARENA_LOOK, FACE_SEG_U, JITTER, LEVEL_UV_OFFSET, MAX_DPR, arenaBudget, arenaLayout, arenaMeshes,
   arenaStatusLine, faceEdge, faceFrame, flintPixelRatio, loadGate, sunPosition, tris, type Layout, type MeshData,
 } from "./flintlockArena";
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
@@ -13,6 +13,7 @@ import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockAre
 import { ArenaView, MAX_ANISOTROPY } from "./flintlockArenaView";
 import { kitFromDisk } from "./flintlockKit.fixture";
 import { underStairs, kitMeshes } from "./flintlockArena";
+import { ROCK_CAPS, rockMeshes } from "./flintlockRock";
 
 const KIT = kitFromDisk();
 const view = (a: ArenaName, tex = fakeTextures(a), aniso = 16) => new ArenaView(layout(a), tex, aniso, KIT);
@@ -33,7 +34,7 @@ describe("arena layout: tops, faces, jitter (C1, C2)", () => {
     it(`${a}: every floor top equals Heights.ground ±0.5`, () => {
       expect(tris(M.floors[0]) && tris(M.floors[1])).toBeGreaterThan(0); // Old Fort has no level 2
       M.floors.forEach((f, lv) => {
-        const tiles = [...L.floors[lv], ...underStairs(L, lv)]; // kit arenas: the floor runs on under each stair flight
+        const tiles = [...L.floors[lv], ...underStairs(L, lv)]; // the floor runs on under each stair flight
         expect(tris(f)).toBe(2 * tiles.length);
         for (const [x, y, z] of verts(f)) {
           expect(Math.abs(y - lv * hs.lh)).toBeLessThanOrEqual(0.5);
@@ -42,13 +43,6 @@ describe("arena layout: tops, faces, jitter (C1, C2)", () => {
         }
         for (const [cx, cy] of L.floors[lv]) expect(Math.abs(hs.ground((cx + 0.5) * T, (cy + 0.5) * T) - lv * hs.lh)).toBeLessThanOrEqual(0.5);
       });
-    });
-    if (!L.kit) it(`${a}: ramp tops equal the ground, walls draw at WALL_DRAW`, () => {
-      const rampTops = verts(M.ramps).reduce((m, v) => Math.max(m, v[1]), 0);
-      expect(rampTops).toBeCloseTo(Math.max(...L.ramps.map((r) => r[2])) * hs.lh, 3);
-      for (const [cx, cy, lv] of L.ramps) expect(hs.ground((cx + 0.5) * T, (cy + 0.5) * T)).toBe(lv * hs.lh);
-      expect(Math.max(...verts(M.walls).map((v) => v[1]))).toBe(WALL_DRAW);
-      expect(tris(M.walls)).toBe(L.walls.length * BOX_TRIS);
     });
     it(`${a}: cliff faces exactly where hs.cliff; risers only on part-level drops`, () => {
       const cliffs = new Set(L.faces.filter((f) => f.kind === "cliff").map((f) => `${f.cx},${f.cy},${f.dx},${f.dy}`));
@@ -64,11 +58,11 @@ describe("arena layout: tops, faces, jitter (C1, C2)", () => {
       for (const f of L.faces.filter((f) => f.kind === "riser")) {
         const drop = (f.top - f.foot) / hs.lh;
         expect(drop).toBeGreaterThan(0);
-        // kit arenas: a face toward a stair runs down to the stair's foot (a whole level)
-        if (L.kit && ramp(f.cx + f.dx, f.cy + f.dy)) expect(f.foot).toBe(Math.floor(hs.levelAt(f.cx + f.dx, f.cy + f.dy)!) * hs.lh);
+        // a face toward a stair runs down to the stair's foot (a whole level)
+        if (ramp(f.cx + f.dx, f.cy + f.dy)) expect(f.foot).toBe(Math.floor(hs.levelAt(f.cx + f.dx, f.cy + f.dy)!) * hs.lh);
         else expect(drop).toBeLessThan(0.99);
       }
-      if (L.kit) expect(L.faces.filter((f) => ramp(f.cx, f.cy))).toEqual([]); // the stair draws its own sides
+      expect(L.faces.filter((f) => ramp(f.cx, f.cy))).toEqual([]); // the stair (kit or rock steps) draws its own sides
       for (const f of L.faces) expect(f.top).toBe(hs.levelAt(f.cx, f.cy)! * hs.lh);
     });
     it(`${a}: face jitter pushes out 0..${JITTER} into the lower tile, never over a walkable top`, () => {
@@ -131,17 +125,19 @@ describe("UV scale: world units per repeat match the brief's table (no stretch, 
 describe("L1/L2 budget counted from arenaLayout()", () => {
   for (const a of ARENAS) {
     it(`${a}: ≤ 24 draw calls, ≤ 150k triangles, floor + cliffs ≤ 20k, piece caps`, () => {
-      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT));
+      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT), rockMeshes(L));
       console.log(`${a}: ${b.calls} calls, ${b.tris} tris (floor+cliffs ${b.floorAndCliffTris})`, JSON.stringify(b.pieces));
       expect(b.calls).toBeLessThanOrEqual(24);
       expect(b.tris).toBeLessThanOrEqual(150000);
       expect(b.floorAndCliffTris).toBeLessThanOrEqual(20000);
       expect(Object.keys(b.pieces).filter((k) => k.startsWith("floor")).length).toBeLessThanOrEqual(3);
-      expect(BOX_TRIS).toBeLessThanOrEqual(100); // box wall ≤ 300, box ramp ≤ 200, railing ≤ 100 (parapet line)
+      const R = rockMeshes(L);
+      expect(R.scatter.at.length).toBeLessThanOrEqual(300);
+      expect(tris(R.scatter.mesh)).toBeLessThanOrEqual(ROCK_CAPS.scatter);
       for (const d of kitMeshes(L, KIT)) expect(tris(d.mesh)).toBeLessThanOrEqual({ wall: 300, pillar: 300, stairs: 200, parapet: 100 }[d.kind]);
     });
     it(`${a}: the built view matches the counter (calls = meshes, same triangles), static meshes`, () => {
-      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT));
+      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT), rockMeshes(L));
       const v = new ArenaView(L, fakeTextures(a), 16, KIT);
       const meshes: THREE.Mesh[] = [];
       v.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });

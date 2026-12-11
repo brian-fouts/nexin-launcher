@@ -196,7 +196,8 @@ def test_archer_holds_back_behind_the_front_melee_unit():
     for team, ahead in ((0, 1), (1, -1)):
         g = game()
         gx = C.W / 2 - ahead * 500
-        g.units = {1: unit(1, "footman", team, gx, C.CASTLE_Y), 2: unit(2, "bowman", team, gx + ahead * 100, C.CASTLE_Y)}
+        # the archer starts behind the line (one past it waits for the front, it never backs up: test_castle_forward)
+        g.units = {1: unit(1, "footman", team, gx, C.CASTLE_Y), 2: unit(2, "bowman", team, gx - ahead * 150, C.CASTLE_Y)}
 
         def limit_ok():
             return (g.units[1]["x"] - ahead * C.HOLD_BACK - g.units[2]["x"]) * ahead >= -1

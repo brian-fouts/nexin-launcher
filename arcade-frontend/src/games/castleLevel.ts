@@ -1,0 +1,72 @@
+// Castle Squabble building levels (owner 2026-12-11: "all placed buildings should be upgradable. lets say up to level
+// 10 ... every time we upgrade a building, the monsters it produces should show that they are upgraded somehow. the easy
+// solution is probably to just make them bigger ... the towers should also look upgraded ... they must still sit in the
+// same square without bleeding into neighboring squares"). castle.py has the rules (MAX_LEVEL, UPGRADE_FRAC,
+// LEVEL_STEP); this is how a level looks and reads. Pure (tested).
+import type { Selection } from "./hudLogic";
+import type { ShopDef, ShopItem } from "./shopLogic";
+
+/** castle.py MAX_LEVEL / UPGRADE_FRAC / LEVEL_STEP (the server sends them in static `upgrade`; these stand in). */
+export const MAX_LEVEL = 10;
+export type UpgradeSpec = { max: number; frac: number; step: number; cost: Record<string, number> };
+
+export const clampLevel = (lvl: number | undefined, max = MAX_LEVEL) => Math.min(max, Math.max(1, Math.round(lvl ?? 1)));
+
+/** A monster drawn this much bigger per level above 1 (level 10: 1.63x). */
+export const UNIT_GROW = 0.07;
+export const unitScale = (lvl: number | undefined) => 1 + UNIT_GROW * (clampLevel(lvl) - 1);
+
+/** hp and damage at `lvl` in level-1 units (castle.py level_mult). */
+export const levelMult = (lvl: number, step = 0.5) => 1 + step * (clampLevel(lvl) - 1);
+
+/** The building row's level (castle.py view `b`: index 8, sent only past 1). */
+export const rowLevel = (r: readonly unknown[]) => clampLevel(r[8] as number | undefined);
+
+/** A building's income at `lvl` (castle.py level_income: its base income x the gold in it over its base cost). */
+export const levelIncome = (income: number, lvl: number, frac = 0.4) => Math.floor(income * (1 + frac * (clampLevel(lvl) - 1)) + 0.5);
+
+/** A building of `kind` you own, picked on the map: what it is at its level, what the next level costs and does. */
+export function upgradeInfo(b: { label: string; income: number; unit: string | null }, kind: string, lvl: number, gold: number,
+  up: UpgradeSpec | undefined): Selection {
+  const max = up?.max ?? MAX_LEVEL, step = up?.step ?? 0.5, frac = up?.frac ?? 0.4, L = clampLevel(lvl, max);
+  const title = `${b.label} · level ${L}/${max}`;
+  const what = b.unit ? "units' hp & damage" : kind === "tower" ? "arrows & hp" : kind === "shrine" ? "healing & hp" : "hp";
+  const m = (l: number) => `x${levelMult(l, step).toFixed(1)}`;
+  const rows: [string, string][] = [["Strength", `${m(L)} ${what}`]];
+  if (b.income) rows.push(["Income", `+${levelIncome(b.income, L, frac)} / 10s`]);
+  if (L >= max) return { title, rows, hint: "fully upgraded · shift-click: sell" };
+  const cost = up?.cost?.[kind] ?? 0;
+  rows.push(["Next level", `${cost}g: ${m(L + 1)}${b.income ? `, +${levelIncome(b.income, L + 1, frac)} income` : ""}`]);
+  return { title, rows, hint: gold >= cost ? "upgrade it in the popover (U) · shift-click: sell" : `need ${cost - gold}g more · shift-click: sell` };
+}
+
+type Spec = { label: string; income: number; unit: string | null };
+const strength = (b: Spec, kind: string, l: number, step: number) =>
+  `x${levelMult(l, step).toFixed(1)} ${b.unit ? "units' hp & damage" : kind === "tower" ? "arrows & hp" : kind === "shrine" ? "healing & hp" : "hp"}`;
+
+/** The upgrade popover (memory "shop is a popover": you buy in it, never on the command bar): opened by clicking one
+ *  of your buildings or U over it. Two items: this building, and every one of yours of its kind. */
+export const UPGRADE_SHOP: ShopDef = { title: "Upgrade", key: "u", items: [{ key: "one", placeholder: "⬆" }, { key: "all", placeholder: "⏫" }] };
+
+/** The popover's items for your building of `kind` at `lvl`; `levels` = the levels of all your buildings of that kind. */
+export function upgradeItems(b: Spec, kind: string, lvl: number, levels: number[], up: UpgradeSpec | undefined): ShopItem[] {
+  const max = up?.max ?? MAX_LEVEL, step = up?.step ?? 0.5, frac = up?.frac ?? 0.4, cost = up?.cost?.[kind] ?? 0;
+  const L = clampLevel(lvl, max);
+  const inc = (l: number) => (b.income ? `, +${levelIncome(b.income, l, frac)} income` : "");
+  const one: ShopItem = { key: "one", label: b.label, level: L, max, cost,
+    now: strength(b, kind, L, step) + inc(L), next: L < max ? strength(b, kind, L + 1, step) + inc(L + 1) : undefined };
+  const below = levels.filter((l) => clampLevel(l, max) < max).length;
+  const all: ShopItem = below
+    ? { key: "all", label: `Every ${b.label} (${levels.length})`, level: 0, max, cost: cost * below, badge: `x${below}`,
+      about: `+1 level for each of your ${below} below level ${max}` }
+    : { key: "all", label: `Every ${b.label} (${levels.length})`, level: max, max, cost: 0 };
+  return [one, all];
+}
+
+/** Which of your buildings "all" upgrades, lowest level first, as many as `gold` pays for (ids). */
+export function upgradeAllIds(rows: readonly (readonly unknown[])[], kind: string, gold: number, up: UpgradeSpec | undefined): number[] {
+  const max = up?.max ?? MAX_LEVEL, cost = up?.cost?.[kind] ?? 0;
+  const mine = rows.filter((r) => r[7] && r[1] === kind && rowLevel(r) < max).sort((a, b) => rowLevel(a) - rowLevel(b) || (a[0] as number) - (b[0] as number));
+  const n = cost > 0 ? Math.min(mine.length, Math.floor(gold / cost)) : mine.length;
+  return mine.slice(0, n).map((r) => r[0] as number);
+}

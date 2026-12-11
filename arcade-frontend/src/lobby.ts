@@ -1,9 +1,18 @@
 // Lobby rules as plain functions (tested): who is host, who may change bots, what the host sees.
 export interface LobbyPlayer { id: string; name: string; connected: boolean; host: boolean; you: boolean; index: number }
 export interface LobbySide { index: number; seats: number; players: LobbyPlayer[]; open: number; mine: boolean; canSit: boolean }
+/** One seat of a seat-grid lobby (Flintlock Flags): open, a player, or a bot the host put there. */
+export interface GridSeat { team: number; seat: number; kind: "open" | "player" | "bot"; player: LobbyPlayer | null;
+  /** you may sit here (open, you are a player) */ canSit: boolean;
+  /** the host may put a bot here (open) or take its bot out (bot) */ canBot: boolean }
+export interface GridTeam { index: number; name: string; seats: GridSeat[] }
+export interface LobbyGrid { teams: GridTeam[]; standing: LobbyPlayer[]; seated: boolean; filled: number }
 export interface LobbyModel { players: LobbyPlayer[]; bots: number; isHost: boolean; canEditBots: boolean; watchers: string[];
   /** games where players pick a side (Castle Squabble): each side's seats, who sits there, how many are open */
-  sides: LobbySide[] | null }
+  sides: LobbySide[] | null;
+  /** seat-grid games (owner 2026-12-11, Flintlock Flags): the lobby starts empty with 2 teams of seats; players sit or
+   *  stand up, the host puts bots in specific seats, and the game starts when the host clicks Start */
+  grid: LobbyGrid | null }
 
 export function lobbyModel(lobby: any, meId: string, role: string): LobbyModel {
   const players: LobbyPlayer[] = (lobby?.players || []).map((p: any, i: number) => ({
@@ -21,8 +30,29 @@ export function lobbyModel(lobby: any, meId: string, role: string): LobbyModel {
     });
     for (const s of sides) s.canSit = role === "player" && !s.mine && s.open > 0;
   }
+  let grid: LobbyGrid | null = null;
+  const gv = lobby?.grid;
+  if (gv && Array.isArray(gv.seats)) {
+    const byId = new Map(players.map((p) => [p.id, p]));
+    const seatedIds = new Set<string>();
+    const player = role === "player";
+    const teams: GridTeam[] = gv.seats.map((row: any[], t: number) => ({
+      index: t, name: gv.teams?.[t] ?? `Team ${t + 1}`,
+      seats: (row || []).map((c: any, i: number): GridSeat => {
+        if (c?.bot) return { team: t, seat: i, kind: "bot", player: null, canSit: false, canBot: isHost };
+        if (c?.id) {
+          seatedIds.add(c.id);
+          const p = byId.get(c.id) ?? { id: c.id, name: "Player", connected: false, host: false, you: c.id === meId, index: 0 };
+          return { team: t, seat: i, kind: "player", player: p, canSit: false, canBot: false };
+        }
+        return { team: t, seat: i, kind: "open", player: null, canSit: player, canBot: isHost };
+      }),
+    }));
+    const filled = teams.reduce((n, t) => n + t.seats.filter((s) => s.kind !== "open").length, 0);
+    grid = { teams, standing: players.filter((p) => !seatedIds.has(p.id)), seated: seatedIds.has(meId), filled };
+  }
   return { players, bots: lobby?.bots || 0, isHost, canEditBots: isHost && (lobby?.max_bots || 0) > 0,
-    watchers: lobby?.watchers || [], sides };
+    watchers: lobby?.watchers || [], sides, grid };
 }
 
 /** arcade.example.com -> matchmaker.example.com (the launcher). */
@@ -41,6 +71,15 @@ export function openSeats(model: LobbyModel): number {
 }
 
 export function startButton(model: LobbyModel, waitMs: number, confirming: boolean): StartButton {
+  if (model.grid) { // exactly the seats play: empty seats stay empty, anyone standing watches
+    const g = model.grid;
+    const n = g.standing.length;
+    const standing = n ? ` ${n} standing player${n === 1 ? "" : "s"} will watch.` : "";
+    if (waitMs > 0) return { enabled: false, label: `Start game (${Math.ceil(waitMs / 1000)})`, confirm: false,
+      note: "Waiting a moment so friends can join and sit down." };
+    if (g.filled === 0) return { enabled: false, label: "Start game", confirm: false, note: "Sit down or put a bot in a seat first." };
+    return { enabled: true, label: "Start game", confirm: false, note: `Empty seats stay empty.${standing}` };
+  }
   const open = openSeats(model);
   const bots = `${open} empty seat${open === 1 ? "" : "s"} will be bot${open === 1 ? "" : "s"}`;
   if (waitMs > 0) return { enabled: false, label: `Start game (${Math.ceil(waitMs / 1000)})`, confirm: false,

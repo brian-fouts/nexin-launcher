@@ -11,6 +11,7 @@ import { Shop } from "./shop";
 import { CUE_PX, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
 import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, respawnY, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
+import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -121,7 +122,11 @@ export default function chonk(c: GameCtx): GameClient {
         else if (e.k === "snag") play("ratchet", { vol: 0.4 });
         else if (e.k === "thunk") play("thud2", { vol: 0.2, gap: 0.15 });
         else if (e.k === "buy") { if (e.pid === myId) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) c.toast(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166"); }
-        else if (e.k === "block") fx.push({ kind: "text", text: "shield", x: e.x, y: e.y, t0: now, life: 600, color: "#8fd3f4" });
+        else if (e.k === "block") { // a hook bounced off a spawn shield: say so loudly (owner 2026-12-11)
+          play("anvil", { vol: 0.4, gap: 0.2 });
+          fx.push({ kind: "text", text: "BLOCKED", x: e.x, y: e.y, t0: now, life: 900, color: SHIELD_COLOR });
+          fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: SHIELD_COLOR });
+        }
       }
     },
     frame(now) {
@@ -200,7 +205,7 @@ export default function chonk(c: GameCtx): GameClient {
         const mine = ch.id === me?.id;
         const r = ch.r;
         if (orcs.ready) { // the orc is drawn; the shield, my ring, health and name go over it
-          if (ch.sh) { g2.strokeStyle = "#8fd3f4"; g2.lineWidth = 2; g2.beginPath(); g2.arc(ch.x, ch.y - r, r * 1.6, 0, Math.PI * 2); g2.stroke(); }
+          drawShield(g2, ch.x, ch.y - r, r * 1.6, ch.sh); // spawn shield: a countdown ring from `sh` (seconds left)
           if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.ellipse(ch.x, ch.y, r + 9, r * 0.6 + 7, 0, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
           const top = ch.y - headAbove(r); // over the orc's head
           bar(g2, ch.x, top - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
@@ -226,7 +231,7 @@ export default function chonk(c: GameCtx): GameClient {
         g2.strokeStyle = "#8d5524"; g2.lineWidth = 4; // the stick
         g2.beginPath(); g2.moveTo(r * 0.2, r * 0.8); g2.lineTo(r + 14, r * 0.8); g2.stroke();
         g2.restore();
-        if (ch.sh) { g2.strokeStyle = "#8fd3f4"; g2.lineWidth = 2; g2.beginPath(); g2.arc(ch.x, ch.y, r + 6, 0, Math.PI * 2); g2.stroke(); }
+        drawShield(g2, ch.x, ch.y, r + 6, ch.sh);
         if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.arc(ch.x, ch.y, r + 9, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
         bar(g2, ch.x, ch.y - r - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
         label(g2, `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`, ch.x, ch.y - r - 17, 12);
@@ -265,7 +270,8 @@ export default function chonk(c: GameCtx): GameClient {
         { key: "kills", icon: "🪝", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" },
         { key: "bought", icon: "⚒", value: row.b ?? 0, title: "upgrade levels bought" }] : []);
       shell.select(row ? { title: `${row.n}${me.alive ? "" : " (down)"}`, rows: [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`], ["Hook", me.cd > 0 ? `${me.cd.toFixed(1)}s` : "ready"],
-          ["Shop", !near ? "walk to your stall" : me.alive ? "U or click the stall" : "U: shop while you're down"]],
+          ["Shop", !near ? "walk to your stall" : me.alive ? "U or click the stall" : "U: shop while you're down"],
+          ...(mineNow?.sh > 0 ? [["Shield", `${Math.ceil(mineNow.sh)}s: moving or hooking ends it`] as [string, string]] : [])],
         hint: "right-click: walk · shift queues · S stops · U shop at your stall" } : { title: "Watching" });
       if (me && !me.alive) { // shop while dead (owner 2026-12-11): the countdown stays above the open popover
         const y = respawnY(h, shell.bottomH, shop?.height ?? 0);

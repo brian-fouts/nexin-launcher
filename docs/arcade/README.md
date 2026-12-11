@@ -24,6 +24,24 @@ No new game produces blocking questions until a play-testable version is deploye
 the launcher. Build with sensible defaults, deploy, then ask (at most one question per game, after the whole batch is
 live). Every game doc says **what makes it fun**.
 
+## Bots perceive like players (owner, 2026-12-11)
+
+Owner: "when we make bots.. they should not have access to complete omnipotent information. they perceive other
+players with the same rules and limitations as players, and they remember where they were last seen, what direction
+they were moving, and whether they had important things to know (ex. carrying a flag, low health, etc). ive seen bots
+attack me from off screen and they shouldn't have known where i was".
+
+- A bot targets, dodges and chases only what a player in its seat would see: the game's fog of war and line of sight
+  **and** the screen a player gets (where the fog reaches past the screen edge, the screen wins: Flintlock's
+  `BOT_SCREEN`). Public info (scoreboard, HUD, flag banners, a flag carrier's marker) is fair.
+- What it lost sight of, it remembers in `games/base.py` `Sightings`: last-seen spot, heading (velocity), notes such as
+  `carry` / `low`; `guess()` carries the spot on along the heading for a moment; memories fade (`BOT_MEMORY` per game)
+  and are dropped on arrival when nobody is there.
+- Every bot change adds a test that the bot ignores what it can't see (`arcade/tests/test_bot_perception.py`).
+- Applied: Bounty Hunters (fog + memory hunt), Chonk Sticks (rock line of sight + memory aim), Flintlock Flags (screen
+  + fog, hunters chase last-seen). Castle Squabble has no fog (the field is public). Bling My Grunt bots pick targets
+  by public info (base spots, Garage HP on the scoreboard); their grunts fight by unit range.
+
 ## Architecture
 
 - **arcade-backend** (Django + Channels on daphne, port 8030, namespace `arcade`, no database). `arcade/catalog.py`

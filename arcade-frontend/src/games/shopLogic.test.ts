@@ -37,6 +37,19 @@ describe("shop popover: no scrolling, ever (plan 2026-12-08 step 2)", () => {
   });
 });
 
+describe("Flintlock: Supplies (B) and the Armory (C) are two popovers (owner 2026-12-11, step 3)", () => {
+  it("their keys are unique and none of the game's other keys", () => {
+    const keys = [SHOPS["capture-the-flag"].key, SHOPS["capture-the-flag-armory"].key];
+    expect(keys).toEqual(["b", "c"]);
+    for (const k of keys) expect(["w", "a", "s", "d", " ", "escape", "1", "2", "3", "4", "5", "q", "e", "r", "f", "g"]).not.toContain(k);
+  });
+  it("their items are disjoint and neither has hotkeys (a click buys)", () => {
+    const sup = SHOPS["capture-the-flag"].items.map((i) => i.key), arm = SHOPS["capture-the-flag-armory"].items.map((i) => i.key);
+    expect(sup.filter((k) => arm.includes(k))).toEqual([]);
+    expect([...SHOPS["capture-the-flag"].items, ...SHOPS["capture-the-flag-armory"].items].filter((i) => i.hot)).toEqual([]);
+  });
+});
+
 describe("shop input and tooltips", () => {
   it("left click (and a tap) buys, right click still buys, the middle button does nothing (owner 2026-12-11, F2)", () => {
     expect(shopClick(0)).toBe("buy");
@@ -92,7 +105,7 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
   it("only games that ship an atlas fetch one (no shop.json 404s)", () => {
     const shipped = Object.keys(ATLASES).map((k) => k.split("/").slice(-2)[0]).sort();
     expect([...SHIPPED_ATLASES].sort()).toEqual(shipped);
-    for (const g of ["capture-the-flag", "castle-squabble", "bounty-hunters"]) expect(hasAtlas(g)).toBe(false);
+    for (const g of ["capture-the-flag", "capture-the-flag-armory", "castle-squabble", "bounty-hunters"]) expect(hasAtlas(g)).toBe(false);
     for (const g of shipped) expect(hasAtlas(g)).toBe(true);
     expect(SHOP_SRC).toMatch(/if \(!hasAtlas\(game\)\) return drawPlaceholders\(def\);[^\n]*\n\s*try \{\s*\n\s*const url = atlasUrl\(game\);/);
   });

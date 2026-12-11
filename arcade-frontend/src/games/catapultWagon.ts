@@ -12,7 +12,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadRock, paintAttr, stone } from "./stoneShader";
 import { GRAIN_UNITS } from "./castleBuildingsLogic";
 import {
-  COOLDOWN, FixedPool, KIT, KIT_GROUND, SHOTS_PER_WAGON, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_SCALE, stretched, WRECK, armAngle, bob, clipOf, flightTime,
+  COOLDOWN, FixedPool, KIT, KIT_GROUND, SHOTS_PER_WAGON, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_RIG, WAGON_SCALE, stretched, WRECK, armAngle, bob, clipOf, flightTime,
   lob, released, shake, wheelSpin, wreck, wreckOpacity, type WagonClip, type WagonPart,
 } from "./catapultWagonLogic";
 
@@ -20,7 +20,9 @@ export type WagonDraw = { id: number; x: number; z: number; heading: number; spe
   /** 0..1; a drop starts the hit shake */
   hp?: number;
   /** its side's colour (CSS) for the banner */
-  color?: string };
+  color?: string;
+  /** drawn this much bigger (Castle Squabble levels: castleLevel.ts unitScale) */
+  scale?: number };
 
 type Wagon = {
   root: THREE.Group; shaker: THREE.Group; parts: Record<WagonPart, THREE.Object3D>; rest: Map<THREE.Object3D, THREE.Vector3>;
@@ -35,8 +37,6 @@ type Shot = { mesh: THREE.Object3D; x: number; z: number; x2: number; z2: number
 /** One kit mesh for every wagon: an InstancedMesh with per-instance side colour and fade. */
 type Batch = { mesh: THREE.InstancedMesh; player: THREE.InstancedBufferAttribute; fade: THREE.InstancedBufferAttribute; n: number };
 
-/** The wagon's wood under the units' bright light (material colour; the buildings are baked in a dimmer rig). */
-const WOOD_TONE = 0.42;
 /** The banner's cloth along the wagon's length, over the frame (broadside to the camera when it marches east/west). */
 const BANNER_YAW = -Math.PI / 2;
 const BASE = () => (import.meta.env.BASE_URL ?? "/").replace(/\/?$/, "/");
@@ -116,10 +116,9 @@ export class WagonFleet {
   /** The stone look (stoneShader.ts) on instances: world grain through the instance matrix, the banner's colour and the
    *  wreck's fade per instance (a dissolve: the batches stay opaque). */
   private instancedStone(): THREE.Material {
-    // the units' scene is lit up for the dark character skins (exposure 2): the wood is darkened to the buildings'
-    // grey under it
+    // the kit's own colour (no tone-down): the wagons are seen under WAGON_RIG, the Menagerie's light (wagonLights)
     const base = this.kitMaterial().clone() as THREE.MeshStandardMaterial;
-    base.color.setScalar(WOOD_TONE);
+    base.color.setScalar(1);
     const st = stone(base, this.grain, 1 / GRAIN_UNITS, { value: new THREE.Color(1, 1, 1) });
     const inner = st.onBeforeCompile.bind(st);
     st.onBeforeCompile = (sh, r) => {
@@ -198,6 +197,7 @@ export class WagonFleet {
       w.dist += moved;
       w.x = d.x; w.z = d.z;
       w.root.position.set(d.x, 0, d.z);
+      w.root.scale.setScalar(d.scale ?? 1);
       if (moved > 0.05) w.root.rotation.y = -d.heading;
       if (d.color && d.color !== w.color) w.color = d.color;
       if (d.hp != null && d.hp < w.hp - 1e-4) w.hitT = 0;
@@ -352,6 +352,13 @@ export class WagonFleet {
     return { root, shaker, parts, rest, restRot, meshes, dist: 0, throwT: null, lastThrow: -1e9, hitT: null, hp: 1,
       dying: null, color: css, x: 0, z: 0, id: -1 };
   }
+}
+
+/** The lights of WAGON_RIG (the Menagerie's sun and sky), for a scene that draws only the wagons (castleUnits.ts). */
+export function wagonLights(): THREE.Light[] {
+  const sun = new THREE.DirectionalLight(WAGON_RIG.sun.color, WAGON_RIG.sun.intensity);
+  sun.position.set(...WAGON_RIG.sun.from);
+  return [sun, new THREE.HemisphereLight(WAGON_RIG.sky.color, WAGON_RIG.sky.ground, WAGON_RIG.sky.intensity)];
 }
 
 /** A mesh is drawn when it and every node above it are visible (the boulder leaves the cup when thrown). */

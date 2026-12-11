@@ -109,17 +109,6 @@ export class WagonActor {
       speed: this.speed / WAGON.metres, attacking: false, hp: this.hp, color: this.color,
     }]
     this.fleet.update(list, dt)
-    this.lift()
-  }
-
-  /** The game lights its units far brighter (castleUnits: exposure 2, hemisphere 2.6) than the Menagerie's meadow, and
-   *  the fleet tones the wagon's wood down for that (WOOD_TONE 0.42): here every material (the fleet makes new ones per
-   *  colour) gets WAGON.tone instead, so it reads as it does in the game. Idempotent. */
-  private lift() {
-    this.object.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
-      if (m?.color) m.color.setScalar(WAGON.tone)
-    })
   }
 
   dispose() {

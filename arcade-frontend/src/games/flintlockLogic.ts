@@ -115,9 +115,12 @@ export function gunState(me: { cd: number; lock: number; burst: number; gun: str
   return `${gunName}: ready`;
 }
 
-export const GADGET_KEYS = ["1", "2", "3", "4", "5"]; // use
-export const BUY_KEYS = ["6", "7", "8", "9", "0"]; // buy (at your base)
-export const GUN_KEYS = ["z", "x", "c", "v"]; // swap (at your base)
+/** Gadget keys around WASD, by physical position (`e.code`, so AZERTY works; owner 2026-12-11 "next to wasd - not
+ *  1234", G5: most used nearest). 1-0 and every other key use nothing. */
+export const GADGET_CODES: Record<string, string> = { KeyQ: "bomb", KeyE: "tonic", KeyR: "tar", KeyF: "mantlet", KeyG: "keg" };
+/** The bar tile's key label per gadget (Q E R F G). */
+export const GADGET_HOT: Record<string, string> = Object.fromEntries(
+  Object.entries(GADGET_CODES).map(([code, g]) => [g, code.slice(3)]));
 export const GADGET_ICON: Record<string, string> = { bomb: "💣", tar: "🟤", keg: "🛢️", mantlet: "🛡️", tonic: "🧪" };
 export const GUN_ICON: Record<string, string> = { musket: "🎯", blunderbuss: "💥", volley: "⚙️", mortar: "🎆" };
 export const POWER_LOOK: Record<string, { color: string; label: string }> = {
@@ -125,16 +128,21 @@ export const POWER_LOOK: Record<string, { color: string; label: string }> = {
   haste: { color: "#ffd34a", label: "Haste (faster)" },
 };
 
-/** Which key does what this press (null = not ours). In base the buy and gun keys work too. */
-export function keyAction(k: string, order: { gadgets: string[]; guns: string[] }):
-  { act: "use" | "buy"; item: string } | { act: "gun"; gun: string } | null {
-  const u = GADGET_KEYS.indexOf(k);
-  if (u >= 0 && order.gadgets[u]) return { act: "use", item: order.gadgets[u] };
-  const b = BUY_KEYS.indexOf(k);
-  if (b >= 0 && order.gadgets[b]) return { act: "buy", item: order.gadgets[b] };
-  const g = GUN_KEYS.indexOf(k);
-  if (g >= 0 && order.guns[g]) return { act: "gun", gun: order.guns[g] };
-  return null;
+export type KeyLike = { key: string; code?: string; repeat?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean };
+
+/** The key's name for movement and the popovers: letter keys by physical position (`e.code` KeyW -> "w", so WASD,
+ *  B and C sit in the same place on AZERTY), everything else (Space, Escape, arrows) by `e.key`, lower case. */
+export function keyName(e: KeyLike): string {
+  return e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
+}
+
+/** Which gadget this press uses (null = none). By `e.code` (Q bomb, E tonic, R tar, F mantlet, G keg); a held key
+ *  uses one (auto-repeat ignored); modifier combos are ignored. Buying and guns are clicks in the Supplies (B) and
+ *  Armory (C) popovers (owner 2026-12-11; C must open the Armory, never swap a gun). */
+export function keyAction(e: KeyLike, order: { gadgets: string[] }): { act: "use"; item: string } | null {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.code) return null;
+  const g = GADGET_CODES[e.code];
+  return g && order.gadgets.includes(g) ? { act: "use", item: g } : null;
 }
 
 /** Scorch marks stay on the floor (the genre's look); the oldest go first past the cap. */
@@ -183,18 +191,21 @@ export function rollVerb(me: { roll: number; alive: boolean }, rollCd: number): 
   return verb(me.roll, rollCd);
 }
 
-/** The base shop popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry, and the
- *  armory's guns (free; the one in hand is "held"). */
-export function flintShopItems(st: Static, me: { inv: Record<string, number>; gun: string }): ShopItem[] {
-  const gadgets = Object.entries(st.gadgets).map(([k, g], i) => ({
-    key: k, label: g.name, hot: BUY_KEYS[i], level: 0, max: 99, cost: g.cost, unit: " coins",
-    badge: `x${me.inv[k] ?? 0}`, about: g.desc,
+/** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry. */
+export function flintSupplyItems(st: Static, me: { inv: Record<string, number> }): ShopItem[] {
+  return Object.entries(st.gadgets).map(([k, g]) => ({
+    key: k, label: g.name, level: 0, max: 99, cost: g.cost, unit: " coins", badge: `x${me.inv[k] ?? 0}`,
+    about: GADGET_HOT[k] ? `${g.desc} Use with ${GADGET_HOT[k]}.` : g.desc,
   }));
-  const guns = Object.entries(st.guns).map(([k, g], i) => ({
-    key: k, label: g.name, hot: GUN_KEYS[i]?.toUpperCase(), level: 0, max: 1, cost: 0, held: me.gun === k, badge: "",
-    about: `${g.desc} Swapping takes ${st.swap_lock} s to unpack.`,
+}
+
+/** The Armory popover's items (shopLogic SHOPS["capture-the-flag-armory"]): the guns, free; the one in hand is "held". A gun
+ *  picked while dead (on the respawn screen) has no unpack wait. */
+export function flintArmoryItems(st: Static, me: { gun: string }): ShopItem[] {
+  return Object.entries(st.guns).map(([k, g]) => ({
+    key: k, label: g.name, level: 0, max: 1, cost: 0, held: me.gun === k, badge: "",
+    about: `${g.desc} Swapping at your base takes ${st.swap_lock} s to unpack; picked while dead, none.`,
   }));
-  return [...gadgets, ...guns];
 }
 
 /** A promise that rejects after `ms` (the Gunner art's load gate: a stuck download ends in an error, never a hang). */
