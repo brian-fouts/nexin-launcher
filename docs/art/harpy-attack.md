@@ -112,3 +112,17 @@ Legs keep the hips' pitch from 1/4 beat ago and trail the bob (droop); off durin
 round-2 path is unchanged. Tail: on a new bone under the hips (`mixamorigTail`, added by pinTail) keyed to 60% of the
 hips' turn from 1/4 beat ago plus a droop of up to 0.15 rad as the body rises. Roll about +-3 deg (fly +-2.4) and a 2 cm side
 drift over the 2.63 s loop, two staggered waves; one-shots get their own, zero at both ends.
+
+## Build 4 (artist, 2026-12-11, after the round 3 FAIL)
+Why round 3's head stayed pinned: by design, not a binding bug. The layer pitched the body nose-down by 1.3x the bob over
+the head's reach and swayed the root back under the head, so the head bone's world position was cancelled (a body hung
+from its head). The bob was a real Hips-bone translation (clip track), not on the object; the ?review camera locks to the
+object and only follows hips drift past a 0.3 m dead zone, so it neither cancels nor hides the lift.
+Build 4: gain 0.85 (the head keeps ~0.5 of the lift, level via neck/head counter-turn), no counter-sway; slow fore-aft
+sway 3 cm and side drift 3.5 cm amplitude, roll 3.2 deg (fly 2.6) over the loop; fly pushes 3 cm forward per downstroke.
+Attack: lift 0.12 m + the bob through the 0.30-0.45 downstroke, rear cut to -8 deg and strike pitch to 0 so the head
+rises through the strike; knees fold before the thighs swing (no hang under the crossfade), knees high and forward with
+toes up at 0.13-0.33 and 0.60-0.80. Recording: ~/nexin-art-work/harpy-attack/build4-2026-12-11 (side, game, front, 30 fps).
+Page pixels (bones projected through the page camera, 1-3 s after the click): hover side head y 7.9 px vs hips 16.1 px,
+fly 8.5 vs 13.9; front hover head x 34.7 vs hips 19.3. World (fk): hover hips y 0.063 m, head 0.031 m; fly 0.053 / 0.031.
+Still weak: in the wind-up the shins hang below the raised knees (feet ~0.3 m under the hips, ahead of them).

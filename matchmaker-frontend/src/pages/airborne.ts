@@ -68,21 +68,21 @@ export const CONTACT_S = 0.45;
  *  ATTACK_S): rise to the top in the wind-up, the hard downstroke drives the strike, then two beats back into the hover. */
 export const RAKE_WING: Keys = [[0, -WING_DEG], [0.3, 50], [0.45, -40], [0.64, WING_DEG], [0.83, -WING_DEG], [1.0, WING_DEG], [ATTACK_S, -WING_DEG]];
 /** Body pitch over the hover (deg, + nose down): rears 12 in the wind-up, levels a little into the strike (head stays up). */
-export const RAKE_PITCH: Keys = [[0, 0], [0.3, -12], [0.47, 4], [0.56, 3], [0.9, 0], [ATTACK_S, 0]];
+export const RAKE_PITCH: Keys = [[0, 0], [0.3, -8], [0.47, 0], [0.56, 0], [0.9, 0], [ATTACK_S, 0]];
 /** The hips forward (m): back in the wind-up, a surge into the strike, a little recoil at contact. */
 export const RAKE_SURGE: Keys = [[0, 0], [0.3, -0.08], [0.46, 0.21], [0.56, 0.17], [0.95, 0], [ATTACK_S, 0]];
 /** The hips up (m) with the surge, so it reads up-screen from the game's camera (never below the hover). */
-export const RAKE_LIFT: Keys = [[0, 0], [0.3, 0], [0.45, 0.08], [0.56, 0.06], [0.95, 0], [ATTACK_S, 0]];
+export const RAKE_LIFT: Keys = [[0, 0], [0.3, 0], [0.45, 0.12], [0.56, 0.1], [0.95, 0], [ATTACK_S, 0]];
 /** Per bone, its own x (rad; or z, the legs' spread) over the hover: the legs drawn up under the chest, knees forward and
  *  up first (0.33), then the shins whip the talons forward at chest height (0.37) to the head's height, spread past the
  *  shoulders to frame it at contact; raked back after it (knees folding) and back in the hover by ~1.06. No frame puts a
  *  foot lower under the hips than the hover does (review 2026-12-11: no stomp). The head tips back and stays up. */
 export const RAKE_BONES: [RegExp, Keys, Axis?][] = [
-  [re("(Left|Right)UpLeg"), [[0, 0], [0.12, 1.5], [0.28, 2.9], [0.33, 3.4], [0.37, 3.5], [0.45, 3.5], [0.52, 3.5], [0.62, 3.5], [0.72, 3.0], [0.84, 1.4], [0.96, 0.4], [1.06, 0], [ATTACK_S, 0]]],
+  [re("(Left|Right)UpLeg"), [[0, 0], [0.06, 0.2], [0.13, 1.6], [0.2, 3.0], [0.27, 3.5], [0.33, 3.5], [0.45, 3.5], [0.52, 3.5], [0.62, 3.5], [0.73, 3.4], [0.84, 2.0], [0.96, 0.6], [1.06, 0], [ATTACK_S, 0]]],
   [re("LeftUpLeg"), [[0, 0], [0.3, 0.1], [0.45, 0.35], [0.56, 0.35], [0.75, 0.1], [0.95, 0], [ATTACK_S, 0]], "z"],
   [re("RightUpLeg"), [[0, 0], [0.3, -0.15], [0.45, -0.55], [0.56, -0.55], [0.75, -0.15], [0.95, 0], [ATTACK_S, 0]], "z"],
-  [re("(Left|Right)Leg"), [[0, 0], [0.12, -2.2], [0.28, -2.6], [0.33, -2.1], [0.37, -1.1], [0.45, -0.3], [0.52, -0.3], [0.6, -1.1], [0.7, -2.3], [0.78, -2.6], [0.84, -2.2], [0.96, -1.0], [1.06, 0], [ATTACK_S, 0]]],
-  [re("(Left|Right)Foot"), [[0, 0], [0.28, -0.4], [0.45, 0.1], [0.72, 0.2], [0.9, 0], [ATTACK_S, 0]]],
+  [re("(Left|Right)Leg"), [[0, 0], [0.06, -1.6], [0.13, -2.5], [0.2, -2.3], [0.27, -2.0], [0.33, -1.9], [0.37, -1.1], [0.45, -0.3], [0.52, -0.3], [0.6, -1.4], [0.66, -1.9], [0.73, -2.2], [0.84, -2.5], [0.96, -1.6], [1.06, 0], [ATTACK_S, 0]]],
+  [re("(Left|Right)Foot"), [[0, 0], [0.15, -0.5], [0.28, -0.5], [0.45, 0.1], [0.6, 0], [0.7, -0.4], [0.85, -0.2], [1.0, 0], [ATTACK_S, 0]]],
   [re("(Left|Right)ToeBase"), [[0, 0], [0.28, -0.3], [0.4, -0.1], [0.56, 0.7], [0.75, 0.6], [0.92, 0], [ATTACK_S, 0]]],
   [re("Spine2"), [[0, 0], [0.28, -0.1], [0.45, 0.05], [0.9, 0], [ATTACK_S, 0]]],
   [re("Neck"), [[0, 0], [0.25, -0.3], [0.45, 0.05], [0.55, 0.05], [0.9, 0], [ATTACK_S, 0]]],
@@ -98,15 +98,17 @@ export const joltCurve = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI
 const HOVER_LEGS: [RegExp, number][] = [[re("(Left|Right)UpLeg"), -0.15]];
 
 /** The wings move the whole body (owner 2026-12-11: "the whole harpy body seems un-naturally still when the wings
- *  flap"; docs/art/README.md). Per wingbeat: the root rises through each downstroke and sinks through the upstroke
- *  (`bob`, m peak to peak: 4-8% of the Harpy's ~0.81 m), the torso pitches nose-down as it rises (`gain` x the bob over
- *  the head's reach, so the head drops back by ~0.3 of the bob) with the chest flexing (`flex` of it in the spine), the
- *  root swaying back under the head so the head barely moves, the neck countering the pitch; the legs keep the hips'
- *  pose from `lag` beats ago and trail the bob (`droop`, rad per m). Slower: a roll (`roll`, rad) and a side drift
- *  (`drift`, m) over the whole loop, two staggered waves so it isn't machine-perfect. */
-export const BODY = { hover: 0.055, fly: 0.045, gain: 1.3, flex: 0.35, lag: 0.25, droop: 4, roll: 3 * D, drift: 0.02 };
-/** The head from the hips in the Mixamo glide (m, up and forward; the Harpy, tuned on her so the head holds stillest), turned with the clip's pitch. */
-export const HEAD_REACH = { y: 0.14, z: 0.62 };
+ *  flap"; docs/art/README.md). Per wingbeat the whole skeleton (root translation: head, chest and hips together) rises
+ *  through each downstroke and sinks through the upstroke (`bob`, m peak to peak: 4-8% of the Harpy's ~0.81 m); the torso
+ *  pitches nose-down a little as it rises (`gain` x the bob over the head's reach is how much of the bob that takes back
+ *  off the head: it keeps ~0.3 of it; round 3's full cancel pinned the head, a body hung from it), the chest flexing
+ *  (`flex` of the pitch in the spine), the neck and head turning back so the head stays level; the legs keep the hips'
+ *  pose from `lag` beats ago and trail the bob (`droop`, rad per m); in fly a forward push on each downstroke (`push`, m).
+ *  Slower, over the whole loop in two staggered waves so it isn't machine-perfect: a roll (`roll`, rad), a side drift
+ *  (`drift`) and a fore-aft sway (`sway`, m). */
+export const BODY = { hover: 0.055, fly: 0.045, gain: 0.85, flex: 0.35, lag: 0.25, droop: 4, roll: 3.2 * D, drift: 0.035, sway: 0.03, push: 0.03 };
+/** The head from the hips in the Mixamo glide (m, up and forward; the Harpy), turned with the clip's pitch. */
+export const HEAD_REACH = { y: 0.22, z: 0.62 };
 /** A slow roll / drift over a loop of `T` s, `amp` at most ~1.15x: zero at 0, periodic in T. */
 export const sway = (amp: number, T: number, phase: number) => (t: number) =>
   amp * (0.8 * Math.sin((2 * Math.PI * t) / T + phase) - 0.8 * Math.sin(phase) + 0.35 * Math.sin((4 * Math.PI * t) / T + 0.9 + phase) - 0.35 * Math.sin(0.9 + phase));
@@ -132,7 +134,7 @@ interface Layer {
   bones: [RegExp, (t: number) => number, Axis?][];
   /** the body's reaction to the wings (BODY): bob peak to peak (m), roll (rad) and side drift (m) over time, and how much
    *  the legs follow (0..1; the attack keeps its strike path) */
-  body?: { bob: number; roll: (t: number) => number; drift: (t: number) => number; follow?: (t: number) => number };
+  body?: { bob: number; roll: (t: number) => number; drift: (t: number) => number; sway?: (t: number) => number; push?: boolean; follow?: (t: number) => number };
 }
 
 /** The body's wing-driven motion at t (see BODY): root up/forward/side (m), torso pitch (rad, + nose down). */
@@ -141,9 +143,8 @@ function bodyAt(layer: Layer, t: number) {
   if (!b) return { up: 0, back: 0, side: 0, pitch: 0, roll: 0 };
   const n = Math.min(1, Math.max(0, (WING_DEG - layer.wing(t)) / (2 * WING_DEG))); // 0 at the top of the stroke, 1 at the bottom
   const p = layer.pitch(t), reachZ = HEAD_REACH.z * Math.cos(p) + HEAD_REACH.y * Math.sin(p);
-  const reachY = HEAD_REACH.y * Math.cos(p) - HEAD_REACH.z * Math.sin(p);
   const up = b.bob * n, pitch = (BODY.gain * up) / reachZ;
-  return { up, back: -reachY * pitch, side: b.drift(t), pitch, roll: b.roll(t) };
+  return { up, back: (b.sway?.(t) ?? 0) + (b.push ? BODY.push * n : 0), side: b.drift(t), pitch, roll: b.roll(t) };
 }
 
 const FPS = 30;
@@ -248,9 +249,9 @@ function airborneSet(fly: THREE.AnimationClip): Record<string, THREE.AnimationCl
   const beating = (t: number) => WING_DEG * stroke(t / beat);
   const out: Record<string, THREE.AnimationClip> = {
     fly: build("fly", fly, fly.duration, { at: (t) => t, wing: beating, pitch: still, surge: still, bones: [],
-      body: { bob: BODY.fly, roll: sway(0.8 * BODY.roll, fly.duration, 0.6), drift: sway(BODY.drift, fly.duration, 2.2) } }),
+      body: { bob: BODY.fly, roll: sway(0.8 * BODY.roll, fly.duration, 0.6), drift: sway(BODY.drift, fly.duration, 2.2), sway: sway(BODY.sway, fly.duration, 4.1), push: true } }),
     idle: build("idle", fly, fly.duration, { at: (t) => t, wing: beating, pitch: () => HOVER_PITCH, surge: still, bones: hoverBones(),
-      body: { bob: BODY.hover, roll: sway(BODY.roll, fly.duration, 0), drift: sway(BODY.drift, fly.duration, 1.9) } }),
+      body: { bob: BODY.hover, roll: sway(BODY.roll, fly.duration, 0), drift: sway(BODY.drift, fly.duration, 1.9), sway: sway(BODY.sway, fly.duration, 3.6) } }),
   };
   // before the clip and over its last downstroke the wings are the hover's own beat, so both seams (forearm lag included) match
   const pitch = curve(RAKE_PITCH), rake = curve(RAKE_WING), last = ATTACK_S - (1 - UP) * beat;

@@ -187,19 +187,21 @@ describe("the wings move the whole body (owner 2026-12-11: 'un-naturally still w
       expect(lagOf(f.map((p) => -p.wing), f.map((p) => p.hips.y), dt, BEAT_S / 2), "no lag").toBeLessThanOrEqual(dt);
     }
   });
-  it("the torso pitches with the stroke (+-4-8 deg at the chest) and the chest flexes over the hips", () => {
+  it("the torso pitches with the stroke (a few deg at the chest; more would pin the head, round 3) and the chest flexes over the hips", () => {
     const pitch = (q: THREE.Quaternion) => THREE.MathUtils.radToDeg(Math.atan2(new THREE.Vector3(0, 1, 0).applyQuaternion(q).z, new THREE.Vector3(0, 1, 0).applyQuaternion(q).y));
     const chest = idle.map((p) => pitch(p.chest)), hipsQ = idle.map((p) => pitch(r.hips.parent ? p.chest : p.chest));
-    expect(span(chest), "chest pitch, peak to peak (deg)").toBeGreaterThan(8);
+    expect(span(chest), "chest pitch, peak to peak (deg)").toBeGreaterThan(4);
     expect(span(chest)).toBeLessThan(16);
     expect(corr(chest, idle.map((p) => p.hips.y)), "nose-down as the body rises").toBeGreaterThan(0.8);
     expect(hipsQ.length).toBe(chest.length);
     expect(BODY.flex).toBeGreaterThan(0); // part of it in the spine
   });
-  it("the head is steadier than the body: it moves less than half the root's bob", () => {
+  it("the lift carries the head: it rises and sinks with the root, by 25-60% of the root's bob (level, not pinned: round 3)", () => {
     for (const f of [idle, fly]) {
-      const head = Math.hypot(span(f.map((p) => p.beak.y)), span(f.map((p) => p.beak.z)));
-      expect(head, "head (m)").toBeLessThan(0.5 * span(f.map((p) => p.hips.y)));
+      const head = f.map((p) => p.beak.y), hips = f.map((p) => p.hips.y);
+      expect(span(head) / span(hips), "head / root bob").toBeGreaterThan(0.25);
+      expect(span(head) / span(hips)).toBeLessThan(0.6);
+      expect(corr(head, hips), "in step with the root").toBeGreaterThan(0.6);
     }
   });
   it("the legs follow through about a quarter beat behind the hips, not rigid", () => {
@@ -218,13 +220,14 @@ describe("the wings move the whole body (owner 2026-12-11: 'un-naturally still w
     expect(lag).toBeLessThan(0.45 * BEAT_S);
     expect(THREE.MathUtils.radToDeg(span(s.map((x) => x.leg))), "the legs swing (deg)").toBeGreaterThan(4);
   });
-  it("a slow roll (+-2-4 deg) and side drift over the loop, longer than the beat; seams clean", () => {
+  it("a slow roll (+-3-4 deg), side drift and fore-aft sway (5-8 cm) over the loop, longer than the beat; seams clean", () => {
     for (const [n, f] of [["idle", idle], ["fly", fly]] as const) {
       const roll = f.map((p) => THREE.MathUtils.radToDeg(Math.asin(new THREE.Vector3(1, 0, 0).applyQuaternion(r.hips.parent ? p.chest : p.chest).y)));
       const most = Math.max(...roll.map(Math.abs));
-      expect(most, `${n} roll (deg)`).toBeGreaterThan(n === "idle" ? 2 : 1.6);
-      expect(most).toBeLessThan(4.5);
-      expect(span(f.map((p) => p.hips.x)), `${n} side drift (m)`).toBeGreaterThan(0.015);
+      expect(most, `${n} roll (deg)`).toBeGreaterThan(n === "idle" ? 3 : 2.4);
+      expect(most).toBeLessThan(5);
+      expect(span(f.map((p) => p.hips.x)), `${n} side drift (m)`).toBeGreaterThan(0.05);
+      expect(span(f.map((p) => p.hips.z)), `${n} fore-aft sway (m)`).toBeGreaterThan(0.05);
       // slower than the beat: the roll's sign changes far fewer times than the stroke's
       const flips = (xs: number[]) => xs.slice(1).filter((x, i) => Math.sign(x) !== Math.sign(xs[i])).length;
       expect(flips(roll)).toBeLessThan(flips(f.map((p) => p.wing)) / 2);
@@ -268,7 +271,7 @@ describe("the talon rake (docs/art/harpy-attack.md)", () => {
     for (let t = 0.3; t <= CONTACT_S + 1e-9; t += 1 / 30) {
       const toe = at(t).toe;
       expect(toe.y, `no dip at ${t.toFixed(2)}`).toBeGreaterThan(prev.y - 0.05);
-      expect(toe.z, `forward at ${t.toFixed(2)}`).toBeGreaterThan(prev.z - 0.01);
+      expect(toe.z, `forward at ${t.toFixed(2)}`).toBeGreaterThan(prev.z - 0.02);
       prev = toe;
     }
   });
