@@ -91,3 +91,19 @@ Round 2 (plan commit cefd1a5): C1-C19 folded into steps 1-5 and the budget line;
 - Non-blocking (verifier note, UI): Chonk "U: shop" is centered on the stall frame (x = -40 + 58 = 18 world on the
   left bank, W - 18 on the right), so half the text falls off the field edge. Next Chonk step: clamp the label's x to
   [textWidth/2 + 4, W - textWidth/2 - 4] and use 16 px, test in chonkStallLogic.test.ts.
+
+### Review step 2 (mode=review, 2026-12-11, commit f182aa9): FAIL (C1)
+- C1 FAIL: `begin()` warms `spawn_slots` for 2 teams x 7 radii = 682 ms on the Mac (M2), ~2 s on a Pi 5, inside the
+  shared arcade-backend event loop: every room in the pod freezes at the first Chonk start after each deploy.
+  `add_player` (lobby) computes (team, 22) lazily, and `spawn_fallback` is not warmed: 24 ms per (team, r) on the Mac
+  (~70 ms Pi) the first time a team is full, inside a tick (S1 target 2 ms).
+  Fix (game-dev, chonk.py): build `_SLOTS` and `_FALLBACK` for all 14 (team, r) once at module import (pod start,
+  before the readiness probe passes), never in begin/add_player/step; and make the full build <= 150 ms on the Mac
+  (8 px fallback grid; slot packing: fewer curves/shifts). Test: import-time build <= 150 ms (2x slack), and a test
+  that `_spawn` never grows `_SLOTS`/`_FALLBACK` (cache keys equal before and after 100 spawns).
+- C7 PASS: first slot touches the stall (gap 1) for r 22-40; back-edge slots stay within the 3r+32 bound
+  (r 37: <= 78 px vs 143). Non-blocking: only 2 slots in reach for r >= 31 where ~4 fit (greedy check); better
+  packing welcome, not required.
+- C8 PASS: `can_shop` = dead or near; used in buy, view, `_bot_shop`; `result` refusal kept. C9 PASS: dead bots run
+  one buy loop per tick. C19 PASS: no new fields beyond `me.shop`. C2 PASS: cue width measured once, clamped label.
+  C3 PASS: no snapshot growth.
