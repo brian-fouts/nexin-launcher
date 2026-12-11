@@ -1654,6 +1654,18 @@ hem (hips at ~1.0 m), so with rotations only the robe can't fold into a heap: th
 hands ~0.5 m above the floor. A true heap needs the hips below the hem plus a squash (plan step 11 / H7: game-dev's
 keep-scale list, or the helper sinking further with the skirt hidden by the floor).
 
+**Die sink (2026-12-11, game-dev, step 11 follow-up).** `wraithFloat.ts` now sinks the hips in `die` on a smootherstep
+of clip time (timed to the clip's own 5%-95% hip drop) from hover height to `DIE.hips` = 0.4 m, keeps die's leg tracks,
+and a floor guard lifts the hips (never back up, so the sink stays monotone) wherever any skinned vertex or joint from
+the hips down would pass below the floor (+1 cm). Measured on the stage file: the robe is weighted 100% to Hips below
+0.9 m, so the guard stops the hips at ~1.12 m (hem 1 cm above the floor; before, the tilted hem went 11 cm through it):
+still a slump. **To get the heap, the artist re-weights the skirt to the (kept, invisible) leg joints**: front skirt to
+Left/RightUpLeg, back skirt above the knee to UpLeg and below it to Left/RightLeg, blending into Hips over the top
+~10 cm; then die's Kneeling Down legs fold the robe and the hips reach ~0.4 m (a crude by-height re-weight already
+reached 0.64 m in the probe). If the kneel still holds the hips up, re-key die's legs to fold flatter (thighs nearer
+horizontal forward, shins tucked back flat). The spine fold (~85 deg) needs no re-key: at hips 0.4 m the raw clip puts
+the head at ~0.65 m and the hands at ~0.4-0.55 m.
+
 **Done means (wraith).**
 1. Reads as a wraith: hooded tattered robe, skull in shadow, skeletal clawed hands, wisps instead of legs.
 2. Floats upright in every clip (spine within 20 deg of vertical); never horizontal.
