@@ -358,6 +358,87 @@ A count over the brief's budget fails that step's review [B1].
 - No console errors. >= 30 FPS on a GPU.
 - All tests pass.
 
+## Level art: real arenas, no dev textures (planned 2026-12-11)
+
+Owner feedback (verbatim, 2026-12-11): "the level art needs to get better. its just dev textures"
+
+**Type:** feedback on an existing game (art). Owner answers: none needed; the art brief
+([docs/art/flintlock-flags.md](../art/flintlock-flags.md), rows 4-10, "Arena look", "Light and surroundings",
+"Flag rooms") already sets every look, source and budget.
+
+**Goal.** Both arenas (Quarry, the default, and Old Fort) are drawn with real CC0 level art in the black-powder
+fantasy style: textured floors per level, cliff faces, stairs for ramps, kit or rock walls, parapets or rock lips,
+flag rooms with flag, banners and braziers, and terrain beyond the edge. Nothing from `gridTex`, `rampTex`, box
+railings, flat wall boxes, the `#14171a` void or the base ring/disc stays. This section **replaces step 4 and the
+flag-room part of step 5** of "Art redo" above, cut into smaller steps so the owner sees progress after each deploy.
+
+**Fixed for every step:**
+- Gameplay, collision and aim unchanged: drawn tops equal `tileBox`/`Heights.ground` (C1), walls draw at
+  `WALL_DRAW` 110, `rayGround` and fog untouched; parapets ≤ 20 tall inside their tile (C2).
+- HUD and viewport sizes never change; no new HUD controls. Only the base hint text changes (step 6).
+- Frame budget (laptops): arena ≤ 24 draw calls and ≤ 150k triangles (R1/R2), one 1024 px texture set per arena
+  shared by all levels with per-level shade from a material colour (R3), no runtime lights, shadows off (R5).
+  Every step records `renderer.info` (calls, triangles, geometries, textures) on both arenas in its commit (B1).
+- Arena code moves out of `flintlockScene.ts` into `flintlockArena.ts` (pure layout) and `flintlockArenaView.ts`
+  (three.js build), so it doesn't collide with the Gunner work (Art redo step 3) in the scene file.
+- No fallback shapes: until the arena art has loaded the HUD shows the loading line; on failure the HUD error
+  (joins the C3 load gate when step 3 lands).
+- Art: CC0 only (Poly Haven, ambientCG, Kenney), each source on /credits (`matchmaker-frontend/src/pages/creditsData.ts`)
+  with "Flintlock Flags" in "used in". Textures and artist pieces ship in the arcade art image
+  (`scripts/art-image.sh arcade-frontend ~/nexin-art-work/stage-arcade`, commit `arcade-frontend/art.lock`); record
+  image growth (S4).
+- Each art step: art-director review on local game-camera screenshots (each flag room, mid-map, a cliff and ramp,
+  the watcher view of the edge, one close-up per new piece) before deploy, then live. Deploy after every step via
+  `scripts/deploy.sh`.
+
+### Steps
+1. **Level-art brief check** (art-director). Confirm or update the brief's rows 4-10 for this pass: exact Poly Haven
+   asset ids and resolutions (`rocky_gravel`, `quarry_wall`, `rocky_terrain`, `forest_ground_04`, `cobblestone_floor_08`
+   already in `public/art-textures/paving`, `stone_fire_pit`), per-level target values, light rig, and the review shot
+   list. Adds a "Level art pass" note to `docs/art/flintlock-flags.md`. Services: none.
+2. **Arena textures in the art image** (artist). Download the 1k CC0 sets (diffuse + normal + roughness, KTX2 or
+   JPG within R3) into `stage-arcade/textures/flintlock/`, grade them to the brief's values, add credits. Tests:
+   `creditsData.test.ts` entries; `test_shared_art.sh`/art-check passes on the new lock. Deploy: arcade-frontend,
+   matchmaker-frontend (credits).
+3. **Layout + floors, cliff faces, light and sky** (game-dev). Pure `arenaLayout(static)` in `flintlockArena.ts`
+   mapping every tile and cliff edge to a piece kind and transform; `flintlockArenaView.ts` draws floors (one merged
+   mesh per level, textured, shade per level) and cliff faces (dressed stone / `quarry_wall`, jitter ≤ 4 never over
+   a walkable top), the brief's sun/hemisphere per arena, sky = fog colour. Temporary: walls and ramps keep their
+   current shapes but take the new stone/rock material. Tests (vitest): tops equal `Heights.ground` ±0.5 on both
+   arenas; cliff faces only where `hs.cliff`; jitter bound; scan of the arena files forbids `gridTex`, `canvasTex`,
+   `CanvasTexture`; diff check `rayGround`/fog vs 8915094. Deploy: arcade-frontend.
+4. **Old Fort walls, stairs, parapets** (game-dev, art-director review). Kenney `wall`/`wall-pillar`/`wall-doorway`
+   with `stoneShader` stretched to 64 x 110, `stairs-stone` on ramp tiles facing uphill, cut-down `wall-half` coping
+   parapets on cliff edges; one InstancedMesh per piece. Tests: piece choice per tile (pillar at ends/corners,
+   doorway at gaps), stairs orientation from the ramp's up direction, parapet height/inset (C2), draw-call count
+   from the layout. Deploy: arcade-frontend.
+5. **Quarry rock pieces** (art-director brief note, artist builds, art-director review). Artist-built rock block
+   (bevelled, broken top, ≤ 200 tris), rock lip ≤ 12 tall, rock-step ramp piece, in `quarry_wall`; game-dev wiring
+   folded in by the artist (same layout slots as step 4) plus `rocks-small`/`rocks-large` scatter on unwalkable
+   edges only. Tests: Quarry layout cases (no cobbles, lip ≤ 12, scatter never on walkable tiles). Deploy:
+   arcade-frontend.
+6. **Flag rooms without circles** (art-director, artist, art-director review). Delete the base ring and disc; the
+   Kenney `flag` on its stand in team dye (no spin, slow sway), two `flag-banner-long` banners, two decimated
+   `stone_fire_pit` braziers (≤ 400 tris) with the shared pooled fire, emissive only; HUD hint becomes "Your base
+   (the flag between your banners and braziers)". Tests: placement transforms per base; scan forbids `RingGeometry`/
+   `CircleGeometry` in arena files; hint text. Deploy: arcade-frontend, matchmaker-frontend (credits).
+7. **Surroundings beyond the edge** (artist, art-director review). Skirt ≥ 600 units each side: Old Fort earth and
+   grass with a road out of each outward gate; Quarry a rock shelf one level above the rim (`rocky_terrain`).
+   Decoration only, not in `rayGround`. Tests: skirt covers the watcher camera's frustum at `far` x1.9 (pure check),
+   skirt not in the ground/aim functions. Deploy: arcade-frontend.
+8. **Perf and docs** (verifier with cto budget). Live GPU check on a laptop-class GPU, 12 players, both arenas,
+   ≥ 30 FPS; record `renderer.info` and FPS here; rewrite "Look and placeholders" for the arena.
+
+**Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, 6+ bot match):
+- Brief Done-means 5-9 and 14 hold: Old Fort reads as a grey keep in late afternoon (cobbles, crenellated kit walls,
+  stone stairs, coping parapets); Quarry as a sunken pit at midday haze (gravel, tool-marked cliffs, rock steps, rock
+  rim, no cobbles); levels told apart by value, darkest at the bottom; terrain and haze beyond the edge, no void;
+  flag rooms read as goals with no ring or disc and a non-spinning flag.
+- No grid lines, chevrons, flat-colour boxes or metal railings anywhere in a frame inspection.
+- Aim, movement and collision feel unchanged; HUD and canvas size identical to before.
+- /credits lists every new source with "Flintlock Flags".
+- Arena ≤ 24 calls, ≤ 150k triangles; ≥ 30 FPS on a GPU; no console errors; all tests pass.
+
 ## Next steps
 
 1. **Gunner art in the arcade** (now steps 2-3 of "Art redo" above). Add `characters/game/gunner.glb` and `characters/guns/game/blunderbuss.glb` (plus
