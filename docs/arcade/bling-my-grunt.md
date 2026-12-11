@@ -334,3 +334,51 @@ names who took your Garage and how far your army was ("army 2900 away"). Scorebo
 7. Final constants listed: INCOME, KILL_PAY, BOUNTY_GARAGE formula, Garage HP formula, SIGHT garage, time limit,
    bot rule (1)-(5), each with the number above or a stated reason for a different one.
 8. "What makes it fun" no longer mentions the Bouncer (game-designer updated it with this brief).
+
+## Step 4 layout spec (level-designer, 2026-12-11)
+
+Built from the brief above; every number comes from `arcade-backend/arcade/games/bling_layouts.py` (data + formulas,
+not wired into bling.py; step 5 builds from it) and is checked by `arcade/tests/test_bling_layouts.py` (39 tests).
+Math only: walk lengths are Dijkstra over the real waypoint graph (wall-clear hops), no game simulation.
+
+**Common:** PLOT 950, WALL 26, GATE 170 mid-side on all 4 sides, EDGE 300, Garage at plot centre, open ground (no
+corridors, no middle plot). Waypoints: 13 per plot (centre, 60 inside and 75 outside each gate, 75 out from each
+corner diagonally); hop cut = 1.5 x nearest centre distance (replaces `d < PLOT + GAP`). Nav build <= 10 ms at n = 8.
+
+| n | layout | SIZE | MIN_ZOOM | VS | Garage centres (map units, origin top left) | GAP | spare | nodes |
+|---|---|---|---|---|---|---|---|---|
+| 2 | pair | 3750 | 0.8 | 1375 | (775,775) (2975,2975) | 1768 | 225 | 26 |
+| 3 | triangle | 5050 | 0.9 | 1222 | (2525,1009) (4275,4041) (775,4041) | 2230 | 53 | 39 |
+| 4 | diamond | 5550 | 0.8 | 1375 | (2775,775) (4775,2775) (2775,4775) (775,2775) | 1485 | 25 | 52 |
+| 5, 6 | hexagon | 7950 | 1.0 | 1100 | (2375,1204) (5575,1204) (7175,3975) (5575,6746) (2375,6746) (775,3975) | 1934 | 43 | 78 |
+| 7, 8 | ring8 | 7950 | 1.0 | 1100 | (775,775) (3975,775) (7175,775) (7175,3975) (7175,7175) (3975,7175) (775,7175) (775,3975) | 2250 | 43 | 104 |
+
+GAP = smallest Euclidean wall-to-wall distance. Spare = smallest margin beyond M = 100 of the separation rule over
+every Garage pair (tightest: 25 at n = 4, adjacent diamond seats, dy 2000 vs 1975 needed); also brute-checked at
+1280x720, 1920x1080, 2560x1080. Yard: PLOT + 100 = 1050 <= VS for every row. SIZE <= 8000, nodes <= 104 <= 200.
+n = 1 (solo) uses pair; 5 and 7 leave one random seat empty (walls stay). Seats assigned at `begin()`.
+
+**Walk and first-clash table** (real nav paths; speed 75 at lv0, 115 at lv10; clash both = 10 + W/2, one = 10 + W;
+bound = 10 + W + 10 s, the live check value):
+
+| n | nearest path | walk lv0 / lv10 | farthest path (lv0) | clash both / one | bound | levels @10 min | kill share | siege lv0 | siege @10 min |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | 3354 | 44.7 / 29.2 s | 3354 (44.7 s) | 32 / 55 s | 65 s | 109.6 | 0.80 | 0.92 | 0.36 |
+| 3 | 3500 | 46.7 / 30.4 s | 3643 (48.6 s) | 33 / 57 s | 67 s | 108.3 | 0.79 | 0.89 | 0.35 |
+| 4 | 3072 | 41.0 / 26.7 s | 4000 (53.3 s) | 30 / 51 s | 61 s | 112.4 | 0.81 | 1.00 (0.996) | 0.38 |
+| 5, 6 | 3200 | 42.7 / 27.8 s | 8120 (108 s) | 31 / 53 s | 63 s | 111.1 | 0.81 | 0.96 | 0.37 |
+| 7, 8 | 3200 | 42.7 / 27.8 s | 9959 (133 s) | 31 / 53 s | 63 s | 111.1 | 0.81 | 0.96 | 0.37 |
+
+All nearest walks in 30-60 s. Levels within +-10% of 111 (model reproduces today: W 10 s, INCOME 4, pay x1 -> 110,
+share 0.84; new walks with old constants -> 79, -29%). Tower + barricade hold = 700/65.5 + 10 + 3000/43.6 = 89 s >=
+W + 5 (max 51.7 s). Minute-10 siege uses Garage HP 3000 x (1 + levels/20) and an army of 6 + L/8 grunts at L/8 levels
+a track, defender walking home at the same move speed. Time limit: 12 x (R + W + F) = 842 s at n = 8 <= 20 min.
+
+**Final constants for step 5** (brief's numbers, none changed): INCOME 5.0 (was 4); grunt bounty
+round(1.8 x (10 + victim levels)) (KILL_PAY 1.8); BOUNTY_GARAGE 300 + 20 x victim levels (~2400 g at minute 10);
+Garage max HP 3000 x (1 + owner levels / 20), current HP rises with the max; SIGHT garage 700 (was 380; >= 0.71 x
+950 + 25); AGGRO 260, SPAWN_EVERY 2.5, time limit 20 min unchanged; `static()` sends `min_zoom` and `view_short`
+from the table. Bot rally rule (1)-(5) exactly as the brief, with "nav walk time" = the Garage-to-Garage path
+length from the layout's waypoint graph / own move speed (precompute the seat x seat matrix at begin()).
+Note n = 4 siege lv0 sits at the 1.0 edge; if step 5's real paths come out shorter than 3072, set GARAGE_HP to
+0.9 x 65.5 x (W + 5) as the brief says.
