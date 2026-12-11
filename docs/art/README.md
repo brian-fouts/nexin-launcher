@@ -215,6 +215,22 @@ in order to attack. the only time it should try to touch the ground is when it d
   back slits, folded on the back in idle too (vampireWings.ts fold retuned to the new rig: wrist peaks 0.33-0.39 m
   over the shoulders, tips above the ankles; the cloak wrap hid the clothes). Full 19.9k tris (body simplified to
   15.7k), 1.7 MB; game LOD 3,399 tris, 417 KB, 1 material. Build scripts: ~/nexin-art-work/vr/scripts/build.sh.
+- **Round 2 (17Rc, 2026-12-11, art-director round 1 fixes):**
+  - Walk: Mixamo "Walking" (Male Standard Walk) at 85% tempo (44 frames, whole-frame loop seam), Spine leaned
+    10 deg forward with Neck/Head -5/-5 so the head stays level. The wing fold follows the back (vampireWings `unbend`
+    0.25 in walk), so it lies against it instead of riding up in a hump.
+  - Idle: breathing added on Spine1/Spine2 (1.5 deg) and the shoulders (3 deg), 3 cycles per loop. Wing life: the
+    peak rises ~3 cm and settles (`foldUp`), then a membrane twitch (`twitch`); the clip starts and ends folded.
+  - Attack: the spine's twist about its length scaled to 35% and the clip turned so the chest's mean heading is
+    straight ahead (the source swings the torso ~200 deg). Wings: one flare on the wind-up, the forward sweep on the
+    strike (reached at 0.42 of the clip, with the arm), then folded; no second pump.
+  - Look: dark horn claws (#2a2220, 8.5 cm, thick base, curved, pale tip only, matte); snarl (upper lip lifted
+    4.5 mm over the canines, lower lip pulled down), a row of small sharp teeth between the fangs, dark gums, the
+    mouth inside dark red (#6a1418). Forearms and hands regraded to the face's ash (no white sleeve luminance) with
+    faint veins. Shirt graded to ~#5d5751. The chest tear is painted opaque (pale-ash skin and blood), because the
+    hole showed the tie's dark inner layer. Wing normals smoothed over welded positions.
+  - Bind box: the wings' rest fold now matches the game fold, so the box the Menagerie scales to 1.9 m is the man
+    (0-1.90 m). Before this, the rest-fold struts hung 0.2 m below the floor and he showed at ~1.72 m.
 - **Creature-from-human rule (new, general):** "a human with X traits" = a human source with the traits added (wings,
   claws, fangs, ears); never an X-creature source with human clothes added.
 

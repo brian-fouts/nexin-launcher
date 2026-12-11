@@ -28,6 +28,10 @@ export const POSES: Record<string, Pose> = {
   // back, forearm up and out to the wrist peak over the shoulder, digits closed back down along it (nearly antiparallel
   // to the forearm, so the membrane between them closes to a strip), hanging just behind the back
   fold: { frame: 'body', dirs: { upper: [0.2, -0.11, -0.15], forearm: [0.45, 1, 0.06] }, fan: { toward: [0.3, -0.94, -0.05], deg: [168, 171, 174] } },
+  // idle life (17Rc): the fold with the elbows lifted a little (the wrist peak rises ~3 cm, then settles), and a twitch
+  // (the struts part a few degrees, the membrane flicks open and shut)
+  foldUp: { frame: 'body', dirs: { upper: [0.2, -0.02, -0.15], forearm: [0.42, 1, 0.04] }, fan: { toward: [0.3, -0.94, -0.05], deg: [168, 171, 174] } },
+  twitch: { frame: 'body', dirs: { upper: [0.2, -0.09, -0.15], forearm: [0.45, 1, 0.06] }, fan: { toward: [0.3, -0.94, -0.05], deg: [156, 163, 170] } },
   // wrapped forward round the body like a cloak, tips in front of the shins
   wrap: { frame: 'body', dirs: { upper: [0.55, 0.45, 0.45], forearm: [0.02, -0.35, 0.95] }, fan: { toward: [-0.1, -1, 0.36], deg: [42, 56, 72] } },
   // flared in the leap: the bind wing swept back and lowered (stays in the Menagerie view), world-aligned
@@ -45,14 +49,18 @@ export const POSES: Record<string, Pose> = {
 const MIX: Record<string, [string, string, number]> = { flinch: ['fold', 'flare', 0.3], half: ['fold', 'flare', 0.45] }
 
 /** Key poses per clip: [seconds, pose]; plus a sway (degrees, cycles per clip, axis) on the roots. */
-export function timeline(name: string, d: number, landing?: number): { keys: [number, string][]; sway?: { deg: number; axis: 'y' | 'z' } } {
+export function timeline(name: string, d: number, landing?: number): { keys: [number, string][]; sway?: { deg: number; axis: 'y' | 'z' }; unbend?: number } {
   const b = WINGS.blend
   switch (name) {
     // folded flat in idle too (17R: the human vampire's clothes stay in view; the cloak wrap hid them)
-    case 'idle': return { keys: [[0, 'fold']], sway: { deg: 3, axis: 'z' } }
-    case 'walk': case 'run': case 'dash': return { keys: [[0, 'fold']], sway: { deg: 4, axis: 'y' } }
+    // with slow life (17Rc): a peak rise and settle mid-clip, a membrane twitch late in it; starts and ends folded
+    case 'idle': return { keys: [[0, 'fold'], [0.3 * d, 'fold'], [0.45 * d, 'foldUp'], [0.6 * d, 'fold'], [0.78 * d, 'fold'], [0.78 * d + 0.12, 'twitch'], [0.78 * d + 0.3, 'fold']], sway: { deg: 3, axis: 'z' } }
+    // the human walk leans 10 deg: the fold follows the back (little lean taken back), so it lies against it, not a hump
+    case 'walk': return { keys: [[0, 'fold']], sway: { deg: 4, axis: 'y' }, unbend: 0.25 }
+    case 'run': case 'dash': return { keys: [[0, 'fold']], sway: { deg: 4, axis: 'y' } }
     case 'hiss': return { keys: [[0, 'fold'], [0.25, 'flare'], [Math.max(0.85, d - 0.5), 'flare'], [Math.max(1.1, d - 0.15), 'fold']] }
-    case 'attack': return { keys: [[0, 'fold'], [0.2 * d, 'flare'], [0.34 * d, 'flare'], [0.45 * d, 'strike'], [0.6 * d, 'flare'], [0.85 * d, 'fold']] }
+    // one flare on the wind-up, the forward sweep on the strike, then folded (17Rc: no second pump)
+    case 'attack': return { keys: [[0, 'fold'], [0.2 * d, 'flare'], [0.36 * d, 'flare'], [0.42 * d, 'strike'], [0.55 * d, 'strike'], [0.8 * d, 'fold']] }
     case 'pounce': {
       const land = landing ?? 0.7 * d
       return { keys: [[0, 'fold'], [Math.min(0.5 * land, land - 0.3), 'leap'], [land - 0.05, 'leap'], [land + b, 'fold']] }
@@ -220,7 +228,7 @@ function wingClip(clip: THREE.AnimationClip, r: Rig): THREE.AnimationClip {
       const A = localsAt(a, wi), L = next && u > 0 ? A.map((x, k) => x.clone().slerp(localsAt(next[1], wi)[k], u)) : A
       // the wings take only part of the spine's lean, so a crouch folds them over the back, not out like sails
       const crumpled = (name: string) => POSES[name]?.frame === 'model' // world-frame poses take no spine compensation
-      const k = WINGS.unbend * (crumpled(a) ? (next ? u : 0) : 1) * (next && crumpled(next[1]) ? 1 - u : 1)
+      const k = (plan.unbend ?? WINGS.unbend) * (crumpled(a) ? (next ? u : 0) : 1) * (next && crumpled(next[1]) ? 1 - u : 1)
       if (k > 0) {
         // the spine's lean (pitch and roll, not its heading) away from its bind pose, taken back by k
         up.set(0, 1, 0).applyQuaternion(rel.copy(spineQ).multiply(bindInv))
