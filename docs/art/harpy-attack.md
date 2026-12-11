@@ -2,7 +2,11 @@
 
 Art-director, mode=diagnose, 2026-12-11, from `scripts/art-motion.py` recordings of the current code (after a668e29),
 side + game camera, 15 fps. Owner confirmed the earlier whole-Harpy diagnosis ("that sounds about right") and asked for
-everything wrong with the attack and the wanted fix. Status: **spec only, not built**.
+everything wrong with the attack and the wanted fix. Status: **approved by the owner 2026-12-11 ("lets try it"), building on the current model**.
+
+Owner rule added the same day: wings never stop while airborne (docs/art/README.md). This spec therefore also
+covers the **fly and hover clips**: both must get a continuous visible wingbeat (today they are a frozen glide), and
+the attack's recovery phase-matches that beat.
 
 Target: Castle Squabble Harpy hits **air only**, reach 30, attack every 1.2 s, height 76, hovers at 80: the target is a
 flier at her own height in front of her.

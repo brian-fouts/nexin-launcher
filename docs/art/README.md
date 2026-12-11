@@ -115,6 +115,11 @@ in order to attack. the only time it should try to touch the ground is when it d
   strike is talons or beak, never a wing/arm swipe. `airborne.ts` (arcade-frontend `src/td/render/`, matchmaker-frontend
   `src/pages/`, tested) builds a Mixamo flier's attack and hit over its hover clip: attack = a talon rake (legs swing
   down and forward) with a head lunge, hit = a small knock of the chest and head; other ground clips = the hover.
+- **Wings never stop while airborne** (owner, 2026-12-11: "if a flying creature stops flapping their wings they probably
+  fall out of the air. gliding is possible if you can guarantee momentum. we cant"). Every airborne clip (idle/hover,
+  fly, attack, hit) shows a visible wingbeat the whole clip: no frozen or gliding wings, no held poses. Only the death
+  may stop the wings (it is falling). Review check: in every airborne clip's strip the wings are at clearly different
+  stroke positions across the frames, with at least one full down+up stroke per clip.
 - The death clip must end lying on the ground (no sinking, no drift); the game drops the root from altitude to the
   ground while it plays (`fallHeight`, Menagerie `fallStep`).
 - Prefer a source clip that is airborne already; review renders show every clip at hover height.
