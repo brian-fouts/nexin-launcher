@@ -697,6 +697,8 @@ lands.
   `roll_cd` becomes `jump_cd`. The client draws the root at `ground + jz`, and the client and server deploy
   together.
 
+**CTO plan review (2026-12-11, CHANGES):** J1-J12 in docs/tech/flintlock-flags.md "jump replaces roll", folded into steps 1-5 by id.
+
 ### Steps
 1. **Jump replaces roll** (game-dev; arcade-backend, arcade-frontend).
    - Backend: `JUMP_*` constants, `Gunner.jump` state (t, dir, z0, vz), `_jump()`, an air branch in `_tick_gunner`
@@ -706,6 +708,17 @@ lands.
      Space sends `jump`. The scene lifts the Gunner by `jz` and plays `run` in the air until step 4 brings the jump
      clip (the `roll` clip is no longer used). Takeoff whoosh and a landing thud come from the existing set.
    - Docs: Rules, Controls and "What makes it fun" say jump.
+   - CTO (docs/tech/flintlock-flags.md J1-J3, J7-J9):
+     - J1: one height source `feet_z(g)` = ground + jz, used by the shot hit test, the muzzle and lob origins and
+       blast/tar reach; `sight_lv(g)` (takeoff level) is used for sight/fog only. A grep test fails on any other
+       `ground(g.x, g.y)` read on a Gunner.
+     - J2: air movement is substepped at <= R/2 = 9 u (as knockback), and "ground above z blocks" is checked for
+       every tile under the body circle.
+     - J3: a landing never ends inside a wall, a higher tile or a mantlet.
+     - J7: `act:"jump"` counts only if alive, grounded, off cooldown, not stuck and no result; the direction comes
+       from server state.
+     - J8: the client treats a missing `jz` as 0; the state message grows <= 1%.
+     - J9: `jz` is interpolated like x/y, with zero per-frame allocations.
    - pytest:
      - apex < LH.
      - The `reach(drop)` formula matches the server's own step within R for drops 0/1/2 (one 1 s jump each).
@@ -716,6 +729,11 @@ lands.
      - A ball at ground+30 misses a jumper at apex (feet at 48) and hits one standing.
      - Sight uses the takeoff level. Knockback still drops off a ledge and never climbs.
      - The jump keeps the grace. `act:"roll"` does nothing.
+     - J2: jump + max knockback into a 1-tile wall or a higher tile never ends past it or on top.
+     - J3: landing on a mantlet's tile and at a cliff foot ends outside both.
+     - J7: 30 jump messages in 1 s give one jump.
+     - J1: the grep test for Gunner height reads.
+     - J8: the state message size with 12 Gunners grows <= 1%.
    - vitest: jumpVerb, Space -> jump, the Gunner y = ground + jz, and no "roll"/"Roll" left in the flintlock client
      (grep).
    - Deploy arcade-backend arcade-frontend.
@@ -723,10 +741,13 @@ lands.
    - `field()` adds jump edges: a straight line in each of the 4 directions to the first standable tile within
      `reach(drop) - R`, using the same "ground > z blocks" rule. `_bot_steer` sends `jump` from the takeoff tile,
      facing the edge.
+   - J6: the jump edges are built once per arena and reused by every `field()`; the per-tick bot decision is an
+     O(1) lookup.
    - Tests:
      - A bot on Quarry's level-2 nest reaches the level-0 floor by jumping.
      - The field never routes up a cliff.
      - 600 ticks at 12 bots stay within 10% of the step-1 time.
+     - J6 pytest timings: the edge build takes <= 20 ms and a `field()` <= 5 ms.
    - Deploy arcade-backend.
 3. **Ledge-to-platform gaps on both arenas** (game-designer brief -> level-designer -> game-designer review;
    arcade-backend, arcade-frontend).
@@ -740,6 +761,8 @@ lands.
      - Every designed gap is crossable with a margin of at least R (`reach` formula).
      - No spot, power-up or barrel sits in a gap.
      - L1/L2 arena budgets hold.
+     - J12: every non-wall tile is reachable and escapable (walking plus jump edges).
+   - J11: rerun the L1/L2 arena budgets and the B1 render counts on both arenas; record them in the commit message.
    - The art-director checks game-camera screenshots of each gap (cliff faces on both sides, no z-fighting) before
      deploy.
    - Deploy arcade-backend arcade-frontend.
@@ -749,10 +772,13 @@ lands.
      `jump_air` loop and `jump_land` (about 0.15 s, knees absorb). The body reacts and nothing glides.
    - Live in the Menagerie for owner review, with 2 views x clip strips. Then `scripts/art-image.sh arcade-frontend`
      and update the credits.
+   - J10: the three clips add <= 150 KB to the Gunner GLB, the bone count is unchanged, and the `roll` clip is
+     removed from the file.
    - Deploy matchmaker-frontend arcade-frontend.
 5. **Wire the jump clips** (game-dev; arcade-frontend).
    - The scene plays `jump_up` on a `jz` rise, `jump_air` while `jz > 0`, and `jump_land` on touchdown, with 0.15 s
      fades. Drop `roll` from the clip list and the art doc's "Gunner in motion".
+   - J9: the jump clip actions are created once per Gunner at load, never per jump.
    - vitest: the clip chooser for the jz sequence (pure function).
    - Deploy arcade-frontend.
 
