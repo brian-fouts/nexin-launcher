@@ -47,7 +47,7 @@
 #   4b9ed2360a3aadfa52a60e18b16c33e08078d66ea4380a3ffc601966a6d525a5  characters/game/skeleton.glb
 #   a1b224805339058c0f0052f3d1ad77f294f84fda92785fcd964ad9426716293c  characters/game/swordsman.glb
 #   3a9691006fb59300f05b904fca4ba7bbe7d4637b919646af30482265626666e5  characters/game/troll.glb
-#   762e70e5e042b58af041d0e58232240db0206675d2b5d8620a995db17c04214c  characters/game/vampire-demon.glb
+#   1f62b520d20844f17fb153373afee9f0f90a42b6126a11d08495a3a6338b6c08  characters/game/vampire-demon.glb
 #   1592bb6fac890d3dbff470282bbdc1071d268f26e5182cbf363fcd9b8c78fcf8  characters/game/vampire.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
@@ -70,13 +70,15 @@
 #   5e4998f114e731b927efc9b19f0993ebc103a1572f873e616124832a20b986bb  characters/skeleton.glb
 #   a64bd8179423d6a121769f86890a82113d8fd120884873414a327dbb440ccd69  characters/swordsman.glb
 #   6f783dad85c1317cab5cbd5a6e81c44cdede29deaf2af46f0abf5783a23d761f  characters/troll.glb
-#   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  characters/vampire-demon.glb
+#   dcebdaa7ac1d3ea2c1c5474cb59f44d357c44fd452df689a18a7044dfba4ab3c  characters/vampire-demon.glb
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
 #   94f2ca2a58d761b2c5b91f97a73050beabf0a5889beb6a92fefeb6e47463daf2  characters/warrok.glb
 #   0f3e0bcb4335984204515562f40512038a4b4d38511877eb858582ab5bf757b6  characters/wendigo.glb
 #   f29c2be8844cacacf3415762f892ce5b8ce5747302282e3f434cfe34306d28c7  characters/zombie.glb
 #   3cbe5438ab551c36b6afce3f025a7555b2be7b9d18ef407775dd8cba7c306d88  parked/fae-sorceress.glb
 #   f8f9361beae15f90e03ab4897607ee7f7f85d95c6a1f12dffde9b8873407ed56  parked/game/fae-sorceress.glb
+#   762e70e5e042b58af041d0e58232240db0206675d2b5d8620a995db17c04214c  parked/game/vampire-albine.glb
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
+#   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:6b0d318d697c74904fbc3f6ef0f0308d42622bf5e4adfc47278783c7987ce43f
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:eae471e2271d65441a7d06226173b4cb460e3b95a4e792ad1d164d72437fa534
