@@ -6,8 +6,8 @@
 > [docs/tech/flintlock-flags.md](../tech/flintlock-flags.md) (R1-R5, A1-A5, C1-C6, S1-S4).
 > Code read: `arcade-frontend/src/games/flintlockScene.ts`, `flintlockLogic.ts`, `arcade-backend/arcade/games/flintlock.py`.
 > Live look: `~/Documents/elimination-tournament-research/screenshots/oldfort-fight.png`. At the game camera
-> (`CAM` up 820, back 430, fov 45, 1400x820), a Gunner is about **25 px tall**. Every readability call below is made
-> at that size.
+> (`CAM` up 820, back 430, fov 45), a Gunner is about **25 px tall** on a small canvas and 40-64 px on the real
+> 1400x620 canvas (step 2 measure). Every readability call below is made at 25 px, the worst case.
 
 ## Owner's words
 
@@ -68,11 +68,16 @@ and for the ball-shaped shell or bomb geometry if the artist's model is not used
 
 ## Team colour on the Gunner (mask)
 
-- **Coverage:** the hood and the outer face of the cloak, everything a steep camera sees from above and behind.
-  Leather armour, skin, the gun and the oxblood trim keep the approved colours. At 25 px the hood and the cloak are
-  about 40% of the Gunner's pixels, so they carry the team.
-- **The dye:** a dyed wool, not paint. It is muted and keeps the fabric's light and shade (tint = luma(base) x dye x 1.6,
-  blended by the mask; no flat fill, no emissive).
+- **Coverage:** the hood (outside and the inside of its rim) and the cloak, both its outer face and its lining
+  where the lining shows from the front. Leather armour, skin, the gun and the oxblood edge trim keep the approved
+  colours. The team must read **from every facing**: seen from the back the cloak carries it; facing the camera,
+  the hood, the lining and the cloak edges at the shoulders must still be at least a quarter of the Gunner's
+  pixels at 25 px (step 2 review: with the outer face alone, a Gunner facing the camera showed only a hood tip).
+- **The dye:** a dyed wool, not paint. It is muted and keeps the fabric's light and shade: tint = base / mean(base over
+  the masked cloth) x dye, so the cloth's mean equals the dye (the cloak texture is very dark, linear luma about 0.03,
+  so a fixed luma factor turns both teams black). Blended by the mask; no flat fill, no emissive. Lit highlights
+  must stay wool: HSV saturation at most about 0.55 for Green and 0.75 for Red on the brightest folds, never a
+  lime or scarlet plastic sheen.
   - **Red team: deep madder `#8e2a22`** (dark).
   - **Green team: pale lichen green `#93c07a`** (light).
   - The lightness gap is about L* 33 against L* 73, so the teams separate in greyscale and for red-green colour
