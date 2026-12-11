@@ -46,3 +46,9 @@ export function goldPopups(e: { tm: number; share: number; cb: number; bounty: n
   return out;
 }
 
+
+/** Where the "Respawning in…" countdown goes (screen px): the middle, or just above the open shop popover so the
+ *  popover never covers it (owner 2026-12-11: you can shop while dead). */
+export function respawnY(h: number, bottom: number, shopH: number): number {
+  return shopH > 0 ? Math.min(h / 2, h - bottom - shopH - 24) : h / 2;
+}

@@ -5,7 +5,7 @@ instant kill. Hook a teammate to rescue them, hook the river snacks for power-up
 import math
 
 from . import route
-from .base import BaseGame, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
+from .base import BaseGame, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
 
 # owner: "the map is too wide. each side should be about 1.5x as wide as the current river, and the hook should go all
 # the way across when standing at the rivers edge": the river stays 120, each bank is 180
@@ -141,6 +141,95 @@ def in_sight(x1, y1, x2, y2, r=0.0):
                for ox, oy in ((0, 0), (px, py), (-px, -py)))
 
 
+
+def stall_gap(x, y, rect):
+    """Distance from (x, y) to the nearest point of rect (0 inside)."""
+    sx, sy, sw, sh = rect
+    return dist(x, y, clamp(x, sx, sx + sw), clamp(y, sy, sy + sh))
+
+
+def _spot_ok(team, x, y, r):
+    """A chonk of radius r fits at (x, y): on the field, on its own bank, clear of rocks and stalls."""
+    lo, hi = (r, RIVER_L - r) if team == 0 else (RIVER_R + r, W - r)
+    return (lo <= x <= hi and r <= y <= H - r
+            and all(stall_gap(x, y, rc) >= r + 1 for rc in ROCKS + SHOPS))
+
+
+SPAWN_SLOTS = 10  # one team never has more than this many chonks
+_SLOTS: dict = {}
+_FALLBACK: dict = {}
+
+
+def _curve(team, r, d):
+    """Points (about 4 px apart, free spots only) on the curve at gap d around the stall's open sides, in order along it: the top face
+    from the outer edge, the corner arc, the front, the other arc, the bottom face back to the edge."""
+    sx, sy, sw, sh = SHOPS[team]
+    cy = sy + sh / 2
+    pts = []
+    for yy in range(-int(sh / 2 + d), int(sh / 2 + d) + 1, 4):
+        ex = max(0.0, abs(yy) - sh / 2)
+        face = [float(u) for u in range(r + 1, sw, 4)] if ex >= d else []
+        for u in (face if yy < 0 else []) + [sw + math.sqrt(max(0.0, d * d - ex * ex))] + face[::-1] * (yy > 0):
+            pts.append((u if team == 0 else W - u, cy + yy))
+    return [p for p in pts if _spot_ok(team, *p, r)]
+
+
+def spawn_slots(team, r):
+    """Spawn slots for a chonk of radius r, generated from the real geometry (C7) and cached per (team, r).
+    First the band in front of your own stall within SHOP_REACH (center gap r..r + SHOP_REACH), centers 2r + 2 apart:
+    the slot touching the stall's front first, then the packing that fits the most, nearest first. Then spread along
+    the back edge (u <= stall front + 2r) away from the stall, so a full team never stacks in one spot (G1).
+    u = distance from your bank's outer edge."""
+    key = (team, r)
+    if key in _SLOTS:
+        return _SLOTS[key]
+    stall = SHOPS[team]
+    sx, sy, sw, sh = stall
+    cy = sy + sh / 2
+
+    def ok(x, y, chosen):  # curve points are already free of rocks and stalls
+        return all(dist(x, y, px, py) >= 2 * r + 2 for px, py in chosen)
+    curves = [_curve(team, r, r + 1 + i) for i in range(0, SHOP_REACH, 3)] + [_curve(team, r, r + SHOP_REACH)]
+    near = sorted((p for c in curves for p in c), key=lambda p: (stall_gap(*p, stall), abs(p[1] - cy)))
+    seed = near[:1]
+    best: list = []
+    for start in ([], [s for s in seed if s]):  # with and without the touching front slot
+        for curve in curves:
+            for shift in range(0, r // 2 + 1, 2):
+                chosen = list(start)
+                for p in curve[shift:]:
+                    if ok(*p, chosen):
+                        chosen.append(p)
+                for p in near:  # whatever still fits, nearest first
+                    if ok(*p, chosen):
+                        chosen.append(p)
+                if (len(chosen), bool(start)) > (len(best), bool(best) and best[0] == seed[0]):
+                    best = chosen
+    out = sorted(best, key=lambda p: (stall_gap(*p, stall), abs(p[1] - cy)))
+    # then the back edge, walking outward from the stall (alternating sides, nearest first)
+    for k in range(0, int(H / 2), 2):
+        if len(out) >= SPAWN_SLOTS:
+            break
+        for y in (cy - k, cy + k):
+            for u in range(r + 1, int(sw + 2 * r) + 1, 4):
+                x = u if team == 0 else W - u
+                if _spot_ok(team, x, y, r) and ok(x, y, out):
+                    out.append((x, y))
+                    break
+    _SLOTS[key] = out
+    return out
+
+
+def spawn_fallback(team, r):
+    """Every free point on your bank (4 px grid), nearest to the stall first: used only when every slot is taken."""
+    key = (team, r)
+    if key not in _FALLBACK:
+        xs = range(0, RIVER_L + 1, 4) if team == 0 else range(RIVER_R, W + 1, 4)
+        pts = [(x, y) for x in xs for y in range(0, H + 1, 4) if _spot_ok(team, x, y, r)]
+        _FALLBACK[key] = sorted(pts, key=lambda p: stall_gap(p[0], p[1], SHOPS[team]))
+    return _FALLBACK[key]
+
+
 class Chonk:
     def __init__(self, pid, name, team, color):
         self.pid, self.name, self.team, self.color = pid, name, team, color
@@ -226,6 +315,12 @@ class Game(BaseGame):
         self._spawn(c)
         return True
 
+    def begin(self):
+        # spawn slots for every chonk size, computed once per process here so no tick pays for them mid-match (C1)
+        for team in (0, 1):
+            for lv in range(MAX_CHONK + 1):
+                spawn_slots(team, BASE_R + 3 * lv)
+
     def command(self, pid, msg):
         c = self.chonks.get(pid)
         if not c:
@@ -253,17 +348,20 @@ class Game(BaseGame):
     # ---------------------------------------------------------------- shop
     @staticmethod
     def near_shop(c):
-        """Close enough to your own bank's shop to use it ("usable only very close")."""
-        sx, sy, sw, sh = SHOPS[c.team]
-        nx, ny = clamp(c.x, sx, sx + sw), clamp(c.y, sy, sy + sh)
-        return c.alive and dist(c.x, c.y, nx, ny) <= c.r + SHOP_REACH
+        """Body within SHOP_REACH of your own bank's stall (a dead chonk's position doesn't count)."""
+        return c.alive and stall_gap(c.x, c.y, SHOPS[c.team]) <= c.r + SHOP_REACH
+
+    @classmethod
+    def can_shop(cls, c):
+        """Owner 2026-12-11: "can shop while dead". Dead anywhere, or alive and within reach of your own stall (C8)."""
+        return not c.alive or cls.near_shop(c)
 
     def buy(self, pid, slot) -> bool:
         """One level of `slot`. Every check is the server's (tech X2): slot whitelist, shop range, flat price, cap."""
         c = self.chonks.get(pid)
         if c is None or self.result or not isinstance(slot, str) or slot not in SHOP_STATS:
             return False
-        if c.up[slot] >= SHOP_MAX_LEVEL or c.gold < SHOP_PRICE or not self.near_shop(c):
+        if c.up[slot] >= SHOP_MAX_LEVEL or c.gold < SHOP_PRICE or not self.can_shop(c):
             return False
         c.gold -= SHOP_PRICE
         c.spent += SHOP_PRICE
@@ -293,15 +391,17 @@ class Game(BaseGame):
         """x kept on that bank, out of the river."""
         return min(x, RIVER_L - r) if bank == 0 else max(x, RIVER_R + r)
 
-    def _home(self, c):
-        return (40, RIVER_L - 40) if c.team == 0 else (RIVER_R + 40, W - 40)
-
     def _spawn(self, c):
-        lo, hi = self._home(c)
-        for _ in range(20):
-            x, y = self.rng.uniform(lo, hi), self.rng.uniform(80, H - 80)
-            if not any(point_in_rect(x, y, rc, c.r + 4) for rc in ROCKS + SHOPS):
-                break
+        """Owner 2026-12-11: "spawn next to the shop". First spawn slot (spawn_slots) free of other chonks, else the
+        nearest free point to the stall on your bank (C7)."""
+        r = c.r
+        others = [o for o in self.chonks.values() if o is not c and o.alive]
+
+        def free(x, y):
+            return all(dist(x, y, o.x, o.y) >= r + o.r + 2 for o in others)
+        x, y = next(((x, y) for x, y in spawn_slots(c.team, r) if free(x, y)), (None, None))
+        if x is None:
+            x, y = next(((x, y) for x, y in spawn_fallback(c.team, r) if free(x, y)), spawn_slots(c.team, r)[0])
         c.x, c.y = x, y
         c.hp, c.alive, c.shield, c.dragged_by = c.max_hp, True, SHIELD, None
         c.life_hits = 0
@@ -591,9 +691,8 @@ class Game(BaseGame):
         BOT_SHOP_AT levels and stand on their own bank they walk to the shop and buy the even spread (lowest stat first).
         True while on the way (ai["path"] holds the waypoints)."""
         ai = c.ai
-        if self.near_shop(c):
-            while self.buy(c.pid, min(SHOP_STATS, key=lambda s: (c.up[s], SHOP_STATS.index(s)))):
-                pass
+        if self.can_shop(c):
+            self._bot_buy(c)
             ai["path"] = []
             return False
         if not ai["path"]:
@@ -630,8 +729,14 @@ class Game(BaseGame):
                         best, via = d, (px, py)
         return [via, goal] if via else [goal]
 
+    def _bot_buy(self, c):
+        """One buy loop: the even spread (lowest stat first) while gold and range allow."""
+        while self.buy(c.pid, min(SHOP_STATS, key=lambda s: (c.up[s], SHOP_STATS.index(s)))):
+            pass
+
     def _bot(self, c, dt):
-        if not c.alive:
+        if not c.alive:  # owner 2026-12-11: "can shop while dead"; bots too, one buy loop per tick (C9)
+            self._bot_buy(c)
             return
         ai = c.ai
         ai["t"] -= dt
@@ -705,7 +810,7 @@ class Game(BaseGame):
         if me:
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "respawn": round(max(0, me.respawn), 1),
                          "cd": round(me.cd, 1), "range": me.hook_range, "x": r1(me.x), "y": r1(me.y),
-                         "gold": int(me.gold), "up": me.up, "shop": self.near_shop(me)}
+                         "gold": int(me.gold), "up": me.up, "shop": self.can_shop(me)}
         return out
 
     def static(self):

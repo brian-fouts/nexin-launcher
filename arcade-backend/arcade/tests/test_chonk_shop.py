@@ -63,8 +63,16 @@ def test_shop_only_works_very_close_to_your_own_bank_shop():
     at_shop(b)
     b.x -= ch.SHOP_REACH + 2
     assert not g.buy(b.pid, "armor")
-    at_shop(b)
+    # owner 2026-12-11 "can shop while dead" (C8, C19): dead anywhere = OK, alive + far = refused, after the end = refused
+    b.x, b.y = ch.RIVER_R + b.r, 100
+    assert not g.can_shop(b) and not g.buy(b.pid, "armor")
     b.alive = False
+    assert g.can_shop(b) and g.buy(b.pid, "armor") and b.up["armor"] == 1
+    assert g.view(b.pid)["me"]["shop"] is True
+    g.result = "Left bank won 15-0"
+    assert not g.buy(b.pid, "armor") and b.up["armor"] == 1
+    b.alive = True
+    at_shop(b)
     assert not g.buy(b.pid, "armor")
 
 
@@ -351,6 +359,21 @@ def test_bots_walk_to_the_shop_and_buy_the_even_spread():
         lv = sorted(c.up.values())
         assert lv[-1] - lv[0] <= 1  # even spread: lowest stat first
         assert c.spent == c.bought * ch.SHOP_PRICE
+
+
+def test_dead_bots_buy_the_even_spread_once_per_tick():
+    g = ch.Game({"kill_limit": 99}, random.Random(4))
+    pid = g.add_bot()
+    g.begin()
+    c = g.chonks[pid]
+    c.x, c.y = ch.RIVER_L - c.r if c.team == 0 else ch.RIVER_R + c.r, 100  # died far from the stall
+    c.alive, c.respawn, c.gold = False, 2.0, 5 * ch.SHOP_PRICE + 50
+    calls = []
+    real = g._bot_buy
+    g._bot_buy = lambda b: (calls.append(b.pid), real(b))
+    g.step(DT)
+    assert calls == [pid]  # one buy loop this tick
+    assert c.bought == 5 and max(c.up.values()) - min(c.up.values()) <= 1 and c.gold < ch.SHOP_PRICE
 
 
 def test_bots_never_buy_out_of_range():

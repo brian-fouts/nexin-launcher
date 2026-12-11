@@ -18,3 +18,11 @@ export function stallFrame(tm: number, lit: boolean): string {
 export function stallPlace([x, y]: [number, number, number, number]): [number, number, number, number] {
   return [x + STALL_FRAME.x0, y + STALL_FRAME.y0, STALL_FRAME.w, STALL_FRAME.h];
 }
+
+/** Size of the "U: shop" cue over your stall (CTO step 1 review: 16 px). */
+export const CUE_PX = 16;
+/** The cue's center x, kept fully on the field: [textWidth/2 + 4, W - textWidth/2 - 4] (the stall hugs the edge). */
+export function cueX(center: number, textWidth: number, fieldW: number): number {
+  const lo = textWidth / 2 + 4, hi = fieldW - textWidth / 2 - 4;
+  return lo > hi ? fieldW / 2 : Math.min(hi, Math.max(lo, center));
+}

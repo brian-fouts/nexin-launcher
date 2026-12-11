@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STALL_FOOT, STALL_FRAME, STALL_SCALE, stallFrame, stallPlace } from "./chonkStallLogic";
+import { CUE_PX, STALL_FOOT, STALL_FRAME, STALL_SCALE, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
 
 // the baked frames' bytes, through node's fs (the project has no node types, so it's loaded untyped)
 const FILES = Object.keys(import.meta.glob("../../public/sprites/chonk-sticks/stall-*.png"));
@@ -41,5 +41,24 @@ describe("chonk shop stall sprite (docs/art/chonk-shop.md Part A)", () => {
       total += b!.length;
     }
     expect(total).toBeLessThanOrEqual(250 * 1024);
+  });
+});
+
+describe("the \"U: shop\" cue over the stall (CTO step 1 review)", () => {
+  const W = 480, tw = 52;
+  it("is 16 px", () => expect(CUE_PX).toBe(16));
+  it("stays fully on the field over both stalls", () => {
+    for (const rect of [[0, 420, 36, 60], [W - 36, 420, 36, 60]] as [number, number, number, number][]) {
+      const [sx, , sw] = stallPlace(rect);
+      const x = cueX(sx + sw / 2, tw, W);
+      expect(x - tw / 2).toBeGreaterThanOrEqual(4);
+      expect(x + tw / 2).toBeLessThanOrEqual(W - 4);
+    }
+  });
+  it("keeps the stall's center when that already fits, and centers a label wider than the field", () => {
+    expect(cueX(200, tw, W)).toBe(200);
+    expect(cueX(18, tw, W)).toBe(tw / 2 + 4);
+    expect(cueX(W - 18, tw, W)).toBe(W - tw / 2 - 4);
+    expect(cueX(0, 600, W)).toBe(W / 2);
   });
 });

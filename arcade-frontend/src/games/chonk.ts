@@ -8,8 +8,8 @@ import { FOG, drawFog, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
-import { stallFrame, stallPlace } from "./chonkStallLogic";
-import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, type ChonkStatic } from "./chonkShopLogic";
+import { CUE_PX, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
+import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, respawnY, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -30,10 +30,13 @@ export default function chonk(c: GameCtx): GameClient {
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
   // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and "U: shop"
-  // shows at the stall then); it closes on its own when you walk off. The client only sends intent ({act: "buy", slot});
+  // shows at the stall then); it closes on its own when you walk off. It's also open to you while you're down (server
+  // `me.shop` = can_shop: dead, or alive at your stall). The client only sends intent ({act: "buy", slot});
   // range, price, cap and slot are the server's checks.
   let stat: ChonkStatic | null = null;
-  let near = false;
+  let near = false; // I can shop now (server me.shop)
+  let atStall = false; // ... and I'm standing at my stall (alive): the lantern + "U: shop" cue
+  let cueW = 0; // the cue's text width at CUE_PX, measured once
   let myTm = -1;
   const avail = new ShopAvailability();
   const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks", (slot) => c.send({ act: "buy", slot })) : null;
@@ -41,7 +44,7 @@ export default function chonk(c: GameCtx): GameClient {
     if (!shop) return;
     if (shop.isOpen) shop.close();
     else if (near) shop.open();
-    else c.toast("Walk up to your shop (the stall at your bank's outer edge) to buy", "#ffd43b");
+    else c.toast("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b");
   };
   if (shop) shell.setTiles([{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
     desc: "the six upgrades: lit while you stand at your stall (or click the stall); click an item to buy", onClick: toggleShop }]);
@@ -77,15 +80,16 @@ export default function chonk(c: GameCtx): GameClient {
       snaps.push(g, now);
       const myId = g.me?.id;
       near = !!g.me?.shop;
+      atStall = near && !!g.me?.alive;
       myTm = g.me?.tm ?? -1;
       if (shop && stat && g.me) {
         if (avail.update(near, shop.isOpen) === "close") shop.close();
         if (avail.changed) shell.bar.update("shop", { ready: near }); // the lit tile: class toggled on change only (C2)
         if (near || shop.isOpen) shell.hideTip(); // the tip said "walk up to the stall": done, and it would cover the stall
         const items = chonkShopItems(stat, g.me.up ?? {});
-        shop.update(items, g.me.gold ?? 0, !near || !g.me.alive);
+        shop.update(items, g.me.gold ?? 0, !near);
         shell.afford(g.me.gold ?? 0, items.filter((i) => i.level < i.max).map((i) => ({ label: i.label, cost: i.cost,
-          how: "walk up to the stall at your bank's outer edge, press U and click it" })));
+          how: "walk up to the stall at your bank's outer edge (or while you're down), press U and click it" })));
       }
       for (const e of events) {
         if (e.k === "throw") {
@@ -143,11 +147,12 @@ export default function chonk(c: GameCtx): GameClient {
       g2.fillStyle = "rgba(76,201,240,.10)"; g2.fillRect(g.w - 8, 0, 8, g.h);
       for (const [x, y, ww, hh] of g.rocks) drawRock(g2, x, y, ww, hh);
       g2.save(); g2.beginPath(); g2.rect(0, -g.h, g.w, 3 * g.h); g2.clip(); // the stalls' shadows stop at the map's outer edges
-      stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && near)); // the lantern burns while I can shop
+      stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();
-      if (shop && near && !shop.isOpen && stat && g.me) { // the availability cue at my stall (shop closed: it never opens itself)
+      if (shop && atStall && !shop.isOpen && stat && g.me) { // the availability cue at my stall (shop closed: it never opens itself)
         const [sx, sy, sw] = stallPlace(stat.shops[g.me.tm]);
-        label(g2, CUE, sx + sw / 2, sy - 6, 14, "#ffd43b");
+        if (!cueW) { g2.font = `600 ${CUE_PX}px system-ui, sans-serif`; cueW = g2.measureText(CUE).width; }
+        label(g2, CUE, cueX(sx + sw / 2, cueW, g.w), sy - 6, CUE_PX, "#ffd43b"); // kept on the field (the stall hugs the edge)
       }
       blood.draw(g2, now);
       if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
@@ -260,9 +265,13 @@ export default function chonk(c: GameCtx): GameClient {
         { key: "kills", icon: "🪝", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" },
         { key: "bought", icon: "⚒", value: row.b ?? 0, title: "upgrade levels bought" }] : []);
       shell.select(row ? { title: `${row.n}${me.alive ? "" : " (down)"}`, rows: [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`], ["Hook", me.cd > 0 ? `${me.cd.toFixed(1)}s` : "ready"],
-          ["Shop", near ? "U or click the stall" : "walk to your stall"]],
+          ["Shop", !near ? "walk to your stall" : me.alive ? "U or click the stall" : "U: shop while you're down"]],
         hint: "right-click: walk · shift queues · S stops · U shop at your stall" } : { title: "Watching" });
-      if (me && !me.alive) label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, h / 2, 26, "#ffd43b");
+      if (me && !me.alive) { // shop while dead (owner 2026-12-11): the countdown stays above the open popover
+        const y = respawnY(h, shell.bottomH, shop?.height ?? 0);
+        label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, y, 26, "#ffd43b");
+        if (shop && near && !shop.isOpen) label(g2, CUE, w / 2, y + 28, CUE_PX, "#ffd43b");
+      }
       if (me) {
         g2.fillStyle = me.cd > 0 ? "rgba(40,44,60,.85)" : "rgba(255,212,59,.9)";
         g2.fillRect(w / 2 - 60, h - 46, 120, 34);

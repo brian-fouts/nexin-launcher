@@ -162,7 +162,7 @@ down by several hits: "Health soaks chip damage"). Game-over: each player's gold
 - **Step 5b data:** at the end of every finished match the room logs one line
   `MATCHLOG {"game":"chonk-sticks","duration":..,"score":[..],"teams":[{"humans","bots"}..],"players":[{"bot","team",
   "kills","deaths","gold":{start,team,comeback,bounty,passive},"spent","unspent","levels":{..}}]}` (no names/ids).
-  Read: `ssh orangepi@192.168.2.40 sudo k3s kubectl logs -n arcade deploy/arcade-backend | grep MATCHLOG`. The arcade
+  Read: `ssh orangepi@192.168.2.40 sudo k3s kubectl logs -n arcade <pod> | grep MATCHLOG` for every pod from `kubectl get pods -n arcade -l app=arcade-backend` (release-based deploys run one pod per release). The arcade
   has no database; pod logs reset on each deploy, so step 5b collects them before the next arcade-backend deploy.
 - Tests: `arcade-backend/arcade/tests/test_chonk_shop.py` (range, flat price, cap 20, whitelist, each upgrade, catch-up,
   bounty, passive, rock + edge bounce, no-bounce setting, rock shields, returning hook passes through, bots, log, tick
@@ -237,6 +237,21 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    Tests (test_chonk_shop.py + new test_chonk_spawn.py): radii 22-37 (chonk 0-5) x 1-5 per bank: every
    spawn in reach when the band has room (big chonks fit only 4: 5th uses the fallback), no overlaps (C7); alive +
    far = refused, dead anywhere = OK, after `result` = refused (C19).
+   **Done 2026-12-11:** `spawn_slots(team, r)` (chonk.py, cached per team and radius, warmed in `begin()`): the slot
+   touching the stall front first, then the packing of the reach band that fits the most (greedy along offset curves
+   around the stall, nearest first), then the back edge (u <= stall front + 2r) walking away from the stall;
+   `spawn_fallback` = nearest free 4 px grid point on your bank. Real capacity in reach (the C7 estimate was high):
+   r 22: 5, r 25-28: 4; r 31-37: 2 with today's rocks (the left rock at x 95, y 420-510 sits 59 px in front of the
+   stall; the right one mirrors it), 3 even with no rocks (the field edge cuts the band). Step 5's layout should keep
+   that rock out of the slot ring. The 5th big chonk lands on the back edge, within the C7 bound
+   (<= r + SHOP_REACH + 2r + 8). `can_shop` replaces `near_shop` in buy, `me.shop` and the bots; dead bots run one
+   buy loop per tick. Client: `me.shop` drives availability (alive or dead), the lantern and stall cue show only
+   while alive at the stall, the respawn screen shows "U: shop" and the countdown moves above an open popover
+   (`respawnY`). CTO step 1 note: the stall cue is 16 px and its x clamped on the field (`cueX`, chonkStallLogic).
+   Tests: test_chonk_spawn.py (radii 22-37 x 1-5 spawners x both banks, fallback, dead bodies, warm cache),
+   test_chonk_shop.py (dead buys, alive+far / after result refused, dead bot one loop per tick), chonkStallLogic
+   and chonkShopLogic tests. **MATCHLOG (G3), collected 2026-12-11 before this deploy:** none since the last deploy
+   (both running arcade-backend release pods, 3faaaa50e8d3 and 49c1f4eb2d5a, had 0 MATCHLOG lines).
 3. **5 s spawn shield** (game-dev; arcade-backend, arcade-frontend). `SHIELD = 5.0`; one helper `_break_shield(c)`
    used by `command()` (nonzero mx/my, a `gx` key, `act: "hook"`) and by the bot code where it sets `c.mx/c.my` or
    wants a hook (C10). Tests use the real client message shapes from the shared input code: aim-only, buy-only,

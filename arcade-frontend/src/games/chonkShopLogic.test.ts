@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, type ChonkStatic } from "./chonkShopLogic";
+import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, respawnY, type ChonkStatic } from "./chonkShopLogic";
 import { stallPlace } from "./chonkStallLogic";
 import { tooltip } from "./shopLogic";
 
@@ -47,5 +47,15 @@ describe("Chonk shop (plan 2026-12-08 step 5)", () => {
     expect(goldPopups({ ...e, cb: 1, share: 100, kid: "mate" }, "me", 0).map((p) => p.text)).toEqual(["+100g team"]);
     expect(goldPopups(e, "me", 1)).toEqual([]); // the other bank's kill
     expect(goldPopups(e, undefined, undefined)).toEqual([]); // watchers
+  });
+});
+
+describe("shopping while dead (owner 2026-12-11)", () => {
+  it("the respawn countdown sits mid-screen, or just above the open shop popover", () => {
+    expect(respawnY(720, 60, 0)).toBe(360);
+    expect(respawnY(720, 60, 200)).toBe(360); // popover well below the middle
+    const y = respawnY(720, 60, 400);
+    expect(y).toBe(720 - 60 - 400 - 24);
+    expect(y + 4).toBeLessThan(720 - 60 - 400); // the text's baseline clears the popover's top
   });
 });
