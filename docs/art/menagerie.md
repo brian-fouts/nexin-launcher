@@ -2120,6 +2120,26 @@ Left for the owner (not changed): the walk's trailing-shin flick and the straigh
 Fix list (round 3): trim the attack spin; weight the jaw icicles to Head; repaint the right-pec wedge and the pelvis
 band. Then re-film die side + front and hammer blow in all three views.
 
+#### Art-director review, 14b round 3 (2026-12-11, 5de8a08): PASS (pending owner motion check)
+
+Films: ~/nexin-art-work/ig/review/film-r3hb/{side,front,game}/hammer-blow and film-r3die/{side,front}/die. All
+strips opened, frames checked at the attack start, the die head throw, the squat and the floor.
+
+1. Hammer blow: PASS. No spin. It faces the target the whole time. Both fists go up overhead (front f001-f004,
+   0.07-0.27 s), then it drives them down and drops to one knee with its hands on the floor (f005-f010). It rises
+   facing the same way (side 1.0-2.1 s). Worst flaw: the raise is fast (0.2 s), which reads as a sudden, violent
+   wind-up. Acceptable.
+2. Die icicles: PASS. The jaw icicles stay on the jaw through the head throw (side f003-f014, front f004-f015). No
+   gap to the head. The fall to the floor is clean with no leg swing (side f040-f079), and it ends face down and still.
+3. Texture: PASS with a note. The pec streak wedge is gone; only a faint diagonal facet line is left on the right pec
+   (r3-pec, r3-close). The pelvis plate has ice relief now. Mild stretch remains in the deepest squat (front
+   f036-f037, 2.40-2.47 s), visible for ~0.1 s.
+
+Notes for the owner: walk trailing-shin flick (side f016-f019); straight idle arms with a small sway; hit crouch
+deeper than "barely staggers". GIFs: ~/nexin-art-work/ig/film-r1/{side,front,game}/{walk,stand-still,hit}.gif,
+~/nexin-art-work/ig/review/film-r3hb/{side,front,game}/hammer-blow.gif, ~/nexin-art-work/ig/review/film-r3die/
+{side,front}/die.gif.
+
 #### Art-director motion review, round 2 (2026-12-11, 5fc42ab): dragons PASS (pending owner motion check)
 
 Films: /tmp/hitwork/motion2/{fire-dragon,ice-dragon}/{side,front,game}/hit (23-24 frames each) and the fire
