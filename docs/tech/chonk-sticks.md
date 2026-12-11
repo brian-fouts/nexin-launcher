@@ -77,3 +77,5 @@ C18 `in_sight` (fog) and `_wall` loop over ROCKS per call; keep the rock count <
 ### Security
 C19 Nothing new is exposed: no IPs/ids in the new fields, MATCHLOG keeps no names/ids. Buy-while-dead is the only
    relaxed check and is covered by C8 tests (alive + far = refused; dead anywhere = OK; after `result` = refused).
+
+Round 2 (plan commit cefd1a5): C1-C19 folded into steps 1-5 and the budget line; all checkable as written. OK.
