@@ -4,6 +4,7 @@
 # Runs the real scripts/deploy.sh main() against a throwaway origin with fake build-push, apply, ssh and aws.
 # Run: scripts/tests/test_deploy_race.sh
 set -u
+export NEXIN_QUEUE=off  # unit tests with fake tools never wait behind real Docker jobs
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 fails=0
 check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected: [$2]"; echo "  got:      [$3]"; fails=$((fails+1)); fi; }

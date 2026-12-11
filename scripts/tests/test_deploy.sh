@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for scripts/deploy.sh. Run: scripts/tests/test_deploy.sh
 set -u
+export NEXIN_QUEUE=off  # unit tests with fake tools never wait behind real Docker jobs
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 fails=0
 check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected: [$2]"; echo "  got:      [$3]"; fails=$((fails+1)); fi; }

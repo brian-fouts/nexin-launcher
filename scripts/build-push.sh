@@ -78,4 +78,7 @@ main() {
   done
 }
 
-[[ "${BUILD_PUSH_LIB_ONLY:-0}" == 1 ]] || main "$@"
+if [[ "${BUILD_PUSH_LIB_ONLY:-0}" != 1 ]]; then
+  [[ -n "${NEXIN_QUEUE_HELD:-}" || "${NEXIN_QUEUE:-on}" == off ]] || exec "$ROOT/scripts/queue.sh" run --name "build-push $*" -- "$0" "$@"  # one Docker job at a time (scripts/queue.sh)
+  main "$@"
+fi

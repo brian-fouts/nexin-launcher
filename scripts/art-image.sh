@@ -141,5 +141,6 @@ main() {
 }
 
 if [[ "${ART_IMAGE_LIB_ONLY:-0}" != 1 ]]; then
+  [[ -n "${NEXIN_QUEUE_HELD:-}" || "${NEXIN_QUEUE:-on}" == off ]] || exec "$ROOT/scripts/queue.sh" run --name "art-image $*" -- "$0" "$@"  # one Docker job at a time (scripts/queue.sh)
   if [[ "${1:-}" == --pin-locks ]]; then pin_locks; else main "$@"; fi
 fi

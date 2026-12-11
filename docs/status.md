@@ -353,3 +353,8 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   older than DEPLOY_LOCK_TTL=3600 s is taken over), then ships origin/main from a fresh temporary worktree, so other
   sessions' uncommitted edits never block it; unpushed local commits are refused; the Deploy commit is pushed with
   rebase-and-retry. Secrets/terraform state are read from the main checkout. Tests: scripts/tests/test_deploy.sh.
+- 2026-12-11: **Docker job queue.** `scripts/queue.sh run [--name L] -- <cmd>` / `status`: one Docker job at a time,
+  FIFO, across all sessions and worktrees (tickets in `<git common dir>/nexin-queue`; dead jobs dropped, jobs over
+  NEXIN_QUEUE_TTL=7200 s skipped). deploy.sh, build-push.sh, test-backend.sh, test-frontend.sh, art-image.sh queue
+  themselves; nested calls (deploy -> tests -> build) run inside the parent's turn via NEXIN_QUEUE_HELD. Fixes
+  parallel builds/tests/prunes breaking Docker and deploys. Tests: scripts/tests/test_queue.sh.

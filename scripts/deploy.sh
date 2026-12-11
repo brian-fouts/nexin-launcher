@@ -377,4 +377,7 @@ main() {
   echo "deployed: $* ($built), pushed to GitHub"
 }
 
-[[ "${DEPLOY_LIB_ONLY:-0}" == 1 ]] || main "$@"
+if [[ "${DEPLOY_LIB_ONLY:-0}" != 1 ]]; then
+  [[ -n "${NEXIN_QUEUE_HELD:-}" || "${NEXIN_QUEUE:-on}" == off ]] || exec "$ROOT/scripts/queue.sh" run --name "deploy $*" -- "${BASH_SOURCE[0]}" "$@"  # one Docker job at a time (scripts/queue.sh)
+  main "$@"
+fi

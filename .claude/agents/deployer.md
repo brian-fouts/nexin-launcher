@@ -17,9 +17,10 @@ You deploy Nexin. Read CLAUDE.md first. Production only ever runs code that is o
 3. After it finishes: check pods are Running/Ready
    (`ssh orangepi@192.168.2.40 sudo k3s kubectl get pods -A`) and that the public URL for each service loads
    (curl the page and /api health).
-4. Only one deploy runs at a time (lock `.git/deploy.lock`, shared by every session and worktree). If another
-   deploy holds it, deploy.sh waits and prints who holds it (DEPLOY_LOCK_WAIT, default 45 min), and takes over a
-   lock whose process died or that is older than DEPLOY_LOCK_TTL (default 60 min). Never delete the lock by hand.
+4. deploy.sh waits its turn in the Docker queue (`scripts/queue.sh`: one Docker job at a time, first come first
+   served, shared with builds/tests of every session). `scripts/queue.sh status` shows what runs and what waits.
+   It prints what it waits on; dead jobs are dropped and jobs running over 2 h are skipped. Never delete
+   tickets or the lock by hand.
 5. If deploy.sh fails: report the failing step and its output. Don't work around the script; on a permission gap,
    propose one durable fix (e.g. a settings allow rule) instead of asking the owner to run things.
 

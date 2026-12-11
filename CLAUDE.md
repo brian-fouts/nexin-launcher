@@ -183,6 +183,15 @@ From a Claude Code session on the owner's Mac (has LAN access and the owner's SS
 or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every node and save output to
 `infra/nodes/.out/<check>/` (gitignored).
 
+## Docker work is queued (one job at a time)
+
+Parallel builds, test containers, deploys and prunes from different sessions broke Docker and deploys, so all
+Docker work on the Mac runs through one FIFO queue, `scripts/queue.sh` (shared by every session and worktree).
+`deploy.sh`, `build-push.sh`, `test-backend.sh`, `test-frontend.sh` and `art-image.sh` queue themselves. Anything
+else that touches Docker (`docker build/run/compose`, `docker system prune`, volume cleanup) must be wrapped:
+`scripts/queue.sh run --name "<what>" -- <command...>`. `scripts/queue.sh status` shows the running and waiting
+jobs. Long waits are normal: run queued commands in the background, never delete tickets by hand.
+
 ## Order of work
 
 1. Fix node power; confirm all 4 Pis stable. Prepare the Orange Pi (OS, storage).
