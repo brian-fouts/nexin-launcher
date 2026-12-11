@@ -1684,6 +1684,20 @@ lowest robe vertex 0.03 m, nothing below the floor (the limit is the guard's rig
 art-motion passes (die: bend -3/144 deg, slide 0, acc 1 deg). Known: for about one frame (~0.8 s) the robe's open top
 shows its dark inside from the front while the back half swings up.
 
+**Art-director review (2026-12-11, plan step 12, motion first): FAIL.** Filmed with `scripts/art-motion.py` (side,
+front, game) on a local build of 4cbe961 with the heap file, and live after the deploy; `art-pose --motion wraith`
+passes. Look passes (grey robe, dim eyes, darker bones than the Skeleton, LOD reads as a grey hooded shape).
+Motion fails:
+1. After **Stand still**, every action (Soul rake, hit) ends in the **T-pose** (live and local, from ~2.2 s of hit,
+   ~2.7 s of the rake) and stays there. The wraith has no `idle` clip, so `setLoop('idle')` finds nothing after the
+   one-shot. Give it an `idle` (a slow hover from Glide's base, no reaching) or fall back to `walk`.
+2. **Glide is a rigid column**: hands and fingers move, the hood bobs ~5 cm, but the robe and hem never sway or trail
+   (front and game camera: nothing visible moves but the claws). Use the skirt's new leg chains: small eased leg-joint
+   swings out of phase with the bob so the hem ripples/trails 3-6 cm, and 3-5 deg spine/neck sway.
+3. `die` end: hood bowed to the floor is right, but the claws stand on their fingertips like legs propping the body
+   up (front, 1.9-3.4 s); lay the hands flat in/over the heap. The dark open robe bottom shows from the front for the
+   whole end pose, not one frame: close it (fold the front flap over it, or a dark-grey cap) so it reads as cloth.
+
 **Done means (wraith).**
 1. Reads as a wraith: hooded tattered robe, skull in shadow, skeletal clawed hands, wisps instead of legs.
 2. Floats upright in every clip (spine within 20 deg of vertical); never horizontal.
