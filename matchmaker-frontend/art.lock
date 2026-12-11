@@ -36,7 +36,7 @@
 #   47272672d07cefc70f3912a12f6006e43eadd91edd61da512a7563f4ddfa3d3b  characters/game/gunner.glb
 #   fadd1c714bffcdf2301c49e825ff5f48f196934e24a6d809e8deb4038c0c9c24  characters/game/harpy.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
-#   6e30fbc0d69fb8926f0276adf82f777fea325a2983976b431c562a0b9b53435e  characters/game/ice-golem.glb
+#   eda5028d8364e5708e226692480a001d440475dbdd1b0fd2ad43e0b2d903e294  characters/game/ice-golem.glb
 #   5a412185bd92b0e738b0372b2154075801ead734a473cb34bce2329b3900ac5b  characters/game/knight.glb
 #   417da04c327ddecfad4f006a48de8b549312f6b83dafe5a4eabc89ee62c1bab6  characters/game/minotaur.glb
 #   378a4921581bd9e58031a40f25de3c629eea3834ca9ab20047e7ba95ba7a1567  characters/game/mummy.glb
@@ -85,4 +85,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:d4f1de2a1948c63994e1523b5d11d7a5ec7b80c121dbe58e35eebce6f4b9c290
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:9cda673bb0fc42db807f9fb499b9e620db11ef8b3d3619a4829a9f7e3b8ee4bd

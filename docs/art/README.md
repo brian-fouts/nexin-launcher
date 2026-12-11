@@ -506,6 +506,24 @@ Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private 
     ms, draw 8.7/11.1 ms, 102 calls, 301k tris; fae control same session 57-60 (49-56) fps, 5.9/7.0, 9.1/11.4 ms, 152
     calls, 308k. The absolute ms are over H9's 4/8 ms at 4x on this machine for both; the mummy matches the fae.
 
+## Ice golem game LOD perf (2026-12-11, plan 2026-12-08 step 14e, CTO G1-G4)
+
+- Game LOD `characters/game/ice-golem.glb`: 22 joints (the 30 finger joints dropped; no `_End` leaves), 2,699 tris,
+  1 primitive, 256 px, 0.32 MB (was 52 joints / 0.41 MB). Finger vertices are baked in the attack raise's closed-fist
+  pose, then weighted to the Hand (bind-pose fingers read as open splayed hands at the game camera). Clips: rotation
+  tracks only plus Hips translation, no scale, no constant tracks, <= 30 keys/s. Full model unchanged (52 joints).
+  Tool: `~/nexin-art-work/ig/tools/lodjoints.mjs` (in the golem's build.sh). art-check and `art-pose --motion` pass.
+- Method: /crowd needs a golem-only roster, and routing model URLs to the golem keeps other creatures' procedural props
+  (extra draw calls). So: a vite build of origin/main in a temp worktree with a local, uncommitted one-line edit
+  (crowdScene roster = `?only=<id>`), served by vite preview; headless Chrome 158 --mute-audio, Apple M2, 4x CPU
+  throttle, Crowd of 100 at the game camera (game LOD, shadows off), 3 s settle, 10 samples of CrowdStats.
+- Results (min-max, median), load average 4.8 at the start (rose to 8.7 during the series):
+  golem 22 joints: 60 fps, animate 3.3-4.5 (3.7) ms, draw 6.6-9.1 (8.0) ms, 101 calls, 270k tris; repeat at the end:
+  60 fps, animate 2.2-4.6 (2.8), draw 4.4-8.4 (5.4). Old 52-joint LOD, same session: 26-35 (34) fps, animate
+  8.0-11.0 (9.7), draw 16.0-20.0 (18.6). Mummy control: 59-60 fps, animate 4.3-4.8 (4.6), draw 9.4-10.2 (9.8).
+  G3: fps, calls and tris pass; updateMs and renderMs pass on the median, single samples peak at 4.6 / 9.1 ms under
+  load. The golem now costs less than the mummy.
+
 ## Frost giant tint perf (2026-12-11, plan 2026-12-08 step 12, verifier local)
 
 - Build 1848299 (local, private art, headless Chrome 158, Apple M2, 4x CPU throttle, ~10 s): Crowd of 100, mixed roster
