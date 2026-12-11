@@ -163,7 +163,7 @@ def test_retargeting_is_at_most_every_quarter_second_and_staggered():
 
 
 def full_house(pids):
-    """8 players x 26 grunts (the worst case), everyone at war round the Bouncer's plot, some towers and barricades."""
+    """8 players x 26 grunts (the worst case), everyone at war round the (empty) middle plot, some towers and barricades."""
     g = bling.Game({}, random.Random(5))
     for k, pid in enumerate(pids):
         g.add_player(pid, f"Player {k}")

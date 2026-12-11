@@ -366,8 +366,6 @@ def test_bling_grid_of_walled_bases_and_grunts_route_through_the_gates():
     u = g.units[uid]
     tx, ty = g.p["b"]["gx"] + 0.37, g.p["b"]["gy"] - 0.81  # the next base over, through two walls
     g.p["a"]["rally"] = (tx, ty)
-    g.boss["alive"] = False
-    g.boss["respawn"] = 10 ** 6
     for _ in range(int(60 * bling.TICK)):
         g._units(1 / bling.TICK)
         if uid not in g.units:
@@ -393,6 +391,41 @@ def test_bling_bots_end_the_game():
     assert g.result
     views_ok(g, g.p)
     assert sum(sum(p["lv"].values()) for p in g.p.values()) > 10  # the bots blinged
+
+
+def test_bling_has_no_bouncer():
+    # owner 2026-12-11: "the boss fight is not supposed to be there": no Bouncer in the view, the static or the rules
+    g = bling.Game({}, random.Random(4))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    assert "boss" not in g.view("a") and "boss" not in g.view(None)
+    assert "boss" not in json.dumps(g.static()).lower() and "middle" not in g.static()
+    assert not hasattr(bling, "BOSS") and not hasattr(g, "boss") and not hasattr(g, "_boss")
+    # no grunt targets anything at the old middle: a grunt parked in the empty middle plot with nobody near finds nothing
+    g.units.clear()
+    g._spawn("a")
+    (u,) = g.units.values()
+    u["x"], u["y"] = bling.plot_center(*bling.MIDDLE)
+    g._index()
+    assert g._find(u) is None
+    u["hold"] = True
+    for _ in range(int(5 * bling.TICK)):
+        g.step(1 / bling.TICK)
+    assert u["id"] in g.units and u["hp"] == g.stats("a")["hp"] and not u["fight"]
+    assert not any(e["k"] in ("smash", "boss_down") for e in g.fx)
+
+
+def test_bling_last_two_garages_falling_together_is_a_draw():
+    g = bling.Game({}, random.Random(4))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    g._damage(("g", "a"), 10 ** 6, "b")
+    g._damage(("g", "b"), 10 ** 6, "a")
+    g.step(1 / bling.TICK)
+    assert g.result == "Draw: the last Garages fell together"
+    assert "Bouncer" not in g.result
 
 
 def test_bling_late_joiner_watches():

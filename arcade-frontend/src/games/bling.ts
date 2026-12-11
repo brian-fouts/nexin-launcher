@@ -1,6 +1,6 @@
 // Bling My Grunt (owner's spec, 2026-12-07; arcade-backend bling.py): a 3 x 3 grid of walled base plots (the middle one
-// is the Bouncer's), fog of war, eight upgrade tracks of 20 levels shown on every grunt you own, barricades and towers.
-// Grunts are the Menagerie's Warrok, dressed by your levels (blingGrunts.ts); the Bouncer is a giant troll.
+// empty: owner 2026-12-11 removed the Bouncer), fog of war, eight upgrade tracks of 20 levels shown on every grunt you own, barricades and towers.
+// Grunts are the Menagerie's Warrok, dressed by your levels (blingGrunts.ts).
 import { Hud } from "./hud";
 import { Shop } from "./shop";
 import { SHOPS, type ShopItem } from "./shopLogic";
@@ -13,9 +13,7 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 import type { BlingGrunts } from "./blingGrunts";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
-import { pavingFill, pavingReady } from "./castleGround";
 import { dirtFill, drawRock, grassFill, groundReady } from "./chonkArt";
-import type { ModelLayer } from "./modelLayer";
 
 // the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
 // right-click buys, 1-8 still buy straight away
@@ -49,8 +47,6 @@ export default function bling(c: GameCtx): GameClient {
   const followAt = { x: 0, y: 0, n: 0 };
   let grunts: BlingGrunts | null = null;
   import("./blingGrunts").then(({ BlingGrunts }) => { if (!destroyed) grunts = new BlingGrunts(); }).catch(() => { /* markers stay */ });
-  let bouncer: ModelLayer | null = null;
-  import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) bouncer = new ModelLayer({ bouncer: { model: "troll", name: "The Bouncer", gait: "walk", height: 120 } }, 4000, 2); }).catch(() => { /* */ });
   let houses: CastleBuildings | null = null;
   import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) houses = new CastleBuildings(COLORS, ["fortress", "fort", "barricade"]); }).catch(() => { /* */ });
 
@@ -191,12 +187,12 @@ export default function bling(c: GameCtx): GameClient {
   c.canvas.addEventListener("contextmenu", cm);
 
   // the ground, baked once (owner: "pimp my peon needs better terrain art. no dev graphics. nothing can be untextured"):
-  // textured grass, worn dirt paths down the corridors, trampled-earth bases with ragged edges and dark rims, the
-  // Bouncer's cobbled arena, stone walls
+  // textured grass, worn dirt paths down the corridors, trampled-earth plots with ragged edges and dark rims (the
+  // empty middle plot looks like any other), stone walls
   let ground: HTMLCanvasElement | null = null;
   const BAKE = 0.5; // pixels per world unit in the baked image
   function bakeGround(): HTMLCanvasElement | null {
-    if (!groundReady() || !pavingReady()) return null;
+    if (!groundReady()) return null;
     const S = stat.size, cv = document.createElement("canvas");
     cv.width = cv.height = Math.round(S * BAKE);
     const g = cv.getContext("2d")!;
@@ -219,7 +215,6 @@ export default function bling(c: GameCtx): GameClient {
     g.restore();
     for (let i = 0; i < stat.n; i++) for (let j = 0; j < stat.n; j++) {
       const [x, y, w, h] = plotRect(i, j);
-      const mid = i === stat.middle[0] && j === stat.middle[1];
       g.save(); // a ragged edge, a little past the walls, where the earth frays into the grass
       g.beginPath();
       const rag = (k: number) => 6 + 8 * Math.abs(Math.sin(k * 1.7 + i * 3 + j * 5));
@@ -228,7 +223,7 @@ export default function bling(c: GameCtx): GameClient {
       for (let k = 40; k >= 0; k--) g.lineTo(x + (w * k) / 40, y + h + rag(k + 100));
       for (let k = 40; k >= 0; k--) g.lineTo(x - rag(k + 150), y + (h * k) / 40);
       g.closePath();
-      g.fillStyle = mid ? pavingFill(g, BAKE) : dirtFill(g);
+      g.fillStyle = dirtFill(g);
       g.fill();
       g.clip();
       const rim = g.createRadialGradient(x + w / 2, y + h / 2, w * 0.25, x + w / 2, y + h / 2, w * 0.75); // darker toward the walls
@@ -288,8 +283,6 @@ export default function bling(c: GameCtx): GameClient {
         else if (e.k === "rubble") { play("thud1|thud2", { vol: 0.4 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: "#b08968" }); }
         else if (e.k === "bling") { if (e.pid === g.me?.id) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) c.toast(`${e.who} maxed ${stat?.tracks[e.slot]?.label ?? e.slot}!`, "#ffd166"); }
         else if (e.k === "garage_down") { play("boom3", { vol: 0.9 }); c.toast(`💥 ${e.who}'s Garage fell to ${e.by}`, "#ff8787"); }
-        else if (e.k === "smash") play("lowboom1|lowboom2", { vol: 0.25, gap: 0.5 });
-        else if (e.k === "boss_down") { play("roar", { vol: 0.8 }); c.toast(`🏆 ${e.by} dropped the Bouncer!`, "#ffd43b"); }
       }
     },
     frame(now) {
@@ -372,14 +365,7 @@ export default function bling(c: GameCtx): GameClient {
       const PADW = 160, rect: [number, number, number, number] = [view[0] - PADW, view[1] - PADW, view[2] + PADW, view[3] + PADW];
       const img = grunts?.render(units.filter((u: any) => u[2] > rect[0] && u[2] < rect[2] && u[3] > rect[1] && u[3] < rect[3])
         .map((u: any) => ({ id: u[0], owner: u[1], x: u[2], y: u[3], fight: !!u[5] })), levels, rect, (rect[2] - rect[0]) * s, (rect[3] - rect[1]) * s, dt);
-      // the Bouncer
-      const bo = g.boss;
-      const bimg = bouncer?.render(bo.alive ? [{ key: "bouncer", kind: "bouncer", x: bo.x, y: bo.y, heading: Math.PI / 2 + Math.sin(now / 2000) }] : [], rect,
-        (rect[2] - rect[0]) * s, (rect[3] - rect[1]) * s, dt);
-      if (bimg) g2.drawImage(bimg, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
       if (img) g2.drawImage(img, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
-      if (bo.alive) { bar(g2, bo.x, bo.y - 140, 160, 10, bo.hp, "#b197fc"); label(g2, "THE BOUNCER", bo.x, bo.y - 152, 20, "#d0bfff"); }
-      else label(g2, `the Bouncer is back in ${bo.rs}s`, bo.x, bo.y, 20, "#b197fc");
       for (const u of units) if (u[4] < 1) bar(g2, u[2], u[3] - 52, 26, 4, u[4], "#51cf66");
       // owner: "there needs to be a way to see what grunts i have selected": a bright pulsing ring at their feet and a
       // marker over their heads, over the models; plus the selection card at the bottom of the screen
@@ -461,7 +447,7 @@ export default function bling(c: GameCtx): GameClient {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       c.canvas.removeEventListener("pointerup", mu);
-      grunts?.dispose(); bouncer?.dispose(); hud.destroy(); shop?.destroy();
+      grunts?.dispose(); hud.destroy(); shop?.destroy();
     },
   };
 }

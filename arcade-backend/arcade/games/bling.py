@@ -8,7 +8,8 @@
 - "you get gold for upgrades as a distribution over time (passive) and you get gold from killing other grunts and
   buildings".
 - "you will need to implement fog of war, and the grid layout": the map is a 3 x 3 grid of walled base plots (the
-  reference's minimap), grass corridors between them, gates in every plot wall; the middle plot is the Bouncer's.
+  reference's minimap), grass corridors between them, gates in every plot wall; the middle plot is empty
+  (the Bouncer was removed, owner 2026-12-11: "the boss fight is not supposed to be there").
   Positions are continuous (no grid movement); grunts route through the gates.
 
 Your Garage spawns grunts up to your grunt count; you never micro them, you point them (rally). Last Garage standing
@@ -50,7 +51,6 @@ BUILDINGS = {
     "tower": dict(cost=120, hp=650, r=28, label="Tower", bounty=45, dmg=24, range=240, cd=1.0),
 }
 BOUNTY_GRUNT, BOUNTY_GARAGE = 10, 300
-BOSS = dict(hp=4200, dmg=50, range=60, cd=1.4, regen=10, bounty=400, respawn=75)
 # plan 2026-12-08 step 3 (tech S1-S3): queued orders, a spatial grid, staggered retargeting
 RETARGET_TICKS = 5  # a grunt looks for a new target at most every 0.25 s (20 Hz), staggered by id
 LEASH = 1.5 * AGGRO  # a grunt chases its target until it is this far away, then goes back to its queue
@@ -106,7 +106,7 @@ def plot_center(i, j):
     return (x + w / 2, y + h / 2)
 
 
-# the 8 base plots round the edge (clockwise from the top left), the Bouncer's in the middle
+# the 8 base plots round the edge (clockwise from the top left); the middle plot is empty (no Bouncer since 2026-12-11)
 HOMES = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (0, 1)]
 MIDDLE = (1, 1)
 
@@ -266,8 +266,6 @@ class Game(BaseGame):
         self.units: dict = {}
         self.builds: dict = {}
         self.nid = 0
-        mx, my = plot_center(*MIDDLE)
-        self.boss = {"x": mx, "y": my, "hp": BOSS["hp"], "alive": True, "cd": 0.0, "respawn": 0.0}
         self.started = False
         self.ticks = 0  # _units calls (the retarget stagger)
         self.grid: dict = {}  # units by AGGRO cell, rebuilt once a tick (tech S2)
@@ -449,13 +447,12 @@ class Game(BaseGame):
                 self._bot(pid, dt)
         self._units(dt)
         self._towers(dt)
-        self._boss(dt)
         self._stc = {}
         alive = [pid for pid, p in self.p.items() if not p["out"]]
         if len(self.p) > 1 and len(alive) == 1:
             self.result = f"{self.names[alive[0]]} won (last Garage standing)"
         elif not alive and self.p:
-            self.result = "the Bouncer won"
+            self.result = "Draw: the last Garages fell together"
         elif self.t >= self.time_limit:
             top = max(self.p, key=lambda q: (not self.p[q]["out"], self.p[q]["kills"]))
             self.result = f"{self.names[top]} won on time ({self.p[top]['kills']} kills)"
@@ -487,7 +484,7 @@ class Game(BaseGame):
                 self.raiders.setdefault(q, []).append(u)
 
     def _find(self, u):
-        """The nearest enemy within aggro: grunts first, then buildings, then Garages; the Bouncer if he's close. A grunt
+        """The nearest enemy within aggro: grunts first, then buildings, then Garages. A grunt
         inside its own base goes for any enemy grunt inside the base, however far across the yard. Grid lookups only
         (3 x 3 cells of AGGRO; call _index first)."""
         me, ux, uy = u["owner"], u["x"], u["y"]
@@ -510,8 +507,6 @@ class Game(BaseGame):
                 d = dist(ux, uy, p["gx"], p["gy"]) - GARAGE_R
                 if d < bd:
                     best, bd = ("g", q), d
-        if self.boss["alive"] and dist(ux, uy, self.boss["x"], self.boss["y"]) < AGGRO * 0.8:
-            best = ("boss", 0)
         return best
 
     def _pos(self, tgt):
@@ -525,7 +520,7 @@ class Game(BaseGame):
         if kind == "g":
             p = self.p.get(ref)
             return (p["gx"], p["gy"], GARAGE_R) if p and not p["out"] else None
-        return (self.boss["x"], self.boss["y"], 30) if self.boss["alive"] else None
+        return None
 
     def _nearest_node(self, x, y):
         """The nearest waypoint you can walk straight to (cached per 20-unit cell)."""
@@ -677,13 +672,6 @@ class Game(BaseGame):
             self.emit("garage_hit", pid=ref)
             if p["garage"] <= 0:
                 self._eliminate(ref, by)
-        elif kind == "boss" and self.boss["alive"]:
-            self.boss["hp"] -= dmg
-            if self.boss["hp"] <= 0:
-                self.boss.update(alive=False, respawn=BOSS["respawn"])
-                self.emit("boss_down", by=self.names.get(by, "?"))
-                if by in self.p:
-                    self.p[by]["gold"] += BOSS["bounty"]
 
     def _eliminate(self, pid, by):
         p = self.p[pid]
@@ -694,7 +682,7 @@ class Game(BaseGame):
             del self.builds[bid]
         if by in self.p:
             self.p[by]["gold"] += BOUNTY_GARAGE
-        self.emit("garage_down", who=p["name"], by=self.names.get(by, "the Bouncer"))
+        self.emit("garage_down", who=p["name"], by=self.names.get(by, "?"))
 
     def _towers(self, dt):
         spec = BUILDINGS["tower"]
@@ -711,23 +699,6 @@ class Game(BaseGame):
                 b["cd"] = spec["cd"]
                 self.emit("shot", x=b["x"], y=b["y"], x2=r1(v["x"]), y2=r1(v["y"]))
                 self._damage(("u", v["id"]), spec["dmg"], b["owner"])
-
-    def _boss(self, dt):
-        bo = self.boss
-        if not bo["alive"]:
-            bo["respawn"] -= dt
-            if bo["respawn"] <= 0:
-                bo.update(alive=True, hp=BOSS["hp"])
-            return
-        bo["hp"] = min(BOSS["hp"], bo["hp"] + BOSS["regen"] * dt)
-        bo["cd"] -= dt
-        close = [u for u in near(self.grid, AGGRO, bo["x"], bo["y"])
-                 if u["id"] in self.units and dist(u["x"], u["y"], bo["x"], bo["y"]) <= BOSS["range"] + R]
-        if close and bo["cd"] <= 0:
-            bo["cd"] = BOSS["cd"]
-            v = min(close, key=lambda u: u["hp"])
-            self.emit("smash", x=r1(v["x"]), y=r1(v["y"]))
-            self._damage(("u", v["id"]), BOSS["dmg"], None)
 
     # ---------------------------------------------------------------- bots
     def _bot(self, pid, dt):
@@ -758,7 +729,7 @@ class Game(BaseGame):
 
     # ---------------------------------------------------------------- view
     def static(self):
-        return {"size": SIZE, "plot": PLOT, "gap": GAP, "n": N, "walls": WALLS, "middle": list(MIDDLE),
+        return {"size": SIZE, "plot": PLOT, "gap": GAP, "n": N, "walls": WALLS,
                 "tracks": {k: {"label": v[0], "base": v[1], "does": v[2],
                                "levels": [track_text(k, lv) for lv in range(MAX_LEVEL + 1)]} for k, v in TRACKS.items()},
                 "max": MAX_LEVEL,
@@ -816,8 +787,6 @@ class Game(BaseGame):
             "bases": [{"id": q, "n": p["name"], "c": p["color"], "x": p["gx"], "y": p["gy"], "home": list(p["home"]),
                        "hp": round(p["garage"] / GARAGE_HP, 2), "out": p["out"], "k": p["kills"], "lv": p["lv"]}
                       for q, p in self.p.items()],
-            "boss": {"x": self.boss["x"], "y": self.boss["y"], "hp": round(self.boss["hp"] / BOSS["hp"], 2),
-                     "alive": self.boss["alive"], "rs": round(max(0, self.boss["respawn"]))},
         }
         if me:
             s = self.stats(pid)
