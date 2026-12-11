@@ -1,0 +1,281 @@
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+import { readFileSync } from "node:fs";
+// @ts-ignore: as above
+import { createHash } from "node:crypto";
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+import {
+  ARENA_LOOK, BOX_TRIS, FACE_SEG_U, JITTER, LEVEL_UV_OFFSET, MAX_DPR, WALL_DRAW, arenaBudget, arenaLayout, arenaMeshes,
+  arenaStatusLine, faceEdge, faceFrame, flintPixelRatio, loadGate, sunPosition, tris, type Layout, type MeshData,
+} from "./flintlockArena";
+import { ARENA_FIXTURES } from "./flintlockArena.fixture";
+import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockArenaTextures";
+import { ArenaView, MAX_ANISOTROPY } from "./flintlockArenaView";
+
+const ARENAS: ArenaName[] = ["Old Fort", "Quarry"];
+const layout = (a: ArenaName) => arenaLayout(ARENA_FIXTURES[a]);
+const src = (f: string) => readFileSync(new URL(`./${f}`, import.meta.url), "utf8") as string;
+const verts = (m: MeshData) => Array.from({ length: m.pos.length / 3 }, (_, i) => [m.pos[3 * i], m.pos[3 * i + 1], m.pos[3 * i + 2]]);
+const uvs = (m: MeshData) => Array.from({ length: m.uv.length / 2 }, (_, i) => [m.uv[2 * i], m.uv[2 * i + 1]]);
+
+function fakeTextures(a: ArenaName) {
+  return new Map(arenaTextureUrls(a).map((u) => [u, new THREE.Texture()]));
+}
+
+describe("arena layout: tops, faces, jitter (C1, C2)", () => {
+  for (const a of ARENAS) {
+    const L = layout(a), hs = L.heights, T = hs.tile, M = arenaMeshes(L);
+    it(`${a}: every floor top equals Heights.ground ±0.5`, () => {
+      expect(tris(M.floors[0]) && tris(M.floors[1])).toBeGreaterThan(0); // Old Fort has no level 2
+      M.floors.forEach((f, lv) => {
+        expect(tris(f)).toBe(2 * L.floors[lv].length);
+        for (const [x, y, z] of verts(f)) {
+          expect(Math.abs(y - lv * hs.lh)).toBeLessThanOrEqual(0.5);
+          // the vertex is a corner of a tile on this level
+          expect(L.floors[lv].some(([cx, cy]) => x >= cx * T && x <= (cx + 1) * T && z >= cy * T && z <= (cy + 1) * T)).toBe(true);
+        }
+        for (const [cx, cy] of L.floors[lv]) expect(Math.abs(hs.ground((cx + 0.5) * T, (cy + 0.5) * T) - lv * hs.lh)).toBeLessThanOrEqual(0.5);
+      });
+    });
+    it(`${a}: ramp tops equal the ground, walls draw at WALL_DRAW`, () => {
+      const rampTops = verts(M.ramps).reduce((m, v) => Math.max(m, v[1]), 0);
+      expect(rampTops).toBeCloseTo(Math.max(...L.ramps.map((r) => r[2])) * hs.lh, 3);
+      for (const [cx, cy, lv] of L.ramps) expect(hs.ground((cx + 0.5) * T, (cy + 0.5) * T)).toBe(lv * hs.lh);
+      expect(Math.max(...verts(M.walls).map((v) => v[1]))).toBe(WALL_DRAW);
+      expect(tris(M.walls)).toBe(L.walls.length * BOX_TRIS);
+    });
+    it(`${a}: cliff faces exactly where hs.cliff; risers only on part-level drops`, () => {
+      const cliffs = new Set(L.faces.filter((f) => f.kind === "cliff").map((f) => `${f.cx},${f.cy},${f.dx},${f.dy}`));
+      let n = 0;
+      for (let cy = 0; cy < hs.rows; cy++) for (let cx = 0; cx < hs.cols; cx++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const is = hs.cliff(cx, cy, dx, dy);
+        if (is) n++;
+        expect(cliffs.has(`${cx},${cy},${dx},${dy}`)).toBe(is);
+      }
+      expect(cliffs.size).toBe(n);
+      expect(n).toBeGreaterThan(10);
+      for (const f of L.faces.filter((f) => f.kind === "riser")) {
+        const drop = (f.top - f.foot) / hs.lh;
+        expect(drop).toBeGreaterThan(0);
+        expect(drop).toBeLessThan(0.99);
+      }
+      for (const f of L.faces) expect(f.top).toBe(hs.levelAt(f.cx, f.cy)! * hs.lh);
+    });
+    it(`${a}: face jitter pushes out 0..${JITTER} into the lower tile, never over a walkable top`, () => {
+      // rebuild per face to know each vertex's edge plane
+      for (const f of L.faces) {
+        const one = arenaMeshes({ ...L, faces: [f] } as Layout).cliffs;
+        const { n } = faceFrame(f.dx, f.dy);
+        const [[ax, az]] = faceEdge(f, T);
+        for (const [x, y, z] of verts(one)) {
+          const out = (x - ax) * n[0] + (z - az) * n[2];
+          expect(out).toBeGreaterThanOrEqual(-1e-9);
+          expect(out).toBeLessThanOrEqual(JITTER + 1e-9);
+          expect(y).toBeGreaterThanOrEqual(f.foot - 1e-9);
+          expect(y).toBeLessThanOrEqual(f.top + 1e-9);
+          if (Math.abs(y - f.top) < 1e-9) expect(out).toBe(0); // the top edge meets the floor above with no gap
+        }
+      }
+    });
+  }
+});
+
+describe("UV scale: world units per repeat match the brief's table (no stretch, no tile grid)", () => {
+  for (const a of ARENAS) {
+    const L = layout(a), M = arenaMeshes(L), [floor, stone] = ARENA_TEXTURES[a].sets;
+    it(`${a}: floors ${floor.repeat} units per repeat, offset per level`, () => {
+      expect(floor.repeat % 64).not.toBe(0);
+      M.floors.forEach((f, lv) => {
+        const p = verts(f), q = uvs(f);
+        for (let i = 0; i < p.length; i += 4) {
+          const d = Math.hypot(p[i + 2][0] - p[i][0], p[i + 2][2] - p[i][2]), du = Math.hypot(q[i + 2][0] - q[i][0], q[i + 2][1] - q[i][1]);
+          expect(d / du).toBeCloseTo(floor.repeat, 6);
+        }
+        if (p.length) expect(q[0][0] - p[0][0] / floor.repeat).toBeCloseTo(LEVEL_UV_OFFSET * lv, 6);
+      });
+    });
+    it(`${a}: cliff faces ${stone.repeat} units per repeat in both directions`, () => {
+      const p = verts(M.cliffs), q = uvs(M.cliffs);
+      for (let i = 0; i < p.length; i += 4) { // quad corners 0-1 run along the face, 1-2 up it
+        const along = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][2] - p[i][2]);
+        const up = p[i + 2][1] - p[i + 1][1];
+        const duA = Math.hypot(q[i + 1][0] - q[i][0], q[i + 1][1] - q[i][1]);
+        const duU = Math.hypot(q[i + 2][0] - q[i + 1][0], q[i + 2][1] - q[i + 1][1]);
+        // jitter moves only along the normal: the along-face length is from the edge
+        if (Math.abs(p[i + 1][1] - p[i][1]) < 1e-9 && along > 0) expect(Math.abs(along / duA - stone.repeat)).toBeLessThan(stone.repeat * 0.1 + 1e-6);
+        expect(up / duU).toBeCloseTo(stone.repeat, 6);
+      }
+    });
+  }
+  it("Quarry: the face's level direction runs along quarry_wall's grain (grainDeg)", () => {
+    const M = arenaMeshes(layout("Quarry")), stone = ARENA_TEXTURES.Quarry.sets[1];
+    const q = uvs(M.cliffs);
+    for (let i = 0; i < q.length; i += 4) { // corners 0 -> 1 run level along the face
+      const ang = (Math.atan2(q[i + 1][1] - q[i][1], q[i + 1][0] - q[i][0]) * 180) / Math.PI;
+      const d = (((ang - stone.grainDeg!) % 180) + 180) % 180;
+      expect(Math.min(d, 180 - d)).toBeLessThan(1e-6);
+    }
+  });
+});
+
+describe("L1/L2 budget counted from arenaLayout()", () => {
+  for (const a of ARENAS) {
+    it(`${a}: ≤ 24 draw calls, ≤ 150k triangles, floor + cliffs ≤ 20k, piece caps`, () => {
+      const b = arenaBudget(layout(a));
+      console.log(`${a}: ${b.calls} calls, ${b.tris} tris (floor+cliffs ${b.floorAndCliffTris})`, JSON.stringify(b.pieces));
+      expect(b.calls).toBeLessThanOrEqual(24);
+      expect(b.tris).toBeLessThanOrEqual(150000);
+      expect(b.floorAndCliffTris).toBeLessThanOrEqual(20000);
+      expect(Object.keys(b.pieces).filter((k) => k.startsWith("floor")).length).toBeLessThanOrEqual(3);
+      expect(BOX_TRIS).toBeLessThanOrEqual(100); // box wall ≤ 300, box ramp ≤ 200, railing ≤ 100 (parapet line)
+    });
+    it(`${a}: the built view matches the counter (calls = meshes, same triangles), static meshes`, () => {
+      const L = layout(a), b = arenaBudget(L);
+      const v = new ArenaView(L, fakeTextures(a), 16);
+      const meshes: THREE.Mesh[] = [];
+      v.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+      expect(meshes.length).toBe(b.calls);
+      const t = meshes.reduce((s, m) => s + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
+      expect(t).toBe(b.tris);
+      for (const m of meshes) {
+        expect(m.matrixAutoUpdate).toBe(false);
+        expect(m.castShadow).toBe(false);
+        expect(m.geometry.boundingSphere).not.toBeNull();
+      }
+    });
+  }
+});
+
+describe("textures and the load gate (L3, L4, C3)", () => {
+  it("diffuse sRGB, normals linear, repeat wrap, anisotropy ≤ 4", () => {
+    for (const a of ARENAS) {
+      const tex = fakeTextures(a);
+      new ArenaView(layout(a), tex, 16);
+      for (const s of [...ARENA_TEXTURES[a].sets, ARENA_TEXTURES[a].skirt]) {
+        const d = tex.get(s.diffuse)!;
+        expect(d.colorSpace).toBe(THREE.SRGBColorSpace);
+        expect(d.anisotropy).toBeLessThanOrEqual(MAX_ANISOTROPY);
+        expect(d.wrapS).toBe(THREE.RepeatWrapping);
+        if (s.normal) expect(tex.get(s.normal)!.colorSpace).toBe(THREE.NoColorSpace);
+      }
+    }
+  });
+  it("only the selected arena's textures load", () => {
+    const fort = arenaTextureUrls("Old Fort"), quarry = arenaTextureUrls("Quarry");
+    expect(fort.filter((u) => quarry.includes(u))).toEqual([]);
+    expect(src("flintlockScene.ts")).toMatch(/arenaTextureUrls\(layout\.arena\)/);
+  });
+  it("every texture is uploaded and the materials compiled before the view counts as ready", () => {
+    const a: ArenaName = "Quarry", tex = fakeTextures(a);
+    const v = new ArenaView(layout(a), tex, 4);
+    const r = { initTexture: vi.fn(), compile: vi.fn() };
+    v.prepare(r, v.group, new THREE.PerspectiveCamera());
+    expect(r.initTexture).toHaveBeenCalledTimes(tex.size);
+    for (const t of tex.values()) expect(r.initTexture).toHaveBeenCalledWith(t);
+    expect(r.compile).toHaveBeenCalledTimes(1);
+    // the scene sets "ready" only after prepare()
+    const s = src("flintlockScene.ts");
+    expect(s.indexOf("view.prepare(")).toBeGreaterThan(0);
+    expect(s.indexOf("view.prepare(")).toBeLessThan(s.indexOf('this.arenaState = "ready"'));
+    expect(s).toMatch(/arenaState !== "ready"\) return/);
+  });
+  it("dispose frees every geometry, material and texture", () => {
+    const a: ArenaName = "Old Fort", tex = fakeTextures(a);
+    const v = new ArenaView(layout(a), tex, 4);
+    const spies = [...tex.values()].map((t) => vi.spyOn(t, "dispose"));
+    const mats = v.materials.map((m) => vi.spyOn(m, "dispose"));
+    v.dispose();
+    for (const s of [...spies, ...mats]) expect(s).toHaveBeenCalled();
+  });
+  it("loadGate: resolves in order, fails on any failure, fails on timeout", async () => {
+    await expect(loadGate([() => Promise.resolve(1), () => Promise.resolve(2)], 1000)).resolves.toEqual([1, 2]);
+    await expect(loadGate([() => Promise.resolve(1), () => Promise.reject(new Error("404 /art/x.jpg"))], 1000)).rejects.toThrow();
+    let fire: () => void = () => {};
+    const p = loadGate([() => new Promise<number>(() => {})], 20000, (f) => { fire = f; });
+    fire();
+    await expect(p).rejects.toThrow(/timed out/);
+  });
+  it("the HUD status line names no URL, status code or stack", () => {
+    for (const s of ["loading", "error"] as const) {
+      const l = arenaStatusLine(s)!;
+      const text = `${l.title} ${l.text}`;
+      expect(text).not.toMatch(/\/|\d{3}|http|Error|at /);
+    }
+    expect(arenaStatusLine("ready")).toBeNull();
+  });
+});
+
+describe("light, sky, pixel ratio (L5, L7)", () => {
+  it("each arena: clear colour = fog colour (sky), sun from the brief", () => {
+    expect(ARENA_LOOK["Old Fort"].sky).toBe("#8f9aa3");
+    expect(ARENA_LOOK.Quarry.sky).toBe("#a59c8c");
+    expect(ARENA_LOOK["Old Fort"].sun).toMatchObject({ color: "#ffe2bc", elevDeg: 35 });
+    expect(ARENA_LOOK.Quarry.sun).toMatchObject({ color: "#fff1dc", elevDeg: 55 });
+    for (const a of ARENAS) {
+      expect(ARENA_LOOK[a].hemi).toMatchObject({ sky: a === "Quarry" ? expect.any(String) : "#c9d6e2", ground: "#4a4238" });
+      const sh = ARENA_LOOK[a].floorShade;
+      expect(sh[0]).toBeLessThan(sh[1]);
+      expect(sh[1]).toBeLessThan(sh[2]);
+      expect(sh[2]).toBeLessThanOrEqual(1);
+    }
+    const [x, y, z] = sunPosition(35, 247.5);
+    expect(x).toBeLessThan(0); // west
+    expect(z).toBeGreaterThan(0); // south (+z)
+    expect(Math.atan2(y, Math.hypot(x, z)) * 180 / Math.PI).toBeCloseTo(35, 6);
+  });
+  it("applyLook sets the two lights, fog and clear colour", () => {
+    const v = new ArenaView(layout("Quarry"), fakeTextures("Quarry"), 4);
+    const sun = new THREE.DirectionalLight(), hemi = new THREE.HemisphereLight(), fog = new THREE.Fog("#000", 1400, 2600);
+    const r = { setClearColor: vi.fn(), toneMappingExposure: 0 };
+    v.applyLook(sun, hemi, fog, r);
+    expect(`#${fog.color.getHexString()}`).toBe("#a59c8c");
+    expect(r.setClearColor).toHaveBeenCalledWith("#a59c8c");
+    expect([fog.near, fog.far]).toEqual([1400, 2600]); // fog range untouched
+    expect(`#${sun.color.getHexString()}`).toBe("#fff1dc");
+  });
+  it("pixel ratio capped at 1.5, CSS size untouched", () => {
+    expect(MAX_DPR).toBe(1.5);
+    expect(flintPixelRatio(2)).toBe(1.5);
+    expect(flintPixelRatio(3)).toBe(1.5);
+    expect(flintPixelRatio(1)).toBe(1);
+    expect(flintPixelRatio(0)).toBe(1);
+    const f = src("flintlock.ts");
+    expect(f).toMatch(/const dpr = flintPixelRatio\(/);
+    expect(f).toMatch(/scene\.resize\(w, h, dpr\)/);
+    expect(f).toMatch(/sizeCanvas\(c\.canvas, c\.g2\)/); // the 2D canvas (and the HUD over it) keep their size
+  });
+});
+
+describe("scans (L5, no dev textures) and the C1 diff check vs 8915094", () => {
+  const arenaFiles = ["flintlockArena.ts", "flintlockArenaView.ts"];
+  it("arena files have no dev textures, runtime lights or shadows", () => {
+    for (const f of arenaFiles) {
+      const s = src(f);
+      for (const bad of ["gridTex", "canvasTex", "CanvasTexture", "PointLight", "SpotLight", "shadowMap.enabled"]) expect(s, `${f}: ${bad}`).not.toContain(bad);
+      expect(s).not.toMatch(/castShadow\s*=\s*true/);
+    }
+    const scene = src("flintlockScene.ts");
+    for (const bad of ["gridTex", "rampTex", "PointLight", "SpotLight", "shadowMap.enabled"]) expect(scene).not.toContain(bad);
+    expect(scene).not.toMatch(/castShadow\s*=\s*true/);
+  });
+  it("still exactly two lights: one sun, one hemisphere", () => {
+    const all = [...arenaFiles, "flintlockScene.ts"].map(src).join("\n");
+    expect(all.match(/new THREE\.DirectionalLight\(/g)?.length).toBe(1);
+    expect(all.match(/new THREE\.HemisphereLight\(/g)?.length).toBe(1);
+  });
+  it("rayGround, Heights and tileBox are byte-identical to 8915094; fog range unchanged", () => {
+    const s = src("flintlockLogic.ts");
+    const hash = (start: string) => {
+      const a = s.indexOf(start), b = s.indexOf("\n}\n", a) + 3;
+      return createHash("sha256").update(s.slice(a, b)).digest("hex");
+    };
+    expect(hash("export function rayGround")).toBe("d2ecd398e8d1664764384c986f86ee34c6ba8d5cb96662cf864c26c93a868221");
+    expect(hash("export class Heights")).toBe("4fd2e8277826f74116029631505652a4060cbfe6054b4e951131792bb303a099");
+    expect(hash("export function tileBox")).toBe("56218322ff1d3814cc48b9a7b5da943f430b68d72ddc6870b30269b4298f9522");
+    expect(src("flintlockScene.ts")).toContain('this.scene.fog = new THREE.Fog("#14171a", 1400, 2600);');
+    expect(src("flintlockScene.ts")).toContain("rayGround({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }, this.hs, WALL_DRAW)");
+  });
+  it("faces: FACE_SEG_U segments along each 64-unit edge", () => {
+    expect(64 / FACE_SEG_U).toBe(16);
+  });
+});

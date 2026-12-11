@@ -1,17 +1,19 @@
 // Flintlock Flags' 3D view (three.js), copied each frame into the game's 2D canvas like Chonk Sticks' orcs, so the
 // shared HUD and the 2D name plates sit on top. The look follows the genre's (review page, 2026-12-11): a high, steep,
-// slightly tilted camera; a muted stone stage with railings on cliff edges and white paint on ramps; glowing team
-// circles under the flags; big blasts (flintlockFxLogic.ts: flash, fireballs, smoke, sparks, a shockwave) leave scorch
+// slightly tilted camera; the arena (flintlockArena.ts layout, flintlockArenaView.ts meshes: textured floors per level,
+// cliff faces, the arena's light and sky) drawn once its art is in; big blasts (flintlockFxLogic.ts: flash, fireballs, smoke, sparks, a shockwave) leave scorch
 // marks that fade; bombs fly as fused grenades, mortar shells as cannonballs, tar as clay pots.
 // Gunners: the plan-18 Gunner (private art, /art/characters/game/gunner.glb + /art/characters/guns/game/blunderbuss.glb)
 // when the art image has it; until then (and in local dev) a placeholder Gunner of simple shapes, same interface.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { Heights, POWER_LOOK, Ring, TEAM, rayGround, tileBox, type Static } from "./flintlockLogic";
+import { Heights, POWER_LOOK, Ring, TEAM, rayGround, type Static } from "./flintlockLogic";
+import { WALL_DRAW, arenaLayout, loadGate, type ArenaStatus, type Layout } from "./flintlockArena";
+import { arenaTextureUrls } from "./flintlockArenaTextures";
+import { ArenaView } from "./flintlockArenaView";
 import { RING_MS, explosionParts, fireColor, partAlpha, partAt, scorchAlpha, type Part, type PartKind } from "./flintlockFxLogic";
 
-const WALL_DRAW = 110; // walls block everything on the server; drawn lower so the tilted camera sees past them
 const CAM = { up: 820, back: 430, fov: 45 };
 const BODY = 74; // a Gunner's height in world units (the server's BODY_H 72)
 const base = () => (import.meta.env.BASE_URL ?? "/").replace(/\/?$/, "/");
@@ -59,6 +61,11 @@ export class FlintScene {
   private used = new Map<string, number>();
   private look = new THREE.Vector3();
   private dead = false;
+  private sun = new THREE.DirectionalLight("#fff0dc", 2.6);
+  private hemi = new THREE.HemisphereLight("#dfe8f2", "#3a3530", 1.4);
+  private arenaView: ArenaView | null = null;
+  private arenaState: ArenaStatus = "loading";
+  private arenaToken = 0;
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -66,9 +73,9 @@ export class FlintScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.25;
     this.scene.fog = new THREE.Fog("#14171a", 1400, 2600);
-    const sun = new THREE.DirectionalLight("#fff0dc", 2.6);
-    sun.position.set(-600, 1200, 400);
-    this.scene.add(sun, new THREE.HemisphereLight("#dfe8f2", "#3a3530", 1.4), this.dyn);
+    // exactly two lights (L5); flintlockArenaView sets them to the arena's look
+    this.sun.position.set(-600, 1200, 400);
+    this.scene.add(this.sun, this.hemi, this.dyn);
     const ball = new THREE.SphereGeometry(4, 8, 6);
     this.shotMesh = new THREE.InstancedMesh(ball, new THREE.MeshBasicMaterial({ color: "#fff2c0" }), 400);
     this.lobMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(9, 10, 8), new THREE.MeshStandardMaterial({ color: "#2b2522", roughness: 0.6 }), 64);
@@ -91,53 +98,35 @@ export class FlintScene {
 
   get usingArt() { return this.gunner !== null; }
 
-  /** Build the arena from the server's static info (once per connection). */
+  /** The arena's state: drawn only once its art is in (C3 load gate); the HUD shows loading or the error meanwhile. */
+  get arenaStatus(): ArenaStatus { return this.arenaState; }
+
+  /** Build the arena from the server's static info (once per connection): fetch only this arena's textures inside the
+   *  load gate, then build the static meshes, upload every texture and compile every material before the first frame. */
   arena(st: Static) {
     if (this.st && this.st.arena === st.arena) return;
     this.st = st;
-    const hs = (this.hs = new Heights(st.grid, st.tile, st.lh, st.wall_h));
-    const T = st.tile;
-    const groups: Record<string, THREE.Matrix4[]> = { l0: [], l1: [], l2: [], ramp: [], wall: [], rail: [] };
-    const m = new THREE.Matrix4();
-    for (let cy = 0; cy < hs.rows; cy++) for (let cx = 0; cx < hs.cols; cx++) {
-      const lv = hs.levelAt(cx, cy);
-      const { top, h } = tileBox(lv, st.lh, WALL_DRAW); // the top is exactly the ground the rest of the scene uses
-      const key = lv === null ? "wall" : lv === 0.5 || lv === 1.5 ? "ramp" : `l${lv}`;
-      groups[key].push(m.clone().compose(new THREE.Vector3((cx + 0.5) * T, top - h / 2, (cy + 0.5) * T), new THREE.Quaternion(),
-        new THREE.Vector3(T, h, T)));
-      if (lv !== null && lv >= 1) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (!hs.cliff(cx, cy, dx, dy)) continue; // a metal railing along the cliff edge (the genre's look)
-        const px = (cx + 0.5 + dx * 0.47) * T, pz = (cy + 0.5 + dy * 0.47) * T;
-        groups.rail.push(m.clone().compose(new THREE.Vector3(px, lv * st.lh + 9, pz), new THREE.Quaternion(),
-          new THREE.Vector3(dx ? 3 : T, 18, dx ? T : 3)));
-      }
-    }
-    const box = new THREE.BoxGeometry(1, 1, 1);
-    const mats: Record<string, THREE.Material> = {
-      l0: new THREE.MeshStandardMaterial({ color: "#5b5d5c", roughness: 0.95, map: gridTex("#5b5d5c", "#4f5150") }),
-      l1: new THREE.MeshStandardMaterial({ color: "#77716a", roughness: 0.9, map: gridTex("#77716a", "#69635c") }),
-      l2: new THREE.MeshStandardMaterial({ color: "#8e8679", roughness: 0.9, map: gridTex("#8e8679", "#7e766a") }),
-      ramp: new THREE.MeshStandardMaterial({ color: "#7d7a72", roughness: 0.85, map: rampTex() }),
-      wall: new THREE.MeshStandardMaterial({ color: "#3f3b36", roughness: 1 }),
-      rail: new THREE.MeshStandardMaterial({ color: "#9aa3ab", metalness: 0.6, roughness: 0.4 }),
-    };
-    for (const [k, list] of Object.entries(groups)) {
-      if (!list.length) continue;
-      const im = new THREE.InstancedMesh(box, mats[k], list.length);
-      list.forEach((mx, i) => im.setMatrixAt(i, mx));
-      this.scene.add(im);
-    }
-    // the flag rooms: a glowing circle in the team's colour (the genre's rune circles)
-    st.bases.forEach(([x, y], t) => {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(st.capture_r - 10, st.capture_r, 48),
-        new THREE.MeshBasicMaterial({ color: TEAM[t], transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(x, hs.ground(x, y) + 1.5, y);
-      const glow = new THREE.Mesh(new THREE.CircleGeometry(st.capture_r, 48),
-        new THREE.MeshBasicMaterial({ color: TEAM[t], transparent: true, opacity: 0.18, depthWrite: false }));
-      glow.rotation.x = -Math.PI / 2;
-      glow.position.set(x, hs.ground(x, y) + 1, y);
-      this.scene.add(ring, glow);
+    this.hs = new Heights(st.grid, st.tile, st.lh, st.wall_h);
+    this.arenaView?.dispose();
+    this.arenaView = null;
+    this.arenaState = "loading";
+    const token = ++this.arenaToken;
+    let layout: Layout;
+    try { layout = arenaLayout(st); } catch (e) { console.error(e); this.arenaState = "error"; return; }
+    const urls = arenaTextureUrls(layout.arena);
+    const loader = new THREE.TextureLoader();
+    loadGate(urls.map((u) => () => loader.loadAsync(u))).then((texs) => {
+      if (this.dead || token !== this.arenaToken) { texs.forEach((t) => t.dispose()); return; }
+      const view = new ArenaView(layout, new Map(urls.map((u, i) => [u, texs[i]])), this.renderer.capabilities.getMaxAnisotropy());
+      view.applyLook(this.sun, this.hemi, this.scene.fog as THREE.Fog, this.renderer);
+      this.scene.add(view.group);
+      view.prepare(this.renderer, this.scene, this.camera);
+      this.arenaView = view;
+      this.arenaState = "ready";
+    }, (e) => {
+      if (token !== this.arenaToken) return;
+      console.error("Flintlock arena art failed to load", e);
+      this.arenaState = "error";
     });
   }
 
@@ -229,7 +218,7 @@ export class FlintScene {
 
   // ------------------------------------------------------------------ the frame
   draw(now: number, dt: number, players: PlayerDraw[], g: any) {
-    if (!this.hs || !this.st) return;
+    if (!this.hs || !this.st || this.arenaState !== "ready") return; // no fallback shapes: the HUD says loading
     const stamp = now;
     for (const p of players) {
       let a = this.actors.get(p.id);
@@ -478,6 +467,9 @@ export class FlintScene {
 
   destroy() {
     this.dead = true;
+    this.arenaToken++;
+    this.arenaView?.dispose();
+    this.arenaView = null;
     this.renderer.dispose();
   }
 }
@@ -535,25 +527,6 @@ function canvasTex(draw: (g: CanvasRenderingContext2D, s: number) => void, s = 6
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
-}
-
-function gridTex(fill: string, line: string) {
-  return canvasTex((g, s) => {
-    g.fillStyle = fill;
-    g.fillRect(0, 0, s, s);
-    g.strokeStyle = line;
-    g.lineWidth = 2;
-    g.strokeRect(1, 1, s - 2, s - 2);
-  });
-}
-
-function rampTex() { // white paint chevrons mark ramps (the genre's look)
-  return canvasTex((g, s) => {
-    g.fillStyle = "#7d7a72";
-    g.fillRect(0, 0, s, s);
-    g.fillStyle = "rgba(240,240,232,.85)";
-    for (let i = 0; i < 3; i++) g.fillRect(6, 8 + i * 20, s - 12, 6);
-  });
 }
 
 function radialTex(inner: string, outer: string) {

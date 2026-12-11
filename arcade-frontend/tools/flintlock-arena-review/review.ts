@@ -1,0 +1,180 @@
+// Flintlock Flags arena review shots (level art pass, brief docs/art/flintlock-flags.md "Review shots"): drawn by the
+// game's own FlintScene at the game camera (1400x620), per arena: a Red and a Green Gunner side by side on each level
+// (colour + greyscale, with the measured floor mean per level and each team's marker mean), each flag room, mid-map,
+// a cliff + ramp, the watcher view; plus renderer.info with 12 Gunners and the first frame after the load gate.
+//
+// Run: copy the private art (stage-arcade textures/flintlock and characters/game + guns/game) under
+// tools/flintlock-arena-review/.out/art/ (gitignored), start the arcade-frontend dev server, then
+// `python3 tools/flintlock-arena-review/save.py http://localhost:5300 <out dir> [gpu|swiftshader]`.
+import * as THREE from "three";
+import { FlintScene, type PlayerDraw } from "../../src/games/flintlockScene";
+import { ARENA_FIXTURES } from "../../src/games/flintlockArena.fixture";
+import { ARENA_LOOK } from "../../src/games/flintlockArena";
+import type { Static } from "../../src/games/flintlockLogic";
+
+type Any = any; // the scene's private parts, for the mask pass only
+
+THREE.DefaultLoadingManager.setURLModifier((u) => u.replace(/^\/art\//, "/tools/flintlock-arena-review/.out/art/"));
+const W = 1400, H = 620;
+// tuning aids: ?look={"Quarry":{"exposure":1.2,...}} overrides ARENA_LOOK fields; ?levels=1 takes only the level shots
+const q = new URLSearchParams(location.search);
+for (const [a, o] of Object.entries(JSON.parse(q.get("look") ?? "{}") as Record<string, Any>)) {
+  const look = (ARENA_LOOK as Any)[a];
+  for (const [k, v] of Object.entries(o)) look[k] = typeof v === "object" && !Array.isArray(v) ? { ...look[k], ...(v as object) } : v;
+}
+const levelsOnly = q.get("levels") === "1";
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const luma = (r: number, g: number, b: number) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+
+
+function stat(fs: FlintScene, x: number, y: number, players: PlayerDraw[], g: Any, far = false) {
+  for (let i = 0; i < 8; i++) { fs.follow(x, y, far); fs.draw(performance.now(), 0.12, players, g); }
+}
+
+/** Renders an ID pass: floor level k -> colour k, Red markers -> 10, Green -> 11, everything else 0; returns per-pixel ids. */
+function idPass(fs: FlintScene): Uint8Array {
+  const s = fs as Any, scene: THREE.Scene = s.scene, r: THREE.WebGLRenderer = fs.renderer;
+  const saved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  const basic = (v: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(v / 255, 0, 0), side: THREE.DoubleSide });
+  const floors: THREE.Mesh[] = s.arenaView.floors;
+  const rings = new Map<THREE.Object3D, number>();
+  for (const a of s.actors.values()) rings.set(a.ring, a.tm);
+  scene.traverse((o: Any) => {
+    if (!o.isMesh && !o.isSprite) return;
+    saved.set(o, o.material);
+    const lv = floors.indexOf(o);
+    o.material = lv >= 0 ? basic(10 * (lv + 1)) : rings.has(o) ? basic(100 + rings.get(o)!) : basic(0);
+  });
+  const fog = scene.fog, tm = r.toneMapping, cs = r.outputColorSpace;
+  scene.fog = null; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace;
+  r.setClearColor("#000");
+  r.render(scene, fs.camera);
+  const gl = r.getContext(), px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  for (const [o, m] of saved) (o as Any).material = m;
+  scene.fog = fog; r.toneMapping = tm; r.outputColorSpace = cs;
+  r.setClearColor(ARENA_LOOK[s.arenaView.layout.arena as "Quarry"].sky);
+  const ids = new Uint8Array(px.length / 4);
+  for (let i = 0; i < ids.length; i++) ids[i] = px[i * 4];
+  return ids;
+}
+
+function colourPx(fs: FlintScene): Uint8Array {
+  const gl = fs.renderer.getContext(), px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  return px;
+}
+
+function means(col: Uint8Array, ids: Uint8Array) {
+  const acc = new Map<number, { s: number; n: number; v: number[] }>();
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (id !== 10 && id !== 20 && id !== 30 && id !== 100 && id !== 101) continue; // MSAA edge blends are skipped
+    const l = luma(col[i * 4], col[i * 4 + 1], col[i * 4 + 2]);
+    const e = acc.get(id) ?? { s: 0, n: 0, v: [] };
+    e.s += l; e.n++; if (id < 100) e.v.push(l);
+    acc.set(id, e);
+  }
+  const out: Record<string, { mean: number; px: number; p99?: number }> = {};
+  for (const [id, e] of acc) {
+    const k = id >= 100 ? (id === 100 ? "red" : "green") : `floor${id / 10 - 1}`;
+    const p99 = e.v.length ? e.v.sort((a, b) => a - b)[Math.floor(e.v.length * 0.99)] : undefined;
+    out[k] = { mean: +(e.s / e.n).toFixed(3), px: e.n, ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}) };
+  }
+  return out;
+}
+
+function grey(url: string): Promise<string> {
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+      const g = c.getContext("2d")!; g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 4) { const l = luma(d.data[i], d.data[i + 1], d.data[i + 2]) * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = l; }
+      g.putImageData(d, 0, 0); res(c.toDataURL("image/png"));
+    };
+    img.src = url;
+  });
+}
+
+/** A tile centre on level lv with its 3x3 all on that level, nearest the given point. */
+function spot(st: Static, lv: number, nx: number, ny: number): [number, number] | null {
+  let best: [number, number] | null = null, bd = Infinity;
+  const at = (cx: number, cy: number) => st.grid[cy]?.[cx];
+  for (let cy = 1; cy < st.grid.length - 1; cy++) for (let cx = 1; cx < st.grid[0].length - 1; cx++) {
+    let ok = true;
+    for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) ok = at(cx + dx, cy + dy) === String(lv);
+    if (!ok) continue;
+    const x = (cx + 0.5) * st.tile, y = (cy + 0.5) * st.tile, d = Math.hypot(x - nx, y - ny);
+    if (d < bd) { bd = d; best = [x, y]; }
+  }
+  return best;
+}
+
+const P = (id: string, tm: number, x: number, y: number, a = Math.PI / 2): PlayerDraw =>
+  ({ id, tm, x, y, a, moving: false, rolling: false, firing: false, carry: -1, shield: false, buffs: [] });
+
+async function run() {
+  const out: Record<string, unknown> = {};
+  const report: Record<string, unknown> = {};
+  for (const arena of ["Old Fort", "Quarry"] as const) {
+    const fx = ARENA_FIXTURES[arena];
+    const st = { ...fx, blurb: "", w: fx.grid[0].length * fx.tile, h: fx.grid.length * fx.tile, base_r: 320, view: 900, teams: ["Red", "Green"],
+      guns: {}, gadgets: {}, swap_lock: 2 } as unknown as Static;
+    const fs = new FlintScene();
+    fs.resize(W, H, 1);
+    for (let i = 0; i < 300 && !fs.usingArt; i++) await wait(50);
+    const t0 = performance.now();
+    fs.arena(st);
+    for (let i = 0; i < 600 && fs.arenaStatus === "loading"; i++) await wait(20);
+    const gateMs = performance.now() - t0;
+    if (fs.arenaStatus !== "ready") throw new Error(`${arena}: arena ${fs.arenaStatus}`);
+    const g = { fl: st.bases.map(([x, y], tm) => ({ tm, st: "home", x, y })), pu: [], br: [], m: [], kg: [], pr: [] };
+    // first frame after the gate (arena only), then steady frames
+    const gl = fs.renderer.getContext(), one = new Uint8Array(4);
+    const frame = (players: PlayerDraw[]) => { const a = performance.now(); fs.follow(st.w / 2, st.h / 2); fs.draw(performance.now(), 0.016, players, g); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); return performance.now() - a; };
+    const first = frame([]);
+    const steady = Array.from({ length: 10 }, () => frame([])).sort((a, b) => a - b)[5];
+    // 12 Gunners (B1/B3) around mid-map
+    const twelve = Array.from({ length: 12 }, (_, i) => P(`g${i}`, i % 2, st.w / 2 + ((i % 6) - 2.5) * 70, st.h / 2 + (i < 6 ? -90 : 90)));
+    const firstGunners = frame(twelve);
+    for (let i = 0; i < 6; i++) frame(twelve);
+    const info = fs.renderer.info;
+    report[arena] = {
+      gateMs: Math.round(gateMs), firstFrameMs: +first.toFixed(1), steadyFrameMs: +steady.toFixed(1), firstFrameWith12GunnersMs: +firstGunners.toFixed(1),
+      info12: { calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures },
+      gl: (() => { const e = gl.getExtension("WEBGL_debug_renderer_info"); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : "?"; })(),
+      levels: {} as Record<string, unknown>,
+    };
+    const key = arena === "Old Fort" ? "fort" : "quarry";
+    const shot = async (name: string) => { const u = fs.renderer.domElement.toDataURL("image/png"); out[`${key}_${name}`] = u; out[`${key}_${name}_grey`] = await grey(u); };
+    // per level: Red and Green side by side
+    for (const lv of [0, 1, 2]) {
+      const sp = spot(st, lv, st.w * 0.3, st.h / 2);
+      if (!sp) continue;
+      const [x, y] = sp;
+      const pair = [P("red", 0, x - 22, y), P("green", 1, x + 22, y)];
+      stat(fs, x, y, pair, g);
+      const col = colourPx(fs);
+      await shot(`level${lv}`);
+      const ids = idPass(fs);
+      (report[arena] as Any).levels[`level${lv}`] = { at: [x, y], ...means(col, ids) };
+    }
+    if (levelsOnly) { fs.destroy(); continue; }
+    // flag rooms, mid-map, cliff + ramp, watcher
+    const pair = (x: number, y: number) => [P("red", 0, x - 22, y + 60), P("green", 1, x + 22, y + 60)];
+    for (const [t, [bx, by]] of st.bases.entries()) { stat(fs, bx, by, pair(bx, by), g); await shot(`flagroom${t}`); }
+    stat(fs, st.w / 2, st.h / 2, pair(st.w / 2, st.h / 2), g); await shot("midmap");
+    const ramp = (() => { for (let cy = 0; cy < st.grid.length; cy++) { const cx = st.grid[cy].indexOf("a"); if (cx >= 0) return [(cx + 0.5) * st.tile, (cy + 0.5) * st.tile]; } return [st.w / 2, st.h / 2]; })();
+    stat(fs, ramp[0], ramp[1], pair(ramp[0], ramp[1]), g); await shot("cliff_ramp");
+    stat(fs, st.w / 2, st.h / 2, [], g, true); await shot("watcher");
+    fs.destroy();
+  }
+  out.report = report;
+  const pre = document.createElement("pre");
+  pre.id = "out";
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+}
+run().catch((e) => { const pre = document.createElement("pre"); pre.id = "out"; pre.textContent = JSON.stringify({ report: { error: String(e), stack: e?.stack } }); document.body.append(pre); });

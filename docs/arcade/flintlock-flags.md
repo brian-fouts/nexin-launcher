@@ -482,6 +482,19 @@ the Quarry shelf has a rock face; temporary stand-ins are listed per step.
    [L7]; canvas CSS size identical to before at 1280x720, 1440x900, 1920x1080 [H1]. Record all here; rewrite "Look
    and placeholders" for the arena.
 
+**Step 3 result (2026-12-11, game-dev).** `flintlockArena.ts` (pure layout + mesh data + budget + light presets +
+load gate), `flintlockArenaView.ts` (static meshes), review harness `arcade-frontend/tools/flintlock-arena-review/`
+(game camera 1400x620, Chrome headless on the Mac GPU, muted; ID pass masks floors and team markers). Numbers:
+- L1/L2 vitest: Old Fort 10 calls / 6,000 tris (floor + cliffs 2,792); Quarry 11 calls / 9,016 tris (5,928).
+- `renderer.info`, 12 Gunners: Old Fort 64 calls, 51,064 tris, 30 geometries, 21 textures; Quarry 55 / 53,548 / 23 / 21
+  (the Gunners are most of it: arena ≤ 11 calls).
+- Load gate: arena textures in 59-68 ms locally; first frame after the gate 34 ms (Old Fort) / 26 ms (Quarry), steady 2 ms.
+- Rendered floor means: Old Fort 0.42 / 0.52 (the grid has levels 0-1 only, no level 2); Quarry 0.40 / 0.51 / 0.61,
+  p99 ≤ 0.67. Team markers today are the ring under each Gunner (the cloak dye is Art redo step 3): Red ring
+  0.47-0.51 (within 0.10 of every floor), Green 0.68-0.71 (passes); recheck with the dyed cloak.
+- Open for the art-director: `stone_brick_wall_001` reads warm tan, not grey; Quarry `quarry_wall` reads flat beige
+  (the step-2 ruling: raise its diffuse contrast before step 5).
+
 **Every review from step 3 on** includes a Red and a Green Gunner on each level at the game camera, in colour and
 greyscale, and the measured mean value of each level floor.
 

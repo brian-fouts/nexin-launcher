@@ -15,6 +15,7 @@ import {
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
+import { arenaStatusLine, flintPixelRatio } from "./flintlockArena";
 import { sizeCanvas, type GameClient, type GameCtx } from "./types";
 
 const GUN_SOUND: Record<string, [string, number]> = {
@@ -37,6 +38,7 @@ export default function flintlock(c: GameCtx): GameClient {
   let tileKey = "";
   let last = performance.now();
   let lastG: any = null;
+  let statusShown = false; // the HUD status line shows the arena loading / error (C3)
   const keys = new Set<string>();
   const mouse = { x: 0, y: 0, down: false, right: false };
   let walkTo: { x: number; y: number; t0: number } | null = null; // right-click walk target, drawn as a marker
@@ -204,7 +206,7 @@ export default function flintlock(c: GameCtx): GameClient {
           shell.bar.update(`use-${gd}`, { cost: `x${me.inv[gd] ?? 0}`, disabled: !have, ready: have });
         }
         const buffs = Object.entries(me.bf ?? {}).map(([k, v]) => `${k} ${v}s`).join(", ");
-        shell.select({
+        if (!statusShown) shell.select({
           title: me.alive ? `You: ${gunName(me.gun)}` : `Back in ${me.rs.toFixed(0)} s`,
           rows: [
             ["Health", `${me.hp}${me.wd ? ` + ${me.wd} ward` : ""}${me.heal ? " (healing)" : ""}`],
@@ -226,10 +228,13 @@ export default function flintlock(c: GameCtx): GameClient {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const [w, h] = sizeCanvas(c.canvas, c.g2);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = flintPixelRatio(window.devicePixelRatio || 1); // the 3D view only (L7); the canvas CSS size is unchanged
       const g2 = c.g2;
       const pair = snaps.pair(now);
-      if (!pair || !st) {
+      const line = st ? arenaStatusLine(scene.arenaStatus) : null;
+      if (line) { shell.select(line); statusShown = true; }
+      else if (statusShown) { shell.select(null); statusShown = false; }
+      if (!pair || !st || line) {
         g2.fillStyle = "#14171a";
         g2.fillRect(0, 0, w, h);
         return;
@@ -313,6 +318,8 @@ export default function flintlock(c: GameCtx): GameClient {
       // old feed lines fade
       if (feed.length && now - feed[0].t0 > 9000) { feed.shift(); paintFeed(); }
     },
+
+    busy: () => scene.arenaStatus === "loading", // toasts wait while the arena art loads
 
     destroy() {
       clearInterval(timer);
