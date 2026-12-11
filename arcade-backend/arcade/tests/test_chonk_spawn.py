@@ -121,7 +121,46 @@ def test_a_dead_chonks_body_does_not_block_a_slot():
     assert (c.x, c.y) == ch.spawn_slots(team, r)[0]
 
 
-def test_begin_computes_every_size_once_so_no_tick_pays_for_it():
-    ch._SLOTS.clear()
-    ch.Game({}, random.Random(1)).begin()
-    assert {(t, ch.BASE_R + 3 * lv) for t in (0, 1) for lv in range(ch.MAX_CHONK + 1)} <= set(ch._SLOTS)
+def test_every_table_is_built_at_import_so_no_match_or_tick_pays_for_it():
+    """CTO C1 (step 2 review): all 14 team x radius tables exist right after import, before any Game."""
+    keys = {(t, r) for t in (0, 1) for r in ch.SPAWN_RADII}
+    assert len(keys) == 14 and set(ch._SLOTS) == keys and set(ch._FALLBACK) == keys
+
+
+def test_the_import_time_build_is_cheap():
+    """<= 150 ms on the Mac (C1); asserted with 2x slack, best of 3 so a busy machine doesn't flake it."""
+    import time
+    best = 9.0
+    for _ in range(3):
+        t = time.perf_counter()
+        ch.build_spawn_tables()
+        best = min(best, time.perf_counter() - t)
+    assert best <= 0.3, f"spawn tables took {best * 1000:.0f} ms"
+
+
+def test_spawning_never_builds_a_table():
+    keys = (set(ch._SLOTS), set(ch._FALLBACK))
+    ids = {k: id(v) for k, v in ch._SLOTS.items()} | {("fb",) + k: id(v) for k, v in ch._FALLBACK.items()}
+    g = ch.Game({}, random.Random(4))
+    for i in range(10):
+        g.add_player(f"p{i}", f"P{i}")
+    g.begin()
+    cs = list(g.chonks.values())
+    for i in range(100):
+        c = cs[i % len(cs)]
+        c.level = i % (ch.MAX_CHONK + 1)
+        g._spawn(c)
+    assert (set(ch._SLOTS), set(ch._FALLBACK)) == keys
+    assert ids == {k: id(v) for k, v in ch._SLOTS.items()} | {("fb",) + k: id(v) for k, v in ch._FALLBACK.items()}
+
+
+@pytest.mark.parametrize("team", [0, 1])
+@pytest.mark.parametrize("r", ch.SPAWN_RADII)
+def test_out_of_reach_slots_stay_within_the_c7_bound(team, r):
+    assert all(gap(team, x, y) <= 3 * r + ch.SHOP_REACH + 8 for x, y in ch.spawn_slots(team, r))
+
+
+def test_the_right_bank_is_the_left_bank_turned_half_way():
+    for r in ch.SPAWN_RADII:
+        assert sorted(ch.spawn_slots(1, r)) == sorted((ch.W - x, ch.H - y) for x, y in ch.spawn_slots(0, r))
+        assert all(fits(1, x, y, r) for x, y in ch.spawn_fallback(1, r))

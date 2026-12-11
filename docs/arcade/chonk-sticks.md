@@ -252,6 +252,16 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    test_chonk_shop.py (dead buys, alive+far / after result refused, dead bot one loop per tick), chonkStallLogic
    and chonkShopLogic tests. **MATCHLOG (G3), collected 2026-12-11 before this deploy:** none since the last deploy
    (both running arcade-backend release pods, 3faaaa50e8d3 and 49c1f4eb2d5a, had 0 MATCHLOG lines).
+   **CTO C1 fix (2026-12-11):** the slot/fallback tables were built in `begin()` (682 ms on the M2, ~2 s on a Pi,
+   blocking the shared event loop) and lazily in `add_player`/ticks (fallback 24 ms per pair). Now
+   `build_spawn_tables()` builds all 14 team x radius tables once at module import (pod start, before readiness),
+   ~45-100 ms on the Mac: the right bank is the left bank turned half way (the map is symmetric), the fallback grid is
+   8 px, slot packing tries 3 curves (gap r+1, r+16, r+SHOP_REACH) instead of 9, and `_spot_ok` checks only this
+   bank's rocks with inline math. Same in-reach capacity as before (r 22: 5, r 25-28: 4, r 31+: 2); back-edge slots
+   are now capped at the C7 bound (3r + 32 from the stall), so 6-9 slots per size and the fallback covers the rest.
+   `spawn_slots`/`spawn_fallback` only read (a radius maps to the smallest built size >= it). Tests:
+   test_chonk_spawn.py (all 14 built at import, build <= 300 ms best of 3, 100 spawns leave the tables unchanged,
+   C7 bound, half-turn symmetry).
 3. **5 s spawn shield** (game-dev; arcade-backend, arcade-frontend). `SHIELD = 5.0`; one helper `_break_shield(c)`
    used by `command()` (nonzero mx/my, a `gx` key, `act: "hook"`) and by the bot code where it sets `c.mx/c.my` or
    wants a hook (C10). Tests use the real client message shapes from the shared input code: aim-only, buy-only,

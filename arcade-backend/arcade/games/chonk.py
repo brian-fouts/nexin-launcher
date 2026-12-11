@@ -151,85 +151,130 @@ def stall_gap(x, y, rect):
 
 
 def _spot_ok(team, x, y, r):
-    """A chonk of radius r fits at (x, y): on the field, on its own bank, clear of rocks and stalls."""
+    """A chonk of radius r fits at (x, y): on the field, on its own bank, clear of rocks and stalls (only this bank's:
+    the river is wider than any chonk, so nothing on the far bank can touch it)."""
     lo, hi = (r, RIVER_L - r) if team == 0 else (RIVER_R + r, W - r)
-    return (lo <= x <= hi and r <= y <= H - r
-            and all(stall_gap(x, y, rc) >= r + 1 for rc in ROCKS + SHOPS))
+    if not (lo <= x <= hi and r <= y <= H - r):
+        return False
+    lim = (r + 1) * (r + 1)
+    for rx, ry, rx2, ry2 in _OBSTACLES[team]:  # (x0, y0, x1, y1): squared gap to each rect, no calls (import-time cost)
+        dx = rx - x if x < rx else (x - rx2 if x > rx2 else 0)
+        dy = ry - y if y < ry else (y - ry2 if y > ry2 else 0)
+        if dx * dx + dy * dy < lim:
+            return False
+    return True
 
 
 SPAWN_SLOTS = 10  # one team never has more than this many chonks
+SPAWN_RADII = tuple(BASE_R + 3 * lv for lv in range(MAX_CHONK + 1))  # every chonk size there is
+FALLBACK_GRID = 8  # px between fallback points
+_OBSTACLES = [[(x, y, x + w, y + h) for x, y, w, h in ROCKS + SHOPS if bank_of(x + w / 2) == t] for t in (0, 1)]
 _SLOTS: dict = {}
 _FALLBACK: dict = {}
 
 
-def _curve(team, r, d):
-    """Points (about 4 px apart, free spots only) on the curve at gap d around the stall's open sides, in order along it: the top face
-    from the outer edge, the corner arc, the front, the other arc, the bottom face back to the edge."""
-    sx, sy, sw, sh = SHOPS[team]
+def _curve(r, d):
+    """Left bank: points (about 4 px apart, free spots only) on the curve at gap d around the stall's open sides, in
+    order along it: the top face from the outer edge, the corner arc, the front, the other arc, the bottom face back."""
+    sx, sy, sw, sh = SHOPS[0]
     cy = sy + sh / 2
     pts = []
     for yy in range(-int(sh / 2 + d), int(sh / 2 + d) + 1, 4):
         ex = max(0.0, abs(yy) - sh / 2)
         face = [float(u) for u in range(r + 1, sw, 4)] if ex >= d else []
         for u in (face if yy < 0 else []) + [sw + math.sqrt(max(0.0, d * d - ex * ex))] + face[::-1] * (yy > 0):
-            pts.append((u if team == 0 else W - u, cy + yy))
-    return [p for p in pts if _spot_ok(team, *p, r)]
+            pts.append((u, cy + yy))
+    return [p for p in pts if _spot_ok(0, *p, r)]
 
 
-def spawn_slots(team, r):
-    """Spawn slots for a chonk of radius r, generated from the real geometry (C7) and cached per (team, r).
-    First the band in front of your own stall within SHOP_REACH (center gap r..r + SHOP_REACH), centers 2r + 2 apart:
-    the slot touching the stall's front first, then the packing that fits the most, nearest first. Then spread along
-    the back edge (u <= stall front + 2r) away from the stall, so a full team never stacks in one spot (G1).
-    u = distance from your bank's outer edge."""
-    key = (team, r)
-    if key in _SLOTS:
-        return _SLOTS[key]
-    stall = SHOPS[team]
+def _apart(r, x, y, chosen):
+    """(x, y) stays 2r + 2 from every chosen center (squared distances, no sqrt)."""
+    lim = (2 * r + 2) ** 2
+    return all((x - px) ** 2 + (y - py) ** 2 >= lim for px, py in chosen)
+
+
+def _pack(r, pts):
+    """Greedy: every point of pts that stays apart from the ones taken before it."""
+    out: list = []
+    for x, y in pts:
+        if _apart(r, x, y, out):
+            out.append((x, y))
+    return out
+
+
+def _build_slots(r):
+    """Left-bank spawn slots for radius r from the real geometry (C7). First the band in front of the stall within
+    SHOP_REACH (center gap r..r + SHOP_REACH), centers 2r + 2 apart: the slot touching the stall's front first, then the
+    packing that fits the most, nearest first. Then spread along the back edge (u <= stall front + 2r) walking away
+    from the stall, but never farther than r + SHOP_REACH + 2r + 8 from it (C7 bound), so a full team never stacks in
+    one spot (G1). Built at import for every radius (C1): a handful of curves and shifts keeps it to a few ms."""
+    stall = SHOPS[0]
     sx, sy, sw, sh = stall
     cy = sy + sh / 2
 
-    def ok(x, y, chosen):  # curve points are already free of rocks and stalls
-        return all(dist(x, y, px, py) >= 2 * r + 2 for px, py in chosen)
-    curves = [_curve(team, r, r + 1 + i) for i in range(0, SHOP_REACH, 3)] + [_curve(team, r, r + SHOP_REACH)]
-    near = sorted((p for c in curves for p in c), key=lambda p: (stall_gap(*p, stall), abs(p[1] - cy)))
-    seed = near[:1]
+    def key(p):
+        return stall_gap(*p, stall), abs(p[1] - cy)
+    # three curves (touching, middle, the reach edge) and shifts along them find the same packings as every 3 px did
+    # (r 22: 5 in reach, r 25-28: 4, r 31+: 2 with today's rocks) at a tenth of the cost (C1)
+    curves = [_curve(r, r + 1 + i) for i in (0, 15, SHOP_REACH - 1)]
+    near = sorted((p for c in curves for p in c), key=key)
     best: list = []
-    for start in ([], [s for s in seed if s]):  # with and without the touching front slot
+    for start in ([], near[:1]):  # with and without the touching front slot forced first
         for curve in curves:
             for shift in range(0, r // 2 + 1, 2):
-                chosen = list(start)
-                for p in curve[shift:]:
-                    if ok(*p, chosen):
-                        chosen.append(p)
-                for p in near:  # whatever still fits, nearest first
-                    if ok(*p, chosen):
-                        chosen.append(p)
-                if (len(chosen), bool(start)) > (len(best), bool(best) and best[0] == seed[0]):
+                chosen = _pack(r, start + curve[shift:] + near)
+                touching = any(stall_gap(*p, stall) <= r + 1.5 for p in chosen)
+                if touching and len(chosen) > len(best):
                     best = chosen
-    out = sorted(best, key=lambda p: (stall_gap(*p, stall), abs(p[1] - cy)))
-    # then the back edge, walking outward from the stall (alternating sides, nearest first)
-    for k in range(0, int(H / 2), 2):
+    out = sorted(best, key=key)
+    far = 3 * r + SHOP_REACH + 8
+    for k in range(0, int(sh / 2 + far) + 1, 4):
         if len(out) >= SPAWN_SLOTS:
             break
         for y in (cy - k, cy + k):
             for u in range(r + 1, int(sw + 2 * r) + 1, 4):
-                x = u if team == 0 else W - u
-                if _spot_ok(team, x, y, r) and ok(x, y, out):
-                    out.append((x, y))
+                if stall_gap(u, y, stall) <= far and _apart(r, u, y, out) and _spot_ok(0, u, y, r):
+                    out.append((u, y))
                     break
-    _SLOTS[key] = out
     return out
 
 
+def _build_fallback(r):
+    """Every free point on the left bank (FALLBACK_GRID px grid), nearest to the stall first."""
+    pts = [(x, y) for x in range(0, RIVER_L + 1, FALLBACK_GRID) for y in range(0, H + 1, FALLBACK_GRID) if _spot_ok(0, x, y, r)]
+    return sorted(pts, key=lambda p: stall_gap(p[0], p[1], SHOPS[0]))
+
+
+def build_spawn_tables():
+    """All 14 (team, radius) slot and fallback lists, once at import, i.e. at pod start before readiness (C1): no match,
+    begin(), add_player or tick ever builds one. The map is symmetric under a half turn about its center (rocks and
+    stalls), so the right bank is the left bank's points turned: (W - x, H - y)."""
+    for r in SPAWN_RADII:
+        slots, fb = _build_slots(r), _build_fallback(r)
+        _SLOTS[(0, r)], _FALLBACK[(0, r)] = slots, fb
+        turned = [(W - x, H - y) for x, y in slots]
+        # float rounding in the turn can swap two equal gaps: keep "nearest first" exact on the right bank too
+        n = sum(stall_gap(x, y, SHOPS[1]) <= r + SHOP_REACH for x, y in turned)
+        _SLOTS[(1, r)] = sorted(turned[:n], key=lambda p: stall_gap(*p, SHOPS[1])) + turned[n:]
+        _FALLBACK[(1, r)] = [(W - x, H - y) for x, y in fb]
+
+
+def _bucket(r):
+    """The precomputed radius for r: the smallest one >= r (bigger spacing never overlaps), else the biggest."""
+    return next((b for b in SPAWN_RADII if b >= r), SPAWN_RADII[-1])
+
+
+def spawn_slots(team, r):
+    """Spawn slots for a chonk of radius r on that team's bank (precomputed, _build_slots)."""
+    return _SLOTS[(team, _bucket(r))]
+
+
 def spawn_fallback(team, r):
-    """Every free point on your bank (4 px grid), nearest to the stall first: used only when every slot is taken."""
-    key = (team, r)
-    if key not in _FALLBACK:
-        xs = range(0, RIVER_L + 1, 4) if team == 0 else range(RIVER_R, W + 1, 4)
-        pts = [(x, y) for x in xs for y in range(0, H + 1, 4) if _spot_ok(team, x, y, r)]
-        _FALLBACK[key] = sorted(pts, key=lambda p: stall_gap(p[0], p[1], SHOPS[team]))
-    return _FALLBACK[key]
+    """Every free point on your bank, nearest to the stall first: used only when every slot is taken."""
+    return _FALLBACK[(team, _bucket(r))]
+
+
+build_spawn_tables()
 
 
 class Chonk:
@@ -316,12 +361,6 @@ class Game(BaseGame):
         self.names[pid] = name
         self._spawn(c)
         return True
-
-    def begin(self):
-        # spawn slots for every chonk size, computed once per process here so no tick pays for them mid-match (C1)
-        for team in (0, 1):
-            for lv in range(MAX_CHONK + 1):
-                spawn_slots(team, BASE_R + 3 * lv)
 
     def command(self, pid, msg):
         c = self.chonks.get(pid)
