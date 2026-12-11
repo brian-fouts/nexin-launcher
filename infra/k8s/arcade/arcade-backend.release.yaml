@@ -1,0 +1,118 @@
+# Release template for arcade-backend: release-based deploys (docs/deploys.md, feedback 2026-12-08 step 16).
+# scripts/deploy.sh renders it into arcade-backend-releases.yaml for the live releases (newest + up to 2 draining).
+# Never edit the rendered file by hand. A release's block is rendered once, when it is deployed, and then kept
+# verbatim: re-rendering a draining release would restart its pod and end its matches. So a change here reaches
+# only releases deployed after it.
+# Placeholders: __TAG__ (a release's image tag), __IMAGE__ (the image without tag), __NEWEST__ (the newest tag).
+# Config is literal env (no generated ConfigMap): a hashed ConfigMap name would change every release's pod template.
+#@legacy backend.yaml
+#@release
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: arcade-backend-__TAG__
+  labels: { app: arcade-backend, release: "__TAG__" }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: arcade-backend, release: "__TAG__" }
+  template:
+    metadata:
+      labels: { app: arcade-backend, release: "__TAG__" }
+    spec:
+      # Games live in memory. A release is only stopped once it is empty, or as the oldest of 4 (deploy.sh logs
+      # the sessions that ends), so no long grace period: there is never a wall-clock drain limit.
+      terminationGracePeriodSeconds: 10
+      nodeSelector:
+        workload-type: pi
+      imagePullSecrets:
+        - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: arcade-backend
+          image: __IMAGE__:__TAG__
+          ports:
+            - { containerPort: 8030, name: http }
+          env:
+            - { name: DEBUG, value: "false" }
+            - { name: ALLOWED_HOSTS, value: "arcade.loki-console.com,arcade-backend-__TAG__,arcade-backend-__TAG__.arcade,arcade-backend-__TAG__.arcade.svc,localhost" }
+            - { name: BACKEND_URL, value: "http://matchmaker-backend.matchmaker:8000" }
+            - { name: ARCADE_FRONTEND_URL, value: "https://arcade.loki-console.com" }
+            # The matchmaker creates sessions on this release's own Service, never on "the newest".
+            - { name: CONTROL_URL, value: "http://arcade-backend-__TAG__.arcade:8030/internal" }
+            - { name: NEXIN_RELEASE, value: "__TAG__" }
+            - { name: NEXIN_RELEASE_FILE, value: /etc/nexin-release/current }
+            - { name: NEXIN_STATUS_FILE, value: /tmp/nexin-status.json }
+          envFrom:
+            - secretRef: { name: arcade-backend-secret }
+          volumeMounts:
+            - { name: release, mountPath: /etc/nexin-release, readOnly: true }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/health/, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            # Castle Squabble at 400 units + 312 buildings: ~6.4-8.7 ms a 50 ms tick on a Pi 5 (> 5 ms: tech U13).
+            # 3 live releases = 750m / 384Mi requested (tech R2: fits the workers with one down).
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { memory: 384Mi }
+      volumes:
+        # Names the newest release; a ConfigMap volume updates in place (no restart), so this pod learns it drains.
+        - name: release
+          configMap: { name: arcade-backend-release }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: arcade-backend-__TAG__
+  labels: { app: arcade-backend, release: "__TAG__" }
+spec:
+  selector: { app: arcade-backend, release: "__TAG__" }
+  ports:
+    - { port: 8030, targetPort: http, name: http }
+#@shared
+---
+# The newest release: /api and plain /ws (links without ?r=) go here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: arcade-backend
+spec:
+  selector: { app: arcade-backend, release: "__NEWEST__" }
+  ports:
+    - { port: 8030, targetPort: http, name: http }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: arcade-backend-release
+data:
+  current: "__NEWEST__"
+---
+# One WebSocket route per live release, so a reconnect reaches the pod holding the match. Only /r/<tag>/ws:
+# /internal (the matchmaker's control API) is never routed (CTO X3).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: arcade-backend-releases
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: arcade.loki-console.com
+      http:
+        paths:
+#@path
+          - path: /r/__TAG__/ws
+            pathType: Prefix
+            backend: { service: { name: arcade-backend-__TAG__, port: { number: 8030 } } }
+#@end
