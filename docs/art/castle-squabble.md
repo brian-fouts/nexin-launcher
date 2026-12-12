@@ -169,3 +169,122 @@ Step 9 (Harpy, side / front / game):
     never below hover height; last frame = first hover frame.
 15. Credits list the code-made Centaur and Harpy clips and the code-made arrow; GIFs of 4-6 and 13-14 are listed
     for the owner's motion check.
+
+---
+
+# Step 3 brief (2026-12-12): march gait at ~15x (run, gallop, wheels, wingbeat)
+
+> Plan: [docs/arcade/castle-squabble.md](../arcade/castle-squabble.md#feedback-2026-12-12-a-map-five-screens-long-crossed-in-10-s-owner)
+> step 3 (A4, A5, M8); numbers from its "Step 1 brief: march numbers" (table 2, flags). Step 2 is live (41923ef4f135):
+> stride rule `cadence = speed / stride` in castleUnitsLogic.ts, `MARCH_STRIDE`, `MAX_CADENCE 5`. Tech limits:
+> P5/P6 (VAT ≤ 2 MB per kind, ≤ 20 MB total, ≤ 1 draw per kind), M8. README "Fliers never land", "Fast travel gaits".
+> Written 2026-12-12 (art-director, mode=brief).
+
+Owner's words: "it should take about 10 seconds for most monsters to walk all the way across". The march speed is
+fixed; art makes it look like running, galloping and rolling, never like skating.
+
+## What is wrong today (live 41923ef4f135)
+
+Every walking kind plays its **fight gait clip** (walk, or run for Raider/Minotaur) sped up by the stride rule. A clip's
+planted foot sweeps back only as far as that clip was made for (a walk covers ~1.4 heights a cycle), so at 1250 u/s
+with a 320-unit cycle the body travels ~2-3x further than the foot sweeps: feet skate. Lengthening `strideAt` alone
+does not fix it: **the stride is a property of the clip's pose, not a number.** So each walking kind gets a second
+clip, `march`, whose planted-foot sweep is the march stride.
+
+## The rule for every walking kind (artist + builder)
+
+1. Two gait clips: **fight gait** = today's clip, unchanged, at unit speed (feel and feet already reviewed);
+   **march** = a new run / bounding run / gallop clip made for its stride below.
+2. **Feet planted = the clip's own stance speed matches the ground.** Measured in the clip (in place, root fixed):
+   the contact foot's backward travel per cycle while planted, divided by the stance share, x cycle = the clip's
+   stride S_clip. The march clip must have S_clip = the table's stride (±5%) at the unit's drawn height. Fixes the
+   artist may use: pick Mixamo "Sprint"/"Fast Run"/"Running" variants with the longest stride; **time-warp the clip**
+   (stance faster, flight slower, same pose order) to lengthen the flight phase; widen the leg swing. Never scale the
+   root forward in the clip (the game moves the root).
+3. Playback: march clip cadence = speed / its stride, at any speed it shows (no lerp of stride between two clips).
+   Fight gait the same with its own measured stride. The builder can drop `strideAt`'s lerp: each clip has one stride.
+4. **Switch** on the blended speed (M8), with hysteresis: march clip above 0.45 x march speed, fight gait below
+   0.30 x march speed. Crossfade **0.20 s** (FADE_S is 0.15 for other switches), **phase-matched**: every gait clip
+   starts at the left foot's contact (phase 0), and the incoming clip starts at the outgoing clip's phase, so the
+   same foot is forward (no scissor, no pop). March → fight attack keeps the existing crossfade.
+5. **Body reacts to the steps** (memory "natural secondary motion"): forward lean 12-25 deg at march (vs upright
+   walk), root bob down on each contact and up in the flight (≥ 0.04 h), arms pump opposite the legs, head stays
+   steadier than the hips. Held props move with the hand and never pass through the legs or body.
+6. Read from the game camera (a Grunt ~52 px, near top-down): the march must look different from the walk in a still:
+   lean + legs spread fore and aft ≥ 0.8 h at mid-stride.
+7. VAT bake: a march clip is one cycle, baked so the stance has **≥ 2 baked frames** (bake that clip at 30 fps if 15 fps
+   gives less), within ≤ 2 MB per kind; its loop seam (last frame vs first) shows no jump.
+
+| Kind (key) | Model | March clip (source) | Stride per cycle (u) | Cadence at march | Look |
+|---|---|---|---|---|---|
+| Orc Grunt (footman) | warrok | Mixamo run, time-warped (private S3) | 320 (4 h) | 3.9 | heavy forward run, axe in the right hand pumping low, blade clear of the legs |
+| Goblin Raider (raider) | goblin | Mixamo run/sprint, bounding: 3 h a step | 372 | 4.4 | crouched leaping scurry, long flight, dagger hand forward |
+| Minotaur (knight) | minotaur | Mixamo run | 368 | 3.8 | charging run, head down, horns forward |
+| Centaur (archer) | centaur (AndresHM99, CC-BY) | code-made `gallop` in centaurClips.ts (new GAITS entry; `run` stays its fight gait) | **300** (see below) | 4.5 | transverse gallop with a long all-four-off suspension; human torso steady, leaning slightly forward like a rider; tail streams back; bow stays clear |
+| Troll (troll) | troll | Mixamo run (heavy) | 400 (4 h) | 3.1 | lumbering: deep knee on each landing, body drops on contact, arms swing wide |
+| Archer (bowman) | archer | Mixamo run | 288 (4 h) | 4.2 | sprint, bow in the left hand held low and clear |
+| Dark Shaman (wizard) | nightshade | Mixamo run | 336 (4 h) | 3.4 | run with robe/cloth following the legs (no robe through the thighs) |
+
+**Centaur body length, measured** (centaur.glb, horse body CuerpoCaballo chest to rump 45.1 of 75.1 model height):
+BL = 0.60 x 88 = **53 u**. 275 is 5.2 BL at 4.9 c/s, on the cap. Use **300** (5.7 BL, 4.5 c/s, the comfortable
+limit): a fantasy horse body at full stretch, read as long leaps. The builder updates `MARCH_STRIDE.archer` to 300
+and the step-1 vitest value (game-designer's flag fix allowed a longer stride, not a slower march).
+
+## Fliers (Harpy wyrm, Fire Dragon drake)
+
+- Wingbeat follows speed: today's fly clip rate at unit speed, rising linearly to **4.5-5 beats/s at march**
+  (measure beats per clip: beats/s = rate x beats per clip / clip length). Never a glide frame (README "Fliers never
+  land", memory "fliers always flap").
+- **Forward pitch** at march: Harpy 20 deg nose-down, Dragon 15 deg, eased in/out over 0.3 s with the speed (instance
+  rotation, no new mesh). Legs/talons and tail trail back at march (a `fly-fast` VAT clip is allowed if the existing
+  fly clip can't trail them; within P5).
+- Body bobs with each downstroke (rises on the downstroke, ≥ 0.03 h); altitude never drops below hover height.
+
+## Catapult Wagon (code: catapultWagonLogic.ts / catapultWagon.ts)
+
+- Wheel angle from **distance travelled** (θ += Δs / r, r = 6.65 u), never from time; wheels stop when it stops.
+- Above **150 u/s** (at 800 u/s it is ~115 deg a frame at 60 fps: any spoke pattern strobes or spins backwards) the
+  spokes crossfade (150 → 250 u/s) into a **spin-blur wheel**: same rim and hub, the spokes replaced by a smeared
+  disc of the wheel's own wood colour (alpha ~0.7, darker toward the hub). Below 150 the real spokes, turning.
+- At march the frame jolts (vertical 0.5-1 u, irregular, ~6-10 Hz), the arm and boulder rock a little, the banner
+  streams back. The Kenney kit stays the temporary look (README: Kenney is being replaced; not this step).
+
+## For the builder (M8, CTO)
+
+`strideAt` reads `GAIT.march[kind]` / `GAIT.speed[kind]` directly (no `gaitSpeeds()` object per frame); no per-frame
+allocation; no effects (dust, breath, arrows) spawned outside view + pad. vitest: clip choice and hysteresis from
+blended speed; cadence x clip stride == speed within 5% for each walking kind and both clips; wheel angle per
+distance (and 0 when stopped); blur weight 0 at ≤ 150, 1 at ≥ 250; flier beat rate and pitch at unit and march speed.
+
+## Sources and credits
+
+Mixamo run clips on the existing Mixamo characters (never in git; private S3 art image); the Centaur gallop, flier
+pitch and wheel blur are code-made (credit as code-made next to the existing Centaur clips). No new models. Nothing
+from Kenney added.
+
+## How it is reviewed (A5)
+
+Artist's report gives: art-motion.py recordings of each walking kind's new `march` button in the Menagerie (side,
+front, game camera); and **in-game** recordings at **60 fps** (1/15 s is ~3 frames a stride, too coarse) of each kind
+marching ≥ 1 s, braking into a fight, plus a Harpy, a Dragon and a wagon at march — at game zoom and at 2x zoom
+(feet are ~5 px at game zoom). Frame folders + GIFs per kind. Art-director verdict at best "PASS (pending owner
+motion check)".
+
+## Done means (step 3)
+
+1. Every walking kind has a `march` clip in the Menagerie; at march speed in game no planted foot drifts more than
+   0.05 h across its contact frames (2x zoom, 60 fps), Raider and Centaur included.
+2. March reads as running from the game camera in a still: forward lean, legs spread fore and aft; Grunt vs Raider
+   vs Troll distinguishable by gait (heavy / leaping / lumbering).
+3. Body reacts: root bob per step, arms pump, cloth/tail follow; no rigid torso sliding over cycling legs.
+4. Props held: axe, dagger and bow stay in the hand and clear of the legs and body for the whole cycle.
+5. March → fight: 0.2 s phase-matched crossfade, no pop, no leg scissor, no slow-motion run while braking; walking
+   at unit speed looks exactly as before.
+6. Loop seams: last frame of each march clip against the first shows no jump.
+7. Centaur gallops with a visible all-four-off phase, torso steady, bow clear; stride 300 committed.
+8. Harpy and Dragon at march beat 4.5-5 beats/s, pitched forward, legs trailing, never a glide frame, never below
+   hover height.
+9. Wagon wheels roll with no skid; at march they show the spin blur (no backward-spinning spokes); spokes reappear
+   below 150 u/s; frame jolts and banner streams at march.
+10. Within VAT limits (≤ 2 MB per kind, ≤ 1 draw per kind), bench units ms ≤ 4; credits updated; GIFs listed for the
+    owner.

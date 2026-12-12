@@ -169,6 +169,15 @@ in order to attack. the only time it should try to touch the ground is when it d
   ground while it plays (`fallHeight`, Menagerie `fallStep`).
 - Prefer a source clip that is airborne already; review renders show every clip at hover height.
 
+## Fast travel gaits (2026-12-12, Castle Squabble march at ~15x)
+
+When a game moves a walking creature much faster than its clip was made for, the fix is a separate travel clip whose
+planted-foot sweep equals the stride, never a faster walk: cadence = speed / stride, cadence ≤ 5 cycles/s (comfortable
+≤ 4.5), stride as long as the creature can believably bound (bipeds up to ~2 h a step, 3 h for small leapers;
+quadrupeds up to ~6 body lengths a gallop cycle for fantasy steeds). Time-warping a clip (faster stance, longer
+flight) is allowed. Switch travel ↔ normal gait with a ~0.2 s phase-matched crossfade. Wheels turn by distance and
+swap to a spin blur once spokes would strobe (> ~20 deg a frame). Fliers beat faster and pitch forward, never glide.
+
 ## Fae source pick (2026-12-10, plan step 15a)
 
 - **Primary:** "Leshy Foggy Faun" by viky.zhohova, Sketchfab, **CC-BY 4.0**, 72,544 faces, no rig,
