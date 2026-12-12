@@ -195,6 +195,7 @@ def test_in_a_five_minute_match_every_bot_jump_lands_as_planned_and_beats_walkin
             if e["k"] == "jump" and e.get("pid") in g.bots:
                 b = g.gunners[e["pid"]]
                 gx, gy = ar.tile(F.clamp(b.ai["goal"][0], 1, ar.w - 1), F.clamp(b.ai["goal"][1], 1, ar.h - 1))
+                gx, gy = ar.open_near(gx, gy)  # a goal on a wall: the bot steers to the open tile nearest it
                 flying[b.pid] = [b.ai["jump"], (gx, gy), False]
         for pid, fl in list(flying.items()):
             ((cx, cy), ((tx, ty), (dx, dy), k)), goal, _ = fl
@@ -300,3 +301,40 @@ def test_600_ticks_of_12_bots_with_jump_edges_stay_within_ten_percent(monkeypatc
               f"({100 * (withj / base - 1):+.1f}%); steering {steer0 * 1000:.1f} -> {steer1 * 1000:.1f} ms "
               f"= {100 * (steer1 - steer0) / base:+.1f}% of the step-1 time")
     assert steer1 - steer0 <= 0.10 * base
+
+
+# ------------------------------------------------------------------------------------------------ determinism
+_MATCH = """
+import random
+from arcade.games import flintlock as F
+g = F.Game({"arena": "Quarry", "time_limit": 300}, random.Random(7))
+for _ in range(12):
+    g.add_bot()
+g.begin()
+jumps = []
+for _ in range(60 * g.TICK):
+    g.fx.clear()
+    g.step(1.0 / g.TICK)
+    jumps += [(e["pid"], e["x"], e["y"]) for e in g.fx if e["k"] == "jump"]
+print(len(jumps), jumps, [(p, round(b.x, 3), round(b.y, 3)) for p, b in g.gunners.items()])
+"""
+
+
+def test_a_seeded_match_plays_the_same_under_every_hash_seed():
+    """Bots used to think in `self.bots` set order (strings: PYTHONHASHSEED decides), so they drew from the shared rng
+    in a different order per process and the jump test above passed or failed by hash seed. Same rng seed, several
+    hash seeds: the same jumps and the same end positions."""
+    import os
+    import subprocess
+    import sys
+
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    out = set()
+    for hs in ("0", "3", "4", "5"):
+        env = {**os.environ, "PYTHONHASHSEED": hs}
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (root, env.get("PYTHONPATH")) if p)
+        r = subprocess.run([sys.executable, "-c", _MATCH], env=env, cwd=root, capture_output=True, text=True,
+                           timeout=60, check=True)
+        out.add(r.stdout)
+    assert len(out) == 1, "the match depends on the hash seed"
+    assert int(next(iter(out)).split()[0]) >= 1, "bots jumped"

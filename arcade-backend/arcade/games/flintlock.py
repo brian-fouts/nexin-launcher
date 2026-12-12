@@ -588,8 +588,10 @@ class Game(BaseGame):
             self.income -= INCOME_EVERY
             for g in self.gunners.values():
                 g.coins += 1
-        for pid in self.bots:
-            self._bot(self.gunners[pid], dt)
+        # bots think in seat order (gunners is a dict), never in set order: self.bots is a set of strings, so its
+        # order follows PYTHONHASHSEED and bots draw from the shared rng in a different order per process
+        for g in [g for g in self.gunners.values() if g.pid in self.bots]:
+            self._bot(g, dt)
         for g in self.gunners.values():
             # a human whose inputs stopped coming (lag, a dropped connection) stops and holds fire, instead of
             # running blind on the last keys and turning up somewhere else when the link comes back
