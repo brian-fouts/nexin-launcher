@@ -1443,39 +1443,61 @@ of them), with one-key jumps between those three; monsters march castle to castl
 **Steps** (each built, tested and deployed on its own via `scripts/deploy.sh`; What's next/new in
 matchmaker-frontend/src/updates/updatesData.ts: move a line to `new` under the deploy date when its step ships and
 deploy matchmaker-frontend):
+CTO review 2026-12-12 (docs/tech/castle-squabble.md M1-M10) folded in below; TICK stays 20, no new pods (M10).
 1. **Numbers brief** (game-designer brief -> level-designer -> game-designer review; -). Math only, no simulation:
-   MARCH_SCALE or per-unit march speeds inside the bands and the 1740 cap; when marching ends (target in aggro, tower
-   in range + TOWER_NOTICE) and how a unit brakes; first contact time; per-swing latency and match-length math (median
-   12-20 min, <= 20% draws at TIME_LIMIT 20; if short, CASTLE_HP or income, not speed); towers, castle gun, Rescue
-   Strike and the alert vs ~1 s warning at home (Follow shows ~1450 in front of your castle); Harpy escort; bot look
-   rule (switch period, memory fade, what a bot looks at first); camera pan speed. Written into this section.
+   per-unit march speeds as a table (M2) inside the bands and the caps **march <= 1740 u/s and march x dt <= 87 u**
+   at TICK 20; when marching ends (target in aggro, tower in range + TOWER_NOTICE) and how a unit brakes; first
+   contact time; per-swing latency and match-length math (median 12-20 min, <= 20% draws at TIME_LIMIT 20; if short,
+   CASTLE_HP or income, not speed); towers, castle gun, Rescue Strike and the alert vs ~1 s warning at home (Follow
+   shows ~1450 in front of your castle); Harpy escort; bot look rule (switch period, memory fade, what a bot looks at
+   first; view update <= 2 Hz per M5); camera pan speed. Written into this section.
 2. **Long map + march speed** (game-dev; arcade-backend, arcade-frontend). castle.py W 12010, SCREEN_W sent as `vw`,
-   march speed per brief; castleBench.ts constants; ground/culling unchanged. Tests: test_castle_bigmap.py geometry
-   (gap 10000, middle shows no castle at V up to 3231, build area/castles unchanged), march bands from the brief (no
-   unit < 6 s or > 15 s; most 8-12), max march <= 1740, two opposing raiders on +-LANE always meet (single
-   interaction), a marcher brakes to unit speed once it has a target, a marcher stops for a tower in range + NOTICE,
-   never-backwards test still passes, tick perf test (U1) re-run, snapshot size tests still pass;
-   castleCamera.test.ts windows recomputed (view fills the canvas, no bars, never two castles' pads). Bench re-report
-   (P1 row). Ship: "Map five screens long" to `new`. Deploy arcade-backend, arcade-frontend, matchmaker-frontend.
+   march speed from the brief's table; castleBench.ts constants. M1 + M2 + M3 + M4 are this step (never ship the
+   speed without M1).
+   - M1 contact check: a marcher (no target) checks contact every tick, but runs `_find_target` only when the enemy's
+     nearest unit/tower/building to it (computed once a tick in `_index`) is within aggro + 2 x march x dt; otherwise
+     no lookups.
+   - M2 braking: a unit that gets a target ends no tick closer than its own range to it, nor past the HOLD_BACK line.
+   - M8 (client part): ~100 u per 10 Hz snapshot is a step, not a teleport (RowBlender blends it; no pop/fade).
+   - M6 ground: draw only the visible area; patterns created once per zoom step; drop the per-frame shadow blur on
+     the paving; ground <= 1.5 ms at 4x CPU throttle.
+   Tests (pytest): geometry (gap 10000, middle shows no castle at V up to 3231, build areas/castles unchanged); march
+   bands from the brief (no unit < 6 s or > 15 s, most 8-12) and both caps; opposing marchers on +LANE/-LANE always
+   meet (20 seeds); a marcher stops for a standing Grunt; a marcher stops for a tower without overshooting; a marcher
+   with nothing near makes 0 `_find_target` calls in 20 ticks; braking (never inside its own range, never past
+   HOLD_BACK); never-backwards still passes; M3: U1 tick test at W 12010 with units spread along the lane, median
+   <= 20 ms in CI, <= 10 ms on the Pi (kubectl exec; raise the arcade-backend CPU request to 400m only if the Pi
+   median > 8 ms, M10); M4: U5 snapshot test with units at x 10-12000, <= 10 KB per player (no fog, so no server
+   culling). vitest: castleCamera windows recomputed (view fills the canvas, no bars, never two castles' pads); a
+   100 u snapshot step blends (no teleport); ground draws only the visible rect, pattern cache keyed by zoom step.
+   Bench re-report (P1 row incl. ground ms). Ship: "Map five screens long" to `new`. Deploy arcade-backend,
+   arcade-frontend, matchmaker-frontend.
 3. **Camera jumps** (game-dev; arcade-frontend). Keys H = your castle, M = middle, E = enemy castle (not WASD, no
    clash with 1-0 - = T R C U Esc) plus three HUD buttons next to the camera toggle; H = Follow, M/E switch to Manual
    centred there; the camera eases there (follow(), < 1 s); manual pan speed per brief (~1 screen/s); hint line and
-   How to Play (info.ts) list the keys. HUD fixed size. vitest at the 8 windows: H shows your whole castle, M no
-   castle, E the whole enemy castle (clamped to map edges), each fills the canvas, panning from E back to H by arrows
-   takes the brief's time. Ship: "Jump to castle, middle or enemy". Deploy arcade-frontend, matchmaker-frontend.
+   How to Play (info.ts) list the keys. HUD fixed size. M9: jumps and panning allocate nothing per frame and never
+   rebuild the building layers. vitest at the 8 windows: H shows your whole castle, M no castle, E the whole enemy
+   castle (clamped to map edges), each fills the canvas, panning from E back to H by arrows takes the brief's time; a
+   jump does not trigger `layerNeedsRedraw`. Ship: "Jump to castle, middle or enemy". Deploy arcade-frontend,
+   matchmaker-frontend.
 4. **Bots see one screen** (game-dev; arcade-backend). Bot look per brief, `Sightings` memory, `_bot_choice` and the
-   enemy-tower count use only remembered sightings. Tests (test_bot_perception.py style): an enemy unit 3 screens
-   from the bot's look is not counted; once seen it counts until the memory fades; the bot still counters a seen mix
-   (existing roster bot tests pass); a bot looking at its front does not fire the strike. Ship: "Bots only see one
-   screen" straight to `new` (`next` holds 5 at most). Deploy arcade-backend, matchmaker-frontend.
+   enemy-tower count use only remembered sightings. M5: a bot's view updates <= 2 Hz, staggered across bots; the
+   memory is a pruned dict, <= 356 entries (UNIT_CAP + 156 buildings). Tests (test_bot_perception.py style): an
+   enemy unit 3 screens from the bot's look is not counted; once seen it counts until the memory fades;
+   `_bot_choice` reads no unseen enemy unit or building (instrumented); memory stays <= 356 after a full match; view
+   updates per bot <= 2 per second; the bot still counters a seen mix (existing roster bot tests pass); a bot looking
+   at its front does not fire the strike. Ship: "Bots only see one screen" straight to `new` (`next` holds 5 at
+   most). Deploy arcade-backend, matchmaker-frontend.
 5. **Art: march gait at ~15x** (art-director brief -> artist -> art-director motion review; arcade-frontend). Today
    gaitRate caps at 3x, so feet slide at march speed. Run/gallop clips or a stride rule that keeps feet planted (no
    sliding, body reacts to steps; fliers always flap), CC0/compatible only, credited, within the VAT limits (P5/P6).
-   Review in motion (scripts/art-motion.py, game zoom). Deploy arcade-frontend.
+   M8: the gait follows the blended speed (march vs fight), no effects spawned off screen; vitest for both. Review
+   in motion (scripts/art-motion.py, game zoom). Deploy arcade-frontend.
 6. **Art: the long lane** (art-director brief -> artist -> art-director review; arcade-frontend). 10000 units of
    plain paving read as nothing while you pan: a few CC0 landmarks along the lane (roadside stones, banners at the
-   middle, ruins) so each screen is recognisable and the middle is obvious; no seams, no moire, within the P1/P2 draw
-   and memory budgets (bench re-report). Deploy arcade-frontend.
+   middle, ruins) so each screen is recognisable and the middle is obvious; no seams, no moire. M7: placed from a
+   fixed table, culled, <= 6 draw calls and <= 40k tris on screen, <= 8 MB textures; vitest for the table and
+   culling; re-report the bench row. Deploy arcade-frontend.
 
 **Done means** (verifier, live arcade, MacBook-size and 1920x1080 windows):
 1. A screen shows your castle, the middle, or the enemy castle, never two castles; the view fills the window, no bars;
