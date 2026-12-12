@@ -89,7 +89,7 @@ describe("jump gaps (jump plan step 3, A8): cliff faces both sides, no rail on a
   // takeoff edges of the designed gaps, left half (the server's test_flintlock_gaps.py table): tile, direction
   const TAKEOFFS: Record<ArenaName, [number, number, number, number][]> = {
     Quarry: [[12, 2, 1, 0], [14, 2, -1, 0], [12, 21, 1, 0], [15, 21, -1, 0], [10, 11, 1, 0]],
-    "Old Fort": [[16, 6, 0, -1], [16, 4, 0, 1], [16, 16, 0, 1], [16, 19, 0, -1], [18, 3, 1, 0]],
+    "Old Fort": [[16, 6, 0, -1], [16, 4, 0, 1], [16, 16, 0, 1], [16, 19, 0, -1], [18, 3, 1, 0], [18, 11, 1, 0], [18, 12, 1, 0]],
   };
   for (const a of ARENAS) {
     const L = layout(a), hs = L.heights;

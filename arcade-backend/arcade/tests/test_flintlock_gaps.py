@@ -72,27 +72,32 @@ def walk_nb(ar, cx, cy):
             yield cx + dx, cy + dy
 
 
-def times(ar, src, jumps):
-    """Seconds from tile `src` to every tile: walking (WALK_S a tile) plus, with `jumps`, the jump edges (airtime)."""
+def times(ar, src, jumps, allowed=None, prev=None):
+    """Seconds from tile `src` to every tile: walking (WALK_S a tile) plus, with `jumps`, the jump edges (airtime);
+    `allowed(takeoff, landing)` filters the edges; `prev` (a dict) gets each tile's (previous tile, jump edge or None)."""
     d, pq = {src: 0.0}, [(0.0, src)]
     while pq:
         t, c = heapq.heappop(pq)
         if t > d[c]:
             continue
-        nb = [(n, WALK_S) for n in walk_nb(ar, *c)]
+        nb = [(n, WALK_S, None) for n in walk_nb(ar, *c)]
         if jumps:
             lv = ar.hgt[c[1]][c[0]]
-            nb += [(land, F.jump_arc(lv - ar.hgt[land[1]][land[0]])["air"]) for land, _, _ in ar.jumps.get(c, ())]
-        for n, cost in nb:
+            nb += [(land, F.jump_arc(lv - ar.hgt[land[1]][land[0]])["air"], (c, land))
+                   for land, _, _ in ar.jumps.get(c, ()) if allowed is None or allowed(c, land)]
+        for n, cost, e in nb:
             if t + cost < d.get(n, math.inf):
                 d[n] = t + cost
+                if prev is not None:
+                    prev[n] = (c, e)
                 heapq.heappush(pq, (t + cost, n))
     return d
 
 
-def bot_time(ar, src, dst):
+def bot_time(ar, src, dst, used=None):
     """The bots' route down `field(dst, jumps=True)` from `src`, timed as above (`_bot_steer`'s choices: walk to a
-    strictly nearer tile, jump only when strictly shorter than walking on)."""
+    strictly nearer tile, jump only when strictly shorter than walking on).
+    `used` (a list) gets the jump edges taken."""
     f = ar.field(dst, jumps=True)
     cur, t = src, 0.0
     for _ in range(500):
@@ -109,6 +114,8 @@ def bot_time(ar, src, dst):
             if f[land[1]][land[0]] + k < top:
                 way, top = land, f[land[1]][land[0]] + k
         if way is not None:
+            if used is not None:
+                used.append((cur, way))
             t += F.jump_arc(ar.hgt[cy][cx] - ar.hgt[way[1]][way[0]])["air"]
             cur = way
         else:
@@ -174,6 +181,32 @@ def missed_jump(ar):
     return worst
 
 
+def designed_run(ar):
+    """G1c/G1d per team: the jump-optimal flag run one way (halved out + back) with all edges and with only the
+    non-designed ones, the designed gap edges the optimal run crosses out and back, and the bots' route time and the
+    designed edges it jumps out and back."""
+    des = {(g["from"], g["to"]) for g in gaps(ar)}
+    fl = [ar.tile(*p) for p in ar.flag]
+    out = []
+    for team in (0, 1):
+        a, b = fl[team], fl[1 - team]
+        row = {"team": team}
+        for leg, (s, e) in (("out", (a, b)), ("back", (b, a))):
+            prev = {}
+            t_all = times(ar, s, True, prev=prev)[e]
+            t_non = times(ar, s, True, allowed=lambda c, n: (c, n) not in des)[e]
+            crossed, cur = [], e
+            while cur != s:
+                cur, edge = prev[cur]
+                if edge in des:
+                    crossed.append(edge)
+            used = []
+            row[leg] = {"all": t_all, "non": t_non, "crossed": crossed, "walk": times(ar, s, False)[e],
+                        "bots": bot_time(ar, s, e, used), "bot_gaps": [u for u in used if u in des]}
+        out.append(row)
+    return out
+
+
 @pytest.fixture(params=NAMES)
 def ar(request):
     return F.Arena(request.param)
@@ -207,6 +240,18 @@ def test_G1_flag_runs_jumps_gain_at_most_15_percent_walkers_lose_at_most_10(ar):
     for r in flag_runs(ar):
         assert r["gain"] <= 0.15, r
         assert r["walk"] <= 1.10 * WALK_BEFORE[ar.name] + 0.005, r
+
+
+def test_G1c_G1d_the_flag_run_goes_off_a_ledge_to_another_platform(ar):
+    for row in designed_run(ar):
+        walk = sum(row[leg]["walk"] for leg in ("out", "back"))
+        designed = sum(row[leg]["non"] - row[leg]["all"] for leg in ("out", "back"))
+        assert designed / walk >= 0.05, (ar.name, row)  # G1c: the designed gaps alone are worth >= 5%
+        bots = sum(row[leg]["bots"] for leg in ("out", "back"))
+        assert bots <= 0.95 * walk, (ar.name, row)  # G1d: the bots' route >= 5% faster than walking
+        for leg in ("out", "back"):
+            assert row[leg]["crossed"], (ar.name, leg, row)  # G1c: the optimal run crosses a designed gap
+            assert row[leg]["bot_gaps"], (ar.name, leg, row)  # G1d: and so do the bots, each way
 
 
 def test_G5_each_team_has_an_easy_gap_on_its_first_route_out_of_spawn(ar):

@@ -911,9 +911,9 @@ Quarry (3 mirrored spots, 6 gaps):
 |---|---|---|---|---|---|
 | Q1 north causeway (G5): plateau causeway 10-12 -> ledge 14-16 (stair at 17), rows 1-3 | (12,r) -> (16,r); back (14,r) -> (10,r) | 1 | 0 | 230 | 112 |
 | Q2 south causeway: causeway 10-12 -> ledge 15-17 (stair at 18), rows 20-22 | (12,r) -> (16,r); back (15,r) -> (11,r) | 2 | 0 | 230 | 48 |
-| Q3 bluff -> mesa: level-2 bluff 9-10 (stairs at 8,11-12) -> shelf 13-14 + mesa, rows 10-13, one way | (10,r) -> (15,r) | 2 | 1 | 291 | 109 |
+| Q3 bluff -> mesa: level-2 bluff 9-10 (stairs at 8,11-12) -> shelf 13-14 + mesa, rows 10-13, one way; fix round 1: the bluff widens to 9-11 on rows 9 and 14 (level 2), capping the gap ends | (10,r) -> (15,r) | 2 | 1 | 291 | 109 |
 
-Old Fort (4 spots, 6 gaps). The north rampart now runs to column 17 (its stair moved from 12 to 18), bastions are at
+Old Fort (5 spots, 7 gaps). The north rampart now runs to column 17 (its stair moved from 12 to 18), bastions are at
 16-18 rows 3-4 / 19-20, and spurs of the outer platform at 16-17 rows 6-9 / 14-16 replace the wall blocks at 15-16:
 
 | Spot | Takeoff -> landing | Width | Drop | reach | Margin |
@@ -922,29 +922,34 @@ Old Fort (4 spots, 6 gaps). The north rampart now runs to column 17 (its stair m
 | F2 south spur <-> south bastion, gap rows 17-18 | (16-17,16) -> (16-17,20); back (16-17,19) -> (16-17,15) | 2 | 0 | 230 | 48 |
 | F3 centre north, bastion <-> bastion, gap cols 19-20 rows 3-4 | (18,r) -> (22,r), both ways | 2 | 0 | 230 | 48 |
 | F3 centre south, the same at rows 19-20 | (18,r) -> (22,r), both ways | 2 | 0 | 230 | 48 |
+| F4 centre lane (fix round 1): the level-1 centre block 15-18 rows 10-13 (stair at (18,9), spur stair at (15,14)) <-> its mirror, gap cols 19-20 | (18,r) -> (22,r), both ways | 2 | 0 | 230 | 48 |
 
 Flag runs, one way (the brief's unit), the same for both teams (mirrored). Bots means the `_bot_steer` route down
 `field(jumps=True)`, timed. The baseline bots number is recomputed the same way, so it differs from the brief's 10.42:
 
 | Arena | Walking before | Walking after | With jumps | Jump gain (G1a <= 15%) | Bots before -> after |
 |---|---|---|---|---|---|
-| Quarry | 11.01 s | 11.01 s (x1.00) | 9.77 s | 11.3% | 11.01 -> 10.61 s |
-| Old Fort | 8.96 s | 8.96 s (x1.00) | 8.38 s | 6.5% | 8.96 -> 8.96 s |
+| Quarry | 11.01 s | 11.01 s (x1.00) | 9.77 s | 11.3% | 11.01 -> 9.84 s |
+| Old Fort | 8.96 s | 8.45 s (x0.94) | 7.39 s | 12.5% | 8.96 -> 7.97 s |
 
+- G1c/G1d (fix round 1, `test_G1c_G1d_...`): designed share = (non-designed-only time - all-edges time) / walking,
+  out + back. Quarry: 5.3%, the optimal run jumps Q3 out and its mirror back; bots 9.84 s (10.6% faster), jumping Q3
+  each way. Old Fort: 11.7%, the optimal run jumps F4 each way; bots 7.97 s (5.6% faster), jumping F4 each way. The
+  Old Fort centre power-up moved from (20.0, 12.0), now in F4's gap, to (20.0, 8.5).
 - G5 (path index = tile number along the walking path from that spawn; takeoff within 2 tiles, king moves):
   - Quarry, team 0: Q1 takeoff (12,3). Spawn (2.5,8.5) at index 11, (7.5,8.5) at 6, (5.5,6.5) at 6. Margin 112.
     Team 1 is the mirror, (27,3).
   - Old Fort, team 0: F1 takeoff (16,6). Spawn (5.5,5.5) at index 12, (7.5,5.5) at 10. Margin 112. Team 1: (23,6).
-- Missed jump: the worst walk from a gap floor back onto its takeoff's level is 3.84 s (15 tiles) on Quarry, from
-  Q3's gap up to the level-2 bluff by the stairs at (10,5) and (8,11), and 2.05 s on Old Fort. The limit is 6 s.
+- Missed jump: the worst walk from a gap floor back onto its takeoff's level is 5.12 s on Quarry, from Q3's gap floor round the
+  bluff's ends up to the level-2 bluff, and 1.79 s on Old Fort. The limit is 6 s.
 - Every designed landing is more than `GRACE_R` from both flags. No spawn, power-up, barrel or flag sits in a gap or
   on a takeoff tile; Quarry's mid barrel moved from (12.5, 11.5) to (12.5, 14.5). J12: every non-wall tile is
   reachable and escapable from every spawn by walking plus jump edges.
 - In a single server jump, a takeoff R from each rim lands on the planned tile. An early takeoff (30 u short) lands
   alive on the gap floor, for every gap whose takeoff platform is deep enough. Off Quarry's 2-tile bluff, even an
   early jump clears the gap.
-- Bot routes (spawns, flags and power-ups to power-ups, flags and barrels) use 10 designed gap edges on Quarry and 2 on
-  Old Fort.
+- Bot routes (spawns, flags and power-ups to power-ups, flags and barrels) use 14 designed gap edges on Quarry and 4 on
+  Old Fort (F2 and F4 both ways).
 - A8, client: `gapRim()` in `flintlockArena.ts` drops the parapet (Old Fort) or the rock lip (Quarry) on every gap
   rim, which is the coping break. The cliff faces on both sides come from the grid as before. Scatter goes only on
   wall tiles and braziers only in the flag rooms, so no prop lands in a gap. Review shots come from

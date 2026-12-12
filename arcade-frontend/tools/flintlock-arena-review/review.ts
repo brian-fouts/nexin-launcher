@@ -234,7 +234,7 @@ async function run() {
     const GAPS: Record<string, [string, number, number, boolean][]> = {
       Quarry: [["q1_north_1tile", 13.5, 2.5, true], ["q2_south_2tile", 14, 21.5, true], ["q3_bluff_mesa", 12, 12, true]],
       "Old Fort": [["f1_bastion_spur_1tile", 17, 5.5, false], ["f2_south_2tile", 17, 18, false],
-        ["f3_centre_north", 20, 4, true], ["f3_centre_south", 20, 20, true]],
+        ["f3_centre_north", 20, 4, true], ["f3_centre_south", 20, 20, true], ["f4_centre_lane", 20, 12, true]],
     };
     for (const [name, gx, gy, alongX] of GAPS[arena]) {
       const x = gx * T0, y = gy * T0;
