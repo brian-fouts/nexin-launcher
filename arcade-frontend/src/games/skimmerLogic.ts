@@ -16,16 +16,18 @@ export const DYES = ["#a83a2a", "#93c07a", "#26306a", "#e6cc78"];
 export const FRINGE = ["#ff8a6a", "#c8f0a8", "#8c9cff", "#fff0b0"];
 export const MAGIC = "#cfefff";
 
-/** The camera shows this many tiles top to bottom at every canvas size (the zoom follows the canvas height), so every
- *  player sees the same amount of arena; at 16:9 that is 42.7 x 24 tiles, what the server's BOT_SCREEN gives bots. */
+/** The camera shows at most this many tiles top to bottom (the zoom follows the canvas height), so players see about
+ *  the same amount of arena; at 16:9 that is 42.7 x 24 tiles, what the server's BOT_SCREEN gives bots. A canvas wider
+ *  than the arena at that zoom zooms in further so the arena covers it (owner rule: no unused screen space). */
 export const VIEW_TILES_H = 24;
 /** Skimmer's camera toggle key: C opens the Loadout (step 7), so the camera is V. */
 export const CAMERA_KEY = "v";
 /** The hull sprite's length at zoom 1 (art brief "Scale": 30 x 16 px). */
 export const HULL_LEN = 30;
 
-export function gameZoom(canvasH: number): number {
-  return Math.max(0.3, canvasH / (VIEW_TILES_H * PHYS.tile));
+export function gameZoom(canvasH: number, canvasW = 0, worldW = 0, worldH = 0): number {
+  const cover = Math.max(worldW > 0 ? canvasW / worldW : 0, worldH > 0 ? canvasH / worldH : 0);
+  return Math.max(0.3, canvasH / (VIEW_TILES_H * PHYS.tile), cover);
 }
 
 /** What the camera covers in world px (the whole canvas: no letterbox, owner rule). */

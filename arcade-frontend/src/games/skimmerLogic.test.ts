@@ -21,6 +21,23 @@ describe("game zoom and camera", () => {
   it("shows 24 tiles top to bottom at every canvas height", () => {
     for (const h of [600, 800, 1080, 1440]) expect(h / gameZoom(h) / PHYS.tile).toBeCloseTo(VIEW_TILES_H, 6);
   });
+  it("the arena (48 x 30 tiles) covers the whole canvas at 16:9 and wider: no unused screen space", () => {
+    const W = 48 * PHYS.tile, H = 30 * PHYS.tile;
+    for (const [cw, ch] of [[1280, 720], [1920, 1080], [2560, 1080], [1280, 560], [1920, 900], [2560, 900], [3440, 1300]]) {
+      const z = gameZoom(ch, cw, W, H);
+      const v = viewRect(...clampCamera(W / 2, H / 2, W, H, cw / z, ch / z), cw, ch, z);
+      expect(v.x, `${cw}x${ch}`).toBeGreaterThanOrEqual(-1e-6);
+      expect(v.y).toBeGreaterThanOrEqual(-1e-6);
+      expect(v.x + v.w).toBeLessThanOrEqual(W + 1e-6);
+      expect(v.y + v.h).toBeLessThanOrEqual(H + 1e-6);
+      expect(W * z).toBeGreaterThanOrEqual(cw - 1e-6);
+    }
+  });
+  it("a 1920x1080 window (canvas about 1920x900 under the HUD): tile 40 px, hull 37.5 px (plan's Built notes)", () => {
+    const z = gameZoom(900, 1920, 48 * PHYS.tile, 30 * PHYS.tile);
+    expect(PHYS.tile * z).toBeCloseTo(40, 1);
+    expect(30 * z).toBeCloseTo(37.5, 1);
+  });
   it("1920x1080: a tile is 45 px and the 30 px hull is about 42 px (recorded in the plan's Built notes)", () => {
     const z = gameZoom(1080);
     expect(PHYS.tile * z).toBeCloseTo(45, 0);

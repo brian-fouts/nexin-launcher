@@ -198,9 +198,10 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   No fog per the owner. Perf gates (pytest, Mac): T1 tick median 0.46 ms (12 bots, max 8.2 ms),
   N2 view median 2.3 KB, 7.1 KB at the 200-projectile cap; R1 4.2 MB per room. Bolts vs ships: a box
   reject before the N x M segment test.
-- Game zoom: the camera shows 24 tiles top to bottom (zoom = canvas height / 768). At a 1080 px canvas a tile is
-  45 px and the 30 px hull 42 px; in a 1920 x 1080 window (canvas about 900 px under the HUD) a tile is about 38 px
-  and the hull about 35 px.
+- Game zoom: the camera shows at most 24 tiles top to bottom (zoom = canvas height / 768), zoomed in further when
+  the canvas is wider than the arena at that zoom so the arena always covers it (no unused space; fix round 1).
+  In a 1920 x 1080 window (canvas about 1920 x 900 under the HUD) a tile is 40 px and the 30 px hull 37.5 px; at a
+  1920 x 1080 canvas 45 px and 42 px; at 2560 x 1080 (canvas about 900 tall) 53 px and 50 px.
 - B2 (10 s fight, 4x CPU throttle): not measured in step 3; the client exposes `window.__skimPerf` (per-part ms:
   net / ships / fx / arena / hud, plus frame intervals) for the verifier's live run after deploy.
 - Camera toggle is V (`Hud` option `cameraKey`), C stays free for the Loadout (step 7).

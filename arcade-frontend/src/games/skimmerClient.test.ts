@@ -6,12 +6,13 @@ import { cameraKeyOf } from "./hudLogic";
 
 const hudOpts: any[] = [];
 const selects: any[] = [];
+const boards: any[] = [];
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
     constructor(_c: unknown, opts: unknown) { hudOpts.push(opts); }
-    resources() {} scoreboard() {} select(s: unknown) { selects.push(s); } fit() {} cameraAvailable() {} showTip() {} destroy() {}
+    resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} cameraAvailable() {} showTip() {} destroy() {}
   },
 }));
 
@@ -32,7 +33,7 @@ const stat = { arena: "Test", tile: 32, grid, w: 256, h: 128, stands: [[48, 80],
 const view = (me: any, ev: any[] = []) => ({ t: 590, sd: false, score: [1, 0], mercy: 3,
   s: [{ id: "me", tm: 0, x: 60, y: 60, vx: 0, vy: 0, hd: 0, a: 0, hp: 80 }, { id: "<b>bot</b>", tm: 1, x: 150, y: 60, vx: 0, vy: 0, hd: 3, a: 3, hp: 100, fl: 0 }],
   b: [[1, 100, 60, 600, 0, 0]], fl: [{ tm: 0, st: "carried", x: 0, y: 0, w: 0 }, { tm: 1, st: "home", x: 208, y: 80, w: 0 }],
-  board: [{ id: "me", n: "Me", tm: 0, k: 1, d: 2, c: 1, bot: false }, { id: "<b>bot</b>", n: "<b>bot</b>", tm: 1, k: 0, d: 0, c: 0, bot: true }],
+  board: [{ id: "me", n: "Me", tm: 0, k: 1, d: 2, c: 1, bot: false }, { id: "<b>bot</b>", n: "<b>bot</b> (bot)", tm: 1, k: 0, d: 0, c: 0, bot: true }],
   ev, bv: 1, me });
 const meAlive = { id: "me", tm: 0, alive: true, rs: 0, hp: 80, mana: 60, k: 1, d: 2, c: 1, fl: -1, seq: 3, vx: 0, vy: 0, x: 60, y: 60, base: true, shop: true, sh: 0 };
 
@@ -42,7 +43,7 @@ beforeEach(async () => {
   vi.stubGlobal("document", dom.document);
   vi.stubGlobal("window", dom.window);
   vi.useFakeTimers();
-  sent = []; hudOpts.length = 0; selects.length = 0; draws.length = 0;
+  sent = []; hudOpts.length = 0; selects.length = 0; boards.length = 0; draws.length = 0;
   const skimmer = (await import("./skimmer")).default;
   client = skimmer({ canvas: dom.canvas, g2: ctx(), hud: dom.hud, send: (m: any) => sent.push(m), meId: "me", role: "player", toast: () => {} } as any);
 });
@@ -67,6 +68,14 @@ describe("Skimmer Skirmish client", () => {
     client.state(view(meAlive), [], undefined, 100);
     client.frame(400);
     expect(draws.length).toBeGreaterThan(0);
+  });
+
+  it("the scoreboard shows a bot's name once tagged (the server's name already ends in \"(bot)\")", () => {
+    client.state(view(meAlive), [], stat, 0);
+    client.state(view(meAlive), [], undefined, 100);
+    client.frame(400);
+    const names = boards[boards.length - 1].map((r: any) => r.name);
+    expect(names).toEqual(["Me", "<b>bot</b> (bot)"]);
   });
 
   it("the death screen names the killer and cause as text, never HTML", () => {

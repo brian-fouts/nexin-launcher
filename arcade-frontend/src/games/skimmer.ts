@@ -305,7 +305,7 @@ export default function skimmer(c: GameCtx): GameClient {
       res.push({ key: "kd", icon: "⚔", value: `${me.k}/${me.d}`, title: "kills / deaths" });
     }
     shell.resources(res);
-    shell.scoreboard(g.board.map((r: any) => ({ name: r.n + (r.bot ? " (bot)" : ""), color: DYES[r.tm], score: `${r.c} · ${r.k}/${r.d}`, me: r.id === me?.id })));
+    shell.scoreboard(g.board.map((r: any) => ({ name: r.n /* server bot names already end in "(bot)" */, color: DYES[r.tm], score: `${r.c} · ${r.k}/${r.d}`, me: r.id === me?.id })));
     shell.select(me ? {
       title: `${teams[me.tm]} skiff${me.fl >= 0 ? " · carrying the banner" : ""}`,
       rows: [["Hull", `${me.hp}/${st?.hp ?? 100}`], ["Mana", `${me.mana}/${st?.mana_max ?? 100}`], ["Captures", String(me.c)], ["Kills / deaths", `${me.k}/${me.d}`]],
@@ -364,7 +364,7 @@ export default function skimmer(c: GameCtx): GameClient {
       const skiffs = blender.blend(a.s, b.s, t);
       const meId = g.me?.id;
       const mine = skiffs.find((s) => s.id === meId);
-      zoom = gameZoom(h);
+      zoom = gameZoom(h, w, st.w, st.h);
       const vw = w / zoom, vh = h / zoom;
       shell.cameraAvailable(st.w > vw || st.h > vh);
       if (shell.cameraMode === "follow" || !camPrimed) {
