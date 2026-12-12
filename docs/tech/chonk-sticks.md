@@ -281,3 +281,69 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
 - C3 (<= 2.5 KB at 5v5) covers the per-tick state messages after the first two (p50 876 B, p99 981 B live). The one-off opening messages
   (start/join + first tick) are bounded at 8 KB (test_chonk_state_size.py test_join_snapshot_is_one_off_and_bounded), well under S3 (30 KB).
 - Headshot fx x/y now rounded with r1() like every other fx coordinate (CTO nit on step 7).
+
+## Inventory: 6 slots, consumable + permanent items (mode=plan, 2026-12-12, plan commit 4209eba7)
+
+Plan: docs/arcade/chonk-sticks.md "Inventory: 6 slots ...", steps 1-4. Still in force: C1 (pods, tick <= 2 ms target /
+4 ms asserted), C3 (per-tick 5v5 state <= 2.5 KB; one-off join <= 8 KB), C5 (shop never auto-opens), C8 (`can_shop`),
+X2 (intent only, server checks), 1.1 (UI/DOM <= 2 ms). The item list will grow: C31-C36 are generic (any item), C37-C41
+are the Flare's fog rules and apply to every later vision item. No new pod, image, endpoint or message type besides
+the `act` values below.
+
+### Generic item engine (step 2)
+C31 Data, not branches: one `ITEMS` dict at the top of chonk.py (`id -> kind consumable|permanent, price, charges,
+    stack cap, cooldown s, effect key, effect params`), `static()` text built from it. An effect is one entry in an
+    `EFFECTS` registry (`on_use(game, c, slot, msg)` for consumables, `mods(c) -> dict` for permanent); `use`/`buy`/
+    `sell` never name an item. Adding an item = one ITEMS row + one EFFECTS entry + its test; test asserts every ITEMS
+    row has an effect, text, price > 0 and a cap >= 1.
+C32 Permanent effects are cached: `c.mods` recomputed only on buy/sell/inventory change (never per tick, never per
+    lookup), and stats read `base + stat upgrade + c.mods`. Timed effects (Flare and later) live in one game-level
+    list `self.effects = [{kind, team, x, y, r, until_tick}]`, expired in one O(n) pass per tick, capped (C39).
+C33 Input validation in `command()`: `slot` is an `int` 0..5 and not a `bool` (`isinstance(True, int)` is True in
+    Python), `item` is a `str` in ITEMS; targets go through `num()` and are clamped to the item's range from the user
+    (no NaN/inf: `num` must reject non-finite, add a test). Refuse silently (no error text with internals). At most
+    one `use` per chonk per tick; cooldown and charges checked on the server only; refused after `self.result`, while
+    dead, or while dragged if the designers say so. `use` ends the shield via `_break_shield` (C10); `buy`/`sell` don't.
+C34 Gold can't be farmed: for every item and charge count, buy then sell never raises gold (refund = floor(50% x price
+    x charges_left / charges)), sell refused after `result`, sell only where `can_shop`. Property test over a random
+    buy/use/sell/death sequence (>= 500 steps): gold >= 0, slots <= 6, charges in 1..cap, no duplicate permanent.
+C35 Bots: item decisions are time-sliced like the shop: each bot re-evaluates buys/uses at most every 0.5 s (staggered
+    by pid), O(items + visible enemies), and uses only what it `sees` (C38). `test_tick_budget_10_chonks_with_hooks`
+    runs with every bot holding 6 items and Flares active: <= 2 ms target, 4 ms asserted.
+C36 State size: `me.inv` = up to 6 short arrays `[item, charges, cd_tenths]` (empty = 0), only in `me` (no other
+    player's inventory is sent: enemy items are hidden info). Active effects the viewer may see go out as
+    `"fx_on": [[kind, x, y, r, t_left_tenths]]` with ints. 5v5 with 6 items each + 4 Flares: per-tick p99 <= 2.5 KB;
+    `static()` item text <= 200 B per item and the join message still <= 8 KB at the current item count
+    (test_chonk_state_size.py extended; if the list grows past ~12 items, send item text once per client cached by
+    version instead of raising the bound). MATCHLOG adds per-item bought/used counts only, no names/ids.
+
+### Flare and any vision item (steps 1-2, frontend step 3)
+C37 One vision function for players and bots: `sees(viewer, x, y, r)` = own bank or teammate (as today) OR inside a
+    revealing effect visible to the viewer's team OR (alive and `in_sight`). `view()` (`visible`, `seen`, `hook_seen`)
+    and `_bot_act` (`sees`, `_bot_shielded_idle`) both call it; today they are two copies, so a Flare added to one only
+    would give bots or players unfair sight (owner: bots perceive fairly). Test: for random positions + flares, the
+    player view's chonk/hook set equals the bot's `sees` set for the same seat.
+C38 Reveal rules are explicit params the designers set, not implicit: `team_shared` (whole team sees the lit area, the
+    default reading), `enemy_sees` (whether the lit area is also lifted for the other bank), `works_while_dead`
+    (does a dead owner/teammate still see it; today a dead player sees nothing on the enemy bank). Flare circle test is
+    a squared-distance check, O(active flares), before the rock ray test (cheaper first). A Flare lifts fog only; it
+    never makes a target hookable through rocks (`_wall` unchanged) unless the designers say so.
+C39 Caps: at most 2 active Flares per team (a new one replaces the oldest) and radius <= 300 px (map 1628x612; larger
+    reveals most of a bank, a design call to raise). Thrown Flare: target clamped to range and to the map; lands on
+    the enemy bank or the river only if the designers allow it.
+C40 No leaks: the server sends an enemy Flare's position only if `enemy_sees` or it lies in the viewer's sight; nothing
+    inside fog is sent because of a Flare that the viewer's team does not own (tests: enemy hidden outside the circle,
+    shown inside; enemy flare not sent when hidden).
+C41 Client (chonkFog.ts / chonkTerrain.ts FogLayer): the fog cache key adds the visible Flares (x, y, r snapped to
+    FogLayer.SNAP) so the layer is rebuilt only when a Flare starts/ends, not per frame; holes are cut in the half-res
+    fog canvas with `destination-out` arcs (one path), soft edge from the existing blur. Fade-out in the last 1 s is a
+    globalAlpha on the hole pass every 0.1 s step (<= 10 rebuilds). Fog + flare <= 0.5 ms/frame at 4x throttle,
+    0 allocations per frame on the steady path. bounty.ts imports drawFog: its signature stays backward compatible.
+
+### Frontend and art (steps 3-4)
+C42 Bar: 8 tiles at full size at 1280x720 with BAR_H unchanged; charges/cooldown drawn by updating text/one CSS var only
+    when the value (tenths) changes, never rebuilding tile DOM per frame; UI/DOM <= 2 ms (1.1). Flare effect on screen:
+    <= 1 draw call per Flare, no particle system beyond 64 particles total.
+C43 Icons: one atlas (shop.json + its png) grown by the items, each icon <= 64x64 source, atlas <= 512x512 / 256 KB.
+C44 Re-measure after step 3 (append to "Performance record"): 5v5 with 4 Flares lit, 4x throttle, 10 s: >= 30 fps,
+    draw calls/tris within +20 % of baseline.
