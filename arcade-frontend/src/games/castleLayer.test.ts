@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RETRY_MS, layerBounds, layerNeedsRedraw, layerScale, layerSig, type BuildingRow } from "./castleLayer";
+import { RETRY_MS, byKindLevel, layerBounds, layerNeedsRedraw, layerScale, layerSig, type BuildingRow } from "./castleLayer";
 
 const rows = (): BuildingRow[] => [
   [1, "barracks", 0, 2, 67.5, 75, 1, true],
@@ -41,5 +41,13 @@ describe("building layers (U7)", () => {
   it("bounds: the union of the sprite boxes", () => {
     expect(layerBounds([[0, 0, 10, 10], [5, -5, 20, 8]] as [number, number, number, number][], (b) => b)).toEqual([0, -5, 25, 15]);
     expect(layerBounds([], (b: [number, number, number, number]) => b)).toBeNull();
+  });
+});
+
+describe("sprites asked for grouped by (kind, level) (plan 2026-12-12 step 4, P4)", () => {
+  it("sorts by kind, then level (absent = 1)", () => {
+    const r: BuildingRow[] = [[1, "tower", 0, 1, 0, 0, 1, false, 4], [2, "bank", 0, 2, 0, 0, 1, false, 7], [3, "tower", 0, 3, 0, 0, 1, false],
+      [4, "bank", 0, 4, 0, 0, 1, false, 2], [5, "tower", 0, 5, 0, 0, 1, false, 4]];
+    expect([...r].sort(byKindLevel).map((x) => x[0])).toEqual([4, 2, 3, 1, 5]);
   });
 });

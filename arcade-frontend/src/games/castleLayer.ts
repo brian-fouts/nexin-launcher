@@ -43,3 +43,9 @@ export function layerBounds<T>(rows: readonly T[], box: (r: T) => [number, numbe
 
 /** Bytes of a layer canvas (RGBA), for the sprite budget (U7: layers count in spriteMB). */
 export const layerBytes = (w: number, h: number) => w * h * 4;
+
+/** Building rows grouped by (kind, level): a layer asks for its sprites in this order, so one per-(kind, level) bake
+ *  makes all its colours' composites before the bake cache (castleSpriteLogic BASE_CAP) drops it. */
+export function byKindLevel(a: BuildingRow, b: BuildingRow): number {
+  return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : (a[8] ?? 1) - (b[8] ?? 1);
+}

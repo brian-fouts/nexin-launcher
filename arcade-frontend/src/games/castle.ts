@@ -1,7 +1,7 @@
 import { Hud } from "./hud";
 import { play } from "../audio";
 import { GRID_STYLE, gridKey, gridLines, placeAt, type Zone } from "./castlePlace";
-import { layerBounds, layerBytes, layerNeedsRedraw, layerScale, layerSig, type LayerState } from "./castleLayer";
+import { byKindLevel, layerBounds, layerBytes, layerNeedsRedraw, layerScale, layerSig, type LayerState } from "./castleLayer";
 import { RowBlender, color, fmtTime, Snapshots, toWorld, type Fit } from "../util";
 import { cameraAt, CastleAlert, edgeArrow, fitView, followTarget, onScreen, panDir, viewRect, visible, type View } from "./castleCamera";
 import { follow, PAN_SPEED } from "./escapeCamera";
@@ -273,10 +273,18 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
    *  squares and leave the layer incomplete: it is drawn again next frame. */
   function drawLayer(L: Layer, tm: number, scale: number, step: number, bakedAt: number, now: number) {
     let complete = !!towers?.ready;
-    const items = sorted.filter((r: any) => r[2] === tm).map((r: any) => {
-      const [, kind, , col, x, y] = r;
-      const lvl = rowLevel(r);
+    const rows = sorted.filter((r: any) => r[2] === tm);
+    // asked for grouped by (kind, level) first, so a bake serves all its colours before it is dropped (BASE_CAP)
+    const got = new Map<any, ReturnType<NonNullable<typeof towers>["sprite"]>>();
+    for (const r of [...rows].sort(byKindLevel)) {
+      const [, kind, , col] = r, lvl = rowLevel(r);
       const sp = towers?.sprite(kind, col, step, lvl) ?? null;
+      got.set(r, sp);
+    }
+    const items = rows.map((r: any) => {
+      const [, , , , x, y] = r;
+      const lvl = rowLevel(r);
+      const sp = got.get(r) ?? null;
       if (!sp || (sp as any).step !== step || (sp.lvl ?? 1) !== lvl) complete = false; // (a stand-in: drawn again)
       const q = g0 - 8;
       const box: [number, number, number, number] = sp

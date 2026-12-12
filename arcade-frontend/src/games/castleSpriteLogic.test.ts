@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import castle from "./castle.ts?raw";
 import buildings from "./castleBuildings.ts?raw";
-import { DECODE, LIN_SCALE, SPRITE_MB, STEPS, aces, bakeStep, composite, contentBox, spriteBudget, type SpriteEntry } from "./castleSpriteLogic";
+import { BASE_CAP, DECODE, LIN_SCALE, SPRITE_MB, STEPS, aces, bakeStep, baseEvict, composite, contentBox, spriteBudget, type SpriteEntry } from "./castleSpriteLogic";
 
 const MB = 1048576;
 
@@ -91,5 +91,36 @@ describe("P4 composite: the GL bake's colour without a GL render per colour", ()
     const b = buildings;
     expect(b).toMatch(/bakeLinear\(geo, css, SPRITE_PX, draw, LIN_SCALE\)/); // two GL bakes per kind, no GL per colour
     expect(b).toMatch(/spriteBudget\(/);
+  });
+});
+
+describe("P4 with levels 1-10 (plan 2026-12-12 step 4): per-(kind, level) bakes capped, LRU", () => {
+  it("keeps at most 13 bakes (13 x 2 images), drops the least recently used, never the one just made", () => {
+    expect(BASE_CAP).toBe(13);
+    const e = Array.from({ length: 16 }, (_, i) => ({ key: `k${i}`, used: i }));
+    expect(baseEvict(e.slice(0, 13), "k0")).toEqual([]);
+    expect(baseEvict(e, "k15")).toEqual(["k0", "k1", "k2"]);
+    expect(baseEvict(e, "k0")).toEqual(["k1", "k2", "k3"]); // (just made: kept even if its stamp is old)
+  });
+
+  it("130 levelled kinds never hold more than 13 bakes", () => {
+    const live: { key: string; used: number }[] = [];
+    for (let t = 0; t < 130; t++) {
+      live.push({ key: `b${t}`, used: t });
+      const drop = new Set(baseEvict(live, `b${t}`));
+      for (let i = live.length - 1; i >= 0; i--) if (drop.has(live[i].key)) live.splice(i, 1);
+      expect(live.length).toBeLessThanOrEqual(BASE_CAP);
+    }
+  });
+
+  it("castleBuildings: evicts bakes after each new one, stamps a bake on use, drops stale off-map composites, counts the build bar in use", () => {
+    expect(buildings).toMatch(/for \(const d of baseEvict\(/);
+    expect(buildings).toMatch(/if \(base\) base\.used = now;/);
+    expect(buildings).toMatch(/!this\.used\.has\(k\) && now - c\.last > STALE_MS\) this\.comps\.delete\(k\)/);
+    expect(buildings).toMatch(/this\.used\.has\(k\) \|\| now - c\.last < SHOWN_MS/);
+  });
+
+  it("castle.ts asks for a layer's sprites grouped by (kind, level) (one bake serves all its colours)", () => {
+    expect(castle).toMatch(/\[\.\.\.rows\]\.sort\(byKindLevel\)/);
   });
 });

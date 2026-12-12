@@ -10,13 +10,17 @@ import { flatten, type CastlePiece, type Model } from "../td/render/art";
 import { buildCastle } from "../td/render/castle";
 import { loadRock } from "./stoneShader";
 import { RECIPES, SPRITE_PX, bakePx, levelRecipe } from "./castleBuildingsLogic";
-import { LIN_SCALE, SPRITE_MB, composite, contentBox, spriteBudget } from "./castleSpriteLogic";
+import { LIN_SCALE, SPRITE_MB, baseEvict, composite, contentBox, spriteBudget } from "./castleSpriteLogic";
 import { BakeRig, loadKit, recipeGeometry, type Kit } from "./castleKitGeometry";
 import { COLORS } from "../util";
 import { perfRenderer } from "./castlePerf";
 
 /** New sprites baked per 16 ms at most (a match's first frames ask for many at once). */
 const BAKES_PER_FRAME = 3;
+/** A composite asked for this recently is on screen (the build bar asks every frame; ms). */
+const SHOWN_MS = 250;
+/** A composite not on the map nor asked for this long is dropped (ms). */
+const STALE_MS = 2000;
 /** New 2D composites per 16 ms at most (P4: a few ms each). */
 const COMPOSITES_PER_FRAME = 4;
 
@@ -55,8 +59,13 @@ export class CastleBuildings {
   /** The composites' size step now (the largest live one). */
   get step() { let m = 0; for (const c of this.comps.values()) m = Math.max(m, c.step); return m; }
 
-  /** Composites whose (kind, colour) is on the map (inUse). */
-  get inUseCount() { let n = 0; for (const k of this.comps.keys()) if (this.used.has(k)) n++; return n; }
+  /** Composites on screen: their (kind, colour, level) on the map (inUse) or asked for in SHOWN_MS (the build bar). */
+  get inUseCount() {
+    const now = performance.now();
+    let n = 0;
+    for (const [k, c] of this.comps) if (this.used.has(k) || now - c.last < SHOWN_MS) n++;
+    return n;
+  }
 
   private bytes() {
     let b = this.scratch ? this.scratch.width * this.scratch.height * 4 : 0;
@@ -67,7 +76,7 @@ export class CastleBuildings {
   }
 
   // ---------------------------------------------------------------- P4: bake once per kind, composite per colour
-  private bases = new Map<string, { black: Uint8ClampedArray; white: Uint8ClampedArray; box: [number, number, number, number] }>();
+  private bases = new Map<string, { black: Uint8ClampedArray; white: Uint8ClampedArray; box: [number, number, number, number]; used: number }>();
   private comps = new Map<string, Sprite & { step: number; last: number }>();
   private used = new Set<string>();
   private scratch: HTMLCanvasElement | null = null;
@@ -77,6 +86,9 @@ export class CastleBuildings {
   inUse(pairs: Iterable<[string, number, number?]>) {
     this.used.clear();
     for (const [k, p, l] of pairs) this.used.add(this.key(lk(k, l), p));
+    // P4: a composite off the map and not asked for in STALE_MS (a stand-in one level down, a sold building's) goes
+    const now = performance.now();
+    for (const [k, c] of this.comps) if (!this.used.has(k) && now - c.last > STALE_MS) this.comps.delete(k);
   }
 
   /** Castle Squabble's building in player colour `player`, composited at size `step` (bakeStep: the bake frame's
@@ -86,9 +98,11 @@ export class CastleBuildings {
     const kl = lk(kind, lvl), key = this.key(kl, player), pc = Number(key.slice(key.indexOf(":") + 1));
     const have = this.comps.get(key), now = performance.now();
     if (have) have.last = now;
+    this.used.add(key); // asked for now: on screen (a layer or the build bar)
     if (have?.step === step) return have;
     if (!this.rig || !this.geos.has(kind)) return have ?? (lvl > 1 ? this.sprite(kind, player, step) : null);
     let base = this.bases.get(kl);
+    if (base) base.used = now;
     if (!base) {
       // a level not baked yet: the building one level down (or at level 1) stands in until it is
       if (!this.spend(this.budget, BAKES_PER_FRAME, now)) return have ?? (lvl > 1 ? this.sprite(kind, player, step, lvl - 1) : null);
@@ -113,7 +127,6 @@ export class CastleBuildings {
     const [bx, by] = base.box;
     const s = { img, x0: bx / SPRITE_PX, y0: by / SPRITE_PX, w: bw / SPRITE_PX, h: bh / SPRITE_PX, step, last: now, lvl };
     this.comps.set(key, s);
-    this.used.add(key); // asked for now: on screen (or the bar)
     for (const d of spriteBudget([...this.comps].map(([k, v]) => ({ key: k, bytes: v.img.width * v.img.height * 4, inUse: this.used.has(k) || k === key, used: v.last })),
       SPRITE_MB - (this.bytes() - this.compBytes()) / 1048576)) this.comps.delete(d);
     return s;
@@ -145,8 +158,10 @@ export class CastleBuildings {
       for (let r = 0; r < h; r++) out.set(src.subarray(((y + r) * SPRITE_PX + x) * 4, ((y + r) * SPRITE_PX + x + w) * 4), r * w * 4);
       return out;
     };
-    const base = { black: cut(black), white: cut(white), box };
-    this.bases.set(lk(kind, lvl), base);
+    const key = lk(kind, lvl), base = { black: cut(black), white: cut(white), box, used: performance.now() };
+    this.bases.set(key, base);
+    // P4: at most BASE_CAP bakes kept (levels 1-10 would make 130), the least recently used go
+    for (const d of baseEvict([...this.bases].map(([k, v]) => ({ key: k, used: v.used })), key)) this.bases.delete(d);
     return base;
   }
 

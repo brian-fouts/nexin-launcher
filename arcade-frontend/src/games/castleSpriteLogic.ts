@@ -80,3 +80,14 @@ export function spriteBudget(entries: readonly SpriteEntry[], capMB = SPRITE_MB)
   }
   return drop;
 }
+
+/** Per-(kind, level) bakes kept at most (P4: "sprites live <= 13 x 2 + composites in use"; plan 2026-12-12 step 4).
+ *  A bake is only needed to make a composite (a new colour or zoom step): with levels 1-10 there are up to 130 of
+ *  them, so the least recently used go and are baked again when needed (a few ms each, BAKES_PER_FRAME). */
+export const BASE_CAP = 13;
+/** Which bakes to drop (keys) so at most `cap` stay: the least recently used first, never `keep` (the one just
+ *  asked for). */
+export function baseEvict(entries: readonly { key: string; used: number }[], keep: string | null, cap = BASE_CAP): string[] {
+  if (entries.length <= cap) return [];
+  return [...entries].filter((e) => e.key !== keep).sort((a, b) => a.used - b.used).slice(0, entries.length - cap).map((e) => e.key);
+}
