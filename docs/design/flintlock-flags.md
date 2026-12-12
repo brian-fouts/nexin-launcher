@@ -128,3 +128,10 @@ Added targets (both arenas; Quarry already meets them):
 - **G1d:** the bots' flag route (`bot_time`) is >= 5% faster than walking and crosses >= 1 designed gap each way.
 - G1a (<= 15%) and G1b (walking after <= 9.86 s) still hold. One way to get there: make the centre crossing a
   level-1 lane (spurs/outer platform) with the gap on it, and leave the level-0 floor as the longer walk-around.
+
+**Step 3 review round 2 (e1ad24b4): PASS.** Recomputed with the test helpers: Quarry gain 11.3%, designed share 5.3%,
+bots 10.6% faster and over Q3 each way, missed jump 5.12 s; Old Fort walking 8.45 s (shorter than 8.96), gain 12.5%,
+designed share 11.7%, bots 5.6% faster and over F4 each way, missed jump 1.79 s. G5, GRACE_R, J12 and mirror hold.
+Centre power-up at (20.0, 8.5), level 0 just north of F4: a real choice (jump the lane for speed, or walk round and
+grab it under fire from the lane), and a missed F4 jump lands next to it. Open for the verifier: Done means 7
+(live jump counts, Old Fort > 12; Old Fort bots' gain is only 5.6%, so check the count).
