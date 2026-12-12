@@ -1500,6 +1500,18 @@ wind-up (trim); idle barely moves over 5.4 s; the patch pattern is evenly sized 
 Review is pre-deploy: art-motion.py could not film it (not live; local dev lacks deps), so judged from the artist's
 strips + art-pose (pass). Next review films it live with art-motion.py.
 
+**Round 2 build notes (2026-12-12).** (1) `hit` = Mixamo "Standing React Large Gut" (the React Large set's gut hit,
+an alternative to Big Stomach Hit): starts and ends with the arms hanging, no guard; the fold is damped (spine 50%,
+neck/head 60% toward frame 0, rotation only) to a small rock; faced forward like walk/idle. (2) `die`: the heel kick
+stays; the near knee and ankle ease straight by 1.95 s, so both legs lie flat for the last 0.65 s (feet 0.11-0.13 m).
+(3) `roar` (Bellow) = "Standing Taunt Chest Thump": hunch kept, head and chest up, big arm flexed to the chest, no
+squat. Yelling While Standing (both takes) and Short Yell start and end in the hands-on-knees squat, so they were
+rejected. (4) Polish: Crush starts at 0.70 s of Bash (trim only, the source's stance kept, so the feet stay planted).
+The idle is "Breathing Idle", with a visible breath and a ~25 cm weight-shift sway; Orc Idle moved 2-4 cm. Patch
+sizes now vary: seed spacing follows a low-frequency noise field (0.08-0.26 m), so large cells cover the chest and
+back and small clusters cover the arms. `art-pose --motion` passes; gate: full 14,920 tris, 1.34 MB; LOD 2,999 tris,
+0.41 MB.
+
 ### Scarecrow (`scarecrow`, "Scarecrow")
 
 **Source.**

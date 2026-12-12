@@ -294,6 +294,11 @@ describe('the Flesh golem (horror five, plan 2026-12-10 step 7)', () => {
     expect(m.labels!.idle).toBe('Idle')
     expect(b.map((x) => x.label)).not.toContain('Smash')
   })
+  it('is flagged for review after the round-1 motion fixes (art-director b5f0940)', () => {
+    const m = CHARACTERS.find((c) => c.id === 'flesh-golem')!
+    expect(m.review).toMatch(/Flesh golem/)
+    expect(m.review).toMatch(/hit/); expect(m.review).toMatch(/Bellow/); expect(m.review).toMatch(/Crush/)
+  })
 })
 
 describe('the Ice golem (plan 2026-12-08 step 14)', () => {

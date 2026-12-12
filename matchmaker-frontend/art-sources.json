@@ -9,11 +9,12 @@
     "smash": {
       "file": "golem/src/smash3.glb",
       "clip": "smash3",
-      "scale": 1
+      "scale": 1,
+      "start": 0.7
     },
     "hit": {
-      "file": "golem/src/hit2.glb",
-      "clip": "hit2",
+      "file": "golem/src/hit5.glb",
+      "clip": "hit5",
       "scale": 1
     },
     "die": {
@@ -22,13 +23,13 @@
       "scale": 1
     },
     "roar": {
-      "file": "golem/src/roar.glb",
-      "clip": "roar",
+      "file": "golem/src/r5.glb",
+      "clip": "r5",
       "scale": 1
     },
     "idle": {
-      "file": "golem/src/idle.glb",
-      "clip": "idle",
+      "file": "golem/src/idle2.glb",
+      "clip": "idle2",
       "scale": 1
     }
   },
