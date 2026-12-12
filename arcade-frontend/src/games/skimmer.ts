@@ -290,6 +290,15 @@ export default function skimmer(c: GameCtx): GameClient {
       g.fillStyle = "#8a8070"; g.fillRect(cx * T + 2, cy * T + 2, T - 4, T - 4);
       g.fillStyle = "#a39885"; g.fillRect(cx * T + 4, cy * T + 4, T - 8, 3 + tileHash(cx, cy, 3) * 2);
     }
+    // holding pens (v2 step 3, placeholder look until the space art): a dark bay edged in the team dye
+    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+      const pc = at(cx, cy);
+      if (pc !== "[" && pc !== "]") continue;
+      g.fillStyle = "#14161c"; g.fillRect(cx * T, cy * T, T, T);
+      g.strokeStyle = DYES[pc === "[" ? 0 : 1]; g.lineWidth = 2; g.globalAlpha = 0.7;
+      g.strokeRect(cx * T + 3, cy * T + 3, T - 6, T - 6);
+      g.globalAlpha = 1;
+    }
     // ramparts: cast shadow down-right first, then the stone top
     g.fillStyle = "rgba(20,18,14,.35)";
     for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) if (at(cx, cy) === "#" || at(cx, cy) === "%") g.fillRect(cx * T + 6, cy * T + 6, T, T);

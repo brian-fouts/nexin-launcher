@@ -227,6 +227,8 @@ export class TileGrid {
   readonly rows: number;
   readonly solid: Uint8Array;
   readonly low: Uint8Array;
+  /** holding pens (v2 step 3): 0 none, else 1 + the team; a wall to every living ship */
+  readonly pen: Uint8Array;
   /** bounce walls (also solid) and the conveyor per tile (0 none, else 1 + its index in CURRENT_DIRS) */
   readonly ward: Uint8Array;
   readonly cur: Uint8Array;
@@ -235,6 +237,7 @@ export class TileGrid {
     this.cols = grid[0]?.length ?? 0;
     this.solid = new Uint8Array(this.rows * this.cols);
     this.low = new Uint8Array(this.rows * this.cols);
+    this.pen = new Uint8Array(this.rows * this.cols);
     this.ward = new Uint8Array(this.rows * this.cols);
     this.cur = new Uint8Array(this.rows * this.cols);
     for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) {
@@ -242,6 +245,7 @@ export class TileGrid {
       if (ch === "#") this.solid[i] = 1;
       else if (ch === "%") { this.solid[i] = 1; this.ward[i] = 1; }
       else if (ch === "o") this.low[i] = 1;
+      else if (ch === "[" || ch === "]") this.pen[i] = ch === "[" ? 1 : 2;
       else { const k = CURRENT_CHARS.indexOf(ch); if (k >= 0) this.cur[i] = k + 1; }
     }
   }
@@ -258,9 +262,9 @@ export class TileGrid {
   wall(cx: number, cy: number): boolean {
     return !(cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows) || this.solid[cy * this.cols + cx] === 1;
   }
-  /** The ship mask: walls, low walls, and beyond the platform. */
+  /** The ship mask: walls, low walls, holding pens, and beyond the platform. */
   blocksShip(cx: number, cy: number): boolean {
-    return this.wall(cx, cy) || this.low[cy * this.cols + cx] === 1;
+    return this.wall(cx, cy) || this.low[cy * this.cols + cx] === 1 || this.pen[cy * this.cols + cx] > 0;
   }
   lowAt(x: number, y: number): boolean {
     const cx = Math.floor(x / this.tile), cy = Math.floor(y / this.tile);

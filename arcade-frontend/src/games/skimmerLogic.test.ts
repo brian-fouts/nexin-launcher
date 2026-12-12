@@ -175,6 +175,15 @@ describe("own-skiff prediction: the server's movement (T7)", () => {
       }
     }
   });
+  it("holding pens (v2 step 3) are a wall to the living ship, like the server's mask, and nothing for shots", () => {
+    expect(grid.pen[27 * grid.cols + 2]).toBe(1); // the Courtyard's left pen
+    expect(grid.pen[27 * grid.cols + 45]).toBe(2);
+    expect(grid.blocksShip(2, 27) && !grid.wall(2, 27)).toBe(true);
+    const open = new TileGrid(["#########", "#...[...#", "#########"]);
+    const b = { x: 1.5 * 32, y: 1.5 * 32, vx: 0, vy: 0 };
+    for (let i = 0; i < 30; i++) moveSkiff(b, 1, 0, PHYS.speed, open);
+    expect(b.x).toBeCloseTo(4 * 32 - PHYS.radius, 9);
+  });
   it("no momentum: full speed the first tick, stopped the tick after release, diagonals normalised", () => {
     const b = { x: 112, y: 176, vx: 0, vy: 0 };
     moveSkiff(b, 1, 0, PHYS.speed, grid);

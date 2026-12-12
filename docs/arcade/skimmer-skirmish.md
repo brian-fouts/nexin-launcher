@@ -621,6 +621,16 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   2.3 KB, 8111 B worst at the projectile cap (limit 8192); R1 1.12 MB; T3b p99 0.59-0.72 ms. Courtyard 2v2 bots
   capture less at the lower top speed (2 caps in 2 matches, was 3; gate relaxed to 2 until the v2 step-4 arenas).
   `drawSkiff` still calls `fallLook(0)` (identity) so the artist's concurrent drawSkiff work isn't touched.
+- v2 step 3 (game-dev 2026-12-13): holding pen + Respawn wait. Map legend `[` / `]` = team 0 / 1 pen (mirrored);
+  placeholder pens until the step-4 arenas: a walled 4 x 2 bay in a back corner of the dev arenas, a 4 x 1 bay
+  carved into the solid block behind the spawns in Rift Bastions and Moonstone Gates. Server-side only (V5): pen tiles
+  are in the ship mask for every living ship (fields, spawns and goals avoid them); on death the ship is put on a
+  random tile of its own pen (`Skiff.pen`) and moves only on that pen's tiles; it stays dead to every rule (no fire,
+  no special, no damage from bolts, beams, blasts or traps, not in the bot sight table) but is in the view with
+  `pn: 1`; only the timer takes it out, to a spawn with the 3 s spawn shield. Specials may be picked in the pen
+  (`can_shop`). Lobby setting `respawn_wait` (catalog number 0-30, default 5; `settings_ok`: a whole number 0-30,
+  also "7" / 7.0 like time_limit, anything else 5); static `respawn` = the wait. Client: `TileGrid.pen` in the ship
+  mask for prediction; pens drawn as a dark bay edged in the team dye (placeholder). No popups added.
 
 ## Owner input so far
 
