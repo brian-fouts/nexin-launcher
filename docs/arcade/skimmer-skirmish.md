@@ -598,6 +598,12 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   fixed seed is not reproducible: `Game.bots` is a set of pid strings, its order follows PYTHONHASHSEED (game-dev).
   Moonstone's runner has 1% margin: a bot leaves a portal stone in the direction it entered, then turns.
 
+- Step 11 bot follow-up (game-dev 2026-12-12): bot roles per the arena brief, `bot_roles(n)`: half run (rounded
+  up), half the rest defend (rounded up), the others hunt: 6v6 3 runners / 1 hunter / 2 defenders, 2v2 1 / 1, 1v1 a
+  runner; reassigned per team as bots join. Bots act in join order (`Game.bot_order`) and read their sight set in pid
+  order, so a seeded match replays under any PYTHONHASHSEED (test runs 0/1/7 in subprocesses). Fixed-seed 600-tick 6v6 grab test (seed 1): Rift 1 grab, Moonstone neutral 2, switches 3;
+  over seeds 1-8: Rift 1/2/0/1/0/0/1/0, Moonstone neutral 2/2/4/2/3/2/3/3, switches 3/2/2/2/3/3/4/4.
+
 ## Owner input so far
 
 - 2026-12-12: "a new version of a 1990s game called ARC (Attack Retrieve Capture)"; `/pipeline` on the research doc:

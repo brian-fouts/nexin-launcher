@@ -1791,29 +1791,50 @@ V1_ROOMS = [{"arena": "Rift Bastions"}, {"arena": "Moonstone Gates", "neutral": 
             {"arena": "Moonstone Gates", "mode": "switches"}]
 
 
-# Brief: "the 600-tick 6v6 T3b match (fixed seed) has >= 1 banner grab", written for the bots' 6v6 role split of
-# 3 runners / 1 hunter / 2 defenders a side (A = 3; a game-dev item of the same brief). Today they split 2 / 2 / 2,
-# and Game.bots is a set of pid strings, so the bots' order (and the whole match) changes with PYTHONHASHSEED: one
-# fixed seed is a coin flip. So the arenas are checked over 8 seeds with the briefed split set by hand. Measured
-# 2026-12-12 (8 seeds x PYTHONHASHSEED 0/1/2): 3/1/2 Rift 6/4/7, Moonstone neutral 8/8/8, switches 8/8/8; today's
-# 2/2/2 Rift 0/1/2, Moonstone neutral 8/8/8 (the neutral banner), switches 3/2/1.
-SPLIT_312 = ["runner", "runner", "runner", "hunter", "defender", "defender"]
+# Brief: "the 600-tick 6v6 T3b match (fixed seed) has >= 1 banner grab", with the bots' own 6v6 role split
+# (3 runners / 1 hunter / 2 defenders, `bot_roles`) and their order fixed (`Game.bot_order`), so the seed replays
+# whatever PYTHONHASHSEED is.
+def test_bot_roles_follow_the_brief():
+    assert sk.bot_roles(6) == ["runner"] * 3 + ["hunter"] + ["defender"] * 2
+    assert sk.bot_roles(2) == ["runner", "defender"]
+    assert sk.bot_roles(1) == ["runner"]
+    for n in range(1, 7):
+        r = sk.bot_roles(n)
+        assert len(r) == n and r.count("runner") >= r.count("defender") >= r.count("hunter") - 1
+    g = full_room()
+    for t in (0, 1):
+        roles = sorted(s.ai["role"] for s in g.skiffs.values() if s.team == t)
+        assert roles == sorted(sk.bot_roles(6))
+
+
+def six_a_side(settings, seed=1):
+    g = sk.Game(dict(settings), random.Random(seed))
+    for t in (0, 1):
+        for _ in range(6):
+            g.add_bot(t)
+    g.begin()
+    return g
 
 
 @pytest.mark.parametrize("settings", V1_ROOMS, ids=["rift", "moonstone-neutral", "moonstone-switches"])
 def test_v1_six_a_side_grabs_with_the_briefed_role_split(settings):
-    hits = []
-    for seed in range(1, 9):
-        g = sk.Game(dict(settings), random.Random(seed))
-        for t in (0, 1):
-            for _ in range(6):
-                g.add_bot(t)
-        for t in (0, 1):
-            team = [g.skiffs[p] for p in sorted(g.bots, key=lambda p: int(p.split("-")[1])) if g.skiffs[p].team == t]
-            for s, role in zip(team, SPLIT_312):
-                s.ai["role"] = role
-        g.begin()
-        grabs = match_grabs(g)
-        hits.append(grabs[0][0] if grabs else None)
-    print(f"\n6v6 3/1/2 {settings}: first grab tick per seed {hits}")
-    assert sum(h is not None for h in hits) >= 3
+    grabs = match_grabs(six_a_side(settings))
+    print(f"\n6v6 3/1/2 {settings}: grabs at ticks {[k for k, _ in grabs]}")
+    assert grabs
+
+
+def test_a_seeded_match_replays_whatever_the_hash_seed():
+    """Game.bots is a set of pid strings; the bots act in join order and see foes in pid order, so the same seed
+    gives the same match under any PYTHONHASHSEED."""
+    import subprocess
+    import sys
+    code = ("import random; from arcade.games import skimmer as sk; g = sk.Game({'arena': 'Rift Bastions'}, "
+            "random.Random(3)); [g.add_bot(t) for t in (0, 1) for _ in range(6)]; g.begin(); "
+            "[g.step(1 / 30) for _ in range(150)]; print(g.score, round(sum(s.x + s.y for s in g.skiffs.values()), 6))")
+    env = dict(os.environ)
+    outs = set()
+    for h in ("0", "1", "7"):
+        env["PYTHONHASHSEED"] = h
+        outs.add(subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                                cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__)))).stdout)
+    assert len(outs) == 1 and next(iter(outs)).strip()

@@ -133,6 +133,15 @@ BOT_SKILL = {
 }
 SKILLS = list(BOT_SKILL)
 BOT_ROLES = ["runner", "hunter", "defender"]
+
+
+def bot_roles(n: int) -> list:
+    """The role split of a team's n bots (step-11 brief, the captures formula's A = runners): half run (rounded up),
+    of the rest half defend (rounded up), the others hunt. 6 -> 3 runners / 1 hunter / 2 defenders, 2 -> 1 runner /
+    1 defender, 1 -> a runner."""
+    runners = (n + 1) // 2
+    defenders = (n - runners + 1) // 2
+    return ["runner"] * runners + ["hunter"] * (n - runners - defenders) + ["defender"] * defenders
 BOT_THINK = 8  # ticks between a bot's decisions (0.27 s), staggered by bot index (T3)
 BOT_MEMORY = 6.0
 BOT_NAMES = ["Ann", "Bram", "Cora", "Dain", "Edda", "Finn", "Greta", "Hugo", "Ilse", "Joss", "Kira", "Lars"]
@@ -637,6 +646,7 @@ class Game(BaseGame):
         if name not in ARENAS:
             name = self.rng.choice(ARENA_NAMES)
         self.arena = Arena(name)
+        self.bot_order: list = []  # bot pids in the order they joined (deterministic, unlike the base set)
         self.skill = self.settings["bot_skill"]
         self.time_left = self.settings["time_limit"] * 60.0
         self.sudden = False
@@ -691,10 +701,13 @@ class Game(BaseGame):
             self._seat_team = None
         if pid:
             s = self.skiffs[pid]
-            n = sum(1 for b in self.bots if self.skiffs[b].team == s.team)
+            self.bot_order.append(pid)  # Game.bots is a set: this keeps the bots' order (and a seeded match) fixed
             s.special = SPECIAL_IDS[(len(self.bots) - 1) % len(SPECIAL_IDS)]  # bots carry a mix of specials
-            s.ai = {"role": BOT_ROLES[(n - 1) % len(BOT_ROLES)], "i": len(self.bots), "goal": None,
+            s.ai = {"role": "runner", "i": len(self.bots), "goal": None,
                     "mem": Sightings(BOT_MEMORY), "first": {}, "target": None}
+            team = [self.skiffs[b] for b in self.bot_order if b in self.bots and self.skiffs[b].team == s.team]
+            for b, role in zip(team, bot_roles(len(team))):
+                b.ai["role"] = role
         return pid
 
     def begin(self):
@@ -754,7 +767,9 @@ class Game(BaseGame):
             return
         if self.bots and (self.arena._pending or self.arena._build):
             self.arena.pump()
-        for pid in self.bots:
+        if len(self.bot_order) != len(self.bots):
+            self.bot_order = [b for b in self.bot_order if b in self.bots]
+        for pid in self.bot_order:
             self._bot(self.skiffs[pid])
         for s in self.skiffs.values():
             if s.ai is None and self.t - s.seen > INPUT_STALE:
@@ -1526,7 +1541,7 @@ class Game(BaseGame):
         seen_now = tab.get(s.pid, set())
         mem = ai["mem"]
         foes = []
-        for pid in seen_now:
+        for pid in sorted(seen_now):  # a set of pid strings: sorted so a seeded match replays
             e = self.skiffs.get(pid)
             if e is None or not e.alive or e.fall > 0:
                 continue
