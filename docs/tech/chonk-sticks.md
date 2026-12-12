@@ -389,3 +389,17 @@ step 3: "after the six stats" should say seven.
 - Nits (fix with step 4, non-blocking): chonk.ts calls `viewWorld(view)` twice per frame and `blendById` for hooks in
   the fog branch (small per-frame arrays): compute each once per frame and reuse it for the hook drawing below.
   Re-measure p95 when the switch goes on in step 4 (target p95 <= 1 ms at 4x, 5v5 with 4 Flares; C44 row).
+
+### Review step 3b fountain (mode=review, 2026-12-12, commit ea87b360, behind BANK_SWITCH.rockless): PASS
+Budgets are measured at 4x CPU throttle, 1280x720 (the brief's 0.2 ms is the unthrottled figure; measured ~0.2 ms).
+C45 Fountain <= 1.0 ms mean, p95 <= 1.5 ms per frame at 4x. Measured 0.94 mean (water 0.54, sprite 0.04, top 0.36),
+    p95 1.5, max 2.5 (fountain-review/perf_720_4x.json): PASS, with no headroom. Any new fountain detail pays for itself.
+C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading overlay (<= 0.5) + hook fx <= 3 ms mean
+    (the particles/effects slice). Now ~1.8 ms + fx. Frame: baseline 51 fps at 4x (~19.6 ms) + ~1.8 ms = ~21.5 ms,
+    ~46 fps, so C44 (>= 30 fps, 5v5, 4 Flares, 4x) is expected to hold. The step-4 switch-on run is the gate:
+    record fog, fountain, wading and the total in the C44 row.
+- Cut order if the step-4 run misses: (1) V-wake puffs 2x14 -> 2x8 and white water 12 -> 8 (about half of `water`);
+  (2) basin rings/overflow strands in `top` at half rate (30 Hz). Ripples, bow wave and the sprite stay.
+- Nits (fix when touched in step 4): small per-frame allocations in drawFountainWater/Top: `wakePoint` returns an
+  array per puff (28/frame), `for (const s of [-1, 1])`, and a template-literal rgba string per glint/ring/strand stroke.
+  Use out-params, a const array and precomputed colour strings (alpha via globalAlpha).
