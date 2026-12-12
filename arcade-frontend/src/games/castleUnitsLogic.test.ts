@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AIM_NEAR, Aims, CASTLE_ROSTER, CONE, FLIER_BEATS, FLIER_BEATS_PER_CLIP, FLIER_BOB, FLIER_MARCH_BEATS, FLIER_PITCH, MARCH,
-  MARCH_OFF, MARCH_ON, MARCH_STRIDE, MAX_CADENCE, PITCH_EASE_S, TROLL_SMASH_S, TURN, UNIT_SPEED, VEHICLES, cadenceAt, castleGaitRate,
+  FLIER_CRUISE, MARCH_CADENCE_OFF, MARCH_CADENCE_ON, MARCH_OFF, MARCH_ON, MARCH_STRIDE, MAX_CADENCE, PITCH_EASE_S, TROLL_SMASH_S, TURN, UNIT_SPEED, VEHICLES, cadenceAt, castleGaitRate,
   easePitch, flierBob, flierPitchTarget, flierRate, headingFrom, marchShare, marchSpeed, marching, setGait, strideAt, unitSpeed,
   SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { MARCH_LOOKS } from "./marchClips";
@@ -194,17 +194,21 @@ describe("Castle Squabble gait (art step 3: two gait clips, each with one stride
     }
   });
 
-  it("clip choice and hysteresis on the blended speed: march above 0.45 x march, fight gait below 0.30 x", () => {
-    expect([MARCH_ON, MARCH_OFF]).toEqual([0.45, 0.3]);
+  it("clip choice and hysteresis: march above max(0.45 x march, 2.8 cycles/s), back below max(0.30 x, 2.5 cycles/s)", () => {
+    expect([MARCH_ON, MARCH_OFF, MARCH_CADENCE_ON, MARCH_CADENCE_OFF]).toEqual([0.45, 0.3, 2.8, 2.5]);
     for (const k of walkers) {
-      const m = marchSpeed(k);
+      const m = marchSpeed(k), st = MARCH_STRIDE[k];
+      const on = Math.max(MARCH_ON * m, MARCH_CADENCE_ON * st), off = Math.max(MARCH_OFF * m, MARCH_CADENCE_OFF * st);
+      expect(on, `${k} marches at its march speed`).toBeLessThan(m);
       expect(marching(k, unitSpeed(k), false), `${k} at unit speed`).toBe(false);
-      expect(marching(k, 0.44 * m, false), k).toBe(false);
-      expect(marching(k, 0.46 * m, false), k).toBe(true);
-      expect(marching(k, 0.35 * m, true), `${k} holds the march between the two`).toBe(true);
-      expect(marching(k, 0.35 * m, false), `${k} holds the walk between the two`).toBe(false);
-      expect(marching(k, 0.29 * m, true), k).toBe(false);
+      expect(marching(k, on - 1, false), k).toBe(false);
+      expect(marching(k, on + 1, false), k).toBe(true);
+      expect(marching(k, (on + off) / 2, true), `${k} holds the march between the two`).toBe(true);
+      expect(marching(k, (on + off) / 2, false), `${k} holds the walk between the two`).toBe(false);
+      expect(marching(k, off - 1, true), k).toBe(false);
       expect(marching(k, m, true), k).toBe(true);
+      // review r1: the run clip never plays slower than 2.5 cycles a second (a wide stride held reads as a freeze)
+      expect(off / st, k).toBeGreaterThanOrEqual(2.5 - 1e-9);
     }
     for (const k of ["drake", "wyrm", "catapult"]) expect(marching(k, 5000, false), k).toBe(false);
   });
@@ -216,7 +220,7 @@ describe("Castle Squabble gait (art step 3: two gait clips, each with one stride
         const st = strideAt(k, march, clipStride(k));
         expect(st, `${k} ${march}`).toBeCloseTo(march ? MARCH_STRIDE[k] : clipStride(k), 9);
         // the speeds each clip shows at: the fight gait up to MARCH_ON x march, the march clip from MARCH_OFF x march
-        const lo = march ? MARCH_OFF * m : 0, hi = march ? m : MARCH_ON * m;
+        const lo = march ? Math.max(MARCH_OFF * m, MARCH_CADENCE_OFF * MARCH_STRIDE[k]) : 0, hi = march ? m : Math.max(MARCH_ON * m, MARCH_CADENCE_ON * MARCH_STRIDE[k]);
         for (let v = lo; v <= hi; v += 10) {
           const c = cadenceAt(v, st);
           expect(c, `${k} ${v}`).toBeLessThanOrEqual(MAX_CADENCE + 1e-9);
@@ -282,18 +286,23 @@ describe("Castle Squabble fliers at march (art step 3: beat 4.5-5 a second, pitc
     }
     expect(FLIER_BEATS.wyrm).toBeCloseTo(6 / 2.63, 6); // airborne.ts: 6 beats of BEAT_S fitted to the 2.63 s hover loop
   });
-  it("pitch: 0 at unit speed; Harpy 20 deg, Dragon 15 deg nose-down at march; eased over 0.3 s, never a snap", () => {
+  it("pitch: Harpy 0 at unit speed, 20 deg nose-down at march; the upright-hovering Dragon leans 45 deg whenever it travels (head where it flies, review r1) plus 15 at march; eased over 0.3 s", () => {
     expect(PITCH_EASE_S).toBe(0.3);
     expect(FLIER_PITCH.wyrm).toBeCloseTo((20 * Math.PI) / 180, 9);
     expect(FLIER_PITCH.drake).toBeCloseTo((15 * Math.PI) / 180, 9);
+    expect(FLIER_CRUISE.drake).toBeCloseTo((45 * Math.PI) / 180, 9);
+    expect(FLIER_CRUISE.wyrm).toBeUndefined(); // the Harpy's fly clip is already level
     for (const k of ["wyrm", "drake"]) {
-      expect(flierPitchTarget(k, unitSpeed(k))).toBe(0);
-      expect(flierPitchTarget(k, marchSpeed(k))).toBeCloseTo(FLIER_PITCH[k], 9);
+      const cruise = FLIER_CRUISE[k] ?? 0, full = cruise + FLIER_PITCH[k];
+      expect(flierPitchTarget(k, 0), `${k} hovers upright when still`).toBe(0);
+      expect(flierPitchTarget(k, unitSpeed(k))).toBeCloseTo(cruise, 9);
+      expect(flierPitchTarget(k, marchSpeed(k))).toBeCloseTo(full, 9);
       let p = 0, frames = 0;
-      while (p < FLIER_PITCH[k] - 1e-9 && frames < 1000) { p = easePitch(k, p, FLIER_PITCH[k], 1 / 60); frames++; }
+      while (p < full - 1e-9 && frames < 1000) { p = easePitch(k, p, full, 1 / 60); frames++; }
       expect(frames / 60, k).toBeCloseTo(0.3, 1);
-      expect(easePitch(k, FLIER_PITCH[k], 0, 1 / 60)).toBeLessThan(FLIER_PITCH[k]);
-      expect(easePitch(k, FLIER_PITCH[k], 0, 1 / 60)).toBeGreaterThan(FLIER_PITCH[k] * 0.9);
+      const back = easePitch(k, full, 0, 1 / 60);
+      expect(back).toBeLessThan(full);
+      expect(back).toBeGreaterThan(full * 0.9);
     }
     expect(FLIER_PITCH.footman).toBeUndefined();
   });

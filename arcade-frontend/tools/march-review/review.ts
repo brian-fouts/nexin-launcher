@@ -21,15 +21,24 @@ const fliers = new Set(["wyrm", "drake"]);
 const walker = !fliers.has(kind) && kind !== "catapult";
 const GAME = 0.76;
 const ZOOMS: [string, number, number, number][] = [["game", GAME, 420, 300], ["2x", 2 * GAME, 260, 185]]; // name, px/u, view w, h
-const DT = 1 / 60, T_END = 2.4, MARCH_END = walker ? 0.9 : 1.4, BRAKE = 0.35, CONTACT = 1.7;
+const DT = 1 / 60, T_END = 2.4, MARCH_END = walker ? 0.9 : 1.4, CONTACT = 1.7;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The unit's speed at time t (u/s): march, a brake to its unit speed, then its unit speed; a walker stops at contact. */
+/** The unit's speed at time t (u/s): march, then the server's instant brake to its unit speed (castle.py: a march step
+ *  ends at the brake line), then its unit speed; a walker stops at contact. Positions are integrated per server tick
+ *  (TICK) and drawn interpolated between ticks, as castle.ts draws snapshots. */
 function speedAt(t: number): number {
   const m = MARCH[kind], v = UNIT_SPEED[kind];
   if (t < MARCH_END) return m;
-  if (t < MARCH_END + BRAKE) return m + ((v - m) * (t - MARCH_END)) / BRAKE;
   return walker && t >= CONTACT ? 0 : v;
+}
+const TICK = 1 / 20;
+/** Where the unit is drawn at time t: the server's positions every TICK, linear between them. */
+function xAt(t: number): number {
+  let x = 1000, s = -0.5;
+  const k = Math.floor((t - s) / TICK);
+  for (let i = 0; i < k; i++, s += TICK) x += speedAt(s) * TICK;
+  return x + speedAt(s) * (t - s);
 }
 
 function label(g: CanvasRenderingContext2D, s: string, x: number, y: number) {
@@ -71,13 +80,10 @@ async function run() {
     const c = document.createElement("canvas");
     c.width = Math.round(VW * S); c.height = Math.round(VH * S);
     const g = c.getContext("2d")!;
-    let x = 1000, t = -0.4, n = 0, enemyX = NaN;
-    const y = 500;
-    // where the enemy stands: the unit's position at contact (integrated ahead), 40 u in front
-    { let xx = x; for (let tt = t; tt < CONTACT; tt += DT) xx += speedAt(tt) * DT; enemyX = xx + 40; }
+    let t = -0.4, n = 0;
+    const y = 500, enemyX = xAt(CONTACT) + 40; // the enemy stands 40 u in front of where it stops
     while (t < T_END) {
-      const v = speedAt(t);
-      x += v * DT;
+      const v = speedAt(t), x = xAt(t);
       const fight = walker && t >= CONTACT;
       const list: UnitDraw[] = [{ id: 1, kind, tm: 0, x, y, fight, hp: 1, col: COLORS[0], ax: fight ? enemyX : undefined, ay: fight ? y : undefined }];
       if (walker) list.push({ id: 2, kind: "footman", tm: 1, x: enemyX, y, fight: t >= CONTACT, hp: 1, col: COLORS[1], ax: x, ay: y });
@@ -94,7 +100,7 @@ async function run() {
         g.fillStyle = pavingFill(g, S); g.beginPath(); g.rect(ox, oy, VW, VH); g.fill(); pavingTone(g);
         if (img) g.drawImage(img, ox - PAD, oy - PAD, VW + 2 * PAD, VH + 2 * PAD);
         g.restore();
-        const phase = t < MARCH_END ? "march" : t < MARCH_END + BRAKE ? "brake" : fight ? "fight" : walker && t >= CONTACT - 0.05 ? "contact" : "unit speed";
+        const phase = t < MARCH_END ? "march" : t < MARCH_END + 0.25 ? "braked" : fight ? "fight" : walker && t >= CONTACT - 0.05 ? "contact" : "unit speed";
         label(g, `${kind} ${zname}  t ${t.toFixed(3)} s  ${v.toFixed(0)} u/s  ${phase}`, 6, 16);
         out[`${zname}/${String(n++).padStart(4, "0")}`] = c.toDataURL("image/jpeg", 0.88);
       }

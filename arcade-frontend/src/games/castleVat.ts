@@ -319,7 +319,9 @@ export class VatHorde {
       const shriek = !!d.shrieking && this.hasShriek && !d.frozen; // the shriek clip, once (ShriekClips holds it 1.2 s)
       const fight = !shriek && (!!d.attacking || !!d.shrieking) && this.hasAtk && !d.frozen; // no shriek clip: attack clip
       // walking kinds: the march clip above 0.45 x march speed, the fight gait below 0.30 x (blended speed, art step 3)
-      const march = this.hasMarch && !fight && !shriek && marching(this.kind, d.speed, u.marching);
+      // walkers follow `pace` (barely smoothed): the server ends a march at once, the run clip goes with it
+      const pace = d.pace ?? d.speed;
+      const march = this.hasMarch && !fight && !shriek && marching(this.kind, pace, u.marching);
       if (shriek !== u.shrieking || fight !== u.fighting) {
         if (shriek) startClip(u, SHRIEK, 0, 1);
         else if (fight) startClip(u, ATK, spec?.attackStart ?? 0, spec?.attackRate ?? 1);
@@ -332,7 +334,7 @@ export class VatHorde {
       if (!fight && !shriek) {
         const g = this.gaits[u.b.clip];
         u.b.rate = spec?.rate != null ? flierRate(this.kind, d.speed, d.frozen, levelFlierRate(spec.rate, d.scale))
-          : g ? castleGaitRate(d.speed, g.strideH * u.height, g.duration, d.frozen)
+          : g ? castleGaitRate(pace, g.strideH * u.height, g.duration, d.frozen)
           : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
       }
       if (FLIER_PITCH[this.kind]) {

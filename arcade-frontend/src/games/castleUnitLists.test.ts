@@ -99,3 +99,31 @@ describe("M8: a unit at march speed (~100-174 u a snapshot) blends, it never tel
     expect(Math.abs(speed - v) / v).toBeLessThan(0.01);
   });
 });
+
+// art step 3 review r1: the server brakes a march at once; the gait follows `pace` (barely smoothed), the smoothed
+// `speed` (beat, wagon) lags. Positions every 20 Hz tick, drawn interpolated, as castle.ts draws snapshots.
+describe("pace: a walker's speed with ~2 frames of smoothing", () => {
+  it("follows an instant brake within 0.1 s; speed still lags", async () => {
+    const { UnitLists, PACE_RATE } = await import("./castleUnitLists");
+    expect(PACE_RATE).toBe(30);
+    const L = new UnitLists(["footman"]), DT = 1 / 60;
+    const v = (t: number) => (t < 1 ? 1250 : 62);
+    let x = 0, out = { speed: 0, pace: 0 };
+    for (let t = 0; t < 1.1; t += DT) {
+      x += v(t) * DT;
+      L.build([{ id: 1, kind: "footman", tm: 0, x, y: 0, fight: false }], DT);
+      const d = L.byKind.get("footman")!.items[0];
+      out = { speed: d.speed, pace: d.pace ?? NaN };
+      if (t > 0.9 && t < 0.99) expect(d.pace).toBeGreaterThan(1200);
+    }
+    expect(out.pace).toBeLessThan(62 * 1.5); // 0.1 s after the brake
+    expect(out.speed).toBeGreaterThan(400); // the smoothed speed is still coming down
+  });
+});
+describe("castleVat picks and times the gait on pace (review r1)", () => {
+  it("marching() and the gait rate read pace, not the smoothed speed", () => {
+    expect(vatSrc).toMatch(/const pace = d\.pace \?\? d\.speed;/);
+    expect(vatSrc).toMatch(/marching\(this\.kind, pace, u\.marching\)/);
+    expect(vatSrc).toMatch(/castleGaitRate\(pace, /);
+  });
+});

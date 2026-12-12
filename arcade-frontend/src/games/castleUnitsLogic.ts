@@ -91,10 +91,14 @@ export const MARCH_ON = 0.45, MARCH_OFF = 0.3;
 /** Does a walking unit moving at `speed` (blended) show its march clip? `was`: it showed it last frame (hysteresis).
  *  Kinds without a march stride (fliers, the wagon) never do. */
 export function marching(kind: string, speed: number, was: boolean): boolean {
-  const m = GAIT.march[kind];
-  if (!m || MARCH_STRIDE[kind] == null) return false;
-  return was ? speed >= MARCH_OFF * m : speed > MARCH_ON * m;
+  const m = GAIT.march[kind], st = MARCH_STRIDE[kind];
+  if (!m || st == null) return false;
+  // and never a slow run: the march clip only while it cycles >= MARCH_CADENCE_OFF a second (review r1: below ~2.5 its
+  // wide mid-stride reads as a held pose)
+  return was ? speed >= Math.max(MARCH_OFF * m, MARCH_CADENCE_OFF * st) : speed > Math.max(MARCH_ON * m, MARCH_CADENCE_ON * st);
 }
+/** Cycles a second (at the base stride) the march clip needs to start (ON) and to keep playing (OFF). */
+export const MARCH_CADENCE_ON = 2.8, MARCH_CADENCE_OFF = 2.5;
 
 /** The stride (u a cycle) the gait shows: a gait clip has one stride (its planted feet's, measured), so this is that
  *  clip's: the march clip's (MARCH_STRIDE, built to it) when marching, else the fight gait clip's own `clipStride`. A
@@ -152,10 +156,16 @@ export const FLIER_PITCH: Record<string, number> = { wyrm: (20 * Math.PI) / 180,
 /** Seconds the pitch eases in and out over (brief: 0.3 s). */
 export const PITCH_EASE_S = 0.3;
 /** The pitch a flier eases toward at `speed`. */
-export const flierPitchTarget = (kind: string, speed: number) => (FLIER_PITCH[kind] ?? 0) * marchShare(kind, speed);
+export const flierPitchTarget = (kind: string, speed: number) =>
+  (FLIER_CRUISE[kind] ?? 0) * Math.min(1, Math.max(0, speed) / Math.max(1, GAIT.speed[kind] ?? 1)) + (FLIER_PITCH[kind] ?? 0) * marchShare(kind, speed);
+/** A flier whose fly clip is an upright hover (the Fire Dragon: spine ~53 deg above level, head over its hips) leans
+ *  this far forward whenever it travels (radians, full at its unit speed), so its head points where it flies (review
+ *  r1: seen from above an upright dragon's head points up the screen); FLIER_PITCH adds the march pitch on top. Still
+ *  or fighting it hovers upright (its breath). */
+export const FLIER_CRUISE: Record<string, number> = { drake: (45 * Math.PI) / 180 };
 /** One frame of the ease: `cur` moves toward `target` at the full range per PITCH_EASE_S. */
 export function easePitch(kind: string, cur: number, target: number, dt: number): number {
-  const step = ((FLIER_PITCH[kind] ?? 0) / PITCH_EASE_S) * Math.max(0, dt);
+  const step = (((FLIER_PITCH[kind] ?? 0) + (FLIER_CRUISE[kind] ?? 0)) / PITCH_EASE_S) * Math.max(0, dt);
   return target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step);
 }
 
