@@ -70,9 +70,10 @@ RUN_SPEED_GAIN = 0.045
 HEALTH_GAIN = 4
 DAMAGE_GAIN = 0.025
 ARMOR_GAIN = 0.55
-# round 2 step 6 (owner: "hook length needs to be an upgrade"): flat u of hook range per level; level 20 = 958 reaches
-# 410 into the 540-deep enemy bank, short of every spawn slot. Kill levels add no range.
-HOOK_LENGTH_GAIN = 7
+# round 2 step 6 (owner: "hook length needs to be an upgrade"): flat u of hook range per level; level 20 = 938 reaches
+# 390 into the 540-deep enemy bank. With the 40 hook radius a body edge is hookable to 408 deep (MAX_REACH_DEPTH), short
+# of every spawn slot (nearest r-22 slot edge 420 deep: 7/level would reach 428). Kill levels add no range.
+HOOK_LENGTH_GAIN = 6
 OUTRANGED_BY = 5  # death tip "Out-ranged": the killer's hook length is at least this many levels above yours
 ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
 HOOK_R_CAP = 40  # hook radius incl. the big snack
@@ -115,7 +116,7 @@ def stat_text(stat, lv):
     if stat == "armor":
         return f"-{round(ARMOR_GAIN * lv, 2):g} per hit, bullseyes {round(100 * BULLSEYE_ARMOR * lv, 1):g}% narrower"
     if stat == "hook_length":
-        return f"{HOOK_RANGE + HOOK_LENGTH_GAIN * lv}"  # the tooltip: "Hook length · level 0/20", "Next level: 818 → 825"
+        return f"{HOOK_RANGE + HOOK_LENGTH_GAIN * lv}"  # the tooltip: "Hook length · level 0/20", "Next level: 818 → 824"
     raise KeyError(stat)
 
 
@@ -266,6 +267,18 @@ _SLOTS: dict = {}
 _FALLBACK: dict = {}
 
 
+# hook length brief Done means 4: how deep into the enemy bank (from its river edge) a body's edge can still be hooked:
+# the level-20 range plus the biggest hook radius (hits test centre distance <= body r + hook r), thrown by the
+# smallest chonk standing at its own river edge (its centre BASE_R behind it). No spawn point (slot or fallback) lies
+# within it, so nobody camps a spawn from the river edge. 938 + 40 - 22 - 548 = 408.
+MAX_REACH_DEPTH = HOOK_RANGE + HOOK_LENGTH_GAIN * SHOP_MAX_LEVEL + HOOK_R_CAP - BASE_R - RIVER_W
+
+
+def _safe(x, r):
+    """Left bank: a chonk of radius r centred at x is out of every hook's reach from the enemy river edge."""
+    return x + r < RIVER_L - MAX_REACH_DEPTH
+
+
 def _curve(r, d):
     """Left bank: points (about 4 px apart, free spots only) on the curve at gap d around the stall's open sides, in
     order along it: the top face from the outer edge, the corner arc, the front, the other arc, the bottom face back."""
@@ -333,15 +346,12 @@ def _build_slots(r):
     return out
 
 
-# hook length brief Done means 4: the deepest a level-20 hook reaches into the enemy bank from its river edge; no spawn
-# point (slot or fallback) lies within it, so nobody camps a spawn from the river edge
-MAX_REACH_DEPTH = HOOK_RANGE + HOOK_LENGTH_GAIN * SHOP_MAX_LEVEL - RIVER_W
 
 
 def _build_fallback(r):
     """Every free point on the left bank (FALLBACK_GRID px grid) out of every hook's reach, nearest to the stall first."""
     pts = [(x, y) for x in range(0, RIVER_L + 1, FALLBACK_GRID) for y in range(0, H + 1, FALLBACK_GRID)
-           if x + r < RIVER_L - MAX_REACH_DEPTH and _spot_ok(0, x, y, r)]
+           if _safe(x, r) and _spot_ok(0, x, y, r)]
     return sorted(pts, key=lambda p: stall_gap(p[0], p[1], SHOPS[0]))
 
 

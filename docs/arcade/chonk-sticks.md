@@ -717,3 +717,29 @@ R  e=35: base vs base TTK 16.8 s (D_TYP model 16.7 s)
 R  e=70: base vs base TTK 22.3 s (D_TYP model 22.3 s)
 R  hook length 20: range 958, 410 into the 540-deep enemy bank (76%); nearest spawn point edge 414 deep
 ```
+
+### Result, fix round 1 (level-designer, 2026-12-12): Done means 4 with the hook radius
+
+Hits test centre distance <= body r + hook r, so the reach to a body edge past the enemy river edge is
+range + HOOK_R_CAP - BASE_R (the thrower's centre is at least BASE_R behind its own edge). `MAX_REACH_DEPTH` is now
+derived that way in chonk.py, and the spawn test asserts `abs(x - edge) - r > range20 + HOOK_R_CAP - BASE_R` for every
+slot and fallback point. At 7 u/level that is 428 deep, and the nearest r-22 **slot** (the reach-edge slot in front of
+the stall) has its body edge only 420 deep: hookable by 8 u, not only the fallback. Excluding those slots breaks the
+5-in-reach packing and moves the first slot (walk and slot tests fail). So I took the brief's other passing number:
+**HOOK_LENGTH_GAIN = 6** (level 20 = 938, 390 = 72% into the bank, hookable to 408 < 420). Walk times unchanged
+(3.99 / 5.29 s); spawn cover 0.73 / 1.52 s; fallback points now start 408 deep (was 410).
+Tooltip now "818 → 824". If 7 u/level must stay, the fix is a design call (smaller HOOK_R_CAP or SHOP_REACH band).
+
+```
+3  e=35: single stat 20 vs base KD 1.24-1.43 ratio 1.15 hook_speed=1.24 hitbox=1.32 run_speed=1.30 health=1.43 damage=1.27 armor=1.41 hook_length=1.37
+3  e=70: single stat 20 vs base KD 1.17-1.43 ratio 1.22 hook_speed=1.17 hitbox=1.39 run_speed=1.22 health=1.43 damage=1.27 armor=1.41 hook_length=1.38
+4  e=35 S=6: singles 0.97-1.02 (low armor), pairs 0.97-1.02
+4  e=35 S=12: singles 0.94-1.03 (low run_speed), pairs 0.94-1.03
+4  e=35 S=18: singles 0.90-1.02 (low run_speed), pairs 0.92-1.03
+4  e=70 S=6: singles 0.96-1.03 (low run_speed), pairs 0.97-1.03
+4  e=70 S=12: singles 0.91-1.04 (low run_speed), pairs 0.93-1.05
+4  e=70 S=18: singles 0.87-1.03 (low run_speed), pairs 0.90-1.06
+R  e=35: base vs base TTK 16.8 s (D_TYP model 16.7 s)
+R  e=70: base vs base TTK 22.3 s (D_TYP model 22.3 s)
+R  hook length 20: range 938, 390 into the 540-deep enemy bank (72%); a body edge is hookable to 408 deep (hook radius 40); nearest spawn point edge 414 deep
+```

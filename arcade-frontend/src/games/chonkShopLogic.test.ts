@@ -26,13 +26,13 @@ describe("Chonk shop (plan 2026-12-08 step 5)", () => {
       expect(L.height).toBeLessThanOrEqual(ah);
     }
   });
-  it("tooltip for hook length: 818 -> 825 from the server's text", () => {
+  it("tooltip for hook length: 818 -> 824 from the server's text", () => {
     const st: ChonkStatic = { ...STAT, stats: { ...STAT.stats, hook_length: { label: "Hook length",
-      levels: Array.from({ length: 21 }, (_, lv) => `${818 + 7 * lv}`) } } };
+      levels: Array.from({ length: 21 }, (_, lv) => `${818 + 6 * lv}`) } } };
     const it = chonkShopItems(st, {}).find((i) => i.key === "hook_length")!;
     const t = tooltip(it, 100);
     expect(t.title).toBe("Hook length · level 0/20");
-    expect(t.lines).toContain("Next level: 818 → 825");
+    expect(t.lines).toContain("Next level: 818 → 824");
   });
   it("the aim line's reach tick grows with hook length (7 at level 0, 14 at 20)", () => {
     expect(reachTick(0)).toBe(7);

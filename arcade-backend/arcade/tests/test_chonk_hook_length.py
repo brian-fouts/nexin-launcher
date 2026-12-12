@@ -8,6 +8,8 @@ import pytest
 
 from arcade.games import chonk as ch
 
+TOP = ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN * ch.SHOP_MAX_LEVEL  # level-20 range (938)
+
 DT = 1 / 30
 
 
@@ -33,17 +35,17 @@ def at_shop(c):
 
 
 def test_seventh_stat_whitelisted_capped_at_20():
-    assert ch.HOOK_LENGTH_GAIN == 7 and len(ch.SHOP_STATS) == 7 and ch.SHOP_STATS[-1] == "hook_length"
+    assert ch.HOOK_LENGTH_GAIN == 6 and len(ch.SHOP_STATS) == 7 and ch.SHOP_STATS[-1] == "hook_length"
     assert ch.STAT_LABELS["hook_length"] == "Hook length"
     g = game()
     a, _ = left_right(g)
     at_shop(a)
     a.gold = 10_000
     g.command(a.pid, {"act": "buy", "slot": "hook_length"})
-    assert a.up["hook_length"] == 1 and a.hook_range == ch.HOOK_RANGE + 7
+    assert a.up["hook_length"] == 1 and a.hook_range == ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN
     for _ in range(30):
         g.buy(a.pid, "hook_length")
-    assert a.up["hook_length"] == ch.SHOP_MAX_LEVEL == 20 and a.hook_range == 958
+    assert a.up["hook_length"] == ch.SHOP_MAX_LEVEL == 20 and a.hook_range == TOP == 938
 
 
 def test_range_has_no_kill_level_term():
@@ -52,7 +54,7 @@ def test_range_has_no_kill_level_term():
     a.up["hook_length"] = 4
     for lv in range(ch.MAX_CHONK + 1):
         a.level = lv
-        assert a.hook_range == ch.HOOK_RANGE + 28
+        assert a.hook_range == ch.HOOK_RANGE + 4 * ch.HOOK_LENGTH_GAIN
 
 
 def test_thrown_hook_flies_the_bought_range():
@@ -62,13 +64,13 @@ def test_thrown_hook_flies_the_bought_range():
     a.x, a.y = 120, 300
     g.command(a.pid, {"ax": 1500, "ay": 300, "act": "hook"})
     g.step(DT)
-    assert g.hooks[0]["range"] == 958
+    assert g.hooks[0]["range"] == TOP
 
 
-def test_tooltip_text_818_to_825():
+def test_tooltip_text_818_to_824():
     st = ch.Game({}, random.Random(1)).static()["stats"]["hook_length"]
     assert st["label"] == "Hook length"
-    assert st["levels"][0] == "818" and st["levels"][1] == "825" and st["levels"][20] == "958"
+    assert st["levels"][0] == "818" and st["levels"][1] == "824" and st["levels"][20] == "938"
 
 
 def test_bots_buy_the_seven_stat_even_spread():
@@ -140,7 +142,7 @@ def test_tick_budget_every_hook_at_length_20():
             g.step(DT)
             most = max(most, len(g.hooks))
         worst_avg = max(worst_avg, (time.perf_counter() - t0) / 60)
-    assert all(h["range"] == 958 for h in g.hooks)
+    assert all(h["range"] == TOP for h in g.hooks)
     assert most >= 10
     assert worst_avg <= 0.004, f"{worst_avg * 1000:.2f} ms per tick"
 
@@ -152,4 +154,5 @@ def test_level_20_stops_short_of_every_spawn_point(team):
     r = ch.BASE_R
     edge = ch.RIVER_R if team == 0 else ch.RIVER_L  # throw from the enemy's river edge
     for x, y in ch.spawn_slots(team, r) + ch.spawn_fallback(team, r):
-        assert abs(x - edge) - r > 958
+        # hit = centre distance <= range + body r + hook r; the thrower's centre is >= BASE_R behind its river edge
+        assert abs(x - edge) - r > TOP + ch.HOOK_R_CAP - ch.BASE_R  # 956
