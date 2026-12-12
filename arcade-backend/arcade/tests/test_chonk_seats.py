@@ -203,6 +203,13 @@ async def test_late_arrival_watches():
     assert len(r.game.chonks) == 2
 
 
+@pytest.mark.parametrize("slug,late", [("chonk-sticks", False), ("capture-the-flag", False), ("bling-my-grunt", False),
+                                       ("bounty-hunters", True)])
+def test_lobby_says_whether_late_arrivals_play(slug, late):
+    # the lobby footer (lobby.ts joinNote) reads this: in Chonk late arrivals watch (owner follow-up 4)
+    assert make(slug).lobby_view()["late"] is late
+
+
 # ------------------------------------------------------------------------------- C21/C22: disconnects in play
 def seated_game(seed=4):
     g = ch.Game({"kill_limit": 99}, random.Random(seed))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blendById, blendRows, RowBlender, color, COLORS, fit, fmtTime, lerpAngle, moveVector, parseLaunch, Snapshots, toWorld, wsUrl } from "./util";
-import { keptLobby, launcherUrl, lobbyModel, openSeats, startButton, startClick } from "./lobby";
+import { joinNote, keptLobby, launcherUrl, lobbyModel, openSeats, startButton, startClick } from "./lobby";
 import { GAMES } from "./info";
 
 describe("launch + urls", () => {
@@ -111,6 +111,11 @@ describe("interpolation", () => {
 });
 
 describe("lobby", () => {
+  it("the footer says whether late arrivals play or watch, per game (server lobby.late)", () => {
+    expect(joinNote({ late: false })).toMatch(/arrives later watches/);
+    expect(joinNote({ late: false })).not.toMatch(/drop in/);
+    expect(joinNote({ late: true })).toMatch(/drop in after the start/);
+  });
   it("keeps the last lobby when a playing state leaves it out (room.py lobby_sent)", () => {
     const l1 = { players: [], host: "a", bots: 0 };
     expect(keptLobby({ lobby: l1 }, null)).toBe(l1);

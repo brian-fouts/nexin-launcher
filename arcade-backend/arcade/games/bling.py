@@ -327,6 +327,7 @@ class Game(BaseGame):
     TICK = TICK
     SEND_EVERY = 2
     MAX_BOTS = 7
+    LATE_JOIN = False  # add_player refuses once started
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)

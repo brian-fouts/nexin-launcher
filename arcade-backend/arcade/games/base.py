@@ -8,6 +8,9 @@ class BaseGame:
     TICK = 30  # simulation steps per second
     SEND_EVERY = 2  # send a view every N steps (15 Hz)
     MAX_BOTS = 7
+    # a player who arrives after the start joins the match (while add_player has room); False = they watch. Games
+    # with TEAM_SEATS always seat people in the lobby only (room.py). The lobby says which (lobby_view `late`).
+    LATE_JOIN = True
 
     def __init__(self, settings: dict, rng: random.Random | None = None):
         self.settings = dict(settings or {})

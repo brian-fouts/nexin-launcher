@@ -11,7 +11,7 @@ import { isMuted, play, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import type { GameClient, GameFactory } from "./games/types";
-import { keptLobby, lobbyModel, launcherUrl, startButton, startClick } from "./lobby";
+import { joinNote, keptLobby, lobbyModel, launcherUrl, startButton, startClick } from "./lobby";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
@@ -279,7 +279,7 @@ function playPage(gi: GameInfo) {
       row,
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun),
-      el("p", { style: "color:#9aa0b8;font-size:13px" }, "Friends join this game from the launcher. Players can also drop in after the start (most games).")));
+      el("p", { style: "color:#9aa0b8;font-size:13px" }, joinNote(lobby))));
   }
 
   function renderEnd(lobby: any) {

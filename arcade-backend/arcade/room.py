@@ -409,6 +409,8 @@ class Room:
                 "watchers": sorted(s.name for s in self.sockets.values() if s.role == "watcher"),
                 "rematch": self.rematch and {"from": self.rematch["from"], "names": self.rematch["names"]},
                 "sides": side_view,
+                # can someone who arrives after the start still play? (seat games and LATE_JOIN = False: they watch)
+                "late": self.grid is None and getattr(cls, "LATE_JOIN", True),
                 "result": self.result,
                 # a game's own end-of-game stats (Castle Squabble: winners, losers, damage...), when it has them
                 "summary": self.phase == "ended" and getattr(self.game, "summary", None) and self.game.summary() or None}

@@ -18,6 +18,14 @@ export interface LobbyModel { players: LobbyPlayer[]; bots: number; isHost: bool
    *  stand up, the host puts bots in specific seats, and the game starts when the host clicks Start */
   grid: LobbyGrid | null }
 
+/** The lobby's footer: how friends get in, and whether arriving after the start still plays (the server's
+ *  `lobby.late`: false for seat games like Chonk Sticks and Flintlock Flags, where late arrivals watch). */
+export function joinNote(lobby: any): string {
+  return lobby?.late === false
+    ? "Friends join this game from the launcher. Take a seat before the host starts: anyone who arrives later watches."
+    : "Friends join this game from the launcher. Players can also drop in after the start while there's room.";
+}
+
 /** The lobby block of a state message: the room leaves it out while playing when it didn't change (room.py
  *  lobby_sent, Chonk Sticks tech C3), so the last one stands. */
 export function keptLobby(m: { lobby?: any }, last: any): any {
