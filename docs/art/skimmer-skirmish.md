@@ -233,3 +233,80 @@ per-frame filters or composite modes. B2 (4x CPU throttle, 12-skiff fight, ≥ 3
     time and download budgets met; B2 ≥ 30 fps median after each art step.
 17. (13, 14) Sounds fit wood and magic (no sci-fi lasers); Loadout icons are baked renders of what each special looks
     like in game, on the arcade stone/iron popover.
+
+## Step 4: look checkpoint of the generated skiff (artist brief, 2026-12-12)
+
+Plan step 4. Owner rule 2026-12-12: **no Docker and no deploy until the final deploy**. The review runs on a local
+build (vite dev servers, no containers): screenshots, `art-motion.py` recordings and one in-game recording.
+Reference sizes from "Built" (plan): at a 1920 x 1080 window a tile is 40 px and the 30-unit hull is 37.5 px on
+screen; the game draws skiffs from `SkiffDraw` (`x, y, hd, a, hp, sh, fl, fa`) in `skimmer.ts` `drawSkiff`.
+Fog is off in the game for now (owner), so the fog rule above waits.
+
+### Build
+
+1. **`arcade-frontend/src/games/skiffGenLogic.ts`** (DOM-free, vitest): the `SKIFF_LOOK` type and its `fantasy`
+   preset (the default export). Half-hull outline as a curve (bow, widest beam at about 0.45 of the length, a
+   rounded transom), plank lines following it (5-6 strakes a side), the gunwale rim, 2 thwarts, mast foot at the
+   middle, the prow crystal seat at the bow, the stern pennant socket, the 3 wreck cut lines, and the state maths:
+   `skiffPose(state, t) -> {rot, sx, sy, dx, dy, shadowDx, shadowDy, glow, sailFrame, crystalRot, alpha, dark}` from
+   `{heading, aim, vx, vy, thrusting, carry, shield, hitAge, fallT, wreckT, phase}`. Every number in the
+   "Skiff generator", sprite table and "Secondary motion" sections above comes from here, not from `skimmer.ts`.
+2. **`arcade-frontend/src/games/skiffGen.ts`**: `buildSkiffAtlas(look, dyes, textures) -> {canvas, frames}` renders
+   at 4x into one canvas ≤ 2048²: neutral hull, one dye layer (sail with emblem, hull stripe, pennant) per team in
+   the README four-team set, shadow (blurred once), crystal + spur, keel glow, 3 sail-flutter frames, shield shell,
+   3 wreck pieces, splinter and mote sprites. Each half is drawn, then mirrored across the hull axis (`scale(1,-1)`
+   about the axis on a half canvas), wood grain included. `drawSkiffSprite(g, atlas, team, pose)` only sets
+   transforms and calls `drawImage` (no paths, gradients, filters, string colours or allocations per frame).
+3. **Materials:** CC0 512 px (or smaller) textures: weathered wood planks, aged bronze/brass, canvas (Poly Haven or
+   ambientCG), under `arcade-frontend/public/art-textures/skimmer/` with `CREDITS.txt`, and listed on /credits.
+   Light: soft overhead only (interior darker toward the keel, lit rim all round, AO under thwarts and mast foot).
+4. **In game:** `drawSkiff` in `skimmer.ts` draws the generated skiff instead of the flat shape (heading, aim
+   crystal, bob, bank, thrust glow, wake, shield, hit, fall). Carrier banner, wreck and respawn may stay as they are
+   until step 5. Team 1/2 = Ember/Verdigris.
+5. **Menagerie (matchmaker-frontend):** a Vehicles entry `{ id: 'rune-skiff', name: 'Rune skiff', vehicle: 'skiff',
+   review: '...' }` drawn by the same `skiffGen*` code (copied/shared the way `castleKitGeometry.ts` is, with a copy
+   check test). It is a 2D canvas inside `.mng-view` on a limestone floor swatch, so `art-motion.py` can film it:
+   honour `?review=game` (game zoom, 37.5 px hull) and add `?review=close` (3x); expose `window.menagerie.state.acting`;
+   drive time from `requestAnimationFrame`/`performance.now()` (Playwright's fake clock); buttons in `.mng-buttons`.
+   A dye picker for all 4 teams. Buttons: `move` (gait: a figure-eight thrust loop so heading, bank, wake and a
+   skid show; loops seamlessly), `idle` (gait: hover bob only), `attack` (action: aim crystal sweeps and 3 bolts
+   leave the crystal), `hit` (action), `die` (action: wreck), `fall` (action: chasm fall on a chasm-edge swatch),
+   `shield` (action: 3.0 s shell with the last-0.5 s flicker), `carry` (gait: banner on the stern, dimmer glow).
+   Next to the skiff: floor, rampart and water swatches (the step 5 tiles' textures), and a "4 dyes" row showing all
+   four skiffs side by side at game zoom.
+
+### Tests (vitest, no Docker)
+
+- Mirror symmetry: render the neutral hull layer (node canvas or the vitest canvas used by the arcade tests), flip it
+  across the hull axis, max per-pixel difference ≤ 1/255 in every channel. Same for each dye layer and the shadow.
+- Atlas ≤ 2048 x 2048; every frame key the draw code uses exists; frames don't overlap.
+- Build time: `buildSkiffAtlas` ≤ 150 ms at 4x CPU throttle. Measure in headless Chrome (muted) on the local
+  Menagerie page with `performance.now()` marks and print it; the vitest asserts a loose bound for CI.
+- `skiffPose`: bob phase differs between ids; bank sign follows the turn; the hull follows thrust while the crystal
+  follows aim; the fall reaches scale 0.4, tilt 30° and full dark at 0.6 s; the shield flickers only in its last
+  0.5 s; the pose at t = loop length equals t = 0 (seamless `move`/`idle` loops).
+- `drawSkiffSprite` allocates nothing per call (spy on canvas calls: only `setTransform`/`drawImage`/`globalAlpha`).
+
+### Review package (artist hands these to the art-director)
+
+1. `art-motion.py rune-skiff <out> --base http://localhost:5173 --views game,close` (every button, strips + GIFs).
+2. Stills: the "4 dyes" row at game zoom, the same in greyscale, and one skiff rotated through 8 headings in one image.
+3. One in-game recording (local arcade-frontend + local arcade-backend run from the venv, no Docker, headless Chrome
+   with `--mute-audio`): 4 bots for 10 s on Sunken Courtyard at 1920 x 1080, frames at 15 fps + a GIF.
+4. Numbers: atlas size, build ms at 4x throttle, the shipped texture KB, and `__skimPerf.ships` from the in-game run.
+
+### Done means (step 4; the brief's items 1-2 plus)
+
+1. A rendered **weathered wooden boat with a glowing keel crystal**: wood grain, plank seams, bronze rim, shading
+   and a soft contact shadow. Not a flat icon, not a spaceship, no outlines (also at 37.5 px).
+2. Exactly symmetric when straight (test passes; no visible lopsided grain or emblem in the close view).
+3. Team and nose read in one glance at game zoom in all 4 dyes, and the dyes stay apart in the greyscale still.
+4. The 8-heading still: the shadow always falls down-right and the hull shading doesn't swing.
+5. `move` recording: the hull faces the thrust, the crystal tracks the aim, the wake shows the skid, the hull banks
+   into turns, bob is visible, the sail flutters faster with speed; no pops at the loop seam. A rigid glide is a FAIL.
+6. `fall`, `shield`, `hit`, `die` play as the sprite table and "Chasm fall" say; nothing vanishes in one frame.
+7. In game: the generated skiffs replace the flat shapes for every team, at the measured sizes, with no frame cost
+   regression worth noting (`ships` part stays ≤ 4 ms per the CTO frame budget).
+8. `SKIFF_LOOK` holds every look number (a grep of `skiffGen.ts` finds no colours or sizes outside it).
+9. Atlas ≤ 2048², build ≤ 150 ms at 4x throttle, textures credited in `CREDITS.txt` and /credits. Not deployed
+   (owner rule); the owner's look check happens on the recordings and, after the final deploy, live in the Menagerie.
