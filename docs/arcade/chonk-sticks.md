@@ -1001,8 +1001,14 @@ no hotkeys on W A S D; no unused screen space.
   bank (incl. you, e.g. after being dragged), (2) the tip of each friendly hook in flight, (3) active friendly Flares
   (and enemy Flares if `enemy_sees`). Assumed: your own bank and the river stay fully visible (as today); watchers
   see everything. Walls block sight inside the fog only if the designers choose so (step 1 decides, noted). The
-  old rock line-of-sight from your own bank goes away with the rocks. Item list so far: Flare, Wall, Backhook;
-  step 1 absorbs any item the owner adds later.
+  old rock line-of-sight from your own bank goes away with the rocks. Step 1 absorbs any item the owner adds later.
+- Item 4, **Bouncy** (permanent), owner verbatim: "bouncy (permanent) - when a player has this item, the hook gets
+  longer by 50% whenever it bounces off of a wall. there should be a max hook length, but it should be generous. you
+  should be able to bounce off of your own back wall, have that bounce off the enemy's back wall, and connect with one
+  of their players from behind". "Wall" = the four map edges and placed Wall items (stalls: hooks fly over them).
+  Geometry check (origin/main): W = 1628, base range 818: x1.5 once gives 1227, short of the ~1700 a back-wall to
+  back-wall path needs, so the owner's shot uses several bounces (top/bottom edges too, H = 612) or the designers'
+  rule must allow it; the test in step 2 proves a real angle exists.
 
 **Readings (sensible defaults, no question asked):**
 - A consumable sits in a slot with charges (same item stacks in one slot up to its cap); the slot empties at 0.
@@ -1014,131 +1020,130 @@ no hotkeys on W A S D; no unused screen space.
 
 **CTO review round 1 (2026-12-12, CHANGES):** C31-C44 in docs/tech/chonk-sticks.md (24d428bc) folded into steps 1-3.
 **Game-designer review round 1 (2026-12-12, CHANGES):** G1-G9 folded into steps 1, 5 and 6.
-**Art-director review round 1 (2026-12-12, CHANGES):** A1-A9 folded in as new art steps 3-4 (before the bar ships),
-step 5's tile states and the visual Done means.
+**Art-director review round 1 (2026-12-12, CHANGES):** A1-A9 folded into art steps 5-7, step 8's tile states and
+the visual Done means. **Round 2 (final):** R1-R7 folded in: rocks leave only with the rockless terrain art (steps
+3-4), flat bank dressing, whole-bank fog art, Wall palisade art, Backhook/Bouncy hook tells, separate Flare and Wall
+art jobs, Done means updated.
 
 ### Steps
-1. **Item catalog + numbers** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
-   **Waits for the owner's exact item list** (coming 2026-12-12; nothing invented here). The designers set only the
-   numbers for the owner's items: price, consumable or permanent, charges/stack cap, cooldown, effect size. Flare (C38/C39), set explicitly: `team_shared`, `enemy_sees`,
-   `works_while_dead`; at most 2 active Flares per team; fog only (Walls still block hooks; a Flare never changes
-   hook hits).
-   - Thrown at the cursor onto the river or the enemy bank, throw range <= the base hook range (565) (G1).
-   - Fog radii (Q2), by math: ally-on-enemy-bank radius, hook-tip radius (a reveal along the hook's path, so it
-     doubles as scouting: the value model counts it) and Flare radius. Flare (G2): one Flare clears at most ~40% of
-     the enemy bank's area (the whole bank is fog now), counted after the ally and hook-tip reveals; 300 px stays
-     the hard cap. Whether Walls block sight inside revealed circles (say yes/no explicitly). Bot hit chance on
-     unseen targets uses last-seen memory only (owner rule: bots perceive fairly).
-   - `enemy_sees` default true: the enemy sees the Flare and its lit circle (G5).
-   - Value model in the brief (G3): Flare value = expected extra hook throws in 10 s x hit chance (e = 35 and 70)
-     x kill gold; the price follows from it; the pytest asserts the payback.
-   - Choice viability (G4): a no-item build and a build with 35% of its gold in items both stay inside the
-     existing KD bands (0.8-1.25) against the even spread.
-   - Wall: placement range and rules, size (a chonk-6 lane must stay open: re-run the step-5 layout gaps and the
-     spawn-slot ring with a wall placed anywhere legal), what it blocks (movement, own hooks, sight), hook result
-     on a hit (bounce per `bounce` or drop), cap of active walls per player/team, price from the same value model
-     (expected hooks it stops x hit chance x kill gold); never placeable on a spawn slot, the stall or a chonk.
-   - Rockless map: redo the step-5 layout bands (cover/shadow share, spawn-camping cover within 1.0 / 2.5 s, rock
-     gaps) for a bank whose only cover is placed Walls; the hook-bounce value of walls now comes from Walls and the
-     map edges; re-check KD bands and match length with no rocks (math only).
-   - Backhook: return-catch damage factor and bullseye/headshot rule, price as a permanent (value model: extra
-     catches per throw x hit chance x kill gold over a typical match); KD with it stays in the 0.8-1.25 band.
-   - Bot policy (G7): throw at a last-seen enemy position, else the fogged area nearest a known enemy; at most one
-     Flare per 10 s per bot (step 2 builds it). Constants at the top of chonk.py (unused until step 2); math-only extension of
-   `test_chonk_economy.py` (formulas, < 1 s): no item breaks bands 3-8 when added to the even spread, gold spent on
-   items is 15-35% of a typical match's gold, no item or pair gives a one-hook kill of a base chonk, consumables
-   pay off within 1-3 uses at their price. Record the table + test output here. Deploy arcade-backend.
-2. **Inventory on the server** (game-dev; arcade-backend). `Chonk.inv` = 6 slots; `{act:"buy", item}`,
-   `{act:"use", slot}` (charges, cooldown, alive, ends shield), `{act:"sell", slot}`.
-   - Data-driven (C31/C32): one `ITEMS` table + an `EFFECTS` registry; no item-name branching in buy/use/sell;
-     permanent bonuses recomputed only when the inventory changes; timed effects (Flares) in one capped
-     `self.effects` list.
-   - Vision (C37, Q2): one `sees(viewer_team, x, y, r)`: own bank and river always; on the enemy bank only within
-     the radius of an ally there, of a friendly hook tip, or of an active Flare (minus Wall shadows if step 1 says
-     so). Used by `view()` and by the bots (`_bot_act`, `_bot_shielded_idle`, hook dodging); `in_sight` from your
-     own bank is removed; no second fog test anywhere. Reveal sources gathered once per tick per team (cap: 10
-     chonks + 10 hooks + 4 Flares), not per viewer.
-   - Wall: a timed entity in `self.effects` with a hit counter; it joins the hook wall test (`_wall`, the same
-     Liang-Barsky cut), and, if the designers say it blocks movement/sight, `_walk`, `sees()` and bot paths
-     (`_path_to_shop`) read the same list; each enemy hook hit counts 1, it goes at 10 hits or 60 s; placement
-     checked server-side (range, no overlap with chonks/stall/spawn slots/rocks).
-   - Backhook: the returning-hook step in `_hooks` (today "returning hooks check nothing") checks chonks only when
-     the thrower holds a Backhook (read from the recomputed permanent bonuses, C32) and the hook has no cargo; it
-     uses the same seg_circle_hit and hit path as the outgoing hook, the hook then becomes a normal dragging hook.
-   - Rocks removed (owner): `ROCKS = []` lands in the same deploy as the Wall item (never a bare map without
-     walls to buy); every rock consumer (`in_sight` / `sees`, `_wall`, `_walk`, `_OBSTACLES`, `spawn_slots`,
-     `spawn_fallback`, `_path_to_shop`, bot cover, snack lanes, `view()`'s `rocks`) reads one obstacle list = live
-     Walls; fog per Q2's answer. test_chonk_layout.py and every rock-based test (shop paths, bounce, rock shields,
-     spawn) rewritten for Walls; tick budget re-run.
-   - Validation (C33): slot is an int (not bool) in 0-5, item in the whitelist, NaN/inf refused, Flare target
-     clamped to range, at most 1 use per chonk per tick, everything refused after the match ends.
-   - Sell (C34): refund floor(0.5 x price x charges_left / charges).
-   - State (C36/C40): `me.inv` compact, own view only; an enemy Flare is sent only if the viewer sees it; item
-     text in `static()` (<= 200 B per item, join message <= 8 KB); per-tick 5v5 state with full inventories +
-     4 Flares <= 2.5 KB.
-   - Bots (C35): same rules as players; item decisions at most every 0.5 s, staggered per bot; MATCHLOG adds
-     items bought/used.
-   Tests: new test_chonk_inventory.py (every rule and item effect; wall: gone after exactly 10 enemy hits or 60 s,
-   own hooks per the designers' rule, illegal placements refused, bot paths around it; backhook: empty return
-   catches an enemy / rescues a teammate, a hook with cargo (chonk or snack) catches nothing more, no Backhook =
-   today's pass-through, shielded chonk not caught, return after a wall bounce catches, selling it turns it off, kept on death, dead can't use, each C33 case,
-   bots); fog tests: an enemy deep on their bank is hidden with no reveal source, seen within an ally's radius on
-   that bank, within a flying hook tip's radius and inside a Flare, own bank and river always seen, a dead viewer's
-   team still sees via its allies; `sees` parity test: view() and bot vision agree on a grid of points with and
-   without each reveal source (C37);
-   property test, >= 500 random buy/use/sell/death steps: gold never gained, <= 6 slots, no duplicate permanents
-   (C34); extend test_chonk_state_size.py with the C36/C40 limits; tick budget with 6 items per bot and Flares lit:
-   target <= 2 ms, assert <= 4 ms (C35). Deploy arcade-backend.
-3. **Flare + Wall in-world look** (art-director brief -> artist + game-dev wiring -> art-director motion review;
-   arcade-frontend) (A1, A2, A9). A pitch-rag bundle or clay fire-pot with a visible throw arc; burns on the
-   ground with an orange-red sputter and smoke; a warm light pool (no flat UI circle); fog edge feathered ~20-30 px;
-   fades in over ~0.3 s and out over the last 1.5 s with a flicker; the lit area carries a faint warm tint so both
-   teams see the reveal is temporary; the enemy sees the same flame and light. Fire/smoke from CC0 sources
-   (ambientCG / Poly Haven) or made in code, with /credits rows. Shown in the Menagerie Effects showcase for the
-   owner's motion check. Rocks removed from the terrain art and cached terrain/fog layers (fog per Q2). Wall: a look in the game's camp style (art-director brief), a visible damage state as it
-   takes hits (10 -> 0) and a short crumble when it goes, a fade/crack in its last seconds. Tests: the fade/flicker/feather timing as pure functions (vitest), fog cutout within
-   C41's 0.5 ms. Deploy arcade-frontend after each pass.
-4. **Item icons** (art-director brief -> artist -> art-director review; arcade-frontend) (A3, A4, A9). Starts as
-   soon as step 1 fixes the list; lands before step 5 deploys. A separate `public/sprites/chonk-sticks/items.json`
-   atlas (shop.json is already 640 x 320): 160 px frames, 3 x 3 = 9 items, <= 512 x 512 and <= 256 KB (C43), same
-   bake rig as docs/art/chonk-shop.md Part B; renders of the game's own props; judged at the 84 px bar tile size;
-   /credits rows; live in the Menagerie for owner review. Tests: atlasProblems covers every item key. Deploy after
-   each pass.
-5. **Inventory bar + shop items** (game-dev; arcade-frontend; deploys only after steps 3 and 4 have landed: no emoji
-   placeholders in the bar, A3). Six slot tiles in the HUD bar (Q E R F G C, charges
-   and cooldown sweep, permanent items marked passive, empty slots shown) plus Shop + Stop: bar height unchanged,
-   all 8 tiles full size at 1280x720 (A5: tiles 84 x 84, gap 6, pad 10 per arcade-hud.md).
-   Tile states (A6, art-director's arcade-hud.md addendum written with step 4's brief): empty = recessed stone +
-   hotkey letter; charges = 11 px tabular-nums; cooldown = dark radial sweep; passive = aged-brass rim, no glow;
-   "Inventory full" = the shop cell's disabled state. Icons from `items.json` (step 4). Shop popover gains an "Items" group after the six stats, no scrollbar
-   (shopLayout fits at 1280x720), sell on an owned slot inside the popover. Use only from bar keys/clicks.
-   Fog (Q2): the whole enemy bank drawn fogged, cutouts around allies there, friendly hook tips (moving: drawn per
-   frame as cheap destination-out circles over the cached base layer) and Flares. Flares (C41): part of the FogLayer cache key, drawn as destination-out cutouts, no per-frame
-   allocations, fog + Flares <= 0.5 ms/frame at 4x throttle; `drawFog`'s signature keeps working for bounty.ts.
-   Tiles update only when a value changes (C42). Shop popover: seven stats + items, popover 1-7 buy keys unchanged.
-   Feedback (G6): shop tooltip per item (effect, charges, price, sell value); "Flare: revealed N chonks" popup on
-   landing (A7: stone + iron serif style, not a pill toast, never over the play view, fades in ~2 s); the enemy sees the same flame and light as the thrower (G5, A2); game-over screen and MATCHLOG summary show items
-   bought/used per player.
-   Tests: chonkInventoryLogic.test.ts (key map by code, no key in w a s d u space, repeat ignored, AZERTY), bar
-   layout/BAR_H, shop fit, a bar click never sends buy, the popover never opens itself (shopNoAutoOpen), chonkFog
-   tests for the Flare cutout + cache key, bounty fog unchanged, tile repaint only on change.
-   Perf record (C44): append a row (5v5, 4 Flares lit, 4x throttle): >= 30 fps. Update "Rules" + "Shop".
-   Deploy arcade-frontend.
-6. **Live item check** (game-designer; no deploy) (G8). From MATCHLOG over >= 10 real matches (collect before
-   each arcade-backend deploy, as in step 5b): item gold share 15-35% per player, each item bought in >= 30% of
-   matches, bots use 1-3 Flares per match. Outside a band: a game-designer -> level-designer retune (math only).
+Order: numbers (1), server items with the rocks still in place (2), rockless bank + fog art (3), rocks out + new fog
+in one deploy (4), Flare art (5), Wall art (6), hook tells + item icons (7), bar + shop UI (8, deploys after 5-7),
+live check (9). ROCKS never leave before the rockless terrain art ships (art-director round 2, R1).
 
-**Empty slots (G9):** if the owner's list stays at 1-2 items, most slots sit empty. The game-designer raises this
-with the owner; step 5 does not ship until that is answered or more items are listed.
+1. **Item catalog + numbers** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
+   The designers set numbers for the owner's items only (nothing invented; later items are added here): price,
+   charges/stack cap, cooldown, effect size. Constants at the top of chonk.py (unused until step 2).
+   - Value model (G3): item value = expected extra hooks/catches/stops x hit chance (e = 35 and 70) x kill gold;
+     the price follows; the pytest asserts payback (consumables within 1-3 uses).
+   - Choice viability (G4): a no-item build and a build with 35% of its gold in items stay inside the KD bands
+     (0.8-1.25) vs the even spread; no item or pair gives a one-hook kill of a base chonk; gold on items 15-35%.
+   - Fog radii (Q2), by math: ally-on-enemy-bank radius and hook-tip radius (scouting counts in the value model).
+   - Flare (C38/C39, G1, G2, G5): thrown at the cursor onto the river or enemy bank, throw range <= base hook range;
+     radius so one Flare clears at most ~40% of the enemy bank after the ally and hook-tip reveals, hard cap 300 px;
+     explicit `team_shared`, `enemy_sees` (default true), `works_while_dead`; at most 2 active per team; fog only.
+   - Wall: placement range and rules, size (scaled vs a 44-80 px chonk and the stall), whether it blocks movement,
+     own hooks and sight; a hit hook bounces (per `bounce`) or drops; cap of active walls per player/team; never on
+     a spawn slot, the stall or a chonk; a chonk-6 lane always stays open.
+   - Backhook: return-catch damage factor and bullseye/headshot rule; KD with it in the 0.8-1.25 band.
+   - Bouncy: the +50% rule (x1.5 of the current range per bounce, or +50% of the base range: pick and say), the
+     generous max hook length, a bounce cap per throw if needed; with Bouncy + Backhook the long return path also
+     catches (price both together). Hook-tip reveal along a multi-bounce path is free scouting: count it.
+   - Rockless map: redo the layout bands (cover share, spawn-camping cover within 1.0 / 2.5 s) with Walls as the
+     only cover; KD bands and match length with no rocks (math only).
+   - Bot policy (G7): Flare at a last-seen enemy, else the fogged area nearest a known enemy, <= 1 per 10 s per
+     bot; Walls and Bouncy shots by simple rules; bots act on last-seen memory only (fair perception).
+   Math-only extension of `test_chonk_economy.py` (formulas, < 1 s). Record the table + test output here.
+   Deploy arcade-backend.
+2. **Inventory and items on the server** (game-dev; arcade-backend). Rocks stay for now. `Chonk.inv` = 6 slots;
+   `{act:"buy", item}`, `{act:"use", slot}` (charges, cooldown, alive, ends shield), `{act:"sell", slot}`.
+   - Data-driven (C31/C32): one `ITEMS` table + an `EFFECTS` registry, no item-name branching in buy/use/sell;
+     permanent bonuses recomputed only on inventory change; timed effects (Flares, Walls) in one capped
+     `self.effects` list.
+   - Vision (C37): one `sees(viewer_team, x, y, r)` incl. Flares (and Walls if they block sight), used by `view()`
+     and the bots (`_bot_act`, `_bot_shielded_idle`, hook dodging); no second fog test.
+   - Wall: a timed entity with a hit counter in the same obstacle list the hook wall test (`_wall`), `_walk`,
+     `sees()` and bot paths read; each enemy hook hit counts 1; gone at 10 hits or 60 s; placement checked
+     server-side.
+   - Backhook: the returning-hook step in `_hooks` (today "returning hooks check nothing") checks chonks only when
+     the thrower holds a Backhook and the hook has no cargo; same seg_circle_hit and hit path as outgoing.
+   - Bouncy: today a hook bounces once (`bounced` flag, rocks + four edges, setting `bounce`), then the next wall
+     sends it home. With Bouncy it bounces off every wall (map edges, Walls) up to the designers' cap, and each
+     bounce raises `h["range"]` by the step 1 rule, capped at the max length; without Bouncy, unchanged. A step
+     handles several wall hits in a loop (capped per step). `bounce` setting off = no bounces at all.
+   - Validation (C33): slot int (not bool) 0-5, item whitelist, NaN/inf refused, targets clamped to range, at most
+     1 use per chonk per tick, everything refused after the match ends. Sell (C34): floor(0.5 x price x
+     charges_left / charges).
+   - State (C36/C40): `me.inv` compact, own view only; enemy Flares/Walls sent only if seen; item text in
+     `static()` (<= 200 B per item, join <= 8 KB); per-tick 5v5 with full inventories + 4 Flares + Walls <= 2.5 KB.
+   - Bots (C35): same rules; item decisions at most every 0.5 s, staggered. MATCHLOG adds items bought/used.
+   Tests: test_chonk_inventory.py (every rule and item effect, kept on death, dead can't use, each C33 case, bots;
+   wall: gone after exactly 10 enemy hits or 60 s, illegal placements refused, bot paths around it; backhook: empty
+   return catches an enemy / rescues a teammate, cargo means no catch, shielded not caught, catches after a bounce,
+   selling turns it off; bouncy: range +50% per bounce up to the cap, many bounces, no Bouncy = one bounce as today,
+   **real map geometry: a base chonk with Bouncy (hook length 0) standing on its own bank has a throw angle that
+   bounces off its own back wall, then the enemy's back wall, and hits an enemy standing mid-bank from behind**
+   (pure ray trace of the hook path, no game ticks), and with Bouncy + Backhook the return catches);
+   `sees` parity test (C37); property test >= 500 random buy/use/sell/death steps (C34); state size (C36/C40);
+   tick budget with 6 items per bot, Flares, Walls and multi-bounce hooks: target <= 2 ms, assert <= 4 ms (C35).
+   Deploy arcade-backend.
+3. **Rockless bank + fog art** (art-director brief -> artist -> art-director review; arcade-frontend). Flat ground
+   dressing on the bare banks (scuffed dirt, trampled grass, bones, drag marks), nothing raised that reads as cover
+   (R2). Fog re-judged as whole-enemy-bank fog (opacity), a feathered edge on every reveal circle; only the Flare's
+   circle gets a warm tint, ally and hook-tip reveals are neutral (R3). Built behind a switch, shown in the
+   Menagerie (bank + fog preview); live terrain unchanged until step 4. Deploy arcade-frontend after each pass.
+4. **Rocks out + new fog** (game-dev; arcade-backend + arcade-frontend in one deploy). `ROCKS = []`; every rock
+   consumer (`in_sight`, `_wall`, `_walk`, `_OBSTACLES`, `spawn_slots`, `spawn_fallback`, `_path_to_shop`, bot cover,
+   snack lanes, `view()`'s `rocks`) reads the live Wall list. Fog (Q2): `sees()` = own bank and river always; on the
+   enemy bank only within the radius of an ally there, a friendly hook tip, or a Flare (minus Wall shadows if step 1
+   says so); reveal sources gathered once per tick per team. Frontend switches to step 3's terrain and fog: cached
+   base fog layer, moving hook-tip and ally cutouts as cheap destination-out circles per frame, Flares in the
+   FogLayer cache key (C41), no per-frame allocations, fog <= 0.5 ms/frame at 4x throttle, `drawFog` still works
+   for bounty.ts. Tests: test_chonk_layout.py and every rock-based test rewritten for Walls; fog tests (enemy hidden
+   with no source, seen within an ally / hook tip / Flare radius, own bank + river always seen, parity view vs
+   bots); the Bouncy back-wall test re-run on the rockless map; chonkFog tests; tick budget. Deploy both together.
+5. **Flare art** (art-director brief -> artist + game-dev wiring -> art-director motion review; arcade-frontend)
+   (A1, A2, A9, R7). Pitch-rag bundle or clay fire-pot, visible throw arc, burns with an orange-red sputter and
+   smoke, warm light pool (no flat UI circle), fog edge feathered ~20-30 px, fade in ~0.3 s / out over the last
+   1.5 s with flicker, warm tint so both teams see it is temporary; the enemy sees the same flame and light.
+   CC0 fire/smoke (ambientCG / Poly Haven) or code, /credits rows. Own Menagerie Effects entry. Tests: timing as
+   pure functions (vitest). Deploy after each pass.
+6. **Wall art** (art-director brief -> artist + game-dev wiring -> art-director motion review; arcade-frontend)
+   (R4, R7). An orc war-camp palisade of lashed timber with hide and iron (not stone), scaled vs the chonk and the
+   stall, a slight owner/team pigment shift; planting motion; splinters on each hit and visible damage states
+   10 -> 0; a crumble when it goes. Own Menagerie Effects entry; motion review + an owner GIF. Deploy after each pass.
+7. **Hook tells + item icons** (art-director brief -> artist -> art-director review; arcade-frontend) (A3, A4, R5).
+   Backhook: a visible reverse barb on the hook head while held, a flash on a return catch. Bouncy: a bounce spark
+   and a visible cue that the hook grew (chain brightens/lengthens) per bounce. Icons: separate
+   `public/sprites/chonk-sticks/items.json` atlas, 160 px frames, 3 x 3, <= 512 x 512 and <= 256 KB (C43), bake
+   rig of docs/art/chonk-shop.md Part B, renders of game props (Backhook = double-barbed hook), judged at the 84 px
+   tile; /credits rows; Menagerie review. Tests: atlasProblems covers every item key. Deploy after each pass.
+8. **Inventory bar + shop items** (game-dev; arcade-frontend; deploys only after steps 5-7: no emoji in the bar).
+   Six slot tiles Q E R F G C plus Shop + Stop: bar height unchanged, 8 tiles of 84 x 84 (gap 6, pad 10) at
+   1280x720 (A5). Tile states (A6, arcade-hud.md addendum): empty = recessed stone + hotkey letter; charges = 11 px
+   tabular-nums; cooldown = dark radial sweep; passive = aged-brass rim, no glow; "Inventory full" = the shop cell's
+   disabled state. Tiles repaint only on change (C42). Shop popover: seven stats + an Items group, no scrollbar,
+   1-7 buy keys unchanged, tooltip per item (effect, charges, price, sell value), sell on an owned item in the
+   popover. Wall placement and Flare aim at the cursor. Feedback (G6, A7): "Flare: revealed N chonks" in the stone
+   + iron serif style, never over the play view, fades in ~2 s; game-over screen and MATCHLOG show items per player.
+   Tests: chonkInventoryLogic.test.ts (keys by code, nothing on w a s d u space, repeat ignored, AZERTY), bar
+   layout/BAR_H, shop fit, a bar click never buys, shopNoAutoOpen. Perf record row (C44): 5v5, 4 Flares, Walls,
+   4x throttle, >= 30 fps. Update "Rules" + "Shop". Deploy arcade-frontend.
+9. **Live item check** (game-designer; no deploy) (G8). From MATCHLOG over >= 10 real matches (collect before each
+   arcade-backend deploy): item gold share 15-35% per player, each item bought in >= 30% of matches, bots use 1-3
+   Flares per match. Outside a band: a math-only game-designer -> level-designer retune.
+
+**Empty slots (G9):** with 4 items so far, slots may sit empty; the game-designer raises it with the owner; step 8
+does not ship until that is answered or more items are listed.
 
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 3 bots):** six empty slot tiles keyed
-Q E R F G C in the bar, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and
-items land in slots; a consumable's charges drop on use and the slot empties at 0; a permanent item's effect is
-visible while held and gone after selling it; a 7th item is refused; items survive death; W A S D still only move;
-no rocks on either bank; the enemy bank is fogged, with reveal circles around allies standing on it, a
-flying hook's tip and Flares (own bank and river always clear); bots carry items and use 1-3 Flares per match; a placed wall stops enemy hooks and is gone after the 10th hit or
-after 60 s; a Flare clears fog in its radius for 10 s (for the teammates and enemies its parameters
-say) and hooks still stop at rocks; >= 30 fps with 4 Flares lit; all arcade tests pass; the item icons show in shop and bar.
-Visual (art-director, 1280x720): the bar showing 6 empty slots, a consumable with charges, one on cooldown and a
-passive item; the shop popover's Items group with no scrollbar; a Flare lit seen from both teams' views; icons
-readable at bar size and their /credits row; GIFs of the Flare's throw, burn and fade.
+Q E R F G C, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and items
+land in slots; a 7th item is refused; items survive death; W A S D only move; no rocks on either bank, the banks
+dressed flat; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
+bank and river always clear); a Flare clears fog for 10 s, both teams see its flame; a placed Wall stops enemy hooks
+and goes after the 10th hit or 60 s; with Backhook an empty returning hook catches a chonk; with Bouncy a hook thrown
+off your own back wall and the enemy's back wall hits an enemy from behind; bots carry items and use 1-3 Flares per
+match; >= 30 fps with 4 Flares lit; all arcade tests pass.
+Visual (art-director, 1280x720): bar with 6 empty slots, a consumable with charges, one on cooldown, a passive item;
+the Items group with no scrollbar; a Flare from both teams' views; GIFs: Flare throw/burn/fade, Wall full/damaged/
+crumble, fog with ally + hook-tip reveals; the Backhook hook head in play; the dressed rockless bank; icons readable
+at bar size and their /credits row.
