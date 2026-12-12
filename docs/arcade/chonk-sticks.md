@@ -432,3 +432,103 @@ shows both chains in the victim plus the text; the shield is a soft ward, not a 
 After a week of play, from MATCHLOG recorded here: win rate of the
 bank with more bots with per-bank human counts (target 35-50%); headshot and bullseye share of kills per team size
 (target headshots <= 25% of kills at 5v5); outside a target, a game-designer retune follows.
+
+## Map rescale brief (round 2 step 5, game-designer, 2026-12-12)
+
+For the level-designer (layout + constants) and game-dev (code). The art side is docs/art/chonk-sticks.md. Owner:
+"use the whole screen - not just a sliver. widen the map", "its too crowded, space things out more", "the river
+should be wider". Math only (S7): every number below is checked by `tests/test_chonk_layout.py` and
+`test_chonk_economy.py`, with no game ticks.
+
+### Why these numbers (the constraint)
+
+Scaling the whole world uniformly changes nothing about play, so only three ratios matter: bank depth measured in
+walk seconds, H measured in chonk sizes, and the river width. The aspect ratio is fixed by the screen. The canvas
+is the window minus the 40 px top bar and the ~104 px bottom panel, minus the 8 px fit margin: 1264 x 560
+(**2.26**) at 1280x720 and 1904 x 920 (**2.07**) at 1920x1080. Letterbox <= 5% at both means W:H between 2.145 and
+2.18, target **2.16**. Measure the real panel height in the harness and re-centre the window if it differs.
+
+With the current chonk slow-down of -12 u/s per kill level (chonk 6 = 53 u/s), "6 s at chonk 6" caps the bank at
+about 430 deep. H then comes out at about 550, which gives only about 1.6x today's area. To reach 2x, the
+**kill-level slow-down drops to -8 u/s per level** (chonk 6 = 77 u/s, still 0.62x a chonk 0). Growing stays
+double-edged. This also gives back some of the upside that step 6 takes away by dropping range from kill levels,
+and step 6 re-checks decision 2 (chonk 6 vs chonk 0 KD) with it.
+
+### Proposed numbers (the level-designer may move any of them; the Done-means bands are what count)
+
+| Constant | Today | New | Check |
+|---|---|---|---|
+| RIVER_W | 120 | **300** (2.5x) | owner "wider", >= 1.5x |
+| BANK | 180 | **530** | walk times below |
+| W x H | 480 x 900 | **1360 x 630** (2.16) | letterbox 4.3% / 4.2% |
+| Kill-level speed | -12 / level | **-8 / level** | chonk 6 = 77 u/s |
+| Base hook range | 320 + 35/level | **RIVER_W + BANK / 2 = 565**, no kill-level term (step 6) | strip band |
+| HOOK_SPEED | 900 | **~1550** (= 3.6 x D_TYP) | typical flight 0.28 s, as today |
+| D_TYP (economy model distance) | 250 | **RIVER_W + BANK / 4 = 432** | economy bands unchanged |
+| FAR_HOOK (death tip "hooked from far") | 300 | **0.8 x base range** | |
+| BOT_SHIELD_ALERT / bot dodge distance | 260 | **0.29 s x the hook's speed** | same reaction time |
+| Chonk radius, SHOP_W/H, SHOP_REACH, bullseye px, HOOK_R, HOOK_CD | unchanged | unchanged | orc-to-stall scale holds |
+
+- Walk time, stall to river (from the first spawn slot's centre to touching your river edge):
+  chonk 0: (530 - 22 - 58) / 125 = **3.6 s**; chonk 6: (530 - 40 - 76) / 77 = **5.4 s**.
+- Space: the bank is 530 x 630 = 334k u² gross. Today it is 162k gross and about 149k walkable after the 13k of
+  rocks, so 2x walkable needs <= 37k of rocks per bank.
+- Fight strip = the part of your bank that a base hook can reach the enemy's river edge from:
+  depth = range - RIVER_W = 265, so 265 x 630 = 167k. Per chonk at 5v5 that is 33k, at least today's whole bank
+  per chonk (30k). With hook length 20 (step 6, reaching to RIVER_W + BANK) the strip is the whole bank, over 2x.
+  This departs from the plan in two ways, deliberately:
+  - The plan's "just past the far river edge" would leave a strip about 40 deep. Everyone would queue at the
+    water's edge, the same crowding the owner complained about.
+  - "Strip at least 2x today's" would leave step 6 almost no range to sell.
+- Hook flight: base range 565 / 1550 = 0.36 s (today's max is 0.36 s). Level 20 range 830 at base speed takes
+  0.54 s, which is dodgeable, so range and hook speed complement each other. The economy model's t = D_TYP / speed
+  stays 0.28 s, so its bands must still pass unchanged.
+- River snack: lane at MID, 150 from each river edge, inside base range from both banks. The snack's 60 u/s drift
+  is unchanged.
+- Bots' "near the river" goals: the fight strip, i.e. 30 to range - RIVER_W - 30 back from your river edge.
+
+### Rocks and cover (G1, G2, G6 in walk time)
+
+- At most 4 rocks per bank, half-turn symmetric as today: (x, y) -> (W - x, H - y).
+- Every gap (rock-rock, rock-edge, rock-stall, rock-river) is either 0 (flush) or >= 88 (chonk-6 diameter + 8).
+- Rocks stay out of the spawn-slot ring, each slot's walk-out lane, and a 1.0 s (125 u) band in front of the stall.
+  The rock in front of today's stall is what cut big-chonk slots to 2 (step 2 note).
+- Shadow (G6): 15-30% of the walkable bank is hidden from every point of the enemy river edge (direct lines only,
+  the `in_sight` geometry).
+- A layout check sampled with a 10 u grid and 40 source points (scratch math, not shipped):
+  - 4 free-standing blocks: about 4% (too little: a 630-long source line leaves only small shadows).
+  - Two walls flush with the top and bottom edges near the river plus two mid rocks: 22-26%.
+  - So use edge-flush walls.
+- Cover pocket (G1): from every spawn slot, a spot where that chonk fits fully in shadow is within 1.0 s walk at
+  chonk 0 (125 u) and 2.5 s at chonk 6 (192 u).
+- G2: all 5 chonks of a team (any one radius 22-40) respawn at once with no overlap, and every slot has a free walk
+  path to the fight strip.
+
+### What the player should feel (feedback)
+
+- Spawning and walking up to the fight should be quick: 4 s or less as a small chonk, and not a slog when big.
+- The aim line already stops at `me.range`. With range now short of the enemy's back, that line is the cue for
+  "out of reach". Keep it visible while aiming and draw its end tick at the range.
+- The death tip "hooked from far" now fires past 0.8 x range, and its counter text stays the same.
+- Space reads open: no two rocks closer than a big chonk, and walls near the river to duck behind.
+
+### Done means (level-designer builds; I check the numbers)
+
+1. W:H gives letterbox <= 5% at 1280x720 and at 1920x1080 with the measured HUD heights (fit-math unit test).
+   RIVER_W >= 180.
+2. Stall-to-river walk time: 2.0-4.0 s at chonk 0, <= 6.0 s at chonk 6 (base speed, no upgrades or snacks).
+3. Walkable bank area per chonk at 5v5 >= 2x today's (>= 59.4k u²). Fight-strip walkable area per chonk at 5v5
+   >= 30k u² (today's whole bank) with the base range.
+4. Gaps 0 or >= 88. At most 4 rocks per bank. Half-turn symmetric. Slot ring, walk-out lanes and the 1.0 s stall
+   band are rock-free. Rocks <= 37k u² per bank.
+5. Shadow 15-30% of the walkable bank per bank. A cover pocket <= 1.0 s (chonk 0) and <= 2.5 s (chonk 6) from
+   every spawn slot.
+6. A full team of 5 at every radius 22-40 respawns at once with no overlap, and each chonk has a path to the
+   fight strip. `_path_to_shop` succeeds from a 40 u start grid.
+7. Base range = RIVER_W + BANK / 2 (± 10%), with no kill-level range term. HOOK_SPEED / D_TYP = 3.6 ± 0.2
+   (typical flight 0.26-0.30 s). The snack lane is inside base range from both river edges.
+8. `test_chonk_economy.py` re-run with D_TYP and the new HOOK_SPEED: every existing band passes. The chonk 6 vs
+   chonk 0 KD with -8/level is printed, and its band is set in step 6.
+9. Spawn tables are built at import in <= 300 ms (Mac) and take <= 15 MB. The 10-chonk tick test passes. No
+   literal bank coordinates remain (test).
+10. This section is updated with the final constants and the layout test's printed numbers, one line per check.
