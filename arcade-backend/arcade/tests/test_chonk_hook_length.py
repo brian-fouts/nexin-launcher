@@ -8,7 +8,7 @@ import pytest
 
 from arcade.games import chonk as ch
 
-TOP = ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN * ch.SHOP_MAX_LEVEL  # level-20 range (938)
+TOP = ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN * ch.SHOP_MAX_LEVEL  # level-20 range (3918)
 
 DT = 1 / 30
 
@@ -23,6 +23,10 @@ def game(n=2):
     return g
 
 
+def HOOK_RANGE_AT(lv):
+    return ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN * lv
+
+
 def left_right(g):
     a, b = g.chonks["a"], g.chonks["b"]
     return (a, b) if a.team == 0 else (b, a)
@@ -35,7 +39,7 @@ def at_shop(c):
 
 
 def test_seventh_stat_whitelisted_capped_at_20():
-    assert ch.HOOK_LENGTH_GAIN == 6 and len(ch.SHOP_STATS) == 7 and ch.SHOP_STATS[-1] == "hook_length"
+    assert ch.HOOK_LENGTH_GAIN == 155 and len(ch.SHOP_STATS) == 7 and ch.SHOP_STATS[-1] == "hook_length"
     assert ch.STAT_LABELS["hook_length"] == "Hook length"
     g = game()
     a, _ = left_right(g)
@@ -45,7 +49,39 @@ def test_seventh_stat_whitelisted_capped_at_20():
     assert a.up["hook_length"] == 1 and a.hook_range == ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN
     for _ in range(30):
         g.buy(a.pid, "hook_length")
-    assert a.up["hook_length"] == ch.SHOP_MAX_LEVEL == 20 and a.hook_range == TOP == 938
+    assert a.up["hook_length"] == ch.SHOP_MAX_LEVEL == 20 and a.hook_range == TOP == 3918
+
+
+def test_level_5_touches_the_far_wall_level_10_bounces_back_into_the_river():
+    # owner 2026-12-12: "by level 5 i should be able to touch the far side from my far side. by level 10 i should be
+    # able to bounce my hook off of their back wall and into the river". Worst case: the smallest chonk (its hook leaves
+    # from its body edge, so the furthest back) with the base hook radius, standing against its own back wall.
+    r, hr = ch.BASE_R, ch.HOOK_R
+    start = 2 * r  # left team: centre r off the wall, the hook leaves r further on
+    to_far_wall = (ch.W - hr) - start  # the hook's edge touches the right edge
+    assert HOOK_RANGE_AT(4) < to_far_wall <= HOOK_RANGE_AT(5)  # level 5 is the first that does it
+    back = HOOK_RANGE_AT(10) - to_far_wall  # flown back from their back wall after the bounce
+    x = ch.W - hr - back
+    assert ch.RIVER_L < x < ch.RIVER_R  # lands in the river
+
+
+def test_level_10_hook_bounces_off_their_back_wall_and_ends_in_the_river():
+    g = game()
+    a, b = left_right(g)
+    b.x, b.y = ch.W - 60, 60  # out of the hook's line (the middle lane between the rocks)
+    a.up["hook_length"] = 10
+    a.x, a.y = a.r + 1, ch.H / 2
+    g.command(a.pid, {"ax": ch.W, "ay": ch.H / 2, "act": "hook"})
+    least, h = ch.W, None
+    for _ in range(600):
+        g.snack = None  # nothing to catch on the way
+        g.step(DT)
+        h = h or next((k for k in g.hooks if k["o"] == a.pid), None)
+        if h is None or h["back"] or h not in g.hooks:
+            break
+        if h["bounced"]:
+            least = min(least, h["x"])
+    assert h is not None and h["bounced"] and ch.RIVER_L < least < ch.RIVER_R, least
 
 
 def test_range_has_no_kill_level_term():
@@ -67,10 +103,10 @@ def test_thrown_hook_flies_the_bought_range():
     assert g.hooks[0]["range"] == TOP
 
 
-def test_tooltip_text_818_to_824():
+def test_tooltip_text_818_to_973():
     st = ch.Game({}, random.Random(1)).static()["stats"]["hook_length"]
     assert st["label"] == "Hook length"
-    assert st["levels"][0] == "818" and st["levels"][1] == "824" and st["levels"][20] == "938"
+    assert st["levels"][0] == "818" and st["levels"][1] == "973" and st["levels"][20] == "3918"
 
 
 def test_bots_buy_the_seven_stat_even_spread():
@@ -100,14 +136,15 @@ def test_death_tip_out_ranged():
     g = game()
     a, b = left_right(g)
     tip = "Out-ranged: Hook length reaches them, Run speed closes the gap"
-    assert outranged(g, a, b, 5, ch.HOOK_RANGE + 20) == f"A: Hook length 5. {tip}"
+    assert outranged(g, a, b, 1, ch.HOOK_RANGE + 20) == f"A: Hook length 1. {tip}"
     assert outranged(g, a, b, 20, ch.HOOK_RANGE + 100).endswith(tip)
-    assert not outranged(g, a, b, 4, ch.HOOK_RANGE + 20).endswith(tip)  # less than 5 levels above
+    assert not outranged(g, a, b, 0, ch.HOOK_RANGE + 20).endswith(tip)  # not above me
     assert not outranged(g, a, b, 20, ch.HOOK_RANGE - 1).endswith(tip)  # from inside my own range
-    b.up["hook_length"] = 3  # 8 above me, but my range 839 covers a hit from 817
+    b.up["hook_length"] = 3  # 8 above me, but my range covers a hit from just inside it
     a.up["hook_length"] = 11
+    b.last_out = HOOK_RANGE_AT(3) - 1
     assert not g.death_tip(a, b, "far").endswith(tip)
-    b.last_out = 845
+    b.last_out = HOOK_RANGE_AT(3) + 1
     assert g.death_tip(a, b, "far").endswith(tip)
 
 
@@ -143,17 +180,17 @@ def test_tick_budget_every_hook_at_length_20():
             most = max(most, len(g.hooks))
         worst_avg = max(worst_avg, (time.perf_counter() - t0) / 60)
     assert all(h["range"] == TOP for h in g.hooks)
-    assert most >= 10
+    assert most >= 8  # full-map hooks kill and drag some throwers (they can't throw then)
     assert worst_avg <= 0.004, f"{worst_avg * 1000:.2f} ms per tick"
 
 
 @pytest.mark.parametrize("team", (0, 1))
 @pytest.mark.parametrize("r", ch.SPAWN_RADII)
-def test_level_20_stops_short_of_every_spawn_point(team, r):
-    """Done means 4 + C26 review, on the live tables: a level-20 hook thrown from the river edge never reaches a body
-    of any chonk size on a spawn slot or fallback point of the enemy bank (kill level drops only 1 on death)."""
+def test_spawn_points_stay_out_of_the_old_reach(team, r):
+    """Done means 4 + C26 review, on the live tables: no body of any chonk size on a spawn slot or fallback point lies
+    within MAX_REACH_DEPTH of its river edge. Since owner 2026-12-12 a level-5 hook crosses the whole map, so this only
+    keeps the spawns where they were (the old level-20 reach); the spawn shield guards them."""
     assert ch.spawn_slots(team, r)
-    edge = ch.RIVER_R if team == 0 else ch.RIVER_L  # throw from the enemy's river edge
+    edge = ch.RIVER_L if team == 0 else ch.RIVER_R  # the spawn's own river edge
     for x, y in ch.spawn_slots(team, r) + ch.spawn_fallback(team, r):
-        # hit = centre distance <= range + body r + hook r; the thrower's centre is >= BASE_R behind its river edge
-        assert abs(x - edge) - r > TOP + ch.HOOK_R_CAP - ch.BASE_R  # 954
+        assert abs(x - edge) - r > ch.MAX_REACH_DEPTH  # 406

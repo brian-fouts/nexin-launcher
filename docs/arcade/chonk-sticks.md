@@ -1191,3 +1191,20 @@ Visual (art-director, 1280x720): bar with 6 empty slots, a consumable with charg
 the Items group with no scrollbar; a Flare from both teams' views; GIFs: Flare throw/burn/fade, Wall full/damaged/
 crumble, fog with ally + hook-tip reveals; the Backhook hook head in play; the dressed rockless bank; icons readable
 at bar size and their /credits row.
+
+## Faster hook length (owner 2026-12-12)
+
+Owner: "hook length should upgrade a lot faster. by level 5 i should be able to touch the far side from my far side.
+by level 10 i should be able to bounce my hook off of their back wall and into the river."
+
+- `HOOK_LENGTH_GAIN` 6 -> **155** u/level (range 818 + 155 x level). Worst case is a chonk 0 against its own back wall,
+  whose hook leaves its body edge 44 off the wall: it touches the far wall (hook edge) at 1571. Level 5 = 1593 reaches
+  it. Level 10 = 2368 bounces off their back wall and flies 797 back, to x 818, the middle of the river (540-1088).
+  Level 9 already lands in the river (x 973). Tested in test_chonk_hook_length.py, including a live level-10 throw.
+- Spawn safety: no spawn is out of reach any more (a level-5 hook crosses the map). `MAX_REACH_DEPTH` is fixed at 406
+  so the spawn slots stay where they were; the 5 s spawn shield guards spawns.
+- Death tip "Out-ranged": `OUTRANGED_BY` 5 -> 1 level (one level is now 155 u). The hit must still come from outside the
+  victim's range.
+- Economy model: reach is capped at both banks (2 x BANK). Hook length is now the strong stat on purpose: about 3.0 KD
+  vs base from level 5 on (no gain past 5). It is out of bands 3/4, which now cover the other six (test
+  `test_hook_length_is_the_strong_stat` pins it). Even-vs-even TTK band 1.10 -> 1.15 (1.12 measured).

@@ -23,8 +23,9 @@ def build(**levels):
     return {s: levels.get(s, 0) for s in STATS}
 
 
-def even(spend):
-    return {s: spend / len(STATS) for s in STATS}
+def even(spend, stats=None):
+    stats = stats or STATS
+    return build(**{s: spend / len(stats) for s in stats})
 
 
 BASE = build()
@@ -81,8 +82,9 @@ def p_hit(b_att, b_tgt, e, d, tgt_chonk=0):
 
 
 def reach(b_att, tgt_chonk=0):
-    """Reach budget: A hooks B while the two depths from their own river edges add up to at most this."""
-    return hook_range(b_att) + body_radius(tgt_chonk) - ch.RIVER_W
+    """Reach budget: A hooks B while the two depths from their own river edges add up to at most this. Never more than
+    both banks (owner 2026-12-12: hook length 5 crosses the whole map; past that, extra length reaches nobody new)."""
+    return min(2 * ch.BANK, hook_range(b_att) + body_radius(tgt_chonk) - ch.RIVER_W)
 
 
 def rate(b_att, b_tgt, e, att_chonk=0, tgt_chonk=0):
@@ -169,10 +171,23 @@ def test_constants():
         assert getattr(ch, name) > 0, name
 
 
+# owner 2026-12-12 ("hook length should upgrade a lot faster": level 5 crosses the whole map) made hook length the
+# strong stat on purpose: it is out of the "every stat about equal" bands below and pinned by its own test.
+BALANCED = [s for s in STATS if s != "hook_length"]
+
+
+@pytest.mark.parametrize("e", AIMS)
+def test_hook_length_is_the_strong_stat(e):
+    kds = {lv: kd(build(hook_length=lv), BASE, e) for lv in (5, ch.SHOP_MAX_LEVEL)}
+    note(f"H  e={e}: hook length vs base KD: level 5 {kds[5]:.2f}, level 20 {kds[ch.SHOP_MAX_LEVEL]:.2f}")
+    assert kds[5] == pytest.approx(kds[ch.SHOP_MAX_LEVEL], abs=0.05)  # past level 5 it reaches nobody new
+    assert 2.0 <= kds[5] <= 4.0
+
+
 # ---- Done means 3 ----
 @pytest.mark.parametrize("e", AIMS)
 def test_single_stat_at_cap(e):
-    kds = {s: kd(build(**{s: ch.SHOP_MAX_LEVEL}), BASE, e) for s in STATS}
+    kds = {s: kd(build(**{s: ch.SHOP_MAX_LEVEL}), BASE, e) for s in BALANCED}
     lo, hi = min(kds.values()), max(kds.values())
     note(f"3  e={e}: single stat 20 vs base KD {lo:.2f}-{hi:.2f} ratio {hi / lo:.2f} "
          + " ".join(f"{s}={v:.2f}" for s, v in kds.items()))
@@ -184,10 +199,10 @@ def test_single_stat_at_cap(e):
 @pytest.mark.parametrize("e", AIMS)
 def test_equal_spend_vs_even(e):
     for spend in (6, 12, 18):
-        ref = even(spend)
-        singles = {s: kd(build(**{s: spend}), ref, e) for s in STATS}
+        ref = even(spend, BALANCED)  # vs an even spread of the six: nobody skips hook length (it is pinned above)
+        singles = {s: kd(build(**{s: spend}), ref, e) for s in BALANCED}
         pairs = {f"{a}+{b}": kd(build(**{a: spend / 2, b: spend / 2}), ref, e)
-                 for a, b in itertools.combinations(STATS, 2)}
+                 for a, b in itertools.combinations(BALANCED, 2)}
         note(f"4  e={e} S={spend}: singles {min(singles.values()):.2f}-{max(singles.values()):.2f} "
              f"(low {min(singles, key=singles.get)}), pairs {min(pairs.values()):.2f}-{max(pairs.values()):.2f}")
         for name, v in {**singles, **pairs}.items():
@@ -247,7 +262,8 @@ def test_even_vs_even_ttk(e):
     base = ttk(BASE, BASE, e)
     ratios = [ttk(even(s), even(s), e) / base for s in range(0, 25)]
     note(f"8  e={e}: even-vs-even TTK, spend 0-24: {min(ratios):.3f}-{max(ratios):.3f} x base")
-    assert all(0.9 <= r <= 1.1 for r in ratios)
+    # 1.12 with fast hook length (owner 2026-12-12): even builds both reach the whole map, more long, slow throws
+    assert all(0.9 <= r <= 1.15 for r in ratios)
 
 
 # ---- Done means 9 ----
@@ -261,23 +277,21 @@ def test_hook_radius_and_heal():
          f"heal -> {heal(tank, 1)} HP at health 20")
 
 
-# ---- hook length brief: base TTK unchanged by the reach model, Done means 4 (no spawn camping, felt) ----
-def test_reach_model_keeps_base_ttk_and_hook_length_20_stops_short_of_every_spawn():
+# ---- hook length brief: base TTK unchanged by the reach model; spawn layout kept (owner 2026-12-12 faster length) ----
+def test_reach_model_keeps_base_ttk_and_spawns_stay_out_of_the_old_reach():
     # base hook speed halved (owner 2026-12-12): slower hooks are easier to dodge, so base TTK went 16.7/22.3 -> 22.3/27.9
     for e, was in ((35, 22.3), (70, 27.9)):
         t = ttk(BASE, BASE, e)
         note(f"R  e={e}: base vs base TTK {t:.1f} s (D_TYP model {was} s)")
         assert t == pytest.approx(was, abs=0.3)
-    top = hook_range(build(hook_length=ch.SHOP_MAX_LEVEL))
-    deep = top - ch.RIVER_W  # from your river edge into the enemy bank
+    # owner 2026-12-12: a level-5 hook crosses the whole map, so no spawn is out of reach any more (the spawn shield
+    # guards it). The spawn slots stay where they were: out of the old level-20 reach, 406 deep.
     r = body_radius(0)
-    left_bank_edge = ch.RIVER_L  # the left bank's river edge (x); the left team is hooked from the right bank
-    nearest = min(left_bank_edge - (x + r) for x, _ in ch.spawn_slots(0, r) + ch.spawn_fallback(0, r))
-    note(f"R  hook length 20: range {top}, {deep} into the {ch.BANK}-deep enemy bank ({deep / ch.BANK:.0%}); "
-         f"a body edge is hookable to {deep + ch.HOOK_R_CAP - r} deep (hook radius cap {ch.HOOK_R_CAP}); nearest spawn point edge {nearest:.0f} deep")
-    hookable = deep + ch.HOOK_R_CAP - body_radius(0)  # + biggest hook radius, - the thrower's own radius: 406
-    assert ch.MAX_REACH_DEPTH == hookable == 406
-    assert top == 938 and hookable < nearest and deep >= 0.6 * ch.BANK
+    nearest = min(ch.RIVER_L - (x + r) for x, _ in ch.spawn_slots(0, r) + ch.spawn_fallback(0, r))
+    top = hook_range(build(hook_length=ch.SHOP_MAX_LEVEL))
+    note(f"R  hook length 20: range {top} ({top / ch.W:.1f} map widths); nearest spawn point edge {nearest:.0f} deep")
+    assert ch.MAX_REACH_DEPTH == 406 < nearest
+    assert hook_range(build(hook_length=5)) >= ch.W - 2 * r - ch.HOOK_R
 
 
 def test_zz_print_table():
@@ -288,6 +302,11 @@ def test_zz_print_table():
 def test_slower_drags_fit_inside_the_throw_cycle():
     """Headshot tuning (DRAG_SPEED): a hit's out-and-drag-back at D_TYP, and at level-20 reach, still ends before the
     cooldown, so THROW_CYCLE (and every band built on it) doesn't move."""
-    for d in (ch.D_TYP, ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN * ch.SHOP_MAX_LEVEL):
+    # owner 2026-12-12 faster hook length: the check runs to the old level-20 reach (938, the river-to-river fights the
+    # bands model). Cross-map hits take longer than the cooldown (next check), which only slows far hooking down.
+    for d in (ch.D_TYP, 938):
         flight = d / ch.HOOK_SPEED + d / (ch.HOOK_SPEED * ch.DRAG_SPEED)
         assert flight <= ch.HOOK_CD <= THROW_CYCLE, (d, flight)
+    far = ch.W  # nobody stands farther than the map's width
+    note(f"D  cross-map hit: out + drag back {far / ch.HOOK_SPEED + far / (ch.HOOK_SPEED * ch.DRAG_SPEED):.1f} s "
+         f"(cooldown {ch.HOOK_CD} s): far hooks cost a longer cycle, so hook length's KD above is an upper bound")

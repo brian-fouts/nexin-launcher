@@ -82,11 +82,15 @@ RUN_SPEED_GAIN = 0.045
 HEALTH_GAIN = 4
 DAMAGE_GAIN = 0.025
 ARMOR_GAIN = 0.55
-# round 2 step 6 (owner: "hook length needs to be an upgrade"): flat u of hook range per level; level 20 = 938 reaches
-# 390 into the 540-deep enemy bank. With the 38 hook radius cap a body edge is hookable 406 deep (MAX_REACH_DEPTH), short
-# of every spawn slot (nearest r-22 slot edge 420 deep: 7/level would reach 428). Kill levels add no range.
-HOOK_LENGTH_GAIN = 6
-OUTRANGED_BY = 5  # death tip "Out-ranged": the killer's hook length is at least this many levels above yours
+# round 2 step 6 (owner: "hook length needs to be an upgrade"): flat u of hook range per level. Owner 2026-12-12: "hook
+# length should upgrade a lot faster. by level 5 i should be able to touch the far side from my far side. by level 10 i
+# should be able to bounce my hook off of their back wall and into the river". A chonk 0 at its own back wall throws
+# from its body edge (2 x BASE_R from the wall) and touches the far wall with the hook's edge: W - 2 x 22 - 13 = 1571.
+# 155/level: level 5 = 1593 (touches it), level 10 = 2368 (bounces off their back wall and flies 797 back, to x 818:
+# the middle of the river). tests/test_chonk_hook_length.py checks both. Kill levels add no range.
+HOOK_LENGTH_GAIN = 155
+OUTRANGED_BY = 1  # death tip "Out-ranged": the killer's hook length is at least this many levels above yours (one
+# level is 155 u since owner 2026-12-12; it was 5 levels at 6 u each)
 ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
 HOOK_R_CAP = 38  # hook radius incl. the big snack (step 6 fix round 3: was 40; hitbox 20 alone is 38)
 BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
@@ -128,7 +132,7 @@ def stat_text(stat, lv):
     if stat == "armor":
         return f"-{round(ARMOR_GAIN * lv, 2):g} per hit, bullseyes {round(100 * BULLSEYE_ARMOR * lv, 1):g}% narrower"
     if stat == "hook_length":
-        return f"{HOOK_RANGE + HOOK_LENGTH_GAIN * lv}"  # the tooltip: "Hook length · level 0/20", "Next level: 818 → 824"
+        return f"{HOOK_RANGE + HOOK_LENGTH_GAIN * lv}"  # the tooltip: "Hook length · level 0/20", "Next level: 818 → 973"
     raise KeyError(stat)
 
 
@@ -291,11 +295,10 @@ _SLOTS: dict = {}
 _FALLBACK: dict = {}
 
 
-# hook length brief Done means 4: how deep into the enemy bank (from its river edge) a body's edge can still be hooked:
-# the level-20 range plus the biggest hook radius (hits test centre distance <= body r + hook r), thrown by the
-# smallest chonk standing at its own river edge (its centre BASE_R behind it). No spawn point (slot or fallback) lies
-# within it, so nobody camps a spawn from the river edge. 938 + 38 - 22 - 548 = 406.
-MAX_REACH_DEPTH = HOOK_RANGE + HOOK_LENGTH_GAIN * SHOP_MAX_LEVEL + HOOK_R_CAP - BASE_R - RIVER_W
+# spawn points keep out of this depth into each bank (from its river edge). It was the level-20 reach when hook length
+# gave 6/level (938 + 38 - 22 - 548 = 406); since owner 2026-12-12 a level-5 hook crosses the whole map, so no spawn is
+# out of reach and the 5 s spawn shield guards spawns. Kept at 406 so the spawn slots stay where they were.
+MAX_REACH_DEPTH = 406
 
 
 def _safe(x, r):
