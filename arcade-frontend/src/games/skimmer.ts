@@ -1,5 +1,5 @@
 // Skimmer Skirmish (docs/arcade/skimmer-skirmish.md): teams of hover-skiffs play capture the flag in a top-down stone
-// arena. WASD thrusts (the skiff drifts: momentum), the mouse aims the prow crystal, hold the left button for arcane
+// arena. WASD moves at full speed and stops when you let go (v2: no momentum), the mouse aims the prow crystal, hold the left button for arcane
 // bolts (mana), hold the right button for your special (step 7: picked in the Loadout popover, C, at your base or
 // while dead). V switches the camera. No fog of war (owner 2026-12-12), except enemy rune traps (the server sends one
 // only within 3 tiles in the clear).
@@ -14,7 +14,7 @@ import { Hud } from "./hud";
 import {
   CAMERA_KEY, CHUNK, DYES, FRINGE, HINTS, HULL_LEN, InputSeq, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, boltAt, chunkPad, chunkRects, chunkScale, clampCamera, clockText, deathText, fallLook, flagLine, gameZoom,
-  manaFrac, scoreText, shotsLeft, tileHash, viewRect, type Causes, type FallLook, type SkiffDraw,
+  manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type FallLook, type SkiffDraw,
   LOADOUT_CLOSED_TOAST, LOADOUT_KEY, SPECIAL_ICON, TRAP_REFUSED_TOAST, flaskLift, loadoutOpen, loadoutRows, specialText,
   wispAt, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye,
@@ -27,7 +27,7 @@ import { type GameClient, type GameCtx } from "./types";
 
 interface Static {
   arena: string; tile: number; grid: string[]; w: number; h: number; stands: number[][]; base_zone: number;
-  capture_r: number; teams: string[]; mana_max: number; bolt_mana: number; hp: number; respawn: number; fall: number;
+  capture_r: number; teams: string[]; mana_max: number; bolt_mana: number; hp: number; respawn: number;
   causes: Causes;
   specials?: Record<string, SpecialInfo>; special_ids?: string[]; flask_flight?: number; splash?: number; trap_r?: number;
   mode?: string; neutral?: number[] | null; obelisks?: number[][]; portal_cd?: number;
@@ -67,7 +67,7 @@ export default function skimmer(c: GameCtx): GameClient {
     pred: { replay: 0, gap: 0, rtt: -1, reconcileMs: 0, snaps: 0 }, heap: [] };
   const pred = new OwnPredictor();
   let grid: TileGrid | null = null;
-  let myThrust: number = PHYS.thrust; // a banner carrier's is lower (the server's thrust_of)
+  let mySpeed: number = shipSpeed(false); // a flag carrier's is 2/3 (the server's speed_of)
   const names = new Map<string, string>(); // id -> name, refilled per snapshot (C4: no board.find per skiff per frame)
   // scratch objects for the draw loop (C4)
   const pr = { a: undefined as any, b: undefined as any, t: 0, bt: 0 };
@@ -283,19 +283,12 @@ export default function skimmer(c: GameCtx): GameClient {
       g.fillStyle = "#6f675a"; g.fillRect(sx - 9, sy - 9, 18, 18); // the plinth
       g.fillStyle = "#857c6c"; g.fillRect(sx - 7, sy - 7, 14, 14);
     });
-    // chasms: a drop into dark mist, with a crumbling lip where the floor breaks off
+    // low walls (v2, the old chasm tiles): a knee-high slab ships can't cross and shots fly over, a short shadow
     for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
       if (at(cx, cy) !== "o") continue;
-      const gr = g.createLinearGradient(cx * T, cy * T, cx * T, cy * T + T);
-      gr.addColorStop(0, "#151821"); gr.addColorStop(1, "#07080c");
-      g.fillStyle = gr;
-      g.fillRect(cx * T, cy * T, T, T);
-      g.fillStyle = "rgba(120,110,95,.85)";
-      if (at(cx, cy - 1) !== "o") for (let i = 0; i < 5; i++) g.fillRect(cx * T + i * 7 + tileHash(cx, cy, i) * 3, cy * T, 5, 2 + tileHash(cx, cy, i + 9) * 4);
-      if (at(cx - 1, cy) !== "o") for (let i = 0; i < 5; i++) g.fillRect(cx * T, cy * T + i * 7, 2 + tileHash(cx, cy, i + 5) * 3, 5);
-      if (at(cx + 1, cy) !== "o") for (let i = 0; i < 5; i++) g.fillRect(cx * T + T - 3, cy * T + i * 7, 3, 4);
-      g.fillStyle = "rgba(0,0,0,.45)"; // the far side's shadow falls into the drop
-      if (at(cx, cy - 1) !== "o") g.fillRect(cx * T, cy * T + 4, T, 6);
+      g.fillStyle = "rgba(20,18,14,.3)"; g.fillRect(cx * T + 3, cy * T + 3, T, T);
+      g.fillStyle = "#8a8070"; g.fillRect(cx * T + 2, cy * T + 2, T - 4, T - 4);
+      g.fillStyle = "#a39885"; g.fillRect(cx * T + 4, cy * T + 4, T - 8, 3 + tileHash(cx, cy, 3) * 2);
     }
     // ramparts: cast shadow down-right first, then the stone top
     g.fillStyle = "rgba(20,18,14,.35)";
@@ -515,14 +508,12 @@ export default function skimmer(c: GameCtx): GameClient {
       else if (e.k === "hit") { burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300); play("thud1|thud2", { vol: 0.3 }); }
       else if (e.k === "puff") burst(e.x, e.y, "rgba(200,190,170,.9)", 5, 50, 260, 1.6);
       else if (e.k === "ward") burst(e.x, e.y, MAGIC, 6, 70, 260);
-      else if (e.k === "fall") { burst(e.x, e.y, "rgba(210,220,230,.6)", 10, 30, 700, 3); play("whoosh2", { vol: 0.4 }); }
       else if (e.k === "spawn") { if (e.x != null) burst(e.x, e.y, MAGIC, 10, 60, 450); }
       else if (e.k === "kill") {
         if (e.x != null) burst(e.x, e.y, "#ffb060", 18, 120, 600, 2.8);
         play("boom2", { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
         const name = st?.causes?.[e.w]?.name ?? e.w;
-        if (e.w === "chasm") say(`${e.v} fell into a chasm`, "#cfc8b8");
-        else say(e.by ? `${e.by} sank ${e.v} (${name})` : `${e.v} went down`, e.bt === myTeam ? "#bfe6a8" : "#ffb0a0");
+        say(e.by ? `${e.by} sank ${e.v} (${name})` : `${e.v} went down`, e.bt === myTeam ? "#bfe6a8" : "#ffb0a0");
       } else if (e.k === "flag") {
         const line = flagLine(e, st?.teams ?? TEAM_NAMES);
         if (line) say(line, e.tm === myTeam ? "#ffb0a0" : "#bfe6a8");
@@ -574,7 +565,7 @@ export default function skimmer(c: GameCtx): GameClient {
     shell.select(me ? {
       title: `${teams[me.tm]} skiff${me.fl >= 0 ? " · carrying the banner" : ""}`,
       rows: [["Hull", `${me.hp}/${st?.hp ?? 100}`], ["Mana", `${me.mana}/${st?.mana_max ?? 100}`], ["Captures", String(me.c)], ["Kills / deaths", `${me.k}/${me.d}`]],
-      hint: `WASD thrust (you drift) · mouse aims · left click: arcane bolt · right click: ${st?.specials?.[me.sp]?.name ?? "spell"} · ${LOADOUT_KEY.toUpperCase()} Loadout · V camera`,
+      hint: `WASD move · mouse aims · left click: arcane bolt · right click: ${st?.specials?.[me.sp]?.name ?? "spell"} · ${LOADOUT_KEY.toUpperCase()} Loadout · V camera`,
     } : { title: "Watching" });
     // death screen
     if (me && !me.alive) {
@@ -588,16 +579,15 @@ export default function skimmer(c: GameCtx): GameClient {
     while (feed.length && t - feed[0].t0 > 7000) feed.shift()!.el.remove();
   }
 
-  /** Step 6: your skiff from this snapshot, replayed forward (only while alive and not falling: a fall and a
-   *  respawn are the server's to show). */
+  /** Step 6: your skiff from this snapshot, replayed forward (only while alive: a respawn is the server's to show). */
   function reconcile(g: any) {
     const me = g.me;
     let row: any = null;
     if (me) for (let i = 0; i < g.s.length; i++) if (g.s[i].id === me.id) { row = g.s[i]; break; }
-    if (!isPlayer || !grid || !me || !me.alive || !row || (row.fa ?? 0) > 0) { pred.stop(); return; }
-    myThrust = PHYS.thrust * (me.fl >= 0 ? PHYS.carrier_thrust : 1);
+    if (!isPlayer || !grid || !me || !me.alive || !row) { pred.stop(); return; }
+    mySpeed = shipSpeed(me.fl >= 0);
     const r0 = performance.now();
-    pred.reconcile(me, row.hd, r0, grid, myThrust);
+    pred.reconcile(me, row.hd, r0, grid, mySpeed);
     const p = perf.pred;
     p.reconcileMs = 0.9 * p.reconcileMs + 0.1 * (performance.now() - r0);
     p.replay = pred.replayed; p.gap = Math.round(pred.gap * 10) / 10; p.rtt = Math.round(pred.rttMs()); p.snaps++;
@@ -663,7 +653,7 @@ export default function skimmer(c: GameCtx): GameClient {
       let mine: SkiffDraw | undefined;
       for (let i = 0; i < skiffs.length; i++) if (skiffs[i].id === meId) { mine = skiffs[i]; break; }
       // step 6: your own skiff where the prediction has it (now), everyone else interpolated (110 ms ago)
-      if (grid) pred.advance(dt, grid, myThrust);
+      if (grid) pred.advance(dt, grid, mySpeed);
       if (mine && pred.active) {
         mine.x = pred.drawX(); mine.y = pred.drawY(); mine.hd = pred.drawHd();
         mine.a = Math.atan2(aim.y - mine.y, aim.x - mine.x);

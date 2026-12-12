@@ -29,7 +29,7 @@ let sent: any[];
 const grid = ["########", "#s..o.t#", "#1....2#", "########"];
 const stat = { arena: "Test", tile: 32, grid, w: 256, h: 128, stands: [[48, 80], [208, 80]], base_zone: 6, capture_r: 48,
   teams: ["Ember", "Verdigris"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, fall: 0.6,
-  causes: { bolt: { name: "arcane bolt", counter: "Strafe across its line" }, chasm: { name: "chasm", counter: "Thrust away" } } };
+  causes: { bolt: { name: "arcane bolt", counter: "Strafe across its line" } } };
 const view = (me: any, ev: any[] = []) => ({ t: 590, sd: false, score: [1, 0], mercy: 3,
   s: [{ id: "me", tm: 0, x: 60, y: 60, vx: 0, vy: 0, hd: 0, a: 0, hp: 80 }, { id: "<b>bot</b>", tm: 1, x: 150, y: 60, vx: 0, vy: 0, hd: 3, a: 3, hp: 100, fl: 0 }],
   b: [[1, 100, 60, 600, 0, 0]], fl: [{ tm: 0, st: "carried", x: 0, y: 0, w: 0 }, { tm: 1, st: "home", x: 208, y: 80, w: 0 }],
@@ -191,7 +191,7 @@ describe("Skimmer Skirmish client: the camera on your predicted skiff stays smoo
     for (let now = FRAME; now < 2500; now += FRAME) {
       while ((tick + 1) * TICK <= now) {
         tick++;
-        moveSkiff(srv, 1, 0, PHYS.thrust, grid);
+        moveSkiff(srv, 1, 0, PHYS.speed, grid);
         if (tick % 2 === 0) client.state(snap(tick), [], undefined, tick * TICK);
       }
       labels.length = 0; camX = null;
@@ -221,7 +221,7 @@ describe("Skimmer Skirmish client: remote skiffs stay smooth over a long match (
     const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const snap = (k: number) => {
       const v: any = view({ ...meAlive, seq: sent[sent.length - 1]?.seq ?? 0 });
-      v.s = [{ ...v.s[0] }, { ...v.s[1], x: 20 + (k % 30) * 8 / 3, y: 60 }]; // 40 px/s, back and forth inside the arena
+      v.s = [{ ...v.s[0] }, { ...v.s[1], x: 20 + (k % 20) * 8 / 3, y: 60 }]; // 40 px/s, back and forth (a 51 px wrap: under the 64 px jump snap)
       return v;
     };
     const SNAP = 1000 / 15, FRAME = 1000 / 60;

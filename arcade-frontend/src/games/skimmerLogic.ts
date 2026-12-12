@@ -1,13 +1,15 @@
 // Skimmer Skirmish, the DOM-free part (docs/arcade/skimmer-skirmish.md, plan step 3): physics constants (the server's
 // SKIMMER_PHYS via skimmerPhys.fixture.json, T7), the game zoom, input -> command with a sequence number (N4),
-// interpolation into reused buffers (C4), the chasm fall look, the death screen text, HUD values and the arena chunks
+// interpolation into reused buffers (C4), the death screen text, HUD values and the arena chunks
 // (C1, C2). No fog (owner 2026-12-12: "no fog of war in this game").
 import { moveVector } from "../util";
 
 /** The server's SKIMMER_PHYS (arcade-backend/arcade/games/skimmer.py); the test checks it equals the JSON fixture. */
 export const PHYS = {
-  tile: 32, tick: 30, thrust: 480, drag: 2, max_speed: 450, radius: 12, carrier_thrust: 0.75, current: 400, ward_bounce: 0.8,
+  tile: 32, tick: 30, speed: 240, carrier: 2 / 3, carry: 200, cap: 480, radius: 12,
 } as const;
+/** A ship's speed (px/s): 240, or 2/3 of it carrying a flag (the server's speed_of). */
+export const shipSpeed = (carrier: boolean) => PHYS.speed * (carrier ? PHYS.carrier : 1);
 
 export const TEAM_NAMES = ["Ember", "Verdigris", "Indigo", "Ochre"];
 /** Team dyes (docs/art/skimmer-skirmish.md "Team dyes"): about 20 points of lightness apart, readable in greyscale. */
@@ -90,7 +92,8 @@ export class SkiffBlender {
       for (let j = 0; j < a.length; j++) if (a[j].id === nb.id) { na = a[j]; break; }
       let d = this.pool.get(nb.id);
       if (!d) { d = { id: nb.id, tm: 0, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hp: 0, sh: false, fl: -1, fa: 0, live: true }; this.pool.set(nb.id, d); }
-      const f = na && !(nb.fa && !na.fa) ? t : 1;
+      // a teleporter jump (or a respawn) snaps to the new spot instead of sliding across the map (V2)
+      const f = na && Math.abs(nb.x - na.x) + Math.abs(nb.y - na.y) < PREDICT.snapPx ? t : 1;
       const from = na ?? nb;
       d.tm = nb.tm; d.hp = nb.hp; d.sh = !!nb.sh; d.fl = nb.fl ?? -1;
       d.x = from.x + (nb.x - from.x) * f;
@@ -99,7 +102,7 @@ export class SkiffBlender {
       d.vy = (from.vy ?? 0) + ((nb.vy ?? 0) - (from.vy ?? 0)) * f;
       d.hd = lerpA(from.hd, nb.hd, f);
       d.a = lerpA(from.a, nb.a, f);
-      d.fa = (from.fa ?? 0) + ((nb.fa ?? 0) - (from.fa ?? 0)) * f;
+      d.fa = 0; // v2: no falls
       d.live = true;
       this.list.push(d);
     }
@@ -116,9 +119,9 @@ export function boltAt(b: number[], dt: number, out: { x: number; y: number }): 
   return out;
 }
 
-// ------------------------------------------------------------------------------------------------ the chasm fall
-/** The fall over FALL_TIME (art brief): the hull tips 30 degrees toward the side it went over, shrinks to 0.4x and
- *  darkens to the chasm colour; its shadow fades out first (gone at half way). p: 0..1 through the fall. */
+// ------------------------------------------------------------------------------------------------ the old fall look
+/** v1's chasm fall. v2 has no falls (owner 2026-12-13): the server never sends `fa`, so drawSkiff always gets 0 here
+ *  (the identity look). Kept only until the art pass reworks drawSkiff (the artist owns that function). */
 export interface FallLook { scale: number; tilt: number; dark: number; shadow: number; alpha: number }
 export function fallLook(p: number, out: FallLook = { scale: 1, tilt: 0, dark: 0, shadow: 1, alpha: 1 }): FallLook {
   const q = Math.min(1, Math.max(0, p));
@@ -131,13 +134,12 @@ export function fallLook(p: number, out: FallLook = { scale: 1, tilt: 0, dark: 0
 export interface Cause { by: string | null; bt: number; w: string; own?: boolean }
 export type Causes = Record<string, { name: string; counter: string }>;
 
-/** The death screen: who sank you and with what ("Ann's arcane bolt", "fell into a chasm"), and the counter line. */
+/** The death screen: who sank you and with what ("Ann's arcane bolt"), and the counter line. */
 export function deathText(c: Cause | undefined | null, causes: Causes | undefined): { title: string; counter: string } {
   if (!c) return { title: "Your skiff went down", counter: "" };
   const info = causes?.[c.w];
   const name = info?.name ?? c.w;
   const counter = info?.counter ?? "";
-  if (c.w === "chasm") return { title: "You fell into a chasm", counter };
   if (c.own) return { title: `Sunk by your own ${name}`, counter };
   if (c.by) return { title: `Sunk by ${c.by}'s ${name}`, counter };
   return { title: `Sunk by a ${name}`, counter };
@@ -176,7 +178,7 @@ export function flagLine(e: { e: string; tm: number; who?: string | null }, team
 /** The once-per-match carrier hints (step 9's pieces send them). */
 export const HINTS: Record<string, string> = {
   portal: "Banner carriers can't use portal stones: take the long way home.",
-  current: "A banner carrier can't climb a ley current: find another way.",
+  current: "A flag carrier can't push against a conveyor: find another way.",
 };
 
 // ------------------------------------------------------------------------------------------------ arena chunks (C1, C2)
@@ -213,7 +215,8 @@ export const DT = 1 / PHYS.tick;
 /** C6: at most 10 replayed ticks; a gap under 64 px is smoothed out (gone in ~100 ms), 64 px or more snaps. */
 export const PREDICT = { maxReplay: 10, smoothMs: 100, snapPx: 64, history: 64, rttSamples: 16 } as const;
 
-/** The arena's ramparts and chasms as flat arrays (the server's Arena.solid / Arena.hole). */
+/** The arena's tiles as flat arrays (the server's Arena.solid / Arena.low; V3: ships are blocked by both, shots only
+ *  by solid). */
 /** The server's tile legend for the map pieces (skimmer_maps.py): ley currents push along their arrow. */
 export const CURRENT_CHARS = ">^<v";
 export const CURRENT_DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, -1], [-1, 0], [0, 1]];
@@ -223,26 +226,26 @@ export class TileGrid {
   readonly cols: number;
   readonly rows: number;
   readonly solid: Uint8Array;
-  readonly hole: Uint8Array;
-  /** step 9: warded ramparts (also solid) and the ley current per tile (0 none, else 1 + its index in CURRENT_DIRS) */
+  readonly low: Uint8Array;
+  /** bounce walls (also solid) and the conveyor per tile (0 none, else 1 + its index in CURRENT_DIRS) */
   readonly ward: Uint8Array;
   readonly cur: Uint8Array;
   constructor(grid: string[], readonly tile: number = PHYS.tile) {
     this.rows = grid.length;
     this.cols = grid[0]?.length ?? 0;
     this.solid = new Uint8Array(this.rows * this.cols);
-    this.hole = new Uint8Array(this.rows * this.cols);
+    this.low = new Uint8Array(this.rows * this.cols);
     this.ward = new Uint8Array(this.rows * this.cols);
     this.cur = new Uint8Array(this.rows * this.cols);
     for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) {
       const ch = grid[y][x], i = y * this.cols + x;
       if (ch === "#") this.solid[i] = 1;
       else if (ch === "%") { this.solid[i] = 1; this.ward[i] = 1; }
-      else if (ch === "o") this.hole[i] = 1;
+      else if (ch === "o") this.low[i] = 1;
       else { const k = CURRENT_CHARS.indexOf(ch); if (k >= 0) this.cur[i] = k + 1; }
     }
   }
-  /** The ley current's index (into CURRENT_DIRS) under a point, or -1. */
+  /** The conveyor's index (into CURRENT_DIRS) under a point, or -1. */
   currentAt(x: number, y: number): number {
     const cx = Math.floor(x / this.tile), cy = Math.floor(y / this.tile);
     if (cx < 0 || cx >= this.cols || cy < 0 || cy >= this.rows) return -1;
@@ -251,12 +254,17 @@ export class TileGrid {
   wardAt(cx: number, cy: number): boolean {
     return cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows && this.ward[cy * this.cols + cx] === 1;
   }
+  /** The shot mask: walls (and beyond the platform); a low wall is not one. */
   wall(cx: number, cy: number): boolean {
     return !(cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows) || this.solid[cy * this.cols + cx] === 1;
   }
-  chasmAt(x: number, y: number): boolean {
+  /** The ship mask: walls, low walls, and beyond the platform. */
+  blocksShip(cx: number, cy: number): boolean {
+    return this.wall(cx, cy) || this.low[cy * this.cols + cx] === 1;
+  }
+  lowAt(x: number, y: number): boolean {
     const cx = Math.floor(x / this.tile), cy = Math.floor(y / this.tile);
-    return cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows && this.hole[cy * this.cols + cx] === 1;
+    return cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows && this.low[cy * this.cols + cx] === 1;
   }
 }
 
@@ -285,40 +293,45 @@ function circleRectPush(x: number, y: number, r: number, rx: number, ry: number,
   pushed.x = nx + (dx / d) * r; pushed.y = ny + (dy / d) * r;
 }
 
-/** One tick of the server's Game.move (+ _slide): v' = a u - k v integrated exactly over the tick, speed and step
- *  clamped at max_speed, then the wall slide (the velocity component into a rampart goes). Mutates `b`. */
-export function moveSkiff(b: Body, mx: number, my: number, thrust: number, grid: TileGrid): void {
-  const K = PHYS.drag, R = PHYS.radius, T = grid.tile, MAX = PHYS.max_speed;
-  const e = Math.exp(-K * DT);
-  let ax = thrust * mx, ay = thrust * my;
+/** One tick of the server's Game.move (+ _slide), no momentum (V1): v = speed x input + the conveyor's carry under
+ *  the centre, capped at PHYS.cap, then the wall slide on the ship mask (nearest wall face first, as the server). The
+ *  velocity is only an output (no state carries over). Mutates `b`. */
+const near = new Float64Array(3 * 16); // (d2, cy, cx) per touching tile: C4, no allocation per tick
+export function moveSkiff(b: Body, mx: number, my: number, speed: number, grid: TileGrid): void {
+  const R = PHYS.radius, T = grid.tile, CAP = PHYS.cap;
+  let vx = speed * mx, vy = speed * my;
   const c = grid.currentAt(b.x, b.y);
-  if (c >= 0) { ax += PHYS.current * CURRENT_DIRS[c][0]; ay += PHYS.current * CURRENT_DIRS[c][1]; } // the server's move()
-  const ix = ax / K, iy = ay / K;
-  let nvx = ix + (b.vx - ix) * e, nvy = iy + (b.vy - iy) * e;
-  let dx = ix * DT + ((b.vx - ix) * (1 - e)) / K;
-  let dy = iy * DT + ((b.vy - iy) * (1 - e)) / K;
-  const sp = Math.hypot(nvx, nvy);
-  if (sp > MAX) { nvx = (nvx / sp) * MAX; nvy = (nvy / sp) * MAX; }
-  const step = Math.hypot(dx, dy);
-  if (step > MAX * DT) { dx = (dx / step) * MAX * DT; dy = (dy / step) * MAX * DT; }
-  b.vx = nvx; b.vy = nvy;
-  let nx = b.x + dx, ny = b.y + dy;
+  if (c >= 0) { vx += PHYS.carry * CURRENT_DIRS[c][0]; vy += PHYS.carry * CURRENT_DIRS[c][1]; }
+  const m = Math.hypot(vx, vy);
+  if (m > CAP) { vx = (vx / m) * CAP; vy = (vy / m) * CAP; }
+  b.vx = vx; b.vy = vy;
+  let nx = b.x + vx * DT, ny = b.y + vy * DT;
   for (let it = 0; it < 2; it++) { // a corner can need two pushes
-    let hit = false;
+    let hit = false, n = 0;
     const tx0 = Math.floor((nx - R) / T), ty0 = Math.floor((ny - R) / T);
     const tx1 = Math.floor((nx + R) / T), ty1 = Math.floor((ny + R) / T);
     for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) {
-      if (!grid.wall(cx, cy)) continue;
+      if (!grid.blocksShip(cx, cy) || n >= 16) continue;
+      const qx = Math.min(Math.max(nx, cx * T), cx * T + T) - nx, qy = Math.min(Math.max(ny, cy * T), cy * T + T) - ny;
+      // insertion sort by (d2, cy, cx), the server's tuple order
+      const d2 = qx * qx + qy * qy;
+      let k = n++;
+      while (k > 0) {
+        const pd = near[3 * (k - 1)], pcy = near[3 * (k - 1) + 1], pcx = near[3 * (k - 1) + 2];
+        if (pd < d2 || (pd === d2 && (pcy < cy || (pcy === cy && pcx < cx)))) break;
+        near[3 * k] = pd; near[3 * k + 1] = pcy; near[3 * k + 2] = pcx; k--;
+      }
+      near[3 * k] = d2; near[3 * k + 1] = cy; near[3 * k + 2] = cx;
+    }
+    for (let i = 0; i < n; i++) {
+      const cy = near[3 * i + 1], cx = near[3 * i + 2];
       circleRectPush(nx, ny, R, cx * T, cy * T, T, T);
       if (!pushed.hit) continue;
       hit = true;
       const ox = pushed.x - nx, oy = pushed.y - ny, d = Math.hypot(ox, oy);
       if (d > 1e-9) {
         const nxn = ox / d, nyn = oy / d, vn = b.vx * nxn + b.vy * nyn;
-        if (vn < 0) { // into the wall: that component goes (a warded rampart sends it back, ward_bounce)
-          const k = 1 + (grid.wardAt(cx, cy) ? PHYS.ward_bounce : 0);
-          b.vx -= k * vn * nxn; b.vy -= k * vn * nyn;
-        }
+        if (vn < 0) { b.vx -= vn * nxn; b.vy -= vn * nyn; } // into the wall: that component goes (bounce walls too)
       }
       nx = pushed.x; ny = pushed.y;
     }
@@ -327,14 +340,16 @@ export function moveSkiff(b: Body, mx: number, my: number, thrust: number, grid:
   b.x = nx; b.y = ny;
 }
 
-const TURN = 10; // rad/s, the server's hull turn rate toward the thrust
+const TURN = 10; // rad/s, the server's hull turn rate toward the input
 
 /** Predicts your own skiff (C4: fixed buffers, nothing allocated per frame or per snapshot).
- *  - `input()` records each command sent (seq, thrust) and when, for the round trip.
- *  - `advance()` runs fixed 1/30 s ticks from frame time with the last sent thrust, keeping the last 64 in a ring.
+ *  - `input()` records each command sent (seq, input) and when, for the round trip. Letting go of the keys stops the
+ *    drawn ship on that frame (V2): the tick in flight is not drawn on, and the few px it would have added stay an
+ *    offset that holds while you stand still (fading once you move again, unseen while moving).
+ *  - `advance()` runs fixed 1/30 s ticks from frame time with the last sent input, keeping the last 64 in a ring.
  *  - `reconcile()` restarts from the server's state and replays the ticks it hasn't applied: the last round trip's
  *    worth (the server state is RTT behind what you pressed), at most 10 (C6). The drawn position stays continuous:
- *    the gap becomes an offset that fades in ~100 ms, unless it is 64 px or more (then it snaps). */
+ *    the gap becomes an offset that fades in ~100 ms, unless it is 64 px or more (then it snaps: a teleporter jump). */
 export class OwnPredictor implements Body {
   active = false;
   x = 0; y = 0; vx = 0; vy = 0; hd = 0;
@@ -344,7 +359,7 @@ export class OwnPredictor implements Body {
   replayed = 0; gap = 0;
   private px = 0; private py = 0; private phd = 0;
   private acc = 0;
-  private over = false; // went over a chasm: hold still until the server says (fall)
+  private rest = false; // stopped by a key release: the offset holds (V2) until you move or it grows past a tick
   private ticks = 0;
   private readonly hmx = new Float64Array(PREDICT.history);
   private readonly hmy = new Float64Array(PREDICT.history);
@@ -357,6 +372,12 @@ export class OwnPredictor implements Body {
   private inMx = 0; private inMy = 0; private inSeq = 0;
 
   input(seq: number, mx: number, my: number, now: number) {
+    if (this.active && !mx && !my && (this.inMx || this.inMy)) { // released: the drawn ship stops right here
+      const dx = this.drawX(), dy = this.drawY();
+      this.px = this.x; this.py = this.y; this.phd = this.hd;
+      this.ox = dx - this.x; this.oy = dy - this.y;
+      this.rest = true;
+    } else if (mx || my) this.rest = false;
     this.inSeq = seq; this.inMx = mx; this.inMy = my;
     const k = seq % PREDICT.history;
     this.sentSeq[k] = seq; this.sentAt[k] = now;
@@ -371,12 +392,10 @@ export class OwnPredictor implements Body {
     return m;
   }
 
-  stop() { this.active = false; this.ox = this.oy = 0; }
+  stop() { this.active = false; this.ox = this.oy = 0; this.rest = false; }
 
-  private tick(mx: number, my: number, thrust: number, grid: TileGrid) {
-    if (this.over) return;
-    moveSkiff(this, mx, my, thrust, grid);
-    if (grid.chasmAt(this.x, this.y)) { this.over = true; this.vx = this.vy = 0; return; }
+  private tick(mx: number, my: number, speed: number, grid: TileGrid) {
+    moveSkiff(this, mx, my, speed, grid);
     if (mx || my) {
       const want = Math.atan2(my, mx);
       const turn = ((((want - this.hd + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
@@ -385,9 +404,12 @@ export class OwnPredictor implements Body {
   }
 
   /** Frame time in: fixed ticks out (at most 10 a frame; after a longer stall the next snapshot catches up). */
-  advance(dtSec: number, grid: TileGrid, thrust: number) {
-    const k = Math.exp((-dtSec * 1000) / (PREDICT.smoothMs / 4)); // ~2% of a gap left after 100 ms
-    this.ox *= k; this.oy *= k;
+  advance(dtSec: number, grid: TileGrid, speed: number) {
+    if (this.rest && Math.hypot(this.ox, this.oy) > PHYS.cap * DT) this.rest = false; // a real correction: fade it
+    if (!this.rest) {
+      const k = Math.exp((-dtSec * 1000) / (PREDICT.smoothMs / 4)); // ~2% of a gap left after 100 ms
+      this.ox *= k; this.oy *= k;
+    }
     if (!this.active) return;
     this.acc += dtSec;
     for (let n = 0; this.acc >= DT && n < PREDICT.maxReplay; n++) {
@@ -395,7 +417,7 @@ export class OwnPredictor implements Body {
       this.hmx[i] = this.inMx; this.hmy[i] = this.inMy; this.hseq[i] = this.inSeq;
       this.ticks++;
       this.px = this.x; this.py = this.y; this.phd = this.hd;
-      this.tick(this.inMx, this.inMy, thrust, grid);
+      this.tick(this.inMx, this.inMy, speed, grid);
       this.acc -= DT;
     }
     if (this.acc >= DT) this.acc = 0;
@@ -411,7 +433,7 @@ export class OwnPredictor implements Body {
   }
 
   /** A snapshot of your skiff: the server's position/velocity (N4: `seq` = the last input it processed). */
-  reconcile(me: { x: number; y: number; vx: number; vy: number; seq: number }, hd: number, now: number, grid: TileGrid, thrust: number) {
+  reconcile(me: { x: number; y: number; vx: number; vy: number; seq: number }, hd: number, now: number, grid: TileGrid, speed: number) {
     if (me.seq !== this.lastAck) {
       const k = me.seq % PREDICT.history;
       if (this.sentSeq[k] === me.seq) this.rtt[this.rttN++ % PREDICT.rttSamples] = now - this.sentAt[k];
@@ -421,12 +443,11 @@ export class OwnPredictor implements Body {
     const dx0 = this.drawX(), dy0 = this.drawY();
     this.x = me.x; this.y = me.y; this.vx = me.vx; this.vy = me.vy; this.hd = hd;
     this.px = this.x; this.py = this.y; this.phd = this.hd;
-    this.over = false;
     const n = this.replayCount(me.seq);
     for (let i = this.ticks - n; i < this.ticks; i++) {
       const j = i % PREDICT.history;
       this.px = this.x; this.py = this.y; this.phd = this.hd;
-      this.tick(this.hmx[j], this.hmy[j], thrust, grid);
+      this.tick(this.hmx[j], this.hmy[j], speed, grid);
     }
     if (n === 0) { // nothing to replay (a LAN-short round trip): the tick before, by velocity, so the draw keeps moving
       this.px = this.x - this.vx * DT; this.py = this.y - this.vy * DT;
@@ -437,7 +458,7 @@ export class OwnPredictor implements Body {
     if (was) {
       const ex = dx0 - this.drawX(), ey = dy0 - this.drawY();
       this.gap = Math.hypot(ex, ey);
-      if (this.gap < PREDICT.snapPx) { this.ox = ex; this.oy = ey; }
+      if (this.gap < PREDICT.snapPx) { this.ox = ex; this.oy = ey; } else this.rest = false;
     } else this.gap = 0;
   }
 
