@@ -64,4 +64,6 @@ for f in characters/game/gunner.glb characters/guns/game/blunderbuss.glb; do
 done
 # ... and the arcade image carries the team-colour mask for the Gunner's game LOD
 [[ -n "$(lock_sha arcade-frontend characters/game/gunner-team-mask.png)" ]]; check "arcade-frontend art.lock has characters/game/gunner-team-mask.png" 0 $?
+# the Menagerie's role labels (gameRoles.json) match the games' unit tables (plan feedback-2026-12-08 item 19)
+node "$ROOT/scripts/tests/test_game_roles.mjs" > /dev/null; check "matchmaker-frontend gameRoles.json matches the games' unit tables" 0 $?
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

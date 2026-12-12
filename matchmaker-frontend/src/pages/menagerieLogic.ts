@@ -2,6 +2,7 @@
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import clips from './menagerieClips.json'
+import gameRoles from './gameRoles.json'
 
 /**
  * The clip names every Menagerie creature needs, one of each kind (owner: move, attack, being hit, dying). The same
@@ -18,7 +19,7 @@ export type Creature = {
   /** Species id in procedural-animals. */
   species: string
   name: string
-  /** Where it appears in our games, if anywhere. */
+  /** Where it appears in our games, if anywhere: set from gameRoles.json (roleFor), never by hand. */
   role?: string
   /** Waiting for the owner's review: what to look at. Flagged creatures go to the top and the page opens on one. */
   review?: string
@@ -51,12 +52,13 @@ export type Creature = {
   prop?: { kind: 'staff' | 'skullstaff' | 'arrows' | 'greatsword' | 'axe' | 'dagger' | 'pistol' | 'drain' | 'longgun'; hand?: string; spells?: Record<string, 'bolt' | 'ring' | 'drain'>; shots?: Record<string, number[]>; gun?: string; drop?: number }
 }
 
-/** The monsters of Tower Defense (tower-defense-frontend uses the same animals). */
+/** The procedural beasts Tower Defense used before its monsters became the art package's characters (horde.ts: orc,
+ *  centaur, minotaur, goblin); no game uses them now (Ice Shenanigans only falls back to look-alikes if a model can't load). */
 export const MONSTERS: Creature[] = [
-  { id: 'grunt', species: 'spider', name: 'Giant spider', role: 'Tower Defense: Grunt', variant: 'wolf', seed: 2 },
-  { id: 'runner', species: 'wolf', name: 'Black wolf', role: 'Tower Defense: Runner', variant: 'black', seed: 3 },
-  { id: 'swarm', species: 'rat', name: 'Brown rat', role: 'Tower Defense: Swarmling', variant: 'wild', seed: 1 },
-  { id: 'brute', species: 'bear', name: 'Grizzly bear', role: 'Tower Defense: Brute', variant: 'grizzly', seed: 4 },
+  { id: 'grunt', species: 'spider', name: 'Giant spider', variant: 'wolf', seed: 2 },
+  { id: 'runner', species: 'wolf', name: 'Black wolf', variant: 'black', seed: 3 },
+  { id: 'swarm', species: 'rat', name: 'Brown rat', variant: 'wild', seed: 1 },
+  { id: 'brute', species: 'bear', name: 'Grizzly bear', variant: 'grizzly', seed: 4 },
 ]
 
 /** The other beasts that fit our fantasy world (owner: rats, spiders, wolves, bears, snakes; each one can attack). */
@@ -65,13 +67,13 @@ export const CREATURES: Creature[] = [
   ['wolf', 'Grey wolf', 'grey'], ['wolf', 'Arctic wolf', 'pale'], ['bear', 'Black bear', 'black'], ['rat', 'Hooded rat', 'hooded'],
 ].map(([species, name, variant]) => ({ id: `${species}-${variant}`, species: species!, name: name!, variant, seed: 1 } as Creature)).concat([
   // the polar bear: the grizzly's body with the polar coat the build adds (src/build/polarCoat.ts)
-  { id: 'bear-polar', species: 'bear', name: 'Polar bear', role: 'Ice monster', variant: 'grizzly', seed: 2, overrides: POLAR_BEAR },
+  { id: 'bear-polar', species: 'bear', name: 'Polar bear', variant: 'grizzly', seed: 2, overrides: POLAR_BEAR },
 ])
 
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', role: 'Castle Squabble: Archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
@@ -153,7 +155,7 @@ export const CHARACTERS: Creature[] = [
 
 /** Vehicles, animated in code (owner 2026-12-10: "add the Catapult Wagon ... to the Menagerie"). */
 export const VEHICLES: Creature[] = [
-  { id: 'catapult-wagon', species: 'vehicle', name: 'Catapult Wagon', role: 'Castle Squabble: Catapult Wagon', vehicle: 'wagon',
+  { id: 'catapult-wagon', species: 'vehicle', name: 'Catapult Wagon', vehicle: 'wagon',
     seed: 1, colors: true, labels: { attack: 'Throw boulder' } },
 ]
 
@@ -183,6 +185,22 @@ export function startDetail(search: string): Detail {
 export function ordered(list: Creature[]): Creature[] {
   return [...list].sort((a, b) => Number(!a.review) - Number(!b.review) || a.name.localeCompare(b.name))
 }
+/** One entry of gameRoles.json: a unit of a game (its own `name`) drawn as Menagerie creature `creature`. */
+export type GameRole = { games: string[]; unit: string; name: string; creature: string; file: string; match: string }
+export const GAME_ROLES: GameRole[] = gameRoles.roles
+
+/** Where creature `id` appears in our games, from the games' unit tables (gameRoles.json), e.g. "Tower Defense:
+ *  Centaur · Castle Squabble: Centaur"; undefined when no game uses it (the Menagerie only). */
+export function roleFor(id: string, roles: GameRole[] = GAME_ROLES): string | undefined {
+  const byGame = new Map<string, string[]>()
+  for (const r of roles) if (r.creature === id) for (const g of r.games) {
+    const names = byGame.get(g) ?? byGame.set(g, []).get(g)!
+    if (!names.includes(r.name)) names.push(r.name)
+  }
+  return byGame.size ? [...byGame].map(([g, n]) => `${g}: ${n.join(' / ')}`).join(' · ') : undefined
+}
+
+for (const c of [...MONSTERS, ...CREATURES, ...CHARACTERS, ...VEHICLES]) c.role = roleFor(c.id)
 export const ALL: Creature[] = ordered([...MONSTERS, ...CREATURES, ...CHARACTERS, ...VEHICLES])
 
 /** Shown first when the page opens: the first creature waiting for review, else the top of the list. */

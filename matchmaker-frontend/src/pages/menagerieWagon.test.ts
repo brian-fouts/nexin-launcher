@@ -20,7 +20,8 @@ describe('Menagerie: Castle Squabble art (owner 2026-12-10)', () => {
     expect(VEHICLES).toContain(wagon)
     expect(wagon).toMatchObject({ vehicle: 'wagon', colors: true, role: 'Castle Squabble: Catapult Wagon' })
     const archer = ALL.find((c) => c.id === 'archer')!
-    expect(archer).toMatchObject({ model: 'archer', role: 'Castle Squabble: Archer' })
+    expect(archer.model).toBe('archer')
+    expect(archer.role).toContain('Castle Squabble: Archer') // the bowman unit (the `archer` unit is the centaur)
   })
   it('the wagon gets the same buttons as the others: walk, stand still, attack, hit, die (its four clips)', () => {
     const a = make()

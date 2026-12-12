@@ -1,0 +1,51 @@
+{
+  "_about": "Where each Menagerie creature appears in our games, copied from the games' own unit tables (menagerieLogic.ts derives every role label from this). scripts/tests/test_game_roles.mjs checks each entry's `match` is in its `file` and every roster line of `rosterFiles` is listed here, so a game's change fails that test until this file follows.",
+  "rosterFiles": [
+    "tower-defense-frontend/src/render/horde.ts",
+    "arcade-frontend/src/games/castleUnitsLogic.ts",
+    "arcade-frontend/src/games/iceMonstersLogic.ts",
+    "arcade-frontend/src/games/modelLayerLogic.ts"
+  ],
+  "roles": [
+    { "games": ["Tower Defense"], "unit": "grunt", "name": "Orc", "creature": "warrok", "file": "tower-defense-frontend/src/render/horde.ts", "match": "grunt: { model: \"warrok\", name: \"Orc\"" },
+    { "games": ["Tower Defense"], "unit": "runner", "name": "Centaur", "creature": "centaur", "file": "tower-defense-frontend/src/render/horde.ts", "match": "runner: { model: \"centaur\", name: \"Centaur\"" },
+    { "games": ["Tower Defense"], "unit": "brute", "name": "Minotaur", "creature": "minotaur", "file": "tower-defense-frontend/src/render/horde.ts", "match": "brute: { model: \"minotaur\", name: \"Minotaur\"" },
+    { "games": ["Tower Defense"], "unit": "swarm", "name": "Goblin", "creature": "goblin", "file": "tower-defense-frontend/src/render/horde.ts", "match": "swarm: { model: \"goblin\", name: \"Goblin\"" },
+
+    { "games": ["Castle Squabble"], "unit": "footman", "name": "Orc Grunt", "creature": "warrok", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "footman: { model: \"warrok\", name: \"Orc Grunt\"" },
+    { "games": ["Castle Squabble"], "unit": "archer", "name": "Centaur", "creature": "centaur", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "archer: { model: \"centaur\", name: \"Centaur\"" },
+    { "games": ["Castle Squabble"], "unit": "knight", "name": "Minotaur", "creature": "minotaur", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "knight: { model: \"minotaur\", name: \"Minotaur\"" },
+    { "games": ["Castle Squabble"], "unit": "wizard", "name": "Dark Shaman", "creature": "nightshade", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "wizard: { model: \"nightshade\", name: \"Dark Shaman\"" },
+    { "games": ["Castle Squabble"], "unit": "bowman", "name": "Archer", "creature": "archer", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "bowman: { model: \"archer\", name: \"Archer\"" },
+    { "games": ["Castle Squabble"], "unit": "catapult", "name": "Catapult Wagon", "creature": "catapult-wagon", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "catapult: { model: WAGON_FILE, name: \"Catapult Wagon\"" },
+    { "games": ["Castle Squabble"], "unit": "troll", "name": "Troll", "creature": "troll", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "troll: { model: \"troll\", name: \"Troll\"" },
+    { "games": ["Castle Squabble"], "unit": "raider", "name": "Goblin Raider", "creature": "goblin", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "raider: { model: \"goblin\", name: \"Goblin Raider\"" },
+    { "games": ["Castle Squabble"], "unit": "drake", "name": "Fire Dragon", "creature": "fire-dragon", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "drake: { model: \"fire-dragon\", name: \"Fire Dragon\"" },
+    { "games": ["Castle Squabble"], "unit": "wyrm", "name": "Harpy", "creature": "harpy", "file": "arcade-frontend/src/games/castleUnitsLogic.ts", "match": "wyrm: { model: \"harpy\", name: \"Harpy\"" },
+
+    { "games": ["Ice Shenanigans"], "unit": "pack", "name": "Goblin", "creature": "goblin", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "pack: { model: \"goblin\", name: \"Goblin\"" },
+    { "games": ["Ice Shenanigans"], "unit": "guard", "name": "Troll", "creature": "troll", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "guard: { model: \"troll\", name: \"Troll\"" },
+    { "games": ["Ice Shenanigans"], "unit": "charge", "name": "Centaur", "creature": "centaur", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "charge: { model: \"centaur\", name: \"Centaur\"" },
+    { "games": ["Ice Shenanigans", "Polar Pickup"], "unit": "hero0", "name": "Paladin", "creature": "swordsman", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "hero0: { model: \"swordsman\", name: \"Paladin\"" },
+    { "games": ["Ice Shenanigans", "Polar Pickup"], "unit": "hero1", "name": "Knight", "creature": "knight", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "hero1: { model: \"knight\", name: \"Knight\"" },
+    { "games": ["Ice Shenanigans", "Polar Pickup"], "unit": "hero2", "name": "Gunslinger", "creature": "pirate", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "hero2: { model: \"pirate\", name: \"Gunslinger\"" },
+    { "games": ["Ice Shenanigans", "Polar Pickup"], "unit": "hero3", "name": "Wizard", "creature": "ganfaul", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "hero3: { model: \"ganfaul\", name: \"Wizard\"" },
+    { "games": ["Ice Shenanigans"], "unit": "patrol", "name": "Arctic wolf", "creature": "wolf-pale", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "if (kind === \"patrol\") return polar ? POLAR : { species: \"wolf\", variant: \"pale\"" },
+    { "games": ["Polar Pickup"], "unit": "patrol", "name": "Polar bear", "creature": "bear-polar", "file": "arcade-frontend/src/games/iceMonstersLogic.ts", "match": "const POLAR: Beast = { species: \"bear\", variant: \"grizzly\", polar: true" },
+
+    { "games": ["Shroom World"], "unit": "swordsman", "name": "Paladin", "creature": "swordsman", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "swordsman: { model: \"swordsman\", name: \"Paladin\"" },
+    { "games": ["Shroom World"], "unit": "knight", "name": "Knight", "creature": "knight", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "knight: { model: \"knight\", name: \"Knight\"" },
+    { "games": ["Shroom World"], "unit": "pirate", "name": "Gunslinger", "creature": "pirate", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "pirate: { model: \"pirate\", name: \"Gunslinger\"" },
+    { "games": ["Shroom World"], "unit": "ganfaul", "name": "Wizard", "creature": "ganfaul", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "ganfaul: { model: \"ganfaul\", name: \"Wizard\"" },
+    { "games": ["Shroom World"], "unit": "mutant", "name": "The Mutant", "creature": "mutant", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "mutant: { model: \"mutant\", name: \"The Mutant\"" },
+    { "games": ["Shroom World"], "unit": "nightshade", "name": "Nightshade", "creature": "nightshade", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "nightshade: { model: \"nightshade\", name: \"Nightshade\"" },
+    { "games": ["Shroom World"], "unit": "troll", "name": "Troll", "creature": "troll", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "troll: { model: \"troll\", name: \"Troll\"" },
+    { "games": ["Shroom World"], "unit": "archer", "name": "Erika the archer", "creature": "archer", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "archer: { model: \"archer\", name: \"Erika the archer\"" },
+    { "games": ["Shroom World"], "unit": "fire-dragon", "name": "Fire dragon", "creature": "fire-dragon", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "\"fire-dragon\": { model: \"fire-dragon\", name: \"Fire dragon\"" },
+    { "games": ["Bounty Hunters"], "unit": "ninja", "name": "Ninja assassin", "creature": "ninja", "file": "arcade-frontend/src/games/modelLayerLogic.ts", "match": "ninja: { model: \"ninja\", name: \"Ninja assassin\"" },
+
+    { "games": ["Bling My Grunt"], "unit": "grunt", "name": "Grunt", "creature": "warrok", "file": "arcade-frontend/src/games/blingGrunts.ts", "match": "model: \"warrok\", name: \"Grunt\"" },
+    { "games": ["Chonk Sticks"], "unit": "chonk", "name": "Chonk", "creature": "warrok", "file": "arcade-frontend/src/games/chonkOrcsLogic.ts", "match": "ORC_URL = \"/art/characters/game/warrok.glb\"" },
+    { "games": ["Capture the Flag"], "unit": "gunner", "name": "Gunner", "creature": "gunner", "file": "arcade-frontend/src/games/flintlockGunner.ts", "match": "art/characters/game/gunner.glb" }
+  ]
+}

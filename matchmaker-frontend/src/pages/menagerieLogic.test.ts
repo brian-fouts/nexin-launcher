@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { ALL, CHARACTERS, FIRST, MONSTERS, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
 
 describe('menagerie', () => {
-  it('the Tower Defense monsters are real animals, all in the one list', () => {
+  it('the old Tower Defense beasts are real animals, all in the one list, with no game role now', () => {
     expect(MONSTERS.map((m) => m.id)).toEqual(['grunt', 'runner', 'swarm', 'brute'])
     expect(MONSTERS.map((m) => m.species)).toEqual(['spider', 'wolf', 'rat', 'bear'])
     for (const m of MONSTERS) expect(ALL).toContain(m)
+    for (const m of MONSTERS) expect(m.role).toBeUndefined()
   })
   it('creatures flagged for review come first and the page opens on one (owner: not the spider); each part A-Z', () => {
     const flagged = ALL.filter((c) => c.review), rest = ALL.filter((c) => !c.review)
@@ -23,7 +24,7 @@ describe('menagerie', () => {
     expect(search(ALL, '')).toBe(ALL)
     expect(search(ALL, '  ')).toBe(ALL)
     expect(search(ALL, 'WOLF').map((c) => c.id)).toEqual(expect.arrayContaining(['runner', 'wolf-grey', 'wolf-pale']))
-    expect(search(ALL, 'tower defense').map((c) => c.id).sort()).toEqual(['brute', 'grunt', 'runner', 'swarm'])
+    expect(search(ALL, 'tower defense').map((c) => c.id).sort()).toEqual(['centaur', 'goblin', 'minotaur', 'warrok'])
     expect(search(ALL, 'black wolf').map((c) => c.id)).toEqual(['runner'])
     expect(search(ALL, 'dragon').length).toBe(2) // (the Dragon Roost building is in the Stronghold)
     expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
