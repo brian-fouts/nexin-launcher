@@ -1,5 +1,6 @@
 """What every arcade game implements. The Room (arcade/room.py) owns the clock, the sockets and the lobby; a Game
 only simulates. Games never await and never do I/O, so they are plain, fast and easy to test."""
+import heapq
 import math
 import random
 
@@ -91,13 +92,27 @@ class Sightings:
         out.sort(key=lambda km: -km[1]["t"])
         return out
 
-    def guess(self, key, t: float, ahead: float = 1.5):
-        """Where it probably is now: the last-seen spot carried on along its heading for up to `ahead` seconds."""
+    def guess(self, key, t: float, ahead: float = 1.5, ok=None):
+        """Where it probably is now: the last-seen spot carried on along its heading for up to `ahead` seconds.
+        `ok(x, y)`: can a body be there? Then the heading is walked in short steps (in order, from the last-seen
+        spot) and stops before the first blocked one: nobody runs on through a wall (owner 2026-12-12: bots stood
+        at walls their guess had run into)."""
         m = self.last(key, t)
         if m is None:
             return None
         k = min(t - m["t"], ahead)
-        return m["x"] + m["vx"] * k, m["y"] + m["vy"] * k
+        x0, y0 = m["x"], m["y"]
+        x1, y1 = x0 + m["vx"] * k, y0 + m["vy"] * k
+        if ok is None:
+            return x1, y1
+        n = max(1, math.ceil(math.hypot(x1 - x0, y1 - y0) / 8))
+        best = (x0, y0)
+        for i in range(1, n + 1):
+            p = (x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)
+            if not ok(*p):
+                break
+            best = p
+        return best
 
     def drop(self, key) -> None:
         self.seen.pop(key, None)
@@ -165,3 +180,98 @@ def circle_rect_push(x, y, r, rect):
 def point_in_rect(x, y, rect, pad=0.0) -> bool:
     rx, ry, rw, rh = rect
     return rx - pad <= x <= rx + rw + pad and ry - pad <= y <= ry + rh + pad
+
+
+def seg_hits_rect(x1, y1, x2, y2, rect) -> bool:
+    """Does the segment cross the rectangle (x, y, w, h)? (Liang-Barsky clipping.)"""
+    rx, ry, rw, rh = rect
+    t0, t1 = 0.0, 1.0
+    dx, dy = x2 - x1, y2 - y1
+    for p, q in ((-dx, x1 - rx), (dx, rx + rw - x1), (-dy, y1 - ry), (dy, ry + rh - y1)):
+        if p == 0:
+            if q < 0:
+                return False
+        else:
+            t = q / p
+            if p < 0:
+                t0 = max(t0, t)
+            else:
+                t1 = min(t1, t)
+            if t0 > t1:
+                return False
+    return True
+
+
+def seg_rect_gap(ax, ay, bx, by, rect) -> float:
+    """Shortest distance between the segment and the rectangle (x, y, w, h); 0 if they touch."""
+    if seg_hits_rect(ax, ay, bx, by, rect):
+        return 0.0
+    rx, ry, rw, rh = rect
+
+    def pt(x, y):
+        return dist(x, y, clamp(x, rx, rx + rw), clamp(y, ry, ry + rh))
+    dx, dy = bx - ax, by - ay
+    ll = dx * dx + dy * dy or 1e-9
+    d = min(pt(ax, ay), pt(bx, by))
+    for cx, cy in ((rx, ry), (rx + rw, ry), (rx, ry + rh), (rx + rw, ry + rh)):
+        t = clamp(((cx - ax) * dx + (cy - ay) * dy) / ll, 0.0, 1.0)
+        d = min(d, dist(cx, cy, ax + dx * t, ay + dy * t))
+    return d
+
+
+_CORNERS: dict = {}  # (walls, r, w, h) -> (corner points, corner-to-corner clear legs): built once per layout
+
+
+def walk_path(x0, y0, x1, y1, r, rects, w, h) -> list:
+    """Waypoints from (x0, y0) to (x1, y1) for a body of radius r on a w x h field with rectangular walls `rects`:
+    straight if clear, else the shortest way through the corners of the walls grown by r (a visibility graph, as
+    Chonk's rocks; the corner-to-corner legs are cached per layout, so a plan only links its two ends). No way at
+    all (the end inside a wall): straight, and the body slides along what it meets."""
+    m = r - 1  # 1 unit: touching a wall is fine
+
+    def clear(ax, ay, bx, by):
+        lx, hx = (ax, bx) if ax < bx else (bx, ax)
+        ly, hy = (ay, by) if ay < by else (by, ay)
+        for rc in rects:
+            rx, ry, rw, rh = rc
+            if rx - m < hx and lx < rx + rw + m and ry - m < hy and ly < ry + rh + m \
+                    and seg_rect_gap(ax, ay, bx, by, rc) < m:  # only a wall near the leg's box can be too close
+                return False
+        return True
+    if clear(x0, y0, x1, y1):
+        return [(x1, y1)]
+    key = (tuple(tuple(rc) for rc in rects), r, w, h)
+    if key not in _CORNERS:
+        pts = []
+        for x, y, rw, rh in rects:
+            for px, py in ((x - r - 4, y - r - 4), (x + rw + r + 4, y - r - 4), (x - r - 4, y + rh + r + 4),
+                           (x + rw + r + 4, y + rh + r + 4)):
+                if r <= px <= w - r and r <= py <= h - r and all(seg_rect_gap(px, py, px, py, rc) >= r for rc in rects):
+                    pts.append((px, py))
+        legs = [[(j, dist(*a, *b)) for j, b in enumerate(pts) if j != i and clear(*a, *b)] for i, a in enumerate(pts)]
+        _CORNERS[key] = (pts, legs)
+    pts, legs = _CORNERS[key]
+    # nodes: the corners, then the start (n) and the end (n + 1)
+    n = len(pts)
+    to_end = {i: dist(*p, x1, y1) for i, p in enumerate(pts) if clear(*p, x1, y1)}
+    best, prev = {n: 0.0}, {}
+    heap = [(0.0, n)]
+    first = [(i, dist(x0, y0, *p)) for i, p in enumerate(pts) if clear(x0, y0, *p)]
+    while heap:
+        d, i = heapq.heappop(heap)
+        if d > best.get(i, math.inf):
+            continue
+        if i == n + 1:
+            break
+        nxt = first if i == n else legs[i] + ([(n + 1, to_end[i])] if i in to_end else [])
+        for j, step in nxt:
+            if d + step < best.get(j, math.inf):
+                best[j], prev[j] = d + step, i
+                heapq.heappush(heap, (d + step, j))
+    if n + 1 not in prev:
+        return [(x1, y1)]
+    out, i = [(x1, y1)], prev[n + 1]
+    while i != n:
+        out.append(pts[i])
+        i = prev[i]
+    return out[::-1]

@@ -275,6 +275,23 @@ class Arena:
         n = int(math.hypot(x2 - x1, y2 - y1) // 24) + 1
         return any(self.level(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n) is None for i in range(1, n))
 
+    def open_near(self, cx, cy):
+        """The open (non-wall) tile nearest tile (cx, cy): itself when open (owner 2026-12-12: a bot sent to a wall
+        tile stood still at the wall)."""
+        cx, cy = clamp(cx, 0, self.cols - 1), clamp(cy, 0, self.rows - 1)
+        if self.hgt[cy][cx] is not None:
+            return cx, cy
+        seen, q = {(cx, cy)}, deque([(cx, cy)])
+        while q:
+            x, y = q.popleft()
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < self.cols and 0 <= ny < self.rows and (nx, ny) not in seen:
+                    if self.hgt[ny][nx] is not None:
+                        return nx, ny
+                    seen.add((nx, ny))
+                    q.append((nx, ny))
+        return cx, cy
+
     def field(self, goal, jumps=False):
         """Distance (in tiles) from every tile to `goal` (a tile), by the walking rules plus, with `jumps`, the jump
         edges (a jump costs the tiles it crosses); cached per goal. Without jumps it is a BFS; with them a bucketed
@@ -1224,10 +1241,14 @@ class Game(BaseGame):
                 return e.x, e.y
             # nobody on screen: go where one was last seen, carried on along its heading (a low-health one first);
             # got there and nobody: forget it
+            # (the guess stops where the ground does: nobody runs on through a wall or up a cliff; a spot this bot
+            # can't reach at all is forgotten, not stood at: owner 2026-12-12, bots stuck behind walls)
             mem = g.ai["mem"]
+            here = ar.tile(g.x, g.y)
             for key, m in sorted(mem.fresh(self.t), key=lambda km: not km[1]["low"]):
-                spot = mem.guess(key, self.t)
-                if dist(g.x, g.y, *spot) < 2 * TILE:
+                spot = mem.guess(key, self.t, ok=self._walkable_from(m["x"], m["y"]))
+                sx, sy = ar.open_near(*ar.tile(*spot))
+                if dist(g.x, g.y, *spot) < 2 * TILE or ar.field((sx, sy), True)[here[1]][here[0]] >= 10 ** 6:
                     mem.drop(key)
                     continue
                 return spot
@@ -1247,8 +1268,9 @@ class Game(BaseGame):
         ledge on the tile's centre line and jump straight off it (J6: an O(1) read of this tile's edges)."""
         ar = self.arena
         gx, gy = ar.tile(clamp(goal[0], 1, ar.w - 1), clamp(goal[1], 1, ar.h - 1))
-        if ar.hgt[gy][gx] is None:
-            return 0.0, 0.0
+        if ar.hgt[gy][gx] is None:  # a goal on a wall: the open tile nearest it
+            gx, gy = ar.open_near(gx, gy)
+            goal = ((gx + 0.5) * TILE, (gy + 0.5) * TILE)
         f = ar.field((gx, gy), jumps)
         cx, cy = ar.tile(g.x, g.y)
         here = f[cy][cx]
@@ -1296,6 +1318,22 @@ class Game(BaseGame):
         if d < 1:
             return float(dx), float(dy)
         return (tx - g.x) / d, (ty - g.y) / d
+
+    def _walkable_from(self, x, y):
+        """`ok(x, y)` for Sightings.guess: points along a heading from (x, y), asked in order; a step onto a wall,
+        out of the arena or up a cliff is blocked (down one is fine: they may have jumped)."""
+        ar = self.arena
+        st = {"tile": ar.tile(x, y), "lv": ar.level(x, y)}
+
+        def ok(px, py):
+            t = ar.tile(px, py)
+            if t == st["tile"]:
+                return True
+            if st["lv"] is None or not ar.can_walk(st["lv"], *t, drop=True):
+                return False
+            st["tile"], st["lv"] = t, ar.hgt[t[1]][t[0]]
+            return True
+        return ok
 
     def _bot_look(self, g):
         """The enemies bot `g` perceives now, as a player in its seat would (fog + screen), remembered in g.ai["mem"]

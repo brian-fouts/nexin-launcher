@@ -368,3 +368,10 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   player-sized screen (BOT_SCREEN 680 across / 554 up / 355 down, was the 760 fog radius) and hunters chase last-seen
   spots; Chonk bots hook/dodge only what the rocks let them see; Bounty bots hunt last-seen spots. Rule for all future
   bots: docs/arcade/README.md "Bots perceive like players".
+- 2026-12-12: **Bots understand walls** (owner: "bots dont seem to understand the walls and sometimes just seem to get
+  stuck behind them and not play the game"). `Sightings.guess(ok=)` walks a remembered heading and stops before a
+  wall/cliff (a guess no longer lands inside a wall). Flintlock: a goal on a wall tile walks to the nearest open tile
+  (`Arena.open_near`); a hunter forgets a remembered spot it can't reach instead of standing still. Bounty: bots walk
+  round the walls (`base.walk_path`, visibility graph over grown wall corners, corner graph cached per layout, ~0.3 ms
+  a plan) when chasing, hunting a memory or wandering; the centre orb spot (800, 500) was inside the centre block
+  (unreachable, blocked an orb slot): now (680, 500) + (920, 500). Tests: arcade/tests/test_bot_walls.py.

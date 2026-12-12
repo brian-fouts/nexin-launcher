@@ -7,7 +7,7 @@ E = decoy. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 poi
 import math
 
 from . import route
-from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit
+from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit, walk_path
 
 W, H = 1600, 1000
 R = 16  # hunter radius
@@ -23,6 +23,7 @@ FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.5, 4.0, 11.0, 8.0
 DASH_DIST, CLOAK_TIME, DECOY_TIME = 170, 3.0, 3.5  # owner: cloak "lasts for only a few seconds"
 REVEAL_DIST = 120  # cloaked hunters closer than this are shown (faintly)
 SIGHT = 520  # fog of war (owner: "assassins needs fog of war"): you see this far, and walls block your line of sight
+PATH_EVERY = 1.0  # s between a bot's path re-plans (it also re-plans when its destination moves)
 BOT_MEMORY = 5.0  # s a bot remembers a hunter it lost sight of (owner 2026-12-11: bots aren't omniscient)
 RESPAWN, SHIELD = 3.0, 1.5
 BOUNTY_STREAK, BOUNTY_POINTS = 3, 3
@@ -33,7 +34,8 @@ WALLS = [
     (1430, 120, 50, 160), (120, 720, 50, 160),
 ]
 SPAWNS = [(100, 100), (1500, 900), (1500, 100), (100, 900), (800, 300), (800, 700), (300, 500), (1300, 500)]
-ORB_SPOTS = [(800, 500), (200, 200), (1400, 800), (1400, 200), (200, 800)]
+# the middle pair flanks the centre block (an orb at (800, 500) sat inside it: nobody could take it, owner 2026-12-12)
+ORB_SPOTS = [(680, 500), (920, 500), (200, 200), (1400, 800), (1400, 200), (200, 800)]
 
 
 class Hunter:
@@ -54,7 +56,7 @@ class Hunter:
         self.ax = self.ay = 0.0
         self.want: set = set()
         self.root = 0.0  # > 0: mid-stab, standing still
-        self.ai = {"t": 0.0, "strafe": 1, "wander": None, "flee": 0.0}
+        self.ai = {"t": 0.0, "strafe": 1, "wander": None, "flee": 0.0, "path": [], "dest": None, "replan": 0.0}
 
 
 class Game(BaseGame):
@@ -302,20 +304,18 @@ class Game(BaseGame):
             # out of sight: hunt the freshest memory (a hurt one first), forget it on arrival
             for key, m in sorted(mem.fresh(self.t), key=lambda km: not km[1]["low"]):
                 o = self.hunters.get(key)
-                spot = mem.guess(key, self.t)
+                spot = mem.guess(key, self.t, ok=self._open)  # nobody runs on through a wall
                 if o is None or not o.alive or dist(h.x, h.y, *spot) < 40:
                     mem.drop(key)
                     continue
-                d = dist(h.x, h.y, *spot) or 1
-                h.mx, h.my = (spot[0] - h.x) / d, (spot[1] - h.y) / d
+                self._walk(h, *spot, dt)
                 h.ax, h.ay = spot
                 return
             if ai["wander"] is None or dist(h.x, h.y, *ai["wander"]) < 40 or ai["t"] <= 0:
                 ai["wander"] = self.rng.choice(SPAWNS + ORB_SPOTS)
                 ai["t"] = 3.0
             wx, wy = ai["wander"]
-            m = dist(h.x, h.y, wx, wy) or 1
-            h.mx, h.my = (wx - h.x) / m, (wy - h.y) / m
+            self._walk(h, wx, wy, dt)
             h.ax, h.ay = wx, wy
             return
         d = dist(h.x, h.y, target.x, target.y) or 1
@@ -329,7 +329,7 @@ class Game(BaseGame):
         if ai["flee"] > 0:
             h.mx, h.my = -tx, -ty  # run straight away
         elif d > STAB_REACH * 0.8:
-            h.mx, h.my = tx, ty  # step in
+            self._walk(h, target.x, target.y, dt)  # step in (round a wall corner if one is in the way)
         else:
             h.mx, h.my = 0.0, 0.0  # in reach: stand
         if (ai["flee"] <= 0 and h.cd["fire"] <= 0 and d < STAB_REACH + 6 and not self._blocked(h.x, h.y, target.x, target.y)
@@ -342,10 +342,25 @@ class Game(BaseGame):
             h.want.add("cloak")
         if h.hp <= HP - DAGGER_DMG and self.rng.random() < 0.006:
             h.want.add("decoy")
-        # walls in the way: slide around them by trying the strafe direction
+        # running away into a wall: slide along it by the strafe direction
         nx, ny = h.x + h.mx * 6, h.y + h.my * 6
-        if any(point_in_rect(nx, ny, rc, R) for rc in WALLS):
+        if ai["flee"] > 0 and any(point_in_rect(nx, ny, rc, R) for rc in WALLS):
             h.mx, h.my = -ty * ai["strafe"], tx * ai["strafe"]
+
+    def _open(self, x, y) -> bool:
+        """Can a hunter stand at (x, y)? (On the field, clear of every wall.)"""
+        return R <= x <= W - R and R <= y <= H - R and not any(point_in_rect(x, y, rc, R - 1) for rc in WALLS)
+
+    def _walk(self, h, x, y, dt):
+        """Bot `h` heads for (x, y) round the walls (owner 2026-12-12: bots got stuck behind walls): a path through
+        the walls' corners (base.walk_path), planned again when the destination moves or every PATH_EVERY s."""
+        ai = h.ai
+        ai["replan"] -= dt
+        if ai["dest"] is None or dist(*ai["dest"], x, y) > 24 or ai["replan"] <= 0 or not ai["path"]:
+            ai["path"] = walk_path(h.x, h.y, x, y, R, WALLS, W, H)
+            ai["dest"], ai["replan"] = (x, y), PATH_EVERY
+        d = route.steer(ai["path"], h.x, h.y, 8)
+        h.mx, h.my = d if d else (0.0, 0.0)
 
     # ---------------------------------------------------------------- view
     def view(self, pid):
