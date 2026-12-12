@@ -739,6 +739,23 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       geometric circular ship** (4 symmetrical quadrants). The screenshots themselves still haven't reached the
       session (the only recent Mac screenshots are Castle Squabble/Menagerie); asked again.
 
+## Owner reference screenshots (found 2026-12-13)
+
+The owner's screenshots are in `/Users/bfouts/repos/nexin-launcher/artstyle/arc/` (untracked, third-party: **do not
+commit them, do not trace or copy their sprites, HUD frames or tiles**; we make original art that follows the owner's
+described style). What they show, and what it means for us:
+
+| File | Shows | Means for us |
+|---|---|---|
+| map-layout.png, flag.jpg | Flat grey metal plating; thin raised metal walls (some red-edged, chevron-striped); dark recessed squares edged in brick-like trim | Platform = grey metal plates, walls = thin raised metal rails, not blocks |
+| 1-way-wall.jpg, grenade.jpg, flag.jpg | Areas inside and around the platform open straight onto a purple/blue starfield galaxy | **The "holes" are windows onto space**: low walls (and `~`) are drawn as open space showing the parallax galaxy; ships can't cross, shots fly over |
+| 1-way-wall.jpg | A lane of red chevron arrows (one-way passage) | Reference for step 10 one-way walls |
+| holding-area.jpg | A small green-grid pen floating in the galaxy, off the main platform, "Holding Time Left: 7" | Pen is a separate small floating platform in space; countdown shown in the HUD/message line, not a popup |
+| moving-floor.png | Grated track strips with arrow markings, fan blocks | Conveyors = grated tracks with direction arrows |
+| bouncy.jpg | Bright edged wall panels that reflect a beam | Bounce walls look distinct (bright edge) from plain walls |
+| missile-and-laser.jpg, grenade-and-missile.jpg, flag.jpg | Green ships: a sphere with a green iris ring and dark pupil (eyeball). Red ships: spiky 4-point geometric star, red/white. Lasers = short glowing streaks in team colour; missiles leave smoke trails; grenades show a dotted arc | Owner rule 11; shots come straight out of the round hull, no turret |
+| all | Health red / energy blue bars, team score boxes, minimap | We keep these in **our bottom HUD** (owner rule 9), not a side panel |
+
 ## Plan: v2 rework (owner corrections 2026-12-13)
 
 **Type:** owner feedback on a live game. The ten rules in "Owner input so far" (2026-12-13) override the theme,
