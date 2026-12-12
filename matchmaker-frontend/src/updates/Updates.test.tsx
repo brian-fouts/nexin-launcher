@@ -53,9 +53,9 @@ describe('UpdatesPanel', () => {
     const next = screen.getByRole('region', { name: "What's next" })
     const news = screen.getByRole('region', { name: "What's new" })
     expect(next.compareDocumentPosition(news) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(next).getByText('Monsters always face forward')).toBeTruthy()
+    expect(within(next).getByText('Harpies get a scary shriek')).toBeTruthy()
     const entries = within(news).getAllByTestId('update-entry')
-    expect(entries[0].textContent).toContain('Dec 11, 2026')
+    expect(entries[0].textContent).toContain('Dec 12, 2026')
     expect(entries[entries.length - 1].textContent).toContain('Dec 7, 2026')
   })
 
