@@ -69,6 +69,14 @@ export const GAMES: GameInfo[] = [
       "Most captures when time runs out wins; 3 ahead ends it early; a tie goes to sudden death"],
     fun: "Every shot is a real ball in the air: hold the high ground, shoot down over the edge, lob a shell over a mantlet. Kills pay the victim's streak, so the hot player is the richest target and the flag carrier is everyone's business.",
   },
+  {
+    slug: "skimmer-skirmish", name: "Skimmer Skirmish", accent: "#93c07a",
+    tagline: "Arcane hover-skiffs drift over a sunken courtyard. Steal the enemy banner and fly it home.",
+    controls: ["WASD thrust (you drift: let go to coast, thrust the other way to brake) · mouse aims the prow crystal · hold left click: arcane bolt (costs mana)",
+      "V switches the camera; arrow keys pan it in manual mode",
+      "Most captures when time runs out wins; 3 ahead ends it early; a tie goes to sudden death"],
+    fun: "Your skiff keeps its momentum: line up a strafe past a rampart, shoot across your own drift, and never coast toward a chasm edge. A banner carrier is slower, so the chase is always on.",
+  },
 ];
 
 export function infoFor(slug: string): GameInfo | undefined {

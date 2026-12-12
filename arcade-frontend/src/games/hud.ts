@@ -6,7 +6,7 @@
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import {
-  AffordTip, TipSlot, CAMERA_KEY, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, stopKeyOf,
+  AffordTip, TipSlot, cameraKeyOf, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
 import type { GameCtx } from "./types";
@@ -22,6 +22,7 @@ export interface HudOptions {
   onCamera?: (m: CameraMode) => void;
   onStop?: () => void; // games with move orders: the Stop hotkey (stopKey) and the Stop tile
   stopKey?: string; // Stop's hotkey (default STOP_KEY, S); a game whose S walks picks another (Chonk: X)
+  cameraKey?: string; // the camera toggle's hotkey (default CAMERA_KEY, C); Skimmer Skirmish's C is the Loadout, so V
 }
 
 export class Hud {
@@ -52,7 +53,7 @@ export class Hud {
     if (opts.camera) {
       const b = document.createElement("button");
       b.className = "hud-cam";
-      b.title = `Switch camera (${CAMERA_KEY.toUpperCase()})`;
+      b.title = `Switch camera (${cameraKeyOf(opts.cameraKey).toUpperCase()})`;
       b.onclick = () => this.toggleCamera();
       this.camBtn = b;
       this.top.append(b);
@@ -75,7 +76,7 @@ export class Hud {
   private kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (k === CAMERA_KEY && this.camBtn && this.camBtn.style.display !== "none") this.toggleCamera();
+    if (k === cameraKeyOf(this.opts.cameraKey) && this.camBtn && this.camBtn.style.display !== "none") this.toggleCamera();
     else if (k === stopKeyOf(this.opts.stopKey) && this.opts.onStop && this.c.role === "player") this.opts.onStop();
   };
 
@@ -185,7 +186,7 @@ export class Hud {
 
   private paintCamera() {
     if (!this.camBtn) return;
-    this.camBtn.textContent = `${cameraLabel(this.cameraMode)} (${CAMERA_KEY.toUpperCase()})`;
+    this.camBtn.textContent = `${cameraLabel(this.cameraMode)} (${cameraKeyOf(this.opts.cameraKey).toUpperCase()})`;
     this.camBtn.classList.toggle("on", this.cameraMode === "follow");
   }
 

@@ -29,7 +29,7 @@ describe("launch + urls", () => {
     expect(launcherUrl("localhost:5300")).toBe("https://matchmaker.loki-console.com/");
   });
   it("every game has fun text", () => {
-    expect(GAMES).toHaveLength(8);
+    expect(GAMES).toHaveLength(9);
     for (const g of GAMES) expect(g.fun.length).toBeGreaterThan(40);
   });
 });

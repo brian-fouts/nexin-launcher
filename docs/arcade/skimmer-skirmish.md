@@ -68,7 +68,8 @@ tile: T5, no tunnelling).
 - HP 100, no regen. Respawn 5 s at own base. **Shield 3.0 s**: invulnerable, may fire, ends early if you leave
   the base zone (6 tiles from your stand), so it can't be carried into an attack. Check: a Normal duel at 4 tiles
   takes `100 / (60 * 0.79 + 14)` = 1.7 s < 3.0 s, so a respawned skiff beats a lone spawn camper.
-- Fog radius 10 tiles (320 px), line of sight blocked by ramparts only. Teammates and banner carriers always seen.
+- ~~Fog radius 10 tiles (320 px), line of sight blocked by ramparts only.~~ **No fog** (owner 2026-12-12): everyone
+  sees the whole arena within their screen; bots react only to a screen-sized area around them (no wall sight).
 
 ### Arcane bolt (primary, left mouse) and mana
 
@@ -189,10 +190,28 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   2-6 captures per match by formula, readable defeat, game-designer reviews after steps 7 and 9 plus briefs for
   Switches and Deathmatch, and measurable targets in "Done means".
 
+## Built
+
+- Step 3 (2026-12-12, game-builder): playable core. `arcade/games/skimmer.py` + `skimmer_maps.py` (Sunken Courtyard,
+  48 x 30 tiles, mirrored, banner route 41.5 tiles), `skimmer_phys.json` = client `skimmerPhys.fixture.json` (T7,
+  `scripts/tests/test_skimmer_phys_copy.sh`), `arcade-frontend/src/games/skimmer.ts` + `skimmerLogic.ts`.
+  No fog per the owner. Perf gates (pytest, Mac): T1 tick median 0.46 ms (12 bots, max 8.2 ms),
+  N2 view median 2.3 KB, 7.1 KB at the 200-projectile cap; R1 4.2 MB per room. Bolts vs ships: a box
+  reject before the N x M segment test.
+- Game zoom: the camera shows 24 tiles top to bottom (zoom = canvas height / 768). At a 1080 px canvas a tile is
+  45 px and the 30 px hull 42 px; in a 1920 x 1080 window (canvas about 900 px under the HUD) a tile is about 38 px
+  and the hull about 35 px.
+- B2 (10 s fight, 4x CPU throttle): not measured in step 3; the client exposes `window.__skimPerf` (per-part ms:
+  net / ships / fx / arena / hud, plus frame intervals) for the verifier's live run after deploy.
+- Camera toggle is V (`Hud` option `cameraKey`), C stays free for the Loadout (step 7).
+
 ## Owner input so far
 
 - 2026-12-12: "a new version of a 1990s game called ARC (Attack Retrieve Capture)"; `/pipeline` on the research doc:
   "do it". No design insights or art screenshots yet: v1 uses the research doc's proposed defaults.
+- 2026-12-12: **"no fog of war in this game"**. Fog view, sight filtering (N3) and fog compositing (C3) dropped;
+  the view may still be culled to a screen-sized area for size (N2); bots react to a screen-sized area, never to what
+  walls would hide. Done in step 3; the tech doc marks T2/N3/C3 as changed.
 - No questions asked before the first playable deploy (arcade rule for new games, README). After step 3 is live, at
   most one question per round. First round: the owner's design insights and style screenshots (they said they'd
   send them), together with **"confirm the fantasy theme"** (rune skiffs, arcane bolts).
@@ -215,8 +234,9 @@ with our own fantasy art arriving alongside each feature. 3-4 teams and Deathmat
 - Lobby: the Flintlock seat grid (`TEAM_SEATS = 6`, `TEAM_NAMES` two teams, host seats bots), 1-12 humans.
 - Launcher settings: arena (choice + random), mode (CTF / Switches), neutral banner (bool, off), time limit
   (5-25 min, default 10), bot skill (Easy / Normal / Hard, default Normal).
-- Fog: you see a radius in line of sight (chasms don't block sight, ramparts do); teammates and banner carriers
-  always. Bots use exactly the same perception and act on last-seen memory.
+- ~~Fog~~ **No fog of war** (owner 2026-12-12): you see everything on your screen; walls hide nothing. Bots perceive
+  only a screen-sized area around them (the 42 x 24 tiles a player sees at 16:9) and act on last-seen memory beyond it.
+  The DDA raycast stays for line of fire, bot aim and the seeker.
 - Fixed HUD (shared `hud.ts`), canvas fills the screen, no letterbox; Camera Follow/Manual (C is taken: camera uses
   **V**) since arenas are bigger than one screen.
 - Technical requirements: [docs/tech/skimmer-skirmish.md](../tech/skimmer-skirmish.md) (CTO, ids T/N/S/C/A/R/B
@@ -350,8 +370,7 @@ session opens with the seat grid; with bots, skiffs drift with inertia, the bolt
 ramparts stop skiffs and a chasm plays a fall, then a respawn; a banner is taken, the carrier shows it and is visibly
 slower, can't use a portal stone or climb a current, and a capture scores; Loadout (C) works only at base/dead and
 each special behaves (a bouncing beam hits round a corner); Switches mode ends when one team holds all obelisks;
-time limit / mercy / sudden death end matches; enemies and their shots, traps and effects outside line of sight
-never appear; a 10 s fight at 4x CPU throttle holds ≥ 30 fps median (B2, after step 3 and again after each art
+time limit / mercy / sudden death end matches; (fog dropped, owner 2026-12-12: nothing is hidden by walls); a 10 s fight at 4x CPU throttle holds ≥ 30 fps median (B2, after step 3 and again after each art
 step); HUD size fixed, view fills the screen, no console errors; the death screen names killer and cause; the
 Loadout popover shows a strength/weakness line per special; the end board shows captures, returns and kills per
 special. Measured targets, recorded in "Built" and checked in a live bot match per arena: banner-to-banner run time

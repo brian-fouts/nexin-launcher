@@ -83,6 +83,17 @@ GAMES = {g.slug: g for g in [
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
          "min": 5, "max": 25, "default": 10},
     ], env="FLINTLOCK_FLAGS"),  # renamed from Flintlock Flags (owner 2026-12-11): same matchmaker App
+    # 2026-12-12 (docs/arcade/skimmer-skirmish.md): team skiff capture the flag in the ARC genre, 2 teams of 6 seats
+    # (the Flintlock seat grid: players sit, the host seats bots). Mode and neutral banner settings arrive with
+    # their features (steps 9 and 12); bad values fall back to these defaults server side (skimmer.settings_ok, S3)
+    GameSpec("skimmer-skirmish", "Skimmer Skirmish", "skimmer", (1, 12), [
+        {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Sunken Courtyard", "random"],
+         "default": "Sunken Courtyard"},
+        {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
+         "min": 5, "max": 25, "default": 10},
+        {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
+         "default": "normal"},
+    ]),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS]),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS]),
     GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS]),

@@ -17,11 +17,10 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'New game: ship Capture the Flag',
       'More Menagerie creatures (vampire, wraith)',
     ],
     new: [
-      { date: '2026-12-12', items: ["What's new / what's next pages"] },
+      { date: '2026-12-12', items: ["What's new / what's next pages", 'New game: Skimmer Skirmish'] },
       {
         date: '2026-12-11',
         items: ['Updates no longer end running games', 'Host stays host after a rematch', 'New game: Capture the Flag'],
@@ -69,6 +68,12 @@ export const UPDATES: Record<string, Updates> = {
           'Bots only see what you see',
         ],
       },
+    ],
+  },
+  'Skimmer Skirmish': {
+    next: ['Painted skiffs and arena art', 'Spells and a loadout (C)', 'Portal stones and ley currents', 'More arenas'],
+    new: [
+      { date: '2026-12-12', items: ['New game! Hover-skiff capture the flag', 'Bots on easy, normal or hard'] },
     ],
   },
   'Castle Squabble': {

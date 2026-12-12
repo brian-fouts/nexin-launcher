@@ -49,6 +49,8 @@ export const CAMERA_KEY = "c";
 export const STOP_KEY = "s";
 /** The Stop hotkey a game uses: its own (Chonk: X, its S walks down) or the default S. */
 export const stopKeyOf = (own?: string) => (own ?? STOP_KEY).toLowerCase();
+/** The camera toggle's key: CAMERA_KEY (C) unless the game needs C for something else (Skimmer Skirmish: V). */
+export const cameraKeyOf = (own?: string) => (own ?? CAMERA_KEY).toLowerCase();
 
 export const nextCameraMode = (m: CameraMode): CameraMode => (m === "follow" ? "manual" : "follow");
 export const cameraLabel = (m: CameraMode) => (m === "follow" ? "Camera: Follow" : "Camera: Manual");

@@ -18,7 +18,7 @@ limit. Frontend is 2D canvas (no three.js) until the art steps (5, 8, 10, 14) sa
 | Net, interpolation, prediction/reconcile | ≤ 2 ms |
 | Ship/projectile drawing (sprites or vector) | ≤ 4 ms |
 | Particles / FX | ≤ 3 ms |
-| Arena + fog compositing (canvas submit) | ≤ 8 ms |
+| Arena (canvas submit; fog dropped, owner 2026-12-12) | ≤ 8 ms |
 | HUD / DOM | ≤ 2 ms |
 
 ## T: server tick (per room, Python, Pi 5)
@@ -27,7 +27,10 @@ T1 Tick cost: 12 ships (bots), every special firing, projectile cap full, CTF + 
    ≤ 3 ms, max ≤ 10 ms on a Pi 5; ≤ 1 ms median on the dev Mac. Pytest `test_tick_budget` runs ≤ 300 ticks, asserts
    median ≤ 5 ms (CI ceiling) and prints it; the step commit records the Mac and one Pi number
    (`kubectl exec` into arcade-backend). After step 15 the same at 24 ships (4 teams x 6 seats): median ≤ 6 ms Pi.
-T2 Sight is computed once per view tick (15 Hz), not per (viewer, target) per send: one symmetric pair table for all
+T2 Changed by owner decision 2026-12-12 ("no fog of war in this game"): no sight table. Bots perceive a screen-sized box around
+   them (BOT_SCREEN, the same 42 x 24 tiles a player sees), computed once per view tick and shared by the bots; the DDA
+   stays for line of fire, bot aim and (step 7) the seeker. Original text, superseded:
+   Sight is computed once per view tick (15 Hz), not per (viewer, target) per send: one symmetric pair table for all
    ships, reused by `view()`, the bot perception and the seeker. Line test is a tile-grid DDA (Amanatides-Woo) over
    the wall grid, early-out on distance > fog radius; no per-pixel or 24-px sampling. 12 ships = ≤ 66 pair tests.
 T3 Bots are incremental: paths from BFS distance fields cached per goal tile (flags, bases, switches) and per rule set
@@ -49,7 +52,9 @@ T7 Determinism for prediction: movement integrates with fixed dt = 1/TICK, no wa
 N1 Map tiles are sent once at match start (or with a version key), never in the per-tick view.
 N2 Per-player view ≤ 4 KB JSON median, ≤ 8 KB at the projectile cap (coords rounded to int px, angles to 2 dp).
    Pytest prints the size at the T1 scenario and asserts ≤ 8 KB.
-N3 Fog never leaks: the view for a player contains no enemy ship, projectile, mine, or fx event whose position is
+N3 Changed by owner decision 2026-12-12 ("no fog of war in this game"): dropped. Every player sees the whole arena within their
+   screen; walls hide nothing. Only personal events (carrier hints) go to one player, and `summary()` only after the
+   end (both tested). Original text, superseded: Fog never leaks: the view for a player contains no enemy ship, projectile, mine, or fx event whose position is
    outside that player's sight (T2), except flag carriers (rule) and own-team-owned objects. Enemy mines are never
    sent unless in sight. Pytest per entity kind, incl. fx/sound events and the end-board `summary()` (only after end).
 N4 Prediction support: client inputs carry an int `seq` (clamped 0..2^31); the view echoes the last processed `seq`
@@ -75,7 +80,8 @@ S5 Credentials: `SKIMMER_SKIRMISH_*` only via `ARCADE_GAMES` + `ensure_game_app`
 C1 Static arena drawn once into offscreen chunk canvases (≤ 1024 px each); per frame only blit visible chunks.
    Animated tiles (conveyors, teleporters, switches) redraw only on-screen ones, ≤ 150 drawImage for them per frame.
 C2 Offscreen canvases total ≤ 48 MB (w x h x 4 x DPR²). Arena size ≤ 64 x 64 tiles; backing store DPR capped at 2.
-C3 Fog: one composite per frame (cached visibility polygon or a low-res fog canvas updated ≤ 15 Hz), not per-tile
+C3 Changed by owner decision 2026-12-12 ("no fog of war in this game"): dropped, no fog layer in the client. Original text,
+   superseded: Fog: one composite per frame (cached visibility polygon or a low-res fog canvas updated ≤ 15 Hz), not per-tile
    fills. ≤ 1.5 ms of the 8 ms arena line.
 C4 Zero per-frame allocation in the draw/predict path: pooled particles (≤ 300 live), reused interpolation buffers,
    no array spread/map/filter per frame over entities. Heap flat over 2 min (no sawtooth > 2 MB).

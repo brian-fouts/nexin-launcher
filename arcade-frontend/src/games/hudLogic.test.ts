@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import css from "./hud.css?raw";
 import {
-  AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, MAX_RESOURCES, nextCameraMode, resourceSlots, selectionHtml, STOP_KEY,
+  AffordTip, CAMERA_KEY, cameraKeyOf, cameraLabel, fmtAmount, MAX_RESOURCES, nextCameraMode, resourceSlots, selectionHtml, STOP_KEY,
   worldBiggerThanScreen, type Storage, scoreboardHtml,
 } from "./hudLogic";
 
@@ -49,6 +49,10 @@ describe("camera mode and hotkeys", () => {
     expect(cameraLabel("manual")).toBe("Camera: Manual");
     expect(CAMERA_KEY).toBe("c");
     expect(STOP_KEY).toBe("s");
+  });
+  it("a game can move the camera key off C (Skimmer Skirmish: V, its C is the Loadout)", () => {
+    expect(cameraKeyOf()).toBe("c");
+    expect(cameraKeyOf("V")).toBe("v");
   });
   it("the toggle only matters when the world is bigger than the screen", () => {
     expect(worldBiggerThanScreen(1280, 720, 1, 1280, 720)).toBe(false);
