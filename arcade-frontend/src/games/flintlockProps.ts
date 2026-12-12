@@ -360,6 +360,12 @@ export class Props {
     this.tar.mesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** A small bright spark (a shot passing through a Gunner in their spawn grace): pooled glow particles. */
+  spark(x: number, y: number, gy: number) {
+    this.glow.emit({ x, y: gy + 40, z: y, life: 0.35, size: 14, endSize: 4, color: "#fff7c2", endColor: "#ffd34a",
+      spread: 140, count: 6, gravity: 300 });
+  }
+
   /** A small smoke puff (a ball hitting a wall). */
   puff(x: number, y: number, gy: number) {
     this.smoke.emit({ x, y: gy + 40, z: y, life: 0.8, size: 10, endSize: 24, color: "#b9b2a6", alpha: 0.5, spread: 20, count: 3 });

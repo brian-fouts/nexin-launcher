@@ -15,6 +15,7 @@ import {
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
+import { MARK_SLOTS, ProtectedMarks, protectedText } from "./flintlockGrace";
 import { arenaStatusLine, flintPixelRatio } from "./flintlockArena";
 import { sizeCanvas, type GameClient, type GameCtx } from "./types";
 
@@ -45,6 +46,8 @@ export default function flintlock(c: GameCtx): GameClient {
   let walkTo: { x: number; y: number; t0: number } | null = null; // right-click walk target, drawn as a marker
   const aim = { x: 0, y: 0 };
   const floats: { x: number; y: number; text: string; color: string; t0: number }[] = [];
+  const marks = new ProtectedMarks(); // "Protected" where a shot passed through someone in their spawn grace
+  let bannerText = "";
   const isPlayer = c.role === "player";
   // Supplies (B: gadgets) and the Armory (C: guns), two popovers, one open at a time (owner 2026-12-11: "selecting
   // your class/gun should be a seperate shop from the one that sells consumables").
@@ -217,6 +220,7 @@ export default function flintlock(c: GameCtx): GameClient {
         else if (e.k === "roll") play("whoosh1|whoosh2", { vol: 0.3, gap: 0.1 });
         else if (e.k === "splinter") play("wrench", { vol: 0.4 });
         else if (e.k === "block") play("anvil", { vol: 0.15, gap: 0.15 });
+        else if (e.k === "blocked") { scene.blocked(e.x, e.y); marks.add(e.x, e.y, now); play("anvil", { vol: 0.2, gap: 0.15 }); }
         else if (e.k === "sudden") { say("<b>Sudden death</b>: the next capture wins"); c.toast("Sudden death! Next capture wins", "#ffd34a"); }
       }
       // the HUD: coins first, then the score, clock and your record
@@ -260,8 +264,13 @@ export default function flintlock(c: GameCtx): GameClient {
           hint: canShop(me) ? "Supplies (B) sell gadgets; the Armory (C) swaps guns" : "Your base (the flag between your banners and braziers) has Supplies (B) and the Armory (C)",
         });
         shell.afford(me.coins, order.gadgets.map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press B" })));
-        banner.textContent = !me.alive ? `Respawning in ${Math.ceil(me.rs)}` : me.fl !== null && me.fl !== undefined ? "You have the flag: bring it home!" : "";
-        banner.classList.toggle("show", !!banner.textContent);
+        const sh = (g.p as any[]).find((p) => p.id === me.id)?.sh;
+        const text = !me.alive ? `Respawning in ${Math.ceil(me.rs)}` : me.fl !== null && me.fl !== undefined ? "You have the flag: bring it home!" : protectedText(sh);
+        if (text !== bannerText) { // the DOM is written only when the text changes ("Protected n": once a second, F8)
+          bannerText = text;
+          banner.textContent = text;
+          banner.classList.toggle("show", !!text);
+        }
       }
     },
 
@@ -370,6 +379,17 @@ export default function flintlock(c: GameCtx): GameClient {
         g2.font = "700 16px system-ui, sans-serif";
         g2.fillStyle = f.color;
         g2.fillText(f.text, s.x, s.y);
+        g2.globalAlpha = 1;
+      }
+      // "Protected": a shot passed through someone in their spawn grace (fixed pool, nothing made per frame)
+      for (let i = 0; i < MARK_SLOTS; i++) {
+        const k = marks.age(i, now);
+        if (k < 0) continue;
+        const s = scene.toScreen(marks.x[i], marks.y[i], 80 + 40 * k, w, h);
+        g2.globalAlpha = 1 - k;
+        g2.font = "700 14px system-ui, sans-serif";
+        g2.fillStyle = "#fff3b0";
+        g2.fillText("Protected", s.x, s.y);
         g2.globalAlpha = 1;
       }
       // old feed lines fade

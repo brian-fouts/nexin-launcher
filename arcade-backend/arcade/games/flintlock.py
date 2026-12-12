@@ -4,7 +4,7 @@
 
 What makes it play like that genre:
 - Shots are 3D balls under gravity. They hit the first thing in their path: ground, walls, mantlets, allies (who block
-  but take no damage) and enemies. Shooting up at a cliff without a clear line hits the cliff.
+  but take no damage) and enemies. A Gunner in their spawn grace is passed through. Shooting up at a cliff without a clear line hits the cliff.
 - Heights: tiles have levels 0-2 joined by ramps. You see your level and below, not up a cliff (except close to it);
   walls and cliffs block sight. The server sends only what you can see (anti-cheat).
 - The bounty economy: every kill pays (victim's streak + 1) x 5 coins, so a hot streak makes you a target.
@@ -29,12 +29,13 @@ ROLL_DIST, ROLL_TIME, ROLL_CD = 150, 0.3, 3.0
 VIEW = 760  # how far you see
 SEE_UP = 150  # you see someone above you (up a cliff) only this close
 HP = 100
-RESPAWN, SHIELD = 8.0, 4.0
+RESPAWN, SHIELD = 8.0, 5.0  # SHIELD: the spawn grace (no damage, tar or knockback; see _break_shield)
 START_COINS, INCOME_EVERY, PAY = 50, 2.5, 5  # kill pays (victim streak + 1) x PAY
 SWAP_LOCK = 5.0
 FLAG_TOUCH, CAPTURE_R = 34, 80
 FLAG_RETURN, NEW_FLAG = 10.0, 10.0
 BASE_R = 320  # armory and gadget shop: within this of your flag base
+GRACE_R = 2 * BASE_R  # the spawn grace ends past this from your own flag base (the spawn zone)
 MERCY = 3
 SUDDEN_MAX = 300.0  # sudden death that long ends in a draw
 G_BALL = 250  # gravity on gun balls (they drop a little)
@@ -504,8 +505,27 @@ class Game(BaseGame):
             if abs(g.kx) + abs(g.ky) < 5:
                 g.kx = g.ky = 0.0
         g.a = math.atan2(g.ay - g.y, g.ax - g.x)
+        if g.shield > 0 and dist(g.x, g.y, *self.arena.flag[g.team]) > GRACE_R:
+            self._break_shield(g)  # left the spawn zone
         self._gun(g, dt)
         self._pickups(g)
+
+    @staticmethod
+    def _break_shield(g):
+        """The one way the spawn grace ends early: firing, a gadget, touching any flag, taking a power-up, or leaving
+        the spawn zone. Moving, walking to, rolling, buying, swapping and aiming keep it."""
+        g.shield = 0.0
+
+    @staticmethod
+    def _knock(v, kx, ky):
+        """Every knockback on a Gunner goes through here: none while in the spawn grace; capped at KNOCK_MAX."""
+        if v.shield > 0:
+            return
+        v.kx += kx
+        v.ky += ky
+        sp = math.hypot(v.kx, v.ky)
+        if sp > KNOCK_MAX:
+            v.kx, v.ky = v.kx / sp * KNOCK_MAX, v.ky / sp * KNOCK_MAX
 
     def _move(self, g, dx, dy, rolling=False):
         ar = self.arena
@@ -548,7 +568,7 @@ class Game(BaseGame):
         return g.x + math.cos(g.a) * (R + 6), g.y + math.sin(g.a) * (R + 6), self.arena.ground(g.x, g.y) + GUN_Z
 
     def _fire(self, g, gun):
-        g.shield = 0.0  # firing ends the spawn shield
+        self._break_shield(g)
         g.firing = 0.0
         self.sid += 1
         grp = {"hit": False}
@@ -612,7 +632,8 @@ class Game(BaseGame):
             x2, y2, z2 = x1 + s["vx"] * h, y1 + s["vy"] * h, z1 + s["vz"] * h
             moved = math.hypot(x2 - x1, y2 - y1)
             # bodies (enemies take the hit; allies block it; the owner's own shot never hits the owner)
-            best, who = 2.0, None
+            # a Gunner in their spawn grace is passed through (enemy or ally): the shot flies on
+            best, who, ghost = 2.0, None, None
             for g in self.gunners.values():
                 if not g.alive or g.pid == s["o"]:
                     continue
@@ -621,7 +642,11 @@ class Game(BaseGame):
                     zt = z1 + (z2 - z1) * t
                     gz = ar.ground(g.x, g.y)
                     if gz - 4 <= zt <= gz + BODY_H:
-                        best, who = t, g
+                        if g.shield > 0:
+                            if ghost is None or t < ghost[0]:
+                                ghost = (t, g)
+                        else:
+                            best, who = t, g
             # mantlets, kegs, barrels
             thing = None
             for m in self.mantlets:
@@ -648,6 +673,9 @@ class Game(BaseGame):
                     break
             if gt is not None and gt < best:
                 best, who, thing = gt, None, ("ground", None)
+            if ghost is not None and ghost[0] <= best and not s["grp"].get("bk"):
+                s["grp"]["bk"] = True  # once per trigger pull, however many pellets pass through
+                self.emit("blocked", x=r1(ghost[1].x), y=r1(ghost[1].y), pid=ghost[1].pid)
             if best <= 1.0:
                 px, py, pz = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best, z1 + (z2 - z1) * best
                 self._impact(s, px, py, pz, who, thing)
@@ -674,11 +702,7 @@ class Game(BaseGame):
                     d = math.hypot(s["vx"], s["vy"]) or 1
                     rng0 = s.get("rng0") or 1
                     close = max(KNOCK_FAR, 1 - (rng0 - s["left"]) / rng0)
-                    who.kx += s["vx"] / d * s["knock"] * 4 * close
-                    who.ky += s["vy"] / d * s["knock"] * 4 * close
-                    sp = math.hypot(who.kx, who.ky)
-                    if sp > KNOCK_MAX:
-                        who.kx, who.ky = who.kx / sp * KNOCK_MAX, who.ky / sp * KNOCK_MAX
+                    self._knock(who, s["vx"] / d * s["knock"] * 4 * close, s["vy"] / d * s["knock"] * 4 * close)
                 self.emit("hit", x=who.x, y=who.y, pid=who.pid)
             else:
                 self.emit("block", x=x, y=y)
@@ -831,7 +855,7 @@ class Game(BaseGame):
         elif item == "tonic":
             g.heal = TONIC[1]
         g.inv[item] -= 1
-        g.shield = 0.0
+        self._break_shield(g)
         self.emit("use", pid=g.pid, item=item, x=g.x, y=g.y)
         return True
 
@@ -841,6 +865,7 @@ class Game(BaseGame):
             if p["k"] and dist(g.x, g.y, p["x"], p["y"]) <= R + 16 and abs(self.arena.level(p["x"], p["y"]) - lv) <= 0.51:
                 if p["k"] == "ward" and g.carry is not None:
                     continue  # no ward for flag carriers
+                self._break_shield(g)
                 g.buffs[p["k"]] = POWERUPS[p["k"]]
                 if p["k"] == "ward":
                     g.ward = WARD_HP
@@ -896,12 +921,14 @@ class Game(BaseGame):
                 if dist(g.x, g.y, f["x"], f["y"]) > FLAG_TOUCH or abs(flv - lv) > 0.51:
                     continue
                 if f["team"] != g.team and g.carry is None:
+                    self._break_shield(g)
                     f.update(state="carried", pid=g.pid)
                     g.carry = f["team"]
                     g.buffs.pop("ward", None)
                     g.ward = 0.0
                     self.emit("flag", e="taken", tm=f["team"], who=g.name, pid=g.pid, x=g.x, y=g.y)
                 elif f["team"] == g.team and f["state"] == "dropped":
+                    self._break_shield(g)
                     self._flag_home(f)
                     g.returns += 1
                     self.emit("flag", e="returned", tm=f["team"], who=g.name, x=f["x"], y=f["y"])
@@ -948,7 +975,7 @@ class Game(BaseGame):
         # walk the distance field toward the goal tile
         g.mx, g.my = self._bot_steer(g, ai["goal"])
         # fight: the nearest enemy on my screen, in my gun's reach (carriers first)
-        foes = self._bot_look(g)
+        foes = [e for e in self._bot_look(g) if e.shield <= 0]  # never a target in their spawn grace
         g.fire = False
         if not foes:
             g.ax, g.ay = g.x + g.mx * 200, g.y + g.my * 200
@@ -1077,7 +1104,7 @@ class Game(BaseGame):
             "t": round(self.time_left), "sd": self.sudden, "score": self.score, "mercy": MERCY,
             "p": [{"id": g.pid, "n": g.name, "tm": g.team, "x": r1(g.x), "y": r1(g.y), "a": round(g.a, 2),
                    "hp": round(g.hp), "wd": round(g.ward), "gun": g.gun, "st": g.streak,
-                   "fl": -1 if g.carry is None else g.carry, "sh": g.shield > 0, "rl": g.roll > 0,
+                   "fl": -1 if g.carry is None else g.carry, "sh": math.ceil(g.shield * 10), "rl": g.roll > 0,
                    "bf": sorted(g.buffs), "tar": g.stuck > 0 or g.slow > 0, "f": g.firing < 0.25}
                   for g in self.gunners.values() if g.alive and seen_g(g)],
             "pr": [[s["id"], r1(s["x"]), r1(s["y"]), r1(s["z"]), round(s["vx"]), round(s["vy"]), round(s["vz"]),

@@ -54,7 +54,7 @@ Teammates and flag carriers are always visible. Firing reveals you for 1 s.
 
 | Thing | Value |
 |---|---|
-| Health | 100. Respawn after 8 s with a 4 s shield (design doc Part 3; the brief said 10/5) |
+| Health | 100. Respawn after 8 s with a 5 s spawn grace (no damage, tar or knockback; shots pass through; ends on firing, a gadget, a flag or power-up touch, or going > 640 u from your flag; owner 2026-12-11) |
 | Move | 250 u/s. Roll: 150 u in 0.3 s, 3 s cooldown, and the only way down a cliff |
 | Coins | 50 at the start, +1 per 2.5 s, a kill pays (streak + 1) x 5 |
 | Flags | Touch to take. A capture needs only the enemy flag in your circle. A dropped flag goes home after 10 s (or when touched by its team). A new flag appears 10 s after a capture |
@@ -216,7 +216,8 @@ are. Collision stays exactly as it is: the drawn ground keeps `tileBox` tops and
 - **Flag rooms:** a team flag on a stone flag stand (Kenney `flag` / `flag-banner-long`, team colour on the cloth), plus
   team banners on the room's walls or poles at its edge. No ring and no disc. The capture radius stays a server number.
   The art-director decides how the room reads.
-- **Shield** (4 s after respawn): a pale rim sheen on the Gunner's own material, not a pulsing ring.
+- **Shield** (5 s spawn grace): a pale rim sheen on the Gunner's own material plus a bright ground ring with a
+  countdown arc (step 5 of the 2026-12-11 owner feedback); "Protected n" on the banner.
 - **Props** (CC0 only, credited):
   - powder barrel (red-painted), powder keg (smaller, its fuse glows while lit), mantlet (a wooden pavise)
   - power-ups as potion bottles or rune stones: Ward, Fury and Haste keep the `POWER_LOOK` colours
@@ -663,6 +664,12 @@ protected enemies; keys on `e.code` (AZERTY) with bomb/tonic on Q/E.
    behind; a `blocked` event is emitted; a bot never picks a protected enemy as its target; shielded takes no shot, blast or tar;
    enemy blunderbuss point-blank leaves hp and kx/ky unchanged; bots same; F9: 600 ticks at 12 bots within 10%.
    Deploy arcade-backend arcade-frontend.
+   *Done 2026-12-12:* backend `SHIELD = 5.0`, `GRACE_R = 2 x BASE_R`, `_break_shield` (fire, `use`, enemy flag
+   pickup, own-flag return, power-up, per-tick zone check), `_knock` (the shot knock; no blast knock exists), shots
+   pass through protected Gunners (ally or enemy) with one `blocked` event per trigger pull, bots' fight target
+   skips `shield > 0`, `sh` = int tenths. Client flintlockGrace.ts: pooled ring + drawRange arc per protected Gunner,
+   "Protected n" banner written on change, `blocked` -> pooled glow spark + a 6-slot "Protected" marker pool;
+   `sh === true` reads as on with no arc. Tests: test_flintlock (grace block), flintlockGrace.test.ts.
 
 **Done means** (verifier, arcade.loki-console.com Flintlock Flags vs bots): respawning, walking into the base and
 fighting there never opens a popover; B opens Supplies (gadgets only), C opens the Armory (guns only), one at a time,

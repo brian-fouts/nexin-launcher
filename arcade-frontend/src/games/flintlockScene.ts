@@ -12,13 +12,14 @@ import { ArenaView } from "./flintlockArenaView";
 import { KIT_PIECES, kitUrl, parseGlb, type Kit, type KitMesh } from "./flintlockKit";
 import { Gunner, UNITS_PER_M, loadGunnerArt, type GunnerArt } from "./flintlockGunner";
 import { Props } from "./flintlockProps";
+import { GraceRings, graceFrac, graceLeft } from "./flintlockGrace";
 import { base } from "./flintlockAssets";
 
 const CAM = { up: 820, back: 430, fov: 45 };
 const RUN = 250; // the server's run speed (haste x1.4, tar x0.5): drives the run clip's pace
 
 export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: number; moving: boolean; rolling: boolean;
-  firing: boolean; carry: number; shield: boolean; buffs: string[]; tar?: boolean };
+  firing: boolean; carry: number; shield: number | boolean; buffs: string[]; tar?: boolean }; // shield: the server's `sh`
 type Actor = { g: Gunner; tm: number; seen: number; diedAt: number | null };
 
 export class FlintScene {
@@ -32,6 +33,7 @@ export class FlintScene {
   private art: GunnerArt | null = null;
   private artState: ArenaStatus = "loading";
   readonly props = new Props();
+  readonly grace = new GraceRings(); // the spawn-grace rings, pooled (F8)
   private roomsBuilt = false;
   private look = new THREE.Vector3();
   private dead = false;
@@ -52,7 +54,7 @@ export class FlintScene {
     // exactly two lights (L5); flintlockArenaView sets them to the arena's look
     this.sun.position.set(-600, 1200, 400);
     this.metres.scale.setScalar(UNITS_PER_M);
-    this.scene.add(this.sun, this.hemi, this.metres, this.props.group);
+    this.scene.add(this.sun, this.hemi, this.metres, this.props.group, this.grace.group);
     loadGunnerArt().then((art) => this.warmGunners(art)).then(() => { if (!this.dead) this.artState = "ready"; })
       .catch((e) => { console.error("[capture-the-flag] Gunner art failed to load", e); this.artState = "error"; });
     this.props.load().then(() => this.rooms())
@@ -196,6 +198,9 @@ export class FlintScene {
 
   hit(pid: string, now: number) { this.actors.get(pid)?.g.pulse("hit", now); }
 
+  /** A shot passed through a protected Gunner: a small pooled spark at their chest. */
+  blocked(x: number, y: number) { this.props.spark(x, y, this.ground(x, y)); }
+
   /** An explosion: pooled fire, smoke and sparks, and a scorch mark that fades. */
   boom(x: number, y: number, r: number, now: number) {
     const gy = this.ground(x, y);
@@ -210,6 +215,7 @@ export class FlintScene {
   // ------------------------------------------------------------------ the frame
   draw(now: number, dt: number, players: PlayerDraw[], g: any) {
     if (!this.hs || !this.st || this.arenaState !== "ready") return; // no fallback shapes: the HUD says loading
+    this.grace.begin();
     if (this.art) {
       for (const p of players) {
         let a = this.actors.get(p.id);
@@ -218,8 +224,11 @@ export class FlintScene {
         a.diedAt = null;
         a.g.root.visible = true;
         const speed = p.moving ? RUN * (p.buffs?.includes("haste") ? 1.4 : 1) * (p.tar ? 0.5 : 1) : 0;
-        a.g.update(now, dt, { x: p.x, y: p.y, z: this.ground(p.x, p.y), a: p.a, speed, rolling: p.rolling, cranking: false,
-          shield: p.shield, shieldLeft: 1 });
+        const left = graceLeft(p.shield);
+        const gz = this.ground(p.x, p.y);
+        a.g.update(now, dt, { x: p.x, y: p.y, z: gz, a: p.a, speed, rolling: p.rolling, cranking: false,
+          shield: left > 0, shieldLeft: left });
+        if (left > 0) this.grace.put(p.x, gz, p.y, graceFrac(p.shield));
       }
       for (const [id, a] of this.actors) {
         if (a.seen === now) continue;
@@ -228,6 +237,7 @@ export class FlintScene {
         if (a.diedAt !== null || now - a.seen > 30000) { a.g.dispose(); this.actors.delete(id); }
       }
     }
+    this.grace.end();
     this.props.update(now, dt, g, (x, y) => this.ground(x, y), players);
     this.renderer.render(this.scene, this.camera);
   }
@@ -239,6 +249,7 @@ export class FlintScene {
     this.actors.clear();
     this.arenaView?.dispose();
     this.arenaView = null;
+    this.grace.dispose();
     this.renderer.dispose();
   }
 }

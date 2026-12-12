@@ -178,9 +178,209 @@ def test_spawn_shield_blocks_damage_and_ends_when_you_fire():
     b.shield = 4.0
     g.damage(b, 50, a, "musket")
     assert b.hp == 100
-    put(b, 14.5, 1.5)
-    fire_once(g, b, (18 * T, 1.5 * T), seconds=0.1)
+    b.x, b.y = g.arena.spawns[1][0]
+    fire_once(g, b, (b.x - 4 * T, b.y), seconds=0.1)
     assert b.shield == 0.0
+
+
+# ------------------------------------------------------------------------------------------------ spawn grace (step 5)
+@pytest.fixture
+def wide_zone(monkeypatch):
+    """Grace tests that play away from the bases: the spawn zone covers the whole arena."""
+    monkeypatch.setattr(F, "GRACE_R", 10 ** 6)
+
+
+def test_the_grace_lasts_five_seconds_idle_and_shows_as_tenths():
+    g = game("Old Fort")
+    g.add_player("a", "A")
+    a = g.gunners["a"]
+    assert a.alive and a.shield == F.SHIELD == 5.0
+    run(g, 4.9)
+    assert a.shield > 0
+    sh = next(p["sh"] for p in g.view("a")["p"] if p["id"] == "a")
+    assert isinstance(sh, int) and 1 <= sh <= 2
+    run(g, 0.2)
+    assert a.shield == 0 and next(p["sh"] for p in g.view("a")["p"] if p["id"] == "a") == 0
+
+
+@pytest.mark.parametrize("name", list(ARENAS))
+def test_every_spawn_is_inside_the_spawn_zone(name):
+    ar = F.Arena(name)
+    for t in (0, 1):
+        for sx, sy in ar.spawns[t]:
+            assert F.dist(sx, sy, *ar.flag[t]) < F.GRACE_R - 2 * F.R, (name, t)
+
+
+def test_moving_rolling_buying_swapping_and_aiming_keep_the_grace(wide_zone):
+    g = game()
+    a, _ = two(g)
+    a.x, a.y = g.arena.flag[0]
+    a.x += 3 * T
+    a.shield = F.SHIELD
+    for msg in ({"mx": 1, "my": 0}, {"mx": 0, "my": 0, "go": [a.x - 2 * T, a.y]}, {"act": "roll"},
+                {"act": "buy", "item": "bomb"}, {"act": "gun", "gun": "mortar"}, {"ax": 0, "ay": 0},
+                {"act": "stop"}):
+        g.command("a", msg)
+        run(g, 0.1)
+        assert a.shield > 0, msg
+
+
+def test_fire_use_flags_power_ups_and_leaving_the_zone_end_the_grace(wide_zone, monkeypatch):
+    def fresh(arena="Quarry"):
+        g = game(arena)
+        a, b = two(g)
+        a.shield = F.SHIELD
+        return g, a, b
+
+    g, a, _ = fresh()  # firing
+    put(a, 11.5, 12.5)
+    g.command("a", {"fire": True, "ax": 15 * T, "ay": 12.5 * T})
+    run(g, 0.1)
+    assert a.shield == 0
+    g, a, _ = fresh()  # a gadget
+    a.inv["tonic"] = 1
+    assert g.use(a, "tonic") and a.shield == 0
+    g, a, _ = fresh()  # the enemy flag
+    a.x, a.y = g.arena.flag[1]
+    run(g, 0.1)
+    assert a.carry == 1 and a.shield == 0
+    g, a, b = fresh()  # returning your own dropped flag
+    put(b, 11.5, 12.5)
+    g.flags[0].update(state="dropped", x=b.x, y=b.y, timer=F.FLAG_RETURN)
+    a.x, a.y = b.x, b.y
+    run(g, 0.1)
+    assert g.flags[0]["state"] == "home" and a.shield == 0
+    g, a, _ = fresh()  # a power-up
+    p = g.power[0]
+    assert p["k"]
+    a.x, a.y = p["x"], p["y"]
+    run(g, 0.1)
+    assert p["k"] is None and a.shield == 0
+    monkeypatch.setattr(F, "GRACE_R", 2 * F.BASE_R)  # leaving the spawn zone, checked every tick
+    g, a, _ = fresh("Old Fort")
+    a.x, a.y = g.arena.spawns[0][0]
+    run(g, 0.1)
+    assert a.shield > 0
+    fx, fy = g.arena.flag[0]
+    far = next((x, y) for x, y in g.arena.powerups + g.arena.spawns[1] if F.dist(x, y, fx, fy) > F.GRACE_R)
+    a.x, a.y = far
+    for p in g.power:
+        p["k"] = None
+    run(g, 0.1)
+    assert a.shield == 0
+
+
+def test_a_ball_passes_through_a_protected_enemy_and_hits_the_carrier_behind(wide_zone):
+    g = game()
+    a, b = two(g)
+    g.seat("d", "D", 1)
+    d = g.gunners["d"]
+    assert d.team == b.team
+    d.shield, d.carry = 0.0, 0
+    put(a, 11.5, 12.5)
+    put(b, 13.5, 12.5)
+    put(d, 15.5, 12.5)
+    b.shield = F.SHIELD
+    g.fx.clear()
+    kinds = fire_once(g, a, (d.x, d.y))
+    assert b.hp == 100 and d.hp == 50
+    assert kinds.count("blocked") == 1 and "hit" in kinds
+    blocked = next(e for e in g.fx if e["k"] == "blocked")
+    assert blocked["pid"] == "b"
+
+
+def test_a_protected_ally_does_not_block_either(wide_zone):
+    g = game()
+    a, b = two(g)
+    g.add_player("c", "C")
+    c = g.gunners["c"]
+    assert c.team == a.team
+    c.shield = F.SHIELD
+    put(a, 11.5, 12.5)
+    put(c, 13.5, 12.5)
+    put(b, 15.5, 12.5)
+    kinds = fire_once(g, a, (b.x, b.y))
+    assert c.hp == 100 and b.hp == 50 and "block" not in kinds and "blocked" in kinds
+
+
+def test_point_blank_blunderbuss_on_a_protected_enemy_does_nothing(wide_zone):
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 12.5)
+    put(b, 12.8, 12.5)
+    b.shield = F.SHIELD
+    kinds = fire_once(g, a, (b.x, b.y), gun="blunderbuss", seconds=0.1)
+    assert b.hp == 100 and b.kx == 0 and b.ky == 0
+    assert kinds.count("blocked") == 1, "one marker per trigger pull, not one per pellet"
+    g._knock(b, 900, 0)  # every knockback goes through the one guard
+    assert b.kx == 0
+    b.shield = 0.0
+    g._knock(b, 5 * F.KNOCK_MAX, 0)
+    assert b.kx == pytest.approx(F.KNOCK_MAX)
+
+
+def test_a_protected_gunner_takes_no_blast_or_tar(wide_zone):
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 12.5)
+    put(b, 16.5, 12.5)
+    b.shield = F.SHIELD
+    g.explode(b.x, b.y, g.arena.ground(b.x, b.y) + 20, 200, 80, 40, a, a.team, "gadgets")
+    assert b.hp == 100
+    a.inv["tar"] = 1
+    a.ax, a.ay = b.x, b.y
+    assert g.use(a, "tar")
+    run(g, 2.0)
+    assert b.stuck == 0 and b.slow == 0
+
+
+def _bot_facing(g, foe_shield):
+    pid = g.add_bot(team=0)
+    bot = g.gunners[pid]
+    g.seat("e", "E", 1)
+    e = g.gunners["e"]
+    assert e.team == 1
+    bot.shield = 0.0
+    bot.ai["throw"] = 99.0
+    put(bot, 11.5, 12.5)
+    put(e, 14.5, 12.5)
+    e.shield = foe_shield
+    g._bot(bot, 0.05)
+    return bot, e
+
+
+def test_bots_never_target_a_protected_enemy(wide_zone):
+    bot, _ = _bot_facing(game(), F.SHIELD)
+    assert not bot.fire
+    bot, e = _bot_facing(game(), 0.0)
+    assert bot.fire and F.dist(bot.ax, bot.ay, e.x, e.y) < 120
+
+
+def test_a_bot_follows_the_same_grace_rules(wide_zone):
+    g = game()
+    pid = g.add_bot(team=0)
+    bot = g.gunners[pid]
+    put(bot, 11.5, 12.5)
+    bot.shield = F.SHIELD
+    g.damage(bot, 50, None, "musket")
+    assert bot.hp == 100
+    bot.fire, bot.cd, bot.lock = True, 0.0, 0.0
+    bot.ax, bot.ay = 15 * T, 12.5 * T
+    g._gun(bot, 0.05)
+    assert bot.shield == 0
+
+
+def test_six_hundred_ticks_of_twelve_bots_stay_fast():
+    """F9: the grace checks are O(1) per Gunner; 600 ticks (30 s) of a full 12-bot match stay well inside real time."""
+    import time
+    g = F.Game({"arena": "Old Fort"}, random.Random(3))
+    for _ in range(12):
+        g.add_bot()
+    g.begin()
+    t0 = time.perf_counter()
+    for _ in range(600):
+        g.step(1.0 / g.TICK)
+    assert time.perf_counter() - t0 < 6.0
 
 
 # ------------------------------------------------------------------------------------------------ economy
