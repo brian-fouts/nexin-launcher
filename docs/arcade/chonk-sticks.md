@@ -1281,3 +1281,123 @@ by level 10 i should be able to bounce my hook off of their back wall and into t
 - Economy model: reach is capped at both banks (2 x BANK). Hook length is now the strong stat on purpose: about 3.0 KD
   vs base from level 5 on (no gain past 5). It is out of bands 3/4, which now cover the other six (test
   `test_hook_length_is_the_strong_stat` pins it). Even-vs-even TTK band 1.10 -> 1.15 (1.12 measured).
+
+## Inventory items brief (inventory step 1, game-designer, 2026-12-12)
+
+For the level-designer: constants at the top of chonk.py (unused until step 2) and a math-only extension of
+`test_chonk_economy.py` (formulas, < 1 s, no ticks). Covers all 8 owner items, fog radii and the rockless map.
+Proposed numbers may move; the Done-means bands are what count. **Pending Q3 (river walkability):** the fountain
+radius, river layout and every river-walking number are not set here (see "Pending Q3"); nothing below assumes an
+answer. Numbers use origin/main: base range 818 (+155/level), HOOK_SPEED 1230, THROW_CYCLE 3.1 s, HP 100,
+hook 35 + chomp 30, G_K ("kill gold" to the killer) = TEAM_SHARE + BOUNTY_BASE + 2 x 8 bought levels = 136.
+
+### Mechanic introduction (one match; the shop is the pacing)
+| When | New | Teaches |
+|---|---|---|
+| Spawn | enemy bank fogged; your hook tip lights a circle as it flies | throwing scouts; aim at last-seen |
+| First shop (300 g) | only Flare (100), Totem (75), Wall (150) are affordable | cheap consumables first, one at a time |
+| ~2-4 kills in | permanents (350-450) become affordable, one per shop visit | pick a play style, not all of them |
+| Being dragged across | your circle reveals the enemy bank for your team | a stranded chonk is a scout |
+Accepted flag: 8 items appear in the shop at once. Mitigation: price tiers gate them (above), every tooltip is one line
+of effect + one line of cost, and bots show each item in use within the first minutes (G7).
+
+### Fog (Q2): model and radii
+- `FOG_TIP_R = 140` (friendly hook tip, out and back), `FOG_ALLY_R = 160` (ally on the enemy bank, = 2 x a chonk-6
+  diameter: the dragger and its neighbours). Walls do not block sight (they stand on their owner's bank/river).
+- Model (the test implements exactly this): fight strip A = (HOOK_RANGE - RIVER_W) x H = 165k; sweep per throw
+  S = 2 r L + pi r^2 with L = 146 (mean tip depth into the enemy bank, a/2 of the reach budget 292); reveals per
+  enemy per s lam = n x min(1, S/A) / THROW_CYCLE; info age 1/lam; fog aim error e_f = min(150, 125 x 0.5 x age);
+  P_fog = c / (c + e + v t + e_f). Fog TTK factor = P / P_fog.
+- Computed (r 140, e=35 / 70): 5v5 1.45 / 1.36, 3v3 1.75 / 1.60, 1v1 2.08 / 1.86 (cap-bound: one hook can't scout).
+  Fog is symmetric, so KD is unchanged; it stretches matches. r 160 gives 5v5 1.36, 3v3 1.60, 1v1 still 2.08.
+- **Balance risk, for the owner (Q4):** at 1v1/2v2 the owner's fog roughly doubles time-to-kill (1v1 match ~2x as
+  long, mostly blind throws). Radii can't fix it (one hook scouts too little). Options for the owner: a short reveal
+  of a thrower when its hook leaves the fog, or accept it. Until answered, the bands below hold for 3v3-5v5 and
+  1v1/2v2 are printed only.
+
+### Item table (proposed)
+| Item | Kind | Price | Charges / cap | Cooldown | Effect numbers |
+|---|---|---|---|---|---|
+| Flare | consumable | 100 | 1 per buy, 3 per slot | 1 s | thrown at cursor, range 818 (base, no hook_length), 0.4 s flight, lands on river or enemy bank only; radius 200; 10 s; `team_shared` true, `enemy_sees` true, `works_while_dead` true (keeps burning); 2 per team (oldest replaced); reveals chonks, mines, totems |
+| Wall | consumable | 150 | 1, 2 per slot | 1 s | 24 x 120 vertical rect, centre within 300 of you, own bank or river, >= 20 from the enemy river edge; blocks walking (both teams) and all hooks (hooks bounce per the `bounce` rule); only enemy hook hits count: gone at 10 or 60 s; no sight block; 1 live per player (oldest replaced), 3 per team; gaps to edges/stall/other walls 0 or >= 88; never on a spawn slot, SHOP_REACH band, chonk, mine or totem |
+| Healing totem | consumable | 75 | 1, 2 per slot | 1 s | placed within 250, own bank or river; radius 110, 3 HP/s to every chonk inside (enemies too), 20 s (max 60 HP), body r 14; 1 live per player; two totems don't stack; killed by one enemy hook hit (the hook spends its catch, returns empty), an enemy mine blast or an enemy Giant's Arm landing within its body; own-team hooks pass through; fogged like any object |
+| Backhook | permanent | 400 | - | - | an empty return catches the first chonk it touches: drag + chomp, **no hook damage**, no bullseye; teammates rescued; shield ignores it; one catch per throw |
+| Bouncy | permanent | 300 | - | - | range x1.5 per bounce (current length), max **3 x HOOK_RANGE = 2454** or your own range if longer, at most 4 bounces per throw, then home; without it: one bounce as today |
+| Grappling hook | permanent | 400 | - | 15 s | range 600, flight 1600 u/s, pull 600 u/s; attaches to live Walls (any team) and the fountain (Q3); tip reveals fog (FOG_TIP_R); no hook throw while pulled; ends shield |
+| Giant's Arm | permanent | 400 | - | 20 s | grab a chonk within 100 (body edge to body edge), throw onto a chonk within 650 (centre to centre), 0.6 s lob; 20 damage to a thrown enemy, 20 to the enemy landed on (allies 0); in flight untargetable |
+| Land mines | permanent | 400 | 3 live | 1 s place, 20 s per mine back | placed within 250, own bank or river (not the enemy bank, stall band or spawn ring, >= 44 apart); arms after 1.5 s; triggers when an enemy chonk **walking** (or landing from Giant's Arm) has its body within 40; blast radius 70, 15 damage to each enemy; **dragged chonks don't trigger** (drags are not walking, as with the fountain); stealth: enemies see a mine only inside a Flare or within 100 of one of their chonks (hook tips don't reveal mines) |
+
+Choices made and why:
+- **Hooked mine = disarmed** (enemy hook): it rides back as cargo and fizzles; the owner's slot refills after 20 s.
+  Exploding on arrival would punish the counterplay the owner named and make blind throws into fog a trap; it would
+  also turn mines into anti-hook shields. An own-team hook drags it home and re-places it (re-arms in 1.5 s).
+- **Mines ignore drags** so no pair (damage 20 hook 52.5 + chomp 45 + mine 15 = 112.5) one-hook-kills a base chonk.
+  Same reason Backhook adds no hook damage and Giant's Arm stays at 20 (hook + chomp + landing = 85 at base damage).
+- **Bouncy cap 3 x base:** ray trace on the real map (fountain r 60-90 does not block it): the owner's own-back-wall ->
+  enemy-back-wall -> from-behind shot works from up to ~250 u off your back wall (2-4 bounces, paths 1950-2450);
+  2.5 x base only works within ~60 u. With hook length 5+ (1593+) you cross anyway, so Bouncy is the cheap trick-shot
+  route, not a hook-length substitute.
+- **Walls only on your side/river:** grapple-to-enemy-bank-Wall combos can't happen by rule (plan's combo check is N/A).
+- **Totem heals enemies (owner):** the cost is real only where enemies stand on your bank: dragged survivors chomped
+  next to it. Readable rule: "don't plant it where you chomp".
+
+### Value model (per use or per minute; buyer's view; 3v3-5v5 at e=35/70)
+- Kill value G_K = 136. Payback = price / value per use; consumables must pay back in 1-3 uses (3v3 and 5v5).
+- Flare: dHits = n x 10 / 3.1 x f_in x (P - P_fog), f_in = 0.5 (enemies flee the light); kills = dHits / 1.8.
+  5v5 0.35 kills = 48 g (2.1 uses), 3v3 39 g (2.6). 1v1 16 g (6 uses, printed only, Q4).
+- Wall: 60 s x 1/3.1 enemy throws at the sheltered chonk x cover 0.5 x P_fog = 1.6 hits avoided, minus own throws
+  bounced (0.25 x 19 x P_fog = 0.8 hits): net ~60 g (2.5 uses).
+- Totem: 3 HP/s x 20 s x 0.5 time in radius x 1.5 wounded allies x 0.5 = 22.5 HP = 0.35 hits = 0.19 deaths avoided =
+  26 g (2.9 uses).
+- Backhook: dHits per throw = (1 - P_fog) x k_ret x P_fog x 30/65, k_ret = 0.25 (a return comes from behind a target
+  that already dodged once): 5v5 +9.5% hit value. Bouncy: f_b = 0.10 of throws bounced; on them reach as hook length
+  ~8, plus the path's extra tip sweep (S x (1 + f_b)) counts as scouting. Grapple: incoming hits avoided per 15 s =
+  min(1, 0.32 x 15 x P_fog) x f_a 0.3 (anchor in range) x p_react 0.4. Giant's Arm: 40 damage per 20 s x 0.2 (an ally
+  within 100 and a seen enemy within 650) vs own hook DPS 65 x P_fog / 3.1. Mines: 15 x (3 / 20 s) x p_walk, where
+  p_walk counts survivors and Giant's Arm landings on your bank (river walkers: pending Q3).
+- Permanents enter the existing KD model as these rate / damage / incoming-hit factors; their price is charged as
+  price/100 levels against the even spread.
+
+### Pending Q3 (not set until the owner answers)
+Fountain radius vs RIVER_W 548 (an r-40 chonk passing either side with margin only matters if the river is walkable);
+whether Walls, mines and totems in the river are reachable on foot; mines' river-crossing value; the grapple ending at
+the fountain. Fixed regardless of Q3: fountain centre (MID, H/2); its reflection is the circle normal and counts as a
+bounce; it must block <= 10% of base throws between the two fight strips (lines from strip to strip crossing the
+circle + hook radius) and must not block the Bouncy back-wall shot (ray trace); the snack lane clears it.
+
+### Rockless map
+Rock checks (shadow 15-30%, cover pocket) are replaced: fog is the cover now. Spawn slots, walk times (3.99 / 5.29 s),
+fallbacks and `_path_to_shop` re-run with `ROCKS = []`. A Wall can be planted from every spawn slot within 1.0 s walk
+(chonk 0) / 2.5 s (chonk 6) of a legal spot that shelters it from the enemy river edge.
+
+### Bots (G7, fair perception, decisions every 0.5 s staggered)
+Buy: first shop Flare x2, then by pid one permanent (pid mod 6 over the six permanents, so every item shows up), then
+Wall/Totem; item gold 20-30% of a bot's spend. Flare at a last-seen enemy, else the fogged spot nearest a known enemy,
+<= 1 per 10 s. Wall between itself and the last-seen thrower when hit in the last 3 s. Totem when <= 60% HP and no
+enemy seen within 300. Grapple to an anchor when an enemy hook is within BOT_REACT and the pull leaves its path. Arm: an
+adjacent ally onto a seen enemy within 650 when that ally has >= 60% HP. Mines: keep 3 placed in its fight area.
+Bouncy: 20% of blind throws use a one-reflection mirror aim at a last-seen enemy.
+
+### Feedback
+Tooltip: effect + numbers + price + sell value. Toasts (stone + iron serif, not over play): "Flare: revealed N chonks",
+"Wall held N hooks", "Backhook catch!", "Bounce x3 hit!", "Mine hit Vic (15)", "Totem healed 42", "Thrown onto Vic (20)".
+Death tips: killed by a mine: "Mines hide in the fog: a Flare shows them, a hook disarms them"; died next to an enemy
+totem you could hook: "One hook kills a totem". Game-over and MATCHLOG: items bought/used per player and their numbers.
+
+### Done means (level-designer builds; I check the printed table)
+1. Constants at the top of chonk.py for every number in the table and the fog radii; nothing reads them yet.
+2. test_chonk_economy.py implements the fog model and prints the fog factor per team size; 3v3-5v5 <= 1.8 (e=35) and
+   5v5 <= 1.5; 1v1/2v2 printed (Q4).
+3. Consumables (Flare, Wall, Totem): payback 1-3 uses at 3v3 and 5v5, both aims.
+4. Each permanent alone, and every pair of items (28), at equal spend S = 12 and 18 vs the even spread: KD 0.90-1.10
+   (no uber item, no trap); the no-item build vs the 35%-items build: 0.85-1.15 both ways.
+5. No item, pair or stat + item combo kills a base chonk with one hook + chomp (assert on max damage 97.5 + every
+   item's damage that can land in the same drag: Backhook 0, mines 0 on drags, Arm landing separate action).
+6. Item gold share for the bot buy policy at 5v5 and 3v3 levels-per-match: 15-35%; at most 2 permanents affordable
+   by a 5v5 average player (no item is required to stay in band).
+7. Flare area <= 40% of the enemy bank and radius <= 300; 2 per team.
+8. Bouncy ray trace on the rockless map (fountain at r 60 and 90 as placeholders): a base hook from <= 250 off its back
+   wall hits an enemy mid-bank from behind via both back walls; path <= cap.
+9. Levels per match (check 7) re-run with fog-stretched match length: still 15-30.
+10. Rockless spawn/walk/path checks pass; Wall-from-spawn check above.
+11. This section gets the final constants and the printed table, one line per check.
