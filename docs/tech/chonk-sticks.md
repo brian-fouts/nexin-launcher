@@ -194,8 +194,8 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
 - C25 PASS: fit math tested (chonkFit.test.ts), terrain/fog cached layers (chonkTerrain.test.ts), HUD unchanged.
 
 ### Step 6 build (level-designer, 2026-12-12)
-- C26: `hook_length` in SHOP_STATS (whitelist; client still sends `{act:"buy", slot}`); range = 818 + 7/level, no
-  kill-level term. Level 20 reaches 410 of the 540-deep enemy bank, not the back edge: the game-designer's brief
+- C26: `hook_length` in SHOP_STATS (whitelist; client still sends `{act:"buy", slot}`); range = 818 + 6/level (938 at
+  20; fix round 1), no kill-level term. Level 20 reaches 390 of the 540-deep enemy bank, not the back edge: the game-designer's brief
   (Done means 4, no spawn camping) overrides "back edge +/- 20". Tick test with all 10 chonks at hook length 20 and
   >= 10 hooks in flight: green (test_chonk_hook_length.py, 4 ms asserted).
 - C27: `shopLayout(7)` fits at 1280x720 and 1920x1080 inside the real play area (site header + both HUD bars), 4x2
@@ -223,3 +223,9 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
 - C27 PASS (code/tests): shopLayout(7) fits 1280x720/1920x1080, hotkeys 1-7; icon pending (atlas <= 8 KB at art step).
 - C4 PASS: 5v5 59.9 fps at 4x throttle, ~11 calls / ~33k tris extrapolated (limits 15 / 40k).
 - C3 FAIL pre-existing (3.6 KB at 5v5), step 6 adds 16 B: not blocking step 6; game-dev trim in progress.
+
+### Step 6 fix rounds 2-3 (level-designer, 2026-12-12)
+- C26: `_build_slots` keeps only slots with `_safe(x, r)`; `test_level_20_stops_short_of_every_spawn_point` runs over
+  all 7 `SPAWN_RADII` x both teams (body edge > 938 + HOOK_R_CAP - BASE_R = 954 u from the enemy river edge).
+  HOOK_R_CAP 40 -> 38 (game-designer). Nearest body edge per size: 962/959/956/957/955/955/955. Every size keeps
+  >= 3 slots in shop reach (r22 6) and >= 5 slots (full team). Spawn tables 59 ms at import.

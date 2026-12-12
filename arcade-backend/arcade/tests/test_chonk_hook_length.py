@@ -148,11 +148,12 @@ def test_tick_budget_every_hook_at_length_20():
 
 
 @pytest.mark.parametrize("team", (0, 1))
-def test_level_20_stops_short_of_every_spawn_point(team):
-    """Done means 4, on the live tables: a level-20 hook thrown from the river edge never reaches a chonk-0 body on
-    a spawn slot or fallback point of the enemy bank."""
-    r = ch.BASE_R
+@pytest.mark.parametrize("r", ch.SPAWN_RADII)
+def test_level_20_stops_short_of_every_spawn_point(team, r):
+    """Done means 4 + C26 review, on the live tables: a level-20 hook thrown from the river edge never reaches a body
+    of any chonk size on a spawn slot or fallback point of the enemy bank (kill level drops only 1 on death)."""
+    assert ch.spawn_slots(team, r)
     edge = ch.RIVER_R if team == 0 else ch.RIVER_L  # throw from the enemy's river edge
     for x, y in ch.spawn_slots(team, r) + ch.spawn_fallback(team, r):
         # hit = centre distance <= range + body r + hook r; the thrower's centre is >= BASE_R behind its river edge
-        assert abs(x - edge) - r > TOP + ch.HOOK_R_CAP - ch.BASE_R  # 956
+        assert abs(x - edge) - r > TOP + ch.HOOK_R_CAP - ch.BASE_R  # 954

@@ -71,12 +71,12 @@ HEALTH_GAIN = 4
 DAMAGE_GAIN = 0.025
 ARMOR_GAIN = 0.55
 # round 2 step 6 (owner: "hook length needs to be an upgrade"): flat u of hook range per level; level 20 = 938 reaches
-# 390 into the 540-deep enemy bank. With the 40 hook radius a body edge is hookable to 408 deep (MAX_REACH_DEPTH), short
+# 390 into the 540-deep enemy bank. With the 38 hook radius cap a body edge is hookable 406 deep (MAX_REACH_DEPTH), short
 # of every spawn slot (nearest r-22 slot edge 420 deep: 7/level would reach 428). Kill levels add no range.
 HOOK_LENGTH_GAIN = 6
 OUTRANGED_BY = 5  # death tip "Out-ranged": the killer's hook length is at least this many levels above yours
 ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
-HOOK_R_CAP = 40  # hook radius incl. the big snack
+HOOK_R_CAP = 38  # hook radius incl. the big snack (step 6 fix round 3: was 40; hitbox 20 alone is 38)
 BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
 BULLSEYE_ARMOR = 0.025  # bullseye window x (1 - this x armor level)
 # the shop (plan 2026-12-08 step 5): one stall per bank in the middle of its outer edge (Left team: left edge, Right
@@ -270,7 +270,7 @@ _FALLBACK: dict = {}
 # hook length brief Done means 4: how deep into the enemy bank (from its river edge) a body's edge can still be hooked:
 # the level-20 range plus the biggest hook radius (hits test centre distance <= body r + hook r), thrown by the
 # smallest chonk standing at its own river edge (its centre BASE_R behind it). No spawn point (slot or fallback) lies
-# within it, so nobody camps a spawn from the river edge. 938 + 40 - 22 - 548 = 408.
+# within it, so nobody camps a spawn from the river edge. 938 + 38 - 22 - 548 = 406.
 MAX_REACH_DEPTH = HOOK_RANGE + HOOK_LENGTH_GAIN * SHOP_MAX_LEVEL + HOOK_R_CAP - BASE_R - RIVER_W
 
 
@@ -290,7 +290,7 @@ def _curve(r, d):
         face = [float(u) for u in range(r + 1, sw, 4)] if ex >= d else []
         for u in (face if yy < 0 else []) + [sw + math.sqrt(max(0.0, d * d - ex * ex))] + face[::-1] * (yy > 0):
             pts.append((u, cy + yy))
-    return [p for p in pts if _spot_ok(0, *p, r)]
+    return [p for p in pts if _safe(p[0], r) and _spot_ok(0, *p, r)]
 
 
 def _apart(r, x, y, chosen):
@@ -340,7 +340,7 @@ def _build_slots(r):
             break
         for y in (cy - k, cy + k):
             for u in range(r + 1, int(sw + 2 * r) + 1, 4):
-                if stall_gap(u, y, stall) <= far and _apart(r, u, y, out) and _spot_ok(0, u, y, r):
+                if stall_gap(u, y, stall) <= far and _safe(u, r) and _apart(r, u, y, out) and _spot_ok(0, u, y, r):
                     out.append((u, y))
                     break
     return out

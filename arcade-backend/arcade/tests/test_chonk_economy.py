@@ -273,9 +273,9 @@ def test_reach_model_keeps_base_ttk_and_hook_length_20_stops_short_of_every_spaw
     left_bank_edge = ch.RIVER_L  # the left bank's river edge (x); the left team is hooked from the right bank
     nearest = min(left_bank_edge - (x + r) for x, _ in ch.spawn_slots(0, r) + ch.spawn_fallback(0, r))
     note(f"R  hook length 20: range {top}, {deep} into the {ch.BANK}-deep enemy bank ({deep / ch.BANK:.0%}); "
-         f"a body edge is hookable to {deep + ch.HOOK_R_CAP - r} deep (hook radius 40); nearest spawn point edge {nearest:.0f} deep")
-    hookable = deep + ch.HOOK_R_CAP - body_radius(0)  # + biggest hook radius, - the thrower's own radius: 408
-    assert ch.MAX_REACH_DEPTH == hookable == 408
+         f"a body edge is hookable to {deep + ch.HOOK_R_CAP - r} deep (hook radius cap {ch.HOOK_R_CAP}); nearest spawn point edge {nearest:.0f} deep")
+    hookable = deep + ch.HOOK_R_CAP - body_radius(0)  # + biggest hook radius, - the thrower's own radius: 406
+    assert ch.MAX_REACH_DEPTH == hookable == 406
     assert top == 938 and hookable < nearest and deep >= 0.6 * ch.BANK
 
 

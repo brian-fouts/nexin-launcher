@@ -743,3 +743,16 @@ R  e=35: base vs base TTK 16.8 s (D_TYP model 16.7 s)
 R  e=70: base vs base TTK 22.3 s (D_TYP model 22.3 s)
 R  hook length 20: range 938, 390 into the 540-deep enemy bank (72%); a body edge is hookable to 408 deep (hook radius 40); nearest spawn point edge 414 deep
 ```
+
+### Result, fix rounds 2-3 (level-designer, 2026-12-12): spawn safety for every chonk size
+
+Round 2 (CTO FAIL): spawn slots are built only where `_safe(x, r)` holds (as the fallback points), and the test runs
+over every `SPAWN_RADII` size and both teams. At HOOK_R_CAP 40 that moved the r-40 first slot off the stall front
+(walk 6.23 s > 6.0). Round 3 (game-designer): **HOOK_R_CAP 40 -> 38** (hitbox 20 alone is 38, so the economy is
+unchanged; only the big snack on a high-hitbox hook caps lower). Worst reach to a body edge: 938 + 38 - 22 = 954 from
+the enemy river edge (`MAX_REACH_DEPTH` 406). Per size: slots / within shop reach / nearest body edge (u from the
+enemy river edge): r22 9/6/962, r25 9/5/959, r28 8/5/956, r31 8/4/957, r34 8/4/955, r37 6/3/955, r40 5/3/955.
+Walk unchanged 3.99 s (r22) / 5.29 s (r40); cover 0.73 / 1.52 s. Economy table unchanged except line 9 (cap 38):
+`9  hook radius max incl. big snack 38.0 (cap 38)` and
+`R  hook length 20: range 938, 390 into the bank (72%); a body edge is hookable to 406 deep; nearest spawn point edge 414 deep`.
+The hook_length icon (763d6fda) is in the atlas, so its placeholder flag is removed.
