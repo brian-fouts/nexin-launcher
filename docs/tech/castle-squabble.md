@@ -179,3 +179,18 @@ wire already carries; 10-player bandwidth re-measured once after step 4 stays �
 1→10, L10 → 11 is a no-op, and server price is the only price. Menagerie (matchmaker-frontend) is static: no API.
 
 **L7. Pods.** No new pods; arcade-backend 250m/128Mi request, 384Mi limit stays (state unchanged).
+
+### Review: step 1 forward only (4d4be68f, d2d423ae, 2628f9ea, f7d7aa50; cto mode=review, 2026-12-12): PASS
+
+- L1 PASS: `headingFrom` O(1), no allocation, NaN-safe, cone ±60° (`intoCone`), eased at TURN = 360°/s x dt; vitest
+  dx/dy grid incl. dx < 0, 1 000 random steps with target switches, no-snap test. `Aims` (no new wire fields) sorts the
+  rows once per snapshot (10 Hz, 400 rows) and scans x-neighbours within AIM_NEAR 80: negligible; reuses its arrays.
+- L2 PASS with notes: server change is O(1) per unit (cone clamp, push normalised, Y_HELD 37.5 u/s cap), no history;
+  `spawn_x` = front edge minus UNIT_R, test inside own slot; two-match pytest 10-17 s (≤ 30). Tick: Mac 3.6-3.95 ms vs
+  HEAD 3.8-3.9 on the same loaded box = no regression; **Pi number still owed** (verifier: `kubectl exec` the U1 test
+  after deploy, ≤ 10 ms median). Deviation: units still target enemies up to their own `range` behind (plan revised to
+  keep design call 3), not tolerance 0. For ranged units (Archer 170, Shaman 150, Drake 120, Catapult 220) that means
+  shots flying backwards while the body faces forward: game-designer to rule; a cap of `min(range, 32)` behind would fix
+  the look without perf cost. Pass-through 4.5% (seeds 1-6) is a design metric, not a CTO item.
+- L6 PASS: no snapshot fields added; test_castle_level10.py covers tower, shrine, Bank 1 -> 10 and 10 -> 11 no-op.
+- L7 PASS: no manifest or pod changes. f7d7aa50 (wagon shader varyings) is a fix with tests, no budget impact.
