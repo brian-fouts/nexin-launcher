@@ -1206,17 +1206,26 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    (pure ray trace of the hook path, no game ticks), and with Bouncy + Backhook the return catches);
    `sees` parity test (C37); property test >= 500 random buy/use/sell/death steps (C34); state size (C36/C40);
    tick budget with 6 items per bot, Flares, Walls and multi-bounce hooks: target <= 2 ms, assert <= 4 ms (C35).
-   Deploy arcade-backend.
+   Deploy arcade-backend. **Status 2026-12-12: DEPLOYED (41923ef4f135), passed the live check.**
 3. **Rockless bank + fog art** (art-director brief -> artist -> art-director review; arcade-frontend). Flat ground
    dressing on the bare banks (scuffed dirt, trampled grass, bones, drag marks), nothing raised that reads as cover
    (R2). Fog re-judged as whole-enemy-bank fog (opacity), a feathered edge on every reveal circle; only the Flare's
    circle gets a warm tint, ally and hook-tip reveals are neutral (R3). Built behind a switch, shown in the
    Menagerie (bank + fog preview); live terrain unchanged until step 4. Deploy arcade-frontend after each pass.
+   **Status 2026-12-12: in fix round 1.**
 3b. **Fountain art** (art-director brief -> artist -> art-director review; arcade-frontend). A fountain fitting the
    orc war-camp look (rough stone or timber basin, splashing water, flowing into the river's animation), drawn
    footprint = the collision circle within +-6 px, never reads as fog; own Menagerie entry. Behind the step 3
    switch until step 4. Deploy after each pass.
+3c. **River wading art** (art-director brief -> artist -> art-director review; arcade-frontend). Q3 lets chonks walk
+   in the river, but docs/art/chonk-sticks.md "River" still asks for deep water: the brief updates that section so
+   the river reads as wadeable (shallower gradient, visible riverbed/stones near the edges, still flowing), and adds
+   a wading look for a chonk in water (a water line across the body, lower legs hidden, a wake and ripples that
+   follow its movement, splashes on a drag/throw/grapple arrival). Behind the step 3 switch; own Menagerie entry
+   (a wading chonk walking and turning, motion review). Ships before or with step 4. Tests: water-line and ripple
+   timing as pure functions (vitest); the river overlay stays within the CTO budget. Deploy after each pass.
 4. **Rocks out, fountain in, new fog** (game-dev; arcade-backend + arcade-frontend in one deploy). `ROCKS = []`;
+   Needs steps 3, 3b and 3c landed (their art goes live with this deploy).
    `FOUNTAIN` circle: outgoing hooks reflect off it (v' = v - 2(v.n)n at the contact point, a bounce for the
    `bounced`/Bouncy rules), `_walk` pushes chonks out of it (circle-circle), bot paths go around it, the snack lane
    skips it. River (Q3): `Chonk.surface` (0 / 1 / river) replaces `bank_of(c.x)` in `_walk`:
@@ -1283,7 +1292,7 @@ frames) still fits; the shop popover must fit eight items plus the seven stats (
 Q E R F G C, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and items
 land in slots; a 7th item is refused; items survive death; W A S D only move; no rocks on either bank, the banks
 dressed flat; a fountain mid-river that hooks bounce off at a sensible angle and chonks can't walk through; a chonk dragged into
-the river walks in the water but never back onto land; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
+the river wades in the water (water line, wake) but never walks back onto land; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
 bank and river always clear); a Flare clears fog for 10 s, both teams see its flame; a placed Wall stops enemy hooks
 and goes after the 10th hit or 60 s; with Backhook an empty returning hook catches a chonk; with the Grappling hook you
 pull yourself to a Wall or the fountain and enemies are not caught by it; with Giant's Arm you throw a teammate
