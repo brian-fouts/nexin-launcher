@@ -192,3 +192,18 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
 - C24 PASS: W/H/RIVER_W/BANK drive rocks (`_LAYOUT` fractions), shops, hook range, snack lanes; rocks 4 per bank;
   layout test + S1 tick test green in the Docker suite.
 - C25 PASS: fit math tested (chonkFit.test.ts), terrain/fog cached layers (chonkTerrain.test.ts), HUD unchanged.
+
+### Step 6 build (level-designer, 2026-12-12)
+- C26: `hook_length` in SHOP_STATS (whitelist; client still sends `{act:"buy", slot}`); range = 818 + 7/level, no
+  kill-level term. Level 20 reaches 410 of the 540-deep enemy bank, not the back edge: the game-designer's brief
+  (Done means 4, no spawn camping) overrides "back edge +/- 20". Tick test with all 10 chonks at hook length 20 and
+  >= 10 hooks in flight: green (test_chonk_hook_length.py, 4 ms asserted).
+- C27: `shopLayout(7)` fits at 1280x720 and 1920x1080 inside the real play area (site header + both HUD bars), 4x2
+  grid; hotkeys 1-7 (tests). Atlas: hook_length frame pending from the artist; the shop shows its placeholder.
+- Perf row, 5v5 (1 human + 9 bots), 1280x720, 4x CPU throttle, 10 s: 59.9 fps; 6.4 draw calls, 19.1k tris per frame
+  with 5 of 10 orcs in view (~3.0k tris + 1 call per orc + ~1.4 shared). Extrapolated to all 10 in view: ~11 calls,
+  ~33k tris (limits 15 / 40k). PASS.
+- C3 FAIL at 5v5: largest state message 3.6 KB (limit 2.5 KB): `g` 2.49 KB (chonks 1.28 KB for 10, board 0.71 KB,
+  me 0.20 KB), plus `lobby` 0.39 KB re-sent every tick. Not caused by step 6 (+16 B for `u_hook_length`/`up`).
+  Needs a snapshot trim by game-dev: drop default chonk fields (q [], dr false, bf [], sh 0), send `board` and
+  `lobby` only on change.

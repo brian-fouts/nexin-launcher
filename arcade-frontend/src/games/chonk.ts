@@ -12,7 +12,7 @@ import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
 import { CUE_PX, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
-import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, respawnY, type ChonkStatic } from "./chonkShopLogic";
+import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respawnY, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
@@ -29,7 +29,7 @@ export default function chonk(c: GameCtx): GameClient {
   let lastFrame = performance.now();
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "hook" }, "hook") : null;
   // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (X: clears your move orders). Owner
-  // 2026-12-12: "s is bound to wasd down", so Chonk's Stop is X (free: WASD/arrows walk, Space hooks, U shop, 1-6 buy)
+  // 2026-12-12: "s is bound to wasd down", so Chonk's Stop is X (free: WASD/arrows walk, Space hooks, U shop, 1-7 buy)
   const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
   const blood = new Blood();
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
@@ -53,7 +53,7 @@ export default function chonk(c: GameCtx): GameClient {
     else c.toast("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b");
   };
   if (shop) shell.setTiles([{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
-    desc: "the six upgrades: lit while you stand at your stall (or click the stall); click an item to buy", onClick: toggleShop }]);
+    desc: "the seven upgrades: lit while you stand at your stall (or click the stall); click an item to buy", onClick: toggleShop }]);
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || c.role !== "player") return;
     const k = e.key.toLowerCase();
@@ -256,8 +256,10 @@ export default function chonk(c: GameCtx): GameClient {
           const ex = m.x + (ax - m.x) / d * L, ey = m.y + (ay - m.y) / d * L;
           g2.beginPath(); g2.moveTo(m.x, m.y); g2.lineTo(ex, ey); g2.stroke();
           g2.setLineDash([]);
-          if (d >= me.range) { // the hook's reach: a tick across the line's end (map rescale brief: "out of reach" cue)
-            const nx = -(ay - m.y) / d * 7, ny = (ax - m.x) / d * 7;
+          if (d >= me.range) { // the hook's reach: a tick across the line's end (map rescale brief: "out of reach" cue);
+            // step 6: it sits at your bought range and grows with every hook length level (reachTick)
+            const t = reachTick(me.up?.hook_length ?? 0);
+            const nx = -(ay - m.y) / d * t, ny = (ax - m.x) / d * t;
             g2.lineWidth = 2; g2.beginPath(); g2.moveTo(ex - nx, ey - ny); g2.lineTo(ex + nx, ey + ny); g2.stroke();
           }
         }

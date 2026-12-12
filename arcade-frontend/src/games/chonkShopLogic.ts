@@ -29,15 +29,20 @@ export function onStall(x: number, y: number, r: [number, number, number, number
   return x >= fx && x <= fx + fw && y >= fy && y <= fy + fh;
 }
 
-/** The number keys buy while you're at the stall (1-6, the items' hot keys). */
+/** The number keys buy while you're at the stall (1-7, the items' hot keys). */
 /** Chonk's Stop hotkey (owner 2026-12-12: "s wont work because s is bound to wasd down"): X, which no Chonk control
- *  uses (WASD/arrows walk, Space hooks, U shop, Esc closes it, 1-6 buy). */
+ *  uses (WASD/arrows walk, Space hooks, U shop, Esc closes it, 1-7 buy). */
 export const CHONK_STOP_KEY = "x";
 
 export function hotkeySlot(key: string, near: boolean): string | null {
   if (!near) return null;
   return SHOP.items.find((i) => i.hot === key)?.key ?? null;
 }
+
+/** Half-length (world u) of the tick at the aim line's end, the hook's reach (step 5 cue). Step 6: it grows with the
+ *  bought hook length level (7 at level 0, 14 at 20), so buying range visibly changes the cue, not only its place. */
+export const REACH_TICK = 7, REACH_TICK_GAIN = 0.35;
+export const reachTick = (hookLengthLevel: number) => REACH_TICK + REACH_TICK_GAIN * Math.max(0, Math.min(20, hookLengthLevel));
 
 export interface Popup { text: string; color: string; big?: boolean }
 

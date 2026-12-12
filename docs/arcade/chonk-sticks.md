@@ -672,3 +672,48 @@ My computed results at 7 u/level (S = levels spent):
 6. CTO: the tick test passes with every chonk at hook_length 20 and 10 hooks in flight (C26). `shopLayout(7)` fits
    at 1280x720 without scrolling, with hotkeys 1-7 (C27). The icon passes the art gate.
 7. The death tip and the tooltip text are tested. The test's printed table is pasted here, one line per check.
+
+### Result (level-designer, 2026-12-12; `pytest arcade/tests/test_chonk_economy.py -s` prints these)
+
+Built as briefed: `HOOK_LENGTH_GAIN = 7`, `hook_range = HOOK_RANGE + 7 x level` (no kill-level term), `SHOP_STATS`
+7 entries (hook_length last, hotkey 7), bots buy the 7-stat even spread, kill-level slow stays -8 u/s. The reach model
+is the closed form of the brief's mean: `(c/k) ln((q + k(RW + a)) / (q + k RW)) / max(a, b)` with q = corridor + e,
+k = target run speed / hook speed. Check 8 (printed as "6 ... chonk 6") is back in 0.8-1.0, the 1.05 relaxation is gone.
+Spawn fallback points now also lie outside every hook's reach (`MAX_REACH_DEPTH` = 410; nearest fallback body edge
+414 deep, slots ~444). Walk times unchanged: 3.99 s (r 22) / 5.29 s (r 40). Tooltip: "Hook length · level 0/20",
+"Next level: 818 → 825". Death tip when the killer is >= 5 hook-length levels above you and the hit flew farther
+than your range: "Out-ranged: Hook length reaches them, Run speed closes the gap". Aim-line end tick sits at your
+range and its half-length grows 7 -> 14 u over levels 0-20. Icon: the shop shows the 📏 placeholder for hook_length
+until the artist's `hook_length` atlas frame lands (artPending; the rest of the atlas keeps working).
+
+```
+3  e=35: single stat 20 vs base KD 1.24-1.43 ratio 1.15 hook_speed=1.24 hitbox=1.32 run_speed=1.30 health=1.43 damage=1.27 armor=1.41 hook_length=1.43
+3  e=70: single stat 20 vs base KD 1.17-1.44 ratio 1.23 hook_speed=1.17 hitbox=1.39 run_speed=1.22 health=1.43 damage=1.27 armor=1.41 hook_length=1.44
+4  e=35 S=6: singles 0.97-1.02 (low armor), pairs 0.97-1.02
+4  e=35 S=12: singles 0.93-1.02 (low run_speed), pairs 0.94-1.04
+4  e=35 S=18: singles 0.89-1.01 (low run_speed), pairs 0.91-1.05
+4  e=70 S=6: singles 0.96-1.03 (low run_speed), pairs 0.96-1.03
+4  e=70 S=12: singles 0.91-1.03 (low run_speed), pairs 0.93-1.05
+4  e=70 S=18: singles 0.86-1.03 (low run_speed), pairs 0.89-1.06
+5  e=35: max damage vs max health+armor 3 hits, 1.43x base TTK (16.8 s); base vs tank 5 hits
+5  e=70: max damage vs max health+armor 3 hits, 1.43x base TTK (22.3 s); base vs tank 5 hits
+6  P(bullseye|hit) base 0.20, vs armor 20 0.10, chonk-6 vs armor 20 0.27
+6  e=35: chonk 6 + 20 run speed vs chonk 0 KD 0.983 (kill-level slow -8 u/s)
+6  e=70: chonk 6 + 20 run speed vs chonk 0 KD 0.937 (kill-level slow -8 u/s)
+7  e=35 1v1: 22.0-27.6 levels (15-8..15-14), blowout 15-5 26.1/16.5
+7  e=35 2v2: 18.6-22.5 levels (15-8..15-14), blowout 15-5 21.9/14.0
+7  e=35 3v3: 17.6-20.9 levels (15-8..15-14), blowout 15-5 20.5/13.2
+7  e=35 4v4: 17.1-20.2 levels (15-8..15-14), blowout 15-5 19.9/12.8
+7  e=35 5v5: 16.8-19.7 levels (15-8..15-14), blowout 15-5 19.5/12.6
+7  e=70 1v1: 22.8-28.6 levels (15-8..15-14), blowout 15-5 27.1/17.4
+7  e=70 2v2: 19.0-22.9 levels (15-8..15-14), blowout 15-5 22.3/14.4
+7  e=70 3v3: 17.8-21.2 levels (15-8..15-14), blowout 15-5 20.8/13.5
+7  e=70 4v4: 17.3-20.4 levels (15-8..15-14), blowout 15-5 20.1/13.0
+7  e=70 5v5: 16.9-19.9 levels (15-8..15-14), blowout 15-5 19.7/12.7
+8  e=35: even-vs-even TTK, spend 0-24: 0.992-1.000 x base
+8  e=70: even-vs-even TTK, spend 0-24: 0.986-1.000 x base
+9  hook radius max incl. big snack 40.0 (cap 40); heal -> 180 HP at health 20
+R  e=35: base vs base TTK 16.8 s (D_TYP model 16.7 s)
+R  e=70: base vs base TTK 22.3 s (D_TYP model 22.3 s)
+R  hook length 20: range 958, 410 into the 540-deep enemy bank (76%); nearest spawn point edge 414 deep
+```

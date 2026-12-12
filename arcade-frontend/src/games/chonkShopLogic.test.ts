@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, respawnY, type ChonkStatic } from "./chonkShopLogic";
+import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respawnY, type ChonkStatic } from "./chonkShopLogic";
 import { stallPlace } from "./chonkStallLogic";
-import { tooltip } from "./shopLogic";
+import { shopLayout, tooltip } from "./shopLogic";
+import { playArea } from "./chonkFitLogic";
 
 // what the server's Game.static() sends (arcade-backend chonk.py stat_text), trimmed to two levels of text per stat
 const levels = (k: string) => Array.from({ length: 21 }, (_, lv) => `${k} ${lv}`);
@@ -11,9 +12,33 @@ const STAT: ChonkStatic = {
 };
 
 describe("Chonk shop (plan 2026-12-08 step 5)", () => {
-  it("has the six server stats, hot keys 1-6", () => {
-    expect(SHOP.items.map((i) => i.key)).toEqual(["hook_speed", "hitbox", "run_speed", "health", "damage", "armor"]);
-    expect(SHOP.items.map((i) => i.hot)).toEqual(["1", "2", "3", "4", "5", "6"]);
+  it("has the seven server stats, hot keys 1-7 (round 2 step 6: hook length is 7th)", () => {
+    expect(SHOP.items.map((i) => i.key)).toEqual(["hook_speed", "hitbox", "run_speed", "health", "damage", "armor", "hook_length"]);
+    expect(SHOP.items.map((i) => i.hot)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    expect(hotkeySlot("7", true)).toBe("hook_length");
+  });
+  it("C27: the 7-item popover fits 1280 x 720 (and 1920 x 1080) between the HUD bars, no scrolling", () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080]]) {
+      const [aw, ah] = playArea(w, h); // the window minus the site header and both HUD bars
+      const L = shopLayout(SHOP.items.length, aw, ah);
+      expect(L.fits).toBe(true);
+      expect(L.cols * L.rows).toBeGreaterThanOrEqual(7);
+      expect(L.height).toBeLessThanOrEqual(ah);
+    }
+  });
+  it("tooltip for hook length: 818 -> 825 from the server's text", () => {
+    const st: ChonkStatic = { ...STAT, stats: { ...STAT.stats, hook_length: { label: "Hook length",
+      levels: Array.from({ length: 21 }, (_, lv) => `${818 + 7 * lv}`) } } };
+    const it = chonkShopItems(st, {}).find((i) => i.key === "hook_length")!;
+    const t = tooltip(it, 100);
+    expect(t.title).toBe("Hook length · level 0/20");
+    expect(t.lines).toContain("Next level: 818 → 825");
+  });
+  it("the aim line's reach tick grows with hook length (7 at level 0, 14 at 20)", () => {
+    expect(reachTick(0)).toBe(7);
+    expect(reachTick(20)).toBeCloseTo(14);
+    for (let lv = 1; lv <= 20; lv++) expect(reachTick(lv)).toBeGreaterThan(reachTick(lv - 1));
+    expect(reachTick(99)).toBeCloseTo(14);
   });
   it("items carry the flat price and the server's now -> next text; tooltips show cost + next level, or MAX", () => {
     const items = chonkShopItems(STAT, { hook_speed: 3, armor: 20 });

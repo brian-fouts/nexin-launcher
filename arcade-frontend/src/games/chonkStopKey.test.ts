@@ -44,8 +44,8 @@ describe("Chonk Stop key (owner 2026-12-12)", () => {
     expect(STOP_KEY).toBe("s");
   });
 
-  it("X is free in Chonk's controls (WASD/arrows, Space hook, U shop, 1-6 buy)", () => {
-    expect(["w", "a", "s", "d", " ", "u", "1", "2", "3", "4", "5", "6"]).not.toContain(hudOpts[0].stopKey);
+  it("X is free in Chonk's controls (WASD/arrows, Space hook, U shop, 1-7 buy)", () => {
+    expect(["w", "a", "s", "d", " ", "u", "1", "2", "3", "4", "5", "6", "7"]).not.toContain(hudOpts[0].stopKey);
   });
 
   it("Stop sends act stop; S walks down and never sends stop", () => {

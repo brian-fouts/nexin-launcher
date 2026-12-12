@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import {
   ATLAS_MAX, atlasImageUrl, atlasProblems, costText, HUD_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
-  spriteCss, tooltip, hasAtlas, SHIPPED_ATLASES, ShopAvailability, shopCue, ClosedGuard, CLOSE_GRACE_MS, DEFAULT_HINT, type ShopItem,
+  spriteCss, tooltip, hasAtlas, artPendingKeys, SHIPPED_ATLASES, ShopAvailability, shopCue, ClosedGuard, CLOSE_GRACE_MS, DEFAULT_HINT, type ShopItem,
 } from "./shopLogic";
 
 const item = (o: Partial<ShopItem> = {}): ShopItem => ({
@@ -97,7 +97,8 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
       expect(Math.max(ph.width, ph.height)).toBeLessThanOrEqual(ATLAS_MAX);
       const a = ATLASES[`../../public/sprites/${game}/shop.json`] as { image: string } | undefined;
       if (a) {
-        expect(atlasProblems(a, keys)).toEqual([]);
+        // an item marked artPending may lack its frame until the artist's atlas lands; every other item needs one
+        expect(atlasProblems(a, keys, artPendingKeys(def))).toEqual([]);
         expect(SPRITE_FILES).toContain(`../../public/sprites/${game}/${a.image}`);
       }
     });
@@ -113,6 +114,9 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
     const ok = placeholderAtlas(["a", "b"]);
     expect(atlasProblems({ ...ok, width: 2048 }, ["a", "b"])[0]).toMatch(/size/);
     expect(atlasProblems(ok, ["a", "b", "c"])).toEqual(["no sprite for c"]);
+    expect(atlasProblems(ok, ["a", "b", "c"], ["c"])).toEqual([]); // art pending: its placeholder shows meanwhile
+    expect(atlasProblems({ ...ok, frames: { ...ok.frames, c: { x: 999, y: 0, w: 64, h: 64 } } }, ["a", "b", "c"], ["c"]))
+      .toEqual(["c is off the image"]); // a pending item's frame, once there, is checked like the rest
     expect(atlasProblems({ ...ok, frames: { ...ok.frames, b: { x: 100, y: 0, w: 64, h: 64 } } }, ["a", "b"])).toEqual(["b is off the image"]);
     expect(atlasProblems(null, ["a"])).toEqual(["not an atlas"]);
     expect(atlasProblems("<!doctype html>", ["a"])).toEqual(["not an atlas"]);

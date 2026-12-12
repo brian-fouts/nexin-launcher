@@ -1,5 +1,6 @@
 """Chonk Sticks economy + shop numbers, checked by math only (docs/arcade/chonk-sticks.md "Economy + shop numbers",
-Done means 3-9). Formulas from the doc's "Math model"; no game ticks, no simulated matches. Run with -s for the table."""
+Done means 3-9). Formulas from the doc's "Math model"; no game ticks, no simulated matches. Run with -s for the table.
+Round 2 step 6 (hook length brief): the reach model replaces "every throw at D_TYP" (see p_hit / rate below)."""
 import itertools
 import math
 
@@ -8,7 +9,6 @@ import pytest
 from arcade.games import chonk as ch
 
 AIMS = (35, 70)  # aim error in px: skilled, casual
-DIST = ch.D_TYP  # typical throw distance (map rescale: river + bank / 4; was 250 at hook speed 900)
 THROW_CYCLE = 3.1  # s per throw (cooldown + flight)
 KILLS = 15  # winning score
 TEAM_SIZES = (1, 2, 3, 4, 5)
@@ -31,6 +31,10 @@ BASE = build()
 
 
 # ---- stats from a build (bought levels) and a chonk (kill) level ----
+def hook_range(b):
+    return ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN * b["hook_length"]
+
+
 def hook_speed(b):
     return ch.HOOK_SPEED * (1 + ch.HOOK_SPEED_GAIN * b["hook_speed"])
 
@@ -70,9 +74,26 @@ def corridor(b_att, b_tgt, tgt_chonk=0):
     return body_radius(tgt_chonk) + hook_radius(b_att)
 
 
-def p_hit(b_att, b_tgt, e, tgt_chonk=0):
+def p_hit(b_att, b_tgt, e, d, tgt_chonk=0):
+    """P(hit) for a throw over distance d: the target dodges for the flight time d / hook speed."""
     c = corridor(b_att, b_tgt, tgt_chonk)
-    return c / (c + e + run_speed(b_tgt, tgt_chonk) * DIST / hook_speed(b_att))
+    return c / (c + e + run_speed(b_tgt, tgt_chonk) * d / hook_speed(b_att))
+
+
+def reach(b_att, tgt_chonk=0):
+    """Reach budget: A hooks B while the two depths from their own river edges add up to at most this."""
+    return hook_range(b_att) + body_radius(tgt_chonk) - ch.RIVER_W
+
+
+def rate(b_att, b_tgt, e, att_chonk=0, tgt_chonk=0):
+    """Hits per throw cycle (hook length brief, reach model): the separation s (sum of both depths) is uniform on
+    [0, max(a, b)]; A throws only while s <= a, at the real distance RIVER_W + s. Closed form of
+    mean_s [s <= a] x P_hit(RIVER_W + s): P = c / (q + k d) integrates to (c / k) ln((q + k (RW + a)) / (q + k RW))."""
+    a, b = reach(b_att, tgt_chonk), reach(b_tgt, att_chonk)
+    c = corridor(b_att, b_tgt, tgt_chonk)
+    q, k = c + e, run_speed(b_tgt, tgt_chonk) / hook_speed(b_att)
+    rw = ch.RIVER_W
+    return (c / k) * math.log((q + k * (rw + a)) / (q + k * rw)) / max(a, b)
 
 
 def p_bullseye(b_att, b_tgt, att_chonk=0, tgt_chonk=0):
@@ -101,7 +122,7 @@ def ttk(b_att, b_tgt, e, att_chonk=0, tgt_chonk=0):
     pb = p_bullseye(b_att, b_tgt, att_chonk, tgt_chonk)
     n = hits_continuous(b_att, b_tgt)
     expected_hits = (1 - (1 - pb) ** n) / pb if pb > 0 else n
-    return expected_hits * THROW_CYCLE / p_hit(b_att, b_tgt, e, tgt_chonk)
+    return expected_hits * THROW_CYCLE / rate(b_att, b_tgt, e, att_chonk, tgt_chonk)
 
 
 def kd(a, b, e, a_chonk=0, b_chonk=0):
@@ -141,10 +162,10 @@ def note(line):
 
 # ---- Done means 1: constants ----
 def test_constants():
-    assert ch.SHOP_MAX_LEVEL == 20 and len(STATS) == 6 and ch.SHOP_PRICE > 0
+    assert ch.SHOP_MAX_LEVEL == 20 and len(STATS) == 7 and STATS[-1] == "hook_length" and ch.SHOP_PRICE > 0
     for name in ("START_GOLD", "PASSIVE_GOLD", "TEAM_SHARE", "BOUNTY_BASE", "BOUNTY_PER_LEVEL", "COMEBACK_STEP",
                  "COMEBACK_CAP", "COMEBACK_FROM", "HOOK_SPEED_GAIN", "HITBOX_GAIN", "RUN_SPEED_GAIN", "HEALTH_GAIN", "DAMAGE_GAIN",
-                 "ARMOR_GAIN", "HOOK_R_CAP", "BIG_SNACK_R", "BULLSEYE_ARMOR"):
+                 "ARMOR_GAIN", "HOOK_LENGTH_GAIN", "HOOK_R_CAP", "BIG_SNACK_R", "BULLSEYE_ARMOR"):
         assert getattr(ch, name) > 0, name
 
 
@@ -200,9 +221,8 @@ def test_bullseye():
     for e in AIMS:
         v = kd(build(run_speed=ch.SHOP_MAX_LEVEL), BASE, e, a_chonk=ch.MAX_CHONK)
         note(f"6  e={e}: chonk 6 + 20 run speed vs chonk 0 KD {v:.3f} (kill-level slow -{ch.LEVEL_SLOW} u/s)")
-        # map rescale brief (Done means 8): with -8 u/s per kill level this is printed, its band is set in step 6
-        # (hook length upgrade, kill levels lose range); -12/level gave <= 1.0, -8 gives 1.04 at e=35
-        assert v <= 1.05
+        # hook length brief Done means 3: the real band is back (the reach term: the big body is easier to reach)
+        assert 0.8 <= v <= 1.0
 
 
 # ---- Done means 7 ----
@@ -239,6 +259,22 @@ def test_hook_radius_and_heal():
     assert heal(tank, 1) == ch.HP + ch.HEALTH_GAIN * ch.SHOP_MAX_LEVEL
     note(f"9  hook radius max incl. big snack {hook_radius(top, big=True):.1f} (cap {ch.HOOK_R_CAP}); "
          f"heal -> {heal(tank, 1)} HP at health 20")
+
+
+# ---- hook length brief: base TTK unchanged by the reach model, Done means 4 (no spawn camping, felt) ----
+def test_reach_model_keeps_base_ttk_and_hook_length_20_stops_short_of_every_spawn():
+    for e, was in ((35, 16.7), (70, 22.3)):
+        t = ttk(BASE, BASE, e)
+        note(f"R  e={e}: base vs base TTK {t:.1f} s (D_TYP model {was} s)")
+        assert t == pytest.approx(was, abs=0.3)
+    top = hook_range(build(hook_length=ch.SHOP_MAX_LEVEL))
+    deep = top - ch.RIVER_W  # from your river edge into the enemy bank
+    r = body_radius(0)
+    left_bank_edge = ch.RIVER_L  # the left bank's river edge (x); the left team is hooked from the right bank
+    nearest = min(left_bank_edge - (x + r) for x, _ in ch.spawn_slots(0, r) + ch.spawn_fallback(0, r))
+    note(f"R  hook length 20: range {top}, {deep} into the {ch.BANK}-deep enemy bank ({deep / ch.BANK:.0%}); "
+         f"nearest spawn point edge {nearest:.0f} deep")
+    assert top == 958 and deep < nearest and deep >= 0.6 * ch.BANK
 
 
 def test_zz_print_table():

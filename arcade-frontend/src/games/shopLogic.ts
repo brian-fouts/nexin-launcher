@@ -7,7 +7,7 @@ import { BAR_H, PAD } from "./commandBarLogic";
 
 // ------------------------------------------------------------------------------------------------ shops
 export interface ShopDef {
-  title: string; key: string; items: { key: string; hot?: string; placeholder: string }[];
+  title: string; key: string; items: { key: string; hot?: string; placeholder: string; artPending?: boolean }[];
   /** The tooltip's line while nothing is hovered (default "Click an item to buy it"; the Armory's guns are free). */
   hint?: string;
 }
@@ -48,6 +48,9 @@ export const SHOPS: Record<string, ShopDef> = {
       { key: "hook_speed", hot: "1", placeholder: "💨" }, { key: "hitbox", hot: "2", placeholder: "🪝" },
       { key: "run_speed", hot: "3", placeholder: "👢" }, { key: "health", hot: "4", placeholder: "❤️" },
       { key: "damage", hot: "5", placeholder: "🍖" }, { key: "armor", hot: "6", placeholder: "🛡" },
+      // round 2 step 6: the 7th stat. Its icon (atlas frame "hook_length") is the artist's; until that frame is in
+      // shop.json the cell shows this placeholder and the rest of the atlas is still used (artPending)
+      { key: "hook_length", hot: "7", placeholder: "📏", artPending: true },
     ],
   },
 };
@@ -153,6 +156,9 @@ export interface ShopItem {
 export const isMax = (i: ShopItem) => i.level >= i.max;
 export const costText = (i: ShopItem) => (i.held ? "held" : isMax(i) ? "MAX" : i.cost ? `${i.cost}${i.unit ?? "g"}` : "free");
 
+/** Items whose atlas frame may be missing for now (their placeholder shows until the artist's frame lands). */
+export const artPendingKeys = (def: ShopDef) => def.items.filter((i) => i.artPending).map((i) => i.key);
+
 /** The tooltip's lines (plain text: shop.ts sets them with textContent). Always the cost (or MAX) and the next level. */
 export function tooltip(i: ShopItem, gold: number): { title: string; lines: string[]; can: boolean } {
   if (i.badge !== undefined || i.held) {
@@ -189,15 +195,16 @@ export const atlasUrl = (game: string) => `/sprites/${game}/shop.json`;
 export const SHIPPED_ATLASES: readonly string[] = ["bling-my-grunt", "chonk-sticks"];
 export const hasAtlas = (game: string) => SHIPPED_ATLASES.includes(game);
 
-/** What's wrong with an atlas for these item keys ([] = usable): size cap, a missing frame, a frame off the image. */
-export function atlasProblems(a: unknown, keys: string[]): string[] {
+/** What's wrong with an atlas for these item keys ([] = usable): size cap, a missing frame, a frame off the image.
+ *  `optional` keys (items whose art is still pending) may have no frame yet; a frame they do have is still checked. */
+export function atlasProblems(a: unknown, keys: string[], optional: string[] = []): string[] {
   const at = a as Atlas;
   if (!at || typeof at !== "object" || typeof at.image !== "string" || !at.frames || typeof at.frames !== "object") return ["not an atlas"];
   const out: string[] = [];
   if (!(at.width > 0 && at.height > 0 && at.width <= ATLAS_MAX && at.height <= ATLAS_MAX)) out.push(`size ${at.width}x${at.height} (max ${ATLAS_MAX})`);
   for (const k of keys) {
     const f = at.frames[k];
-    if (!f) { out.push(`no sprite for ${k}`); continue; }
+    if (!f) { if (!optional.includes(k)) out.push(`no sprite for ${k}`); continue; }
     if (!(f.w > 0 && f.h > 0 && f.x >= 0 && f.y >= 0 && f.x + f.w <= at.width && f.y + f.h <= at.height)) out.push(`${k} is off the image`);
   }
   return out;

@@ -4,7 +4,7 @@
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
-  ClosedGuard, DEFAULT_HINT, onRect, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
+  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopItem,
 } from "./shopLogic";
 
@@ -17,7 +17,7 @@ export async function loadAtlas(game: string, def: ShopDef): Promise<Atlas> {
     const r = await fetch(url, { cache: "no-cache" });
     if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) {
       const a = await r.json();
-      const bad = atlasProblems(a, keys);
+      const bad = atlasProblems(a, keys, artPendingKeys(def)); // a pending item's cell shows its placeholder (fit)
       if (!bad.length) return { ...a, image: atlasImageUrl(url, a.image) };
       console.warn(`shop atlas for ${game} not used:`, bad.join("; "));
     }
@@ -130,8 +130,15 @@ export class Shop {
     const box = Math.round(L.cell * 0.62);
     for (const [k, c] of this.cells) {
       const f = this.atlas?.frames[k];
+      if (this.atlas && !f) { // art pending (shopLogic artPendingKeys): the placeholder glyph until the frame lands
+        Object.assign(c.pic.style, { width: `${box}px`, height: `${box}px`, fontSize: `${Math.round(box * 0.8)}px`,
+          lineHeight: `${box}px`, textAlign: "center", backgroundImage: "none" });
+        c.pic.textContent = this.def.items.find((i) => i.key === k)?.placeholder ?? "";
+        continue;
+      }
       if (!this.atlas || !f) continue;
       const s = spriteCss(this.atlas, f, box);
+      c.pic.textContent = "";
       Object.assign(c.pic.style, { width: `${s.w}px`, height: `${s.h}px`, backgroundImage: `url("${this.atlas.image}")`,
         backgroundSize: s.size, backgroundPosition: s.pos });
     }

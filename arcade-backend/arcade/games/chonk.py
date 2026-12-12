@@ -55,7 +55,7 @@ SNACKS = ["speed", "double", "big", "heal"]
 # Bands checked by math in tests/test_chonk_economy.py.
 SHOP_PRICE = 100  # gold per level, flat
 SHOP_MAX_LEVEL = 20  # per stat
-SHOP_STATS = ["hook_speed", "hitbox", "run_speed", "health", "damage", "armor"]
+SHOP_STATS = ["hook_speed", "hitbox", "run_speed", "health", "damage", "armor", "hook_length"]
 START_GOLD = 300
 PASSIVE_GOLD = 1.0  # per second
 TEAM_SHARE = 100  # each member of the killing team
@@ -70,6 +70,10 @@ RUN_SPEED_GAIN = 0.045
 HEALTH_GAIN = 4
 DAMAGE_GAIN = 0.025
 ARMOR_GAIN = 0.55
+# round 2 step 6 (owner: "hook length needs to be an upgrade"): flat u of hook range per level; level 20 = 958 reaches
+# 410 into the 540-deep enemy bank, short of every spawn slot. Kill levels add no range.
+HOOK_LENGTH_GAIN = 7
+OUTRANGED_BY = 5  # death tip "Out-ranged": the killer's hook length is at least this many levels above yours
 ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
 HOOK_R_CAP = 40  # hook radius incl. the big snack
 BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
@@ -84,7 +88,7 @@ SHOP_W, SHOP_H = STALL_FOOT_W + STALL_BACK, 60
 SHOPS = [(0, H / 2 - SHOP_H / 2, SHOP_W, SHOP_H), (W - SHOP_W, H / 2 - SHOP_H / 2, SHOP_W, SHOP_H)]
 SHOP_REACH = 24
 STAT_LABELS = {"hook_speed": "Hook speed", "hitbox": "Hook size", "run_speed": "Run speed", "health": "Health",
-               "damage": "Damage", "armor": "Armor"}
+               "damage": "Damage", "armor": "Armor", "hook_length": "Hook length"}
 GOLD_SOURCES = ["start", "team", "comeback", "bounty", "passive"]
 BOT_SHOP_AT = 3  # a bot walks to its shop once it can afford this many levels
 FAR_HOOK = 0.8 * HOOK_RANGE  # a hit from farther than this counts as "hooked from far" (death tip)
@@ -110,6 +114,8 @@ def stat_text(stat, lv):
         return f"hook {HOOK_DMG * m:g}, chomp {CHOMP_DMG * m:g} damage"
     if stat == "armor":
         return f"-{round(ARMOR_GAIN * lv, 2):g} per hit, bullseyes {round(100 * BULLSEYE_ARMOR * lv, 1):g}% narrower"
+    if stat == "hook_length":
+        return f"{HOOK_RANGE + HOOK_LENGTH_GAIN * lv}"  # the tooltip: "Hook length · level 0/20", "Next level: 818 → 825"
     raise KeyError(stat)
 
 
@@ -327,9 +333,15 @@ def _build_slots(r):
     return out
 
 
+# hook length brief Done means 4: the deepest a level-20 hook reaches into the enemy bank from its river edge; no spawn
+# point (slot or fallback) lies within it, so nobody camps a spawn from the river edge
+MAX_REACH_DEPTH = HOOK_RANGE + HOOK_LENGTH_GAIN * SHOP_MAX_LEVEL - RIVER_W
+
+
 def _build_fallback(r):
-    """Every free point on the left bank (FALLBACK_GRID px grid), nearest to the stall first."""
-    pts = [(x, y) for x in range(0, RIVER_L + 1, FALLBACK_GRID) for y in range(0, H + 1, FALLBACK_GRID) if _spot_ok(0, x, y, r)]
+    """Every free point on the left bank (FALLBACK_GRID px grid) out of every hook's reach, nearest to the stall first."""
+    pts = [(x, y) for x in range(0, RIVER_L + 1, FALLBACK_GRID) for y in range(0, H + 1, FALLBACK_GRID)
+           if x + r < RIVER_L - MAX_REACH_DEPTH and _spot_ok(0, x, y, r)]
     return sorted(pts, key=lambda p: stall_gap(p[0], p[1], SHOPS[0]))
 
 
@@ -390,6 +402,7 @@ class Chonk:
         self.spent = 0
         self.life_hits = 0  # hook hits taken this life (death tip)
         self.last_hook = "hook"  # how the last hook that hit me flew: "hook" or "far" (death tip)
+        self.last_out = 0.0  # how far that hook had flown (death tip "Out-ranged")
 
     @property
     def bought(self):
@@ -407,7 +420,7 @@ class Chonk:
 
     @property
     def hook_range(self):
-        return HOOK_RANGE  # no kill-level term (map rescale brief; step 6 sells range)
+        return HOOK_RANGE + HOOK_LENGTH_GAIN * self.up["hook_length"]  # no kill-level term (step 6 sells range)
 
     @property
     def hook_speed(self):
@@ -756,6 +769,7 @@ class Game(BaseGame):
                     else:
                         hit.life_hits += 1
                         hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
+                        hit.last_out = h["out"]
                         self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1), how=hit.last_hook)
                         self.emit("hit", x=hit.x, y=hit.y)
                 else:
@@ -849,6 +863,8 @@ class Game(BaseGame):
         line = f"{att.name}: " + (", ".join(f"{STAT_LABELS[s]} {att.up[s]}" for s in top) if top else "no upgrades")
         if how == "bullseye":
             counter = "Armor narrows bullseyes"
+        elif (att.up["hook_length"] - v.up["hook_length"] >= OUTRANGED_BY and v.last_out > v.hook_range):
+            counter = "Out-ranged: Hook length reaches them, Run speed closes the gap"
         elif how == "far" and att.up["hook_speed"] > 0:
             counter = "Run speed dodges, hook speed catches"
         elif v.life_hits >= 2:
