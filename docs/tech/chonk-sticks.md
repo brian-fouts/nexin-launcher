@@ -379,3 +379,13 @@ step 3: "after the six stats" should say seven.
 - C37/C38/C40 PASS: one `sees()` (view + bots) with `lit()` squared-distance first; parity test; enemy mines/Flares
   sent only per `sees_fx`. Walls block hooks and walking, not sight (rocks only): consistent with "fog only" for Flares.
 - Re-check at step 3: the client must cache the catalog by `items_v` and request it once per connection, not per frame.
+
+### Review inventory step 3 fog (mode=review, 2026-12-12, commit 41923ef4, BANK_SWITCH.rockless=false): PASS
+- C41 PASS: BankFog at 4x throttle, 1280x720, 241 frames: mean 0.30 ms (limit 0.5), median 0.1, p95 0.9, max 1.2
+  (c41_perf_720_4x.json). Edge layer cached on a Float64Array key (bank, map, density, view); Flare base rebuilt only
+  when `flareSig` changes (position/radius snapped, alpha in 0.1 steps over the last 1 s: <= 10 fade rebuilds per
+  Flare); reveal sprites cached by numeric key; `revealSources` refills a reused RevealSet. The later "skip copy when
+  nothing moves" change only removes work, so no re-measure needed. chonkFog.ts (drawFog) unchanged, so bounty.ts is safe.
+- Nits (fix with step 4, non-blocking): chonk.ts calls `viewWorld(view)` twice per frame and `blendById` for hooks in
+  the fog branch (small per-frame arrays): compute each once per frame and reuse it for the hook drawing below.
+  Re-measure p95 when the switch goes on in step 4 (target p95 <= 1 ms at 4x, 5v5 with 4 Flares; C44 row).
