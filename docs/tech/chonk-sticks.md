@@ -403,3 +403,18 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
 - Nits (fix when touched in step 4): small per-frame allocations in drawFountainWater/Top: `wakePoint` returns an
   array per puff (28/frame), `for (const s of [-1, 1])`, and a template-literal rgba string per glint/ring/strand stroke.
   Use out-params, a const array and precomputed colour strings (alpha via globalAlpha).
+
+### Review step 3c wading (mode=review, 2026-12-12, b8a64701 + restore 72241b38, behind BANK_SWITCH.rockless): PASS
+- C46 PASS: whole river at 4x, 720p, 300 frames: 1.48 ms mean (flow 0.59, fountain 0.57, wade 0.32), p95 2.5
+  (wade-review/perf_720_4x.json). Plus fog 0.35 = ~1.83 ms; limit 3 ms incl. hook fx. C45 fountain now 0.57 (was 0.94).
+  Live river flow (switch off) 2.67 -> 0.37 ms at 4x (perf_720_4x_baseline.json): a gain for today's live game too.
+- Flow cache can't go stale: key = river bounds + view y0/y1 (1 decimal); everything cached (clip Path2D, edge
+  tables, foam pieces) is a pure function of those (`waterEdge` = river + y + fixed noise, `foamPieces` = y range +
+  seed); out-of-table y falls back to the exact `waterEdge`. Time-varying parts are still drawn per frame.
+- Allocations PASS: ripple/splash pool capped at 64 (oldest reused), trails preallocated per wader, per-orc clip
+  material cloned once in `make()`, not per frame. Nits (non-blocking): the flow cache key is a template string built
+  every frame (compare numbers instead, as BankFog does); `this.fx.find`/`reduce` closures and `for (const [id, w] of
+  this.ws)` make small per-frame garbage; dispose the cloned clip materials when an orc is removed.
+- Process: b8a64701 reverted 5 files of other sessions' work (committed from a stale tree); 72241b38 restores them
+  (diff vs b8a64701~1: only the intended "Wade across the river" line). Commit from a fresh worktree off origin/main
+  and check `git show --stat` before pushing.
