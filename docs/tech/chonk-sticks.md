@@ -347,3 +347,15 @@ C42 Bar: 8 tiles at full size at 1280x720 with BAR_H unchanged; charges/cooldown
 C43 Icons: one atlas (shop.json + its png) grown by the items, each icon <= 64x64 source, atlas <= 512x512 / 256 KB.
 C44 Re-measure after step 3 (append to "Performance record"): 5v5 with 4 Flares lit, 4x throttle, 10 s: >= 30 fps,
     draw calls/tris within +20 % of baseline.
+
+### Review headshot tuning + case 4 (1f332565 + cc0ab2aa, 2026-12-12): PASS
+- Tick PASS: 10 bots, hook length 20, natural play 5400 ticks x 2 seeds on the Mac: avg 0.55 ms / p99 1.1 ms after,
+  0.54 / 1.09 before (+3 %). `drag_intercept` is a closed-form quadratic per eligible drag, O(hooks) per bot tick.
+- Invariant PASS: same run, 0 ticks with a chonk on two hooks or `dragged_by` != carrying hook's owner; case 4 skip
+  keeps it (tests too).
+- C3 PASS: kill fx adds `how` + `aid` (~30 B, per kill). `aid` is the pid, the same id as the existing `kid`/`vid` and
+  roster ids; no new kind of identifier, no IPs/hosts.
+- Tool PASS: arcade/tools/chonk_headshot_rate.py has a `__main__` guard, no import side effects, no URL route; offline only.
+- Finding (non-blocking, pre-existing): `in_sight` -> `seg_hits_rect` is ~60 % of a 5v5 tick (bot `sees`, ~43 calls
+  per tick). Est. ~2 ms avg per tick on a Pi 5 at 30 Hz. If more bot logic lands, cache sight per (bot, target) per
+  tick or per 3 ticks (target <= 1 ms Pi avg).
