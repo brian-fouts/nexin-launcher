@@ -261,3 +261,14 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
   only (Bling `add_player` already refuses after start).
 - Labels/toastTop: per-frame text widths only for visible labels; toast offset set once per client. Bot lanes:
   O(team) per new goal, 6 rock tries max: incremental, fine.
+
+### Review step 7 headshot (e44c8e9a, 2026-12-12): PASS
+- C28 PASS: `_second_hook` covers headshot / save / ally-ally; one hook per owner (`_throw` gate), so an own hook is
+  never the "first hook" (C29). CTO run: 10 bots, hook length 20, all throwing every tick, 3000 ticks: 0 breaks of
+  "cargo of at most one hook, `dragged_by` = carrying hook's owner"; 9 headshots. Test test_chonk_headshot.py also asserts it.
+- C29 PASS: shield > headshot > save; `_damage(how="headshot")` keeps the C12 shield guard; returning hooks check nothing.
+- C30 PASS: MATCHLOG adds `headshots` count only (no names/ids); fx `headshot` = positions + display names.
+- Tick PASS: same run avg 0.41 ms, p99 0.75 ms on the Mac (~1.6 ms est. Pi; limit 2 ms). Extra cost is O(hooks) per
+  second hit and per bot tick (`bot_second_targets`), both <= 10.
+- C3 PASS: headshot fx ~0.15 KB, once per event. Nit (non-blocking): fx `x`/`y` are unrounded floats; use `r1()`.
+- Assets: headshot.mp3 14 KB, CC0 with credit line; HUD size unchanged (showTip reuses the tip area).
