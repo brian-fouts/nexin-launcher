@@ -211,3 +211,84 @@ wire already carries; 10-player bandwidth re-measured once after step 4 stays �
   the look without perf cost. Pass-through 4.5% (seeds 1-6) is a design metric, not a CTO item.
 - L6 PASS: no snapshot fields added; test_castle_level10.py covers tower, shrine, Bank 1 -> 10 and 10 -> 11 no-op.
 - L7 PASS: no manifest or pod changes. f7d7aa50 (wagon shader varyings) is a fix with tests, no budget impact.
+
+## Feedback 2026-12-12: a map five screens long, crossed in ~10 s (mode=plan, 2026-12-12)
+
+Plan: docs/arcade/castle-squabble.md "Feedback 2026-12-12: a map five screens long", steps 1-6. Read at 2af9ac6f
+(code only, no run). Today: TICK 20; a unit calls `_find_target` only every 0.5-0.8 s (`retarget`) unless its target is
+gone; `not_behind` means a unit never turns back for an enemy it has passed by more than its own range; LANE 90, min
+aggro 200; `_bot_choice` reads every enemy unit and building on the map; the client culls unit instances to the view
+(P5) but paints the ground with `createPattern` + a shadowBlur round-rect over the whole lane every frame.
+
+**The main risk is not the 1740 cap, it is the retarget timer.** At ~1000 u/s a marcher moves 500-800 u between
+retargets, i.e. 2.5-4x the 200 aggro: two marching streams pass through each other, a marcher runs past a tower's
+range + NOTICE, and once past an enemy by more than its range `not_behind` forbids turning back. The plan's
+"closing step < 174" math only holds if contact is checked every tick (M1).
+
+**M1. Contact check every tick for marchers, O(1) when nothing is near.** A unit with no target (marching) checks for
+contact every tick, not on the 0.5-0.8 s timer. Gate it per team once a tick (in `_index`): the enemy's nearest unit x
+toward it (ground and air kept apart), the nearest enemy tower's x and the nearest enemy building's x along the lane.
+A marcher runs `_find_target` only when one of those is within `aggro + 2 x march x dt` (towers: TOWER range +
+TOWER_NOTICE + march x dt) ahead of it; otherwise zero lookups. Once it has a target the existing 0.5-0.8 s timer
+stands. Max march speed: **≤ 1740 u/s at TICK 20** (plan call 3) and also **march x dt ≤ 87** (half the aggro window
+at LANE 90) for a marcher meeting a standing unit. Do not raise TICK (bandwidth and Pi cost); sub-stepping is not needed
+under this cap. Tests (pytest, single interaction): (a) two opposing marchers of the fastest kind on +LANE/-LANE meet
+and both get a target before either passes the other, for 20 seeds; (b) a marcher vs one enemy Grunt standing in the
+lane stops within aggro; (c) a marcher stops for a tower at range + NOTICE (no overshoot past range); (d) counter:
+a marcher with no enemy within the gate makes 0 `_find_target` calls in 20 ticks.
+
+**M2. Braking is one rule, no per-unit history.** Speed = `spec.speed x MARCH_SCALE` (or the brief's per-unit march
+speed, a table in castle.py, not computed per tick) while `tgt is None`, unit speed otherwise. The step is clamped so
+a braking unit never ends a tick past its target's melee range or the HOLD_BACK line (`min(step, d - range)`), and the
+forward clamp (U4) and separation push run unchanged. Test: a marcher that acquires a target ends no tick closer than
+its range minus 1 u; never-backwards test still passes.
+
+**M3. Server tick at the long map.** U1 re-run at W 12010 with the 400 units spread over the whole lane (not bunched):
+median **≤ 10 ms on a Pi 5, ≤ 20 ms CI ceiling**; record the Mac and one Pi number in "Built". The GRID dict grows
+with occupied cells only (fine); `self.front`/gate values computed in the existing `_index` pass, no extra pass over
+units. Rescue Strike, castle gun and tower shots against ~1000 u/s marchers: hit sets are computed at impact from the
+grid (as today), no per-tick lists; the game-designer settles whether STRIKE_DELAY 0.8 s still lands (not a perf item).
+
+**M4. Snapshot size holds at W 12010.** No new wire fields beyond `vw` = SCREEN_W. x up to 12010 adds 1 B to far-side
+units (≤ +400 B). Limits U5 stand: **≤ 10 KB** steady per player at the bench state, ≤ 24 KB with a building change,
+≤ 1 MB/s for a 10-player match. No fog in this game: every player gets every unit (players can pan anywhere; no
+server-side view culling). Test: the existing U5 pytest with units spread x 10..12000. The bot look (M5) sends
+nothing to clients.
+
+**M5. Bot perception is cheap and bounded.** (a) A bot's look rect (SCREEN_W x H, at its castle or its army's front)
+is updated at most **2 Hz per bot**, staggered, by one pass over `self.units` (≤ 400) + the enemy building index
+column range, i.e. ≤ 10 bots x 2 Hz x ~560 checks ≈ 11k checks/s; never per tick. (b) `Sightings` = dict id ->
+(kind, last_seen_t), pruned when faded or when the unit/building is gone; size ≤ enemy UNIT_CAP 200 + 156 buildings.
+(c) `_bot_choice` and the enemy-tower count read only Sightings (no `self.units` / `self.buildings` reads of the enemy
+team): test with a monkeypatched/wrapped units dict that a bot decision touches no enemy unit outside Sightings.
+(d) Own-team state (own units, own front, gold, scoreboard) is public to it. (e) Seeded rng only, so matches replay.
+Tick with 10 bots ≤ M3 numbers + 0.3 ms median (Mac).
+
+**M6. Client: ground cost independent of map length.** The ground pass draws only the visible rect (already clipped,
+but fill/stroke only `visible(f, v)`, not 0..W), the grass/paving/tone patterns are created once per zoom step (no
+`createPattern` per frame), and the battlefield's shadowBlur round-rect is not blurred per frame over 10 340 u: bake
+the edge shadow into a cached strip or drop the blur. Limit: ground ≤ **1.5 ms** at 4x throttle at the bench scene;
+canvas2d total ≤ 5 ms (P2/U7). No full-map bitmap (12010 x 1050 at dpr 2 = 200 MB).
+
+**M7. Landmarks (step 6) within budget.** Instanced or baked: **≤ 6 draw calls** for all landmarks (one per kind),
+**≤ 40k triangles** on screen for landmarks, ≤ 8 MB texture memory for them (inside SPRITE_MB 48 if 2D sprites),
+culled to the view + CULL_PAD; placed from a fixed table (no per-frame placement or rng). Bench: P1 row re-reported
+with landmarks at the middle screen; P2 gates (calls ≤ 150, p95 ≤ 50 ms at 4x) still pass.
+
+**M8. Client motion at march speed.** Units move ~100 u per 10 Hz snapshot: interpolation must not treat that as a
+teleport (any snap/teleport threshold ≥ 2 x max march / 10 Hz, or keyed to the unit's flags), heading (L1) still
+eased, no per-frame allocation. Gait (step 5): playback rate from the unit's speed, clips switched by state (march /
+unit speed / fight), within VAT limits P5/P6 (adds clip rows, not instances). Off-screen fx (shots, breath, arrows)
+are not spawned outside view + pad. Test: vitest interpolation at 1740 u/s (no snap, position error ≤ 1 step);
+headless bench with marchers at march speed, units ms ≤ 4 (P2).
+
+**M9. Camera.** H/M/E ease and arrow/edge pan are pure functions of (view, target, dt) with no allocation per frame;
+the window math stays in castleCamera.ts with the 8-window vitest. Panning across 5 screens does not rebuild the
+building layers (U7 signature unchanged by the camera). HUD fixed size.
+
+**M10. Security and pods.** No new actions or fields from the client (camera jumps are client-only). The bot look is
+server-only state, never sent. arcade-backend stays 250m/128Mi request, 384Mi limit; if M3's Pi median > 8 ms,
+report it and raise the request to 400m (still fits with a worker down).
+
+**Order:** M1 + M2 + M3 + M4 belong to step 2 (they are the step; deploying the speed without M1 breaks the game).
+M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the interpolation part with step 2).
