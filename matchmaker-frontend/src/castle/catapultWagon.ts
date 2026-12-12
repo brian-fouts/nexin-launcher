@@ -123,10 +123,14 @@ export class WagonFleet {
     const inner = st.onBeforeCompile.bind(st);
     st.onBeforeCompile = (sh, r) => {
       inner(sh, r);
+      // the varyings are declared and set on their own, not inside the stone patch's lines: without the grain texture
+      // (loadRock failed) stone() adds no patch, and the fade's discard then read an undeclared vFadeC (verifier
+      // 2026-12-12: "'vFadeC' : undeclared identifier", the wagons' program failed to compile)
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPlayer; attribute float aFade; varying vec3 vPlayerC; varying float vFadeC;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlayerC = aPlayer; vFadeC = aFade;")
         .replace("vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;", "vGPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;")
-        .replace("vGNorm = normalize(mat3(modelMatrix) * objectNormal);", "vGNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal); vPlayerC = aPlayer; vFadeC = aFade;");
-      sh.fragmentShader = sh.fragmentShader.replace("uniform vec3 uPlayer;", "varying vec3 vPlayerC; varying float vFadeC;")
+        .replace("vGNorm = normalize(mat3(modelMatrix) * objectNormal);", "vGNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlayerC; varying float vFadeC;")
         .replace("vec3 paintC = uPlayer *", "vec3 paintC = vPlayerC *")
         .replace("#include <map_fragment>", `if (vFadeC < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFadeC) discard;
 #include <map_fragment>`);
