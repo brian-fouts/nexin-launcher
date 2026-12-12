@@ -639,6 +639,393 @@ async def test_seat_grid_lobby_and_bots_play():
 
 
 # ------------------------------------------------------------------------------- budgets (T1, N2, R1)
+# ------------------------------------------------------------------------------- specials (step 7)
+# A test box: 20 x 12 tiles, walls round the edge, the stands far apart, a free middle (rows 1..10, cols 1..18).
+BOX = ["#" * 20] + ["#" + "." * 18 + "#" for _ in range(10)] + ["#" * 20]
+BOX[5] = "#1s" + "." * 14 + "t2#"
+
+
+def boxed(grid=None):
+    g, a, b = duel()
+    sk.ARENAS["_test_box"] = {"grid": grid or BOX, "blurb": ""}
+    g.arena = sk.Arena("_test_box")
+    del sk.ARENAS["_test_box"]
+    return g, a, b
+
+
+def at(s, x, y, vx=0.0, vy=0.0):
+    s.x, s.y, s.vx, s.vy = x, y, vx, vy
+
+
+def beam(g, s, deg):
+    return g._beam(s, math.radians(deg))
+
+
+def test_specials_match_the_rules_table():
+    assert (sk.RICOCHET["dmg"], sk.RICOCHET["cd"], sk.RICOCHET["bounces"], sk.RICOCHET["len"]) == (26, 1.6, 3, 640)
+    assert (sk.SEEKER["dmg"], sk.SEEKER["cd"], sk.SEEKER["speed"], sk.SEEKER["life"]) == (42, 2.6, 300, 3.0)
+    assert sk.SEEKER["turn"] == pytest.approx(math.radians(120))
+    g = sk.GRENADE
+    assert (g["range"], g["rest"], g["fuse"], g["splash"], g["max"], g["min"]) == (7 * TILE, 0.6, 1.0, 64, 50, 20)
+    m = sk.MINE
+    assert (m["dmg"], m["r"], m["cd"], m["arm"], m["per_ship"], m["per_team"]) == (65, 20, 2.5, 0.5, 3, 8)
+    assert sk.SPECIAL_IDS == ["ricochet", "seeker", "grenade", "mine"]
+    for k, v in sk.SPECIALS.items():
+        assert v["name"] and v["strength"] and v["weak"] and v["cd"] > 0 and k in sk.CAUSES
+
+
+def test_special_dps_within_fifteen_percent_of_the_mean():
+    """Rules: each special's DPS at its best range within +-15% of the mean (closed form from the constants)."""
+    d = sk.special_dps()
+    mean = sum(d.values()) / len(d)
+    for k, v in d.items():
+        assert abs(v / mean - 1) <= 0.15, (k, v, mean)
+    assert d["ricochet"] == pytest.approx(14.9, abs=0.2) and d["seeker"] == pytest.approx(13.7, abs=0.1)
+    assert d["grenade"] == pytest.approx(15.6, abs=0.5) and d["mine"] == pytest.approx(13.0, abs=0.1)
+
+
+def test_beam_reflects_off_a_vertical_wall():
+    g, a, b = boxed()
+    at(b, 999 * TILE, 999 * TILE)
+    at(a, 17 * TILE, 8 * TILE)
+    pts = beam(g, a, 45)  # down-right: hits x = 19 * 32 first, then comes back down-left
+    x1, y1, x2, y2, x3, y3 = pts[:6]
+    assert x2 == pytest.approx(19 * TILE, abs=1)
+    assert (x3 - x2) < 0 and (y3 - y2) > 0  # x flipped, y kept
+    assert abs(x3 - x2) == pytest.approx(abs(y3 - y2), abs=2)  # angle of reflection
+
+
+def test_beam_reflects_off_a_horizontal_wall():
+    g, a, b = boxed()
+    at(b, 999 * TILE, 999 * TILE)
+    at(a, 5 * TILE, 3 * TILE)
+    pts = beam(g, a, -60)  # up into the top wall (y = 1 tile)
+    x2, y2, x3, y3 = pts[2:6]
+    assert y2 == pytest.approx(TILE, abs=1)
+    assert (x3 - x2) > 0 and (y3 - y2) > 0  # y flipped, x kept
+    ang = math.degrees(math.atan2(y3 - y2, x3 - x2))
+    assert ang == pytest.approx(60, abs=1)
+
+
+def test_beam_corner_hit_reflects_both_components():
+    """T5: a ray through a tile corner whose diagonal is a rampart comes straight back."""
+    g, a, b = boxed()
+    at(b, 999 * TILE, 999 * TILE)
+    at(a, 3 * TILE, 3 * TILE)  # exactly on the diagonal to the inside corner (1, 1)
+    pts = beam(g, a, -135)
+    x2, y2, x3, y3 = pts[2:6]
+    assert (x2, y2) == (pytest.approx(TILE, abs=1), pytest.approx(TILE, abs=1))
+    assert x3 > x2 and y3 > y2  # both flipped: back along the way it came
+    assert sk.Arena.ray_n is not None
+    t, nx, ny = g.arena.ray_n(3 * TILE, 3 * TILE, 0.5 * TILE, 0.5 * TILE)
+    assert (nx, ny) == (1, 1)
+
+
+def test_beam_bounce_count_and_total_length_cap():
+    # a long corridor 2 tiles high: the beam zig-zags off the top and bottom many times but stops at 3 bounces
+    corridor = ["#" * 40, "#" * 40] + ["#" + "." * 38 + "#"] * 2 + ["#" * 40] * 2
+    corridor[2] = "#1s" + "." * 34 + "t2#"
+    g2, a2, _ = boxed(corridor)
+    at(g2.skiffs["b"], 999 * TILE, 999 * TILE)
+    at(a2, 4 * TILE, 3 * TILE)
+    pts = beam(g2, a2, 80)
+    segs = len(pts) // 2 - 1
+    assert segs == sk.RICOCHET["bounces"] + 1
+    total = sum(math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]) for i in range(0, len(pts) - 2, 2))
+    assert total <= sk.RICOCHET["len"] + 2
+    # open field: one segment of exactly 640 px when nothing is in the way
+    open_ = ["#" * 40] + ["#" + "." * 38 + "#" for _ in range(38)] + ["#" * 40]
+    open_[1] = "#1s" + "." * 34 + "t2#"
+    g3, a3, _ = boxed(open_)
+    at(g3.skiffs["b"], 9999, 9999)
+    at(a3, 4 * TILE, 20 * TILE)
+    p = beam(g3, a3, 0)
+    assert len(p) == 4 and p[2] - p[0] == pytest.approx(640, abs=1)
+
+
+def test_beam_hits_round_a_corner_for_its_damage():
+    g, a, b = boxed()
+    at(a, 5 * TILE, 3 * TILE)
+    b.hp = 100
+    # up into the top wall at 60 degrees, then down to b
+    pts = beam(g, a, -60)
+    x2, y2 = pts[2], pts[3]
+    at(b, x2 + (y2 - 0) * 0 + math.cos(math.radians(60)) * 80, y2 + math.sin(math.radians(60)) * 80)
+    at(a, 5 * TILE, 3 * TILE)
+    beam(g, a, -60)
+    assert b.hp == 100 - sk.RICOCHET["dmg"]
+
+
+def test_special_fires_on_right_mouse_with_a_cooldown_only():
+    g, a, b = boxed()
+    at(a, 5 * TILE, 3 * TILE)
+    at(b, 9 * TILE, 3 * TILE)
+    b.hp, a.mana = 100, 0  # no mana: the special doesn't need any
+    for _ in range(int(sk.RICOCHET["cd"] * 30) + 2):
+        hold(g, a, fire2=1, ax=b.x, ay=b.y, mx=0, my=0)
+        g.step(DT)
+        at(a, 5 * TILE, 3 * TILE)
+        at(b, 9 * TILE, 3 * TILE)
+    assert b.hp == 100 - 2 * sk.RICOCHET["dmg"]  # at t = 0 and at t = 1.6 s
+
+
+def test_kill_by_a_special_names_it_and_counts_per_weapon():
+    g, a, b = boxed()
+    at(a, 5 * TILE, 3 * TILE)
+    at(b, 9 * TILE, 3 * TILE)
+    b.hp = 10
+    beam(g, a, 0)
+    assert not b.alive and b.cause["w"] == "ricochet" and a.kills_by["ricochet"] == 1
+    assert sk.CAUSES["ricochet"]["name"] == "bouncing beam"
+    g._win(0)
+    assert {"k_ricochet", "k_seeker", "k_grenade", "k_mine"} <= {c[0] for c in g.summary()["cols"]}
+
+
+def test_wisp_homes_on_a_visible_enemy():
+    g, a, b = boxed()
+    at(a, 3 * TILE, 3 * TILE)
+    at(b, 12 * TILE, 8 * TILE)
+    b.hp = 100
+    g._launch_wisp(a, 0.0)  # aimed along +x: the enemy is 30 degrees off, in view and in the clear
+    w = g.wisps[0]
+    assert w["tgt"] == "b"
+    for _ in range(90):
+        g._fly_wisps(DT)
+        g.tick += 1
+        if not g.wisps:
+            break
+    assert b.hp == 100 - sk.SEEKER["dmg"]
+
+
+def test_wisp_never_turns_toward_an_enemy_behind_a_rampart_or_off_screen():
+    """G1: no target at launch -> it flies straight; a line broken in flight is checked at 15 Hz and drops it."""
+    grid = list(BOX)
+    grid[6] = "#" + "." * 7 + "#" * 3 + "." * 8 + "#"  # a rampart block at cols 8..10, row 6
+    g, a, b = boxed(grid)
+    at(a, 3 * TILE, 6.5 * TILE)
+    at(b, 14 * TILE, 6.5 * TILE)  # straight behind the rampart
+    g._launch_wisp(a, 0.0)
+    assert g.wisps[0]["tgt"] is None
+    # off-screen: beyond the BOT_SCREEN half-width (21 tiles) in an open field
+    big = ["#" * 60] + ["#" + "." * 58 + "#" for _ in range(10)] + ["#" * 60]
+    big[5] = "#1s" + "." * 54 + "t2#"
+    g2, a2, b2 = boxed(big)
+    at(a2, 3 * TILE, 3 * TILE)
+    at(b2, 3 * TILE + sk.BOT_SCREEN[0] + 2 * TILE, 3 * TILE)
+    g2._launch_wisp(a2, 0.0)
+    assert g2.wisps[0]["tgt"] is None
+    # in flight: a target that slips behind a rampart is dropped at the next check and the wisp's heading freezes
+    g3, a3, b3 = boxed(grid)
+    at(a3, 3 * TILE, 3 * TILE)
+    at(b3, 6 * TILE, 8 * TILE)
+    g3._launch_wisp(a3, 0.0)
+    assert g3.wisps[0]["tgt"] == "b"
+    at(b3, 14 * TILE, 6.5 * TILE)  # now behind the rampart from where the wisp is
+    g3.wisps[0]["x"], g3.wisps[0]["y"] = 5 * TILE, 6.5 * TILE
+    g3.tick = 0  # a check tick
+    a0 = g3.wisps[0]["a"]
+    g3._fly_wisps(DT)
+    assert g3.wisps[0]["tgt"] is None and g3.wisps[0]["a"] == a0
+
+
+def test_wisp_line_check_is_at_most_fifteen_hz():
+    g, a, b = boxed()
+    at(a, 3 * TILE, 3 * TILE)
+    at(b, 15 * TILE, 3 * TILE)
+    g._launch_wisp(a, 0.0)
+    calls = []
+    orig = g.arena.los
+    g.arena.los = lambda *p: calls.append(1) or orig(*p)
+    for i in range(30):
+        g.tick = i
+        g._fly_wisps(DT)
+    assert len(calls) <= 15
+
+
+def test_flask_lands_at_the_cursor_and_bursts_after_the_fuse():
+    g, a, b = boxed()
+    at(a, 4 * TILE, 6 * TILE)
+    at(b, 10 * TILE, 6 * TILE)
+    b.hp = 100
+    a.ax, a.ay = b.x, b.y
+    g._throw(a)
+    f = g.flasks[0]
+    for _ in range(int(sk.GRENADE["flight"] * 30)):
+        g._fly_flasks(DT)
+    assert (f["x"], f["y"]) == (pytest.approx(b.x, abs=1), pytest.approx(b.y, abs=1))
+    assert b.hp == 100  # not yet
+    for _ in range(round((sk.GRENADE["fuse"] - sk.GRENADE["flight"]) * 30)):
+        g._fly_flasks(DT)
+    assert not g.flasks and b.hp == pytest.approx(100 - sk.GRENADE["max"])
+
+
+def test_flask_range_is_seven_tiles_and_it_bounces_off_ramparts():
+    g, a, b = boxed()
+    at(b, 999 * TILE, 999 * TILE)
+    at(a, 3 * TILE, 6 * TILE)
+    a.ax, a.ay = 30 * TILE, 6 * TILE
+    g._throw(a)
+    f = g.flasks[0]
+    assert math.hypot(f["vx"], f["vy"]) * sk.GRENADE["flight"] == pytest.approx(7 * TILE)
+    g.flasks.clear()
+    at(a, 15 * TILE, 6 * TILE)
+    a.ax, a.ay = 22 * TILE, 6 * TILE  # past the right wall (x = 19 tiles)
+    g._throw(a)
+    f = g.flasks[0]
+    v0 = f["vx"]
+    for _ in range(15):
+        g._fly_flasks(DT)
+    assert f["vx"] == pytest.approx(-v0 * sk.GRENADE["rest"]) and f["x"] < 19 * TILE
+
+
+def test_flask_splash_falls_off_linearly():
+    g, *_ = boxed()
+    assert g.splash(0) == 50 and g.splash(32) == pytest.approx(35) and g.splash(64) == pytest.approx(20)
+    assert g.splash(65) == 0
+
+
+def test_trap_arms_after_half_a_second_and_bites_once():
+    g, a, b = boxed()
+    at(a, 10 * TILE, 3 * TILE)
+    a.hd = 0.0
+    assert g._lay(a)
+    m = g.mines[0]
+    b.hp = 100
+    at(b, m["x"], m["y"])
+    for _ in range(int(sk.MINE["arm"] * 30) - 1):
+        g._traps(DT)
+    assert b.hp == 100 and g.mines  # not armed yet
+    for _ in range(3):
+        g._traps(DT)
+    assert b.hp == 100 - sk.MINE["dmg"] and not g.mines
+
+
+def test_traps_refused_near_your_own_stand_and_capped():
+    g, a, b = boxed()
+    sx, sy = g.arena.stand[0]
+    at(a, sx + 3 * TILE, sy)
+    a.hd = 0.0
+    assert not g._lay(a) and not g.mines
+    assert [e for _i, _t, e, to in g.events if e["k"] == "nope" and to == "a"]
+    at(a, sx + 9 * TILE, sy - 2 * TILE)
+    for i in range(5):
+        a.y = (2 + i * 0.3) * TILE
+        assert g._lay(a)
+    assert len([m for m in g.mines if m["o"] == "a"]) == sk.MINE["per_ship"]
+    # per team: 3 skiffs x 3 traps -> at most 8
+    g.seat("c", "Cy", 0)
+    g.seat("d", "Di", 0)
+    for pid in ("c", "d"):
+        s = g.skiffs[pid]
+        s.alive, s.fall = True, 0
+        at(s, 12 * TILE, 8 * TILE)
+        for _ in range(3):
+            g._lay(s)
+    assert len([m for m in g.mines if m["tm"] == 0]) == sk.MINE["per_team"]
+
+
+def test_one_bolt_breaks_a_trap():
+    g, a, b = boxed()
+    at(b, 12 * TILE, 3 * TILE)
+    b.hd = math.pi
+    g._lay(b)
+    m = g.mines[0]
+    at(b, 999 * TILE, 999 * TILE)
+    at(a, 5 * TILE, m["y"])
+    a.cd, a.mana = 0, 100
+    for _ in range(30):
+        hold(g, a, fire=1, ax=m["x"], ay=m["y"])
+        g.step(DT)
+        if not g.mines:
+            break
+    assert not g.mines
+
+
+def test_enemy_traps_visible_only_within_three_tiles_in_the_clear():
+    """G3 + Rules: the one exception to no fog."""
+    grid = list(BOX)
+    grid[6] = "#" + "." * 7 + "#" * 3 + "." * 8 + "#"
+    g, a, b = boxed(grid)
+    at(b, 12 * TILE, 3 * TILE)
+    b.hd = 0.0
+    g._lay(b)
+    m = g.mines[0]
+    ids = lambda pid: [r[0] for r in g.view(pid)["m"]]
+    at(a, m["x"] - 5 * TILE, m["y"])
+    assert ids("a") == []  # beyond 3 tiles
+    assert ids("b") == [m["id"]]  # own team: always
+    at(a, m["x"] - 2 * TILE, m["y"])
+    assert ids("a") == [m["id"]]  # within 3 tiles in the clear
+    # behind a rampart within 3 tiles
+    m["x"], m["y"] = 9.5 * TILE, 7.5 * TILE
+    at(a, 9.5 * TILE, 5.5 * TILE)
+    assert ids("a") == []
+    at(a, 999, 999)
+    a.alive = False
+    assert ids("a") == []  # dead viewers don't peek
+    assert ids("b") == [m["id"]]
+
+
+def test_loadout_change_guards():
+    """G2: an unknown or non-string special is refused; a change is refused where can_shop is false."""
+    g, a, b = duel()
+    assert a.special == sk.DEFAULT_SPECIAL
+    at(a, *g.arena.stand[0])
+    for bad in ("nuke", 5, None, ["mine"], {"x": 1}, "Mine"):
+        g.command("a", {"special": bad})
+        assert a.special == sk.DEFAULT_SPECIAL
+    g.command("a", {"special": "mine"})
+    assert a.special == "mine"
+    put(a, 30, 12)  # alive outside the base
+    assert not g.can_shop(a)
+    g.command("a", {"special": "seeker"})
+    assert a.special == "mine"
+    a.alive = False  # dead: allowed
+    g.command("a", {"special": "seeker"})
+    assert a.special == "seeker"
+    g._win(1)  # after the end: refused even while dead
+    g.command("a", {"special": "grenade"})
+    assert a.special == "seeker"
+
+
+def test_view_carries_the_special_and_its_cooldown():
+    g, a, b = duel()
+    v = g.view("a")
+    assert v["me"]["sp"] == sk.DEFAULT_SPECIAL and v["me"]["spcd"] == 0
+    st = g.static()
+    assert st["special_ids"] == sk.SPECIAL_IDS and st["specials"]["mine"]["strength"]
+
+
+def test_per_skiff_caps_on_wisps_and_flasks_and_the_room_cap():
+    g, a, b = boxed()
+    at(a, 5 * TILE, 5 * TILE)
+    a.ax, a.ay = 8 * TILE, 5 * TILE
+    for _ in range(5):
+        g._launch_wisp(a, 0.0)
+        g._throw(a)
+    assert len(g.wisps) == sk.SEEKER["per_ship"] and len(g.flasks) == sk.GRENADE["per_ship"]
+    while len(g.bolts) + len(g.wisps) + len(g.flasks) < sk.MAX_PROJECTILES:
+        g.pid_seq += 1
+        g.bolts.append({"id": g.pid_seq, "o": "b", "tm": 1, "x": 100, "y": 100, "vx": 0, "vy": 0, "life": 1})
+    g._launch_wisp(a, 0.0)
+    g._throw(a)
+    a.cd, a.mana = 0, 100
+    g._fire(a)
+    assert len(g.bolts) + len(g.wisps) + len(g.flasks) <= sk.MAX_PROJECTILES
+
+
+def test_bots_use_their_specials():
+    g = full_room()
+    assert {g.skiffs[p].special for p in g.bots} == set(sk.SPECIAL_IDS)
+    for _ in range(30 * 40):
+        g.step(DT)
+        if g.result:
+            break
+    used = sum(s.kills_by[w] for s in g.skiffs.values() for w in sk.SPECIAL_IDS)
+    seen = len(g.mines) + len(g.wisps) + len(g.flasks)
+    assert used + seen > 0
+
+
 def full_room():
     g = game()
     for t in (0, 1):
@@ -659,6 +1046,29 @@ def fill_bolts(g):
                         "life": sk.BOLT_LIFE})
 
 
+def fill_traps(g):
+    """G3: every skiff at its trap cap (3 a skiff, 8 a team: the team cap binds), all armed, plus 2 wisps and 2
+    flasks a skiff (the per-skiff caps), inside the 200 room cap (fill_bolts tops up to it)."""
+    rng = random.Random(9)
+    for s in g.skiffs.values():
+        for _ in range(sk.MINE["per_ship"]):
+            g.pid_seq += 1
+            g.mines.append({"id": g.pid_seq, "o": s.pid, "tm": s.team, "x": rng.uniform(64, g.arena.w - 64),
+                            "y": rng.uniform(64, g.arena.h - 64), "arm": 0.0})
+        for _ in range(2):
+            g.pid_seq += 1
+            g.wisps.append({"id": g.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "a": 0.3, "tgt": None,
+                            "life": 3.0})
+            g.pid_seq += 1
+            g.flasks.append({"id": g.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "vx": 0, "vy": 0,
+                             "fly": 0.3, "fuse": 0.9})
+    for t in (0, 1):  # the team cap: 8 a team (6 skiffs x 3 would be 18)
+        team = [m for m in g.mines if m["tm"] == t]
+        for m in team[:-sk.MINE["per_team"]]:
+            g.mines.remove(m)
+    del g.bolts[:len(g.wisps) + len(g.flasks)]  # the room cap counts every projectile
+
+
 def test_tick_budget():
     """T1: 12 bot skiffs fighting with the projectile cap full; <= 300 ticks; median <= 5 ms (CI ceiling)."""
     g = full_room()
@@ -667,6 +1077,8 @@ def test_tick_budget():
     times = []
     for _ in range(240):
         fill_bolts(g)
+        if len(g.mines) < 16:
+            fill_traps(g)
         t0 = time.perf_counter()
         g.step(DT)
         times.append((time.perf_counter() - t0) * 1000)
@@ -687,8 +1099,9 @@ def test_view_size():
     fill_bolts(g)
     for b in g.bolts:
         b["tm"] = 0  # own-team bolts are always sent: the worst case for a team-0 viewer
+    fill_traps(g)
     capped = max(len(json.dumps(g.view(pid, g.ev_id - 40), separators=(",", ":"))) for pid in g.skiffs)
-    print(f"\nN2 skimmer view: median {med} B in a fight, {capped} B at the projectile cap")
+    print(f"\nN2 skimmer view: median {med} B in a fight, {capped} B at the projectile cap with every trap placed")
     assert med <= 4096 and capped <= 8192
 
 
@@ -699,6 +1112,8 @@ def test_room_memory():
     g = full_room()
     for _ in range(150):
         fill_bolts(g)
+        if len(g.mines) < 16:
+            fill_traps(g)
         g.step(DT)
         if g.tick % 2 == 0:
             for pid in g.skiffs:

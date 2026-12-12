@@ -5,6 +5,11 @@ name, ships, maps, art and sounds. Shown text is themed (arcane bolt, banner, ru
 Step 3 (playable core): inertia skiffs (SKIMMER_PHYS), ramparts and chasms, the arcane bolt on a mana meter,
 HP / respawn / spawn shield, 2-team CTF with the Flintlock banner rules, end rules (time limit, mercy 3, sudden death),
 bots by skill from the step-1 hit model, the death cause, and the end board.
+Step 7 (specials): the right-mouse special picked in the Loadout (`special`, only where can_shop): bouncing beam
+(`ricochet`, hitscan, <= 3 bounces, <= 640 px: T6), homing wisp (`seeker`, homes only on an enemy on the shooter's
+screen with a clear line: G1), fire flask (`grenade`, lobbed, bounces, fuse, splash) and rune trap (`mine`, placement
+rule, per-skiff and per-team caps, hidden from enemies beyond 3 tiles or behind a rampart: G3). Ids stay generic so a
+reskin only changes CAUSES / SPECIALS text.
 No fog of war (owner 2026-12-12: "no fog of war in this game"): everyone sees the whole arena. Bots still perceive
 fairly (owner rule): only what a player in their seat sees on screen (BOT_SCREEN around them), computed once per view
 tick and shared by all bots (T2); the DDA raycast decides line of fire (and the seeker in step 7), not visibility. Specials, map pieces and Switches follow in steps 7-12.
@@ -65,8 +70,43 @@ CAUSES = {
     "bolt": {"name": "arcane bolt", "counter": "Keep drifting across their line: a sliding skiff is hard to hit, "
                                                "and every bolt costs mana."},
     "chasm": {"name": "chasm", "counter": "Brake early near a chasm: a skiff coasts almost 4 tiles."},
+    "ricochet": {"name": "bouncing beam", "counter": "Keep your distance: the beam is weak past 6 tiles, and a bank "
+                                                     "shot needs a set-up you can see coming."},
+    "seeker": {"name": "homing wisp", "counter": "Close in or break the line: a wisp turns too wide up close and "
+                                                 "loses you behind a rampart."},
+    "grenade": {"name": "fire flask", "counter": "Keep drifting: the flask takes a second to burst, and it can't "
+                                                 "reach past 7 tiles."},
+    "mine": {"name": "rune trap", "counter": "Don't chase straight in their wake: a trap shows within 3 tiles, and "
+                                             "one bolt breaks it."},
 }
-WEAPONS = ["bolt"]  # step 7 adds ricochet, seeker, grenade, mine
+
+# ------------------------------------------------------------------------------------------------ specials (step 7)
+# Rules "Specials": right mouse, one at a time, picked in the Loadout popover; cooldown only, no mana.
+RICOCHET = {"dmg": 26, "cd": 1.6, "bounces": 3, "len": 640.0, "r": 2.0}  # hit radius R + 2 = 14 px; 640 = 2 x 10 tiles (T6)
+SEEKER = {"dmg": 42, "cd": 2.6, "speed": 300.0, "turn": math.radians(120), "life": 3.0, "r": 3.0, "per_ship": 2}
+GRENADE = {"cd": 2.8, "range": 7 * TILE, "flight": 0.5, "rest": 0.6, "fuse": 1.0, "splash": 64.0, "max": 50, "min": 20,
+           "per_ship": 2}
+MINE = {"dmg": 65, "r": 20.0, "cd": 2.5, "arm": 0.5, "per_ship": 3, "per_team": 8, "see": 3 * TILE,
+        "no_stand": 4 * TILE, "hit_r": 8.0}
+# the hit model's constants the Rules table uses for the two specials that aren't aimed shots
+P_SEEKER = 0.85  # a wisp is lost only to line-of-sight breaks at 6-9 tiles
+P_TRAP = 0.5  # a chaser at top speed sees a trap for 96 / 240 = 0.40 s and needs sqrt(2 * 32 / 360) = 0.42 s to swerve
+SPECIALS = {
+    "ricochet": {"cd": RICOCHET["cd"], "strength": "Hits at once and banks off ramparts (up to 3 bounces): the only "
+                                                     "shot that reaches round a corner. Best within 3 tiles."},
+    "seeker": {"cd": SEEKER["cd"], "strength": "A slow wisp that steers toward the enemy you aim near, if they are on "
+                                                "your screen in the clear. Best at 6-12 tiles."},
+    "grenade": {"cd": GRENADE["cd"], "strength": "Lobbed to the cursor (up to 7 tiles), bounces off ramparts and "
+                                                  "bursts after 1 s: hits round corners and groups."},
+    "mine": {"cd": MINE["cd"], "strength": "Dropped behind you, armed after 0.5 s, hidden from enemies until 3 tiles "
+                                            "away: stops a chaser. Not near your own banner stand."},
+}
+for _k, _v in SPECIALS.items():
+    _v["name"] = CAUSES[_k]["name"]
+    _v["weak"] = CAUSES[_k]["counter"]
+SPECIAL_IDS = list(SPECIALS)
+DEFAULT_SPECIAL = "ricochet"
+WEAPONS = ["bolt"] + SPECIAL_IDS
 
 # ------------------------------------------------------------------------------------------------ bots
 # Bot skill (step 1): aim error = Gaussian s.d. of the angle per shot, lead = fraction of the true lead applied from
@@ -98,6 +138,41 @@ def hit_chance(skill: str, d: float, v_perp: float = REF_V_PERP, shot_speed: flo
         return 1.0 if bias < radius else 0.0
     k = sigma * math.sqrt(2)
     return 0.5 * (math.erf((radius - bias) / k) + math.erf((radius + bias) / k))
+
+
+def ricochet_hit(skill: str, d: float) -> float:
+    """Hitscan: no lead bias, hit radius R + 2 = 14 px (Rules: P 0.92 at 3 tiles for Normal)."""
+    sigma = d * math.tan(math.radians(BOT_SKILL[skill]["err"]))
+    return math.erf((R + RICOCHET["r"]) / (sigma * math.sqrt(2))) if sigma > 0 else 1.0
+
+
+def flask_damage(skill: str, d: float, v_perp: float = REF_V_PERP, n: int = 64) -> float:
+    """Expected fire-flask damage at d px (closed form, evaluated by quadrature; no simulation): the landing point is
+    a 2D Gaussian with sigma = d tan(aim error) around a spot off by the residual drift b = (1 - lead) v_perp t over
+    the 0.5 s throw; damage 50 at the centre down to 20 at the 64 px edge, linear."""
+    s = BOT_SKILL[skill]
+    sigma = d * math.tan(math.radians(s["err"]))
+    b = (1 - s["lead"]) * v_perp * GRENADE["flight"]
+    rr, mx, mn = GRENADE["splash"], GRENADE["max"], GRENADE["min"]
+    tot = 0.0
+    for i in range(n):
+        r = (i + 0.5) * rr / n
+        for j in range(n):
+            th = (j + 0.5) * 2 * math.pi / n
+            x, y = r * math.cos(th), r * math.sin(th)
+            p = math.exp(-((x - b) ** 2 + y * y) / (2 * sigma * sigma)) / (2 * math.pi * sigma * sigma)
+            tot += p * (mx - (mx - mn) * r / rr) * r * (rr / n) * (2 * math.pi / n)
+    return tot
+
+
+def special_dps(skill: str = "normal") -> dict:
+    """Each special's DPS at its best range from the module constants and the Rules hit model (Normal aim)."""
+    return {
+        "ricochet": RICOCHET["dmg"] * ricochet_hit(skill, 3 * TILE) / RICOCHET["cd"],
+        "seeker": SEEKER["dmg"] * P_SEEKER / SEEKER["cd"],
+        "grenade": flask_damage(skill, 3 * TILE) / GRENADE["cd"],
+        "mine": MINE["dmg"] * P_TRAP / MINE["cd"],
+    }
 
 
 def stop_distances():
@@ -216,6 +291,61 @@ class Arena:
                 return max(0.0, t)
         return None
 
+    def ray_n(self, x1, y1, x2, y2):
+        """The DDA of ray() that also says which face was hit: (t, nx, ny) with the wall's normal (-step on the axis
+        crossed), or None when clear. A corner crossing (both axes at once, T5) whose diagonal tile is solid, or
+        whose two side tiles both are, reflects both components."""
+        dx, dy = x2 - x1, y2 - y1
+        cx, cy = int(x1 // TILE), int(y1 // TILE)
+        ex, ey = int(x2 // TILE), int(y2 // TILE)
+        if cx == ex and cy == ey:
+            return None
+        inf = math.inf
+        if dx > 0:
+            sx, tdx, tmx = 1, TILE / dx, ((cx + 1) * TILE - x1) / dx
+        elif dx < 0:
+            sx, tdx, tmx = -1, -TILE / dx, (cx * TILE - x1) / dx
+        else:
+            sx, tdx, tmx = 0, inf, inf
+        if dy > 0:
+            sy, tdy, tmy = 1, TILE / dy, ((cy + 1) * TILE - y1) / dy
+        elif dy < 0:
+            sy, tdy, tmy = -1, -TILE / dy, (cy * TILE - y1) / dy
+        else:
+            sy, tdy, tmy = 0, inf, inf
+        n = abs(ex - cx) + abs(ey - cy)
+        for _ in range(n + 1):
+            if abs(tmx - tmy) < 1e-9 and tmx < inf:  # through a tile corner
+                t = tmx
+                if t > 1:
+                    return None
+                wx, wy = self.wall(cx + sx, cy), self.wall(cx, cy + sy)
+                if wx and wy or (not wx and not wy and self.wall(cx + sx, cy + sy)):
+                    return max(0.0, t), -sx, -sy
+                if wx:
+                    return max(0.0, t), -sx, 0
+                if wy:
+                    return max(0.0, t), 0, -sy
+                cx, cy = cx + sx, cy + sy
+                tmx += tdx
+                tmy += tdy
+                continue
+            if tmx < tmy:
+                t = tmx
+                tmx += tdx
+                cx += sx
+                nx, ny = -sx, 0
+            else:
+                t = tmy
+                tmy += tdy
+                cy += sy
+                nx, ny = 0, -sy
+            if t > 1:
+                return None
+            if self.wall(cx, cy):
+                return max(0.0, t), nx, ny
+        return None
+
     def los(self, x1, y1, x2, y2) -> bool:
         return self.ray(x1, y1, x2, y2) is None
 
@@ -305,6 +435,10 @@ class Skiff:
         self.kills = self.deaths = self.caps = self.returns = 0
         self.shots = self.hits = 0
         self.kills_by = {w: 0 for w in WEAPONS}
+        self.special = DEFAULT_SPECIAL  # the Loadout pick (step 7)
+        self.fire2 = False  # right mouse held
+        self.sp_cd = 0.0
+        self.nope_t = -9.0  # last "refused" notice (a held right click near your stand doesn't spam)
         self.ai = None  # bots: role, goal, memory, ...
 
 
@@ -332,6 +466,9 @@ class Game(BaseGame):
         self.tick = 0
         self.skiffs: dict = {}
         self.bolts: list = []
+        self.wisps: list = []  # homing wisps (seeker)
+        self.flasks: list = []  # fire flasks (grenade)
+        self.mines: list = []  # rune traps
         self.pid_seq = 0
         self.score = [0, 0]
         self.flags = [self._flag_at_home(t) for t in (0, 1)]
@@ -372,6 +509,7 @@ class Game(BaseGame):
         if pid:
             s = self.skiffs[pid]
             n = sum(1 for b in self.bots if self.skiffs[b].team == s.team)
+            s.special = SPECIAL_IDS[(len(self.bots) - 1) % len(SPECIAL_IDS)]  # bots carry a mix of specials
             s.ai = {"role": BOT_ROLES[(n - 1) % len(BOT_ROLES)], "i": len(self.bots), "goal": None,
                     "mem": Sightings(BOT_MEMORY), "first": {}, "target": None}
         return pid
@@ -413,6 +551,11 @@ class Game(BaseGame):
             s.ax = num(msg.get("ax"), s.x, -500, ar.w + 500)
             s.ay = num(msg.get("ay"), s.y, -500, ar.h + 500)
         s.fire = bool(msg.get("fire"))  # a held state: the cooldown and mana decide when it fires (S2)
+        s.fire2 = bool(msg.get("fire2"))  # the special, held: its cooldown decides (S2)
+        if "special" in msg:  # a Loadout pick: a known id, and only at your base or while dead (S1, G2)
+            sp = msg.get("special")
+            if isinstance(sp, str) and sp in SPECIALS and self.can_shop(s):
+                s.special = sp
         if "seq" in msg:
             s.seq = int(num(msg.get("seq"), s.seq, 0, 2 ** 31 - 1))
 
@@ -430,9 +573,12 @@ class Game(BaseGame):
         for s in self.skiffs.values():
             if s.ai is None and self.t - s.seen > INPUT_STALE:
                 s.mx = s.my = 0.0
-                s.fire = False
+                s.fire = s.fire2 = False
             self._tick_skiff(s, dt)
         self._fly(dt)
+        self._fly_wisps(dt)
+        self._fly_flasks(dt)
+        self._traps(dt)
         self._flags(dt)
         keep = self.tick - TICK  # events live 1 s: every socket's next view picks them up
         if self.events and self.events[0][1] < keep:
@@ -460,6 +606,7 @@ class Game(BaseGame):
 
     def _tick_skiff(self, s, dt):
         s.cd = max(0.0, s.cd - dt)
+        s.sp_cd = max(0.0, s.sp_cd - dt)
         s.mana = min(MANA_MAX, s.mana + MANA_REGEN * dt)
         if not s.alive:
             s.respawn -= dt
@@ -487,6 +634,8 @@ class Game(BaseGame):
         s.a = math.atan2(s.ay - s.y, s.ax - s.x)
         if s.fire and s.cd <= 0 and s.mana >= BOLT["mana"]:
             self._fire(s)
+        if s.fire2 and s.sp_cd <= 0:
+            self._special(s)
 
     def thrust_of(self, s) -> float:
         return THRUST * (CARRIER if s.carry is not None else 1.0)
@@ -556,8 +705,8 @@ class Game(BaseGame):
         if s.ai is not None:  # a bot's aim error, one Gaussian draw per shot (Rules: bot skill)
             a += self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"]))
         ox, oy = s.x + math.cos(a) * (R + 2), s.y + math.sin(a) * (R + 2)
-        if len(self.bolts) >= MAX_PROJECTILES:
-            self.bolts.pop(0)  # T4: the oldest bolt goes
+        if self.bolts and len(self.bolts) + len(self.wisps) + len(self.flasks) >= MAX_PROJECTILES:
+            self.bolts.pop(0)  # T4: the room's live projectiles stay <= 200; the oldest bolt goes
         self.pid_seq += 1
         self.bolts.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": ox, "y": oy,
                            "vx": math.cos(a) * BOLT["speed"], "vy": math.sin(a) * BOLT["speed"], "life": BOLT_LIFE})
@@ -575,6 +724,14 @@ class Game(BaseGame):
             who = None
             lx, hx = (x1, x2) if x1 < x2 else (x2, x1)
             ly, hy = (y1, y2) if y1 < y2 else (y2, y1)
+            trap = None
+            for m in self.mines:  # one bolt breaks an enemy rune trap (<= 16 traps: N x M with a box reject)
+                if m["tm"] == b["tm"] or m["x"] < lx - MINE["hit_r"] or m["x"] > hx + MINE["hit_r"] \
+                        or m["y"] < ly - MINE["hit_r"] or m["y"] > hy + MINE["hit_r"]:
+                    continue
+                t = seg_circle_hit(x1, y1, x2, y2, m["x"], m["y"], MINE["hit_r"] + BOLT["r"])
+                if t is not None and t < best:
+                    best, trap = t, m
             for s in self.skiffs.values():  # N x M with a box reject (T4; the T1 test passes at the cap)
                 if s.team == b["tm"] or not s.alive or s.fall > 0:
                     continue
@@ -582,10 +739,13 @@ class Game(BaseGame):
                     continue
                 t = seg_circle_hit(x1, y1, x2, y2, s.x, s.y, HIT_R)
                 if t is not None and t < best:
-                    best, who = t, s
+                    best, who, trap = t, s, None
             if best <= 1.0:
                 px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
-                if who is None:
+                if trap is not None:
+                    self.mines.remove(trap)
+                    self._event("trapgone", x=trap["x"], y=trap["y"], tm=trap["tm"], id=trap["id"])
+                elif who is None:
                     self._event("puff", x=px, y=py, tm=b["tm"])
                 elif who.shield > 0:
                     self._event("ward", x=px, y=py, tm=b["tm"], pid=who.pid)
@@ -602,6 +762,266 @@ class Game(BaseGame):
                 live.append(b)
         self.bolts = live
 
+    # ------------------------------------------------------------ specials (step 7)
+    def _special(self, s):
+        sp = s.special
+        a = s.a
+        if s.ai is not None and sp in ("ricochet", "seeker"):
+            a += self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"]))
+        if sp == "ricochet":
+            self._beam(s, a)
+        elif sp == "seeker":
+            self._launch_wisp(s, a)
+        elif sp == "grenade":
+            self._throw(s)
+        elif sp == "mine":
+            if not self._lay(s):
+                return  # refused: no cooldown spent
+        s.sp_cd = SPECIALS[sp]["cd"]
+
+    def _beam(self, s, a):
+        """Bouncing beam: hitscan along the aim, reflecting off ramparts (angle of reflection, both components at a
+        corner: T5), at most 3 bounces and 640 px in all (T6: <= 4 DDA segments). Stops at the first enemy."""
+        ar = self.arena
+        x, y = s.x, s.y
+        dx, dy = math.cos(a), math.sin(a)
+        left = RICOCHET["len"]
+        pts = [round(x), round(y)]
+        hr = R + RICOCHET["r"]
+        for bounce in range(RICOCHET["bounces"] + 1):
+            x2, y2 = x + dx * left, y + dy * left
+            w = ar.ray_n(x, y, x2, y2)
+            best = w[0] if w is not None else 1.0
+            who = None
+            for e in self.skiffs.values():
+                if e.team == s.team or not e.alive or e.fall > 0:
+                    continue
+                t = seg_circle_hit(x, y, x2, y2, e.x, e.y, hr)
+                if t is not None and t < best:
+                    best, who = t, e
+            px, py = x + (x2 - x) * best, y + (y2 - y) * best
+            pts += [round(px), round(py)]
+            if who is not None:
+                if who.shield > 0:
+                    self._event("ward", x=px, y=py, tm=s.team, pid=who.pid)
+                else:
+                    self._event("hit", x=px, y=py, tm=s.team, pid=who.pid)
+                    self.damage(who, RICOCHET["dmg"], s, "ricochet")
+                break
+            if w is None or bounce == RICOCHET["bounces"]:
+                break
+            _t, nx, ny = w
+            left -= left * best
+            if nx:
+                dx = -dx
+            if ny:
+                dy = -dy
+            x, y = px + nx * 0.01, py + ny * 0.01  # off the face, so the next segment starts outside the rampart
+        self._event("beam", tm=s.team, pid=s.pid, pts=pts)
+        return pts
+
+    def _wisp_target(self, s, a):
+        """G1: the enemy a wisp homes on: inside the shooter's screen box (BOT_SCREEN) with a clear DDA line at
+        launch, the one nearest the aim direction; None means it flies straight."""
+        hw, hh = BOT_SCREEN
+        best, bd = None, math.inf
+        for e in self.skiffs.values():
+            if e.team == s.team or not e.alive or e.fall > 0:
+                continue
+            if abs(e.x - s.x) > hw or abs(e.y - s.y) > hh or not self.arena.los(s.x, s.y, e.x, e.y):
+                continue
+            off = abs((math.atan2(e.y - s.y, e.x - s.x) - a + math.pi) % (2 * math.pi) - math.pi)
+            if off < bd:
+                best, bd = e, off
+        return best
+
+    def _launch_wisp(self, s, a):
+        mine = [w for w in self.wisps if w["o"] == s.pid]
+        if len(mine) >= SEEKER["per_ship"]:
+            self.wisps.remove(mine[0])  # T4: <= 2 a skiff, the oldest goes
+        self._room_cap()
+        tgt = self._wisp_target(s, a)
+        self.pid_seq += 1
+        ox, oy = s.x + math.cos(a) * (R + 4), s.y + math.sin(a) * (R + 4)
+        self.wisps.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": ox, "y": oy, "a": a,
+                           "tgt": tgt.pid if tgt is not None else None, "life": SEEKER["life"]})
+        self._event("wisp", x=ox, y=oy, tm=s.team, pid=s.pid)
+
+    def _room_cap(self):
+        """T4: a new wisp or flask may push the room past 200 live projectiles: the oldest bolt goes."""
+        if self.bolts and len(self.bolts) + len(self.wisps) + len(self.flasks) >= MAX_PROJECTILES:
+            self.bolts.pop(0)
+
+    def _fly_wisps(self, dt):
+        ar = self.arena
+        check = self.tick % self.SEND_EVERY == 0  # G1: the line is re-checked at 15 Hz, not every tick
+        live = []
+        for w in self.wisps:
+            t = self.skiffs.get(w["tgt"]) if w["tgt"] is not None else None
+            if t is not None and (not t.alive or t.fall > 0):
+                w["tgt"], t = None, None
+            if t is not None and check and not ar.los(w["x"], w["y"], t.x, t.y):
+                w["tgt"], t = None, None  # lost behind a rampart: it flies on straight
+            if t is not None:
+                want = math.atan2(t.y - w["y"], t.x - w["x"])
+                turn = (want - w["a"] + math.pi) % (2 * math.pi) - math.pi
+                w["a"] += clamp(turn, -SEEKER["turn"] * dt, SEEKER["turn"] * dt)
+            x1, y1 = w["x"], w["y"]
+            x2, y2 = x1 + math.cos(w["a"]) * SEEKER["speed"] * dt, y1 + math.sin(w["a"]) * SEEKER["speed"] * dt
+            best = ar.ray(x1, y1, x2, y2)
+            best = 2.0 if best is None else best
+            who = None
+            for e in self.skiffs.values():
+                if e.team == w["tm"] or not e.alive or e.fall > 0:
+                    continue
+                h = seg_circle_hit(x1, y1, x2, y2, e.x, e.y, R + SEEKER["r"])
+                if h is not None and h < best:
+                    best, who = h, e
+            if best <= 1.0:
+                px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
+                if who is None:
+                    self._event("puff", x=px, y=py, tm=w["tm"])
+                elif who.shield > 0:
+                    self._event("ward", x=px, y=py, tm=w["tm"], pid=who.pid)
+                else:
+                    self._event("hit", x=px, y=py, tm=w["tm"], pid=who.pid)
+                    self.damage(who, SEEKER["dmg"], self.skiffs.get(w["o"]), "seeker")
+                continue
+            w["x"], w["y"] = x2, y2
+            w["life"] -= dt
+            if w["life"] > 0:
+                live.append(w)
+        self.wisps = live
+
+    def _throw(self, s):
+        """Fire flask: lobbed toward the aim point (at most 7 tiles), landing there after 0.5 s unless a rampart
+        bounces it (restitution 0.6); it bursts 1.0 s after the throw."""
+        mine = [f for f in self.flasks if f["o"] == s.pid]
+        if len(mine) >= GRENADE["per_ship"]:
+            self.flasks.remove(mine[0])  # T4: <= 2 a skiff
+        self._room_cap()
+        tx, ty = s.ax, s.ay
+        if s.ai is not None:  # a bot's throw error (the same Gaussian aim error as its shots)
+            d0 = dist(s.x, s.y, tx, ty)
+            er = self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"])) * d0
+            a0 = math.atan2(ty - s.y, tx - s.x) + math.pi / 2
+            tx, ty = tx + math.cos(a0) * er, ty + math.sin(a0) * er
+        d = dist(s.x, s.y, tx, ty)
+        if d > GRENADE["range"]:
+            tx, ty = s.x + (tx - s.x) / d * GRENADE["range"], s.y + (ty - s.y) / d * GRENADE["range"]
+        fl = GRENADE["flight"]
+        self.pid_seq += 1
+        self.flasks.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "vx": (tx - s.x) / fl,
+                            "vy": (ty - s.y) / fl, "fly": fl, "fuse": GRENADE["fuse"]})
+        self._event("toss", x=s.x, y=s.y, tm=s.team, pid=s.pid)
+
+    def _fly_flasks(self, dt):
+        ar = self.arena
+        live = []
+        for f in self.flasks:
+            if f["fly"] > 0:
+                step = min(dt, f["fly"])
+                x2, y2 = f["x"] + f["vx"] * step, f["y"] + f["vy"] * step
+                w = ar.ray_n(f["x"], f["y"], x2, y2)
+                if w is not None:  # bounce off the rampart's face, losing 40% of the speed
+                    t, nx, ny = w
+                    f["x"] += (x2 - f["x"]) * t + nx * 0.5
+                    f["y"] += (y2 - f["y"]) * t + ny * 0.5
+                    if nx:
+                        f["vx"] = -f["vx"]
+                    if ny:
+                        f["vy"] = -f["vy"]
+                    f["vx"] *= GRENADE["rest"]
+                    f["vy"] *= GRENADE["rest"]
+                else:
+                    f["x"], f["y"] = x2, y2
+                f["fly"] -= dt
+            f["fuse"] -= dt
+            if f["fuse"] <= 1e-6:  # float steps: 30 x (1/30) must burst on the 30th tick
+                self._burst(f)
+            else:
+                live.append(f)
+        self.flasks = live
+
+    def splash(self, d) -> float:
+        """Fire flask damage at d px from the burst: 50 at the centre down to 20 at 64 px, none beyond."""
+        g = GRENADE
+        return 0.0 if d > g["splash"] else g["max"] - (g["max"] - g["min"]) * d / g["splash"]
+
+    def _burst(self, f):
+        o = self.skiffs.get(f["o"])
+        self._event("burst", x=f["x"], y=f["y"], tm=f["tm"], pid=f["o"])
+        for e in self.skiffs.values():
+            if not e.alive or e.fall > 0 or (e.team == f["tm"] and e.pid != f["o"]):
+                continue  # enemies and the thrower (your own flask hurts you), never teammates
+            d = dist(f["x"], f["y"], e.x, e.y)
+            if d > GRENADE["splash"] or not self.arena.los(f["x"], f["y"], e.x, e.y):
+                continue
+            self.damage(e, self.splash(d), o, "grenade")
+
+    def trap_refused(self, team, x, y) -> bool:
+        """Rules: no trap within 4 tiles of your own banner stand or inside your own base zone (6 tiles from it):
+        defence can't ring the grab spot."""
+        return dist(x, y, *self.arena.stand[team]) <= max(MINE["no_stand"], BASE_ZONE)
+
+    @staticmethod
+    def _trap_spot(s):
+        return s.x - math.cos(s.hd) * (R + 8), s.y - math.sin(s.hd) * (R + 8)
+
+    def _lay(self, s) -> bool:
+        if self.trap_refused(s.team, *self._trap_spot(s)):
+            if s.ai is None and self.t - s.nope_t > 1.5:
+                s.nope_t = self.t
+                self._event("nope", to=s.pid, why="trap")
+            return False
+        x, y = self._trap_spot(s)
+        mine = [m for m in self.mines if m["o"] == s.pid]
+        if len(mine) >= MINE["per_ship"]:
+            self.mines.remove(mine[0])  # T4: <= 3 a skiff, the oldest goes
+        team = [m for m in self.mines if m["tm"] == s.team]
+        if len(team) >= MINE["per_team"]:
+            self.mines.remove(team[0])  # <= 8 a team (Rules: defence can't ring a stand)
+        self.pid_seq += 1
+        self.mines.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": x, "y": y, "arm": MINE["arm"]})
+        self._event("lay", to=s.pid, tm=s.team, pid=s.pid)  # only the layer hears it (G3: no tell to enemies)
+        return True
+
+    def _traps(self, dt):
+        if not self.mines:
+            return
+        reach = MINE["r"] + R
+        live = []
+        for m in self.mines:
+            if m["arm"] > 0:
+                m["arm"] -= dt
+                live.append(m)
+                continue
+            who = None
+            for e in self.skiffs.values():
+                if e.team != m["tm"] and e.alive and e.fall <= 0 and abs(e.x - m["x"]) <= reach \
+                        and abs(e.y - m["y"]) <= reach and dist(e.x, e.y, m["x"], m["y"]) <= reach:
+                    who = e
+                    break
+            if who is None:
+                live.append(m)
+                continue
+            self._event("trap", x=m["x"], y=m["y"], tm=m["tm"], id=m["id"])
+            self.damage(who, MINE["dmg"], self.skiffs.get(m["o"]), "mine")
+        self.mines = live
+
+    def traps_for(self, me):
+        """G3: what a viewer may see of the traps: their own team's always; an enemy trap only within 3 tiles with a
+        clear line (the one exception to "no fog"). A spectator sees them all."""
+        out = []
+        for m in self.mines:
+            if me is not None and m["tm"] != me.team:
+                if not me.alive or abs(m["x"] - me.x) > MINE["see"] or abs(m["y"] - me.y) > MINE["see"] \
+                        or dist(m["x"], m["y"], me.x, me.y) > MINE["see"] \
+                        or not self.arena.los(me.x, me.y, m["x"], m["y"]):
+                    continue
+            out.append([m["id"], round(m["x"]), round(m["y"]), m["tm"], 1 if m["arm"] <= 0 else 0])
+        return out
+
     def damage(self, v, amount, by, weapon):
         if not v.alive or v.fall > 0 or v.shield > 0 or amount <= 0:
             return
@@ -612,7 +1032,7 @@ class Game(BaseGame):
     def _kill(self, v, by, weapon):
         v.alive, v.hp, v.respawn, v.fall = False, 0, RESPAWN, 0.0
         v.vx = v.vy = 0.0
-        v.fire = False
+        v.fire = v.fire2 = False
         v.deaths += 1
         if v.carry is not None:
             f = self.flags[v.carry]
@@ -748,9 +1168,12 @@ class Game(BaseGame):
             skiffs.append(p)
         bolts = [[b["id"], round(b["x"]), round(b["y"]), round(b["vx"]), round(b["vy"]), b["tm"]]
                  for b in self.bolts]
+        wisps = [[w["id"], round(w["x"]), round(w["y"]), round(w["a"], 2), w["tm"]] for w in self.wisps]
+        flasks = [[f["id"], round(f["x"]), round(f["y"]), round(max(0.0, f["fly"]) / GRENADE["flight"], 2),
+                   round(f["fuse"], 1), f["tm"]] for f in self.flasks]
         out = {
             "t": math.ceil(self.time_left), "sd": self.sudden, "score": self.score, "mercy": MERCY,
-            "s": skiffs, "b": bolts,
+            "s": skiffs, "b": bolts, "w": wisps, "g": flasks, "m": self.traps_for(me),
             "fl": [{"tm": f["team"], "st": f["state"], "x": round(f["x"]), "y": round(f["y"]),
                     "w": round(f["wait"], 1)} for f in self.flags],
             "board": [{"id": s.pid, "n": s.name, "tm": s.team, "k": s.kills, "d": s.deaths, "c": s.caps,
@@ -763,7 +1186,8 @@ class Game(BaseGame):
                  "hp": me.hp, "mana": int(me.mana), "k": me.kills, "d": me.deaths, "c": me.caps,
                  "fl": -1 if me.carry is None else me.carry, "seq": me.seq, "vx": round(me.vx, 1),
                  "vy": round(me.vy, 1), "x": round(me.x, 1), "y": round(me.y, 1), "base": self.in_base(me),
-                 "shop": self.can_shop(me), "sh": round(me.shield, 1)}
+                 "shop": self.can_shop(me), "sh": round(me.shield, 1), "sp": me.special,
+                 "spcd": round(me.sp_cd, 1)}
             if not me.alive and me.cause:
                 m["cause"] = me.cause
             out["me"] = m
@@ -776,7 +1200,9 @@ class Game(BaseGame):
                 "h": ar.h, "stands": [[round(x), round(y)] for x, y in ar.stand], "base_zone": BASE_ZONE,
                 "capture_r": CAPTURE_R, "screen": list(BOT_SCREEN), "teams": list(TEAM_NAMES), "phys": SKIMMER_PHYS,
                 "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "hp": HP, "respawn": RESPAWN, "fall": FALL_TIME,
-                "causes": CAUSES, "skill": self.skill}
+                "causes": CAUSES, "skill": self.skill, "specials": SPECIALS,
+                "special_ids": SPECIAL_IDS, "flask_flight": GRENADE["flight"], "fuse": GRENADE["fuse"],
+                "splash": GRENADE["splash"], "trap_r": MINE["r"]}
 
     # ------------------------------------------------------------ end of game
     def summary(self):
@@ -811,7 +1237,7 @@ class Game(BaseGame):
     def _bot(self, s):
         ai = s.ai
         if not s.alive or s.fall > 0:
-            s.fire = False
+            s.fire = s.fire2 = False
             s.mx = s.my = 0.0
             ai["first"].clear()
             return
@@ -834,7 +1260,7 @@ class Game(BaseGame):
         s.mx, s.my = self._bot_steer(s, ai["goal"])
         # fight: the carrier first, else the nearest enemy in sight that the shield doesn't protect
         targets = [e for e in foes if e.shield <= 0]
-        s.fire = False
+        s.fire = s.fire2 = False
         if not targets:
             ai["target"] = None
             sp = math.hypot(s.vx, s.vy)
@@ -848,6 +1274,22 @@ class Game(BaseGame):
         if d <= BOLT["range"] * 0.95 and self.t - ai["first"].get(e.pid, self.t) >= BOT_SKILL[self.skill]["react"] \
                 and s.mana >= BOLT["mana"] and self.line_of_fire(s, e.x, e.y):
             s.fire = True
+        if s.sp_cd <= 0 and self.t - ai["first"].get(e.pid, self.t) >= BOT_SKILL[self.skill]["react"]:
+            s.fire2 = self._bot_special(s, e, d)
+
+    def _bot_special(self, s, e, d) -> bool:
+        """When a bot uses its special: each at its best range (Rules table), on an enemy it sees."""
+        sp = s.special
+        if sp == "ricochet":
+            return d <= 5 * TILE and self.line_of_fire(s, e.x, e.y)
+        if sp == "seeker":
+            return 4 * TILE <= d <= 12 * TILE
+        if sp == "grenade":
+            return 2 * TILE <= d <= GRENADE["range"]
+        if sp == "mine":  # dropped in its wake when chased (the enemy behind it, close)
+            behind = math.cos(math.atan2(e.y - s.y, e.x - s.x) - s.hd) < 0
+            return behind and d <= 6 * TILE and not self.trap_refused(s.team, *self._trap_spot(s))
+        return False
 
     def bot_aim(self, s, tx, ty, tvx, tvy):
         """Where a bot aims: the target's last-seen spot plus `lead` x the true lead (from its last-seen velocity).
