@@ -992,7 +992,9 @@ no hotkeys on W A S D; no unused screen space.
 - Buying items follows the stat rules: `can_shop` (at your stall or dead), server checks everything (tech X2).
 
 **CTO review round 1 (2026-12-12, CHANGES):** C31-C44 in docs/tech/chonk-sticks.md (24d428bc) folded into steps 1-3.
-**Game-designer review round 1 (2026-12-12, CHANGES):** G1-G9 folded into steps 1, 3 and 5.
+**Game-designer review round 1 (2026-12-12, CHANGES):** G1-G9 folded into steps 1, 5 and 6.
+**Art-director review round 1 (2026-12-12, CHANGES):** A1-A9 folded in as new art steps 3-4 (before the bar ships),
+step 5's tile states and the visual Done means.
 
 ### Steps
 1. **Item catalog + numbers** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
@@ -1033,31 +1035,45 @@ no hotkeys on W A S D; no unused screen space.
    property test, >= 500 random buy/use/sell/death steps: gold never gained, <= 6 slots, no duplicate permanents
    (C34); extend test_chonk_state_size.py with the C36/C40 limits; tick budget with 6 items per bot and Flares lit:
    target <= 2 ms, assert <= 4 ms (C35). Deploy arcade-backend.
-3. **Inventory bar + shop items** (game-dev; arcade-frontend). Six slot tiles in the HUD bar (Q E R F G C, charges
+3. **Flare in-world look** (art-director brief -> artist + game-dev wiring -> art-director motion review;
+   arcade-frontend) (A1, A2, A9). A pitch-rag bundle or clay fire-pot with a visible throw arc; burns on the
+   ground with an orange-red sputter and smoke; a warm light pool (no flat UI circle); fog edge feathered ~20-30 px;
+   fades in over ~0.3 s and out over the last 1.5 s with a flicker; the lit area carries a faint warm tint so both
+   teams see the reveal is temporary; the enemy sees the same flame and light. Fire/smoke from CC0 sources
+   (ambientCG / Poly Haven) or made in code, with /credits rows. Shown in the Menagerie Effects showcase for the
+   owner's motion check. Tests: the fade/flicker/feather timing as pure functions (vitest), fog cutout within
+   C41's 0.5 ms. Deploy arcade-frontend after each pass.
+4. **Item icons** (art-director brief -> artist -> art-director review; arcade-frontend) (A3, A4, A9). Starts as
+   soon as step 1 fixes the list; lands before step 5 deploys. A separate `public/sprites/chonk-sticks/items.json`
+   atlas (shop.json is already 640 x 320): 160 px frames, 3 x 3 = 9 items, <= 512 x 512 and <= 256 KB (C43), same
+   bake rig as docs/art/chonk-shop.md Part B; renders of the game's own props; judged at the 84 px bar tile size;
+   /credits rows; live in the Menagerie for owner review. Tests: atlasProblems covers every item key. Deploy after
+   each pass.
+5. **Inventory bar + shop items** (game-dev; arcade-frontend; deploys only after steps 3 and 4 have landed: no emoji
+   placeholders in the bar, A3). Six slot tiles in the HUD bar (Q E R F G C, charges
    and cooldown sweep, permanent items marked passive, empty slots shown) plus Shop + Stop: bar height unchanged,
-   all 8 tiles full size at 1280x720. Shop popover gains an "Items" group after the six stats, no scrollbar
+   all 8 tiles full size at 1280x720 (A5: tiles 84 x 84, gap 6, pad 10 per arcade-hud.md).
+   Tile states (A6, art-director's arcade-hud.md addendum written with step 4's brief): empty = recessed stone +
+   hotkey letter; charges = 11 px tabular-nums; cooldown = dark radial sweep; passive = aged-brass rim, no glow;
+   "Inventory full" = the shop cell's disabled state. Icons from `items.json` (step 4). Shop popover gains an "Items" group after the six stats, no scrollbar
    (shopLayout fits at 1280x720), sell on an owned slot inside the popover. Use only from bar keys/clicks.
    Flares in the fog (C41): part of the FogLayer cache key, drawn as destination-out cutouts, no per-frame
    allocations, fog + Flares <= 0.5 ms/frame at 4x throttle; `drawFog`'s signature keeps working for bounty.ts.
    Tiles update only when a value changes (C42). Shop popover: seven stats + items, popover 1-7 buy keys unchanged.
    Feedback (G6): shop tooltip per item (effect, charges, price, sell value); "Flare: revealed N chonks" popup on
-   landing; the enemy sees the Flare and its lit circle (G5); game-over screen and MATCHLOG summary show items
+   landing (A7: stone + iron serif style, not a pill toast, never over the play view, fades in ~2 s); the enemy sees the same flame and light as the thrower (G5, A2); game-over screen and MATCHLOG summary show items
    bought/used per player.
    Tests: chonkInventoryLogic.test.ts (key map by code, no key in w a s d u space, repeat ignored, AZERTY), bar
    layout/BAR_H, shop fit, a bar click never sends buy, the popover never opens itself (shopNoAutoOpen), chonkFog
    tests for the Flare cutout + cache key, bounty fog unchanged, tile repaint only on change.
    Perf record (C44): append a row (5v5, 4 Flares lit, 4x throttle): >= 30 fps. Update "Rules" + "Shop".
    Deploy arcade-frontend.
-4. **Item icons** (art-director brief -> artist -> art-director review; arcade-frontend). Icons for every item
-   in `public/sprites/chonk-sticks/shop.json` (same rig and rules as docs/art/chonk-shop.md), readable at 52 px
-   in the bar; item atlas <= 512 x 512 and <= 256 KB (C43); CC0/compatible with /credits rows; live in the Menagerie for owner review. Deploy after each pass.
-
-5. **Live item check** (game-designer; no deploy) (G8). From MATCHLOG over >= 10 real matches (collect before
+6. **Live item check** (game-designer; no deploy) (G8). From MATCHLOG over >= 10 real matches (collect before
    each arcade-backend deploy, as in step 5b): item gold share 15-35% per player, each item bought in >= 30% of
    matches, bots use 1-3 Flares per match. Outside a band: a game-designer -> level-designer retune (math only).
 
 **Empty slots (G9):** if the owner's list stays at 1-2 items, most slots sit empty. The game-designer raises this
-with the owner; step 3 does not ship until that is answered or more items are listed.
+with the owner; step 5 does not ship until that is answered or more items are listed.
 
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 3 bots):** six empty slot tiles keyed
 Q E R F G C in the bar, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and
@@ -1065,3 +1081,6 @@ items land in slots; a consumable's charges drop on use and the slot empties at 
 visible while held and gone after selling it; a 7th item is refused; items survive death; W A S D still only move;
 bots carry items and use 1-3 Flares per match; a Flare clears fog in its radius for 10 s (for the teammates and enemies its parameters
 say) and hooks still stop at rocks; >= 30 fps with 4 Flares lit; all arcade tests pass; the item icons show in shop and bar.
+Visual (art-director, 1280x720): the bar showing 6 empty slots, a consumable with charges, one on cooldown and a
+passive item; the shop popover's Items group with no scrollbar; a Flare lit seen from both teams' views; icons
+readable at bar size and their /credits row; GIFs of the Flare's throw, burn and fade.
