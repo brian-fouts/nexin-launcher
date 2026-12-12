@@ -38,6 +38,13 @@ T3 Bots are incremental: paths from BFS distance fields cached per goal tile (fl
    (≤ 50 ms total, measured in the step 11 test). Each bot re-decides at most every 0.25 s, staggered (bot i thinks on
    ticks where tick % k == i % k); between decisions it follows the field (O(1) per tick). No all-pairs targeting:
    target pick reads the T2 table only.
+T3b (cto review step 9, 2026-12-12) Fields only for a fixed goal set: the stands, the neutral stand, obelisks and
+   a coarse waypoint set chosen at map load, ≤ 64 fields per arena per rule set, built at map load or resumably
+   (≤ 300 heap pops per tick). Moving goals (enemies, carriers, dropped banners, random spots) never key a field:
+   steer straight when the DDA line is clear within 8 tiles, else follow the field of the anchor nearest the target.
+   Measured at 28f3a05b (Mac, 6v6 bots, 1800 ticks): 288-356 fields built, 12-20 ms each, tick p95 31-48 ms,
+   max 318-350 ms, ~300 ticks > 15 ms, cache unbounded (~45 KB a field). Gate: pytest 600-tick 6v6 bot match on
+   each arena: fields ≤ 64 per rule set, Mac tick p99 ≤ 5 ms, max ≤ 15 ms (Pi ≈ 2.5x).
 T4 Caps: live projectiles per room ≤ 200 (oldest laser bolt dropped), mines ≤ 3 per ship (oldest removed), grenades
    ≤ 2 per ship, seekers ≤ 2 per ship. Projectile-vs-ship uses a coarse bucket grid (cell = 4 tiles) or N x M only if
    T1 still passes at the cap; record which.
