@@ -190,8 +190,8 @@ def test_the_wire_carries_levels_1_to_10_and_the_building_row_its_level():
     flat, out, prev = g.wire_units(), [], 0
     for i in range(0, len(flat), 5):  # castleSnap.ts decodeUnits
         prev += flat[i]
-        q = flat[i + 1] >> 2
-        out.append((prev, list(C.UNITS)[q % len(C.UNITS)], (flat[i + 1] >> 1) & 1, q // len(C.UNITS) + 1))
+        q = flat[i + 1] >> 3  # (bit 0: slowed, bit 1: fighting)
+        out.append((prev, list(C.UNITS)[q % len(C.UNITS)], (flat[i + 1] >> 2) & 1, q // len(C.UNITS) + 1))
     assert out == [(u["id"], u["kind"], u["team"], u["lvl"]) for u in g.units.values()]
     row = next(r for r in g.view("a")["b"] if r[0] == bid)
     assert row[8] == 10
