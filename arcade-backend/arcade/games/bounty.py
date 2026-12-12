@@ -86,14 +86,18 @@ class Game(BaseGame):
         h = self.hunters.get(pid)
         if not h:
             return
+        if msg.get("act") == "stop":
+            # owner: "the S key should clear the command queue and make the selected units stop". Stop (X in Bounty, owner
+            # 2026-12-12: WASD only moves) is never a move, whatever mx/my or gx/gy ride along: it clears and stands still
+            h.route.clear()
+            h.kx = h.ky = h.mx = h.my = 0.0
+            h.ax, h.ay = num(msg.get("ax"), h.x, -200, W + 200), num(msg.get("ay"), h.y, -200, H + 200)
+            return
         # WASD (mx/my) wins and drops the move orders; a right-click (gx/gy) orders a move, shift (queue) adds it
         h.kx, h.ky = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
         h.mx, h.my = h.kx, h.ky
         if h.kx or h.ky:
             h.route.clear()
-        if msg.get("act") == "stop":  # owner: "the S key should clear the command queue and make the selected units stop"
-            h.route.clear()
-            h.mx, h.my = h.kx, h.ky
         if "gx" in msg:
             route.order(h.route, num(msg.get("gx"), h.x, -200, W + 200), num(msg.get("gy"), h.y, -200, H + 200), bool(msg.get("queue")))
         h.ax, h.ay = num(msg.get("ax"), h.x, -200, W + 200), num(msg.get("ay"), h.y, -200, H + 200)

@@ -1706,3 +1706,20 @@ def test_bling_stop_holds_the_selected_grunts_and_they_still_fight():
     for _ in range(bling.RETARGET_TICKS):  # its next look round (at most every 0.25 s)
         g._units(1 / bling.TICK)
     assert held["tgt"] == ("u", foe["id"])
+
+
+def test_bounty_stop_never_moves_whatever_rides_along():
+    # owner 2026-12-12: WASD only moves; Stop (X) clears the queue and stands still even if mx/my or gx/gy ride along
+    g = bounty.Game({}, random.Random(1))
+    g.add_player("a", "A")
+    g.begin()
+    h = g.hunters["a"]
+    g.command("a", {"mx": 0, "my": 0, "ax": 300, "ay": 200, "gx": h.x + 300, "gy": h.y, "queue": False})
+    assert h.route
+    g.command("a", {"mx": 0, "my": 1, "ax": 310, "ay": 210, "act": "stop", "gx": h.x + 300, "gy": h.y})
+    assert not h.route and (h.kx, h.ky, h.mx, h.my) == (0, 0, 0, 0)
+    assert (h.ax, h.ay) == (310, 210)
+    x, y = h.x, h.y
+    for _ in range(15):
+        g.step(1 / 30)
+    assert (round(h.x, 3), round(h.y, 3)) == (round(x, 3), round(y, 3))

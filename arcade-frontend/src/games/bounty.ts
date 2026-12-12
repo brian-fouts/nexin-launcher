@@ -10,13 +10,18 @@ import { Hud } from "./hud";
 import { drawQueue } from "./queuePath";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
+/** Bounty's Stop hotkey: S walks down (WASD), so Stop is X (owner 2026-12-12). */
+export const BOUNTY_STOP_KEY = "x";
+
 export default function bounty(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(100);
   let f: Fit | null = null;
   const fx: Fx[] = [];
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "dash", q: "cloak", e: "decoy" }, "fire") : null;
-  // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (S: clears your move orders)
-  const shell = new Hud(c, { game: "bounty-hunters", onStop: () => input?.act("stop") });
+  // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (X: clears your move orders). Owner
+  // 2026-12-12: WASD only moves ("s is bound to wasd down"), so Bounty's Stop is X (free: WASD walk, Space dash, Q cloak,
+  // E decoy, C camera)
+  const shell = new Hud(c, { game: "bounty-hunters", onStop: () => input?.act("stop"), stopKey: BOUNTY_STOP_KEY });
   // the hunters are Menagerie monsters (owner: "the assasins game needs to use the monsters, just like every other game")
   let cast: ModelLayer | null = null, destroyed = false, lastT = 0;
   import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) cast = new ModelLayer(BOUNTY_ROSTER, 3000, 2); }).catch(() => { /* 2D stays */ });
@@ -146,7 +151,7 @@ export default function bounty(c: GameCtx): GameClient {
     shell.resources(row ? [{ key: "score", icon: "🏆", value: `${row.s}/${g.limit}`, title: "your score / to win" }, { key: "kills", icon: "🗡", value: `${row.k}/${row.d}`, title: "kills / deaths" },
       { key: "streak", icon: "🔥", value: row.st }] : []);
     shell.select(row ? { title: `${row.b ? "👑 " : ""}${row.n}${me.alive ? "" : " (down)"}`, rows: [["Score", String(row.s)], ["Kills / deaths", `${row.k}/${row.d}`], ["Streak", String(row.st)]],
-      hint: "right-click: walk · shift queues · S stops" } : { title: "Watching" });
+      hint: `right-click: walk · shift queues · ${BOUNTY_STOP_KEY.toUpperCase()} stops` } : { title: "Watching" });
     if (!me) { label(g2, "Watching", 14, h - 16, 14, "#9aa0b8", "left"); return; }
     if (!me.alive) label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, h / 2, 26, "#ffd166");
     const items: [string, string, number][] = [["Click", "Dagger", me.cd.fire], ["Space", "Dash", me.cd.dash], ["Q", "Cloak", me.cd.cloak], ["E", "Decoy", me.cd.decoy]];
