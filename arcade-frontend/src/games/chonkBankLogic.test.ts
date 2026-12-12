@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BANK_SWITCH, COUNTS, FOG_ALLY_R, FOG_FEATHER, FOG_SPILL, FOG_ADD, FOG_TINT, FOG_TIP_R, addAt, fogged, KEEP_CLEAR, MU, SIZES, bankDressing, baseFog, defaultShops,
+import { flareRgRise, softLight, BANK_SWITCH, COUNTS, FOG_ALLY_R, FOG_FEATHER, FOG_SPILL, FOG_ADD, FOG_TINT, FOG_TIP_R, addAt, fogged, KEEP_CLEAR, MU, SIZES, bankDressing, baseFog, defaultShops,
   dressArea, enemyRange, flareSig, fogAt, mapDressing, rectGap, revealClear, revealSet, revealSources, revealStops, unionClear, type Reveal } from "./chonkBankLogic";
 import { mudEdge, waterEdge } from "./chonkArt";
 import { terrainKey, type View } from "./chonkTerrain";
@@ -158,5 +158,19 @@ describe("the preview scene (Menagerie)", () => {
   it("the walker loops on the enemy bank, the Flare lands there", () => {
     for (let t = 0; t < 14; t += 0.5) expect(walkerAt(t)[0]).toBeGreaterThan(mudEdge(MAP.river, 1, walkerAt(t)[1]) + 40);
     expect(FLARE.x - FLARE.r).toBeGreaterThan(MAP.river[1] - 100);
+  });
+});
+
+describe("Flare warm tint (art check r1: visible)", () => {
+  it("soft-light matches the W3C formula at its corners", () => {
+    expect(softLight(0.4, 0.5)).toBeCloseTo(0.4);
+    expect(softLight(0.2, 1)).toBeGreaterThan(0.2);
+    expect(softLight(0.6, 0)).toBeLessThan(0.6);
+  });
+  it("lifts the red/green ratio of the revealed grass by 6-15% at full life", () => {
+    for (const g of [[61, 103, 26], [60, 100, 24], [80, 120, 40]] as [number, number, number][]) {
+      const r = flareRgRise(g);
+      expect(r).toBeGreaterThan(0.06); expect(r).toBeLessThan(0.15);
+    }
   });
 });

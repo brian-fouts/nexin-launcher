@@ -22,8 +22,20 @@ export const FOG_TINT: [number, number, number] = [140, 140, 153];
 export const FOG_ADD: [number, number, number] = [12, 7, 16];
 /** The fog's edge at the river: half fog this far inside the grass-to-mud line, gone FOG_SPILL into the mud. */
 export const FOG_EDGE_IN = 2, FOG_SPILL = 10;
-/** A Flare's warm reveal: amber soft-light at this peak alpha, fading with its life. */
-export const FLARE_WARM = 0.09, FLARE_WARM_RGB = "255,170,70";
+/** A Flare's warm reveal: amber soft-light at this peak alpha, fading with its life (art check r1: .09 measured +5%
+ *  R/G on the canvas, too faint to tell from a neutral reveal; .15 gives about +9%). */
+export const FLARE_WARM = 0.15, FLARE_WARM_RGB = "255,170,70";
+/** The canvas "soft-light" blend of one channel (0-1): backdrop b under source s (W3C compositing). */
+export function softLight(b: number, s: number): number {
+  if (s <= 0.5) return b - (1 - 2 * s) * b * (1 - b);
+  const d = b <= 0.25 ? ((16 * b - 12) * b + 4) * b : Math.sqrt(b);
+  return b + (2 * s - 1) * (d - b);
+}
+/** Ground `g` (0-255) under a Flare's warm tint at alpha a: how the red/green ratio rises (the tint's visibility). */
+export function flareRgRise(g: [number, number, number], a = FLARE_WARM): number {
+  const warm = FLARE_WARM_RGB.split(",").map(Number), out = g.map((v, i) => v + a * (255 * softLight(v / 255, warm[i] / 255) - v));
+  return out[0] / out[1] / (g[0] / g[1]) - 1;
+}
 /** A Flare's life (s): arcade-backend chonk.py ITEMS flare secs. */
 export const FLARE_SECS = 10;
 

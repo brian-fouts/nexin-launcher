@@ -25,23 +25,74 @@ function blob(g2: CanvasRenderingContext2D, x: number, y: number, rx: number, ry
   g2.closePath();
 }
 
-/** Bare packed earth showing through the grass: the mud's earth tile (no stones), a ragged soft edge, a few grass
- *  tufts left standing in it. `k` = canvas px per unit (for the blur). */
+/** An offscreen canvas for one baked piece: `half` units either side of (x, y) at k px/unit, its context in world
+ *  units (so patterns and paths use the same coordinates as the terrain). Bake time only. */
+function piece(x: number, y: number, half: number, k: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const px = Math.max(2, Math.ceil(2 * half * k));
+  const c = document.createElement("canvas"); c.width = c.height = px;
+  const t = c.getContext("2d")!;
+  t.setTransform(k, 0, 0, k, (half - x) * k, (half - y) * k);
+  return [c, t];
+}
+
+/** Smooth value noise (0-1) at (x, y) on a unit lattice: bilinear between hashed corners, smoothstepped. */
+function vnoise(x: number, y: number, seed: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const h = (i: number, j: number) => hash(i * 7919 + j * 104729, seed);
+  const a = h(xi, yi) + (h(xi + 1, yi) - h(xi, yi)) * sx, b = h(xi, yi + 1) + (h(xi + 1, yi + 1) - h(xi, yi + 1)) * sx;
+  return a + (b - a) * sy;
+}
+
+/** Bare packed earth showing through the grass (art check r1: irregular broken outlines, varied shapes, a grain, no
+ *  blur): a mask of 2-4 overlapping ragged lobes of varied size and stretch with grass holes, its edge
+ *  cut by noise (a broken, grainy rim, not a soft halo or a pasted outline), the mud's earth tile (no stones) mottled
+ *  in clumps a few cm to a metre across, dry cracks. `k` = canvas px per unit. */
 function scuff(g2: CanvasRenderingContext2D, d: Dress, k: number) {
-  const dirt = dirtFill(g2, false);
+  const R = d.size, half = R * 1.6, [mc, m] = piece(d.x, d.y, half, k), px = mc.width;
+  m.fillStyle = "#fff";
+  const lobes = 2 + Math.floor(hash(1, d.seed + 40) * 3), stretch = 0.45 + 0.55 * hash(2, d.seed + 40);
+  for (let i = 0; i < lobes; i++) { // the lobes: the first the body, the rest off its sides, smaller
+    const t0 = hash(i, d.seed + 41) * Math.PI * 2, off = i ? R * (0.45 + 0.35 * hash(i, d.seed + 42)) : 0;
+    const lx = d.x + Math.cos(d.a + t0) * off, ly = d.y + Math.sin(d.a + t0) * off * stretch;
+    const lr = R * (i ? 0.35 + 0.3 * hash(i, d.seed + 43) : 0.8);
+    blob(m, lx, ly, lr * 1.2, lr * (0.6 + 0.5 * stretch), d.a + hash(i, d.seed + 44), d.seed + i * 13, 18, 0.75); m.fill();
+  }
+  // the lobes' coverage smeared over ~0.3 R, then cut by fractal noise at 0.5: a broken outline with bites, islands
+  // of earth past it and grass left standing inside (no soft halo, no pasted cutout)
+  const bt = piece(d.x, d.y, half, k)[1];
+  bt.setTransform(1, 0, 0, 1, 0, 0); bt.filter = `blur(${Math.max(1.5, 0.3 * R * k)}px)`; bt.drawImage(mc, 0, 0);
+  const cover = bt.getImageData(0, 0, px, px).data;
+  const [c, t] = piece(d.x, d.y, half, k); // the earth itself
+  const dirt = dirtFill(t, false);
   if (typeof dirt !== "string") { const sc = (2.5 * MU) / 256; dirt.setTransform(new DOMMatrix([sc, 0, 0, sc, 0, 0])); }
+  t.fillStyle = dirt; t.fillRect(d.x - half, d.y - half, 2 * half, 2 * half);
+  t.strokeStyle = "rgba(45,30,15,.5)"; t.lineWidth = 0.45; t.lineCap = "round"; // dry cracks
+  for (let i = 0; i < Math.round(R / 6); i++) {
+    let x = d.x + (hash(i, d.seed + 90) - 0.5) * R * 1.3, y = d.y + (hash(i, d.seed + 91) - 0.5) * R * stretch * 1.3, a = hash(i, d.seed + 92) * 6.3;
+    t.beginPath(); t.moveTo(x, y);
+    for (let j = 0; j < 4; j++) { a += (hash(j, d.seed + 93 + i) - 0.5) * 1.4; x += Math.cos(a) * 2.2; y += Math.sin(a) * 2.2; t.lineTo(x, y); }
+    t.stroke();
+  }
+  const im = t.getImageData(0, 0, px, px), p = im.data;
+  for (let i = 0, q = 0; i < p.length; i += 4, q++) {
+    const x = q % px, y = (q / px) | 0, wx = (x / k) / 3, wy = (y / k) / 3; // world units / 3: clumps ~3-10 units
+    const clump = vnoise(wx, wy, d.seed) * 0.6 + vnoise(wx * 3.1, wy * 3.1, d.seed + 1) * 0.4, fine = hash(x * 7 + y * 131, d.seed + 2);
+    const ux = x / k, uy = y / k, frac = 0.5 * vnoise(ux / (R / 3), uy / (R / 3), d.seed + 5) + 0.3 * vnoise(ux / 4, uy / 4, d.seed + 6) + 0.2 * vnoise(ux / 1.5, uy / 1.5, d.seed + 7);
+    const cov = cover[i + 3] / 255, edge = Math.min(1, Math.max(0, (cov - 0.5 + 0.95 * (frac - 0.5)) / 0.07 + 0.5));
+    const f = 1 + 0.32 * (clump - 0.5) + 0.12 * (fine - 0.5); // mottled packed earth, a grain at the pixel
+    p[i] = Math.min(255, p[i] * f); p[i + 1] = Math.min(255, p[i + 1] * f); p[i + 2] = Math.min(255, p[i + 2] * f);
+    p[i + 3] = Math.round(255 * edge);
+  }
+  t.putImageData(im, 0, 0);
   g2.save();
-  g2.filter = `blur(${Math.max(1, 0.12 * MU * k)}px)`; // the soft ragged edge
-  g2.globalAlpha = 0.5;
-  blob(g2, d.x, d.y, d.size * 1.15, d.size * 0.85, d.a, d.seed, 14, 0.4); g2.fillStyle = dirt; g2.fill();
-  g2.globalAlpha = 0.45;
-  blob(g2, d.x + d.size * 0.1, d.y - d.size * 0.05, d.size * 0.75, d.size * 0.55, d.a + 0.5, d.seed + 9, 12, 0.5); g2.fill();
+  g2.globalAlpha = 0.66;
+  g2.drawImage(c, d.x - half, d.y - half, 2 * half, 2 * half);
   g2.restore();
   g2.save(); // grass blades left standing in it
   g2.strokeStyle = "rgba(70,105,35,.55)"; g2.lineWidth = 0.6;
   for (let i = 0; i < Math.round(d.size / 6); i++) {
-    const r = d.size * 0.9 * Math.sqrt(hash(i, d.seed + 11)), t = hash(i, d.seed + 12) * Math.PI * 2;
-    const x = d.x + Math.cos(t) * r, y = d.y + Math.sin(t) * r * 0.75;
+    const r = d.size * 0.9 * Math.sqrt(hash(i, d.seed + 11)), t2 = hash(i, d.seed + 12) * Math.PI * 2;
+    const x = d.x + Math.cos(t2) * r, y = d.y + Math.sin(t2) * r * 0.75;
     g2.beginPath(); g2.moveTo(x, y); g2.lineTo(x - 0.8, y - 2.5); g2.moveTo(x, y); g2.lineTo(x + 1, y - 2.2); g2.stroke();
   }
   g2.restore();
@@ -85,34 +136,90 @@ function drag(g2: CanvasRenderingContext2D, d: Dress, k: number) {
         g2.beginPath(); g2.moveTo(pts[s][0], pts[s][1]); g2.lineTo(pts[s + 1][0], pts[s + 1][1]); g2.stroke();
       }
     };
-    seg(gw * 1.9, "rgba(120,96,52,.16)"); // the torn, yellowed turf either side
-    seg(gw * 0.9, "rgba(62,44,24,.34)"); // wet earth in the groove
+    seg(gw * 1.9, "rgba(120,96,52,.12)"); // the torn, yellowed turf either side
+    seg(gw * 0.6, "rgba(62,44,24,.26)"); // wet earth in the groove (a narrow core: <= 0.08 greyscale, art check r1)
   }
   g2.restore();
 }
 
 const BONE = "rgb(196,178,132)", BONE_DARK = "rgb(150,130,90)";
-/** Old, pale-ochre bones half sunk in the grass with a tiny contact shadow: a long bone (n 0), a rib (1), a jaw (2). */
-function bone(g2: CanvasRenderingContext2D, d: Dress) {
-  const L = d.size;
+/** One bone's outline in its own frame (along x, length L, centred): a long bone (n 0: a shaft, a ball head on a neck
+ *  at one end with a knob below it, two unequal condyles at the other), a rib (1: a tapered curved band, a small head
+ *  and neck at its spine end), a jaw lying on its side (2: the body with its chin, the ramus rising at the back to a
+ *  pointed coronoid and a round condyle, a notch between). Nothing symmetric (art check r1: no dog-bone knobs). */
+function boneShape(t: CanvasRenderingContext2D, n: number, L: number, j: (i: number) => number) {
+  t.beginPath();
+  if (n === 0) {
+    const w = 0.085 * L;
+    t.moveTo(-0.38 * L, -w * 0.62); // the shaft, a touch narrower in the middle and bowed
+    t.quadraticCurveTo(0, -w * 0.38 + j(1) * 0.6, 0.38 * L, -w * 0.7);
+    t.lineTo(0.38 * L, w * 0.75);
+    t.quadraticCurveTo(0, w * 0.42 + j(2) * 0.6, -0.38 * L, w * 0.55);
+    t.closePath();
+    t.moveTo(-0.37 * L, -0.02 * L); t.lineTo(-0.45 * L, -0.07 * L); t.lineTo(-0.43 * L, -0.11 * L); t.lineTo(-0.33 * L, -0.03 * L); t.closePath(); // neck
+    t.moveTo(-0.44 * L + 0.12 * L, -0.09 * L); t.arc(-0.44 * L, -0.09 * L, 0.12 * L, 0, Math.PI * 2); // the ball head
+    t.moveTo(-0.34 * L + 0.06 * L, 0.06 * L); t.ellipse(-0.34 * L, 0.06 * L, 0.06 * L, 0.045 * L, 0.3, 0, Math.PI * 2); // the knob below it
+    t.moveTo(0.36 * L, -0.08 * L); t.quadraticCurveTo(0.5 * L, -0.12 * L, 0.5 * L, -0.03 * L); // the two condyles, a notch between
+    t.quadraticCurveTo(0.46 * L, 0, 0.49 * L, 0.03 * L); t.quadraticCurveTo(0.5 * L, 0.11 * L, 0.36 * L, 0.09 * L); t.closePath();
+  } else if (n === 1) {
+    const S = 12, pts: [number, number, number][] = [];
+    for (let i = 0; i <= S; i++) { // a curved band, 0.11 L wide at the spine end tapering to 0.04 L
+      const u = i / S, a = Math.PI * (1.15 + 0.6 * u), r = 0.62 * L * (1 + 0.06 * Math.sin(u * 5 + j(3)));
+      pts.push([Math.cos(a) * r, 0.4 * L + Math.sin(a) * r, (0.11 - 0.07 * u ** 0.8) * L / 2]);
+    }
+    pts.forEach(([x, y, w], i) => { const [nx, ny] = pts[Math.min(S, i + 1)], [px, py] = pts[Math.max(0, i - 1)], dx = nx - px, dy = ny - py, l = Math.hypot(dx, dy);
+      const ox = -dy / l * w, oy = dx / l * w; if (i) t.lineTo(x + ox, y + oy); else t.moveTo(x + ox, y + oy); });
+    for (let i = S; i >= 0; i--) { const [x, y, w] = pts[i], [nx, ny] = pts[Math.min(S, i + 1)], [px, py] = pts[Math.max(0, i - 1)], dx = nx - px, dy = ny - py, l = Math.hypot(dx, dy);
+      t.lineTo(x + dy / l * w, y - dx / l * w); }
+    t.closePath();
+    const [hx, hy] = pts[0]; // the head and neck at the spine end
+    t.moveTo(hx - 0.02 * L + 0.06 * L, hy + 0.05 * L); t.ellipse(hx - 0.02 * L, hy + 0.05 * L, 0.06 * L, 0.05 * L, 0.4, 0, Math.PI * 2);
+  } else {
+    const h = 0.17 * L;
+    t.moveTo(-0.5 * L, -h * 0.2); // the chin, rounded, then the lower edge back to the angle
+    t.quadraticCurveTo(-0.52 * L, h * 0.65, -0.35 * L, h * 0.6);
+    t.quadraticCurveTo(0.05 * L, h * 0.85, 0.28 * L, h * 0.75);
+    t.quadraticCurveTo(0.42 * L, h * 0.7, 0.44 * L, h * 0.2); // the angle
+    t.lineTo(0.4 * L, -0.42 * L); // the back of the ramus up to the condyle
+    t.quadraticCurveTo(0.42 * L, -0.5 * L, 0.36 * L, -0.5 * L); t.quadraticCurveTo(0.31 * L, -0.48 * L, 0.33 * L, -0.38 * L);
+    t.quadraticCurveTo(0.27 * L, -0.3 * L, 0.21 * L, -0.38 * L); // the notch
+    t.lineTo(0.16 * L, -0.52 * L); // the pointed coronoid
+    t.quadraticCurveTo(0.1 * L, -0.3 * L, 0.06 * L, -h * 0.45); // down its front to the tooth row
+    for (let i = 0; i < 6; i++) { // the tooth row, back to front: worn cusps, one missing
+      const x = 0.04 * L - i * 0.09 * L;
+      if (i === 2 + Math.floor(j(4) + 0.5)) { t.lineTo(x - 0.09 * L, -h * 0.4); continue; }
+      t.lineTo(x - 0.02 * L, -h * (0.62 + 0.08 * Math.sin(i * 2.1 + j(5)))); t.lineTo(x - 0.05 * L, -h * 0.66); t.lineTo(x - 0.09 * L, -h * 0.42);
+    }
+    t.closePath();
+  }
+}
+
+/** Old, pale-ochre bones half sunk in the grass with a tiny contact shadow, lit from the top left: a long bone (n 0), a
+ *  rib (1) or a jaw (2) (art check r1: real shapes, not clip-art). Drawn to its own canvas: shadow, fill, the sun's
+ *  shading and weathering inside the outline, then one end sunk (faded into the grass), grass blades over it. */
+function bone(g2: CanvasRenderingContext2D, d: Dress, k: number) {
+  const L = d.size, half = L * 0.7, [c, t] = piece(0, 0, half, Math.max(k, 3)); // at least 3 px/unit: the shape holds up in 2x crops
+  t.rotate(d.a);
+  const j = (i: number) => hash(i, d.seed + 20) - 0.5;
+  t.save(); t.translate(0.6, 0.8); boneShape(t, d.n, L, j); t.fillStyle = "rgba(20,25,5,.28)"; t.fill(); t.restore(); // contact shadow
+  t.save(); boneShape(t, d.n, L, j); t.fillStyle = BONE_DARK; t.fill();
+  t.clip(); t.rotate(-d.a); // inside the outline, in screen space: the sun from the top left
+  const sh = t.createLinearGradient(-L * 0.25, -L * 0.25, L * 0.15, L * 0.15);
+  sh.addColorStop(0, "rgba(212,196,152,1)"); sh.addColorStop(0.55, "rgba(196,178,132,.9)"); sh.addColorStop(1, "rgba(150,130,90,0)");
+  t.fillStyle = sh; t.fillRect(-half, -half, 2 * half, 2 * half);
+  t.fillStyle = "rgba(100,80,45,.45)"; // weathering: a few pits
+  for (let i = 0; i < 3; i++) { t.beginPath(); t.arc((hash(i, d.seed + 32) - 0.5) * L * 0.7, (hash(i, d.seed + 33) - 0.5) * L * 0.25, 0.2 + 0.25 * hash(i, d.seed + 34), 0, 6.3); t.fill(); }
+  t.restore();
+  t.globalCompositeOperation = "destination-out"; // one end sunk into the grass and earth
+  const e = hash(1, d.seed + 35) < 0.5 ? -1 : 1, sx = e * L * 0.5, gr = t.createLinearGradient(sx, 0, sx - e * L * 0.45, 0);
+  gr.addColorStop(0, "rgba(0,0,0,.95)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+  t.fillStyle = gr; t.fillRect(-half, -half, 2 * half, 2 * half);
+  g2.drawImage(c, d.x - half, d.y - half, 2 * half, 2 * half);
   g2.save();
   g2.translate(d.x, d.y); g2.rotate(d.a);
-  g2.lineCap = "round";
-  const shape = (dx: number, dy: number) => {
-    g2.beginPath();
-    if (d.n === 0) { g2.moveTo(-L / 2 + dx, dy); g2.lineTo(L / 2 + dx, dy); }
-    else if (d.n === 1) g2.arc(dx, L * 0.45 + dy, L * 0.55, -Math.PI * 0.8, -Math.PI * 0.2);
-    else { g2.moveTo(-L / 2 + dx, -L * 0.22 + dy); g2.quadraticCurveTo(L * 0.5 + dx, dy, -L / 2 + dx, L * 0.22 + dy); }
-  };
-  const w = d.n === 0 ? 0.11 * L + 1 : 0.07 * L + 0.9;
-  g2.strokeStyle = "rgba(20,25,5,.45)"; g2.lineWidth = w * 1.4; shape(0.7, 0.9); g2.stroke(); // contact shadow
-  g2.strokeStyle = BONE_DARK; g2.lineWidth = w; shape(0, 0); g2.stroke();
-  g2.strokeStyle = BONE; g2.lineWidth = w * 0.6; shape(-0.25, -0.3); g2.stroke();
-  if (d.n === 0) for (const e of [-1, 1]) { // the knobbed ends
-    g2.fillStyle = BONE_DARK; g2.beginPath(); g2.arc((e * L) / 2, -w * 0.35, w * 0.55, 0, Math.PI * 2); g2.arc((e * L) / 2, w * 0.35, w * 0.55, 0, Math.PI * 2); g2.fill();
-  }
-  g2.strokeStyle = "rgba(60,100,30,.8)"; g2.lineWidth = 0.7; // grass over it: half sunk
-  for (let i = 0; i < 4; i++) { const u = (hash(i, d.seed + 8) - 0.5) * L; g2.beginPath(); g2.moveTo(u, w); g2.lineTo(u + 1.2, -w * 1.2); g2.stroke(); }
+  g2.strokeStyle = "rgba(70,110,35,.6)"; g2.lineWidth = 0.3; g2.lineCap = "round"; // fine grass blades over it
+  for (let i = 0; i < 3; i++) { const u = (hash(i, d.seed + 8) - 0.5) * L * 0.8, v = (hash(i, d.seed + 9) - 0.5) * L * 0.1; // at the sunk end's side
+    g2.beginPath(); g2.moveTo(u, v + 1.2); g2.lineTo(u + 0.6 + hash(i, d.seed + 10), v - 1.4); g2.stroke(); }
   g2.restore();
 }
 
@@ -167,7 +274,7 @@ export function drawDressing(g2: CanvasRenderingContext2D, m: { w: number; h: nu
   for (const d of items) if (d.kind === "trample") trample(g2, d, k);
   for (const d of items) if (d.kind === "drag") drag(g2, d, k);
   for (const d of items) if (d.kind === "pebbles") pebbles(g2, d);
-  for (const d of items) if (d.kind === "bone") bone(g2, d);
+  for (const d of items) if (d.kind === "bone") bone(g2, d, k);
   for (const d of items) if (d.kind === "skull") skull(g2, d);
 }
 
@@ -220,7 +327,7 @@ export class BankFog {
     c = document.createElement("canvas"); c.width = c.height = px;
     const t = c.getContext("2d")!;
     const gr = t.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, R * k);
-    gr.addColorStop(0, `rgba(${FLARE_WARM_RGB},1)`); gr.addColorStop(0.7, `rgba(${FLARE_WARM_RGB},.7)`); gr.addColorStop(1, `rgba(${FLARE_WARM_RGB},0)`);
+    gr.addColorStop(0, `rgba(${FLARE_WARM_RGB},1)`); gr.addColorStop(0.6, `rgba(${FLARE_WARM_RGB},.92)`); gr.addColorStop(1, `rgba(${FLARE_WARM_RGB},0)`);
     t.fillStyle = gr; t.fillRect(0, 0, px, px);
     this.warm.set(key, c);
     return c;

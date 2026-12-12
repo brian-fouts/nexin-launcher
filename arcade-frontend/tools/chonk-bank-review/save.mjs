@@ -62,14 +62,28 @@ const clipOf = async (x0, y0, x1, y1) => evalJs(`(() => { const f = __bankPrevie
 // greyscale stats over world-space boxes / discs of the game canvas, in the page
 const STATS = `window.__stats = (boxes) => { const P = __bankPreview, f = P.fit(), cv = P.canvas, k = cv.width / cv.clientWidth;
   const im = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
-  return boxes.map(([x0, y0, x1, y1, disc]) => { let g = 0, s = 0, n = 0;
+  return boxes.map(([x0, y0, x1, y1, disc]) => { let g = 0, s = 0, n = 0, R = 0, G = 0, B = 0;
     for (let y = y0; y <= y1; y += 1.5) for (let x = x0; x <= x1; x += 1.5) {
       if (disc && Math.hypot(x - (x0 + x1) / 2, y - (y0 + y1) / 2) > (x1 - x0) / 2) continue;
       if (x < 0 || y < 0 || x > P.W || y > P.H) continue;
       const px = Math.round((f.ox + x * f.s) * k), py = Math.round((f.oy + y * f.s) * k), o = (py * cv.width + px) * 4;
       const r = im[o] / 255, gg = im[o + 1] / 255, b = im[o + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
-      g += 0.299 * r + 0.587 * gg + 0.114 * b; s += mx ? (mx - mn) / mx : 0; n++; }
-    return { grey: g / n, sat: s / n, n }; }); };`;
+      R += r; G += gg; B += b; g += 0.299 * r + 0.587 * gg + 0.114 * b; s += mx ? (mx - mn) / mx : 0; n++; }
+    return { grey: g / n, sat: s / n, n, rgb: [R, G, B].map((v) => Math.round(255 * v / n)), rg: R / G }; }); };`;
+
+// 8: the Flare's warm tint at t 1 s of its life (art check r1): R/G in the Flare circle vs the same disc unlit (flare=0)
+// and vs the ally's circle (both revealed, neutral)
+async function flareRun() {
+  const flare = [1270 - 90, 190 - 90, 1270 + 90, 190 + 90, 1], ally = [1300 - 70, 450 - 70, 1300 + 70, 450 + 70, 1];
+  await open("hook=0&t=1", 1280, 720); await shot("8_flare_t1_720.png"); await evalJs(STATS);
+  const [on, al] = await evalJs(`__stats(${JSON.stringify([flare, ally])})`);
+  await open("hook=0&flare=0&ally=0&fog=0&t=1", 1280, 720); await evalJs(STATS);
+  const [bare] = await evalJs(`__stats(${JSON.stringify([flare])})`);
+  const r = { flareRGB: on.rgb, flareRG: +on.rg.toFixed(3), allyRGB: al.rgb, allyRG: +al.rg.toFixed(3), sameDiscNoFogRGB: bare.rgb,
+    sameDiscNoFogRG: +bare.rg.toFixed(3), rgRiseVsAlly: +(on.rg / al.rg - 1).toFixed(3), rgRiseVsSameDisc: +(on.rg / bare.rg - 1).toFixed(3) };
+  fs.writeFileSync(path.join(outDir, "8_flare_measure.json"), JSON.stringify(r, null, 1));
+  console.log("flare:", JSON.stringify(r));
+}
 
 async function perfRun() {
   // C41: BankFog's cost per frame at a 4x CPU throttle (every source on)
@@ -86,6 +100,7 @@ async function perfRun() {
 
 try {
   if (process.env.PERF_ONLY) { await perfRun(); process.exit(0); }
+  if (process.env.FLARE_ONLY) { await flareRun(); process.exit(0); }
   const quiet = "ally=0&hook=0&flare=0&t=0";
   // 1, 2: switch on, fog off / fog on with no sources
   for (const [w, h] of [[1280, 720], [1920, 1080]]) {
@@ -105,6 +120,14 @@ try {
   const sk = dress.find((d) => d.kind === "skull");
   if (sk) crops.push(["skull", sk.x - 50, sk.y - 35, sk.x + 50, sk.y + 35]);
   for (const [n, x0, y0, x1, y1] of crops) await shot(`4_crop_${n}.png`, await clipOf(x0, y0, x1, y1));
+  // art check r1: the dirt patches (no orcs on them) at 2x, each bone kind at 4x
+  await open(`fog=0&units=0&${quiet}`, 1920, 1080);
+  for (const [i, d] of dress.filter((d) => d.kind === "scuff").slice(0, 10).filter((_, i) => i % 3 === 0).entries())
+    await shot(`4_crop_scuff_${i}.png`, await clipOf(d.x - d.size * 2, d.y - d.size * 1.4, d.x + d.size * 2, d.y + d.size * 1.4));
+  const shot4 = async (name, clip) => save(name, (await send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 4 } })).result.data);
+  for (const n of [0, 1, 2]) { const b = dress.find((d) => d.kind === "bone" && d.n === n);
+    if (b) await shot4(`4_crop_bone_${["long", "rib", "jaw"][n]}_4x.png`, await clipOf(b.x - 22, b.y - 15, b.x + 22, b.y + 15)); }
+  save("4_bone_sheet_12px_per_unit.png", await evalJs("__bankPreview.boneSheet(12)"));
   await open(`fog=1&${quiet}`, 1920, 1080);
   await shot("4_crop_mud_edge.png", await clipOf(1040, 300, 1260, 560));
   await open(`fog=0&${quiet}`, 1920, 1080);
@@ -134,7 +157,7 @@ try {
   await open(`fog=1&${quiet}`, 1280, 720); await shot("6_after_switch_on.png");
   // 7: greyscale: fogged vs lit (the same enemy-bank boxes, no sources), dressing vs its grass, team colours
   const boxes = [[1180, 60, 1360, 220], [1180, 400, 1360, 560], [1380, 80, 1560, 240], [1400, 420, 1560, 560]];
-  await open(`fog=0&${quiet}`, 1280, 720); await evalJs(STATS);
+  await open(`fog=0&units=0&${quiet}`, 1280, 720); await evalJs(STATS); // (no orcs on the dressing: they'd darken it)
   const lit = await evalJs(`__stats(${JSON.stringify(boxes)})`);
   const items = dress.filter((d) => d.kind === "scuff" || d.kind === "trample" || d.kind === "drag" || d.kind === "pebbles");
   const reach = (d) => d.kind === "scuff" ? d.size : d.kind === "pebbles" ? d.size + 4 : d.size * 0.35;
@@ -152,5 +175,6 @@ try {
   const m = { fog, dressing: rows, maxDressDiff: Math.max(...rows.map((r) => r.diff)), minTeamGap: Math.min(...rows.map((r) => +r.teamGap)), team };
   fs.writeFileSync(path.join(outDir, "7_measurements.json"), JSON.stringify(m, null, 1));
   console.log(JSON.stringify({ fog, maxDressDiff: m.maxDressDiff, minTeamGap: m.minTeamGap }));
+  await flareRun();
   await perfRun();
 } finally { ws.close(); chrome.kill(); server.close(); }

@@ -2,10 +2,11 @@
 // Chonk Sticks client fed a made-up scene, no server, so the owner can review the rockless bank and the whole-bank
 // fog (inventory plan step 3, docs/art/chonk-sticks.md) before step 4 makes them live. Viewed as team 0 (left bank).
 // Options (all default on, 0 turns one off): &fog, &ally (one ally standing on the enemy bank, one walking a slow
-// loop), &hook (a hook flying across the river and back), &flare (a placeholder Flare circle fading over 10 s);
+// loop), &hook (a hook flying across the river and back), &flare (a placeholder Flare circle fading over 10 s); &units=0 (no orcs: the dressing measurements);
 // &old=1 shows today's live look (rocks, rock-shadow fog) for before/after; &t=<s> holds the scene at that time.
 import chonk from "./chonk";
-import { BankFog } from "./chonkBank";
+import { BankFog, drawDressing } from "./chonkBank";
+import { grassFill } from "./chonkArt";
 import { BANK_SWITCH, FOG_ALLY_R, mapDressing } from "./chonkBankLogic";
 import { FLARE, hookAt, walkerAt } from "./chonkBankScene";
 import { chonkFit } from "./chonkFitLogic";
@@ -50,7 +51,7 @@ export function bankPreviewPage(app: HTMLElement) {
     const fl = !old && on("flare") ? Math.max(0, FLARE.secs - (t % (FLARE.secs + 2))) : 0; // lit 10 s, then 2 s dark
     return {
       w: W, h: H, river: RIVER, rocks: ROCKS, limit: 10, roster, rows: roster.map(([id]) => [id, 0, 0, 0, 0]),
-      score: [0, 0], chonks, hooks: hk ? [{ o: "me", x: hk[0], y: hk[1], r: 13 }] : [], snack: null,
+      score: [0, 0], chonks: on("units") ? chonks : [], hooks: hk ? [{ o: "me", x: hk[0], y: hk[1], r: 13 }] : [], snack: null,
       fx_on: fl > 0 ? [["flare", 0, FLARE.x, FLARE.y, FLARE.r, Math.ceil(fl * 10)]] : undefined,
       me: on("fog") ? { id: "me", tm: 0, alive: true, respawn: 0, cd: 0, range: 818, x: s0.x, y: s0.y, gold: 0, up: {}, shop: false, inv: [] } : undefined,
     };
@@ -68,5 +69,15 @@ export function bankPreviewPage(app: HTMLElement) {
   requestAnimationFrame(frame);
   // for the review tool (tools/chonk-bank-review): the dressing and the world-to-canvas mapping
   (window as any).__bankPreview = { dress: mapDressing({ w: W, h: H, river: RIVER, shops: SHOPS }), W, H, RIVER, SHOPS,
+    /** A close-up sheet of the three bone kinds and the skull, the same drawing code at `k` px/unit (art review: the
+     *  terrain bakes them at ~1 px/unit, too small to judge the shapes). */
+    boneSheet: (k = 12) => {
+      const d = mapDressing({ w: W, h: H, river: RIVER, shops: SHOPS });
+      const pick = [0, 1, 2].map((n) => d.find((x) => x.kind === "bone" && x.n === n)!).concat(d.filter((x) => x.kind === "skull")[0]).filter(Boolean);
+      const cell = 24, c = document.createElement("canvas"); c.width = pick.length * cell * k; c.height = cell * k;
+      const t = c.getContext("2d")!; t.scale(k, k); t.fillStyle = grassFill(t); t.fillRect(0, 0, pick.length * cell, cell);
+      drawDressing(t, { w: 0, h: 0, river: [0, 0] }, pick.map((b, i) => ({ ...b, x: cell * i + cell / 2, y: cell / 2 })), k);
+      return c.toDataURL("image/png").split(",")[1];
+    },
     fit: () => chonkFit(canvas.clientWidth, canvas.clientHeight, W, H), setT: (t: number | null) => { hold = t; }, canvas };
 }
