@@ -329,3 +329,22 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
   the server table; MATCHLOG adds counters only (no player data beyond existing pid lines).
 - L7 PASS: no manifest or pod changes; state adds two ints per player.
 - Bench levels (dc0216f0) satisfy L5's bench part; the before/after-step-4 rows still owed with step 4's frontend.
+
+### Review: long map step 2 (d1b02755, ae68a2c4, fd7fc653; cto mode=review, 2026-12-12): PASS
+
+- M1 PASS: `_contact` = a few bisects on per-team/domain sorted x lists + tower xs + building x range, built in the
+  existing `_index` pass; marchers check every tick, targeted units keep the 0.5-0.8 s timer. Tests: 20-seed outer-lane
+  meet, standing Grunt, tower without overshoot, 0 lookups when nothing near, gate opens for every target type.
+  Max march 1650 u/s (82.5 u a tick): both caps hold, no sub-stepping (my round-2 note).
+- M2 PASS: `_step_len` O(1) (one bisect + a tower search only near towers); step capped at `tgt_g - range + 1`;
+  HOLD_BACK and never-backwards tests pass. No new random draws (seeded `self.rng` only).
+- M3 PASS, Pi measured by me (candidate code copied into the arcade-backend pod on lab-node-2, pytest there):
+  spread on W 12010 **5.44 ms** median (max 6.2); bunched U1 (312 buildings, 400 units) **9.68 ms** (max 13.1; was
+  8.7 at step 1). Both ≤ 10 ms, but U1 has < 0.5 ms left: steps 4 (bot look) and 6 must not add to the tick.
+- M4 PASS: 8110 B a player with units spread to x 12000 (≤ 10 KB); `vw` = SCREEN_W, `march` only in `static`.
+- M6 PASS on code: grass/paving filled over `visible()` x range only, grass pattern cached per context, blur replaced by
+  two baked rings. The ground-ms bench number (≤ 1.5 ms at 4x) is owed with step 3's bench row.
+- M8 PASS: RowBlender vitest at 1740 u/s (no pop, ≤ 1 step error). Follow-up for step 5 (game-dev, not blocking):
+  `gaitSpeeds()` returns a new object per call and runs per walking unit per frame (strideAt) -> read
+  `GAIT.march[kind]` / `GAIT.speed[kind]` directly (no allocation per frame).
+- M10 PASS: no manifest change for arcade-backend; M3 spread 5.44 ms ≤ 8, so the request stays 250m.
