@@ -300,3 +300,19 @@ Build review step 1 (652db7d5, 2026-12-12): PASS.
 - Choice (a) is accepted: jz = height above the ground under the body, so feet = ground + jz is right over gaps.
   A ledge crossed between snapshots can step one frame by up to one level: cosmetic, not a FAIL. Revisit only if
   step 5's clips show a pop.
+
+Build review step 2 (d103b96a + 90c4e4c3, 2026-12-12): PASS.
+- J6 PASS:
+  - The edges are built once per layout (module cache keyed by the grid, so at most 2 entries).
+  - The verifier measured an edge build of 3.38/1.52 ms (≤ 20) and one field of 0.50/0.52 ms (≤ 5).
+  - `_bot_steer` reads only its own tile's edges (O(1)).
+  - The bot jump-cost (steering) delta, +3.8-5.8% of the step-1 time, is asserted ≤ 10%.
+- G2 PASS: the reach(drop) ≥ gap + 3R rule is checked against the server's own air trace, and 279/283 seeded bot
+  jumps landed as planned.
+- J5: printing the whole step without asserting it still holds. The +5.5..+16.6% spread comes from behaviour: bots
+  now reach fights and the floor sooner. In absolute terms it is about 0.25-0.3 ms per tick on the Mac (≈ 1 ms on a
+  Pi) against a 33 ms tick.
+- Follow-up for the next backend step, not a fail: add one absolute assert, whole step ≤ 2 ms mean per tick at
+  12 bots on the Mac, so a real regression can't hide in the seed spread.
+- Note: `Arena._fields` is unbounded per goal tile (walk and jump fields, worst case ≈ 1.9k × 960 cells ≈ 15 MB per
+  game). Cap it with an LRU of 256 the next time flintlock.py is touched.
