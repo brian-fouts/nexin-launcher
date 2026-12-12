@@ -250,3 +250,14 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
 4. Lobby footer: per game from the server's `lobby.late` (seat games and Bling: late arrivals watch).
 5. Bot goals: each chonk on a bank has its own lane of the fight strip's height (chonk.py goal_lane, GOAL_EDGE =
    0.13 H, 40 % of a lane kept free between lanes), goals not inside rocks.
+
+### Review follow-ups (ca78d110..4c6838b6, live in 4c6838b6f240, 2026-12-12): PASS
+- C3 PASS: 5v5 median 0.9 KB / max 1.6 KB (limit 2.5, test_chonk_state_size.py). Change-only blocks are per socket:
+  `view_sent` key = (game, pid), cleared on `_begin` and on disconnect, so a reconnect, late joiner, watcher or
+  player->watcher switch gets roster+map+board in full (test: second socket gets all + lobby). `lobby_sent` per
+  consumer, always sent outside `playing`. Other games only read the lobby through main.ts `keptLobby`; no game
+  client reads `m.lobby` itself. Per-send cost O(n) list compare, negligible.
+- Security: roster carries display names/colours only; `late` is a bool; no ids/IPs added. `LATE_JOIN` is display
+  only (Bling `add_player` already refuses after start).
+- Labels/toastTop: per-frame text widths only for visible labels; toast offset set once per client. Bot lanes:
+  O(team) per new goal, 6 rock tries max: incremental, fine.
