@@ -289,6 +289,14 @@ three buttons in the Menagerie. Until step 5 the game itself holds the last `run
 9. /credits names the Mixamo jump clips on the Arissa line; "dodge roll" is gone.
 10. GLB growth ≤ 150 KB, bone count unchanged, no `roll` clip in the file.
 
+**Step 4 result (art-director 2026-12-12):** PASS (pending owner motion check) after 3 rounds, live in 90c4e4c368cd.
+`jump_air` holds the gun raised across the body (≥ 0.12 m clear of thigh and shin), hips bob ±3 cm, cloak streams.
+
+**Follow-up (next Gunner art step, not blocking):** the thin thigh straps/tassels are skinned rigidly to the thighs,
+so in the `jump_air` tuck they stick straight out sideways at hand height (Menagerie front view). Give them their own
+short bone chain (and let gravity/secondary motion hang them) or trim them so nothing points stiffly out of the
+silhouette. Done means: in every clip the straps hang or follow the leg; none sticks out level from the thigh.
+
 ## Review images (per step, before deploy; then the verifier's live screenshots)
 
 - **Step 2:** a Red and a Green Gunner side by side, at the game camera (about 25 px), plus a close-up, plus the same
