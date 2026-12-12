@@ -1401,3 +1401,38 @@ totem you could hook: "One hook kills a totem". Game-over and MATCHLOG: items bo
 9. Levels per match (check 7) re-run with fog-stretched match length: still 15-30.
 10. Rockless spawn/walk/path checks pass; Wall-from-spawn check above.
 11. This section gets the final constants and the printed table, one line per check.
+
+### Result (level-designer, 2026-12-12; `pytest arcade/tests/test_chonk_items.py -s` prints these)
+Data only: `INV_SLOTS`, `SELL_BACK`, `FOG_TIP_R` 140, `FOG_ALLY_R` 160, `BOT_ITEM_SHARE` 0.30 and `ITEMS` (8 rows: kind,
+price, charges, cap, cd, effect, text <= 200 B, params) at the top of chonk.py; nothing reads them yet. No fountain
+radius or river-walk number (Q3); 1v1/2v2 printed only (Q4). `match_levels` gained a `stretch` (fog) argument.
+
+Moved from the proposed table (bands count): Flare 100 -> **80** (3v3 e=70 payback was 3.7); Wall 150 -> **110**
+(payback 3.0-4.0); Totem 75 g / 3 HP/s -> **30 g / 1.25 HP/s** (KD 1.10 alone, pairs to 1.15); Bouncy 300 -> **350**,
+cap 2454 / 4 bounces -> **2800 / 5** (818 -> 1227 -> 1840 -> 2761 -> 2800: with 2454/4 the back-wall shot fails from
+120-250 off the wall at mid heights); Grapple 400 / cd 15 -> **450 / cd 25**; Arm 20+20 / cd 20 -> **15+15 / cd 25**;
+bots pick the permanent by pid mod **5** (there are five), Walls/Totems only while items stay <= 30% of their spend.
+Model change: Bouncy's value = 10% of throw cycles that find a target only by a bounce, hit chance over a 1.6 x D_TYP
+path (the "reach as hook length 8" reading gave +22% and broke every pair); consumables are bought once per life and
+charged per use so far (1 + deaths at that spend); team-shared effects (Flare, Bouncy scouting) credited per holder (1/n).
+
+| # | Check | Result |
+|---|---|---|
+| 2 | fog TTK factor e=35 / 70 | 5v5 1.45 / 1.36, 4v4 1.56 / 1.45, 3v3 1.75 / 1.60; 1v1, 2v2 2.08 / 1.86 (Q4) |
+| 3 | payback in uses (3v3-5v5, both aims) | Flare 1.7-2.9, Wall 2.1-3.0, Totem 2.8 |
+| 4 | singles KD vs even (S 12/18, 3v3-5v5) | Flare 1.00-1.05, Totem 1.03-1.04, Backhook 1.02-1.03, Bouncy 1.02-1.04, Grapple 1.01-1.05, Arm 0.99-1.02, Mines 0.97-0.98 |
+| 4 | 21 pairs without the Wall | 0.96 (Arm+Mines) - 1.09 (Flare+Totem, Totem+Grapple) |
+| 4 | 35%-items vs no-item build | 0.97-1.09 |
+| 4 | **OPEN: Wall alone 1.38-1.43, its 7 pairs 1.36-1.53** | strict xfail `test_wall_kd_at_equal_spend` |
+| 5 | max same-drag damage | 97.5 < 100 (Backhook 0, mines skip drags); Arm 45 at damage 20, 3 mines 67.5 |
+| 6 | bot item gold share | 30-32% (3v3, 5v5); permanents in a 35% budget: 5v5 1, 3v3 2 |
+| 7 | Flare | r 200 = 38% of a bank, 2 per team, 10 s |
+| 8 | Bouncy back-wall shot, x0 23-250 | every spot has one; fountain r 60: all 3 target heights, r 90: 232/234; path <= 2769, 3-5 bounces |
+| 9 | levels per match with fog | 17.3-22.4 (match x1.34-1.69) |
+| 10 | rockless | slot -> river 3.96 s (r 22) / 5.29 s (r 40); slot -> behind a legal Wall 0.79 s / 1.03 s; respawns, lanes, shop paths pass |
+
+**Open for the game-designer (Wall).** The brief's Wall (stops 50% of incoming throws, bounces 25% of your own) is a
+ratio: incoming halved, outgoing -25% = KD x1.5 while you stand behind it; its net value (0.7 hits, 37-51 g) is modest,
+but no price inside payback 1-3 brings the KD under 1.10. Options: (a) own throws blocked as often as enemy ones (same
+lines of fire; KD ~1.0 but value ~0, payback fails), (b) widen the Wall band to ~1.4 as a defensive item, (c) a
+smaller cover share (the size that gives 1.10 is ~40 px tall, below a chonk). The rest of the table holds without it.

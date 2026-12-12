@@ -138,11 +138,12 @@ def comeback(deficit):
     return min(ch.COMEBACK_CAP, 1 + ch.COMEBACK_STEP * deficit) if deficit >= ch.COMEBACK_FROM else 1.0
 
 
-def match_levels(n, win, lose, e):
+def match_levels(n, win, lose, e, stretch=1.0):
     """Levels bought per player (winner, loser) for n per team. Kills interleaved evenly; every player spends all gold
-    as soon as they can, so a victim's bought levels = floor(earned / price)."""
+    as soon as they can, so a victim's bought levels = floor(earned / price). `stretch` x the match length (the fog
+    model in test_chonk_items.py: more passive gold per match)."""
     total = win + lose
-    length = KILLS * ttk(even(12), even(12), e) / n
+    length = stretch * KILLS * ttk(even(12), even(12), e) / n
     gold = [float(ch.START_GOLD)] * 2  # per player, earned so far (team members are alike)
     score = [0, 0]
     for k in range(1, total + 1):

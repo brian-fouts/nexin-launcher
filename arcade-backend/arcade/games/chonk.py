@@ -110,6 +110,75 @@ GOLD_SOURCES = ["start", "team", "comeback", "bounty", "passive"]
 BOT_SHOP_AT = 3  # a bot walks to its shop once it can afford this many levels
 FAR_HOOK = 0.8 * HOOK_RANGE  # a hit from farther than this counts as "hooked from far" (death tip)
 
+# ---- Inventory items (inventory step 1: docs/arcade/chonk-sticks.md "Inventory items brief"). DATA ONLY: nothing in
+# the game reads these yet (step 2 wires them in; the rocks stay until step 4). Checked by math in
+# tests/test_chonk_items.py (value/payback, KD bands at 3v3-5v5, Bouncy ray trace). Pending owner Q3 (river walking) and
+# Q4 (1v1/2v2 fog length): no fountain radius or river-walk number is set here.
+INV_SLOTS = 6
+SELL_BACK = 0.5  # sell refund = floor(SELL_BACK x price x charges_left / charges) (tech C34)
+# fog (owner Q2): the enemy bank is fogged; it is lifted within these radii of a friendly hook tip (out and back) and
+# of an ally standing on the enemy bank (2 x a chonk-6 diameter). Walls don't block sight.
+FOG_TIP_R = 140
+FOG_ALLY_R = 160
+# bot item policy (brief G7, built in step 2): first shop 2 Flares, then one permanent (pid mod 5 over the five), then a
+# Wall or Totem only while its item gold stays under this share of everything it has spent
+BOT_ITEM_SHARE = 0.30
+# id -> kind, price, charges per buy, stack cap per slot, cooldown s, effect key, one-line text (<= 200 B, tech C36),
+# effect params. Placement ranges are from the user's centre; sides: "own" = own bank, "river", "enemy" = enemy bank.
+ITEMS = {
+    "flare": {
+        "kind": "consumable", "price": 80, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",
+        "text": "Throw at the cursor: lifts the fog in a 200 radius for 10 s (both teams see the flame).",
+        "params": {"range": HOOK_RANGE, "flight": 0.4, "sides": ("river", "enemy"), "radius": 200, "secs": 10.0,
+                   "team_shared": True, "enemy_sees": True, "works_while_dead": True, "per_team": 2,
+                   "reveals": ("chonk", "mine", "totem")},
+    },
+    "wall": {
+        "kind": "consumable", "price": 110, "charges": 1, "cap": 2, "cd": 1.0, "effect": "wall",
+        "text": "Plant a palisade within 300: stops hooks and walkers. Gone after 10 enemy hook hits or 60 s.",
+        "params": {"w": 24, "h": 120, "range": 300, "sides": ("own", "river"), "enemy_edge_gap": 20, "hits": 10,
+                   "secs": 60.0, "blocks_walk": True, "blocks_hooks": True, "blocks_sight": False,
+                   "per_player": 1, "per_team": 3, "min_gap": 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8},
+    },
+    "totem": {
+        "kind": "consumable", "price": 30, "charges": 1, "cap": 2, "cd": 1.0, "effect": "totem",
+        "text": "Plant within 250: heals every chonk within 110 (enemies too) 1.25 HP/s for 20 s. One enemy hook kills it.",
+        "params": {"range": 250, "sides": ("own", "river"), "radius": 110, "hps": 1.25, "secs": 20.0, "body_r": 14,
+                   "per_player": 1, "stacks": False, "killed_by": ("enemy_hook", "enemy_mine", "enemy_arm_landing"),
+                   "own_hooks_pass": True},
+    },
+    "backhook": {
+        "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
+        "text": "Your empty returning hook catches the first chonk it touches: drag + chomp, no hook damage.",
+        "params": {"hook_dmg": 0.0, "bullseye": False, "headshot": False, "rescues": True, "per_throw": 1},
+    },
+    "bouncy": {
+        "kind": "permanent", "price": 350, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
+        "text": "Your hook bounces off every wall, x1.5 longer per bounce (max 2800, 5 bounces).",
+        # x1.5 of the current range per bounce: 818 -> 1227 -> 1840 -> 2761 -> cap 2800 (the brief's 3 x base = 2454 with
+        # 4 bounces misses the owner's back-wall shot from 120-250 off the back wall: ray trace in test_chonk_items.py)
+        "params": {"grow": 1.5, "max_range": 2800, "max_bounces": 5},
+    },
+    "grapple": {
+        "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
+        "text": "Cast at the cursor (range 600): grabs a Wall or the fountain and pulls you to it. Ignores chonks.",
+        "params": {"range": 600, "speed": 1600, "pull": 600, "reveals": True, "hook_while_pulled": False,
+                   "ends_shield": True},
+    },
+    "arm": {
+        "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 25.0, "effect": "arm",
+        "text": "Grab a chonk within 100 and lob it onto a chonk within 650: 15 damage to each enemy (allies 0).",
+        "params": {"grab": 100, "throw": 650, "flight": 0.6, "dmg_thrown": 15, "dmg_landed": 15, "ally_dmg": 0},
+    },
+    "mines": {
+        "kind": "permanent", "price": 400, "charges": 3, "cap": 3, "cd": 1.0, "effect": "mines",
+        "text": "Up to 3 hidden mines within 250 on your side: 15 damage to enemies within 70. Each comes back in 20 s.",
+        "params": {"range": 250, "sides": ("own", "river"), "live": 3, "apart": 44, "arm": 1.5, "trigger": 40,
+                   "blast": 70, "dmg": 15, "refill": 20.0, "drags_trigger": False, "hooked": "disarmed",
+                   "own_hook": "replant", "seen_within": 100, "tip_reveals": False},
+    },
+}
+
 
 def comeback(deficit):
     """Team-share multiplier for a kill by a team trailing by `deficit` kills (Decision 6: from COMEBACK_FROM on)."""
