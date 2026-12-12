@@ -70,6 +70,29 @@ describe("Skimmer Skirmish client", () => {
     expect(draws.length).toBeGreaterThan(0);
   });
 
+  it("step 4: draws the generated skiffs (atlas built once at load) instead of the flat shapes", async () => {
+    // decodable textures: an Image that loads at once, and a 2D context whose getImageData returns pixels
+    vi.stubGlobal("Image", class { naturalWidth = 8; naturalHeight = 8; onload: () => void = () => {}; onerror = () => {};
+      set src(_u: string) { queueMicrotask(() => this.onload()); } });
+    vi.stubGlobal("ImageData", class { constructor(public data: unknown, public width: number, public height: number) {} });
+    const px = new Uint8ClampedArray(8 * 8 * 4).map((_, i) => (i * 37) % 255);
+    dom.document.createElement = ((tag: string) => {
+      const e: any = new (dom.canvas.constructor as any)(tag.toUpperCase());
+      e.getContext = () => { const g = ctx(); g.getImageData = () => ({ width: 8, height: 8, data: px }); return g; };
+      return e;
+    }) as any;
+    client.state(view({ ...meAlive, sh: 1 }), [], stat, 0);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    const perf = (dom.window as any).__skimPerf ?? (globalThis as any).window.__skimPerf;
+    expect(perf.ms.atlas).toBeGreaterThan(0);
+    client.state(view(meAlive), [], undefined, 100);
+    draws.length = 0;
+    client.frame(400);
+    client.frame(420);
+    // each skiff: shadow, glow, hull, trim, sail, crystal (+ ward) from the atlas
+    expect(draws.length).toBeGreaterThanOrEqual(2 * 2 * 6);
+  });
+
   it("the scoreboard shows a bot's name once tagged (the server's name already ends in \"(bot)\")", () => {
     client.state(view(meAlive), [], stat, 0);
     client.state(view(meAlive), [], undefined, 100);

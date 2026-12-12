@@ -20,6 +20,8 @@ import {
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye,
 } from "./skimmerLogic";
 import { Loadout } from "./skimmerLoadout";
+import { buildSkiffAtlas, drawSkiffSprite, loadSkiffTextures, type SkiffAtlas, type SkiffCam } from "./skiffGen";
+import { SKIFF_LOOK, SkiffMotion, newPose, skiffPose } from "./skiffGenLogic";
 import { ShopAvailability } from "./shopLogic";
 import { type GameClient, type GameCtx } from "./types";
 
@@ -47,6 +49,9 @@ export interface SkimPerf {
 
 interface Particle { x: number; y: number; vx: number; vy: number; t0: number; life: number; c: string; r: number; on: boolean }
 const MAX_PARTICLES = 300; // C4: pooled
+const WAKE_STEP = 9; // px of travel per wake mote
+const WAKE_LIFE = 500; // ms (art brief: the wake fades in 0.5 s)
+const WAKE_COLOR = "rgba(207,239,255,.5)";
 
 export default function skimmer(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(100);
@@ -83,6 +88,22 @@ export default function skimmer(c: GameCtx): GameClient {
     loadout.open();
   };
   const look: FallLook = { scale: 1, tilt: 0, dark: 0, shadow: 1, alpha: 1 };
+  // step 4: the generated skiff (skiffGen): built once at load for this match's teams; the flat shapes until it's ready
+  let atlas: SkiffAtlas | null = null;
+  let atlasFor = 0; // the team count it was built for
+  const motions = new Map<string, SkiffMotion>(); // per skiff id, reused every frame (C4)
+  const wakeAt = new Map<string, number>(); // px travelled since the last wake mote
+  const pose = newPose();
+  const skCam: SkiffCam = { k: 1, ox: 0, oy: 0 };
+  let frameDt = 0;
+  const startAtlas = (teams: number) => {
+    if (atlasFor === teams || typeof Image === "undefined") return;
+    atlasFor = teams;
+    loadSkiffTextures().then((tex) => {
+      atlas = buildSkiffAtlas(SKIFF_LOOK, DYES.slice(0, Math.max(2, teams)), tex);
+      perf.ms.atlas = atlas.ms;
+    }).catch(() => { atlasFor = 0; });
+  };
   (window as any).__skimPerf = perf;
   let st: Static | null = null;
   let chunks: { x: number; y: number; w: number; h: number; cv: HTMLCanvasElement }[] = [];
@@ -300,8 +321,30 @@ export default function skimmer(c: GameCtx): GameClient {
 
   // ------------------------------------------------------------------------------- drawing
   function drawSkiff(g2: CanvasRenderingContext2D, s: SkiffDraw, mine: boolean, now: number) {
-    fallLook(s.fa, look);
     const R = PHYS.radius;
+    if (atlas) {
+      let m = motions.get(s.id);
+      if (!m) { m = new SkiffMotion(s.id); motions.set(s.id, m); }
+      // your own thrust is known (the keys); everyone else's is read from their acceleration
+      const own = mine ? keys.has("w") || keys.has("a") || keys.has("s") || keys.has("d") : null;
+      const stt = m.update(frameDt, s.hd, s.a, s.vx, s.vy, s.hp, s.sh, s.fl >= 0, s.fa, own);
+      skiffPose(SKIFF_LOOK, stt, now / 1000, pose);
+      drawSkiffSprite(g2, atlas, s.tm, pose, s.x, s.y, skCam);
+      // the wake: faint cyan motes left along the velocity (C4: pooled particles), more the faster it goes
+      if (s.fa <= 0) {
+        const sp = Math.hypot(s.vx, s.vy);
+        const w = (wakeAt.get(s.id) ?? 0) + sp * frameDt;
+        if (w > WAKE_STEP && sp > 20) {
+          const bx = s.x - Math.cos(s.hd) * HULL_LEN * 0.45, by = s.y - Math.sin(s.hd) * HULL_LEN * 0.45;
+          burst(bx, by, WAKE_COLOR, 1, 12, WAKE_LIFE, 1.3);
+          wakeAt.set(s.id, w - WAKE_STEP);
+        } else wakeAt.set(s.id, w);
+      }
+      drawCarry(g2, s, now);
+      if (mine && s.fa <= 0) { g2.strokeStyle = "rgba(255,255,255,.7)"; g2.lineWidth = 1; g2.beginPath(); g2.arc(s.x, s.y, R + 10, 0, Math.PI * 2); g2.stroke(); }
+      return;
+    }
+    fallLook(s.fa, look);
     // the shadow: never rotated, a fixed offset down-right (art brief)
     if (look.shadow > 0) {
       g2.globalAlpha = 0.35 * look.shadow;
@@ -344,7 +387,19 @@ export default function skimmer(c: GameCtx): GameClient {
       g2.fillStyle = MAGIC;
       g2.beginPath(); g2.arc(px, py, 3, 0, Math.PI * 2); g2.fill();
     }
-    // the banner a carrier tows (bigger than the sail: a carrier is seen first)
+    drawCarry(g2, s, now);
+    if (s.sh) { // the spawn ward
+      g2.globalAlpha = 0.55 + 0.25 * Math.sin(now / 90);
+      g2.strokeStyle = MAGIC; g2.lineWidth = 2;
+      g2.beginPath(); g2.arc(s.x, s.y, R + 6, 0, Math.PI * 2); g2.stroke();
+    }
+    g2.globalAlpha = 1;
+    if (mine && s.fa <= 0) { g2.strokeStyle = "rgba(255,255,255,.7)"; g2.lineWidth = 1; g2.beginPath(); g2.arc(s.x, s.y, R + 10, 0, Math.PI * 2); g2.stroke(); }
+  }
+
+  /** The banner a carrier tows (bigger than the sail: a carrier is seen first); step 5 replaces it. */
+  function drawCarry(g2: CanvasRenderingContext2D, s: SkiffDraw, now: number) {
+    const L = HULL_LEN / 2;
     if (s.fl >= 0) {
       const bx = s.x - Math.cos(s.hd) * (L + 2), by = s.y - Math.sin(s.hd) * (L + 2);
       const wave = Math.sin(now / 120) * 2;
@@ -353,13 +408,6 @@ export default function skimmer(c: GameCtx): GameClient {
       g2.fillStyle = bannerDye(s.fl);
       g2.beginPath(); g2.moveTo(bx, by - 16); g2.lineTo(bx - 13, by - 13 + wave); g2.lineTo(bx, by - 8); g2.fill();
     }
-    if (s.sh) { // the spawn ward
-      g2.globalAlpha = 0.55 + 0.25 * Math.sin(now / 90);
-      g2.strokeStyle = MAGIC; g2.lineWidth = 2;
-      g2.beginPath(); g2.arc(s.x, s.y, R + 6, 0, Math.PI * 2); g2.stroke();
-    }
-    g2.globalAlpha = 1;
-    if (mine && s.fa <= 0) { g2.strokeStyle = "rgba(255,255,255,.7)"; g2.lineWidth = 1; g2.beginPath(); g2.arc(s.x, s.y, R + 10, 0, Math.PI * 2); g2.stroke(); }
   }
 
   // ------------------------------------------------------------------------------- obelisks (step 9; Switches)
@@ -572,7 +620,7 @@ export default function skimmer(c: GameCtx): GameClient {
   return {
     state(g, events, stat, now) {
       const t0 = performance.now();
-      if (stat) { st = stat; chunks = []; grid = new TileGrid(stat.grid, stat.tile); }
+      if (stat) { st = stat; chunks = []; grid = new TileGrid(stat.grid, stat.tile); startAtlas(stat.teams?.length ?? 2); }
       snaps.push(g, now);
       onEvents(g.ev || [], g.me, now);
       void events;
@@ -591,6 +639,7 @@ export default function skimmer(c: GameCtx): GameClient {
       const f0 = performance.now();
       if (lastNow) { perf.frames.push(now - lastNow); if (perf.frames.length > 1200) perf.frames.splice(0, 600); }
       const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
+      frameDt = dt;
       lastNow = now;
       loadout?.frame();
       shell.fit();
@@ -638,6 +687,7 @@ export default function skimmer(c: GameCtx): GameClient {
         cam.x = camOut[0]; cam.y = camOut[1];
       }
       viewRect(cam.x, cam.y, w, h, zoom, view);
+      skCam.k = dpr * zoom; skCam.ox = -view.x * skCam.k; skCam.oy = -view.y * skCam.k;
       aim.x = view.x + mouse.x / zoom;
       aim.y = view.y + mouse.y / zoom;
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - n0);
@@ -658,6 +708,7 @@ export default function skimmer(c: GameCtx): GameClient {
       drawTraps(g2, g.m, g.me?.tm, now);
       drawObelisks(g2, g.ob, now);
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
+      if (motions.size > 64) for (const k of motions.keys()) if (!blender.list.some((d) => d.id === k)) { motions.delete(k); wakeAt.delete(k); }
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
       for (const bo of g.b) {

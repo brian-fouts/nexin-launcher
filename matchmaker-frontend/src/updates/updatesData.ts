@@ -20,7 +20,7 @@ export const UPDATES: Record<string, Updates> = {
       'More Menagerie creatures (vampire, wraith)',
     ],
     new: [
-      { date: '2026-12-12', items: ["What's new / what's next pages", 'New game: Skimmer Skirmish'] },
+      { date: '2026-12-12', items: ["What's new / what's next pages", 'New game: Skimmer Skirmish', 'Rune skiff in the Menagerie'] },
       {
         date: '2026-12-11',
         items: ['Updates no longer end running games', 'Host stays host after a rematch', 'New game: Capture the Flag'],
@@ -72,11 +72,12 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Painted skiffs and arena art', 'Portal stones and ley currents', 'More arenas'],
+    next: ['Painted arena art', 'Portal stones and ley currents', 'More arenas'],
     new: [
       {
         date: '2026-12-12',
         items: [
+          'Wooden rune skiffs in team colours',
           'Four spells and a loadout (C)',
           'Your skiff answers your keys at once',
           'New game! Hover-skiff capture the flag',

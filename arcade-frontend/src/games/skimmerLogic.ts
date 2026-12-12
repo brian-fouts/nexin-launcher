@@ -69,7 +69,7 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 
 // ------------------------------------------------------------------------------------------------ interpolation (C4)
 export interface SkiffView { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; sh?: number; fl?: number; fa?: number }
-export interface SkiffDraw { id: string; tm: number; x: number; y: number; hd: number; a: number; hp: number; sh: boolean; fl: number; fa: number; live: boolean }
+export interface SkiffDraw { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; sh: boolean; fl: number; fa: number; live: boolean }
 
 const lerpA = (a: number, b: number, t: number) => {
   const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -89,12 +89,14 @@ export class SkiffBlender {
       let na: SkiffView | undefined;
       for (let j = 0; j < a.length; j++) if (a[j].id === nb.id) { na = a[j]; break; }
       let d = this.pool.get(nb.id);
-      if (!d) { d = { id: nb.id, tm: 0, x: 0, y: 0, hd: 0, a: 0, hp: 0, sh: false, fl: -1, fa: 0, live: true }; this.pool.set(nb.id, d); }
+      if (!d) { d = { id: nb.id, tm: 0, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hp: 0, sh: false, fl: -1, fa: 0, live: true }; this.pool.set(nb.id, d); }
       const f = na && !(nb.fa && !na.fa) ? t : 1;
       const from = na ?? nb;
       d.tm = nb.tm; d.hp = nb.hp; d.sh = !!nb.sh; d.fl = nb.fl ?? -1;
       d.x = from.x + (nb.x - from.x) * f;
       d.y = from.y + (nb.y - from.y) * f;
+      d.vx = (from.vx ?? 0) + ((nb.vx ?? 0) - (from.vx ?? 0)) * f;
+      d.vy = (from.vy ?? 0) + ((nb.vy ?? 0) - (from.vy ?? 0)) * f;
       d.hd = lerpA(from.hd, nb.hd, f);
       d.a = lerpA(from.a, nb.a, f);
       d.fa = (from.fa ?? 0) + ((nb.fa ?? 0) - (from.fa ?? 0)) * f;

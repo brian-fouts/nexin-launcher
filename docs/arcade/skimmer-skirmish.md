@@ -374,6 +374,14 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   Client: `TileGrid`/`moveSkiff` mirror currents and the ward bounce (trace fixture `pieces` section replays tick
   for tick, < 1e-6); portal jumps go to the snap. Placeholder drawing (teal chevrons, lettered rings per pair, rune
   border on wards, ivory neutral stand/banner, obelisk swatch + claim ring) until step 10's art.
+- Step 4 (2026-12-12, artist): the generated rune skiff (look checkpoint). `arcade-frontend/src/games/skiffGenLogic.ts`
+  (look preset `SKIFF_LOOK` = FANTASY, swappable; per-pixel layers from one hull distance field, y >= 0 half mirrored)
+  + `skiffGen.ts` (one atlas, draw = setTransform/drawImage/globalAlpha only); `skimmer.ts` draws it with per-skiff
+  motion (bob, bank, thrust kick, sail flutter, glow, hit, fall, shield) and wake motes. Menagerie "Rune skiff"
+  (2D stage, same code copied to matchmaker-frontend `src/skimmer`, `test_shared_art.sh`). Textures (CC0): Poly Haven
+  rough_wood, ambientCG Metal017 / Fabric066, 256 px, 72 KB total (contrast baked in). Numbers (headless Chrome,
+  Mac under load): atlas 2020 x 245 (4 teams), build 24 ms at 1x in game, 57-86 ms at 4x CPU throttle in game
+  (standalone cold 118-125 ms); B2 12 skiffs at 4x: frame median 16.7 ms, p90 16.7 ms, ships 0.33 ms, total 0.91 ms.
 - Step 9 bolt hits: bucket grid (4 tiles per cell, rebuilt once per tick) for bolt-vs-skiff/trap in `_fly`.
   T1 native Mac, same load: median 2.34 / 2.10 ms before -> 1.36 / 1.25 ms after (thread CPU time 1.15 ms both,
   so most of the gain is wall-clock noise; behaviour identical, all tests green).

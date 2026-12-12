@@ -10,6 +10,7 @@ import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
+import type { SkiffStage } from './menagerieSkiff'
 
 type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
@@ -117,8 +118,10 @@ export class MenagerieScene {
   }
 
   /** Builds and shows a creature (replacing the current one). Resolves once it's on screen. */
-  async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | null> {
+  async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | ReturnType<SkiffStage['actor']> | null> {
     const token = ++this.token
+    if (c.vehicle === 'skiff') return this.showSkiff(token)
+    this.closeSkiff()
     const start = new THREE.Vector3(CIRCLE, 0, 0)
     const side = this.levels && hasLevels(c)
     const make = async (lvl: number): Promise<Actor> => {
@@ -187,7 +190,39 @@ export class MenagerieScene {
     return a
   }
 
+  /** Skimmer Skirmish's rune skiff is 2D (the game's own canvas code, menagerieSkiff.ts): it replaces the 3D view, so the
+   *  page keeps exactly one canvas (art-motion.py films `.mng-view canvas`). */
+  private skiff: SkiffStage | null = null
+  private async showSkiff(token: number) {
+    const { SkiffStage } = await import('./menagerieSkiff')
+    const st = new SkiffStage(this.host, new URLSearchParams(window.location.search).get('review'))
+    await st.load()
+    if (token !== this.token) { st.dispose(); return null }
+    this.closeSkiff()
+    this.animal?.dispose(); this.animal = null
+    this.row.forEach((r) => r.dispose()); this.row = []
+    this.renderer.domElement.remove()
+    cancelAnimationFrame(this.raf)
+    this.skiff = st
+    st.onState = () => this.emit()
+    st.setTeam(this.skiffTeam)
+    st.setGait('move')
+    return st.actor()
+  }
+  private closeSkiff() {
+    if (!this.skiff) return
+    this.skiff.dispose()
+    this.skiff = null
+    this.host.prepend(this.renderer.domElement)
+    this.last = performance.now()
+    this.loop()
+  }
+  private skiffTeam = 0
+  /** The rune skiff's team dye (0..3: Ember, Verdigris, Indigo, Ochre). */
+  setSkiffTeam(i: number) { this.skiffTeam = i; this.skiff?.setTeam(i) }
+
   setGait(gait: string) {
+    if (this.skiff) { this.skiff.setGait(gait); return }
     const a = this.animal
     if (!a) return
     this.gaitName = gait
@@ -205,6 +240,7 @@ export class MenagerieScene {
   }
 
   standStill() {
+    if (this.skiff) { this.skiff.setGait('idle'); this.gaitName = 'still'; this.emit(); return }
     this.speed = 0
     this.gaitName = 'still'
     this.animal?.stop()
@@ -213,6 +249,7 @@ export class MenagerieScene {
 
   /** Plays an action; resolves with the library's answer ('done', 'refused', ...). */
   async act(verb: string): Promise<string> {
+    if (this.skiff) return this.skiff.act(verb)
     const a = this.animal
     if (!a) return 'refused'
     if (verb === 'death' || ['sit', 'lie', 'sleep'].includes(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
@@ -252,7 +289,10 @@ export class MenagerieScene {
     }
   }
 
-  get state(): SceneState { return { gait: this.gaitName, acting: this.acting, dead: this.dead } }
+  get state(): SceneState {
+    if (this.skiff) { const k = this.skiff.state; return { gait: k.gait === 'idle' ? 'still' : k.gait, acting: k.acting, dead: k.dead } }
+    return { gait: this.gaitName, acting: this.acting, dead: this.dead }
+  }
 
   private emit() { this.onState(this.state) }
 
@@ -320,6 +360,7 @@ export class MenagerieScene {
 
   dispose() {
     cancelAnimationFrame(this.raf)
+    this.skiff?.dispose()
     this.token++
     this.resizeObs.disconnect()
     this.animal?.dispose()
