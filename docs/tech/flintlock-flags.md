@@ -283,3 +283,20 @@ at build review: J4 (`reach()`/apex in one Python function that the server step,
 tests import; no copied constants in the tests) and J5 (a step 1 pytest timing of 600 ticks with 12 bots jumping
 whenever off cooldown, within 10% of the pre-jump baseline, recorded in the commit) are not written into the plan
 text yet.
+
+Build review step 1 (652db7d5, 2026-12-12): PASS.
+- J1 PASS: `feet_z`/`sight_lv` are the only body-height sources (grep test). The remaining `lv(g)` calls are for
+  walking, pickups, flags and bots, which don't need z.
+- J2 PASS: `_air` sub-steps at ≤ R/2 for jump plus knock; the wall/higher-tile test is parametrised.
+- J3 PASS: the mantlet and cliff-foot landing tests.
+- J4 PASS: `jump_arc(drop)` is the one closed form.
+- J5 PASS (amended): the jump's own step is 4.3-5.1% of walking time (asserted ≤ 10%). The whole-step time is printed,
+  not asserted, because bot behaviour moves it 0.9-1.5x by seed. Absolute cost: about 0.54 ms per 12-bot tick on the
+  Mac, far under the 33 ms tick.
+- J7 PASS: 30 messages in 1 s give one jump; stuck, a result, roll and NaN/1e99 input are all covered.
+- J8 PASS: `jz` is sent only in the air, the state grows ≤ 1%, and the client defaults a missing `jz` to 0.
+- J9 PASS: `blendJz` follows x/y and adds no new per-frame THREE objects.
+- G3 is recorded (dodge window 0.318 s).
+- Choice (a) is accepted: jz = height above the ground under the body, so feet = ground + jz is right over gaps.
+  A ledge crossed between snapshots can step one frame by up to one level: cosmetic, not a FAIL. Revisit only if
+  step 5's clips show a pop.
