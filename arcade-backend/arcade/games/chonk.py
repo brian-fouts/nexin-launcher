@@ -768,6 +768,9 @@ class Game(BaseGame):
             for c in self.chonks.values():
                 if c is o or not c.alive:  # step 7: outgoing hooks hit dragged chonks too (headshot / save)
                     continue
+                if c.team == o.team and c.dragged_by is not None and (dr := self.chonks.get(c.dragged_by)) \
+                        and dr.team == o.team:  # case 4 (review of 1f332565): a teammate's rescue: fly through it
+                    continue
                 t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
                 if t is not None and t < best:
                     best, hit = t, c

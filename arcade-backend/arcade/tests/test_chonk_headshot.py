@@ -112,22 +112,62 @@ def test_enemy_drags_ally_hooks_is_save_enemy_hook_empty():
     carriers_ok(g)
 
 
-def test_ally_drags_ally_hooks_is_nothing():
-    g = ch.Game({}, random.Random(1))  # 3v3: V needs two allies (one drags, one hooks)
+def game3(seed=1):
+    g = ch.Game({}, random.Random(seed))  # 3v3: V needs two allies (one drags, one throws)
     for i in range(6):
         g.add_player("abcdef"[i], "ABCDEF"[i])
     g.begin()
     for x in g.chonks.values():
         x.shield = 0.0
+    return g
+
+
+def test_ally_hook_passes_through_an_ally_dragged_ally_and_hits_the_enemy_behind():
+    g = game3()
     t0, t1 = teams(g)
     v, o1, o2 = t1
     h1, h2 = drag(g, o1, o2, v, others=t0)
-    cd = o2.cd
-    g._hooks(DT)
-    assert v.alive and v.dragged_by == o1.pid and h1["cargo"] == v.pid
-    assert h2["cargo"] is None and h2["back"] and o2.cd == cd
+    e = t0[0]
+    e.x, e.y = ch.MID, 170.0  # straight behind V on H2's way up
+    for _ in range(20):
+        g._hooks(DT)
+        carriers_ok(g)
+        if h2["back"]:
+            break
+    assert h2["back"] and (h2["cargo"] == e.pid or not e.alive or {"hit", "bullseye"} & set(kinds(g)))
+    assert h2["cargo"] != v.pid and v.dragged_by in (o1.pid, None)
     assert not {"save", "headshot", "block"} & set(kinds(g))
-    carriers_ok(g)
+
+
+def test_ally_hook_through_an_ally_dragged_ally_reaches_full_range():
+    g = game3()
+    t0, t1 = teams(g)
+    v, o1, o2 = t1
+    x0, x1 = ch.MID - 420, ch.MID - 420 + o2.hook_range + 20
+    y = next(y for y in range(40, ch.H - 40, 10)
+             if not any(ch.seg_hits_rect(x0, y - 40, x1, y - 40, r) or ch.seg_hits_rect(x0, y + 40, x1, y + 40, r)
+                        or ch.seg_hits_rect(x0, y, x1, y, r) for r in ch.ROCKS))
+    o1.x, o1.y = ch.MID - 650, float(y)
+    o2.x, o2.y = ch.MID - 450, float(y)
+    v.x, v.y = ch.MID - 200, float(y)
+    for i, c in enumerate(t0):
+        c.x, c.y = 40.0 + 30 * i, 20.0 if y > 100 else ch.H - 20.0
+    h1 = hook(o1, v.x, v.y, back=True, cargo=v.pid, hid=1)
+    v.dragged_by = o1.pid
+    h2 = hook(o2, x0, float(y), vx=1.0, vy=0.0, hid=2)
+    g.hooks = [h1, h2]
+    g.fx.clear()
+    for _ in range(60):
+        g._hooks(DT)
+        carriers_ok(g)
+        if h2["back"]:
+            break
+    assert h2["back"] and h2["cargo"] is None and h2["out"] >= h2["range"] - 1e-6
+    assert not {"save", "headshot", "block", "thunk", "boing"} & set(kinds(g))
+
+
+def test_an_ally_dragged_by_an_enemy_still_catches_my_hook():
+    test_enemy_drags_ally_hooks_is_save_enemy_hook_empty()
 
 
 def test_shielded_victim_blocks_and_first_hook_keeps_dragging():

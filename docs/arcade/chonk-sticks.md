@@ -781,8 +781,8 @@ will hook the same person as they are being pulled over. that's an instant kill 
      - **Interrupted save:** O1 is V's ally, dragging V home, and an enemy hooks V. A save is a risk.
   3. **SAVE.** O2 is V's ally and O1 is V's enemy. H2 takes the cargo and drags V toward O2, and H1 returns empty.
      V keeps the hook damage already taken; the enemy's chomp never happens. "SAVED", as today.
-  4. **Nothing.** O2 is V's ally and O1 is also V's ally. H2 returns empty with no effect and no cooldown refund.
-     Don't double-tug a rescue.
+  4. **Passes through** (revised after the 1f332565 review). O2 is V's ally and O1 is also V's ally. H2 flies through V
+     as if V weren't there and goes on to whatever is behind (or its full range). Don't double-tug a rescue.
 - A hook that meets a dragged body on its way out never counts as the first hook. Clashes don't change: only two
   outgoing hooks clash, and a dragging hook is returning.
 
@@ -951,6 +951,13 @@ dodged more, so matches run about a third longer. Bot dodge distance scales with
     and returns empty. Before step 7 it flew through.
 - Item 5: the kill event carries `how`, plus `aid` (the first-hook teammate) on headshots. Toasts: "HEADSHOT on Vic!
   Chonk level up", "Headshot assist on Vic", and "You chomped Vic! Chonk level up" is unchanged (`killToast`, tested).
+
+#### Case 4 build (game-dev, 2026-12-12, after the 1f332565 review)
+- Rule 4 changed from "nothing" to **passes through**. The outgoing hit scan now skips a chonk on the thrower's team
+  when a teammate of the thrower is dragging it: no hit, no event, and the hook flies on. An ally dragged by an enemy
+  still catches the hook (save). An enemy dragged by anyone still takes headshots.
+- Tests: the hook passes through and hits the enemy behind; with nothing behind it reaches full range; one carrier
+  per chonk every tick. The rate tool's "nothing" count is 0 by construction (smoke test asserts it).
 
 ## Inventory: 6 slots, consumable + permanent items (owner 2026-12-12, planning)
 
