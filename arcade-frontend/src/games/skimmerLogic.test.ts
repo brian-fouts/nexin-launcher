@@ -176,6 +176,26 @@ describe("own-skiff prediction: the server's movement (T7)", () => {
       }
     }
   });
+  it("step 9: currents and a warded rampart replay the server tick for tick (ride, against, carrier pushed back, bounce)", () => {
+    const pg = new TileGrid(trace.pieces.grid);
+    expect(pg.currentAt(14.5 * 32, 8.5 * 32)).toBe(0); // ">"
+    expect(pg.wardAt(11, 3) && pg.wall(11, 3)).toBe(true);
+    let bounced = false;
+    for (const cs of trace.pieces.cases) {
+      const b = { x: cs.start[0], y: cs.start[1], vx: cs.start[2], vy: cs.start[3] };
+      const thrust = PHYS.thrust * (cs.carrier ? PHYS.carrier_thrust : 1);
+      let k = 0;
+      for (const [n, mx, my] of cs.script) for (let i = 0; i < n; i++) {
+        moveSkiff(b, mx, my, thrust, pg);
+        const w = cs.ticks[k++];
+        expect(Math.abs(b.x - w[0]) + Math.abs(b.y - w[1]) + Math.abs(b.vx - w[2]) + Math.abs(b.vy - w[3]), `${cs.start} tick ${k}`).toBeLessThan(1e-6);
+        if (cs.start[3] < 0 && b.vy > 0) bounced = true;
+      }
+    }
+    expect(bounced).toBe(true);
+    const carrier = trace.pieces.cases[1].ticks;
+    expect(carrier[carrier.length - 1][2]).toBeGreaterThan(0); // thrusting left, pushed right
+  });
   it("the fixed tick is the server's (1/30 s)", () => expect(DT).toBeCloseTo(1 / 30, 12));
 });
 

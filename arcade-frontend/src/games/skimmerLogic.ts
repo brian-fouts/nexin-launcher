@@ -6,7 +6,7 @@ import { moveVector } from "../util";
 
 /** The server's SKIMMER_PHYS (arcade-backend/arcade/games/skimmer.py); the test checks it equals the JSON fixture. */
 export const PHYS = {
-  tile: 32, tick: 30, thrust: 480, drag: 2, max_speed: 450, radius: 12, carrier_thrust: 0.75, current: 400,
+  tile: 32, tick: 30, thrust: 480, drag: 2, max_speed: 450, radius: 12, carrier_thrust: 0.75, current: 400, ward_bounce: 0.8,
 } as const;
 
 export const TEAM_NAMES = ["Ember", "Verdigris", "Indigo", "Ochre"];
@@ -15,6 +15,10 @@ export const DYES = ["#a83a2a", "#93c07a", "#26306a", "#e6cc78"];
 /** The arcane fringe colour per team (a lighter tint of the dye) and the neutral magic core. */
 export const FRINGE = ["#ff8a6a", "#c8f0a8", "#8c9cff", "#fff0b0"];
 export const MAGIC = "#cfefff";
+/** The neutral banner (step 9: index 2 in the view's banners, `fl: 2` on its carrier): ivory, no team's dye. */
+export const NEUTRAL = 2;
+export const NEUTRAL_DYE = "#efe8d8";
+export const bannerDye = (t: number) => (t === NEUTRAL ? NEUTRAL_DYE : DYES[t] ?? "#888");
 
 /** The camera shows at most this many tiles top to bottom (the zoom follows the canvas height), so players see about
  *  the same amount of arena; at 16:9 that is 42.7 x 24 tiles, what the server's BOT_SCREEN gives bots. A canvas wider
@@ -156,8 +160,9 @@ export function scoreText(score: number[], teams: string[] = TEAM_NAMES): string
 
 /** A banner event as a feed line (names are plain text: shown with textContent). */
 export function flagLine(e: { e: string; tm: number; who?: string | null }, teams: string[] = TEAM_NAMES): string {
-  const b = `${teams[e.tm]} banner`;
+  const b = e.tm === NEUTRAL ? "neutral banner" : `${teams[e.tm]} banner`;
   switch (e.e) {
+    case "back": return `The ${b} is back on its stand`;
     case "taken": return `${e.who} took the ${b}`;
     case "dropped": return `${e.who} dropped the ${b}`;
     case "returned": return e.who ? `${e.who} returned the ${b}` : `The ${b} went home`;
@@ -207,21 +212,42 @@ export const DT = 1 / PHYS.tick;
 export const PREDICT = { maxReplay: 10, smoothMs: 100, snapPx: 64, history: 64, rttSamples: 16 } as const;
 
 /** The arena's ramparts and chasms as flat arrays (the server's Arena.solid / Arena.hole). */
+/** The server's tile legend for the map pieces (skimmer_maps.py): ley currents push along their arrow. */
+export const CURRENT_CHARS = ">^<v";
+export const CURRENT_DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, -1], [-1, 0], [0, 1]];
+export const PORTAL_CHARS = "pqrw";
+
 export class TileGrid {
   readonly cols: number;
   readonly rows: number;
   readonly solid: Uint8Array;
   readonly hole: Uint8Array;
+  /** step 9: warded ramparts (also solid) and the ley current per tile (0 none, else 1 + its index in CURRENT_DIRS) */
+  readonly ward: Uint8Array;
+  readonly cur: Uint8Array;
   constructor(grid: string[], readonly tile: number = PHYS.tile) {
     this.rows = grid.length;
     this.cols = grid[0]?.length ?? 0;
     this.solid = new Uint8Array(this.rows * this.cols);
     this.hole = new Uint8Array(this.rows * this.cols);
+    this.ward = new Uint8Array(this.rows * this.cols);
+    this.cur = new Uint8Array(this.rows * this.cols);
     for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) {
-      const ch = grid[y][x];
-      if (ch === "#") this.solid[y * this.cols + x] = 1;
-      else if (ch === "o") this.hole[y * this.cols + x] = 1;
+      const ch = grid[y][x], i = y * this.cols + x;
+      if (ch === "#") this.solid[i] = 1;
+      else if (ch === "%") { this.solid[i] = 1; this.ward[i] = 1; }
+      else if (ch === "o") this.hole[i] = 1;
+      else { const k = CURRENT_CHARS.indexOf(ch); if (k >= 0) this.cur[i] = k + 1; }
     }
+  }
+  /** The ley current's index (into CURRENT_DIRS) under a point, or -1. */
+  currentAt(x: number, y: number): number {
+    const cx = Math.floor(x / this.tile), cy = Math.floor(y / this.tile);
+    if (cx < 0 || cx >= this.cols || cy < 0 || cy >= this.rows) return -1;
+    return this.cur[cy * this.cols + cx] - 1;
+  }
+  wardAt(cx: number, cy: number): boolean {
+    return cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows && this.ward[cy * this.cols + cx] === 1;
   }
   wall(cx: number, cy: number): boolean {
     return !(cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows) || this.solid[cy * this.cols + cx] === 1;
@@ -262,7 +288,10 @@ function circleRectPush(x: number, y: number, r: number, rx: number, ry: number,
 export function moveSkiff(b: Body, mx: number, my: number, thrust: number, grid: TileGrid): void {
   const K = PHYS.drag, R = PHYS.radius, T = grid.tile, MAX = PHYS.max_speed;
   const e = Math.exp(-K * DT);
-  const ix = (thrust * mx) / K, iy = (thrust * my) / K;
+  let ax = thrust * mx, ay = thrust * my;
+  const c = grid.currentAt(b.x, b.y);
+  if (c >= 0) { ax += PHYS.current * CURRENT_DIRS[c][0]; ay += PHYS.current * CURRENT_DIRS[c][1]; } // the server's move()
+  const ix = ax / K, iy = ay / K;
   let nvx = ix + (b.vx - ix) * e, nvy = iy + (b.vy - iy) * e;
   let dx = ix * DT + ((b.vx - ix) * (1 - e)) / K;
   let dy = iy * DT + ((b.vy - iy) * (1 - e)) / K;
@@ -284,7 +313,10 @@ export function moveSkiff(b: Body, mx: number, my: number, thrust: number, grid:
       const ox = pushed.x - nx, oy = pushed.y - ny, d = Math.hypot(ox, oy);
       if (d > 1e-9) {
         const nxn = ox / d, nyn = oy / d, vn = b.vx * nxn + b.vy * nyn;
-        if (vn < 0) { b.vx -= vn * nxn; b.vy -= vn * nyn; }
+        if (vn < 0) { // into the wall: that component goes (a warded rampart sends it back, ward_bounce)
+          const k = 1 + (grid.wardAt(cx, cy) ? PHYS.ward_bounce : 0);
+          b.vx -= k * vn * nxn; b.vy -= k * vn * nyn;
+        }
       }
       nx = pushed.x; ny = pushed.y;
     }

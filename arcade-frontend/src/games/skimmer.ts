@@ -17,6 +17,7 @@ import {
   manaFrac, scoreText, shotsLeft, tileHash, viewRect, type Causes, type FallLook, type SkiffDraw,
   LOADOUT_CLOSED_TOAST, LOADOUT_KEY, SPECIAL_ICON, TRAP_REFUSED_TOAST, flaskLift, loadoutOpen, loadoutRows, specialText,
   wispAt, type SpecialInfo,
+  CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye,
 } from "./skimmerLogic";
 import { Loadout } from "./skimmerLoadout";
 import { ShopAvailability } from "./shopLogic";
@@ -27,7 +28,10 @@ interface Static {
   capture_r: number; teams: string[]; mana_max: number; bolt_mana: number; hp: number; respawn: number; fall: number;
   causes: Causes;
   specials?: Record<string, SpecialInfo>; special_ids?: string[]; flask_flight?: number; splash?: number; trap_r?: number;
+  mode?: string; neutral?: number[] | null; obelisks?: number[][]; portal_cd?: number;
 }
+/** Placeholder colours per portal pair (step 10's art replaces them): a pair shares its colour and letter. */
+const PORTAL_COLORS = ["#b78cff", "#5fd3c6", "#ffb35c", "#ff7aa8"];
 const WISP_SPEED = 300; // the server's SEEKER speed (px/s), for drawing between snapshots
 const BEAM_MS = 220; // how long a beam's line stays on screen
 interface Beam { pts: number[]; t0: number; tm: number; on: boolean }
@@ -208,7 +212,7 @@ export default function skimmer(c: GameCtx): GameClient {
     // flagstones (worn limestone, moss in the joints)
     for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
       const ch = at(cx, cy);
-      if (ch === "#" || ch === "o") continue;
+      if (ch === "#" || ch === "%" || ch === "o") continue;
       const h = tileHash(cx, cy), l = 58 + h * 10;
       g.fillStyle = `hsl(${38 + h * 8},${12 + h * 6}%,${l}%)`;
       g.fillRect(cx * T, cy * T, T, T);
@@ -218,6 +222,33 @@ export default function skimmer(c: GameCtx): GameClient {
       g.lineWidth = 1;
       g.strokeRect(cx * T + 0.5, cy * T + 0.5, T - 1, T - 1);
       if (tileHash(cx, cy, 3) > 0.7) { g.fillStyle = "rgba(78,98,52,.55)"; g.fillRect(cx * T + tileHash(cx, cy, 4) * T, cy * T, 3, 2); }
+    }
+    // step 9 map pieces (placeholder shapes until the art of step 10)
+    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+      const ch = at(cx, cy);
+      const k = CURRENT_CHARS.indexOf(ch);
+      if (k >= 0) { // ley current: a teal wash and a chevron along the push
+        const [dx, dy] = CURRENT_DIRS[k], mx = cx * T + T / 2, my = cy * T + T / 2;
+        g.fillStyle = "rgba(70,190,200,.28)"; g.fillRect(cx * T, cy * T, T, T);
+        g.strokeStyle = "rgba(150,240,245,.85)"; g.lineWidth = 2.5;
+        g.beginPath();
+        g.moveTo(mx - dx * 6 - dy * 7, my - dy * 6 - dx * 7); g.lineTo(mx + dx * 5, my + dy * 5); g.lineTo(mx - dx * 6 + dy * 7, my - dy * 6 + dx * 7);
+        g.stroke();
+      }
+      const p = PORTAL_CHARS.indexOf(ch);
+      if (p >= 0) { // portal stone: a ring in its pair's colour, the pair's letter in the middle
+        const mx = cx * T + T / 2, my = cy * T + T / 2;
+        g.fillStyle = "#4a4640"; g.beginPath(); g.arc(mx, my, T * 0.46, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = PORTAL_COLORS[p]; g.lineWidth = 3; g.beginPath(); g.arc(mx, my, T * 0.38, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = PORTAL_COLORS[p]; g.font = "700 13px serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(ch.toUpperCase(), mx, my + 1);
+      }
+    }
+    if (st!.neutral) { // the neutral banner stand: an ivory ring and plinth
+      const [nx, ny] = st!.neutral;
+      g.strokeStyle = "rgba(239,232,216,.7)"; g.lineWidth = 2;
+      g.beginPath(); g.arc(nx, ny, st!.capture_r * 0.6, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = "#857c6c"; g.fillRect(nx - 7, ny - 7, 14, 14);
     }
     // banner stands: a ring of darker paving at the capture radius
     st!.stands.forEach(([sx, sy], t) => {
@@ -247,9 +278,10 @@ export default function skimmer(c: GameCtx): GameClient {
     }
     // ramparts: cast shadow down-right first, then the stone top
     g.fillStyle = "rgba(20,18,14,.35)";
-    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) if (at(cx, cy) === "#") g.fillRect(cx * T + 6, cy * T + 6, T, T);
+    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) if (at(cx, cy) === "#" || at(cx, cy) === "%") g.fillRect(cx * T + 6, cy * T + 6, T, T);
     for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
-      if (at(cx, cy) !== "#") continue;
+      const wc = at(cx, cy);
+      if (wc !== "#" && wc !== "%") continue;
       const h = tileHash(cx, cy, 7);
       g.fillStyle = `hsl(36,8%,${36 + h * 6}%)`;
       g.fillRect(cx * T, cy * T, T, T);
@@ -257,7 +289,12 @@ export default function skimmer(c: GameCtx): GameClient {
       g.fillRect(cx * T + 3, cy * T + 3, T - 6, T - 6);
       g.strokeStyle = "rgba(25,22,18,.55)"; g.lineWidth = 1;
       g.strokeRect(cx * T + 3.5, cy * T + 3.5, T - 7, T - 7);
-      if (h > 0.75) { g.fillStyle = "rgba(60,90,45,.6)"; g.fillRect(cx * T + 4, cy * T + 4 + h * 10, 8, 5); } // ivy
+      if (wc === "%") { // warded: a glowing rune border (it bounces skiffs back)
+        g.strokeStyle = "rgba(120,190,255,.9)"; g.lineWidth = 2;
+        g.strokeRect(cx * T + 2, cy * T + 2, T - 4, T - 4);
+        g.beginPath(); g.moveTo(cx * T + T / 2, cy * T + 8); g.lineTo(cx * T + T - 8, cy * T + T / 2);
+        g.lineTo(cx * T + T / 2, cy * T + T - 8); g.lineTo(cx * T + 8, cy * T + T / 2); g.closePath(); g.stroke();
+      } else if (h > 0.75) { g.fillStyle = "rgba(60,90,45,.6)"; g.fillRect(cx * T + 4, cy * T + 4 + h * 10, 8, 5); } // ivy
     }
   }
 
@@ -313,7 +350,7 @@ export default function skimmer(c: GameCtx): GameClient {
       const wave = Math.sin(now / 120) * 2;
       g2.strokeStyle = "#3a2e22"; g2.lineWidth = 2;
       g2.beginPath(); g2.moveTo(bx, by); g2.lineTo(bx, by - 16); g2.stroke();
-      g2.fillStyle = DYES[s.fl];
+      g2.fillStyle = bannerDye(s.fl);
       g2.beginPath(); g2.moveTo(bx, by - 16); g2.lineTo(bx - 13, by - 13 + wave); g2.lineTo(bx, by - 8); g2.fill();
     }
     if (s.sh) { // the spawn ward
@@ -323,6 +360,25 @@ export default function skimmer(c: GameCtx): GameClient {
     }
     g2.globalAlpha = 1;
     if (mine && s.fa <= 0) { g2.strokeStyle = "rgba(255,255,255,.7)"; g2.lineWidth = 1; g2.beginPath(); g2.arc(s.x, s.y, R + 10, 0, Math.PI * 2); g2.stroke(); }
+  }
+
+  // ------------------------------------------------------------------------------- obelisks (step 9; Switches)
+  function drawObelisks(g2: CanvasRenderingContext2D, ob: number[][] | undefined, now: number) {
+    const spots = st?.obelisks;
+    if (!spots || !ob) return;
+    for (let i = 0; i < spots.length && i < ob.length; i++) {
+      const [x, y] = spots[i], [own, by, hold] = ob[i];
+      g2.fillStyle = "#5b5850"; g2.fillRect(x - 6, y - 18, 12, 24); // the stone
+      g2.fillStyle = own >= 0 ? DYES[own] : "#9a948a"; g2.fillRect(x - 4, y - 14, 8, 8); // the owner's swatch
+      if (by >= 0) { // a claim in progress: a ring filling over the claim time
+        g2.strokeStyle = FRINGE[by] ?? MAGIC; g2.lineWidth = 3;
+        g2.beginPath(); g2.arc(x, y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hold), false); g2.stroke();
+      }
+      g2.globalAlpha = 0.35 + 0.15 * Math.sin(now / 300 + i);
+      g2.strokeStyle = own >= 0 ? FRINGE[own] : "#cfc8b8"; g2.lineWidth = 1;
+      g2.beginPath(); g2.arc(x, y, 32, 0, Math.PI * 2); g2.stroke();
+      g2.globalAlpha = 1;
+    }
   }
 
   // ------------------------------------------------------------------------------- specials (step 7)
@@ -398,7 +454,8 @@ export default function skimmer(c: GameCtx): GameClient {
     const wave = Math.sin(now / 150 + f.tm) * 2;
     g2.strokeStyle = "#3a2e22"; g2.lineWidth = 3;
     g2.beginPath(); g2.moveTo(f.x, f.y); g2.lineTo(f.x, f.y - 26); g2.stroke();
-    g2.fillStyle = DYES[f.tm];
+    if (f.st === "gone") return; // a captured neutral banner, back on its stand soon
+    g2.fillStyle = bannerDye(f.tm);
     g2.beginPath(); g2.moveTo(f.x, f.y - 26); g2.lineTo(f.x + 18, f.y - 21 + wave); g2.lineTo(f.x, f.y - 14); g2.fill();
     if (f.st === "dropped") { g2.strokeStyle = FRINGE[f.tm]; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(f.x, f.y, 14, 0, Math.PI * 2); g2.stroke(); }
   }
@@ -437,6 +494,13 @@ export default function skimmer(c: GameCtx): GameClient {
       else if (e.k === "trap") { burst(e.x, e.y, "#d06cff", 16, 110, 500, 2.6); play("boom2", { vol: 0.35 }); }
       else if (e.k === "trapgone") burst(e.x, e.y, "#b89cff", 8, 60, 300, 1.8);
       else if (e.k === "nope" && e.why === "trap") c.toast(TRAP_REFUSED_TOAST, "#ffd43b");
+      else if (e.k === "portal") {
+        burst(e.x, e.y, MAGIC, 10, 80, 350); if (e.tx != null) burst(e.tx, e.ty, MAGIC, 10, 80, 350);
+        play("whoosh2", { vol: e.pid === me?.id ? 0.35 : 0.12, gap: 0.05 });
+      } else if (e.k === "obelisk") {
+        say(`${(st?.teams ?? TEAM_NAMES)[e.tm]} claimed an obelisk`, e.tm === myTeam ? "#bfe6a8" : "#ffb0a0");
+        play("gong", { vol: 0.3 });
+      }
     }
     void now;
   }
@@ -592,6 +656,7 @@ export default function skimmer(c: GameCtx): GameClient {
       const s0 = performance.now();
       for (const fl of g.fl) drawBanner(g2, fl, now);
       drawTraps(g2, g.m, g.me?.tm, now);
+      drawObelisks(g2, g.ob, now);
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
