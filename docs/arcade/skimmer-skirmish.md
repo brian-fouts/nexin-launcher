@@ -283,6 +283,11 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
 
 - Planner, 2026-12-13: the owner's corrections replace the plan; new section "Plan: v2 rework (owner corrections
   2026-12-13)". The CTO, art-director and game-designer review it next.
+- CTO v2 review (2026-12-13, tech doc "V2 rework"): CHANGES, all 6 folded in. V1 speed + carry ≤ 480 px/s, no
+  tunnelling; V2 stop on the release frame, teleporter jumps snap (step 2); V3 ship and shot tile masks (step 2);
+  V5 pen rules server-side, `respawn_wait` int 0-30 else 5 (step 3); V6 galaxy and platform budgets (step 5);
+  V4 bolts carry their input `seq`, one bolt per shot, no jump > 2 px (step 7); V8 full suites before the deploy,
+  B2 with the galaxy (step 8).
 
 ## Built
 
@@ -522,19 +527,30 @@ the single deploy. One question at a time; the ship and style screenshots are al
      pen wait), bot aim error/reaction/lead so a Normal bot hits 40-50% on a stop-start strafing target.
    - Strike out the drift, current-push and fall rows. No code.
 2. **No-momentum physics, no holes** (game-dev; - [host tests only]).
-   - Server `move()`: velocity = input direction x speed (x carrier factor) + conveyor carry, wall slide, instant
-     stop. `SKIMMER_PHYS` loses drag/thrust/ward_bounce and gains speed/carry. Bots steer with the same rule.
+   - Server `move()`: velocity = input direction x speed (x carrier factor) + conveyor carry, capped so speed +
+     carry ≤ 480 px/s, with no tunnelling (V1); wall slide; instant stop. `SKIMMER_PHYS` loses drag/thrust/ward_bounce
+     and gains speed/carry. Bots steer with the same rule.
+   - Two tile masks (V3): the **ship mask** (walls, low walls, platform edge, pen walls) and the **shot mask** (walls
+     only). Every raycast (line of fire, ricochet, seeker line, bot aim, trap sight) reads the shot mask. Movement,
+     distance fields and spawn checks read the ship mask.
    - Old chasm tiles are low walls: ships blocked, every shot and line of sight passes. Fall death, `fall` view
      fields, the fall look and the fall hint are removed.
    - Client `moveSkiff`/`OwnPredictor` follow the new rule. Regenerate the JSON fixture and the trace fixture
      (`SKIMMER_WRITE_TRACE=1`); `skimmer_metrics.py` gates count low walls as ship-blocking and shot-clear.
    - Tests: release = speed 0 the next tick; diagonal normalised; wall slide; conveyor carries a still ship and blocks
      a carrier going against it; nothing keeps moving after leaving a conveyor; shots and sight cross a low wall,
-     ships don't; no `fall` anywhere in the view; trace replay < 1e-6; prediction reconcile; T1/N2/R1 on the host.
+     ships don't; each raycast user (fire, ricochet, seeker, bot aim, trap sight) passes over a low wall (V3); no
+     field goal or spawn on a low-wall, pen or edge tile (V3); speed + carry never exceeds 480 px/s and nothing
+     tunnels at the cap (V1); the drawn own ship stops on the frame the key is released, and a teleporter jump snaps
+     rather than being smoothed (V2); no `fall` anywhere in the view; trace replay < 1e-6; prediction reconcile;
+     T1/N2/R1 on the host.
 3. **Holding pen + respawn wait** (game-dev; -). Pen tiles in the map legend (one pen per team); the `respawn_wait`
-   catalog setting (0-30, default 5, bad values fall back to the default); the dead ship is moved to its pen, can't
-   fire, can't be hit and is ignored by bots, then goes to a spawn; special changes are allowed in the pen. Tests:
-   wait honoured per setting, a shot at a pen ship does nothing, pen ships aren't bot targets, the setting falls back.
+   catalog setting (an int 0-30, anything else falls back to 5). All pen rules are server-side (V5): the dead ship is
+   moved to its pen, can't fire or use a special, takes no damage, is not in the bot sight table, and nobody enters
+   or leaves the pen by moving (only death puts you in, only the timer takes you out to a spawn). Special changes are
+   allowed in the pen. Tests: wait honoured per setting; a pen ship's fire/fire2 does nothing; a shot or blast at a
+   pen ship does nothing; pen ships are absent from the sight table; moving into or out of a pen is blocked both
+   ways; non-int, < 0 and > 30 values fall back to 5.
 4. **Arenas v2** (game-designer brief -> level-designer -> game-designer review; -). Rift Bastions and Moonstone
    Gates become floating platforms: an irregular platform edge with space beyond (beyond the edge = wall for ships,
    space for the eye), chasms become low walls, a pen per team, bounce walls as briefed. Re-run every gate with the
@@ -542,10 +558,13 @@ the single deploy. One question at a time; the ship and style screenshots are al
    goals ≤ 64, T3b). Tests: the gate table, a pen per team reachable only by respawn, a mirrored edge.
 5. **Space view: camera + parallax galaxy** (game-dev; -). `clampCamera` and the "arena covers the canvas" zoom go:
    the camera stays centred on your ship everywhere and space fills the screen beyond the platform. Behind it, a
-   galaxy in 2-3 parallax layers (stars, nebula, galaxy core), generated procedurally or from CC0 art (credits),
-   cached offscreen, about 1 draw per layer per frame. The platform is drawn as a slab with an edge and a drop shadow
-   on the space behind. Tests: the camera centre equals the ship at every arena edge, each layer's parallax offset,
-   cache reuse (no per-frame canvas creation); B2 on the host's headless Chrome ≥ 30 fps median at 4x throttle.
+   galaxy in at most 3 parallax layers (stars, nebula, galaxy core), generated procedurally or from CC0 art
+   (credits). Each layer canvas is ≤ 1024², drawn once at load, with ≤ 4 drawImage calls per layer per frame. The
+   platform edge and its drop shadow are baked into the arena chunks once, with no per-frame shadowBlur or filter.
+   Offscreen canvases total ≤ 64 MB and none is created per frame (V6). Tests: the camera centre equals the ship at
+   every arena edge; each layer's parallax offset; layer sizes and the drawImage count per frame; no shadowBlur or
+   filter in the frame path; the offscreen total. B2 on the host's headless Chrome: ≥ 30 fps median at 4x throttle,
+   arena part ≤ 8 ms (V6).
 6. **No popups + bottom HUD** (game-dev; -). Delete `skimmerLoadout.ts` (and its test), every `toast(`, `showTip(`
    and the death card in skimmer*.ts, and the over-map bars (own bars at ~611 and the bars over ships at ~733).
    - Bottom HUD: health bar (red), energy bar (blue), the special selector strip (Q + click, locked away from
@@ -554,20 +573,25 @@ the single deploy. One question at a time; the ship and style screenshots are al
    - Tests: a grep test that skimmer*.ts has no `toast(`, `showTip(`, `Shop`, popover or overlay card; nothing is
      drawn over the map except world objects; the HUD layout is unchanged in size; Q cycles only at base/pen; WASD are
      never hotkeys; bars read hp/energy.
-7. **Ship per the owner's words + laser origin fix** (game-dev; -).
+7. **Ship per the owner's words + laser origin fix** (game-dev; - [touches arcade-backend and arcade-frontend; both
+   deploy in step 8]).
    - Remove the rune skiff entirely: `skiffGen.ts`, `skiffGenLogic.ts` (+ tests), the textures and credits it used,
      and the Menagerie "Rune skiff" with its `matchmaker-frontend/src/skimmer` copy and the `test_shared_art.sh` entry.
    - Draw the ship as the owner described: a circle made of 4 symmetrical quadrants (team colour) with no turret.
      The laser leaves the hull edge on the line to the mouse.
-   - Laser sync: your own bolts start at the drawn (predicted) hull edge, and the client matches server bolts to them
-     by id. Remote bolts start at that ship's drawn position.
+   - Laser sync (V4): the server's bolt carries the `seq` of the input that fired it. The client draws your own bolt
+     at the drawn (predicted) hull edge and adopts the server bolt with that `seq`, so there is no second bolt and
+     no jump. Remote bolts start at that ship's drawn position.
    - All shown text goes space (`CAUSES`, `info.ts`, HUD, catalog labels).
    - Tests: 4-fold rotational and mirror symmetry of the drawn ship (pixel compare), no turret part, a bolt's first
-     drawn point within 1 px of the drawn muzzle with and without prediction, no fantasy words in shown strings.
+     drawn point within 1 px of the drawn muzzle with and without prediction; pytest: each bolt carries its firing
+     input's `seq`; vitest: exactly one bolt drawn per shot, no bolt jump > 2 px at 200 ms RTT (V4); no fantasy
+     words in shown strings.
 8. **Final deploy + live checks** (game-dev runs `scripts/deploy.sh`, verifier checks; arcade-backend arcade-frontend
-   matchmaker-frontend). This is the one Docker step: `scripts/test-backend.sh arcade-backend` +
-   `scripts/test-frontend.sh arcade-frontend` in the queue, then the deploy. The verifier checks "Done means" live
-   and records B2, T1 (Pi), N2 and R1 in "Built".
+   matchmaker-frontend). This is the one Docker step: the full suites `scripts/test-backend.sh arcade-backend`,
+   `scripts/test-frontend.sh arcade-frontend` and `scripts/test-frontend.sh matchmaker-frontend` run in the queue,
+   then `scripts/deploy.sh`. The verifier checks "Done means" live and records B2 with the galaxy, T1 (Pi), N2 and
+   R1 in "Built" (V8).
 9. **Ship + platform art from the owner's screenshots** (art-director brief -> artist -> art-director review;
    arcade-frontend matchmaker-frontend). **Blocked until the screenshots arrive**; the brief starts from them, keeps the
    circular 4-quadrant shape, and covers the platform surface (not a tiled floor), walls/low walls/bounce walls,
