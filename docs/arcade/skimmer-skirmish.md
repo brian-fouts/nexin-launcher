@@ -28,14 +28,153 @@ Code (planned):
 - `arcade-frontend/src/games/skimmer.ts` (drawing, input) + `skimmerLogic.ts` (DOM-free, tested).
 - Tests: `arcade/tests/test_skimmer.py`, `skimmerLogic.test.ts` (+ per-step files below).
 
-## What makes it fun (draft; the game-designer finalises it in step 1)
+## What makes it fun (final, game-designer step 1)
 
-- **Drift is the skill.** Skiffs carry momentum: you skid round corners, strafe while sliding and line up shots
-  mid-drift. Easy to steer, hard to steer well.
-- **Bank shots.** The bouncing beam turns ramparts into mirrors, so a good player hits you around a corner.
+- **Drift is the skill.** Skiffs carry momentum (coast 3.75 tiles from top speed, brake 1.2 tiles): you skid round
+  corners, strafe while sliding and line up shots mid-drift. Easy to steer, hard to steer well.
+- **Every duel is short and readable.** Two Normal skiffs trade for about 2 s; you can see why you lost (the death
+  screen names the killer and the special) and what beats it (each special lists its counter in the Loadout).
+- **Four specials, four jobs, none best.** Bouncing beam for bank shots, homing wisp at long range, fire flask at
+  mid range and round corners, rune trap against chasers. Each is best somewhere and weak somewhere (table below).
 - **The map fights back.** Currents push carriers off line, portal stones are shortcuts carriers can't use, and
   chasms punish a sloppy skid. Every route home is a trade-off.
-- **CTF that never stalls** (the Flintlock pacing): time limit, 3 captures ahead ends it, sudden death on a tie.
+- **CTF that never stalls:** a capture never needs your own banner home, traps can't ring a banner stand, time
+  limit, 3 captures ahead ends it, sudden death on a tie. Target 2-6 captures per 10-min match.
+
+## Rules (game-designer, step 1, 2026-12-12)
+
+All numbers come from the formulas shown (no simulation). Units: 1 tile = 32 px, tick 30 Hz, dt = 1/30. These go
+into `SKIMMER_PHYS` (T7) and the special table; step 7 and 9 reviews check the code against this section.
+
+### Skiff movement (WASD = thrust direction in screen space, 8-way, normalised; mouse aims the prow crystal)
+
+`v += (a * thrust + current - k * v) * dt`; top speed `v_max = a / k`; speed clamped at 450 px/s (15 px/tick < half a
+tile: T5, no tunnelling).
+
+| Quantity | Value | Formula / why |
+|---|---|---|
+| thrust `a` | 480 px/s² | `v_max * k` |
+| drag `k` | 2.0 /s | drift half-life `ln 2 / k` = 0.35 s |
+| top speed `v_max` | 240 px/s (7.5 tiles/s) | |
+| 90% of top speed | 1.15 s | `ln 10 / k` |
+| coast to stop (no thrust) | 120 px (3.75 tiles) | `v_max / k`: the drift |
+| brake to stop (full reverse) | 37 px (1.2 tiles), 0.35 s | `v/k - (a/k²) ln(1 + k v / a)`; `t = ln 2 / k` |
+| skiff radius | 12 px (0.75 tile) | art brief size |
+| wall | slide: velocity component into the wall set to 0 | |
+| chasm | skiff centre over a chasm tile -> fall (0.6 s anim), death, cause "fell into a chasm" | shots fly over |
+
+### Health, respawn, fog
+
+- HP 100, no regen. Respawn 5 s at own base. **Shield 3.0 s**: invulnerable, may fire, ends early if you leave
+  the base zone (6 tiles from your stand), so it can't be carried into an attack. Check: a Normal duel at 4 tiles
+  takes `100 / (60 * 0.79 + 14)` = 1.7 s < 3.0 s, so a respawned skiff beats a lone spawn camper.
+- Fog radius 10 tiles (320 px), line of sight blocked by ramparts only. Teammates and banner carriers always seen.
+
+### Arcane bolt (primary, left mouse) and mana
+
+| | Value | Formula |
+|---|---|---|
+| damage | 12 | 9 hits to kill |
+| fire cooldown | 0.2 s (5/s) | burst DPS 60 x hit chance |
+| speed / range | 600 px/s, 11 tiles (life 0.59 s) | just past fog radius |
+| hit radius | 3 px (+12 skiff = 15) | |
+| mana | 100 max, 10 per shot, regen 25/s | sustained 2.5 shots/s = 30 DPS x hit; full bar = 20 shots in 4 s of held fire |
+
+Hit chance model (used for bots and every DPS number here): lateral miss ~ Normal(bias, sigma) with
+`sigma = d * tan(aim_error)`, `bias = (1 - lead) * v_perp * d / shot_speed`, `P = ½[erf((R-b)/(σ√2)) + erf((R+b)/(σ√2))]`,
+R = 15 px, reference target drifting at `v_perp` = 120 px/s (half top speed). Hitscan has no bias.
+
+### Specials (right mouse; one at a time, picked in the Loadout popover; cooldown only, no mana)
+
+| Special (id) | Numbers | Best range | DPS at best (Normal aim) | Counter / weakness (Loadout line) |
+|---|---|---|---|---|
+| Bouncing arcane beam (`ricochet`) | 26 dmg, cd 1.6 s, hitscan, ≤ 3 bounces, total length ≤ 640 px (T6), R 14 | 3 tiles (P 0.92) | 26 x 0.92 / 1.6 = **14.9** | Falls off at range (6 t: 10.0, 9 t: 7.1); bank shots need a set-up |
+| Homing wisp (`seeker`) | 42 dmg, cd 2.6 s, 300 px/s, turns 120°/s (turn radius 143 px = 4.5 t), life 3 s, homes only on targets the shooter sees (T2) | 6-9 tiles (P 0.85: lost only to LoS breaks) | 42 x 0.85 / 2.6 = **13.7** | Too wide a turn up close (3 t: P 0.5 -> 8.1); break line of sight or cut behind a rampart |
+| Fire flask (`grenade`) | lobbed to the cursor (max 7 tiles), bounces off ramparts (restitution 0.6), fuse 1.0 s, splash 64 px: 50 at centre -> 20 at edge, linear | 3-6 tiles (E dmg 43.7 / 41.4) | 43.7 / 2.8 = **15.6** | Nothing past 7 tiles; slow fuse: keep drifting |
+| Rune trap (`mine`) | 65 dmg, radius 20 px, cd 2.5 s, arms 0.5 s, ≤ 3 per skiff (oldest removed, T4), ≤ 8 per team, seen by enemies within 3 tiles in sight; 1 bolt destroys it | dropped in a chaser's line, chaser ≥ 3.75 tiles behind (`v_max * arm`) | 65 x 0.5 / 2.5 = **13.0** | Useless against anyone ahead of you; shoot it, or swerve (visible at 3 tiles) |
+
+Mean best DPS 14.3; spread -9% .. +9% (target ±15%: PASS). Range table (Normal aim, DPS):
+
+| Tiles | 3 | 6 | 9 | 12 |
+|---|---|---|---|---|
+| beam | **14.9** | 10.0 | 7.1 | 5.5 |
+| wisp | 8.1 | 13.7 | **13.7** | **11.3** |
+| flask | **15.6** | **14.8** | 0 | 0 |
+| trap (chasers only) | 13.0 | 0 | 0 | 0 |
+
+No special leads at every range: flask leads close and mid, wisp far; beam's edge is bank shots round a corner (the
+only special that hits with no line of sight), trap's is the chase. Trap P 0.5: a chaser at top speed sees it for
+96 / 240 = 0.40 s and needs `sqrt(2*32/360)` = 0.42 s to swerve 32 px, so a fresh-eyed chaser dodges about half.
+
+### Rune trap can't stall a base (PASS, trap stays the fourth special)
+
+- No trap within 4 tiles of your own banner stand or inside your own base zone (6 tiles from spawn): refused, with
+  a one-line toast. The grab spot is never trapped.
+- Per-team cap 8 (all 6 defenders give at most 8 traps, not 18); each shows within 3 tiles and dies to one bolt.
+- A carrier clears the 4-tile ring in 128 / 144 = 0.9 s, after which every trap ahead is visible and shootable.
+- The trap is strongest for the side being chased, which is usually the carrier: it helps offence more than defence.
+
+### Banners (CTF) and modes
+
+| Rule | Value |
+|---|---|
+| carrier thrust | x 0.75 -> top speed 180 px/s |
+| capture | carrier touches own stand (radius 1.5 tiles); **own banner need not be home** (anti-stall) |
+| dropped banner | anyone may pick it up after 2.0 s; own team touch returns it at once; untouched returns after 20 s |
+| carrier on a portal stone | no teleport; carrier hint once per match |
+| neutral banner (setting) | scores 1 at your stand; never returns on its own; respawns at its stand 10 s after a capture |
+| match end | time limit (default 10 min), 3 captures ahead ends it, tie -> sudden death (next capture wins; 5 min more = draw) |
+| obelisk (Switches) | claim by staying within 1 tile for 1.0 s with no enemy within 2 tiles; count and layout in the step-12 brief |
+
+### Ley currents
+
+Current push `c` = 400 px/s² along its arrow. With it: `(480 + 400) / 2` = 440 px/s (clamp 450). Against: 40 px/s
+(a crawl, possible). **Carrier against: `(360 - 400) / 2` = -20 px/s, pushed back**, so the rule falls out of the
+physics. Across: 200 px/s sideways drift. Portal stones: re-entry cooldown 2.0 s.
+
+### Bot skill (setting, default Normal)
+
+| Skill | aim error | lead | reaction | bolt hit at 4 / 8 / 12 tiles (drifting target) |
+|---|---|---|---|---|
+| Easy | 8.0° | 0.6 | 0.6 s | 0.52 / 0.28 / 0.19 |
+| **Normal** | 4.8° | 0.8 | 0.35 s | 0.79 / **0.47** / 0.32 |
+| Hard | 3.0° | 0.95 | 0.2 s | 0.97 / 0.73 / 0.54 |
+
+Aim error = standard deviation of the angle (Gaussian, per shot). Lead = fraction of the true lead the bot applies,
+from the target's last-seen velocity. Reaction = time from first sight (T2 table) to first shot and to a new
+target; bots act on last-seen memory in fog. Normal at the 8-tile reference = 0.47 (target 40-50%: PASS).
+Bots never fire with less mana than one shot; they use the same specials and cooldowns.
+
+### Captures per match (2-6 at Normal)
+
+Per team, about 3 attackers cycle `L / 192 + 4 + 5` s (run out at 0.8 top speed, 4 s fight, 5 s respawn) and
+grab on 30% of arrivals. The carrier runs home `t_home = 1.25 L / 144` s (portal-free route ≤ 1.5x, mean 1.25x,
+carrier at 0.8 x 180). Defenders kill at rate `λ = n_d * DPS * (1 - e) / 100` with `n_d` 1.5 engaged defenders,
+`DPS = 30 x 0.47 + 14.3` = 28.4, escorts absorb `e` = 40% -> λ = 0.256/s. `P_home = exp(-λ t_home)`.
+`captures / 10 min = 2 * 10 * (3 * 60 / cycle * 0.3) * P_home`.
+
+| Banner-to-banner L (tiles) | 30 | 35 | 40 | 45 | 50 |
+|---|---|---|---|---|---|
+| captures / 10 min | 9.2 | 6.1 | 4.0 | 2.7 | 1.8 |
+
+**Arena target (step 11): shortest banner-to-banner route 36-48 tiles** -> 2.1-5.6 captures. At L = 40: Easy bots 7.1,
+Hard 1.8 (mercy rule ends lopsided games).
+
+### Feedback (readable failure)
+
+Death screen: killer + cause ("Ann's homing wisp", "fell into a chasm", "your own fire flask"), and the counter
+line for that cause from the special table. Loadout: the "Counter / weakness" line per special. End board:
+captures, returns, kills per special. Carrier hint (once per match) when a portal or current blocks a carrier.
+
+### Done means (step 1, checked in the step 7 and 9 reviews)
+
+1. `SKIMMER_PHYS` equals the movement, current and carrier numbers above; pytest stop distances match the formulas ±2 px.
+2. Special best-range DPS from module constants and this hit model within ±15% of their mean.
+3. Bolt hit chance per bot skill matches the table ±0.03; Normal at 8 tiles in 0.40-0.50.
+4. Traps refused within 4 tiles of own stand / in own base zone; team cap 8.
+5. Shield 3.0 s ≥ Normal duel TTK at 4 tiles (1.7 s).
+6. Carrier against a current: terminal speed ≤ 0.
+7. Each step-11 arena: shortest banner-to-banner route 36-48 tiles, captures formula in 2-6.
 
 ## Reviews
 
