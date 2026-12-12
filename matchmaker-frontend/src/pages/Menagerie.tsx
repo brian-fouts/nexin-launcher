@@ -1,6 +1,6 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, DETAIL, PLAYER_COLORS, buttons, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, DETAIL, PLAYER_COLORS, buildFailText, buttons, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
@@ -58,7 +58,8 @@ export default function Menagerie() {
         (c.model && 'slip' in a && window.location.search.includes('debug') ? ` · foot slip ${JSON.stringify(a.slip)}` : ''))
       setLoading(null)
     } catch (e) {
-      setLoading(c.model ? `${c.name}'s art isn't in this build (private art: docs/art/README.md)` : `Could not build ${c.name}: ${String(e)}`)
+      console.error(e) // the real error, not only the message below
+      setLoading(buildFailText(c.name, !!c.model, e))
     }
   }
 

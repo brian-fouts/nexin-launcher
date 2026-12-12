@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { ATTACK_S, CONTACT_S, HOVER_PITCH, RAKE_BONES, TAIL, WING_DEG, airborneClips, beatFor, curve, fallHeight, isHover, pinTail, stroke, tailShare } from "./airborne";
-import { BEAT_S, BODY, SHRIEK_AT, SHRIEK_FLARE, SHRIEK_S, TAIL_BONE } from "./airborne";
+import { BEAT_S, BODY, SHRIEK_AT, SHRIEK_FLARE, SHRIEK_S, TAIL_BONE, adoptPinnedTail } from "./airborne";
+import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import characterSrc from "./menagerieCharacter.ts?raw";
 
 // A rig shaped like the Harpy's as three's GLTFLoader loads it: Mixamo names with the "_1"/"_2" suffix on the animated
 // bones, legs about 1 m, arms out to the sides, the model facing +z. Its Mixamo "fly" is a still glide: the hips lie
@@ -415,5 +417,41 @@ describe("the tail trails with the body (pinTail, docs/art/harpy-attack.md fault
       const p = pose(r, attack, t), tip = posed(attack, t)[0].sub(p.hips);
       expect(tip.y, `tip not hanging below the hover's at ${t}`).toBeGreaterThan(hoverTip.y - 0.12);
     }
+  });
+});
+
+describe("a second clone of a pinned flier (live bug 2026-12-12: Harpy in the Menagerie levels row)", () => {
+  it("binds the tail bone before skinning: the shared geometry already points at it", () => {
+    const r = rig();
+    const bones: THREE.Bone[] = [];
+    r.root.traverse((o) => { if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone); });
+    const hipsI = bones.indexOf(r.hips);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.55, -0.35, 0, 0.6, 0.05], 3));
+    g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute([hipsI, 0, 0, 0, hipsI, 0, 0, 0], 4));
+    g.setAttribute("skinWeight", new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0], 4));
+    const mesh = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial());
+    r.root.updateMatrixWorld(true);
+    mesh.bind(new THREE.Skeleton(bones));
+    r.root.add(mesh);
+    const template = SkeletonUtils.clone(r.root); // the cached GLB every actor clones
+    const first = SkeletonUtils.clone(template);
+    pinTail(first, build(r)); // the first actor pins the tail: the geometry (shared by clones) now skins on bone #n
+    const second = SkeletonUtils.clone(template);
+    second.updateMatrixWorld(true);
+    expect(() => new THREE.Box3().setFromObject(second, true), "unbound: the tail bone is missing").toThrow(/matrixWorld/);
+    adoptPinnedTail(second);
+    second.updateMatrixWorld(true);
+    expect(() => new THREE.Box3().setFromObject(second, true)).not.toThrow();
+    let sk: THREE.Skeleton | undefined;
+    second.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) sk = (o as THREE.SkinnedMesh).skeleton; });
+    expect(sk!.bones.map((b) => b.name)).toContain(TAIL_BONE);
+    adoptPinnedTail(second); // idempotent
+    expect(sk!.bones.filter((b) => b.name === TAIL_BONE).length).toBe(1);
+  });
+  it("CharacterActor adopts the tail right after cloning, before the precise bounding box", () => {
+    const i = characterSrc.indexOf("adoptPinnedTail(body)"), j = characterSrc.indexOf("setFromObject(body, true)");
+    expect(i).toBeGreaterThan(0);
+    expect(i).toBeLessThan(j);
   });
 });

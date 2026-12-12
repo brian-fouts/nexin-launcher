@@ -259,6 +259,23 @@ export function characterUrl(model: string, detail: CharacterDetail): string {
   return detail === 'game' ? `/art/characters/game/${model}.glb` : `/art/characters/${model}.glb`
 }
 
+/** A frame's step (s) from two clock readings: at most `max`, never negative (live bug 2026-12-12: a clock that steps
+ *  back, as the filming scripts' installed clock does, ran every mixer backwards; the slowest, the L10 actor at
+ *  rate 1/scale, stood in its rest pose ~3 s before its walk came back). */
+export function frameDt(now: number, last: number, max = 0.1): number {
+  return Math.max(0, Math.min(max, (now - last) / 1000))
+}
+
+/** The Menagerie's message when building `name` failed: "not in this build" only when the art file itself is missing (a
+ *  404, or the SPA's index.html served in its place); any other error is shown as it is (live bug 2026-12-12: a
+ *  skinning error read as missing art). */
+export function buildFailText(name: string, isModel: boolean, e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e)
+  if (isModel && /responded with 404|Unexpected token '?<|Failed to fetch|not valid JSON/i.test(msg))
+    return `${name}'s art isn't in this build (private art: docs/art/README.md)`
+  return `Could not build ${name}: ${msg}`
+}
+
 /** The Menagerie's Detail buttons for a character: Low shows the game version. */
 export function characterDetail(d: Detail): CharacterDetail {
   return d === 'low' ? 'game' : 'hero'

@@ -2,7 +2,7 @@
 // clips (idle, walk, run, hit, die and its signature moves). Walk/run loop in place while the scene moves the
 // character around its circle; every other clip plays once, then the character goes back to what it was doing
 // (die holds its last frame until the character is told to move again).
-import { airborneClips, isHover, pinTail } from './airborne'
+import { adoptPinnedTail, airborneClips, isHover, pinTail } from './airborne'
 import * as THREE from 'three'
 import { NECK_BONE, LUNGE, RECOIL, dragonPose, fallStep, lungeStep, neckOrder, wingsUpTime, type Pose } from './dragonPose'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -173,6 +173,7 @@ export class CharacterActor {
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: PropSpec, moves: Record<string, Move> = {},
     opts: CharacterOptions = {}, gun?: GunTemplate) {
     const body = SkeletonUtils.clone(model) as THREE.Group
+    adoptPinnedTail(body) // a flier's tail bone, if an earlier clone already pinned the shared geometry to it
     if (isCentaurRig(body) && !animations.some((c) => c.name === 'walk')) { // only an idle: its gaits are made in code
       const idle = animations.find((c) => c.name.toLowerCase() === 'idle')
       const named = idle ? Object.assign(idle.clone(), { name: 'idle' }) : null

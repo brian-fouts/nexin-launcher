@@ -367,6 +367,15 @@ function addTailBone(model: THREE.Object3D): void {
   });
 }
 
+/** A clone of a model whose shared geometry pinTail already reweighted (every clone after the first: a second Harpy,
+ *  the Menagerie levels row): binds the tail bone now, before anything skins it, or the shared skinIndex points past
+ *  the clone's skeleton ("reading 'matrixWorld'" of an undefined bone in Box3.setFromObject). */
+export function adoptPinnedTail(model: THREE.Object3D): void {
+  let pinned = false;
+  model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).geometry.userData.tailPinned) pinned = true; });
+  if (pinned) addTailBone(model);
+}
+
 /** The tail bone's track for `clip`: its local turn under the hips (the hips' pose TAIL_LAG ago, drooping as the root
  *  rises). Before a one-shot's start it looks back into the hover (`hover`); a loop looks back into itself. */
 export function tailTrack(clip: THREE.AnimationClip, hover: THREE.AnimationClip): THREE.QuaternionKeyframeTrack | undefined {

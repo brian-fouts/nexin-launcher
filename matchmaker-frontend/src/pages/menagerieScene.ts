@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
-import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
+import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
@@ -259,7 +259,7 @@ export class MenagerieScene {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop)
     const now = performance.now()
-    const dt = Math.min(0.1, (now - this.last) / 1000)
+    const dt = frameDt(now, this.last)
     this.last = now
     const a = this.animal
     if (this.frozen) { this.renderer.render(this.scene, this.camera); return }

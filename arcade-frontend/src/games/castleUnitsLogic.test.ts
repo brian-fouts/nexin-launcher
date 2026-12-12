@@ -239,6 +239,17 @@ describe("Castle Squabble gait (art step 3: two gait clips, each with one stride
     expect(walk).toBeGreaterThan(3); // td/render/horde.ts gaitRate stops at 3: the walk would slide before the switch
   });
 
+  it("a level-10 unit's clip runs from its first frame like a level 1's (verifier 2026-12-12: L10 stood still in the Menagerie)", () => {
+    for (const k of walkers) {
+      const h = CASTLE_ROSTER[k].height, clipS = 1.1, perHeight = 1.3 / clipS;
+      for (const scale of [1, 1.4, 1.63]) {
+        expect(castleGaitRate(k, 0, h * scale, perHeight, clipS, scale, false), `${k} x${scale} standing`).toBeGreaterThanOrEqual(0.25);
+        expect(castleGaitRate(k, 1, h * scale, perHeight, clipS, scale, false), `${k} x${scale} just moving`).toBeGreaterThanOrEqual(0.25);
+        expect(castleGaitRate(k, MARCH[k], h * scale, perHeight, clipS, scale, false), `${k} x${scale} marching`).toBeGreaterThan(0.25);
+      }
+    }
+  });
+
   it("the server's static replaces the stand-in tables (no copy to drift: castle.py sends `march`)", () => {
     expect([unitSpeed("raider"), marchSpeed("raider")]).toEqual([UNIT_SPEED.raider, MARCH.raider]);
     setGait({ march: { raider: 1500 }, units: { raider: { speed: 100 } } });

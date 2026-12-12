@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALL, CHARACTERS, FIRST, MONSTERS, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
+import { ALL, CHARACTERS, FIRST, MONSTERS, buildFailText, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
 
 describe('menagerie', () => {
   it('the old Tower Defense beasts are real animals, all in the one list, with no game role now', () => {
@@ -374,5 +374,15 @@ describe('the castle march in the Menagerie (art step 3)', () => {
     const b = buttons(['walk', 'run', 'gallop'], [], c.labels)
     expect(b.find((x) => x.verb === 'run')!.label).toBe('Canter')
     expect(b.find((x) => x.verb === 'gallop')!.label).toBe('Gallop')
+  })
+})
+
+describe('buildFailText (live bug 2026-12-12: a skinning error read as missing art)', () => {
+  it('"not in this build" only for a missing art file; other errors are shown as they are', () => {
+    expect(buildFailText('Harpy', true, new Error('fetch for "/art/characters/game/harpy.glb" responded with 404: Not Found'))).toMatch(/isn't in this build/)
+    expect(buildFailText('Harpy', true, new SyntaxError("Unexpected token '<', \"<!doctype \"... is not valid JSON"))).toMatch(/isn't in this build/)
+    const t = buildFailText('Harpy', true, new TypeError("Cannot read properties of undefined (reading 'matrixWorld')"))
+    expect(t).toBe("Could not build Harpy: Cannot read properties of undefined (reading 'matrixWorld')")
+    expect(buildFailText('Wolf', false, new Error('fetch for "x" responded with 404'))).toMatch(/^Could not build Wolf/)
   })
 })

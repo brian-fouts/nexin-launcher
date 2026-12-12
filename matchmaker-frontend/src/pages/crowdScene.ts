@@ -2,7 +2,7 @@
 // tall), with live fps, draw calls and triangles. Loaded only on the Crowd page.
 import * as THREE from 'three'
 import { CharacterActor } from './menagerieCharacter'
-import { CHARACTERS, characterUrl, type CharacterDetail } from './menagerieLogic'
+import { CHARACTERS, characterUrl, frameDt, type CharacterDetail } from './menagerieLogic'
 import { FpsMeter, TARGET, cameraHeightFor, groundInView, rng, scatter } from './crowdLogic'
 
 export type CrowdStats = { fps: number; calls: number; triangles: number; updateMs: number; renderMs: number; count: number }
@@ -101,7 +101,7 @@ export class CrowdScene {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop)
     const now = performance.now()
-    const dt = Math.min(0.1, (now - this.last) / 1000)
+    const dt = frameDt(now, this.last)
     this.last = now
     this.meter.tick(now)
     const t0 = performance.now()
