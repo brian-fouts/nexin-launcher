@@ -968,7 +968,8 @@ dodged more, so matches run about a third longer. Bot dodge distance scales with
   BLOCKED text/burst keep SHIELD_COLOR #8fd3f4 (brief A: unchanged); the ward itself never uses it.
 - **Hook** (chonkArt.ts `drawMeatHook(g2, x, y, a, r)`): sized from the hook's hitbox r (game-designer): the curve's
   outer diameter is 2r, centred on the hit point; the whole hook eye to curve is 3.0r; the shank and eye trail
-  back thinner and darker and are not in the hit test. Matte iron #3d3a36..#6a645c with a lighter top-left edge, blood
+  back thinner and darker and are not in the hit test. Matte iron #3d3a36..#6a645c with a lighter edge on the curve's upper outside (clipped to the blade, r1), the blade
+  heavier through the bend (`hookHalfWidth`, never past the 2r curve), blood
   (#5a0e0e) only near the point, no black outline, a soft two-layer drop shadow down-right. Chain dark iron #403c37 with a
   #5f5a53 highlight, ending at the hook's eye (`hookEye`). The old `max(22, r*2.4)` size is gone. Test: the drawn curve diameter = 2r at r 13 and 38.
 - **Grass**: no white specks; 4 loose clusters of 3-5 yellow flowers per tile (`flowerSpots`).

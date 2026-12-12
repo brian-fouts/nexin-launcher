@@ -41,6 +41,13 @@ export function stepDrops(drops: Drop[], dt: number, g = 900) {
 // darker) and is never part of the hit test (the server's hook circle is the curve).
 /** The curve's centre, centre-line radius and half-width at its widest, in hook-local units (drawMeatHook). */
 export const HOOK_CURVE = { cx: 6, cy: 10, R: 10, w: 3.4 };
+/** The curve's sweep from its top (angle -pi/2) round to the point. */
+export const HOOK_SWEEP = Math.PI * 1.32;
+/** The blade's half-width at t (0 = the top of the curve, 1 = the point): heavy through the bend (a meat hook, not a
+ *  sickle), never wider than HOOK_CURVE.w (so the outer diameter stays 2r), tapering to nothing at the point. */
+export const hookHalfWidth = (t: number) => HOOK_CURVE.w * Math.pow(1 - t, 0.75) * (1 + 0.2 * Math.sin(Math.PI * t));
+/** The lit edge on the outside of the curve: radius, angle span (inside the blade's) and line width, hook-local units. */
+export const HOOK_EDGE = { rr: HOOK_CURVE.R + 2.2, a0: -Math.PI * 0.45, a1: -Math.PI * 0.08, lw: 0.9 };
 /** Where the eye ring is (hook-local x) and its radius: the far end of the shank. */
 export const HOOK_EYE = { x: -16, r: 4.5 };
 /** World units per hook-local unit for a hook of hitbox radius r: the curve's outer radius (R + w) becomes r. */

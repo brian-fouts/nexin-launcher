@@ -2,7 +2,7 @@
 // good. the walls should look good. and the hook needs to be cool and scary looking ... a meat hook on a chain and when
 // you hit someone with it, blood should erupt out of the target"). After the owner's Pudge Wars shots: sunlit grass,
 // ragged mud banks, a deep violet-blue river, rocky outcrops. CC0 textures are the ice games' (public/art-textures/ice).
-import { HOOK_CURVE, HOOK_EYE, bloodBurst, chainLinks, flowerSpots, hookScale, stepDrops, type Drop } from "./chonkArtLogic";
+import { HOOK_CURVE, HOOK_EDGE, HOOK_EYE, HOOK_SWEEP, bloodBurst, hookHalfWidth, chainLinks, flowerSpots, hookScale, stepDrops, type Drop } from "./chonkArtLogic";
 import { hash } from "./castleGround";
 
 const TEX = "/art-textures/ice/";
@@ -288,10 +288,10 @@ export function drawChain(g2: CanvasRenderingContext2D, x0: number, y0: number, 
 /** The hook's curve as a closed outline (hook-local units, flying toward +x): from the top of the curve round to a
  *  needle point (owner: "they should be sharp, and stained with blood"). The shank is drawn apart (drawMeatHook). */
 export function hookOutline(steps = 18): [number, number][] {
-  const { cx, cy, R, w: W } = HOOK_CURVE, sweep = Math.PI * 1.32;
+  const { cx, cy, R } = HOOK_CURVE, sweep = HOOK_SWEEP;
   const outer: [number, number][] = [], inner: [number, number][] = [];
   for (let k = 0; k <= steps; k++) {
-    const t = k / steps, th = -Math.PI / 2 + t * sweep, w = W * Math.pow(1 - t, 0.75); // full width, then to nothing
+    const t = k / steps, th = -Math.PI / 2 + t * sweep, w = hookHalfWidth(t); // heavy through the bend, then to nothing
     outer.push([cx + Math.cos(th) * (R + w), cy + Math.sin(th) * (R + w)]);
     inner.push([cx + Math.cos(th) * (R - w), cy + Math.sin(th) * (R - w)]);
   }
@@ -328,9 +328,12 @@ export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number,
   const iron = g2.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
   iron.addColorStop(0, HOOK_IRON.light); iron.addColorStop(0.45, HOOK_IRON.mid); iron.addColorStop(1, HOOK_IRON.dark);
   g2.fillStyle = iron; blade(); g2.fill();
-  // a soft lighter edge on the outside of the curve, top-left (where the light comes from)
-  g2.strokeStyle = HOOK_IRON.edge; g2.lineWidth = 0.9;
-  g2.beginPath(); g2.arc(cx, cy, R + HOOK_CURVE.w - 0.6, -Math.PI * 0.95, -Math.PI * 0.35); g2.stroke();
+  // a soft lighter edge on the outside of the curve's upper part (facing the top-left light), clipped to the blade so it
+  // ends where the blade ends (art-director r1: it ran past the blade as a floating arc)
+  g2.save(); blade(); g2.clip();
+  g2.strokeStyle = HOOK_IRON.edge; g2.lineWidth = HOOK_EDGE.lw;
+  g2.beginPath(); g2.arc(cx, cy, HOOK_EDGE.rr, HOOK_EDGE.a0, HOOK_EDGE.a1); g2.stroke();
+  g2.restore();
   // two faint scratches
   g2.strokeStyle = "rgba(160,152,140,.35)"; g2.lineWidth = 0.5;
   g2.beginPath(); g2.moveTo(cx + 2, cy - R - 1.2); g2.lineTo(cx + 5, cy - R - 0.4); g2.moveTo(cx + R + 1, cy - 2); g2.lineTo(cx + R + 1.6, cy + 1.5); g2.stroke();

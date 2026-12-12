@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOOK_CURVE, HOOK_EYE, flowerSpots, hookCurveDiameter, hookEye, hookLength, hookScale } from "./chonkArtLogic";
+import { HOOK_CURVE, HOOK_EDGE, HOOK_EYE, HOOK_SWEEP, flowerSpots, hookHalfWidth, hookCurveDiameter, hookEye, hookLength, hookScale } from "./chonkArtLogic";
 
 describe("the meat hook is sharp", () => {
   it("tapers to a single point (no blunt J end)", async () => {
@@ -19,6 +19,23 @@ describe("the hook is sized to its hitbox (step 8, game-designer 2026-12-12)", (
     // measured on the drawn outline itself: the farthest point from the curve's centre, in world units
     const far = Math.max(...hookOutline(18).map(([x, y]) => Math.hypot(x - HOOK_CURVE.cx, y - HOOK_CURVE.cy)));
     expect(2 * far * hookScale(r)).toBeCloseTo(2 * r, 6);
+  });
+
+  it("the lit edge stays inside the blade: its span within the blade's, its stroke within the blade's width", () => {
+    expect(HOOK_EDGE.a0).toBeGreaterThanOrEqual(-Math.PI / 2);
+    expect(HOOK_EDGE.a1).toBeLessThanOrEqual(-Math.PI / 2 + HOOK_SWEEP);
+    expect(HOOK_EDGE.a1).toBeGreaterThan(HOOK_EDGE.a0);
+    for (let k = 0; k <= 50; k++) {
+      const th = HOOK_EDGE.a0 + (HOOK_EDGE.a1 - HOOK_EDGE.a0) * (k / 50), t = (th + Math.PI / 2) / HOOK_SWEEP, w = hookHalfWidth(t);
+      expect(HOOK_EDGE.rr + HOOK_EDGE.lw / 2).toBeLessThanOrEqual(HOOK_CURVE.R + w);
+      expect(HOOK_EDGE.rr - HOOK_EDGE.lw / 2).toBeGreaterThanOrEqual(HOOK_CURVE.R - w);
+    }
+  });
+
+  it("is heavy through the bend (a meat hook, not a sickle) but never wider than the curve's half-width", () => {
+    for (let k = 0; k <= 1000; k++) expect(hookHalfWidth(k / 1000)).toBeLessThanOrEqual(HOOK_CURVE.w + 1e-9);
+    expect(hookHalfWidth(0.3)).toBeGreaterThan(HOOK_CURVE.w * Math.pow(0.7, 0.75) * 1.1);
+    expect(hookHalfWidth(1)).toBe(0);
   });
 
   it("the chain ends at the eye, behind the curve along the flight line", () => {
