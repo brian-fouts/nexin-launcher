@@ -25,6 +25,18 @@ export const FRAMES: FrameEntry[] = [
     ],
     review: 'Chonk Sticks step 3: rockless banks with flat dressing, whole-bank fog with feathered reveals (ally, hook tip, Flare)',
   },
+  {
+    id: 'chonk-fountain', name: 'Chonk fountain', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'fountain' },
+    blurb: 'The stone fountain in the middle of the river: hooks bounce off it (sparks), grapples bite its rim, chonks walk round it in the water. Game camera; Close-up shows it at twice the size.',
+    toggles: [
+      { key: 'hook', label: 'Hook bouncing off it', on: true },
+      { key: 'grapple', label: 'Grapple biting it', on: true },
+      { key: 'wade', label: 'Chonks wading past', on: true },
+      { key: 'zoom', label: 'Close-up (2x)', on: false },
+      { key: 'debug', label: 'Collision circle', on: false },
+    ],
+    review: 'Chonk Sticks step 3b: the river fountain (stone basin, iron band, boar-skull spout, water round it, bounce sparks, grapple bite)',
+  },
 ]
 
 /** The game host for a frame: the sibling subdomain on the live site (matchmaker.loki-console.com -> arcade.), else the

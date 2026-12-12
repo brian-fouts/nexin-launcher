@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { tiltCamera } from "./iceBoardCamera";
+import { OCCLUDER } from "./chonkFountainLogic";
 import { CAMERA_DIST, DIE_LEN, ORC_URL, PAD, dyingStep, gaitFor, orcHeight, yawFor } from "./chonkOrcsLogic";
 
 export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean };
@@ -24,6 +25,7 @@ export class ChonkOrcs {
   private orcs = new Map<string, Orc>();
   private dead = false;
   private dieLen = DIE_LEN;
+  private occluder: THREE.Group | null = null;
 
   constructor() {
     // not in the page: each frame is copied into the 2D canvas (transparent, preserveDrawingBuffer keeps it readable)
@@ -73,6 +75,26 @@ export class ChonkOrcs {
     o.acts.get(o.current)?.fadeOut(fade);
     next.reset().setEffectiveTimeScale(rate).fadeIn(fade).play();
     o.current = name;
+  }
+
+  /** The river fountain (inventory plan step 3b) at (x, y), or none: a depth-only solid (no colour) the size of the
+   *  stone, so the part of an orc standing behind it is hidden and the baked sprite under the orc layer shows there. */
+  occlude(at: [number, number] | null) {
+    if (!at) { if (this.occluder) this.occluder.visible = false; return; }
+    if (!this.occluder) {
+      const mat = new THREE.MeshBasicMaterial({ colorWrite: false });
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(OCCLUDER.r, OCCLUDER.r, OCCLUDER.h, 32), mat);
+      body.position.y = OCCLUDER.h / 2;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(OCCLUDER.head.w, OCCLUDER.head.h, OCCLUDER.head.d), mat);
+      head.position.set(0, OCCLUDER.head.h / 2, OCCLUDER.head.z);
+      g.add(body, head);
+      g.traverse((o) => { o.renderOrder = -1; });
+      this.scene.add(g);
+      this.occluder = g;
+    }
+    this.occluder.visible = true;
+    this.occluder.position.set(at[0], 0, at[1]);
   }
 
   /** A chonk threw its hook: a quick swing (the attack clip, sped up to the throw). */

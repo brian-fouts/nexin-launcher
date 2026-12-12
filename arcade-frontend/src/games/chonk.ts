@@ -11,6 +11,8 @@ import { drawQueue } from "./queuePath";
 import { FOG, enemyBank } from "./chonkFog";
 import { BankFog } from "./chonkBank";
 import { BANK_SWITCH, revealSet, revealSources } from "./chonkBankLogic";
+import { FountainFx, drawFountain } from "./chonkFountain";
+import { fountainAt } from "./chonkFountainLogic";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
@@ -41,6 +43,7 @@ export default function chonk(c: GameCtx): GameClient {
   const blood = new Blood();
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
   const bankFog = new BankFog(), reveals = revealSet(); // the rockless bank's fog (BANK_SWITCH on: plan step 3/4)
+  const fountainFx = new FountainFx(); // the river fountain's hits (BANK_SWITCH on: plan step 3b/4)
   const live: any = { chonks: [], hooks: [], me: null, fx_on: null };
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
@@ -178,6 +181,10 @@ export default function chonk(c: GameCtx): GameClient {
             if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });
             else fx.push({ kind: "text", text: p.text, x: e.x, y: e.y - 16 * i, t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color });
           });
+        } else if (e.k === "spark") { // a hook bounced off the fountain (step 4 server: {x, y, dx, dy}): sparks, chips, the clang
+          fountainFx.spark(e.x, e.y, e.dx, e.dy, now + snaps.delay); play("anvil", { vol: 0.55, gap: 0.1 }); // (drawn 100 ms behind)
+        } else if (e.k === "bite") { // a grapple bit the fountain's rim (step 4 server: {x, y, r, s, o}): dust, chips, lodged for s
+          fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay); play("thud2", { vol: 0.3, gap: 0.1 });
         } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
         else if (e.k === "boing") play("e_boing", { vol: 0.35, gap: 0.2 });
         else if (e.k === "save") { play("e_gasp", { vol: 0.4 }); fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: "#69db7c" }); }
@@ -217,6 +224,12 @@ export default function chonk(c: GameCtx): GameClient {
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
       drawRiverFlow(g2, vy0, vy1, g.river, now);
+      const fountain = bare ? fountainAt(g.river, g.h) : null; // the river fountain (plan step 3b; chonk.py FOUNTAIN)
+      if (fountain) {
+        fountainFx.at(fountain[0], fountain[1]);
+        drawFountain(g2, fountain[0], fountain[1], now);
+      }
+      orcs.occlude(fountain);
       g2.save(); g2.beginPath(); g2.rect(0, -g.h, g.w, 3 * g.h); g2.clip(); // the stalls' shadows stop at the map's outer edges
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();
@@ -264,6 +277,11 @@ export default function chonk(c: GameCtx): GameClient {
         }
         drawMeatHook(g2, hk.x, hk.y, hookAngle.get(hk.o) ?? 0, hk.r); // step 8: the curve is the hitbox (diameter 2r)
       }
+      for (const l of fountainFx.holds(now)) { // a grapple lodged on the fountain's rim: its chain back to the puller
+        const o: any = pos.get(l.o);
+        if (o) { const [ex, ey] = hookEye(l.x, l.y, l.a, l.r); drawChain(g2, o.x, o.y, ex, ey); }
+      }
+      fountainFx.draw(g2, now); // sparks, chips, dust and the lodged hooks
       const me = g.me;
       const dt = Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;

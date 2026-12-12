@@ -9,6 +9,13 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
     expect(bank.review).toBeTruthy()
     expect(bank.toggles.map((t) => t.key)).toEqual(['fog', 'ally', 'hook', 'flare', 'old'])
   })
+  it('the Chonk fountain entry is listed, flagged and carries its toggles (close-up and outline off at first)', () => {
+    const f = FRAMES.find((x) => x.id === 'chonk-fountain')!
+    expect(f.review).toBeTruthy()
+    expect(f.query).toEqual({ preview: 'fountain' })
+    expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=fountain&hook=1&grapple=1&wade=1&zoom=0&debug=0')
+    expect(initialFrame('?pick=chonk-fountain')?.id).toBe('chonk-fountain')
+  })
   it('points at the arcade sibling host on the live site, the local arcade dev server otherwise', () => {
     expect(gameOrigin('arcade', LIVE)).toBe('https://arcade.loki-console.com')
     expect(gameOrigin('arcade', { protocol: 'http:', hostname: 'localhost' })).toBe('http://localhost:5300')

@@ -107,7 +107,7 @@ export const UPDATES: Record<string, Updates> = {
     new: [{ date: '2026-11-28', items: ['Moved to the new launcher'] }],
   },
   'Chonk Sticks': {
-    next: ['Less crowded map', '5-second spawn shield', 'Teams always even'],
+    next: ['Less crowded map', '5-second spawn shield', 'Teams always even', 'Fountain in the river'],
     new: [
       { date: '2026-12-11', items: ['Spawn at your shop stall', 'Shop while dead', 'Shop never pops up uninvited', 'Bots only see what you see'] },
       { date: '2026-12-09', items: ['Gold and a shop', 'Hooks bounce off rocks'] },

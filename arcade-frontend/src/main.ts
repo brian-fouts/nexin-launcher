@@ -342,5 +342,8 @@ if (launch.slug === "castle-squabble" && new URLSearchParams(location.search).ha
 } else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "bank") {
   // the rockless bank + whole-bank fog preview (no server), shown in the Menagerie's Terrain page (docs/art/chonk-sticks.md)
   import("./games/chonkBankPreview").then(({ bankPreviewPage }) => bankPreviewPage(app));
+} else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "fountain") {
+  // the river fountain preview (no server), the Menagerie's "Chonk fountain" (docs/art/chonk-sticks.md step 3b)
+  import("./games/chonkFountainPreview").then(({ fountainPreviewPage }) => fountainPreviewPage(app));
 } else if (info && launch.ticket) playPage(info);
 else landing();
