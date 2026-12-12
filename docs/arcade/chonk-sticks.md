@@ -986,6 +986,12 @@ no hotkeys on W A S D; no unused screen space.
      whichever is less". Fixed by the owner: 10 enemy hook hits or 60 s, whichever comes first. The designers set
      the rest: placement (where/how far, own bank only or also river), size, whether it blocks movement, own hooks
      and sight, whether a hit hook bounces off it or drops.
+  3. **Backhook** (permanent), owner verbatim: "backhook (permanent) - when a user has this in their inventory,
+     other players will get caught on their hook on the return back to them if there isn't someone attached to the
+     hook yet". Readings (defaults): an empty returning hook (no chonk and no snack as cargo, including one sent
+     home by a wall) catches the first chonk it touches, with the same rules as an outgoing hit (enemy = damage +
+     drag + chomp, teammate = rescue drag, spawn shield ignores it, one catch per throw); the designers set whether
+     a return catch deals full damage and can bullseye/headshot.
 
 **Readings (sensible defaults, no question asked):**
 - A consumable sits in a slot with charges (same item stacks in one slot up to its cap); the slot empties at 0.
@@ -1018,6 +1024,8 @@ step 5's tile states and the visual Done means.
      spawn-slot ring with a wall placed anywhere legal), what it blocks (movement, own hooks, sight), hook result
      on a hit (bounce per `bounce` or drop), cap of active walls per player/team, price from the same value model
      (expected hooks it stops x hit chance x kill gold); never placeable on a spawn slot, the stall or a chonk.
+   - Backhook: return-catch damage factor and bullseye/headshot rule, price as a permanent (value model: extra
+     catches per throw x hit chance x kill gold over a typical match); KD with it stays in the 0.8-1.25 band.
    - Bot policy (G7): throw at a last-seen enemy position, else the fogged area nearest a known enemy; at most one
      Flare per 10 s per bot (step 2 builds it). Constants at the top of chonk.py (unused until step 2); math-only extension of
    `test_chonk_economy.py` (formulas, < 1 s): no item breaks bands 3-8 when added to the even spread, gold spent on
@@ -1034,6 +1042,9 @@ step 5's tile states and the visual Done means.
      Liang-Barsky cut), and, if the designers say it blocks movement/sight, `_walk`, `sees()` and bot paths
      (`_path_to_shop`) read the same list; each enemy hook hit counts 1, it goes at 10 hits or 60 s; placement
      checked server-side (range, no overlap with chonks/stall/spawn slots/rocks).
+   - Backhook: the returning-hook step in `_hooks` (today "returning hooks check nothing") checks chonks only when
+     the thrower holds a Backhook (read from the recomputed permanent bonuses, C32) and the hook has no cargo; it
+     uses the same seg_circle_hit and hit path as the outgoing hook, the hook then becomes a normal dragging hook.
    - Validation (C33): slot is an int (not bool) in 0-5, item in the whitelist, NaN/inf refused, Flare target
      clamped to range, at most 1 use per chonk per tick, everything refused after the match ends.
    - Sell (C34): refund floor(0.5 x price x charges_left / charges).
@@ -1043,7 +1054,9 @@ step 5's tile states and the visual Done means.
    - Bots (C35): same rules as players; item decisions at most every 0.5 s, staggered per bot; MATCHLOG adds
      items bought/used.
    Tests: new test_chonk_inventory.py (every rule and item effect; wall: gone after exactly 10 enemy hits or 60 s,
-   own hooks per the designers' rule, illegal placements refused, bot paths around it, kept on death, dead can't use, each C33 case,
+   own hooks per the designers' rule, illegal placements refused, bot paths around it; backhook: empty return
+   catches an enemy / rescues a teammate, a hook with cargo (chonk or snack) catches nothing more, no Backhook =
+   today's pass-through, shielded chonk not caught, return after a wall bounce catches, selling it turns it off, kept on death, dead can't use, each C33 case,
    bots); `sees` parity test: view() and bot vision agree on a grid of points with and without Flares (C37);
    property test, >= 500 random buy/use/sell/death steps: gold never gained, <= 6 slots, no duplicate permanents
    (C34); extend test_chonk_state_size.py with the C36/C40 limits; tick budget with 6 items per bot and Flares lit:
