@@ -112,7 +112,7 @@ def strip_x0():
 def test_aspect_and_river():
     note(f"1  W x H {ch.W} x {ch.H} (W:H {ch.W / ch.H:.3f}), RIVER_W {ch.RIVER_W} ({ch.RIVER_W / 120:.1f}x today), "
          f"BANK {ch.BANK}")
-    assert 2.10 <= ch.W / ch.H <= 2.22  # the fit test (arcade-frontend chonkFit.test.ts) checks the letterbox itself
+    assert 2.63 <= ch.W / ch.H <= 2.69  # the fit test (arcade-frontend chonkFit.test.ts) checks the letterbox itself
     assert ch.RIVER_W >= 180 and ch.W == 2 * ch.BANK + ch.RIVER_W
 
 

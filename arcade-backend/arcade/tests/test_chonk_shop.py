@@ -275,7 +275,7 @@ def test_hook_bounces_off_the_edges(aim, axis):
     g = game()
     a, b = left_right(g)
     park(g, b)
-    h = throw(g, a, 100, 300, *aim)  # x 100: the column in front of the stall, clear of the rocks
+    h = throw(g, a, 100, 150, *aim)  # x 100: the column in front of the stall, clear of the rocks and above it
     sign = 1 if h[axis] > 0 else -1
     for _ in range(30):
         g.step(DT)

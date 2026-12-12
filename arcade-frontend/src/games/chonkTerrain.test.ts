@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { fogKey, terrainKey } from "./chonkTerrain";
-import { riverMud, rockShadow } from "./chonkArt";
+import { fogKey, lipStones, LIP_T, terrainKey, viewWorld, type View } from "./chonkTerrain";
+import { edgeNoise, foamPieces, mudEdge, riverMud, rockShadow, waterEdge } from "./chonkArt";
+import { chonkFit, playArea } from "./chonkFitLogic";
 
-const MAP = { w: 1360, h: 630, river: [530, 830] as [number, number], rocks: [[387, 0, 50, 132]] as [number, number, number, number][] };
+const MAP = { w: 1628, h: 612, river: [540, 1088] as [number, number], rocks: [[400, 0, 46, 129]] as [number, number, number, number][] };
+const V: View = { cw: 1280, ch: 435.25, s: 0.711, ox: 61, oy: 0, dpr: 2 };
 
 describe("chonk cached layers (tech C25: no per-frame full-map rebuild)", () => {
   it("rebuilds the terrain only when the map, its density or the textures change", () => {
-    const k = terrainKey(MAP, 1.26, true);
-    expect(terrainKey({ ...MAP }, 1.26, true)).toBe(k); // a new snapshot of the same map: reuse
-    expect(terrainKey(MAP, 0.69, true)).not.toBe(k); // window resized
-    expect(terrainKey(MAP, 1.26, false)).not.toBe(k); // textures not in yet
-    expect(terrainKey({ ...MAP, rocks: [] }, 1.26, true)).not.toBe(k);
+    const k = terrainKey(MAP, V, true);
+    expect(terrainKey({ ...MAP }, { ...V }, true)).toBe(k); // a new snapshot of the same map: reuse
+    expect(terrainKey(MAP, { ...V, cw: 1920, s: 1.18 }, true)).not.toBe(k); // window resized
+    expect(terrainKey(MAP, V, false)).not.toBe(k); // textures not in yet
+    expect(terrainKey({ ...MAP, rocks: [] }, V, true)).not.toBe(k);
   });
 
   it("reuses the fog until the eye moves a few units", () => {
@@ -22,6 +24,45 @@ describe("chonk cached layers (tech C25: no per-frame full-map rebuild)", () => 
 });
 
 describe("chonk art scales with the map (docs/art/chonk-sticks.md)", () => {
+  it("the scenery covers the whole canvas round the map (review 1: every pixel is game world)", () => {
+    for (const [ww, wh] of [[1280, 720], [1920, 1080]]) {
+      const [cw, ch] = playArea(ww, wh), f = chonkFit(cw, ch, MAP.w, MAP.h);
+      const [x0, y0, x1, y1] = viewWorld({ cw, ch, s: f.s, ox: f.ox, oy: f.oy, dpr: 1 });
+      expect(x0).toBeLessThanOrEqual(0); expect(y0).toBeLessThanOrEqual(0);
+      expect(x1).toBeGreaterThanOrEqual(MAP.w - 1e-6); expect(y1).toBeGreaterThanOrEqual(MAP.h - 1e-6);
+      // 720: scenery behind the stalls (> the lip); 1080: past top and bottom
+      if (ww === 1280) expect(-x0).toBeGreaterThan(2 * LIP_T); else expect(-y0).toBeGreaterThan(LIP_T);
+    }
+  });
+
+  it("the rock lip sits outside the play area on all four edges, and never on it", () => {
+    const st = lipStones(MAP.w, MAP.h, LIP_T);
+    for (const [x, y] of st) expect(x < 0 || y < 0 || x > MAP.w || y > MAP.h).toBe(true);
+    expect(st.filter(([, y]) => y < 0).length).toBeGreaterThan(MAP.w / LIP_T / 2); // a closed line, not a few stones
+    expect(st.filter(([x]) => x < 0).length).toBeGreaterThan(MAP.h / LIP_T / 2);
+  });
+
+  it("river edges are ragged noise, not one sine (art review 1)", () => {
+    const xs = Array.from({ length: 200 }, (_, i) => waterEdge(MAP.river, 0, i * 3));
+    const steps = xs.slice(1).map((x, i) => x - xs[i]);
+    const turns = steps.slice(1).filter((d, i) => Math.sign(d) !== Math.sign(steps[i])).length;
+    expect(turns).toBeGreaterThan(8); // wiggles at several scales
+    const mud = riverMud(MAP.river[1] - MAP.river[0]);
+    for (const x of xs) { expect(x).toBeGreaterThan(MAP.river[0] + 0.3 * mud); expect(x).toBeLessThan(MAP.river[0] + 1.05 * mud); }
+    for (let y = 0; y < 600; y += 7) expect(mudEdge(MAP.river, 0, y)).toBeLessThan(waterEdge(MAP.river, 0, y)); // mud between
+    expect(waterEdge(MAP.river, 0, 100) - MAP.river[0]).not.toBeCloseTo(MAP.river[1] - waterEdge(MAP.river, 1, 100), 1); // sides differ
+    for (let t = 0; t < 50; t += 0.37) expect(Math.abs(edgeNoise(t, 5))).toBeLessThanOrEqual(1);
+  });
+
+  it("foam is broken pieces of uneven length, gap and alpha (art review 1)", () => {
+    const p = foamPieces(0, 600, 33);
+    const lens = p.map((q) => q[1]), gaps = p.slice(1).map((q, i) => q[0] - p[i][0] - p[i][1]), al = p.map((q) => q[2]);
+    expect(p.length).toBeGreaterThan(8);
+    expect(Math.max(...lens) / Math.min(...lens)).toBeGreaterThan(2);
+    expect(Math.max(...gaps) / Math.min(...gaps)).toBeGreaterThan(2);
+    expect(Math.max(...al) - Math.min(...al)).toBeGreaterThan(0.15);
+  });
+
   it("mud edges are ~0.2 x the river width, no fixed cap", () => {
     expect(riverMud(300)).toBeCloseTo(60);
     expect(riverMud(120)).toBeCloseTo(24);
@@ -42,5 +83,15 @@ describe("chonk metre constant (art brief: Scale)", () => {
     expect(M).toBeCloseTo(45);
     expect(300).toBeGreaterThan(3 * 2 * BASE_R); // RIVER_W wider than three chonk-0 orcs side by side
     expect(256 / M).toBeGreaterThan(4); // the grass repeat (GRASS 256 u) in metres: ~5.7 m, recorded for art review
+  });
+});
+
+describe("chonk mud at true world scale (art review 1)", () => {
+  it("one mud tile spans MUD_TILE_M metres of world, so pebbles are centimetres", async () => {
+    const { MUD_TILE_M } = await import("./chonkArt");
+    const { M } = await import("./chonkOrcsLogic");
+    expect(MUD_TILE_M * M).toBeGreaterThan(60); // > an orc's shoulder width, < a quarter of the river
+    expect(MUD_TILE_M * M).toBeLessThan(548 / 4);
+    expect((3.8 / 256) * MUD_TILE_M * 100).toBeLessThan(5); // the biggest pebble (3.8 px of 256) in cm
   });
 });

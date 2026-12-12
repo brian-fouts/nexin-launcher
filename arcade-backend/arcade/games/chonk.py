@@ -8,12 +8,14 @@ from . import route
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
 
 # Owner 2026-12-12 (round 2 step 5): "we need to use the whole screen - not just a sliver. widen the map", "its too
-# crowded, space things out more", "the river should be wider". The map fills the play area between the HUD bars
-# (W:H ~2.16, letterbox <= 5% at 1280x720 and 1920x1080), the river is 2.5x today's 120, each bank 530 deep
-# (docs/arcade/chonk-sticks.md "Map rescale brief"). Every other position derives from W, H and RIVER_W.
-RIVER_W = 300
-BANK = 530
-W, H = 2 * BANK + RIVER_W, 630
+# crowded, space things out more", "the river should be wider". The map is 2.66:1 (review 1: the play area is 2.94:1
+# at 1280x720 and 2.41:1 at 1920x1080; the frontend draws the <= 10% left over as scenery). The bank is as deep as a
+# chonk 0 walks in 4.0 s from its first slot (540) and H as tall as 2x today's walkable bank per chonk needs (612);
+# the river takes the rest of the width (docs/arcade/chonk-sticks.md "Map rescale brief"). Every other position
+# derives from W, H and RIVER_W.
+RIVER_W = 548
+BANK = 540
+W, H = 2 * BANK + RIVER_W, 612
 RIVER_L, RIVER_R = BANK, BANK + RIVER_W
 BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-11: bots aren't omniscient)
 BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
@@ -25,7 +27,7 @@ LEVEL_R, LEVEL_SLOW = 3, 8  # per kill level: +3 body radius, -8 u/s run speed (
 D_TYP = RIVER_W + BANK // 4
 # base range: from your river edge, half way into the enemy bank (the fight strip is range - RIVER_W deep); no
 # kill-level term (step 6 sells range as an upgrade). Hook speed keeps the typical flight at 0.28 s (3.6 x D_TYP).
-HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 1550, RIVER_W + BANK // 2, 13, 2.6
+HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 2460, RIVER_W + BANK // 2, 13, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6
@@ -44,7 +46,7 @@ def make_rocks(bank, h, river_w):
 
 
 # fractions of (BANK, H, BANK, H): the layout scales with the map (C24)
-_LAYOUT = [(0.73, 0.0, 0.094, 0.21), (0.73, 0.79, 0.094, 0.21), (0.31, 0.16, 0.115, 0.27), (0.31, 0.572, 0.115, 0.27)]
+_LAYOUT = [(0.74, 0.0, 0.085, 0.21), (0.74, 0.79, 0.085, 0.21), (0.31, 0.155, 0.11, 0.265), (0.31, 0.58, 0.11, 0.265)]
 _LEFT = make_rocks(BANK, H, RIVER_W)
 ROCKS = _LEFT + [(W - x - w, H - y - h, w, h) for x, y, w, h in _LEFT]
 SNACKS = ["speed", "double", "big", "heal"]

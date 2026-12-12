@@ -1,8 +1,7 @@
 import { play } from "../audio";
 import { Blood, drawChain, drawMeatHook, drawRiverFlow } from "./chonkArt";
-import { FogLayer, TerrainLayer } from "./chonkTerrain";
-import { bands, chonkFit } from "./chonkFitLogic";
-import { bandImage } from "./blingGround";
+import { FogLayer, TerrainLayer, viewWorld } from "./chonkTerrain";
+import { chonkFit } from "./chonkFitLogic";
 import { blendById, color, Snapshots, toWorld, type Fit } from "../util";
 import { arenaInput } from "./input";
 import { Hud } from "./hud";
@@ -147,20 +146,18 @@ export default function chonk(c: GameCtx): GameClient {
       if (!pair) return;
       const [a, b, t] = pair;
       const g = b;
-      // owner 2026-12-12: "use the whole screen - not just a sliver": the map as large as fits, the rest HUD stone
-      const fitNow = chonkFit(w, h, g.w, g.h);
-      f = fitNow;
-      for (const [bx, by, bw, bh, edge] of bands(w, h, fitNow.box)) {
-        const im = bandImage(Math.ceil(bw), Math.ceil(bh), edge);
-        if (im) g2.drawImage(im, bx, by); else { g2.fillStyle = "#1a1918"; g2.fillRect(bx, by, bw, bh); }
-      }
+      // owner 2026-12-12: "use the whole screen - not just a sliver": the map as large as fits; the few % left over is
+      // scenery (grass past the back edges, river and banks past top and bottom) beyond a rock lip (review 1)
+      f = chonkFit(w, h, g.w, g.h);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const view = { cw: w, ch: h, s: f.s, ox: f.ox, oy: f.oy, dpr };
+      // banks, river bed, rocks, scenery: real textures (owner: "all of the terrain is dev graphics"), cached (tech C25)
+      terrain.draw(g2, g, view);
+      const [, vy0, , vy1] = viewWorld(view);
       g2.save();
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
-      // banks, river bed and rocks: real textures (owner: "all of the terrain is dev graphics"), cached (tech C25)
-      terrain.draw(g2, g, f.s * dpr);
-      drawRiverFlow(g2, g.h, g.river, now);
+      drawRiverFlow(g2, vy0, vy1, g.river, now);
       g2.save(); g2.beginPath(); g2.rect(0, -g.h, g.w, 3 * g.h); g2.clip(); // the stalls' shadows stop at the map's outer edges
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();

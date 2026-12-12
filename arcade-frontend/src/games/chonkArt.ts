@@ -90,62 +90,125 @@ export function grassFill(g2: CanvasRenderingContext2D): CanvasPattern | string 
   return (t && g2.createPattern(t, "repeat")) || "#3d7a2a";
 }
 
-/** The two banks: textured grass, a touch darker toward the edges, each side its own shade. */
-export function drawBanks(g2: CanvasRenderingContext2D, w: number, h: number, river: [number, number]) {
+/** The two banks: textured grass, a touch darker toward the edges, each side its own shade. Covers the world rect
+ *  [x0, x1] x [y0, y1] (wider than the map where the scenery continues past its edges); the river bed goes on top. */
+export function drawBanks(g2: CanvasRenderingContext2D, w: number, h: number, river: [number, number],
+  [x0, y0, x1, y1]: [number, number, number, number] = [0, 0, w, h]) {
   const t = grassTile();
   const pat = t ? g2.createPattern(t, "repeat") : null;
+  const mid = (river[0] + river[1]) / 2;
   g2.fillStyle = pat ?? "#3d7a2a";
-  g2.fillRect(0, 0, river[0], h);
-  g2.fillRect(river[1], 0, w - river[1], h);
-  g2.fillStyle = "rgba(0,30,0,.12)"; g2.fillRect(river[1], 0, w - river[1], h); // the far bank a shade darker
+  g2.fillRect(x0, y0, x1 - x0, y1 - y0);
+  g2.fillStyle = "rgba(0,30,0,.12)"; g2.fillRect(mid, y0, x1 - mid, y1 - y0); // the far bank a shade darker (under the mud: no seam)
   const vg = g2.createLinearGradient(0, 0, 0, h);
   vg.addColorStop(0, "rgba(0,0,0,.18)"); vg.addColorStop(0.15, "rgba(0,0,0,0)"); vg.addColorStop(0.85, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.18)");
-  g2.fillStyle = vg; g2.fillRect(0, 0, w, h);
+  g2.fillStyle = vg; g2.fillRect(x0, 0, x1 - x0, h);
 }
 
-/** The river's ragged mud edge on `side` (0 left, 1 right) at height y: scales with the width (owner 2026-12-12: "the
- *  river should be wider"; art brief: ~0.2 x RIVER_W, no fixed cap). */
+/** The river's mud strip width either side: scales with the width (owner 2026-12-12: "the river should be wider"; art
+ *  brief: ~0.2 x RIVER_W, no fixed cap). */
 export function riverMud(rw: number) { return 0.2 * rw; }
-function riverEdge(river: [number, number], side: number, k: number) {
-  const [x0, x1] = river, mud = riverMud(x1 - x0), f = 900 / Math.max(300, x1 - x0); // bigger river, longer wiggles
-  return side === 0 ? x0 + mud * (0.55 + 0.45 * Math.sin(k * 0.031 / f * 1.6) * Math.cos(k * 0.013 / f * 1.6))
-    : x1 - mud * (0.55 + 0.45 * Math.cos(k * 0.027 / f * 1.6) * Math.sin(k * 0.017 / f * 1.6));
+
+/** Smooth 1D value noise in [-1, 1]: several octaves, so an edge wanders irregularly instead of one sine (art review
+ *  1: "ragged ... varied along the length"). Deterministic per `seed`. */
+export function edgeNoise(t: number, seed: number): number {
+  let sum = 0, amp = 1, norm = 0, f = 1;
+  for (let o = 0; o < 4; o++) {
+    const x = t * f, i = Math.floor(x), u = x - i, s = u * u * (3 - 2 * u);
+    const a = hash(i, seed + 17 * o) * 2 - 1, b = hash(i + 1, seed + 17 * o) * 2 - 1;
+    sum += amp * (a + (b - a) * s); norm += amp; amp *= 0.5; f *= 2.3;
+  }
+  return sum / norm;
 }
-function waterPath(g2: CanvasRenderingContext2D, h: number, river: [number, number]) {
+
+/** World units per metre for the river's sizes (chonkOrcsLogic.M; duplicated here to keep the art module standalone). */
+const MU = 45;
+/** The grass-to-mud edge x on `side` (0 left, 1 right) at height y: ragged, mostly a little into the river. */
+export function mudEdge(river: [number, number], side: number, y: number) {
+  const j = 0.22 * MU * edgeNoise(y / 70, side ? 301 : 101) + 0.12 * MU * edgeNoise(y / 13, side ? 302 : 102);
+  return side === 0 ? river[0] + 0.1 * MU + j : river[1] - 0.1 * MU - j;
+}
+/** The mud-to-water edge x on `side` at height y: wanders between 0.35 and 1.0 of the mud width, coarse and fine. */
+export function waterEdge(river: [number, number], side: number, y: number) {
+  const mud = riverMud(river[1] - river[0]);
+  const k = 0.675 + 0.27 * edgeNoise(y / 120, side ? 303 : 103) + 0.055 * edgeNoise(y / 16, side ? 304 : 104);
+  return side === 0 ? river[0] + mud * k : river[1] - mud * k;
+}
+const STEP = 6;
+function edgePath(g2: CanvasRenderingContext2D, y0: number, y1: number, l: (y: number) => number, r: (y: number) => number) {
   g2.beginPath();
-  g2.moveTo(riverEdge(river, 0, 0), 0);
-  for (let y = 0; y <= h; y += 12) g2.lineTo(riverEdge(river, 0, y), y);
-  for (let y = h; y >= 0; y -= 12) g2.lineTo(riverEdge(river, 1, y), y);
+  g2.moveTo(l(y0), y0);
+  for (let y = y0; y <= y1 + STEP; y += STEP) g2.lineTo(l(Math.min(y, y1)), Math.min(y, y1));
+  for (let y = y1; y >= y0 - STEP; y -= STEP) g2.lineTo(r(Math.max(y, y0)), Math.max(y, y0));
   g2.closePath();
 }
+const waterPath = (g2: CanvasRenderingContext2D, y0: number, y1: number, river: [number, number]) =>
+  edgePath(g2, y0, y1, (y) => waterEdge(river, 0, y), (y) => waterEdge(river, 1, y));
 
-/** The still part of the river (drawn once into the cached terrain): wet mud either side, then deep water, darkest
- *  down the middle (the channel), lighter and a little greener toward the mud, with a dark wet line at the edge. */
-export function drawRiverBed(g2: CanvasRenderingContext2D, h: number, river: [number, number]) {
+/** The mud tile's size in metres (dirtTile: procedural grain and 1-4 cm pebbles), so its grain sits at true world scale. */
+export const MUD_TILE_M = 2.5;
+
+/** The still part of the river (drawn once into the cached terrain), from y0 to y1 (past the map's edges where the
+ *  scenery continues): mud with true-scale grain inside a ragged grass edge, a darker wet band ~0.4 m wide where it
+ *  meets the water, then deep water, darkest down the channel. */
+export function drawRiverBed(g2: CanvasRenderingContext2D, y0: number, y1: number, river: [number, number]) {
   const [x0, x1] = river, rw = x1 - x0;
-  const dirt = img("packed_color.jpg");
-  g2.fillStyle = "#6e4a26"; g2.fillRect(x0 - 10, 0, rw + 20, h); // wet brown mud, the packed texture for grain
-  if (dirt) { g2.save(); g2.globalCompositeOperation = "multiply"; g2.fillStyle = g2.createPattern(dirt, "repeat")!; g2.fillRect(x0 - 10, 0, rw + 20, h); g2.restore(); }
+  const dirt = dirtTile(true); // the trampled-earth tile (noise grain + pebbles), wet and darker here
+  edgePath(g2, y0, y1, (y) => mudEdge(river, 0, y), (y) => mudEdge(river, 1, y));
+  g2.fillStyle = "#6e4a26"; g2.fill();
+  if (dirt) {
+    const pat = g2.createPattern(dirt, "repeat")!;
+    const k = (MUD_TILE_M * MU) / dirt.width; // true world scale: the tile is MUD_TILE_M metres across
+    pat.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]));
+    g2.save(); g2.clip(); g2.fillStyle = pat; g2.fillRect(x0 - MU, y0, rw + 2 * MU, y1 - y0);
+    g2.globalCompositeOperation = "multiply"; g2.fillStyle = "#9a7a5c"; g2.fillRect(x0 - MU, y0, rw + 2 * MU, y1 - y0); g2.restore();
+  }
+  g2.save(); // the grass lip: a soft dark line where the turf breaks onto the mud
+  g2.strokeStyle = "rgba(25,30,8,.35)"; g2.lineWidth = 0.08 * MU; g2.lineJoin = "round";
+  for (const side of [0, 1]) { g2.beginPath(); for (let y = y0; y <= y1; y += STEP) { const x = mudEdge(river, side, y); if (y === y0) g2.moveTo(x, y); else g2.lineTo(x, y); } g2.stroke(); }
+  g2.restore();
+  g2.save(); // the wet band (0.3-0.5 m) on the mud side of the waterline: two soft strokes, the water covers the inner half
+  g2.lineJoin = "round";
+  for (const [wd, a] of [[1.0, 0.22], [0.6, 0.3]] as const) {
+    g2.strokeStyle = `rgba(35,22,10,${a})`; g2.lineWidth = wd * MU;
+    for (const side of [0, 1]) { g2.beginPath(); for (let y = y0; y <= y1; y += STEP) { const x = waterEdge(river, side, y); if (y === y0) g2.moveTo(x, y); else g2.lineTo(x, y); } g2.stroke(); }
+  }
+  g2.restore();
   g2.save();
-  waterPath(g2, h, river);
+  waterPath(g2, y0, y1, river);
   g2.clip();
   const deep = g2.createLinearGradient(x0, 0, x1, 0);
   deep.addColorStop(0, "#3d4a72"); deep.addColorStop(0.16, "#373f78"); deep.addColorStop(0.5, "#1f2258");
   deep.addColorStop(0.84, "#373f78"); deep.addColorStop(1, "#3d4a72");
-  g2.fillStyle = deep; g2.fillRect(x0, 0, rw, h);
-  g2.restore();
-  g2.save(); // the wet dark rim where water meets mud
-  waterPath(g2, h, river);
-  g2.strokeStyle = "rgba(30,18,8,.45)"; g2.lineWidth = Math.max(3, rw * 0.015); g2.stroke();
+  g2.fillStyle = deep; g2.fillRect(x0, y0, rw, y1 - y0);
+  for (let i = 0; i < Math.round((y1 - y0) / 90); i++) { // slow dark eddies so the deep water isn't flat
+    const y = y0 + hash(i, 61) * (y1 - y0), x = x0 + rw * (0.3 + 0.4 * hash(i, 62)), r = MU * (2 + 3 * hash(i, 63));
+    const gr = g2.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, "rgba(10,12,40,.18)"); gr.addColorStop(1, "rgba(10,12,40,0)");
+    g2.fillStyle = gr; g2.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
   g2.restore();
 }
 
+/** Foam pieces along one waterline: uneven lengths and gaps, each its own alpha and width (art review 1: "broken uneven
+ *  pieces, soft edge, varying gaps/alpha, not even dashes"). [y start, length, alpha, width] in world units. */
+export function foamPieces(y0: number, y1: number, seed: number): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  let y = y0 - hash(seed, 9) * 40, i = 0;
+  while (y < y1) {
+    const len = 8 + hash(i, seed) * 46, gap = 4 + hash(i, seed + 1) ** 2 * 60;
+    out.push([y, len, 0.18 + hash(i, seed + 2) * 0.32, 1.2 + hash(i, seed + 3) * 2.6]);
+    y += len + gap; i++;
+  }
+  return out;
+}
+
 /** The moving part of the river, every frame over the cached bed: glints drifting downstream across the whole width
- *  (faster mid-channel, count scaled with the area; the slowest lane takes ~h/25 s to loop) and the foam line. */
-export function drawRiverFlow(g2: CanvasRenderingContext2D, h: number, river: [number, number], now: number) {
-  const [x0, x1] = river, rw = x1 - x0, mud = riverMud(rw);
+ *  (faster mid-channel, count scaled with the area) and soft broken foam at the waterline. */
+export function drawRiverFlow(g2: CanvasRenderingContext2D, y0: number, y1: number, river: [number, number], now: number) {
+  const [x0, x1] = river, rw = x1 - x0, mud = riverMud(rw), h = y1 - y0;
   g2.save();
-  waterPath(g2, h, river);
+  waterPath(g2, y0, y1, river);
   g2.clip();
   const n = Math.round(26 * (rw * h) / (120 * 900)), span = rw - 1.2 * mud;
   g2.lineWidth = 1.5;
@@ -153,25 +216,33 @@ export function drawRiverFlow(g2: CanvasRenderingContext2D, h: number, river: [n
     const u = hash(i, 2), x = x0 + 0.6 * mud + u * span;
     const lane = 1 - Math.abs(u - 0.5) * 2; // 0 at the mud, 1 mid-channel
     const sp = 25 + 40 * lane + 10 * hash(i, 5); // u/s
-    const y = (((now / 1000) * sp + hash(i, 1) * h * 1.3) % (h + 60)) - 30;
+    const y = y0 + (((now / 1000) * sp + hash(i, 1) * h * 1.3) % (h + 60)) - 30;
     g2.strokeStyle = `rgba(190,200,255,${0.12 + hash(i, 3) * 0.18})`;
     g2.beginPath(); g2.moveTo(x, y); g2.quadraticCurveTo(x + 6, y + 9, x + 2, y + 20 + hash(i, 4) * 14); g2.stroke();
   }
   g2.restore();
-  g2.strokeStyle = "rgba(230,235,255,.35)"; g2.lineWidth = 2; // foam where water meets mud, broken, moving a little
-  g2.setLineDash([26, 9, 14, 7]);
+  g2.save();
+  g2.lineCap = "round"; g2.lineJoin = "round";
   for (const side of [0, 1]) {
-    g2.beginPath();
-    for (let y = 0; y <= h; y += 12) { const x = riverEdge(river, side, y) + Math.sin(now / 400 + y * 0.05) * 1.5; if (y === 0) g2.moveTo(x, y); else g2.lineTo(x, y); }
-    g2.stroke();
+    const drift = ((now / 1000) * 6) % 400; // the foam creeps downstream
+    for (const [ys, len, a, wd] of foamPieces(y0 - 400, y1, side ? 77 : 33)) {
+      const pa = ys + drift; if (pa + len < y0 || pa > y1) continue;
+      const wob = (y: number) => waterEdge(river, side, y) + (side ? -1 : 1) * (1.5 + Math.sin(now / 500 + y * 0.07) * 1.2);
+      for (const [lw, al] of [[wd * 2.6, a * 0.35], [wd, a]]) { // a soft halo, then the bright core
+        g2.strokeStyle = `rgba(232,238,255,${al})`; g2.lineWidth = lw;
+        g2.beginPath(); g2.moveTo(wob(pa), pa);
+        for (let y = pa + 4; y <= pa + len; y += 4) g2.lineTo(wob(y), y);
+        g2.stroke();
+      }
+    }
   }
-  g2.setLineDash([]);
+  g2.restore();
 }
 
 /** The river: bed and flow in one go (no cache). */
 export function drawRiver(g2: CanvasRenderingContext2D, h: number, river: [number, number], now: number) {
-  drawRiverBed(g2, h, river);
-  drawRiverFlow(g2, h, river, now);
+  drawRiverBed(g2, 0, h, river);
+  drawRiverFlow(g2, 0, h, river, now);
 }
 
 /** A rock's cast shadow offset, down-right like the stall's and the orcs' (sun top-left), scaled with the rock (art
