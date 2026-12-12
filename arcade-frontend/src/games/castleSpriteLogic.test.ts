@@ -162,7 +162,22 @@ describe("bake budget (CTO review of step 4: one bake a frame, a slow one skips 
     expect(b.recent(t + 10001)).toBe(0);
   });
 
+  it("counts a re-bake only for a key baked before (first bakes of new levels are not re-bakes)", () => {
+    const b = new BakeBudget();
+    let t = 0;
+    const clock = () => t;
+    for (const k of ["keep:1", "keep:2", "mill:1"]) { b.run(clock, () => 1, k); t += 17; }
+    expect(b.rebakes).toBe(0);
+    b.run(clock, () => 1, "keep:1"); // evicted, then asked for again
+    t += 17;
+    b.run(clock, () => 1); // unkeyed: counted as a bake only
+    expect(b.rebakes).toBe(1);
+    expect(b.total).toBe(5);
+  });
+
   it("CastleBuildings bakes through the budget, and the game publishes the bake count", () => {
+    expect(buildings).toMatch(/this\.bakeBase\(kind, lvl\), kl\)/);
+    expect(castle).toMatch(/rebakes: towers\?\.bakes\.rebakes/);
     expect(buildings).toMatch(/this\.bakes\.run\(/);
     expect(buildings).not.toMatch(/BAKES_PER_FRAME = 3/);
     expect(castle).toMatch(/bakes: towers\?\.bakes\.total/);

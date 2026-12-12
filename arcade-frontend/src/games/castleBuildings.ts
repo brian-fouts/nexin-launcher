@@ -78,13 +78,16 @@ export class CastleBuildings {
   private bases = new Map<string, { black: Uint8ClampedArray; white: Uint8ClampedArray; box: [number, number, number, number]; used: number }>();
   private comps = new Map<string, Sprite & { step: number; last: number }>();
   private used = new Set<string>();
+  /** The (kind, level) pairs on the map now (the bench's levelsInUse, against BASE_CAP). */
+  readonly levels = new Set<string>();
   private scratch: HTMLCanvasElement | null = null;
   private cBudget = { t: 0, n: 0 };
 
   /** The (kind, player colour, level) on the map now: composites of others may be dropped past SPRITE_MB. */
   inUse(pairs: Iterable<[string, number, number?]>) {
     this.used.clear();
-    for (const [k, p, l] of pairs) this.used.add(this.key(lk(k, l), p));
+    this.levels.clear();
+    for (const [k, p, l] of pairs) { this.used.add(this.key(lk(k, l), p)); this.levels.add(lk(k, l)); }
     // P4: a composite off the map and not asked for in STALE_MS (a stand-in one level down, a sold building's) goes
     const now = performance.now();
     for (const [k, c] of this.comps) if (!this.used.has(k) && now - c.last > STALE_MS) this.comps.delete(k);
@@ -104,7 +107,7 @@ export class CastleBuildings {
     if (base) base.used = now;
     if (!base) {
       // a level not baked yet: the building one level down (or at level 1) stands in until it is
-      this.bakes.run(() => performance.now(), () => this.bakeBase(kind, lvl));
+      this.bakes.run(() => performance.now(), () => this.bakeBase(kind, lvl), kl);
       base = this.bases.get(kl);
       if (!base) return have ?? (lvl > 1 ? this.sprite(kind, player, step, lvl - 1) : null);
     }
@@ -187,7 +190,7 @@ export class CastleBuildings {
     const have = this.imgs.get(key);
     if (have || !this.rig || !this.geos.has(kind)) return have ?? null;
     const rig = this.rig;
-    const img = this.bakes.run(() => performance.now(), () => rig.bake(this.geos.get(kind)!, this.palette[pc], bakePx(this.imgs.size, kind), RECIPES[kind].draw));
+    const img = this.bakes.run(() => performance.now(), () => rig.bake(this.geos.get(kind)!, this.palette[pc], bakePx(this.imgs.size, kind), RECIPES[kind].draw), `img:${key}`);
     if (img) this.imgs.set(key, img);
     return img;
   }

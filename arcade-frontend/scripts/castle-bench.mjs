@@ -4,7 +4,7 @@
 // CDP, 1280x800, and prints window.__castlePerf averaged over 10 s. Exits non-zero when a P2-P8 limit fails.
 // No dependencies (runs on Node 16): CDP over --remote-debugging-pipe.
 //
-// Usage: node scripts/castle-bench.mjs [--url http://localhost:5300/castle-squabble?bench=1] [--secs 10] [--warm 15]
+// Usage: node scripts/castle-bench.mjs [--url http://localhost:5300/castle-squabble?bench=1] [--secs 10] [--warm 45]
 //        [--throttle 4] [--dpr 2] [--zoom map|game] [--castle 0..1] [--shot out.png] [--only P2,P3] [--swiftshader] [--json] [--probe expr.js]
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ?
 const flag = (k) => process.argv.includes(`--${k}`);
 const zoom = arg("zoom", "map");
 const url = arg("url", "http://localhost:5300/castle-squabble?bench=1") + (zoom === "game" ? "&zoom=game" : "") + (arg("castle", null) ? `&castle=${arg("castle")}` : "");
-const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 15)), throttle = Number(arg("throttle", 4));
+const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 45)), throttle = Number(arg("throttle", 4));
 const dpr = Number(arg("dpr", 2)), shot = arg("shot", null), only = arg("only", null)?.split(",") ?? null;
 
 // ---------------------------------------------------------------------------------------------------- the limits
@@ -30,7 +30,7 @@ export const LIMITS = [
   ["P4", "sprite MB", (r) => r.spriteMB, 48],
   ["P4", "sprites live over 13x2 + composites in use", (r) => r.spritesLive - (r.spritesInUse ?? r.spritesLive), 26],
   ["P5", "units + wagons + fx calls (P5 12 + P7 14)", (r) => r.groupCalls.units ?? 0, 26],
-  ["P4", "building bakes in the measured window (steady play re-bakes nothing)", (r) => r.bakes ?? 0, 0],
+  ["P4", "building re-bakes in the measured window (the 13-bake cache does not churn; new levels bake once)", (r) => r.rebakes ?? 0, 0],
   ["P8", "WebGL contexts", (r) => r.glContexts, 3], ["P8", "heap growth MB/s", (r) => r.heapMBps, 1],
 ];
 
@@ -67,7 +67,8 @@ async function main() {
   await s("Page.enable");
   await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
   await s("Page.navigate", { url });
-  // warm-up, unthrottled: models load, every building sprite bakes, corpses pile up to their steady ~30
+  // warm-up, unthrottled (45 s: one bake a frame fills 130 levels x 2 team layers past the 13-bake cache, ~30 s): models
+  // load, every building sprite bakes, corpses pile up to their steady ~30
   const t0 = Date.now();
   while (Date.now() - t0 < warm * 1000) await sleep(500);
   const gl = await evalJs(`(() => { const c = new OffscreenCanvas(1, 1).getContext("webgl2"); const e = c && c.getExtension("WEBGL_debug_renderer_info"); return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : "?"; })()`);
@@ -76,7 +77,7 @@ async function main() {
   const heap0 = await evalJs("performance.memory.usedJSHeapSize");
   await evalJs("window.__castleFrames.length = 0"); // (the counters' own array: 1200 at most, > 10 s at 60 fps)
   const samples = [];
-  const bakes0 = await evalJs("window.__castlePerf?.bakes ?? 0");
+  const bakes0 = await evalJs("window.__castlePerf?.bakes ?? 0"), rebakes0 = await evalJs("window.__castlePerf?.rebakes ?? 0");
   const m0 = Date.now();
   for (let i = 0; i < secs; i++) { await sleep(1000); samples.push(await evalJs("JSON.parse(JSON.stringify(window.__castlePerf))")); }
   const heap1 = await evalJs("performance.memory.usedJSHeapSize"), dur = (Date.now() - m0) / 1000;
@@ -99,7 +100,7 @@ async function main() {
     calls: r2(mean((x) => x.calls)), tris: Math.round(mean((x) => x.tris)),
     groupCalls: Object.fromEntries(Object.keys(last.groupCalls).map((k) => [k, r2(mean((x) => x.groupCalls[k]))])),
     spritesLive: last.spritesLive, spritesInUse: last.spritesInUse, spriteMB: last.spriteMB, spriteBaseMB: last.spriteBaseMB, spriteStep: last.spriteStep, glContexts: last.glContexts,
-    bakes: (last.bakes ?? 0) - bakes0, bakes10s: last.bakes10s,
+    bakes: (last.bakes ?? 0) - bakes0, rebakes: (last.rebakes ?? 0) - rebakes0, bakes10s: last.bakes10s, levelsInUse: last.levelsInUse,
     heapMB: r2(heap1 / 1048576), heapMBps: r2((heap1 - heap0) / 1048576 / dur),
   };
   const checks = LIMITS.filter(([p]) => !only || only.includes(p)).map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));

@@ -649,7 +649,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       hud.scoreboard(board);
       perfAdd("ui", t0);
       perfAdd("total", tFrame);
-      perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: Math.round(((towers?.megabytes ?? 0) + layerMB) * 10) / 10, layerMB: Math.round(layerMB * 10) / 10, spritesInUse: towers?.inUseCount ?? 0, spriteBaseMB: towers?.baseMegabytes ?? 0, spriteStep: towers?.step ?? 0, bakes: towers?.bakes.total ?? 0, bakes10s: towers?.bakes.recent(performance.now()) ?? 0 });
+      perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: Math.round(((towers?.megabytes ?? 0) + layerMB) * 10) / 10, layerMB: Math.round(layerMB * 10) / 10, spritesInUse: towers?.inUseCount ?? 0, spriteBaseMB: towers?.baseMegabytes ?? 0, spriteStep: towers?.step ?? 0, bakes: towers?.bakes.total ?? 0, rebakes: towers?.bakes.rebakes ?? 0, levelsInUse: towers?.levels.size ?? 0, bakes10s: towers?.bakes.recent(performance.now()) ?? 0 });
     },
     destroy() {
       destroyed = true;

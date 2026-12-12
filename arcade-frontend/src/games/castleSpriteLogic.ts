@@ -99,9 +99,12 @@ export const BAKES_PER_FRAME = 1;
 export const BAKE_SLOW_MS = 8;
 
 /** Whether a bake may run now, at most `perFrame` a `frameMs` window and none in the frame after a slow one; counts
- *  every bake (the bench's `bakes`: 0 in steady play) and keeps the last 10 s of them. Pure (tested). */
+ *  every bake and keeps the last 10 s of them, and counts re-bakes (a key baked before, then evicted: the bench's
+ *  `rebakes`, 0 in steady play; first bakes of a level the bots just built are expected). Pure (tested). */
 export class BakeBudget {
   total = 0;
+  rebakes = 0;
+  private seen = new Set<string>();
   private t = -Infinity;
   private n = 0;
   private skipUntil = -Infinity;
@@ -126,9 +129,10 @@ export class BakeBudget {
   }
 
   /** `bake()` timed with `clock`, if this frame may bake; null if not. */
-  run<T>(clock: () => number, bake: () => T): T | null {
+  run<T>(clock: () => number, bake: () => T, key?: string): T | null {
     const t0 = clock();
     if (!this.take(t0)) return null;
+    if (key !== undefined) { if (this.seen.has(key)) this.rebakes++; else this.seen.add(key); }
     try { return bake(); } finally { this.done(t0, clock()); }
   }
 

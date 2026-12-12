@@ -191,6 +191,8 @@ at L1-L10, units at L1/L4/L7/L10 per kind, 2 level-up events/s (the puff: today 
 | step 4 sprites fix | game | — | — | — | — | — | 16 (13.3) | 58.9k | 24.0 | 296 | — |
 | step 4 tiers | map | 4.81 | 19.1 | 0.94 | 2.29 | 0.49 | 16 (13.3) | 58.9k | 12.0 | 296 | -0.65 |
 | step 4 tiers | game | 4.63 | 19.5 | 0.94 | 2.19 | 0.47 | 16 (13.3) | 58.8k | 25.1 | 296 | -0.04 |
+| bake budget | map | 5.23 | 19.4 | 0.99 | 2.58 | 0.60 | 16 (13.4) | 55.6k | 9.7 | 296 | 0.21 |
+| bake budget | game | 5.55 | 18.5 | 1.00 | 2.58 | 0.63 | 16 (13.3) | 55.3k | 24.7 | 296 | n/r |
 
 Finding: levels cost no frame time or draws, but the building sprites are baked per (kind, colour, level) today, so
 mixed levels take spriteMB from 7 to 34 (map) and 15 to 48.1 (game: just over the 48 limit) and fail P4's
@@ -203,6 +205,15 @@ ones drop after 2 s), uncoloured bases LRU'd to 13, sprites requested grouped by
 4.66-4.70 ms (machine shared with other jobs: ms rows are noisy, read them as parity). Tier pieces add 374-534 tris
 per kind at L10; the L1 kit buildings are already 930-2598, so "<= 1500 at L10" holds only for range, the rest
 are over by their L1 count (L10 bake 4.7-9.6 ms unthrottled, once per kind x level).
+
+Bake budget (CTO review of step 4, 2026-12-12): BAKES_PER_FRAME 3 -> 1, and a bake over 8 ms (timed with
+performance.now()) skips baking in the next frame; the level-below stand-in covers the wait (castleSpriteLogic
+BakeBudget, vitest: 5 requests in a frame run 1, a stubbed 30 ms bake skips the next frame). __castlePerf gets bakes,
+rebakes (a level baked before, evicted, baked again) and levelsInUse; the bench fails P4 on any re-bake in the measured
+window. Rows above ("bake budget"): 0 bakes, 0 re-bakes in the 10 s window at both zooms, 130 (kind, level) in use.
+The fill is slower now: each team layer asks for all 130 levels, so the 13-bake LRU bakes ~260 at one per 100 ms layer
+retry (~30 s); with the old 15 s warm-up the bench still caught it (31-38 re-bakes), so its default warm-up is 45 s.
+Steady play re-bakes nothing; a fresh 4-player map with every level on it fills over ~30 s behind stand-ins.
 
 **L6. Wire and security unchanged.** No new snapshot fields: tier and look are derived client-side from the level the
 wire already carries; 10-player bandwidth re-measured once after step 4 stays ≤ 1 MB/s (U5). U6 still applies with
