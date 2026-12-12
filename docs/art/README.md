@@ -69,6 +69,10 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
 - **Ground textures at true world scale** (2026-12-11, Flintlock level art): a tiling texture repeats at its photo
   sample's real size in game units, never at the tile size or a multiple of it (that draws a grid: the "dev texture"
   look). Floors use world-space UVs across tiles; walls and cliffs world-space u/v, so no face stretches.
+- **Rescaled maps re-render, never upscale** (2026-12-12, [chonk-sticks.md](chonk-sticks.md)): when a 2D map is
+  drawn larger, sprites are re-baked or re-rendered at the drawn size x devicePixelRatio, line widths and detail
+  scale from one world-units-per-metre constant set from the main creature's real height, and textures keep
+  their true world scale.
 - **Ground dressing** (2026-12-11, [bling-my-grunt.md](bling-my-grunt.md)): stones, tufts, scuffs and debris are
   top-down renders of CC0 models (Poly Haven) or ambientCG decals in one atlas, stamped into the baked ground from a
   world-space hash (seam-free, same at every LOD), lit by the building bake sun. Flat detail only (nothing that reads
