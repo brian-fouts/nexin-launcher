@@ -47,17 +47,18 @@ export function clampCamera(x: number, y: number, worldW: number, worldH: number
 }
 
 // ------------------------------------------------------------------------------------------------ input (N4)
-export interface Command { mx: number; my: number; ax: number; ay: number; fire: 0 | 1; seq: number }
+export interface Command { mx: number; my: number; ax: number; ay: number; fire: 0 | 1; fire2: 0 | 1; seq: number }
 
 /** Builds the input packets: WASD -> a normalised thrust (8-way), the aim point in world px, fire held, and an
  *  increasing seq (wraps below 2^31) that the server echoes back for prediction (step 6). */
 export class InputSeq {
   seq = 0;
-  command(keys: Set<string>, aimX: number, aimY: number, fire: boolean): Command {
+  command(keys: Set<string>, aimX: number, aimY: number, fire: boolean, fire2 = false): Command {
     this.seq = this.seq >= 2 ** 31 - 1 ? 1 : this.seq + 1;
     const [x, y] = moveVector(keys);
     const m = Math.hypot(x, y);
-    return { mx: m > 0 ? round2(x / m) : 0, my: m > 0 ? round2(y / m) : 0, ax: Math.round(aimX), ay: Math.round(aimY), fire: fire ? 1 : 0, seq: this.seq };
+    return { mx: m > 0 ? round2(x / m) : 0, my: m > 0 ? round2(y / m) : 0, ax: Math.round(aimX), ay: Math.round(aimY),
+      fire: fire ? 1 : 0, fire2: fire2 ? 1 : 0, seq: this.seq };
   }
 }
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -414,3 +415,41 @@ export class OwnPredictor implements Body {
     return this.phd + d * this.f();
   }
 }
+
+// ------------------------------------------------------------------------------------------------ specials (step 7)
+/** The Loadout popover's key (C; the camera moved to V). Never a WASD key, never in the ability bar (owner rules). */
+export const LOADOUT_KEY = "c";
+/** The server's static `specials` table: shown name, cooldown, and the strength / weakness lines (Rules "Specials"). */
+export interface SpecialInfo { name: string; cd: number; strength: string; weak: string }
+export interface LoadoutRow { id: string; name: string; cd: string; strength: string; weak: string; held: boolean; icon: string }
+/** A glyph per special for the popover and the HUD (generic ids: a reskin changes only the server's text). */
+export const SPECIAL_ICON: Record<string, string> = { ricochet: "⟁", seeker: "✧", grenade: "⚱", mine: "◈" };
+
+/** The popover's rows, one per special in the server's order: its strength line and its weakness line. */
+export function loadoutRows(ids: string[] | undefined, specials: Record<string, SpecialInfo> | undefined, held: string | undefined): LoadoutRow[] {
+  if (!ids || !specials) return [];
+  return ids.filter((id) => specials[id]).map((id) => {
+    const s = specials[id];
+    return { id, name: cap(s.name), cd: `${s.cd} s`, strength: s.strength, weak: s.weak, held: id === held, icon: SPECIAL_ICON[id] ?? "✦" };
+  });
+}
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** May the Loadout open (the server's can_shop, sent as me.shop: at your base or while dead, never after the end)? */
+export const loadoutOpen = (me: { shop?: boolean } | null | undefined) => !!me?.shop;
+export const LOADOUT_CLOSED_TOAST = "The Loadout opens at your base or while you wait to respawn";
+export const TRAP_REFUSED_TOAST = "No rune traps near your own banner stand";
+
+/** The HUD's special readout: "ready" or the seconds left. */
+export const specialText = (cd: number) => (cd > 0 ? `${cd.toFixed(1)} s` : "ready");
+
+/** A wisp's spot `dt` s after its snapshot (it flies straight between turns at `speed` px/s). Row: [id, x, y, a, tm]. */
+export function wispAt(w: number[], dt: number, speed: number, out: { x: number; y: number }) {
+  out.x = w[1] + Math.cos(w[3]) * speed * dt;
+  out.y = w[2] + Math.sin(w[3]) * speed * dt;
+  return out;
+}
+
+/** A flask's height above the floor (px) while lobbed: `left` = the share of the 0.5 s throw still to fly (1 -> 0),
+ *  a parabola peaking at `peak` px half way; 0 once it lies on the floor. */
+export const flaskLift = (left: number, peak = 22) => (left > 0 && left < 1 ? 4 * peak * left * (1 - left) : 0);

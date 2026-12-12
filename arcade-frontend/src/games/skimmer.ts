@@ -1,6 +1,8 @@
 // Skimmer Skirmish (docs/arcade/skimmer-skirmish.md): teams of hover-skiffs play capture the flag in a top-down stone
 // arena. WASD thrusts (the skiff drifts: momentum), the mouse aims the prow crystal, hold the left button for arcane
-// bolts (mana). V switches the camera (C is the Loadout, step 7). No fog of war (owner 2026-12-12).
+// bolts (mana), hold the right button for your special (step 7: picked in the Loadout popover, C, at your base or
+// while dead). V switches the camera. No fog of war (owner 2026-12-12), except enemy rune traps (the server sends one
+// only within 3 tiles in the clear).
 // Server-authoritative: this sends intent and draws the server's view. Your own skiff is predicted (step 6: it moves
 // the moment you press, with the server's formulas, and is reconciled to each snapshot; skimmerLogic OwnPredictor);
 // everyone else is interpolated. Step 3 draws flat-shape skiffs in the team dyes until the art of step 5; the arena is
@@ -13,14 +15,22 @@ import {
   CAMERA_KEY, CHUNK, DYES, FRINGE, HINTS, HULL_LEN, InputSeq, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, boltAt, chunkPad, chunkRects, chunkScale, clampCamera, clockText, deathText, fallLook, flagLine, gameZoom,
   manaFrac, scoreText, shotsLeft, tileHash, viewRect, type Causes, type FallLook, type SkiffDraw,
+  LOADOUT_CLOSED_TOAST, LOADOUT_KEY, SPECIAL_ICON, TRAP_REFUSED_TOAST, flaskLift, loadoutOpen, loadoutRows, specialText,
+  wispAt, type SpecialInfo,
 } from "./skimmerLogic";
+import { Loadout } from "./skimmerLoadout";
+import { ShopAvailability } from "./shopLogic";
 import { type GameClient, type GameCtx } from "./types";
 
 interface Static {
   arena: string; tile: number; grid: string[]; w: number; h: number; stands: number[][]; base_zone: number;
   capture_r: number; teams: string[]; mana_max: number; bolt_mana: number; hp: number; respawn: number; fall: number;
   causes: Causes;
+  specials?: Record<string, SpecialInfo>; special_ids?: string[]; flask_flight?: number; splash?: number; trap_r?: number;
 }
+const WISP_SPEED = 300; // the server's SEEKER speed (px/s), for drawing between snapshots
+const BEAM_MS = 220; // how long a beam's line stays on screen
+interface Beam { pts: number[]; t0: number; tm: number; on: boolean }
 
 /** Frame-part timings (tech B2: net / ships / fx / arena / hud, ms), read by scripts/skimmer-bench.mjs; `pred`: the
  *  prediction's last replay (ticks), gap (px), round trip (ms) and reconcile cost (ms, C6); `heap`: used JS heap (MB)
@@ -41,7 +51,7 @@ export default function skimmer(c: GameCtx): GameClient {
   const blender = new SkiffBlender();
   const input = new InputSeq();
   const keys = new Set<string>();
-  const mouse = { x: 0, y: 0, down: false };
+  const mouse = { x: 0, y: 0, down: false, right: false };
   const aim = { x: 0, y: 0 };
   const parts: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({ x: 0, y: 0, vx: 0, vy: 0, t0: 0, life: 0, c: "", r: 0, on: false }));
   const perf: SkimPerf = { ms: { net: 0, ships: 0, fx: 0, arena: 0, hud: 0, total: 0 }, frames: [],
@@ -55,6 +65,19 @@ export default function skimmer(c: GameCtx): GameClient {
   const camOut: [number, number] = [0, 0];
   const view = { x: 0, y: 0, w: 0, h: 0 };
   const bolt = { x: 0, y: 0 };
+  const beams: Beam[] = Array.from({ length: 16 }, () => ({ pts: [], t0: 0, tm: 0, on: false })); // pooled
+  let lastMe: any = null;
+  // step 7: the Loadout popover (C); the server's can_shop gates it (me.shop), this gating is cosmetic
+  const loadout = isPlayer ? new Loadout(c.hud, (id) => { send({ special: id }); }) : null;
+  const loadoutAvail = new ShopAvailability();
+  const paintLoadout = () => { loadout?.update(loadoutRows(st?.special_ids, st?.specials, lastMe?.sp)); };
+  const toggleLoadout = () => { // key and click handlers only: never opens by itself (shopLogic C5)
+    if (!loadout) return;
+    if (loadout.isOpen) { loadout.close(); return; }
+    if (!loadoutOpen(lastMe)) { c.toast(LOADOUT_CLOSED_TOAST, "#ffd43b"); return; }
+    paintLoadout();
+    loadout.open();
+  };
   const look: FallLook = { scale: 1, tilt: 0, dark: 0, shadow: 1, alpha: 1 };
   (window as any).__skimPerf = perf;
   let st: Static | null = null;
@@ -93,16 +116,18 @@ export default function skimmer(c: GameCtx): GameClient {
   };
 
   // ------------------------------------------------------------------------------- input
-  const send = () => {
+  const send = (extra?: Record<string, unknown>) => {
     if (!isPlayer) return;
-    const cmd = input.command(keys, aim.x, aim.y, mouse.down);
+    const cmd = input.command(keys, aim.x, aim.y, mouse.down, mouse.right);
     pred.input(cmd.seq, cmd.mx, cmd.my, performance.now()); // predict with exactly what the server gets
-    c.send(cmd as unknown as Record<string, unknown>);
+    c.send(extra ? { ...cmd, ...extra } : cmd as unknown as Record<string, unknown>);
   };
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
+    if (!e.repeat && k === LOADOUT_KEY) { toggleLoadout(); return; }
+    if (k === "escape" && loadout?.isOpen) { loadout.close(); return; }
     const had = keys.has(k);
     keys.add(k);
     if (!had && "wasd".includes(k) && k.length === 1) send();
@@ -113,10 +138,18 @@ export default function skimmer(c: GameCtx): GameClient {
     mouse.x = e.clientX - r.left;
     mouse.y = e.clientY - r.top;
   };
-  const pd = (e: PointerEvent) => { pm(e); if (e.button === 0) { mouse.down = true; send(); } };
-  const pu = (e: PointerEvent) => { if (e.button === 0) { mouse.down = false; send(); } };
+  const pd = (e: PointerEvent) => {
+    pm(e);
+    if (loadout?.covers(e.clientX, e.clientY)) return; // a click meant for the popover never fires
+    if (e.button === 0) { mouse.down = true; send(); }
+    if (e.button === 2) { mouse.right = true; send(); }
+  };
+  const pu = (e: PointerEvent) => {
+    if (e.button === 0) { mouse.down = false; send(); }
+    if (e.button === 2) { mouse.right = false; send(); }
+  };
   const cm = (e: Event) => e.preventDefault();
-  const blur = () => { keys.clear(); mouse.down = false; };
+  const blur = () => { keys.clear(); mouse.down = false; mouse.right = false; };
   if (isPlayer) {
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
@@ -292,6 +325,74 @@ export default function skimmer(c: GameCtx): GameClient {
     if (mine && s.fa <= 0) { g2.strokeStyle = "rgba(255,255,255,.7)"; g2.lineWidth = 1; g2.beginPath(); g2.arc(s.x, s.y, R + 10, 0, Math.PI * 2); g2.stroke(); }
   }
 
+  // ------------------------------------------------------------------------------- specials (step 7)
+  function drawTraps(g2: CanvasRenderingContext2D, ms: number[][] | undefined, myTm: number | undefined, now: number) {
+    if (!ms) return;
+    const r = st?.trap_r ?? 20;
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i]; // [id, x, y, tm, armed]
+      const ours = m[3] === myTm;
+      g2.globalAlpha = m[4] ? 0.75 + 0.2 * Math.sin(now / 200 + m[0]) : 0.35;
+      g2.strokeStyle = ours ? FRINGE[m[3]] ?? MAGIC : "#e04aff";
+      g2.lineWidth = 2;
+      g2.beginPath(); g2.arc(m[1], m[2], r * 0.7, 0, Math.PI * 2); g2.stroke();
+      g2.lineWidth = 1.2;
+      g2.beginPath(); // the rune: a cross in a diamond
+      g2.moveTo(m[1], m[2] - r * 0.5); g2.lineTo(m[1] + r * 0.5, m[2]); g2.lineTo(m[1], m[2] + r * 0.5); g2.lineTo(m[1] - r * 0.5, m[2]); g2.closePath();
+      g2.moveTo(m[1] - r * 0.25, m[2]); g2.lineTo(m[1] + r * 0.25, m[2]);
+      g2.moveTo(m[1], m[2] - r * 0.25); g2.lineTo(m[1], m[2] + r * 0.25);
+      g2.stroke();
+    }
+    g2.globalAlpha = 1;
+  }
+
+  function drawSpecials(g2: CanvasRenderingContext2D, g: any, since: number, now: number) {
+    // homing wisps: a pale orb with a short tail, flown on between snapshots
+    const ws: number[][] = g.w ?? [];
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i];
+      wispAt(w, since, WISP_SPEED, bolt);
+      const tx = bolt.x - Math.cos(w[3]) * 12, ty = bolt.y - Math.sin(w[3]) * 12;
+      g2.strokeStyle = FRINGE[w[4]] ?? MAGIC; g2.lineWidth = 5; g2.globalAlpha = 0.4;
+      g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(bolt.x, bolt.y); g2.stroke();
+      g2.globalAlpha = 1; g2.fillStyle = "#f4fbff";
+      g2.beginPath(); g2.arc(bolt.x, bolt.y, 4, 0, Math.PI * 2); g2.fill();
+    }
+    // fire flasks: a bottle on its arc (lifted by the throw's parabola), its shadow on the floor, a fuse glow
+    const fs: number[][] = g.g ?? [];
+    for (let i = 0; i < fs.length; i++) {
+      const f = fs[i]; // [id, x, y, flight left 1..0, fuse s, tm]
+      const lift = flaskLift(f[3]);
+      g2.globalAlpha = 0.35; g2.fillStyle = "#000";
+      g2.beginPath(); g2.ellipse(f[1] + 3, f[2] + 4, 5, 3, 0, 0, Math.PI * 2); g2.fill();
+      g2.globalAlpha = 1; g2.fillStyle = "#7a4a2a";
+      g2.beginPath(); g2.arc(f[1], f[2] - lift, 5, 0, Math.PI * 2); g2.fill();
+      g2.fillStyle = f[4] < 0.35 && Math.floor(now / 80) % 2 ? "#fff3b0" : "#ff8a2a";
+      g2.fillRect(f[1] - 1.5, f[2] - lift - 8, 3, 4);
+      if (f[3] <= 0) { // on the floor: the splash ring it will burst in
+        g2.globalAlpha = 0.25; g2.strokeStyle = "#ff8a2a"; g2.lineWidth = 1;
+        g2.beginPath(); g2.arc(f[1], f[2], st?.splash ?? 64, 0, Math.PI * 2); g2.stroke();
+        g2.globalAlpha = 1;
+      }
+    }
+    // bouncing beams: the bent line, fading
+    const pnow = performance.now();
+    for (let i = 0; i < beams.length; i++) {
+      const bm = beams[i];
+      if (!bm.on) continue;
+      const k = (pnow - bm.t0) / BEAM_MS;
+      if (k >= 1) { bm.on = false; continue; }
+      const p = bm.pts;
+      g2.globalAlpha = 0.6 * (1 - k); g2.strokeStyle = FRINGE[bm.tm] ?? MAGIC; g2.lineWidth = 5;
+      g2.beginPath(); g2.moveTo(p[0], p[1]);
+      for (let j = 2; j < p.length; j += 2) g2.lineTo(p[j], p[j + 1]);
+      g2.stroke();
+      g2.globalAlpha = 1 - k; g2.strokeStyle = "#f4fbff"; g2.lineWidth = 1.6;
+      g2.stroke();
+    }
+    g2.globalAlpha = 1;
+  }
+
   function drawBanner(g2: CanvasRenderingContext2D, f: any, now: number) {
     if (f.st === "carried") return; // drawn on the carrier
     const wave = Math.sin(now / 150 + f.tm) * 2;
@@ -325,6 +426,17 @@ export default function skimmer(c: GameCtx): GameClient {
         else if (e.e === "returned") play("level", { vol: 0.3 });
       } else if (e.k === "sudden") { c.toast("Sudden death: the next capture wins", "#ffd43b"); play("gong", { vol: 0.5 }); }
       else if (e.k === "hint") { const t = HINTS[e.h]; if (t) shell.showTip(t, `skimmer-hint-${e.h}`); }
+      else if (e.k === "beam") {
+        const bm = beams.find((x) => !x.on) ?? beams[0];
+        bm.pts = e.pts ?? []; bm.t0 = performance.now(); bm.tm = e.tm ?? 0; bm.on = bm.pts.length >= 4;
+        play("zap1|zap2", { vol: e.pid === me?.id ? 0.3 : 0.12, gap: 0.05 });
+      } else if (e.k === "wisp") play("whoosh2", { vol: e.pid === me?.id ? 0.25 : 0.1, gap: 0.05 });
+      else if (e.k === "toss") play("whoosh2", { vol: e.pid === me?.id ? 0.2 : 0.08, gap: 0.05 });
+      else if (e.k === "burst") { burst(e.x, e.y, "#ff9a3c", 22, 150, 520, 3); burst(e.x, e.y, "#ffd27a", 10, 70, 400, 2); play("boom2", { vol: 0.3 }); }
+      else if (e.k === "lay") { if (e.pid === me?.id) play("thud1", { vol: 0.2 }); }
+      else if (e.k === "trap") { burst(e.x, e.y, "#d06cff", 16, 110, 500, 2.6); play("boom2", { vol: 0.35 }); }
+      else if (e.k === "trapgone") burst(e.x, e.y, "#b89cff", 8, 60, 300, 1.8);
+      else if (e.k === "nope" && e.why === "trap") c.toast(TRAP_REFUSED_TOAST, "#ffd43b");
     }
     void now;
   }
@@ -339,13 +451,18 @@ export default function skimmer(c: GameCtx): GameClient {
     if (me) {
       res.push({ key: "mana", icon: "✦", value: `${me.mana}`, title: `mana: ${shotsLeft(me.mana, st?.bolt_mana ?? 10)} bolts (10 each, refills 25 a second)` });
       res.push({ key: "kd", icon: "⚔", value: `${me.k}/${me.d}`, title: "kills / deaths" });
+      if (me.sp) {
+        const info = st?.specials?.[me.sp];
+        res.push({ key: "special", icon: SPECIAL_ICON[me.sp] ?? "✦", value: specialText(me.spcd ?? 0),
+          title: `${info?.name ?? me.sp}: hold right click · change it in the Loadout (${LOADOUT_KEY.toUpperCase()}) at your base or while dead` });
+      }
     }
     shell.resources(res);
     shell.scoreboard(g.board.map((r: any) => ({ name: r.n /* server bot names already end in "(bot)" */, color: DYES[r.tm], score: `${r.c} · ${r.k}/${r.d}`, me: r.id === me?.id })));
     shell.select(me ? {
       title: `${teams[me.tm]} skiff${me.fl >= 0 ? " · carrying the banner" : ""}`,
       rows: [["Hull", `${me.hp}/${st?.hp ?? 100}`], ["Mana", `${me.mana}/${st?.mana_max ?? 100}`], ["Captures", String(me.c)], ["Kills / deaths", `${me.k}/${me.d}`]],
-      hint: "WASD thrust (you drift) · mouse aims · hold left click: arcane bolt · V camera",
+      hint: `WASD thrust (you drift) · mouse aims · left click: arcane bolt · right click: ${st?.specials?.[me.sp]?.name ?? "spell"} · ${LOADOUT_KEY.toUpperCase()} Loadout · V camera`,
     } : { title: "Watching" });
     // death screen
     if (me && !me.alive) {
@@ -398,6 +515,11 @@ export default function skimmer(c: GameCtx): GameClient {
       names.clear();
       for (const r of g.board) names.set(r.id, r.n);
       if (st) reconcile(g);
+      lastMe = g.me;
+      if (loadout) { // closes on its own when you leave the base (closing isn't popping up); never opens here
+        if (loadoutAvail.update(loadoutOpen(g.me), loadout.isOpen) === "close") loadout.close();
+        if (loadout.isOpen) paintLoadout();
+      }
       hudPaint(g); // the HUD changes only with a snapshot (15 Hz), never per frame (C4)
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - t0);
     },
@@ -406,6 +528,7 @@ export default function skimmer(c: GameCtx): GameClient {
       if (lastNow) { perf.frames.push(now - lastNow); if (perf.frames.length > 1200) perf.frames.splice(0, 600); }
       const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
       lastNow = now;
+      loadout?.frame();
       shell.fit();
       const g2 = c.g2;
       // sizeCanvas without its tuple (C4)
@@ -468,6 +591,7 @@ export default function skimmer(c: GameCtx): GameClient {
       // banners, skiffs, bolts
       const s0 = performance.now();
       for (const fl of g.fl) drawBanner(g2, fl, now);
+      drawTraps(g2, g.m, g.me?.tm, now);
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
@@ -481,6 +605,7 @@ export default function skimmer(c: GameCtx): GameClient {
         g2.strokeStyle = MAGIC; g2.lineWidth = 1.6; g2.globalAlpha = 1;
         g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(bx, by); g2.stroke();
       }
+      drawSpecials(g2, g, since, now);
       // names and hull bars
       g2.font = "600 11px system-ui, sans-serif";
       g2.textAlign = "center";
@@ -523,7 +648,7 @@ export default function skimmer(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointermove", pm);
       c.canvas.removeEventListener("pointerdown", pd);
       c.canvas.removeEventListener("contextmenu", cm);
-      feedEl.remove(); death.remove();
+      feedEl.remove(); death.remove(); loadout?.destroy();
       shell.destroy();
     },
   };
