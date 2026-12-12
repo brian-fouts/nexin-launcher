@@ -113,7 +113,7 @@ def metrics(name):
     tiles = [(x, y) for y in range(rows) for x in range(cols)]
     opens = [t for t in tiles if ar.passable(*t)]
     # gate 1: mirrored + reachable from both stands (normal field: portals and currents allowed)
-    m["mirrored"] = [r[::-1].translate(str.maketrans("12st<>", "21ts><")) for r in grid] == list(grid)
+    m["mirrored"] = [r[::-1].translate(str.maketrans("12st<>[]", "21ts><][")) for r in grid] == list(grid)
     f0, f1 = ar.field(s0, False), ar.field(s1, False)
     m["unreachable"] = [t for t in opens if f0[t[1] * cols + t[0]] >= 1e9 or f1[t[1] * cols + t[0]] >= 1e9]
     # gate 2: the geometric route

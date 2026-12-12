@@ -11,6 +11,10 @@ left-right, so both teams get the same ground. One character per 32 px tile:
   p q r w  a portal stone: each letter appears exactly twice (mirroring makes the pair); a skiff that drives onto
      one comes out of the other, then can't use a stone for PORTAL_CD s; a banner carrier can't use them
   n  the neutral banner stand (open ground; the stand is the middle of its n tiles, so one on the mirror line)
+  [  the left team's holding pen (v2 step 3, Rules v2 / tech V5; mirrored it becomes ], the right team's): the dead
+     wait there for the Respawn wait. Ships mask for everyone alive (nobody drives in); a pen ship moves only on its
+     own pen's tiles (nobody drives out). Shots fly over it. Placeholder pens until the v2 step-4 arenas, walled
+     off in a back corner (dev arenas) or carved into the solid block behind the spawns (v1 arenas)
   *  a rune obelisk spot (Switches mode; open ground). One in the last column of the left half becomes, with its
      mirror, a single obelisk on the mirror line (like the neutral stand)
 
@@ -28,7 +32,8 @@ PORTALS = "pqrw"
 NEUTRAL = "n"
 OBELISK = "*"
 SOLID = WALL + WARD
-MIRROR = str.maketrans({"1": "2", "s": "t", ">": "<", "<": ">"})
+PENS = "[]"  # the holding pen of team 0 / team 1
+MIRROR = str.maketrans({"1": "2", "s": "t", ">": "<", "<": ">", "[": "]"})
 
 COURTYARD_LEFT = [
     "########################",
@@ -57,9 +62,9 @@ COURTYARD_LEFT = [
     "#.........#.............",
     "#.........#........oo...",
     "#.....#####........oo...",
-    "#.......................",
-    "#.......................",
-    "#.......................",
+    "######..................",
+    "#[[[[#..................",
+    "#[[[[#..................",
     "########################",
 ]
 
@@ -108,9 +113,9 @@ CROSSING_LEFT = [
     "#.....................v.",
     "#.....................v.",
     "#...q.....%%%%..........",
-    "#.......................",
-    "#.......................",
-    "#.......................",
+    "######..................",
+    "#[[[[#..................",
+    "#[[[[#..................",
     "########################",
 ]
 
@@ -140,7 +145,7 @@ RIFT_LEFT = [
     "#.......................",
     "#......................*",
     "#############......##...",
-    "#############......##...",
+    "##[[[[#######......##...",
     "#############......##..#",
     "##ss.....####..........#",
     "#####.....###....##.....",
@@ -185,7 +190,7 @@ MOONSTONE_LEFT = [
     "#.......................",
     "#.................p.....",
     "#############........ooo",
-    "#############........ooo",
+    "##[[[[#######........ooo",
     "#############........ooo",
     "##ss.....####...........",
     "#####.....###...>>>.....",

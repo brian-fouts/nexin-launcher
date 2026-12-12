@@ -359,7 +359,7 @@ def test_settings_fall_back_to_defaults():
         assert sk.settings_ok({"arena": dev})["arena"] == "Rift Bastions"
     assert sk.settings_ok({"arena": "Moonstone Gates"})["arena"] == "Moonstone Gates"
     s = sk.settings_ok({"arena": "random", "time_limit": "7", "bot_skill": "hard"})
-    assert s == {"arena": "random", "time_limit": 7, "bot_skill": "hard", "neutral": False}
+    assert s == {"arena": "random", "time_limit": 7, "bot_skill": "hard", "neutral": False, "respawn_wait": 5}
     assert sk.settings_ok({"neutral": True})["neutral"] is True
     assert sk.settings_ok({"neutral": "yes"})["neutral"] is False  # S3: only a real bool
     assert sk.settings_ok({"mode": "switches"})["mode"] == "switches"
@@ -497,7 +497,7 @@ def test_no_fog_everyone_sees_every_skiff_and_bolt():
     put(a, 9, 14)
     put(b, 11, 14)  # behind a rampart
     assert "b" in {p["id"] for p in g.view("a")["s"]}
-    put(b, 44, 27)  # across the arena
+    put(b, 40, 27)  # across the arena
     for _ in range(2):
         hold(g, b, fire=1, ax=b.x - 300, ay=b.y)
         g.step(DT)
@@ -686,7 +686,126 @@ def test_dev_arena_route_and_captures():
     for t in (0, 1):
         for p in ar.spawns[t]:
             assert sk.dist(*p, *ar.stand[t]) <= sk.BASE_ZONE
-    assert [r[::-1].translate(str.maketrans("12st", "21ts")) for r in ar.grid] == ar.grid  # mirrored
+    assert [r[::-1].translate(str.maketrans("12st[]", "21ts][")) for r in ar.grid] == ar.grid  # mirrored
+
+
+# ------------------------------------------------------------------------------- holding pen (v2 step 3, tech V5)
+def pen_tiles(ar, team):
+    return {(i % ar.cols, i // ar.cols) for i in range(len(ar.pen_of)) if ar.pen_of[i] == 1 + team}
+
+
+@pytest.mark.parametrize("name", list(sk.ARENA_NAMES) + DEV_ARENAS)
+def test_every_arena_has_one_walled_pen_per_team(name):
+    ar = sk.Arena(name)
+    for t in (0, 1):
+        pen = pen_tiles(ar, t)
+        assert pen and len(ar.pens[t]) == len(pen)
+        assert all(ar.blocks_ship(*p) and not ar.wall(*p) for p in pen)  # the living can't drive in; shots fly over
+        # walled: every neighbour of the pen is a wall or more pen (nobody drives up to it either)
+        for cx, cy in pen:
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                q = (cx + dx, cy + dy)
+                assert q in pen or ar.wall(*q), (name, t, q)
+    assert sorted(x for x, _ in ar.pens[0]) == sorted(ar.w - x for x, _ in ar.pens[1])  # mirrored
+
+
+def test_respawn_wait_setting_falls_back_to_5():
+    assert sk.SCHEMA_DEFAULTS["respawn_wait"] == 5
+    for ok in (0, 1, 12, 30, 12.0, "7"):
+        assert sk.settings_ok({"respawn_wait": ok})["respawn_wait"] == int(float(ok))
+    for bad in (-1, 31, 5.5, "x", None, True, float("nan"), float("inf"), [3], {}):
+        assert sk.settings_ok({"respawn_wait": bad})["respawn_wait"] == 5
+    spec = catalog.GAMES["skimmer-skirmish"]
+    rw = next(f for f in spec.schema if f["key"] == "respawn_wait")
+    assert (rw["min"], rw["max"], rw["default"]) == (0, 30, 5)
+
+
+@pytest.mark.parametrize("wait", [0, 5, 12])
+def test_a_dead_ship_waits_in_its_pen_for_the_respawn_wait(wait):
+    g = game(arena="Sunken Courtyard", respawn_wait=wait)
+    g.seat("a", "Ann", 0)
+    g.seat("b", "Bob", 1)
+    g.begin()
+    a, b = g.skiffs["a"], g.skiffs["b"]
+    assert g.static()["respawn"] == wait
+    g._kill(a, b, "bolt")
+    assert a.pen and not a.alive and g.arena.tile(a.x, a.y) in pen_tiles(g.arena, 0)
+    ticks = 0
+    while not a.alive:
+        g.step(DT)
+        ticks += 1
+        if not a.alive:
+            assert g.arena.tile(a.x, a.y) in pen_tiles(g.arena, 0)
+        assert ticks < 40 * 30
+    assert abs(ticks - wait * 30) <= 1
+    # out to a spawn with the 3 s spawn shield (Rules v2)
+    assert not a.pen and a.shield == sk.SHIELD == 3.0 and a.hp == sk.HP
+    assert min(sk.dist(a.x, a.y, *p) for p in g.arena.spawns[0]) <= 10
+
+
+def test_a_pen_ship_cannot_fire_cast_or_be_hurt_and_bots_dont_see_it():
+    g, a, b = duel()
+    g._kill(a, b, "bolt")
+    a.mana, a.cd, a.sp_cd = sk.MANA_MAX, 0.0, 0.0
+    for sp in sk.SPECIAL_IDS:
+        a.special = sp
+        for _ in range(10):
+            g.command("a", {"mx": 0, "my": 0, "ax": a.x + 200, "ay": a.y, "fire": 1, "fire2": 1})
+            g.step(DT)
+    assert not [p for p in g.bolts + g.wisps + g.flasks + g.mines if p.get("o") == "a"]
+    assert a.shots == 0
+    # nothing hurts it: damage, a bolt flown through it, a grenade burst on it
+    g.damage(a, 50, b, "bolt")
+    put_bolt = {"id": 999, "o": "b", "tm": 1, "x": a.x - 40, "y": a.y, "vx": sk.BOLT["speed"], "vy": 0.0,
+                "life": 1.0}
+    g.bolts.append(put_bolt)
+    g.flasks.append({"id": 998, "o": "b", "tm": 1, "x": a.x, "y": a.y, "fly": 0.0, "fuse": 0.0})
+    for _ in range(3):
+        g.step(DT)
+    assert a.hp == 0 and a.deaths == 1 and not a.alive and a.pen  # untouched: still the one death
+    # absent from the bot sight table, even with an enemy right next to it
+    b.x, b.y = a.x + 40, a.y
+    g._sight_at = -1
+    assert "a" not in g._sight()["b"] and "b" not in g._sight()["a"]
+    # still in everyone's view, marked as penned; it may pick a special there
+    row = next(p for p in g.view("b")["s"] if p["id"] == "a")
+    assert row["pn"] == 1 and g.can_shop(a) and g.view("a")["me"]["shop"]
+
+
+def test_nobody_drives_into_or_out_of_a_pen():
+    g, a, b = duel()  # the Courtyard pens: walled off in the back corners
+    ar = g.arena
+    pen = pen_tiles(ar, 0)
+    # a living ship pushes at the pen from every side it can reach: never on a pen tile
+    for cx, cy in [(6, 27), (6, 28), (3, 25), (1, 25)]:
+        if ar.blocks_ship(cx, cy):
+            continue
+        at(a, (cx + 0.5) * TILE, (cy + 0.5) * TILE)
+        for mx, my in ((-1, 0), (0, 1), (-0.71, 0.71)):
+            ride(g, a, 30, mx, my)
+            assert ar.tile(a.x, a.y) not in pen
+            assert all(ar.tile(a.x + dx, a.y + dy) not in pen for dx in (-sk.R + 1, sk.R - 1) for dy in (-sk.R + 1, sk.R - 1))
+    # a pen ship drives at every pen wall: it stays on its pen tiles
+    g._kill(a, b, "bolt")
+    for mx, my in ((1, 0), (-1, 0), (0, 1), (0, -1), (0.71, -0.71)):
+        for _ in range(30):
+            hold(g, a, mx=mx, my=my)
+            g.step(DT)
+            assert not a.alive and a.pen
+            for dx in (-sk.R + 1, sk.R - 1):
+                for dy in (-sk.R + 1, sk.R - 1):
+                    assert ar.tile(a.x + dx, a.y + dy) in pen
+    # the pen mask itself, without walls round it: an open pen tile is still a wall to the living, both teams
+    grid = list(BOX)
+    grid[2] = "#..[[" + "." * 11 + "]].#"
+    assert len(grid[2]) == len(BOX[2])
+    g, a, b = boxed(grid)
+    for s_, (cx, cy), mx in ((a, (3, 2), 1), (b, (17, 2), -1)):  # the near face of each pen
+        for t in (0, 1):
+            s_.team = t
+            at(s_, (cx - mx + 0.5) * TILE, 2.5 * TILE)
+            ride(g, s_, 30, mx, 0)
+            assert s_.x == pytest.approx((cx if mx > 0 else cx + 1) * TILE - mx * sk.R)
 
 
 # ------------------------------------------------------------------------------- seats
@@ -1320,7 +1439,7 @@ def test_tile_legend_and_the_crossing_pieces():
     assert len(ar.portal) == 4
     assert ar.neutral == (24 * TILE, 14.5 * TILE)  # the middle of its two tiles, on the mirror line
     assert len(ar.obelisks) == 2
-    assert [r[::-1].translate(str.maketrans("12st<>", "21ts><")) for r in ar.grid] == ar.grid  # mirrored
+    assert [r[::-1].translate(str.maketrans("12st<>[]", "21ts><][")) for r in ar.grid] == ar.grid  # mirrored
     for t in (0, 1):
         for p in ar.spawns[t]:
             assert sk.dist(*p, *ar.stand[t]) <= sk.BASE_ZONE
@@ -1406,7 +1525,7 @@ def test_bounce_wall_reflects_lasers_and_seekers_a_plain_wall_stops_them():
     assert bolt in g.bolts and bolt["vy"] == pytest.approx(sk.BOLT["speed"]) and bolt["y"] > 4 * TILE
     # a plain wall: row 29 at the bottom
     g, a, _ = crossing()
-    at(a, 6.5 * TILE, 26.5 * TILE)
+    at(a, 8.5 * TILE, 26.5 * TILE)
     hold(g, a, fire=1, ax=a.x, ay=a.y + 300)
     g.step(DT)
     hold(g, a, fire=0, ax=a.x, ay=a.y + 300)

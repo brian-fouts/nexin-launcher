@@ -95,6 +95,8 @@ GAMES = {g.slug: g for g in [
          "min": 5, "max": 25, "default": 10},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
+        {"key": "respawn_wait", "type": "number", "label": "Respawn wait (seconds in the holding pen)",
+         "min": 0, "max": 30, "default": 5},
     ]),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS]),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS]),

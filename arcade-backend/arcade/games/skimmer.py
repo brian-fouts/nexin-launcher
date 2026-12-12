@@ -25,7 +25,7 @@ import math
 import os
 
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, seg_circle_hit
-from .skimmer_maps import ARENA_NAMES, ARENAS, CURRENTS, LOW_WALL, NEUTRAL, OBELISK, PORTALS, SOLID, TILE, WARD
+from .skimmer_maps import ARENA_NAMES, ARENAS, CURRENTS, LOW_WALL, NEUTRAL, OBELISK, PENS, PORTALS, SOLID, TILE, WARD
 
 # ------------------------------------------------------------------------------------------------ physics (T7)
 # One place for every movement constant; exported to skimmer_phys.json, which the frontend's prediction reads.
@@ -49,7 +49,8 @@ PHYS_JSON = os.path.join(os.path.dirname(__file__), "skimmer_phys.json")
 
 # ------------------------------------------------------------------------------------------------ rules (step 1)
 HP = 100
-RESPAWN = 5.0
+RESPAWN = 5.0  # the default Respawn wait (s) in the holding pen; the lobby picks 0-30 (respawn_wait)
+RESPAWN_MAX = 30
 SHIELD = 3.0  # invulnerable, may fire; ends early once you leave your base zone
 BASE_ZONE = 6 * TILE  # from your banner stand: spawns, the shield, the Loadout (step 7)
 # what a player's screen shows around their skiff at game zoom (skimmerLogic VIEW_TILES_H = 24 tiles tall, 16:9):
@@ -147,7 +148,8 @@ REF_REVERSE = 1.0  # ... and reverses every 1.0 s (a triangle wave; no momentum,
 REF_PHASES = 200  # quadrature points over the reversal phase (closed form, evaluated numerically: no simulation)
 HIT_R = R + BOLT["r"]  # 15 px
 
-SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "time_limit": 10, "bot_skill": "normal", "neutral": False}
+SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "time_limit": 10, "bot_skill": "normal", "neutral": False,
+                   "respawn_wait": int(RESPAWN)}
 MODES = ("ctf", "switches")  # the launcher setting arrives with Switches mode (step 12); the server takes it now
 
 
@@ -241,6 +243,12 @@ def settings_ok(settings: dict) -> dict:
         s["bot_skill"] = src["bot_skill"]
     if isinstance(src.get("neutral"), bool):
         s["neutral"] = src["neutral"]
+    try:  # V5 / S3: a whole number 0-30 (as time_limit: the lobby form may send "7" or 7.0), anything else 5
+        rw = src.get("respawn_wait")
+        if not isinstance(rw, bool) and float(rw) == int(float(rw)) and 0 <= int(float(rw)) <= RESPAWN_MAX:
+            s["respawn_wait"] = int(float(rw))
+    except (TypeError, ValueError, OverflowError):
+        pass
     if src.get("mode") in MODES and src.get("mode") != "ctf":
         s["mode"] = src["mode"]
     return s
@@ -262,6 +270,8 @@ class Arena:
         self.low = bytearray(self.rows * self.cols)  # low walls (the old chasms): ships no, shots yes
         self.ward = bytearray(self.rows * self.cols)  # warded ramparts (also solid)
         self.cur: list = [None] * (self.rows * self.cols)  # ley current direction per tile, or None
+        self.pen_of = bytearray(self.rows * self.cols)  # holding pen tiles: 0 none, else 1 + the team (V5)
+        self.pens: list = [[], []]  # the pen tile centres per team
         self.portal: dict = {}  # tile index -> the partner stone's tile index
         stands, spawns = {}, {0: [], 1: []}
         stones: dict = {}
@@ -275,6 +285,9 @@ class Arena:
                         self.ward[i] = 1
                 elif ch == LOW_WALL:
                     self.low[i] = 1
+                elif ch in PENS:
+                    self.pen_of[i] = 1 + PENS.index(ch)
+                    self.pens[PENS.index(ch)].append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
                 elif ch in CURRENTS:
                     self.cur[i] = CURRENTS[ch]
                 elif ch in PORTALS:
@@ -303,7 +316,8 @@ class Arena:
         # the neutral stand: the middle of its tiles (one on each side of the mirror line)
         self.neutral = (sum(p[0] for p in neutral) / len(neutral), sum(p[1] for p in neutral) / len(neutral)) \
             if neutral else None
-        self.block = bytearray(a | b for a, b in zip(self.solid, self.low))  # the ship mask (V3)
+        # the ship mask (V3): walls, low walls and the holding pens (nobody alive drives into a pen, V5)
+        self.block = bytearray(1 if a or b or c else 0 for a, b, c in zip(self.solid, self.low, self.pen_of))
         self._fields: dict = {}
         self._pending: list = []  # T3b: fields queued for the resumable build, (goal, carrier)
         self._build = None  # (key, generator) of the field being built
@@ -397,7 +411,7 @@ class Arena:
         return not (0 <= cx < self.cols and 0 <= cy < self.rows) or self.solid[cy * self.cols + cx] == 1
 
     def blocks_ship(self, cx, cy) -> bool:
-        """The ship mask (V3): walls, low walls, and beyond the platform."""
+        """The ship mask (V3): walls, low walls, holding pens, and beyond the platform."""
         return not (0 <= cx < self.cols and 0 <= cy < self.rows) or self.block[cy * self.cols + cx] == 1
 
     def low_at(self, x, y) -> bool:
@@ -626,6 +640,7 @@ class Skiff:
         self.seq = 0  # the last input seq processed (N4)
         self.seen = 0.0  # game time of the last input
         self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
+        self.pen = False  # dead and waiting in the team's holding pen (V5)
         self.mana = MANA_MAX
         self.cd = 0.0
         self.carry = None  # the team whose banner I carry
@@ -736,7 +751,8 @@ class Game(BaseGame):
         s.vx = s.vy = 0.0
         s.hd = 0.0 if s.team == 0 else math.pi
         s.a = s.hd
-        s.hp, s.alive, s.shield = HP, True, SHIELD
+        s.hp, s.alive, s.shield = HP, True, SHIELD  # the 3 s spawn shield from leaving the pen (Rules v2)
+        s.pen = False
         s.mana, s.cd = MANA_MAX, 0.0
         s.carry = None
 
@@ -744,7 +760,7 @@ class Game(BaseGame):
         return s.alive and dist(s.x, s.y, *self.arena.stand[s.team]) <= BASE_ZONE
 
     def can_shop(self, s) -> bool:
-        """The Loadout (step 7) opens at your base or while dead, and never after the end (S1)."""
+        """A special may be picked at your base or in the holding pen (dead), never after the end (S1)."""
         return not self.result and (not s.alive or self.in_base(s))
 
     # ------------------------------------------------------------ input (never trusted: S1, S2)
@@ -826,9 +842,13 @@ class Game(BaseGame):
         s.mana = min(MANA_MAX, s.mana + MANA_REGEN * dt)
         if not s.alive:
             s.respawn -= dt
-            if s.respawn <= 0:
+            if s.respawn <= 0:  # only the timer takes you out of the pen, to a spawn (V5)
                 self._spawn(s)
                 self._event("spawn", x=s.x, y=s.y, tm=s.team, pid=s.pid)
+            elif s.pen:  # moving inside the pen only; never fires or casts (V5: server-side)
+                self.move(s, dt)
+                if s.mx or s.my:
+                    s.hd = math.atan2(s.my, s.mx)
             return
         s.shield = max(0.0, s.shield - dt)
         if s.shield > 0 and dist(s.x, s.y, *self.arena.stand[s.team]) > BASE_ZONE:
@@ -885,6 +905,8 @@ class Game(BaseGame):
 
     def _slide(self, s, nx, ny):
         ar = self.arena
+        own = 1 + s.team
+        blocks = (lambda cx, cy: ar.wall(cx, cy) or ar.pen_of[cy * ar.cols + cx] != own) if s.pen else ar.blocks_ship
         for _ in range(2):  # a corner can need two pushes
             hit = False
             tx0, ty0 = int((nx - R) // TILE), int((ny - R) // TILE)
@@ -892,7 +914,7 @@ class Game(BaseGame):
             near = []
             for cy in range(ty0, ty1 + 1):
                 for cx in range(tx0, tx1 + 1):
-                    if ar.blocks_ship(cx, cy):
+                    if blocks(cx, cy):
                         qx = min(max(nx, cx * TILE), cx * TILE + TILE) - nx
                         qy = min(max(ny, cy * TILE), cy * TILE + TILE) - ny
                         near.append((qx * qx + qy * qy, cy, cx))
@@ -1302,7 +1324,7 @@ class Game(BaseGame):
             self._kill(v, by, weapon)
 
     def _kill(self, v, by, weapon):
-        v.alive, v.hp, v.respawn = False, 0, RESPAWN
+        v.alive, v.hp, v.respawn = False, 0, float(self.settings["respawn_wait"])
         v.vx = v.vy = 0.0
         v.fire = v.fire2 = False
         v.deaths += 1
@@ -1319,6 +1341,17 @@ class Game(BaseGame):
         self._event("kill", x=v.x, y=v.y, tm=v.team, v=v.name, vt=v.team, vid=v.pid,
                     by=by.name if by is not None else None, bt=by.team if by is not None else -1,
                     kid=by.pid if by is not None else None, w=weapon)
+        self._to_pen(v)
+
+    def _to_pen(self, v):
+        """V5: the dead ship goes to its team's holding pen until the Respawn wait is up (only death puts you in)."""
+        spots = self.arena.pens[v.team]
+        if not spots:
+            return
+        x, y = spots[self.rng.randrange(len(spots))]
+        v.x, v.y = x + self.rng.uniform(-4, 4), y + self.rng.uniform(-4, 4)
+        v.mx = v.my = v.vx = v.vy = 0.0
+        v.pen = True
 
     # ------------------------------------------------------------ banners (Flintlock rules)
     def stand_of(self, t):
@@ -1470,7 +1503,7 @@ class Game(BaseGame):
         me = self.skiffs.get(pid)
         skiffs = []
         for s in self.skiffs.values():  # no fog (owner 2026-12-12): everyone sees every skiff
-            if not s.alive:
+            if not s.alive and not s.pen:
                 continue
             p = {"id": s.pid, "tm": s.team, "x": round(s.x), "y": round(s.y), "vx": round(s.vx), "vy": round(s.vy),
                  "hd": round(s.hd, 2), "a": round(s.a, 2), "hp": s.hp}
@@ -1478,6 +1511,8 @@ class Game(BaseGame):
                 p["sh"] = 1
             if s.carry is not None:
                 p["fl"] = s.carry
+            if s.pen:
+                p["pn"] = 1  # waiting in the holding pen (V5)
             skiffs.append(p)
         bolts = [[b["id"], round(b["x"]), round(b["y"]), round(b["vx"]), round(b["vy"]), b["tm"]]
                  for b in self.bolts]
@@ -1513,7 +1548,7 @@ class Game(BaseGame):
         return {"arena": ar.name, "blurb": ARENAS[ar.name]["blurb"], "tile": TILE, "grid": ar.grid, "w": ar.w,
                 "h": ar.h, "stands": [[round(x), round(y)] for x, y in ar.stand], "base_zone": BASE_ZONE,
                 "capture_r": CAPTURE_R, "screen": list(BOT_SCREEN), "teams": list(TEAM_NAMES), "phys": SKIMMER_PHYS,
-                "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "hp": HP, "respawn": RESPAWN,
+                "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "hp": HP, "respawn": self.settings["respawn_wait"],
                 "causes": CAUSES, "skill": self.skill, "specials": SPECIALS,
                 "special_ids": SPECIAL_IDS, "flask_flight": GRENADE["flight"], "fuse": GRENADE["fuse"],
                 "splash": GRENADE["splash"], "trap_r": MINE["r"], "mode": self.mode,
