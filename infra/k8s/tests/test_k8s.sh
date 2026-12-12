@@ -4,14 +4,15 @@
 set -u
 K="$(cd "$(dirname "$0")/.." && pwd)"
 fails=0
-check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected: [$2]"; echo "  got:      [$3]"; fails=$((fails+1)); fi; }
+PFX=; check() { if [[ "$2" == "$3" ]]; then echo "ok   $PFX$1"; else echo "FAIL $PFX$1"; echo "  expected: [$2]"; echo "  got:      [$3]"; fails=$((fails+1)); fi; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 
 kubectl kustomize "$K" > "$T/all.yaml" 2> "$T/err" || { echo "FAIL kustomize: $(cat "$T/err")"; exit 1; }
 ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(File.read(ARGV[0])).compact)' "$T/all.yaml" > "$T/all.json"
-q() { jq -r "$@" "$T/all.json"; }
+J="$T/all.json"; q() { jq -r "$@" "$J"; }
 PODS='.[] | select(.kind == "Deployment" or .kind == "CronJob") | {kind, name: .metadata.name, ns: .metadata.namespace, spec: (.spec.template.spec // .spec.jobTemplate.spec.template.spec)}'
 
+manifest_checks() { # the rendered tree in $J; run on the tree as committed and on a tree after a release switch-over
 check "no Secrets in git-rendered manifests" 0 "$(q '[.[] | select(.kind == "Secret")] | length')"
 check "every image pinned (no :latest, no bare names)" "" \
   "$(q "$PODS | .spec | (.containers + (.initContainers // []))[] | .image | select(test(\":latest$\") or (test(\":\") | not))")"
@@ -46,16 +47,20 @@ for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "g
     "$(q ".[] | select(.kind == \"Ingress\" and (.metadata.name | endswith(\"-releases\") | not)) | .spec.rules[] | select(.host == \"$host\") | [.http.paths[] | \"\(.path)=\(.backend.service.name)\"] | join(\" \")")"
 done
 check "ingresses use Traefik" "traefik" "$(q '[.[] | select(.kind == "Ingress") | .spec.ingressClassName] | unique | join(" ")')"
+# --arg: bash 3.2 brace-expands {7,40} in a $(...) inside a function body
 check "per-release routes are only /r/<tag>/ws, each to its own release" "" \
-  "$(q '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.path | startswith("/r/")) | select((.path | test("^/r/[0-9a-f]{7,40}/ws$") | not) or (.backend.service.name | endswith("-" + (.path | split("/")[2])) | not)) | .path')"
+  "$(q --arg re '^/r/[0-9a-f]{7,40}/ws$' '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.path | startswith("/r/")) | .path as $p | select(($p | test($re) | not) or (.backend.service.name | endswith("-" + ($p | split("/")[2])) | not)) | $p')"
 check "game-backend talks to matchmaker in-cluster" "http://matchmaker-backend.matchmaker:8000" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.BACKEND_URL')"
-check "debug off in all backends" "false false false false false" \
-  "$(q '[.[] | select(.kind == "ConfigMap" and (.metadata.name | test("backend-config"))) | .data.DEBUG] | join(" ")')"
+# DEBUG of each backend Deployment: its own env, else its generated config (release-based ones have no config)
+check "debug off in all backends" "5 false" \
+  "$(q "(INDEX(.[] | select(.kind == \"ConfigMap\"); .metadata.name)) as \$cm | [.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND)) | .spec.template.spec.containers[0] | ((.env // []) | map(select(.name == \"DEBUG\") | .value) | first) // ([.envFrom[]? | .configMapRef.name // empty | \$cm[.].data.DEBUG] | first) // \"unset\"] as \$v | \"\([.[] | select(.kind == \"Deployment\" and (.metadata.name | $BACKEND)) | .metadata.labels.app // .metadata.name] | unique | length) \(\$v | unique | join(\",\"))\"")"
 check "ALLOWED_HOSTS has the in-cluster name game-backend uses" "yes" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("matchmaker-backend-config"))) | .data.ALLOWED_HOSTS | split(",") | if index("matchmaker-backend.matchmaker") then "yes" else "no" end')"
 check "ecr-refresh may only touch ecr-registry (besides create)" "ecr-registry|ecr-registry|ecr-registry|ecr-registry|ecr-registry" \
   "$(q '[.[] | select(.kind == "Role" and .metadata.name == "ecr-refresh") | .rules[] | select(.verbs | index("update")) | .resourceNames | join(",")] | join("|")')"
+}
+manifest_checks
 
 # --- refresh.sh with fake aws/curl: creates the Secret when missing, updates it otherwise
 mkdir -p "$T/bin" "$T/sa"; echo tok > "$T/sa/token"; : > "$T/sa/ca.crt"
@@ -144,12 +149,19 @@ for t in $(cd "$K" && ls */*.release.yaml 2> /dev/null); do
   git -C "$R" init -q 2> /dev/null
   rq=$(cd "$R" && bash -c 'DEPLOY_LIB_ONLY=1 . "$0"; set +e
     release_status() { echo "{\"sessions\": [{\"game\": \"g\", \"session_id\": \"s\", \"state\": \"in_progress\", \"players\": []}]}"; }
-    for tag in 1111111aaaaa 2222222bbbbb 3333333ccccc 4444444ddddd; do update_releases "$1" $tag > /dev/null 2>&1; done
-    live_releases "$(release_file "$1")" | tr "\n" " "' "$K/../../scripts/deploy.sh" "$svc")
+    for tag in 1111111aaaaa 2222222bbbbb 3333333ccccc 4444444ddddd; do
+      update_releases "$1" $tag > /dev/null 2>&1; echo "$tag:$(serving_release "$(release_file "$1")")" >&2
+      switch_render "$1" > /dev/null  # what switch_releases does once the rollout passed
+    done
+    live_releases "$(release_file "$1")" | tr "\n" " "' "$K/../../scripts/deploy.sh" "$svc" 2> "$T/serving")
   check "$svc: a 4th deploy keeps 3 live releases, the oldest stopped" "4444444ddddd 3333333ccccc 2222222bbbbb " "$rq"
+  check "$svc: until its rollout passes, a new release doesn't serve /api (A1)" "1111111aaaaa:1111111aaaaa 2222222bbbbb:1111111aaaaa 3333333ccccc:2222222bbbbb 4444444ddddd:3333333ccccc" \
+    "$(paste -sd' ' "$T/serving")"
+  check "$svc: the old Deployment's config generator is gone (A4)" 0 "$(grep -c "name: $(awk '$1 == "#@legacy-config" { print $2 }' "$K/$t")\$" "$R/infra/k8s/$ns/kustomization.yaml")"
   kubectl kustomize "$R/infra/k8s" > "$T/rel.yaml" 2> "$T/err" || { check "$svc: releases render" ok "$(cat "$T/err")"; continue; }
   ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(File.read(ARGV[0])).compact)' "$T/rel.yaml" > "$T/rel.json"
   r() { jq -r "$@" "$T/rel.json"; }
+  J="$T/rel.json"; PFX="$svc after 4 releases: "; manifest_checks; J="$T/all.json"; PFX=
   check "$svc: one Deployment + Service per release, image tag = release id" \
     "$svc-2222222bbbbb=2222222bbbbb $svc-3333333ccccc=3333333ccccc $svc-4444444ddddd=4444444ddddd" \
     "$(r "[.[] | select(.kind == \"Deployment\" and .metadata.labels.app == \"$svc\") | \"\(.metadata.name)=\(.spec.template.spec.containers[0].image | split(\":\")[-1])\"] | sort | join(\" \")")"

@@ -17,11 +17,14 @@ deploy still ends the old pod's matches: it has no per-release route). Enabled: 
 tower-defense-backend, game-backend, holdem-backend (each needs the SDK release/draining arguments, a per-release ws
 route in its backend and frontend, and a template).
 
+Singleton games (one persistent world) can't opt in yet: the matchmaker's `Registry.register` replaces every other
+server of a singleton game, which would drop a draining release's world. The SDK raises if `release=` is set for one.
+
 ## How it works
 
 | Piece | What it does |
 |---|---|
-| `scripts/deploy.sh` | Renders the new release, keeps the live ones (their blocks frozen: re-rendering would restart a draining pod), drops drained ones (no live sessions; the previous newest always drains for one deploy), applies the cap, waits for the new release, then deletes unlisted Deployments/Services and logs their sessions. Lock, never-downgrade, check_source and tests unchanged; redeploying the newest tag changes nothing. |
+| `scripts/deploy.sh` | Renders the new release, keeps the live ones (their blocks frozen: re-rendering would restart a draining pod), drops drained ones (no live sessions; the previous newest always drains for one deploy) and ones with no ready pod, applies the cap, waits for the new release, then switches the shared Service/ConfigMap to it (a "Switch" commit, so /api and plain /ws never point at a pod that isn't up), deletes unlisted Deployments/Services and logs their sessions (control characters stripped). A deploy also drops the old generated `<service>-config` (`#@legacy-config`) from the kustomization, and gc deletes its ConfigMaps once the old Deployment is gone. Lock, never-downgrade, check_source and tests unchanged; redeploying the newest tag changes nothing. |
 | ConfigMap `<service>-release` | `current: <newest tag>`, mounted as a volume: a release whose tag differs is draining (updates without a restart, within about a minute). |
 | SDK (`nexin_game`) | `release=` puts `?r=<tag>` in every new session's connect URL; `draining=` is reported at register and on every heartbeat; `write_status()` writes the live sessions to `/tmp/nexin-status.json`, which deploy.sh reads with `kubectl exec` (no new network endpoint). |
 | Matchmaker | New sessions and rematches go to the newest non-draining server; a draining server keeps its sessions (resume, watch). |

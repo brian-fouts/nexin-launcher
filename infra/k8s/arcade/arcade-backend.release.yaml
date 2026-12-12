@@ -6,6 +6,7 @@
 # Placeholders: __TAG__ (a release's image tag), __IMAGE__ (the image without tag), __NEWEST__ (the newest tag).
 # Config is literal env (no generated ConfigMap): a hashed ConfigMap name would change every release's pod template.
 #@legacy backend.yaml
+#@legacy-config arcade-backend-config
 #@release
 ---
 apiVersion: apps/v1
@@ -82,7 +83,7 @@ spec:
     - { port: 8030, targetPort: http, name: http }
 #@shared
 ---
-# The newest release: /api and plain /ws (links without ?r=) go here.
+# The serving release (the newest, once its rollout passed): /api and plain /ws (links without ?r=) go here.
 apiVersion: v1
 kind: Service
 metadata:

@@ -102,6 +102,13 @@ namespace: arcade
 resources:
   - namespace.yaml
   - backend.yaml
+configMapGenerator:
+  - name: arcade-backend-config
+    literals:
+      - DEBUG=false
+  - name: other-config
+    literals:
+      - A=1
 images:
   - name: arcade-backend
     newName: reg/arcade-backend
@@ -109,6 +116,7 @@ images:
 Y
 cat > infra/k8s/arcade/arcade-backend.release.yaml <<'Y'
 #@legacy backend.yaml
+#@legacy-config arcade-backend-config
 #@release
 ---
 kind: Deployment
@@ -140,9 +148,15 @@ idle() { echo '{"release":"'"$1"'","sessions":[]}' > "$STATUS/$1.json"; }
 check "status: live session count" 1 "$(busy x1; release_status arcade arcade-backend x1 | session_count)"
 check "status: unreadable -> ?" "?" "$(echo nope | session_count)"
 check "status: describes each session" "  Castle Squabble abcdef12 in_progress: Ann, Bo" "$(release_status arcade arcade-backend x1 | describe_sessions)"
+# CTO A5: player names are user input; control characters (terminal escapes, newlines) never reach the deploy log
+check "status: control characters in names are stripped" "  Castle Squabble abcdef12 in_progress: [31mEve, Bo" \
+  "$(echo '{"sessions":[{"game":"Castle Squabble","session_id":"abcdef1234567890","state":"in_progress","players":["\u001b[31mEve\n\r","B\u0007o\u009b"]}]}' | describe_sessions)"
+release_ready() { cat "$STATUS/$3.ready" 2> /dev/null || echo 1; }  # fake cluster: ready pods per release (default 1)
 rel() { update_releases arcade-backend "$1" 2> "$T/rel.err" > /dev/null; live_releases infra/k8s/arcade/arcade-backend-releases.yaml | tr '\n' ' ' | sed 's/ $//'; }
 check "releases: first deploy" "aaaaaaaaaaa1" "$(rel aaaaaaaaaaa1)"
 check "releases: first deploy replaces the old Deployment in the kustomization" "  - arcade-backend-releases.yaml" "$(sed -n 4p infra/k8s/arcade/kustomization.yaml)"
+check "releases: the old Deployment's config generator is removed, others stay (A4)" "configMapGenerator:|  - name: other-config|images:" \
+  "$(grep -E '^[a-zA-Z]|name: .*-config' infra/k8s/arcade/kustomization.yaml | grep -A2 configMapGenerator | paste -sd'|' -)"
 grep -qx "  - backend.yaml" infra/k8s/arcade/kustomization.yaml; check "releases: old Deployment file no longer applied" 1 $?
 check "releases: deploy_name is the newest release" arcade-backend-aaaaaaaaaaa1 "$(deploy_name arcade-backend)"
 check "releases: rendered from the template" "image: reg/arcade-backend:aaaaaaaaaaa1" "$(grep image: infra/k8s/arcade/arcade-backend-releases.yaml)"
@@ -167,17 +181,28 @@ before=$(blk fffffffffff6); sed -i.bak 's/image: __IMAGE__/image: changed\/__IMA
 busy ggggggggggg7; busy eeeeeeeeeee5; rel hhhhhhhhhhh8 > /dev/null
 check "releases: a kept release's block is frozen (a template change never restarts a draining pod)" "$before" "$(blk fffffffffff6)"
 check "releases: a new release uses the current template" "image: changed/reg/arcade-backend:hhhhhhhhhhh8" "$(blk hhhhhhhhhhh8 | grep image:)"
-check "releases: shared part names the newest and routes every live release" "newest: hhhhhhhhhhh8 /r/hhhhhhhhhhh8/ws /r/ggggggggggg7/ws /r/fffffffffff6/ws" \
+check "releases: shared part keeps the previous newest until the rollout passes (A1), routes every live release" "newest: ggggggggggg7 /r/hhhhhhhhhhh8/ws /r/ggggggggggg7/ws /r/fffffffffff6/ws" \
   "$(sed -n '/^#@shared/,$p' infra/k8s/arcade/arcade-backend-releases.yaml | grep -E 'newest|/r/' | tr -s ' ' | sed 's/^ //; s/^- //' | tr '\n' ' ' | sed 's/ $//')"
+check "releases: kustomization still valid after edits" "namespace: arcade" "$(head -1 infra/k8s/arcade/kustomization.yaml)"
+# CTO A2: a release whose status can't be read and has no ready pod (crash-looping) is dropped, not kept as busy
+rm -f "$STATUS/fffffffffff6.json"; echo 0 > "$STATUS/fffffffffff6.ready"
+cp infra/k8s/arcade/arcade-backend-releases.yaml "$T/rel.saved"
+check "releases: a crash-looping release (no status, 0 ready) is dropped first" "iiiiiiiiiii9 hhhhhhhhhhh8 ggggggggggg7" "$(rel iiiiiiiiiii9)"
+grep -q "fffffffffff6 not-ready (no ready pod: removed)" "$T/rel.err"; check "releases: says which had no ready pod" 0 $?
+check "releases: serving stays on a still-live release" "#@shared ggggggggggg7" "$(grep '^#@shared' infra/k8s/arcade/arcade-backend-releases.yaml)"
+cp "$T/rel.saved" infra/k8s/arcade/arcade-backend-releases.yaml; busy fffffffffff6; rm -f "$STATUS/fffffffffff6.ready"
 # gc: deletes every Deployment of the service that isn't listed, logs its sessions, keeps the shared Service name
 SSH_LOG="$T/ssh.log"; : > "$SSH_LOG"
-ssh() { shift; echo "$*" >> "$SSH_LOG"; case "$*" in *"get deploy -l app=arcade-backend"*) printf 'deployment.apps/%s\n' arcade-backend arcade-backend-hhhhhhhhhhh8 arcade-backend-ggggggggggg7 arcade-backend-fffffffffff6 arcade-backend-eeeeeeeeeee5 ;; esac; }
+ssh() { [[ "$1" == -n ]] && shift; shift; echo "$*" >> "$SSH_LOG"; case "$*" in
+  *"get deploy -l app=arcade-backend"*) printf 'deployment.apps/%s\n' arcade-backend arcade-backend-hhhhhhhhhhh8 arcade-backend-ggggggggggg7 arcade-backend-fffffffffff6 arcade-backend-eeeeeeeeeee5 ;;
+  *"get deploy/arcade-backend -o name"*) return 1 ;;  # the old Deployment is gone
+  *"get cm -o name"*) printf 'configmap/%s\n' arcade-backend-config-5h2k8t9mbf arcade-backend-release other-config-abcdefghij ;; esac; }
 release_status() { [[ "$3" == "" ]] && return 1; cat "$STATUS/$3.json" 2> /dev/null; }
 out=$(gc_releases arcade-backend)
 check "gc: deletes only unlisted releases (and the old Deployment, not its Service name)" \
-  "sudo k3s kubectl -n arcade delete deploy/arcade-backend --ignore-not-found|sudo k3s kubectl -n arcade delete deploy/arcade-backend-eeeeeeeeeee5 svc/arcade-backend-eeeeeeeeeee5 --ignore-not-found" \
+  "sudo k3s kubectl -n arcade delete deploy/arcade-backend --ignore-not-found|sudo k3s kubectl -n arcade delete deploy/arcade-backend-eeeeeeeeeee5 svc/arcade-backend-eeeeeeeeeee5 --ignore-not-found|sudo k3s kubectl -n arcade delete cm/arcade-backend-config-5h2k8t9mbf --ignore-not-found" \
   "$(grep delete "$SSH_LOG" | paste -sd'|' -)"
-check "gc: logs the sessions a stop ends" "stopping arcade-backend: its sessions are unknown (no status file: a pre-release build or not running)|stopping arcade-backend-eeeeeeeeeee5: ends 1 session(s)|  Castle Squabble abcdef12 in_progress: Ann, Bo" \
+check "gc: logs the sessions a stop ends" "stopping arcade-backend: its sessions are unknown (no status file: a pre-release build or not running)|stopping arcade-backend-eeeeeeeeeee5: ends 1 session(s)|  Castle Squabble abcdef12 in_progress: Ann, Bo|removing unused ConfigMap arcade-backend-config-5h2k8t9mbf" \
   "$(paste -sd'|' - <<< "$out")"
 unset -f ssh
 cd "$DIR/.."
