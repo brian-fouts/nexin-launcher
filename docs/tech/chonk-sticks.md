@@ -155,3 +155,5 @@ C29 Precedence per hit: shield blocks first (no kill, no drag), then headshot, t
    that come home (`back`) still check nothing. A thrower's own returning hook never counts as the "first hook".
 C30 `headshots` added to MATCHLOG/summary rows only as a count (no names/ids, C19). fx `headshot` event carries
    positions and display names only, as `bullseye` does.
+
+Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tests, incl. one-cargo rule, precedence, rematch gate, 300 ms / 15 MB import budget. OK.
