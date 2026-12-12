@@ -1436,3 +1436,19 @@ ratio: incoming halved, outgoing -25% = KD x1.5 while you stand behind it; its n
 but no price inside payback 1-3 brings the KD under 1.10. Options: (a) own throws blocked as often as enemy ones (same
 lines of fire; KD ~1.0 but value ~0, payback fails), (b) widen the Wall band to ~1.4 as a defensive item, (c) a
 smaller cover share (the size that gives 1.10 is ~40 px tall, below a chonk). The rest of the table holds without it.
+
+### Review 1 (game-designer, 2026-12-12): FAIL on the Wall only, fix=level-designer
+Everything except the Wall passes (fog 1.45 / 1.75 <= 1.5 / 1.8; paybacks 1.7-3.0; singles 0.97-1.05; 21 pairs
+0.96-1.09; items-vs-none 0.97-1.09; same-drag 97.5; bot share 30-32%; levels 17.3-22.4; Bouncy shot from 23-250 off
+the wall; rockless checks). The moved numbers are accepted. Note: Totem (25 HP over 20 s) and Mines (0.97, pending
+Q3) sit at the weak edge; they get re-checked in step 9 (pick rate >= 30%).
+
+**Wall decision: strong but rare.** The owner fixed 10 hits / 60 s and "stops enemy hooks", so the size and the
+asymmetry stay (cover is supposed to win the moment). What breaks the band is uptime: bought once per life, a Wall
+stands for the whole life. Fix it with a per-player **recast cooldown** that starts at placement and survives death:
+`recast` = the smallest value in [150, 300] s that gets the Wall and its 7 pairs to KD 0.90-1.10 at S 12/18,
+3v3-5v5, both aims (model: uptime share = min(1, secs / max(life, recast)); my estimate ~240 s, i.e. about one or two
+Walls per match per player). Stack cap 2 -> 1 (a second one would only wait). Payback is per use and unchanged. The
+bar shows the cooldown sweep (step 8); tooltip line "Ready again 4:00 after placing". Turn the xfail into a pass.
+Rejected: (a) value ~0 = a trap; (b) a 1.4 defensive band = everyone buys it (mandatory); (c) 40 px is below a chonk
+and no longer reads as a wall.
