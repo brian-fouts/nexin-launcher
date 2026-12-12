@@ -1516,3 +1516,44 @@ Readings taken where the brief left a gap (say if any is wrong):
 Tests: tests/test_chonk_inventory.py (67: engine + C33/C34 validation, each item's rules, Bouncy back-wall shot on the
 real map by ray trace + one live throw, `sees` parity, property test 600 steps, per-tick 5v5 state with full
 inventories + 4 Flares + 6 Walls + totems + mines <= 2.5 KB, tick budget with 6 items per bot <= 4 ms).
+
+### River brief (Q3 answered, game-designer, 2026-12-12; replaces "Pending Q3")
+Owner (verbatim): "it can walk in the river, it just cannot get out. it walks in the water or in land. not from
+water to land or from land to water". Two walk surfaces; walking never crosses the waterline (x = RIVER_L, RIVER_R)
+either way. Only hooks (drags), Giant's Arm and the Grapple move a chonk between surfaces.
+
+**How a chonk ends up in the water:** a Grapple onto the fountain or a river Wall; a Giant's Arm throw onto an enemy
+in the river; a drag that stops mid-river (dragger killed, hook broken). A drag that completes ends next to the
+thrower, so a water thrower drags its victim into the water.
+**How it gets out:** a teammate's hook (rescue drag to the teammate's bank); an enemy hook (dragged to their bank and
+chomped); its own Grapple onto a Wall on a bank; a teammate's Giant's Arm (grab range 100 works across the waterline);
+death (respawn on your bank). Being in the water is a forward position, not a trap: you are always visible (the river is
+never fogged) and in reach of both banks, and a base hook from the enemy waterline reaches their whole bank.
+
+| Number | Proposed | Why / check |
+|---|---|---|
+| Fountain radius `FOUNTAIN_R` | **45** (centre MID, H/2) | side gaps 274 - 45 = 229 (x) and 306 - 45 = 261 (y), both >= 88 (chonk-6 diameter + 8): a r-40 chonk passes on all four sides with >= 141 to spare; diameter 90 reads larger than a chonk 6 (80) |
+| Fountain hook block | 12-20% of base throws | band revised from "<= 10%": a 10% cap allows r <= 17, which would not read as a fountain. Share = lines from fight-strip points to fight-strip points (both banks, 20 u grid) whose hook centre passes within FOUNTAIN_R + HOOK_R; r 45 estimates ~19%. Blocked throws bounce, not vanish |
+| Water walk speed | same as land | no new rule; the cost of the water is visibility and two-bank exposure |
+| Wall / mine / totem in water | allowed (placement range from the caster; a land caster may place into water) | Walls block water walking too; gaps to fountain, waterline and other Walls 0 or >= 88, so a chonk-6 lane always stays open in the water |
+| River mines | stealthed as on land (fog doesn't hide them, stealth does: seen only within 100 of an enemy chonk or under a Flare) | trigger on enemy water walkers |
+| River totem | always visible (river unfogged), heals water chonks of both teams | the owner's "all players" bites hardest here |
+| Fog for water chonks | always seen by everyone; they reveal nothing on the enemy bank (owner's ally rule says "on the other side") | the Flare is the tool for seeing from the water |
+
+**Fountain grapple:** the pull ends just outside the fountain, in the water (`_walk` pushes out of the circle).
+**Spawn safety:** a water chonk at the enemy waterline reaches every enemy spawn slot; the 5 s spawn shield guards
+them. Step 9 adds a live band: kills within 2 s after a spawn shield ends <= 10% of kills.
+**Mine value re-check:** p_walk gains enemy water walkers: rate = Grapple-to-fountain casts (pick share x 1 per
+25 s cd x 0.3 anchor use) + broken drags (~5% of drags) per enemy; mines in the river catch them. Mines' KD row must
+stay in 0.90-1.10 (was 0.97-0.98); expected to move up by <= 0.02.
+**Bots:** walk goals respect the surface (a land bot never targets water, a water bot stays in water); a bot throws a
+rescue at a water ally in range with BOT_SAVE odds when no enemy is in sight; a water bot with a Grapple and a bank Wall
+in range grapples out when below 50% HP.
+**Feedback:** the waterline stays a clear edge; right-click into the other surface walks to the nearest edge point and
+stops. Toast to you: "In the river: a teammate's hook or your Grapple gets you out". Toast to teammates (once per 10 s
+per stuck ally): "Vic is in the river: hook them out".
+
+**Done means (river):** 1. `FOUNTAIN_R` constant; a r-40 chonk fits past it on all four sides with gap >= 88.
+2. Fountain hook-block share printed and in 12-20%. 3. Bouncy back-wall shot still passes with the final FOUNTAIN_R.
+4. Mines' KD row (with water walkers) in 0.90-1.10; all other step 1 bands unchanged. 5. Wall/mine/totem placement
+tests cover water spots, the fountain gap and the waterline. 6. This section gets the final numbers and the printed lines.
