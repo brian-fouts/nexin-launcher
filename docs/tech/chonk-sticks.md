@@ -181,3 +181,14 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
 - C22 PASS: `driven()` = bots + disconnected people, all through `_bot` (shield via `_break_shield`, test);
   reconnect resets ai/route/mx/my/kx/ky/want_hook (test); stays a person in summary/MATCHLOG.
 - C1-C3 PASS: per tick `driven()` is O(n <= 10); no snapshot fields beyond the lobby grid's `even` flag; no pod change.
+
+### Review step 5 (mode=review, 2026-12-12, e098998a + bcf91928, map 1628x612): PASS
+- C4 revised (CTO decision): the +20 % rule was relative to a run with the shop open and fewer orcs in view; the rise
+  (2.1 -> 2.4-3.1 calls, 6.4k -> 7.3-9.3k tris) is one ~3.0k-tri call per visible orc, terrain/fog are cached. 60 fps
+  at 4x throttle is 2x the 30 fps target. Replaced by absolute limits: <= 3.5k tris and 1 call per orc; whole frame at
+  5v5 with all 10 orcs in view <= 40k tris, <= 15 draw calls, >= 30 fps at 4x throttle. Step 6's perf run adds that
+  5v5 row and the 5v5 state msg size (C3 <= 2.5 KB).
+- C23 PASS: tables 67 ms / 3.8 MB at import (limits 300 ms / 15 MB); no pod change needed.
+- C24 PASS: W/H/RIVER_W/BANK drive rocks (`_LAYOUT` fractions), shops, hook range, snack lanes; rocks 4 per bank;
+  layout test + S1 tick test green in the Docker suite.
+- C25 PASS: fit math tested (chonkFit.test.ts), terrain/fog cached layers (chonkTerrain.test.ts), HUD unchanged.
