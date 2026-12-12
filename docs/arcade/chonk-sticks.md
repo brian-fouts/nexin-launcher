@@ -868,43 +868,57 @@ upgrade unchanged at +7%/level: 1230 -> 2952 at level 20. Economy bands all stil
 1.30 (band 1.15-1.50). Base-vs-base TTK rises 16.7 -> 22.3 s (e=35) and 22.3 -> 27.9 s (e=70): slower hooks get
 dodged more, so matches run about a third longer. Bot dodge distance scales with hook speed (0.29 s x speed).
 
-### Headshot tuning (game-designer, 2026-12-12, after the step 7 local verify)
+### Headshot tuning (game-designer, 2026-12-12, after the step 7 local verify; revised for hook speed 1230)
 
-**Measured.**
+**Measured, at hook speed 2460.**
 - Headless 5v5, 60 bot-minutes: 26 headshots in 991 kills (2.6%), and 7 saves in about 1,989 enemy drags (0.35%).
 - Live 5v5, 240 s: 3 headshots in 68 kills (4.4%), 0 saves.
 - I predicted 12% headshots and about 6% saves.
 
-**Why.**
-- A dragged chonk moves at the dragging hook's speed, the same speed as a thrown hook (`h["sp"]` both ways).
-- **Saves:** the saver usually stands behind the victim, who is being pulled away from them. A hook can't catch a
-  target that recedes at its own speed, so saves fail for people as well as bots. Tuning the chances can't fix
-  this.
+**Why.** A dragged chonk moves at the dragging hook's speed, the same speed as a thrown hook (`h["sp"]` both ways).
+- **Saves:** the saver usually stands behind the victim, who is being pulled away from them. A same-speed hook can
+  never catch a target receding at its own speed.
 - **Headshots:** the target comes toward the thrower, so they close at about twice hook speed. The bot's lead of
   d / hook speed aims about twice too far ahead.
 
+**Does halving the hook speed (owner, 699199b5) fix it? No, not for saves.**
+- Let the drag speed be k x hook speed u. A saver at gap g behind the victim, with distance D left in the drag,
+  catches up only if g / ((1 - k) u) < D / (k u), i.e. **g / D < (1 - k) / k**. The hook speed u cancels out: at
+  k = 1 saves stay impossible at any hook speed.
+- Halving u only doubles every window. Drags at full speed now take 650 / 1230 = 0.53 s to 938 / 1230 = 0.76 s.
+
 **Change (game-dev):**
-1. **`DRAG_SPEED = 0.6`.** A returning hook *with a chonk on it* flies at 0.6 x its speed. Empty returns and snack
-   returns stay at full speed.
-   - Drags last 650 / 1476 = 0.44 s to 938 / 1476 = 0.64 s (13-19 ticks), so there is a real window to react.
-   - A same-speed save hook now closes on a receding victim at 0.4 x hook speed (984 u/s base). From 300 u behind it
-     needs about 0.3 s, so the save the owner described in "What makes it fun" becomes possible.
-   - Chomp, damage and gold are unchanged. The economy model's throw cycle grows by about 0.1-0.2 s per hit, within
-     the bands' slack. Re-run test_chonk_economy.py, and if a band moves, report it rather than retuning.
+1. **`DRAG_SPEED = 0.7`** (was 0.6 in the first draft). A returning hook *with a chonk on it* flies at 0.7 x its
+   speed. Empty and snack returns stay at full speed.
+   - Saves work when the saver is within 0.43 x the remaining drag distance behind the victim: a nearby teammate,
+     not one across the bank.
+   - Drags last 650 / 861 = 0.75 s to 938 / 861 = 1.09 s (23-33 ticks).
+   - At 0.6 they would last 0.88-1.27 s, long enough to make headshots too easy for people (the <= 25% target) and
+     to make drags feel sluggish.
+   - Chomp, damage and gold are unchanged. Re-run test_chonk_economy.py and report any band that moves; don't
+     retune it.
 2. **Bot lead on drag throws: solve the intercept.** Find t with |P + V t - S| = u t, where P is the victim's
    position, V the drag velocity, S the bot and u its hook speed. Throw only if t is less than the drag's remaining
    time minus one tick. Keep the ±45 wobble.
-3. **Chances:**
-   - `BOT_HEADSHOT = 0.025`: 1 - 0.975^16 = 0.33 try. Times 0.6 hit and 0.45 eligible, h = 0.089, which is 16% by
-     formula. The measured rate runs below the formula, so the target is 8-15% measured.
-   - `BOT_SAVE = 0.03`: target 3-8% of enemy drags saved.
-   - Update the formula test with the new drag ticks and assert at most 18% by formula.
+3. **Chances.** About half of a drag's ticks pass the intercept test, so about 13 usable ticks:
+   - `BOT_HEADSHOT = 0.02`: 1 - 0.98^13 = 0.23 try. Times 0.6 hit and 0.42 eligible (2.6 s cooldown, slower
+     flights), h = 0.058, which gives 0.058 / (0.058 + 0.47) = 11% of bot kills.
+   - `BOT_SAVE = 0.03`: 1 - 0.97^13 = 0.33. Times 0.6 hit, 0.42 eligible and 0.5 geometry (g / D < 0.43) gives
+     about 4% of enemy drags saved.
+   - Update the formula test with these numbers and assert at most 15% by formula.
 4. **One calibration pass, no loop.** Repeat the 60 bot-minute headless 5v5 once. If either rate is outside its
    band, scale that one constant by target / measured once (headshot target 11%, save target 5%) and stop. Record
    both runs here.
 5. **Toasts.** On a headshot the killer sees "HEADSHOT on Vic! Chonk level up", not "You chomped". The first
    thrower, if a teammate, sees "Headshot assist on Vic" (no gold). Chomp kills keep "You chomped Vic!". Add a test
    on the kill event's `how`.
+
+**Step 5 numbers after the halving.**
+- Walk times don't depend on hook speed: 3.99 s / 5.29 s, unchanged.
+- Spawn safety is geometry only, unchanged.
+- Step 5 check 7's "HOOK_SPEED / D_TYP = 3.6 (flight 0.26-0.30 s)" is superseded by the owner's choice: typical
+  flight is now 683 / 1230 = 0.56 s, and a base max-range throw takes 818 / 1230 = 0.67 s.
+- BOT_REACT (0.29 s x hook speed) scales on its own. Economy bands pass per 699199b5.
 
 **Done means:**
 - In the one headless pass: bot headshots are 8-15% of kills, saves are 3-8% of enemy drags, and fewer than 2% of
