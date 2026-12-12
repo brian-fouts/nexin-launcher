@@ -14,6 +14,9 @@ export interface GameClient {
   destroy(): void;
   /** True while the game shows a loading screen (e.g. building a level's board): toasts wait, so none runs out unseen. */
   busy?(): boolean;
+  /** Where the toast stack starts (stage px from the top), for a game whose own header sits where the toasts go
+   *  (Chonk Sticks' score header); unset = the default (style.css .toasts). */
+  toastTop?: number;
 }
 
 export type GameFactory = (c: GameCtx) => GameClient;

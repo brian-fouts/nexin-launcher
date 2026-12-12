@@ -4,7 +4,7 @@ import { FogLayer, TerrainLayer, viewWorld } from "./chonkTerrain";
 import { chonkFit } from "./chonkFitLogic";
 import { blendById, color, Snapshots, toWorld, type Fit } from "../util";
 import { arenaInput } from "./input";
-import { Hud } from "./hud";
+import { Hud, TOP_H } from "./hud";
 import { CHONK_STOP_KEY } from "./chonkShopLogic";
 import { drawQueue } from "./queuePath";
 import { FOG, enemyBank } from "./chonkFog";
@@ -16,6 +16,7 @@ import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respa
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
+import { HEADER, toastTop } from "./chonkHudLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -272,9 +273,9 @@ export default function chonk(c: GameCtx): GameClient {
       drawFx(g2, fx, now, f.s);
       g2.restore();
       // HUD
-      label(g2, `Left bank ${g.score[0]}`, w / 2 - 20, 28, 20, TEAM[0], "right");
-      label(g2, `${g.score[1]} Right bank`, w / 2 + 20, 28, 20, TEAM[1], "left");
-      label(g2, `first to ${g.limit}`, w / 2, 48, 12, "#adb5bd");
+      label(g2, `Left bank ${g.score[0]}`, w / 2 - 20, HEADER.scoreY, HEADER.scorePx, TEAM[0], "right");
+      label(g2, `${g.score[1]} Right bank`, w / 2 + 20, HEADER.scoreY, HEADER.scorePx, TEAM[1], "left");
+      label(g2, `first to ${g.limit}`, w / 2, HEADER.limitY, HEADER.limitPx, "#adb5bd");
       [0, 1].forEach((tm) => {
         g.board.filter((r: any) => r.tm === tm).forEach((r: any, i: number) => {
           label(g2, `${r.n}  ${r.k}/${r.d}${r.lv ? " ★" + r.lv : ""}${r.b ? " ⚒" + r.b : ""}`, tm === 0 ? 14 : w - 14, 24 + i * 18, 12,
@@ -301,6 +302,7 @@ export default function chonk(c: GameCtx): GameClient {
         label(g2, me.cd > 0 ? `Hook ${me.cd.toFixed(1)}` : "HOOK READY", w / 2, h - 24, 14, me.cd > 0 ? "#9aa0b8" : "#1a1a1a", "center", false);
       }
     },
+    toastTop: toastTop(TOP_H), // the kill feed under the score header, never on it
     destroy() { window.removeEventListener("keydown", kd); c.canvas.removeEventListener("pointerdown", stallClick, { capture: true }); input?.destroy(); orcs.dispose(); shop?.destroy(); shell.destroy(); },
   };
 }

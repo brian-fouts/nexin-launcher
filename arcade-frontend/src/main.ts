@@ -178,6 +178,7 @@ function playPage(gi: GameInfo) {
       client = FACTORIES[gi.slug]({ canvas, g2, hud, send: (x) => sendRaw({ type: "input", ...x }), meId: me.id,
         role: me.role, toast });
       if (prevPhase === "lobby") play("gong", { vol: 0.5 });
+      toasts.style.top = client.toastTop != null ? `${client.toastTop}px` : "";
     }
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
     if (m.phase === "ended") renderEnd(m.lobby);
