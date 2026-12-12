@@ -50,15 +50,76 @@ shadow" over the enemy bank only.
 - Line widths, the rock corner radius, moss dot size, foam stroke and glint length scale with the map, so the
   new map looks like the old one seen closer, not like thin hairlines on a big map.
 
-## River (>= 1.5x today's width)
+## River: a wadeable ford (rewritten 2026-12-12, inventory plan step 3c)
 
-- Reads as **deep water**, not a flat band: darkest down the middle (deep channel), lighter and slightly greener
-  toward the mud, with a soft gradient, no hard stripes.
-- Ragged mud edges scale with the width (today capped at 34 units: lift the cap, e.g. ~0.2 x RIVER_W), wet and
-  dark where the water meets them, a broken foam line that moves a little.
-- Flow and glints across the **whole width**, drifting downstream at speeds that vary by lane (faster mid-channel);
-  more glints for a wider river (the count scales with the area). Nothing loops visibly in under ~5 s.
-- The river is drawn from a cached layer plus a light animated overlay (glints, foam), per the CTO budget.
+> Owner Q3: chonks may walk in the river. The old "deep water" look (darkest down the middle, an obstacle only a hook
+> crosses) applies only with `BANK_SWITCH` off; everything below is built behind the same switch as steps 3 and 3b
+> and goes live with step 4. It must match the fountain (step 3b below): same flow direction, foam and glint style.
+
+### A. The water
+
+- **Reads as a fast, shallow ford**: knee-to-thigh deep on an orc (0.5-0.6 m) mid-channel, ankle-deep at the edges,
+  still clearly flowing down the screen. Same violet-blue family as today, but **lighter and more translucent**: the
+  old inky middle band goes.
+- **Depth gradient**: `waterDepth(x)` (one pure function, metres) = 0 at the mud edge, rising smoothly to the max
+  over the first ~1.5 m (68 units) from each edge, flat-ish across the middle. The colour follows it: wet gravel
+  showing through near the edges, a deeper but still see-through blue mid-channel with faint bed shapes under it.
+- **Riverbed**: gravel and flat stones (ambientCG CC0 gravel/riverbed textures at true world scale, or Poly Haven CC0
+  scans) visible through the water, most clearly near the edges. They are **under** the surface: blue-tinted,
+  softened, no shadow above the water, flat; nothing on the bed reads as an obstacle or cover.
+- **Edges**: the ragged wet mud edges stay (~0.2 x RIVER_W cap as before), ending in a narrow wet-gravel shelf where
+  the water starts: no cliff or step that implies a drop.
+- **Flow**: glints and flow lines drift downstream across the whole width, faster mid-channel; the broken foam line
+  at the edges moves a little; nothing loops visibly in under ~5 s. Cached base layer + light animated overlay.
+
+### B. A chonk in the water
+
+- **Water line**: the live 3D orc is clipped at the water surface (`waterLine(depth, r)` from `waterDepth` at the
+  chonk's position and its size: a chonk-6 orc wades lower on its body proportionally less); everything below is
+  hidden; a soft dark shadow on the bed under it. A thin bright foam ring sits where the body meets the surface and
+  wobbles a little. Entering and leaving, the line rises and falls smoothly with the depth: no pop at the edge.
+- **Team ring** (the orange/blue circle under a chonk) and the spawn ward are drawn on the surface, never under it.
+- **Ripples**: a ring from each footfall (timed to the walk clip's foot contacts), plus slow small rings every
+  ~1.5 s while idle. Rings are spawned at world positions and **stay in the world**, drifting downstream with the
+  flow; they expand to ~1.5 m over 0.8-1.2 s and fade. They never follow the body (that would read as sliding).
+- **Wake**: while moving, a V of foam behind the chonk and a small bow wave in front, both longer with speed and
+  pushed downstream by the current; on a turn the wake bends along the path it actually took (a trail of world
+  points), never a rigid shape swinging with the body.
+- **Splash on arrival** in the water from a drag, a throw (Giant's Arm) or a grapple pull: a crown of droplets, a
+  white foam burst and a ring, scaled to the chonk's size, 0.4-0.6 s. **Being dragged through the water**: a spray
+  at the front and a foam trail along the path.
+- **Death in the water**: the body lies half under the surface (the same clip, clipped), never on top of the water.
+
+### C. Budget, tests, Menagerie
+
+- Ripples and splashes from one pooled list (cap ~64), no per-frame allocations; river overlay + wading effects for
+  10 wading chonks within the CTO's frame budget (target <= 0.5 ms/frame at 4x throttle; the CTO judges).
+- Pure-function vitest: `waterDepth` (0 at the edge, max mid, monotonic over the ramp), `waterLine` (by depth and
+  chonk size, continuous across the edge), ripple radius/alpha over its life and its downstream drift, footfall
+  spawn times against the gait's contact times, splash size by chonk size.
+- **Menagerie** (Terrain): "Chonk wading": a chonk-0 and a chonk-6 orc walking in from the bank, across the river,
+  turning, idling mid-river and walking out; a drag through the water and a throw landing in it; game camera plus a
+  low side view. Flagged `review:`; this moves, so the review is in motion (GIFs for the owner).
+
+### D. Review images (artist report)
+
+1. 1280x720 and 1920x1080, switch on: the whole river with the fountain, two chonks wading.
+2. 2x crops: the edge shelf with the bed showing through; a chonk-0 and a chonk-6 at mid depth (water line).
+3. GIFs or 1/15 s strips (>= 4 s): a chonk entering, crossing, turning and leaving; idle ripples; a drag and a
+   throw landing (splash); before/after of the river (switch off vs on).
+
+### E. Done means (step 3c)
+
+1. The river reads as a shallow, fast ford: lighter, translucent violet-blue, bed visible near the edges, still
+   flowing (no visible loop under 5 s); nothing on the bed reads as cover.
+2. Mud edges end in a wet-gravel shelf, no drop; flow, foam and glints match the fountain's wake and bow wave.
+3. Wading chonks are cut at the water line (lower legs hidden), with a foam ring; the line moves smoothly in and
+   out with depth, never pops; team ring and ward on the surface.
+4. Ripples stay where they were made and drift downstream; footfall rings match the steps; no ring follows the body.
+5. The wake trails the real path on a turn and leans downstream; bow wave in front while moving.
+6. Splash on a drag, throw or grapple arrival, scaled to the chonk; spray and foam trail while dragged.
+7. Within the CTO's frame budget; the vitest set above passes.
+8. Menagerie entry live and flagged; GIFs listed for the owner's motion check; credits rows for any new texture.
 
 ## Rocks
 
@@ -104,7 +165,7 @@ pass (README "Ground dressing") may replace them; not this step.
    relative to the orcs.
 4. Orc-to-stall scale holds (orc about counter-to-roof height, footprint within ±6 units); a chonk-6 orc visibly
    fits every gap it is allowed through.
-5. The wider river reads as deep water: darker channel, wet ragged mud edges scaled to the width, glints and flow
+5. (switch off only; switch on: see "River: a wadeable ford") The wider river reads as deep water: darker channel, wet ragged mud edges scaled to the width, glints and flow
    across the whole width, no visible loop.
 6. <= 4 rocks per bank, mirrored, same texture and top-left light; shadows scale with the rock, same sun angle as
    stalls and orcs.
