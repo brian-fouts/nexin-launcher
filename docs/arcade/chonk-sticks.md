@@ -590,3 +590,85 @@ counter plus the 16 u the baked sprites draw behind it (measured from the PNGs' 
 3.99 s; chonk 6 5.29 s. Edge walls shortened 129 -> 119 and the stall-side blocks moved to x 178 (the 1.0 s stall
 band); walkable 297.3k (2.00x), smallest gap 94, shade 25.5%, cover 0.73 s / 1.52 s, full-team respawn and shop
 paths pass.
+
+## Hook length brief (round 2 step 6, game-designer, 2026-12-12)
+
+Owner: "hook length needs to be an upgrade". This adds a 7th shop stat, `hook_length`, and kill levels add no range.
+It uses the step 5 map: base range 818, RIVER_W 548, BANK 540, HOOK_SPEED 2460. Math only (S7). I computed the
+numbers below with the reach model, using a scratch copy of test_chonk_economy.py's formulas. The level-designer
+moves that model into the test and makes its bands pass.
+
+### Reach model (replaces "every throw at D_TYP" in test_chonk_economy.py)
+
+- Reach budget: an attacker A can hook a target B while the two players' depths from their own river edges add
+  up to at most `a = range_A + r_B - RIVER_W`. That is 292 at base vs a chonk 0. A bigger target is reachable
+  from farther.
+- Positions: the separation s (the sum of the two depths) is uniform on [0, max(a, b)].
+  - Players fight where at least the longer hook reaches.
+  - The shorter-range player can't step out of that band without also giving up their own throws.
+  - Equal range gives reach factor 1, so the old model is unchanged for builds without hook length.
+- Throw rate: A throws only while s <= a, with `P_hit(d)` at the real distance d = RIVER_W + s (flight time
+  d / hook speed, as today).
+- `rate(A, B) = mean over s of [s <= a] x P_hit(RIVER_W + s)`.
+- `TTK = expected hooks x THROW_CYCLE / rate`.
+- Base vs base TTK comes out at 16.8 s (e=35) and 22.3 s (e=70), against 16.7 / 22.3 today. Levels-per-match bands
+  (check 7) therefore stay as they are.
+- What the model leaves out: kiting. A longer hook can hold the separation band where only it reaches. Run speed
+  is the counter: it closes or opens the gap faster. This is the intended rock-paper-scissors (see feedback below).
+
+### Decisions (my computed results; the level-designer may move numbers, the bands are what count)
+
+1. **`HOOK_LENGTH_GAIN = 7` u per level** (flat, like hitbox). Level 20 = 818 + 140 = 958.
+   - From your river edge, that reaches 410 deep into the 540-deep enemy bank.
+   - The back 130 u, including every spawn slot (centres about 466 deep), stays out of reach at any range. No
+     river-edge spawn camping, ever.
+   - 8 u/level fails: highest/lowest at e=70 = 1.28 (band is <= 1.25).
+   - 6 u/level passes but is the weakest-feeling level (+6 u is about 0.7% of the range).
+2. **Kill levels add no range** (as on main). With a small +15 u per kill level, chonk 6 vs chonk 0 KD is 1.28 /
+   1.22: growing becomes a pure upside.
+3. **Kill-level slow-down stays at -8 u/s.** With the reach term, chonk 6 + 20 run speed vs chonk 0 is 0.991 (e=35)
+   / 0.944 (e=70). That is in the real band of 0.8-1.0, because the big body is also easier to reach. -10 u/s gives
+   0.94 / 0.91 but breaks the chonk-6 walk (about 6.3 s against the 6.0 limit). The chonk-0 walk (3.99 s) does not
+   depend on this.
+4. Seven stats at a flat 100 g each. The even spread is S/7 per stat, and bots buy the even spread including
+   hook_length. Gold numbers are unchanged: TTK is unchanged, so levels per match are too.
+
+My computed results at 7 u/level (S = levels spent):
+
+| Check | e=35 | e=70 |
+|---|---|---|
+| Single stat 20 vs base (band 1.15-1.50) | 1.24-1.44, hook_length 1.44, ratio 1.16 | 1.17-1.45, hook_length 1.45, ratio 1.23 |
+| S=6 singles / pairs vs even (band 0.85-1.10) | 0.96-1.02 / 0.96-1.02 | 0.95-1.02 / 0.96-1.03 |
+| S=12 | 0.92-1.02 / 0.93-1.05 | 0.90-1.04 / 0.92-1.06 |
+| S=18 | 0.90-1.02 / 0.92-1.04 (high: health+hook_length) | 0.87-1.03 / 0.90-1.06 |
+| Chonk 6 + run 20 vs chonk 0 (band 0.8-1.0) | 0.991 | 0.944 |
+
+### Feedback (what the player sees)
+
+- Tooltip: "Hook length 818 -> 825" (server `stat_text`). The aim line's end tick (step 5) moves out with every
+  level, so buying it visibly lengthens your hook.
+- Death tip when the killer's hook length is at least 5 levels above yours and the hit came from farther than your
+  range: "Out-ranged: Hook length reaches them, Run speed closes the gap".
+- Mechanic introduction: the shop already shows all six stats at once (accepted in the step 4 brief, because every
+  stat maps to something the player knows). Hook length joins them on the same terms: one line, cost plus next
+  effect.
+
+### Done means (level-designer/game-dev builds; I check the pytest output)
+
+1. `HOOK_LENGTH_GAIN` is a constant at the top of chonk.py, and `hook_range` = HOOK_RANGE + gain x level, with no
+   chonk-level term. `SHOP_STATS` has 7 entries, the server whitelist and bots include hook_length, and the cap is
+   20.
+2. test_chonk_economy.py implements the reach model above. All bands hold for 7 stats at e=35 and e=70:
+   - single stat at 20 vs base: 1.15-1.50, highest/lowest <= 1.25;
+   - every single-stat and two-stat build at S=6/12/18 vs the even spread: 0.85-1.10, with no single stat above
+     1.10 (the outrange zone is included through the reach term);
+   - checks 5-9 as before.
+3. Check 8 is restored to its real band: chonk 6 + 20 run speed vs chonk 0 KD in 0.8-1.0 at both aims. The 1.05
+   relaxation is removed.
+4. Level 20 range from your river edge stops short of every spawn slot of the enemy bank (asserted against
+   `spawn_slots` and `spawn_fallback`, with the chonk-0 radius). Level 20 range is >= 60% of the enemy bank depth,
+   so the upgrade is felt.
+5. Walk times are unchanged (3.99 s / 5.29 s).
+6. CTO: the tick test passes with every chonk at hook_length 20 and 10 hooks in flight (C26). `shopLayout(7)` fits
+   at 1280x720 without scrolling, with hotkeys 1-7 (C27). The icon passes the art gate.
+7. The death tip and the tooltip text are tested. The test's printed table is pasted here, one line per check.
