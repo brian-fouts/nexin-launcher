@@ -135,3 +135,44 @@ G4 Step 8 (C4): vitest the particle pool (≤ 300 live, objects reused, no array
 G5 Steps 12 and 15 (S3): extend `test_settings_fall_back_to_defaults` with bad `mode` values and, at step 15, the team
    count; step 15 reruns `test_view_size` and `test_room_memory` at 24 skiffs.
 G6 Step 11: "sightline lengths vs fog radius" is stale; measure sightlines vs the screen half-width (21 tiles).
+
+## V2 rework (owner corrections 2026-12-13; cto mode=plan 2026-12-13)
+
+Plan: [skimmer-skirmish.md, "Plan: v2 rework"](../arcade/skimmer-skirmish.md#plan-v2-rework-owner-corrections-2026-12-13).
+Everything above still applies unless changed here. Owner: a Pi is plenty fast, so tick cost is checked once at the
+step 8 deploy (T1 Pi), not fussed over per step. Superseded: drift/drag/ward-bounce parts of T7 and C6, every
+fall/chasm item, `clampCamera` (C7's "arena covers the canvas" zoom), the Loadout popover gating (S1 stays as a rule).
+
+V1 Movement (step 2): position += (input unit vector x speed x carrier factor + conveyor carry) x dt, wall slide,
+   no velocity state. speed x dt ≤ tile/2 (≤ 16 px a tick at TILE 32, i.e. speed + carry ≤ 480 px/s) so T5 holds
+   without sub-steps. `SKIMMER_PHYS` = {tile, tick, speed, carrier, carry}; server, bots and `OwnPredictor` use one
+   formula; JSON fixture + trace replay < 1e-6 px (T7).
+V2 Prediction: C6 limits stay (≤ 10 replayed ticks, < 20 px smoothed, ≥ 64 px snaps). A teleporter jump snaps (never
+   smoothed across). On release the drawn own ship stops the same frame (test: no residual motion after key up).
+V3 Two tile masks: `blocks_ship` (walls, low walls, platform edge, pen walls) and `blocks_shot` (walls only; bounce
+   walls reflect). Every raycast (line of fire, ricochet, seeker line, bot aim, trap sight) reads `blocks_shot`; every
+   movement, field (T3/T3b) and spawn check reads `blocks_ship`. Tests: each raycast user crosses a low wall; no
+   field or spawn lands on a low wall, pen or edge tile.
+V4 Laser origin (step 7): the server bolt carries the firing input's `seq`; the client draws its own predicted bolt at
+   once from the drawn muzzle and adopts the server bolt with that `seq` (no second bolt, no jump > 2 px; converge
+   onto the server path within 100 ms). Remote bolts are drawn from the remote ship's drawn (interpolated) muzzle and
+   converge the same way. Tests: first drawn point within 1 px of the drawn muzzle, with and without prediction, at
+   200 ms RTT; exactly one bolt drawn per shot.
+V5 Holding pen (step 3): server-enforced, not client: a pen ship can't fire or use a special, takes no damage, is not
+   in the bot sight table, can't leave the pen (pen walls are `blocks_ship` for everyone; no one else can enter).
+   `respawn_wait` int 0-30, anything else -> 5 (S3). Pen ships stay in the view (N2 unchanged).
+V6 Camera + galaxy (step 5), inside the frame budget's arena line (≤ 8 ms incl. platform):
+   - ≤ 3 parallax layers, each a pre-rendered canvas ≤ 1024² tiled with `createPattern` or ≤ 4 drawImage per
+     layer per frame; layers rendered once at load (procedural with a fixed seed, or CC0 art credited).
+   - The platform edge and drop shadow are baked into the arena chunks once; no per-frame `shadowBlur`, `filter`
+     or gradient creation.
+   - All offscreen canvases (chunks + layers) ≤ 64 MB (C2 raised from 48 for the layers); none created per frame.
+   - Camera centred on the own ship always (vitest at each arena corner); space beyond the edge, no black bars.
+V7 No popups (step 6): a vitest scan of `skimmer*.ts` forbids `toast(`, `showTip(`, `Loadout`, `popover` and DOM
+   nodes appended over the canvas; HUD canvas/DOM size identical before/after (C7). Message-line text (killer
+   names, captures) set with `textContent` only (S4). Special change by Q/click is still gated server-side by
+   `can_shop` (base or pen); Q is not a WASD key.
+V8 Deploy (step 8): before `scripts/deploy.sh`, the full arcade-backend and arcade-frontend suites pass in the queue
+   (not only test_skimmer), and matchmaker-frontend's suite passes after the rune-skiff removal (step 7 touches
+   `matchmaker-frontend/src/skimmer` and `test_shared_art.sh`). Live: B2 at 4x throttle with the galaxy on, T1 on a
+   Pi (median ≤ 3 ms, max ≤ 10 ms), N2, R1 recorded in "Built".
