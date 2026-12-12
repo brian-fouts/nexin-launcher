@@ -364,3 +364,18 @@ C44 Re-measure after step 3 (append to "Performance record"): 5v5 with 4 Flares 
 All of C31-C44 are in steps 1-4. The review step checks two items that step 3 does not state outright: C42 (each Flare
 effect <= 1 draw call, <= 64 particles in total) and C44 (draw calls/tris within +20 % of baseline). Wording nit in
 step 3: "after the six stats" should say seven.
+
+### Review inventory step 2 (mode=review, 2026-12-12, commit ea17356b): PASS
+- C31/C32 PASS: ITEMS + EFFECTS registry, buy/use/sell name no item; `Chonk.mods` only in `_inv_changed`; one
+  `self.effects` capped at MAX_EFFECTS 64 plus per-item caps (2 Flares/team, 3 live mines, recast timers).
+- C33 PASS: `_slot_ok` = `type(slot) is int` (bool refused), item whitelist, `num()` drops NaN/inf, `_target` clamps
+  to range and map, `used_tick` = one use per tick, refused after result/dead/dragged/thrown; use ends the shield.
+- C34 PASS: refund floor(0.5 x price x n/charges); sell only where `can_shop`; random-sequence test present.
+- C35 PASS: bot items time-sliced; tick test with 6 items, Flares, Walls, Bouncy asserts <= 4 ms; smoke 0.52 ms/tick.
+  `BOT_ITEMS = False` until step 8 accepted: no player can see Walls/mines yet, and the same rules apply when it flips.
+- C36 PASS (fallback accepted): catalog 8 items, 1.4 KB, longest text 124 B; out of `static()` (join was 8.9 KB),
+  sent once per `{act:"items"}` request in that player's next view, keyed by `items_v` (crc). At most one copy per
+  tick per player, so spam is bounded. `me.inv` own only; 5v5 full inventories + 4 Flares + walls/totems/mines <= 2.5 KB.
+- C37/C38/C40 PASS: one `sees()` (view + bots) with `lit()` squared-distance first; parity test; enemy mines/Flares
+  sent only per `sees_fx`. Walls block hooks and walking, not sight (rocks only): consistent with "fog only" for Flares.
+- Re-check at step 3: the client must cache the catalog by `items_v` and request it once per connection, not per frame.
