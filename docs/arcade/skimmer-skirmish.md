@@ -603,6 +603,24 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   runner; reassigned per team as bots join. Bots act in join order (`Game.bot_order`) and read their sight set in pid
   order, so a seeded match replays under any PYTHONHASHSEED (test runs 0/1/7 in subprocesses). Fixed-seed 600-tick 6v6 grab test (seed 1): Rift 1 grab, Moonstone neutral 2, switches 3;
   over seeds 1-8: Rift 1/2/0/1/0/0/1/0, Moonstone neutral 2/2/4/2/3/2/3/3, switches 3/2/2/2/3/3/4/4.
+- v2 step 2 (game-dev 2026-12-13): no momentum, low walls, no falls. `SKIMMER_PHYS` = {tile, tick, speed 240,
+  carrier 2/3, carry 200, cap 480, radius 12}; `move()` sets v = speed x input (+ conveyor carry 200) capped at 480,
+  then the wall slide on the ship mask (nearest wall face first, so a flat run never snags on a tile seam); no
+  velocity state, release = stopped the next tick. Masks (V3): `Arena.block` (walls + low walls + edge) for ships,
+  paths, goals and spawns; `solid` for every raycast (fire, ricochet, seeker sight, bot aim, trap sight). Chasms are
+  low walls (`o`); `fall`, FALL_TIME and the chasm cause are gone (view, static, CAUSES). Bounce walls (`%`) stop
+  ships like any wall and reflect lasers and seekers (angle of reflection). Rules v2 numbers: laser 800 px/s
+  (life 0.44 s), ricochet 24, seeker 360, grenade fuse 0.5 s + splash 70 to 30, bot skill table, strafing
+  reference target (REF_V_PERP 240, reverse every 1 s): hit tables and DPS match Rules v2 exactly. Bots on a
+  conveyor aim their input so speed x input + carry points along their path. Client: `moveSkiff` mirrors the
+  server (trace fixture regenerated, < 1e-6), `OwnPredictor` stops the drawn ship the frame the key is released
+  (the in-flight tick's few px stay as an offset that holds while still), a jump of 64 px or more (teleporter,
+  respawn) snaps for your own ship and for remote ones; low walls drawn as a slab (art pass later). N2 fix: sound-only
+  events (shot, wisp, toss) no longer carry x/y/tm. `skimmer_metrics` gate 7 (fall hazards) dropped.
+  Host numbers (pytest, Mac): T1 tick median 0.65-0.86 ms, max 2.0-2.8 ms (12 bots, 200 bolts); N2 median
+  2.3 KB, 8111 B worst at the projectile cap (limit 8192); R1 1.12 MB; T3b p99 0.59-0.72 ms. Courtyard 2v2 bots
+  capture less at the lower top speed (2 caps in 2 matches, was 3; gate relaxed to 2 until the v2 step-4 arenas).
+  `drawSkiff` still calls `fallLook(0)` (identity) so the artist's concurrent drawSkiff work isn't touched.
 
 ## Owner input so far
 
