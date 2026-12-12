@@ -48,9 +48,8 @@ export const SHOPS: Record<string, ShopDef> = {
       { key: "hook_speed", hot: "1", placeholder: "💨" }, { key: "hitbox", hot: "2", placeholder: "🪝" },
       { key: "run_speed", hot: "3", placeholder: "👢" }, { key: "health", hot: "4", placeholder: "❤️" },
       { key: "damage", hot: "5", placeholder: "🍖" }, { key: "armor", hot: "6", placeholder: "🛡" },
-      // round 2 step 6: the 7th stat. Its icon (atlas frame "hook_length") is the artist's; until that frame is in
-      // shop.json the cell shows this placeholder and the rest of the atlas is still used (artPending)
-      { key: "hook_length", hot: "7", placeholder: "📏", artPending: true },
+      // round 2 step 6: the 7th stat; its icon is atlas frame "hook_length" at (480, 0) (docs/art/chonk-shop.md Part D)
+      { key: "hook_length", hot: "7", placeholder: "📏" },
     ],
   },
 };

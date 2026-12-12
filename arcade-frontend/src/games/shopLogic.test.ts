@@ -112,7 +112,8 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
     expect((a as unknown as { image: string }).image).toMatch(/^shop-[0-9a-f]{8}\.png$/);
     const at = Object.fromEntries(Object.entries(a.frames).map(([k, f]) => [k, [f.x, f.y]]));
     expect(at).toEqual({ hook_speed: [0, 0], hitbox: [160, 0], run_speed: [320, 0], hook_length: [480, 0], health: [0, 160], damage: [160, 160], armor: [320, 160] });
-    expect(atlasProblems(a, [...SHOPS["chonk-sticks"].items.map((i) => i.key), "hook_length"])).toEqual([]);
+    expect(artPendingKeys(SHOPS["chonk-sticks"])).toEqual([]); // the frame is in: no placeholder cell
+    expect(atlasProblems(a, SHOPS["chonk-sticks"].items.map((i) => i.key))).toEqual([]);
   });
   it("only games that ship an atlas fetch one (no shop.json 404s)", () => {
     const shipped = Object.keys(ATLASES).map((k) => k.split("/").slice(-2)[0]).sort();
