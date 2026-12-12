@@ -30,6 +30,7 @@ export const LIMITS = [
   ["P4", "sprite MB", (r) => r.spriteMB, 48],
   ["P4", "sprites live over 13x2 + composites in use", (r) => r.spritesLive - (r.spritesInUse ?? r.spritesLive), 26],
   ["P5", "units + wagons + fx calls (P5 12 + P7 14)", (r) => r.groupCalls.units ?? 0, 26],
+  ["P4", "building bakes in the measured window (steady play re-bakes nothing)", (r) => r.bakes ?? 0, 0],
   ["P8", "WebGL contexts", (r) => r.glContexts, 3], ["P8", "heap growth MB/s", (r) => r.heapMBps, 1],
 ];
 
@@ -75,6 +76,7 @@ async function main() {
   const heap0 = await evalJs("performance.memory.usedJSHeapSize");
   await evalJs("window.__castleFrames.length = 0"); // (the counters' own array: 1200 at most, > 10 s at 60 fps)
   const samples = [];
+  const bakes0 = await evalJs("window.__castlePerf?.bakes ?? 0");
   const m0 = Date.now();
   for (let i = 0; i < secs; i++) { await sleep(1000); samples.push(await evalJs("JSON.parse(JSON.stringify(window.__castlePerf))")); }
   const heap1 = await evalJs("performance.memory.usedJSHeapSize"), dur = (Date.now() - m0) / 1000;
@@ -97,6 +99,7 @@ async function main() {
     calls: r2(mean((x) => x.calls)), tris: Math.round(mean((x) => x.tris)),
     groupCalls: Object.fromEntries(Object.keys(last.groupCalls).map((k) => [k, r2(mean((x) => x.groupCalls[k]))])),
     spritesLive: last.spritesLive, spritesInUse: last.spritesInUse, spriteMB: last.spriteMB, spriteBaseMB: last.spriteBaseMB, spriteStep: last.spriteStep, glContexts: last.glContexts,
+    bakes: (last.bakes ?? 0) - bakes0, bakes10s: last.bakes10s,
     heapMB: r2(heap1 / 1048576), heapMBps: r2((heap1 - heap0) / 1048576 / dur),
   };
   const checks = LIMITS.filter(([p]) => !only || only.includes(p)).map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));

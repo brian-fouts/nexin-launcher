@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import castle from "./castle.ts?raw";
 import buildings from "./castleBuildings.ts?raw";
-import { BASE_CAP, DECODE, LIN_SCALE, SPRITE_MB, STEPS, aces, bakeStep, baseEvict, composite, contentBox, spriteBudget, type SpriteEntry } from "./castleSpriteLogic";
+import { BAKES_PER_FRAME, BAKE_SLOW_MS, BASE_CAP, BakeBudget, DECODE, LIN_SCALE, SPRITE_MB, STEPS, aces, bakeStep, baseEvict, composite, contentBox, spriteBudget, type SpriteEntry } from "./castleSpriteLogic";
 
 const MB = 1048576;
 
@@ -122,5 +122,49 @@ describe("P4 with levels 1-10 (plan 2026-12-12 step 4): per-(kind, level) bakes 
 
   it("castle.ts asks for a layer's sprites grouped by (kind, level) (one bake serves all its colours)", () => {
     expect(castle).toMatch(/\[\.\.\.rows\]\.sort\(byKindLevel\)/);
+  });
+});
+
+describe("bake budget (CTO review of step 4: one bake a frame, a slow one skips the next frame)", () => {
+  it("five bake requests in one frame run only one; the next frame runs one more", () => {
+    expect(BAKES_PER_FRAME).toBe(1);
+    const b = new BakeBudget();
+    let t = 1000, ran = 0;
+    const clock = () => t;
+    for (let i = 0; i < 5; i++) b.run(clock, () => ++ran);
+    expect(ran).toBe(1);
+    t += 17;
+    for (let i = 0; i < 5; i++) b.run(clock, () => ++ran);
+    expect(ran).toBe(2);
+    expect(b.total).toBe(2);
+  });
+
+  it("a stubbed 30 ms bake skips the next frame, and the frame after bakes again", () => {
+    const b = new BakeBudget();
+    let t = 0, ran = 0;
+    const clock = () => t;
+    expect(b.run(clock, () => { t += 30; return ++ran; })).toBe(1); // slow: > BAKE_SLOW_MS
+    expect(30).toBeGreaterThan(BAKE_SLOW_MS);
+    t += 2; // the next frame
+    expect(b.run(clock, () => ++ran)).toBeNull();
+    t += 16; // the frame after
+    expect(b.run(clock, () => ++ran)).toBe(2);
+  });
+
+  it("a fast bake does not skip the next frame; recent() counts the last 10 s", () => {
+    const b = new BakeBudget();
+    let t = 0;
+    const clock = () => t;
+    b.run(clock, () => { t += 3; return 1; });
+    t += 14;
+    expect(b.run(clock, () => 2)).toBe(2);
+    expect(b.recent(t)).toBe(2);
+    expect(b.recent(t + 10001)).toBe(0);
+  });
+
+  it("CastleBuildings bakes through the budget, and the game publishes the bake count", () => {
+    expect(buildings).toMatch(/this\.bakes\.run\(/);
+    expect(buildings).not.toMatch(/BAKES_PER_FRAME = 3/);
+    expect(castle).toMatch(/bakes: towers\?\.bakes\.total/);
   });
 });

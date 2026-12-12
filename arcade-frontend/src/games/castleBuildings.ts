@@ -10,13 +10,11 @@ import { flatten, type CastlePiece, type Model } from "../td/render/art";
 import { buildCastle } from "../td/render/castle";
 import { loadRock } from "./stoneShader";
 import { RECIPES, SPRITE_PX, bakePx, levelRecipe } from "./castleBuildingsLogic";
-import { LIN_SCALE, SPRITE_MB, baseEvict, composite, contentBox, spriteBudget } from "./castleSpriteLogic";
+import { BakeBudget, LIN_SCALE, SPRITE_MB, baseEvict, composite, contentBox, spriteBudget } from "./castleSpriteLogic";
 import { BakeRig, loadKit, recipeGeometry, type Kit } from "./castleKitGeometry";
 import { COLORS } from "../util";
 import { perfRenderer } from "./castlePerf";
 
-/** New sprites baked per 16 ms at most (a match's first frames ask for many at once). */
-const BAKES_PER_FRAME = 3;
 /** A composite asked for this recently is on screen (the build bar asks every frame; ms). */
 const SHOWN_MS = 250;
 /** A composite not on the map nor asked for this long is dropped (ms). */
@@ -36,7 +34,8 @@ export class CastleBuildings {
   readonly tris = new Map<string, number>();
   private geos = new Map<string, THREE.BufferGeometry>();
   private rig: BakeRig | null = null;
-  private budget = { t: 0, n: 0 };
+  /** New bakes: one a frame, none in the frame after a slow one (castleSpriteLogic BakeBudget); `bakes` counts them. */
+  readonly bakes = new BakeBudget();
 
   /** `palette`: the colour per player colour index (the shared arcade palette); `kinds`: which recipes (all by
    *  default). */
@@ -105,9 +104,9 @@ export class CastleBuildings {
     if (base) base.used = now;
     if (!base) {
       // a level not baked yet: the building one level down (or at level 1) stands in until it is
-      if (!this.spend(this.budget, BAKES_PER_FRAME, now)) return have ?? (lvl > 1 ? this.sprite(kind, player, step, lvl - 1) : null);
-      base = this.bakeBase(kind, lvl) ?? undefined;
-      if (!base) return have ?? null;
+      this.bakes.run(() => performance.now(), () => this.bakeBase(kind, lvl));
+      base = this.bases.get(kl);
+      if (!base) return have ?? (lvl > 1 ? this.sprite(kind, player, step, lvl - 1) : null);
     }
     if (!this.spend(this.cBudget, COMPOSITES_PER_FRAME, now)) return have ?? null;
     const [, , bw, bh] = base.box;
@@ -187,12 +186,9 @@ export class CastleBuildings {
     const n = this.palette.length, pc = ((player % n) + n) % n, key = `${kind}:${pc}`;
     const have = this.imgs.get(key);
     if (have || !this.rig || !this.geos.has(kind)) return have ?? null;
-    const now = performance.now();
-    if (now - this.budget.t > 16) this.budget = { t: now, n: 0 };
-    if (this.budget.n >= BAKES_PER_FRAME) return null;
-    this.budget.n++;
-    const img = this.rig.bake(this.geos.get(kind)!, this.palette[pc], bakePx(this.imgs.size, kind), RECIPES[kind].draw);
-    this.imgs.set(key, img);
+    const rig = this.rig;
+    const img = this.bakes.run(() => performance.now(), () => rig.bake(this.geos.get(kind)!, this.palette[pc], bakePx(this.imgs.size, kind), RECIPES[kind].draw));
+    if (img) this.imgs.set(key, img);
     return img;
   }
 

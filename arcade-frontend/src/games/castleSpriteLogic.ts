@@ -91,3 +91,47 @@ export function baseEvict(entries: readonly { key: string; used: number }[], kee
   if (entries.length <= cap) return [];
   return [...entries].filter((e) => e.key !== keep).sort((a, b) => a.used - b.used).slice(0, entries.length - cap).map((e) => e.key);
 }
+
+/** New building bakes per 16 ms frame at most (CTO review of step 4: an L10 bake is 4-10 ms unthrottled, ~4x that on
+ *  a slow CPU; 3 a frame froze one for ~115 ms). The level-below stand-in covers a building until its bake runs. */
+export const BAKES_PER_FRAME = 1;
+/** A bake slower than this (ms) skips baking in the next frame. */
+export const BAKE_SLOW_MS = 8;
+
+/** Whether a bake may run now, at most `perFrame` a `frameMs` window and none in the frame after a slow one; counts
+ *  every bake (the bench's `bakes`: 0 in steady play) and keeps the last 10 s of them. Pure (tested). */
+export class BakeBudget {
+  total = 0;
+  private t = -Infinity;
+  private n = 0;
+  private skipUntil = -Infinity;
+  private times: number[] = [];
+  constructor(readonly perFrame = BAKES_PER_FRAME, readonly frameMs = 16, readonly slowMs = BAKE_SLOW_MS) {}
+
+  /** A bake may start at `now` (and is counted against this frame). */
+  take(now: number): boolean {
+    if (now < this.skipUntil) return false;
+    if (now - this.t > this.frameMs) { this.t = now; this.n = 0; }
+    if (this.n >= this.perFrame) return false;
+    this.n++;
+    return true;
+  }
+
+  /** A bake that started at `t0` ended at `t1`: counted; a slow one keeps the next frame free of bakes. */
+  done(t0: number, t1: number) {
+    this.total++;
+    this.times.push(t1);
+    while (this.times.length && t1 - this.times[0] > 10000) this.times.shift();
+    if (t1 - t0 > this.slowMs) this.skipUntil = t1 + this.frameMs;
+  }
+
+  /** `bake()` timed with `clock`, if this frame may bake; null if not. */
+  run<T>(clock: () => number, bake: () => T): T | null {
+    const t0 = clock();
+    if (!this.take(t0)) return null;
+    try { return bake(); } finally { this.done(t0, clock()); }
+  }
+
+  /** Bakes in the last 10 s before `now`. */
+  recent(now: number): number { let k = 0; for (const t of this.times) if (now - t <= 10000) k++; return k; }
+}
