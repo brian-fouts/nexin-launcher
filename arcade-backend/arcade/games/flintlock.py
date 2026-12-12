@@ -149,6 +149,53 @@ class Arena:
         self.powerups = [self._pt(p) for p in spec["powerups"]]
         self.barrels = [self._pt(b) for b in spec["barrels"]] + [self._pt(mx(b)) for b in spec["barrels"]]
         self._fields: dict = {}
+        # J6: the jump edges are built once per arena layout (module cache) and shared by every game and every field()
+        key = tuple(self.grid)
+        if key not in _JUMP_EDGES:
+            _JUMP_EDGES[key] = self._jump_edges()
+        self.jumps, self.jumps_in = _JUMP_EDGES[key]
+
+    def _jump_edges(self):
+        """Bot jump edges (step 2, the G2 gap rule). From a tile whose neighbour in one of the 4 directions is a cliff
+        down, scan straight on: every tile that is the first one at its height along the line (so all tiles before it
+        are lower ground, the gap) is a landing when `reach(drop) >= gap + 3R` (take off R back from the edge, come
+        down at least R onto the far tile). The scan ends at a wall, at ground above the takeoff (a jump never goes
+        up: "ground > z blocks") or once even a drop to level 0 can't carry the gap. Returns (forward: tile -> [(to,
+        (dx, dy), tiles)], reverse: tile -> [(from, tiles)]); a jump costs the tiles it crosses in the field."""
+        fwd, rev = {}, {}
+        reach_of = {}
+        hgt, cols, rows = self.hgt, self.cols, self.rows
+        for cy in range(rows):
+            for cx in range(cols):
+                lv = hgt[cy][cx]
+                if lv is None:
+                    continue
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = cx + dx, cy + dy
+                    if not (0 <= nx < cols and 0 <= ny < rows) or hgt[ny][nx] is None or hgt[ny][nx] >= lv - 0.51:
+                        continue  # not a ledge this way: walk (or it's a wall / higher ground)
+                    if lv not in reach_of:
+                        reach_of[lv] = reach(lv)  # the furthest any jump from this level can carry
+                    top = None  # the highest ground seen so far along the line
+                    k = 1
+                    while 0 <= nx < cols and 0 <= ny < rows:
+                        to = hgt[ny][nx]
+                        if to is None or to > lv:
+                            break
+                        gap = (k - 1) * TILE
+                        if gap + 3 * R > reach_of[lv]:
+                            break
+                        if top is None or to > top:
+                            top = to
+                            drop = lv - to
+                            if drop not in reach_of:
+                                reach_of[drop] = reach(drop)
+                            if reach_of[drop] >= gap + 3 * R:
+                                fwd.setdefault((cx, cy), []).append(((nx, ny), (dx, dy), k))
+                                rev.setdefault((nx, ny), []).append(((cx, cy), k))
+                        k += 1
+                        nx, ny = nx + dx, ny + dy
+        return fwd, rev
 
     @staticmethod
     def _pt(p):
@@ -201,28 +248,59 @@ class Arena:
         n = int(math.hypot(x2 - x1, y2 - y1) // 24) + 1
         return any(self.level(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n) is None for i in range(1, n))
 
-    def field(self, goal):
-        """Walking distance (in tiles) from every tile to `goal` (a tile), by the walking rules; cached per goal."""
-        if goal in self._fields:
-            return self._fields[goal]
+    def field(self, goal, jumps=False):
+        """Distance (in tiles) from every tile to `goal` (a tile), by the walking rules plus, with `jumps`, the jump
+        edges (a jump costs the tiles it crosses); cached per goal. Without jumps it is a BFS; with them a bucketed
+        Dijkstra over the same grid plus the reverse jump adjacency (J6: no per-call edge search)."""
+        key = (goal, jumps)
+        if key in self._fields:
+            return self._fields[key]
         far = 10 ** 6
         f = [[far] * self.cols for _ in range(self.rows)]
         gx, gy = goal
+        self._fields[key] = f
         if self.hgt[gy][gx] is None:
-            self._fields[goal] = f
             return f
         f[gy][gx] = 0
-        q = deque([goal])
-        while q:
-            cx, cy = q.popleft()
-            for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
-                # the field runs backwards: I can come from (nx, ny) to (cx, cy) if walking that way is allowed
-                if 0 <= nx < self.cols and 0 <= ny < self.rows and f[ny][nx] == far and self.hgt[ny][nx] is not None \
-                        and self.can_walk(self.hgt[ny][nx], cx, cy):
-                    f[ny][nx] = f[cy][cx] + 1
-                    q.append((nx, ny))
-        self._fields[goal] = f
+        hgt, cols, rows, can_walk = self.hgt, self.cols, self.rows, self.can_walk
+        if not jumps:
+            q = deque([goal])
+            while q:
+                cx, cy = q.popleft()
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    # the field runs backwards: I can come from (nx, ny) to (cx, cy) if walking that way is allowed
+                    if 0 <= nx < cols and 0 <= ny < rows and f[ny][nx] == far and hgt[ny][nx] is not None \
+                            and can_walk(hgt[ny][nx], cx, cy):
+                        f[ny][nx] = f[cy][cx] + 1
+                        q.append((nx, ny))
+            return f
+        # Dial's algorithm (costs are small whole tiles): one bucket per distance, no heap
+        rev = self.jumps_in
+        buckets = [[goal]]
+        d = 0
+        while d < len(buckets):
+            for cx, cy in buckets[d]:
+                if f[cy][cx] != d:
+                    continue  # reached cheaper since it was queued
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < cols and 0 <= ny < rows and d + 1 < f[ny][nx] and hgt[ny][nx] is not None \
+                            and can_walk(hgt[ny][nx], cx, cy):
+                        f[ny][nx] = d + 1
+                        if len(buckets) <= d + 1:
+                            buckets.append([])
+                        buckets[d + 1].append((nx, ny))
+                if (cx, cy) in rev:
+                    for (nx, ny), k in rev[(cx, cy)]:
+                        if d + k < f[ny][nx]:
+                            f[ny][nx] = d + k
+                            while len(buckets) <= d + k:
+                                buckets.append([])
+                            buckets[d + k].append((nx, ny))
+            d += 1
         return f
+
+
+_JUMP_EDGES: dict = {}  # grid -> (forward, reverse) jump edges (J6: built once per arena layout)
 
 
 class Gunner:
@@ -1073,7 +1151,7 @@ class Game(BaseGame):
         if g.hp < 50 and g.inv["tonic"] and g.heal <= 0:
             self.use(g, "tonic")
         # walk the distance field toward the goal tile
-        g.mx, g.my = self._bot_steer(g, ai["goal"])
+        g.mx, g.my = self._bot_steer(g, ai["goal"], jumps=True)
         # fight: the nearest enemy on my screen, in my gun's reach (carriers first)
         foes = [e for e in self._bot_look(g) if e.shield <= 0]  # never a target in their spawn grace
         g.fire = False
@@ -1136,12 +1214,15 @@ class Game(BaseGame):
             return enemy["x"], enemy["y"]  # escort the carrier
         return ar.w / 2, ar.h / 2
 
-    def _bot_steer(self, g, goal):
+    def _bot_steer(self, g, goal, jumps=False):
+        """The way to walk toward `goal` down the distance field. `jumps` (bots only; a right-click walk never jumps
+        for you): the field includes the jump edges, and when the best way on from this tile is a jump, walk to the
+        ledge on the tile's centre line and jump straight off it (J6: an O(1) read of this tile's edges)."""
         ar = self.arena
         gx, gy = ar.tile(clamp(goal[0], 1, ar.w - 1), clamp(goal[1], 1, ar.h - 1))
         if ar.hgt[gy][gx] is None:
             return 0.0, 0.0
-        f = ar.field((gx, gy))
+        f = ar.field((gx, gy), jumps)
         cx, cy = ar.tile(g.x, g.y)
         here = f[cy][cx]
         if here == 0:
@@ -1152,11 +1233,37 @@ class Game(BaseGame):
         for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
             if 0 <= nx < ar.cols and 0 <= ny < ar.rows and f[ny][nx] < best and ar.can_walk(lv, nx, ny):
                 best, nxt = f[ny][nx], (nx, ny)
+        if jumps and not g.air:
+            walk = best + 1 if nxt else here + 1  # what walking on costs (ties walk: no cooldown spent)
+            way, top = None, walk
+            for (tx, ty), d, k in ar.jumps.get((cx, cy), ()):
+                if f[ty][tx] + k < top:  # strictly better than walking on: jump
+                    way, top = d, f[ty][tx] + k
+            if way is not None:
+                return self._bot_jump(g, cx, cy, way)
         if nxt is None:
             return 0.0, 0.0
         tx, ty = (nxt[0] + 0.5) * TILE, (nxt[1] + 0.5) * TILE
         # cut the corner a little: aim between the next tile's centre and the one after when it's straight on
         d = dist(g.x, g.y, tx, ty) or 1
+        return (tx - g.x) / d, (ty - g.y) / d
+
+    def _bot_jump(self, g, cx, cy, way):
+        """Walk to the ledge of tile (cx, cy) on its centre line (walking stops R short of a cliff down) and, once
+        there, square to the edge and off cooldown, jump straight along `way`."""
+        dx, dy = way
+        ox, oy = (cx + 0.5) * TILE, (cy + 0.5) * TILE
+        along = (g.x - ox) * dx + (g.y - oy) * dy
+        side = (g.x - ox) * -dy + (g.y - oy) * dx
+        if along >= TILE / 2 - R - 3 and abs(side) <= 6:
+            if g.jump_cd <= 0 and g.stuck <= 0:
+                g.mx, g.my = float(dx), float(dy)
+                self._jump(g)
+            return float(dx), float(dy)
+        tx, ty = ox + dx * (TILE / 2 - R), oy + dy * (TILE / 2 - R)
+        d = dist(g.x, g.y, tx, ty)
+        if d < 1:
+            return float(dx), float(dy)
         return (tx - g.x) / d, (ty - g.y) / d
 
     def _bot_look(self, g):

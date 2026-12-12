@@ -878,6 +878,23 @@ onto the far tile). Flat, that allows gaps up to 176 u: 2 tiles (128) pass, 3 ti
 - **G3 tuning record:** the dodge window, the time per jump with the feet above 32 u, is `dodge_window(32)` =
   0.318 s of the 0.55 s airtime. The test caps it at 0.35 s.
 
+**Step 2 built (2026-12-12).** Bots jump:
+- `Arena._jump_edges()` builds the edges from the static grid (the same one every player is sent, so bots plan only
+  on what a player sees). An edge starts only on a tile whose neighbour is a cliff down. Scanning straight on, each
+  tile that is the first at its height on the line (every tile before it is lower: the gap) is a landing when
+  `reach(drop) >= gap + 3R` (G2, the imported `reach`). The scan stops at a wall, at ground above the takeoff, or once
+  even a drop to level 0 can't carry the gap. So a ledge gets both a drop into the gap and, if G2 allows, the jump
+  across it.
+- J6: edges are cached per arena layout at module level and shared by every game. `field(goal, jumps=True)` is a
+  bucketed Dijkstra over walking plus the reverse jump list (a jump costs the tiles it crosses). Measured on the Mac:
+  edge build 0.4-0.5 ms, one field 0.4-0.5 ms. `_bot_steer` reads the current tile's edges (O(1)) and jumps only when
+  that is strictly shorter than walking on. The bot walks to the ledge on the tile's centre line, then jumps
+  straight off it when off cooldown.
+- A right-click walk (humans) keeps the walking-only field and never jumps for you.
+- 600 ticks x 12 bots: the bots' steering time with edges is within +-1% of the step-1 time (asserted <= 10%). The
+  whole step moved -5% to +11% by run, because jumping bots end up elsewhere. In a 5-minute 12-bot match, bots
+  jumped 83 times on Quarry and 12 times on Old Fort. Old Fort has fewer ledges: its gaps come in step 3.
+
 **Done means** (verifier, arcade.loki-console.com Flintlock Flags vs bots, both arenas):
 - The bar shows "Jump (Space)" and there is no "Roll" anywhere.
 - At the game camera (~25 px), a jumping Gunner can be told apart from a running one in the 12-frame strip (A6).
