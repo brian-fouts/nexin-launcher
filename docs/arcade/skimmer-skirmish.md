@@ -32,20 +32,168 @@ Code (planned):
 - `arcade-frontend/src/games/skimmer.ts` (drawing, input) + `skimmerLogic.ts` (DOM-free, tested).
 - Tests: `arcade/tests/test_skimmer.py`, `skimmerLogic.test.ts` (+ per-step files below).
 
-## What makes it fun (final, game-designer step 1)
+## What makes it fun (v2, game-designer 2026-12-13; follows the owner's corrections)
 
-- **Drift is the skill.** Skiffs carry momentum (coast 3.75 tiles from top speed, brake 1.2 tiles): you skid round
-  corners, strafe while sliding and line up shots mid-drift. Easy to steer, hard to steer well.
-- **Every duel is short and readable.** Two Normal skiffs trade for about 2 s; you can see why you lost (the death
-  screen names the killer and the special) and what beats it (each special lists its counter in the Loadout).
-- **Four specials, four jobs, none best.** Bouncing beam for bank shots, homing wisp at long range, fire flask at
-  mid range and round corners, rune trap against chasers. Each is best somewhere and weak somewhere (table below).
-- **The map fights back.** Currents push carriers off line, portal stones are shortcuts carriers can't use, and
-  chasms punish a sloppy skid. Every route home is a trade-off.
-- **CTF that never stalls:** a capture never needs your own banner home, traps can't ring a banner stand, time
-  limit, 3 captures ahead ends it, sudden death on a tie. Target 2-6 captures per 10-min match.
+- **Stop-start dodging is the skill.** No momentum: you move only while a key is held and stop the instant you let
+  go. Reversing a strafe at the right moment beats a led shot; the hitscan ricochet laser is the answer to a good
+  dodger.
+- **Every duel is short and readable.** Two Normal ships trade for about 1.6 s. The bottom HUD message line names
+  your killer, the weapon and its counter, and keeps it there until you leave the holding pen.
+- **Four specials, four jobs, none best.** Ricochet laser up close and round corners, seeker missile at range,
+  grenade over low walls and into groups, mine against chasers. Each is best somewhere and weak somewhere.
+- **The platform fights back.** Low walls block ships but not shots, bounce walls turn any shot into a bank shot,
+  conveyors carry you but stop a flag carrier going against them, teleporters are shortcuts carriers can't use.
+- **CTF that never stalls:** a capture never needs your own flag home, mines can't ring a flag stand, time limit,
+  3 captures ahead ends it, sudden death on a tie. Target 2-6 captures per 10-min match.
 
-## Rules (game-designer, step 1, 2026-12-12)
+## Rules v2 (game-designer, step 1 of the v2 rework, 2026-12-13)
+
+**Supersedes Rules v1 below wherever they conflict** (movement, chasms/falls, currents as push, names, Loadout,
+respawn, bot aim and the special numbers). The owner's 2026-12-13 corrections are authoritative. All numbers come
+from the formulas shown; no simulation. Units: 1 tile = 32 px, tick 30 Hz. Shown names are space names; code ids
+stay generic.
+
+### Movement (no momentum)
+
+`v = speed * unit(input) * carrier_factor + carry(conveyor under the ship centre)`; no input = 0 the same tick.
+
+| Quantity | Value | Why |
+|---|---|---|
+| ship speed | 240 px/s (7.5 tiles/s) | as v1 top speed; arena gates stay comparable |
+| carrier factor | 2/3 -> carrier 160 px/s | keeps captures 2-6 on the step-11 arenas (below) |
+| conveyor carry `c` | 200 px/s along the arrow | **carrier 160 ≤ c 200 < ship 240** |
+| riding a conveyor | 440 px/s (cap speed + carry ≤ 480; 14.7 px/tick < half a tile: no tunnelling) | |
+| a ship against a conveyor | 240 - 200 = 40 px/s (gets through slowly) | |
+| a carrier against a conveyor | 160 - 200 = -40 px/s (pushed back, no headway) | the ARC carrier rule from the physics |
+| across a conveyor / standing on one | carried 200 px/s along the arrow; nothing carries on once off it | not momentum |
+| ship radius | 12 px | |
+| walls | slide (the component into the wall is dropped); **bounce walls stop ships like any wall** | |
+| low walls (old chasms) | block ships; every shot and line of sight passes over | no holes, no falling |
+| teleporters | jump to the partner; 2.0 s before a ship can use one again; carriers never jump | |
+
+### Health, shield, holding pen
+
+- HP 100, no regen. On death the ship goes to its team's **holding pen** for the lobby's **Respawn wait** (0-30 s,
+  default 5). In the pen: moves inside only, can't fire, can't be hurt, isn't in the bot sight table, may change
+  special. Then it appears at a spawn.
+- **Spawn shield stays: 3.0 s** from leaving the pen, may fire, ends early once you leave your base zone (6 tiles
+  from your flag stand). Check: a Normal duel at 4 tiles takes `100 / (60 x 0.81 + 13.8)` = 1.6 s < 3.0 s, so a
+  fresh ship beats a lone spawn camper.
+
+### Laser and energy (left mouse)
+
+| | Value | Formula |
+|---|---|---|
+| damage | 12 | 9 hits to kill |
+| fire cooldown | 0.2 s (5/s) | burst DPS 60 x hit chance |
+| speed / range | **800 px/s** (was 600), 11 tiles (life 0.44 s) | a shorter flight time, so a reversal mid-flight is rarer |
+| hit radius | 3 px (+12 ship = 15) | |
+| energy | 100 max, 10 a shot, regen 25/s | sustained 30 DPS x hit; full bar = 20 shots in 4 s |
+| bounce walls | a laser reflects off a bounce wall (angle of reflection) within its 11-tile range; plain walls stop it | |
+
+### Hit model: the strafing reference target
+
+The reference target strafes across the line of fire at full speed (240 px/s) and **reverses every X = 1.0 s**
+(a triangle wave; no momentum, so reversal is instant). For a shot with flight time `t = d / shot_speed`, the
+target's phase is uniform: with the next reversal `r` away, its lateral move is `v t` if `r ≥ t`, else
+`v (2r - t)`. The shooter aims `lead x v t` ahead. Miss distance `b = move - lead v t`; aim noise
+`sigma = path_length x tan(aim_error)`; `P = mean over phase of ½[erf((R-b)/(σ√2)) + erf((R+b)/(σ√2))]`, R = 15 px.
+Hitscan has t = 0 (no reversal can save you). A bank shot uses the whole path length for sigma (reflection keeps
+the angle error), so bounce walls extend where a shot works without changing its DPS at a given path length.
+
+### Bot skill (lobby setting, default Normal)
+
+| Skill | aim error | lead | reaction | laser hit at 4 / 8 / 12 tiles vs the reference target |
+|---|---|---|---|---|
+| Easy | 7.0° | 0.7 | 0.6 s | 0.50 / 0.24 / 0.15 |
+| **Normal** | 3.5° | 0.9 | 0.35 s | 0.81 / **0.45** / 0.27 |
+| Hard | 2.0° | 1.0 | 0.2 s | 0.87 / 0.65 / 0.41 |
+
+Normal at 8 tiles = 0.45 (target 40-50%: PASS). Lead uses the target's current velocity (no drift to estimate).
+Reaction = from first sight to the first shot and to a new target. Bots use the same energy, specials and pen.
+
+### Specials (right mouse; one at a time; cooldown only)
+
+| Special (id) | Numbers | Best range, P or E | DPS at best (Normal) | Counter (message-line text) |
+|---|---|---|---|---|
+| Ricochet laser (`ricochet`) | **24 dmg** (was 26), cd 1.6 s, hitscan, ≤ 3 bounces off **every** wall, total ≤ 640 px | 3 tiles, P 0.98 | 24 x 0.98 / 1.6 = **14.7** | Keep your distance: weak past 6 tiles |
+| Seeker missile (`seeker`) | 42 dmg, cd 2.6 s, **360 px/s** (was 300), turns 120°/s (turn radius 172 px), life 3 s, homes on a target on the shooter's screen with a clear line; reflects off bounce walls | 6-9 tiles, P 0.85 (lost to line breaks) | 42 x 0.85 / 2.6 = **13.7** | Close in (it turns too wide), break the line, or outrun it from far off |
+| Grenade (`grenade`) | lobbed to the cursor (≤ 7 tiles) over low walls, **bursts 0.5 s after the throw** (was a 1.0 s fuse), splash 64 px: **70 at centre -> 30 at edge** (was 50 -> 20), cd 2.8 s | 3-7 tiles, E 38.9 (3 t) / 37.8 (5 t) / 36.4 (7 t) | 38.9 / 2.8 = **13.9** | Keep moving: one reversal takes you out of the splash |
+| Mine (`mine`) | 65 dmg, radius 20 px, cd 2.5 s, arms 0.5 s, ≤ 3 per ship, ≤ 8 per team, seen by enemies within 3 tiles, one laser breaks it | a chaser ≥ 3.75 tiles behind (`speed x arm`), P 0.5 | 65 x 0.5 / 2.5 = **13.0** | Don't chase straight in their wake; shoot it |
+
+Why the changes: with instant reversal, a 1.0 s grenade fuse almost never lands (E 14 at 0.8 s), so it bursts at
+0.5 s with more damage; the seeker must close on a fleeing ship inside its 3 s life (at 360 px/s it gains 120 px/s:
+9 tiles in 2.4 s); the ricochet gets the hitscan edge against reversals, so its damage drops to stay in the band.
+Mine P 0.5: a chaser sees a mine for 96 / 240 = 0.40 s and needs 32 / 240 = 0.13 s to sidestep, so it dodges only
+when it reacts within 0.27 s (Hard bots, alert humans): about 0.85 miss the mine, times about 0.6 that follow your
+line inside its life.
+
+Mean best DPS 13.8; spread -6% .. +6% (target ±15%: PASS). Range table (Normal aim, DPS):
+
+| Tiles | 3 | 6 | 9 | 12 |
+|---|---|---|---|---|
+| ricochet | **14.7** | 11.5 | 8.6 | 6.7 |
+| seeker | 8.1 | **13.7** | **13.7** | **9.7** (a ship fleeing from 12 tiles outruns its life) |
+| grenade | 13.9 | 13.3 | 0 (≤ 7) | 0 |
+| mine (chasers only) | 13.0 | 0 | 0 | 0 |
+
+No special leads at every range. The ricochet is the only shot a reversal can't dodge and reaches round any corner.
+Bolts reach round a corner only off a bounce wall. The grenade is the only one that lands behind a low wall from above
+and hits several ships. The mine is the only answer to a chaser.
+
+### Mines can't stall a base
+
+No mine within your base zone (6 tiles from your own flag stand); team cap 8; seen within 3 tiles; one laser breaks
+one. A carrier clears the 6-tile ring in 192 / 160 = 1.2 s, and the mine helps the chased side (often the carrier)
+more than the defence.
+
+### Special selector (no popup)
+
+The bottom HUD strip shows the four specials. **Q** cycles; a click on a tile picks it; a click on the strip never
+fires. A change is allowed only at your base (6 tiles from your stand) or in the pen; elsewhere the strip shows it
+locked. Picking puts the special's one-line strength and counter on the message line. Default: ricochet laser.
+
+### Flags and modes (unchanged rules, new names)
+
+Flag stand capture radius 1.5 tiles, own flag need not be home; dropped flag: anyone after 2.0 s, own team touch
+returns it, untouched returns after 20 s; neutral flag scores 1, never returns on its own, back 10 s after a
+capture; switch claim 1.0 s within 1 tile with no enemy within 2 tiles; time limit default 10 min, mercy 3, sudden
+death (5 min more = draw).
+
+### Captures per match (2-6 at Normal, default 5 s wait)
+
+`C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`
+(out-run at 0.9 x 240), `v_c = 0.9 x 160 = 144`, A = 3 runners, defenders engaged `n_d = 1.5 x 20 / (15 + w)`
+(more pen time = fewer defenders), `DPS = 30 x 0.45 + 13.8 = 27.4`, escorts absorb 40%:
+`λ = n_d x 27.4 x 0.6 / 100` (0.247/s at w = 5).
+
+| Arena (normal / carrier route cost) | w = 0 | **w = 5** | w = 30 |
+|---|---|---|---|
+| Rift Bastions (47.1 / 47.1) | 3.2 | **5.1** | 8.4 |
+| Moonstone Gates (40.3 / 46.3) | 3.7 | **5.7** | 8.8 |
+| carrier cost 48 / 52 / 56 / 60 (normal 40) | | 5.2 / 4.2 / 3.4 / 2.7 | |
+
+Gate at the default 5 s wait: 2-6 (both arenas PASS, near the top; step 4 may lengthen the way home toward a
+carrier cost of 50-58). Long waits raise captures (defence thins out); the mercy rule ends those games early.
+
+### Feedback (no popups)
+
+Everything goes to the bottom HUD: health (red), energy (blue), the selector strip, the pen countdown, and one
+message line. Your own "Killed by <name>'s <weapon>: <counter>" holds until you leave the pen; captures and kills
+wait. The end board after the match shows captures, returns and kills per weapon.
+
+### Done means (Rules v2; checked in the steps 2-3 review)
+
+1. `SKIMMER_PHYS` has speed 240, carrier factor 2/3, carry 200, cap 480; release = 0 speed the next tick.
+2. Carrier against a conveyor: speed ≤ 0; a ship against one: 40 px/s.
+3. Laser 800 px/s; bounce walls reflect lasers and seekers; ricochet bounces off every wall.
+4. Special constants as the table; closed-form DPS within ±15% of the mean with the strafing hit model.
+5. Bot hit chance per skill matches the table ±0.03; Normal at 8 tiles in 0.40-0.50.
+6. Shield 3.0 s from leaving the pen ≥ the Normal duel at 4 tiles (1.6 s); pen wait honoured (0-30, default 5).
+7. No mine in your own base zone; team cap 8.
+8. Captures formula at w = 5 within 2-6 on each v2 arena (step 4 recomputes with its route costs).
+
+## Rules v1 (game-designer, step 1, 2026-12-12) - SUPERSEDED by Rules v2 where they conflict
 
 All numbers come from the formulas shown (no simulation). Units: 1 tile = 32 px, tick 30 Hz, dt = 1/30. These go
 into `SKIMMER_PHYS` (T7) and the special table; step 7 and 9 reviews check the code against this section.
@@ -184,7 +332,7 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
 6. Carrier against a current: terminal speed ≤ 0.
 7. Each step-11 arena: shortest banner-to-banner route 36-48 tiles, captures formula in 2-6.
 
-## Arena brief (step 11, game-designer, 2026-12-12)
+## Arena brief (step 11, game-designer, 2026-12-12) - v1; the v2 step-4 brief replaces chasm/current/fall rules
 
 For the level-designer. Two original v1 arenas replace "Sunken Courtyard" and "Ley Crossing" in
 `arcade-backend/arcade/games/skimmer_maps.py` (legend at the top of that file; keep the left-half + `mirrored()`
