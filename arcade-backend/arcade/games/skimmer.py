@@ -21,7 +21,7 @@ import math
 import os
 
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, seg_circle_hit
-from .skimmer_maps import ARENA_NAMES, ARENAS, CHASM, TILE, WALL
+from .skimmer_maps import ARENA_NAMES, ARENAS, CHASM, CURRENTS, NEUTRAL, OBELISK, PORTALS, SOLID, TILE, WARD
 
 # ------------------------------------------------------------------------------------------------ physics (T7)
 # One place for every movement constant; exported to skimmer_phys.json, which the frontend's prediction (step 6) reads.
@@ -34,12 +34,14 @@ SKIMMER_PHYS = {
     "radius": 12.0,  # skiff collision circle
     "carrier_thrust": 0.75,  # a banner carrier's thrust factor (top speed 180)
     "current": 400.0,  # ley current push, px/s^2 (step 9)
+    "ward_bounce": 0.8,  # a warded rampart sends back this share of the speed into it (step 9; a plain one: 0)
 }
 TICK = SKIMMER_PHYS["tick"]
 DT = 1.0 / TICK
 THRUST, DRAG = SKIMMER_PHYS["thrust"], SKIMMER_PHYS["drag"]
 MAX_SPEED, R = SKIMMER_PHYS["max_speed"], SKIMMER_PHYS["radius"]
 CARRIER = SKIMMER_PHYS["carrier_thrust"]
+CURRENT, WARD_BOUNCE = SKIMMER_PHYS["current"], SKIMMER_PHYS["ward_bounce"]
 V_MAX = THRUST / DRAG  # 240 px/s
 PHYS_JSON = os.path.join(os.path.dirname(__file__), "skimmer_phys.json")
 
@@ -60,6 +62,12 @@ CAPTURE_R = 1.5 * TILE  # the carrier touches its own stand (own banner need not
 PICKUP_DELAY = 2.0  # a dropped banner can be picked up again after this (its own team returns it at once)
 FLAG_RETURN = 20.0  # an untouched dropped banner goes home after this
 MERCY = 3
+# map pieces (step 9; Rules "Banners (CTF) and modes", "Ley currents")
+PORTAL_CD = 2.0  # a skiff that came through a portal stone can't use one again for this long
+NEUTRAL_RESPAWN = 10.0  # a captured neutral banner is back on its stand after this
+OBELISK_R, OBELISK_GUARD, OBELISK_CLAIM = 1 * TILE, 2 * TILE, 1.0  # claim: within 1 tile for 1 s, no enemy within 2
+NEUTRAL_TEAM = 2  # the neutral banner's index in Game.flags (and a carrier's `carry`)
+HIT_CELL = 4 * TILE  # the per-tick bucket grid for bolt hits (T4)
 SUDDEN_MAX = 300.0  # sudden death this long is a draw
 MAX_PROJECTILES = 200  # per room (T4): the oldest bolt is dropped
 INPUT_STALE = 0.35  # s without input from a human: thrust and fire stop (the client sends every 50 ms)
@@ -124,7 +132,8 @@ BOT_NAMES = ["Ann", "Bram", "Cora", "Dain", "Edda", "Finn", "Greta", "Hugo", "Il
 REF_V_PERP = 120.0  # the hit model's reference target: drifting across at half top speed
 HIT_R = R + BOLT["r"]  # 15 px
 
-SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "time_limit": 10, "bot_skill": "normal"}
+SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "time_limit": 10, "bot_skill": "normal", "neutral": False}
+MODES = ("ctf", "switches")  # the launcher setting arrives with Switches mode (step 12); the server takes it now
 
 
 def hit_chance(skill: str, d: float, v_perp: float = REF_V_PERP, shot_speed: float = BOLT["speed"],
@@ -197,6 +206,10 @@ def settings_ok(settings: dict) -> dict:
         pass
     if src.get("bot_skill") in BOT_SKILL:
         s["bot_skill"] = src["bot_skill"]
+    if isinstance(src.get("neutral"), bool):
+        s["neutral"] = src["neutral"]
+    if src.get("mode") in MODES and src.get("mode") != "ctf":
+        s["mode"] = src["mode"]
     return s
 
 
@@ -212,14 +225,29 @@ class Arena:
         self.w, self.h = self.cols * TILE, self.rows * TILE
         self.solid = bytearray(self.rows * self.cols)
         self.hole = bytearray(self.rows * self.cols)
+        self.ward = bytearray(self.rows * self.cols)  # warded ramparts (also solid)
+        self.cur: list = [None] * (self.rows * self.cols)  # ley current direction per tile, or None
+        self.portal: dict = {}  # tile index -> the partner stone's tile index
         stands, spawns = {}, {0: [], 1: []}
+        stones: dict = {}
+        neutral, self.obelisks = [], []
         for cy, row in enumerate(grid):
             for cx, ch in enumerate(row):
                 i = cy * self.cols + cx
-                if ch == WALL:
+                if ch in SOLID:
                     self.solid[i] = 1
+                    if ch == WARD:
+                        self.ward[i] = 1
                 elif ch == CHASM:
                     self.hole[i] = 1
+                elif ch in CURRENTS:
+                    self.cur[i] = CURRENTS[ch]
+                elif ch in PORTALS:
+                    stones.setdefault(ch, []).append(i)
+                elif ch == NEUTRAL:
+                    neutral.append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
+                elif ch == OBELISK:
+                    self.obelisks.append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
                 c = ((cx + 0.5) * TILE, (cy + 0.5) * TILE)
                 if ch in "12":
                     stands[int(ch) - 1] = c
@@ -227,6 +255,13 @@ class Arena:
                     spawns["st".index(ch)].append(c)
         self.stand = [stands[0], stands[1]]
         self.spawns = [spawns[0], spawns[1]]
+        for ch, pair in stones.items():
+            if len(pair) != 2:
+                raise ValueError(f"portal stone {ch!r} needs exactly 2 tiles in {name}, has {len(pair)}")
+            self.portal[pair[0]], self.portal[pair[1]] = pair[1], pair[0]
+        # the neutral stand: the middle of its tiles (one on each side of the mirror line)
+        self.neutral = (sum(p[0] for p in neutral) / len(neutral), sum(p[1] for p in neutral) / len(neutral)) \
+            if neutral else None
         # tiles next to a chasm (8-neighbourhood) cost more in the bot fields: drift near an edge is a fall
         self.edge = bytearray(self.rows * self.cols)
         for cy in range(self.rows):
@@ -247,6 +282,28 @@ class Arena:
     def chasm_at(self, x, y) -> bool:
         cx, cy = int(x // TILE), int(y // TILE)
         return 0 <= cx < self.cols and 0 <= cy < self.rows and self.hole[cy * self.cols + cx] == 1
+
+    def current_at(self, x, y):
+        """The ley current (unit direction) under a skiff's centre, or None."""
+        cx, cy = int(x // TILE), int(y // TILE)
+        if 0 <= cx < self.cols and 0 <= cy < self.rows:
+            return self.cur[cy * self.cols + cx]
+        return None
+
+    def portal_at(self, x, y):
+        """The partner stone's centre when (x, y) is on a portal stone, else None."""
+        cx, cy = int(x // TILE), int(y // TILE)
+        if not (0 <= cx < self.cols and 0 <= cy < self.rows):
+            return None
+        j = self.portal.get(cy * self.cols + cx)
+        if j is None:
+            return None
+        return ((j % self.cols) + 0.5) * TILE, ((j // self.cols) + 0.5) * TILE
+
+    def against(self, i, mx, my) -> bool:
+        """Is a move (mx, my) against the current on tile i (an up-current: a carrier can't climb it)?"""
+        c = self.cur[i]
+        return c is not None and c[0] * mx + c[1] * my < 0
 
     def passable(self, cx, cy) -> bool:
         return 0 <= cx < self.cols and 0 <= cy < self.rows and not self.solid[cy * self.cols + cx] \
@@ -349,10 +406,14 @@ class Arena:
     def los(self, x1, y1, x2, y2) -> bool:
         return self.ray(x1, y1, x2, y2) is None
 
-    def field(self, goal):
-        """Bot path cost (in tiles, 8-way, no corner cutting) from every tile to the goal tile, cached per goal (T3).
-        Ramparts and chasms are closed; tiles at a chasm's edge cost 3 (drift there is a fall)."""
-        f = self._fields.get(goal)
+    def field(self, goal, carrier=False):
+        """Bot path cost (in tiles, 8-way, no corner cutting) from every tile to the goal tile, cached per goal and
+        rule set (T3). Ramparts and chasms are closed; tiles at a chasm's edge cost 3 (drift there is a fall).
+        Normal: a move against a ley current costs 3x (a crawl), and a portal stone is worth its partner's cost.
+        Carrier (`carrier=True`): no portals (a carrier can't use them) and no move against a current (it can't
+        climb one: pushed back)."""
+        key = (goal, carrier)
+        f = self._fields.get(key)
         if f is not None:
             return f
         import heapq
@@ -360,9 +421,11 @@ class Arena:
         far = 1e9
         f = [far] * (rows * cols)
         gx, gy = goal
-        self._fields[goal] = f
+        self._fields[key] = f
         if not self.passable(gx, gy):
             return f
+        cur, portal = self.cur, self.portal
+        into = {j: i for i, j in portal.items()} if not carrier else {}  # landing tile -> the stone that sends there
         f[gy * cols + gx] = 0.0
         heap = [(0.0, gx, gy)]
         steps = ((1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
@@ -381,10 +444,22 @@ class Arena:
                     continue
                 if ddx and ddy and (not self.passable(cx + ddx, cy) or not self.passable(cx, cy + ddy)):
                     continue  # no corner cutting past a wall or a chasm
-                nd = d + w * (3.0 if edge[i] else 1.0)
+                cost = w * (3.0 if edge[i] else 1.0)
+                # the bot moves from (nx, ny) to (cx, cy): direction (-ddx, -ddy)
+                if (cur[i] is not None or cur[cy * cols + cx] is not None) and \
+                        (self.against(i, -ddx, -ddy) or self.against(cy * cols + cx, -ddx, -ddy)):
+                    if carrier:
+                        continue
+                    cost *= 3.0
+                nd = d + cost
                 if nd < f[i]:
                     f[i] = nd
                     heapq.heappush(heap, (nd, nx, ny))
+            if into:  # driving onto the stone that lands here costs about half a tile
+                p = into.get(cy * cols + cx)
+                if p is not None and d + 0.5 < f[p]:
+                    f[p] = d + 0.5
+                    heapq.heappush(heap, (d + 0.5, p % cols, p // cols))
         return f
 
     def route(self, a, b) -> float:
@@ -439,6 +514,7 @@ class Skiff:
         self.fire2 = False  # right mouse held
         self.sp_cd = 0.0
         self.nope_t = -9.0  # last "refused" notice (a held right click near your stand doesn't spam)
+        self.port_cd = 0.0  # step 9: portal re-entry cooldown
         self.ai = None  # bots: role, goal, memory, ...
 
 
@@ -471,7 +547,13 @@ class Game(BaseGame):
         self.mines: list = []  # rune traps
         self.pid_seq = 0
         self.score = [0, 0]
-        self.flags = [self._flag_at_home(t) for t in (0, 1)]
+        self.mode = self.settings.get("mode", "ctf")
+        nteams = 3 if self.settings["neutral"] and self.arena.neutral else 2  # index 2: the neutral banner
+        self.flags = [self._flag_at_home(t) for t in range(nteams)]
+        # rune obelisks (Switches mode only): owner team (-1 none), the claiming team and its claim time
+        self.obelisks = [{"x": x, "y": y, "own": -1, "by": -1, "hold": 0.0} for x, y in self.arena.obelisks] \
+            if self.mode == "switches" else []
+        self._hit_grid: dict = {}  # per tick: bucket cell -> enemy-candidate skiffs / traps (T4)
         self.events: list = []  # (id, tick, event): positional and personal events, filtered per viewer in view()
         self.ev_id = 0
         self._sight_at = -1
@@ -580,6 +662,8 @@ class Game(BaseGame):
         self._fly_flasks(dt)
         self._traps(dt)
         self._flags(dt)
+        if self.obelisks:
+            self._obelisks(dt)
         keep = self.tick - TICK  # events live 1 s: every socket's next view picks them up
         if self.events and self.events[0][1] < keep:
             self.events = [e for e in self.events if e[1] >= keep]
@@ -627,6 +711,7 @@ class Game(BaseGame):
         if self.arena.chasm_at(s.x, s.y):
             self._start_fall(s)
             return
+        self._pieces(s, dt)
         if s.mx or s.my:
             want = math.atan2(s.my, s.mx)
             turn = (want - s.hd + math.pi) % (2 * math.pi) - math.pi
@@ -637,6 +722,25 @@ class Game(BaseGame):
         if s.fire2 and s.sp_cd <= 0:
             self._special(s)
 
+    def _pieces(self, s, dt):
+        """Portal stones and the carrier hints (step 9). A skiff on a stone comes out of its partner, then can't use a
+        stone for PORTAL_CD s (parked on one, it jumps once per cooldown, never back and forth every tick). A carrier
+        never jumps; it gets the hint once a match, as it does when it thrusts against a current."""
+        ar = self.arena
+        s.port_cd = max(0.0, s.port_cd - dt)
+        to = ar.portal_at(s.x, s.y) if ar.portal else None
+        if to is not None:
+            if s.carry is not None:
+                self.carrier_hint(s, "portal")
+            elif s.port_cd <= 0:
+                self._event("portal", x=s.x, y=s.y, tm=s.team, pid=s.pid, tx=round(to[0]), ty=round(to[1]))
+                s.x, s.y = to
+                s.port_cd = PORTAL_CD
+        if s.carry is not None and (s.mx or s.my):
+            c = ar.current_at(s.x, s.y)
+            if c is not None and c[0] * s.mx + c[1] * s.my < -0.5:
+                self.carrier_hint(s, "current")
+
     def thrust_of(self, s) -> float:
         return THRUST * (CARRIER if s.carry is not None else 1.0)
 
@@ -645,6 +749,10 @@ class Game(BaseGame):
         clamped at MAX_SPEED, then the wall slide (the velocity component into a rampart is set to 0)."""
         a = self.thrust_of(s)
         ax, ay = a * s.mx, a * s.my
+        c = self.arena.current_at(s.x, s.y)
+        if c is not None:  # a ley current adds its push to the thrust (the tile under the centre at the tick start)
+            ax += CURRENT * c[0]
+            ay += CURRENT * c[1]
         e = math.exp(-DRAG * dt)
         ix, iy = ax / DRAG, ay / DRAG  # terminal velocity for this input
         nvx, nvy = ix + (s.vx - ix) * e, iy + (s.vy - iy) * e
@@ -678,9 +786,11 @@ class Game(BaseGame):
                     if d > 1e-9:
                         nxn, nyn = ox / d, oy / d
                         vn = s.vx * nxn + s.vy * nyn
-                        if vn < 0:  # moving into the wall: that component goes
-                            s.vx -= vn * nxn
-                            s.vy -= vn * nyn
+                        if vn < 0:  # moving into the wall: that component goes (a warded one sends it back)
+                            k = 1.0 + (WARD_BOUNCE if ar.ward[cy * ar.cols + cx] else 0.0) \
+                                if 0 <= cx < ar.cols and 0 <= cy < ar.rows else 1.0
+                            s.vx -= k * vn * nxn
+                            s.vy -= k * vn * nyn
                     nx, ny = px, py
             if not hit:
                 break
@@ -690,7 +800,7 @@ class Game(BaseGame):
         s.fall = FALL_TIME
         s.vx = s.vy = 0.0
         s.fire = False
-        if s.carry is not None:  # nobody can reach a banner over a chasm: it goes home
+        if s.carry is not None:  # nobody can reach a banner over a chasm: it goes home (the neutral one to its stand)
             f = self.flags[s.carry]
             s.carry = None
             self._home(f)
@@ -713,9 +823,22 @@ class Game(BaseGame):
         s.shots += 1
         self._event("shot", x=ox, y=oy, tm=s.team, pid=s.pid)
 
+    def _buckets(self):
+        """T4: the bolt-hit candidates by HIT_CELL cell, built once a tick: live skiffs (alive, not falling) and the
+        traps. A bolt's swept box only visits the cells it overlaps (the box reject and the hit test are unchanged)."""
+        grid: dict = {}
+        for s in self.skiffs.values():
+            if s.alive and s.fall <= 0:
+                grid.setdefault((int(s.x // HIT_CELL), int(s.y // HIT_CELL)), [[], []])[0].append(s)
+        for m in self.mines:
+            grid.setdefault((int(m["x"] // HIT_CELL), int(m["y"] // HIT_CELL)), [[], []])[1].append(m)
+        return grid
+
     def _fly(self, dt):
         ar = self.arena
         live = []
+        grid = self._buckets() if self.bolts else None
+        pad = max(HIT_R, MINE["hit_r"])
         for b in self.bolts:
             x1, y1 = b["x"], b["y"]
             x2, y2 = x1 + b["vx"] * dt, y1 + b["vy"] * dt
@@ -725,14 +848,21 @@ class Game(BaseGame):
             lx, hx = (x1, x2) if x1 < x2 else (x2, x1)
             ly, hy = (y1, y2) if y1 < y2 else (y2, y1)
             trap = None
-            for m in self.mines:  # one bolt breaks an enemy rune trap (<= 16 traps: N x M with a box reject)
-                if m["tm"] == b["tm"] or m["x"] < lx - MINE["hit_r"] or m["x"] > hx + MINE["hit_r"] \
+            ms, ss = [], []
+            for gy in range(int((ly - pad) // HIT_CELL), int((hy + pad) // HIT_CELL) + 1):
+                for gx in range(int((lx - pad) // HIT_CELL), int((hx + pad) // HIT_CELL) + 1):
+                    c = grid.get((gx, gy))
+                    if c is not None:
+                        ss += c[0]
+                        ms += c[1]
+            for m in ms:  # one bolt breaks an enemy rune trap (box reject, then the swept-circle test)
+                if m["tm"] == b["tm"] or m.get("gone") or m["x"] < lx - MINE["hit_r"] or m["x"] > hx + MINE["hit_r"] \
                         or m["y"] < ly - MINE["hit_r"] or m["y"] > hy + MINE["hit_r"]:
                     continue
                 t = seg_circle_hit(x1, y1, x2, y2, m["x"], m["y"], MINE["hit_r"] + BOLT["r"])
                 if t is not None and t < best:
                     best, trap = t, m
-            for s in self.skiffs.values():  # N x M with a box reject (T4; the T1 test passes at the cap)
+            for s in ss:
                 if s.team == b["tm"] or not s.alive or s.fall > 0:
                     continue
                 if s.x < lx - HIT_R or s.x > hx + HIT_R or s.y < ly - HIT_R or s.y > hy + HIT_R:
@@ -743,6 +873,7 @@ class Game(BaseGame):
             if best <= 1.0:
                 px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
                 if trap is not None:
+                    trap["gone"] = True  # still in this tick's buckets: no second bolt breaks it again
                     self.mines.remove(trap)
                     self._event("trapgone", x=trap["x"], y=trap["y"], tm=trap["tm"], id=trap["id"])
                 elif who is None:
@@ -1049,22 +1180,33 @@ class Game(BaseGame):
                     kid=by.pid if by is not None else None, w=weapon)
 
     # ------------------------------------------------------------ banners (Flintlock rules)
+    def stand_of(self, t):
+        """A banner's stand: a team's, or (t == NEUTRAL_TEAM) the neutral one."""
+        return self.arena.neutral if t == NEUTRAL_TEAM else self.arena.stand[t]
+
     def _flag_at_home(self, t):
-        x, y = self.arena.stand[t]
+        x, y = self.stand_of(t)
         return {"team": t, "state": "home", "x": x, "y": y, "pid": None, "timer": 0.0, "wait": 0.0}
 
     def _home(self, f):
-        x, y = self.arena.stand[f["team"]]
+        x, y = self.stand_of(f["team"])
         f.update(state="home", x=x, y=y, pid=None, timer=0.0, wait=0.0)
 
     def _flags(self, dt):
         for f in self.flags:
             if f["state"] == "dropped":
                 f["wait"] = max(0.0, f["wait"] - dt)
+                if f["team"] == NEUTRAL_TEAM:
+                    continue  # the neutral banner never goes home on its own
                 f["timer"] -= dt
                 if f["timer"] <= 0:
                     self._home(f)
                     self._event("flag", e="returned", tm=f["team"], who=None)
+            elif f["state"] == "gone":  # a captured neutral banner: back on its stand after NEUTRAL_RESPAWN
+                f["timer"] -= dt
+                if f["timer"] <= 0:
+                    self._home(f)
+                    self._event("flag", e="back", tm=f["team"], who=None)
             elif f["state"] == "carried":
                 c = self.skiffs.get(f["pid"])
                 if c is None or not c.alive or c.carry != f["team"]:
@@ -1093,7 +1235,11 @@ class Game(BaseGame):
         s.carry = None
         s.caps += 1
         self.score[s.team] += 1
-        self._home(f)
+        if f["team"] == NEUTRAL_TEAM:  # scores 1, then is gone for NEUTRAL_RESPAWN s
+            f.update(state="gone", pid=None, timer=NEUTRAL_RESPAWN, wait=0.0)
+            f["x"], f["y"] = self.arena.neutral
+        else:
+            self._home(f)
         self._event("flag", e="captured", tm=f["team"], who=s.name, by=s.team)
         t = s.team
         if self.sudden or self.score[t] - self.score[1 - t] >= MERCY:
@@ -1101,12 +1247,40 @@ class Game(BaseGame):
 
     def carrier_hint(self, s, kind: str) -> bool:
         """A one-line hint, at most once per match per player, when a carrier rule blocks you ("portal": carriers
-        can't use portal stones, "current": a carrier can't climb a ley current). The pieces arrive in step 9."""
+        can't use portal stones, "current": a carrier can't climb a ley current)."""
         if kind in s.hinted or s.ai is not None:
             return False
         s.hinted.add(kind)
         self._event("hint", to=s.pid, h=kind)
         return True
+
+    # ------------------------------------------------------------ rune obelisks (Switches mode)
+    def _obelisks(self, dt):
+        """Claim: a team's skiff within 1 tile for 1.0 s with no enemy within 2 tiles (Rules). The team holding every
+        obelisk wins."""
+        for ob in self.obelisks:
+            near, guard = set(), set()
+            for s in self.skiffs.values():
+                if not s.alive or s.fall > 0:
+                    continue
+                d = dist(s.x, s.y, ob["x"], ob["y"])
+                if d <= OBELISK_GUARD:
+                    guard.add(s.team)
+                    if d <= OBELISK_R:
+                        near.add(s.team)
+            t = next(iter(near)) if len(near) == 1 else -1
+            if t < 0 or t == ob["own"] or (guard - {t}):
+                ob["hold"], ob["by"] = 0.0, -1
+                continue
+            if ob["by"] != t:
+                ob["hold"], ob["by"] = 0.0, t
+            ob["hold"] += dt
+            if ob["hold"] >= OBELISK_CLAIM - 1e-9:
+                ob["own"], ob["hold"], ob["by"] = t, 0.0, -1
+                self._event("obelisk", x=ob["x"], y=ob["y"], tm=t)
+        owners = {ob["own"] for ob in self.obelisks}
+        if len(owners) == 1 and -1 not in owners:
+            self._win(owners.pop())
 
     # ------------------------------------------------------------ bot perception (T2) and events
     def _sight(self):
@@ -1176,6 +1350,7 @@ class Game(BaseGame):
             "s": skiffs, "b": bolts, "w": wisps, "g": flasks, "m": self.traps_for(me),
             "fl": [{"tm": f["team"], "st": f["state"], "x": round(f["x"]), "y": round(f["y"]),
                     "w": round(f["wait"], 1)} for f in self.flags],
+            **({"ob": [[o["own"], o["by"], round(o["hold"], 1)] for o in self.obelisks]} if self.obelisks else {}),
             "board": [{"id": s.pid, "n": s.name, "tm": s.team, "k": s.kills, "d": s.deaths, "c": s.caps,
                        "bot": s.ai is not None} for s in self.skiffs.values()],
             "ev": self._events_for(me, since),
@@ -1202,7 +1377,9 @@ class Game(BaseGame):
                 "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "hp": HP, "respawn": RESPAWN, "fall": FALL_TIME,
                 "causes": CAUSES, "skill": self.skill, "specials": SPECIALS,
                 "special_ids": SPECIAL_IDS, "flask_flight": GRENADE["flight"], "fuse": GRENADE["fuse"],
-                "splash": GRENADE["splash"], "trap_r": MINE["r"]}
+                "splash": GRENADE["splash"], "trap_r": MINE["r"], "mode": self.mode,
+                "neutral": [round(v) for v in ar.neutral] if len(self.flags) > 2 else None,
+                "obelisks": [[round(o["x"]), round(o["y"])] for o in self.obelisks], "portal_cd": PORTAL_CD}
 
     # ------------------------------------------------------------ end of game
     def summary(self):
@@ -1322,7 +1499,13 @@ class Game(BaseGame):
                     continue
                 return spot
             return ar.w / 2 + self.rng.uniform(-160, 160), self.rng.uniform(TILE * 3, ar.h - TILE * 3)
-        # runner: the enemy banner, or escort the teammate carrying it
+        # runner: the enemy banner (or the neutral one when it is nearer and free), or escort its carrier
+        if len(self.flags) > 2:
+            nb = self.flags[NEUTRAL_TEAM]
+            if nb["state"] in ("home", "dropped") and (enemy["state"] not in ("home", "dropped") or
+                                                         dist(s.x, s.y, nb["x"], nb["y"]) <
+                                                         dist(s.x, s.y, enemy["x"], enemy["y"])):
+                return nb["x"], nb["y"]
         if enemy["state"] in ("home", "dropped", "carried"):
             return enemy["x"], enemy["y"]
         return ar.w / 2, ar.h / 2
@@ -1348,11 +1531,12 @@ class Game(BaseGame):
         gt = self._goal_tile(goal)
         if gt is None:
             return 0.0, 0.0
-        if gt in ar._fields:
-            f = ar._fields[gt]
+        carrier = s.carry is not None  # T3: carriers path on their own fields (no portals, no up-currents)
+        if (gt, carrier) in ar._fields:
+            f = ar._fields[(gt, carrier)]
         elif self._fields_built != self.tick:
             self._fields_built = self.tick
-            f = ar.field(gt)
+            f = ar.field(gt, carrier)
         else:
             f = None
         cx, cy = ar.tile(s.x, s.y)
@@ -1363,6 +1547,8 @@ class Game(BaseGame):
                 nx, ny = cx + ddx, cy + ddy
                 if not ar.passable(nx, ny) or (ddx and ddy and (not ar.passable(cx + ddx, cy) or
                                                                 not ar.passable(cx, cy + ddy))):
+                    continue
+                if carrier and (ar.against(cy * ar.cols + cx, ddx, ddy) or ar.against(ny * ar.cols + nx, ddx, ddy)):
                     continue
                 v = f[ny * ar.cols + nx]
                 if v < best:

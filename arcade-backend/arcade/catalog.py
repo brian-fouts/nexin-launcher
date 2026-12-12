@@ -84,11 +84,13 @@ GAMES = {g.slug: g for g in [
          "min": 5, "max": 25, "default": 10},
     ], env="FLINTLOCK_FLAGS"),  # renamed from Flintlock Flags (owner 2026-12-11): same matchmaker App
     # 2026-12-12 (docs/arcade/skimmer-skirmish.md): team skiff capture the flag in the ARC genre, 2 teams of 6 seats
-    # (the Flintlock seat grid: players sit, the host seats bots). Mode and neutral banner settings arrive with
-    # their features (steps 9 and 12); bad values fall back to these defaults server side (skimmer.settings_ok, S3)
+    # (the Flintlock seat grid: players sit, the host seats bots). The mode setting arrives with Switches (step 12);
+    # bad values fall back to these defaults server side (skimmer.settings_ok, S3)
     GameSpec("skimmer-skirmish", "Skimmer Skirmish", "skimmer", (1, 12), [
-        {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Sunken Courtyard", "random"],
+        {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Sunken Courtyard", "Ley Crossing", "random"],
          "default": "Sunken Courtyard"},
+        {"key": "neutral", "type": "boolean", "label": "Neutral banner (on arenas with a neutral stand: scores 1 at your stand)",
+         "default": False},
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
          "min": 5, "max": 25, "default": 10},
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],

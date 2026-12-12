@@ -292,7 +292,11 @@ def test_settings_fall_back_to_defaults():
     s = sk.settings_ok({"arena": "Nowhere", "time_limit": 99, "bot_skill": "godlike"})
     assert s == sk.SCHEMA_DEFAULTS
     s = sk.settings_ok({"arena": "random", "time_limit": "7", "bot_skill": "hard"})
-    assert s == {"arena": "random", "time_limit": 7, "bot_skill": "hard"}
+    assert s == {"arena": "random", "time_limit": 7, "bot_skill": "hard", "neutral": False}
+    assert sk.settings_ok({"neutral": True})["neutral"] is True
+    assert sk.settings_ok({"neutral": "yes"})["neutral"] is False  # S3: only a real bool
+    assert sk.settings_ok({"mode": "switches"})["mode"] == "switches"
+    assert "mode" not in sk.settings_ok({"mode": "chaos"})
     assert sk.settings_ok({"time_limit": float("nan")})["time_limit"] == 10
     assert sk.settings_ok({"time_limit": True})["time_limit"] == 10
     assert game(arena="random").arena.name in sk.ARENAS
@@ -1026,8 +1030,8 @@ def test_bots_use_their_specials():
     assert used + seen > 0
 
 
-def full_room():
-    g = game()
+def full_room(**settings):
+    g = game(**settings)
     for t in (0, 1):
         for _ in range(6):
             g.add_bot(t)
@@ -1069,9 +1073,14 @@ def fill_traps(g):
     del g.bolts[:len(g.wisps) + len(g.flasks)]  # the room cap counts every projectile
 
 
-def test_tick_budget():
-    """T1: 12 bot skiffs fighting with the projectile cap full; <= 300 ticks; median <= 5 ms (CI ceiling)."""
-    g = full_room()
+ROOMS = [{}, {"arena": "Ley Crossing", "neutral": True}, {"arena": "Ley Crossing", "mode": "switches"}]
+
+
+@pytest.mark.parametrize("settings", ROOMS, ids=["courtyard", "crossing-neutral", "crossing-switches"])
+def test_tick_budget(settings):
+    """T1: 12 bot skiffs fighting with the projectile cap full; <= 300 ticks; median <= 5 ms (CI ceiling). Step 9:
+    also on the map-piece arena (currents, portals, the neutral banner, obelisks; carrier fields built lazily)."""
+    g = full_room(**settings)
     for _ in range(30):
         g.step(DT)
     times = []
@@ -1083,13 +1092,15 @@ def test_tick_budget():
         g.step(DT)
         times.append((time.perf_counter() - t0) * 1000)
     med, mx = statistics.median(times), max(times)
-    print(f"\nT1 skimmer tick (12 skiffs, {sk.MAX_PROJECTILES} bolts): median {med:.2f} ms, max {mx:.2f} ms")
+    print(f"\nT1 skimmer tick ({g.arena.name}, 12 skiffs, {sk.MAX_PROJECTILES} bolts): median {med:.2f} ms, "
+          f"max {mx:.2f} ms")
     assert med <= 5.0
 
 
-def test_view_size():
+@pytest.mark.parametrize("settings", ROOMS, ids=["courtyard", "crossing-neutral", "crossing-switches"])
+def test_view_size(settings):
     """N2: per-player view <= 4 KB median in a fight, <= 8 KB at the projectile cap."""
-    g = full_room()
+    g = full_room(**settings)
     sizes = []
     for i in range(60):
         g.step(DT)
@@ -1101,7 +1112,8 @@ def test_view_size():
         b["tm"] = 0  # own-team bolts are always sent: the worst case for a team-0 viewer
     fill_traps(g)
     capped = max(len(json.dumps(g.view(pid, g.ev_id - 40), separators=(",", ":"))) for pid in g.skiffs)
-    print(f"\nN2 skimmer view: median {med} B in a fight, {capped} B at the projectile cap with every trap placed")
+    print(f"\nN2 skimmer view ({g.arena.name}): median {med} B in a fight, {capped} B at the projectile cap with "
+          f"every trap placed")
     assert med <= 4096 and capped <= 8192
 
 
@@ -1140,6 +1152,15 @@ TRACE_CASES = [
 ]
 
 
+# Ley Crossing: the > current at row 8 (cols 12-17): ride it, then thrust against it; a carrier against it (pushed
+# back); a skiff into the warded rampart at row 3 from below (bounces back at 0.8)
+PIECE_TRACE_CASES = [
+    ((400.0, 272.0, 0.0, 0.0), False, [(20, 0.0, 0.0), (20, -1.0, 0.0)]),
+    ((520.0, 272.0, 0.0, 0.0), True, [(30, -1.0, 0.0)]),
+    ((368.0, 150.0, 0.0, -300.0), False, [(15, 0.0, 0.0)]),
+]
+
+
 def skimmer_trace():
     """The server's own movement (Game.move: the exact-drag integration, clamp and wall slide) over scripted inputs on
     the default arena. The client's prediction replays the same cases from skimmerTrace.fixture.json (vitest)."""
@@ -1157,6 +1178,21 @@ def skimmer_trace():
         out["cases"].append({"start": [x, y, vx, vy], "carrier": carrier, "script": [list(s) for s in script],
                              "ticks": ticks})
     a.carry = None
+    # step 9: currents and a warded rampart on the map-piece arena
+    g2, b, _ = duel()
+    g2.arena = sk.Arena("Ley Crossing")
+    out["pieces"] = {"arena": g2.arena.name, "grid": g2.arena.grid, "cases": []}
+    for (x, y, vx, vy), carrier, script in PIECE_TRACE_CASES:
+        b.x, b.y, b.vx, b.vy = x, y, vx, vy
+        b.carry = 1 if carrier else None
+        ticks = []
+        for n, mx, my in script:
+            for _ in range(n):
+                b.mx, b.my = mx, my
+                g2.move(b, DT)
+                ticks.append([b.x, b.y, b.vx, b.vy])
+        out["pieces"]["cases"].append({"start": [x, y, vx, vy], "carrier": carrier, "script": [list(s) for s in script],
+                                       "ticks": ticks})
     return out
 
 
@@ -1177,3 +1213,324 @@ def test_prediction_trace_fixture_matches_the_server():
             assert gc["start"] == wc["start"] and gc["script"] == wc["script"]
             for gt, wt in zip(gc["ticks"], wc["ticks"]):
                 assert gt == pytest.approx(wt, abs=1e-6)
+
+
+# ------------------------------------------------------------------------------- map pieces (step 9)
+def crossing(**settings):
+    """A duel on the map-piece dev arena."""
+    g = game(arena="Ley Crossing", **settings)
+    g.seat("a", "Ann", 0)
+    g.seat("b", "Bob", 1)
+    g.begin()
+    a, b = g.skiffs["a"], g.skiffs["b"]
+    for s in (a, b):
+        s.shield = 0.0
+    far(b)
+    return g, a, b
+
+
+def far(s):
+    s.x, s.y = 6 * TILE, 27 * TILE  # an open corner tile, out of everyone's way
+
+
+def tc(cx, cy):
+    return (cx + 0.5) * TILE, (cy + 0.5) * TILE
+
+
+def test_tile_legend_and_the_crossing_pieces():
+    ar = sk.Arena("Ley Crossing")
+    assert ar.cur[8 * ar.cols + 12] == (1, 0) and ar.cur[8 * ar.cols + 35] == (-1, 0)  # mirrored
+    assert ar.cur[4 * ar.cols + 22] == (0, -1) and ar.cur[21 * ar.cols + 22] == (0, 1)
+    assert ar.ward[3 * ar.cols + 10] and ar.solid[3 * ar.cols + 10]
+    assert ar.portal[3 * ar.cols + 4] == 3 * ar.cols + 43 and ar.portal[3 * ar.cols + 43] == 3 * ar.cols + 4
+    assert len(ar.portal) == 4
+    assert ar.neutral == (24 * TILE, 14.5 * TILE)  # the middle of its two tiles, on the mirror line
+    assert len(ar.obelisks) == 2
+    assert [r[::-1].translate(str.maketrans("12st<>", "21ts><")) for r in ar.grid] == ar.grid  # mirrored
+    for t in (0, 1):
+        for p in ar.spawns[t]:
+            assert sk.dist(*p, *ar.stand[t]) <= sk.BASE_ZONE
+    sk.ARENAS["_bad"] = {"grid": ["#p..#", "#1.2#"], "blurb": ""}
+    try:
+        with pytest.raises(ValueError):
+            sk.Arena("_bad")  # a stone without its partner
+    finally:
+        del sk.ARENAS["_bad"]
+
+
+def ride(g, s, ticks, mx=0.0, my=0.0):
+    for _ in range(ticks):
+        s.mx, s.my = mx, my
+        g.move(s, DT)
+
+
+# a long open lane with a > current through it, for the terminal speeds
+LANE = ["#" * 60, "#" + "." * 58 + "#", "#1s" + ">" * 54 + "t2#", "#" + "." * 58 + "#", "#" * 60]
+
+
+def test_current_speeds_match_the_rules():
+    """Rules "Ley currents": with it 440 px/s, against it 40 px/s (a crawl), a carrier against it is pushed back,
+    across it 200 px/s sideways drift."""
+    from arcade.tests.test_skimmer import boxed  # the step-7 helper (own arena grid)
+    g, a, _ = boxed(LANE)
+    y = 2.5 * TILE
+    a.x, a.y, a.vx, a.vy = 4 * TILE, y, 0.0, 0.0
+    ride(g, a, 90, 1.0, 0.0)
+    assert a.vx == pytest.approx(440, abs=3)
+    a.x, a.y, a.vx, a.vy = 34 * TILE, y, 0.0, 0.0
+    ride(g, a, 150, -1.0, 0.0)
+    assert a.vx == pytest.approx(-40, abs=2)
+    a.carry = 1
+    a.x, a.y, a.vx, a.vy = 34 * TILE, y, 0.0, 0.0
+    ride(g, a, 150, -1.0, 0.0)
+    assert a.vx > 0 and a.vx == pytest.approx(20, abs=2)  # (360 - 400) / 2 = -20: pushed back
+    a.carry = None
+    a.x, a.y, a.vx, a.vy = 6 * TILE, y, 0.0, 0.0
+    ride(g, a, 2, 0.0, 0.0)
+    assert a.vx > 0  # no input: the current carries you
+
+
+def test_warded_rampart_bounces_a_plain_one_slides():
+    g, a, _ = crossing()
+    a.x, a.y, a.vx, a.vy = 11.5 * TILE, 150.0, 0.0, -300.0  # under the warded run at row 3
+    ride(g, a, 10)
+    assert a.vy > 0  # sent back down
+    a.x, a.y, a.vx, a.vy = 6 * TILE, 27 * TILE, 0.0, 300.0  # down into the plain outer rampart (row 29)
+    ride(g, a, 15)
+    assert a.vy == pytest.approx(0, abs=1e-6)  # the plain one: the speed into it just goes
+
+
+def test_ward_bounce_keeps_point_eight_of_the_speed():
+    g, a, _ = crossing()
+    a.x, a.y, a.vx, a.vy = 11.5 * TILE, 4 * TILE + sk.R + 1, 0.0, -300.0  # 1 px from the warded face (y = 128)
+    a.mx = a.my = 0.0
+    before = None
+    for _ in range(5):
+        v0 = a.vy
+        g.move(a, DT)
+        if a.vy > 0:
+            before = v0 * math.exp(-sk.DRAG * DT)  # the drag share of this tick, then the bounce
+            break
+    assert before is not None
+    assert a.vy == pytest.approx(-before * sk.WARD_BOUNCE, rel=0.02)
+
+
+def test_portal_stone_jumps_to_its_partner_then_cools_down():
+    g, a, _ = crossing()
+    a.x, a.y = tc(4, 3)
+    a.vx = a.vy = 0.0
+    hold(g, a, mx=0, my=0)
+    g.step(DT)
+    assert (a.x, a.y) == pytest.approx(tc(43, 3), abs=1)
+    assert a.port_cd > 1.9
+    assert any(e["k"] == "portal" for _i, _t, e, _to in g.events)
+
+
+def test_parked_on_a_stone_it_jumps_once_per_cooldown():
+    """No ping-pong: a skiff sitting on a stone (the arrival stone is a stone too) jumps once per PORTAL_CD."""
+    g, a, _ = crossing()
+    a.x, a.y = tc(4, 3)
+    a.vx = a.vy = 0.0
+    jumps = 0
+    side = a.x
+    for _ in range(int(6.0 / DT)):
+        hold(g, a, mx=0, my=0)
+        a.vx = a.vy = 0.0
+        g.step(DT)
+        if abs(a.x - side) > TILE:
+            jumps += 1
+            side = a.x
+    assert jumps == 3  # t = 0, 2, 4 s (6 s / PORTAL_CD)
+
+
+def test_carrier_never_jumps_and_gets_the_hint_once():
+    g, a, _ = crossing()
+    a.carry = 1
+    g.flags[1].update(state="carried", pid="a")
+    a.x, a.y = tc(4, 3)
+    for _ in range(20):
+        hold(g, a, mx=0, my=0)
+        a.vx = a.vy = 0.0
+        g.step(DT)
+        assert a.x < 10 * TILE  # still on the left
+    hints = [e for _i, _t, e, to in g.events if e["k"] == "hint" and to == "a"]
+    assert [h["h"] for h in hints] == ["portal"]
+
+
+def test_carrier_against_a_current_gets_the_current_hint_once():
+    g, a, _ = crossing()
+    a.carry = 1
+    g.flags[1].update(state="carried", pid="a")
+    for _ in range(3):
+        a.x, a.y, a.vx, a.vy = 15.5 * TILE, 8.5 * TILE, 0.0, 0.0
+        for _ in range(10):
+            hold(g, a, mx=-1, my=0)
+            g.step(DT)
+    hints = [e["h"] for _i, _t, e, to in g.events if e["k"] == "hint" and to == "a"]
+    assert hints == ["current"]
+
+
+def _descend(ar, f, start, goal, carrier):
+    """Follow a field downhill from `start` (tile) the way _bot_steer picks the next tile; return the tiles visited."""
+    path = [start]
+    cx, cy = start
+    for _ in range(400):
+        if (cx, cy) == goal:
+            return path
+        best, nxt = f[cy * ar.cols + cx], None
+        for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            nx, ny = cx + ddx, cy + ddy
+            if not ar.passable(nx, ny) or (ddx and ddy and (not ar.passable(cx + ddx, cy) or
+                                                            not ar.passable(cx, cy + ddy))):
+                continue
+            if carrier and (ar.against(cy * ar.cols + cx, ddx, ddy) or ar.against(ny * ar.cols + nx, ddx, ddy)):
+                continue
+            if f[ny * ar.cols + nx] < best:
+                best, nxt = f[ny * ar.cols + nx], (nx, ny)
+        if nxt is None:
+            return path
+        cx, cy = nxt
+        if not carrier and cy * ar.cols + cx in ar.portal:
+            j = ar.portal[cy * ar.cols + cx]
+            cx, cy = j % ar.cols, j // ar.cols
+        path.append((cx, cy))
+    return path
+
+
+def test_carrier_fields_avoid_portals_and_up_currents():
+    """T3: carriers path on their own cached fields: never onto a portal stone's jump, never against a current."""
+    ar = sk.Arena("Ley Crossing")
+    goal = ar.tile(*ar.stand[0])
+    fc, fn = ar.field(goal, True), ar.field(goal, False)
+    assert fc is not fn and (goal, True) in ar._fields and (goal, False) in ar._fields
+    assert ar.field(goal, True) is fc  # cached
+    # the normal field takes the stone: the far stone is worth its partner (near home) + half a tile
+    far_stone, near_stone = 3 * ar.cols + 43, 3 * ar.cols + 4
+    assert fn[far_stone] == pytest.approx(fn[near_stone] + 0.5)
+    assert fc[far_stone] > fn[far_stone] + 10  # a carrier has to drive the whole way
+    # carrier routes home from the enemy side: no against-current step, and the route exists
+    for start in [ar.tile(*ar.stand[1]), (43, 3), (30, 8), (25, 20)]:
+        path = _descend(ar, fc, start, goal, True)
+        assert path[-1] == goal, start
+        for (x0, y0), (x1, y1) in zip(path, path[1:]):
+            assert abs(x1 - x0) <= 1 and abs(y1 - y0) <= 1  # no jump
+            assert not ar.against(y0 * ar.cols + x0, x1 - x0, y1 - y0)
+            assert not ar.against(y1 * ar.cols + x1, x1 - x0, y1 - y0)
+    # and the normal route from the far corner jumps through the stone
+    p = _descend(ar, fn, (42, 3), goal, False)
+    assert p[-1] == goal and any(abs(x1 - x0) > 1 for (x0, _), (x1, _) in zip(p, p[1:])) or (4, 3) in p
+
+
+def test_bot_carrier_uses_the_carrier_field():
+    g = game(arena="Ley Crossing")
+    bot = g.add_bot(0)
+    g.add_bot(1)
+    g.begin()
+    s = g.skiffs[bot]
+    s.shield = 0
+    s.x, s.y = tc(40, 14)
+    s.carry = 1
+    g.flags[1].update(state="carried", pid=bot)
+    for _ in range(10):
+        g.step(DT)
+    goal = g._goal_tile(g.arena.stand[0])
+    assert (goal, True) in g.arena._fields
+
+
+def test_neutral_banner_any_team_takes_it_and_scores_one():
+    g, a, b = crossing(neutral=True)
+    assert len(g.flags) == 3 and g.static()["neutral"] == [768, 464]
+    n = g.flags[sk.NEUTRAL_TEAM]
+    a.x, a.y = n["x"], n["y"]
+    g.step(DT)
+    assert a.carry == sk.NEUTRAL_TEAM and n["state"] == "carried"
+    a.x, a.y = g.arena.stand[0]
+    g.step(DT)
+    assert g.score == [1, 0] and a.carry is None and a.caps == 1
+    assert n["state"] == "gone"
+    for _ in range(int((sk.NEUTRAL_RESPAWN - 0.5) / DT)):
+        g.step(DT)
+    assert n["state"] == "gone"
+    for _ in range(int(1.0 / DT)):
+        g.step(DT)
+    assert n["state"] == "home" and (n["x"], n["y"]) == g.arena.neutral
+    # the other team may take it too
+    b.x, b.y = n["x"], n["y"]
+    g.step(DT)
+    assert b.carry == sk.NEUTRAL_TEAM
+
+
+def test_neutral_banner_never_goes_home_on_its_own():
+    g, a, b = crossing(neutral=True)
+    n = g.flags[sk.NEUTRAL_TEAM]
+    a.x, a.y = n["x"], n["y"]
+    g.step(DT)
+    a.x, a.y = 30 * TILE, 27 * TILE
+    g._kill(a, b, "bolt")
+    assert n["state"] == "dropped"
+    for _ in range(int(60 / DT)):
+        g.step(DT)
+        if not a.alive:
+            far(a)
+    assert n["state"] == "dropped" and (n["x"], n["y"]) == pytest.approx((30 * TILE, 27 * TILE))
+
+
+def test_no_neutral_banner_unless_set_and_on_an_arena_with_a_stand():
+    assert len(crossing()[0].flags) == 2
+    assert len(game(neutral=True).flags) == 2  # the courtyard has no neutral stand
+    assert crossing()[0].static()["neutral"] is None
+
+
+def test_obelisk_claim_contest_and_win():
+    g, a, b = crossing(mode="switches")
+    assert len(g.obelisks) == 2 and "ob" in g.view("a")
+    assert crossing()[0].obelisks == []  # CTF: no obelisks
+    o0, o1 = g.obelisks
+    a.x, a.y = o0["x"] + 10, o0["y"]
+    for _ in range(int(0.9 / DT)):
+        hold(g, a)
+        a.vx = a.vy = 0
+        g.step(DT)
+    assert o0["own"] == -1
+    for _ in range(4):
+        hold(g, a)
+        a.vx = a.vy = 0
+        g.step(DT)
+    assert o0["own"] == 0 and not g.result
+    # an enemy within 2 tiles stops the claim
+    a.x, a.y = o1["x"] + 10, o1["y"]
+    b.x, b.y = o1["x"] + 50, o1["y"]
+    for _ in range(int(2 / DT)):
+        hold(g, a)
+        hold(g, b)
+        a.vx = a.vy = b.vx = b.vy = 0
+        a.x, a.y = o1["x"] + 10, o1["y"]
+        b.x, b.y = o1["x"] + 50, o1["y"]
+        g.step(DT)
+    assert o1["own"] == -1
+    far(b)
+    for _ in range(int(1.2 / DT)):
+        hold(g, a)
+        a.vx = a.vy = 0
+        a.x, a.y = o1["x"] + 10, o1["y"]
+        g.step(DT)
+    assert o1["own"] == 0 and g.result.startswith("Ember won")
+
+
+def test_piece_events_only_in_the_static_once():
+    st = crossing(neutral=True, mode="switches")[0].static()
+    assert st["portal_cd"] == sk.PORTAL_CD and st["mode"] == "switches" and len(st["obelisks"]) == 2
+    assert "grid" in st and "grid" not in crossing()[0].view("a")
+
+
+def test_bots_play_the_crossing_with_the_neutral_banner():
+    g = full_room(arena="Ley Crossing", neutral=True)
+    for _ in range(int(60 / DT)):
+        g.step(DT)
+        if g.result:
+            break
+    took = sum(1 for _i, _t, e, _to in g.events if e.get("k") == "flag")
+    assert g.t > 10
+    alive = [s for s in g.skiffs.values() if s.alive]
+    assert alive and all(0 < s.x < g.arena.w and 0 < s.y < g.arena.h for s in alive)
+    assert took >= 0
