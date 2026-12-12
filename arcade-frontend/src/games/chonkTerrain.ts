@@ -6,12 +6,15 @@
 import { drawBanks, drawRiverBed, drawRock, groundReady, rockImage, waterEdge } from "./chonkArt";
 import { hash } from "./castleGround";
 import { FOG, drawFog, type Pt, type Rect } from "./chonkFog";
+import { drawDressing } from "./chonkBank";
+import { mapDressing } from "./chonkBankLogic";
 
 type Map2 = { w: number; h: number; river: [number, number]; rocks: Rect[] };
 
-/** Terrain cache key: map, rocks, canvas size and placement, pixel density and whether the textures had loaded. */
-export function terrainKey(m: Map2, view: View, ready: boolean): string {
-  return `${m.w}x${m.h}|${m.river}|${JSON.stringify(m.rocks)}|${view.cw}x${view.ch}|${view.s.toFixed(4)}|${view.ox.toFixed(1)},${view.oy.toFixed(1)}|${view.dpr}|${ready ? 1 : 0}`;
+/** Terrain cache key: map, rocks, canvas size and placement, pixel density, whether the textures had loaded and the
+ *  bank switch (rockless: the flat dressing instead of the rocks, chonkBankLogic BANK_SWITCH). */
+export function terrainKey(m: Map2, view: View, ready: boolean, rockless = false): string {
+  return `${m.w}x${m.h}|${m.river}|${JSON.stringify(m.rocks)}|${view.cw}x${view.ch}|${view.s.toFixed(4)}|${view.ox.toFixed(1)},${view.oy.toFixed(1)}|${view.dpr}|${ready ? 1 : 0}|${rockless ? "bare" : "rocks"}`;
 }
 
 /** Fog cache key: the eye snapped to `q` units (a move smaller than that reuses the layer), map and density. */
@@ -127,11 +130,12 @@ export class TerrainLayer {
   private cv: HTMLCanvasElement | null = null;
   private key = "";
 
-  /** Draws the cached terrain over the whole canvas (call with the identity transform): banks, river bed, rocks, the
-   *  scenery past the map's edges and the rock lip at the play boundary. */
-  draw(g2: CanvasRenderingContext2D, m: Map2, v: View) {
+  /** Draws the cached terrain over the whole canvas (call with the identity transform): banks, river bed, rocks (or,
+   *  `rockless`, the bare banks' flat dressing: inventory plan step 3), the scenery past the map's edges and the rock
+   *  lip at the play boundary. */
+  draw(g2: CanvasRenderingContext2D, m: Map2, v: View, rockless = false) {
     const ready = groundReady() && !!rockImage(); // redraw once the textures are in
-    const key = terrainKey(m, v, ready);
+    const key = terrainKey(m, v, ready, rockless);
     if (key !== this.key || !this.cv) {
       this.key = key;
       const cv = this.cv ?? document.createElement("canvas");
@@ -143,10 +147,11 @@ export class TerrainLayer {
       const r = viewWorld(v), pad: [number, number, number, number] = [r[0] - 40, r[1] - 40, r[2] + 40, r[3] + 40];
       drawBanks(t, m.w, m.h, m.river, pad);
       grassBreakup(t, m, pad);
+      if (rockless) drawDressing(t, m, mapDressing(m), k);
       drawRiverBed(t, pad[1], pad[3], m.river);
       t.fillStyle = "rgba(255,123,84,.10)"; t.fillRect(0, 0, 8, m.h);
       t.fillStyle = "rgba(76,201,240,.10)"; t.fillRect(m.w - 8, 0, 8, m.h);
-      for (const [x, y, w, h] of m.rocks) drawRock(t, x, y, w, h);
+      if (!rockless) for (const [x, y, w, h] of m.rocks) drawRock(t, x, y, w, h);
       drawBoundary(t, m, pad, LIP_T, k);
       this.cv = cv;
     }

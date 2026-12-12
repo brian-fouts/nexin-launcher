@@ -339,5 +339,8 @@ function playPage(gi: GameInfo) {
 if (launch.slug === "castle-squabble" && new URLSearchParams(location.search).has("bench")) {
   // Castle Squabble's bench scene (no server: castleBenchPage.ts), for scripts/castle-bench.mjs
   import("./games/castleBenchPage").then(({ benchPage }) => benchPage(app));
+} else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "bank") {
+  // the rockless bank + whole-bank fog preview (no server), shown in the Menagerie's Terrain page (docs/art/chonk-sticks.md)
+  import("./games/chonkBankPreview").then(({ bankPreviewPage }) => bankPreviewPage(app));
 } else if (info && launch.ticket) playPage(info);
 else landing();

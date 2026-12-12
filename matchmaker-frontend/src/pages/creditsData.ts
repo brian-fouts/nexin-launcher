@@ -91,12 +91,12 @@ export const CREDITS: Section[] = [
   {
     title: 'Textures and sky',
     items: [
-      { what: 'Grass004 (grass)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Grass004', ...CC0, usedIn: 'Tower Defense, Menagerie' },
+      { what: 'Grass004 (grass)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Grass004', ...CC0, usedIn: 'Tower Defense, Menagerie, Chonk Sticks (banks; the rockless bank\'s dirt patches, trampled grass, drag marks, bones and pebbles are drawn in code over it)' },
       { what: 'Snow006 (snow drifts)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow006', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
       { what: 'Snow010A (packed snow)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow010A', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
       { what: 'Ice002, Ice003 (ice; Ice002 also the Ice golem\'s cloudy ice)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Ice002', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup, Menagerie' },
       { what: 'Snow005 (the Ice golem\'s frost)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow005', ...CC0, usedIn: 'Menagerie' },
-      { what: 'Rock035 (boulders)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Rock035', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
+      { what: 'Rock035 (boulders)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Rock035', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup, Chonk Sticks (rocks, the kerb at the play boundary)' },
       { what: 'Namaqualand Stones 01, Rock Moss Set 02, Stone 01 (Bling My Grunt stone clusters: rendered top-down under the building sun, graded, one atlas)', by: 'Greg Zaal, Jenelle van Heerden, Kless Gyzen, Dario Barresi, Rico Cilliers, Poly Haven', url: 'https://polyhaven.com/a/namaqualand_stones_01', ...CC0, usedIn: 'Bling My Grunt' },
       { what: 'Grass Medium 01, Weed Plant 02, Dandelion 01, Celandine 01 (Bling My Grunt tussocks, weeds and flowers: rendered top-down, graded)', by: 'Rob Tuytel, Rico Cilliers, Poly Haven', url: 'https://polyhaven.com/a/grass_medium_01', ...CC0, usedIn: 'Bling My Grunt' },
       { what: 'Dry Branches Medium 01 (Bling My Grunt yard debris: rendered top-down, graded weathered grey-brown)', by: 'Rico Cilliers, Poly Haven', url: 'https://polyhaven.com/a/dry_branches_medium_01', ...CC0, usedIn: 'Bling My Grunt' },

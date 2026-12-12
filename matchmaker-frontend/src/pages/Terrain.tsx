@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { PIECES, type Piece } from './terrainLogic'
 import { RIPPLE_SLIDERS, withSliders } from './iceRipples'
 import type { TerrainScene } from './terrainScene'
+import { FRAMES, frameUrl, initialFrame, toggleState, type FrameEntry } from './terrainFrames'
 import './menagerie.css'
 
 const GROUPS = [...new Set(PIECES.map((p) => p.group))]
+/** The game-drawn entries' groups (2D art in a frame), listed first: flagged ones wait for the owner's review. */
+const FRAME_GROUPS = [...new Set(FRAMES.map((f) => f.group))]
 /** A rippled piece's slider start: its first source's amplitude and intensity. */
 const ripOf = (p: Piece) => ({ amp: p.ripples?.[0]?.amp ?? 0, freq: p.ripples?.[0]?.freq ?? 1 })
 
@@ -16,6 +19,8 @@ export default function Terrain() {
   const [piece, setPiece] = useState<Piece>(PIECES[0])
   const [loading, setLoading] = useState<string | null>('Loading…')
   const [rip, setRip] = useState(() => ripOf(PIECES[0]))
+  const [frame, setFrame] = useState<FrameEntry | null>(() => initialFrame(window.location.search))
+  const [toggles, setToggles] = useState<Record<string, boolean>>(() => (frame ? toggleState(frame) : {}))
 
   useEffect(() => {
     let disposed = false
@@ -30,7 +35,12 @@ export default function Terrain() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  function pickFrame(f: FrameEntry) {
+    setFrame(f)
+    setToggles(toggleState(f))
+  }
   function pick(p: Piece) {
+    setFrame(null)
     setPiece(p)
     sceneRef.current?.show(p)
     setRip(ripOf(p))
@@ -49,11 +59,21 @@ export default function Terrain() {
       </div>
       <div className="mng-body">
         <aside className="mng-list">
+          {FRAME_GROUPS.map((g) => (
+            <div className="mng-group" key={g}>
+              <h2>{g}</h2>
+              {FRAMES.filter((f) => f.group === g).map((f) => (
+                <button key={f.id} className={'mng-pick' + (f.id === frame?.id ? ' on' : '')} onClick={() => pickFrame(f)}>
+                  <span>{f.name}{f.review && <em className="mng-flag">Review</em>}</span>
+                </button>
+              ))}
+            </div>
+          ))}
           {GROUPS.map((g) => (
             <div className="mng-group" key={g}>
               <h2>{g}</h2>
               {PIECES.filter((p) => p.group === g).map((p) => (
-                <button key={p.id} className={'mng-pick' + (p.id === piece.id ? ' on' : '')} onClick={() => pick(p)}>
+                <button key={p.id} className={'mng-pick' + (!frame && p.id === piece.id ? ' on' : '')} onClick={() => pick(p)}>
                   <span>{p.name}</span>
                 </button>
               ))}
@@ -73,6 +93,18 @@ export default function Terrain() {
                   onChange={(e) => tune('freq', +e.target.value)} /> <span>{rip.freq.toFixed(2)} rings / tile</span></label>
               </div>
             ) : null}
+            {frame && (
+              <div className="mng-frame">
+                <div className="mng-frame-caption"><b>{frame.name}</b> · {frame.blurb}{frame.review && <><br /><span className="mng-review">Review: {frame.review}</span></>}</div>
+                <iframe title={frame.name} src={frameUrl(frame, toggles, window.location)} />
+                <div className="mng-frame-toggles">
+                  {frame.toggles.map((t) => (
+                    <label key={t.key}><input type="checkbox" aria-label={t.label} checked={toggles[t.key] ?? t.on}
+                      onChange={(e) => setToggles({ ...toggles, [t.key]: e.target.checked })} /> {t.label}</label>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>

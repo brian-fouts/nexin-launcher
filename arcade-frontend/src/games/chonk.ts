@@ -9,6 +9,8 @@ import { Hud, TOP_H } from "./hud";
 import { CHONK_STOP_KEY } from "./chonkShopLogic";
 import { drawQueue } from "./queuePath";
 import { FOG, enemyBank } from "./chonkFog";
+import { BankFog } from "./chonkBank";
+import { BANK_SWITCH, revealSet, revealSources } from "./chonkBankLogic";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
@@ -38,6 +40,8 @@ export default function chonk(c: GameCtx): GameClient {
   const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
   const blood = new Blood();
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
+  const bankFog = new BankFog(), reveals = revealSet(); // the rockless bank's fog (BANK_SWITCH on: plan step 3/4)
+  const live: any = { chonks: [], hooks: [], me: null, fx_on: null };
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
   // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and "U: shop"
@@ -206,7 +210,8 @@ export default function chonk(c: GameCtx): GameClient {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const view = { cw: w, ch: h, s: f.s, ox: f.ox, oy: f.oy, dpr };
       // banks, river bed, rocks, scenery: real textures (owner: "all of the terrain is dev graphics"), cached (tech C25)
-      terrain.draw(g2, g, view);
+      const bare = BANK_SWITCH.rockless; // off: today's rocks and rock-shadow fog (live until plan step 4)
+      terrain.draw(g2, g, view, bare);
       const [, vy0, , vy1] = viewWorld(view);
       g2.save();
       g2.translate(f.ox, f.oy);
@@ -216,10 +221,16 @@ export default function chonk(c: GameCtx): GameClient {
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();
       blood.draw(g2, now);
-      if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
+      const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
+      if (g.me && bare) { // the whole enemy bank, revealed round allies there, my team's hook tips and Flares (plan Q2)
+        const ex = enemyBank(g.me.tm, g.river, g.w);
+        live.chonks = chonks; live.me = g.me; live.fx_on = g.fx_on; // (one reused object: no allocation per frame)
+        live.hooks = g.hooks.length ? blendById(a.hooks ?? [], b.hooks, t, (e: any) => e.o) : g.hooks; // the tips ride smoothly
+        bankFog.draw(g2, g.me.tm, g.river, g.w, g.h, viewWorld(view), f.s, dpr, revealSources(live, g.me.tm, ex, reveals));
+      } else if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
         g2.save(); g2.beginPath(); g2.rect(x0, 0, x1 - x0, g.h); g2.clip();
-        const meNow: any = g.me.alive ? blendById(a.chonks, b.chonks, t, (e: any) => e.id).find((e: any) => e.id === g.me.id) : null;
+        const meNow: any = g.me.alive ? chonks.find((e: any) => e.id === g.me.id) : null;
         if (meNow) fogLayer.draw(g2, [meNow.x, meNow.y], g.rocks, [x0, x1], g.h, f.s, dpr); // cached, blur baked in
         else { g2.fillStyle = FOG; g2.fillRect(x0, 0, x1 - x0, g.h); } // dead: no sight of their bank at all
         g2.restore();
@@ -242,7 +253,6 @@ export default function chonk(c: GameCtx): GameClient {
         const lw = Math.max(...rows.map((r) => tw(g2, boardText(r), 12))) + 8;
         avoid.push(toWorldBox(tm === 0 ? { x0: 0, y0: 0, x1: 14 + lw, y1: 30 + rows.length * 18 } : { x0: w - 14 - lw, y0: 0, x1: w, y1: 30 + rows.length * 18 }, fit.s, fit.ox, fit.oy));
       });
-      const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
       // meat hooks on chains (owner: "this needs to be a meat hook on a chain")
       for (const hk of g.hooks) {
