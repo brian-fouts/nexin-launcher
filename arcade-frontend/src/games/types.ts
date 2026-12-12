@@ -39,8 +39,10 @@ export interface Fx { x: number; y: number; t0: number; life: number; text?: str
 export function drawFx(g2: CanvasRenderingContext2D, list: Fx[], now: number, s: number) {
   for (let i = list.length - 1; i >= 0; i--) {
     const f = list[i];
-    const p = (now - f.t0) / f.life;
-    if (p >= 1) { list.splice(i, 1); continue; }
+    const raw = (now - f.t0) / f.life;
+    if (raw >= 1) { list.splice(i, 1); continue; }
+    // t0 may come from performance.now() and be later than the frame timestamp: clamp so arcs never go negative.
+    const p = Math.min(1, Math.max(0, raw));
     g2.save();
     g2.globalAlpha = 1 - p;
     if (f.kind === "text" && f.text) {
@@ -55,14 +57,14 @@ export function drawFx(g2: CanvasRenderingContext2D, list: Fx[], now: number, s:
       g2.strokeStyle = f.color;
       g2.lineWidth = 3;
       g2.beginPath();
-      g2.arc(f.x, f.y, (f.r ?? 20) * (0.3 + p), 0, Math.PI * 2);
+      g2.arc(f.x, f.y, Math.max(0, (f.r ?? 20) * (0.3 + p)), 0, Math.PI * 2);
       g2.stroke();
     } else if (f.kind === "burst") {
       g2.fillStyle = f.color;
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
         g2.beginPath();
-        g2.arc(f.x + Math.cos(a) * 30 * p, f.y + Math.sin(a) * 30 * p, 4 * (1 - p) + 1, 0, Math.PI * 2);
+        g2.arc(f.x + Math.cos(a) * 30 * p, f.y + Math.sin(a) * 30 * p, Math.max(0, 4 * (1 - p) + 1), 0, Math.PI * 2);
         g2.fill();
       }
     } else if (f.kind === "line" && f.x2 !== undefined && f.y2 !== undefined) {
