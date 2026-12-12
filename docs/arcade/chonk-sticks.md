@@ -619,6 +619,8 @@ moves that model into the test and makes its bands pass.
 ### Decisions (my computed results; the level-designer may move numbers, the bands are what count)
 
 1. **`HOOK_LENGTH_GAIN = 7` u per level** (flat, like hitbox). Level 20 = 818 + 140 = 958.
+   **Final (reviews 1-2): 6 u per level, so 938 at level 20, with HOOK_R_CAP 38.** Gain 7 let a level-20 hook with
+   the maximum hook radius reach a stall-front spawn slot. Gain 6 is the other value that passed every band.
    - From your river edge, that reaches 410 deep into the 540-deep enemy bank.
    - The back 130 u, including every spawn slot (centres about 466 deep), stays out of reach at any range. No
      river-edge spawn camping, ever.
@@ -756,3 +758,91 @@ Walk unchanged 3.99 s (r22) / 5.29 s (r40); cover 0.73 / 1.52 s. Economy table u
 `9  hook radius max incl. big snack 38.0 (cap 38)` and
 `R  hook length 20: range 938, 390 into the bank (72%); a body edge is hookable to 406 deep; nearest spawn point edge 414 deep`.
 The hook_length icon (763d6fda) is in the atlas, so its placeholder flag is removed.
+
+## Headshot brief (round 2 step 7, game-designer, 2026-12-12)
+
+Owner: "a headshot is achieved when a player has 2 hooks stuck in them at the same time (second one being an enemy
+hook). a classic headshot is when an ally hooks an enemy towards their side, and another player on the hooking team
+will hook the same person as they are being pulled over. that's an instant kill "headshot"." Numbers on main: range
+818-938 (gain 6), HOOK_SPEED 2460, HOOK_R_CAP 38, 30 ticks/s.
+
+### The rule
+
+- **Stuck** means being the cargo of a returning hook: V is being dragged by H1 (owner O1, any team). A chonk is
+  the cargo of at most one hook (C28).
+- Outgoing hooks now hit dragged chonks; today `dragged_by` skips them. Returning hooks still check nothing. A player
+  has at most one hook out, so the second hook H2 always has a different owner O2.
+- When an outgoing H2 reaches a dragged V, check these in order (C29):
+  1. **Shield.** V is shielded (only possible when an ally is dragging V): H2 is blocked ("BLOCKED", returns empty),
+     H1 keeps dragging V, nobody dies.
+  2. **HEADSHOT.** O2 is V's enemy, whichever team H1 belongs to. V dies at once, ignoring health and armor (no
+     bullseye check, no hook damage). Both hooks return empty, and the death plays where V was. This covers two cases:
+     - **Classic:** O1 is O2's teammate (the owner's case).
+     - **Interrupted save:** O1 is V's ally, dragging V home, and an enemy hooks V. A save is a risk.
+  3. **SAVE.** O2 is V's ally and O1 is V's enemy. H2 takes the cargo and drags V toward O2, and H1 returns empty.
+     V keeps the hook damage already taken; the enemy's chomp never happens. "SAVED", as today.
+  4. **Nothing.** O2 is V's ally and O1 is also V's ally. H2 returns empty with no effect and no cooldown refund.
+     Don't double-tug a rescue.
+- A hook that meets a dragged body on its way out never counts as the first hook. Clashes don't change: only two
+  outgoing hooks clash, and a dragging hook is returning.
+
+### Rewards (a headshot is a kill, nothing more)
+
+- O2 gets the kill: +1 score, +1 kill level, the bounty, and their team's share (with the comeback multiplier) by
+  the normal kill path.
+- O1 gets no gold and no kill credit. When O1 is O2's teammate, the HEADSHOT toast names both:
+  "O2 + O1 HEADSHOT V". The first hook gets the recognition but not a second payout, so gold per kill is
+  unchanged and every Economy band still holds.
+- V loses a kill level and respawns as with any death. The death tip is "Headshot by O2: Stay near a teammate who
+  can save you."
+
+### Bots (D4: well under the 25% target)
+
+- A drag lasts out / hook speed: 0.27 s at 650 and 0.38 s at 938, about 8-11 ticks.
+- `BOT_HEADSHOT = 0.04` per tick. A bot that is off cooldown, can see a dragged enemy and has it within range
+  throws at it with this chance.
+- Aim leads along the drag: the victim's position + the dragging hook's velocity x (distance / own hook speed).
+  Today's ±45 wobble stays.
+- `BOT_SAVE = 0.04` per tick, under the same conditions, for a dragged ally whose dragger is an enemy.
+- Bots never throw at a shielded target. Case 4 (an ally already dragging the victim) is never a bot target.
+- Formula, by math:
+  - Chance one bot tries during a drag: 1 - 0.96^8 = 0.28.
+  - Its aim hits: about 0.5 (±45 wobble against a 35-61 corridor).
+  - Eligible bots per drag at 5v5: 4 teammates x 0.16 off cooldown (2.6 s cooldown plus a ~0.55 s average wait at
+    0.06/tick) x 0.7 in sight and range, so 0.45.
+  - Team headshot chance per enemy drag: h = 0.28 x 0.5 x 0.45 = 0.063.
+  - About 0.47 kills per drag otherwise (2 hits per kill, bullseye 0.2 per hit), so the headshot share of bot kills is
+    0.063 / (0.063 + 0.47) = 12%.
+- Bot saves cancel about 6% of enemy drags. Both chances are constants; the test checks them with a seeded RNG.
+
+### Feedback
+
+- "HEADSHOT" in big system-serif text for everyone, with its own sound (art-director: its own colour, no emoji).
+  BULLSEYE loses its 🎯 in the fx text and the toast too (chonk.ts lines 144-145).
+- One-time tip (HUD tip, remembered per game), shown the first time a teammate drags an enemy while your hook is
+  ready: "Hook the dragged enemy for a HEADSHOT". It teaches the classic move at the moment it's possible.
+- Both chains visibly reach the victim for at least 1 drawn frame (the server keeps H2 at the victim for that tick's
+  state).
+- SAVED and BLOCKED as today.
+
+### Done means (game-dev builds; verifier live; I check numbers and MATCHLOG)
+
+1. Rule tests:
+   - classic (enemy drags, teammate hooks) = headshot;
+   - interrupted save (ally drags, enemy hooks) = headshot;
+   - enemy drags, ally hooks = save, enemy hook empty;
+   - ally drags, ally hooks = nothing, H2 empty;
+   - shielded victim: H2 blocked, H1 keeps dragging;
+   - headshot ignores health 180 / armor 20 and skips the bullseye check;
+   - returning hooks hit nothing;
+   - after every tick no chonk is the cargo of two hooks and `dragged_by` matches its carrier (C28).
+2. Rewards: score, kill level, bounty and team share go to O2 only. O1's gold is unchanged. The fx and toast carry
+   display names only (C30).
+3. Bots: with a seeded RNG, the 0.04 headshot and save chances apply only to eligible targets. A test runs the
+   bullet-list formula on the constants and asserts the bot headshot share is <= 15% at 5v5.
+4. Text: no emoji in HEADSHOT or BULLSEYE (a grep test over chonk.ts fx and toasts). The death tip and the one-time
+   tip are tested.
+5. MATCHLOG and summary: per-player `headshots`. After a week of play I record, per team size, headshots / kills
+   (target <= 25% at 5v5) and bot headshot share (target <= 15%). Outside the target, retune BOT_HEADSHOT or
+   review the rule.
+6. The 10-chonk tick budget is unchanged, and the shield, clash and bounce tests still pass.
