@@ -359,3 +359,18 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
   `gaitSpeeds()` returns a new object per call and runs per walking unit per frame (strideAt) -> read
   `GAIT.march[kind]` / `GAIT.speed[kind]` directly (no allocation per frame).
 - M10 PASS: no manifest change for arcade-backend; M3 spread 5.44 ms ≤ 8, so the request stays 250m.
+
+### Review: bake budget fix (6d7a4a97, 1cd9bbdf, 5d229889; cto mode=review, 2026-12-12): FAIL (zoom re-bake burst)
+
+- PASS: BAKES_PER_FRAME 1 + BakeBudget (slow > 8 ms skips the next frame), vitest; counters bakes/bakes10s/rebakes/
+  levelsInUse; L5 rows map 5.23 ms p95 19.4 / 9.7 MB, game 5.55 ms p95 18.5 / 24.7 MB, 296 live, 0 re-bakes in the
+  window at each fixed zoom. A fresh all-levels map fills over ~30 s behind level-below stand-ins: accepted (real
+  matches level up one building at a time). test_castle_forward `took <= 90`: closes my step-3b follow-up.
+- FAIL L3 (LRU thrash): BASE_CAP 13 against **130** (kind, level) in use. A composite at a new zoom step needs its base
+  (castleBuildings.ts `sprite`, l.104-112), so one zoom step change re-bakes ~117 bases: at 1 a frame and 19-38 ms each
+  at 4x that is ~4-8 s of 20-40 ms frames after every zoom. The bench warms each zoom separately and never sees it.
+  Fix (game-dev, castleBuildings.ts / castleSpriteLogic.ts), either: (a) keep the base of every (kind, level) in use
+  (raise the cap to levelsInUse, evict only pairs off the map) if spriteMB incl. bases stays ≤ 48 at the bench; or
+  (b) on a step change, make the new composite from the live composite (scale down; scale up only as a stand-in) and
+  re-bake only on zoom-in, ≤ 13 bases per step change. Test: castle-bench.mjs switches zoom game -> map -> game once
+  inside the measured window: rebakes ≤ 13 per switch, p95 ≤ 50 ms over the 5 s after it; vitest for the chosen rule.
