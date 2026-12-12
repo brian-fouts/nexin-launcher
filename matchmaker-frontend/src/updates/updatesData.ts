@@ -1,0 +1,156 @@
+/**
+ * "What's next" and "What's new" for every game and for the launcher itself (owner 2026-12-12).
+ *
+ * For humans, read casually. Rules (Updates.test.tsx enforces the countable ones):
+ * - A bullet is a few words (max 7), the gist only. No paragraphs, no tech talk, no "moved pixels around".
+ * - Only changes a player would notice. Skip small fixes, refactors and art tweaks nobody would spot.
+ * - When the owner asks for a change, add it to `next` right away. When it ships, move it to `new`
+ *   under the deploy date (newest entry first, one entry per date).
+ *
+ * Keys are game names exactly as the launcher shows them (stable; game ids change between registrations).
+ */
+export type Entry = { date: string; items: string[] }
+export type Updates = { next: string[]; new: Entry[] }
+
+export const LAUNCHER = 'Nexin'
+
+export const UPDATES: Record<string, Updates> = {
+  [LAUNCHER]: {
+    next: [
+      'New game: ship Capture the Flag',
+      'More Menagerie creatures (vampire, wraith)',
+    ],
+    new: [
+      { date: '2026-12-12', items: ["What's new / what's next pages"] },
+      {
+        date: '2026-12-11',
+        items: ['Updates no longer end running games', 'Host stays host after a rematch', 'New game: Capture the Flag'],
+      },
+      { date: '2026-12-10', items: ['Rematch works with one human'] },
+      { date: '2026-12-09', items: ['Host starts the game from the lobby'] },
+      {
+        date: '2026-12-07',
+        items: ['Games preload for instant start', 'Credits page', 'Stronghold, Terrain and Effects pages'],
+      },
+      { date: '2026-12-06', items: ['Menagerie of creatures'] },
+      { date: '2026-11-28', items: ['New launcher: pick a name, play'] },
+    ],
+  },
+  'Bling My Grunt': {
+    next: ['Nicer ground around the bases'],
+    new: [
+      { date: '2026-12-12', items: ['4-player map is a 2x2 grid'] },
+      {
+        date: '2026-12-11',
+        items: ['Much roomier map', 'Scoreboard (Tab)', 'Host stays host after rematch', 'Bouncer boss removed'],
+      },
+      { date: '2026-12-09', items: ['Shop with item icons', 'Queue grunt orders with Shift', 'Stop command (S)'] },
+      { date: '2026-12-08', items: ['Castle-style buildings'] },
+    ],
+  },
+  'Bounty Hunters': {
+    next: [],
+    new: [
+      { date: '2026-12-11', items: ['Bots only see what you see'] },
+      { date: '2026-12-09', items: ['Stop command (S)'] },
+      { date: '2026-12-07', items: ['Fog of war', 'Hunters are dagger ninjas', 'Stand still to stab; backstabs'] },
+    ],
+  },
+  'Capture the Flag': {
+    next: ['Jump off ledges (replaces roll)', 'Gaps to jump between platforms', 'Short spawn protection'],
+    new: [
+      {
+        date: '2026-12-11',
+        items: [
+          'New game! Team flag shooter, with bots',
+          'Real arenas and Gunner models',
+          'Armory (C) and Supplies (B) shops',
+          'Grenades and real explosions',
+          'Bots only see what you see',
+        ],
+      },
+    ],
+  },
+  'Castle Squabble': {
+    next: ['Upgraded buildings look upgraded', 'Upgraded monsters look stronger', 'Monsters always face forward', 'Harpies get a scary shriek'],
+    new: [
+      {
+        date: '2026-12-11',
+        items: ['Buildings upgrade to level 10', 'Bigger build area with a grid', 'Archers shoot real arrows', 'Kill gold pops over kills', 'Units never walk backwards'],
+      },
+      { date: '2026-12-10', items: ['The Troll is back', 'Archery Range and Siege Workshop'] },
+      { date: '2026-12-09', items: ['Castle-style buildings in team colours'] },
+      { date: '2026-12-08', items: ['Game-over summary per team', 'Build bar along the bottom'] },
+      { date: '2026-12-07', items: ['Pick West or East in the lobby'] },
+    ],
+  },
+  Checkers: {
+    next: [],
+    new: [{ date: '2026-11-28', items: ['Moved to the new launcher'] }],
+  },
+  'Chonk Sticks': {
+    next: ['Less crowded map', '5-second spawn shield', 'Teams always even'],
+    new: [
+      { date: '2026-12-11', items: ['Spawn at your shop stall', 'Shop while dead', 'Shop never pops up uninvited', 'Bots only see what you see'] },
+      { date: '2026-12-09', items: ['Gold and a shop', 'Hooks bounce off rocks'] },
+      { date: '2026-12-07', items: ['Chonks are orcs now', 'Uncrossable river', 'Fog behind rocks'] },
+    ],
+  },
+  'Ice Shenanigans': {
+    next: [],
+    new: [
+      { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
+      { date: '2026-12-08', items: ['Play as real heroes', 'Gentler trolls on easy levels'] },
+      { date: '2026-12-07', items: ['Huge scrolling mazes', 'Skates, teleporters, speed boost', 'Co-op and team race modes', 'Wolves, trolls and centaurs'] },
+    ],
+  },
+  'Polar Pickup': {
+    next: [],
+    new: [
+      { date: '2026-12-11', items: ['Smoother framerate', 'More land, less ice'] },
+      { date: '2026-12-07', items: ['Skate between snowy banks', 'Wolves, polar bears, snowballs'] },
+    ],
+  },
+  'Shroom World': {
+    next: [],
+    new: [
+      { date: '2026-12-10', items: ['Roads with race checkpoints', 'A new hazard every level'] },
+      { date: '2026-12-08', items: ['Big scrolling levels', 'Twisty narrow paths'] },
+      { date: '2026-12-07', items: ['Renamed from Sugar Rush', 'Magic shrooms and a trip meter'] },
+    ],
+  },
+  "Texas Hold'em": {
+    next: [],
+    new: [
+      { date: '2026-12-02', items: ['Disconnected players auto check/fold'] },
+      { date: '2026-12-01', items: ['New game! No-limit tournament'] },
+    ],
+  },
+  'Tower Defense': {
+    next: [],
+    new: [
+      { date: '2026-12-08', items: ['Laser tracks its target'] },
+      { date: '2026-12-07', items: ['Monsters are real characters', 'Watchers can leave', 'Click towers anywhere on them'] },
+      { date: '2026-12-03', items: ['Realistic trees, rocks and bushes', 'Monsters come from a cave'] },
+      { date: '2026-12-01', items: ['New tower looks per upgrade', '2x / 4x fast forward'] },
+    ],
+  },
+}
+
+export const MAX_WORDS = 7
+export const MAX_ITEMS = 5
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "2026-12-11" -> "Dec 11, 2026" (no Date parsing: no timezone shifts). */
+export function formatDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${MONTHS[m - 1]} ${d}, ${y}`
+}
+
+/** A game's updates, newest first; empty lists for a game with none yet. */
+export function updatesFor(name: string): Updates {
+  const u = UPDATES[name]
+  if (!u) return { next: [], new: [] }
+  return { next: u.next, new: [...u.new].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)) }
+}

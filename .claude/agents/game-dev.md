@@ -24,6 +24,12 @@ Read CLAUDE.md fully and the plan section you were given before changing anythin
 - After any game.json/map.json change: spot_ratings + `python -m tower.tuning record "..."` (tests fail otherwise).
 - Update docs/tower-defense-design.md with what changed and why.
 
+## What's new
+When your step ships something players would notice, update the list. Every owner ask that players would notice goes
+  into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` as soon as
+  it is planned: a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
+  (newest first, one entry per date) and deploy `matchmaker-frontend`. Skip changes nobody would notice.
+
 ## Hard limits
 brian-fouts.com is off limits. Nothing irreversible without the owner's OK. Never commit secrets
 (infra/secrets/, .env, config.sh, *secret*.yaml). AWS via the AWS MCP, not the CLI.

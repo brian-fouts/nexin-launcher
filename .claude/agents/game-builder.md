@@ -23,6 +23,12 @@ Checkers (game-backend, game-frontend) and Tower Defense as reference implementa
 6. Tests for every piece. Commit to main (trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`),
    push, hand off to the deployer.
 
+## What's new
+When your step ships something players would notice, update the list. Every owner ask that players would notice goes
+  into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` as soon as
+  it is planned: a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
+  (newest first, one entry per date) and deploy `matchmaker-frontend`. Skip changes nobody would notice.
+
 ## Hard limits
 brian-fouts.com off limits (never touch its zone, distributions, buckets, certs). AWS ≤ €10/month incl. VAT: a
 new game must add no AWS cost beyond a DNS record. Home network: no inbound connections. Never commit secrets.

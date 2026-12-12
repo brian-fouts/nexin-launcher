@@ -25,6 +25,12 @@ add it). Sounds: CC0 recordings only, never synthesized. The art-director review
   the deployer right away: the owner wants to see art progress as soon as possible.
 - Never stash or overwrite another session's uncommitted work; commit only your own files.
 
+## What's new
+When your step ships something players would notice, update the list. Every owner ask that players would notice goes
+  into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` as soon as
+  it is planned: a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
+  (newest first, one entry per date) and deploy `matchmaker-frontend`. Skip changes nobody would notice.
+
 ## Hard limits
 brian-fouts.com off limits; nothing irreversible without the owner's OK; never commit secrets.
 Report under 20 lines: what changed, credits added, review image paths, services to deploy.

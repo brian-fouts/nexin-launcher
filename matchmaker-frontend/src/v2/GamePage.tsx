@@ -5,6 +5,7 @@ import { v2, type GameDetail, type SettingField } from './api'
 import { REFRESH_MS } from './GamesPage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { defaultSettings, sessionButtons, settingsError, stateLabel } from './logic'
+import { UpdatesPanel } from '../updates/Updates'
 
 function go(url: string) {
   window.location.assign(url)
@@ -87,6 +88,7 @@ export default function GamePage() {
               )
             })}
           </ul>
+          <UpdatesPanel name={g.name} />
         </>
       )}
     </div>
