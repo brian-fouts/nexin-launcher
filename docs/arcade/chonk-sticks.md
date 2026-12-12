@@ -951,3 +951,66 @@ dodged more, so matches run about a third longer. Bot dodge distance scales with
     and returns empty. Before step 7 it flew through.
 - Item 5: the kill event carries `how`, plus `aid` (the first-hook teammate) on headshots. Toasts: "HEADSHOT on Vic!
   Chonk level up", "Headshot assist on Vic", and "You chomped Vic! Chonk level up" is unchanged (`killToast`, tested).
+
+## Inventory: 6 slots, consumable + permanent items (owner 2026-12-12, planning)
+
+Owner (verbatim): "in chonk sticks, the user should have 6 inventory slots. the shop should sell items that work if
+the user has them in their inventory. some items are consumable, some items are permanent upgrades"
+
+**Goal.** Each chonk carries a 6-slot inventory; the shop sells items that only take effect while held in a slot.
+Consumables are used up (one or more charges); permanent items keep working as long as they sit in a slot.
+
+**Code facts (checked 2026-12-12).** No arcade game has a slot inventory yet. Chonk's shop today sells six stats x 20
+levels at a flat 100 g (`SHOP_STATS`, `Chonk.up`, `buy()` in chonk.py), bought with a click or the 1-6 hotkeys at the
+stall (`hotkeySlot`, chonkShopLogic.ts); the economy bands in "Final numbers" are tuned for that. Flintlock's gadgets
+are stacks per type (no slots), used with Q E R F G. Owner rules that bind this plan: buying only in the shop popover,
+never in the use bar; the HUD bar never resizes (BAR_H fixed; 6 slot tiles + Shop + Stop must fit `barLayout`);
+no hotkeys on W A S D; no unused screen space.
+
+**Owner answers:**
+- Q1 (2026-12-12): **(a)** the six 20-level stat upgrades stay exactly as they are, outside the slots (economy bands,
+  `test_chonk_economy.py` and the 1-6 buy keys in the open popover unchanged). The 6 slots hold only new items.
+- Slot keys: the Flintlock pattern, **Q E R F G** plus **C** for slot 6 (nothing on W A S D, U, Space; on `e.code`
+  so AZERTY maps by position; `!e.repeat`).
+- Items (owner, 2026-12-12, list still growing; step 1 waits for the full list):
+  1. **Flare** (consumable): removes the fog of war in a radius for 10 s (the designers set radius, price, charges,
+     whether it is thrown at the cursor or lit where you stand, and whether the enemy sees the lit area too).
+
+**Readings (sensible defaults, no question asked):**
+- A consumable sits in a slot with charges (same item stacks in one slot up to its cap); the slot empties at 0.
+  A permanent item works while it sits in a slot; two of the same permanent item do not stack (shop refuses).
+- Full inventory = the shop refuses new items (button greyed, tooltip "Inventory full"). Sell back from the popover
+  at 50% (right-click an owned slot in the popover); never sold or bought from the bar (owner: shop is a popover).
+- Items are kept on death. Consumables can't be used while dead. Using any item ends the spawn shield (like a hook).
+- Buying items follows the stat rules: `can_shop` (at your stall or dead), server checks everything (tech X2).
+
+### Steps
+1. **Item catalog + numbers** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
+   **Waits for the owner's exact item list** (coming 2026-12-12; nothing invented here). The designers set only the
+   numbers for the owner's items: price, consumable or permanent, charges/stack cap, cooldown, effect size. Constants at the top of chonk.py (unused until step 2); math-only extension of
+   `test_chonk_economy.py` (formulas, < 1 s): no item breaks bands 3-8 when added to the even spread, gold spent on
+   items is 15-35% of a typical match's gold, no item or pair gives a one-hook kill of a base chonk, consumables
+   pay off within 1-3 uses at their price. Record the table + test output here. Deploy arcade-backend.
+2. **Inventory on the server** (game-dev; arcade-backend). `Chonk.inv` = 6 slots; `{act:"buy", item}` (slot
+   whitelist + item whitelist, price, stack/duplicate, full, can_shop), `{act:"use", slot}` (charges, cooldown,
+   alive, ends shield), `{act:"sell", slot}`; effects read only from held items; `me.inv` in the view (compact,
+   5v5 state msg stays <= 2.5 KB), item text in `static()`; bots buy items after a stat threshold and use
+   consumables by simple rules (same rules as players); MATCHLOG adds items bought/used. Tests: new
+   test_chonk_inventory.py (each rule above, every item's effect, kept on death, dead can't use, bad
+   slot/item refused, bots), tick budget test still <= 4 ms. Deploy arcade-backend.
+3. **Inventory bar + shop items** (game-dev; arcade-frontend). Six slot tiles in the HUD bar (Q E R F G C, charges
+   and cooldown sweep, permanent items marked passive, empty slots shown) plus Shop + Stop: bar height unchanged,
+   all 8 tiles full size at 1280x720. Shop popover gains an "Items" group after the six stats, no scrollbar
+   (shopLayout fits at 1280x720), sell on an owned slot inside the popover. Use only from bar keys/clicks.
+   Tests: chonkInventoryLogic.test.ts (key map by code, no key in w a s d u space, repeat ignored, AZERTY), bar
+   layout/BAR_H, shop fit, a bar click never sends buy, the popover never opens itself (shopNoAutoOpen).
+   Update "Rules" + "Shop" sections. Deploy arcade-frontend.
+4. **Item icons** (art-director brief -> artist -> art-director review; arcade-frontend). Icons for every item
+   in `public/sprites/chonk-sticks/shop.json` (same rig and rules as docs/art/chonk-shop.md), readable at 52 px
+   in the bar; CC0/compatible with /credits rows; live in the Menagerie for owner review. Deploy after each pass.
+
+**Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 3 bots):** six empty slot tiles keyed
+Q E R F G C in the bar, HUD size unchanged; at the stall (or dead) U opens the shop, the six stats work as before and
+items land in slots; a consumable's charges drop on use and the slot empties at 0; a permanent item's effect is
+visible while held and gone after selling it; a 7th item is refused; items survive death; W A S D still only move;
+bots carry items; all arcade tests pass; the item icons show in shop and bar.
