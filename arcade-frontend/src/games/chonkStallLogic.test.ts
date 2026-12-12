@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUE_PX, STALL_BACK, STALL_FOOT, STALL_FRAME, STALL_OPAQUE, STALL_SCALE, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
+import { CUE_PX, STALL_BACK, STALL_FOOT, STALL_FRAME, STALL_OPAQUE, STALL_SCALE, cueX, keepX, labelStack, overlaps, stallFrame, stallPlace, tagBox, toWorldBox, type Box, type Stack, type Tag } from "./chonkStallLogic";
 
 // the baked frames' bytes, through node's fs (the project has no node types, so it's loaded untyped)
 const FILES = Object.keys(import.meta.glob("../../public/sprites/chonk-sticks/stall-*.png"));
@@ -66,5 +66,64 @@ describe("the \"U: shop\" cue over the stall (CTO step 1 review)", () => {
     expect(cueX(18, tw, W)).toBe(tw / 2 + 4);
     expect(cueX(W - 18, tw, W)).toBe(W - tw / 2 - 4);
     expect(cueX(0, 600, W)).toBe(W / 2);
+  });
+});
+
+describe("label stack over my chonk at the stall (owner: name, U: shop and +100g team overlapped)", () => {
+  // 1280x720: the field (W 1628, H 612) fits at s ~0.786; the left team list is ~150 x 120 screen px at the top-left
+  const s = 1280 / 1628, ox = 0, oy = 40;
+  const view = { x0: 0, y0: -oy / s, x1: 1628, y1: (720 - 110 - oy) / s }; // above the bottom panel
+  const list = toWorldBox({ x0: 0, y0: 0, x1: 170, y1: 30 + 5 * 18 }, s, ox, oy);
+  const name: Tag = { w: 52, px: 12 }, cue: Tag = { w: 62, px: CUE_PX }, gold: Tag = { w: 86, px: 14 }, bounty: Tag = { w: 92, px: 16 };
+  const tags = [name, cue, gold, bounty];
+  const boxes = (st: Stack, t: Tag[]) => st.at.map((p, i) => tagBox(t[i], p.x, p.y));
+  const noOverlap = (b: Box[]) => b.every((x, i) => b.every((y, j) => i === j || !overlaps(x, y)));
+  const inside = (b: Box[], v: Box) => b.every((x) => x.x0 >= v.x0 && x.x1 <= v.x1 && x.y0 >= v.y0 - 1e-9 && x.y1 <= v.y1 + 1e-9);
+
+  it("keeps one order from the body out: name, cue, floats, none overlapping", () => {
+    const st = labelStack(74, 230, 330, tags, view, [list]);
+    expect(st.up).toBe(true);
+    const ys = st.at.map((p) => p.y);
+    expect(ys).toEqual([...ys].sort((a, b) => b - a)); // each one higher than the one before
+    expect(ys[0]).toBe(230); // the name stays at its place over the head
+    expect(noOverlap(boxes(st, tags))).toBe(true);
+  });
+
+  it("keeps every label inside the view at the field's edge (the stall hugs it)", () => {
+    for (const cx of [0, 10, 30, 1600, 1628]) {
+      const st = labelStack(cx, 230, 330, tags, view, [list]);
+      expect(inside(boxes(st, tags), view)).toBe(true);
+    }
+  });
+
+  it("goes under the feet when above would run into the team list, and stays off it", () => {
+    const st = labelStack(60, list.y1 + 14, list.y1 + 120, tags, view, [list]);
+    expect(st.up).toBe(false);
+    const b = boxes(st, tags);
+    expect(b.some((x) => overlaps(x, list))).toBe(false);
+    expect(noOverlap(b)).toBe(true);
+    expect(inside(b, view)).toBe(true);
+  });
+
+  it("every spawn slot height at the left stall, 1280x720 and 1920x1080: no label on the team list or off the view", () => {
+    for (const [cw, ch] of [[1280, 720], [1920, 1080]]) {
+      const sc = Math.min(cw / 1628, (ch - 110) / 612), oyy = (ch - 110 - 612 * sc) / 2;
+      const v = { x0: 0, y0: -oyy / sc, x1: 1628, y1: (ch - 110 - oyy) / sc };
+      const lst = toWorldBox({ x0: 0, y0: 0, x1: 170, y1: 30 + 5 * 18 }, sc, 0, oyy);
+      for (let y = 0; y <= 612; y += 8) {
+        const st = labelStack(40, y - 60, y + 40, tags, v, [lst]);
+        const b = boxes(st, tags);
+        expect(noOverlap(b)).toBe(true);
+        expect(inside(b, v)).toBe(true);
+        if (y >= 120) expect(b.some((x) => overlaps(x, lst))).toBe(false); // room above or below: never on the list
+      }
+    }
+  });
+
+  it("keepX clamps to the view and toWorldBox inverts the fit", () => {
+    expect(keepX(0, 40, { x0: 0, y0: 0, x1: 100, y1: 100 })).toBe(24);
+    expect(keepX(100, 40, { x0: 0, y0: 0, x1: 100, y1: 100 })).toBe(76);
+    expect(keepX(50, 400, { x0: 0, y0: 0, x1: 100, y1: 100 })).toBe(50);
+    expect(toWorldBox({ x0: 10, y0: 20, x1: 30, y1: 40 }, 2, 10, 20)).toEqual({ x0: 0, y0: 0, x1: 10, y1: 10 });
   });
 });

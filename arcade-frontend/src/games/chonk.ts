@@ -11,12 +11,12 @@ import { FOG, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
-import { CUE_PX, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
+import { CUE_PX, keepX, labelStack, stallFrame, stallPlace, toWorldBox, type Box, type Tag } from "./chonkStallLogic";
 import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respawnY, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
-import { HEADER, toastTop } from "./chonkHudLogic";
+import { HEADER, headerBox, toastTop } from "./chonkHudLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -44,8 +44,20 @@ export default function chonk(c: GameCtx): GameClient {
   let stat: ChonkStatic | null = null;
   let near = false; // I can shop now (server me.shop)
   let atStall = false; // ... and I'm standing at my stall (alive): the lantern + "U: shop" cue
-  let cueW = 0; // the cue's text width at CUE_PX, measured once
   let myTm = -1;
+  // gold floats ("+100g team", Comeback, Bounty) ride in the label stack over my chonk (labelStack), not as free fx
+  const floats: { text: string; color: string; t0: number; life: number; px: number }[] = [];
+  const widths = new Map<string, number>(); // text width per font size + text (measured once each)
+  const tw = (g2: CanvasRenderingContext2D, text: string, px: number) => {
+    const k = `${px}|${text}`;
+    let v = widths.get(k);
+    if (v === undefined) {
+      if (widths.size > 400) widths.clear();
+      g2.font = `600 ${px}px system-ui, sans-serif`;
+      widths.set(k, v = g2.measureText(text).width);
+    }
+    return v;
+  };
   let lastG: any = null; // the last full state: the server sends board and map only when they change (tech C3)
   const avail = new ShopAvailability();
   const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks", (slot) => c.send({ act: "buy", slot })) : null;
@@ -81,6 +93,22 @@ export default function chonk(c: GameCtx): GameClient {
     const o = hk && (g.chonks as any[]).find((ch: any) => ch.id === hk.o);
     const dir = o ? Math.atan2(e.y - o.y, e.x - o.x) : hk ? hookAngle.get(hk.o) ?? 0 : Math.random() * Math.PI * 2;
     blood.erupt(e.x, e.y, dir, now, n);
+  };
+
+  /** My name, then the "U: shop" cue (at my stall, shop closed: it never opens itself), then the gold floats: one
+   *  stack in that order, kept in the view and off the HUD text (labelStack). */
+  const drawMyLabels = (g2: CanvasRenderingContext2D, ch: any, nameY: number, feetY: number, seen: Box, avoid: Box[], now: number) => {
+    const texts: { text: string; px: number; color: string; a: number }[] = [{ text: nameText(ch), px: 12, color: TEAM[ch.tm], a: 1 }];
+    if (shop && atStall && !shop.isOpen) texts.push({ text: CUE, px: CUE_PX, color: "#ffd43b", a: 1 });
+    for (let i = floats.length - 1; i >= 0; i--) if (now - floats[i].t0 >= floats[i].life) floats.splice(i, 1);
+    for (const fl of floats) if (now >= fl.t0) texts.push({ text: fl.text, px: fl.px, color: fl.color, a: 1 - (now - fl.t0) / fl.life });
+    const tags: Tag[] = texts.map((x) => ({ w: tw(g2, x.text, x.px), px: x.px }));
+    const st = labelStack(ch.x, nameY, feetY, tags, seen, avoid);
+    texts.forEach((x, i) => {
+      g2.globalAlpha = Math.max(0, x.a);
+      label(g2, x.text, st.at[i].x, st.at[i].y, x.px, x.color);
+    });
+    g2.globalAlpha = 1;
   };
 
   return {
@@ -122,8 +150,10 @@ export default function chonk(c: GameCtx): GameClient {
           if (e.kid === myId) c.toast(`You chomped ${e.v}! Chonk level up`, "#ffd43b");
           else if (e.vid === myId) c.toast(e.tip ? `${e.by} got you. ${e.tip}` : `${e.by} got you`, "#ff8787");
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
-          goldPopups(e, myId, g.me?.tm).forEach((p, i) => fx.push({ kind: "text", text: p.text, x: mine?.x ?? e.x, y: (mine ? mine.y - 40 : e.y) - 16 * i,
-            t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color }));
+          goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
+            if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });
+            else fx.push({ kind: "text", text: p.text, x: e.x, y: e.y - 16 * i, t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color });
+          });
         } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
         else if (e.k === "boing") play("e_boing", { vol: 0.35, gap: 0.2 });
         else if (e.k === "save") { play("e_gasp", { vol: 0.4 }); fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: "#69db7c" }); }
@@ -165,11 +195,6 @@ export default function chonk(c: GameCtx): GameClient {
       g2.save(); g2.beginPath(); g2.rect(0, -g.h, g.w, 3 * g.h); g2.clip(); // the stalls' shadows stop at the map's outer edges
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();
-      if (shop && atStall && !shop.isOpen && stat && g.me) { // the availability cue at my stall (shop closed: it never opens itself)
-        const [sx, sy, sw] = stallPlace(stat.shops[g.me.tm], g.me.tm);
-        if (!cueW) { g2.font = `600 ${CUE_PX}px system-ui, sans-serif`; cueW = g2.measureText(CUE).width; }
-        label(g2, CUE, cueX(sx + sw / 2, cueW, g.w), sy - 6, CUE_PX, "#ffd43b"); // kept on the field (the stall hugs the edge)
-      }
       blood.draw(g2, now);
       if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
@@ -185,6 +210,18 @@ export default function chonk(c: GameCtx): GameClient {
         g2.beginPath(); g2.arc(g.snack.x, g.snack.y, 16 + Math.sin(now / 150) * 2, 0, Math.PI * 2); g2.fill();
         label(g2, ic, g.snack.x, g.snack.y + 6, 16, "#222");
       }
+      // the labels' room: the visible field above the bottom panel, minus the score header and the team lists (screen
+      // HUD drawn after the field): labels never run off the view or under them (labelStack)
+      const [wx0, wy0, wx1] = viewWorld(view);
+      const seen: Box = { x0: Math.max(0, wx0), y0: wy0, x1: Math.min(g.w, wx1), y1: (h - f.oy) / f.s }; // (the canvas ends at the bottom panel)
+      const fit = f;
+      const avoid: Box[] = [toWorldBox(headerBox(w, 0), fit.s, fit.ox, fit.oy)];
+      [0, 1].forEach((tm) => {
+        const rows = (g.board as any[]).filter((r) => r.tm === tm);
+        if (!rows.length) return;
+        const lw = Math.max(...rows.map((r) => tw(g2, boardText(r), 12))) + 8;
+        avoid.push(toWorldBox(tm === 0 ? { x0: 0, y0: 0, x1: 14 + lw, y1: 30 + rows.length * 18 } : { x0: w - 14 - lw, y0: 0, x1: w, y1: 30 + rows.length * 18 }, fit.s, fit.ox, fit.oy));
+      });
       const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
       // meat hooks on chains (owner: "this needs to be a meat hook on a chain")
@@ -220,7 +257,8 @@ export default function chonk(c: GameCtx): GameClient {
           if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.ellipse(ch.x, ch.y, r + 9, r * 0.6 + 7, 0, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
           const top = ch.y - headAbove(r); // over the orc's head
           bar(g2, ch.x, top - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
-          label(g2, `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`, ch.x, top - 17, 12, TEAM[ch.tm]);
+          if (mine) drawMyLabels(g2, ch, top - 17, ch.y + r + 22, seen, avoid, now);
+          else label(g2, nameText(ch), keepX(ch.x, tw(g2, nameText(ch), 12), seen), top - 17, 12, TEAM[ch.tm]);
           if (ch.bf?.length) label(g2, ch.bf.map((k: string) => SNACK[k]?.[0] || k).join(" "), ch.x, ch.y + r + 16, 12, "#ffe066");
           continue;
         }
@@ -245,7 +283,8 @@ export default function chonk(c: GameCtx): GameClient {
         drawShield(g2, ch.x, ch.y, r + 6, ch.sh);
         if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.arc(ch.x, ch.y, r + 9, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
         bar(g2, ch.x, ch.y - r - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
-        label(g2, `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`, ch.x, ch.y - r - 17, 12);
+        if (mine) drawMyLabels(g2, ch, ch.y - r - 17, ch.y + r + 22, seen, avoid, now);
+        else label(g2, nameText(ch), keepX(ch.x, tw(g2, nameText(ch), 12), seen), ch.y - r - 17, 12);
         if (ch.bf?.length) label(g2, ch.bf.map((k: string) => SNACK[k]?.[0] || k).join(" "), ch.x, ch.y + r + 16, 12, "#ffe066");
       }
       // aim line
@@ -278,7 +317,7 @@ export default function chonk(c: GameCtx): GameClient {
       label(g2, `first to ${g.limit}`, w / 2, HEADER.limitY, HEADER.limitPx, "#adb5bd");
       [0, 1].forEach((tm) => {
         g.board.filter((r: any) => r.tm === tm).forEach((r: any, i: number) => {
-          label(g2, `${r.n}  ${r.k}/${r.d}${r.lv ? " ★" + r.lv : ""}${r.b ? " ⚒" + r.b : ""}`, tm === 0 ? 14 : w - 14, 24 + i * 18, 12,
+          label(g2, boardText(r), tm === 0 ? 14 : w - 14, 24 + i * 18, 12,
             r.id === me?.id ? "#fff" : TEAM[tm], tm === 0 ? "left" : "right");
         });
       });
@@ -317,3 +356,6 @@ function drawStall(g2: CanvasRenderingContext2D, r: [number, number, number, num
   if (!lit && !stallImgs.has(stallFrame(tm, true))) { const on = new Image(); on.src = `/sprites/chonk-sticks/${stallFrame(tm, true)}`; stallImgs.set(stallFrame(tm, true), on); } // no blank frame when it lights
   if (im.complete && im.naturalWidth) { const [x, y, w, h] = stallPlace(r, tm); g2.drawImage(im, x, y, w, h); }
 }
+
+const nameText = (ch: any) => `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`;
+const boardText = (r: any) => `${r.n}  ${r.k}/${r.d}${r.lv ? " ★" + r.lv : ""}${r.b ? " ⚒" + r.b : ""}`;
