@@ -107,3 +107,51 @@ Round 2 (plan commit cefd1a5): C1-C19 folded into steps 1-5 and the budget line;
 - C8 PASS: `can_shop` = dead or near; used in buy, view, `_bot_shop`; `result` refusal kept. C9 PASS: dead bots run
   one buy loop per tick. C19 PASS: no new fields beyond `me.shop`. C2 PASS: cue width measured once, clamped label.
   C3 PASS: no snapshot growth.
+
+## Owner feedback round 2 2026-12-12: seats, wide map, hook length, headshot (mode=plan, plan commit ea5dd2ef)
+
+Steps 4-7 below replace the old steps 4-5 (C13-C18 still apply where named). Measured now: arcade-backend pods 67-68 Mi
+(request 128Mi, limit 384Mi, CPU request 250m), readiness `/api/health/`.
+
+### Step 4: seats, host bot fill, even teams
+C20 Reuse room.py's grid (`sit`/`stand`/`bot_seat`, `_cell` bounds check, host-only bots): no new message types.
+   The even gate is a class flag (`EVEN_TEAMS = True` on Chonk only; Flintlock unchanged) checked server-side in the
+   `start` handler AND in the rematch path (seats carry over; a rematch with uneven seats is refused the same way).
+   Count only seats whose human is connected at start time (a seated human who drops in the lobby is unseated already).
+C21 C13 (monotonic bot ids) lands in this step, with its test. `rebalance()` (C14-C16) is dropped: no game code adds or
+   removes chonks after `begin()`; test: chonk count per team is constant over a match with disconnect/reconnect.
+C22 Bot-driven disconnects: `set_connected(pid, False)` makes `step` run `_bot` for that chonk; reconnect clears `ai`
+   state, `route`, `mx/my/kx/ky` and `want_hook` so the human doesn't inherit a bot order. The chonk stays a human in
+   summary/MATCHLOG (`bot: false`, plus `afk_s` seconds if useful). Bot driving goes through `_break_shield` (C10).
+
+### Step 5: wider map
+C23 Spawn tables at import <= 300 ms on the Mac (test with 2x slack), memory of `_SLOTS` + `_FALLBACK` <= 15 MB
+   (tracemalloc in the same test; an 8 px fallback grid on a ~3x larger bank is ~3x today's points). If the pod's
+   steady memory x 1.5 exceeds the 128Mi request after deploy (`kubectl top`), raise the request to 160Mi in the same
+   deploy; limit stays 384Mi.
+C24 Every geometry constant derives from W, H, RIVER_W (SHOPS, slots, fallback, bot paths, fog, snacks lanes, bot
+   "near the river" goals); test asserts no literal bank coordinates remain (layout test builds the map from the
+   constants and checks mirror symmetry). Rocks <= 4 per bank (C18); S1 tick test (10 chonks with hooks <= 2 ms
+   target, 4 ms asserted) still passes.
+C25 Frontend: fit to the play area with letterbox <= 5 % at 1280x720 and 1920x1080 (unit test on the fit math);
+   HUD sizes unchanged (owner rule). Fog/terrain drawn from cached layers (no per-frame full-map path rebuild).
+   Perf row (C4): >= 30 fps at 4x throttle, draw calls/tris within +20 %, UI/DOM <= 2 ms, state msg <= 2.5 KB (C3).
+
+### Step 6: hook length upgrade
+C26 `hook_length` joins SHOP_STATS (server whitelist grows; client still sends only `{act:"buy", slot}`); range =
+   base + per-level gain, chonk level no longer in `hook_range`. Level 20 from your river edge reaches the enemy back
+   edge +/- 20 px (test). Longer hooks fly longer: S1 test re-run with every chonk at hook_length 20 and 10 hooks in
+   flight (each tick still O(hooks x (chonks + rocks))).
+C27 Shop popover 7 items fits without scrolling at 1280x720 (`shopLayout(7, ...)` fits = true, test); hotkeys 1-7.
+   Icon: atlas growth <= 8 KB, CC0/drawn with credit line; art gate passes.
+
+### Step 7: headshot
+C28 Cargo rule (missing in the plan): a chonk is cargo of at most one hook. Enemy second hook = headshot (kill, both
+   hooks drop cargo, kill + bounty + team share to the second thrower, first thrower gets nothing extra). Allied second
+   hook on a chonk dragged by an enemy: the plan says "behaves as a save" but cargo can't be on two hooks: the allied
+   hook takes the cargo and the enemy's hook returns empty (pick this or another, but one rule, tested). Test asserts
+   after every tick no chonk is cargo of two hooks and `dragged_by` matches the carrying hook.
+C29 Precedence per hit: shield blocks first (no kill, no drag), then headshot, then bullseye, then normal hit. Hooks
+   that come home (`back`) still check nothing. A thrower's own returning hook never counts as the "first hook".
+C30 `headshots` added to MATCHLOG/summary rows only as a count (no names/ids, C19). fx `headshot` event carries
+   positions and display names only, as `bullseye` does.
