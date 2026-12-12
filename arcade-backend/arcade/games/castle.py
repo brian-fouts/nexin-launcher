@@ -105,6 +105,11 @@ HOLD_BACK = 80
 # unit just spawned at home) is no front line. Without this a fresh Goblin at home pulled a 150-archer army in the middle
 # back to the castle every spawn, and the army walked to and fro for 25 min without a fight (2026-12-10, seeded bot game)
 HOLD_REACH = 300
+# plan "Feedback 2026-12-12" step 1 (owner: "monsters never go backwards only forwards"): a unit whose x step is clamped
+# (it would go back) or that is held (HOLD_BACK, the Harpy escort) slides sideways at most Y_HELD u/s (the Harpy escort
+# reached 95 u/s side-on); a unit's body radius (targets, the front-edge spawn)
+Y_HELD = 37.5
+UNIT_R = 10
 # the Harpy's shriek (brief "Step 3a: Harpy aggro + shriek", flat numbers: no level scaling, no damage, no bounty, no
 # move): every SHRIEK_CD s (first one at a random phase after spawn), a Harpy with no enemy flier within its aggro and an
 # enemy ground unit within SHRIEK_R slows the SHRIEK_N nearest of them (not-yet-slowed first): their attack interval is
@@ -227,6 +232,12 @@ def not_behind(team, ux, tx, rad=0.0):
     enemy castle, and engage in combat with obstacles between them and the castle": a target counts only if it is ahead
     of the unit (or level with it, within the target's own radius)."""
     return (tx - ux) * fwd(team) >= -rad
+
+
+def spawn_x(team, bx):
+    """Where a building's units appear (plan "Feedback 2026-12-12" step 1, CTO L2): its front edge, a unit radius inside
+    its own slot (so inside its own zone and never in another building's slot)."""
+    return bx + fwd(team) * (FOOT - UNIT_R)
 
 
 def in_zone(team, x, y):
@@ -646,7 +657,7 @@ class Game(BaseGame):
         lvl = b.get("lvl", 1)  # the building's level: hp and damage x level_mult, drawn bigger (castleLevel.ts)
         hp = spec["hp"] * level_mult(lvl)
         self.units[uid] = {"id": uid, "kind": kind, "team": b["team"], "owner": b["owner"],
-                           "x": b["x"] + (CELL / 2 if b["team"] == 0 else -CELL / 2), "y": b["y"],
+                           "x": spawn_x(b["team"], b["x"]), "y": b["y"],
                            "hp": hp, "max": hp, "cd": 0.0, "tgt": None, "retarget": 0.0,
                            "lane": self.rng.uniform(-LANE, LANE), "lvl": lvl}
         if spec.get("shriek"):  # the first shriek at a random phase (brief step 3a)
@@ -668,7 +679,7 @@ class Game(BaseGame):
         home = CASTLE_X[u["team"]]
         if abs(u["x"] - home) < RECALL_R:
             threats = [v for v in self.threats[u["team"]] if v["id"] in self.units and can_hit(spec, v["kind"])
-                       and not_behind(u["team"], u["x"], v["x"], 10)]
+                       and not_behind(u["team"], u["x"], v["x"], spec["range"])]
             if threats:
                 v = min(threats, key=lambda v: dist(u["x"], u["y"], v["x"], v["y"]))
                 return ("u", v["id"])
@@ -682,7 +693,7 @@ class Game(BaseGame):
         ux, uy, team, units, grid, hypot = u["x"], u["y"], u["team"], self.units, self.grid, math.hypot
         hits_air, hits_ground = "air" in spec["hits"], "ground" in spec["hits"]
         aa, mult = spec.get("vs_air", 1.0) > 1.0, 1.6 if prefer_buildings else 1.0
-        ahead = fwd(team)
+        ahead, behind = fwd(team), -spec["range"]
         for cx in range(int((ux - reach) // GRID), int((ux + reach) // GRID) + 1):
             for cy in range(int((uy - reach) // GRID), int((uy + reach) // GRID) + 1):
                 for v in grid.get((cx, cy), ()):
@@ -691,7 +702,9 @@ class Game(BaseGame):
                     fly = UNITS[v["kind"]].get("fly")
                     if not (hits_air if fly else hits_ground) or v["id"] not in units:
                         continue
-                    if (v["x"] - ux) * ahead < -10:  # behind it: never turn back (not_behind, inline)
+                    # behind it by more than its own reach: never turn back (not_behind, inline); within its reach it
+                    # hits it where it stands (design call 3 of 2026-12-11)
+                    if (v["x"] - ux) * ahead < behind:
                         continue
                     d = hypot(ux - v["x"], uy - v["y"]) * mult
                     if aa and fly:
@@ -767,7 +780,7 @@ class Game(BaseGame):
         kind, ref = tgt
         if kind == "u":
             v = self.units.get(ref)
-            return (v["x"], v["y"], 10) if v else None
+            return (v["x"], v["y"], UNIT_R) if v else None
         if kind == "b":
             b = self.buildings.get(ref)
             return (b["x"], b["y"], CELL / 2) if b else None
@@ -788,8 +801,10 @@ class Game(BaseGame):
                 if u["shriek"] <= 0:
                     self._shriek(u)
             pos = self._target_pos(u["tgt"]) if u["tgt"] else None
+            escort = False
             if pos is None and not hits_structures(spec):  # nothing in the air to fight: escort the army
                 tx, ty, rad = self._escort(u), CASTLE_Y + u["lane"], 0
+                escort = True
             elif pos is None:  # march down the lane
                 ex = CASTLE_X[1 - u["team"]]
                 tx, ty, rad = ex, CASTLE_Y + u["lane"], 0
@@ -802,7 +817,7 @@ class Game(BaseGame):
                     u["cd"] = spec["cd"] / (1 - SHRIEK_SLOW) if u.get("slow", 0.0) > self.t else spec["cd"]
                     self._attack(u, spec, pos)
                 continue
-            held = False
+            held = escort
             if not is_melee(spec) and not spec.get("fly"):  # HOLD_BACK: ranged ground units stay behind the front
                 f = self.front_melee[u["team"]]
                 ahead = 1 if u["team"] == 0 else -1
@@ -811,11 +826,12 @@ class Game(BaseGame):
                     if (tx - limit) * ahead > 0:  # its goal is past the line: go only as far as the line
                         tx, held = limit, True
                         d = dist(u["x"], u["y"], tx, ty)
-            ahead = fwd(u["team"])
+            ahead, ycap = fwd(u["team"]), Y_HELD * dt
             if (pos is None or held) and d <= spec["speed"] * dt:  # at its escort spot or the line: stand there
-                if (tx - u["x"]) * ahead > 0:  # never a step back (not_behind)
+                on = (tx - u["x"]) * ahead > 0
+                if on:  # never a step back (not_behind)
                     u["x"] = tx
-                u["y"] = ty
+                u["y"] += clamp(ty - u["y"], -ycap, ycap) if held or not on else ty - u["y"]
                 continue
             # move, with a little push away from friends so they don't stack
             mx, my = (tx - u["x"]) / (d or 1), (ty - u["y"]) / (d or 1)
@@ -826,10 +842,16 @@ class Game(BaseGame):
                     if dd < 18:
                         sx += (u["x"] - v["x"]) or self.rng.uniform(-1, 1)
                         sy += (u["y"] - v["y"]) or self.rng.uniform(-1, 1)
-            nx = clamp(u["x"] + (mx + sx * 0.05) * spec["speed"] * dt, 10, W - 10)
+            want = u["x"] + (mx + sx * 0.05) * spec["speed"] * dt
+            nx = clamp(want, 10, W - 10)
+            dy = (my + sy * 0.05) * spec["speed"] * dt
             if (nx - u["x"]) * ahead > 0:  # never a step back, whatever the goal or the push (not_behind)
                 u["x"] = nx
-            u["y"] = clamp(u["y"] + (my + sy * 0.05) * spec["speed"] * dt, 20, H - 20)
+                if nx != want or held:  # clamped at the map's edge, or held: a slow sidestep
+                    dy = clamp(dy, -ycap, ycap)
+            else:  # its x step is clamped: no fast side-on slide either (plan "Feedback 2026-12-12" step 1)
+                dy = clamp(dy, -ycap, ycap)
+            u["y"] = clamp(u["y"] + dy, 20, H - 20)
 
     def _escort(self, u):
         """Where an air-only unit with no flier to fight goes (brief "Gargoyle", now the Harpy): ESCORT_BEHIND behind its team's

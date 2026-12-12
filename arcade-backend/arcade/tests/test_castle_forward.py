@@ -1,31 +1,98 @@
 """Castle Squabble units never go backwards (owner 2026-12-11: "under no circumstances can monsters in castle fight go
 backwards. ever. they move towards the enemy castle, and engage in combat with obstacles between them and the
 castle")."""
+import bisect
 import random
+import time
+
+import pytest
 
 from arcade.games import castle as C
 
 from .test_castle_roster import game, tick, unit
 
 
-def test_no_unit_ever_steps_back_in_a_bot_game():
-    """Every unit of a 4-bot match, every tick, for 6 minutes: its x never moves toward its own side."""
+# ---------------------------------------------------------------- what the client receives (plan "Feedback 2026-12-12")
+FLIERS = {i for i, k in enumerate(C.UNITS) if C.UNITS[k].get("fly")}
+PASS_DY = 60  # two units this close in y that swap x order walk past each other (melee reach + body is ~40)
+
+
+def decode(wire):
+    """castleSnap.ts decodeUnits: {id: (kind index, team, x, y, fighting)} from wire_units."""
+    out, uid = {}, 0
+    for i in range(0, len(wire), 5):
+        uid += wire[i]
+        code = wire[i + 1]
+        out[uid] = ((code >> 3) % C.NKINDS, (code >> 2) & 1, wire[i + 2], wire[i + 3], (code >> 1) & 1)
+    return out
+
+
+@pytest.fixture(scope="module")
+def matches():
+    """Two seeded all-bot matches (4 min at most each), `wire_units` sampled every 2nd tick (the 10 Hz the client gets).
+    CTO L2: <= 30 s for both."""
+    t0 = time.perf_counter()
+    runs = []
     for seed in (1, 2):
         g = C.Game({"starting_gold": 600}, random.Random(seed))
-        g.add_player("h", "H")
         g.begin()
-        last, moves = {}, 0
-        for _ in range(6 * 60 * C.TICK):
+        samples = []
+        for i in range(4 * 60 * C.TICK):
             g.step(1 / C.TICK)
-            for uid, u in g.units.items():
-                if uid in last:
-                    back = (last[uid] - u["x"]) * C.fwd(u["team"])
-                    assert back <= 1e-9, (seed, g.t, u["kind"], u["team"], back)
-                    moves += last[uid] != u["x"]
-                last[uid] = u["x"]
+            if i % 2:
+                wire = g.wire_units()
+                assert len(wire) % 5 == 0  # 5 numbers a unit: no new snapshot fields (L6)
+                samples.append(decode(wire))
             if g.result:
                 break
-        assert moves > 1000, seed  # units did march
+        runs.append(samples)
+    took = time.perf_counter() - t0
+    print(f"castle forward matches: {sum(map(len, runs))} samples in {took:.1f} s")
+    assert took <= 30
+    return runs
+
+
+def test_no_unit_x_ever_moves_back_on_the_wire(matches):
+    """Per unit id, over both matches: the x the client receives never moves toward the unit's own side."""
+    moves = 0
+    for seed, samples in enumerate(matches, 1):
+        last = {}
+        for snap in samples:
+            for uid, (_, team, x, _, _) in snap.items():
+                if uid in last:
+                    back = (last[uid] - x) * C.fwd(team)
+                    assert back <= 0, (seed, uid, team, back)
+                    moves += last[uid] != x
+                last[uid] = x
+    assert moves > 1000  # units did march
+
+
+def test_armies_meet_instead_of_walking_through(matches):
+    """Of the opposing ground pairs that pass each other (x order flips between two samples, within PASS_DY in y),
+    < 5% do it with neither of them having attacked in the last second."""
+    passes = quiet = 0
+    for samples in matches:
+        fought, prev = {}, {}
+        for n, snap in enumerate(samples):
+            for uid, v in snap.items():
+                if v[4]:
+                    fought[uid] = n
+            east = sorted((v[2], uid) for uid, v in snap.items() if v[1] == 1 and v[0] not in FLIERS and uid in prev)
+            xs = [e[0] for e in east]
+            for ua, a in snap.items():
+                if a[1] != 0 or a[0] in FLIERS or ua not in prev:
+                    continue
+                for j in range(bisect.bisect_right(xs, a[2]) - 1, -1, -1):  # east units now at or behind a's x
+                    xb, ub = east[j]
+                    if a[2] - xb > 40:  # (two samples move a unit < 25)
+                        break
+                    if prev[ua][2] < prev[ub][2] and abs(a[3] - snap[ub][3]) <= PASS_DY:
+                        passes += 1
+                        quiet += n - fought.get(ua, -99) > 10 and n - fought.get(ub, -99) > 10
+            prev = snap
+    print(f"opposing ground pairs passing: {passes}, with neither attacking: {quiet}")
+    assert passes >= 10  # armies did meet
+    assert quiet < 0.05 * passes
 
 
 def test_an_enemy_behind_is_never_a_target():
@@ -64,3 +131,87 @@ def test_an_archer_past_the_front_line_waits_instead_of_backing_up():
             tick(g, buildings=False)
             assert (g.units[2]["x"] - before) * ahead >= 0, team
         assert (g.units[2]["x"] - start) * ahead >= 0
+
+
+def test_a_unit_hits_an_enemy_within_its_own_reach_behind_without_stepping_back():
+    """Design call 3 of 2026-12-11: it targets enemies in front of it or within its own reach behind it."""
+    for team, ahead in ((0, 1), (1, -1)):
+        g = game()
+        x = C.W / 2
+        reach = C.UNITS["footman"]["range"]
+        g.units = {1: unit(1, "footman", team, x, C.CASTLE_Y), 2: unit(2, "raider", 1 - team, x - ahead * (reach - 5), C.CASTLE_Y)}
+        g._index()
+        assert g._find_target(g.units[1]) == ("u", 2), team
+        g.units[2]["x"] = x - ahead * (reach + 5)  # just out of its reach behind: ignored
+        g._index()
+        assert g._find_target(g.units[1]) is None, team
+        g.units[2]["x"] = x - ahead * (reach - 5)
+        for _ in range(C.TICK):
+            before = g.units[1]["x"]
+            tick(g, buildings=False)
+            assert (g.units[1]["x"] - before) * ahead >= 0, team
+        assert g.units[2]["hp"] < g.units[2]["max"], team  # it hit it where it stood
+
+
+def y_steps(g, uid, ticks):
+    out = []
+    for _ in range(ticks):
+        y = g.units[uid]["y"]
+        tick(g, buildings=False)
+        out.append(abs(g.units[uid]["y"] - y))
+    return out
+
+
+CAP = C.Y_HELD / C.TICK + 1e-9
+
+
+def test_a_unit_whose_x_is_clamped_sidesteps_at_most_37_5_a_second():
+    for team, ahead in ((0, 1), (1, -1)):
+        g = game()
+        x = C.W / 2
+        g.units = {1: unit(1, "raider", team, x, C.CASTLE_Y)}
+        bid = g._id()  # (kept as its target: what it goes for is behind it and far to the side)
+        g.buildings[bid] = {"id": bid, "kind": "barracks", "team": 1 - team, "owner": "b" if team == 0 else "a",
+                            "x": x - ahead * 30, "y": C.CASTLE_Y + 300, "hp": 500, "max": 500, "spawn": 99, "cd": 0.0}
+        g.units[1]["tgt"], g.units[1]["retarget"] = ("b", bid), 99.0
+        steps = y_steps(g, 1, C.TICK)
+        assert max(steps) <= CAP and sum(steps) > 0.9 * C.Y_HELD, team  # its full 115 would be 3x as fast
+        assert g.units[1]["x"] == x
+
+
+def test_a_held_archer_and_an_escorting_harpy_sidestep_at_most_37_5_a_second():
+    for team, ahead in ((0, 1), (1, -1)):
+        g = game()
+        gx = C.W / 2
+        g.units = {1: unit(1, "footman", team, gx, C.CASTLE_Y),
+                   2: unit(2, "bowman", team, gx + ahead * 50, C.CASTLE_Y + 200)}  # past the front line: held
+        assert max(y_steps(g, 2, C.TICK)) <= CAP, team
+        g = game()  # the Harpy, nothing in the air: escorts its army from far off the lane
+        g.units = {1: unit(1, "footman", team, gx, C.CASTLE_Y), 2: unit(2, "wyrm", team, gx - ahead * 400, C.CASTLE_Y + 300)}
+        steps = y_steps(g, 2, C.TICK)
+        assert max(steps) <= CAP and sum(steps) > 0.9 * C.Y_HELD, team  # (it was up to 95 u/s)
+
+
+SPAWNERS = [k for k, b in C.BUILDINGS.items() if b["unit"]]
+
+
+@pytest.mark.parametrize("team", (0, 1))
+def test_a_spawn_appears_at_its_buildings_front_edge_inside_its_own_slot(team):
+    g = game()
+    pid = "a" if team == 0 else "b"
+    slots = [(0, 0), (C.COLS - 1, C.ROWS - 1), (C.COLS // 2, C.ROWS // 2), (0, C.ROWS - 1), (C.COLS - 1, 0)]
+    for i, kind in enumerate(SPAWNERS):
+        cx, cy = slots[i % len(slots)]
+        x, y = C.cell_center(team, cx, cy)
+        bid = next((b["id"] for b in g.buildings.values() if (b["x"], b["y"]) == (x, y)), None)
+        if bid is not None:
+            g._drop(g.buildings[bid])
+        g.players[pid]["gold"] = 10 ** 6
+        assert g.build(pid, kind, x, y), kind
+        b = g.buildings[max(g.buildings)]
+        g.units = {}
+        g.team_units = [0, 0]
+        g._spawn_unit(b)
+        u = next(iter(g.units.values()))
+        assert u["x"] == b["x"] + C.fwd(team) * (C.FOOT - C.UNIT_R) and u["y"] == b["y"], kind
+        assert C.slot_at(team, u["x"], u["y"]) == (cx, cy), kind  # its own zone, no other building's slot
