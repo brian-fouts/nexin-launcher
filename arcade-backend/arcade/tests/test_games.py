@@ -1561,11 +1561,12 @@ def test_shroom_world_walks_at_half_speed():
     assert sugar.PRESET.walk == escape.WALK / 2 == shroomgen.WALK
 
 
-def test_chonk_map_is_narrow_and_the_hook_crosses_it():
-    # owner: "each side should be about 1.5x as wide as the current river, and the hook should go all the way across
-    # when standing at the rivers edge"; "the characters move too fast. they should move at about half this pace"
-    assert chonk.RIVER_L == chonk.W - chonk.RIVER_R == 1.5 * (chonk.RIVER_R - chonk.RIVER_L)
-    assert chonk.HOOK_RANGE >= chonk.W - chonk.RIVER_L  # from the near edge to the far side of the enemy bank
+def test_chonk_map_is_wide_and_the_hook_reaches_half_the_enemy_bank():
+    # owner 2026-12-12: "use the whole screen ... widen the map", "the river should be wider" (map rescale brief: river
+    # 2.5x the old 120, base range from your river edge half way into the enemy bank; step 6 sells more range);
+    # "the characters move too fast. they should move at about half this pace"
+    assert chonk.RIVER_L == chonk.W - chonk.RIVER_R == chonk.BANK and chonk.RIVER_R - chonk.RIVER_L == chonk.RIVER_W >= 180
+    assert chonk.HOOK_RANGE == chonk.RIVER_W + chonk.BANK // 2
     assert chonk.BASE_SPEED == 125
     for x, y, w, h in chonk.ROCKS:
         assert 0 <= x and x + w <= chonk.RIVER_L or chonk.RIVER_R <= x and x + w <= chonk.W

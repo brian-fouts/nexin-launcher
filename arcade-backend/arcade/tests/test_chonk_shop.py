@@ -127,7 +127,7 @@ def test_each_upgrade_changes_its_stat():
     assert g.bullseye_window(b, a) == pytest.approx(base["win"] * (1 - 10 * ch.BULLSEYE_ARMOR))
     # run speed multiplies the chonk-level speed; the big snack is additive and capped
     a.level = 6
-    assert a.speed == pytest.approx((ch.BASE_SPEED - 72) * (1 + 10 * ch.RUN_SPEED_GAIN))
+    assert a.speed == pytest.approx((ch.BASE_SPEED - 6 * ch.LEVEL_SLOW) * (1 + 10 * ch.RUN_SPEED_GAIN))
     a.up["hitbox"] = 20
     a.buffs["big"] = 8
     assert a.hook_r == ch.HOOK_R_CAP
@@ -275,7 +275,7 @@ def test_hook_bounces_off_the_edges(aim, axis):
     g = game()
     a, b = left_right(g)
     park(g, b)
-    h = throw(g, a, 150, 300, *aim)
+    h = throw(g, a, 100, 300, *aim)  # x 100: the column in front of the stall, clear of the rocks
     sign = 1 if h[axis] > 0 else -1
     for _ in range(30):
         g.step(DT)

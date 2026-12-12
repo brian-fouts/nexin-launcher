@@ -1,11 +1,14 @@
 import { play } from "../audio";
-import { Blood, drawBanks, drawChain, drawMeatHook, drawRiver, drawRock } from "./chonkArt";
-import { blendById, color, fit, Snapshots, toWorld, type Fit } from "../util";
+import { Blood, drawChain, drawMeatHook, drawRiverFlow } from "./chonkArt";
+import { FogLayer, TerrainLayer } from "./chonkTerrain";
+import { bands, chonkFit } from "./chonkFitLogic";
+import { bandImage } from "./blingGround";
+import { blendById, color, Snapshots, toWorld, type Fit } from "../util";
 import { arenaInput } from "./input";
 import { Hud } from "./hud";
 import { CHONK_STOP_KEY } from "./chonkShopLogic";
 import { drawQueue } from "./queuePath";
-import { FOG, drawFog, enemyBank } from "./chonkFog";
+import { FOG, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
@@ -30,6 +33,7 @@ export default function chonk(c: GameCtx): GameClient {
   // 2026-12-12: "s is bound to wasd down", so Chonk's Stop is X (free: WASD/arrows walk, Space hooks, U shop, 1-6 buy)
   const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
   const blood = new Blood();
+  const terrain = new TerrainLayer(), fogLayer = new FogLayer();
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
   // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and "U: shop"
@@ -143,16 +147,20 @@ export default function chonk(c: GameCtx): GameClient {
       if (!pair) return;
       const [a, b, t] = pair;
       const g = b;
-      f = fit(w, h, g.w, g.h);
+      // owner 2026-12-12: "use the whole screen - not just a sliver": the map as large as fits, the rest HUD stone
+      const fitNow = chonkFit(w, h, g.w, g.h);
+      f = fitNow;
+      for (const [bx, by, bw, bh, edge] of bands(w, h, fitNow.box)) {
+        const im = bandImage(Math.ceil(bw), Math.ceil(bh), edge);
+        if (im) g2.drawImage(im, bx, by); else { g2.fillStyle = "#1a1918"; g2.fillRect(bx, by, bw, bh); }
+      }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
       g2.save();
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
-      // banks, river and rocks: real textures (owner: "all of the terrain is dev graphics")
-      drawBanks(g2, g.w, g.h, g.river);
-      drawRiver(g2, g.h, g.river, now);
-      g2.fillStyle = "rgba(255,123,84,.10)"; g2.fillRect(0, 0, 8, g.h);
-      g2.fillStyle = "rgba(76,201,240,.10)"; g2.fillRect(g.w - 8, 0, 8, g.h);
-      for (const [x, y, ww, hh] of g.rocks) drawRock(g2, x, y, ww, hh);
+      // banks, river bed and rocks: real textures (owner: "all of the terrain is dev graphics"), cached (tech C25)
+      terrain.draw(g2, g, f.s * dpr);
+      drawRiverFlow(g2, g.h, g.river, now);
       g2.save(); g2.beginPath(); g2.rect(0, -g.h, g.w, 3 * g.h); g2.clip(); // the stalls' shadows stop at the map's outer edges
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();
@@ -166,7 +174,7 @@ export default function chonk(c: GameCtx): GameClient {
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
         g2.save(); g2.beginPath(); g2.rect(x0, 0, x1 - x0, g.h); g2.clip();
         const meNow: any = g.me.alive ? blendById(a.chonks, b.chonks, t, (e: any) => e.id).find((e: any) => e.id === g.me.id) : null;
-        if (meNow) { g2.filter = `blur(${Math.max(4, 14 * f.s)}px)`; drawFog(g2, [meNow.x, meNow.y], g.rocks, FOG); }
+        if (meNow) fogLayer.draw(g2, [meNow.x, meNow.y], g.rocks, [x0, x1], g.h, f.s, dpr); // cached, blur baked in
         else { g2.fillStyle = FOG; g2.fillRect(x0, 0, x1 - x0, g.h); } // dead: no sight of their bank at all
         g2.restore();
       }
@@ -248,8 +256,13 @@ export default function chonk(c: GameCtx): GameClient {
           const L = Math.min(d, me.range);
           g2.strokeStyle = me.cd > 0 ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.35)";
           g2.lineWidth = 1.5; g2.setLineDash([3, 6]);
-          g2.beginPath(); g2.moveTo(m.x, m.y); g2.lineTo(m.x + (ax - m.x) / d * L, m.y + (ay - m.y) / d * L); g2.stroke();
+          const ex = m.x + (ax - m.x) / d * L, ey = m.y + (ay - m.y) / d * L;
+          g2.beginPath(); g2.moveTo(m.x, m.y); g2.lineTo(ex, ey); g2.stroke();
           g2.setLineDash([]);
+          if (d >= me.range) { // the hook's reach: a tick across the line's end (map rescale brief: "out of reach" cue)
+            const nx = -(ay - m.y) / d * 7, ny = (ax - m.x) / d * 7;
+            g2.lineWidth = 2; g2.beginPath(); g2.moveTo(ex - nx, ey - ny); g2.lineTo(ex + nx, ey + ny); g2.stroke();
+          }
         }
       }
       const mineNow: any = me && pos.get(me.id);

@@ -7,28 +7,45 @@ import math
 from . import route
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
 
-# owner: "the map is too wide. each side should be about 1.5x as wide as the current river, and the hook should go all
-# the way across when standing at the rivers edge": the river stays 120, each bank is 180
-RIVER_W = 120
-BANK = int(RIVER_W * 1.5)
-W, H = 2 * BANK + RIVER_W, 900
+# Owner 2026-12-12 (round 2 step 5): "we need to use the whole screen - not just a sliver. widen the map", "its too
+# crowded, space things out more", "the river should be wider". The map fills the play area between the HUD bars
+# (W:H ~2.16, letterbox <= 5% at 1280x720 and 1920x1080), the river is 2.5x today's 120, each bank 530 deep
+# (docs/arcade/chonk-sticks.md "Map rescale brief"). Every other position derives from W, H and RIVER_W.
+RIVER_W = 300
+BANK = 530
+W, H = 2 * BANK + RIVER_W, 630
 RIVER_L, RIVER_R = BANK, BANK + RIVER_W
 BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-11: bots aren't omniscient)
 BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
 MID = (RIVER_L + RIVER_R) / 2
 HP = 100
 BASE_R, BASE_SPEED = 22, 125  # owner: "the characters move too fast. they should move at about half this pace"
-# from the water's edge the hook reaches the far side of the enemy bank (river + bank), with a little to spare
-HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 900, RIVER_W + BANK + 20, 13, 2.6
+LEVEL_R, LEVEL_SLOW = 3, 8  # per kill level: +3 body radius, -8 u/s run speed (chonk 6 = 77 u/s, 0.62x a chonk 0)
+# economy model's typical throw distance (test_chonk_economy.py): a quarter of the way into the enemy bank
+D_TYP = RIVER_W + BANK // 4
+# base range: from your river edge, half way into the enemy bank (the fight strip is range - RIVER_W deep); no
+# kill-level term (step 6 sells range as an upgrade). Hook speed keeps the typical flight at 0.28 s (3.6 x D_TYP).
+HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 1550, RIVER_W + BANK // 2, 13, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6
 # owner 2026-12-11: "invincible for 5 seconds after spawning or until taking a non-shop action"
 RESPAWN, SHIELD = 3.0, 5.0
 BOT_SHIELD_IDLE = (1.0, 2.0)  # a freshly spawned bot stands this long (s) before moving or throwing (G4)
-BOT_SHIELD_ALERT = 260  # ... unless an enemy hook flies this close (px), the same distance bots dodge at
-# a few boulders per bank to hide behind (x, y, w, h); mirrored across the river
-_LEFT = [(40, 150, 60, 70), (95, 420, 55, 90), (30, 690, 70, 60)]
+BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is this far out in flight time
+SNACK_LANE = 0.16  # the snack drifts between this fraction of H from either edge
+
+
+def make_rocks(bank, h, river_w):
+    """Left-bank rocks (x, y, w, h) from the map's size: two walls flush with the top and bottom edges near the river
+    (the shade to duck behind) and two blocks in front of the stall with a lane between them (the cover pocket near the
+    spawn slots). Every gap is 0 or >= a chonk-6 diameter + 8 (tests/test_chonk_layout.py)."""
+    return [(round(x * bank), round(y * h), round(w * bank), round(hh * h)) for x, y, w, hh in _LAYOUT]
+
+
+# fractions of (BANK, H, BANK, H): the layout scales with the map (C24)
+_LAYOUT = [(0.73, 0.0, 0.094, 0.21), (0.73, 0.79, 0.094, 0.21), (0.31, 0.16, 0.115, 0.27), (0.31, 0.572, 0.115, 0.27)]
+_LEFT = make_rocks(BANK, H, RIVER_W)
 ROCKS = _LEFT + [(W - x - w, H - y - h, w, h) for x, y, w, h in _LEFT]
 SNACKS = ["speed", "double", "big", "heal"]
 
@@ -64,7 +81,7 @@ STAT_LABELS = {"hook_speed": "Hook speed", "hitbox": "Hook size", "run_speed": "
                "damage": "Damage", "armor": "Armor"}
 GOLD_SOURCES = ["start", "team", "comeback", "bounty", "passive"]
 BOT_SHOP_AT = 3  # a bot walks to its shop once it can afford this many levels
-FAR_HOOK = 300  # a hit from farther than this counts as "hooked from far" (death tip)
+FAR_HOOK = 0.8 * HOOK_RANGE  # a hit from farther than this counts as "hooked from far" (death tip)
 
 
 def comeback(deficit):
@@ -112,6 +129,13 @@ def seg_rect_entry(x1, y1, x2, y2, rect):
     return t0, axis
 
 
+def strip(team):
+    """The fight strip's x range on that team's bank, kept 30 off both ends: where a base hook reaches the enemy's river
+    edge from (bots hang around here)."""
+    depth = HOOK_RANGE - RIVER_W
+    return (RIVER_L - depth + 30, RIVER_L - 30) if team == 0 else (RIVER_R + 30, RIVER_R + depth - 30)
+
+
 def bank_of(x):
     """Which bank a point is on (0 left, 1 right)."""
     return 0 if x < MID else 1
@@ -140,11 +164,65 @@ def seg_hits_rect(x1, y1, x2, y2, rect):
 def in_sight(x1, y1, x2, y2, r=0.0):
     """Owner: rocks make a fog of war: you see someone only if a straight line from you reaches them past every rock
     (any of their middle or either side, so a chonk half behind a rock is still seen)."""
+    lo_x, hi_x, lo_y, hi_y = min(x1, x2) - r, max(x1, x2) + r, min(y1, y2) - r, max(y1, y2) + r
+    # only rocks in the lines' bounding box can block them (the wide map's walls block often: C18 tick budget)
+    rocks = [rc for rc in ROCKS if rc[0] <= hi_x and rc[0] + rc[2] >= lo_x and rc[1] <= hi_y and rc[1] + rc[3] >= lo_y]
+    if not rocks:
+        return True
     d = math.hypot(x2 - x1, y2 - y1) or 1
     px, py = -(y2 - y1) / d * r * 0.8, (x2 - x1) / d * r * 0.8
-    return any(not any(seg_hits_rect(x1, y1, x2 + ox, y2 + oy, rc) for rc in ROCKS)
+    return any(not any(seg_hits_rect(x1, y1, x2 + ox, y2 + oy, rc) for rc in rocks)
                for ox, oy in ((0, 0), (px, py), (-px, -py)))
 
+
+
+def seg_rect_dist(ax, ay, bx, by, rect):
+    """Shortest distance between the segment and the rectangle (x, y, w, h); 0 if they touch."""
+    if seg_hits_rect(ax, ay, bx, by, rect):
+        return 0.0
+    rx, ry, rw, rh = rect
+    dx, dy = bx - ax, by - ay
+    ll = dx * dx + dy * dy or 1e-9
+    d = min(stall_gap(ax, ay, rect), stall_gap(bx, by, rect))
+    for cx, cy in ((rx, ry), (rx + rw, ry), (rx, ry + rh), (rx + rw, ry + rh)):
+        t = clamp(((cx - ax) * dx + (cy - ay) * dy) / ll, 0.0, 1.0)
+        d = min(d, dist(cx, cy, ax + dx * t, ay + dy * t))
+    return d
+
+
+def walk_path(x0, y0, x1, y1, r):
+    """Waypoints from (x0, y0) to (x1, y1) for a chonk of radius r: straight if clear, else the shortest way through
+    the corners of the rocks grown by r (a visibility graph; C17: with walls by the river one corner isn't always
+    enough). At most 8 rocks, so 34 nodes: cheap enough per trip."""
+    grown = [(x - r, y - r, w + 2 * r, h + 2 * r) for x, y, w, h in ROCKS]
+
+    def clear(ax, ay, bx, by):
+        return all(seg_rect_dist(ax, ay, bx, by, rc) >= r for rc in ROCKS)
+    if clear(x0, y0, x1, y1):
+        return [(x1, y1)]
+    nodes = [(x0, y0), (x1, y1)]
+    for x, y, w, h in grown:
+        for px, py in ((x - 4, y - 4), (x + w + 4, y - 4), (x - 4, y + h + 4), (x + w + 4, y + h + 4)):
+            if r <= px <= W - r and r <= py <= H - r:
+                nodes.append((px, py))
+    best, prev, todo = {0: 0.0}, {}, {0}
+    while todo:
+        i = min(todo, key=best.get)
+        todo.discard(i)
+        if i == 1:
+            break
+        for j in range(1, len(nodes)):
+            d = best[i] + dist(*nodes[i], *nodes[j])
+            if d < best.get(j, math.inf) and clear(*nodes[i], *nodes[j]):
+                best[j], prev[j] = d, i
+                todo.add(j)
+    if 1 not in prev:
+        return [(x1, y1)]
+    out, i = [], 1
+    while i != 0:
+        out.append(nodes[i])
+        i = prev[i]
+    return out[::-1]
 
 
 def stall_gap(x, y, rect):
@@ -169,7 +247,7 @@ def _spot_ok(team, x, y, r):
 
 
 SPAWN_SLOTS = 10  # one team never has more than this many chonks
-SPAWN_RADII = tuple(BASE_R + 3 * lv for lv in range(MAX_CHONK + 1))  # every chonk size there is
+SPAWN_RADII = tuple(BASE_R + LEVEL_R * lv for lv in range(MAX_CHONK + 1))  # every chonk size there is
 FALLBACK_GRID = 8  # px between fallback points
 _OBSTACLES = [[(x, y, x + w, y + h) for x, y, w, h in ROCKS + SHOPS if bank_of(x + w / 2) == t] for t in (0, 1)]
 _SLOTS: dict = {}
@@ -219,7 +297,8 @@ def _build_slots(r):
         return stall_gap(*p, stall), abs(p[1] - cy)
     # three curves (touching, middle, the reach edge) and shifts along them find the same packings as every 3 px did
     # (r 22: 5 in reach, r 25-28: 4, r 31+: 2 with today's rocks) at a tenth of the cost (C1)
-    curves = [_curve(r, r + 1 + i) for i in (0, 15, SHOP_REACH - 1)]
+    curves = [_curve(r, r + 1 + i) for i in (0, 15, SHOP_REACH - 1.05)]  # (the reach edge, a hair inside: the
+    # right bank is these turned, and float rounding must not put a slot out of reach)
     near = sorted((p for c in curves for p in c), key=key)
     best: list = []
     for start in ([], near[:1]):  # with and without the touching front slot forced first
@@ -312,17 +391,17 @@ class Chonk:
 
     @property
     def r(self):
-        return BASE_R + 3 * self.level
+        return BASE_R + LEVEL_R * self.level
 
     @property
     def speed(self):
         # run speed upgrades multiply the chonk-level speed, so a big chonk stays slow (Decision 2)
-        s = (BASE_SPEED - 12 * self.level) * (1 + RUN_SPEED_GAIN * self.up["run_speed"])
+        s = (BASE_SPEED - LEVEL_SLOW * self.level) * (1 + RUN_SPEED_GAIN * self.up["run_speed"])
         return s * (1.5 if self.buffs.get("speed") else 1.0)
 
     @property
     def hook_range(self):
-        return HOOK_RANGE + 35 * self.level
+        return HOOK_RANGE  # no kill-level term (map rescale brief; step 6 sells range)
 
     @property
     def hook_speed(self):
@@ -786,12 +865,12 @@ class Game(BaseGame):
             self.snack_timer -= dt
             if self.snack_timer <= 0:
                 self.snack_timer = 14.0
-                self.snack = {"x": MID, "y": self.rng.uniform(100, H - 100), "kind": self.rng.choice(SNACKS),
+                self.snack = {"x": MID, "y": self.rng.uniform(SNACK_LANE * H, (1 - SNACK_LANE) * H), "kind": self.rng.choice(SNACKS),
                               "dir": self.rng.choice((-1, 1))}
         else:
             s = self.snack
             s["y"] += s["dir"] * 60 * dt
-            if s["y"] < 60 or s["y"] > H - 60:
+            if s["y"] < SNACK_LANE * H or s["y"] > (1 - SNACK_LANE) * H:
                 s["dir"] *= -1
 
     # ---------------------------------------------------------------- bots
@@ -816,27 +895,10 @@ class Game(BaseGame):
         return True
 
     def _path_to_shop(self, c):
-        """A straight walk to the shop's front, or via one corner of a rock if a rock is in the way (computed once per
-        trip, not per tick)."""
+        """The shortest walk to the shop's front around the rocks (computed once per trip, not per tick)."""
         sx, sy, sw, sh = SHOPS[c.team]
         gx = sx + sw + c.r + 6 if c.team == 0 else sx - c.r - 6
-        goal = (gx, sy + sh / 2)
-        pad = c.r + 2
-        grown = [(x - pad, y - pad, w + 2 * pad, h + 2 * pad) for x, y, w, h in ROCKS]
-
-        def clear(ax, ay, bx, by):
-            return not any(seg_hits_rect(ax, ay, bx, by, rc) for rc in grown)
-        if clear(c.x, c.y, *goal):
-            return [goal]
-        best, via = None, None
-        for x, y, w, h in grown:
-            for px, py in ((x - 4, y - 4), (x + w + 4, y - 4), (x - 4, y + h + 4), (x + w + 4, y + h + 4)):
-                px, py = clamp(px, c.r, W - c.r), clamp(py, c.r, H - c.r)
-                if clear(c.x, c.y, px, py) and clear(px, py, *goal):
-                    d = dist(c.x, c.y, px, py) + dist(px, py, *goal)
-                    if best is None or d < best:
-                        best, via = d, (px, py)
-        return [via, goal] if via else [goal]
+        return walk_path(c.x, c.y, gx, sy + sh / 2, c.r)
 
     def _bot_buy(self, c):
         """One buy loop: the even spread (lowest stat first) while gold and range allow."""
@@ -856,7 +918,7 @@ class Game(BaseGame):
 
     def _bot_shielded_idle(self, c, dt):
         """G4: a freshly shielded bot stands still for a random 1-2 s (it may still buy) so it doesn't drop its shield
-        on its first tick; an enemy hook within BOT_SHIELD_ALERT px ends the wait. True while idling."""
+        on its first tick; an enemy hook within BOT_REACT s of flight ends the wait. True while idling."""
         ai = c.ai
         if c.shield <= 0:
             return False
@@ -864,7 +926,7 @@ class Game(BaseGame):
             ai["idle"] = self.rng.uniform(*BOT_SHIELD_IDLE)
         ai["idle"] -= dt
         threat = any(not h["back"] and (o := self.chonks.get(h["o"])) and o.team != c.team  # a hook it can see (a0d3260)
-                     and dist(h["x"], h["y"], c.x, c.y) < BOT_SHIELD_ALERT
+                     and dist(h["x"], h["y"], c.x, c.y) < BOT_REACT * h["sp"]
                      and (bank_of(h["x"]) == c.team or in_sight(c.x, c.y, h["x"], h["y"])) for h in self.hooks)
         if ai["idle"] <= 0 or threat:
             ai["idle"] = 0.0
@@ -884,7 +946,7 @@ class Game(BaseGame):
             c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
         elif ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30:
             # hang around near the river, where the hooking happens
-            near = (RIVER_L - 110, RIVER_L - 30) if bank_of(c.x) == 0 else (RIVER_R + 30, RIVER_R + 110)
+            near = strip(bank_of(c.x))
             ai["goal"] = (self.rng.uniform(*near), self.rng.uniform(80, H - 80))
             ai["t"] = self.rng.uniform(1.0, 2.5)
         if not ai["path"]:
@@ -899,7 +961,7 @@ class Game(BaseGame):
         # dodge a hook coming at me (only one I can see)
         for h in self.hooks:
             o = self.chonks.get(h["o"])
-            if (o and o.team != c.team and not h["back"] and dist(h["x"], h["y"], c.x, c.y) < 260
+            if (o and o.team != c.team and not h["back"] and dist(h["x"], h["y"], c.x, c.y) < BOT_REACT * h["sp"]
                     and sees(h["x"], h["y"])):
                 c.mx, c.my = -h["vy"], h["vx"]
                 break

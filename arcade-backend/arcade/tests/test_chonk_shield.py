@@ -192,7 +192,7 @@ def test_an_enemy_hook_coming_near_ends_the_bot_idle_at_once():
     assert bot.shield > 0
     a.shield = 0
     g.hooks.append({"id": 99, "o": a.pid, "x": bot.x, "y": bot.y - 200, "vx": 0, "vy": 1,
-                    "out": 0.0, "range": 900, "sp": 1, "r": 10, "back": False, "cargo": None, "bounced": False, "dbl": False})
+                    "out": 0.0, "range": 900, "sp": ch.HOOK_SPEED, "r": 10, "back": False, "cargo": None, "bounced": False, "dbl": False})
     g._bot(bot, DT)
     assert bot.shield == 0 and (bot.mx or bot.my)
 

@@ -8,6 +8,11 @@ export const CAMERA_DIST = 3000;
 
 /** An orc's height (arena units) for a chonk of radius r: chonkier chonks are bigger orcs. */
 export const orcHeight = (r: number) => 4.5 * r;
+
+/** A chonk-0 orc's body radius (arcade-backend chonk.py BASE_R). */
+export const BASE_R = 22;
+/** World units per metre (docs/art/chonk-sticks.md "Scale"): Warrok stands ~2.2 m = orcHeight(BASE_R) at chonk 0. */
+export const M = orcHeight(BASE_R) / 2.2;
 /** Arena units from a chonk's centre up to over its orc's head on screen (the camera is tilted: height * sin(tilt)). */
 export const headAbove = (r: number) => orcHeight(r) * 0.6 + 6;
 

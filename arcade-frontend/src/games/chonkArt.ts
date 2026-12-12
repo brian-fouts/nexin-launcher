@@ -103,43 +103,87 @@ export function drawBanks(g2: CanvasRenderingContext2D, w: number, h: number, ri
   g2.fillStyle = vg; g2.fillRect(0, 0, w, h);
 }
 
-/** The river: ragged mud banks either side, then deep water that flows down the screen, with glints and foam. */
-export function drawRiver(g2: CanvasRenderingContext2D, h: number, river: [number, number], now: number) {
-  const [x0, x1] = river, rw = x1 - x0, mud = Math.min(34, rw * 0.22);
-  const edge = (side: number, k: number) => side === 0
-    ? x0 + mud * (0.55 + 0.45 * Math.sin(k * 0.031) * Math.cos(k * 0.013)) : x1 - mud * (0.55 + 0.45 * Math.cos(k * 0.027) * Math.sin(k * 0.017));
+/** The river's ragged mud edge on `side` (0 left, 1 right) at height y: scales with the width (owner 2026-12-12: "the
+ *  river should be wider"; art brief: ~0.2 x RIVER_W, no fixed cap). */
+export function riverMud(rw: number) { return 0.2 * rw; }
+function riverEdge(river: [number, number], side: number, k: number) {
+  const [x0, x1] = river, mud = riverMud(x1 - x0), f = 900 / Math.max(300, x1 - x0); // bigger river, longer wiggles
+  return side === 0 ? x0 + mud * (0.55 + 0.45 * Math.sin(k * 0.031 / f * 1.6) * Math.cos(k * 0.013 / f * 1.6))
+    : x1 - mud * (0.55 + 0.45 * Math.cos(k * 0.027 / f * 1.6) * Math.sin(k * 0.017 / f * 1.6));
+}
+function waterPath(g2: CanvasRenderingContext2D, h: number, river: [number, number]) {
+  g2.beginPath();
+  g2.moveTo(riverEdge(river, 0, 0), 0);
+  for (let y = 0; y <= h; y += 12) g2.lineTo(riverEdge(river, 0, y), y);
+  for (let y = h; y >= 0; y -= 12) g2.lineTo(riverEdge(river, 1, y), y);
+  g2.closePath();
+}
+
+/** The still part of the river (drawn once into the cached terrain): wet mud either side, then deep water, darkest
+ *  down the middle (the channel), lighter and a little greener toward the mud, with a dark wet line at the edge. */
+export function drawRiverBed(g2: CanvasRenderingContext2D, h: number, river: [number, number]) {
+  const [x0, x1] = river, rw = x1 - x0;
   const dirt = img("packed_color.jpg");
   g2.fillStyle = "#6e4a26"; g2.fillRect(x0 - 10, 0, rw + 20, h); // wet brown mud, the packed texture for grain
   if (dirt) { g2.save(); g2.globalCompositeOperation = "multiply"; g2.fillStyle = g2.createPattern(dirt, "repeat")!; g2.fillRect(x0 - 10, 0, rw + 20, h); g2.restore(); }
-  // the water between the ragged edges
   g2.save();
-  g2.beginPath();
-  g2.moveTo(edge(0, 0), 0);
-  for (let y = 0; y <= h; y += 12) g2.lineTo(edge(0, y), y);
-  for (let y = h; y >= 0; y -= 12) g2.lineTo(edge(1, y), y);
-  g2.closePath();
+  waterPath(g2, h, river);
   g2.clip();
   const deep = g2.createLinearGradient(x0, 0, x1, 0);
-  deep.addColorStop(0, "#3b3f7a"); deep.addColorStop(0.5, "#2a2d66"); deep.addColorStop(1, "#3b3f7a");
+  deep.addColorStop(0, "#3d4a72"); deep.addColorStop(0.16, "#373f78"); deep.addColorStop(0.5, "#1f2258");
+  deep.addColorStop(0.84, "#373f78"); deep.addColorStop(1, "#3d4a72");
   g2.fillStyle = deep; g2.fillRect(x0, 0, rw, h);
-  for (let i = 0; i < 26; i++) { // glints drifting downstream
-    const y = ((now / 18 + hash(i, 1) * h * 1.3) % (h + 60)) - 30;
-    const x = x0 + mud + hash(i, 2) * (rw - 2 * mud);
-    g2.strokeStyle = `rgba(190,200,255,${0.12 + hash(i, 3) * 0.18})`; g2.lineWidth = 1.5;
+  g2.restore();
+  g2.save(); // the wet dark rim where water meets mud
+  waterPath(g2, h, river);
+  g2.strokeStyle = "rgba(30,18,8,.45)"; g2.lineWidth = Math.max(3, rw * 0.015); g2.stroke();
+  g2.restore();
+}
+
+/** The moving part of the river, every frame over the cached bed: glints drifting downstream across the whole width
+ *  (faster mid-channel, count scaled with the area; the slowest lane takes ~h/25 s to loop) and the foam line. */
+export function drawRiverFlow(g2: CanvasRenderingContext2D, h: number, river: [number, number], now: number) {
+  const [x0, x1] = river, rw = x1 - x0, mud = riverMud(rw);
+  g2.save();
+  waterPath(g2, h, river);
+  g2.clip();
+  const n = Math.round(26 * (rw * h) / (120 * 900)), span = rw - 1.2 * mud;
+  g2.lineWidth = 1.5;
+  for (let i = 0; i < n; i++) { // glints drifting downstream
+    const u = hash(i, 2), x = x0 + 0.6 * mud + u * span;
+    const lane = 1 - Math.abs(u - 0.5) * 2; // 0 at the mud, 1 mid-channel
+    const sp = 25 + 40 * lane + 10 * hash(i, 5); // u/s
+    const y = (((now / 1000) * sp + hash(i, 1) * h * 1.3) % (h + 60)) - 30;
+    g2.strokeStyle = `rgba(190,200,255,${0.12 + hash(i, 3) * 0.18})`;
     g2.beginPath(); g2.moveTo(x, y); g2.quadraticCurveTo(x + 6, y + 9, x + 2, y + 20 + hash(i, 4) * 14); g2.stroke();
   }
   g2.restore();
-  g2.strokeStyle = "rgba(230,235,255,.35)"; g2.lineWidth = 2; // foam where water meets mud
+  g2.strokeStyle = "rgba(230,235,255,.35)"; g2.lineWidth = 2; // foam where water meets mud, broken, moving a little
+  g2.setLineDash([26, 9, 14, 7]);
   for (const side of [0, 1]) {
     g2.beginPath();
-    for (let y = 0; y <= h; y += 12) { const x = edge(side, y) + Math.sin(now / 400 + y * 0.05) * 1.5; if (y === 0) g2.moveTo(x, y); else g2.lineTo(x, y); }
+    for (let y = 0; y <= h; y += 12) { const x = riverEdge(river, side, y) + Math.sin(now / 400 + y * 0.05) * 1.5; if (y === 0) g2.moveTo(x, y); else g2.lineTo(x, y); }
     g2.stroke();
   }
+  g2.setLineDash([]);
+}
+
+/** The river: bed and flow in one go (no cache). */
+export function drawRiver(g2: CanvasRenderingContext2D, h: number, river: [number, number], now: number) {
+  drawRiverBed(g2, h, river);
+  drawRiverFlow(g2, h, river, now);
+}
+
+/** A rock's cast shadow offset, down-right like the stall's and the orcs' (sun top-left), scaled with the rock (art
+ *  brief: not a fixed [7, 9]; a ~60 u rock casts about that). */
+export function rockShadow(w: number, h: number): [number, number] {
+  const k = 0.14 * Math.min(w, h);
+  return [0.78 * k, k];
 }
 
 /** A rock wall: textured stone with a rounded top, lit from the top left, a dark base and a cast shadow offset by
  *  `shadow` (Chonk Sticks: down-right; Bling My Grunt passes the building bake sun's up-right). */
-export function drawRock(g2: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, shadow: [number, number] = [7, 9]) {
+export function drawRock(g2: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, shadow: [number, number] = rockShadow(w, h)) {
   const rock = img("rock_color.jpg");
   const r = Math.min(12, w / 3, h / 3);
   g2.fillStyle = "rgba(0,0,0,.35)"; g2.beginPath(); g2.roundRect(x + shadow[0], y + shadow[1], w, h, r); g2.fill();

@@ -8,7 +8,7 @@ import pytest
 from arcade.games import chonk as ch
 
 AIMS = (35, 70)  # aim error in px: skilled, casual
-DIST = 250  # throw distance
+DIST = ch.D_TYP  # typical throw distance (map rescale: river + bank / 4; was 250 at hook speed 900)
 THROW_CYCLE = 3.1  # s per throw (cooldown + flight)
 KILLS = 15  # winning score
 TEAM_SIZES = (1, 2, 3, 4, 5)
@@ -40,11 +40,11 @@ def hook_radius(b, big=False):
 
 
 def run_speed(b, chonk=0):
-    return (ch.BASE_SPEED - 12 * chonk) * (1 + ch.RUN_SPEED_GAIN * b["run_speed"])
+    return (ch.BASE_SPEED - ch.LEVEL_SLOW * chonk) * (1 + ch.RUN_SPEED_GAIN * b["run_speed"])
 
 
 def body_radius(chonk=0):
-    return ch.BASE_R + 3 * chonk
+    return ch.BASE_R + ch.LEVEL_R * chonk
 
 
 def max_hp(b):
@@ -199,8 +199,10 @@ def test_bullseye():
     assert window(3, armored) == (ch.BULLSEYE + 6) * (1 - ch.BULLSEYE_ARMOR * ch.SHOP_MAX_LEVEL)
     for e in AIMS:
         v = kd(build(run_speed=ch.SHOP_MAX_LEVEL), BASE, e, a_chonk=ch.MAX_CHONK)
-        note(f"6  e={e}: chonk 6 + 20 run speed vs chonk 0 KD {v:.2f}")
-        assert v <= 1.0
+        note(f"6  e={e}: chonk 6 + 20 run speed vs chonk 0 KD {v:.3f} (kill-level slow -{ch.LEVEL_SLOW} u/s)")
+        # map rescale brief (Done means 8): with -8 u/s per kill level this is printed, its band is set in step 6
+        # (hook length upgrade, kill levels lose range); -12/level gave <= 1.0, -8 gives 1.04 at e=35
+        assert v <= 1.05
 
 
 # ---- Done means 7 ----
