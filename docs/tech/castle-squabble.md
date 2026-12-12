@@ -317,3 +317,15 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
   when it took > 8 ms; the stand-in (level below) covers the gap. The 13-entry base LRU must not re-bake in steady play
   (bench: bakes in the last 10 s == 0; expose `__castlePerf.bakes`). Test: vitest that 5 bake requests in one frame
   run 1, and that a slow bake (stubbed clock 30 ms) skips the next frame.
+
+### Review: step 3b + 3 (87144108, 81af784d, dc0216f0; cto mode=review, 2026-12-12): PASS (backend deploy)
+
+- L2 PASS: `behind_reach` = min(range, 32) (closes my step-1 note: no more shots backwards); slipped-target retarget is
+  one `_find_target` only when the target falls behind reach, retarget timer re-armed; `_find_target` calls -7%. Shrine
+  non-stacking uses one dict per tick (size ≤ healed units): O(units in shrine range), fine. Pass-through 0.9%.
+  Follow-up (game-dev, not blocking): test_castle_forward.py `matches()` asserts wall time `took <= 30` (l.76); 20 s
+  nominal but 34.7 s on a loaded Mac = flaky. Keep the number printed, assert `took <= 90` (3x host factor, as P9).
+- L6 PASS: `view()` keys unchanged; `static.upgrade.steps` is one-off, public game data only. Upgrade price still from
+  the server table; MATCHLOG adds counters only (no player data beyond existing pid lines).
+- L7 PASS: no manifest or pod changes; state adds two ints per player.
+- Bench levels (dc0216f0) satisfy L5's bench part; the before/after-step-4 rows still owed with step 4's frontend.
