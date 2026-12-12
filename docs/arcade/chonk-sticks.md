@@ -1009,6 +1009,15 @@ no hotkeys on W A S D; no unused screen space.
   Geometry check (origin/main): W = 1628, base range 818: x1.5 once gives 1227, short of the ~1700 a back-wall to
   back-wall path needs, so the owner's shot uses several bounces (top/bottom edges too, H = 612) or the designers'
   rule must allow it; the test in step 2 proves a real angle exists.
+- Fountain (owner verbatim, 2026-12-12): "there will be a fountain in the middle of the water. hooks bounce off of it
+  at an angle that makes sense for circle based collisions. players cannot walk through it, but the river should be
+  wide enough relative to the fountain to leave enough room to squeeze around it". A circle at the river centre
+  (MID, H/2); outgoing hooks reflect off its normal (counts as a bounce: once without Bouncy, +50% with it); it
+  blocks chonk movement; the river stays visible, so it is never fogged. Readings (defaults): returning hooks and
+  dragged chonks pass over it as today (drags are not walking); the snack lane avoids it.
+- **Open question Q3 (asked 2026-12-12):** today nobody walks in the river ("only a hook takes you over"); "squeeze
+  around it" suggests chonks can now walk in the river. Does the river become walkable (and if so, can you walk all
+  the way across to the enemy bank)?
 
 **Readings (sensible defaults, no question asked):**
 - A consumable sits in a slot with charges (same item stacks in one slot up to its cap); the slot empties at 0.
@@ -1048,6 +1057,9 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    - Bouncy: the +50% rule (x1.5 of the current range per bounce, or +50% of the base range: pick and say), the
      generous max hook length, a bounce cap per throw if needed; with Bouncy + Backhook the long return path also
      catches (price both together). Hook-tip reveal along a multi-bounce path is free scouting: count it.
+   - Fountain: radius vs RIVER_W (548) by math so a max-size chonk (r 40) passes on either side with margin;
+     reflection is the circle normal; whether a returning/dragging hook is blocked (default no); snack lane clear
+     of it; its effect on hook-hit odds and the Bouncy back-wall shot (it sits on the straight line between banks).
    - Rockless map: redo the layout bands (cover share, spawn-camping cover within 1.0 / 2.5 s) with Walls as the
      only cover; KD bands and match length with no rocks (math only).
    - Bot policy (G7): Flare at a last-seen enemy, else the fogged area nearest a known enemy, <= 1 per 10 s per
@@ -1091,7 +1103,14 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    (R2). Fog re-judged as whole-enemy-bank fog (opacity), a feathered edge on every reveal circle; only the Flare's
    circle gets a warm tint, ally and hook-tip reveals are neutral (R3). Built behind a switch, shown in the
    Menagerie (bank + fog preview); live terrain unchanged until step 4. Deploy arcade-frontend after each pass.
-4. **Rocks out + new fog** (game-dev; arcade-backend + arcade-frontend in one deploy). `ROCKS = []`; every rock
+3b. **Fountain art** (art-director brief -> artist -> art-director review; arcade-frontend). A fountain fitting the
+   orc war-camp look (rough stone or timber basin, splashing water, flowing into the river's animation), drawn
+   footprint = the collision circle within +-6 px, never reads as fog; own Menagerie entry. Behind the step 3
+   switch until step 4. Deploy after each pass.
+4. **Rocks out, fountain in, new fog** (game-dev; arcade-backend + arcade-frontend in one deploy). `ROCKS = []`;
+   `FOUNTAIN` circle: outgoing hooks reflect off it (v' = v - 2(v.n)n at the contact point, a bounce for the
+   `bounced`/Bouncy rules), `_walk` pushes chonks out of it (circle-circle), bot paths go around it, the snack lane
+   skips it, river walking per Q3; every rock
    consumer (`in_sight`, `_wall`, `_walk`, `_OBSTACLES`, `spawn_slots`, `spawn_fallback`, `_path_to_shop`, bot cover,
    snack lanes, `view()`'s `rocks`) reads the live Wall list. Fog (Q2): `sees()` = own bank and river always; on the
    enemy bank only within the radius of an ally there, a friendly hook tip, or a Flare (minus Wall shadows if step 1
@@ -1100,7 +1119,10 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    FogLayer cache key (C41), no per-frame allocations, fog <= 0.5 ms/frame at 4x throttle, `drawFog` still works
    for bounty.ts. Tests: test_chonk_layout.py and every rock-based test rewritten for Walls; fog tests (enemy hidden
    with no source, seen within an ally / hook tip / Flare radius, own bank + river always seen, parity view vs
-   bots); the Bouncy back-wall test re-run on the rockless map; chonkFog tests; tick budget. Deploy both together.
+   bots); fountain tests: reflection angle equals the circle-normal mirror for several contact points, a straight
+   hit returns along the line, a glancing hit deflects little, it counts as a bounce (Bouncy +50%), a chonk can't
+   enter it, a r-40 chonk passes either side with the designers' margin, bots path round it; the Bouncy back-wall
+   test re-run on the rockless map with the fountain; chonkFog tests; tick budget. Deploy both together.
 5. **Flare art** (art-director brief -> artist + game-dev wiring -> art-director motion review; arcade-frontend)
    (A1, A2, A9, R7). Pitch-rag bundle or clay fire-pot, visible throw arc, burns with an orange-red sputter and
    smoke, warm light pool (no flat UI circle), fog edge feathered ~20-30 px, fade in ~0.3 s / out over the last
@@ -1138,7 +1160,7 @@ does not ship until that is answered or more items are listed.
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 3 bots):** six empty slot tiles keyed
 Q E R F G C, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and items
 land in slots; a 7th item is refused; items survive death; W A S D only move; no rocks on either bank, the banks
-dressed flat; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
+dressed flat; a fountain mid-river that hooks bounce off at a sensible angle and chonks can't walk through; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
 bank and river always clear); a Flare clears fog for 10 s, both teams see its flame; a placed Wall stops enemy hooks
 and goes after the 10th hit or 60 s; with Backhook an empty returning hook catches a chonk; with Bouncy a hook thrown
 off your own back wall and the enemy's back wall hits an enemy from behind; bots carry items and use 1-3 Flares per
