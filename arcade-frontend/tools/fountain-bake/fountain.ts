@@ -282,10 +282,10 @@ async function frame(debug: boolean): Promise<HTMLCanvasElement> {
   sun.position.set(-50, 230, -62); sun.target.position.set(0, 0, 0);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 600 });
-  sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.5; sun.shadow.radius = 3;
+  sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.5; sun.shadow.radius = 5;
   scene.add(sun, sun.target);
   // the water surface: only the cast shadow (a soft darker patch on the water), and it hides the stone below y 0
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.ShadowMaterial({ opacity: 0.34, color: "#0a1030" }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.ShadowMaterial({ opacity: 0.46, color: "#000000" }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   if (debug) {
     const pts = new THREE.EllipseCurve(0, 0, FOUNTAIN_R, FOUNTAIN_R).getPoints(180).map((p) => new THREE.Vector3(p.x, 0.2, p.y));

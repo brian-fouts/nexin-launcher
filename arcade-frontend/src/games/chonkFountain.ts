@@ -11,39 +11,56 @@ import {
 
 const SPRITE = "/sprites/chonk-sticks/fountain.png";
 let sprite: HTMLImageElement | null = null;
-const FOAM = "232,238,255", GLINT = "190,200,255"; // the river's foam and glint (chonkArt drawRiverFlow)
+const FOAM = "232,238,255"; // the river's foam (chonkArt drawRiverFlow)
+// colours fixed once; alpha goes through globalAlpha (no colour strings built per frame)
+const C_FOAM = `rgb(${FOAM})`, C_GLINT = "rgb(190,200,255)", C_WET = "rgba(10,14,32,.3)", C_STREAM = "rgb(175,192,240)";
+const C_HOT = "rgb(255,244,196)", C_WARM = "rgb(255,196,92)", C_COOL = "rgb(240,120,40)", C_CHIP = "rgb(112,100,84)", C_CHIP_DK = "rgb(70,62,52)";
+const C_SHADE = "rgb(0,0,0)";
+const SIDES = [-1, 1] as const;
+const WAKE_DASH = [26, 4, 11, 9, 34, 5, 7, 12, 19, 6]; // the wake's foam streaks: uneven, broken (never a regular dash)
+const WAKE_DASH2 = [12, 9, 22, 5, 5, 15, 16, 7];
 const hsh = (i: number, s: number) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
 
-let puffC: HTMLCanvasElement | null = null;
+const P: [number, number] = [0, 0]; // scratch point (wakePoint's out)
+let puffC: HTMLCanvasElement | null = null, dustC: HTMLCanvasElement | null = null;
 let sheetGrad: CanvasGradient | null = null, sheetAt = NaN;
-/** A soft foam puff (white, feathered): foam is drawn from many of these, never from hard strokes or dashes. */
-function puff(): HTMLCanvasElement {
-  if (puffC) return puffC;
+let spout: [number, number][] = [], spoutAt = "";
+function softDot(rgb: string): HTMLCanvasElement {
   const c = document.createElement("canvas"); c.width = c.height = 32;
   const g = c.getContext("2d")!, gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  gr.addColorStop(0, `rgba(${FOAM},1)`); gr.addColorStop(0.45, `rgba(${FOAM},.55)`); gr.addColorStop(1, `rgba(${FOAM},0)`);
+  gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.45, `rgba(${rgb},.55)`); gr.addColorStop(1, `rgba(${rgb},0)`);
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-  return (puffC = c);
+  return c;
 }
-const blot = (g2: CanvasRenderingContext2D, x: number, y: number, r: number, a: number) => {
+/** A soft foam puff (feathered), made once. */
+const puff = () => (puffC ??= softDot(FOAM));
+/** A soft puff of stone dust, made once. */
+const dust = () => (dustC ??= softDot("176,166,146"));
+const blot = (g2: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, img = puff()) => {
   if (a <= 0.004) return;
-  g2.globalAlpha = Math.min(1, a); g2.drawImage(puff(), x - r, y - r, 2 * r, 2 * r);
+  g2.globalAlpha = Math.min(1, a); g2.drawImage(img, x - r, y - r, 2 * r, 2 * r);
 };
+/** The spout's points (fixed for a fountain place: computed once). */
+function spoutPts(fx: number, fy: number) {
+  const k = fx + "," + fy;
+  if (k !== spoutAt) { spout = spoutArc(fx, fy, 8); spoutAt = k; }
+  return spout;
+}
 
-/** The water round the stone, drawn before the sprite: slow broken ripple rings drifting downstream, the bow wave
- *  hugging the upstream half, the soft foam V wake and white water below the overflow, a wet contact line at the
- *  waterline, glints sliding past. Foam is soft puffs (the river's foam colour), moving with the current. */
+/** The water round the stone, drawn before the sprite: slow broken ripple rings drifting downstream, the pale bow-wave
+ *  crescent piled up on the upstream side, two broken streaky foam lines in a V widening downstream and drifting with
+ *  the flow, churned white water below the overflow, a wet contact line at the waterline, glints sliding past. */
 export function drawFountainWater(g2: CanvasRenderingContext2D, fx: number, fy: number, now: number) {
   const t = now / 1000;
   g2.save();
   g2.lineCap = "round";
   // ripple rings: broken arcs, faint, out of step (several alive at once: no loop is seen)
   const i0 = Math.floor(t / 1.3) - 3;
-  g2.lineWidth = 1.1; g2.strokeStyle = `rgb(${FOAM})`;
+  g2.lineWidth = 1.1; g2.strokeStyle = C_FOAM;
   for (let i = i0; i <= i0 + 4; i++) {
     const r = ripple(t, i);
     if (!r) continue;
-    g2.globalAlpha = 0.75 * r.a;
+    g2.globalAlpha = 0.6 * r.a;
     g2.beginPath();
     for (let k = 0; k < 4; k++) {
       const a0 = hsh(i, k + 1) * 6.283 + k * 1.571, len = 0.5 + 0.7 * hsh(i, k + 5);
@@ -52,47 +69,86 @@ export function drawFountainWater(g2: CanvasRenderingContext2D, fx: number, fy: 
     }
     g2.stroke();
   }
-  g2.globalAlpha = 1;
-  // the wet dark contact line and a thin wobbling foam line at the waterline
-  g2.strokeStyle = "rgba(10,14,32,.3)"; g2.lineWidth = 3.5;
+  // the wet dark contact line
+  g2.globalAlpha = 1; g2.strokeStyle = C_WET; g2.lineWidth = 3.5;
   g2.beginPath(); g2.arc(fx, fy, FOUNTAIN_R + 1.2, 0, Math.PI * 2); g2.stroke();
-  g2.strokeStyle = `rgba(${FOAM},.4)`; g2.lineWidth = 1.1;
+  // the cast shadow on the water, down-right like the stall's (sun top left): one soft cached image
+  g2.globalAlpha = 1; g2.drawImage(shadow(), fx - SH_R, fy - SH_R, 2 * SH_R, 2 * SH_R);
+  // the bow wave: a pale crescent of water piled up against the upstream side, standing well out ahead head-on (so it
+  // shows past the stone's top) and thinning to a narrow band round the flanks; its front churning, a foam lip along it
+  g2.fillStyle = C_FOAM; g2.strokeStyle = C_FOAM;
   g2.beginPath();
-  for (let k = 0; k <= 40; k++) {
-    const a = (k / 40) * Math.PI * 2, r = FOUNTAIN_R + 2.5 + 1 * Math.sin(a * 5 + t * 2.3) + 0.7 * Math.sin(a * 9 - t * 3.1);
-    k ? g2.lineTo(fx + Math.cos(a) * r, fy + Math.sin(a) * r) : g2.moveTo(fx + Math.cos(a) * r, fy + Math.sin(a) * r);
+  for (let k = 0; k <= 24; k++) {
+    const a = -Math.PI - 0.3 + (k / 24) * (Math.PI + 0.6);
+    g2.lineTo(fx + Math.cos(a) * bowR(a, t, k), fy + Math.sin(a) * bowR(a, t, k));
+  }
+  g2.arc(fx, fy, FOUNTAIN_R, 0.3, -Math.PI - 0.3, true);
+  g2.closePath();
+  g2.globalAlpha = 0.16; g2.fill();
+  g2.globalAlpha = 0.4; g2.lineWidth = 1.4; // the foam lip: broken, its pieces sliding round the front with the flow
+  g2.setLineDash(WAKE_DASH2); g2.lineDashOffset = -t * 14;
+  g2.beginPath();
+  for (let k = 2; k <= 22; k++) {
+    const a = -Math.PI - 0.3 + (k / 24) * (Math.PI + 0.6), r = bowR(a, t, k) - 0.5;
+    k > 2 ? g2.lineTo(fx + Math.cos(a) * r, fy + Math.sin(a) * r) : g2.moveTo(fx + Math.cos(a) * r, fy + Math.sin(a) * r);
   }
   g2.stroke();
-  // the bow wave: foam piled against the upstream half, thick head-on, thinning round the flanks, churning
-  for (let k = 0; k < 16; k++) {
-    const a = -Math.PI + (k + 0.5) * (Math.PI / 16) + 0.03 * Math.sin(t * 1.9 + k), up = Math.max(0, -Math.sin(a));
-    const w = bowWidth(a), r = FOUNTAIN_R + 3 + w * (0.5 + 0.25 * Math.sin(t * 2.7 + k * 1.3));
-    blot(g2, fx + Math.cos(a) * r, fy + Math.sin(a) * r, 3.5 + w * 1.1, 0.18 + 0.32 * up);
+  g2.setLineDash([]);
+  // the V wake: on each side a broken streaky foam line (a soft wide streak and a thin bright one, uneven gaps), the
+  // streaks drifting downstream with the flow, wavering, fading out down the arm
+  if (!wakeGrad || wakeAt !== fy) {
+    wakeGrad = g2.createLinearGradient(0, fy, 0, fy + WAKE_LEN); wakeAt = fy;
+    wakeGrad.addColorStop(0, `rgba(${FOAM},1)`); wakeGrad.addColorStop(0.55, `rgba(${FOAM},.45)`); wakeGrad.addColorStop(1, `rgba(${FOAM},0)`);
   }
-  // the V wake: soft foam puffs carried down each arm, spreading and thinning with distance, never in step
-  for (const s of [-1, 1]) {
-    for (let k = 0; k < 14; k++) {
-      const u = (((t * (0.26 + 0.05 * hsh(k, s + 2)) + hsh(k, s + 7)) % 1) + 1) % 1;
-      const [x, y] = wakePoint(fx, fy, s, u), wob = (hsh(k, s + 4) - 0.5) * (3 + 10 * u) + Math.sin(t * 1.4 + k * 2.3) * 1.5;
-      blot(g2, x + wob * s, y + (hsh(k, 19) - 0.5) * 6, 3.5 + 8 * u, 0.32 * (1 - u) ** 1.3 * (0.6 + 0.4 * hsh(k, s + 11)));
+  g2.strokeStyle = wakeGrad;
+  for (const s of SIDES) {
+    g2.beginPath();
+    for (let k = 0; k <= 8; k++) {
+      const u = k / 8; wakePoint(fx, fy, s, u, P);
+      const x = P[0] + s * Math.sin(t * 1.3 + k * 1.1 + s) * (0.8 + 3 * u);
+      k ? g2.lineTo(x, P[1]) : g2.moveTo(x, P[1]);
     }
+    g2.setLineDash(WAKE_DASH); g2.lineDashOffset = -t * 26 + (s > 0 ? 40 : 0);
+    g2.globalAlpha = 0.2; g2.lineWidth = 4.5; g2.stroke();
+    g2.setLineDash(WAKE_DASH2); g2.lineDashOffset = -t * 26 + (s > 0 ? 13 : 0);
+    g2.globalAlpha = 0.3; g2.lineWidth = 1.1; g2.stroke();
   }
-  // white water below the overflow: puffs born at the lip's foot, drifting off downstream and fanning out
-  for (let k = 0; k < 12; k++) {
-    const life = 2.4 + 1.4 * hsh(k, 9), u = (((t + hsh(k, 7) * life) / life) % 1 + 1) % 1;
-    const x = fx + (hsh(k, 11) - 0.5) * 18 * (1 + u * 2.2) + Math.sin(t * 1.3 + k) * 2, y = fy + FOUNTAIN_R + 1 + u * WAKE_LEN * 0.5;
-    blot(g2, x, y, 4 + 8 * u, 0.4 * (1 - u) ** 1.5);
+  g2.setLineDash([]);
+  // turbulence just below the overflow: churned white water boiling up and carried off
+  for (let k = 0; k < 7; k++) {
+    const life = 1.6 + 0.9 * hsh(k, 9), u = (((t + hsh(k, 7) * life) / life) % 1 + 1) % 1;
+    const x = fx + (hsh(k, 11) - 0.5) * 18 * (1 + u * 1.8) + Math.sin(t * 2.3 + k) * 2, y = fy + FOUNTAIN_R + 3 + u * 40;
+    blot(g2, x, y, 4 + 6 * u, 0.5 * (1 - u) ** 1.3);
   }
-  g2.globalAlpha = 1;
   // glints sliding past
-  g2.lineWidth = 1.2;
+  g2.lineWidth = 1.2; g2.strokeStyle = C_GLINT;
   for (let k = 0; k < 8; k++) {
     const sp = 32 + 18 * hsh(k, 13), y = fy - 70 + ((t * sp + hsh(k, 14) * 200) % 220), side = k % 2 ? 1 : -1;
     const x = fx + side * (FOUNTAIN_R + 10 + 30 * hsh(k, 15)) * (y > fy ? 1 + (y - fy) / 260 : 1);
-    g2.strokeStyle = `rgba(${GLINT},${0.25 * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - fy + 70) / 220)))})`;
+    g2.globalAlpha = 0.25 * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - fy + 70) / 220)));
     g2.beginPath(); g2.moveTo(x, y); g2.quadraticCurveTo(x + 4, y + 6, x + 1, y + 14); g2.stroke();
   }
   g2.restore();
+}
+let wakeGrad: CanvasGradient | null = null, wakeAt = NaN;
+
+/** The bow wave's front at angle a (upstream half): out ahead head-on, a narrow band at the flanks, churning. */
+function bowR(a: number, t: number, k: number) {
+  const up = Math.max(0, -Math.sin(a));
+  return FOUNTAIN_R + 3 + bowWidth(a) * 0.4 + 20 * up ** 2 + (1 + 1.5 * up) * Math.sin(t * 2.6 + k * 1.7);
+}
+
+/** The fountain's cast shadow: the basin's footprint pushed down-right by its height (the stall's sun: -50, 230, -62),
+ *  blurred soft; made once at 3 px per unit. */
+const SH_R = FOUNTAIN_R + 30;
+let shadowC: HTMLCanvasElement | null = null;
+function shadow(): HTMLCanvasElement {
+  if (shadowC) return shadowC;
+  const k = 3, c = document.createElement("canvas"); c.width = c.height = Math.round(2 * SH_R * k);
+  const g = c.getContext("2d")!, ox = (50 / 230) * RIM_H, oy = (62 / 230) * RIM_H;
+  g.filter = `blur(${4 * k}px)`; g.fillStyle = C_SHADE; g.globalAlpha = 0.42;
+  g.beginPath(); g.arc(SH_R * k + ox * k, SH_R * k + oy * k, FOUNTAIN_R * k, 0, Math.PI * 2); g.fill();
+  return (shadowC = c);
 }
 
 /** The baked stone (once loaded; nothing until then: the water round it still shows where it is). */
@@ -106,53 +162,54 @@ export function drawFountainSprite(g2: CanvasRenderingContext2D, fx: number, fy:
 /** Over the sprite: rings where the spout lands and a slow glint on the basin water, the spout stream, the thin
  *  glinting overflow strands down the downstream lip. */
 export function drawFountainTop(g2: CanvasRenderingContext2D, fx: number, fy: number, now: number) {
-  const t = now / 1000, wy = fy - BASIN.water * TAN, rIn = BASIN.rTop - BASIN.wall;
+  const t = now / 1000, wy = fy - BASIN.water * TAN, rIn = BASIN.rTop - BASIN.wall, pts = spoutPts(fx, fy);
+  const [lx, ly] = pts[pts.length - 1];
   g2.save();
   // the basin's visible water: inside the far wall's circle and below the near rim
   g2.beginPath(); g2.arc(fx, wy, rIn, 0, Math.PI * 2); g2.clip();
   g2.beginPath(); g2.arc(fx, fy - RIM_H * TAN, rIn + 0.5, 0, Math.PI * 2); g2.clip();
-  const [lx, ly] = spoutArc(fx, fy).at(-1)!;
+  g2.strokeStyle = C_FOAM; g2.lineWidth = 0.9;
   for (let k = 0; k < 3; k++) { // rings from the spout's splash, spreading over the basin
     const u = ((t / 1.15 + k / 3 + 0.05 * Math.sin(t * 0.7 + k)) % 1);
-    g2.strokeStyle = `rgba(${FOAM},${0.28 * (1 - u)})`; g2.lineWidth = 0.9;
+    g2.globalAlpha = 0.28 * (1 - u);
     g2.beginPath(); g2.arc(lx, ly, 2 + u * 24, 0, Math.PI * 2); g2.stroke();
   }
   const gx = fx - 10 + 6 * Math.sin(t * 0.7), gy = wy - 8 + 4 * Math.sin(t * 0.53 + 1); // sky glint, drifting
-  blot(g2, gx, gy, 16, 0.16); g2.globalAlpha = 1;
+  blot(g2, gx, gy, 16, 0.16);
   g2.restore();
   // the spout: a thin stream, thicker at the mouth and thinning as it falls, light running down it, drops shaken off
   // it and a little splash crown where it lands
-  const pts = spoutArc(fx, fy, 8);
   g2.save();
   g2.lineCap = "round";
   for (let k = 0; k < pts.length - 1; k++) {
     const u = k / (pts.length - 1), [x0, y0] = pts[k], [x1, y1] = pts[k + 1], wob = Math.sin(t * 9 + k * 1.7) * 0.25;
-    g2.strokeStyle = `rgba(175,192,240,${0.6 - 0.25 * u})`; g2.lineWidth = 2.6 - 1.3 * u;
+    g2.strokeStyle = C_STREAM; g2.globalAlpha = 0.6 - 0.25 * u; g2.lineWidth = 2.6 - 1.3 * u;
     g2.beginPath(); g2.moveTo(x0 + wob, y0); g2.lineTo(x1 + wob, y1); g2.stroke();
     const glint = 0.5 + 0.5 * Math.sin(t * 14 - k * 1.9 + Math.sin(t * 3.1));
-    g2.strokeStyle = `rgba(${FOAM},${0.35 + 0.55 * glint * (1 - 0.4 * u)})`; g2.lineWidth = 0.8;
+    g2.strokeStyle = C_FOAM; g2.globalAlpha = 0.35 + 0.55 * glint * (1 - 0.4 * u); g2.lineWidth = 0.8;
     g2.beginPath(); g2.moveTo(x0 + wob, y0); g2.lineTo(x1 + wob, y1); g2.stroke();
   }
+  g2.fillStyle = C_FOAM;
   for (let k = 0; k < 4; k++) {
     const u = (t * 1.9 + k / 4 + 0.13 * Math.sin(t + k)) % 1, j = Math.min(pts.length - 1, Math.floor((0.35 + 0.65 * u) * pts.length));
-    const [x, y] = pts[j];
-    g2.fillStyle = `rgba(${FOAM},${0.6 * (1 - u)})`; g2.beginPath(); g2.arc(x + (hsh(k, 5) - 0.5) * 6 * u, y + 1.5 * u, 0.7, 0, Math.PI * 2); g2.fill();
+    const x = pts[j][0], y = pts[j][1];
+    g2.globalAlpha = 0.6 * (1 - u); g2.beginPath(); g2.arc(x + (hsh(k, 5) - 0.5) * 6 * u, y + 1.5 * u, 0.7, 0, Math.PI * 2); g2.fill();
     const v = (t * 2.6 + k / 4 + 0.2 * hsh(k, 8)) % 1, a = hsh(k, 6) * 6.28 + Math.floor(t * 2.6) * 2.1;
-    g2.beginPath(); g2.arc(lx + Math.cos(a) * 4 * v, ly + Math.sin(a) * 2.5 * v - 5 * v * (1 - v), 0.65, 0, Math.PI * 2);
-    g2.fillStyle = `rgba(${FOAM},${0.7 * (1 - v)})`; g2.fill();
+    g2.globalAlpha = 0.7 * (1 - v);
+    g2.beginPath(); g2.arc(lx + Math.cos(a) * 4 * v, ly + Math.sin(a) * 2.5 * v - 5 * v * (1 - v), 0.65, 0, Math.PI * 2); g2.fill();
   }
   // the overflow: a few thin strands of water over the notch and down the lip's face, light sliding down them
   const top = fy + 42 - (RIM_H - 3.5) * TAN, bot = fy + FOUNTAIN_R;
+  if (!sheetGrad || sheetAt !== top) { sheetGrad = g2.createLinearGradient(0, top, 0, bot); sheetAt = top;
+    sheetGrad.addColorStop(0, "rgba(205,218,255,.4)"); sheetGrad.addColorStop(1, "rgba(205,218,255,.08)"); }
   for (let k = 0; k < 4; k++) {
     const x0 = fx + (k - 1.5) * 2.6 + (hsh(k, 21) - 0.5) * 1.4;
-    if (!sheetGrad || sheetAt !== top) { sheetGrad = g2.createLinearGradient(0, top, 0, bot); sheetAt = top;
-      sheetGrad.addColorStop(0, "rgba(205,218,255,.4)"); sheetGrad.addColorStop(1, "rgba(205,218,255,.08)"); }
-    g2.globalAlpha = 0.8 + 0.25 * hsh(k, 22); g2.strokeStyle = sheetGrad; g2.lineWidth = 1.1 + 0.8 * hsh(k, 23);
+    g2.globalAlpha = 0.8 + 0.2 * hsh(k, 22); g2.strokeStyle = sheetGrad; g2.lineWidth = 1.1 + 0.8 * hsh(k, 23);
     g2.beginPath(); g2.moveTo(x0, top);
     for (let j = 1; j <= 6; j++) { const y = top + ((bot - top) * j) / 6; g2.lineTo(x0 + Math.sin(t * 5 + j * 1.3 + k) * 0.35 + (x0 - fx) * 0.08 * j / 6, y); }
     g2.stroke();
     const u = (t * (1.1 + 0.3 * hsh(k, 24)) + hsh(k, 25)) % 1, y = top + (bot - top) * u;
-    g2.globalAlpha = 1; g2.strokeStyle = `rgba(${FOAM},${0.75 * Math.sin(Math.PI * u)})`; g2.lineWidth = 0.9;
+    g2.globalAlpha = 0.75 * Math.sin(Math.PI * u); g2.strokeStyle = C_FOAM; g2.lineWidth = 0.9;
     g2.beginPath(); g2.moveTo(x0, y); g2.lineTo(x0, y + 3); g2.stroke();
   }
   g2.restore();
@@ -229,29 +286,31 @@ export class FountainFx {
       if (!b.on || now < b.t0) continue; // (not yet: hits are stamped when the drawn hook gets there)
       const t = (now - b.t0) / 1000, p = bitAt(b, t);
       if (p.left <= 0) { b.on = false; continue; }
-      const sy = p.y - p.h * TAN;
-      if (b.k === 0) { // a spark: a hot streak, white at first, cooling to orange
-        const q = bitAt(b, Math.max(0, t - 0.025)), qy = q.y - q.h * TAN, hot = p.left;
+      const sy = p.y - p.h * TAN, left = p.left;
+      if (b.k === 0) { // a spark: a short bright point with a short tapered trail, hot core, shrinking and dimming out
+        const q = bitAt(b, Math.max(0, t - 0.014)), qy = q.y - q.h * TAN, w = 0.32 * b.size * (0.35 + 0.65 * left);
         g2.globalCompositeOperation = "lighter";
-        g2.strokeStyle = `rgba(255,${Math.round(150 + 100 * hot)},${Math.round(60 + 160 * hot * hot)},${0.9 * Math.min(1, p.left * 1.6)})`;
-        g2.lineWidth = 0.35 * b.size;
+        g2.globalAlpha = 0.35 * left; g2.fillStyle = C_COOL; // the glow
+        g2.beginPath(); g2.arc(p.x, sy, w * 2.2, 0, Math.PI * 2); g2.fill();
+        g2.globalAlpha = Math.min(1, 1.4 * left); g2.strokeStyle = left > 0.45 ? C_WARM : C_COOL; g2.lineWidth = w; // the trail
         g2.beginPath(); g2.moveTo(q.x, qy); g2.lineTo(p.x, sy); g2.stroke();
+        g2.fillStyle = left > 0.3 ? C_HOT : C_WARM; // the hot point
+        g2.beginPath(); g2.arc(p.x, sy, w * 0.75, 0, Math.PI * 2); g2.fill();
         g2.globalCompositeOperation = "source-over";
-      } else if (b.k === 1) { // a stone chip: grey, tumbling, a speck of shadow under it
-        g2.fillStyle = `rgba(0,0,0,${0.25 * p.left})`; g2.fillRect(p.x - b.size / 2 + 1, p.y - b.size / 3 + 1, b.size, b.size * 0.6);
-        g2.save(); g2.translate(p.x, sy); g2.rotate(t * 14 + b.seed);
-        g2.fillStyle = `rgba(118,110,96,${Math.min(1, p.left * 2)})`; g2.fillRect(-b.size / 2, -b.size / 2, b.size, b.size * 0.75);
+      } else if (b.k === 1) { // a stone chip: a grey-brown speck tumbling up and falling back, a speck of shadow under it
+        g2.globalAlpha = 0.3; g2.fillStyle = C_SHADE; g2.fillRect(p.x - b.size / 2 + 1, p.y - b.size / 3 + 1, b.size, b.size * 0.6);
+        g2.globalAlpha = 1; g2.save(); g2.translate(p.x, sy); g2.rotate(t * 16 + b.seed);
+        g2.fillStyle = C_CHIP; g2.fillRect(-b.size / 2, -b.size / 2, b.size, b.size * 0.75);
+        g2.fillStyle = C_CHIP_DK; g2.fillRect(-b.size / 2, b.size * 0.1, b.size, b.size * 0.15);
         g2.restore();
       } else if (b.k === 2) { // a droplet
-        g2.fillStyle = `rgba(${FOAM},${0.8 * p.left})`;
+        g2.globalAlpha = 0.8 * left; g2.fillStyle = C_FOAM;
         g2.beginPath(); g2.arc(p.x, sy, b.size, 0, Math.PI * 2); g2.fill();
       } else { // stone dust: soft, spreading, fading
-        const u = 1 - p.left, r = b.size * (1 + 1.6 * u);
-        const gr = g2.createRadialGradient(p.x, sy, 0, p.x, sy, r);
-        gr.addColorStop(0, `rgba(176,166,146,${0.45 * p.left})`); gr.addColorStop(1, "rgba(176,166,146,0)");
-        g2.fillStyle = gr; g2.fillRect(p.x - r, sy - r, 2 * r, 2 * r);
+        blot(g2, p.x, sy, b.size * (1 + 1.6 * (1 - left)), 0.45 * left, dust());
       }
     }
+    g2.globalAlpha = 1;
     g2.restore();
   }
 }

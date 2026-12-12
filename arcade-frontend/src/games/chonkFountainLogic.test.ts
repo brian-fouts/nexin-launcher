@@ -78,15 +78,18 @@ describe("hooks off the stone", () => {
 
 describe("sparks, chips and dust (brief D)", () => {
   const n: [number, number] = [-1, 0];
-  it("a bounce: 6-12 sparks for 0.2-0.3 s fanned off the reflection, never into the stone; 2-3 chips; droplets", () => {
+  it("a bounce: 6-10 sparks for 0.2-0.25 s in a narrow cone off the reflection, never into the stone; 2-3 chips down within 0.3 s; droplets", () => {
     for (let seed = 1; seed < 40; seed++) {
       const bits = sparkBurst(769, 306, -0.8, 0.6, n[0], n[1], seed);
       const sp = bits.filter((b) => b.k === 0), ch = bits.filter((b) => b.k === 1);
-      expect(sp.length).toBeGreaterThanOrEqual(6); expect(sp.length).toBeLessThanOrEqual(12);
+      expect(sp.length).toBeGreaterThanOrEqual(6); expect(sp.length).toBeLessThanOrEqual(10);
+      for (const c of ch) expect(c.life).toBeLessThanOrEqual(0.3);
       expect(ch.length).toBeGreaterThanOrEqual(2); expect(ch.length).toBeLessThanOrEqual(3);
       expect(bits.some((b) => b.k === 2)).toBe(true);
       for (const b of sp) {
-        expect(b.life).toBeGreaterThanOrEqual(0.2); expect(b.life).toBeLessThanOrEqual(0.3);
+        expect(b.life).toBeGreaterThanOrEqual(0.2); expect(b.life).toBeLessThanOrEqual(0.25);
+        expect(Math.hypot(b.vx, b.vy)).toBeGreaterThanOrEqual(420); // fast
+        expect((b.vx * -0.8 + b.vy * 0.6) / Math.hypot(b.vx, b.vy)).toBeGreaterThan(Math.cos(0.5)); // no wide fan
         expect((b.vx * n[0] + b.vy * n[1]) / Math.hypot(b.vx, b.vy)).toBeGreaterThan(0.1);
       }
     }

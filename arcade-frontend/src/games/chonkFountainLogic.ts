@@ -79,25 +79,26 @@ export const G = 900; // units/s^2 (about 20 m/s^2: chips are light and the scal
 
 const rnd = (i: number, s: number) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
 
-/** A hook bounce at contact (cx, cy) with the reflected direction (rx, ry) and the surface normal (nx, ny): 6-12 sparks
- *  fanned round the reflection (never into the stone), 2-3 chips off the normal, a few droplets (it hits at the
- *  waterline). Lives 0.2-0.3 s (droplets and chips a touch longer: they fall). Deterministic in `seed`. */
+/** A hook bounce at contact (cx, cy) with the reflected direction (rx, ry) and the surface normal (nx, ny): 6-10 short
+ *  bright sparks shot fast out along the reflection (a narrow cone, never into the stone) that shrink and dim out in
+ *  0.2-0.25 s; 2-3 grey-brown chips knocked off the normal that tumble and fall back within ~0.3 s; 3 droplets (a hook
+ *  always hits at the waterline). Deterministic in `seed`. */
 export function sparkBurst(cx: number, cy: number, rx: number, ry: number, nx: number, ny: number, seed: number): Bit[] {
-  const out: Bit[] = [], ns = 6 + Math.floor(rnd(1, seed) * 7), base = Math.atan2(ry, rx);
+  const out: Bit[] = [], ns = 6 + Math.floor(rnd(1, seed) * 5), base = Math.atan2(ry, rx);
   for (let i = 0; i < ns; i++) {
-    let a = base + (rnd(i + 10, seed) - 0.5) * 1.6, vx = Math.cos(a), vy = Math.sin(a);
-    if (vx * nx + vy * ny < 0.15) { a = Math.atan2(ny, nx) + (rnd(i + 30, seed) - 0.5) * 1.2; vx = Math.cos(a); vy = Math.sin(a); } // never into the stone
-    const sp = 260 + 320 * rnd(i + 50, seed);
-    out.push({ k: 0, x: cx, y: cy, vx: vx * sp, vy: vy * sp, vz: 60 + 160 * rnd(i + 70, seed), life: 0.2 + 0.1 * rnd(i + 90, seed), size: 3 + 4 * rnd(i + 110, seed), seed: seed + i });
+    let a = base + (rnd(i + 10, seed) - 0.5) * 0.9, vx = Math.cos(a), vy = Math.sin(a);
+    if (vx * nx + vy * ny < 0.15) { a = Math.atan2(ny, nx) + (rnd(i + 30, seed) - 0.5) * 0.8; vx = Math.cos(a); vy = Math.sin(a); } // never into the stone
+    const sp = 420 + 300 * rnd(i + 50, seed);
+    out.push({ k: 0, x: cx, y: cy, vx: vx * sp, vy: vy * sp, vz: 40 + 90 * rnd(i + 70, seed), life: 0.2 + 0.05 * rnd(i + 90, seed), size: 2.5 + 2 * rnd(i + 110, seed), seed: seed + i });
   }
   const nc = 2 + Math.floor(rnd(2, seed) * 2);
   for (let i = 0; i < nc; i++) {
-    const a = Math.atan2(ny, nx) + (rnd(i + 130, seed) - 0.5) * 1.4, sp = 70 + 90 * rnd(i + 150, seed);
-    out.push({ k: 1, x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 120 + 110 * rnd(i + 170, seed), life: 0.3, size: 1.2 + 1.2 * rnd(i + 190, seed), seed: seed + 40 + i });
+    const a = Math.atan2(ny, nx) + (rnd(i + 130, seed) - 0.5) * 1.4, sp = 60 + 70 * rnd(i + 150, seed), vz = 100 + 30 * rnd(i + 170, seed);
+    out.push({ k: 1, x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz, life: (2 * vz) / G, size: 1.3 + 1.1 * rnd(i + 190, seed), seed: seed + 40 + i });
   }
-  for (let i = 0; i < 5; i++) {
-    const a = Math.atan2(ny, nx) + (rnd(i + 210, seed) - 0.5) * 2.2, sp = 40 + 70 * rnd(i + 230, seed);
-    out.push({ k: 2, x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 90 + 120 * rnd(i + 250, seed), life: 0.3, size: 0.9 + 0.8 * rnd(i + 270, seed), seed: seed + 80 + i });
+  for (let i = 0; i < 3; i++) {
+    const a = Math.atan2(ny, nx) + (rnd(i + 210, seed) - 0.5) * 1.8, sp = 40 + 60 * rnd(i + 230, seed), vz = 80 + 50 * rnd(i + 250, seed);
+    out.push({ k: 2, x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz, life: (2 * vz) / G, size: 0.9 + 0.6 * rnd(i + 270, seed), seed: seed + 80 + i });
   }
   return out;
 }
@@ -121,8 +122,8 @@ export function biteBurst(cx: number, cy: number, nx: number, ny: number, seed: 
  *  slow down (drag); chips and droplets fall. */
 export function bitAt(b: Bit, t: number): { x: number; y: number; h: number; left: number } {
   const left = Math.max(0, 1 - t / b.life);
-  const drag = b.k === 0 ? 3.5 : b.k === 3 ? 2.5 : 0.5, f = (1 - Math.exp(-drag * t)) / drag; // distance factor with drag
-  const g = b.k === 3 ? 0 : b.k === 0 ? G * 0.25 : G;
+  const drag = b.k === 0 ? 1.2 : b.k === 3 ? 2.5 : 0.5, f = (1 - Math.exp(-drag * t)) / drag; // distance factor with drag
+  const g = b.k === 3 ? 0 : b.k === 0 ? G * 0.4 : G;
   return { x: b.x + b.vx * f, y: b.y + b.vy * f, h: Math.max(0, b.vz * t - 0.5 * g * t * t), left };
 }
 
@@ -142,9 +143,10 @@ export function ripple(t: number, i: number): { r: number; a: number; dy: number
 /** The V wake's two arms: from the widest point of the stone (abeam), spreading downstream at ~19 degrees (a Kelvin
  *  wake's angle) out to `len` units. Arm side s (-1 left, +1 right), u 0-1 along it: the point. */
 export const WAKE_LEN = 150, WAKE_ANGLE = 0.34;
-export function wakePoint(fx: number, fy: number, s: number, u: number): [number, number] {
+export function wakePoint(fx: number, fy: number, s: number, u: number, out: [number, number] = [0, 0]): [number, number] {
   const d = u * WAKE_LEN;
-  return [fx + s * (FOUNTAIN_R + 2 + Math.sin(WAKE_ANGLE) * d), fy + 4 + Math.cos(WAKE_ANGLE) * d];
+  out[0] = fx + s * (FOUNTAIN_R + 2 + Math.sin(WAKE_ANGLE) * d); out[1] = fy + 4 + Math.cos(WAKE_ANGLE) * d; // (out: no allocation per frame)
+  return out;
 }
 
 /** The bow wave: a raised foam crescent hugging the upstream half, `off` units out, angle a (radians from +x; the

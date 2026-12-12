@@ -78,6 +78,21 @@ const sheet = async (name, box, from, period, n, dt, cols = 6) => save(name, awa
     o.fillStyle = "rgba(0,0,0,.5)"; o.fillRect(dx, dy, 74, 18); o.fillStyle = "#fff"; o.fillText("+" + (i * dt).toFixed(3) + " s", dx + 4, dy + 14); }
   return out.toDataURL("image/png").split(",")[1]; })()`));
 
+// the same frames one PNG each, in <out>/<name>/000.png... (for a GIF: scripts outside the repo encode them)
+const frames = async (name, box, from, period, n, dt) => {
+  const list = await evalJs(`(async () => {
+  const P = __fountainPreview, f = P.fit(), cv = P.canvas, k = cv.width / cv.clientWidth, [x0, y0, x1, y1] = ${JSON.stringify(box)};
+  const sw = (x1 - x0) * f.s * k, sh = (y1 - y0) * f.s * k, out = document.createElement("canvas"); out.width = Math.round(sw); out.height = Math.round(sh);
+  const o = out.getContext("2d"), next = () => new Promise((r) => requestAnimationFrame(r)), res = [];
+  const base = Math.ceil((P.sceneT() - ${from}) / ${period} + 0.05) * ${period} + ${from};
+  for (let i = 0; i < ${n}; i++) { const at = base + i * ${dt}; while (P.sceneT() < at) await next();
+    o.drawImage(cv, (f.ox + x0 * f.s) * k, (f.oy + y0 * f.s) * k, sw, sh, 0, 0, out.width, out.height); res.push(out.toDataURL("image/png").split(",")[1]); }
+  return res; })()`);
+  const dir = path.join(outDir, name); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  list.forEach((b64, i) => fs.writeFileSync(path.join(dir, String(i).padStart(3, "0") + ".png"), Buffer.from(b64, "base64")));
+  console.log(dir, list.length, "frames");
+};
+
 const want = (k) => !process.env.ONLY || process.env.ONLY.split(",").includes(k); // ONLY=1,2,3,4,perf: some of the images
 try {
   const FX = 814, FY = 306;
@@ -107,6 +122,14 @@ try {
   await open("zoom=1&grapple=0&wade=0&slow=8", 1920, 1080);
   const plans = await evalJs("__fountainPreview.plans");
   await sheet("4_strip_hook_bounce.png", [FX - 150, FY - 120, FX + 60, FY + 90], plans.hook.tHit + 0.1 - 6 / 60, plans.hook.period, 24, 1 / 60); // (+0.1: the client draws 100 ms behind)
+  }
+  if (want("gif")) { // the bounce for the owner: 1/60 s frames, 0.6 s round the touch
+    await open("zoom=1&grapple=0&wade=0&slow=8", 1920, 1080);
+    const plans = await evalJs("__fountainPreview.plans");
+    await frames("5_bounce_frames", [FX - 170, FY - 130, FX + 70, FY + 100], plans.hook.tHit + 0.1 - 12 / 60, plans.hook.period, 40, 1 / 60);
+  }
+  if (want("4")) {
+  const plans = await evalJs("__fountainPreview.plans");
   await open("zoom=1&hook=0&wade=0&slow=8", 1920, 1080);
   await sheet("4_strip_grapple_bite.png", [FX - 150, FY - 90, FX + 60, FY + 230], plans.grapple.tBite + 0.1 - 3 / 30, plans.grapple.period, 24, 1 / 30);
   }
