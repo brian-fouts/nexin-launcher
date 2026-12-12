@@ -1,5 +1,9 @@
 # Skimmer Skirmish (working name)
 
+> **OWNER CORRECTIONS 2026-12-13 OVERRIDE EVERYTHING BELOW** (see "Owner input so far"). Theme is **space**, not
+> fantasy. The fantasy table, momentum physics, chasms/falls, popovers and overlay bars below are WRONG and are being
+> replanned. Do not build on them.
+
 Teams of rune-driven hover-skiffs play capture the flag in a top-down 2D arena of stone ramparts, chasms, ley
 currents and portal stones. It is an original game in the genre of ARC (Attack Retrieve Capture, 1995): research in
 [arc-genre-research.md](arc-genre-research.md). **Originality rule:** our own name, ships, maps, art, sounds and UI.
@@ -441,6 +445,33 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
 - No questions asked before the first playable deploy (arcade rule for new games, README). After step 3 is live, at
   most one question per round. First round: the owner's design insights and style screenshots (they said they'd
   send them), together with **"confirm the fantasy theme"** (rune skiffs, arcane bolts).
+- **2026-12-13, owner feedback on what was live (verbatim, authoritative; overrides the defaults, the theme and
+  every review that disagrees):**
+  "i gave you very specific instructions for what the space ships look like. i told you they are 4 symmetrical
+  quadrants in a circular shape. you did not follow directions. you did a very bad job. there is no extra turret
+  either. it just comes out of the space ship in the direction of the mouse. there is ABSOLUTELY NO MOMEMTUM! you stop
+  immediately. if you aren't holding the button down, then you aren't moving. there are no holes in the map. im not
+  sure where you got that from. you never fall off of everything. those "holes" cannot be moved over. they are just
+  walls you can shoot across. when you are waiting to respawn you go to a holding pen for a configurable number of
+  seconds. this is supposed to be space themed. this looks like a kitchen floor. the map should never stop scrolling
+  until you hit a wall. this is a platform floating in space. the source of the laser is out of sync with the space
+  ship's location. there are absolutely no popups. ever. you put health and energy over the map instead of using the
+  bottom hud. health is red and energy is blue. look at the 1-way-wall screenshot i gave you. there is like a galaxy
+  behind, doing parallax scrolling. the art director is asleep at the wheel, it seems"
+  Read as rules:
+  1. Space theme. Ships are spaceships: circular, made of **4 symmetrical quadrants**. No separate turret: the laser
+     comes straight out of the ship toward the mouse.
+  2. **No momentum.** Moving only while a key is held; release = stop at once. No drift, skid or inertia.
+  3. **No holes / chasms / falling.** What were "holes" are tiles ships cannot cross but shots fly over (low walls).
+  4. Respawn: the dead player waits in a **holding pen** for a configurable number of seconds.
+  5. The arena is a **platform floating in space** with a **galaxy behind it, parallax scrolling**. Not stone/tiles
+     that look like a kitchen floor.
+  6. Camera: keeps scrolling with the ship until the ship hits a wall (never stops early at an arena bound).
+  7. Bug: the laser's start point is out of sync with the ship's drawn position.
+  8. **No popups, ever** (no Loadout popover, no hint/toast popups, no overlay cards).
+  9. Health and energy live in the **bottom HUD**, not over the map. Health red, energy blue.
+  10. Owner says they gave screenshots (incl. a "1-way-wall" one) and ship instructions earlier; they never reached
+      this session or the repo (2026-12-13 check). Asked the owner to send them here.
 
 ## Plan: v1 build (planned 2026-12-12)
 
