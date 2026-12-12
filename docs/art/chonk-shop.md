@@ -54,6 +54,7 @@ a heavy dark-iron meat hook with a barb on a chain, worn, not shiny.
 | `health` | Warrok head-and-shoulders, **upright**, front three-quarter, bright key + strong rim | a big, healthy orc |
 | `damage` | the meat hook through a raw haunch, a few dark blood drips (the game has blood; no gore beyond that) | the hook bites |
 | `armor` | a rough iron pauldron strapped on with leather, studded, scratched, roughness ~0.5 (no chrome) | orc armour |
+| `hook_length` | (added 2026-12-12, Part D) the meat hook resting at the front, a long chain paying out behind it from a heavy timber-and-iron winch drum with several coils still wound | a longer chain |
 
 Atlas: 3 x 2 = 480 x 320, PNG/WebP with alpha, ≤ 200 KB; frames for all six keys (the vitest atlas check covers it).
 Credits row on /credits (renders of Warrok, Mixamo; hook/props made in code or kit; flame/dust effects).
@@ -97,3 +98,63 @@ Credits row on /credits (renders of Warrok, Mixamo; hook/props made in code or k
 - **For step 9 (castle style):** the CC0 rock texture behind the shared stoneShader averages ~25/255, so stone shows
   almost no grain; the stall bake brightened it locally. Step 9's brief should fix this in stoneShader.ts itself
   (same tone as the main castle, visible grain) rather than per bake.
+
+## Part D: `hook_length` icon (2026-12-12, plan step 6)
+
+> Plan: [docs/arcade/chonk-sticks.md](../arcade/chonk-sticks.md), round 2 step 6 (hook length becomes a 7th shop
+> stat, 20 levels). Art-director, mode=brief. Same rules and bake rig as Part B (arcade-shop.md: three-quarter camera
+> 20-30° above, warm key upper left, cool fill, rim, transparent, no text, subject ~70% of the frame clear of the
+> hotkey/cost/level corners, 160 x 160 per frame). Bake with `arcade-frontend/tools/shop-bake` (same scene, same
+> lights, same hook model and material as `hook_speed` / `hitbox` / `damage`).
+
+**Subject:** "your chain is longer". A heavy winch drum (dark weathered timber with two iron hoops, an iron crank) sits
+at the back of the frame, lower right, several coils of chain still wound on it; a long run of chain pays out from
+it in a loose S-curve across the frame toward the front left, ending in the meat hook lying at rest (point up, barb
+visible). The chain's length is the point: at least three times the hook's length is visible, links big enough
+to read as links at 52 px (about 8-10 visible links). Hook and chain: dark worn iron, roughness ~0.6, scratches
+catching the rim light, no shine, no blood (blood is `damage`).
+
+**Must not read like its neighbours at 52 px greyscale:**
+- `hook_speed` = the hook in flight, chain stretched straight on a diagonal, motion blur. Here: no motion blur, the
+  hook at rest, the chain slack and curving, the drum a big dark round mass. The silhouette is "round drum + curve",
+  not "diagonal line".
+- `hitbox` = one oversized hook with a small one behind. Here the hook is small in the frame (about a quarter of
+  its width); the drum and chain carry the image.
+
+**Atlas:** widen to 4 x 2 = 640 x 320: the six existing frames keep their pixels and their x/y (copy, don't
+re-render), `hook_length` goes at (480, 0), the cell at (480, 160) stays empty and transparent; update `shop.json`
+(width 640, the new frame). PNG
+with alpha, growth ≤ 8 KB over today's 76.7 KB shop.png (quantise the new cell if needed; no visible banding on the
+chain's rim light). The vitest atlas check covers all seven keys.
+
+**Credits:** add or extend the /credits row (creditsData.ts) for the Chonk shop icons: "hook, chain and winch made in
+code (three.js), baked with the shop rig". If any CC0 texture is used on the drum (e.g. ambientCG/Poly Haven wood),
+name and link it.
+
+### Review images (Part D)
+
+1. The new cell at 2x, and the 4 x 2 atlas on black.
+2. All seven icons side by side at 52 px, in colour and in greyscale.
+3. The Chonk shop popover at 1280x720 with 7 items, `hook_length` hovered.
+
+### Done means (Part D)
+
+1. `hook_length` reads as "a long chain paying out from a winch drum, hook at the end" at 52 px; a player
+   wouldn't mistake it for `hook_speed` or `hitbox` (greyscale strip).
+2. Same rig, light and iron material as the other Chonk icons: it sits in the set, not brighter, not glossier.
+3. Hook and chain dark worn iron, no chrome, no blood; drum dark timber with iron hoops; no text or emoji.
+4. Subject clear of the hotkey/cost/level corners; clean alpha (no halo, no specks).
+5. Atlas 640 x 320, six old frames unchanged pixel for pixel, growth ≤ 8 KB, atlas check passes, credits row present.
+
+## Follow-ups for later briefs (art-director, 2026-12-12, from the step 5 map reviews)
+
+- **In-game hook** (`drawMeatHook`, chonkArt.ts): glossy white-to-red gradient with black outlines, about 80% of an
+  orc's height on screen. It should match these icons: dark worn iron, matte, no outline, blood only as drips.
+  Its drawn size may follow the hook hitbox (HOOK_R + upgrades): agree the size with the game-designer before
+  shrinking it.
+- **Label stacking at the stall:** "Alice", "U: shop" and gold popups ("+100 team") overlap each other at the
+  stall near the screen edge (step 5 review frames: "U: shop" half covered). The labels need one stack order
+  with fixed spacing, clamped inside the view.
+- **Combat text:** BULLSEYE still carries a 🎯 emoji (plan step 7 removes it with the HEADSHOT text).
+- **Grass specks:** the evenly spread white specks in the grass tile may read as snow (README ground-dressing rule);
+  keep the yellow flowers, drop or cluster the white.
