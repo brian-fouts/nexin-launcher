@@ -207,3 +207,19 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
   me 0.20 KB), plus `lobby` 0.39 KB re-sent every tick. Not caused by step 6 (+16 B for `u_hook_length`/`up`).
   Needs a snapshot trim by game-dev: drop default chonk fields (q [], dr false, bf [], sh 0), send `board` and
   `lobby` only on change.
+
+### Review step 6 (mode=review, 2026-12-12, e467b2fd + e529906e): FAIL (C26 spawn safety for big bodies)
+- C26 deviation accepted: "level 20 reaches the enemy back edge" is replaced by the brief's Done means 4 (no spawn
+  point hookable from the river edge). Shipped gain is 6 u/level (938 at 20), not the 7/958 in the build note above.
+- C26 FAIL: the spawn test checks only r = BASE_R. Level 20 reach to a body edge is 956 from the enemy river edge;
+  min body-edge distance of slots+fallback per SPAWN_RADII bucket: r22 962, r25 959, r28 956, **r31 945, r34 935,
+  r37 925, r40 923** (hookable by up to 33 u). Kill level persists past death (-1), so chonk 3-6 respawns are
+  campable once the enemy has hook length >= 15. Fix (level-designer): apply `_safe(x, r)` to every spawn slot in
+  `_build_slots` too (r22-28 already pass, so their packing is unchanged), and parametrize
+  `test_level_20_stops_short_of_every_spawn_point` over `ch.SPAWN_RADII`. Keep r37/r40 >= 1 slot in shop reach or
+  record the loss in the brief.
+- C26 tick PASS: 10 bots at hook length 20, 10 hooks in flight, 300 ticks on the Mac: avg 0.33 ms, p99 0.83 ms
+  (~1.3 ms est. on a Pi 5; limit 2 ms, 50 ms tick). Whitelist: `hook_length` in SHOP_STATS, buy path unchanged.
+- C27 PASS (code/tests): shopLayout(7) fits 1280x720/1920x1080, hotkeys 1-7; icon pending (atlas <= 8 KB at art step).
+- C4 PASS: 5v5 59.9 fps at 4x throttle, ~11 calls / ~33k tris extrapolated (limits 15 / 40k).
+- C3 FAIL pre-existing (3.6 KB at 5v5), step 6 adds 16 B: not blocking step 6; game-dev trim in progress.
