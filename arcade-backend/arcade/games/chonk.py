@@ -21,8 +21,14 @@ BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-1
 BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
 # step 7 headshot brief (D4): chance a tick an off-cooldown bot throws at a dragged enemy in sight and range (headshot)
 # or at a dragged ally whose dragger is an enemy (save). Formula in test_chonk_headshot.py: bot headshot share ~12%.
-BOT_HEADSHOT = 0.04
-BOT_SAVE = 0.04
+# Headshot tuning (revised for hook speed 1230): brief 0.02 / 0.03 (~13 usable ticks per drag). The one 60 bot-minute
+# calibration pass measured 17.3% headshots (band 8-15%) and 4.2% saves (in band), so BOT_HEADSHOT was scaled once by
+# 11 / 17.3 and rounded; then stop (docs/arcade/chonk-sticks.md "Headshot tuning build").
+BOT_HEADSHOT = 0.013
+BOT_SAVE = 0.03
+# A returning hook with a chonk on it flies at this x its speed (empty and snack returns: full speed): drags last
+# 0.75-1.09 s and a teammate within 0.43 x the remaining drag behind the victim can save them (headshot tuning brief).
+DRAG_SPEED = 0.7
 MID = (RIVER_L + RIVER_R) / 2
 HP = 100
 BASE_R, BASE_SPEED = 22, 125  # owner: "the characters move too fast. they should move at about half this pace"
@@ -735,6 +741,8 @@ class Game(BaseGame):
             if h["back"]:
                 # coming home: owner, "they should hit a person as they are moving *out* and ignore people as they are
                 # going *in*": a returning hook checks nothing, it flies straight back through everyone
+                if isinstance(h["cargo"], str):
+                    stepd *= DRAG_SPEED
                 d = dist(h["x"], h["y"], o.x, o.y)
                 if d <= stepd + o.r:
                     self._land(h, o)
@@ -857,7 +865,8 @@ class Game(BaseGame):
                 fx["x1"], fx["y1"], fx["x2"], fx["y2"] = r1(h1["x"]), r1(h1["y"]), r1(h2["x"]), r1(h2["y"])
                 h1["hold"] = True
             self.emit("headshot", **fx)
-            self._damage(o2, v, 0, how="headshot")  # clears h1's cargo; the death plays where v was
+            # clears h1's cargo; the death plays where v was; a teammate's first hook gets the assist toast (no gold)
+            self._damage(o2, v, 0, how="headshot", assist=o1.pid if o1 is not None and o1.team == o2.team else None)
         elif o1 is not None and o1.team != v.team:
             if h1 is not None:
                 h1["cargo"] = None
@@ -886,7 +895,7 @@ class Game(BaseGame):
                 self.emit("chomp", x=v.x, y=v.y)
                 self._damage(o, v, CHOMP_DMG, how="chomp")
 
-    def _damage(self, att, v, raw, how="hook"):
+    def _damage(self, att, v, raw, how="hook", assist=None):
         """`raw` before upgrades and armor; a bullseye kills outright (ignores health and armor, Decision 4)."""
         if not v.alive or v.shield > 0:  # C12: one guard, so every damage source respects the spawn shield
             return
@@ -906,8 +915,9 @@ class Game(BaseGame):
             att.level = min(MAX_CHONK, att.level + 1)
             gold = self._pay_kill(att, v)
             self.score[att.team] += 1
-            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, tip=self.death_tip(att, v, how),
-                      **gold)
+            extra = {"aid": assist} if assist else {}
+            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how,
+                      tip=self.death_tip(att, v, how), **extra, **gold)
 
     def _pay_kill(self, att, v):
         """Decision 6: every member of the killing team gets the team share (x comeback when trailing by 2+), the killer
@@ -1122,23 +1132,51 @@ class Game(BaseGame):
             if v.team != c.team:
                 if v.shield <= 0 and sees(v.x, v.y, v.r):
                     out.append((v, h, BOT_HEADSHOT))
-            elif o1.team != c.team:
+            elif o1.team != c.team and h.get("claim") is None:  # a teammate's save hook is already on its way
                 out.append((v, h, BOT_SAVE))
         return out
 
+    def drag_intercept(self, c, h):
+        """Where and when c's hook meets the chonk h drags (headshot tuning brief): the smallest t > 0 with
+        |P + V t - S| = u t (P victim, V drag velocity, S c, u c's hook speed), if it comes before the drag ends minus
+        one tick and within c's range. Returns (x, y, t) or None."""
+        v, o1 = self.chonks[h["cargo"]], self.chonks[h["o"]]
+        d1 = dist(h["x"], h["y"], o1.x, o1.y) or 1
+        sp = h["sp"] * DRAG_SPEED
+        vx, vy = (o1.x - h["x"]) / d1 * sp, (o1.y - h["y"]) / d1 * sp
+        dx, dy, u = v.x - c.x, v.y - c.y, c.hook_speed
+        a, b, k = vx * vx + vy * vy - u * u, 2 * (dx * vx + dy * vy), dx * dx + dy * dy
+        if abs(a) < 1e-9:
+            ts = [-k / b] if b else []
+        else:
+            disc = b * b - 4 * a * k
+            if disc < 0:
+                return None
+            r = math.sqrt(disc)
+            ts = [(-b - r) / (2 * a), (-b + r) / (2 * a)]
+        ts = [t for t in ts if t > 0]
+        if not ts:
+            return None
+        t = min(ts)
+        left = max(0.0, d1 - o1.r) / sp  # the drag lands when the hook reaches the dragger's body
+        if t >= left - 1 / 30 or u * t > c.hook_range:
+            return None
+        return v.x + vx * t, v.y + vy * t, t
+
     def _bot_second_hook(self, c, sees):
-        """Throws at one eligible dragged chonk with its per-tick chance, aiming ahead along the drag: the victim's
-        position + the dragging hook's velocity x (distance / own hook speed), plus the usual +-45 wobble."""
+        """Throws at one eligible dragged chonk with its per-tick chance, aimed at the intercept point (drag_intercept),
+        plus the usual +-45 wobble; no throw when the hook can't get there before the drag ends."""
         for v, h, chance in self.bot_second_targets(c, sees):
             if self.rng.random() >= chance:
                 continue
-            o1 = self.chonks[h["o"]]
-            d1 = dist(h["x"], h["y"], o1.x, o1.y) or 1
-            lead = dist(c.x, c.y, v.x, v.y) / c.hook_speed
+            hit = self.drag_intercept(c, h)
+            if hit is None:
+                continue
             wob = self.rng.uniform(-45, 45)
-            c.ax = v.x + (o1.x - h["x"]) / d1 * h["sp"] * lead + wob
-            c.ay = v.y + (o1.y - h["y"]) / d1 * h["sp"] * lead + wob
+            c.ax, c.ay = hit[0] + wob, hit[1] + wob
             c.want_hook = True
+            if v.team == c.team:  # claims the save: two allied save hooks would race and one comes back with nothing
+                h["claim"] = c.pid
             return True
         return False
 

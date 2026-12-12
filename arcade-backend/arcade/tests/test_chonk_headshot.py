@@ -230,10 +230,10 @@ def seen(*_a, **_k):
 
 
 def bot_case(g, o1, v, c):
-    """Bot c, off cooldown, with V dragged by O1 within c's range."""
-    v.x, v.y = ch.MID, 300.0
-    o1.x, o1.y = ch.MID - 400, 300.0
-    c.x, c.y = ch.MID, 300.0 - 300
+    """Bot c, off cooldown, with V dragged up toward O1, within c's range and catchable (drag_intercept)."""
+    v.x, v.y = ch.MID, 400.0
+    o1.x, o1.y = ch.MID, 20.0
+    c.x, c.y = ch.MID + 200, 100.0
     c.cd = 0.0
     g.hooks = [hook(o1, v.x, v.y, back=True, cargo=v.pid)]
     v.dragged_by = o1.pid
@@ -248,8 +248,8 @@ def test_bot_headshot_chance(roll, throws):
     g.rng = Fixed(roll)
     b.want_hook = False
     assert g._bot_second_hook(b, seen) is throws and b.want_hook is throws
-    if throws:  # leads along the drag: aim point is ahead of V toward A
-        assert b.ax < c.x + 45
+    if throws:  # leads along the drag: aim point is ahead of V toward A (up), wobble at most 45
+        assert b.ay < c.y - 100 + 45
 
 
 @pytest.mark.parametrize("roll,throws", [(ch.BOT_SAVE - 1e-6, True), (ch.BOT_SAVE + 1e-6, False)])
@@ -285,13 +285,109 @@ def test_bot_never_targets_shielded_ally_dragged_out_of_range_or_on_cooldown():
 
 
 def test_bot_headshot_share_formula_at_5v5():
-    """The brief's bullet-list formula on the constants: bot headshot share of kills <= 15% at 5v5."""
-    drag_ticks = 8
-    p_try = 1 - (1 - ch.BOT_HEADSHOT) ** drag_ticks
-    aim = 0.5
-    eligible = 4 * 0.16 * 0.7
-    h = p_try * aim * eligible
+    """The revised brief's formula on the constants (hook speed 1230, DRAG_SPEED 0.7): about half of a drag's ticks
+    pass the intercept test; bot headshot share of kills <= 15% at 5v5, saves 3-8% of enemy drags."""
+    drag_s = [d / (ch.HOOK_SPEED * ch.DRAG_SPEED) for d in (650, 938)]
+    assert drag_s == pytest.approx([0.75, 1.09], abs=0.01)
+    usable = int(sum(drag_s) / 2 * 30 / 2)
+    assert usable == 13
+    hit, eligible = 0.6, 0.42
+    h_brief = (1 - (1 - 0.02) ** usable) * hit * eligible  # the brief's 0.02 before calibration: 11%
+    assert h_brief == pytest.approx(0.058, abs=0.003)
+    assert ch.BOT_HEADSHOT == round(0.02 * 11 / 17.29, 3)  # scaled once by target / measured (calibration pass)
+    h = (1 - (1 - ch.BOT_HEADSHOT) ** usable) * hit * eligible
     share = h / (h + 0.47)
-    assert p_try == pytest.approx(0.28, abs=0.01)
-    assert h == pytest.approx(0.063, abs=0.002)
     assert share <= 0.15
+    saved = (1 - (1 - ch.BOT_SAVE) ** usable) * hit * eligible * 0.5  # geometry: g / D < (1 - k) / k half the time
+    assert 0.03 <= saved <= 0.08
+
+
+def test_drags_return_at_drag_speed_empty_hooks_at_full_speed():
+    g = game()
+    (a, b), (c, d) = teams(g)
+    a.x, a.y = ch.MID - 500, 300.0
+    c.x, c.y = ch.MID, 300.0
+    b.x, b.y = ch.MID + 400, 100.0
+    d.x, d.y = 40.0, 580.0
+    full = hook(a, ch.MID - 200, 500.0, back=True, hid=1)
+    full["y"] = 300.0
+    dragging = hook(b, c.x, c.y, back=True, cargo=c.pid, hid=2)
+    c.dragged_by = b.pid
+    g.hooks = [full, dragging]
+    x0, y0 = full["x"], dragging["y"]
+    g._hooks(DT)
+    assert x0 - full["x"] == pytest.approx(a.hook_speed * DT)
+    moved = ch.dist(c.x, c.y, ch.MID, 300.0)
+    assert moved == pytest.approx(b.hook_speed * ch.DRAG_SPEED * DT) and ch.DRAG_SPEED == 0.7
+
+
+def test_a_claimed_save_is_no_target_for_teammates():
+    g = ch.Game({}, random.Random(1))
+    for i in range(6):
+        g.add_player("abcdef"[i], "ABCDEF"[i])
+    g.begin()
+    t0, t1 = teams(g)
+    v, s1, s2 = t1
+    o1 = t0[0]
+    for x in g.chonks.values():
+        x.shield = 0.0
+    bot_case(g, o1, v, s1)
+    s2.x, s2.y, s2.cd = s1.x - 20, s1.y, 0.0
+    g.rng = Fixed(0.0)
+    assert g._bot_second_hook(s1, seen) and g.hooks[0]["claim"] == s1.pid
+    assert g.bot_second_targets(s2, seen) == []
+
+
+# ---------------------------------------------------------------- headshot tuning brief (items 2 and 5)
+def test_kill_event_carries_how_and_the_assist():
+    g = game()
+    (a, b), (c, d) = teams(g)
+    drag(g, a, b, c, others=(d,))
+    g._hooks(DT)
+    kill = next(e for e in g.fx if e["k"] == "kill")
+    assert kill["how"] == "headshot" and kill["kid"] == b.pid and kill["aid"] == a.pid
+
+
+def test_interrupted_save_headshot_has_no_assist():
+    g = game()
+    (a, b), (c, d) = teams(g)
+    drag(g, d, a, c, others=(b,))
+    g._hooks(DT)
+    kill = next(e for e in g.fx if e["k"] == "kill")
+    assert kill["how"] == "headshot" and "aid" not in kill
+
+
+def test_chomp_kill_how():
+    g = game()
+    (a, b), (c, d) = teams(g)
+    c.hp = 1.0
+    g._damage(a, c, ch.CHOMP_DMG, how="chomp")
+    kill = next(e for e in g.fx if e["k"] == "kill")
+    assert kill["how"] == "chomp" and "aid" not in kill
+
+
+def test_drag_intercept_solves_the_meeting_point():
+    """|P + V t - S| = u t: the aim point is where the victim is at t and the bot's hook gets there at t."""
+    g = game()
+    (a, b), (c, d) = teams(g)
+    bot_case(g, a, c, b)
+    x, y, t = g.drag_intercept(b, g.hooks[0])
+    sp = g.hooks[0]["sp"] * ch.DRAG_SPEED
+    assert (x, y) == pytest.approx((c.x, c.y - sp * t))  # dragged straight up toward A
+    assert ch.dist(b.x, b.y, x, y) == pytest.approx(b.hook_speed * t)
+    assert 0 < t < (ch.dist(c.x, c.y, a.x, a.y) - a.r) / sp - DT
+
+
+def test_drag_intercept_none_when_the_drag_ends_first_or_recedes():
+    g = game()
+    (a, b), (c, d) = teams(g)
+    bot_case(g, a, c, b)
+    c.y = a.y + a.r + 10  # about to land: no time left
+    g.hooks[0]["y"] = c.y
+    assert g.drag_intercept(b, g.hooks[0]) is None
+    bot_case(g, a, c, b)
+    b.x, b.y = ch.MID, 590.0  # straight behind V, which recedes at hook speed: never caught
+    assert g.drag_intercept(b, g.hooks[0]) is None
+    g.rng = Fixed(0.0)
+    b.want_hook = False
+    assert g._bot_second_hook(b, seen) is False and not b.want_hook

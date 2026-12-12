@@ -26,6 +26,17 @@ export function victimToast(e: { by: string; tip?: string }): string {
   return e.tip ? `${e.by} got you. ${e.tip}` : `${e.by} got you`;
 }
 
+/** My toast for a kill event, by its `how` (headshot tuning brief): the killer, the headshot's first-hook teammate
+ *  (`aid`: an assist, no gold) or the victim; null when I'm none of them. */
+export function killToast(e: { kid: string; vid: string; aid?: string; how?: string; by: string; v: string; tip?: string },
+  myId: string | undefined): { text: string; color: string } | null {
+  if (!myId) return null;
+  if (e.kid === myId) return { text: e.how === "headshot" ? `HEADSHOT on ${e.v}! Chonk level up` : `You chomped ${e.v}! Chonk level up`, color: e.how === "headshot" ? HEADSHOT_COLOR : "#ffd43b" };
+  if (e.aid === myId) return { text: `Headshot assist on ${e.v}`, color: HEADSHOT_COLOR };
+  if (e.vid === myId) return { text: victimToast(e), color: "#ff8787" };
+  return null;
+}
+
 export const HEADSHOT_TIP = "Hook the dragged enemy for a HEADSHOT";
 
 /** Is a teammate (not me) dragging an enemy right now? A dragged enemy row (`dr`) with a hook of my team's at it. */

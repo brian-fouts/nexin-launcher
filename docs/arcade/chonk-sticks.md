@@ -927,3 +927,27 @@ dodged more, so matches run about a third longer. Bot dodge distance scales with
 - The economy bands still pass.
 - The toast test passes.
 - Live: the headshot share of all kills stays at most 25% at 5v5 (MATCHLOG, after a week).
+
+#### Headshot tuning build (game-dev, 2026-12-12)
+- Item 1: `DRAG_SPEED = 0.7`; only a returning hook with a chonk on it is slowed. Economy: the model doesn't depend
+  on the drag, so no band moved. A new check (test_chonk_economy.py) shows out + drag back takes 1.35 s at D_TYP and
+  1.85 s at level-20 reach, both under the 2.6 s cooldown, so THROW_CYCLE holds.
+- Item 2: `drag_intercept` solves |P + V t - S| = u t for the smallest t > 0. A bot throws only if t is before the
+  landing minus one tick and u t is within range. The ±45 wobble stays.
+- Item 3: BOT_SAVE 0.03. BOT_HEADSHOT started at 0.02 (formula 11%) and was scaled once (see the run below). The
+  formula test asserts <= 15%. Bots also claim a drag when they throw a save, so a teammate never throws a second,
+  racing save at it.
+- Item 4: calibration runs (`python -m arcade.tools.chonk_headshot_rate 60 1`, 5v5 bots, seed 1, about 50 s):
+  - Pre-check at DRAG_SPEED 0.6, 0.025 / 0.03, before the revised brief: 146 / 786 headshots (18.6%), 81 / 880
+    saves (9.2%), 6 / 87 nothing (6.9%). No constant was taken from this run.
+  - **The one pass**, at DRAG_SPEED 0.7, 0.02 / 0.03, with the save claim: 130 / 752 headshots (**17.3%**, out of the
+    8-15% band), 35 / 831 saves (**4.2%**, in band). 8 of 43 allied hooks stopped on an ally-dragged chonk (18.6%).
+    That count includes hooks thrown at an enemy that hit a dragged ally in the way, which is not a deliberate throw.
+  - Action: BOT_HEADSHOT = 0.02 x 11 / 17.29 = 0.0127, rounded to **0.013**. BOT_SAVE unchanged. Stopped, no further
+    run. The tool now also reports `aimed_nothing_share`, deliberate save throws that came back empty, for the next
+    review. A bot can only aim at a victim an enemy is dragging, and only one bot per drag, so this share should be
+    near 0.
+  - Open question for the game-designer: an incidental hook (aimed at an enemy) that meets a dragged ally stops there
+    and returns empty. Before step 7 it flew through.
+- Item 5: the kill event carries `how`, plus `aid` (the first-hook teammate) on headshots. Toasts: "HEADSHOT on Vic!
+  Chonk level up", "Headshot assist on Vic", and "You chomped Vic! Chonk level up" is unchanged (`killToast`, tested).

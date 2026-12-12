@@ -283,3 +283,11 @@ def test_reach_model_keeps_base_ttk_and_hook_length_20_stops_short_of_every_spaw
 def test_zz_print_table():
     for line in TABLE:
         print(line)
+
+
+def test_slower_drags_fit_inside_the_throw_cycle():
+    """Headshot tuning (DRAG_SPEED): a hit's out-and-drag-back at D_TYP, and at level-20 reach, still ends before the
+    cooldown, so THROW_CYCLE (and every band built on it) doesn't move."""
+    for d in (ch.D_TYP, ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN * ch.SHOP_MAX_LEVEL):
+        flight = d / ch.HOOK_SPEED + d / (ch.HOOK_SPEED * ch.DRAG_SPEED)
+        assert flight <= ch.HOOK_CD <= THROW_CYCLE, (d, flight)

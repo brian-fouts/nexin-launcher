@@ -18,7 +18,7 @@ import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
 import { HEADER, headerBox, toastTop } from "./chonkHudLogic";
 import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HeadshotTip, SERIF, bullseyeToast, headshotToast,
-  teammateDragsEnemy, victimToast } from "./chonkHeadshotLogic";
+  teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -162,8 +162,8 @@ export default function chonk(c: GameCtx): GameClient {
           orcs.died(e.vid);
           play("groan1|groan2", { vol: 0.6 });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
-          if (e.kid === myId) c.toast(`You chomped ${e.v}! Chonk level up`, "#ffd43b");
-          else if (e.vid === myId) c.toast(victimToast(e), "#ff8787");
+          const kt = killToast(e, myId);
+          if (kt) c.toast(kt.text, kt.color);
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
             if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });
