@@ -6,7 +6,7 @@ import { airborneClips, fallHeight, pinTail } from "./airborne";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { centaurClips, isCentaurRig } from "../art/centaurClips";
+import { centaurClips, hideCentaurGear, isCentaurRig } from "../art/centaurClips";
 import { clipSpeed, type FootSample } from "../art/menagerieGait";
 import { attachToHand, makeAxe, makeDagger } from "../art/handWeapon";
 
@@ -73,6 +73,7 @@ export async function loadCharacter(url: string, spec?: RosterEntry): Promise<Ch
   const g = await new GLTFLoader().loadAsync(url);
   const model = g.scene;
   let anims = g.animations;
+  if (isCentaurRig(model)) hideCentaurGear(model, g.parser.json); // melee: no bow, quiver or arrows
   if (isCentaurRig(model) && !anims.some((c) => c.name === "walk")) {
     const idle = anims.find((c) => c.name.toLowerCase() === "idle");
     anims = [...(idle ? [Object.assign(idle.clone(), { name: "idle" })] : []), ...centaurClips(model, idle)];

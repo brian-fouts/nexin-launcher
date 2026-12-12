@@ -41,10 +41,11 @@ export function legAngles(p: number, swing: number, lift: number, hind: boolean)
   return hind ? [hip, -lift * up, lift * 0.9 * up] : [hip, -lift * up, -0.45 * lift * up]
 }
 
-/** The centaur model's bow (Arco), quiver (Carcaj) and arrows (Flechas): separate meshes, by glTF mesh name. Our
- *  centaurs are melee (owner: they "are supposed to kick"; then "holds a bow but does a melee attack. makes no sense"),
- *  so they carry no bow. The shoulder guard (Hombrera) stays. */
-export const CENTAUR_GEAR = /^(Arco|Carcaj|Flechas)_/;
+/** The centaur model's bow (Arco), quiver (Carcaj), arrows (Flechas) and the quiver's lid (Hombrera: named a shoulder
+ *  guard, but it is the cap that sits on the quiver's mouth and floats by the shoulder without it): separate meshes, by
+ *  glTF mesh name. Our centaurs are melee (owner: they "are supposed to kick"; then "has a melee attack but also has a
+ *  bow. that makes no sense", 2026-12-12), so they carry no bow. The chest strap is the body's texture and stays. */
+export const CENTAUR_GEAR = /^(Arco|Carcaj|Flechas|Hombrera)_/;
 
 /** The glTF node names whose mesh is centaur gear (CENTAUR_GEAR), from the file's JSON (the loader names each three.js
  *  object after its node, "Object_20", and drops the mesh's own name). */
@@ -57,7 +58,7 @@ export function centaurGearNodes(json: { nodes?: { name?: string; mesh?: number 
   return out;
 }
 
-/** Hide the centaur's bow, quiver and arrows (centaurGearNodes) in a loaded model; returns how many meshes it hid. */
+/** Hide the centaur's bow, quiver, arrows and quiver lid (centaurGearNodes) in a loaded model; returns how many meshes it hid. */
 export function hideCentaurGear(root: THREE.Object3D, json: Parameters<typeof centaurGearNodes>[0]): number {
   const gear = centaurGearNodes(json);
   let hid = 0;
@@ -65,8 +66,8 @@ export function hideCentaurGear(root: THREE.Object3D, json: Parameters<typeof ce
   return hid;
 }
 
-/** Is this the centaur's rig? */
-export const isCentaurRig = (root: THREE.Object3D) => !!root.getObjectByName(boneName(root, 'Hub001'))
+/** Is this the centaur's rig? (Has a CATRigHub001 bone; not "has an object named ''", which every model has.) */
+export const isCentaurRig = (root: THREE.Object3D) => boneName(root, 'Hub001') !== ''
 
 function boneName(root: THREE.Object3D, part: string): string {
   let hit = ''

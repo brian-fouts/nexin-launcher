@@ -23,7 +23,7 @@ export const CREDITS: Section[] = [
         url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Chonk Sticks', note: 'Rendered by arcade-frontend/tools/shop-bake; only the baked icons ship.' },
       { what: 'European Dragon (our fire and ice dragons: recoloured, clips renamed, breath effects added)', by: 'ReginaCachoa (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/european-dragon-82f393a2e6c048ad80c171ce3b3a7b87', ...CCBY4, usedIn: 'Menagerie' },
-      { what: 'Centauro (our centaur: walk, gallop, rear and fall made in code, game LOD)', by: 'AndresHM99 (Sketchfab)',
+      { what: 'Centauro (our centaur: walk, gallop, rear and kick, hit and fall made in code; bow and quiver removed; game LOD)', by: 'AndresHM99 (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/centauro-c5ac47809610490e9cf35fd54205f188', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Minotaur Berserker (our minotaur: clips renamed, Mixamo attack/die/run/hit/roar added, game LOD)', by: 'Yury Misiyuk / Tim0 (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/minotaur-berserker-free-game-ready-character-42da47ae59574ed5a6b86b49734294cc', ...CCBY4, usedIn: 'Menagerie' },

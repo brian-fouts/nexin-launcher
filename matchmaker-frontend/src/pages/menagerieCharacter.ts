@@ -11,7 +11,7 @@ import { BreathRig, type Breath } from './menagerieBreath'
 import { PropRig, type PropKind, type Spells } from './menagerieProps'
 import { LongGun, loadGun, type GunTemplate } from './longGuns'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
-import { centaurClips, isCentaurRig } from './centaurClips'
+import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
 import { hasWings, vampireWings } from './vampireWings'
 import type { Reach } from './menagerieLogic'
@@ -24,11 +24,18 @@ const cache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.An
 function loadGlb(url: string) {
   let p = cache.get(url)
   if (!p) {
-    p = new GLTFLoader().loadAsync(url).then((g) => ({ scene: g.scene, animations: g.animations }))
+    p = new GLTFLoader().loadAsync(url).then((g) => ({ scene: undress(g.scene, g.parser?.json ?? {}), animations: g.animations }))
     p.catch(() => cache.delete(url))
     cache.set(url, p)
   }
   return p
+}
+
+/** A loaded model as every actor clones it: the centaur is a melee kicker, so its bow, quiver, arrows and quiver lid are
+ *  hidden (owner 2026-12-12: "has a melee attack but also has a bow. that makes no sense"; centaurClips CENTAUR_GEAR). */
+export function undress(scene: THREE.Group, json: Parameters<typeof hideCentaurGear>[1]): THREE.Group {
+  if (isCentaurRig(scene)) hideCentaurGear(scene, json)
+  return scene
 }
 
 type Listener = (e: { name?: string }) => void
