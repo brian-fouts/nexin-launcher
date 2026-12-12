@@ -375,3 +375,12 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   round the walls (`base.walk_path`, visibility graph over grown wall corners, corner graph cached per layout, ~0.3 ms
   a plan) when chasing, hunting a memory or wandering; the centre orb spot (800, 500) was inside the centre block
   (unreachable, blocked an orb slot): now (680, 500) + (920, 500). Tests: arcade/tests/test_bot_walls.py.
+- 2026-12-12: **Short deploy lock** (owner: "deploys shouldnt take this long" / "locks shouldn't last forever. they
+  should take like 5 minutes"; "the lock holder will need to know they no longer have it"). deploy.sh runs tests and
+  build/push (one priority-lane queue job per service) before taking `.git/deploy.lock`; inside it only pin, push,
+  apply, rollout, stable (no Docker queue). origin/main moving meanwhile deploys the tested build. Lock: token +
+  heartbeat refreshed per step; stale after DEPLOY_LOCK_TTL=900 s without one (old-format locks: 3600 s); waiters
+  give up after DEPLOY_LOCK_WAIT=1800 s and print holder, hold time and step; a holder whose lock was taken over stops
+  (exit 3, "lost the deploy lock to ...; nothing further applied"). queue.sh: `run --priority` / NEXIN_QUEUE_PRIORITY=1
+  lane, FIFO per lane, turns claimed under a mutex. Per-phase timing line per deploy in `.git/deploy-times.log`.
+  Tests: scripts/tests/test_queue.sh, test_deploy.sh, test_deploy_race.sh.

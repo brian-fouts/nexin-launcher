@@ -91,9 +91,33 @@ release_lock
 mkdir "$LOCK_DIR"
 LOCK_WAIT=0 acquire_lock "deploy g" 2> /dev/null; check "lock: half-written fresh lock is not stolen" 1 $?
 rmdir "$LOCK_DIR"
-LOCK_WAIT=0 acquire_lock "deploy h" 2> /dev/null && echo 99999 > "$LOCK_DIR/pid"
-release_lock; [[ -e "$LOCK_DIR" ]]; check "lock: never releases a lock another deploy took over" 0 $?
+LOCK_WAIT=0 acquire_lock "deploy h" 2> /dev/null && echo other-token > "$LOCK_DIR/token"
+release_lock 2> /dev/null; [[ -e "$LOCK_DIR" ]]; check "lock: never releases a lock another deploy took over" 0 $?
 rm -rf "$LOCK_DIR"; LOCK_HELD=0
+# Heartbeat: a live holder that keeps making progress is not stale, however long ago it started; one that stopped is
+LOCK_WAIT=0 acquire_lock "deploy i" 2> /dev/null
+echo 1 > "$LOCK_DIR/started"; lock_check "step one"
+lock_stale; check "lock: live holder with a fresh heartbeat is not stale" 1 $?
+check "lock: records the holder's current step" "step one" "$(cat "$LOCK_DIR/step")"
+grep -q "now: step one" <<< "$(lock_info)"; check "lock: waiters see who holds it and the step" 0 $?
+touch -t 202001010000 "$LOCK_DIR/heartbeat"
+LOCK_TTL=900 lock_stale; check "lock: no heartbeat for DEPLOY_LOCK_TTL -> stale" 0 $?
+release_lock 2> /dev/null
+# An older deploy.sh's lock (no token/heartbeat; its tests ran inside it) gets the old 1 h TTL, not 15 min
+mkdir "$LOCK_DIR" && echo $$ > "$LOCK_DIR/pid" && echo $(( $(date +%s) - 1200 )) > "$LOCK_DIR/started"
+lock_stale; check "lock: an old-format lock held 20 min is not stale yet" 1 $?
+echo $(( $(date +%s) - 4000 )) > "$LOCK_DIR/started"; lock_stale; check "lock: an old-format lock past 1 h is stale" 0 $?
+rm -rf "$LOCK_DIR"
+# Lost lock: a later deploy took ours over -> the next protected step stops, exit 3, and says who has it
+out=$(set +e; LOCK_WAIT=0 acquire_lock "deploy j" 2> /dev/null; echo "x" > "$LOCK_DIR/token"; echo "deploy k (pid 1)" > "$LOCK_DIR/info"
+  lock_check "apply" 2>&1; echo "applied anyway") 2>&1; rc=$?
+check "lock: lost lock stops before the step" "3" "$rc"
+grep -q "lost the deploy lock to deploy k (pid 1).*; stopped before: apply; nothing further applied" <<< "$out"; check "lock: says it lost the lock, to whom" 0 $?
+grep -q "applied anyway" <<< "$out"; check "lock: nothing runs after losing it" 1 $?
+check "lock: the new holder's lock is left alone" "x" "$(cat "$LOCK_DIR/token")"
+rm -rf "$LOCK_DIR"; LOCK_HELD=0
+# Defaults: held ~5 min, stale after 15 without a heartbeat, waiters wait up to 30 min
+check "lock: defaults" "900 1800" "$(grep -o 'DEPLOY_LOCK_TTL:-[0-9]*' "$DIR/deploy.sh" | cut -d- -f2) $(grep -o 'DEPLOY_LOCK_WAIT:-[0-9]*' "$DIR/deploy.sh" | cut -d- -f2)"
 
 # --- release-based services (feedback 2026-12-08 step 16)
 R="$T/rel"; mkdir -p "$R/infra/k8s/arcade"; cd "$R"
@@ -211,7 +235,7 @@ out=$("$DIR/deploy.sh" 2>&1); check "usage without services" 2 $?
 "$DIR/deploy.sh" discord-bot > /dev/null 2>&1; check "unknown service refused before anything runs" 1 $?
 
 # The EXIT trap runs after main returns: it must work with only globals set (set -u), and release the lock
-out=$(LOCK_DIR="$T/lock2" bash -c 'set -u; DEPLOY_LIB_ONLY=1; . "$0"; LOCK_DIR="'"$T"'/lock2"; LOCK_WAIT=0 acquire_lock x; trap cleanup EXIT; echo done' "$DIR/deploy.sh" 2>&1)
+out=$(LOCK_DIR="$T/lock2" bash -c 'set -u; DEPLOY_LIB_ONLY=1; . "$0"; LOCK_DIR="'"$T"'/lock2"; LOCK_WAIT=0 acquire_lock x; trap cleanup EXIT; echo done' "$DIR/deploy.sh" 2> /dev/null)
 check "cleanup trap survives set -u" "done" "$out"
 [[ -e "$T/lock2" ]]; check "cleanup trap releases the lock" 1 $?
 

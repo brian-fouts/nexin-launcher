@@ -82,4 +82,30 @@ FAKE_LOG="$T/log" PATH="$T:$PATH" NEXIN_QUEUE_HELD=x "$DIR/test-backend.sh" arca
 check "test-backend.sh inside a held turn runs at once" 0 $?
 kill "$holder"; wait "$holder" 2> /dev/null
 
+# Priority lane: never preempts the running job; then priority jobs (FIFO among them) before waiting ordinary ones
+fresh
+"$Q" run --name A -- bash -c "echo start A >> $T/log; sleep 1.2; echo end A >> $T/log" & sleep 0.3
+"$Q" run --name B -- bash -c "echo B >> $T/log" 2> /dev/null & sleep 0.2
+"$Q" run --name C -- bash -c "echo C >> $T/log" 2> /dev/null & sleep 0.2
+"$Q" run --priority --name P1 -- bash -c "echo P1 >> $T/log" 2> /dev/null & sleep 0.2
+NEXIN_QUEUE_PRIORITY=1 "$Q" run --name P2 -- bash -c "echo P2 >> $T/log" 2> /dev/null & sleep 0.1
+st=$("$Q" status)
+wait
+check "priority: running job finishes, then priority jobs in order, then ordinary ones in order" \
+  "start A end A P1 P2 B C" "$(tr '\n' ' ' < "$T/log" | sed 's/ $//')"
+check "priority: status marks the priority lane" 2 "$(grep -c '^waiting\*' <<< "$st")"
+
+# a priority job waiting behind a running ordinary one reports exactly 1 ahead; an ordinary one counts the priority one
+fresh; sleep 300 & holder=$!; fake_ticket holder "$holder" "$(date +%s)"
+out=$(NEXIN_QUEUE_WAIT=1 "$Q" run --priority --name p -- true 2>&1)
+[[ "$out" == *"waiting (1 ahead)"* ]]; check "priority: waits behind the running job only" 0 $?
+kill "$holder"; wait "$holder" 2> /dev/null
+
+# NEXIN_QUEUE_WAIT_LOG records how long the job waited (deploy.sh timing)
+fresh; NEXIN_QUEUE_WAIT_LOG="$T/w" "$Q" run -- true; check "wait log: seconds waited appended" 0 "$(cat "$T/w")"
+
+# a stale claim mutex (a waiter died mid-claim) doesn't block the queue forever
+fresh; mkdir -p "$T/q/.claim"; touch -t 202001010000 "$T/q/.claim"
+out=$(NEXIN_QUEUE_WAIT=5 "$Q" run -- echo ran 2> /dev/null); check "claim: stale mutex cleared" ran "$out"
+
 [[ $fails -eq 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

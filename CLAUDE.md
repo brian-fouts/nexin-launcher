@@ -187,10 +187,14 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 
 Parallel builds, test containers, deploys and prunes from different sessions broke Docker and deploys, so all
 Docker work on the Mac runs through one FIFO queue, `scripts/queue.sh` (shared by every session and worktree).
-`deploy.sh`, `build-push.sh`, `test-backend.sh`, `test-frontend.sh` and `art-image.sh` queue themselves. Anything
+`build-push.sh`, `test-backend.sh`, `test-frontend.sh` and `art-image.sh` queue themselves; `deploy.sh` queues only
+its tests and builds, all before it takes the deploy lock, so the lock is held ~5 min (git + kubectl only; stale after
+15 min without a heartbeat; a holder that lost it stops). Deploy build/push jobs use the queue's priority lane
+(`--priority`: ahead of waiting jobs, never preempting the running one); don't use it for anything else. Anything
 else that touches Docker (`docker build/run/compose`, `docker system prune`, volume cleanup) must be wrapped:
 `scripts/queue.sh run --name "<what>" -- <command...>`. `scripts/queue.sh status` shows the running and waiting
-jobs. Long waits are normal: run queued commands in the background, never delete tickets by hand.
+jobs. Long waits are normal: run queued commands in the background, never delete tickets by hand. Deploy phase
+timings: `.git/deploy-times.log`.
 
 ## Order of work
 

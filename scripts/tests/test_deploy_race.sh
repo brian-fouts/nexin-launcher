@@ -35,6 +35,8 @@ if [[ -z "${NEXIN_QUEUE_HELD:-}" && "${NEXIN_QUEUE:-on}" != off ]]; then
 fi
 tag=${FAKE_TAG:-$(git rev-parse --short=12 HEAD)}
 [[ -z "${FAKE_DURING_BUILD:-}" ]] || bash -c "$FAKE_DURING_BUILD"
+[[ -z "${FAKE_ORDER_LOG:-}" ]] || { [[ -d "$(git rev-parse --git-common-dir)/deploy.lock" ]] && echo "build $* locked" || echo "build $* unlocked"
+  echo "build lane ${NEXIN_QUEUE_PRIORITY:-normal}"; } >> "$FAKE_ORDER_LOG"
 [[ -z "${FAKE_BUILD_SLEEP:-}" ]] || sleep "$FAKE_BUILD_SLEEP"
 [[ -z "${FAKE_QUEUE_SNAPSHOT:-}" ]] || cat "$NEXIN_QUEUE_DIR"/*.ticket 2> /dev/null | sed -n 's/^name=//p' >> "$FAKE_QUEUE_SNAPSHOT"
 for s in "$@"; do
@@ -42,10 +44,19 @@ for s in "$@"; do
   echo "$s x/loadstone-gaming/$s:$tag" >> "$TAGS_FILE"
 done
 B
+  cat > "$T/seed/scripts/test-frontend.sh" <<'F'
+#!/usr/bin/env bash
+# fake: record that the tests ran and whether the deploy lock was held meanwhile; optionally a hook (another push)
+[[ -d "$(git rev-parse --git-common-dir)/deploy.lock" ]] && l=locked || l=unlocked
+echo "test $* $l $(git rev-parse --short=12 HEAD)" >> "${FAKE_ORDER_LOG:-/dev/null}"
+[[ -z "${FAKE_DURING_TEST:-}" ]] || bash -c "$FAKE_DURING_TEST"
+F
   cat > "$T/seed/infra/k8s/apply.sh" <<'A'
 #!/usr/bin/env bash
-# fake: record every tag the cluster would get
+# fake: record every tag the cluster would get (and whether the deploy lock was held while applying)
 cd "$(dirname "$0")"
+[[ -z "${FAKE_APPLY_SLEEP:-}" ]] || sleep "$FAKE_APPLY_SLEEP"
+[[ -z "${FAKE_ORDER_LOG:-}" ]] || { [[ -d "$(git rev-parse --git-common-dir)/deploy.lock" ]] && echo "apply locked" || echo "apply unlocked"; } >> "$FAKE_ORDER_LOG"
 echo "apply arcade-frontend=$(awk '/name: arcade-frontend/{h=1} h&&/newTag/{gsub(/"/,"",$2);print $2;exit}' arcade/kustomization.yaml) matchmaker-frontend=$(awk '/name: matchmaker-frontend/{h=1} h&&/newTag/{gsub(/"/,"",$2);print $2;exit}' matchmaker/kustomization.yaml)" >> "$LOG"
 A
   cp "$DIR/deploy.sh" "$T/seed/scripts/deploy.sh"; cp "$DIR/queue.sh" "$T/seed/scripts/queue.sh"
@@ -84,15 +95,16 @@ grep -q 'stable' "$T/out"; check "older: stable not moved to the older image" 1 
 # 3. Two real deploys at once (lock + queue): the later one applies both tags, origin/main has both.
 setup
 git -C "$T/src" commit -q --allow-empty -m "work" && git -C "$T/src" push -q origin HEAD:main
-FAKE_BUILD_SLEEP=2 deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
+FAKE_APPLY_SLEEP=2 deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
 sleep 0.5
-FAKE_BUILD_SLEEP=1 deploy matchmaker-frontend > "$T/out2" 2>&1 & p2=$!
+FAKE_APPLY_SLEEP=1 deploy matchmaker-frontend > "$T/out2" 2>&1 & p2=$!
 wait $p1; r1=$?; wait $p2; r2=$?
 check "concurrent: both deploys succeed" "0 0" "$r1 $r2"
 a=$(origin_tag arcade arcade-frontend); m=$(origin_tag matchmaker matchmaker-frontend)
 check "concurrent: both tags pinned on origin/main" "yes yes" "$([[ $a != 000000000000 ]] && echo yes) $([[ $m != 000000000000 ]] && echo yes)"
 check "concurrent: last apply has both tags" "apply arcade-frontend=$a matchmaker-frontend=$m" "$(tail -1 "$LOG")"
-check "concurrent: the second deploy waited for the lock" 1 "$(grep -c 'waiting for the deploy lock' "$T/out2")"
+check "concurrent: one deploy waited for the lock, saying who holds it and their step" 1 \
+  "$(cat "$T/out1" "$T/out2" | grep -m1 -c 'waiting for the deploy lock (waited .*): deploy .*(pid .*, held .*, now: ')"
 
 # 3b. With the Docker queue on (2026-12-12 deadlock: a deploy held the queue slot while waiting for the deploy lock,
 #     and the lock holder's own queued test-backend waited behind it for 45 min). A deploy never holds a slot while
@@ -100,26 +112,72 @@ check "concurrent: the second deploy waited for the lock" 1 "$(grep -c 'waiting 
 setup
 export NEXIN_QUEUE_DIR="$T/q"; rm -rf "$NEXIN_QUEUE_DIR"
 git -C "$T/src" commit -q --allow-empty -m "work" && git -C "$T/src" push -q origin HEAD:main
-NEXIN_QUEUE=on FAKE_BUILD_SLEEP=2 FAKE_QUEUE_SNAPSHOT="$T/snap" deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
-sleep 0.7
-NEXIN_QUEUE=on FAKE_BUILD_SLEEP=1 deploy matchmaker-frontend > "$T/out2" 2>&1 & p2=$!
+NEXIN_QUEUE=on NEXIN_QUEUE_POLL=0.2 FAKE_BUILD_SLEEP=1 FAKE_APPLY_SLEEP=3 FAKE_QUEUE_SNAPSHOT="$T/snap" deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
+sleep 0.5
+NEXIN_QUEUE=on NEXIN_QUEUE_POLL=0.2 FAKE_BUILD_SLEEP=1 FAKE_APPLY_SLEEP=3 FAKE_QUEUE_SNAPSHOT="$T/snap" deploy matchmaker-frontend > "$T/out2" 2>&1 & p2=$!
 wait $p1; r1=$?; wait $p2; r2=$?
 check "queued: both deploys succeed" "0 0" "$r1 $r2"
-check "queued: the second waited for the lock" 1 "$(grep -c 'waiting for the deploy lock' "$T/out2")"
-check "queued: while the first built, the queue held only its build (no deploy waiting in a slot)" "build-push arcade-frontend" \
+check "queued: one waited for the lock" 1 "$(cat "$T/out1" "$T/out2" | grep -m1 -c 'waiting for the deploy lock')"
+check "queued: the queue only ever held build jobs (no deploy waiting in a slot)" "build-push arcade-frontend|build-push matchmaker-frontend" \
   "$(sort -u "$T/snap" | paste -sd'|' -)"
 check "queued: both tags pinned" "yes yes" "$([[ $(origin_tag arcade arcade-frontend) != 000000000000 ]] && echo yes) $([[ $(origin_tag matchmaker matchmaker-frontend) != 000000000000 ]] && echo yes)"
 # A deploy started inside a queue slot (queue.sh run -- deploy.sh, or an older copy that queued itself) while another
 # deploy holds the lock stops at once instead of blocking the holder's Docker steps until LOCK_WAIT runs out.
 git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 2" && git -C "$T/src" push -q origin HEAD:main
-NEXIN_QUEUE=on FAKE_PRE_QUEUE_SLEEP=2 deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
-sleep 0.7; s0=$(date +%s)
+NEXIN_QUEUE=on FAKE_APPLY_SLEEP=4 deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
+sleep 1.5; s0=$(date +%s)
 (cd "$T/src" && NEXIN_QUEUE=on DEPLOY_LOCK_WAIT=30 scripts/queue.sh run --name "deploy mm" -- scripts/deploy.sh matchmaker-frontend) > "$T/out2" 2>&1; r2=$?
 s1=$(date +%s); wait $p1; r1=$?
 check "slot: the lock holder finishes" 0 "$r1"
 check "slot: the deploy inside a queue slot stops at once, saying why" "1 yes 1" \
   "$r2 $( (( s1 - s0 < 10 )) && echo yes) $(grep -c 'runs inside a scripts/queue.sh slot: not waiting' "$T/out2")"
 unset NEXIN_QUEUE_DIR
+
+# 3c. Lock ordering (owner 2026-12-12: "locks shouldn't last forever. they should take like 5 minutes"): tests and
+#     build/push run before the lock (build/push in the queue's priority lane), apply inside it. origin/main moving
+#     during the tests deploys the tested build, without re-testing.
+setup
+O="$T/order"; : > "$O"
+tested=$(git -C "$T/origin.git" rev-parse --short=12 main)
+SKIP_TESTS=0 FAKE_ORDER_LOG="$O" FAKE_DURING_TEST="$OTHER_DEPLOY" deploy matchmaker-frontend > "$T/out" 2>&1
+check "order: deploy succeeds" 0 $?
+check "order: tests, then build (priority lane), both outside the lock, then apply inside it" \
+  "test matchmaker-frontend unlocked $tested|build matchmaker-frontend unlocked|build lane 1|apply locked" "$(paste -sd'|' "$O")"
+check "order: origin/main moved during the tests -> the tested build is deployed" "$tested" "$(origin_tag matchmaker matchmaker-frontend)"
+check "order: ... and the other deploy's pin is kept" "$(cat "$T/other.tag")" "$(origin_tag arcade arcade-frontend)"
+check "order: says it deploys the tested build" 1 "$(grep -c "origin/main moved since the tested commit $tested: deploying the tested build" "$T/out")"
+check "order: tests ran once (no re-test inside the lock)" 1 "$(grep -c '^test ' "$O")"
+# timing: one line per deploy, printed and appended to <git common dir>/deploy-times.log
+tl=$(tail -1 "$T/src/.git/deploy-times.log")
+re=" ok $tested [[]matchmaker-frontend[]] setup=[0-9]+s tests=[0-9]+s build_push=[0-9]+s lock_wait=[0-9]+s pin_push=[0-9]+s apply=[0-9]+s rollout=[0-9]+s finish=[0-9]+s queue_wait=[0-9]+s lock_held=[0-9]+s total=[0-9]+s$"
+[[ "$tl" =~ $re ]]
+check "timing: a line per deploy with each phase" 0 $?
+grep -q "^== timing: " "$T/out"; check "timing: printed at the end" 0 $?
+grep -q "^== released the deploy lock after [0-9]*s" "$T/out"; check "timing: says how long it held the lock" 0 $?
+
+# 3d. Lost lock (owner: "the lock holder will need to know they no longer have it"): A's apply hangs past the TTL
+#     (no heartbeat), B takes the lock over and deploys; A's next protected step stops and applies nothing more.
+setup
+cat > "$T/bin/ssh" <<'S'
+#!/bin/sh
+echo "$*" >> "$SSH_LOG"
+S
+chmod +x "$T/bin/ssh"; export SSH_LOG="$T/ssh.log"; : > "$SSH_LOG"
+git -C "$T/src" commit -q --allow-empty -m "work" && git -C "$T/src" push -q origin HEAD:main
+DEPLOY_LOCK_TTL=1 FAKE_APPLY_SLEEP=4 deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
+for i in $(seq 1 40); do [[ -s "$LOG" ]] || [[ -n "$(cat "$T/src/.git/deploy.lock/step" 2> /dev/null | grep apply)" ]] && break; sleep 0.1; done
+sleep 1.5
+DEPLOY_LOCK_TTL=1 deploy matchmaker-frontend > "$T/out2" 2>&1; r2=$?
+wait $p1; r1=$?
+check "lost: the deploy that took the stale lock over succeeds" 0 "$r2"
+grep -q "deploy lock is stale (deploy arcade-frontend .*now: apply): taking it over" "$T/out2"; check "lost: B says whose stale lock it took" 0 $?
+check "lost: A stops with exit 3" 3 "$r1"
+grep -q "lost the deploy lock to deploy matchmaker-frontend .*; stopped before: rollout arcade-frontend; nothing further applied" "$T/out1"
+check "lost: A says it lost the lock, to whom, and where it stopped" 0 $?
+check "lost: A ran no rollout and moved no stable tag" "0 0" "$(grep -c 'rollout status deploy/arcade-frontend' "$SSH_LOG") $(grep -c 'stable -> ' "$T/out1")"
+[[ -e "$T/src/.git/deploy.lock" ]]; check "lost: B released its lock; A didn't touch it" 1 $?
+grep -q " lost-lock .*\[arcade-frontend\]" "$T/src/.git/deploy-times.log"; check "lost: timing log records it" 0 $?
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 
 # 4. Release-based arcade-backend (feedback 2026-12-08 step 16): deploys never wait, 3 live releases at most, the
 #    oldest stopped and its sessions logged, drained ones removed, the old single Deployment removed after the first.

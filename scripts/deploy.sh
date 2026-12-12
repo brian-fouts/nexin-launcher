@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 # Deploy services to the home cluster, the same way every time (owner: production never runs code that isn't on
 # GitHub, and deploys are a script, not hand-run steps). For each run:
-#   0. take the deploy lock (only one deploy at a time, across every session and worktree; see "Lock" below) and
-#      check out origin/main in a fresh temporary worktree: deploys ship exactly what is on GitHub, and other sessions'
+#   0. refuse if the checkout you run it from has commits that aren't on origin/main (push them first)
+#   Outside the deploy lock (owner 2026-12-12: "locks shouldn't last forever. they should take like 5 minutes"):
+#   1. check out origin/main in a fresh temporary worktree: deploys ship exactly what is on GitHub, and other sessions'
 #      uncommitted edits in the shared checkout never block a deploy (and are never touched)
-#   1. refuse if the checkout you run it from has commits that aren't on origin/main (push them first)
-#   2. run the service's tests (scripts/test-backend.sh / scripts/test-frontend.sh)
-#   3. build + push the arm64 images (scripts/build-push.sh; tag = the commit's 12-char SHA)
-#   4. move the worktree to the newest origin/main (fetched now, after the build) and pin the new tags there in
-#      infra/k8s/<namespace>/kustomization.yaml; a service whose tag on origin/main is already newer (our commit is
-#      its ancestor) is skipped, never downgraded
+#   2. run the service's tests (scripts/test-backend.sh / scripts/test-frontend.sh; ordinary queue lane)
+#   3. build + push the arm64 images (scripts/build-push.sh, one priority-lane queue job per service; tag = the
+#      tested commit's 12-char SHA, so building before the lock is safe)
+#   Inside the deploy lock (git + kubectl only, no Docker queue: target ~5 min):
+#   4. move the worktree to the newest origin/main and pin the tested tags there in infra/k8s/<namespace>/
+#      kustomization.yaml. If origin/main moved since the tests, the tested build is deployed (never re-tested or
+#      rebuilt); a service whose tag on origin/main is already newer (our commit is its ancestor) is skipped, never
+#      downgraded
 #   5. commit "Deploy <services> <tag>" and push it to main on GitHub (rebasing over commits pushed meanwhile)
 #   6. apply exactly what was pushed (infra/k8s/apply.sh, fast-forwarded to origin/main again) and wait for each rollout
 #   7. move the ECR tag `stable` to the deployed images (the lifecycle policy never expires `stable`)
 # Why 4-6 in this order: apply.sh applies every namespace, so the tree it applies must carry every other deploy's
 # tags. A tree snapshot from before the build rolled back a concurrent deploy (feedback 2026-12-08 step 11).
+# Timing: a line per deploy (result, sha, services, seconds per phase, total queue wait, lock held, total) is printed
+# at the end and appended to <git common dir>/deploy-times.log (DEPLOY_TIMES_LOG overrides).
 #
 # Release-based services (docs/deploys.md; opt-in: infra/k8s/<ns>/<service>.release.yaml exists): a deploy never
 # waits for players and never ends a match it doesn't have to. Step 4 adds the new release beside the old ones in
@@ -34,13 +39,16 @@
 #        SKIP_TESTS=1 ...                    only when the tests were just run on this exact commit
 #
 # Queue: deploy.sh itself never takes a scripts/queue.sh slot; only its Docker steps (test-*.sh, build-push.sh) queue,
-# each on its own. A deploy that held the slot while waiting for the deploy lock blocked the lock holder's queued
-# test-backend for 45 minutes (2026-12-12). Started inside a slot anyway (`queue.sh run -- deploy.sh`, an old copy),
-# it doesn't wait for a busy lock: it stops at once.
+# each on its own, all before the lock. A deploy that held the slot while waiting for the deploy lock blocked the lock
+# holder's queued test-backend for 45 minutes (2026-12-12). Started inside a slot anyway (`queue.sh run -- deploy.sh`,
+# an old copy), it doesn't wait for a busy lock: it stops at once.
 #
-# Lock: <main checkout>/.git/deploy.lock (a directory: pid, started, info). A second deploy waits for it, printing who
-# holds it, up to DEPLOY_LOCK_WAIT seconds (default 2700), then gives up. A lock whose process is gone, or older than
-# DEPLOY_LOCK_TTL seconds (default 3600: a hung deploy), is stale and taken over. Released when the deploy exits.
+# Lock: <main checkout>/.git/deploy.lock (a directory: pid, started, info, token, heartbeat, step). A second deploy waits
+# for it, printing who holds it, for how long and their current step, up to DEPLOY_LOCK_WAIT seconds (default 1800),
+# then gives up. The holder refreshes the heartbeat before every protected step; a lock whose process is gone, or with
+# no heartbeat for DEPLOY_LOCK_TTL seconds (default 900: hung), is stale and taken over. Before every protected step
+# (pin, push, apply, each rollout/switch/gc, stable) the holder checks the token is still its own: if another deploy
+# took it over, it stops with "lost the deploy lock to <holder> ...; nothing further applied" (exit 3).
 # Secrets and terraform state are gitignored, so they are read from the main checkout (SECRETS_DIR, TF_DIR).
 # Env: NEXIN_AWS_PROFILE (default `nexin-terraform`, managed policy nexin-pipeline: ECR repos, push + stable tag), SERVER (k3s server ssh).
 set -euo pipefail
@@ -49,12 +57,14 @@ ROOT="${DEPLOY_SRC_ROOT:-$(cd "$(dirname "$SELF")/.." && pwd)}"  # DEPLOY_SRC_RO
 SERVER="${SERVER:-orangepi@192.168.2.40}"
 REGION="${REGION:-us-east-1}"
 export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"  # ignores your shell's AWS_PROFILE on purpose
-LOCK_TTL="${DEPLOY_LOCK_TTL:-3600}"
-LOCK_WAIT="${DEPLOY_LOCK_WAIT:-2700}"
+LOCK_TTL="${DEPLOY_LOCK_TTL:-900}"    # no heartbeat for 15 min: the holder hung (it targets ~5 min, steps < 5 min)
+OLD_LOCK_TTL=3600                       # a lock from an older deploy.sh (no token/heartbeat; tests ran inside it)
+LOCK_WAIT="${DEPLOY_LOCK_WAIT:-1800}"   # a few deploys ahead of us, ~5 min each
 LOCK_POLL="${DEPLOY_LOCK_POLL:-15}"
 RELEASE_CAP="${RELEASE_CAP:-3}"  # live releases per release-based service: the newest + 2 draining (tech R2)
 STATUS_FILE=/tmp/nexin-status.json  # written by each release (nexin_game.write_status)
-LOCK_DIR="" LOCK_HELD=0 SRC_ROOT="" DEPLOY_WT="" DEPLOY_TAGS=""
+LOCK_DIR="" LOCK_HELD=0 LOCK_TOKEN="" LOCK_T0="" LOCK_HELD_S=0 SRC_ROOT="" DEPLOY_WT="" DEPLOY_TAGS=""
+PHASE="" PHASE_T0=0 PHASES=() DEPLOY_T0=$(date +%s) DEPLOY_RESULT=failed DEPLOY_SERVICES="" TESTED_SHA="" QUEUE_WAIT_LOG="" TIMES_LOG=""
 
 namespace_for() {
   case "$1" in
@@ -308,35 +318,80 @@ pid_alive() { # kill -0 fails with EPERM in some sandboxes even for a live proce
   kill -0 "$1" 2> /dev/null || ps -p "$1" > /dev/null 2>&1
 }
 
-lock_stale() { # 0 if the lock's process is gone, or the lock is older than LOCK_TTL
-  local pid started
+lock_stale() { # 0 if the lock's process is gone, or its holder stopped making progress (no heartbeat for LOCK_TTL)
+  local pid started beat ttl=$LOCK_TTL
   pid=$(cat "$LOCK_DIR/pid" 2> /dev/null || true); started=$(cat "$LOCK_DIR/started" 2> /dev/null || true)
   if [[ -z "$pid" || -z "$started" ]]; then (( $(path_age "$LOCK_DIR") >= 60 )); return; fi  # half-written: being taken now
   pid_alive "$pid" || return 0
-  (( $(date +%s) - started >= LOCK_TTL ))
+  if [[ -f "$LOCK_DIR/heartbeat" ]]; then beat=$(path_age "$LOCK_DIR/heartbeat")
+  else beat=$(( $(date +%s) - started )); [[ -f "$LOCK_DIR/token" ]] || ttl=$OLD_LOCK_TTL; fi  # an older deploy.sh: no heartbeat
+  (( beat >= ttl ))
+}
+
+lock_info() { # who holds the lock, for messages: "deploy x (pid, user@host, since ...), held 3m05s, now: <step>"
+  local info started step held
+  info=$(cat "$LOCK_DIR/info" 2> /dev/null || echo "?"); started=$(cat "$LOCK_DIR/started" 2> /dev/null || true)
+  step=$(cat "$LOCK_DIR/step" 2> /dev/null || true)
+  if [[ "$started" =~ ^[0-9]+$ ]]; then held=$(( $(date +%s) - started )); info="$info, held $((held / 60))m$(printf %02d $((held % 60)))s"; fi
+  echo "$info${step:+, now: $step}"
 }
 
 acquire_lock() { # description...
-  local waited=0 info
+  local waited=0 info took_from=""
   until mkdir "$LOCK_DIR" 2> /dev/null; do
-    info=$(cat "$LOCK_DIR/info" 2> /dev/null || echo "?")
+    info=$(lock_info)
     if lock_stale; then
       echo "deploy lock is stale ($info): taking it over" >&2
+      took_from=$(cat "$LOCK_DIR/token" 2> /dev/null || true)
       mv "$LOCK_DIR" "$LOCK_DIR.stale.$$" 2> /dev/null && rm -rf "$LOCK_DIR.stale.$$"  # mv: only one waiter wins
       continue
     fi
     (( waited < LOCK_WAIT )) || { echo "another deploy holds the lock ($info); gave up after ${LOCK_WAIT}s" >&2; return 1; }
-    if (( waited % 60 < LOCK_POLL )); then echo "waiting for the deploy lock: $info" >&2; fi
+    if (( waited % 60 < LOCK_POLL )); then echo "waiting for the deploy lock (waited ${waited}s of ${LOCK_WAIT}s): $info" >&2; fi
     sleep "$LOCK_POLL"; waited=$((waited + LOCK_POLL))
   done
+  LOCK_TOKEN="$$.$(date +%s).$RANDOM$RANDOM"
+  echo "$LOCK_TOKEN" > "$LOCK_DIR/token"; : > "$LOCK_DIR/heartbeat"
   echo "$$" > "$LOCK_DIR/pid"; date +%s > "$LOCK_DIR/started"
   echo "$* (pid $$, $(whoami)@$(hostname -s), since $(date '+%F %T'))" > "$LOCK_DIR/info"
-  LOCK_HELD=1
+  # so the holder we took it from can say who has it, even after we released it
+  [[ -z "$took_from" ]] || echo "$took_from $(cat "$LOCK_DIR/info")" >> "$LOCK_DIR.takeovers"
+  LOCK_HELD=1; LOCK_T0=$(date +%s)
+}
+
+lock_check() { # step: before every lock-protected step. Still ours? Refresh the heartbeat, else stop: a later deploy
+  # took the lock over (ours went stale), so anything we did now could undo its work (owner: "the lock holder will
+  # need to know they no longer have it").
+  [[ "$LOCK_HELD" == 1 ]] || return 0  # DEPLOY_LIB_ONLY unit tests
+  if [[ "$(cat "$LOCK_DIR/token" 2> /dev/null)" != "$LOCK_TOKEN" ]]; then
+    local by; by=$(sed -n "s/^$LOCK_TOKEN //p" "$LOCK_DIR.takeovers" 2> /dev/null | tail -1)
+    [[ -n "$by" ]] || by=$( [[ -d "$LOCK_DIR" ]] && lock_info || echo "another deploy (lock since released)")
+    echo "lost the deploy lock to $by; stopped before: $1; nothing further applied" >&2
+    LOCK_HELD=0; DEPLOY_RESULT=lost-lock; exit 3
+  fi
+  touch "$LOCK_DIR/heartbeat"; echo "$1" > "$LOCK_DIR/step"
 }
 
 release_lock() { # only our own lock, never one a later deploy took over
-  if [[ "$LOCK_HELD" == 1 && "$(cat "$LOCK_DIR/pid" 2> /dev/null)" == "$$" ]]; then rm -rf "$LOCK_DIR"; fi
+  if [[ "$LOCK_HELD" == 1 && "$(cat "$LOCK_DIR/token" 2> /dev/null)" == "$LOCK_TOKEN" ]]; then
+    rm -rf "$LOCK_DIR"; echo "== released the deploy lock after $(( $(date +%s) - LOCK_T0 ))s" >&2
+  fi
   LOCK_HELD=0
+}
+
+# ----------------------------------------------------------------------------------------------------- timing
+phase() { # name: start timing a phase (ends the previous one)
+  local now; now=$(date +%s)
+  [[ -z "$PHASE" ]] || PHASES+=("$PHASE=$((now - PHASE_T0))s")
+  PHASE=$1; PHASE_T0=$now
+}
+
+timing_line() { # one line: when, result, sha, services, each phase, queue wait, lock held, total
+  local now qwait=0 w; now=$(date +%s)
+  [[ -z "$PHASE" ]] || PHASES+=("$PHASE=$((now - PHASE_T0))s"); PHASE=""
+  if [[ -n "$QUEUE_WAIT_LOG" && -f "$QUEUE_WAIT_LOG" ]]; then while read -r w; do qwait=$((qwait + ${w:-0})); done < "$QUEUE_WAIT_LOG"; fi
+  echo "$(date '+%F %T') $DEPLOY_RESULT ${TESTED_SHA:-?} [$DEPLOY_SERVICES] ${PHASES[*]-} queue_wait=${qwait}s" \
+    "lock_held=$( [[ -n "$LOCK_T0" ]] && echo "$((LOCK_HELD_S > 0 ? LOCK_HELD_S : now - LOCK_T0))s" || echo -) total=$((now - DEPLOY_T0))s"
 }
 
 make_worktree() { # source checkout -> path of a new detached worktree at origin/main
@@ -376,6 +431,10 @@ cleanup() { # EXIT trap: runs after main returns, so only globals (set -u)
   if [[ -n "$DEPLOY_TAGS" ]]; then rm -f "$DEPLOY_TAGS"; fi
   if [[ -n "$DEPLOY_WT" ]]; then git -C "$SRC_ROOT" worktree remove --force "$DEPLOY_WT" 2> /dev/null || true; fi
   release_lock
+  if [[ -n "$TIMES_LOG" ]]; then
+    local line; line=$(timing_line); echo "== timing: $line" >&2; echo "$line" >> "$TIMES_LOG" 2> /dev/null || true
+  fi
+  if [[ -n "$QUEUE_WAIT_LOG" ]]; then rm -f "$QUEUE_WAIT_LOG"; fi
 }
 
 run_origin_copy() { # args...: if this copy of deploy.sh isn't origin/main's, exec origin/main's (once) instead
@@ -411,7 +470,30 @@ main() {
   run_origin_copy "$@"
   main_co=$(main_checkout "$SRC_ROOT")
   LOCK_DIR="$(git_common_dir "$SRC_ROOT")/deploy.lock"
+  TIMES_LOG="${DEPLOY_TIMES_LOG:-$(git_common_dir "$SRC_ROOT")/deploy-times.log}"; DEPLOY_SERVICES="$*"
+  QUEUE_WAIT_LOG=$(mktemp); export NEXIN_QUEUE_WAIT_LOG="$QUEUE_WAIT_LOG"
   trap cleanup EXIT
+  # 1. Outside the lock: worktree at origin/main, tests, build + push (all Docker work; it may wait in the queue).
+  phase setup
+  DEPLOY_WT=$(make_worktree "$SRC_ROOT"); ROOT=$DEPLOY_WT
+  export SECRETS_DIR="${SECRETS_DIR:-$main_co/infra/secrets}" TF_DIR="${TF_DIR:-$main_co/infra/terraform/proxy}"
+  cd "$ROOT"
+  TESTED_SHA=$(git rev-parse --short=12 HEAD)
+  echo "== deploying origin/main $TESTED_SHA from a clean worktree ($ROOT)"
+  if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
+    phase tests
+    for s in "$@"; do echo "== test $s"; run $(tests_for "$s"); done
+  fi
+  built=$TESTED_SHA
+  DEPLOY_TAGS=$(mktemp)
+  phase build_push
+  # One short priority-lane queue job per service: it goes ahead of waiting tests (never preempts the running job).
+  for s in "$@"; do NEXIN_QUEUE_PRIORITY=1 TAGS_FILE="$DEPLOY_TAGS" run scripts/build-push.sh "$s"; done
+  [[ "${DRY_RUN:-0}" == 1 ]] && for s in "$@"; do
+    echo "$s x/$(BUILD_PUSH_LIB_ONLY=1 . scripts/build-push.sh; repo_for "$s"):$built" >> "$DEPLOY_TAGS"
+  done
+  # 2. The lock: only git + kubectl from here (target ~5 min). Nothing here waits in the Docker queue.
+  phase lock_wait
   if [[ -n "${NEXIN_QUEUE_HELD:-}" ]]; then  # inside a queue slot: waiting here would block the lock holder's Docker steps
     LOCK_WAIT=0 acquire_lock "deploy $*" 2> /dev/null || {
       echo "another deploy holds the deploy lock and this deploy runs inside a scripts/queue.sh slot: not waiting (the" \
@@ -419,21 +501,14 @@ main() {
   else
     acquire_lock "deploy $*"
   fi
-  DEPLOY_WT=$(make_worktree "$SRC_ROOT"); ROOT=$DEPLOY_WT
-  export SECRETS_DIR="${SECRETS_DIR:-$main_co/infra/secrets}" TF_DIR="${TF_DIR:-$main_co/infra/terraform/proxy}"
-  cd "$ROOT"
-  echo "== deploying origin/main $(git rev-parse --short=12 HEAD) from a clean worktree ($ROOT)"
-  if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
-    for s in "$@"; do echo "== test $s"; run $(tests_for "$s"); done
-  fi
-  built=$(git rev-parse --short=12 HEAD)
-  DEPLOY_TAGS=$(mktemp)
-  TAGS_FILE="$DEPLOY_TAGS" run scripts/build-push.sh "$@"
-  [[ "${DRY_RUN:-0}" == 1 ]] && for s in "$@"; do
-    echo "$s x/$(BUILD_PUSH_LIB_ONLY=1 . scripts/build-push.sh; repo_for "$s"):$built" >> "$DEPLOY_TAGS"
-  done
+  echo "== took the deploy lock after $(( $(date +%s) - PHASE_T0 ))s"
+  phase pin_push
+  lock_check "pin $*"
   # The build took minutes: other deploys may have pushed tags meanwhile. Pin on top of the newest origin/main.
   sync_to_origin
+  if [[ "$(git rev-parse --short=12 HEAD)" != "$built" ]]; then
+    echo "== origin/main moved since the tested commit $built: deploying the tested build $built (not re-testing)"
+  fi
   echo "== pinning on origin/main $(git rev-parse --short=12 HEAD)"
   local pinned; pinned=$(mktemp)
   # Read the whole list before the loop: nothing run inside it (ssh, update_releases) can eat the remaining services.
@@ -467,22 +542,32 @@ main() {
     run git add -- "${files[@]}"
     run git commit -q -m "Deploy $* $built"
   fi
+  lock_check "push the Deploy commit"
   run push_main
   # Apply the tree that is on GitHub (fast-forward if a commit landed since the push), never an older snapshot.
   if [[ "${DRY_RUN:-0}" != 1 ]]; then git fetch -q origin main && git merge -q --ff-only origin/main; fi
+  phase apply
+  lock_check "apply"
   run infra/k8s/apply.sh
+  phase rollout
   for s in "$@"; do
+    lock_check "rollout $s"
     run ssh "$SERVER" "sudo k3s kubectl -n $(namespace_for "$s") rollout status deploy/$(deploy_name "$s") --timeout=300s"
   done
+  phase finish
   for s in "$@"; do  # only after the new release is up: switch /api + plain /ws to it, then remove what's unlisted
-    if releases_enabled "$s"; then run switch_releases "$s"; run gc_releases "$s"; fi
+    if releases_enabled "$s"; then
+      lock_check "switch $s"; run switch_releases "$s"; lock_check "gc $s"; run gc_releases "$s"
+    fi
   done
   entries=()
   while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
   for entry in ${entries[@]+"${entries[@]}"}; do
     line=${entry#* }; repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
-    run move_stable "$repo" "$tag"
+    lock_check "stable $repo"; run move_stable "$repo" "$tag"
   done
+  LOCK_HELD_S=$(( $(date +%s) - LOCK_T0 )); release_lock  # the lock is done; the EXIT trap only logs the timing
+  DEPLOY_RESULT=ok
   echo "deployed: $* ($built), pushed to GitHub"
 }
 
