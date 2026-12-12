@@ -30,6 +30,44 @@ Confirmed:
 Not documented anywhere I could read: the movement model, weapon numbers (bounces, homing, splash, damage), how health
 works, and pickups. We tune these ourselves, so the defaults below are our own design.
 
+## Owner's screenshots (2026-12-12)
+
+The owner put 9 reference screenshots from ARC and its fan rebuild (OpenARC) in `artstyle/arc/` on the Mac. They are
+not in git because they are copyrighted reference material. The file names say what each one shows. Below is what
+we take from them: mechanics and general mood, redrawn in our own art.
+
+**Mechanics they show**
+
+| File | What it shows | Our rule |
+|---|---|---|
+| `missile-and-laser.jpg` | Lasers are short glowing bolts in the shooter's team colour. A missile is a white streak with a smoke trail | Laser = fast short bolt, team colour. Missile = slower, with a fading smoke trail |
+| `bouncy.jpg` | A bouncing laser drawn as a thin line that reflects off a wall in a V | Ricochet beam: a near-instant line that reflects off walls (angle in = angle out), with up to 3 bounces |
+| `grenade.jpg`, `grenade-and-missile.jpg` | A grenade flies with a ring trail, explodes in a fireball, and sends out a **ring of shrapnel pellets** (also visible in `map-layout.png`) | Grenade: thrown to a point, explodes there, then fires 16-20 pellets outwards in a circle. The pellets hurt anyone they hit, around corners too |
+| `flag.jpg` | Flagposts are square pads with a ringed target in the team colour. Some walls carry red team trim. Cross-shaped arrow marks on the floor are spawn points | Flagpost pad per team and a spawn pad per team. Team-coloured walls guard each base |
+| `holding-area.jpg` | "Holding Time Left: 7". Dead players wait in a small **holding pen** with a grid floor, floating over space, then get released | Respawn = sit in your team's pen for the timer (you can steer but not shoot), then the gate opens. The pen is part of the map near your base |
+| `1-way-wall.jpg` | A corridor marked with chevrons that you can pass in one direction only | **One-way gates**: a wall tile that ships and shots pass in the arrow direction only |
+| `moving-floor.png` | Striped track tiles that push ships along. Also fan tiles and rows of small round pickups | **Conveyors** push you along the arrows. A flag carrier can't go against them. Fans and pickups wait for v2 |
+| `map-layout.png` | Arena layout: a big central room, square pits with brick rims, thin pipe walls you can hide behind, a barrier made of light segments, and a mid-map flag room | Maps mix pits (shots fly over them, ships can't cross), thin cover walls, and a contested middle. A **light barrier** is a door that switches open and closed |
+
+**HUD (common to every screenshot)**
+- The minimap is top right, showing team dots and flags.
+- Health (red) and energy (blue) bars sit stacked next to it.
+- A column of 3 special-weapon slots (missile, grenade, ricochet), each with an ammo or ready light.
+- Team scores sit in a column of 4 coloured counters (green, red, blue, yellow), with the match clock.
+- The kill feed and chat run top left ("X destroyed Y", "X grabs the red team's flag").
+- Every ship has a name tag with its score in brackets, and a crosshair marks the mouse.
+- Our version: the HUD has a fixed size and sits over a game view that fills the screen. No side panel takes space away from the map.
+
+**Art direction for our version (the brief for the art-director, in our own style)**
+- Space-station floor: dark grey metal plate with a subtle texture, plus grid-tile sections.
+- Pits open onto deep space: a purple and blue starfield void with a soft swirl. This sells "falling off the station".
+- Walls are thin pipe rails with rivet joints at the ends. Base walls get team-colour trim.
+- Ships are small round hover discs, about 28 px, with a glowing core in the team colour (green, red, blue, yellow) and
+  a visible facing notch. We draw our own hull, so no life-ring or spiked-star copies.
+- Effects: glowing additive laser bolts, smoke-puff missile trails, an orange fireball with a pellet ring for grenades,
+  and a white shockwave ring on ship death.
+- It all draws well on the 2D canvas: tiles, sprites drawn by code, and additive glow. No three.js needed.
+
 ## Proposed v1 design (defaults, to be replaced by the owner's insights)
 
 - **View:** top-down 2D on the arcade canvas, with a camera that follows your ship. The view fills the screen and the
@@ -43,10 +81,10 @@ works, and pickups. We tune these ourselves, so the defaults below are our own d
   - Seeker missile: slow and lightly homing, with big damage.
   - Grenade: rolls and bounces, explodes on a fuse, and does splash damage.
   - A fourth special to be decided with the game-designer (for example a mine or a short dash).
-- **Health:** 100 HP, respawn at base after 5 s with a short shield. There is no shop at first. If upgrades come
+- **Health:** 100 HP. After death you wait in the team holding pen (5 s), then the gate opens. Short spawn shield. There is no shop at first. If upgrades come
   later, they go in a shop popover.
-- **Map pieces:** walls, holes (shots fly over them, ships can't), conveyors, teleporter pairs, bounce walls, flagposts,
-  neutral flag stands and switches.
+- **Map pieces:** walls, holes (shots fly over them, ships can't), conveyors, one-way gates, light barriers that
+  switches open and close, teleporter pairs, flagposts, spawn pads, holding pens, neutral flag stands and switches.
 - **Modes in v1:** 2-team CTF (with an optional neutral flag) and Switches. Then 3-4 teams, then Deathmatch.
 - **Players:** up to 12 plus bots in v1 (the lobby uses the Flintlock seat model). Bots see only what a player would see.
 - **Match end:** a time limit with the most captures winning, an early end at 3 captures ahead, and sudden death on a
