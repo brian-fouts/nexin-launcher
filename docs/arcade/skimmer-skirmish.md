@@ -193,6 +193,70 @@ wait. The end board after the match shows captures, returns and kills per weapon
 7. No mine in your own base zone; team cap 8.
 8. Captures formula at w = 5 within 2-6 on each v2 arena (step 4 recomputes with its route costs).
 
+## Arena brief v2 (v2 step 4, game-designer, 2026-12-13)
+
+For the level-designer. Replaces the v1 arena brief (chasm, current-push and fall rules are gone). Rules v2 above
+holds every number used here. The two v1 arenas are the starting layouts; rebuild them as **platforms floating in
+space**. Math only: every gate is BFS, raycast or formula in `skimmer_metrics.py`, printed per arena by the tests.
+Real art comes in step 9; judge readability then.
+
+### Names and text (space only)
+
+Rename both: suggested **Orbital Yards** (arena 1, default) and **Relay Station** (arena 2); any space name is fine.
+Blurbs: one line saying what the arena teaches, using only Rules v2 names (ship, flag, flag stand, wall, low wall,
+bounce wall, conveyor, teleporter, holding pen, switch). Never chasm, rift, rampart, rune, banner, portal stone, ley.
+
+### The platform edge
+
+Every tile outside the platform is space: add a legend tile `~` (space) with the low-wall masks (blocks ships,
+shots and sight pass; the client draws it as space, step 5). The grid border is `~` or `#`. The outline is
+irregular, not a rectangle: platform tiles ≤ 90% of the grid, and ≥ 3 bays or spurs per half, each ≥ 2 x 2 tiles.
+Nothing falls: an edge is a wall for ships.
+
+### Teaching table
+
+| Arena | Pieces | What it teaches |
+|---|---|---|
+| 1 | `#` walls, `o` low walls, conveyors, 1-2 bounce walls `%` per side, pens | Low walls: you can't drive over but can shoot over (a mid-field low-wall block that the route goes round while fire crosses it). Conveyors: a lane that carries attackers out fast and that a carrier can't climb, so the way home is longer. Bounce walls: a laser bank shot round a corner. |
+| 2 | adds 1-2 teleporter pairs + the neutral flag stand `n` | The fast way out (teleporter) is not the way home; the neutral flag is a mid-field fight that never goes home on its own. |
+| both | 3 switch spots `*` (Switches mode only), one pen per team | |
+
+Arena 1 has no teleporters and no `n`; arena 2 adds nothing beyond those two.
+
+### Gates (each arena; `normal` = normal field cost stand to enemy stand, `carrier` = carrier field cost home)
+
+1. ≤ 64 x 64, mirrored, every open tile reachable from both stands; the edge rules above.
+2. Shortest stand-to-stand `route()` 36-48 tiles.
+3. `carrier` ≤ 1.5 x `normal`.
+4. **Captures, v2 formula** (update `captures()` to it):
+   `C(w) = 20 x (3 x 60 / (normal x 32/216 + 4 + w) x 0.3) x exp(-λ(w) x carrier x 32/144)`,
+   `λ(w) = 1.5 x 20/(15 + w) x 27.4 x 0.6 / 100`. **Gate: 2 ≤ C(5) ≤ 6**; print C(0) and C(30). Worked: normal 40 /
+   carrier 52 -> 4.2; the v1 layouts give 5.1 and 5.7, so aim the way home at a carrier cost of about 50-58.
+   Arena 2: neutral stand to your stand (carrier field) ≥ 15.
+5. **Spawn safety.** Spawns 3-6 tiles from their own stand. Low walls and space don't stop shots, so cover must be
+   `#`: no open tile outside the base zone and more than 8 tiles from a spawn has a clear shot line to it.
+6. **Bounce-wall gate.** No bounce-wall bank shot reaches a base zone (6 tiles round a stand, spawns included) from
+   outside it. Test: for each bounce-wall face, reflect every base-zone tile B across the face line (B'); a violation
+   is any open tile S outside that zone where the line S -> B' crosses the face, both legs are clear on the shot
+   mask, and |S B'| ≤ 11 tiles (laser range). Count must be 0.
+7. **Lines of fire** (shot mask; the half-screen is 21 x 12 tiles). Along the shortest route: the longest straight
+   clear stretch ≤ 14 tiles; at least one ≥ 10 per half (seeker lane); every route tile within 4 tiles of a `#` or
+   `%` (cover and ricochet corners; low walls don't count); ≤ 60% of the route tiles within 11 tiles of the enemy
+   stand have a clear line to it.
+8. Pieces exactly as the teaching table (a test reads the grid).
+9. **Pens:** one per team, 3 x 3 to 4 x 4, closed by `#` and edge, behind your own spawns, not on any route, ≥ 3
+   tiles from your stand; nobody drives in or out (step 3 rule).
+10. Fields (T3b): ≤ 64 goals per rule set; all fields built ≤ 50 ms; the 600-tick 6v6 match passes the tick gate.
+11. **Bots** (tick-bounded): an unopposed runner takes the enemy flag within 1.2 x `normal` x 32/240 s; an
+    unopposed bot carrier gets home within 1.2 x `carrier` x 32/160 s; the fixed-seed 600-tick 6v6 match has ≥ 1
+    grab.
+
+### Done means (step 4; the game-designer review checks each)
+
+1. Gates 1-11 pass in pytest with the metric table printed per arena (incl. C(0), C(5), C(30), bounce violations).
+2. Space names and blurbs; a test that no shown arena text contains the banned words above.
+3. Records in "Built": the metric table. Live check (step 8): a 10-min 6v6 Normal match per arena scores 2-6.
+
 ## Rules v1 (game-designer, step 1, 2026-12-12) - SUPERSEDED by Rules v2 where they conflict
 
 All numbers come from the formulas shown (no simulation). Units: 1 tile = 32 px, tick 30 Hz, dt = 1/30. These go
