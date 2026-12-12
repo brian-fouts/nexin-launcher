@@ -3,16 +3,21 @@ tick budget (docs/tech/feedback-2026-12-08.md S1/S5). Single interactions only, 
 import random
 import time
 
+import pytest
+
 from arcade.games import castle as C
 
 PAD_HALF = 170  # a castle is drawn on its paving pad, half-width 170
-BANDS = {  # brief: march-time target per speed band (castle to castle, no fights)
-    "fast": (25, 40), "medium": (35, 50), "slow": (48, 60), "siege": (65, 80),
-}
+# plan "Feedback 2026-12-12: a map five screens long" planner call 1: the world width a screen shows at the full height
+# H for 1280x720, 1366x768, MacBook 1512x860 and 1920x1080 (view = canvas minus the HUD strips, castleCamera.ts)
+SCREENS = {"1280x720": 3231, "1366x768": 2589, "1512x860": 2457, "1920x1080": 2328}
 
 
-def band(speed):
-    return "fast" if speed >= 90 else "medium" if speed >= 70 else "slow" if speed >= 55 else "siege"
+def crossing(kind):
+    """Castle centre to its first hit on the enemy castle with nothing in the way (brief "Step 1 brief: march numbers"
+    table 2): march to the brake line, walk the rest to its range of the castle's edge."""
+    s, b = C.UNITS[kind], C.brake(C.UNITS[kind])
+    return (C.CASTLE_X[1] - C.CASTLE_X[0] - C.CASTLE_R - b) / C.MARCH[kind] + (b - s["range"]) / s["speed"]
 
 
 def unit(uid, kind, team, x, y, owner="a"):
@@ -29,35 +34,43 @@ def two_players():
 
 
 def test_constants_match_the_brief():
-    # plan "Feedback 2026-12-11" step 1: 12 x 13 slots, H 1050 (zoom out 20%), W 5050, the gap stays 3040
-    assert (C.W, C.H) == (5050, 1050)
-    assert C.CASTLE_X == (1005, 4045) and C.CASTLE_X[1] - C.CASTLE_X[0] == 3040
+    # plan "Feedback 2026-12-12: a map five screens long" step 2: W 12010, the gap 10000; areas and castles unchanged
+    assert (C.W, C.H) == (12010, 1050)
+    assert C.CASTLE_X == (1005, 11005) and C.CASTLE_X[1] - C.CASTLE_X[0] == 10000
     assert C.CASTLE_X[0] == 30 + C.COLS * C.CELL + 75
     assert C.CASTLE_Y == 525 and C.ZONE_Y == C.CASTLE_Y - C.ROWS * C.CELL / 2 == 37.5
-    assert (C.RECALL_R, C.LANE, C.UNIT_CAP, C.CAM_VIEW_MAX) == (1000, 90, 200, 2600)
+    assert (C.RECALL_R, C.LANE, C.UNIT_CAP, C.SCREEN_W) == (1000, 90, 200, 2457)
+    assert not hasattr(C, "CAM_VIEW_MAX")  # retired: the client fills any window
     assert (C.CELL, C.COLS, C.ROWS, C.LATTICE) == (75, 12, 13, 75)
     assert C.H / 840 == 1.25  # the view shows 1.25x the height: everything 20% smaller on screen
     # every "stays" constant unchanged
-    assert (C.CASTLE_HP, C.CASTLE_R, C.DEFEND_R) == (4000, 60, 520)
+    assert (C.CASTLE_R, C.DEFEND_R) == (60, 520)
+    assert C.CASTLE_HP == 6000 and C.CASTLE10_T == 600  # brief "Step 1 brief: march numbers" items 4-5
     assert C.FOOT == 37.5  # building contact/hit radius (CELL / 2)
     assert (C.STRIKE_REACH, C.STRIKE_R, C.STRIKE_DMG, C.STRIKE_DELAY) == (420, 170, 450, 0.8)
     # the castle gun reaches 300 (brief "Roster": it outranges the Catapult Wagon at the gate, 220 + 60 = 280)
     assert (C.TOWER["range"], C.SHRINE["range"], C.CASTLE_GUN["range"]) == (230, 150, 300)
     assert (C.INCOME_EVERY, C.BASE_INCOME, C.TIME_LIMIT) == (10.0, 20, 20 * 60)  # owner 2026-12-10: default 20 min
-    assert (C.zone_x0(0), C.zone_x0(1)) == (30, 4120)
+    assert (C.zone_x0(0), C.zone_x0(1)) == (30, 11080)
     v = two_players().view("a")
-    assert v["vw"] == C.CAM_VIEW_MAX == 2600 and v["w"] == C.W and v["h"] == C.H == 1050
-    assert (v["cols"], v["rows"], v["zy"], v["zx"]) == (12, 13, 37.5, [30, 4120])
+    assert v["vw"] == C.SCREEN_W == 2457 and v["w"] == C.W and v["h"] == C.H == 1050
+    assert (v["cols"], v["rows"], v["zy"], v["zx"]) == (12, 13, 37.5, [30, 11080])
+    assert v["cmax"] == 6000 and v["castle"] == [6000, 6000]
 
 
 def test_geometry_one_screen_shows_one_castle_or_the_middle():
+    """Plan "Feedback 2026-12-12: a map five screens long" (planner calls 1-2): any screen up to 9:1 never holds both
+    castles' pads; the middle of the map shows no castle at every listed window; the map is ~5 reference screens."""
     gap = C.CASTLE_X[1] - C.CASTLE_X[0]
-    assert C.CAM_VIEW_MAX + 2 * PAD_HALF < gap  # two castles never on one screen (the widest view is the cap)
-    assert C.W / 2 - C.CAM_VIEW_MAX / 2 > C.CASTLE_X[0] + PAD_HALF  # the middle shows no castle
-    assert C.W / 2 + C.CAM_VIEW_MAX / 2 < C.CASTLE_X[1] - PAD_HALF
-    assert C.W / 2 - C.CAM_VIEW_MAX / 2 - (C.CASTLE_X[0] + PAD_HALF) == 50  # the plan's margin
-    # scrolled to an edge the whole castle (to 1125 incl. its sprite) shows in a 1704-wide view (the narrowest listed)
-    assert C.CASTLE_X[0] + 120 <= 1704 and C.W - (C.CASTLE_X[1] - 120) <= 1704
+    assert gap == 10000 and C.W / 2 == 6005 == (C.CASTLE_X[0] + C.CASTLE_X[1]) / 2
+    assert C.H * 9 + 2 * PAD_HALF < gap  # a 9:1 view shows 9 H across: still not both castles
+    for name, v in SCREENS.items():
+        assert v + 2 * PAD_HALF < gap, name
+        assert C.W / 2 - v / 2 > C.CASTLE_X[0] + PAD_HALF and C.W / 2 + v / 2 < C.CASTLE_X[1] - PAD_HALF, name
+        # scrolled to an edge the whole castle (to 1125 incl. its sprite) shows
+        assert C.CASTLE_X[0] + 120 <= v and C.W - (C.CASTLE_X[1] - 120) <= v, name
+    assert round(C.W / C.SCREEN_W, 1) == 4.9  # ~5 screens long on the reference MacBook
+    assert 4.5 <= C.W / SCREENS["1920x1080"] / 1.03 <= 5.3
 
 
 def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
@@ -85,13 +98,28 @@ def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
     assert g.build("b", "barracks", x + C.CELL, y)
 
 
-def test_march_time_per_speed_band():
-    gap = C.CASTLE_X[1] - C.CASTLE_X[0]
-    for k, s in C.UNITS.items():
-        t = gap / s["speed"]
-        lo, hi = BANDS[band(s["speed"])]
-        assert lo <= t <= hi, (k, t)
-        assert 25 <= t <= 80, (k, t)
+def test_march_time_bands():
+    """Owner 2026-12-12: "it should take about 10 seconds for most monsters to walk all the way across": every unit
+    6-15 s castle to castle, at least 7 of 10 in 8-12 s (the brief's table 2)."""
+    t = {k: crossing(k) for k in C.UNITS}
+    assert all(6 <= v <= 15 for v in t.values()), t
+    assert sum(8 <= v <= 12 for v in t.values()) >= 7, t
+
+
+@pytest.mark.parametrize("kind", [k for k in C.UNITS if "ground" in C.UNITS[k]["hits"]])
+def test_a_lone_unit_crosses_in_its_table_time(kind):
+    """Done means 3: a fresh unit walks from its castle to its first hit on the enemy castle in its march-table time
+    (+-0.2 s; the Grunt in 8-12 s), nothing in the way. One unit, ~10 s of ticks."""
+    for team in (0, 1):
+        g = two_players()
+        g.units = {1: unit(1, kind, team, C.CASTLE_X[team], C.CASTLE_Y, "a" if team == 0 else "b")}
+        foe, t = 1 - team, 0.0
+        while g.castle[foe] == C.CASTLE_HP and t < 20:
+            g.step(1 / C.TICK)
+            t += 1 / C.TICK
+        assert abs(t - crossing(kind)) <= 0.2, (kind, team, t, crossing(kind))
+        if kind == "footman":
+            assert 8 <= t <= 12
 
 
 def test_opposing_lanes_always_see_each_other():
@@ -373,9 +401,7 @@ def test_gargoyle_and_spire_stats():
 
 
 def test_gargoyle_march_band():
-    t = (C.CASTLE_X[1] - C.CASTLE_X[0]) / C.UNITS["wyrm"]["speed"]
-    assert round(t, 1) == 32.0 and band(C.UNITS["wyrm"]["speed"]) == "fast"
-    assert BANDS["fast"][0] <= t <= BANDS["fast"][1]
+    assert round(crossing("wyrm"), 1) == 8.5  # the brief's table 2 (the Harpy never hits the castle: formula only)
 
 
 def run_units(g, seconds, each=None):
@@ -419,6 +445,7 @@ def test_gargoyle_beats_a_fire_dragon_1v1(monkeypatch):
     # The dragon is held where it is (as at a front): it ignores the Harpy and would fly on past it, and a Harpy never
     # turns back to chase (owner 2026-12-11: units never go backwards)
     monkeypatch.setitem(C.UNITS["drake"], "speed", 0)
+    monkeypatch.setitem(C.MARCH, "drake", 0)
     g = two_players()
     mid = C.W / 2
     g.units = {1: unit(1, "wyrm", 0, mid - 75, C.CASTLE_Y), 2: unit(2, "drake", 1, mid + 75, C.CASTLE_Y, "b")}
@@ -437,7 +464,7 @@ def test_gargoyle_beats_a_fire_dragon_1v1(monkeypatch):
     assert not any(e["k"] == "shot" and e.get("a") == "frost" for e in g.fx)
 
 
-def test_gargoyle_escorts_behind_the_front_and_keeps_out_of_the_enemy_castle():
+def test_gargoyle_escorts_behind_the_front_and_keeps_out_of_the_enemy_castle(monkeypatch):
     assert C.KEEP_OUT == C.DEFEND_R + 100 == 620
     for team, ahead in ((0, 1), (1, -1)):
         owner = "a" if team == 0 else "b"
@@ -446,7 +473,15 @@ def test_gargoyle_escorts_behind_the_front_and_keeps_out_of_the_enemy_castle():
         g.units = {1: unit(1, "wyrm", team, front - ahead * 400, C.CASTLE_Y, owner),
                    2: unit(2, "footman", team, front, C.CASTLE_Y, owner),
                    3: unit(3, "footman", team, front - ahead * 300, C.CASTLE_Y, owner)}
-        run_units(g, 15)  # at 95 it catches the marching front grunt (62) in ~13 s, then follows it
+        # plan "Feedback 2026-12-12" step 2 (brief item 7): it marches until within brake (200) of its spot, then
+        # walks; behind a marching front it trails at ESCORT_BEHIND + 200 + one of the front's march steps
+        run_units(g, 2)
+        gap = (g.units[2]["x"] - g.units[1]["x"]) * ahead
+        assert C.ESCORT_BEHIND + 200 <= gap <= C.ESCORT_BEHIND + 200 + C.MARCH["footman"] / C.TICK + 1, (team, gap)
+        with monkeypatch.context() as m:  # the front stops (a fight): it closes to ESCORT_BEHIND behind it
+            m.setitem(C.UNITS["footman"], "speed", 0)
+            m.setitem(C.MARCH, "footman", 0)
+            run_units(g, 5)
         gap = (g.units[2]["x"] - g.units[1]["x"]) * ahead
         assert 60 <= gap <= 120, (team, gap)
 

@@ -3,6 +3,7 @@ you place buildings behind your castle, they spawn units that march and fight on
 build the counter (rock-paper-scissors damage table), grow your income, and save your one Rescue Strike for the
 moment their big push reaches your gate. Destroy the enemy castle to win."""
 import math
+from bisect import bisect_left
 
 from .base import BaseGame, clamp, dist, num, r1
 
@@ -15,23 +16,28 @@ TICK = 20
 # owner 2026-12-11 (plan "Feedback 2026-12-11" step 1): "add 2x as much space behind the castle, zoom out by 20% and then
 # expand the buildable area vertically": the view shows H 1050 (was 840: 1.25x the world, units 20% smaller on screen),
 # 12 x 13 slots a team (was 6 x 10), the castle gap stays 3040 (march times unchanged), so W = 5050
-W, H = 5050, 1050
+# owner 2026-12-12 (plan "Feedback 2026-12-12: a map five screens long, crossed in ~10 s", step 2): "it should be about 5
+# screens long": the castle gap 3040 -> 10000, build areas and castles unchanged by the same formula, so W = 12010
+W, H = 12010, 1050
 # buildings drawn 1.25x (owner 2026-12-09: "the buildings should be about 25% larger"; art brief castle-buildings.md
 # "Size"): the footprint grows with them, 60 -> 75. 12 x 13 cells = 900 x 975 behind each castle (West x 30-930,
 # y 37.5-1012.5), each castle one cell in front of its area
 CELL = 75
 COLS, ROWS = 12, 13  # one build area per team, shared by its players: 156 slots
-CASTLE_X = (30 + COLS * CELL + CELL, W - 30 - COLS * CELL - CELL)  # (1005, 4045)
+CASTLE_X = (30 + COLS * CELL + CELL, W - 30 - COLS * CELL - CELL)  # (1005, 11005)
 CASTLE_Y = H / 2
 ZONE_Y = CASTLE_Y - ROWS * CELL / 2  # top of the build area: centred on its castle
 RECALL_R = 1000  # units closer than this to home turn back to defend it (absolute: doesn't scale with the map)
 LANE = 90  # a unit marches up to this far off the castle line (2 * LANE < the 200 minimum aggro: streams always meet)
 UNIT_CAP = 200  # per team: a spawner skips its spawn while its team has this many units (bounds the tick cost)
-# the most world units a screen shows across (sent as `vw`): the client scales the full height H to the view, and a
-# very wide view is pillarboxed at this width, so no screen ever holds both castles (3040 - 2 x 170 pad > 2600)
-CAM_VIEW_MAX = 2600
+# the reference screen (sent as `vw`): the world width a MacBook (1512 x 860) shows at the full height H. The client
+# fills any window (no cap); the bots' view (step 5) and the geometry tests use it. 5 screens make a map (plan step 2)
+SCREEN_W = 2457
 GRID = 40  # spatial grid cell for unit lookups (rebuilt once a tick: lookups don't grow with the map or the army)
-CASTLE_HP = 4000
+# 4000 -> 6000 with the march (brief "Step 1 brief: march numbers" item 4: keeps ~93% of today's home edge)
+CASTLE_HP = 6000
+# MATCHLOG records both castles' hp at this match time (brief item 5: "the team behind at 10 min still wins >= 20%")
+CASTLE10_T = 600
 CASTLE_R = 60
 INCOME_EVERY = 10.0
 BASE_INCOME = 20
@@ -97,9 +103,10 @@ UNITS = {
 # a unit with no goal near (outside `brake(spec)`, not behind its engaged front, not in a tower ring) moves at its
 # MARCH speed, u/s; inside it, at its unit `speed`. Same order as the unit speeds, fastest/slowest >= 2, every one
 # <= 1740 u/s and <= 87 u a tick (tech limit M1). Crossing the 10000 gap takes 7.4 s (Raider) to 13.4 s (Catapult).
-# Data only until step 2 wires the march rule.
+# Step 2 wires it (Game._units, the march rule); the client gets the table in `static` (gait cadence, castleUnitsLogic.ts).
 MARCH = {"raider": 1650, "wyrm": 1450, "knight": 1400, "archer": 1350, "drake": 1300, "footman": 1250, "troll": 1250,
          "bowman": 1200, "wizard": 1150, "catapult": 800}
+MAX_MARCH = max(MARCH.values())
 MELEE = 60  # a unit with a reach up to this fights hand to hand: it hits its own domain only
 DEFEND_R = 520  # enemies this close to your castle draw every unit still on your half
 # an air-only unit (the Harpy) with no flier to fight escorts its army: ESCORT_BEHIND behind its frontmost ground unit,
@@ -117,6 +124,8 @@ HOLD_REACH = 300
 # reached 95 u/s side-on); a unit's body radius (targets, the front-edge spawn)
 Y_HELD = 37.5
 UNIT_R = 10
+# M2 (plan "Feedback 2026-12-12: a map five screens long" step 2): a step ends at most this far inside the unit's range
+CONTACT_SLACK = 1.0
 # ... and no unit ever crabs (verifier 2026-12-12): a move more than CONE (60 degrees) off forward is cut to Y_HELD u/s
 # sideways (|dy| <= max(Y_HELD dt, tan 60 x the x step)); the friends' push never makes it faster than its speed
 TAN_CONE = math.tan(math.radians(60))
@@ -255,6 +264,12 @@ def brake(spec):
     return max(200, spec["range"] + 60)
 
 
+def within(xs, x, r):
+    """Is any value of the sorted list `xs` within r of x? One bisect."""
+    i = bisect_left(xs, x - r)
+    return i < len(xs) and xs[i] <= x + r
+
+
 def fwd(team):
     """+1 if the team marches toward larger x (West), -1 if toward smaller x (East)."""
     return 1 if team == 0 else -1
@@ -332,6 +347,16 @@ class Game(BaseGame):
         self.team_units = [0, 0]
         self.front: list = [None, None]  # per team: the x of its frontmost ground unit (this tick), for escorts
         self.front_melee: list = [None, None]  # per team: the x of its frontmost melee ground unit (HOLD_BACK)
+        # the march rule (plan "Feedback 2026-12-12" step 2), all rebuilt in _index: per team and domain (0 ground,
+        # 1 air) the x of its frontmost unit that is fighting or braking on a target (G3: units behind it slow down)
+        self.engaged: list = [[None, None], [None, None]]
+        # M1: per team and domain its units' x, sorted (a marcher's contact gate is one bisect); per team its towers'
+        # x, sorted, and its buildings' x range (rebuilt when a building comes or goes)
+        self.xs: list = [[[], []], [[], []]]
+        self.txs: list = [[], []]
+        self.bxr: list = [None, None]
+        self.lookups = 0  # _find_target calls (the M1 counter test reads it)
+        self.castle10 = None  # both castles' hp at CASTLE10_T (MATCHLOG)
 
     def add_player(self, pid, name):
         if pid in self.players:
@@ -377,7 +402,7 @@ class Game(BaseGame):
         12-20 min, <= 20% on time). The room logs it as one JSON line (`MATCHLOG {...}`); no names, no ids."""
         return {"game": "castle-squabble", "result": self.result, "duration": round(self.t, 1),
                 "win": "draw" if self.result == DRAW else "castle" if self.result else None,
-                "castle": [round(c) for c in self.castle], "limit": self.time_limit,
+                "castle": [round(c) for c in self.castle], "castle10": self.castle10, "limit": self.time_limit,
                 "teams": [{"humans": sum(1 for q, p in self.players.items() if p["team"] == t and q not in self.bots),
                            "bots": sum(1 for q, p in self.players.items() if p["team"] == t and q in self.bots)} for t in (0, 1)],
                 "players": [{"bot": q in self.bots, "team": p["team"], "spent": p["spent"], "built": p["built"],
@@ -549,6 +574,8 @@ class Game(BaseGame):
         if self.result:
             return
         self.t += dt
+        if self.castle10 is None and self.t >= CASTLE10_T:
+            self.castle10 = [round(c) for c in self.castle]
         self._index()
         for pid in [q for q in self.players if q in self.bots]:  # seat order (a set's order changes per process)
             self._bot(pid, dt)
@@ -591,12 +618,20 @@ class Game(BaseGame):
         fliers: list = [[], []]
         front: list = [None, None]
         front_melee: list = [None, None]
+        engaged: list = [[None, None], [None, None]]
+        xs: list = [[[], []], [[], []]]
         for u in self.units.values():
             grid.setdefault((int(u["x"] // GRID), int(u["y"] // GRID)), []).append(u)
             t = u["team"]
             counts[t] += 1
             spec = UNITS[u["kind"]]
-            if spec.get("fly"):
+            air = 1 if spec.get("fly") else 0
+            xs[t][air].append(u["x"])
+            if u.get("near"):
+                e = engaged[t][air]
+                if e is None or (u["x"] > e if t == 0 else u["x"] < e):
+                    engaged[t][air] = u["x"]
+            if air:
                 fliers[t].append(u)
             else:
                 if front[t] is None or (u["x"] > front[t] if t == 0 else u["x"] < front[t]):
@@ -608,6 +643,10 @@ class Game(BaseGame):
                 threats[home].append(u)
         self.grid, self.team_units, self.threats, self.front, self.front_melee = grid, counts, threats, front, front_melee
         self.fliers = fliers
+        for per in xs:
+            per[0].sort()
+            per[1].sort()
+        self.xs, self.engaged = xs, engaged
         # the buildings by CELL bucket (U3a), rebuilt when a building came or went (build / sell / raze bump `bver`;
         # the dict's identity and size catch a building placed directly, as interaction tests do)
         key = (self.bver, id(self.buildings), len(self.buildings))
@@ -617,18 +656,51 @@ class Game(BaseGame):
         bidx: dict = {}
         tidx: dict = {}
         box: list = [None, None]
+        txs: list = [[], []]
+        bxr: list = [None, None]
         for b in self.buildings.values():
             t, bx, by = b["team"], int(b["x"] // CELL), int(b["y"] // CELL)
             key = (t, bx, by)
             bidx.setdefault(key, []).append(b)
+            r = bxr[t]
+            bxr[t] = (b["x"], b["x"]) if r is None else (min(r[0], b["x"]), max(r[1], b["x"]))
             if b["kind"] == "tower":
                 tidx.setdefault(key, []).append(b)
+                txs[t].append(b["x"])
             k = box[t]
             if k is None:
                 box[t] = [bx, by, bx, by]
             else:
                 k[0], k[1], k[2], k[3] = min(k[0], bx), min(k[1], by), max(k[2], bx), max(k[3], by)
         self.bidx, self.tidx, self.bbox = bidx, tidx, box
+        txs[0].sort()
+        txs[1].sort()
+        self.txs, self.bxr = txs, bxr
+
+    def _contact(self, u, spec, dt):
+        """M1 (docs/tech/castle-squabble.md): may a unit with no target find one this tick? True when anything it could
+        pick is within reach along x (both it and the other may move a march step this tick, so the reach grows by
+        2 x MAX_MARCH x dt): an enemy unit of a domain it hits, an enemy tower's notice ring, an enemy building, the enemy
+        castle, a threat at home while it is near home, or its structure lock. A few bisects, no unit or building looked
+        at: a marcher with nothing near makes no `_find_target` call."""
+        t, ux = u["team"], u["x"]
+        if u.get("lock") is not None:
+            return True
+        if self.threats[t] and abs(ux - CASTLE_X[t]) < RECALL_R:
+            return True
+        foe, pad = 1 - t, 2 * MAX_MARCH * dt
+        r = aggro(spec) + pad
+        hits = spec["hits"]
+        if "air" in hits and within(self.xs[foe][1], ux, r):
+            return True
+        if "ground" not in hits:
+            return False
+        if within(self.xs[foe][0], ux, r) or within(self.txs[foe], ux, TOWER["range"] + TOWER_NOTICE + pad):
+            return True
+        b = self.bxr[foe]
+        if b is not None and b[0] - r - FOOT <= ux <= b[1] + r + FOOT:
+            return True
+        return abs(CASTLE_X[foe] - ux) <= r + CASTLE_R
 
     def _nearest_building(self, index, team, x, y, bd, pad, ahead=0):
         """The live building of `team` in `index` (bidx or tidx) nearest (x, y) with dist - pad < bd, and that
@@ -727,6 +799,7 @@ class Game(BaseGame):
         return best
 
     def _find_target(self, u):
+        self.lookups += 1
         spec = UNITS[u["kind"]]
         # owner: "the monsters should walk to defend your castle before they go on to the other side": while enemies
         # are near your castle, units still on your half go and fight them first
@@ -847,7 +920,11 @@ class Game(BaseGame):
             spec = UNITS[u["kind"]]
             u["cd"] = max(0.0, u["cd"] - dt)
             u["retarget"] -= dt
-            if u["retarget"] <= 0 or u["tgt"] is None or self._target_pos(u["tgt"]) is None:
+            tgt = u["tgt"]
+            # with a target: the 0.5-0.8 s look as before; without one (marching): every tick, but only when the contact
+            # gate says something is near (M1)
+            if (self._contact(u, spec, dt) if tgt is None
+                    else u["retarget"] <= 0 or self._target_pos(tgt) is None):
                 u["tgt"] = self._find_target(u)
                 u["retarget"] = 0.5 + self.rng.random() * 0.3
             if "shriek" in u:  # a Harpy: shrieks from where it stands when its timer is up (no move)
@@ -872,6 +949,8 @@ class Game(BaseGame):
                 tx, ty, rad = pos
             d = dist(u["x"], u["y"], tx, ty)
             u["fight"] = pos is not None and d - rad <= spec["range"]
+            br = brake(spec)
+            u["near"] = pos is not None and d - rad <= br  # fighting or braking on its target: the engaged front (G3)
             if u["fight"]:
                 if u["cd"] <= 0:  # a shrieked unit attacks SHRIEK_SLOW slower: cd x 1.25 (move speed unchanged)
                     u["cd"] = spec["cd"] / (1 - SHRIEK_SLOW) if u.get("slow", 0.0) > self.t else spec["cd"]
@@ -887,7 +966,15 @@ class Game(BaseGame):
                         tx, held = limit, True
                         d = dist(u["x"], u["y"], tx, ty)
             ahead, ycap = fwd(u["team"]), Y_HELD * dt
-            if (pos is None or held) and d <= spec["speed"] * dt:  # at its escort spot or the line: stand there
+            tgt_g = None if pos is None else dist(u["x"], u["y"], pos[0], pos[1]) - pos[2]
+            if held:
+                goal_g = d
+            elif pos is None:  # marching down the lane: its goal is the enemy castle's edge (brakes at it, brief item 2)
+                goal_g = dist(u["x"], u["y"], CASTLE_X[1 - u["team"]], CASTLE_Y) - CASTLE_R
+            else:
+                goal_g = tgt_g
+            step_len = self._step_len(u, spec, dt, goal_g, tgt_g, br, ahead)
+            if (pos is None or held) and d <= step_len:  # at its escort spot or the line: stand there
                 step = max(0.0, (tx - u["x"]) * ahead)
                 if step > 0:  # never a step back (not_behind)
                     u["x"] = tx
@@ -909,13 +996,43 @@ class Game(BaseGame):
                 vx, vy, vn = vx / vn, vy / vn, 1.0
             if not held and vx * ahead > 0 and abs(vy) > TAN_CONE * vx * ahead:  # off the cone, ahead: the cone's edge
                 vx, vy = ahead * 0.5 * vn, math.copysign(0.8660254037844386 * vn, vy)
-            nx = clamp(u["x"] + vx * spec["speed"] * dt, 10, W - 10)
+            nx = clamp(u["x"] + vx * step_len, 10, W - 10)
             step = (nx - u["x"]) * ahead
             if step > 0:  # never a step back, whatever the goal or the push (not_behind)
                 u["x"] = nx
             # sideways: held, x clamped (step 0) or off the 60 degree cone, at most Y_HELD u/s (no crabbing)
             lim = ycap if held else max(ycap, TAN_CONE * max(0.0, step))
-            u["y"] = clamp(u["y"] + clamp(vy * spec["speed"] * dt, -lim, lim), 20, H - 20)
+            u["y"] = clamp(u["y"] + clamp(vy * step_len, -lim, lim), 20, H - 20)
+
+    def _step_len(self, u, spec, dt, g, tgt_g, br, ahead):
+        """How far a unit moves this tick: the march rule (brief "Step 1 brief: march numbers", rule 1; plan step 2).
+        MARCH[kind] u/s unless (a) its goal (target edge, HOLD_BACK line or escort spot: distance g) is within
+        brake(spec), (b) it is behind its team's engaged front by at most brake(spec) (G3), or (c) it is inside an enemy
+        Arrow Tower's notice ring (G6): then its unit speed. A march step ends at the brake line, the front's brake line
+        or the ring's edge (M2: never more than a unit step past one), and no step ends closer than its range to its
+        target (distance tgt_g, None without one). O(1) but for the ring test (one bisect, a tower search only near
+        towers)."""
+        walk = spec["speed"] * dt
+        if g <= br:
+            room = 0.0
+        else:
+            room = g - br
+            e = self.engaged[u["team"]][1 if spec.get("fly") else 0]
+            if e is not None:
+                gap = (e - u["x"]) * ahead
+                if gap >= 0:
+                    room = min(room, gap - br)
+            if room > 0:
+                ring = TOWER["range"] + TOWER_NOTICE
+                foe = 1 - u["team"]
+                if within(self.txs[foe], u["x"], ring + MAX_MARCH * dt):
+                    _, td = self._nearest_building(self.tidx, foe, u["x"], u["y"], ring + MAX_MARCH * dt, 0, ahead)
+                    room = min(room, td - ring)
+        step = walk if room <= 0 else min(MARCH[u["kind"]] * dt, max(walk, room))
+        if tgt_g is not None:  # M2: never more than CONTACT_SLACK inside its own range of its target (the slack lets a
+            # step bent by the friends' push still reach contact, not creep up on it tick after tick)
+            step = min(step, max(0.0, tgt_g - spec["range"] + CONTACT_SLACK))
+        return step
 
     def _escort(self, u):
         """Where an air-only unit with no flier to fight goes (brief "Gargoyle", now the Harpy): ESCORT_BEHIND behind its team's
@@ -1136,7 +1253,7 @@ class Game(BaseGame):
         (`wire_units`)."""
         me = self.players.get(pid)
         out = {
-            "w": W, "h": H, "vw": CAM_VIEW_MAX, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
+            "w": W, "h": H, "vw": SCREEN_W, "cell": CELL, "cols": COLS, "rows": ROWS, "zy": ZONE_Y, "zx": [zone_x0(0), zone_x0(1)],
             "cx": CASTLE_X, "cyy": CASTLE_Y, "cr": CASTLE_R, "castle": [round(c) for c in self.castle],
             "cmax": CASTLE_HP, "t": round(self.t), "tl": self.time_limit, "income_in": round(self.income_t, 1),
             "bv": self.bver,
@@ -1172,7 +1289,7 @@ class Game(BaseGame):
         return out
 
     def static(self):
-        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER, "ukinds": list(UNITS),
+        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER, "ukinds": list(UNITS), "march": MARCH,
                 "upgrade": {"max": MAX_LEVEL, "frac": UPGRADE_FRAC, "step": LEVEL_STEP,
                             "steps": {k: level_step(k) for k in BUILDINGS},
                             "cost": {k: upgrade_cost(k) for k in BUILDINGS}}}

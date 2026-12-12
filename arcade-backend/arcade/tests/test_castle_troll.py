@@ -188,7 +188,8 @@ def test_seeded_bot_only_2v2_keeps_its_gold_bounded():
     choose = g._bot_choice
 
     def spy(pid):
-        if g.t > 120:
+        # from 60 s (plan "Feedback 2026-12-12" step 2: at march speed this bot-only match ends at 97 s, was 269 s)
+        if g.t > 60:
             seen.append(g.players[pid]["gold"])
         return choose(pid)
 

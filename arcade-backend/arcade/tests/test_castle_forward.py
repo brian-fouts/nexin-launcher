@@ -94,13 +94,23 @@ def test_no_unit_x_ever_moves_back_on_the_wire(matches):
 
 def passing(samples):
     """(passes, quiet) of one match: opposing ground pairs that pass each other (x order flips between two samples,
-    within PASS_DY in y), and of those the ones where neither of them attacked in the last second."""
+    within PASS_DY in y), and of those the ones where neither of them attacked within a second of the pass, before or
+    after (plan "Feedback 2026-12-12: a map five screens long" step 2: a pair closing on each other diagonally on their
+    way into the fight swaps x a moment before its first blow; that is meeting, not walking through)."""
     passes = quiet = 0
-    fought, prev = {}, {}
+    prev = {}
+    times: dict = {}  # unit id -> the sample numbers it was fighting at
     for n, snap in enumerate(samples):
         for uid, v in snap.items():
             if v[4]:
-                fought[uid] = n
+                times.setdefault(uid, []).append(n)
+
+    def near_fight(uid, n):
+        ts = times.get(uid, ())
+        i = bisect.bisect_left(ts, n - 10)
+        return i < len(ts) and ts[i] <= n + 10
+
+    for n, snap in enumerate(samples):
         east = sorted((v[2], uid) for uid, v in snap.items() if v[1] == 1 and v[0] not in FLIERS and uid in prev)
         xs = [e[0] for e in east]
         for ua, a in snap.items():
@@ -108,11 +118,11 @@ def passing(samples):
                 continue
             for j in range(bisect.bisect_right(xs, a[2]) - 1, -1, -1):  # east units now at or behind a's x
                 xb, ub = east[j]
-                if a[2] - xb > 40:  # (two samples move a unit < 25)
+                if a[2] - xb > 4 * C.MAX_MARCH / C.TICK:  # (a sample is 2 ticks: two units close at most 4 march steps)
                     break
                 if prev[ua][2] < prev[ub][2] and abs(a[3] - snap[ub][3]) <= PASS_DY:
                     passes += 1
-                    quiet += n - fought.get(ua, -99) > 10 and n - fought.get(ub, -99) > 10
+                    quiet += not near_fight(ua, n) and not near_fight(ub, n)
         prev = snap
     return passes, quiet
 
@@ -300,12 +310,19 @@ def test_no_unit_ever_crabs(matches):
 
 
 def test_the_friends_push_never_makes_a_unit_faster_than_its_speed():
+    """... its march speed while marching (nothing near), its unit speed next to an enemy (plan "Feedback 2026-12-12: a
+    map five screens long" step 2)."""
     for team in (0, 1):
-        g = game()
-        x, y = C.W / 2, C.CASTLE_Y
-        g.units = {i: unit(i, "archer", team, x + (i % 3) * 3, y + (i // 3) * 3) for i in range(1, 10)}  # a tight clump
-        before = {i: (u["x"], u["y"]) for i, u in g.units.items()}
-        tick(g, buildings=False)
-        for i, u in g.units.items():
-            moved = math.hypot(u["x"] - before[i][0], u["y"] - before[i][1])
-            assert moved <= C.UNITS["archer"]["speed"] / C.TICK + 1e-9, (team, i, moved)
+        for foe, cap in ((False, C.MARCH["archer"]), (True, C.UNITS["archer"]["speed"])):
+            g = game()
+            x, y = C.W / 2, C.CASTLE_Y
+            g.units = {i: unit(i, "archer", team, x + (i % 3) * 3, y + (i // 3) * 3) for i in range(1, 10)}  # a clump
+            if foe:  # an enemy Grunt 150 ahead: they brake (within 200 of it) and walk
+                g.units[99] = unit(99, "footman", 1 - team, x + C.fwd(team) * 150, y, "b")
+                g.units[99]["cd"] = g.units[99]["retarget"] = 1e9
+            before = {i: (u["x"], u["y"]) for i, u in g.units.items()}
+            tick(g, buildings=False)
+            for i, u in g.units.items():
+                if i < 99:
+                    moved = math.hypot(u["x"] - before[i][0], u["y"] - before[i][1])
+                    assert moved <= cap / C.TICK + 1e-9, (team, foe, i, moved)
