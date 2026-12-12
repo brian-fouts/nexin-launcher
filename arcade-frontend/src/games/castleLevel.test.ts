@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest";
 import { MAX_LEVEL, UPGRADE_SHOP, clampLevel, otherInfo, levelIncome, levelMult, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems,
   type UpgradeSpec } from "./castleLevel";
 import { shopLayout, tooltip } from "./shopLogic";
-import { CELL_UNITS, LEVEL_TINTS, RECIPES, TILE_UNITS, VIEW, bounds, levelRecipe, levelTier, levelTint } from "./castleBuildingsLogic";
+import { CELL_UNITS, CODE_PIECES, GILT_PAINT, IRON_PAINT, LEVEL_PIECES, LEVEL_SPOTS, RECIPES, TILE_UNITS, VIEW, bounds, codeMesh, levelRecipe,
+  tierParts } from "./castleBuildingsLogic";
+import buildingsSrc from "./castleBuildingsLogic.ts?raw";
+import kitSrc from "./castleKitGeometry.ts?raw";
+import shaderSrc from "./stoneShader.ts?raw";
 import { UnitLists, type UnitDraw } from "./castleUnitLists";
 import castleSrc from "./castle.ts?raw";
 
@@ -51,14 +55,87 @@ describe("buildings: upgraded looks, same square", () => {
     }
   });
 
-  it("the stone tint changes by tier (4, 7, 10) and leaves level 1-3 plain; the recipe itself is untouched", () => {
-    expect([1, 2, 3].map(levelTint)).toEqual([undefined, undefined, undefined]);
-    expect([1, 3, 4, 6, 7, 9, 10].map(levelTier)).toEqual([0, 0, 1, 1, 2, 2, 3]);
-    expect(levelRecipe(RECIPES.barracks, 10).tint).toEqual(LEVEL_TINTS[0][1]);
+  it("no stone tints any more (step 4): levels show as pieces, not colour", () => {
+    expect(buildingsSrc).not.toMatch(/LEVEL_TINTS|levelTint|tint\?:/);
+    expect(kitSrc).not.toMatch(/\.tint\b/);
     expect(levelRecipe(RECIPES.barracks, 1)).toBe(RECIPES.barracks);
     const before = JSON.stringify(RECIPES.tower);
     levelRecipe(RECIPES.tower, 8);
-    expect(JSON.stringify(RECIPES.tower)).toBe(before);
+    expect(JSON.stringify(RECIPES.tower)).toBe(before); // the recipe itself is untouched
+  });
+});
+
+describe("buildings: one piece per level (art brief castle-levels)", () => {
+  const sig = (k: string, l: number) => tierParts(k, l, bounds(RECIPES[k]).half).map((p) => p.piece).sort().join();
+  const TIER: Record<number, string> = { 4: "block", 5: "iron", 6: "slit", 8: "shield", 9: "quoin", 10: "finial" };
+
+  it("every kind has its spots, and L1 is bare", () => {
+    for (const k of CASTLE_KINDS) {
+      expect(LEVEL_SPOTS[k], k).toBeDefined();
+      expect(tierParts(k, 1, bounds(RECIPES[k]).half), k).toEqual([]);
+    }
+    expect(Object.keys(LEVEL_PIECES).map(Number)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it("each level 2-10 changes what is built (something you can point at)", () => {
+    for (const k of CASTLE_KINDS) for (let l = 2; l <= MAX_LEVEL; l++) expect(sig(k, l), `${k} ${l}`).not.toBe(sig(k, l - 1));
+  });
+
+  it("the tiers bring their pieces: notched top at 4, pennants at 7, gilt at 10 (and none before)", () => {
+    for (const k of CASTLE_KINDS) {
+      for (const [l, piece] of Object.entries(TIER)) {
+        const n = Number(l), has = (lv: number) => tierParts(k, lv, bounds(RECIPES[k]).half).some((p) => p.piece === piece || p.piece.startsWith(piece));
+        if (piece === "quoin" || piece === "slit" || piece === "block") { if (n !== 4 || piece !== "block") expect(has(n), `${k} ${piece}`).toBe(true); continue; }
+        expect(has(n), `${k} ${piece}`).toBe(true);
+        expect(has(n - 1), `${k} ${piece} before ${n}`).toBe(false);
+      }
+      const at = (l: number) => tierParts(k, l, bounds(RECIPES[k]).half);
+      expect(at(6).some((p) => p.piece === "pennant"), k).toBe(false);
+      expect(at(7).filter((p) => p.piece === "pennant"), k).toHaveLength(2);
+      expect(at(9).some((p) => p.piece === "gilt" || p.piece === "finial" || p.piece === "shield-gilt"), k).toBe(false);
+      expect(at(10).some((p) => p.piece === "shield-gilt"), k).toBe(true);
+    }
+  });
+
+  it("the added pieces stay a small share: at most 700 triangles at L10 (brief sub-budget)", () => {
+    const tris = (piece: string) => codeMesh(piece as (typeof CODE_PIECES)[number]).pos.length / 9;
+    for (const k of CASTLE_KINDS) {
+      const added = tierParts(k, 10, bounds(RECIPES[k]).half).reduce((n, p) => n + tris(p.piece), 0);
+      expect(added, k).toBeLessThanOrEqual(700);
+    }
+  });
+
+  it("iron is paint 3, gilt is paint 4, the pennant cloth and shield field take the owner's colour", () => {
+    expect(codeMesh("iron").paint).toBe(IRON_PAINT);
+    expect(codeMesh("gilt").paint).toBe(GILT_PAINT);
+    expect(codeMesh("finial").paint).toBe(GILT_PAINT);
+    for (const piece of ["pennant", "shield", "shield-gilt"] as const) {
+      const p = codeMesh(piece).paint as number[];
+      expect(p).toContain(1);
+      expect(p).toContain(piece === "shield-gilt" ? GILT_PAINT : IRON_PAINT);
+    }
+    expect(codeMesh("block").paint).toBe(0);
+  });
+
+  it("code pieces are closed solids with outward normals (or two-sided cloth)", () => {
+    for (const piece of ["block", "iron", "gilt", "buttress", "finial"] as const) {
+      const m = codeMesh(piece);
+      let cx = 0, cz = 0;
+      const n = m.pos.length / 3;
+      for (let i = 0; i < n; i++) { cx += m.pos[i * 3]; cz += m.pos[i * 3 + 2]; }
+      cx /= n; cz /= n;
+      for (let t = 0; t < n; t += 3) { // each triangle's normal points away from the centre axis or up/down
+        const mx = (m.pos[t * 3] + m.pos[t * 3 + 3] + m.pos[t * 3 + 6]) / 3 - cx, mz = (m.pos[t * 3 + 2] + m.pos[t * 3 + 5] + m.pos[t * 3 + 8]) / 3 - cz;
+        const nx = m.normal[t * 3], ny = m.normal[t * 3 + 1], nz = m.normal[t * 3 + 2];
+        expect(nx * mx + nz * mz >= -1e-6 || Math.abs(ny) > 0.3, `${piece} tri ${t / 3}`).toBe(true);
+      }
+    }
+  });
+
+  it("the stone shader knows iron and gilt", () => {
+    expect(shaderSrc).toMatch(/IRON/);
+    expect(shaderSrc).toMatch(/GILT/);
+    expect(shaderSrc).toMatch(/step\(3\.5/);
   });
 });
 

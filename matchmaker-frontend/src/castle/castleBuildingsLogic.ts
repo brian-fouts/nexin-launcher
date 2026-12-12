@@ -16,7 +16,11 @@ export type KitPiece = (typeof KIT_PIECES)[number];
  *  "buildings may add tiny code-built shapes ... ≤ 40 tris"): the Archery Range's target discs (targetMesh); the
  *  Bank's gold coin emblem, the dark "$" on it and its heaps of gold coins (codeMesh; owner 2026-12-11: "the bank
  *  building should look like a bank. at least put like a dollar sign on it or something"). */
-export const CODE_PIECES = ["target", "coin", "dollar", "gold-heap"] as const;
+export const CODE_PIECES = ["target", "coin", "dollar", "gold-heap",
+  // the level tier pieces (docs/art/castle-levels.md, plan 2026-12-12 step 4; levelRecipe): unit boxes in stone,
+  // timber, dark recess, dressed stone, dark iron and gilt; a sloped buttress, a gilt finial, an iron-poled pennant in
+  // the owner's colour, a kite shield (owner's colour field, iron or gilt rim)
+  "block", "plank", "slit", "quoin", "iron", "gilt", "buttress", "finial", "pennant", "shield", "shield-gilt"] as const;
 export type Piece = KitPiece | (typeof CODE_PIECES)[number];
 /** Kit pieces never painted, whatever their colour-map cells (brief 2026-12-10: "never the siege engines' frames"):
  *  grey wood and iron, as on the Catapult Wagon. */
@@ -48,15 +52,20 @@ export const PIECE_BOX: Record<Piece, [number, number, number, number, number]> 
   "coin": [-0.5, 0.5, 1, -0.04, 0.04], // a gold coin 1 across standing on its rim, its face to +z (codeMesh)
   "dollar": [-0.2, 0.2, 0.86, 0.045, 0.045], // the "$" just in front of the coin's face (codeMesh)
   "gold-heap": [-0.5, 0.5, 0.5, -0.5, 0.5], // a low heap of gold coins (codeMesh)
+  // tier pieces: unit boxes standing on the ground (scaled per part), the buttress's wedge in the same box
+  "block": [-0.5, 0.5, 1, -0.5, 0.5], "plank": [-0.5, 0.5, 1, -0.5, 0.5], "slit": [-0.5, 0.5, 1, -0.5, 0.5],
+  "quoin": [-0.5, 0.5, 1, -0.5, 0.5], "iron": [-0.5, 0.5, 1, -0.5, 0.5], "gilt": [-0.5, 0.5, 1, -0.5, 0.5],
+  "buttress": [-0.5, 0.5, 1, -0.5, 0.5],
+  "finial": [-0.28, 0.28, 1, -0.28, 0.28], // an orb and a spike, 1 high
+  "pennant": [-0.04, 0.8, 1, -0.04, 0.04], // the pole at the origin, 1 high; the cloth flies out to +x near the top
+  "shield": [-0.5, 0.5, 1, 0, 0.04], "shield-gilt": [-0.5, 0.5, 1, 0, 0.04], // a kite 1 high, its face to +z
 };
 
 /** One piece placed in a building: position (kit tiles; y up from the ground), turn about y, scale (s, or per axis). */
 export type Part = { piece: Piece; x: number; y: number; z: number; ry: number; sx: number; sy: number; sz: number };
 /** A building: its pieces, or (Bling's Garage) the main castle itself; `draw` = how many kit tiles of the baked image
  *  the game draws per baked tile (1 in Castle Squabble), so the stone grain comes out the same size on screen. */
-export type Recipe = { parts: Part[]; castle?: { half: number }; draw?: number;
-  /** the stone's tint (vertex colour x this, painted parts untouched): an upgraded Castle Squabble building */
-  tint?: [number, number, number] };
+export type Recipe = { parts: Part[]; castle?: { half: number }; draw?: number };
 
 const p = (piece: Piece, x: number, z: number, s: number | [number, number, number] = 1, ry = 0, y = 0): Part => {
   const [sx, sy, sz] = typeof s === "number" ? [s, s, s] : s;
@@ -113,8 +122,13 @@ export const GOLD_PAINT = 2;
 export const GOLD_SRGB = "#e0a92a";
 /** The "$" relief on the coin: the stone's colour shaded this dark (vertex shade), so it reads on the gold. */
 export const DOLLAR_SHADE = 0.22;
-/** A code-built piece: flat lists (three.js order) of positions, normals, uvs and its aPaint (null: from the uvs). */
-export type CodeMesh = { pos: number[]; normal: number[]; uv: number[]; paint: number | null };
+/** aPaint on the tier pieces' dark iron and gilt (docs/art/castle-levels.md "Materials"): the stone shader draws
+ *  IRON_SRGB / GILT_SRGB there, never the player's colour. Still one material. */
+export const IRON_PAINT = 3, GILT_PAINT = 4;
+export const IRON_SRGB = "#4f5357", GILT_SRGB = "#d4a73a";
+/** A code-built piece: flat lists (three.js order) of positions, normals, uvs and its aPaint (null: from the uvs; a
+ *  list: per vertex). */
+export type CodeMesh = { pos: number[]; normal: number[]; uv: number[]; paint: number | number[] | null };
 /** Flat-shaded triangles (each [a, b, c], counter-clockwise seen from outside) to a CodeMesh, uvs on the kit's white
  *  trim cell (the gold ignores it; the "$" is shaded dark). */
 function flat(tris: number[][][], paint: number | null): CodeMesh {
@@ -174,10 +188,69 @@ function heapMesh(): CodeMesh {
   }
   return flat(tris, GOLD_PAINT);
 }
+/** A unit box (x, z -0.5..0.5, y 0..1) without its bottom: 10 triangles. */
+function boxTris(): number[][][] {
+  const c = (x: number, y: number, z: number) => [x - 0.5, y, z - 0.5];
+  const q = (a: number[], b: number[], d: number[], e: number[]) => [[a, b, d], [a, d, e]];
+  return [
+    ...q(c(0, 0, 1), c(1, 0, 1), c(1, 1, 1), c(0, 1, 1)), // front (+z)
+    ...q(c(1, 0, 0), c(0, 0, 0), c(0, 1, 0), c(1, 1, 0)), // back
+    ...q(c(1, 0, 1), c(1, 0, 0), c(1, 1, 0), c(1, 1, 1)), // +x
+    ...q(c(0, 0, 0), c(0, 0, 1), c(0, 1, 1), c(0, 1, 0)), // -x
+    ...q(c(0, 1, 1), c(1, 1, 1), c(1, 1, 0), c(0, 1, 0)), // top
+  ];
+}
+/** The buttress: a wedge in the unit box, full height at the back (-z), sloping down to a low front face. */
+function buttressTris(): number[][][] {
+  const f = 0.18, A = [-0.5, 0, -0.5], B = [0.5, 0, -0.5], C = [0.5, 1, -0.5], D = [-0.5, 1, -0.5];
+  const E = [-0.5, 0, 0.5], F = [0.5, 0, 0.5], G = [0.5, f, 0.5], H = [-0.5, f, 0.5];
+  return [[B, A, D], [B, D, C], [E, F, G], [E, G, H], [H, G, C], [H, C, D], [F, B, C], [F, C, G], [A, E, H], [A, H, D]];
+}
+/** The finial: an orb (an octahedron, radius 0.28) under a four-sided spike to y = 1. */
+function finialTris(): number[][][] {
+  const r = 0.28, cy = 0.28, top = [0, cy + r, 0], bot = [0, cy - r, 0];
+  const ring = [[r, cy, 0], [0, cy, -r], [-r, cy, 0], [0, cy, r]];
+  const tris: number[][][] = [];
+  for (let i = 0; i < 4; i++) { const a = ring[i], b = ring[(i + 1) % 4]; tris.push([a, b, top], [b, a, bot]); }
+  const s = 0.09, y0 = cy + r * 0.8, sp = [[s, y0, s], [s, y0, -s], [-s, y0, -s], [-s, y0, s]];
+  for (let i = 0; i < 4; i++) tris.push([sp[i], sp[(i + 1) % 4], [0, 1, 0]]);
+  return tris;
+}
+/** Triangles moved and scaled: each vertex (x, y, z) -> (x * k[0] + o[0], ...). */
+const xf = (tris: number[][][], k: number[], o: number[]) => tris.map((t) => t.map((v) => v.map((c, i) => c * k[i] + o[i])));
+/** Two-sided flat triangles (the pennant's cloth). */
+const twoSided = (tris: number[][][]) => [...tris, ...tris.map(([a, b, c]) => [a, c, b])];
+/** Several flat-shaded parts, each with its own aPaint, as one CodeMesh (per-vertex paint). */
+function parts(list: [number[][][], number][]): CodeMesh {
+  const out: CodeMesh = { pos: [], normal: [], uv: [], paint: [] };
+  for (const [tris, paint] of list) {
+    const m = flat(tris, paint);
+    out.pos.push(...m.pos); out.normal.push(...m.normal); out.uv.push(...m.uv);
+    (out.paint as number[]).push(...new Array(m.pos.length / 3).fill(paint));
+  }
+  return out;
+}
+/** The kite shield's outline (1 high, 1 across), fanned from inside. */
+function kite(z: number, k: number, cy = 0.55): number[][][] {
+  const pts = [[-0.5, 1], [0.5, 1], [0.5, 0.5], [0, 0], [-0.5, 0.5]].map(([x, y]) => [x * k, cy + (y - cy) * k, z]);
+  return pts.map((p, i) => [[0, cy, z], p, pts[(i + 1) % pts.length]].map((v) => v as number[])).map(([c, a, b]) => [c, b, a]);
+}
 /** A code-built piece's mesh (CODE_PIECES). */
 export function codeMesh(piece: (typeof CODE_PIECES)[number]): CodeMesh {
   if (piece === "target") return { ...targetMesh(), paint: null };
-  return piece === "coin" ? coinMesh() : piece === "dollar" ? dollarMesh() : heapMesh();
+  if (piece === "coin") return coinMesh();
+  if (piece === "dollar") return dollarMesh();
+  if (piece === "gold-heap") return heapMesh();
+  if (piece === "buttress") return flat(buttressTris(), 0);
+  if (piece === "finial") return flat(finialTris(), GILT_PAINT);
+  if (piece === "iron") return flat(boxTris(), IRON_PAINT);
+  if (piece === "gilt") return flat(boxTris(), GILT_PAINT);
+  if (piece === "pennant") return parts([
+    [xf(boxTris(), [0.08, 1, 0.08], [0, 0, 0]), IRON_PAINT],
+    [twoSided([[[0.04, 0.97, 0], [0.04, 0.65, 0], [0.5, 0.81, 0]], [[0.04, 0.97, 0], [0.5, 0.81, 0], [0.8, 0.9, 0]],
+      [[0.04, 0.65, 0], [0.8, 0.72, 0], [0.5, 0.81, 0]]]), 1]]);
+  if (piece === "shield" || piece === "shield-gilt") return parts([[kite(0, 1), piece === "shield" ? IRON_PAINT : GILT_PAINT], [kite(0.04, 0.74), 1]]);
+  return flat(boxTris(), 0); // block, plank, slit, quoin: stone, shaded per piece (castleKitGeometry PIECE_SHADE)
 }
 /** The Bank's coin emblem: on the tower's front face, in front of the windowed storey (x, z), its foot at height y,
  *  `s` across (kit tiles). */
@@ -366,19 +439,180 @@ export function alphaFaults(rgba: Uint8ClampedArray | Uint8Array, w: number, h: 
 }
 
 /** Castle Squabble building levels (castleLevel.ts; owner 2026-12-11: "the towers should also look upgraded ... they
- *  must still sit in the same square without bleeding into neighboring squares"): each level above 1 raises the
- *  building by LEVEL_RISE of its height (every piece's height and the height it stands at; flags keep their own size
- *  and ride up), never wider (bounds().half unchanged), and from level 4 its stone takes a richer tint by tier. */
+ *  must still sit in the same square without bleeding into neighboring squares"; owner 2026-12-12: "buildings also
+ *  need to show they have been upgraded"): each level above 1 raises the building by LEVEL_RISE of its height (every
+ *  piece's height and the height it stands at; flags, pennants and the finial keep their own size and ride up), never
+ *  wider (bounds().half unchanged), and adds one small tier piece (docs/art/castle-levels.md, cumulative): L2 a stack
+ *  of stone blocks and boards, L3 a stone pillar, L4 fortified (a crenellated parapet, or buttresses on kinds that
+ *  already have battlements; twin crenel-capped pillars), L5 iron caps and an iron base band, L6 arrow slits, L7
+ *  dressed (iron straps, pennants in the owner's colour on the pillars), L8 a shield over the door, L9 dressed-stone
+ *  quoins, L10 gilded (a gilt finial on top, a gilt ridge cap, gilt pole caps and shield rim). Stone stays grey. */
 export const LEVEL_RISE = 0.03;
-/** [from level, stone tint]: pale limestone, honey sandstone, gold. Below the first: plain grey stone. */
-export const LEVEL_TINTS: [number, [number, number, number]][] = [[10, [1.3, 1.04, 0.5]], [7, [1.14, 1.0, 0.76]], [4, [1.1, 1.07, 0.98]]];
-export const levelTint = (lvl: number): [number, number, number] | undefined => LEVEL_TINTS.find(([from]) => lvl >= from)?.[1];
-/** The tint tier of a level (0 = plain), for cache keys and tests. */
-export const levelTier = (lvl: number) => { const i = LEVEL_TINTS.findIndex(([from]) => lvl >= from); return i < 0 ? 0 : LEVEL_TINTS.length - i; };
+/** The tier piece each level adds (L2-L10), for tests and the review page. */
+export const LEVEL_PIECES: Record<number, string> = { 2: "stone stack", 3: "pillar", 4: "parapet or buttresses, twin pillars",
+  5: "iron caps and base band", 6: "arrow slits", 7: "iron straps and pennants", 8: "shield over the door", 9: "quoins",
+  10: "gilt finial, ridge, pole caps and shield rim" };
+
+/** Where a kind's tier pieces go (kit tiles, its foot at the origin; +z = the camera side): `body` = the main body's
+ *  box (centre x, z, half width, half depth, wall top), `parapet` = a crenellated ring at the wall top ("ring"), a row
+ *  along the back ("back") or buttresses on its front corners (already battlemented: "buttress"); `fl` / `fr` = the
+ *  pillars' spots (default the front corners), `pw` their width, `eaves` the height they scale with; `slits` [x, y, z]
+ *  on the camera face; `door` [x, y, z, size] for the shield; `top` [x, y, z, size] for the finial; `ridge` [x, y, z,
+ *  length, ry] for the gilt ridge cap; `open`: no band or straps across the front (an open shed). */
+export type LevelSpots = { body: [number, number, number, number, number]; parapet: "ring" | "back" | "buttress";
+  fl?: [number, number]; fr?: [number, number]; pw?: number; eaves: number; slits: [number, number, number][];
+  door: [number, number, number, number]; top: [number, number, number, number]; ridge?: [number, number, number, number, number];
+  open?: boolean; ringY?: number;
+  /** a hexagonal main body (kit hexagon towers: flats facing ±z): its apothem; rings follow its six faces */
+  hex?: number;
+  /** the pennants fly back (-z) instead of inward: narrow kinds, where they would cross the camera face */
+  backPennants?: boolean };
+export const LEVEL_SPOTS: Record<string, LevelSpots> = {
+  barracks: { body: [-0.18, -0.18, 0.25, 0.25, 0.848], parapet: "ring", eaves: 0.848, slits: [[-0.39, 0.12, 0.07], [0.03, 0.12, 0.07]],
+    door: [-0.18, 0.35, 0.075, 0.13], top: [-0.18, 1.415, -0.18, 0.13] },
+  range: { body: [0, -0.3, 0.13, 0.12, 0.55], hex: 0.118, parapet: "ring", eaves: 0.55, slits: [[-0.06, 0.28, -0.17], [0.06, 0.28, -0.17]],
+    door: [0, 0.16, 0.31, 0.12], top: [0, 0.9, -0.3, 0.12] },
+  archery: { body: [0, -0.3, 0.45, 0.16, 0.42], parapet: "back", eaves: 0.42, open: true, slits: [[-0.2, 0.47, -0.44], [0, 0.47, -0.44], [0.2, 0.47, -0.44]],
+    door: [0, 0.14, -0.4, 0.12], top: [0, 0.52, -0.27, 0.09], ridge: [0, 0.515, -0.27, 0.86, 0] },
+  kennel: { body: [0.06, 0.16, 0.17, 0.12, 0.62], parapet: "buttress", eaves: 0.62, slits: [[-0.06, 0.45, 0.29], [0.18, 0.45, 0.29]],
+    door: [0.06, 0.5, 0.3, 0.12], top: [0, 1.32, -0.2, 0.12] },
+  stable: { body: [0, 0, 0.25, 0.25, 0.79], parapet: "ring", eaves: 0.79, slits: [[-0.18, 0.4, 0.26], [0.18, 0.4, 0.26]],
+    door: [0, 0.6, 0.31, 0.12], top: [-0.25, 1.24, -0.25, 0.1] },
+  quarry: { body: [0.04, 0.38, 0.13, 0.05, 0.5], parapet: "buttress", eaves: 0.6, slits: [[-0.06, 0.3, 0.44], [0.14, 0.3, 0.44]],
+    door: [0.04, 0.5, 0.45, 0.11], top: [0, 1.37, -0.02, 0.12] },
+  mage: { body: [0, 0, 0.135, 0.125, 0.655], hex: 0.133, parapet: "ring", backPennants: true, pw: 0.05, fl: [-0.135, 0.135], fr: [0.135, 0.135], eaves: 0.655,
+    slits: [[-0.05, 0.4, 0.135], [0.05, 0.4, 0.135]], door: [0, 0.22, 0.135, 0.09], top: [0, 1.76, 0, 0.1] },
+  workshop: { body: [-0.32, -0.32, 0.22, 0.22, 0.4], parapet: "ring", fr: [0.5, -0.5], eaves: 0.4, slits: [[-0.48, 0.2, -0.09], [-0.16, 0.2, -0.09]],
+    door: [-0.32, 0.43, -0.09, 0.1], top: [-0.32, 0.74, -0.12, 0.09], ridge: [-0.32, 0.735, -0.32, 0.42, Math.PI / 2] },
+  roost: { body: [0, -0.04, 0.22, 0.2, 1.8], hex: 0.196, parapet: "buttress", eaves: 0.9, slits: [[-0.07, 0.9, 0.17], [0.07, 0.9, 0.17], [0, 1.3, 0.17]],
+    door: [0, 0.3, 0.17, 0.12], top: [0, 1.87, -0.04, 0.14] },
+  aerie: { body: [0, 0, 0.2, 0.1, 0.6], parapet: "buttress", eaves: 0.8, slits: [[-0.28, 0.8, 0.15], [0.28, 0.8, 0.15]],
+    door: [0, 0.3, 0.1, 0.12], top: [0.28, 1.46, 0, 0.14] },
+  tower: { body: [0, 0, 0.24, 0.24, 1.16], parapet: "buttress", backPennants: true, eaves: 0.9, slits: [[-0.12, 0.25, 0.245], [0.12, 0.25, 0.245]],
+    door: [0, 0.6, 0.245, 0.12], top: [-0.19, 1.16, -0.19, 0.12] },
+  shrine: { body: [0, 0, 0.14, 0.12, 0.805], hex: 0.118, parapet: "ring", eaves: 0.6, slits: [[-0.06, 0.55, 0.13], [0.06, 0.55, 0.13]],
+    door: [0, 0.3, 0.135, 0.11], top: [0, 1.22, 0, 0.12] },
+  bank: { body: [-0.1, -0.06, 0.23, 0.23, 1.01], parapet: "ring", eaves: 0.9, slits: [[-0.28, 0.4, 0.175], [0.08, 0.4, 0.175]],
+    door: [-0.1, 0.29, 0.18, 0.11], top: [-0.1, 1.55, -0.06, 0.12] },
+};
+
+const box = (piece: Piece, x: number, y: number, z: number, w: number, h: number, d: number, ry = 0): Part =>
+  ({ piece, x, y, z, ry, sx: w, sy: h, sz: d });
+/** A ring of thin slabs round the main body at height y (h high, t thick, just outside its faces): four round its
+ *  box, or six round a hexagonal body (`hex`, thinner where the footprint `half` needs it); `open`: no front slab. */
+function ringAround(piece: Piece, sp: LevelSpots, y: number, h: number, t: number, half: number): Part[] {
+  const [x, z, hw, hd] = sp.body;
+  if (sp.hex) {
+    const a = sp.hex, tt = Math.max(0.006, Math.min(t, half / 1.155 - a)), side = 2 * (a + tt) / Math.sqrt(3);
+    return hexFaces(sp, a + tt / 2).map(([fx, fz, ry]) => box(piece, fx, y, fz, side, h, tt, ry));
+  }
+  const out = [box(piece, x, y, z - hd - t / 2, 2 * hw + 2 * t, h, t), box(piece, x - hw - t / 2, y, z, t, h, 2 * hd),
+    box(piece, x + hw + t / 2, y, z, t, h, 2 * hd)];
+  if (!sp.open) out.push(box(piece, x, y, z + hd + t / 2, 2 * hw + 2 * t, h, t));
+  return out;
+}
+/** A hexagonal body's six faces at distance r from its centre: [x, z, ry] (a slab's long side along the face). */
+function hexFaces(sp: LevelSpots, r: number): [number, number, number][] {
+  const [x, z] = sp.body;
+  return [0, 1, 2, 3, 4, 5].map((k) => {
+    const a = Math.PI / 6 + k * Math.PI / 3; // the face normals: ±z and the four diagonals (flats face the camera)
+    const nx = Math.cos(a + Math.PI / 3), nz = Math.sin(a + Math.PI / 3);
+    return [x + nx * r, z + nz * r, -Math.atan2(nz, nx) + Math.PI / 2] as [number, number, number];
+  });
+}
+
+/** A kind's tier pieces at `lvl` (cumulative; none at L1), before the rise. */
+export function tierParts(kind: string, lvl: number, half: number): Part[] {
+  const sp = LEVEL_SPOTS[kind];
+  if (!sp || lvl <= 1) return [];
+  const pw = sp.pw ?? 0.09, m = pw * 0.65 + 0.004;
+  const fl = sp.fl ?? [-(half - m), half - m], fr = sp.fr ?? [half - m, half - m];
+  const out: Part[] = [];
+  const [bx, bz, hw, hd, top] = sp.body;
+  // L2: a stack of three stone blocks and two boards (front-left), until L4 puts a pillar there
+  if (lvl < 4) {
+    const s = pw * 1.1, [x, z] = fl;
+    out.push(box("block", x - s * 0.3, 0, z, s, s * 0.8, s), box("block", x + s * 0.35, 0, z - s * 0.1, s * 0.8, s * 0.7, s * 0.8),
+      box("block", x, s * 0.8, z, s * 0.8, s * 0.7, s * 0.8),
+      box("plank", x, s * 1.5, z, s * 2, s * 0.15, s * 0.35, 0.3), box("plank", x, s * 1.65, z, s * 1.9, s * 0.15, s * 0.35, -0.5));
+  }
+  // L3: a stone pillar at the front-right, plain cap; L4: twins, taller, crenel caps; L5: their caps iron
+  const pillars = lvl >= 4 ? [fl, fr] : lvl >= 3 ? [fr] : [];
+  const ph = (lvl >= 4 ? 0.6 : 0.45) * sp.eaves;
+  const capY = ph, cap = lvl >= 5 ? "iron" : "block", cw = pw * 1.3, ch = pw * 0.35;
+  for (const [x, z] of pillars) {
+    out.push(box("block", x, 0, z, pw, ph, pw), box(cap, x, capY, z, cw, ch, cw));
+    if (lvl >= 4) for (const dx of [-1, 1]) out.push(box("block", x + dx * cw * 0.3, capY + ch, z, cw * 0.32, pw * 0.4, cw * 0.9));
+    // L7: a pennant in the owner's colour on each pillar, flying inward; L10: a gilt cap on its pole
+    const poleY = capY + ch, size = Math.min(0.32, sp.eaves * 0.5);
+    const ry = sp.backPennants ? Math.PI / 2 : x > bx ? Math.PI : 0;
+    if (lvl >= 7) out.push({ piece: "pennant", x, y: poleY, z, ry, sx: size, sy: size, sz: size });
+    if (lvl >= 10) out.push(box("gilt", x, poleY + size, z, 0.035, 0.035, 0.035));
+  }
+  // L4: fortified
+  if (lvl >= 4) {
+    const t = 0.03, y = sp.ringY ?? top;
+    if (sp.parapet === "ring" && sp.hex) {
+      out.push(...ringAround("block", sp, y - 0.05, 0.07, t, half));
+      for (const [fx, fz, ry] of hexFaces(sp, sp.hex + 0.012)) out.push(box("block", fx, y + 0.02, fz, 0.05, 0.045, 0.024, ry));
+    } else if (sp.parapet === "ring") {
+      out.push(...ringAround("block", sp, y - 0.05, 0.07, t, half));
+      for (const sx of [-1, 1]) for (const k of [-0.6, 0, 0.6]) {
+        out.push(box("block", bx + sx * (hw + t / 2), y + 0.02, bz + k * hd, t * 1.2, 0.045, Math.min(0.06, hd * 0.3)));
+        if (k !== 0) out.push(box("block", bx + k * hw, y + 0.02, bz + sx * (hd + t / 2), Math.min(0.06, hw * 0.3), 0.045, t * 1.2));
+      }
+    } else if (sp.parapet === "back") {
+      const z = bz - hd - t / 2;
+      out.push(box("block", bx, y + 0.06, z, 2 * hw, 0.05, t));
+      for (let i = 0; i < 6; i++) out.push(box("block", bx - hw + (i + 0.5) * (2 * hw / 6), y + 0.11, z, 0.06, 0.05, t * 1.2));
+    } else {
+      for (const sx of [-1, 1]) out.push(box("buttress", bx + sx * (hw - 0.04), 0, bz + hd + 0.05, 0.08, Math.min(0.45, top * 0.4), 0.1));
+    }
+  }
+  // L5: an iron band round the base course
+  if (lvl >= 5) out.push(...ringAround("iron", sp, 0.02, 0.045, 0.014, half));
+  // L6: arrow slits (dark recesses) on the camera face
+  if (lvl >= 6) for (const [x, y, z] of sp.slits) out.push(box("slit", x, y, z, 0.03, 0.1, 0.014));
+  // L7: two iron straps round the main body
+  if (lvl >= 7) for (const f of [0.38, 0.72]) out.push(...ringAround("iron", sp, top * f, 0.03, 0.012, half));
+  // L8: a kite shield over the door (field in the owner's colour); L10: its rim gilt
+  if (lvl >= 8) { const [x, y, z, s] = sp.door; out.push({ piece: lvl >= 10 ? "shield-gilt" : "shield", x, y, z, ry: 0, sx: s * 0.8, sy: s, sz: s }); }
+  // L9: dressed-stone quoins up the body's two front corners (a round or open body: up the pillars' fronts)
+  if (lvl >= 9 && !sp.open && !sp.hex) for (const sx of [-1, 1]) for (const [i, f] of [0.12, 0.42, 0.72].entries()) {
+    const w = i % 2 ? 0.045 : 0.065;
+    out.push(box("quoin", bx + sx * (hw - w / 2 + 0.006), top * f, bz + hd + 0.006 - 0.03, w, 0.08, 0.06));
+  }
+  if (lvl >= 9 && (sp.open || sp.hex)) for (const [x, z] of [fl, fr]) for (const [i, f] of [0.1, 0.45, 0.8].entries()) {
+    const w = pw * (i % 2 ? 1.1 : 1.25);
+    out.push(box("quoin", x, ph * f, z, w, ph * 0.14, w));
+  }
+  // L10: gilded: a finial on the highest point, a ridge cap
+  if (lvl >= 10) {
+    const [x, y, z, s] = sp.top;
+    out.push({ piece: "finial", x, y, z, ry: 0, sx: s * 1.3, sy: s * 1.5, sz: s * 1.3 });
+    if (sp.ridge) { const [rx, ry0, rz, len, ry] = sp.ridge; out.push(box("gilt", rx, ry0, rz, len, 0.025, 0.03, ry)); }
+  }
+  // never past the building's own footprint (bounds().half unchanged: inside its square): nudged in where needed
+  for (const q of out) {
+    const [x0, x1, , z0, z1] = PIECE_BOX[q.piece], c = Math.cos(q.ry), sn = Math.sin(q.ry);
+    let ex = [Infinity, -Infinity], ez = [Infinity, -Infinity]; // (world box of the part)
+    for (const [px, pz] of [[x0, z0], [x0, z1], [x1, z0], [x1, z1]]) {
+      const x = px * q.sx, z = pz * q.sz, wx = q.x + x * c + z * sn, wz = q.z - x * sn + z * c;
+      ex = [Math.min(ex[0], wx), Math.max(ex[1], wx)]; ez = [Math.min(ez[0], wz), Math.max(ez[1], wz)];
+    }
+    q.x -= Math.max(0, ex[1] - half) - Math.max(0, -half - ex[0]);
+    q.z -= Math.max(0, ez[1] - half) - Math.max(0, -half - ez[0]);
+  }
+  return out;
+}
+
+/** Pieces that keep their own size when a level raises the building (they ride up). */
+const NO_STRETCH: readonly Piece[] = ["flag", "pennant", "finial", "gilt"];
 
 export function levelRecipe(r: Recipe, lvl: number): Recipe {
   if (lvl <= 1) return r;
   const k = 1 + LEVEL_RISE * (lvl - 1);
-  return { ...r, tint: levelTint(lvl),
-    parts: r.parts.map((q) => ({ ...q, y: q.y * k, sy: q.piece === "flag" ? q.sy : q.sy * k })) };
+  const kind = Object.keys(RECIPES).find((n) => RECIPES[n] === r);
+  const parts = [...r.parts, ...(kind ? tierParts(kind, lvl, bounds(r).half) : [])];
+  return { ...r, parts: parts.map((q) => ({ ...q, y: q.y * k, sy: NO_STRETCH.includes(q.piece) ? q.sy : q.sy * k })) };
 }

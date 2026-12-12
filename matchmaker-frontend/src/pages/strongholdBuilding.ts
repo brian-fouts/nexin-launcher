@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { flatten } from '../stronghold/td/render/art'
 import { loadRock } from '../castle/stoneShader'
-import { GRAIN_UNITS, RECIPES, TILE_UNITS } from '../castle/castleBuildingsLogic'
+import { GRAIN_UNITS, RECIPES, TILE_UNITS, levelRecipe } from '../castle/castleBuildingsLogic'
 import { BakeRig, buildingMaterial, loadKit, recipeGeometry, type Kit } from '../castle/castleKitGeometry'
 import { buildMerchantStall } from '../castle/merchantStall'
 import { BUILDING, gameViewSize } from './strongholdLogic'
@@ -23,13 +23,14 @@ export class BuildingActor {
   private geo: THREE.BufferGeometry | null = null
   private mat: THREE.Material | null = null
 
-  private constructor(at: THREE.Vector3, readonly kind: string, private kit: Kit | null, private rock: THREE.Texture | null, color: string) {
+  private constructor(at: THREE.Vector3, readonly kind: string, private kit: Kit | null, private rock: THREE.Texture | null, color: string,
+    readonly level = 1) {
     this.position.copy(at)
     this.object.position.copy(at)
     this.player.value.set(color)
     if (kind === SHOP.kind) { this.shop(); return }
     if (!kit) return
-    this.geo = recipeGeometry(kit, RECIPES[kind])
+    this.geo = recipeGeometry(kit, levelRecipe(RECIPES[kind], level)) // the game's building at its level (tier pieces, art step 4)
     if (!this.geo) return
     // grain: grainScale() repeats per kit tile, the building here is BUILDING.metres a tile
     this.mat = buildingMaterial(kit, rock, { value: TILE_UNITS / GRAIN_UNITS / BUILDING.metres }, this.player)
@@ -44,11 +45,11 @@ export class BuildingActor {
     this.size = Math.max(s.x, s.y, s.z) * BUILDING.metres * 1.8 // framed with room round it
   }
 
-  static async load(at: THREE.Vector3, kind: string, color: string): Promise<BuildingActor> {
+  static async load(at: THREE.Vector3, kind: string, color: string, level = 1): Promise<BuildingActor> {
     if (kind === SHOP.kind) return new BuildingActor(at, kind, null, null, color)
     const [kit, rock] = await Promise.all([loadKit(flatten), loadRock().catch(() => null)])
     if (!RECIPES[kind]) throw new Error(`no building recipe "${kind}"`)
-    return new BuildingActor(at, kind, kit, rock, color)
+    return new BuildingActor(at, kind, kit, rock, color, level)
   }
 
   /** The shared shop stall, centred on the actor, lanterns lit. No player colour: every side's stall is the same. */

@@ -4,7 +4,7 @@
 // 2026-12-09: "features of the buildings should contain that color. mostly rooftops and trim - NOT stone"): the
 // painted parts (aPaint = 1: roofs, flags, doors, wooden trim) take the player's colour; stone stays grey.
 import * as THREE from "three";
-import { GOLD_SRGB, isPaintUV } from "./castleBuildingsLogic";
+import { GILT_SRGB, GOLD_SRGB, IRON_SRGB, isPaintUV } from "./castleBuildingsLogic";
 
 let rockP: Promise<THREE.Texture> | null = null;
 /** The CC0 rock texture, loaded once, repeating. */
@@ -29,6 +29,9 @@ export const PAINT_ROUGHNESS = 0.75;
 /** The Bank's gold (aPaint = GOLD_PAINT): its colour (three.js converts the sRGB to linear) and a little sheen. */
 export const GOLD = { value: new THREE.Color(GOLD_SRGB) };
 export const GOLD_ROUGHNESS = 0.45;
+/** The level tier pieces' dark iron and gilt (aPaint IRON_PAINT 3 / GILT_PAINT 4; docs/art/castle-levels.md). */
+export const IRON = { value: new THREE.Color(IRON_SRGB) }, GILT = { value: new THREE.Color(GILT_SRGB) };
+export const IRON_ROUGHNESS = 0.6, GILT_ROUGHNESS = 0.35;
 
 /** Gives `geo` its `aPaint` attribute (1 on the kit's roof-blue and timber texels, 0 elsewhere: isPaintUV), once. A
  *  geometry without one renders as stone everywhere (WebGL's default attribute value is 0). */
@@ -60,24 +63,32 @@ export function stone(m: THREE.Material, rock: THREE.Texture | null, scale: numb
     sh.uniforms.uScale = typeof scale === "number" ? { value: scale } : scale;
     sh.uniforms.uPlayer = player;
     sh.uniforms.uGold = GOLD;
+    sh.uniforms.uIron = IRON;
+    sh.uniforms.uGilt = GILT;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aPaint; varying float vPaint; varying vec3 vGPos; varying vec3 vGNorm;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvPaint = aPaint; vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNorm = normalize(mat3(modelMatrix) * objectNormal);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uRock; uniform float uScale; uniform vec3 uPlayer; uniform vec3 uGold; varying float vPaint; varying vec3 vGPos; varying vec3 vGNorm;")
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uRock; uniform float uScale; uniform vec3 uPlayer; uniform vec3 uGold; uniform vec3 uIron; uniform vec3 uGilt; varying float vPaint; varying vec3 vGPos; varying vec3 vGNorm;")
       .replace("#include <map_fragment>", `#include <map_fragment>
         vec3 bw = pow(abs(vGNorm), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
         vec3 grain = texture2D(uRock, vGPos.zy * uScale).rgb * bw.x + texture2D(uRock, vGPos.xz * uScale).rgb * bw.y + texture2D(uRock, vGPos.xy * uScale).rgb * bw.z;
         float lum = dot(grain, vec3(0.299, 0.587, 0.114));
         float g0 = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-        float gold = step(1.5, vPaint); // aPaint = GOLD_PAINT: the Bank's coin and gold heaps, never the player's colour
-        float paint = step(0.5, vPaint) - gold;
+        float gold = step(1.5, vPaint) - step(2.5, vPaint); // aPaint = GOLD_PAINT: the Bank's coin and gold heaps, never the player's colour
+        float iron = step(2.5, vPaint) - step(3.5, vPaint); // IRON_PAINT: tier bands, caps, poles, shield rims
+        float gilt = step(3.5, vPaint); // GILT_PAINT: the L10 finial, ridge, caps and rim
+        float paint = step(0.5, vPaint) - step(1.5, vPaint);
         vec3 toned = mix(vec3(g0), diffuseColor.rgb, 0.03) * 0.8; // neutral grey stone: 3% of the kit's hue (art-director: walls read beige next to the paving) (owner: "all of the buildings are brown")
         vec3 stoneC = toned * (0.35 + lum * 1.45);
         vec3 paintC = uPlayer * mix(1.0, 0.35 + lum * 1.45, 0.5); // the player's colour, the grain at half strength
         diffuseColor.rgb = mix(stoneC, paintC, paint);
-        diffuseColor.rgb = mix(diffuseColor.rgb, uGold * mix(1.0, 0.35 + lum * 1.45, 0.25), gold);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, uGold * mix(1.0, 0.35 + lum * 1.45, 0.25), gold);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uIron * mix(1.0, 0.35 + lum * 1.45, 0.35), iron); // a little grain: forged, not plastic
+        diffuseColor.rgb = mix(diffuseColor.rgb, uGilt * mix(1.0, 0.35 + lum * 1.45, 0.2), gilt);`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, ${PAINT_ROUGHNESS.toFixed(2)}, step(0.5, vPaint));
-        roughnessFactor = mix(roughnessFactor, ${GOLD_ROUGHNESS.toFixed(2)}, step(1.5, vPaint));`);
+        roughnessFactor = mix(roughnessFactor, ${GOLD_ROUGHNESS.toFixed(2)}, step(1.5, vPaint));
+        roughnessFactor = mix(roughnessFactor, ${IRON_ROUGHNESS.toFixed(2)}, step(2.5, vPaint));
+        roughnessFactor = mix(roughnessFactor, ${GILT_ROUGHNESS.toFixed(2)}, step(3.5, vPaint));`);
   };
   c.customProgramCacheKey = () => "stone-paint";
   return c;

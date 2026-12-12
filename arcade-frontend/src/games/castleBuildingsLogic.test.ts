@@ -225,7 +225,7 @@ describe("ownership = the player's colour on roofs, flags, doors and trim; stone
     expect(/vec3 stoneC = [^;]*;/.exec(shaderSrc)![0]).not.toMatch(/uPlayer/); // stone never tinted
     expect(Number(/mix\(vec3\(g0\), diffuseColor\.rgb, ([0-9.]+)\)/.exec(shaderSrc)![1])).toBeLessThanOrEqual(0.05); // neutral (art-director: walls read beige)
     expect(PAINT_ROUGHNESS).toBe(0.75);
-    expect(bakeSrc).toMatch(/if \(paint\.getX\(i\) > 0\.5\) col\.fill\(1, [^;]*;\s*else \{ col\[i \* 3\] = shade \* tint\[0\]/); // rock/door shades and level tints never touch a painted part
+    expect(bakeSrc).toMatch(/if \(paint\.getX\(i\) > 0\.5\) col\.fill\(1, [^;]*;\s*else col\.fill\(shade, /); // rock/door/tier shades never touch a painted part
   });
   it("each Castle Squabble side's colour is its first seated player's (seat order, bots included)", () => {
     expect(sideColors([{ tm: 0, c: 0 }, { tm: 1, c: 1 }, { tm: 0, c: 2 }])).toEqual([0, 1]);
@@ -448,8 +448,8 @@ describe("the Bank reads as a bank (owner 2026-12-11: \"at least put like a doll
   });
 
   it("gold in the one shared material: aPaint 2 draws the gold, never the player's colour; a warm gold, not stone grey", () => {
-    expect(shaderSrc).toMatch(/float gold = step\(1\.5, vPaint\);/);
-    expect(shaderSrc).toMatch(/float paint = step\(0\.5, vPaint\) - gold;/);
+    expect(shaderSrc).toMatch(/float gold = step\(1\.5, vPaint\) - step\(2\.5, vPaint\);/);
+    expect(shaderSrc).toMatch(/float paint = step\(0\.5, vPaint\) - step\(1\.5, vPaint\);/);
     expect(shaderSrc).toMatch(/diffuseColor\.rgb = mix\(diffuseColor\.rgb, uGold [^;]*, gold\);/);
     expect(kitSrc).toMatch(/q\.piece === "dollar"\) piece\.userData\.shade = DOLLAR_SHADE/);
     expect((kitSrc.match(/\bstone\(/g) ?? []).length).toBe(1);

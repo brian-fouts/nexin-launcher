@@ -1,6 +1,6 @@
 // Stronghold: the towers and buildings our games use, one at a time (owner: a quick look, for feedback).
 import { useEffect, useRef, useState } from 'react'
-import { BUILDINGS, GROUPS, LEVELS, STAGES, startBuilding, type Building } from './strongholdLogic'
+import { BUILDINGS, GROUPS, LEVELS, SQUABBLE_LEVELS, STAGES, startBuilding, type Building } from './strongholdLogic'
 import { PLAYER_COLORS } from './menagerieLogic'
 import type { StrongholdScene } from './strongholdScene'
 import './menagerie.css'
@@ -42,10 +42,15 @@ export default function Stronghold() {
 
   function pick(x: Building) {
     setB(x)
+    rebuild(x, level)
+  }
+
+  /** (Re)builds `x` at level `l` (a Castle Squabble building's level adds its tier pieces). */
+  function rebuild(x: Building, l: number) {
     const s = sceneRef.current
     if (!s) return
     setLoading(`Building ${x.name}…`)
-    s.show(x, level, stage, burning).then(() => setLoading(null), (e) => setLoading(`Could not build ${x.name}: ${String(e)}`))
+    s.show(x, l, stage, burning).then(() => setLoading(null), (e) => setLoading(`Could not build ${x.name}: ${String(e)}`))
   }
 
   return (
@@ -94,6 +99,14 @@ export default function Stronghold() {
               <button className={'mng-btn' + (burning ? ' on' : '')} onClick={() => { const f = !burning; setBurning(f); sceneRef.current?.setBurning(f) }}>Burning</button>
             </>)}
           </div>
+          {b.kind === 'squabble' && (
+            <div className="mng-detail">
+              Level:
+              {SQUABBLE_LEVELS.map((l) => (
+                <button key={l} className={'mng-btn' + (level === l ? ' on' : '')} disabled={!!loading} onClick={() => { setLevel(l); rebuild(b, l) }}>{l}</button>
+              ))}
+            </div>
+          )}
           {b.colors && (
             <div className="mng-detail mng-colors">
               Player colour:

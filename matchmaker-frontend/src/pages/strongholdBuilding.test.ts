@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ALL, WAGON, search } from './menagerieLogic'
-import { BUILDING, BUILDINGS, GROUPS, SHOP_STALL, SQUABBLE, gameViewSize, startBuilding } from './strongholdLogic'
+import { BUILDING, BUILDINGS, GROUPS, LEVELS_REVIEW, SHOP_STALL, SQUABBLE, SQUABBLE_LEVELS, gameViewSize, startBuilding } from './strongholdLogic'
 import { SHOP } from './strongholdBuilding'
-import { RECIPES, SPAWNERS, TILE_UNITS, imageUnits } from '../castle/castleBuildingsLogic'
+import { RECIPES, SPAWNERS, TILE_UNITS, imageUnits, levelRecipe } from '../castle/castleBuildingsLogic'
 import pageSrc from './Stronghold.tsx?raw'
 import sceneSrc from './strongholdScene.ts?raw'
 import actorSrc from './strongholdBuilding.ts?raw'
@@ -28,10 +28,21 @@ describe('Castle Squabble buildings live in the Stronghold (owner 2026-12-11: "t
     expect(menagerieSceneSrc).not.toMatch(/BuildingActor/)
   })
 
-  it('flags only the Bank for the owner\'s review (owner 2026-12-11: "the bank building should look like a bank"), shown in the list', () => {
-    expect(BUILDINGS.filter((b) => b.review).map((b) => b.id)).toEqual(['building-bank'])
+  it('flags every Castle Squabble building for the owner\'s review of its levels (art step 4), the Bank keeps its note', () => {
+    expect(BUILDINGS.filter((b) => b.review).map((b) => b.id).sort()).toEqual(SQUABBLE.map((b) => b.id).sort())
+    for (const b of SQUABBLE) expect(b.review).toContain(LEVELS_REVIEW)
     expect(startBuilding('?pick=building-bank').review).toMatch(/\$/)
     expect(pageSrc).toMatch(/x\.review && <em className="mng-flag">Review<\/em>/)
+  })
+
+  it('shows a Castle Squabble building at any level 1-10, built from the game\'s levelRecipe', () => {
+    expect([...SQUABBLE_LEVELS]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(actorSrc).toMatch(/recipeGeometry\(kit, levelRecipe\(RECIPES\[kind\], level\)\)/)
+    expect(sceneSrc).toMatch(/BuildingActor\.load\(new THREE\.Vector3\(\), b\.recipe!, this\.color, b\.kind === 'squabble' \? level : 1\)/)
+    expect(pageSrc).toMatch(/SQUABBLE_LEVELS\.map\(\(l\) =>/)
+    expect(pageSrc).toMatch(/onClick=\{\(\) => \{ setLevel\(l\); rebuild\(b, l\) \}\}/)
+    // every level 2-10 changes the build
+    for (let l = 2; l <= 10; l++) expect(JSON.stringify(levelRecipe(RECIPES.barracks, l))).not.toBe(JSON.stringify(levelRecipe(RECIPES.barracks, l - 1)))
   })
 
   it('opens on a building from ?pick=<id> (review links), else the first in the list', () => {
@@ -43,10 +54,10 @@ describe('Castle Squabble buildings live in the Stronghold (owner 2026-12-11: "t
 
   it('built live at the game scale: a kit tile is 65 game units, a game unit the wagon\'s 0.0225 m', () => {
     expect(BUILDING.metres).toBeCloseTo(TILE_UNITS * WAGON.metres)
-    expect(actorSrc).toMatch(/recipeGeometry\(kit, RECIPES\[kind\]\)/) // from the game's RECIPES
+    expect(actorSrc).toMatch(/recipeGeometry\(kit, levelRecipe\(RECIPES\[kind\], level\)\)/) // from the game's RECIPES
     expect(actorSrc).toMatch(/buildingMaterial\(/) // the game's one stone material
     expect(actorSrc).toMatch(/new BakeRig\(/) // the game's own bake for the game-camera view
-    expect(sceneSrc).toMatch(/BuildingActor\.load\(new THREE\.Vector3\(\), b\.recipe!, this\.color\)/)
+    expect(sceneSrc).toMatch(/BuildingActor\.load\(new THREE\.Vector3\(\), b\.recipe!, this\.color/)
     expect(sceneSrc).toMatch(/this\.built\?\.setColor\(css\)/) // the swatches recolour it
     expect(pageSrc).toMatch(/b\.colors && \(/)
   })

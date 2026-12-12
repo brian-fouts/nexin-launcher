@@ -64,13 +64,10 @@ export function mergeMeshes(root: THREE.Object3D): THREE.BufferGeometry | null {
     // rocks face up into the sun, so they are shaded down to the walls' tone in the one shared material
     let shade = 1;
     for (let p: THREE.Object3D | null = m; p; p = p.parent) if (typeof p.userData.shade === "number") { shade = p.userData.shade; break; }
-    // an upgraded building's stone tint (Recipe.tint, castleBuildingsLogic.ts levelRecipe), on its group
-    let tint: [number, number, number] = [1, 1, 1];
-    for (let p: THREE.Object3D | null = m; p; p = p.parent) if (Array.isArray(p.userData.tint)) { tint = p.userData.tint as [number, number, number]; break; }
     const col = new Float32Array(g.attributes.position.count * 3);
     for (let i = 0; i < paint.count; i++) {
       if (paint.getX(i) > 0.5) col.fill(1, i * 3, i * 3 + 3);
-      else { col[i * 3] = shade * tint[0]; col[i * 3 + 1] = shade * tint[1]; col[i * 3 + 2] = shade * tint[2]; }
+      else col.fill(shade, i * 3, i * 3 + 3);
     }
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     geos.push(g.index ? g.toNonIndexed() : g);
@@ -86,6 +83,11 @@ const STONE_RECOLOR = new Set<Piece>(["rocks-small", "rocks-large"]);
 const ROCK_SHADE = [0.56, 0.62, 0.5, 0.66];
 /** A gate's iron bands read dark (art-director: the Goblin Den's "clearly dark door"); its planks are painted. */
 const DOOR_SHADE = 0.3;
+/** Code-built tier pieces in the walls' stone (not the kit's white trim cell). */
+const STONE_CODE = new Set<Piece>(["block", "plank", "slit", "quoin", "buttress"]);
+/** The level tier pieces' stone shades (docs/art/castle-levels.md "Materials"): timber boards a grey wood, arrow slits
+ *  a dark recess, dressed-stone quoins a little paler than the walls. */
+export const PIECE_SHADE = { plank: 0.55, slit: 0.12, quoin: 1.22 } as const;
 /** The siege engines' grey wood (UNPAINTED): lifted from the kit's dark timber to the Catapult Wagon's grey wood. */
 const WOOD_SHADE = 1.8;
 
@@ -126,7 +128,11 @@ function model(kit: Kit, piece: Piece): KitModel {
     g.setAttribute("normal", new THREE.Float32BufferAttribute(t.normal, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(t.uv, 2));
     // the Bank's gold (GOLD_PAINT) and its "$" (stone, shaded dark) say their paint; the target's comes from its uvs
-    if (t.paint !== null) g.setAttribute("aPaint", new THREE.Float32BufferAttribute(new Float32Array(t.pos.length / 3).fill(t.paint), 1));
+    if (STONE_CODE.has(piece)) { // the tier pieces' stone: the walls' face texel, so grain and tone match the walls
+      const [u, v] = wallTexel(kit), a = g.attributes.uv;
+      for (let i = 0; i < a.count; i++) a.setXY(i, u, v);
+    }
+    if (t.paint !== null) g.setAttribute("aPaint", new THREE.Float32BufferAttribute(Array.isArray(t.paint) ? t.paint : new Float32Array(t.pos.length / 3).fill(t.paint), 1));
     m = { size: new THREE.Vector3(1, 1, 0.01), parts: [{ geometry: g, material: kit.wall.parts[0].material, name: piece }] };
   } else if (STONE_RECOLOR.has(piece)) {
     const [u, v] = wallTexel(kit);
@@ -151,7 +157,6 @@ function model(kit: Kit, piece: Piece): KitModel {
 /** One building's pieces placed (kit tiles, standing on the ground at the origin), plus `extra` (Bling's Garage). */
 export function recipeGroup(kit: Kit, r: Recipe, extra?: THREE.Object3D): THREE.Group {
   const g = new THREE.Group();
-  if (r.tint) g.userData.tint = r.tint;
   if (extra) g.add(extra);
   for (const q of r.parts) {
     const piece = new THREE.Group();
@@ -163,6 +168,7 @@ export function recipeGroup(kit: Kit, r: Recipe, extra?: THREE.Object3D): THREE.
     if (q.piece === "gate") piece.userData.shade = DOOR_SHADE; // its iron bands; the planks are the owner's colour
     if (UNPAINTED.includes(q.piece)) piece.userData.shade = WOOD_SHADE;
     if (q.piece === "dollar") piece.userData.shade = DOLLAR_SHADE; // the dark "$" on the Bank's gold coin
+    if (q.piece in PIECE_SHADE) piece.userData.shade = PIECE_SHADE[q.piece as keyof typeof PIECE_SHADE]; // tier pieces
     g.add(piece);
   }
   return g;

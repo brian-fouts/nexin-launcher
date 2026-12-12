@@ -67,6 +67,11 @@ export const BUILDINGS: Building[] = [
   ] as const).map(([id, name, blurb, usedIn]) => ({ id, name, kind: 'model' as const, model: id, blurb, usedIn })),
 ]
 
+/** A Castle Squabble building's upgrade levels: every one adds a piece (docs/art/castle-levels.md). */
+export const SQUABBLE_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
+/** Up for the owner's review on every Castle Squabble building (art step 4): what each level adds. */
+export const LEVELS_REVIEW = 'Levels 1-10 now show as pieces (no more stone tints): L4 notched top + two pillars, L7 owner-colour pennants, L10 gold finial and trim. Pick a level below.'
+
 /** Castle Squabble's buildings (owner 2026-12-11: buildings belong in the Stronghold, not the Menagerie): every
  *  spawner plus the Arrow Tower, Healing Shrine and Bank, each built live from the game's recipe in the player's colour. */
 export const SQUABBLE: Building[] = ([
@@ -80,7 +85,7 @@ export const SQUABBLE: Building[] = ([
   id: `building-${recipe}`, name, kind: 'squabble' as const, recipe, colors: true,
   blurb: 'Built live from the game\'s recipe; pick a player colour, or see the baked sprite at the game camera.',
   usedIn: 'Castle Squabble',
-  ...(review ? { review } : {}),
+  review: review ? `${review}. ${LEVELS_REVIEW}` : LEVELS_REVIEW,
 }))
 
 /** The shop building every game with a walk-up shop uses (docs/art/shop-stall.md): the shared merchant stall. */

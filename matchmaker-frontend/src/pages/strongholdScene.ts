@@ -177,7 +177,7 @@ export class StrongholdScene {
       return
     }
     if (b.kind === 'squabble' || b.kind === 'shop') { // built live from the game's recipe (or the shared stall), in metres
-      const a = await BuildingActor.load(new THREE.Vector3(), b.recipe!, this.color)
+      const a = await BuildingActor.load(new THREE.Vector3(), b.recipe!, this.color, b.kind === 'squabble' ? level : 1)
       if (token !== this.token) { a.dispose(); return }
       this.built = a
       this.scene.add(a.object)
