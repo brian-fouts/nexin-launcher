@@ -992,13 +992,24 @@ no hotkeys on W A S D; no unused screen space.
 - Buying items follows the stat rules: `can_shop` (at your stall or dead), server checks everything (tech X2).
 
 **CTO review round 1 (2026-12-12, CHANGES):** C31-C44 in docs/tech/chonk-sticks.md (24d428bc) folded into steps 1-3.
+**Game-designer review round 1 (2026-12-12, CHANGES):** G1-G9 folded into steps 1, 3 and 5.
 
 ### Steps
 1. **Item catalog + numbers** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
    **Waits for the owner's exact item list** (coming 2026-12-12; nothing invented here). The designers set only the
-   numbers for the owner's items: price, consumable or permanent, charges/stack cap, cooldown, effect size. Flare (C38/C39), set explicitly: radius
-   (<= 300 px), `team_shared`, `enemy_sees`, `works_while_dead`; at most 2 active Flares per team; fog only (rocks
-   still block hooks; a Flare never changes hook hits). Constants at the top of chonk.py (unused until step 2); math-only extension of
+   numbers for the owner's items: price, consumable or permanent, charges/stack cap, cooldown, effect size. Flare (C38/C39), set explicitly: `team_shared`, `enemy_sees`,
+   `works_while_dead`; at most 2 active Flares per team; fog only (rocks still block hooks; a Flare never changes
+   hook hits).
+   - Thrown at the cursor onto the river or the enemy bank, throw range <= the base hook range (565) (G1).
+   - Radius (G2): the level-designer computes it by math so one Flare clears at most ~40% of the enemy bank's
+     fogged area (the rock shadows from `in_sight`); 300 px stays the hard cap.
+   - `enemy_sees` default true: the enemy sees the Flare and its lit circle (G5).
+   - Value model in the brief (G3): Flare value = expected extra hook throws in 10 s x hit chance (e = 35 and 70)
+     x kill gold; the price follows from it; the pytest asserts the payback.
+   - Choice viability (G4): a no-item build and a build with 35% of its gold in items both stay inside the
+     existing KD bands (0.8-1.25) against the even spread.
+   - Bot policy (G7): throw at a last-seen enemy position, else the fogged area nearest a known enemy; at most one
+     Flare per 10 s per bot (step 2 builds it). Constants at the top of chonk.py (unused until step 2); math-only extension of
    `test_chonk_economy.py` (formulas, < 1 s): no item breaks bands 3-8 when added to the even spread, gold spent on
    items is 15-35% of a typical match's gold, no item or pair gives a one-hook kill of a base chonk, consumables
    pay off within 1-3 uses at their price. Record the table + test output here. Deploy arcade-backend.
@@ -1029,6 +1040,9 @@ no hotkeys on W A S D; no unused screen space.
    Flares in the fog (C41): part of the FogLayer cache key, drawn as destination-out cutouts, no per-frame
    allocations, fog + Flares <= 0.5 ms/frame at 4x throttle; `drawFog`'s signature keeps working for bounty.ts.
    Tiles update only when a value changes (C42). Shop popover: seven stats + items, popover 1-7 buy keys unchanged.
+   Feedback (G6): shop tooltip per item (effect, charges, price, sell value); "Flare: revealed N chonks" popup on
+   landing; the enemy sees the Flare and its lit circle (G5); game-over screen and MATCHLOG summary show items
+   bought/used per player.
    Tests: chonkInventoryLogic.test.ts (key map by code, no key in w a s d u space, repeat ignored, AZERTY), bar
    layout/BAR_H, shop fit, a bar click never sends buy, the popover never opens itself (shopNoAutoOpen), chonkFog
    tests for the Flare cutout + cache key, bounty fog unchanged, tile repaint only on change.
@@ -1038,9 +1052,16 @@ no hotkeys on W A S D; no unused screen space.
    in `public/sprites/chonk-sticks/shop.json` (same rig and rules as docs/art/chonk-shop.md), readable at 52 px
    in the bar; item atlas <= 512 x 512 and <= 256 KB (C43); CC0/compatible with /credits rows; live in the Menagerie for owner review. Deploy after each pass.
 
+5. **Live item check** (game-designer; no deploy) (G8). From MATCHLOG over >= 10 real matches (collect before
+   each arcade-backend deploy, as in step 5b): item gold share 15-35% per player, each item bought in >= 30% of
+   matches, bots use 1-3 Flares per match. Outside a band: a game-designer -> level-designer retune (math only).
+
+**Empty slots (G9):** if the owner's list stays at 1-2 items, most slots sit empty. The game-designer raises this
+with the owner; step 3 does not ship until that is answered or more items are listed.
+
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 3 bots):** six empty slot tiles keyed
 Q E R F G C in the bar, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and
 items land in slots; a consumable's charges drop on use and the slot empties at 0; a permanent item's effect is
 visible while held and gone after selling it; a 7th item is refused; items survive death; W A S D still only move;
-bots carry items; a Flare clears fog in its radius for 10 s (for the teammates and enemies its parameters
+bots carry items and use 1-3 Flares per match; a Flare clears fog in its radius for 10 s (for the teammates and enemies its parameters
 say) and hooks still stop at rocks; >= 30 fps with 4 Flares lit; all arcade tests pass; the item icons show in shop and bar.
