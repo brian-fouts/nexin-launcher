@@ -180,6 +180,81 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
 6. Carrier against a current: terminal speed ≤ 0.
 7. Each step-11 arena: shortest banner-to-banner route 36-48 tiles, captures formula in 2-6.
 
+## Arena brief (step 11, game-designer, 2026-12-12)
+
+For the level-designer. Two original v1 arenas replace "Sunken Courtyard" and "Ley Crossing" in
+`arcade-backend/arcade/games/skimmer_maps.py` (legend at the top of that file; keep the left-half + `mirrored()`
+format). Everything below is checked by formula or a tick-bounded test, never by long simulation. Real piece
+art (step 10) comes later; judge readability then, not now.
+
+### Teaching order (one new idea at a time)
+
+| Arena | New pieces | What it teaches | Pieces it must not have |
+|---|---|---|---|
+| 1 (default, first in `ARENA_NAMES`) | ramparts, chasms, ley currents, one warded rampart per side | Drift and braking near chasm edges (coast 3.75 tiles); a current lane that speeds you out but that a carrier must go round; a warded rampart that throws back a careless skid (0.8 of the speed) and gives a bank-shot face | portals, neutral stand |
+| 2 | adds 1-2 portal stone pairs + the neutral banner stand | The fast way out (portal) is not the way home (carriers can't portal); the neutral banner is a mid-field fight that never goes home on its own | nothing new beyond these two |
+| both | obelisk spots `*` | Used only in Switches mode (step 12): 3 spots per arena, one on the mirror line and one mirrored pair, each ≥ 8 tiles from both stands | |
+
+Arena 1 must still read as a full game on its own: ≥ 2 distinct routes from stand to stand (differing by at least
+one rampart or chasm block), one of them through a current lane.
+
+### Binding gates (each arena; the tests compute these)
+
+Units: tiles. `route()` = geometric shortest open route (8-way, no edge costs). `normal` = the normal field cost
+(portals and currents allowed, chasm-edge and up-current costs included) from your stand to the enemy stand;
+`carrier` = the carrier field cost from the enemy stand home (no portals, no moving against a current).
+
+1. Size ≤ 64 x 64 (C2); mirrored left-right (the existing mirror test); every open tile reachable from both stands.
+2. **Shortest banner-to-banner `route()` 36-48 tiles.**
+3. **Carrier detour: `carrier` ≤ 1.5 x `normal`** (both teams, same by mirroring). In arena 2 this bounds the
+   portals: a portal may cut the way out by at most a third.
+4. **Captures per 10 min in 2-6** by the Rules formula with route costs instead of 1.25 L:
+   `C = 20 * (A * 60 / (normal * 32/192 + 9) * 0.3) * exp(-0.256 * carrier * 32/144)`, A = 3 attackers.
+   Worked values: normal 40 / carrier 48 -> 4.5; normal 36 / carrier 52 -> 3.7; carrier 40 -> 7.1 (too many:
+   lengthen the way home). In practice: `carrier` 44-58. Arena 2 also: the neutral route (neutral stand -> your
+   stand, carrier field) ≥ 15 tiles, so the neutral banner isn't a free point.
+5. **Spawn safety.** Every spawn 3-6 tiles from its own stand (inside the 6-tile base zone, not on the stand, so
+   respawners reinforce but don't sit on the banner). No open tile outside your base zone and more than 8 tiles
+   from a spawn has a clear line (`clear_line`) to it: a camper has to come within 8 tiles, where the 3 s shield
+   wins the duel (Rules: 1.7 s TTK).
+6. **Lines of fire vs the screen (half-screen 21 x 12 tiles, no fog).** Along the shortest route:
+   - the longest straight clear stretch ≤ 14 tiles (no shooting gallery; the bolt reaches 11);
+   - at least one clear stretch ≥ 10 tiles per half (a wisp lane, best at 6-12 tiles);
+   - every route tile has a rampart (plain or warded) within 4 tiles (corners for beam bank shots and flasks);
+   - from the enemy stand, ≤ 60% of the route tiles within 11 tiles of it have a clear line to the stand (an
+     attacker has cover on the approach; defence doesn't see the whole run).
+7. **Hazards are fair.** No chasm tile within 3 tiles of a stand or spawn. No current tile whose push points at a
+   chasm less than 4 tiles away (cross drift is 200 px/s: a current must never throw you into a hole). Warded
+   ramparts never face a chasm within 4 tiles (a 0.8 bounce off them must land on floor).
+8. **Pieces per arena exactly as the teaching table** (a test reads the grid: arena 1 has currents + `%`, no
+   portals, no `n`; arena 2 adds them; both have 3 `*`).
+9. **Bot fields (T3b):** fixed goal set ≤ 64 per rule set; building every field at map load ≤ 50 ms total (Mac,
+   printed); the 600-tick 6v6 bot match passes the T3b tick gate.
+
+### Bot capture rate at 6v6 (the builder's 0-captures report)
+
+The 0 captures in 2-3 minutes is roughly what the formula predicts today, not proof of a broken arena: bots split
+6 seats as 2 runners / 2 hunters / 2 defenders (A = 2), so `C` at Sunken Courtyard (route 41.5) is about 0.7 per
+2.5 min for both teams together, and P(0) ≈ 0.5. To make the target measurable:
+- **Level-designer (this step):** gates 4 and 5 above (spawns off the stand, way home 44-58).
+- **Game-dev (separate item, fix=game-dev if it fails):** the 6v6 role split matches the formula's A = 3:
+  3 runners, 1 hunter, 2 defenders (at 2v2: 1 runner, 1 defender; at 1v1 the bot runs). Runners escort their own
+  carrier (already: they chase the carrier's position).
+- **Tick-bounded tests, per arena:** an unopposed runner bot from a spawn takes the enemy banner within
+  1.2 x `normal` x 32/192 s; an unopposed bot carrier gets home within 1.2 x `carrier` x 32/144 s (both ≤ 600
+  ticks at these lengths); the 600-tick 6v6 T3b match (fixed seed) has ≥ 1 banner grab.
+- **Live (verifier Done means):** a 10-min 6v6 Normal bot match per arena scores 2-6 captures. Below 2 with both
+  tick tests passing -> bot behaviour (game-dev); above 6 -> lengthen the way home (level-designer).
+
+### Done means (step 11; game-designer review checks each with numbers)
+
+1. Gates 1-9 above pass in pytest, with every metric printed per arena (route, normal, carrier, ratio, C, spawn
+   distances, longest clear stretch, cover %, field build ms).
+2. The teaching table holds: arena 1 has no portal/neutral; arena 2 adds only those two; obelisks 3 per arena.
+3. Each arena has a one-line themed `blurb` naming what it teaches (shown in the launcher's arena choice).
+4. Both tick-bounded bot tests pass on both arenas; the 6v6 T3b match has ≥ 1 grab.
+5. Records in "Built": the metric table per arena and the live 10-min 6v6 Normal captures (target 2-6).
+
 ## Reviews
 
 - CTO round 1 (2026-12-12): CHANGES. All 12 points are folded into the steps (requirements in

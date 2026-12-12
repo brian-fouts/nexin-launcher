@@ -245,11 +245,12 @@ describe("Castle Squabble gait (art step 3: two gait clips, each with one stride
 
   it("a level-10 unit's clip runs from its first frame like a level 1's (verifier 2026-12-12: L10 stood still in the Menagerie)", () => {
     for (const k of walkers) {
-      const h = CASTLE_ROSTER[k].height, clipS = 1.1, perHeight = 1.3 / clipS;
+      const h = CASTLE_ROSTER[k].height, clipS = 1.1, strideH = 1.3; // the clip covers 1.3 heights a cycle
       for (const scale of [1, 1.4, 1.63]) {
-        expect(castleGaitRate(k, 0, h * scale, perHeight, clipS, scale, false), `${k} x${scale} standing`).toBeGreaterThanOrEqual(0.25);
-        expect(castleGaitRate(k, 1, h * scale, perHeight, clipS, scale, false), `${k} x${scale} just moving`).toBeGreaterThanOrEqual(0.25);
-        expect(castleGaitRate(k, MARCH[k], h * scale, perHeight, clipS, scale, false), `${k} x${scale} marching`).toBeGreaterThan(0.25);
+        const stride = strideH * h * scale; // a levelled unit is drawn bigger: its stride grows with it
+        expect(castleGaitRate(0, stride, clipS, false), `${k} x${scale} standing`).toBeGreaterThanOrEqual(0.25);
+        expect(castleGaitRate(1, stride, clipS, false), `${k} x${scale} just moving`).toBeGreaterThanOrEqual(0.25);
+        expect(castleGaitRate(MARCH[k], stride, clipS, false), `${k} x${scale} marching`).toBeGreaterThan(0.25);
       }
     }
   });
