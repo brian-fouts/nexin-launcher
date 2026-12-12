@@ -301,3 +301,93 @@ with the Wall art in step 6. The fountain (3b) is not drawn here.
 7. The hook-tip circle moves smoothly with the tip and leaves no clear trail (GIF).
 8. Only the Flare circle is warm-tinted; ally and hook-tip reveals are neutral.
 9. Menagerie entry live with all toggles, before/after available; credits rows for every dressing source.
+
+## Inventory plan step 3b: the river fountain (2026-12-12)
+
+> Plan: [docs/arcade/chonk-sticks.md](../arcade/chonk-sticks.md), "Inventory: 6 slots", step 3b. Written 2026-12-12
+> (art-director, mode=brief). Owner: "there will be a fountain in the middle of the water". Data:
+> `FOUNTAIN = (MID, H/2, 45)` in chonk.py: a solid circle r 45 in the middle of the 548-wide river. Outgoing hooks
+> reflect off it (circle normal, counts as a bounce), chonks walk in the water around it but not into it, grapples
+> attach to it, it is never fogged. Built behind the step 3 `BANK_SWITCH`, live in step 4.
+
+**Scale.** `M` = orcHeight(22) / 2.2 = 45 units per metre, so the fountain is **2 m across** (r 1 m); a chonk-0 orc
+is ~1 m wide and 2.2 m tall, a chonk-6 orc almost as wide as the fountain. The river is ~12 m wide. So this is a
+squat, heavy well-head in the current, not a civic monument: **at most ~1.6 m tall** (an orc's chest), so in the
+tilted camera it never hides an orc standing behind it for more than its legs.
+
+### A. What it is (orc war-camp style)
+
+- A **round basin of rough, dark, wet stone blocks**, crudely fitted and bound with a **rusted iron band** (the
+  hook's iron, same worn dark-iron look), standing in the river. Stone: the banks' grey-brown Rock035 look (true
+  world scale), darker and glossier up to the waterline, green-black slime and moss on the lower course, dry and
+  matte on the rim.
+- On the upstream side of the rim a **carved stone boar or orc-skull head** (crude, chipped, no cartoon
+  expression) spits a thin arc of water back into the basin; the basin brims over its lip on the downstream side.
+- Optional dressing on the rim: one old meat hook or a short length of chain hanging over the edge, a few bones
+  wedged in the stones (realistic shapes, not clip-art: see the step 3 review). Nothing else, no banners, no text.
+- **Not:** a marble/civic fountain, a gold or clean-cut stone, a glowing magic font, a cartoon water spray.
+
+### B. Footprint, light and camera
+
+- Rendered for the **same tilted camera and sun as the orcs and the stall** (sun top left, cast shadow to the
+  bottom right, on the water as a soft darker patch).
+- The **drawn waterline circle = the collision circle r 45 within ±6 units** (players must see what hooks bounce
+  off and what blocks them); the basin's walls and the spout head may rise up the screen in the tilted view, as the
+  stall does. A darker wet contact ring at the waterline makes the edge crisp from the game camera.
+- Reads as a solid obstacle at a glance at 1280x720: clearly darker and more textured than the water, a distinct
+  rim highlight from the top-left sun. Never confused with fog (the river is never fogged) or with a Wall.
+
+### C. Water around it (animated)
+
+- Thin spout arc into the basin (a few frames or a scrolling strip), a little glinting overflow on the downstream lip.
+- In the river: a **bow wave** on the upstream side and a **V wake of foam** downstream (the river flows down the
+  screen), with slow ripple rings at the waterline; same foam and glint style as the river's mud edges.
+- Nothing loops visibly in under ~3 s. Drawn as a cached sprite + a light overlay (CTO budget: <= 0.2 ms/frame).
+
+### D. Hook bounce and grapple feedback
+
+- **Bounce spark** at the contact point when a hook reflects: a short burst (0.2-0.3 s) of 6-12 orange-white
+  sparks flying out along the reflection side, plus 2-3 tiny grey stone chips, and a small splash if it hit near
+  the waterline. Played with the existing anvil/clang sound. No text, no ring, no flat UI flash.
+- **Grapple bite**: when a grapple attaches, a puff of stone dust and 2-3 chips at the point; the hook stays
+  visibly lodged on the rim until the pull ends.
+- If the server sends no event for a fountain bounce or grapple attach yet, the game-dev adds one (e.g. `k:"spark"`
+  with x, y and the reflected direction); the artist's work is the effect itself.
+
+### E. Delivery and sources
+
+- Baked sprite(s) like the stall (tools/stall-bake pattern): <= 512 px on the long side, transparent, sprite px per
+  drawn px >= 1 at 1920x1080, <= 250 KB total; the spout/foam/ripples as a code overlay or a small strip.
+- Sources: Poly Haven CC0 (rock/stone scans, textures) and ambientCG CC0 (Rock035, moss, wet stone), or a Sketchfab
+  CC0/CC-BY original fountain or well model if one fits the look (credits row, AI-sign check). Every source on
+  /credits. Bake script committed.
+- **Menagerie** (Terrain): "Chonk fountain" entry, the fountain in a stretch of river at the game camera, with a
+  looping hook throw that bounces off it (spark), a grapple biting it, and a chonk-0 and a chonk-6 orc wading past.
+  Flagged `review:` for the owner.
+
+### Not this step
+
+Orcs wading in the river (legs in the water, ripples round them) and whether the river still reads as deep water
+now that chonks may walk in it: raise with the planner; the river look in this file's "River" section says deep
+water, which no longer matches a walkable river.
+
+### Review images (artist report; GIF or 1/15 s strips for anything moving)
+
+1. 1280x720 and 1920x1080, switch on: the whole river with the fountain, both banks visible.
+2. 2x crop at 1920x1080: the fountain with a chonk-0 and a chonk-6 orc beside it; the collision circle drawn as a
+   1 px debug outline in one extra image to check the ±6 fit.
+3. GIF/strip >= 3 s: spout, overflow, bow wave, wake, ripples.
+4. Strip of a hook bouncing off it (the spark, frame by frame around the hit) and of a grapple biting it.
+
+### Done means (step 3b)
+
+1. Reads as a crude, heavy, wet stone basin with a rusted iron band and a carved spout head: orc war-camp, not
+   civic, not magic, nothing cartoony.
+2. 2 m across, <= ~1.6 m tall; the waterline matches the r 45 collision circle within ±6 units (debug image);
+   it never hides an orc behind it beyond the legs.
+3. Same sun and shadow direction as the stall and the orcs; readable as a solid obstacle at 1280x720.
+4. Water in motion: spout, overflow, upstream bow wave, downstream foam wake, ripples; no loop seen under ~3 s.
+5. A hook bounce shows orange-white sparks and chips at the contact point for 0.2-0.3 s with the clang; a grapple
+   shows dust and chips and stays lodged; no text or UI ring.
+6. Never fogged; fits the cached-sprite + overlay budget; sprite sharp at 1920x1080.
+7. Menagerie entry live and flagged; credits rows for every source.
