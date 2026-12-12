@@ -288,6 +288,13 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   V5 pen rules server-side, `respawn_wait` int 0-30 else 5 (step 3); V6 galaxy and platform budgets (step 5);
   V4 bolts carry their input `seq`, one bolt per shot, no jump > 2 px (step 7); V8 full suites before the deploy,
   B2 with the galaxy (step 8).
+- Game-designer v2 review (2026-12-13): CHANGES, all 8 folded in, adding no mechanic the owner didn't ask for. The
+  conveyor condition carrier ≤ carry < ship, tested both ways (steps 1, 2); the strafing reference target with
+  bolt speed, lead, reaction and mine chance re-derived (step 1); the spawn shield on leaving the pen and the
+  spawn-safety gate (steps 1, 3, 4); bounce walls reflect every shot, what is unique to the ricochet, bank shots in
+  the DPS check, and a bounce-wall gate (steps 1, 4); selector clicks never fire, and the strength/counter line
+  shows on pick (step 6); the message-line priority (step 6); the arena teaching table and the captures gate at
+  0/5/30 s waits (step 4); a game-designer review after steps 2-3, and measured targets back in Done means.
 
 ## Built
 
@@ -520,11 +527,18 @@ the single deploy. One question at a time; the ship and style screenshots are al
 ### Steps
 
 1. **Rules v2** (game-designer; -). Rewrite "Rules" and "What makes it fun" for the space theme and no momentum:
-   - Ship speed and the carrier speed factor; conveyor carry speed and how it compares to the carrier's own speed.
-   - Shots over low walls; bounce walls reflect shots; the holding pen (default wait, range).
+   - Ship speed and the carrier speed factor; conveyor carry speed, stated as **carrier speed ≤ conveyor carry <
+     ship speed** (a carrier going against a conveyor makes no headway; a normal ship slowly gets through).
+   - Shots over low walls; bounce walls reflect every shot. State what the ricochet special still does uniquely: it
+     bounces off every wall, while bolts bounce only off bounce walls.
+   - The holding pen (default wait, range). The spawn shield: say whether the 3 s shield stays on leaving the pen,
+     re-checked against the new duel time-to-kill.
    - The Q/HUD special selector rule.
-   - By formula again: specials' DPS within ±15%, mine can't stall a base, 2-6 captures per 10-min match (with the
-     pen wait), bot aim error/reaction/lead so a Normal bot hits 40-50% on a stop-start strafing target.
+   - The hit-model reference target: a full-speed strafe reversing every X s (X stated). Re-derive from it the bolt
+     speed vs ship speed, bot lead and reaction, and the mine trigger chance (a chaser can now stop on sight).
+   - By formula again: specials' DPS within ±15% (including bounce-wall bank shots), mine can't stall a base, 2-6
+     captures per 10-min match (with the pen wait), bot aim error/reaction/lead so a Normal bot hits 40-50% on the
+     reference target.
    - Strike out the drift, current-push and fall rows. No code.
 2. **No-momentum physics, no holes** (game-dev; - [host tests only]).
    - Server `move()`: velocity = input direction x speed (x carrier factor) + conveyor carry, capped so speed +
@@ -541,21 +555,27 @@ the single deploy. One question at a time; the ship and style screenshots are al
      a carrier going against it; nothing keeps moving after leaving a conveyor; shots and sight cross a low wall,
      ships don't; each raycast user (fire, ricochet, seeker, bot aim, trap sight) passes over a low wall (V3); no
      field goal or spawn on a low-wall, pen or edge tile (V3); speed + carry never exceeds 480 px/s and nothing
-     tunnels at the cap (V1); the drawn own ship stops on the frame the key is released, and a teleporter jump snaps
+     tunnels at the cap (V1); a carrier pushing against a conveyor makes no headway, and a normal ship pushing
+     against one gets through slowly at (speed - carry); the drawn own ship stops on the frame the key is released, and a teleporter jump snaps
      rather than being smoothed (V2); no `fall` anywhere in the view; trace replay < 1e-6; prediction reconcile;
      T1/N2/R1 on the host.
-3. **Holding pen + respawn wait** (game-dev; -). Pen tiles in the map legend (one pen per team); the `respawn_wait`
+3. **Holding pen + respawn wait** (game-dev, then a game-designer review of steps 2-3: the code's numbers match
+   Rules v2; -). Pen tiles in the map legend (one pen per team); the `respawn_wait`
    catalog setting (an int 0-30, anything else falls back to 5). All pen rules are server-side (V5): the dead ship is
    moved to its pen, can't fire or use a special, takes no damage, is not in the bot sight table, and nobody enters
    or leaves the pen by moving (only death puts you in, only the timer takes you out to a spawn). Special changes are
    allowed in the pen. Tests: wait honoured per setting; a pen ship's fire/fire2 does nothing; a shot or blast at a
    pen ship does nothing; pen ships are absent from the sight table; moving into or out of a pen is blocked both
-   ways; non-int, < 0 and > 30 values fall back to 5.
+   ways; non-int, < 0 and > 30 values fall back to 5; the spawn shield on leaving the pen follows Rules v2.
 4. **Arenas v2** (game-designer brief -> level-designer -> game-designer review; -). Rift Bastions and Moonstone
    Gates become floating platforms: an irregular platform edge with space beyond (beyond the edge = wall for ships,
-   space for the eye), chasms become low walls, a pen per team, bounce walls as briefed. Re-run every gate with the
-   new movement (routes, carrier ratio ≤ 1.5, 2-6 captures, sightlines vs the 21-tile half-screen, spawn safety,
-   goals ≤ 64, T3b). Tests: the gate table, a pen per team reachable only by respawn, a mirrored edge.
+   space for the eye), chasms become low walls, a pen per team, bounce walls as briefed. Teaching table: arena 1 has
+   walls, low walls, conveyors and bounce walls; arena 2 adds teleporters and the neutral flag; switches appear only
+   in Switches mode; the piece table lists the pens. Re-run every gate with the v2 movement: routes, carrier ratio
+   ≤ 1.5, sightlines vs the 21-tile half-screen, goals ≤ 64, T3b, the spawn-safety gate (pens are visible), and
+   2-6 captures at v2 speeds with the default 5 s wait (0 s and 30 s values printed). New gate: no bounce wall
+   sends shots into a stand or spawn area. Tests: the gate table, the piece set per arena, a pen per team reachable
+   only by respawn, a mirrored edge, the bounce-wall gate.
 5. **Space view: camera + parallax galaxy** (game-dev; -). `clampCamera` and the "arena covers the canvas" zoom go:
    the camera stays centred on your ship everywhere and space fills the screen beyond the platform. Behind it, a
    galaxy in at most 3 parallax layers (stars, nebula, galaxy core), generated procedurally or from CC0 art
@@ -568,11 +588,14 @@ the single deploy. One question at a time; the ship and style screenshots are al
 6. **No popups + bottom HUD** (game-dev; -). Delete `skimmerLoadout.ts` (and its test), every `toast(`, `showTip(`
    and the death card in skimmer*.ts, and the over-map bars (own bars at ~611 and the bars over ships at ~733).
    - Bottom HUD: health bar (red), energy bar (blue), the special selector strip (Q + click, locked away from
-     base/pen), the message line, and the pen countdown while waiting. Fixed HUD size.
+     base/pen; a click on it never fires), the message line, and the pen countdown while waiting. Fixed HUD size.
+   - Message line priority: your own killer/cause/counter line holds until you leave the pen; other events wait.
    - Server: the `hint`/`nope` events become message-line events.
    - Tests: a grep test that skimmer*.ts has no `toast(`, `showTip(`, `Shop`, popover or overlay card; nothing is
      drawn over the map except world objects; the HUD layout is unchanged in size; Q cycles only at base/pen; WASD are
-     never hotkeys; bars read hp/energy.
+     never hotkeys; bars read hp/energy; a click on the selector strip never fires; picking a special shows its
+     strength/counter line on the message line (this replaces the Loadout lines, with no popup); your own
+     killer/cause/counter line stays until you leave the pen, and capture/kill lines don't overwrite it.
 7. **Ship per the owner's words + laser origin fix** (game-dev; - [touches arcade-backend and arcade-frontend; both
    deploy in step 8]).
    - Remove the rune skiff entirely: `skiffGen.ts`, `skiffGenLogic.ts` (+ tests), the textures and credits it used,
@@ -625,6 +648,11 @@ the single deploy. One question at a time; the ship and style screenshots are al
 - Shown text is space-themed.
 - Captures, mercy and sudden death still end matches.
 - B2 ≥ 30 fps median at 4x throttle; HUD size fixed; no console errors.
+- Measured targets (recorded in "Built"):
+  - special DPS within ±15% (closed form, bank shots included);
+  - Normal bot hits 40-50% vs the reference strafing target;
+  - the carrier's route home ≤ 1.5x the shortest, per arena;
+  - a live 6v6 Normal-bot match per arena ends with 2-6 captures in 10 min.
 - Step 9 adds the art review checks from the brief. Steps 10-14 add their own checks.
 
 ## Plan: v1 build (planned 2026-12-12)
