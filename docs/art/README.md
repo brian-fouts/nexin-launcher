@@ -557,6 +557,20 @@ Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private 
     22 joints (no fingers) / 0.30 MB. Crowd 100 game-LOD mummies, 4x throttle: 52-60 fps (47-50 low), animate 6.4/7.6
     ms, draw 8.7/11.1 ms, 102 calls, 301k tris; fae control same session 57-60 (49-56) fps, 5.9/7.0, 9.1/11.4 ms, 152
     calls, 308k. The absolute ms are over H9's 4/8 ms at 4x on this machine for both; the mummy matches the fae.
+    **Final (step 13, 2026-12-12):** four shipped, werewolf skipped by the owner (2026-12-11). H9 gate numbers below are
+    `node scripts/art-check.mjs --report` on the files whose sha256 match matchmaker-frontend/art.lock (live 90c4e4c368cd).
+
+    | Creature | Full: tris / joints / mats / MB | Game LOD: tris / joints / MB | Crowd 100 game LOD, 4x throttle |
+    |---|---|---|---|
+    | Mummy | 16,089 / 65 / 1 / 1.21 | 2,998 / 22 / 0.30 | 52-60 fps, 102 calls, 301k tris (above) |
+    | Scarecrow | 7,429 / 43 / 1 / 1.17 | 2,999 / 43 / 0.40 | not measured |
+    | Flesh golem | 14,920 / 65 / 1 / 1.28 | 2,999 / 65 / 0.38 | not measured |
+    | Wraith | 13,026 / 55 / 1 / 1.17 | 2,999 / 55 / 0.52 | not measured |
+
+    All eight files pass F3/F4 with no ALLOW entry. Follow-up (perf, not look): the golem, wraith and scarecrow game
+    LODs keep their full skeletons; the mummy at 65 joints ran 31-34 fps in the same crowd test and 57-60 at 22, and
+    the ice golem went 34 -> 60 fps the same way. Prune them to ~22 joints (no fingers) before any of the three is
+    used as a game unit, and measure with `?only=<id>`.
 
 ## Ice golem game LOD perf (2026-12-11, plan 2026-12-08 step 14e, CTO G1-G4)
 

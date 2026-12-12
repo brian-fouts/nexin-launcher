@@ -1017,8 +1017,30 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
 > Plan: [docs/feedback-2026-12-10.md](../feedback-2026-12-10.md#horror-five-werewolf-mummy-flesh-golem-scarecrow-wraith-planned-2026-12-10),
 > step 1 (brief) -> 2 gate ids + wraith float -> one build + one review per creature -> 13 docs. Tech limits:
 > [H1-H10](../tech/feedback-2026-12-10.md) on top of F3/F4/F9/F10/V2/V4/V5 of
-> [feedback-2026-12-08](../tech/feedback-2026-12-08.md). Written 2026-12-10 (art-director, mode=brief). Status:
-> **brief written**, none built. Ids fixed: `werewolf`, `mummy`, `flesh-golem`, `scarecrow`, `wraith`.
+> [feedback-2026-12-08](../tech/feedback-2026-12-08.md). Written 2026-12-10 (art-director, mode=brief). Ids fixed:
+> `werewolf`, `mummy`, `flesh-golem`, `scarecrow`, `wraith`.
+
+### Final state (step 13, 2026-12-12; live matchmaker-frontend 90c4e4c368cd)
+
+Four shipped, one skipped. The sections below keep the original briefs and every review round; where a source or clip
+changed, this table is what is live. /credits (creditsData.ts, checked by creditsData.test.ts) names every source
+below. Gate and perf numbers: H9 table in [README backlog 20](README.md).
+
+| Creature | Source (route) | Clips live (button: Mixamo clip, or keyed) | Status |
+|---|---|---|---|
+| Mummy | Mixamo Romero + Poly Haven rough_linen (CC0) painted bandage atlas; both Sketchfab picks failed (game rip, triangle soup) (c) | walk Injured Walk; Grasp hand-keyed two-arm reach and clamp; hit Shove Reaction; die Standing Death Backward 01; Idle Injured Hurting Idle; Rise hand-keyed board-stiff pivot from its back | live PASS 2026-12-11 (d899690e11d1), Grasp/Rise reworked on the owner's words |
+| Scarecrow | Mixamo Peasant Man stretched and slimmed + Poly Haven Hessian 230, Reed Roof 04, Bark Willow 02 (CC0); Purple.Point pick failed the AI check (Sora + Hunyuan3D) (c) | walk Scary Clown Walk; Reap Stable Sword Outward Slash (open claws); hit Hit On Side Of Head; die Knocked Out + keyed crumple, hat falls off; Idle Breathing Idle; Wake crucified hold into Shaking It Off | **owner OK 2026-12-12** ("scarecrow looks fine to me"); no review flag |
+| Flesh golem | Mixamo Brute, patchwork skin painted procedurally in the build (no texture files) (a) | walk Dwarf Walk; Crush Standing Melee Attack Downward; hit Standing React Large Gut (damped); die Falling Forward Death (legs settle flat); Bellow Standing Taunt Chest Thump; Idle Standing Idle Looking Ver. 1 | AD round 3 PASS (pending owner motion check); review flag on |
+| Wraith | Sketchfab "Cloaked Figure" by mysterypancake (CC-BY) robe + Mixamo Skeletonzombie skull and hands + Poly Haven rough_linen weave (c); floats via wraithFloat.ts | Glide Breathing Idle + keyed reaching arms and hem ripple; Soul rake Standing Melee Attack Horizontal (open claws); hit Zombie Reaction Hit; die keyed sink, then the robe spreads fore and aft (Kneeling Down hip drop); Hover idle | AD round 3 PASS (pending owner motion check) |
+| Werewolf | Howling (danieledefilippis, CC-BY), parked as `parked/werewolf-howling.glb`, credited as parked | none shown | **skipped by the owner 2026-12-11** ([feedback-2026-12-11](../feedback-2026-12-11.md)); redo brief below kept for a later pass |
+
+Polish notes for a later pass (not blocking): the golem's idle/Crush/hit/Bellow stance is turned ~45-60 deg from the
+walk's facing, so walk -> idle/attack swings the body over ~0.25 s (yaw the pack clips' hips to the walk direction);
+the wraith's Glide barely changes from the game camera (only the claws shift) and its die end pose has a rigid flat
+back panel; the mummy's Grasp hands foreshorten from a top-down camera. Credits wording lags two clip changes (Mummy
+says "Mixamo clips" but Grasp/Rise are hand-keyed; Wraith says "slumping die", now a sink and spread): fix in the next
+credits edit. Open question to the owner: the 2026-12-10 list says "skeleton (requested)"; the Skeleton (`bones`)
+shipped unarmed: is an armed skeleton warrior still wanted?
 
 ### Owner's words
 
