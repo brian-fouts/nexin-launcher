@@ -152,8 +152,11 @@ CI (fast-forward the tick, sample `wire_units` every 2nd tick = what the client 
 at 312 buildings, still ≤ 3 ms Mac / ≤ 10 ms Pi.
 
 **L3. Building tiers: bakes and memory.** (a) Tier pieces are kit pieces merged into the per-(kind, level) bake
-geometry: ≤ 1 500 tris per baked building at L10 (bake-time only, never drawn per frame); one bake ≤ 8 ms at 4x
-throttle, BAKES_PER_FRAME stays ≤ 3 and a bake budget ≤ 8 ms/frame total (spread across frames, stand-in shown).
+geometry: each level adds ≤ 550 tris over the kind's L1 geometry and a baked L10 building is ≤ 3 200 tris (restated
+2026-12-12: bake-time only, never drawn per frame; was ≤ 1 500 absolute); bake work ≤ 8 ms per frame at 4x throttle:
+at most 1 bake a frame, and none in the frame after a bake that took > 8 ms (time-boxed, stand-in shown meanwhile);
+no re-bake in a steady 10 s bench (the base LRU must not thrash: cap ≥ distinct (kind, level) on screen, or keep bases
+whose composites are live).
 (b) `bounds().half` unchanged at every level for every kind (pieces sit inside the footprint). (c) The 2D layer (U7)
 redraws only when a level or the baked image arrives; per frame still ≤ 2 `drawImage` for all buildings.
 (d) **spriteMB ≤ 48** and canvas2d ≤ 5 ms at the bench with levels mixed (L3). New CC0 kit pieces: ≤ 300 KB extra
@@ -303,3 +306,14 @@ report it and raise the request to 400m (still fits with a worker down).
 
 **Order:** M1 + M2 + M3 + M4 belong to step 2 (they are the step; deploying the speed without M1 breaks the game).
 M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the interpolation part with step 2).
+
+### Decision + review: step 4 building tiers (394e2701..7c0184a1; cto, 2026-12-12): FAIL (bake hitch)
+
+- L3a tris restated (above): pieces add 374-534 tris; L1 kinds are already 930-2 598, all bake-time only. PASS.
+- L3d PASS: spriteMB 48.1 -> 25.1, live sprites 566 -> 296, calls 16 (units 13.3), frame time level with origin/main.
+- Bake time FAIL: L10 bake 4.7-9.6 ms unthrottled = ~19-38 ms at 4x, and `BAKES_PER_FRAME = 3` (castleBuildings.ts
+  l.19, `spend`) lets 3 run in one frame: up to ~115 ms hitch on a level-up burst or zoom step change (p95 ≤ 50 ms).
+  Fix (game-dev, castleBuildings.ts): BAKES_PER_FRAME 1; time each bake with performance.now() and skip the next frame
+  when it took > 8 ms; the stand-in (level below) covers the gap. The 13-entry base LRU must not re-bake in steady play
+  (bench: bakes in the last 10 s == 0; expose `__castlePerf.bakes`). Test: vitest that 5 bake requests in one frame
+  run 1, and that a slow bake (stubbed clock 30 ms) skips the next frame.
