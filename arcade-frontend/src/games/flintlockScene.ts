@@ -19,7 +19,8 @@ const CAM = { up: 820, back: 430, fov: 45 };
 const RUN = 250; // the server's run speed (haste x1.4, tar x0.5): drives the run clip's pace
 
 /** jz: feet above the ground under the Gunner (a jump; 0 on the ground), blended like x/y. */
-export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: number; moving: boolean; jz: number;
+/** input: steering on (flintlockAnim moveInput): decides the land -> run hand-off (A4). */
+export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: number; moving: boolean; jz: number; input?: boolean;
   firing: boolean; carry: number; shield: number | boolean; buffs: string[]; tar?: boolean }; // shield: the server's `sh`
 type Actor = { g: Gunner; tm: number; seen: number; diedAt: number | null };
 
@@ -227,7 +228,7 @@ export class FlintScene {
         const speed = p.moving ? RUN * (p.buffs?.includes("haste") ? 1.4 : 1) * (p.tar ? 0.5 : 1) : 0;
         const left = graceLeft(p.shield);
         const gz = this.ground(p.x, p.y);
-        a.g.update(now, dt, { x: p.x, y: p.y, z: gunnerFeet(gz, p.jz), a: p.a, speed, air: p.jz > 0, cranking: false,
+        a.g.update(now, dt, { x: p.x, y: p.y, z: gunnerFeet(gz, p.jz), a: p.a, speed, air: p.jz > 0, input: !!p.input, cranking: false,
           shield: left > 0, shieldLeft: left });
         if (left > 0) this.grace.put(p.x, gz, p.y, graceFrac(p.shield));
       }

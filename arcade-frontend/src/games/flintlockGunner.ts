@@ -7,7 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { LongGun, loadGun, muzzleFx, type GunTemplate } from "../art/longGuns";
 import { withTimeout } from "./flintlockLogic";
-import { DERIVED, FADE, JumpAnim, MOVING, UPPER, baseClip, fadeFor, pickClips, upperTrack, type ClipPick } from "./flintlockAnim";
+import { DERIVED, FADE, JumpAnim, UPPER, baseClip, fadeFor, pickClips, upperTrack, type ClipPick } from "./flintlockAnim";
 
 export const UNITS_PER_M = 41; // the Gunner is 1.79 m: 74 world units, the server's BODY_H
 export const LOAD_TIMEOUT_MS = 20000;
@@ -184,7 +184,7 @@ export class Gunner {
 
   /** Per frame: place (metres), pick the clips from what the server says the player does, step the mixer and gun. */
   update(now: number, dt: number, s: { x: number; y: number; z: number; a: number; speed: number; air: boolean;
-    cranking: boolean; shield: boolean; shieldLeft: number }) {
+    input: boolean; cranking: boolean; shield: boolean; shieldLeft: number }) {
     this.root.position.set(s.x / UNITS_PER_M, s.z / UNITS_PER_M, s.y / UNITS_PER_M);
     this.root.rotation.y = Math.PI / 2 - s.a; // the model faces +Z; world angle 0 = +x
     const flicker = s.shield && s.shieldLeft < 0.6 && Math.floor(now / 100) % 2 === 0;
@@ -192,7 +192,7 @@ export class Gunner {
     for (const m of this.mesh) if (m.material !== mat) m.material = mat;
     if (this.dead) this.dead = false; // seen alive again: respawned
     // the jump clips follow jz (hips height comes only from the root's lift, A2)
-    const jump = this.jump.step(dt, s.air, s.speed > MOVING);
+    const jump = this.jump.step(dt, s.air, s.input); // A4: move input, not the jump's own carry
     this.apply(pickClips({ dead: false, hit: now < this.hitUntil, attack: now < this.attackUntil, jump,
       speed: s.speed, cranking: s.cranking }, this.pick));
     this.step(dt);

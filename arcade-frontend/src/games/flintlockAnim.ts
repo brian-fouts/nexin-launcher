@@ -3,7 +3,10 @@
 // - the jump clips follow jz: `jump_up` on the rise, `jump_air` while jz > 0, `jump_land` on touchdown;
 // - priority die > hit > jump_* > attack > run > aim. In the air (or landing) the legs keep the jump clip and a hit or a
 //   shot plays on the upper body only (spine up; the Cloak* bones stay with the legs);
-// - landing with move input held hands `jump_land` to `run` within LAND_HANDOFF + HANDOFF_FADE <= 0.08 s.
+// - landing with move input held hands `jump_land` to `run` within LAND_HANDOFF + HANDOFF_FADE <= 0.08 s. "Input" is the
+//   player's move keys for you, and ground motion after touchdown for others: never the jump's own forward carry, which
+//   keeps the run latch on through every landing (verifier round 1).
+import { MoveLatch } from "./flintlockLogic";
 
 export const FADE = 0.15; // the plan's fade between clips
 export const LAND_HANDOFF = 0.03; // s on `jump_land` before `run` takes over when moving (A4; 2 frames at 60 fps)
@@ -30,13 +33,14 @@ export class JumpAnim {
   t = 0; // s in the current phase
   constructor(readonly upLen = 0.13, readonly landLen = 0.27) {}
 
-  step(dt: number, air: boolean, moving: boolean): JumpPhase {
+  /** `input`: the player is steering on (moveInput), which cuts the land short for the run (A4). */
+  step(dt: number, air: boolean, input: boolean): JumpPhase {
     this.t += dt;
     if (air) {
       if (this.phase === "ground" || this.phase === "land") this.to("up");
       else if (this.phase === "up" && this.t >= this.upLen) this.to("air");
     } else if (this.phase === "up" || this.phase === "air") this.to("land");
-    else if (this.phase === "land" && this.t >= (moving ? LAND_HANDOFF : this.landLen)) this.to("ground");
+    else if (this.phase === "land" && this.t >= (input ? LAND_HANDOFF : this.landLen)) this.to("ground");
     return this.phase;
   }
 
@@ -50,6 +54,21 @@ const JUMP_LEGS = { up: "jump_up" + LEGS, air: "jump_air" + LEGS, land: "jump_la
 const HIT_UPPER = "hit" + UPPER, ATTACK_UPPER = "attack" + UPPER;
 /** Every derived clip the Gunner builds at load (J9): the jump clips on the legs, hit and attack on the upper body. */
 export const DERIVED = [...Object.values(JUMP_LEGS), HIT_UPPER, ATTACK_UPPER];
+
+const MOVE_KEYS = ["w", "a", "s", "d", "arrowup", "arrowleft", "arrowdown", "arrowright"];
+type Pos = { x: number; y: number; jz?: number };
+
+/** Move input for the land hand-off (A4). Yours: a move key held or a right-click walk under way. Another Gunner's:
+ *  ground motion between the two views drawn when both are on the ground, so the jump's carry (the view pair that
+ *  spans the touchdown) never counts. No allocation. */
+export function moveInput(mine: boolean, keys: ReadonlySet<string>, walking: boolean, q?: Pos, nb?: Pos): boolean {
+  if (mine) {
+    if (walking) return true;
+    for (const k of MOVE_KEYS) if (keys.has(k)) return true;
+    return false;
+  }
+  return !!q && !!nb && !q.jz && !nb.jz && Math.hypot(nb.x - q.x, nb.y - q.y) > MoveLatch.MIN_STEP;
+}
 
 export type ClipPick = { body: string; upper: string | null; scale: number; fade: number };
 

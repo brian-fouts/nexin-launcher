@@ -6,6 +6,7 @@
 import "./flintlock.css";
 import { play } from "../audio";
 import { Snapshots, blendById, lerp, moveVector } from "../util";
+import { moveInput } from "./flintlockAnim";
 import { Hud } from "./hud";
 import { Shop } from "./shop";
 import { SHOPS, ShopAvailability, shopCue } from "./shopLogic";
@@ -311,7 +312,7 @@ export default function flintlock(c: GameCtx): GameClient {
         const nb = nextOf.get(p.id);
         const step = q && nb ? Math.hypot(nb.x - q.x, nb.y - q.y) : 0;
         return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: latch.moving(p.id, step, now),
-          jz: blendJz(q?.jz, nb?.jz, t), firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf, tar: p.tar };
+          input: moveInput(p.id === me?.id, keys, walkTo !== null, q, nb), jz: blendJz(q?.jz, nb?.jz, t), firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf, tar: p.tar };
       });
       fitShops(); // the open popover only
       scene.resize(w, h, dpr);

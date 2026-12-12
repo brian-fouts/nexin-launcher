@@ -958,7 +958,10 @@ Flag runs, one way (the brief's unit), the same for both teams (mirrored). Bots 
   only: at load, `withLayers` builds `jump_*@legs` (no spine-up tracks) and `hit@upper` / `attack@upper` (spine,
   neck, head, arms only; Hips, legs and the Cloak* chain stay with the legs), once, shared by every Gunner.
 - A4: landing while moving holds `jump_land` 0.03 s (2 frames at 60 fps), then fades to `run` in 0.04 s: full run
-  by 0.07-0.08 s.
+  by 0.07-0.08 s. Verifier round 1 (FAIL on 4d4e038b): the jump's own 230 u carry kept the run latch on at every
+  touchdown, so a standing jump cut the land to 34 ms. The hand-off now comes from move input (`moveInput`): your
+  held move keys or right-click walk, and for others ground motion between two grounded views (the carry never
+  counts). A no-input landing plays the full 0.27 s land, then aim.
 - J9: every clip action (10 clips + 5 layers) is made in the Gunner's constructor; the per-frame pick fills one
   reused object with constant strings. A vitest drives three jumps with fire and hits and checks no action is made.
 

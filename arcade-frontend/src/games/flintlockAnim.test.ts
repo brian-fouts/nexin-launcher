@@ -3,7 +3,8 @@
 // hand-off to run within 0.08 s, and J9 (clip actions made once per Gunner, never per jump).
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
-import { FADE, HANDOFF_FADE, JumpAnim, LAND_HANDOFF, fadeFor, pickClips, upperTrack, type ClipPick, type JumpPhase } from "./flintlockAnim";
+import { FADE, HANDOFF_FADE, JumpAnim, LAND_HANDOFF, fadeFor, moveInput, pickClips, upperTrack, type ClipPick, type JumpPhase } from "./flintlockAnim";
+import { MoveLatch, blendJz } from "./flintlockLogic";
 
 vi.mock("../art/longGuns", () => ({
   LongGun: class { template = null; dropped = false; calibrate() {} setGun() {} update() {} dispose() {} },
@@ -58,6 +59,65 @@ describe("jump clips follow jz", () => {
   it("a new jump straight out of a landing starts at jump_up again", () => {
     const seq = run([[0.3, true, false], [0.05, false, false], [0.05, true, false]]);
     expect(seq.at(-1)!.body).toBe("jump_up");
+  });
+});
+
+// Verifier round 1: a jump always carries 230 u forward, so the run latch is on at every touchdown. The hand-off must
+// come from move input, not that latch. This drives the client's real path: server views at 15 Hz (a 0.55 s jump of
+// 418 u/s ground speed, jz only while > 0), drawn one view behind at 60 fps through MoveLatch, blendJz and moveInput.
+function landing(o: { mine: boolean; keysAfter: boolean; runAfter: boolean }) {
+  const H = 48, T = 0.55, g = 8 * H / T ** 2, vz = 4 * H / T, T0 = 0.2, V = 230 / T;
+  const view = (t: number) => {
+    const air = t > T0 && t < T0 + T, x = t <= T0 ? 0 : t < T0 + T ? V * (t - T0) : 230 + (o.runAfter ? 250 * (t - T0 - T) : 0);
+    const jz = air ? Math.round(vz * (t - T0) - g * (t - T0) ** 2 / 2) : 0;
+    return { x, y: 0, ...(jz > 0 ? { jz } : {}) };
+  };
+  const latch = new MoveLatch(), j = new JumpAnim(0.13, 0.27), out = pick(), seq: { t: number; body: string; jz: number }[] = [];
+  const keys = new Set<string>();
+  for (let i = 1; i * DT < 1.6; i++) {
+    const now = i * DT, rt = now - 1 / 15, k = Math.floor(rt * 15), t = rt * 15 - k;
+    const q = view(k / 15), nb = view((k + 1) / 15);
+    const moving = latch.moving("p", Math.hypot(nb.x - q.x, nb.y - q.y), now * 1000);
+    const jz = blendJz(q.jz, nb.jz, t);
+    if (o.keysAfter) keys.add("d"); // held through the jump and after
+    const input = moveInput(o.mine, keys, false, q, nb);
+    const body = pickClips(S({ jump: j.step(DT, jz > 0, input), speed: moving ? 250 : 0 }), out).body;
+    seq.push({ t: now, body, jz });
+  }
+  const touch = seq.findIndex((f, i) => i > 0 && seq[i - 1].jz > 0 && f.jz === 0);
+  expect(touch).toBeGreaterThan(0);
+  return { seq, touch, latchOn: latch.moving("p", 0, seq[touch].t * 1000) };
+}
+
+describe("A4 hand-off from move input, not the jump's carry (verifier round 1)", () => {
+  for (const mine of [true, false])
+    it(`${mine ? "your" : "another"} Gunner landing with no move input plays the full jump_land, then aim (no run)`, () => {
+      const { seq, touch, latchOn } = landing({ mine, keysAfter: false, runAfter: false });
+      expect(latchOn).toBe(true); // the run latch is still on from the carry: the old bug's trigger
+      const after = seq.slice(touch);
+      const landFor = after.findIndex((f) => f.body !== "jump_land") * DT;
+      expect(landFor).toBeGreaterThanOrEqual(0.25);
+      expect(after.slice(0, 40).map((f) => f.body).filter((b, i, a) => b !== a[i - 1])).toEqual(["jump_land", "aim"]);
+    });
+
+  for (const mine of [true, false])
+    it(`${mine ? "your" : "another"} Gunner landing ${mine ? "with WASD held" : "and running on"} is in full run within 0.08 s`, () => {
+      const { seq, touch } = landing({ mine, keysAfter: mine, runAfter: true });
+      expect(seq[touch].body).toBe("jump_land");
+      const runAt = seq.findIndex((f, i) => i > touch && f.body === "run");
+      expect((runAt - touch) * DT + fadeFor("jump_land", "run")).toBeLessThanOrEqual(0.08 + 1e-9);
+    });
+
+  it("moveInput: your keys (arrows too) or a right-click walk; others only by grounded motion between views", () => {
+    const none = new Set<string>();
+    expect(moveInput(true, none, false)).toBe(false);
+    expect(moveInput(true, new Set(["arrowup"]), false)).toBe(true);
+    expect(moveInput(true, none, true)).toBe(true);
+    expect(moveInput(true, new Set(["q"]), false, { x: 0, y: 0 }, { x: 50, y: 0 })).toBe(false); // yours ignores motion
+    expect(moveInput(false, none, false, { x: 0, y: 0 }, { x: 16, y: 0 })).toBe(true);
+    expect(moveInput(false, none, false, { x: 0, y: 0, jz: 3 }, { x: 28, y: 0 })).toBe(false); // the jump's carry
+    expect(moveInput(false, none, false, { x: 0, y: 0 }, { x: 0.5, y: 0 })).toBe(false);
+    expect(moveInput(false, none, false)).toBe(false);
   });
 });
 
@@ -121,7 +181,7 @@ describe("the Gunner on the mixer (J9, A5 masking)", () => {
     const acts = (g as any).acts as Map<string, THREE.AnimationAction>;
     const on = (n: string) => acts.get(n)!.isRunning() && acts.get(n)!.getEffectiveWeight() > 0.99;
     let now = 0;
-    const frame = (air: boolean, speed = 0) => { now += 1000 * DT; g.update(now, DT, { x: 0, y: 0, z: air ? 30 : 0, a: 0, speed, air,
+    const frame = (air: boolean, speed = 0) => { now += 1000 * DT; g.update(now, DT, { x: 0, y: 0, z: air ? 30 : 0, a: 0, speed, air, input: speed > 0,
       cranking: false, shield: false, shieldLeft: 0 }); };
     for (let jump = 0; jump < 3; jump++) {
       for (let i = 0; i < 20; i++) frame(false);
