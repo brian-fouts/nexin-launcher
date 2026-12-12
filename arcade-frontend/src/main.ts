@@ -345,5 +345,8 @@ if (launch.slug === "castle-squabble" && new URLSearchParams(location.search).ha
 } else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "fountain") {
   // the river fountain preview (no server), the Menagerie's "Chonk fountain" (docs/art/chonk-sticks.md step 3b)
   import("./games/chonkFountainPreview").then(({ fountainPreviewPage }) => fountainPreviewPage(app));
+} else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "wade") {
+  // the wadeable ford preview (no server), the Menagerie's "Chonk wading" (docs/art/chonk-sticks.md step 3c)
+  import("./games/chonkWadePreview").then(({ wadePreviewPage }) => wadePreviewPage(app));
 } else if (info && launch.ticket) playPage(info);
 else landing();

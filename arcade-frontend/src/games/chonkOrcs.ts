@@ -8,11 +8,16 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { tiltCamera } from "./iceBoardCamera";
 import { OCCLUDER } from "./chonkFountainLogic";
 import { CAMERA_DIST, DIE_LEN, ORC_URL, PAD, dyingStep, gaitFor, orcHeight, yawFor } from "./chonkOrcsLogic";
+import { contactTimes, easeLine, footAt, footfallsBetween, waterLine } from "./chonkWadeLogic";
 
-export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean };
+/** `z`: height off the ground (units; a thrown chonk in the air), 0 or absent on the ground. */
+export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean; z?: number };
+/** A foot planted this frame (wading: a ring where it went in). */
+export type Step = { id: string; x: number; y: number; r: number };
 
 type Orc = { root: THREE.Object3D; mixer: THREE.AnimationMixer; acts: Map<string, THREE.AnimationAction>; current: string;
-  last: [number, number] | null; speed: number; oneShot: number; dying: number | null; seen: boolean };
+  last: [number, number] | null; speed: number; oneShot: number; dying: number | null; seen: boolean;
+  clip: THREE.Plane; line: number; pos: [number, number, number] };
 
 export class ChonkOrcs {
   ready = false;
@@ -26,13 +31,21 @@ export class ChonkOrcs {
   private dead = false;
   private dieLen = DIE_LEN;
   private occluder: THREE.Group | null = null;
+  private contacts = new Map<string, [number, number][]>(); // walk/run: when each foot is planted (s into the clip)
+  /** The ford (inventory plan step 3c, BANK_SWITCH on): the water's depth (m) at a map point, or null (no wading: the
+   *  river is deep water and nobody stands in it). Orcs in the water are cut at the water line. */
+  water: ((x: number, y: number) => number) | null = null;
+  /** The feet planted during the last render (one entry per footfall, in the water or not: the caller decides). */
+  readonly steps: Step[] = [];
+  private stepPool: Step[] = [];
 
   constructor() {
     // not in the page: each frame is copied into the 2D canvas (transparent, preserveDrawingBuffer keeps it readable)
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.5; // the orc's skin is dark: lit up so it reads on the dark banks and in the fog
+    this.renderer.toneMappingExposure = 1.5;
+    this.renderer.localClippingEnabled = true; // the water line (each orc its own plane) // the orc's skin is dark: lit up so it reads on the dark banks and in the fog
     const sun = new THREE.DirectionalLight("#fff1dc", 3);
     sun.position.set(-300, 900, 500);
     const front = new THREE.DirectionalLight("#ffffff", 1.6); // from the camera's side: faces aren't black
@@ -50,13 +63,46 @@ export class ChonkOrcs {
       this.template = wrap;
       for (const c of g.animations) this.clips.set(c.name, c);
       this.dieLen = this.clips.get("die")?.duration || DIE_LEN;
+      this.measureContacts(wrap);
       this.ready = true;
     }).catch(() => { /* no art (local dev): the 2D chonks stay */ });
   }
 
+  /** Samples the walk and run clips once: each foot's height over the cycle, its lowest point = its contact. */
+  private measureContacts(model: THREE.Object3D) {
+    const probe = SkeletonUtils.clone(model), mixer = new THREE.AnimationMixer(probe), N = 48;
+    const feet = ["mixamorigLeftFoot", "mixamorigRightFoot"].map((n) => probe.getObjectByName(n));
+    if (feet.some((f) => !f)) return;
+    const p = new THREE.Vector3();
+    for (const name of ["walk", "run"]) {
+      const clip = this.clips.get(name);
+      if (!clip) continue;
+      const act = mixer.clipAction(clip); act.play();
+      const hs: number[][] = [[], []];
+      for (let i = 0; i < N; i++) {
+        mixer.setTime((i * clip.duration) / N);
+        probe.updateMatrixWorld(true);
+        feet.forEach((f, k) => hs[k].push(f!.getWorldPosition(p).y));
+      }
+      act.stop();
+      this.contacts.set(name, contactTimes(hs, clip.duration));
+    }
+    mixer.stopAllAction();
+  }
+
+  /** The water line (units above the feet) this orc is cut at now, eased (0 out of the water or not drawn). */
+  lineOf(id: string): number { return this.orcs.get(id)?.line ?? 0; }
+
   private make(): Orc {
     const root = SkeletonUtils.clone(this.template!);
-    root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.frustumCulled = false; });
+    const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e5); // keeps y >= -constant: nothing cut until it wades
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.frustumCulled = false;
+      // its own material copies (the clones share the template's): one clipping plane each, the same shader program
+      m.material = Array.isArray(m.material) ? m.material.map((x) => cut(x, clip)) : cut(m.material, clip);
+    });
     const mixer = new THREE.AnimationMixer(root);
     const acts = new Map<string, THREE.AnimationAction>();
     for (const [name, clip] of this.clips) {
@@ -66,7 +112,7 @@ export class ChonkOrcs {
     }
     acts.get("idle")?.play();
     this.scene.add(root);
-    return { root, mixer, acts, current: "idle", last: null, speed: 0, oneShot: 0, dying: null, seen: true };
+    return { root, mixer, acts, current: "idle", last: null, speed: 0, oneShot: 0, dying: null, seen: true, clip, line: 0, pos: [0, 0, 0] };
   }
 
   private play(o: Orc, name: string, fade = 0.15, rate = 1) {
@@ -118,6 +164,8 @@ export class ChonkOrcs {
     if (!this.ready || w < 2 || h < 2) return null;
     const [W, H] = arena;
     for (const o of this.orcs.values()) o.seen = false;
+    for (const s of this.steps) this.stepPool.push(s);
+    this.steps.length = 0;
     for (const d of list) {
       let o = this.orcs.get(d.id);
       if (o && o.dying !== null) { // dying: it holds where it fell until its die clip ends (dyingStep), then a listing is a respawn
@@ -131,7 +179,8 @@ export class ChonkOrcs {
         o.speed += (v - o.speed) * Math.min(1, dt * 8);
       }
       o.last = [d.x, d.y];
-      o.root.position.set(d.x, 0, d.y);
+      o.root.position.set(d.x, d.z ?? 0, d.y);
+      o.pos[0] = d.x; o.pos[1] = d.y; o.pos[2] = d.a;
       o.root.rotation.y = yawFor(d.a);
       o.root.scale.setScalar(orcHeight(d.r) / this.unit);
       o.oneShot = Math.max(0, o.oneShot - dt);
@@ -147,7 +196,21 @@ export class ChonkOrcs {
         o.dying += dt;
         if (dyingStep(o.dying, false, this.dieLen) === "gone") { this.scene.remove(o.root); this.orcs.delete(id); continue; }
       } else if (!o.seen) { this.scene.remove(o.root); this.orcs.delete(id); continue; } // out of sight (fog) or gone
+      // the water line: where the ford's surface cuts it (a body lying in it sits half under), eased so it never pops
+      const depth = this.water ? this.water(o.pos[0], o.pos[1]) : 0, r = o.root.scale.x * this.unit / 4.5;
+      o.line = easeLine(o.line, waterLine(depth, r, o.dying !== null), dt);
+      o.clip.constant = o.line > 0.5 ? -o.line : 1e5;
+      // footfalls: the walk/run clip passing a foot's contact time
+      const gait = o.dying === null && (o.current === "walk" || o.current === "run") ? o.acts.get(o.current) : undefined;
+      const t0 = gait?.time ?? 0;
       o.mixer.update(dt);
+      const cs = gait && this.contacts.get(o.current);
+      if (gait && cs) for (const i of footfallsBetween(t0, gait.time, gait.getClip().duration, cs)) {
+        const [fx, fy] = footAt(o.pos[0], o.pos[1], o.pos[2], r, cs[i][1]);
+        const s = this.stepPool.pop() ?? { id: "", x: 0, y: 0, r: 0 };
+        s.id = id; s.x = fx; s.y = fy; s.r = r;
+        this.steps.push(s);
+      }
     }
     // frame the arena plus PAD (tall orcs at the top edge stand out of it), tilted like the ice board
     tiltCamera(this.camera, W / 2, H / 2, W / 2 + PAD, H / 2 + PAD, undefined, CAMERA_DIST);
@@ -165,4 +228,11 @@ export class ChonkOrcs {
     this.dead = true;
     this.renderer.dispose();
   }
+}
+
+/** A material copy cut by `plane` (the orc's water line). */
+function cut(m: THREE.Material, plane: THREE.Plane): THREE.Material {
+  const c = m.clone();
+  c.clippingPlanes = [plane];
+  return c;
 }

@@ -37,6 +37,18 @@ export const FRAMES: FrameEntry[] = [
     ],
     review: 'Chonk Sticks step 3b: the river fountain (stone basin, iron band, boar-skull spout, water round it, bounce sparks, grapple bite)',
   },
+  {
+    id: 'chonk-wading', name: 'Chonk wading', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'wade' },
+    blurb: 'The river as a shallow ford: chonks walk in from a bank, cross, turn, stand mid-river and walk out, cut at the water line, with ripples, a wake and splashes. Game camera; Close-up follows the small wader at twice the size.',
+    toggles: [
+      { key: 'wade', label: 'Chonks wading across', on: true },
+      { key: 'drag', label: 'A drag into the water', on: true },
+      { key: 'throw', label: 'A throw landing in it', on: true },
+      { key: 'zoom', label: 'Close-up (2x)', on: false },
+      { key: 'old', label: 'Before (today\'s deep river)', on: false },
+    ],
+    review: 'Chonk Sticks step 3c: the wadeable ford (pebble bed, lighter water by depth, flow lines) and wading chonks (water line, foam ring, ripples, wake, bow wave, splashes)',
+  },
 ]
 
 /** The game host for a frame: the sibling subdomain on the live site (matchmaker.loki-console.com -> arcade.), else the

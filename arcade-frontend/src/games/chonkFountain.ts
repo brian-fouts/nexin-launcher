@@ -11,9 +11,10 @@ import {
 
 const SPRITE = "/sprites/chonk-sticks/fountain.png";
 let sprite: HTMLImageElement | null = null;
-const FOAM = "232,238,255"; // the river's foam (chonkArt drawRiverFlow)
+export const FOAM = "232,238,255"; // the river's foam (chonkArt drawRiverFlow)
 // colours fixed once; alpha goes through globalAlpha (no colour strings built per frame)
-const C_FOAM = `rgb(${FOAM})`, C_GLINT = "rgb(190,200,255)", C_WET = "rgba(10,14,32,.3)", C_STREAM = "rgb(175,192,240)";
+export const C_FOAM = `rgb(${FOAM})`;
+const C_GLINT = "rgb(190,200,255)", C_WET = "rgba(10,14,32,.3)", C_STREAM = "rgb(175,192,240)";
 const C_HOT = "rgb(255,244,196)", C_WARM = "rgb(255,196,92)", C_COOL = "rgb(240,120,40)", C_CHIP = "rgb(112,100,84)", C_CHIP_DK = "rgb(70,62,52)";
 const C_SHADE = "rgb(0,0,0)";
 const SIDES = [-1, 1] as const;
@@ -36,7 +37,8 @@ function softDot(rgb: string): HTMLCanvasElement {
 const puff = () => (puffC ??= softDot(FOAM));
 /** A soft puff of stone dust, made once. */
 const dust = () => (dustC ??= softDot("176,166,146"));
-const blot = (g2: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, img = puff()) => {
+/** A soft foam puff of radius r at alpha a (shared by the fountain and the wading chonks: one foam look). */
+export const blot = (g2: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, img = puff()) => {
   if (a <= 0.004) return;
   g2.globalAlpha = Math.min(1, a); g2.drawImage(img, x - r, y - r, 2 * r, 2 * r);
 };

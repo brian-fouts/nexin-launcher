@@ -426,15 +426,3 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
 - Notes (game-dev, not blocking): the tier attribute re-uploads n floats every frame (~1.6 KB at 400): set
   `needsUpdate` only when a slot's tier changed (dirty flag). Heap slope 1.5 MB/s in one run, 0.88 / -0.18 on reruns:
   within P8 on 2 of 3; re-check in the next bench row.
-
-### Review: long map step 3, march gait (b8bc1735, 61828ce8, c8b15fed; cto mode=review, 2026-12-12): PASS
-
-- M8 PASS: stride/cadence read `GAIT.march[kind]` / `GAIT.speed[kind]` directly (my step-2 follow-up closed); the new
-  `new`s in castleVat.ts / catapultWagon.ts are bake/setup only, per-frame code uses preallocated vectors.
-- Frame delta PASS: units 4.21-4.46 ms game zoom (was 4.11-4.30), +1 draw call (wagon blur InstancedMesh); total
-  frame 12.6-14.4 of 33 ms at 4x throttle. Step 3's own cost is small and inside headroom.
-- P5/P6 overages are pre-existing, not step 3's: unit calls 47 vs 26, units ms 4.2-4.8 vs 4, VAT > 2 MB on every kind
-  (Harpy 13.2 MB; march row adds 0.6-1.1 MB a kind). Tracked as **PERF-1 (game-dev + artist, before step 6 landmarks
-  add draw/texture load)**: (a) total VAT texture memory across kinds reported and ≤ 48 MB (half-float or lower fps rows,
-  battle LOD on the march row); (b) unit draw calls ≤ 30 at the bench (merge per-kind pieces: weapon, ring, tier into
-  the body batch); (c) units ms ≤ 4 at game zoom. No further unit-art additions until (a)-(c) are reported.

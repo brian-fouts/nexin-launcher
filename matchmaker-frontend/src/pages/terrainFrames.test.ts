@@ -16,6 +16,13 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
     expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=fountain&hook=1&grapple=1&wade=1&zoom=0&debug=0')
     expect(initialFrame('?pick=chonk-fountain')?.id).toBe('chonk-fountain')
   })
+  it('the Chonk wading entry is listed, flagged for review and carries its toggles (close-up and before off at first)', () => {
+    const f = FRAMES.find((x) => x.id === 'chonk-wading')!
+    expect(f.review).toBeTruthy()
+    expect(f.query).toEqual({ preview: 'wade' })
+    expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=wade&wade=1&drag=1&throw=1&zoom=0')
+    expect(initialFrame('?pick=chonk-wading')?.id).toBe('chonk-wading')
+  })
   it('points at the arcade sibling host on the live site, the local arcade dev server otherwise', () => {
     expect(gameOrigin('arcade', LIVE)).toBe('https://arcade.loki-console.com')
     expect(gameOrigin('arcade', { protocol: 'http:', hostname: 'localhost' })).toBe('http://localhost:5300')

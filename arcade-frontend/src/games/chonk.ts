@@ -14,6 +14,8 @@ import { BANK_SWITCH, revealSet, revealSources } from "./chonkBankLogic";
 import { FountainFx, drawFountain } from "./chonkFountain";
 import { fountainAt } from "./chonkFountainLogic";
 import { ChonkOrcs } from "./chonkOrcs";
+import { WadeFx } from "./chonkWade";
+import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
 import { CUE_PX, keepX, labelStack, stallFrame, stallPlace, toWorldBox, type Box, type Tag } from "./chonkStallLogic";
@@ -44,6 +46,10 @@ export default function chonk(c: GameCtx): GameClient {
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
   const bankFog = new BankFog(), reveals = revealSet(); // the rockless bank's fog (BANK_SWITCH on: plan step 3/4)
   const fountainFx = new FountainFx(); // the river fountain's hits (BANK_SWITCH on: plan step 3b/4)
+  const wade = new WadeFx(); // chonks wading the ford: rings, wakes, splashes (BANK_SWITCH on: plan step 3c/4)
+  let river: [number, number] = [0, 0];
+  const depthAt = (x: number, y: number) => waterDepth(x, y, river);
+  const lineOf = (id: string) => orcs.lineOf(id);
   const live: any = { chonks: [], hooks: [], me: null, fx_on: null };
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
@@ -223,7 +229,7 @@ export default function chonk(c: GameCtx): GameClient {
       g2.save();
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
-      drawRiverFlow(g2, vy0, vy1, g.river, now);
+      drawRiverFlow(g2, vy0, vy1, g.river, now, bare); // (switch on: the ford's flow lines too)
       const fountain = bare ? fountainAt(g.river, g.h) : null; // the river fountain (plan step 3b; chonk.py FOUNTAIN)
       if (fountain) {
         fountainFx.at(fountain[0], fountain[1]);
@@ -285,25 +291,37 @@ export default function chonk(c: GameCtx): GameClient {
       const me = g.me;
       const dt = Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;
+      // the ford (plan step 3c, switch on): orcs in the river are cut at the water line, wading effects round them
+      river = g.river;
+      orcs.water = bare ? depthAt : null;
+      const lift = (id: string) => (bare ? surfaceLift(orcs.lineOf(id)) : 0); // the water surface on screen over the feet
       if (orcs.ready) {
-        for (const ch of chonks as any[]) { // the team's colour on the ground under each orc, and its shadow
-          g2.fillStyle = "rgba(0,0,0,.3)";
-          g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r * 0.9, ch.r * 0.55, 0, 0, Math.PI * 2); g2.fill();
-          g2.strokeStyle = TEAM[ch.tm]; g2.lineWidth = 4;
-          g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r, ch.r * 0.6, 0, 0, Math.PI * 2); g2.stroke();
-          g2.strokeStyle = color(ch.c); g2.lineWidth = 2;
-          g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r + 4, ch.r * 0.6 + 3, 0, 0, Math.PI * 2); g2.stroke();
-        }
-        const img = orcs.render((chonks as any[]).map((ch) => ({ id: ch.id, x: ch.x, y: ch.y, a: ch.a, r: ch.r, dragged: ch.dr })),
+        const img = orcs.render((chonks as any[]).map((ch) => ({ id: ch.id, x: ch.x, y: ch.y, a: ch.a, r: ch.r, dragged: ch.dr, z: ch.z })),
           [g.w, g.h], (g.w + 2 * PAD) * f.s, (g.h + 2 * PAD) * f.s, dt);
+        if (bare) wade.update(chonks as any[], orcs.steps, now, dt, g.river, depthAt);
+        for (const ch of chonks as any[]) { // its shadow (on the bed under the water: soft, blue-dark), then wading effects
+          const ln = bare ? orcs.lineOf(ch.id) : 0;
+          g2.fillStyle = ln > 1 ? "rgba(8,10,40,.22)" : "rgba(0,0,0,.3)";
+          g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r * (ln > 1 ? 1.05 : 0.9), ch.r * (ln > 1 ? 0.62 : 0.55), 0, 0, Math.PI * 2); g2.fill();
+        }
+        if (bare) wade.drawUnder(g2, now, g.river, lineOf);
+        for (const ch of chonks as any[]) { // the team's colour under each orc: on the ground, or on the water's surface
+          const y = ch.y - lift(ch.id);
+          g2.strokeStyle = TEAM[ch.tm]; g2.lineWidth = 4;
+          g2.beginPath(); g2.ellipse(ch.x, y, ch.r, ch.r * 0.6, 0, 0, Math.PI * 2); g2.stroke();
+          g2.strokeStyle = color(ch.c); g2.lineWidth = 2;
+          g2.beginPath(); g2.ellipse(ch.x, y, ch.r + 4, ch.r * 0.6 + 3, 0, 0, Math.PI * 2); g2.stroke();
+        }
         if (img) g2.drawImage(img, -PAD, -PAD, g.w + 2 * PAD, g.h + 2 * PAD);
+        if (bare) wade.drawOver(g2, now, lineOf);
       }
       for (const ch of chonks as any[]) {
         const mine = ch.id === me?.id;
         const r = ch.r;
         if (orcs.ready) { // the orc is drawn; the shield, my ring, health and name go over it
-          wards.draw(g2, ch.id, ch.x, ch.y - headAbove(r) - 4, ch.y + r * 0.35, r * 1.3, fit.s * dpr, now); // the spawn-shield ward round the body
-          if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.ellipse(ch.x, ch.y, r + 9, r * 0.6 + 7, 0, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
+          const sy = ch.y - lift(ch.id); // (wading: on the water's surface, never under it)
+          wards.draw(g2, ch.id, ch.x, ch.y - headAbove(r) - 4, sy + r * 0.35, r * 1.3, fit.s * dpr, now); // the spawn-shield ward round the body
+          if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.ellipse(ch.x, sy, r + 9, r * 0.6 + 7, 0, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
           const top = ch.y - headAbove(r); // over the orc's head
           bar(g2, ch.x, top - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
           if (mine) drawMyLabels(g2, ch, top - 17, ch.y + r + 22, seen, avoid, now);

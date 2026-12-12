@@ -16,6 +16,15 @@ function img(name: string): HTMLImageElement | null {
 /** The CC0 rock photo (Rock035), once loaded. */
 export const rockImage = () => img("rock_color.jpg");
 
+let bed: HTMLImageElement | null = null;
+/** The ford's pebble bed (ambientCG Rocks022, CC0; inventory plan step 3c), once loaded. */
+export function bedImage(): HTMLImageElement | null {
+  if (!bed) { bed = new Image(); bed.src = "/art-textures/chonk/riverbed_rocks022_256.jpg"; }
+  return bed.complete && bed.naturalWidth ? bed : null;
+}
+/** The pebble bed tile's size in metres (Rocks022 is a 50 cm sample): true world scale. */
+export const BED_TILE_M = 0.5;
+
 let grass: HTMLCanvasElement | null = null;
 /** A 256 px grass tile: the CC0 grass, brightened toward the references' green, with tufts and a few clusters of
  *  little yellow flowers. */
@@ -154,7 +163,7 @@ export const MUD_TILE_M = 2.5;
 /** The still part of the river (drawn once into the cached terrain), from y0 to y1 (past the map's edges where the
  *  scenery continues): mud with true-scale grain inside a ragged grass edge, a darker wet band ~0.4 m wide where it
  *  meets the water, then deep water, darkest down the channel. */
-export function drawRiverBed(g2: CanvasRenderingContext2D, y0: number, y1: number, river: [number, number]) {
+export function drawRiverBed(g2: CanvasRenderingContext2D, y0: number, y1: number, river: [number, number], ford = false) {
   const [x0, x1] = river, rw = x1 - x0;
   const dirt = dirtTile(true); // the trampled-earth tile (noise grain + pebbles), wet and darker here
   edgePath(g2, y0, y1, (y) => mudEdge(river, 0, y), (y) => mudEdge(river, 1, y));
@@ -177,6 +186,7 @@ export function drawRiverBed(g2: CanvasRenderingContext2D, y0: number, y1: numbe
     for (const side of [0, 1]) { g2.beginPath(); for (let y = y0; y <= y1; y += STEP) { const x = waterEdge(river, side, y); if (y === y0) g2.moveTo(x, y); else g2.lineTo(x, y); } g2.stroke(); }
   }
   g2.restore();
+  if (ford) { drawFord(g2, y0, y1, river); return; }
   g2.save();
   waterPath(g2, y0, y1, river);
   g2.clip();
@@ -190,6 +200,94 @@ export function drawRiverBed(g2: CanvasRenderingContext2D, y0: number, y1: numbe
     gr.addColorStop(0, "rgba(10,12,40,.18)"); gr.addColorStop(1, "rgba(10,12,40,0)");
     g2.fillStyle = gr; g2.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
+  g2.restore();
+}
+
+/** The ford's colours (inventory plan step 3c): the water over the bed at no depth and at full depth, rgba 0-255/0-1.
+ *  Lighter and more see-through than the old deep channel, the same violet-blue family. */
+export const FORD_SHALLOW: [number, number, number, number] = [120, 140, 210, 0.06];
+export const FORD_DEEP: [number, number, number, number] = [62, 74, 150, 0.6];
+/** The water's colour over the bed at depth `dm` (m, 0..DEPTH_MAX 0.55): a straight mix by depth. */
+export function fordColor(dm: number): [number, number, number, number] {
+  const u = Math.min(1, Math.max(0, dm / FORD_DEPTH));
+  return FORD_SHALLOW.map((v, i) => v + (FORD_DEEP[i] - v) * u) as [number, number, number, number];
+}
+/** The ford's depth mid-channel (m: knee-to-thigh on a chonk-0 orc) and the edge ramp (units: ~1.5 m from the water's
+ *  edge to nearly full depth). chonkWadeLogic re-exports them as DEPTH_MAX and RAMP. */
+export const FORD_DEPTH = 0.55, FORD_RAMP = 68;
+/** The ford's depth (m) d units into the water (chonkWadeLogic depthAt): 0 at the edge, rising smoothly over the ramp,
+ *  then a last tenth of the depth over the next two ramps (the middle isn't a dead plateau). Monotonic, continuous. */
+export function fordDepth(d: number): number {
+  if (d <= 0) return 0;
+  const sm = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
+  return FORD_DEPTH * (0.9 * sm(d / FORD_RAMP) + 0.1 * sm(d / (3 * FORD_RAMP)));
+}
+
+/** The ford (switch on, drawn once into the cached terrain): a narrow wet-gravel shelf on the mud side of the
+ *  waterline, the pebble bed (Rocks022 at true scale) with flat stones lying on it, softened and blue-tinted under the
+ *  water, and the water itself, its colour and opacity following the depth: the bed shows clearly near the edges and
+ *  faintly mid-channel. Nothing on the bed has a shadow above the water: it is all flat, under the surface. */
+function drawFord(g2: CanvasRenderingContext2D, y0: number, y1: number, river: [number, number]) {
+  const [x0, x1] = river, rw = x1 - x0, shelf = 0.3 * MU;
+  const bedPath = () => edgePath(g2, y0, y1, (y) => waterEdge(river, 0, y) - shelf, (y) => waterEdge(river, 1, y) + shelf);
+  g2.save();
+  bedPath(); g2.clip();
+  g2.fillStyle = "#8f887a"; g2.fillRect(x0, y0, rw, y1 - y0);
+  const peb = bedImage();
+  if (peb) {
+    const pat = g2.createPattern(peb, "repeat")!, k = (BED_TILE_M * MU) / peb.naturalWidth;
+    pat.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]));
+    g2.globalAlpha = 0.7; g2.fillStyle = pat; g2.fillRect(x0, y0, rw, y1 - y0); g2.globalAlpha = 1;
+  }
+  for (let i = 0; i < Math.round((y1 - y0) / 14); i++) { // large soft patches: sandier and darker, so the tile never reads as a grid
+    const y = y0 + hash(i, 81) * (y1 - y0), x = x0 + rw * hash(i, 82), r = MU * (0.6 + 1.4 * hash(i, 83)), dark = hash(i, 84) < 0.5;
+    const gr = g2.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, dark ? "rgba(40,36,30,.22)" : "rgba(196,180,140,.16)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g2.fillStyle = gr; g2.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  const rock = rockImage(), rp = rock ? g2.createPattern(rock, "repeat") : null;
+  if (rp && rock) { const sc = (2 * MU) / rock.naturalWidth; rp.setTransform(new DOMMatrix([sc, 0, 0, sc, 0, 0])); }
+  for (let i = 0; i < Math.round((y1 - y0) / 7); i++) { // flat stones lying on the bed (more near the edges), 0.15-0.45 m
+    const side = hash(i, 91) < 0.5 ? 0 : 1, y = y0 + hash(i, 92) * (y1 - y0);
+    const d = (hash(i, 93) ** 1.8) * (rw * 0.42), x = side ? waterEdge(river, 1, y) + shelf * 0.4 - d : waterEdge(river, 0, y) - shelf * 0.4 + d;
+    const a = MU * (0.08 + 0.15 * hash(i, 94)), b = a * (0.55 + 0.3 * hash(i, 95)), rot = hash(i, 96) * Math.PI;
+    const tone = 150 + Math.round(hash(i, 97) * 45);
+    g2.beginPath(); g2.ellipse(x, y, a, b, rot, 0, Math.PI * 2);
+    g2.globalAlpha = 0.55; g2.fillStyle = `rgb(${tone},${tone - 4},${tone - 12})`; g2.fill();
+    if (rp) { g2.save(); g2.globalAlpha = 0.4; g2.globalCompositeOperation = "overlay"; g2.fillStyle = rp; g2.fill(); g2.restore(); }
+    g2.globalAlpha = 1; // (flat, lying on the bed: no rim, no shadow)
+  }
+  g2.globalCompositeOperation = "multiply"; // the shelf wet and darker; the bed under the water blue-tinted
+  g2.fillStyle = "rgb(178,170,156)"; g2.fillRect(x0, y0, rw, y1 - y0);
+  waterPath(g2, y0, y1, river);
+  g2.fillStyle = "rgb(215,222,248)"; g2.fill();
+  g2.globalCompositeOperation = "source-over";
+  // the water over it: a small world-space image (2 units a pixel) of colour and opacity by depth, smoothed up
+  const S = 2, ww = Math.ceil(rw / S), hh = Math.ceil((y1 - y0) / S) + 1, cv = document.createElement("canvas");
+  cv.width = ww; cv.height = hh;
+  const c2 = cv.getContext("2d")!, im = c2.createImageData(ww, hh);
+  for (let j = 0; j < hh; j++) {
+    const y = y0 + j * S, l = waterEdge(river, 0, y), r = waterEdge(river, 1, y);
+    for (let i = 0; i < ww; i++) {
+      const x = x0 + (i + 0.5) * S, d = Math.min(x - l, r - x);
+      const [cr, cg, cb, ca] = fordColor(fordDepth(d)), o = (j * ww + i) * 4;
+      im.data[o] = cr; im.data[o + 1] = cg; im.data[o + 2] = cb; im.data[o + 3] = d > -S ? Math.round(255 * ca) : 0;
+    }
+  }
+  c2.putImageData(im, 0, 0);
+  waterPath(g2, y0, y1, river); g2.clip();
+  g2.imageSmoothingEnabled = true;
+  g2.drawImage(cv, x0, y0, ww * S, hh * S);
+  for (let i = 0; i < Math.round((y1 - y0) / 90); i++) { // faint bed shapes mid-channel (deeper hollows), never cover
+    const y = y0 + hash(i, 61) * (y1 - y0), x = x0 + rw * (0.3 + 0.4 * hash(i, 62)), r = MU * (2 + 3 * hash(i, 63));
+    const gr = g2.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, "rgba(20,24,70,.1)"); gr.addColorStop(1, "rgba(20,24,70,0)");
+    g2.fillStyle = gr; g2.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  g2.restore();
+  g2.save(); // the shelf's outer edge: a soft wet-mud line so the gravel starts without a step
+  g2.strokeStyle = "rgba(60,40,22,.35)"; g2.lineWidth = 0.18 * MU; g2.lineJoin = "round";
+  for (const side of [0, 1]) { g2.beginPath(); for (let y = y0; y <= y1; y += STEP) { const x = waterEdge(river, side, y) + (side ? 1 : -1) * shelf; if (y === y0) g2.moveTo(x, y); else g2.lineTo(x, y); } g2.stroke(); }
   g2.restore();
 }
 
@@ -208,11 +306,37 @@ export function foamPieces(y0: number, y1: number, seed: number): [number, numbe
 
 /** The moving part of the river, every frame over the cached bed: glints drifting downstream across the whole width
  *  (faster mid-channel, count scaled with the area) and soft broken foam at the waterline. */
-export function drawRiverFlow(g2: CanvasRenderingContext2D, y0: number, y1: number, river: [number, number], now: number) {
+/** The per-frame river's fixed parts, made once per map and view rows (the flow was ~2.7 ms at 4x, mostly rebuilding
+ *  these): the water's clip path, its edges per world unit of y, the foam pieces. */
+const flowCache = { key: "", clip: null as Path2D | null, y0: 0, edges: [new Float32Array(0), new Float32Array(0)], foam: [[], []] as [number, number, number, number][][] };
+function flowParts(y0: number, y1: number, river: [number, number]) {
+  const key = `${river}|${y0.toFixed(1)}|${y1.toFixed(1)}`;
+  if (key === flowCache.key) return flowCache;
+  const clip = new Path2D(), l = (y: number) => waterEdge(river, 0, y), r = (y: number) => waterEdge(river, 1, y);
+  clip.moveTo(l(y0), y0); // (as edgePath)
+  for (let y = y0; y <= y1 + STEP; y += STEP) clip.lineTo(l(Math.min(y, y1)), Math.min(y, y1));
+  for (let y = y1; y >= y0 - STEP; y -= STEP) clip.lineTo(r(Math.max(y, y0)), Math.max(y, y0));
+  clip.closePath();
+  const ya = Math.floor(y0) - 8, n = Math.ceil(y1) + 8 - ya;
+  const edges = [0, 1].map((side) => { const a = new Float32Array(n + 1); for (let i = 0; i <= n; i++) a[i] = waterEdge(river, side, ya + i); return a; });
+  Object.assign(flowCache, { key, clip, y0: ya, edges, foam: [foamPieces(y0 - 400, y1, 33), foamPieces(y0 - 400, y1, 77)] });
+  return flowCache;
+}
+/** The water's edge at y from the cached table (linear between whole units; the exact waterEdge outside it). */
+function edgeAt(side: number, y: number, river: [number, number]): number {
+  const a = flowCache.edges[side], u = y - flowCache.y0, i = Math.floor(u);
+  if (i < 0 || i + 1 >= a.length) return waterEdge(river, side, y);
+  return a[i] + (a[i + 1] - a[i]) * (u - i);
+}
+
+/** The last frame's river flow cost (ms), for the CTO budget check (tools/wade-review). */
+export const riverCost = { flow: 0 };
+export function drawRiverFlow(g2: CanvasRenderingContext2D, y0: number, y1: number, river: [number, number], now: number, ford = false) {
+  const tc = performance.now();
   const [x0, x1] = river, rw = x1 - x0, mud = riverMud(rw), h = y1 - y0;
+  const parts = flowParts(y0, y1, river);
   g2.save();
-  waterPath(g2, y0, y1, river);
-  g2.clip();
+  g2.clip(parts.clip!);
   const n = Math.round(26 * (rw * h) / (120 * 900)), span = rw - 1.2 * mud;
   g2.lineWidth = 1.5;
   for (let i = 0; i < n; i++) { // glints drifting downstream
@@ -220,26 +344,40 @@ export function drawRiverFlow(g2: CanvasRenderingContext2D, y0: number, y1: numb
     const lane = 1 - Math.abs(u - 0.5) * 2; // 0 at the mud, 1 mid-channel
     const sp = 25 + 40 * lane + 10 * hash(i, 5); // u/s
     const y = y0 + (((now / 1000) * sp + hash(i, 1) * h * 1.3) % (h + 60)) - 30;
-    g2.strokeStyle = `rgba(190,200,255,${0.12 + hash(i, 3) * 0.18})`;
+    g2.strokeStyle = "rgb(190,200,255)"; g2.globalAlpha = 0.12 + hash(i, 3) * 0.18;
     g2.beginPath(); g2.moveTo(x, y); g2.quadraticCurveTo(x + 6, y + 9, x + 2, y + 20 + hash(i, 4) * 14); g2.stroke();
+  }
+  g2.globalAlpha = 1;
+  if (ford) { // the ford: long faint flow lines across the whole width, faster mid-channel (each its own speed: no loop)
+    g2.lineWidth = 1;
+    for (let i = 0; i < Math.round(n * 0.25); i++) {
+      const u = hash(i, 22), x = x0 + 0.5 * mud + u * (rw - mud), lane = 1 - Math.abs(u - 0.5) * 2;
+      const sp = 25 + 40 * lane + 8 * hash(i, 25), len = 30 + 40 * hash(i, 24);
+      const y = y0 + (((now / 1000) * sp + hash(i, 21) * h * 1.7) % (h + 2 * len)) - len;
+      g2.strokeStyle = "rgb(200,210,255)"; g2.globalAlpha = 0.04 + 0.05 * hash(i, 23);
+      g2.beginPath(); g2.moveTo(x, y); g2.bezierCurveTo(x + 3, y + len * 0.3, x - 3, y + len * 0.6, x + 1, y + len); g2.stroke();
+    }
+    g2.globalAlpha = 1;
   }
   g2.restore();
   g2.save();
   g2.lineCap = "round"; g2.lineJoin = "round";
-  for (const side of [0, 1]) {
-    const drift = ((now / 1000) * 6) % 400; // the foam creeps downstream
-    for (const [ys, len, a, wd] of foamPieces(y0 - 400, y1, side ? 77 : 33)) {
+  g2.strokeStyle = "rgb(232,238,255)";
+  const drift = ((now / 1000) * 6) % 400; // the foam creeps downstream
+  for (let side = 0; side < 2; side++) {
+    const sg = side ? -1 : 1;
+    for (const [ys, len, a, wd] of parts.foam[side]) {
       const pa = ys + drift; if (pa + len < y0 || pa > y1) continue;
-      const wob = (y: number) => waterEdge(river, side, y) + (side ? -1 : 1) * (1.5 + Math.sin(now / 500 + y * 0.07) * 1.2);
-      for (const [lw, al] of [[wd * 2.6, a * 0.35], [wd, a]]) { // a soft halo, then the bright core
-        g2.strokeStyle = `rgba(232,238,255,${al})`; g2.lineWidth = lw;
-        g2.beginPath(); g2.moveTo(wob(pa), pa);
-        for (let y = pa + 4; y <= pa + len; y += 4) g2.lineTo(wob(y), y);
+      for (let pass = 0; pass < 2; pass++) { // a soft halo, then the bright core
+        g2.globalAlpha = pass ? a : a * 0.35; g2.lineWidth = pass ? wd : wd * 2.6;
+        g2.beginPath(); g2.moveTo(edgeAt(side, pa, river) + sg * (1.5 + Math.sin(now / 500 + pa * 0.07) * 1.2), pa);
+        for (let y = pa + 4; y <= pa + len; y += 4) g2.lineTo(edgeAt(side, y, river) + sg * (1.5 + Math.sin(now / 500 + y * 0.07) * 1.2), y);
         g2.stroke();
       }
     }
   }
   g2.restore();
+  riverCost.flow = performance.now() - tc;
 }
 
 /** The river: bed and flow in one go (no cache). */

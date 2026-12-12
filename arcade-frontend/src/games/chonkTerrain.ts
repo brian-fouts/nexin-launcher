@@ -3,7 +3,7 @@
 // of the play area and redrawn only when the size, the map or the textures change; the river's flow is drawn over it
 // every frame (chonkArt.drawRiverFlow). The fog is drawn into a half-resolution canvas with its blur baked in,
 // redrawn only when your character has moved a few units.
-import { drawBanks, drawRiverBed, drawRock, groundReady, rockImage, waterEdge } from "./chonkArt";
+import { bedImage, drawBanks, drawRiverBed, drawRock, groundReady, rockImage, waterEdge } from "./chonkArt";
 import { hash } from "./castleGround";
 import { FOG, drawFog, type Pt, type Rect } from "./chonkFog";
 import { drawDressing } from "./chonkBank";
@@ -134,7 +134,7 @@ export class TerrainLayer {
    *  `rockless`, the bare banks' flat dressing: inventory plan step 3), the scenery past the map's edges and the rock
    *  lip at the play boundary. */
   draw(g2: CanvasRenderingContext2D, m: Map2, v: View, rockless = false) {
-    const ready = groundReady() && !!rockImage(); // redraw once the textures are in
+    const ready = groundReady() && !!rockImage() && (!rockless || !!bedImage()); // redraw once the textures are in (the ford's bed too)
     const key = terrainKey(m, v, ready, rockless);
     if (key !== this.key || !this.cv) {
       this.key = key;
@@ -148,7 +148,7 @@ export class TerrainLayer {
       drawBanks(t, m.w, m.h, m.river, pad);
       grassBreakup(t, m, pad);
       if (rockless) drawDressing(t, m, mapDressing(m), k);
-      drawRiverBed(t, pad[1], pad[3], m.river);
+      drawRiverBed(t, pad[1], pad[3], m.river, rockless); // switch on: the wadeable ford (plan step 3c)
       t.fillStyle = "rgba(255,123,84,.10)"; t.fillRect(0, 0, 8, m.h);
       t.fillStyle = "rgba(76,201,240,.10)"; t.fillRect(m.w - 8, 0, 8, m.h);
       if (!rockless) for (const [x, y, w, h] of m.rocks) drawRock(t, x, y, w, h);
