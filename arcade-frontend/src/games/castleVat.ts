@@ -7,15 +7,19 @@
 import * as THREE from "three";
 import { fallHeight } from "../td/render/airborne";
 import { CORPSE, gaitRate, loadCharacter, yawFor, type RosterEntry } from "../td/render/horde";
-import { MARCH_STRIDE, castleGaitRate } from "./castleUnitsLogic";
+import { FLIER_PITCH, MARCH_STRIDE, castleGaitRate, easePitch, flierBob, flierPitchTarget, flierRate, marchShare, marching } from "./castleUnitsLogic";
 import type { CastleDraw } from "./castleUnitLists";
-import { TIER_FRAG, TIER_FRAG_DECL, TIER_PAINT_FRAG, armourMask, flierRate, tierUniforms } from "./castleUnitTier";
-import { UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape,
-  type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
+import { TIER_FRAG, TIER_FRAG_DECL, TIER_PAINT_FRAG, armourMask, flierRate as levelFlierRate, tierUniforms } from "./castleUnitTier";
+import { MARCH_FPS, UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startClip, stepAnim, switchGait, vatFrame, vatRows,
+  vatShape, type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
+import { MARCH_LOOKS, gaitProfile, marchClip } from "./marchClips";
 
 const MOVE = 0, ATK = 1, DIE = 2;
 /** The tier colours under the units' rig (castleUnits.ts UNITS_EXPOSURE 2). */
 const TIER_GAIN = 0.45;
+/** The VAT row of a walking kind's march clip (art step 3: marchClips.ts, the Centaur's GALLOP), after die; walking
+ *  kinds have no shriek. */
+export const MARCH = 3;
 /** The VAT row of a flier's "shriek" clip (airborne.ts: the Harpy's 1.2 s rear / scream / recover, scream frame at
  *  SHRIEK_AT 0.4 s; starts and ends on the hover's first frame, so play it once, then go back to MOVE). Baked only for a
  *  kind whose model has the clip (hasShriek): others bake no extra rows. */
@@ -27,8 +31,9 @@ type Baked = { geometry: THREE.BufferGeometry; materials: THREE.Material[]; pos:
 
 /** Poses `model` through `clips` (null: not in this model: the move clip stands in) and bakes the VAT. Positions are in
  *  heights (divided by `unit`), so an instance's scale is its height. `file`: the model's name, for its armour mask
- *  (castleUnitTier.ts ARMOUR; the `aArmor` vertex attribute). */
-export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | null)[], unit: number, loops: boolean[], maxSize: number, file = ""): Baked {
+ *  (castleUnitTier.ts ARMOUR; the `aArmor` vertex attribute). `fps`: a clip's own bake rate (the march clip's 30). */
+export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | null)[], unit: number, loops: boolean[], maxSize: number, file = "",
+  fps: (number | undefined)[] = []): Baked {
   model.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = [];
   model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible) meshes.push(m); });
@@ -41,7 +46,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
     offs.push(V); V += m.geometry.attributes.position.count;
     anyUv ||= !!m.geometry.attributes.uv; anyColor ||= !!m.geometry.attributes.color;
   }
-  const layout = layoutClips(clips.map((c, i) => ({ duration: (c ?? clips[0])!.duration, loop: loops[i] })), VAT_FPS);
+  const layout = layoutClips(clips.map((c, i) => ({ duration: (c ?? clips[0])!.duration, loop: loops[i], fps: fps[i] })), VAT_FPS);
   const F = vatRows(layout);
   const [W, R, H] = vatShape(V, F, maxSize);
   const posData = new Uint16Array(W * H * 4);
@@ -219,6 +224,9 @@ export class VatHorde {
   private v = new THREE.Vector3();
   private s = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
+  private side = new THREE.Vector3(1, 0, 0);
+  private pq = new THREE.Quaternion();
+  private off = new THREE.Vector3();
 
   constructor(readonly kind: string, readonly cap: number, roster: Record<string, RosterEntry>) {
     this.spec = roster[kind];
@@ -232,9 +240,18 @@ export class VatHorde {
     const die = c.clips.get("die") ?? null;
     const shriek = c.clips.get("shriek") ?? null;
     const file = url.replace(/^.*\//, "").replace(/\.glb$/, "");
-    const b = this.baked = bakeVat(c.model, [gait, atk ?? gait, die ?? gait, ...(shriek ? [shriek] : [])], c.unit,
-      [true, true, !die, ...(shriek ? [true] : [])], maxTextureSize, file);
+    // walking kinds: the march clip (the Centaur's code gallop, else the Mixamo run reshaped to the march stride)
+    const look = this.spec ? MARCH_LOOKS[this.spec.model] : undefined, stride = MARCH_STRIDE[this.kind], run = c.clips.get("run");
+    const march = stride == null ? null : c.clips.get("gallop") ?? (look && run ? marchClip(c.model, run, c.unit, look) : null);
+    const b = this.baked = bakeVat(c.model, [gait, atk ?? gait, die ?? gait, ...(shriek ? [shriek] : march ? [march] : [])], c.unit,
+      [true, true, !die, ...(shriek || march ? [true] : [])], maxTextureSize, file, [, , , march && !shriek ? MARCH_FPS : undefined]);
     this.hasAtk = !!atk; this.hasDie = !!die; this.hasShriek = !!shriek;
+    this.hasMarch = !!march && !shriek;
+    // each gait clip's own stride (heights a cycle) and left contact, measured once on its planted feet
+    if (stride != null) for (const [row, clip] of [[MOVE, gait], [MARCH, this.hasMarch ? march : null]] as const) {
+      const p = clip ? gaitProfile(c.model, clip, c.unit) : null;
+      if (clip && p && p.strideH > 0) this.gaits[row] = { duration: clip.duration, contact: p.contact, strideH: p.strideH };
+    }
     this.bytes = b.bytes;
     this.perHeight = c.perHeight;
     const paint = this.spec?.paint ? new RegExp(this.spec.paint, "i") : null;
@@ -254,6 +271,10 @@ export class VatHorde {
   }
   private hasAtk = false;
   private hasDie = false;
+  /** A walking kind with a march clip at row MARCH. */
+  hasMarch = false;
+  /** The gait clips' measures by row (MOVE, MARCH): length (s), left contact (0..1), stride (heights a cycle). */
+  readonly gaits: Record<number, { duration: number; contact: number; strideH: number }> = {};
   /** The model has a shriek clip, baked at row SHRIEK. */
   hasShriek = false;
   /** A corpse still lies or fades (not yet gone). */
@@ -297,17 +318,27 @@ export class VatHorde {
       u.tier = d.tier ?? 0;
       const shriek = !!d.shrieking && this.hasShriek && !d.frozen; // the shriek clip, once (ShriekClips holds it 1.2 s)
       const fight = !shriek && (!!d.attacking || !!d.shrieking) && this.hasAtk && !d.frozen; // no shriek clip: attack clip
+      // walking kinds: the march clip above 0.45 x march speed, the fight gait below 0.30 x (blended speed, art step 3)
+      const march = this.hasMarch && !fight && !shriek && marching(this.kind, d.speed, u.marching);
       if (shriek !== u.shrieking || fight !== u.fighting) {
         if (shriek) startClip(u, SHRIEK, 0, 1);
         else if (fight) startClip(u, ATK, spec?.attackStart ?? 0, spec?.attackRate ?? 1);
-        else startClip(u, MOVE, 0, 1);
+        else startClip(u, march ? MARCH : MOVE, 0, 1);
         u.shrieking = shriek; u.fighting = fight;
+      } else if (march !== u.marching && !fight && !shriek) switchGait(u, march ? MARCH : MOVE, 1, this.gaits); // phase-matched, 0.2 s
+      u.marching = march;
+      // walking kinds: cadence = speed / the shown clip's own stride (feet planted at any speed, plan step 2 A2 + art
+      // step 3); fliers beat faster toward march (4.5-5 beats/s) and pitch forward
+      if (!fight && !shriek) {
+        const g = this.gaits[u.b.clip];
+        u.b.rate = spec?.rate != null ? flierRate(this.kind, d.speed, d.frozen, levelFlierRate(spec.rate, d.scale))
+          : g ? castleGaitRate(d.speed, g.strideH * u.height, g.duration, d.frozen)
+          : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
       }
-      // walking kinds: the stride rule (cadence = speed / stride, plan "Feedback 2026-12-12" step 2, A2), so the feet
-      // keep their pace up to march speed (gaitRate's 3x cap would slide them); fliers keep their fixed beat
-      if (!fight && !shriek) u.b.rate = spec?.rate != null ? (d.frozen ? 0 : flierRate(spec.rate, d.scale))
-        : MARCH_STRIDE[this.kind] != null ? castleGaitRate(this.kind, d.speed, u.height, this.perHeight, b.clips[MOVE].duration, d.scale, d.frozen)
-        : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
+      if (FLIER_PITCH[this.kind]) {
+        u.pitch = easePitch(this.kind, u.pitch, fight || shriek || d.frozen ? 0 : flierPitchTarget(this.kind, d.speed), dt);
+        u.share = fight || shriek ? 0 : marchShare(this.kind, d.speed);
+      }
       stepAnim(u, dt);
     }
     const live = this.book.live;
@@ -335,7 +366,18 @@ export class VatHorde {
   private write(i: number, u: UnitAnim, alpha: number, y: number) {
     const b = this.baked!;
     this.q.setFromAxisAngle(this.up, yawFor(u.heading));
-    this.m.compose(this.v.set(u.x, y, u.z), this.q, this.s.setScalar(u.height));
+    this.v.set(u.x, y, u.z);
+    if (u.pitch !== 0 && u.dying < 0) {
+      // a flier at march: nose down about its middle (instance rotation, no new mesh), rising with each downstroke
+      this.pq.setFromAxisAngle(this.side, u.pitch);
+      this.q.multiply(this.pq);
+      const mid = u.height * 0.5;
+      this.off.set(0, mid, 0).applyQuaternion(this.q);
+      this.v.y += mid - this.off.y; this.v.x -= this.off.x; this.v.z -= this.off.z;
+      const fly = b.clips[MOVE];
+      this.v.y += flierBob(this.kind, (((u.b.t % fly.duration) + fly.duration) % fly.duration) / fly.duration, u.share) * u.height;
+    }
+    this.m.compose(this.v, this.q, this.s.setScalar(u.height));
     this.m.toArray(this.mesh!.instanceMatrix.array as Float32Array, i * 16);
     const A = this.aAnim.array as Float32Array, P = this.aPaint.array as Float32Array, c = this.colors[u.paint];
     A[i * 4] = vatFrame(b.clips[u.a.clip], u.a.t);

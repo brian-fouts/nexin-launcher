@@ -120,3 +120,44 @@ describe("Catapult Wagon clips: move, attack, hit, die (code-driven poses of its
     expect(shooterOf(ws, 500, 0)).toBeNull();
   });
 });
+
+// art step 3 (docs/art/castle-squabble.md "Step 3 brief: march gait"): wheels by distance, a spin blur at speed,
+// a jolting frame and a streaming banner at march
+describe("Catapult Wagon at march (art step 3)", () => {
+  it("the wheels turn by distance only: one turn per circumference, none when stopped", async () => {
+    const { wheelSpin: spin, KIT: kit, WAGON_SCALE: sc } = await import("./catapultWagonLogic");
+    const circ = 2 * Math.PI * kit.wheelR * sc;
+    expect(Math.abs(spin(circ) - spin(0))).toBeCloseTo(2 * Math.PI, 6);
+    expect(spin(123)).toBe(spin(123)); // same distance, same angle: a stopped wagon holds still
+  });
+  it("blur weight: 0 at <= 150 u/s, 1 at >= 250, smooth and rising between", async () => {
+    const { blurWeight, BLUR, wheelDegPerFrame } = await import("./catapultWagonLogic");
+    expect([blurWeight(0), blurWeight(150), blurWeight(250), blurWeight(800)]).toEqual([0, 0, 1, 1]);
+    expect(blurWeight(200)).toBeCloseTo(0.5, 6);
+    let last = 0;
+    for (let v = 150; v <= 250; v += 5) { expect(blurWeight(v)).toBeGreaterThanOrEqual(last); last = blurWeight(v); }
+    expect(BLUR.alpha).toBeCloseTo(0.7);
+    expect(BLUR.hub).toBeGreaterThan(BLUR.alpha); // darker and denser toward the hub
+    expect(wheelDegPerFrame(800)).toBeGreaterThan(90); // why: the spokes would strobe at march
+    expect(wheelDegPerFrame(100)).toBeLessThan(30); // and read fine where they still show
+  });
+  it("the frame jolts 0.5-1 game units at march, irregularly, at 6-10 Hz; still below the blur speed", async () => {
+    const { jolt, marchK, WAGON_SCALE: sc } = await import("./catapultWagonLogic");
+    expect(marchK(150)).toBe(0); expect(marchK(800)).toBe(1);
+    const ys = Array.from({ length: 600 }, (_, i) => jolt(i / 120, 1) * sc); // 5 s at 120 Hz, game units
+    expect(Math.max(...ys)).toBeGreaterThanOrEqual(0.5); expect(Math.max(...ys)).toBeLessThanOrEqual(1);
+    let peaks = 0;
+    for (let i = 1; i < ys.length - 1; i++) if (ys[i] > ys[i - 1] && ys[i] >= ys[i + 1] && ys[i] > 0.15) peaks++;
+    expect(peaks / 5).toBeGreaterThanOrEqual(6); expect(peaks / 5).toBeLessThanOrEqual(16);
+    const tops = ys.filter((y, i) => i > 0 && i < ys.length - 1 && y > ys[i - 1] && y >= ys[i + 1]);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeGreaterThan(0.1); // irregular: not one repeating bump
+    expect(jolt(1.234, 0)).toBe(0);
+  });
+  it("the banner streams back with speed and still flutters", async () => {
+    const { bannerSwing, BANNER_STREAM } = await import("./catapultWagonLogic");
+    const mean = (k: number) => Array.from({ length: 200 }, (_, i) => bannerSwing(i / 37, 0, k)).reduce((a, b) => a + b) / 200;
+    expect(Math.abs(mean(0))).toBeLessThan(0.05);
+    expect(mean(1)).toBeCloseTo(BANNER_STREAM, 1);
+    expect(bannerSwing(0.1, 0, 1)).not.toBeCloseTo(bannerSwing(0.3, 0, 1), 3);
+  });
+});

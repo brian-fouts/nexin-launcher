@@ -361,3 +361,18 @@ describe('motion review camera (?review, scripts/art-motion.py)', () => {
     for (const v of REVIEW_VIEWS) expect(Math.hypot(...reviewOffset(v, 4))).toBeCloseTo(2 * Math.hypot(...reviewOffset(v, 2)))
   })
 })
+
+// Castle Squabble art step 3: each walking kind's march is a Menagerie gait button ('March'; the Centaur's 'Gallop')
+describe('the castle march in the Menagerie (art step 3)', () => {
+  it('each castle walker with a march look is a Menagerie character, and its button reads March', async () => {
+    const { MARCH_LOOKS } = await import('../castle/marchClips')
+    for (const m of Object.keys(MARCH_LOOKS)) expect(CHARACTERS.some((c) => c.model === m), m).toBe(true)
+    expect(buttons(['walk', 'run', 'march'], []).map((b) => b.label).slice(0, 3)).toEqual(['Walk', 'Run', 'March'])
+  })
+  it("the Centaur's trot-run reads Canter, its march Gallop", () => {
+    const c = CHARACTERS.find((x) => x.id === 'centaur')!
+    const b = buttons(['walk', 'run', 'gallop'], [], c.labels)
+    expect(b.find((x) => x.verb === 'run')!.label).toBe('Canter')
+    expect(b.find((x) => x.verb === 'gallop')!.label).toBe('Gallop')
+  })
+})

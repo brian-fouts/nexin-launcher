@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FADE_S, SlotTable, UnitRoster, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape, vatTexel } from "./castleVatLogic";
+import { FADE_S, GAIT_FADE_S, MARCH_FPS, SlotTable, gaitPhase, switchGait, timeAtPhase, UnitRoster, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape, vatTexel } from "./castleVatLogic";
 import { CULL_PAD, PAD, UNIT_CAP } from "./castleUnitsLogic";
 
 describe("VAT clip layout (P5)", () => {
@@ -158,5 +158,47 @@ describe("UnitRoster: every instance has one owner", () => {
       unique(r);
       expect(r.live.size + r.dead.length).toBeLessThanOrEqual(cap);
     }
+  });
+});
+
+// art step 3 (docs/art/castle-squabble.md "Step 3 brief: march gait"): two gait clips, switched with a phase-matched
+// 0.2 s crossfade; the march clip baked at 30 fps so its short stance has >= 2 baked frames
+describe("march gait: phase-matched switch, 0.2 s fade, per-clip bake rate", () => {
+  it("a clip can ask for its own frames a second (the march clip at MARCH_FPS)", () => {
+    const l = layoutClips([{ duration: 1, loop: true }, { duration: 0.8, loop: true, fps: MARCH_FPS }]);
+    expect(MARCH_FPS).toBe(30);
+    expect(l[0].frames).toBe(15);
+    expect(l[1].frames).toBe(24);
+    expect(l[1].start).toBe(16);
+  });
+  it("the march stance (>= 10% of a >= 0.7 s cycle) gets >= 2 baked frames at MARCH_FPS", () => {
+    expect(0.1 * 0.7 * MARCH_FPS).toBeGreaterThanOrEqual(2);
+  });
+  it("gaitPhase / timeAtPhase: phase 0 is the left contact, round trip within a loop", () => {
+    expect(gaitPhase(0.3, 1, 0.3)).toBeCloseTo(0);
+    expect(gaitPhase(0.2, 1, 0.3)).toBeCloseTo(0.9);
+    for (const p of [0, 0.1, 0.5, 0.99]) expect(gaitPhase(timeAtPhase(p, 0.72, 0.03), 0.72, 0.03)).toBeCloseTo(p, 9);
+  });
+  it("switching starts the incoming clip at the outgoing clip's phase (same foot forward), over GAIT_FADE_S", () => {
+    const gaits = { 0: { duration: 1.03, contact: 0.3 }, 3: { duration: 0.72, contact: 0.03 } };
+    const u = newAnim();
+    resetAnim(u, 1, 0, (0.3 + 0.4) * 1.03, 1); // walk at phase 0.4 (contact is a share of the cycle)
+    switchGait(u, 3, 2, gaits);
+    expect(GAIT_FADE_S).toBe(0.2);
+    expect(u.fade).toBe(GAIT_FADE_S);
+    expect(u.b.clip).toBe(3);
+    expect(gaitPhase(u.b.t, 0.72, 0.03)).toBeCloseTo(0.4, 9);
+    expect(u.a.clip).toBe(0);
+    stepAnim(u, 0.1);
+    expect(u.w).toBeCloseTo(0.5, 9); // half way at 0.1 s of 0.2
+    stepAnim(u, 0.1);
+    expect(u.w).toBe(1);
+    // and back: the walk starts where the march is
+    const ph = gaitPhase(u.b.t, 0.72, 0.03);
+    switchGait(u, 0, 1, gaits);
+    expect(gaitPhase(u.b.t, 1.03, 0.3)).toBeCloseTo(ph, 9);
+    // other switches keep FADE_S
+    startClip(u, 1, 0, 1);
+    expect(u.fade).toBe(FADE_S);
   });
 });

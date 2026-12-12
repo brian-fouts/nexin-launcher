@@ -48,6 +48,35 @@ export function wheelSpin(dist: number): number {
   return -dist / (KIT.wheelR * WAGON_SCALE);
 }
 
+/** The spin blur (art step 3, README "Fast travel gaits"): at march (800 u/s) a wheel turns ~115 deg a frame at 60 fps, so
+ *  any spoke pattern strobes or seems to spin backwards. From `from` to `to` u/s the spokes fade under a smeared disc of
+ *  the wheel's own wood colour (`alpha` at most, darker toward the hub); below `from` the real spokes, turning. */
+export const BLUR = { from: 150, to: 250, alpha: 0.7, hub: 0.9, color: "#6f6658", hubColor: "#3a352e" };
+/** How much of the spin blur shows at `speed` (u/s): 0 at or below BLUR.from, 1 at or above BLUR.to, smooth between. */
+export function blurWeight(speed: number): number {
+  const k = Math.min(1, Math.max(0, (speed - BLUR.from) / (BLUR.to - BLUR.from)));
+  return k * k * (3 - 2 * k);
+}
+/** Degrees a wheel turns in one frame of `dt` s at `speed` u/s (the strobe test: > ~20 deg a frame strobes). */
+export const wheelDegPerFrame = (speed: number, dt = 1 / 60) => (speed * dt / (KIT.wheelR * WAGON_SCALE)) * 180 / Math.PI;
+
+/** At march the frame jolts over the cobbles: a vertical offset (kit tiles) at clock `t` s, irregular (bumps at 6.8 and
+ *  9.2 Hz, ~0.5-1 game unit), times `k` (0..1, how far toward march it rolls). The arm and boulder rock with it. */
+export function jolt(t: number, k: number): number {
+  if (k <= 0) return 0;
+  const v = 0.6 * Math.abs(Math.sin(Math.PI * 6.8 * t)) + 0.4 * Math.abs(Math.sin(Math.PI * 9.2 * t + 1.3));
+  return (k * 0.75 * v) / WAGON_SCALE;
+}
+/** The banner at speed: the cloth streams back from its pole (radians of extra yaw, 0..BANNER_STREAM) and flutters
+ *  faster and smaller as the wind rises. `k` 0..1 toward march; `clock` s. */
+export const BANNER_STREAM = 0.55;
+export function bannerSwing(clock: number, dist: number, k: number): number {
+  const rate = 3 + 9 * k, amp = 0.15 * (1 - 0.5 * k);
+  return BANNER_STREAM * k + amp * Math.sin(clock * rate + dist * 0.05);
+}
+/** How far toward march a wagon rolls (0 at 150 u/s and below, 1 at 800). */
+export const marchK = (speed: number) => Math.min(1, Math.max(0, (speed - BLUR.from) / (800 - BLUR.from)));
+
 /** The frame's bob on its axles while rolling (kit tiles up), from the distance rolled; still when standing. */
 export function bob(dist: number, speed: number): number {
   if (speed < 1) return 0;

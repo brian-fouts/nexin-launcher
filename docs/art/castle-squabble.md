@@ -288,3 +288,23 @@ motion check)".
    below 150 u/s; frame jolts and banner streams at march.
 10. Within VAT limits (≤ 2 MB per kind, ≤ 1 draw per kind), bench units ms ≤ 4; credits updated; GIFs listed for the
     owner.
+
+## Built (step 3, 2026-12-12, artist)
+
+- `marchClips.ts` (arcade original, copy in matchmaker-frontend/src/castle): the Mixamo run reshaped at load per kind
+  (MARCH_LOOKS by model): legs, knees, arms, head amplified about the cycle mean, lean on the spine, hips floor-fitted
+  to the planted foot, stance time-warped so the planted foot sweeps back at one speed, 3 passes to the target stride.
+  Measured on the game LODs (tools/march-review/analyze.ts): strides footman 320, raider 373, knight 368, troll 399,
+  bowman 288, wizard 336 u (target ±1%), drift ≤ 0.009 h, lean 16-26°. Leg spread 0.83-0.88 h except Orc Grunt 0.74 h
+  and Troll 0.72 h (wider swings made the planted foot slide; below the 0.8 h target, open).
+- Centaur: code gallop in centaurClips.ts (GALLOP: transverse, duty 0.19, suspension, rider torso held, tail raised),
+  300 u a cycle; MARCH_STRIDE.archer 300. Menagerie: its run is now "Canter", the gallop "Gallop".
+- castleVat: MARCH row (3) baked at 30 fps for walkers; march above 0.45 x march speed, walk below 0.30 x; 0.2 s
+  phase-matched crossfade (switchGait); fliers beat 4.75/s at march, pitch 20°/15° eased over 0.3 s, bob 0.03 h.
+- Wagon: wheels by distance; spin-blur disc (one instanced draw, wood colour, alpha 0.7, darker hub) 150→250 u/s;
+  frame jolt 0.5-0.75 u at 6.8/9.2 Hz bumps toward march; arm and boulder rock; banner streams back 0.55 rad.
+- Menagerie: `March` button for warrok, goblin, minotaur, troll, archer, nightshade; `Gallop` for the Centaur.
+- VAT (tools/march-review/vat-check.ts, game LODs): the march row adds 0.6-1.1 MB a kind (footman 5.53 -> 6.61,
+  centaur 2.36 -> 3.34, troll 6.23 -> 7.31 MB); every kind was already over the 2 MB P5 line before step 3 (wyrm 13.2 MB):
+  CTO to rule (lower march bake fps, or a battle LOD).
+- Review recordings: arcade-frontend/tools/march-review/record.sh (in-game, 60 fps, game zoom and 2x).

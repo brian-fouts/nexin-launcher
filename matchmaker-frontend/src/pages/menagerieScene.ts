@@ -7,6 +7,7 @@ import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, 
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
+import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
 
@@ -124,7 +125,7 @@ export class MenagerieScene {
       const x: Actor = c.vehicle === 'wagon'
         ? await WagonActor.load(start, this.color, lvl)
         : c.model
-        ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint })
+        ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint, march: MARCH_LOOKS[c.model] })
         : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
       if (side && c.model && isCharacter(x)) {
         dressLevel(x.object, c.model, lvl)

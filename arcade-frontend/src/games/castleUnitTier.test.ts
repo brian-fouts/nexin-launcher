@@ -69,7 +69,7 @@ describe("clip rates", () => {
     expect(flierRate(1, 1.44)).toBeCloseTo(1 / 1.2);
     expect(flierRate(1, 4)).toBe(0.8);
     expect(flierRate(0, 2)).toBe(0);
-    expect(vatSrc).toContain("flierRate(spec.rate, d.scale)");
+    expect(vatSrc).toMatch(/flierRate\(spec\.rate, d\.scale\)/i); // the base of the march beat (art step 3: levelFlierRate)
   });
 });
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { GAITS, HIT, REAR, centaurClips, hitWeights, isCentaurRig, legAngles } from './centaurClips'
+import { GAITS, GALLOP, HIT, REAR, centaurClips, gallopLeg, hitWeights, isCentaurRig, legAngles, suspension } from './centaurClips'
 
 // a small CAT-style centaur facing +z: pelvis hub, spine to the chest hub, legs hanging straight down
 function rig() {
@@ -38,7 +38,7 @@ describe('centaur clips (owner: centaurs gallop; the model came with only an idl
   it('recognises the rig and makes walk, run, attack, die and hit', () => {
     const r = rig()
     expect(isCentaurRig(r)).toBe(true)
-    expect(centaurClips(r).map((c) => c.name)).toEqual(['walk', 'run', 'attack', 'die', 'hit'])
+    expect(centaurClips(r).map((c) => c.name)).toEqual(['walk', 'run', 'attack', 'die', 'hit', 'gallop'])
   })
 
   it('swings each hoof forward and back through the stride', () => {
@@ -107,6 +107,47 @@ describe('centaur clips (owner: centaurs gallop; the model came with only an idl
     for (const t of [0, hit.duration - 1e-3]) { // (t = duration would wrap to 0 in a looping mixer)
       const r2 = rig()
       all.forEach((n, i) => expect(at(r2, hit, t, n).distanceTo(rest[i])).toBeLessThan(1e-3))
+    }
+  })
+})
+
+// Castle Squabble art step 3 (docs/art/castle-squabble.md "Step 3 brief"): the march gallop, 300 u a cycle at 88 tall
+// (measured on the model by arcade-frontend/tools/march-review/analyze.ts: 3.41 h, 300 u, drift 0.03 h)
+describe('centaur gallop (march: transverse gallop, long all-four-off suspension, torso steady, tail streams)', () => {
+  it('each hoof is planted for `duty` and swept back in a straight line at one speed', () => {
+    const L = 1, xs: number[] = []
+    for (let i = 0; i <= 10; i++) xs.push(L * Math.sin(gallopLeg((GALLOP.duty * i) / 10, GALLOP.swing, GALLOP.lift, GALLOP.duty, true)[0]))
+    const steps = xs.slice(1).map((x, i) => xs[i] - x)
+    for (const s of steps) expect(s).toBeCloseTo(steps[0], 9) // linear: planted while the body moves at a steady speed
+    expect(gallopLeg(0.1, GALLOP.swing, GALLOP.lift, GALLOP.duty, true)[1]).toBe(0) // straight while planted
+    expect(gallopLeg(0.6, GALLOP.swing, GALLOP.lift, GALLOP.duty, true)[1]).toBeLessThan(-0.5) // folded in the swing
+  })
+  it('footfalls hind left, hind right, fore left, fore right, then a suspension of >= a quarter of the cycle', () => {
+    const ph = GALLOP.phases
+    expect(ph.LH).toBeLessThan(ph.RH); expect(ph.RH).toBeLessThan(ph.LF); expect(ph.LF).toBeLessThan(ph.RF)
+    expect(suspension()).toBeGreaterThanOrEqual(0.25)
+    expect(suspension()).toBeLessThanOrEqual(0.5)
+  })
+  it('rises in the suspension, the tail is raised back, the rider leans forward', () => {
+    const r = rig(), gallop = centaurClips(r).find((c) => c.name === 'gallop')!
+    expect(gallop.duration).toBe(GALLOP.cycle)
+    const last = Math.max(...Object.values(GALLOP.phases)) + GALLOP.duty
+    const hubStance = at(r, gallop, GALLOP.cycle * 0.05, 'CATRigHub001_01').y
+    const hubAir = at(rig(), gallop, GALLOP.cycle * (last + (1 - last) / 2), 'CATRigHub001_01').y
+    expect(hubAir).toBeGreaterThan(hubStance)
+    // the tail tip rides higher above the pelvis than at rest (raised back, not hanging)
+    const r0 = rig(); r0.updateMatrixWorld(true)
+    const restDrop = r0.getObjectByName('CATRigHub001_01')!.getWorldPosition(new THREE.Vector3()).y - r0.getObjectByName('CATRigTail3_t3')!.getWorldPosition(new THREE.Vector3()).y
+    const r1 = rig(), tip = at(r1, gallop, 0.3, 'CATRigTail3_t3').y, hub = r1.getObjectByName('CATRigHub001_01')!.getWorldPosition(new THREE.Vector3()).y
+    expect(hub - tip).toBeLessThan(restDrop)
+    expect(GALLOP.lean).toBeGreaterThan(0)
+  })
+  it('loops without a jump (first and last keys equal)', () => {
+    const gallop = centaurClips(rig()).find((c) => c.name === 'gallop')!
+    for (const t of gallop.tracks) {
+      const k = t.getValueSize(), v = t.values, n = v.length / k
+      if (n < 2) continue
+      for (let c = 0; c < k; c++) expect(Math.abs(Math.abs(v[(n - 1) * k + c]) - Math.abs(v[c])), t.name).toBeLessThan(1e-3)
     }
   })
 })

@@ -12,8 +12,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadRock, paintAttr, stone } from "./stoneShader";
 import { GRAIN_UNITS } from "./castleBuildingsLogic";
 import {
-  COOLDOWN, FixedPool, WAGON_FIT, fitBox, fitMask, KIT, KIT_GROUND, SHOTS_PER_WAGON, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_RIG, WAGON_SCALE, stretched, WRECK, armAngle, bob, clipOf, flightTime,
-  lob, released, shake, wheelSpin, wreck, wreckOpacity, type WagonClip, type WagonPart,
+  BLUR, COOLDOWN, FixedPool, WAGON_FIT, fitBox, fitMask, KIT, KIT_GROUND, SHOTS_PER_WAGON, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_RIG, WAGON_SCALE, stretched, WRECK, armAngle,
+  bannerSwing, blurWeight, bob, clipOf, flightTime, jolt, lob, marchK, released, shake, wheelSpin, wreck, wreckOpacity, type WagonClip, type WagonPart,
 } from "./catapultWagonLogic";
 
 export type WagonDraw = { id: number; x: number; z: number; heading: number; speed: number; attacking: boolean;
@@ -35,6 +35,10 @@ type Wagon = {
   dying: number | null; color: string; x: number; z: number; id: number;
   /** its level's tier 0-3: its fittings (fitMask) */
   tier: number;
+  /** a spin-blur disc on each side of each wheel (not drawn themselves: their matrices go into the blur batch) */
+  discs: THREE.Object3D[];
+  /** the spin blur's weight now (0..1) */
+  blur: number;
 };
 type Shot = { mesh: THREE.Object3D; x: number; z: number; x2: number; z2: number; t: number; dur: number; color: THREE.Color };
 
@@ -61,6 +65,8 @@ export class WagonFleet {
   private seen = new Map<number, number>();
   private frame = 0;
   private clock = 0;
+  /** The wheels' spin-blur discs, all wagons: one instanced draw (BLUR), alpha per instance. */
+  private blurBatch: { mesh: THREE.InstancedMesh; alpha: THREE.InstancedBufferAttribute; n: number } | null = null;
 
   constructor(private readonly cap = 60) {}
 
@@ -118,6 +124,8 @@ export class WagonFleet {
       this.group.add(mesh);
     }
     this.spare.push(proto);
+    this.blurBatch = blurDiscs(this.cap * 8);
+    this.group.add(this.blurBatch.mesh);
     this.shotPool = new FixedPool<Shot>(this.cap * SHOTS_PER_WAGON, () => {
       const mesh = this.boulder();
       mesh.scale.multiplyScalar(WAGON_SCALE);
@@ -128,8 +136,12 @@ export class WagonFleet {
 
   /** How many boulder objects were ever made (P7: a fixed pool, none per shot). */
   get bouldersMade() { return this.shotPool?.made ?? 0; }
-  /** Draw calls for all wagons and boulders (one per kit mesh). */
-  get batchCount() { return this.batches.size; }
+  /** Draw calls for all wagons and boulders (one per kit mesh) and the wheels' spin blur. */
+  get batchCount() { return this.batches.size + (this.blurBatch ? 1 : 0); }
+  /** The spin blur's weight on wagon `id` (review page, tests). */
+  blurOf(id: number): number { return this.live.get(id)?.blur ?? 0; }
+  /** A wagon's wheel spin (radians, review page and tests). */
+  spinOf(id: number): number { return this.live.get(id)?.parts.wheel0.rotation.z ?? 0; }
 
   /** The stone look (stoneShader.ts) on instances: world grain through the instance matrix, the banner's colour and the
    *  wreck's fade per instance (a dissolve: the batches stay opaque). */
@@ -255,7 +267,23 @@ if (vTierW > 0.5 && fitV > 0.25) {
     }
     for (const [id, w] of this.live) if (this.seen.get(id) !== f) { this.seen.delete(id); this.kill(w.id); }
     for (const b of this.batches.values()) b.n = 0;
-    for (const w of this.live.values()) this.draw(w.root, w.meshes, this.color(w.color), 1, w.tier);
+    const bb = this.blurBatch;
+    if (bb) bb.n = 0;
+    for (const w of this.live.values()) {
+      this.draw(w.root, w.meshes, this.color(w.color), 1, w.tier);
+      if (bb && w.blur > 0.001) for (const d of w.discs) {
+        if (bb.n >= bb.alpha.count) break;
+        d.matrixWorld.toArray(bb.mesh.instanceMatrix.array as Float32Array, bb.n * 16);
+        (bb.alpha.array as Float32Array)[bb.n++] = w.blur;
+      }
+    }
+    if (bb) {
+      bb.mesh.count = bb.n;
+      if (bb.n) {
+        bb.mesh.instanceMatrix.clearUpdateRanges(); bb.mesh.instanceMatrix.addUpdateRange(0, bb.n * 16); bb.mesh.instanceMatrix.needsUpdate = true;
+        bb.alpha.clearUpdateRanges(); bb.alpha.addUpdateRange(0, bb.n); bb.alpha.needsUpdate = true;
+      }
+    }
     let k = 0;
     for (let i = 0; i < this.dead.length; i++) {
       const w = this.dead[i];
@@ -312,7 +340,7 @@ if (vTierW > 0.5 && fitV > 0.25) {
   private reset(w: Wagon, css: string) {
     for (const [o, r] of w.rest) { o.position.copy(r); o.rotation.copy(w.restRot.get(o)!); }
     w.parts.boulder.visible = true;
-    w.dist = 0; w.throwT = null; w.lastThrow = -1e9; w.hitT = null; w.hp = 1; w.dying = null; w.color = css;
+    w.dist = 0; w.throwT = null; w.lastThrow = -1e9; w.hitT = null; w.hp = 1; w.dying = null; w.color = css; w.blur = 0;
     w.shaker.position.set(0, 0, 0); w.shaker.rotation.x = 0;
   }
 
@@ -322,14 +350,18 @@ if (vTierW > 0.5 && fitV > 0.25) {
       if (w.throwT > THROW.up + THROW.hold + THROW.down) w.throwT = null;
     }
     if (w.hitT != null) { w.hitT += dt; if (w.hitT > 1) w.hitT = null; }
+    // wheels turn by the distance rolled (never by time: they stop when it stops); fast, the spokes blur (BLUR)
     const spin = wheelSpin(w.dist);
     for (const k of ["wheel0", "wheel1", "wheel2", "wheel3"] as const) w.parts[k].rotation.z = spin;
-    w.parts.arm.rotation.z = armAngle(w.throwT);
+    w.blur = blurWeight(speed);
+    const k = marchK(speed), j = jolt(this.clock, k);
+    // at march the frame jolts over the cobbles and the arm and boulder rock with it
+    w.parts.arm.rotation.z = armAngle(w.throwT) + (w.throwT == null ? -1.2 * j : 0);
     w.parts.boulder.visible = !released(w.throwT);
     const s = shake(w.hitT);
-    w.shaker.position.set(s.dx, bob(w.dist, speed), s.dz);
-    w.shaker.rotation.x = s.roll;
-    w.parts.banner.rotation.y = BANNER_YAW + 0.15 * Math.sin(this.clock * 3 + w.dist * 0.05); // flutters
+    w.shaker.position.set(s.dx, bob(w.dist, speed) + j, s.dz);
+    w.shaker.rotation.x = s.roll + 0.6 * j * Math.sin(this.clock * 23);
+    w.parts.banner.rotation.y = BANNER_YAW + bannerSwing(this.clock, w.dist, k); // flutters; streams back at speed
   }
 
   private poseWreck(w: Wagon) {
@@ -393,14 +425,61 @@ if (vTierW > 0.5 && fitV > 0.25) {
     banner.position.set(stretched(-0.62), 0.14, 0.36); // on the rear corner, its cloth over the frame
     shaker.add(banner);
     const parts = { body, arm, wheel0: wheels[0], wheel1: wheels[1], wheel2: wheels[2], wheel3: wheels[3], boulder, banner } as Record<WagonPart, THREE.Object3D>;
+    // the spin-blur discs: one on each face of each wheel, just outside it, in the wheel's plane (its axle is z)
+    const discs: THREE.Object3D[] = [];
+    for (const wh of wheels) {
+      const box = new THREE.Box3();
+      wh.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox!); } });
+      const half = Math.max(0.01, (box.max.z - box.min.z) / 2), mid = (box.max.z + box.min.z) / 2;
+      for (const sgn of [-1, 1]) {
+        const d = new THREE.Object3D();
+        d.position.set((box.max.x + box.min.x) / 2, (box.max.y + box.min.y) / 2, mid + sgn * (half + 0.004));
+        d.scale.setScalar(KIT.wheelR * 0.96);
+        if (sgn < 0) d.rotation.y = Math.PI;
+        wh.add(d);
+        discs.push(d);
+      }
+    }
     const rest = new Map<THREE.Object3D, THREE.Vector3>();
     const restRot = new Map<THREE.Object3D, THREE.Euler>();
     for (const o of Object.values(parts)) { rest.set(o, o.position.clone()); restRot.set(o, o.rotation.clone()); }
     const meshes: THREE.Mesh[] = [];
     root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     return { root, shaker, parts, rest, restRot, meshes, dist: 0, throwT: null, lastThrow: -1e9, hitT: null, hp: 1,
-      dying: null, color: css, tier: 0, x: 0, z: 0, id: -1 };
+      dying: null, color: css, tier: 0, x: 0, z: 0, id: -1, discs, blur: 0 };
   }
+}
+
+/** The wheels' spin blur (BLUR): a unit disc (scaled to the wheel) of the wheel's wood colour, darker toward the hub,
+ *  smeared in rings; its alpha per instance (the blur weight x BLUR.alpha). Unlit, tone-mapped like the kit. */
+function blurDiscs(count: number): { mesh: THREE.InstancedMesh; alpha: THREE.InstancedBufferAttribute; n: number } {
+  const g = new THREE.CircleGeometry(1, 28);
+  const alpha = new THREE.InstancedBufferAttribute(new Float32Array(count), 1);
+  alpha.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute("aBlur", alpha);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uWood: { value: new THREE.Color(BLUR.color) }, uHub: { value: new THREE.Color(BLUR.hubColor) },
+      uAlpha: { value: BLUR.alpha }, uHubAlpha: { value: BLUR.hub } },
+    vertexShader: `attribute float aBlur; varying float vBlur; varying vec2 vP;
+void main() { vBlur = aBlur; vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 uWood; uniform vec3 uHub; uniform float uAlpha; uniform float uHubAlpha; varying float vBlur; varying vec2 vP;
+void main() {
+  float r = length(vP);
+  float ring = 0.92 + 0.08 * sin(r * 40.0); // the smear: faint concentric streaks
+  vec3 c = mix(uHub, uWood, smoothstep(0.12, 0.55, r)) * ring;
+  float a = vBlur * mix(uHubAlpha, uAlpha, smoothstep(0.12, 0.55, r)) * (1.0 - smoothstep(0.9, 1.0, r));
+  gl_FragColor = vec4(c, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  });
+  const mesh = new THREE.InstancedMesh(g, mat, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  mesh.count = 0;
+  return { mesh, alpha, n: 0 };
 }
 
 /** The lights of WAGON_RIG (the Menagerie's sun and sky), for a scene that draws only the wagons (castleUnits.ts). */

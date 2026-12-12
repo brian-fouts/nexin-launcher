@@ -13,6 +13,7 @@ import { LongGun, loadGun, type GunTemplate } from './longGuns'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
 import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
+import { marchClip, type MarchLook } from '../castle/marchClips'
 import { hasWings, vampireWings } from './vampireWings'
 import type { Reach } from './menagerieLogic'
 
@@ -41,6 +42,8 @@ export function undress(scene: THREE.Group, json: Parameters<typeof hideCentaurG
 type Listener = (e: { name?: string }) => void
 
 /** Measurements of a clip, shared by every actor using it (a crowd of 100 measures each clip once). */
+/** Gaits played by name rather than picked by speed (Castle Squabble's march clips). */
+const FAST = ['march', 'gallop']
 const gaitCache = new WeakMap<THREE.AnimationClip, { speed: number; left: FootSample[]; right: FootSample[] }>()
 const releaseCache = new WeakMap<THREE.AnimationClip, number>()
 
@@ -57,6 +60,8 @@ export type CharacterOptions = {
   floats?: boolean
   /** Multiplies every material's base colour (the frost giant's blue-white): on per-actor clones, never the cached ones. */
   tint?: string
+  /** Castle Squabble's march (art step 3): the Mixamo run reshaped to this look's stride, a `march` gait button. */
+  march?: MarchLook
 }
 
 /** What a character holds: `longgun` carries `gun` (a GUNS id, swappable) and `drop` (s into `die` the gun falls). */
@@ -161,6 +166,8 @@ export class CharacterActor {
   reachMs = 0
 
   private runs = 0
+  /** The march gait asked for (`march` or the Centaur's `gallop`), played whatever the speed; null: walk/run by speed. */
+  private fast: string | null = null
   /** Materials cloned for a tint (tintMaterials): this actor's own, disposed with it. */
   private tinted: THREE.Material[] = []
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: PropSpec, moves: Record<string, Move> = {},
@@ -203,14 +210,19 @@ export class CharacterActor {
     this.mixer = new THREE.AnimationMixer(body)
     // fliers never land except to die (owner 2026-12-10, the Harpy): ground clips take the hover's hips and legs
     if (opts.flies) { animations = airborneClips(animations); pinTail(body, animations) } // the tail trails with the body
+    else if (opts.march && !animations.some((c) => c.name === 'march')) { // the castle march, built from the run (one per actor)
+      const run = animations.find((c) => c.name === 'run')
+      const march = run ? marchClip(body, run, H, opts.march) : null
+      if (march) animations = [...animations, march]
+    }
     for (const clip of animations) this.clips.set(clip.name, this.mixer.clipAction(clip))
     const names = [...this.clips.keys()]
     this.flies = !!opts.flies && names.includes('fly')
     this.hovers = this.flies && isHover(this.clips.get('idle')?.getClip())
     this.flying = this.flies
-    this.gaits = this.flies ? ['fly'] : ['walk', 'run', 'fly'].filter((g) => names.includes(g))
+    this.gaits = this.flies ? ['fly'] : ['walk', 'run', 'march', 'gallop', 'fly'].filter((g) => names.includes(g))
     this.moves = moves
-    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'idle', 'fly', ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves),
+    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'march', 'gallop', 'idle', 'fly', ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves),
       ...(opts.breath && !names.includes('die') ? ['die'] : [])])] // a dragon has no death clip: dragonPose falls it
     // walk/run at the speed the clip's planted feet travel, so they never slide
     for (const g of this.gaits.filter((x) => x !== 'fly')) { // flying has no planted feet
@@ -418,10 +430,11 @@ export class CharacterActor {
     if (this.flies) this.flying = true // hovers when still
     else {
       if (gait !== undefined) this.flying = gait === 'fly' && this.gaits.includes('fly')
+      if (gait !== undefined) this.fast = FAST.includes(gait) && this.gaits.includes(gait) ? gait : null
       if (speed <= 0) this.flying = false
     }
     if (this.dead) { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(FADE) }
-    if (!this.oneShot) this.setLoop(this.flying ? (this.hovers && speed <= 0 ? 'idle' : 'fly') : speed <= 0 ? 'idle' : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
+    if (!this.oneShot) this.setLoop(this.flying ? (this.hovers && speed <= 0 ? 'idle' : 'fly') : speed <= 0 ? 'idle' : this.fast ? this.fast : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
   }
   stop() { this.move({ speed: 0 }) }
 

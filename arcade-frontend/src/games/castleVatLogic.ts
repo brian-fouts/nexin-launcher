@@ -7,16 +7,20 @@
 export const VAT_FPS = 15;
 /** Cross-fade between clips (s): the Horde's fadeIn/fadeOut. */
 export const FADE_S = 0.15;
+/** Cross-fade between the two gait clips, walk <-> march (s; art step 3 rule 4: phase-matched, 0.2 s). */
+export const GAIT_FADE_S = 0.2;
+/** Frames a second a march clip is baked at (its stance is short: >= 2 baked frames, art step 3 rule 7). */
+export const MARCH_FPS = 30;
 
 /** A clip in the texture: rows `start` .. `start + frames` (one extra row: a loop's first pose again, a one-shot's last
  *  pose held), so frame i and i + 1 are always both in the clip. */
 export type VatClip = { start: number; frames: number; duration: number; loop: boolean };
 
-/** Rows for each clip, one after the other. */
-export function layoutClips(clips: readonly { duration: number; loop: boolean }[], fps = VAT_FPS): VatClip[] {
+/** Rows for each clip, one after the other; a clip may ask for its own frames a second (`fps`). */
+export function layoutClips(clips: readonly { duration: number; loop: boolean; fps?: number }[], fps = VAT_FPS): VatClip[] {
   let start = 0;
-  return clips.map(({ duration, loop }) => {
-    const frames = Math.max(1, Math.round(duration * fps));
+  return clips.map(({ duration, loop, fps: own }) => {
+    const frames = Math.max(1, Math.round(duration * (own ?? fps)));
     const c = { start, frames, duration: Math.max(duration, 1e-3), loop };
     start += frames + 1;
     return c;
@@ -56,6 +60,14 @@ export type Track = { clip: number; t: number; rate: number };
 /** A unit's animation: `b` the current clip fading in over `a` (weight `w` of b); its spot and its death. */
 export type UnitAnim = {
   id: number; a: Track; b: Track; w: number; fighting: boolean; shrieking: boolean;
+  /** the fade in progress (s) */
+  fade: number;
+  /** showing the march clip (walking kinds; hysteresis state) */
+  marching: boolean;
+  /** a flier's nose-down pitch now (radians, eased) */
+  pitch: number;
+  /** how far toward march speed it moves (0..1; a flier's wingbeat bob) */
+  share: number;
   /** seconds since it died, -1 alive */
   dying: number;
   x: number; z: number; ground: number; alt: number; heading: number; height: number;
@@ -64,26 +76,49 @@ export type UnitAnim = {
 };
 
 export const newAnim = (): UnitAnim => ({ id: 0, a: { clip: 0, t: 0, rate: 1 }, b: { clip: 0, t: 0, rate: 1 }, w: 1,
-  fighting: false, shrieking: false, dying: -1, x: 0, z: 0, ground: 0, alt: 0, heading: 0, height: 1, paint: 0, tier: 0 });
+  fade: FADE_S, marching: false, pitch: 0, share: 0, fighting: false, shrieking: false, dying: -1, x: 0, z: 0, ground: 0, alt: 0, heading: 0, height: 1, paint: 0, tier: 0 });
 
 /** A fresh unit on `clip` at time t (no fade). */
 export function resetAnim(u: UnitAnim, id: number, clip: number, t: number, rate: number) {
   u.id = id; u.a.clip = u.b.clip = clip; u.a.t = u.b.t = t; u.a.rate = u.b.rate = rate; u.w = 1; u.fighting = false; u.shrieking = false; u.dying = -1;
+  u.fade = FADE_S; u.marching = false; u.pitch = 0; u.share = 0;
 }
 
-/** Cross-fade to `clip` from time t at `rate`: what is showing now becomes the fading-out track. */
-export function startClip(u: UnitAnim, clip: number, t: number, rate: number) {
+/** Cross-fade to `clip` from time t at `rate` over `fade` s: what is showing now becomes the fading-out track. */
+export function startClip(u: UnitAnim, clip: number, t: number, rate: number, fade = FADE_S) {
   const from = u.w >= 0.5 ? u.b : u.a; // the dominant pose fades out
   u.a.clip = from.clip; u.a.t = from.t; u.a.rate = from.rate;
   u.b.clip = clip; u.b.t = t; u.b.rate = rate;
   u.w = 0;
+  u.fade = fade;
 }
 
 /** Both tracks advance; the fade moves on. */
 export function stepAnim(u: UnitAnim, dt: number) {
   u.a.t += dt * u.a.rate;
   u.b.t += dt * u.b.rate;
-  u.w = Math.min(1, u.w + dt / FADE_S);
+  u.w = Math.min(1, u.w + dt / (u.fade > 0 ? u.fade : FADE_S));
+}
+
+/** Where in its cycle (0..1, 0 = the left foot's contact) a gait clip `clip` (length `duration`, left contact at
+ *  `contact` of it) is at clip time t. */
+export function gaitPhase(t: number, duration: number, contact: number): number {
+  const p = t / duration - contact;
+  return p - Math.floor(p);
+}
+/** The clip time that puts a gait clip at cycle phase `phase` (gaitPhase's inverse, within one loop). */
+export function timeAtPhase(phase: number, duration: number, contact: number): number {
+  const p = phase + contact;
+  return (p - Math.floor(p)) * duration;
+}
+
+/** Switch a walking unit between its two gait clips, phase-matched (art step 3 rule 4): the incoming clip starts at
+ *  the outgoing clip's phase, so the same foot is forward (no scissor), over GAIT_FADE_S. `gaits[i]` = the clip index's
+ *  length and left contact (0..1). */
+export function switchGait(u: UnitAnim, to: number, rate: number, gaits: Record<number, { duration: number; contact: number }>) {
+  const cur = u.w >= 0.5 ? u.b : u.a, g0 = gaits[cur.clip], g1 = gaits[to];
+  const t = g0 && g1 ? timeAtPhase(gaitPhase(cur.t, g0.duration, g0.contact), g1.duration, g1.contact) : 0;
+  startClip(u, to, t, rate, GAIT_FADE_S);
 }
 
 /** Stable slots per unit id (a unit keeps its slot while alive and while its corpse lies), at most `cap`. */
