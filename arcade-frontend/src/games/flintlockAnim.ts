@@ -72,9 +72,9 @@ export function moveInput(mine: boolean, keys: ReadonlySet<string>, walking: boo
 
 export type ClipPick = { body: string; upper: string | null; scale: number; fade: number };
 
+export type ClipState = { dead: boolean; hit: boolean; attack: boolean; jump: JumpPhase; speed: number; cranking?: boolean };
 /** The clips for one frame, in the A5 order die > hit > jump_* > attack > run > aim. Fills `out` (no allocation). */
-export function pickClips(s: { dead: boolean; hit: boolean; attack: boolean; jump: JumpPhase;
-  speed: number; cranking?: boolean }, out: ClipPick): ClipPick {
+export function pickClips(s: ClipState, out: ClipPick): ClipPick {
   out.upper = null; out.scale = 1; out.fade = FADE;
   if (s.dead) { out.body = "die"; return out; }
   if (s.jump !== "ground") {

@@ -7,7 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { LongGun, loadGun, muzzleFx, type GunTemplate } from "../art/longGuns";
 import { withTimeout } from "./flintlockLogic";
-import { DERIVED, FADE, JumpAnim, UPPER, baseClip, fadeFor, pickClips, upperTrack, type ClipPick } from "./flintlockAnim";
+import { DERIVED, FADE, JumpAnim, UPPER, baseClip, fadeFor, pickClips, upperTrack, type ClipPick, type ClipState } from "./flintlockAnim";
 
 export const UNITS_PER_M = 41; // the Gunner is 1.79 m: 74 world units, the server's BODY_H
 export const LOAD_TIMEOUT_MS = 20000;
@@ -74,7 +74,8 @@ export function loadGunnerArt(): Promise<GunnerArt> {
 }
 
 const ONCE = new Set(["die", "hit", "attack", "jump_up", "jump_land"]);
-const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+// module scratch (nothing made per frame or per shot); longGuns copies what facing() and emit() are given at once
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _dir = new THREE.Vector3(), _face = new THREE.Vector3();
 
 /** The derived clips (J9, built once per load and shared by every Gunner): the jump clips without the upper body, and
  *  hit and attack with only the upper body, so a shot or hit in the air keeps the legs (and cloak) on the jump (A5). */
@@ -103,6 +104,7 @@ export class Gunner {
   private fresh: "hit" | "attack" | null = null; // a pulse to restart on the next frame
   private jump: JumpAnim;
   private pick: ClipPick = { body: "idle", upper: null, scale: 1, fade: FADE };
+  private clipState: ClipState = { dead: false, hit: false, attack: false, jump: "ground", speed: 0, cranking: false };
   private gunClip = { name: "", time: 0, duration: 0 };
   dead = false;
   seen = 0;
@@ -126,7 +128,7 @@ export class Gunner {
     const names = new Map<string, THREE.Object3D>();
     body.traverse((o) => { if (o.name.startsWith("mixamorig")) names.set(o.name.replace(/^mixamorig:?/, ""), o); });
     this.gun = new LongGun({ bone: (n) => names.get(n) ?? null, world: () => this.root.parent, crowd: true,
-      ground: () => this.root.position.y, facing: () => _v.set(0, 0, 1).applyQuaternion(this.root.quaternion).clone() });
+      ground: () => this.root.position.y, facing: () => _face.set(0, 0, 1).applyQuaternion(this.root.quaternion) });
     this.apply(this.pick);
     this.mixer.update(FADE + 0.05);
     this.root.updateMatrixWorld(true);
@@ -178,7 +180,7 @@ export class Gunner {
     const w = this.root.parent;
     if (!t || !w || this.gun.dropped) return;
     const at = _v.copy(t.anchors.muzzle).applyQuaternion(this.gun.quaternion).add(this.gun.position);
-    const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(_q.copy(this.gun.quaternion));
+    const dir = _dir.set(0, 0, 1).applyQuaternion(_q.copy(this.gun.quaternion));
     muzzleFx(w).emit(t.fire, at, dir);
   }
 
@@ -193,8 +195,10 @@ export class Gunner {
     if (this.dead) this.dead = false; // seen alive again: respawned
     // the jump clips follow jz (hips height comes only from the root's lift, A2)
     const jump = this.jump.step(dt, s.air, s.input); // A4: move input, not the jump's own carry
-    this.apply(pickClips({ dead: false, hit: now < this.hitUntil, attack: now < this.attackUntil, jump,
-      speed: s.speed, cranking: s.cranking }, this.pick));
+    const c = this.clipState;
+    c.dead = false; c.hit = now < this.hitUntil; c.attack = now < this.attackUntil; c.jump = jump;
+    c.speed = s.speed; c.cranking = s.cranking;
+    this.apply(pickClips(c, this.pick));
     this.step(dt);
   }
 
@@ -204,7 +208,9 @@ export class Gunner {
     this.hitUntil = this.attackUntil = 0;
     this.fresh = null;
     this.jump.reset();
-    this.apply(pickClips({ dead: true, hit: false, attack: false, jump: "ground", speed: 0 }, this.pick));
+    const c = this.clipState;
+    c.dead = true; c.hit = c.attack = false; c.jump = "ground"; c.speed = 0;
+    this.apply(pickClips(c, this.pick));
   }
 
   /** While dead (not in the server's view any more): the body lies, the gun drops and settles. */

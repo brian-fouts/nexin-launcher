@@ -75,7 +75,7 @@ describe("spawn grace wiring", () => {
     expect(src.match(/banner\.textContent = /g)).toHaveLength(1);
   });
   it("the scene feeds the rings the server's sh, never building geometry per frame", () => {
-    expect(scene).toMatch(/this\.grace\.put\(p\.x, gz, p\.y, graceFrac\(p\.shield\)\)/);
+    expect(scene).toMatch(/this\.grace\.put\(p\.x, gunnerFeet\(gz, p\.jz\), p\.y, graceFrac\(p\.shield\)\)/); // at the drawn feet (rides a jump)
     const draw = scene.slice(scene.indexOf("  draw(now"), scene.indexOf("  destroy()"));
     expect(draw).not.toMatch(/new THREE\./);
   });

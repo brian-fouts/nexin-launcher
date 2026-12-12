@@ -967,6 +967,11 @@ Flag runs, one way (the brief's unit), the same for both teams (mirrored). Bots 
   touchdown, so a standing jump cut the land to 34 ms. The hand-off now comes from move input (`moveInput`): your
   held move keys or right-click walk, and for others ground motion between two grounded views (the carry never
   counts). A no-input landing plays the full 0.27 s land, then aim.
+- Art-director round 2 (FAIL on 22087fa9): the name plate and health bar stayed 92 u above the ground while the
+  model rose with jz, so the bar covered the jumper. Every overlay that rides a Gunner now sits on its drawn feet,
+  ground + jz (`overFeet`, the same `gunnerFeet` the model uses, so it also holds over a drop): the name plate, the
+  carried flag and the grace ring. Event-placed text (coin pops, "Protected") stays at the event point. CTO
+  cleanup: the Gunner reuses one clip-state object and module scratch vectors (no per-frame or per-shot `new`).
 - J9: every clip action (10 clips + 5 layers) is made in the Gunner's constructor; the per-frame pick fills one
   reused object with constant strings. A vitest drives three jumps with fire and hits and checks no action is made.
 

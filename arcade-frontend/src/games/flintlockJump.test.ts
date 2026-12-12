@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8") as string;
 let tiles: { key: string; label: string; onClick?: () => void }[] = [];
 let drawn: any[] = [];
+const lifts: number[] = [];
 
 const any = (): any => new Proxy(function () {}, {
   get: (_t, k) => (k === "then" ? undefined : k === Symbol.toPrimitive ? () => 0 : any()),
@@ -35,7 +36,7 @@ vi.mock("./flintlockScene", () => ({
     arena() {} flash() {} shot() {} hit() {} puff() {} boom() {} splat() {} died() {} follow() {} resize() {} destroy() {}
     draw(_now: number, _dt: number, players: any[]) { drawn = players; }
     pick() { return { x: 500, y: 500 }; }
-    toScreen() { return { x: 640, y: 300, on: true }; }
+    toScreen(_x: number, _y: number, lift: number) { lifts.push(lift); return { x: 640, y: 300, on: true }; }
   },
 }));
 
@@ -119,6 +120,29 @@ describe("Flintlock: jump replaces roll (step 1)", () => {
     expect(p.jz).toBeGreaterThan(0);
     expect(p.jz).toBeLessThan(40);
     expect("rolling" in p).toBe(false);
+  });
+
+  it("art-director round 2: the name plate rides the jump (ground + jz + 92, the model's own feet)", () => {
+    client.state(view(me()), [], undefined, (now += 50));
+    client.state(view(me(), 40), [], undefined, (now += 50));
+    lifts.length = 0;
+    client.frame(now + 110 - 25);
+    const p = drawn.find((d) => d.id === "me");
+    expect(p.jz).toBeGreaterThan(0);
+    expect(lifts).toContain(92 + p.jz); // the plate keeps its gap over the head mid-jump
+    client.state(view(me()), [], undefined, (now += 50));
+    client.state(view(me()), [], undefined, (now += 50));
+    lifts.length = 0;
+    client.frame(now + 110 - 25);
+    expect(lifts).toContain(92); // landed: back on the ground lift
+    expect(lifts.some((l) => l > 92 && l < 140)).toBe(false);
+  });
+
+  it("every overlay that rides a Gunner uses the drawn feet (ground + jz): plate, carried flag, grace ring", () => {
+    expect(read("./flintlock.ts")).toMatch(/scene\.toScreen\(p\.x, p\.y, overFeet\(draw\[i\]\.jz, PLATE_LIFT\)/);
+    expect(read("./flintlockProps.ts")).toMatch(/ground\(p\.x, p\.y\) \+ overFeet\(p\.jz, FLAG_LIFT\)/);
+    expect(read("./flintlockScene.ts")).toMatch(/this\.grace\.put\(p\.x, gunnerFeet\(gz, p\.jz\)/);
+    expect(read("./flintlockScene.ts")).toMatch(/new THREE\.Vector3\(x, this\.ground\(x, y\) \+ lift, y\)/); // toScreen's ground
   });
 
   it("the scene puts a Gunner's feet at ground + jz (J1 on the client)", () => {

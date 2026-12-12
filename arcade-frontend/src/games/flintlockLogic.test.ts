@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Heights, Ring, GADGET_CODES, GADGET_HOT, gadgetOrder, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
-import { CliffToast, MoveLatch, TOO_HIGH, blendJz, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
+import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
 
 const grid = ["####", "#01#", "#ab#", "####"];
@@ -166,6 +166,9 @@ describe("jump (owner: players jump off a ledge to another platform, not roll)",
     expect(blendJz(0, 40, 0.5)).toBe(20);
     expect(blendJz(undefined, 40, 0.25)).toBe(10);
     expect(blendJz(undefined, undefined, 0.7)).toBe(0);
+    // overlays ride the same feet: over flat ground, a one- and a two-level drop, the plate stays 92 above the feet
+    for (const ground of [0, 64, 128]) for (const jz of [0, 20, 48, 130, undefined])
+      expect(ground + overFeet(jz, PLATE_LIFT) - gunnerFeet(ground, jz)).toBe(PLATE_LIFT);
     expect(gunnerFeet(64, 30)).toBe(94);
     expect(gunnerFeet(128, undefined)).toBe(128);
     expect(gunnerFeet(0, 0)).toBe(0);

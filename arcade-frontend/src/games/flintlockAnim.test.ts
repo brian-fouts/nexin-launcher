@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { FADE, HANDOFF_FADE, JumpAnim, LAND_HANDOFF, fadeFor, moveInput, pickClips, upperTrack, type ClipPick, type JumpPhase } from "./flintlockAnim";
 import { MoveLatch, blendJz } from "./flintlockLogic";
+// @ts-ignore: a Node builtin (vitest runs in Node)
+import { readFileSync } from "node:fs";
 
 vi.mock("../art/longGuns", () => ({
   LongGun: class { template = null; dropped = false; calibrate() {} setGun() {} update() {} dispose() {} },
@@ -206,5 +208,20 @@ describe("the Gunner on the mixer (J9, A5 masking)", () => {
     expect(spy.mock.calls.length).toBe(made); // J9: nothing made per jump
     spy.mockRestore();
     g.dispose();
+  });
+});
+
+describe("no per-frame or per-shot allocation in the Gunner (CTO)", () => {
+  it("update/die reuse one clip state, muzzle and facing use module scratch vectors", () => {
+    const src = readFileSync(new URL("./flintlockGunner.ts", import.meta.url), "utf8") as string;
+    const body = (name: string) => {
+      const at = src.search(new RegExp(`\\n  (private )?${name}\\(`));
+      expect(at, name).toBeGreaterThan(0);
+      return src.slice(at, src.indexOf("\n  }\n", at));
+    };
+    for (const m of ["update", "die", "muzzle", "step", "apply"]) {
+      expect(body(m), m).not.toMatch(/pickClips\(\{|new THREE\.|\.clone\(\)|=> \[|\[\.\.\./);
+    }
+    expect(src).toMatch(/facing: \(\) => _face\.set\(0, 0, 1\)\.applyQuaternion\(this\.root\.quaternion\) \}/);
   });
 });

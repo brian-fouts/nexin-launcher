@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Particles } from "../td/render/particles";
-import { POWER_LOOK } from "./flintlockLogic";
+import { FLAG_LIFT, POWER_LOOK, overFeet } from "./flintlockLogic";
 import { base, kitPiece, loadTex } from "./flintlockAssets";
 import { loadRock, paintAttr, stone } from "./stoneShader";
 import { DYES } from "./flintlockGunner"; // the team dye on every team cloth too (brief "Team colour")
@@ -218,7 +218,7 @@ export class Props {
 
   /** Per frame: the dynamic things from the server's view (g: fl, pu, br, kg, m, pr) plus carried flags. */
   update(now: number, dt: number, g: any, ground: (x: number, y: number) => number,
-    carriers: { x: number; y: number; a: number; carry: number }[]) {
+    carriers: { x: number; y: number; a: number; carry: number; jz?: number }[]) {
     const { m, q, v, s, c } = this;
     // shots in flight
     this.balls.begin(); this.irons.begin(); this.pots?.begin();
@@ -289,7 +289,7 @@ export class Props {
       if (!o) break;
       o.material = this.teamMats[p.carry] ?? this.teamMats[0];
       o.visible = true;
-      o.position.set(p.x - Math.cos(p.a) * 10, ground(p.x, p.y) + 30, p.y - Math.sin(p.a) * 10);
+      o.position.set(p.x - Math.cos(p.a) * 10, ground(p.x, p.y) + overFeet(p.jz, FLAG_LIFT), p.y - Math.sin(p.a) * 10); // rides the jump
       o.rotation.set(0.08 * Math.sin(now / 180), Math.PI / 2 - p.a + 0.15 * Math.sin(now / 400), 0);
       i++;
     }

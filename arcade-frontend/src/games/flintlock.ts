@@ -12,7 +12,7 @@ import { Shop } from "./shop";
 import { SHOPS, ShopAvailability, shopCue } from "./shopLogic";
 import type { Tile } from "./commandBar";
 import {
-  GADGET_ICON, MoveLatch, CliffToast, blendJz, gadgetOrder, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GADGET_HOT, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
+  GADGET_ICON, MoveLatch, CliffToast, PLATE_LIFT, blendJz, overFeet, gadgetOrder, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GADGET_HOT, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
@@ -348,8 +348,9 @@ export default function flintlock(c: GameCtx): GameClient {
       // name plates: name [streak], health bar, in the team's colour (the genre's floating bounty)
       g2.font = "600 12px system-ui, sans-serif";
       g2.textAlign = "center";
-      for (const p of ps as any[]) {
-        const s = scene.toScreen(p.x, p.y, 92, w, h);
+      for (let i = 0; i < ps.length; i++) {
+        const p = ps[i] as any;
+        const s = scene.toScreen(p.x, p.y, overFeet(draw[i].jz, PLATE_LIFT), w, h); // rides the jump (ground + jz)
         if (!s.on) continue;
         const label = p.st > 0 ? `${p.n} [${p.st}]` : p.n;
         g2.lineWidth = 3;

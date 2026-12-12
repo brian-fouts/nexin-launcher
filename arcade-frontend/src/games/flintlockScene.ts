@@ -230,7 +230,7 @@ export class FlintScene {
         const gz = this.ground(p.x, p.y);
         a.g.update(now, dt, { x: p.x, y: p.y, z: gunnerFeet(gz, p.jz), a: p.a, speed, air: p.jz > 0, input: !!p.input, cranking: false,
           shield: left > 0, shieldLeft: left });
-        if (left > 0) this.grace.put(p.x, gz, p.y, graceFrac(p.shield));
+        if (left > 0) this.grace.put(p.x, gunnerFeet(gz, p.jz), p.y, graceFrac(p.shield)); // at the drawn feet
       }
       for (const [id, a] of this.actors) {
         if (a.seen === now) continue;

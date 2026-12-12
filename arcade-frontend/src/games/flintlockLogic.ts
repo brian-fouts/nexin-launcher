@@ -222,6 +222,14 @@ export function gunnerFeet(ground: number, jz: number | undefined): number {
   return ground + (jz ?? 0);
 }
 
+/** Overlays that ride a Gunner (name plate, carried flag, grace ring) sit at this lift above its drawn feet. */
+export const PLATE_LIFT = 92, FLAG_LIFT = 30;
+/** The lift above the ground under the body for an overlay `above` its feet: the same ground + jz the model is drawn
+ *  at (gunnerFeet), so the gap to the head stays constant through a jump and over a drop (art-director round 2). */
+export function overFeet(jz: number | undefined, above: number): number {
+  return gunnerFeet(above, jz);
+}
+
 /** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry. */
 export function flintSupplyItems(st: Static, me: { inv: Record<string, number> }): ShopItem[] {
   return Object.entries(st.gadgets).map(([k, g]) => ({
