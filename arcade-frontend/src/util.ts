@@ -52,9 +52,16 @@ export class Snapshots<T> {
    *  jumps to the new state at once (the stall banner said why) instead of sliding everyone across the gap. */
   gap = 500;
   /** Views are stamped on a smoothed timeline, not their raw arrival (owner: movement "chittered"): one average
-   *  interval after the previous stamp, kept within SLACK ms of the real arrival, so network jitter doesn't speed
+   *  interval after the previous stamp, pulled a little toward the real arrival (PULL) and kept within SLACK ms of it,
+   *  so network jitter doesn't speed
    *  up and slow down everyone drawn. */
   static SLACK = 80;
+  /** Each stamp moves this share of the way from "one interval after the last" to the real arrival. Without it the
+   *  stamps' lag behind arrival is a random walk (each step adds that view's jitter) that never comes back: it drifts
+   *  to SLACK and stays, leaving a delay-100 draw only ~20 ms of blend per 66 ms view, so everyone moved in steps and
+   *  stood still between them (Skimmer Skirmish step 6 fix round 2). 0.1: a lag halves in ~7 views; jitter is still
+   *  90% smoothed out. */
+  static PULL = 0.1;
   private interval = 0;
   private lastArrival: number | null = null;
   push(v: T, now: number) {
@@ -65,7 +72,8 @@ export class Snapshots<T> {
     if (this.lastArrival !== null && prev !== undefined) {
       const raw = now - this.lastArrival;
       this.interval = this.interval ? this.interval + 0.1 * (raw - this.interval) : raw;
-      t = Math.min(now, Math.max(now - Snapshots.SLACK, prev + this.interval));
+      const even = prev + this.interval;
+      t = Math.min(now, Math.max(now - Snapshots.SLACK, even + (now - even) * Snapshots.PULL));
     }
     this.lastArrival = now;
     this.buf.push({ t, v });

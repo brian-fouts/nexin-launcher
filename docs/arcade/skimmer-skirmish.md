@@ -234,6 +234,15 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   previous tick equal to the server's state, so your skiff, and the camera following it, stood still until the next
   tick (2 of every 4 frames). It now takes the previous tick from the velocity. Vitest: 15 Hz snapshots + 60 Hz frames
   while thrusting, a remote skiff's screen position changes evenly every frame; and its world position moves every frame.
+- Step 6 fix round 2 (verifier: remote skiffs still stepped, ~25-50% still frames): the cause was the shared
+  `Snapshots` timeline (util.ts), not the prediction. Each view was stamped one average interval after the last,
+  so the stamps' lag behind real arrival was a random walk (jitter, or a hiccup + burst at load) that never came
+  back; it sat at SLACK (80 ms), leaving Skimmer's 100 ms delay ~20 ms of blend per 66.7 ms view. Stamps now move 10%
+  of the way to the real arrival (`Snapshots.PULL`), so a lag halves in ~7 views (all arcade games benefit).
+  Headless Chrome, local stack, label tracking (manual camera, 240 frames): before Ann 120 still, stamp lag ~77 ms;
+  after 0 still at 0 ms and at 186 ms RTT (Bram's few still frames are real stops), lag 0-11 ms. Tests: lag stays
+  < 25 ms over 2 minutes of seeded jitter, recovers within ~1 s after a burst; the client test (real `state()` with
+  reconcile + HUD, jitter + an early hiccup) has 0 still frames (37 before the fix).
 - Camera toggle is V (`Hud` option `cameraKey`), C stays free for the Loadout (step 7).
 
 ## Owner input so far

@@ -52,6 +52,35 @@ describe("snapshots after a stall", () => {
 });
 
 describe("snapshot timeline", () => {
+  /** Views at 15 Hz with seeded random network jitter (+-6 ms), for `secs` seconds: [arrival, stamp] per view. */
+  const jittered = (secs: number, seed = 7) => {
+    let a = seed;
+    const rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const s = new Snapshots<any>(100);
+    const out: [number, number][] = [];
+    for (let i = 0; i < secs * 15; i++) {
+      const now = i * (1000 / 15) + (rnd() - 0.5) * 12;
+      s.push({ i }, now);
+      out.push([now, s.buf[s.buf.length - 1].t]);
+    }
+    return out;
+  };
+  it("the stamps' lag behind arrival doesn't drift away over minutes of jitter (step 6 fix round 2)", () => {
+    for (const seed of [1, 7, 42]) {
+      const lag = jittered(120, seed).slice(-900).map(([now, t]) => now - t);
+      expect(Math.max(...lag), `seed ${seed}`).toBeLessThan(25); // was a random walk that sat at SLACK (80)
+    }
+  });
+  it("a lag (after a burst) comes back within about a second", () => {
+    const s = new Snapshots<any>(100);
+    for (let i = 0; i < 10; i++) s.push({ i }, i * 66.7);
+    s.push({ i: 10 }, 10 * 66.7 + 300); // a 300 ms hiccup...
+    for (let i = 11; i < 16; i++) s.push({ i }, 10 * 66.7 + 300 + (i - 10) * 2); // ...then a burst
+    for (let i = 16; i < 50; i++) s.push({ i }, 10 * 66.7 + 310 + (i - 15) * 66.7);
+    const last = s.buf[s.buf.length - 1];
+    expect(10 * 66.7 + 310 + 34 * 66.7 - last.t).toBeLessThan(15);
+  });
+
   it("evens out jittery arrivals but never strays past SLACK from the real arrival", () => {
     const s = new Snapshots<any>(100);
     for (let i = 0; i < 20; i++) s.push({ i }, i * 66); // steady 15 Hz: stamps are the arrivals
@@ -59,7 +88,7 @@ describe("snapshot timeline", () => {
     s.push({ i: 20 }, 20 * 66 + 40); // late by 40
     s.push({ i: 21 }, 20 * 66 + 42); // and the next right behind it
     const [x, y] = s.buf.slice(-2).map((e) => e.t);
-    expect(y - x).toBeGreaterThan(35); // spread out, not 2 ms apart
+    expect(y - x).toBeGreaterThan(30); // spread out, not 2 ms apart (PULL lets 10% of the lateness through)
     expect(y).toBeLessThanOrEqual(20 * 66 + 42);
     expect(y).toBeGreaterThanOrEqual(20 * 66 + 42 - Snapshots.SLACK);
   });

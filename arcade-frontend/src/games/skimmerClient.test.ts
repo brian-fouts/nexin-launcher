@@ -182,3 +182,46 @@ describe("Skimmer Skirmish client: the camera on your predicted skiff stays smoo
     expect(jerk, `screen steps ${steps.slice(0, 12).map((d) => d.toFixed(2)).join(" ")}`).toBeLessThan(1);
   });
 });
+
+describe("Skimmer Skirmish client: remote skiffs stay smooth over a long match (step 6 fix round 2)", () => {
+  it("15 Hz views with jitter and an early hiccup + burst, through state() (reconcile + HUD): a bot moves every frame", async () => {
+    client.destroy();
+    const labels: { text: string; x: number }[] = [];
+    const g2 = new Proxy({}, {
+      get: (t: any, k) => (k in t ? t[k] : k === "fillText" ? (text: string, x: number) => labels.push({ text, x })
+        : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}),
+      set: (t: any, k, v) => { t[k] = v; return true; },
+    });
+    const skimmer = (await import("./skimmer")).default;
+    client = skimmer({ canvas: dom.canvas, g2, hud: dom.hud, send: (m: any) => sent.push(m), meId: "me", role: "player", toast: () => {} } as any);
+    let seed = 11;
+    const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const snap = (k: number) => {
+      const v: any = view({ ...meAlive, seq: sent[sent.length - 1]?.seq ?? 0 });
+      v.s = [{ ...v.s[0] }, { ...v.s[1], x: 20 + (k % 30) * 8 / 3, y: 60 }]; // 40 px/s, back and forth inside the arena
+      return v;
+    };
+    const SNAP = 1000 / 15, FRAME = 1000 / 60;
+    let k = 0, nextAt = 0;
+    const xs: number[] = [];
+    for (let now = 0; now < 12000; now += FRAME) {
+      while (nextAt <= now) {
+        client.state(snap(k), [], k === 0 ? stat : undefined, nextAt);
+        k++;
+        // views 30-34 are held up 300 ms (a page hiccup) and then arrive together; the rest jitter +-6 ms
+        nextAt = k >= 30 && k < 35 ? 30 * SNAP + 300 + (k - 30) * 2 : k * SNAP + (rnd() - 0.5) * 12;
+      }
+      labels.length = 0;
+      client.frame(now);
+      const bot = labels.find((l) => l.text === "<b>bot</b> (bot)");
+      if (now > 7000 && bot) xs.push(bot.x);
+    }
+    expect(xs.length).toBeGreaterThan(250);
+    let still = 0;
+    for (let i = 1; i < xs.length; i++) {
+      const back = Math.abs(xs[i] - xs[i - 1]) > 40; // the wrap from the right end back to the left
+      if (!back && Math.abs(xs[i] - xs[i - 1]) < 0.05) still++;
+    }
+    expect(still).toBe(0);
+  });
+});
