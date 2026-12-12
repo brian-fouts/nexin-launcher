@@ -124,6 +124,8 @@ class Registry:
         with self._lock:
             if mode == "singleton":
                 # One world per singleton game: a new registration replaces the old server (covers restarts).
+                # Not release-aware: a new release would drop a draining release's world. The SDK refuses release=
+                # for singleton games until this keeps draining servers (feedback 2026-12-08 step 16, CTO A3).
                 for sid in [s.server_id for s in self.servers.values() if s.game_id == game_id]:
                     self._drop_server(sid)
             server = GameServer(

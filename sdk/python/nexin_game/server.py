@@ -110,6 +110,10 @@ class GameServer:
         self.on_create = on_create  # (session) -> None; may raise SessionRefused
         self.on_close = on_close  # (session, reason) -> None; the matchmaker closed it (15-min rule)
         self.clock = clock
+        if release and mode == "singleton":
+            # The matchmaker's Registry.register drops every other server of a singleton game on registration (one
+            # world per game), so a new release would erase the draining release's world. Fix that before opting in.
+            raise ValueError("singleton games can't use release-based deploys yet (matchmaker Registry.register)")
         self.release = release  # image tag: new sessions' connect URLs carry it (?r=<tag>) so players reach this pod
         self._draining = draining  # () -> bool, e.g. draining_from_file(...); None = never drains
         self.control_token = secrets.token_urlsafe(32)

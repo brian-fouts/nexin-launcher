@@ -299,3 +299,14 @@ def test_write_status_lists_live_sessions(tmp_path):
     assert data == {"release": "abc123def456", "draining": True, "updated": 5.0, "sessions": [
         {"game": "Chonk Sticks", "session_id": sid, "state": "waiting", "players": ["Ann"], "connected": 1}]}
     assert not (tmp_path / "status.json.tmp").exists()
+
+
+def test_singleton_games_cannot_opt_in_to_releases():
+    """CTO A3: the matchmaker replaces a singleton game's other servers on registration (it would drop a draining
+    release's world), so release-based deploys are refused for singletons until that changes."""
+    with pytest.raises(ValueError):
+        GameServer(MatchmakerClient("http://mm", "a", "s", transport=FakeMatchmaker()), name="World",
+                   frontend_url="https://x.loki-console.com", control_url="http://x/", players=(1, 50),
+                   mode="singleton", release="abc123def456")
+    GameServer(MatchmakerClient("http://mm", "a", "s", transport=FakeMatchmaker()), name="World",
+               frontend_url="https://x.loki-console.com", control_url="http://x/", players=(1, 50), mode="singleton")
