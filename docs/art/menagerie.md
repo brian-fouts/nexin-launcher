@@ -1522,6 +1522,15 @@ sizes now vary: seed spacing follows a low-frequency noise field (0.08-0.26 m), 
 back and small clusters cover the arms. `art-pose --motion` passes; gate: full 14,920 tris, 1.34 MB; LOD 2,999 tris,
 0.41 MB.
 
+**Round 3 build notes (2026-12-12, art-director round 2: Crush FAIL).** Bash rests in a 52-degree bladed stance
+(hips 36 degrees) while the old idle stood square, so every Crush began with a whole-body pivot, and any trim
+started mid-turn. Crush is now Mixamo "Standing Melee Attack Downward": the big arm goes straight up overhead and
+slams down ahead (fist dead ahead on impact), 2.3 s, no lead-in. The idle is now "Standing Idle Looking Ver. 1",
+hunched and braced, with slow head turns (11.3 s). It comes from the same pack as hit (React Large Gut) and Bellow
+(Chest Thump), so idle, Crush, hit and Bellow start and end on the identical pose: no turn between them. Walk
+(Dwarf Walk) and die stay square-on. The round grey disc on the right pectoral (source shading) is flattened.
+`art-pose --motion` passes (smash arm/hand smoothed); gate: full 1.28 MB, LOD 2,999 tris, 0.38 MB.
+
 ### Scarecrow (`scarecrow`, "Scarecrow")
 
 **Source.**

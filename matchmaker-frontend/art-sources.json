@@ -7,10 +7,9 @@
       "scale": 1
     },
     "smash": {
-      "file": "golem/src/smash3.glb",
-      "clip": "smash3",
-      "scale": 1,
-      "start": 0.7
+      "file": "golem/src/smash4.glb",
+      "clip": "smash4",
+      "scale": 1
     },
     "hit": {
       "file": "golem/src/hit5.glb",
@@ -28,8 +27,8 @@
       "scale": 1
     },
     "idle": {
-      "file": "golem/src/idle2.glb",
-      "clip": "idle2",
+      "file": "golem/src/idle5.glb",
+      "clip": "idle5",
       "scale": 1
     }
   },

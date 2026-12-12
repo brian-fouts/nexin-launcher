@@ -134,11 +134,12 @@ export const CHARACTERS: Creature[] = [
   { id: 'scarecrow', species: 'human', name: 'Scarecrow', model: 'scarecrow', seed: 1, height: 2.12, labels: { slash: 'Reap', idle: 'Idle', rise: 'Wake' } },
   // the Flesh golem (horror five, plan 2026-12-10 step 7): Mixamo's Brute stitched into a patchwork abomination (skin
   // repainted as mismatched patches with X-stitched seams, rusty staples and dried seepage; right shoulder, arm and hand
-  // enlarged; hunched; torn trousers, split boots), Mixamo clips: Dwarf Walk, Bash (Crush, the big arm overhead, lead-in
-  // trimmed), Standing React Large Gut (hit, fold damped), Falling Forward Death, Standing Taunt Chest Thump (Bellow),
-  // Breathing Idle; none are the Troll's, Frost giant's or Mutant's
+  // enlarged; hunched; torn trousers, split boots), Mixamo clips: Dwarf Walk, Falling Forward Death, and from one pack
+  // (one shared stance, so no pivot between them) Standing Melee Attack Downward (Crush, the big arm overhead),
+  // Standing React Large Gut (hit, fold damped), Standing Taunt Chest Thump (Bellow), Standing Idle Looking (idle);
+  // none are the Troll's, Frost giant's or Mutant's
   { id: 'flesh-golem', species: 'human', name: 'Flesh golem', model: 'flesh-golem', seed: 1, height: 2.6, labels: { smash: 'Crush', roar: 'Bellow', idle: 'Idle' },
-    review: 'Flesh golem motion fixes: hit rocks with arms hanging, die legs flat, Bellow chest thump, shorter Crush lead-in, idle sway, varied patches' },
+    review: 'Flesh golem round 3: Crush is a straight overhead slam from the idle stance (no pivot), hunched idle looks around, chest blot gone; hit, Bellow, die as passed' },
   // the Wraith (horror five, plan 2026-12-10 step 11): "Cloaked Figure" (mysterypancake, CC-BY) robe torn into hem tongues
   // and ragged cuffs over Poly Haven's CC0 rough_linen, charcoal-to-ash grey, worn edges lighter, dark hood lining; Mixamo's
   // Skeletonzombie kept only as the skull and clawed hands (legs deleted, bones regraded grey-brown, pale claw tips, dim
