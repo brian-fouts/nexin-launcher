@@ -25,13 +25,14 @@ _H = 2771  # 1600 * sqrt(3), rounded: the hexagon's row offset
 LAYOUTS = {
     "pair": (0.8, [(-1100, -1100), (1100, 1100)]),
     "triangle": (0.9, [(0, -1516), (1750, 1516), (-1750, 1516)]),
-    "diamond": (0.8, [(0, -2000), (2000, 0), (0, 2000), (-2000, 0)]),
+    # owner 2026-12-12: "the layout is a grid" (was a diamond): a 2 x 2 grid at ring8's pitch and zoom, clockwise
+    "grid4": (1.0, [(-1600, -1600), (1600, -1600), (1600, 1600), (-1600, 1600)]),
     "hexagon": (1.0, [(-1600, -_H), (1600, -_H), (3200, 0), (1600, _H), (-1600, _H), (-3200, 0)]),
     "ring8": (1.0, [(-3200, -3200), (0, -3200), (3200, -3200), (3200, 0), (3200, 3200), (0, 3200), (-3200, 3200),
                     (-3200, 0)]),
 }
 # final player count (humans + bots at begin()) -> layout; 5 and 7 leave one random plot empty (its walls stay)
-FOR_COUNT = {1: "pair", 2: "pair", 3: "triangle", 4: "diamond", 5: "hexagon", 6: "hexagon", 7: "ring8", 8: "ring8"}
+FOR_COUNT = {1: "pair", 2: "pair", 3: "triangle", 4: "grid4", 5: "hexagon", 6: "hexagon", 7: "ring8", 8: "ring8"}
 
 # retuned constants (step 4 economy and anti-turtling; bling.py today in brackets)
 INCOME = 5.0  # [4.0] gold a second

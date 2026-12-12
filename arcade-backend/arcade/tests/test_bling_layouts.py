@@ -100,3 +100,13 @@ def test_constants():
     assert L.SIGHT_GARAGE >= 0.71 * L.PLOT + 25
     assert L.garage_bounty(0) == 300 and L.garage_bounty(104) == 2380
     assert L.garage_max_hp(0) == 3000 and L.garage_max_hp(20) == 6000
+
+
+def test_four_players_sit_in_a_two_by_two_grid():
+    """Owner 2026-12-12: "the layout is a grid" (it was a diamond): two rows and two columns, square pitch."""
+    lay = L.layout(L.FOR_COUNT[4])
+    xs = sorted({round(x) for x, _ in lay["centres"]})
+    ys = sorted({round(y) for _, y in lay["centres"]})
+    assert len(xs) == 2 and len(ys) == 2 and len(lay["centres"]) == 4
+    assert xs[1] - xs[0] == ys[1] - ys[0]
+    assert L.separation_spare(lay) >= 0

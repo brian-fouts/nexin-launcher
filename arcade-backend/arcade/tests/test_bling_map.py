@@ -102,17 +102,17 @@ def test_cross_map_walks_go_through_the_middle_not_round_the_plots(name):
 
 
 def test_walks_match_the_step_4_table_and_garage_hp_keeps_its_base():
-    """Nearest nav paths as the layout spec (pair 3354, triangle 3500, diamond 3072, hexagon/ring 3200); the n = 4
-    path is not under 3072, so GARAGE_HP keeps base 3000 (the brief's 2700 fallback is not needed)."""
-    want = {"pair": 3354, "triangle": 3500, "diamond": 3072, "hexagon": 3200, "ring8": 3200}
+    """Nearest nav paths as the layout spec (pair 3354, triangle 3500, grid4/hexagon/ring 3200); the n = 4 path is
+    not under 3072, so GARAGE_HP keeps base 3000 (the brief's 2700 fallback is not needed)."""
+    want = {"pair": 3354, "triangle": 3500, "grid4": 3200, "hexagon": 3200, "ring8": 3200}
     for name, d in want.items():
         assert bling.MAPS[name].nearest == pytest.approx(d, abs=1), name
         assert 30 <= L.walk_s(bling.MAPS[name].nearest) <= 60  # nearest walk at level 0 in the 30-60 s band
-    assert bling.MAPS["diamond"].nearest >= 3072 - 1
+    assert bling.MAPS["grid4"].nearest >= 3072 - 1
     assert bling.GARAGE_HP == 3000
 
 
-@pytest.mark.parametrize("n,layout", [(1, "pair"), (2, "pair"), (3, "triangle"), (4, "diamond"), (5, "hexagon"),
+@pytest.mark.parametrize("n,layout", [(1, "pair"), (2, "pair"), (3, "triangle"), (4, "grid4"), (5, "hexagon"),
                                       (6, "hexagon"), (7, "ring8"), (8, "ring8")])
 def test_layout_is_chosen_at_begin_from_the_final_count(n, layout):
     g = bling.Game({}, random.Random(3))
