@@ -1585,3 +1585,7 @@ that both teams share. The KD is unchanged because the effect is symmetric, a bl
 normal rather than vanishing, and Bouncy gains from it. **New band: in-reach block share 20-32%** (the strip-to-strip
 34.8% is printed only). Step 9 adds a watch: if live 5v5 matches run > 1.8x their pre-inventory length, a smaller
 fountain (r 30-35) is the first retune.
+
+River fix (level-designer, after the River review): FOUNTAIN_R stays 45; `test_fountain_block_share_in_band` now
+asserts the in-reach share (base hook <= 818) in 20-32%: **28.3%**, PASS (strict xfail removed). The all-lines share
+(34.8%) is printed only.

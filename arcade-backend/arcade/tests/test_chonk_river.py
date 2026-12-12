@@ -60,15 +60,15 @@ def test_fountain_block_share_printed():
     every, in_reach = block_share(ch.FOUNTAIN_R), block_share(ch.FOUNTAIN_R, ch.HOOK_RANGE)
     band = [r for r in range(5, 50, 5) if 0.12 <= block_share(r) <= 0.20]
     note(f"2  fountain r {ch.FOUNTAIN_R}: blocks {100 * every:.1f}% of strip-to-strip lines "
-         f"({100 * in_reach:.1f}% of those within base range {ch.HOOK_RANGE}); "
-         f"radii in the 12-20% band: {band[0]}-{band[-1]}")
-    assert 0.25 <= in_reach <= every <= 0.40  # pinned: see the strict xfail below
+         f"(printed only); {100 * in_reach:.1f}% of those within base range {ch.HOOK_RANGE} (band 20-32%); "
+         f"old 12-20% band radii: {band[0]}-{band[-1]}")
+    assert in_reach <= every  # the band is checked below (in reach only)
 
 
-@pytest.mark.xfail(strict=True, reason="open for the game-designer: r 45 blocks ~35% (28% within base range), not the "
-                   "brief's estimated 19%; 12-20% needs r 10-15, smaller than a chonk 6 (r 40)")
 def test_fountain_block_share_in_band():
-    assert 0.12 <= block_share(ch.FOUNTAIN_R) <= 0.20
+    """River review (game-designer): the band is on throws a base hook can fly (<= HOOK_RANGE): 20-32%. The all-lines
+    share (34.8% at r 45) is printed only."""
+    assert 0.20 <= block_share(ch.FOUNTAIN_R, ch.HOOK_RANGE) <= 0.32
 
 
 # ---- Done means 4: mines with water walkers ----
