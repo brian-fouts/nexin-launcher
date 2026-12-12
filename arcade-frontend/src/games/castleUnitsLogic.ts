@@ -53,6 +53,20 @@ export function sweepStyle(p: number): { color: string; width: number } {
   return { color: `rgba(74,52,30,${(0.95 * (1 - q)).toFixed(3)})`, width: 14 - 4 * q };
 }
 
+/** March speeds, u/s (mirror of castle.py MARCH; plan "Feedback 2026-12-12: a map five screens long", step 1, brief
+ *  "Step 1 brief: march numbers"): a unit with no goal near moves at this, not its unit speed. Data until step 2/3. */
+export const MARCH: Record<string, number> = {
+  raider: 1650, wyrm: 1450, knight: 1400, archer: 1350, drake: 1300, footman: 1250, troll: 1250, bowman: 1200, wizard: 1150, catapult: 800,
+};
+/** Game units one gait cycle (a left + a right step, or one gallop) covers at march, per walking kind (brief table 2,
+ *  "cycle length at march"; bipeds 4 heights a cycle). Flagged fixes: the Raider runs bounding (3 h a step, 372), the
+ *  Centaur gallops with long suspension (5 body lengths, 275). Fliers (wingbeat) and the wagon (wheel) are step 3's. */
+export const MARCH_STRIDE: Record<string, number> = {
+  raider: 372, knight: 368, archer: 275, footman: 320, troll: 400, bowman: 288, wizard: 336,
+};
+/** The most gait cycles a second that still read as feet planting (art convention; comfortable <= 4.5). */
+export const MAX_CADENCE = 5;
+
 /** Units that are vehicles (rigid kit models animated in code, not Horde characters). */
 export const VEHICLES = new Set(["catapult"]);
 

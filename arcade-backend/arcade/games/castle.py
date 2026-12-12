@@ -93,6 +93,13 @@ UNITS = {
     "troll": dict(name="Troll", hp=650, dmg=28, range=32, speed=62, cd=1.6, atk="normal", armor="heavy", bounty=10,
                   splash=40, hits=("ground",), vs_fort=2.0, weapon="club"),
 }
+# plan "Feedback 2026-12-12 (a map five screens long, crossed in 10 s)" step 1 (brief "Step 1 brief: march numbers"):
+# a unit with no goal near (outside `brake(spec)`, not behind its engaged front, not in a tower ring) moves at its
+# MARCH speed, u/s; inside it, at its unit `speed`. Same order as the unit speeds, fastest/slowest >= 2, every one
+# <= 1740 u/s and <= 87 u a tick (tech limit M1). Crossing the 10000 gap takes 7.4 s (Raider) to 13.4 s (Catapult).
+# Data only until step 2 wires the march rule.
+MARCH = {"raider": 1650, "wyrm": 1450, "knight": 1400, "archer": 1350, "drake": 1300, "footman": 1250, "troll": 1250,
+         "bowman": 1200, "wizard": 1150, "catapult": 800}
 MELEE = 60  # a unit with a reach up to this fights hand to hand: it hits its own domain only
 DEFEND_R = 520  # enemies this close to your castle draw every unit still on your half
 # an air-only unit (the Harpy) with no flier to fight escorts its army: ESCORT_BEHIND behind its frontmost ground unit,
@@ -240,6 +247,12 @@ def slot_at(team, x, y):
 def aggro(spec):
     """How far a unit looks for enemies."""
     return spec.get("aggro") or max(200, spec["range"] + 60)
+
+
+def brake(spec):
+    """How near its goal a marching unit drops from MARCH to its unit speed: today's aggro without the Harpy's 450
+    sight override (brief "Step 1 brief: march numbers", rule 1a)."""
+    return max(200, spec["range"] + 60)
 
 
 def fwd(team):

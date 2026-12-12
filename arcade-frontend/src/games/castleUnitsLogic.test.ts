@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIM_NEAR, Aims, CASTLE_ROSTER, CONE, TROLL_SMASH_S, TURN, VEHICLES, headingFrom, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { AIM_NEAR, Aims, CASTLE_ROSTER, CONE, MARCH, MARCH_STRIDE, MAX_CADENCE, TROLL_SMASH_S, TURN, VEHICLES, headingFrom, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { ATTACK_S, CONTACT_S } from "../td/render/airborne";
 
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
@@ -153,5 +153,25 @@ describe("Aims: whom a fighting unit faces, from what the client already gets", 
     expect(a.get(3)).toBe(kept);
     a.update([row(3, 0, 300, 300, 0)], []); // stopped fighting: forgotten
     expect(a.get(3)).toBeUndefined();
+  });
+});
+
+describe("Castle Squabble march gait (brief \"Step 1 brief: march numbers\", Done means 4)", () => {
+  it("every walking kind plants its feet at march: <= MAX_CADENCE cycles a second", () => {
+    expect(MAX_CADENCE).toBe(5);
+    const walkers = Object.keys(CASTLE_ROSTER).filter((k) => CASTLE_ROSTER[k].gait !== "fly" && !VEHICLES.has(k));
+    expect(Object.keys(MARCH_STRIDE).sort()).toEqual(walkers.sort());
+    for (const k of walkers) expect(MARCH[k] / MARCH_STRIDE[k], k).toBeLessThanOrEqual(MAX_CADENCE);
+  });
+  it("the flagged strides are the brief's fixes; fliers and the wagon are excluded", () => {
+    expect(MARCH_STRIDE.raider).toBe(372);
+    expect(MARCH_STRIDE.archer).toBe(275);
+    for (const k of ["drake", "wyrm", "catapult"]) expect(MARCH_STRIDE[k], k).toBeUndefined();
+  });
+  it("MARCH has every unit, fastest/slowest >= 2, within 1740 u/s", () => {
+    expect(Object.keys(MARCH).sort()).toEqual(Object.keys(CASTLE_ROSTER).sort());
+    const v = Object.values(MARCH);
+    expect(Math.max(...v)).toBeLessThanOrEqual(1740);
+    expect(Math.max(...v) / Math.min(...v)).toBeGreaterThanOrEqual(2);
   });
 });
