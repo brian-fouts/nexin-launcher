@@ -1071,9 +1071,13 @@ no hotkeys on W A S D; no unused screen space.
   (MID, H/2); outgoing hooks reflect off its normal (counts as a bounce: once without Bouncy, +50% with it); it
   blocks chonk movement; the river stays visible, so it is never fogged. Readings (defaults): returning hooks and
   dragged chonks pass over it as today (drags are not walking); the snack lane avoids it.
-- **Open question Q3 (asked 2026-12-12):** today nobody walks in the river ("only a hook takes you over"); "squeeze
-  around it" suggests chonks can now walk in the river. Does the river become walkable (and if so, can you walk all
-  the way across to the enemy bank)?
+- Q3 river (owner verbatim, 2026-12-12): "it can walk in the river, it just cannot get out. it walks in the water or
+  in land. not from water to land or from land to water". So each chonk is on one surface: left bank, right bank or
+  river. On a bank you walk only on that bank (as today); in the river you walk anywhere in the water (round the
+  fountain, full width) but never step onto either bank. Only hooks/drags, Giant's Arm throws and grapples move a
+  chonk between surfaces; death respawns you on your bank. Readings (defaults): a drag ends where the hook's owner
+  stands (so a thrower in the river drags you into the river); a grapple to the fountain leaves you in the water,
+  to a Wall on a bank puts you on that bank (a way out of the river); the snack is still taken by hook only.
 
 **Readings (sensible defaults, no question asked):**
 - A consumable sits in a slot with charges (same item stacks in one slot up to its cap); the slot empties at 0.
@@ -1127,6 +1131,10 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    - Healing totem: placement range and where, totem radius (hook target), heal radius, heal per second (20 s
      total stays under a full bar of the base 100 HP unless the designers argue otherwise), charges/stack, price;
      which attacks kill it besides a hook hit; value model incl. the chance enemies use it; KD band 0.8-1.25.
+   - River (Q3): what standing in the river is worth (hook reach into the enemy bank from mid-river, exposure from
+     both banks, no stall, no cover except the fountain and Walls); whether Walls, mines and totems may be placed in
+     the river; a stranded chonk's ways out (ally hook, grapple to a Wall, Giant's Arm, death) priced into the
+     items' value; the fountain gap sized for a walking r-40 chonk.
    - Fountain: radius vs RIVER_W (548) by math so a max-size chonk (r 40) passes on either side with margin;
      reflection is the circle normal; whether a returning/dragging hook is blocked (default no); snack lane clear
      of it; its effect on hook-hit odds and the Bouncy back-wall shot (it sits on the straight line between banks).
@@ -1211,7 +1219,10 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
 4. **Rocks out, fountain in, new fog** (game-dev; arcade-backend + arcade-frontend in one deploy). `ROCKS = []`;
    `FOUNTAIN` circle: outgoing hooks reflect off it (v' = v - 2(v.n)n at the contact point, a bounce for the
    `bounced`/Bouncy rules), `_walk` pushes chonks out of it (circle-circle), bot paths go around it, the snack lane
-   skips it, river walking per Q3; every rock
+   skips it. River (Q3): `Chonk.surface` (0 / 1 / river) replaces `bank_of(c.x)` in `_walk`:
+   a bank chonk is clamped to its bank (today's `_on_bank`), a river chonk to [RIVER_L + r, RIVER_R - r] and pushed
+   out of the fountain; surface changes only at the end of a drag (owner's surface), a throw landing, a grapple
+   arrival or a respawn; bots path in the water around the fountain and know when they are stranded; every rock
    consumer (`in_sight`, `_wall`, `_walk`, `_OBSTACLES`, `spawn_slots`, `spawn_fallback`, `_path_to_shop`, bot cover,
    snack lanes, `view()`'s `rocks`) reads the live Wall list. Fog (Q2): `sees()` = own bank and river always; on the
    enemy bank only within the radius of an ally there, a friendly hook tip, or a Flare (minus Wall shadows if step 1
@@ -1222,7 +1233,9 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    with no source, seen within an ally / hook tip / Flare radius, own bank + river always seen, parity view vs
    bots); fountain tests: reflection angle equals the circle-normal mirror for several contact points, a straight
    hit returns along the line, a glancing hit deflects little, it counts as a bounce (Bouncy +50%), a grapple attaches to it and the pull ends outside it, a chonk can't
-   enter it, a r-40 chonk passes either side with the designers' margin, bots path round it; the Bouncy back-wall
+   enter it, a river chonk can't step onto either bank and a bank chonk can't step into the river (both at every
+   speed and diagonal), a drag by a river hooker leaves you in the river, a grapple to a bank Wall takes you out,
+   respawn resets the surface, a r-40 chonk passes either side with the designers' margin, bots path round it; the Bouncy back-wall
    test re-run on the rockless map with the fountain; chonkFog tests; tick budget. Deploy both together.
 5. **Flare art** (art-director brief -> artist + game-dev wiring -> art-director motion review; arcade-frontend)
    (A1, A2, A9, R7). Pitch-rag bundle or clay fire-pot, visible throw arc, burns with an orange-red sputter and
@@ -1269,7 +1282,8 @@ frames) still fits; the shop popover must fit eight items plus the seven stats (
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 3 bots):** six empty slot tiles keyed
 Q E R F G C, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and items
 land in slots; a 7th item is refused; items survive death; W A S D only move; no rocks on either bank, the banks
-dressed flat; a fountain mid-river that hooks bounce off at a sensible angle and chonks can't walk through; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
+dressed flat; a fountain mid-river that hooks bounce off at a sensible angle and chonks can't walk through; a chonk dragged into
+the river walks in the water but never back onto land; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
 bank and river always clear); a Flare clears fog for 10 s, both teams see its flame; a placed Wall stops enemy hooks
 and goes after the 10th hit or 60 s; with Backhook an empty returning hook catches a chonk; with the Grappling hook you
 pull yourself to a Wall or the fountain and enemies are not caught by it; with Giant's Arm you throw a teammate
