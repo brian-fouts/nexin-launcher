@@ -1032,6 +1032,15 @@ no hotkeys on W A S D; no unused screen space.
   be hooked and can't act; a thrown ally landing on the enemy bank reveals fog around it (Q2 ally rule). Walls and
   the fountain don't stop the throw (it's lobbed); a landing spot inside them is pushed out. Grabbing a chonk that
   is being dragged by a hook releases that hook.
+- Item 7, **Land mines** (permanent), owner verbatim: "land mines (permanent) - allows up to 3 mines to be placed that
+  will explode and do damage to enemies when an enemy is near. mines can behooked just like players". Readings
+  (defaults): cast with its own slot key, placed at the cursor within a placement range (own bank, river, or wherever
+  the designers allow); at most 3 live per owner; a used mine comes back on a cooldown (permanent item: no charges);
+  each mine arms after a short delay, then explodes when an enemy comes within its trigger radius, damaging enemies
+  only (allies and the owner never). Hooks catch mines like chonks (same hit test, mine radius); what a hooked mine
+  does is the designers' call. Mines are not shown to enemies unless revealed (designers set the rule); bots see
+  mines only as a player in their seat would. Selling the item removes your mines.
+- Seven items for six slots: choosing what to carry is now a real choice.
 - Fountain (owner verbatim, 2026-12-12): "there will be a fountain in the middle of the water. hooks bounce off of it
   at an angle that makes sense for circle based collisions. players cannot walk through it, but the river should be
   wide enough relative to the fountain to leave enough room to squeeze around it". A circle at the river centre
@@ -1086,6 +1095,11 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    - Giant's Arm: grab range, throw range, flight time, damage to the thrown enemy and to the enemy landed on (no
      kill from full HP by one throw; with hook + chomp stays inside the existing hits-to-kill bands), cooldown,
      price; KD band 0.8-1.25; combos checked (throw an ally across then Backhook/Bouncy, throw onto a Grappler).
+   - Land mines: placement range and where (banks/river), mine radius, arm delay, trigger radius, damage (no
+     one-mine kill from full HP), refill cooldown, 4th placement (refused or removes the oldest: pick), hooked mine
+     (explodes on arrival at the hooker's feet / disarmed and removed / carried as cargo: pick; same for an own-team
+     hook), visibility to enemies (hidden in fog, also hidden on their own bank? revealed within N px?: pick),
+     a mine triggered while you are shielded (no damage, shield rules); KD band 0.8-1.25; price.
    - Fountain: radius vs RIVER_W (548) by math so a max-size chonk (r 40) passes on either side with margin;
      reflection is the circle normal; whether a returning/dragging hook is blocked (default no); snack lane clear
      of it; its effect on hook-hit odds and the Bouncy back-wall shot (it sits on the straight line between banks).
@@ -1121,6 +1135,12 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
      the spawn free-spot search around the target, `_on_bank` not applied to the landing (lands across the river
      too) and from then on the chonk belongs on that bank as after a drag; damage through `_damage` (kills credit
      the thrower); releases any hook carrying the grabbed chonk.
+   - Land mines: entities in `self.effects` (<= 3 per owner, cap per match), placement re-validated server-side
+     (range, not inside Walls/fountain/stall/chonks/other mines), arm timer, trigger check per tick against enemies
+     only (squared distance, gathered once per tick), damage through `_damage` with kill credit to the owner, the
+     hook hit test treats an armed or unarmed mine like a chonk circle (the designers' hooked-mine rule after
+     that); enemy mines sent in the view only when visible to that player per the visibility rule, bots read the
+     same `sees()`; selling or the match ending removes them.
    - Validation (C33): slot int (not bool) 0-5, item whitelist, NaN/inf refused, targets clamped to range, at most
      1 use per chonk per tick, everything refused after the match ends. Sell (C34): floor(0.5 x price x
      charges_left / charges).
@@ -1135,7 +1155,11 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    sell = no cast; giant's arm: throws an ally across the river onto an enemy (lands next to it, no damage to the
    ally, damage to the enemy), throws an enemy onto an enemy (both damaged), out of range refused, self refused,
    shielded enemy not grabbable, in-flight chonk not hookable, landing never inside a Wall/fountain/stall/chonk,
-   kill credit to the thrower, a dragged chonk grabbed frees the hook; bouncy: range +50% per bounce up to the cap, many bounces, no Bouncy = one bounce as today,
+   kill credit to the thrower, a dragged chonk grabbed frees the hook; land mines: at most 3 live, the 4th per the
+   rule, arm delay respected, an enemy in the trigger radius sets it off and takes damage, allies and the owner
+   never trigger or take damage, refill cooldown, a hook catches a mine and the hooked-mine rule follows (enemy and
+   own hooks), hidden from enemies per the visibility rule in view() and in bot vision (parity), selling removes
+   them, mines never placed inside obstacles; bouncy: range +50% per bounce up to the cap, many bounces, no Bouncy = one bounce as today,
    **real map geometry: a base chonk with Bouncy (hook length 0) standing on its own bank has a throw angle that
    bounces off its own back wall, then the enemy's back wall, and hits an enemy standing mid-bank from behind**
    (pure ray trace of the hook path, no game ticks), and with Bouncy + Backhook the return catches);
@@ -1178,7 +1202,8 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    stall, a slight owner/team pigment shift; planting motion; splinters on each hit and visible damage states
    10 -> 0; a crumble when it goes. Own Menagerie Effects entry; motion review + an owner GIF. Deploy after each pass.
 7. **Hook tells + item icons** (art-director brief -> artist -> art-director review; arcade-frontend) (A3, A4, R5).
-   Giant's Arm: grab-and-lob motion for the thrower and a tumbling thrown chonk with an impact puff on landing
+   Land mines: a small orc-camp mine (buried pot/spiked charge), a subtle armed tell for its owner's team, a
+   blast with smoke and scorch, and how a mine looks on a hook (motion review). Giant's Arm: grab-and-lob motion for the thrower and a tumbling thrown chonk with an impact puff on landing
    (motion review, owner GIF). Grappling hook: a light grapnel on a rope, visibly not the meat hook, with a throw, a bite on attach and a
    pull pose (motion review). Backhook: a visible reverse barb on the hook head while held, a flash on a return catch. Bouncy: a bounce spark
    and a visible cue that the hook grew (chain brightens/lengthens) per bounce. Icons: separate
@@ -1191,7 +1216,8 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    tabular-nums; cooldown = dark radial sweep; passive = aged-brass rim, no glow; "Inventory full" = the shop cell's
    disabled state. Tiles repaint only on change (C42). Shop popover: seven stats + an Items group, no scrollbar,
    1-7 buy keys unchanged, tooltip per item (effect, charges, price, sell value), sell on an owned item in the
-   popover. Wall placement, Flare, Grappling hook and Giant's Arm aim at the cursor (Giant's Arm: highlight the
+   popover. Wall placement, Land mines, Flare, Grappling hook and Giant's Arm aim at the cursor (Land mines: the
+   slot shows mines left 0-3 and the refill sweep; own mines drawn with their trigger ring) (Giant's Arm: highlight the
    grab target, then the landing target, ranges drawn as faint rings while the key is held) (its slot key casts it; cooldown sweep). Feedback (G6, A7): "Flare: revealed N chonks" in the stone
    + iron serif style, never over the play view, fades in ~2 s; game-over screen and MATCHLOG show items per player.
    Tests: chonkInventoryLogic.test.ts (keys by code, nothing on w a s d u space, repeat ignored, AZERTY), bar
@@ -1201,7 +1227,8 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    arcade-backend deploy): item gold share 15-35% per player, each item bought in >= 30% of matches, bots use 1-3
    Flares per match. Outside a band: a math-only game-designer -> level-designer retune.
 
-**Empty slots (G9): closed** 2026-12-12: the owner listed six items for six slots.
+**Empty slots (G9): closed** 2026-12-12: the owner listed seven items for six slots. The icon atlas (3 x 3 = 9
+frames) still fits; the shop popover's Items group must fit seven items next to the seven stats with no scrollbar.
 
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 3 bots):** six empty slot tiles keyed
 Q E R F G C, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and items
@@ -1210,7 +1237,8 @@ dressed flat; a fountain mid-river that hooks bounce off at a sensible angle and
 bank and river always clear); a Flare clears fog for 10 s, both teams see its flame; a placed Wall stops enemy hooks
 and goes after the 10th hit or 60 s; with Backhook an empty returning hook catches a chonk; with the Grappling hook you
 pull yourself to a Wall or the fountain and enemies are not caught by it; with Giant's Arm you throw a teammate
-across the river onto an enemy (the enemy takes damage, the teammate none); with Bouncy a hook thrown
+across the river onto an enemy (the enemy takes damage, the teammate none); up to 3 Land mines go off on enemies
+only, an enemy can hook one away, and enemies can't see them through the fog; with Bouncy a hook thrown
 off your own back wall and the enemy's back wall hits an enemy from behind; bots carry items and use 1-3 Flares per
 match; >= 30 fps with 4 Flares lit; all arcade tests pass.
 Visual (art-director, 1280x720): bar with 6 empty slots, a consumable with charges, one on cooldown, a passive item;
