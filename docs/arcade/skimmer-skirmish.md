@@ -185,6 +185,9 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   right after the rules, art landing with each feature step (ships + base tiles before specials, effect art with the
   specials, piece art with the pieces, arenas judged with real art), the art split into sub-steps, the source route,
   the rotation/shadow rule, Menagerie groups, sizes and dyes, gameplay-visible states, and the art "Done means".
+- Art-director brief revision (2026-12-12, owner: "we might just have to make dynamic art"): skiffs are generated
+  in code, exactly symmetric, swappable look preset, states as parameters; step 4 is now the look checkpoint of the
+  generated skiff instead of a source pick; step 5 text follows. Brief: [docs/art/skimmer-skirmish.md](../art/skimmer-skirmish.md).
 - Game-designer round 1 (2026-12-12): CHANGES. All 8 points are folded in: the arenas teach the pieces in order, bot
   skill by formula plus a difficulty setting, no dominant special (DPS within ±15%), rune traps can't stall a base,
   2-6 captures per match by formula, readable defeat, game-designer reviews after steps 7 and 9 plus briefs for
@@ -377,13 +380,17 @@ with our own fantasy art arriving alongside each feature. 3-4 teams and Deathmat
    grid; B2: a live 10 s fight at 4x CPU throttle, ≥ 30 fps median, per-part split recorded in "Built"; vitest
    skimmerLogic (input -> command, interpolation, HUD values, fall animation timing). Deploy arcade-backend
    arcade-frontend.
-4. **Art: source pick + look checkpoint** (art-director -> artist -> art-director; matchmaker-frontend). Candidate
-   skiff renders and ground/rampart/water swatches in the Menagerie with a review flag; owner look check. Deploy
-   matchmaker-frontend.
-5. **Art: skiffs + base tiles** (art-director -> artist -> art-director; arcade-frontend matchmaker-frontend). Skiff
-   sprites in 4 dyes with the shadow layer, prow crystal aim, shield, carrier banner + slowed glow, fall; ground,
+4. **Art: look checkpoint of the generated skiff** (art-director -> artist -> art-director; arcade-frontend
+   matchmaker-frontend). Owner 2026-12-12: skiffs are dynamic art, generated in code (`skiffGen.ts` +
+   `skiffGenLogic.ts`, one swappable `SKIFF_LOOK` preset, exactly symmetric about the hull axis, team dye applied at
+   load, states driven by parameters; CC0 textures only for materials). The generated skiff in 4 dyes plus
+   ground/rampart/water swatches in the Menagerie with a review flag; owner look check. Tests: mirror symmetry of the
+   neutral render, atlas ≤ 2048², generation time. Deploy matchmaker-frontend (owner 2026-12-12: no Docker until
+   the final deploy, so review on a local build until then).
+5. **Art: skiffs + base tiles** (art-director -> artist -> art-director; arcade-frontend matchmaker-frontend). The
+   generated skiff in game, in 4 dyes with the shadow layer, prow crystal aim, shield, carrier banner + slowed glow, fall; ground,
    rampart and chasm tiles; bases read by props (banner stands, not painted circles). In the Menagerie and in game.
-   Tests: atlas size/budget, pre-tint once (C5), frame keys present. Rerun B2. Deploy both after each sub-update.
+   Tests: atlas size/budget, dye applied once at load (C5), every state parameter maps to a layer/frame. Rerun B2. Deploy both after each sub-update.
 6. **Own-skiff prediction** (game-dev; arcade-frontend). Client predicts your skiff with the same inertia formulas
    and reconciles to the server snapshot (drift feels bad 100 ms late) using step 3's `seq` echo and `vx, vy` (N4).
    Tests: constants match the `SKIMMER_PHYS` fixture (T7), reconcile converges, no snap under 20 px error. Deploy

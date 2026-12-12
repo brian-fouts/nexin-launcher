@@ -450,10 +450,14 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
 - **Four-team dye set** (2026-12-12, Skimmer Skirmish): Ember `#a83a2a`, Verdigris `#93c07a`, Indigo `#26306a`,
   Ochre `#e6cc78`, about 20 points of lightness apart, plus a rune emblem per team for colour-blind players. Two-team
   games keep the dark-red / light-green pair. Never ARC's green/red/blue/yellow look.
-- **Top-down 2D games (canvas sprites drawn rotated)** (2026-12-12): sprites are baked renders of sourced 3D models
-  under a soft overhead light, so shading doesn't turn with the sprite; depth comes from a separate unrotated shadow
+- **Top-down 2D games (canvas sprites drawn rotated)** (2026-12-12): sprites are generated in code or baked renders of
+  sourced models, under a soft overhead light, so shading doesn't turn with the sprite; depth comes from a separate unrotated shadow
   layer at one fixed down-right offset, shared with walls and props. Vehicles show heading, aim and velocity as
   separate cues. Brief: [skimmer-skirmish.md](skimmer-skirmish.md).
+- **Dynamic (generated) art is allowed for vehicles** (owner 2026-12-12, Skimmer Skirmish skiffs: "we might just have
+  to make dynamic art"): when a shape must be exact (symmetry, parameters) the vehicle may be generated in code, with
+  CC0 textures for materials, one swappable look preset, and states as parameters. It must still read as a rendered
+  object (grain, seams, shading, shadow), never a flat vector icon. Creatures still come from the art package (rule 11).
 
 ## Flintlock Flags arena textures (2026-12-11, level art step 2)
 

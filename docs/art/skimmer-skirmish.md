@@ -1,11 +1,14 @@
 # Art brief: Skimmer Skirmish (rune skiffs, arena, effects)
 
 > Plan: [docs/arcade/skimmer-skirmish.md, "Plan: v1 build"](../arcade/skimmer-skirmish.md#plan-v1-build-planned-2026-12-12),
-> step 2 (this brief). Used by art steps 4 (source pick + look checkpoint), 5 (skiffs + base tiles), 8 (projectiles
+> step 2 (this brief). Used by art steps 4 (look checkpoint of the generated skiff), 5 (skiffs + base tiles), 8 (projectiles
 > + effects), 10 (map pieces), 13 (sounds), 14 (Loadout icons + UI frame). Written 2026-12-12 (art-director,
 > mode=brief). Numbers and names: the plan's "Rules" (step 1). Tech limits: [docs/tech/skimmer-skirmish.md](../tech/skimmer-skirmish.md)
 > (A1-A3, C1-C5). The owner may still send style screenshots: they set mood only, and this brief is updated when
 > they arrive. The theme (rune skiffs, arcane bolts) is pending the owner's confirmation (first question round).
+> **Revised 2026-12-12 (owner):** "I'd be surprised if you could just find a ship that has the symmetry that is
+> required. We might just have to make dynamic art." Skiffs are now **generated in code** (see "Skiff generator");
+> the sourced-hull pick is gone. No Docker until the final deploy (owner): art steps are reviewed on a local build.
 
 ## Style
 
@@ -16,6 +19,9 @@ and a glowing keel crystal that holds them up. The look of a real boat that magi
 - **Not this:** cartoony outlines, flat-coloured vector ships, gloss, neon sci-fi panels, mechanical or tech parts
   (README theme check), winged or creature-drawn craft (fliers would have to flap all the time: no birds in v1), or
   anything you could trace to ARC (its ship shapes, tile sets, HUD or green/red/blue/yellow palette).
+- **Generated, not flat:** the skiff is built by code, but it must still look like a rendered object: wood grain,
+  plank seams, bronze rims, soft shading and a contact shadow. A generated skiff that looks like a flat vector icon
+  fails the same as a placeholder.
 - **Originality:** ARC set the genre only. Our skiffs are boats, our arena is a stone ruin, our weapons are spells.
 
 ## Palette and light
@@ -45,7 +51,7 @@ players):
 | 4 Ochre | `#e6cc78` | 83 | sun rune (ring with a dot) |
 
 Two-team matches use Ember and Verdigris (the same dark-red / light-green pairing Flintlock uses). The dyes are
-pre-tinted once at load (C5): one neutral atlas plus a mask, giving four copies.
+applied once at load by the generator (C5): it renders the neutral layers once and the dye layers once per team.
 
 ## Scale (Rules: 1 tile = 32 px, skiff radius 12 px)
 
@@ -61,26 +67,47 @@ pre-tinted once at load (C5): one neutral atlas plus a mask, giving four copies.
 | Portal stone | 2 x 2 tiles: a ring of 6 standing stones around a rune-cut disc | reads at a glance |
 
 Step 3 records the real on-screen tile px and skiff px at the game zoom in "Built". If a skiff is under 22 px on
-screen on a 1920x1080 view, the brief's scale goes back to the planner (zoom, not bigger sprites). Bake every sprite
+screen on a 1920x1080 view, the brief's scale goes back to the planner (zoom, not bigger sprites). The generator renders
 at **4x** (hull 120 px long) so DPR 2 and a 2x zoom stay sharp.
 
-## Skiff sprite set (one atlas ≤ 2048², all 4 dyes, no rotation frames: A1)
+## Skiff generator (owner 2026-12-12: dynamic art, no sourced hull)
 
-Skiffs are drawn rotated with `setTransform`, so **bake with the soft overhead light only** (no directional
-highlights that would turn with the hull). Directional depth comes from a **separate shadow layer**, drawn
-unrotated at a fixed offset of (+5, +7) px at zoom 1, soft (blur baked in), 35% opacity.
+The skiff is generated in code at load, never shipped as a picture:
+- **Module:** `arcade-frontend/src/games/skiffGen.ts` (canvas rendering) + `skiffGenLogic.ts` (DOM-free: hull curve,
+  plank lines, part placement, state maths; vitest). The Menagerie uses the same code (shared the way
+  `castleKitGeometry.ts` is), so what the owner reviews is what the game draws.
+- **Exact symmetry:** the generator builds **one half** of every symmetric layer (hull outline, planks, rims,
+  thwarts, mast, sail, emblem, shadow) and mirrors it across the hull axis. Wood grain and wear are sampled on the
+  half and mirrored too, so the neutral skiff is pixel-symmetric. Only states break symmetry (bank, aim crystal,
+  hit jolt, wreck), and they come from parameters, never from the base image. Each emblem below is drawn so it is
+  symmetric about the hull axis (the crescent opens toward the stern).
+- **Look parameters, swappable:** one `SKIFF_LOOK` object holds every look choice: hull length/beam ratio, bow and
+  stern curves, plank count, material textures (wood, bronze, canvas), rim and fitting colours, crystal colour, glow
+  colour, sail shape, emblem set. The fantasy preset is the default. If the owner picks sci-fi, a second preset
+  swaps materials and shapes without touching the game code.
+- **Materials:** CC0 textures (Poly Haven / ambientCG wood planks, bronze or brass, canvas) are drawn as clipped
+  patterns into the half shape, then shaded: soft overhead light only (a darker interior toward the keel, a lit
+  gunwale rim all round, ambient occlusion under thwarts and mast foot). Nothing hand-painted that a texture gives.
+- **Render once, draw cheaply:** at load the generator renders the neutral layers, one dye layer per team, the
+  shadow, 3 sail-flutter frames and the 3 wreck pieces into one atlas canvas ≤ 2048² (A1). Per frame the game only
+  sets transforms and calls `drawImage`: no path building, gradients or filters in the frame (C4, C5).
+- **States are parameters:** `{heading, aim, bank, bob, thrust, carry, shield, hit, fall, wreck}`. Each maps to
+  transforms, layer alpha or a pre-rendered frame, as in the tables below.
+
+Directional depth comes from a **separate shadow layer**, drawn unrotated at a fixed offset of (+5, +7) px at
+zoom 1, soft (blur applied once at load), 35% opacity.
 
 | Layer / frame | What it is |
 |---|---|
-| hull (neutral) + dye mask | planks, bronze rails, two thwarts, mast foot; mask covers sail, hull stripe, pennant |
-| shadow | the hull silhouette, blurred; separate so it never rotates |
-| prow crystal + spur | a separate sprite that rotates to the **mouse aim**, on its own transform |
-| keel glow, 4 frames | cyan-white glow from under the hull, flickering; brighter and stretched opposite the **thrust** when WASD is held |
+| hull (neutral) + dye layer | planks, bronze rails, two thwarts, mast foot; the dye layer covers sail, hull stripe, pennant |
+| shadow | the hull silhouette, blurred once at load; drawn at the hull's heading but offset in screen space, so the light never turns |
+| prow crystal + spur | a separate layer that rotates to the **mouse aim**, on its own transform |
+| keel glow (parameter `thrust`) | cyan-white glow from under the hull, flickering; brighter and stretched opposite the **thrust** when WASD is held |
 | wake | pooled particles (C4): faint cyan motes and dust left along the **velocity**, fading in 0.5 s. This is what shows the drift |
 | shield | a thin ward shell (refraction rim + rune glints) around the hull for the 3.0 s shield; flickers in its last 0.5 s and breaks into motes when it ends early |
 | carrier banner | the enemy (or neutral) banner on a stern pole, its cloth streaming behind the velocity; the keel glow dims to show the x0.75 thrust |
 | hit | a 0.1 s pale flash on the hull + 3-5 wood splinters |
-| wreck, 3 pieces | the hull breaks into bow, stern and a sail, crystal shatters, small fire on the planks for 1.5 s, then a scorch decal on the floor for 10 s |
+| wreck, 3 pieces | the generator cuts the hull into bow, stern and sail along jagged plank lines; they drift apart, crystal shatters, small fire on the planks for 1.5 s, then a scorch decal on the floor for 10 s |
 
 **Heading:** the hull faces the **thrust direction** (eased over about 0.12 s, keeping its last heading when you
 let go); the prow crystal faces the **aim**; the wake shows the **velocity**. Three readings, three cues, so drift is
@@ -91,7 +118,7 @@ visible: a skiff skidding round a corner points one way and slides another.
 - Bank: on a turn or a sideways drift the hull leans: the beam narrows up to 15% and the shadow shifts toward the
   outer side. A skiff turning hard visibly leans.
 - Thrust kick: when thrust starts, the hull pitches (sprite scale 0.97 along its length for 0.1 s) and the keel glow flares.
-- Sail and pennant ripple (2-frame flutter, faster with speed); the carrier banner streams.
+- Sail and pennant ripple (the 3 flutter frames, cycled faster with speed); the carrier banner streams.
 - Hit: the hull jolts 2 px along the hit direction and recovers in 0.15 s.
 
 **Chasm fall (0.6 s, Rules):** the hull tips 30° toward the side it went over, shrinks to 0.4x and darkens to the
@@ -147,26 +174,22 @@ core is the arcane white.
   don't apply to a 2D sprite). A short in-game recording of a 4-bot fight shows drift, carrier, fall and specials
   at real size. The owner watches the look checkpoint (step 4) and the motion before any PASS.
 
-## Sources (all CC0 or CC-BY original work, credited in CREDITS.txt and /credits)
+## Sources (all CC0, credited in CREDITS.txt and /credits)
 
-Hull candidates for the step-4 source pick (the artist renders each top-down under the overhead rig; the owner picks):
-- "Venus", a Shetland fourareen, Scottish Maritime Museum, **CC0**, about 50k faces (Sketchfab `ce4d6915e1d041459e08f2d8da521e86`;
-  `4c903a14567f47fcb9d1bbf3e38ca502` is the version with base). A real scanned clinker boat: first choice.
-- Poly Haven `ship_pinnace` (CC0): a small ship's boat.
-- Sketchfab CC-BY rowboats: "Old Rowboat" (toomanydemons, `9922d5678af84adeb1c9b479856446ca`), "Old Boat" /
-  "Wooden Boat" (donnichols, `a9ce4ca0cac14f448c72bb94ad193437`, `627ba38e06aa4536b90706a8626c74d4`). Check each
-  is original work.
-- Out: stylized/low-poly toy boats, fan rips (e.g. "Porco Rosso's Savoia"), NC/ND licences, Kenney kits.
-- Mast, sail, keel crystal and bronze fittings: the artist adds them to the chosen hull (simple geometry textured
-  with Poly Haven / ambientCG canvas, bronze and crystal materials). The hull itself must be the sourced model.
-- Textures: ambientCG / Poly Haven limestone paving, setts, rock wall, moss, water caustics. Rock035 is already used
+- **Skiff:** generated in code (above). No sourced hull model; the earlier hull candidates (Shetland fourareen,
+  Poly Haven `ship_pinnace`, Sketchfab rowboats) are dropped: none has the exact symmetry the game needs.
+- **Skiff materials:** Poly Haven / ambientCG wood planks, bronze or brass, canvas (512 px or smaller), used as
+  clipped patterns by the generator.
+- **Arena textures:** ambientCG / Poly Haven limestone paving, setts, rock wall, moss, water caustics. Rock035 is already used
   by the arcade UI, so keep the arena stone different enough that the HUD frame doesn't blend into the map.
-- Effects: hand-made particle sprites (soft dots, streaks, flame flipbook from a CC0 source); keep all of them in one
+- **Effects:** particle sprites made in code or from a CC0 flame flipbook; keep all of them in one
   FX atlas ≤ 1024² (A1).
+- Out: Kenney kits, stylized/low-poly toy art, NC/ND licences, fan rips, anything from ARC.
 
 ## Budgets (A1-A3, C5)
 
-One skiff atlas ≤ 2048² (all frames, 4 dyes after tinting; ship one neutral sheet + mask), one FX atlas ≤ 1024²,
+One skiff atlas ≤ 2048², generated at load (all layers, frames and 4 dyes; nothing shipped but the material
+textures), generation ≤ 150 ms at 4x CPU throttle, one FX atlas ≤ 1024²,
 arena textures at 512 px tiles. First visit ≤ 3 MB of art; arcade image growth ≤ +5 MB. Pre-tint at load, no
 per-frame filters or composite modes. B2 (4x CPU throttle, 12-skiff fight, ≥ 30 fps median) is rerun after every art step.
 
@@ -180,30 +203,33 @@ per-frame filters or composite modes. B2 (4x CPU throttle, 12-skiff fight, ≥ 3
 
 ## Done means (checked on Menagerie and in-game renders at game zoom; step numbers say when)
 
-1. (4) The owner sees 2-3 hull candidates rendered top-down under the overhead rig and picks one; floor, rampart
-   and water swatches are live in the Menagerie.
-2. (5) A skiff reads as a **weathered wooden boat with a glowing keel**, not a spaceship, toy or flat shape: no
+1. (4) Look checkpoint: the **generated** skiff is in the Menagerie (local build until the final deploy) in all 4
+   dyes, at game zoom and at 3x, with its idle bob and move loop, next to floor, rampart and water swatches; the
+   owner OKs the look.
+2. (4) The neutral skiff is exactly symmetric about its hull axis: a vitest mirrors the rendered neutral layer and
+   finds no pixel differing by more than 1/255. The look lives in one `SKIFF_LOOK` preset.
+3. (5) A skiff reads as a **weathered wooden boat with a glowing keel**, not a spaceship, toy or flat shape: no
    outlines, no tech parts.
-3. (5) At game zoom, in all 4 dyes, you can tell **which team** (dye + sail emblem, also in a greyscale capture) and
+4. (5) At game zoom, in all 4 dyes, you can tell **which team** (dye + sail emblem, also in a greyscale capture) and
    **which way the nose points** in one glance.
-4. (5) Rotate a skiff through 360°: the shadow always falls down-right; the hull's shading doesn't swing with it.
-5. (5) Heading, aim and velocity show separately: the prow crystal tracks the mouse while the hull faces the thrust,
+5. (5) Rotate a skiff through 360°: the shadow always falls down-right; the hull's shading doesn't swing with it.
+6. (5) Heading, aim and velocity show separately: the prow crystal tracks the mouse while the hull faces the thrust,
    and the wake shows a skid round a corner.
-6. (5) Secondary motion visible in the recording: bob (out of phase between skiffs), bank on turns, thrust kick,
+7. (5) Secondary motion visible in the recording: bob (out of phase between skiffs), bank on turns, thrust kick,
    sail flutter. A skiff gliding rigidly is a FAIL.
-7. (5) The chasm fall tips, shrinks and darkens over 0.6 s with a mist puff; no vanish. The respawn rises inside the
+8. (5) The chasm fall tips, shrinks and darkens over 0.6 s with a mist puff; no vanish. The respawn rises inside the
    ward shell; the shell flickers before it ends.
-8. (5) A banner carrier is the first thing you see in a fight (streaming banner, dimmer keel glow).
-9. (5) Floor, base paving and ramparts look like real stone with depth (lit top face, side face, contact shadow);
+9. (5) A banner carrier is the first thing you see in a fight (streaming banner, dimmer keel glow).
+10. (5) Floor, base paving and ramparts look like real stone with depth (lit top face, side face, contact shadow);
    a base reads from its paving, banner stand and braziers, with no painted circle; no visible tiling over 4 tiles.
-10. (5) Fogged terrain is dimmed and cool with a soft edge; nothing living shows in it.
-11. (8) Bolt, beam, wisp, flask and trap are told apart **by shape** in a still: the beam shows its bounce sparks,
+11. (5) Fogged terrain is dimmed and cool with a soft edge; nothing living shows in it.
+12. (8) Bolt, beam, wisp, flask and trap are told apart **by shape** in a still: the beam shows its bounce sparks,
     the flask's shadow separates from it mid-lob, the trap is dim while arming and pulsing once armed.
-12. (8) The fire splash and scorch marks fit the palette (no cartoon flames, no gore); no runtime lights.
-13. (10) A chasm reads as a drop; a current's direction reads in a still (chevrons) and in motion (foam moving at
+13. (8) The fire splash and scorch marks fit the palette (no cartoon flames, no gore); no runtime lights.
+14. (10) A chasm reads as a drop; a current's direction reads in a still (chevrons) and in motion (foam moving at
     the push speed); a warded rampart differs from a plain one in a still; portal pairs match by rune and colour.
-14. (10) Obelisks show neutral, claiming (filling) and each team's dye; banner stands show banner home vs away.
-15. (5, 8, 10) Nothing traceable to ARC (shapes, tiles, palette); credits list every source; atlas and download
-    budgets met; B2 ≥ 30 fps median after each art step.
-16. (13, 14) Sounds fit wood and magic (no sci-fi lasers); Loadout icons are baked renders of what each special looks
+15. (10) Obelisks show neutral, claiming (filling) and each team's dye; banner stands show banner home vs away.
+16. (5, 8, 10) Nothing traceable to ARC (shapes, tiles, palette); credits list every texture; atlas, generation
+    time and download budgets met; B2 ≥ 30 fps median after each art step.
+17. (13, 14) Sounds fit wood and magic (no sci-fi lasers); Loadout icons are baked renders of what each special looks
     like in game, on the arcade stone/iron popover.
