@@ -136,11 +136,11 @@ releases_enabled arcade-frontend; check "releases: other services stay single-De
 check "releases: deploy_name before the first release" arcade-backend "$(deploy_name arcade-backend)"
 check "releases: deploy_name of a plain service" arcade-frontend "$(deploy_name arcade-frontend)"
 # 2026-12-11: release_status ran ssh inside main's `while read ... < $DEPLOY_TAGS` loop and ssh read the rest of the
-# list, so only the first service was pinned. release_status must leave stdin alone; the loops read fd 3.
+# list, so only the first service was pinned. release_status must leave stdin alone; main reads the list up front.
 ssh() { local a; for a; do [[ "$a" == -n ]] && return 0; done; cat > /dev/null; }  # a real ssh without -n eats stdin
 check "release_status leaves stdin for the caller" "a b" "$(printf 'a\nb\n' | { release_status arcade arcade-backend x; tr '\n' ' ' | sed 's/ $//'; })"
 unset -f ssh
-check "main's tag loops read the tag list on fd 3" "2 2 0" "$(grep -c 'while read -r -u 3 s line' "$DIR/deploy.sh") $(grep -c 'done 3< "$DEPLOY_TAGS"' "$DIR/deploy.sh") $(grep -c 'done < "$DEPLOY_TAGS"' "$DIR/deploy.sh")"
+check "main reads the whole tag list before its loops run anything" "2 0" "$(grep -c 'entries+=("$entry"); done < "$DEPLOY_TAGS"' "$DIR/deploy.sh") $(grep -c 'read -r -u 3' "$DIR/deploy.sh")"
 STATUS="$T/status"; mkdir -p "$STATUS"
 release_status() { cat "$STATUS/$3.json" 2> /dev/null; }  # fake cluster: one status file per release
 busy() { echo '{"release":"'"$1"'","sessions":[{"game":"Castle Squabble","session_id":"abcdef1234567890","state":"in_progress","players":["Ann","Bo"]}]}' > "$STATUS/$1.json"; }

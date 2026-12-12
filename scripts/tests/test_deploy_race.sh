@@ -32,7 +32,10 @@ setup() { # fresh origin with arcade + matchmaker kustomizations, fake build-pus
 tag=${FAKE_TAG:-$(git rev-parse --short=12 HEAD)}
 [[ -z "${FAKE_DURING_BUILD:-}" ]] || bash -c "$FAKE_DURING_BUILD"
 [[ -z "${FAKE_BUILD_SLEEP:-}" ]] || sleep "$FAKE_BUILD_SLEEP"
-for s in "$@"; do echo "$s x/loadstone-gaming/$s:$tag" >> "$TAGS_FILE"; done
+for s in "$@"; do
+  [[ " ${FAKE_OMIT:-} " != *" $s "* ]] || continue  # simulate a service that never reaches the tag list
+  echo "$s x/loadstone-gaming/$s:$tag" >> "$TAGS_FILE"
+done
 B
   cat > "$T/seed/infra/k8s/apply.sh" <<'A'
 #!/usr/bin/env bash
@@ -167,6 +170,44 @@ OTHER_BE='set -e; d=$(mktemp -d); git clone -q "'"$T"'/origin.git" "$d/o"; cd "$
   git commit -q -am "Deploy arcade-backend $t"; git push -q origin HEAD:main'
 FAKE_DURING_BUILD="$OTHER_BE" deploy arcade-backend > "$T/rout" 2>&1
 check "releases: an older build is skipped, the release list untouched" "0 $t5 $t4" "$? $(live)"
+
+# 5. Regression 2026-12-12: `deploy.sh arcade-backend arcade-frontend matchmaker-frontend` built all three but pinned
+#    only the release-based arcade-backend. Every service must be pinned, whatever the loop's commands read: this ssh
+#    reads every inherited fd (stdin, 3-9) to the end before acting.
+mv "$T/bin/ssh" "$T/bin/ssh.cluster"
+cat > "$T/bin/ssh" <<'S'
+#!/usr/bin/env bash
+for fd in 3 4 5 6 7 8 9; do { cat <&$fd > /dev/null; } 2> /dev/null; done
+exec "$(dirname "$0")/ssh.cluster" "$@"
+S
+chmod +x "$T/bin/ssh"
+pins() { for k in "arcade arcade-backend" "arcade arcade-frontend" "matchmaker matchmaker-frontend"; do origin_tag $k; done | paste -sd' ' -; }
+git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 7" && git -C "$T/src" push -q origin HEAD:main
+t7=$(git -C "$T/src" rev-parse --short=12 HEAD)
+deploy arcade-backend arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
+check "mixed: a release-based service plus two plain ones all get pinned" "0 $t7 $t7 $t7" "$? $(pins)"
+check "mixed: one deploy commit pins all three" "Deploy arcade-backend arcade-frontend matchmaker-frontend $t7" \
+  "$(git -C "$T/origin.git" log --format=%s main | grep -m1 '^Deploy')"
+check "mixed: stable moved for all three" 3 "$(grep -c '^stable -> ' "$T/rout")"
+# A service that is neither pinned nor skipped stops the deploy loudly, before anything is pushed or applied
+git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 8" && git -C "$T/src" push -q origin HEAD:main
+before=$(git -C "$T/origin.git" rev-parse main); n=$(wc -l < "$LOG")
+FAKE_OMIT=matchmaker-frontend deploy arcade-backend arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
+check "guard: a service neither pinned nor skipped fails the deploy" 1 $?
+check "guard: says which" 1 "$(grep -c 'neither pinned nor skipped: matchmaker-frontend' "$T/rout")"
+check "guard: nothing pushed or applied" "$before $n" "$(git -C "$T/origin.git" rev-parse main) $(wc -l < "$LOG")"
+# The copy of deploy.sh you run may be stale (2026-12-12: the shared checkout held an old uncommitted copy without
+# the fix): it runs origin/main's copy instead.
+git -C "$T/src" pull -q --rebase
+sed -i.bak 's/^  echo "== pinning on/  echo STALE-COPY-RAN; &/' "$T/src/scripts/deploy.sh"; rm -f "$T/src/scripts/deploy.sh.bak"
+git -C "$T/src" commit -q --allow-empty -m "work 9" && git -C "$T/src" push -q origin HEAD:main
+t9=$(git -C "$T/src" rev-parse --short=12 HEAD); mkdir -p "$T/tmp"
+TMPDIR="$T/tmp" deploy arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
+check "self: a stale local deploy.sh runs origin/main's copy" "0 0 1" \
+  "$? $(grep -c STALE-COPY-RAN "$T/rout") $(grep -c "differs from origin/main's: running origin/main's copy" "$T/rout")"
+check "self: ... which deploys" "$t9 $t9" "$(origin_tag arcade arcade-frontend) $(origin_tag matchmaker matchmaker-frontend)"
+check "self: the temporary copy is removed" "" "$(ls "$T/tmp" | grep nexin-deploy-sh)"
+git -C "$T/src" checkout -q -- scripts/deploy.sh
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 
 # Lock: a live holder whose pid can't be signalled (sandbox EPERM) is still alive, not stale

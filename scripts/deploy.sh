@@ -25,6 +25,10 @@
 # rollout passes; then a "Switch" commit moves them to the new one (applied at once), and every Deployment/Service of
 # the service that is no longer listed is deleted (logging their sessions). No wall-clock limit.
 #
+# The script itself also comes from origin/main: if the copy you run differs (a stale or locally edited checkout), it
+# re-runs origin/main's copy. 2026-12-12: the shared checkout held an old uncommitted deploy.sh without the fd-3 fix,
+# so a 3-service deploy pinned only the first service although the fix was on origin/main.
+#
 # Usage: scripts/deploy.sh <service>...     e.g. scripts/deploy.sh tower-defense-backend tower-defense-frontend
 #        DRY_RUN=1 scripts/deploy.sh ...     print the steps, change nothing
 #        SKIP_TESTS=1 ...                    only when the tests were just run on this exact commit
@@ -35,7 +39,8 @@
 # Secrets and terraform state are gitignored, so they are read from the main checkout (SECRETS_DIR, TF_DIR).
 # Env: NEXIN_AWS_PROFILE (default `nexin-terraform`, managed policy nexin-pipeline: ECR repos, push + stable tag), SERVER (k3s server ssh).
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SELF="${BASH_SOURCE[0]}"
+ROOT="${DEPLOY_SRC_ROOT:-$(cd "$(dirname "$SELF")/.." && pwd)}"  # DEPLOY_SRC_ROOT: set by run_origin_copy
 SERVER="${SERVER:-orangepi@192.168.2.40}"
 REGION="${REGION:-us-east-1}"
 export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"  # ignores your shell's AWS_PROFILE on purpose
@@ -362,9 +367,20 @@ push_main() { # push HEAD to main, rebasing over commits other sessions pushed m
 }
 
 cleanup() { # EXIT trap: runs after main returns, so only globals (set -u)
+  if [[ -n "${DEPLOY_SELF_COPY:-}" ]]; then rm -f "$DEPLOY_SELF_COPY"; fi
   if [[ -n "$DEPLOY_TAGS" ]]; then rm -f "$DEPLOY_TAGS"; fi
   if [[ -n "$DEPLOY_WT" ]]; then git -C "$SRC_ROOT" worktree remove --force "$DEPLOY_WT" 2> /dev/null || true; fi
   release_lock
+}
+
+run_origin_copy() { # args...: if this copy of deploy.sh isn't origin/main's, exec origin/main's (once) instead
+  [[ -z "${DEPLOY_SELF_COPY:-}" ]] || return 0  # already the origin/main copy
+  local want
+  want=$(mktemp "${TMPDIR:-/tmp}/nexin-deploy-sh.XXXXXX")
+  git -C "$ROOT" show origin/main:scripts/deploy.sh > "$want" || { rm -f "$want"; echo "can't read origin/main:scripts/deploy.sh" >&2; return 1; }
+  if cmp -s "$want" "$SELF"; then rm -f "$want"; return 0; fi
+  echo "note: $SELF differs from origin/main's: running origin/main's copy (deploys ship origin/main)" >&2
+  DEPLOY_SELF_COPY="$want" DEPLOY_SRC_ROOT="$ROOT" exec bash "$want" "$@"
 }
 
 move_stable() { # repo tag
@@ -383,10 +399,11 @@ move_stable() { # repo tag
 
 main() {
   (( $# )) || { echo "usage: $0 <service>..." >&2; exit 2; }
-  local s ns line repo tag cur built files=() main_co rel
+  local s ns line repo tag cur built files=() main_co rel entry entries=() skipped=() missing=()
   for s in "$@"; do namespace_for "$s" > /dev/null; done
   SRC_ROOT=$ROOT
   check_source
+  run_origin_copy "$@"
   main_co=$(main_checkout "$SRC_ROOT")
   LOCK_DIR="$(git_common_dir "$SRC_ROOT")/deploy.lock"
   trap cleanup EXIT
@@ -408,13 +425,16 @@ main() {
   sync_to_origin
   echo "== pinning on origin/main $(git rev-parse --short=12 HEAD)"
   local pinned; pinned=$(mktemp)
-  while read -r -u 3 s line; do  # fd 3: commands in the loop may read stdin
+  # Read the whole list before the loop: nothing run inside it (ssh, update_releases) can eat the remaining services.
+  while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
+  for entry in ${entries[@]+"${entries[@]}"}; do
+    s=${entry%% *}; line=${entry#* }
     tag=${line##*:}
     [[ "$tag" != *dirty* ]] || { echo "$s built from a dirty tree ($tag): refusing" >&2; rm -f "$pinned"; exit 1; }
     ns=$(namespace_for "$s")
     cur=$(current_tag "infra/k8s/$ns/kustomization.yaml" "$s")
     if tag_is_older "$tag" "$cur"; then
-      echo "skip $s: origin/main already pins a newer build ($cur, ours $tag)" >&2; continue
+      echo "skip $s: origin/main already pins a newer build ($cur, ours $tag)" >&2; skipped+=("$s"); continue
     fi
     run pin_tag "infra/k8s/$ns/kustomization.yaml" "$s" "$tag"
     files+=("infra/k8s/$ns/kustomization.yaml"); echo "$s $line" >> "$pinned"
@@ -422,7 +442,15 @@ main() {
       if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ update_releases $s $tag"
       else rel=$(update_releases "$s" "$tag") || { echo "release update for $s failed" >&2; exit 1; }; files+=("$rel"); fi
     fi
-  done 3< "$DEPLOY_TAGS"
+  done
+  # Every service asked for is pinned or was skipped on purpose; anything else is a bug here: stop before pushing.
+  for s in "$@"; do
+    grep -q "^$s " "$pinned" || [[ " ${skipped[*]-} " == *" $s "* ]] || missing+=("$s")
+  done
+  if (( ${#missing[@]} )); then
+    echo "neither pinned nor skipped: ${missing[*]} (deploy.sh bug): stopping, nothing pushed or applied" >&2
+    rm -f "$pinned"; exit 1
+  fi
   mv "$pinned" "$DEPLOY_TAGS"
   if (( ${#files[@]} )) && ! git diff --quiet -- "${files[@]}"; then
     run git add -- "${files[@]}"
@@ -438,14 +466,16 @@ main() {
   for s in "$@"; do  # only after the new release is up: switch /api + plain /ws to it, then remove what's unlisted
     if releases_enabled "$s"; then run switch_releases "$s"; run gc_releases "$s"; fi
   done
-  while read -r -u 3 s line; do  # fd 3: commands in the loop may read stdin
-    repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
+  entries=()
+  while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
+  for entry in ${entries[@]+"${entries[@]}"}; do
+    line=${entry#* }; repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
     run move_stable "$repo" "$tag"
-  done 3< "$DEPLOY_TAGS"
+  done
   echo "deployed: $* ($built), pushed to GitHub"
 }
 
 if [[ "${DEPLOY_LIB_ONLY:-0}" != 1 ]]; then
-  [[ -n "${NEXIN_QUEUE_HELD:-}" || "${NEXIN_QUEUE:-on}" == off ]] || exec "$ROOT/scripts/queue.sh" run --name "deploy $*" -- "${BASH_SOURCE[0]}" "$@"  # one Docker job at a time (scripts/queue.sh)
+  [[ -n "${NEXIN_QUEUE_HELD:-}" || "${NEXIN_QUEUE:-on}" == off ]] || exec "$ROOT/scripts/queue.sh" run --name "deploy $*" -- "$SELF" "$@"  # one Docker job at a time (scripts/queue.sh)
   main "$@"
 fi
