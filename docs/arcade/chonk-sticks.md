@@ -581,3 +581,12 @@ cut the stalls. Scenery share: 9.6% at 1280x720, 25.6% at 1920x1080 (more ground
 gaps, soft blurred contact shadow, no outline) that stops at the water. The world past it is 35% darker and 20%
 greyer with a 16 u soft falloff (measured 23-26% darker on screen). Fog alpha 0.36: 16-19% darker behind enemy
 rocks, measured from my stall (`r2-1080-fog-enemy-bank.png`).
+
+Fix round 3 (game-designer review 3, check 1 at 1080): the stall moved inside the map. Its solid rect is the 36 u
+counter plus the 16 u the baked sprites draw behind it (measured from the PNGs' alpha: left 2 u, right 15.2 u;
+`STALL_BACK`, `STALL_OPAQUE`), 52 x 60, back on the map edge; the counter stays at the front. View pad 0: unused
+9.5% at 1280x720, 9.2% at 1920x1080, both stalls fully in view at 5 sizes (`chonkFit.test.ts`). Spawn slots moved
+16 u toward the river (the overhang is 16, not 40): chonk 0's first slot is beside the stall, so its walk stays
+3.99 s; chonk 6 5.29 s. Edge walls shortened 129 -> 119 and the stall-side blocks moved to x 178 (the 1.0 s stall
+band); walkable 297.3k (2.00x), smallest gap 94, shade 25.5%, cover 0.73 s / 1.52 s, full-team respawn and shop
+paths pass.

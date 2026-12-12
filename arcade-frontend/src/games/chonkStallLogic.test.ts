@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUE_PX, STALL_FOOT, STALL_FRAME, STALL_SCALE, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
+import { CUE_PX, STALL_BACK, STALL_FOOT, STALL_FRAME, STALL_OPAQUE, STALL_SCALE, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
 
 // the baked frames' bytes, through node's fs (the project has no node types, so it's loaded untyped)
 const FILES = Object.keys(import.meta.glob("../../public/sprites/chonk-sticks/stall-*.png"));
@@ -16,18 +16,24 @@ describe("chonk shop stall sprite (docs/art/chonk-shop.md Part A)", () => {
     expect(stallFrame(1, true)).toBe("stall-right-on.png");
     expect(new Set(FRAMES).size).toBe(4);
   });
-  it("draws the model's footprint on the server's solid rect (36 x 60, within 6 px)", () => {
-    // the server's rects (arcade/games/chonk.py SHOPS): left at x 0, right at x W - 36
-    for (const rect of [[0, 420, 36, 60], [1544, 420, 36, 60]] as [number, number, number, number][]) {
-      const [dx, dy, dw, dh] = stallPlace(rect);
-      expect(dw).toBe(STALL_FRAME.w);
-      expect(dh).toBe(STALL_FRAME.h);
-      // the footprint sits at frame-local (0, 0) .. (36, 60): back on the rect
-      expect(Math.abs(dx - STALL_FRAME.x0 - rect[0])).toBeLessThanOrEqual(6);
-      expect(Math.abs(dy - STALL_FRAME.y0 - rect[1])).toBeLessThanOrEqual(6);
-      expect(Math.abs(STALL_FOOT.w - rect[2])).toBeLessThanOrEqual(6);
-      expect(Math.abs(STALL_FOOT.h - rect[3])).toBeLessThanOrEqual(6);
+  it("draws the counter at the front of the server's solid rect, and nothing past the map edge (review 3)", () => {
+    // the server's rects (arcade/games/chonk.py SHOPS): 36 + STALL_BACK wide, left at x 0, right at x W - that
+    const W = 1628, sw = STALL_FOOT.w + STALL_BACK;
+    for (const [tm, rect] of [[0, [0, 276, sw, 60]], [1, [W - sw, 276, sw, 60]]] as [number, [number, number, number, number]][]) {
+      const [dx, dy, dw, dh] = stallPlace(rect, tm);
+      expect(stallPlace(rect)).toEqual([dx, dy, dw, dh]); // the side is known from the rect
+      expect([dw, dh]).toEqual([STALL_FRAME.w, STALL_FRAME.h]);
+      const foot = dx - STALL_FRAME.x0; // the counter's back-left corner, frame-local (40, 80)
+      expect(tm === 0 ? foot + STALL_FOOT.w : foot).toBeCloseTo(tm === 0 ? rect[0] + rect[2] : rect[0]); // counter at the front
+      expect(dy - STALL_FRAME.y0).toBe(rect[1]);
+      expect(STALL_FOOT.h).toBe(rect[3]);
+      const [o0, o1] = tm === 0 ? STALL_OPAQUE.left : STALL_OPAQUE.right; // the sprite's drawn pixels stay on the map
+      expect(dx + o0).toBeGreaterThanOrEqual(0);
+      expect(dx + o1).toBeLessThanOrEqual(W);
+      if (tm === 0) expect(dx + o0).toBeLessThanOrEqual(rect[0] + rect[2] - STALL_FOOT.w); // ...and inside the solid rect's back
+      else expect(dx + o1).toBeGreaterThanOrEqual(rect[0] + STALL_FOOT.w);
     }
+    expect(STALL_BACK).toBeGreaterThanOrEqual(Math.max(40 - STALL_OPAQUE.left[0], STALL_OPAQUE.right[1] - 76));
   });
   it("ships four baked frames, each <= 512 px a side, <= 250 KB together", async () => {
     let total = 0;
@@ -48,7 +54,7 @@ describe("the \"U: shop\" cue over the stall (CTO step 1 review)", () => {
   const W = 480, tw = 52;
   it("is 16 px", () => expect(CUE_PX).toBe(16));
   it("stays fully on the field over both stalls", () => {
-    for (const rect of [[0, 420, 36, 60], [W - 36, 420, 36, 60]] as [number, number, number, number][]) {
+    for (const rect of [[0, 420, 52, 60], [W - 52, 420, 52, 60]] as [number, number, number, number][]) {
       const [sx, , sw] = stallPlace(rect);
       const x = cueX(sx + sw / 2, tw, W);
       expect(x - tw / 2).toBeGreaterThanOrEqual(4);

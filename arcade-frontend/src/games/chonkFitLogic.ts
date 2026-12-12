@@ -8,10 +8,9 @@ export const SITE_HEADER_H = 50.75, HUD_TOP_H = 40, HUD_BOTTOM_H = 194;
 
 export type Box = { x: number; y: number; w: number; h: number };
 
-/** World units the view keeps past each back edge (behind the stalls): the stall sprite's overhang behind the map
- *  edge (chonkStallLogic STALL_FRAME.x0 = -40) plus ~1 m (M = 45 u) of scenery, so the awning, the lantern glow and
- *  the ground behind them are never cut off (art review 2: at 1920x1080 the stalls were clipped at x 0-40). */
-export const STALL_PAD = 40 + 45;
+/** World units the view keeps past each back edge. 0 since step 5 review 3: the stalls are inside the map (their
+ *  solid rect covers everything the sprite draws behind the counter), so the map alone holds them. */
+export const STALL_PAD = 0;
 
 /** The map's on-screen rect in a cw x ch canvas for a ww x wh world: contain-fit of the map plus `padX` units past each
  *  back edge (never cropped or stretched), centred. Returns the scale, offset, the map's drawn box, and the share of

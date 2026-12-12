@@ -14,9 +14,19 @@ export function stallFrame(tm: number, lit: boolean): string {
   return `stall-${tm === 0 ? "left" : "right"}-${lit ? "on" : "off"}.png`;
 }
 
-/** Where to draw the frame for the stall rect [x, y, w, h]: [dx, dy, dw, dh] in world px. */
-export function stallPlace([x, y]: [number, number, number, number]): [number, number, number, number] {
-  return [x + STALL_FRAME.x0, y + STALL_FRAME.y0, STALL_FRAME.w, STALL_FRAME.h];
+/** How far the baked sprites' opaque pixels reach behind the counter (world units; measured from the PNGs' alpha: left
+ *  frames from local x 38.0, right frames to local x 91.2, i.e. 2 and 15.2 behind the 40..76 footprint). The server's
+ *  solid rect is the counter plus this (arcade-backend chonk.py STALL_BACK), its back on the map edge, so no part of
+ *  the stall hangs off the map (step 5 review 3). */
+export const STALL_BACK = 16;
+export const STALL_OPAQUE = { left: [38.0, 101.6], right: [14.0, 91.2] } as const;
+
+/** Where to draw the frame for the stall rect [x, y, w, h] of team `tm` (0 = left bank): [dx, dy, dw, dh] in world px.
+ *  The model's 36 u counter sits at the rect's front (the river side); the back STALL_BACK units hold what the sprite
+ *  draws behind it. */
+export function stallPlace([x, y, w]: [number, number, number, number], tm = x <= 0 ? 0 : 1): [number, number, number, number] {
+  const foot = tm === 0 ? x + w - STALL_FOOT.w : x;
+  return [foot + STALL_FRAME.x0, y + STALL_FRAME.y0, STALL_FRAME.w, STALL_FRAME.h];
 }
 
 /** Size of the "U: shop" cue over your stall (CTO step 1 review: 16 px). */

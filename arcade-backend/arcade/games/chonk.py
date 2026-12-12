@@ -46,7 +46,7 @@ def make_rocks(bank, h, river_w):
 
 
 # fractions of (BANK, H, BANK, H): the layout scales with the map (C24)
-_LAYOUT = [(0.74, 0.0, 0.085, 0.21), (0.74, 0.79, 0.085, 0.21), (0.31, 0.155, 0.11, 0.265), (0.31, 0.58, 0.11, 0.265)]
+_LAYOUT = [(0.74, 0.0, 0.085, 0.195), (0.74, 0.805, 0.085, 0.195), (0.33, 0.155, 0.11, 0.265), (0.33, 0.58, 0.11, 0.265)]
 _LEFT = make_rocks(BANK, H, RIVER_W)
 ROCKS = _LEFT + [(W - x - w, H - y - h, w, h) for x, y, w, h in _LEFT]
 SNACKS = ["speed", "double", "big", "heal"]
@@ -76,7 +76,11 @@ BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
 BULLSEYE_ARMOR = 0.025  # bullseye window x (1 - this x armor level)
 # the shop (plan 2026-12-08 step 5): one stall per bank in the middle of its outer edge (Left team: left edge, Right
 # team: right edge). Solid to walk into (hooks fly over it); usable only very close: your body within SHOP_REACH of it.
-SHOP_W, SHOP_H = 36, 60
+# Round 2 step 5 review 3: the solid rect is the stall's whole drawn footprint (the model's 36 u counter plus the
+# baked sprite's 16 u that reaches behind it: arcade-frontend chonkStallLogic STALL_BACK), its back at the map edge, so
+# nothing hangs off the map and the view needs no pad.
+STALL_FOOT_W, STALL_BACK = 36, 16
+SHOP_W, SHOP_H = STALL_FOOT_W + STALL_BACK, 60
 SHOPS = [(0, H / 2 - SHOP_H / 2, SHOP_W, SHOP_H), (W - SHOP_W, H / 2 - SHOP_H / 2, SHOP_W, SHOP_H)]
 SHOP_REACH = 24
 STAT_LABELS = {"hook_speed": "Hook speed", "hitbox": "Hook size", "run_speed": "Run speed", "health": "Health",

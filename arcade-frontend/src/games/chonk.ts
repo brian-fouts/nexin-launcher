@@ -162,7 +162,7 @@ export default function chonk(c: GameCtx): GameClient {
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();
       if (shop && atStall && !shop.isOpen && stat && g.me) { // the availability cue at my stall (shop closed: it never opens itself)
-        const [sx, sy, sw] = stallPlace(stat.shops[g.me.tm]);
+        const [sx, sy, sw] = stallPlace(stat.shops[g.me.tm], g.me.tm);
         if (!cueW) { g2.font = `600 ${CUE_PX}px system-ui, sans-serif`; cueW = g2.measureText(CUE).width; }
         label(g2, CUE, cueX(sx + sw / 2, cueW, g.w), sy - 6, CUE_PX, "#ffd43b"); // kept on the field (the stall hugs the edge)
       }
@@ -308,5 +308,5 @@ function drawStall(g2: CanvasRenderingContext2D, r: [number, number, number, num
   let im = stallImgs.get(name);
   if (!im) { im = new Image(); im.src = `/sprites/chonk-sticks/${name}`; stallImgs.set(name, im); }
   if (!lit && !stallImgs.has(stallFrame(tm, true))) { const on = new Image(); on.src = `/sprites/chonk-sticks/${stallFrame(tm, true)}`; stallImgs.set(stallFrame(tm, true), on); } // no blank frame when it lights
-  if (im.complete && im.naturalWidth) { const [x, y, w, h] = stallPlace(r); g2.drawImage(im, x, y, w, h); }
+  if (im.complete && im.naturalWidth) { const [x, y, w, h] = stallPlace(r, tm); g2.drawImage(im, x, y, w, h); }
 }
