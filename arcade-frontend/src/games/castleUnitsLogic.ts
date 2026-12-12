@@ -53,8 +53,9 @@ export function sweepStyle(p: number): { color: string; width: number } {
   return { color: `rgba(74,52,30,${(0.95 * (1 - q)).toFixed(3)})`, width: 14 - 4 * q };
 }
 
-/** March speeds, u/s (mirror of castle.py MARCH; plan "Feedback 2026-12-12: a map five screens long", step 1, brief
- *  "Step 1 brief: march numbers"): a unit with no goal near moves at this, not its unit speed. Data until step 2/3. */
+/** March speeds, u/s (castle.py MARCH; plan "Feedback 2026-12-12: a map five screens long", step 1, brief "Step 1 brief:
+ *  march numbers"): a unit with no goal near moves at this, not its unit speed. The server sends its table in `static`
+ *  (setGait), so this copy is only the stand-in until it arrives and the stride tests' table. */
 export const MARCH: Record<string, number> = {
   raider: 1650, wyrm: 1450, knight: 1400, archer: 1350, drake: 1300, footman: 1250, troll: 1250, bowman: 1200, wizard: 1150, catapult: 800,
 };
@@ -66,6 +67,46 @@ export const MARCH_STRIDE: Record<string, number> = {
 };
 /** The most gait cycles a second that still read as feet planting (art convention; comfortable <= 4.5). */
 export const MAX_CADENCE = 5;
+/** Unit (fight) speeds, u/s (castle.py UNITS speed): the stand-in until the server's static arrives (setGait). */
+export const UNIT_SPEED: Record<string, number> = {
+  footman: 62, raider: 115, knight: 92, archer: 85, bowman: 60, wizard: 58, catapult: 45, drake: 70, wyrm: 95, troll: 62,
+};
+
+/** The speeds the stride rule reads: the server's tables once `static` came (castle.py `march`, units' `speed`). */
+const GAIT = { march: { ...MARCH } as Record<string, number>, speed: { ...UNIT_SPEED } as Record<string, number> };
+export function setGait(stat: { march?: Record<string, number>; units?: Record<string, { speed?: number }> } | null | undefined) {
+  if (!stat) return;
+  if (stat.march) Object.assign(GAIT.march, stat.march);
+  for (const [k, u] of Object.entries(stat.units ?? {})) if (typeof u?.speed === "number") GAIT.speed[k] = u.speed;
+}
+export const gaitSpeeds = (kind: string) => ({ speed: GAIT.speed[kind] ?? 0, march: GAIT.march[kind] ?? 0 });
+
+/** The stride rule (plan "Feedback 2026-12-12" step 2, A2): game units one gait cycle covers at `speed`. At its unit
+ *  speed and below, the clip's own stride (`clipStride`: what the clip covers a cycle with feet planted); lengthening
+ *  linearly to MARCH_STRIDE (x `scale`: a levelled unit is drawn bigger) at its march speed, then held: runners take
+ *  longer strides the faster they go. Kinds without a march stride (fliers, the wagon) keep the clip's. */
+export function strideAt(kind: string, speed: number, clipStride: number, scale = 1): number {
+  const far = MARCH_STRIDE[kind];
+  if (far == null) return clipStride;
+  const { speed: walk, march } = gaitSpeeds(kind);
+  const k = march > walk ? Math.min(1, Math.max(0, (speed - walk) / (march - walk))) : 1;
+  return clipStride + (far * scale - clipStride) * k;
+}
+
+/** Gait cycles a second at `speed`: speed / stride (feet keep pace with the ground), never above MAX_CADENCE. */
+export function cadenceAt(kind: string, speed: number, clipStride: number, scale = 1): number {
+  const st = strideAt(kind, Math.max(0, speed), clipStride, scale);
+  return st > 0 ? Math.min(MAX_CADENCE, Math.max(0, speed) / st) : 0;
+}
+
+/** The move clip's playback rate for a walking castle unit (castleVat.ts): cadence x the clip's length (s), frozen 0,
+ *  at least 0.25 (a standing unit idles slowly, as td/render/horde.ts gaitRate). `perHeight` = heights the clip covers a
+ *  second at rate 1, `height` = the unit's drawn height (scale in), `clipS` = the clip's length. */
+export function castleGaitRate(kind: string, speed: number, height: number, perHeight: number, clipS: number, scale: number,
+  frozen: boolean): number {
+  if (frozen || perHeight <= 0 || height <= 0 || clipS <= 0) return 0;
+  return Math.max(0.25, cadenceAt(kind, speed, perHeight * height * clipS, scale) * clipS);
+}
 
 /** Units that are vehicles (rigid kit models animated in code, not Horde characters). */
 export const VEHICLES = new Set(["catapult"]);

@@ -8,9 +8,12 @@
 // and marching), and 2 level-up events ("upgrade", the puff) a second. Pure (tested): castle.ts's bench page feeds it
 // at 10 Hz.
 import { ORDER } from "./castleBar";
+import { MARCH } from "./castleUnitsLogic";
 
-// the map (castle.py)
-export const W = 5050, H = 1050, CELL = 75, COLS = 12, ROWS = 13, CASTLE_R = 60, CASTLE_HP = 4000;
+// the map (castle.py; plan "Feedback 2026-12-12: a map five screens long" step 2: W 12010, CASTLE_HP 6000)
+export const W = 12010, H = 1050, CELL = 75, COLS = 12, ROWS = 13, CASTLE_R = 60, CASTLE_HP = 6000;
+/** castle.py SCREEN_W: the reference screen the server sends as `vw`. */
+export const SCREEN_W = 2457;
 export const CASTLE_X = [30 + COLS * CELL + CELL, W - 30 - COLS * CELL - CELL];
 export const CASTLE_Y = H / 2, ZONE_Y = CASTLE_Y - (ROWS * CELL) / 2;
 export const ZONE_X = [30, W - 30 - COLS * CELL];
@@ -53,8 +56,8 @@ export function rng(seed: number): () => number {
 type Slot = { kind: string; tm: number; fight: boolean; x0: number; y: number; speed: number; phase: number; hp: number; lvl: number };
 export type Bench = { seed: number; slots: Slot[]; b: any[][]; board: any[] };
 
-const SPEED: Record<string, number> = { footman: 62, raider: 115, knight: 92, archer: 85, bowman: 60, wizard: 58,
-  catapult: 45, drake: 70, wyrm: 95, troll: 62 };
+/** The marchers walk the road at their march speed (castle.py MARCH, step 2): ~100 u a snapshot. */
+const SPEED: Record<string, number> = MARCH;
 
 /** The fixed scene for `seed`. */
 export function benchScene(seed = 1): Bench {
@@ -126,7 +129,7 @@ export function benchTick(sc: Bench, k: number, zoom: "map" | "game" = "map", fr
     events.push({ k: "upgrade", x: r[4], y: r[5], kind: r[1], lvl: r[8] });
   }
   const castle = [CASTLE_HP * frac, CASTLE_HP * frac];
-  const g = { w: W, h: H, vw: zoom === "map" ? W : 2600, cell: CELL, cols: COLS, rows: ROWS, zy: ZONE_Y, zx: ZONE_X,
+  const g = { w: W, h: H, vw: zoom === "map" ? W : SCREEN_W, cell: CELL, cols: COLS, rows: ROWS, zy: ZONE_Y, zx: ZONE_X,
     cx: CASTLE_X, cyy: CASTLE_Y, cr: CASTLE_R, castle, cmax: CASTLE_HP, t: Math.round(t), tl: 1800, income_in: 5,
     b: sc.b, u, strikes: [], board: sc.board,
     me: { id: "me", tm: 0, gold: 500, inc: 40, strike: true, reach: 600, prices: { tower: 150 } } };

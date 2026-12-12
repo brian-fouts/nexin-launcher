@@ -4,9 +4,10 @@ import { TOP_H } from "./hud";
 import { spriteSize } from "./castleLook";
 import { ALERT_QUIET, cameraAt, CastleAlert, EDGE, edgeArrow, fitView, followTarget, onScreen, panDir, SIDE, viewRect, visible } from "./castleCamera";
 
-// the server's map (castle.py, plan "Feedback 2026-12-11" step 1: H 1050 = zoomed out 20%, W 5050, 12 x 13 slots
-// behind each castle): W, H, CASTLE_X, CASTLE_Y, CASTLE_R, CAM_VIEW_MAX (sent as vw); a castle's paving pad is 170 half-wide
-const W = 5050, H = 1050, CX = [1005, 4045], CY = 525, CR = 60, PAD = 170;
+// the server's map (castle.py, plan "Feedback 2026-12-11" step 1: H 1050 = zoomed out 20%, 12 x 13 slots behind each
+// castle; plan "Feedback 2026-12-12: a map five screens long" step 2: W 12010, the castle gap 10000): W, H, CASTLE_X,
+// CASTLE_Y, CASTLE_R; a castle's paving pad is 170 half-wide
+const W = 12010, H = 1050, CX = [1005, 11005], CY = 525, CR = 60, PAD = 170;
 const game = (tm?: number) => ({ w: W, h: H, cx: CX, cyy: CY, me: tm == null ? undefined : { tm } });
 /** The brief's windows: the canvas is the window less the top bar and the command bar (12 tiles at that width). */
 const WINDOWS = [[1280, 720], [1366, 768], [1512, 860], [1920, 1080], [1024, 768], [1600, 1200], [2560, 1080], [1280, 600]];
@@ -91,12 +92,9 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
     expect(followTarget(game())).toEqual([W / 2, H / 2]); // a spectator watches the middle
   });
 
-  it("(c) no camera x shows any part of both pads; (d) centred on W/2 shows no pad (windows up to 2600 units wide)", () => {
-    // filling the screen (owner 2026-12-11) beats one-castle-per-screen: wider windows may see both pads
+  it("(c) no camera x shows any part of both pads; (d) centred on W/2 shows no pad (every window: the map is 5 screens)", () => {
     for (const [ww, wh] of WINDOWS) {
       const ch = canvasH(ww, wh);
-      const base = viewRect(ww, ch, 0);
-      if (base.w * H / base.h > 2600) continue;
       for (let x = 0; x <= W; x += 25) {
         const { box } = camera(ww, ch, 0, x, CY);
         const sees = (cx: number) => box.x1 >= cx - PAD && box.x0 <= cx + PAD;

@@ -25,10 +25,10 @@ import { Pool, type UnitDraw } from "./castleUnitLists";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo";
-import { grassTile, pavingFill, pavingTone } from "./castleGround";
+import { grassFill, PAVE_SHADOW, pavingFill, pavingRect, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { STEPS, bakeStep } from "./castleSpriteLogic";
-import { Aims, PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { Aims, PAD as MONSTER_PAD, SWEEP_LIFE, setGait, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
 import { CUE_COLOR, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
@@ -372,7 +372,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   return {
     state(g, events, s, now) {
       const t0 = pnow();
-      if (s) { stat = s; buildPanel(); }
+      if (s) { stat = s; setGait(s); buildPanel(); } // the march table for the stride rule (castle.py static)
       g.b = blist.merge(g); // U5: the list comes only when it changed, hp as `bh`
       g.u = decodeUnits(g.u, stat?.ukinds); // U5: units as a flat int list
       aims.update(g.u, events);
@@ -460,14 +460,22 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       g2.save();
       g2.beginPath(); g2.rect(v.left, v.top, v.w, v.h); g2.clip();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
-      // grass all round, a cobblestone battlefield between the castles (as in the owner's reference shots)
-      g2.fillStyle = g2.createPattern(grassTile(), "repeat") ?? "#4f772d"; g2.fillRect(0, 0, g.w, g.h);
-      g2.save();
-      g2.fillStyle = pavingFill(g2, f.s * Math.min(2, window.devicePixelRatio || 1)); // grey photo paving, mip level by zoom
-      g2.shadowColor = "rgba(0,0,0,.45)"; g2.shadowBlur = 14;
-      g2.beginPath(); g2.roundRect(g.cx[0] - 170, g.cyy - 170, g.cx[1] - g.cx[0] + 340, 340, 80); g2.fill();
-      pavingTone(g2); // low-frequency light/dark patches: the texture's repeat doesn't show
-      g2.restore();
+      // grass all round, a cobblestone battlefield between the castles (as in the owner's reference shots). M6: only
+      // the visible part (the map is 5 screens long), patterns made once, the paving's edge shadow baked into two rings
+      const gv = visible(f, v);
+      g2.fillStyle = grassFill(g2); g2.fillRect(gv.x0 - 1, 0, gv.x1 - gv.x0 + 2, g.h);
+      const pr = pavingRect(g.cx[0], g.cx[1], g.cyy, gv.x0, gv.x1);
+      if (pr) {
+        g2.save();
+        for (const sh of PAVE_SHADOW) {
+          g2.fillStyle = `rgba(0,0,0,${sh.alpha})`;
+          g2.beginPath(); g2.roundRect(pr.x - sh.grow, pr.y - sh.grow, pr.w + 2 * sh.grow, pr.h + 2 * sh.grow, pr.r.map((r) => r && r + sh.grow)); g2.fill();
+        }
+        g2.fillStyle = pavingFill(g2, f.s * Math.min(2, window.devicePixelRatio || 1)); // grey photo paving, mip level by zoom
+        g2.beginPath(); g2.roundRect(pr.x, pr.y, pr.w, pr.h, pr.r); g2.fill();
+        pavingTone(g2); // low-frequency light/dark patches: the texture's repeat doesn't show
+        g2.restore();
+      }
       // build zones: no fill (owner: the ground under buildings must match the ground round them), only your own edge;
       // the slot grid only while a building is picked (owner 2026-12-11: "snap all towers to a grid"; art brief step 1)
       if (g.me) {

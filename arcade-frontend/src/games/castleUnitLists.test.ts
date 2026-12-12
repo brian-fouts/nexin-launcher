@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Pool, UnitLists, type UnitDraw } from "./castleUnitLists";
+import { RowBlender } from "../util";
 import castleSrc from "./castle.ts?raw";
 import unitsSrc from "./castleUnits.ts?raw";
 import vatSrc from "./castleVat.ts?raw";
@@ -76,5 +77,25 @@ describe("forward only: a fighting unit faces its target inside its cone", () =>
     expect(L.byKind.get("footman")!.items[0].heading).toBeCloseTo(Math.PI / 3);
     L.build([{ ...u(1, "footman", 100, 100), ax: 130, ay: 100 }], 1); // not fighting: the aim is ignored, it stands
     expect(L.byKind.get("footman")!.items[0].heading).toBeCloseTo(Math.PI / 3);
+  });
+});
+
+describe("M8: a unit at march speed (~100-174 u a snapshot) blends, it never teleports", () => {
+  it("at 1740 u/s, 10 snapshots a second, 60 frames a second: each frame moves 1740/60, the speed settles there", () => {
+    const blend = new RowBlender(), L = new UnitLists(["raider"]);
+    const v = 1740, hz = 10, fps = 60;
+    const snap = (k: number) => [[7, "raider", 0, 1000 + v * k / hz, 525, 1, 0, 1, 0]];
+    let prev = NaN, speed = 0;
+    for (let frame = 0; frame < 2 * fps; frame++) {
+      const t = frame / fps, k = Math.floor(t * hz), f = t * hz - k;
+      const rows = blend.blend(snap(k), snap(k + 1), f, 3, 4);
+      const x = rows[0][3] as number;
+      expect(x).toBeCloseTo(1000 + v * t, 6); // on the line, no error at all (<= 1 step)
+      if (prev === prev) expect(x - prev).toBeCloseTo(v / fps, 6); // no jump, no pop
+      prev = x;
+      L.build([u(7, "raider", x)], 1 / fps);
+      speed = L.byKind.get("raider")!.items[0].speed;
+    }
+    expect(Math.abs(speed - v) / v).toBeLessThan(0.01);
   });
 });

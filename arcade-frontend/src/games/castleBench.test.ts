@@ -46,7 +46,7 @@ describe("castle bench scene (P1)", () => {
       expect(castleStage(c / CASTLE_HP)).toBe(4);
     }
     expect(g.vw).toBe(W); // the whole map
-    expect(benchTick(sc, 50, "game").g.vw).toBe(2600);
+    expect(benchTick(sc, 50, "game").g.vw).toBe(2457); // castle.py SCREEN_W
   });
 
   it("over 10 s: ~6 deaths a second (~30 corpses), ~5 breaths and ~4 boulders a second", () => {

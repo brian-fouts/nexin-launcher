@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AIM_NEAR, Aims, CASTLE_ROSTER, CONE, MARCH, MARCH_STRIDE, MAX_CADENCE, TROLL_SMASH_S, TURN, VEHICLES, headingFrom, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { AIM_NEAR, Aims, CASTLE_ROSTER, CONE, MARCH, MARCH_STRIDE, MAX_CADENCE, TROLL_SMASH_S, TURN, UNIT_SPEED, VEHICLES, cadenceAt,
+  castleGaitRate, gaitSpeeds, headingFrom, setGait, strideAt, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { ATTACK_S, CONTACT_S } from "../td/render/airborne";
 
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
@@ -173,5 +174,57 @@ describe("Castle Squabble march gait (brief \"Step 1 brief: march numbers\", Don
     const v = Object.values(MARCH);
     expect(Math.max(...v)).toBeLessThanOrEqual(1740);
     expect(Math.max(...v) / Math.min(...v)).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Castle Squabble stride rule (plan \"Feedback 2026-12-12\" step 2, A2: cadence = speed / stride)", () => {
+  const walkers = Object.keys(MARCH_STRIDE);
+  // a clip that covers ~1.3 heights a cycle (a walk clip's own stride, feet planted)
+  const clipStride = (k: string) => 1.3 * CASTLE_ROSTER[k].height;
+
+  it("cadence x stride == speed within 5% for each walking kind, from standing to march, up to MAX_CADENCE", () => {
+    for (const k of walkers) {
+      const { speed, march } = gaitSpeeds(k);
+      for (let v = 0; v <= march; v += 25) {
+        const c = cadenceAt(k, v, clipStride(k)), st = strideAt(k, v, clipStride(k));
+        expect(c, `${k} ${v}`).toBeLessThanOrEqual(MAX_CADENCE + 1e-9);
+        if (c < MAX_CADENCE) expect(Math.abs(c * st - v), `${k} ${v}`).toBeLessThanOrEqual(0.05 * Math.max(v, 1e-9));
+      }
+      // at its unit speed the clip's own stride (today's walk), at march the brief's stride
+      expect(strideAt(k, speed, clipStride(k))).toBeCloseTo(clipStride(k), 9);
+      expect(strideAt(k, march, clipStride(k))).toBeCloseTo(MARCH_STRIDE[k], 9);
+      expect(cadenceAt(k, march, clipStride(k))).toBeCloseTo(march / MARCH_STRIDE[k], 9);
+      expect(strideAt(k, march, clipStride(k), 1.5)).toBeCloseTo(1.5 * MARCH_STRIDE[k], 9); // a levelled unit: longer
+    }
+  });
+
+  it("cadence never drops as a unit speeds up (no slow-motion feet while braking)", () => {
+    for (const k of walkers) {
+      let last = 0;
+      for (let v = 0; v <= gaitSpeeds(k).march; v += 10) {
+        const c = cadenceAt(k, v, clipStride(k));
+        expect(c, `${k} ${v}`).toBeGreaterThanOrEqual(last - 1e-9);
+        last = c;
+      }
+    }
+  });
+
+  it("the clip rate is cadence x the clip's length, frozen 0, a standing unit idles at 0.25; no 3x cap", () => {
+    const k = "footman", h = CASTLE_ROSTER[k].height, clipS = 1.1, perHeight = 1.3 / clipS; // 1.3 heights a cycle
+    expect(castleGaitRate(k, 600, h, perHeight, clipS, 1, true)).toBe(0);
+    expect(castleGaitRate(k, 0, h, perHeight, clipS, 1, false)).toBe(0.25);
+    const r = castleGaitRate(k, MARCH[k], h, perHeight, clipS, 1, false);
+    expect(r).toBeCloseTo(MARCH[k] / MARCH_STRIDE[k] * clipS, 6);
+    expect(r).toBeGreaterThan(3); // td/render/horde.ts gaitRate stops at 3: feet would slide at march speed
+  });
+
+  it("the server's static replaces the stand-in tables (no copy to drift: castle.py sends `march`)", () => {
+    expect(gaitSpeeds("raider")).toEqual({ speed: UNIT_SPEED.raider, march: MARCH.raider });
+    setGait({ march: { raider: 1500 }, units: { raider: { speed: 100 } } });
+    expect(gaitSpeeds("raider")).toEqual({ speed: 100, march: 1500 });
+    setGait({ march: MARCH, units: Object.fromEntries(Object.entries(UNIT_SPEED).map(([k, v]) => [k, { speed: v }])) });
+    expect(gaitSpeeds("raider")).toEqual({ speed: UNIT_SPEED.raider, march: MARCH.raider });
+    setGait(null); // no static yet: nothing changes
+    expect(Object.keys(UNIT_SPEED).sort()).toEqual(Object.keys(MARCH).sort());
   });
 });

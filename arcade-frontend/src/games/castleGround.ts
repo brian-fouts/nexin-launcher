@@ -5,6 +5,32 @@
 export const hash = (a: number, b: number) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
 
 let grass: HTMLCanvasElement | null = null;
+const grassPats = new WeakMap<CanvasRenderingContext2D, CanvasPattern | string>();
+
+/** The grass fill for a context, made once (M6: no `createPattern` a frame). */
+export function grassFill(g: CanvasRenderingContext2D): CanvasPattern | string {
+  let p = grassPats.get(g);
+  if (p == null) grassPats.set(g, p = g.createPattern(grassTile(), "repeat") ?? "#4f772d");
+  return p;
+}
+
+/** The battlefield's paving runs castle pad to castle pad: PAVE_PAD round each castle, corners PAVE_R (owner's
+ *  reference shots: a cobblestone battlefield between the castles). */
+export const PAVE_PAD = 170, PAVE_R = 80;
+/** Its baked edge shadow (M6: no per-frame shadowBlur over the 10 340 u lane): rings grown by these, this dark each. */
+export const PAVE_SHADOW = [{ grow: 7, alpha: 0.14 }, { grow: 3.5, alpha: 0.2 }];
+
+/** M6 (docs/tech/castle-squabble.md): the part of the paving to draw for the visible world x range [x0, x1] (grown by
+ *  `margin`): its rect and corner radii [tl, tr, br, bl], a rounded end only where the paving's real end is drawn, so
+ *  the cost doesn't grow with the map's length. null when none of it is on screen. */
+export function pavingRect(cx0: number, cx1: number, cy: number, x0: number, x1: number, margin = 40):
+  { x: number; y: number; w: number; h: number; r: [number, number, number, number] } | null {
+  const X0 = cx0 - PAVE_PAD, X1 = cx1 + PAVE_PAD;
+  const a = Math.max(X0, x0 - margin), b = Math.min(X1, x1 + margin);
+  if (!(b > a)) return null;
+  const l = a === X0 ? PAVE_R : 0, r = b === X1 ? PAVE_R : 0;
+  return { x: a, y: cy - PAVE_PAD, w: b - a, h: 2 * PAVE_PAD, r: [l, r, r, l] };
+}
 
 /** Grass: a mottled green with short blades. */
 export function grassTile(size = 128): HTMLCanvasElement {

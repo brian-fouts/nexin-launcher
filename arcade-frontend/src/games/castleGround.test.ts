@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PAVING_LEVELS, PAVING_UNITS, PAVING_URL, pavingLevel, pavingScale } from "./castleGround";
+import { PAVE_PAD, PAVE_R, PAVE_SHADOW, PAVING_LEVELS, PAVING_UNITS, PAVING_URL, pavingLevel, pavingRect, pavingScale } from "./castleGround";
+import castleSrc from "./castle.ts?raw";
 
 describe("Castle Squabble paving (owner: bricks way smaller, grey)", () => {
   it("one texture repeat is 56 game units: ~7 setts, a sett about a fifth of a 42-unit tower", () => {
@@ -38,5 +39,33 @@ describe("paving tile repeat hidden (art-director, step 8 review)", () => {
       expect(toneAt(0, i)).toBeCloseTo(toneAt(TONE_PX, i), 6);
       expect(toneAt(i, 0)).toBeCloseTo(toneAt(i, TONE_PX), 6);
     }
+  });
+});
+
+describe("M6: the ground costs the same on a map five screens long", () => {
+  const CX = [1005, 11005], CY = 525;
+  it("only the visible part of the paving is drawn, rounded only at its real ends", () => {
+    const mid = pavingRect(CX[0], CX[1], CY, 4800, 7200)!;
+    expect(mid).toEqual({ x: 4760, y: CY - PAVE_PAD, w: 2480, h: 2 * PAVE_PAD, r: [0, 0, 0, 0] });
+    const west = pavingRect(CX[0], CX[1], CY, 0, 2457)!;
+    expect(west.x).toBe(CX[0] - PAVE_PAD);
+    expect(west.r).toEqual([PAVE_R, 0, 0, PAVE_R]);
+    const east = pavingRect(CX[0], CX[1], CY, 12010 - 2457, 12010)!;
+    expect(east.x + east.w).toBe(CX[1] + PAVE_PAD);
+    expect(east.r).toEqual([0, PAVE_R, PAVE_R, 0]);
+    const all = pavingRect(CX[0], CX[1], CY, -1e6, 1e6)!; // the bench's whole-map view: the full lane, both ends
+    expect([all.x, all.w, all.r]).toEqual([CX[0] - PAVE_PAD, CX[1] - CX[0] + 2 * PAVE_PAD, [PAVE_R, PAVE_R, PAVE_R, PAVE_R]]);
+    expect(pavingRect(CX[0], CX[1], CY, 0, 700)).toBeNull(); // only grass on screen
+    for (let x = 0; x < 12010; x += 500) { // never wider than the view (+ margins), whatever the map's length
+      const r = pavingRect(CX[0], CX[1], CY, x, x + 2457);
+      if (r) expect(r.w).toBeLessThanOrEqual(2457 + 80);
+    }
+  });
+
+  it("no per-frame shadow blur or createPattern in the ground pass; grass only over the visible rect", () => {
+    const ground = castleSrc.slice(castleSrc.indexOf("// grass all round"), castleSrc.indexOf("// build zones"));
+    expect(ground).not.toMatch(/shadowBlur|createPattern|fillRect\(0, 0, g\.w/);
+    expect(ground).toMatch(/pavingRect\(/);
+    expect(PAVE_SHADOW.length).toBeLessThanOrEqual(2);
   });
 });

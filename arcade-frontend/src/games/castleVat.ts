@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { fallHeight } from "../td/render/airborne";
 import { CORPSE, gaitRate, loadCharacter, yawFor, type HordeDraw, type RosterEntry } from "../td/render/horde";
+import { MARCH_STRIDE, castleGaitRate } from "./castleUnitsLogic";
 import { UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape,
   type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
 
@@ -289,7 +290,11 @@ export class VatHorde {
         else startClip(u, MOVE, 0, 1);
         u.shrieking = shriek; u.fighting = fight;
       }
-      if (!fight && !shriek) u.b.rate = spec?.rate != null ? (d.frozen ? 0 : spec.rate) : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
+      // walking kinds: the stride rule (cadence = speed / stride, plan "Feedback 2026-12-12" step 2, A2), so the feet
+      // keep their pace up to march speed (gaitRate's 3x cap would slide them); fliers keep their fixed beat
+      if (!fight && !shriek) u.b.rate = spec?.rate != null ? (d.frozen ? 0 : spec.rate)
+        : MARCH_STRIDE[this.kind] != null ? castleGaitRate(this.kind, d.speed, u.height, this.perHeight, b.clips[MOVE].duration, d.scale, d.frozen)
+        : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
       stepAnim(u, dt);
     }
     const live = this.book.live;
