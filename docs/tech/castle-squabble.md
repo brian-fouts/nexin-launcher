@@ -409,3 +409,20 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
 - Note (art-director, not blocking): after a zoom-in, up to 117 (kind, level) composites stay upscaled (soft, ≤ 1.5x)
   until their next level/colour bake. If the look review flags it, allow a slow background re-bake (1 every ~0.5 s
   while no other bake runs) rather than raising ZOOM_REBAKES.
+
+### Review: step 5 unit level look (a69fdfbd, 07dfd8ef; cto mode=review, 2026-12-12): PASS (46 calls pre-existing)
+
+- L4 PASS: tier is one float in the existing instance data, armour tint by shader mask, no cloned materials; the diff
+  adds no Mesh/InstancedMesh/Points/material (castleVat.ts, catapultWagon.ts, castleDust.ts). Dust: fixed pool 420,
+  40 a puff (≤ 40), fx 0.24-0.35 ms; units 1.1-1.5 ms (≤ 4). No wire change (L6).
+- Units+fx calls 46 with full art: **pre-existing, not this step.** Not re-measured on the pre-step commit (a dev
+  server with full art on an old worktree is beyond the review budget); evidence: step 5 adds no draw objects, and the
+  earlier full-art row already read units calls 51 (review of step 1, 2026-12-11, "Open (pre-existing, P6)"). Cause:
+  castleVat.ts builds `new THREE.InstancedMesh(geometry, mats, cap)` with one group per source material, so calls =
+  sum of material groups per kind (live models: centaur 21 primitives, archer 6, fire-dragon 5, harpy 5, goblin 2).
+  Open fix (artist, P6, own step): battle LOD `*-battle.glb` per kind with 1 primitive, 1 material, one ≤ 1024² atlas
+  (weapon merged); then units calls ≤ 12. Test: check-models asserts primitives == 1 for every CASTLE_ROSTER battle
+  model; the bench with full art reports units calls ≤ 12.
+- Notes (game-dev, not blocking): the tier attribute re-uploads n floats every frame (~1.6 KB at 400): set
+  `needsUpdate` only when a slot's tier changed (dirty flag). Heap slope 1.5 MB/s in one run, 0.88 / -0.18 on reruns:
+  within P8 on 2 of 3; re-check in the next bench row.
