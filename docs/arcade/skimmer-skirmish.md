@@ -92,7 +92,7 @@ R = 15 px, reference target drifting at `v_perp` = 120 px/s (half top speed). Hi
 | Bouncing arcane beam (`ricochet`) | 26 dmg, cd 1.6 s, hitscan, ≤ 3 bounces, total length ≤ 640 px (T6), R 14 | 3 tiles (P 0.92) | 26 x 0.92 / 1.6 = **14.9** | Falls off at range (6 t: 10.0, 9 t: 7.1); bank shots need a set-up |
 | Homing wisp (`seeker`) | 42 dmg, cd 2.6 s, 300 px/s, turns 120°/s (turn radius 143 px = 4.5 t), life 3 s, homes only on targets the shooter sees (T2) | 6-9 tiles (P 0.85: lost only to LoS breaks) | 42 x 0.85 / 2.6 = **13.7** | Too wide a turn up close (3 t: P 0.5 -> 8.1); break line of sight or cut behind a rampart |
 | Fire flask (`grenade`) | lobbed to the cursor (max 7 tiles), bounces off ramparts (restitution 0.6), fuse 1.0 s, splash 64 px: 50 at centre -> 20 at edge, linear | 3-6 tiles (E dmg 43.7 / 41.4) | 43.7 / 2.8 = **15.6** | Nothing past 7 tiles; slow fuse: keep drifting |
-| Rune trap (`mine`) | 65 dmg, radius 20 px, cd 2.5 s, arms 0.5 s, ≤ 3 per skiff (oldest removed, T4), ≤ 8 per team, seen by enemies within 3 tiles in sight; 1 bolt destroys it | dropped in a chaser's line, chaser ≥ 3.75 tiles behind (`v_max * arm`) | 65 x 0.5 / 2.5 = **13.0** | Useless against anyone ahead of you; shoot it, or swerve (visible at 3 tiles) |
+| Rune trap (`mine`) | 65 dmg, radius 20 px, cd 2.5 s, arms 0.5 s, ≤ 3 per skiff (oldest removed, T4), ≤ 8 per team, hidden from enemies except within 3 tiles with a clear DDA line (the server leaves enemy traps out of a viewer's view otherwise; your own team always sees its traps; the one exception to "no fog"), counted in T4 caps and the N2 view size; 1 bolt destroys it | dropped in a chaser's line, chaser ≥ 3.75 tiles behind (`v_max * arm`) | 65 x 0.5 / 2.5 = **13.0** | Useless against anyone ahead of you; shoot it, or swerve (visible at 3 tiles) |
 
 Mean best DPS 14.3; spread -9% .. +9% (target ±15%: PASS). Range table (Normal aim, DPS):
 
@@ -189,6 +189,12 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   skill by formula plus a difficulty setting, no dominant special (DPS within ±15%), rune traps can't stall a base,
   2-6 captures per match by formula, readable defeat, game-designer reviews after steps 7 and 9 plus briefs for
   Switches and Deathmatch, and measurable targets in "Done means".
+- CTO round 2 (2026-12-12, after the owner's no-fog decision; "Plan coverage, round 2" in the tech doc): 6 gaps in
+  unbuilt steps, all folded in: G1 wisp homes only inside `BOT_SCREEN` with a clear DDA line (step 7); G2 server
+  refuses unknown specials and loadout changes when `can_shop` is false (step 7); G3 enemy traps visible only within
+  3 tiles in the clear, counted in T4 and N2 (Rules + step 7); G4 particle pool test + flat heap in B2 (step 8);
+  G5 bad mode/team-count settings fall back, N2/R1 at 24 skiffs (steps 12, 15); G6 sightlines vs the 21-tile
+  screen half-width (step 11).
 
 ## Built
 
@@ -338,17 +344,23 @@ with our own fantasy art arriving alongside each feature. 3-4 teams and Deathmat
    arcade-frontend.
 7. **Specials + Loadout popover** (game-dev, then game-designer review; arcade-backend arcade-frontend). Bouncing beam raycast against tile
    walls (up to 3 bounces, angle of reflection, total length bounded: T6), projectile caps per skiff and per room
-   (T4), homing wisp (light homing, only on targets the shooter can see), fire flask (bounce, fuse, splash), rune
-   trap (or dash, per step 1) with the step-1 placement rule. Loadout popover (C) gated on `me.shop` (base or dead),
+   (T4), homing wisp (light homing, only on an enemy inside the shooter's screen box `BOT_SCREEN`, 42 x 24 tiles, with
+   a clear DDA line at launch; the line is re-checked at ≤ 15 Hz, not per tick per wisp: G1), fire flask (bounce, fuse, splash), rune
+   trap (or dash, per step 1) with the step-1 placement rule; enemy traps are sent to a viewer only within 3 tiles
+   with a clear line (Rules), and traps count in the T4 caps and the N2 size test (G3). Loadout popover (C) gated on `me.shop` (base or dead),
    one line per special on its strength and weakness, right click fires; the death screen names the special. Tests: bounce angles on
    horizontal/vertical hits, a corner hit (T5), bounce count, total length cap, caps enforced, the wisp never turns
-   toward a fogged target, splash falloff, trap arm time, traps refused near your own banner stand (or capped), DPS
+   toward an enemy behind a rampart or off-screen (G1), an unknown or non-string `special` is refused and a loadout
+   change is refused when `can_shop` is false (alive outside base, after the end; G2), an enemy trap is absent from a
+   viewer's view beyond 3 tiles or behind a rampart and present within 3 tiles in the clear, own traps always present,
+   N2 measured with every skiff at its trap cap (G3), splash falloff, trap arm time, traps refused near your own banner stand (or capped), DPS
    per special from the module constants within ±15% (closed-form); vitest popover gating, C/Esc, no auto-open, click in
    popover fires nothing, popover lines present. Rerun T1, N2, R1 (B1). Deploy both. Game-designer review: the code's
    numbers match the step-1 table and still meet the balance, stall and captures targets.
 8. **Art: projectiles + effects** (art-director -> artist -> art-director; arcade-frontend matchmaker-frontend), with
    step 7. Distinct shapes: bolt, bouncing beam, wisp, lobbed flask with its shadow, rune trap armed vs unarmed; hits,
-   fire splash, shield. Menagerie + in game. Rerun B2. Deploy after each sub-update.
+   fire splash, shield. Menagerie + in game. Vitest the particle pool: ≤ 300 live, objects reused, no array growth
+   (C4, G4). Rerun B2 at full effects, also recording a flat heap over the 10 s fight (no sawtooth > 2 MB; G4). Deploy after each sub-update.
 9. **Map pieces** (game-dev, then game-designer review; arcade-backend arcade-frontend). Currents (push; a carrier can't move against one),
    portal stone pairs (carriers can't use), warded ramparts (bounce), neutral banner stand (never goes home on its
    own), rune obelisks (claim by touch, team holding all wins). Carriers get their own cached distance fields with
@@ -366,14 +378,15 @@ with our own fantasy art arriving alongside each feature. 3-4 teams and Deathmat
     in order: arena 1 (the default) has ramparts, chasms, currents and one warded rampart; arena 2 adds portal
     stones and the neutral banner stand; obelisks appear only in Switches mode (spots in both arenas). The brief
     lists per arena which pieces are new and what each teaches, and sets math targets: banner-to-banner run time,
-    the carrier's portal-free route home ≤ 1.5x the shortest route, sightline lengths vs fog radius, spawn safety,
+    the carrier's portal-free route home ≤ 1.5x the shortest route, sightline lengths vs the screen half-width (21 tiles; G6), spawn safety,
     2-6 captures per 10-min match by the step-1 formula. Tests: maps parse, mirror symmetry, every base reachable,
     piece set per arena as briefed, carrier paths without portals exist and are ≤ 1.5x the shortest, the brief's
     metrics by formula (BFS lengths), building every distance field
     takes ≤ 50 ms, bots reach a capture in a short tick-bounded test. Deploy arcade-backend.
 12. **Switches mode** (game-designer brief -> game-dev; arcade-backend arcade-frontend). Brief: obelisk count,
     capture time, and proof by run times that one rush can't take every obelisk before defenders respawn. `mode` setting, obelisk HUD (owner per obelisk),
-    win on holding all, bots split attack/defend. Tests: win, contest, bot goals. Deploy both.
+    win on holding all, bots split attack/defend. Tests: win, contest, bot goals, `test_settings_fall_back_to_defaults`
+    extended with bad `mode` values (S3, G5). Deploy both.
 13. **Art: sounds** (art-director -> artist -> art-director; arcade-frontend). CC0 sounds that match the magic theme
     (bolt, beam, wisp, flask, trap, portal, current, fall, banner taken/captured). Credits. Deploy arcade-frontend.
 14. **Art: Loadout icons + UI frame** (art-director -> artist -> art-director; arcade-frontend). Special icons in the
@@ -381,7 +394,8 @@ with our own fantasy art arriving alongside each feature. 3-4 teams and Deathmat
     stone/iron UI frame on the popover. Tests: every loadout item has a frame. Deploy arcade-frontend.
 15. **3-4 teams** (game-dev + game-designer -> level-designer -> game-designer; arcade-backend arcade-frontend).
     `TEAM_NAMES` up to 4 with the step-2 dyes, a 4-way arena, scoring per team. Tests for 3/4-team captures and the
-    grid; rerun T1 at 24 skiffs (Pi median ≤ 6 ms), N2, R1 (B1). Deploy both.
+    grid, `test_settings_fall_back_to_defaults` with bad team counts (S3, G5); rerun T1 at 24 skiffs (Pi median
+    ≤ 6 ms), plus `test_view_size` (N2) and `test_room_memory` (R1) at 24 skiffs (B1, G5). Deploy both.
 16. **Deathmatch mode** (game-designer brief -> level-designer -> game-designer review, then game-dev;
     arcade-backend arcade-frontend). Spawn points safe from spawn-camping (sightline math) and the kill limit by
     formula (target match length). Free-for-all kills. Tests: spawn picks, kill-limit end. Deploy both.
