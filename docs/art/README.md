@@ -99,6 +99,12 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
   painted, wood vertex shade 1.8 = the wagon's grey) added to `public/models/castle/` in arcade-frontend and
   matchmaker-frontend; three 36-triangle code-built target discs. Geometry + bake rig shared:
   `castleKitGeometry.ts` (arcade `src/games`, matchmaker `src/castle`). Review: `arcade-frontend/tools/buildings-review/new.html`.
+- **Upgrade levels show by pieces and materials** (2026-12-12, all games, [castle-levels.md](castle-levels.md)):
+  tiers at L4 (fortified stone shape), L7 (iron + owner-colour pennants), L10 (gilt finial/ridge/trim only), one
+  added piece per level between; units tint a per-vertex armour mask (iron, steel+brass, gilt trim; beasts darker
+  hide + capped horns/claws/tusks), bigger with clip rate x 1/scale so feet stay planted. Never glow, emissive,
+  stone tint, gold roofs, numbers, crowns or chevron stickers; owner colour never on stone or armour. A level-up is
+  a dust puff and a settle, not a flash.
 
 ## Vehicles (2026-12-10)
 
