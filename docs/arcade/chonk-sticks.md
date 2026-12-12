@@ -982,6 +982,10 @@ no hotkeys on W A S D; no unused screen space.
 - Items (owner, 2026-12-12, list still growing; step 1 waits for the full list):
   1. **Flare** (consumable): removes the fog of war in a radius for 10 s (the designers set radius, price, charges,
      whether it is thrown at the cursor or lit where you stand, and whether the enemy sees the lit area too).
+  2. **Wall** (consumable), owner verbatim: "wall (consumable) - survives 10 hits from enemy hooks, or 1 minute.
+     whichever is less". Fixed by the owner: 10 enemy hook hits or 60 s, whichever comes first. The designers set
+     the rest: placement (where/how far, own bank only or also river), size, whether it blocks movement, own hooks
+     and sight, whether a hit hook bounces off it or drops.
 
 **Readings (sensible defaults, no question asked):**
 - A consumable sits in a slot with charges (same item stacks in one slot up to its cap); the slot empties at 0.
@@ -1010,6 +1014,10 @@ step 5's tile states and the visual Done means.
      x kill gold; the price follows from it; the pytest asserts the payback.
    - Choice viability (G4): a no-item build and a build with 35% of its gold in items both stay inside the
      existing KD bands (0.8-1.25) against the even spread.
+   - Wall: placement range and rules, size (a chonk-6 lane must stay open: re-run the step-5 layout gaps and the
+     spawn-slot ring with a wall placed anywhere legal), what it blocks (movement, own hooks, sight), hook result
+     on a hit (bounce per `bounce` or drop), cap of active walls per player/team, price from the same value model
+     (expected hooks it stops x hit chance x kill gold); never placeable on a spawn slot, the stall or a chonk.
    - Bot policy (G7): throw at a last-seen enemy position, else the fogged area nearest a known enemy; at most one
      Flare per 10 s per bot (step 2 builds it). Constants at the top of chonk.py (unused until step 2); math-only extension of
    `test_chonk_economy.py` (formulas, < 1 s): no item breaks bands 3-8 when added to the even spread, gold spent on
@@ -1022,6 +1030,10 @@ step 5's tile states and the visual Done means.
      `self.effects` list.
    - Vision (C37): one `sees(viewer, x, y, r)` incl. active Flares, used by `view()` and by the bots
      (`_bot_act`, `_bot_shielded_idle`); no second fog test anywhere.
+   - Wall: a timed entity in `self.effects` with a hit counter; it joins the hook wall test (`_wall`, the same
+     Liang-Barsky cut), and, if the designers say it blocks movement/sight, `_walk`, `sees()` and bot paths
+     (`_path_to_shop`) read the same list; each enemy hook hit counts 1, it goes at 10 hits or 60 s; placement
+     checked server-side (range, no overlap with chonks/stall/spawn slots/rocks).
    - Validation (C33): slot is an int (not bool) in 0-5, item in the whitelist, NaN/inf refused, Flare target
      clamped to range, at most 1 use per chonk per tick, everything refused after the match ends.
    - Sell (C34): refund floor(0.5 x price x charges_left / charges).
@@ -1030,18 +1042,20 @@ step 5's tile states and the visual Done means.
      4 Flares <= 2.5 KB.
    - Bots (C35): same rules as players; item decisions at most every 0.5 s, staggered per bot; MATCHLOG adds
      items bought/used.
-   Tests: new test_chonk_inventory.py (every rule and item effect, kept on death, dead can't use, each C33 case,
+   Tests: new test_chonk_inventory.py (every rule and item effect; wall: gone after exactly 10 enemy hits or 60 s,
+   own hooks per the designers' rule, illegal placements refused, bot paths around it, kept on death, dead can't use, each C33 case,
    bots); `sees` parity test: view() and bot vision agree on a grid of points with and without Flares (C37);
    property test, >= 500 random buy/use/sell/death steps: gold never gained, <= 6 slots, no duplicate permanents
    (C34); extend test_chonk_state_size.py with the C36/C40 limits; tick budget with 6 items per bot and Flares lit:
    target <= 2 ms, assert <= 4 ms (C35). Deploy arcade-backend.
-3. **Flare in-world look** (art-director brief -> artist + game-dev wiring -> art-director motion review;
+3. **Flare + Wall in-world look** (art-director brief -> artist + game-dev wiring -> art-director motion review;
    arcade-frontend) (A1, A2, A9). A pitch-rag bundle or clay fire-pot with a visible throw arc; burns on the
    ground with an orange-red sputter and smoke; a warm light pool (no flat UI circle); fog edge feathered ~20-30 px;
    fades in over ~0.3 s and out over the last 1.5 s with a flicker; the lit area carries a faint warm tint so both
    teams see the reveal is temporary; the enemy sees the same flame and light. Fire/smoke from CC0 sources
    (ambientCG / Poly Haven) or made in code, with /credits rows. Shown in the Menagerie Effects showcase for the
-   owner's motion check. Tests: the fade/flicker/feather timing as pure functions (vitest), fog cutout within
+   owner's motion check. Wall: a look in the game's camp style (art-director brief), a visible damage state as it
+   takes hits (10 -> 0) and a short crumble when it goes, a fade/crack in its last seconds. Tests: the fade/flicker/feather timing as pure functions (vitest), fog cutout within
    C41's 0.5 ms. Deploy arcade-frontend after each pass.
 4. **Item icons** (art-director brief -> artist -> art-director review; arcade-frontend) (A3, A4, A9). Starts as
    soon as step 1 fixes the list; lands before step 5 deploys. A separate `public/sprites/chonk-sticks/items.json`
@@ -1079,7 +1093,8 @@ with the owner; step 5 does not ship until that is answered or more items are li
 Q E R F G C in the bar, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and
 items land in slots; a consumable's charges drop on use and the slot empties at 0; a permanent item's effect is
 visible while held and gone after selling it; a 7th item is refused; items survive death; W A S D still only move;
-bots carry items and use 1-3 Flares per match; a Flare clears fog in its radius for 10 s (for the teammates and enemies its parameters
+bots carry items and use 1-3 Flares per match; a placed wall stops enemy hooks and is gone after the 10th hit or
+after 60 s; a Flare clears fog in its radius for 10 s (for the teammates and enemies its parameters
 say) and hooks still stop at rocks; >= 30 fps with 4 Flares lit; all arcade tests pass; the item icons show in shop and bar.
 Visual (art-director, 1280x720): the bar showing 6 empty slots, a consumable with charges, one on cooldown and a
 passive item; the shop popover's Items group with no scrollbar; a Flare lit seen from both teams' views; icons
