@@ -1783,6 +1783,14 @@ Tool note: on local builds the first view art-motion.py films is frozen (identic
      a larger pitch swings it into the floor.
    - End: hips 0.40 m, lowest robe vertex 0.08 m. art-motion passes (die: bend -4/19, slide 0.015 m, floor >= -0.006 m).
 
+**Art-director review round 3 (2026-12-12, bc78f580 + wr/work/wraith.glb 03:49, filmed locally in game, side and
+front): PASS (pending owner motion check).** The torn hem is back in every clip. It floats with a visible gap and the
+hem ripples. After Stand still, Soul rake and hit go back to the hover pose (no T-pose). In die the robe compresses
+into a cone at about 0.87-1.27 s and spreads fore and aft into a heap, with no spike and no kick; the hood bows over
+hands that lie on the floor, and the front of the robe stays closed. Notes for later, not blocking: from the game
+camera Glide barely changes (only the claws shift); in the die end pose the back half is a rigid flat panel with
+straight tear edges.
+
 **Done means (wraith).**
 1. Reads as a wraith: hooded tattered robe, skull in shadow, skeletal clawed hands, wisps instead of legs.
 2. Floats upright in every clip (spine within 20 deg of vertical); never horizontal.
