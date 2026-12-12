@@ -1500,6 +1500,16 @@ wind-up (trim); idle barely moves over 5.4 s; the patch pattern is evenly sized 
 Review is pre-deploy: art-motion.py could not film it (not live; local dev lacks deps), so judged from the artist's
 strips + art-pose (pass). Next review films it live with art-motion.py.
 
+**Review round 2 (art-director, 2026-12-12, 1e02acd4): FAIL, one clip.** Filmed with art-motion.py from a local build of
+origin/main + stage10 art (`~/nexin-art-work/golem/ad-motion2/`). Fixed: hit (gut fold and straighten, no guard,
+arms hang at both ends), die (heel kick, then legs flat on the floor; boots read grounded, no hover), Bellow (head
+up, big fist to the chest, hunch kept, no squat), patch sizes varied. Fix: (1) Crush opens with the whole body,
+feet included, pivoting ~80-90 deg in one frame (f000->f001, 1/15 s; side, front and game camera), then he holds with
+his back to the target for ~0.5 s before the swing: the 0.70 s trim starts Bash mid-turn. Start where the body still
+faces forward, or ease the hips' yaw in over >= 0.3 s with the feet planted. Notes: idle (Breathing Idle) stands
+almost upright and shows no visible sway in 3 s filmed (frame change < 0.5%): keep the hunch; a round grey disc on
+the left pectoral reads as a texture blot.
+
 **Round 2 build notes (2026-12-12).** (1) `hit` = Mixamo "Standing React Large Gut" (the React Large set's gut hit,
 an alternative to Big Stomach Hit): starts and ends with the arms hanging, no guard; the fold is damped (spine 50%,
 neck/head 60% toward frame 0, rotation only) to a small rock; faced forward like walk/idle. (2) `die`: the heel kick
