@@ -67,7 +67,14 @@ PORTAL_CD = 2.0  # a skiff that came through a portal stone can't use one again 
 NEUTRAL_RESPAWN = 10.0  # a captured neutral banner is back on its stand after this
 OBELISK_R, OBELISK_GUARD, OBELISK_CLAIM = 1 * TILE, 2 * TILE, 1.0  # claim: within 1 tile for 1 s, no enemy within 2
 NEUTRAL_TEAM = 2  # the neutral banner's index in Game.flags (and a carrier's `carry`)
-HIT_CELL = 4 * TILE  # the per-tick bucket grid for bolt hits (T4)
+HIT_CELL = 4 * TILE
+# T3b (CTO 2026-12-12): bot path fields only for a fixed goal set chosen at map load (<= MAX_FIELDS per rule set),
+# built resumably at most FIELD_POPS heap pops a tick (~1 ms on a Mac); a moving target within STRAIGHT tiles in open sight is steered
+# at straight, else via the field of the fixed goal nearest it
+WAYPOINT_BLOCK = 6
+MAX_FIELDS = 64
+FIELD_POPS = 200
+STRAIGHT = 8 * TILE  # the per-tick bucket grid for bolt hits (T4)
 SUDDEN_MAX = 300.0  # sudden death this long is a draw
 MAX_PROJECTILES = 200  # per room (T4): the oldest bolt is dropped
 INPUT_STALE = 0.35  # s without input from a human: thrust and fire stop (the client sends every 50 ms)
@@ -272,6 +279,90 @@ class Arena:
                             if 0 <= nx < self.cols and 0 <= ny < self.rows:
                                 self.edge[ny * self.cols + nx] = 1
         self._fields: dict = {}
+        self._pending: list = []  # T3b: fields queued for the resumable build, (goal, carrier)
+        self._build = None  # (key, generator) of the field being built
+        self.goals = self._fixed_goals()
+        self._goal_set = set(self.goals)
+
+    def _fixed_goals(self) -> list:
+        """T3b: the only tiles bots get a path field for, chosen at map load: the banner stands, the neutral stand,
+        the obelisks, and one waypoint per WAYPOINT_BLOCK x WAYPOINT_BLOCK block (its open tile nearest the block's
+        middle, off chasm edges when it can). A moving target follows the field of the goal nearest it."""
+        goals = []
+
+        def add(t):
+            if t is not None and t not in goals:
+                goals.append(t)
+        for p in [*self.stand, *([self.neutral] if self.neutral else []), *self.obelisks]:
+            add(self.open_near(*self.tile(*p)))
+        b = WAYPOINT_BLOCK
+        for by in range(0, self.rows, b):
+            for bx in range(0, self.cols, b):
+                mx, my = bx + (b - 1) / 2, by + (b - 1) / 2
+                cands = [(x, y) for y in range(by, min(by + b, self.rows)) for x in range(bx, min(bx + b, self.cols))
+                         if self.passable(x, y) and (y * self.cols + x) not in self.portal]
+                if cands:
+                    add(min(cands, key=lambda t: (self.edge[t[1] * self.cols + t[0]], (t[0] - mx) ** 2 +
+                                                  (t[1] - my) ** 2)))
+        assert len(goals) <= MAX_FIELDS, (self.name, len(goals))
+        return goals
+
+    def open_near(self, gx, gy):
+        """The open tile nearest (gx, gy) within 3 tiles (itself when open), or None."""
+        if self.passable(gx, gy):
+            return gx, gy
+        best, bd = None, 1e9
+        for ny in range(gy - 3, gy + 4):
+            for nx in range(gx - 3, gx + 4):
+                if self.passable(nx, ny) and (nx - gx) ** 2 + (ny - gy) ** 2 < bd:
+                    best, bd = (nx, ny), (nx - gx) ** 2 + (ny - gy) ** 2
+        return best
+
+    def nearest_goal(self, x, y):
+        """The fixed goal for a moving target at (x, y): of the three nearest goals, the first in open sight of it
+        (no rampart, no chasm between), else the nearest."""
+        near = sorted(self.goals, key=lambda t: ((t[0] + 0.5) * TILE - x) ** 2 + ((t[1] + 0.5) * TILE - y) ** 2)[:3]
+        for t in near:
+            if self.clear_line(x, y, (t[0] + 0.5) * TILE, (t[1] + 0.5) * TILE):
+                return t
+        return near[0]
+
+    def clear_line(self, x1, y1, x2, y2) -> bool:
+        """No rampart and no chasm on the straight line (sampled every half tile): a bot can steer straight."""
+        if not self.los(x1, y1, x2, y2):
+            return False
+        n = int(math.hypot(x2 - x1, y2 - y1) / (TILE / 2)) + 1
+        for k in range(n + 1):
+            if self.chasm_at(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n):
+                return False
+        return True
+
+    def ready(self, goal, carrier=False):
+        """T3b: the field for a fixed goal if it is built; else queue it for the resumable build and return None."""
+        key = (goal, carrier)
+        f = self._fields.get(key)
+        if f is None and goal in self._goal_set and key not in self._pending and \
+                (self._build is None or self._build[0] != key):
+            self._pending.append(key)
+        return f
+
+    def pump(self, pops=FIELD_POPS):
+        """T3b: advance the queued field builds by at most `pops` heap pops (called once a tick)."""
+        while pops > 0 and (self._build or self._pending):
+            if self._build is None:
+                key = self._pending.pop(0)
+                if key in self._fields:
+                    continue
+                f = [1e9] * (self.rows * self.cols)
+                self._build = (key, f, self._dijkstra(key[0], key[1], f))
+            key, f, gen = self._build
+            for _ in gen:
+                pops -= 1
+                if pops <= 0:
+                    break
+            else:
+                self._fields[key] = f
+                self._build = None
 
     def tile(self, x, y):
         return int(x // TILE), int(y // TILE)
@@ -416,14 +507,19 @@ class Arena:
         f = self._fields.get(key)
         if f is not None:
             return f
+        f = [1e9] * (self.rows * self.cols)
+        for _ in self._dijkstra(goal, carrier, f):
+            pass
+        self._fields[key] = f
+        return f
+
+    def _dijkstra(self, goal, carrier, f):
+        """The field's build, one yield per heap pop (T3b: resumable across ticks)."""
         import heapq
         cols, rows = self.cols, self.rows
-        far = 1e9
-        f = [far] * (rows * cols)
         gx, gy = goal
-        self._fields[key] = f
         if not self.passable(gx, gy):
-            return f
+            return
         cur, portal = self.cur, self.portal
         into = {j: i for i, j in portal.items()} if not carrier else {}  # landing tile -> the stone that sends there
         f[gy * cols + gx] = 0.0
@@ -435,6 +531,7 @@ class Arena:
             d, cx, cy = heapq.heappop(heap)
             if d > f[cy * cols + cx]:
                 continue
+            yield
             for ddx, ddy, w in steps:
                 nx, ny = cx + ddx, cy + ddy
                 if not (0 <= nx < cols and 0 <= ny < rows):
@@ -460,7 +557,6 @@ class Arena:
                 if p is not None and d + 0.5 < f[p]:
                     f[p] = d + 0.5
                     heapq.heappush(heap, (d + 0.5, p % cols, p // cols))
-        return f
 
     def route(self, a, b) -> float:
         """The shortest open route between two points, in tiles (8-way, edge costs ignored): the captures formula's L."""
@@ -558,7 +654,6 @@ class Game(BaseGame):
         self.ev_id = 0
         self._sight_at = -1
         self._sight_tab: dict = {}
-        self._fields_built = -1  # T3: the tick a new bot field was last built
         self.sight_tests = 0  # pair tests done (T2: <= 66 per view tick at 12 skiffs)
 
     # ------------------------------------------------------------ players
@@ -597,9 +692,10 @@ class Game(BaseGame):
         return pid
 
     def begin(self):
-        # T3: the fields every bot needs (both banner stands) are built at map load
-        for p in self.arena.stand:
-            self.arena.field(self.arena.tile(*p))
+        # T3b: the stand fields are queued first (every bot needs them); the build runs FIELD_POPS pops a tick
+        if self.bots:
+            for p in self.arena.stand:
+                self.arena.ready(self.arena.open_near(*self.arena.tile(*p)))
 
     def _spawn(self, s):
         spots = self.arena.spawns[s.team]
@@ -650,6 +746,8 @@ class Game(BaseGame):
         self._clock(dt)
         if self.result:
             return
+        if self.bots and (self.arena._pending or self.arena._build):
+            self.arena.pump()
         for pid in self.bots:
             self._bot(self.skiffs[pid])
         for s in self.skiffs.values():
@@ -1512,19 +1610,13 @@ class Game(BaseGame):
 
     def _goal_tile(self, goal):
         ar = self.arena
-        gx, gy = ar.tile(clamp(goal[0], 1, ar.w - 1), clamp(goal[1], 1, ar.h - 1))
-        if ar.passable(gx, gy):
-            return gx, gy
-        best, bd = None, 1e9
-        for ny in range(gy - 3, gy + 4):
-            for nx in range(gx - 3, gx + 4):
-                if ar.passable(nx, ny) and (nx - gx) ** 2 + (ny - gy) ** 2 < bd:
-                    best, bd = (nx, ny), (nx - gx) ** 2 + (ny - gy) ** 2
-        return best
+        return ar.open_near(*ar.tile(clamp(goal[0], 1, ar.w - 1), clamp(goal[1], 1, ar.h - 1)))
 
     def _bot_steer(self, s, goal):
-        """Thrust toward the next tile down the goal's field (O(1) a tick), braking for chasms ahead. T3: at most one
-        new field is built a tick; a bot whose goal has no field yet heads straight for it until one is built."""
+        """Thrust toward the next tile down a fixed goal's field (O(1) a tick), braking for chasms ahead. T3b: a goal
+        on a fixed tile (stands, obelisks) uses its own field; a moving target (a foe, a dropped banner, a random
+        spot) is steered at straight when it is within STRAIGHT in open sight, else via the field of the fixed goal
+        nearest it. A field still being built: head straight for the target meanwhile."""
         ar = self.arena
         if goal is None:
             return 0.0, 0.0
@@ -1532,13 +1624,15 @@ class Game(BaseGame):
         if gt is None:
             return 0.0, 0.0
         carrier = s.carry is not None  # T3: carriers path on their own fields (no portals, no up-currents)
-        if (gt, carrier) in ar._fields:
-            f = ar._fields[(gt, carrier)]
-        elif self._fields_built != self.tick:
-            self._fields_built = self.tick
-            f = ar.field(gt, carrier)
-        else:
-            f = None
+        if gt not in ar._goal_set:
+            if dist(s.x, s.y, *goal) <= STRAIGHT and ar.clear_line(s.x, s.y, *goal):
+                gt = None
+            else:
+                memo = s.ai.get("wp")
+                if memo is None or memo[0] != gt:
+                    memo = s.ai["wp"] = (gt, ar.nearest_goal(*goal))
+                gt = memo[1]
+        f = ar.ready(gt, carrier) if gt is not None else None
         cx, cy = ar.tile(s.x, s.y)
         tx, ty = goal
         if f is not None and (cx, cy) != gt and 0 <= cx < ar.cols and 0 <= cy < ar.rows:

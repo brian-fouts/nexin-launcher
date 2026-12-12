@@ -305,6 +305,15 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
 - Step 9 B1 reruns (pytest, host Python): T1 Courtyard median 1.15 ms max 8.9 ms; Ley Crossing + neutral 0.92 / 8.7
   ms; Ley Crossing switches 1.04 / 9.7 ms. N2 median 2.30 / 2.35 / 2.35 KB, at the projectile cap 7.27 / 7.31 /
   7.56 KB. R1 4.24 MB.
+- Step 9 fix round 1 (CTO T3b, game-dev 2026-12-12): bots built a full field for every goal tile (foes, banners,
+  random spots: ~290-360 fields a match, tick max ~350 ms, cache never evicted). Now fields exist only for a fixed
+  goal set chosen at map load (`Arena.goals`: stands, neutral stand, obelisks, one waypoint per 6 x 6 block; 42 on
+  the Courtyard, 45 on Ley Crossing, cap 64 per rule set) and are built resumably, at most 200 heap pops a tick
+  (`Arena.pump`). A moving target is steered at straight when within 8 tiles with no rampart or chasm between, else
+  via the field of the nearest fixed goal in sight of it. 600-tick 6v6 bot match (thread CPU time, host Python):
+  Courtyard 20 fields, tick p99 2.6-2.9 ms, max 3.7-7.5 ms; Ley Crossing 27-34 fields, p99 2.7-3.1 ms, max 2.9-3.4
+  ms. Captures unchanged (2v2 bots, 120 s, 3 seeds: Courtyard 2-7 per match, Crossing 3-8, same as before); R1
+  1.21 MB (fields no longer all built at load). T1 on this pass (loaded Mac, wall clock): median 1.8-2.5 ms.
 
 ## Owner input so far
 

@@ -1431,7 +1431,8 @@ def test_bot_carrier_uses_the_carrier_field():
     s.x, s.y = tc(40, 14)
     s.carry = 1
     g.flags[1].update(state="carried", pid=bot)
-    for _ in range(10):
+    for _ in range(60):
+        s.x, s.y = tc(40, 14)
         g.step(DT)
     goal = g._goal_tile(g.arena.stand[0])
     assert (goal, True) in g.arena._fields
@@ -1534,3 +1535,65 @@ def test_bots_play_the_crossing_with_the_neutral_banner():
     alive = [s for s in g.skiffs.values() if s.alive]
     assert alive and all(0 < s.x < g.arena.w and 0 < s.y < g.arena.h for s in alive)
     assert took >= 0
+
+
+# ------------------------------------------------------------------------------- T3b: a fixed field set (CTO fix)
+@pytest.mark.parametrize("settings", ROOMS, ids=["courtyard", "crossing-neutral", "crossing-switches"])
+def test_bot_match_builds_only_the_fixed_fields(settings):
+    """T3b: a 600-tick 6v6 bot match builds fields only for the fixed goal set (<= 64 per rule set), never one per
+    moving target, and the build is spread over ticks: tick p99 <= 5 ms, max <= 15 ms (Mac, host Python)."""
+    g = full_room(**settings)
+    ar = g.arena
+    assert len(ar.goals) <= sk.MAX_FIELDS
+    ts = []
+    for _ in range(600):
+        t0 = time.thread_time()  # CPU time of this thread: the shared Mac's load doesn't count against the tick
+        g.step(DT)
+        ts.append((time.thread_time() - t0) * 1000)
+        if g.result:
+            break
+    for carrier in (False, True):
+        keys = [k for k in ar._fields if k[1] == carrier]
+        assert len(keys) <= sk.MAX_FIELDS and all(k[0] in ar._goal_set for k in keys)
+    ts.sort()
+    p99, mx = ts[int(len(ts) * 0.99) - 1], ts[-1]
+    caps = sum(1 for _i, _t, e, _to in g.events if e.get("k") == "flag" and e.get("e") == "captured")
+    print(f"\nT3b {ar.name} {settings}: {len(ar._fields)} fields ({len(ar.goals)} goals), tick p99 {p99:.2f} ms, "
+          f"max {mx:.2f} ms, median {statistics.median(ts):.2f} ms, {len(ts)} ticks")
+    assert p99 <= 5.0 and mx <= 15.0
+
+
+def test_moving_targets_never_get_a_field():
+    g = full_room(arena="Ley Crossing")
+    ar = g.arena
+    s = next(g.skiffs[p] for p in g.bots)
+    for spot in [(700.3, 300.7), (1000.0, 820.0), (300.0, 600.0)]:
+        g._bot_steer(s, spot)
+    for _ in range(200):
+        ar.pump()
+    assert all(k[0] in ar._goal_set for k in ar._fields)
+    # a target in open sight close by: straight at it (no field needed)
+    s.x, s.y = tc(10, 14)
+    mx, my = g._bot_steer(s, tc(13, 14))
+    assert mx > 0.9
+
+
+@pytest.mark.parametrize("arena", ["Sunken Courtyard", "Ley Crossing"])
+def test_bots_still_capture_on_the_fixed_fields(arena):
+    """Bots still play on the fixed field set: 2v2 bots capture within 2 minutes (2026-12-12, before T3b: Courtyard
+    2-4, Crossing 3-6 per match), and their carriers route on carrier fields."""
+    caps = 0
+    for seed in range(2):
+        g = game(arena=arena)
+        for t in (0, 1):
+            g.add_bot(t)
+            g.add_bot(t)
+        g.begin()
+        g.rng.seed(seed)
+        for _ in range(int(120 / DT)):
+            g.step(DT)
+            if g.result:
+                break
+        caps += sum(g.score)
+        assert any(k[1] for k in g.arena._fields)  # a carrier field got built
+    assert caps >= 3
