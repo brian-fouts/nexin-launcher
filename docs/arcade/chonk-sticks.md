@@ -1009,6 +1009,16 @@ no hotkeys on W A S D; no unused screen space.
   Geometry check (origin/main): W = 1628, base range 818: x1.5 once gives 1227, short of the ~1700 a back-wall to
   back-wall path needs, so the owner's shot uses several bounces (top/bottom edges too, H = 612) or the designers'
   rule must allow it; the test in step 2 proves a real angle exists.
+- Item 5, **Grappling hook** (permanent), owner verbatim: "grappling hook (permanent) - when a player owns this, they
+  have an extra spell they can cast. this will allow them to send out a hook-like object that doesn't interact with
+  players. it will connect with the fountain and player placed walls. it will pull themselves to where it attached
+  to". Readings (defaults): cast with its own slot key (Q E R F G C, never W A S D), aimed at the cursor; the
+  grapple passes through chonks (and hooks); it attaches only to the fountain and placed Walls (not map edges or
+  stalls; misses fly to max range and retract); on attach the caster is pulled to the attach point and stops just
+  outside the obstacle (river walkability per Q3; ending at the fountain puts you in the river). Being hooked
+  mid-pull: the enemy hook wins (pull cancelled, normal drag). The designers set range, speed, pull speed,
+  cooldown, whether casting ends the spawn shield (default yes), whether the grapple tip reveals fog, and whether
+  you can throw your hook while being pulled.
 - Fountain (owner verbatim, 2026-12-12): "there will be a fountain in the middle of the water. hooks bounce off of it
   at an angle that makes sense for circle based collisions. players cannot walk through it, but the river should be
   wide enough relative to the fountain to leave enough room to squeeze around it". A circle at the river centre
@@ -1057,6 +1067,9 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    - Bouncy: the +50% rule (x1.5 of the current range per bounce, or +50% of the base range: pick and say), the
      generous max hook length, a bounce cap per throw if needed; with Bouncy + Backhook the long return path also
      catches (price both together). Hook-tip reveal along a multi-bounce path is free scouting: count it.
+   - Grappling hook: range, flight speed, pull speed, cooldown, fog reveal of its tip (yes/no), hook throw
+     allowed mid-pull (yes/no); value model: mobility (escape/flank seconds) x kill gold; KD in the 0.8-1.25 band
+     with it; combos checked (grapple to a Wall on the enemy side + Backhook/Bouncy).
    - Fountain: radius vs RIVER_W (548) by math so a max-size chonk (r 40) passes on either side with margin;
      reflection is the circle normal; whether a returning/dragging hook is blocked (default no); snack lane clear
      of it; its effect on hook-hit odds and the Bouncy back-wall shot (it sits on the straight line between banks).
@@ -1082,6 +1095,11 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
      sends it home. With Bouncy it bounces off every wall (map edges, Walls) up to the designers' cap, and each
      bounce raises `h["range"]` by the step 1 rule, capped at the max length; without Bouncy, unchanged. A step
      handles several wall hits in a loop (capped per step). `bounce` setting off = no bounces at all.
+   - Grappling hook: a permanent item with an active cast (`{act:"use", slot}` on its slot): one grapple entity per
+     chonk, flies and ignores chonks and hooks, attaches to the fountain or a live Wall (circle / rect segment
+     test, the same obstacle list), pulls the caster to just outside the obstacle; cancelled if the caster is
+     hooked, dies or the Wall it holds breaks; the pull uses `_walk`'s pushes so it never ends inside anything.
+     The fountain part lands in step 4 (until then it attaches to Walls only).
    - Validation (C33): slot int (not bool) 0-5, item whitelist, NaN/inf refused, targets clamped to range, at most
      1 use per chonk per tick, everything refused after the match ends. Sell (C34): floor(0.5 x price x
      charges_left / charges).
@@ -1091,7 +1109,9 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    Tests: test_chonk_inventory.py (every rule and item effect, kept on death, dead can't use, each C33 case, bots;
    wall: gone after exactly 10 enemy hits or 60 s, illegal placements refused, bot paths around it; backhook: empty
    return catches an enemy / rescues a teammate, cargo means no catch, shielded not caught, catches after a bounce,
-   selling turns it off; bouncy: range +50% per bounce up to the cap, many bounces, no Bouncy = one bounce as today,
+   selling turns it off; grapple: ignores chonks, attaches to a Wall (and the fountain from step 4), not to map
+   edges or stalls, pulls the caster to the attach point, cancelled when hooked / dead / Wall broken, cooldown,
+   sell = no cast; bouncy: range +50% per bounce up to the cap, many bounces, no Bouncy = one bounce as today,
    **real map geometry: a base chonk with Bouncy (hook length 0) standing on its own bank has a throw angle that
    bounces off its own back wall, then the enemy's back wall, and hits an enemy standing mid-bank from behind**
    (pure ray trace of the hook path, no game ticks), and with Bouncy + Backhook the return catches);
@@ -1120,7 +1140,7 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    for bounty.ts. Tests: test_chonk_layout.py and every rock-based test rewritten for Walls; fog tests (enemy hidden
    with no source, seen within an ally / hook tip / Flare radius, own bank + river always seen, parity view vs
    bots); fountain tests: reflection angle equals the circle-normal mirror for several contact points, a straight
-   hit returns along the line, a glancing hit deflects little, it counts as a bounce (Bouncy +50%), a chonk can't
+   hit returns along the line, a glancing hit deflects little, it counts as a bounce (Bouncy +50%), a grapple attaches to it and the pull ends outside it, a chonk can't
    enter it, a r-40 chonk passes either side with the designers' margin, bots path round it; the Bouncy back-wall
    test re-run on the rockless map with the fountain; chonkFog tests; tick budget. Deploy both together.
 5. **Flare art** (art-director brief -> artist + game-dev wiring -> art-director motion review; arcade-frontend)
@@ -1134,7 +1154,8 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    stall, a slight owner/team pigment shift; planting motion; splinters on each hit and visible damage states
    10 -> 0; a crumble when it goes. Own Menagerie Effects entry; motion review + an owner GIF. Deploy after each pass.
 7. **Hook tells + item icons** (art-director brief -> artist -> art-director review; arcade-frontend) (A3, A4, R5).
-   Backhook: a visible reverse barb on the hook head while held, a flash on a return catch. Bouncy: a bounce spark
+   Grappling hook: a light grapnel on a rope, visibly not the meat hook, with a throw, a bite on attach and a
+   pull pose (motion review). Backhook: a visible reverse barb on the hook head while held, a flash on a return catch. Bouncy: a bounce spark
    and a visible cue that the hook grew (chain brightens/lengthens) per bounce. Icons: separate
    `public/sprites/chonk-sticks/items.json` atlas, 160 px frames, 3 x 3, <= 512 x 512 and <= 256 KB (C43), bake
    rig of docs/art/chonk-shop.md Part B, renders of game props (Backhook = double-barbed hook), judged at the 84 px
@@ -1145,7 +1166,7 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    tabular-nums; cooldown = dark radial sweep; passive = aged-brass rim, no glow; "Inventory full" = the shop cell's
    disabled state. Tiles repaint only on change (C42). Shop popover: seven stats + an Items group, no scrollbar,
    1-7 buy keys unchanged, tooltip per item (effect, charges, price, sell value), sell on an owned item in the
-   popover. Wall placement and Flare aim at the cursor. Feedback (G6, A7): "Flare: revealed N chonks" in the stone
+   popover. Wall placement, Flare and Grappling hook aim at the cursor (its slot key casts it; cooldown sweep). Feedback (G6, A7): "Flare: revealed N chonks" in the stone
    + iron serif style, never over the play view, fades in ~2 s; game-over screen and MATCHLOG show items per player.
    Tests: chonkInventoryLogic.test.ts (keys by code, nothing on w a s d u space, repeat ignored, AZERTY), bar
    layout/BAR_H, shop fit, a bar click never buys, shopNoAutoOpen. Perf record row (C44): 5v5, 4 Flares, Walls,
@@ -1162,7 +1183,8 @@ Q E R F G C, HUD size unchanged; at the stall (or dead) U opens the shop, the se
 land in slots; a 7th item is refused; items survive death; W A S D only move; no rocks on either bank, the banks
 dressed flat; a fountain mid-river that hooks bounce off at a sensible angle and chonks can't walk through; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
 bank and river always clear); a Flare clears fog for 10 s, both teams see its flame; a placed Wall stops enemy hooks
-and goes after the 10th hit or 60 s; with Backhook an empty returning hook catches a chonk; with Bouncy a hook thrown
+and goes after the 10th hit or 60 s; with Backhook an empty returning hook catches a chonk; with the Grappling hook you
+pull yourself to a Wall or the fountain and enemies are not caught by it; with Bouncy a hook thrown
 off your own back wall and the enemy's back wall hits an enemy from behind; bots carry items and use 1-3 Flares per
 match; >= 30 fps with 4 Flares lit; all arcade tests pass.
 Visual (art-director, 1280x720): bar with 6 empty slots, a consumable with charges, one on cooldown, a passive item;
