@@ -12,14 +12,21 @@ import pytest
 
 from arcade import catalog
 from arcade.games import skimmer as sk
-from arcade.games.skimmer_maps import TILE
+from arcade.games.skimmer_maps import DEV_ARENAS, TILE
 
 DT = sk.DT
 
 
 def game(**settings):
-    g = sk.Game(settings, random.Random(1))
-    return g
+    """A game on the step 3 dev arena unless another is named (the dev arenas are test-only: settings_ok offers
+    players only ARENA_NAMES, so they are let through here for the duration of the constructor)."""
+    settings.setdefault("arena", "Sunken Courtyard")
+    names = sk.ARENA_NAMES
+    sk.ARENA_NAMES = names + [a for a in DEV_ARENAS if a not in names]
+    try:
+        return sk.Game(settings, random.Random(1))
+    finally:
+        sk.ARENA_NAMES = names
 
 
 def duel():
@@ -291,6 +298,10 @@ def test_view_echoes_seq_and_own_velocity():
 def test_settings_fall_back_to_defaults():
     s = sk.settings_ok({"arena": "Nowhere", "time_limit": 99, "bot_skill": "godlike"})
     assert s == sk.SCHEMA_DEFAULTS
+    assert sk.SCHEMA_DEFAULTS["arena"] == "Rift Bastions"  # step 11: arena 1 is the default
+    for dev in DEV_ARENAS:  # the dev arenas are never a player's choice
+        assert sk.settings_ok({"arena": dev})["arena"] == "Rift Bastions"
+    assert sk.settings_ok({"arena": "Moonstone Gates"})["arena"] == "Moonstone Gates"
     s = sk.settings_ok({"arena": "random", "time_limit": "7", "bot_skill": "hard"})
     assert s == {"arena": "random", "time_limit": 7, "bot_skill": "hard", "neutral": False}
     assert sk.settings_ok({"neutral": True})["neutral"] is True
@@ -299,8 +310,9 @@ def test_settings_fall_back_to_defaults():
     assert "mode" not in sk.settings_ok({"mode": "chaos"})
     assert sk.settings_ok({"time_limit": float("nan")})["time_limit"] == 10
     assert sk.settings_ok({"time_limit": True})["time_limit"] == 10
-    assert game(arena="random").arena.name in sk.ARENAS
+    assert sk.Game({"arena": "random"}, random.Random(1)).arena.name in sk.ARENA_NAMES
     spec = catalog.GAMES["skimmer-skirmish"]
+    assert [f for f in spec.schema if f["key"] == "arena"][0]["choices"] == sk.ARENA_NAMES + ["random"]
     assert {f["key"]: f["default"] for f in spec.schema} == sk.SCHEMA_DEFAULTS
     assert spec.env_prefix == "SKIMMER_SKIRMISH" and spec.players == (1, 12)
 
@@ -1073,10 +1085,13 @@ def fill_traps(g):
     del g.bolts[:len(g.wisps) + len(g.flasks)]  # the room cap counts every projectile
 
 
-ROOMS = [{}, {"arena": "Ley Crossing", "neutral": True}, {"arena": "Ley Crossing", "mode": "switches"}]
+ROOMS = [{}, {"arena": "Ley Crossing", "neutral": True}, {"arena": "Ley Crossing", "mode": "switches"},
+         {"arena": "Rift Bastions"}, {"arena": "Moonstone Gates", "neutral": True},
+         {"arena": "Moonstone Gates", "mode": "switches"}]
+ROOM_IDS = ["courtyard", "crossing-neutral", "crossing-switches", "rift", "moonstone-neutral", "moonstone-switches"]
 
 
-@pytest.mark.parametrize("settings", ROOMS, ids=["courtyard", "crossing-neutral", "crossing-switches"])
+@pytest.mark.parametrize("settings", ROOMS, ids=ROOM_IDS)
 def test_tick_budget(settings):
     """T1: 12 bot skiffs fighting with the projectile cap full; <= 300 ticks; median <= 5 ms (CI ceiling). Step 9:
     also on the map-piece arena (currents, portals, the neutral banner, obelisks; carrier fields built lazily)."""
@@ -1097,7 +1112,7 @@ def test_tick_budget(settings):
     assert med <= 5.0
 
 
-@pytest.mark.parametrize("settings", ROOMS, ids=["courtyard", "crossing-neutral", "crossing-switches"])
+@pytest.mark.parametrize("settings", ROOMS, ids=ROOM_IDS)
 def test_view_size(settings):
     """N2: per-player view <= 4 KB median in a fight, <= 8 KB at the projectile cap."""
     g = full_room(**settings)
@@ -1538,7 +1553,7 @@ def test_bots_play_the_crossing_with_the_neutral_banner():
 
 
 # ------------------------------------------------------------------------------- T3b: a fixed field set (CTO fix)
-@pytest.mark.parametrize("settings", ROOMS, ids=["courtyard", "crossing-neutral", "crossing-switches"])
+@pytest.mark.parametrize("settings", ROOMS, ids=ROOM_IDS)
 def test_bot_match_builds_only_the_fixed_fields(settings):
     """T3b: a 600-tick 6v6 bot match builds fields only for the fixed goal set (<= 64 per rule set), never one per
     moving target, and the build is spread over ticks: tick p99 <= 5 ms, max <= 15 ms (Mac, host Python)."""
@@ -1597,3 +1612,208 @@ def test_bots_still_capture_on_the_fixed_fields(arena):
         caps += sum(g.score)
         assert any(k[1] for k in g.arena._fields)  # a carrier field got built
     assert caps >= 3
+
+
+# ------------------------------------------------------------------------------- v1 arenas (step 11, arena brief)
+# docs/arcade/skimmer-skirmish.md "Arena brief (step 11)": every binding gate by BFS and formula
+# (arcade/games/skimmer_metrics.py), one metric table printed per arena (pytest -s), plus the tick-bounded bot tests.
+from arcade.games import skimmer_metrics as SM  # noqa: E402
+
+V1 = list(sk.ARENA_NAMES)
+
+
+@pytest.fixture(scope="module")
+def v1_metrics():
+    return {n: SM.metrics(n) for n in V1}
+
+
+def test_v1_arenas_replace_the_dev_arenas():
+    assert V1 == ["Rift Bastions", "Moonstone Gates"]  # arena 1 (the default) first
+    assert sk.SCHEMA_DEFAULTS["arena"] == V1[0]
+    assert not set(DEV_ARENAS) & set(V1)
+
+
+@pytest.mark.parametrize("name", V1)
+def test_v1_arena_gates(name, v1_metrics):
+    m = v1_metrics[name]
+    print("\n" + SM.table(m))
+    # 1: size (C2), mirrored, every open tile reachable from both stands
+    assert m["size"][0] <= 64 and m["size"][1] <= 64 and m["mirrored"] and not m["unreachable"]
+    # 2: the geometric banner-to-banner route
+    assert 36 <= m["route"] <= 48
+    # 3: carrier detour, the same for both teams
+    assert m["ratio"] <= 1.5
+    assert (m["normal_b"], m["carrier_b"]) == pytest.approx((m["normal"], m["carrier"]))
+    # 4: captures per 10 min by the Rules formula with route costs; the way home in its band
+    assert 2 <= m["C"] <= 6 and 44 <= m["carrier"] <= 58
+    if "neutral_home" in m:
+        assert m["neutral_home"] >= 15
+    # 5: spawns 3-6 tiles from the stand; no camper beyond 8 tiles outside the base zone sees one (bolt line, which
+    # chasms don't block, so also the brief's clear_line)
+    assert all(3 <= d <= 6 for d in m["spawn_d"])
+    assert not m["spawn_exposed_los"] and not m["spawn_exposed"]
+    # 6: lines of fire along the shortest route
+    assert m["longest_stretch"] <= 14
+    assert min(m["wisp_lane"]) >= 10
+    assert not m["no_cover"]
+    assert m["cover_seen"] <= 0.6
+    # 7: hazards are fair (and no chasm within 3 tiles of a portal stone)
+    assert not m["chasm_near_base"] and not m["current_to_chasm"] and not m["ward_to_chasm"]
+    assert not m["stone_to_chasm"]
+    # 9: the fixed goal set (T3b) and the fields built at map load (the 4 stand fields; the rest resumably)
+    assert m["goals"] <= sk.MAX_FIELDS
+    assert m["load_ms"] + m["stand_fields_ms"] <= 50
+
+
+def test_v1_pieces_follow_the_teaching_table(v1_metrics):
+    a1, a2 = (v1_metrics[n]["pieces"] for n in V1)
+    # arena 1: ramparts, chasms, currents, one warded rampart a side; no portals, no neutral stand
+    assert a1["chasms"] and a1["currents"] and a1["wards_per_side"] == 1
+    assert a1["portal_pairs"] == 0 and not a1["neutral"]
+    # arena 2 adds only portal stones (1-2 pairs) and the neutral stand
+    assert 1 <= a2["portal_pairs"] <= 2 and a2["neutral"]
+    g1, g2 = ("".join(sk.ARENAS[n]["grid"]) for n in V1)
+    assert set(g2) - set(g1) <= set(sk.PORTALS) | {sk.NEUTRAL}
+    assert set(g1) <= set(g2)  # nothing taken away either
+    # both: 3 obelisk spots, one on the mirror line and a mirrored pair, each >= 8 tiles from both stands
+    for n in V1:
+        ar = sk.Arena(n)
+        assert len(ar.obelisks) == 3
+        xs = sorted(o[0] for o in ar.obelisks)
+        assert ar.w / 2 in xs
+        pair = [o for o in ar.obelisks if o[0] != ar.w / 2]
+        assert pair[0][0] + pair[1][0] == pytest.approx(ar.w) and pair[0][1] == pair[1][1]
+        for o in ar.obelisks:
+            assert min(sk.dist(*o, *st) for st in ar.stand) >= 8 * TILE
+
+
+def test_rift_has_two_routes_one_through_a_current(v1_metrics):
+    """Arena 1 reads as a full game: the shortest route avoids the current lane, and the route through it is a real
+    alternative (within a quarter of the shortest; riding it at 440 px/s makes up most of that)."""
+    m = v1_metrics["Rift Bastions"]
+    assert m["route_no_current"] == pytest.approx(m["route"])
+    assert m["route"] < m["route_current"] <= 1.25 * m["route"]
+
+
+def test_v1_blurbs_name_what_each_arena_teaches():
+    b1, b2 = (sk.ARENAS[n]["blurb"].lower() for n in V1)
+    assert all(w in b1 for w in ("chasm", "current", "warded"))
+    assert all(w in b2 for w in ("portal", "neutral"))
+    assert all(len(b) <= 200 for b in (b1, b2))
+
+
+def test_an_obelisk_pair_across_the_mirror_line_is_one_obelisk():
+    ar = sk.Arena("Rift Bastions")
+    row = [r for r in ar.grid if "**" in r]
+    assert len(row) == 1 and row[0].index("**") == ar.cols // 2 - 1
+    assert sum(1 for o in ar.obelisks if o[0] == ar.w / 2) == 1
+    assert len(sk.Arena("Ley Crossing").obelisks) == 2  # two spots apart stay two
+    g = full_room(arena="Rift Bastions", mode="switches")
+    assert len(g.obelisks) == 3 and (g.arena.goals[2:5] == [g.arena.open_near(*g.arena.tile(*o))
+                                                           for o in g.arena.obelisks])
+
+
+def _bot_alone(name, team):
+    g = sk.Game({"arena": name}, random.Random(1))
+    bot = g.add_bot(team)
+    g.begin()
+    s = g.skiffs[bot]
+    s.shield = 0.0
+    return g, s
+
+
+@pytest.mark.parametrize("name", V1)
+def test_unopposed_runner_takes_the_enemy_banner_in_time(name):
+    """Brief: an unopposed runner from a spawn takes the enemy banner within 1.2 x normal x 32/192 s (normal: the
+    normal field cost from that spawn), from every spawn of both teams."""
+    ar = sk.Arena(name)
+    worst = 0.0
+    for team in (0, 1):
+        f = ar.field(ar.tile(*ar.stand[1 - team]), False)
+        for sp in ar.spawns[team]:
+            g, s = _bot_alone(name, team)
+            s.ai["role"] = "runner"
+            s.x, s.y = sp
+            s.vx = s.vy = 0.0
+            cx, cy = ar.tile(*sp)
+            limit = 1.2 * f[cy * ar.cols + cx] * 32 / 192 * sk.TICK
+            assert limit <= 600
+            for t in range(int(limit)):
+                g.step(DT)
+                if s.carry is not None:
+                    break
+            assert s.carry == 1 - team, (team, sp, limit)
+            worst = max(worst, (t + 1) / limit)
+    print(f"\n{name}: runner ticks / limit, worst spawn {worst:.2f}")
+
+
+@pytest.mark.parametrize("name", V1)
+def test_unopposed_bot_carrier_gets_home_in_time(name):
+    """Brief: an unopposed bot carrier gets home within 1.2 x carrier x 32/144 s, on its carrier field."""
+    ar = sk.Arena(name)
+    for team in (0, 1):
+        e = 1 - team
+        ex, ey = ar.tile(*ar.stand[e])
+        carrier = ar.field(ar.tile(*ar.stand[team]), True)[ey * ar.cols + ex]
+        limit = 1.2 * carrier * 32 / 144 * sk.TICK
+        assert limit <= 600
+        g, s = _bot_alone(name, team)
+        s.x, s.y = ar.stand[e]
+        s.vx = s.vy = 0.0
+        s.carry = e
+        g.flags[e].update(state="carried", pid=s.pid)
+        for t in range(int(limit)):
+            g.step(DT)
+            if g.score[team]:
+                break
+        assert g.score[team] == 1, (team, limit)
+        assert any(k == (g._goal_tile(ar.stand[team]), True) for k in g.arena._fields)  # on the carrier field
+        print(f"\n{name} team {team}: carrier home in {t + 1} ticks (limit {limit:.0f})")
+
+
+def match_grabs(g, ticks=600):
+    """Step a match, collecting every banner grab (`flag` / `taken`, the neutral banner too) as it happens (the event
+    list keeps only the last few ticks)."""
+    seen, grabs = set(), []
+    for k in range(ticks):
+        g.step(DT)
+        for eid, _t, e, _to in g.events:
+            if eid not in seen:
+                seen.add(eid)
+                if e.get("k") == "flag" and e.get("e") == "taken":
+                    grabs.append((k, e["tm"]))
+        if g.result:
+            break
+    return grabs
+
+
+V1_ROOMS = [{"arena": "Rift Bastions"}, {"arena": "Moonstone Gates", "neutral": True},
+            {"arena": "Moonstone Gates", "mode": "switches"}]
+
+
+# Brief: "the 600-tick 6v6 T3b match (fixed seed) has >= 1 banner grab", written for the bots' 6v6 role split of
+# 3 runners / 1 hunter / 2 defenders a side (A = 3; a game-dev item of the same brief). Today they split 2 / 2 / 2,
+# and Game.bots is a set of pid strings, so the bots' order (and the whole match) changes with PYTHONHASHSEED: one
+# fixed seed is a coin flip. So the arenas are checked over 8 seeds with the briefed split set by hand. Measured
+# 2026-12-12 (8 seeds x PYTHONHASHSEED 0/1/2): 3/1/2 Rift 6/4/7, Moonstone neutral 8/8/8, switches 8/8/8; today's
+# 2/2/2 Rift 0/1/2, Moonstone neutral 8/8/8 (the neutral banner), switches 3/2/1.
+SPLIT_312 = ["runner", "runner", "runner", "hunter", "defender", "defender"]
+
+
+@pytest.mark.parametrize("settings", V1_ROOMS, ids=["rift", "moonstone-neutral", "moonstone-switches"])
+def test_v1_six_a_side_grabs_with_the_briefed_role_split(settings):
+    hits = []
+    for seed in range(1, 9):
+        g = sk.Game(dict(settings), random.Random(seed))
+        for t in (0, 1):
+            for _ in range(6):
+                g.add_bot(t)
+        for t in (0, 1):
+            team = [g.skiffs[p] for p in sorted(g.bots, key=lambda p: int(p.split("-")[1])) if g.skiffs[p].team == t]
+            for s, role in zip(team, SPLIT_312):
+                s.ai["role"] = role
+        g.begin()
+        grabs = match_grabs(g)
+        hits.append(grabs[0][0] if grabs else None)
+    print(f"\n6v6 3/1/2 {settings}: first grab tick per seed {hits}")
+    assert sum(h is not None for h in hits) >= 3

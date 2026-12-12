@@ -203,7 +203,7 @@ def settings_ok(settings: dict) -> dict:
     s = dict(SCHEMA_DEFAULTS)
     src = settings or {}
     a = src.get("arena")
-    if a in ARENAS or a == "random":
+    if a in ARENA_NAMES or a == "random":  # the launcher's arenas only (the dev arenas are for tests)
         s["arena"] = a
     try:
         tl = src.get("time_limit")
@@ -254,7 +254,13 @@ class Arena:
                 elif ch == NEUTRAL:
                     neutral.append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
                 elif ch == OBELISK:
-                    self.obelisks.append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
+                    half = self.cols // 2
+                    if cx == half and row[cx - 1] == OBELISK:
+                        pass  # the mirror half of the one below: a single obelisk on the mirror line
+                    elif cx == half - 1 and row[cx + 1] == OBELISK:
+                        self.obelisks.append((half * TILE, (cy + 0.5) * TILE))
+                    else:
+                        self.obelisks.append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
                 c = ((cx + 0.5) * TILE, (cy + 0.5) * TILE)
                 if ch in "12":
                     stands[int(ch) - 1] = c

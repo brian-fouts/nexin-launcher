@@ -397,6 +397,39 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   Courtyard 20 fields, tick p99 2.6-2.9 ms, max 3.7-7.5 ms; Ley Crossing 27-34 fields, p99 2.7-3.1 ms, max 2.9-3.4
   ms. Captures unchanged (2v2 bots, 120 s, 3 seeds: Courtyard 2-7 per match, Crossing 3-8, same as before); R1
   1.21 MB (fields no longer all built at load). T1 on this pass (loaded Mac, wall clock): median 1.8-2.5 ms.
+- Step 11 (two v1 arenas, level-designer 2026-12-12). `skimmer_maps.py`: **Rift Bastions** (arena 1, the default)
+  and **Moonstone Gates** (arena 2), both 48 x 35, mirrored; `ARENA_NAMES` and the launcher choice list only these
+  (+ random). The dev arenas stay in `ARENAS` (`DEV_ARENAS`) for the physics/piece tests; `settings_ok` refuses them.
+  Shared bastion: the stand behind a 3-tile parapet in a round walled yard (every yard tile inside the 6-tile base
+  zone), spawns in two roofed alcoves at the back that see only the yard, one 3-wide gate east with a baffle. Rift:
+  a 6 x 5 chasm rift mid-field, a ley current on the north lane (the shortest route avoids it; via it 55.0), one
+  warded rampart a side on the south lane. Moonstone: two portal stone pairs (north/south, just outside the gates),
+  ley currents filling the strip in front of each gate, the neutral plaza on the mirror line between 6 x 3 chasms.
+  A `*` pair across the mirror line is one obelisk (Arena parses it like the neutral stand). Metrics:
+  `arcade/games/skimmer_metrics.py` (BFS + formulas; `pytest -s -k v1_arena_gates` prints the table).
+
+  | Gate | Rift Bastions | Moonstone Gates |
+  |---|---|---|
+  | 2 route (36-48) | 47.1 | 45.5 |
+  | 3 normal / carrier / ratio (<= 1.5) | 47.1 / 47.1 / 1.00 | 40.3 / 46.3 / 1.15 (portal cuts the way out 13%) |
+  | 4 C per 10 min (2-6); neutral home (>= 15) | 4.38 | 4.93; 26.9 |
+  | 5 spawn d (3-6); tiles exposed to a spawn | 5.4-5.8; 0 (bolt line and clear_line) | same |
+  | 6 longest stretch (<= 14); wisp lane per half (>= 10) | 11.0; 11.0 / 11.0 | 14.0; 14.0 / 14.0 |
+  | 6 route tiles > 4 from a rampart; approach seen by the stand (<= 60%) | 0; 23% | 0; 21% |
+  | 7 chasm near stand/spawn; current/ward/stone -> chasm | 0; 0 / 0 / 0 | 0; 0 / 0 / 0 |
+  | 8 pieces | currents 28 tiles, 1 ward a side, 0 portals, no `n`, 3 obelisks | adds 2 portal pairs + `n`, 3 obelisks |
+  | obelisks: d to nearest stand (>= 8) | 16.1, 16.1, 20.6 | 15.7, 15.7, 21.5 |
+  | 9 goals (<= 64); load + 4 stand fields (CPU) | 53; 1.3 + 12 ms | 54; 0.9 + 14 ms |
+  | runner from a spawn / limit (worst spawn) | 0.95 | 0.99 |
+  | bot carrier home / limit | 345 / 377 ticks | 326 / 371 ticks |
+  | T3b 600-tick 6v6: fields, tick p99 / max | 29, 0.87 / 1.12 ms | 31, 1.01 / 1.20 ms (neutral) |
+
+  Gate 9 reading: only the 4 stand fields are built at load; all ~107 fields of the goal set take ~320-370 ms CPU,
+  which T3b builds resumably (200 pops a tick), so "every field at map load <= 50 ms" is not met literally.
+  6v6 grabs in 600 ticks (8 seeds; x PYTHONHASHSEED 0/1/2): with the briefed 3/1/2 role split Rift 6/4/7, Moonstone
+  neutral 8/8/8, switches 8/8/8 (test: >= 3 of 8); with today's 2/2/2 Rift 0/1/2, Moonstone switches 3/2/1. So one
+  fixed seed is not reproducible: `Game.bots` is a set of pid strings, its order follows PYTHONHASHSEED (game-dev).
+  Moonstone's runner has 1% margin: a bot leaves a portal stone in the direction it entered, then turns.
 
 ## Owner input so far
 

@@ -11,10 +11,13 @@ left-right, so both teams get the same ground. One character per 32 px tile:
   p q r w  a portal stone: each letter appears exactly twice (mirroring makes the pair); a skiff that drives onto
      one comes out of the other, then can't use a stone for PORTAL_CD s; a banner carrier can't use them
   n  the neutral banner stand (open ground; the stand is the middle of its n tiles, so one on the mirror line)
-  *  a rune obelisk spot (Switches mode; open ground)
+  *  a rune obelisk spot (Switches mode; open ground). One in the last column of the left half becomes, with its
+     mirror, a single obelisk on the mirror line (like the neutral stand)
 
-Step 3 ships one dev arena; step 9 adds a second dev arena with every map piece; step 11 replaces both with the two
-briefed v1 arenas (max 64 x 64 tiles, tech C2)."""
+Step 11 (arena brief, docs/arcade/skimmer-skirmish.md): the two v1 arenas, Rift Bastions (the default) and Moonstone
+Gates, max 64 x 64 tiles (tech C2); `ARENA_NAMES` lists only these (the launcher's choice). The step 3 and step 9 dev
+arenas stay in `ARENAS` for the physics and piece tests (DEV_ARENAS), never offered to players. Every number the
+brief gates on comes from `skimmer_metrics.metrics()` (BFS and formulas; the tests print a table per arena)."""
 
 TILE = 32
 WALL = "#"
@@ -115,4 +118,112 @@ ARENAS["Ley Crossing"] = {
     "grid": mirrored(CROSSING_LEFT),
     "blurb": "A dev arena with every map piece: ley currents, portal stones, warded ramparts, a neutral banner stand.",
 }
-ARENA_NAMES = list(ARENAS)
+
+# ------------------------------------------------------------------------------------------------ v1 arenas (step 11)
+# Both share the bastion: the banner stand sits behind a 3-tile parapet inside a round walled yard (every yard tile
+# within the 6-tile base zone), the spawns in two roofed alcoves at the back that look only into the yard, and one
+# 3-wide gate east with a baffle in front of it. So nobody outside the base zone sees a spawn from more than 8 tiles
+# (the 3 s shield wins that duel), and an attacker has cover on the approach.
+#
+# Arena 1 teaches drift, chasms, currents and the warded rampart: a sunken rift (6 x 5 chasm) in mid-field with a
+# lane round it either side; a ley current along the north lane speeds you out of your half, and a carrier coming
+# home must go round it (with it 440 px/s, against it a carrier is pushed back); one warded rampart a side on the
+# south lane throws back a careless skid at 0.8 of its speed and gives the bouncing beam a bank-shot face.
+RIFT_LEFT = [
+    "########################",
+    "#.......................",
+    "#.......................",
+    "#.....................##",
+    "#........##.>>>>>>>...##",
+    "#........##.>>>>>>>...##",
+    "#.....................##",
+    "#.......................",
+    "#......................*",
+    "#############......##...",
+    "#############......##...",
+    "#############......##..#",
+    "##ss.....####..........#",
+    "#####.....###....##.....",
+    "#..........##....##.....",
+    "#..........##.##.....ooo",
+    "#......#......##.....ooo",
+    "#....1.#......##.....ooo",
+    "#......#......##.....ooo",
+    "#..........##.##.....ooo",
+    "#..........##....##.....",
+    "#####.....###....##.....",
+    "##ss.....####..........#",
+    "#############......##..#",
+    "#############......##...",
+    "#############......##...",
+    "#.......................",
+    "#................%%.....",
+    "#................%%...##",
+    "#........##......%%...##",
+    "#........##...........##",
+    "#............*........##",
+    "#.......................",
+    "#.......................",
+    "########################",
+]
+
+# Arena 2 adds portal stones and the neutral banner stand. Two stone pairs (north, south) jump from just outside your
+# gate to just outside the enemy's: the fast way out, but a carrier can't use them, so the way home is the long way
+# (the brief bounds it: carrier route <= 1.5 x the portal route). Ley currents fill the strip in front of each gate,
+# pushing out: they speed attackers away from their own gate and push them back at the enemy's, so a carrier
+# escapes the enemy base fast and must go round its own team's current to get in. The neutral banner sits on a
+# plaza on the mirror line between the two lanes, with a 6 x 3 chasm across the mirror line north and south of it.
+# No stone has a chasm within 3 tiles (a skiff keeps its velocity through a stone).
+MOONSTONE_LEFT = [
+    "########################",
+    "#.......................",
+    "#.......................",
+    "#.....................%%",
+    "#........##...........%%",
+    "#........##.............",
+    "#........##............*",
+    "#.......................",
+    "#.................p.....",
+    "#############........ooo",
+    "#############........ooo",
+    "#############........ooo",
+    "##ss.....####...........",
+    "#####.....###...>>>.....",
+    "#..........##...>>>.##..",
+    "#..........##.##>>>.....",
+    "#......#......##>>>.....",
+    "#....1.#......##>>>....n",
+    "#......#......##>>>.....",
+    "#..........##.##>>>.....",
+    "#..........##...>>>.##..",
+    "#####.....###...>>>.....",
+    "##ss.....####...........",
+    "#############........ooo",
+    "#############........ooo",
+    "#############........ooo",
+    "#.................q.....",
+    "#.......................",
+    "#........##.............",
+    "#........##.............",
+    "#........##...........##",
+    "#...........*.........##",
+    "#.......................",
+    "#.......................",
+    "########################",
+]
+
+V1_ARENAS = {
+    "Rift Bastions": {
+        "grid": mirrored(RIFT_LEFT),
+        "blurb": "Two bastions over a sunken rift: brake before the chasm edge, ride the ley current out (a banner "
+                 "carrier must go round it) and bank shots off the warded rampart.",
+    },
+    "Moonstone Gates": {
+        "grid": mirrored(MOONSTONE_LEFT),
+        "blurb": "Portal stones are the fast way out but never the way home (a carrier can't use them); fight over "
+                 "the neutral banner mid-field, which never goes home on its own.",
+    },
+}
+DEV_ARENAS = list(ARENAS)  # the step 3 / step 9 dev arenas: tests only, not in the launcher
+ARENAS = {**V1_ARENAS, **ARENAS}
+ARENA_NAMES = list(V1_ARENAS)
