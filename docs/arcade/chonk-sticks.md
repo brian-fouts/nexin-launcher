@@ -1575,3 +1575,13 @@ a Wall or the stall). Step 2 calls it server-side.
 5. Placement tests: Wall in the water from a land caster, across the own waterline (gap 0), refused 40 off a
    waterline / the fountain / another Wall / the top edge, refused on the enemy side; mine and totem on water and land
    spots, inside the fountain refused, touching it allowed, inside a Wall refused, mines 44 apart.
+
+### River review (game-designer, 2026-12-12): fountain stays r 45, band changed
+The owner asked for a real fountain mid-river, so r 45 stays (r 10-15 would be smaller than a chonk and read as a
+post). My 12-20% guess was wrong: a circle at the centre of every cross-river line blocks more than that. What counts is
+the share of lines a base hook can actually fly (<= 818): **28.3%**. That is the same kind of number as the old rock
+shadow band (15-30% of the bank hidden), and the fountain now does the rocks' job: one central piece of cover
+that both teams share. The KD is unchanged because the effect is symmetric, a blocked throw bounces off the circle
+normal rather than vanishing, and Bouncy gains from it. **New band: in-reach block share 20-32%** (the strip-to-strip
+34.8% is printed only). Step 9 adds a watch: if live 5v5 matches run > 1.8x their pre-inventory length, a smaller
+fountain (r 30-35) is the first retune.
