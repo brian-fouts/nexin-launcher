@@ -6,11 +6,13 @@
 #   scripts/queue.sh run [--name LABEL] -- <command> [args...]   wait for our turn, run it, exit with its status
 #   scripts/queue.sh status                                       the running job and the waiting ones, in order
 #
-# deploy.sh, build-push.sh, test-backend.sh, test-frontend.sh and art-image.sh queue themselves; anything else that
-# uses Docker (docker build/run/compose, docker system prune) goes through `scripts/queue.sh run -- ...`.
+# build-push.sh, test-backend.sh, test-frontend.sh and art-image.sh queue themselves; anything else that uses Docker
+# (docker build/run/compose, docker system prune) goes through `scripts/queue.sh run -- ...`. deploy.sh is NOT queued
+# as a whole (its Docker steps queue one by one): a deploy waiting for the deploy lock inside a slot deadlocked the
+# lock holder, whose own steps queued behind it (2026-12-12). Never wrap deploy.sh in `queue.sh run`.
 #
 # Order: each job writes a ticket <enqueue time in µs>.<pid>; the oldest live ticket runs, the rest wait.
-# Nested: the job's command sees NEXIN_QUEUE_HELD, so the scripts it calls (deploy -> tests -> build-push) run
+# Nested: the job's command sees NEXIN_QUEUE_HELD, so the scripts it calls (e.g. art-image -> build) run
 #   directly instead of queueing behind their own parent.
 # Dead jobs: a ticket whose process is gone (killed, crashed, machine slept and it died) is dropped.
 # Hung jobs: a job running longer than NEXIN_QUEUE_TTL seconds (default 7200) is skipped with a warning (not killed).

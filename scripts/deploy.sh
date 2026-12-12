@@ -33,6 +33,11 @@
 #        DRY_RUN=1 scripts/deploy.sh ...     print the steps, change nothing
 #        SKIP_TESTS=1 ...                    only when the tests were just run on this exact commit
 #
+# Queue: deploy.sh itself never takes a scripts/queue.sh slot; only its Docker steps (test-*.sh, build-push.sh) queue,
+# each on its own. A deploy that held the slot while waiting for the deploy lock blocked the lock holder's queued
+# test-backend for 45 minutes (2026-12-12). Started inside a slot anyway (`queue.sh run -- deploy.sh`, an old copy),
+# it doesn't wait for a busy lock: it stops at once.
+#
 # Lock: <main checkout>/.git/deploy.lock (a directory: pid, started, info). A second deploy waits for it, printing who
 # holds it, up to DEPLOY_LOCK_WAIT seconds (default 2700), then gives up. A lock whose process is gone, or older than
 # DEPLOY_LOCK_TTL seconds (default 3600: a hung deploy), is stale and taken over. Released when the deploy exits.
@@ -407,7 +412,13 @@ main() {
   main_co=$(main_checkout "$SRC_ROOT")
   LOCK_DIR="$(git_common_dir "$SRC_ROOT")/deploy.lock"
   trap cleanup EXIT
-  acquire_lock "deploy $*"
+  if [[ -n "${NEXIN_QUEUE_HELD:-}" ]]; then  # inside a queue slot: waiting here would block the lock holder's Docker steps
+    LOCK_WAIT=0 acquire_lock "deploy $*" 2> /dev/null || {
+      echo "another deploy holds the deploy lock and this deploy runs inside a scripts/queue.sh slot: not waiting (the" \
+        "lock holder's Docker steps would queue behind this slot: deadlock). Run scripts/deploy.sh directly." >&2; exit 1; }
+  else
+    acquire_lock "deploy $*"
+  fi
   DEPLOY_WT=$(make_worktree "$SRC_ROOT"); ROOT=$DEPLOY_WT
   export SECRETS_DIR="${SECRETS_DIR:-$main_co/infra/secrets}" TF_DIR="${TF_DIR:-$main_co/infra/terraform/proxy}"
   cd "$ROOT"
@@ -475,7 +486,5 @@ main() {
   echo "deployed: $* ($built), pushed to GitHub"
 }
 
-if [[ "${DEPLOY_LIB_ONLY:-0}" != 1 ]]; then
-  [[ -n "${NEXIN_QUEUE_HELD:-}" || "${NEXIN_QUEUE:-on}" == off ]] || exec "$ROOT/scripts/queue.sh" run --name "deploy $*" -- "$SELF" "$@"  # one Docker job at a time (scripts/queue.sh)
-  main "$@"
-fi
+# Not queued as a whole (see "Queue" above): its Docker steps queue themselves.
+[[ "${DEPLOY_LIB_ONLY:-0}" == 1 ]] || main "$@"

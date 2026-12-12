@@ -28,10 +28,15 @@ setup() { # fresh origin with arcade + matchmaker kustomizations, fake build-pus
   done
   cat > "$T/seed/scripts/build-push.sh" <<'B'
 #!/usr/bin/env bash
-# fake: "build" each service at HEAD, optionally run a hook (another deploy pushing meanwhile)
+# fake: "build" each service at HEAD, optionally run a hook (another deploy pushing meanwhile). Queues like the real one.
+if [[ -z "${NEXIN_QUEUE_HELD:-}" && "${NEXIN_QUEUE:-on}" != off ]]; then
+  [[ -z "${FAKE_PRE_QUEUE_SLEEP:-}" ]] || sleep "$FAKE_PRE_QUEUE_SLEEP"
+  exec "$(dirname "$0")/queue.sh" run --name "build-push $*" -- "$0" "$@"
+fi
 tag=${FAKE_TAG:-$(git rev-parse --short=12 HEAD)}
 [[ -z "${FAKE_DURING_BUILD:-}" ]] || bash -c "$FAKE_DURING_BUILD"
 [[ -z "${FAKE_BUILD_SLEEP:-}" ]] || sleep "$FAKE_BUILD_SLEEP"
+[[ -z "${FAKE_QUEUE_SNAPSHOT:-}" ]] || cat "$NEXIN_QUEUE_DIR"/*.ticket 2> /dev/null | sed -n 's/^name=//p' >> "$FAKE_QUEUE_SNAPSHOT"
 for s in "$@"; do
   [[ " ${FAKE_OMIT:-} " != *" $s "* ]] || continue  # simulate a service that never reaches the tag list
   echo "$s x/loadstone-gaming/$s:$tag" >> "$TAGS_FILE"
@@ -43,7 +48,7 @@ B
 cd "$(dirname "$0")"
 echo "apply arcade-frontend=$(awk '/name: arcade-frontend/{h=1} h&&/newTag/{gsub(/"/,"",$2);print $2;exit}' arcade/kustomization.yaml) matchmaker-frontend=$(awk '/name: matchmaker-frontend/{h=1} h&&/newTag/{gsub(/"/,"",$2);print $2;exit}' matchmaker/kustomization.yaml)" >> "$LOG"
 A
-  cp "$DIR/deploy.sh" "$T/seed/scripts/deploy.sh"
+  cp "$DIR/deploy.sh" "$T/seed/scripts/deploy.sh"; cp "$DIR/queue.sh" "$T/seed/scripts/queue.sh"
   chmod +x "$T/seed/scripts/"*.sh "$T/seed/infra/k8s/apply.sh"
   git -C "$T/seed" add -A && git -C "$T/seed" commit -q -m init
   git -C "$T/seed" remote add origin "$T/origin.git" && git -C "$T/seed" push -q origin main
@@ -88,6 +93,33 @@ a=$(origin_tag arcade arcade-frontend); m=$(origin_tag matchmaker matchmaker-fro
 check "concurrent: both tags pinned on origin/main" "yes yes" "$([[ $a != 000000000000 ]] && echo yes) $([[ $m != 000000000000 ]] && echo yes)"
 check "concurrent: last apply has both tags" "apply arcade-frontend=$a matchmaker-frontend=$m" "$(tail -1 "$LOG")"
 check "concurrent: the second deploy waited for the lock" 1 "$(grep -c 'waiting for the deploy lock' "$T/out2")"
+
+# 3b. With the Docker queue on (2026-12-12 deadlock: a deploy held the queue slot while waiting for the deploy lock,
+#     and the lock holder's own queued test-backend waited behind it for 45 min). A deploy never holds a slot while
+#     it waits for the lock: only its Docker steps queue.
+setup
+export NEXIN_QUEUE_DIR="$T/q"; rm -rf "$NEXIN_QUEUE_DIR"
+git -C "$T/src" commit -q --allow-empty -m "work" && git -C "$T/src" push -q origin HEAD:main
+NEXIN_QUEUE=on FAKE_BUILD_SLEEP=2 FAKE_QUEUE_SNAPSHOT="$T/snap" deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
+sleep 0.7
+NEXIN_QUEUE=on FAKE_BUILD_SLEEP=1 deploy matchmaker-frontend > "$T/out2" 2>&1 & p2=$!
+wait $p1; r1=$?; wait $p2; r2=$?
+check "queued: both deploys succeed" "0 0" "$r1 $r2"
+check "queued: the second waited for the lock" 1 "$(grep -c 'waiting for the deploy lock' "$T/out2")"
+check "queued: while the first built, the queue held only its build (no deploy waiting in a slot)" "build-push arcade-frontend" \
+  "$(sort -u "$T/snap" | paste -sd'|' -)"
+check "queued: both tags pinned" "yes yes" "$([[ $(origin_tag arcade arcade-frontend) != 000000000000 ]] && echo yes) $([[ $(origin_tag matchmaker matchmaker-frontend) != 000000000000 ]] && echo yes)"
+# A deploy started inside a queue slot (queue.sh run -- deploy.sh, or an older copy that queued itself) while another
+# deploy holds the lock stops at once instead of blocking the holder's Docker steps until LOCK_WAIT runs out.
+git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 2" && git -C "$T/src" push -q origin HEAD:main
+NEXIN_QUEUE=on FAKE_PRE_QUEUE_SLEEP=2 deploy arcade-frontend > "$T/out1" 2>&1 & p1=$!
+sleep 0.7; s0=$(date +%s)
+(cd "$T/src" && NEXIN_QUEUE=on DEPLOY_LOCK_WAIT=30 scripts/queue.sh run --name "deploy mm" -- scripts/deploy.sh matchmaker-frontend) > "$T/out2" 2>&1; r2=$?
+s1=$(date +%s); wait $p1; r1=$?
+check "slot: the lock holder finishes" 0 "$r1"
+check "slot: the deploy inside a queue slot stops at once, saying why" "1 yes 1" \
+  "$r2 $( (( s1 - s0 < 10 )) && echo yes) $(grep -c 'runs inside a scripts/queue.sh slot: not waiting' "$T/out2")"
+unset NEXIN_QUEUE_DIR
 
 # 4. Release-based arcade-backend (feedback 2026-12-08 step 16): deploys never wait, 3 live releases at most, the
 #    oldest stopped and its sessions logged, drained ones removed, the old single Deployment removed after the first.

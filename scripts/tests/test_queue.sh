@@ -61,10 +61,12 @@ kill -0 "$holder" 2> /dev/null; check "hung job not killed" 0 $?
 kill "$holder"; wait "$holder" 2> /dev/null
 
 # the Docker scripts queue themselves
-for s in deploy.sh build-push.sh test-backend.sh test-frontend.sh art-image.sh; do
+for s in build-push.sh test-backend.sh test-frontend.sh art-image.sh; do
   grep -q 'NEXIN_QUEUE_HELD:-}" || "${NEXIN_QUEUE:-on}" == off ]] || exec "$ROOT/scripts/queue.sh" run' "$DIR/$s"
   check "$s queues itself" 0 $?
 done
+# ...but deploy.sh doesn't: waiting for the deploy lock inside a slot deadlocked the lock holder (2026-12-12)
+grep -q 'exec "$ROOT/scripts/queue.sh" run' "$DIR/deploy.sh"; check "deploy.sh does not queue itself (its Docker steps do)" 1 $?
 # ...for real: test-backend.sh with a fake docker waits behind a live job, and runs inside a held turn
 cat > "$T/docker" <<'SH'
 #!/usr/bin/env bash
