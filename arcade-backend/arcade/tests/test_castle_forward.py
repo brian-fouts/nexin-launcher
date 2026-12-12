@@ -2,6 +2,7 @@
 backwards. ever. they move towards the enemy castle, and engage in combat with obstacles between them and the
 castle")."""
 import bisect
+import math
 import random
 import time
 
@@ -27,6 +28,9 @@ def decode(wire):
     return out
 
 
+EXACT = []  # per match: the units' exact (team, x, y, kind) at each sample (the server's, before rounding)
+
+
 @pytest.fixture(scope="module")
 def matches():
     """Two seeded all-bot matches (4 min at most each), `wire_units` sampled every 2nd tick (the 10 Hz the client gets).
@@ -36,16 +40,18 @@ def matches():
     for seed in (1, 2):
         g = C.Game({"starting_gold": 600}, random.Random(seed))
         g.begin()
-        samples = []
+        samples, exact = [], []
         for i in range(4 * 60 * C.TICK):
             g.step(1 / C.TICK)
             if i % 2:
                 wire = g.wire_units()
                 assert len(wire) % 5 == 0  # 5 numbers a unit: no new snapshot fields (L6)
                 samples.append(decode(wire))
+                exact.append({u["id"]: (u["team"], u["x"], u["y"], u["kind"]) for u in g.units.values()})
             if g.result:
                 break
         runs.append(samples)
+        EXACT.append(exact)
     took = time.perf_counter() - t0
     print(f"castle forward matches: {sum(map(len, runs))} samples in {took:.1f} s")
     assert took <= 30
@@ -215,3 +221,35 @@ def test_a_spawn_appears_at_its_buildings_front_edge_inside_its_own_slot(team):
         u = next(iter(g.units.values()))
         assert u["x"] == b["x"] + C.fwd(team) * (C.FOOT - C.UNIT_R) and u["y"] == b["y"], kind
         assert C.slot_at(team, u["x"], u["y"]) == (cx, cy), kind  # its own zone, no other building's slot
+
+
+def test_no_unit_ever_crabs(matches):
+    """Verifier 2026-12-12 (Done means 4, "no crabbing > 0.5 cells/s"): the client faces at most 60 degrees off forward,
+    so the part of a unit's move across its facing is the part across the nearest cone edge; between two samples it is
+    <= Y_HELD (37.5 u/s) for every unit of both matches (was up to ~50, and 121 with the friends' push)."""
+    sin60, cos60, dt = math.sin(math.pi / 3), math.cos(math.pi / 3), 2 / C.TICK
+    worst, n = 0.0, 0
+    for exact in EXACT:
+        prev = {}
+        for snap in exact:
+            for uid, (team, x, y, kind) in snap.items():
+                if uid in prev:
+                    dx, dy = (x - prev[uid][0]) * C.fwd(team), abs(y - prev[uid][1])
+                    lateral = max(0.0, dy * cos60 - dx * sin60) / dt
+                    assert lateral <= C.Y_HELD + 1e-6, (uid, kind, dx, dy)
+                    worst, n = max(worst, lateral), n + 1
+            prev = {uid: (x, y) for uid, (_, x, y, _) in snap.items()}
+    print(f"crabbing: worst {worst:.1f} u/s across the facing over {n} unit samples")
+    assert n > 10000
+
+
+def test_the_friends_push_never_makes_a_unit_faster_than_its_speed():
+    for team in (0, 1):
+        g = game()
+        x, y = C.W / 2, C.CASTLE_Y
+        g.units = {i: unit(i, "archer", team, x + (i % 3) * 3, y + (i // 3) * 3) for i in range(1, 10)}  # a tight clump
+        before = {i: (u["x"], u["y"]) for i, u in g.units.items()}
+        tick(g, buildings=False)
+        for i, u in g.units.items():
+            moved = math.hypot(u["x"] - before[i][0], u["y"] - before[i][1])
+            assert moved <= C.UNITS["archer"]["speed"] / C.TICK + 1e-9, (team, i, moved)

@@ -110,6 +110,9 @@ HOLD_REACH = 300
 # reached 95 u/s side-on); a unit's body radius (targets, the front-edge spawn)
 Y_HELD = 37.5
 UNIT_R = 10
+# ... and no unit ever crabs (verifier 2026-12-12): a move more than CONE (60 degrees) off forward is cut to Y_HELD u/s
+# sideways (|dy| <= max(Y_HELD dt, tan 60 x the x step)); the friends' push never makes it faster than its speed
+TAN_CONE = math.tan(math.radians(60))
 # the Harpy's shriek (brief "Step 3a: Harpy aggro + shriek", flat numbers: no level scaling, no damage, no bounty, no
 # move): every SHRIEK_CD s (first one at a random phase after spawn), a Harpy with no enemy flier within its aggro and an
 # enemy ground unit within SHRIEK_R slows the SHRIEK_N nearest of them (not-yet-slowed first): their attack interval is
@@ -828,10 +831,11 @@ class Game(BaseGame):
                         d = dist(u["x"], u["y"], tx, ty)
             ahead, ycap = fwd(u["team"]), Y_HELD * dt
             if (pos is None or held) and d <= spec["speed"] * dt:  # at its escort spot or the line: stand there
-                on = (tx - u["x"]) * ahead > 0
-                if on:  # never a step back (not_behind)
+                step = max(0.0, (tx - u["x"]) * ahead)
+                if step > 0:  # never a step back (not_behind)
                     u["x"] = tx
-                u["y"] += clamp(ty - u["y"], -ycap, ycap) if held or not on else ty - u["y"]
+                lim = ycap if held else max(ycap, TAN_CONE * step)
+                u["y"] += clamp(ty - u["y"], -lim, lim)
                 continue
             # move, with a little push away from friends so they don't stack
             mx, my = (tx - u["x"]) / (d or 1), (ty - u["y"]) / (d or 1)
@@ -842,16 +846,19 @@ class Game(BaseGame):
                     if dd < 18:
                         sx += (u["x"] - v["x"]) or self.rng.uniform(-1, 1)
                         sy += (u["y"] - v["y"]) or self.rng.uniform(-1, 1)
-            want = u["x"] + (mx + sx * 0.05) * spec["speed"] * dt
-            nx = clamp(want, 10, W - 10)
-            dy = (my + sy * 0.05) * spec["speed"] * dt
-            if (nx - u["x"]) * ahead > 0:  # never a step back, whatever the goal or the push (not_behind)
+            vx, vy = mx + sx * 0.05, my + sy * 0.05
+            vn = math.hypot(vx, vy)
+            if vn > 1:  # the push bends the step, never speeds it up
+                vx, vy, vn = vx / vn, vy / vn, 1.0
+            if not held and vx * ahead > 0 and abs(vy) > TAN_CONE * vx * ahead:  # off the cone, ahead: the cone's edge
+                vx, vy = ahead * 0.5 * vn, math.copysign(0.8660254037844386 * vn, vy)
+            nx = clamp(u["x"] + vx * spec["speed"] * dt, 10, W - 10)
+            step = (nx - u["x"]) * ahead
+            if step > 0:  # never a step back, whatever the goal or the push (not_behind)
                 u["x"] = nx
-                if nx != want or held:  # clamped at the map's edge, or held: a slow sidestep
-                    dy = clamp(dy, -ycap, ycap)
-            else:  # its x step is clamped: no fast side-on slide either (plan "Feedback 2026-12-12" step 1)
-                dy = clamp(dy, -ycap, ycap)
-            u["y"] = clamp(u["y"] + dy, 20, H - 20)
+            # sideways: held, x clamped (step 0) or off the 60 degree cone, at most Y_HELD u/s (no crabbing)
+            lim = ycap if held else max(ycap, TAN_CONE * max(0.0, step))
+            u["y"] = clamp(u["y"] + clamp(vy * spec["speed"] * dt, -lim, lim), 20, H - 20)
 
     def _escort(self, u):
         """Where an air-only unit with no flier to fight goes (brief "Gargoyle", now the Harpy): ESCORT_BEHIND behind its team's
