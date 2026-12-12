@@ -708,3 +708,57 @@ def test_room_memory():
     used = sum(s.size_diff for s in snap.compare_to(base, "filename"))
     print(f"\nR1 skimmer room memory: {used / 1e6:.2f} MB")
     assert used <= 10e6
+
+
+# ------------------------------------------------------------------------------- prediction trace (step 6, T7)
+TRACE_FRONT = os.path.join(os.path.dirname(__file__), "..", "..", "..", "arcade-frontend", "src", "games",
+                           "skimmerTrace.fixture.json")
+# (start x, y, vx, vy in px), carrier?, [(ticks, mx, my), ...]: free accel + coast into a rampart, a wall slide, an
+# inside-corner hit, a carrier, the max-speed clamp, and a centre inside a rampart (the nearest-side push).
+TRACE_CASES = [
+    ((112.0, 176.0, 0.0, 0.0), False, [(30, 1.0, 0.0), (20, 0.0, 0.0)]),
+    ((176.0, 45.0, 200.0, -200.0), False, [(20, 0.71, -0.71)]),
+    ((144.0, 160.0, 0.0, 0.0), False, [(30, 0.71, -0.71)]),
+    ((768.0, 304.0, 0.0, 0.0), True, [(20, 0.0, 1.0), (20, -1.0, 0.0)]),
+    ((768.0, 48.0, 600.0, 0.0), False, [(10, 0.0, 0.0)]),
+    ((210.0, 112.0, 0.0, 0.0), False, [(3, 0.0, 0.0)]),
+]
+
+
+def skimmer_trace():
+    """The server's own movement (Game.move: the exact-drag integration, clamp and wall slide) over scripted inputs on
+    the default arena. The client's prediction replays the same cases from skimmerTrace.fixture.json (vitest)."""
+    g, a, _ = duel()
+    out = {"arena": g.arena.name, "grid": g.arena.grid, "cases": []}
+    for (x, y, vx, vy), carrier, script in TRACE_CASES:
+        a.x, a.y, a.vx, a.vy = x, y, vx, vy
+        a.carry = 1 if carrier else None
+        ticks = []
+        for n, mx, my in script:
+            for _ in range(n):
+                a.mx, a.my = mx, my
+                g.move(a, DT)
+                ticks.append([a.x, a.y, a.vx, a.vy])
+        out["cases"].append({"start": [x, y, vx, vy], "carrier": carrier, "script": [list(s) for s in script],
+                             "ticks": ticks})
+    a.carry = None
+    return out
+
+
+def test_prediction_trace_fixture_matches_the_server():
+    """T7 / step 6: the client fixture holds what the server's move() does now (regenerate with
+    SKIMMER_WRITE_TRACE=1 after a physics change; the vitest then checks the client against it)."""
+    want = skimmer_trace()
+    assert any(abs(t[3]) < 1e-9 for t in want["cases"][1]["ticks"])  # the slide case touches the rampart
+    if os.environ.get("SKIMMER_WRITE_TRACE"):
+        with open(TRACE_FRONT, "w") as f:
+            json.dump(want, f, separators=(",", ":"))
+            f.write("\n")
+    if os.path.exists(TRACE_FRONT):  # a full checkout (the Docker test mounts only the backend)
+        with open(TRACE_FRONT) as f:
+            got = json.load(f)
+        assert got["grid"] == want["grid"] and len(got["cases"]) == len(want["cases"])
+        for gc, wc in zip(got["cases"], want["cases"]):
+            assert gc["start"] == wc["start"] and gc["script"] == wc["script"]
+            for gt, wt in zip(gc["ticks"], wc["ticks"]):
+                assert gt == pytest.approx(wt, abs=1e-6)

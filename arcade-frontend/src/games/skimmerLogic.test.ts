@@ -3,7 +3,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import fixture from "./skimmerPhys.fixture.json";
+import trace from "./skimmerTrace.fixture.json";
 import {
+  DT, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
   CAMERA_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, VIEW_TILES_H, boltAt, chunkRects, chunkScale, clampCamera,
   clockText, deathText, fallLook, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
 } from "./skimmerLogic";
@@ -89,7 +91,9 @@ describe("interpolation (C4)", () => {
     expect(r.map((s) => [s.id, s.x, s.y])).toEqual([["new", 7, 8]]);
   });
   it("a bolt is extrapolated along its velocity", () => {
-    expect(boltAt([1, 100, 200, 600, -300, 0], 0.1)).toEqual([160, 170]);
+    const out = { x: 0, y: 0 };
+    expect(boltAt([1, 100, 200, 600, -300, 0], 0.1, out)).toBe(out); // C4: written into a scratch object
+    expect(out).toEqual({ x: 160, y: 170 });
   });
 });
 
@@ -147,5 +151,131 @@ describe("no fog (owner 2026-12-12)", () => {
   it("the client has no fog layer", () => {
     const src = readFileSync(new URL("./skimmer.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
     expect(src).not.toMatch(/fog/i);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ prediction (step 6)
+
+describe("own-skiff prediction: the server's movement (T7)", () => {
+  const grid = new TileGrid(trace.grid);
+  it("the trace fixture is the default arena with its walls and chasms", () => {
+    expect(grid.cols).toBe(48);
+    expect(grid.wall(0, 0) && grid.wall(-1, 5) && grid.wall(48, 5)).toBe(true);
+    expect(grid.wall(1, 1)).toBe(false);
+    expect(grid.chasmAt(19.5 * 32, 3.5 * 32)).toBe(true);
+  });
+  it("moveSkiff reproduces the server's Game.move tick for tick (accel, coast, wall slide, corner, carrier, clamp)", () => {
+    for (const cs of trace.cases) {
+      const b = { x: cs.start[0], y: cs.start[1], vx: cs.start[2], vy: cs.start[3] };
+      const thrust = PHYS.thrust * (cs.carrier ? PHYS.carrier_thrust : 1);
+      let k = 0;
+      for (const [n, mx, my] of cs.script) for (let i = 0; i < n; i++) {
+        moveSkiff(b, mx, my, thrust, grid);
+        const w = cs.ticks[k++];
+        expect(Math.abs(b.x - w[0]) + Math.abs(b.y - w[1]) + Math.abs(b.vx - w[2]) + Math.abs(b.vy - w[3]), `${cs.start} tick ${k}`).toBeLessThan(1e-6);
+      }
+    }
+  });
+  it("the fixed tick is the server's (1/30 s)", () => expect(DT).toBeCloseTo(1 / 30, 12));
+});
+
+/** A server that runs the same physics and applies each input when it arrives (RTT/2 later); its snapshots go back
+ *  RTT/2 later still, every second tick (15 Hz), echoing the last seq it processed. */
+function lockstep(rttMs: number, script: (tick: number) => [number, number], ticks: number, opts: { errAt?: number; err?: number } = {}) {
+  const grid = new TileGrid(trace.grid);
+  const p = new OwnPredictor();
+  const srv = { x: 24 * 32, y: 9.5 * 32, vx: 0, vy: 0, seq: 0, mx: 0, my: 0 };
+  const up: { at: number; seq: number; mx: number; my: number }[] = [];
+  const down: { at: number; me: any }[] = [];
+  const gaps: number[] = [];
+  let seq = 0, lmx = NaN, lmy = NaN;
+  p.reconcile(srv, 0, 0, grid, PHYS.thrust); // spawn
+  for (let k = 0; k < ticks; k++) {
+    const now = k * DT * 1000;
+    const [mx, my] = script(k);
+    if (k % 2 === 0 || mx !== lmx || my !== lmy) { lmx = mx; lmy = my; seq++; p.input(seq, mx, my, now); up.push({ at: now + rttMs / 2, seq, mx, my }); }
+    while (up.length && up[0].at <= now) { const u = up.shift()!; srv.mx = u.mx; srv.my = u.my; srv.seq = u.seq; }
+    moveSkiff(srv, srv.mx, srv.my, PHYS.thrust, grid);
+    if (opts.errAt === k) srv.x += opts.err!;
+    if (k % 2 === 1) down.push({ at: now + rttMs / 2, me: { ...srv } });
+    while (down.length && down[0].at <= now) { p.reconcile(down.shift()!.me, p.hd, now, grid, PHYS.thrust); gaps.push(p.gap); }
+    p.advance(DT, grid, PHYS.thrust);
+  }
+  return { p, srv, gaps, grid };
+}
+
+describe("own-skiff prediction: reconcile (C6)", () => {
+  const zigzag = (k: number): [number, number] => (Math.floor(k / 20) % 2 ? [1, 0] : [0, 1]);
+  it("at the live ping (~185 ms) the prediction agrees with the server: gaps stay a few px, never a snap", () => {
+    const { p, gaps } = lockstep(185, zigzag, 300);
+    expect(p.rttMs()).toBeGreaterThan(150);
+    expect(p.rttMs()).toBeLessThan(260);
+    const late = gaps.slice(20);
+    expect(Math.max(...late)).toBeLessThan(PREDICT.snapPx);
+    expect(late.reduce((a, b) => a + b, 0) / late.length).toBeLessThan(6);
+    expect(p.replayed).toBeLessThanOrEqual(PREDICT.maxReplay);
+  });
+  it("replays at most 10 ticks however long the round trip", () => {
+    const { p } = lockstep(600, zigzag, 200);
+    expect(p.replayed).toBe(PREDICT.maxReplay);
+  });
+  it("a gap under 20 px never snaps: the drawn skiff stays put and the gap fades out within 100 ms", () => {
+    const grid = new TileGrid(trace.grid);
+    const p = new OwnPredictor();
+    p.reconcile({ x: 400, y: 300, vx: 0, vy: 0, seq: 0 }, 0, 0, grid, PHYS.thrust);
+    const x0 = p.drawX();
+    p.reconcile({ x: 415, y: 300, vx: 0, vy: 0, seq: 0 }, 0, 10, grid, PHYS.thrust); // the server says 15 px right
+    expect(p.gap).toBeCloseTo(15, 6);
+    expect(p.drawX()).toBeCloseTo(x0, 6); // no jump this frame
+    for (let t = 0; t < 100; t += 1000 / 60) p.advance(1 / 60, grid, PHYS.thrust);
+    expect(Math.abs(p.drawX() - 415)).toBeLessThan(15 * 0.05); // converged
+    expect(Math.abs(p.ox)).toBeLessThan(0.75);
+  });
+  it("a gap of 64 px or more snaps at once", () => {
+    const grid = new TileGrid(trace.grid);
+    const p = new OwnPredictor();
+    p.reconcile({ x: 400, y: 300, vx: 0, vy: 0, seq: 0 }, 0, 0, grid, PHYS.thrust);
+    p.reconcile({ x: 480, y: 300, vx: 0, vy: 0, seq: 0 }, 0, 10, grid, PHYS.thrust);
+    expect(p.drawX()).toBe(480);
+  });
+  it("a server correction mid-run (a 30 px knock) converges back to the server", () => {
+    // 90 ticks: the run ends before it reaches the chasm at x 1056 (this test server has no fall)
+    const { p, gaps } = lockstep(185, (k) => (k < 60 ? [0, 1] : [1, 0]), 90, { errAt: 40, err: -30 });
+    expect(Math.max(...gaps.slice(15))).toBeGreaterThan(20); // the knock arrives as a gap...
+    expect(Math.max(...gaps.slice(15))).toBeLessThan(PREDICT.snapPx); // ...smoothed, not snapped
+    expect(Math.max(...gaps.slice(-10))).toBeLessThan(6); // and the prediction agrees again
+    expect(Math.abs(p.ox) + Math.abs(p.oy)).toBeLessThan(6);
+  });
+  it("the round trip is the smallest send -> first-echo time", () => {
+    const grid = new TileGrid(trace.grid);
+    const p = new OwnPredictor();
+    p.input(1, 0, 0, 0); p.input(2, 0, 0, 50); p.input(3, 0, 0, 100);
+    p.reconcile({ x: 400, y: 300, vx: 0, vy: 0, seq: 1 }, 0, 240, grid, PHYS.thrust);
+    p.reconcile({ x: 400, y: 300, vx: 0, vy: 0, seq: 2 }, 0, 230, grid, PHYS.thrust);
+    p.reconcile({ x: 400, y: 300, vx: 0, vy: 0, seq: 2 }, 0, 999, grid, PHYS.thrust); // same echo: no sample
+    p.reconcile({ x: 400, y: 300, vx: 0, vy: 0, seq: 3 }, 0, 300, grid, PHYS.thrust);
+    expect(p.rttMs()).toBe(180);
+  });
+  it("a reconcile costs well under 0.3 ms (C6)", () => {
+    const { p, grid } = lockstep(300, zigzag, 60);
+    const t0 = performance.now();
+    for (let i = 0; i < 1000; i++) p.reconcile({ x: 400 + (i % 7), y: 300, vx: 120, vy: -40, seq: 0 }, 0, 0, grid, PHYS.thrust);
+    expect((performance.now() - t0) / 1000).toBeLessThan(0.3);
+  });
+  it("stops at a chasm's edge and waits for the server's fall", () => {
+    const grid = new TileGrid(trace.grid);
+    const p = new OwnPredictor();
+    p.reconcile({ x: 17.5 * 32, y: 3.5 * 32, vx: 240, vy: 0, seq: 0 }, 0, 0, grid, PHYS.thrust); // chasm at x 19-20
+    p.input(1, 1, 0, 0);
+    for (let i = 0; i < 30; i++) p.advance(DT, grid, PHYS.thrust);
+    expect(grid.chasmAt(p.x, p.y)).toBe(true);
+    expect(p.x).toBeLessThan(20 * 32);
+    expect(p.vx).toBe(0);
+  });
+});
+
+describe("arena chunk seams", () => {
+  it("chunks overlap their neighbours by at least 2 device px at every chunk scale", () => {
+    for (const s of [0.25, 0.5, 1, 1.17, 1.5, 2]) expect(chunkPad(s) * s).toBeGreaterThanOrEqual(2 - 1e-9);
   });
 });

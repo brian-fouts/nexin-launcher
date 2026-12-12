@@ -86,6 +86,21 @@ export class Snapshots<T> {
     const first = this.buf[0].v;
     return [first, first, 1];
   }
+  /** pair() written into `out` (no tuple per frame, for draw loops with a zero-allocation budget); false if empty. */
+  pairInto(now: number, out: { a: T | undefined; b: T | undefined; t: number; bt: number }): boolean {
+    if (!this.buf.length) return false;
+    const rt = now - this.delay;
+    for (let i = this.buf.length - 1; i > 0; i--) {
+      const a = this.buf[i - 1], b = this.buf[i];
+      if (a.t <= rt) {
+        out.a = a.v; out.b = b.v; out.bt = b.t;
+        out.t = b.t > a.t ? Math.min(1, (rt - a.t) / (b.t - a.t)) : 1;
+        return true;
+      }
+    }
+    out.a = out.b = this.buf[0].v; out.bt = this.buf[0].t; out.t = 1;
+    return true;
+  }
 }
 
 /** Blend objects with an id: positions from a toward b; things only in b appear as-is. */

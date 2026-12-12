@@ -1,17 +1,20 @@
 // Skimmer Skirmish (docs/arcade/skimmer-skirmish.md): teams of hover-skiffs play capture the flag in a top-down stone
 // arena. WASD thrusts (the skiff drifts: momentum), the mouse aims the prow crystal, hold the left button for arcane
 // bolts (mana). V switches the camera (C is the Loadout, step 7). No fog of war (owner 2026-12-12).
-// Server-authoritative: this sends intent and draws the server's view. Step 3 draws flat-shape skiffs in the team dyes
-// until the art of step 5; the arena is drawn once into cached chunk canvases (C1, C2).
+// Server-authoritative: this sends intent and draws the server's view. Your own skiff is predicted (step 6: it moves
+// the moment you press, with the server's formulas, and is reconciled to each snapshot; skimmerLogic OwnPredictor);
+// everyone else is interpolated. Step 3 draws flat-shape skiffs in the team dyes until the art of step 5; the arena is
+// drawn once into cached chunk canvases (C1, C2). The draw loop allocates nothing per frame (C4): the HUD is painted
+// once per snapshot, bolts and the camera use scratch objects.
 import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  CAMERA_KEY, CHUNK, DYES, FRINGE, HINTS, HULL_LEN, InputSeq, MAGIC, PHYS, SkiffBlender, TEAM_NAMES, boltAt, chunkRects,
-  chunkScale, clampCamera, clockText, deathText, fallLook, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash,
-  viewRect, type Causes, type SkiffDraw,
+  CAMERA_KEY, CHUNK, DYES, FRINGE, HINTS, HULL_LEN, InputSeq, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  TileGrid, boltAt, chunkPad, chunkRects, chunkScale, clampCamera, clockText, deathText, fallLook, flagLine, gameZoom,
+  manaFrac, scoreText, shotsLeft, tileHash, viewRect, type Causes, type FallLook, type SkiffDraw,
 } from "./skimmerLogic";
-import { sizeCanvas, type GameClient, type GameCtx } from "./types";
+import { type GameClient, type GameCtx } from "./types";
 
 interface Static {
   arena: string; tile: number; grid: string[]; w: number; h: number; stands: number[][]; base_zone: number;
@@ -19,8 +22,14 @@ interface Static {
   causes: Causes;
 }
 
-/** Frame-part timings (tech B2: net / ships / fx / arena / hud, ms), read by scripts/skimmer-bench.mjs. */
-export interface SkimPerf { ms: Record<string, number>; frames: number[] }
+/** Frame-part timings (tech B2: net / ships / fx / arena / hud, ms), read by scripts/skimmer-bench.mjs; `pred`: the
+ *  prediction's last replay (ticks), gap (px), round trip (ms) and reconcile cost (ms, C6); `heap`: used JS heap (MB)
+ *  once a second where the browser reports it (C4's 2-minute heap check). */
+export interface SkimPerf {
+  ms: Record<string, number>; frames: number[];
+  pred: { replay: number; gap: number; rtt: number; reconcileMs: number; snaps: number };
+  heap: number[];
+}
 
 interface Particle { x: number; y: number; vx: number; vy: number; t0: number; life: number; c: string; r: number; on: boolean }
 const MAX_PARTICLES = 300; // C4: pooled
@@ -35,7 +44,18 @@ export default function skimmer(c: GameCtx): GameClient {
   const mouse = { x: 0, y: 0, down: false };
   const aim = { x: 0, y: 0 };
   const parts: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({ x: 0, y: 0, vx: 0, vy: 0, t0: 0, life: 0, c: "", r: 0, on: false }));
-  const perf: SkimPerf = { ms: { net: 0, ships: 0, fx: 0, arena: 0, hud: 0, total: 0 }, frames: [] };
+  const perf: SkimPerf = { ms: { net: 0, ships: 0, fx: 0, arena: 0, hud: 0, total: 0 }, frames: [],
+    pred: { replay: 0, gap: 0, rtt: -1, reconcileMs: 0, snaps: 0 }, heap: [] };
+  const pred = new OwnPredictor();
+  let grid: TileGrid | null = null;
+  let myThrust: number = PHYS.thrust; // a banner carrier's is lower (the server's thrust_of)
+  const names = new Map<string, string>(); // id -> name, refilled per snapshot (C4: no board.find per skiff per frame)
+  // scratch objects for the draw loop (C4)
+  const pr = { a: undefined as any, b: undefined as any, t: 0, bt: 0 };
+  const camOut: [number, number] = [0, 0];
+  const view = { x: 0, y: 0, w: 0, h: 0 };
+  const bolt = { x: 0, y: 0 };
+  const look: FallLook = { scale: 1, tilt: 0, dark: 0, shadow: 1, alpha: 1 };
   (window as any).__skimPerf = perf;
   let st: Static | null = null;
   let chunks: { x: number; y: number; w: number; h: number; cv: HTMLCanvasElement }[] = [];
@@ -75,7 +95,9 @@ export default function skimmer(c: GameCtx): GameClient {
   // ------------------------------------------------------------------------------- input
   const send = () => {
     if (!isPlayer) return;
-    c.send(input.command(keys, aim.x, aim.y, mouse.down) as unknown as Record<string, unknown>);
+    const cmd = input.command(keys, aim.x, aim.y, mouse.down);
+    pred.input(cmd.seq, cmd.mx, cmd.my, performance.now()); // predict with exactly what the server gets
+    c.send(cmd as unknown as Record<string, unknown>);
   };
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -105,6 +127,12 @@ export default function skimmer(c: GameCtx): GameClient {
   }
   c.canvas.addEventListener("contextmenu", cm);
   const timer = setInterval(send, 50);
+  const heapTimer = setInterval(() => {
+    const m = (performance as any).memory;
+    if (!m) return;
+    perf.heap.push(Math.round(m.usedJSHeapSize / 1e5) / 10);
+    if (perf.heap.length > 600) perf.heap.splice(0, 300);
+  }, 1000);
 
   // ------------------------------------------------------------------------------- particles (pooled, C4)
   const burst = (x: number, y: number, color: string, n: number, speed: number, life: number, r = 2.2) => {
@@ -125,14 +153,17 @@ export default function skimmer(c: GameCtx): GameClient {
     const s = chunkScale(st.w, st.h, dprZoom);
     if (chunks.length && Math.abs(s - chunkAt) < 0.05) return;
     chunkAt = s;
-    chunks = chunkRects(st.w, st.h, CHUNK).map((r) => {
+    const pad = chunkPad(s);
+    chunks = chunkRects(st.w, st.h, CHUNK).map((r0) => {
+      // overlap the next chunk by >= 2 device px (no 1 px seams where fractional blits meet); not past the arena
+      const r = { x: r0.x, y: r0.y, w: Math.min(r0.w + pad, st!.w - r0.x), h: Math.min(r0.h + pad, st!.h - r0.y) };
       const cv = document.createElement("canvas");
       cv.width = Math.ceil(r.w * s);
       cv.height = Math.ceil(r.h * s);
       const g = cv.getContext("2d")!;
       g.setTransform(s, 0, 0, s, -r.x * s, -r.y * s);
       drawTiles(g, r);
-      return { ...r, cv };
+      return { ...r, w: cv.width / s, h: cv.height / s, cv }; // blit the canvas at its exact scale
     });
   }
 
@@ -199,7 +230,7 @@ export default function skimmer(c: GameCtx): GameClient {
 
   // ------------------------------------------------------------------------------- drawing
   function drawSkiff(g2: CanvasRenderingContext2D, s: SkiffDraw, mine: boolean, now: number) {
-    const look = fallLook(s.fa);
+    fallLook(s.fa, look);
     const R = PHYS.radius;
     // the shadow: never rotated, a fixed offset down-right (art brief)
     if (look.shadow > 0) {
@@ -229,7 +260,11 @@ export default function skimmer(c: GameCtx): GameClient {
     g2.fillRect(-6, -7, 9, 14);
     g2.fillStyle = "rgba(255,255,255,.35)";
     g2.fillRect(-4, -1, 5, 2);
-    if (look.dark > 0) { g2.fillStyle = `rgba(7,8,12,${look.dark * 0.8})`; g2.fillRect(-L - 2, -B - 2, 2 * L + 4, 2 * B + 4); }
+    if (look.dark > 0) {
+      g2.globalAlpha = look.alpha * look.dark * 0.8; // alpha, not an rgba string per frame (C4)
+      g2.fillStyle = "#07080c"; g2.fillRect(-L - 2, -B - 2, 2 * L + 4, 2 * B + 4);
+      g2.globalAlpha = look.alpha;
+    }
     g2.restore();
     // the prow crystal + aim spur: its own rotation, to the mouse aim
     if (s.fa <= 0) {
@@ -249,7 +284,8 @@ export default function skimmer(c: GameCtx): GameClient {
       g2.beginPath(); g2.moveTo(bx, by - 16); g2.lineTo(bx - 13, by - 13 + wave); g2.lineTo(bx, by - 8); g2.fill();
     }
     if (s.sh) { // the spawn ward
-      g2.strokeStyle = `rgba(207,239,255,${0.55 + 0.25 * Math.sin(now / 90)})`; g2.lineWidth = 2;
+      g2.globalAlpha = 0.55 + 0.25 * Math.sin(now / 90);
+      g2.strokeStyle = MAGIC; g2.lineWidth = 2;
       g2.beginPath(); g2.arc(s.x, s.y, R + 6, 0, Math.PI * 2); g2.stroke();
     }
     g2.globalAlpha = 1;
@@ -323,6 +359,21 @@ export default function skimmer(c: GameCtx): GameClient {
     while (feed.length && t - feed[0].t0 > 7000) feed.shift()!.el.remove();
   }
 
+  /** Step 6: your skiff from this snapshot, replayed forward (only while alive and not falling: a fall and a
+   *  respawn are the server's to show). */
+  function reconcile(g: any) {
+    const me = g.me;
+    let row: any = null;
+    if (me) for (let i = 0; i < g.s.length; i++) if (g.s[i].id === me.id) { row = g.s[i]; break; }
+    if (!isPlayer || !grid || !me || !me.alive || !row || (row.fa ?? 0) > 0) { pred.stop(); return; }
+    myThrust = PHYS.thrust * (me.fl >= 0 ? PHYS.carrier_thrust : 1);
+    const r0 = performance.now();
+    pred.reconcile(me, row.hd, r0, grid, myThrust);
+    const p = perf.pred;
+    p.reconcileMs = 0.9 * p.reconcileMs + 0.1 * (performance.now() - r0);
+    p.replay = pred.replayed; p.gap = Math.round(pred.gap * 10) / 10; p.rtt = Math.round(pred.rttMs()); p.snaps++;
+  }
+
   function bars(g2: CanvasRenderingContext2D, w: number, h: number, me: any) {
     if (!me || !me.alive) return;
     const bw = Math.min(320, w * 0.3), x = (w - bw) / 2, y = h - 30;
@@ -340,10 +391,14 @@ export default function skimmer(c: GameCtx): GameClient {
   return {
     state(g, events, stat, now) {
       const t0 = performance.now();
-      if (stat) { st = stat; chunks = []; }
+      if (stat) { st = stat; chunks = []; grid = new TileGrid(stat.grid, stat.tile); }
       snaps.push(g, now);
       onEvents(g.ev || [], g.me, now);
       void events;
+      names.clear();
+      for (const r of g.board) names.set(r.id, r.n);
+      if (st) reconcile(g);
+      hudPaint(g); // the HUD changes only with a snapshot (15 Hz), never per frame (C4)
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - t0);
     },
     frame(now) {
@@ -352,24 +407,38 @@ export default function skimmer(c: GameCtx): GameClient {
       const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
       lastNow = now;
       shell.fit();
-      const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
+      // sizeCanvas without its tuple (C4)
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = c.canvas.clientWidth, h = c.canvas.clientHeight;
+      if (c.canvas.width !== Math.round(w * dpr) || c.canvas.height !== Math.round(h * dpr)) {
+        c.canvas.width = Math.round(w * dpr);
+        c.canvas.height = Math.round(h * dpr);
+      }
+      g2.setTransform(dpr, 0, 0, dpr, 0, 0);
       g2.fillStyle = "#0b0d12";
       g2.fillRect(0, 0, w, h);
-      const pair = snaps.pair(now);
-      if (!pair || !st) return;
-      const [a, b, t] = pair;
+      if (!snaps.pairInto(now, pr) || !st) return;
+      const b = pr.b;
       const g = b;
       const n0 = performance.now();
-      const skiffs = blender.blend(a.s, b.s, t);
+      const skiffs = blender.blend(pr.a.s, b.s, pr.t);
       const meId = g.me?.id;
-      const mine = skiffs.find((s) => s.id === meId);
+      let mine: SkiffDraw | undefined;
+      for (let i = 0; i < skiffs.length; i++) if (skiffs[i].id === meId) { mine = skiffs[i]; break; }
+      // step 6: your own skiff where the prediction has it (now), everyone else interpolated (110 ms ago)
+      if (grid) pred.advance(dt, grid, myThrust);
+      if (mine && pred.active) {
+        mine.x = pred.drawX(); mine.y = pred.drawY(); mine.hd = pred.drawHd();
+        mine.a = Math.atan2(aim.y - mine.y, aim.x - mine.x);
+      }
       zoom = gameZoom(h, w, st.w, st.h);
       const vw = w / zoom, vh = h / zoom;
       shell.cameraAvailable(st.w > vw || st.h > vh);
       if (shell.cameraMode === "follow" || !camPrimed) {
-        const target = mine ?? (g.me ? { x: g.me.x, y: g.me.y } : { x: st.w / 2, y: st.h / 2 });
-        [cam.x, cam.y] = clampCamera(target.x, target.y, st.w, st.h, vw, vh);
+        const tx = mine ? mine.x : g.me ? g.me.x : st.w / 2, ty = mine ? mine.y : g.me ? g.me.y : st.h / 2;
+        clampCamera(tx, ty, st.w, st.h, vw, vh, camOut);
+        cam.x = camOut[0]; cam.y = camOut[1];
         camPrimed = true;
       } else { // manual: the arrow keys pan
         const pan = 700 * dt;
@@ -378,15 +447,15 @@ export default function skimmer(c: GameCtx): GameClient {
         if (keys.has("arrowright")) px += pan;
         if (keys.has("arrowup")) py -= pan;
         if (keys.has("arrowdown")) py += pan;
-        [cam.x, cam.y] = clampCamera(cam.x + px, cam.y + py, st.w, st.h, vw, vh);
+        clampCamera(cam.x + px, cam.y + py, st.w, st.h, vw, vh, camOut);
+        cam.x = camOut[0]; cam.y = camOut[1];
       }
-      const view = viewRect(cam.x, cam.y, w, h, zoom);
+      viewRect(cam.x, cam.y, w, h, zoom, view);
       aim.x = view.x + mouse.x / zoom;
       aim.y = view.y + mouse.y / zoom;
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - n0);
       // arena: blit the on-screen chunks
       const a0 = performance.now();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
       buildChunks(zoom * dpr);
       g2.save();
       g2.scale(zoom, zoom);
@@ -401,11 +470,10 @@ export default function skimmer(c: GameCtx): GameClient {
       for (const fl of g.fl) drawBanner(g2, fl, now);
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
-      let bt = now;
-      for (let i = snaps.buf.length - 1; i >= 0; i--) if (snaps.buf[i].v === b) { bt = snaps.buf[i].t; break; }
-      const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - bt) / 1000));
+      const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
       for (const bo of g.b) {
-        const [bx, by] = boltAt(bo, since);
+        boltAt(bo, since, bolt);
+        const bx = bolt.x, by = bolt.y;
         const sp = Math.hypot(bo[3], bo[4]) || 1;
         const tx = bx - (bo[3] / sp) * 14, ty = by - (bo[4] / sp) * 14;
         g2.strokeStyle = FRINGE[bo[5]] ?? MAGIC; g2.lineWidth = 4; g2.globalAlpha = 0.55;
@@ -418,8 +486,8 @@ export default function skimmer(c: GameCtx): GameClient {
       g2.textAlign = "center";
       for (const s of skiffs) {
         if (s.fa > 0) continue;
-        const row = g.board.find((r: any) => r.id === s.id);
-        if (row) { g2.fillStyle = s.id === meId ? "#fff" : "#efe8d8"; g2.fillText(row.n, s.x, s.y - 24); }
+        const name = names.get(s.id);
+        if (name) { g2.fillStyle = s.id === meId ? "#fff" : "#efe8d8"; g2.fillText(name, s.x, s.y - 24); }
         g2.fillStyle = "rgba(0,0,0,.55)"; g2.fillRect(s.x - 15, s.y - 21, 30, 3);
         g2.fillStyle = s.hp > 40 ? "#8fd18a" : "#e86a5a"; g2.fillRect(s.x - 15, s.y - 21, 30 * s.hp / (st.hp || 100), 3);
       }
@@ -442,12 +510,12 @@ export default function skimmer(c: GameCtx): GameClient {
       perf.ms.fx = 0.9 * perf.ms.fx + 0.1 * (performance.now() - p0);
       const h0 = performance.now();
       bars(g2, w, h, g.me);
-      hudPaint(g);
       perf.ms.hud = 0.9 * perf.ms.hud + 0.1 * (performance.now() - h0);
       perf.ms.total = 0.9 * perf.ms.total + 0.1 * (performance.now() - f0);
     },
     destroy() {
       clearInterval(timer);
+      clearInterval(heapTimer);
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);

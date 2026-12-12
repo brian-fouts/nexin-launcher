@@ -91,6 +91,21 @@ describe("interpolation", () => {
     expect(out[0]).toMatchObject({ x: 5, y: 10 });
     expect(out[1]).toMatchObject({ x: 5, y: 5 });
   });
+  it("pairInto gives what pair gives, written into one reused object", () => {
+    const s = new Snapshots<any>(100);
+    const out = { a: undefined as any, b: undefined as any, t: 0, bt: 0 };
+    expect(s.pairInto(0, out)).toBe(false);
+    s.push("x", 0);
+    s.push("y", 100);
+    s.push("z", 200);
+    for (const now of [50, 150, 250, 400]) {
+      expect(s.pairInto(now, out)).toBe(true);
+      const [a, b, t] = s.pair(now)!;
+      expect([out.a, out.b]).toEqual([a, b]);
+      expect(out.t).toBeCloseTo(t);
+      expect(out.bt).toBe(s.buf.find((e) => e.v === b)!.t);
+    }
+  });
   it("blends rows", () => {
     expect(blendRows([[1, "k", 0, 0]], [[1, "k", 10, 10]], 0.5, 2, 3)[0]).toEqual([1, "k", 5, 5]);
   });

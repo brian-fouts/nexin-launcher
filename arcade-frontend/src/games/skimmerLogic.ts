@@ -31,16 +31,19 @@ export function gameZoom(canvasH: number, canvasW = 0, worldW = 0, worldH = 0): 
 }
 
 /** What the camera covers in world px (the whole canvas: no letterbox, owner rule). */
-export function viewRect(cx: number, cy: number, canvasW: number, canvasH: number, zoom: number) {
+export function viewRect(cx: number, cy: number, canvasW: number, canvasH: number, zoom: number,
+  out = { x: 0, y: 0, w: 0, h: 0 }) {
   const w = canvasW / zoom, h = canvasH / zoom;
-  return { x: cx - w / 2, y: cy - h / 2, w, h };
+  out.x = cx - w / 2; out.y = cy - h / 2; out.w = w; out.h = h;
+  return out;
 }
 
 /** The camera centre: on the skiff, kept inside the arena (centred on an arena smaller than the screen). */
-export function clampCamera(x: number, y: number, worldW: number, worldH: number, viewW: number, viewH: number): [number, number] {
-  const cx = viewW >= worldW ? worldW / 2 : Math.min(worldW - viewW / 2, Math.max(viewW / 2, x));
-  const cy = viewH >= worldH ? worldH / 2 : Math.min(worldH - viewH / 2, Math.max(viewH / 2, y));
-  return [cx, cy];
+export function clampCamera(x: number, y: number, worldW: number, worldH: number, viewW: number, viewH: number,
+  out: [number, number] = [0, 0]): [number, number] {
+  out[0] = viewW >= worldW ? worldW / 2 : Math.min(worldW - viewW / 2, Math.max(viewW / 2, x));
+  out[1] = viewH >= worldH ? worldH / 2 : Math.min(worldH - viewH / 2, Math.max(viewH / 2, y));
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ input (N4)
@@ -74,7 +77,7 @@ export class SkiffBlender {
   private pool = new Map<string, SkiffDraw>();
   readonly list: SkiffDraw[] = [];
   blend(a: SkiffView[], b: SkiffView[], t: number): SkiffDraw[] {
-    for (const d of this.pool.values()) d.live = false;
+    for (let i = 0; i < this.list.length; i++) this.list[i].live = false; // only last frame's are live (C4: no iterator)
     this.list.length = 0;
     for (let i = 0; i < b.length; i++) {
       const nb = b[i];
@@ -98,17 +101,23 @@ export class SkiffBlender {
   }
 }
 
-/** A bolt flies straight at constant speed: where it is `dt` seconds after its snapshot. */
-export function boltAt(b: number[], dt: number): [number, number] {
-  return [b[1] + b[3] * dt, b[2] + b[4] * dt];
+/** A bolt flies straight at constant speed: where it is `dt` seconds after its snapshot, written into `out` (C4: no
+ *  tuple per bolt per frame). */
+export function boltAt(b: number[], dt: number, out: { x: number; y: number }): { x: number; y: number } {
+  out.x = b[1] + b[3] * dt;
+  out.y = b[2] + b[4] * dt;
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ the chasm fall
 /** The fall over FALL_TIME (art brief): the hull tips 30 degrees toward the side it went over, shrinks to 0.4x and
  *  darkens to the chasm colour; its shadow fades out first (gone at half way). p: 0..1 through the fall. */
-export function fallLook(p: number) {
+export interface FallLook { scale: number; tilt: number; dark: number; shadow: number; alpha: number }
+export function fallLook(p: number, out: FallLook = { scale: 1, tilt: 0, dark: 0, shadow: 1, alpha: 1 }): FallLook {
   const q = Math.min(1, Math.max(0, p));
-  return { scale: 1 - 0.6 * q, tilt: (Math.PI / 6) * q, dark: q, shadow: Math.max(0, 1 - 2 * q), alpha: q < 0.85 ? 1 : (1 - q) / 0.15 };
+  out.scale = 1 - 0.6 * q; out.tilt = (Math.PI / 6) * q; out.dark = q; out.shadow = Math.max(0, 1 - 2 * q);
+  out.alpha = q < 0.85 ? 1 : (1 - q) / 0.15;
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ death screen + HUD
@@ -178,9 +187,227 @@ export function chunkScale(worldW: number, worldH: number, want: number, budgetB
   return Math.max(0.25, Math.min(want, 2, Math.sqrt(budgetBytes / 4 / (worldW * worldH))));
 }
 
+/** World px a chunk canvas extends past its right and bottom edge, so neighbours overlap by >= 2 device px at chunk
+ *  scale `s` (no 1 px seams where fractional blits meet; the overlap draws the same tiles). */
+export const chunkPad = (s: number) => 2 / s;
+
 /** A cheap stable per-tile hash (0..1) for stone variation. */
 export function tileHash(x: number, y: number, k = 0): number {
   let h = (x * 374761393 + y * 668265263 + k * 2147483647) | 0;
   h = (h ^ (h >>> 13)) * 1274126177;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ------------------------------------------------------------------------------------------------ prediction (step 6)
+// Own-skiff prediction (tech N4, T7, C4, C6): the client moves your skiff at once with the server's own formulas and
+// fixed tick, then on each snapshot restarts from the server's state and replays the inputs it hasn't applied yet.
+export const DT = 1 / PHYS.tick;
+/** C6: at most 10 replayed ticks; a gap under 64 px is smoothed out (gone in ~100 ms), 64 px or more snaps. */
+export const PREDICT = { maxReplay: 10, smoothMs: 100, snapPx: 64, history: 64, rttSamples: 16 } as const;
+
+/** The arena's ramparts and chasms as flat arrays (the server's Arena.solid / Arena.hole). */
+export class TileGrid {
+  readonly cols: number;
+  readonly rows: number;
+  readonly solid: Uint8Array;
+  readonly hole: Uint8Array;
+  constructor(grid: string[], readonly tile: number = PHYS.tile) {
+    this.rows = grid.length;
+    this.cols = grid[0]?.length ?? 0;
+    this.solid = new Uint8Array(this.rows * this.cols);
+    this.hole = new Uint8Array(this.rows * this.cols);
+    for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) {
+      const ch = grid[y][x];
+      if (ch === "#") this.solid[y * this.cols + x] = 1;
+      else if (ch === "o") this.hole[y * this.cols + x] = 1;
+    }
+  }
+  wall(cx: number, cy: number): boolean {
+    return !(cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows) || this.solid[cy * this.cols + cx] === 1;
+  }
+  chasmAt(x: number, y: number): boolean {
+    const cx = Math.floor(x / this.tile), cy = Math.floor(y / this.tile);
+    return cx >= 0 && cx < this.cols && cy >= 0 && cy < this.rows && this.hole[cy * this.cols + cx] === 1;
+  }
+}
+
+export interface Body { x: number; y: number; vx: number; vy: number }
+
+const pushed = { x: 0, y: 0, hit: false };
+/** base.circle_rect_push: push a circle out of a tile rect, into `pushed`. A centre inside leaves by the nearest side
+ *  (ties as Python's min over (d, sx, sy) tuples: left, up, down, right). */
+function circleRectPush(x: number, y: number, r: number, rx: number, ry: number, rw: number, rh: number) {
+  const nx = x < rx ? rx : x > rx + rw ? rx + rw : x;
+  const ny = y < ry ? ry : y > ry + rh ? ry + rh : y;
+  const dx = x - nx, dy = y - ny, d2 = dx * dx + dy * dy;
+  pushed.hit = false; pushed.x = x; pushed.y = y;
+  if (d2 >= r * r) return;
+  pushed.hit = true;
+  if (d2 === 0) {
+    // candidates sorted by (sx, sy): (-1,0) left, (0,-1) up, (0,1) down, (1,0) right; the first smallest d wins
+    let d = x - rx, sx = -1, sy = 0;
+    if (y - ry < d) { d = y - ry; sx = 0; sy = -1; }
+    if (ry + rh - y < d) { d = ry + rh - y; sx = 0; sy = 1; }
+    if (rx + rw - x < d) { d = rx + rw - x; sx = 1; sy = 0; }
+    pushed.x = x + sx * (d + r); pushed.y = y + sy * (d + r);
+    return;
+  }
+  const d = Math.sqrt(d2);
+  pushed.x = nx + (dx / d) * r; pushed.y = ny + (dy / d) * r;
+}
+
+/** One tick of the server's Game.move (+ _slide): v' = a u - k v integrated exactly over the tick, speed and step
+ *  clamped at max_speed, then the wall slide (the velocity component into a rampart goes). Mutates `b`. */
+export function moveSkiff(b: Body, mx: number, my: number, thrust: number, grid: TileGrid): void {
+  const K = PHYS.drag, R = PHYS.radius, T = grid.tile, MAX = PHYS.max_speed;
+  const e = Math.exp(-K * DT);
+  const ix = (thrust * mx) / K, iy = (thrust * my) / K;
+  let nvx = ix + (b.vx - ix) * e, nvy = iy + (b.vy - iy) * e;
+  let dx = ix * DT + ((b.vx - ix) * (1 - e)) / K;
+  let dy = iy * DT + ((b.vy - iy) * (1 - e)) / K;
+  const sp = Math.hypot(nvx, nvy);
+  if (sp > MAX) { nvx = (nvx / sp) * MAX; nvy = (nvy / sp) * MAX; }
+  const step = Math.hypot(dx, dy);
+  if (step > MAX * DT) { dx = (dx / step) * MAX * DT; dy = (dy / step) * MAX * DT; }
+  b.vx = nvx; b.vy = nvy;
+  let nx = b.x + dx, ny = b.y + dy;
+  for (let it = 0; it < 2; it++) { // a corner can need two pushes
+    let hit = false;
+    const tx0 = Math.floor((nx - R) / T), ty0 = Math.floor((ny - R) / T);
+    const tx1 = Math.floor((nx + R) / T), ty1 = Math.floor((ny + R) / T);
+    for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) {
+      if (!grid.wall(cx, cy)) continue;
+      circleRectPush(nx, ny, R, cx * T, cy * T, T, T);
+      if (!pushed.hit) continue;
+      hit = true;
+      const ox = pushed.x - nx, oy = pushed.y - ny, d = Math.hypot(ox, oy);
+      if (d > 1e-9) {
+        const nxn = ox / d, nyn = oy / d, vn = b.vx * nxn + b.vy * nyn;
+        if (vn < 0) { b.vx -= vn * nxn; b.vy -= vn * nyn; }
+      }
+      nx = pushed.x; ny = pushed.y;
+    }
+    if (!hit) break;
+  }
+  b.x = nx; b.y = ny;
+}
+
+const TURN = 10; // rad/s, the server's hull turn rate toward the thrust
+
+/** Predicts your own skiff (C4: fixed buffers, nothing allocated per frame or per snapshot).
+ *  - `input()` records each command sent (seq, thrust) and when, for the round trip.
+ *  - `advance()` runs fixed 1/30 s ticks from frame time with the last sent thrust, keeping the last 64 in a ring.
+ *  - `reconcile()` restarts from the server's state and replays the ticks it hasn't applied: the last round trip's
+ *    worth (the server state is RTT behind what you pressed), at most 10 (C6). The drawn position stays continuous:
+ *    the gap becomes an offset that fades in ~100 ms, unless it is 64 px or more (then it snaps). */
+export class OwnPredictor implements Body {
+  active = false;
+  x = 0; y = 0; vx = 0; vy = 0; hd = 0;
+  /** the smoothing offset (world px) still being faded out */
+  ox = 0; oy = 0;
+  /** last reconcile: ticks replayed and the gap it found (px), for the perf/net readout and tests */
+  replayed = 0; gap = 0;
+  private px = 0; private py = 0; private phd = 0;
+  private acc = 0;
+  private over = false; // went over a chasm: hold still until the server says (fall)
+  private ticks = 0;
+  private readonly hmx = new Float64Array(PREDICT.history);
+  private readonly hmy = new Float64Array(PREDICT.history);
+  private readonly hseq = new Int32Array(PREDICT.history);
+  private readonly sentAt = new Float64Array(PREDICT.history);
+  private readonly sentSeq = new Int32Array(PREDICT.history).fill(-1);
+  private readonly rtt = new Float64Array(PREDICT.rttSamples);
+  private rttN = 0;
+  private lastAck = -1;
+  private inMx = 0; private inMy = 0; private inSeq = 0;
+
+  input(seq: number, mx: number, my: number, now: number) {
+    this.inSeq = seq; this.inMx = mx; this.inMy = my;
+    const k = seq % PREDICT.history;
+    this.sentSeq[k] = seq; this.sentAt[k] = now;
+  }
+
+  /** The round trip (ms): the smallest of the last 16 send -> first-echo times; -1 before the first. */
+  rttMs(): number {
+    const n = Math.min(this.rttN, PREDICT.rttSamples);
+    if (!n) return -1;
+    let m = Infinity;
+    for (let i = 0; i < n; i++) if (this.rtt[i] < m) m = this.rtt[i];
+    return m;
+  }
+
+  stop() { this.active = false; this.ox = this.oy = 0; }
+
+  private tick(mx: number, my: number, thrust: number, grid: TileGrid) {
+    if (this.over) return;
+    moveSkiff(this, mx, my, thrust, grid);
+    if (grid.chasmAt(this.x, this.y)) { this.over = true; this.vx = this.vy = 0; return; }
+    if (mx || my) {
+      const want = Math.atan2(my, mx);
+      const turn = ((((want - this.hd + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+      this.hd += Math.max(-TURN * DT, Math.min(TURN * DT, turn));
+    }
+  }
+
+  /** Frame time in: fixed ticks out (at most 10 a frame; after a longer stall the next snapshot catches up). */
+  advance(dtSec: number, grid: TileGrid, thrust: number) {
+    const k = Math.exp((-dtSec * 1000) / (PREDICT.smoothMs / 4)); // ~2% of a gap left after 100 ms
+    this.ox *= k; this.oy *= k;
+    if (!this.active) return;
+    this.acc += dtSec;
+    for (let n = 0; this.acc >= DT && n < PREDICT.maxReplay; n++) {
+      const i = this.ticks % PREDICT.history;
+      this.hmx[i] = this.inMx; this.hmy[i] = this.inMy; this.hseq[i] = this.inSeq;
+      this.ticks++;
+      this.px = this.x; this.py = this.y; this.phd = this.hd;
+      this.tick(this.inMx, this.inMy, thrust, grid);
+      this.acc -= DT;
+    }
+    if (this.acc >= DT) this.acc = 0;
+  }
+
+  /** Ticks to replay: one round trip's worth (else the ticks sent after the echoed seq), at most 10. */
+  private replayCount(ack: number): number {
+    const rtt = this.rttMs();
+    let n = 0;
+    if (rtt >= 0) n = Math.round((rtt / 1000) * PHYS.tick);
+    else for (let i = this.ticks - 1; i >= 0 && i >= this.ticks - PREDICT.history; i--) { if (this.hseq[i % PREDICT.history] <= ack) break; n++; }
+    return Math.max(0, Math.min(n, PREDICT.maxReplay, this.ticks));
+  }
+
+  /** A snapshot of your skiff: the server's position/velocity (N4: `seq` = the last input it processed). */
+  reconcile(me: { x: number; y: number; vx: number; vy: number; seq: number }, hd: number, now: number, grid: TileGrid, thrust: number) {
+    if (me.seq !== this.lastAck) {
+      const k = me.seq % PREDICT.history;
+      if (this.sentSeq[k] === me.seq) this.rtt[this.rttN++ % PREDICT.rttSamples] = now - this.sentAt[k];
+      this.lastAck = me.seq;
+    }
+    const was = this.active;
+    const dx0 = this.drawX(), dy0 = this.drawY();
+    this.x = me.x; this.y = me.y; this.vx = me.vx; this.vy = me.vy; this.hd = hd;
+    this.px = this.x; this.py = this.y; this.phd = this.hd;
+    this.over = false;
+    const n = this.replayCount(me.seq);
+    for (let i = this.ticks - n; i < this.ticks; i++) {
+      const j = i % PREDICT.history;
+      this.px = this.x; this.py = this.y; this.phd = this.hd;
+      this.tick(this.hmx[j], this.hmy[j], thrust, grid);
+    }
+    this.replayed = n;
+    this.active = true;
+    this.ox = this.oy = 0;
+    if (was) {
+      const ex = dx0 - this.drawX(), ey = dy0 - this.drawY();
+      this.gap = Math.hypot(ex, ey);
+      if (this.gap < PREDICT.snapPx) { this.ox = ex; this.oy = ey; }
+    } else this.gap = 0;
+  }
+
+  private f() { return Math.min(1, this.acc / DT); }
+  drawX() { return this.px + (this.x - this.px) * this.f() + this.ox; }
+  drawY() { return this.py + (this.y - this.py) * this.f() + this.oy; }
+  drawHd() {
+    const d = ((((this.hd - this.phd + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+    return this.phd + d * this.f();
+  }
 }
