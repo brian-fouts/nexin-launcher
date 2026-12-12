@@ -131,7 +131,10 @@ only special that hits with no line of sight), trap's is the chase. Trap P 0.5: 
 
 Current push `c` = 400 px/s² along its arrow. With it: `(480 + 400) / 2` = 440 px/s (clamp 450). Against: 40 px/s
 (a crawl, possible). **Carrier against: `(360 - 400) / 2` = -20 px/s, pushed back**, so the rule falls out of the
-physics. Across: 200 px/s sideways drift. Portal stones: re-entry cooldown 2.0 s.
+physics. Across: 200 px/s sideways drift. Portal stones: keep velocity, re-entry cooldown 2.0 s.
+Warded rampart: sends back 0.8 of the speed into it (plain: 0, a slide). **Carrier detour (step 11 gate):** the
+carrier field cost home (no portals, no up-currents) ≤ 1.5x the normal field cost (portals and currents allowed),
+from the enemy stand; the dev arena Ley Crossing is 46.5 / 22.5 = 2.06x (dev only, not a v1 arena).
 
 ### Bot skill (setting, default Normal)
 
