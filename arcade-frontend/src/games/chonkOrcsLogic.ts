@@ -27,3 +27,18 @@ export function gaitFor(speed: number, r: number): { clip: "idle" | "walk" | "ru
   if (speed < 1.6 * h) return { clip: "walk", rate: Math.min(2, Math.max(0.6, speed / (0.75 * h))) };
   return { clip: "run", rate: Math.min(1.8, Math.max(0.7, speed / (2.2 * h))) };
 }
+
+/** A dead orc keeps lying where it fell this long (s) after its die clip starts, then goes. */
+export const BODY_LINGER = 2.6;
+/** The die clip's length (s) when the art doesn't say (Warrok's "die" is about 1 s). */
+export const DIE_LEN = 1.0;
+
+/** What a dying orc does this frame (fix round 2: a headshot victim vanished the frame after the kill, because the
+ *  frame drawn after the kill event still interpolates the victim from the older snapshot, and that counted as a
+ *  respawn). While its die clip runs (`dying` < `dieLen` s) it holds where it fell, whatever the snapshot says; after
+ *  that, showing up in the draw list again is a respawn (the server's respawn is 3 s); and past BODY_LINGER it goes. */
+export function dyingStep(dying: number, inList: boolean, dieLen = DIE_LEN): "hold" | "respawn" | "gone" {
+  if (inList && dying >= dieLen) return "respawn";
+  if (dying > BODY_LINGER) return "gone";
+  return "hold";
+}

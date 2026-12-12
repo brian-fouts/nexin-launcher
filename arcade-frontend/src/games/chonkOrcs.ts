@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { tiltCamera } from "./iceBoardCamera";
-import { CAMERA_DIST, ORC_URL, PAD, gaitFor, orcHeight, yawFor } from "./chonkOrcsLogic";
+import { CAMERA_DIST, DIE_LEN, ORC_URL, PAD, dyingStep, gaitFor, orcHeight, yawFor } from "./chonkOrcsLogic";
 
 export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean };
 
@@ -23,6 +23,7 @@ export class ChonkOrcs {
   private clips = new Map<string, THREE.AnimationClip>();
   private orcs = new Map<string, Orc>();
   private dead = false;
+  private dieLen = DIE_LEN;
 
   constructor() {
     // not in the page: each frame is copied into the 2D canvas (transparent, preserveDrawingBuffer keeps it readable)
@@ -46,6 +47,7 @@ export class ChonkOrcs {
       wrap.add(model);
       this.template = wrap;
       for (const c of g.animations) this.clips.set(c.name, c);
+      this.dieLen = this.clips.get("die")?.duration || DIE_LEN;
       this.ready = true;
     }).catch(() => { /* no art (local dev): the 2D chonks stay */ });
   }
@@ -96,7 +98,10 @@ export class ChonkOrcs {
     for (const o of this.orcs.values()) o.seen = false;
     for (const d of list) {
       let o = this.orcs.get(d.id);
-      if (o && o.dying !== null) { this.scene.remove(o.root); this.orcs.delete(d.id); o = undefined; } // respawned
+      if (o && o.dying !== null) { // dying: it holds where it fell until its die clip ends (dyingStep), then a listing is a respawn
+        if (dyingStep(o.dying, true, this.dieLen) === "hold") { o.seen = true; continue; }
+        this.scene.remove(o.root); this.orcs.delete(d.id); o = undefined;
+      }
       if (!o) { o = this.make(); this.orcs.set(d.id, o); }
       o.seen = true;
       if (o.last && dt > 0) {
@@ -118,7 +123,7 @@ export class ChonkOrcs {
     for (const [id, o] of this.orcs) {
       if (o.dying !== null) {
         o.dying += dt;
-        if (o.dying > 2.6) { this.scene.remove(o.root); this.orcs.delete(id); continue; }
+        if (dyingStep(o.dying, false, this.dieLen) === "gone") { this.scene.remove(o.root); this.orcs.delete(id); continue; }
       } else if (!o.seen) { this.scene.remove(o.root); this.orcs.delete(id); continue; } // out of sight (fog) or gone
       o.mixer.update(dt);
     }

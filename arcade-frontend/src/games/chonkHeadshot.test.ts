@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_TEXT, HEADSHOT_TIP, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast,
-  killToast, teammateDragsEnemy, victimToast,
+  headshotTextY, killToast, teammateDragsEnemy, victimToast,
 } from "./chonkHeadshotLogic";
 import { SHIELD_COLOR } from "./chonkShieldLogic";
 import { TipSlot } from "./hudLogic";
+import { BASE_R, headAbove, orcHeight } from "./chonkOrcsLogic";
 
 async function source(name: string): Promise<string> {
   // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
@@ -121,5 +122,19 @@ describe("headshot tip at the stall (live-verify fix: the stall's hideTip cut it
     const src = await source("chonk.ts");
     expect(src).toContain('shell.hideTip("afford")');
     expect(src).not.toMatch(/hideTip\(\)/);
+  });
+});
+
+describe("HEADSHOT text sits over the victim's head (fix round 2: centred, it hid the body)", () => {
+  it("is one on-screen orc-height above the victim and drifts up from there", () => {
+    for (const r of [BASE_R, 37, 61]) {
+      const y = headshotTextY(300, r);
+      expect(300 - y).toBeCloseTo(headAbove(r), 6);
+      expect(300 - y).toBeGreaterThanOrEqual(orcHeight(r) * 0.6); // the orc's on-screen height (tilted camera)
+    }
+    expect(headshotTextY(300, undefined)).toBe(300 - headAbove(BASE_R));
+  });
+  it("chonk.ts places the HEADSHOT fx with it", async () => {
+    expect(await source("chonk.ts")).toContain("y: headshotTextY(e.y, radiusOf.get(e.v))");
   });
 });

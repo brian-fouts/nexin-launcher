@@ -17,7 +17,7 @@ import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
 import { HEADER, headerBox, toastTop } from "./chonkHudLogic";
-import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast,
+import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -63,6 +63,7 @@ export default function chonk(c: GameCtx): GameClient {
   let hsStore: Storage | null = null;
   try { hsStore = window.localStorage; } catch { /* no storage: once per page */ }
   const hsTip = new HeadshotTip(hsStore); // step 7: "Hook the dragged enemy for a HEADSHOT", once per game
+  const radiusOf = new Map<string, number>(); // display name -> last seen radius (<= 10 chonks)
   let lastG: any = null; // the last full state: the server sends board and map only when they change (tech C3)
   const avail = new ShopAvailability();
   const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks", (slot) => c.send({ act: "buy", slot })) : null;
@@ -139,6 +140,7 @@ export default function chonk(c: GameCtx): GameClient {
         const text = hsTip.check(!!g.me.alive && g.me.cd <= 0, teammateDragsEnemy(g.chonks, g.hooks, g.me.id, g.me.tm, (id) => tm.get(id)));
         if (text) shell.showTip(text, HEADSHOT_TIP_ID, () => hsTip.seen(), () => hsTip.cut());
       }
+      for (const ch of g.chonks as any[]) radiusOf.set(ch.n, ch.r); // the victim's size for HEADSHOT's place (gone once dead)
       for (const e of events) {
         if (e.k === "throw") {
           play("whoosh1|whoosh2", { vol: 0.4 });
@@ -156,7 +158,7 @@ export default function chonk(c: GameCtx): GameClient {
         } else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
           gore(g, e, now, 60);
           play("headshot", { vol: 0.8 });
-          fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: e.y, t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
+          fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: headshotTextY(e.y, radiusOf.get(e.v)), t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
           c.toast(headshotToast(e), HEADSHOT_COLOR);
         } else if (e.k === "kill") {
           orcs.died(e.vid);

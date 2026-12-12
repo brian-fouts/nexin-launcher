@@ -1,3 +1,5 @@
+import { BASE_R, headAbove } from "./chonkOrcsLogic";
+
 // Chonk Sticks round 2 step 7: headshot (docs/arcade/chonk-sticks.md "Headshot brief"). A dragged chonk hit by an
 // enemy's outgoing hook dies at once. The fx text is big system serif in its own colour (distinct from BULLSEYE yellow,
 // BLOCKED cyan, SAVED green; no emoji on HEADSHOT or BULLSEYE), the toast names both throwers when the first hook was
@@ -10,6 +12,13 @@ export const SERIF = "Georgia, 'Times New Roman', serif";
 export const HEADSHOT_TEXT = "HEADSHOT";
 export const HEADSHOT_PX = 30;
 export const BULLSEYE_TEXT = "BULLSEYE!";
+
+/** Where HEADSHOT's fx sits (fix round 2: centred on the victim it hid the body and its die clip): over the orc's head
+ *  (headAbove: one orc-height on the tilted screen), so drawFx's text, drawn 20 above that and drifting up, never
+ *  covers the body. r: the victim's radius (last seen), BASE_R when unknown. */
+export function headshotTextY(y: number, r: number | undefined): number {
+  return y - headAbove(r ?? BASE_R);
+}
 
 /** "O2 + O1 HEADSHOT V" (O1 = the teammate who was dragging V), or "O2 HEADSHOT V". */
 export function headshotToast(e: { by: string; v: string; with?: string }): string {
