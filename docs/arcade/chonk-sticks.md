@@ -219,6 +219,7 @@ the new upgrade. Status at round 2: steps 1-3 built (1 live; 2 + 3 on main, depl
 
 **Game-designer review round 1 (2026-12-11, CHANGES):** G1-G6 folded in below (spawn camping, slot spread,
 MATCHLOG collection, bot shield idle, human spread + bot-driven disconnected seats, shadow-area cover).
+**CTO review of steps 4-7 (2026-12-12, CHANGES):** C20-C30 in docs/tech/chonk-sticks.md folded into steps 4-7.
 **CTO review round 1 (2026-12-11, CHANGES):** C1-C19 in docs/tech/chonk-sticks.md folded in below.
 Budgets for every step: no pod request/limit changes (C1); shield ring + countdown + shop cue <= 0.2 ms/frame, no
 per-frame allocations (C2); `sh` = remaining shield in 0.1 s (number, 0 = none), 5v5 state msg <= 2.5 KB (C3); no
@@ -305,23 +306,35 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    `seat(pid, name, team)` and `add_bot(team)` in chonk.py; players sit on any open seat of either team or stand up;
    the host puts bots in open seats. c) Even teams = a start gate: Start is enabled only when both teams have the
    same number of filled seats (humans + bots) and at least 1 each; otherwise the button reads "Teams must be even:
-   add a bot to <team>" (lobby.ts `startButton`, server refuses `start` too). d) In play the counts never change:
-   late arrivals watch (seat-grid rule), and a disconnected human's chonk is bot-driven until they reconnect (G5).
+   add a bot to <team>" (lobby.ts `startButton`). Server side (C20): class flag `EVEN_TEAMS = True` on Chonk only
+   (Flintlock unchanged), checked in the `start` handler and in the rematch path (seats carry over; uneven = refused
+   the same way); counts seated connected humans + seated bots. Reuse the grid's `sit`/`stand`/`bot_seat` messages,
+   `_cell` bounds and host-only checks: no new message types. d) In play the counts never change (C21: no game code
+   adds or removes chonks after `begin()`; the old rebalance reqs C14-C16 are dropped): late arrivals watch
+   (seat-grid rule), and a disconnected human's chonk is bot-driven until they reconnect (G5). C22: bot driving runs
+   `_bot` and goes through `_break_shield`; reconnect clears `ai`, `route`, mx/my/kx/ky and `want_hook`; the chonk
+   stays `bot: false` in MATCHLOG/summary.
    Tests: add_bot after removal; Room `_begin_seats` with every seat mix 1-5 x 1-5 starts only when equal; start
-   refused server-side when uneven; lobby.ts start-button tests; disconnect -> bot-driven -> reconnect returns
-   control; late joiner is a watcher. Deploy both.
+   refused server-side when uneven, also on rematch; Flintlock still starts uneven; lobby.ts start-button tests;
+   disconnect -> bot-driven -> reconnect returns control with no inherited order/hook; per-team chonk count constant
+   over a whole match with disconnects/reconnects (C21); MATCHLOG keeps `bot: false`; late joiner is a watcher.
+   Deploy both.
 5. **Wider map, wider river, more space** (game-designer brief -> level-designer -> game-designer review; game-dev
    for code; arcade-backend, arcade-frontend). Supersedes the old declutter step. The map fills the play area:
    W:H = the play-area aspect at 1280x720 between the fixed HUD bars (letterbox <= 5%, no camera, HUD unchanged);
    the river is wider (designer picks, >= 1.5x today's 120); banks get the rest. Rocks <= 4 per bank (C18), spaced
-   out. Every constant derived from W/H/RIVER_W (SHOPS, slots, fallback, bot paths, fog) follows; spawn tables stay
-   precomputed at import, build <= 300 ms (C1, test). Math-only `tests/test_chonk_layout.py` (no ticks, < 1 s,
+   out. Every position derives from W, H, RIVER_W (SHOPS, slots, fallback, bot paths, fog, snack lanes, bot "near
+   the river" goals); a test asserts no literal bank coordinates remain, and the 10-chonk tick test still passes
+   (C24). Spawn tables stay precomputed at import: one test asserts <= 300 ms on the Mac (2x slack) and
+   `_SLOTS` + `_FALLBACK` <= 15 MB via tracemalloc (C23). After deploy: if steady pod memory x 1.5 > the 128Mi
+   request (`kubectl top`), raise the request to 160Mi in the same deploy (limit stays 384Mi). Math-only `tests/test_chonk_layout.py` (no ticks, < 1 s,
    chonk-6 r 40): gaps 0 or >= 88 px; slot ring + walk-out lane rock-free; full team of 5 respawns at once (G2);
    walkable area per chonk at 5v5 >= the brief's band, at least 2x today's (owner: "space things out more");
    shadow cover 15-30% (G6); a cover pocket <= 1.0 s (chonk 0) / 2.5 s (chonk 6) from every slot (G1); bot shop
    paths from a start grid (C17); mirror symmetry. The base hook range is set here with the map (step 6 adds the
    upgrade): from your river edge the base hook reaches just past the far river edge. Frontend: terrain, fog and
-   stall art at the new size. Re-run the perf record and append a row: >= 30 fps, draw calls/triangles within +20%
+   stall art at the new size, terrain and fog drawn from cached layers (no per-frame full-map rebuild); letterbox
+   <= 5% at 1280x720 and 1920x1080, unit test on the fit math; HUD sizes unchanged (C25). Re-run the perf record and append a row: >= 30 fps, draw calls/triangles within +20%
    (C4); 5v5 state msg <= 2.5 KB (C3). Collect MATCHLOG first (G3). Deploy both.
 6. **Hook length upgrade** (game-designer brief -> level-designer -> game-designer review; game-dev; art-director ->
    artist -> art-director for the icon; arcade-backend, arcade-frontend). A 7th shop stat `hook_length`, 20 levels,
@@ -330,17 +343,24 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    `test_chonk_economy.py` extended to 7 stats, same bands (each stat at 20 vs base KD 1.15-1.50, max/min <= 1.25,
    two-stat builds 0.85-1.10, levels bought per match) (S7: no simulated matches); spot_ratings-style table recorded
    here. Shop popover: 7 items, no scrolling, hotkeys 1-7; `stat_text` for hook_length; bots' even spread includes it.
-   Icon: CC0 or drawn, credited, in `public/sprites/chonk-sticks/shop.json`. Tests: range per level, cap 20, server
-   checks, bots, shop items/hotkeys (chonkShopLogic.test.ts). Deploy after the icon step too.
+   Icon: CC0 or drawn, credited, in `public/sprites/chonk-sticks/shop.json`, atlas growth <= 8 KB, art gate passes
+   (C27). Tests: range = base + per-level gain, no chonk-level term; level 20 from your river edge reaches the enemy
+   back edge +/- 20 px (C26); cap 20, server whitelist, bots; tick test with every chonk at hook_length 20 and 10
+   hooks in flight (C26); `shopLayout(7, ...)` fits at 1280x720 without scrolling, hotkeys 1-7 (C27). Deploy after the icon step too.
 7. **Headshot** (game-dev; arcade-backend, arcade-frontend). Owner rule: a chonk with 2 hooks in them at once, the
    second an enemy hook, dies instantly ("HEADSHOT"); classic case: an ally drags an enemy toward their bank and a
    teammate hooks the same enemy mid-drag. Today an outgoing hook skips chonks being dragged (`dragged_by`): it now
-   hits them; if the new hook's thrower is an enemy of the victim -> instant kill like the bullseye (ignores health
-   and armor; blocked by the spawn shield), kill + bounty to the second thrower, both hooks released. An allied
-   second hook is not a headshot (behaves as a save). Big "HEADSHOT" text for everyone, own sound, death tip,
-   `headshots` per player in MATCHLOG and the game-over summary. Tests: classic two-enemy-hooks case; ally-save hook
-   first then enemy hook = headshot; ally second hook = no kill; shielded victim; clash/bounce unaffected; tick
-   budget with 10 chonks unchanged.
+   hits them. Cargo rule (C28): a chonk is cargo of at most one hook. Second hook from the victim's enemy (first hook
+   anyone's) = headshot: instant kill ignoring health and armor, both hooks drop the cargo, kill + bounty + team share
+   to the second thrower, nothing extra for the first. Second hook from the victim's ally while an enemy carries them
+   = save: the ally hook takes the cargo, the enemy hook returns empty. Second allied hook while an ally already
+   carries them: returns empty. Precedence per hit (C29): shield blocks first (no kill, no drag), then headshot, then
+   bullseye, then normal hit; returning hooks (`back`) check nothing and a thrower's own returning hook never counts
+   as the first hook. Big "HEADSHOT" text for everyone, own sound, death tip; fx `headshot` carries positions and
+   display names only; `headshots` as a count in MATCHLOG and the summary (C30). Tests: classic two-enemy-hooks case;
+   ally-save hook first then enemy hook = headshot; enemy first then ally = save, enemy hook empty; shielded victim
+   blocks both; own returning hook not a first hook; after every tick no chonk is cargo of two hooks and `dragged_by`
+   matches the carrying hook (C28); clash/bounce unaffected; 10-chonk tick budget unchanged.
 
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks):** lobby shows Left/Right bank seats, you can
 sit on either and the host can put bots in open seats; Start stays disabled with "Teams must be even" until both
