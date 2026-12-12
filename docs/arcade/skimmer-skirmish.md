@@ -733,6 +733,11 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   9. Health and energy live in the **bottom HUD**, not over the map. Health red, energy blue.
   10. Owner says they gave screenshots (incl. a "1-way-wall" one) and ship instructions earlier; they never reached
       this session or the repo (2026-12-13 check). Asked the owner to send them here.
+  11. Owner, 2026-12-13, verbatim: "the ships are in all of the screenshots ive provided. the green ones are an
+      eyeball with a green iris. the red ones are more geometric". So the two teams' ships differ in design, not only
+      colour: **green team = an eyeball with a green iris** (round, 4 symmetrical quadrants); **red team = a more
+      geometric circular ship** (4 symmetrical quadrants). The screenshots themselves still haven't reached the
+      session (the only recent Mac screenshots are Castle Squabble/Menagerie); asked again.
 
 ## Plan: v2 rework (owner corrections 2026-12-13)
 
