@@ -3,7 +3,10 @@
 // 400 units (40 of each kind, Catapult Wagons included; half fighting, the rest marching), units dying and replaced at
 // 6 a second so ~30 corpses lie on the field, 312 buildings (every slot of both 12 x 13 areas, 13 kinds, 10 colours;
 // plan "Feedback 2026-12-11" step 1, U14), both castles at 20% (burning),
-// ~5 dragon breaths and ~4 boulders in the air. Pure (tested): castle.ts's bench page feeds it at 10 Hz.
+// ~5 dragon breaths and ~4 boulders in the air. Levels (plan "Feedback 2026-12-12" step 3, CTO L5): every building
+// kind at levels 1-10 (each at L1, L4, L7 and L10 on both sides), units at L1/L4/L7/L10 per kind (both sides, fighting
+// and marching), and 2 level-up events ("upgrade", the puff) a second. Pure (tested): castle.ts's bench page feeds it
+// at 10 Hz.
 import { ORDER } from "./castleBar";
 
 // the map (castle.py)
@@ -26,6 +29,14 @@ const LIFE = UNITS / DEATHS_PER_S;
 export const CASTLE_FRAC = 0.2;
 /** A breath every BREATH_EVERY s (each shows ~1 s: ~5 at once); a boulder every BOULDER_EVERY s (~1 s flight: ~4). */
 const BREATH_EVERY = 0.2, BOULDER_EVERY = 0.25;
+/** The unit tiers on the bench (CTO L5): each kind's 40 units cycle through these in groups of 4 (both sides x
+ *  fighting / marching). */
+export const UNIT_LEVELS = [1, 4, 7, 10];
+/** Level-up puffs a second (castle.py emits "upgrade" {x, y, kind, lvl}). */
+export const PUFFS_PER_S = 2;
+const PUFF_EVERY = 1 / PUFFS_PER_S;
+/** Building `i`'s level: the n-th building of each kind gets level 1 + n % 10 (24 a kind: L1-L10 on both sides). */
+export const benchLevel = (i: number) => 1 + (Math.floor(i / ORDER.length) % 10);
 
 /** A tiny seeded generator (mulberry32). */
 export function rng(seed: number): () => number {
@@ -39,7 +50,7 @@ export function rng(seed: number): () => number {
   };
 }
 
-type Slot = { kind: string; tm: number; fight: boolean; x0: number; y: number; speed: number; phase: number; hp: number };
+type Slot = { kind: string; tm: number; fight: boolean; x0: number; y: number; speed: number; phase: number; hp: number; lvl: number };
 export type Bench = { seed: number; slots: Slot[]; b: any[][]; board: any[] };
 
 const SPEED: Record<string, number> = { footman: 62, raider: 115, knight: 92, archer: 85, bowman: 60, wizard: 58,
@@ -56,7 +67,7 @@ export function benchScene(seed = 1): Bench {
     // the fight: two lines face to face across the middle; the marchers fill the road between the castles
     const x0 = fight ? mid + (tm === 0 ? -1 : 1) * (30 + r() * 420) : CASTLE_X[0] + 150 + r() * (CASTLE_X[1] - CASTLE_X[0] - 300);
     slots.push({ kind, tm, fight, x0, y: CASTLE_Y - 240 + r() * 480, speed: SPEED[kind], phase: r() * LIFE,
-      hp: Math.round((0.3 + r() * 0.7) * 100) / 100 });
+      hp: Math.round((0.3 + r() * 0.7) * 100) / 100, lvl: UNIT_LEVELS[Math.floor(i / (4 * BENCH_KINDS.length)) % UNIT_LEVELS.length] });
   }
   // 156 buildings a side: every slot of both build areas, 13 kinds round, each side's 5 players' colours
   const b: any[][] = [];
@@ -64,7 +75,8 @@ export function benchScene(seed = 1): Bench {
     const tm = i < BUILDINGS / 2 ? 0 : 1, k = i % (BUILDINGS / 2), c = k % COLS, row = Math.floor(k / COLS);
     const x = ZONE_X[tm] + (c + 0.5) * CELL, y = ZONE_Y + (row + 0.5) * CELL;
     const col = tm * 5 + (i % 5);
-    b.push([1 + i, ORDER[i % ORDER.length], tm, col, x, y, i % 7 === 0 ? 0.6 : 1, col === 0]);
+    const lvl = benchLevel(i); // castle.py view: the level only past 1 (r[8])
+    b.push([1 + i, ORDER[i % ORDER.length], tm, col, x, y, i % 7 === 0 ? 0.6 : 1, col === 0, ...(lvl > 1 ? [lvl] : [])]);
   }
   const board = Array.from({ length: 10 }, (_, q) => ({ id: q === 0 ? "me" : `p${q}`, n: `Player ${q + 1}`, tm: q < 5 ? 0 : 1, c: q,
     k: 0, inc: 40, rs: true }));
@@ -96,7 +108,8 @@ export function benchTick(sc: Bench, k: number, zoom: "map" | "game" = "map", fr
       const [px, py] = pos(s, tp);
       events.push({ k: "die", id: idOf(i, gi - 1), kind: s.kind, x: px, y: py });
     }
-    u.push([idOf(i, gi), s.kind, s.tm, Math.round(x * 10) / 10, Math.round(y * 10) / 10, s.hp, s.fight ? 1 : 0]);
+    // castleSnap.ts UnitRow: [id, kind, team, x, y, hp, fighting, level, slowed]
+    u.push([idOf(i, gi), s.kind, s.tm, Math.round(x * 10) / 10, Math.round(y * 10) / 10, s.hp, s.fight ? 1 : 0, s.lvl, 0]);
   });
   const fighters = (kind: string) => sc.slots.map((s, i) => ({ s, i })).filter((q) => q.s.kind === kind && q.s.fight);
   const every = (p: number) => Math.floor(t / p) !== Math.floor(tp / p);
@@ -107,6 +120,10 @@ export function benchTick(sc: Bench, k: number, zoom: "map" | "game" = "map", fr
   if (k > 0 && every(BOULDER_EVERY)) { // a fighting Catapult Wagon throws over the line
     const w = fighters("catapult"), q = w[Math.floor(t / BOULDER_EVERY) % w.length], [x, y] = pos(q.s, t);
     events.push({ k: "shot", a: "siege", x, y, x2: x + (q.s.tm === 0 ? 220 : -220), y2: y });
+  }
+  if (k > 0 && every(PUFF_EVERY)) { // a building levels up (castle.py `upgrade` event): the level-up puff
+    const up = sc.b.filter((r) => r.length > 8), r = up[Math.floor(t / PUFF_EVERY) % up.length];
+    events.push({ k: "upgrade", x: r[4], y: r[5], kind: r[1], lvl: r[8] });
   }
   const castle = [CASTLE_HP * frac, CASTLE_HP * frac];
   const g = { w: W, h: H, vw: zoom === "map" ? W : 2600, cell: CELL, cols: COLS, rows: ROWS, zy: ZONE_Y, zx: ZONE_X,

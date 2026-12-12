@@ -173,6 +173,23 @@ P7's 1 200 particle cap, ≤ 40 particles a puff, ≤ 0.2 ms, fx calls ≤ 10. T
 (total, p95, units, canvas2d, gl, calls, tris, spriteMB, spritesLive, heap slope) before step 3, after step 3 and
 after step 4. Gate: P2 limits, and calls / spriteMB no worse than the "before" row by more than 5%.
 
+P1 rows (game-dev 2026-12-12, plan step 3; M2 headless Chrome, 4x throttle, dpr 2, prod build served locally;
+castle-bench.mjs). "origin/main" = the bench before levels (all L1); "levels" = castleBench.ts with every building kind
+at L1-L10, units at L1/L4/L7/L10 per kind, 2 level-up events/s (the puff: today the ring at castle.ts `upgrade`). The
+"levels" rows are the gate for steps 4-5 (calls, spriteMB <= 5% worse; spriteMB <= 48).
+
+| row | zoom | total | p95 | units | canvas2d | gl | calls (units) | tris | spriteMB | spritesLive | heap MB/s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| origin/main | map | 4.73 | 19.0 | 0.95 | 2.25 | 0.52 | 16 (13.3) | 58.9k | 7.0 | 156 | 0.88 |
+| origin/main | game | 4.13 | 18.3 | 0.84 | 2.01 | 0.40 | 16 (13.3) | 59.0k | 15.2 | 156 | 0.10 |
+| levels | map | 4.74 | 18.8 | 0.92 | 2.29 | 0.49 | 16 (13.3) | 58.9k | 33.8 | 547 | -0.38 |
+| levels | game | 4.37 | 18.4 | 0.80 | 2.20 | 0.43 | 16 (13.3) | 58.9k | **48.1** | 566 | 0.44 |
+
+Finding: levels cost no frame time or draws, but the building sprites are baked per (kind, colour, level) today, so
+mixed levels take spriteMB from 7 to 34 (map) and 15 to 48.1 (game: just over the 48 limit) and fail P4's
+"sprites live <= 13 x 2 + composites in use" (287 / 306 over). Step 4 must bring this back under 48 (e.g. level-keyed
+bases shared across colours, or LRU on level composites) before adding tier pieces.
+
 **L6. Wire and security unchanged.** No new snapshot fields: tier and look are derived client-side from the level the
 wire already carries; 10-player bandwidth re-measured once after step 4 stays ≤ 1 MB/s (U5). U6 still applies with
 (b) widened to every kind now (owner's level 10 everywhere): pytest that a tower, shrine and income building upgrade

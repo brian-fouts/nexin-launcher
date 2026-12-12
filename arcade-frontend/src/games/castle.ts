@@ -368,6 +368,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         }
         else if (e.k === "shriek") { ripples.add(e.x, e.y, e.r, now + SHRIEK_SCREAM_MS); if (e.id != null) shrieking.start(e.id, now); }
         else if (e.k === "die") { if (e.id != null) monsters?.died(e.id, e.kind); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
+        // the level-up moment: this ring stands in for plan 2026-12-12 step 5's pooled dust puff + settle (plug it in
+        // here); castleBench.ts fires 2 a second so the bench measures it
         else if (e.k === "upgrade") { play("wrench", { vol: 0.35 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 30 + 3 * e.lvl, t0: now, life: 500, color: "#f0cd72" }); }
         else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
         else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }

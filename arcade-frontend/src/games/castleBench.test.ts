@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BENCH_HZ, BENCH_KINDS, benchScene, benchStatic, benchTick, CASTLE_HP, H, W } from "./castleBench";
+import { BENCH_HZ, BENCH_KINDS, benchScene, benchStatic, benchTick, CASTLE_HP, H, PUFFS_PER_S, UNIT_LEVELS, W } from "./castleBench";
+import { decodeUnits } from "./castleSnap";
+import { rowLevel } from "./castleLevel";
 import { ORDER } from "./castleBar";
 import { castleBurning, castleStage } from "./castleLook";
 import { percentile, Rolling } from "./castlePerf";
@@ -68,6 +70,42 @@ describe("castle bench scene (P1)", () => {
         expect(b.g.u.some((u: any[]) => u[0] === e.id)).toBe(false);
       }
     }
+  });
+
+  it("levels (CTO L5): every building kind at L1-L10, L1/L4/L7/L10 on both sides; level only sent past 1", () => {
+    for (const k of ORDER) {
+      const of = g.b.filter((b: any[]) => b[1] === k);
+      expect(new Set(of.map(rowLevel))).toEqual(new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]));
+      for (const tm of [0, 1]) {
+        const lv = new Set(of.filter((b: any[]) => b[2] === tm).map(rowLevel));
+        for (const l of [1, 4, 7, 10]) expect(lv.has(l)).toBe(true);
+      }
+    }
+    for (const b of g.b) expect(b.length === 8 || (b.length === 9 && b[8] > 1)).toBe(true); // castle.py view
+  });
+
+  it("units at L1/L4/L7/L10 per kind, each tier on both sides, fighting and marching", () => {
+    expect(UNIT_LEVELS).toEqual([1, 4, 7, 10]);
+    const rows = decodeUnits(g.u, undefined); // already rows: pass through, as castle.ts reads them
+    for (const k of BENCH_KINDS) for (const l of UNIT_LEVELS) {
+      const of = rows.filter((u: any[]) => u[1] === k && u[7] === l);
+      expect(of.length).toBeGreaterThanOrEqual(8);
+      expect(new Set(of.map((u: any[]) => `${u[2]}${u[6]}`))).toEqual(new Set(["00", "01", "10", "11"]));
+    }
+    for (const u of rows) { expect(u).toHaveLength(9); expect(u[8]).toBe(0); }
+  });
+
+  it("2 level-up puffs a second, on upgraded buildings, at their level", () => {
+    const n = 10 * BENCH_HZ, ups: any[] = [];
+    for (let k = 1; k <= n; k++) ups.push(...benchTick(sc, k).events.filter((e) => e.k === "upgrade"));
+    expect(ups).toHaveLength(10 * PUFFS_PER_S);
+    for (const e of ups) {
+      const b = g.b.find((r: any[]) => r[4] === e.x && r[5] === e.y)!;
+      expect(b[1]).toBe(e.kind);
+      expect(e.lvl).toBe(rowLevel(b));
+      expect(e.lvl).toBeGreaterThan(1);
+    }
+    expect(new Set(ups.map((e) => e.kind)).size).toBeGreaterThan(5); // spread over kinds
   });
 
   it("is deterministic per seed", () => {
