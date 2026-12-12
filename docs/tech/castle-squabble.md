@@ -184,11 +184,22 @@ at L1-L10, units at L1/L4/L7/L10 per kind, 2 level-up events/s (the puff: today 
 | origin/main | game | 4.13 | 18.3 | 0.84 | 2.01 | 0.40 | 16 (13.3) | 59.0k | 15.2 | 156 | 0.10 |
 | levels | map | 4.74 | 18.8 | 0.92 | 2.29 | 0.49 | 16 (13.3) | 58.9k | 33.8 | 547 | -0.38 |
 | levels | game | 4.37 | 18.4 | 0.80 | 2.20 | 0.43 | 16 (13.3) | 58.9k | **48.1** | 566 | 0.44 |
+| step 4 sprites fix | map | — | — | — | — | — | 16 (13.3) | 58.9k | 10.9 | 296 | — |
+| step 4 sprites fix | game | — | — | — | — | — | 16 (13.3) | 58.9k | 24.0 | 296 | — |
+| step 4 tiers | map | 4.81 | 19.1 | 0.94 | 2.29 | 0.49 | 16 (13.3) | 58.9k | 12.0 | 296 | -0.65 |
+| step 4 tiers | game | 4.63 | 19.5 | 0.94 | 2.19 | 0.47 | 16 (13.3) | 58.8k | 25.1 | 296 | -0.04 |
 
 Finding: levels cost no frame time or draws, but the building sprites are baked per (kind, colour, level) today, so
 mixed levels take spriteMB from 7 to 34 (map) and 15 to 48.1 (game: just over the 48 limit) and fail P4's
 "sprites live <= 13 x 2 + composites in use" (287 / 306 over). Step 4 must bring this back under 48 (e.g. level-keyed
 bases shared across colours, or LRU on level composites) before adding tier pieces.
+
+Step 4 (artist 2026-12-12): P4 passes (296 live, 270 in use; P4 counts composites drawn in the last 250 ms, unused
+ones drop after 2 s), uncoloured bases LRU'd to 13, sprites requested grouped by (kind, level). spriteMB 25.1 game /
+12.0 map (gate 48.1 / 33.8), calls unchanged. Same-session A/B vs origin/main at game zoom: total 4.53-4.62 vs
+4.66-4.70 ms (machine shared with other jobs: ms rows are noisy, read them as parity). Tier pieces add 374-534 tris
+per kind at L10; the L1 kit buildings are already 930-2598, so "<= 1500 at L10" holds only for range, the rest
+are over by their L1 count (L10 bake 4.7-9.6 ms unthrottled, once per kind x level).
 
 **L6. Wire and security unchanged.** No new snapshot fields: tier and look are derived client-side from the level the
 wire already carries; 10-player bandwidth re-measured once after step 4 stays ≤ 1 MB/s (U5). U6 still applies with
