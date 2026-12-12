@@ -359,3 +359,8 @@ C44 Re-measure after step 3 (append to "Performance record"): 5v5 with 4 Flares 
 - Finding (non-blocking, pre-existing): `in_sight` -> `seg_hits_rect` is ~60 % of a 5v5 tick (bot `sees`, ~43 calls
   per tick). Est. ~2 ms avg per tick on a Pi 5 at 30 Hz. If more bot logic lands, cache sight per (bot, target) per
   tick or per 3 ticks (target <= 1 ms Pi avg).
+
+### Plan re-review round 2 (mode=plan, 2026-12-12, plan f8c9bea0): OK
+All of C31-C44 are in steps 1-4. The review step checks two items that step 3 does not state outright: C42 (each Flare
+effect <= 1 draw call, <= 64 particles in total) and C44 (draw calls/tris within +20 % of baseline). Wording nit in
+step 3: "after the six stats" should say seven.
