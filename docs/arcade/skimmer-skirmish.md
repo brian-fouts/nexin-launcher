@@ -91,16 +91,16 @@ R = 15 px, reference target drifting at `v_perp` = 120 px/s (half top speed). Hi
 |---|---|---|---|---|
 | Bouncing arcane beam (`ricochet`) | 26 dmg, cd 1.6 s, hitscan, ≤ 3 bounces, total length ≤ 640 px (T6), R 14 | 3 tiles (P 0.92) | 26 x 0.92 / 1.6 = **14.9** | Falls off at range (6 t: 10.0, 9 t: 7.1); bank shots need a set-up |
 | Homing wisp (`seeker`) | 42 dmg, cd 2.6 s, 300 px/s, turns 120°/s (turn radius 143 px = 4.5 t), life 3 s, homes only on targets the shooter sees (T2) | 6-9 tiles (P 0.85: lost only to LoS breaks) | 42 x 0.85 / 2.6 = **13.7** | Too wide a turn up close (3 t: P 0.5 -> 8.1); break line of sight or cut behind a rampart |
-| Fire flask (`grenade`) | lobbed to the cursor (max 7 tiles), bounces off ramparts (restitution 0.6), fuse 1.0 s, splash 64 px: 50 at centre -> 20 at edge, linear | 3-6 tiles (E dmg 43.7 / 41.4) | 43.7 / 2.8 = **15.6** | Nothing past 7 tiles; slow fuse: keep drifting |
+| Fire flask (`grenade`) | lobbed to the cursor (max 7 tiles), bounces off ramparts (restitution 0.6), fuse 1.0 s, splash 64 px: 50 at centre -> 20 at edge, linear | 3-6 tiles (E dmg 43.0 / 39.2) | 43.0 / 2.8 = **15.3** | Nothing past 7 tiles; slow fuse: keep drifting |
 | Rune trap (`mine`) | 65 dmg, radius 20 px, cd 2.5 s, arms 0.5 s, ≤ 3 per skiff (oldest removed, T4), ≤ 8 per team, hidden from enemies except within 3 tiles with a clear DDA line (the server leaves enemy traps out of a viewer's view otherwise; your own team always sees its traps; the one exception to "no fog"), counted in T4 caps and the N2 view size; 1 bolt destroys it | dropped in a chaser's line, chaser ≥ 3.75 tiles behind (`v_max * arm`) | 65 x 0.5 / 2.5 = **13.0** | Useless against anyone ahead of you; shoot it, or swerve (visible at 3 tiles) |
 
-Mean best DPS 14.3; spread -9% .. +9% (target ±15%: PASS). Range table (Normal aim, DPS):
+Mean best DPS 14.25; spread -9% .. +8% (code `special_dps`, step-7 review) (target ±15%: PASS). Range table (Normal aim, DPS):
 
 | Tiles | 3 | 6 | 9 | 12 |
 |---|---|---|---|---|
 | beam | **14.9** | 10.0 | 7.1 | 5.5 |
 | wisp | 8.1 | 13.7 | **13.7** | **11.3** |
-| flask | **15.6** | **14.8** | 0 | 0 |
+| flask | **15.3** | **14.0** | 0 | 0 |
 | trap (chasers only) | 13.0 | 0 | 0 | 0 |
 
 No special leads at every range: flask leads close and mid, wisp far; beam's edge is bank shots round a corner (the
@@ -109,10 +109,10 @@ only special that hits with no line of sight), trap's is the chase. Trap P 0.5: 
 
 ### Rune trap can't stall a base (PASS, trap stays the fourth special)
 
-- No trap within 4 tiles of your own banner stand or inside your own base zone (6 tiles from spawn): refused, with
+- No trap within 4 tiles of your own banner stand or inside your own base zone (6 tiles from your stand: the larger ring wins, so 6 tiles): refused, with
   a one-line toast. The grab spot is never trapped.
 - Per-team cap 8 (all 6 defenders give at most 8 traps, not 18); each shows within 3 tiles and dies to one bolt.
-- A carrier clears the 4-tile ring in 128 / 144 = 0.9 s, after which every trap ahead is visible and shootable.
+- A carrier clears the 6-tile ring in 192 / 144 = 1.3 s, after which every trap ahead is visible and shootable.
 - The trap is strongest for the side being chased, which is usually the carrier: it helps offence more than defence.
 
 ### Banners (CTF) and modes
