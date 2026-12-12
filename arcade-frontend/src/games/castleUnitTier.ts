@@ -58,6 +58,7 @@ const grey = (_h: number, s: number, v: number) => s < 0.22 && v > 0.12;
 const notGreen = (h: number, s: number) => s < 0.12 || h < 0.13 || h > 0.5;
 const bone = (h: number, s: number, v: number) => v > 0.55 && s < 0.4 && (h < 0.2 || s < 0.12); // ivory, horn, teeth
 const notBoneTex = (h: number, s: number, v: number) => !bone(h, s, v);
+const robe = (h: number, s: number) => s > 0.18 && (h > 0.7 || h < 0.06); // the Shaman's plum cloth (not legs, boots)
 const HEAD = /Head|Jaw|Eye|Neck/;
 const WEAPON_METAL: Cond = { bone: /^weapon$/, mat: /^metal$/ };
 
@@ -70,8 +71,8 @@ export const ARMOUR: Record<string, ArmourRule> = {
     trim: [{ mat: /Bow/, ends: 0.22 }] },
   // Goblin Raider: bracers and belt only (skin and rags kept) / the dagger blade
   goblin: { plate: [{ tex: notGreen, bone: /ForeArm$/ }, { tex: notGreen, bone: /Hips|Spine$|UpLeg/, band: [0.4, 0.5] }], trim: [WEAPON_METAL] },
-  // Dark Shaman: robe hem and cuffs / the hood's top
-  nightshade: { plate: [{ band: [0, 0.3], notBone: /Foot|Toe/ }, { bone: /ForeArm/ }], trim: [{ band: [0.93, 1] }, { bone: /Ribbon/ }] },
+  // Dark Shaman: the robe's hem and the cuffs (not the legs: round 2) / the hood's top
+  nightshade: { plate: [{ band: [0.04, 0.2], notBone: /Foot|Toe/, tex: robe }, { bone: /ForeArm/ }], trim: [{ band: [0.93, 1] }, { bone: /Ribbon/ }] },
   // Centaur (melee, no bow in the game): torso band and bracers, a chest plate on the horse's breast (its chestnut
   // coat kept) / horseshoes
   centaur: { plate: [{ mat: /Humano/, bone: /Pecho|Collarbone|Arm2|Spine3_0[0-9]*$/ }, { mat: /Caballo/, bone: /Hub002/, band: [0.4, 0.68] }],
@@ -159,7 +160,11 @@ export const TIER_FRAG = `if (vTier > 0.5 && vArmor > 0.25) {
  *  owner colours are bright and the units pass (exposure 2, ACES) clips them, so the darkening is steeper (pow 8) to
  *  read as the same -10/-20/-28% on screen. */
 export const TIER_PAINT_FRAG = `if (vTier > 0.5 && vArmor > 0.25 && vArmor < 0.75 && uTierHide > 0.5) {
-  diffuseColor.rgb *= pow(uHideValue[int(clamp(vTier + 0.5, 0.0, 3.0))], 8.0);
+  float fP = pow(uHideValue[int(clamp(vTier + 0.5, 0.0, 3.0))], 8.0);
+  diffuseColor.rgb *= fP;
+  // the value only: darkening brings a bright colour out of the tone curve's white, which reads as more saturated, so
+  // the chroma is pulled back toward its grey as it darkens (art-director round 2: saturation <= +5%)
+  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 1.0 - 0.55 * (1.0 - fP));
 }`;
 
 // ---- reading a model ----

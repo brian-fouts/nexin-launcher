@@ -96,6 +96,14 @@ describe("armour mask", () => {
     }
   });
 
+  it("the Dark Shaman's gilt stays on its hem, cuffs and hood (not the legs)", () => {
+    const v = (bone: string, h: number, hsvC: [number, number, number]) => armourOf("nightshade", { bone, mat: "Nightshade_MAT", h, e: h, hsv: hsvC });
+    const plum: [number, number, number] = [0.9, 0.4, 0.3], grey: [number, number, number] = [0.6, 0.05, 0.5];
+    expect(v("mixamorigLeftLeg", 0.1, plum)).toBe(0.5); // the robe's hem
+    expect(v("mixamorigLeftLeg", 0.1, grey)).toBe(0); // the leg under it
+    expect(v("mixamorigLeftLeg", 0.3, plum)).toBe(0); // the lower robe above the hem
+  });
+
   it("the beasts darken their hide (hue kept) and cap their tips; the armoured go iron, steel + brass, steel + gilt", () => {
     for (const m of ["troll", "fire-dragon", "harpy"]) expect(ARMOUR[m].hide, m).toBe(true);
     expect(HIDE_VALUE).toEqual([1, 0.9, 0.8, 0.72]);
@@ -116,6 +124,7 @@ describe("armour mask", () => {
     expect(vatSrc).toContain('${paint ? TIER_PAINT_FRAG : TIER_FRAG}');
     expect(TIER_PAINT_FRAG).toContain("uTierHide > 0.5"); // only a beast's darkening, never a recolour
     expect(TIER_PAINT_FRAG).not.toMatch(/uTierPlate|uTierTrim/);
+    expect(TIER_PAINT_FRAG).toContain("mix(vec3(dot(diffuseColor.rgb"); // value only: chroma pulled back as it darkens
   });
 });
 
