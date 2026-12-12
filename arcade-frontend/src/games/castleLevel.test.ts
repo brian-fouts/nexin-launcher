@@ -1,7 +1,7 @@
 // Building levels (owner 2026-12-11): monsters of an upgraded building are drawn bigger; buildings look upgraded and
 // stay in their square; the panel says what a level gives and costs.
 import { describe, expect, it } from "vitest";
-import { MAX_LEVEL, UPGRADE_SHOP, clampLevel, levelIncome, levelMult, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems,
+import { MAX_LEVEL, UPGRADE_SHOP, clampLevel, otherInfo, levelIncome, levelMult, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems,
   type UpgradeSpec } from "./castleLevel";
 import { shopLayout, tooltip } from "./shopLogic";
 import { CELL_UNITS, LEVEL_TINTS, RECIPES, TILE_UNITS, VIEW, bounds, levelRecipe, levelTier, levelTint } from "./castleBuildingsLogic";
@@ -59,6 +59,27 @@ describe("buildings: upgraded looks, same square", () => {
     const before = JSON.stringify(RECIPES.tower);
     levelRecipe(RECIPES.tower, 8);
     expect(JSON.stringify(RECIPES.tower)).toBe(before);
+  });
+});
+
+describe("each building has its own level (owner 2026-12-12)", () => {
+  const tower = { label: "Arrow Tower", income: 0, unit: null };
+  it("two towers of one kind show their own levels, yours and the enemy's", () => {
+    expect(upgradeInfo(tower, "tower", rowLevel([1, "tower", 0, 0, 0, 0, 1, true, 4]), 0, UP).title).toBe("Arrow Tower · level 4/10");
+    expect(upgradeInfo(tower, "tower", rowLevel([2, "tower", 0, 0, 0, 0, 1, true]), 0, UP).title).toBe("Arrow Tower · level 1/10");
+    const e = otherInfo(tower, "tower", rowLevel([3, "tower", 1, 0, 0, 0, 1, false, 7]), false, UP);
+    expect(e.title).toBe("Enemy Arrow Tower · level 7/10");
+    expect(e.rows).toEqual([["Strength", "x4.0 arrows & hp"]]);
+    expect(otherInfo(tower, "tower", 1, true, UP).title).toBe("Ally Arrow Tower · level 1/10");
+  });
+  it("the bulk item says +1 to each, not one shared level", () => {
+    const all = upgradeItems(tower, "tower", 2, [2, 5], UP)[1];
+    expect(all.label).toBe("+1 level to each Arrow Tower (2)");
+    expect(all.about).toMatch(/its own level/);
+  });
+  it("clicking someone else's building shows it (castle.ts)", () => {
+    expect(castleSrc).toMatch(/otherInfo\(/);
+    expect(castleSrc).toMatch(/viewing = o \?/);
   });
 });
 

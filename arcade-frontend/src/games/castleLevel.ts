@@ -40,6 +40,15 @@ export function upgradeInfo(b: { label: string; income: number; unit: string | n
   return { title, rows, hint: gold >= cost ? "upgrade it in the popover (U) · shift-click: sell" : `need ${cost - gold}g more · shift-click: sell` };
 }
 
+/** Someone else's building, picked on the map (owner 2026-12-12: "when you select a tower, it should tell you what
+ *  level it is. each tower is leveled individually"): its own level and strength, nothing to buy. */
+export function otherInfo(b: { label: string; income: number; unit: string | null }, kind: string, lvl: number, ally: boolean,
+  up: UpgradeSpec | undefined): Selection {
+  const max = up?.max ?? MAX_LEVEL, step = up?.step ?? 0.5, L = clampLevel(lvl, max);
+  return { title: `${ally ? "Ally" : "Enemy"} ${b.label} · level ${L}/${max}`, rows: [["Strength", strength(b, kind, L, step)]],
+    hint: "each building has its own level" };
+}
+
 type Spec = { label: string; income: number; unit: string | null };
 const strength = (b: Spec, kind: string, l: number, step: number) =>
   `x${levelMult(l, step).toFixed(1)} ${b.unit ? "units' hp & damage" : kind === "tower" ? "arrows & hp" : kind === "shrine" ? "healing & hp" : "hp"}`;
@@ -57,9 +66,9 @@ export function upgradeItems(b: Spec, kind: string, lvl: number, levels: number[
     now: strength(b, kind, L, step) + inc(L), next: L < max ? strength(b, kind, L + 1, step) + inc(L + 1) : undefined };
   const below = levels.filter((l) => clampLevel(l, max) < max).length;
   const all: ShopItem = below
-    ? { key: "all", label: `Every ${b.label} (${levels.length})`, level: 0, max, cost: cost * below, badge: `x${below}`,
-      about: `+1 level for each of your ${below} below level ${max}` }
-    : { key: "all", label: `Every ${b.label} (${levels.length})`, level: max, max, cost: 0 };
+    ? { key: "all", label: `+1 level to each ${b.label} (${levels.length})`, level: 0, max, cost: cost * below, badge: `x${below}`,
+      about: `each one rises from its own level (${below} below level ${max})` }
+    : { key: "all", label: `+1 level to each ${b.label} (${levels.length})`, level: max, max, cost: 0 };
   return [one, all];
 }
 

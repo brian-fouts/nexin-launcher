@@ -36,7 +36,7 @@ import { BuildingList, decodeUnits } from "./castleSnap";
 import { CUE_COLOR, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
 import { ARROW_WEAPONS, drawArrows, newArrow, type Arrow } from "./arrowFx";
 import { goldPops } from "./castleGold";
-import { UPGRADE_SHOP, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
+import { UPGRADE_SHOP, otherInfo, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
 import { Shop } from "./shop";
 
 /** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame). */
@@ -88,6 +88,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // owner 2026-12-11 "all placed buildings should be upgradable": click one of yours (or U over it) to pick it: its level
   // in the panel and the upgrade popover open on it (memory "shop is a popover")
   let picked: number | null = null;
+  let viewing: number | null = null; // someone else's building, clicked: its level in the panel (owner 2026-12-12)
   const fx: Fx[] = [];
   const arrows: Arrow[] = []; // archers' and arrow towers' shots in flight (arrowFx.ts), never a beam
   // the Harpy's shriek (plan step 3a; castleShriek.ts): pooled pale ripples, its attack clip while it shrieks, and the
@@ -212,6 +213,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     if (pk) shop?.update(upgradeItems(stat.buildings[pk[1]], pk[1], rowLevel(pk),
       g.b.filter((r: any) => r[7] && r[1] === pk[1]).map(rowLevel), stat.upgrade), gold);
     if (pk && !sel && !striking) { hud.select(upgradeInfo(stat.buildings[pk[1]], pk[1], rowLevel(pk), gold, stat.upgrade)); return; }
+    const vw = viewing != null ? g.b?.find((r: any) => r[0] === viewing && !r[7]) : null;
+    if (viewing != null && !vw && g.b) viewing = null; // razed or sold
+    if (vw && !sel && !striking) { hud.select(otherInfo(stat.buildings[vw[1]], vw[1], rowLevel(vw), vw[2] === g.me.tm, stat.upgrade)); return; }
     hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null, price(sel, g), info())
       : striking ? { title: "Rescue Strike", hint: "click near your castle" }
       : { title: `${TEAM_NAME[g.me.tm]} castle`, rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
@@ -225,7 +229,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     const pick = kindForKey(e.key);
     if (pick) { sel = sel === pick ? null : pick; striking = false; refresh(); }
     if (e.key.toLowerCase() === "r") { striking = !striking; sel = null; refresh(); }
-    if (e.key === "Escape") { if (shop?.isOpen) { toggleShop(null); return; } sel = null; striking = false; picked = null; refresh(); }
+    if (e.key === "Escape") { if (shop?.isOpen) { toggleShop(null); return; } sel = null; striking = false; picked = null; viewing = null; refresh(); }
     if (e.key.toLowerCase() === "u") { // the upgrade popover on your building under the pointer (else the picked one)
       const g = snaps.latest();
       toggleShop((g?.me && f ? mineAt(g, toWorld(f, mouse.x, mouse.y))?.[0] : null) ?? picked);
@@ -244,14 +248,19 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   /** Your building whose slot holds world point p, if any. */
   const mineAt = (g: any, p: { x: number; y: number }) =>
     g.b?.find((b: any) => b[7] && Math.abs(b[4] - p.x) < g.cell / 2 && Math.abs(b[5] - p.y) < g.cell / 2) ?? null;
+  /** Anyone's building whose slot holds world point p, if any. */
+  const anyAt = (g: any, p: { x: number; y: number }) =>
+    g.b?.find((b: any) => Math.abs(b[4] - p.x) < g.cell / 2 && Math.abs(b[5] - p.y) < g.cell / 2) ?? null;
   const mu = () => {
     // a left click (no drag) with nothing picked on the bar: the upgrade popover on your building there (elsewhere: shut)
     const click = drag && !drag.moved && drag.button === 0;
     drag = null;
     const g = snaps.latest();
     if (!click || !g?.me || !f || sel || striking) return;
-    const b = mineAt(g, toWorld(f, mouse.x, mouse.y));
+    const p = toWorld(f, mouse.x, mouse.y), b = mineAt(g, p), o = b ? null : anyAt(g, p);
+    viewing = o ? (viewing === o[0] ? null : o[0]) : null; // someone else's: its level in the panel, no popover
     if (b || shop?.isOpen) toggleShop(b ? b[0] : null);
+    else refresh();
   };
   const ml = () => { mouse.x = mouse.y = -1; };
   const zoneOf = (g: any): Zone => ({ x0: g.zx[g.me.tm], y0: g.zy, w: g.cols * g.cell, h: g.rows * g.cell, cell: g.cell });
@@ -301,7 +310,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     }
     const g = snaps.latest();
     if (!g?.me || !f) return;
-    if (e.button === 2) { sel = null; striking = false; picked = null; shop?.close(); refresh(); return; }
+    if (e.button === 2) { sel = null; striking = false; picked = null; viewing = null; shop?.close(); refresh(); return; }
     if (view && (mouse.x < view.left || mouse.x > view.left + view.w)) return; // a click on the dark side bars
     const p = toWorld(f, mouse.x, mouse.y);
     if (striking) {
@@ -545,7 +554,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         for (const bd of sorted) {
           if (bd[6] < 1) bar(g2, bd[4], bd[5] + q / 2 + 4, q - 8, 4, bd[6], "#51cf66");
           if (bd[7] && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
-          else if (bd[0] === picked) { g2.strokeStyle = "#ffd166"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
+          else if (bd[0] === picked || bd[0] === viewing) { g2.strokeStyle = "#ffd166"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
         }
       }
       for (const [x, y, left] of g.strikes) {
