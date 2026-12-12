@@ -30,7 +30,7 @@ import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo"
 import { grassTile, pavingFill, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { STEPS, bakeStep } from "./castleSpriteLogic";
-import { PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { Aims, PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
 import { CUE_COLOR, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
@@ -76,6 +76,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   const o2 = over.getContext("2d")!;
   let clipAt = "", unitAt = "";
   const drawPool = new Pool<UnitDraw>(() => ({ id: 0, kind: "", tm: 0, x: 0, y: 0, fight: false })); // reused (P8)
+  const aims = new Aims(); // whom each fighting unit faces (forward only, plan "Feedback 2026-12-12" step 1)
   const rowBlend = new RowBlender(); // the units blended between snapshots, rows reused (heap)
   let teamFor: any = null, TEAM: string[] = [], boardFor: any = null, board: { name: string; color: string; me: boolean }[] = [];
   const health = [1, 1]; // the castles' health 0..1 this frame (reused)
@@ -345,6 +346,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       if (s) { stat = s; buildPanel(); }
       g.b = blist.merge(g); // U5: the list comes only when it changed, hp as `bh`
       g.u = decodeUnits(g.u, stat?.ukinds); // U5: units as a flat int list
+      aims.update(g.u, events);
       snaps.push(g, now);
       refresh();
       for (const e of events) {
@@ -505,6 +507,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         if (!monsters?.has(kind)) continue;
         const d = drawPool.next();
         d.id = id; d.kind = kind; d.tm = tm; d.x = x; d.y = y; d.fight = !!fight; d.shriek = shrieking.active(id, now); d.hp = hp; d.col = TEAM[tm]; d.lvl = lvl;
+        const aim = fight ? aims.get(id) : undefined;
+        d.ax = aim ? aim.x : NaN; d.ay = aim ? aim.y : NaN;
       }
       perfAdd("logic", t0);
       t0 = pnow();

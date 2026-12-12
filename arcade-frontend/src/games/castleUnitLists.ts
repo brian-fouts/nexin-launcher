@@ -11,7 +11,9 @@ export type UnitDraw = { id: number; kind: string; tm: number; x: number; y: num
   /** its level 1-10 (castle.py: its building's): drawn bigger (castleLevel.ts unitScale) */
   lvl?: number;
   /** a Harpy mid-shriek (castleShriek.ts ShriekClips): plays its shriek clip */
-  shriek?: boolean };
+  shriek?: boolean;
+  /** a fighting unit's target (castleUnitsLogic.ts Aims), NaN/undefined if unknown: it faces it, inside its cone */
+  ax?: number; ay?: number };
 
 type Prev = { x: number; y: number; heading: number; speed: number; seen: number };
 
@@ -48,7 +50,7 @@ export class UnitLists {
     this.wagons.reset();
     for (const u of list) {
       let p = this.prev.get(u.id);
-      const heading = headingFrom(p, u.x, u.y, u.tm);
+      const heading = u.fight ? headingFrom(p, u.x, u.y, u.tm, dt, u.ax ?? NaN, u.ay ?? NaN) : headingFrom(p, u.x, u.y, u.tm, dt);
       let speed = 0;
       if (p && dt > 0) speed = p.speed + (Math.hypot(u.x - p.x, u.y - p.y) / dt - p.speed) * Math.min(1, dt * 8);
       if (!p) this.prev.set(u.id, (p = { x: 0, y: 0, heading: 0, speed: 0, seen: 0 }));

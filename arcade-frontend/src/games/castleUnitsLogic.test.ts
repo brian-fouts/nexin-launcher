@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CASTLE_ROSTER, TROLL_SMASH_S, VEHICLES, headingFrom, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { AIM_NEAR, Aims, CASTLE_ROSTER, CONE, TROLL_SMASH_S, TURN, VEHICLES, headingFrom, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { ATTACK_S, CONTACT_S } from "../td/render/airborne";
 
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
@@ -53,11 +53,11 @@ describe("Castle Squabble's monsters (owner: real monsters)", () => {
     expect(sweepArc(5, 5, 5, 5, 40, 1).a1 - sweepArc(5, 5, 5, 5, 40, 1).a0).toBeCloseTo(Math.PI); // on top of it: still a sweep
   });
 
-  it("units face the way they move, the enemy when new, and keep facing while they fight", () => {
+  it("units face the way they move, the enemy when new, and keep facing while they stand", () => {
     expect(headingFrom(undefined, 0, 0, 0)).toBe(0);
     expect(headingFrom(undefined, 0, 0, 1)).toBe(Math.PI);
-    expect(headingFrom({ x: 0, y: 0, heading: 0 }, 0, 5, 0)).toBeCloseTo(Math.PI / 2);
-    expect(headingFrom({ x: 3, y: 3, heading: 1.2 }, 3, 3, 0)).toBe(1.2);
+    expect(headingFrom({ x: 0, y: 0, heading: 0 }, 3, 2, 0, 1)).toBeCloseTo(Math.atan2(2, 3));
+    expect(headingFrom({ x: 3, y: 3, heading: 0.9 }, 3, 3, 0, 1)).toBeCloseTo(0.9, 12);
   });
   it("the sweep's dust is one dark, thick, short-lived stroke that fades out", () => {
     const a = sweepStyle(0), b = sweepStyle(0.5), end = sweepStyle(1);
@@ -69,5 +69,89 @@ describe("Castle Squabble's monsters (owner: real monsters)", () => {
     expect(rgba(b.color)[3]).toBeLessThan(al);
     expect(rgba(end.color)[3]).toBe(0);
     expect(SWEEP_LIFE).toBeLessThanOrEqual(500);
+  });
+});
+
+// forward only, also in the look (plan "Feedback 2026-12-12" step 1, CTO L1)
+const rel = (h: number, team: number) => { // radians from the team's forward, in (-PI, PI]
+  let a = (h - (team === 0 ? 0 : Math.PI)) % (2 * Math.PI);
+  if (a > Math.PI) a -= 2 * Math.PI;
+  if (a <= -Math.PI) a += 2 * Math.PI;
+  return a;
+};
+const EPS = 1e-9;
+
+describe("headingFrom: forward only (L1)", () => {
+  it("every step of a dx, dy grid in [-5, 5] keeps both teams within 60 degrees of forward, dx < 0 too", () => {
+    for (const team of [0, 1]) for (const h0 of [-CONE, 0, CONE]) {
+      for (let dx = -5; dx <= 5; dx += 0.25) for (let dy = -5; dy <= 5; dy += 0.25) {
+        const prev = { x: 100, y: 100, heading: (team === 0 ? 0 : Math.PI) + h0 };
+        const h = headingFrom(prev, 100 + dx, 100 + dy, team, 1);
+        expect(Number.isNaN(h)).toBe(false);
+        expect(Math.abs(rel(h, team))).toBeLessThanOrEqual(CONE + EPS);
+      }
+    }
+  });
+
+  it("a y-only move or a straight-back move faces a cone edge, not side-on or backwards", () => {
+    expect(rel(headingFrom({ x: 0, y: 0, heading: 0 }, 0, 5, 0, 1), 0)).toBeCloseTo(CONE);
+    expect(rel(headingFrom({ x: 0, y: 0, heading: 0 }, 0, -5, 0, 1), 0)).toBeCloseTo(-CONE);
+    expect(rel(headingFrom({ x: 0, y: 0, heading: Math.PI }, 0, 5, 1, 1), 1)).toBeCloseTo(-CONE); // East: +y is its right
+    expect(Math.abs(rel(headingFrom({ x: 0, y: 0, heading: 0 }, -5, 0, 0, 1), 0))).toBeCloseTo(CONE);
+    expect(Math.abs(rel(headingFrom({ x: 0, y: 0, heading: Math.PI }, 5, 0.01, 1, 1), 1))).toBeCloseTo(CONE);
+  });
+
+  it("a fighting unit faces its target, clamped to the nearest cone edge when it is off the cone", () => {
+    expect(rel(headingFrom({ x: 0, y: 0, heading: 0 }, 0, 0, 0, 1, 10, 3), 0)).toBeCloseTo(Math.atan2(3, 10));
+    expect(rel(headingFrom({ x: 0, y: 0, heading: 0 }, 0, 0, 0, 1, -10, 30), 0)).toBeCloseTo(CONE); // behind-left
+    expect(rel(headingFrom({ x: 0, y: 0, heading: 0 }, 0, 0, 0, 1, -10, -30), 0)).toBeCloseTo(-CONE);
+    expect(rel(headingFrom({ x: 0, y: 0, heading: Math.PI }, 0, 0, 1, 1, -10, -3), 1)).toBeCloseTo(Math.atan2(3, 10));
+    expect(Math.abs(rel(headingFrom({ x: 0, y: 0, heading: Math.PI }, 0, 0, 1, 1, 20, 0), 1))).toBeCloseTo(CONE);
+  });
+
+  it("1 000 random steps with targets and switches: always in the cone, never more than 360 degrees/s x dt a frame", () => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const team of [0, 1]) {
+      const p = { x: 500, y: 500, heading: team === 0 ? 0 : Math.PI };
+      for (let i = 0; i < 1000; i++) {
+        const dt = 0.005 + rnd() * 0.1;
+        const x = p.x + (rnd() - 0.5) * 10, y = p.y + (rnd() - 0.5) * 10;
+        const fight = rnd() < 0.4;
+        const h = fight ? headingFrom(p, x, y, team, dt, x + (rnd() - 0.5) * 400, y + (rnd() - 0.5) * 400) : headingFrom(p, x, y, team, dt);
+        expect(Math.abs(rel(h, team))).toBeLessThanOrEqual(CONE + EPS);
+        expect(Math.abs(rel(h, team) - rel(p.heading, team))).toBeLessThanOrEqual(TURN * dt + EPS);
+        p.x = x; p.y = y; p.heading = h;
+      }
+    }
+  });
+
+  it("a cone-edge flip or a target switch eases over frames, no snap", () => {
+    let h = 0;
+    const p = { x: 0, y: 0, heading: CONE };
+    const frames: number[] = [];
+    for (let i = 0; i < 30; i++) { h = headingFrom(p, 0, 0, 0, 1 / 60, 10, -30); frames.push(h); p.heading = h; }
+    expect(frames[0]).toBeCloseTo(CONE - TURN / 60);
+    expect(h).toBeCloseTo(-CONE); // 120 degrees at 360/s: there in 20 frames
+  });
+});
+
+describe("Aims: whom a fighting unit faces, from what the client already gets", () => {
+  const row = (id: number, tm: number, x: number, y: number, fight: number) => [id, "footman", tm, x, y, 1, fight, 1, 0] as const;
+  it("a shot or a splash swing names its attacker by its spot; a plain swing falls back to the nearest enemy", () => {
+    const a = new Aims();
+    const rows = [row(1, 0, 100, 100, 1), row(2, 1, 130, 110, 1), row(3, 0, 300, 300, 1), row(4, 1, 900, 900, 0), row(5, 0, 600, 600, 1)];
+    a.update(rows, [{ k: "shot", x: 299.6, y: 300.2, x2: 450, y2: 280 }, { k: "swing", x: 100, y: 100 }]);
+    expect(a.get(3)).toMatchObject({ x: 450, y: 280 }); // its shot's target, not the nearest enemy
+    expect(a.get(1)).toMatchObject({ x: 130, y: 110 });
+    expect(a.get(2)).toMatchObject({ x: 100, y: 100 });
+    expect(a.get(4)).toBeUndefined(); // not fighting
+    expect(a.get(5)).toBeUndefined(); // nobody within AIM_NEAR
+    expect(AIM_NEAR).toBeGreaterThanOrEqual(60);
+    const kept = a.get(3);
+    a.update(rows, []); // no shot this snapshot: its last shot's target holds (the same object)
+    expect(a.get(3)).toBe(kept);
+    a.update([row(3, 0, 300, 300, 0)], []); // stopped fighting: forgotten
+    expect(a.get(3)).toBeUndefined();
   });
 });

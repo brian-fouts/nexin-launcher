@@ -65,10 +65,99 @@ export const CULL_PAD = PAD * 3;
 /** The tilted camera's distance from the field's centre: well past its half-depth. */
 export const CAMERA_DIST = 4000;
 
-/** Where a unit faces: the way it moved since last frame; standing still (fighting) it keeps facing the same way.
- *  A new unit faces the enemy castle (team 0 marches east, +x). Radians, 0 = +x, in the field's x/y. */
-export function headingFrom(prev: { x: number; y: number; heading: number } | undefined, x: number, y: number, team: number): number {
-  if (!prev) return team === 0 ? 0 : Math.PI;
-  const dx = x - prev.x, dy = y - prev.y;
-  return Math.hypot(dx, dy) < 0.05 ? prev.heading : Math.atan2(dy, dx);
+/** Forward only, also in the look (plan "Feedback 2026-12-12" step 1, CTO L1): a unit's heading stays within CONE of
+ *  its march direction and turns at most TURN radians a second. */
+export const CONE = Math.PI / 3;
+export const TURN = 2 * Math.PI;
+
+/** An angle into (-PI, PI]. */
+function wrap(a: number): number {
+  a = (a + Math.PI) % (2 * Math.PI);
+  if (a < 0) a += 2 * Math.PI;
+  return a - Math.PI;
+}
+
+/** `rel` (radians from forward) clamped into the cone: off it, the nearest cone edge (straight behind: the side `cur` is on). */
+function intoCone(rel: number, cur: number): number {
+  if (rel >= -CONE && rel <= CONE) return rel;
+  if (Math.abs(Math.abs(rel) - Math.PI) < 1e-9) return cur < 0 ? -CONE : CONE;
+  return rel < 0 ? -CONE : CONE;
+}
+
+/** Where a unit faces (radians, 0 = +x, in the field's x/y). A new unit faces the enemy castle (team 0 marches east,
+ *  +x). A moving unit faces the way it moved since last frame and a fighting one its target (tx, ty) when known,
+ *  either clamped into the cone (a y-only step or a target off to the side: the nearest cone edge); standing still it
+ *  keeps its heading. The turn there is eased at TURN x dt, so neither a cone edge nor a target switch snaps.
+ *  O(1), no allocation; never NaN. */
+export function headingFrom(prev: { x: number; y: number; heading: number } | undefined, x: number, y: number, team: number,
+  dt = 0, tx = NaN, ty = NaN): number {
+  const fwd = team === 0 ? 0 : Math.PI;
+  if (!prev) return fwd;
+  let cur = wrap(prev.heading - fwd);
+  if (!(cur === cur)) cur = 0;
+  cur = intoCone(cur, 0);
+  let want = cur;
+  let ax = x - prev.x, ay = y - prev.y;
+  if (tx === tx && ty === ty) { ax = tx - x; ay = ty - y; }
+  if (Math.hypot(ax, ay) >= 0.05) want = intoCone(wrap(Math.atan2(ay, ax) - fwd), cur);
+  const step = dt > 0 ? TURN * dt : 0;
+  const d = want - cur; // both in the cone: no wrap
+  return fwd + cur + (d > step ? step : d < -step ? -step : d);
+}
+
+/** Who each fighting unit is hitting, from what the client already gets (no new snapshot fields, CTO L6): a shot or a
+ *  splash swing carries its attacker's spot (x, y) and its target's (x2, y2), and a fighting unit stands still, so the
+ *  fighting unit on that spot is the attacker; a plain melee swing has no x2, so a fighting unit with no such event faces
+ *  the nearest enemy unit within AIM_NEAR (its target: melee reach is ~40). A shot's target holds while the unit
+ *  keeps fighting, until its next shot. Per snapshot (10 Hz), objects kept per id. */
+export const AIM_NEAR = 80;
+type Row = readonly [number, string, number, number, number, number, number, ...unknown[]];
+type Ev = { k: string; x?: number; y?: number; x2?: number; y2?: number };
+export class Aims {
+  private aims = new Map<number, { x: number; y: number; seen: number; ev: boolean }>();
+  private at = new Map<number, number>();
+  private order: number[] = [];
+  private n = 0;
+
+  update(rows: readonly Row[], events: readonly Ev[]) {
+    const n = ++this.n;
+    this.at.clear();
+    for (const r of rows) if (r[6]) this.at.set(Math.round(r[3]) * 8192 + Math.round(r[4]), r[0]);
+    for (const e of events) {
+      if ((e.k !== "shot" && e.k !== "swing") || e.x2 == null || e.y2 == null || e.x == null || e.y == null) continue;
+      const id = this.at.get(Math.round(e.x) * 8192 + Math.round(e.y));
+      if (id != null) this.put(id, e.x2, e.y2, n, true);
+    }
+    const o = this.order;
+    o.length = 0;
+    for (let i = 0; i < rows.length; i++) o.push(i);
+    o.sort((a, b) => rows[a][3] - rows[b][3]);
+    for (let k = 0; k < o.length; k++) {
+      const r = rows[o[k]];
+      if (!r[6]) continue;
+      const had = this.aims.get(r[0]);
+      if (had && (had.seen === n || had.ev)) { had.seen = n; continue; } // a shot's target holds until its next shot
+      let best = AIM_NEAR * AIM_NEAR, bx = NaN, by = NaN;
+      for (let dir = -1; dir <= 1; dir += 2) {
+        for (let j = k + dir; j >= 0 && j < o.length; j += dir) {
+          const v = rows[o[j]];
+          const dx = v[3] - r[3];
+          if (dx * dx > best) break;
+          if (v[2] === r[2]) continue;
+          const d = dx * dx + (v[4] - r[4]) ** 2;
+          if (d < best) { best = d; bx = v[3]; by = v[4]; }
+        }
+      }
+      if (bx === bx) this.put(r[0], bx, by, n, false);
+    }
+    for (const [id, a] of this.aims) if (a.seen !== n) this.aims.delete(id);
+  }
+
+  private put(id: number, x: number, y: number, n: number, ev: boolean) {
+    const a = this.aims.get(id);
+    if (a) { a.x = x; a.y = y; a.seen = n; a.ev = ev; } else this.aims.set(id, { x, y, seen: n, ev });
+  }
+
+  /** The fighting unit's target this snapshot, or undefined (not fighting, or nobody found). */
+  get(id: number): { x: number; y: number } | undefined { return this.aims.get(id); }
 }

@@ -65,3 +65,16 @@ describe("art step 9: a shrieking Harpy reaches the VAT horde as `shrieking`", (
     expect(vatSrc).toMatch(/!!d\.shrieking\) && this\.hasAtk/);
   });
 });
+
+describe("forward only: a fighting unit faces its target inside its cone", () => {
+  it("passes the aim to the heading only while fighting", () => {
+    const L = new UnitLists(["footman"]);
+    L.build([u(1, "footman", 100, 100)], 1);
+    L.build([{ ...u(1, "footman", 100, 100, true), ax: 130, ay: 115 }], 1);
+    expect(L.byKind.get("footman")!.items[0].heading).toBeCloseTo(Math.atan2(15, 30));
+    L.build([{ ...u(1, "footman", 100, 100, true), ax: 50, ay: 300 }], 1); // behind and to the side: the cone edge
+    expect(L.byKind.get("footman")!.items[0].heading).toBeCloseTo(Math.PI / 3);
+    L.build([{ ...u(1, "footman", 100, 100), ax: 130, ay: 100 }], 1); // not fighting: the aim is ignored, it stands
+    expect(L.byKind.get("footman")!.items[0].heading).toBeCloseTo(Math.PI / 3);
+  });
+});
