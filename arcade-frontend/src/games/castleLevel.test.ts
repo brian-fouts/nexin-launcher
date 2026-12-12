@@ -1,7 +1,7 @@
 // Building levels (owner 2026-12-11): monsters of an upgraded building are drawn bigger; buildings look upgraded and
 // stay in their square; the panel says what a level gives and costs.
 import { describe, expect, it } from "vitest";
-import { MAX_LEVEL, UPGRADE_SHOP, clampLevel, otherInfo, levelIncome, levelMult, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems,
+import { MAX_LEVEL, UPGRADE_SHOP, stepFor, clampLevel, otherInfo, levelIncome, levelMult, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems,
   type UpgradeSpec } from "./castleLevel";
 import { shopLayout, tooltip } from "./shopLogic";
 import { CELL_UNITS, CODE_PIECES, GILT_PAINT, IRON_PAINT, LEVEL_PIECES, LEVEL_SPOTS, RECIPES, TILE_UNITS, VIEW, bounds, codeMesh, levelRecipe,
@@ -222,5 +222,42 @@ describe("the upgrade popover (memory: buy in a popover)", () => {
   it("fits the play area at 1280 x 720 without scrolling", () => {
     expect(UPGRADE_SHOP.items.map((i) => i.key)).toEqual(["one", "all"]);
     expect(shopLayout(UPGRADE_SHOP.items.length, 1280, 720 - 200).fits).toBe(true);
+  });
+});
+
+describe("per-kind level steps (plan step 3b: towers and shrines +25% a level, spawners and Banks +50%)", () => {
+  const UPS: UpgradeSpec = { max: 10, frac: 0.4, step: 0.5, cost: { barracks: 40, tower: 60, shrine: 64, bank: 60 },
+    steps: { barracks: 0.5, tower: 0.25, shrine: 0.25, bank: 0.5 } };
+  const tower = { label: "Arrow Tower", income: 0, unit: null };
+  const shrine = { label: "Healing Shrine", income: 1, unit: null };
+  const camp = { label: "Orc War Camp", income: 2, unit: "footman" };
+
+  it("reads the kind's own step, falling back to the single one", () => {
+    expect(stepFor(UPS, "tower")).toBe(0.25);
+    expect(stepFor(UPS, "barracks")).toBe(0.5);
+    expect(stepFor({ ...UPS, steps: undefined }, "tower")).toBe(0.5);
+    expect(stepFor(undefined, "tower")).toBe(0.5);
+  });
+
+  it("a tower is +25% a level: x3.25 at level 10, not x5.5", () => {
+    expect(upgradeInfo(tower, "tower", 10, 0, UPS).rows![0]).toEqual(["Strength", "x3.25 arrows & hp"]);
+    expect(upgradeInfo(tower, "tower", 2, 999, UPS).rows!).toContainEqual(["Next level", "60g: x1.5"]);
+    expect(otherInfo(tower, "tower", 10, false, UPS).rows![0]).toEqual(["Strength", "x3.25 arrows & hp"]);
+    const [one] = upgradeItems(tower, "tower", 9, [9], UPS);
+    expect([one.now, one.next]).toEqual(["x3.0 arrows & hp", "x3.25 arrows & hp"]);
+  });
+
+  it("a shrine is +25% a level and says shrines don't stack", () => {
+    const s = upgradeInfo(shrine, "shrine", 10, 0, UPS);
+    expect(s.rows![0]).toEqual(["Strength", "x3.25 healing & hp"]);
+    expect(s.rows!).toContainEqual(["Per level", "+25% a level; shrines don't stack"]);
+    expect(otherInfo(shrine, "shrine", 4, true, UPS).rows!).toContainEqual(["Per level", "+25% a level; shrines don't stack"]);
+    expect(upgradeItems(shrine, "shrine", 1, [1], UPS)[0].about).toBe("+25% a level; shrines don't stack");
+  });
+
+  it("a spawner stays +50% a level (x5.5 at level 10)", () => {
+    expect(upgradeInfo(camp, "barracks", 10, 0, UPS).rows![0]).toEqual(["Strength", "x5.5 units' hp & damage"]);
+    expect(upgradeItems(camp, "barracks", 1, [1], UPS)[0].next).toBe("x1.5 units' hp & damage, +3 income");
+    expect(upgradeItems(camp, "barracks", 1, [1], UPS)[0].about).toBeUndefined();
   });
 });

@@ -8,7 +8,18 @@ import type { ShopDef, ShopItem } from "./shopLogic";
 
 /** castle.py MAX_LEVEL / UPGRADE_FRAC / LEVEL_STEP (the server sends them in static `upgrade`; these stand in). */
 export const MAX_LEVEL = 10;
-export type UpgradeSpec = { max: number; frac: number; step: number; cost: Record<string, number> };
+export type UpgradeSpec = { max: number; frac: number; step: number; cost: Record<string, number>;
+  /** per kind (castle.py level_step, plan step 3b: towers and shrines 0.25, spawners and Banks 0.5); `step` is the old single one */
+  steps?: Record<string, number> };
+
+/** The level step of `kind`: the server's per-kind one, else the single one, else 0.5. */
+export const stepFor = (up: UpgradeSpec | undefined, kind: string) => up?.steps?.[kind] ?? up?.step ?? 0.5;
+
+/** A multiplier as the HUD shows it: x1.0, x1.5, x3.25 (two decimals only when needed). */
+const fmtMult = (v: number) => `x${v.toFixed(2).replace(/(\.\d)0$/, "$1")}`;
+
+/** The shrine's per-level line (plan step 3b): its heal steps by its own step, and two shrines' heals don't add up. */
+export const shrineLine = (step: number) => `+${Math.round(step * 100)}% a level; shrines don't stack`;
 
 export const clampLevel = (lvl: number | undefined, max = MAX_LEVEL) => Math.min(max, Math.max(1, Math.round(lvl ?? 1)));
 
@@ -28,11 +39,12 @@ export const levelIncome = (income: number, lvl: number, frac = 0.4) => Math.flo
 /** A building of `kind` you own, picked on the map: what it is at its level, what the next level costs and does. */
 export function upgradeInfo(b: { label: string; income: number; unit: string | null }, kind: string, lvl: number, gold: number,
   up: UpgradeSpec | undefined): Selection {
-  const max = up?.max ?? MAX_LEVEL, step = up?.step ?? 0.5, frac = up?.frac ?? 0.4, L = clampLevel(lvl, max);
+  const max = up?.max ?? MAX_LEVEL, step = stepFor(up, kind), frac = up?.frac ?? 0.4, L = clampLevel(lvl, max);
   const title = `${b.label} · level ${L}/${max}`;
   const what = b.unit ? "units' hp & damage" : kind === "tower" ? "arrows & hp" : kind === "shrine" ? "healing & hp" : "hp";
-  const m = (l: number) => `x${levelMult(l, step).toFixed(1)}`;
+  const m = (l: number) => fmtMult(levelMult(l, step));
   const rows: [string, string][] = [["Strength", `${m(L)} ${what}`]];
+  if (kind === "shrine") rows.push(["Per level", shrineLine(step)]);
   if (b.income) rows.push(["Income", `+${levelIncome(b.income, L, frac)} / 10s`]);
   if (L >= max) return { title, rows, hint: "fully upgraded · shift-click: sell" };
   const cost = up?.cost?.[kind] ?? 0;
@@ -44,14 +56,16 @@ export function upgradeInfo(b: { label: string; income: number; unit: string | n
  *  level it is. each tower is leveled individually"): its own level and strength, nothing to buy. */
 export function otherInfo(b: { label: string; income: number; unit: string | null }, kind: string, lvl: number, ally: boolean,
   up: UpgradeSpec | undefined): Selection {
-  const max = up?.max ?? MAX_LEVEL, step = up?.step ?? 0.5, L = clampLevel(lvl, max);
-  return { title: `${ally ? "Ally" : "Enemy"} ${b.label} · level ${L}/${max}`, rows: [["Strength", strength(b, kind, L, step)]],
+  const max = up?.max ?? MAX_LEVEL, step = stepFor(up, kind), L = clampLevel(lvl, max);
+  const rows: [string, string][] = [["Strength", strength(b, kind, L, step)]];
+  if (kind === "shrine") rows.push(["Per level", shrineLine(step)]);
+  return { title: `${ally ? "Ally" : "Enemy"} ${b.label} · level ${L}/${max}`, rows,
     hint: "each building has its own level" };
 }
 
 type Spec = { label: string; income: number; unit: string | null };
 const strength = (b: Spec, kind: string, l: number, step: number) =>
-  `x${levelMult(l, step).toFixed(1)} ${b.unit ? "units' hp & damage" : kind === "tower" ? "arrows & hp" : kind === "shrine" ? "healing & hp" : "hp"}`;
+  `${fmtMult(levelMult(l, step))} ${b.unit ? "units' hp & damage" : kind === "tower" ? "arrows & hp" : kind === "shrine" ? "healing & hp" : "hp"}`;
 
 /** The upgrade popover (memory "shop is a popover": you buy in it, never on the command bar): opened by clicking one
  *  of your buildings or U over it. Two items: this building, and every one of yours of its kind. */
@@ -59,11 +73,12 @@ export const UPGRADE_SHOP: ShopDef = { title: "Upgrade", key: "u", items: [{ key
 
 /** The popover's items for your building of `kind` at `lvl`; `levels` = the levels of all your buildings of that kind. */
 export function upgradeItems(b: Spec, kind: string, lvl: number, levels: number[], up: UpgradeSpec | undefined): ShopItem[] {
-  const max = up?.max ?? MAX_LEVEL, step = up?.step ?? 0.5, frac = up?.frac ?? 0.4, cost = up?.cost?.[kind] ?? 0;
+  const max = up?.max ?? MAX_LEVEL, step = stepFor(up, kind), frac = up?.frac ?? 0.4, cost = up?.cost?.[kind] ?? 0;
   const L = clampLevel(lvl, max);
   const inc = (l: number) => (b.income ? `, +${levelIncome(b.income, l, frac)} income` : "");
   const one: ShopItem = { key: "one", label: b.label, level: L, max, cost,
-    now: strength(b, kind, L, step) + inc(L), next: L < max ? strength(b, kind, L + 1, step) + inc(L + 1) : undefined };
+    now: strength(b, kind, L, step) + inc(L), next: L < max ? strength(b, kind, L + 1, step) + inc(L + 1) : undefined,
+    ...(kind === "shrine" ? { about: shrineLine(step) } : {}) };
   const below = levels.filter((l) => clampLevel(l, max) < max).length;
   const all: ShopItem = below
     ? { key: "all", label: `+1 level to each ${b.label} (${levels.length})`, level: 0, max, cost: cost * below, badge: `x${below}`,
