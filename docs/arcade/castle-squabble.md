@@ -1557,3 +1557,124 @@ gallops or bounds, never by slowing the march below the owner's target.
    the ~5 screens is recognisable and the middle obvious at a glance; (f) no landmark hides a lane unit; (g) no seams
    or moire along the 12010 u ground; (h) jump buttons and the edge marker match the stone + iron HUD, HUD fixed size.
 6. What's new for Castle Squabble lists the shipped lines under their deploy dates.
+
+### Step 1 brief: march numbers (game-designer, 2026-12-12; math only)
+
+Sources: castle.py and castleUnitsLogic.ts at origin/main 8e2813af; tech limits M1-M10. Live data: one castle
+MATCHLOG so far (6.3 min, castle win, 1 human + 1 bot vs 2 bots): too few to tune from, so every live number below
+is checked once after step 5 ships (Done means 7), with one fixed fallback each, no loop.
+
+**1. The march rule (one rule, replaces "march while tgt is None").** Every unit, every tick, moves at
+`MARCH[kind]` (table 2) unless one of these holds, then at its unit speed (`spec["speed"]`, today's feel and math):
+- (a) **brake**: it has a goal within `BRAKE(kind) = max(200, range + 60)` (today's aggro without the Harpy's 450
+  override: Harpy 200). Goal distance g = distance to the target's edge (unit 10, building CELL/2, castle CASTLE_R),
+  or to its HOLD_BACK line / escort spot. **A unit with a far target marches**: a recalled defender 800 u from the
+  threat runs at march speed until g <= BRAKE (this is what keeps the home edge, item 4).
+- (b) **own front (G3)**: it is behind, and within BRAKE along x of, its team's **engaged front** = the frontmost own
+  unit that has a target (computed in `_index`, one value per team). Not "front_melee": a stream behind a *marching*
+  leader must not slow down.
+- (c) **tower ring (G6)**: it is inside an enemy Arrow Tower's notice ring (TOWER range + TOWER_NOTICE = 270).
+- Step clamp (M2): a march step ends at the brake line (g = BRAKE), the ring edge, or the HOLD_BACK line if it would
+  cross it; never closer than its range to its target. Since march x dt <= 82.5 < BRAKE - range for every melee unit
+  (>= 140), no marcher overshoots into contact; ranged units (BRAKE - range = 60) rely on the clamp.
+- The step from march to unit speed is instant on the server; the client crossfades (~0.2 s, step 3).
+
+**2. March table** (W 12010, castle gap 10000; `MARCH` dict in castle.py; crossing T = own castle centre to its first
+hit on the enemy castle with nothing in the way = (9940 - BRAKE)/march + (BRAKE - range)/speed):
+
+| Unit | speed | march u/s | x dt | T s | today T (W 5050) | height / body | cycle length at march | cadence c/s | planted-feet max (5 c/s) | flag + fix |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Goblin Raider | 115 | **1650** | 82.5 | 7.4 | 26 | h 62 | 4 h = 248 | 6.7 | 1240 | **FLAG**: bounding run, 3 h a step (cycle 372) -> 4.4 c/s |
+| Harpy | 95 | **1450** | 72.5 | 8.5 | 32 | h 76, flier | 290 u a wingbeat | 5.0 beats | n/a (no feet) | flier: flap 4.5-5 beats/s, pitch forward, never glide |
+| Minotaur | 92 | **1400** | 70 | 8.8 | 33 | h 92 | 368 | 3.8 | 1840 | ok (run clip) |
+| Centaur | 85 | **1350** | 67.5 | 9.2 | 36 | body ~55 (est.) | 4 BL = 220 | 6.1 | 1100 | **FLAG**: above the 3-4 BL rule: bounding gallop with long suspension, 5 BL a cycle (275) -> 4.9 c/s; art-director measures BL from the model |
+| Fire Dragon | 70 | **1300** | 65 | 8.6 | 43 | h 60, flier | 260 u a wingbeat | 5.0 beats | n/a | flier: as Harpy |
+| Orc Grunt | 62 | **1250** | 62.5 | 10.6 | 49 | h 80 | 320 | 3.9 | 1600 | ok (run, 2 h a step) |
+| Troll | 62 | **1250** | 62.5 | 10.5 | 49 | h 100 | 400 | 3.1 | 2000 | ok (heavy run; reads as lumbering) |
+| Archer | 60 | **1200** | 60 | 9.1 | 51 | h 72 | 288 | 4.2 | 1440 | ok (sprint, near the top: long strides) |
+| Dark Shaman | 58 | **1150** | 57.5 | 9.5 | 52 | h 84 | 336 | 3.4 | 1680 | ok (run) |
+| Catapult Wagon | 45 | **800** | 40 | 13.4 | 67 | wheel r 6.65, circ 41.8 | 41.8 a turn | 19.1 rev/s | n/a | **FLAG**: 115 deg a frame at 60 fps strobes for any spoke count: above 150 u/s draw a spin-blur wheel (spokeless disc + blur), spokes at unit speed |
+
+Checks: every T in 6-15 s, 8 of 10 in 8-12 (Raider 7.4 and Catapult 13.4 are the ends), median 9.2 s; order = today's
+order (ties: Grunt = Troll as today); fastest/slowest 1650/800 = 2.06 >= 2 (G2); max march 1650 <= 1740 and
+82.5 <= 87 (M1). Art convention used: a cycle = one left + one right step (bipeds 2 heights a step -> 4 h a cycle), or
+one gallop / one wingbeat; readable max 5 cycles/s, comfortable <= 4.5. Slow units gain the most: the Catapult's
+crossing falls 67 -> 13 s, the Raider's 26 -> 7 s (its edge as the fast raider shrinks from 41 s to 6 s).
+
+**3. First contact and swing latency.** First units of two buildings placed at the same time meet at the middle:
+5400 u each at march, then both brake and walk ~170 u together (closing 124 u/s for two Grunts): **~5.7 s after
+spawn** (today 26 s). Counter-swing latency (spawn to the far gate) = L_att below: 8-14 s (today 26-67 s).
+
+**4. Home advantage (G1).** Latency from spawn (mean x 508) to the fight: attacker to the enemy gate (10409 u),
+defender to a threat in DEFEND_R (~790 u):
+
+| | L_def | L_att | margin | in spawn intervals |
+|---|---|---|---|---|
+| Grunt (every 14) | 590/1250 + 172/62 = 3.2 s | 10237/1250 + 2.8 = 11.0 s | 7.8 s | 0.56 |
+| Raider (every 12) | 1.9 s | 7.7 s | 5.8 s | 0.48 |
+| Catapult (every 24) | 2.0 s | 14.1 s | 12.1 s | 0.50 |
+| Today, Grunt (W 5050, unit speed) | 12.7 s | 55.6 s | 42.9 s | 3.1 |
+| Planner default (defenders with a target walk) | 12.7 s | 11.0 s | **-1.7 s** | **-0.1: attacker edge** |
+
+What the edge buys is the defender's extra arrivals during one gate siege of S s: rate x (min(S, L_att) -
+min(S, L_def)), rate = spawners / interval (~1.07 units/s for a 16-spawner team). Today S = 22 s (10-unit push,
+178 dps vs fort, CASTLE_HP 4000): 9.3 rate-s + castle gun 22 x 25 = 550 dmg ~ **4030 hp of defence**. New, rule 1(a)
+plus **CASTLE_HP 4000 -> 6000** (S = 34 s): 7.8 rate-s + gun 842 dmg ~ **3760 hp (93% of today)**; at 4000 it would be
+84%. The planner's default gives the attacker the edge, so rule 1(a) is required, not optional. A stalled siege no
+longer grows the edge (today it grows to 43 s of arrivals: a trench), which is what keeps draws down.
+
+**5. Match length.** Travel in a decided match (opening + 4 swings + no-man's-land crossings) drops from ~4.6 min to
+~1.1 min. CASTLE_HP 6000 makes each gate push 12 s longer and needs ~1.5x the pushes (~2 more push cycles of
+~60-90 s): +2-3 min. Expected: ~1-2 min shorter than today. Live check after step 5 (Done means 7): median < 12 min ->
+CASTLE_HP 8000; median > 20 min or draws > 20% -> 5000. Comebacks (team behind on castle HP at 10 min wins) < 20% ->
+CASTLE_GUN dmg 30 -> 40. One change, re-check once, then report. Step 2 adds `castle10` (both castles' HP at 600 s) to
+MATCHLOG so this is measurable.
+
+**6. Home warning, towers, strike.** Follow shows ~1450 u in front of your castle: enemies appear there and hit the
+castle 2.5 s (Raider: 0.8 s march + 1.5 s walk), 2.9 s (Catapult) or 4.4 s (Grunt) later. Enough for a Rescue Strike
+(STRIKE_DELAY 0.8 s): units at the gate move at unit speed (<= 92 u in 0.8 s < STRIKE_R 170), so the strike lands on
+a gate fight; it misses marchers crossing the 420 reach (they cross it in ~0.3 s): unchanged rule "strike the fight".
+Off-screen castle-hit alert unchanged (owner's surprise rule). Towers (G6, rule 1c): from the ring (270) to range at
+unit speed, Grunt ~3.9 s / ~4 shots, Raider ~2.1 s / 2 shots, identical to W 5050. Castle gun unchanged (30/1.2 s,
+range 300 < BRAKE + CASTLE_R + range, so it fires only on braking or fighting units, as today).
+
+**7. Harpy escort.** Its goal is the escort spot (ESCORT_BEHIND behind its front): marches until within 200 of it, then
+95 u/s; KEEP_OUT unchanged. Against an enemy flier it brakes at 200 (not 450): it closes 450 -> 200 at 1450 u/s
+(0.2 s), so its long sight still means "it gets there first".
+
+**8. Front readability (G5).** Edge marker for your team's front = frontmost own ground unit x (`front[t]`, client
+side), shown while that x is outside the view, hidden when inside. Tint from its x over the last 3 s: moved >= 150 u
+toward the enemy = advancing; moved >= 150 u toward home = falling back (units never step back: the front died);
+else holding. Hysteresis: a state holds >= 1.5 s. Falling back + castle alert is how a player reads "I'm losing the
+lane"; advancing is the "it's working" feedback.
+
+**9. Bot look (G4, M5).** A bot's view = SCREEN_W 2457 x H, centred on: home (its castle + 900 u toward the enemy, so
+its gate shows), front (`front[t]`, or the middle 6005 if it has no units), enemy castle (enemy castle - 900 u toward
+it). Cycle: **enemy castle 2 s -> home 3 s -> front 4 s** (9 s), first look at match start = enemy castle (scouting),
+bot i offset by i x 0.9 s. Own castle hit (the alert a player gets) -> jump to home now, restart the cycle there.
+Sightings scanned at 2 Hz while looking. Memory: an enemy unit counts for **30 s** after last seen (~2 spawn
+intervals), a building for **120 s** or until seen gone. Strike check only while looking home. No sightings ->
+the bot builds its default (no counter); the scoreboard stays public.
+
+**10. Camera.** Arrow/edge pan **1.0 screen/s** (V u/s: 2457 on a MacBook), 0.15 s ease-in: outruns every marcher
+(fastest 1650 = 0.67 screen/s), so a player can follow a Raider. E -> H by arrows ~4.1 s; H/M/E jumps ease in
+<= 0.6 s.
+
+**Who does what.** Level-designer (this step, data + pure tests, no behaviour change yet): `MARCH` table and
+`brake(spec)` in castle.py (unused until step 2), `MARCH_STRIDE` (cycle length per kind, column "cycle length at
+march" with the flag fixes: Raider 372, Centaur 275) and `MAX_CADENCE = 5` in castleUnitsLogic.ts. Game-dev step 2
+wires rule 1, CASTLE_HP 6000 and `castle10` with W 12010 (never before). Art step 3 takes the three flags.
+
+**Done means (step 1, checkable with numbers):**
+1. castle.py `MARCH` equals table 2; pytest: max <= 1740 and max x (1/TICK) <= 87; sorted by march = sorted by speed
+   (ties allowed); max/min >= 2.
+2. pytest (formula, gap 10000): T = (9940 - brake)/march + (brake - range)/speed is 6-15 s for every unit and 8-12 s
+   for >= 7 of 10; `brake(spec) = max(200, range + 60)` (Harpy 200).
+3. pytest: march x dt < brake - range for every melee unit (no overshoot into contact).
+4. vitest: march / MARCH_STRIDE <= MAX_CADENCE (5) for every walking kind; Raider and Centaur strides are the flag
+   values; fliers and the wagon are excluded (wingbeat / wheel rules in step 3).
+5. Game-designer review recomputes items 2-4 of this brief from the committed constants (margins within 0.1 s).
+6. After step 2: L_def < L_att for the Grunt in a single-interaction pytest (defender reaches a gate threat before an
+   attacker spawned at the same time reaches that gate), i.e. rule 1(a) is live.
+7. Live, after step 5 (10+ MATCHLOG matches): median 12-20 min, draws <= 20%, behind-at-10-min wins >= 20%; misses
+   take the one fallback in item 5.
