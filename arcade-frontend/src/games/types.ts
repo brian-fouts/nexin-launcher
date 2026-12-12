@@ -34,7 +34,7 @@ export function sizeCanvas(c: HTMLCanvasElement, g2: CanvasRenderingContext2D): 
 }
 
 /** Floating text / flash effects in world space. */
-export interface Fx { x: number; y: number; t0: number; life: number; text?: string; color: string; r?: number; kind: string; x2?: number; y2?: number; size?: number /* text: screen px, default 14 */ }
+export interface Fx { x: number; y: number; t0: number; life: number; text?: string; color: string; r?: number; kind: string; x2?: number; y2?: number; size?: number /* text: screen px, default 14 */; font?: string /* text: font family, default system-ui */ }
 
 export function drawFx(g2: CanvasRenderingContext2D, list: Fx[], now: number, s: number) {
   for (let i = list.length - 1; i >= 0; i--) {
@@ -45,7 +45,7 @@ export function drawFx(g2: CanvasRenderingContext2D, list: Fx[], now: number, s:
     g2.globalAlpha = 1 - p;
     if (f.kind === "text" && f.text) {
       g2.fillStyle = f.color;
-      g2.font = `bold ${Math.round((f.size ?? 14) / Math.max(s, 0.4))}px system-ui, sans-serif`;
+      g2.font = `bold ${Math.round((f.size ?? 14) / Math.max(s, 0.4))}px ${f.font ?? "system-ui, sans-serif"}`;
       g2.textAlign = "center";
       g2.strokeStyle = "rgba(0,0,0,.7)";
       g2.lineWidth = 3 / s;

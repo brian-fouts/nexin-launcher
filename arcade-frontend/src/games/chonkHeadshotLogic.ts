@@ -1,0 +1,59 @@
+// Chonk Sticks round 2 step 7: headshot (docs/arcade/chonk-sticks.md "Headshot brief"). A dragged chonk hit by an
+// enemy's outgoing hook dies at once. The fx text is big system serif in its own colour (distinct from BULLSEYE yellow,
+// BLOCKED cyan, SAVED green; no emoji on HEADSHOT or BULLSEYE), the toast names both throwers when the first hook was
+// a teammate's, and a one-time tip teaches the classic move the first time it's possible.
+
+/** HEADSHOT's colour: a pale violet, readable over blood with the fx text's black outline. */
+export const HEADSHOT_COLOR = "#e599f7";
+/** The system serif stack for HEADSHOT (drawFx `serif`). */
+export const SERIF = "Georgia, 'Times New Roman', serif";
+export const HEADSHOT_TEXT = "HEADSHOT";
+export const HEADSHOT_PX = 30;
+export const BULLSEYE_TEXT = "BULLSEYE!";
+
+/** "O2 + O1 HEADSHOT V" (O1 = the teammate who was dragging V), or "O2 HEADSHOT V". */
+export function headshotToast(e: { by: string; v: string; with?: string }): string {
+  return `${e.with ? `${e.by} + ${e.with}` : e.by} HEADSHOT ${e.v}`;
+}
+
+export function bullseyeToast(e: { by: string; v: string }): string {
+  return `${e.by} BULLSEYED ${e.v}!`;
+}
+
+/** The victim's kill toast: the server's headshot tip already names the thrower ("Headshot by O2: ..."). */
+export function victimToast(e: { by: string; tip?: string }): string {
+  if (e.tip?.startsWith("Headshot by")) return e.tip;
+  return e.tip ? `${e.by} got you. ${e.tip}` : `${e.by} got you`;
+}
+
+export const HEADSHOT_TIP = "Hook the dragged enemy for a HEADSHOT";
+
+/** Is a teammate (not me) dragging an enemy right now? A dragged enemy row (`dr`) with a hook of my team's at it. */
+export function teammateDragsEnemy(chonks: { id: string; tm: number; x: number; y: number; dr?: boolean }[],
+  hooks: { o: string; x: number; y: number }[], myId: string, myTm: number, teamOf: (id: string) => number | undefined): boolean {
+  for (const v of chonks) {
+    if (!v.dr || v.tm === myTm) continue;
+    for (const h of hooks) {
+      if (h.o !== myId && teamOf(h.o) === myTm && Math.hypot(h.x - v.x, h.y - v.y) < 2) return true;
+    }
+  }
+  return false;
+}
+
+/** The one-time headshot tip, remembered per game in storage (like the HUD's afford tip). */
+export class HeadshotTip {
+  private done: boolean;
+  constructor(private readonly store: Storage | null) {
+    this.done = !!store?.getItem(HeadshotTip.KEY);
+  }
+  static readonly KEY = "nexin.hud.headshot.chonk-sticks";
+  get shown() { return this.done; }
+
+  /** The tip text the first time a teammate drags an enemy while my hook is ready (and marks it shown), else null. */
+  check(hookReady: boolean, dragging: boolean): string | null {
+    if (this.done || !hookReady || !dragging) return null;
+    this.done = true;
+    try { this.store?.setItem(HeadshotTip.KEY, "1"); } catch { /* private mode: once per page */ }
+    return HEADSHOT_TIP;
+  }
+}

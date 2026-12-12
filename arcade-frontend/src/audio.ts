@@ -3,7 +3,7 @@
 const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "groan2", "splash1", "splash2", "anvil",
   "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "wrench", "zap1", "zap2", "roar", "glass",
   "ice1", "slime1", "gong", "ratchet", "e_boing", "e_cheer", "e_gasp", "e_moneyrain", "e_trombone", "e_kiss",
-  "chips1", "chips2", "level", "turn", "e_rimshot"];
+  "chips1", "chips2", "level", "turn", "e_rimshot", "headshot"];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

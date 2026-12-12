@@ -17,6 +17,8 @@ import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
 import { HEADER, headerBox, toastTop } from "./chonkHudLogic";
+import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HeadshotTip, SERIF, bullseyeToast, headshotToast,
+  teammateDragsEnemy, victimToast } from "./chonkHeadshotLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -58,6 +60,9 @@ export default function chonk(c: GameCtx): GameClient {
     }
     return v;
   };
+  let hsStore: Storage | null = null;
+  try { hsStore = window.localStorage; } catch { /* no storage: once per page */ }
+  const hsTip = new HeadshotTip(hsStore); // step 7: "Hook the dragged enemy for a HEADSHOT", once per game
   let lastG: any = null; // the last full state: the server sends board and map only when they change (tech C3)
   const avail = new ShopAvailability();
   const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks", (slot) => c.send({ act: "buy", slot })) : null;
@@ -129,6 +134,11 @@ export default function chonk(c: GameCtx): GameClient {
         shell.afford(g.me.gold ?? 0, items.filter((i) => i.level < i.max).map((i) => ({ label: i.label, cost: i.cost,
           how: "walk up to the stall at your bank's outer edge (or while you're down), press U and click it" })));
       }
+      if (g.me && !hsTip.shown) {
+        const tm = new Map((g.board as any[]).map((r: any) => [r.id, r.tm]));
+        const text = hsTip.check(!!g.me.alive && g.me.cd <= 0, teammateDragsEnemy(g.chonks, g.hooks, g.me.id, g.me.tm, (id) => tm.get(id)));
+        if (text) shell.showTip(text);
+      }
       for (const e of events) {
         if (e.k === "throw") {
           play("whoosh1|whoosh2", { vol: 0.4 });
@@ -141,14 +151,19 @@ export default function chonk(c: GameCtx): GameClient {
         else if (e.k === "bullseye") {
           gore(g, e, now, 60);
           play("e_cheer", { vol: 0.6 });
-          fx.push({ kind: "text", text: "🎯 BULLSEYE!", x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" });
-          c.toast(`🎯 ${e.by} BULLSEYED ${e.v}!`, "#ffd43b");
+          fx.push({ kind: "text", text: BULLSEYE_TEXT, x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" });
+          c.toast(bullseyeToast(e), "#ffd43b");
+        } else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
+          gore(g, e, now, 60);
+          play("headshot", { vol: 0.8 });
+          fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: e.y, t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
+          c.toast(headshotToast(e), HEADSHOT_COLOR);
         } else if (e.k === "kill") {
           orcs.died(e.vid);
           play("groan1|groan2", { vol: 0.6 });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           if (e.kid === myId) c.toast(`You chomped ${e.v}! Chonk level up`, "#ffd43b");
-          else if (e.vid === myId) c.toast(e.tip ? `${e.by} got you. ${e.tip}` : `${e.by} got you`, "#ff8787");
+          else if (e.vid === myId) c.toast(victimToast(e), "#ff8787");
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
             if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });

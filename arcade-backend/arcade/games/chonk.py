@@ -19,6 +19,10 @@ W, H = 2 * BANK + RIVER_W, 612
 RIVER_L, RIVER_R = BANK, BANK + RIVER_W
 BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-11: bots aren't omniscient)
 BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
+# step 7 headshot brief (D4): chance a tick an off-cooldown bot throws at a dragged enemy in sight and range (headshot)
+# or at a dragged ally whose dragger is an enemy (save). Formula in test_chonk_headshot.py: bot headshot share ~12%.
+BOT_HEADSHOT = 0.04
+BOT_SAVE = 0.04
 MID = (RIVER_L + RIVER_R) / 2
 HP = 100
 BASE_R, BASE_SPEED = 22, 125  # owner: "the characters move too fast. they should move at about half this pace"
@@ -408,6 +412,7 @@ class Chonk:
         self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
         self.level = 0
         self.kills = self.deaths = 0
+        self.headshots = 0  # step 7: headshots thrown (MATCHLOG / summary count, C30)
         self.cd = 0.0
         self.mx = self.my = 0.0
         self.ax = self.ay = 0.0
@@ -722,6 +727,9 @@ class Game(BaseGame):
                 self._release(h)
                 continue
             stepd = h["sp"] * dt
+            if h.pop("hold", False):  # a headshot's first hook stays at the victim for this tick's state (both chains)
+                keep.append(h)
+                continue
             if h["back"]:
                 # coming home: owner, "they should hit a person as they are moving *out* and ignore people as they are
                 # going *in*": a returning hook checks nothing, it flies straight back through everyone
@@ -748,7 +756,7 @@ class Game(BaseGame):
             h["out"] += stepd * (wall[0] if wall else 1.0)
             hit, best, close = None, 2.0, 99.0
             for c in self.chonks.values():
-                if c is o or not c.alive or c.dragged_by is not None:
+                if c is o or not c.alive:  # step 7: outgoing hooks hit dragged chonks too (headshot / save)
                     continue
                 t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
                 if t is not None and t < best:
@@ -778,6 +786,12 @@ class Game(BaseGame):
                 h["back"] = clash["back"] = True
                 self.emit("clang", x=x2, y=y2)
                 h["x"], h["y"] = x2, y2
+                keep.append(h)
+                continue
+            if hit is not None and hit.dragged_by is not None:
+                h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best  # H2 stays at the victim this tick
+                h["back"] = True
+                self._second_hook(h, o, hit)
                 keep.append(h)
                 continue
             if hit is not None:
@@ -822,6 +836,33 @@ class Game(BaseGame):
             keep.append(h)
         self.hooks = keep
 
+    def _second_hook(self, h2, o2, v):
+        """Step 7 (C28/C29): outgoing hook h2 (owner o2) reaches v, the cargo of another returning hook h1. In order:
+        shield (enemy hook blocked) > HEADSHOT (o2 is v's enemy: instant kill, both hooks empty) > SAVE (o2 is v's ally,
+        h1's owner v's enemy: h2 takes the cargo, h1 returns empty) > nothing (both allies: h2 returns empty)."""
+        h1 = next((g for g in self.hooks if g is not h2 and g["cargo"] == v.pid), None)
+        o1 = self.chonks.get(h1["o"]) if h1 else None
+        h2["cargo"] = None
+        if o2.team != v.team:
+            if v.shield > 0:
+                self.emit("block", x=v.x, y=v.y)
+                return
+            o2.headshots += 1
+            fx = {"x": v.x, "y": v.y, "by": o2.name, "v": v.name}
+            if o1 is not None and o1.team == o2.team:
+                fx["with"] = o1.name
+            if h1 is not None:
+                fx["x1"], fx["y1"], fx["x2"], fx["y2"] = r1(h1["x"]), r1(h1["y"]), r1(h2["x"]), r1(h2["y"])
+                h1["hold"] = True
+            self.emit("headshot", **fx)
+            self._damage(o2, v, 0, how="headshot")  # clears h1's cargo; the death plays where v was
+        elif o1 is not None and o1.team != v.team:
+            if h1 is not None:
+                h1["cargo"] = None
+            h2["cargo"] = v.pid
+            v.dragged_by = o2.pid
+            self.emit("save", x=v.x, y=v.y)
+
     def _release(self, h):
         cargo = h["cargo"]
         if isinstance(cargo, str) and cargo in self.chonks:
@@ -847,7 +888,7 @@ class Game(BaseGame):
         """`raw` before upgrades and armor; a bullseye kills outright (ignores health and armor, Decision 4)."""
         if not v.alive or v.shield > 0:  # C12: one guard, so every damage source respects the spawn shield
             return
-        v.hp = 0 if how == "bullseye" else v.hp - self.hit_damage(raw, att, v)
+        v.hp = 0 if how in ("bullseye", "headshot") else v.hp - self.hit_damage(raw, att, v)
         if v.hp <= 1e-9:
             v.alive, v.respawn, v.hp = False, RESPAWN, 0
             v.deaths += 1
@@ -882,6 +923,8 @@ class Game(BaseGame):
     @staticmethod
     def death_tip(att, v, how):
         """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
+        if how == "headshot":  # step 7 brief: the tip names the counter
+            return f"Headshot by {att.name}: Stay near a teammate who can save you."
         if how == "chomp":
             how = v.last_hook
         top = sorted((s for s in SHOP_STATS if att.up[s]), key=lambda s: -att.up[s])[:2]
@@ -1035,6 +1078,8 @@ class Game(BaseGame):
                 mem.saw(e.pid, self.t, e.x, e.y, e.mx / m2 * e.speed, e.my / m2 * e.speed, low=e.hp < 0.4 * e.max_hp)
                 if e.dragged_by is None:
                     enemies.append(e)
+        if self._bot_second_hook(c, sees):
+            return
         if self.snack and self.rng.random() < 0.3 and dist(c.x, c.y, self.snack["x"], self.snack["y"]) < c.hook_range:
             c.ax, c.ay = self.snack["x"], self.snack["y"] + self.snack["dir"] * 40
             if c.cd <= 0 and self.rng.random() < 0.05:
@@ -1059,6 +1104,41 @@ class Game(BaseGame):
         c.ay = e.y + e.my / m2 * e.speed * lead * 0.8 + wob
         if d < c.hook_range + 40 and c.cd <= 0 and self.rng.random() < 0.06:
             c.want_hook = True
+
+    def bot_second_targets(self, c, sees):
+        """Step 7 (D4): dragged chonks c may throw a second hook at, as (victim, dragging hook, chance): an enemy in sight
+        and not shielded (BOT_HEADSHOT), or an ally whose dragger is an enemy (BOT_SAVE). An ally dragged by an ally
+        (case 4, nothing) is never a target. Only when c is off cooldown with no hook out."""
+        if c.cd > 0 or any(h["o"] == c.pid for h in self.hooks):
+            return []
+        out = []
+        for h in self.hooks:
+            v = self.chonks.get(h["cargo"]) if isinstance(h["cargo"], str) else None
+            o1 = self.chonks.get(h["o"])
+            if v is None or o1 is None or v is c or not v.alive or dist(c.x, c.y, v.x, v.y) >= c.hook_range:
+                continue
+            if v.team != c.team:
+                if v.shield <= 0 and sees(v.x, v.y, v.r):
+                    out.append((v, h, BOT_HEADSHOT))
+            elif o1.team != c.team:
+                out.append((v, h, BOT_SAVE))
+        return out
+
+    def _bot_second_hook(self, c, sees):
+        """Throws at one eligible dragged chonk with its per-tick chance, aiming ahead along the drag: the victim's
+        position + the dragging hook's velocity x (distance / own hook speed), plus the usual +-45 wobble."""
+        for v, h, chance in self.bot_second_targets(c, sees):
+            if self.rng.random() >= chance:
+                continue
+            o1 = self.chonks[h["o"]]
+            d1 = dist(h["x"], h["y"], o1.x, o1.y) or 1
+            lead = dist(c.x, c.y, v.x, v.y) / c.hook_speed
+            wob = self.rng.uniform(-45, 45)
+            c.ax = v.x + (o1.x - h["x"]) / d1 * h["sp"] * lead + wob
+            c.ay = v.y + (o1.y - h["y"]) / d1 * h["sp"] * lead + wob
+            c.want_hook = True
+            return True
+        return False
 
     # ---------------------------------------------------------------- view
     def _row(self, c, pid):
@@ -1142,7 +1222,7 @@ class Game(BaseGame):
         won = 0 if self.result.startswith("Left") else 1
         teams = []
         for t in (won, 1 - won):
-            rows = [{"n": c.name, "bot": c.pid in self.bots, "k": c.kills, "d": c.deaths, "gold": round(sum(c.earned.values())),
+            rows = [{"n": c.name, "bot": c.pid in self.bots, "k": c.kills, "d": c.deaths, "hs": c.headshots, "gold": round(sum(c.earned.values())),
                      **{f"g_{k}": round(c.earned[k]) for k in GOLD_SOURCES if k != "start"},
                      "spent": c.spent, **{f"u_{s}": c.up[s] for s in SHOP_STATS}}
                     for c in self.chonks.values() if c.team == t]
@@ -1150,7 +1230,7 @@ class Game(BaseGame):
             teams.append({"name": "Left bank" if t == 0 else "Right bank", "won": t == won, "note": f"{self.score[t]} kills",
                           "players": rows})
         return {"teams": teams,
-                "cols": [["k", "Kills"], ["d", "Deaths"], ["gold", "Gold"], ["g_team", "Team share"], ["g_comeback", "Comeback"],
+                "cols": [["k", "Kills"], ["d", "Deaths"], ["hs", "Headshots"], ["gold", "Gold"], ["g_team", "Team share"], ["g_comeback", "Comeback"],
                          ["g_bounty", "Bounty"], ["g_passive", "Passive"], ["spent", "Spent"]]
                 + [[f"u_{s}", STAT_LABELS[s]] for s in SHOP_STATS]}
 
@@ -1162,6 +1242,6 @@ class Game(BaseGame):
                 "limit": self.limit,
                 "teams": [{"humans": sum(1 for c in self.chonks.values() if c.team == t and c.pid not in self.bots),
                            "bots": sum(1 for c in self.chonks.values() if c.team == t and c.pid in self.bots)} for t in (0, 1)],
-                "players": [{"bot": c.pid in self.bots, "team": c.team, "kills": c.kills, "deaths": c.deaths,
+                "players": [{"bot": c.pid in self.bots, "team": c.team, "kills": c.kills, "deaths": c.deaths, "headshots": c.headshots,
                              "gold": {k: round(v, 1) for k, v in c.earned.items()}, "spent": c.spent,
                              "unspent": round(c.gold, 1), "levels": dict(c.up)} for c in self.chonks.values()]}

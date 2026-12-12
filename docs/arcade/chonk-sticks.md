@@ -846,3 +846,16 @@ will hook the same person as they are being pulled over. that's an instant kill 
    (target <= 25% at 5v5) and bot headshot share (target <= 15%). Outside the target, retune BOT_HEADSHOT or
    review the rule.
 6. The 10-chonk tick budget is unchanged, and the shield, clash and bounce tests still pass.
+
+### Step 7 build (game-dev, 2026-12-12)
+- Server (chonk.py `_second_hook`): outgoing hooks now hit dragged chonks; shield > headshot > save > nothing as in the
+  brief. A headshot kills through `_damage(how="headshot")` (no bullseye check, health/armor ignored), so O2 gets the
+  normal kill path and O1 only the team share every teammate gets. H1 holds at the victim for that tick (`hold`) so
+  both chains reach the body; the `headshot` fx carries positions and display names (`with` = O1 when O2's teammate).
+  Death tip "Headshot by O2: Stay near a teammate who can save you." `headshots` per player in MATCHLOG and summary.
+- Bots: `BOT_HEADSHOT = BOT_SAVE = 0.04` per tick for eligible targets (`bot_second_targets`), aim leads along the
+  drag; formula test asserts share <= 15% at 5v5 (12%).
+- Client: HEADSHOT in system serif, pale violet `#e599f7`, 30 px, own clip `sfx/headshot.mp3` (TD's CC0 cannon1,
+  credits row); BULLSEYE lost its emoji (grep test); one-time tip "Hook the dragged enemy for a HEADSHOT".
+- Tests: test_chonk_headshot.py (rules, C28 invariant over a 5v5 bot match, rewards, bots, formula),
+  chonkHeadshot.test.ts (text, no emoji, toasts, tip).

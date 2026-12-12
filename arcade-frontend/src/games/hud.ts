@@ -203,6 +203,15 @@ export class Hud {
     this.c.hud.style.setProperty("--hud-tip-lift", `${px}px`);
   }
 
+  /** Shows a game's own one-time tip (the game remembers it was shown); same place and timing as the afford tip. */
+  showTip(text: string) {
+    if (this.c.role !== "player") return;
+    this.tipEl.textContent = `💡 ${text}`;
+    this.tipEl.classList.add("show");
+    clearTimeout(this.tipTimer);
+    this.tipTimer = window.setTimeout(() => this.tipEl.classList.remove("show"), 9000);
+  }
+
   /** The one-time "you can afford something" tip (players only). */
   afford(coins: number, items: Buyable[]) {
     if (this.c.role !== "player" || this.tip.shown) return;

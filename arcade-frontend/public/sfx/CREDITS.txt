@@ -10,3 +10,6 @@ CC BY 3.0 (attribution required):
   e_trombone: "Sad Trombone" by Joe Lamb, Wikimedia Commons,
     https://commons.wikimedia.org/wiki/File:Sad_Trombone-Joe_Lamb-665429450.ogg
     https://creativecommons.org/licenses/by/3.0/ (trimmed, normalized)
+
+headshot (Chonk Sticks HEADSHOT, step 7): the Tower Defense set's cannon1, CC0 1.0 (one of the CC0 sources above;
+  see tower-defense-frontend/public/sfx/CREDITS.txt), copied as its own clip so no other Chonk sound shares it.
