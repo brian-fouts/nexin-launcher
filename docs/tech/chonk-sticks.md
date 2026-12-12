@@ -157,3 +157,15 @@ C30 `headshots` added to MATCHLOG/summary rows only as a count (no names/ids, C1
    positions and display names only, as `bullseye` does.
 
 Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tests, incl. one-cargo rule, precedence, rematch gate, 300 ms / 15 MB import budget. OK.
+
+### Review steps 2+3 (mode=review, 2026-12-12, f182aa9 47d50a7 c35367b ba593fab 3a4d08e8): PASS
+- C1 PASS: tables built at import; all 7 radii x slots + fallback = 26 ms on the Mac (CTO run), 1.9 MB traced; nothing
+  built in begin/add_player/step. No pod change. C3 PASS: `sh` = seconds left, 0.1 s, number.
+- C2 PASS: drawShield = 2 arcs per shielded chonk, no allocations; BLOCKED text uses the existing fx list.
+- C7 PASS: first slot gap 1 px for r 22-37; far slots within 3r+32 (r 37: <= 92 vs 143). C8/C9/C19 PASS (see step 2).
+- C10 PASS: `_break_shield` is the only writer of an early 0; command (nonzero mx/my, `gx`, hook), route following
+  while alive, and bots after `_bot_act`. C11 PASS: `act:"stop"` returns before the move check whatever mx/my ride
+  along; buy returns first; aim-only keeps it; tests use client shapes. Death clears the route (no walk-on-spawn).
+- C12 PASS: `_damage` single guard, `_land` skips chomp, hook hit blocked (bullseye is inside that branch).
+- Non-blocking: big chonks (r >= 31) still get 1-2 slots in reach (r 37: second slot 16 px gap, then 77+); they can
+  shop while dead, so this only matters for buying right after respawn.
