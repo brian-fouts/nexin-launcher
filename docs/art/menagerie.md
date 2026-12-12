@@ -2375,3 +2375,20 @@ frame): game-designer + game-dev + the owner's yes, not an art call. Not planned
 5. centaurClips.ts identical in all three frontends, horde.ts identical TD vs arcade; `test_shared_art.sh` passes;
    gear tests pass in each frontend.
 6. Credits say the bow and quiver are removed.
+
+#### Art-director review (2026-12-12, a0eac397 + d35c14ea, local build): PASS
+
+Films: /Users/bfouts/nexin-art-work/strips/centaur-nobow/{side,front,game}/{stand-still,rear-and-kick} (strips + GIFs),
+closeup-game-front.png, game-camera-still.png; before: .../centaur-live/{game,front}/stand-still-strip.png.
+Deviation accepted: "Hombrera" is the quiver's lid (the before strip shows it as a dark cap on the quiver at the right
+shoulder), so hiding it is right; the painted chest strap stays and reads as a baldric.
+1. PASS: no bow, quiver, arrows or lid in any frame of stand-still or rear-and-kick, side/front/game (0.0-3.0 s and
+   0.0-2.33 s). Other games: same CENTAUR_GEAR via the shared horde.ts (code read; not filmed).
+2. PASS: nothing floating at the left hand, back or right shoulder in any view.
+3. PASS: left hand hangs loosely curled at the hip like the right (front 0.27-3.0 s); doesn't read as gripping a bow.
+4. PASS: rear-and-kick unchanged: up on planted hind hooves by 0.4 s, forehooves lash 0.4-1.27 s, down by 1.67 s.
+   Worst flaw: none new; the tail tucks under the rump during the rear (0.4-1.07 s), as before this step.
+5. PASS: centaurClips.ts md5-identical in all three frontends; horde.ts identical TD vs arcade. The remaining
+   test_shared_art.sh failures are Castle Squabble files from other sessions.
+6. PASS: credits read "walk, gallop, rear and kick, hit and fall made in code; bow and quiver removed".
+Motion is unchanged from earlier reviews (no clip math changed), so no owner motion check is needed for this step.
