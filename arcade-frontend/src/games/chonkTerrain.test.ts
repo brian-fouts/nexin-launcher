@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fogKey, lipStones, LIP_T, terrainKey, viewWorld, type View } from "./chonkTerrain";
+import { BEYOND_DARK, BEYOND_DESAT, fogKey, kerbOutline, kerbStones, LIP_T, terrainKey, viewWorld, type View } from "./chonkTerrain";
 import { edgeNoise, foamPieces, mudEdge, riverMud, rockShadow, waterEdge } from "./chonkArt";
 import { chonkFit, playArea } from "./chonkFitLogic";
 
@@ -35,11 +35,22 @@ describe("chonk art scales with the map (docs/art/chonk-sticks.md)", () => {
     }
   });
 
-  it("the rock lip sits outside the play area on all four edges, and never on it", () => {
-    const st = lipStones(MAP.w, MAP.h, LIP_T);
-    for (const [x, y] of st) expect(x < 0 || y < 0 || x > MAP.w || y > MAP.h).toBe(true);
-    expect(st.filter(([, y]) => y < 0).length).toBeGreaterThan(MAP.w / LIP_T / 2); // a closed line, not a few stones
-    expect(st.filter(([x]) => x < 0).length).toBeGreaterThan(MAP.h / LIP_T / 2);
+  it("the rock kerb sits outside the play area, mixed sizes and gaps, and stops at the water (art review 2)", () => {
+    const water: [number, number] = [waterEdge(MAP.river, 0, 0), waterEdge(MAP.river, 1, 0)];
+    const st = kerbStones(MAP.w, MAP.h, LIP_T, water);
+    for (const k of st) for (const [x, y] of kerbOutline(k)) expect(x < 0 || y < 0 || x > MAP.w || y > MAP.h).toBe(true);
+    const top = st.filter((k) => k.y < 0).sort((p, q) => p.x - q.x);
+    expect(top.some((k) => k.x > water[0] && k.x < water[1])).toBe(false); // no stones across the flowing water
+    expect(top.length).toBeGreaterThan((MAP.w - (water[1] - water[0])) / LIP_T / 2); // still a kerb on both banks
+    const sizes = top.map((k) => k.a), gaps = top.slice(1).map((k, i) => k.x - k.a - (top[i].x + top[i].a));
+    expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(2);
+    expect(Math.max(...gaps.filter((g) => g < 100)) - Math.min(...gaps)).toBeGreaterThan(LIP_T * 0.4);
+    expect(st.filter((k) => k.x < 0).length).toBeGreaterThan(MAP.h / LIP_T / 3); // behind the stall too
+  });
+
+  it("the world past the kerb is ~30% darker and ~20% greyer", () => {
+    expect(BEYOND_DARK).toBeGreaterThanOrEqual(0.25); expect(BEYOND_DARK).toBeLessThanOrEqual(0.35);
+    expect(BEYOND_DESAT).toBeGreaterThanOrEqual(0.15); expect(BEYOND_DESAT).toBeLessThanOrEqual(0.25);
   });
 
   it("river edges are ragged noise, not one sine (art review 1)", () => {

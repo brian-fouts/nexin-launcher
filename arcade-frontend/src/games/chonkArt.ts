@@ -13,6 +13,9 @@ function img(name: string): HTMLImageElement | null {
   return im.complete && im.naturalWidth ? im : null;
 }
 
+/** The CC0 rock photo (Rock035), once loaded. */
+export const rockImage = () => img("rock_color.jpg");
+
 let grass: HTMLCanvasElement | null = null;
 /** A 256 px grass tile: the CC0 grass, brightened toward the references' green, with tufts and little yellow flowers. */
 function grassTile(): HTMLCanvasElement | null {

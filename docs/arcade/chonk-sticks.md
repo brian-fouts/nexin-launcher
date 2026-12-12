@@ -573,3 +573,11 @@ behind enemy rocks (owner: "very slight"). Perf (C4), 1280x720, 4x throttle, 2v2
 calls and 7.3-9.3k tris per frame. That is one call (~3.0k tris) per orc in sight, as before: per-orc cost is
 unchanged, and the open map simply shows more orcs (baseline 2.1 had the shop open with few in sight). Largest
 state msg 2.3 KB.
+
+Fix round 2 (art review 2, no gameplay change): the fit now keeps both stalls (their sprite reaches 40 u behind the
+back edge) plus 1 m of scenery in view (`STALL_PAD` 85 u, `chonkFit.test.ts`); at 1920x1080 it was width-bound and
+cut the stalls. Scenery share: 9.6% at 1280x720, 25.6% at 1920x1080 (more ground above and below the map; check 1's
+10% gave way to the stalls being in view). The kerb is irregular Rock035-textured stones (0.3-0.85 x 16 u, uneven
+gaps, soft blurred contact shadow, no outline) that stops at the water. The world past it is 35% darker and 20%
+greyer with a 16 u soft falloff (measured 23-26% darker on screen). Fog alpha 0.36: 16-19% darker behind enemy
+rocks, measured from my stall (`r2-1080-fog-enemy-bank.png`).

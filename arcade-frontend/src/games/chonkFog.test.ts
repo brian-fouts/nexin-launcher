@@ -28,6 +28,8 @@ describe("Chonk Sticks fog of war (owner: no line of sight, no seeing them)", ()
   it("lies only on the enemy's bank, and is a slight shadow", () => {
     expect(enemyBank(0, [740, 860], 1600)).toEqual([860, 1600]);
     expect(enemyBank(1, [740, 860], 1600)).toEqual([0, 740]);
-    expect(Number(FOG.split(",")[3].replace(")", ""))).toBeLessThanOrEqual(0.25);
+    const a = Number(FOG.split(",")[3].replace(")", ""));
+    expect(a).toBeGreaterThanOrEqual(0.3); // visible (art review 2)
+    expect(a).toBeLessThanOrEqual(0.45); // still slight, never a black shape
   });
 });
