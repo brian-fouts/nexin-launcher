@@ -58,6 +58,7 @@ export const UPDATES: Record<string, Updates> = {
   'Capture the Flag': {
     next: ['Jump off ledges (replaces roll)', 'Gaps to jump between platforms', 'Short spawn protection'],
     new: [
+      { date: '2026-12-12', items: ['Fill with bots: teams always even'] },
       {
         date: '2026-12-11',
         items: [

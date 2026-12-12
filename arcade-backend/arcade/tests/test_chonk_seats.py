@@ -1,6 +1,7 @@
 """Chonk Sticks team seats, host bot fill and even teams (owner 2026-12-12; plan step 4, tech C13, C20-C22, G5, D5).
 Owner: "there are 2 teams. players must be able to sit on a spot on either team. the host can fill in unfilled seats
 with bots before starting the game" and "teams must always be an even number of players"."""
+import collections
 import random
 from types import SimpleNamespace
 
@@ -80,13 +81,13 @@ def test_add_bot_skips_an_id_a_player_already_has():
 # ------------------------------------------------------------------------------- the seat grid
 def test_chonk_has_a_five_seat_grid_on_two_banks():
     assert ch.Game.TEAM_SEATS == 5 and ch.Game.TEAM_NAMES == ("Left bank", "Right bank") and ch.Game.EVEN_TEAMS
-    assert not getattr(flintlock.Game, "EVEN_TEAMS", False)
+    assert not getattr(flintlock.Game, "EVEN_TEAMS", False) and not getattr(ch.Game, "FILL_BOTS", False)
     assert not any(f["key"] == "bots" for f in catalog.GAMES["chonk-sticks"].schema)
     r = make()
     assert r.grid == [[None] * 5, [None] * 5] and r.bots == 0
     lobby = r.lobby_view()
     assert lobby["grid"]["teams"] == ["Left bank", "Right bank"] and lobby["grid"]["even"] is True
-    assert "even" not in make("capture-the-flag").lobby_view()["grid"]
+    assert "fill" not in lobby["grid"]
 
 
 def test_seat_and_bot_land_on_their_team():
@@ -153,15 +154,60 @@ async def test_a_seated_human_who_left_does_not_count():
     assert r.phase == "lobby"
 
 
+# ------------------------------------------------------------------------------- Flintlock: fill with bots
+# owner 2026-12-12: "ctf should always have balanced teams. if the teams are un-balanced, the start button should say
+# 'fill with bots' which will just make sure that both teams have the same minimum number of players by filling with bots"
+def test_flintlock_lobby_says_even_and_fill():
+    g = make("capture-the-flag").lobby_view()["grid"]
+    assert g["even"] is True and g["fill"] is True
+
+
 @pytest.mark.asyncio
-async def test_flintlock_still_starts_uneven():
+async def test_flintlock_start_fills_the_smaller_team_with_bots_then_plays():
     r = make("capture-the-flag")
     a = Sock()
     await r.connect(a, seat("a"))
     await r.command(a, {"type": "sit", "team": 0, "seat": 0})
     await r.command(a, {"type": "bot_seat", "team": 0, "seat": 1})
+    await r.command(a, {"type": "bot_seat", "team": 0, "seat": 2})
+    assert r.team_counts() == [3, 0]
     await r.command(a, {"type": "start"})
-    assert r.phase == "playing"
+    assert r.phase == "playing" and errors(a) == []
+    assert r.team_counts() == [3, 3]
+    assert r.grid[0][0] == "a" and r.grid[1][:3] == [BOT] * 3 and r.grid[1][3:] == [None] * 3
+    teams = collections.Counter(p.team for p in r.game.gunners.values())
+    assert teams[0] == teams[1] == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("left", range(0, 7))
+@pytest.mark.parametrize("right", range(0, 7))
+async def test_flintlock_fill_balances_every_mix(left, right):
+    r = make("capture-the-flag")
+    a = Sock()
+    await r.connect(a, seat("a"))
+    for i in range(left):
+        await r.command(a, {"type": "bot_seat", "team": 0, "seat": i})
+    for i in range(right):
+        await r.command(a, {"type": "bot_seat", "team": 1, "seat": i})
+    await r.command(a, {"type": "start"})
+    if left == right == 0:
+        assert r.phase == "lobby" and r.grid == [[None] * 6, [None] * 6]  # nobody seated: nothing to balance
+    else:
+        assert r.phase == "playing" and r.team_counts() == [max(left, right)] * 2
+
+
+@pytest.mark.asyncio
+async def test_flintlock_fill_never_moves_seated_people():
+    r = make("capture-the-flag")
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    await r.command(a, {"type": "sit", "team": 1, "seat": 4})
+    await r.command(b, {"type": "sit", "team": 1, "seat": 2})
+    await r.command(a, {"type": "start"})
+    assert r.phase == "playing" and r.grid[1][4] == "a" and r.grid[1][2] == "b"
+    assert r.grid[0][:2] == [BOT, BOT] and r.team_counts() == [2, 2]
 
 
 @pytest.mark.asyncio

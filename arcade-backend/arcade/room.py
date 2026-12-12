@@ -185,6 +185,8 @@ class Room:
                 return await self._error(consumer, "Only the host can start the game.")
             if self.start_wait() > 0:
                 return await self._error(consumer, "Give everyone a moment to join and pick a side first.")
+            if self.grid is not None and getattr(self.spec.game_class(), "FILL_BOTS", False) and any(self.team_counts()):
+                self.fill_bots()  # "Fill with bots" (Flintlock): balances the teams, then starts
             why = self.start_refusal()
             if why:
                 return await self._error(consumer, why)
@@ -261,11 +263,31 @@ class Room:
         n = self.team_counts()
         if not any(n):
             return "Every seat is empty: sit down or put a bot in a seat first."
-        if getattr(self.spec.game_class(), "EVEN_TEAMS", False) and (min(n) < 1 or len(set(n)) > 1):
+        if self._even() and (min(n) < 1 or len(set(n)) > 1):
             names = self._team_names()
             low = n.index(min(n))
             return f"Teams must be even: add a bot to {names[low]}."
         return None
+
+    def _even(self) -> bool:
+        cls = self.spec.game_class()
+        return bool(getattr(cls, "EVEN_TEAMS", False) or getattr(cls, "FILL_BOTS", False))
+
+    def fill_bots(self):
+        """FILL_BOTS games (Flintlock Flags, owner 2026-12-12: "ctf should always have balanced teams. if the teams are
+        un-balanced, the start button should say 'fill with bots' which will just make sure that both teams have the
+        same minimum number of players by filling with bots"): bots go into open seats of the smaller teams until every
+        team plays as many as the biggest (at least 1). Seated humans and bots stay where they are."""
+        n = self.team_counts()
+        want = max(1, max(n, default=0))
+        for t, team in enumerate(self.grid or []):
+            for i, c in enumerate(team):
+                if n[t] >= want:
+                    break
+                if c is None:
+                    team[i] = BOT
+                    n[t] += 1
+        self.dirty = True
 
     def _team_names(self) -> list:
         cls = self.spec.game_class()
@@ -399,8 +421,10 @@ class Room:
             grid_view = {"teams": self._team_names(),
                          "seats": [[{"bot": True} if c == BOT else {"id": c} if c else None for c in team]
                                    for team in self.grid]}
-            if getattr(cls, "EVEN_TEAMS", False):
+            if self._even():
                 grid_view["even"] = True  # Start needs equal filled seats per team (start_refusal)
+            if getattr(cls, "FILL_BOTS", False):
+                grid_view["fill"] = True  # uneven: the host's button says "Fill with bots" (fill_bots, then start)
         return {"players": [{"id": p, "name": self.names.get(p, "Player"), "connected": p in connected,
                              "host": p == self.host} for p in self.order],
                 "grid": grid_view,

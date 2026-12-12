@@ -9,6 +9,9 @@ export interface GridTeam { index: number; name: string; seats: GridSeat[] }
 export interface LobbyGrid { teams: GridTeam[]; standing: LobbyPlayer[]; seated: boolean; filled: number;
   /** Chonk Sticks (owner 2026-12-12: "teams must always be an even number of players"): Start needs equal filled seats */
   even: boolean;
+  /** Flintlock Flags (owner 2026-12-12: "ctf should always have balanced teams"): uneven teams start through
+   *  "Fill with bots", which seats bots on the smaller teams until all match the biggest (room.py fill_bots) */
+  fill: boolean;
   /** per team: filled seats that would play (bots + connected players), and connected players alone */
   counts: number[]; humans: number[] }
 export interface LobbyModel { players: LobbyPlayer[]; bots: number; isHost: boolean; canEditBots: boolean; watchers: string[];
@@ -71,7 +74,7 @@ export function lobbyModel(lobby: any, meId: string, role: string): LobbyModel {
     const counts = teams.map((t) => t.seats.filter(plays).length);
     const humans = teams.map((t) => t.seats.filter((s) => s.kind === "player" && !!s.player?.connected).length);
     grid = { teams, standing: players.filter((p) => !seatedIds.has(p.id)), seated: seatedIds.has(meId), filled,
-      even: !!gv.even, counts, humans };
+      even: !!gv.even, fill: !!gv.fill, counts, humans };
   }
   return { players, bots: lobby?.bots || 0, isHost, canEditBots: isHost && (lobby?.max_bots || 0) > 0,
     watchers: lobby?.watchers || [], sides, grid };
@@ -102,6 +105,12 @@ export function startButton(model: LobbyModel, waitMs: number, confirming: boole
     if (g.filled === 0) return { enabled: false, label: "Start game", confirm: false, note: "Sit down or put a bot in a seat first." };
     if (g.even) { // the server refuses the same (room.py start_refusal)
       const low = g.counts.indexOf(Math.min(...g.counts));
+      const uneven = g.counts[low] < 1 || g.counts.some((n) => n !== g.counts[0]);
+      if (uneven && g.fill) { // one click: the server seats the bots, then starts
+        const want = Math.max(1, ...g.counts), add = g.counts.reduce((n, c) => n + want - c, 0);
+        return { enabled: true, label: "Fill with bots", confirm: false,
+          note: `${g.counts.join(" vs ")}: ${add} bot${add === 1 ? "" : "s"} fill the smaller team${g.counts.filter((c) => c < want).length === 1 ? "" : "s"} to ${want} each, then the game starts.${standing}` };
+      }
       if (g.counts[low] < 1 || g.counts.some((n) => n !== g.counts[0])) return { enabled: false,
         label: `Teams must be even: add a bot to ${g.teams[low]?.name ?? "the smaller team"}`, confirm: false,
         note: `${g.counts.join(" vs ")} seats filled.` };

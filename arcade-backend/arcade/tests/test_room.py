@@ -398,7 +398,8 @@ async def test_host_start_plays_exactly_the_seats(monkeypatch):
     teams = {pid: g.team for pid, g in r.game.gunners.items()}
     assert teams["a"] == 1 and teams["b"] == 1 and "c" not in teams  # c stood: c watches
     bots = [pid for pid in teams if pid in r.game.bots]
-    assert sorted(teams[p] for p in bots) == [0, 0, 1] and len(teams) == 5
+    # 2 Red vs 3 Green: Start fills Red with one more bot (owner 2026-12-12: "ctf should always have balanced teams")
+    assert sorted(teams[p] for p in bots) == [0, 0, 0, 1] and len(teams) == 6
     late = Sock()
     assert await r.connect(late, seat("late")) == "watcher"  # seats were fixed at the start
     c2 = Sock()

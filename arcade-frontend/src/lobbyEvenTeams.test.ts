@@ -6,10 +6,10 @@ import { lobbyModel, startButton, startClick, teamHint } from "./lobby";
 const players = [{ id: "a", name: "A", connected: true, host: true }, { id: "b", name: "B", connected: true, host: false },
   { id: "c", name: "C", connected: true, host: false }, { id: "d", name: "D", connected: false, host: false }];
 const open5 = () => [null, null, null, null, null] as any[];
-function lobby(left: any[], right: any[], even = true) {
+function lobby(left: any[], right: any[], even = true, fill = false) {
   const pad = (r: any[]) => [...r, ...open5()].slice(0, 5);
   return { players, host: "a", bots: 0, max_bots: 0, watchers: [], sides: null,
-    grid: { teams: ["Left bank", "Right bank"], seats: [pad(left), pad(right)], ...(even ? { even: true } : {}) } };
+    grid: { teams: ["Left bank", "Right bank"], seats: [pad(left), pad(right)], ...(even ? { even: true } : {}), ...(fill ? { fill: true } : {}) } };
 }
 const P = (id: string) => ({ id });
 const BOT = { bot: true };
@@ -40,10 +40,34 @@ describe("Chonk Sticks even teams: Start", () => {
     expect(m.grid!.counts).toEqual([1, 2]);
     expect(startButton(m, 0, false).enabled).toBe(false);
   });
-  it("Flintlock (no even flag) still starts uneven", () => {
+  it("a grid with no even flag starts uneven", () => {
     const m = lobbyModel(lobby([P("a"), BOT], [], false), "a", "player");
     expect(m.grid!.even).toBe(false);
     expect(startButton(m, 0, false).enabled).toBe(true);
+  });
+});
+
+// owner 2026-12-12: "ctf should always have balanced teams. if the teams are un-balanced, the start button should say
+// 'fill with bots' which will just make sure that both teams have the same minimum number of players by filling with bots"
+describe("Flintlock Flags: Fill with bots", () => {
+  const flags = (l: any[], r: any[]) => lobbyModel(lobby(l, r, true, true), "a", "player");
+  it("uneven teams: the button says Fill with bots, is enabled, and one click sends start", () => {
+    const m = flags([P("a"), BOT, BOT], []);
+    expect(m.grid!.fill).toBe(true);
+    const sb = startButton(m, 0, false);
+    expect(sb).toMatchObject({ enabled: true, label: "Fill with bots", confirm: false });
+    expect(sb.note).toContain("3 bots fill the smaller team to 3 each");
+    expect(startClick(sb, { detail: 1 })).toBe("send");
+  });
+  it("even teams: plain Start game", () => {
+    expect(startButton(flags([P("a"), BOT], [BOT, BOT]), 0, false).label).toBe("Start game");
+  });
+  it("still waits out the start grace, and needs someone seated", () => {
+    expect(startButton(flags([P("a")], []), 3000, false).enabled).toBe(false);
+    expect(startButton(flags([], []), 0, false).enabled).toBe(false);
+  });
+  it("Chonk (even, no fill) keeps its greyed-out button", () => {
+    expect(startButton(lobbyModel(lobby([P("a")], []), "a", "player"), 0, false).label).toContain("Teams must be even");
   });
 });
 

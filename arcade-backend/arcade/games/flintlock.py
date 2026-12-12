@@ -401,6 +401,8 @@ class Game(BaseGame):
     # the lobby is a seat grid (room.py): 2 teams of 6 seats; players sit, the host seats bots, Start plays those seats
     TEAM_SEATS = 6
     TEAM_NAMES = ("Red", "Green")
+    # owner 2026-12-12: "ctf should always have balanced teams": uneven teams start through "Fill with bots" (room.py)
+    FILL_BOTS = True
     _seat_team = None
 
     def __init__(self, settings, rng=None):
