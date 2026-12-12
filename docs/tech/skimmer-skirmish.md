@@ -1,7 +1,7 @@
 # Technical requirements: Skimmer Skirmish (v1 build)
 
 Plan: [docs/arcade/skimmer-skirmish.md, "Plan: v1 build"](../arcade/skimmer-skirmish.md#plan-v1-build-planned-2026-12-12),
-steps 1-10. Owner: cto. Written 2026-12-12 (mode=plan). Each item is numbered and checkable; every build-candidate
+steps 1-16. Owner: cto. Written 2026-12-12 (mode=plan). Each item is numbered and checkable; every build-candidate
 review marks the items its step touches PASS/FAIL with evidence.
 
 Context read from the code and cluster (2026-12-12): the game runs as rooms inside the shared `arcade-backend` pod
@@ -9,7 +9,7 @@ Context read from the code and cluster (2026-12-12): the game runs as rooms insi
 idle 67-68 Mi per release pod, up to 3 live releases (tech R2 in castle-squabble.md). Castle Squabble at max is
 6.4-8.7 ms a tick on a Pi 5: Skimmer rooms share that CPU. Flintlock's `sees()` samples a line every 24 px; its
 `field()` caches BFS fields per goal. `room.command` forwards every `input` message to `game.command` with no rate
-limit. Frontend is 2D canvas (no three.js) until step 8 says otherwise. No new endpoint, DB, AWS or DNS change.
+limit. Frontend is 2D canvas (no three.js) until the art steps (5, 8, 10, 14) say otherwise. No new endpoint, DB, AWS or DNS change.
 
 ## Frame budget (browser, 30 fps = 33 ms; Chrome 4x CPU throttle; 12 ships + bots, heaviest fight, 1920x1080)
 
@@ -26,13 +26,13 @@ limit. Frontend is 2D canvas (no three.js) until step 8 says otherwise. No new e
 T1 Tick cost: 12 ships (bots), every special firing, projectile cap full, CTF + conveyors + teleporters: median
    ≤ 3 ms, max ≤ 10 ms on a Pi 5; ≤ 1 ms median on the dev Mac. Pytest `test_tick_budget` runs ≤ 300 ticks, asserts
    median ≤ 5 ms (CI ceiling) and prints it; the step commit records the Mac and one Pi number
-   (`kubectl exec` into arcade-backend). After step 9 the same at 24 ships (4 teams x 6 seats): median ≤ 6 ms Pi.
+   (`kubectl exec` into arcade-backend). After step 15 the same at 24 ships (4 teams x 6 seats): median ≤ 6 ms Pi.
 T2 Sight is computed once per view tick (15 Hz), not per (viewer, target) per send: one symmetric pair table for all
    ships, reused by `view()`, the bot perception and the seeker. Line test is a tile-grid DDA (Amanatides-Woo) over
    the wall grid, early-out on distance > fog radius; no per-pixel or 24-px sampling. 12 ships = ≤ 66 pair tests.
 T3 Bots are incremental: paths from BFS distance fields cached per goal tile (flags, bases, switches) and per rule set
    (normal; carrier = no teleporters, no up-conveyor), built lazily with ≤ 1 new field per tick or all at map load
-   (≤ 50 ms total, measured in the step 6 test). Each bot re-decides at most every 0.25 s, staggered (bot i thinks on
+   (≤ 50 ms total, measured in the step 11 test). Each bot re-decides at most every 0.25 s, staggered (bot i thinks on
    ticks where tick % k == i % k); between decisions it follows the field (O(1) per tick). No all-pairs targeting:
    target pick reads the T2 table only.
 T4 Caps: live projectiles per room ≤ 200 (oldest laser bolt dropped), mines ≤ 3 per ship (oldest removed), grenades
@@ -42,7 +42,7 @@ T5 No tunnelling: ship max speed x dt ≤ tile/2, else sub-step collision; ricoc
    segment travelled this tick. Corner hit (both axes at once) reflects both components; test it.
 T6 Ricochet ≤ 3 bounces, max total length bounded (≤ 2 x fog radius); cost per beam ≤ 4 DDA segments.
 T7 Determinism for prediction: movement integrates with fixed dt = 1/TICK, no wall-clock reads, constants in one
-   place (`SKIMMER_PHYS` dict) exported to a JSON fixture the frontend test reads (plan step 3).
+   place (`SKIMMER_PHYS` dict) exported to a JSON fixture the frontend test reads (plan step 6).
 
 ## N: network / view
 
@@ -53,7 +53,7 @@ N3 Fog never leaks: the view for a player contains no enemy ship, projectile, mi
    outside that player's sight (T2), except flag carriers (rule) and own-team-owned objects. Enemy mines are never
    sent unless in sight. Pytest per entity kind, incl. fx/sound events and the end-board `summary()` (only after end).
 N4 Prediction support: client inputs carry an int `seq` (clamped 0..2^31); the view echoes the last processed `seq`
-   and own ship `vx, vy`. This is a backend change: it belongs in step 2 (or step 3 also deploys arcade-backend).
+   and own ship `vx, vy`. This is a backend change: it belongs in step 3 (or step 6 also deploys arcade-backend).
 
 ## S: security / input
 
@@ -81,12 +81,12 @@ C4 Zero per-frame allocation in the draw/predict path: pooled particles (≤ 300
    no array spread/map/filter per frame over entities. Heap flat over 2 min (no sawtooth > 2 MB).
 C5 Team colours: pre-tinted sprites or vector paths per team built once; no per-frame `filter`, `globalCompositeOperation`
    tinting or `getImageData`.
-C6 Prediction (step 3): reconcile replays ≤ 10 unacked inputs; error < 20 px is smoothed over ≤ 100 ms, ≥ 64 px snaps.
+C6 Prediction (step 6): reconcile replays ≤ 10 unacked inputs; error < 20 px is smoothed over ≤ 100 ms, ≥ 64 px snaps.
    Reconcile ≤ 0.3 ms per snapshot.
 C7 HUD fixed (owner rule): shared `hud.ts`, canvas fills the viewport, no letterbox; vitest the canvas size at
    1280x720 / 1920x1080 equals the viewport.
 
-## A: art (step 8)
+## A: art (steps 5, 8, 10, 14)
 
 A1 Ships: one sprite atlas ≤ 2048² (all teams, all frames), drawn rotated with `setTransform`; FX atlas ≤ 1024².
 A2 First-visit art download ≤ 3 MB; arcade image growth ≤ +5 MB; CC0/compatible, credits file updated before deploy.
@@ -95,11 +95,11 @@ A3 Pod resources unchanged (static nginx); new art in the Menagerie with review 
 ## R: resources
 
 R1 Per room memory ≤ 10 MB at T1 load (tracemalloc in the T1 test, printed). With one Castle max room + two Skimmer
-   rooms in one pod, peak RSS ≤ 256 Mi (1.5x headroom under the 384Mi limit); check `kubectl top` after step 2's live
+   rooms in one pod, peak RSS ≤ 256 Mi (1.5x headroom under the 384Mi limit); check `kubectl top` after step 3's live
    bot match and record it. No request/limit change expected; if T1 Pi median > 5 ms, say so in review.
 
 ## B: benchmarks (≤ 1 min each, numbers in the step commit message)
 
-B1 Steps 2, 4, 5, 9: T1 Mac + Pi numbers, N2 view size, R1 memory.
-B2 Steps 2 and 8, live: 10 s of a 12-ship fight at 4x throttle: ≥ 30 fps median, p95 ≤ 33 ms, split per the frame
+B1 Steps 3, 7, 9, 15: T1 Mac + Pi numbers, N2 view size, R1 memory.
+B2 Steps 3, 5, 8 and 10, live: 10 s of a 12-ship fight at 4x throttle: ≥ 30 fps median, p95 ≤ 33 ms, split per the frame
    budget table (`performance.now()` marks); record in docs/arcade/skimmer-skirmish.md "Built".
