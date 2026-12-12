@@ -8,6 +8,7 @@ import { SHOP } from "./chonkShopLogic";
 
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./hud", () => ({
+  TOP_H: 40, // the kill feed sits under the top bar and the score header (chonk.ts toastTop)
   Hud: class {
     bar = { update: () => {} };
     bottomH = 120;
