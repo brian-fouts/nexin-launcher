@@ -128,3 +128,54 @@ castles, canvas2d, gl, calls, tris, spriteMB, heap slope) after steps 1, 4, 6 an
   spriteMB 15.1 (≤ 48). U10 grid: one cached Path2D per zoom key, only while picking. U11/U14: bench at 312 reported.
 - U13 PASS: request 250m (Pi tick > 5 ms); live pod 4m / 65Mi; workers request 160-320m of 4 cores, fits with a node down.
 - Open (pre-existing, P6): triangles 1.24-1.65M and units' calls 51; p95 25-27 ms (≤ 50).
+
+## Feedback 2026-12-12: level 10 everywhere, upgrades that show, forward only (mode=plan, 2026-12-12)
+
+Plan: docs/arcade/castle-squabble.md "Feedback 2026-12-12", steps 1-5. Read at HEAD 95397fd3 (code only, no run).
+Today: building bakes are per (kind, level) (`lk` "barracks@3", BAKES_PER_FRAME 3, stand-in one level down); composites
+are per (kind, colour, level) under SPRITE_MB 48 LRU; units scale by `unitScale` (L10 1.63x) with instance attributes
+`aAnim` (4) + `aPaint` (3); the client heading is `atan2` of the frame delta. **castleBench.ts has no levels at all**, so
+no number so far covers levelled sprites. The 10-player wire is 0.97 MB/s against U5's 1 MB/s cap. U8 ("levels 1-3,
+3 overlays, composites ≤ 13 x 10") is superseded by L1-L4 below.
+
+**L1. Heading is O(1), pure, forward-clamped, no jitter.** `headingFrom(prev, x, y, team, target?)` returns an angle
+within ±60° of `fwd(team)` for every input (incl. dx < 0, dy only, |d| < 0.05, NaN-free); turn rate capped (≤ 360°/s,
+eased per frame from `prev.heading`) so a clamp edge or a target switch never snaps. No allocation per call (numbers
+in, number out). Fighting: face the target if ahead and within the cone, else the cone edge nearest it. Test (vitest):
+grid sweep of dx in [-5, 5], dy in [-5, 5], both teams, 1 000 random steps: |heading − forward| ≤ 60° and per-frame
+change ≤ 360°/s x dt.
+
+**L2. Server forward check stays cheap and the test fast.** No new per-unit history on the server (U4 stands: one
+clamp). Spawn at the building's front edge = `b.x + fwd(team) x (FOOT − unit radius)`, still in own zone, not inside
+another building's slot (pytest). Engage tolerance 0 for units only. The two-seeded-match pytest runs ≤ 30 s total in
+CI (fast-forward the tick, sample `wire_units` every 2nd tick = what the client gets); median tick from U1 re-printed
+at 312 buildings, still ≤ 3 ms Mac / ≤ 10 ms Pi.
+
+**L3. Building tiers: bakes and memory.** (a) Tier pieces are kit pieces merged into the per-(kind, level) bake
+geometry: ≤ 1 500 tris per baked building at L10 (bake-time only, never drawn per frame); one bake ≤ 8 ms at 4x
+throttle, BAKES_PER_FRAME stays ≤ 3 and a bake budget ≤ 8 ms/frame total (spread across frames, stand-in shown).
+(b) `bounds().half` unchanged at every level for every kind (pieces sit inside the footprint). (c) The 2D layer (U7)
+redraws only when a level or the baked image arrives; per frame still ≤ 2 `drawImage` for all buildings.
+(d) **spriteMB ≤ 48** and canvas2d ≤ 5 ms at the bench with levels mixed (L3). New CC0 kit pieces: ≤ 300 KB extra
+download total, credited in CREDITS.
+
+**L4. Unit tiers: no extra draws, no extra material.** Tier (0-3) and scale go into the existing instance data (widen
+`aPaint` to vec4 or one new 1-float `InstancedBufferAttribute`, written only when a slot is (re)assigned, not per
+frame). Armour tint per tier in the VAT shader from a per-vertex armour mask (vertex attribute or the atlas alpha), not
+emissive, no cloned materials, no extra texture > 256 KB per kind. Limits unchanged: units calls ≤ 12, units ms ≤ 4,
+VAT ≤ 2 MB per kind. Size curve: if retuned, server unit radius unchanged unless the plan says so with a balance test;
+L10 drawn scale ≤ 1.63x (more fill, same tris). Level-up dust: pooled Points in the existing fx system, counts toward
+P7's 1 200 particle cap, ≤ 40 particles a puff, ≤ 0.2 ms, fx calls ≤ 10. Tests: vitest tier attribute per level
+(1→0, 4→1, 7→2, 10→3), slot write count = 0 for an unchanged unit, dust pool identity after 100 puffs.
+
+**L5. Bench covers levels (gate for steps 3-4).** castleBench.ts: buildings at levels 1-10 spread over every kind
+(at least each kind at L1, L4, L7, L10), units at L1/L4/L7/L10 per kind, 2 level-up puffs/s. Re-report the P1 row
+(total, p95, units, canvas2d, gl, calls, tris, spriteMB, spritesLive, heap slope) before step 3, after step 3 and
+after step 4. Gate: P2 limits, and calls / spriteMB no worse than the "before" row by more than 5%.
+
+**L6. Wire and security unchanged.** No new snapshot fields: tier and look are derived client-side from the level the
+wire already carries; 10-player bandwidth re-measured once after step 4 stays ≤ 1 MB/s (U5). U6 still applies with
+(b) widened to every kind now (owner's level 10 everywhere): pytest that a tower, shrine and income building upgrade
+1→10, L10 → 11 is a no-op, and server price is the only price. Menagerie (matchmaker-frontend) is static: no API.
+
+**L7. Pods.** No new pods; arcade-backend 250m/128Mi request, 384Mi limit stays (state unchanged).
