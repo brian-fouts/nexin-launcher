@@ -50,8 +50,8 @@ def test_the_arrow_tower_levels_1_to_10_and_shoots_harder(fixed_damage):
     one = tower_hit(g, b)
     assert one == pytest.approx(C.TOWER["dmg"] * C.MATRIX["pierce"]["heavy"])
     to_level_10(g, b)
-    assert tower_hit(g, b) == pytest.approx(one * C.level_mult(10))
-    assert b["max"] == C.BUILDINGS["tower"]["hp"] * C.level_mult(10)
+    assert tower_hit(g, b) == pytest.approx(one * 3.25)  # STRUCT_STEP 0.25 (brief step 3b)
+    assert b["max"] == C.BUILDINGS["tower"]["hp"] * 3.25 == 2600
     assert_11_is_a_no_op(g, b)
 
 
@@ -69,7 +69,7 @@ def test_the_healing_shrine_levels_1_to_10_and_heals_more():
     one = shrine_heal(g, b)
     assert one == pytest.approx(C.SHRINE["heal"])
     to_level_10(g, b)
-    assert shrine_heal(g, b) == pytest.approx(one * C.level_mult(10))
+    assert shrine_heal(g, b) == pytest.approx(one * 3.25) == 32.5
     assert_11_is_a_no_op(g, b)
 
 

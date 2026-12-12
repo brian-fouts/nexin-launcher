@@ -29,29 +29,48 @@ def decode(wire):
 
 
 EXACT = []  # per match: the units' exact (team, x, y, kind) at each sample (the server's, before rounding)
+SHOTS = []  # per match: every attack as (team, attacker x, target x, ranged, target kind u/b/c, target radius)
 
 
-@pytest.fixture(scope="module")
-def matches():
-    """Two seeded all-bot matches (4 min at most each), `wire_units` sampled every 2nd tick (the 10 Hz the client gets).
-    CTO L2: <= 30 s for both."""
-    t0 = time.perf_counter()
+class Recorded(C.Game):
+    """The game, with every unit attack recorded (shooter and target x) for the behind-reach check (brief step 3b)."""
+
+    def _attack(self, u, spec, pos):
+        self.shots.append((u["team"], u["x"], pos[0], not C.is_melee(spec), u["tgt"][0], pos[2]))
+        return super()._attack(u, spec, pos)
+
+
+def play(seeds, exact=None, shots=None):
+    """Seeded all-bot matches (4 min at most each), `wire_units` sampled every 2nd tick (the 10 Hz the client gets)."""
     runs = []
-    for seed in (1, 2):
-        g = C.Game({"starting_gold": 600}, random.Random(seed))
+    for seed in seeds:
+        g = Recorded({"starting_gold": 600}, random.Random(seed))
+        g.shots = []
         g.begin()
-        samples, exact = [], []
+        samples, ex = [], []
         for i in range(4 * 60 * C.TICK):
             g.step(1 / C.TICK)
             if i % 2:
                 wire = g.wire_units()
                 assert len(wire) % 5 == 0  # 5 numbers a unit: no new snapshot fields (L6)
                 samples.append(decode(wire))
-                exact.append({u["id"]: (u["team"], u["x"], u["y"], u["kind"]) for u in g.units.values()})
+                if exact is not None:
+                    ex.append({u["id"]: (u["team"], u["x"], u["y"], u["kind"]) for u in g.units.values()})
             if g.result:
                 break
         runs.append(samples)
-        EXACT.append(exact)
+        if exact is not None:
+            exact.append(ex)
+        if shots is not None:
+            shots.append(g.shots)
+    return runs
+
+
+@pytest.fixture(scope="module")
+def matches():
+    """Two seeded all-bot matches. CTO L2: <= 30 s for both."""
+    t0 = time.perf_counter()
+    runs = play((1, 2), EXACT, SHOTS)
     took = time.perf_counter() - t0
     print(f"castle forward matches: {sum(map(len, runs))} samples in {took:.1f} s")
     assert took <= 30
@@ -73,32 +92,69 @@ def test_no_unit_x_ever_moves_back_on_the_wire(matches):
     assert moves > 1000  # units did march
 
 
+def passing(samples):
+    """(passes, quiet) of one match: opposing ground pairs that pass each other (x order flips between two samples,
+    within PASS_DY in y), and of those the ones where neither of them attacked in the last second."""
+    passes = quiet = 0
+    fought, prev = {}, {}
+    for n, snap in enumerate(samples):
+        for uid, v in snap.items():
+            if v[4]:
+                fought[uid] = n
+        east = sorted((v[2], uid) for uid, v in snap.items() if v[1] == 1 and v[0] not in FLIERS and uid in prev)
+        xs = [e[0] for e in east]
+        for ua, a in snap.items():
+            if a[1] != 0 or a[0] in FLIERS or ua not in prev:
+                continue
+            for j in range(bisect.bisect_right(xs, a[2]) - 1, -1, -1):  # east units now at or behind a's x
+                xb, ub = east[j]
+                if a[2] - xb > 40:  # (two samples move a unit < 25)
+                    break
+                if prev[ua][2] < prev[ub][2] and abs(a[3] - snap[ub][3]) <= PASS_DY:
+                    passes += 1
+                    quiet += n - fought.get(ua, -99) > 10 and n - fought.get(ub, -99) > 10
+        prev = snap
+    return passes, quiet
+
+
 def test_armies_meet_instead_of_walking_through(matches):
-    """Of the opposing ground pairs that pass each other (x order flips between two samples, within PASS_DY in y),
-    < 5% do it with neither of them having attacked in the last second."""
+    """< 5% of passing pairs pass with neither of them having attacked in the last second (seeds 1-2)."""
     passes = quiet = 0
     for samples in matches:
-        fought, prev = {}, {}
-        for n, snap in enumerate(samples):
-            for uid, v in snap.items():
-                if v[4]:
-                    fought[uid] = n
-            east = sorted((v[2], uid) for uid, v in snap.items() if v[1] == 1 and v[0] not in FLIERS and uid in prev)
-            xs = [e[0] for e in east]
-            for ua, a in snap.items():
-                if a[1] != 0 or a[0] in FLIERS or ua not in prev:
-                    continue
-                for j in range(bisect.bisect_right(xs, a[2]) - 1, -1, -1):  # east units now at or behind a's x
-                    xb, ub = east[j]
-                    if a[2] - xb > 40:  # (two samples move a unit < 25)
-                        break
-                    if prev[ua][2] < prev[ub][2] and abs(a[3] - snap[ub][3]) <= PASS_DY:
-                        passes += 1
-                        quiet += n - fought.get(ua, -99) > 10 and n - fought.get(ub, -99) > 10
-            prev = snap
+        p, q = passing(samples)
+        passes, quiet = passes + p, quiet + q
     print(f"opposing ground pairs passing: {passes}, with neither attacking: {quiet}")
     assert passes >= 10  # armies did meet
     assert quiet < 0.05 * passes
+
+
+@pytest.mark.slow
+def test_pass_through_pooled_over_seeds_1_to_6_is_at_most_5_percent():
+    """Brief step 3b Done means 6 (castle-squabble-levels.md): pooled over seeds 1-6, <= 5% quiet passes (~45 s, so
+    `-m slow`; CI runs seeds 1-2 above)."""
+    passes = quiet = 0
+    for seed in range(1, 7):
+        p, q = passing(play((seed,))[0])
+        print(f"seed {seed}: {p} passes, {q} quiet")
+        passes, quiet = passes + p, quiet + q
+    print(f"pooled seeds 1-6: {passes} passes, {quiet} quiet = {100 * quiet / passes:.1f}%")
+    assert passes >= 30
+    assert quiet <= 0.05 * passes
+
+
+def test_no_attack_ever_lands_more_than_32_behind_its_attacker(matches):
+    """Brief step 3b section 3: a unit hits another unit at most min(own range, 32) behind it, so ranged shots never fly
+    backward; a building or the castle only while some of it is still level with or ahead of the attacker."""
+    ranged = 0
+    for shots in SHOTS:
+        for team, ux, tx, is_ranged, kind, rad in shots:
+            behind = (ux - tx) * C.fwd(team)
+            ranged += is_ranged
+            if kind == "u":
+                assert behind <= C.BEHIND_REACH, (team, ux, tx, is_ranged)  # melee reach is <= 32 too
+            else:
+                assert behind <= rad, (team, ux, tx, kind)
+    assert ranged > 100
 
 
 def test_an_enemy_behind_is_never_a_target():

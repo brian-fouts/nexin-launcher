@@ -133,7 +133,7 @@ def test_a_levelled_tower_shoots_harder_and_a_levelled_shrine_heals_more(fixed_d
     g.units = {1: unit(1, "footman", 0, t["x"] - 100, t["y"])}
     g._index()
     g._buildings(1 / C.TICK)
-    assert g.units[1]["hp"] == 300 - 24 * 2.0  # pierce vs heavy x1.0, level 3 x2.0
+    assert g.units[1]["hp"] == 300 - 24 * 1.5  # pierce vs heavy x1.0, level 3 x1.5 (STRUCT_STEP 0.25)
     g = game()
     sid = built(g, kind="shrine")
     g.upgrade("a", sid)
@@ -142,7 +142,7 @@ def test_a_levelled_tower_shoots_harder_and_a_levelled_shrine_heals_more(fixed_d
     g.units[1]["hp"] = 100
     g._index()
     g._buildings(1.0)
-    assert g.units[1]["hp"] == 100 + 10 * 1.5
+    assert g.units[1]["hp"] == 100 + 10 * 1.25
 
 
 # ---------------------------------------------------------------- per gold: upgrading beats building more

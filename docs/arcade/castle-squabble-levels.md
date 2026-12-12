@@ -78,3 +78,22 @@ Shrine info line: "heals 10/s (+25% a level); shrines don't stack".
 8. MATCHLOG adds per player `tower_gold` (towers + their levels) and `upgrades` (count). Live over 10+ matches with
    upgrades: draws <= 20%; no side with >= 30% of its spend in towers ends a time-limit match (default 20 min) with
    > 50% castle hp while the other side's castle is lower; no unit kind/level > 35% of spawner gold.
+
+## Built (level-designer, step 3b)
+
+castle.py: `STRUCT_STEP = 0.25` for towers and shrines (`building_mult`), spawners/units/Banks keep `level_mult` 0.5;
+costs unchanged; static `upgrade.steps` per kind for the popover (static table, no snapshot field). Shrines: per tick each
+unit gets the strongest shrine in range. `BEHIND_REACH = 32`: `_find_target` (and the home-threat list) use
+`min(range, 32)`; a unit whose target slipped further behind between looks drops it and looks again (one compare a unit).
+MATCHLOG players add `tower_gold` (towers + their levels) and `upgrades`. Tests: test_castle_levels_3b.py,
+test_castle_forward.py (attack-behind check, pooled pass-through as `-m slow`).
+
+| Check | Result |
+|---|---|
+| L10 tower vs 2 L4 Minotaurs (fixed damage) | tower falls at 47.2 s, they lose 1 |
+| L10 tower vs 1 L10 Minotaur | tower falls at 32.9 s, it loses 0 |
+| L10 tower vs L1 Goblin standing in range | dead in 1 s (2 shots) |
+| 3 L10 shrines on one unit | 32.5 hp/s |
+| Tower level value per gold | 0.25 / 60 = 4.2 per 1000 (2nd tower 5.0, 3rd 4.0) |
+| Pass-through, seeds 1-6 pooled | 1 quiet of 113 passes = 0.9% (gate 5%): no retarget change needed |
+| Seeds 1-2 fixture (CI, L2 <= 30 s) | 20 s on the loaded dev Mac |

@@ -163,7 +163,7 @@ TOWER = dict(dmg=24, range=230, cd=1.0, atk="pierce", vs_air=0.5, step=50)
 # owner 2026-12-11: "all placed buildings should be upgradable. lets say up to level 10. the same amount of gold should
 # produce a more useful army with upgraded buildings compared to un-upgraded buildings". Each level costs UPGRADE_FRAC of
 # the building's base cost and adds LEVEL_STEP of its level-1 hp and damage to the building and to every unit it spawns
-# (towers shoot harder, shrines heal more); its income grows with the gold in it (income per gold as a new building).
+# (towers shoot harder, shrines heal more: STRUCT_STEP for those two); its income grows with the gold in it (income per gold as a new building).
 # Per gold, by the brief's square-law edge (dps x hp / price^2): mult(L) / invested(L) > 1 at every level and rising,
 # (1 + 0.5 k) / (1 + 0.4 k): 1.07 at L2, 1.20 at L10. Spawn timers, speed and range don't change.
 MAX_LEVEL = 10
@@ -172,8 +172,25 @@ LEVEL_STEP = 0.5
 
 
 def level_mult(lvl):
-    """hp and damage at level `lvl`, in level-1 units."""
+    """hp and damage at level `lvl`, in level-1 units (spawners, the units they spawn, Banks)."""
     return 1 + LEVEL_STEP * (lvl - 1)
+
+
+# brief "level curve, tower and shrine levels" (castle-squabble-levels.md section 2, step 3b): towers and shrines grow
+# STRUCT_STEP a level (L10 3.25x), not LEVEL_STEP: a level is 0.25 tower per 60 gold, less per gold than the 2nd tower
+# (1 per 200), so upgrading doesn't bypass the rising tower price. Costs unchanged.
+STRUCT_STEP = 0.25
+STRUCT_KINDS = ("tower", "shrine")
+
+
+def level_step(kind):
+    """What one level adds to a building of `kind`, in level-1 units."""
+    return STRUCT_STEP if kind in STRUCT_KINDS else LEVEL_STEP
+
+
+def building_mult(kind, lvl):
+    """A building's hp (and a tower's damage, a shrine's healing) at `lvl`, in level-1 units."""
+    return 1 + level_step(kind) * (lvl - 1)
 
 
 def upgrade_cost(kind):
@@ -235,6 +252,16 @@ def not_behind(team, ux, tx, rad=0.0):
     enemy castle, and engage in combat with obstacles between them and the castle": a target counts only if it is ahead
     of the unit (or level with it, within the target's own radius)."""
     return (tx - ux) * fwd(team) >= -rad
+
+
+# brief step 3b section 3 (CTO input): a unit hits a target at most min(own range, BEHIND_REACH) behind it, so melee keeps
+# its reach (26-32) and ranged units never shoot backwards. BEHIND_REACH = the Troll's reach.
+BEHIND_REACH = 32
+
+
+def behind_reach(spec):
+    """How far behind it a unit may still hit a target."""
+    return min(spec["range"], BEHIND_REACH)
 
 
 def spawn_x(team, bx):
@@ -307,7 +334,7 @@ class Game(BaseGame):
             team = 0 if sizes[0] <= sizes[1] else 1
         self.players[pid] = {"team": team, "gold": self.start_gold, "strike": True, "color": len(self.players),
                              "kills": 0, "built": 0, "dmg": 0.0, "castle_dmg": 0.0, "spent": 0, "spawned": 0, "lost": 0,
-                             "razed": 0, "binc": 0, "towers": 0}
+                             "razed": 0, "binc": 0, "towers": 0, "tower_gold": 0, "upgrades": 0}
         self.names[pid] = name
         return True
 
@@ -341,7 +368,8 @@ class Game(BaseGame):
                 "teams": [{"humans": sum(1 for q, p in self.players.items() if p["team"] == t and q not in self.bots),
                            "bots": sum(1 for q, p in self.players.items() if p["team"] == t and q in self.bots)} for t in (0, 1)],
                 "players": [{"bot": q in self.bots, "team": p["team"], "spent": p["spent"], "built": p["built"],
-                             "spawned": p["spawned"], "lost": p["lost"], "kills": p["kills"], "razed": p["razed"]}
+                             "spawned": p["spawned"], "lost": p["lost"], "kills": p["kills"], "razed": p["razed"],
+                             "tower_gold": p["tower_gold"], "upgrades": p["upgrades"]}
                             for q, p in self.players.items()]}
 
     def lobby_sides(self) -> list:
@@ -409,9 +437,12 @@ class Game(BaseGame):
             return False
         p["gold"] -= cost
         p["spent"] += cost
+        p["upgrades"] += 1
+        if b["kind"] == "tower":
+            p["tower_gold"] += cost
         b["paid"] = b.get("paid", BUILDINGS[b["kind"]]["cost"]) + cost
         b["lvl"] = lvl = b.get("lvl", 1) + 1
-        grow = BUILDINGS[b["kind"]]["hp"] * level_mult(lvl) - b["max"]
+        grow = BUILDINGS[b["kind"]]["hp"] * building_mult(b["kind"], lvl) - b["max"]
         b["max"] += grow
         b["hp"] += grow
         inc = level_income(b["kind"], lvl)
@@ -478,6 +509,8 @@ class Game(BaseGame):
         p["spent"] += cost
         p["binc"] += spec["income"]
         p["towers"] += kind == "tower"
+        if kind == "tower":
+            p["tower_gold"] += cost
         x, y = cell_center(p["team"], *s)
         bid = self._id()
         self.buildings[bid] = {"id": bid, "kind": kind, "team": p["team"], "owner": pid,
@@ -627,6 +660,7 @@ class Game(BaseGame):
         return BASE_INCOME + self.players[pid]["binc"]  # a running sum (U2)
 
     def _buildings(self, dt):
+        heal = {}  # shrines don't stack (brief step 3b): unit id -> (unit, the strongest shrine's hp/s in range)
         for b in list(self.buildings.values()):
             spec = BUILDINGS[b["kind"]]
             if spec["unit"]:
@@ -641,12 +675,16 @@ class Game(BaseGame):
                     if tgt:
                         b["cd"] = TOWER["cd"]
                         self.emit("shot", x=b["x"], y=b["y"], x2=tgt["x"], y2=tgt["y"], a="pierce")
-                        self._hurt_unit(tgt, self.roll(TOWER["dmg"]) * level_mult(b.get("lvl", 1)) * MATRIX[TOWER["atk"]][UNITS[tgt["kind"]]["armor"]]
+                        self._hurt_unit(tgt, self.roll(TOWER["dmg"]) * building_mult("tower", b.get("lvl", 1)) * MATRIX[TOWER["atk"]][UNITS[tgt["kind"]]["armor"]]
                                         * air_mult(TOWER, tgt["kind"]), b["owner"])
             elif b["kind"] == "shrine":
+                rate = SHRINE["heal"] * building_mult("shrine", b.get("lvl", 1))
                 for u in self._near(b["x"], b["y"], SHRINE["range"]):
                     if u["team"] == b["team"] and dist(u["x"], u["y"], b["x"], b["y"]) <= SHRINE["range"]:
-                        u["hp"] = min(u["max"], u["hp"] + SHRINE["heal"] * level_mult(b.get("lvl", 1)) * dt)
+                        if rate > heal.get(u["id"], (None, 0.0))[1]:
+                            heal[u["id"]] = (u, rate)
+        for u, rate in heal.values():
+            u["hp"] = min(u["max"], u["hp"] + rate * dt)
 
     def _spawn_unit(self, b):
         if self.team_units[b["team"]] >= UNIT_CAP:  # the timer fired, but the team is at its cap: no unit this time
@@ -682,7 +720,7 @@ class Game(BaseGame):
         home = CASTLE_X[u["team"]]
         if abs(u["x"] - home) < RECALL_R:
             threats = [v for v in self.threats[u["team"]] if v["id"] in self.units and can_hit(spec, v["kind"])
-                       and not_behind(u["team"], u["x"], v["x"], spec["range"])]
+                       and not_behind(u["team"], u["x"], v["x"], behind_reach(spec))]
             if threats:
                 v = min(threats, key=lambda v: dist(u["x"], u["y"], v["x"], v["y"]))
                 return ("u", v["id"])
@@ -696,7 +734,7 @@ class Game(BaseGame):
         ux, uy, team, units, grid, hypot = u["x"], u["y"], u["team"], self.units, self.grid, math.hypot
         hits_air, hits_ground = "air" in spec["hits"], "ground" in spec["hits"]
         aa, mult = spec.get("vs_air", 1.0) > 1.0, 1.6 if prefer_buildings else 1.0
-        ahead, behind = fwd(team), -spec["range"]
+        ahead, behind = fwd(team), -behind_reach(spec)
         for cx in range(int((ux - reach) // GRID), int((ux + reach) // GRID) + 1):
             for cy in range(int((uy - reach) // GRID), int((uy + reach) // GRID) + 1):
                 for v in grid.get((cx, cy), ()):
@@ -705,8 +743,8 @@ class Game(BaseGame):
                     fly = UNITS[v["kind"]].get("fly")
                     if not (hits_air if fly else hits_ground) or v["id"] not in units:
                         continue
-                    # behind it by more than its own reach: never turn back (not_behind, inline); within its reach it
-                    # hits it where it stands (design call 3 of 2026-12-11)
+                    # behind it by more than behind_reach: never turn back (not_behind, inline); within it, it hits it
+                    # where it stands (design call 3 of 2026-12-11)
                     if (v["x"] - ux) * ahead < behind:
                         continue
                     d = hypot(ux - v["x"], uy - v["y"]) * mult
@@ -804,6 +842,12 @@ class Game(BaseGame):
                 if u["shriek"] <= 0:
                     self._shriek(u)
             pos = self._target_pos(u["tgt"]) if u["tgt"] else None
+            if pos is not None and u["tgt"][0] == "u" and (pos[0] - u["x"]) * fwd(u["team"]) < -behind_reach(spec):
+                # its target slipped more than behind_reach behind it since the last look: never hit back past it
+                # (brief step 3b section 3), look again now (one compare a unit; a search only when it happens)
+                u["tgt"] = self._find_target(u)
+                u["retarget"] = 0.5 + self.rng.random() * 0.3
+                pos = self._target_pos(u["tgt"]) if u["tgt"] else None
             escort = False
             if pos is None and not hits_structures(spec):  # nothing in the air to fight: escort the army
                 tx, ty, rad = self._escort(u), CASTLE_Y + u["lane"], 0
@@ -1117,4 +1161,5 @@ class Game(BaseGame):
     def static(self):
         return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER, "ukinds": list(UNITS),
                 "upgrade": {"max": MAX_LEVEL, "frac": UPGRADE_FRAC, "step": LEVEL_STEP,
+                            "steps": {k: level_step(k) for k in BUILDINGS},
                             "cost": {k: upgrade_cost(k) for k in BUILDINGS}}}
