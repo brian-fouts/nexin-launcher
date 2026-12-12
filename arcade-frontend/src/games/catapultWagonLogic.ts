@@ -165,19 +165,37 @@ export function fitMask(part: WagonPart | null, pos: ArrayLike<number>): Float32
   const c = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2), h = [0, 1, 2].map((k) => (hi[k] - lo[k]) / 2 || 1);
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-    if (part.startsWith("wheel")) { // turns about z: the iron tyre round its rim, the axle cap at its hub
+    if (part.startsWith("wheel")) { // turns about z: the iron tyre round its rim (FIT_RIM: riveted), the axle cap at its hub
       const r = Math.hypot((x - c[0]) / h[0], (y - c[1]) / h[1]);
-      out[i] = r > 0.78 || (r < 0.3 && Math.abs(z - c[2]) > 0.5 * h[2]) ? 0.5 : 0;
-    } else if (part === "arm") { // the cup end is -x: its tip, and two bands along the beam
+      out[i] = r > 0.78 ? FIT_RIM : r < 0.3 && Math.abs(z - c[2]) > 0.5 * h[2] ? FIT_CAP : 0;
+    } else if (part === "arm") { // the cup end is -x: its finial (tip colours), and two bands along the beam
       const f = (x - lo[0]) / (2 * h[0]);
-      out[i] = f < 0.14 ? 1 : (f > 0.42 && f < 0.5) || (f > 0.72 && f < 0.8) ? 0.5 : 0;
-    } else { // the frame: plates on its four corners
+      out[i] = f < 0.2 ? 1 : (f > 0.42 && f < 0.5) || (f > 0.72 && f < 0.8) ? 0.5 : 0;
+    } else { // the frame: plates on its four corners (tip colours: gilt at L10)
       const fx = Math.abs(x - c[0]) / h[0], fz = Math.abs(z - c[2]) / h[2];
-      out[i] = fx > 0.9 && fz > 0.8 ? 0.5 : 0;
+      out[i] = fx > 0.84 && fz > 0.7 ? 1 : 0;
     }
   }
   return out;
 }
 
-/** The fittings' sRGB colours per tier (index 0: none): fittings / the arm's tip. */
-export const WAGON_FIT = { fitting: ["#000000", "#3a3d40", "#b8893b", "#b8893b"], tip: ["#000000", "#4f5357", "#b8893b", "#d4a73a"] };
+/** The fittings a low-poly box can't carry per vertex (a beam has corners only at its ends, so a vertex mask smears
+ *  along it): drawn by the shader from the fragment's own position in the part. Per part: [kind, a, b, c, d] with kind
+ *  1 = the frame (a, b = its x, z centre; c, d = half sizes: plates where |x| > 0.86 and |z| > 0.7 of them), 2 = the
+ *  arm (a = its -x end, b = its length: the finial in the first 20%, bands at 42-50% and 72-80%), 0 = none. */
+export function fitBox(part: WagonPart | null, pos: ArrayLike<number>): [number, number, number, number, number] {
+  if (part !== "arm" && part !== "body") return [0, 0, 0, 0, 0];
+  const n = Math.floor(pos.length / 3), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i * 3 + k]); hi[k] = Math.max(hi[k], pos[i * 3 + k]); }
+  if (part === "arm") return [2, lo[0], hi[0] - lo[0] || 1, 0, 0];
+  return [1, (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2, (hi[0] - lo[0]) / 2 || 1, (hi[2] - lo[2]) / 2 || 1];
+}
+
+/** fitMask values: a wheel's riveted tyre and its axle cap (both fittings; the shader puts a rivet row on the tyre). */
+export const FIT_RIM = 0.4, FIT_CAP = 0.5;
+/** The fittings' sRGB colours per tier (index 0: none): fittings (tyres, caps, arm bands) / the arm's finial and the
+ *  frame's corner plates / the rivets. Dark iron at L4, aged brass at L7, gilt finial and corners at L10. */
+export const WAGON_FIT = {
+  fitting: ["#000000", "#2c2e31", "#b8893b", "#b8893b"], tip: ["#000000", "#3a3d40", "#b8893b", "#d4a73a"],
+  rivet: ["#000000", "#8d949c", "#6b5426", "#8d949c"],
+};

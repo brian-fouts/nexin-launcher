@@ -9,7 +9,7 @@ import { fallHeight } from "../td/render/airborne";
 import { CORPSE, gaitRate, loadCharacter, yawFor, type RosterEntry } from "../td/render/horde";
 import { MARCH_STRIDE, castleGaitRate } from "./castleUnitsLogic";
 import type { CastleDraw } from "./castleUnitLists";
-import { TIER_FRAG, TIER_FRAG_DECL, armourMask, flierRate, tierUniforms } from "./castleUnitTier";
+import { TIER_FRAG, TIER_FRAG_DECL, TIER_PAINT_FRAG, armourMask, flierRate, tierUniforms } from "./castleUnitTier";
 import { UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape,
   type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
 
@@ -191,7 +191,7 @@ ${TIER_FRAG_DECL}`)
       .replace("#include <map_fragment>", `if (vFade < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFade) discard;
 ${paint ? "diffuseColor.rgb = vPaint;" : ""}
 #include <map_fragment>
-${paint ? "" : TIER_FRAG}`);
+${paint ? TIER_PAINT_FRAG : TIER_FRAG}`);
   };
   m.customProgramCacheKey = () => `castle-vat-${paint ? 1 : 0}`;
   return m;

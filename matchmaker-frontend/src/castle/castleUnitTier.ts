@@ -14,16 +14,21 @@ export function unitTier(lvl: number | undefined): number {
   return l >= 10 ? 3 : l >= 7 ? 2 : l >= 4 ? 1 : 0;
 }
 
-/** The castle's wall top in game units, from its recipe (td/render/castle.ts): the Castle Kit `wall` piece is 1.31
- *  tall (its glb), set on the 1.2 plinth at KIT_TILE 5.75, so 8.73 castle units; the castle sprite draws 11 castle
- *  units as the castle's game radius 60 (castleLook.ts CASTLE_HALF, castle.py CASTLE_R), x 60/11. */
-export const WALL_TOP = (1.2 + 1.31 * 5.75) * (60 / 11);
-/** The most an L10 is drawn bigger (the old L10 1.63x). */
+/** The tallest an L10 is drawn, in game units (~91 css px at the game camera; docs/art/castle-levels.md "Size",
+ *  restated 2026-12-12: the owner's "make them bigger" is the minimum, so every kind grows). */
+export const L10_HEIGHT = 140;
+/** Every kind grows at least this much by L10, and at most MAX_GROW (the old L10 1.63x). */
+export const MIN_GROW = 1.35;
 export const MAX_GROW = 1.63;
 
-/** How much bigger a kind `height` units tall may be drawn at L10: min(1.63, 0.9 x wall top / height) (an L10 stays
- *  shorter than the castle wall), never below 1 (the L1 size, as approved, is kept). */
-export const maxUnitScale = (height: number) => Math.max(1, Math.min(MAX_GROW, (0.9 * WALL_TOP) / Math.max(1e-6, height)));
+/** How much bigger a kind `height` units tall at L1 is drawn at L10: clamp(140 / height, 1.35, 1.63). */
+export const maxUnitScale = (height: number) => Math.min(MAX_GROW, Math.max(MIN_GROW, L10_HEIGHT / Math.max(1e-6, height)));
+
+/** Each Castle Squabble model's L1 height in game units (castleUnitsLogic.ts CASTLE_ROSTER, tested equal), so the
+ *  Menagerie (which has no roster) draws a level at the game's size; "wagon" = the Catapult Wagon (WAGON_HEIGHT). */
+export const MODEL_HEIGHT: Record<string, number> = {
+  warrok: 80, centaur: 88, minotaur: 92, nightshade: 84, archer: 72, troll: 100, goblin: 62, "fire-dragon": 60, harpy: 76, wagon: 44,
+};
 
 /** A kind `height` units tall at level `lvl` is drawn this much bigger: 1 at L1 up to maxUnitScale at L10. */
 export function levelScale(height: number, lvl: number | undefined): number {
@@ -63,12 +68,13 @@ export const ARMOUR: Record<string, ArmourRule> = {
   // Archer: leather strap, bracers, quiver / bow tips
   archer: { plate: [{ mat: /Body|phong|Akai/, bone: /Spine1|Spine2|Shoulder|ForeArm/ }, { mat: /Body|phong/, tex: brown, notBone: HEAD }],
     trim: [{ mat: /Bow/, ends: 0.22 }] },
-  // Goblin Raider: rags, belt, bracers (whatever isn't its green skin) / the dagger blade
-  goblin: { plate: [{ tex: notGreen, notBone: HEAD, band: [0.05, 0.75] }], trim: [WEAPON_METAL] },
+  // Goblin Raider: bracers and belt only (skin and rags kept) / the dagger blade
+  goblin: { plate: [{ tex: notGreen, bone: /ForeArm$/ }, { tex: notGreen, bone: /Hips|Spine$|UpLeg/, band: [0.4, 0.5] }], trim: [WEAPON_METAL] },
   // Dark Shaman: robe hem and cuffs / the hood's top
   nightshade: { plate: [{ band: [0, 0.3], notBone: /Foot|Toe/ }, { bone: /ForeArm/ }], trim: [{ band: [0.93, 1] }, { bone: /Ribbon/ }] },
-  // Centaur (melee, no bow in the game): chest band and bracers, the barding round the horse's barrel / horseshoes
-  centaur: { plate: [{ mat: /Humano/, bone: /Pecho|Collarbone|Arm2|Spine3_0[0-9]*$/ }, { mat: /Caballo/, band: [0.5, 0.66] }],
+  // Centaur (melee, no bow in the game): torso band and bracers, a chest plate on the horse's breast (its chestnut
+  // coat kept) / horseshoes
+  centaur: { plate: [{ mat: /Humano/, bone: /Pecho|Collarbone|Arm2|Spine3_0[0-9]*$/ }, { mat: /Caballo/, bone: /Hub002/, band: [0.4, 0.68] }],
     trim: [{ mat: /Pezuna/ }] },
   // Minotaur: armour bits and loincloth belt / horn tips
   minotaur: { plate: [{ tex: grey, bone: /Hips|Spine_|Spine1|UpLeg|Leg_|Arm_|ForeArm|Shoulder/ }, { tex: brown, bone: /Hips|Spine_|UpLeg/ }],
@@ -78,8 +84,9 @@ export const ARMOUR: Record<string, ArmourRule> = {
     { bone: /Hand(Thumb|Index|Middle|Ring)[34]|Toe/, tex: bone }] },
   // Fire Dragon: hide / horns, teeth and claws
   "fire-dragon": { hide: true, plate: [{ mat: /Bake/ }], trim: [{ bone: /Teeth|horn|Horn|claw|Claw|toe|Toe/ }, { bone: /DEF-Bone/ }, { mat: /Material/ }] },
-  // Harpy: feathers (not the painted cloth) / talons
-  harpy: { hide: true, plate: [{ mat: /^hair$/ }, { mat: /^skin$/, bone: /Arm|Hand|UpLeg/ }], trim: [{ mat: /claws/ }] },
+  // Harpy: feathers (the owner-colour wings and the hair, darkened) / talons, the feet capped too so they read
+  harpy: { hide: true, plate: [{ mat: /^hair$|paint/ }, { mat: /^skin$/, bone: /Arm|Hand|UpLeg/ }],
+    trim: [{ mat: /claws/ }, { mat: /^skin$/, bone: /Foot|Toe/ }] },
 };
 
 const holds = (c: Cond, v: VertexInfo) =>
@@ -105,8 +112,9 @@ export function hsv(r: number, g: number, b: number): [number, number, number] {
 
 // ---- tier colours ----
 
-/** sRGB colours of the brief: dark iron, darker iron, steel, aged brass, gilt; tusks yellowed bone. */
-export const TIER_SRGB = { iron: "#4f5357", ironDark: "#3a3d40", steel: "#8d949c", brass: "#b8893b", gilt: "#d4a73a", boneYellow: "#d8c48e" };
+/** sRGB colours of the brief: dark iron, darker iron, steel (#7d848c, round 1), bright steel (L10: >= 0.15 lighter
+ *  than L7's on the plate), aged brass, gilt; tusks yellowed bone. */
+export const TIER_SRGB = { iron: "#4f5357", ironDark: "#3a3d40", steel: "#7d848c", brightSteel: "#a5adb6", brass: "#b8893b", gilt: "#d4a73a", boneYellow: "#d8c48e" };
 /** Hide value per tier (multiply; hue kept): -10% / -20% / -28%. */
 export const HIDE_VALUE = [1, 0.9, 0.8, 0.72];
 
@@ -115,7 +123,7 @@ export function tierColors(model: string): { plate: string[]; trim: string[]; hi
   const T = TIER_SRGB;
   if (ARMOUR[model]?.hide) return { hide: true, plate: ["#ffffff", "#ffffff", "#ffffff", "#ffffff"], trim: ["#ffffff", T.boneYellow, T.iron, T.gilt] };
   if (model === "nightshade") return { hide: false, plate: ["#ffffff", T.iron, T.steel, T.gilt], trim: ["#ffffff", T.iron, T.brass, T.gilt] };
-  return { hide: false, plate: ["#ffffff", T.iron, T.steel, T.steel], trim: ["#ffffff", T.ironDark, T.brass, T.gilt] };
+  return { hide: false, plate: ["#ffffff", T.iron, T.steel, T.brightSteel], trim: ["#ffffff", T.ironDark, T.brass, T.gilt] };
 }
 
 /** Review pages only (tools/units-review): `mask` shows plate pure red and trim pure green at every tier above 0. */
@@ -145,6 +153,13 @@ export const TIER_FRAG = `if (vTier > 0.5 && vArmor > 0.25) {
   if (vArmor > 0.75) diffuseColor.rgb = uTierTrim[tierI] * detailT;
   else if (uTierHide > 0.5) diffuseColor.rgb *= pow(uHideValue[tierI], 4.0); // (the value as seen: linear, after the tone curve)
   else diffuseColor.rgb = uTierPlate[tierI] * detailT;
+}`;
+
+/** For owner-pigment (^paint) materials: only a beast's darkening (the Harpy's painted wings), never a recolour. The
+ *  owner colours are bright and the units pass (exposure 2, ACES) clips them, so the darkening is steeper (pow 8) to
+ *  read as the same -10/-20/-28% on screen. */
+export const TIER_PAINT_FRAG = `if (vTier > 0.5 && vArmor > 0.25 && vArmor < 0.75 && uTierHide > 0.5) {
+  diffuseColor.rgb *= pow(uHideValue[int(clamp(vTier + 0.5, 0.0, 3.0))], 8.0);
 }`;
 
 // ---- reading a model ----

@@ -29,3 +29,14 @@ describe('Menagerie: Castle Squabble units at L1/L4/L7/L10', () => {
     expect(x).toBeCloseTo(0); expect(z).toBeCloseTo(-3)
   })
 })
+
+describe('Menagerie levels at the game size', () => {
+  it('L10 is drawn bigger (the game rule), walkers at 1/scale, fliers 1/sqrt(scale) >= 0.8', async () => {
+    const { levelLook } = await import('./menagerieLevels')
+    expect(levelLook('warrok', 1)).toEqual({ scale: 1, rate: 1 })
+    expect(levelLook('warrok', 10).scale).toBeCloseTo(1.63)
+    expect(levelLook('warrok', 10).rate).toBeCloseTo(1 / 1.63)
+    expect(levelLook('troll', 10).scale).toBeCloseTo(1.4)
+    expect(levelLook('harpy', 10, true).rate).toBeCloseTo(Math.max(0.8, 1 / Math.sqrt(1.63)))
+  })
+})

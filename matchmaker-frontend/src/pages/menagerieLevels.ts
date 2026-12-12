@@ -2,7 +2,7 @@
 // L7 and L10 side by side, walking together, each wearing its tier's armour (src/castle/castleUnitTier.ts, the game's
 // own mask rules and colours, on the game version of the model).
 import * as THREE from 'three'
-import { ARMOUR, TIER_FRAG, TIER_FRAG_DECL, armourMask, tierUniforms, unitTier } from '../castle/castleUnitTier'
+import { ARMOUR, MODEL_HEIGHT, TIER_FRAG, TIER_FRAG_DECL, TIER_PAINT_FRAG, armourMask, flierRate, levelScale, tierUniforms, unitTier } from '../castle/castleUnitTier'
 import type { Creature } from './menagerieLogic'
 
 /** The levels shown side by side. */
@@ -38,11 +38,18 @@ export function dressLevel(object: THREE.Object3D, model: string, lvl: number) {
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aArmor; uniform float uTier; varying float vArmor; varying float vTier;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvArmor = aArmor; vTier = uTier;')
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${TIER_FRAG_DECL}`)
-          .replace('#include <map_fragment>', `#include <map_fragment>\n${TIER_FRAG}`)
+          .replace('#include <map_fragment>', `#include <map_fragment>\n${/^paint/i.test(src.name) ? TIER_PAINT_FRAG : TIER_FRAG}`)
       }
       mat.customProgramCacheKey = () => 'castle-tier'
       return mat
     }
     m.material = Array.isArray(m.material) ? m.material.map(tint) : tint(m.material)
   }
+}
+
+/** Level `lvl`'s drawn size (the game's: castleUnitTier.ts levelScale) and clip rate for `model` ("wagon" for the
+ *  Catapult Wagon): walkers at 1/scale (feet planted at the same ground speed), fliers' wingbeat 1/sqrt(scale), >= 0.8. */
+export function levelLook(model: string, lvl: number, flies = false): { scale: number; rate: number } {
+  const scale = levelScale(MODEL_HEIGHT[model] ?? 80, lvl)
+  return { scale, rate: flies ? flierRate(1, scale) : 1 / scale }
 }

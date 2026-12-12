@@ -8,7 +8,7 @@ import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
-import { SIDE_LEVELS, dressLevel, hasLevels, sideOffset } from './menagerieLevels'
+import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
 
 type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
@@ -126,7 +126,13 @@ export class MenagerieScene {
         : c.model
         ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint })
         : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
-      if (side && c.model && isCharacter(x)) dressLevel(x.object, c.model, lvl)
+      if (side && c.model && isCharacter(x)) {
+        dressLevel(x.object, c.model, lvl)
+        const look = levelLook(c.model, lvl, c.flies)
+        x.object.scale.multiplyScalar(look.scale)
+        x.rate = look.rate
+      }
+      if (side && x instanceof WagonActor) x.levelScale(levelLook('wagon', lvl).scale)
       return x
     }
     const [a, ...row] = await Promise.all((side ? SIDE_LEVELS : [1]).map(make))
@@ -168,7 +174,7 @@ export class MenagerieScene {
     }
     // a gap of the actor's footprint (its widest horizontal extent: a dragon's wingspan, a centaur's length)
     const foot = new THREE.Box3().setFromObject(a.object).getSize(new THREE.Vector3())
-    this.gap = Math.max((isCharacter(a) || wagon ? a.size : 2) * 0.75, Math.max(foot.x, foot.z) * 0.85)
+    this.gap = Math.max((isCharacter(a) || wagon ? a.size : 2) * 0.75, Math.max(foot.x, foot.z) * 0.85) * 1.3
     if (row.length) span = Math.max(span, this.gap * (row.length + 1) * 1.25)
     this.controls.target.copy(this.follow).add(new THREE.Vector3(0, lift, 0))
     this.camera.position.copy(this.controls.target).add(new THREE.Vector3(...CAMERA_DIR).multiplyScalar(span))

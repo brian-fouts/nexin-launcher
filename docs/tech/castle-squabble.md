@@ -204,6 +204,11 @@ mixed levels take spriteMB from 7 to 34 (map) and 15 to 48.1 (game: just over th
 "sprites live <= 13 x 2 + composites in use" (287 / 306 over). Step 4 must bring this back under 48 (e.g. level-keyed
 bases shared across colours, or LRU on level composites) before adding tier pieces.
 
+Step 5 round 2 (artist 2026-12-12, art-director FAIL round 1): units grow again (brief "Size" restated: S10 =
+clamp(140 / L1 height, 1.35, 1.63), linear in level), so L10 fill is up to 1.63^2 = 2.7x the L1 pixels (same tris and
+calls). The wagon's frame plates and arm finial are drawn from the fragment's position in its part (two new static
+vertex attributes on the wagon geometries: vec4 + float, ~20 B a vertex, no per-frame cost).
+
 Step 5 (artist 2026-12-12, unit tiers + level-up dust): calls, tris and spriteMB unchanged; fx 0.24-0.35 ms with 2
 puffs/s; units 1.1-1.5 ms (<= 4). Total ms rows ran on a busy machine (5.8-6.7, no A/B in the same session). Heap slope
 at game zoom is GC noise: 1.5, 0.88, -0.18 MB/s on three runs (the dust pool is fixed, no per-puff allocation). The tier

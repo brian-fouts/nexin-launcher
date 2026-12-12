@@ -62,6 +62,10 @@ export class WagonActor {
 
   stop() { this.speed = 0 }
 
+  private lscale = 1
+  /** Drawn this much bigger (a Castle Squabble level: menagerieLevels.ts levelLook). */
+  levelScale(s: number) { this.lscale = s; this.update(0) }
+
   /** Where it is headed (radians; 0 faces +z). */
   get headingNow() { return this.heading }
 
@@ -111,7 +115,7 @@ export class WagonActor {
     }
     const list = this.dead ? [] : [{
       id: this.id, x: this.position.x / WAGON.metres, z: this.position.z / WAGON.metres, heading: wagonHeading(this.heading),
-      speed: this.speed / WAGON.metres, attacking: false, hp: this.hp, color: this.color, tier: unitTier(this.lvl),
+      speed: this.speed / WAGON.metres, attacking: false, hp: this.hp, color: this.color, tier: unitTier(this.lvl), scale: this.lscale,
     }]
     this.fleet.update(list, dt)
   }

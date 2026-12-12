@@ -428,6 +428,9 @@ export class CharacterActor {
   /** Where it is headed (radians; 0 faces +z). */
   get headingNow() { return this.heading }
 
+  /** Clip rate multiplier (Castle Squabble levels: a bigger unit walks at 1/scale so its feet stay planted). */
+  rate = 1
+
   /** Plays a clip once; resolves 'done' when it ends ('interrupted' if another replaces it). */
   play(button: string): Promise<string> {
     const move: Move = this.moves[button] ?? { clip: button }
@@ -519,7 +522,7 @@ export class CharacterActor {
     if (this.recoil !== null && (this.recoil += dt) >= RECOIL.length) this.recoil = null
     const pose = this.pose ? dragonPose(this.lunge = lungeStep(this.lunge, this.oneShot?.button === 'breath', dt), this.dying, this.recoil) : null
     if (this.wingsUp && pose) this.wingsUp.setEffectiveWeight(9 * pose.wingsUp) // its share: 9 / (1 + 9) = 0.9 at full
-    this.mixer.timeScale = pose ? pose.wingRate : 1
+    this.mixer.timeScale = (pose ? pose.wingRate : 1) * this.rate
     this.mixer.update(dt)
     if (pose && this.pose) this.applyPose(pose)
     const os = this.oneShot

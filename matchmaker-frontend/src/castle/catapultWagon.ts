@@ -12,7 +12,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadRock, paintAttr, stone } from "./stoneShader";
 import { GRAIN_UNITS } from "./castleBuildingsLogic";
 import {
-  COOLDOWN, FixedPool, WAGON_FIT, fitMask, KIT, KIT_GROUND, SHOTS_PER_WAGON, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_RIG, WAGON_SCALE, stretched, WRECK, armAngle, bob, clipOf, flightTime,
+  COOLDOWN, FixedPool, WAGON_FIT, fitBox, fitMask, KIT, KIT_GROUND, SHOTS_PER_WAGON, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_RIG, WAGON_SCALE, stretched, WRECK, armAngle, bob, clipOf, flightTime,
   lob, released, shake, wheelSpin, wreck, wreckOpacity, type WagonClip, type WagonPart,
 } from "./catapultWagonLogic";
 
@@ -104,6 +104,11 @@ export class WagonFleet {
       g.setAttribute("aFade", fade);
       g.setAttribute("aTierW", tier);
       g.setAttribute("aFit", new THREE.BufferAttribute(fitMask(partOf.get(geo) ?? null, geo.attributes.position.array), 1));
+      const box = fitBox(partOf.get(geo) ?? null, geo.attributes.position.array), nv = geo.attributes.position.count;
+      const fb = new Float32Array(nv * 4), fk = new Float32Array(nv).fill(box[0]);
+      for (let i = 0; i < nv; i++) fb.set(box.slice(1), i * 4);
+      g.setAttribute("aFitBox", new THREE.BufferAttribute(fb, 4));
+      g.setAttribute("aFitKind", new THREE.BufferAttribute(fk, 1));
       const mesh = new THREE.InstancedMesh(g, material, size);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
@@ -141,16 +146,31 @@ export class WagonFleet {
       // 2026-12-12: "'vFadeC' : undeclared identifier", the wagons' program failed to compile)
       sh.uniforms.uFit = { value: WAGON_FIT.fitting.map((c) => new THREE.Color(c)) };
       sh.uniforms.uFitTip = { value: WAGON_FIT.tip.map((c) => new THREE.Color(c)) };
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPlayer; attribute float aFade; attribute float aTierW; attribute float aFit; varying vec3 vPlayerC; varying float vFadeC; varying float vTierW; varying float vFit;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlayerC = aPlayer; vFadeC = aFade; vTierW = aTierW; vFit = aFit;")
+      sh.uniforms.uFitRivet = { value: WAGON_FIT.rivet.map((c) => new THREE.Color(c)) };
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPlayer; attribute float aFade; attribute float aTierW; attribute float aFit; attribute vec4 aFitBox; attribute float aFitKind; varying vec3 vPlayerC; varying float vFadeC; varying float vTierW; varying float vFit; varying vec3 vFitP; varying vec4 vFitBox; varying float vFitKind;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlayerC = aPlayer; vFadeC = aFade; vTierW = aTierW; vFit = aFit; vFitP = position; vFitBox = aFitBox; vFitKind = aFitKind;")
         .replace("vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;", "vGPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;")
         .replace("vGNorm = normalize(mat3(modelMatrix) * objectNormal);", "vGNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlayerC; varying float vFadeC; varying float vTierW; varying float vFit; uniform vec3 uFit[4]; uniform vec3 uFitTip[4];")
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlayerC; varying float vFadeC; varying float vTierW; varying float vFit; varying vec3 vFitP; varying vec4 vFitBox; varying float vFitKind; uniform vec3 uFit[4]; uniform vec3 uFitTip[4]; uniform vec3 uFitRivet[4];")
         // the level's fittings (castleUnitTier.ts tiers; fitMask): iron, then brass, then a gilt tip; the grain kept as detail
-        .replace("#include <emissivemap_fragment>", `if (vTierW > 0.5 && vFit > 0.25) {
+        .replace("#include <emissivemap_fragment>", `float fitV = vFit;
+if (vFitKind > 1.5) { // the arm: finial, two bands (fitBox)
+  float f = (vFitP.x - vFitBox.x) / vFitBox.y;
+  fitV = f < 0.2 ? 1.0 : ((f > 0.42 && f < 0.5) || (f > 0.72 && f < 0.8)) ? 0.5 : 0.0;
+} else if (vFitKind > 0.5) { // the frame's corner plates
+  float fx = abs(vFitP.x - vFitBox.x) / vFitBox.z, fz = abs(vFitP.z - vFitBox.y) / vFitBox.w;
+  fitV = fx > 0.86 && fz > 0.7 ? 1.0 : 0.0;
+}
+if (vTierW > 0.5 && fitV > 0.25) {
   int ft = int(clamp(vTierW + 0.5, 0.0, 3.0));
   float fl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-  diffuseColor.rgb = (vFit > 0.75 ? uFitTip[ft] : uFit[ft]) * (0.55 + 0.6 * smoothstep(0.0, 0.4, fl));
+  diffuseColor.rgb = (fitV > 0.75 ? uFitTip[ft] : uFit[ft]) * (0.6 + 0.4 * smoothstep(0.0, 0.4, fl));
+  // the tyre's rivet row: 14 round heads round the wheel (it turns about z)
+  if (vFitKind < 0.5 && vFit < 0.45) {
+    float ra = atan(vFitP.y, vFitP.x) * 2.2282; // 14 / (2 pi)
+    float rv = 1.0 - smoothstep(0.07, 0.12, abs(fract(ra) - 0.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uFitRivet[ft], rv);
+  }
 }
 #include <emissivemap_fragment>`)
         .replace("vec3 paintC = uPlayer *", "vec3 paintC = vPlayerC *")
