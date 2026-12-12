@@ -229,3 +229,9 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
   all 7 `SPAWN_RADII` x both teams (body edge > 938 + HOOK_R_CAP - BASE_R = 954 u from the enemy river edge).
   HOOK_R_CAP 40 -> 38 (game-designer). Nearest body edge per size: 962/959/956/957/955/955/955. Every size keeps
   >= 3 slots in shop reach (r22 6) and >= 5 slots (full team). Spawn tables 59 ms at import.
+
+### Re-review step 6 fix (c1ca1944 + icon 763d6fda/cf30cc12, 2026-12-12): PASS
+- C26 PASS: `_build_slots` filters by `_safe`; CTO run on main, slots+fallback nearest body edge r22..r40 =
+  962/959/956/957/955/955/955 vs reach 954 (938 + HOOK_R_CAP 38 - 22), 5-9 slots per size, both teams; test covers
+  all SPAWN_RADII. Margin at r34-r40 is 1 u: any change to HOOK_RANGE, gain, HOOK_R_CAP or slot layout must keep that test green.
+- C27 PASS: atlas shop-b5fa9013.png 81.3 KB (+4.5 KB <= 8 KB), content-hashed name, credits row updated.
