@@ -235,3 +235,18 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
   962/959/956/957/955/955/955 vs reach 954 (938 + HOOK_R_CAP 38 - 22), 5-9 slots per size, both teams; test covers
   all SPAWN_RADII. Margin at r34-r40 is 1 u: any change to HOOK_RANGE, gain, HOOK_R_CAP or slot layout must keep that test green.
 - C27 PASS: atlas shop-b5fa9013.png 81.3 KB (+4.5 KB <= 8 KB), content-hashed name, credits row updated.
+## Follow-ups 2026-12-12 (after step 6, e467b2fd)
+
+1. C3 state size: the 5v5 state message was 3.6 KB. Now a chonk row leaves out its defaults (`q`, `sh`, `dr`, `bf`,
+   `lv`) and its name/colour; the roster `[id, name, bank, colour]` with the fixed map (w, h, river, rocks, limit) and
+   the board `[id, kills, deaths, level, bought]` go out only when they change (`bv` = [roster v, board v], room.py
+   `view_since`); the client rebuilds the full snapshot (chonkStateLogic.ts keepBlocks). room.py leaves the lobby
+   block out while playing when unchanged, for every game (main.ts keptLobby); lobby and game-over always get it.
+   Measured (test_chonk_state_size.py, 20 s of 5v5 bots + worst-case rows): median 0.9 KB, max 1.6 KB, limit 2.5 KB.
+2. Labels at the stall: my name, the "U: shop" cue and the gold floats are one stack in that order over my chonk
+   (chonkStallLogic.ts labelStack), kept inside the view and off the team lists and the score header (under the feet
+   when above won't fit). The cue moved from the stall's top into the stack; other chonks' names are kept in the view.
+3. Kill feed: Chonk's toasts start under the score header (GameClient.toastTop, chonkHudLogic.ts), never on it.
+4. Lobby footer: per game from the server's `lobby.late` (seat games and Bling: late arrivals watch).
+5. Bot goals: each chonk on a bank has its own lane of the fight strip's height (chonk.py goal_lane, GOAL_EDGE =
+   0.13 H, 40 % of a lane kept free between lanes), goals not inside rocks.
