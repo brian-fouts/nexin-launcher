@@ -25,6 +25,8 @@ vi.mock("./shop", () => ({
     toggle = vi.fn(() => { this.isOpen = !this.isOpen; });
     update = vi.fn();
     fit = vi.fn();
+    frame() {}
+    covers() { return false; }
     destroy() {}
     constructor() { shops.push(this as any); }
   },
@@ -240,5 +242,13 @@ describe("Capture the Flag: gadget keys around WASD by position (step 4, F5)", (
     expect(uses()).toEqual([]);
     const hot = Object.fromEntries((tiles as any[]).filter((t: any) => t.key.startsWith("use-")).map((t: any) => [t.key, t.hot]));
     expect(hot).toEqual({ "use-bomb": "Q", "use-tonic": "E" });
+  });
+
+  it("the bar's gadget tiles run Q E R F G (bomb, tonic, tar, mantlet, keg), not the server's order", () => {
+    const g = (name: string) => ({ name, desc: "", cost: 20 });
+    step(me({}), [], { ...ST, gadgets: { bomb: g("Powder bomb"), tar: g("Tar pot"), keg: g("Keg"), mantlet: g("Mantlet"), tonic: g("Tonic") } });
+    const uses = (tiles as any[]).filter((t: any) => t.key.startsWith("use-"));
+    expect(uses.map((t: any) => t.hot).join(" ")).toBe("Q E R F G");
+    expect(uses.map((t: any) => t.key)).toEqual(["use-bomb", "use-tonic", "use-tar", "use-mantlet", "use-keg"]);
   });
 });

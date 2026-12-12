@@ -672,6 +672,18 @@ protected enemies; keys on `e.code` (AZERTY) with bomb/tonic on Q/E.
    "Protected n" banner written on change, `blocked` -> pooled glow spark + a 6-slot "Protected" marker pool;
    `sh === true` reads as on with no arc. Tests: test_flintlock (grace block), flintlockGrace.test.ts.
 
+**Follow-up fixes (live verifier of steps 3+4, 2026-12-12).** (a) The Armory's empty tooltip says "Click a gun to
+take it" (`ShopDef.hint`; Supplies keeps "Click an item to buy it"). (b) The bar's gadget tiles run Q E R F G (bomb,
+tonic, tar, mantlet, keg; `gadgetOrder`), not the server's dict order (Q R G F E). (c) Flake at 0-3 FPS: a run that
+started dead, a left click on a Supplies cell sent `fire: 1`. Cause: the player respawned outside the base, `me.shop`
+went false, the popover closed by itself (as designed) and the click aimed at the cell it still showed landed on the
+canvas. Fix: `ClosedGuard` (shopLogic) remembers a closing popover's box; a canvas click on that box neither fires nor
+walks until two frames have drawn it closed and 300 ms (`CLOSE_GRACE_MS`) passed; a click on an open popover's box is
+never game input either. The second flake (B while dead right after an Armory pick, both closed) is the same respawn
+close: B opens Supplies and closes the Armory reliably while dead (tested). Tests: shopLogic (guard, hints),
+flintlockLogic (`gadgetOrder`), flintlockShopClick (real Shop: respawn/Esc/walk-out closes, slow frames, dead pick
+then B), flintlockShopWalk (bar order).
+
 **Done means** (verifier, arcade.loki-console.com Flintlock Flags vs bots): respawning, walking into the base and
 fighting there never opens a popover; B opens Supplies (gadgets only), C opens the Armory (guns only), one at a time,
 both usable on the respawn screen; a left click on a Supplies cell takes coins and fires no shot; Q E R F G use

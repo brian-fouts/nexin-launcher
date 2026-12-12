@@ -18,7 +18,7 @@ const any = (): any => new Proxy(function () {}, {
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./flintlock.css", () => ({}));
 vi.mock("./shop", () => ({
-  Shop: class { isOpen = false; open() {} close() {} update() {} fit() {} destroy() {} },
+  Shop: class { isOpen = false; open() {} close() {} update() {} fit() {} frame() {} covers() { return false; } destroy() {} },
 }));
 vi.mock("./hud", () => ({
   Hud: class {

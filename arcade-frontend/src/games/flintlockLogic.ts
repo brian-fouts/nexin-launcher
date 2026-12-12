@@ -121,6 +121,12 @@ export const GADGET_CODES: Record<string, string> = { KeyQ: "bomb", KeyE: "tonic
 /** The bar tile's key label per gadget (Q E R F G). */
 export const GADGET_HOT: Record<string, string> = Object.fromEntries(
   Object.entries(GADGET_CODES).map(([code, g]) => [g, code.slice(3)]));
+/** The bar's gadget tiles in key order (Q E R F G: bomb, tonic, tar, mantlet, keg), not the server's; unknown last. */
+export function gadgetOrder(keys: string[]): string[] {
+  const rank = Object.values(GADGET_CODES);
+  const r = (k: string) => (rank.includes(k) ? rank.indexOf(k) : rank.length);
+  return keys.slice().sort((a, b) => r(a) - r(b));
+}
 export const GADGET_ICON: Record<string, string> = { bomb: "💣", tar: "🟤", keg: "🛢️", mantlet: "🛡️", tonic: "🧪" };
 export const GUN_ICON: Record<string, string> = { musket: "🎯", blunderbuss: "💥", volley: "⚙️", mortar: "🎆" };
 export const POWER_LOOK: Record<string, { color: string; label: string }> = {

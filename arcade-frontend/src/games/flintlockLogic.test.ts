@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Heights, Ring, GADGET_CODES, GADGET_HOT, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
+import { Heights, Ring, GADGET_CODES, GADGET_HOT, gadgetOrder, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
 import { CliffToast, MoveLatch, TOO_HIGH, blendJz, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
 
@@ -103,6 +103,11 @@ describe("feed and HUD", () => {
     expect(new Set(Object.values(GADGET_HOT)).size).toBe(5);
     const st = { gadgets: { bomb: { name: "Powder bomb", desc: "Boom.", cost: 15 } } } as never;
     expect(flintSupplyItems(st, { inv: {} })[0].about).toBe("Boom. Use with Q.");
+  });
+  it("orders the bar's gadget tiles by key, Q E R F G (bomb, tonic, tar, mantlet, keg), whatever the server's order", () => {
+    expect(gadgetOrder(["bomb", "tar", "keg", "mantlet", "tonic"])).toEqual(["bomb", "tonic", "tar", "mantlet", "keg"]);
+    expect(gadgetOrder(["keg", "flare", "tar"])).toEqual(["tar", "keg", "flare"]); // unknown last
+    expect(gadgetOrder(["bomb", "tar", "keg", "mantlet", "tonic"]).map((g) => GADGET_HOT[g]).join("")).toBe("QERFG");
   });
   it("keeps the newest scorch marks", () => {
     const r = new Ring<number>(2);

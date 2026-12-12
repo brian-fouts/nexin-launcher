@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import {
   ATLAS_MAX, atlasImageUrl, atlasProblems, costText, HUD_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
-  spriteCss, tooltip, hasAtlas, SHIPPED_ATLASES, ShopAvailability, shopCue, type ShopItem,
+  spriteCss, tooltip, hasAtlas, SHIPPED_ATLASES, ShopAvailability, shopCue, ClosedGuard, CLOSE_GRACE_MS, DEFAULT_HINT, type ShopItem,
 } from "./shopLogic";
 
 const item = (o: Partial<ShopItem> = {}): ShopItem => ({
@@ -166,5 +166,38 @@ describe("shop availability: closes on its own, never opens (owner 2026-12-11, t
   it("the cue names the shop's key", () => {
     expect(shopCue(SHOPS["chonk-sticks"])).toBe("U: shop");
     expect(shopCue(SHOPS["capture-the-flag"])).toBe("B: shop");
+  });
+});
+
+describe("a popover that just closed still owns clicks where it was (no shot through a vanished shop)", () => {
+  const R = { left: 400, top: 300, width: 480, height: 300 };
+  it("swallows a click on its old box in the same frame, the next one, and within CLOSE_GRACE_MS", () => {
+    const g = new ClosedGuard();
+    expect(g.swallows(500, 400, 0)).toBe(false); // never closed: nothing to swallow
+    g.closed(R, 1000);
+    expect(g.swallows(500, 400, 1000)).toBe(true); // same pointerdown / same frame
+    expect(g.swallows(100, 650, 1000)).toBe(false); // not on the box: a normal shot
+    g.frame();
+    expect(g.swallows(500, 400, 1100)).toBe(true); // one frame drawn
+    g.frame(); g.frame();
+    expect(g.swallows(500, 400, 1000 + CLOSE_GRACE_MS - 1)).toBe(true); // frames drawn, but too soon to react
+    expect(g.swallows(500, 400, 1000 + CLOSE_GRACE_MS)).toBe(false); // seen closed: the game has the click again
+    expect(g.swallows(500, 400, 1000)).toBe(false); // and it stays released
+  });
+  it("slow frames (0-3 FPS): long after the close it still swallows until two frames show the box gone", () => {
+    const g = new ClosedGuard();
+    g.closed(R, 0);
+    expect(g.swallows(500, 400, 5000)).toBe(true);
+    g.frame();
+    expect(g.swallows(500, 400, 5000)).toBe(true);
+    g.frame();
+    expect(g.swallows(500, 400, 5000)).toBe(false);
+  });
+});
+
+describe("the empty tooltip's words", () => {
+  it("Supplies sells (click to buy); the Armory's guns are free (click to take)", () => {
+    expect(SHOPS["capture-the-flag"].hint ?? DEFAULT_HINT).toBe("Click an item to buy it");
+    expect(SHOPS["capture-the-flag-armory"].hint).toBe("Click a gun to take it");
   });
 });

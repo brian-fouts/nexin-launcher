@@ -47,6 +47,7 @@ let dom: MiniDom;
 let client: any;
 let sent: Record<string, any>[];
 let now = 1000;
+let clock = 1000; // performance.now() (the shop's just-closed guard)
 const state = (m: ReturnType<typeof me>, s?: unknown) => { now += 50; client.state(view(m), [], s, now); client.frame(now); };
 
 beforeEach(async () => {
@@ -55,6 +56,8 @@ beforeEach(async () => {
   vi.stubGlobal("window", dom.window);
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no network in tests")));
   vi.useFakeTimers(); // the 50 ms input packet never runs: every send below comes from the click
+  clock = 1000;
+  vi.stubGlobal("performance", { now: () => clock });
   sent = [];
   const g2 = new Proxy({}, { get: () => () => ({}) });
   const flintlock = (await import("./flintlock")).default;
@@ -119,5 +122,91 @@ describe("Flintlock: a click on a shop cell buys and never fires or walks (F2)",
     dom.dispatch(dom.canvas, "pointerdown", { button: 2, clientX: 100, clientY: 650 });
     expect(sent.some((m) => m.fire === 1)).toBe(true);
     expect(sent.some((m) => "go" in m)).toBe(true);
+  });
+});
+
+// Live verifier, 0-3 FPS headless Chrome: a run that started dead, a left click on a Supplies cell sent `fire: 1`. The
+// player respawned (me.shop false: alive, outside the base), the popover closed by itself, and the click that was
+// aimed at the cell it still showed landed on the canvas. A click never both targets a shop and plays.
+describe("Capture the Flag: a click on a popover that just closed never fires or walks", () => {
+  const BOX = { left: 400, top: 300, width: 480, height: 300 };
+  const onBox = { clientX: 500, clientY: 400 }, offBox = { clientX: 100, clientY: 650 };
+  beforeEach(() => { for (const p of popovers()) p.getBoundingClientRect = () => BOX; });
+  const shots = () => sent.filter((m) => m.fire === 1 || "go" in m);
+
+  it("respawn closes Supplies under the cursor: the click on its old box (same frame) sends no fire and no go", () => {
+    state(me({ base: false, alive: false, shop: true, rs: 1 }));
+    press("b");
+    expect(popovers()[0].hidden).toBe(false);
+    client.state(view(me({ base: false, shop: false })), [], undefined, now += 50); // respawned: closes, no frame drawn yet
+    expect(popovers()[0].hidden).toBe(true);
+    sent = [];
+    for (const button of [0, 2]) {
+      dom.dispatch(dom.canvas, "pointerdown", { button, ...onBox });
+      dom.dispatch(dom.window, "pointerup", { button, ...onBox });
+    }
+    expect(shots()).toEqual([]);
+    expect(sent.filter((m) => m.act === "buy")).toEqual([]); // and it buys nothing: the server would refuse anyway
+    dom.dispatch(dom.canvas, "pointerdown", { button: 0, ...offBox }); // off the box: a normal shot
+    expect(shots()).toHaveLength(1);
+  });
+
+  it("slow frames: still swallowed until two frames have drawn it gone and CLOSE_GRACE_MS passed; then it fires", () => {
+    state(me({ base: true, shop: true }));
+    press("c");
+    state(me({ base: false, shop: false })); // walks out: the Armory closes; one frame drawn
+    clock += 2000;
+    sent = [];
+    dom.dispatch(dom.canvas, "pointerdown", { button: 0, ...onBox });
+    expect(shots()).toEqual([]);
+    dom.dispatch(dom.window, "pointerup", { button: 0 });
+    state(me({ base: false, shop: false })); // a second frame shows it closed
+    dom.dispatch(dom.canvas, "pointerdown", { button: 0, ...onBox });
+    expect(sent.filter((m) => m.fire === 1)).toHaveLength(1);
+  });
+
+  it("Esc closes it the same way: the next click on the box is the shop's, not a shot", () => {
+    state(me({ base: true, shop: true }));
+    press("b");
+    press("Escape");
+    sent = [];
+    dom.dispatch(dom.canvas, "pointerdown", { button: 0, ...onBox });
+    expect(shots()).toEqual([]);
+  });
+
+  it("an open popover owns its box even if a click reaches the canvas there", () => {
+    state(me({ base: true, shop: true }));
+    press("b");
+    sent = [];
+    dom.dispatch(dom.canvas, "pointerdown", { button: 0, ...onBox });
+    expect(shots()).toEqual([]);
+    dom.dispatch(dom.canvas, "pointerdown", { button: 0, ...offBox });
+    expect(shots()).toHaveLength(1);
+  });
+
+  it("dead: pick a gun in the Armory, then B opens Supplies (and closes the Armory); both stay as left while dead", () => {
+    state(me({ base: false, alive: false, shop: true, rs: 6 }));
+    press("c");
+    dom.dispatch(cellOf("blunderbuss"), "pointerdown", { button: 0 });
+    dom.dispatch(dom.window, "pointerup", { button: 0 });
+    state(me({ base: false, alive: false, shop: true, rs: 5.9, gun: "blunderbuss" })); // the server's next view
+    press("b");
+    expect(popovers().map((p) => p.hidden)).toEqual([false, true]);
+    for (let i = 0; i < 5; i++) state(me({ base: false, alive: false, shop: true, rs: 5 - i, gun: "blunderbuss" }));
+    expect(popovers().map((p) => p.hidden)).toEqual([false, true]);
+    state(me({ base: false, shop: false, gun: "blunderbuss" })); // respawned out of the base: closes (by design)
+    expect(popovers().map((p) => p.hidden)).toEqual([true, true]);
+  });
+});
+
+describe("Capture the Flag: the popovers' empty tooltips", () => {
+  const text = (e: any): string => e.textContent + e.children.map(text).join(" ");
+  it("Supplies: click an item to buy it; the Armory (free guns): click a gun to take it", () => {
+    const [sup, arm] = popovers();
+    press("b");
+    expect(text(sup)).toContain("Click an item to buy it");
+    press("c");
+    expect(text(arm)).toContain("Click a gun to take it");
+    expect(text(arm)).not.toContain("buy");
   });
 });

@@ -6,7 +6,12 @@
 import { BAR_H, PAD } from "./commandBarLogic";
 
 // ------------------------------------------------------------------------------------------------ shops
-export interface ShopDef { title: string; key: string; items: { key: string; hot?: string; placeholder: string }[] }
+export interface ShopDef {
+  title: string; key: string; items: { key: string; hot?: string; placeholder: string }[];
+  /** The tooltip's line while nothing is hovered (default "Click an item to buy it"; the Armory's guns are free). */
+  hint?: string;
+}
+export const DEFAULT_HINT = "Click an item to buy it";
 
 /** Every game's shop (the tests check each fits at 1280 x 720 and has a sprite per item). */
 export const SHOPS: Record<string, ShopDef> = {
@@ -31,7 +36,7 @@ export const SHOPS: Record<string, ShopDef> = {
     ],
   },
   "capture-the-flag-armory": {
-    title: "Armory", key: "c",
+    title: "Armory", key: "c", hint: "Click a gun to take it",
     items: [
       { key: "musket", placeholder: "🎯" }, { key: "blunderbuss", placeholder: "💥" },
       { key: "volley", placeholder: "⚙️" }, { key: "mortar", placeholder: "🎆" },
@@ -68,6 +73,32 @@ export class ShopAvailability {
   /** Forget the cue's state (the bar's tiles were rebuilt), so the next update repaints it. */
   repaint() { this.last = null; }
 }
+
+// ------------------------------------------------------------------------------------------------ just-closed guard
+/** How long a popover that just closed still owns clicks on the spot where it was (ms; plus until two frames are drawn). */
+export const CLOSE_GRACE_MS = 300;
+export interface Rect { left: number; top: number; width: number; height: number }
+const inside = (r: Rect, x: number, y: number) => x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height;
+
+/** A popover can close under the cursor (it stopped being available: you respawned or left your base; Esc; the ✕)
+ *  while the player is already clicking a cell they still see: the frame showing it closed may not be drawn yet (slow
+ *  frames), or drawn too late to react to. Such a click lands on the game under it; this says to drop it there (no
+ *  shot, no walk), so a click meant for the shop never plays (owner 2026-12-11: the shop must not interfere with play).
+ *  Clocks are the caller's (performance.now()); `frame()` once per drawn frame. */
+export class ClosedGuard {
+  private rect: Rect | null = null;
+  private at = 0;
+  private frames = 0;
+  closed(rect: Rect, now: number) { this.rect = rect; this.at = now; this.frames = 0; }
+  frame() { if (this.rect) this.frames++; }
+  swallows(x: number, y: number, now: number): boolean {
+    if (!this.rect) return false;
+    if (this.frames >= 2 && now - this.at >= CLOSE_GRACE_MS) { this.rect = null; return false; }
+    return inside(this.rect, x, y);
+  }
+}
+/** Is (x, y) on the popover's box? */
+export const onRect = (r: Rect, x: number, y: number) => inside(r, x, y);
 
 /** The label drawn at the stall / base while the shop is available, e.g. "U: shop". */
 export const shopCue = (def: ShopDef) => `${def.key.toUpperCase()}: shop`;

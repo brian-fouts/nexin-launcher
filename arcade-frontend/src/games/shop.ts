@@ -4,7 +4,7 @@
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
-  atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
+  ClosedGuard, DEFAULT_HINT, onRect, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopItem,
 } from "./shopLogic";
 
@@ -53,6 +53,7 @@ export class Shop {
   private cell = 0;
   private cols = 0;
   private stateKey = "";
+  private guard = new ClosedGuard();
 
   constructor(hud: HTMLElement, private readonly def: ShopDef, game: string, private readonly onBuy: (key: string) => void) {
     this.el.className = "shop";
@@ -102,7 +103,18 @@ export class Shop {
   /** The popover's height in px (0 when closed). */
   get height() { return this.isOpen ? this.el.offsetHeight : 0; }
   open() { this.el.hidden = false; }
-  close() { this.el.hidden = true; this.hover = null; }
+  close() {
+    if (this.isOpen) this.guard.closed(this.el.getBoundingClientRect(), performance.now()); // where it was, for covers()
+    this.el.hidden = true; this.hover = null;
+  }
+  /** One drawn frame (the just-closed guard counts them). */
+  frame() { this.guard.frame(); }
+  /** Does a click at (clientX, clientY) belong to this popover: it is open there, or it closed there a moment ago
+   *  (ClosedGuard)? The game under it must then not act on the click. */
+  covers(x: number, y: number): boolean {
+    if (this.isOpen) return onRect(this.el.getBoundingClientRect(), x, y);
+    return this.guard.swallows(x, y, performance.now());
+  }
   toggle() { if (this.isOpen) this.close(); else this.open(); }
 
   /** Fits the grid into the play area (`w` x `h` px, between the HUD bars); cheap when nothing changed. */
@@ -150,7 +162,7 @@ export class Shop {
     const it = this.hover ? this.items.get(this.hover) : null;
     if (!it) {
       this.tipTitle.textContent = "Hover an item";
-      this.tipLines.replaceChildren(Object.assign(document.createElement("div"), { textContent: "Click an item to buy it" }));
+      this.tipLines.replaceChildren(Object.assign(document.createElement("div"), { textContent: this.def.hint ?? DEFAULT_HINT }));
       return;
     }
     const t = tooltip(it, this.gold);

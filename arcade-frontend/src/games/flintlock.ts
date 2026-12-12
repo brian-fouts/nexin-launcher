@@ -11,7 +11,7 @@ import { Shop } from "./shop";
 import { SHOPS, ShopAvailability, shopCue } from "./shopLogic";
 import type { Tile } from "./commandBar";
 import {
-  GADGET_ICON, MoveLatch, CliffToast, blendJz, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GADGET_HOT, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
+  GADGET_ICON, MoveLatch, CliffToast, blendJz, gadgetOrder, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GADGET_HOT, GUN_ICON, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
   killLine, type FeedLine, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
@@ -131,6 +131,8 @@ export default function flintlock(c: GameCtx): GameClient {
   };
   const pd = (e: PointerEvent) => {
     pm(e);
+    // a click meant for a popover (open there, or closed there a moment ago: respawned, left the base) never fires or walks
+    if (shop?.covers(e.clientX, e.clientY) || armory?.covers(e.clientX, e.clientY)) return;
     if (e.button === 0 && cue.on && mouse.x >= cue.x && mouse.x <= cue.x + cue.w && mouse.y >= cue.y && mouse.y <= cue.y + cue.h) { toggleShop("supplies"); return; }
     if (e.button === 0) { mouse.down = true; send(); }
     if (e.button === 2) { mouse.right = true; walk(); }
@@ -186,7 +188,7 @@ export default function flintlock(c: GameCtx): GameClient {
     state(g, events, s, now) {
       if (s) {
         st = s as Static;
-        order = { gadgets: Object.keys(st.gadgets) };
+        order = { gadgets: gadgetOrder(Object.keys(st.gadgets)) }; // bar tiles Q E R F G
         scene.arena(st);
         tileKey = "";
         say(`<b>${st.arena}</b>: ${st.blurb}`);
@@ -280,6 +282,7 @@ export default function flintlock(c: GameCtx): GameClient {
 
     frame(now) {
       shell.fit();
+      shop?.frame(); armory?.frame(); // the just-closed guard counts drawn frames
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const [w, h] = sizeCanvas(c.canvas, c.g2);
