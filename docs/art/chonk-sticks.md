@@ -110,3 +110,87 @@ pass (README "Ground dressing") may replace them; not this step.
    stalls and orcs.
 7. Fog: soft edge, no hard cache seam or blocks, enemy bank only.
 8. Same palette and light as today (before/after image): not brighter, not more saturated, nothing cartoony added.
+
+## Step 8: spawn-shield ward, iron hook, grass specks (2026-12-12)
+
+> Plan: [docs/arcade/chonk-sticks.md](../arcade/chonk-sticks.md), round 2 step 8 (soft shield look), with two cheap
+> follow-ups from the step 5-7 reviews folded in (the in-game hook, the grass specks). Art-director, mode=brief.
+> Code: `chonkShieldLogic.ts` (`drawShield`, called twice in chonk.ts: over the 3D orc and in the 2D fallback),
+> `drawMeatHook` / `drawChain` (chonkArt.ts), the grass tile (`grassTile`, chonkArt.ts). All canvas-drawn: game-dev.
+
+### A. The ward (replaces the cyan countdown ring)
+
+**What it is:** a thin magical ward wrapped round the orc for the 5 s spawn shield (owner 2026-12-11: invincible
+until a non-shop action). Not a UI ring, not a ground circle, not a hard stroke: a pale, slightly see-through
+bubble of cold light around the whole body, like frost-glass, with a faint shimmer moving over it.
+
+- **Shape:** an upright soft ellipse around the orc's body (feet to just over the head; width about 1.3x the orc's
+  radius each side), centred on the body, not on the ground. Its edge is the brightest part (a fresnel-like rim,
+  1-2 px of near-white fading inward over ~0.25 of the radius); the inside is almost clear (alpha <= 0.12) so the
+  orc stays fully readable through it. No outline stroke, no dashes.
+- **Colour:** pale silver-blue `#d6ecff`-ish, rim near white. It must not read as a team colour: the right bank's
+  rings are cyan/blue, so the ward is told apart by **shape and place** (a bubble around the body, not a ring on
+  the ground) and by being nearly white, not saturated. Never cyan `#8fd3f4` again.
+- **Shimmer:** one or two faint brighter bands (or a few soft rune flecks) sliding slowly round the bubble, one
+  turn every ~1.5 s, so it reads as magic, not a sticker. Gentle: no strobe.
+- **Countdown = fade:** no arc, no number, no text, no emoji. Alpha follows the time left (`shieldLeft(sh)`): full
+  for the first 3 s, easing down to ~40% at 1 s left; in the last second it flickers (2-3 soft blinks, like a
+  failing ward) and is gone the snapshot `sh` reaches 0. When the shield breaks early (move, hook), it pops: one
+  short outward fade (150-200 ms, the bubble growing ~15% as it vanishes), no text. "BLOCKED" on a blocked hook
+  stays as built.
+- **Cost (C2/C4):** bake the bubble once (and per radius bucket at most) into an offscreen canvas at the drawn
+  size x devicePixelRatio; per shielded orc per frame: **one `drawImage`** with `globalAlpha` (the shimmer = a
+  rotation or a second pre-baked frame chosen by time, not a new path). No gradients or paths created per frame,
+  no allocations, no `filter`. 10 orcs, >= 30 fps at 4x CPU throttle, <= 0.2 ms/frame for all shields.
+- Both `drawShield` calls (3D-orc path and 2D fallback) use the same ward.
+
+### B. The in-game hook: dark worn iron, sized to its hitbox
+
+The hook drawn in flight (`drawMeatHook`) is glossy white-to-red with black outlines and far bigger than what it
+hits (the verifier's step 7 1080 frame: a "big snack" hook longer than two orcs). It should match the shop icons
+(chonk-shop.md Part B/D): **dark worn iron, matte.**
+
+- **Material:** iron greys `#3d3a36` to `#6a645c`, a soft lighter edge on the outside of the curve (top-left
+  light), a few scratch highlights at most; no white "polished" band, no red gradient over the blade. Blood: a
+  few dark drips/smear near the point only (`#5a0e0e`), not half the hook. No black outline stroke: separate it from
+  water and grass with a soft dark drop shadow (offset down-right, like the rocks) instead.
+- **Eye and chain:** the eye is a dark iron ring (not a black ball with a white highlight); `drawChain` links in the
+  same dark iron, slightly lighter than the hook so the chain reads over the river.
+- **Size = hitbox (agree with the game-designer before merging):** the hook's bite (outer diameter of the curve)
+  equals the hitbox diameter `2r`; whole hook from eye to curve about `3r`. Base r 13 gives a ~40-unit hook (about
+  0.9 m at M = 45: a big meat hook, about an orc's forearm); the cap r 38 (hitbox 20 or big snack) gives ~115
+  units: huge on purpose, but its bite still equals what it can hit. Drop the `max(22, r*2.4)` sizing.
+- Same cost as today (vector paths, no new per-frame allocations beyond today's).
+
+### C. Grass specks
+
+Drop the white specks from the grass tile (they are evenly spread and read as snow, README ground-dressing rule);
+keep the yellow flowers, in small loose clusters rather than evenly spread. Baked into the cached terrain: no
+runtime cost.
+
+### Temporary / later
+
+- The 2D fallback orc (coloured disc with eyes, used before the 3D orcs load) stays as is.
+- Label stacking at the stall (name, "U: shop", gold popups) is a HUD item for a later step.
+
+### Review images (game-dev report; GIFs or 1/15 s frame strips, this is motion)
+
+1. 1280x720 game camera, a fresh spawn on each bank (shield full): strip of the 5 s (one frame per 0.5 s) plus
+   frames 1/15 s apart over the last second (the flicker) and over an early break (the pop).
+2. The same at 1920x1080, and a 2x crop of a shielded orc next to an unshielded one on the right (blue) bank.
+3. A hook in flight over the river and over grass at base size and at the cap (hitbox 20 or big snack), next to an
+   orc, at 1080; the chain over the river.
+4. A 2x crop of grass at 1080 (no white specks).
+5. Perf: fps at 4x throttle with 10 shielded orcs (`scripts` perf record row), shield ms/frame.
+
+### Done means (step 8)
+
+1. The shield reads as a pale ward round the body (bubble with a soft bright rim and a slow shimmer), not a ring,
+   not a ground circle, no hard stroke; the orc is fully readable inside it.
+2. It never reads as a team colour: a shielded right-bank orc is clearly "blue team + ward", a shielded left-bank
+   orc clearly "red team + ward", at 1280x720.
+3. It fades with the time left, flickers in the last second, pops on an early break; no arc, number, text or emoji.
+4. One drawImage per shielded orc, pre-baked; 10 shielded orcs >= 30 fps at 4x throttle; <= 0.2 ms/frame.
+5. The hook is dark worn iron, matte, blood only near the point, no black outline, a soft drop shadow; the chain
+   matches; the bite equals the hitbox at base and at the cap.
+6. No white specks in the grass; yellow flowers in loose clusters.
