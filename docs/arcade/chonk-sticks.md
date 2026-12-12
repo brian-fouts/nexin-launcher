@@ -219,6 +219,8 @@ the new upgrade. Status at round 2: steps 1-3 built (1 live; 2 + 3 on main, depl
 
 **Game-designer review round 1 (2026-12-11, CHANGES):** G1-G6 folded in below (spawn camping, slot spread,
 MATCHLOG collection, bot shield idle, human spread + bot-driven disconnected seats, shadow-area cover).
+**Game-designer review of steps 4-7 (2026-12-12, CHANGES, final round):** D1-D5 folded in (reach term in the
+economy model, decision 2 recomputed, bank depth as walk time, headshot share + bot headshots/saves, human-count hint).
 **CTO review of steps 4-7 (2026-12-12, CHANGES):** C20-C30 in docs/tech/chonk-sticks.md folded into steps 4-7.
 **CTO review round 1 (2026-12-11, CHANGES):** C1-C19 in docs/tech/chonk-sticks.md folded in below.
 Budgets for every step: no pod request/limit changes (C1); shield ring + countdown + shop cue <= 0.2 ms/frame, no
@@ -317,7 +319,9 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    Tests: add_bot after removal; Room `_begin_seats` with every seat mix 1-5 x 1-5 starts only when equal; start
    refused server-side when uneven, also on rematch; Flintlock still starts uneven; lobby.ts start-button tests;
    disconnect -> bot-driven -> reconnect returns control with no inherited order/hook; per-team chonk count constant
-   over a whole match with disconnects/reconnects (C21); MATCHLOG keeps `bot: false`; late joiner is a watcher.
+   over a whole match with disconnects/reconnects (C21); MATCHLOG keeps `bot: false`; late joiner is a watcher. Lobby (D5): a non-blocking hint when the human counts
+   differ, e.g. "3 humans vs 0: the bots' side is weaker" (lobby.ts test); MATCHLOG already records humans and bots
+   per team.
    Deploy both.
 5. **Wider map, wider river, more space** (game-designer brief -> level-designer -> game-designer review; game-dev
    for code; arcade-backend, arcade-frontend). Supersedes the old declutter step. The map fills the play area:
@@ -329,8 +333,11 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    `_SLOTS` + `_FALLBACK` <= 15 MB via tracemalloc (C23). After deploy: if steady pod memory x 1.5 > the 128Mi
    request (`kubectl top`), raise the request to 160Mi in the same deploy (limit stays 384Mi). Math-only `tests/test_chonk_layout.py` (no ticks, < 1 s,
    chonk-6 r 40): gaps 0 or >= 88 px; slot ring + walk-out lane rock-free; full team of 5 respawns at once (G2);
-   walkable area per chonk at 5v5 >= the brief's band, at least 2x today's (owner: "space things out more");
-   shadow cover 15-30% (G6); a cover pocket <= 1.0 s (chonk 0) / 2.5 s (chonk 6) from every slot (G1); bot shop
+   bank depth as walk time (D3): stall to river edge 2-4 s at chonk 0, <= 6 s at chonk 6; scale map units (bigger
+   chonks/speed, or a smaller unit map drawn larger) rather than only adding pixels; space per chonk measured in the
+   river-edge strip within base hook range at 5v5 (>= the brief's band, at least 2x today's: owner "space things out
+   more"); shadow cover 15-30% (G6); a cover pocket within 1.0 s walk at chonk 0 / 2.5 s at chonk 6 of every slot
+   (G1; G1/G2/G6 distances expressed in walk time, not px); bot shop
    paths from a start grid (C17); mirror symmetry. The base hook range is set here with the map (step 6 adds the
    upgrade): from your river edge the base hook reaches just past the far river edge. Frontend: terrain, fog and
    stall art at the new size, terrain and fog drawn from cached layers (no per-frame full-map rebuild); letterbox
@@ -339,13 +346,17 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
 6. **Hook length upgrade** (game-designer brief -> level-designer -> game-designer review; game-dev; art-director ->
    artist -> art-director for the icon; arcade-backend, arcade-frontend). A 7th shop stat `hook_length`, 20 levels,
    flat price; kill levels no longer add range (default: owner "hook length needs to be an upgrade"; radius, speed,
-   bullseye per chonk level stay). Level 20 reaches the enemy's back edge from your river edge. Numbers by math only:
-   `test_chonk_economy.py` extended to 7 stats, same bands (each stat at 20 vs base KD 1.15-1.50, max/min <= 1.25,
-   two-stat builds 0.85-1.10, levels bought per match) (S7: no simulated matches); spot_ratings-style table recorded
-   here. Shop popover: 7 items, no scrolling, hotkeys 1-7; `stat_text` for hook_length; bots' even spread includes it.
+   bullseye per chonk level stay). Level 20 reach = the balance result (target: up to the enemy's back edge; if no
+   curve passes the bands, capped short of it). Numbers by math only (S7: no simulated matches): the brief adds a
+   reach term to `test_chonk_economy.py` (today throws are scored at a fixed 250 px) (D1): P(in reach) = share of
+   enemy positions within range when both sides choose position, and hit chance falling with distance through flight
+   time d / hook speed. 7-stat bands with it: each stat at 20 vs base KD 1.15-1.50, max/min <= 1.25, two-stat builds
+   0.85-1.10, levels bought per match; no single stat at equal spend S = 6/12/18 scores > 1.10 vs the even spread,
+   outrange zone included. Decision 2 recomputed with reach (D2): chonk 6 vs chonk 0 KD in 0.8-1.0; if < 0.8, keep a
+   small per-kill-level range (e.g. +15) or restore the chonk-level speed penalty. Table recorded here. Shop popover: 7 items, no scrolling, hotkeys 1-7; `stat_text` for hook_length; bots' even spread includes it.
    Icon: CC0 or drawn, credited, in `public/sprites/chonk-sticks/shop.json`, atlas growth <= 8 KB, art gate passes
-   (C27). Tests: range = base + per-level gain, no chonk-level term; level 20 from your river edge reaches the enemy
-   back edge +/- 20 px (C26); cap 20, server whitelist, bots; tick test with every chonk at hook_length 20 and 10
+   (C27). Tests: range = base + per-level gain, no chonk-level term; level 20 reach equals the balance result's
+   constant (C26, target from D1); cap 20, server whitelist, bots; tick test with every chonk at hook_length 20 and 10
    hooks in flight (C26); `shopLayout(7, ...)` fits at 1280x720 without scrolling, hotkeys 1-7 (C27). Deploy after the icon step too.
 7. **Headshot** (game-dev; arcade-backend, arcade-frontend). Owner rule: a chonk with 2 hooks in them at once, the
    second an enemy hook, dies instantly ("HEADSHOT"); classic case: an ally drags an enemy toward their bank and a
@@ -360,7 +371,11 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    display names only; `headshots` as a count in MATCHLOG and the summary (C30). Tests: classic two-enemy-hooks case;
    ally-save hook first then enemy hook = headshot; enemy first then ally = save, enemy hook empty; shielded victim
    blocks both; own returning hook not a first hook; after every tick no chonk is cargo of two hooks and `dragged_by`
-   matches the carrying hook (C28); clash/bounce unaffected; 10-chonk tick budget unchanged.
+   matches the carrying hook (C28); clash/bounce unaffected; 10-chonk tick budget unchanged. Death tip after a
+   headshot names the counter: "Stay near a teammate who can save you" (D4). Bots (D4): today they skip dragged
+   enemies; give them a small, constant chance per tick to throw at a dragged enemy (headshot) or a dragged ally
+   (save) in range, tuned by formula so bot headshots stay well under the 25% target; test with seeded RNG that the
+   chance applies and bots never throw at shielded targets.
 
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks):** lobby shows Left/Right bank seats, you can
 sit on either and the host can put bots in open seats; Start stays disabled with "Teams must be even" until both
@@ -368,5 +383,6 @@ teams have the same count; the map fills the screen between the HUD bars (no thi
 and the banks open (no rock pockets narrower than a big chonk); you spawn at your stall with a 5 s shield; walking up
 to the stall never opens the shop, U or a click does, also while dead; the shop shows 7 upgrades incl. Hook length
 and buying it visibly lengthens your hook; two enemy hooks in one chonk at once kill it with "HEADSHOT"; Flintlock's
-shop opens only on B; all arcade tests pass. After a week of play: MATCHLOG win rate of the bank with more bots
-recorded here (target 35-50%; outside it, a game-designer retune follows).
+shop opens only on B; all arcade tests pass. After a week of play, from MATCHLOG recorded here: win rate of the
+bank with more bots with per-bank human counts (target 35-50%); headshot and bullseye share of kills per team size
+(target headshots <= 25% of kills at 5v5); outside a target, a game-designer retune follows.
