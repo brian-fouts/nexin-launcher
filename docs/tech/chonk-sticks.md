@@ -169,3 +169,15 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
 - C12 PASS: `_damage` single guard, `_land` skips chomp, hook hit blocked (bullseye is inside that branch).
 - Non-blocking: big chonks (r >= 31) still get 1-2 slots in reach (r 37: second slot 16 px gap, then 77+); they can
   shop while dead, so this only matters for buying right after respawn.
+
+### Review step 4 (mode=review, 2026-12-12, commit 67445454, already live in 292188686360): PASS
+- C13 PASS: `_bot_seq` monotonic and skips any pid in `names`; tests for a removal and for every game.
+- C20 PASS: `start_refusal()` (server) counts seated bots + connected seated humans, needs >= 1 each and equal when the
+  class has `EVEN_TEAMS` (Chonk only; Flintlock test starts uneven); rematch is a new lobby through the same gate
+  (test). Reuses sit/stand/bot_seat with `_cell` bounds and host-only bots; no new message types; error text holds no
+  internal info.
+- C21 PASS: grid games never `add_player` after begin (late arrival = watcher, test); team counts constant over a
+  match with disconnects (test).
+- C22 PASS: `driven()` = bots + disconnected people, all through `_bot` (shield via `_break_shield`, test);
+  reconnect resets ai/route/mx/my/kx/ky/want_hook (test); stays a person in summary/MATCHLOG.
+- C1-C3 PASS: per tick `driven()` is O(n <= 10); no snapshot fields beyond the lobby grid's `even` flag; no pod change.
