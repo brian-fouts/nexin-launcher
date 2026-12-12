@@ -99,7 +99,7 @@ export class CommandBar {
 }
 
 /** The baked image trimmed to its opaque pixels (a building sits in the middle of a lot of empty space). */
-function cropToContent(img: HTMLCanvasElement): HTMLCanvasElement {
+export function cropToContent(img: HTMLCanvasElement): HTMLCanvasElement {
   const g = img.getContext("2d");
   if (!g) return img;
   const { width: w, height: h } = img, d = g.getImageData(0, 0, w, h).data;

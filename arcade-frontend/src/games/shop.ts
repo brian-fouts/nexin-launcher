@@ -7,6 +7,7 @@ import {
   ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopItem,
 } from "./shopLogic";
+import { cropToContent } from "./commandBar";
 
 /** The game's atlas: the artist's if it is there and complete, else placeholder icons drawn into one canvas. */
 export async function loadAtlas(game: string, def: ShopDef): Promise<Atlas> {
@@ -54,6 +55,7 @@ export class Shop {
   private cols = 0;
   private stateKey = "";
   private guard = new ClosedGuard();
+  private pics = new Map<string, string>(); // a game's own picture per item (Castle Squabble's baked buildings)
 
   constructor(hud: HTMLElement, private readonly def: ShopDef, game: string, private readonly onBuy: (key: string) => void) {
     this.el.className = "shop";
@@ -129,6 +131,7 @@ export class Shop {
     this.grid.style.gridTemplateColumns = `repeat(${L.cols}, var(--shop-cell))`;
     const box = Math.round(L.cell * 0.62);
     for (const [k, c] of this.cells) {
+      if (this.paintPic(k)) continue;
       const f = this.atlas?.frames[k];
       if (this.atlas && !f) { // art pending (shopLogic artPendingKeys): the placeholder glyph until the frame lands
         Object.assign(c.pic.style, { width: `${box}px`, height: `${box}px`, fontSize: `${Math.round(box * 0.8)}px`,
@@ -142,6 +145,23 @@ export class Shop {
       Object.assign(c.pic.style, { width: `${s.w}px`, height: `${s.h}px`, backgroundImage: `url("${this.atlas.image}")`,
         backgroundSize: s.size, backgroundPosition: s.pos });
     }
+  }
+
+  /** An item's picture from the game (a baked sprite), over its atlas frame; set once per item. */
+  picture(key: string, img: HTMLCanvasElement) {
+    if (this.pics.has(key) || !this.cells.has(key)) return;
+    this.pics.set(key, cropToContent(img).toDataURL());
+    this.paintPic(key);
+  }
+
+  private paintPic(k: string): boolean {
+    const url = this.pics.get(k), c = this.cells.get(k);
+    if (!url || !c || !this.cell) return false;
+    const box = Math.round(this.cell * 0.72);
+    c.pic.textContent = "";
+    Object.assign(c.pic.style, { width: `${box}px`, height: `${box}px`, backgroundImage: `url("${url}")`,
+      backgroundSize: "contain", backgroundPosition: "center", backgroundRepeat: "no-repeat" });
+    return true;
   }
 
   /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */

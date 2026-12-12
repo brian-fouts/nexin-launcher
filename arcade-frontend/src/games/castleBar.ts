@@ -1,4 +1,8 @@
-// Castle Squabble's command bar: which building tiles, in what order, on which key (DOM-free so it is tested).
+// Castle Squabble's Build menu: which buildings, in what order, on which key (DOM-free so it is tested). Owner
+// 2026-12-12: "the shop never lives in the hud on any game. ever. the shop is always a menu that you open. the hud has
+// game actions. one of those actions should be to open the shop": the buildings are bought in the Build popover
+// (BUILD_SHOP), opened by B or the HUD's Build tile; Castle Squabble has no shop building, so it is always open-able.
+import type { ShopDef, ShopItem } from "./shopLogic";
 
 /** The 13 buildings of the roster, one tile each (brief "The Troll returns", owner 2026-12-10: the Troll Quarry is a
  *  13th tile, in the melee group after the Minotaur Pen; the Rescue Strike is the 14th). */
@@ -34,4 +38,23 @@ export const PICK_KEYS = pickKeys();
 export function kindForKey(key: string): string | null {
   const k = key.length === 1 ? key.toUpperCase() : key;
   return ORDER.find((b) => HOTKEYS[b] === k) ?? null;
+}
+
+/** Each building's placeholder picture (the baked sprite replaces it once made). */
+export const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", archery: "🏹", roost: "🐉", aerie: "🦇", kennel: "🗡", stable: "🐂", quarry: "🪨", mage: "✨", workshop: "🛞",
+  tower: "🗼", shrine: "✚", bank: "💰" };
+
+/** The Build popover: every building, its hotkey on its cell. B (free: WASD isn't bound here, but B keeps clear of it). */
+export const BUILD_SHOP: ShopDef = { title: "Build", key: "b", hint: "Click a building, then your build grid",
+  items: ORDER.map((k) => ({ key: k, hot: HOTKEYS[k], placeholder: ICON[k] })) };
+
+/** The HUD's actions (no building, nothing to buy: owner 2026-12-12). */
+export const HUD_ACTIONS = ["build", "strike"];
+
+/** The Build popover's items: each building's name, price now, how many of it you own, what it does. */
+export function buildItems(kinds: Record<string, { label: string; cost: number; desc: string; owned: number }>): ShopItem[] {
+  return ORDER.filter((k) => kinds[k]).map((k) => {
+    const b = kinds[k];
+    return { key: k, hot: HOTKEYS[k], label: b.label, level: 0, max: 1, cost: b.cost, badge: b.owned ? `x${b.owned}` : "", about: b.desc };
+  });
 }

@@ -12,10 +12,8 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
  *  banners, its HP bar and its units' rings all match the roofs of that player's buildings). */
 const teamOf = (g: any): string[] => sideColors(g?.board).map(color);
 const TEAM_NAME = ["West", "East"];
-// the 13 buildings of the roster, one tile each on the command bar, and their keys (castleBar.ts)
-import { HOTKEYS, ORDER, PICK_KEYS, kindForKey } from "./castleBar";
-const ICON: Record<string, string> = { barracks: "🪓", range: "🐎", archery: "🏹", roost: "🐉", aerie: "🦇", kennel: "🗡", stable: "🐂", quarry: "🪨", mage: "✨", workshop: "🛞",
-  tower: "🗼", shrine: "✚", bank: "💰" };
+// the 13 buildings of the roster, bought in the Build popover (never on the HUD), and their keys (castleBar.ts)
+import { BUILD_SHOP, HOTKEYS, ICON, ORDER, PICK_KEYS, buildItems, kindForKey } from "./castleBar";
 /** How far above its ground spot the Fire Dragon's mouth shows (altitude plus most of its height, foreshortened by the
  *  tilt; drawn smaller 2026-12-09: was 78). The only breather: the Harpy that replaced the Frost Dragon claws. */
 const MOUTH = 66;
@@ -148,8 +146,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     }
   }
   const mouse = { x: -1, y: -1, shift: false };
-  // every building, and the Rescue Strike, as a tile on the command bar along the bottom (owner: "the towers on castle
-  // fight shouldn't be a scrollable list. it should be a pallette with every single option visible at all times")
+  // the HUD's bar holds actions only (owner 2026-12-12: "the shop never lives in the hud on any game. ever ... you may
+  // never, ever sell anything out of the hud"): Build (B) opens the Build popover, every building visible at once (owner:
+  // "a pallette with every single option visible"), and the Rescue Strike. There is no shop building: always open-able.
   // the big map scrolls (brief "Big map"): Follow (default) keeps your castle centred; Manual pans by arrows, the
   // screen edge or a drag; panning by hand switches to Manual; C (or the HUD button) toggles
   const hud = new Hud(c, { game: "castle-squabble", camera: "follow" }); // the shared HUD (hud.ts): coins on top, the selection below
@@ -161,11 +160,19 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     const ids = key === "all" ? upgradeAllIds(g.b, pk[1], g.me.gold, stat?.upgrade) : [pk[0]];
     for (const id of ids) c.send({ act: "upgrade", id });
   }) : null;
-  /** Opens the upgrade popover on your building `id`; the same one again, or none, shuts it. */
-  const toggleShop = (id: number | null) => {
-    if (!shop) return;
-    if (id == null || (shop.isOpen && id === picked)) { shop.close(); picked = null; }
-    else { picked = id; shop.open(); }
+  // the Build popover: a click on a building picks it to place (the popover shuts so the grid is clear)
+  const build = c.role === "player" ? new Shop(c.hud, BUILD_SHOP, "castle-squabble-build", (k) => {
+    sel = k; striking = false; build?.close(); refresh();
+  }) : null;
+  /** "build": opens/shuts the Build popover. A building id: opens the upgrade popover on it; the same one again, or
+   *  null, shuts it. Only one popover is open at a time. */
+  const toggleShop = (id: number | "build" | null) => {
+    if (!shop || !build) return;
+    if (id === "build") {
+      if (build.isOpen) build.close();
+      else { shop.close(); picked = null; build.open(); }
+    } else if (id == null || (shop.isOpen && id === picked)) { shop.close(); build.close(); picked = null; }
+    else { build.close(); picked = id; shop.open(); }
     refresh();
   };
   const cam = { x: 0, y: 0, set: false };
@@ -182,11 +189,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   function buildPanel() {
     if (!stat || built || !cmd) return;
     built = true;
-    cmd.setTiles([...ORDER.map((k) => {
-      const b = stat.buildings[k];
-      const u = b.unit ? stat.units[b.unit] : null;
-      return { key: k, hot: HOTKEYS[k], label: b.label, icon: ICON[k], desc: buildingText(k, b, u, info()), onClick: () => { sel = sel === k ? null : k; striking = false; refresh(); } };
-    }), { key: "strike", hot: "R", label: "Rescue Strike", icon: "☄", desc: "once per game · near your castle", onClick: () => { striking = !striking; sel = null; refresh(); } }]);
+    cmd.setTiles([{ key: "build", hot: BUILD_SHOP.key.toUpperCase(), label: "Build", icon: "🔨",
+      desc: `the Build menu: pick a building (${PICK_KEYS}), then click your build grid`, onClick: () => toggleShop("build") },
+    { key: "strike", hot: "R", label: "Rescue Strike", icon: "☄", desc: "once per game · near your castle", onClick: () => { striking = !striking; sel = null; refresh(); } }]);
   }
 
   /** The server's tower and damage table for the info text (castle.py static). */
@@ -198,12 +203,18 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     if (!cmd || !stat) return;
     const g = snaps.latest();
     const gold = g?.me?.gold ?? 0;
+    const mine = g?.me ? g.board?.find((r: any) => r.id === g.me.id)?.c ?? g.me.tm : 0; // your colour
+    const owned: Record<string, number> = {};
+    for (const r of g?.b ?? []) if (r[7]) owned[r[1]] = (owned[r[1]] ?? 0) + 1;
+    const kinds: Record<string, { label: string; cost: number; desc: string; owned: number }> = {};
     for (const k of ORDER) {
-      cmd.update(k, { cost: `${price(k, g)}g`, disabled: gold < price(k, g), on: sel === k });
-      const mine = g?.me ? g.board?.find((r: any) => r.id === g.me.id)?.c ?? g.me.tm : 0; // your colour
-      const img = towers?.ready && g?.me ? towers.sprite(k, mine, mapStep)?.img ?? null : null; // (at the map's size: one composite each; the bar crops anyway)
-      if (img) cmd.picture(k, img);
+      const b = stat.buildings[k];
+      kinds[k] = { label: b.label, cost: price(k, g), desc: buildingText(k, b, b.unit ? stat.units[b.unit] : null, info()), owned: owned[k] ?? 0 };
+      const img = towers?.ready && g?.me ? towers.sprite(k, mine, mapStep)?.img ?? null : null; // (at the map's size: one composite each; the popover crops)
+      if (img) build?.picture(k, img);
     }
+    build?.update(buildItems(kinds), gold);
+    cmd.update("build", { on: !!build?.isOpen || !!sel, ready: true });
     cmd.update("strike", { cost: g?.me?.strike ? "" : "used", disabled: !g?.me?.strike, on: striking });
     if (!g?.me) return;
     hud.resources([{ key: "coins", icon: "💰", value: g.me.gold, rate: `+${g.me.inc} / 10s`, title: `next income in ${Math.ceil(g.income_in)}s` }]);
@@ -219,7 +230,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null, price(sel, g), info())
       : striking ? { title: "Rescue Strike", hint: "click near your castle" }
       : { title: `${TEAM_NAME[g.me.tm]} castle`, rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
-    hud.afford(g.me.gold, ORDER.map((k) => ({ label: stat.buildings[k].label, cost: price(k, g), how: `press ${HOTKEYS[k]} or click its tile below, then your build grid` })));
+    hud.afford(g.me.gold, ORDER.map((k) => ({ label: stat.buildings[k].label, cost: price(k, g), how: `press ${HOTKEYS[k]}, or B (Build) and click it, then your build grid` })));
   }
 
   const kd = (e: KeyboardEvent) => {
@@ -229,7 +240,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     const pick = kindForKey(e.key);
     if (pick) { sel = sel === pick ? null : pick; striking = false; refresh(); }
     if (e.key.toLowerCase() === "r") { striking = !striking; sel = null; refresh(); }
-    if (e.key === "Escape") { if (shop?.isOpen) { toggleShop(null); return; } sel = null; striking = false; picked = null; viewing = null; refresh(); }
+    if (e.key.toLowerCase() === BUILD_SHOP.key) toggleShop("build");
+    if (e.key === "Escape") { if (shop?.isOpen || build?.isOpen) { toggleShop(null); return; } sel = null; striking = false; picked = null; viewing = null; refresh(); }
     if (e.key.toLowerCase() === "u") { // the upgrade popover on your building under the pointer (else the picked one)
       const g = snaps.latest();
       toggleShop((g?.me && f ? mineAt(g, toWorld(f, mouse.x, mouse.y))?.[0] : null) ?? picked);
@@ -259,7 +271,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     if (!click || !g?.me || !f || sel || striking) return;
     const p = toWorld(f, mouse.x, mouse.y), b = mineAt(g, p), o = b ? null : anyAt(g, p);
     viewing = o ? (viewing === o[0] ? null : o[0]) : null; // someone else's: its level in the panel, no popover
-    if (b || shop?.isOpen) toggleShop(b ? b[0] : null);
+    if (b || shop?.isOpen || build?.isOpen) toggleShop(b ? b[0] : null);
     else refresh();
   };
   const ml = () => { mouse.x = mouse.y = -1; };
@@ -318,7 +330,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     }
     const g = snaps.latest();
     if (!g?.me || !f) return;
-    if (e.button === 2) { sel = null; striking = false; picked = null; viewing = null; shop?.close(); refresh(); return; }
+    if (e.button === 2) { sel = null; striking = false; picked = null; viewing = null; shop?.close(); build?.close(); refresh(); return; }
     if (view && (mouse.x < view.left || mouse.x > view.left + view.w)) return; // a click on the dark side bars
     const p = toWorld(f, mouse.x, mouse.y);
     if (striking) {
@@ -409,6 +421,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       let t0 = tFrame;
       hud.fit();
       shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
+      build?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
       perfAdd("ui", t0);
       t0 = pnow();
       const [w, h] = sizeCanvas(c.canvas, c.g2);
@@ -619,7 +632,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       label(g2, fmtTime(g.tl - g.t), w / 2, 26, 14, "#ccc");
       label(g2, `${g.castle[1]} ${TEAM_NAME[1]} castle`, w / 2 + 30, 26, 16, TEAM[1], "left");
       if (g.me) {
-        if (!sel && !striking) label(g2, `Pick a building below (${PICK_KEYS}), then click your build grid · ${hud.cameraMode === "follow" ? "camera on your castle (C: manual)" : "arrows, screen edge or drag pan · C: home"}`, w / 2, h - 12, 13, "#adb5bd");
+        if (!sel && !striking) label(g2, `B: Build menu (or ${PICK_KEYS}), then click your build grid · ${hud.cameraMode === "follow" ? "camera on your castle (C: manual)" : "arrows, screen edge or drag pan · C: home"}`, w / 2, h - 12, 13, "#adb5bd");
       }
       if (boardFor !== g) { // once a snapshot (heap: no per-frame copies)
         boardFor = g;
@@ -644,6 +657,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       c.canvas.removeEventListener("pointermove", mm);
       c.canvas.removeEventListener("contextmenu", cm);
       shop?.destroy();
+      build?.destroy();
       hud.destroy();
     },
   };

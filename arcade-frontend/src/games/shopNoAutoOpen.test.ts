@@ -20,7 +20,7 @@ function body(src: string, from: number): string {
   throw new Error("unbalanced braces");
 }
 // any popover: the shop, and Flintlock's Armory (step 3: Supplies and the Armory are two `Shop`s)
-const OPEN = /\b(shop|armory)[?!]?\.(open|toggle)\(/g;
+const OPEN = /\b(shop|armory|build)[?!]?\.(open|toggle)\(/g;
 const OPEN_ANY = /\b\w+[?!]?\.(open|toggle)\(\)/g;
 
 describe("no game opens its shop by itself (tech C5)", () => {
@@ -39,7 +39,7 @@ describe("no game opens its shop by itself (tech C5)", () => {
       }
     });
     it(`${f}: every popover variable is one the grep knows (no Shop the OPEN grep would miss)`, () => {
-      for (const m of src.matchAll(/const (\w+) = [^;]*new Shop\(/g)) expect(["shop", "armory"], f).toContain(m[1]);
+      for (const m of src.matchAll(/const (\w+) = [^;]*new Shop\(/g)) expect(["shop", "armory", "build"], f).toContain(m[1]); // build: Castle Squabble's Build menu
       for (const m of src.matchAll(OPEN_ANY)) expect(m[0], f).toMatch(new RegExp(OPEN.source));
     });
     it(`${f}: state() and frame() never open it (they may only close it)`, () => {
