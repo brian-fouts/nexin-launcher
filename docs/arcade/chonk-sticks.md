@@ -303,6 +303,14 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    aim/stop/buy keep it, WASD/right-click/hook end it; 5 s idle; no hook/bullseye/chomp/damage; teammate drag keeps
    it; `sh` and the 5v5 state <= 2.5 KB; bot idle 1-2 s over 8 seeds, buys while shielded, hook near ends it, idles
    again after respawn), chonkShieldLogic.test.ts.
+   **Verifier fix round 1 (2026-12-12):** S was both the Stop hotkey and WASD down, so a tap sent
+   `{mx: 0, my: 1, act: "stop"}`, dropped the shield and walked 12.5 px. Owner: "s wont work because s is bound to wasd
+   down", so S stays move-down (moving with it ends the shield, as any move does) and Chonk's Stop is X
+   (`CHONK_STOP_KEY`; the Hud takes a per-game `stopKey`, other games keep S; X collides with nothing in Chonk: WASD /
+   arrows, Space, U, Esc, 1-6). Server: any `act: "stop"` clears the queue and zeroes mx/my without counting as a move,
+   so Stop never ends the shield or moves you. Death clears the route and held move, so an order from before dying
+   never walks you on respawn (one given while down still does). Tests: test_chonk_shield.py (Stop with mx/my along,
+   Stop clears the queue, death clears the route), chonkStopKey.test.ts (X is Stop on the tile and key, S is not).
 4. **Team seats, host bot fill, even teams** (game-dev; arcade-backend, arcade-frontend). Replaces the old
    rebalance step (owner round 2, below). a) First fix `BaseGame.add_bot` pid reuse (`bot-{len+1}` collides after a
    removal and silently adds nothing): monotonic counter + test (C13). b) Chonk joins the existing seat grid

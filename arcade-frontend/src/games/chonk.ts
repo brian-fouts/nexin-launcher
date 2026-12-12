@@ -3,6 +3,7 @@ import { Blood, drawBanks, drawChain, drawMeatHook, drawRiver, drawRock } from "
 import { blendById, color, fit, Snapshots, toWorld, type Fit } from "../util";
 import { arenaInput } from "./input";
 import { Hud } from "./hud";
+import { CHONK_STOP_KEY } from "./chonkShopLogic";
 import { drawQueue } from "./queuePath";
 import { FOG, drawFog, enemyBank } from "./chonkFog";
 import { ChonkOrcs } from "./chonkOrcs";
@@ -25,8 +26,9 @@ export default function chonk(c: GameCtx): GameClient {
   const orcs = new ChonkOrcs(); // owner: real monsters (the orc); the old blobs only until the art has loaded
   let lastFrame = performance.now();
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "hook" }, "hook") : null;
-  // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (S: clears your move orders)
-  const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop") });
+  // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (X: clears your move orders). Owner
+  // 2026-12-12: "s is bound to wasd down", so Chonk's Stop is X (free: WASD/arrows walk, Space hooks, U shop, 1-6 buy)
+  const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
   const blood = new Blood();
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
@@ -272,7 +274,7 @@ export default function chonk(c: GameCtx): GameClient {
       shell.select(row ? { title: `${row.n}${me.alive ? "" : " (down)"}`, rows: [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`], ["Hook", me.cd > 0 ? `${me.cd.toFixed(1)}s` : "ready"],
           ["Shop", !near ? "walk to your stall" : me.alive ? "U or click the stall" : "U: shop while you're down"],
           ...(mineNow?.sh > 0 ? [["Shield", `${Math.ceil(mineNow.sh)}s: moving or hooking ends it`] as [string, string]] : [])],
-        hint: "right-click: walk · shift queues · S stops · U shop at your stall" } : { title: "Watching" });
+        hint: `right-click: walk · shift queues · ${CHONK_STOP_KEY.toUpperCase()} stops · U shop at your stall` } : { title: "Watching" });
       if (me && !me.alive) { // shop while dead (owner 2026-12-11): the countdown stays above the open popover
         const y = respawnY(h, shell.bottomH, shop?.height ?? 0);
         label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, y, 26, "#ffd43b");

@@ -206,3 +206,35 @@ def test_a_bot_respawn_idles_again():
     assert bot.alive and bot.shield > 0
     run(g, 0.9)
     assert bot.shield > 0
+
+
+# ------------------------------------------------------------------------------------------------ verifier fix round 1
+def test_stop_with_a_held_down_key_never_breaks_the_shield_or_moves():
+    """The exact message the old client sent on an S tap (S = Stop tile hotkey and WASD down): {mx 0, my 1, act stop}."""
+    g = game()
+    a, _ = left_right(g)
+    x, y = a.x, a.y
+    g.command(a.pid, {"mx": 0, "my": 1, "ax": 300, "ay": 200, "act": "stop"})
+    run(g, 0.5)
+    assert a.shield > ch.SHIELD - 1 and (a.x, a.y) == (x, y)
+
+
+def test_stop_still_clears_the_queue():
+    g = game()
+    a, _ = left_right(g)
+    g.command(a.pid, dict(RIGHT_CLICK))
+    g.command(a.pid, {"mx": 0, "my": 1, "ax": 300, "ay": 200, "act": "stop"})
+    assert a.route == [] and a.mx == a.my == 0
+
+
+def test_an_order_from_before_dying_does_not_walk_you_on_respawn():
+    g = game()
+    a, b = left_right(g)
+    a.shield = 0
+    g.command(a.pid, {"mx": 0, "my": 0, "ax": 0, "ay": 0, "gx": 20, "gy": 100, "queue": False})
+    assert a.route
+    g._damage(b, a, 0, how="bullseye")
+    assert not a.alive and a.route == []
+    a.respawn = 0.01
+    run(g, 0.2)
+    assert a.alive and a.shield > 0

@@ -47,6 +47,8 @@ export type CameraMode = "follow" | "manual";
 export const CAMERA_KEY = "c";
 /** The stop hotkey (clears the command queue; units still answer aggro). */
 export const STOP_KEY = "s";
+/** The Stop hotkey a game uses: its own (Chonk: X, its S walks down) or the default S. */
+export const stopKeyOf = (own?: string) => (own ?? STOP_KEY).toLowerCase();
 
 export const nextCameraMode = (m: CameraMode): CameraMode => (m === "follow" ? "manual" : "follow");
 export const cameraLabel = (m: CameraMode) => (m === "follow" ? "Camera: Follow" : "Camera: Manual");

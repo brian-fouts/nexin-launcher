@@ -372,6 +372,13 @@ class Game(BaseGame):
         if msg.get("act") == "buy":  # intent only: the server checks range, price, level cap and the slot (tech X2)
             self.buy(pid, msg.get("slot"))
             return
+        if msg.get("act") == "stop":
+            # owner: "the S key should clear the command queue and make the selected units stop". Stop is never a
+            # move, whatever mx/my ride along (verifier 2026-12-12: {mx: 0, my: 1, act: "stop"} dropped the shield)
+            c.route.clear()
+            c.kx = c.ky = c.mx = c.my = 0.0
+            c.ax, c.ay = num(msg.get("ax"), c.x, -500, W + 500), num(msg.get("ay"), c.y, -500, H + 500)
+            return
         # the spawn shield ends on a move (WASD or right-click) or a hook throw; aim, Stop and zero WASD keep it (C10/C11)
         if num(msg.get("mx"), 0, -1, 1) or num(msg.get("my"), 0, -1, 1) or "gx" in msg or msg.get("act") == "hook":
             self._break_shield(c)
@@ -380,9 +387,6 @@ class Game(BaseGame):
         c.mx, c.my = c.kx, c.ky
         if c.kx or c.ky:
             c.route.clear()
-        if msg.get("act") == "stop":  # owner: "the S key should clear the command queue and make the selected units stop"
-            c.route.clear()
-            c.mx, c.my = c.kx, c.ky
         if "gx" in msg:
             # nobody crosses the river: an order over the water stops at your own bank's edge
             gx = self._on_bank(bank_of(c.x), clamp(num(msg.get("gx"), c.x, -500, W + 500), c.r, W - c.r), c.r)
@@ -681,6 +685,8 @@ class Game(BaseGame):
                 if h["cargo"] == v.pid:
                     h["cargo"] = None
             v.dragged_by = None
+            v.route.clear()  # an order from before dying never walks you (and drops your shield) on respawn
+            v.kx = v.ky = v.mx = v.my = 0.0
             att.kills += 1
             att.level = min(MAX_CHONK, att.level + 1)
             gold = self._pay_kill(att, v)

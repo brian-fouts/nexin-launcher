@@ -6,7 +6,7 @@
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import {
-  AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, STOP_KEY,
+  AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
 import type { GameCtx } from "./types";
@@ -18,7 +18,8 @@ export interface HudOptions {
   game: string; // the game's slug (the afford tip is remembered per game)
   camera?: CameraMode; // the starting camera mode, for games whose world can be bigger than the screen
   onCamera?: (m: CameraMode) => void;
-  onStop?: () => void; // games with move orders: S and the Stop tile
+  onStop?: () => void; // games with move orders: the Stop hotkey (stopKey) and the Stop tile
+  stopKey?: string; // Stop's hotkey (default STOP_KEY, S); a game whose S walks picks another (Chonk: X)
 }
 
 export class Hud {
@@ -72,13 +73,13 @@ export class Hud {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === CAMERA_KEY && this.camBtn && this.camBtn.style.display !== "none") this.toggleCamera();
-    else if (k === STOP_KEY && this.opts.onStop && this.c.role === "player") this.opts.onStop();
+    else if (k === stopKeyOf(this.opts.stopKey) && this.opts.onStop && this.c.role === "player") this.opts.onStop();
   };
 
-  /** The game's tiles, plus Stop (S) at the end for games with move orders. */
+  /** The game's tiles, plus Stop (S, or opts.stopKey) at the end for games with move orders. */
   setTiles(tiles: Tile[]) {
     const stop = this.opts.onStop && this.c.role === "player"
-      ? [{ key: "stop", hot: STOP_KEY.toUpperCase(), label: "Stop", icon: "✋", desc: "clears the move queue and stops (still fights back)", onClick: this.opts.onStop }]
+      ? [{ key: "stop", hot: stopKeyOf(this.opts.stopKey).toUpperCase(), label: "Stop", icon: "✋", desc: "clears the move queue and stops (still fights back)", onClick: this.opts.onStop }]
       : [];
     this.bar.setTiles([...tiles, ...stop]);
     this.fit();
