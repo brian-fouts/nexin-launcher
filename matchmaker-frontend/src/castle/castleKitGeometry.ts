@@ -64,8 +64,14 @@ export function mergeMeshes(root: THREE.Object3D): THREE.BufferGeometry | null {
     // rocks face up into the sun, so they are shaded down to the walls' tone in the one shared material
     let shade = 1;
     for (let p: THREE.Object3D | null = m; p; p = p.parent) if (typeof p.userData.shade === "number") { shade = p.userData.shade; break; }
+    // an upgraded building's stone tint (Recipe.tint, castleBuildingsLogic.ts levelRecipe), on its group
+    let tint: [number, number, number] = [1, 1, 1];
+    for (let p: THREE.Object3D | null = m; p; p = p.parent) if (Array.isArray(p.userData.tint)) { tint = p.userData.tint as [number, number, number]; break; }
     const col = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < paint.count; i++) col.fill(paint.getX(i) > 0.5 ? 1 : shade, i * 3, i * 3 + 3);
+    for (let i = 0; i < paint.count; i++) {
+      if (paint.getX(i) > 0.5) col.fill(1, i * 3, i * 3 + 3);
+      else { col[i * 3] = shade * tint[0]; col[i * 3 + 1] = shade * tint[1]; col[i * 3 + 2] = shade * tint[2]; }
+    }
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     geos.push(g.index ? g.toNonIndexed() : g);
   });
@@ -145,6 +151,7 @@ function model(kit: Kit, piece: Piece): KitModel {
 /** One building's pieces placed (kit tiles, standing on the ground at the origin), plus `extra` (Bling's Garage). */
 export function recipeGroup(kit: Kit, r: Recipe, extra?: THREE.Object3D): THREE.Group {
   const g = new THREE.Group();
+  if (r.tint) g.userData.tint = r.tint;
   if (extra) g.add(extra);
   for (const q of r.parts) {
     const piece = new THREE.Group();

@@ -54,7 +54,9 @@ export const PIECE_BOX: Record<Piece, [number, number, number, number, number]> 
 export type Part = { piece: Piece; x: number; y: number; z: number; ry: number; sx: number; sy: number; sz: number };
 /** A building: its pieces, or (Bling's Garage) the main castle itself; `draw` = how many kit tiles of the baked image
  *  the game draws per baked tile (1 in Castle Squabble), so the stone grain comes out the same size on screen. */
-export type Recipe = { parts: Part[]; castle?: { half: number }; draw?: number };
+export type Recipe = { parts: Part[]; castle?: { half: number }; draw?: number;
+  /** the stone's tint (vertex colour x this, painted parts untouched): an upgraded Castle Squabble building */
+  tint?: [number, number, number] };
 
 const p = (piece: Piece, x: number, z: number, s: number | [number, number, number] = 1, ry = 0, y = 0): Part => {
   const [sx, sy, sz] = typeof s === "number" ? [s, s, s] : s;
@@ -361,4 +363,22 @@ export function alphaFaults(rgba: Uint8ClampedArray | Uint8Array, w: number, h: 
     if (!near) bad++;
   }
   return bad;
+}
+
+/** Castle Squabble building levels (castleLevel.ts; owner 2026-12-11: "the towers should also look upgraded ... they
+ *  must still sit in the same square without bleeding into neighboring squares"): each level above 1 raises the
+ *  building by LEVEL_RISE of its height (every piece's height and the height it stands at; flags keep their own size
+ *  and ride up), never wider (bounds().half unchanged), and from level 4 its stone takes a richer tint by tier. */
+export const LEVEL_RISE = 0.03;
+/** [from level, stone tint]: pale limestone, honey sandstone, gold. Below the first: plain grey stone. */
+export const LEVEL_TINTS: [number, [number, number, number]][] = [[10, [1.3, 1.04, 0.5]], [7, [1.14, 1.0, 0.76]], [4, [1.1, 1.07, 0.98]]];
+export const levelTint = (lvl: number): [number, number, number] | undefined => LEVEL_TINTS.find(([from]) => lvl >= from)?.[1];
+/** The tint tier of a level (0 = plain), for cache keys and tests. */
+export const levelTier = (lvl: number) => { const i = LEVEL_TINTS.findIndex(([from]) => lvl >= from); return i < 0 ? 0 : LEVEL_TINTS.length - i; };
+
+export function levelRecipe(r: Recipe, lvl: number): Recipe {
+  if (lvl <= 1) return r;
+  const k = 1 + LEVEL_RISE * (lvl - 1);
+  return { ...r, tint: levelTint(lvl),
+    parts: r.parts.map((q) => ({ ...q, y: q.y * k, sy: q.piece === "flag" ? q.sy : q.sy * k })) };
 }
