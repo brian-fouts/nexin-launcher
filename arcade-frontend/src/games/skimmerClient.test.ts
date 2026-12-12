@@ -99,3 +99,86 @@ describe("Skimmer Skirmish client", () => {
     expect(texts).toContain("Me sank <b>bot</b> (arcane bolt)");
   });
 });
+
+describe("Skimmer Skirmish client: other skiffs move smoothly (step 6 fix round 1)", () => {
+  it("15 Hz snapshots + 60 Hz frames: the blend rises steadily and a remote skiff moves every frame", async () => {
+    client.destroy();
+    const labels: { text: string; x: number }[] = [];
+    const g2 = new Proxy({}, {
+      get: (t: any, k) => (k in t ? t[k] : k === "fillText" ? (text: string, x: number) => labels.push({ text, x })
+        : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}),
+      set: (t: any, k, v) => { t[k] = v; return true; },
+    });
+    const skimmer = (await import("./skimmer")).default;
+    client = skimmer({ canvas: dom.canvas, g2, hud: dom.hud, send: () => {}, meId: "me", role: "player", toast: () => {} } as any);
+    const snap = (k: number) => {
+      const v: any = view({ ...meAlive, seq: k });
+      v.s = [{ ...v.s[0] }, { ...v.s[1], x: 100 + k * 10 }]; // the bot: 10 px a snapshot (150 px/s)
+      return v;
+    };
+    const SNAP = 1000 / 15, FRAME = 1000 / 60;
+    let k = 0;
+    client.state(snap(k++), [], stat, 0);
+    const xs: number[] = [];
+    for (let now = FRAME; now < 3000; now += FRAME) {
+      while (k * SNAP <= now) client.state(snap(k++), [], undefined, k * SNAP - SNAP);
+      labels.length = 0;
+      client.frame(now);
+      const bot = labels.find((l) => l.text === "<b>bot</b> (bot)");
+      if (now > 500 && bot) xs.push(bot.x);
+    }
+    expect(xs.length).toBeGreaterThan(100);
+    const steps = xs.slice(1).map((x, i) => x - xs[i]);
+    const still = steps.filter((d) => d < 0.5).length;
+    expect(still, `steps ${steps.slice(0, 16).map((d) => d.toFixed(1)).join(" ")}`).toBe(0);
+    expect(Math.max(...steps)).toBeLessThan(5); // 150 px/s at 60 fps = 2.5 px a frame, never a jump
+  });
+});
+
+describe("Skimmer Skirmish client: the camera on your predicted skiff stays smooth (step 6 fix round 1)", () => {
+  it("while you thrust (local, ~0 ms ping), a remote skiff's screen position changes evenly every frame", async () => {
+    const { moveSkiff, TileGrid, PHYS } = await import("./skimmerLogic");
+    client.destroy();
+    const rows = ["#".repeat(64), ...Array.from({ length: 18 }, () => "#" + ".".repeat(62) + "#"), "#".repeat(64)];
+    const big = { ...stat, grid: rows, w: 64 * 32, h: 20 * 32 };
+    const grid = new TileGrid(rows);
+    const labels: { text: string; x: number }[] = [];
+    let camX: number | null = null;
+    const g2 = new Proxy({}, {
+      get: (t: any, k) => (k in t ? t[k]
+        : k === "fillText" ? (text: string, x: number) => labels.push({ text, x })
+        : k === "translate" ? (x: number) => { if (camX === null) camX = x; } // the first translate of a frame: the camera
+        : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}),
+      set: (t: any, k, v) => { t[k] = v; return true; },
+    });
+    const skimmer = (await import("./skimmer")).default;
+    client = skimmer({ canvas: dom.canvas, g2, hud: dom.hud, send: (m: any) => sent.push(m), meId: "me", role: "player", toast: () => {} } as any);
+    dom.dispatch(dom.document.body, "keydown", { key: "d" }); // thrust right, held
+    // the server: the same physics at 30 Hz, a view every second tick, echoing the last seq; the bot drifts right
+    const srv = { x: 700, y: 300, vx: 0, vy: 0 }; // inside the camera's free range (not clamped at the arena edge)
+    const snap = (tick: number) => {
+      const v: any = view({ ...meAlive, x: srv.x, y: srv.y, vx: srv.vx, vy: srv.vy, seq: sent[sent.length - 1]?.seq ?? 0 });
+      v.s = [{ ...v.s[0], x: srv.x, y: srv.y }, { ...v.s[1], x: 600 + tick * 4, y: 300 }];
+      return v;
+    };
+    const TICK = 1000 / 30, FRAME = 1000 / 60;
+    client.state(snap(0), [], big, 0);
+    let tick = 0;
+    const screen: number[] = [];
+    for (let now = FRAME; now < 2500; now += FRAME) {
+      while ((tick + 1) * TICK <= now) {
+        tick++;
+        moveSkiff(srv, 1, 0, PHYS.thrust, grid);
+        if (tick % 2 === 0) client.state(snap(tick), [], undefined, tick * TICK);
+      }
+      labels.length = 0; camX = null;
+      client.frame(now);
+      const bot = labels.find((l) => l.text === "<b>bot</b> (bot)");
+      if (now > 1500 && bot && camX !== null) screen.push(bot.x + camX); // near top speed: steady motion
+    }
+    expect(screen.length).toBeGreaterThan(40);
+    const steps = screen.slice(1).map((x, i) => x - screen[i]);
+    const jerk = Math.max(...steps.slice(1).map((d, i) => Math.abs(d - steps[i])));
+    expect(jerk, `screen steps ${steps.slice(0, 12).map((d) => d.toFixed(2)).join(" ")}`).toBeLessThan(1);
+  });
+});

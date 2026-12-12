@@ -393,6 +393,9 @@ export class OwnPredictor implements Body {
       this.px = this.x; this.py = this.y; this.phd = this.hd;
       this.tick(this.hmx[j], this.hmy[j], thrust, grid);
     }
+    if (n === 0) { // nothing to replay (a LAN-short round trip): the tick before, by velocity, so the draw keeps moving
+      this.px = this.x - this.vx * DT; this.py = this.y - this.vy * DT;
+    }
     this.replayed = n;
     this.active = true;
     this.ox = this.oy = 0;

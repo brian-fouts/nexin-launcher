@@ -230,6 +230,10 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   fall look write into scratch objects; skiff names come from an id -> name map filled once per snapshot; no rgba
   strings per frame. Arena chunk canvases extend 2 device px into their neighbour (`chunkPad`) and are blitted at
   their exact scale, so no 1 px seams.
+- Step 6 fix round 1 (verifier: other skiffs stuttered at ~0 ms ping): with nothing to replay, the reconcile set the
+  previous tick equal to the server's state, so your skiff, and the camera following it, stood still until the next
+  tick (2 of every 4 frames). It now takes the previous tick from the velocity. Vitest: 15 Hz snapshots + 60 Hz frames
+  while thrusting, a remote skiff's screen position changes evenly every frame; and its world position moves every frame.
 - Camera toggle is V (`Hud` option `cameraKey`), C stays free for the Loadout (step 7).
 
 ## Owner input so far
