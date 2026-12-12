@@ -1477,3 +1477,28 @@ Wall `params.recast` = **250 s** (per player, from placement, survives death), s
 1.100, **250 1.099**, 300 1.09; 250 is the first round value inside the band. Results: Wall alone 1.03-1.04; its 7 pairs
 1.01-1.10 (e=35) / 1.01-1.09 (e=70); 35%-items build (Wall included again) vs no items 0.97-1.11; payback unchanged
 (2.1-3.0). `test_wall_kd_at_equal_spend` is a plain pass (no xfail); every other row of the table is unchanged.
+
+### Step 2 build (game-dev, 2026-12-12): inventory + the eight items on the server
+`Chonk.inv` (6 slots `{item, n, cd}`, kept on death), `{act:"buy", item}`, `{act:"use", slot, tx, ty[, px, py]}`,
+`{act:"sell", slot}` in chonk.py: one engine (`buy_item` / `use_item` / `sell_item`) over `ITEMS` + the `EFFECTS`
+registry (C31), `Chonk.mods` recomputed only on inventory change (C32), placed things in one capped `Game.effects`
+list (<= 64). One `sees(viewer, x, y, r)` (rocks' line of sight as today + landed Flares) used by `view()` and every
+bot check (C37); the owner's whole-bank fog switches on in step 4. Rocks stay; no fountain yet (grapple holds Walls only).
+Readings taken where the brief left a gap (say if any is wrong):
+- One slot per item (consumables stack in it up to the cap; a second slot is never opened). Using any item is refused
+  while dragged or thrown (and dead); a use ends the spawn shield; buy/sell don't.
+- Totems: own-team hooks pass through (step 1 data `own_hooks_pass`), only enemy hooks / mines / Arm landings kill it.
+- Mines: body radius 14 for the hook test (same as the totem; added to `ITEMS["mines"]["params"]`); a shielded enemy
+  sets a mine off but takes no damage; a dropped carried mine (hooker died) re-arms where it fell.
+- Grapple: a miss flies to 600 and comes back; the pull stays on your bank (river walking waits for Q3).
+- Giant's Arm: one cursor picks both (grab cursor `px, py` optional): grab = nearest the grab cursor within 100 body
+  edge to edge, landing = nearest the cursor within 650; lands on the first free spot on rings round the target.
+- Item catalog text is **not** in `static()`: with it the player's join message measured 8.9 KB (C36 bound 8 KB), so
+  `static()` carries `items_v` and the client asks `{act:"items"}` once per version (C36's own fallback); the next view
+  carries `items`. CTO: please confirm.
+- **Bots don't buy or use items yet** (`BOT_ITEMS = False`): no player can see a Wall, mine or Flare until steps 5-8, so
+  an invisible bot Wall would block hooks. The policy (G7) is built and tested with it on; step 8 switches it on.
+  Smoke with it on (3 x 3 min, 5v5 bots): 0.52 ms/tick, item gold share 15-29%, every item used.
+Tests: tests/test_chonk_inventory.py (67: engine + C33/C34 validation, each item's rules, Bouncy back-wall shot on the
+real map by ray trace + one live throw, `sees` parity, property test 600 steps, per-tick 5v5 state with full
+inventories + 4 Flares + 6 Walls + totems + mines <= 2.5 KB, tick budget with 6 items per bot <= 4 ms).

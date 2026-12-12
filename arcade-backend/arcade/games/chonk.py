@@ -2,7 +2,9 @@
 Two teams of chonks on either bank of a river. Throw your hook-on-a-stick (click) to drag an enemy over to your
 side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slower. Bullseye (center hit) =
 instant kill. Hook a teammate to rescue them, hook the river snacks for power-ups, and hooks that collide clang."""
+import json
 import math
+import zlib
 
 from . import route
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, r1, seg_circle_hit
@@ -110,8 +112,8 @@ GOLD_SOURCES = ["start", "team", "comeback", "bounty", "passive"]
 BOT_SHOP_AT = 3  # a bot walks to its shop once it can afford this many levels
 FAR_HOOK = 0.8 * HOOK_RANGE  # a hit from farther than this counts as "hooked from far" (death tip)
 
-# ---- Inventory items (inventory step 1: docs/arcade/chonk-sticks.md "Inventory items brief"). DATA ONLY: nothing in
-# the game reads these yet (step 2 wires them in; the rocks stay until step 4). Checked by math in
+# ---- Inventory items (inventory step 1: docs/arcade/chonk-sticks.md "Inventory items brief"). Step 2 wires them in
+# (Game.buy_item / use_item / sell_item, EFFECTS below); the rocks stay until step 4. Checked by math in
 # tests/test_chonk_items.py (value/payback, KD bands at 3v3-5v5, Bouncy ray trace). Pending owner Q3 (river walking) and
 # Q4 (1v1/2v2 fog length): no fountain radius or river-walk number is set here.
 INV_SLOTS = 6
@@ -177,7 +179,7 @@ ITEMS = {
         "kind": "permanent", "price": 400, "charges": 3, "cap": 3, "cd": 1.0, "effect": "mines",
         "text": "Up to 3 hidden mines within 250 on your side: 15 damage to enemies within 70. Each comes back in 20 s.",
         "params": {"range": 250, "sides": ("own", "river"), "live": 3, "apart": 44, "arm": 1.5, "trigger": 40,
-                   "blast": 70, "dmg": 15, "refill": 20.0, "drags_trigger": False, "hooked": "disarmed",
+                   "blast": 70, "dmg": 15, "refill": 20.0, "body_r": 14, "drags_trigger": False, "hooked": "disarmed",
                    "own_hook": "replant", "seen_within": 100, "tip_reveals": False},
     },
 }
@@ -228,6 +230,50 @@ def seg_rect_entry(x1, y1, x2, y2, rect):
             if t0 > t1:
                 return None
     return t0, axis
+
+
+# ---- inventory engine (inventory step 2, tech C31-C40) ----
+# Bots buy and use items only once players can see them (inventory step 8 ships the bar and the item art): until then a
+# bot's Wall or mine would be invisible to every player. Tests switch it on.
+BOT_ITEMS = False
+PERMANENTS = [k for k, v in ITEMS.items() if v["kind"] == "permanent"]
+MAX_EFFECTS = 64  # Flares 4 + Walls 6 + Totems 10 + mines 30 = 50 at most (C32/C39)
+BOUNCE_STEPS = 4  # wall hits a Bouncy hook handles per tick
+BOT_ITEM_EVERY = 0.5  # s between a bot's item decisions, staggered by join order (C35)
+BOT_FLARE_EVERY = 10.0  # a bot lights at most one Flare per this many s (G7)
+BOT_BOUNCY_AIM = 0.2  # share of a Bouncy bot's blind throws aimed off the top/bottom edge (G7)
+
+
+def side_of(team, x):
+    """Where x lies for that team: "own" bank, "river" or "enemy" bank."""
+    if RIVER_L <= x <= RIVER_R:
+        return "river"
+    return "own" if bank_of(x) == team else "enemy"
+
+
+def rect_gap(a, b):
+    """(gap, overlap) between two rects (x, y, w, h): their shortest distance, and whether they share area."""
+    dx = max(b[0] - (a[0] + a[2]), a[0] - (b[0] + b[2]), 0.0)
+    dy = max(b[1] - (a[1] + a[3]), a[1] - (b[1] + b[3]), 0.0)
+    over = min(a[0] + a[2], b[0] + b[2]) > max(a[0], b[0]) and min(a[1] + a[3], b[1] + b[3]) > max(a[1], b[1])
+    return math.hypot(dx, dy), over
+
+
+def first_wall(x1, y1, x2, y2, rects):
+    """The first wall the segment meets among `rects` (segment vs rect) and the four map edges (tech S4): (t 0..1,
+    axis "x"|"y"|None, index into rects or -1 for an edge), or None. Axis None = it started inside a rect."""
+    best = None
+    for i, rc in enumerate(rects):
+        e = seg_rect_entry(x1, y1, x2, y2, rc)
+        if e is not None and (best is None or e[0] < best[0]):
+            best = (e[0], e[1], i)
+    dx, dy = x2 - x1, y2 - y1
+    for v2, lim, d, v1, ax in ((x2, 0, dx, x1, "x"), (x2, W, dx, x1, "x"), (y2, 0, dy, y1, "y"), (y2, H, dy, y1, "y")):
+        if d and ((lim == 0 and v2 < 0) or (lim != 0 and v2 > lim)):
+            t = clamp((lim - v1) / d, 0.0, 1.0)
+            if best is None or t < best[0]:
+                best = (t, ax, -1)
+    return best
 
 
 def strip(team):
@@ -303,14 +349,15 @@ def seg_rect_dist(ax, ay, bx, by, rect):
     return d
 
 
-def walk_path(x0, y0, x1, y1, r):
+def walk_path(x0, y0, x1, y1, r, rects=None):
     """Waypoints from (x0, y0) to (x1, y1) for a chonk of radius r: straight if clear, else the shortest way through
-    the corners of the rocks grown by r (a visibility graph; C17: with walls by the river one corner isn't always
-    enough). At most 8 rocks, so 34 nodes: cheap enough per trip."""
-    grown = [(x - r, y - r, w + 2 * r, h + 2 * r) for x, y, w, h in ROCKS]
+    the corners of the rocks (and placed Walls, `rects`) grown by r (a visibility graph; C17: with walls by the river
+    one corner isn't always enough). At most 8 rocks + 6 Walls, so 58 nodes: cheap enough per trip."""
+    rects = ROCKS if rects is None else rects
+    grown = [(x - r, y - r, w + 2 * r, h + 2 * r) for x, y, w, h in rects]
 
     def clear(ax, ay, bx, by):
-        return all(seg_rect_dist(ax, ay, bx, by, rc) >= r for rc in ROCKS)
+        return all(seg_rect_dist(ax, ay, bx, by, rc) >= r for rc in rects)
     if clear(x0, y0, x1, y1):
         return [(x1, y1)]
     nodes = [(x0, y0), (x1, y1)]
@@ -513,6 +560,19 @@ class Chonk:
         self.life_hits = 0  # hook hits taken this life (death tip)
         self.last_hook = "hook"  # how the last hook that hit me flew: "hook" or "far" (death tip)
         self.last_out = 0.0  # how far that hook had flown (death tip "Out-ranged")
+        # inventory (inventory step 2): INV_SLOTS slots of {"item", "n" charges (mines: ready), "cd" s} or None; kept on
+        # death. `mods` = the permanent items' effects, recomputed only when the inventory changes (C32).
+        self.inv: list = [None] * INV_SLOTS
+        self.mods: dict = {}
+        self.recast: dict = {}  # item -> s until it can be used again (Wall): per player, survives death and selling
+        self.refills: list = []  # s until each used mine comes back
+        self.grapple = None  # {"x", "y", "vx", "vy", "out", "st": fly|pull|back, "w": the Wall it holds}
+        self.thrown = None  # Giant's Arm flight: {"t", "T", "fx", "fy", "tx", "ty", "onto", "by"}
+        self.used_tick = -1  # one item use per chonk per tick (C33)
+        self.items_bought: dict = {}
+        self.items_used: dict = {}
+        self.item_spent = 0
+        self.hit_t, self.hit_by = -99.0, None  # last enemy hook hit (bots' Wall rule)
 
     @property
     def bought(self):
@@ -567,6 +627,12 @@ class Game(BaseGame):
         self.snack = None
         self.snack_timer = 10.0
         self.hid = 0
+        self.ticks = 0
+        self.effects: list = []  # timed and placed item entities: flare, wall, totem, mine (C32)
+        self._wall_fx: list = []  # the live Walls and their rects: rebuilt when one comes or goes
+        self._wrects: list = []
+        self._lit: list = []  # landed Flares (sees)
+        self._want_items: set = set()  # players whose next view carries the item catalog (C36)
         self._roster = self._board_rows = None
         self._rv = self._bv = 0
 
@@ -628,7 +694,19 @@ class Game(BaseGame):
         if not c:
             return
         if msg.get("act") == "buy":  # intent only: the server checks range, price, level cap and the slot (tech X2)
-            self.buy(pid, msg.get("slot"))
+            if "item" in msg:
+                self.buy_item(pid, msg.get("item"))
+            else:
+                self.buy(pid, msg.get("slot"))
+            return
+        if msg.get("act") == "use":  # an inventory slot (C33: validated in use_item)
+            self.use_item(pid, msg.get("slot"), msg)
+            return
+        if msg.get("act") == "sell":
+            self.sell_item(pid, msg.get("slot"))
+            return
+        if msg.get("act") == "items":  # C36: the item catalog goes out once, in this player's next view
+            self._want_items.add(pid)
             return
         if msg.get("act") == "stop":
             # owner: "the S key should clear the command queue and make the selected units stop". Stop is never a
@@ -685,6 +763,269 @@ class Game(BaseGame):
         self.emit("buy", pid=pid, slot=slot, lv=c.up[slot], who=c.name)
         return True
 
+    # ---------------------------------------------------------------- inventory (inventory step 2, tech C31-C36)
+    # One generic engine: buy / use / sell read ITEMS and call EFFECTS (end of this file); none of them names an item.
+    def buy_item(self, pid, item) -> bool:
+        """One buy of `item` into a slot: the same item stacks in its one slot up to its cap (a permanent never twice);
+        otherwise the first empty slot. Shop rules as for stats: can_shop, price, not after the match (X2, C33)."""
+        c = self.chonks.get(pid)
+        if c is None or self.result or not isinstance(item, str) or item not in ITEMS or not self.can_shop(c):
+            return False
+        it = ITEMS[item]
+        if c.gold < it["price"]:
+            return False
+        held = next((s for s in c.inv if s and s["item"] == item), None)
+        if held is not None:
+            if it["kind"] == "permanent" or held["n"] + it["charges"] > it["cap"]:
+                return False
+            held["n"] += it["charges"]
+        else:
+            if None not in c.inv:
+                return False  # "Inventory full"
+            c.inv[c.inv.index(None)] = {"item": item, "n": it["charges"], "cd": 0.0}
+        c.gold -= it["price"]
+        c.spent += it["price"]
+        c.item_spent += it["price"]
+        c.items_bought[item] = c.items_bought.get(item, 0) + 1
+        self._inv_changed(c)
+        self.emit("item", pid=pid, item=item, who=c.name)
+        return True
+
+    @staticmethod
+    def sell_value(s):
+        """C34: floor(SELL_BACK x price x charges_left / charges) for a consumable; a permanent sells for SELL_BACK x
+        price whatever it has ready."""
+        it = ITEMS[s["item"]]
+        share = s["n"] / it["charges"] if it["kind"] == "consumable" else 1.0
+        return math.floor(SELL_BACK * it["price"] * share)
+
+    @staticmethod
+    def _slot_ok(slot):
+        return type(slot) is int and 0 <= slot < INV_SLOTS  # an int, not a bool (C33)
+
+    def sell_item(self, pid, slot) -> bool:
+        c = self.chonks.get(pid)
+        if c is None or self.result or not self._slot_ok(slot) or c.inv[slot] is None or not self.can_shop(c):
+            return False
+        s = c.inv[slot]
+        refund = self.sell_value(s)
+        c.inv[slot] = None
+        c.gold += refund
+        c.spent -= refund
+        c.item_spent -= refund
+        self._inv_changed(c)
+        return True
+
+    def _inv_changed(self, c):
+        """C32: the permanent effects, recomputed only here. An item that left takes its live things with it (selling
+        Land mines removes your mines and their refills; selling the Grappling hook drops the grapple)."""
+        mods = {}
+        held = set()
+        for s in c.inv:
+            if s is None:
+                continue
+            held.add(s["item"])
+            mod = EFFECTS[ITEMS[s["item"]]["effect"]].get("mods")
+            if mod:
+                mods[ITEMS[s["item"]]["effect"]] = mod(ITEMS[s["item"]]["params"])
+        c.mods = mods
+        if "mines" not in held:
+            c.refills = []
+            for e in [e for e in self.effects if e["k"] == "mine" and e["o"] == c.pid]:
+                self._fx_remove(e, refill=False)
+        if "grapple" not in held:
+            c.grapple = None
+
+    def use_item(self, pid, slot, msg=None) -> bool:
+        """`{act: "use", slot, tx, ty}` (Giant's Arm also `px, py`: the grab cursor). Server checks (C33): slot, an
+        item there, alive, not dragged or in flight, cooldown and recast, charges, at most one use a tick, not after
+        the match; the target is clamped to the item's range. A use ends the spawn shield (C10)."""
+        c = self.chonks.get(pid)
+        msg = msg if isinstance(msg, dict) else {}
+        if c is None or self.result or not self._slot_ok(slot) or c.inv[slot] is None:
+            return False
+        s = c.inv[slot]
+        it = ITEMS[s["item"]]
+        use = EFFECTS[it["effect"]].get("use")
+        if (use is None or not c.alive or c.thrown or c.dragged_by is not None or c.used_tick == self.ticks
+                or s["cd"] > 0 or c.recast.get(s["item"], 0) > 0):
+            return False
+        charged = it["kind"] == "consumable" or "refill" in it["params"]
+        if charged and s["n"] <= 0:
+            return False
+        if not use(self, c, it["params"], msg):
+            return False
+        c.used_tick = self.ticks
+        s["cd"] = it["cd"]
+        if "recast" in it["params"]:
+            c.recast[s["item"]] = it["params"]["recast"]
+        if charged:
+            s["n"] -= 1
+            if it["kind"] == "consumable" and s["n"] <= 0:
+                c.inv[slot] = None
+                self._inv_changed(c)
+        c.items_used[s["item"]] = c.items_used.get(s["item"], 0) + 1
+        self._break_shield(c)
+        return True
+
+    @staticmethod
+    def _target(c, msg, rng):
+        """The cursor (`tx, ty`, else the aim) clamped to `rng` from the user's centre and to the map (C33)."""
+        tx, ty = num(msg.get("tx"), c.ax, -500, W + 500), num(msg.get("ty"), c.ay, -500, H + 500)
+        d = dist(c.x, c.y, tx, ty)
+        if d > rng:
+            tx, ty = c.x + (tx - c.x) / d * rng, c.y + (ty - c.y) / d * rng
+        return clamp(tx, 0, W), clamp(ty, 0, H)
+
+    def _add_fx(self, e) -> bool:
+        if len(self.effects) >= MAX_EFFECTS:
+            return False
+        self.effects.append(e)
+        if e["k"] == "wall":
+            self._walls_changed()
+        return True
+
+    def _fx_remove(self, e, refill=True):
+        """Take an entity out of play. A mine that goes (blast, hooked away, match end) starts its owner's refill."""
+        if e not in self.effects:
+            return
+        self.effects.remove(e)
+        if e["k"] == "wall":
+            self._walls_changed()
+        elif e["k"] == "mine" and refill:
+            o = self.chonks.get(e["o"])
+            if o is not None and any(s and s["item"] == "mines" for s in o.inv):
+                o.refills.append(ITEMS["mines"]["params"]["refill"])
+        elif e["k"] == "flare" and e in self._lit:
+            self._lit.remove(e)
+
+    def _walls_changed(self):
+        self._wall_fx = [e for e in self.effects if e["k"] == "wall"]
+        self._wrects = [e["rect"] for e in self._wall_fx]
+
+    def _oldest(self, k, cap, **match):
+        """Drop the oldest of kind k matching `match` while there are `cap` or more (a new one replaces it)."""
+        mine = [e for e in self.effects if e["k"] == k and all(e[m] == v for m, v in match.items())]
+        for e in mine[:max(0, len(mine) - cap + 1)]:
+            self._fx_remove(e)
+
+    def wall_ok(self, team, rect) -> bool:
+        """A Wall rect may stand here (Wall params): on the map, own bank or river and >= enemy_edge_gap off the enemy
+        river edge; gaps to the map edges, rocks and other Walls 0 or >= min_gap; never touching or near your stall
+        (its SHOP_REACH band), on a spawn slot, a chonk, a mine or a totem."""
+        p = ITEMS["wall"]["params"]
+        x, y, w, h = rect
+        if x < 0 or y < 0 or x + w > W or y + h > H:
+            return False
+        if team == 0 and x + w > RIVER_R - p["enemy_edge_gap"] or team == 1 and x < RIVER_L + p["enemy_edge_gap"]:
+            return False
+        gap = p["min_gap"]
+        for g in (x, y, W - x - w, H - y - h):
+            if 0.5 < g < gap:
+                return False
+        for rc in ROCKS + self._wrects:
+            d, over = rect_gap(rect, rc)
+            if over or 0.5 < d < gap:
+                return False
+        if rect_gap(rect, SHOPS[team])[0] < gap:
+            return False
+        for c in self.chonks.values():
+            if c.alive and stall_gap(c.x, c.y, rect) < c.r:
+                return False
+        for e in self.effects:
+            if e["k"] in ("mine", "totem") and stall_gap(e["x"], e["y"], rect) < e["r"]:
+                return False
+        return all(stall_gap(sx, sy, rect) >= r for r in SPAWN_RADII for sx, sy in spawn_slots(team, r))
+
+    def _spot_free(self, x, y, r, sides=None, team=None) -> bool:
+        """A circle of radius r at (x, y) is on the map, out of rocks, Walls and stalls (and on an allowed side)."""
+        if not (0 <= x <= W and 0 <= y <= H):
+            return False
+        if sides is not None and side_of(team, x) not in sides:
+            return False
+        return all(stall_gap(x, y, rc) >= r for rc in ROCKS + self._wrects + SHOPS)
+
+    # -- effects (EFFECTS registry: one function each, called by use_item)
+    def _use_flare(self, c, p, msg):
+        tx, ty = self._target(c, msg, p["range"])
+        if side_of(c.team, tx) not in p["sides"]:
+            return False
+        self._oldest("flare", p["per_team"], tm=c.team)
+        return self._add_fx({"k": "flare", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "r": p["radius"],
+                             "land": p["flight"], "t": p["flight"] + p["secs"]})
+
+    def _use_wall(self, c, p, msg):
+        tx, ty = self._target(c, msg, p["range"])
+        ty = clamp(ty, p["h"] / 2, H - p["h"] / 2)
+        tx = clamp(tx, p["w"] / 2, W - p["w"] / 2)
+        rect = (tx - p["w"] / 2, ty - p["h"] / 2, p["w"], p["h"])
+        if side_of(c.team, tx) not in p["sides"] or not self.wall_ok(c.team, rect):
+            return False
+        self._oldest("wall", p["per_player"], o=c.pid)
+        self._oldest("wall", p["per_team"], tm=c.team)
+        return self._add_fx({"k": "wall", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "rect": rect, "hits": p["hits"],
+                             "t": p["secs"]})
+
+    def _use_totem(self, c, p, msg):
+        tx, ty = self._target(c, msg, p["range"])
+        if not self._spot_free(tx, ty, p["body_r"], p["sides"], c.team):
+            return False
+        self._oldest("totem", p["per_player"], o=c.pid)
+        return self._add_fx({"k": "totem", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "r": p["body_r"],
+                             "t": p["secs"]})
+
+    def _use_mine(self, c, p, msg):
+        tx, ty = self._target(c, msg, p["range"])
+        br = p["body_r"]
+        if not self._spot_free(tx, ty, br, p["sides"], c.team):
+            return False
+        if sum(1 for e in self.effects if e["k"] == "mine" and e["o"] == c.pid) >= p["live"]:
+            return False  # the 4th is refused (never happens: 3 charges)
+        if stall_gap(tx, ty, SHOPS[c.team]) < br + SHOP_REACH:  # not in the stall band
+            return False
+        if any(dist(tx, ty, sx, sy) < BASE_R + br for sx, sy in spawn_slots(c.team, BASE_R)):  # nor on a spawn
+            return False
+        if any(e["k"] == "mine" and dist(tx, ty, e["x"], e["y"]) < p["apart"] for e in self.effects):
+            return False
+        if any(o.alive and dist(tx, ty, o.x, o.y) < o.r + br for o in self.chonks.values()):
+            return False
+        return self._add_fx({"k": "mine", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "r": br, "arm": p["arm"]})
+
+    def _use_grapple(self, c, p, msg):
+        if c.grapple is not None:
+            return False
+        tx, ty = self._target(c, msg, p["range"])
+        d = dist(c.x, c.y, tx, ty)
+        vx, vy = ((tx - c.x) / d, (ty - c.y) / d) if d > 1 else (math.cos(c.a), math.sin(c.a))
+        c.grapple = {"x": c.x, "y": c.y, "vx": vx, "vy": vy, "out": 0.0, "st": "fly", "w": None}
+        return True
+
+    def _use_arm(self, c, p, msg):
+        """Grab the chonk nearest the grab cursor (px, py; default the cursor) within `grab` (body edge to body edge),
+        throw it onto the chonk nearest the cursor within `throw` (centre to centre). Shielded enemies can't be grabbed."""
+        tx, ty = num(msg.get("tx"), c.ax, -500, W + 500), num(msg.get("ty"), c.ay, -500, H + 500)
+        px, py = num(msg.get("px"), tx, -500, W + 500), num(msg.get("py"), ty, -500, H + 500)
+        live = [o for o in self.chonks.values() if o is not c and o.alive and o.thrown is None]
+        grab = [o for o in live if dist(c.x, c.y, o.x, o.y) - c.r - o.r <= p["grab"]
+                and not (o.team != c.team and o.shield > 0)]
+        if not grab:
+            return False
+        g = min(grab, key=lambda o: dist(px, py, o.x, o.y))
+        onto = [o for o in live if o is not g and dist(c.x, c.y, o.x, o.y) <= p["throw"]]
+        if not onto:
+            return False
+        t = min(onto, key=lambda o: dist(tx, ty, o.x, o.y))
+        for h in self.hooks:  # grabbing a dragged chonk frees the hook
+            if h["cargo"] == g.pid:
+                h["cargo"] = None
+        g.dragged_by, g.grapple = None, None
+        g.route.clear()
+        g.kx = g.ky = g.mx = g.my = 0.0
+        g.thrown = {"t": p["flight"], "T": p["flight"], "fx": g.x, "fy": g.y, "tx": t.x, "ty": t.y, "onto": t.pid,
+                    "by": c.pid}
+        self.emit("arm", x=r1(g.x), y=r1(g.y), by=c.name, v=g.name)
+        return True
+
     def _earn(self, c, source, amount):
         c.gold += amount
         c.earned[source] += amount
@@ -712,7 +1053,8 @@ class Game(BaseGame):
         others = [o for o in self.chonks.values() if o is not c and o.alive]
 
         def free(x, y):
-            return all(dist(x, y, o.x, o.y) >= r + o.r + 2 for o in others)
+            return (all(dist(x, y, o.x, o.y) >= r + o.r + 2 for o in others)
+                    and all(stall_gap(x, y, rc) >= r for rc in self._wrects))
         x, y = next(((x, y) for x, y in spawn_slots(c.team, r) if free(x, y)), (None, None))
         if x is None:
             x, y = next(((x, y) for x, y in spawn_fallback(c.team, r) if free(x, y)), spawn_slots(c.team, r)[0])
@@ -728,7 +1070,7 @@ class Game(BaseGame):
         # owner: nobody crosses the river on foot. Only a hook takes you over, and then you're stuck on that bank until
         # you die (a teammate's hook can still drag you back)
         nx = self._on_bank(bank_of(c.x), nx, r)
-        for rc in ROCKS + SHOPS:
+        for rc in ROCKS + SHOPS + self._wrects:
             nx, ny, _ = circle_rect_push(nx, ny, r, rc)
         c.x, c.y = nx, ny
 
@@ -737,6 +1079,7 @@ class Game(BaseGame):
         if self.result:
             return
         self.t += dt
+        self.ticks += 1
         driven = self.driven()
         for c in driven:  # bots, and disconnected people's chonks (C22: through _bot, so through _break_shield)
             self._bot(c, dt)
@@ -755,6 +1098,7 @@ class Game(BaseGame):
                     c.buffs[k] -= dt
                     if c.buffs[k] <= 0:
                         del c.buffs[k]
+            self._item_timers(c, dt)
             if not c.alive:
                 c.respawn -= dt
                 if c.respawn <= 0:
@@ -762,45 +1106,223 @@ class Game(BaseGame):
                     self.emit("spawn", x=c.x, y=c.y)
                 c.want_hook = False
                 continue
-            if c.dragged_by is None:
+            if c.thrown is not None:  # Giant's Arm: in flight, no input
+                c.want_hook = False
+                continue
+            pulled = c.grapple is not None and c.grapple["st"] == "pull"
+            if c.dragged_by is None and not pulled:
                 m = math.hypot(c.mx, c.my)
                 if m > 0:
                     self._walk(c, c.x + c.mx / m * c.speed * dt, c.y + c.my / m * c.speed * dt)
             c.a = math.atan2(c.ay - c.y, c.ax - c.x)
-            if c.want_hook and c.cd <= 0 and c.dragged_by is None and not any(h["o"] == c.pid for h in self.hooks):
+            if (c.want_hook and c.cd <= 0 and c.dragged_by is None and not pulled
+                    and not any(h["o"] == c.pid for h in self.hooks)):
                 self._throw(c)
             c.want_hook = False
+        self._grapples(dt)
+        self._throws(dt)
         self._hooks(dt)
+        self._effects(dt)
         self._snack(dt)
         for t in (0, 1):
             if self.score[t] >= self.limit:
                 self.result = f"{'Left' if t == 0 else 'Right'} bank won {self.score[t]}-{self.score[1 - t]}"
+        if self.result:  # the match ending removes every placed thing (mines, Walls, Flares, totems)
+            self.effects, self._lit = [], []
+            self._walls_changed()
+
+    @staticmethod
+    def _item_timers(c, dt):
+        """Slot cooldowns, recasts (they run while dead) and mine refills."""
+        for s in c.inv:
+            if s is not None and s["cd"] > 0:
+                s["cd"] = max(0.0, s["cd"] - dt)
+        for k in [k for k, v in c.recast.items() if v > 0]:
+            c.recast[k] = max(0.0, c.recast[k] - dt)
+        if c.refills:
+            left = []
+            for t in c.refills:
+                t -= dt
+                if t <= 0:
+                    s = next((s for s in c.inv if s and s["item"] == "mines"), None)
+                    if s is not None:
+                        s["n"] = min(ITEMS["mines"]["cap"], s["n"] + 1)
+                else:
+                    left.append(t)
+            c.refills = left
+
+    def _grapples(self, dt):
+        """Grappling hook: flies (ignores chonks and hooks), attaches to a live Wall (the fountain from inventory step 4),
+        then pulls its caster with _walk's pushes so the pull never ends inside anything. Cancelled when the caster is
+        hooked or dies, or the Wall breaks; a miss flies to its range and comes back."""
+        p = ITEMS["grapple"]["params"]
+        for c in self.chonks.values():
+            g = c.grapple
+            if g is None:
+                continue
+            if not c.alive or c.dragged_by is not None or c.thrown is not None:
+                c.grapple = None
+                continue
+            if g["st"] == "fly":
+                step = p["speed"] * dt
+                x2, y2 = g["x"] + g["vx"] * step, g["y"] + g["vy"] * step
+                best = None
+                for w in self._wall_fx:
+                    e = seg_rect_entry(g["x"], g["y"], x2, y2, w["rect"])
+                    if e is not None and (best is None or e[0] < best[0]):
+                        best = (e[0], w)
+                if best is not None:
+                    g["x"], g["y"] = g["x"] + (x2 - g["x"]) * best[0], g["y"] + (y2 - g["y"]) * best[0]
+                    g["st"], g["w"] = "pull", best[1]
+                    self.emit("grapple", x=r1(g["x"]), y=r1(g["y"]))
+                    continue
+                g["x"], g["y"], g["out"] = x2, y2, g["out"] + step
+                if g["out"] >= p["range"] or not (0 <= x2 <= W and 0 <= y2 <= H):
+                    g["st"] = "back"
+            elif g["st"] == "back":
+                d = dist(g["x"], g["y"], c.x, c.y)
+                step = p["speed"] * dt
+                if d <= step + c.r:
+                    c.grapple = None
+                else:
+                    g["x"] += (c.x - g["x"]) / d * step
+                    g["y"] += (c.y - g["y"]) / d * step
+            else:  # pull
+                if g["w"] not in self._wall_fx:
+                    c.grapple = None
+                    continue
+                d = dist(c.x, c.y, g["x"], g["y"])
+                step = min(p["pull"] * dt, d)
+                if d < 1:
+                    c.grapple = None
+                    continue
+                x0, y0 = c.x, c.y
+                self._walk(c, c.x + (g["x"] - c.x) / d * step, c.y + (g["y"] - c.y) / d * step)
+                if dist(x0, y0, c.x, c.y) < 0.25 * step:  # stopped against the Wall (or the bank's edge)
+                    c.grapple = None
+
+    def _throws(self, dt):
+        """Giant's Arm flights: a lob from where it was grabbed to the target chonk (followed while it moves); it lands
+        on the nearest free spot next to the target (either bank or the river edge: no _on_bank) and stays there as
+        after a drag. Damage through _damage (kill credit to the thrower): the thrown chonk if it is the thrower's
+        enemy, the chonk landed on if it is."""
+        p = ITEMS["arm"]["params"]
+        for c in self.chonks.values():
+            th = c.thrown
+            if th is None:
+                continue
+            if not c.alive:
+                c.thrown = None
+                continue
+            onto = self.chonks.get(th["onto"])
+            if onto is not None and onto.alive:
+                th["tx"], th["ty"] = onto.x, onto.y
+            th["t"] -= dt
+            k = clamp(1 - th["t"] / th["T"], 0.0, 1.0)
+            c.x, c.y = th["fx"] + (th["tx"] - th["fx"]) * k, th["fy"] + (th["ty"] - th["fy"]) * k
+            if th["t"] > 0:
+                continue
+            c.thrown = None
+            near_r = onto.r if onto is not None and onto.alive else 0
+            c.x, c.y = self._free_spot(th["tx"], th["ty"], near_r, c.r, c)
+            att = self.chonks.get(th["by"])
+            self.emit("land", x=r1(c.x), y=r1(c.y))
+            if att is None:
+                continue
+            for e in [e for e in self.effects if e["k"] == "totem" and e["tm"] != att.team
+                      and dist(e["x"], e["y"], c.x, c.y) <= e["r"] + c.r]:
+                self._fx_remove(e)  # an enemy Giant's Arm landing kills a totem
+            if c.team != att.team:
+                self._damage(att, c, p["dmg_thrown"], how="arm")
+            if onto is not None and onto.alive and onto.team != att.team:
+                self._damage(att, onto, p["dmg_landed"], how="arm")
+
+    def _free_spot(self, x, y, near_r, r, me):
+        """The first free spot for a circle of radius r on rings around (x, y), starting just outside near_r: on the map,
+        out of rocks, Walls and stalls and off every other live chonk."""
+        for k in range(8):
+            d = near_r + r + 2 + k * r if near_r or k else 0.0
+            for i in range(16 if d else 1):
+                a = i * math.pi / 8
+                px, py = x + math.cos(a) * d, y + math.sin(a) * d
+                if not (r <= px <= W - r and r <= py <= H - r) or not self._spot_free(px, py, r):
+                    continue
+                if all(o is me or not o.alive or o.thrown is not None or dist(px, py, o.x, o.y) >= o.r + r + 1
+                       for o in self.chonks.values()):
+                    return px, py
+        return clamp(x, r, W - r), clamp(y, r, H - r)
+
+    def _effects(self, dt):
+        """One pass over the placed things (C32): timers, Flare landings, totem heals, mine arming and blasts."""
+        heal = {}
+        for e in list(self.effects):
+            if e not in self.effects:
+                continue  # removed by a blast earlier in this pass
+            if "t" in e:
+                e["t"] -= dt
+                if e["t"] <= 0:
+                    self._fx_remove(e)
+                    continue
+            k = e["k"]
+            if k == "flare" and e["land"] > 0:
+                e["land"] -= dt
+                if e["land"] <= 0:
+                    self._lit.append(e)
+                    self.emit("flare", x=r1(e["x"]), y=r1(e["y"]), tm=e["tm"])
+            elif k == "totem":
+                p = ITEMS["totem"]["params"]
+                for c in self.chonks.values():  # totems don't stack: one heal per chonk a tick
+                    if c.alive and c.pid not in heal and dist(c.x, c.y, e["x"], e["y"]) <= p["radius"]:
+                        heal[c.pid] = c
+            elif k == "mine" and e.get("carry") is None:
+                if e["arm"] > 0:
+                    e["arm"] -= dt
+                    continue
+                p = ITEMS["mines"]["params"]
+                for c in self.chonks.values():
+                    if (c.team != e["tm"] and c.alive and c.dragged_by is None and c.thrown is None
+                            and dist(c.x, c.y, e["x"], e["y"]) <= p["trigger"] + c.r):
+                        self._blast(e, p)
+                        break
+        hps = ITEMS["totem"]["params"]["hps"]
+        for c in heal.values():
+            c.hp = min(c.max_hp, c.hp + hps * dt)
+
+    def _blast(self, e, p):
+        """A mine goes off: damage to every enemy whose body is within the blast (never allies or the owner; the spawn
+        shield blocks it in _damage), enemy totems in it break."""
+        self._fx_remove(e)
+        self.emit("mine", x=r1(e["x"]), y=r1(e["y"]))
+        att = self.chonks.get(e["o"])
+        for t in [t for t in self.effects if t["k"] == "totem" and t["tm"] != e["tm"]
+                  and dist(t["x"], t["y"], e["x"], e["y"]) <= p["blast"] + t["r"]]:
+            self._fx_remove(t)
+        if att is None:
+            return
+        for c in list(self.chonks.values()):
+            if c.team != e["tm"] and c.alive and dist(c.x, c.y, e["x"], e["y"]) - c.r <= p["blast"]:
+                self._damage(att, c, p["dmg"], how="mine")
 
     def _throw(self, c):
         c.cd = HOOK_CD
         self.hid += 1
         a = c.a
+        bz = c.mods.get("bouncy")  # Bouncy at the throw: every wall bounces, x grow per bounce, up to the cap
         self.hooks.append({"id": self.hid, "o": c.pid, "x": c.x + math.cos(a) * c.r, "y": c.y + math.sin(a) * c.r,
                            "vx": math.cos(a), "vy": math.sin(a), "out": 0.0, "range": c.hook_range, "sp": c.hook_speed,
-                           "r": c.hook_r, "back": False, "cargo": None, "bounced": False,
+                           "r": c.hook_r, "back": False, "cargo": None, "bounced": False, "nb": 0, "bz": bz,
+                           "cap": max(bz["max_range"], c.hook_range) if bz else 0, "caught": False,
                            "dbl": bool(c.buffs.pop("double", None))})
         self.emit("throw", x=c.x, y=c.y)
 
     def _wall(self, x1, y1, x2, y2):
-        """The first wall the segment meets: rocks (segment vs rect) and the four map edges (tech S4).
-        Returns (t 0..1, axis "x"|"y"|None) or None; axis None = it started inside a rock."""
-        best = None
-        for rc in ROCKS:
-            e = seg_rect_entry(x1, y1, x2, y2, rc)
-            if e is not None and (best is None or e[0] < best[0]):
-                best = e
-        dx, dy = x2 - x1, y2 - y1
-        for v2, lim, d, v1, ax in ((x2, 0, dx, x1, "x"), (x2, W, dx, x1, "x"), (y2, 0, dy, y1, "y"), (y2, H, dy, y1, "y")):
-            if d and ((lim == 0 and v2 < 0) or (lim != 0 and v2 > lim)):
-                t = clamp((lim - v1) / d, 0.0, 1.0)
-                if best is None or t < best[0]:
-                    best = (t, ax)
-        return best
+        """The first wall the segment meets: rocks and placed Walls (segment vs rect) and the four map edges (tech S4).
+        Returns (t 0..1, axis "x"|"y"|None, the Wall entity or None) or None; axis None = it started inside a rect."""
+        w = first_wall(x1, y1, x2, y2, ROCKS + self._wrects)
+        if w is None:
+            return None
+        i = w[2] - len(ROCKS)
+        return w[0], w[1], self._wall_fx[i] if i >= 0 else None
 
     def _hooks(self, dt):
         keep = []
@@ -815,10 +1337,14 @@ class Game(BaseGame):
                 continue
             if h["back"]:
                 # coming home: owner, "they should hit a person as they are moving *out* and ignore people as they are
-                # going *in*": a returning hook checks nothing, it flies straight back through everyone
+                # going *in*": a returning hook checks nothing, it flies straight back through everyone. Backhook:
+                # an empty return catches the first chonk it touches (once a throw).
                 if isinstance(h["cargo"], str):
                     stepd *= DRAG_SPEED
                 d = dist(h["x"], h["y"], o.x, o.y)
+                if h["cargo"] is None and not h.get("caught") and o.mods.get("backhook") and self._backhook(h, o, min(stepd, d)):
+                    keep.append(h)
+                    continue
                 if d <= stepd + o.r:
                     self._land(h, o)
                     continue
@@ -832,97 +1358,160 @@ class Game(BaseGame):
                     cargo["x"], cargo["y"] = h["x"], h["y"]
                 keep.append(h)
                 continue
-            # flying out: the step stops at the first wall, so nothing behind a rock is hit through it
+            self._hook_out(h, o, stepd)
+            keep.append(h)
+        self.hooks = keep
+
+    def _backhook(self, h, o, stepd):
+        """Backhook: the return step's segment against every chonk (same seg_circle_hit as outgoing). Enemy = drag +
+        chomp on landing, no hook damage, no bullseye or headshot (dragged chonks are skipped); teammate = rescue drag;
+        a shielded enemy isn't caught. True if it caught one."""
+        d = dist(h["x"], h["y"], o.x, o.y) or 1
+        x1, y1 = h["x"], h["y"]
+        x2, y2 = x1 + (o.x - x1) / d * stepd, y1 + (o.y - y1) / d * stepd
+        hit, best = None, 2.0
+        for c in self.chonks.values():
+            if (c is o or not c.alive or c.dragged_by is not None or c.thrown is not None
+                    or (c.team != o.team and c.shield > 0)):
+                continue
+            t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
+            if t is not None and t < best:
+                best, hit = t, c
+        if hit is None:
+            return False
+        h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
+        h["cargo"], h["caught"] = hit.pid, True
+        hit.dragged_by, hit.grapple = o.pid, None
+        if hit.team != o.team:
+            hit.hit_t, hit.hit_by = self.t, o.pid
+        self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
+        return True
+
+    def _hook_out(self, h, o, stepd):
+        """One tick of an outgoing hook. The step stops at the first wall, so nothing behind a rock or Wall is hit through
+        it. Without Bouncy a hook bounces once (setting `bounce`) and the next wall sends it home; with Bouncy it bounces
+        off every wall up to max_bounces, each bounce growing its range, and handles up to BOUNCE_STEPS walls a tick."""
+        bz = h.get("bz")
+        for _ in range(BOUNCE_STEPS if bz else 1):
             x1, y1 = h["x"], h["y"]
             x2, y2 = x1 + h["vx"] * stepd, y1 + h["vy"] * stepd
             wall = self._wall(x1, y1, x2, y2)
             if wall is not None:
                 x2, y2 = x1 + (x2 - x1) * wall[0], y1 + (y2 - y1) * wall[0]
-            h["out"] += stepd * (wall[0] if wall else 1.0)
-            hit, best, close = None, 2.0, 99.0
-            for c in self.chonks.values():
-                if c is o or not c.alive:  # step 7: outgoing hooks hit dragged chonks too (headshot / save)
-                    continue
-                if c.team == o.team and c.dragged_by is not None and (dr := self.chonks.get(c.dragged_by)) \
-                        and dr.team == o.team:  # case 4 (review of 1f332565): a teammate's rescue: fly through it
-                    continue
-                t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
+            moved = stepd * (wall[0] if wall else 1.0)
+            h["out"] += moved
+            if self._hook_hits(h, o, x1, y1, x2, y2):
+                return
+            h["x"], h["y"] = x2, y2
+            if wall is None:
+                if h["out"] >= h["range"]:
+                    h["back"] = True
+                return
+            t, axis, wfx = wall
+            if wfx is not None and wfx["tm"] != o.team:  # each enemy hook hit wears a Wall down
+                wfx["hits"] -= 1
+                if wfx["hits"] <= 0:
+                    self._fx_remove(wfx)
+                    self.emit("wall_down", x=r1(wfx["x"]), y=r1(wfx["y"]))
+            if axis is not None and self.bounce and (h.get("nb", 0) < bz["max_bounces"] if bz else not h["bounced"]):
+                # owner: "hooks should bounce when they hit walls": rocks, Walls and all four edges
+                h["x"], h["y"] = h["x"] - h["vx"] * 0.5, h["y"] - h["vy"] * 0.5  # back off the face a hair
+                h["x"], h["y"] = clamp(h["x"], 0, W), clamp(h["y"], 0, H)
+                if axis == "x":
+                    h["vx"] = -h["vx"]
+                else:
+                    h["vy"] = -h["vy"]
+                h["bounced"] = True
+                h["nb"] = h.get("nb", 0) + 1
+                self.emit("boing", x=h["x"], y=h["y"])
+                if not bz:
+                    return
+                h["range"] = min(h["cap"], h["range"] * bz["grow"])
+                stepd -= moved
+                if stepd <= 0.5:
+                    return
+                continue
+            h["back"] = True
+            self.emit("thunk", x=h["x"], y=h["y"])
+            return
+
+    def _hook_hits(self, h, o, x1, y1, x2, y2):
+        """What the outgoing segment meets first: a chonk (hit / bullseye / block / save / headshot), a totem or mine
+        (C: hooked like a chonk circle), the snack, an enemy hook (clang). True if the hook's tick ends here."""
+        hit, best, close, hfx = None, 2.0, 99.0, None
+        for c in self.chonks.values():
+            if c is o or not c.alive or c.thrown is not None:  # step 7: outgoing hooks hit dragged chonks too
+                continue
+            if c.team == o.team and c.dragged_by is not None and (dr := self.chonks.get(c.dragged_by)) \
+                    and dr.team == o.team:  # case 4 (review of 1f332565): a teammate's rescue: fly through it
+                continue
+            t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
+            if t is not None and t < best:
+                best, hit = t, c
+                px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+                # how close the line passes to the center = bullseye check
+                ux, uy = h["vx"], h["vy"]
+                close = abs((c.x - px) * uy - (c.y - py) * ux)
+        for e in self.effects:
+            if e["k"] == "mine" and e.get("carry") is None or e["k"] == "totem" and e["tm"] != o.team:
+                t = seg_circle_hit(x1, y1, x2, y2, e["x"], e["y"], e["r"] + h["r"])
                 if t is not None and t < best:
-                    best, hit = t, c
-                    px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
-                    # how close the line passes to the center = bullseye check
-                    ux, uy = h["vx"], h["vy"]
-                    close = abs((c.x - px) * uy - (c.y - py) * ux)
-            if self.snack and hit is None:
-                t = seg_circle_hit(x1, y1, x2, y2, self.snack["x"], self.snack["y"], 18 + h["r"])
-                if t is not None:
-                    h["cargo"], h["back"] = self.snack, True
-                    self.snack = None
-                    h["x"], h["y"] = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
-                    self.emit("snag", x=h["x"], y=h["y"])
-                    keep.append(h)
-                    continue
-            # hook vs hook
-            clash = None
-            for g in self.hooks:
-                if g is h or g["back"] or self.chonks.get(g["o"]) is None:
-                    continue
-                if self.chonks[g["o"]].team != o.team and dist(x2, y2, g["x"], g["y"]) < h["r"] + g["r"]:
-                    clash = g
-                    break
-            if clash:
-                h["back"] = clash["back"] = True
+                    best, hit, hfx = t, None, e
+        if self.snack and hit is None and hfx is None:
+            t = seg_circle_hit(x1, y1, x2, y2, self.snack["x"], self.snack["y"], 18 + h["r"])
+            if t is not None:
+                h["cargo"], h["back"], h["caught"] = self.snack, True, True
+                self.snack = None
+                h["x"], h["y"] = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+                self.emit("snag", x=h["x"], y=h["y"])
+                return True
+        # hook vs hook
+        for g in self.hooks:
+            if g is h or g["back"] or self.chonks.get(g["o"]) is None:
+                continue
+            if self.chonks[g["o"]].team != o.team and dist(x2, y2, g["x"], g["y"]) < h["r"] + g["r"]:
+                h["back"] = g["back"] = True
                 self.emit("clang", x=x2, y=y2)
                 h["x"], h["y"] = x2, y2
-                keep.append(h)
-                continue
-            if hit is not None and hit.dragged_by is not None:
-                h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best  # H2 stays at the victim this tick
-                h["back"] = True
-                self._second_hook(h, o, hit)
-                keep.append(h)
-                continue
-            if hit is not None:
-                h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
-                h["back"], h["cargo"] = True, hit.pid
-                hit.dragged_by = o.pid
-                if hit.team != o.team:
-                    if hit.shield > 0:
-                        hit.dragged_by, h["cargo"] = None, None
-                        self.emit("block", x=hit.x, y=hit.y)
-                    elif close <= self.bullseye_window(o, hit):
-                        self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
-                        self._damage(o, hit, 0, how="bullseye")
-                    else:
-                        hit.life_hits += 1
-                        hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
-                        hit.last_out = h["out"]
-                        self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1), how=hit.last_hook)
-                        self.emit("hit", x=hit.x, y=hit.y)
+                return True
+        if hfx is not None:
+            h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
+            h["back"], h["caught"] = True, True
+            if hfx["k"] == "totem":  # one enemy hook kills it; the hook returns empty
+                self._fx_remove(hfx)
+                self.emit("totem_down", x=r1(hfx["x"]), y=r1(hfx["y"]))
+            else:  # a mine rides home as cargo: an enemy's is disarmed on landing, a teammate's is planted again
+                h["cargo"], hfx["carry"] = hfx, h["id"]
+                self.emit("snag", x=h["x"], y=h["y"])
+            return True
+        if hit is None:
+            return False
+        h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
+        h["back"], h["caught"] = True, True
+        hit.grapple = None  # being hooked cancels a grapple
+        if hit.dragged_by is not None:
+            self._second_hook(h, o, hit)
+            return True
+        h["cargo"] = hit.pid
+        hit.dragged_by = o.pid
+        if hit.team != o.team:
+            if hit.shield > 0:
+                hit.dragged_by, h["cargo"] = None, None
+                self.emit("block", x=hit.x, y=hit.y)
+            else:
+                hit.hit_t, hit.hit_by = self.t, o.pid
+                if close <= self.bullseye_window(o, hit):
+                    self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
+                    self._damage(o, hit, 0, how="bullseye")
                 else:
-                    self.emit("save", x=hit.x, y=hit.y)
-                keep.append(h)
-                continue
-            h["x"], h["y"] = x2, y2
-            if wall is not None:
-                # owner: "hooks should bounce when they hit walls": rocks and all four edges, once (setting `bounce`)
-                t, axis = wall
-                if axis is not None and self.bounce and not h["bounced"]:
-                    h["x"], h["y"] = h["x"] - h["vx"] * 0.5, h["y"] - h["vy"] * 0.5  # back off the face a hair
-                    h["x"], h["y"] = clamp(h["x"], 0, W), clamp(h["y"], 0, H)
-                    if axis == "x":
-                        h["vx"] = -h["vx"]
-                    else:
-                        h["vy"] = -h["vy"]
-                    h["bounced"] = True
-                    self.emit("boing", x=h["x"], y=h["y"])
-                else:
-                    h["back"] = True
-                    self.emit("thunk", x=h["x"], y=h["y"])
-            elif h["out"] >= h["range"]:
-                h["back"] = True
-            keep.append(h)
-        self.hooks = keep
+                    hit.life_hits += 1
+                    hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
+                    hit.last_out = h["out"]
+                    self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1), how=hit.last_hook)
+                    self.emit("hit", x=hit.x, y=hit.y)
+        else:
+            self.emit("save", x=hit.x, y=hit.y)
+        return True
 
     def _second_hook(self, h2, o2, v):
         """Step 7 (C28/C29): outgoing hook h2 (owner o2) reaches v, the cargo of another returning hook h1. In order:
@@ -956,10 +1545,23 @@ class Game(BaseGame):
         cargo = h["cargo"]
         if isinstance(cargo, str) and cargo in self.chonks:
             self.chonks[cargo].dragged_by = None
+        elif isinstance(cargo, dict) and cargo.get("k") == "mine":  # dropped where it is, arming again
+            cargo["carry"], cargo["arm"] = None, ITEMS["mines"]["params"]["arm"]
 
     def _land(self, h, o):
         cargo = h["cargo"]
-        if isinstance(cargo, dict):
+        if isinstance(cargo, dict) and cargo.get("k") == "mine":
+            # Land mines: an enemy's hooked mine is disarmed (its owner's refill starts); a teammate's is planted again
+            # at the hooker's feet and arms again
+            if cargo not in self.effects:
+                return
+            if cargo["tm"] != o.team:
+                self._fx_remove(cargo)
+                self.emit("disarm", x=r1(o.x), y=r1(o.y))
+            else:
+                cargo["carry"], cargo["arm"] = None, ITEMS["mines"]["params"]["arm"]
+                cargo["x"], cargo["y"] = h["x"], h["y"]
+        elif isinstance(cargo, dict):
             self._buff(o, cargo["kind"])
         elif isinstance(cargo, str) and cargo in self.chonks:
             v = self.chonks[cargo]
@@ -969,6 +1571,8 @@ class Game(BaseGame):
             v.x, v.y = o.x + math.cos(a) * (o.r + v.r + 2), o.y + math.sin(a) * (o.r + v.r + 2)
             v.x, v.y = clamp(v.x, v.r, W - v.r), clamp(v.y, v.r, H - v.r)
             v.x = self._on_bank(bank_of(o.x), v.x, v.r)  # landed on the thrower's bank, never in the river
+            for rc in self._wrects:  # never inside a Wall
+                v.x, v.y, _ = circle_rect_push(v.x, v.y, v.r, rc)
             if v.alive and v.team != o.team and v.shield <= 0:  # C12: no chomp on a shielded chonk
                 self.emit("chomp", x=v.x, y=v.y)
                 self._damage(o, v, CHOMP_DMG, how="chomp")
@@ -987,6 +1591,7 @@ class Game(BaseGame):
                 if h["cargo"] == v.pid:
                     h["cargo"] = None
             v.dragged_by = None
+            v.grapple = v.thrown = None
             v.route.clear()  # an order from before dying never walks you (and drops your shield) on respawn
             v.kx = v.ky = v.mx = v.my = 0.0
             att.kills += 1
@@ -1015,6 +1620,8 @@ class Game(BaseGame):
         """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
         if how == "headshot":  # step 7 brief: the tip names the counter
             return f"Headshot by {att.name}: Stay near a teammate who can save you."
+        if how == "mine":  # inventory brief: the death tip names the counter
+            return f"Mine by {att.name}: Mines hide in the fog: a Flare shows them, a hook disarms them."
         if how == "chomp":
             how = v.last_hook
         top = sorted((s for s in SHOP_STATS if att.up[s]), key=lambda s: -att.up[s])[:2]
@@ -1065,7 +1672,9 @@ class Game(BaseGame):
             return False
         if not ai["path"]:
             room = len(SHOP_STATS) * SHOP_MAX_LEVEL - c.bought
-            if bank_of(c.x) != c.team or room <= 0 or c.gold < SHOP_PRICE * min(BOT_SHOP_AT, room):
+            want = self._bot_saving(c)  # saving for a permanent: go when it's affordable
+            need = ITEMS[want]["price"] if want else SHOP_PRICE * min(BOT_SHOP_AT, room) if room > 0 else 0
+            if bank_of(c.x) != c.team or not need or c.gold < need:
                 return False
             ai["path"] = self._path_to_shop(c)
         while ai["path"] and dist(c.x, c.y, *ai["path"][0]) < 8:
@@ -1078,12 +1687,97 @@ class Game(BaseGame):
         """The shortest walk to the shop's front around the rocks (computed once per trip, not per tick)."""
         sx, sy, sw, sh = SHOPS[c.team]
         gx = sx + sw + c.r + 6 if c.team == 0 else sx - c.r - 6
-        return walk_path(c.x, c.y, gx, sy + sh / 2, c.r)
+        return walk_path(c.x, c.y, gx, sy + sh / 2, c.r, ROCKS + self._wrects)
 
     def _bot_buy(self, c):
-        """One buy loop: the even spread (lowest stat first) while gold and range allow."""
+        """One buy loop: items first by the bot policy (BOT_ITEMS), then the even spread (lowest stat first) while gold
+        and range allow. While saving for its permanent a bot buys no stats."""
+        if BOT_ITEMS:
+            self._bot_buy_items(c)
+            if self._bot_saving(c):
+                return
         while self.buy(c.pid, min(SHOP_STATS, key=lambda s: (c.up[s], SHOP_STATS.index(s)))):
             pass
+
+    @staticmethod
+    def _bot_perm(c):
+        """The one permanent this bot carries: join order mod the permanents, so every item shows up (brief G7)."""
+        return PERMANENTS[c.color % len(PERMANENTS)]
+
+    def _bot_saving(self, c):
+        """The permanent a bot still saves for (after its first two Flares), or None."""
+        if not BOT_ITEMS or not c.items_bought.get("flare"):
+            return None
+        perm = self._bot_perm(c)
+        return None if c.items_bought.get(perm) else perm
+
+    def _bot_buy_items(self, c):
+        """Brief G7: first shop two Flares, then its permanent, then a Wall or Totem only while item gold stays within
+        BOT_ITEM_SHARE of everything it has spent."""
+        if not c.items_bought.get("flare"):
+            self.buy_item(c.pid, "flare")
+            self.buy_item(c.pid, "flare")
+            return
+        perm = self._bot_perm(c)
+        if not c.items_bought.get(perm):
+            self.buy_item(c.pid, perm)
+            return
+        for item in ("wall", "totem"):
+            price = ITEMS[item]["price"]
+            if (not any(s and s["item"] == item for s in c.inv)
+                    and c.item_spent + price <= BOT_ITEM_SHARE * (c.spent + price)):
+                self.buy_item(c.pid, item)
+
+    def _bot_items(self, c, dt, enemies, mem):
+        """Brief G7 item use, every BOT_ITEM_EVERY s staggered by join order (C35), only on what the bot sees or
+        remembers: a Flare at a remembered enemy it can't see now (<= 1 per BOT_FLARE_EVERY s); a Wall toward the
+        enemy that hooked it in the last 3 s; a totem when <= 60% HP with no enemy seen within 300; the grapple to a
+        Wall when an enemy hook it can see is close; Giant's Arm: a healthy adjacent ally onto a seen enemy; mines:
+        keep three placed in its fight strip."""
+        ai = c.ai
+        if "it" not in ai:
+            ai["it"] = (c.color % 15) / 30
+        ai["it"] -= dt
+        if ai["it"] > 0:
+            return
+        ai["it"] = BOT_ITEM_EVERY
+        slots = {s["item"]: i for i, s in enumerate(c.inv) if s}
+        seen = {e.pid for e in enemies}
+
+        def use(item, tx, ty, **kw):
+            return item in slots and self.use_item(c.pid, slots[item], {"tx": tx, "ty": ty, **kw})
+        if "flare" in slots and self.t - ai.get("flare_t", -99.0) >= BOT_FLARE_EVERY:
+            for key, m in mem.fresh(self.t):
+                if key not in seen:
+                    gx, gy = mem.guess(key, self.t)
+                    if use("flare", gx, gy):
+                        ai["flare_t"] = self.t
+                        return
+        if "wall" in slots and self.t - c.hit_t < 3 and (o := self.chonks.get(c.hit_by)):
+            d = dist(c.x, c.y, o.x, o.y) or 1
+            for k in (70, 100):
+                if use("wall", c.x + (o.x - c.x) / d * k, c.y + (o.y - c.y) / d * k):
+                    return
+        if "totem" in slots and c.hp <= 0.6 * c.max_hp and not any(dist(c.x, c.y, e.x, e.y) < 300 for e in enemies):
+            if use("totem", c.x, c.y):
+                return
+        if "grapple" in slots and self._wall_fx and any(
+                not h["back"] and (o := self.chonks.get(h["o"])) and o.team != c.team
+                and dist(h["x"], h["y"], c.x, c.y) < BOT_REACT * h["sp"] and self.sees(c, h["x"], h["y"]) for h in self.hooks):
+            w = min(self._wall_fx, key=lambda w: dist(c.x, c.y, w["x"], w["y"]))
+            if dist(c.x, c.y, w["x"], w["y"]) < ITEMS["grapple"]["params"]["range"] and use("grapple", w["x"], w["y"]):
+                return
+        if "arm" in slots and enemies:
+            p = ITEMS["arm"]["params"]
+            ally = next((a for a in self.chonks.values() if a.team == c.team and a is not c and a.alive
+                         and a.thrown is None and a.hp >= 0.6 * a.max_hp
+                         and dist(c.x, c.y, a.x, a.y) - c.r - a.r <= p["grab"]), None)
+            e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y))
+            if ally is not None and dist(c.x, c.y, e.x, e.y) <= p["throw"] and use("arm", e.x, e.y, px=ally.x, py=ally.y):
+                return
+        if "mines" in slots:
+            lo, hi = strip(c.team)
+            use("mines", self.rng.uniform(lo, hi), self.rng.uniform(c.y - 200, c.y + 200))
 
     def _bot(self, c, dt):
         if not c.alive:  # owner 2026-12-11: "can shop while dead"; bots too, one buy loop per tick (C9)
@@ -1104,7 +1798,8 @@ class Game(BaseGame):
         near = strip(c.team)
         for _ in range(6):
             x, y = self.rng.uniform(*near), self.rng.uniform(lo, hi)
-            if not any(rx - c.r < x < rx + rw + c.r and ry - c.r < y < ry + rh + c.r for rx, ry, rw, rh in ROCKS):
+            if not any(rx - c.r < x < rx + rw + c.r and ry - c.r < y < ry + rh + c.r
+                       for rx, ry, rw, rh in ROCKS + self._wrects):
                 break
         return x, y
 
@@ -1119,7 +1814,7 @@ class Game(BaseGame):
         ai["idle"] -= dt
         threat = any(not h["back"] and (o := self.chonks.get(h["o"])) and o.team != c.team  # a hook it can see (a0d3260)
                      and dist(h["x"], h["y"], c.x, c.y) < BOT_REACT * h["sp"]
-                     and (bank_of(h["x"]) == c.team or in_sight(c.x, c.y, h["x"], h["y"])) for h in self.hooks)
+                     and self.sees(c, h["x"], h["y"]) for h in self.hooks)
         if ai["idle"] <= 0 or threat:
             ai["idle"] = 0.0
             return False
@@ -1144,10 +1839,10 @@ class Game(BaseGame):
             gx, gy = ai["goal"]
             m = dist(c.x, c.y, gx, gy) or 1
             c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
-        # owner 2026-12-11: a bot sees what a player in its seat sees (the view's fog: its own bank, plus line of sight
-        # past the rocks on the far bank) and remembers the rest from when it last saw it
+        # owner 2026-12-11: a bot sees what a player in its seat sees (the view's fog: the one `sees`, C37) and
+        # remembers the rest from when it last saw it
         def sees(x, y, r=0.0):
-            return bank_of(x) == c.team or in_sight(c.x, c.y, x, y, r)
+            return self.sees(c, x, y, r)
 
         # dodge a hook coming at me (only one I can see)
         for h in self.hooks:
@@ -1168,6 +1863,8 @@ class Game(BaseGame):
                 mem.saw(e.pid, self.t, e.x, e.y, e.mx / m2 * e.speed, e.my / m2 * e.speed, low=e.hp < 0.4 * e.max_hp)
                 if e.dragged_by is None:
                     enemies.append(e)
+        if BOT_ITEMS and any(c.inv):
+            self._bot_items(c, dt, enemies, mem)
         if self._bot_second_hook(c, sees):
             return
         if self.snack and self.rng.random() < 0.3 and dist(c.x, c.y, self.snack["x"], self.snack["y"]) < c.hook_range:
@@ -1182,6 +1879,8 @@ class Game(BaseGame):
                 c.ax, c.ay = gx + self.rng.uniform(-45, 45), gy + self.rng.uniform(-45, 45)
                 if dist(c.x, c.y, gx, gy) < c.hook_range and c.cd <= 0 and self.rng.random() < BOT_BLIND_HOOK:
                     c.want_hook = True
+                    if c.mods.get("bouncy") and self.rng.random() < BOT_BOUNCY_AIM:  # off the nearer top/bottom edge
+                        c.ay = -c.ay if c.ay < H / 2 else 2 * H - c.ay
                 break
             return
         # the nearest, and a low-health one (its bar shows) counts as nearer
@@ -1258,6 +1957,63 @@ class Game(BaseGame):
             return True
         return False
 
+    # ---------------------------------------------------------------- vision (C37: one function for players and bots)
+    def sees(self, viewer, x, y, r=0.0) -> bool:
+        """What the chonk `viewer` (None = a watcher) sees: its own bank always; on the enemy bank and over the river
+        half there, a landed Flare's circle its team may see (its own team's; the enemy's too when `enemy_sees`; while
+        dead only if `works_while_dead`), else only its own line of sight past the rocks while alive. Used by view() and
+        by every bot decision (_bot_act, _bot_shielded_idle, dodging), so bots see exactly what a player in that seat
+        sees. (Inventory step 4 switches this to the owner's whole-bank fog.)"""
+        if viewer is None or bank_of(x) == viewer.team:
+            return True
+        if self._lit and self.lit(viewer, x, y, r):
+            return True
+        return viewer.alive and in_sight(viewer.x, viewer.y, x, y, r)
+
+    def lit(self, viewer, x, y, r=0.0) -> bool:
+        """(x, y, r) lies in a landed Flare the viewer's team may see (squared distances, O(flares): C38)."""
+        p = ITEMS["flare"]["params"]
+        if not viewer.alive and not p["works_while_dead"]:
+            return False
+        for f in self._lit:
+            if (f["tm"] == viewer.team or p["enemy_sees"]) and (x - f["x"]) ** 2 + (y - f["y"]) ** 2 <= (f["r"] + r) ** 2:
+                return True
+        return False
+
+    def sees_fx(self, viewer, e) -> bool:
+        """Whether a placed thing shows for `viewer`: its own team's always; an enemy Flare when `enemy_sees` or in
+        sight; an enemy Wall or totem like any object (sees); an enemy mine only inside a Flare it may see or within
+        `seen_within` of one of its live chonks (hook tips don't reveal mines)."""
+        if viewer is None or e["tm"] == viewer.team:
+            return True
+        k = e["k"]
+        if k == "flare":
+            return ITEMS["flare"]["params"]["enemy_sees"] or self.sees(viewer, e["x"], e["y"])
+        if k == "wall":
+            x, y, w, h = e["rect"]
+            return self.sees(viewer, e["x"], e["y"], max(w, h) / 2)
+        if k == "totem":
+            return self.sees(viewer, e["x"], e["y"], e["r"])
+        p = ITEMS["mines"]["params"]
+        if self._lit and self.lit(viewer, e["x"], e["y"], e["r"]):
+            return True
+        lim = p["seen_within"] ** 2
+        return any(c.team == viewer.team and c.alive and (c.x - e["x"]) ** 2 + (c.y - e["y"]) ** 2 <= lim
+                   for c in self.chonks.values())
+
+    def fx_on(self, viewer):
+        """C36: the placed things `viewer` sees, as short int rows [kind, team, x, y, n, t_left_tenths]: n = a Flare's
+        radius (0 while it flies), a Wall's hits left, a totem's body radius, a mine's 1 armed / 0 arming."""
+        out = []
+        for e in self.effects:
+            if not self.sees_fx(viewer, e):
+                continue
+            k = e["k"]
+            n = (e["r"] if e["land"] <= 0 else 0) if k == "flare" else e["hits"] if k == "wall" else \
+                e["r"] if k == "totem" else int(e["arm"] <= 0)
+            out.append([k, e["tm"], round(e["x"]), round(e["y"]), n, math.ceil(10 * e.get("t", 0))])
+        return out
+
     # ---------------------------------------------------------------- view
     def _row(self, c, pid):
         """One chonk in the state message: only what moves or isn't at its default (tech C3)."""
@@ -1273,6 +2029,8 @@ class Game(BaseGame):
             row["bf"] = sorted(c.buffs)
         if c.pid == pid and c.route:
             row["q"] = route.view(c.route, r1)
+        if c.thrown is not None:
+            row["th"] = round(c.thrown["t"], 1)
         return row
 
     def _blocks(self):
@@ -1294,9 +2052,7 @@ class Game(BaseGame):
         fog = me is not None
 
         def visible(x, y, r=0.0):
-            if not fog or bank_of(x) == me.team:
-                return True
-            return me.alive and in_sight(me.x, me.y, x, y, r)
+            return self.sees(me, x, y, r)
 
         def seen(c):
             return not fog or c.team == me.team or visible(c.x, c.y, c.r)
@@ -1314,6 +2070,13 @@ class Game(BaseGame):
             "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks if hook_seen(h)],
             "snack": self.snack and {"x": r1(self.snack["x"]), "y": r1(self.snack["y"]), "k": self.snack["kind"]},
         }
+        fx_on = self.fx_on(me)
+        if fx_on:
+            out["fx_on"] = fx_on
+        grapples = [[c.pid, r1(c.grapple["x"]), r1(c.grapple["y"]), c.grapple["st"][0]] for c in self.chonks.values()
+                    if c.grapple is not None and (not fog or c.team == me.team or visible(c.grapple["x"], c.grapple["y"]))]
+        if grapples:
+            out["grapples"] = grapples
         bv, roster, board = self._blocks()
         out["bv"] = bv
         rv0, bv0 = since if isinstance(since, list) and len(since) == 2 else (None, None)
@@ -1321,17 +2084,25 @@ class Game(BaseGame):
             out.update({"w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "limit": self.limit, "roster": roster})
         if bv0 != bv[1]:
             out["board"] = board
+        if pid in self._want_items:
+            self._want_items.discard(pid)
+            out["items"], out["items_v"] = ITEM_CATALOG, ITEMS_VERSION
         if me:
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "respawn": round(max(0, me.respawn), 1),
                          "cd": round(me.cd, 1), "range": me.hook_range, "x": r1(me.x), "y": r1(me.y),
-                         "gold": int(me.gold), "up": me.up, "shop": self.can_shop(me)}
+                         "gold": int(me.gold), "up": me.up, "shop": self.can_shop(me),
+                         "inv": [[s["item"], s["n"], math.ceil(10 * max(s["cd"], me.recast.get(s["item"], 0.0)))]
+                                 if s else 0 for s in me.inv]}
         return out
 
     def static(self):
         """Sent once per connection: the shops and every upgrade's text per level (tooltips come from the server)."""
         return {"shops": [list(r) for r in SHOPS], "price": SHOP_PRICE, "max": SHOP_MAX_LEVEL,
                 "stats": {s: {"label": STAT_LABELS[s], "levels": [stat_text(s, lv) for lv in range(SHOP_MAX_LEVEL + 1)]}
-                          for s in SHOP_STATS}}
+                          for s in SHOP_STATS},
+                # inventory (C36): the item catalog's version only; the client asks for the catalog ({act: "items"})
+                # when its cached copy has another version (the full text would push the join message past 8 KB)
+                "slots": INV_SLOTS, "items_v": ITEMS_VERSION}
 
     def summary(self):
         """Game-over screen: each team (winners first), every chonk's gold by source and levels per stat."""
@@ -1362,4 +2133,24 @@ class Game(BaseGame):
                            "bots": sum(1 for c in self.chonks.values() if c.team == t and c.pid in self.bots)} for t in (0, 1)],
                 "players": [{"bot": c.pid in self.bots, "team": c.team, "kills": c.kills, "deaths": c.deaths, "headshots": c.headshots,
                              "gold": {k: round(v, 1) for k, v in c.earned.items()}, "spent": c.spent,
-                             "unspent": round(c.gold, 1), "levels": dict(c.up)} for c in self.chonks.values()]}
+                             "unspent": round(c.gold, 1), "levels": dict(c.up), "items_bought": dict(c.items_bought),
+                             "items_used": dict(c.items_used)} for c in self.chonks.values()]}
+
+
+# C36: what the client shows per item (tooltip, shop cell, bar tile), sent on request and cached by version
+ITEM_CATALOG = {k: {"kind": v["kind"], "price": v["price"], "charges": v["charges"], "cap": v["cap"], "cd": v["cd"],
+                    "text": v["text"]} for k, v in ITEMS.items()}
+ITEMS_VERSION = format(zlib.crc32(json.dumps(ITEM_CATALOG, sort_keys=True).encode()), "08x")
+
+# C31: an item's effect is one entry here: `use(game, chonk, params, msg) -> bool` for anything cast from its slot,
+# `mods(params) -> dict` for a passive permanent (cached in Chonk.mods). Adding an item = one ITEMS row + one entry.
+EFFECTS = {
+    "flare": {"use": Game._use_flare},
+    "wall": {"use": Game._use_wall},
+    "totem": {"use": Game._use_totem},
+    "backhook": {"mods": dict},
+    "bouncy": {"mods": dict},
+    "grapple": {"use": Game._use_grapple},
+    "arm": {"use": Game._use_arm},
+    "mines": {"use": Game._use_mine},
+}
