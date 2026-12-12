@@ -959,6 +959,22 @@ dodged more, so matches run about a third longer. Bot dodge distance scales with
 - Tests: the hook passes through and hits the enemy behind; with nothing behind it reaches full range; one carrier
   per chonk every tick. The rate tool's "nothing" count is 0 by construction (smoke test asserts it).
 
+#### Step 8 build: ward, iron hook, grass (game-dev, 2026-12-12, art brief 7a5c19d5)
+- **Ward** (chonkShieldLogic.ts `Wards`): the cyan countdown ring is gone. A pale silver-blue bubble (#d6ecff, rim near
+  white, inside alpha <= 0.12) round the body, feet to just over the head, 1.3r each side. Pre-baked per size bucket
+  (rounded half-width, half-height, device px per unit) x 12 shimmer frames (one turn per 1.5 s); each frame is one
+  drawImage with globalAlpha. Alpha 1 until 2 s left, eases to 0.4 at 1 s, then 2 soft blinks to 0. A shield that
+  vanishes with > 0.25 s left pops (180 ms, grows 15%, fades). Both draw paths (3D orc and 2D fallback) use it.
+  BLOCKED text/burst keep SHIELD_COLOR #8fd3f4 (brief A: unchanged); the ward itself never uses it.
+- **Hook** (chonkArt.ts `drawMeatHook(g2, x, y, a, r)`): sized from the hook's hitbox r (game-designer): the curve's
+  outer diameter is 2r, centred on the hit point; the whole hook eye to curve is 3.0r; the shank and eye trail
+  back thinner and darker and are not in the hit test. Matte iron #3d3a36..#6a645c with a lighter top-left edge, blood
+  (#5a0e0e) only near the point, no black outline, a soft two-layer drop shadow down-right. Chain dark iron #403c37 with a
+  #5f5a53 highlight, ending at the hook's eye (`hookEye`). The old `max(22, r*2.4)` size is gone. Test: the drawn curve diameter = 2r at r 13 and 38.
+- **Grass**: no white specks; 4 loose clusters of 3-5 yellow flowers per tile (`flowerSpots`).
+- Review harness: arcade-frontend/tools/chonk-ward-review (record.py records the real server game, review.ts replays it
+  through chonk.ts, save.mjs drives headless Chrome over CDP, muted, with the 4x throttle for the perf rows).
+
 ## Inventory: 6 slots, consumable + permanent items (owner 2026-12-12, planning)
 
 Owner (verbatim): "in chonk sticks, the user should have 6 inventory slots. the shop should sell items that work if

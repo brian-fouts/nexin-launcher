@@ -1,5 +1,6 @@
 import { play } from "../audio";
 import { Blood, drawChain, drawMeatHook, drawRiverFlow } from "./chonkArt";
+import { hookEye } from "./chonkArtLogic";
 import { FogLayer, TerrainLayer, viewWorld } from "./chonkTerrain";
 import { chonkFit } from "./chonkFitLogic";
 import { blendById, color, Snapshots, toWorld, type Fit } from "../util";
@@ -14,7 +15,7 @@ import { Shop } from "./shop";
 import { CUE_PX, keepX, labelStack, stallFrame, stallPlace, toWorldBox, type Box, type Tag } from "./chonkStallLogic";
 import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respawnY, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
-import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
+import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
 import { HEADER, headerBox, toastTop } from "./chonkHudLogic";
 import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast, headshotTextY,
@@ -63,6 +64,7 @@ export default function chonk(c: GameCtx): GameClient {
   let hsStore: Storage | null = null;
   try { hsStore = window.localStorage; } catch { /* no storage: once per page */ }
   const hsTip = new HeadshotTip(hsStore); // step 7: "Hook the dragged enemy for a HEADSHOT", once per game
+  const wards = new Wards(); // step 8: the spawn-shield ward bubbles (pre-baked, one drawImage per shielded orc)
   const radiusOf = new Map<string, number>(); // display name -> last seen radius (<= 10 chonks)
   let lastG: any = null; // the last full state: the server sends board and map only when they change (tech C3)
   const avail = new ShopAvailability();
@@ -141,6 +143,7 @@ export default function chonk(c: GameCtx): GameClient {
         if (text) shell.showTip(text, HEADSHOT_TIP_ID, () => hsTip.seen(), () => hsTip.cut());
       }
       for (const ch of g.chonks as any[]) radiusOf.set(ch.n, ch.r); // the victim's size for HEADSHOT's place (gone once dead)
+      wards.update(g.chonks, now); // a shield gone with time left pops (an early break)
       for (const e of events) {
         if (e.k === "throw") {
           play("whoosh1|whoosh2", { vol: 0.4 });
@@ -245,10 +248,11 @@ export default function chonk(c: GameCtx): GameClient {
       for (const hk of g.hooks) {
         const o: any = pos.get(hk.o);
         if (o) { // (an unseen thrower's hook comes out of the fog without its chain)
-          drawChain(g2, o.x, o.y, hk.x, hk.y);
           if (Math.hypot(hk.x - o.x, hk.y - o.y) > 4) hookAngle.set(hk.o, Math.atan2(hk.y - o.y, hk.x - o.x));
+          const [ex, ey] = hookEye(hk.x, hk.y, hookAngle.get(hk.o) ?? 0, hk.r); // the chain runs to the hook's eye
+          drawChain(g2, o.x, o.y, ex, ey);
         }
-        drawMeatHook(g2, hk.x, hk.y, hookAngle.get(hk.o) ?? 0, Math.max(22, hk.r * 2.4));
+        drawMeatHook(g2, hk.x, hk.y, hookAngle.get(hk.o) ?? 0, hk.r); // step 8: the curve is the hitbox (diameter 2r)
       }
       const me = g.me;
       const dt = Math.min(0.1, (now - lastFrame) / 1000);
@@ -270,7 +274,7 @@ export default function chonk(c: GameCtx): GameClient {
         const mine = ch.id === me?.id;
         const r = ch.r;
         if (orcs.ready) { // the orc is drawn; the shield, my ring, health and name go over it
-          drawShield(g2, ch.x, ch.y - r, r * 1.6, ch.sh); // spawn shield: a countdown ring from `sh` (seconds left)
+          wards.draw(g2, ch.id, ch.x, ch.y - headAbove(r) - 4, ch.y + r * 0.35, r * 1.3, fit.s * dpr, now); // the spawn-shield ward round the body
           if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.ellipse(ch.x, ch.y, r + 9, r * 0.6 + 7, 0, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
           const top = ch.y - headAbove(r); // over the orc's head
           bar(g2, ch.x, top - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
@@ -297,7 +301,7 @@ export default function chonk(c: GameCtx): GameClient {
         g2.strokeStyle = "#8d5524"; g2.lineWidth = 4; // the stick
         g2.beginPath(); g2.moveTo(r * 0.2, r * 0.8); g2.lineTo(r + 14, r * 0.8); g2.stroke();
         g2.restore();
-        drawShield(g2, ch.x, ch.y, r + 6, ch.sh);
+        wards.draw(g2, ch.id, ch.x, ch.y - r - 5, ch.y + r + 5, r * 1.3, fit.s * dpr, now);
         if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.arc(ch.x, ch.y, r + 9, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
         bar(g2, ch.x, ch.y - r - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
         if (mine) drawMyLabels(g2, ch, ch.y - r - 17, ch.y + r + 22, seen, avoid, now);

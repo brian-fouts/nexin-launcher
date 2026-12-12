@@ -2,7 +2,7 @@
 // good. the walls should look good. and the hook needs to be cool and scary looking ... a meat hook on a chain and when
 // you hit someone with it, blood should erupt out of the target"). After the owner's Pudge Wars shots: sunlit grass,
 // ragged mud banks, a deep violet-blue river, rocky outcrops. CC0 textures are the ice games' (public/art-textures/ice).
-import { bloodBurst, chainLinks, stepDrops, type Drop } from "./chonkArtLogic";
+import { HOOK_CURVE, HOOK_EYE, bloodBurst, chainLinks, flowerSpots, hookScale, stepDrops, type Drop } from "./chonkArtLogic";
 import { hash } from "./castleGround";
 
 const TEX = "/art-textures/ice/";
@@ -17,7 +17,8 @@ function img(name: string): HTMLImageElement | null {
 export const rockImage = () => img("rock_color.jpg");
 
 let grass: HTMLCanvasElement | null = null;
-/** A 256 px grass tile: the CC0 grass, brightened toward the references' green, with tufts and little yellow flowers. */
+/** A 256 px grass tile: the CC0 grass, brightened toward the references' green, with tufts and a few clusters of
+ *  little yellow flowers. */
 function grassTile(): HTMLCanvasElement | null {
   if (grass) return grass;
   const base = img("grass_color.jpg");
@@ -32,9 +33,8 @@ function grassTile(): HTMLCanvasElement | null {
     g.strokeStyle = `rgba(${40 + hash(i, 3) * 40},${110 + hash(i, 4) * 60},30,.8)`; g.lineWidth = 1;
     for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + k * 2.5, y - 5 - hash(i, 5) * 3); g.stroke(); }
   }
-  for (let i = 0; i < 14; i++) { // flowers
-    const x = hash(i, 7) * 256, y = hash(i, 8) * 256;
-    g.fillStyle = hash(i, 9) < 0.7 ? "#ffe066" : "#fff"; g.beginPath(); g.arc(x, y, 1.6, 0, Math.PI * 2); g.fill();
+  for (const f of flowerSpots(hash)) { // step 8: yellow flowers in loose clusters, no white specks (they read as snow)
+    g.fillStyle = f.color; g.beginPath(); g.arc(f.x, f.y, f.r, 0, Math.PI * 2); g.fill();
   }
   return (grass = c);
 }
@@ -271,63 +271,84 @@ export function drawRock(g2: CanvasRenderingContext2D, x: number, y: number, w: 
   for (let k = 0; k < w / 10; k++) { g2.beginPath(); g2.arc(x + 6 + k * 10 + hash(k, x) * 4, y + 3, 2.5 + hash(k, y) * 2, 0, Math.PI * 2); g2.fill(); }
 }
 
-/** The chain from the thrower to the hook: iron links, alternating flat and edge-on. */
+/** The chain colours (step 8, brief B): dark worn iron, a touch lighter than the hook so it reads over the river. */
+export const CHAIN_IRON = { body: "#403c37", lit: "#5f5a53" };
+
+/** The chain from the thrower to the hook: dark iron links, alternating flat and edge-on. */
 export function drawChain(g2: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
   for (const l of chainLinks(x0, y0, x1, y1, 9)) {
     g2.save(); g2.translate(l.x, l.y); g2.rotate(l.a);
-    g2.strokeStyle = "#1c1c1c"; g2.lineWidth = 3.5;
-    if (l.edge) { g2.beginPath(); g2.moveTo(-6, 0); g2.lineTo(6, 0); g2.stroke(); g2.strokeStyle = "#8d8d8d"; g2.lineWidth = 1.5; g2.stroke(); }
-    else { g2.beginPath(); g2.ellipse(0, 0, 6.5, 3.5, 0, 0, Math.PI * 2); g2.stroke(); g2.strokeStyle = "#9a9a9a"; g2.lineWidth = 1.5; g2.stroke(); }
+    g2.strokeStyle = CHAIN_IRON.body; g2.lineWidth = 3.5;
+    if (l.edge) { g2.beginPath(); g2.moveTo(-6, 0); g2.lineTo(6, 0); g2.stroke(); g2.strokeStyle = CHAIN_IRON.lit; g2.lineWidth = 1; g2.stroke(); }
+    else { g2.beginPath(); g2.ellipse(0, 0, 6.5, 3.5, 0, 0, Math.PI * 2); g2.stroke(); g2.strokeStyle = CHAIN_IRON.lit; g2.lineWidth = 1; g2.stroke(); }
     g2.restore();
   }
 }
 
-/** The blade of the hook as a closed outline (hook-local units, flying toward +x): a shank, then a curve that tapers to
- *  a needle point (owner: "they just look like a J. they arent sharp. they should be sharp, and stained with blood"). */
+/** The hook's curve as a closed outline (hook-local units, flying toward +x): from the top of the curve round to a
+ *  needle point (owner: "they should be sharp, and stained with blood"). The shank is drawn apart (drawMeatHook). */
 export function hookOutline(steps = 18): [number, number][] {
-  const cx = 6, cy = 10, R = 10, sweep = Math.PI * 1.32;
-  const outer: [number, number][] = [[-12, -3.4]], inner: [number, number][] = [[-12, 3.4]];
+  const { cx, cy, R, w: W } = HOOK_CURVE, sweep = Math.PI * 1.32;
+  const outer: [number, number][] = [], inner: [number, number][] = [];
   for (let k = 0; k <= steps; k++) {
-    const t = k / steps, th = -Math.PI / 2 + t * sweep, w = 3.4 * Math.pow(1 - t, 0.75); // full width, then to nothing
+    const t = k / steps, th = -Math.PI / 2 + t * sweep, w = W * Math.pow(1 - t, 0.75); // full width, then to nothing
     outer.push([cx + Math.cos(th) * (R + w), cy + Math.sin(th) * (R + w)]);
     inner.push([cx + Math.cos(th) * (R - w), cy + Math.sin(th) * (R - w)]);
   }
   return [...outer, ...inner.reverse().slice(1)]; // the last outer point is the tip (width 0)
 }
 
-/** The meat hook: a heavy, needle-sharp barbed steel hook, its curve and point stained with blood, pointing the way it
- *  flies (`a`). */
-export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number, a: number, size: number) {
-  const s = size / 14;
-  g2.save(); g2.translate(x, y); g2.rotate(a); g2.scale(s, s);
-  g2.lineCap = "round"; g2.lineJoin = "miter";
-  // eye where the chain attaches
-  g2.strokeStyle = "#1b1b1b"; g2.lineWidth = 5; g2.beginPath(); g2.arc(-16, 0, 4.5, 0, Math.PI * 2); g2.stroke();
-  g2.strokeStyle = "#8a8a8a"; g2.lineWidth = 2; g2.beginPath(); g2.arc(-16, 0, 4.5, -2.4, -0.6); g2.stroke();
+/** The hook's iron (step 8, brief B): dark worn matte iron, a softer lighter edge on the outside of the curve. */
+export const HOOK_IRON = { dark: "#3d3a36", mid: "#524d47", light: "#6a645c", edge: "rgba(150,142,130,.55)", blood: "#5a0e0e" };
+
+/** The meat hook, sized to its hitbox (step 8): the curve's outer diameter is 2r and is centred on the hook's hit point;
+ *  the shank and eye trail back toward the thrower (thinner, darker: not part of the hit test), about 3r eye to curve.
+ *  Dark worn matte iron, blood only near the point, no outline: a soft drop shadow down-right separates it from
+ *  water and grass. Points the way it flies (`a`). */
+export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number, a: number, r: number) {
+  const s = hookScale(r), { cx, cy, R } = HOOK_CURVE;
   const pts = hookOutline();
   const blade = () => { g2.beginPath(); pts.forEach(([px, py], k) => (k ? g2.lineTo(px, py) : g2.moveTo(px, py))); g2.closePath(); };
-  // polished steel along the shank, going to clotted red round the curve and on the point
-  const steel = g2.createLinearGradient(-12, -6, 14, 18);
-  steel.addColorStop(0, "#f1f3f5"); steel.addColorStop(0.3, "#9aa0a6"); steel.addColorStop(0.55, "#5a2420");
-  steel.addColorStop(0.8, "#8c0d0d"); steel.addColorStop(1, "#4a0505");
-  g2.fillStyle = steel; blade(); g2.fill();
-  g2.strokeStyle = "#101010"; g2.lineWidth = 1.4; blade(); g2.stroke();
-  // a bright cutting edge on the inside of the curve, up to the point
-  g2.strokeStyle = "rgba(255,255,255,.75)"; g2.lineWidth = 0.9;
-  g2.beginPath(); g2.arc(6, 10, 7.4, -Math.PI / 2 + 0.25, -Math.PI / 2 + Math.PI * 1.15); g2.stroke();
-  // the barb: a second sharp spike just behind the point, raking backwards
-  const tip = pts[Math.floor(pts.length / 2)];
-  const th = -Math.PI / 2 + Math.PI * 1.05, bx = 6 + Math.cos(th) * 8, by = 10 + Math.sin(th) * 8;
-  g2.fillStyle = "#7a0c0c"; g2.strokeStyle = "#101010"; g2.lineWidth = 1.2;
-  g2.beginPath(); g2.moveTo(bx + 1.5, by - 1.5); g2.lineTo(bx - 6, by + 4.5); g2.lineTo(bx + 2.5, by + 1.5); g2.closePath(); g2.fill(); g2.stroke();
-  // blood: wet drips running off the point and the curve
-  g2.fillStyle = "rgba(150,8,8,.95)";
-  for (const [dx, dy, r] of [[tip[0], tip[1] + 1.5, 1.6], [tip[0] + 0.6, tip[1] + 4.2, 1.1], [14.5, 13, 1.5], [12.8, 17.5, 1.2], [3, 20.5, 1.3]] as const) {
-    g2.beginPath(); g2.arc(dx, dy, r, 0, Math.PI * 2); g2.fill();
+  const shank = () => { g2.beginPath(); g2.moveTo(HOOK_EYE.x + HOOK_EYE.r - 0.5, 0); g2.lineTo(cx + 0.5, cy - R); };
+  g2.save(); g2.translate(x, y);
+  for (const [dx, dy, al] of [[2.6, 3.2, 0.16], [1.6, 2, 0.2]] as const) { // the soft drop shadow (screen down-right)
+    g2.save(); g2.translate(dx * s, dy * s); g2.rotate(a); g2.scale(s, s); g2.translate(-cx, -cy);
+    g2.fillStyle = `rgba(0,0,0,${al})`; g2.strokeStyle = `rgba(0,0,0,${al})`; g2.lineCap = "round";
+    blade(); g2.fill(); g2.lineWidth = 3; shank(); g2.stroke();
+    g2.lineWidth = 2.4; g2.beginPath(); g2.arc(HOOK_EYE.x, 0, HOOK_EYE.r, 0, Math.PI * 2); g2.stroke();
+    g2.restore();
   }
-  g2.fillStyle = "rgba(255,255,255,.35)"; g2.beginPath(); g2.arc(14, 12.4, 0.5, 0, Math.PI * 2); g2.fill(); // a glint on the wet blood
+  g2.rotate(a); g2.scale(s, s); g2.translate(-cx, -cy); // the curve's centre on the hit point
+  g2.lineCap = "round"; g2.lineJoin = "round";
+  // shank and eye: secondary, thinner and darker than the curve
+  g2.strokeStyle = "#2e2b28"; g2.lineWidth = 2.6; shank(); g2.stroke();
+  g2.strokeStyle = "#2e2b28"; g2.lineWidth = 2.2; g2.beginPath(); g2.arc(HOOK_EYE.x, 0, HOOK_EYE.r, 0, Math.PI * 2); g2.stroke();
+  g2.strokeStyle = "rgba(120,113,104,.6)"; g2.lineWidth = 0.8; g2.beginPath(); g2.arc(HOOK_EYE.x, 0, HOOK_EYE.r, -2.4, -0.7); g2.stroke();
+  // the curve: matte iron, darker toward the point
+  const iron = g2.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+  iron.addColorStop(0, HOOK_IRON.light); iron.addColorStop(0.45, HOOK_IRON.mid); iron.addColorStop(1, HOOK_IRON.dark);
+  g2.fillStyle = iron; blade(); g2.fill();
+  // a soft lighter edge on the outside of the curve, top-left (where the light comes from)
+  g2.strokeStyle = HOOK_IRON.edge; g2.lineWidth = 0.9;
+  g2.beginPath(); g2.arc(cx, cy, R + HOOK_CURVE.w - 0.6, -Math.PI * 0.95, -Math.PI * 0.35); g2.stroke();
+  // two faint scratches
+  g2.strokeStyle = "rgba(160,152,140,.35)"; g2.lineWidth = 0.5;
+  g2.beginPath(); g2.moveTo(cx + 2, cy - R - 1.2); g2.lineTo(cx + 5, cy - R - 0.4); g2.moveTo(cx + R + 1, cy - 2); g2.lineTo(cx + R + 1.6, cy + 1.5); g2.stroke();
+  // the barb behind the point, raking backwards (iron)
+  const tip = pts[HOOK_TIP_INDEX];
+  const th = -Math.PI / 2 + Math.PI * 1.05, bx = cx + Math.cos(th) * 8, by = cy + Math.sin(th) * 8;
+  g2.fillStyle = HOOK_IRON.dark;
+  g2.beginPath(); g2.moveTo(bx + 1.5, by - 1.5); g2.lineTo(bx - 6, by + 4.5); g2.lineTo(bx + 2.5, by + 1.5); g2.closePath(); g2.fill();
+  // blood near the point only: a dark smear and a few drips
+  g2.fillStyle = HOOK_IRON.blood;
+  for (const [dx, dy, rr] of [[tip[0], tip[1] + 1.4, 1.3], [tip[0] + 0.5, tip[1] + 3.8, 0.9], [bx - 1.5, by + 2.5, 1.1]] as const) {
+    g2.beginPath(); g2.arc(dx, dy, rr, 0, Math.PI * 2); g2.fill();
+  }
   g2.restore();
 }
+
+/** hookOutline(18)'s tip: the last outer point. */
+export const HOOK_TIP_INDEX = 18;
 
 /** Blood: eruptions that fly and land as splatter, which fades after a while. */
 export class Blood {
