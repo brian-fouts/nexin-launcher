@@ -329,3 +329,14 @@ Build review step 5 (4d4e038b + 22087fa9, 2026-12-12): PASS.
      scratch state object per Gunner.
   2. Older A1 debts, from before this step: `new THREE.Vector3` per shot (flintlockGunner.ts:181) and
      `facing()`'s `.clone()` (129). Replace both with module scratch vectors.
+
+Build review step 3 (8aae83f6 + e1ad24b4, 2026-12-12): PASS.
+- J11 PASS: the L1/L2 vitest counts are Old Fort 11 calls / 40,952 tris and Quarry 12 / 30,880 (limits 24 / 150k).
+  B1 with 12 Gunners: Old Fort 34-38 calls / 86k tris / 30-31 geometries / 33 textures, Quarry 23 / 74k / 25 / 31
+  (R1 ≤ 80, R2 ≤ 300k). Recorded in the commit.
+- J12 PASS: `test_J12_every_tile_is_reachable_and_escapable_from_every_spawn` builds the forward and reverse
+  walk + jump graph for both arenas. No designed gap is a pit, and a missed jump walks back up in ≤ 3.84 s.
+- J6 on the new maps PASS: `test_edges_build_in_20_ms_and_a_field_in_5_ms_J6` is parametrised over both arenas
+  and passed in the 975-test run.
+- Still open, for the next flintlock.py step: the ≤ 2 ms/tick whole-step assert and the 256-entry LRU on
+  `Arena._fields`.
