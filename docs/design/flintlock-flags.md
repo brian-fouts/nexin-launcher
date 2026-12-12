@@ -112,3 +112,19 @@ Not map work; if this step leaves `flintlock.py` alone, they stay open for the n
 6. J11 numbers (L1/L2 vitest, B1 counts, both arenas) in the commit message.
 7. Live: each gap is crossed by a running jump, a short jump lands on the gap floor alive, bots use the new edges
    (jump counts in a 5-minute 12-bot match on each arena, Old Fort above today's 12).
+
+### Step 3 review (game-designer, 2026-12-12): FAIL on Old Fort, fix=level-designer
+
+Checked 8aae83f6 with the test's own helpers. Quarry passes everything (gain 11.3%, bots 10.61 s and jump a designed
+gap each way: (10,13)->(15,13) out, (29,13)->(24,13) back). Old Fort: margins, G1b, G5, missed jump, GRACE_R and J12
+pass, but the flag run never touches a designed gap. Jump time 8.38 s and gain 6.5% are identical to before the step
+(the gain comes from old cliff drops), and the bots' flag route uses no jump at all either way (8.96 s = walking).
+The run goes along the level-0 corridors (rows 5 and 17-18, cols 10-29), so the new gaps sit on platforms nobody
+needs. That misses the owner's "usually off a ledge to another platform" and Done means 7 (Old Fort jumps > 12).
+
+Added targets (both arenas; Quarry already meets them):
+- **G1c:** the jump-optimal flag run (each team, each way) crosses at least one designed gap, and the designed gaps
+  alone are worth >= 5% of the walking time (gain with all edges minus gain with only non-designed edges).
+- **G1d:** the bots' flag route (`bot_time`) is >= 5% faster than walking and crosses >= 1 designed gap each way.
+- G1a (<= 15%) and G1b (walking after <= 9.86 s) still hold. One way to get there: make the centre crossing a
+  level-1 lane (spurs/outer platform) with the gap on it, and leave the level-0 floor as the longer walk-around.
