@@ -100,9 +100,17 @@ greyscale value on the masked region.
 
 Darker hide keeps its hue (multiply value, saturation +5% at most): beasts look older and harder, not black.
 
-**Size.** L10 drawn scale <= 1.63x, server unit radius unchanged. Per-kind cap: an L10 Troll and Minotaur (and any
-kind) stay **shorter than the castle gate/wall top**: drawn max scale = min(1.63, 0.9 x castle wall height / kind
-height), measured by the artist from the castle recipe and written in the code with that formula.
+**Size** (restated 2026-12-12, owner's minimum "make them bigger" overrides the old gate cap). The old rule
+min(1.63, 0.9 x wall top / height) came out below 1 for every kind (wall top 47.6 units; a Grunt is 80 at L1), so
+nothing grew: dropped. New rule, per kind, relative to its own L1 size, linear in level:
+`scale(lvl) = 1 + (S10 - 1) x (lvl - 1) / 9`, with `S10 = clamp(140 / L1 height, 1.35, 1.63)`.
+Every kind grows at least 1.35x by L10 and at most 1.63x, and no L10 unit is drawn taller than ~140 game units (~91
+css px at the game camera), so the big kinds grow less: Grunt 80 -> 130 (1.63), Goblin 62 -> 101 (1.63), Archer 72 ->
+117 (1.63), Shaman 84 -> 137 (1.63), Centaur 88 -> 140 (1.59), Minotaur 92 -> 140 (1.52), Troll 100 -> 140 (1.40),
+fliers 1.63 (Dragon 60, Harpy 76), Catapult Wagon by its height with the same formula. Server unit radius unchanged.
+Units are already taller than the castle walls at L1 (the game's readable-unit scale), so the check is the lane and
+the keep instead: an L10 Troll or Minotaur stays shorter than the castle keep's roof peak and doesn't hide the
+paving lane or units behind it.
 
 **Clip rate.** Walk/run playback x 1/scale per unit (same instance data, written at slot assign): feet stay planted
 at every level. Fliers' wingbeat x 1/sqrt(scale), never below 0.8 (bigger wings beat slower, still always beating).
@@ -120,7 +128,7 @@ grey-ochre `#b9ad97` at alpha 0.55, puffs out low from the building's base and r
 - Menagerie Buildings group: a level control 1-10 per building kind (step 4); flagged for the owner, unflag on OK.
 - Menagerie creatures: each Castle Squabble unit at L1/L4/L7/L10 side by side, gaits playing (step 5).
 - Review images the artist sends (step 4): every kind at L1/L4/L7/L10 at the game camera (1.4 px/unit sheet and the
-  1512x860 game zoom), one owner colour on grass and one on paving, and L10 of each kind next to the castle gate with
+  1512x860 game zoom), one owner colour on grass and one on paving, and L10 of each kind next to the castle with
   an L10 Troll. Step 5: `scripts/art-motion.py` per kind at L1 and L10 (side + game camera), a clump of 8 L10 Grunts
   at the game camera, and the live puff.
 
@@ -149,7 +157,9 @@ Units (step 6, in motion):
    fittings on the Wagon; the owner pigment unchanged at every tier; no glow.
 7. L10 units walk/run with planted feet (side view, no skating); fliers keep a continuous wingbeat, slower but not
    below 0.8x; attacks unchanged.
-8. An L10 Troll and an L10 Minotaur next to the castle gate: shorter than the gate/wall top; neither hides the lane.
+8. Every kind is visibly bigger at L4, L7 and L10 than at L1 (L10 at least 1.35x, at most 1.63x, at most ~140 game
+   units tall, per the Size rule); an L10 Troll and Minotaur by the castle stay below the keep's roof peak and don't
+   hide the lane.
 9. A clump of 8 L10 Grunts at the game camera is countable (heads counted within +-1).
 10. Level-up reads as a dust puff and a short settle on the building; no flash, ring, light or text.
 11. CREDITS lists the code-made pieces; Menagerie shows building levels 1-10 and units at L1/L4/L7/L10, flagged.
