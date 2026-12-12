@@ -848,7 +848,7 @@ class Game(BaseGame):
                 self.emit("block", x=v.x, y=v.y)
                 return
             o2.headshots += 1
-            fx = {"x": v.x, "y": v.y, "by": o2.name, "v": v.name}
+            fx = {"x": r1(v.x), "y": r1(v.y), "by": o2.name, "v": v.name}
             if o1 is not None and o1.team == o2.team:
                 fx["with"] = o1.name
             if h1 is not None:

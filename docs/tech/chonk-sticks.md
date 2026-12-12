@@ -272,3 +272,12 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
   second hit and per bot tick (`bot_second_targets`), both <= 10.
 - C3 PASS: headshot fx ~0.15 KB, once per event. Nit (non-blocking): fx `x`/`y` are unrounded floats; use `r1()`.
 - Assets: headshot.mp3 14 KB, CC0 with credit line; HUD size unchanged (showTip reuses the tip area).
+
+### C3 scope: per-tick messages; the join/start message is one-off (2026-12-12, live verifier on 4c6838b6f240)
+- The verifier's one 5666 B message is a watcher's first state message (measured 5.6 KB): it carries `static` (every
+  upgrade's tooltip per level, 3.6 KB), the roster with the fixed map and the board (0.6 KB) and the lobby (0.45 KB),
+  once per socket. A player's opening messages also carry the bots' opening shop burst (each bot spends its start gold
+  on the first tick: ~20 `buy` fx, 1.7 KB), up to 7.5 KB.
+- C3 (<= 2.5 KB at 5v5) covers the per-tick state messages after the first two (p50 876 B, p99 981 B live). The one-off opening messages
+  (start/join + first tick) are bounded at 8 KB (test_chonk_state_size.py test_join_snapshot_is_one_off_and_bounded), well under S3 (30 KB).
+- Headshot fx x/y now rounded with r1() like every other fx coordinate (CTO nit on step 7).

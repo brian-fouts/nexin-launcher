@@ -69,6 +69,9 @@ def test_classic_enemy_drags_teammate_hooks_is_headshot():
     e = next(e for e in g.fx if e["k"] == "headshot")
     assert e["by"] == b.name and e["with"] == a.name and e["v"] == c.name
     assert set(e) <= {"k", "x", "y", "by", "v", "with", "x1", "y1", "x2", "y2"}  # positions + display names only (C30)
+    for k in ("x", "y", "x1", "y1", "x2", "y2"):  # fx coordinates are rounded to 0.1 like every other fx
+        if k in e:
+            assert e[k] == round(e[k], 1)
     kill = next(e for e in g.fx if e["k"] == "kill")
     assert (kill["x"], kill["y"]) == (round(c.x, 1), round(c.y, 1))  # the death plays where V was
     carriers_ok(g)

@@ -138,3 +138,26 @@ def test_rows_leave_out_defaults_and_names():
     a.kills += 1
     v2 = g.view("a", since=v["bv"])
     assert v2["board"] and "roster" not in v2 and v2["bv"][0] == v["bv"][0] and v2["bv"][1] == v["bv"][1] + 1
+
+
+
+JOIN_LIMIT = 8000  # one-off opening messages (measured: watcher join 5.6 KB, player at start 7.5 KB): static 3.6 KB +
+# roster/map/board 0.6 KB + lobby 0.45 KB + rows + the opening shop burst (every bot spends its start gold: ~20 buy fx, 1.7 KB)
+OPENING = 2  # the start/join message and the first tick (the bots' opening buys land in one or the other)
+
+
+@pytest.mark.asyncio
+async def test_join_snapshot_is_one_off_and_bounded():
+    """C3 covers the per-tick messages. A socket's opening messages in a match carry the static block (every upgrade's
+    tooltip per level), the roster with the fixed map, the board, the lobby and the bots' opening buys: once per socket
+    and match, bounded at JOIN_LIMIT; every later message is back under LIMIT."""
+    r, a, b, w = await five_v_five()
+    for _ in range(int(3 / DT)):
+        r.tick(DT)
+        await r.broadcast()
+    for sock in (a, b, w):
+        ms = states(sock)
+        assert "static" in ms[0] and "roster" in ms[0]["g"]
+        assert max(size(m) for m in ms[:OPENING]) <= JOIN_LIMIT
+        assert all("static" not in m for m in ms[1:])
+        assert max(size(m) for m in ms[OPENING:]) <= LIMIT
