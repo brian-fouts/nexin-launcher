@@ -1019,6 +1019,19 @@ no hotkeys on W A S D; no unused screen space.
   mid-pull: the enemy hook wins (pull cancelled, normal drag). The designers set range, speed, pull speed,
   cooldown, whether casting ends the spawn shield (default yes), whether the grapple tip reveals fog, and whether
   you can throw your hook while being pulled.
+- Item 6, **Giant's Arm** (permanent; owner's name "tiny's arm", renamed to avoid another game's hero, owner can
+  rename), owner verbatim: "tiny's arm (permanent) - when a user has this, they get an extra skill. this skill allows
+  them to throw a pudge to another pudge within a range. it does damage to a thrown enemy as well to an enemy that a
+  pudge was thrown onto. you may throw friendly pudge. a use case for this is throwing a team mate to someone in the
+  river or to the enemy side so they can be there without having been hooked" ("pudge" = chonk). Readings (defaults):
+  cast with its own slot key: it grabs the chonk nearest the cursor within grab range (ally or enemy, not yourself)
+  and throws it onto the target chonk nearest the cursor within throw range; the thrown chonk lands next to the
+  target (free spot, also in the river or on the enemy bank) and stays there as with a drag. Damage: a thrown enemy
+  takes damage, and an enemy it lands on takes damage; allies take none (neither thrown nor landed on). Shielded
+  chonks can't be grabbed by an enemy or damaged by a landing; casting ends your own shield. A chonk in flight can't
+  be hooked and can't act; a thrown ally landing on the enemy bank reveals fog around it (Q2 ally rule). Walls and
+  the fountain don't stop the throw (it's lobbed); a landing spot inside them is pushed out. Grabbing a chonk that
+  is being dragged by a hook releases that hook.
 - Fountain (owner verbatim, 2026-12-12): "there will be a fountain in the middle of the water. hooks bounce off of it
   at an angle that makes sense for circle based collisions. players cannot walk through it, but the river should be
   wide enough relative to the fountain to leave enough room to squeeze around it". A circle at the river centre
@@ -1070,6 +1083,9 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    - Grappling hook: range, flight speed, pull speed, cooldown, fog reveal of its tip (yes/no), hook throw
      allowed mid-pull (yes/no); value model: mobility (escape/flank seconds) x kill gold; KD in the 0.8-1.25 band
      with it; combos checked (grapple to a Wall on the enemy side + Backhook/Bouncy).
+   - Giant's Arm: grab range, throw range, flight time, damage to the thrown enemy and to the enemy landed on (no
+     kill from full HP by one throw; with hook + chomp stays inside the existing hits-to-kill bands), cooldown,
+     price; KD band 0.8-1.25; combos checked (throw an ally across then Backhook/Bouncy, throw onto a Grappler).
    - Fountain: radius vs RIVER_W (548) by math so a max-size chonk (r 40) passes on either side with margin;
      reflection is the circle normal; whether a returning/dragging hook is blocked (default no); snack lane clear
      of it; its effect on hook-hit odds and the Bouncy back-wall shot (it sits on the straight line between banks).
@@ -1100,6 +1116,11 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
      test, the same obstacle list), pulls the caster to just outside the obstacle; cancelled if the caster is
      hooked, dies or the Wall it holds breaks; the pull uses `_walk`'s pushes so it never ends inside anything.
      The fountain part lands in step 4 (until then it attaches to Walls only).
+   - Giant's Arm: an active cast on its slot: grab target and landing target re-validated server-side (range,
+     alive, not self, shield), a timed "thrown" state (untargetable, no input) ending in the landing spot found by
+     the spawn free-spot search around the target, `_on_bank` not applied to the landing (lands across the river
+     too) and from then on the chonk belongs on that bank as after a drag; damage through `_damage` (kills credit
+     the thrower); releases any hook carrying the grabbed chonk.
    - Validation (C33): slot int (not bool) 0-5, item whitelist, NaN/inf refused, targets clamped to range, at most
      1 use per chonk per tick, everything refused after the match ends. Sell (C34): floor(0.5 x price x
      charges_left / charges).
@@ -1111,7 +1132,10 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    return catches an enemy / rescues a teammate, cargo means no catch, shielded not caught, catches after a bounce,
    selling turns it off; grapple: ignores chonks, attaches to a Wall (and the fountain from step 4), not to map
    edges or stalls, pulls the caster to the attach point, cancelled when hooked / dead / Wall broken, cooldown,
-   sell = no cast; bouncy: range +50% per bounce up to the cap, many bounces, no Bouncy = one bounce as today,
+   sell = no cast; giant's arm: throws an ally across the river onto an enemy (lands next to it, no damage to the
+   ally, damage to the enemy), throws an enemy onto an enemy (both damaged), out of range refused, self refused,
+   shielded enemy not grabbable, in-flight chonk not hookable, landing never inside a Wall/fountain/stall/chonk,
+   kill credit to the thrower, a dragged chonk grabbed frees the hook; bouncy: range +50% per bounce up to the cap, many bounces, no Bouncy = one bounce as today,
    **real map geometry: a base chonk with Bouncy (hook length 0) standing on its own bank has a throw angle that
    bounces off its own back wall, then the enemy's back wall, and hits an enemy standing mid-bank from behind**
    (pure ray trace of the hook path, no game ticks), and with Bouncy + Backhook the return catches);
@@ -1154,7 +1178,8 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    stall, a slight owner/team pigment shift; planting motion; splinters on each hit and visible damage states
    10 -> 0; a crumble when it goes. Own Menagerie Effects entry; motion review + an owner GIF. Deploy after each pass.
 7. **Hook tells + item icons** (art-director brief -> artist -> art-director review; arcade-frontend) (A3, A4, R5).
-   Grappling hook: a light grapnel on a rope, visibly not the meat hook, with a throw, a bite on attach and a
+   Giant's Arm: grab-and-lob motion for the thrower and a tumbling thrown chonk with an impact puff on landing
+   (motion review, owner GIF). Grappling hook: a light grapnel on a rope, visibly not the meat hook, with a throw, a bite on attach and a
    pull pose (motion review). Backhook: a visible reverse barb on the hook head while held, a flash on a return catch. Bouncy: a bounce spark
    and a visible cue that the hook grew (chain brightens/lengthens) per bounce. Icons: separate
    `public/sprites/chonk-sticks/items.json` atlas, 160 px frames, 3 x 3, <= 512 x 512 and <= 256 KB (C43), bake
@@ -1166,7 +1191,8 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    tabular-nums; cooldown = dark radial sweep; passive = aged-brass rim, no glow; "Inventory full" = the shop cell's
    disabled state. Tiles repaint only on change (C42). Shop popover: seven stats + an Items group, no scrollbar,
    1-7 buy keys unchanged, tooltip per item (effect, charges, price, sell value), sell on an owned item in the
-   popover. Wall placement, Flare and Grappling hook aim at the cursor (its slot key casts it; cooldown sweep). Feedback (G6, A7): "Flare: revealed N chonks" in the stone
+   popover. Wall placement, Flare, Grappling hook and Giant's Arm aim at the cursor (Giant's Arm: highlight the
+   grab target, then the landing target, ranges drawn as faint rings while the key is held) (its slot key casts it; cooldown sweep). Feedback (G6, A7): "Flare: revealed N chonks" in the stone
    + iron serif style, never over the play view, fades in ~2 s; game-over screen and MATCHLOG show items per player.
    Tests: chonkInventoryLogic.test.ts (keys by code, nothing on w a s d u space, repeat ignored, AZERTY), bar
    layout/BAR_H, shop fit, a bar click never buys, shopNoAutoOpen. Perf record row (C44): 5v5, 4 Flares, Walls,
@@ -1175,8 +1201,7 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    arcade-backend deploy): item gold share 15-35% per player, each item bought in >= 30% of matches, bots use 1-3
    Flares per match. Outside a band: a math-only game-designer -> level-designer retune.
 
-**Empty slots (G9):** with 4 items so far, slots may sit empty; the game-designer raises it with the owner; step 8
-does not ship until that is answered or more items are listed.
+**Empty slots (G9): closed** 2026-12-12: the owner listed six items for six slots.
 
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 3 bots):** six empty slot tiles keyed
 Q E R F G C, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and items
@@ -1184,7 +1209,8 @@ land in slots; a 7th item is refused; items survive death; W A S D only move; no
 dressed flat; a fountain mid-river that hooks bounce off at a sensible angle and chonks can't walk through; the enemy bank is fogged with reveal circles around allies on it, a flying hook's tip and Flares (own
 bank and river always clear); a Flare clears fog for 10 s, both teams see its flame; a placed Wall stops enemy hooks
 and goes after the 10th hit or 60 s; with Backhook an empty returning hook catches a chonk; with the Grappling hook you
-pull yourself to a Wall or the fountain and enemies are not caught by it; with Bouncy a hook thrown
+pull yourself to a Wall or the fountain and enemies are not caught by it; with Giant's Arm you throw a teammate
+across the river onto an enemy (the enemy takes damage, the teammate none); with Bouncy a hook thrown
 off your own back wall and the enemy's back wall hits an enemy from behind; bots carry items and use 1-3 Flares per
 match; >= 30 fps with 4 Flares lit; all arcade tests pass.
 Visual (art-director, 1280x720): bar with 6 empty slots, a consumable with charges, one on cooldown, a passive item;
