@@ -80,7 +80,7 @@ def test_arenas_are_well_formed_and_every_spawn_reaches_both_flags(name):
 def test_walking_never_climbs_a_cliff_and_a_jump_drops_down_one():
     g = game()
     a, _ = two(g)
-    put(a, 9.6, 12.5)  # Quarry: the plateau's edge (level 1); level 0 starts at column 10
+    put(a, 9.6, 17.5)  # Quarry: the plateau's edge (level 1); level 0 starts at column 10
     a.mx = 1.0
     run(g, 1.0)
     assert g.arena.level(a.x, a.y) == 1.0 and a.x < 10 * T
@@ -115,8 +115,8 @@ def test_shooting_up_at_a_cliff_without_a_clear_line_hits_the_cliff():
 def test_high_ground_shoots_down_over_the_edge():
     g = game()
     a, b = two(g)
-    put(a, 7.5, 12.5)  # plateau
-    put(b, 13.5, 12.5)  # floor below
+    put(a, 7.5, 17.5)  # plateau
+    put(b, 13.5, 17.5)  # floor below
     fire_once(g, a, (b.x, b.y))
     assert b.hp == 50
 
@@ -128,9 +128,9 @@ def test_allies_block_shots_but_take_no_damage():
     c = g.gunners["c"]
     assert c.team == a.team
     c.shield = 0.0
-    put(a, 11.5, 12.5)
-    put(c, 13.5, 12.5)
-    put(b, 15.5, 12.5)
+    put(a, 11.5, 17.5)
+    put(c, 13.5, 17.5)
+    put(b, 15.5, 17.5)
     kinds = fire_once(g, a, (b.x, b.y))
     assert c.hp == 100 and b.hp == 100 and "block" in kinds
 
@@ -277,9 +277,9 @@ def test_a_ball_passes_through_a_protected_enemy_and_hits_the_carrier_behind(wid
     d = g.gunners["d"]
     assert d.team == b.team
     d.shield, d.carry = 0.0, 0
-    put(a, 11.5, 12.5)
-    put(b, 13.5, 12.5)
-    put(d, 15.5, 12.5)
+    put(a, 11.5, 17.5)
+    put(b, 13.5, 17.5)
+    put(d, 15.5, 17.5)
     b.shield = F.SHIELD
     g.fx.clear()
     kinds = fire_once(g, a, (d.x, d.y))
@@ -296,9 +296,9 @@ def test_a_protected_ally_does_not_block_either(wide_zone):
     c = g.gunners["c"]
     assert c.team == a.team
     c.shield = F.SHIELD
-    put(a, 11.5, 12.5)
-    put(c, 13.5, 12.5)
-    put(b, 15.5, 12.5)
+    put(a, 11.5, 17.5)
+    put(c, 13.5, 17.5)
+    put(b, 15.5, 17.5)
     kinds = fire_once(g, a, (b.x, b.y))
     assert c.hp == 100 and b.hp == 50 and "block" not in kinds and "blocked" in kinds
 
@@ -342,8 +342,8 @@ def _bot_facing(g, foe_shield):
     assert e.team == 1
     bot.shield = 0.0
     bot.ai["throw"] = 99.0
-    put(bot, 11.5, 12.5)
-    put(e, 14.5, 12.5)
+    put(bot, 11.5, 17.5)
+    put(e, 14.5, 17.5)
     e.shield = foe_shield
     g._bot(bot, 0.05)
     return bot, e
@@ -360,12 +360,12 @@ def test_a_bot_follows_the_same_grace_rules(wide_zone):
     g = game()
     pid = g.add_bot(team=0)
     bot = g.gunners[pid]
-    put(bot, 11.5, 12.5)
+    put(bot, 11.5, 17.5)
     bot.shield = F.SHIELD
     g.damage(bot, 50, None, "musket")
     assert bot.hp == 100
     bot.fire, bot.cd, bot.lock = True, 0.0, 0.0
-    bot.ax, bot.ay = 15 * T, 12.5 * T
+    bot.ax, bot.ay = 15 * T, 17.5 * T
     g._gun(bot, 0.05)
     assert bot.shield == 0
 
@@ -556,14 +556,14 @@ def test_time_limit_with_a_lead_ends_the_game():
 def test_you_cannot_see_up_a_cliff_unless_close_or_they_fire():
     g = game()
     a, b = two(g)
-    put(a, 11.5, 12.5)  # floor
-    put(b, 7.5, 12.5)  # plateau, 256 away
+    put(a, 11.5, 17.5)  # floor
+    put(b, 7.5, 17.5)  # plateau, 256 away
     assert not g._sees(a, b)
     assert g._sees(b, a), "high ground sees down"
     b.firing = 0.2
     assert g._sees(a, b)
     b.firing = 5.0
-    put(b, 9.5, 12.5)  # right at the edge, 128 away
+    put(b, 9.5, 17.5)  # right at the edge, 128 away
     assert g._sees(a, b)
 
 

@@ -40,7 +40,7 @@ export type Layout = {
   faces: Face[];
   walls: [number, number][];
   ramps: [number, number, number][]; // cx, cy, level (0.5 / 1.5)
-  rails: Face[]; // cliff edges of level 1+ tops: kit parapets (Old Fort), rock lips (Quarry)
+  rails: Face[]; // cliff edges of level 1+ tops: kit parapets (Old Fort), rock lips (Quarry); none on a gap rim (A8)
   wallPieces: WallPiece[];
   stairs: Stair[];
   bases: { x: number; z: number; y: number; r: number }[];
@@ -69,13 +69,30 @@ export function arenaLayout(st: ArenaStatic): Layout {
       if (nb === null || nb >= lv) continue; // walls and higher ground draw their own sides
       const face: Face = { kind: hs.cliff(cx, cy, dx, dy) ? "cliff" : "riser", cx, cy, dx, dy, foot: nb * st.lh, top: lv * st.lh };
       L.faces.push(face);
-      if (face.kind === "cliff" && lv >= 1) L.rails.push(face);
+      if (face.kind === "cliff" && lv >= 1 && !gapRim(hs, cx, cy, dx, dy)) L.rails.push(face);
     }
   }
   L.bases = st.bases.map(([x, y]) => ({ x, z: y, y: hs.ground(x, y), r: st.capture_r }));
   return L;
 }
 const DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+/** A8 (jump plan step 3): is this cliff edge of tile (cx, cy) the rim of a jump gap, i.e. 1-2 tiles of flat ground
+ *  lower than this top, then another top above that gap floor? Rims get a coping break (Old Fort) or a break in the
+ *  rock lip (Quarry), so the takeoff reads as open. */
+export function gapRim(hs: Heights, cx: number, cy: number, dx: number, dy: number): boolean {
+  const lv = hs.levelAt(cx, cy);
+  if (lv === null || lv % 1) return false;
+  let floor = -Infinity;
+  for (let k = 1; k <= 3; k++) {
+    const l = hs.levelAt(cx + dx * k, cy + dy * k);
+    if (l === null || l % 1) return false;
+    if (k > 1 && l > floor) return true;
+    if (l >= lv) return false;
+    floor = Math.max(floor, l);
+  }
+  return false;
+}
 
 /** The kit piece for a wall tile: `wall` when its wall neighbours form one straight run through it (both ends),
  *  else `wall-pillar` (an end, a corner, a junction or a lone tile). Runs along the axis with more wall neighbours. */

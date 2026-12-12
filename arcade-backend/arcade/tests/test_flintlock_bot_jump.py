@@ -151,9 +151,10 @@ def test_the_walking_field_is_unchanged_for_a_right_click_walk(monkeypatch):
 # ------------------------------------------------------------------------------------------------ bots
 def test_a_bot_on_quarrys_level_two_nest_reaches_the_floor_by_jumping(monkeypatch):
     ar = F.Arena("Quarry")
-    assert ar.hgt[3][3] == 2.0 and ar.hgt[3][12] == 0.0
-    g, b, jumps = bot_to(monkeypatch, "Quarry", (3.5, 3.5), (12.5, 3.5))
-    assert g.arena.level(b.x, b.y) == 0.0 and g.arena.tile(b.x, b.y) == (12, 3)
+    assert ar.hgt[3][3] == 2.0 and ar.hgt[2][18] == 0.0
+    # off the nest, along the north causeway and across its gap (step 3), down the stair to the floor
+    g, b, jumps = bot_to(monkeypatch, "Quarry", (3.5, 3.5), (18.5, 2.5))
+    assert g.arena.level(b.x, b.y) == 0.0 and g.arena.tile(b.x, b.y) == (18, 2)
     assert jumps >= 1
 
 

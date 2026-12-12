@@ -30,6 +30,7 @@ for (const [a, o] of Object.entries(JSON.parse(q.get("look") ?? "{}") as Record<
   for (const [k, v] of Object.entries(o)) look[k] = typeof v === "object" && !Array.isArray(v) ? { ...look[k], ...(v as object) } : v;
 }
 const levelsOnly = q.get("levels") === "1";
+const gapsOnly = q.get("gaps") === "1"; // jump plan step 3 (A8): only the gap shots (+ renderer.info)
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const luma = (r: number, g: number, b: number) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
@@ -227,6 +228,30 @@ async function run() {
       (report[arena] as Any).levels[`level${lv}`] = { at: [x, y], ...means(col, ids), dyedGrey: await dyed(fs, col) };
     }
     if (levelsOnly) { fs.destroy(); continue; }
+    // jump plan step 3 (A8): each gap from the game camera, the watcher view and one close-up (cliff faces both sides)
+    const T0 = st.tile;
+    // gap centre (tiles), and whether the jump runs along x; left half + the centre gaps (the right half mirrors)
+    const GAPS: Record<string, [string, number, number, boolean][]> = {
+      Quarry: [["q1_north_1tile", 13.5, 2.5, true], ["q2_south_2tile", 14, 21.5, true], ["q3_bluff_mesa", 12, 12, true]],
+      "Old Fort": [["f1_bastion_spur_1tile", 17, 5.5, false], ["f2_south_2tile", 17, 18, false],
+        ["f3_centre_north", 20, 4, true], ["f3_centre_south", 20, 20, true]],
+    };
+    for (const [name, gx, gy, alongX] of GAPS[arena]) {
+      const x = gx * T0, y = gy * T0;
+      // a Red Gunner on each rim, a Green one down on the gap floor (a short jump)
+      const who = alongX ? [P("red", 0, x - 1.6 * T0, y), P("red2", 0, x + 1.6 * T0, y), P("green", 1, x, y + 10)]
+        : [P("red", 0, x, y - 1.6 * T0), P("red2", 0, x, y + 1.6 * T0), P("green", 1, x + 10, y)];
+      stat(fs, x, y, who, g); await shot(`gap_${name}_game`);
+      stat(fs, x, y, who, g, true); await shot(`gap_${name}_watcher`);
+      const s = fs as Any, gz = fs.ground(x, y);
+      stat(fs, x, y, who, g);
+      // close-up: low, looking along the gap so both cliff faces show
+      if (alongX) fs.camera.position.set(x, gz + 150, y + 230); else fs.camera.position.set(x + 230, gz + 150, y);
+      fs.camera.lookAt(x, gz + 20, y);
+      fs.renderer.render(s.scene, fs.camera);
+      await shot(`gap_${name}_close`);
+    }
+    if (gapsOnly) { fs.destroy(); continue; }
     // flag rooms, mid-map, cliff + ramp, watcher
     const pair = (x: number, y: number) => [P("red", 0, x - 22, y + 60), P("green", 1, x + 22, y + 60)];
     for (const [t, [bx, by]] of st.bases.entries()) { stat(fs, bx, by, pair(bx, by), g); await shot(`flagroom${t}`); }

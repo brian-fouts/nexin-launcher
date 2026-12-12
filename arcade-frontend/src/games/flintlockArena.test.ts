@@ -12,7 +12,8 @@ import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockArenaTextures";
 import { ArenaView, MAX_ANISOTROPY } from "./flintlockArenaView";
 import { kitFromDisk } from "./flintlockKit.fixture";
-import { underStairs, kitMeshes } from "./flintlockArena";
+import { gapRim, underStairs, kitMeshes } from "./flintlockArena";
+import { Heights } from "./flintlockLogic";
 import { ROCK_CAPS, rockMeshes } from "./flintlockRock";
 
 const KIT = kitFromDisk();
@@ -82,6 +83,47 @@ describe("arena layout: tops, faces, jitter (C1, C2)", () => {
       }
     });
   }
+});
+
+describe("jump gaps (jump plan step 3, A8): cliff faces both sides, no rail on a gap rim", () => {
+  // takeoff edges of the designed gaps, left half (the server's test_flintlock_gaps.py table): tile, direction
+  const TAKEOFFS: Record<ArenaName, [number, number, number, number][]> = {
+    Quarry: [[12, 2, 1, 0], [14, 2, -1, 0], [12, 21, 1, 0], [15, 21, -1, 0], [10, 11, 1, 0]],
+    "Old Fort": [[16, 6, 0, -1], [16, 4, 0, 1], [16, 16, 0, 1], [16, 19, 0, -1], [18, 3, 1, 0]],
+  };
+  for (const a of ARENAS) {
+    const L = layout(a), hs = L.heights;
+    const mirror = ([cx, cy, dx, dy]: number[]) => [hs.cols - 1 - cx, cy, -dx, dy];
+    it(`${a}: each takeoff edge (and its mirror) has a cliff face and no parapet / lip`, () => {
+      for (const t of TAKEOFFS[a].flatMap((t) => [t, mirror(t)])) {
+        const [cx, cy, dx, dy] = t;
+        expect(gapRim(hs, cx, cy, dx, dy)).toBe(true);
+        expect(L.faces.some((f) => f.kind === "cliff" && f.cx === cx && f.cy === cy && f.dx === dx && f.dy === dy)).toBe(true);
+        expect(L.rails.some((f) => f.cx === cx && f.cy === cy && f.dx === dx && f.dy === dy)).toBe(false);
+        // the far side of the gap shows its cliff face too (darker, lower floor between)
+        let k = 1;
+        while (hs.levelAt(cx + dx * (k + 1), cy + dy * (k + 1))! <= hs.levelAt(cx + dx, cy + dy)!) k++;
+        const fx = cx + dx * (k + 1), fy = cy + dy * (k + 1);
+        expect(L.faces.some((f) => f.cx === fx && f.cy === fy && f.dx === -dx && f.dy === -dy)).toBe(true);
+        expect(L.floors[hs.levelAt(cx + dx, cy + dy)!].some(([x, y]) => x === cx + dx && y === cy + dy)).toBe(true);
+      }
+    });
+    it(`${a}: plain ledges keep their rail; rims are only where a gap is`, () => {
+      const rims = L.faces.filter((f) => f.kind === "cliff" && hs.levelAt(f.cx, f.cy)! >= 1 && gapRim(hs, f.cx, f.cy, f.dx, f.dy));
+      expect(rims.length).toBeGreaterThan(0);
+      expect(L.rails.length + rims.length).toBe(L.faces.filter((f) => f.kind === "cliff" && hs.levelAt(f.cx, f.cy)! >= 1).length);
+      expect(L.rails.length).toBeGreaterThan(rims.length);
+    });
+  }
+  it("gapRim: 1-2 tiles of lower ground, then a top above that floor", () => {
+    const h = (row: string) => new Heights(["#".repeat(row.length), row, "#".repeat(row.length)], 64, 64, 256);
+    expect(gapRim(h("#1101#"), 2, 1, 1, 0)).toBe(true);
+    expect(gapRim(h("#11001#"), 2, 1, 1, 0)).toBe(true);
+    expect(gapRim(h("#110001#"), 2, 1, 1, 0)).toBe(false); // 3 tiles: no gap, a plain ledge
+    expect(gapRim(h("#2101#"), 1, 1, 1, 0)).toBe(false); // a step down, not a gap
+    expect(gapRim(h("#110#"), 2, 1, 1, 0)).toBe(false); // a wall beyond
+    expect(gapRim(h("#110a#"), 2, 1, 1, 0)).toBe(false); // a ramp beyond
+  });
 });
 
 describe("UV scale: world units per repeat match the brief's table (no stretch, no tile grid)", () => {
