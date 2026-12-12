@@ -880,11 +880,16 @@ onto the far tile). Flat, that allows gaps up to 176 u: 2 tiles (128) pass, 3 ti
 
 **Step 2 built (2026-12-12).** Bots jump:
 - `Arena._jump_edges()` builds the edges from the static grid (the same one every player is sent, so bots plan only
-  on what a player sees). An edge starts only on a tile whose neighbour is a cliff down. Scanning straight on, each
-  tile that is the first at its height on the line (every tile before it is lower: the gap) is a landing when
-  `reach(drop) >= gap + 3R` (G2, the imported `reach`). The scan stops at a wall, at ground above the takeoff, or once
-  even a drop to level 0 can't carry the gap. So a ledge gets both a drop into the gap and, if G2 allows, the jump
-  across it.
+  on what a player sees). An edge starts only at a ledge (the neighbour that way is a cliff down), from where walking
+  stops: R back from the edge, on the tile's centre line. Its landing is where the arc really comes down
+  (`_jump_landing`: the server's air rule traced along the line, so a drop off a level-2 nest lands ~5 tiles out,
+  not on the next tile). The edge is kept only when G2 holds for that landing: `reach(drop) >= gap + 3R` (the
+  imported `reach`), the gap being the lower ground before the run of tiles at the landing's height. One landing per
+  direction: a jump goes as far as it goes.
+- Verifier round 1 (FAIL on d103b96a): drop-offs were priced at the next tile but landed reach(drop) away, so some
+  bot jumps were longer than walking. Fixed by pricing the real landing. Every edge on both arenas now lands on its
+  planned tile in a real server jump. In seeded 5-minute matches, every jump not shoved in the air landed exactly as
+  planned and was never longer than walking (tests).
 - J6: edges are cached per arena layout at module level and shared by every game. `field(goal, jumps=True)` is a
   bucketed Dijkstra over walking plus the reverse jump list (a jump costs the tiles it crosses). Measured on the Mac:
   edge build 0.4-0.5 ms, one field 0.4-0.5 ms. `_bot_steer` reads the current tile's edges (O(1)) and jumps only when

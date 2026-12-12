@@ -41,33 +41,66 @@ def bot_to(monkeypatch, arena, start, goal, seconds=12.0):
 
 
 # ------------------------------------------------------------------------------------------------ the edges (G2)
+def run_of(ar, c, d, k):
+    """The first tile (along the line) of the run at the landing's height that ends at tile k: the gap is before it."""
+    (cx, cy), (dx, dy) = c, d
+    to = ar.hgt[cy + dy * k][cx + dx * k]
+    j = k
+    while j > 1 and ar.hgt[cy + dy * (j - 1)][cx + dx * (j - 1)] == to:
+        j -= 1
+    return j
+
+
 @pytest.mark.parametrize("name", list(ARENAS))
 def test_every_jump_edge_goes_down_or_level_and_passes_the_gap_rule_G2(name):
     ar = F.Arena(name)
     assert ar.jumps, "both arenas have ledges to jump off"
     for (cx, cy), edges in ar.jumps.items():
         lv = ar.hgt[cy][cx]
+        assert len(edges) <= 4, "one landing per direction: a jump goes as far as it goes"
         for (tx, ty), (dx, dy), k in edges:
-            assert (tx, ty) == (cx + dx * k, cy + dy * k)
+            assert (tx, ty) == (cx + dx * k, cy + dy * k) and k >= 1
             to = ar.hgt[ty][tx]
             assert to is not None and to <= lv, "never up a cliff"
             assert ar.hgt[cy + dy][cx + dx] < lv - 0.51, "taken only off a ledge"
-            assert F.reach(lv - to) >= (k - 1) * T + 3 * F.R
-            between = [ar.hgt[cy + dy * i][cx + dx * i] for i in range(1, k)]
-            assert all(h is not None and h < to for h in between), "the gap is lower ground"
+            j = run_of(ar, (cx, cy), (dx, dy), k)
+            assert F.reach(lv - to) >= (j - 1) * T + 3 * F.R
+
+
+@pytest.mark.parametrize("name", list(ARENAS))
+def test_every_jump_edge_lands_where_the_servers_own_jump_comes_down(name):
+    """The planner prices a jump at its real landing (the verifier's step 2 FAIL: a drop-off priced one tile out
+    really lands reach(drop) away): a jump from the takeoff spot (R back from the edge, on the centre line) lands
+    on the edge's tile."""
+    g = F.Game({"arena": name}, random.Random(1))
+    g.begin()
+    g.add_player("a", "A")
+    a = g.gunners["a"]
+    for (cx, cy), edges in g.arena.jumps.items():
+        for (tx, ty), (dx, dy), k in edges:
+            a.alive, a.air, a.kx, a.ky, a.stuck, a.jump_cd, a.shield = True, False, 0.0, 0.0, 0.0, 0.0, 0.0
+            a.x = (cx + 0.5) * T + dx * (T / 2 - F.R)
+            a.y = (cy + 0.5) * T + dy * (T / 2 - F.R)
+            a.mx, a.my = float(dx), float(dy)
+            g._jump(a)
+            for _ in range(3 * g.TICK):
+                a.seen = g.t
+                g.step(1.0 / g.TICK)
+                if not a.air:
+                    break
+            assert g.arena.tile(a.x, a.y) == (tx, ty), (name, (cx, cy), (dx, dy))
 
 
 @pytest.mark.parametrize("gap", [1, 2, 3, 4])
-def test_a_gap_between_level_one_platforms_gets_an_edge_exactly_when_G2_says(monkeypatch, gap):
-    ar = make_arena(monkeypatch, "111" + "0" * gap + "111")
+def test_a_gap_between_level_one_platforms_gets_an_edge_across_exactly_when_G2_says(monkeypatch, gap):
+    ar = make_arena(monkeypatch, "111" + "0" * gap + "1111")
     # column 0 is the wall border: the takeoff platform is columns 1-3, the gap starts at column 4
-    across = [e for e in ar.jumps.get((3, 2), ()) if e[0] == (4 + gap, 2)]
+    across = [e for e in ar.jumps.get((3, 2), ()) if e[0][0] >= 4 + gap]
     assert bool(across) == (F.reach(0) >= gap * T + 3 * F.R)
-    assert ((4, 2), (1, 0), 1) in ar.jumps[(3, 2)], "and always the drop into the gap"
     if gap == 2:
         assert across, "the plan's numbers: a 2-tile gap is jumpable flat"
     if gap == 3:
-        assert not across, "and a 3-tile one is not"
+        assert not across, "and a 3-tile one is not (you'd come down only 20 u onto the far edge)"
 
 
 def test_a_jump_never_lands_past_a_wall_or_on_higher_ground(monkeypatch):
@@ -129,6 +162,55 @@ def test_a_bot_jumps_a_two_tile_gap_it_cannot_walk_round(monkeypatch):
     g, b, jumps = bot_to(monkeypatch, "Test", (1.5, 2.5), (8.5, 2.5))
     assert g.arena.tile(b.x, b.y)[0] >= 6, "on the far platform"
     assert g.arena.level(b.x, b.y) == 1.0 and jumps == 1
+
+
+def test_a_bot_whose_goal_is_just_below_a_ledge_walks_round_instead_of_overshooting(monkeypatch):
+    """The verifier's case: Quarry, a level-1 ledge at (23, 14) with the goal one tile down at (24, 14). A jump
+    would land 4 tiles past it, so the bot walks (no jump) and gets there."""
+    ar = F.Arena("Quarry")
+    assert ar.hgt[14][23] == 1.0 and ar.hgt[14][24] == 0.0
+    assert all(e[0] != (24, 14) for e in ar.jumps.get((23, 14), ()))
+    g, b, jumps = bot_to(monkeypatch, "Quarry", (23.5, 14.5), (24.5, 14.5))
+    assert g.arena.tile(b.x, b.y) == (24, 14) and jumps == 0
+
+
+@pytest.mark.parametrize("name,seed", [("Quarry", 2), ("Quarry", 7), ("Old Fort", 2)])
+def test_in_a_five_minute_match_every_bot_jump_lands_as_planned_and_beats_walking(name, seed):
+    """The verifier's repro: every bot jump lands on its planned tile (within one tile along the line) and the route
+    it took (the tiles crossed plus the jump field from where it landed) is never longer than walking."""
+    g = F.Game({"arena": name, "time_limit": 300}, random.Random(seed))
+    for _ in range(12):
+        g.add_bot()
+    g.begin()
+    ar = g.arena
+    flying = {}
+    n = 0
+    for _ in range(300 * g.TICK):
+        g.fx.clear()
+        g.step(1.0 / g.TICK)
+        if g.result:
+            break
+        for e in g.fx:
+            if e["k"] == "jump" and e.get("pid") in g.bots:
+                b = g.gunners[e["pid"]]
+                gx, gy = ar.tile(F.clamp(b.ai["goal"][0], 1, ar.w - 1), F.clamp(b.ai["goal"][1], 1, ar.h - 1))
+                flying[b.pid] = [b.ai["jump"], (gx, gy), False]
+        for pid, fl in list(flying.items()):
+            ((cx, cy), ((tx, ty), (dx, dy), k)), goal, _ = fl
+            b = g.gunners[pid]
+            fl[2] = fl[2] or bool(b.kx or b.ky)
+            if b.air and b.alive:
+                continue
+            del flying[pid]
+            if not b.alive or fl[2]:
+                continue  # shot dead or shoved in the air: not the jump's doing
+            lx, ly = ar.tile(b.x, b.y)
+            assert abs((lx - tx) * dx + (ly - ty) * dy) <= 1 and (lx - tx) * dy - (ly - ty) * dx == 0, \
+                (name, (cx, cy), (tx, ty), (lx, ly))
+            real = abs(lx - cx) + abs(ly - cy) + ar.field(goal, True)[ly][lx]
+            assert real <= ar.field(goal)[cy][cx], (name, (cx, cy), goal, (lx, ly))
+            n += 1
+    assert n >= 5, "bots do jump"
 
 
 # ------------------------------------------------------------------------------------------------ cost (J6)

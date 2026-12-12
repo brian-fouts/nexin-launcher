@@ -156,12 +156,12 @@ class Arena:
         self.jumps, self.jumps_in = _JUMP_EDGES[key]
 
     def _jump_edges(self):
-        """Bot jump edges (step 2, the G2 gap rule). From a tile whose neighbour in one of the 4 directions is a cliff
-        down, scan straight on: every tile that is the first one at its height along the line (so all tiles before it
-        are lower ground, the gap) is a landing when `reach(drop) >= gap + 3R` (take off R back from the edge, come
-        down at least R onto the far tile). The scan ends at a wall, at ground above the takeoff (a jump never goes
-        up: "ground > z blocks") or once even a drop to level 0 can't carry the gap. Returns (forward: tile -> [(to,
-        (dx, dy), tiles)], reverse: tile -> [(from, tiles)]); a jump costs the tiles it crosses in the field."""
+        """Bot jump edges (step 2, the G2 gap rule). A jump is taken only off a ledge (the neighbour that way is a cliff
+        down), from where walking stops: R back from the edge, on the tile's centre line. Its landing is where the arc
+        really comes down (`_jump_landing`, the server's air rule along the line), and the edge is kept only when the
+        G2 rule holds for that landing: `reach(drop) >= gap + 3R`, the gap being the lower ground before the run of
+        tiles at the landing's height (take off R back, come down at least R onto it, R to spare). Returns (forward:
+        tile -> [(landing, (dx, dy), tiles)], reverse: landing -> [(from, tiles)]); a jump costs the tiles it crosses."""
         fwd, rev = {}, {}
         reach_of = {}
         hgt, cols, rows = self.hgt, self.cols, self.rows
@@ -174,28 +174,55 @@ class Arena:
                     nx, ny = cx + dx, cy + dy
                     if not (0 <= nx < cols and 0 <= ny < rows) or hgt[ny][nx] is None or hgt[ny][nx] >= lv - 0.51:
                         continue  # not a ledge this way: walk (or it's a wall / higher ground)
-                    if lv not in reach_of:
-                        reach_of[lv] = reach(lv)  # the furthest any jump from this level can carry
-                    top = None  # the highest ground seen so far along the line
-                    k = 1
-                    while 0 <= nx < cols and 0 <= ny < rows:
-                        to = hgt[ny][nx]
-                        if to is None or to > lv:
-                            break
-                        gap = (k - 1) * TILE
-                        if gap + 3 * R > reach_of[lv]:
-                            break
-                        if top is None or to > top:
-                            top = to
-                            drop = lv - to
-                            if drop not in reach_of:
-                                reach_of[drop] = reach(drop)
-                            if reach_of[drop] >= gap + 3 * R:
-                                fwd.setdefault((cx, cy), []).append(((nx, ny), (dx, dy), k))
-                                rev.setdefault((nx, ny), []).append(((cx, cy), k))
-                        k += 1
-                        nx, ny = nx + dx, ny + dy
+                    k = self._jump_landing(cx, cy, dx, dy)
+                    if not k:
+                        continue
+                    to = hgt[cy + dy * k][cx + dx * k]
+                    j = k  # the first tile of the run at the landing's height: the gap ends before it
+                    while j > 1 and hgt[cy + dy * (j - 1)][cx + dx * (j - 1)] == to:
+                        j -= 1
+                    drop = lv - to
+                    if drop < 0:
+                        continue
+                    if drop not in reach_of:
+                        reach_of[drop] = reach(drop)
+                    if reach_of[drop] >= (j - 1) * TILE + 3 * R:
+                        land = (cx + dx * k, cy + dy * k)
+                        fwd.setdefault((cx, cy), []).append((land, (dx, dy), k))
+                        rev.setdefault(land, []).append(((cx, cy), k))
         return fwd, rev
+
+    def _jump_landing(self, cx, cy, dx, dy):
+        """How many tiles along (dx, dy) a jump off tile (cx, cy) comes down, taking off R back from its edge on the
+        centre line (where walking stops), or None. The same arc and air rule as `Game._air`, in one dimension (on the
+        centre line the body overlaps no side tile): a tile ahead whose ground is above max(feet, the ground under you
+        + a half step), or a wall, stops the forward motion; you land where the feet meet the ground under you."""
+        hgt, cols, rows = self.hgt, self.cols, self.rows
+
+        def lv_at(k):
+            x, y = cx + dx * k, cy + dy * k
+            return hgt[y][x] if 0 <= x < cols and 0 <= y < rows else None
+
+        a = JUMP
+        h = (R / 2) / a["v"]
+        p, z, vz = TILE - R, hgt[cy][cx] * LH, a["vz"]  # p: along the line from the takeoff tile's back edge
+        moving = True
+        for _ in range(1000):
+            z += vz * h - 0.5 * a["g"] * h * h
+            vz -= a["g"] * h
+            if moving:
+                lo = max(z / LH, lv_at(int(p // TILE)) + 0.51) + 1e-6 / LH
+                p2 = p + a["v"] * h
+                for kk in range(int((p + R) // TILE), int((p2 + R) // TILE) + 1):
+                    t = lv_at(kk)
+                    if t is None or t > lo:
+                        p2, moving = kk * TILE - R, False
+                        break
+                p = max(p, p2)
+            k = int(p // TILE)
+            if z <= lv_at(k) * LH:
+                return k or None
+        return None
 
     @staticmethod
     def _pt(p):
@@ -1236,9 +1263,10 @@ class Game(BaseGame):
         if jumps and not g.air:
             walk = best + 1 if nxt else here + 1  # what walking on costs (ties walk: no cooldown spent)
             way, top = None, walk
-            for (tx, ty), d, k in ar.jumps.get((cx, cy), ()):
+            for edge in ar.jumps.get((cx, cy), ()):
+                (tx, ty), _, k = edge
                 if f[ty][tx] + k < top:  # strictly better than walking on: jump
-                    way, top = d, f[ty][tx] + k
+                    way, top = edge, f[ty][tx] + k
             if way is not None:
                 return self._bot_jump(g, cx, cy, way)
         if nxt is None:
@@ -1248,10 +1276,11 @@ class Game(BaseGame):
         d = dist(g.x, g.y, tx, ty) or 1
         return (tx - g.x) / d, (ty - g.y) / d
 
-    def _bot_jump(self, g, cx, cy, way):
+    def _bot_jump(self, g, cx, cy, edge):
         """Walk to the ledge of tile (cx, cy) on its centre line (walking stops R short of a cliff down) and, once
-        there, square to the edge and off cooldown, jump straight along `way`."""
-        dx, dy = way
+        there, square to the edge and off cooldown, jump straight along the edge (its planned landing is kept in
+        g.ai["jump"])."""
+        dx, dy = edge[1]
         ox, oy = (cx + 0.5) * TILE, (cy + 0.5) * TILE
         along = (g.x - ox) * dx + (g.y - oy) * dy
         side = (g.x - ox) * -dy + (g.y - oy) * dx
@@ -1259,6 +1288,8 @@ class Game(BaseGame):
             if g.jump_cd <= 0 and g.stuck <= 0:
                 g.mx, g.my = float(dx), float(dy)
                 self._jump(g)
+                if g.air and g.ai is not None:
+                    g.ai["jump"] = ((cx, cy), edge)
             return float(dx), float(dy)
         tx, ty = ox + dx * (TILE / 2 - R), oy + dy * (TILE / 2 - R)
         d = dist(g.x, g.y, tx, ty)
