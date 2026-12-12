@@ -70,7 +70,7 @@ export const BUILDINGS: Building[] = [
 /** A Castle Squabble building's upgrade levels: every one adds a piece (docs/art/castle-levels.md). */
 export const SQUABBLE_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 /** Up for the owner's review on every Castle Squabble building (art step 4): what each level adds. */
-export const LEVELS_REVIEW = 'Levels 1-10 now show as pieces (no more stone tints): L4 notched top + two pillars, L7 owner-colour pennants, L10 gold finial and trim. Pick a level below.'
+export const LEVELS_REVIEW = 'Levels 1-10 now show as pieces (no more stone tints): L4 notched top + two gate piers, L7 owner-colour pennants, L10 gold finial and trim. Pick a level below.'
 
 /** Castle Squabble's buildings (owner 2026-12-11: buildings belong in the Stronghold, not the Menagerie): every
  *  spawner plus the Arrow Tower, Healing Shrine and Bank, each built live from the game's recipe in the player's colour. */

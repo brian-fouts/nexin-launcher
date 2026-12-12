@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { MAX_LEVEL, UPGRADE_SHOP, stepFor, clampLevel, otherInfo, levelIncome, levelMult, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems,
   type UpgradeSpec } from "./castleLevel";
 import { shopLayout, tooltip } from "./shopLogic";
-import { CELL_UNITS, CODE_PIECES, GILT_PAINT, IRON_PAINT, LEVEL_PIECES, LEVEL_SPOTS, RECIPES, TILE_UNITS, VIEW, bounds, codeMesh, levelRecipe,
-  tierParts } from "./castleBuildingsLogic";
+import { BAND_H, CELL_UNITS, CODE_PIECES, GILT_PAINT, IRON_PAINT, IRON_SRGB, LEVEL_PIECES, LEVEL_SPOTS, PIECE_BOX, PIER_H, RECIPES, SLIT, TILE_UNITS, VIEW,
+  bounds, codeMesh, finialSeat, levelRecipe, slitSpots, tierParts } from "./castleBuildingsLogic";
 import buildingsSrc from "./castleBuildingsLogic.ts?raw";
 import kitSrc from "./castleKitGeometry.ts?raw";
 import shaderSrc from "./stoneShader.ts?raw";
@@ -130,6 +130,41 @@ describe("buildings: one piece per level (art brief castle-levels)", () => {
         expect(nx * mx + nz * mz >= -1e-6 || Math.abs(ny) > 0.3, `${piece} tri ${t / 3}`).toBe(true);
       }
     }
+  });
+
+  it("art-director round 1: every finial and pole cap sits on something (never floating)", () => {
+    const top = (q: { piece: string; y: number; sy: number }) => q.y + PIECE_BOX[q.piece as keyof typeof PIECE_BOX][2] * q.sy;
+    for (const k of CASTLE_KINDS) {
+      const r = levelRecipe(RECIPES[k], 10), fin = r.parts.find((q) => q.piece === "finial")!;
+      const [x, y, z] = finialSeat(k);
+      expect([fin.x, fin.z], k).toEqual([x, z]);
+      expect(y, k).toBeGreaterThan(0.3); // on a roof / wall top, not the ground
+      // under it (at L10's rise) a solid kit piece's top within a hair of the finial's foot
+      const under = r.parts.filter((q) => q.piece !== "finial" && Math.abs(top(q) - fin.y) < 1e-6);
+      expect(under.length, k).toBeGreaterThan(0);
+      // each gilt pole cap on its pennant pole's top
+      const pens = r.parts.filter((q) => q.piece === "pennant");
+      for (const g of r.parts.filter((q) => q.piece === "gilt" && q.sy < 0.05)) {
+        const pole = pens.find((p) => Math.abs(p.x - g.x) < 1e-9 && Math.abs(p.z - g.z) < 1e-9);
+        if (pole) expect(g.y, k).toBeCloseTo(top(pole), 9);
+      }
+    }
+  });
+
+  it("art-director round 1: piers are low gate piers, the band and slits read (>= 3 x 8 units, >= 3 slits, dark iron)", () => {
+    expect(PIER_H).toBeLessThanOrEqual(0.4);
+    expect(BAND_H * TILE_UNITS).toBeGreaterThanOrEqual(3);
+    expect(SLIT[0] * TILE_UNITS).toBeGreaterThanOrEqual(3);
+    expect(SLIT[1] * TILE_UNITS).toBeGreaterThanOrEqual(8);
+    expect(IRON_SRGB).toBe("#3a3d40");
+    for (const k of CASTLE_KINDS) {
+      expect(slitSpots(LEVEL_SPOTS[k]).length, k).toBeGreaterThanOrEqual(3);
+      const at4 = tierParts(k, 4, bounds(RECIPES[k]).half);
+      const piers = at4.filter((q) => q.piece === (LEVEL_SPOTS[k].piers === "buttress" ? "buttress" : "block") && q.y === 0 && q.sy > 0.1);
+      expect(piers.length, k).toBe(2);
+      for (const p of piers) expect(p.sy, k).toBeLessThanOrEqual(PIER_H * LEVEL_SPOTS[k].eaves + 0.05);
+    }
+    expect(tierParts("shrine", 4, bounds(RECIPES.shrine).half).some((q) => q.piece === "buttress")).toBe(true);
   });
 
   it("the stone shader knows iron and gilt", () => {
