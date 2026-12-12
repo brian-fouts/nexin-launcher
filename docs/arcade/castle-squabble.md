@@ -1444,13 +1444,30 @@ of them), with one-key jumps between those three; monsters march castle to castl
 matchmaker-frontend/src/updates/updatesData.ts: move a line to `new` under the deploy date when its step ships and
 deploy matchmaker-frontend):
 CTO review 2026-12-12 (docs/tech/castle-squabble.md M1-M10) folded in below; TICK stays 20, no new pods (M10).
+Game-designer plan review 2026-12-12 (G1-G7) folded in below.
 1. **Numbers brief** (game-designer brief -> level-designer -> game-designer review; -). Math only, no simulation:
    per-unit march speeds as a table (M2) inside the bands and the caps **march <= 1740 u/s and march x dt <= 87 u**
    at TICK 20; when marching ends (target in aggro, tower in range + TOWER_NOTICE) and how a unit brakes; first
    contact time; per-swing latency and match-length math (median 12-20 min, <= 20% draws at TIME_LIMIT 20; if short,
    CASTLE_HP or income, not speed); towers, castle gun, Rescue Strike and the alert vs ~1 s warning at home (Follow
    shows ~1450 in front of your castle); Harpy escort; bot look rule (switch period, memory fade, what a bot looks at
-   first; view update <= 2 Hz per M5); camera pan speed. Written into this section.
+   first; view update <= 2 Hz per M5); camera pan speed. Written into this section. Also (game-designer review):
+   - G1 home advantage: today an attacker's reinforcements reach the enemy gate ~49 s after spawn vs ~5 s for the
+     defender; at ~15x that becomes ~9 s vs ~1 s, both below every spawn interval (12-24 s), so the defender's edge
+     nearly vanishes. Compute the reinforcement-latency margin (attacker minus defender latency, in spawn intervals)
+     and pick numbers (march table, CASTLE_HP, castle gun, or tower values) that keep a real home edge. Targets: draws
+     <= 20% and the team behind on castle HP at 10 min still wins >= 20% (comebacks stay possible).
+   - G2 march table: keeps today's speed order (Raider fastest ... Catapult slowest) with fastest/slowest >= 2; a flat
+     x15 puts the Raider at 1725 u/s (5.8 s, 1% under the cap) and the Catapult at 14.8 s; note that slow units gain
+     the most absolute time.
+   - G3 own front: a marcher slows to its unit speed within its aggro of its team's front_melee (no ramming its own
+     fighting front at march speed).
+   - G4 bot look cycle: home / front / enemy castle (a player can press E to see enemy buildings and the tower count).
+   - G5 readable front: in Follow your front is ~4 screens away; say what tells a player their front is losing.
+     Default (owner can overrule): an edge marker pointing to your own front (own-unit info, not a minimap), tinted
+     by whether it is advancing or falling back.
+   - G6 tower free shots unchanged: the walk from the notice ring (range + TOWER_NOTICE = 270) to attack range is at
+     unit speed (Grunt ~3.9 s / ~4 shots, Raider ~2.1 s), not march speed.
 2. **Long map + march speed** (game-dev; arcade-backend, arcade-frontend). castle.py W 12010, SCREEN_W sent as `vw`,
    march speed from the brief's table; castleBench.ts constants. M1 + M2 + M3 + M4 are this step (never ship the
    speed without M1).
@@ -1458,6 +1475,8 @@ CTO review 2026-12-12 (docs/tech/castle-squabble.md M1-M10) folded in below; TIC
      nearest unit/tower/building to it (computed once a tick in `_index`) is within aggro + 2 x march x dt; otherwise
      no lookups.
    - M2 braking: a unit that gets a target ends no tick closer than its own range to it, nor past the HOLD_BACK line.
+   - G3: a marcher within its aggro of its team's front_melee moves at unit speed. G6: inside a tower's notice ring
+     units move at unit speed.
    - M8 (client part): ~100 u per 10 Hz snapshot is a step, not a teleport (RowBlender blends it; no pop/fade).
    - M6 ground: draw only the visible area; patterns created once per zoom step; drop the per-frame shadow blur on
      the paving; ground <= 1.5 ms at 4x CPU throttle.
@@ -1465,7 +1484,9 @@ CTO review 2026-12-12 (docs/tech/castle-squabble.md M1-M10) folded in below; TIC
    bands from the brief (no unit < 6 s or > 15 s, most 8-12) and both caps; opposing marchers on +LANE/-LANE always
    meet (20 seeds); a marcher stops for a standing Grunt; a marcher stops for a tower without overshooting; a marcher
    with nothing near makes 0 `_find_target` calls in 20 ticks; braking (never inside its own range, never past
-   HOLD_BACK); never-backwards still passes; M3: U1 tick test at W 12010 with units spread along the lane, median
+   HOLD_BACK); G2 march order (pytest: the march table sorted by speed equals today's speed order; fastest/slowest
+   >= 2); G3 no step faster than unit speed within 200 of a friendly unit that is fighting; G6 tower shots on a
+   Grunt's and a Raider's approach are equal at W 5050 and W 12010; never-backwards still passes; M3: U1 tick test at W 12010 with units spread along the lane, median
    <= 20 ms in CI, <= 10 ms on the Pi (kubectl exec; raise the arcade-backend CPU request to 400m only if the Pi
    median > 8 ms, M10); M4: U5 snapshot test with units at x 10-12000, <= 10 KB per player (no fog, so no server
    culling). vitest: castleCamera windows recomputed (view fills the canvas, no bars, never two castles' pads); a
@@ -1475,12 +1496,14 @@ CTO review 2026-12-12 (docs/tech/castle-squabble.md M1-M10) folded in below; TIC
 3. **Camera jumps** (game-dev; arcade-frontend). Keys H = your castle, M = middle, E = enemy castle (not WASD, no
    clash with 1-0 - = T R C U Esc) plus three HUD buttons next to the camera toggle; H = Follow, M/E switch to Manual
    centred there; the camera eases there (follow(), < 1 s); manual pan speed per brief (~1 screen/s); hint line and
-   How to Play (info.ts) list the keys. HUD fixed size. M9: jumps and panning allocate nothing per frame and never
+   How to Play (info.ts) list the keys. HUD fixed size. G5 (per brief): an edge marker pointing to your own front
+   while it is off screen (computed client-side from your team's units; vitest: shows when off screen, hides when on
+   screen, tint follows advancing/falling back). M9: jumps and panning allocate nothing per frame and never
    rebuild the building layers. vitest at the 8 windows: H shows your whole castle, M no castle, E the whole enemy
    castle (clamped to map edges), each fills the canvas, panning from E back to H by arrows takes the brief's time; a
    jump does not trigger `layerNeedsRedraw`. Ship: "Jump to castle, middle or enemy". Deploy arcade-frontend,
    matchmaker-frontend.
-4. **Bots see one screen** (game-dev; arcade-backend). Bot look per brief, `Sightings` memory, `_bot_choice` and the
+4. **Bots see one screen** (game-dev; arcade-backend). Bot look cycles home / front / enemy castle (G4) per brief, `Sightings` memory, `_bot_choice` and the
    enemy-tower count use only remembered sightings. M5: a bot's view updates <= 2 Hz, staggered across bots; the
    memory is a pruned dict, <= 356 entries (UNIT_CAP + 156 buildings). Tests (test_bot_perception.py style): an
    enemy unit 3 screens from the bot's look is not counted; once seen it counts until the memory fades;
@@ -1504,7 +1527,10 @@ CTO review 2026-12-12 (docs/tech/castle-squabble.md M1-M10) folded in below; TIC
    the HUD is the same size as before.
 2. H / M / E (and the three buttons) jump there in under a second; arrows/edge/drag pan still work.
 3. A fresh Orc Grunt walks from its castle to the enemy castle in 8-12 s with nothing in the way (watch the clock);
-   opposing armies still meet and fight at normal speed in the middle; towers still stop raiders.
-4. Bot-filled match (4 bots): bots build counters and the match ends (MATCHLOG: median 12-20 min over 10+ matches).
+   a Raider and a Catapult Wagon each arrive within +-1 s of their march-table time; opposing armies still meet and
+   fight at normal speed in the middle; towers still stop raiders; your front's edge marker shows while it is off
+   screen.
+4. From the live MATCHLOG (no headless or sped-up simulation runs; first 10+ real or bot-filled matches after step 4
+   ships): median 12-20 min, <= 20% draws, and the team behind on castle HP at 10 min wins >= 20%.
 5. Walking monsters' feet don't slide at march speed (step 5); the middle of the lane has landmarks (step 6).
 6. What's new for Castle Squabble lists the shipped lines under their deploy dates.
