@@ -74,7 +74,10 @@ export const UPDATES: Record<string, Updates> = {
   'Skimmer Skirmish': {
     next: ['Painted skiffs and arena art', 'Spells and a loadout (C)', 'Portal stones and ley currents', 'More arenas'],
     new: [
-      { date: '2026-12-12', items: ['New game! Hover-skiff capture the flag', 'Bots on easy, normal or hard'] },
+      {
+        date: '2026-12-12',
+        items: ['Your skiff answers your keys at once', 'New game! Hover-skiff capture the flag', 'Bots on easy, normal or hard'],
+      },
     ],
   },
   'Castle Squabble': {

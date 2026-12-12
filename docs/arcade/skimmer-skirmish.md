@@ -204,6 +204,26 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   1920 x 1080 canvas 45 px and 42 px; at 2560 x 1080 (canvas about 900 tall) 53 px and 50 px.
 - B2 (10 s fight, 4x CPU throttle): not measured in step 3; the client exposes `window.__skimPerf` (per-part ms:
   net / ships / fx / arena / hud, plus frame intervals) for the verifier's live run after deploy.
+- Step 3 live (verifier, 2026-12-12): tags arcade-backend `abc702b6bbab`, frontends `5159e2fbc0a1`. B2 at 4x CPU
+  throttle: frame median 16.7 ms (60 fps), p90 16.7 ms, n = 598; split total 1.01 / ships 0.39 / hud 0.34 / fx 0.08 /
+  arena 0.07 / net 0.03 ms. Pi (lab-node-2) T1 at 12 skiffs + 200 bolts: median 1.13 ms, max 12.5 ms. N2 2.26 KB
+  median, 7.1 KB at the cap; R1 4.22 MB per room. Ping ~185 ms (so step 6's prediction matters).
+- Step 6 (2026-12-12, game-dev): own-skiff prediction (`skimmerLogic.ts` `OwnPredictor`, `moveSkiff`, `TileGrid`).
+  Your skiff moves the moment you press, with the server's exact-drag formula, clamp and wall slide at its fixed
+  1/30 s tick; `skimmerTrace.fixture.json` holds the server's own `move()` over six scripted cases (accel + coast into
+  a rampart, wall slide, inside corner, carrier, speed clamp, centre inside a rampart) and vitest replays them to
+  1e-6 (pytest `test_prediction_trace_fixture_matches_the_server` keeps the fixture current; regenerate with
+  `SKIMMER_WRITE_TRACE=1`). Reconcile: on each snapshot restart from the server's `x, y, vx, vy` and replay the last
+  round trip's worth of ticks (round trip = the smallest of the last 16 send -> first-`seq`-echo times; at ~185 ms
+  that is 6 ticks; at most 10, C6); the drawn position stays continuous, the gap fades in ~100 ms, >= 64 px snaps.
+  Other skiffs stay interpolated 110 ms back. Frontend only (N4's `seq` + own `vx, vy` shipped in step 3).
+  `__skimPerf.pred` shows the last replay, gap, round trip and reconcile ms; `__skimPerf.heap` the used heap (MB,
+  1 Hz, Chrome) for C4's 2-minute heap check, which the verifier records live after deploy.
+- Step 3 review fixes (CTO, C4 + seams): the HUD (resources, scoreboard, selection, death screen) is painted once per
+  snapshot (15 Hz), not per frame; bolts, the camera, the view rect, the snapshot pair (`Snapshots.pairInto`) and the
+  fall look write into scratch objects; skiff names come from an id -> name map filled once per snapshot; no rgba
+  strings per frame. Arena chunk canvases extend 2 device px into their neighbour (`chunkPad`) and are blitted at
+  their exact scale, so no 1 px seams.
 - Camera toggle is V (`Hud` option `cameraKey`), C stays free for the Loadout (step 7).
 
 ## Owner input so far
