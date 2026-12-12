@@ -280,6 +280,28 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
 - Step 7 B1 reruns (pytest, host Python, every skiff at its trap cap + 2 wisps + 2 flasks each inside the 200 cap):
   T1 tick median 1.53 ms (<= 5), N2 view median 2306 B in a fight, 7286 B at the cap with every trap placed (<= 8192),
   R1 room memory 4.34 MB (<= 10).
+- Step 9 (map pieces, game-dev 2026-12-12). Tile legend in `skimmer_maps.py`: `%` warded rampart, `> < ^ v` ley
+  currents, `p q r w` portal stones (each letter exactly twice, else ValueError), `n` neutral stand, `*` obelisk.
+  Dev arena "Ley Crossing" (48 x 30, mirrored) holds every piece so the Courtyard tests stay as they were; step 11
+  replaces both. Currents add 400 px/s² along the arrow (with 440, against 40, carrier against -20 = pushed back,
+  across 200 drift). Warded ramparts bounce skiffs at 0.8 of the speed into them (`ward_bounce` in SKIMMER_PHYS);
+  bolts stop on them like plain ramparts. Portal stones jump to the partner's centre keeping velocity, then
+  `PORTAL_CD` 2.0 s re-entry cooldown (a parked skiff jumps at t = 0, 2, 4 s). Carriers never jump and get the
+  portal or current hint once per match. Neutral banner (setting `neutral`, arenas with an `n` stand): either team
+  takes it, scores 1 at their own stand, never returns on its own when dropped, gone 10 s after a capture then back
+  on its stand. Obelisks (mode "switches"; catalog setting comes with step 12): claim by staying within 1 tile for
+  1.0 s with no enemy within 2 tiles; one team owning all wins. T3: fields cached per (goal, carrier); carrier
+  fields skip against-current steps and portal edges; normal fields take portals (+0.5) and cost x3 against a
+  current. Bots carrying a banner steer on the carrier field; runners take the neutral banner when it is nearer.
+  Client: `TileGrid`/`moveSkiff` mirror currents and the ward bounce (trace fixture `pieces` section replays tick
+  for tick, < 1e-6); portal jumps go to the snap. Placeholder drawing (teal chevrons, lettered rings per pair, rune
+  border on wards, ivory neutral stand/banner, obelisk swatch + claim ring) until step 10's art.
+- Step 9 bolt hits: bucket grid (4 tiles per cell, rebuilt once per tick) for bolt-vs-skiff/trap in `_fly`.
+  T1 native Mac, same load: median 2.34 / 2.10 ms before -> 1.36 / 1.25 ms after (thread CPU time 1.15 ms both,
+  so most of the gain is wall-clock noise; behaviour identical, all tests green).
+- Step 9 B1 reruns (pytest, host Python): T1 Courtyard median 1.15 ms max 8.9 ms; Ley Crossing + neutral 0.92 / 8.7
+  ms; Ley Crossing switches 1.04 / 9.7 ms. N2 median 2.30 / 2.35 / 2.35 KB, at the projectile cap 7.27 / 7.31 /
+  7.56 KB. R1 4.24 MB.
 
 ## Owner input so far
 
