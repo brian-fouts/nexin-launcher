@@ -1557,3 +1557,21 @@ per stuck ally): "Vic is in the river: hook them out".
 2. Fountain hook-block share printed and in 12-20%. 3. Bouncy back-wall shot still passes with the final FOUNTAIN_R.
 4. Mines' KD row (with water walkers) in 0.90-1.10; all other step 1 bands unchanged. 5. Wall/mine/totem placement
 tests cover water spots, the fountain gap and the waterline. 6. This section gets the final numbers and the printed lines.
+
+### River result (level-designer, 2026-12-12; `pytest arcade/tests/test_chonk_river.py -s`)
+Data only (live in step 4): `FOUNTAIN_R` 45, `FOUNTAIN` (MID, H/2, 45), `PLACE_GAP` 88, `SURFACE_MOVERS` (drag, arm,
+grapple), `WATER_SPEED` 1.0, `WATER_REVEALS` False, mine `body_r` 8, and a pure `item_spot_ok(item, team, cx, cy, x, y,
+walls, mines)` for Wall/mine/totem placement (own bank or river, range from the caster, a land caster may place into
+the water; Wall gaps to edges, stall, fountain, both waterlines and other Walls 0 or >= 88; never inside the fountain,
+a Wall or the stall). Step 2 calls it server-side.
+1. Fountain gaps: left/right 229, top/bottom 261 (>= 88); diameter 90 vs chonk 6 80. PASS.
+2. **OPEN: hook-block share.** r 45 blocks **34.8%** of strip-to-strip lines (20 u grid, both banks) and 28.3% of
+   those a base hook can fly (<= 818), not the brief's ~19%. The 12-20% band needs r 10-15 (below a chonk 6). Pinned
+   at 25-40% plus a strict xfail `test_fountain_block_share_in_band`. Options: widen the band to ~25-35% (blocked
+   throws bounce, they aren't lost), or a smaller fountain that no longer reads larger than a chonk 6.
+3. Bouncy back-wall shot with r 45: every spot 23-250 off the back wall, all 3 target heights (0 of 234 missing).
+4. Mines with water walkers (Grapple pick 1/5 x 1 per 25 s x 0.3 + 5% broken drags; ~0.3 walkers a minute per
+   enemy): KD 0.975-0.983 (was 0.97-0.98; +0.005). Every other step 1 band unchanged.
+5. Placement tests: Wall in the water from a land caster, across the own waterline (gap 0), refused 40 off a
+   waterline / the fountain / another Wall / the top edge, refused on the enemy side; mine and totem on water and land
+   spots, inside the fountain refused, touching it allowed, inside a Wall refused, mines 44 apart.

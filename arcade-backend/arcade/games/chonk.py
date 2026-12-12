@@ -178,11 +178,74 @@ ITEMS = {
     "mines": {
         "kind": "permanent", "price": 400, "charges": 3, "cap": 3, "cd": 1.0, "effect": "mines",
         "text": "Up to 3 hidden mines within 250 on your side: 15 damage to enemies within 70. Each comes back in 20 s.",
-        "params": {"range": 250, "sides": ("own", "river"), "live": 3, "apart": 44, "arm": 1.5, "trigger": 40,
+        "params": {"range": 250, "sides": ("own", "river"), "body_r": 8, "live": 3, "apart": 44, "arm": 1.5, "trigger": 40,
                    "blast": 70, "dmg": 15, "refill": 20.0, "body_r": 14, "drags_trigger": False, "hooked": "disarmed",
                    "own_hook": "replant", "seen_within": 100, "tip_reveals": False},
     },
 }
+
+# ---- River (owner Q3, 2026-12-12: "it can walk in the river, it just cannot get out. it walks in the water or in land.
+# not from water to land or from land to water"; docs/arcade/chonk-sticks.md "River brief"). DATA ONLY until step 4.
+# Two walk surfaces split at the waterlines x = RIVER_L, RIVER_R; walking never crosses them. Only these move a chonk
+# between surfaces. Water walk speed = land. Water chonks are seen by everyone and reveal nothing on the enemy bank.
+SURFACE_MOVERS = ("drag", "arm", "grapple")
+WATER_SPEED = 1.0  # x the land run speed
+WATER_REVEALS = False  # a chonk in the river lifts no fog (the ally rule is "on the other side")
+FOUNTAIN_R = 45
+FOUNTAIN = (MID, H / 2, FOUNTAIN_R)  # hooks reflect off it (circle normal, a bounce); chonks can't walk into it
+PLACE_GAP = 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8  # 88: gaps between a Wall and the edges, stall, fountain, waterlines
+# and other Walls are 0 or >= this, so a chonk-6 lane always stays open (on land and in the water)
+
+
+def _rect_gap(a, b):
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    return math.hypot(max(bx - (ax + aw), ax - (bx + bw), 0), max(by - (ay + ah), ay - (by + bh), 0))
+
+
+def _rect_circle_gap(rect, cx, cy, r):
+    x, y, w, h = rect
+    return math.hypot(max(x - cx, 0, cx - (x + w)), max(y - cy, 0, cy - (y + h))) - r
+
+
+def item_spot_ok(item, team, cx, cy, x, y, walls=(), mines=()):
+    """Is placing `item` (wall | mines | totem) centred at (x, y) by a caster at (cx, cy) legal? Pure geometry (River
+    brief + Inventory items brief); step 2 calls it server-side. Own bank or river only (a land caster may place into
+    the water), within the item's range, never inside the fountain, a Wall or the stall. A Wall keeps PLACE_GAP-or-0
+    gaps to the map edges, stall, fountain, both waterlines and other Walls, and stays enemy_edge_gap off the enemy bank."""
+    p = ITEMS[item]["params"]
+    if not (math.isfinite(x) and math.isfinite(y)) or math.hypot(x - cx, y - cy) > p["range"]:
+        return False
+    fx, fy, fr = FOUNTAIN
+    stall = SHOPS[team]
+    if item == "wall":
+        rect = (x - p["w"] / 2, y - p["h"] / 2, p["w"], p["h"])
+        rx, ry, rw, rh = rect
+        if rx < 0 or ry < 0 or rx + rw > W or ry + rh > H:
+            return False
+        if (team == 0 and rx + rw > RIVER_R - p["enemy_edge_gap"]) or (team == 1 and rx < RIVER_L + p["enemy_edge_gap"]):
+            return False
+        gaps = [rx, ry, W - rx - rw, H - ry - rh, _rect_gap(rect, stall), _rect_circle_gap(rect, fx, fy, fr)]
+        for line in (RIVER_L, RIVER_R):
+            gaps.append(max(rx - line, line - (rx + rw), 0))
+        gaps += [_rect_gap(rect, wr) for wr in walls]
+        if _rect_circle_gap(rect, fx, fy, fr) <= 0 or any(_rect_gap(rect, wr) <= 0 for wr in walls):
+            return False
+        if _rect_gap(rect, stall) < max(PLACE_GAP, SHOP_REACH):
+            return False
+        return all(g <= 0 or g >= PLACE_GAP for g in gaps)
+    body = p["body_r"]
+    if not (body <= x <= W - body and body <= y <= H - body):
+        return False
+    if (team == 0 and x > RIVER_R) or (team == 1 and x < RIVER_L):
+        return False
+    if math.hypot(x - fx, y - fy) < fr + body:
+        return False
+    if any(_rect_circle_gap(wr, x, y, body) < 0 for wr in list(walls) + [stall]):
+        return False
+    if item == "mines":
+        return all(math.hypot(x - mx, y - my) >= p["apart"] for mx, my in mines)
+    return True
 
 
 def comeback(deficit):

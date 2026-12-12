@@ -140,11 +140,22 @@ def fx_arm(c):
     return {"off": dps / ((ch.HOOK_DMG + ch.CHOMP_DMG) * c["Pf"] / CYC)}
 
 
+GRAPPLE_PICK, BROKEN_DRAGS = 1 / 5, 0.05  # River brief: share of enemies with a Grapple; drags that stop mid-river
+
+
+def water_walkers(c):
+    """Enemy chonks a second that end up walking in the river (River brief): Grapple-to-fountain casts (pick share x
+    1 per cooldown x anchor use) + broken drags."""
+    grapple = GRAPPLE_PICK / ITEMS["grapple"]["cd"] * GRAPPLE_ANCHOR
+    return grapple + BROKEN_DRAGS * c["Pf"] / CYC
+
+
 def fx_mines(c):
     p = ITEMS["mines"]["params"]
     survivors = c["Pf"] / CYC * (1 - 1 / HITS_PER_KILL)  # chonks you drag over that live, a second
     p_trig = min(1.0, 2 * MINE_FOOT / STRIP_A)  # a survivor walking your strip crosses a trigger circle
-    trig = min(p["live"] / p["refill"], survivors * p_trig)
+    p_water = min(1.0, 2 * MINE_FOOT / (ch.RIVER_W * ch.H))  # a water walker crosses one (mines in the river)
+    trig = min(p["live"] / p["refill"], survivors * p_trig + water_walkers(c) * p_water)
     return {"off": p["dmg"] * trig / ((ch.HOOK_DMG + ch.CHOMP_DMG) * c["Pf"] / CYC)}
 
 
@@ -436,10 +447,10 @@ def bouncy_shot(x0, y0, xt, yt, fountain_r):
     return best
 
 
-@pytest.mark.parametrize("fountain_r", (60, 90))
+@pytest.mark.parametrize("fountain_r", (ch.FOUNTAIN_R, 60, 90))
 def test_bouncy_back_wall_shot(fountain_r):
     """From every spot up to 250 off the own back wall (x0 23-250, 6 heights) there is a shot at an enemy mid-bank;
-    with the fountain at r 60 at each of 3 target heights. Fountain radius is a placeholder until owner Q3."""
+    with the fountain at r 60 at each of 3 target heights. FOUNTAIN_R is the final radius (River brief); 60 / 90 stay as margins."""
     xt = ch.RIVER_R + ch.BANK / 2  # an enemy mid-bank
     heights = (ch.H / 4, ch.H / 2, 3 * ch.H / 4)
     worst, bounces, fails, strict_fails = 0.0, set(), [], 0
@@ -459,7 +470,7 @@ def test_bouncy_back_wall_shot(fountain_r):
          f"(cap {cap}), bounces {sorted(bounces)}")
     assert not fails, fails
     assert worst <= cap
-    if fountain_r == 60:
+    if fountain_r <= 60:  # the final FOUNTAIN_R and the 60 placeholder: every target height
         assert strict_fails == 0
     # without Bouncy (one bounce, no growth) the hook can't even reach the enemy back wall after the first bounce
     assert ch.HOOK_RANGE < ch.W
