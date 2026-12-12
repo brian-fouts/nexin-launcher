@@ -427,6 +427,13 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   no glow sprites. Game effects add no runtime lights (flashes are additive particles).
 - **A goal area reads through props** (flag on a stand, banners, lit braziers), never a drawn circle.
 - Brief: [flintlock-flags.md](flintlock-flags.md).
+- **Four-team dye set** (2026-12-12, Skimmer Skirmish): Ember `#a83a2a`, Verdigris `#93c07a`, Indigo `#26306a`,
+  Ochre `#e6cc78`, about 20 points of lightness apart, plus a rune emblem per team for colour-blind players. Two-team
+  games keep the dark-red / light-green pair. Never ARC's green/red/blue/yellow look.
+- **Top-down 2D games (canvas sprites drawn rotated)** (2026-12-12): sprites are baked renders of sourced 3D models
+  under a soft overhead light, so shading doesn't turn with the sprite; depth comes from a separate unrotated shadow
+  layer at one fixed down-right offset, shared with walls and props. Vehicles show heading, aim and velocity as
+  separate cues. Brief: [skimmer-skirmish.md](skimmer-skirmish.md).
 
 ## Flintlock Flags arena textures (2026-12-11, level art step 2)
 
