@@ -993,6 +993,13 @@ no hotkeys on W A S D; no unused screen space.
      drag + chomp, teammate = rescue drag, spawn shield ignores it, one catch per throw); the designers set whether
      a return catch deals full damage and can bullseye/headshot.
 
+- Map (owner verbatim, 2026-12-12): "by making consumable walls, we will remove the permanent ones on the map". The
+  rocks (`ROCKS`) go; the only walls are placed Wall items (plus the map edges and the stalls).
+- **Open question Q2 (asked 2026-12-12):** today's fog is only rock shadows (`in_sight`: your own bank is always
+  seen, the enemy bank wherever a straight line passes the rocks). With no rocks there is no fog, so the Flare
+  would do nothing. Which fog stays: (a) only Wall shadows (Walls block sight), (b) a new distance-limited sight on
+  the enemy bank, or (c) both?
+
 **Readings (sensible defaults, no question asked):**
 - A consumable sits in a slot with charges (same item stacks in one slot up to its cap); the slot empties at 0.
   A permanent item works while it sits in a slot; two of the same permanent item do not stack (shop refuses).
@@ -1010,11 +1017,11 @@ step 5's tile states and the visual Done means.
 1. **Item catalog + numbers** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
    **Waits for the owner's exact item list** (coming 2026-12-12; nothing invented here). The designers set only the
    numbers for the owner's items: price, consumable or permanent, charges/stack cap, cooldown, effect size. Flare (C38/C39), set explicitly: `team_shared`, `enemy_sees`,
-   `works_while_dead`; at most 2 active Flares per team; fog only (rocks still block hooks; a Flare never changes
+   `works_while_dead`; at most 2 active Flares per team; fog only (Walls still block hooks; a Flare never changes
    hook hits).
    - Thrown at the cursor onto the river or the enemy bank, throw range <= the base hook range (565) (G1).
    - Radius (G2): the level-designer computes it by math so one Flare clears at most ~40% of the enemy bank's
-     fogged area (the rock shadows from `in_sight`); 300 px stays the hard cap.
+     fogged area as Q2 defines it (rocks are gone); 300 px stays the hard cap.
    - `enemy_sees` default true: the enemy sees the Flare and its lit circle (G5).
    - Value model in the brief (G3): Flare value = expected extra hook throws in 10 s x hit chance (e = 35 and 70)
      x kill gold; the price follows from it; the pytest asserts the payback.
@@ -1024,6 +1031,9 @@ step 5's tile states and the visual Done means.
      spawn-slot ring with a wall placed anywhere legal), what it blocks (movement, own hooks, sight), hook result
      on a hit (bounce per `bounce` or drop), cap of active walls per player/team, price from the same value model
      (expected hooks it stops x hit chance x kill gold); never placeable on a spawn slot, the stall or a chonk.
+   - Rockless map: redo the step-5 layout bands (cover/shadow share, spawn-camping cover within 1.0 / 2.5 s, rock
+     gaps) for a bank whose only cover is placed Walls; the hook-bounce value of walls now comes from Walls and the
+     map edges; re-check KD bands and match length with no rocks (math only).
    - Backhook: return-catch damage factor and bullseye/headshot rule, price as a permanent (value model: extra
      catches per throw x hit chance x kill gold over a typical match); KD with it stays in the 0.8-1.25 band.
    - Bot policy (G7): throw at a last-seen enemy position, else the fogged area nearest a known enemy; at most one
@@ -1045,6 +1055,11 @@ step 5's tile states and the visual Done means.
    - Backhook: the returning-hook step in `_hooks` (today "returning hooks check nothing") checks chonks only when
      the thrower holds a Backhook (read from the recomputed permanent bonuses, C32) and the hook has no cargo; it
      uses the same seg_circle_hit and hit path as the outgoing hook, the hook then becomes a normal dragging hook.
+   - Rocks removed (owner): `ROCKS = []` lands in the same deploy as the Wall item (never a bare map without
+     walls to buy); every rock consumer (`in_sight` / `sees`, `_wall`, `_walk`, `_OBSTACLES`, `spawn_slots`,
+     `spawn_fallback`, `_path_to_shop`, bot cover, snack lanes, `view()`'s `rocks`) reads one obstacle list = live
+     Walls; fog per Q2's answer. test_chonk_layout.py and every rock-based test (shop paths, bounce, rock shields,
+     spawn) rewritten for Walls; tick budget re-run.
    - Validation (C33): slot is an int (not bool) in 0-5, item in the whitelist, NaN/inf refused, Flare target
      clamped to range, at most 1 use per chonk per tick, everything refused after the match ends.
    - Sell (C34): refund floor(0.5 x price x charges_left / charges).
@@ -1067,7 +1082,7 @@ step 5's tile states and the visual Done means.
    fades in over ~0.3 s and out over the last 1.5 s with a flicker; the lit area carries a faint warm tint so both
    teams see the reveal is temporary; the enemy sees the same flame and light. Fire/smoke from CC0 sources
    (ambientCG / Poly Haven) or made in code, with /credits rows. Shown in the Menagerie Effects showcase for the
-   owner's motion check. Wall: a look in the game's camp style (art-director brief), a visible damage state as it
+   owner's motion check. Rocks removed from the terrain art and cached terrain/fog layers (fog per Q2). Wall: a look in the game's camp style (art-director brief), a visible damage state as it
    takes hits (10 -> 0) and a short crumble when it goes, a fade/crack in its last seconds. Tests: the fade/flicker/feather timing as pure functions (vitest), fog cutout within
    C41's 0.5 ms. Deploy arcade-frontend after each pass.
 4. **Item icons** (art-director brief -> artist -> art-director review; arcade-frontend) (A3, A4, A9). Starts as
@@ -1106,7 +1121,7 @@ with the owner; step 5 does not ship until that is answered or more items are li
 Q E R F G C in the bar, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and
 items land in slots; a consumable's charges drop on use and the slot empties at 0; a permanent item's effect is
 visible while held and gone after selling it; a 7th item is refused; items survive death; W A S D still only move;
-bots carry items and use 1-3 Flares per match; a placed wall stops enemy hooks and is gone after the 10th hit or
+no rocks on either bank; bots carry items and use 1-3 Flares per match; a placed wall stops enemy hooks and is gone after the 10th hit or
 after 60 s; a Flare clears fog in its radius for 10 s (for the teammates and enemies its parameters
 say) and hooks still stop at rocks; >= 30 fps with 4 Flares lit; all arcade tests pass; the item icons show in shop and bar.
 Visual (art-director, 1280x720): the bar showing 6 empty slots, a consumable with charges, one on cooldown and a
