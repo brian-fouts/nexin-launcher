@@ -455,6 +455,7 @@ class Game(BaseGame):
     TEAM_NAMES = ("Left bank", "Right bank")
     EVEN_TEAMS = True
     _seat_team = None
+    view_since = True  # view(pid, since): the board goes out only when it changed (tech C3, room.py)
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
@@ -466,6 +467,8 @@ class Game(BaseGame):
         self.snack = None
         self.snack_timer = 10.0
         self.hid = 0
+        self._roster = self._board_rows = None
+        self._rv = self._bv = 0
 
     def add_player(self, pid, name):
         if pid in self.chonks:
@@ -1035,7 +1038,34 @@ class Game(BaseGame):
             c.want_hook = True
 
     # ---------------------------------------------------------------- view
-    def view(self, pid):
+    def _row(self, c, pid):
+        """One chonk in the state message: only what moves or isn't at its default (tech C3)."""
+        row = {"id": c.pid, "tm": c.team, "x": r1(c.x), "y": r1(c.y), "a": round(c.a, 2), "r": c.r, "hp": round(c.hp, 1),
+               "mhp": c.max_hp}
+        if c.level:
+            row["lv"] = c.level
+        if (sh := round(c.shield, 1)) > 0:
+            row["sh"] = sh
+        if c.dragged_by is not None:
+            row["dr"] = True
+        if c.buffs:
+            row["bf"] = sorted(c.buffs)
+        if c.pid == pid and c.route:
+            row["q"] = route.view(c.route, r1)
+        return row
+
+    def _blocks(self):
+        """The two blocks sent only on change, each with a version: the roster (id, name, bank, colour: fixed for a
+        match) and the board ([id, kills, deaths, level, bought]: moves on a kill, a death or a buy)."""
+        roster = [[c.pid, c.name, c.team, c.color] for c in self.chonks.values()]
+        board = [[c.pid, c.kills, c.deaths, c.level, c.bought] for c in self.chonks.values()]
+        if roster != self._roster:
+            self._roster, self._rv = roster, self._rv + 1
+        if board != self._board_rows:
+            self._board_rows, self._bv = board, self._bv + 1
+        return [self._rv, self._bv], roster, board
+
+    def view(self, pid, since=None):
         me = self.chonks.get(pid)
         # fog of war (owner): your own bank is always in full view, and so are your teammates; on the enemy's bank you see
         # only what your character has a line of sight to past the rocks, and nothing at all while you're dead.
@@ -1053,17 +1083,23 @@ class Game(BaseGame):
         def hook_seen(h):
             o = self.chonks.get(h["o"])
             return not fog or o is None or o.team == me.team or visible(h["x"], h["y"])
+        # tech C3 (5v5 state <= 2.5 KB): a chonk row leaves out default values (no route, no shield, not dragged, no
+        # buffs, level 0) and its name/colour (the roster has them); the roster with the fixed map (w, h, river, rocks,
+        # limit) and the board go out only when they changed since this socket's last copy (`since` = the `bv` pair it
+        # holds, room.py view_since). The client keeps the last ones (chonkStateLogic.ts keepBlocks).
         out = {
-            "w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "score": self.score, "limit": self.limit,
-            "chonks": [{"q": route.view(c.route, r1) if c.pid == pid else [], "id": c.pid, "n": c.name, "tm": c.team, "c": c.color, "x": r1(c.x), "y": r1(c.y),
-                        "a": round(c.a, 2), "r": c.r, "hp": round(c.hp, 1), "mhp": c.max_hp, "lv": c.level, "sh": round(c.shield, 1) or 0,
-                        "dr": c.dragged_by is not None, "bf": sorted(c.buffs)}
-                       for c in self.chonks.values() if c.alive and seen(c)],
+            "score": self.score,
+            "chonks": [self._row(c, pid) for c in self.chonks.values() if c.alive and seen(c)],
             "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks if hook_seen(h)],
             "snack": self.snack and {"x": r1(self.snack["x"]), "y": r1(self.snack["y"]), "k": self.snack["kind"]},
-            "board": [{"id": c.pid, "n": c.name, "tm": c.team, "k": c.kills, "d": c.deaths, "lv": c.level,
-                       "b": c.bought, "c": c.color} for c in self.chonks.values()],
         }
+        bv, roster, board = self._blocks()
+        out["bv"] = bv
+        rv0, bv0 = since if isinstance(since, list) and len(since) == 2 else (None, None)
+        if rv0 != bv[0]:
+            out.update({"w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "limit": self.limit, "roster": roster})
+        if bv0 != bv[1]:
+            out["board"] = board
         if me:
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "respawn": round(max(0, me.respawn), 1),
                          "cd": round(me.cd, 1), "range": me.hook_range, "x": r1(me.x), "y": r1(me.y),

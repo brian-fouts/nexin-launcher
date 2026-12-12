@@ -395,7 +395,8 @@ def test_view_static_and_summary():
     at_shop(a)
     v = g.view(a.pid)
     assert v["me"]["gold"] == ch.START_GOLD and v["me"]["shop"] is True and v["me"]["up"] == a.up
-    assert all("b" in r for r in v["board"]) and all("mhp" in c for c in v["chonks"])
+    # board rows are [id, kills, deaths, level, bought] (tech C3)
+    assert all(len(r) == 5 and r[4] == g.chonks[r[0]].bought for r in v["board"]) and all("mhp" in c for c in v["chonks"])
     st = g.static()
     assert [list(r) for r in ch.SHOPS] == st["shops"] and st["price"] == ch.SHOP_PRICE and st["max"] == 20
     for s in ch.SHOP_STATS:

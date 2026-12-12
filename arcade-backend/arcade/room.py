@@ -75,6 +75,10 @@ class Room:
         # consumer -> ((game, viewer), version) of the part of the view a game sends only when it changed (Castle
         # Squabble's building list, U5): a game with `view_since` gets the version back; a new socket gets it all
         self.view_sent: dict = {}
+        # consumer -> the lobby block it last got. While playing, an unchanged lobby is left out of the state message
+        # (Chonk Sticks tech C3: 0.4 KB a tick at 5v5); every game's client keeps the last one (main.ts keptLobby).
+        # The lobby and game-over screens always get it.
+        self.lobby_sent: dict = {}
         self._task = None
         self._background: set = set()
 
@@ -134,6 +138,7 @@ class Room:
         seat = self.sockets.pop(consumer, None)
         self.static_sent.pop(consumer, None)
         self.view_sent.pop(consumer, None)
+        self.lobby_sent.pop(consumer, None)
         if not seat:
             return
         if seat.role == "player":
@@ -412,7 +417,10 @@ class Room:
         seat = self.sockets.get(consumer)
         if not seat:
             return
-        msg = {"type": "state", "phase": self.phase, "lobby": self.lobby_view()}
+        msg = {"type": "state", "phase": self.phase}
+        lobby = self.lobby_view()
+        if self.phase != "playing" or self.lobby_sent.get(consumer) != lobby:
+            msg["lobby"] = self.lobby_sent[consumer] = lobby
         if self.game is not None:
             pid = seat.identity_id if seat.role == "player" and seat.identity_id in self.game.names else None
             if getattr(self.game, "view_since", False):

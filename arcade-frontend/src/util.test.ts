@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blendById, blendRows, RowBlender, color, COLORS, fit, fmtTime, lerpAngle, moveVector, parseLaunch, Snapshots, toWorld, wsUrl } from "./util";
-import { launcherUrl, lobbyModel, openSeats, startButton, startClick } from "./lobby";
+import { keptLobby, launcherUrl, lobbyModel, openSeats, startButton, startClick } from "./lobby";
 import { GAMES } from "./info";
 
 describe("launch + urls", () => {
@@ -111,6 +111,13 @@ describe("interpolation", () => {
 });
 
 describe("lobby", () => {
+  it("keeps the last lobby when a playing state leaves it out (room.py lobby_sent)", () => {
+    const l1 = { players: [], host: "a", bots: 0 };
+    expect(keptLobby({ lobby: l1 }, null)).toBe(l1);
+    expect(keptLobby({}, l1)).toBe(l1);
+    const l2 = { ...l1, bots: 1 };
+    expect(keptLobby({ lobby: l2 }, l1)).toBe(l2);
+  });
   const lobby = { players: [{ id: "a", name: "A", connected: true, host: true }, { id: "b", name: "B", connected: false, host: false }], host: "a", bots: 2, max_bots: 7, watchers: [] };
   it("host can start and edit bots", () => {
     const m = lobbyModel(lobby, "a", "player");

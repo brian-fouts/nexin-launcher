@@ -18,6 +18,12 @@ export interface LobbyModel { players: LobbyPlayer[]; bots: number; isHost: bool
    *  stand up, the host puts bots in specific seats, and the game starts when the host clicks Start */
   grid: LobbyGrid | null }
 
+/** The lobby block of a state message: the room leaves it out while playing when it didn't change (room.py
+ *  lobby_sent, Chonk Sticks tech C3), so the last one stands. */
+export function keptLobby(m: { lobby?: any }, last: any): any {
+  return m.lobby ?? last;
+}
+
 export function lobbyModel(lobby: any, meId: string, role: string): LobbyModel {
   const players: LobbyPlayer[] = (lobby?.players || []).map((p: any, i: number) => ({
     id: p.id, name: p.name, connected: !!p.connected, host: !!p.host, you: p.id === meId, index: i,

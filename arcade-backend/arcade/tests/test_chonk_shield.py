@@ -155,7 +155,7 @@ def test_snapshot_sends_seconds_left_and_stays_small_at_5v5():
     assert isinstance(row["sh"], float) and 4.8 <= row["sh"] <= 5.0
     a.shield = 0
     row = next(c for c in g.view(a.pid)["chonks"] if c["id"] == a.pid)
-    assert row["sh"] == 0
+    assert row.get("sh", 0) == 0  # left out at its default (C3)
     for c in g.chonks.values():
         c.shield = 3.33
     assert len(json.dumps(g.view(a.pid), separators=(",", ":"))) <= 2500  # tech C3

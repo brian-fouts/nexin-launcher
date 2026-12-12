@@ -11,7 +11,7 @@ import { isMuted, play, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import type { GameClient, GameFactory } from "./games/types";
-import { lobbyModel, launcherUrl, startButton, startClick } from "./lobby";
+import { keptLobby, lobbyModel, launcherUrl, startButton, startClick } from "./lobby";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
@@ -168,7 +168,7 @@ function playPage(gi: GameInfo) {
     const now = performance.now();
     const prevPhase = phase;
     phase = m.phase;
-    lastLobby = m.lobby;
+    m.lobby = lastLobby = keptLobby(m, lastLobby); // left out while playing when unchanged (room.py lobby_sent)
     if (m.phase === "lobby") {
       startAt = now + 1000 * (Number(m.lobby?.start_in) || 0);
       renderLobby(m.lobby);

@@ -15,6 +15,7 @@ import { CUE_PX, cueX, stallFrame, stallPlace } from "./chonkStallLogic";
 import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respawnY, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
+import { keepBlocks } from "./chonkStateLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
@@ -44,6 +45,7 @@ export default function chonk(c: GameCtx): GameClient {
   let atStall = false; // ... and I'm standing at my stall (alive): the lantern + "U: shop" cue
   let cueW = 0; // the cue's text width at CUE_PX, measured once
   let myTm = -1;
+  let lastG: any = null; // the last full state: the server sends board and map only when they change (tech C3)
   const avail = new ShopAvailability();
   const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks", (slot) => c.send({ act: "buy", slot })) : null;
   const toggleShop = () => { // key and click handlers only (the per-frame path can only close it: shopLogic C5)
@@ -83,6 +85,7 @@ export default function chonk(c: GameCtx): GameClient {
   return {
     state(g, events, st, now) {
       if (st) stat = st;
+      g = lastG = keepBlocks(g, lastG);
       snaps.push(g, now);
       const myId = g.me?.id;
       near = !!g.me?.shop;
