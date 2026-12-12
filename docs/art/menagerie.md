@@ -798,7 +798,7 @@ floor**; `butt` 0.32 m behind `grip`. Order stays as planned: 18b (game-dev seam
 | `aim` | action | "Aim" | "Rifle Aiming Idle" | aimed, butt at shoulder |
 | `kneel` | action | "Kneel and fire" | "Rifle Kneel To Aim" ["Rifle Aim To Kneel"]; one shot once aimed on the knee | aimed from one knee |
 | `jump_up` | action | "Jump up" | Pro Rifle Pack "Jump Up", trimmed to after the feet leave (0.13 s); replaces `roll` (flintlock-flags.md "Gunner jump") | both hands |
-| `jump_air` | action, loops | "In the air" (plays 3 loops) | Pro Rifle Pack "Jump Loop" (1.0 s loop), cloak baked to stream out behind; arms held in the idle hold (gun across the chest, left hand on `support` all loop), one-cycle hip bob 3 cm + torso pitch + leg drift | both hands |
+| `jump_air` | action, loops | "In the air" (plays 3 loops) | Pro Rifle Pack "Jump Loop" (1.0 s loop), cloak baked to stream out behind; arms held in the idle hold pitched up 25 deg about the shoulder line (rigid, so the left hand stays on `support` all loop; barrel clears thighs/shins by >= 0.12 m every frame, checked in clips.py), one-cycle hip bob 3 cm + torso pitch + leg drift | both hands |
 | `jump_land` | action | "Land" | Pro Rifle Pack "Jump Down", trimmed to the touchdown and knee bend (0.27 s), blended into run's first frame (knees bent, torso forward) so run takes over with no pop | both hands |
 
 - 9 clips (no `reload`). Clips in place (root travel stripped, like every Menagerie clip); roll and kneel return to
