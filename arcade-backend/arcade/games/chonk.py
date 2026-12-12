@@ -340,6 +340,13 @@ class Chonk:
 
 class Game(BaseGame):
     MAX_BOTS = 9
+    # owner 2026-12-12: "there are 2 teams. players must be able to sit on a spot on either team. the host can fill in
+    # unfilled seats with bots before starting the game" + "teams must always be an even number of players": the lobby
+    # is room.py's seat grid, and Start is refused until both banks have the same number of filled seats (C20)
+    TEAM_SEATS = 5
+    TEAM_NAMES = ("Left bank", "Right bank")
+    EVEN_TEAMS = True
+    _seat_team = None
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
@@ -358,12 +365,52 @@ class Game(BaseGame):
         if len(self.chonks) >= 10:
             return False
         sizes = [sum(1 for c in self.chonks.values() if c.team == t) for t in (0, 1)]
-        team = 0 if sizes[0] <= sizes[1] else 1
+        team = self._seat_team if self._seat_team in (0, 1) else 0 if sizes[0] <= sizes[1] else 1
         c = Chonk(pid, name, team, len(self.chonks))
         self.chonks[pid] = c
         self.names[pid] = name
         self._spawn(c)
         return True
+
+    def seat(self, pid, name, team) -> bool:
+        """A player from the lobby's seat on `team` (0 Left bank, 1 Right bank)."""
+        self._seat_team = team
+        try:
+            return self.add_player(pid, name)
+        finally:
+            self._seat_team = None
+
+    def add_bot(self, team=None):
+        """A bot, on `team` when the host seated it there in the lobby, else on the smaller bank."""
+        self._seat_team = team
+        try:
+            return super().add_bot()
+        finally:
+            self._seat_team = None
+
+    def set_connected(self, pid, connected):
+        """In play the seats never change (C21): a disconnected person's chonk is bot-driven (`driven`) until they come
+        back (G5). Coming back clears whatever the bot was doing, so the person inherits no order, held move or hook
+        (C22). The chonk stays a person in the summary and MATCHLOG."""
+        was = self.connected.get(pid, True)
+        super().set_connected(pid, connected)
+        c = self.chonks.get(pid)
+        if c is None or pid in self.bots:
+            return
+        if connected and not was:
+            c.ai = {"t": 0.0, "goal": None, "path": [], "idle": None}
+            c.route.clear()
+            c.mx = c.my = c.kx = c.ky = 0.0
+            c.want_hook = False
+        elif not connected and was:
+            c.route.clear()
+            c.mx = c.my = c.kx = c.ky = 0.0
+            c.want_hook = False
+            c.ai["idle"] = 0.0  # a seat taken over mid-life doesn't stand still for the spawn idle (G4 is for spawns)
+
+    def driven(self) -> list:
+        """Chonks the bot code steers: the bots, plus people who are disconnected (C22)."""
+        return [c for pid, c in self.chonks.items() if pid in self.bots or not self.connected.get(pid, True)]
 
     def command(self, pid, msg):
         c = self.chonks.get(pid)
@@ -479,10 +526,11 @@ class Game(BaseGame):
         if self.result:
             return
         self.t += dt
-        for pid in self.bots:
-            self._bot(self.chonks[pid], dt)
+        driven = self.driven()
+        for c in driven:  # bots, and disconnected people's chonks (C22: through _bot, so through _break_shield)
+            self._bot(c, dt)
         for c in self.chonks.values():  # people's move orders (bots steer themselves)
-            if c.pid not in self.bots and not (c.kx or c.ky):
+            if c not in driven and not (c.kx or c.ky):
                 d = route.steer(c.route, c.x, c.y, 8)
                 c.mx, c.my = d if d else (0.0, 0.0)
                 if d and c.alive:  # following a move order is moving (an order given while down walks you on spawn)

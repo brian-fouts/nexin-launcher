@@ -6,7 +6,11 @@ export interface GridSeat { team: number; seat: number; kind: "open" | "player" 
   /** you may sit here (open, you are a player) */ canSit: boolean;
   /** the host may put a bot here (open) or take its bot out (bot) */ canBot: boolean }
 export interface GridTeam { index: number; name: string; seats: GridSeat[] }
-export interface LobbyGrid { teams: GridTeam[]; standing: LobbyPlayer[]; seated: boolean; filled: number }
+export interface LobbyGrid { teams: GridTeam[]; standing: LobbyPlayer[]; seated: boolean; filled: number;
+  /** Chonk Sticks (owner 2026-12-12: "teams must always be an even number of players"): Start needs equal filled seats */
+  even: boolean;
+  /** per team: filled seats that would play (bots + connected players), and connected players alone */
+  counts: number[]; humans: number[] }
 export interface LobbyModel { players: LobbyPlayer[]; bots: number; isHost: boolean; canEditBots: boolean; watchers: string[];
   /** games where players pick a side (Castle Squabble): each side's seats, who sits there, how many are open */
   sides: LobbySide[] | null;
@@ -49,7 +53,11 @@ export function lobbyModel(lobby: any, meId: string, role: string): LobbyModel {
       }),
     }));
     const filled = teams.reduce((n, t) => n + t.seats.filter((s) => s.kind !== "open").length, 0);
-    grid = { teams, standing: players.filter((p) => !seatedIds.has(p.id)), seated: seatedIds.has(meId), filled };
+    const plays = (s: GridSeat) => s.kind === "bot" || (s.kind === "player" && !!s.player?.connected);
+    const counts = teams.map((t) => t.seats.filter(plays).length);
+    const humans = teams.map((t) => t.seats.filter((s) => s.kind === "player" && !!s.player?.connected).length);
+    grid = { teams, standing: players.filter((p) => !seatedIds.has(p.id)), seated: seatedIds.has(meId), filled,
+      even: !!gv.even, counts, humans };
   }
   return { players, bots: lobby?.bots || 0, isHost, canEditBots: isHost && (lobby?.max_bots || 0) > 0,
     watchers: lobby?.watchers || [], sides, grid };
@@ -78,6 +86,13 @@ export function startButton(model: LobbyModel, waitMs: number, confirming: boole
     if (waitMs > 0) return { enabled: false, label: `Start game (${Math.ceil(waitMs / 1000)})`, confirm: false,
       note: "Waiting a moment so friends can join and sit down." };
     if (g.filled === 0) return { enabled: false, label: "Start game", confirm: false, note: "Sit down or put a bot in a seat first." };
+    if (g.even) { // the server refuses the same (room.py start_refusal)
+      const low = g.counts.indexOf(Math.min(...g.counts));
+      if (g.counts[low] < 1 || g.counts.some((n) => n !== g.counts[0])) return { enabled: false,
+        label: `Teams must be even: add a bot to ${g.teams[low]?.name ?? "the smaller team"}`, confirm: false,
+        note: `${g.counts.join(" vs ")} seats filled.` };
+      return { enabled: true, label: "Start game", confirm: false, note: (teamHint(g) + standing).trim() };
+    }
     return { enabled: true, label: "Start game", confirm: false, note: `Empty seats stay empty.${standing}` };
   }
   const open = openSeats(model);
@@ -87,6 +102,16 @@ export function startButton(model: LobbyModel, waitMs: number, confirming: boole
   if (open > 0 && confirming) return { enabled: true, label: `Yes, start with ${open} bot${open === 1 ? "" : "s"}`,
     confirm: false, note: `Start now? ${bots}.` };
   return { enabled: true, label: "Start game", confirm: open > 0, note: open > 0 ? `Start when everyone is seated (${bots}).` : "" };
+}
+
+/** Game-designer D5: a non-blocking hint when the teams are even but their human counts differ, e.g.
+ *  "3 humans vs 0: the bots' side is weaker." (the side with fewer people has more bots). Empty when they match. */
+export function teamHint(g: LobbyGrid): string {
+  const h = g.humans;
+  if (h.length < 2 || h.every((n) => n === h[0])) return "";
+  const lo = h.indexOf(Math.min(...h));
+  const side = h[lo] === 0 ? "the bots' side" : `${g.teams[lo]?.name ?? "that side"} (more bots)`;
+  return `${h[0]} human${h[0] === 1 ? "" : "s"} vs ${h.slice(1).join(" vs ")}: ${side} is weaker.`;
 }
 
 /** Only a real mouse/touch click starts a game: Enter/Space on a focused button (detail 0) does not. */

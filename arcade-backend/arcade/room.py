@@ -180,8 +180,9 @@ class Room:
                 return await self._error(consumer, "Only the host can start the game.")
             if self.start_wait() > 0:
                 return await self._error(consumer, "Give everyone a moment to join and pick a side first.")
-            if self.grid is not None and not any(c for team in self.grid for c in team):
-                return await self._error(consumer, "Every seat is empty: sit down or put a bot in a seat first.")
+            why = self.start_refusal()
+            if why:
+                return await self._error(consumer, why)
             self._begin()
         elif kind == "bots":
             if self.phase != "lobby" or me != self.host:
@@ -235,6 +236,35 @@ class Room:
             self.dirty = True
         elif kind == "rematch":
             await self._rematch(consumer, seat)
+
+    def team_counts(self) -> list:
+        """Filled seats per team that would play now: seated bots + seated humans who are connected (C20)."""
+        humans = set(self.humans_connected())
+        return [sum(1 for c in team if c == BOT or (c is not None and c in humans)) for team in self.grid or []]
+
+    def team_humans(self) -> list:
+        humans = set(self.humans_connected())
+        return [sum(1 for c in team if c is not None and c != BOT and c in humans) for team in self.grid or []]
+
+    def start_refusal(self) -> str | None:
+        """Why the host can't start yet (None = OK). Seat-grid games need someone seated; games with EVEN_TEAMS (Chonk
+        Sticks, owner 2026-12-12: "teams must always be an even number of players") need the same number of filled
+        seats on every team, at least 1 each. The lobby greys Start out for the same reasons (lobby.ts startButton).
+        A rematch is a new session with a new lobby, so it passes this same gate before it plays."""
+        if self.grid is None:
+            return None
+        n = self.team_counts()
+        if not any(n):
+            return "Every seat is empty: sit down or put a bot in a seat first."
+        if getattr(self.spec.game_class(), "EVEN_TEAMS", False) and (min(n) < 1 or len(set(n)) > 1):
+            names = self._team_names()
+            low = n.index(min(n))
+            return f"Teams must be even: add a bot to {names[low]}."
+        return None
+
+    def _team_names(self) -> list:
+        cls = self.spec.game_class()
+        return list(getattr(cls, "TEAM_NAMES", ())) or [f"Team {t + 1}" for t in range(len(self.grid or []))]
 
     def _cell(self, msg):
         try:
@@ -361,9 +391,11 @@ class Room:
             side_view = {"n": sides, "per": self._per_side(), "of": {p: self.sides.get(p, 0) for p in self.order}}
         grid_view = None
         if self.grid is not None:
-            grid_view = {"teams": list(getattr(cls, "TEAM_NAMES", ())) or [f"Team {t + 1}" for t in range(len(self.grid))],
+            grid_view = {"teams": self._team_names(),
                          "seats": [[{"bot": True} if c == BOT else {"id": c} if c else None for c in team]
                                    for team in self.grid]}
+            if getattr(cls, "EVEN_TEAMS", False):
+                grid_view["even"] = True  # Start needs equal filled seats per team (start_refusal)
         return {"players": [{"id": p, "name": self.names.get(p, "Player"), "connected": p in connected,
                              "host": p == self.host} for p in self.order],
                 "grid": grid_view,

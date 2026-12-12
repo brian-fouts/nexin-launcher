@@ -333,6 +333,20 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    differ, e.g. "3 humans vs 0: the bots' side is weaker" (lobby.ts test); MATCHLOG already records humans and bots
    per team.
    Deploy both.
+   **Done 2026-12-12:** a) `BaseGame.add_bot` counts with `_bot_seq` (and skips an id already in `names`). b) chonk.py
+   `TEAM_SEATS = 5`, `TEAM_NAMES = ("Left bank", "Right bank")`, `seat()` / `add_bot(team)` as Flintlock; the
+   catalog's Bots setting is gone (the grid decides). c) room.py `start_refusal()`: grid empty, or (class flag
+   `EVEN_TEAMS`) unequal / zero filled seats per team counting seated bots + seated connected humans -> error
+   "Teams must be even: add a bot to <team>."; the lobby view sends `grid.even` and lobby.ts greys Start out with the
+   same label. Rematch reading: a rematch is a new session whose lobby starts from an empty grid (no seat carry-over
+   exists in room.py), so the same `start` gate covers it (test plays a match, rematches, then refuses an uneven
+   start in the new room). d) `Game.driven()` = bots + disconnected people; `step` runs `_bot` for them (so
+   `_break_shield` applies); `set_connected(pid, True)` after a drop clears `ai` (incl. sightings), route, mx/my/kx/ky
+   and `want_hook`; summary/MATCHLOG keep `bot: false`. Lobby hint (D5): `teamHint` in lobby.ts, shown in the Start
+   note, never blocks. MATCHLOG already had humans + bots per team. Tests: test_chonk_seats.py (C13 pid reuse, 5x5
+   seat mixes, empty bank, disconnected seat not counted, Flintlock uneven OK, rematch gate, late joiner watches,
+   bot-driven disconnect through `_break_shield`, reconnect inherits nothing, per-team counts constant over a match
+   with random drops), lobbyEvenTeams.test.ts.
 5. **Wider map, wider river, more space** (game-designer brief + art-director brief (new docs/art/chonk-sticks.md)
    -> level-designer / game-dev -> game-designer review + art-director review; arcade-backend, arcade-frontend;
    review images at 1280x720 and 1920x1080 from the game camera). Supersedes the old declutter step. The map fills the play area:

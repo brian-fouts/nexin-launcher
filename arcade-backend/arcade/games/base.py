@@ -25,7 +25,12 @@ class BaseGame:
         raise NotImplementedError
 
     def add_bot(self) -> str | None:
-        n = len(self.bots) + 1
+        # a monotonic counter, never len(self.bots) + 1: after a bot is removed that reused a live pid, add_player
+        # answered True for the existing one and no bot was added (CTO C13)
+        n = getattr(self, "_bot_seq", 0) + 1
+        while f"bot-{n}" in self.names:
+            n += 1
+        self._bot_seq = n
         pid = f"bot-{n}"
         if not self.add_player(pid, f"{self.BOT_NAMES[(n - 1) % len(self.BOT_NAMES)]} (bot)"):
             return None

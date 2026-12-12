@@ -447,6 +447,8 @@ async def test_room_logs_one_matchlog_line_when_chonk_ends(caplog):
     r = Room(spec, session, Server(), rng=random.Random(1))
     s = Sock()
     await r.connect(s, SimpleNamespace(identity_id="a", name="A", role="player", kind="alias", session_id="s1"))
+    await r.command(s, {"type": "sit", "team": 0, "seat": 0})  # step 4: the seat grid, even teams
+    await r.command(s, {"type": "bot_seat", "team": 1, "seat": 0})
     await r.command(s, {"type": "start"})
     a = r.game.chonks["a"]
     v = next(c for c in r.game.chonks.values() if c.team != a.team)

@@ -48,8 +48,9 @@ GAMES = {g.slug: g for g in [
         _bots(3),
         {"key": "kill_limit", "type": "number", "label": "Points to win", "min": 5, "max": 50, "default": 15},
     ]),
+    # owner 2026-12-12: 2 teams of seats; players sit on either bank, the host puts bots in empty seats, Start needs
+    # even teams (room.py seat grid + EVEN_TEAMS), so no bot count setting
     GameSpec("chonk-sticks", "Chonk Sticks", "chonk", (1, 10), [
-        _bots(3, 9),
         {"key": "kill_limit", "type": "number", "label": "Team kills to win", "min": 5, "max": 50, "default": 15},
         {"key": "bounce", "type": "boolean", "label": "Hooks bounce off walls", "default": True},
     ]),
