@@ -194,3 +194,110 @@ runtime cost.
 5. The hook is dark worn iron, matte, blood only near the point, no black outline, a soft drop shadow; the chain
    matches; the bite equals the hitbox at base and at the cap.
 6. No white specks in the grass; yellow flowers in loose clusters.
+
+## Inventory plan step 3: rockless bank dressing + whole-bank fog (2026-12-12)
+
+> Plan: [docs/arcade/chonk-sticks.md](../arcade/chonk-sticks.md), "Inventory: 6 slots", step 3 (art-director
+> rounds 1-2: A1-A9, R1-R7). Written 2026-12-12 (art-director, mode=brief). Replaces this file's "Rocks" and "Fog"
+> sections once step 4 ships. The fountain is step 3b (own brief). The Flare's flame, the Walls and the hook tells
+> are steps 5-7: not here.
+
+**Scope and switch.** Build it behind one switch (a module constant or URL flag, the game-dev's choice): off = the
+live map as today (rocks and rock-shadow fog), on = the rockless bank + the new fog. Live play stays on "off" until
+step 4 flips it in the same deploy that sets `ROCKS = []`. Never ship a frontend that draws rocks the server no
+longer has, or the reverse.
+
+### A. Rockless banks: flat dressing, nothing that reads as cover
+
+After step 4 the only cover is placed Walls. Anything on the bank that looks raised will be read as cover the
+hook can't pass, so the bare bank gets **flat** dressing only (README "Ground dressing"), baked into the cached
+terrain (no runtime cost), from a world-space hash, on the existing grass/mud look (same palette, same top-left
+sun, late afternoon).
+
+| Dressing | Size (from `M`, the one metre constant) | Look |
+|---|---|---|
+| Scuffed dirt patches | 1-3 m, irregular | bare packed earth showing through the grass, soft ragged edge; more of them near the stall, the spawn ring and the bank's river edge (where orcs stand and land) |
+| Trampled grass | streaks 2-4 m | grass flattened and a shade yellower, in loose bands; no hard outline |
+| Hook drag marks | 1.5-3 m long, 10-15 cm wide | two or three parallel gouges in grass/mud, darker wet earth in the grooves, all running roughly toward the river (the story: orcs dragged across) |
+| Bones | 20-40 cm (a rib, a jaw, a long bone; at most one skull per bank quarter, ~20 cm) | old, pale-ochre, half sunk into the grass, a tiny contact shadow; never bright white |
+| Pebbles | clusters of 3-7 stones, each <= a fist (10 cm) | mixed sizes, contact shadows; never evenly spread specks |
+
+- **Nothing raised:** no stone bigger than a fist, no logs, stumps, crates, bushes, posts or tall tufts; no cast
+  shadow longer than a few cm. At the game camera nothing on the bank may be mistaken for a blocker, a unit, a
+  pickup or a Wall.
+- **Quiet contrast:** dressing differs from the surrounding grass by <= 0.08 in mean greyscale (bones the only
+  brighter spots, and small). The team-colour vs ground rule (>= 0.10) still holds on every dressed patch.
+- **Coverage:** about 10-20% of each bank's area, with macro variation (a few larger worn and lusher zones) so the
+  bank never reads as a flat green field or a repeat pattern. The yellow flower clusters stay.
+- **Fair:** both banks get the same density and the same kinds (not a mirror copy; a different hash seed per bank).
+- **Never** on the stall footprint, the spawn slots (the ward must read cleanly there), or in the river; the mud
+  edge keeps today's look.
+- **Sources:** ambientCG CC0 decals (ground/dirt/mud, scuffs) and Poly Haven CC0 scans for bones and pebbles, baked
+  top-down with the bank's sun; or drawn in code. Every asset with its link in CREDITS + /credits.
+
+### B. Fog: the whole enemy bank, revealed in feathered circles
+
+Model (plan Q2): the enemy bank is fogged by default; own bank and river always clear; revealed around each ally
+standing on the enemy bank (`FOG_ALLY_R` 160), around each friendly hook tip in flight (`FOG_TIP_R` 140), and
+inside active Flares. Watchers see no fog. Dead: the same as alive (your allies still reveal).
+
+- **Opacity re-judged.** Today's `FOG` (.36) was tuned for thin rock wedges. Over a whole bank it must say
+  "you can't see here" at a glance, yet stay the owner's "slight fuzzy shadow", never night: fogged ground ends up
+  **25-35% darker** than the same ground lit (mean greyscale on the rendered frame) with a **slight cool
+  desaturation** (about -30% saturation, a hint of blue-grey). Grass, dirt and drag marks stay recognisable through
+  it. No black, no hard pattern, no animated mist this step.
+- **The fog's edge at the river:** follows the bank's mud line with the same feather (below); it may spill <= 10
+  units onto the mud, never over the water. The river reads fully clear.
+- **Reveal circles:** feathered, the feather band 24-32 units wide (scaled with `M`), **centred on the gameplay
+  radius** (half fog exactly at R), so what looks revealed matches what `sees()` reveals. A smooth falloff
+  (smoothstep-like), no visible ring, no dark rim, no bright halo.
+- **Overlaps:** two or more circles merge into one clear area (a union): no seams, no extra-clear spot where they
+  overlap, no darker band between them.
+- **Moving hook tip:** the circle rides the tip smoothly at 60 fps, no stepping; the fog closes right behind it (no
+  trail of clear ground: that would show "nobody there" where the server sends nothing).
+- **Neutral vs warm:** ally and hook-tip reveals are neutral (just clear). Only a Flare's circle carries a faint warm
+  tint (amber, ~6-10% soft-light/overlay, fading with the Flare's life), so both teams can tell a temporary Flare
+  reveal from a permanent one. This step builds the tint on a placeholder Flare circle; the flame itself is step 5.
+- **Cost:** must be drawable as a cached base fog layer plus destination-out radial-gradient cutouts (C41,
+  <= 0.5 ms/frame at 4x throttle); no full-map rebuild per frame.
+
+### C. Menagerie entry (Terrain showcase): "Chonk bank: rockless + fog"
+
+Both banks and the river at the game camera, 1280x720, the switch on, viewed as team 0, with toggles: fog on/off;
+an ally standing on the enemy bank (and one walking a slow loop across it); a hook flying across the river and back
+in a loop; a placeholder Flare circle (warm tint, fading over 10 s); rocks/old fog on (the "off" look) for
+before/after. Marked `review:` for the owner until OK'd.
+
+### Temporary
+
+Placeholder Flare circle (no flame) until step 5. Wall shadows in the fog (if step 1 makes Walls block sight) come
+with the Wall art in step 6. The fountain (3b) is not drawn here.
+
+### Review images (artist report; GIF or 1/15 s strips for anything moving)
+
+1. Full screen 1280x720 and 1920x1080, switch on, fog off: both banks dressed, stalls, river.
+2. The same with fog on (team 0 view), no reveal sources: the whole enemy bank fogged.
+3. Fog on with an ally on the enemy bank, a hook tip mid-flight and a placeholder Flare, two of them overlapping.
+4. 2x crops at 1920x1080: a reveal edge; an overlap of two circles; the fog edge at the mud line; a drag mark + bone
+   cluster; a chonk-0 and a chonk-6 orc standing on dressing.
+5. GIF (>= 3 s): a hook flying across and back with its reveal circle; the ally walking with its circle.
+6. Before/after at 1280x720: today's live map vs switch on (same view).
+7. Greyscale measurements: fogged vs lit ground (the 25-35% band), dressing vs grass (<= 0.08), team colours vs
+   dressed ground (>= 0.10).
+
+### Done means (step 3)
+
+1. No rocks with the switch on; live (switch off) unchanged.
+2. The bank reads lived-in, not empty: dirt, trampled grass, drag marks toward the river, bones, pebble clusters,
+   10-20% coverage, same palette and light as today, nothing cartoony.
+3. Nothing on the bank reads as cover, a unit or a pickup at the game camera: no raised object, no long shadow, no
+   stone bigger than a fist, nothing on spawn slots or the stall.
+4. Dressing within 0.08 greyscale of the grass; team colours >= 0.10 from every dressed patch; both banks equally
+   dressed, not a mirror copy; no repeat grid.
+5. The fogged enemy bank is 25-35% darker and slightly cool/desaturated: clearly "unseen", never night; ground
+   detail visible through it; the river and own bank fully clear.
+6. Every reveal circle is feathered with its half-fog point at the gameplay radius (160 ally, 140 hook tip); no
+   rings, rims or halos; overlaps merge without seams.
+7. The hook-tip circle moves smoothly with the tip and leaves no clear trail (GIF).
+8. Only the Flare circle is warm-tinted; ally and hook-tip reveals are neutral.
+9. Menagerie entry live with all toggles, before/after available; credits rows for every dressing source.

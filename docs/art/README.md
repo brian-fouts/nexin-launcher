@@ -78,6 +78,11 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
   world-space hash (seam-free, same at every LOD), lit by the building bake sun. Flat detail only (nothing that reads
   as a blocker, unit or pickup), never on paths or gates. Stones come in mixed-size clusters with contact shadows,
   never evenly spread pale specks (they read as snow). Big maps need macro variation (patches at 800-3000 units).
+- **Fog of war look** (2026-12-12, [chonk-sticks.md](chonk-sticks.md) inventory step 3): fogged ground is 25-35%
+  darker than lit ground with a slight cool desaturation (a shadow, never night; detail stays visible); reveal
+  circles are feathered with the half-fog point on the gameplay radius (what looks seen = what is seen), overlaps
+  merge without seams; only temporary reveals (Flares) carry a warm tint. Maps whose cover is player-placed keep
+  the ground dressing strictly flat so nothing reads as cover.
 - **Letterbox/pillarbox bands** around a capped play view are HUD: dark stone with a forged iron edge (bevel, rivets),
   never a thin line ([arcade-hud.md](arcade-hud.md) palette).
 - **Team colour vs ground** (2026-12-11): the mean grey of each team's colour differs from every walkable floor by
