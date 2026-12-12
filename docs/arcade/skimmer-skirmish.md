@@ -244,6 +244,35 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   < 25 ms over 2 minutes of seeded jitter, recovers within ~1 s after a burst; the client test (real `state()` with
   reconcile + HUD, jitter + an early hiccup) has 0 still frames (37 before the fix).
 - Camera toggle is V (`Hud` option `cameraKey`), C stays free for the Loadout (step 7).
+- Step 7 (specials + Loadout, game-dev 2026-12-12). Server (`skimmer.py`): `SPECIALS` / `RICOCHET` / `SEEKER` /
+  `GRENADE` / `MINE` hold the step-1 numbers (generic ids; shown names and Loadout lines are the fantasy default in
+  `CAUSES`, so a reskin changes only text). Right mouse sends `fire2` (held; cooldown only, no mana). `special` is taken
+  only if it is a known string id and `can_shop` (G2). Beam: hitscan via `Arena.ray_n` (the DDA that also returns the
+  face normal; a corner crossing with the diagonal or both sides solid reflects both components, T5), <= 3 bounces,
+  640 px in all (<= 4 segments, T6), stops at the first enemy. Wisp: target picked at launch (enemy inside
+  `BOT_SCREEN` with a clear DDA line, nearest the aim); in flight the line is re-checked only on view ticks (15 Hz, G1),
+  a lost target is dropped and the wisp flies on straight. Flask: lobbed to the cursor over 0.5 s (clamped to 7 tiles),
+  bounces off a rampart face at 0.6, bursts at 1.0 s; splash 50 -> 20 linear to 64 px, needs a clear line from the
+  burst, hurts enemies and the thrower, never teammates. Trap: dropped behind the hull, arms in 0.5 s, 65 damage on
+  contact (radius 20 + hull), <= 3 a skiff and <= 8 a team (oldest removed), refused within max(4 tiles, base zone)
+  of your own stand (base zone = `in_base`, 6 tiles from the stand) with a "nope" event -> one-line toast (at most
+  every 1.5 s); one bolt breaks it. `traps_for(viewer)`: own team's always, an enemy's only within 3 tiles of a living
+  viewer with a clear DDA line (G3). T4 room cap counts bolts + wisps + flasks (<= 200; the oldest bolt goes); wisps
+  and flasks <= 2 a skiff. Bots carry a mix (one special each, in seat order) and use it at its best range on an enemy
+  they see after their reaction time (trap: only when the enemy is behind them, outside their own no-trap ring).
+  DPS check is closed-form from the constants (`special_dps`): beam 14.9, wisp 13.7, flask 15.3 (the table's 15.6
+  without the bot lead's residual drift), trap 13.0; mean 14.2, all within +-8%.
+- Step 7 client: the Loadout is its own popover (`skimmerLoadout.ts`, the shared `.shop` frame): C toggles it only
+  while `me.shop`, else a toast says where it opens; Esc closes; it closes itself on leaving the base and never opens
+  by itself (grep test like shopNoAutoOpen); one row per special with its strength (+) and weakness (-) lines and the
+  cooldown; a click inside never fires (stopPropagation + `ClosedGuard` for a box that just closed). The special is a
+  HUD resource readout (icon + "ready" / seconds), not an ability-bar button. Wisps fly on between snapshots, flasks
+  ride a parabola with a floor shadow and show their splash ring once landed, traps are rune circles (dim until armed),
+  beams are a fading bent line from the server's `beam` event. The death screen names the special (`CAUSES`), the end
+  board has a kills column per special.
+- Step 7 B1 reruns (pytest, host Python, every skiff at its trap cap + 2 wisps + 2 flasks each inside the 200 cap):
+  T1 tick median 1.53 ms (<= 5), N2 view median 2306 B in a fight, 7286 B at the cap with every trap placed (<= 8192),
+  R1 room memory 4.34 MB (<= 10).
 
 ## Owner input so far
 
