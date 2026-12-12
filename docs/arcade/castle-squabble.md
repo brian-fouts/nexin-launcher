@@ -1409,3 +1409,80 @@ shriek, until step 9's clip), and the slowed cue (two bone-grey arcs bracketing 
 has no per-instance time scale); the cue is the tell. HUD text: "Harpies: flying melee, claws. Hits air only. Medium
 armor. Beats dragons; shrieks slow foes' attacks." (brief text ran to 4 lines: "nearby" dropped). Tests: test_castle_shriek.py (a-g), roster test 8,
 test_castle_snapshot.py (slowed bit round trip, half the 400 units slowed), castleShriek.test.ts, castleSnap/castleInfo tests.
+
+## Feedback 2026-12-12: a map five screens long, crossed in ~10 s (owner)
+
+Owner, verbatim: "we need to make the castle fight map bigger. we see too much at a time. you should be able to see
+either: your castle, the middle of the map, the enemy castle. it should be about 5 screens long, and it should take
+about 10 seconds for most monsters to walk all the way across"
+
+**Goal.** The map becomes ~5 screens long, so one screen shows your castle, the middle or the enemy castle (never two
+of them), with one-key jumps between those three; monsters march castle to castle in ~10 s.
+
+**Planner calls (no owner question needed; owner can overrule):**
+1. Zoom stays (full height H 1050 on screen, view fills the canvas edge to edge: "No vertical scroll", "fill the
+   screen", owner 2026-12-11 "zoom out 20%"). Only the length grows. A "screen" = the visible width
+   V = view.w x H / view.h: 1280x720 3231, 1366x768 2589, MacBook 1512x860 **2457** (reference), 1920x1080 2328.
+2. **W 5050 -> 12010**: build areas and castles unchanged (CASTLE_X = (1005, W-1005) by the existing formula), castle
+   gap 3040 -> **10000**, middle x 6005. Screens per map: 4.9 (MacBook), 5.2 (1920x1080), 4.6 (1366x768), 3.7
+   (1280x720). Never two castles: V + 340 < 10000 for every aspect under 9:1. `CAM_VIEW_MAX` is retired; the server
+   sends `vw = SCREEN_W = 2457` as the reference screen (bots' view width, geometry tests).
+3. **March speed vs fight speed.** Owner's numbers mean ~2 s to cross one screen (~15x today's walk). Default (the
+   game-designer settles it in step 1): a unit with no target in aggro marches at `speed x MARCH_SCALE` (~15); with a
+   target it moves at its unit speed (fights, towers, HOLD_BACK, escort, separation push keep today's feel and math).
+   Bands, castle to castle: most units 8-12 s, every unit 6-15 s. Hard limit at TICK 20: two opposing ground
+   marchers on lanes +-LANE must land within the 200 min aggro on some tick, so the closing step
+   2 x max march x 0.05 < 2 x sqrt(200^2 - 180^2) = 174 -> **max march speed <= 1740 u/s** (or sub-step the move).
+4. Bots perceive fairly (memory "bots perceive fairly"): `_bot_choice` today counts every enemy unit and tower on the
+   map. On a 5-screen map that is omniscient. A bot gets a player's screen: it looks at its castle or at its army's
+   front (SCREEN_W wide, full height), switching like a player would, and counts enemy units/towers it saw within a
+   memory window (shared `Sightings` helper, base.py). Strike check (330 around its own castle) stays: only while
+   looking home. Public info (scoreboard) stays fair game.
+5. No minimap (the 2026-12-08 surprise rule holds); the off-screen "castle under attack" alert and arrow stay.
+
+**Steps** (each built, tested and deployed on its own via `scripts/deploy.sh`; What's next/new in
+matchmaker-frontend/src/updates/updatesData.ts: move a line to `new` under the deploy date when its step ships and
+deploy matchmaker-frontend):
+1. **Numbers brief** (game-designer brief -> level-designer -> game-designer review; -). Math only, no simulation:
+   MARCH_SCALE or per-unit march speeds inside the bands and the 1740 cap; when marching ends (target in aggro, tower
+   in range + TOWER_NOTICE) and how a unit brakes; first contact time; per-swing latency and match-length math (median
+   12-20 min, <= 20% draws at TIME_LIMIT 20; if short, CASTLE_HP or income, not speed); towers, castle gun, Rescue
+   Strike and the alert vs ~1 s warning at home (Follow shows ~1450 in front of your castle); Harpy escort; bot look
+   rule (switch period, memory fade, what a bot looks at first); camera pan speed. Written into this section.
+2. **Long map + march speed** (game-dev; arcade-backend, arcade-frontend). castle.py W 12010, SCREEN_W sent as `vw`,
+   march speed per brief; castleBench.ts constants; ground/culling unchanged. Tests: test_castle_bigmap.py geometry
+   (gap 10000, middle shows no castle at V up to 3231, build area/castles unchanged), march bands from the brief (no
+   unit < 6 s or > 15 s; most 8-12), max march <= 1740, two opposing raiders on +-LANE always meet (single
+   interaction), a marcher brakes to unit speed once it has a target, a marcher stops for a tower in range + NOTICE,
+   never-backwards test still passes, tick perf test (U1) re-run, snapshot size tests still pass;
+   castleCamera.test.ts windows recomputed (view fills the canvas, no bars, never two castles' pads). Bench re-report
+   (P1 row). Ship: "Map five screens long" to `new`. Deploy arcade-backend, arcade-frontend, matchmaker-frontend.
+3. **Camera jumps** (game-dev; arcade-frontend). Keys H = your castle, M = middle, E = enemy castle (not WASD, no
+   clash with 1-0 - = T R C U Esc) plus three HUD buttons next to the camera toggle; H = Follow, M/E switch to Manual
+   centred there; the camera eases there (follow(), < 1 s); manual pan speed per brief (~1 screen/s); hint line and
+   How to Play (info.ts) list the keys. HUD fixed size. vitest at the 8 windows: H shows your whole castle, M no
+   castle, E the whole enemy castle (clamped to map edges), each fills the canvas, panning from E back to H by arrows
+   takes the brief's time. Ship: "Jump to castle, middle or enemy". Deploy arcade-frontend, matchmaker-frontend.
+4. **Bots see one screen** (game-dev; arcade-backend). Bot look per brief, `Sightings` memory, `_bot_choice` and the
+   enemy-tower count use only remembered sightings. Tests (test_bot_perception.py style): an enemy unit 3 screens
+   from the bot's look is not counted; once seen it counts until the memory fades; the bot still counters a seen mix
+   (existing roster bot tests pass); a bot looking at its front does not fire the strike. Ship: "Bots only see one
+   screen" straight to `new` (`next` holds 5 at most). Deploy arcade-backend, matchmaker-frontend.
+5. **Art: march gait at ~15x** (art-director brief -> artist -> art-director motion review; arcade-frontend). Today
+   gaitRate caps at 3x, so feet slide at march speed. Run/gallop clips or a stride rule that keeps feet planted (no
+   sliding, body reacts to steps; fliers always flap), CC0/compatible only, credited, within the VAT limits (P5/P6).
+   Review in motion (scripts/art-motion.py, game zoom). Deploy arcade-frontend.
+6. **Art: the long lane** (art-director brief -> artist -> art-director review; arcade-frontend). 10000 units of
+   plain paving read as nothing while you pan: a few CC0 landmarks along the lane (roadside stones, banners at the
+   middle, ruins) so each screen is recognisable and the middle is obvious; no seams, no moire, within the P1/P2 draw
+   and memory budgets (bench re-report). Deploy arcade-frontend.
+
+**Done means** (verifier, live arcade, MacBook-size and 1920x1080 windows):
+1. A screen shows your castle, the middle, or the enemy castle, never two castles; the view fills the window, no bars;
+   the HUD is the same size as before.
+2. H / M / E (and the three buttons) jump there in under a second; arrows/edge/drag pan still work.
+3. A fresh Orc Grunt walks from its castle to the enemy castle in 8-12 s with nothing in the way (watch the clock);
+   opposing armies still meet and fight at normal speed in the middle; towers still stop raiders.
+4. Bot-filled match (4 bots): bots build counters and the match ends (MATCHLOG: median 12-20 min over 10+ matches).
+5. Walking monsters' feet don't slide at march speed (step 5); the middle of the lane has landmarks (step 6).
+6. What's new for Castle Squabble lists the shipped lines under their deploy dates.
