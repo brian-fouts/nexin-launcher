@@ -3,6 +3,8 @@
 // camera direction, one light rig and one material look, on a transparent background. Output: a 4 x 2 atlas of
 // 160 px frames = public/sprites/bling-my-grunt/shop.json + shop.png. Runs in a browser, never in the game.
 //
+// Chonk: ?game=chonk-sticks&only=hook_length renders one cell (no private art needed for the prop icons); compose.py
+// pastes it into the shipped atlas at its CHONK_CELLS place without touching the other frames.
 // Run: start the arcade-frontend dev server with the private art in public/art (scripts/build-push.sh pulls it; locally
 // copy it out of the image art.lock pins), open /tools/shop-bake/index.html, wait for window.__bake (a data: URL of the
 // atlas + the frames) and save it, e.g. with tools/shop-bake/save.py (Playwright). The page also shows the atlas.
@@ -16,7 +18,8 @@ import { modelUrl } from "../../src/td/render/horde";
 import { SHOPS } from "../../src/games/shopLogic";
 import { hookOutline } from "../../src/games/chonkArt";
 
-const GAME = new URLSearchParams(location.search).get("game") ?? "bling-my-grunt"; // or chonk-sticks (docs/art/chonk-shop.md)
+const Q = new URLSearchParams(location.search);
+const GAME = Q.get("game") ?? "bling-my-grunt"; // or chonk-sticks (docs/art/chonk-shop.md)
 const HEAD_FROM = Number(new URLSearchParams(location.search).get("head") ?? "0.2"); // makeAxe: handle from y 0 up, head near the top
 const BUST_TURN = Number(new URLSearchParams(location.search).get("bturn") ?? "-0.25");
 const HEAD_UP = Number(new URLSearchParams(location.search).get("headup") ?? "0.45");
@@ -26,7 +29,14 @@ const LEAN = Number(new URLSearchParams(location.search).get("lean") ?? "-0.6");
 const REGEN_TURN = Number(new URLSearchParams(location.search).get("turn") ?? "-1.3");
 const FRAME = 160; // px per sprite in the atlas
 const SS = 3; // rendered at 3x, then downscaled (clean edges)
-const COLS = GAME === "chonk-sticks" ? 3 : 4;
+const COLS = 4;
+/** Chonk's atlas cells (col, row): fixed, so adding an item never moves the shipped frames (docs/art/chonk-shop.md
+ *  Part D: hook_length went in at (480, 0) when the atlas grew from 3 x 2 to 4 x 2; (480, 160) is free). */
+const CHONK_CELLS: Record<string, [number, number]> = {
+  hook_speed: [0, 0], hitbox: [1, 0], run_speed: [2, 0], hook_length: [3, 0], health: [0, 1], damage: [1, 1], armor: [2, 1],
+};
+/** ?only=a,b: render just these keys as single cells (compose.py pastes them into the shipped atlas, old pixels kept). */
+const ONLY = (new URLSearchParams(location.search).get("only") ?? "").split(",").filter(Boolean);
 const STEEL = METALS[2];
 const FILL = 0.68; // the subject's share of the frame
 const LOW = 0.51; // the subject's centre sits this far down the frame (slightly low)
@@ -103,6 +113,62 @@ function chain(n: number, ghost = 0): THREE.Group {
     if (i % 2) l.rotation.x = Math.PI / 2;
     g.add(l);
   }
+  return g;
+}
+/** Chain links laid along `curve` every `pitch` units (`scale` = link size vs chain()), alternating flat / edge-on
+ *  around the tangent; `up(u, p)` is the normal of the flat links' plane (UP: flat on the ground; radial: on a drum). */
+function chainAlong(curve: THREE.Curve<THREE.Vector3>, pitch: number, scale: number, up: (u: number, p: THREE.Vector3) => THREE.Vector3): THREE.Group {
+  const g = new THREE.Group();
+  const n = Math.floor(curve.getLength() / pitch);
+  for (let i = 0; i <= n; i++) {
+    const u = Math.min(1, (i * pitch) / curve.getLength());
+    const p = curve.getPointAt(u), t = curve.getTangentAt(u).normalize();
+    let nrm = up(u, p).clone(); nrm.sub(t.clone().multiplyScalar(nrm.dot(t))).normalize(); // ring plane's normal
+    if (i % 2) nrm = new THREE.Vector3().crossVectors(t, nrm).normalize();
+    const y = new THREE.Vector3().crossVectors(nrm, t);
+    const l = new THREE.Mesh(new THREE.TorusGeometry(2.8, 1.1, 8, 18), iron());
+    l.scale.set(1.5 * scale, scale, scale);
+    l.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, y, nrm));
+    l.position.copy(p);
+    g.add(l);
+  }
+  return g;
+}
+/** Dark weathered timber: brown-grey staves with grain streaks and darker seams (made in code, no texture file). */
+function timberTex(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  const r = rng(21);
+  g.fillStyle = "#3d3126"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 220; i++) { // grain: long thin streaks along u
+    const v = r();
+    g.strokeStyle = `rgba(${40 + v * 50},${32 + v * 38},${24 + v * 28},0.5)`;
+    g.lineWidth = 0.6 + r() * 1.8;
+    const y = r() * 256; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(85, y + (r() - 0.5) * 8, 170, y + (r() - 0.5) * 8, 256, y + (r() - 0.5) * 6); g.stroke();
+  }
+  g.fillStyle = "rgba(14,10,7,0.85)"; // stave seams
+  for (let k = 0; k < 8; k++) g.fillRect(0, k * 32, 256, 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+/** A winch drum: timber barrel between two timber flanges, two iron hoops, an iron axle and crank on the +x end.
+ *  Axis along +x, radius `r`, length `len`, centred on the origin. */
+function winchDrum(r: number, len: number): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ map: timberTex(), color: "#948a7e", roughness: 0.9, metalness: 0, bumpMap: WEAR, bumpScale: 0.6 });
+  const endGrain = new THREE.MeshStandardMaterial({ color: "#3b3027", roughness: 0.92, metalness: 0, bumpMap: WEAR, bumpScale: 1.2 }); // the flange faces: plain worn end grain
+  const toX = (m: THREE.Mesh) => { m.rotation.z = -Math.PI / 2; return m; };
+  g.add(toX(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 32, 1, false), wood)));
+  for (const sx of [-1, 1]) {
+    const fl = toX(new THREE.Mesh(new THREE.CylinderGeometry(r * 1.6, r * 1.6, 3.2, 36), [wood, endGrain, endGrain])); fl.position.x = sx * (len / 2 + 1.6); g.add(fl);
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(r * 1.6, 1.6, 8, 40), iron()); hoop.rotation.y = Math.PI / 2; hoop.position.x = sx * (len / 2 + 1.6); g.add(hoop);
+  }
+  const axle = toX(new THREE.Mesh(new THREE.CylinderGeometry(2, 2, len + 16, 14), iron())); g.add(axle);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(2.4, r * 1.1, 2.4), iron()); arm.position.set(len / 2 + 8, -r * 0.5, 0); g.add(arm); // crank arm, down
+  const grip = toX(new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 7, 10), iron())); grip.position.set(len / 2 + 11, -r * 1.05, 0); g.add(grip);
   return g;
 }
 /** Raw meat: deep red with pale fat marbling. */
@@ -643,6 +709,44 @@ const CHONK: Record<string, () => HTMLCanvasElement> = {
     const g = leg.getContext("2d")!; g.globalCompositeOperation = "destination-over"; g.drawImage(puff, 0, 0);
     return leg;
   },
+  hook_length() { // a long slack chain paying out from a winch drum (coils still wound), the hook resting at its end
+    const s = new THREE.Scene();
+    const F = new THREE.Vector3(VIEW.x, 0, VIEW.z).normalize(), R = RIGHT.clone(); // on the ground: towards the camera, screen right
+    const R0 = Number(Q.get("dr") ?? "13"), LEN = Number(Q.get("dl") ?? "24"), SC = Number(Q.get("sc") ?? "1.9"), PITCH = 5.4 * SC;
+    const flangeR = R0 * 1.6;
+    const axis = R.clone().multiplyScalar(Number(Q.get("dax") ?? "0.55")).addScaledVector(F, -1).normalize(); // end face half to the camera
+    const centre = R.clone().multiplyScalar(Number(Q.get("dx") ?? "25")).addScaledVector(F, Number(Q.get("dz") ?? "-70")).setY(flangeR);
+    const drum = winchDrum(R0, LEN);
+    drum.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), axis.clone().negate()); // crank end towards the camera
+    drum.position.copy(centre); s.add(drum);
+    // coils still wound: a helix of links round the barrel, between the flanges
+    const side = new THREE.Vector3().crossVectors(axis, UP).normalize(); // horizontal, across the drum
+    const helix: THREE.Vector3[] = [], TURNS = 3.2, cr = R0 + 1.3 * SC; // links snug on the barrel, inside the flanges
+    for (let k = 0; k <= 160; k++) {
+      const t = k / 160, a = t * TURNS * Math.PI * 2 + Math.PI / 2;
+      helix.push(centre.clone().addScaledVector(axis, (t - 0.5) * (LEN - 6)).addScaledVector(UP, Math.cos(a) * cr).addScaledVector(side, Math.sin(a) * cr));
+    }
+    const coil = chainAlong(new THREE.CatmullRomCurve3(helix), PITCH, SC, (_u, p) => p.clone().sub(centre).sub(axis.clone().multiplyScalar(p.clone().sub(centre).dot(axis))));
+    s.add(coil);
+    // the hook resting at the front left, shank level, curve below, point up, eye towards the drum
+    const h = meatHook();
+    aim(h, R.clone().negate()); h.scale.set(1, -1, 1).multiplyScalar(Number(Q.get("hs") ?? "1")); // mirrored: eye to the right, curve still hangs down
+    const hookAt = R.clone().multiplyScalar(Number(Q.get("hx") ?? "-30")).addScaledVector(F, Number(Q.get("hz") ?? "60")).setY(Number(Q.get("hy") ?? "23"));
+    h.position.copy(hookAt); s.add(h);
+    h.updateMatrixWorld(true);
+    const eye = new THREE.Vector3(-16, 0, 0).applyMatrix4(h.matrixWorld);
+    // the paid-out chain: from the bottom of the drum's front, a loose S across the ground to the hook's eye
+    const leave = helix[helix.length - 1];
+    const ground = 1.8 * SC, A = Number(Q.get("amp") ?? "26"); // the S swings across the run, drum to hook
+    const start = leave.clone().setY(ground), end = eye.clone().setY(ground);
+    const run = end.clone().sub(start), across = new THREE.Vector3().crossVectors(UP, run).normalize();
+    const along = (t: number, sw: number) => start.clone().addScaledVector(run, t).addScaledVector(across, sw * A);
+    const path = [leave, along(0.08, 0.2).setY(ground + 2), along(0.3, 1), along(0.55, 0), along(0.76, -0.9), along(0.9, -0.5).setY(ground + (eye.y - ground) * 0.45), eye]; // rises gently to the eye
+    const pay = chainAlong(new THREE.CatmullRomCurve3(path, false, "centripetal"), PITCH, SC, () => UP);
+    s.add(pay);
+    console.log("hook_length: paid-out chain", pay.children.length, "links,", Math.round(new THREE.CatmullRomCurve3(path).getLength()), "units; hook", Math.round(40 * h.scale.x), "units");
+    return shoot(s, [...pointsOf(drum, [], 1), ...pointsOf(h, [], 1), ...pointsOf(pay, [], 2), ...pointsOf(coil, [], 4)]);
+  },
   health: healthBust,
   damage() { // the meat hook through a raw haunch, a few dark drips
     const s = new THREE.Scene();
@@ -671,28 +775,32 @@ const CHONK: Record<string, () => HTMLCanvasElement> = {
 };
 const SPRITES = GAME === "chonk-sticks" ? CHONK : BLING;
 /** Dark iron on dark cells: these get a brighter key and a much stronger rim. */
-const IRON_LIT = new Set(GAME === "chonk-sticks" ? ["hook_speed", "hitbox", "damage", "armor"] : ["armor"]);
+const IRON_LIT = new Set(GAME === "chonk-sticks" ? ["hook_speed", "hitbox", "hook_length", "damage", "armor"] : ["armor"]);
 if (GAME === "chonk-sticks") { CHARACTERS.add("run_speed"); CHARACTERS.delete("move_speed"); CHARACTERS.delete("count"); CHARACTERS.delete("regen"); }
 
 async function bake() {
-  await loadOrc();
-  const keys = SHOPS[GAME].items.map((i) => i.key);
-  const rows = Math.ceil(keys.length / COLS);
+  const keys = ONLY.length ? ONLY : GAME === "chonk-sticks" ? Object.keys(CHONK_CELLS) : SHOPS[GAME].items.map((i) => i.key);
+  if (keys.some((k) => CHARACTERS.has(k))) await loadOrc(); // only the Warrok renders need the private art
+  const cell = (k: string, i: number): [number, number] => GAME === "chonk-sticks" ? CHONK_CELLS[k] : [i % COLS, Math.floor(i / COLS)];
+  const cols = GAME === "chonk-sticks" ? 4 : COLS, rows = GAME === "chonk-sticks" ? 2 : Math.ceil(keys.length / COLS);
   const atlas = document.createElement("canvas");
-  atlas.width = COLS * FRAME; atlas.height = rows * FRAME;
+  atlas.width = cols * FRAME; atlas.height = rows * FRAME;
   const g = atlas.getContext("2d")!;
   const frames: Record<string, { x: number; y: number; w: number; h: number }> = {};
+  const cells: Record<string, string> = {};
   keys.forEach((k, i) => {
     const f = SPRITES[k];
     if (!f) throw new Error(`no sprite recipe for ${k}`);
-    const x = (i % COLS) * FRAME, y = Math.floor(i / COLS) * FRAME;
+    const [cx, cy] = cell(k, i), x = cx * FRAME, y = cy * FRAME;
     BOOST = CHARACTERS.has(k) ? CHAR_BOOST : IRON_LIT.has(k) ? 1.5 : 1;
-    g.drawImage(f(), x, y);
+    const c = f();
+    g.drawImage(c, x, y);
+    cells[k] = c.toDataURL("image/png");
     frames[k] = { x, y, w: FRAME, h: FRAME };
   });
   document.body.append(atlas);
   const json = { image: "shop.png", width: atlas.width, height: atlas.height, frames };
-  (window as any).__bake = { png: atlas.toDataURL("image/png"), json };
+  (window as any).__bake = ONLY.length ? { cells, json } : { png: atlas.toDataURL("image/png"), json };
 }
 
 bake().catch((e) => { (window as any).__bake = { error: String(e?.stack ?? e) }; document.body.append(String(e)); });

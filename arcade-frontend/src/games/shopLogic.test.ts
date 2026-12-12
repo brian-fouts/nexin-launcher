@@ -103,6 +103,17 @@ describe("shop sprite atlas (tech D1: one atlas per game, <= 1024 x 1024)", () =
       }
     });
   }
+  it("chonk-sticks atlas: 4 x 2, the six shipped frames where they were, hook_length (7th stat) at (480, 0)", () => {
+    // docs/art/chonk-shop.md Part D: the atlas grew from 3 x 2 without moving a frame; (480, 160) stays free
+    const a = ATLASES["../../public/sprites/chonk-sticks/shop.json"] as { width: number; height: number; frames: Record<string, { x: number; y: number }> };
+    expect([a.width, a.height]).toEqual([640, 320]);
+    // a new layout ships under a new image name (compose.py: content hash): /sprites/ is cached for an hour, so the new
+    // shop.json must never be paired with the old 480 x 320 image
+    expect((a as unknown as { image: string }).image).toMatch(/^shop-[0-9a-f]{8}\.png$/);
+    const at = Object.fromEntries(Object.entries(a.frames).map(([k, f]) => [k, [f.x, f.y]]));
+    expect(at).toEqual({ hook_speed: [0, 0], hitbox: [160, 0], run_speed: [320, 0], hook_length: [480, 0], health: [0, 160], damage: [160, 160], armor: [320, 160] });
+    expect(atlasProblems(a, [...SHOPS["chonk-sticks"].items.map((i) => i.key), "hook_length"])).toEqual([]);
+  });
   it("only games that ship an atlas fetch one (no shop.json 404s)", () => {
     const shipped = Object.keys(ATLASES).map((k) => k.split("/").slice(-2)[0]).sort();
     expect([...SHIPPED_ATLASES].sort()).toEqual(shipped);

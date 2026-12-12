@@ -1,6 +1,6 @@
 {
- "image": "shop.png",
- "width": 480,
+ "image": "shop-b5fa9013.png",
+ "width": 640,
  "height": 320,
  "frames": {
   "hook_speed": {
@@ -36,6 +36,12 @@
   "armor": {
    "x": 320,
    "y": 160,
+   "w": 160,
+   "h": 160
+  },
+  "hook_length": {
+   "x": 480,
+   "y": 0,
    "w": 160,
    "h": 160
   }

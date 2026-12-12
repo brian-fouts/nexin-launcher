@@ -19,7 +19,7 @@ export const CREDITS: Section[] = [
       { what: 'Bling My Grunt shop icons (renders of the Warrok grunt; axe, armour and boots made in code; flame and glow effects)', by: 'Adobe Mixamo (Warrok); Nexin',
         url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html',
         usedIn: 'Bling My Grunt', note: 'Rendered by arcade-frontend/tools/shop-bake; only the baked icons ship.' },
-      { what: 'Chonk Sticks shop icons (renders of Warrok; meat hook, chain, haunch and pauldron made in code; dust effect)', by: 'Adobe Mixamo (Warrok); Nexin',
+      { what: 'Chonk Sticks shop icons (renders of Warrok; meat hook, chain, winch drum, haunch and pauldron made in code (three.js), baked with the shop rig; dust effect)', by: 'Adobe Mixamo (Warrok); Nexin',
         url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Chonk Sticks', note: 'Rendered by arcade-frontend/tools/shop-bake; only the baked icons ship.' },
       { what: 'European Dragon (our fire and ice dragons: recoloured, clips renamed, breath effects added)', by: 'ReginaCachoa (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/european-dragon-82f393a2e6c048ad80c171ce3b3a7b87', ...CCBY4, usedIn: 'Menagerie' },
