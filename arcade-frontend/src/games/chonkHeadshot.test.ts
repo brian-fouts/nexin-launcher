@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_TEXT, HEADSHOT_TIP, HeadshotTip, SERIF, bullseyeToast, headshotToast,
+  BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_TEXT, HEADSHOT_TIP, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast,
   killToast, teammateDragsEnemy, victimToast,
 } from "./chonkHeadshotLogic";
 import { SHIELD_COLOR } from "./chonkShieldLogic";
+import { TipSlot } from "./hudLogic";
 
 async function source(name: string): Promise<string> {
   // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
@@ -77,7 +78,48 @@ describe("one-time headshot tip", () => {
     expect(tip.check(true, false)).toBeNull();
     expect(tip.check(true, true)).toBe(HEADSHOT_TIP);
     expect(HEADSHOT_TIP).toBe("Hook the dragged enemy for a HEADSHOT");
+    expect(tip.check(true, true)).toBeNull(); // on screen: not shown twice
+    expect(new HeadshotTip(store).shown).toBe(false); // not seen until it stayed up
+    tip.seen();
     expect(tip.check(true, true)).toBeNull();
     expect(new HeadshotTip(store).shown).toBe(true);
+  });
+});
+
+describe("headshot tip at the stall (live-verify fix: the stall's hideTip cut it after 49 ms and it never came back)", () => {
+  it("stays its full time while the stall hides only its own tip, and is marked seen only then", () => {
+    const store = memStore();
+    const tip = new HeadshotTip(store);
+    const slot = new TipSlot();
+    const text = tip.check(true, true); // a teammate drags an enemy, my hook is ready, I'm at my stall
+    expect(text).toBe(HEADSHOT_TIP);
+    slot.show(HEADSHOT_TIP_ID, () => tip.seen(), () => tip.cut());
+    for (let i = 0; i < 20; i++) expect(slot.hide("afford")).toBe(false); // every state message at the stall (chonk.ts)
+    expect(slot.owner).toBe(HEADSHOT_TIP_ID);
+    expect(store.getItem(HeadshotTip.KEY)).toBeNull();
+    slot.expire(); // TIP_MS later
+    expect(tip.shown).toBe(true);
+    expect(store.getItem(HeadshotTip.KEY)).toBe("1");
+  });
+  it("cut short (replaced by another tip) it is not marked and shows on the next eligible drag", () => {
+    const store = memStore();
+    const tip = new HeadshotTip(store);
+    const slot = new TipSlot();
+    tip.check(true, true);
+    slot.show(HEADSHOT_TIP_ID, () => tip.seen(), () => tip.cut());
+    slot.show("afford"); // the afford tip takes the slot
+    expect(tip.shown).toBe(false);
+    expect(tip.check(true, true)).toBe(HEADSHOT_TIP);
+  });
+  it("the stall still hides the afford tip, as before", () => {
+    const slot = new TipSlot();
+    slot.show("afford");
+    expect(slot.hide("afford")).toBe(true);
+    expect(slot.owner).toBeNull();
+  });
+  it("chonk.ts hides only the afford tip", async () => {
+    const src = await source("chonk.ts");
+    expect(src).toContain('shell.hideTip("afford")');
+    expect(src).not.toMatch(/hideTip\(\)/);
   });
 });

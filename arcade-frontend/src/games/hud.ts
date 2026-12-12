@@ -6,13 +6,15 @@
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import {
-  AffordTip, CAMERA_KEY, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, stopKeyOf,
+  AffordTip, TipSlot, CAMERA_KEY, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
 import type { GameCtx } from "./types";
 
 /** The top bar's height in px (hud.css's --hud-top-h must match). */
 export const TOP_H = 40;
+/** How long a one-time tip stays up (ms). */
+export const TIP_MS = 9000;
 
 export interface HudOptions {
   game: string; // the game's slug (the afford tip is remembered per game)
@@ -39,6 +41,7 @@ export class Hud {
   private selKey = "";
   private bottom = -1;
   private tipTimer = 0;
+  private slot = new TipSlot();
   private lift = -1;
   cameraMode: CameraMode;
 
@@ -57,7 +60,7 @@ export class Hud {
     this.cameraMode = opts.camera ?? "follow";
     this.paintCamera();
     this.tipEl.className = "hud-tip";
-    this.tipEl.onclick = () => this.tipEl.classList.remove("show");
+    this.tipEl.onclick = () => { clearTimeout(this.tipTimer); this.tipEl.classList.remove("show"); this.slot.expire(); }
     c.hud.append(this.top, this.tipEl);
     this.bar = new CommandBar(c.canvas, c.hud);
     this.bar.el.classList.add("hud-bottom");
@@ -189,11 +192,20 @@ export class Hud {
   /** Is the one-time tip on screen? */
   get tipShowing() { return this.tipEl.classList.contains("show"); }
 
-  /** Takes the tip off the screen (it's still remembered as shown). */
-  hideTip() {
-    if (!this.tipShowing) return;
+  /** Takes the tip off the screen if `id` owns it ("afford", or a game's own id; no id: any tip). The afford tip stays
+   *  remembered as shown; a game's tip cut short hears onCut and may show again. */
+  hideTip(id?: string) {
+    if (!this.slot.hide(id)) return;
     clearTimeout(this.tipTimer);
     this.tipEl.classList.remove("show");
+  }
+
+  private putTip(text: string, id: string, onFull?: () => void, onCut?: () => void) {
+    this.slot.show(id, onFull, onCut);
+    this.tipEl.textContent = `💡 ${text}`;
+    this.tipEl.classList.add("show");
+    clearTimeout(this.tipTimer);
+    this.tipTimer = window.setTimeout(() => { this.tipEl.classList.remove("show"); this.slot.expire(); }, TIP_MS);
   }
 
   /** Lifts the tip `px` higher (above a popover that is open over the bottom panel); written only on change. */
@@ -203,13 +215,11 @@ export class Hud {
     this.c.hud.style.setProperty("--hud-tip-lift", `${px}px`);
   }
 
-  /** Shows a game's own one-time tip (the game remembers it was shown); same place and timing as the afford tip. */
-  showTip(text: string) {
-    if (this.c.role !== "player") return;
-    this.tipEl.textContent = `💡 ${text}`;
-    this.tipEl.classList.add("show");
-    clearTimeout(this.tipTimer);
-    this.tipTimer = window.setTimeout(() => this.tipEl.classList.remove("show"), 9000);
+  /** Shows a game's own one-time tip under `id`; onFull when it stayed its full time (or was clicked away), onCut when
+   *  hidden early or replaced (the game remembers it only on onFull). Same place and timing as the afford tip. */
+  showTip(text: string, id: string, onFull?: () => void, onCut?: () => void) {
+    if (this.c.role !== "player") { onCut?.(); return; }
+    this.putTip(text, id, onFull, onCut);
   }
 
   /** The one-time "you can afford something" tip (players only). */
@@ -217,10 +227,7 @@ export class Hud {
     if (this.c.role !== "player" || this.tip.shown) return;
     const text = this.tip.check(coins, items);
     if (!text) return;
-    this.tipEl.textContent = `💡 ${text}`;
-    this.tipEl.classList.add("show");
-    clearTimeout(this.tipTimer);
-    this.tipTimer = window.setTimeout(() => this.tipEl.classList.remove("show"), 9000);
+    this.putTip(text, "afford");
   }
 
   destroy() {

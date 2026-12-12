@@ -37,6 +37,7 @@ export function killToast(e: { kid: string; vid: string; aid?: string; how?: str
   return null;
 }
 
+export const HEADSHOT_TIP_ID = "headshot";
 export const HEADSHOT_TIP = "Hook the dragged enemy for a HEADSHOT";
 
 /** Is a teammate (not me) dragging an enemy right now? A dragged enemy row (`dr`) with a hook of my team's at it. */
@@ -54,17 +55,27 @@ export function teammateDragsEnemy(chonks: { id: string; tm: number; x: number; 
 /** The one-time headshot tip, remembered per game in storage (like the HUD's afford tip). */
 export class HeadshotTip {
   private done: boolean;
+  private pending = false; // on screen now: marked seen only once it stayed its full time (live-verify fix)
   constructor(private readonly store: Storage | null) {
     this.done = !!store?.getItem(HeadshotTip.KEY);
   }
   static readonly KEY = "nexin.hud.headshot.chonk-sticks";
   get shown() { return this.done; }
 
-  /** The tip text the first time a teammate drags an enemy while my hook is ready (and marks it shown), else null. */
+  /** The tip text when a teammate drags an enemy while my hook is ready, unless already seen or on screen; null else. */
   check(hookReady: boolean, dragging: boolean): string | null {
-    if (this.done || !hookReady || !dragging) return null;
-    this.done = true;
-    try { this.store?.setItem(HeadshotTip.KEY, "1"); } catch { /* private mode: once per page */ }
+    if (this.done || this.pending || !hookReady || !dragging) return null;
+    this.pending = true;
     return HEADSHOT_TIP;
   }
+
+  /** It stayed up its full time (or was clicked away): remembered, never again. */
+  seen() {
+    this.pending = false;
+    this.done = true;
+    try { this.store?.setItem(HeadshotTip.KEY, "1"); } catch { /* private mode: once per page */ }
+  }
+
+  /** Cut short (hidden or replaced): not seen, so the next eligible drag shows it again. */
+  cut() { this.pending = false; }
 }

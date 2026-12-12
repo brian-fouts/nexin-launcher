@@ -66,6 +66,45 @@ export interface Buyable { label: string; cost: number; how: string }
  * The one-time HUD tip (owner's plan step 1): the first time a player can afford something in a shop, say so and how
  * to buy it. Once per game ever (remembered in `store`), and never again in the same page.
  */
+/** Who owns the HUD's one tip element (live-verify fix, Chonk step 7): a game hides only its own tip, and a tip that
+ *  must be seen once learns whether it ran its full time (or was clicked away: seen) or was cut short (by hideTip(id)
+ *  or another tip replacing it: show it again later). */
+export class TipSlot {
+  owner: string | null = null;
+  private onFull: (() => void) | null = null;
+  private onCut: (() => void) | null = null;
+
+  /** `id` takes the slot; a different tip still showing is cut. */
+  show(id: string, onFull?: () => void, onCut?: () => void) {
+    if (this.owner !== null && this.owner !== id) this.cut();
+    this.owner = id;
+    this.onFull = onFull ?? null;
+    this.onCut = onCut ?? null;
+  }
+
+  /** The tip ran its full time or the player clicked it away. */
+  expire() {
+    const f = this.onFull;
+    this.clear();
+    f?.();
+  }
+
+  /** Hides the tip if `id` owns it (no id: whatever shows). True when something was hidden. */
+  hide(id?: string): boolean {
+    if (this.owner === null || (id !== undefined && this.owner !== id)) return false;
+    this.cut();
+    return true;
+  }
+
+  private cut() {
+    const f = this.onCut;
+    this.clear();
+    f?.();
+  }
+
+  private clear() { this.owner = null; this.onFull = this.onCut = null; }
+}
+
 export class AffordTip {
   private done: boolean;
   constructor(private readonly game: string, private readonly store: Storage | null) {

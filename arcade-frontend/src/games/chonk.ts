@@ -17,7 +17,7 @@ import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, drawShield } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
 import { HEADER, headerBox, toastTop } from "./chonkHudLogic";
-import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HeadshotTip, SERIF, bullseyeToast, headshotToast,
+import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -128,7 +128,7 @@ export default function chonk(c: GameCtx): GameClient {
       if (shop && stat && g.me) {
         if (avail.update(near, shop.isOpen) === "close") shop.close();
         if (avail.changed) shell.bar.update("shop", { ready: near }); // the lit tile: class toggled on change only (C2)
-        if (near || shop.isOpen) shell.hideTip(); // the tip said "walk up to the stall": done, and it would cover the stall
+        if (near || shop.isOpen) shell.hideTip("afford"); // that tip said "walk up to the stall": done (only that tip, not the headshot tip)
         const items = chonkShopItems(stat, g.me.up ?? {});
         shop.update(items, g.me.gold ?? 0, !near);
         shell.afford(g.me.gold ?? 0, items.filter((i) => i.level < i.max).map((i) => ({ label: i.label, cost: i.cost,
@@ -137,7 +137,7 @@ export default function chonk(c: GameCtx): GameClient {
       if (g.me && !hsTip.shown) {
         const tm = new Map((g.board as any[]).map((r: any) => [r.id, r.tm]));
         const text = hsTip.check(!!g.me.alive && g.me.cd <= 0, teammateDragsEnemy(g.chonks, g.hooks, g.me.id, g.me.tm, (id) => tm.get(id)));
-        if (text) shell.showTip(text);
+        if (text) shell.showTip(text, HEADSHOT_TIP_ID, () => hsTip.seen(), () => hsTip.cut());
       }
       for (const e of events) {
         if (e.k === "throw") {
