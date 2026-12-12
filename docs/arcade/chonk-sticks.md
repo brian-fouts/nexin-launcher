@@ -516,6 +516,16 @@ and step 6 re-checks decision 2 (chonk 6 vs chonk 0 KD) with it.
 
 1. W:H gives letterbox <= 5% at 1280x720 and at 1920x1080 with the measured HUD heights (fit-math unit test).
    RIVER_W >= 180.
+   **Amended after review 1 (2026-12-12).** The measured play area is 2.94:1 at 1280x720 and 2.41:1 at 1920x1080
+   (fixed 194 px panel + 50.75 px header). No single shape gets within 5% at both, so the check is now:
+   - W:H = 2.66 ± 0.03, which leaves <= 10% unused at both sizes;
+   - that remainder is drawn as non-walkable scenery, not stone or iron bands: grass continuing past the back edges
+     behind the stalls, and river and banks continuing past the top and bottom edges, with a clear edge line
+     (hedge, fence or rock lip) at the playable boundary. Every pixel of the play area is game world.
+   Rejected: a panning camera, because players with different screen aspects would see different amounts of the
+   map, and a per-room shape, which would be unfair to players who aren't the host and would multiply the spawn
+   tables. New proposal: BANK 570, RIVER_W 440, W x H 1580 x 594; base range RIVER_W + BANK/2 = 725;
+   D_TYP = RIVER_W + BANK/4 = 582; HOOK_SPEED about 2100. All other bands unchanged.
 2. Stall-to-river walk time: 2.0-4.0 s at chonk 0, <= 6.0 s at chonk 6 (base speed, no upgrades or snacks).
 3. Walkable bank area per chonk at 5v5 >= 2x today's (>= 59.4k u²). Fight-strip walkable area per chonk at 5v5
    >= 30k u² (today's whole bank) with the base range.
