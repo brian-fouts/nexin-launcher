@@ -55,7 +55,7 @@ export type Track = { clip: number; t: number; rate: number };
 
 /** A unit's animation: `b` the current clip fading in over `a` (weight `w` of b); its spot and its death. */
 export type UnitAnim = {
-  id: number; a: Track; b: Track; w: number; fighting: boolean;
+  id: number; a: Track; b: Track; w: number; fighting: boolean; shrieking: boolean;
   /** seconds since it died, -1 alive */
   dying: number;
   x: number; z: number; ground: number; alt: number; heading: number; height: number;
@@ -63,11 +63,11 @@ export type UnitAnim = {
 };
 
 export const newAnim = (): UnitAnim => ({ id: 0, a: { clip: 0, t: 0, rate: 1 }, b: { clip: 0, t: 0, rate: 1 }, w: 1,
-  fighting: false, dying: -1, x: 0, z: 0, ground: 0, alt: 0, heading: 0, height: 1, paint: 0 });
+  fighting: false, shrieking: false, dying: -1, x: 0, z: 0, ground: 0, alt: 0, heading: 0, height: 1, paint: 0 });
 
 /** A fresh unit on `clip` at time t (no fade). */
 export function resetAnim(u: UnitAnim, id: number, clip: number, t: number, rate: number) {
-  u.id = id; u.a.clip = u.b.clip = clip; u.a.t = u.b.t = t; u.a.rate = u.b.rate = rate; u.w = 1; u.fighting = false; u.dying = -1;
+  u.id = id; u.a.clip = u.b.clip = clip; u.a.t = u.b.t = t; u.a.rate = u.b.rate = rate; u.w = 1; u.fighting = false; u.shrieking = false; u.dying = -1;
 }
 
 /** Cross-fade to `clip` from time t at `rate`: what is showing now becomes the fading-out track. */

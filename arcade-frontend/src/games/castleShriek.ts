@@ -1,7 +1,7 @@
 // The Harpy's shriek on screen (plan "Feedback 2026-12-11" step 3a/6; art brief docs/art/castle-squabble.md "Step 6:
 // shriek fx + slowed cue"): castle.py's `shriek` event -> a pooled pale ripple from the Harpy's head (two thin rings,
 // 0.12 s apart, 10 units -> the shriek radius in 0.4 s, alpha 0.30 -> 0, flattened 1 : 0.6; a sound wave in the air,
-// never a ground circle, bubble or glow), the Harpy's attack clip for the shriek until step 9's shriek clip exists, and
+// never a ground circle, bubble or glow), the Harpy's shriek clip (step 9; its attack clip for a model without one), and
 // a small bone-grey "ringing" cue over every unit the snapshot marks slowed. All drawn in the 2D overlay pass.
 
 /** At most this many ripples at once (U10): a new one past the cap replaces the oldest. */
@@ -14,8 +14,10 @@ export const RING_R0 = 10, RING_FLAT = 0.6, RING_ALPHA = 0.3;
 export const RING_COLOR = "225,220,205";
 /** How far above its ground spot the Harpy's head shows (world units; it flies, like the dragon's MOUTH). */
 export const HARPY_HEAD = 60;
-/** How long a shrieking Harpy plays its attack clip (ms): the shriek clip's length (art brief step 9) until it exists. */
-export const SHRIEK_CLIP_MS = 800;
+/** How long a shrieking Harpy plays its shriek clip (ms): the clip's length (art brief step 9: 1.2 s, rear/scream/recover). */
+export const SHRIEK_CLIP_MS = 1200;
+/** The scream frame in that clip (ms): the ripple starts here (= airborne.ts SHRIEK_AT, checked in castleShriek.test.ts). */
+export const SHRIEK_SCREAM_MS = 400;
 /** The slowed cue: over the head (above the hp bar), 12 css px wide, alpha 0.4, wobbling +-1 css px at 6 Hz. */
 export const CUE_Y = 92, CUE_W = 12, CUE_ALPHA = 0.4, CUE_HZ = 6;
 export const CUE_COLOR = "rgba(200,196,186,0.4)";

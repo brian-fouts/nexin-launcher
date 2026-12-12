@@ -281,13 +281,15 @@ export class VatHorde {
       u.alt = (spec?.altitude ?? 0) * d.scale;
       u.ground = d.y; u.x = d.x; u.z = d.z; u.heading = d.heading;
       u.paint = this.paintIndex(d.color);
-      const fight = !!d.attacking && this.hasAtk && !d.frozen;
-      if (fight !== u.fighting) {
-        if (fight) startClip(u, ATK, spec?.attackStart ?? 0, spec?.attackRate ?? 1);
+      const shriek = !!d.shrieking && this.hasShriek && !d.frozen; // the shriek clip, once (ShriekClips holds it 1.2 s)
+      const fight = !shriek && (!!d.attacking || !!d.shrieking) && this.hasAtk && !d.frozen; // no shriek clip: attack clip
+      if (shriek !== u.shrieking || fight !== u.fighting) {
+        if (shriek) startClip(u, SHRIEK, 0, 1);
+        else if (fight) startClip(u, ATK, spec?.attackStart ?? 0, spec?.attackRate ?? 1);
         else startClip(u, MOVE, 0, 1);
-        u.fighting = fight;
+        u.shrieking = shriek; u.fighting = fight;
       }
-      if (!fight) u.b.rate = spec?.rate != null ? (d.frozen ? 0 : spec.rate) : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
+      if (!fight && !shriek) u.b.rate = spec?.rate != null ? (d.frozen ? 0 : spec.rate) : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
       stepAnim(u, dt);
     }
     const live = this.book.live;

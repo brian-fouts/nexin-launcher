@@ -33,7 +33,7 @@ import { STEPS, bakeStep } from "./castleSpriteLogic";
 import { PAD as MONSTER_PAD, SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
-import { CUE_COLOR, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
+import { CUE_COLOR, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
 import { ARROW_WEAPONS, drawArrows, newArrow, type Arrow } from "./arrowFx";
 import { goldPops } from "./castleGold";
 import { UPGRADE_SHOP, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
@@ -364,7 +364,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           // the Troll's club sweeps through the crowd round its target (castle.py sends the splash r): a dust arc
           if (e.r && e.x2 != null) sweeps.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, r: e.r, t0: now });
         }
-        else if (e.k === "shriek") { ripples.add(e.x, e.y, e.r, now); if (e.id != null) shrieking.start(e.id, now); }
+        else if (e.k === "shriek") { ripples.add(e.x, e.y, e.r, now + SHRIEK_SCREAM_MS); if (e.id != null) shrieking.start(e.id, now); }
         else if (e.k === "die") { if (e.id != null) monsters?.died(e.id, e.kind); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
         else if (e.k === "upgrade") { play("wrench", { vol: 0.35 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 30 + 3 * e.lvl, t0: now, life: 500, color: "#f0cd72" }); }
         else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
@@ -504,7 +504,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       for (const [id, kind, tm, x, y, hp, fight, lvl] of units) {
         if (!monsters?.has(kind)) continue;
         const d = drawPool.next();
-        d.id = id; d.kind = kind; d.tm = tm; d.x = x; d.y = y; d.fight = !!fight || shrieking.active(id, now); d.hp = hp; d.col = TEAM[tm]; d.lvl = lvl;
+        d.id = id; d.kind = kind; d.tm = tm; d.x = x; d.y = y; d.fight = !!fight; d.shriek = shrieking.active(id, now); d.hp = hp; d.col = TEAM[tm]; d.lvl = lvl;
       }
       perfAdd("logic", t0);
       t0 = pnow();

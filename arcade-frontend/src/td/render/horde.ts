@@ -55,6 +55,8 @@ export const yawFor = (heading: number) => Math.PI / 2 - heading;
 
 export type HordeDraw = { id: number; x: number; y: number; z: number; heading: number; scale: number; speed: number; frozen: boolean;
   tint: THREE.Color | null; attacking?: boolean;
+  /** mid-shriek (Castle Squabble Harpy): castleVat plays the SHRIEK row once, else the attack clip */
+  shrieking?: boolean;
   /** the owner's colour (CSS) for the spec's `paint` materials */
   color?: string };
 

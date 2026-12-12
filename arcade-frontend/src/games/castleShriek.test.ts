@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { decodeUnits } from "./castleSnap";
 import {
   RING_ALPHA, RING_GAP, RING_LIFE, RING_R0, RIPPLE_CAP, RIPPLE_LIFE, SHRIEK_CLIP_MS, ShriekClips, ShriekRipples,
@@ -54,5 +54,24 @@ describe("slowed cue", () => {
     const out: any[][] = [];
     expect(slowedRows(rows, out).map((r) => r[0])).toEqual([1, 3]);
     expect(slowedRows(rows.slice(1, 2), out)).toEqual([]);
+  });
+});
+
+describe("the shriek clip in game (art step 9)", () => {
+  it("the shriek window and the ripple's start match the clip (airborne.ts SHRIEK_S / SHRIEK_AT)", async () => {
+    const { SHRIEK_S, SHRIEK_AT } = await import("../td/render/airborne");
+    const { SHRIEK_SCREAM_MS } = await import("./castleShriek");
+    expect(SHRIEK_CLIP_MS).toBe(SHRIEK_S * 1000);
+    expect(SHRIEK_SCREAM_MS).toBe(SHRIEK_AT * 1000);
+  });
+
+  it("a ripple added for the scream frame shows nothing before it", () => {
+    const r = new ShriekRipples();
+    r.add(0, 0, 180, 1400); // shriek at t=1000, scream frame 400 ms later
+    const g2 = { save() {}, restore() {}, beginPath() {}, ellipse: vi.fn(), stroke() {}, lineWidth: 0, strokeStyle: "" } as any;
+    r.draw(g2, 1200, 1);
+    expect(g2.ellipse).not.toHaveBeenCalled();
+    r.draw(g2, 1400, 1);
+    expect(g2.ellipse).toHaveBeenCalled();
   });
 });

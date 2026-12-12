@@ -193,7 +193,7 @@ def test_d_slow_expires_3_s_after_the_last_shriek_and_refreshes_never_stacks(fix
     g.t += 0.02
     assert not slowed(g, grunt)
     g.t -= 0.5  # slowed again: its next attack interval is cd x 1.25, whatever shrieked it
-    foe = unit(11, "footman", 0, X + 60, Y)
+    foe = unit(11, "footman", 0, X + 20, Y)  # in front of the grunt (team 1 marches west): units never hit backwards
     g.units[11] = foe
     g._index()
     g._units(DT)

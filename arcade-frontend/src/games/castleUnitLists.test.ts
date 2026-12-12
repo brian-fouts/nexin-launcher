@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Pool, UnitLists, type UnitDraw } from "./castleUnitLists";
 import castleSrc from "./castle.ts?raw";
 import unitsSrc from "./castleUnits.ts?raw";
+import vatSrc from "./castleVat.ts?raw";
 
 const u = (id: number, kind: string, x: number, y = 100, fight = false): UnitDraw => ({ id, kind, tm: 0, x, y, fight, hp: 1, col: "#f00" });
 
@@ -45,5 +46,22 @@ describe("P8: the units' per-frame lists are reused, not rebuilt", () => {
     expect(castleSrc).toMatch(/c\.canvas\.after\(layers\)/);
     expect(castleSrc).not.toMatch(/units\.filter\(/);
     expect(castleSrc).toMatch(/monsters\.render\(drawPool\.items/);
+  });
+});
+
+describe("art step 9: a shrieking Harpy reaches the VAT horde as `shrieking`", () => {
+  it("passes shriek through, apart from fight, and clears it next frame", () => {
+    const l = new UnitLists(["wyrm"]);
+    l.build([{ ...u(1, "wyrm", 0), shriek: true }], 1 / 60);
+    const d = l.byKind.get("wyrm")!.items[0];
+    expect(d.shrieking).toBe(true);
+    expect(d.attacking).toBe(false);
+    l.build([u(1, "wyrm", 1)], 1 / 60);
+    expect(l.byKind.get("wyrm")!.items[0].shrieking).toBe(false);
+  });
+
+  it("castleVat plays the SHRIEK row while shrieking, the attack clip without one", () => {
+    expect(vatSrc).toMatch(/if \(shriek\) startClip\(u, SHRIEK, 0, 1\)/);
+    expect(vatSrc).toMatch(/!!d\.shrieking\) && this\.hasAtk/);
   });
 });

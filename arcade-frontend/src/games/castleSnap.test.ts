@@ -62,7 +62,7 @@ describe("snapshot units (U5)", () => {
       [250013, "wyrm", 1, 3999, 40, 0.45, 0, 3, 0],
       [250020, "troll", 0, 5050, 1050, 0, 0, 10, 1],
     ]);
-    expect(code(9, 1, 1, 1)).toBeLessThan(40); // a level-1 unit's code stays two digits (snapshot bytes)
+    expect(code(9, 1, 1, 1, 0)).toBeLessThan(80); // a level-1 unit's code stays two digits (snapshot bytes)
   });
 
   it("rows already decoded (bench) and empty lists pass through", () => {

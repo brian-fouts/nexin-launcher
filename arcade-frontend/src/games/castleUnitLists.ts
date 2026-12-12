@@ -9,7 +9,9 @@ export type UnitDraw = { id: number; kind: string; tm: number; x: number; y: num
   /** hp 0..1 and its side's colour (CSS): the Catapult Wagon shakes when hit and flies its side's banner */
   hp?: number; col?: string;
   /** its level 1-10 (castle.py: its building's): drawn bigger (castleLevel.ts unitScale) */
-  lvl?: number };
+  lvl?: number;
+  /** a Harpy mid-shriek (castleShriek.ts ShriekClips): plays its shriek clip */
+  shriek?: boolean };
 
 type Prev = { x: number; y: number; heading: number; speed: number; seen: number };
 
@@ -36,7 +38,7 @@ export class UnitLists {
   private frame = 0;
 
   constructor(kinds: Iterable<string>) {
-    for (const k of kinds) this.byKind.set(k, new Pool<HordeDraw>(() => ({ id: 0, x: 0, y: 0, z: 0, heading: 0, scale: 1, speed: 0, frozen: false, tint: null })));
+    for (const k of kinds) this.byKind.set(k, new Pool<HordeDraw>(() => ({ id: 0, x: 0, y: 0, z: 0, heading: 0, scale: 1, speed: 0, frozen: false, tint: null, shrieking: false })));
   }
 
   /** This frame's units into byKind / wagons (heading from the last position, speed smoothed); units gone are forgotten. */
@@ -60,7 +62,7 @@ export class UnitLists {
       if (!pool) continue;
       const d = pool.next();
       d.id = u.id; d.x = u.x; d.y = 0; d.z = u.y; d.heading = heading; d.scale = unitScale(u.lvl); d.speed = speed; d.frozen = false;
-      d.tint = null; d.attacking = u.fight; d.color = u.col;
+      d.tint = null; d.attacking = u.fight; d.shrieking = !!u.shriek; d.color = u.col;
     }
     for (const [id, p] of this.prev) if (p.seen !== f) this.prev.delete(id);
   }
