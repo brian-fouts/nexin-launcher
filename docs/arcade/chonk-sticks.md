@@ -1468,3 +1468,11 @@ Walls per match per player). Stack cap 2 -> 1 (a second one would only wait). Pa
 bar shows the cooldown sweep (step 8); tooltip line "Ready again 4:00 after placing". Turn the xfail into a pass.
 Rejected: (a) value ~0 = a trap; (b) a 1.4 defensive band = everyone buys it (mandatory); (c) 40 px is below a chonk
 and no longer reads as a wall.
+
+### Result, fix round 1 (level-designer, 2026-12-12): Wall recast
+Wall `params.recast` = **250 s** (per player, from placement, survives death), stack cap 2 -> **1**, tooltip "Ready again
+4:10 after placing". Model: uptime share = min(1, secs / max(life, recast)), and Wall uses so far are capped at
+1 + elapsed / recast. Scan over 150-300 s (worst Wall or Wall pair KD): 150 1.16, 200 1.12, 240 1.10 (1.102), 244-246
+1.100, **250 1.099**, 300 1.09; 250 is the first round value inside the band. Results: Wall alone 1.03-1.04; its 7 pairs
+1.01-1.10 (e=35) / 1.01-1.09 (e=70); 35%-items build (Wall included again) vs no items 0.97-1.11; payback unchanged
+(2.1-3.0). `test_wall_kd_at_equal_spend` is a plain pass (no xfail); every other row of the table is unchanged.

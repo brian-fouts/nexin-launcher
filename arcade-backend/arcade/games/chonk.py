@@ -134,9 +134,12 @@ ITEMS = {
                    "reveals": ("chonk", "mine", "totem")},
     },
     "wall": {
-        "kind": "consumable", "price": 110, "charges": 1, "cap": 2, "cd": 1.0, "effect": "wall",
-        "text": "Plant a palisade within 300: stops hooks and walkers. Gone after 10 enemy hook hits or 60 s.",
-        "params": {"w": 24, "h": 120, "range": 300, "sides": ("own", "river"), "enemy_edge_gap": 20, "hits": 10,
+        "kind": "consumable", "price": 110, "charges": 1, "cap": 1, "cd": 1.0, "effect": "wall",
+        "text": "Plant a palisade within 300: stops hooks and walkers. Gone after 10 enemy hook hits or 60 s. "
+                "Ready again 4:10 after placing.",
+        # recast: a per-player cooldown from placement that survives death (review 1: strong but rare); the smallest
+        # value in 150-300 s that puts the Wall and its pairs in the KD band (tests/test_chonk_items.py)
+        "params": {"recast": 250.0, "w": 24, "h": 120, "range": 300, "sides": ("own", "river"), "enemy_edge_gap": 20, "hits": 10,
                    "secs": 60.0, "blocks_walk": True, "blocks_hooks": True, "blocks_sight": False,
                    "per_player": 1, "per_team": 3, "min_gap": 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8},
     },

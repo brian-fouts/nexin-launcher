@@ -61,14 +61,31 @@ def fog_factor(n, e):
 
 
 # ---- match context ----
-def lives_used(n, e, spend):
-    """Uses of a once-per-life consumable by the time a player has spent `spend` levels of gold: 1 + deaths so far."""
+def match_progress(n, e, spend):
+    """(share of the match gone, match length s, deaths per player per match) when a player has spent `spend` levels."""
     stretch = ec.ttk(ec.even(12), ec.even(12), e + fog_err(n)) / ec.ttk(ec.even(12), ec.even(12), e)
     rows = [ec.match_levels(n, w, lo, e, stretch) for w, lo in ec.SCORES]
     levels = sum(x for r in rows for x in r) / (2 * len(rows))
     deaths = sum(w + lo for w, lo in ec.SCORES) / (2 * len(ec.SCORES)) / n  # per player per match
     start = ch.START_GOLD / ch.SHOP_PRICE
-    return 1 + deaths * min(1.0, max(0.0, (spend - start) / (levels - start)))
+    length = stretch * ec.KILLS * ec.ttk(ec.even(12), ec.even(12), e) / n
+    return min(1.0, max(0.0, (spend - start) / (levels - start))), length, deaths
+
+
+def lives_used(n, e, spend):
+    """Uses of a once-per-life consumable by the time a player has spent `spend` levels of gold: 1 + deaths so far."""
+    frac, _, deaths = match_progress(n, e, spend)
+    return 1 + deaths * frac
+
+
+def uses_so_far(item, n, e, spend):
+    """Once per life, but never more often than the item's recast cooldown allows (the Wall)."""
+    uses = lives_used(n, e, spend)
+    recast = ITEMS[item]["params"].get("recast")
+    if recast:
+        frac, length, _ = match_progress(n, e, spend)
+        uses = min(uses, 1 + frac * length / recast)
+    return uses
 
 
 def ctx(n, e, spend):
@@ -85,7 +102,8 @@ def fx_flare(c):
 
 
 def fx_wall(c):
-    share = min(1.0, ITEMS["wall"]["params"]["secs"] / c["life"])
+    p = ITEMS["wall"]["params"]
+    share = min(1.0, p["secs"] / max(c["life"], p["recast"]))  # review 1: uptime limited by the recast
     return {"dfn": share * WALL_COVER, "off": -share * WALL_OWN_BOUNCE}
 
 
@@ -136,8 +154,8 @@ FX = {"flare": fx_flare, "wall": fx_wall, "totem": fx_totem, "backhook": fx_back
 
 def cost_levels(items, c):
     """Price in levels: a permanent once, a consumable once per life so far (bought again after each death)."""
-    uses = lives_used(c["n"], c["e"], c["S"])
-    return sum(ITEMS[i]["price"] / ch.SHOP_PRICE * (uses if ITEMS[i]["kind"] == "consumable" else 1) for i in items)
+    return sum(ITEMS[i]["price"] / ch.SHOP_PRICE
+               * (uses_so_far(i, c["n"], c["e"], c["S"]) if ITEMS[i]["kind"] == "consumable" else 1) for i in items)
 
 
 def mods(items, c):
@@ -200,6 +218,10 @@ def test_item_data():
             assert v["cap"] == 1 or k == "mines", k  # one per inventory (mines: 3 live)
     assert sum(len(v["text"].encode()) for v in ITEMS.values()) <= 8 * 200
     assert ch.FOG_TIP_R > 0 and ch.FOG_ALLY_R > 0
+    w = ITEMS["wall"]
+    recast = w["params"]["recast"]
+    assert 150 <= recast <= 300 and w["cap"] == 1  # review 1: strong but rare, a second Wall would only wait
+    assert f"Ready again {int(recast // 60)}:{int(recast % 60):02d} after placing" in w["text"]
     t = ITEMS["totem"]["params"]
     assert t["hps"] * t["secs"] < ch.HP  # 20 s of healing stays under a full base bar
     assert ITEMS["bouncy"]["params"]["max_range"] >= 2 * ch.HOOK_RANGE
@@ -264,13 +286,11 @@ def test_items_kd_at_equal_spend(e):
     assert not bad, bad
 
 
-@pytest.mark.xfail(strict=True, reason="open for the game-designer: the brief's Wall (stops 50% of incoming throws, "
-                   "bounces 25% of your own) is a KD ratio of ~1.3-1.4; no price inside payback 1-3 brings it to 1.10")
 @pytest.mark.parametrize("e", AIMS)
 def test_wall_kd_at_equal_spend(e):
     worst = kd_table(e)
     walls = {k: v for k, v in worst.items() if "wall" in k}
-    note(f"4  e={e}: OPEN Wall and its 7 pairs KD {min(v[0] for v in walls.values()):.2f}-"
+    note(f"4  e={e}: Wall (recast {ITEMS['wall']['params']['recast']:.0f} s) and its 7 pairs KD {min(v[0] for v in walls.values()):.2f}-"
          f"{max(v[1] for v in walls.values()):.2f} (band 0.90-1.10)")
     assert all(0.90 <= v[0] and v[1] <= 1.10 for v in walls.values()), walls
 
@@ -284,7 +304,7 @@ def test_no_item_vs_35_percent_items(e):
             for perm in PERMANENTS:
                 kit = [perm]
                 c = ctx(n, e, spend)
-                for extra in ("flare", "totem"):  # (the Wall: open, see test_wall_kd_at_equal_spend)
+                for extra in ("flare", "totem", "wall"):
                     if cost_levels(kit + [extra], c) <= 0.35 * spend:
                         kit.append(extra)
                 share = cost_levels(kit, c) / spend
