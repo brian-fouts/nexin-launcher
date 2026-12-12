@@ -145,7 +145,8 @@ export const CHARACTERS: Creature[] = [
   // Skeletonzombie kept only as the skull and clawed hands (legs deleted, bones regraded grey-brown, pale claw tips, dim
   // eyes). Floats upright (wraithFloat.ts). Mixamo clips: Breathing Idle + keyed reaching arms (Glide), Standing Melee
   // Attack Horizontal with open claws (Soul rake), Zombie Reaction Hit, a keyed slump on Kneeling Down's hip drop (die)
-  { id: 'wraith', species: 'human', name: 'Wraith', model: 'wraith', seed: 1, height: 1.92, labels: { walk: 'Glide', attack: 'Soul rake' } },
+  { id: 'wraith', species: 'human', name: 'Wraith', model: 'wraith', seed: 1, height: 1.92, labels: { walk: 'Glide', attack: 'Soul rake' },
+    review: 'Wraith round 3: torn hem back, floats with hem clear of the floor, hovering idle (no T-pose), die sinks then spreads into a heap' },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
   { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
 ]

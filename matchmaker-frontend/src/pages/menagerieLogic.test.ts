@@ -225,6 +225,10 @@ describe('the Wraith (horror five, plan 2026-12-10 step 11)', () => {
     expect(b.find((x) => x.verb === 'walk')!.label).toBe('Glide')
     expect(b.find((x) => x.verb === 'attack')!.label).toBe('Soul rake')
   })
+  it('is flagged for review after motion round 3 (art-director 269f7a08)', () => {
+    const w = CHARACTERS.find((c) => c.id === 'wraith')!
+    expect(w.review).toMatch(/Wraith/); expect(w.review).toMatch(/hem/); expect(w.review).toMatch(/die/)
+  })
 })
 
 describe('the Gunner (plan 18d)', () => {
