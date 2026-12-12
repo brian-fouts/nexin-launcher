@@ -385,3 +385,13 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
   (b) on a step change, make the new composite from the live composite (scale down; scale up only as a stand-in) and
   re-bake only on zoom-in, ≤ 13 bases per step change. Test: castle-bench.mjs switches zoom game -> map -> game once
   inside the measured window: rebakes ≤ 13 per switch, p95 ≤ 50 ms over the 5 s after it; vitest for the chosen rule.
+
+### Review: zoom re-bake fix (5dfaf179; cto mode=review, 2026-12-12): PASS
+
+- L3 PASS: `zoomPlan` (pure, vitest incl. 130 in use / 13 cached): zoom-out derives from the live composite (no bake),
+  zoom-in re-bakes ≤ ZOOM_REBAKES 13 per step change (counter reset on change), the rest upscaled; derives ≤ 24 a frame.
+  Bench `--switch` inside the window: game -> map 0 re-bakes, p95 20.0 ms; map -> game 13 re-bakes, p95 26.5 ms (≤ 50);
+  game zoom 24.4 MB (≤ 48); steady 0 bakes / 0 re-bakes at both zooms. L5 rows recorded.
+- Note (art-director, not blocking): after a zoom-in, up to 117 (kind, level) composites stay upscaled (soft, ≤ 1.5x)
+  until their next level/colour bake. If the look review flags it, allow a slow background re-bake (1 every ~0.5 s
+  while no other bake runs) rather than raising ZOOM_REBAKES.
