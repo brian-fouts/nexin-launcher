@@ -2255,3 +2255,52 @@ no lighting or bundle difference on the live site.
   idle by 0.6 s. Matches round 1.
 - Dragon hit (fire, ice): wings thrown up into the V, body rolls and sinks, hard beats, back level on the fly loop.
   Matches round 2. Worst flaw (all three): the one-frame impact entry, accepted in rounds 1-2.
+
+## Centaur: no bow, it kicks (owner 2026-12-12, art-director brief)
+
+Owner, verbatim: "the centaur has a melee attack but also has a bow. that makes no sense". Second time: on 2026-12-11
+he said "centaur holds a bow but does a melee attack. makes no sense", and earlier (Castle Squabble, castle.py) that
+centaurs "are supposed to kick, so they are melee" after their javelin range read as "lasers".
+
+**Decision: the centaur stays a melee kicker and loses the bow everywhere.** Not a bow attack. Reasons:
+- The owner has twice described the centaur as a kicker; "makes no sense" asks for the mismatch to go, and his own
+  noun for its fighting is "kick" (rule: owner words over reference). A bow attack would undo his Castle Squabble call.
+- The fix already shipped in the arcade on 2026-12-11 (4185fae: `CENTAUR_GEAR`, `centaurGearNodes`,
+  `hideCentaurGear` in `arcade-frontend/src/td/art/centaurClips.ts`, called from arcade `td/render/horde.ts`), but
+  only there. The Menagerie (`matchmaker-frontend/src/pages/centaurClips.ts`, `menagerieCharacter.ts`) and standalone
+  Tower Defense (`tower-defense-frontend/src/art/centaurClips.ts`, `render/horde.ts`) still show the bow with
+  "Rear and kick". That is what the owner saw again. It also left the three copies different, so
+  `scripts/tests/test_shared_art.sh` fails on centaurClips.ts and horde.ts today.
+
+**Where the attack is used (checked 2026-12-12):** Menagerie button "Rear and kick" (menagerieLogic.ts labels);
+Castle Squabble `archer` = Centaur, melee range 30, dmg 20, cd 1.0, pierce (castle.py, castleUnitsLogic.ts "melee:
+gallops in and kicks"); arcade TD and standalone TD `runner` = Centaur: walks the road, never attacks towers, so the
+attack clip doesn't play there; Ice Monsters `charge`: gallops a lane, no attack. **No gameplay change** with this
+decision. A bow attack *would* be one (Castle Squabble range 30 -> ranged, a projectile, damage timing on the loose
+frame): game-designer + game-dev + the owner's yes, not an art call. Not planned.
+
+### Artist work (matchmaker-frontend, tower-defense-frontend, arcade-frontend)
+
+1. Make the arcade's `centaurClips.ts` (with `CENTAUR_GEAR` / `centaurGearNodes` / `hideCentaurGear`) the shared copy:
+   byte-identical in `matchmaker-frontend/src/pages/`, `tower-defense-frontend/src/art/` and `arcade-frontend/src/td/art/`;
+   same for `render/horde.ts` (TD vs arcade td). Copy `centaurGear.test.ts` next to each copy that has tests.
+2. Menagerie: hide the gear on load in `menagerieCharacter.ts` (needs the glTF JSON, as horde.ts uses
+   `g.parser.json`); the shoulder guard (Hombrera) stays. The idle's bow-holding hand may now hold nothing: if the
+   left hand reads as gripping air (closed fist held out at hip/chest), relax it in code to an open hand at the side
+   for every clip (rest pose fingers or a small finger-bone turn), else leave it.
+3. Credits line (creditsData.ts): "walk, gallop, rear and kick, hit and fall made in code; bow and quiver removed".
+4. "Rear and kick" stays the attack and its label; the hit (startle) stays as reviewed (a third of the rear's pitch).
+   No clip math changes.
+5. Run `scripts/art-motion.py centaur` (local build) for idle and attack, side + game views; list the GIFs/strips.
+
+### Done means
+
+1. Menagerie, standalone TD, arcade TD, Castle Squabble and Ice Monsters: no bow, no quiver, no arrows on the
+   centaur from any view or clip (idle, walk, gallop, attack, hit, die). Shoulder guard still there.
+2. Nothing left floating where the bow was (no stray string, arrow or strap at the hand, back or hip).
+3. The left hand does not read as clutching an invisible bow in idle or attack (open/relaxed, or not noticeable at
+   the Menagerie default view).
+4. Attack is still "Rear and kick", unchanged: rears on planted hind hooves, front hooves lash, back down.
+5. centaurClips.ts identical in all three frontends, horde.ts identical TD vs arcade; `test_shared_art.sh` passes;
+   gear tests pass in each frontend.
+6. Credits say the bow and quiver are removed.
