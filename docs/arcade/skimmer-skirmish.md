@@ -281,6 +281,9 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   G5 bad mode/team-count settings fall back, N2/R1 at 24 skiffs (steps 12, 15); G6 sightlines vs the 21-tile
   screen half-width (step 11).
 
+- Planner, 2026-12-13: the owner's corrections replace the plan; new section "Plan: v2 rework (owner corrections
+  2026-12-13)". The CTO, art-director and game-designer review it next.
+
 ## Built
 
 - Step 3 (2026-12-12, game-builder): playable core. `arcade/games/skimmer.py` + `skimmer_maps.py` (Sunken Courtyard,
@@ -473,7 +476,136 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   10. Owner says they gave screenshots (incl. a "1-way-wall" one) and ship instructions earlier; they never reached
       this session or the repo (2026-12-13 check). Asked the owner to send them here.
 
+## Plan: v2 rework (owner corrections 2026-12-13)
+
+**Type:** owner feedback on a live game. The ten rules in "Owner input so far" (2026-12-13) override the theme,
+Rules, art brief, every review and the unbuilt v1 steps (5, 8, 10, 12-16, now replaced by the steps below).
+**Goal.** Skimmer Skirmish becomes what the owner described: a space game. Circular four-quadrant ships fire a laser
+straight out of the hull toward the mouse. Ships move only while a key is held, on a platform floating in front of a
+parallax galaxy. There are no holes, the dead wait in a holding pen, there are no popups at all, and health (red)
+and energy (blue) sit in the bottom HUD.
+
+**Kept (still valid):** the netcode and `seq` echo, the snapshot timeline fix (`Snapshots.PULL`), the own-ship
+prediction framework (its physics changes), the T3b fixed-goal fields, the CTF rules, the specials' server code
+(renamed in text only), the step-11 arena layouts as a starting point and their gate metrics (adapted), and the
+perf gates T1/N2/R1/B2.
+
+**Owner rules for this rework:** no Docker until the final deploy. Steps 1-7 test on the host (`pytest` with host
+Python, `npx vitest` in arcade-frontend) and commit + push, with no image builds, test containers or deploys. Step 8 is
+the single deploy. One question at a time; the ship and style screenshots are already requested (rule 10).
+
+**Defaults taken (owner can veto):**
+- Shown names (code ids stay generic): ship, laser / energy, ricochet laser, seeker missile, grenade, mine; walls,
+  **low walls** (old chasms), conveyors, teleporters, bounce walls, switches, flags / flag stands, holding pen.
+- **Conveyors** stay: while on one, a ship is carried at a fixed speed along the arrow, added to its own input
+  (a conveyor belt, not momentum; nothing carries on after you leave it). A flag carrier can't move against one.
+- **Bounce walls** bounce shots (every laser and missile reflects off them), not ships: with no momentum a ship
+  just stops at any wall.
+- **Special choice without a popup:** the bottom HUD shows the four specials as a selector strip. **Q** cycles it and
+  a click on a tile picks it. A change is allowed only at your base or in the holding pen (server `can_shop` gate,
+  kept); elsewhere the strip shows the lock state.
+- **Holding pen:** each team has a walled pen tile area on the platform, visible to all. The dead ship sits there
+  (it can move inside, can't fire, can't be hurt) for the lobby setting **Respawn wait** (0-30 s, default 5), then
+  appears at a spawn. The old death card is replaced by one line in the bottom HUD naming the killer and cause.
+- **Nothing drawn over the map but the world.** No toasts, tips, popovers, death cards or bars above ships. Event
+  lines (captures, sudden death, killer and cause) go to a message line in the bottom HUD. The shared end-of-match
+  board stays: it shows after play ends, not over a game in progress.
+- The one-way walls from the owner's "1-way-wall" screenshot are added once the screenshot arrives (a later step).
+
+### Steps
+
+1. **Rules v2** (game-designer; -). Rewrite "Rules" and "What makes it fun" for the space theme and no momentum:
+   - Ship speed and the carrier speed factor; conveyor carry speed and how it compares to the carrier's own speed.
+   - Shots over low walls; bounce walls reflect shots; the holding pen (default wait, range).
+   - The Q/HUD special selector rule.
+   - By formula again: specials' DPS within ±15%, mine can't stall a base, 2-6 captures per 10-min match (with the
+     pen wait), bot aim error/reaction/lead so a Normal bot hits 40-50% on a stop-start strafing target.
+   - Strike out the drift, current-push and fall rows. No code.
+2. **No-momentum physics, no holes** (game-dev; - [host tests only]).
+   - Server `move()`: velocity = input direction x speed (x carrier factor) + conveyor carry, wall slide, instant
+     stop. `SKIMMER_PHYS` loses drag/thrust/ward_bounce and gains speed/carry. Bots steer with the same rule.
+   - Old chasm tiles are low walls: ships blocked, every shot and line of sight passes. Fall death, `fall` view
+     fields, the fall look and the fall hint are removed.
+   - Client `moveSkiff`/`OwnPredictor` follow the new rule. Regenerate the JSON fixture and the trace fixture
+     (`SKIMMER_WRITE_TRACE=1`); `skimmer_metrics.py` gates count low walls as ship-blocking and shot-clear.
+   - Tests: release = speed 0 the next tick; diagonal normalised; wall slide; conveyor carries a still ship and blocks
+     a carrier going against it; nothing keeps moving after leaving a conveyor; shots and sight cross a low wall,
+     ships don't; no `fall` anywhere in the view; trace replay < 1e-6; prediction reconcile; T1/N2/R1 on the host.
+3. **Holding pen + respawn wait** (game-dev; -). Pen tiles in the map legend (one pen per team); the `respawn_wait`
+   catalog setting (0-30, default 5, bad values fall back to the default); the dead ship is moved to its pen, can't
+   fire, can't be hit and is ignored by bots, then goes to a spawn; special changes are allowed in the pen. Tests:
+   wait honoured per setting, a shot at a pen ship does nothing, pen ships aren't bot targets, the setting falls back.
+4. **Arenas v2** (game-designer brief -> level-designer -> game-designer review; -). Rift Bastions and Moonstone
+   Gates become floating platforms: an irregular platform edge with space beyond (beyond the edge = wall for ships,
+   space for the eye), chasms become low walls, a pen per team, bounce walls as briefed. Re-run every gate with the
+   new movement (routes, carrier ratio ≤ 1.5, 2-6 captures, sightlines vs the 21-tile half-screen, spawn safety,
+   goals ≤ 64, T3b). Tests: the gate table, a pen per team reachable only by respawn, a mirrored edge.
+5. **Space view: camera + parallax galaxy** (game-dev; -). `clampCamera` and the "arena covers the canvas" zoom go:
+   the camera stays centred on your ship everywhere and space fills the screen beyond the platform. Behind it, a
+   galaxy in 2-3 parallax layers (stars, nebula, galaxy core), generated procedurally or from CC0 art (credits),
+   cached offscreen, about 1 draw per layer per frame. The platform is drawn as a slab with an edge and a drop shadow
+   on the space behind. Tests: the camera centre equals the ship at every arena edge, each layer's parallax offset,
+   cache reuse (no per-frame canvas creation); B2 on the host's headless Chrome ≥ 30 fps median at 4x throttle.
+6. **No popups + bottom HUD** (game-dev; -). Delete `skimmerLoadout.ts` (and its test), every `toast(`, `showTip(`
+   and the death card in skimmer*.ts, and the over-map bars (own bars at ~611 and the bars over ships at ~733).
+   - Bottom HUD: health bar (red), energy bar (blue), the special selector strip (Q + click, locked away from
+     base/pen), the message line, and the pen countdown while waiting. Fixed HUD size.
+   - Server: the `hint`/`nope` events become message-line events.
+   - Tests: a grep test that skimmer*.ts has no `toast(`, `showTip(`, `Shop`, popover or overlay card; nothing is
+     drawn over the map except world objects; the HUD layout is unchanged in size; Q cycles only at base/pen; WASD are
+     never hotkeys; bars read hp/energy.
+7. **Ship per the owner's words + laser origin fix** (game-dev; -).
+   - Remove the rune skiff entirely: `skiffGen.ts`, `skiffGenLogic.ts` (+ tests), the textures and credits it used,
+     and the Menagerie "Rune skiff" with its `matchmaker-frontend/src/skimmer` copy and the `test_shared_art.sh` entry.
+   - Draw the ship as the owner described: a circle made of 4 symmetrical quadrants (team colour) with no turret.
+     The laser leaves the hull edge on the line to the mouse.
+   - Laser sync: your own bolts start at the drawn (predicted) hull edge, and the client matches server bolts to them
+     by id. Remote bolts start at that ship's drawn position.
+   - All shown text goes space (`CAUSES`, `info.ts`, HUD, catalog labels).
+   - Tests: 4-fold rotational and mirror symmetry of the drawn ship (pixel compare), no turret part, a bolt's first
+     drawn point within 1 px of the drawn muzzle with and without prediction, no fantasy words in shown strings.
+8. **Final deploy + live checks** (game-dev runs `scripts/deploy.sh`, verifier checks; arcade-backend arcade-frontend
+   matchmaker-frontend). This is the one Docker step: `scripts/test-backend.sh arcade-backend` +
+   `scripts/test-frontend.sh arcade-frontend` in the queue, then the deploy. The verifier checks "Done means" live
+   and records B2, T1 (Pi), N2 and R1 in "Built".
+9. **Ship + platform art from the owner's screenshots** (art-director brief -> artist -> art-director review;
+   arcade-frontend matchmaker-frontend). **Blocked until the screenshots arrive**; the brief starts from them, keeps the
+   circular 4-quadrant shape, and covers the platform surface (not a tiled floor), walls/low walls/bounce walls,
+   conveyors, teleporters, pens, flags, switches, the galaxy layers and the specials' effects. CC0/compatible with
+   credits, Menagerie review flag, budgets A1-A2/C5, B2 rerun. Deploy after each art update.
+10. **One-way walls** (game-designer -> level-designer -> game-designer, then game-dev; arcade-backend arcade-frontend).
+    From the "1-way-wall" screenshot: the passing rule for ships and shots, arena placement, tests. Deploy both.
+11. **Switches mode** (game-designer brief -> game-dev; arcade-backend arcade-frontend). As v1 step 12 (rush-proof
+    count/capture time, bad `mode` falls back, G5). Deploy both.
+12. **Space sounds** (art-director -> artist -> art-director; arcade-frontend). CC0 laser, ricochet, missile,
+    grenade, mine, teleporter, conveyor, pen, flag taken/captured, with credits. Deploy arcade-frontend.
+13. **3-4 teams** (game-dev + game-designer -> level-designer -> game-designer; arcade-backend arcade-frontend).
+    As v1 step 15 (4 dyes, 4-way platform, team-count fallback, T1/N2/R1 at 24 ships). Deploy both.
+14. **Deathmatch** (game-designer -> level-designer -> game-designer -> game-dev; arcade-backend arcade-frontend).
+    As v1 step 16. Deploy both.
+
+**Done means** (verifier, live after step 8, arcade.loki-console.com via the launcher, vs bots):
+- Space look:
+  - Ships are circles of 4 symmetrical quadrants with no turret.
+  - The laser leaves the ship's edge toward the mouse, with no gap or lag between the drawn ship and the shot's start.
+  - The platform floats over a galaxy that scrolls in parallax.
+  - The camera stays on your ship right up to the walls, with space showing beyond the edge.
+- Movement:
+  - Ships move only while a key is held and stop at once on release.
+  - Nothing has holes: low walls block ships while lasers fly over them.
+  - Conveyors carry and block a flag carrier going against them.
+- After death you sit in your team's pen for the lobby's Respawn wait, then spawn.
+- No popup, toast, tip, card or bar ever appears over the map.
+- The bottom HUD shows red health, blue energy, the special selector (Q works only at base/pen), and the killer/cause
+  line.
+- Shown text is space-themed.
+- Captures, mercy and sudden death still end matches.
+- B2 ≥ 30 fps median at 4x throttle; HUD size fixed; no console errors.
+- Step 9 adds the art review checks from the brief. Steps 10-14 add their own checks.
+
 ## Plan: v1 build (planned 2026-12-12)
+
+> Superseded by "Plan: v2 rework" for every unbuilt step (5, 8, 10, 12-16). Kept as the record of steps 1-4, 6, 7, 9, 11.
 
 **Type:** new game in the arcade (one more `GameSpec` on the shared arcade backend/frontend).
 **Goal.** A playable 2-team skiff CTF on arcade.loki-console.com, listed in the launcher as its own game, with
