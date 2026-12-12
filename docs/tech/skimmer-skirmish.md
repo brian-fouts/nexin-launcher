@@ -109,3 +109,22 @@ R1 Per room memory ≤ 10 MB at T1 load (tracemalloc in the T1 test, printed). W
 B1 Steps 3, 7, 9, 15: T1 Mac + Pi numbers, N2 view size, R1 memory.
 B2 Steps 3, 5, 8 and 10, live: 10 s of a 12-ship fight at 4x throttle: ≥ 30 fps median, p95 ≤ 33 ms, split per the frame
    budget table (`performance.now()` marks); record in docs/arcade/skimmer-skirmish.md "Built".
+
+## Plan coverage, round 2 (2026-12-12, against origin/main after steps 1, 3, 6)
+
+Steps 3 and 6 already carry tests for T1-T3, T5, T7, N1, N2, N4, S1-S3 (base fields), S4, S5, C1, C2, C4 (draw path),
+C6, C7, R1 (test_skimmer.py, skimmerLogic/skimmerClient tests). Remaining gaps, all in steps not yet built; a
+build-candidate review FAILs the step if still missing:
+
+G1 Step 7, wisp target rule (fog dropped): "never turns toward a fogged target" is stale. Rule: the wisp homes only on
+   an enemy inside the shooter's screen box (BOT_SCREEN, 42 x 24 tiles) with a clear DDA line at launch; it re-checks
+   the line at ≤ 15 Hz, not per tick per wisp. Pytest: no turn toward an enemy behind a rampart or off-screen.
+G2 Step 7, server-side loadout (S1): pytest that an unknown/non-string `special` is refused and a loadout change is
+   refused when `can_shop` is false (alive outside base, after the end). The vitest popover gating alone is not enough.
+G3 Step 7, rune trap visibility: if enemy traps are meant to be hidden, the view must not send enemy traps (pytest per
+   viewer); if they are visible to all, say so in "Rules". Either way traps count in T4 caps and the N2 size test.
+G4 Step 8 (C4): vitest the particle pool (≤ 300 live, objects reused, no array growth) and B2 records heap flat over
+   the 10 s fight (no sawtooth > 2 MB) at full effects.
+G5 Steps 12 and 15 (S3): extend `test_settings_fall_back_to_defaults` with bad `mode` values and, at step 15, the team
+   count; step 15 reruns `test_view_size` and `test_room_memory` at 24 skiffs.
+G6 Step 11: "sightline lengths vs fog radius" is stale; measure sightlines vs the screen half-width (21 tiles).
