@@ -1510,6 +1510,16 @@ faces forward, or ease the hips' yaw in over >= 0.3 s with the feet planted. Not
 almost upright and shows no visible sway in 3 s filmed (frame change < 0.5%): keep the hunch; a round grey disc on
 the left pectoral reads as a texture blot.
 
+**Review round 3 (art-director, 2026-12-12, 6bed7dd1): PASS (pending owner motion check).** Filmed with art-motion.py
+from a local build of origin/main + art.lock's golem files (`~/nexin-art-work/golem/ad-motion3/{front,game}`,
+`ad-motion3s/side`); art-pose --motion passes both files. Crush (Standing Melee Attack Downward): winds up with a
+smooth ~30 deg shoulder turn over 0.4 s, feet planted, big fist straight overhead at 0.53 s, slams dead ahead to the
+floor by 1.07 s, recovers into the idle stance; no pivot (frame change even, 4-5% per frame). Hit (gut fold and
+straighten), die (knees, face down, heel kick, legs flat from 1.73 s) and Bellow (head up, big fist to the chest)
+look as in round 2. Idle braced and hunched, head turns. Notes: the idle/action stance is turned ~45-60 deg from
+the walk's facing, so walk -> idle/attack swings the body and re-plants the feet over ~0.25 s (visible from the game
+camera); for a later pass, yaw the axe-pack clips' hips to face the walk direction.
+
 **Round 2 build notes (2026-12-12).** (1) `hit` = Mixamo "Standing React Large Gut" (the React Large set's gut hit,
 an alternative to Big Stomach Hit): starts and ends with the arms hanging, no guard; the fold is damped (spine 50%,
 neck/head 60% toward frame 0, rotation only) to a small rock; faced forward like walk/idle. (2) `die`: the heel kick
