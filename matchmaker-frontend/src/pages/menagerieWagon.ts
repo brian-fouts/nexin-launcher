@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { WagonFleet } from '../castle/catapultWagon'
 import { THROW } from '../castle/catapultWagonLogic'
+import { unitTier } from '../castle/castleUnitTier'
 import { WAGON, wagonHeading } from './menagerieLogic'
 
 type Listener = (e: { name?: string }) => void
@@ -24,14 +25,15 @@ export class WagonActor {
   private dead = false
   private listeners = new Map<string, Set<Listener>>()
 
-  private constructor(at: THREE.Vector3, private color: string) {
+  private constructor(at: THREE.Vector3, private color: string, private lvl = 1) {
     this.position.copy(at)
     this.fleet.group.scale.setScalar(WAGON.metres) // game units -> metres
     this.object.add(this.fleet.group)
   }
 
-  static async load(at: THREE.Vector3, color: string): Promise<WagonActor> {
-    const a = new WagonActor(at, color)
+  /** `lvl`: Castle Squabble level (its fittings' tier: castleUnitTier.ts). */
+  static async load(at: THREE.Vector3, color: string, lvl = 1): Promise<WagonActor> {
+    const a = new WagonActor(at, color, lvl)
     await a.fleet.load()
     a.update(0) // builds the wagon
     a.object.traverse((o) => {
@@ -59,6 +61,9 @@ export class WagonActor {
   }
 
   stop() { this.speed = 0 }
+
+  /** Where it is headed (radians; 0 faces +z). */
+  get headingNow() { return this.heading }
 
   async play(verb: string, _opts?: unknown): Promise<string> {
     if (verb === 'stand') { this.revive(); return 'done' }
@@ -106,7 +111,7 @@ export class WagonActor {
     }
     const list = this.dead ? [] : [{
       id: this.id, x: this.position.x / WAGON.metres, z: this.position.z / WAGON.metres, heading: wagonHeading(this.heading),
-      speed: this.speed / WAGON.metres, attacking: false, hp: this.hp, color: this.color,
+      speed: this.speed / WAGON.metres, attacking: false, hp: this.hp, color: this.color, tier: unitTier(this.lvl),
     }]
     this.fleet.update(list, dt)
   }

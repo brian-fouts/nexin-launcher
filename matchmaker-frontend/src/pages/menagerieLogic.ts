@@ -73,7 +73,7 @@ export const CREATURES: Creature[] = [
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' }, review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
@@ -87,16 +87,16 @@ export const CHARACTERS: Creature[] = [
   { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' } },
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
-  { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1, prop: { kind: 'axe' }, labels: { attack: 'Axe chop' } },
+  { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1, prop: { kind: 'axe' }, labels: { attack: 'Axe chop' } , review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
   { id: 'vampire', species: 'human', name: 'Bloodreaver', model: 'vampire', seed: 1, prop: { kind: 'drain', spells: { cast: 'drain' } }, labels: { attack: 'Bite', cast: 'Life drain' } },
-  { id: 'fire-dragon', species: 'dragon', name: 'Fire dragon', model: 'fire-dragon', seed: 1, height: 3.2, breath: 'fire', flies: true, moves: { breath: { clip: 'fly', length: 2.6 }, hit: { clip: 'fly', length: RECOIL.length } }, labels: { breath: 'Fire breath' } },
+  { id: 'fire-dragon', species: 'dragon', name: 'Fire dragon', model: 'fire-dragon', seed: 1, height: 3.2, breath: 'fire', flies: true, moves: { breath: { clip: 'fly', length: 2.6 }, hit: { clip: 'fly', length: RECOIL.length } }, labels: { breath: 'Fire breath' } , review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
   { id: 'ice-dragon', species: 'dragon', name: 'Ice dragon', model: 'ice-dragon', seed: 1, height: 3.2, breath: 'frost', flies: true, moves: { breath: { clip: 'fly', length: 2.6 }, hit: { clip: 'fly', length: RECOIL.length } }, labels: { breath: 'Frost breath' } },
-  { id: 'centaur', species: 'human', name: 'Centaur', model: 'centaur', seed: 1, height: 2.5, labels: { attack: 'Rear and kick', run: 'Gallop' } },
-  { id: 'goblin', species: 'human', name: 'Goblin', model: 'goblin', seed: 1, prop: { kind: 'dagger' }, labels: { attack: 'Stab' } },
+  { id: 'centaur', species: 'human', name: 'Centaur', model: 'centaur', seed: 1, height: 2.5, labels: { attack: 'Rear and kick', run: 'Gallop' } , review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
+  { id: 'goblin', species: 'human', name: 'Goblin', model: 'goblin', seed: 1, prop: { kind: 'dagger' }, labels: { attack: 'Stab' } , review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
   // Bounty Hunters' rogue assassin (owner: "it should look like a rogue assassin. the weapons used in this game should be melee")
   { id: 'ninja', species: 'human', name: 'Ninja assassin', model: 'ninja', seed: 1, prop: { kind: 'dagger' }, labels: { attack: 'Stab' } },
-  { id: 'troll', species: 'human', name: 'Troll', model: 'troll', seed: 1, height: 2.6, labels: { attack: 'Smash' } },
-  { id: 'minotaur', species: 'human', name: 'Minotaur', model: 'minotaur', seed: 1, labels: { attack: 'Claw smash' } },
+  { id: 'troll', species: 'human', name: 'Troll', model: 'troll', seed: 1, height: 2.6, labels: { attack: 'Smash' } , review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
+  { id: 'minotaur', species: 'human', name: 'Minotaur', model: 'minotaur', seed: 1, labels: { attack: 'Claw smash' } , review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
   // owner's backlog: "frost giant, ice golem, wendigo, fae" (for review here first)
   { id: 'wendigo', species: 'human', name: 'Wendigo', model: 'wendigo', seed: 1, height: 2.4, labels: { attack: 'Claw rake', roar: 'Shriek' } },
   { id: 'frost-giant', species: 'human', name: 'Frost giant', model: 'frost-giant', seed: 1, height: 3.0, tint: FROST_GIANT_TINT, labels: { attack: 'Ground slam', roar: 'Roar' } },
@@ -104,7 +104,7 @@ export const CHARACTERS: Creature[] = [
   { id: 'ice-golem', species: 'human', name: 'Ice golem', model: 'ice-golem', seed: 1, height: 2.7, moves: { attack: { clip: 'attack', blendIn: 0.25 } }, labels: { attack: 'Hammer blow', idle: 'Idle' } },
   // Castle Squabble's Harpy (owner 2026-12-10: "harpy would be my preference"): hovers, claw swipe, hit, falls dead
   { id: 'harpy', species: 'human', name: 'Harpy', model: 'harpy', seed: 1, flies: true, labels: { fly: 'Fly', attack: 'Talon rake', shriek: 'Shriek' },
-    review: 'new Shriek (Castle Squabble): rears, screams with the head thrust forward, wings beating harder; feet stay back' },
+    review: 'new Shriek (Castle Squabble): rears, screams with the head thrust forward, wings beating harder; feet stay back. Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
   // the fae (owner 2026-12-08: "closer to a wendigo than a sorceress ... forest creatures"): a leshy, bark, moss and
   // antlers; it walks (no flies), prowls, claws, flinches and falls dead on its back (plan 2026-12-08 step 15c)
   { id: 'fae', species: 'human', name: 'Fae (forest beast)', model: 'fae', seed: 1, height: 2.4, labels: { attack: 'Claw swipe' } },
@@ -150,13 +150,13 @@ export const CHARACTERS: Creature[] = [
   { id: 'wraith', species: 'human', name: 'Wraith', model: 'wraith', seed: 1, height: 1.92, labels: { walk: 'Glide', attack: 'Soul rake' },
     review: 'Wraith round 3: torn hem back, floats with hem clear of the floor, hovering idle (no T-pose), die sinks then spreads into a heap' },
   // the fae sorceress is out (owner 2026-12-10: flies, has a mech arm, not a fae); her .glb is parked, see docs/art/README.md
-  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } },
+  { id: 'nightshade', species: 'human', name: 'Nightshade the necromancer', model: 'nightshade', seed: 1, prop: { kind: 'skullstaff', hand: 'RightHand', spells: { attack: 'bolt', cast: 'ring' } }, labels: { cast: 'Raise the dead', attack: 'Death bolt' } , review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (darker iron, then steel and brass, then gilt)' },
 ]
 
 /** Vehicles, animated in code (owner 2026-12-10: "add the Catapult Wagon ... to the Menagerie"). */
 export const VEHICLES: Creature[] = [
   { id: 'catapult-wagon', species: 'vehicle', name: 'Catapult Wagon', vehicle: 'wagon',
-    seed: 1, colors: true, labels: { attack: 'Throw boulder' } },
+    seed: 1, colors: true, labels: { attack: 'Throw boulder' }, review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (iron fittings, then brass, then a gilt arm tip)' },
 ]
 
 /** The arcade's player colours (arcade-frontend src/util.ts COLORS: red, blue, green, yellow, orange, purple, cyan,

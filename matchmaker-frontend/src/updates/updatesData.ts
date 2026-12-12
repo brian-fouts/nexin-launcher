@@ -81,11 +81,11 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Upgraded monsters look stronger', 'Harpies get a scary shriek', 'Jump to castle, middle or enemy'],
+    next: ['Harpies get a scary shriek', 'Jump to castle, middle or enemy'],
     new: [
       {
         date: '2026-12-12',
-        items: ['Map five screens long', 'Upgraded buildings look upgraded', 'Click any tower to see its level', 'Monsters always face forward', 'Buildings bought in a Build menu (B)'],
+        items: ['Map five screens long', 'Upgraded buildings and monsters look stronger', 'Click any tower to see its level', 'Monsters always face forward', 'Buildings bought in a Build menu (B)'],
       },
       {
         date: '2026-12-11',

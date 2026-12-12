@@ -8,14 +8,17 @@ import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
+import { SIDE_LEVELS, dressLevel, hasLevels, sideOffset } from './menagerieLevels'
 
 type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
+/** Where an actor is headed (radians; 0 faces +z). */
+const headingOf = (a: Actor) => (a as { headingNow?: number }).headingNow ?? 0
 
 const CIRCLE = 9 // metres: the path the animal walks around
 // per-frame scratch (no allocation per frame); EASED is the drift the camera follows, eased on its way back
 const FOCUS = new THREE.Vector3(), SHIFT = new THREE.Vector3(), EASED = new THREE.Vector3(), PREV = new THREE.Vector3()
-const REVIEW_OFFSET = new THREE.Vector3(), REVIEW_AT = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
+const REVIEW_OFFSET = new THREE.Vector3(), REVIEW_AT = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ROW_SHIFT = new THREE.Vector3()
 /** Where the camera looks this frame: the focus plus the part of a clip's hips drift past the dead zone. */
 function aim(a: Actor, dt: number): THREE.Vector3 {
   FOCUS.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)
@@ -62,6 +65,10 @@ export class MenagerieScene {
   private lift = 0
   /** Motion review (?review): the camera keeps this view of the creature's own heading; null = free orbit. */
   review: ReviewView | null = null
+  /** Castle Squabble levels side by side (menagerieLevels.ts): the first actor is L1, these walk beside it at L4/L7/L10. */
+  levels = false
+  private row: Actor[] = []
+  private gap = 0
   /** ?frames= (framesHook): the clock is stopped; only seeks move the character, only the hook moves the camera. */
   private frozen = false
 
@@ -112,14 +119,23 @@ export class MenagerieScene {
   async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | null> {
     const token = ++this.token
     const start = new THREE.Vector3(CIRCLE, 0, 0)
-    const a: Actor = c.vehicle === 'wagon'
-      ? await WagonActor.load(start, this.color)
-      : c.model
-      ? await CharacterActor.load(characterUrl(c.model, characterDetail(quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint })
-      : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
-    if (token !== this.token) { a.dispose(); return null }
+    const side = this.levels && hasLevels(c)
+    const make = async (lvl: number): Promise<Actor> => {
+      const x: Actor = c.vehicle === 'wagon'
+        ? await WagonActor.load(start, this.color, lvl)
+        : c.model
+        ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint })
+        : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
+      if (side && c.model && isCharacter(x)) dressLevel(x.object, c.model, lvl)
+      return x
+    }
+    const [a, ...row] = await Promise.all((side ? SIDE_LEVELS : [1]).map(make))
+    if (token !== this.token) { a.dispose(); row.forEach((r) => r.dispose()); return null }
     this.animal?.dispose()
+    this.row.forEach((r) => r.dispose())
     this.animal = a
+    this.row = row
+    for (const r of row) this.scene.add(r.object)
     this.angle = 0
     this.acting = null
     this.dead = false
@@ -150,6 +166,10 @@ export class MenagerieScene {
         span = Math.max(span, fit.span)
       }
     }
+    // a gap of the actor's footprint (its widest horizontal extent: a dragon's wingspan, a centaur's length)
+    const foot = new THREE.Box3().setFromObject(a.object).getSize(new THREE.Vector3())
+    this.gap = Math.max((isCharacter(a) || wagon ? a.size : 2) * 0.75, Math.max(foot.x, foot.z) * 0.85)
+    if (row.length) span = Math.max(span, this.gap * (row.length + 1) * 1.25)
     this.controls.target.copy(this.follow).add(new THREE.Vector3(0, lift, 0))
     this.camera.position.copy(this.controls.target).add(new THREE.Vector3(...CAMERA_DIR).multiplyScalar(span))
     this.span = span
@@ -246,9 +266,10 @@ export class MenagerieScene {
         a.move({ speed: this.speed, heading: Math.atan2(tx - p.x, tz - p.z), gait: this.gaitName })
       }
       a.update(dt)
+      this.driveRow(a, dt)
       // the camera keeps its offset and follows the animal
       PREV.copy(this.follow)
-      this.follow.lerp(aim(a, dt), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude and a clip's root drift
+      this.follow.lerp(aim(a, dt).add(this.rowShift(a, ROW_SHIFT)), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude and a clip's root drift
       PREV.subVectors(this.follow, PREV)
       this.controls.target.add(PREV)
       this.camera.position.add(PREV)
@@ -261,9 +282,29 @@ export class MenagerieScene {
     this.renderer.render(this.scene, this.camera)
   }
 
+  /** The levels row walks beside the first actor: same gait, speed and heading, one gap apart behind it. */
+  private driveRow(a: Actor, dt: number) {
+    if (!this.row.length) return
+    const h = headingOf(a)
+    this.row.forEach((r, i) => {
+      const [dx, dz] = sideOffset(i + 1, h, this.gap)
+      r.position.set(a.position.x + dx, a.position.y, a.position.z + dz)
+      if (this.speed > 0 && !this.dead) r.move({ speed: this.speed, heading: h, gait: this.gaitName })
+      else r.stop()
+      r.update(dt)
+    })
+  }
+
+  /** The middle of the levels row (the camera frames all four), or the first actor alone. */
+  private rowShift(a: Actor, out: THREE.Vector3): THREE.Vector3 {
+    if (!this.row.length) return out.set(0, 0, 0)
+    const [dx, dz] = sideOffset(this.row.length / 2, headingOf(a), this.gap)
+    return out.set(dx, 0, dz)
+  }
+
   private reviewCamera(a: Actor) {
     // locked on, no smoothing: the follow lerp trails a fast flyer off the frame
-    this.controls.target.copy(REVIEW_AT.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)).add(REVIEW_OFFSET.set(0, this.lift, 0))
+    this.controls.target.copy(REVIEW_AT.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)).add(REVIEW_OFFSET.set(0, this.lift, 0)).add(this.rowShift(a, ROW_SHIFT))
     const [x, y, z] = reviewOffset(this.review!, this.span)
     const yaw = new THREE.Euler().setFromQuaternion(a.object.quaternion, 'YXZ').y
     REVIEW_OFFSET.set(x, y, z).applyAxisAngle(UP, yaw)
@@ -275,6 +316,7 @@ export class MenagerieScene {
     this.token++
     this.resizeObs.disconnect()
     this.animal?.dispose()
+    this.row.forEach((r) => r.dispose())
     this.controls.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()

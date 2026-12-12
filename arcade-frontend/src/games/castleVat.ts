@@ -6,12 +6,16 @@
 // a model is a file change. Units off screen are not written (CPU culling, castleVatLogic onRect).
 import * as THREE from "three";
 import { fallHeight } from "../td/render/airborne";
-import { CORPSE, gaitRate, loadCharacter, yawFor, type HordeDraw, type RosterEntry } from "../td/render/horde";
+import { CORPSE, gaitRate, loadCharacter, yawFor, type RosterEntry } from "../td/render/horde";
 import { MARCH_STRIDE, castleGaitRate } from "./castleUnitsLogic";
+import type { CastleDraw } from "./castleUnitLists";
+import { TIER_FRAG, TIER_FRAG_DECL, armourMask, flierRate, tierUniforms } from "./castleUnitTier";
 import { UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape,
   type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
 
 const MOVE = 0, ATK = 1, DIE = 2;
+/** The tier colours under the units' rig (castleUnits.ts UNITS_EXPOSURE 2). */
+const TIER_GAIN = 0.45;
 /** The VAT row of a flier's "shriek" clip (airborne.ts: the Harpy's 1.2 s rear / scream / recover, scream frame at
  *  SHRIEK_AT 0.4 s; starts and ends on the hover's first frame, so play it once, then go back to MOVE). Baked only for a
  *  kind whose model has the clip (hasShriek): others bake no extra rows. */
@@ -22,11 +26,13 @@ type Baked = { geometry: THREE.BufferGeometry; materials: THREE.Material[]; pos:
   width: number; rowsPerFrame: number; clips: VatClip[]; bytes: number };
 
 /** Poses `model` through `clips` (null: not in this model: the move clip stands in) and bakes the VAT. Positions are in
- *  heights (divided by `unit`), so an instance's scale is its height. */
-export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | null)[], unit: number, loops: boolean[], maxSize: number): Baked {
+ *  heights (divided by `unit`), so an instance's scale is its height. `file`: the model's name, for its armour mask
+ *  (castleUnitTier.ts ARMOUR; the `aArmor` vertex attribute). */
+export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | null)[], unit: number, loops: boolean[], maxSize: number, file = ""): Baked {
   model.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = [];
   model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible) meshes.push(m); });
+  const armor = armourMask(file, meshes); // (from the rest pose, before any clip is posed)
   // the merged vertex list: per mesh its offset; attributes uv / color filled where a mesh has none
   let V = 0;
   const offs: number[] = [];
@@ -132,6 +138,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(restPos, 3));
   geometry.setAttribute("aVid", new THREE.BufferAttribute(vid, 1));
+  geometry.setAttribute("aArmor", new THREE.BufferAttribute(armor, 1));
   if (anyUv) geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   if (anyColor) geometry.setAttribute("color", new THREE.BufferAttribute(col, 3));
   const index: number[] = [];
@@ -154,7 +161,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
 }
 
 /** The model's material made to read the VAT (and, for `paint` materials, the instance's side colour). */
-function vatMaterial(src: THREE.Material, b: Baked, paint: boolean, hasColor: boolean): THREE.Material {
+function vatMaterial(src: THREE.Material, b: Baked, paint: boolean, hasColor: boolean, file: string): THREE.Material {
   const m = src.clone();
   (m as THREE.MeshStandardMaterial).vertexColors = hasColor && (src as THREE.MeshStandardMaterial).vertexColors;
   const rows = b.rowsPerFrame * vatRows(b.clips);
@@ -164,23 +171,27 @@ function vatMaterial(src: THREE.Material, b: Baked, paint: boolean, hasColor: bo
     sh.uniforms.vatW = { value: b.width };
     sh.uniforms.vatR = { value: b.rowsPerFrame };
     sh.uniforms.vatLast = { value: rows / b.rowsPerFrame - 1 };
+    Object.assign(sh.uniforms, tierUniforms(file, TIER_GAIN));
     const vs = sh.vertexShader;
     sh.vertexShader = vs.replace("#include <common>", `#include <common>
 uniform highp sampler2D vatPos; uniform sampler2D vatNrm; uniform int vatW; uniform int vatR; uniform int vatLast;
-attribute float aVid; attribute vec4 aAnim; attribute vec3 aPaint; varying vec3 vPaint; varying float vFade;
+attribute float aVid; attribute vec4 aAnim; attribute vec4 aPaint; attribute float aArmor; varying vec3 vPaint; varying float vFade;
+varying float vArmor; varying float vTier;
 ivec2 vatAt(int f) { int v = int(aVid + 0.5); return ivec2(v - (v / vatW) * vatW, min(f, vatLast) * vatR + v / vatW); }
 vec3 vatP(float r) { int f = int(floor(r)); return mix(texelFetch(vatPos, vatAt(f), 0).xyz, texelFetch(vatPos, vatAt(f + 1), 0).xyz, fract(r)); }
 vec3 vatN(float r) { int f = int(floor(r)); return mix(texelFetch(vatNrm, vatAt(f), 0).xyz, texelFetch(vatNrm, vatAt(f + 1), 0).xyz, fract(r)) * 2.0 - 1.0; }`)
       .replace("#include <beginnormal_vertex>", `vec3 objectNormal = normalize(mix(vatN(aAnim.x), vatN(aAnim.y), aAnim.z));
 vec3 vatPosition = mix(vatP(aAnim.x), vatP(aAnim.y), aAnim.z);
-vPaint = aPaint; vFade = aAnim.w;`)
+vPaint = aPaint.rgb; vFade = aAnim.w; vTier = aPaint.w; vArmor = aArmor;`)
       .replace("#include <begin_vertex>", "vec3 transformed = vatPosition;");
     if (sh.vertexShader === vs || !sh.vertexShader.includes("vatPosition;")) throw new Error("castleVat: shader chunks not found");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-varying vec3 vPaint; varying float vFade;`)
+varying vec3 vPaint; varying float vFade;
+${TIER_FRAG_DECL}`)
       .replace("#include <map_fragment>", `if (vFade < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFade) discard;
 ${paint ? "diffuseColor.rgb = vPaint;" : ""}
-#include <map_fragment>`);
+#include <map_fragment>
+${paint ? "" : TIER_FRAG}`);
   };
   m.customProgramCacheKey = () => `castle-vat-${paint ? 1 : 0}`;
   return m;
@@ -220,16 +231,17 @@ export class VatHorde {
     const atk = c.clips.get(this.spec?.attack ?? "attack") ?? null;
     const die = c.clips.get("die") ?? null;
     const shriek = c.clips.get("shriek") ?? null;
+    const file = url.replace(/^.*\//, "").replace(/\.glb$/, "");
     const b = this.baked = bakeVat(c.model, [gait, atk ?? gait, die ?? gait, ...(shriek ? [shriek] : [])], c.unit,
-      [true, true, !die, ...(shriek ? [true] : [])], maxTextureSize);
+      [true, true, !die, ...(shriek ? [true] : [])], maxTextureSize, file);
     this.hasAtk = !!atk; this.hasDie = !!die; this.hasShriek = !!shriek;
     this.bytes = b.bytes;
     this.perHeight = c.perHeight;
     const paint = this.spec?.paint ? new RegExp(this.spec.paint, "i") : null;
     const hasColor = !!b.geometry.attributes.color;
-    const mats = b.materials.map((m) => vatMaterial(m, b, !!paint?.test(m.name), hasColor));
+    const mats = b.materials.map((m) => vatMaterial(m, b, !!paint?.test(m.name), hasColor, file));
     this.aAnim = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4);
-    this.aPaint = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3), 3);
+    this.aPaint = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); // side colour, tier
     this.aAnim.setUsage(THREE.DynamicDrawUsage); this.aPaint.setUsage(THREE.DynamicDrawUsage);
     b.geometry.setAttribute("aAnim", this.aAnim);
     b.geometry.setAttribute("aPaint", this.aPaint);
@@ -268,7 +280,7 @@ export class VatHorde {
   }
 
   /** This frame's units (`list`, as the Horde takes them); only those in `view` (grown by `pad`) are drawn. */
-  update(list: readonly HordeDraw[], dt: number, view: Rect, pad: number) {
+  update(list: readonly CastleDraw[], dt: number, view: Rect, pad: number) {
     const b = this.baked, mesh = this.mesh;
     if (!b || !mesh) return;
     const f = ++this.frame, spec = this.spec;
@@ -282,6 +294,7 @@ export class VatHorde {
       u.alt = (spec?.altitude ?? 0) * d.scale;
       u.ground = d.y; u.x = d.x; u.z = d.z; u.heading = d.heading;
       u.paint = this.paintIndex(d.color);
+      u.tier = d.tier ?? 0;
       const shriek = !!d.shrieking && this.hasShriek && !d.frozen; // the shriek clip, once (ShriekClips holds it 1.2 s)
       const fight = !shriek && (!!d.attacking || !!d.shrieking) && this.hasAtk && !d.frozen; // no shriek clip: attack clip
       if (shriek !== u.shrieking || fight !== u.fighting) {
@@ -292,7 +305,7 @@ export class VatHorde {
       }
       // walking kinds: the stride rule (cadence = speed / stride, plan "Feedback 2026-12-12" step 2, A2), so the feet
       // keep their pace up to march speed (gaitRate's 3x cap would slide them); fliers keep their fixed beat
-      if (!fight && !shriek) u.b.rate = spec?.rate != null ? (d.frozen ? 0 : spec.rate)
+      if (!fight && !shriek) u.b.rate = spec?.rate != null ? (d.frozen ? 0 : flierRate(spec.rate, d.scale))
         : MARCH_STRIDE[this.kind] != null ? castleGaitRate(this.kind, d.speed, u.height, this.perHeight, b.clips[MOVE].duration, d.scale, d.frozen)
         : gaitRate(d.speed, u.height, this.perHeight, d.frozen);
       stepAnim(u, dt);
@@ -315,7 +328,7 @@ export class VatHorde {
     if (n) {
       mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, n * 16); mesh.instanceMatrix.needsUpdate = true;
       this.aAnim.clearUpdateRanges(); this.aAnim.addUpdateRange(0, n * 4); this.aAnim.needsUpdate = true;
-      this.aPaint.clearUpdateRanges(); this.aPaint.addUpdateRange(0, n * 3); this.aPaint.needsUpdate = true;
+      this.aPaint.clearUpdateRanges(); this.aPaint.addUpdateRange(0, n * 4); this.aPaint.needsUpdate = true;
     }
   }
 
@@ -329,7 +342,7 @@ export class VatHorde {
     A[i * 4 + 1] = vatFrame(b.clips[u.b.clip], u.b.t);
     A[i * 4 + 2] = u.w;
     A[i * 4 + 3] = alpha;
-    P[i * 3] = c.r; P[i * 3 + 1] = c.g; P[i * 3 + 2] = c.b;
+    P[i * 4] = c.r; P[i * 4 + 1] = c.g; P[i * 4 + 2] = c.b; P[i * 4 + 3] = u.tier;
   }
 
   /** How many units are on the field (live + lying dead). */

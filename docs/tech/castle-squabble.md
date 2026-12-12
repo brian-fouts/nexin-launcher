@@ -196,11 +196,20 @@ at L1-L10, units at L1/L4/L7/L10 per kind, 2 level-up events/s (the puff: today 
 | zoom derive | map | 5.77 | 20.4 | 1.25 | 2.59 | 0.74 | 16 (13.3) | 55.4k | 9.7 | 296 | 0.07 |
 | zoom derive | game | 5.23 | 18.9 | 1.00 | 2.25 | 0.59 | 16 (13.3) | 54.2k | 24.5 | 296 | 0.20 |
 | zoom derive, --switch game->map->game | game | 6.65 | 24.0 | 1.11 | 3.71 | 0.53 | 16 (13.1) | 61.7k | 24.4 | 296 | 0.43 |
+| step 5 units | map | 5.84 | 18.9 | 1.09 | 2.77 | 0.60 | 16 (13.3) | 58.3k | 11.7 | 296 | -0.03 |
+| step 5 units | game | 5.82-6.70 | 18.5 | 1.12-1.51 | 2.63 | 0.99 | 16 (13.3) | 58.6k | 24.9 | 296 | -0.18..1.5 |
 
 Finding: levels cost no frame time or draws, but the building sprites are baked per (kind, colour, level) today, so
 mixed levels take spriteMB from 7 to 34 (map) and 15 to 48.1 (game: just over the 48 limit) and fail P4's
 "sprites live <= 13 x 2 + composites in use" (287 / 306 over). Step 4 must bring this back under 48 (e.g. level-keyed
 bases shared across colours, or LRU on level composites) before adding tier pieces.
+
+Step 5 (artist 2026-12-12, unit tiers + level-up dust): calls, tris and spriteMB unchanged; fx 0.24-0.35 ms with 2
+puffs/s; units 1.1-1.5 ms (<= 4). Total ms rows ran on a busy machine (5.8-6.7, no A/B in the same session). Heap slope
+at game zoom is GC noise: 1.5, 0.88, -0.18 MB/s on three runs (the dust pool is fixed, no per-puff allocation). The tier
+rides in aPaint.w, but VatHorde rewrites the compacted instance buffer every frame, so "written only on slot assign"
+is not literally met: the tier adds 1 float per unit to that existing upload. Bandwidth: no wire change (tier derives
+from the `lvl` the wire already carries), so U5 stands as measured after step 4.
 
 Step 4 (artist 2026-12-12): P4 passes (296 live, 270 in use; P4 counts composites drawn in the last 250 ms, unused
 ones drop after 2 s), uncoloured bases LRU'd to 13, sprites requested grouped by (kind, level). spriteMB 25.1 game /

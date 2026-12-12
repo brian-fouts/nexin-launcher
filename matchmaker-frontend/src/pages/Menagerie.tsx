@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ALL, DETAIL, PLAYER_COLORS, buttons, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import { framesRequest, type FramesHook } from './menagerieFrames'
+import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
 import './menagerie.css'
 
 export default function Menagerie() {
@@ -18,6 +19,8 @@ export default function Menagerie() {
   const [query, setQuery] = useState('')
   const shown = search(ALL, query)
   const [color, setColor] = useState<string>(PLAYER_COLORS[0])
+  // Castle Squabble's units at L1/L4/L7/L10 side by side (menagerieLevels.ts); ?levels=1 opens with it on
+  const [levels, setLevels] = useState(() => new URLSearchParams(window.location.search).get('levels') === '1')
 
   useEffect(() => {
     let disposed = false
@@ -27,6 +30,7 @@ export default function Menagerie() {
       s.onState = setState
       sceneRef.current = s
       s.review = reviewView(window.location.search)
+      s.levels = levels
       if (s.review) (window as unknown as { menagerie: MenagerieScene }).menagerie = s // scripts/art-motion.py
       void load(startCreature(window.location.search), detail).then(() => {
         // frame strips for motion reviews (scripts/art-frames.mjs): only for ?frames=1&pick=<a character's id>
@@ -117,6 +121,15 @@ export default function Menagerie() {
                 onClick={() => { setDetail(k); void load(creature, k) }}>{name}</button>
             ))}
           </div>
+          {hasLevels(creature) && (
+            <div className="mng-detail">
+              Castle Squabble levels:
+              {([[false, 'One'], [true, SIDE_LEVELS.map((l) => `L${l}`).join(' · ')]] as const).map(([on, name]) => (
+                <button key={name} className={'mng-btn' + (levels === on ? ' on' : '')} disabled={!!loading}
+                  onClick={() => { setLevels(on); if (sceneRef.current) sceneRef.current.levels = on; void load(creature) }}>{name}</button>
+              ))}
+            </div>
+          )}
           {creature.colors && (
             <div className="mng-detail mng-colors">
               Player colour:

@@ -425,6 +425,9 @@ export class CharacterActor {
   }
   stop() { this.move({ speed: 0 }) }
 
+  /** Where it is headed (radians; 0 faces +z). */
+  get headingNow() { return this.heading }
+
   /** Plays a clip once; resolves 'done' when it ends ('interrupted' if another replaces it). */
   play(button: string): Promise<string> {
     const move: Move = this.moves[button] ?? { clip: button }

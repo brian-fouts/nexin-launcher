@@ -23,9 +23,7 @@ export const shrineLine = (step: number) => `+${Math.round(step * 100)}% a level
 
 export const clampLevel = (lvl: number | undefined, max = MAX_LEVEL) => Math.min(max, Math.max(1, Math.round(lvl ?? 1)));
 
-/** A monster drawn this much bigger per level above 1 (level 10: 1.63x). */
-export const UNIT_GROW = 0.07;
-export const unitScale = (lvl: number | undefined) => 1 + UNIT_GROW * (clampLevel(lvl) - 1);
+// (a monster's size and look per level: castleUnitTier.ts)
 
 /** hp and damage at `lvl` in level-1 units (castle.py level_mult). */
 export const levelMult = (lvl: number, step = 0.5) => 1 + step * (clampLevel(lvl) - 1);

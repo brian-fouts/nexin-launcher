@@ -12,7 +12,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadRock, paintAttr, stone } from "./stoneShader";
 import { GRAIN_UNITS } from "./castleBuildingsLogic";
 import {
-  COOLDOWN, FixedPool, KIT, KIT_GROUND, SHOTS_PER_WAGON, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_RIG, WAGON_SCALE, stretched, WRECK, armAngle, bob, clipOf, flightTime,
+  COOLDOWN, FixedPool, WAGON_FIT, fitMask, KIT, KIT_GROUND, SHOTS_PER_WAGON, THROW, WAGON_FILE, WAGON_LENGTH, WAGON_NODES, WAGON_RIG, WAGON_SCALE, stretched, WRECK, armAngle, bob, clipOf, flightTime,
   lob, released, shake, wheelSpin, wreck, wreckOpacity, type WagonClip, type WagonPart,
 } from "./catapultWagonLogic";
 
@@ -21,8 +21,10 @@ export type WagonDraw = { id: number; x: number; z: number; heading: number; spe
   hp?: number;
   /** its side's colour (CSS) for the banner */
   color?: string;
-  /** drawn this much bigger (Castle Squabble levels: castleLevel.ts unitScale) */
-  scale?: number };
+  /** drawn this much bigger (Castle Squabble levels: castleUnitTier.ts levelScale) */
+  scale?: number;
+  /** its level's tier 0-3 (castleUnitTier.ts): iron, brass, gilt fittings */
+  tier?: number };
 
 type Wagon = {
   root: THREE.Group; shaker: THREE.Group; parts: Record<WagonPart, THREE.Object3D>; rest: Map<THREE.Object3D, THREE.Vector3>;
@@ -31,11 +33,14 @@ type Wagon = {
   /** its meshes (never drawn themselves: their world matrices go into the batches) */
   meshes: THREE.Mesh[]; dist: number; throwT: number | null; lastThrow: number; hitT: number | null; hp: number;
   dying: number | null; color: string; x: number; z: number; id: number;
+  /** its level's tier 0-3: its fittings (fitMask) */
+  tier: number;
 };
 type Shot = { mesh: THREE.Object3D; x: number; z: number; x2: number; z2: number; t: number; dur: number; color: THREE.Color };
 
 /** One kit mesh for every wagon: an InstancedMesh with per-instance side colour and fade. */
-type Batch = { mesh: THREE.InstancedMesh; player: THREE.InstancedBufferAttribute; fade: THREE.InstancedBufferAttribute; n: number };
+type Batch = { mesh: THREE.InstancedMesh; player: THREE.InstancedBufferAttribute; fade: THREE.InstancedBufferAttribute;
+  tier: THREE.InstancedBufferAttribute; n: number };
 
 /** The banner's cloth along the wagon's length, over the frame (broadside to the camera when it marches east/west). */
 const BANNER_YAW = -Math.PI / 2;
@@ -82,21 +87,29 @@ export class WagonFleet {
     const per = new Map<THREE.BufferGeometry, number>();
     const proto = this.make("#ffffff");
     for (const m of proto.meshes) per.set(m.geometry, (per.get(m.geometry) ?? 0) + 1);
+    // each kit geometry's part (for its fittings' mask: fitMask)
+    const partOf = new Map<THREE.BufferGeometry, WagonPart>();
+    for (const [name, o] of Object.entries(proto.parts) as [WagonPart, THREE.Object3D][]) {
+      o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && !partOf.has(m.geometry)) partOf.set(m.geometry, name); });
+    }
     this.boulder().traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) per.set(m.geometry, (per.get(m.geometry) ?? 0) + SHOTS_PER_WAGON); });
     for (const [geo, k] of per) {
       const size = k * this.cap;
       const player = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3);
       const fade = new THREE.InstancedBufferAttribute(new Float32Array(size), 1);
-      player.setUsage(THREE.DynamicDrawUsage); fade.setUsage(THREE.DynamicDrawUsage);
+      const tier = new THREE.InstancedBufferAttribute(new Float32Array(size), 1);
+      player.setUsage(THREE.DynamicDrawUsage); fade.setUsage(THREE.DynamicDrawUsage); tier.setUsage(THREE.DynamicDrawUsage);
       const g = geo.clone(); // (its own instance attributes)
       g.setAttribute("aPlayer", player);
       g.setAttribute("aFade", fade);
+      g.setAttribute("aTierW", tier);
+      g.setAttribute("aFit", new THREE.BufferAttribute(fitMask(partOf.get(geo) ?? null, geo.attributes.position.array), 1));
       const mesh = new THREE.InstancedMesh(g, material, size);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.castShadow = true;
       mesh.count = 0;
-      this.batches.set(geo, { mesh, player, fade, n: 0 });
+      this.batches.set(geo, { mesh, player, fade, tier, n: 0 });
       this.group.add(mesh);
     }
     this.spare.push(proto);
@@ -126,11 +139,20 @@ export class WagonFleet {
       // the varyings are declared and set on their own, not inside the stone patch's lines: without the grain texture
       // (loadRock failed) stone() adds no patch, and the fade's discard then read an undeclared vFadeC (verifier
       // 2026-12-12: "'vFadeC' : undeclared identifier", the wagons' program failed to compile)
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPlayer; attribute float aFade; varying vec3 vPlayerC; varying float vFadeC;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlayerC = aPlayer; vFadeC = aFade;")
+      sh.uniforms.uFit = { value: WAGON_FIT.fitting.map((c) => new THREE.Color(c)) };
+      sh.uniforms.uFitTip = { value: WAGON_FIT.tip.map((c) => new THREE.Color(c)) };
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPlayer; attribute float aFade; attribute float aTierW; attribute float aFit; varying vec3 vPlayerC; varying float vFadeC; varying float vTierW; varying float vFit;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlayerC = aPlayer; vFadeC = aFade; vTierW = aTierW; vFit = aFit;")
         .replace("vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;", "vGPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;")
         .replace("vGNorm = normalize(mat3(modelMatrix) * objectNormal);", "vGNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlayerC; varying float vFadeC;")
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlayerC; varying float vFadeC; varying float vTierW; varying float vFit; uniform vec3 uFit[4]; uniform vec3 uFitTip[4];")
+        // the level's fittings (castleUnitTier.ts tiers; fitMask): iron, then brass, then a gilt tip; the grain kept as detail
+        .replace("#include <emissivemap_fragment>", `if (vTierW > 0.5 && vFit > 0.25) {
+  int ft = int(clamp(vTierW + 0.5, 0.0, 3.0));
+  float fl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb = (vFit > 0.75 ? uFitTip[ft] : uFit[ft]) * (0.55 + 0.6 * smoothstep(0.0, 0.4, fl));
+}
+#include <emissivemap_fragment>`)
         .replace("vec3 paintC = uPlayer *", "vec3 paintC = vPlayerC *")
         .replace("#include <map_fragment>", `if (vFadeC < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFadeC) discard;
 #include <map_fragment>`);
@@ -204,6 +226,7 @@ export class WagonFleet {
       w.root.scale.setScalar(d.scale ?? 1);
       if (moved > 0.05) w.root.rotation.y = -d.heading;
       if (d.color && d.color !== w.color) w.color = d.color;
+      w.tier = d.tier ?? 0;
       if (d.hp != null && d.hp < w.hp - 1e-4) w.hitT = 0;
       if (d.hp != null) w.hp = d.hp;
       // a fighting wagon throws every cooldown even if no shot event names it
@@ -212,7 +235,7 @@ export class WagonFleet {
     }
     for (const [id, w] of this.live) if (this.seen.get(id) !== f) { this.seen.delete(id); this.kill(w.id); }
     for (const b of this.batches.values()) b.n = 0;
-    for (const w of this.live.values()) this.draw(w.root, w.meshes, this.color(w.color), 1);
+    for (const w of this.live.values()) this.draw(w.root, w.meshes, this.color(w.color), 1, w.tier);
     let k = 0;
     for (let i = 0; i < this.dead.length; i++) {
       const w = this.dead[i];
@@ -220,7 +243,7 @@ export class WagonFleet {
       if (w.dying! > WRECK.fall + WRECK.lie + WRECK.fade) { this.spare.push(w); continue; }
       this.dead[k++] = w;
       this.poseWreck(w);
-      this.draw(w.root, w.meshes, this.color(w.color), wreckOpacity(w.dying!));
+      this.draw(w.root, w.meshes, this.color(w.color), wreckOpacity(w.dying!), w.tier);
     }
     this.dead.length = k;
     k = 0;
@@ -234,7 +257,7 @@ export class WagonFleet {
       const [x, y, z] = lob(s.x, s.z, s.x2, s.z2, p);
       s.mesh.position.set(x, y, z);
       s.mesh.rotation.x += dt * 6;
-      this.draw(s.mesh, null, s.color, 1);
+      this.draw(s.mesh, null, s.color, 1, 0);
     }
     this.shots.length = k;
     for (const b of this.batches.values()) {
@@ -243,17 +266,18 @@ export class WagonFleet {
       b.mesh.instanceMatrix.clearUpdateRanges(); b.mesh.instanceMatrix.addUpdateRange(0, b.n * 16); b.mesh.instanceMatrix.needsUpdate = true;
       b.player.clearUpdateRanges(); b.player.addUpdateRange(0, b.n * 3); b.player.needsUpdate = true;
       b.fade.clearUpdateRanges(); b.fade.addUpdateRange(0, b.n); b.fade.needsUpdate = true;
+      b.tier.clearUpdateRanges(); b.tier.addUpdateRange(0, b.n); b.tier.needsUpdate = true;
     }
   }
 
   /** The node tree under `root` (posed) into the batches: one instance per shown mesh. */
-  private draw(root: THREE.Object3D, meshes: THREE.Mesh[] | null, color: THREE.Color, fade: number) {
+  private draw(root: THREE.Object3D, meshes: THREE.Mesh[] | null, color: THREE.Color, fade: number, tier: number) {
     root.updateMatrixWorld(true);
-    if (meshes) { for (const m of meshes) this.put(m, color, fade); return; }
-    root.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.put(o as THREE.Mesh, color, fade); });
+    if (meshes) { for (const m of meshes) this.put(m, color, fade, tier); return; }
+    root.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.put(o as THREE.Mesh, color, fade, tier); });
   }
 
-  private put(m: THREE.Mesh, color: THREE.Color, fade: number) {
+  private put(m: THREE.Mesh, color: THREE.Color, fade: number, tier: number) {
     if (!isShown(m)) return;
     const b = this.batches.get(m.geometry);
     if (!b || b.n >= b.mesh.instanceMatrix.count) return;
@@ -261,6 +285,7 @@ export class WagonFleet {
     m.matrixWorld.toArray(b.mesh.instanceMatrix.array as Float32Array, i * 16);
     color.toArray(b.player.array as Float32Array, i * 3);
     (b.fade.array as Float32Array)[i] = fade;
+    (b.tier.array as Float32Array)[i] = tier;
   }
 
   /** A wagon from the spare pile made new: parts back at rest, nothing thrown, no hit. */
@@ -354,7 +379,7 @@ export class WagonFleet {
     const meshes: THREE.Mesh[] = [];
     root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     return { root, shaker, parts, rest, restRot, meshes, dist: 0, throwT: null, lastThrow: -1e9, hitT: null, hp: 1,
-      dying: null, color: css, x: 0, z: 0, id: -1 };
+      dying: null, color: css, tier: 0, x: 0, z: 0, id: -1 };
   }
 }
 

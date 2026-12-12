@@ -60,10 +60,11 @@ export type UnitAnim = {
   dying: number;
   x: number; z: number; ground: number; alt: number; heading: number; height: number;
   paint: number; // index of its side's colour
+  tier: number; // its level's tier 0-3 (castleUnitTier.ts): the armour mask's look
 };
 
 export const newAnim = (): UnitAnim => ({ id: 0, a: { clip: 0, t: 0, rate: 1 }, b: { clip: 0, t: 0, rate: 1 }, w: 1,
-  fighting: false, shrieking: false, dying: -1, x: 0, z: 0, ground: 0, alt: 0, heading: 0, height: 1, paint: 0 });
+  fighting: false, shrieking: false, dying: -1, x: 0, z: 0, ground: 0, alt: 0, heading: 0, height: 1, paint: 0, tier: 0 });
 
 /** A fresh unit on `clip` at time t (no fade). */
 export function resetAnim(u: UnitAnim, id: number, clip: number, t: number, rate: number) {

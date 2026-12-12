@@ -153,3 +153,31 @@ export class FixedPool<T> {
   free(o: T) { this.spare.push(o); }
   get inUse() { return this.made - this.spare.length; }
 }
+
+/** The wagon's fittings per level tier (docs/art/castle-levels.md "Units": dark iron fittings, then brass caps, then
+ *  brass + a gilt arm finial; the wood stays unpainted grey): per kit vertex 0.5 = a fitting (wheel rims, axle caps,
+ *  corner plates, arm bands), 1 = the arm's tip (the finial at tier 3). `pos`: the part's geometry positions (x, y, z). */
+export function fitMask(part: WagonPart | null, pos: ArrayLike<number>): Float32Array {
+  const n = Math.floor(pos.length / 3), out = new Float32Array(n);
+  if (!part || part === "boulder" || part === "banner") return out;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i * 3 + k]); hi[k] = Math.max(hi[k], pos[i * 3 + k]); }
+  const c = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2), h = [0, 1, 2].map((k) => (hi[k] - lo[k]) / 2 || 1);
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    if (part.startsWith("wheel")) { // turns about z: the iron tyre round its rim, the axle cap at its hub
+      const r = Math.hypot((x - c[0]) / h[0], (y - c[1]) / h[1]);
+      out[i] = r > 0.78 || (r < 0.3 && Math.abs(z - c[2]) > 0.5 * h[2]) ? 0.5 : 0;
+    } else if (part === "arm") { // the cup end is -x: its tip, and two bands along the beam
+      const f = (x - lo[0]) / (2 * h[0]);
+      out[i] = f < 0.14 ? 1 : (f > 0.42 && f < 0.5) || (f > 0.72 && f < 0.8) ? 0.5 : 0;
+    } else { // the frame: plates on its four corners
+      const fx = Math.abs(x - c[0]) / h[0], fz = Math.abs(z - c[2]) / h[2];
+      out[i] = fx > 0.9 && fz > 0.8 ? 0.5 : 0;
+    }
+  }
+  return out;
+}
+
+/** The fittings' sRGB colours per tier (index 0: none): fittings / the arm's tip. */
+export const WAGON_FIT = { fitting: ["#000000", "#3a3d40", "#b8893b", "#b8893b"], tip: ["#000000", "#4f5357", "#b8893b", "#d4a73a"] };

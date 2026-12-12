@@ -21,20 +21,21 @@ const SHOT: Record<string, string> = { pierce: "#f1e3a0", magic: "#c77dff", sieg
 
 import type { CastleSprites } from "./castleSprite";
 import type { CastleUnits } from "./castleUnits";
-import { Pool, type UnitDraw } from "./castleUnitLists";
+import { Pool, kindScale, unitLabel, unitUnder, type UnitDraw } from "./castleUnitLists";
+import { DustPool, settleScale } from "./castleDust";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo";
 import { grassFill, PAVE_SHADOW, pavingFill, pavingRect, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { STEPS, bakeStep } from "./castleSpriteLogic";
-import { Aims, PAD as MONSTER_PAD, SWEEP_LIFE, setGait, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { Aims, CASTLE_ROSTER, PAD as MONSTER_PAD, SWEEP_LIFE, setGait, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
 import { CUE_COLOR, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
 import { ARROW_WEAPONS, drawArrows, newArrow, type Arrow } from "./arrowFx";
 import { goldPops } from "./castleGold";
-import { UPGRADE_SHOP, otherInfo, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
+import { UPGRADE_SHOP, otherInfo, rowLevel, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
 import { Shop } from "./shop";
 
 /** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame). */
@@ -88,6 +89,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   let picked: number | null = null;
   let viewing: number | null = null; // someone else's building, clicked: its level in the panel (owner 2026-12-12)
   const fx: Fx[] = [];
+  // the level-up moment (castleDust.ts): a pooled dust puff and the building settling as its new look swaps in
+  const dust = new DustPool();
+  const settles: { x: number; y: number; t0: number }[] = [];
   const arrows: Arrow[] = []; // archers' and arrow towers' shots in flight (arrowFx.ts), never a beam
   // the Harpy's shriek (plan step 3a; castleShriek.ts): pooled pale ripples, its attack clip while it shrieks, and the
   // ringing cue over every unit the snapshot marks slowed
@@ -397,9 +401,14 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         }
         else if (e.k === "shriek") { ripples.add(e.x, e.y, e.r, now + SHRIEK_SCREAM_MS); if (e.id != null) shrieking.start(e.id, now); }
         else if (e.k === "die") { if (e.id != null) monsters?.died(e.id, e.kind); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
-        // the level-up moment: this ring stands in for plan 2026-12-12 step 5's pooled dust puff + settle (plug it in
-        // here); castleBench.ts fires 2 a second so the bench measures it
-        else if (e.k === "upgrade") { play("wrench", { vol: 0.35 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 30 + 3 * e.lvl, t0: now, life: 500, color: "#f0cd72" }); }
+        // the level-up moment (castleDust.ts): a dust puff from the building's base and the building settling;
+        // castleBench.ts fires 2 a second so the bench measures it
+        else if (e.k === "upgrade") {
+          play("wrench", { vol: 0.35 });
+          const cell = g0 + 8;
+          dust.puff(e.x, e.y + cell * 0.36, cell * 0.85, cell);
+          if (settles.length < 16) settles.push({ x: e.x, y: e.y, t0: now });
+        }
         else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
         else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
         else if (e.k === "strike") { play("boom1|boom2", { vol: 0.9 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 1.2, t0: now, life: 700, color: "#ff922b" }); }
@@ -537,6 +546,16 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           layerMB += layerBytes(L.cv.width, L.cv.height) / 1048576;
         }
       }
+      // a building that just levelled up settles: its sprite over the layer, 1.04x tall -> 1 over 0.25 s (from its base)
+      for (let i = settles.length - 1; i >= 0; i--) {
+        const st = settles[i], k = settleScale((now - st.t0) / 1000);
+        if (k === 1 && now - st.t0 > 0) { settles.splice(i, 1); continue; }
+        const r = sorted.find((q: any) => q[4] === st.x && q[5] === st.y);
+        const sp = r ? towers?.sprite(r[1], r[3], step, rowLevel(r)) : null;
+        if (!sp) continue;
+        const x = st.x - bakedAt / 2 + sp.x0 * bakedAt, bottom = st.y - bakedAt / 2 + (sp.y0 + sp.h) * bakedAt, h = sp.h * bakedAt;
+        g2.drawImage(sp.img, x, bottom - h * k, sp.w * bakedAt, h * k);
+      }
       perfAdd("canvas2d", t0);
       t0 = pnow();
       const units = rowBlend.blend(a.u, b.u, t, 3, 4); // (reused rows: no per-frame garbage)
@@ -553,7 +572,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       perfAdd("logic", t0);
       t0 = pnow();
       for (const [, kind, tm, x, y, hp, , lvl] of units) {
-        const k = unitScale(lvl); // an upgraded building's monsters are bigger (castleLevel.ts)
+        const k = kindScale(kind, lvl); // an upgraded building's monsters may be bigger (castleUnitTier.ts, capped per kind)
         if (!monsters?.has(kind)) { drawUnit(g2, kind, TEAM[tm], x, y, hp, k); continue; }
         // a team-coloured ring on the ground under each monster (which side it's on), as big as the monster
         g2.strokeStyle = TEAM[tm]; g2.lineWidth = 2.5; g2.globalAlpha = 0.85;
@@ -577,7 +596,11 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       g2.save();
       g2.beginPath(); g2.rect(v.left, v.top, v.w, v.h); g2.clip();
       g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
-      if (monsters?.ready) for (const d of drawPool.items) if (d.hp! < 1) bar(g2, d.x, d.y - 80 * unitScale(d.lvl), 30, 5, d.hp!, "#51cf66");
+      if (monsters?.ready) for (const d of drawPool.items) if (d.hp! < 1) bar(g2, d.x, d.y - 80 * kindScale(d.kind, d.lvl), 30, 5, d.hp!, "#51cf66");
+      if (mouse.x >= 0 && !sel && !striking && !drag?.moved) { // hovering a unit shows its name and level
+        const p = toWorld(f, mouse.x, mouse.y), u = unitUnder(drawPool.items, p.x, p.y);
+        if (u) label(g2, unitLabel(u.kind, u.lvl), u.x, u.y - (CASTLE_ROSTER[u.kind]?.height ?? 80) * kindScale(u.kind, u.lvl) * 0.68 - 14 - (CASTLE_ROSTER[u.kind]?.altitude ?? 0) * 0.68, 13 / f.s, u.col ?? "#fff");
+      }
       { // the buildings' bars (damaged ones only) and, shift held, the outline of the ones you can sell
         const q = g.cell - 8;
         for (const bd of sorted) {
@@ -616,9 +639,11 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       ripples.draw(g2, now, f.s);
       if (slowedRows(units, slowedNow).length) { // the slowed cue over each rattled unit's head (one style set)
         g2.save(); g2.strokeStyle = CUE_COLOR; g2.lineWidth = 1.5 / f.s;
-        for (const r of slowedNow) drawSlowedCue(g2, r[3], r[4], now, f.s, unitScale(r[7]));
+        for (const r of slowedNow) drawSlowedCue(g2, r[3], r[4], now, f.s, kindScale(r[1], r[7]));
         g2.restore();
       }
+      dust.update(dt);
+      dust.draw(g2);
       drawFx(g2, fx, now, f.s);
       g2.restore();
       perfAdd("fx", t0);

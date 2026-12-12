@@ -1,7 +1,7 @@
 // Building levels (owner 2026-12-11): monsters of an upgraded building are drawn bigger; buildings look upgraded and
 // stay in their square; the panel says what a level gives and costs.
 import { describe, expect, it } from "vitest";
-import { MAX_LEVEL, UPGRADE_SHOP, stepFor, clampLevel, otherInfo, levelIncome, levelMult, rowLevel, unitScale, upgradeAllIds, upgradeInfo, upgradeItems,
+import { MAX_LEVEL, UPGRADE_SHOP, stepFor, clampLevel, otherInfo, levelIncome, levelMult, rowLevel, upgradeAllIds, upgradeInfo, upgradeItems,
   type UpgradeSpec } from "./castleLevel";
 import { shopLayout, tooltip } from "./shopLogic";
 import { BAND_H, CELL_UNITS, CODE_PIECES, GILT_PAINT, IRON_PAINT, IRON_SRGB, LEVEL_PIECES, LEVEL_SPOTS, PIECE_BOX, PIER_H, RECIPES, SLIT, TILE_UNITS, VIEW,
@@ -9,28 +9,23 @@ import { BAND_H, CELL_UNITS, CODE_PIECES, GILT_PAINT, IRON_PAINT, IRON_SRGB, LEV
 import buildingsSrc from "./castleBuildingsLogic.ts?raw";
 import kitSrc from "./castleKitGeometry.ts?raw";
 import shaderSrc from "./stoneShader.ts?raw";
-import { UnitLists, type UnitDraw } from "./castleUnitLists";
+import { UnitLists, kindScale, type UnitDraw } from "./castleUnitLists";
 import castleSrc from "./castle.ts?raw";
 
 const UP: UpgradeSpec = { max: 10, frac: 0.4, step: 0.5, cost: { barracks: 40, bank: 60, tower: 60 } };
 const CASTLE_KINDS = ["barracks", "kennel", "stable", "quarry", "range", "archery", "mage", "workshop", "roost", "aerie", "tower", "shrine", "bank"];
 
-describe("monsters: every level is bigger", () => {
-  it("grows 7% a level, level 10 about 1.6x, clamped to 1..10", () => {
-    for (let l = 2; l <= MAX_LEVEL; l++) expect(unitScale(l)).toBeGreaterThan(unitScale(l - 1));
-    expect(unitScale(1)).toBe(1);
-    expect(unitScale(10)).toBeCloseTo(1.63);
-    expect(unitScale(undefined)).toBe(1);
-    expect(unitScale(42)).toBe(unitScale(10));
-    expect(clampLevel(0)).toBe(1);
-  });
+describe("monsters: the draw lists carry the level", () => {
+  it("clamps levels to 1..10", () => { expect(clampLevel(0)).toBe(1); expect(clampLevel(42)).toBe(10); });
 
-  it("the draw lists carry the scale to the 3D monsters and the wagons", () => {
+  it("the draw lists carry the per-kind scale and the tier to the 3D monsters and the wagons", () => {
     const u = (id: number, kind: string, lvl: number): UnitDraw => ({ id, kind, tm: 0, x: id, y: 0, fight: false, lvl });
     const L = new UnitLists(["footman"]);
     L.build([u(1, "footman", 1), u(2, "footman", 5), u(3, "catapult", 10)], 0.1);
-    expect(L.byKind.get("footman")!.items.map((d) => d.scale)).toEqual([1, unitScale(5)]);
-    expect(L.wagons.items[0].scale).toBe(unitScale(10));
+    expect(L.byKind.get("footman")!.items.map((d) => d.scale)).toEqual([1, kindScale("footman", 5)]);
+    expect(L.byKind.get("footman")!.items.map((d) => d.tier)).toEqual([0, 1]);
+    expect(L.wagons.items[0].scale).toBe(kindScale("catapult", 10));
+    expect(L.wagons.items[0].tier).toBe(3);
   });
 });
 
