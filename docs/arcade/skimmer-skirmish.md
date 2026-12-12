@@ -243,6 +243,10 @@ captures, returns, kills per special. Carrier hint (once per match) when a porta
   after 0 still at 0 ms and at 186 ms RTT (Bram's few still frames are real stops), lag 0-11 ms. Tests: lag stays
   < 25 ms over 2 minutes of seeded jitter, recovers within ~1 s after a burst; the client test (real `state()` with
   reconcile + HUD, jitter + an early hiccup) has 0 still frames (37 before the fix).
+- Step 6 live-verified (frontends f004a1c39faf): pred replay 6 ticks, gap 0-0.1 px, rtt 185-186 ms, reconcile
+  0.002-0.011 ms (791 snaps); remote still frames 0/528 with the follow camera; heap 6.4-7.4 MB, ~1 MB sawtooth, no
+  drift over 2 min; B2 at 4x CPU throttle: frame median 16.7 ms (60 fps), total 2.94 ms. Flintlock live replay of 700
+  real arrivals: held frames 675/2674 (old) -> 8/2674 (PULL 0.1).
 - Camera toggle is V (`Hud` option `cameraKey`), C stays free for the Loadout (step 7).
 - Step 7 (specials + Loadout, game-dev 2026-12-12). Server (`skimmer.py`): `SPECIALS` / `RICOCHET` / `SEEKER` /
   `GRENADE` / `MINE` hold the step-1 numbers (generic ids; shown names and Loadout lines are the fantasy default in
