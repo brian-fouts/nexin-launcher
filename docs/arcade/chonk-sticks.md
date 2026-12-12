@@ -859,3 +859,11 @@ will hook the same person as they are being pulled over. that's an instant kill 
   credits row); BULLSEYE lost its emoji (grep test); one-time tip "Hook the dragged enemy for a HEADSHOT".
 - Tests: test_chonk_headshot.py (rules, C28 invariant over a 5v5 bot match, rewards, bots, formula),
   chonkHeadshot.test.ts (text, no emoji, toasts, tip).
+
+## Hook speed halved (owner 2026-12-12)
+
+Owner: "the hook starts off too fast. it needs to be about half this speed at level 1 and then get faster through
+upgrades." HOOK_SPEED 2460 -> **1230** (1.8 x D_TYP, typical flight 0.56 s, base range 818 in 0.67 s). Hook speed
+upgrade unchanged at +7%/level: 1230 -> 2952 at level 20. Economy bands all still pass; hook speed 20 vs base KD
+1.30 (band 1.15-1.50). Base-vs-base TTK rises 16.7 -> 22.3 s (e=35) and 22.3 -> 27.9 s (e=70): slower hooks get
+dodged more, so matches run about a third longer. Bot dodge distance scales with hook speed (0.29 s x speed).

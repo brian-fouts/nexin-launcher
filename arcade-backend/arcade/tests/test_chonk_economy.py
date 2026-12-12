@@ -263,7 +263,8 @@ def test_hook_radius_and_heal():
 
 # ---- hook length brief: base TTK unchanged by the reach model, Done means 4 (no spawn camping, felt) ----
 def test_reach_model_keeps_base_ttk_and_hook_length_20_stops_short_of_every_spawn():
-    for e, was in ((35, 16.7), (70, 22.3)):
+    # base hook speed halved (owner 2026-12-12): slower hooks are easier to dodge, so base TTK went 16.7/22.3 -> 22.3/27.9
+    for e, was in ((35, 22.3), (70, 27.9)):
         t = ttk(BASE, BASE, e)
         note(f"R  e={e}: base vs base TTK {t:.1f} s (D_TYP model {was} s)")
         assert t == pytest.approx(was, abs=0.3)

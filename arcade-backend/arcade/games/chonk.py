@@ -30,8 +30,10 @@ LEVEL_R, LEVEL_SLOW = 3, 8  # per kill level: +3 body radius, -8 u/s run speed (
 # economy model's typical throw distance (test_chonk_economy.py): a quarter of the way into the enemy bank
 D_TYP = RIVER_W + BANK // 4
 # base range: from your river edge, half way into the enemy bank (the fight strip is range - RIVER_W deep); no
-# kill-level term (step 6 sells range as an upgrade). Hook speed keeps the typical flight at 0.28 s (3.6 x D_TYP).
-HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 2460, RIVER_W + BANK // 2, 13, 2.6
+# kill-level term (step 6 sells range as an upgrade). Hook speed: owner 2026-12-12 "the hook starts off too fast. it
+# needs to be about half this speed at level 1 and then get faster through upgrades": half of 2460 (1.8 x D_TYP, typical
+# flight 0.56 s); the shop's +7%/level takes it to 2952 at level 20.
+HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 1230, RIVER_W + BANK // 2, 13, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6

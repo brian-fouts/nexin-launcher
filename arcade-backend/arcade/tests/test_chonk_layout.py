@@ -244,7 +244,9 @@ def test_range_speed_and_snack():
     c = ch.Chonk("p", "P", 0, 0)
     c.level = ch.MAX_CHONK
     assert c.hook_range == rng  # no kill-level term
-    assert 3.4 <= ch.HOOK_SPEED / ch.D_TYP <= 3.8 and 0.26 <= flight <= 0.30
+    # owner 2026-12-12: the base hook is half the old 3.6 x D_TYP (typical flight 0.28 s -> 0.56 s); upgrades speed it up
+    assert 1.7 <= ch.HOOK_SPEED / ch.D_TYP <= 1.9 and 0.52 <= flight <= 0.60
+    assert ch.HOOK_SPEED * (1 + ch.HOOK_SPEED_GAIN * ch.SHOP_MAX_LEVEL) >= 2 * ch.HOOK_SPEED
     assert ch.MID - ch.RIVER_L <= rng and ch.RIVER_R - ch.MID <= rng  # the snack lane, from both river edges
     assert ch.FAR_HOOK == pytest.approx(0.8 * rng)
     note(f"7  base range {rng} (river + bank/2 = {ch.RIVER_W + ch.BANK / 2:.0f}), hook speed {ch.HOOK_SPEED}, "
