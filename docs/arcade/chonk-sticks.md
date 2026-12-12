@@ -183,6 +183,8 @@ UI/DOM budget (tech 1.1): <= 2 ms: met. Script time 1.6 ms/frame. Snapshot (S3) 
 
 ## Owner feedback 2026-12-11: crowding, shop, spawn, even teams (planned)
 
+(Round 2 on 2026-12-12 added a wider map, team seats, hook length upgrade and headshots: see below.)
+
 Owner (verbatim): "devo wars feedback: its a bit too crowded, especially near the rocks and the back. shop should never
 pop up automatically in any map. it should either be always available or become available, but it shouldn't just pop
 up on its own. spawn next to the shop. can shop while dead. invincible fir 5 seconds after spawning or until taking a
@@ -202,6 +204,18 @@ already opens only on U / Garage click).
 - Shield = today's spawn `shield` (1.5 s) raised to 5 s. Ends early on a move order (WASD or right-click) or a hook
   throw. Buying, opening the shop, Stop (S), aiming and being dragged by a teammate do not end it. While shielded:
   no hook hit (no drag, damage or bullseye) and no chomp damage. Same rules for bots.
+
+**Owner feedback round 2 (2026-12-12, verbatim):** "- we need to use the whole screen - not just a sliver. widen the
+map - its too crowded, space things out more - the river should be wider - hook length needs to be an upgrade - a
+headshot is achieved when a player has 2 hooks stuck in them at the same time (second one being an enemy hook). a
+classic headshot is when an ally hooks an enemy towards their side, and another player on the hooking team will
+hook the same person as they are being pulled over. that's an instant kill "headshot". - there are 2 teams. players
+must be able to sit on a spot on either team. the host can fill in unfilled seats with bots before starting the game"
+Readings (owner words over the round 1 plan): seat choice + host bot fill replaces auto-balance/rebalance; "teams
+must always be even" becomes a start gate (equal filled seats per team), and in play seats never change (late
+arrivals watch, disconnected seats bot-driven). The map widens to fill the play area (fit to screen, no camera);
+this supersedes the old "BANK/RIVER_W stay" and "hook reaches across from the river edge" rules: range comes from
+the new upgrade. Status at round 2: steps 1-3 built (1 live; 2 + 3 on main, deploying after the C1 fix).
 
 **Game-designer review round 1 (2026-12-11, CHANGES):** G1-G6 folded in below (spawn camping, slot spread,
 MATCHLOG collection, bot shield idle, human spread + bot-driven disconnected seats, shadow-area cover).
@@ -284,36 +298,55 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    aim/stop/buy keep it, WASD/right-click/hook end it; 5 s idle; no hook/bullseye/chomp/damage; teammate drag keeps
    it; `sh` and the 5v5 state <= 2.5 KB; bot idle 1-2 s over 8 seeds, buys while shielded, hook near ends it, idles
    again after respawn), chonkShieldLogic.test.ts.
-4. **Even teams** (game-dev; arcade-backend, arcade-frontend). a) First fix `BaseGame.add_bot` pid reuse
-   (`bot-{len+1}` collides after a removal and silently adds nothing): monotonic counter + test (C13).
-   b) chonk.py `rebalance()` runs from `begin()` (room._begin adds humans, then host bots, then begin) and after any
-   drop-in `add_player` once begun, never during setup (C14): if banks differ, remove a bot from the bigger bank,
-   else add one to the smaller (cap 10). Humans are spread so per-bank human counts differ by <= 1 (G5); a human
-   joining a full 10 replaces a bot on the bank with more bots. A disconnected human's chonk is bot-driven until they
-   reconnect (no idle seat feeding gold, bounty and kills to the enemy). Removing a
-   bot drops it from chonks/bots/names, removes its hooks and releases any hook carrying it (C15). Lobby shows
-   "N bots (+1 to even the teams)". Tests: humans 1-10 x host bots 0-9 through the real `Room._begin` path give
-   equal banks (C16); drop-in sequences stay equal; full-room drop-in replaces a bot on the more-bots bank; human counts per bank differ by <= 1
-   in every case; a disconnected seat is bot-driven and returns to the human on reconnect.
-5. **Declutter the banks** (game-designer brief -> level-designer -> game-designer review; arcade-backend,
-   arcade-frontend). New rocks layout, at most 4 rocks per bank (C18), H may change; BANK/RIVER_W and the "hook
-   reaches across from the river edge" rule stay. Math-only `tests/test_chonk_layout.py` (no game ticks, < 1 s,
-   level-6 chonk r 40, C17): every gap rock-rock, rock-edge, rock-stall, rock-river is 0 (flush) or >= 88 px; the
-   step 2 slot ring and a walk-out lane from it are rock-free; walkable bank area per chonk at 5v5 >= the designer's
-   band, counting the slot ring as occupied; a full team of 5 respawns at once with no overlap and every slot keeps a
-   free walk-out (G2); cover = shadow area: 15-30% of each bank's walkable area is hidden from every point on the
-   enemy river edge (direct hooks only; the brief owns the exact band) (G6); spawn camping (G1): every spawn slot
-   has a cover pocket (a spot in that shadow a chonk fits in) within <= 125 px walk, i.e. <= 1.0 s at chonk 0 and
-   <= 2.5 s at chonk 6;
-   `_path_to_shop` succeeds from a grid of start points (if any needs more than one rock corner, add a cached grid
-   search, computed once per layout); mirror symmetry. Re-run test_chonk_shop.py (bot paths, bounce, shield). Re-run
-   the Performance record (4x throttle, 2v2, 10 s) and append a row: >= 30 fps, draw calls and triangles within
-   +20% of the 2026-12-09 row (C4). Record the numbers here. Deploy both.
+4. **Team seats, host bot fill, even teams** (game-dev; arcade-backend, arcade-frontend). Replaces the old
+   rebalance step (owner round 2, below). a) First fix `BaseGame.add_bot` pid reuse (`bot-{len+1}` collides after a
+   removal and silently adds nothing): monotonic counter + test (C13). b) Chonk joins the existing seat grid
+   (room.py `TEAM_SEATS`, as Flintlock Flags): `TEAM_SEATS = 5`, `TEAM_NAMES = ("Left bank", "Right bank")`,
+   `seat(pid, name, team)` and `add_bot(team)` in chonk.py; players sit on any open seat of either team or stand up;
+   the host puts bots in open seats. c) Even teams = a start gate: Start is enabled only when both teams have the
+   same number of filled seats (humans + bots) and at least 1 each; otherwise the button reads "Teams must be even:
+   add a bot to <team>" (lobby.ts `startButton`, server refuses `start` too). d) In play the counts never change:
+   late arrivals watch (seat-grid rule), and a disconnected human's chonk is bot-driven until they reconnect (G5).
+   Tests: add_bot after removal; Room `_begin_seats` with every seat mix 1-5 x 1-5 starts only when equal; start
+   refused server-side when uneven; lobby.ts start-button tests; disconnect -> bot-driven -> reconnect returns
+   control; late joiner is a watcher. Deploy both.
+5. **Wider map, wider river, more space** (game-designer brief -> level-designer -> game-designer review; game-dev
+   for code; arcade-backend, arcade-frontend). Supersedes the old declutter step. The map fills the play area:
+   W:H = the play-area aspect at 1280x720 between the fixed HUD bars (letterbox <= 5%, no camera, HUD unchanged);
+   the river is wider (designer picks, >= 1.5x today's 120); banks get the rest. Rocks <= 4 per bank (C18), spaced
+   out. Every constant derived from W/H/RIVER_W (SHOPS, slots, fallback, bot paths, fog) follows; spawn tables stay
+   precomputed at import, build <= 300 ms (C1, test). Math-only `tests/test_chonk_layout.py` (no ticks, < 1 s,
+   chonk-6 r 40): gaps 0 or >= 88 px; slot ring + walk-out lane rock-free; full team of 5 respawns at once (G2);
+   walkable area per chonk at 5v5 >= the brief's band, at least 2x today's (owner: "space things out more");
+   shadow cover 15-30% (G6); a cover pocket <= 1.0 s (chonk 0) / 2.5 s (chonk 6) from every slot (G1); bot shop
+   paths from a start grid (C17); mirror symmetry. The base hook range is set here with the map (step 6 adds the
+   upgrade): from your river edge the base hook reaches just past the far river edge. Frontend: terrain, fog and
+   stall art at the new size. Re-run the perf record and append a row: >= 30 fps, draw calls/triangles within +20%
+   (C4); 5v5 state msg <= 2.5 KB (C3). Collect MATCHLOG first (G3). Deploy both.
+6. **Hook length upgrade** (game-designer brief -> level-designer -> game-designer review; game-dev; art-director ->
+   artist -> art-director for the icon; arcade-backend, arcade-frontend). A 7th shop stat `hook_length`, 20 levels,
+   flat price; kill levels no longer add range (default: owner "hook length needs to be an upgrade"; radius, speed,
+   bullseye per chonk level stay). Level 20 reaches the enemy's back edge from your river edge. Numbers by math only:
+   `test_chonk_economy.py` extended to 7 stats, same bands (each stat at 20 vs base KD 1.15-1.50, max/min <= 1.25,
+   two-stat builds 0.85-1.10, levels bought per match) (S7: no simulated matches); spot_ratings-style table recorded
+   here. Shop popover: 7 items, no scrolling, hotkeys 1-7; `stat_text` for hook_length; bots' even spread includes it.
+   Icon: CC0 or drawn, credited, in `public/sprites/chonk-sticks/shop.json`. Tests: range per level, cap 20, server
+   checks, bots, shop items/hotkeys (chonkShopLogic.test.ts). Deploy after the icon step too.
+7. **Headshot** (game-dev; arcade-backend, arcade-frontend). Owner rule: a chonk with 2 hooks in them at once, the
+   second an enemy hook, dies instantly ("HEADSHOT"); classic case: an ally drags an enemy toward their bank and a
+   teammate hooks the same enemy mid-drag. Today an outgoing hook skips chonks being dragged (`dragged_by`): it now
+   hits them; if the new hook's thrower is an enemy of the victim -> instant kill like the bullseye (ignores health
+   and armor; blocked by the spawn shield), kill + bounty to the second thrower, both hooks released. An allied
+   second hook is not a headshot (behaves as a save). Big "HEADSHOT" text for everyone, own sound, death tip,
+   `headshots` per player in MATCHLOG and the game-over summary. Tests: classic two-enemy-hooks case; ally-save hook
+   first then enemy hook = headshot; ally second hook = no kill; shielded victim; clash/bounce unaffected; tick
+   budget with 10 chonks unchanged.
 
-**Done means (verifier, live, arcade.loki-console.com/chonk-sticks, 1 human + 2 bots and 3 humans + 0 bots):** banks always
-equal (1 human + 2 bots starts 2v2, 3 humans + 0 bots starts 2v2); you spawn touching your stall, with a shield ring for 5 s while idle or buying,
-gone on the first move or hook; walking up to the stall never opens the shop, U or a click does; U opens it while
-dead and purchases land; the shop closes when you walk off; Flintlock's shop no longer opens on entering your base
-(B does); per-bank human counts differ by <= 1; from any spawn you reach cover from the enemy river
-edge within 1.0 s (chonk 0) / 2.5 s (chonk 6); the banks show no rock pockets narrower than a big chonk near the back edge; all arcade tests pass. After a week of play: MATCHLOG win rate of the bank
-with more bots recorded here (target 35-50%; outside it, a game-designer retune follows).
+**Done means (verifier, live, arcade.loki-console.com/chonk-sticks):** lobby shows Left/Right bank seats, you can
+sit on either and the host can put bots in open seats; Start stays disabled with "Teams must be even" until both
+teams have the same count; the map fills the screen between the HUD bars (no thin strip), the river is clearly wider
+and the banks open (no rock pockets narrower than a big chonk); you spawn at your stall with a 5 s shield; walking up
+to the stall never opens the shop, U or a click does, also while dead; the shop shows 7 upgrades incl. Hook length
+and buying it visibly lengthens your hook; two enemy hooks in one chonk at once kill it with "HEADSHOT"; Flintlock's
+shop opens only on B; all arcade tests pass. After a week of play: MATCHLOG win rate of the bank with more bots
+recorded here (target 35-50%; outside it, a game-designer retune follows).
