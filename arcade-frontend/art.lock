@@ -17,7 +17,7 @@
 #   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
 #   88441ad964264b2f87d6a80c5c85ba16d1b66d6a9440e984dce5280c685a8a36  characters/game/gunner-team-mask.png
-#   ba06228c0f7d8f4f12c63fe68fd0c229117f68e9a2e02d7768265f8b483468f5  characters/game/gunner.glb
+#   a3c3cdfd857473b7c7d9a10c85200521a202ff8ffd08e70e14cecbe7dc28eebf  characters/game/gunner.glb
 #   fadd1c714bffcdf2301c49e825ff5f48f196934e24a6d809e8deb4038c0c9c24  characters/game/harpy.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
 #   5a412185bd92b0e738b0372b2154075801ead734a473cb34bce2329b3900ac5b  characters/game/knight.glb
@@ -41,4 +41,4 @@
 #   d325af294129768aa6115fbaa706b51daadb52d54b57b7f0fa9f1e950b04413a  textures/flintlock/quarry/rocks_ground_01_diff.jpg
 #   2243ef1fda7b39c40358faffad1bd60ff6ed00c02c04de9b14f8d03772bfed62  textures/flintlock/quarry/rocks_ground_01_nor_gl.jpg
 #   87f2a8ca9232b61637721a2c842e8299eb2c57f11d16daf420aa44f21256ab04  textures/flintlock/quarry/rocky_terrain_diff_512.jpg
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:3a489652ddb1a820c1fa0600f9f94a8edb50af8696808ee029b3b39293da56f0
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:9e0b849e9433352fc4f6e7a4465ff1fac989acbafea207f3c5a4debfb314cde5

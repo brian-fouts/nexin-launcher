@@ -33,7 +33,7 @@
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
 #   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
-#   ba06228c0f7d8f4f12c63fe68fd0c229117f68e9a2e02d7768265f8b483468f5  characters/game/gunner.glb
+#   a3c3cdfd857473b7c7d9a10c85200521a202ff8ffd08e70e14cecbe7dc28eebf  characters/game/gunner.glb
 #   fadd1c714bffcdf2301c49e825ff5f48f196934e24a6d809e8deb4038c0c9c24  characters/game/harpy.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
 #   eda5028d8364e5708e226692480a001d440475dbdd1b0fd2ad43e0b2d903e294  characters/game/ice-golem.glb
@@ -56,7 +56,7 @@
 #   ac478ff21ff8505992394ae9af57cd6afed41c7057efc8c8099da73166a77fae  characters/game/zombie.glb
 #   d94c7d684551b1d2e8e346ece7dadf274b7d76b00613966c92adfabacb86b669  characters/ganfaul.glb
 #   b046e370370b6370f51d558304eb106f2919f8f3420fc50642d6e62a80c7d1f3  characters/goblin.glb
-#   69ba877fcc59c17765319acd888dd4378205115a19664d32e43f5d5f12eaf507  characters/gunner.glb
+#   e8a4e00512b885f6904a9e40d8ba3fe0bd8b942e29cde00929bbd72ed3e70caa  characters/gunner.glb
 #   f6e487a6562465b503b710808b1fc954411ee9c7c72303c54104c1ccc20375dd  characters/guns/blunderbuss.glb
 #   922bf5159424b34e1fa423996da64a88dc6db1f1d46d9c4632450e54a9d36f72  characters/guns/game/blunderbuss.glb
 #   1487b803562222de3e9987d5ad819a6116bd34337be748cbbb44399a68fbc20e  characters/harpy.glb
@@ -85,4 +85,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:76c302a51e2946e651942753b3340e8a14a2305cb9a8b9331aba32db84a96801
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:14e63c513340de416b0536a1c9f3d14c7d3f890e84645039b6bbdd15786b50b5
