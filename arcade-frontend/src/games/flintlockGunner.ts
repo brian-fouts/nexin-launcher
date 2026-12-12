@@ -7,6 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { LongGun, loadGun, muzzleFx, type GunTemplate } from "../art/longGuns";
 import { withTimeout } from "./flintlockLogic";
+import { DERIVED, FADE, JumpAnim, MOVING, UPPER, baseClip, fadeFor, pickClips, upperTrack, type ClipPick } from "./flintlockAnim";
 
 export const UNITS_PER_M = 41; // the Gunner is 1.79 m: 74 world units, the server's BODY_H
 export const LOAD_TIMEOUT_MS = 20000;
@@ -66,26 +67,43 @@ export function loadGunnerArt(): Promise<GunnerArt> {
     let baseMat: THREE.MeshStandardMaterial | null = null;
     g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !baseMat) baseMat = m.material as THREE.MeshStandardMaterial; });
     if (!baseMat) throw new Error("gunner.glb has no mesh");
-    return { body: g.scene, clips: new Map(g.animations.map((c) => [c.name, c])), gun, mats: gunnerMaterials(baseMat, mask) };
+    return { body: g.scene, clips: withLayers(new Map(g.animations.map((c) => [c.name, c]))), gun, mats: gunnerMaterials(baseMat, mask) };
   })(), LOAD_TIMEOUT_MS, "Gunner art");
   artPromise.catch(() => { artPromise = null; }); // a later match may retry
   return artPromise;
 }
 
-const ONCE = new Set(["die", "hit", "attack"]);
-const FADE = 0.15;
-const RUN_SPEED = 250;
+const ONCE = new Set(["die", "hit", "attack", "jump_up", "jump_land"]);
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+
+/** The derived clips (J9, built once per load and shared by every Gunner): the jump clips without the upper body, and
+ *  hit and attack with only the upper body, so a shot or hit in the air keeps the legs (and cloak) on the jump (A5). */
+export function withLayers(clips: Map<string, THREE.AnimationClip>): Map<string, THREE.AnimationClip> {
+  for (const name of DERIVED) {
+    const src = clips.get(baseClip(name));
+    if (!src) continue;
+    const upper = name.endsWith(UPPER);
+    clips.set(name, new THREE.AnimationClip(name, src.duration, src.tracks.filter((t) => upperTrack(t.name) === upper)));
+  }
+  return clips;
+}
 
 /** One Gunner on the field: the skinned body (shared geometry, one of the four materials), clips, the gun. */
 export class Gunner {
   readonly root = new THREE.Group(); // in the metres group
   private mixer: THREE.AnimationMixer;
-  private acts = new Map<string, THREE.AnimationAction>();
-  private clip = "";
+  private acts = new Map<string, THREE.AnimationAction>(); // every clip's action, made once here (J9)
+  private base = new Map<string, string>(); // clip -> its base clip, for the gun ("jump_air@legs" -> "jump_air")
+  private body = ""; // the full-body (or legs) clip
+  private upper: string | null = null; // the upper-body overlay in the air (hit or attack), if any
   private mesh: THREE.SkinnedMesh[] = [];
   private gun: LongGun;
-  private once: { name: string; until: number } | null = null;
+  private hitUntil = 0;
+  private attackUntil = 0;
+  private fresh: "hit" | "attack" | null = null; // a pulse to restart on the next frame
+  private jump: JumpAnim;
+  private pick: ClipPick = { body: "idle", upper: null, scale: 1, fade: FADE };
+  private gunClip = { name: "", time: 0, duration: 0 };
   dead = false;
   seen = 0;
 
@@ -100,38 +118,58 @@ export class Gunner {
     this.mixer = new THREE.AnimationMixer(body);
     for (const [name, c] of art.clips) {
       const a = this.mixer.clipAction(c);
-      if (ONCE.has(name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+      if (ONCE.has(baseClip(name))) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
       this.acts.set(name, a);
+      this.base.set(name, baseClip(name));
     }
+    this.jump = new JumpAnim(art.clips.get("jump_up")?.duration ?? 0.13, art.clips.get("jump_land")?.duration ?? 0.27);
     const names = new Map<string, THREE.Object3D>();
     body.traverse((o) => { if (o.name.startsWith("mixamorig")) names.set(o.name.replace(/^mixamorig:?/, ""), o); });
     this.gun = new LongGun({ bone: (n) => names.get(n) ?? null, world: () => this.root.parent, crowd: true,
       ground: () => this.root.position.y, facing: () => _v.set(0, 0, 1).applyQuaternion(this.root.quaternion).clone() });
-    this.play("idle");
+    this.apply(this.pick);
     this.mixer.update(FADE + 0.05);
     this.root.updateMatrixWorld(true);
     this.gun.calibrate();
     this.gun.setGun(art.gun);
   }
 
-  private play(name: string, timeScale = 1) {
-    const next = this.acts.get(name) ?? this.acts.get("idle");
-    if (!next) return;
-    next.timeScale = timeScale;
-    if (this.clip === name) return;
-    this.acts.get(this.clip)?.fadeOut(FADE);
-    next.reset().fadeIn(FADE).play();
-    this.clip = name;
+  /** The clips this frame (pickClips' result) onto the mixer: cross-fade the body, fade the upper-body overlay. */
+  private apply(p: ClipPick) {
+    if (p.body !== this.body) {
+      const next = this.acts.get(p.body) ?? this.acts.get("idle");
+      if (next) {
+        const prev = this.acts.get(this.body);
+        const fade = fadeFor(this.body, p.body);
+        prev?.fadeOut(fade);
+        next.reset();
+        if (prev && this.base.get(this.body) === this.base.get(p.body)) next.time = prev.time; // same clip, other layer
+        next.fadeIn(fade).play();
+      }
+      this.body = p.body;
+    }
+    const nb = this.acts.get(this.body);
+    if (nb) nb.timeScale = p.scale;
+    if (p.upper !== this.upper) {
+      if (this.upper) this.acts.get(this.upper)?.fadeOut(FADE);
+      if (p.upper) this.acts.get(p.upper)?.reset().fadeIn(FADE).play();
+      this.upper = p.upper;
+    }
+    if (this.fresh) { // a new shot or hit while its clip already plays: start it over, keeping the fade
+      const a = this.acts.get(this.upper ?? this.body);
+      if (a && this.base.get(this.upper ?? this.body) === this.fresh) { a.paused = false; a.enabled = true; a.time = 0; }
+      this.fresh = null;
+    }
   }
 
-  /** A one-shot clip (attack on a shot, hit on damage), squeezed into `seconds` if given. */
+  /** A one-shot clip (attack on a shot, hit on damage): full body on the ground, upper body only in the air (A5). */
   pulse(name: "attack" | "hit", now: number) {
-    if (this.dead || this.once?.name === "attack" && name === "hit") return;
+    if (this.dead) return;
     const a = this.acts.get(name);
     if (!a) return;
-    this.once = { name, until: now + Math.min(a.getClip().duration, name === "attack" ? 0.45 : 0.35) * 1000 };
-    this.play(name, 1);
-    a.reset().play();
+    const until = now + Math.min(a.getClip().duration, name === "attack" ? 0.45 : 0.35) * 1000;
+    if (name === "hit") this.hitUntil = until; else this.attackUntil = until;
+    this.fresh = name;
   }
 
   /** Muzzle flash, pellets and smoke at the gun's muzzle (the shared pool: no lights, no new objects). */
@@ -144,7 +182,7 @@ export class Gunner {
     muzzleFx(w).emit(t.fire, at, dir);
   }
 
-  /** Per frame: place (metres), pick the clip from what the server says the player does, step the mixer and gun. */
+  /** Per frame: place (metres), pick the clips from what the server says the player does, step the mixer and gun. */
   update(now: number, dt: number, s: { x: number; y: number; z: number; a: number; speed: number; air: boolean;
     cranking: boolean; shield: boolean; shieldLeft: number }) {
     this.root.position.set(s.x / UNITS_PER_M, s.z / UNITS_PER_M, s.y / UNITS_PER_M);
@@ -153,31 +191,29 @@ export class Gunner {
     const mat = this.art.mats[this.team][s.shield && !flicker ? 1 : 0];
     for (const m of this.mesh) if (m.material !== mat) m.material = mat;
     if (this.dead) this.dead = false; // seen alive again: respawned
-    if (this.once && now >= this.once.until) this.once = null;
-    // in the air (a jump): hold the run frame until the jump clips land (plan step 5; A1, temporary); hips height comes
-    // only from the root's lift (A2)
-    if (s.air) { if (!this.once) this.play("run", 0); }
-    else if (this.once) { /* the one-shot plays out */ }
-    else if (s.speed > 20) {
-      if (s.cranking) this.play("walk", Math.min(1.4, s.speed / (RUN_SPEED * 0.5)));
-      else this.play("run", Math.min(1.4, s.speed / RUN_SPEED));
-    } else this.play("aim");
+    // the jump clips follow jz (hips height comes only from the root's lift, A2)
+    const jump = this.jump.step(dt, s.air, s.speed > MOVING);
+    this.apply(pickClips({ dead: false, hit: now < this.hitUntil, attack: now < this.attackUntil, jump,
+      speed: s.speed, cranking: s.cranking }, this.pick));
     this.step(dt);
   }
 
   die() {
     if (this.dead) return;
     this.dead = true;
-    this.once = null;
-    this.play("die");
+    this.hitUntil = this.attackUntil = 0;
+    this.fresh = null;
+    this.jump.reset();
+    this.apply(pickClips({ dead: true, hit: false, attack: false, jump: "ground", speed: 0 }, this.pick));
   }
 
   /** While dead (not in the server's view any more): the body lies, the gun drops and settles. */
   step(dt: number) {
     this.mixer.update(dt);
     this.root.updateMatrixWorld(true);
-    const a = this.acts.get(this.clip);
-    this.gun.update(dt, a ? { name: this.clip, time: a.time, duration: a.getClip().duration } : null, this.dead);
+    const key = this.upper ?? this.body, a = this.acts.get(key);
+    if (a) { const c = this.gunClip; c.name = this.base.get(key) ?? key; c.time = a.time; c.duration = a.getClip().duration; }
+    this.gun.update(dt, a ? this.gunClip : null, this.dead);
   }
 
   dispose() {

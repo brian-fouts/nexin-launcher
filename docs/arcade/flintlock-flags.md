@@ -900,10 +900,21 @@ onto the far tile). Flat, that allows gaps up to 176 u: 2 tiles (128) pass, 3 ti
   whole step moved -5% to +11% by run, because jumping bots end up elsewhere. In a 5-minute 12-bot match, bots
   jumped 83 times on Quarry and 12 times on Old Fort. Old Fort has fewer ledges: its gaps come in step 3.
 
+**Step 5 built (2026-12-12).** The jump clips are wired (`flintlockAnim.ts`, pure; `flintlockGunner.ts` applies it):
+- `JumpAnim` follows jz: `jump_up` on the rise (its clip length, 0.13 s), `jump_air` while jz > 0, `jump_land` on
+  touchdown (0.27 s standing). The step-1 held run frame is gone. Fades are 0.15 s.
+- A5: `pickClips` gives die > hit > jump_* > attack > run > aim. A hit now outranks a shot on the ground too (before,
+  a shot blocked a hit). During any jump phase the legs keep the jump clip and a hit or a shot plays on the upper body
+  only: at load, `withLayers` builds `jump_*@legs` (no spine-up tracks) and `hit@upper` / `attack@upper` (spine,
+  neck, head, arms only; Hips, legs and the Cloak* chain stay with the legs), once, shared by every Gunner.
+- A4: landing while moving holds `jump_land` 0.03 s (2 frames at 60 fps), then fades to `run` in 0.04 s: full run
+  by 0.07-0.08 s.
+- J9: every clip action (10 clips + 5 layers) is made in the Gunner's constructor; the per-frame pick fills one
+  reused object with constant strings. A vitest drives three jumps with fire and hits and checks no action is made.
+
 **Done means** (verifier, arcade.loki-console.com Flintlock Flags vs bots, both arenas):
 - The bar shows "Jump (Space)" and there is no "Roll" anywhere.
 - At the game camera (~25 px), a jumping Gunner can be told apart from a running one in the 12-frame strip (A6).
-  Until step 5 the air pose is the held run frame, which is temporary.
 - Jumping off a level-2 nest lands on the floor further out than a flat jump.
 - A jump at a higher cliff face never ends on top of it.
 - Each new gap is crossed by a running jump, and a short jump drops to the floor below alive.
