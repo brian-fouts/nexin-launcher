@@ -316,3 +316,16 @@ Build review step 2 (d103b96a + 90c4e4c3, 2026-12-12): PASS.
   12 bots on the Mac, so a real regression can't hide in the seed spread.
 - Note: `Arena._fields` is unbounded per goal tile (walk and jump fields, worst case ≈ 1.9k × 960 cells ≈ 15 MB per
   game). Cap it with an LRU of 256 the next time flintlock.py is touched.
+
+Build review step 5 (4d4e038b + 22087fa9, 2026-12-12): PASS.
+- J9 PASS:
+  - `withLayers` builds the @legs/@upper clips once at load, and they are shared by every Gunner.
+  - All actions are created in the Gunner constructor.
+  - The verifier saw no `clipAction` after load over 9 jumps (the mixer holds a constant 16 actions).
+  - `pickClips` fills a reused `ClipPick`.
+- J8 PASS: the protocol is unchanged, and `jz`/`input` read as optional.
+- A1 notes (not fails; one small cleanup for the next flintlockGunner.ts change, game-dev):
+  1. `update()`/`die()` pass a fresh object literal to `pickClips` each frame (flintlockGunner.ts:196/207). Use one
+     scratch state object per Gunner.
+  2. Older A1 debts, from before this step: `new THREE.Vector3` per shot (flintlockGunner.ts:181) and
+     `facing()`'s `.clone()` (129). Replace both with module scratch vectors.
