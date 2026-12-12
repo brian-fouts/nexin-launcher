@@ -219,6 +219,8 @@ the new upgrade. Status at round 2: steps 1-3 built (1 live; 2 + 3 on main, depl
 
 **Game-designer review round 1 (2026-12-11, CHANGES):** G1-G6 folded in below (spawn camping, slot spread,
 MATCHLOG collection, bot shield idle, human spread + bot-driven disconnected seats, shadow-area cover).
+**Art-director review of steps 4-7 (2026-12-12, CHANGES):** A1-A10 folded into steps 5-7, new step 8 (soft shield)
+and Done means.
 **Game-designer review of steps 4-7 (2026-12-12, CHANGES, final round):** D1-D5 folded in (reach term in the
 economy model, decision 2 recomputed, bank depth as walk time, headshot share + bot headshots/saves, human-count hint).
 **CTO review of steps 4-7 (2026-12-12, CHANGES):** C20-C30 in docs/tech/chonk-sticks.md folded into steps 4-7.
@@ -323,8 +325,9 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    differ, e.g. "3 humans vs 0: the bots' side is weaker" (lobby.ts test); MATCHLOG already records humans and bots
    per team.
    Deploy both.
-5. **Wider map, wider river, more space** (game-designer brief -> level-designer -> game-designer review; game-dev
-   for code; arcade-backend, arcade-frontend). Supersedes the old declutter step. The map fills the play area:
+5. **Wider map, wider river, more space** (game-designer brief + art-director brief (new docs/art/chonk-sticks.md)
+   -> level-designer / game-dev -> game-designer review + art-director review; arcade-backend, arcade-frontend;
+   review images at 1280x720 and 1920x1080 from the game camera). Supersedes the old declutter step. The map fills the play area:
    W:H = the play-area aspect at 1280x720 between the fixed HUD bars (letterbox <= 5%, no camera, HUD unchanged);
    the river is wider (designer picks, >= 1.5x today's 120); banks get the rest. Rocks <= 4 per bank (C18), spaced
    out. Every position derives from W, H, RIVER_W (SHOPS, slots, fallback, bot paths, fog, snack lanes, bot "near
@@ -343,6 +346,13 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    stall art at the new size, terrain and fog drawn from cached layers (no per-frame full-map rebuild); letterbox
    <= 5% at 1280x720 and 1920x1080, unit test on the fit math; HUD sizes unchanged (C25). Re-run the perf record and append a row: >= 30 fps, draw calls/triangles within +20%
    (C4); 5v5 state msg <= 2.5 KB (C3). Collect MATCHLOG first (G3). Deploy both.
+   Art rules for the rescale (art-director): textures repeat at true world scale (docs/art/README.md), no tiling
+   grid, no stretching; baked sprites re-baked at the new draw size, never upscaled (orcs in chonkOrcs.ts,
+   stall-*.png <= 512 px square, the hook); orc-to-stall scale holds (counter at waist, awning at head); the
+   letterbox (<= 5%) is dark stone with a forged-iron edge, never black or a thin line. River at >= 1.5x width
+   still reads as deep water: darkening toward the middle, ragged mud edges scaled to the width (today capped at
+   34 px), flow and glints across the whole width; cached fog keeps today's soft fuzzy edge, no hard cache edge.
+   Rocks: <= 4 per bank, same texture and top-left light, cast shadow scaled with the map (not fixed [7,9] px).
 6. **Hook length upgrade** (game-designer brief -> level-designer -> game-designer review; game-dev; art-director ->
    artist -> art-director for the icon; arcade-backend, arcade-frontend). A 7th shop stat `hook_length`, 20 levels,
    flat price; kill levels no longer add range (default: owner "hook length needs to be an upgrade"; radius, speed,
@@ -354,8 +364,11 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    0.85-1.10, levels bought per match; no single stat at equal spend S = 6/12/18 scores > 1.10 vs the even spread,
    outrange zone included. Decision 2 recomputed with reach (D2): chonk 6 vs chonk 0 KD in 0.8-1.0; if < 0.8, keep a
    small per-kill-level range (e.g. +15) or restore the chonk-level speed penalty. Table recorded here. Shop popover: 7 items, no scrolling, hotkeys 1-7; `stat_text` for hook_length; bots' even spread includes it.
-   Icon: CC0 or drawn, credited, in `public/sprites/chonk-sticks/shop.json`, atlas growth <= 8 KB, art gate passes
-   (C27). Tests: range = base + per-level gain, no chonk-level term; level 20 reach equals the balance result's
+   Icon: brief as the 7th row in docs/art/chonk-shop.md Part B, same bake rig; subject: a meat hook with a long
+   chain paying out from a coil / winch drum; must not read like hook_speed or hitbox at 52 px greyscale; atlas
+   3x2 (480x320) -> 4x2 (640x320) in `public/sprites/chonk-sticks/shop.json`, growth <= 8 KB, credits row, art gate
+   passes (C27). If a range tell shows "buying lengthens your hook", it is in-world (chain / aim trail reaching
+   further, soft edge), never a stroked range circle on the ground. Tests: range = base + per-level gain, no chonk-level term; level 20 reach equals the balance result's
    constant (C26, target from D1); cap 20, server whitelist, bots; tick test with every chonk at hook_length 20 and 10
    hooks in flight (C26); `shopLayout(7, ...)` fits at 1280x720 without scrolling, hotkeys 1-7 (C27). Deploy after the icon step too.
 7. **Headshot** (game-dev; arcade-backend, arcade-frontend). Owner rule: a chonk with 2 hooks in them at once, the
@@ -375,7 +388,15 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    headshot names the counter: "Stay near a teammate who can save you" (D4). Bots (D4): today they skip dragged
    enemies; give them a small, constant chance per tick to throw at a dragged enemy (headshot) or a dragged ally
    (save) in range, tuned by formula so bot headshots stay well under the 25% target; test with seeded RNG that the
-   chance applies and bots never throw at shielded targets.
+   chance applies and bots never throw at shielded targets. Art (art-director review): HEADSHOT text with no emoji
+   (BULLSEYE's emoji goes too), system serif, a colour distinct from BULLSEYE yellow / BLOCKED cyan / SAVED green,
+   readable over blood; gore at today's level (no decapitation); at a headshot both chains visibly reach the victim
+   for >= 1 drawn frame and the death plays from where the body was (no snap or teleport); fx test on the event
+   order.
+8. **Soft shield look** (art-director brief -> artist/game-dev -> art-director review; arcade-frontend). Step 3
+   follow-up, non-blocking: replace the hard cyan stroked ring with a soft pale-blue ward shimmer and a thin soft
+   countdown arc that never reads as a team colour; same <= 0.2 ms/frame, no allocations (C2); chonkShieldLogic
+   test updated. Deploy arcade-frontend.
 
 **Done means (verifier, live, arcade.loki-console.com/chonk-sticks):** lobby shows Left/Right bank seats, you can
 sit on either and the host can put bots in open seats; Start stays disabled with "Teams must be even" until both
@@ -383,6 +404,9 @@ teams have the same count; the map fills the screen between the HUD bars (no thi
 and the banks open (no rock pockets narrower than a big chonk); you spawn at your stall with a 5 s shield; walking up
 to the stall never opens the shop, U or a click does, also while dead; the shop shows 7 upgrades incl. Hook length
 and buying it visibly lengthens your hook; two enemy hooks in one chonk at once kill it with "HEADSHOT"; Flintlock's
-shop opens only on B; all arcade tests pass. After a week of play, from MATCHLOG recorded here: win rate of the
+shop opens only on B; no blurry/upscaled orcs or stalls, no texture grid, a stone/iron letterbox at 1280x720 and
+1920x1080; the wide river reads as deep water; the Hook length icon is identifiable at 52 px greyscale; a HEADSHOT
+shows both chains in the victim plus the text; the shield is a soft ward, not a cyan ring; all arcade tests pass.
+After a week of play, from MATCHLOG recorded here: win rate of the
 bank with more bots with per-bank human counts (target 35-50%); headshot and bullseye share of kills per team size
 (target headshots <= 25% of kills at 5v5); outside a target, a game-designer retune follows.
