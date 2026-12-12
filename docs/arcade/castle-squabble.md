@@ -1678,3 +1678,21 @@ wires rule 1, CASTLE_HP 6000 and `castle10` with W 12010 (never before). Art ste
    attacker spawned at the same time reaches that gate), i.e. rule 1(a) is live.
 7. Live, after step 5 (10+ MATCHLOG matches): median 12-20 min, draws <= 20%, behind-at-10-min wins >= 20%; misses
    take the one fallback in item 5.
+
+### Built (game-dev, 2026-12-12): step 2, long map + march + stride rule
+
+- Server (castle.py): W 12010, CASTLE_X (1005, 11005), `vw = SCREEN_W 2457`, CASTLE_HP 6000, `castle10` in MATCHLOG.
+  March rule 1: a unit moves `min(MARCH, max(speed, room))` a tick, where room = goal distance - brake(spec), cut by
+  (a) the goal (target, HOLD_BACK spot, escort spot, enemy castle edge), (b) its own team's engaged front (per domain),
+  (c) an enemy tower's notice ring (230 + 40). It never steps inside own range (step <= d - range + 1).
+  No sub-stepping (CTO): the 174-u closing limit holds at max march 1740.
+- M1: a sorted-x contact gate per team/domain (built in `_index`) runs every tick; `_find_target` only runs when
+  something is in reach (test: a lone marcher makes 0 lookups). Static sends `march` (the client reads it, so the TS copy can't drift).
+- M3: spread-battle tick at W 12010: median **2.10 ms** (Mac; Pi not measured), limit 20 ms. M4: snapshot with units
+  spread 8110 B a player (limit 10 KB).
+- Client: stride rule A2 (cadence = speed / stride up to MAX_CADENCE 5, stride grows from the clip's to MARCH_STRIDE);
+  M6 ground: grass and paving drawn over the visible x range only, patterns cached, the paving's blur shadow replaced
+  by two baked rings; M8: vitest that 174 u a snapshot blends with no pop; camera/bench tests at W 12010.
+- G1 single-interaction test: L_def 3.35 s < L_att 8.2 s (to the threat's x).
+- Signal for step 5 (not tuned, math-only rule): bot-only 2v2 matches got shorter, seeds 1-5 end at
+  238/220/97/143/198 s (before: 238/378/269/385/433 s). The brief's fallback (CASTLE_HP 8000) waits for the live check.
