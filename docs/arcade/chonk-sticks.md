@@ -995,10 +995,14 @@ no hotkeys on W A S D; no unused screen space.
 
 - Map (owner verbatim, 2026-12-12): "by making consumable walls, we will remove the permanent ones on the map". The
   rocks (`ROCKS`) go; the only walls are placed Wall items (plus the map edges and the stalls).
-- **Open question Q2 (asked 2026-12-12):** today's fog is only rock shadows (`in_sight`: your own bank is always
-  seen, the enemy bank wherever a straight line passes the rocks). With no rocks there is no fog, so the Flare
-  would do nothing. Which fog stays: (a) only Wall shadows (Walls block sight), (b) a new distance-limited sight on
-  the enemy bank, or (c) both?
+- Q2 fog (owner verbatim, 2026-12-12): "the fog of war exists on the enemy side by default. when allies are on the
+  other side, they have a radius around them that reveals from the fog. also the tip of the hook has a revealing
+  radius". So: the enemy bank is fogged by default; it is revealed only around (1) each ally standing on the enemy
+  bank (incl. you, e.g. after being dragged), (2) the tip of each friendly hook in flight, (3) active friendly Flares
+  (and enemy Flares if `enemy_sees`). Assumed: your own bank and the river stay fully visible (as today); watchers
+  see everything. Walls block sight inside the fog only if the designers choose so (step 1 decides, noted). The
+  old rock line-of-sight from your own bank goes away with the rocks. Item list so far: Flare, Wall, Backhook;
+  step 1 absorbs any item the owner adds later.
 
 **Readings (sensible defaults, no question asked):**
 - A consumable sits in a slot with charges (same item stacks in one slot up to its cap); the slot empties at 0.
@@ -1020,8 +1024,11 @@ step 5's tile states and the visual Done means.
    `works_while_dead`; at most 2 active Flares per team; fog only (Walls still block hooks; a Flare never changes
    hook hits).
    - Thrown at the cursor onto the river or the enemy bank, throw range <= the base hook range (565) (G1).
-   - Radius (G2): the level-designer computes it by math so one Flare clears at most ~40% of the enemy bank's
-     fogged area as Q2 defines it (rocks are gone); 300 px stays the hard cap.
+   - Fog radii (Q2), by math: ally-on-enemy-bank radius, hook-tip radius (a reveal along the hook's path, so it
+     doubles as scouting: the value model counts it) and Flare radius. Flare (G2): one Flare clears at most ~40% of
+     the enemy bank's area (the whole bank is fog now), counted after the ally and hook-tip reveals; 300 px stays
+     the hard cap. Whether Walls block sight inside revealed circles (say yes/no explicitly). Bot hit chance on
+     unseen targets uses last-seen memory only (owner rule: bots perceive fairly).
    - `enemy_sees` default true: the enemy sees the Flare and its lit circle (G5).
    - Value model in the brief (G3): Flare value = expected extra hook throws in 10 s x hit chance (e = 35 and 70)
      x kill gold; the price follows from it; the pytest asserts the payback.
@@ -1046,8 +1053,11 @@ step 5's tile states and the visual Done means.
    - Data-driven (C31/C32): one `ITEMS` table + an `EFFECTS` registry; no item-name branching in buy/use/sell;
      permanent bonuses recomputed only when the inventory changes; timed effects (Flares) in one capped
      `self.effects` list.
-   - Vision (C37): one `sees(viewer, x, y, r)` incl. active Flares, used by `view()` and by the bots
-     (`_bot_act`, `_bot_shielded_idle`); no second fog test anywhere.
+   - Vision (C37, Q2): one `sees(viewer_team, x, y, r)`: own bank and river always; on the enemy bank only within
+     the radius of an ally there, of a friendly hook tip, or of an active Flare (minus Wall shadows if step 1 says
+     so). Used by `view()` and by the bots (`_bot_act`, `_bot_shielded_idle`, hook dodging); `in_sight` from your
+     own bank is removed; no second fog test anywhere. Reveal sources gathered once per tick per team (cap: 10
+     chonks + 10 hooks + 4 Flares), not per viewer.
    - Wall: a timed entity in `self.effects` with a hit counter; it joins the hook wall test (`_wall`, the same
      Liang-Barsky cut), and, if the designers say it blocks movement/sight, `_walk`, `sees()` and bot paths
      (`_path_to_shop`) read the same list; each enemy hook hit counts 1, it goes at 10 hits or 60 s; placement
@@ -1072,7 +1082,10 @@ step 5's tile states and the visual Done means.
    own hooks per the designers' rule, illegal placements refused, bot paths around it; backhook: empty return
    catches an enemy / rescues a teammate, a hook with cargo (chonk or snack) catches nothing more, no Backhook =
    today's pass-through, shielded chonk not caught, return after a wall bounce catches, selling it turns it off, kept on death, dead can't use, each C33 case,
-   bots); `sees` parity test: view() and bot vision agree on a grid of points with and without Flares (C37);
+   bots); fog tests: an enemy deep on their bank is hidden with no reveal source, seen within an ally's radius on
+   that bank, within a flying hook tip's radius and inside a Flare, own bank and river always seen, a dead viewer's
+   team still sees via its allies; `sees` parity test: view() and bot vision agree on a grid of points with and
+   without each reveal source (C37);
    property test, >= 500 random buy/use/sell/death steps: gold never gained, <= 6 slots, no duplicate permanents
    (C34); extend test_chonk_state_size.py with the C36/C40 limits; tick budget with 6 items per bot and Flares lit:
    target <= 2 ms, assert <= 4 ms (C35). Deploy arcade-backend.
@@ -1099,7 +1112,8 @@ step 5's tile states and the visual Done means.
    hotkey letter; charges = 11 px tabular-nums; cooldown = dark radial sweep; passive = aged-brass rim, no glow;
    "Inventory full" = the shop cell's disabled state. Icons from `items.json` (step 4). Shop popover gains an "Items" group after the six stats, no scrollbar
    (shopLayout fits at 1280x720), sell on an owned slot inside the popover. Use only from bar keys/clicks.
-   Flares in the fog (C41): part of the FogLayer cache key, drawn as destination-out cutouts, no per-frame
+   Fog (Q2): the whole enemy bank drawn fogged, cutouts around allies there, friendly hook tips (moving: drawn per
+   frame as cheap destination-out circles over the cached base layer) and Flares. Flares (C41): part of the FogLayer cache key, drawn as destination-out cutouts, no per-frame
    allocations, fog + Flares <= 0.5 ms/frame at 4x throttle; `drawFog`'s signature keeps working for bounty.ts.
    Tiles update only when a value changes (C42). Shop popover: seven stats + items, popover 1-7 buy keys unchanged.
    Feedback (G6): shop tooltip per item (effect, charges, price, sell value); "Flare: revealed N chonks" popup on
@@ -1121,7 +1135,8 @@ with the owner; step 5 does not ship until that is answered or more items are li
 Q E R F G C in the bar, HUD size unchanged; at the stall (or dead) U opens the shop, the seven stats work as before and
 items land in slots; a consumable's charges drop on use and the slot empties at 0; a permanent item's effect is
 visible while held and gone after selling it; a 7th item is refused; items survive death; W A S D still only move;
-no rocks on either bank; bots carry items and use 1-3 Flares per match; a placed wall stops enemy hooks and is gone after the 10th hit or
+no rocks on either bank; the enemy bank is fogged, with reveal circles around allies standing on it, a
+flying hook's tip and Flares (own bank and river always clear); bots carry items and use 1-3 Flares per match; a placed wall stops enemy hooks and is gone after the 10th hit or
 after 60 s; a Flare clears fog in its radius for 10 s (for the teammates and enemies its parameters
 say) and hooks still stop at rocks; >= 30 fps with 4 Flares lit; all arcade tests pass; the item icons show in shop and bar.
 Visual (art-director, 1280x720): the bar showing 6 empty slots, a consumable with charges, one on cooldown and a
