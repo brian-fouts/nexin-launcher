@@ -1765,6 +1765,24 @@ opening is closed. New breaks:
    leg; 0.33-0.60 s the back of the skirt kicks out like a cape. It should sink and fold, not stab and kick.
 Tool note: on local builds the first view art-motion.py films is frozen (identical frames); film a throwaway view first.
 
+**Motion round 3 (2026-12-12, artist; art-director FAIL round 2).**
+1. **Torn hem back** (and with it 2). One cause: the round-2 neck-gap fill made faces with no UVs (all zero). That
+   degenerate island broke `average_islands_scale`/`pack_islands` in the finish, so the hem islands baked too small
+   and the tongues, holes and cuff tears blurred into solid cloth. The robe mesh runs down to the floor under the
+   cutout, so the hem looked closed and grounded. The filled faces now get a planar UV (wraith.py). The neck gap stays
+   closed, and the tongues, strips and moth holes are back in every clip.
+2. **Floats again.** No float change was needed: with the cutout back, the cloth ends 0.15-0.25 m above the floor in
+   Glide, idle, Soul rake and hit (hips 1.25 m), ripple on top.
+3. **Die sinks, then spreads.** The bent-knee fold is gone, along with its back cape-kick and front spike. Both
+   halves stay straight and splay fore and aft only as far as the sink needs: each frame the leg angle keeps the hem
+   ~3 cm off the floor at the loader's sink, and keeps the foot/toe joints on the floor in file space. Angles are
+   world angles (the kneel source's pelvis tilt is cancelled).
+   - The robe first drops straight onto its hem (legs at 0 deg until ~0.8 s).
+   - Then it spreads out on the floor as the body folds over it, to 80/81 deg.
+   - The front foot lifts its ball 35 deg. The back one lifts 6 deg: the back hem flares ~0.8 m behind its ankle, and
+     a larger pitch swings it into the floor.
+   - End: hips 0.40 m, lowest robe vertex 0.08 m. art-motion passes (die: bend -4/19, slide 0.015 m, floor >= -0.006 m).
+
 **Done means (wraith).**
 1. Reads as a wraith: hooded tattered robe, skull in shadow, skeletal clawed hands, wisps instead of legs.
 2. Floats upright in every clip (spine within 20 deg of vertical); never horizontal.
