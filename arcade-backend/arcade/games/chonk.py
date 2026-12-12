@@ -149,6 +149,18 @@ def strip(team):
     return (RIVER_L - depth + 30, RIVER_L - 30) if team == 0 else (RIVER_R + 30, RIVER_R + depth - 30)
 
 
+GOAL_EDGE = round(H * 0.13)  # bots' river goals stay this far off the top and bottom edges (80 at H 612)
+GOAL_LANE_GAP = 0.4  # share of a lane's height kept free between neighbouring lanes' goals
+
+
+def goal_lane(k, n):
+    """The y band (lo, hi) where the k-th of n chonks on a bank picks its "near the river" goals: the fight strip's
+    height in n lanes, a gap between them (owner follow-up: bots clumped 3-4 together on the open banks)."""
+    step = (H - 2 * GOAL_EDGE) / max(1, n)
+    pad = step * GOAL_LANE_GAP / 2
+    return GOAL_EDGE + step * k + pad, GOAL_EDGE + step * (k + 1) - pad
+
+
 def bank_of(x):
     """Which bank a point is on (0 left, 1 right)."""
     return 0 if x < MID else 1
@@ -951,6 +963,18 @@ class Game(BaseGame):
         if c.mx or c.my or c.want_hook:  # same rule as people: moving or throwing ends the shield (C10)
             self._break_shield(c)
 
+    def _bot_goal(self, c):
+        """A point in c's fight strip, in c's lane: its place among its bank's chonks (fixed for the match, C21) picks
+        the band, so a team spreads over the strip's height instead of clumping. Not inside a rock."""
+        team = [p for p, o in self.chonks.items() if o.team == c.team]
+        lo, hi = goal_lane(team.index(c.pid), len(team))
+        near = strip(c.team)
+        for _ in range(6):
+            x, y = self.rng.uniform(*near), self.rng.uniform(lo, hi)
+            if not any(rx - c.r < x < rx + rw + c.r and ry - c.r < y < ry + rh + c.r for rx, ry, rw, rh in ROCKS):
+                break
+        return x, y
+
     def _bot_shielded_idle(self, c, dt):
         """G4: a freshly shielded bot stands still for a random 1-2 s (it may still buy) so it doesn't drop its shield
         on its first tick; an enemy hook within BOT_REACT s of flight ends the wait. True while idling."""
@@ -980,9 +1004,8 @@ class Game(BaseGame):
             m = dist(c.x, c.y, gx, gy) or 1
             c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
         elif ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30:
-            # hang around near the river, where the hooking happens
-            near = strip(bank_of(c.x))
-            ai["goal"] = (self.rng.uniform(*near), self.rng.uniform(80, H - 80))
+            # hang around near the river, where the hooking happens: each in its own lane of the strip (goal_lane)
+            ai["goal"] = self._bot_goal(c)
             ai["t"] = self.rng.uniform(1.0, 2.5)
         if not ai["path"]:
             gx, gy = ai["goal"]
