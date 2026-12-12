@@ -1,8 +1,12 @@
-"""Skimmer Skirmish: teams of rune-driven hover-skiffs play capture the flag in a top-down arena of stone ramparts and
-chasms (docs/arcade/skimmer-skirmish.md). An original game in the genre of ARC (Attack Retrieve Capture, 1995): our own
+"""Skimmer Skirmish: teams of rune-driven hover-skiffs play capture the flag in a top-down arena of walls and
+low walls (docs/arcade/skimmer-skirmish.md). An original game in the genre of ARC (Attack Retrieve Capture, 1995): our own
 name, ships, maps, art and sounds. Shown text is themed (arcane bolt, banner, rune trap); code ids stay generic.
 
-Step 3 (playable core): inertia skiffs (SKIMMER_PHYS), ramparts and chasms, the arcane bolt on a mana meter,
+V2 (owner corrections 2026-12-13, Rules v2): NO momentum. A ship moves only while a key is held (speed x input,
+x 2/3 carrying a flag, + a conveyor's carry) and stops the tick the key is released. No holes: the old chasm tiles
+are low walls (they block ships; shots and sight pass over them). Two tile masks (V3): `block` (ships: walls, low
+walls, the platform edge) and `solid` (shots: walls only; bounce walls reflect lasers and seekers).
+Step 3 (playable core): skiffs (SKIMMER_PHYS), ramparts, the arcane bolt on a mana meter,
 HP / respawn / spawn shield, 2-team CTF with the Flintlock banner rules, end rules (time limit, mercy 3, sudden death),
 bots by skill from the step-1 hit model, the death cause, and the end board.
 Step 7 (specials): the right-mouse special picked in the Loadout (`special`, only where can_shop): bouncing beam
@@ -21,28 +25,26 @@ import math
 import os
 
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, seg_circle_hit
-from .skimmer_maps import ARENA_NAMES, ARENAS, CHASM, CURRENTS, NEUTRAL, OBELISK, PORTALS, SOLID, TILE, WARD
+from .skimmer_maps import ARENA_NAMES, ARENAS, CURRENTS, LOW_WALL, NEUTRAL, OBELISK, PORTALS, SOLID, TILE, WARD
 
 # ------------------------------------------------------------------------------------------------ physics (T7)
-# One place for every movement constant; exported to skimmer_phys.json, which the frontend's prediction (step 6) reads.
+# One place for every movement constant; exported to skimmer_phys.json, which the frontend's prediction reads.
+# V1 (Rules v2 "Movement"): v = speed x unit(input) x (carrier if carrying) + carry x conveyor arrow; no velocity
+# state, release = 0 the same tick; speed + carry <= cap = 480 px/s = 16 px a tick (half a tile: no tunnelling).
 SKIMMER_PHYS = {
     "tile": TILE,
     "tick": 30,
-    "thrust": 480.0,  # a, px/s^2 (WASD, normalised)
-    "drag": 2.0,  # k, 1/s: v += (a * thrust + current - k * v) * dt, integrated exactly over each tick
-    "max_speed": 450.0,  # px/s clamp: 15 px a tick < half a tile, so nothing tunnels (T5)
-    "radius": 12.0,  # skiff collision circle
-    "carrier_thrust": 0.75,  # a banner carrier's thrust factor (top speed 180)
-    "current": 400.0,  # ley current push, px/s^2 (step 9)
-    "ward_bounce": 0.8,  # a warded rampart sends back this share of the speed into it (step 9; a plain one: 0)
+    "speed": 240.0,  # px/s, a ship holding a key (WASD, normalised)
+    "carrier": 2 / 3,  # a flag carrier's speed factor: 160 px/s
+    "carry": 200.0,  # a conveyor carries whatever is on it this fast along its arrow (carrier 160 <= 200 < 240)
+    "cap": 480.0,  # speed + carry never exceeds this (V1)
+    "radius": 12.0,  # ship collision circle
 }
 TICK = SKIMMER_PHYS["tick"]
 DT = 1.0 / TICK
-THRUST, DRAG = SKIMMER_PHYS["thrust"], SKIMMER_PHYS["drag"]
-MAX_SPEED, R = SKIMMER_PHYS["max_speed"], SKIMMER_PHYS["radius"]
-CARRIER = SKIMMER_PHYS["carrier_thrust"]
-CURRENT, WARD_BOUNCE = SKIMMER_PHYS["current"], SKIMMER_PHYS["ward_bounce"]
-V_MAX = THRUST / DRAG  # 240 px/s
+SPEED, CARRIER, CARRY, CAP = SKIMMER_PHYS["speed"], SKIMMER_PHYS["carrier"], SKIMMER_PHYS["carry"], SKIMMER_PHYS["cap"]
+R = SKIMMER_PHYS["radius"]
+V_MAX = SPEED  # top speed off a conveyor
 PHYS_JSON = os.path.join(os.path.dirname(__file__), "skimmer_phys.json")
 
 # ------------------------------------------------------------------------------------------------ rules (step 1)
@@ -53,9 +55,8 @@ BASE_ZONE = 6 * TILE  # from your banner stand: spawns, the shield, the Loadout 
 # what a player's screen shows around their skiff at game zoom (skimmerLogic VIEW_TILES_H = 24 tiles tall, 16:9):
 # bots perceive only this (owner rule: bots see what a player in their seat would, and there is no fog to narrow it)
 BOT_SCREEN = (21 * TILE, 12 * TILE)  # half width, half height
-FALL_TIME = 0.6
-BOLT = {"dmg": 12, "cd": 0.2, "speed": 600.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
-BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.59 s
+BOLT = {"dmg": 12, "cd": 0.2, "speed": 800.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
+BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.44 s
 MANA_MAX, MANA_REGEN = 100.0, 25.0
 FLAG_TOUCH = R + 12  # a skiff touches a banner this close (centre to banner)
 CAPTURE_R = 1.5 * TILE  # the carrier touches its own stand (own banner need not be home)
@@ -82,37 +83,33 @@ TEAM_NAMES = ("Ember", "Verdigris")
 
 # what killed you (the death screen: killer + cause + its counter line) and the end board's per-weapon kill columns
 CAUSES = {
-    "bolt": {"name": "arcane bolt", "counter": "Keep drifting across their line: a sliding skiff is hard to hit, "
-                                               "and every bolt costs mana."},
-    "chasm": {"name": "chasm", "counter": "Brake early near a chasm: a skiff coasts almost 4 tiles."},
-    "ricochet": {"name": "bouncing beam", "counter": "Keep your distance: the beam is weak past 6 tiles, and a bank "
-                                                     "shot needs a set-up you can see coming."},
-    "seeker": {"name": "homing wisp", "counter": "Close in or break the line: a wisp turns too wide up close and "
-                                                 "loses you behind a rampart."},
-    "grenade": {"name": "fire flask", "counter": "Keep drifting: the flask takes a second to burst, and it can't "
-                                                 "reach past 7 tiles."},
-    "mine": {"name": "rune trap", "counter": "Don't chase straight in their wake: a trap shows within 3 tiles, and "
-                                             "one bolt breaks it."},
+    "bolt": {"name": "arcane bolt", "counter": "Strafe and reverse: a laser takes time to arrive, and every shot "
+                                               "costs energy."},
+    "ricochet": {"name": "bouncing beam", "counter": "Keep your distance: weak past 6 tiles."},
+    "seeker": {"name": "homing wisp", "counter": "Close in (it turns too wide), break the line, or outrun it from "
+                                                 "far off."},
+    "grenade": {"name": "fire flask", "counter": "Keep moving: one reversal takes you out of the splash."},
+    "mine": {"name": "rune trap", "counter": "Don't chase straight in their wake; shoot it."},
 }
 
 # ------------------------------------------------------------------------------------------------ specials (step 7)
 # Rules "Specials": right mouse, one at a time, picked in the Loadout popover; cooldown only, no mana.
-RICOCHET = {"dmg": 26, "cd": 1.6, "bounces": 3, "len": 640.0, "r": 2.0}  # hit radius R + 2 = 14 px; 640 = 2 x 10 tiles (T6)
-SEEKER = {"dmg": 42, "cd": 2.6, "speed": 300.0, "turn": math.radians(120), "life": 3.0, "r": 3.0, "per_ship": 2}
-GRENADE = {"cd": 2.8, "range": 7 * TILE, "flight": 0.5, "rest": 0.6, "fuse": 1.0, "splash": 64.0, "max": 50, "min": 20,
+RICOCHET = {"dmg": 24, "cd": 1.6, "bounces": 3, "len": 640.0, "r": 2.0}  # hit radius R + 2 = 14 px; 640 = 2 x 10 tiles (T6)
+SEEKER = {"dmg": 42, "cd": 2.6, "speed": 360.0, "turn": math.radians(120), "life": 3.0, "r": 3.0, "per_ship": 2}
+GRENADE = {"cd": 2.8, "range": 7 * TILE, "flight": 0.5, "rest": 0.6, "fuse": 0.5, "splash": 64.0, "max": 70, "min": 30,
            "per_ship": 2}
 MINE = {"dmg": 65, "r": 20.0, "cd": 2.5, "arm": 0.5, "per_ship": 3, "per_team": 8, "see": 3 * TILE,
         "no_stand": 4 * TILE, "hit_r": 8.0}
 # the hit model's constants the Rules table uses for the two specials that aren't aimed shots
 P_SEEKER = 0.85  # a wisp is lost only to line-of-sight breaks at 6-9 tiles
-P_TRAP = 0.5  # a chaser at top speed sees a trap for 96 / 240 = 0.40 s and needs sqrt(2 * 32 / 360) = 0.42 s to swerve
+P_TRAP = 0.5  # Rules v2: a chaser sees a trap for 96 / 240 = 0.40 s and needs 32 / 240 = 0.13 s to sidestep
 SPECIALS = {
     "ricochet": {"cd": RICOCHET["cd"], "strength": "Hits at once and banks off ramparts (up to 3 bounces): the only "
                                                      "shot that reaches round a corner. Best within 3 tiles."},
     "seeker": {"cd": SEEKER["cd"], "strength": "A slow wisp that steers toward the enemy you aim near, if they are on "
                                                 "your screen in the clear. Best at 6-12 tiles."},
-    "grenade": {"cd": GRENADE["cd"], "strength": "Lobbed to the cursor (up to 7 tiles), bounces off ramparts and "
-                                                  "bursts after 1 s: hits round corners and groups."},
+    "grenade": {"cd": GRENADE["cd"], "strength": "Lobbed to the cursor (up to 7 tiles) over low walls, "
+                                                  "bursts 0.5 s after the throw: hits round corners and groups."},
     "mine": {"cd": MINE["cd"], "strength": "Dropped behind you, armed after 0.5 s, hidden from enemies until 3 tiles "
                                             "away: stops a chaser. Not near your own banner stand."},
 }
@@ -126,10 +123,10 @@ WEAPONS = ["bolt"] + SPECIAL_IDS
 # ------------------------------------------------------------------------------------------------ bots
 # Bot skill (step 1): aim error = Gaussian s.d. of the angle per shot, lead = fraction of the true lead applied from
 # the target's last-seen velocity, reaction = from first sight to the first shot.
-BOT_SKILL = {
-    "easy": {"err": 8.0, "lead": 0.6, "react": 0.6},
-    "normal": {"err": 4.8, "lead": 0.8, "react": 0.35},
-    "hard": {"err": 3.0, "lead": 0.95, "react": 0.2},
+BOT_SKILL = {  # Rules v2 "Bot skill"
+    "easy": {"err": 7.0, "lead": 0.7, "react": 0.6},
+    "normal": {"err": 3.5, "lead": 0.9, "react": 0.35},
+    "hard": {"err": 2.0, "lead": 1.0, "react": 0.2},
 }
 SKILLS = list(BOT_SKILL)
 BOT_ROLES = ["runner", "hunter", "defender"]
@@ -145,66 +142,86 @@ def bot_roles(n: int) -> list:
 BOT_THINK = 8  # ticks between a bot's decisions (0.27 s), staggered by bot index (T3)
 BOT_MEMORY = 6.0
 BOT_NAMES = ["Ann", "Bram", "Cora", "Dain", "Edda", "Finn", "Greta", "Hugo", "Ilse", "Joss", "Kira", "Lars"]
-REF_V_PERP = 120.0  # the hit model's reference target: drifting across at half top speed
+REF_V_PERP = SPEED  # Rules v2 hit model: the reference target strafes across the line of fire at full speed ...
+REF_REVERSE = 1.0  # ... and reverses every 1.0 s (a triangle wave; no momentum, so the reversal is instant)
+REF_PHASES = 200  # quadrature points over the reversal phase (closed form, evaluated numerically: no simulation)
 HIT_R = R + BOLT["r"]  # 15 px
 
 SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "time_limit": 10, "bot_skill": "normal", "neutral": False}
 MODES = ("ctf", "switches")  # the launcher setting arrives with Switches mode (step 12); the server takes it now
 
 
-def hit_chance(skill: str, d: float, v_perp: float = REF_V_PERP, shot_speed: float = BOLT["speed"],
-               radius: float = HIT_R) -> float:
-    """Closed-form bolt hit chance (Rules, "Hit chance model"): lateral miss ~ Normal(bias, sigma) with
-    sigma = d tan(aim error), bias = (1 - lead) v_perp d / shot_speed, P = 1/2 [erf((R-b)/(s sqrt2)) + erf((R+b)/(s sqrt2))]."""
-    s = BOT_SKILL[skill]
-    sigma = d * math.tan(math.radians(s["err"]))
-    bias = (1 - s["lead"]) * v_perp * d / shot_speed
+def strafe_move(t: float, r: float, v: float = REF_V_PERP, x: float = REF_REVERSE) -> float:
+    """The reference target's lateral move over a flight time t when its next reversal is r away (Rules v2): v t if
+    r >= t, else v (2r - t) for one reversal; further reversals every x seconds (a triangle wave)."""
+    pos, sign, left, nxt = 0.0, 1.0, t, r
+    while left > 0:
+        step = min(left, nxt)
+        pos += sign * v * step
+        left -= step
+        sign, nxt = -sign, x
+    return pos
+
+
+def _p_lateral(b: float, sigma: float, radius: float) -> float:
     if sigma <= 0:
-        return 1.0 if bias < radius else 0.0
+        return 1.0 if abs(b) < radius else 0.0
     k = sigma * math.sqrt(2)
-    return 0.5 * (math.erf((radius - bias) / k) + math.erf((radius + bias) / k))
+    return 0.5 * (math.erf((radius - b) / k) + math.erf((radius + b) / k))
+
+
+def hit_chance(skill: str, d: float, v_perp: float = REF_V_PERP, shot_speed: float = BOLT["speed"],
+               radius: float = HIT_R, path: float | None = None) -> float:
+    """Closed-form laser hit chance on the Rules v2 strafing reference target: flight time t = d / shot_speed, the
+    shooter leads `lead x v t`, miss b = strafe_move(t, r) - lead v t over a uniform reversal phase r, aim noise
+    sigma = path tan(aim error) (`path` = a bank shot's whole length, else d),
+    P = mean over r of 1/2 [erf((R-b)/(s sqrt2)) + erf((R+b)/(s sqrt2))]. Hitscan: shot_speed 0 (t = 0)."""
+    s = BOT_SKILL[skill]
+    sigma = (path if path is not None else d) * math.tan(math.radians(s["err"]))
+    t = d / shot_speed if shot_speed else 0.0
+    lead = s["lead"] * v_perp * t
+    n = REF_PHASES
+    return sum(_p_lateral(strafe_move(t, (k + 0.5) * REF_REVERSE / n, v_perp) - lead, sigma, radius)
+               for k in range(n)) / n
 
 
 def ricochet_hit(skill: str, d: float) -> float:
-    """Hitscan: no lead bias, hit radius R + 2 = 14 px (Rules: P 0.92 at 3 tiles for Normal)."""
-    sigma = d * math.tan(math.radians(BOT_SKILL[skill]["err"]))
-    return math.erf((R + RICOCHET["r"]) / (sigma * math.sqrt(2))) if sigma > 0 else 1.0
+    """Hitscan: t = 0, no reversal saves the target; hit radius R + 2 = 14 px (Rules v2: P 0.98 at 3 tiles)."""
+    return hit_chance(skill, d, shot_speed=0.0, radius=R + RICOCHET["r"])
 
 
-def flask_damage(skill: str, d: float, v_perp: float = REF_V_PERP, n: int = 64) -> float:
-    """Expected fire-flask damage at d px (closed form, evaluated by quadrature; no simulation): the landing point is
-    a 2D Gaussian with sigma = d tan(aim error) around a spot off by the residual drift b = (1 - lead) v_perp t over
-    the 0.5 s throw; damage 50 at the centre down to 20 at the 64 px edge, linear."""
+def flask_damage(skill: str, d: float, v_perp: float = REF_V_PERP, n: int = 24, phases: int = 40) -> float:
+    """Expected grenade damage at d px (closed form, evaluated by quadrature; no simulation): it bursts `fuse` after
+    the throw at the aim point, thrown `lead x v x fuse` ahead of the strafing reference target, whose move over the
+    fuse follows its reversal phase; the burst point is a 2D Gaussian (sigma = d tan(aim error)). Damage 70 at the
+    centre down to 30 at the 64 px edge, linear."""
     s = BOT_SKILL[skill]
     sigma = d * math.tan(math.radians(s["err"]))
-    b = (1 - s["lead"]) * v_perp * GRENADE["flight"]
+    t = GRENADE["fuse"]
     rr, mx, mn = GRENADE["splash"], GRENADE["max"], GRENADE["min"]
     tot = 0.0
-    for i in range(n):
-        r = (i + 0.5) * rr / n
-        for j in range(n):
-            th = (j + 0.5) * 2 * math.pi / n
-            x, y = r * math.cos(th), r * math.sin(th)
-            p = math.exp(-((x - b) ** 2 + y * y) / (2 * sigma * sigma)) / (2 * math.pi * sigma * sigma)
-            tot += p * (mx - (mx - mn) * r / rr) * r * (rr / n) * (2 * math.pi / n)
-    return tot
+    for k in range(phases):
+        b = strafe_move(t, (k + 0.5) * REF_REVERSE / phases, v_perp) - s["lead"] * v_perp * t
+        if abs(b) > rr + 5 * sigma:
+            continue
+        for i in range(n):
+            r = (i + 0.5) * rr / n
+            for j in range(n):
+                th = (j + 0.5) * 2 * math.pi / n
+                x, y = r * math.cos(th), r * math.sin(th)
+                p = math.exp(-((x - b) ** 2 + y * y) / (2 * sigma * sigma)) / (2 * math.pi * sigma * sigma)
+                tot += p * (mx - (mx - mn) * r / rr) * r * (rr / n) * (2 * math.pi / n)
+    return tot / phases
 
 
 def special_dps(skill: str = "normal") -> dict:
-    """Each special's DPS at its best range from the module constants and the Rules hit model (Normal aim)."""
+    """Each special's DPS at its best range from the module constants and the Rules v2 hit model (Normal aim)."""
     return {
         "ricochet": RICOCHET["dmg"] * ricochet_hit(skill, 3 * TILE) / RICOCHET["cd"],
         "seeker": SEEKER["dmg"] * P_SEEKER / SEEKER["cd"],
         "grenade": flask_damage(skill, 3 * TILE) / GRENADE["cd"],
         "mine": MINE["dmg"] * P_TRAP / MINE["cd"],
     }
-
-
-def stop_distances():
-    """Coast and brake distances from top speed by the formulas (Rules table): coast v/k; brake
-    v/k - (a/k^2) ln(1 + k v / a)."""
-    v, k, a = V_MAX, DRAG, THRUST
-    return {"coast": v / k, "brake": v / k - (a / k ** 2) * math.log(1 + k * v / a), "brake_t": math.log(2) / k}
 
 
 def settings_ok(settings: dict) -> dict:
@@ -231,7 +248,9 @@ def settings_ok(settings: dict) -> dict:
 
 # ------------------------------------------------------------------------------------------------ the arena
 class Arena:
-    """The tiles (static per match): walls, chasms, stands, spawns; the DDA raycast (T2, T5) and the bot fields (T3)."""
+    """The tiles (static per match): walls, low walls, stands, spawns; the DDA raycast (T2, T5) and the bot fields
+    (T3). Two masks (V3): `solid` blocks shots and sight (walls; bounce walls too, which reflect), `block` blocks ships
+    (walls, low walls, the platform edge). Raycasts read `solid`; movement, fields and spawns read `block`."""
 
     def __init__(self, name):
         grid = ARENAS[name]["grid"]
@@ -240,7 +259,7 @@ class Arena:
         self.rows, self.cols = len(grid), len(grid[0])
         self.w, self.h = self.cols * TILE, self.rows * TILE
         self.solid = bytearray(self.rows * self.cols)
-        self.hole = bytearray(self.rows * self.cols)
+        self.low = bytearray(self.rows * self.cols)  # low walls (the old chasms): ships no, shots yes
         self.ward = bytearray(self.rows * self.cols)  # warded ramparts (also solid)
         self.cur: list = [None] * (self.rows * self.cols)  # ley current direction per tile, or None
         self.portal: dict = {}  # tile index -> the partner stone's tile index
@@ -254,8 +273,8 @@ class Arena:
                     self.solid[i] = 1
                     if ch == WARD:
                         self.ward[i] = 1
-                elif ch == CHASM:
-                    self.hole[i] = 1
+                elif ch == LOW_WALL:
+                    self.low[i] = 1
                 elif ch in CURRENTS:
                     self.cur[i] = CURRENTS[ch]
                 elif ch in PORTALS:
@@ -284,15 +303,7 @@ class Arena:
         # the neutral stand: the middle of its tiles (one on each side of the mirror line)
         self.neutral = (sum(p[0] for p in neutral) / len(neutral), sum(p[1] for p in neutral) / len(neutral)) \
             if neutral else None
-        # tiles next to a chasm (8-neighbourhood) cost more in the bot fields: drift near an edge is a fall
-        self.edge = bytearray(self.rows * self.cols)
-        for cy in range(self.rows):
-            for cx in range(self.cols):
-                if self.hole[cy * self.cols + cx]:
-                    for ny in range(cy - 1, cy + 2):
-                        for nx in range(cx - 1, cx + 2):
-                            if 0 <= nx < self.cols and 0 <= ny < self.rows:
-                                self.edge[ny * self.cols + nx] = 1
+        self.block = bytearray(a | b for a, b in zip(self.solid, self.low))  # the ship mask (V3)
         self._fields: dict = {}
         self._pending: list = []  # T3b: fields queued for the resumable build, (goal, carrier)
         self._build = None  # (key, generator) of the field being built
@@ -302,7 +313,7 @@ class Arena:
     def _fixed_goals(self) -> list:
         """T3b: the only tiles bots get a path field for, chosen at map load: the banner stands, the neutral stand,
         the obelisks, and one waypoint per WAYPOINT_BLOCK x WAYPOINT_BLOCK block (its open tile nearest the block's
-        middle, off chasm edges when it can). A moving target follows the field of the goal nearest it."""
+        middle). A moving target follows the field of the goal nearest it."""
         goals = []
 
         def add(t):
@@ -317,8 +328,7 @@ class Arena:
                 cands = [(x, y) for y in range(by, min(by + b, self.rows)) for x in range(bx, min(bx + b, self.cols))
                          if self.passable(x, y) and (y * self.cols + x) not in self.portal]
                 if cands:
-                    add(min(cands, key=lambda t: (self.edge[t[1] * self.cols + t[0]], (t[0] - mx) ** 2 +
-                                                  (t[1] - my) ** 2)))
+                    add(min(cands, key=lambda t: (t[0] - mx) ** 2 + (t[1] - my) ** 2))
         assert len(goals) <= MAX_FIELDS, (self.name, len(goals))
         return goals
 
@@ -335,7 +345,7 @@ class Arena:
 
     def nearest_goal(self, x, y):
         """The fixed goal for a moving target at (x, y): of the three nearest goals, the first in open sight of it
-        (no rampart, no chasm between), else the nearest."""
+        (no wall or low wall between), else the nearest."""
         near = sorted(self.goals, key=lambda t: ((t[0] + 0.5) * TILE - x) ** 2 + ((t[1] + 0.5) * TILE - y) ** 2)[:3]
         for t in near:
             if self.clear_line(x, y, (t[0] + 0.5) * TILE, (t[1] + 0.5) * TILE):
@@ -343,12 +353,12 @@ class Arena:
         return near[0]
 
     def clear_line(self, x1, y1, x2, y2) -> bool:
-        """No rampart and no chasm on the straight line (sampled every half tile): a bot can steer straight."""
+        """No wall and no low wall on the straight line (sampled every half tile): a ship can drive straight."""
         if not self.los(x1, y1, x2, y2):
             return False
         n = int(math.hypot(x2 - x1, y2 - y1) / (TILE / 2)) + 1
         for k in range(n + 1):
-            if self.chasm_at(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n):
+            if self.low_at(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n):
                 return False
         return True
 
@@ -383,11 +393,16 @@ class Arena:
         return int(x // TILE), int(y // TILE)
 
     def wall(self, cx, cy) -> bool:
+        """The shot mask (V3): walls and bounce walls, and beyond the platform."""
         return not (0 <= cx < self.cols and 0 <= cy < self.rows) or self.solid[cy * self.cols + cx] == 1
 
-    def chasm_at(self, x, y) -> bool:
+    def blocks_ship(self, cx, cy) -> bool:
+        """The ship mask (V3): walls, low walls, and beyond the platform."""
+        return not (0 <= cx < self.cols and 0 <= cy < self.rows) or self.block[cy * self.cols + cx] == 1
+
+    def low_at(self, x, y) -> bool:
         cx, cy = int(x // TILE), int(y // TILE)
-        return 0 <= cx < self.cols and 0 <= cy < self.rows and self.hole[cy * self.cols + cx] == 1
+        return 0 <= cx < self.cols and 0 <= cy < self.rows and self.low[cy * self.cols + cx] == 1
 
     def current_at(self, x, y):
         """The ley current (unit direction) under a skiff's centre, or None."""
@@ -412,13 +427,12 @@ class Arena:
         return c is not None and c[0] * mx + c[1] * my < 0
 
     def passable(self, cx, cy) -> bool:
-        return 0 <= cx < self.cols and 0 <= cy < self.rows and not self.solid[cy * self.cols + cx] \
-            and not self.hole[cy * self.cols + cx]
+        return 0 <= cx < self.cols and 0 <= cy < self.rows and not self.block[cy * self.cols + cx]
 
     def ray(self, x1, y1, x2, y2):
         """Amanatides-Woo DDA over the wall grid: the fraction (0..1) along the segment where it first enters a
         rampart (or leaves the arena), or None when the way is clear. The start tile never blocks (a skiff pressed
-        against a wall); chasms never block."""
+        against a wall); low walls never block (the shot mask, V3)."""
         dx, dy = x2 - x1, y2 - y1
         cx, cy = int(x1 // TILE), int(y1 // TILE)
         ex, ey = int(x2 // TILE), int(y2 // TILE)
@@ -514,7 +528,7 @@ class Arena:
 
     def field(self, goal, carrier=False):
         """Bot path cost (in tiles, 8-way, no corner cutting) from every tile to the goal tile, cached per goal and
-        rule set (T3). Ramparts and chasms are closed; tiles at a chasm's edge cost 3 (drift there is a fall).
+        rule set (T3). Walls and low walls are closed (the ship mask).
         Normal: a move against a ley current costs 3x (a crawl), and a portal stone is worth its partner's cost.
         Carrier (`carrier=True`): no portals (a carrier can't use them) and no move against a current (it can't
         climb one: pushed back)."""
@@ -541,7 +555,7 @@ class Arena:
         heap = [(0.0, gx, gy)]
         steps = ((1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
                  (1, 1, 1.41421), (1, -1, 1.41421), (-1, 1, 1.41421), (-1, -1, 1.41421))
-        solid, hole, edge = self.solid, self.hole, self.edge
+        block = self.block
         while heap:
             d, cx, cy = heapq.heappop(heap)
             if d > f[cy * cols + cx]:
@@ -552,11 +566,11 @@ class Arena:
                 if not (0 <= nx < cols and 0 <= ny < rows):
                     continue
                 i = ny * cols + nx
-                if solid[i] or hole[i]:
+                if block[i]:
                     continue
-                if ddx and ddy and (not self.passable(cx + ddx, cy) or not self.passable(cx, cy + ddy)):
-                    continue  # no corner cutting past a wall or a chasm
-                cost = w * (3.0 if edge[i] else 1.0)
+                if ddx and ddy and (block[cy * cols + nx] or block[ny * cols + cx]):
+                    continue  # no corner cutting past a wall or a low wall
+                cost = w
                 # the bot moves from (nx, ny) to (cx, cy): direction (-ddx, -ddy)
                 if (cur[i] is not None or cur[cy * cols + cx] is not None) and \
                         (self.against(i, -ddx, -ddy) or self.against(cy * cols + cx, -ddx, -ddy)):
@@ -612,7 +626,6 @@ class Skiff:
         self.seq = 0  # the last input seq processed (N4)
         self.seen = 0.0  # game time of the last input
         self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
-        self.fall = 0.0  # > 0: falling into a chasm, seconds left
         self.mana = MANA_MAX
         self.cd = 0.0
         self.carry = None  # the team whose banner I carry
@@ -723,7 +736,7 @@ class Game(BaseGame):
         s.vx = s.vy = 0.0
         s.hd = 0.0 if s.team == 0 else math.pi
         s.a = s.hd
-        s.hp, s.alive, s.shield, s.fall = HP, True, SHIELD, 0.0
+        s.hp, s.alive, s.shield = HP, True, SHIELD
         s.mana, s.cd = MANA_MAX, 0.0
         s.carry = None
 
@@ -817,19 +830,10 @@ class Game(BaseGame):
                 self._spawn(s)
                 self._event("spawn", x=s.x, y=s.y, tm=s.team, pid=s.pid)
             return
-        if s.fall > 0:
-            s.fall -= dt
-            if s.fall <= 0:
-                s.fall = 0.0
-                self._kill(s, None, "chasm")
-            return
         s.shield = max(0.0, s.shield - dt)
         if s.shield > 0 and dist(s.x, s.y, *self.arena.stand[s.team]) > BASE_ZONE:
             s.shield = 0.0  # left the base zone: the shield can't be carried into an attack
         self.move(s, dt)
-        if self.arena.chasm_at(s.x, s.y):
-            self._start_fall(s)
-            return
         self._pieces(s, dt)
         if s.mx or s.my:
             want = math.atan2(s.my, s.mx)
@@ -852,7 +856,7 @@ class Game(BaseGame):
             if s.carry is not None:
                 self.carrier_hint(s, "portal")
             elif s.port_cd <= 0:
-                self._event("portal", x=s.x, y=s.y, tm=s.team, pid=s.pid, tx=round(to[0]), ty=round(to[1]))
+                self._event("portal", x=s.x, y=s.y, pid=s.pid, tx=round(to[0]), ty=round(to[1]))
                 s.x, s.y = to
                 s.port_cd = PORTAL_CD
         if s.carry is not None and (s.mx or s.my):
@@ -860,31 +864,24 @@ class Game(BaseGame):
             if c is not None and c[0] * s.mx + c[1] * s.my < -0.5:
                 self.carrier_hint(s, "current")
 
-    def thrust_of(self, s) -> float:
-        return THRUST * (CARRIER if s.carry is not None else 1.0)
+    def speed_of(self, s) -> float:
+        return SPEED * (CARRIER if s.carry is not None else 1.0)
 
     def move(self, s, dt):
-        """One tick of skiff motion: v' = a u + c - k v, integrated exactly for the tick (constant input), speed
-        clamped at MAX_SPEED, then the wall slide (the velocity component into a rampart is set to 0)."""
-        a = self.thrust_of(s)
-        ax, ay = a * s.mx, a * s.my
+        """One tick of ship motion, no momentum (V1): v = speed x input (x carrier) + the conveyor's carry under the
+        ship's centre, capped at CAP; then the wall slide on the ship mask (the component into a wall is dropped).
+        No input = no motion the same tick (except what a conveyor carries)."""
+        sp = self.speed_of(s)
+        vx, vy = sp * s.mx, sp * s.my
         c = self.arena.current_at(s.x, s.y)
-        if c is not None:  # a ley current adds its push to the thrust (the tile under the centre at the tick start)
-            ax += CURRENT * c[0]
-            ay += CURRENT * c[1]
-        e = math.exp(-DRAG * dt)
-        ix, iy = ax / DRAG, ay / DRAG  # terminal velocity for this input
-        nvx, nvy = ix + (s.vx - ix) * e, iy + (s.vy - iy) * e
-        dx = ix * dt + (s.vx - ix) * (1 - e) / DRAG
-        dy = iy * dt + (s.vy - iy) * (1 - e) / DRAG
-        sp = math.hypot(nvx, nvy)
-        if sp > MAX_SPEED:
-            nvx, nvy = nvx / sp * MAX_SPEED, nvy / sp * MAX_SPEED
-        step = math.hypot(dx, dy)
-        if step > MAX_SPEED * dt:
-            dx, dy = dx / step * MAX_SPEED * dt, dy / step * MAX_SPEED * dt
-        s.vx, s.vy = nvx, nvy
-        self._slide(s, s.x + dx, s.y + dy)
+        if c is not None:
+            vx += CARRY * c[0]
+            vy += CARRY * c[1]
+        m = math.hypot(vx, vy)
+        if m > CAP:
+            vx, vy = vx / m * CAP, vy / m * CAP
+        s.vx, s.vy = vx, vy
+        self._slide(s, s.x + vx * dt, s.y + vy * dt)
 
     def _slide(self, s, nx, ny):
         ar = self.arena
@@ -892,39 +889,31 @@ class Game(BaseGame):
             hit = False
             tx0, ty0 = int((nx - R) // TILE), int((ny - R) // TILE)
             tx1, ty1 = int((nx + R) // TILE), int((ny + R) // TILE)
+            near = []
             for cy in range(ty0, ty1 + 1):
                 for cx in range(tx0, tx1 + 1):
-                    if not ar.wall(cx, cy):
-                        continue
-                    px, py, touched = circle_rect_push(nx, ny, R, (cx * TILE, cy * TILE, TILE, TILE))
-                    if not touched:
-                        continue
-                    hit = True
-                    ox, oy = px - nx, py - ny
-                    d = math.hypot(ox, oy)
-                    if d > 1e-9:
-                        nxn, nyn = ox / d, oy / d
-                        vn = s.vx * nxn + s.vy * nyn
-                        if vn < 0:  # moving into the wall: that component goes (a warded one sends it back)
-                            k = 1.0 + (WARD_BOUNCE if ar.ward[cy * ar.cols + cx] else 0.0) \
-                                if 0 <= cx < ar.cols and 0 <= cy < ar.rows else 1.0
-                            s.vx -= k * vn * nxn
-                            s.vy -= k * vn * nyn
-                    nx, ny = px, py
+                    if ar.blocks_ship(cx, cy):
+                        qx = min(max(nx, cx * TILE), cx * TILE + TILE) - nx
+                        qy = min(max(ny, cy * TILE), cy * TILE + TILE) - ny
+                        near.append((qx * qx + qy * qy, cy, cx))
+            near.sort()  # the nearest face first: a flat run of wall never snags on the seam between two tiles
+            for _d2, cy, cx in near:
+                px, py, touched = circle_rect_push(nx, ny, R, (cx * TILE, cy * TILE, TILE, TILE))
+                if not touched:
+                    continue
+                hit = True
+                ox, oy = px - nx, py - ny
+                d = math.hypot(ox, oy)
+                if d > 1e-9:
+                    nxn, nyn = ox / d, oy / d
+                    vn = s.vx * nxn + s.vy * nyn
+                    if vn < 0:  # moving into the wall: that component goes (bounce walls stop ships too)
+                        s.vx -= vn * nxn
+                        s.vy -= vn * nyn
+                nx, ny = px, py
             if not hit:
                 break
         s.x, s.y = nx, ny
-
-    def _start_fall(self, s):
-        s.fall = FALL_TIME
-        s.vx = s.vy = 0.0
-        s.fire = False
-        if s.carry is not None:  # nobody can reach a banner over a chasm: it goes home (the neutral one to its stand)
-            f = self.flags[s.carry]
-            s.carry = None
-            self._home(f)
-            self._event("flag", e="returned", tm=f["team"], who=None)
-        self._event("fall", x=s.x, y=s.y, pid=s.pid, tm=s.team)
 
     # ------------------------------------------------------------ the arcane bolt
     def _fire(self, s):
@@ -940,14 +929,14 @@ class Game(BaseGame):
         self.bolts.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": ox, "y": oy,
                            "vx": math.cos(a) * BOLT["speed"], "vy": math.sin(a) * BOLT["speed"], "life": BOLT_LIFE})
         s.shots += 1
-        self._event("shot", x=ox, y=oy, tm=s.team, pid=s.pid)
+        self._event("shot", pid=s.pid)  # N2: the client only plays a sound for it
 
     def _buckets(self):
-        """T4: the bolt-hit candidates by HIT_CELL cell, built once a tick: live skiffs (alive, not falling) and the
+        """T4: the bolt-hit candidates by HIT_CELL cell, built once a tick: live skiffs and the
         traps. A bolt's swept box only visits the cells it overlaps (the box reject and the hit test are unchanged)."""
         grid: dict = {}
         for s in self.skiffs.values():
-            if s.alive and s.fall <= 0:
+            if s.alive:
                 grid.setdefault((int(s.x // HIT_CELL), int(s.y // HIT_CELL)), [[], []])[0].append(s)
         for m in self.mines:
             grid.setdefault((int(m["x"] // HIT_CELL), int(m["y"] // HIT_CELL)), [[], []])[1].append(m)
@@ -982,13 +971,18 @@ class Game(BaseGame):
                 if t is not None and t < best:
                     best, trap = t, m
             for s in ss:
-                if s.team == b["tm"] or not s.alive or s.fall > 0:
+                if s.team == b["tm"] or not s.alive:
                     continue
                 if s.x < lx - HIT_R or s.x > hx + HIT_R or s.y < ly - HIT_R or s.y > hy + HIT_R:
                     continue
                 t = seg_circle_hit(x1, y1, x2, y2, s.x, s.y, HIT_R)
                 if t is not None and t < best:
                     best, who, trap = t, s, None
+            if best <= 1.0 and who is None and trap is None and self._reflect(b, x1, y1, x2, y2):
+                b["life"] -= dt  # off a bounce wall: it flies on (within its range)
+                if b["life"] > 0:
+                    live.append(b)
+                continue
             if best <= 1.0:
                 px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
                 if trap is not None:
@@ -1011,6 +1005,29 @@ class Game(BaseGame):
             if b["life"] > 0:
                 live.append(b)
         self.bolts = live
+
+    def _reflect(self, p, x1, y1, x2, y2, vx="vx", vy="vy") -> bool:
+        """Rules v2: a laser (or seeker) that meets a bounce wall reflects (angle of reflection) and flies on; a plain
+        wall stops it. Moves p to the face and turns it; False when the wall hit is not a bounce wall."""
+        ar = self.arena
+        w = ar.ray_n(x1, y1, x2, y2)
+        if w is None:
+            return False
+        t, nx, ny = w
+        px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+        cx, cy = int((px - nx * 0.5) // TILE), int((py - ny * 0.5) // TILE)
+        if not (0 <= cx < ar.cols and 0 <= cy < ar.rows) or not ar.ward[cy * ar.cols + cx]:
+            return False
+        p["x"], p["y"] = px + nx * 0.01, py + ny * 0.01
+        if vx is not None:
+            if nx:
+                p[vx] = -p[vx]
+            if ny:
+                p[vy] = -p[vy]
+        else:  # a seeker: its heading
+            dx, dy = math.cos(p["a"]), math.sin(p["a"])
+            p["a"] = math.atan2(-dy if ny else dy, -dx if nx else dx)
+        return True
 
     # ------------------------------------------------------------ specials (step 7)
     def _special(self, s):
@@ -1044,7 +1061,7 @@ class Game(BaseGame):
             best = w[0] if w is not None else 1.0
             who = None
             for e in self.skiffs.values():
-                if e.team == s.team or not e.alive or e.fall > 0:
+                if e.team == s.team or not e.alive:
                     continue
                 t = seg_circle_hit(x, y, x2, y2, e.x, e.y, hr)
                 if t is not None and t < best:
@@ -1076,7 +1093,7 @@ class Game(BaseGame):
         hw, hh = BOT_SCREEN
         best, bd = None, math.inf
         for e in self.skiffs.values():
-            if e.team == s.team or not e.alive or e.fall > 0:
+            if e.team == s.team or not e.alive:
                 continue
             if abs(e.x - s.x) > hw or abs(e.y - s.y) > hh or not self.arena.los(s.x, s.y, e.x, e.y):
                 continue
@@ -1095,7 +1112,7 @@ class Game(BaseGame):
         ox, oy = s.x + math.cos(a) * (R + 4), s.y + math.sin(a) * (R + 4)
         self.wisps.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": ox, "y": oy, "a": a,
                            "tgt": tgt.pid if tgt is not None else None, "life": SEEKER["life"]})
-        self._event("wisp", x=ox, y=oy, tm=s.team, pid=s.pid)
+        self._event("wisp", pid=s.pid)
 
     def _room_cap(self):
         """T4: a new wisp or flask may push the room past 200 live projectiles: the oldest bolt goes."""
@@ -1108,7 +1125,7 @@ class Game(BaseGame):
         live = []
         for w in self.wisps:
             t = self.skiffs.get(w["tgt"]) if w["tgt"] is not None else None
-            if t is not None and (not t.alive or t.fall > 0):
+            if t is not None and (not t.alive):
                 w["tgt"], t = None, None
             if t is not None and check and not ar.los(w["x"], w["y"], t.x, t.y):
                 w["tgt"], t = None, None  # lost behind a rampart: it flies on straight
@@ -1122,11 +1139,16 @@ class Game(BaseGame):
             best = 2.0 if best is None else best
             who = None
             for e in self.skiffs.values():
-                if e.team == w["tm"] or not e.alive or e.fall > 0:
+                if e.team == w["tm"] or not e.alive:
                     continue
                 h = seg_circle_hit(x1, y1, x2, y2, e.x, e.y, R + SEEKER["r"])
                 if h is not None and h < best:
                     best, who = h, e
+            if best <= 1.0 and who is None and self._reflect(w, x1, y1, x2, y2, None, None):
+                w["life"] -= dt
+                if w["life"] > 0:
+                    live.append(w)
+                continue
             if best <= 1.0:
                 px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
                 if who is None:
@@ -1144,8 +1166,8 @@ class Game(BaseGame):
         self.wisps = live
 
     def _throw(self, s):
-        """Fire flask: lobbed toward the aim point (at most 7 tiles), landing there after 0.5 s unless a rampart
-        bounces it (restitution 0.6); it bursts 1.0 s after the throw."""
+        """Fire flask: lobbed toward the aim point (at most 7 tiles) over low walls, landing there after 0.5 s unless a
+        wall bounces it (restitution 0.6); it bursts 0.5 s after the throw (Rules v2)."""
         mine = [f for f in self.flasks if f["o"] == s.pid]
         if len(mine) >= GRENADE["per_ship"]:
             self.flasks.remove(mine[0])  # T4: <= 2 a skiff
@@ -1163,7 +1185,7 @@ class Game(BaseGame):
         self.pid_seq += 1
         self.flasks.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "vx": (tx - s.x) / fl,
                             "vy": (ty - s.y) / fl, "fly": fl, "fuse": GRENADE["fuse"]})
-        self._event("toss", x=s.x, y=s.y, tm=s.team, pid=s.pid)
+        self._event("toss", pid=s.pid)
 
     def _fly_flasks(self, dt):
         ar = self.arena
@@ -1194,7 +1216,7 @@ class Game(BaseGame):
         self.flasks = live
 
     def splash(self, d) -> float:
-        """Fire flask damage at d px from the burst: 50 at the centre down to 20 at 64 px, none beyond."""
+        """Fire flask damage at d px from the burst: 70 at the centre down to 30 at 64 px, none beyond."""
         g = GRENADE
         return 0.0 if d > g["splash"] else g["max"] - (g["max"] - g["min"]) * d / g["splash"]
 
@@ -1202,7 +1224,7 @@ class Game(BaseGame):
         o = self.skiffs.get(f["o"])
         self._event("burst", x=f["x"], y=f["y"], tm=f["tm"], pid=f["o"])
         for e in self.skiffs.values():
-            if not e.alive or e.fall > 0 or (e.team == f["tm"] and e.pid != f["o"]):
+            if not e.alive or (e.team == f["tm"] and e.pid != f["o"]):
                 continue  # enemies and the thrower (your own flask hurts you), never teammates
             d = dist(f["x"], f["y"], e.x, e.y)
             if d > GRENADE["splash"] or not self.arena.los(f["x"], f["y"], e.x, e.y):
@@ -1248,7 +1270,7 @@ class Game(BaseGame):
                 continue
             who = None
             for e in self.skiffs.values():
-                if e.team != m["tm"] and e.alive and e.fall <= 0 and abs(e.x - m["x"]) <= reach \
+                if e.team != m["tm"] and e.alive and abs(e.x - m["x"]) <= reach \
                         and abs(e.y - m["y"]) <= reach and dist(e.x, e.y, m["x"], m["y"]) <= reach:
                     who = e
                     break
@@ -1273,14 +1295,14 @@ class Game(BaseGame):
         return out
 
     def damage(self, v, amount, by, weapon):
-        if not v.alive or v.fall > 0 or v.shield > 0 or amount <= 0:
+        if not v.alive or v.shield > 0 or amount <= 0:
             return
         v.hp -= amount
         if v.hp <= 0:
             self._kill(v, by, weapon)
 
     def _kill(self, v, by, weapon):
-        v.alive, v.hp, v.respawn, v.fall = False, 0, RESPAWN, 0.0
+        v.alive, v.hp, v.respawn = False, 0, RESPAWN
         v.vx = v.vy = 0.0
         v.fire = v.fire2 = False
         v.deaths += 1
@@ -1333,7 +1355,7 @@ class Game(BaseGame):
                 else:
                     f["x"], f["y"] = c.x, c.y
         for s in self.skiffs.values():
-            if not s.alive or s.fall > 0:
+            if not s.alive:
                 continue
             for f in self.flags:
                 if f["state"] not in ("home", "dropped") or dist(s.x, s.y, f["x"], f["y"]) > FLAG_TOUCH:
@@ -1380,7 +1402,7 @@ class Game(BaseGame):
         for ob in self.obelisks:
             near, guard = set(), set()
             for s in self.skiffs.values():
-                if not s.alive or s.fall > 0:
+                if not s.alive:
                     continue
                 d = dist(s.x, s.y, ob["x"], ob["y"])
                 if d <= OBELISK_GUARD:
@@ -1456,8 +1478,6 @@ class Game(BaseGame):
                 p["sh"] = 1
             if s.carry is not None:
                 p["fl"] = s.carry
-            if s.fall > 0:
-                p["fa"] = round(1 - s.fall / FALL_TIME, 2)
             skiffs.append(p)
         bolts = [[b["id"], round(b["x"]), round(b["y"]), round(b["vx"]), round(b["vy"]), b["tm"]]
                  for b in self.bolts]
@@ -1493,7 +1513,7 @@ class Game(BaseGame):
         return {"arena": ar.name, "blurb": ARENAS[ar.name]["blurb"], "tile": TILE, "grid": ar.grid, "w": ar.w,
                 "h": ar.h, "stands": [[round(x), round(y)] for x, y in ar.stand], "base_zone": BASE_ZONE,
                 "capture_r": CAPTURE_R, "screen": list(BOT_SCREEN), "teams": list(TEAM_NAMES), "phys": SKIMMER_PHYS,
-                "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "hp": HP, "respawn": RESPAWN, "fall": FALL_TIME,
+                "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "hp": HP, "respawn": RESPAWN,
                 "causes": CAUSES, "skill": self.skill, "specials": SPECIALS,
                 "special_ids": SPECIAL_IDS, "flask_flight": GRENADE["flight"], "fuse": GRENADE["fuse"],
                 "splash": GRENADE["splash"], "trap_r": MINE["r"], "mode": self.mode,
@@ -1532,7 +1552,7 @@ class Game(BaseGame):
     # ------------------------------------------------------------ bots (fair perception: the T2 screen table only)
     def _bot(self, s):
         ai = s.ai
-        if not s.alive or s.fall > 0:
+        if not s.alive:
             s.fire = s.fire2 = False
             s.mx = s.my = 0.0
             ai["first"].clear()
@@ -1543,7 +1563,7 @@ class Game(BaseGame):
         foes = []
         for pid in sorted(seen_now):  # a set of pid strings: sorted so a seeded match replays
             e = self.skiffs.get(pid)
-            if e is None or not e.alive or e.fall > 0:
+            if e is None or not e.alive:
                 continue
             ai["first"].setdefault(pid, self.t)
             mem.saw(pid, self.t, e.x, e.y, e.vx, e.vy, carry=e.carry is not None, low=e.hp < 50)
@@ -1634,7 +1654,7 @@ class Game(BaseGame):
         return ar.open_near(*ar.tile(clamp(goal[0], 1, ar.w - 1), clamp(goal[1], 1, ar.h - 1)))
 
     def _bot_steer(self, s, goal):
-        """Thrust toward the next tile down a fixed goal's field (O(1) a tick), braking for chasms ahead. T3b: a goal
+        """Thrust toward the next tile down a fixed goal's field (O(1) a tick), T3b: a goal
         on a fixed tile (stands, obelisks) uses its own field; a moving target (a foe, a dropped banner, a random
         spot) is steered at straight when it is within STRAIGHT in open sight, else via the field of the fixed goal
         nearest it. A field still being built: head straight for the target meanwhile."""
@@ -1672,26 +1692,22 @@ class Game(BaseGame):
                 tx, ty = (nxt[0] + 0.5) * TILE, (nxt[1] + 0.5) * TILE
         dx, dy = tx - s.x, ty - s.y
         d = math.hypot(dx, dy)
-        vmax = self.thrust_of(s) / DRAG
-        # slow down near the goal itself; between waypoints keep the speed up
-        near = dist(s.x, s.y, *goal)
-        want = min(vmax, math.sqrt(2 * self.thrust_of(s) * max(0.0, near - 8))) if near < 3 * TILE else vmax
-        if d < 1:
-            dvx, dvy = -s.vx, -s.vy
-        else:
-            dvx, dvy = dx / d * want - s.vx, dy / d * want - s.vy
-        # hold the wanted velocity against drag, and correct toward it
-        ux, uy = dvx * 4 + (dx / d * want if d >= 1 else 0) * DRAG, dvy * 4 + (dy / d * want if d >= 1 else 0) * DRAG
-        # a chasm along the drift of the next 0.4 s: brake against the velocity
-        sp = math.hypot(s.vx, s.vy)
-        if sp > 30:
-            for k in (0.1, 0.2, 0.3, 0.4):
-                if ar.chasm_at(s.x + s.vx * k, s.y + s.vy * k):
-                    return -s.vx / sp, -s.vy / sp
-        m = math.hypot(ux, uy)
-        if m < 25:
+        # no momentum (V1): the same rule as a player, full speed toward the next tile, stop on the goal itself
+        if d < 2 or dist(s.x, s.y, *goal) < 4:
             return 0.0, 0.0
-        return ux / m, uy / m
+        ux, uy = dx / d, dy / d
+        c = ar.current_at(s.x, s.y)
+        if c is not None:  # on a conveyor: the input that makes speed x input + carry point along the way
+            sp = self.speed_of(s)
+            cx_, cy_ = CARRY * c[0], CARRY * c[1]
+            dc = ux * cx_ + uy * cy_
+            disc = dc * dc - CARRY * CARRY + sp * sp
+            k = dc + math.sqrt(disc) if disc >= 0 else sp
+            vx, vy = k * ux - cx_, k * uy - cy_
+            m = math.hypot(vx, vy)
+            if m > 1e-9:
+                return vx / m, vy / m
+        return ux, uy
 
 
 def phys_json() -> str:

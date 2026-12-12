@@ -3,11 +3,11 @@ left-right, so both teams get the same ground. One character per 32 px tile:
 
   .  flagstones (open)
   #  stone rampart: stops skiffs, bolts and sight
-  o  chasm: shots and sight pass over it; a skiff whose centre is over it falls (0.6 s) and dies
+  o  low wall (v2, was a chasm): blocks ships; shots and sight pass over it (no holes, no falling)
   1  the left team's banner stand (open ground; mirrored it becomes 2, the right team's)
   s  a spawn spot of the left team (open ground; mirrored: t)
-  %  warded rampart: a rampart that bounces a skiff back (SKIMMER_PHYS ward_bounce) instead of letting it slide
-  > < ^ v  ley current: open ground that pushes a skiff along the arrow (SKIMMER_PHYS current); mirrored > <-> <
+  %  bounce wall (v2): stops ships like any wall; lasers and seekers reflect off it
+  > < ^ v  conveyor: open ground that carries a ship along the arrow at SKIMMER_PHYS carry; mirrored > <-> <
   p q r w  a portal stone: each letter appears exactly twice (mirroring makes the pair); a skiff that drives onto
      one comes out of the other, then can't use a stone for PORTAL_CD s; a banner carrier can't use them
   n  the neutral banner stand (open ground; the stand is the middle of its n tiles, so one on the mirror line)
@@ -22,7 +22,7 @@ brief gates on comes from `skimmer_metrics.metrics()` (BFS and formulas; the tes
 TILE = 32
 WALL = "#"
 WARD = "%"
-CHASM = "o"
+LOW_WALL = "o"  # a low wall (v2: the old chasm): ships can't cross it, shots and sight pass over it
 CURRENTS = {">": (1, 0), "<": (-1, 0), "^": (0, -1), "v": (0, 1)}
 PORTALS = "pqrw"
 NEUTRAL = "n"

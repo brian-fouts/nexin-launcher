@@ -1,8 +1,9 @@
 """Skimmer Skirmish arena metrics (step 11 arena brief, docs/arcade/skimmer-skirmish.md "Binding gates"). Formula and
 BFS only: no simulation. Used by the tests (one metric table per arena) and by the level designer while drawing.
 
-Units are tiles. Lines of fire use the bolt's line (`Arena.los`: ramparts block, chasms don't), which is stricter than
-`Arena.clear_line` (a bot's steering line, also blocked by chasms); both are reported where the brief names one."""
+Units are tiles. V3 masks: paths (BFS, `Arena.passable`) treat walls and low walls as blocking; lines of fire use the
+shot mask (`Arena.los`: walls block, low walls don't), which is looser than `Arena.clear_line` (a bot's steering line,
+also blocked by low walls); both are reported where the brief names one."""
 import heapq
 import math
 import time
@@ -174,42 +175,8 @@ def metrics(name):
     seen = [p for p in near_enemy if ar.los(*tc(p), *ar.stand[1])]
     m["cover_seen"] = len(seen) / len(near_enemy)
     m["path"] = path
-    # gate 7: hazards
-    holes = [t for t in tiles if ar.hole[t[1] * cols + t[0]]]
-    spots = [s0, s1] + [ar.tile(*p) for t in (0, 1) for p in ar.spawns[t]]
-    m["chasm_near_base"] = [h for h in holes for s in spots if tdist(h, s) <= 3]
-    bad_cur = []
-    for t in tiles:
-        c = ar.cur[t[1] * cols + t[0]]
-        if c is None:
-            continue
-        for k in range(1, 5):
-            x, y = t[0] + c[0] * k, t[1] + c[1] * k
-            if ar.wall(x, y):
-                break
-            if ar.hole[y * cols + x]:
-                bad_cur.append(t)
-                break
-    m["current_to_chasm"] = bad_cur
-    bad_ward = []
-    for t in tiles:
-        if not ar.ward[t[1] * cols + t[0]]:
-            continue
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            if ar.wall(t[0] + dx, t[1] + dy):
-                continue  # not a face
-            for k in range(1, 5):
-                x, y = t[0] + dx * k, t[1] + dy * k
-                if ar.wall(x, y):
-                    break
-                if ar.hole[y * cols + x]:
-                    bad_ward.append(t)
-                    break
-    m["ward_to_chasm"] = bad_ward
-    # (not a numbered gate, same spirit as 7) a skiff keeps its velocity through a portal stone: no chasm within 3
-    # tiles of a stone, whichever way it comes out
-    stones = [(i % cols, i // cols) for i in ar.portal]
-    m["stone_to_chasm"] = [s for s in stones if any(tdist(s, h) <= 3 for h in holes)]
+    # gate 7 (falls) is gone in v2: no holes, nothing to fall into (owner 2026-12-13)
+    holes = [t for t in tiles if ar.low[t[1] * cols + t[0]]]
     # gate 8: pieces
     chars = "".join(grid)
     half = cols // 2
@@ -219,7 +186,7 @@ def metrics(name):
         "portal_pairs": len({c for c in chars if c in sk.PORTALS}),
         "neutral": "n" in chars,
         "obelisks": len(ar.obelisks),
-        "chasms": len(holes),
+        "low_walls": len(holes),
     }
     m["obelisk_d"] = sorted(round(min(sk.dist(*o, *ar.stand[0]), sk.dist(*o, *ar.stand[1])) / sk.TILE, 1)
                             for o in ar.obelisks)
@@ -261,11 +228,8 @@ def table(m) -> str:
         ("wisp lane per half (>= 10)", " / ".join(f"{w:.1f}" for w in m["wisp_lane"])),
         ("route tiles > 4 from a rampart", str(len(m["no_cover"]))),
         ("approach seen by the stand (<= 60%)", f"{m['cover_seen'] * 100:.0f}%"),
-        ("chasm <= 3 of stand/spawn", str(len(m["chasm_near_base"]))),
-        ("current -> chasm < 4 / ward / stone", f"{len(m['current_to_chasm'])} / {len(m['ward_to_chasm'])} / "
-                                                   f"{len(m['stone_to_chasm'])}"),
         ("pieces", f"currents {p['currents']}, ward groups/side {p['wards_per_side']}, portal pairs "
-                   f"{p['portal_pairs']}, neutral {p['neutral']}, obelisks {p['obelisks']}, chasm tiles {p['chasms']}"),
+                   f"{p['portal_pairs']}, neutral {p['neutral']}, obelisks {p['obelisks']}, low-wall tiles {p['low_walls']}"),
         ("obelisk d to nearest stand (>= 8)", " ".join(f"{d:.1f}" for d in m["obelisk_d"])),
         ("goals (<= 64) / Arena() load ms", f"{m['goals']} / {m['load_ms']:.1f}"),
         ("fields ms: 4 stand / all", f"{m['stand_fields_ms']:.1f} / {m['all_fields_ms']:.0f}"),

@@ -55,13 +55,16 @@ def fresh(g):
     g._sight_at = -1
 
 
-# ------------------------------------------------------------------------------- physics (Rules: movement)
+# ------------------------------------------------------------------------------- physics (Rules v2: movement)
 def test_phys_constants_match_the_rules():
+    """Rules v2 Done means 1: speed 240, carrier 2/3, carry 200, cap 480; V1: cap / tick <= half a tile."""
     p = sk.SKIMMER_PHYS
-    assert (p["thrust"], p["drag"], p["max_speed"], p["radius"], p["carrier_thrust"], p["current"]) == \
-        (480.0, 2.0, 450.0, 12.0, 0.75, 400.0)
-    assert sk.V_MAX == 240.0
-    assert p["max_speed"] / p["tick"] < p["tile"] / 2  # T5: no tunnelling
+    assert set(p) == {"tile", "tick", "speed", "carrier", "carry", "cap", "radius"}
+    assert (p["speed"], p["carrier"], p["carry"], p["cap"], p["radius"]) == (240.0, 2 / 3, 200.0, 480.0, 12.0)
+    assert p["speed"] * p["carrier"] == pytest.approx(160)
+    assert p["speed"] * p["carrier"] <= p["carry"] < p["speed"]  # a carrier can't climb a conveyor, a ship can
+    assert p["speed"] + p["carry"] <= p["cap"]
+    assert p["cap"] / p["tick"] <= p["tile"] / 2  # V1 / T5: no tunnelling without sub-steps
 
 
 def test_phys_fixture_matches_the_module():
@@ -80,91 +83,144 @@ def coast(g, s, ticks, **msg):
         g.move(s, DT)
 
 
-def test_top_speed_and_time_to_ninety_percent():
+def test_full_speed_from_the_first_tick_and_release_stops_the_next():
+    """No momentum: a held key moves at 240 px/s from its first tick; released, the ship stops that tick."""
     g, a, _ = duel()
-    put(a, 2, 1)
-    n = round(math.log(10) / sk.DRAG * 30)  # 1.15 s
-    coast(g, a, n, mx=1, my=0)
-    assert a.vx == pytest.approx(0.9 * sk.V_MAX, abs=3)
-    coast(g, a, 60, mx=1, my=0)  # hits the east wall: speed goes to 0 into it (slide), so check terminal earlier
-    a.vx = 0.0
-    put(a, 2, 1)
-    coast(g, a, 150, mx=1, my=0)
-    # a wall stopped it; recheck terminal speed on an unbounded integration
-    vx = 0.0
-    e = math.exp(-sk.DRAG * DT)
-    for _ in range(300):
-        vx = sk.THRUST / sk.DRAG + (vx - sk.THRUST / sk.DRAG) * e
-    assert vx == pytest.approx(240, abs=0.01)
-
-
-def test_coast_and_brake_distances_match_the_formulas():
-    f = sk.stop_distances()
-    assert f["coast"] == pytest.approx(120, abs=0.5) and f["brake"] == pytest.approx(37, abs=0.5)
-    g, a, _ = duel()
-    put(a, 3, 1, vx=sk.V_MAX)
+    put(a, 3, 1)
     x0 = a.x
-    coast(g, a, 300)  # no thrust: drag only
-    assert a.x - x0 == pytest.approx(f["coast"], abs=2)
-    put(a, 3, 1, vx=sk.V_MAX)
-    x0, far, n = a.x, 0.0, 0
-    while a.vx > 0 and n < 60:
-        coast(g, a, 1, mx=-1, my=0)
-        far = max(far, a.x - x0)
-        n += 1
-    assert far == pytest.approx(f["brake"], abs=2)
-    assert n / 30 == pytest.approx(f["brake_t"], abs=1 / 30 + 0.01)
+    coast(g, a, 1, mx=1, my=0)
+    assert a.x - x0 == pytest.approx(240 * DT) and a.vx == 240
+    coast(g, a, 9, mx=1, my=0)
+    assert a.x - x0 == pytest.approx(240 * 10 * DT)
+    x1 = a.x
+    coast(g, a, 1)  # released
+    assert a.x == x1 and a.vx == 0 and a.vy == 0
+    coast(g, a, 5)
+    assert a.x == x1
 
 
-def test_speed_clamped_and_carrier_slower():
-    g, a, b = duel()
-    put(a, 3, 1, vx=900)
-    coast(g, a, 1)
-    assert math.hypot(a.vx, a.vy) <= sk.MAX_SPEED + 1e-6
+def test_diagonal_is_normalised_and_the_carrier_is_slower():
+    g, a, _ = duel()
+    put(a, 8, 8)
+    hold(g, a, mx=1, my=1)  # the server normalises the input (S2)
+    g.move(a, DT)
+    assert math.hypot(a.vx, a.vy) == pytest.approx(240)
     a.carry = 1
-    assert g.thrust_of(a) / sk.DRAG == pytest.approx(180)
+    put(a, 8, 8)
+    g.move(a, DT)
+    assert math.hypot(a.vx, a.vy) == pytest.approx(160) and g.speed_of(a) == pytest.approx(160)
 
 
-def test_carrier_against_a_current_is_pushed_back():
-    # Done means 6: terminal speed of a carrier thrusting against a current = (0.75 a - c) / k <= 0
+def test_carrier_against_a_conveyor_makes_no_headway():
+    # Rules v2 Done means 2: carrier 160 - 200 = -40 px/s (pushed back), a ship 240 - 200 = 40 px/s
     p = sk.SKIMMER_PHYS
-    assert (p["thrust"] * p["carrier_thrust"] - p["current"]) / p["drag"] <= 0
-    assert (p["thrust"] - p["current"]) / p["drag"] == pytest.approx(40)
+    assert p["speed"] * p["carrier"] - p["carry"] <= 0
+    assert p["speed"] - p["carry"] == pytest.approx(40)
 
 
 def test_wall_slide_keeps_the_parallel_speed():
     g, a, _ = duel()
-    # row 0 is the top rampart: drift up-right into it
-    put(a, 5, 1, vx=200, vy=-200)
-    a.y = TILE + sk.R + 1
-    coast(g, a, 3, mx=0, my=-1)
-    assert a.y >= TILE + sk.R - 0.01  # never inside the rampart
-    assert a.vy == pytest.approx(0, abs=1e-6) or a.vy > 0
-    assert a.vx > 150  # sliding along it
+    put(a, 5, 1)
+    a.y = TILE + sk.R  # row 0 is the top wall, touching it: push up-right into it
+    hold(g, a, mx=1, my=-1)
+    for _ in range(3):
+        x0 = a.x
+        g.move(a, DT)
+        assert a.y >= TILE + sk.R - 0.01  # never inside the wall
+        assert a.vy == pytest.approx(0, abs=1e-6) and a.x - x0 == pytest.approx(240 / math.sqrt(2) * DT)
 
 
-def test_no_tunnelling_at_max_speed():
+def test_no_tunnelling_at_the_cap():
+    """V1: at the cap (speed + carry <= 480 px/s = 16 px a tick) nothing crosses a one-tile wall."""
     g, a, _ = duel()
-    put(a, 9, 14, vx=sk.MAX_SPEED)  # the rampart column at x = 10 (rows 13-15)
+    put(a, 9, 14)  # the wall column at x = 10 (rows 13-15)
     for _ in range(30):
+        a.mx, a.my = 1.0, 0.0
         g.move(a, DT)
         assert a.x < 10 * TILE - sk.R + 0.01
+    a.mx, a.my = 10.0, 0.0  # an input past 1 (never from command(), which clamps) is still capped
+    g.move(a, DT)
+    assert math.hypot(a.vx, a.vy) <= sk.CAP + 1e-9 and a.x < 10 * TILE - sk.R + 0.01
 
 
-def test_chasm_fall_then_death_then_respawn_with_shield():
-    g, a, _ = duel()
-    # the chasm block at tiles (12..14, 10..11)
-    put(a, 11, 10, vx=200)
-    a.x = 12 * TILE - 2  # the centre about to cross the edge
-    for _ in range(3):
+def test_low_walls_block_ships_but_not_shots_or_sight():
+    """The old chasms are low walls (owner 2026-12-13: no holes, no falling): ships stop at them, shots pass over."""
+    g, a, b = duel()
+    ar = g.arena
+    # the low-wall block at tiles (12..14, 10..11)
+    assert ar.low[10 * ar.cols + 12] and ar.blocks_ship(12, 10) and not ar.wall(12, 10)
+    put(a, 11, 10)
+    for _ in range(30):
+        hold(g, a, mx=1, my=0)
         g.step(DT)
-    assert a.fall > 0 and a.alive
-    v = g.view("a")
-    assert any(p["id"] == "a" and "fa" in p for p in v["s"])
-    for _ in range(int(sk.FALL_TIME * 30) + 1):
+    assert a.alive and a.x <= 12 * TILE - sk.R + 0.01  # stopped at it, never fell
+    assert not hasattr(a, "fall")
+    # a bolt flies over it
+    put(b, 16, 10)
+    b.hp = sk.HP
+    for _ in range(20):
+        hold(g, a, fire=1, ax=b.x, ay=b.y)
+        hold(g, b)
         g.step(DT)
-    assert not a.alive and a.cause["w"] == "chasm" and a.cause["by"] is None
-    assert g.view("a")["me"]["cause"]["w"] == "chasm"
+    assert b.hp < sk.HP
+    assert ar.los(a.x, a.y, b.x, b.y) and not ar.clear_line(a.x, a.y, b.x, b.y)
+    assert all("fa" not in p for p in g.view("a")["s"]) and "fall" not in g.static()
+    assert "chasm" not in sk.CAUSES
+
+
+def test_every_raycast_user_passes_over_a_low_wall():
+    """V3: fire (above), ricochet, seeker sight, bot aim and enemy-trap sight all read the shot mask, so a low wall
+    never blocks them."""
+    g, a, b = duel()
+    ar = g.arena
+    put(a, 11, 10)
+    put(b, 16, 10)  # the low-wall block (12..14, 10..11) between them
+    a.y = b.y = 10.5 * TILE
+    assert g.line_of_fire(a, b.x, b.y) and ar.los(a.x, a.y, b.x, b.y)  # bot aim, seeker sight
+    b.hp = sk.HP
+    g._beam(a, 0.0)  # ricochet straight at b
+    assert b.hp == sk.HP - sk.RICOCHET["dmg"]
+    # an enemy trap 2.9 tiles away straight across the 2-tile-high low wall is seen
+    put(a, 13, 9)
+    a.y = 9.3 * TILE
+    g.mines.append({"id": 99, "o": "b", "tm": 1, "x": 13.5 * TILE, "y": 12.2 * TILE, "arm": 0.0})
+    assert [m[0] for m in g.traps_for(a)] == [99]
+
+
+@pytest.mark.parametrize("arena", list(sk.ARENA_NAMES) + ["Ley Crossing"])
+def test_no_field_goal_or_spawn_on_a_ship_blocking_tile(arena):
+    """V3: bot field goals and spawn spots are all on tiles a ship can stand on (not a wall, low wall or the edge)."""
+    ar = sk.Arena(arena)
+    for cx, cy in ar.goals:
+        assert not ar.blocks_ship(cx, cy), (arena, cx, cy)
+    for team in ar.spawns:
+        for x, y in team:
+            assert not ar.blocks_ship(int(x // TILE), int(y // TILE)), (arena, x, y)
+
+
+def test_speed_plus_carry_never_exceeds_the_cap():
+    """V1: 240 + 200 = 440 <= 480; every input on every conveyor tile of every arena stays under the cap."""
+    assert sk.SPEED + sk.CARRY <= sk.CAP
+    for name in list(sk.ARENA_NAMES) + ["Ley Crossing"]:
+        g, a, _ = duel()
+        g.arena = sk.Arena(name)
+        ar = g.arena
+        for cy in range(ar.rows):
+            for cx in range(ar.cols):
+                if ar.current_at((cx + 0.5) * TILE, (cy + 0.5) * TILE) is None:
+                    continue
+                for mx, my in ((1, 0), (-1, 0), (0, 1), (0, -1), (0.71, 0.71), (-0.71, 0.71), (0, 0)):
+                    at(a, (cx + 0.5) * TILE, (cy + 0.5) * TILE)
+                    x0, y0 = a.x, a.y
+                    ride(g, a, 1, mx, my)
+                    assert math.hypot(a.vx, a.vy) <= sk.CAP + 1e-9
+                    assert math.hypot(a.x - x0, a.y - y0) <= sk.CAP * DT + 1e-9
+
+
+def test_death_then_respawn_with_shield():
+    g, a, b = duel()
+    g._kill(a, b, "bolt")
+    assert not a.alive and a.cause["w"] == "bolt" and a.cause["by"] == "Bob"
     for _ in range(int(sk.RESPAWN * 30) + 2):
         g.step(DT)
     assert a.alive and a.shield > 0 and a.hp == sk.HP
@@ -172,9 +228,9 @@ def test_chasm_fall_then_death_then_respawn_with_shield():
 
 
 def test_shield_ends_when_leaving_the_base_zone_and_outlasts_a_duel():
-    # Done means 5: shield 3.0 s >= the Normal duel time-to-kill at 4 tiles (1.7 s)
-    ttk = sk.HP / (60 * sk.hit_chance("normal", 4 * TILE) + 14)
-    assert sk.SHIELD >= ttk and ttk == pytest.approx(1.65, abs=0.06)  # the Rules round it to 1.7
+    # Rules v2 Done means 6: shield 3.0 s >= the Normal duel at 4 tiles, 100 / (60 x 0.81 + 13.8) = 1.6 s
+    ttk = sk.HP / (60 * sk.hit_chance("normal", 4 * TILE) + 13.8)
+    assert sk.SHIELD >= ttk and ttk == pytest.approx(1.6, abs=0.05)
     g, a, _ = duel()
     a.shield = sk.SHIELD
     sx, sy = g.arena.stand[0]
@@ -210,7 +266,7 @@ def test_mana_drains_per_shot_and_regenerates():
 def test_full_bar_is_twenty_shots_in_four_seconds():
     assert sk.MANA_MAX / sk.BOLT["mana"] == 10  # bar alone; with regen 25/s over 4 s it is 20 shots
     assert (sk.MANA_MAX + sk.MANA_REGEN * 4) / sk.BOLT["mana"] == 20
-    assert sk.BOLT_LIFE == pytest.approx(0.59, abs=0.01)
+    assert sk.BOLT["speed"] == 800 and sk.BOLT_LIFE == pytest.approx(0.44, abs=0.01)  # Rules v2
 
 
 def test_hundred_fire_messages_in_one_tick_fire_once():
@@ -367,15 +423,6 @@ def test_dropped_banner_pickup_delay_return_and_auto_return():
     assert f["state"] == "home"
 
 
-def test_carrier_falling_into_a_chasm_sends_the_banner_home():
-    g, a, _ = duel()
-    a.carry = 1
-    g.flags[1].update(state="carried", pid="a")
-    put(a, 12, 10)
-    g.step(DT)
-    assert a.fall > 0 and a.carry is None and g.flags[1]["state"] == "home"
-
-
 def test_carrier_hint_at_most_once_per_match():
     g, a, _ = duel()
     assert g.carrier_hint(a, "portal") is True
@@ -434,12 +481,12 @@ def test_summary_only_after_the_end_with_kills_per_weapon():
 
 
 # ------------------------------------------------------------------------------- no fog (owner 2026-12-12), T2, N1
-def test_ray_dda_blocks_on_ramparts_not_chasms():
+def test_ray_dda_blocks_on_walls_not_low_walls():
     ar = sk.Arena("Sunken Courtyard")
     y = 14.5 * TILE
     assert ar.ray(9.5 * TILE, y, 11.5 * TILE, y) is not None  # the rampart at x = 10
     yc = 10.5 * TILE
-    assert ar.ray(11.5 * TILE, yc, 15.5 * TILE, yc) is None  # over the chasm
+    assert ar.ray(11.5 * TILE, yc, 15.5 * TILE, yc) is None  # over the low wall
     assert ar.ray(5 * TILE, 5 * TILE, 5 * TILE, 5 * TILE) is None
     # a diagonal through a corner: tile (10, 13) is a rampart
     assert ar.ray(9.5 * TILE, 12.5 * TILE, 10.5 * TILE, 13.5 * TILE) is not None
@@ -456,7 +503,7 @@ def test_no_fog_everyone_sees_every_skiff_and_bolt():
         g.step(DT)
     v = g.view("a", 0)
     assert "b" in {p["id"] for p in v["s"]} and v["b"]
-    assert any(e["k"] == "shot" and "x" in e for e in v["ev"])
+    assert any(e["k"] == "shot" and e["pid"] == "b" for e in v["ev"])
     assert "fog" not in g.static()
 
 
@@ -554,9 +601,10 @@ def test_bot_reaction_time_before_the_first_shot():
 
 
 # ------------------------------------------------------------------------------- bot skill (closed form)
-@pytest.mark.parametrize("skill,table", [("easy", (0.52, 0.28, 0.19)), ("normal", (0.79, 0.47, 0.32)),
-                                         ("hard", (0.97, 0.73, 0.54))])
+@pytest.mark.parametrize("skill,table", [("easy", (0.50, 0.24, 0.15)), ("normal", (0.81, 0.45, 0.27)),
+                                         ("hard", (0.87, 0.65, 0.41))])
 def test_bot_hit_chance_matches_the_rules_table(skill, table):
+    """Rules v2 Done means 5, on the strafing reference target (240 px/s, reversing every 1.0 s)."""
     for tiles, want in zip((4, 8, 12), table):
         assert sk.hit_chance(skill, tiles * TILE) == pytest.approx(want, abs=0.03)
 
@@ -565,15 +613,26 @@ def test_normal_bot_lands_forty_to_fifty_percent_at_eight_tiles():
     assert 0.40 <= sk.hit_chance("normal", 8 * TILE) <= 0.50
 
 
+def test_strafing_reference_target():
+    """Rules v2: lateral move v t when the next reversal r >= t, else v (2r - t); hitscan (t = 0) can't be dodged."""
+    assert sk.REF_V_PERP == 240 and sk.REF_REVERSE == 1.0
+    assert sk.strafe_move(0.3, 0.5) == pytest.approx(72)
+    assert sk.strafe_move(0.3, 0.1) == pytest.approx(240 * (0.2 - 0.3))
+    assert sk.strafe_move(2.5, 0.25) == pytest.approx(240 * (0.25 - 1.0 + 1.0 - 0.25))  # two reversals
+    assert sk.ricochet_hit("normal", 3 * TILE) == pytest.approx(0.98, abs=0.01)
+    # a bank shot keeps the angle error over its whole path: the same hit chance as a straight shot that long
+    assert sk.hit_chance("normal", 4 * TILE, path=8 * TILE) < sk.hit_chance("normal", 4 * TILE)
+
+
 def test_bot_aim_applies_its_lead_fraction():
     g = game(bot_skill="normal")
     bot = g.add_bot(0)
     s = g.skiffs[bot]
     put(s, 5, 5)
     tx, ty = s.x + 8 * TILE, s.y
-    ax, ay = g.bot_aim(s, tx, ty, 0.0, 120.0)
+    ax, ay = g.bot_aim(s, tx, ty, 0.0, 240.0)
     tf = 8 * TILE / sk.BOLT["speed"]
-    assert ay - ty == pytest.approx(0.8 * 120 * tf)  # bias (1 - lead) v d / speed is what the hit model uses
+    assert ay - ty == pytest.approx(0.9 * 240 * tf)  # lead x v t: the hit model's lead (current velocity)
     assert ax == pytest.approx(tx)
 
 
@@ -587,11 +646,11 @@ def test_bot_aim_error_is_the_skill_spread():
     g.rng.gauss = lambda mu, sd: draws.append(sd) or 0.0
     s.a, s.mana, s.cd = 0.0, 100, 0
     g._fire(s)
-    assert draws == [pytest.approx(math.radians(3.0))]
+    assert draws == [pytest.approx(math.radians(2.0))]
 
 
 # ------------------------------------------------------------------------------- bots play
-def test_bots_move_fight_and_stay_out_of_chasms_a_little_while():
+def test_bots_move_and_fight_a_little_while():
     g = game()
     for t in (0, 1):
         for _ in range(3):
@@ -603,7 +662,7 @@ def test_bots_move_fight_and_stay_out_of_chasms_a_little_while():
     moved = sum(1 for p, s in g.skiffs.items() if sk.dist(s.x, s.y, *start[p]) > 3 * TILE)
     assert moved >= 4
     assert sum(s.shots for s in g.skiffs.values()) > 0
-    assert sum(1 for e in g.events if e[2]["k"] == "fall") <= 1
+    assert not any(e[2]["k"] == "fall" for e in g.events)
 
 
 def test_bots_reach_the_enemy_banner():
@@ -678,11 +737,11 @@ def beam(g, s, deg):
 
 
 def test_specials_match_the_rules_table():
-    assert (sk.RICOCHET["dmg"], sk.RICOCHET["cd"], sk.RICOCHET["bounces"], sk.RICOCHET["len"]) == (26, 1.6, 3, 640)
-    assert (sk.SEEKER["dmg"], sk.SEEKER["cd"], sk.SEEKER["speed"], sk.SEEKER["life"]) == (42, 2.6, 300, 3.0)
+    assert (sk.RICOCHET["dmg"], sk.RICOCHET["cd"], sk.RICOCHET["bounces"], sk.RICOCHET["len"]) == (24, 1.6, 3, 640)
+    assert (sk.SEEKER["dmg"], sk.SEEKER["cd"], sk.SEEKER["speed"], sk.SEEKER["life"]) == (42, 2.6, 360, 3.0)
     assert sk.SEEKER["turn"] == pytest.approx(math.radians(120))
     g = sk.GRENADE
-    assert (g["range"], g["rest"], g["fuse"], g["splash"], g["max"], g["min"]) == (7 * TILE, 0.6, 1.0, 64, 50, 20)
+    assert (g["range"], g["rest"], g["fuse"], g["splash"], g["max"], g["min"]) == (7 * TILE, 0.6, 0.5, 64, 70, 30)
     m = sk.MINE
     assert (m["dmg"], m["r"], m["cd"], m["arm"], m["per_ship"], m["per_team"]) == (65, 20, 2.5, 0.5, 3, 8)
     assert sk.SPECIAL_IDS == ["ricochet", "seeker", "grenade", "mine"]
@@ -691,13 +750,15 @@ def test_specials_match_the_rules_table():
 
 
 def test_special_dps_within_fifteen_percent_of_the_mean():
-    """Rules: each special's DPS at its best range within +-15% of the mean (closed form from the constants)."""
+    """Rules v2: each special's DPS at its best range within +-15% of the mean (closed form, strafing target)."""
     d = sk.special_dps()
     mean = sum(d.values()) / len(d)
     for k, v in d.items():
         assert abs(v / mean - 1) <= 0.15, (k, v, mean)
-    assert d["ricochet"] == pytest.approx(14.9, abs=0.2) and d["seeker"] == pytest.approx(13.7, abs=0.1)
-    assert d["grenade"] == pytest.approx(15.6, abs=0.5) and d["mine"] == pytest.approx(13.0, abs=0.1)
+    assert d["ricochet"] == pytest.approx(14.7, abs=0.1) and d["seeker"] == pytest.approx(13.7, abs=0.1)
+    assert d["grenade"] == pytest.approx(13.9, abs=0.1) and d["mine"] == pytest.approx(13.0, abs=0.1)
+    assert [round(sk.flask_damage("normal", t * TILE), 1) for t in (3, 5, 7)] == \
+        [pytest.approx(38.9, abs=0.1), pytest.approx(37.8, abs=0.15), pytest.approx(36.4, abs=0.1)]
 
 
 def test_beam_reflects_off_a_vertical_wall():
@@ -868,10 +929,8 @@ def test_flask_lands_at_the_cursor_and_bursts_after_the_fuse():
     f = g.flasks[0]
     for _ in range(int(sk.GRENADE["flight"] * 30)):
         g._fly_flasks(DT)
+    # Rules v2: it bursts 0.5 s after the throw, the tick it lands
     assert (f["x"], f["y"]) == (pytest.approx(b.x, abs=1), pytest.approx(b.y, abs=1))
-    assert b.hp == 100  # not yet
-    for _ in range(round((sk.GRENADE["fuse"] - sk.GRENADE["flight"]) * 30)):
-        g._fly_flasks(DT)
     assert not g.flasks and b.hp == pytest.approx(100 - sk.GRENADE["max"])
 
 
@@ -896,7 +955,7 @@ def test_flask_range_is_seven_tiles_and_it_bounces_off_ramparts():
 
 def test_flask_splash_falls_off_linearly():
     g, *_ = boxed()
-    assert g.splash(0) == 50 and g.splash(32) == pytest.approx(35) and g.splash(64) == pytest.approx(20)
+    assert g.splash(0) == 70 and g.splash(32) == pytest.approx(50) and g.splash(64) == pytest.approx(30)
     assert g.splash(65) == 0
 
 
@@ -1157,27 +1216,27 @@ TRACE_FRONT = os.path.join(os.path.dirname(__file__), "..", "..", "..", "arcade-
                            "skimmerTrace.fixture.json")
 # (start x, y, vx, vy in px), carrier?, [(ticks, mx, my), ...]: free accel + coast into a rampart, a wall slide, an
 # inside-corner hit, a carrier, the max-speed clamp, and a centre inside a rampart (the nearest-side push).
-TRACE_CASES = [
-    ((112.0, 176.0, 0.0, 0.0), False, [(30, 1.0, 0.0), (20, 0.0, 0.0)]),
-    ((176.0, 45.0, 200.0, -200.0), False, [(20, 0.71, -0.71)]),
-    ((144.0, 160.0, 0.0, 0.0), False, [(30, 0.71, -0.71)]),
-    ((768.0, 304.0, 0.0, 0.0), True, [(20, 0.0, 1.0), (20, -1.0, 0.0)]),
-    ((768.0, 48.0, 600.0, 0.0), False, [(10, 0.0, 0.0)]),
-    ((210.0, 112.0, 0.0, 0.0), False, [(3, 0.0, 0.0)]),
+TRACE_CASES = [  # v2: no momentum. Start velocities are ignored by move() (no velocity state); kept 0
+    ((112.0, 176.0, 0.0, 0.0), False, [(30, 1.0, 0.0), (20, 0.0, 0.0)]),  # full speed at once, release stops
+    ((176.0, 45.0, 0.0, 0.0), False, [(20, 0.71, -0.71)]),  # into the top wall: slides along it
+    ((144.0, 160.0, 0.0, 0.0), False, [(30, 0.71, -0.71)]),  # diagonal into the rampart's corner
+    ((768.0, 304.0, 0.0, 0.0), True, [(20, 0.0, 1.0), (20, -1.0, 0.0)]),  # a carrier (160 px/s)
+    ((768.0, 48.0, 0.0, 0.0), False, [(10, 0.0, 0.0)]),  # no input: stays put
+    ((320.0, 336.0, 0.0, 0.0), False, [(20, 1.0, 0.0), (10, 1.0, 1.0)]),  # into a low wall, then slides down it
 ]
 
 
-# Ley Crossing: the > current at row 8 (cols 12-17): ride it, then thrust against it; a carrier against it (pushed
-# back); a skiff into the warded rampart at row 3 from below (bounces back at 0.8)
+# Ley Crossing: the > conveyor at row 8 (cols 12-17): carried while still, then driving against it (40 px/s); a carrier
+# against it (carried back); a ship into the bounce wall at row 3 from below (stops like any wall)
 PIECE_TRACE_CASES = [
     ((400.0, 272.0, 0.0, 0.0), False, [(20, 0.0, 0.0), (20, -1.0, 0.0)]),
     ((520.0, 272.0, 0.0, 0.0), True, [(30, -1.0, 0.0)]),
-    ((368.0, 150.0, 0.0, -300.0), False, [(15, 0.0, 0.0)]),
+    ((368.0, 150.0, 0.0, 0.0), False, [(15, 0.0, -1.0)]),
 ]
 
 
 def skimmer_trace():
-    """The server's own movement (Game.move: the exact-drag integration, clamp and wall slide) over scripted inputs on
+    """The server's own movement (Game.move: input x speed + conveyor carry, the 480 cap and wall slide) over scripted inputs on
     the default arena. The client's prediction replays the same cases from skimmerTrace.fixture.json (vitest)."""
     g, a, _ = duel()
     out = {"arena": g.arena.name, "grid": g.arena.grid, "cases": []}
@@ -1193,7 +1252,7 @@ def skimmer_trace():
         out["cases"].append({"start": [x, y, vx, vy], "carrier": carrier, "script": [list(s) for s in script],
                              "ticks": ticks})
     a.carry = None
-    # step 9: currents and a warded rampart on the map-piece arena
+    # conveyors and a bounce wall on the map-piece arena
     g2, b, _ = duel()
     g2.arena = sk.Arena("Ley Crossing")
     out["pieces"] = {"arena": g2.arena.name, "grid": g2.arena.grid, "cases": []}
@@ -1283,51 +1342,82 @@ def ride(g, s, ticks, mx=0.0, my=0.0):
 LANE = ["#" * 60, "#" + "." * 58 + "#", "#1s" + ">" * 54 + "t2#", "#" + "." * 58 + "#", "#" * 60]
 
 
-def test_current_speeds_match_the_rules():
-    """Rules "Ley currents": with it 440 px/s, against it 40 px/s (a crawl), a carrier against it is pushed back,
-    across it 200 px/s sideways drift."""
-    from arcade.tests.test_skimmer import boxed  # the step-7 helper (own arena grid)
+def test_conveyor_speeds_match_the_rules():
+    """Rules v2 "Conveyors": with it 240 + 200 = 440 px/s (under the 480 cap), against it 40 px/s, a carrier against
+    it makes no headway (160 - 200: carried back), a still ship is carried at 200, and nothing keeps moving after."""
     g, a, _ = boxed(LANE)
     y = 2.5 * TILE
-    a.x, a.y, a.vx, a.vy = 4 * TILE, y, 0.0, 0.0
-    ride(g, a, 90, 1.0, 0.0)
-    assert a.vx == pytest.approx(440, abs=3)
-    a.x, a.y, a.vx, a.vy = 34 * TILE, y, 0.0, 0.0
-    ride(g, a, 150, -1.0, 0.0)
-    assert a.vx == pytest.approx(-40, abs=2)
+    at(a, 4 * TILE, y)
+    ride(g, a, 1, 1.0, 0.0)
+    assert a.vx == pytest.approx(440) and math.hypot(a.vx, a.vy) <= sk.CAP
+    at(a, 34 * TILE, y)
+    x0 = a.x
+    ride(g, a, 30, -1.0, 0.0)
+    assert a.vx == pytest.approx(-40) and a.x == pytest.approx(x0 - 40, abs=1e-6)  # a normal ship gets through, slowly
     a.carry = 1
-    a.x, a.y, a.vx, a.vy = 34 * TILE, y, 0.0, 0.0
-    ride(g, a, 150, -1.0, 0.0)
-    assert a.vx > 0 and a.vx == pytest.approx(20, abs=2)  # (360 - 400) / 2 = -20: pushed back
+    at(a, 34 * TILE, y)
+    x0 = a.x
+    ride(g, a, 30, -1.0, 0.0)
+    assert a.vx == pytest.approx(40) and a.x > x0  # the carrier makes no headway: pushed back
     a.carry = None
-    a.x, a.y, a.vx, a.vy = 6 * TILE, y, 0.0, 0.0
-    ride(g, a, 2, 0.0, 0.0)
-    assert a.vx > 0  # no input: the current carries you
+    at(a, 6 * TILE, y)
+    ride(g, a, 1)
+    assert a.vx == pytest.approx(200) and a.vy == 0  # a still ship is carried
+    at(a, 10 * TILE, y)
+    ride(g, a, 1, 0.0, 1.0)  # across it: carried sideways while crossing
+    assert (a.vx, a.vy) == (pytest.approx(200), pytest.approx(240))
+    at(a, 10 * TILE, 1.5 * TILE)  # the row above the conveyor: nothing carries over
+    ride(g, a, 1)
+    assert (a.vx, a.vy) == (0, 0)
 
 
-def test_warded_rampart_bounces_a_plain_one_slides():
+def test_nothing_keeps_moving_after_leaving_a_conveyor():
+    g, a, _ = boxed(LANE)
+    at(a, 10 * TILE, 2.5 * TILE)
+    ride(g, a, 3, 0.0, -1.0)  # up off the conveyor
+    while g.arena.current_at(a.x, a.y) is not None:
+        ride(g, a, 1, 0.0, -1.0)
+    ride(g, a, 1)  # release
+    x, y = a.x, a.y
+    ride(g, a, 5)
+    assert (a.x, a.y, a.vx, a.vy) == (x, y, 0, 0)
+
+
+def test_bounce_wall_stops_a_ship_like_any_wall():
     g, a, _ = crossing()
-    a.x, a.y, a.vx, a.vy = 11.5 * TILE, 150.0, 0.0, -300.0  # under the warded run at row 3
-    ride(g, a, 10)
-    assert a.vy > 0  # sent back down
-    a.x, a.y, a.vx, a.vy = 6 * TILE, 27 * TILE, 0.0, 300.0  # down into the plain outer rampart (row 29)
-    ride(g, a, 15)
-    assert a.vy == pytest.approx(0, abs=1e-6)  # the plain one: the speed into it just goes
+    at(a, 11.5 * TILE, 4 * TILE + sk.R + 1)  # 1 px under the bounce run at row 3
+    ride(g, a, 5, 0.0, -1.0)
+    assert a.y == pytest.approx(4 * TILE + sk.R) and a.vy == 0  # stopped at the face, not sent back
+    ride(g, a, 1)
+    assert a.y == pytest.approx(4 * TILE + sk.R)
 
 
-def test_ward_bounce_keeps_point_eight_of_the_speed():
+def test_bounce_wall_reflects_lasers_and_seekers_a_plain_wall_stops_them():
     g, a, _ = crossing()
-    a.x, a.y, a.vx, a.vy = 11.5 * TILE, 4 * TILE + sk.R + 1, 0.0, -300.0  # 1 px from the warded face (y = 128)
-    a.mx = a.my = 0.0
-    before = None
-    for _ in range(5):
-        v0 = a.vy
-        g.move(a, DT)
-        if a.vy > 0:
-            before = v0 * math.exp(-sk.DRAG * DT)  # the drag share of this tick, then the bounce
+    at(a, 11.5 * TILE, 7.5 * TILE)
+    hold(g, a, fire=1, ax=a.x, ay=a.y - 300)  # straight up at the bounce run
+    g.step(DT)
+    hold(g, a, fire=0, ax=a.x, ay=a.y - 300)
+    bolt = next(b for b in g.bolts if b["o"] == "a")
+    for _ in range(8):
+        g.step(DT)
+        if bolt["vy"] > 0:
             break
-    assert before is not None
-    assert a.vy == pytest.approx(-before * sk.WARD_BOUNCE, rel=0.02)
+    assert bolt in g.bolts and bolt["vy"] == pytest.approx(sk.BOLT["speed"]) and bolt["y"] > 4 * TILE
+    # a plain wall: row 29 at the bottom
+    g, a, _ = crossing()
+    at(a, 6.5 * TILE, 26.5 * TILE)
+    hold(g, a, fire=1, ax=a.x, ay=a.y + 300)
+    g.step(DT)
+    hold(g, a, fire=0, ax=a.x, ay=a.y + 300)
+    bolt = next(b for b in g.bolts if b["o"] == "a")
+    for _ in range(8):
+        g.step(DT)
+    assert bolt not in g.bolts
+    # a seeker heading straight up turns back down
+    p = {"x": 11.5 * TILE, "y": 4 * TILE + 4, "a": -math.pi / 2}
+    assert g._reflect(p, p["x"], p["y"], p["x"], p["y"] - 20, vx=None)
+    assert math.sin(p["a"]) == pytest.approx(1)
 
 
 def test_portal_stone_jumps_to_its_partner_then_cools_down():
@@ -1611,7 +1701,10 @@ def test_bots_still_capture_on_the_fixed_fields(arena):
                 break
         caps += sum(g.score)
         assert any(k[1] for k in g.arena._fields)  # a carrier field got built
-    assert caps >= 3
+    # v2 (2026-12-13): ships top out at 240 px/s (v1 drifted up to 450), so a lone 2v2 runner sits under the defender's
+    # fire twice as long; Courtyard 2v2 fell from 3 to 2 caps in 2 matches (Crossing still 3-6). Arenas are redone in
+    # v2 step 4 for the new speeds.
+    assert caps >= 2
 
 
 # ------------------------------------------------------------------------------- v1 arenas (step 11, arena brief)
@@ -1657,9 +1750,8 @@ def test_v1_arena_gates(name, v1_metrics):
     assert min(m["wisp_lane"]) >= 10
     assert not m["no_cover"]
     assert m["cover_seen"] <= 0.6
-    # 7: hazards are fair (and no chasm within 3 tiles of a portal stone)
-    assert not m["chasm_near_base"] and not m["current_to_chasm"] and not m["ward_to_chasm"]
-    assert not m["stone_to_chasm"]
+    # 7: (v2) no falls, so no fall hazards to check
+    assert not any(k in m for k in ("chasm_near_base", "current_to_chasm", "ward_to_chasm", "stone_to_chasm"))
     # 9: the fixed goal set (T3b) and the fields built at map load (the 4 stand fields; the rest resumably)
     assert m["goals"] <= sk.MAX_FIELDS
     assert m["load_ms"] + m["stand_fields_ms"] <= 50
@@ -1667,8 +1759,8 @@ def test_v1_arena_gates(name, v1_metrics):
 
 def test_v1_pieces_follow_the_teaching_table(v1_metrics):
     a1, a2 = (v1_metrics[n]["pieces"] for n in V1)
-    # arena 1: ramparts, chasms, currents, one warded rampart a side; no portals, no neutral stand
-    assert a1["chasms"] and a1["currents"] and a1["wards_per_side"] == 1
+    # arena 1: ramparts, low walls (were chasms), currents, one warded rampart a side; no portals, no neutral stand
+    assert a1["low_walls"] and a1["currents"] and a1["wards_per_side"] == 1
     assert a1["portal_pairs"] == 0 and not a1["neutral"]
     # arena 2 adds only portal stones (1-2 pairs) and the neutral stand
     assert 1 <= a2["portal_pairs"] <= 2 and a2["neutral"]
