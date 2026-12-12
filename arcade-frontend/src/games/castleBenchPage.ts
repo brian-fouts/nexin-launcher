@@ -20,7 +20,8 @@ function countGl(): () => number {
 
 export function benchPage(app: HTMLElement) {
   const q = new URLSearchParams(location.search);
-  const seed = Number(q.get("seed")) || 1, zoom = q.get("zoom") === "game" ? "game" : "map";
+  const seed = Number(q.get("seed")) || 1;
+  let zoom: "map" | "game" = q.get("zoom") === "game" ? "game" : "map";
   const frac = q.has("castle") ? Number(q.get("castle")) : undefined; // &castle=1: intact castles (a look check)
   document.title = "Castle Squabble bench";
   const glContexts = countGl();
@@ -31,7 +32,8 @@ export function benchPage(app: HTMLElement) {
   stage.append(canvas, hud);
   app.append(stage);
   const g2 = canvas.getContext("2d")!;
-  const client = castle({ canvas, g2, hud, send: () => {}, meId: "me", role: "player", toast: () => {} }, { fitAll: zoom === "map" });
+  const opts = { fitAll: zoom === "map" }; // (the bench switches it: setZoom)
+  const client = castle({ canvas, g2, hud, send: () => {}, meId: "me", role: "player", toast: () => {} }, opts);
   const sc = benchScene(seed);
   let k = 0;
   const push = () => {
@@ -48,5 +50,6 @@ export function benchPage(app: HTMLElement) {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  (window as any).__castleBench = { seed, zoom, tick: () => k };
+  // setZoom: castle-bench.mjs --switch changes the zoom inside the measured window (CTO L3: the zoom re-bake burst)
+  (window as any).__castleBench = { seed, zoom: () => zoom, tick: () => k, setZoom: (z: "map" | "game") => { zoom = z; opts.fitAll = z === "map"; } };
 }

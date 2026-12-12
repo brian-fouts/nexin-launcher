@@ -5,7 +5,7 @@
 // No dependencies (runs on Node 16): CDP over --remote-debugging-pipe.
 //
 // Usage: node scripts/castle-bench.mjs [--url http://localhost:5300/castle-squabble?bench=1] [--secs 10] [--warm 45]
-//        [--throttle 4] [--dpr 2] [--zoom map|game] [--castle 0..1] [--shot out.png] [--only P2,P3] [--swiftshader] [--json] [--probe expr.js]
+//        [--throttle 4] [--dpr 2] [--zoom map|game] [--castle 0..1] [--shot out.png] [--only P2,P3] [--swiftshader] [--json] [--probe expr.js] [--switch]
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,7 +30,9 @@ export const LIMITS = [
   ["P4", "sprite MB", (r) => r.spriteMB, 48],
   ["P4", "sprites live over 13x2 + composites in use", (r) => r.spritesLive - (r.spritesInUse ?? r.spritesLive), 26],
   ["P5", "units + wagons + fx calls (P5 12 + P7 14)", (r) => r.groupCalls.units ?? 0, 26],
-  ["P4", "building re-bakes in the measured window (the 13-bake cache does not churn; new levels bake once)", (r) => r.rebakes ?? 0, 0],
+  ["P4", "building re-bakes in the measured window (the 13-bake cache does not churn; new levels bake once)", (r) => (r.switches ? 0 : r.rebakes ?? 0), 0],
+  ["P4", "re-bakes per zoom switch (--switch: ZOOM_REBAKES)", (r) => Math.max(0, ...(r.switches ?? []).map((x) => x.rebakes)), 13],
+  ["P2", "p95 frame ms over the 5 s after a zoom switch (--switch)", (r) => Math.max(0, ...(r.switches ?? []).map((x) => x.p95)), 50],
   ["P8", "WebGL contexts", (r) => r.glContexts, 3], ["P8", "heap growth MB/s", (r) => r.heapMBps, 1],
 ];
 
@@ -78,10 +80,26 @@ async function main() {
   await evalJs("window.__castleFrames.length = 0"); // (the counters' own array: 1200 at most, > 10 s at 60 fps)
   const samples = [];
   const bakes0 = await evalJs("window.__castlePerf?.bakes ?? 0"), rebakes0 = await evalJs("window.__castlePerf?.rebakes ?? 0");
-  const m0 = Date.now();
-  for (let i = 0; i < secs; i++) { await sleep(1000); samples.push(await evalJs("JSON.parse(JSON.stringify(window.__castlePerf))")); }
+  const m0 = Date.now(), sample = async () => samples.push(await evalJs("JSON.parse(JSON.stringify(window.__castlePerf))"));
+  const p95of = (xs) => { const o = [...xs].sort((a, b) => a - b); return Math.round((o[Math.min(o.length - 1, Math.ceil(0.95 * o.length) - 1)] ?? 0) * 100) / 100; };
+  let ivs = [], switches = null;
+  if (flag("switch")) {
+    // --switch (CTO L3): the measured window is two zoom switches, the other zoom then back, 5 s after each
+    switches = [];
+    for (const to of [zoom === "game" ? "map" : "game", zoom]) {
+      const rb0 = await evalJs("window.__castlePerf?.rebakes ?? 0");
+      await evalJs("window.__castleFrames.length = 0");
+      await evalJs(`window.__castleBench.setZoom(${JSON.stringify(to)})`);
+      for (let i = 0; i < 5; i++) { await sleep(1000); await sample(); }
+      const fr = await evalJs("window.__castleFrames.slice()");
+      ivs = ivs.concat(fr);
+      switches.push({ to, p95: p95of(fr), rebakes: (samples[samples.length - 1].rebakes ?? 0) - rb0 });
+    }
+  } else {
+    for (let i = 0; i < secs; i++) { await sleep(1000); await sample(); }
+    ivs = await evalJs("window.__castleFrames.slice()");
+  }
   const heap1 = await evalJs("performance.memory.usedJSHeapSize"), dur = (Date.now() - m0) / 1000;
-  const ivs = await evalJs("window.__castleFrames.slice()");
   await s("Emulation.setCPUThrottlingRate", { rate: 1 });
   if (shot) {
     const { data } = await s("Page.captureScreenshot", { format: "png" });
@@ -102,6 +120,7 @@ async function main() {
     spritesLive: last.spritesLive, spritesInUse: last.spritesInUse, spriteMB: last.spriteMB, spriteBaseMB: last.spriteBaseMB, spriteStep: last.spriteStep, glContexts: last.glContexts,
     bakes: (last.bakes ?? 0) - bakes0, rebakes: (last.rebakes ?? 0) - rebakes0, bakes10s: last.bakes10s, levelsInUse: last.levelsInUse,
     heapMB: r2(heap1 / 1048576), heapMBps: r2((heap1 - heap0) / 1048576 / dur),
+    ...(switches ? { switches } : {}),
   };
   const checks = LIMITS.filter(([p]) => !only || only.includes(p)).map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
   if (flag("json")) console.log(JSON.stringify({ result: r, checks }));

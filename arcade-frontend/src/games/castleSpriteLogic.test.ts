@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import castle from "./castle.ts?raw";
 import buildings from "./castleBuildings.ts?raw";
-import { BAKES_PER_FRAME, BAKE_SLOW_MS, BASE_CAP, BakeBudget, DECODE, LIN_SCALE, SPRITE_MB, STEPS, aces, bakeStep, baseEvict, composite, contentBox, spriteBudget, type SpriteEntry } from "./castleSpriteLogic";
+import { BAKES_PER_FRAME, BAKE_SLOW_MS, BASE_CAP, BakeBudget, DECODE, LIN_SCALE, SPRITE_MB, STEPS, aces, bakeStep, baseEvict, composite, contentBox, spriteBudget, ZOOM_REBAKES, zoomPlan, type SpriteEntry } from "./castleSpriteLogic";
 
 const MB = 1048576;
 
@@ -181,5 +181,39 @@ describe("bake budget (CTO review of step 4: one bake a frame, a slow one skips 
     expect(buildings).toMatch(/this\.bakes\.run\(/);
     expect(buildings).not.toMatch(/BAKES_PER_FRAME = 3/);
     expect(castle).toMatch(/bakes: towers\?\.bakes\.total/);
+  });
+});
+
+describe("zoom step change (CTO L3): scale the live composite, at most 13 re-bakes a change", () => {
+  it("zooming out derives; zooming in composites a cached bake, re-bakes while the allowance lasts, then derives", () => {
+    expect(zoomPlan(384, 256, false, 13)).toBe("derive");
+    expect(zoomPlan(384, 256, true, 13)).toBe("derive");
+    expect(zoomPlan(256, 384, true, 0)).toBe("composite");
+    expect(zoomPlan(256, 384, false, 1)).toBe("bake");
+    expect(zoomPlan(256, 384, false, 0)).toBe("derive");
+    expect(zoomPlan(null, 384, false, 0)).toBe("bake"); // a new building always bakes
+    expect(zoomPlan(null, 384, true, 0)).toBe("composite");
+  });
+
+  it("130 levels on the map, 13 bakes cached: game -> map -> game re-bakes at most 13 a switch", () => {
+    const levels = Array.from({ length: 130 }, (_, i) => `k${i % 13}@${1 + Math.floor(i / 13)}`);
+    let cached = new Set(levels.slice(-13)); // the last 13 baked stay (BASE_CAP)
+    const step = new Map(levels.map((l) => [l, 384]));
+    for (const to of [256, 384]) {
+      let left = ZOOM_REBAKES, rebakes = 0;
+      for (const l of levels) {
+        const plan = zoomPlan(step.get(l)!, to, cached.has(l), left);
+        if (plan === "bake") { left--; rebakes++; cached = new Set([...cached].slice(1)).add(l); }
+        step.set(l, to);
+      }
+      expect(rebakes).toBeLessThanOrEqual(13);
+    }
+    expect([...step.values()].every((s) => s === 384)).toBe(true);
+  });
+
+  it("CastleBuildings derives through zoomPlan and resets the allowance on a step change; the bench can switch zoom", () => {
+    expect(buildings).toMatch(/zoomPlan\(have\.step, step, !!base, this\.zoomLeft\) === "derive"/);
+    expect(buildings).toMatch(/this\.zoomLeft = ZOOM_REBAKES/);
+    expect(buildings).toMatch(/if \(made && have\) this\.zoomLeft--/);
   });
 });

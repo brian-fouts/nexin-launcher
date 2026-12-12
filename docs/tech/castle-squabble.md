@@ -193,6 +193,9 @@ at L1-L10, units at L1/L4/L7/L10 per kind, 2 level-up events/s (the puff: today 
 | step 4 tiers | game | 4.63 | 19.5 | 0.94 | 2.19 | 0.47 | 16 (13.3) | 58.8k | 25.1 | 296 | -0.04 |
 | bake budget | map | 5.23 | 19.4 | 0.99 | 2.58 | 0.60 | 16 (13.4) | 55.6k | 9.7 | 296 | 0.21 |
 | bake budget | game | 5.55 | 18.5 | 1.00 | 2.58 | 0.63 | 16 (13.3) | 55.3k | 24.7 | 296 | n/r |
+| zoom derive | map | 5.77 | 20.4 | 1.25 | 2.59 | 0.74 | 16 (13.3) | 55.4k | 9.7 | 296 | 0.07 |
+| zoom derive | game | 5.23 | 18.9 | 1.00 | 2.25 | 0.59 | 16 (13.3) | 54.2k | 24.5 | 296 | 0.20 |
+| zoom derive, --switch game->map->game | game | 6.65 | 24.0 | 1.11 | 3.71 | 0.53 | 16 (13.1) | 61.7k | 24.4 | 296 | 0.43 |
 
 Finding: levels cost no frame time or draws, but the building sprites are baked per (kind, colour, level) today, so
 mixed levels take spriteMB from 7 to 34 (map) and 15 to 48.1 (game: just over the 48 limit) and fail P4's
@@ -214,6 +217,14 @@ window. Rows above ("bake budget"): 0 bakes, 0 re-bakes in the 10 s window at bo
 The fill is slower now: each team layer asks for all 130 levels, so the 13-bake LRU bakes ~260 at one per 100 ms layer
 retry (~30 s); with the old 15 s warm-up the bench still caught it (31-38 re-bakes), so its default warm-up is 45 s.
 Steady play re-bakes nothing; a fresh 4-player map with every level on it fills over ~30 s behind stand-ins.
+
+Zoom re-bake fix (CTO L3 FAIL on 646a7c55, option b): a zoom step change scales the live composite (castleSpriteLogic
+zoomPlan, castleBuildings derive, <= 24 drawImage a frame). Zooming out derives every building (final). Zooming in
+composites cached bakes, re-bakes at most ZOOM_REBAKES = 13 a step change, and upscales the rest (final: slightly
+soft at 1.5x, sharp again after a new level or colour bakes it). The bench gets --switch, which switches the zoom to
+the other one and back inside the measured window, 5 s each (castleBenchPage setZoom). Game -> map: 0 re-bakes, p95
+20.0 ms. Map -> game: 13 re-bakes, p95 26.5 ms (gates: <= 13, <= 50). Vitest: the zoomPlan rule, and 130 levels with
+13 cached re-bake <= 13 a switch.
 
 **L6. Wire and security unchanged.** No new snapshot fields: tier and look are derived client-side from the level the
 wire already carries; 10-player bandwidth re-measured once after step 4 stays ≤ 1 MB/s (U5). U6 still applies with

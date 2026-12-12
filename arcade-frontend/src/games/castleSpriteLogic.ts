@@ -139,3 +139,17 @@ export class BakeBudget {
   /** Bakes in the last 10 s before `now`. */
   recent(now: number): number { let k = 0; for (const t of this.times) if (now - t <= 10000) k++; return k; }
 }
+
+/** Bakes a zoom step change may re-bake at most (CTO L3: 130 levels on the map, 13 bakes cached; re-baking them all
+ *  after a zoom froze 4-8 s of 20-40 ms frames). */
+export const ZOOM_REBAKES = 13;
+/** How the composite at `step` is made, given the one at `haveStep` (null: none yet), whether its bake is cached and
+ *  the zoom re-bakes left: "derive" scales the live composite (zooming out: final; zooming in past the allowance: an
+ *  upscale, also final), "composite" colours the cached bake, "bake" bakes it first (a new building, or zooming in
+ *  within ZOOM_REBAKES). Pure (tested). */
+export function zoomPlan(haveStep: number | null, step: number, baseCached: boolean, rebakesLeft: number): "derive" | "composite" | "bake" {
+  if (haveStep === null) return baseCached ? "composite" : "bake";
+  if (haveStep > step) return "derive";
+  if (baseCached) return "composite";
+  return rebakesLeft > 0 ? "bake" : "derive";
+}

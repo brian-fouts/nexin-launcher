@@ -10,7 +10,7 @@ import { flatten, type CastlePiece, type Model } from "../td/render/art";
 import { buildCastle } from "../td/render/castle";
 import { loadRock } from "./stoneShader";
 import { RECIPES, SPRITE_PX, bakePx, levelRecipe } from "./castleBuildingsLogic";
-import { BakeBudget, LIN_SCALE, SPRITE_MB, baseEvict, composite, contentBox, spriteBudget } from "./castleSpriteLogic";
+import { BakeBudget, LIN_SCALE, SPRITE_MB, baseEvict, composite, contentBox, spriteBudget, ZOOM_REBAKES, zoomPlan } from "./castleSpriteLogic";
 import { BakeRig, loadKit, recipeGeometry, type Kit } from "./castleKitGeometry";
 import { COLORS } from "../util";
 import { perfRenderer } from "./castlePerf";
@@ -21,6 +21,8 @@ const SHOWN_MS = 250;
 const STALE_MS = 2000;
 /** New 2D composites per 16 ms at most (P4: a few ms each). */
 const COMPOSITES_PER_FRAME = 4;
+/** Composites scaled from the live one (a zoom step change) per 16 ms at most: a drawImage each. */
+const DERIVES_PER_FRAME = 24;
 
 /** A building composite cropped to its content: `x0`, `y0`, `w`, `h` are fractions of the bake frame (imageUnits). */
 export type Sprite = { img: HTMLCanvasElement; x0: number; y0: number; w: number; h: number;
@@ -82,6 +84,10 @@ export class CastleBuildings {
   readonly levels = new Set<string>();
   private scratch: HTMLCanvasElement | null = null;
   private cBudget = { t: 0, n: 0 };
+  private dBudget = { t: 0, n: 0 };
+  /** The zoom step asked for last, and the zoom-in re-bakes it has left (ZOOM_REBAKES a change). */
+  private zoomStep = 0;
+  private zoomLeft = ZOOM_REBAKES;
 
   /** The (kind, player colour, level) on the map now: composites of others may be dropped past SPRITE_MB. */
   inUse(pairs: Iterable<[string, number, number?]>) {
@@ -102,12 +108,19 @@ export class CastleBuildings {
     if (have) have.last = now;
     this.used.add(key); // asked for now: on screen (a layer or the build bar)
     if (have?.step === step) return have;
+    if (step !== this.zoomStep) { this.zoomStep = step; this.zoomLeft = ZOOM_REBAKES; } // a zoom step change
     if (!this.rig || !this.geos.has(kind)) return have ?? (lvl > 1 ? this.sprite(kind, player, step) : null);
     let base = this.bases.get(kl);
+    // CTO L3: a zoom step change scales the live composite (zooming out, or zooming in past ZOOM_REBAKES re-bakes)
+    // instead of re-baking every (kind, level) on the map through the 13-bake cache
+    if (have && zoomPlan(have.step, step, !!base, this.zoomLeft) === "derive") {
+      return this.spend(this.dBudget, DERIVES_PER_FRAME, now) ? this.derive(key, have, step, now) : have;
+    }
     if (base) base.used = now;
     if (!base) {
       // a level not baked yet: the building one level down (or at level 1) stands in until it is
-      this.bakes.run(() => performance.now(), () => this.bakeBase(kind, lvl), kl);
+      const made = this.bakes.run(() => performance.now(), () => this.bakeBase(kind, lvl), kl);
+      if (made && have) this.zoomLeft--; // a zoom-in re-bake
       base = this.bases.get(kl);
       if (!base) return have ?? (lvl > 1 ? this.sprite(kind, player, step, lvl - 1) : null);
     }
@@ -127,7 +140,21 @@ export class CastleBuildings {
     o.imageSmoothingQuality = "high";
     o.drawImage(sc, 0, 0, bw, bh, 0, 0, img.width, img.height);
     const [bx, by] = base.box;
-    const s = { img, x0: bx / SPRITE_PX, y0: by / SPRITE_PX, w: bw / SPRITE_PX, h: bh / SPRITE_PX, step, last: now, lvl };
+    return this.keep(key, { img, x0: bx / SPRITE_PX, y0: by / SPRITE_PX, w: bw / SPRITE_PX, h: bh / SPRITE_PX, step, last: now, lvl });
+  }
+
+  /** `have` scaled to `step` (a zoom step change: no bake). */
+  private derive(key: string, have: Sprite & { step: number }, step: number, now: number) {
+    const k = step / have.step, img = document.createElement("canvas");
+    img.width = Math.max(1, Math.round(have.img.width * k)); img.height = Math.max(1, Math.round(have.img.height * k));
+    const o = img.getContext("2d")!;
+    o.imageSmoothingQuality = "high";
+    o.drawImage(have.img, 0, 0, img.width, img.height);
+    return this.keep(key, { img, x0: have.x0, y0: have.y0, w: have.w, h: have.h, step, last: now, lvl: have.lvl });
+  }
+
+  /** Keeps composite `s` under `key`; drops others (not in use) past SPRITE_MB. */
+  private keep(key: string, s: Sprite & { step: number; last: number }) {
     this.comps.set(key, s);
     for (const d of spriteBudget([...this.comps].map(([k, v]) => ({ key: k, bytes: v.img.width * v.img.height * 4, inUse: this.used.has(k) || k === key, used: v.last })),
       SPRITE_MB - (this.bytes() - this.compBytes()) / 1048576)) this.comps.delete(d);
