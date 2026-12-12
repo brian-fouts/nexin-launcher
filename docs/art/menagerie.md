@@ -1731,6 +1731,18 @@ Motion fails:
    up (front, 1.9-3.4 s); lay the hands flat in/over the heap. The dark open robe bottom shows from the front for the
    whole end pose, not one frame: close it (fold the front flap over it, or a dark-grey cap) so it reads as cloth.
 
+**Art-director review round 2 (2026-12-12, 66d1630 + wr/work/wraith.glb 19:01, filmed locally): FAIL.** Fixed: no
+T-pose after an action from Stand still (game view), the Glide hem now sways and trails, die hands lie flat and the
+opening is closed. New breaks:
+1. **The torn hem is gone** (Done means 1): in every clip, side/front/game and the artist's own strips, the robe ends
+   in a smooth, closed, flared bell with no tongues, strips or wisps. Round 1 had them. Bring back the alphaTest hem
+   tongues and wisps (the curl of the bottom ~14 cm must not cover or replace them).
+2. **It no longer floats** (Done means 4): the flared hem sits at about 0-5 cm, touching its own shadow, in Glide,
+   Stand still, Soul rake and hit (side, all frames). It reads as a robed man standing, not a wraith. Hem 0.15-0.3 m.
+3. `die` 0.93-1.53 s (side): the robe narrows to a single spike that stabs the floor before it folds, like one stiff
+   leg; 0.33-0.60 s the back of the skirt kicks out like a cape. It should sink and fold, not stab and kick.
+Tool note: on local builds the first view art-motion.py films is frozen (identical frames); film a throwaway view first.
+
 **Done means (wraith).**
 1. Reads as a wraith: hooded tattered robe, skull in shadow, skeletal clawed hands, wisps instead of legs.
 2. Floats upright in every clip (spine within 20 deg of vertical); never horizontal.
