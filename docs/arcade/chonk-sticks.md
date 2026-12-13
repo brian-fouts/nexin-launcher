@@ -1683,3 +1683,23 @@ a little fast (3.0-3.6 vs 4-5 min) and leaves 1v1 at ~2x its target (16-21 vs 9-
 without fog (6-10 min, 5-11 kills / 3 min): bots in their lanes stand about at hook reach (your review: 590-710 apart
 vs 605), so seeing more doesn't make hooks land. Levers to weigh: a shorter reveal or smaller radius for bigger teams,
 and the 1v1 bot standoff distance; I changed neither.
+
+### Q4 reveal review (game-designer, 2026-12-13): FAIL fix=game-dev, reveal length by team size
+Bot check on 68a3539e (3 seeds x 3 min, kills per match; fog factor = no-fog kills / fog kills; my runs):
+
+| Reveal per throw | 1v1 | 2v2 | 3v3 | 5v5 |
+|---|---|---|---|---|
+| off | 0-2 (~8) | 9-12 (~3.1) | 23-30 (~1.85) | 43-51 (~1.5) |
+| 1.0 s every size (built) | 2-4 (~2.7) | 19-25 (~1.5) | 37-43 (~1.2) | 63-71 (~1.05) |
+| 1.0 / 0.5 / 0.33 / 0.2 s (1/n) | 2-4 | 19-22 (~1.66) | 27-34 (~1.56) | 59-66 (~1.13) |
+| no fog | 5-11 | 31-36 | 46-49 | 67-74 |
+
+- At 1.0 s the fog is almost gone at 5v5/3v3 (factor 1.05-1.2 vs the 1.36-1.75 the item prices assume), so the
+  Flare (payback 1.7-2.9 uses priced on the fog factor) becomes a trap there. Even 0.2 s gives most of it back at 5v5.
+- Fix: `FOG_THROW_REVEAL_S` by bank size `{1: 1.0, 2: 0.75, 3: 0.5, 4: 0.25, 5: 0.0}` (larger bank's seat count).
+  Expected: 5v5 ~1.5 (band <= 1.5), 3v3 ~1.45 (<= 1.8), 2v2 ~1.6 (about 4 min to 15), 1v1 unchanged.
+- 1v1 is slow even without fog (bots ~0.5x the model kill rate; 30% of ticks the enemy is out of reach since a 1-chonk
+  lane spans the full strip height). Reveal length is not the lever (2-3 s gave 2-7). For one human + one bot the human
+  sets the pace (model 8.7-10.4 min to 15); the bot is just a weak scorer. Bot fix (fair, seen enemies only): a bot on
+  its bank whose nearest seen enemy is beyond `hook_range` walks straight at it (stops at its waterline). Tested:
+  1v1 ~2.7 -> ~4, 2v2 ~22 -> ~25 kills, 5v5 unchanged.
