@@ -65,8 +65,20 @@ world on screen (its area in ship units: 25 x 18.75 = 469 ships²) and let a wid
 - **Fixed visible world area 270,000 world px² (469 ships of 24 px)**: at 16:9 that is **693 x 390 world px =
   21.7 x 12.2 tiles** (29 ships across, 16 down). `zoom = sqrt(map_w x map_h / 270000)` (CSS px; the map area is
   the canvas above the bottom HUD). Same area on every screen (fair), extra aspect shows more along one axis, no
-  letterbox. 1920 x 1080: zoom 2.77, ship 66 px, beam 105 px. 1280 x 720: zoom 1.85, ship 44 px, beam 70 px.
-  Phone 844 x 390: zoom 1.10, ship 26 px, beam 42 px.
+  letterbox. The zoom is taken on the **map canvas** (the window less the top bar and bottom HUD, 234 px together;
+  no HUD over the map, ever), so ship size follows from it (decided 2026-12-13, owner: "use your judgement").
+  Measured map canvases (headless Chrome, 2026-12-13):
+
+  | Window | Map canvas | Zoom | Ship | Beam | World shown |
+  |---|---|---|---|---|---|
+  | 2560 x 1440 | 2560 x 1206 | 3.38 | 81 px | 128 px | 757 x 357 |
+  | 1920 x 1080 | 1920 x 846 | 2.45 | 59 px | 93 px | 783 x 345 |
+  | 1366 x 768 | 1366 x 534 | 1.64 | 39 px | 62 px | 831 x 325 |
+  | 1280 x 720 | 1280 x 486 | 1.52 | 36 px | 58 px | 843 x 320 |
+  | phone 844 x 390 | 844 x 156 | 0.70 | 17 px | 27 px | 1209 x 223 |
+
+  Map canvases run 2.1-2.6 wide (the server clamps the reported aspect to 2.4; the 96 px margin covers 2.6). A phone
+  in landscape (5.4) shows more width than its clamped box carries: edge ships pop in there (known limit).
 - **Laser streak drawn 38 world px** (1.6 ships, "a bit longer than the ship"; 105 px on a 1080p screen, inside
   the owner's 100-150). The hit point is the head.
 - **`BOT_SCREEN` = (347, 195) world px half extents** (10.8 x 6.1 tiles: the same box a 16:9 player sees).
