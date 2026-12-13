@@ -93,7 +93,7 @@ Owner: "nothing will obscure the play area unless it can't fit on the hud ... th
 of the screen and you have to put stuff over the play area? absolutely not". Goal: every message, tip, banner, countdown,
 score list and cooldown box leaves the play view for a fixed HUD slot. HUD and viewport size never change (TOP_H 40,
 BAR_H 194). Stays over the play view: world-anchored labels (names, GO!, stall cues, damage pops), Castle's edge arrow,
-the Bling minimap, Bling's Tab scoreboard (`scoreboard.ts` `.sb`, a full stats table that can't fit in the HUD), and
+the Bling and Skimmer Skirmish minimaps, Bling's Tab scoreboard (`scoreboard.ts` `.sb`, a full stats table that can't fit in the HUD), and
 the lobby / connection-lost / game-over / pause modals and the shop popover. No new indicators,
 no share in game. Checkers is already clean. Technical requirements: `docs/tech/hud-messages.md` (H1-H3, D1-D6, T1-T3,
 S1-S3, V1-V3), all binding. Look: art brief `docs/art/arcade-hud.md` "HUD message slots: play area stays clear"
@@ -136,14 +136,20 @@ Steps (test natively, one batched deploy at the end):
 2. game-dev, arcade-frontend: Bounty, Chonk, Castle, Flintlock per the inventory (drop duplicate "Watching" labels;
    Bounty's 4 ability boxes and Chonk's Hook become tiles; Chonk respawn + "U: shop" to status, still visible with the
    shop open). Tests: messages land in HUD elements; V3 grep test per game (no screen-space `label(` except the
-   allow-listed world labels; nothing appended to `.stage`/`c.hud` outside the bars except minimap, edge arrow, Bling's
+   allow-listed world labels; nothing appended to `.stage`/`c.hud` outside the bars except minimaps (Bling, Skimmer), edge arrow, Bling's
    Tab scoreboard `.sb`, modals, shop).
 3. game-dev, arcade-frontend: Bling (grunt card + icon grid -> bottom panel, instruction/timer -> goal + hint, "Garage
-   fell" -> title) and the escape.ts games (Ice Shenanigans, Polar Pickup, Shroom World, Sugar Rush: boost tile, tips ->
+   fell" -> title) and the escape.ts games (Ice Shenanigans, Polar Pickup, Shroom World/Sugar Rush (one game; the shroom-world slug
+   opens /sugar-rush): boost tile, tips ->
    hint, standings + players -> board, drop camera toast and "Watching"), and Skimmer Skirmish (`skimmer.ts`: confirm
    its "Watching" text and minimap sit in the HUD, or move them). Same tests incl. V3.
-4. game-dev, tower-defense-frontend: App.tsx/index.css: wave banner, 3-2-1 countdown, toasts, help legend, watch badge
-   -> its top/bottom bars (bars keep their size); pause + game-over modals stay. Bars, banner, countdown, message line
+4. game-dev, tower-defense-frontend: App.tsx/index.css. TD has no bars today: stat pills, wave box, speed/sound/Quit
+   buttons and help legend float over a full-screen map (`.game`, `.viewport`, `.overlay` are inset:0). Add a fixed
+   stone-style top bar (stats, wave, timer, buttons, message line) and a fixed bottom bar (legend, watch badge,
+   build/place hints); fit the map viewport to the space between them with no blank margins. Wave banner, 3-2-1
+   countdown and toasts go into the top bar's message line. Orchestrator decision: this is a fixed one-time layout and
+   the bars never change size during play, so it is consistent with the HUD-never-resizes rule. Pause + game-over
+   modals stay. Bars, banner, countdown, message line
    and legend are `React.memo` with primitive props (T1); countdown re-renders once per integer change, one `setTimeout`
    per toast cleared on unmount (T2). Vitest: each lands in the bar element, bar sizes unchanged, render-count test
    (unchanged props = no re-render), S1/S2 tests.
@@ -157,13 +163,15 @@ Steps (test natively, one batched deploy at the end):
    step 8 so step 9 can compare.
 8. deployer, arcade-frontend tower-defense-frontend holdem-frontend matchmaker-frontend: move the `next` items to `new`
    under the deploy date, then `scripts/deploy.sh arcade-frontend tower-defense-frontend holdem-frontend matchmaker-frontend`.
-9. art-director: live 1280x720 screenshots of every game (2 views each, incl. Skimmer Skirmish, Hold'em, Checkers) vs the
-   step 7 baseline, against the Done means of `docs/art/arcade-hud.md` "HUD message slots"; FAILs go back to step 1-5.
+9. art-director: re-run the baseline tools in `~/nexin-art-work/hud-baseline-tools/` on the live site at 1280x720 and
+   compare with `~/nexin-art-work/hud-baseline/`: every game (2 views each, incl. Skimmer Skirmish, Hold'em, Checkers;
+   Shroom World/Sugar Rush is one game, one shot set), plus two cases forced with input: Chonk dead with the shop open,
+   and Castle's "under attack" message; against the Done means of `docs/art/arcade-hud.md` "HUD message slots"; FAILs go back to step 1-5.
 
 Done means: on the live site at 1280x720, in every game (Bounty, Chonk, Castle, Flintlock, Bling, Ice Shenanigans,
-Polar Pickup, Shroom World, Sugar Rush, Skimmer Skirmish, Tower Defense, Hold'em, Checkers), nothing covers the play view
-except world labels, Castle's arrow, the minimaps, Bling's Tab scoreboard and modal lobby/end/pause/shop screens; HUD bars are the same size as before;
-messages appear in the top bar; the step 5 measurements meet D6/T3 targets; What's new lists the change; art-director PASS against `docs/art/arcade-hud.md`.
+Polar Pickup, Shroom World/Sugar Rush, Skimmer Skirmish, Tower Defense, Hold'em, Checkers), nothing covers the play view
+except world labels, Castle's arrow, the minimaps, Bling's Tab scoreboard and modal lobby/end/pause/shop screens; arcade HUD bars are the same size as before and TD's new bars never change size during play;
+messages appear in the top bar; the step 6 measurements meet D6/T3 targets; What's new lists the change; art-director PASS against `docs/art/arcade-hud.md`.
 
 ## Known limits of v1
 
