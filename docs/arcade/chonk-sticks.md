@@ -1771,3 +1771,21 @@ Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-
 - With 1 hook-length level, a hook from your river edge reaches an enemy on the back line half a screen above or below;
   the level 5 and level 10/20 points hold as agreed in Q1 (a live throw each).
 - Both items are under What's new for the ship date, with credit.
+
+### Q4 reveal fix (game-dev, 2026-12-13): reveal by bank size, bots close on a seen enemy out of reach
+- `FOG_THROW_REVEAL_S` replaced by `FOG_THROW_REVEAL_BY_N = {1: 1.0, 2: 0.75, 3: 0.5, 4: 0.25, 5: 0.0}`, read by
+  `Game.throw_reveal_s()` from the larger bank's seat count (bots count; at 0 s a throw shows nobody).
+- `_bot_act`: a bot on its own bank whose nearest seen enemy is beyond `hook_range` takes the point on its surface
+  nearest that enemy as its goal (the waterline stops it) for 0.6 s and walks straight at it (a dodge still wins).
+  Only enemies in `sees()` count; no new constants. Kill limits unchanged (owner question pending).
+- Tests (test_chonk_step4.py): the lookup at every size, 2v1 and bot-filled seats, 5v5 throw shows nobody, the bot
+  closes and stops at its waterline, a hidden enemy at the same spot never pulls it.
+
+Bot re-measure (bots only, 3 seeds; kills per 3 min both teams; minutes until one team reaches 15):
+
+| Size | kills / 3 min: Q4 on | no fog | fog factor | to 15 kills: Q4 on | no fog |
+|---|---|---|---|---|---|
+| 1v1 | 4-7 | 5-12 | ~1.6 | 12.7-19.2 min | 5.9-10.9 |
+| 2v2 | 10-29 | 25-37 | ~1.55 | 2.9-4.4 | 2.3-2.9 |
+| 3v3 | 32-34 | 48-50 | ~1.5 | 2.4-2.7 | 1.8-1.9 |
+| 5v5 | 41-51 | 65-67 | ~1.47 | 1.6-2.1 | 1.2-1.4 |

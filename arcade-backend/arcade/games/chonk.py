@@ -117,7 +117,9 @@ SELL_BACK = 0.5  # sell refund = floor(SELL_BACK x price x charges_left / charge
 # of an ally standing on the enemy bank (2 x a chonk-6 diameter). Walls don't block sight.
 FOG_TIP_R = 140
 FOG_ALLY_R = 160
-FOG_THROW_REVEAL_S = 1.0  # owner Q4 (2026-12-13): a thrower shows (FOG_ALLY_R round it) this long after its hook leaves the fog
+# owner Q4 (2026-12-13): a thrower shows (FOG_ALLY_R round it) this long after its hook leaves the fog; by the larger
+# bank's seat count (game-designer Q4 reveal review: the full 1 s cancels the fog from 3v3 up, which the Flare is priced on)
+FOG_THROW_REVEAL_BY_N = {1: 1.0, 2: 0.75, 3: 0.5, 4: 0.25, 5: 0.0}
 # bot item policy (brief G7, built in step 2): first shop 2 Flares, then one permanent (pid mod 5 over the five), then a
 # Wall or Totem only while its item gold stays under this share of everything it has spent
 BOT_ITEM_SHARE = 0.30
@@ -1507,10 +1509,17 @@ class Game(BaseGame):
             if not h.get("lf") and surface_at(h["x"]) != o.team:
                 # owner Q4: the hook left its thrower's bank (the enemy's fog) -> the thrower shows for a moment
                 h["lf"] = True
-                if surface_at(o.x) == o.team:
-                    o.shown_until = self.t + FOG_THROW_REVEAL_S
+                if surface_at(o.x) == o.team and (secs := self.throw_reveal_s()) > 0:
+                    o.shown_until = self.t + secs
             keep.append(h)
         self.hooks = keep
+
+    def throw_reveal_s(self):
+        """Owner Q4: how long a thrower shows once its hook leaves the fog (FOG_THROW_REVEAL_BY_N by the larger bank)."""
+        n = [0, 0]
+        for c in self.chonks.values():
+            n[c.team] += 1
+        return FOG_THROW_REVEAL_BY_N[int(clamp(max(n), 1, max(FOG_THROW_REVEAL_BY_N)))]
 
     def _backhook(self, h, o, stepd):
         """Backhook: the return step's segment against every chonk (same seg_circle_hit as outgoing). Enemy = drag +
@@ -2058,11 +2067,13 @@ class Game(BaseGame):
             return self.sees(c, x, y, r)
 
         # dodge a hook coming at me (only one I can see)
+        dodging = False
         for h in self.hooks:
             o = self.chonks.get(h["o"])
             if (o and o.team != c.team and not h["back"] and dist(h["x"], h["y"], c.x, c.y) < BOT_REACT * h["sp"]
                     and sees(h["x"], h["y"])):
                 c.mx, c.my = -h["vy"], h["vx"]
+                dodging = True
                 break
         mem = ai.setdefault("mem", Sightings(BOT_MEMORY))
         enemies = []
@@ -2076,6 +2087,16 @@ class Game(BaseGame):
                 mem.saw(e.pid, self.t, e.x, e.y, e.mx / m2 * e.speed, e.my / m2 * e.speed, low=e.hp < 0.4 * e.max_hp)
                 if e.dragged_by is None:
                     enemies.append(e)
+        if enemies and c.surface == c.team and not ai["path"]:
+            # Q4 reveal review: the nearest enemy I can see is out of reach: walk straight at it (the waterline stops
+            # me), holding that goal a moment so the lane goal doesn't pull me back
+            e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y))
+            if dist(c.x, c.y, e.x, e.y) > c.hook_range:
+                ai["goal"], ai["gs"], ai["t"] = on_surface(c.surface, e.x, e.y, c.r), c.surface, 0.6
+                if not dodging:
+                    gx, gy = ai["goal"]
+                    m = dist(c.x, c.y, gx, gy) or 1
+                    c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
         if BOT_ITEMS and any(c.inv):
             self._bot_items(c, dt, enemies, mem)
         if self._bot_second_hook(c, sees):
@@ -2198,7 +2219,7 @@ class Game(BaseGame):
         """What the chonk `viewer` (None = a watcher) sees (owner Q2 fog, inventory step 4): its own bank and the river
         always; the enemy bank only within FOG_ALLY_R of a teammate standing on it (water chonks reveal nothing,
         WATER_REVEALS), FOG_TIP_R of a team hook's tip (out and back) or grapple tip, or a landed Flare its team may see
-        (lit), plus FOG_ALLY_R round an enemy for FOG_THROW_REVEAL_S after its hook left its bank (owner Q4).
+        (lit), plus FOG_ALLY_R round an enemy for throw_reveal_s() after its hook left its bank (owner Q4).
         Walls don't block sight. Team-shared, so a dead viewer still sees what its team reveals. Used by view()
         and by every bot decision (_bot_act, _bot_shielded_idle, dodging, items), so bots see exactly what a player in
         that seat sees (C37). (x, y, r): a circle, seen if any of it is inside a reveal."""

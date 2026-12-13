@@ -366,9 +366,35 @@ def q4_game():
     return g, a, b
 
 
+def test_the_reveal_length_follows_the_larger_bank():
+    """Q4 reveal review: 1.0 / 0.75 / 0.5 / 0.25 / 0 s by the larger bank's seat count."""
+    assert ch.FOG_THROW_REVEAL_BY_N == {1: 1.0, 2: 0.75, 3: 0.5, 4: 0.25, 5: 0.0}
+    for n, want in ch.FOG_THROW_REVEAL_BY_N.items():
+        assert game(2 * n).throw_reveal_s() == want
+    assert game(3).throw_reveal_s() == 0.75  # 2v1: the larger bank counts
+    g = game(1)
+    assert g.throw_reveal_s() == 1.0
+    for _ in range(5):
+        g.add_bot()
+    assert g.throw_reveal_s() == 0.5  # bots fill seats too
+
+
+def test_at_5v5_a_throw_shows_nobody():
+    g = game(10)
+    a, b = g.chonks["a"], g.chonks["b"]
+    for c in g.chonks.values():
+        if c not in (a, b):
+            park(c)
+    a.x, a.y = ch.RIVER_L - 200, 150
+    b.x, b.y = ch.RIVER_R + 60, 500
+    h = hook(g, a, ch.W, 150)
+    assert until(g, lambda: h.get("lf"), 1)
+    assert a.shown_until < 0 and not g.sees(b, a.x, a.y, a.r)
+
+
 def test_a_thrower_shows_for_one_second_once_its_hook_leaves_the_fog():
-    assert ch.FOG_THROW_REVEAL_S == 1.0
     g, a, b = q4_game()
+    assert g.throw_reveal_s() == 1.0  # 1v1
     assert not g.sees(b, a.x, a.y, a.r)
     h = hook(g, a, ch.W, 150)
     t_out = None
@@ -418,7 +444,48 @@ def test_a_bot_sees_and_remembers_a_revealed_thrower():
     g._fog_v += 1
     g._bot(bot, DT)
     assert "a" not in bot.ai["mem"].seen
-    a.shown_until = g.t + ch.FOG_THROW_REVEAL_S
+    a.shown_until = g.t + g.throw_reveal_s()
     g._fog_v += 1
     g._bot(bot, DT)
     assert "a" in bot.ai["mem"].seen
+
+
+# ================================================================== Q4 reveal review: a bot closes on a seen enemy out of reach
+def approach_game():
+    g = game(1)
+    pid = g.add_bot()
+    bot, a = g.chonks[pid], g.chonks["a"]
+    bot.shield, bot.cd, bot.gold = 0, 1.0, 0  # (no throw this tick, no shopping trip)
+    g.snack = None
+    side = 1 if bot.team == 1 else -1
+    bot.x, bot.y = ch.MID + side * (ch.RIVER_W / 2 + 80), 60  # its own bank, top of its strip
+    a.x, a.y = ch.MID - side * (ch.RIVER_W / 2 + 60), ch.H - 60  # the far bank's bottom: beyond its reach
+    a.mx = a.my = 0.0
+    return g, bot, a, side
+
+
+def test_a_bot_walks_at_a_seen_enemy_out_of_reach_and_stops_at_its_waterline():
+    g, bot, a, side = approach_game()
+    a.shown_until = g.t + 10  # in sight
+    g._fog_v += 1
+    assert g.sees(bot, a.x, a.y, a.r) and ch.dist(bot.x, bot.y, a.x, a.y) > bot.hook_range
+    g._bot(bot, DT)
+    gx, gy = bot.ai["goal"]
+    assert bot.ai["t"] == pytest.approx(0.6) and gy == pytest.approx(a.y)
+    assert gx == pytest.approx(ch.RIVER_R + bot.r if side == 1 else ch.RIVER_L - bot.r)  # the waterline stops it
+    assert bot.my > 0 and bot.mx * side < 0  # straight at it
+    for _ in range(round(4 / DT)):
+        bot.cd = 1.0
+        g._fog_v += 1
+        g._bot(bot, DT)
+        g._walk(bot, bot.x + bot.mx * bot.speed * DT, bot.y + bot.my * bot.speed * DT)
+    assert bot.surface == bot.team and ch.dist(bot.x, bot.y, a.x, a.y) <= bot.hook_range + 5
+
+
+def test_a_bot_does_not_close_on_an_enemy_it_cannot_see():
+    """Fair perception: the same spot, hidden in the fog, never pulls the bot."""
+    g, bot, a, side = approach_game()
+    g._fog_v += 1
+    assert not g.sees(bot, a.x, a.y, a.r)
+    g._bot(bot, DT)
+    assert bot.ai["goal"] is None or bot.ai["goal"][1] != pytest.approx(a.y)
