@@ -79,13 +79,20 @@ def register(request):
         roster_locked = d.get("roster_locked", True)
         if not isinstance(roster_locked, bool):
             raise ValueError("roster_locked must be true or false.")
+        draining = d.get("draining") is True
+        pre_lobby = (lobby is None and by_setting is None and mode == "creatable"
+                     and getattr(settings, "NEXIN_REQUIRE_LOBBY", True))
+        if pre_lobby and not draining:
+            # spec §13 step 8: every game resolves its roster in the launcher lobby. A draining release (an old,
+            # pre-lobby one finishing its matches) is exempt: it gets no new sessions anyway (launcher-lobby.md D3).
+            raise ValueError("lobby is required: update the game server SDK (spec §13).")
     except (ValueError, SettingsError) as e:
         return _err(e, status.HTTP_400_BAD_REQUEST)
     server = REGISTRY.register(
         game_id=str(request.app.app_id), name=name, frontend_url=frontend_url, control_url=control_url,
         control_token=control_token, mode=mode, roster=roster, players_min=pmin, players_max=pmax,
-        watchers_max=wmax, settings_schema=schema, now=_now(), release=release, draining=d.get("draining") is True,
-        lobby=lobby, layout_by_setting=by_setting, roster_locked=roster_locked,
+        watchers_max=wmax, settings_schema=schema, now=_now(), release=release, draining=draining,
+        lobby=lobby, layout_by_setting=by_setting, roster_locked=roster_locked, drain_only=pre_lobby,
     )
     return Response({"server_id": server.server_id, "heartbeat_seconds": HEARTBEAT_SECONDS},
                     status=status.HTTP_201_CREATED)

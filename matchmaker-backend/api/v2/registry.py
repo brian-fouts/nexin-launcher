@@ -78,6 +78,7 @@ class GameServer:
     release: str = ""  # the game's image tag (release-based deploys, feedback 2026-12-08 step 16)
     draining: bool = False  # a newer release took over: keeps its sessions, gets no new ones
     registered_at: float = 0.0
+    drain_only: bool = False  # pre-lobby, let in only because it drained (spec §13 step 8): never serves again
     lobby: dict | None = None  # launcher lobby layout (layouts.validate_layout); None = pre-lobby flow (D1)
     layout_by_setting: dict | None = None  # {key, layouts}: a layout per value of one choice setting
     roster_locked: bool = True  # False: Create launches at once and players drop in (non-roster-locked, owner Q1)
@@ -277,7 +278,7 @@ class Registry:
     # ---------------------------------------------------------------- servers
     def register(self, *, game_id, name, frontend_url, control_url, control_token, mode, roster, players_min,
                  players_max, watchers_max, settings_schema, now, release="", draining=False, lobby=None,
-                 layout_by_setting=None, roster_locked=True) -> GameServer:
+                 layout_by_setting=None, roster_locked=True, drain_only=False) -> GameServer:
         with self._lock:
             if mode == "singleton":
                 # One world per singleton game: a new registration replaces the old server (covers restarts).
@@ -291,6 +292,7 @@ class Registry:
                 players_min=players_min, players_max=players_max, watchers_max=watchers_max,
                 settings_schema=settings_schema, last_heartbeat=now, release=release, draining=bool(draining),
                 registered_at=now, lobby=lobby, layout_by_setting=layout_by_setting, roster_locked=roster_locked,
+                drain_only=bool(drain_only),
             )
             self.servers[server.server_id] = server
             return server
@@ -324,10 +326,11 @@ class Registry:
 
     def serving_servers(self, game_id: str, now: float) -> list[GameServer]:
         """Servers that take new sessions, newest first: every live one that isn't draining. If all are draining
-        (a new release that crashed), the newest of them, so the game stays playable."""
+        (a new release that crashed), the newest of them, so the game stays playable; never a pre-lobby server that was
+        only let in to drain (spec §13 step 8)."""
         live = [s for _, s in sorted(enumerate(self.live_servers(game_id, now)),
                                      key=lambda p: (p[1].registered_at, p[0]), reverse=True)]
-        return [s for s in live if not s.draining] or live[:1]
+        return [s for s in live if not s.draining] or [s for s in live if not s.drain_only][:1]
 
     def game_slugs(self, now: float) -> dict[str, str]:
         """{game_id: slug} for every live game. The slug is the newest server's name, slugified; two games with the
@@ -366,7 +369,8 @@ class Registry:
             server = self.server(server_id, game_id)
             server.last_heartbeat = now
             if draining is not None:
-                server.draining = bool(draining)
+                # A pre-lobby server was only let in because it drained (step 8): it never takes new sessions again.
+                server.draining = bool(draining) or server.drain_only
             seen = set()
             close = []
             for snap in snapshots or []:

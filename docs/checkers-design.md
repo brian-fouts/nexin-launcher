@@ -5,6 +5,9 @@ Checkers = `game-backend` (Django/channels: `games/consumers.py`, `games/nexin.p
 
 ## 1. Lobby: wait for a player or play a bot (owner 2026-12-13)
 
+*Superseded by docs/matchmaker-spec.md §13 (step 5): the lobby lives in the launcher (`/join/<id>`), Checkers launches
+with its full roster (a bot fills the open seat on Start) and has no in-game lobby or Invite.*
+
 **Owner, verbatim:** "checkers should have a screen just like the other competative games that allow the host to
 wait for a player or to assign a bot. the game should load assuming that the roster is locked"
 

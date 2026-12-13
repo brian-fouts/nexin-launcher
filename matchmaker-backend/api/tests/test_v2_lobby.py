@@ -160,7 +160,8 @@ def test_bad_layout_by_setting_and_roster_locked_are_refused():
 
 # ------------------------------------------------------------------------------- flow chosen by capability
 @pytest.mark.django_db
-def test_server_without_lobby_keeps_todays_create(game_api):
+def test_server_without_lobby_keeps_todays_create(game_api, settings):
+    settings.NEXIN_REQUIRE_LOBBY = False  # pre-lobby servers are refused since step 8 unless this kill switch is off
     g = game()
     data = ok(create(person(), g), 201)
     assert set(data) == {"session_id", "url"}
@@ -177,7 +178,8 @@ def test_one_seat_and_non_roster_locked_games_launch_at_create(game_api, over):
 
 
 @pytest.mark.django_db
-def test_lobby_only_when_every_serving_server_has_one(game_api):
+def test_lobby_only_when_every_serving_server_has_one(game_api, settings):
+    settings.NEXIN_REQUIRE_LOBBY = False  # step 8 kill switch off: a non-draining pre-lobby server can register
     g = game(lobby=CHECKERS)
     assert set(ok(create(person(), g), 201)) == {"lobby_id"}
     register(g["c"])  # a second live server without a lobby (old release, not draining)
@@ -186,10 +188,8 @@ def test_lobby_only_when_every_serving_server_has_one(game_api):
 
 @pytest.mark.django_db
 def test_draining_old_release_does_not_block_the_lobby(game_api):
-    g = game()  # old release, no lobby
-    g["c"].post("/api/v2/server/heartbeat", {"server_id": g["server_id"], "sessions": [], "draining": True},
-                format="json")
-    register(g["c"], lobby=CHECKERS)
+    g = game(lobby=CHECKERS)
+    assert register(g["c"], draining=True).status_code == 201  # old release, no lobby, draining (step 8 lets it in)
     assert set(ok(create(person(), g), 201)) == {"lobby_id"}
 
 

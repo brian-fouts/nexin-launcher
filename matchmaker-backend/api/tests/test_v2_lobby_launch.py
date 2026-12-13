@@ -335,9 +335,10 @@ def test_non_roster_locked_rematch_starts_at_once_and_others_follow(game_api):
 
 
 @pytest.mark.django_db
-def test_player_who_left_before_a_heartbeat_can_rejoin_their_seat_at_once(game_api):
+def test_player_who_left_before_a_heartbeat_can_rejoin_their_seat_at_once(game_api, settings):
     """Checkers 2026-12-13: the host left their game and for 60 s could only Watch (their own used ticket still held
     the seat). Their own hold must let them straight back in."""
+    settings.NEXIN_REQUIRE_LOBBY = False  # the pre-lobby create path (draining releases / kill switch)
     a, b = person("Ann"), person("Bob")
     g = game(players_max=2, watchers={"max": 5})
     r = a.post(f"/api/v2/games/{g['game_id']}/sessions", {}, format="json", HTTP_X_FORWARDED_FOR=f"{a.ip}, 10.0.0.1")

@@ -21,7 +21,8 @@ def django_transport(method, url, body, headers):
 
 
 @pytest.mark.django_db
-def test_sdk_game_hosts_a_session_end_to_end(monkeypatch):
+def test_sdk_game_hosts_a_session_end_to_end(monkeypatch, settings):
+    settings.NEXIN_REQUIRE_LOBBY = False  # the pre-lobby create path (draining releases / kill switch)
     REGISTRY.__init__()
     tickets._used.clear()
     user = User.objects.create_user(email="o@example.com", username="o", password="p")

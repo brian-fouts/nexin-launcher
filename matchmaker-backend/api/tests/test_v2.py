@@ -19,7 +19,10 @@ class Clock:
 
 
 @pytest.fixture(autouse=True)
-def fresh(monkeypatch):
+def fresh(monkeypatch, settings):
+    # This suite covers the pre-lobby flow (a session at Create), which still serves draining old releases and
+    # NEXIN_REQUIRE_LOBBY=0. Step 8's refusal itself is tested in test_v2_require_lobby.py.
+    settings.NEXIN_REQUIRE_LOBBY = False
     REGISTRY.__init__()
     tickets._used.clear()
     clock = Clock()

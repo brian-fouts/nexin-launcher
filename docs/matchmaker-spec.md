@@ -31,6 +31,7 @@
   **A watcher never becomes a player.**
 - The game declares whether its **roster is locked** (same players throughout, e.g. checkers) or **unlocked**
   (players rotate, e.g. soccer), and **decides when seats lock**. Games **report the roster** to the matchmaker.
+  *(Superseded by §13: rosters fill in the launcher lobby; a roster-locked game launches only with its full roster.)*
 - Buttons per viewer: rostered player who left → **Resume**; free seat → **Join**; no free seat → **(full)**;
   plus **Watch** when allowed.
 - A session is **complete** when (a) the game announces it, with a **reason** string ("Brian won", "stalemate",
@@ -39,7 +40,7 @@
 - **Rematch** (multiplayer): a player opens the create dialog; the new session is offered to the other players for
   **60 s**; the first acceptance creates it (no session with fewer than 2 people), the old one closes for good,
   **watchers move along**. More than 2 players: the rematch roster is **locked for 60 s** for the previous players.
-  Single-player: **Play again**, immediate. The new session's creator (the game's host) is the old session's creator
+  *(Lobby games: see §13 Rematch.)* Single-player: **Play again**, immediate. The new session's creator (the game's host) is the old session's creator
   if they had already accepted when it is created, else the proposer (a creator who never connects gets the session
   closed by the SDK's 60 s creator timeout). The old host is read only from the server's closed-session record. An
   old host who accepts after the session exists gets a seat but does not become its creator.
@@ -82,7 +83,8 @@ RematchOffer old_session_id, new_session_id, proposer, old_host (closed session'
              watchers_allowed, expires_at (60 s), accepted_by
 ```
 
-- A new session starts in `waiting` as soon as the game server confirms its creation (D4). If its creator never
+- *(§13: sessions launched from a launcher lobby are born `in_progress` with their lineup; games never wait in a
+  pre-start lobby.)* A new session starts in `waiting` as soon as the game server confirms its creation (D4). If its creator never
   connects within 60 s, the game closes it as "game abandoned" (empty before start) *(design choice)*.
 - A GameServer whose last heartbeat is older than **3 intervals** (15 s) is removed, with its sessions; the game
   drops off the list *(design choice)*.
@@ -211,7 +213,7 @@ urgent**, so no interim patch; v2 never exposes it and step 7 removes v1.
 | Players | min 2, max 2 | min 1, max 1 |
 | Watchers max | 10 *(design choice)* | 10 *(design choice)* |
 | Roster | locked, immediately | locked (single seat) |
-| Starts | when the 2nd player joins | immediately |
+| Starts | from the launcher lobby, full roster (§13) | immediately |
 | Settings schema | none for now | none for now |
 | Ends | win → "<name> won"; side to move has no legal move → "stalemate"; empty before start → "game abandoned" (immediately); after start: matchmaker's 15-min rule | game over → reason from the game (e.g. "Brian reached wave 12"); 15-min rule |
 | End button | Rematch | Play again |
@@ -223,7 +225,8 @@ game with the match list, share button to share the match that i'm about to star
 
 **Goal:** a Share button on a game's page in the launcher (link to that game's match list), and an Invite button
 on each match row in the launcher that gives a link which lands a friend on that match, one click from joining.
-*(Amended 2026-12-13: no Invite inside game lobbies; owner rule in §1, steps 5-6 reverted.)*
+*(Amended 2026-12-13: no Invite inside game lobbies; owner rule in §1, steps 5-6 reverted. Inviting happens in the
+launcher lobby, §13; `scripts/tests/test_no_share_in_games.sh` keeps share/invite out of every game.)*
 
 **Owner answers so far:** none needed; defaults below *(design choice)*.
 
@@ -778,6 +781,14 @@ rematch, Done means).
    text, `aria-label` or `title`, imports of a share module, `/join/` URLs (G1); self-test with a fixture file using
    `navigator.share` that must fail. Update §1, §3, §9, §10 and checkers-design §1 to point here. Deploy
    `matchmaker-backend` (its own small deploy after the drain).
+   *Built 2026-12-13:* `server/register` answers 400 "lobby is required" to a `creatable` server with neither `lobby`
+   nor `layout_by_setting`, **unless it registers `draining`** (D3's exemption: an old pre-lobby release that
+   re-registers after a matchmaker restart keeps its running matches; such a server is `drain_only`: a later
+   heartbeat can't undrain it and it is never the all-draining fallback). Singletons are exempt. So the refusal is safe
+   to deploy while an old release drains. Kill switch: env `NEXIN_REQUIRE_LOBBY=0` (default on) accepts pre-lobby
+   servers again. Tests `api/tests/test_v2_require_lobby.py`; the pre-lobby suites run with the switch off.
+   `scripts/tests/test_no_share_in_games.sh [--self-test]` runs from `scripts/test-frontend.sh` for the four game
+   frontends (self-test: one fixture per rule must fail, comments like "Share of ..." pass).
 9. **game-dev · deploy.** Move "Fill your team in the launcher lobby" from Nexin `next` to `new` under the deploy date;
    `scripts/deploy.sh matchmaker-backend` first, then `matchmaker-frontend arcade-backend arcade-frontend game-backend
    game-frontend holdem-backend holdem-frontend tower-defense-backend`. Never deploy matchmaker-backend while the
