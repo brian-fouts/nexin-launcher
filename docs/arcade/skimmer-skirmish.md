@@ -992,6 +992,9 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       whats happening". Anyone with no ship (stayed standing in the lobby, or arrived late) gets the whole map in full
       (`view(None)`: no screen box, no dots) and a free camera (`FreeCam`): WASD / arrows / drag pan, the wheel zooms
       between the whole map and the players' zoom, a minimap click jumps. To watch bots: stand, seat bots, Start.
+  32. Owner, 2026-12-13, verbatim (on the slow-ship captures gap): "the arena size is fine for now. we'll actually be
+      making bigger ones. the speed is good." Decision: keep 96 px/s and the current arenas; do not shrink them. The
+      ARENA_GAP strict xfails stay as a record (low captures per match) and are not a fix request.
   - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
   - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is
