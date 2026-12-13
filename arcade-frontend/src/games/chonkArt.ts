@@ -308,10 +308,10 @@ export function foamPieces(y0: number, y1: number, seed: number): [number, numbe
  *  (faster mid-channel, count scaled with the area) and soft broken foam at the waterline. */
 /** The per-frame river's fixed parts, made once per map and view rows (the flow was ~2.7 ms at 4x, mostly rebuilding
  *  these): the water's clip path, its edges per world unit of y, the foam pieces. */
-const flowCache = { key: "", clip: null as Path2D | null, y0: 0, edges: [new Float32Array(0), new Float32Array(0)], foam: [[], []] as [number, number, number, number][][] };
+const flowCache = { kx0: NaN, kx1: NaN, ky0: NaN, ky1: NaN, clip: null as Path2D | null, y0: 0, edges: [new Float32Array(0), new Float32Array(0)], foam: [[], []] as [number, number, number, number][][] };
 function flowParts(y0: number, y1: number, river: [number, number]) {
-  const key = `${river}|${y0.toFixed(1)}|${y1.toFixed(1)}`;
-  if (key === flowCache.key) return flowCache;
+  // (numeric key: no per-frame string)
+  if (river[0] === flowCache.kx0 && river[1] === flowCache.kx1 && Math.round(y0 * 10) === flowCache.ky0 && Math.round(y1 * 10) === flowCache.ky1) return flowCache;
   const clip = new Path2D(), l = (y: number) => waterEdge(river, 0, y), r = (y: number) => waterEdge(river, 1, y);
   clip.moveTo(l(y0), y0); // (as edgePath)
   for (let y = y0; y <= y1 + STEP; y += STEP) clip.lineTo(l(Math.min(y, y1)), Math.min(y, y1));
@@ -319,7 +319,7 @@ function flowParts(y0: number, y1: number, river: [number, number]) {
   clip.closePath();
   const ya = Math.floor(y0) - 8, n = Math.ceil(y1) + 8 - ya;
   const edges = [0, 1].map((side) => { const a = new Float32Array(n + 1); for (let i = 0; i <= n; i++) a[i] = waterEdge(river, side, ya + i); return a; });
-  Object.assign(flowCache, { key, clip, y0: ya, edges, foam: [foamPieces(y0 - 400, y1, 33), foamPieces(y0 - 400, y1, 77)] });
+  Object.assign(flowCache, { kx0: river[0], kx1: river[1], ky0: Math.round(y0 * 10), ky1: Math.round(y1 * 10), clip, y0: ya, edges, foam: [foamPieces(y0 - 400, y1, 33), foamPieces(y0 - 400, y1, 77)] });
   return flowCache;
 }
 /** The water's edge at y from the cached table (linear between whole units; the exact waterEdge outside it). */

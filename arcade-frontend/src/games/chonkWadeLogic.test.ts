@@ -4,7 +4,7 @@ import { BANK_SWITCH } from "./chonkBankLogic";
 import { orcHeight } from "./chonkOrcsLogic";
 import {
   DEPTH_MAX, IDLE_RING, MU, RAMP, STEP_RING, TRAIL_STEP, arrived, contactTimes, depthAt, easeLine, fastFor, flowSpeed, footAt,
-  footfallsBetween, intoWater, ringAt, sizeK, speedK, splashSize, stepRing, surfaceLift, wakeArm, waterDepth, waterLine, waterShare,
+  footfallsBetween, intoWater, ringAt, sizeK, speedK, splashSize, stepDrops, stepRing, bowWave, surfaceLift, wakeArm, waterDepth, waterLine, waterShare,
 } from "./chonkWadeLogic";
 import { TAN } from "./chonkFountainLogic";
 import { DRAG, THROW, WADERS, dragAt, dragPlan, pathAt, pathTime, throwAt, throwPlan } from "./chonkWadeScene";
@@ -155,21 +155,36 @@ describe("splashes and the wake (brief B)", () => {
     expect(arrived({ ...still, dragged: true }, { ...still }, r)).toBe(false);
     expect(arrived({ ...still, air: true }, { ...still, wet: true, air: true }, r)).toBe(false);
   });
-  it("splash size scales with the chonk, 0.4-0.6 s", () => {
+  it("splash size scales with the chonk, 0.4-0.6 s; a chonk-6's is clearly bigger and a chonk-0's reads at 1280x720", () => {
     const s0 = splashSize(22), s6 = splashSize(40);
-    expect(s6.drops).toBeGreaterThan(s0.drops); expect(s6.reach).toBeGreaterThan(s0.reach); expect(s6.foam).toBeGreaterThan(s0.foam); expect(s6.ring).toBeGreaterThan(s0.ring);
+    expect(s6.drops).toBeGreaterThan(s0.drops); expect(s6.ring).toBeGreaterThan(s0.ring);
+    expect(s6.reach).toBeGreaterThan(1.5 * s0.reach); expect(s6.foam).toBeGreaterThan(1.3 * s0.foam); expect(s6.drop).toBeGreaterThan(s0.drop);
     for (const s of [s0, s6]) { expect(s.life).toBeGreaterThanOrEqual(0.4); expect(s.life).toBeLessThanOrEqual(0.6); expect(s.drops).toBeLessThanOrEqual(20); }
+    expect(s0.drops).toBeGreaterThanOrEqual(10); expect(s0.foam).toBeGreaterThanOrEqual(25); expect(s0.reach).toBeGreaterThanOrEqual(MU * 0.9); // (~1 px per unit at 720)
     expect(sizeK(22)).toBe(1);
   });
+  it("each footfall throws 3-5 droplets", () => {
+    for (let i = 0; i < 50; i++) { const n = stepDrops(i, 0.5); expect(n).toBeGreaterThanOrEqual(3); expect(n).toBeLessThanOrEqual(5); }
+    expect(new Set(Array.from({ length: 50 }, (_, i) => stepDrops(i, 0.5))).size).toBeGreaterThan(1);
+  });
+  it("the bow wave: none when still, bigger and stronger with speed and chonk size", () => {
+    expect(bowWave(0, 22)).toBeNull();
+    const slow = bowWave(0.3, 22)!, fast = bowWave(1, 22)!, big = bowWave(1, 40)!;
+    expect(fast.a).toBeGreaterThan(slow.a); expect(fast.rad).toBeGreaterThan(slow.rad); expect(fast.half).toBeGreaterThan(slow.half);
+    expect(big.rad).toBeGreaterThan(fast.rad); expect(big.w).toBeGreaterThan(fast.w);
+  });
   it("the wake spreads with age either side of the path taken and drifts downstream; longer and stronger with speed", () => {
-    const p = { x: MID, y: 300, t: 0 }, dir: [number, number] = [1, 0];
-    const a = wakeArm(p, dir, 1, 22, 1, 100, RIVER)!, b = wakeArm(p, dir, 1, 22, 1, 500, RIVER)!, l = wakeArm(p, dir, -1, 22, 1, 500, RIVER)!;
+    const p = { x: MID, y: 300, t: 0, k: 1 }, dir: [number, number] = [1, 0];
+    const a = wakeArm(p, dir, 1, 22, 100, RIVER)!, b = wakeArm(p, dir, 1, 22, 500, RIVER)!, l = wakeArm(p, dir, -1, 22, 500, RIVER)!;
     expect(b[1] - 300).toBeGreaterThan(a[1] - 300); // spreading out (and drifting down)
     expect(l[1]).toBeLessThan(300 + flowSpeed(MID, RIVER) * 0.5); // the other arm on the other side
     expect(b[0]).toBe(MID); // perpendicular to the path, not swung with the body
     expect(b[2]).toBeLessThan(a[2]);
-    expect(wakeArm(p, dir, 1, 22, 0.3, 800, RIVER)).toBeNull(); // slow: a short wake
-    expect(wakeArm(p, dir, 1, 22, 1, 800, RIVER)).not.toBeNull();
+    expect(wakeArm({ ...p, k: 0.3 }, dir, 1, 22, 800, RIVER)).toBeNull(); // slow: a short wake
+    expect(wakeArm(p, dir, 1, 22, 800, RIVER)).not.toBeNull();
+    expect(wakeArm(p, dir, 1, 22, 1200, RIVER)).toBeNull(); // stopped: the last points fade out within ~1 s
+    expect(wakeArm({ ...p, k: 0 }, dir, 1, 22, 50, RIVER)).toBeNull(); // made standing still: no wake
+    expect(wakeArm(p, dir, 1, 40, 500, RIVER)![1]).toBeGreaterThan(b[1]); // a bigger chonk: a wider V
     expect(speedK(0, 22)).toBe(0); expect(speedK(1e4, 22)).toBe(1);
     expect(TRAIL_STEP).toBeLessThan(22); // the trail follows a turn finely
   });

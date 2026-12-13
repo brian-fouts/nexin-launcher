@@ -17,7 +17,7 @@ export type Step = { id: string; x: number; y: number; r: number };
 
 type Orc = { root: THREE.Object3D; mixer: THREE.AnimationMixer; acts: Map<string, THREE.AnimationAction>; current: string;
   last: [number, number] | null; speed: number; oneShot: number; dying: number | null; seen: boolean;
-  clip: THREE.Plane; line: number; pos: [number, number, number] };
+  clip: THREE.Plane; line: number; pos: [number, number, number]; feet: (THREE.Object3D | undefined)[] };
 
 export class ChonkOrcs {
   ready = false;
@@ -71,7 +71,7 @@ export class ChonkOrcs {
   /** Samples the walk and run clips once: each foot's height over the cycle, its lowest point = its contact. */
   private measureContacts(model: THREE.Object3D) {
     const probe = SkeletonUtils.clone(model), mixer = new THREE.AnimationMixer(probe), N = 48;
-    const feet = ["mixamorigLeftFoot", "mixamorigRightFoot"].map((n) => probe.getObjectByName(n));
+    const feet = FEET.map((n) => probe.getObjectByName(n));
     if (feet.some((f) => !f)) return;
     const p = new THREE.Vector3();
     for (const name of ["walk", "run"]) {
@@ -112,7 +112,15 @@ export class ChonkOrcs {
     }
     acts.get("idle")?.play();
     this.scene.add(root);
-    return { root, mixer, acts, current: "idle", last: null, speed: 0, oneShot: 0, dying: null, seen: true, clip, line: 0, pos: [0, 0, 0] };
+    const feet = FEET.map((n) => root.getObjectByName(n));
+    return { root, mixer, acts, current: "idle", last: null, speed: 0, oneShot: 0, dying: null, seen: true, clip, line: 0, pos: [0, 0, 0], feet };
+  }
+
+  /** Takes an orc out of the scene and frees its own material copies (the textures are the template's, kept). */
+  private drop(o: Orc) {
+    this.scene.remove(o.root);
+    o.mixer.stopAllAction();
+    o.root.traverse((x) => { const m = (x as THREE.Mesh).material; if (m) (Array.isArray(m) ? m : [m]).forEach((y) => y.dispose()); });
   }
 
   private play(o: Orc, name: string, fade = 0.15, rate = 1) {
@@ -170,7 +178,7 @@ export class ChonkOrcs {
       let o = this.orcs.get(d.id);
       if (o && o.dying !== null) { // dying: it holds where it fell until its die clip ends (dyingStep), then a listing is a respawn
         if (dyingStep(o.dying, true, this.dieLen) === "hold") { o.seen = true; continue; }
-        this.scene.remove(o.root); this.orcs.delete(d.id); o = undefined;
+        this.drop(o); this.orcs.delete(d.id); o = undefined;
       }
       if (!o) { o = this.make(); this.orcs.set(d.id, o); }
       o.seen = true;
@@ -194,8 +202,8 @@ export class ChonkOrcs {
     for (const [id, o] of this.orcs) {
       if (o.dying !== null) {
         o.dying += dt;
-        if (dyingStep(o.dying, false, this.dieLen) === "gone") { this.scene.remove(o.root); this.orcs.delete(id); continue; }
-      } else if (!o.seen) { this.scene.remove(o.root); this.orcs.delete(id); continue; } // out of sight (fog) or gone
+        if (dyingStep(o.dying, false, this.dieLen) === "gone") { this.drop(o); this.orcs.delete(id); continue; }
+      } else if (!o.seen) { this.drop(o); this.orcs.delete(id); continue; } // out of sight (fog) or gone
       // the water line: where the ford's surface cuts it (a body lying in it sits half under), eased so it never pops
       const depth = this.water ? this.water(o.pos[0], o.pos[1]) : 0, r = o.root.scale.x * this.unit / 4.5;
       o.line = easeLine(o.line, waterLine(depth, r, o.dying !== null), dt);
@@ -206,9 +214,11 @@ export class ChonkOrcs {
       o.mixer.update(dt);
       const cs = gait && this.contacts.get(o.current);
       if (gait && cs) for (const i of footfallsBetween(t0, gait.time, gait.getClip().duration, cs)) {
-        const [fx, fy] = footAt(o.pos[0], o.pos[1], o.pos[2], r, cs[i][1]);
-        const s = this.stepPool.pop() ?? { id: "", x: 0, y: 0, r: 0 };
-        s.id = id; s.x = fx; s.y = fy; s.r = r;
+        // where that foot really is (its bone in the world: x, z = the map's x, y), else beside the body on its side
+        const s = this.stepPool.pop() ?? { id: "", x: 0, y: 0, r: 0 }, bone = o.feet[cs[i][1]];
+        if (bone) { o.root.updateMatrixWorld(true); bone.getWorldPosition(FOOT); s.x = FOOT.x; s.y = FOOT.z; }
+        else [s.x, s.y] = footAt(o.pos[0], o.pos[1], o.pos[2], r, cs[i][1]);
+        s.id = id; s.r = r;
         this.steps.push(s);
       }
     }
@@ -229,6 +239,8 @@ export class ChonkOrcs {
     this.renderer.dispose();
   }
 }
+
+const FEET = ["mixamorigLeftFoot", "mixamorigRightFoot"], FOOT = new THREE.Vector3();
 
 /** A material copy cut by `plane` (the orc's water line). */
 function cut(m: THREE.Material, plane: THREE.Plane): THREE.Material {

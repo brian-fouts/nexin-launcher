@@ -65,7 +65,7 @@ export type Ring = { x: number; y: number; t0: number; life: number; r0: number;
 /** A chonk's size factor for its rings and splashes (1 at chonk 0, ~1.35 at chonk 6). */
 export const sizeK = (r: number) => Math.sqrt(Math.max(1, r) / 22);
 /** A footfall's ring: ~1.5 m across at full size (x size), 0.8-1.2 s, fainter in the shallows. */
-export const STEP_RING = { r1: 0.75 * MU, life: [0.8, 1.2] as const, a: 0.5 };
+export const STEP_RING = { r1: 0.75 * MU, life: [0.8, 1.2] as const, a: 0.65 };
 /** An idling chonk's slow small rings: one every IDLE_EVERY s. */
 export const IDLE_EVERY = 1.5, IDLE_RING = { r1: 0.5 * MU, life: 1.4, a: 0.32 };
 export function stepRing(x: number, y: number, r: number, depth: number, now: number, seed: number, idle = false): Omit<Ring, "on"> {
@@ -122,28 +122,39 @@ export function arrived(p: { wet: boolean; air: boolean; dragged: boolean; speed
   return (!p.wet && p.speed > fast) || p.air || (p.dragged && !c.dragged) || (p.speed > fast && c.speed < 0.4 * fast);
 }
 /** A splash's size by chonk radius: droplets in the crown, the crown's reach and the foam burst's radius (units), its
- *  life (0.4-0.6 s) and the ring's size. */
+ *  life (0.4-0.6 s), the ring's size, the droplets' upward speed and size. Linear in the chonk's size (a chonk-6, ~1.8x
+ *  the radius, splashes clearly bigger) and readable at 1280x720 (a chonk-0's foam ~0.6 m, its crown ~1 m out). */
 export function splashSize(r: number) {
-  const k = sizeK(r);
-  return { drops: Math.round(Math.min(20, 9 * k)), reach: 0.7 * MU * k, foam: 0.55 * r + 10 * k, life: Math.min(0.6, 0.4 + 0.15 * (k - 1) / 0.35 + 0.05), ring: 1.1 * MU * k, up: 140 * k };
+  const z = Math.max(1, r / 22);
+  return { drops: Math.round(Math.min(20, 11 + 5 * (z - 1))), reach: 0.95 * MU * z, foam: 0.7 * r + 12, life: Math.min(0.6, 0.45 + 0.18 * (z - 1)),
+    ring: 1.3 * MU * z, up: 175 * Math.sqrt(z), drop: 2.2 + 0.8 * z };
 }
+/** Droplets thrown up by one footfall in the water: 3-5 (a seeded pick), more in deeper water. */
+export const stepDrops = (seed: number, depth: number) => (depth < 0.15 ? 3 : 3 + Math.floor(frac(seed + 0.37) * 2.999));
 
 // ---------------------------------------------------------------- the wake
 
-/** A wake trail point: where the chonk was (world) and when (ms). The trail is the path it actually took. */
-export type TrailPt = { x: number; y: number; t: number };
+/** A wake trail point: where the chonk was (world), when (ms) and how fast it went there (speedK). The trail is the path
+ *  it actually took; each point fades on its own, so the wake fades out behind a chonk that stopped. */
+export type TrailPt = { x: number; y: number; t: number; k: number };
 /** A new trail point every TRAIL_STEP units moved; at most TRAIL_N kept; each lives WAKE_LIFE s (longer with speed). */
 export const TRAIL_STEP = 9, TRAIL_N = 10, WAKE_LIFE = 1.1;
 /** How fast the chonk goes, 0 (still) to 1 (a run): the wake's and bow wave's length and strength. */
 export const speedK = (speed: number, r: number) => Math.min(1, speed / (1.6 * orcHeight(r)));
 /** One wake arm's point for trail point p (side s = -1 / +1) at `now`: out from the path by the body's half width and
- *  spreading with age (a V), pushed downstream by the current; alpha fading with age, stronger with speed. `dir` is the
- *  path's direction at p (unit). Null once faded. */
-export function wakeArm(p: TrailPt, dir: [number, number], s: number, r: number, k: number, now: number, river: [number, number]): [number, number, number] | null {
-  const age = (now - p.t) / 1000, life = WAKE_LIFE * (0.5 + 0.5 * k);
-  if (age < 0 || age >= life) return null;
-  const u = age / life, out = 0.45 * r + (6 + 26 * k) * age;
-  return [p.x - dir[1] * out * s, p.y + dir[0] * out * s + flowSpeed(p.x, river) * age, 0.32 * k * (1 - u) ** 1.2];
+ *  spreading with age (a V), pushed downstream by the current; alpha fading with age, stronger with speed (the speed the
+ *  chonk had at p, p.k). `dir` is the path's direction at p (unit). Scales with the chonk (r). Null once faded. */
+export function wakeArm(p: TrailPt, dir: [number, number], s: number, r: number, now: number, river: [number, number]): [number, number, number] | null {
+  const k = p.k, age = (now - p.t) / 1000, life = WAKE_LIFE * (0.5 + 0.5 * k);
+  if (age < 0 || age >= life || k <= 0.02) return null;
+  const u = age / life, out = 0.4 * r + (6 + 30 * k) * sizeK(r) * age;
+  return [p.x - dir[1] * out * s, p.y + dir[0] * out * s + flowSpeed(p.x, river) * age, 0.55 * k * (1 - u) ** 1.2];
+}
+/** The bow wave: a pale crescent of piled-up water in front of a moving chonk. Its radius (units, round the body's
+ *  centre), half-angle (rad), line width and alpha grow with speed (k) and the chonk's size; nothing when still. */
+export function bowWave(k: number, r: number): { rad: number; half: number; w: number; a: number } | null {
+  if (k < 0.05) return null;
+  return { rad: 0.5 * r + 4 + 4 * k * sizeK(r), half: 0.6 + 0.45 * k, w: (1.5 + 2.5 * k) * sizeK(r), a: 0.25 + 0.5 * k };
 }
 
 const frac = (s: number) => { const v = Math.sin(s * 127.1) * 43758.5453; return v - Math.floor(v); };

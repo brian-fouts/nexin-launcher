@@ -313,7 +313,7 @@ export default function chonk(c: GameCtx): GameClient {
           g2.beginPath(); g2.ellipse(ch.x, y, ch.r + 4, ch.r * 0.6 + 3, 0, 0, Math.PI * 2); g2.stroke();
         }
         if (img) g2.drawImage(img, -PAD, -PAD, g.w + 2 * PAD, g.h + 2 * PAD);
-        if (bare) wade.drawOver(g2, now, lineOf);
+        if (bare) wade.drawOver(g2, now, lineOf, g.river);
       }
       for (const ch of chonks as any[]) {
         const mine = ch.id === me?.id;
