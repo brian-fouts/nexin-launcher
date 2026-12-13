@@ -389,3 +389,9 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 (Europe/Amsterdam) `pg_dump -Fc` of `nexin` to `/var/backups/nexin-db` on orangepi5b (eMMC), keeps 7, verified with
 `pg_restore --list` before pruning. Restore one-liner in docs/feedback-workflow.md "Backups". Applied by
 `infra/k8s/apply.sh` (not yet applied).
+- 2026-12-13: **Checkers lobby + bot** (owner: "a screen ... that allow the host to wait for a player or to assign a
+  bot"; docs/checkers-design.md §1, docs/tech/checkers-lobby.md). Live at f75953a5b293: in-game lobby (Black/Red, host
+  Start with 3 s grace, "Start with 1 bot?"), board only after Start (roster locked), bot `games/bot.py` (alpha-beta,
+  20k nodes / 250 ms, own thread pool; pod p95 250 ms, 87Mi peak). Live check passed except rejoining an empty lobby
+  after "Back to games" (socket stays open + matchmaker's 60 s used-ticket hold). Not fixed: matchmaker-spec §13
+  (owner rule: rosters fill in the launcher lobby) replaces this in-game lobby in its step 5 and reuses the bot.
