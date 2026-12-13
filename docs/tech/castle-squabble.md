@@ -500,3 +500,15 @@ Bench: castle-bench.mjs, game zoom, 4x CPU throttle, M2 GPU, unit art loaded.
   default `rand`) and asserts pellets within 6 deg while the cone is 5 deg + drop after 0.1 s, so it fails sometimes
   (0.10500 vs 0.10472 rad). deploy.sh runs test-frontend.sh, so it can block any matchmaker-frontend deploy. Fix: pass a
   seeded `rand` to `new MuzzleFx(scene, rand)` in that test and assert the angle at emit (now = 0) or allow cone + drop.
+
+### Review: PERF-1 (9cdea8eb, 5d93a393; cto mode=review, 2026-12-13): PASS, step 6 may proceed
+
+- (a) PASS: VAT 25.3 MB total (≤ 48). One RGBA16UI texture a kind, NearestFilter, half-float xyz + 16-bit octahedral
+  normal (< 1 deg); WebGL2-only formats, which three.js already requires. A/B render ≤ 0.07 % pixels > 8/255.
+- (b) PASS: units-group calls 28.1 (PERF-1 target ≤ 30). The bench's P5 line of 26 is superseded by 30 for this game
+  (update castle-bench.mjs's limit to 30 so the bench reports PASS on the agreed number).
+- (c) PASS: units 2.03-2.83 ms game zoom, 3.49 ms map zoom (≤ 4). Off-screen wagons skipped in both copies.
+- Map-zoom triangles 1.54 M over P2: pre-existing (geometry unchanged), tracked as **PERF-2 (artist + game-dev, not
+  blocking step 6)**: a far LOD for units when the view is zoomed out (map zoom draws every unit at ~1/4 the on-screen
+  size), target map zoom ≤ P2's triangle limit. Step 6 condition: landmarks stay within M7 (≤ 6 calls, ≤ 40k tris on
+  screen, ≤ 8 MB) at both zooms and are reported in the same bench row, so PERF-2 does not grow.
