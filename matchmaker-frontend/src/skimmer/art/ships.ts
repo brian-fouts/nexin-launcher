@@ -503,14 +503,28 @@ export function flashOf(hull: Img): Img {
 /** Damage: scorch blotches, a dark crack, ember specks; level 1 (< 50 HP) or 2 (< 25 HP). Kept off the eye's lens. */
 export function scorch(hull: Img, design: Design, level: 1 | 2, seed = 5): Img {
   const o = img(hull.w, hull.h), c = hull.w / 2;
-  const spots = [[-22, 14, 11], [18, 24, 9], [26, -16, 8], [-14, -28, 9], [4, 36, 7], [-34, -4, 8]].slice(0, level === 1 ? 3 : 6);
-  const cracks = level === 1 ? [[0.6]] : [[0.6], [3.4]];
+  const base = [[-22, 14, 14], [18, 24, 12], [26, -16, 11], [-14, -28, 12], [4, 36, 9], [-34, -4, 10]].slice(0, level === 1 ? 3 : 6);
+  // the eye's metal is only the ring outside the bezel: its burns sit on the ring (pushed out to r 41)
+  const spots = design === "eye" ? base.map(([x, y, r]) => { const l = Math.hypot(x, y) || 1; return [x / l * 41, y / l * 41, r * 0.9]; }) : base;
+  const cracks = level === 1 ? [[0.6]] : [[0.6], [3.4], [5.1]];
   const lens = design === "eye" ? RB : 0;
+  const bronze: RGB = [0.62, 0.36, 0.13], soot: RGB = [0.03, 0.025, 0.022];
   for (let py = 0; py < o.h; py++) for (let px = 0; px < o.w; px++) {
     const i = py * o.w + px, ha = hull.d[i * 4 + 3];
     if (ha <= 0) continue;
     const x = (px + 0.5 - c) / K, y = (py + 0.5 - c) / K, r = Math.hypot(x, y);
-    if (r < lens) continue;
+    if (r < lens) { // the eye: a cracked lens (bright fracture lines in the glass; a star of cracks when critical)
+      let cr = 0;
+      for (const [ang] of cracks) {
+        const ox = Math.cos(ang) * lens * 0.95, oy = Math.sin(ang) * lens * 0.95; // from the bezel, inward
+        const ca = -Math.cos(ang), sa = -Math.sin(ang), along = (x - ox) * ca + (y - oy) * sa, across = -(x - ox) * sa + (y - oy) * ca;
+        if (along < 0 || along > lens * (level === 1 ? 0.75 : 1.1)) continue;
+        const wob = (vnoise(along * 0.3, ang * 9, seed + 13) - 0.5) * 6, d = Math.abs(across - wob);
+        cr = Math.max(cr, (1 - smooth(0.25, 1.1, d)) * (1 - along / (lens * 1.3)));
+      }
+      if (cr > 0.02) put(o, px, py, 0.92, 0.97, 0.95, ha * cr * 0.95);
+      continue;
+    }
     let burn = 0, core = 0;
     for (const [sx, sy, sr] of spots) {
       const n = fbm(x * 0.32 + sx, y * 0.32 + sy, 4, seed + sx);
@@ -529,10 +543,11 @@ export function scorch(hull: Img, design: Design, level: 1 | 2, seed = 5): Img {
       }
     }
     if (burn <= 0.01) continue;
-    const ember = level === 2 && hash(px, py, seed) > 0.975 && core > 0.4 ? 1 : 0;
-    const col = mixc([0.3, 0.17, 0.08], [0.035, 0.028, 0.025], smooth(0.1, 0.8, core));
-    if (ember) put(o, px, py, 1, 0.6, 0.2, ha * 0.9);
-    else put(o, px, py, col[0], col[1], col[2], ha * clamp(burn * 0.55 + core * 0.4));
+    // heat-tinted bronze at the burn's edge (reads on dark metal too), soot black in the middle, embers when critical
+    const ember = level === 2 && hash(px, py, seed) > 0.94 && core > 0.35 ? 1 : 0;
+    const col = mixc(bronze, soot, smooth(0.15, 0.7, core));
+    if (ember) put(o, px, py, 1, 0.6, 0.2, ha * 0.95);
+    else put(o, px, py, col[0], col[1], col[2], ha * clamp(burn * 0.85 + core * 0.5));
   }
   return o;
 }

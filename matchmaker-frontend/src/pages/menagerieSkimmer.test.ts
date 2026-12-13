@@ -1,7 +1,7 @@
 // Skimmer Skirmish's art in the Menagerie (step 9): the entries, the buttons, the showcase deck.
 import { describe, expect, it } from 'vitest'
 import { ALL, VEHICLES, buttons } from './menagerieLogic'
-import { ACTION_TIME, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GEO_TEAMS, HOME, SKIMMER_ACTIONS, SKIMMER_LABELS, TILE, damageHp, movePath, panPath, solidAt, teamFromAddress } from './menagerieSkimmerLogic'
+import { ACTION_TIME, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GEO_TEAMS, HOME, SKIMMER_ACTIONS, SKIMMER_LABELS, TILE, damageLevel, movePath, panPath, solidAt, teamFromAddress } from './menagerieSkimmerLogic'
 import { TEAMS } from '../skimmer/art/ships'
 
 const tileAt = (x: number, y: number) => DECK_MAP[Math.floor(y / TILE)][Math.floor(x / TILE)]
@@ -24,7 +24,7 @@ describe('Skimmer art in the Menagerie', () => {
     const b = buttons(['move'], [...SKIMMER_ACTIONS], SKIMMER_LABELS)
     for (const a of SKIMMER_ACTIONS) { expect(ACTION_TIME[a]).toBeGreaterThan(0); expect(b.find((x) => x.verb === a)?.label).toBe(SKIMMER_LABELS[a]) }
     expect(SKIMMER_ACTIONS as readonly string[]).not.toContain('mine')
-    expect([0, ACTION_TIME.damaged * 0.75].map(damageHp)).toEqual([40, 15]) // damaged, then critical
+    expect([0, 1.5, 2.5, 4.4].map(damageLevel)).toEqual([3, 2, 1, 0]) // the server's hull levels, worst last
     expect([teamFromAddress('?team=2'), teamFromAddress('?team=3'), teamFromAddress('?team=1'), teamFromAddress('')]).toEqual([2, 3, 0, 0])
   })
   it('the showcase deck is a valid map: equal rows, portals in pairs, ships and stands on open deck', () => {

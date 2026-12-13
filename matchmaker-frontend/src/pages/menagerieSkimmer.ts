@@ -6,21 +6,22 @@
 import {
   buildFxAtlasAsync, buildGalaxyLayersAsync, buildPlatformArtAsync, buildShipAtlasAsync, bakeArena, drawArenaLive,
   drawBounceBolt, drawBounceFlash, drawExplosion, drawGrenade, drawLaser, drawMissile, drawPuff, drawShip, drawShipDeath,
-  drawStand, indexArena, newPose, shrapnelReach, NEUTRAL_FLAG, PUFF, type ArenaIndex, type ArenaMap, type Atlas, type Cam, type GalaxyLayer, type PlatformArt,
+  drawStand, hpFromHullLevel, indexArena, newPose, shrapnelReach, NEUTRAL_FLAG, PUFF, type ArenaIndex, type ArenaMap, type Atlas, type Cam, type GalaxyLayer, type PlatformArt,
 } from '../skimmer/art/atlas'
 import { TEAMS } from '../skimmer/art/ships'
 import {
   ACTION_TIME, CAPTURE_R, CLOSE_ZOOM, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GAME_ZOOM, HOME, MOVING_ACTIONS, SKIMMER_ACTIONS,
-  SKIMMER_GAITS, SKIMMER_LABELS, TILE, WEAPONS, damageHp, movePath, panPath, solidAt, teamFromAddress,
+  SKIMMER_GAITS, SKIMMER_LABELS, TILE, WEAPONS, damageLevel, movePath, panPath, solidAt, teamFromAddress,
   type SkimmerAction, type SkimmerGait, type SkimmerView,
 } from './menagerieSkimmerLogic'
 
 const MAP: ArenaMap = { grid: DECK_MAP, tile: TILE, stands: DECK_STANDS, neutral: DECK_NEUTRAL, capture_r: CAPTURE_R }
 const BAKE = 4 // deck canvas px per world px (drawn up to 8.1 in the close-up)
-const LASER_SPEED = 700
+const LASER_SPEED = 800 // px/s, lasers and missiles alike (rule 15)
 const TARGET = { x: HOME.x + 60, y: HOME.y - 90 } // where the ship fires (upper right, open deck)
 const GRENADE_AT = { x: 330, y: 175 } // beside the bounce block: its shrapnel stops at the block
-const SEEK_TIME = 1.1
+/** The missile flies straight at a wall face (the bottom rail, down-right of home) and blows up there. */
+const MISSILE_HIT = { x: 424, y: 256 }
 
 export class SkimmerStage {
   readonly canvas = document.createElement('canvas')
@@ -230,11 +231,11 @@ export class SkimmerStage {
       return
     }
     const moving = this.moving()
-    const aim = act === 'ricochet' ? Math.atan2(HOME.y - 32 - p.y, 11 * TILE - p.x) : Math.atan2(TARGET.y - p.y, TARGET.x - p.x)
+    const aim = act === 'seeker' ? Math.atan2(MISSILE_HIT.y - p.y, MISSILE_HIT.x - p.x) : act === 'ricochet' ? Math.atan2(HOME.y - 32 - p.y, 11 * TILE - p.x) : Math.atan2(TARGET.y - p.y, TARGET.x - p.x)
     let fire = -1
     if (act === 'attack' || act === 'ricochet' || act === 'seeker') { const f = a % 0.3; if (f < 0.07 && a < (act === 'attack' ? 0.9 : 0.1)) fire = f < 0.035 ? 0 : 1 }
-    this.drawOne(g, tm, p.x, p.y, moving ? p.dir : NaN, T, 0, act === 'damaged' ? damageHp(a) : 100, act === 'carry', fire, k, ox, oy, aim,
-      act === 'shield' ? ACTION_TIME.shield - a : 0, act === 'hit' ? a : 99)
+    this.drawOne(g, tm, p.x, p.y, moving ? p.dir : NaN, T, 0, act === 'damaged' ? hpFromHullLevel(damageLevel(a)) : 100, act === 'carry', fire, k, ox, oy, aim,
+      act === 'shield' ? ACTION_TIME.shield - a : 0, act === 'hit' ? a % 0.6 : 99) // two hits
     const sx = p.x + Math.cos(aim) * 13, sy = p.y + Math.sin(aim) * 13
     if (act === 'attack') for (let i = 0; i < 3; i++) { // three shots, 0.3 s apart
       const u = a - i * 0.3
@@ -249,14 +250,16 @@ export class SkimmerStage {
       drawBounceBolt(g, fx, tm, P, 3, d, cam)
       drawBounceFlash(g, fx, bx, by, Math.PI / 2, a - (ul - 13) / v, cam)
     }
-    if (act === 'seeker') { // a curving missile with a thick smoke trail, blowing up at the target
-      const fl = SEEK_TIME, u = Math.min(1, a / fl)
+    if (act === 'seeker') { // straight at 800 px/s like a laser, a thick smoke trail, a small blast at the wall face
+      const L = Math.hypot(MISSILE_HIT.x - sx, MISSILE_HIT.y - sy), fl = L / LASER_SPEED, u = Math.min(1, a / fl)
+      const at = (v: number, o: number[]) => { o[0] = sx + (MISSILE_HIT.x - sx) * v; o[1] = sy + (MISSILE_HIT.y - sy) * v; return o }
+      const q = [0, 0], dir = Math.atan2(MISSILE_HIT.y - sy, MISSILE_HIT.x - sx)
       for (let i = 0; i * PUFF.every < Math.min(a, fl); i++) { // one puff every 25 ms along the path, each aging
-        const ti = i * PUFF.every, [x, y] = this.seekAt(sx, sy, ti / fl)
-        drawPuff(g, fx, x, y, a - ti, PUFF.life, i, cam)
+        const ti = i * PUFF.every; at(ti / fl, q)
+        drawPuff(g, fx, q[0], q[1], a - ti, PUFF.life, i, cam)
       }
-      if (a < fl) { const [x, y, d] = this.seekAt(sx, sy, u); drawMissile(g, fx, tm, x, y, d, T, cam) }
-      else drawExplosion(g, fx, TARGET.x, TARGET.y, 40, a - fl, 4, cam)
+      if (a < fl) { at(u, q); drawMissile(g, fx, tm, q[0], q[1], dir, T, cam) }
+      else drawExplosion(g, fx, MISSILE_HIT.x, MISSILE_HIT.y - 2, 24, a - fl, 4, cam)
     }
     if (act === 'grenade') {
       const fl = 0.8
@@ -267,13 +270,6 @@ export class SkimmerStage {
   private moving() { // damaged and carry are shown on the move (as players see them); hit and shield move if Move is on
     const act = this.acting
     return act === 'damaged' || act === 'carry' || (this.gait === 'move' && (!act || (MOVING_ACTIONS as readonly string[]).includes(act)))
-  }
-  private seekAt(sx: number, sy: number, u: number): [number, number, number] {
-    const cx = (sx + TARGET.x) / 2, cy = Math.min(sy, TARGET.y) - 30 // a quadratic curve up and over
-    const x = (1 - u) * (1 - u) * sx + 2 * (1 - u) * u * cx + u * u * TARGET.x
-    const y = (1 - u) * (1 - u) * sy + 2 * (1 - u) * u * cy + u * u * TARGET.y
-    const dx = 2 * (1 - u) * (cx - sx) + 2 * u * (TARGET.x - cx), dy = 2 * (1 - u) * (cy - sy) + 2 * u * (TARGET.y - cy)
-    return [x, y, Math.atan2(dy, dx)]
   }
 
   dispose() {

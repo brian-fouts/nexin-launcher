@@ -155,8 +155,12 @@ export const N = 1, E = 2, S_ = 4, W = 8;
 const HALF = 7; // the rail body is 14 px wide, centred
 const C = TILE / 2;
 
-/** Signed distance (world px) to the rail body for this mask: straight boxes to each connected edge, a hub housing
- *  at junctions and corners, a hex-bolt housing at ends and on lone posts. Returns [sd, housing 0/1/2]. */
+/** Diagonal bits of the wall mask: set when that diagonal is wall AND both its sides are (a thick wall). The fill
+ *  joins the rails into one solid plate, so thick walls never show square holes between tile centres. */
+export const NE = 16, SE = 32, SW = 64, NW = 128;
+/** Signed distance (world px) to the rail body for this mask: one continuous shape (boxes run 10 px past the tile,
+ *  so neighbouring sprites agree pixel for pixel and no per-tile end bevel shows), diagonal fills for thick walls, a
+ *  rounded cap at a rail end and a hex post when alone. Returns [sd, housing 0/2]. */
 function railSd(x: number, y: number, mask: number, o: number[]): number[] {
   const n = (mask & N) !== 0, e = (mask & E) !== 0, s = (mask & S_) !== 0, w = (mask & W) !== 0;
   const cnt = +n + +e + +s + +w;
@@ -165,24 +169,23 @@ function railSd(x: number, y: number, mask: number, o: number[]): number[] {
     const dx = Math.max(x0 - x, x - x1), dy = Math.max(y0 - y, y - y1);
     return dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy);
   };
-  if (e) d = Math.min(d, box(C, C - HALF, TILE + 2, C + HALF));
-  if (w) d = Math.min(d, box(-2, C - HALF, C, C + HALF));
-  if (n) d = Math.min(d, box(C - HALF, -2, C + HALF, C));
-  if (s) d = Math.min(d, box(C - HALF, C, C + HALF, TILE + 2));
-  const straight = (e && w && !n && !s) || (n && s && !e && !w);
+  // F: connected runs continue far past the tile, so the distance inside a run or a thick wall is measured to its real
+  // outline only (a near fake end made concentric squares inside thick walls)
+  const F = 1000, lo = C - HALF, hi = C + HALF;
+  if (e) d = Math.min(d, box(C, lo, TILE + F, hi));
+  if (w) d = Math.min(d, box(-F, lo, C, hi));
+  if (n) d = Math.min(d, box(lo, -F, hi, C));
+  if (s) d = Math.min(d, box(lo, C, hi, TILE + F));
+  if (cnt >= 2) d = Math.min(d, box(lo, lo, hi, hi)); // square corners and junctions
+  if (mask & NE) d = Math.min(d, box(lo, -F, TILE + F, hi));
+  if (mask & SE) d = Math.min(d, box(lo, lo, TILE + F, TILE + F));
+  if (mask & SW) d = Math.min(d, box(-F, lo, hi, TILE + F));
+  if (mask & NW) d = Math.min(d, box(-F, -F, hi, hi));
   let housing = 0;
-  if (!straight) {
-    if (cnt <= 1) { // a hex housing
-      const hx = Math.abs(x - C), hy = Math.abs(y - C);
-      const hexD = Math.max(hx * 0.866 + hy * 0.5, hy) - 8.6;
-      if (hexD < d) housing = 2;
-      d = Math.min(d, hexD);
-    } else {
-      const hb = box(C - 8.6, C - 8.6, C + 8.6, C + 8.6) - 0;
-      if (hb < d) housing = 1;
-      d = Math.min(d, hb);
-    }
-  }
+  if (cnt === 0) { // a lone post: a hex housing
+    const hx = Math.abs(x - C), hy = Math.abs(y - C);
+    d = Math.max(hx * 0.866 + hy * 0.5, hy) - 8.6; housing = 2;
+  } else if (cnt === 1) d = Math.min(d, Math.hypot(x - C, y - C) - HALF); // a rounded end cap
   o[0] = d; o[1] = housing;
   return o;
 }
@@ -209,32 +212,30 @@ export function railBody(mask: number, kind: RailKind, v = 0): Sprite {
     }
     if (a <= 0) return;
     const e = -sd, h0 = railH(e), eps = 0.35;
-    railSd(x + eps, y, mask, RS); const hx = railH(-RS[0]);
-    railSd(x, y + eps, mask, RS); const hy = railH(-RS[0]);
+    railSd(x + eps, y, mask, RS); const hx = railH(-RS[0]), gx = RS[0] - sd;
+    railSd(x, y + eps, mask, RS); const hy = railH(-RS[0]), gy = RS[0] - sd;
     n[0] = -(hx - h0) / eps; n[1] = -(hy - h0) / eps; n[2] = 1; norm(n);
-    // along-rail coordinate for brushing and rivets
-    const along = horizontal ? x : (mask & (N | S_)) ? y : x;
-    const across = horizontal ? y - C : x - C;
+    // along the nearest edge (from the distance gradient): brushing, rivets and stripes follow the wall's outline
+    const vert = Math.abs(gx) > Math.abs(gy) + 1e-4 || (Math.abs(gx) < 1e-4 && Math.abs(gy) < 1e-4 && !horizontal);
+    const along = vert ? y : x;
+    const across = e - HALF; // 0 on a thin rail's centre line; HALF in from a thick wall's edge
+    void W;
     let alb = e < 2.2 ? side : e < 3.1 ? bev : top;
-    const brush = (vnoise(along * 0.15 + v * 13, across * 2.2, 50 + v) - 0.5) * 0.07;
+    // noise along the wall repeats every tile (period 4 cells at 1/8 px): neighbouring tiles meet without a seam
+    // (the lengthwise grain fades out past a thin rail's width: on a thick wall's plate it would draw concentric squares)
+    const brush = ((vnoise(x * 0.125, y * 0.125, 50, 4) - 0.5) * 0.5 + (vnoise(across * 2.2, 7, 51) - 0.5) * (1 - smooth(6, 8.5, e))) * 0.07;
     alb = [alb[0] + brush, alb[1] + brush, alb[2] + brush * 1.1];
-    const wear = smooth(0.62, 0.72, fbm(along * 0.3 + v * 7, across * 0.6, 3, 55 + v)) * (e > 2 ? 1 : 0);
+    const wear = smooth(0.62, 0.72, fbm(along * 0.25, 1.3 + across * 0.12, 3, 55, 8)) * (e > 2 ? 1 : 0); void v;
     alb = mixc(alb, hex("#b4bac2"), wear * 0.35);
     let spec = bounce ? 0.9 : 0.4, gloss = bounce ? 60 : 24, ao = 1;
     // rivets (plain) / emitter studs (bounce) every 16 px on the top face, off the housings
     if (housing === 0 && e > 3) {
       const ph = ((along % 16) + 16) % 16 - 8, rd = Math.hypot(ph, across);
-      if (rd < 1.2) { n[0] = ph / 1.2 * (horizontal ? 0.8 : 0); n[1] = horizontal ? across / 1.2 * 0.8 : ph / 1.2 * 0.8; if (!horizontal) n[0] = across / 1.2 * 0.8; n[2] = 1; norm(n); alb = bounce ? [0.2, 0.25, 0.28] : hex(DECK.bolt); }
+      if (rd < 1.2) { const a1 = ph / 1.2 * 0.8, a2 = across / 1.2 * 0.8; n[0] = vert ? a2 : a1; n[1] = vert ? a1 : a2; n[2] = 1; norm(n); alb = bounce ? [0.2, 0.25, 0.28] : hex(DECK.bolt); }
       else if (rd < 1.9) ao = 0.6;
     }
-    // housings: a raised hub with 4 bolts, or a hex housing with its big hex bolt
-    if (housing === 1) {
-      const bx = Math.abs(x - C) - 5.6, by = Math.abs(y - C) - 5.6, bd = Math.hypot(bx, by);
-      if (bd < 1.3) { n[0] = bx / 1.3 * Math.sign(x - C) * 0.8; n[1] = by / 1.3 * Math.sign(y - C) * 0.8; n[2] = 1; norm(n); alb = hex(DECK.bolt); }
-      else if (bd < 2) ao = 0.6;
-      const inset = Math.max(Math.abs(x - C), Math.abs(y - C));
-      if (Math.abs(inset - 3.2) < 0.35) alb = mixc(alb, hex(DECK.seam), 0.7);
-    } else if (housing === 2) {
+    // a lone post: a hex housing with its big hex bolt
+    if (housing === 2) {
       const hx = Math.abs(x - C), hy = Math.abs(y - C), hd = Math.max(hx * 0.866 + hy * 0.5, hy);
       if (hd < 3.6) { // the hex bolt head: 6 facets
         const ang = Math.atan2(y - C, x - C), f = Math.round(ang / (Math.PI / 3)) * (Math.PI / 3);
@@ -245,7 +246,7 @@ export function railBody(mask: number, kind: RailKind, v = 0): Sprite {
     shade(n, alb, ao, spec, gloss, 0.5, c);
     // bounce: emissive edge strips on both faces; pen rails: a team stripe on top
     if (bounce && e > 0.9 && e < 2.4 && housing === 0) { const k = 1 - Math.abs(e - 1.65) / 0.75; c[0] = mix(c[0], em[0] * 1.1, k); c[1] = mix(c[1], em[1] * 1.1, k); c[2] = mix(c[2], em[2] * 1.1, k); }
-    if (stripe && housing === 0) {
+    if (stripe && housing === 0 && e > 4.5) {
       glow(Math.abs(across), 0.6, 1.6, stripe, t, 0.95);
       c[0] = mix(c[0], t[0], t[3]); c[1] = mix(c[1], t[1], t[3]); c[2] = mix(c[2], t[2], t[3]);
     }
@@ -255,6 +256,8 @@ export function railBody(mask: number, kind: RailKind, v = 0): Sprite {
 /** The rail's soft shadow, 5 px down-right (baked; never on space: the window lips are drawn after it). */
 export function railShadow(mask: number): Sprite {
   return sprite(0, 0, TILE + 9, TILE + 9, (x, y, o) => {
+    // only into a neighbour that is not wall (a wall neighbour draws its own shadow: drawing both doubled it)
+    if ((x >= TILE && mask & E) || (y >= TILE && mask & S_)) return;
     railSd(x - 5, y - 5, mask, RS);
     o[3] = 0.42 * (1 - smooth(-2.5, 3, RS[0]));
   });
@@ -296,7 +299,10 @@ export function lipSprite(cfg: number[]): Sprite {
     }
     return [best, kind];
   };
-  const decks = [{ x0: 0, y0: 0 }, ...NB8.map(([dx, dy], i) => ({ x0: dx * TILE, y0: dy * TILE, k: cfg[i] })).filter((h) => h.k === 0)];
+  // deck neighbours; a diagonal beside an edge hole doesn't count (bakeArena clears such diagonal holes to 0, so it may
+  // really be space: counting it left unshaded wedges at tile joins along the platform edge)
+  const decks = [{ x0: 0, y0: 0 }, ...NB8.map(([dx, dy], i) => ({ x0: dx * TILE, y0: dy * TILE, k: cfg[i], i }))
+    .filter((h) => h.k === 0 && !(h.i & 1 && (cfg[h.i - 1] || cfg[(h.i + 1) % 8])))];
   const M = 10;
   return sprite(-M, -M, TILE + 2 * M, TILE + 2 * M, (x, y, o) => {
     const [d, kind] = dist(x, y);
@@ -324,11 +330,16 @@ export function lipSprite(cfg: number[]): Sprite {
     }
     // inside the hole: the platform's dark under-edge, then (space edge) a faint halo. Measured from the deck (this
     // tile and its deck neighbours), not from each hole cell, so no seams show between hole cells inside a window.
-    let di = 1e9;
-    for (const dc of decks) {
-      const dx = Math.max(dc.x0 - x, x - (dc.x0 + TILE)), dy = Math.max(dc.y0 - y, y - (dc.y0 + TILE));
-      di = Math.min(di, dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy, 0));
+    let di = 1e9, own = 1e9;
+    for (let j = 0; j < decks.length; j++) {
+      const dc = decks[j], dx = Math.max(dc.x0 - x, x - (dc.x0 + TILE)), dy = Math.max(dc.y0 - y, y - (dc.y0 + TILE));
+      const dd = dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy, 0);
+      if (j === 0) own = dd;
+      di = Math.min(di, dd);
     }
+    // each hole pixel belongs to its nearest deck tile: neighbouring lip sprites overlap (margin M), and shading the
+    // overlap twice drew dark bars at window edge midpoints and stair-step teeth along the platform edge
+    if (own > di + 1e-6) return;
     if (di < ue) { const k = di / ue; o[0] = under[0] * (1 - k * 0.5); o[1] = under[1] * (1 - k * 0.5); o[2] = under[2] * (1 - k * 0.4); o[3] = 1; return; }
     if (heavy && di < ue + 6) { o[0] = 0; o[1] = 0; o[2] = 0.01; o[3] = 0.55 * (1 - smooth(ue, ue + 6, di)); return; }
     if (!heavy && di < ue + 3) { o[0] = 0; o[1] = 0; o[2] = 0; o[3] = 0.4 * (1 - smooth(ue, ue + 3, di)); }

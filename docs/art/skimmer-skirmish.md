@@ -314,6 +314,14 @@ canvas side in `atlas.ts`. Byte copy in `matchmaker-frontend/src/skimmer/art/` (
   reach?)`: pass `reach = shrapnelReach(x, y, radius, solid)` (24 directions, stops at walls) for grenades so shrapnel
   streaks radiate and stop at walls; without it a ring + debris (missile). `drawBurst` (teleport / pickup / capture).
   No mine art (rule 21).
+- **Fix round 2 (for the game-dev):** other ships' hull level 0-4 (4 = full): `pose.hp = hpFromHullLevel(level)`
+  (3 scuffed, 2 damaged: bronze scorch, a dark seam, a spark a second, a soot wisp; 1-0 critical: heavy scorch and
+  embers, a cracked lens on the eye, flickering lights, thick soot trailing the ship, three sparks a second). Hits:
+  `HIT_FLASH` (0.06 s white hull) plus a flare and a big spark spray, from `hitAge/hitDir/hitTeam`. Game particles:
+  replace the flat squares with `drawParticle(g, fx, sparkKey(team) | "spark.fire", x, y, vx, vy, age / life, cam)`.
+  Missiles fly straight at 800 px/s (rule 15) and end in `drawExplosion(..., 24, ...)` at the wall face. Walls are one
+  continuous shape (diagonal bits 16/32/64/128 in the wall mask fill thick walls; no per-tile hubs); window and edge
+  shading is owned per tile (no bars or teeth).
 - **Platform:** `bakeArena(chunkCtx, worldRect, {grid, tile, stands, neutral, capture_r}, plat)` replaces `drawTiles` in
   `buildChunks` (chunk transform world -> chunk px). Per frame: `drawArenaLive(g, plat, indexArena(map), tile, t, view
   rect, cam)` (belts scroll at exactly `PHYS.carry`, vortices, switch lights), `drawStand`, `drawToken` (carried flag).

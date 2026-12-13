@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { type Img } from "./px";
 import { HULL_PX, TEAMS, eyeGeometry, geoGeometry, shadeGeometry, shipLayers } from "./ships";
 import { fxLayers, CURSOR_COLORS, LASER_LEN } from "./fx";
-import { BELT_PERIOD, CARRY, beltOffset, grainTexture, platesIn, railBody, TILE } from "./platform";
+import { BELT_PERIOD, CARRY, beltOffset, grainTexture, lipSprite, platesIn, railBody, railShadow, TILE, E, W, S_ } from "./platform";
 import { GALAXY, maxLuminance, paintGalaxyLayer } from "./galaxy";
-import { chunkScaleFor, pack, shrapnelReach, SHRAPNEL_DIRS } from "./atlas";
+import { chunkScaleFor, hpFromHullLevel, pack, shrapnelReach, SHRAPNEL_DIRS } from "./atlas";
 import { runJob } from "./jobs";
 import { PHYS } from "../skimmerLogic";
 
@@ -136,5 +136,38 @@ describe("galaxy", () => {
     for (let y = 0; y < neb.h; y++) { edge += Math.abs(px(neb, 0, y, 2) - px(neb, neb.w - 1, y, 2)); inner += Math.abs(px(neb, 30, y, 2) - px(neb, 31, y, 2)); }
     expect(edge).toBeLessThan(inner * 2.5 + 0.5);
     for (const l of GALAXY) expect(l.size).toBeLessThanOrEqual(1024);
+  });
+});
+
+describe("fix round 2: hull levels, continuous walls, clean edges", () => {
+  it("hull levels 4..0 map to full, scuffed, damaged (< 50), critical (< 25)", () => {
+    expect([4, 3, 2, 1, 0].map(hpFromHullLevel)).toEqual([100, 70, 40, 20, 8]);
+    expect(hpFromHullLevel(2)).toBeLessThan(50); expect(hpFromHullLevel(1)).toBeLessThan(25);
+  });
+  const a = (sp: { im: Img; ox: number; oy: number }, x: number, y: number) => {
+    const px = Math.floor((x - sp.ox) * 4), py = Math.floor((y - sp.oy) * 4);
+    return sp.im.d[(py * sp.im.w + px) * 4 + 3];
+  };
+  it("a straight run's tiles agree where their sprites overlap (no per-tile end bevels)", () => {
+    const sp = railBody(E | W, "rail");
+    for (const y of [10, 13, 16, 19, 22]) for (const ch of [0, 1, 2]) {
+      const i = (x: number) => { const px = Math.floor((x - sp.ox) * 4), py = Math.floor((y - sp.oy) * 4); return sp.im.d[(py * sp.im.w + px) * 4 + ch]; };
+      expect(Math.abs(i(TILE + 1.5) - i(1.5))).toBeLessThan(0.08); // the same spot of the run, seen from either tile
+    }
+  });
+  it("a thick wall (2x2) is one solid plate: no hole between the tile centres", () => {
+    const sp = railBody(E | S_ | 32, "rail");
+    expect(a(sp, TILE, TILE)).toBeGreaterThan(0.99);
+    expect(a(sp, TILE - 3, TILE - 3)).toBeGreaterThan(0.99);
+  });
+  it("a rail's shadow never falls into a wall neighbour (no doubled dark blocks)", () => {
+    const sp = railShadow(E | W);
+    expect(a(sp, TILE + 4, TILE / 2 + 9)).toBe(0);
+    expect(a(sp, TILE / 2, TILE / 2 + 9)).toBeGreaterThan(0);
+  });
+  it("the hole side of a lip is shaded once: only by its nearest deck tile", () => {
+    const sp = lipSprite([0, 2, 2, 2, 0, 0, 0, 0]); // space to the east
+    expect(a(sp, TILE + 5, TILE - 1)).toBeGreaterThan(0); // its own stretch of the edge
+    expect(a(sp, TILE + 5, TILE + 3)).toBe(0); // the next tile's stretch: left to that tile
   });
 });

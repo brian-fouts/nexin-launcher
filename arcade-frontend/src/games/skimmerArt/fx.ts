@@ -44,12 +44,14 @@ export function spark(col: RGB): Img {
   return o;
 }
 /** Soft smoke puffs (3 variants), grey-white, textured. */
-export function smoke(v: number): Img {
+/** A smoke puff (light grey); `dark` = soot from a damaged hull. */
+export function smoke(v: number, dark = false): Img {
   return paint(img(40, 40), (x, y, o) => {
     const r = Math.hypot(x, y) / 18, n = fbm(x * 0.12 + v * 7, y * 0.12, 4, 70 + v);
     const a = clamp((1 - smooth(0.25, 1, r + (n - 0.5) * 0.6)) * (0.55 + 0.6 * n) * 0.85);
     const lit = 0.68 + 0.3 * clamp(-(x + y) / 40 + n * 0.6);
-    o[0] = lit; o[1] = lit; o[2] = lit * 1.03; o[3] = a;
+    const l = dark ? 0.05 + 0.16 * (lit - 0.68) / 0.3 : lit;
+    o[0] = l; o[1] = l * 0.97; o[2] = l * (dark ? 0.95 : 1.03); o[3] = dark ? clamp(a * 1.45) : a;
   });
 }
 /** Fireball frames (k = 0..3): white-hot core -> yellow -> orange -> dark smoke at the edge, textured. */
@@ -236,7 +238,7 @@ export function fxLayers(teamIdx: number[]): Map<string, FxLayer> {
     m.set("light." + k, L(lightGlow(c)));
   }
   m.set("spark.fire", L(spark(hex("#ffa040")), 14, 4));
-  for (let v = 0; v < 3; v++) { m.set("smoke" + v, L(smoke(v), 20, 20, 4)); m.set("shard" + v, L(shard(v))); }
+  for (let v = 0; v < 3; v++) { m.set("smoke" + v, L(smoke(v), 20, 20, 4)); m.set("soot" + v, L(smoke(v, true), 20, 20, 4)); m.set("shard" + v, L(shard(v))); }
   for (let k = 0; k < 4; k++) { m.set("fire" + k, L(fireball(k), 32, 32, 2)); m.set("grenade" + k, L(grenade(k))); }
   m.set("ring", L(ring(), 64, 64, 1));
   m.set("scorch", L(scorchDecal(), 32, 32, 2));

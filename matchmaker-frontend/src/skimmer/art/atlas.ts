@@ -113,6 +113,8 @@ export function drawFrame(g: CanvasRenderingContext2D, at: Atlas, key: string, x
   g.setTransform(cam.k, 0, 0, cam.k, cam.ox, cam.oy);
 }
 const frac = (v: number) => v - Math.floor(v);
+/** How long the white hull flash shows on a hit (s): one frame at 15-30 fps. */
+export const HIT_FLASH = 0.06;
 const TAU = Math.PI * 2;
 
 // ------------------------------------------------------------------------------------------------ ships
@@ -178,13 +180,15 @@ export function drawShip(g: CanvasRenderingContext2D, at: Atlas, p: ShipPose, ca
     put(g, at, fr[K.core], k, 0, 0, k, e, f);
     for (let q = 0; q < 4; q++) { // the seam light chases round the cross, 1 rev / 3 s
       const ph = frac(t / 3 - q / 4);
-      g.globalAlpha = (0.2 + 0.8 * Math.exp(-ph * 6)) * penK * flick;
+      // damaged: one seam goes dark (the brief's "one dark seam"); critical: the rest flicker
+      g.globalAlpha = (0.2 + 0.8 * Math.exp(-ph * 6)) * penK * (p.hp < 50 && q === 1 ? 0.08 : flick);
       const a = q * Math.PI / 2, co = Math.cos(a) * k, si = Math.sin(a) * k;
       put(g, at, fr[K.arm], co, si, -si, co, e, f);
     }
   }
-  if (p.hp < 50) { g.globalAlpha = 1; put(g, at, fr[p.hp < 25 ? K.dmg2 : K.dmg1], k, 0, 0, k, e, f); }
-  if (p.hitAge < 0.034) { g.globalAlpha = 1; put(g, at, fr[K.flash], k, 0, 0, k, e, f); } // 1 frame white
+  // hull level look (hullLook): scuffed (< 75), damaged (< 50: scorch), critical (< 25: heavy scorch, embers)
+  if (p.hp < 75) { g.globalAlpha = p.hp < 50 ? 1 : 0.55; put(g, at, fr[p.hp < 25 ? K.dmg2 : K.dmg1], k, 0, 0, k, e, f); }
+  if (p.hitAge < HIT_FLASH) { g.globalAlpha = 0.8; put(g, at, fr[K.flash], k, 0, 0, k, e, f); } // white hull
   if (p.carry >= 0) {
     const rk = p.carry === NEUTRAL_FLAG ? "neutral.ring" : RING_KEYS[p.carry] ?? RING_KEYS[0];
     g.globalAlpha = 0.75 + 0.25 * Math.sin(t * TAU / 0.8);
@@ -206,15 +210,26 @@ export function drawShip(g: CanvasRenderingContext2D, at: Atlas, p: ShipPose, ca
   g.globalAlpha = 1;
   g.setTransform(k, 0, 0, k, cam.ox, cam.oy);
   if (fx) {
-    if (p.hitAge < 0.3) drawSparks(g, fx, KEYS[TEAMS[p.hitTeam] ? p.hitTeam : 0].spark, p.x + Math.cos(p.hitDir) * SHIP_R, p.y + Math.sin(p.hitDir) * SHIP_R, p.hitDir, 1.4, p.hitAge, 0.3, 7, 90, 1, cam);
-    if (p.hp < 50) { // an intermittent spark about every second
-      const ph = p.t + p.phase * 3.1, n = Math.floor(ph), u = ph - n;
-      if (u < 0.25) { const a = hash(n, 1, 77) * TAU; drawSparks(g, fx, "spark.fire", p.x + Math.cos(a) * SHIP_R * 0.8, p.y + Math.sin(a) * SHIP_R * 0.8, a, 2, u, 0.25, 4, 60, n, cam); }
+    if (p.hp < 50) { // soot wisps from the scorch: one when damaged, four thick ones when critical, drifting off
+      const nw = crit ? 4 : 1, life = crit ? 1.1 : 1.6;
+      for (let i = 0; i < nw; i++) {
+        const ph = (p.t + i * life / nw + p.phase) / life, u = frac(ph), sd = Math.floor(ph) * 5 + i;
+        const a = hash(sd, 2, 5) * TAU, r0 = SHIP_R * (0.3 + 0.5 * hash(sd, 3, 5)), d = u * (crit ? 18 : 12);
+        // drift outward and, on the move, stream back behind the ship (left where it was)
+        const da = a + 0.6 * (hash(sd, 4, 5) - 0.5), bx = p.move === p.move ? -Math.cos(p.move) * u * 40 : 0, by = p.move === p.move ? -Math.sin(p.move) * u * 40 : 0;
+        drawFrame(g, fx, "soot" + (i % 3), p.x + Math.cos(a) * r0 + Math.cos(da) * d + bx, p.y + Math.sin(a) * r0 + Math.sin(da) * d - u * 6 + by, a + u,
+          (crit ? 1.0 : 0.8) + u * (crit ? 1.8 : 1.2), (crit ? 0.85 : 0.6) * (1 - u) * Math.min(1, u * 6), cam);
+      }
+      // sparks from the hull: about every second when damaged, three a second when critical
+      const ev = crit ? 3 : 1, ph = (p.t + p.phase * 3.1) * ev, n = Math.floor(ph), u = (ph - n) / ev;
+      if (u < 0.28) { const a = hash(n, 1, 77) * TAU; drawSparks(g, fx, "spark.fire", p.x + Math.cos(a) * SHIP_R * 0.8, p.y + Math.sin(a) * SHIP_R * 0.8, a, 1.2, u, 0.28, crit ? 6 : 4, 70, n, cam, 1.5); }
     }
-    if (crit) for (let i = 0; i < 3; i++) { // thin smoke wisps
-      const life = 1.2, u = frac((p.t + i * 0.4 + p.phase) / life), sd = Math.floor((p.t + i * 0.4 + p.phase) / life) * 3 + i;
-      const a = hash(sd, 2, 5) * TAU, d = 4 + u * 14;
-      drawFrame(g, fx, "smoke" + (i % 3), p.x + Math.cos(a) * d * 0.6, p.y + Math.sin(a) * d * 0.6 - u * 4, a, 0.25 + u * 0.35, 0.35 * (1 - u), cam);
+    if (p.hitAge < 0.35) { // the hit: a flare in the shooter's colour at the impact point, a spray of big sparks
+      const hk = KEYS[TEAMS[p.hitTeam] ? p.hitTeam : 0], ix = p.x + Math.cos(p.hitDir) * SHIP_R, iy = p.y + Math.sin(p.hitDir) * SHIP_R;
+      const q = p.hitAge / 0.35;
+      drawFrame(g, fx, hk.light, ix, iy, 0, 2.6 * (1 - q * 0.5), 1 - q, cam);
+      drawSparks(g, fx, hk.spark, ix, iy, p.hitDir, 1.1, p.hitAge, 0.35, 12, 140, 1, cam, 2);
+      drawSparks(g, fx, "spark.fire", ix, iy, p.hitDir, 0.7, p.hitAge, 0.3, 5, 90, 2, cam, 1.6);
     }
   }
   if (p.carry >= 0 && plat) { // the flag token orbits at r 18, 1 rev / 2 s
@@ -225,15 +240,33 @@ export function drawShip(g: CanvasRenderingContext2D, at: Atlas, p: ShipPose, ca
 
 /** Deterministic spark burst: n sparks round direction dir (spread rad) at speed, age u of life L (s). */
 export function drawSparks(g: CanvasRenderingContext2D, fx: Atlas, key: string, x: number, y: number, dir: number, spread: number,
-  u: number, L: number, n: number, speed: number, seed: number, cam: Cam) {
+  u: number, L: number, n: number, speed: number, seed: number, cam: Cam, sc = 1) {
   if (u < 0 || u >= L) return;
   const q = u / L;
   for (let i = 0; i < n; i++) {
     const a = dir + (hash(i, seed, 11) - 0.5) * spread * 2, s = speed * (0.5 + 0.5 * hash(i, seed, 12));
     const d = s * u * (1 - 0.4 * q);
-    drawFrame(g, fx, key, x + Math.cos(a) * d, y + Math.sin(a) * d, a, 0.6 + 0.6 * (1 - q), (1 - q) * (1 - q), cam);
+    drawFrame(g, fx, key, x + Math.cos(a) * d, y + Math.sin(a) * d, a, sc * (0.6 + 0.6 * (1 - q)), (1 - q) * (1 - q), cam);
   }
 }
+
+/** One pooled particle of the game's own particle system as an FX-atlas spark (not a flat square): a glowing streak
+ *  along its velocity (vx, vy world px/s), fading over q = age / life (0..1). `key` = a spark frame: `spark.<team>`
+ *  (red, green, blue, yellow, neutral) or `spark.fire` (amber debris). sc 1 = a 5 px streak. */
+export function drawParticle(g: CanvasRenderingContext2D, fx: Atlas, key: string, x: number, y: number, vx: number, vy: number,
+  q: number, cam: Cam, sc = 1.4) {
+  if (q < 0 || q >= 1) return;
+  const sp = Math.hypot(vx, vy);
+  drawFrame(g, fx, key, x, y, Math.atan2(vy, vx), sc * (0.5 + Math.min(1, sp / 120)) * (1 - q * 0.4), (1 - q) * (1 - q * 0.5), cam);
+}
+/** The FX spark frame for a game colour string, if it is a team colour (else spark.fire). */
+export function sparkKey(team: number) { return TEAMS[team] ? "spark." + TEAMS[team].id : "spark.fire"; }
+
+/** The hull look keyed to the server's 0-4 hull level for other ships (4 = full ... 0 = almost dead): pass the result
+ *  as pose.hp. 3 scuffed, 2 damaged (scorch, a dark seam, sparks, a wisp of soot), 1-0 critical (heavy scorch, embers,
+ *  flickering seam lights, thick soot, frequent sparks). */
+export const HULL_LEVEL_HP = [8, 20, 40, 70, 100];
+export const hpFromHullLevel = (level: number) => HULL_LEVEL_HP[Math.max(0, Math.min(4, Math.round(level)))];
 
 /** Death: a white flash, a 40 px shockwave ring, the 4 quadrants flying apart along their own directions, tumbling,
  *  sparks and smoke. u = seconds since death (0..0.6; nothing after). */
@@ -532,7 +565,12 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
   m.stands.forEach(([sx, sy], t) => ring(sx, sy, COLS[t] ?? COLS[0]));
   if (m.neutral) ring(m.neutral[0], m.neutral[1], NEUTRAL.body);
   // pens, conveyor channels, teleporter pads, wall footings, then rail shadows (all on deck: no shadow on space)
-  const wallMask = (cx: number, cy: number) => (isWall(at(cx, cy - 1)) ? 1 : 0) | (isWall(at(cx + 1, cy)) ? 2 : 0) | (isWall(at(cx, cy + 1)) ? 4 : 0) | (isWall(at(cx - 1, cy)) ? 8 : 0);
+  const wallMask4 = (cx: number, cy: number) => (isWall(at(cx, cy - 1)) ? 1 : 0) | (isWall(at(cx + 1, cy)) ? 2 : 0) | (isWall(at(cx, cy + 1)) ? 4 : 0) | (isWall(at(cx - 1, cy)) ? 8 : 0);
+  // + diagonal bits (thick walls): the diagonal is wall and so are both its sides
+  const wallMask = (cx: number, cy: number) => {
+    const m4 = wallMask4(cx, cy), w = (dx: number, dy: number) => isWall(at(cx + dx, cy + dy));
+    return m4 | ((m4 & 3) === 3 && w(1, -1) ? 16 : 0) | ((m4 & 6) === 6 && w(1, 1) ? 32 : 0) | ((m4 & 12) === 12 && w(-1, 1) ? 64 : 0) | ((m4 & 9) === 9 && w(-1, -1) ? 128 : 0);
+  };
   for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
     const ch = at(cx, cy);
     if (ch === "[" || ch === "]") {
@@ -549,7 +587,7 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
     }
     const p = "pqrw".indexOf(ch);
     if (p >= 0) g.drawImage(pa.pads[p], X(cx), Y(cy), TILE, TILE);
-    if (isWall(ch)) { const mk = wallMask(cx, cy), v = hash(cx, cy, 9) > 0.5 ? 1 : 0; stamp(g, cached(pa, `foot${mk}.${v}`, () => railFooting(mk, v)), X(cx), Y(cy)); }
+    if (isWall(ch)) { const mk = wallMask(cx, cy), v = hash(cx, cy, 9) > 0.5 ? 1 : 0; stamp(g, cached(pa, `foot${mk & 15}.${v}`, () => railFooting(mk & 15, v)), X(cx), Y(cy)); }
   }
   for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) if (isWall(at(cx, cy))) { const mk = wallMask(cx, cy); stamp(g, cached(pa, `shadow${mk}`, () => railShadow(mk)), X(cx), Y(cy)); }
   g.restore();
@@ -569,8 +607,7 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
     if (!isWall(ch)) continue;
     const mk = wallMask(cx, cy), pn = ch === "#" ? penNear(cx, cy) : -1;
     const kind: RailKind = ch === "%" ? "bounce" : pn >= 0 ? (`pen${pn}` as RailKind) : "rail";
-    const v = Math.floor(hash(cx, cy, 11) * 3);
-    stamp(g, cached(pa, `rail.${kind}.${mk}.${v}`, () => railBody(mk, kind, v)), X(cx), Y(cy));
+    stamp(g, cached(pa, `rail.${kind}.${mk}`, () => railBody(mk, kind)), X(cx), Y(cy)); // one variant: runs stay continuous
   }
   // ---- flag stands (pedestal + a dashed deck ring at the capture radius), the neutral stand, switch bases
   const stand = (sx: number, sy: number) => {

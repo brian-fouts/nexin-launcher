@@ -11,14 +11,14 @@ export type SkimmerGait = (typeof SKIMMER_GAITS)[number]
 export type SkimmerAction = (typeof SKIMMER_ACTIONS)[number]
 /** Seconds each button plays. */
 export const ACTION_TIME: Record<SkimmerAction, number> = {
-  attack: 1.2, ricochet: 1.1, seeker: 2.4, grenade: 2.2, hit: 1.2, shield: 3, damaged: 4, carry: 4, die: 1.6,
+  attack: 1.2, ricochet: 1.1, seeker: 1.4, grenade: 2.2, hit: 1.2, shield: 3, damaged: 4.6, carry: 4, die: 1.6,
 }
 /** Weapons are filmed at game zoom (how players see them) and the view stays there until another button. */
 export const WEAPONS: readonly SkimmerAction[] = ['attack', 'ricochet', 'seeker', 'grenade']
 /** Buttons during which the ship keeps moving (if Move is on). */
 export const MOVING_ACTIONS: readonly SkimmerAction[] = ['hit', 'shield', 'damaged', 'carry']
-/** hp over the Damage button: damaged (40) for half of it, then critical (15). */
-export const damageHp = (a: number) => (a < ACTION_TIME.damaged / 2 ? 40 : 15)
+/** The Damage button walks the server's hull levels 3, 2, 1, 0 (one per second; 4 = full) at a in s. */
+export const damageLevel = (a: number) => Math.max(0, 3 - Math.floor(a))
 export const SKIMMER_LABELS: Record<string, string> = {
   idle: 'Idle', move: 'Move', attack: 'Fire lasers', ricochet: 'Ricochet beam', seeker: 'Seeker missile', grenade: 'Grenade',
   hit: 'Hit', shield: 'Spawn shield', damaged: 'Damaged then critical', carry: 'Carry flag', die: 'Die',
