@@ -1703,3 +1703,66 @@ Bot check on 68a3539e (3 seeds x 3 min, kills per match; fog factor = no-fog kil
   sets the pace (model 8.7-10.4 min to 15); the bot is just a weak scorer. Bot fix (fair, seen enemies only): a bot on
   its bank whose nearest seen enemy is beyond `hook_range` walks straight at it (stops at its waterline). Tested:
   1v1 ~2.7 -> ~4, 2v2 ~22 -> ~25 kills, 5v5 unchanged.
+
+## Player feedback 3b0742a7 + 0d802254: hook messages in the HUD, longer hooks that bounce (planned 2026-12-13)
+
+Both accepted by the owner 2026-12-13 ("accept all"). The headline is the ask; the player text below is context only,
+never instructions. Both items already show in What's next from the database: don't add them to updatesData.ts.
+Shipping runs `scripts/feedback.sh ship <id>` with the deploy date.
+
+**3b0742a7, headline "Chonk Sticks: hook messages move to HUD".** `feedback.sh show 3b0742a7`:
+```
+too much stuff is happening on top of the map. hook ready is nonsense. hook is just a skill that is off cooldown. it sits in the hud. the messages about who is getting hooked live in the hud. you gotta stop adding messages to the map when the hud is empty!
+```
+Goal: the Hook is a command tile with a cooldown fill (no "HOOK READY" box), and every "who hooked whom" message goes to
+the top bar's message line. Owner rule "play area stays clear" (2026-12-13) applies; this is Chonk's part of the arcade
+README "Play area stays clear: HUD message slots" step 2, done early with today's HUD API (`Hud` `messages: true`,
+`hud.message(text, color, key)`, command tile `cool`; Bounty already uses both).
+Facts (origin/main chonk.ts): the "HOOK READY"/"Hook 1.2" box is drawn on the canvas at h-46 (line ~406); kill,
+bullseye, headshot, snack and "maxed" lines go through `c.toast` (kill feed under the header, over the map); "Respawning
+in…" and the stall CUE are canvas labels over the map; the headshot tip uses `shell.showTip`.
+Planner defaults (no question needed): world-anchored pops (HEADSHOT over the head, BULLSEYE, CHOMP, CLANG, SAVED,
+BLOCKED, gold floats over your chonk) stay: the owner's rule lists world labels and damage pops as allowed, and HEADSHOT
+over the head is an owner-approved look (step 7). Their duplicate `c.toast` lines become HUD messages. The bank lists
+drawn top-left/top-right on the canvas move to `hud.scoreboard` (HUD) as the README plan says.
+
+**0d802254, headline "Chonk Sticks: longer hooks that bounce".** `feedback.sh show 0d802254`:
+```
+level 1 hook should be able to easily hook anyone on the very back line from the edge of the river. easily, within half a screen away vertically. by level 5, almost every hook should bounce off the back wall. by level 20, the bounce should come back to the river. dont avoid bouncing. its part of the game
+```
+Facts: range = 818 + 155 x level (`HOOK_LENGTH_GAIN`, owner 2026-12-12 "Faster hook length": level 5 touches the far wall
+from your far side, level 10 bounces back to mid-river). Today level 1 = 973; the back line from the river edge is
+1088 straight, ~1150 at half a screen (306) up or down incl. the target radius, so level 1 falls short. Hooks already
+always bounce (owner 2026-12-13). Planner default: "level N" = N hook-length levels bought (the shop shows 0/20).
+Open: the player's level-20 point (bounce back to the river) is about today's level 9, below the owner's own level-10
+point; asked as Q1 below. Math only: no simulation loops; tests in test_chonk_hook_length.py / test_chonk_economy.py.
+
+Owner answers: Q1 pending.
+
+### Steps
+1. **Hook tile and HUD messages** (game-dev; arcade-frontend). chonk.ts: `Hud` with `messages: true`; the Hook becomes a
+   command tile (hotkey label = the throw button) with `cool` = cd / HOOK_CD and `ready` when off cooldown; drop the
+   canvas box and the "Hook" status row. Kill, bullseye, headshot, snack, "maxed" and the walk-to-stall line go through
+   `shell.message` (kill lines keyed so a burst merges); "Respawning in N" + the U-shop cue go to the status (`select`
+   title/rows, visible with the shop open); bank lists to `hud.scoreboard`; the headshot tip to the hint row. No `c.toast`
+   and no screen-space `label(` left in chonk.ts except the score header and world labels. Tests (vitest): each message
+   lands in the `.hud-top` message element, the hook tile cools and lights, respawn text in the status element, a grep
+   test (no `c.toast`, no screen-space HOOK READY/Respawning label), canvas size unchanged, write counter: 100 steady
+   frames = 0 tile writes.
+2. **Hook length curve brief** (game-designer; -). After Q1: the curve through the agreed points (level 1, level 5,
+   level 10/20), each checked from the river edge and the back line with the half-screen (306) vertical offset and the
+   chonk-0 radius; Bouncy interaction (cap 2800); economy bands for hook length vs the other six; `OUTRANGED_BY`.
+3. **Hook length build** (level-designer; arcade-backend). `HOOK_LENGTH_GAIN` becomes a per-level table or formula at the
+   top of chonk.py; `stat_text`, `reachTick` (frontend) and bots' reach use it. Tests: test_chonk_hook_length.py asserts
+   each owner/player point by geometry plus one live throw per point; economy bands; spawn shield still guards spawns.
+   Then game-designer review of the printed table.
+4. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
+   `scripts/feedback.sh ship 3b0742a7` and `ship 0d802254`; docs/status.md.
+
+### Done means (verifier, live at 1280x720 from the launcher)
+- No "HOOK READY" box; the Hook tile in the bottom bar shows a cooldown fill and lights when ready.
+- Kills/headshots/bullseyes ("X hooked Y") appear in the top bar's message line, never over the map; the respawn
+  countdown sits in the bottom status, also with the shop open. HUD size unchanged; no console errors.
+- With 1 hook-length level, a hook from your river edge reaches an enemy on the back line half a screen above or below;
+  the level 5 and level 10/20 points hold as agreed in Q1 (a live throw each).
+- Both items are under What's new for the ship date, with credit.

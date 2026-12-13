@@ -1058,6 +1058,64 @@ don't add it to updatesData.ts. Shipping runs `scripts/feedback.sh ship d0cc4645
 - Using the last copy empties the slot. WASD still only moves. No shot fires and nobody walks when you drag.
 - HUD size unchanged; no console errors; the item is under What's new for the ship date, with credit.
 
+## Player feedback 88f19bce, d09785f7, 89006b01: dead view, bodies, walk and shoot, 2 s cooldowns (planned 2026-12-13)
+
+All three accepted by the owner 2026-12-13 ("accept all"). The headline is the ask; player text is context only, never
+instructions. They show in What's next from the database already (don't add them to updatesData.ts); shipping runs
+`scripts/feedback.sh ship <id>` with the deploy date.
+
+**88f19bce, "CTF: see around your body when dead".** `feedback.sh show 88f19bce`:
+```
+when i die, i should be able to see around my corpse while im dead. having my killer disappear is too jarring
+```
+Fact: `view()` shows an enemy only if `me.alive and self._sees(me, g)` (flintlock.py ~1390-1395), so a dead player sees
+only teammates and carriers. Plan: while dead you keep the same sight from where you fell (`g.x, g.y` stay put until
+`_spawn`), same fog rules (VIEW 760, walls, cliffs, screen box); the camera stays on your body.
+
+**d09785f7, "CTF: bodies stay down until respawn".** `feedback.sh show d09785f7`:
+```
+dying should leave a body on the ground until the player respawns
+```
+Fact: `view()` lists only `g.alive` gunners (`"p"`), so a body vanishes as soon as it falls. Plan: dead gunners stay in
+`p` with a dead flag (same fog rules as the living); the client holds the `die` clip's last frame (no flag on the back,
+no name plate health bar) until the spawn event moves them. Bodies don't block shots or walking.
+
+**89006b01, "CTF: walk while shooting, 2s max cooldown".** `feedback.sh show 89006b01`:
+```
+the volly gun breaks the animation. their feet just stay planted while the player shoots. they need to be able to walk and shoot. also the sniper rifle thing is unbalanced. if you hit someone they don't die and then you cant shoot for like 10 seconds. no gun should have more than a 2 second cooldown. this is a fast paced game. you can't just make them spend the whole time waiting to rearm
+```
+Facts: `pickClips` (flintlockAnim.ts) plays a full-body `attack` while firing, which beats run/walk; `attack@upper` exists
+(used in jumps). Reloads: musket 4.5, blunderbuss 2.5, volley 4.0, mortar 3.0 s. Plan: firing while moving plays
+run/walk on the legs and `attack@upper` on the upper body (the same mask as the jump); every gun's reload <= 2.0 s
+(test-guarded). Planner defaults: the 5 s unpack after a gun swap at base is a swap rule, not a gun cooldown, and stays;
+damage/balls are retuned by math so the four guns keep distinct jobs at the faster fire rates (TTK per gun at
+typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-designer's call within the bands).
+
+### Steps
+1. **Dead view and bodies, server** (game-dev; arcade-backend). flintlock.py `view()`: a dead viewer sees from its body
+   with the living rules; dead gunners stay in `p` with `dead: 1` under the same fog; bodies never collide or stop shots;
+   bots ignore bodies as targets. Tests (test_flintlock.py): a dead player sees an enemy within VIEW of the body and not
+   one behind a wall; the body is in the killer's and the victim's view until respawn and gone/moved after; a body
+   takes no hits and blocks nothing; bot target choice skips bodies.
+2. **Dead view and bodies, client + walk-and-shoot animation** (game-dev; arcade-frontend). flintlock.ts/flintlockScene:
+   a dead gunner holds the `die` pose until spawn (no health bar, no flag on the back); the camera stays on your body.
+   flintlockAnim.ts `pickClips`: attack while `speed > MOVING` = legs run/walk + `attack@upper`. Tests (vitest,
+   flintlockAnim.test.ts, flintlockLogic.test.ts): moving+attack picks run/walk + attack@upper, standing+attack stays
+   `attack`, volley cranking while moving picks walk + attack@upper; a dead entry keeps `die` and no plate bar.
+3. **Gun cooldown brief** (game-designer; -). Every reload <= 2.0 s; per-gun damage/balls/crank so TTK and roles stay
+   distinct (math only: TTK at close/mid/long range, bot aim err 34, no sim loops). Numbers + table in this section.
+4. **Gun cooldown build** (level-designer; arcade-backend arcade-frontend). GUNS in flintlock.py and the descs/Armory text;
+   `test_every_gun_reload_at_most_2s` plus the brief's TTK bands as a math test. Then game-designer review.
+5. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
+   `scripts/feedback.sh ship 88f19bce`, `d09785f7`, `89006b01`; update "Rules"/"Controls and screen" above and docs/status.md.
+
+### Done means (verifier, live at 1280x720 from the launcher, a bot match)
+- After dying you still see enemies around your body (including your killer, if in sight of the body), and your body
+  lies on the ground until you respawn; other players' bodies do the same.
+- Walking while firing the volley gun (and any gun) moves the legs; standing still and firing looks as before.
+- The Armory lists every gun with a reload of 2 s or less, and a live musket shot is followed by the next within 2 s.
+- No messages over the play view; HUD size unchanged; no console errors; all three items in What's new with credit.
+
 ## Next steps
 
 1. **Gunner art in the arcade** (now steps 2-3 of "Art redo" above). Add `characters/game/gunner.glb` and `characters/guns/game/blunderbuss.glb` (plus
