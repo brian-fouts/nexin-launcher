@@ -919,6 +919,11 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       to see. we should probably limit what packets are received by players outside of the radius where the players
       could interact". No free camera. The server sends each player only what lies inside their view box (+ a small
       margin); nothing outside it reaches the client.
+  23. Owner, 2026-12-13, verbatim: "if you look at the screenshot, there is actually a mini map. it just shows the stuff
+      that's around you within your area of influence. maybe half a screen's worth of distance around your current
+      screen, which is roughly your projected area of influence". Minimap (in the bottom HUD) covers the view box grown
+      by half a screen on every side (2x width, 2x height); the server sends that area, and entities outside the
+      screen but inside it arrive only as minimap dots (team + kind, coarse position).
 
 ## Owner reference screenshots (found 2026-12-13)
 
