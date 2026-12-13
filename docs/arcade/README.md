@@ -93,9 +93,14 @@ Owner: "nothing will obscure the play area unless it can't fit on the hud ... th
 of the screen and you have to put stuff over the play area? absolutely not". Goal: every message, tip, banner, countdown,
 score list and cooldown box leaves the play view for a fixed HUD slot. HUD and viewport size never change (TOP_H 40,
 BAR_H 194). Stays over the play view: world-anchored labels (names, GO!, stall cues, damage pops), Castle's edge arrow,
-the Bling minimap, and the lobby / connection-lost / game-over / pause modals and the shop popover. No new indicators,
+the Bling minimap, Bling's Tab scoreboard (`scoreboard.ts` `.sb`, a full stats table that can't fit in the HUD), and
+the lobby / connection-lost / game-over / pause modals and the shop popover. No new indicators,
 no share in game. Checkers is already clean. Technical requirements: `docs/tech/hud-messages.md` (H1-H3, D1-D6, T1-T3,
-S1-S3, V1-V3), all binding.
+S1-S3, V1-V3), all binding. Look: art brief `docs/art/arcade-hud.md` "HUD message slots: play area stays clear"
+(binding for steps 1-4): HUD palette only (bone, rust `--hud-danger`, brass); message kinds: normal = bone,
+warning/under attack/lag = rust `--hud-danger`, good news = brass `--hud-brass-hi`; the old toast colours #ff8080,
+#ffd43b, #69db7c map to these kinds per the brief; cyan `.cmdtile.fill` #7fd4ff -> brass `--hud-brass`.
+Board rows are recessed slabs (like `.cmdbar-status`), not raised iron-rimmed tiles, so they don't look clickable.
 
 Slots (defaults chosen by the planner, no owner answer needed):
 - Top bar centre = the existing Hud message line (`opts.messages`, `MessageLog`, `writes.msg`), extended and turned on
@@ -113,41 +118,52 @@ Slots (defaults chosen by the planner, no owner answer needed):
 
 Rules for steps 1-4: DOM writes only on key change, each slot with a write counter (D2); no layout reads
 (`getBoundingClientRect`, `offset*`, `client*`, `getComputedStyle`) on per-frame or per-snapshot paths (D1); text via
-`textContent`/`esc()`, colours checked against `^#[0-9a-fA-F]{3,8}$` or the palette, else default (S1, S2); no internal
+`textContent`/`esc()`, colours checked against `^#[0-9a-fA-F]{3,8}$` or the HUD palette names, else default (S1, S2); no internal
 info in messages (S3).
 
 Steps (test natively, one batched deploy at the end):
 1. game-dev, arcade-frontend + matchmaker-frontend: `hud.ts`/`hudLogic.ts`/`commandBar.ts`/`hud.css`/`main.ts`: extend
    the message line (D5 queue) and enable it for all games; remove `main.ts` `.toasts`/`ToastClock` and the lag banner
    in favour of it; add `goal` and `board` (+N more rule); move `.hud-tip` into the hint row and `.hud-sb` into `board`;
-   `CommandBar.update` rounds `cool` to 5 % steps (or 10 Hz, coarser) and writes class/style only on change (D3).
+   `CommandBar.update` rounds `cool` to 5 % steps (or 10 Hz, coarser) and writes class/style only on change (D3);
+   recolour messages and `.cmdtile.fill` to the HUD palette, board rows as recessed slabs (art brief); `fpsMeter.ts`
+   moves from bottom-right (over the panel) to the right end of the top bar next to the ping badge.
    Tests: V1 DOM test per slot inside `.hud-top`/`.hud-bottom`; H1 geometry worst cases (50 queued messages, a 200-char
    message, an 80-char goal, more board rows than cells, every tile cooling) with canvas top/height unchanged; V2 write
    counters for message, goal, board, status, hint, tiles (100 steady frames = 0 writes; 10 s cooldown ≤ 21 writes per
    tile); S1 injection test with a player named `<img src=x onerror=alert(1)>` in board and message; S2 bad colour falls
-   back. Add "Messages moved off the play area" to `next` of each affected game in `updatesData.ts` (+ updates test).
+   back; fps meter inside `.hud-top`. Add "Messages moved off the play area" to `next` of each affected game in `updatesData.ts` (+ updates test).
 2. game-dev, arcade-frontend: Bounty, Chonk, Castle, Flintlock per the inventory (drop duplicate "Watching" labels;
    Bounty's 4 ability boxes and Chonk's Hook become tiles; Chonk respawn + "U: shop" to status, still visible with the
    shop open). Tests: messages land in HUD elements; V3 grep test per game (no screen-space `label(` except the
-   allow-listed world labels; nothing appended to `.stage`/`c.hud` outside the bars except minimap, edge arrow, modals, shop).
+   allow-listed world labels; nothing appended to `.stage`/`c.hud` outside the bars except minimap, edge arrow, Bling's
+   Tab scoreboard `.sb`, modals, shop).
 3. game-dev, arcade-frontend: Bling (grunt card + icon grid -> bottom panel, instruction/timer -> goal + hint, "Garage
    fell" -> title) and the escape.ts games (Ice Shenanigans, Polar Pickup, Shroom World, Sugar Rush: boost tile, tips ->
-   hint, standings + players -> board, drop camera toast and "Watching"). Same tests incl. V3.
+   hint, standings + players -> board, drop camera toast and "Watching"), and Skimmer Skirmish (`skimmer.ts`: confirm
+   its "Watching" text and minimap sit in the HUD, or move them). Same tests incl. V3.
 4. game-dev, tower-defense-frontend: App.tsx/index.css: wave banner, 3-2-1 countdown, toasts, help legend, watch badge
    -> its top/bottom bars (bars keep their size); pause + game-over modals stay. Bars, banner, countdown, message line
    and legend are `React.memo` with primitive props (T1); countdown re-renders once per integer change, one `setTimeout`
    per toast cleared on unmount (T2). Vitest: each lands in the bar element, bar sizes unchanged, render-count test
    (unchanged props = no re-render), S1/S2 tests.
-5. cto, -: measurement before the deploy (native dev build, 4x CPU throttle, 10 s each): Castle late game and Flintlock
+5. game-dev, holdem-frontend: App.tsx:92-94 `.toast` error/notice/fatal over the table -> a message line in its own
+   bar (bar keeps its size; the fatal "Back to the launcher" link stays clickable there), HUD palette per the brief.
+   Vitest: each lands in the bar element, bar size unchanged, S1 injection test.
+6. cto, -: measurement before the deploy (native dev build, 4x CPU throttle, 10 s each): Castle late game and Flintlock
    with 8 players + kill feed: HUD update p95 ≤ 1 ms, HUD style+layout p95 ≤ 1 ms per frame, no forced reflow (D6);
-   TD wave 40: React commit per snapshot p95 ≤ 2 ms, bar sizes unchanged (T3). Misses go back to step 1-4.
-6. deployer, arcade-frontend tower-defense-frontend matchmaker-frontend: move the `next` items to `new` under the
-   deploy date, then `scripts/deploy.sh arcade-frontend tower-defense-frontend matchmaker-frontend`.
-7. art-director: live 1280x720 screenshots of every game (2 views each) against the rule; FAIL items go back to step 2-4.
+   TD wave 40: React commit per snapshot p95 ≤ 2 ms, bar sizes unchanged (T3). Misses go back to step 1-5.
+7. art-director, -: "before" baseline: live 1280x720 shots of each game's busy moment (current site), taken before
+   step 8 so step 9 can compare.
+8. deployer, arcade-frontend tower-defense-frontend holdem-frontend matchmaker-frontend: move the `next` items to `new`
+   under the deploy date, then `scripts/deploy.sh arcade-frontend tower-defense-frontend holdem-frontend matchmaker-frontend`.
+9. art-director: live 1280x720 screenshots of every game (2 views each, incl. Skimmer Skirmish, Hold'em, Checkers) vs the
+   step 7 baseline, against the Done means of `docs/art/arcade-hud.md` "HUD message slots"; FAILs go back to step 1-5.
 
-Done means: on the live site at 1280x720, in every arcade game and Tower Defense, nothing covers the play view except
-world labels, Castle's arrow, the minimap and modal lobby/end/pause/shop screens; HUD bars are the same size as before;
-messages appear in the top bar; the step 5 measurements meet D6/T3 targets; What's new lists the change; art-director PASS.
+Done means: on the live site at 1280x720, in every game (Bounty, Chonk, Castle, Flintlock, Bling, Ice Shenanigans,
+Polar Pickup, Shroom World, Sugar Rush, Skimmer Skirmish, Tower Defense, Hold'em, Checkers), nothing covers the play view
+except world labels, Castle's arrow, the minimaps, Bling's Tab scoreboard and modal lobby/end/pause/shop screens; HUD bars are the same size as before;
+messages appear in the top bar; the step 5 measurements meet D6/T3 targets; What's new lists the change; art-director PASS against `docs/art/arcade-hud.md`.
 
 ## Known limits of v1
 
