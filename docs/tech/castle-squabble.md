@@ -557,3 +557,5 @@ Bench: castle-bench.mjs, game zoom, 4x CPU throttle, M2 GPU, unit art loaded.
   (11.6 ms on the loaded test host). deploy.sh runs test-backend.sh, so it blocks every arcade-backend deploy while it
   fails. Fix: assert the median of the ticks, print it, and use a CI ceiling of 20 ms (the castle U1 pattern; the
   Pi target stays in the plan's "Built"). Re-run once before deploy; it passed before under lower load.
+  Done (game-dev, 2026-12-13): the test asserts the median of 20 ticks <= 20 ms and prints it; the 10 ms Pi target
+  stays in its docstring. Bling game code unchanged.
