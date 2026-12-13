@@ -889,6 +889,9 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   19. Owner, 2026-12-13, verbatim: "there are up to 3 bouncy charges, 2 grenade charges, 3 missile charges".
   20. Owner, 2026-12-13, verbatim: "you lose your charges when you die". Overrides "charges kept on death": all special
       charges reset to 0 on death.
+      Owner, verbatim: "not only do you lose your charges when you die, but you don't start regenerating them again
+      until you respawn. they are meant to be used - not hoarded". Regen timers stop at death and restart from empty
+      when the ship leaves the pen.
 
 ## Owner reference screenshots (found 2026-12-13)
 
