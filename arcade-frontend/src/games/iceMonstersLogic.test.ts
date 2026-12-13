@@ -67,4 +67,16 @@ describe("players in the ice games are Menagerie heroes, not circles", () => {
     expect(out[0].id).toBe("p:a");
     expect(out[0].face).toBeCloseTo(Math.PI / 2); // facing +x on the server is +x in metres: atan2(1, 0)
   });
+
+  it("heroes stand idle when stopped and slide with still legs on ice (owner: no running in place)", async () => {
+    const { heroStill, placeHeroes, HERO_STILL_SPEED } = await import("./iceMonstersLogic");
+    expect(heroStill(0, false)).toBe(true); // standing on snow: idle, not running in place
+    expect(heroStill(HERO_STILL_SPEED / 2, false)).toBe(true);
+    expect(heroStill(5, false)).toBe(false); // running on snow
+    expect(heroStill(5, true)).toBe(true); // on ice: slides, legs don't cycle
+    const [p] = placeHeroes([{ id: "a", al: true, c: 0, x: 0, y: 0, ice: true }]);
+    expect(p.hero).toBe(true);
+    expect(p.ice).toBe(true);
+    expect(placeHeroes([{ id: "b", al: true, c: 0, x: 0, y: 0 }])[0].ice).toBe(false);
+  });
 });

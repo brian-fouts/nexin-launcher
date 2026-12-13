@@ -21,12 +21,22 @@ export const ICE_ROSTER: Record<string, RosterEntry> = {
 export const heroKind = (c: number): string => `hero${((c % 4) + 4) % 4}`;
 
 /** Every living player as their hero, in metres, facing their server heading `a` (radians in the x/y plane). */
-export function placeHeroes(pl: { id: string | number; al: boolean; c: number; x: number; y: number; a?: number }[]): Placed[] {
+export function placeHeroes(pl: { id: string | number; al: boolean; c: number; x: number; y: number; a?: number; ice?: boolean }[]): Placed[] {
   return pl.filter((p) => p.al).map((p) => {
     const [x, z] = toMetres(p.x, p.y);
-    return { id: `p:${p.id}`, kind: heroKind(p.c), x, z, polar: false, ...(p.a === undefined ? {} : { face: Math.atan2(Math.cos(p.a), Math.sin(p.a)) }) };
+    return { id: `p:${p.id}`, kind: heroKind(p.c), x, z, polar: false, hero: true, ice: !!p.ice,
+      ...(p.a === undefined ? {} : { face: Math.atan2(Math.cos(p.a), Math.sin(p.a)) }) };
   });
 }
+
+/** Below this ground speed (m/s) a hero is standing, not running. */
+export const HERO_STILL_SPEED = 0.3;
+
+/**
+ * Does a hero stand in its idle pose instead of running? Owner: no running in place on snow, and on ice they slide
+ * without their legs moving. So: idle when (nearly) stopped, and always while on ice.
+ */
+export const heroStill = (speedMetres: number, onIce: boolean): boolean => onIce || speedMetres < HERO_STILL_SPEED;
 
 /** The character for a server enemy kind, if it's one of the art package's (else a Menagerie beast, beastFor). */
 export const characterFor = (kind: string): RosterEntry | null => ICE_ROSTER[kind] ?? null;
@@ -53,6 +63,8 @@ export function beastFor(kind: string, polar = false): Beast | "snowball" | null
 
 /** `lift`: metres the ice under it is raised by ripples (it rides the wave). */
 export type Placed = { id: string; kind: string; x: number; z: number; polar: boolean; lift?: number;
+  /** a player's hero (stands idle when stopped), and whether it's on ice (slides, legs still) */
+  hero?: boolean; ice?: boolean;
   /** Which way it faces (heading, 0 = +z), when the server says (patrols: already facing back while paused at an end). */
   face?: number };
 

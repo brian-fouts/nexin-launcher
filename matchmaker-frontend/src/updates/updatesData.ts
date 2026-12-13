@@ -129,7 +129,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Ice Shenanigans': {
-    next: [],
+    next: ['Heroes slide on ice, stand still on snow'],
     new: [
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
       { date: '2026-12-08', items: ['Play as real heroes', 'Gentler trolls on easy levels'] },

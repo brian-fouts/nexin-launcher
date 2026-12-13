@@ -57,11 +57,13 @@ export type HordeDraw = { id: number; x: number; y: number; z: number; heading: 
   tint: THREE.Color | null; attacking?: boolean;
   /** mid-shriek (Castle Squabble Harpy): castleVat plays the SHRIEK row once, else the attack clip */
   shrieking?: boolean;
+  /** standing (or sliding on ice): its idle clip instead of the gait, if it has one; legs don't cycle */
+  still?: boolean;
   /** the owner's colour (CSS) for the spec's `paint` materials */
   color?: string };
 
 type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.AnimationAction; die?: THREE.AnimationAction;
-  atk?: THREE.AnimationAction; fighting: boolean; mats: THREE.MeshStandardMaterial[]; paints: THREE.MeshStandardMaterial[];
+  atk?: THREE.AnimationAction; idle?: THREE.AnimationAction; fighting: boolean; resting: boolean; mats: THREE.MeshStandardMaterial[]; paints: THREE.MeshStandardMaterial[];
   dying: number | null;
   /** where a flier falls dead to: the ground under it and its height above it */
   ground: number; alt: number };
@@ -152,7 +154,9 @@ export class Horde {
     if (die) { die.setLoop(THREE.LoopOnce, 1); die.clampWhenFinished = true; }
     const atkClip = this.clips.get(this.spec?.attack ?? "attack");
     const atk = atkClip ? mixer.clipAction(atkClip) : undefined;
-    return { root, mixer, move, die, atk, fighting: false, mats, paints, dying: null, ground: 0, alt: 0 };
+    const idleClip = this.clips.get("idle");
+    const idle = idleClip && idleClip !== gait ? mixer.clipAction(idleClip) : undefined;
+    return { root, mixer, move, die, atk, idle, fighting: false, resting: false, mats, paints, dying: null, ground: 0, alt: 0 };
   }
 
   private take(): Inst | null {
@@ -161,7 +165,9 @@ export class Horde {
     inst.dying = null;
     inst.die?.stop();
     inst.atk?.stop();
+    inst.idle?.stop();
     inst.fighting = false;
+    inst.resting = false;
     inst.move.reset().play();
     inst.move.time = Math.random() * inst.move.getClip().duration; // out of step with each other
     for (const m of inst.mats) { m.transparent = false; m.opacity = 1; if (m.emissive) m.emissive.copy(m.userData.e0 ?? BLACK); }
@@ -187,6 +193,7 @@ export class Horde {
     if (inst.die) {
       inst.move.fadeOut(0.15);
       if (inst.fighting) inst.atk?.fadeOut(0.15);
+      if (inst.resting) inst.idle?.fadeOut(0.15);
       inst.die.reset().setEffectiveTimeScale(1).fadeIn(0.15).play();
     }
     this.dead.push(inst);
@@ -211,14 +218,17 @@ export class Horde {
       inst.root.rotation.y = yawFor(d.heading);
       inst.root.scale.setScalar(height / this.unit);
       const fight = !!d.attacking && !!inst.atk && !d.frozen; // standing and fighting: the attack clip, looped
-      if (fight !== inst.fighting) {
-        const [from, to] = fight ? [inst.move, inst.atk!] : [inst.atk!, inst.move];
+      const rest = !fight && !!d.still && !!inst.idle && !d.frozen; // standing or sliding: idle, legs still
+      if (fight !== inst.fighting || rest !== inst.resting) {
+        const from = inst.fighting ? inst.atk! : inst.resting ? inst.idle! : inst.move;
+        const to = fight ? inst.atk! : rest ? inst.idle! : inst.move;
         from.fadeOut(0.15);
         to.reset().setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1).fadeIn(0.15).play();
         if (fight) to.time = this.spec?.attackStart ?? 0;
         inst.fighting = fight;
+        inst.resting = rest;
       }
-      if (!fight) inst.move.setEffectiveTimeScale(this.spec?.rate != null ? (d.frozen ? 0 : this.spec.rate) : gaitRate(d.speed, height, this.perHeight, d.frozen));
+      if (!fight && !rest) inst.move.setEffectiveTimeScale(this.spec?.rate != null ? (d.frozen ? 0 : this.spec.rate) : gaitRate(d.speed, height, this.perHeight, d.frozen));
       for (const m of inst.mats) {
         if (!m.emissive) continue;
         m.emissive.copy(m.userData.e0 ?? BLACK);

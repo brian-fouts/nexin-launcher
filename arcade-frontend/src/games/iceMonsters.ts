@@ -6,7 +6,7 @@ import { rideScale } from "../art/iceRipples";
 import { createAnimal, type Animal } from "procedural-animals";
 import { POLAR_BEAR } from "../build/polarCoat";
 import { inView } from "./iceBoardLogic";
-import { BEAST_SCALE, ICE_ROSTER, SPIN_FROM, beastFor, characterFor, headingFrom, spinToward, type Placed } from "./iceMonstersLogic";
+import { BEAST_SCALE, ICE_ROSTER, SPIN_FROM, beastFor, characterFor, headingFrom, heroStill, spinToward, type Placed } from "./iceMonstersLogic";
 import { Horde, modelUrl, type HordeDraw } from "../td/render/horde";
 
 type One = { kind: string; obj: THREE.Object3D | null; animal: Animal | null; last: THREE.Vector3; heading: number; seen: boolean; base?: number;
@@ -68,7 +68,7 @@ export class IceMonsters {
         // the Horde's heading is measured from +x; ours from +z. Out of view it isn't drawn (the Horde hands its
         // character back to the pool and takes one again when it comes into view)
         if (inView(w.x, w.z, view)) draws.get(m.kind)?.push({ id: o.hordeId, x: at.x, y: lift / BEAST_SCALE, z: at.z, heading: Math.PI / 2 - o.heading, scale: rideScale(lift),
-          speed: v.length(), frozen: false, tint: null });
+          speed: v.length(), frozen: false, tint: null, still: w.hero && heroStill(v.length() * BEAST_SCALE, !!w.ice) });
       } else if (o.animal) {
         o.animal.object.visible = inView(w.x, w.z, view);
         o.animal.follow(at, v, { heading: o.heading });
