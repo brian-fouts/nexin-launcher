@@ -914,6 +914,11 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       when the ship leaves the pen.
   21. Owner, 2026-12-13, verbatim: "there are no mines. no items. no shop". Mines are removed entirely (not a switch);
       no pickups/items, no shop. Specials are the bouncy laser, missile and grenade only.
+  22. Owner, 2026-12-13, verbatim: "the camera follows the player. the player must not be able to control their own
+      camera. also, there is an opportunity for exploitation if the player has access to things they shouldn't be able
+      to see. we should probably limit what packets are received by players outside of the radius where the players
+      could interact". No free camera. The server sends each player only what lies inside their view box (+ a small
+      margin); nothing outside it reaches the client.
 
 ## Owner reference screenshots (found 2026-12-13)
 
