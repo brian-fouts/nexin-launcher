@@ -494,6 +494,63 @@ Tick at 8 x 26 grunts (full_house, Mac, median of 5): 1.09 ms before, 1.17 ms af
 4. **Ship** (game-dev; arcade-backend [+ arcade-frontend]). One batched `scripts/deploy.sh arcade-backend`, then
    `scripts/feedback.sh ship 0a0c63eb`. Update docs/status.md.
 
+### Step 3 brief: aggro, sight and leash (game-designer, 2026-12-13)
+
+Math only. Reference numbers:
+- From bling.py and bling_layouts.py on origin/main: grunt speed 75 (+4 a level), R 11, range 26, cap 26 grunts each
+  (208 at n = 8), think every 0.25 s; tower range 240, tower sight 300, Garage sight 700; PLOT 950, WALL 26, GATE 170.
+- Waypoints sit 75 u outside each gate (inside the 190 u gate stub) and about 53 u per axis out from each corner.
+- View short side VS: 1100-1375.
+- G2 is built: grunts at home defend the whole yard at any distance, with no leash.
+
+**Numbers to set (level-designer).**
+
+| Constant | Now | New | Why |
+|---|---|---|---|
+| AGGRO | 260 | **475** | Owner: half a 950 yard. 475 < VS/2 = 550, so with your army centred on screen, every fight it picks is on your screen. |
+| Grunt SIGHT | 230 | **300** | GD6: grunts only attack what their owner sees. 300 equals tower sight and beats tower range 240, so marching grunts see a tower before it can shoot them. 230 would leave a lone army engaging at about 230-295 u, barely more than today. 475 would show 4.3x the area per grunt and end scouting and surprise raids. |
+| LEASH | 1.5 x AGGRO, to the target | **712, from the leave point** | GD7: measured from where the grunt left its route or spot. It is 237 u past AGGRO, so a target that steps back is still finished (3.2 s of chasing at 75). A bait can lead chasers at most 712 u out, 9.5 s each way, instead of forever at equal speed. The at-home yard defence (G2) has no leash: unchanged. |
+| Kept | | | RETARGET_TICKS 5, GRUNT stats, tower and barricade numbers, SIGHT for Garage, tower and barricade. |
+
+**Effective engage distance (GD6).** A grunt targets the nearest enemy within 475 that its owner sees this tick
+(BG4: once per player per tick). A 26-grunt army packs into about a 65 u radius (crowd cell 24), so on its own it
+sees 300 + 65 = 365 u ahead of its centre. Out in the open, armies on their own engage at 300-365 u. Within 475 u
+of your Garage (700 sight), your towers (300) or a scout, they engage at the full 475. That is the readable rule:
+"your grunts fight what you can see, up to about half a yard".
+
+**Rule: passing by doesn't drag you in (GD8).** A grunt outside its own yard does not pick a target inside another
+player's walls (that player's plot rect) unless its route ends in that plot, or it is already inside that plot.
+- Why: routes run 75 u past walls and corners, so towers (centre at least 54 u in from the wall) and defenders sit
+  130-475 u from a passing army. Without this rule, AGGRO 475 pulls every march into each neighbour's yard. It would
+  then walk round to the gate (up to 475 u along the wall) and into tower fire. That is 6.4 s across a tower's 240 u
+  circle: 5 shots kill a lv0 grunt.
+- With the rule, march-past drift is limited to enemies outside walls, and to at most 712 u from the leave point.
+- Enemies in a neighbour's 52 u band or gate stub may still pull a passing army. The neighbour's home army will come
+  out at a passing army near its gate (G2 yard rule). Both are fair and readable: walking past a gate is a raid.
+- A tower still shoots a passing army inside its 240 u. That is the price of the route. The player can order an attack on it.
+
+**Gate-stub pull (GD8): intended.** A raider in your 190 u gate stub pulls every home grunt to the gate. This is the
+owner's rule. The raider stands at your gate, under your Garage's sight and any tower there. Once it leaves the
+stub, the normal leash applies: your grunts follow at most 712 u from where they stood (9.5 s out at 75). A one-grunt
+bait costs your army about 19 s round trip and costs the raider its grunt if it is caught. That is a fair trade, not
+an exploit.
+
+**Cost (BG1, BG2).** Grid cell 260, reach 475: 2 rings, 5x5 cells instead of 3x3, 2.8x the candidates. The worst
+case is all 208 grunts in one fight, which is a fifth thinking per tick: 42 x 208, about 8.7k distance checks per
+tick. That is far inside 10 ms (G2 measured 1.17 ms a tick at 8 x 26).
+
+**Done means (checkable).**
+1. `bling.py`: AGGRO 475, SIGHT grunt 300, LEASH 712 from the leave point. The "Rules" section says so (and the stale "150 u" line is fixed).
+2. Pytests:
+   - a grunt engages a seen enemy at 470 u, not at 480;
+   - it doesn't engage an unseen enemy at 400, but does at 290 from its own sight alone, and not at 310 alone;
+   - a grunt chasing a bait at equal speed turns back within 712 + 19 u (one think slot) of its leave point;
+   - an army routed past a neighbour's wall ignores a tower and grunts inside that plot, but engages them when its route ends there;
+   - a raider in the gate stub pulls all home grunts (G2 test kept).
+3. BG2: tick <= 10 ms at 208 grunts, before and after numbers in the commit. BG5: snapshot size unchanged.
+4. Live: an army out alone engages at about 300-365 u. Near your own Garage or towers it engages at up to 475 u.
+   Marching past a neighbour's yard it doesn't walk into it.
+
 ### Done means (verifier, live at arcade.loki-console.com from the launcher)
 - When a bot's grunts enter your yard, every grunt you have in the yard (also ones you stopped or sent on a queued
   order inside it) walks over and fights them until the yard is clear, wherever in the yard they are.
