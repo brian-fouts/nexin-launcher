@@ -120,6 +120,12 @@ describe("Chonk: no toasts, ⚔ for kills (grep)", () => {
   const src = readFileSync(new URL("./chonk.ts", import.meta.url), "utf8") as string;
   it("no ctx.toast left; kills/deaths counter is ⚔, the 🪝 is the Hook tile's", () => {
     expect(src).not.toMatch(/c\.toast\(/);
+  });
+  it("at your stall the U: shop cue is in the HUD only: the canvas label stack never draws it", () => {
+    const fn = src.slice(src.indexOf("const drawMyLabels"), src.indexOf("return {", src.indexOf("const drawMyLabels")));
+    expect(fn).toContain("labelStack(");
+    expect(fn).not.toMatch(/\bCUE\b|atStall/);
+    expect(src.match(/\bCUE\b/g)).toHaveLength(2); // the constant and the status box's cue (chonkStatus) only
     expect(src).toMatch(/key: "kills", icon: "⚔"/);
     expect(src).toMatch(/key: "hook", hot: "Space", label: "Hook", icon: "🪝"/);
   });

@@ -18,7 +18,7 @@ import { WadeFx } from "./chonkWade";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
-import { CUE_PX, keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from "./chonkStallLogic";
+import { keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from "./chonkStallLogic";
 import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
@@ -54,13 +54,13 @@ export default function chonk(c: GameCtx): GameClient {
   const live: any = { chonks: [], hooks: [], me: null, fx_on: null };
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
-  // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and "U: shop"
-  // shows at the stall then); it closes on its own when you walk off. It's also open to you while you're down (server
+  // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and the status
+  // box says "U or click the stall" then; feedback 3b0742a7: no cue drawn over the map); it closes on its own when you walk off. It's also open to you while you're down (server
   // `me.shop` = can_shop: dead, or alive at your stall). The client only sends intent ({act: "buy", slot});
   // range, price, cap and slot are the server's checks.
   let stat: ChonkStatic | null = null;
   let near = false; // I can shop now (server me.shop)
-  let atStall = false; // ... and I'm standing at my stall (alive): the lantern + "U: shop" cue
+  let atStall = false; // ... and I'm standing at my stall (alive): the lantern burns
   let myTm = -1;
   // gold floats ("+100g team", Comeback, Bounty) ride in the label stack over my chonk (labelStack), not as free fx
   const floats: { text: string; color: string; t0: number; life: number; px: number }[] = [];
@@ -122,11 +122,10 @@ export default function chonk(c: GameCtx): GameClient {
     blood.erupt(e.x, e.y, dir, now, n);
   };
 
-  /** My name, then the "U: shop" cue (at my stall, shop closed: it never opens itself), then the gold floats: one
-   *  stack in that order, kept in the view and off the HUD text (labelStack). */
+  /** My name, then the gold floats: one stack in that order, kept in the view (labelStack). The "U: shop" cue is the
+   *  HUD's (lit Shop tile, status "U or click the stall"), never drawn over the map (feedback 3b0742a7). */
   const drawMyLabels = (g2: CanvasRenderingContext2D, ch: any, nameY: number, feetY: number, seen: Box, avoid: Box[], now: number) => {
     const texts: { text: string; px: number; color: string; a: number }[] = [{ text: nameText(ch), px: 12, color: TEAM[ch.tm], a: 1 }];
-    if (shop && atStall && !shop.isOpen) texts.push({ text: CUE, px: CUE_PX, color: "#ffd43b", a: 1 });
     for (let i = floats.length - 1; i >= 0; i--) if (now - floats[i].t0 >= floats[i].life) floats.splice(i, 1);
     for (const fl of floats) if (now >= fl.t0) texts.push({ text: fl.text, px: fl.px, color: fl.color, a: 1 - (now - fl.t0) / fl.life });
     const tags: Tag[] = texts.map((x) => ({ w: tw(g2, x.text, x.px), px: x.px }));
