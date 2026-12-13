@@ -443,7 +443,7 @@ def test_mercy_rule_ends_three_ahead():
     g.flags[1].update(state="carried", pid="a")
     a.x, a.y = g.arena.stand[0]
     g.step(DT)
-    assert g.result == "Ember won 3-0"
+    assert g.result == "Red won 3-0"
     assert g.summary()["teams"][0]["won"]
 
 
@@ -452,7 +452,7 @@ def test_time_limit_win_sudden_death_and_draw():
     g.time_left = DT / 2
     g.score = [1, 0]
     g.step(DT)
-    assert g.result == "Ember won 1-0"
+    assert g.result == "Red won 1-0"
     g, a, b = duel()
     g.time_left = DT / 2
     g.step(DT)
@@ -461,7 +461,7 @@ def test_time_limit_win_sudden_death_and_draw():
     g.flags[0].update(state="carried", pid="b")
     b.x, b.y = g.arena.stand[1]
     g.step(DT)
-    assert g.result == "Verdigris won 1-0"
+    assert g.result == "Green won 1-0"
     g, a, b = duel()
     g.sudden, g.sudden_t = True, sk.SUDDEN_MAX - DT / 2
     g.step(DT)
@@ -825,7 +825,7 @@ async def test_seat_grid_lobby_and_bots_play():
 
     r = Room(catalog.GAMES["skimmer-skirmish"], Session(), Server(), rng=random.Random(1))
     lv = r.lobby_view()
-    assert lv["grid"]["teams"] == ["Ember", "Verdigris"] and [len(t) for t in lv["grid"]["seats"]] == [6, 6]
+    assert lv["grid"]["teams"] == ["Red", "Green"] and [len(t) for t in lv["grid"]["seats"]] == [6, 6]
     r.grid[0][0] = BOT
     r.grid[1][3] = BOT
     r._begin()
@@ -973,7 +973,7 @@ def test_kill_by_a_special_names_it_and_counts_per_weapon():
     b.hp = 10
     beam(g, a, 0)
     assert not b.alive and b.cause["w"] == "ricochet" and a.kills_by["ricochet"] == 1
-    assert sk.CAUSES["ricochet"]["name"] == "bouncing beam"
+    assert sk.CAUSES["ricochet"]["name"] == "bouncing laser"
     g._win(0)
     assert {"k_ricochet", "k_seeker", "k_grenade", "k_mine"} <= {c[0] for c in g.summary()["cols"]}
 
@@ -1236,7 +1236,8 @@ def fill_bolts(g):
     while len(g.bolts) < sk.MAX_PROJECTILES:
         g.pid_seq += 1
         a = rng.uniform(0, 2 * math.pi)
-        g.bolts.append({"id": g.pid_seq, "o": "bot-1", "tm": rng.randrange(2), "x": rng.uniform(64, g.arena.w - 64),
+        # owner "-": one shooter can't own 200 bolts (cd 0.2 s, life 0.44 s: <= 3, and only the < Q_AGE ones carry a seq)
+        g.bolts.append({"id": g.pid_seq, "o": "-", "tm": rng.randrange(2), "x": rng.uniform(64, g.arena.w - 64),
                         "y": rng.uniform(64, g.arena.h - 64), "vx": math.cos(a) * 600, "vy": math.sin(a) * 600,
                         "life": sk.BOLT_LIFE})
 
@@ -1740,7 +1741,7 @@ def test_obelisk_claim_contest_and_win():
         a.vx = a.vy = 0
         a.x, a.y = o1["x"] + 10, o1["y"]
         g.step(DT)
-    assert o1["own"] == 0 and g.result.startswith("Ember won")
+    assert o1["own"] == 0 and g.result.startswith("Red won")
 
 
 def test_piece_events_only_in_the_static_once():
@@ -2149,3 +2150,39 @@ def test_v2_step6_no_popup_events_only_message_line_events():
     src = inspect.getsource(mod)
     assert '_event("hint"' not in src and '_event("nope"' not in src
     assert '_event("msg"' in src
+
+
+def test_v2_step7_each_bolt_carries_its_firing_input_seq_only_to_its_shooter():
+    """V4: a bolt carries the seq of the input that fired it; only the shooter's view sends it (as the 7th field)."""
+    g, a, b = crossing()
+    at(a, 10.5 * TILE, 9.5 * TILE)
+    hold(g, a, mx=0, my=0, ax=a.x + 300, ay=a.y, fire=1, seq=41)
+    g.step(DT)
+    bolt = next(x for x in g.bolts if x["o"] == "a")
+    assert bolt["q"] == 41
+    mine = [r for r in g.view("a")["b"] if r[0] == bolt["id"]][0]
+    theirs = [r for r in g.view("b")["b"] if r[0] == bolt["id"]][0]
+    assert len(mine) == 7 and mine[6] == 41 and len(theirs) == 6
+    for _ in range(int(sk.Q_AGE / DT) + 1):
+        g.step(DT)
+    if bolt in g.bolts:  # past Q_AGE the seq is no longer sent (N2)
+        assert len([r for r in g.view("a")["b"] if r[0] == bolt["id"]][0]) == 6
+
+
+def test_v2_step7_no_aim_in_the_view_and_no_fantasy_words_in_shown_text():
+    """Owner 2026-12-13: no aim cues others could see; v2 is a space game, so no fantasy words in shown text
+    (the arena names are step 4's)."""
+    g, _a, _b = crossing()
+    assert all("a" not in s for s in g.view("a")["s"])
+    st = g.static()
+    shown = [*st["teams"], *(v for c in st["causes"].values() for v in c.values()),
+             *(str(v) for sp in st["specials"].values() for k, v in sp.items() if k != "cd")]
+    from arcade.catalog import GAMES
+    spec = GAMES["skimmer-skirmish"]
+    shown += [f["label"] for f in spec.schema]
+    words = ("arcane", "rune", "wisp", "flask", "rampart", "banner", "obelisk", "skiff", "mana", "spell", "ward",
+             "ember", "verdigris", "ley ", "magic", "sorcer", "wizard", "sail")
+    import re
+    for text in shown:
+        for w in words:
+            assert not re.search(rf"\b{w.strip()}", text.lower()), (w, text)

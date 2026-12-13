@@ -59,6 +59,7 @@ BASE_ZONE = 6 * TILE  # from your banner stand: spawns, the shield, the Loadout 
 BOT_SCREEN = (21 * TILE, 12 * TILE)  # half width, half height
 BOLT = {"dmg": 12, "cd": 0.2, "speed": 800.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
 BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.44 s
+Q_AGE = 0.25  # s: a new bolt of yours carries its firing seq this long (the first view or two; the client adopts it then)
 MANA_MAX, MANA_REGEN = 100.0, 25.0
 FLAG_TOUCH = R + 12  # a skiff touches a banner this close (centre to banner)
 CAPTURE_R = 1.5 * TILE  # the carrier touches its own stand (own banner need not be home)
@@ -81,17 +82,17 @@ STRAIGHT = 8 * TILE  # the per-tick bucket grid for bolt hits (T4)
 SUDDEN_MAX = 300.0  # sudden death this long is a draw
 MAX_PROJECTILES = 200  # per room (T4): the oldest bolt is dropped
 INPUT_STALE = 0.35  # s without input from a human: thrust and fire stop (the client sends every 50 ms)
-TEAM_NAMES = ("Ember", "Verdigris")
+TEAM_NAMES = ("Red", "Green")  # owner 2026-12-13: green vs red (v2 step 7: no fantasy names)
 
 # what killed you (the death screen: killer + cause + its counter line) and the end board's per-weapon kill columns
 CAUSES = {
-    "bolt": {"name": "arcane bolt", "counter": "Strafe and reverse: a laser takes time to arrive, and every shot "
-                                               "costs energy."},
-    "ricochet": {"name": "bouncing beam", "counter": "Keep your distance: weak past 6 tiles."},
-    "seeker": {"name": "homing wisp", "counter": "Close in (it turns too wide), break the line, or outrun it from "
-                                                 "far off."},
-    "grenade": {"name": "fire flask", "counter": "Keep moving: one reversal takes you out of the splash."},
-    "mine": {"name": "rune trap", "counter": "Don't chase straight in their wake; shoot it."},
+    "bolt": {"name": "laser", "counter": "Strafe and reverse: a laser takes time to arrive, and every shot "
+                                         "costs energy."},
+    "ricochet": {"name": "bouncing laser", "counter": "Keep your distance: weak past 6 tiles."},
+    "seeker": {"name": "homing missile", "counter": "Close in (it turns too wide), break the line, or outrun it from "
+                                                    "far off."},
+    "grenade": {"name": "grenade", "counter": "Keep moving: one reversal takes you out of the blast."},
+    "mine": {"name": "mine", "counter": "Don't chase straight in their wake; shoot it."},
 }
 
 # ------------------------------------------------------------------------------------------------ specials (step 7)
@@ -106,14 +107,14 @@ MINE = {"dmg": 65, "r": 20.0, "cd": 2.5, "arm": 0.5, "per_ship": 3, "per_team": 
 P_SEEKER = 0.85  # a wisp is lost only to line-of-sight breaks at 6-9 tiles
 P_TRAP = 0.5  # Rules v2: a chaser sees a trap for 96 / 240 = 0.40 s and needs 32 / 240 = 0.13 s to sidestep
 SPECIALS = {
-    "ricochet": {"cd": RICOCHET["cd"], "strength": "Hits at once and banks off ramparts (up to 3 bounces): the only "
+    "ricochet": {"cd": RICOCHET["cd"], "strength": "Hits at once and banks off walls (up to 3 bounces): the only "
                                                      "shot that reaches round a corner. Best within 3 tiles."},
-    "seeker": {"cd": SEEKER["cd"], "strength": "A slow wisp that steers toward the enemy you aim near, if they are on "
-                                                "your screen in the clear. Best at 6-12 tiles."},
+    "seeker": {"cd": SEEKER["cd"], "strength": "A slow missile that steers toward the enemy you aim near, if they are "
+                                                "on your screen in the clear. Best at 6-12 tiles."},
     "grenade": {"cd": GRENADE["cd"], "strength": "Lobbed to the cursor (up to 7 tiles) over low walls, "
                                                   "bursts 0.5 s after the throw: hits round corners and groups."},
     "mine": {"cd": MINE["cd"], "strength": "Dropped behind you, armed after 0.5 s, hidden from enemies until 3 tiles "
-                                            "away: stops a chaser. Not near your own banner stand."},
+                                            "away: stops a chaser. Not near your own flag stand."},
 }
 for _k, _v in SPECIALS.items():
     _v["name"] = CAUSES[_k]["name"]
@@ -953,7 +954,8 @@ class Game(BaseGame):
         if self.bolts and len(self.bolts) + len(self.wisps) + len(self.flasks) >= MAX_PROJECTILES:
             self.bolts.pop(0)  # T4: the room's live projectiles stay <= 200; the oldest bolt goes
         self.pid_seq += 1
-        self.bolts.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": ox, "y": oy,
+        # q: the seq of the input that fired it (V4: the shooter's client adopts it for its predicted bolt)
+        self.bolts.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": ox, "y": oy, "q": s.seq,
                            "vx": math.cos(a) * BOLT["speed"], "vy": math.sin(a) * BOLT["speed"], "life": BOLT_LIFE})
         s.shots += 1
         self._event("shot", pid=s.pid)  # N2: the client only plays a sound for it
@@ -1510,8 +1512,9 @@ class Game(BaseGame):
         for s in self.skiffs.values():  # no fog (owner 2026-12-12): everyone sees every skiff
             if not s.alive and not s.pen:
                 continue
+            # no aim angle (owner 2026-12-13: "do not give aim queues ... that other players would see")
             p = {"id": s.pid, "tm": s.team, "x": round(s.x), "y": round(s.y), "vx": round(s.vx), "vy": round(s.vy),
-                 "hd": round(s.hd, 2), "a": round(s.a, 2), "hp": s.hp}
+                 "hd": round(s.hd, 2), "hp": s.hp}
             if s.shield > 0:
                 p["sh"] = 1
             if s.carry is not None:
@@ -1519,8 +1522,10 @@ class Game(BaseGame):
             if s.pen:
                 p["pn"] = 1  # waiting in the holding pen (V5)
             skiffs.append(p)
+        mine_pid = me.pid if me is not None else None
         bolts = [[b["id"], round(b["x"]), round(b["y"]), round(b["vx"]), round(b["vy"]), b["tm"]]
-                 for b in self.bolts]
+                 + ([b.get("q", 0)] if b["o"] == mine_pid and BOLT_LIFE - b["life"] < Q_AGE else [])
+                 for b in self.bolts]  # your own new ones carry their seq (V4; N2: only while young)
         wisps = [[w["id"], round(w["x"]), round(w["y"]), round(w["a"], 2), w["tm"]] for w in self.wisps]
         flasks = [[f["id"], round(f["x"]), round(f["y"]), round(max(0.0, f["fly"]) / GRENADE["flight"], 2),
                    round(f["fuse"], 1), f["tm"]] for f in self.flasks]
@@ -1553,7 +1558,7 @@ class Game(BaseGame):
         return {"arena": ar.name, "blurb": ARENAS[ar.name]["blurb"], "tile": TILE, "grid": ar.grid, "w": ar.w,
                 "h": ar.h, "stands": [[round(x), round(y)] for x, y in ar.stand], "base_zone": BASE_ZONE,
                 "capture_r": CAPTURE_R, "screen": list(BOT_SCREEN), "teams": list(TEAM_NAMES), "phys": SKIMMER_PHYS,
-                "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "hp": HP, "respawn": self.settings["respawn_wait"],
+                "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "bolt_cd": BOLT["cd"], "bolt_speed": BOLT["speed"], "hp": HP, "respawn": self.settings["respawn_wait"],
                 "causes": CAUSES, "skill": self.skill, "specials": SPECIALS,
                 "special_ids": SPECIAL_IDS, "flask_flight": GRENADE["flight"], "fuse": GRENADE["fuse"],
                 "splash": GRENADE["splash"], "trap_r": MINE["r"], "mode": self.mode,
