@@ -22,13 +22,11 @@ export interface LobbyModel { players: LobbyPlayer[]; bots: number; isHost: bool
   grid: LobbyGrid | null }
 
 /** The lobby's footer: how friends get in, and whether arriving after the start still plays (the server's
- *  `lobby.late`: false for seat games like Chonk Sticks and Flintlock Flags, where late arrivals watch). With the
- *  Invite friends button (share.ts) the launcher sentence goes: the button says how. */
-export function joinNote(lobby: any, invite = false): string {
-  const how = invite ? "" : "Friends join this game from the launcher. ";
-  return how + (lobby?.late === false
-    ? "Take a seat before the host starts: anyone who arrives later watches."
-    : "Players can also drop in after the start while there's room.");
+ *  `lobby.late`: false for seat games like Chonk Sticks and Flintlock Flags, where late arrivals watch). */
+export function joinNote(lobby: any): string {
+  return lobby?.late === false
+    ? "Friends join this game from the launcher. Take a seat before the host starts: anyone who arrives later watches."
+    : "Friends join this game from the launcher. Players can also drop in after the start while there's room.";
 }
 
 /** The lobby block of a state message: the room leaves it out while playing when it didn't change (room.py

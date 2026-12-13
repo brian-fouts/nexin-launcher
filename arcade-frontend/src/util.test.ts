@@ -131,11 +131,6 @@ describe("lobby", () => {
     expect(joinNote({ late: false })).not.toMatch(/drop in/);
     expect(joinNote({ late: true })).toMatch(/drop in after the start/);
   });
-  it("drops the launcher sentence when the lobby has Invite friends (spec §10)", () => {
-    expect(joinNote({ late: true })).toMatch(/from the launcher/);
-    expect(joinNote({ late: true }, true)).not.toMatch(/launcher/);
-    expect(joinNote({ late: false }, true)).toMatch(/arrives later watches/);
-  });
   it("keeps the last lobby when a playing state leaves it out (room.py lobby_sent)", () => {
     const l1 = { players: [], host: "a", bots: 0 };
     expect(keptLobby({ lobby: l1 }, null)).toBe(l1);
