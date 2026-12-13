@@ -822,6 +822,10 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   16. Owner, 2026-12-13, verbatim: "bouncy does about twice the damage of the laser. it looks like the laser - it just
       bounces off of walls too. if it doesn't hit a wall, the range is the same as the laser. it should be able to
       bounce off of walls like 10 times before going away if aimed down a corridor."
+  17. Owner, 2026-12-13, verbatim: "lasers and bouncy lasers have a beam of about 100 pixels. maybe 150? in the grenades
+      and missile screenshot you can see some red lasers. it's a bit longer than the width of the space ship, which
+      should help with scaling". Drawn beam ≈ 1.5-2x ship diameter; in the references a ship is ~1/20 of the view
+      width (ours was ~1/56), so the view zooms in to match.
 
 ## Owner reference screenshots (found 2026-12-13)
 
