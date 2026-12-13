@@ -446,6 +446,25 @@ accepted item already shows from the database, so don't add it to updatesData.ts
 
 **CTO review round 1 (2026-12-13, CHANGES):** requirements in docs/tech/feedback-2026-12-13.md; BG1-BG5 folded into steps 2-3 below.
 
+**G1 causes found (2026-12-13, 0b928e40, `arcade-backend/arcade/tests/test_bling_defend.py`).** Deep in the yard the
+0d2ec017 rule works: defenders at the rally point, stopped across the yard or on a queued order all engage within one
+0.25 s slot, also when raiders hit a tower or the Garage (a 90 s 8-vs-10 raid: no defender idle longer than one slot).
+What failed: (1) a raider in a gate stub, just outside the gate, was in nobody's `raiders` (`plot_of` is the plot rect
+only); (2) a raider smashing a barricade that stands against the wall hits it from outside the wall (a barricade's
+reach counts half its long side, 56 u), so it was outside the rect too; (3) your grunt held or rallied just outside
+its own gate never defended (`_in_plot`); (4) `u["lock"]` (2 s on a barricade) skipped the raider check; (5) enemy
+buildings in the yard were never targeted (build() only allows your own plot, so this can't happen today; covered
+anyway). The client draws the server's `fight` flag and interpolated positions, so no client cause was found in the
+code; the headless live look was not run (G4's live verify covers it).
+
+**G2 shipped in code (2026-12-13).** `Map.yard_of`: the plot, a 52 u band outside its walls (YARD_BAND: a raider
+reaches a wall-side barricade from up to 42 u out) and the four 170 x 190 u gate stubs. `_index` builds, once a tick,
+each yard's raiders, its enemy buildings (`yard_builds`) and the set of grunts at home (`at_home`). `_defend` runs
+first in `_find`: a grunt at home goes for the nearest raider, else the nearest enemy building in its yard, at any
+distance; a yard with enemies in it overrides `lock`. Held/queued grunts keep their spot/queue and go back to it.
+Tick at 8 x 26 grunts (full_house, Mac, median of 5): 1.09 ms before, 1.17 ms after. AGGRO, LEASH and the grid unchanged
+(G3).
+
 ### Steps
 1. **Reproduce** (game-dev; -). Failing pytest scenarios in `arcade-backend/arcade/tests/test_bling_orders.py` (or a
    new test_bling_defend.py), a few ticks each (no long sims): raiders deep in the yard, at the gate, hugging the

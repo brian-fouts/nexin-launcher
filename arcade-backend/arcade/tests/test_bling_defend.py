@@ -3,13 +3,10 @@
 "if enemies are in your castle, then they must be attacked by any grunt you have in the castle": every grunt in its
 own yard (held, queued or locked) goes for the nearest enemy in that yard, grunts first, then enemy buildings, at any
 distance. The yard is the plot plus its wall band and gate stubs outside (bling.Map.yard_of). A few ticks each."""
-import pytest
-
 from arcade.games import bling
 from arcade.tests.test_bling_orders import DT, game, grunt, run_units
 
 THINK = 0.3  # > one retarget slot (RETARGET_TICKS / TICK = 0.25 s)
-G1 = pytest.mark.xfail(strict=True, reason="G1 reproduction: fixed in G2")
 
 
 def pin(u):
@@ -64,7 +61,6 @@ def test_a_queued_grunt_in_the_yard_attacks_and_keeps_its_queue():
     assert d["tgt"] == ("u", r["id"]) and d["route"] == [way]
 
 
-@G1
 def test_a_raider_in_the_gate_stub_is_in_the_yard():
     """Cause found in G1: `raiders` used plot_of (the plot rect), so a raider just outside a gate was nobody's."""
     g = game()
@@ -75,7 +71,6 @@ def test_a_raider_in_the_gate_stub_is_in_the_yard():
     assert d["tgt"] == ("u", r["id"])
 
 
-@G1
 def test_a_raider_smashing_a_barricade_through_the_wall_is_in_the_yard():
     """Cause found in G1: a barricade against the wall can be hit from outside it (its reach counts half its long
     side), so the raider stands outside the plot rect while it smashes your barricade."""
@@ -93,7 +88,6 @@ def test_a_raider_smashing_a_barricade_through_the_wall_is_in_the_yard():
     assert d["tgt"] == ("u", r["id"])
 
 
-@G1
 def test_a_grunt_standing_in_its_own_gate_stub_defends_the_yard():
     """Cause found in G1: a grunt only defended when it was inside the plot rect; one held just outside its gate
     (a common rally / Stop spot) stood by."""
@@ -107,7 +101,6 @@ def test_a_grunt_standing_in_its_own_gate_stub_defends_the_yard():
     assert d["tgt"] == ("u", r["id"])
 
 
-@G1
 def test_a_locked_grunt_in_its_yard_drops_the_lock_to_defend():
     """Cause found in G1: `lock` (2 s on a barricade) skipped the retarget, raiders included."""
     g = game()
@@ -136,7 +129,6 @@ def test_a_raider_hitting_your_tower_or_garage_is_attacked():
     assert d["tgt"] in (("u", r1["id"]), ("u", r2["id"])) and d2["tgt"] in (("u", r1["id"]), ("u", r2["id"]))
 
 
-@G1
 def test_an_enemy_building_in_the_yard_is_attacked_when_no_raider_is_left():
     """build() only lets you build in your own plot, so this can't happen in play today; the rule covers it anyway
     (owner: "attacks any enemy (grunts and buildings) in that yard")."""
@@ -165,7 +157,6 @@ def test_grunts_outside_their_yard_are_unaffected():
     assert d["tgt"] is None
 
 
-@G1
 def test_the_yard_index_is_built_once_a_tick():
     """tech BG3: each yard's raiders and enemy buildings come from _index, not a scan per grunt."""
     g = game()
@@ -177,3 +168,14 @@ def test_the_yard_index_is_built_once_a_tick():
     g._index()
     assert [b["id"] for b in g.yard_builds["p0"]] == [999]
     assert len(g.raiders["p0"]) == 1 and "p1" not in g.yard_builds
+
+
+def test_the_yard_is_the_plot_its_wall_band_and_its_gate_stubs_on_every_layout():
+    for m in bling.MAPS.values():
+        for k, (px, py, pw, ph) in enumerate(m.plots):
+            cx, cy = px + pw / 2, py + ph / 2
+            assert m.yard_of(cx, cy) == k
+            assert m.yard_of(px - bling.YARD_BAND + 1, py + 100) == k  # outside the wall, in the band
+            assert m.yard_of(cx, py + ph + bling.ROAD_STUB - 1) == k  # in a gate stub
+            assert m.yard_of(px + 100, py - bling.ROAD_STUB + 10) is None  # beside the stub, open ground
+            assert m.yard_of(cx, py - bling.ROAD_STUB - 10) is None  # past the stub

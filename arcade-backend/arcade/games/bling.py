@@ -34,6 +34,9 @@ PLOT, WALL, GATE = L.PLOT, L.WALL, L.GATE
 GARAGE_HP, GARAGE_R = L.GARAGE_HP, 62.5
 R = 11  # a grunt's radius
 ROAD_STUB = 190  # a worn path runs this far straight out of a gate before its first (rounded) turn
+# feedback 0a0c63eb (G2): the yard your grunts defend is the plot plus a band outside its walls and each gate's road
+# stub. The band: a raider hits a barricade standing against the wall from up to 56 + 26 - 40 = 42 u outside it
+YARD_BAND = 52
 GRUNT = dict(hp=120, dmg=12, speed=75, range=26, cd=1.1, armor=0)
 AGGRO = 260  # owner: "the perception radius needs to increase so they will auto-attack stuff in their base"
 # fog of war: what you see round your things (garage 380 -> 700 in step 5: it sees raiders anywhere in its yard)
@@ -182,6 +185,7 @@ class Map:
         self.centres = [(float(x), float(y)) for x, y in lay["centres"]]
         self.plots = [tuple(float(v) for v in p) for p in lay["plots"]]
         self.walls = [tuple(float(v) for v in w) for w in lay["walls"]]
+        self.yards = [self._yard_rects(p) for p in self.plots]
         # 13 waypoints a plot (centre = node 13 x seat), plus one in the middle of the map: cross-map walks go straight
         # through the empty middle instead of hopping round the plots (game-designer review, step 5)
         self.nodes = L.nav_nodes(lay) + [(self.size / 2, self.size / 2)]
@@ -307,6 +311,29 @@ class Map:
                 best = (d, gx, gy, dx, dy)
         return best[1:]
 
+    @staticmethod
+    def _yard_rects(plot):
+        """(outer box to reject fast, [the plot grown by YARD_BAND, the four gate stubs]) as (x0, y0, x1, y1)."""
+        px, py, pw, ph = plot
+        b, s, h = YARD_BAND, ROAD_STUB, GATE / 2
+        cx, cy = px + pw / 2, py + ph / 2
+        rects = [(px - b, py - b, px + pw + b, py + ph + b),
+                 (cx - h, py - s, cx + h, py), (cx - h, py + ph, cx + h, py + ph + s),
+                 (px - s, cy - h, px, cy + h), (px + pw, cy - h, px + pw + s, cy + h)]
+        return (px - s, py - s, px + pw + s, py + ph + s), rects
+
+    def yard_of(self, x, y):
+        """The seat whose yard (x, y) is in (plot first, then wall band and gate stubs), or None on the open ground."""
+        k = self.plot_of(x, y)
+        if k is not None:
+            return k
+        for k, ((ax, ay, bx, by), rects) in enumerate(self.yards):
+            if ax <= x <= bx and ay <= y <= by:
+                for (x0, y0, x1, y1) in rects:
+                    if x0 <= x <= x1 and y0 <= y <= y1:
+                        return k
+        return None
+
     def plot_of(self, x, y):
         """The seat whose plot (x, y) is in, or None on the open ground."""
         for k, (px, py, pw, ph) in enumerate(self.plots):
@@ -341,7 +368,9 @@ class Game(BaseGame):
         self.ticks = 0  # _units calls (the retarget stagger)
         self.grid: dict = {}  # units by AGGRO cell, rebuilt once a tick (tech S2)
         self.bgrid: dict = {}  # buildings by AGGRO cell
-        self.raiders: dict = {}  # home plot -> enemy grunts inside it
+        self.raiders: dict = {}  # owner of a yard -> enemy grunts inside it (Map.yard_of)
+        self.yard_builds: dict = {}  # owner of a yard -> enemy buildings inside it
+        self.at_home: set = set()  # ids of the grunts inside their own yard
         self._stc: dict = {}  # stats per player for this tick
         self._nn: dict = {}  # nearest-waypoint cache by 20-unit cell
         self.map = map_for(1)  # the lobby's map; begin() picks the one for the final player count and seats everyone
@@ -574,25 +603,48 @@ class Game(BaseGame):
         return px <= x <= px + pw and py <= y <= py + ph
 
     def _index(self):
-        """Once a tick (tech S2): units and buildings into AGGRO-sized cells, and the raiders in every home plot."""
+        """Once a tick (tech S2, BG3): units and buildings into AGGRO-sized cells; per yard (Map.yard_of) the enemy
+        grunts and enemy buildings in it, and which grunts stand in their own yard."""
         self.grid = bucket(self.units.values(), AGGRO, lambda u: (u["x"], u["y"]))
         self.bgrid = bucket(self.builds.values(), AGGRO, lambda b: (b["x"], b["y"]))
         homes = {p["home"]: q for q, p in self.p.items() if not p["out"]}
-        self.raiders = {}
-        plot_of = self.map.plot_of
+        self.raiders, self.yard_builds, self.at_home = {}, {}, set()
+        yard_of = self.map.yard_of
         for u in self.units.values():
-            q = homes.get(plot_of(u["x"], u["y"]))
-            if q is not None and q != u["owner"]:
+            q = homes.get(yard_of(u["x"], u["y"]))
+            if q is None:
+                continue
+            if q == u["owner"]:
+                self.at_home.add(u["id"])
+            else:
                 self.raiders.setdefault(q, []).append(u)
+        for b in self.builds.values():
+            q = homes.get(yard_of(b["x"], b["y"]))
+            if q is not None and q != b["owner"]:
+                self.yard_builds.setdefault(q, []).append(b)
+
+    def _defend(self, u):
+        """Feedback 0a0c63eb: a grunt in its own yard goes for the nearest enemy in that yard, at any distance: grunts
+        first, then buildings. None when it is not at home or the yard is clear."""
+        if u["id"] not in self.at_home:
+            return None
+        me, ux, uy = u["owner"], u["x"], u["y"]
+        raiders = [v for v in self.raiders.get(me, ()) if v["id"] in self.units]
+        if raiders:
+            return ("u", min(raiders, key=lambda v: dist(ux, uy, v["x"], v["y"]))["id"])
+        bs = [b for b in self.yard_builds.get(me, ()) if b["id"] in self.builds]
+        if bs:
+            return ("b", min(bs, key=lambda b: dist(ux, uy, b["x"], b["y"]))["id"])
+        return None
 
     def _find(self, u):
         """The nearest enemy within aggro: grunts first, then buildings, then Garages. A grunt
-        inside its own base goes for any enemy grunt inside the base, however far across the yard. Grid lookups only
-        (3 x 3 cells of AGGRO; call _index first)."""
+        inside its own yard first defends it (_defend: any enemy in the yard, however far). Grid lookups and the
+        per-yard lists only (3 x 3 cells of AGGRO; call _index first)."""
+        home = self._defend(u)
+        if home is not None:
+            return home
         me, ux, uy = u["owner"], u["x"], u["y"]
-        raiders = [v for v in self.raiders.get(me, ()) if v["id"] in self.units]
-        if raiders and self._in_plot(me, ux, uy):
-            return ("u", min(raiders, key=lambda v: dist(ux, uy, v["x"], v["y"]))["id"])
         best, bd = None, AGGRO
         for v in near(self.grid, AGGRO, ux, uy):
             if v["owner"] != me and v["id"] in self.units:
@@ -692,7 +744,9 @@ class Game(BaseGame):
             pos = self._pos(u["tgt"]) if u["tgt"] else None
             if pos is None:
                 u["tgt"] = None  # the target died: back to the queue (resumes from its head)
-            if think and self.ticks >= u["lock"]:
+            # a lock (2 s on a barricade) holds, unless the grunt is home and its yard has enemies in it
+            if think and (self.ticks >= u["lock"] or u["id"] in self.at_home and (
+                    u["owner"] in self.raiders or u["owner"] in self.yard_builds)):
                 # a new target at most every 0.25 s (tech S2). With none in aggro, keep chasing the old one until it is
                 # more than LEASH away, then go back to the queue
                 new = self._find(u)
