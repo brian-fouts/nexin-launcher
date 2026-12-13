@@ -277,6 +277,10 @@ link which lands a friend on that match, one click from joining.
    `returnTo.test.ts` (rejects `//evil.com`, `/\evil.com`, `https://evil.com`, `javascript:alert(1)`,
    `/join/../../x`, `%2F%2Fevil.com`, `/games/x?next=//e`), built-`index.html` test (tags present, no `{{`, `${`,
    `%VITE`), image size test.
+   *Done 2026-12-13:* `InvitePage.tsx` (settings shown as `key: value`, the endpoint has no schema), `returnTo.ts`
+   (allowlist + read-once, also used by the name prompt's Discord link on game pages), OG tags +
+   `public/og-image.png` (11 KB). `ogTags.test.ts` builds index.html with Vite (app entry stubbed). Main chunk
+   +0.9 KB gzip. "Share links: invite friends to games" added to Nexin What's next.
 5. **game-dev · arcade-frontend: Invite friends in the lobby.** `main.ts` `renderLobby`: "Invite friends" button
    (players and host), replacing the "Friends join this game from the launcher" note. `src/share.ts`: session_id
    from the page URL must be a UUID (else the button is hidden); link = `new URL('join/' + id, LAUNCHER)` (S9).
