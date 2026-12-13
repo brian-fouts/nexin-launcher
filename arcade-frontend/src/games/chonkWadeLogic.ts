@@ -121,16 +121,12 @@ export function arrived(p: { wet: boolean; air: boolean; dragged: boolean; speed
   const fast = fastFor(r);
   return (!p.wet && p.speed > fast) || p.air || (p.dragged && !c.dragged) || (p.speed > fast && c.speed < 0.4 * fast);
 }
-/** A splash's size by chonk radius: droplets in the crown, the crown's reach and the foam burst's radius (units), its
- *  life (0.4-0.6 s), the ring's size, the droplets' upward speed and size. Linear in the chonk's size (a chonk-6, ~1.8x
- *  the radius, splashes clearly bigger) and readable at 1280x720 (a chonk-0's foam ~0.6 m, its crown ~1 m out). */
+/** A splash's size by chonk radius: the foam burst's radius (units), its life (0.4-0.6 s) and the ring's size. Linear in
+ *  the chonk's size (a chonk-6, ~1.8x the radius, splashes clearly bigger). No droplets (owner 2026-12-13). */
 export function splashSize(r: number) {
   const z = Math.max(1, r / 22);
-  return { drops: Math.round(Math.min(20, 11 + 5 * (z - 1))), reach: 0.95 * MU * z, foam: 0.7 * r + 12, life: Math.min(0.6, 0.45 + 0.18 * (z - 1)),
-    ring: 1.3 * MU * z, up: 175 * Math.sqrt(z), drop: 2.2 + 0.8 * z };
+  return { foam: 0.7 * r + 12, life: Math.min(0.6, 0.45 + 0.18 * (z - 1)), ring: 1.3 * MU * z };
 }
-/** Droplets thrown up by one footfall in the water: 3-5 (a seeded pick), more in deeper water. */
-export const stepDrops = (seed: number, depth: number) => (depth < 0.15 ? 3 : 3 + Math.floor(frac(seed + 0.37) * 2.999));
 
 // ---------------------------------------------------------------- the wake
 

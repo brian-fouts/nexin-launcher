@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+import { readFileSync } from "node:fs";
 import { FORD_DEEP, FORD_SHALLOW, fordColor, waterEdge } from "./chonkArt";
 import { BANK_SWITCH } from "./chonkBankLogic";
 import { orcHeight } from "./chonkOrcsLogic";
 import {
   DEPTH_MAX, IDLE_RING, MU, RAMP, STEP_RING, TRAIL_STEP, arrived, contactTimes, depthAt, easeLine, fastFor, flowSpeed, footAt,
-  footfallsBetween, intoWater, ringAt, sizeK, speedK, splashSize, stepDrops, stepRing, bowWave, surfaceLift, wakeArm, waterDepth, waterLine, waterShare,
+  footfallsBetween, intoWater, ringAt, sizeK, speedK, splashSize, stepRing, bowWave, surfaceLift, wakeArm, waterDepth, waterLine, waterShare,
 } from "./chonkWadeLogic";
 import { TAN } from "./chonkFountainLogic";
 import { DRAG, THROW, WADERS, dragAt, dragPlan, pathAt, pathTime, throwAt, throwPlan } from "./chonkWadeScene";
@@ -155,17 +157,12 @@ describe("splashes and the wake (brief B)", () => {
     expect(arrived({ ...still, dragged: true }, { ...still }, r)).toBe(false);
     expect(arrived({ ...still, air: true }, { ...still, wet: true, air: true }, r)).toBe(false);
   });
-  it("splash size scales with the chonk, 0.4-0.6 s; a chonk-6's is clearly bigger and a chonk-0's reads at 1280x720", () => {
+  it("splash size scales with the chonk, 0.4-0.6 s; a chonk-6's is clearly bigger; no droplets (owner: lose the balls)", () => {
     const s0 = splashSize(22), s6 = splashSize(40);
-    expect(s6.drops).toBeGreaterThan(s0.drops); expect(s6.ring).toBeGreaterThan(s0.ring);
-    expect(s6.reach).toBeGreaterThan(1.5 * s0.reach); expect(s6.foam).toBeGreaterThan(1.3 * s0.foam); expect(s6.drop).toBeGreaterThan(s0.drop);
-    for (const s of [s0, s6]) { expect(s.life).toBeGreaterThanOrEqual(0.4); expect(s.life).toBeLessThanOrEqual(0.6); expect(s.drops).toBeLessThanOrEqual(20); }
-    expect(s0.drops).toBeGreaterThanOrEqual(10); expect(s0.foam).toBeGreaterThanOrEqual(25); expect(s0.reach).toBeGreaterThanOrEqual(MU * 0.9); // (~1 px per unit at 720)
+    expect(s6.ring).toBeGreaterThan(1.5 * s0.ring); expect(s6.foam).toBeGreaterThan(1.3 * s0.foam);
+    for (const s of [s0, s6]) { expect(s.life).toBeGreaterThanOrEqual(0.4); expect(s.life).toBeLessThanOrEqual(0.6); }
+    expect(Object.keys(s0).sort()).toEqual(["foam", "life", "ring"]);
     expect(sizeK(22)).toBe(1);
-  });
-  it("each footfall throws 3-5 droplets", () => {
-    for (let i = 0; i < 50; i++) { const n = stepDrops(i, 0.5); expect(n).toBeGreaterThanOrEqual(3); expect(n).toBeLessThanOrEqual(5); }
-    expect(new Set(Array.from({ length: 50 }, (_, i) => stepDrops(i, 0.5))).size).toBeGreaterThan(1);
   });
   it("the bow wave: none when still, bigger and stronger with speed and chonk size", () => {
     expect(bowWave(0, 22)).toBeNull();
@@ -218,5 +215,12 @@ describe("the preview's made-up motion (chonkWadeScene)", () => {
     expect(land.air).toBe(false); expect(land.z).toBe(0);
     expect(waterDepth(land.x, land.y, RIVER)).toBeGreaterThan(0.3);
     expect(waterDepth(THROW.from[0], THROW.from[1], RIVER)).toBe(0);
+  });
+});
+
+describe("owner 2026-12-13: no extra marker on a wading chonk", () => {
+  it("chonkWade draws no foam ring round the body and no droplets (splash, footfall or drag)", () => {
+    const src = readFileSync(new URL("./chonkWade.ts", import.meta.url), "utf8") as string;
+    expect(src).not.toMatch(/foamRing|bitAt|\.arc\(/);
   });
 });

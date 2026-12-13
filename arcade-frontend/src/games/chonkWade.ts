@@ -4,26 +4,25 @@
 // where the body meets the surface, splashes on a hard arrival and the spray of a drag. Numbers in chonkWadeLogic.ts;
 // foam is the fountain's soft puff (chonkFountain blot), so both read as one water. The orc itself is cut at the water
 // line by chonkOrcs (its `water` depth function). Built behind BANK_SWITCH.rockless.
-// Draw order each frame: drawUnder() before the orc layer (rings, wakes, bow waves, the back half of each foam ring),
-// drawOver() after it (the front half, foam bursts, splash/footfall/spray droplets).
+// Draw order each frame: drawUnder() before the orc layer (rings, wakes, bow waves), drawOver() after it (foam bursts).
+// No foam ring round a wading chonk and no droplets of any kind (owner 2026-12-13: "lose the ring, lose the balls").
 // Per frame it allocates nothing: one pooled effect list, fixed trail rings per wader, no Map-entry arrays.
 import { C_FOAM, blot } from "./chonkFountain";
-import { TAN, bitAt, type Bit } from "./chonkFountainLogic";
 import {
-  IDLE_EVERY, TRAIL_N, TRAIL_STEP, arrived, bowWave, ringAt, speedK, splashSize, stepDrops, stepRing, surfaceLift, wakeArm,
+  IDLE_EVERY, TRAIL_N, TRAIL_STEP, arrived, bowWave, ringAt, speedK, splashSize, stepRing, surfaceLift, wakeArm,
   type Ring, type TrailPt,
 } from "./chonkWadeLogic";
 import type { Step } from "./chonkOrcs";
 
 export type Wader = { id: string; x: number; y: number; r: number; dr?: boolean; z?: number };
 
-/** One pooled effect: k 0 a ring, 1 a droplet (a fountain Bit), 2 a foam burst, 3 a splash's crown ring (thick, white). */
-type Fx = Ring & { k: number; bit: Bit };
+/** One pooled effect: k 0 a ring, 2 a foam burst, 3 a splash's crown ring (thick, white). (No droplets: owner 2026-12-13.) */
+type Fx = Ring & { k: number };
 type W = { id: string; wet: boolean; air: boolean; dragged: boolean; speed: number; x: number; y: number; r: number; seen: boolean;
   trail: TrailPt[]; n: number; head: number; idleAt: number; splashAt: number; sprayAt: number; dirX: number; dirY: number };
 
 const CAP = 96;
-const SIDES = [-1, 1] as const, RING_PASSES = [[3.2, 0.16], [1.3, 0.55]] as const; // (fixed: no per-frame arrays or colour strings)
+const SIDES = [-1, 1] as const; // (fixed: no per-frame arrays)
 const hsh = (i: number, s: number) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
 
 /** The last frame's wading cost (ms; update + both draws), for the CTO budget check (tools/wade-review). */
@@ -43,31 +42,20 @@ export class WadeFx {
       if (x.t0 < this.fx[old].t0) old = i;
     }
     if (!s) {
-      if (this.fx.length < CAP) { s = { x: 0, y: 0, t0: 0, life: 0, r0: 0, r1: 0, a: 0, on: false, k: 0, bit: { k: 2, x: 0, y: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 0, seed: 0 } }; this.fx.push(s); }
+      if (this.fx.length < CAP) { s = { x: 0, y: 0, t0: 0, life: 0, r0: 0, r1: 0, a: 0, on: false, k: 0 }; this.fx.push(s); }
       else s = this.fx[old]; // full: the oldest goes
     }
     s.on = true; s.t0 = now;
     return s;
   }
   private ring(g: Omit<Ring, "on">, k = 0) { const s = this.slot(g.t0); s.x = g.x; s.y = g.y; s.life = g.life; s.r0 = g.r0; s.r1 = g.r1; s.a = g.a; s.k = k; }
-  /** One droplet thrown from (x, y) at map angle a (rad), speed sp (units/s), up vz, for `life` s. */
-  private drop(x: number, y: number, a: number, sp: number, vz: number, life: number, size: number, seed: number, now: number) {
-    const s = this.slot(now), b = s.bit;
-    s.k = 1; s.life = life;
-    b.k = 2; b.x = x; b.y = y; b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp * 0.6; b.vz = vz; b.life = life; b.size = size; b.seed = seed;
-  }
-
   /** A splash where chonk radius r landed at (x, y): a crown of droplets, a white foam burst, a thick crown ring and a
    *  wide ring running out, all scaled with the chonk (splashSize). */
   splash(x: number, y: number, r: number, now: number) {
-    const z = splashSize(r), sd = this.seed++;
+    const z = splashSize(r);
     this.ring({ x, y, t0: now, life: z.life * 2.2, r0: 0.5 * r, r1: z.ring, a: 0.7 });
     this.ring({ x, y, t0: now, life: z.life * 0.8, r0: 0.45 * r, r1: 0.75 * z.ring, a: 0.95 }, 3);
     this.ring({ x, y, t0: now, life: z.life, r0: 0.5 * z.foam, r1: z.foam, a: 0.95 }, 2);
-    for (let i = 0; i < z.drops; i++) {
-      const a = (i / z.drops) * Math.PI * 2 + hsh(i, sd) * 0.5, sp = z.reach * (0.6 + 0.6 * hsh(i + 9, sd)) / z.life;
-      this.drop(x + Math.cos(a) * 0.5 * r, y + Math.sin(a) * 0.3 * r, a, sp, z.up * (0.7 + 0.5 * hsh(i + 20, sd)), z.life, z.drop * (0.8 + 0.6 * hsh(i + 30, sd)), sd * 100 + i, now);
-    }
   }
 
   /** Per frame, after the orc layer has rendered (its planted feet in `steps`): who is in the water, rings + droplets
@@ -104,8 +92,7 @@ export class WadeFx {
         }
         if (c.dr && mv > 0.01 && now - w.sprayAt > 50) { // dragged through the water: spray and foam at the leading edge
           w.sprayAt = now;
-          const sd = this.seed++, fx = c.x + w.dirX * 0.7 * c.r, fy = c.y + w.dirY * 0.45 * c.r, h = Math.atan2(w.dirY, w.dirX);
-          for (let i = 0; i < 4; i++) this.drop(fx, fy, h + (hsh(i, sd) - 0.5) * 2.2, 70 + 110 * hsh(i + 5, sd), 100 + 120 * hsh(i + 9, sd), 0.45, 1.2 + hsh(i + 13, sd), sd * 10 + i, now);
+          const fx = c.x + w.dirX * 0.7 * c.r, fy = c.y + w.dirY * 0.45 * c.r;
           this.ring({ x: fx, y: fy, t0: now, life: 0.35, r0: 0.2 * c.r, r1: 0.45 * c.r, a: 0.6 }, 2);
         }
       } else { w.n = 0; w.idleAt = Math.max(w.idleAt, now + 400); }
@@ -115,16 +102,13 @@ export class WadeFx {
     for (const s of steps) { // a foot planted in the water: a ring where that foot went in and a few droplets off it
       const d = depth(s.x, s.y), w = this.ws.get(s.id);
       if (!(d > 0.02) || !w || w.air) continue;
-      const sd = this.seed++;
-      this.ring(stepRing(s.x, s.y, s.r, d, now, sd));
-      const n = stepDrops(sd, d), h = Math.atan2(w.dirY, w.dirX);
-      for (let i = 0; i < n; i++) this.drop(s.x, s.y, h + Math.PI + (hsh(i, sd) - 0.5) * 3, 25 + 45 * hsh(i + 3, sd), 70 + 60 * hsh(i + 7, sd), 0.4, 0.9 + 0.6 * hsh(i + 11, sd), sd * 10 + i, now);
+      this.ring(stepRing(s.x, s.y, s.r, d, now, this.seed++));
     }
     wadeCost.update = performance.now() - t0;
   }
 
   /** Under the orcs: the rings (each drifting downstream from where it was made), each wader's wake (a foam V along its
-   *  trail) and bow wave, and the back half of its foam ring. `line(id)` = the orc's water line (units). */
+   *  trail) and bow wave. `line(id)` = the orc's water line (units): the bow wave sits on the surface. */
   drawUnder(g2: CanvasRenderingContext2D, now: number, river: [number, number], line: (id: string) => number) {
     const t0 = performance.now();
     g2.save();
@@ -151,7 +135,6 @@ export class WadeFx {
         g2.globalAlpha = b.a; g2.lineWidth = b.w;
         g2.beginPath(); g2.ellipse(w.x, cy, b.rad * (1 + 0.03 * Math.sin(t * 9)), b.rad * 0.62, 0, h - b.half, h + b.half); g2.stroke();
       }
-      this.foamRing(g2, w, ln, t, true);
     }
     g2.restore();
     wadeCost.under = performance.now() - t0;
@@ -182,31 +165,11 @@ export class WadeFx {
     g2.globalAlpha = 1;
   }
 
-  /** The foam ring where the body meets the surface (on the water line, lifted on screen with it), wobbling: the back
-   *  half (`back`) before the orc, the front half after it. */
-  private foamRing(g2: CanvasRenderingContext2D, w: W, ln: number, t: number, back: boolean) {
-    if (ln < 1) return;
-    const cx = w.x, cy = w.y - surfaceLift(ln), rx = 0.42 * w.r + 3, ry = 0.24 * w.r + 2, ph = hsh(w.id.length, w.r);
-    g2.strokeStyle = C_FOAM;
-    for (const [lw, a] of RING_PASSES) {
-      g2.globalAlpha = a; g2.lineWidth = lw;
-      g2.beginPath();
-      for (let i = 0; i <= 12; i++) {
-        const ang = (back ? Math.PI : 0) + (i / 12) * Math.PI, wob = 1 + 0.08 * Math.sin(ang * 3 + t * 4 + ph * 6) + 0.05 * Math.sin(ang * 5 - t * 5.3);
-        const x = cx + Math.cos(ang) * rx * wob, y = cy + Math.sin(ang) * ry * wob;
-        i ? g2.lineTo(x, y) : g2.moveTo(x, y);
-      }
-      g2.stroke();
-    }
-    g2.globalAlpha = 1;
-  }
-
   /** Over the orcs: the front half of each foam ring, splash, footfall and spray droplets (falling back into the water). */
-  drawOver(g2: CanvasRenderingContext2D, now: number, line: (id: string) => number, river: [number, number]) {
-    const t0 = performance.now(), t = now / 1000;
+  drawOver(g2: CanvasRenderingContext2D, now: number, river: [number, number]) {
+    const t0 = performance.now();
     g2.save();
     g2.lineCap = "round";
-    for (const w of this.ws.values()) if (w.wet && !w.air) this.foamRing(g2, w, line(w.id), t, false);
     for (const f of this.fx) { // foam bursts (a splash, a drag's leading edge): a white bloom thrown up round the body, over it
       if (!f.on || f.k !== 2) continue;
       const p = ringAt(f, now, river);
@@ -214,14 +177,6 @@ export class WadeFx {
       blot(g2, p.x, p.y - 2, p.r, p.a); blot(g2, p.x, p.y - 2 - 0.15 * p.r, 0.55 * p.r, p.a);
     }
     g2.globalAlpha = 1;
-    g2.fillStyle = C_FOAM;
-    for (const f of this.fx) {
-      if (!f.on || f.k !== 1) continue;
-      const age = (now - f.t0) / 1000, p = bitAt(f.bit, age);
-      if (p.left <= 0) { f.on = false; continue; }
-      g2.globalAlpha = 0.9 * Math.min(1, p.left * 2);
-      g2.beginPath(); g2.arc(p.x, p.y - p.h * TAN, f.bit.size, 0, Math.PI * 2); g2.fill();
-    }
     g2.restore();
     wadeCost.over = performance.now() - t0;
     wadeCost.ms = wadeCost.update + wadeCost.under + wadeCost.over;
