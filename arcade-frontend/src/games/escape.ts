@@ -18,6 +18,7 @@ import { MarkPool } from "./groundMarksLogic";
 import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
 import { pathRuns } from "./groundMarksLogic";
 import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
+import { EscapeLayers, setMatrix, worldMatrix, type Mat } from "./escapeLayers";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -51,6 +52,11 @@ export default function escape(c: GameCtx): GameClient {
   const aims = Array.from({ length: 8 }, () => ({ x: 0, z: 0, k: 0 })); // dragons taking aim (their throats glow)
   const aiming: typeof aims = [];
   let levelShown = -1;
+  // the WebGL canvas (ice board or the cast) and a 2D overlay are layers over c.canvas, never copied into it (step 1b):
+  // one world -> screen matrix a frame (camera + trip) for all of them (escapeLayers.ts)
+  const layers = new EscapeLayers(c.canvas);
+  const M: Mat = [1, 0, 0, 1, 0, 0];
+  const tripAt = { cx: 0, cy: 0, dx: 0, dy: 0, k: 1, rot: 0 };
   let theme = THEMES.ice;
   const keys = new Set<string>();
   let mouseDown = false;
@@ -302,10 +308,12 @@ export default function escape(c: GameCtx): GameClient {
     },
     frame(now) {
       const [w, h] = sizeCanvas(c.canvas, c.g2);
-      const g2 = c.g2;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      let g2 = c.g2; // the ground; everything after the WebGL layer goes on the overlay (layers.overlay)
+      layers.begin(w, h, dpr);
       g2.fillStyle = theme.bg; g2.fillRect(0, 0, w, h);
       const pair = snaps.pair(now);
-      if (!pair) return;
+      if (!pair) { layers.place(null, null, M); return; }
       const [a, b, t] = pair;
       const g = b;
       const T = g.lvl.t;
@@ -346,18 +354,23 @@ export default function escape(c: GameCtx): GameClient {
         // owner: just "Loading" with a bar until everything is ready; never a partly loaded game
         drawLoading(g2, w, h, progress(icePreload.files, three ? three.loadSteps() : { done: 0, total: 4 }));
         loading = true;
+        layers.place(null, null, M);
         return;
       }
       loading = false;
-      g2.save();
-      g2.translate(f.ox, f.oy); g2.scale(f.s, f.s);
       const trippy = !!g.rules.sugar;
       if (trippy) { // Shroom World: the world breathes, the void swirls, the paths cycle through the colours
         // the trip: the more shrooms you've eaten, the more the world sways under your cursor (clicks still land on
         // the map as it really is, so the ground slides out from under them)
         const trip = mine?.su ?? 0, sway = tripSway(now, trip);
-        const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, k = breathe(now, trip * 20);
-        g2.translate(cx + sway.dx, cy + sway.dy); g2.scale(k, k); g2.rotate(0.006 * Math.sin(now / 1700) + sway.rot); g2.translate(-cx, -cy);
+        tripAt.cx = (view[0] + view[2]) / 2; tripAt.cy = (view[1] + view[3]) / 2; tripAt.k = breathe(now, trip * 20);
+        tripAt.dx = sway.dx; tripAt.dy = sway.dy; tripAt.rot = 0.006 * Math.sin(now / 1700) + sway.rot;
+      }
+      worldMatrix(M, f, trippy ? tripAt : null); // the one matrix of this frame: ground, WebGL layer and overlay
+      g2.save();
+      setMatrix(g2, M, dpr);
+      let glImg: HTMLCanvasElement | null = null, glRect: [number, number, number, number] | null = null, glW = 0, glH = 0;
+      if (trippy) {
         // the rainbow fills the whole screen, not just the map; giant mushrooms grow out of it, past the map's edge too
         const pad = 4 * T;
         const scr: [number, number, number, number] = [(-f.ox) / f.s - pad, (-f.oy) / f.s - pad, (w - f.ox) / f.s + pad, (h - f.oy) / f.s + pad];
@@ -370,7 +383,7 @@ export default function escape(c: GameCtx): GameClient {
           drawGiantShroom(g2, x, y, T, m.big, m.teal, px);
         }
       }
-      if (land) g2.drawImage(land, view[0], view[1], view[2] - view[0], view[3] - view[1]);
+      if (land) { glImg = land; glRect = view; glW = (view[2] - view[0]) * f.s; glH = (view[3] - view[1]) * f.s; g2 = layers.overlay(M, dpr); } // the ice board is a layer; markers go over it
       if (tiles) { // only the part in view (a big map's baked tiles are thousands of pixels across)
         const [x0, y0, x1, y1] = view.map(Math.floor);
         const vw2 = Math.min(tiles.width - x0, x1 - x0 + 1), vh2 = Math.min(tiles.height - y0, y1 - y0 + 1);
@@ -466,7 +479,12 @@ export default function escape(c: GameCtx): GameClient {
           const PADW = 3 * T, rect: [number, number, number, number] = [view[0] - PADW, view[1] - PADW, view[2] + PADW, view[3] + PADW];
           cast.breaths = shroomBreaths(g.en);
           const img = cast.render(shroomCast({ lvl: g.lvl, pl, en: g.en }), rect, (rect[2] - rect[0]) * f.s, (rect[3] - rect[1]) * f.s, dtc);
-          if (img) g2.drawImage(img, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
+          if (img) { // the models are a layer; rings and labels go over them
+            glImg = img; glRect = rect; glW = (rect[2] - rect[0]) * f.s; glH = (rect[3] - rect[1]) * f.s;
+            const o2 = layers.overlay(M, dpr);
+            o2.font = g2.font; o2.textAlign = g2.textAlign;
+            g2 = o2;
+          }
         }
       }
       for (const p of pl as any[]) {
@@ -519,7 +537,8 @@ export default function escape(c: GameCtx): GameClient {
         }
       }
       drawFx(g2, fx, now, f.s);
-      g2.restore();
+      c.g2.restore();
+      layers.place(glImg, glRect, M, glW, glH);
       // HUD
       hud.resources([{ key: "level", icon: "🗺", value: `${g.lvl.i + 1}/${g.n_levels} ${g.lvl.name}` },
         { key: "continues", icon: "❤", value: g.free ? "warm-up: wipes are free" : String(g.cont), title: "continues" },
@@ -559,6 +578,7 @@ export default function escape(c: GameCtx): GameClient {
     destroy() {
       destroyed = true;
       hud.destroy();
+      layers.destroy();
       board?.dispose();
       cast?.dispose();
       clearInterval(timer);

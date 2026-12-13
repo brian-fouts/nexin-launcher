@@ -2,9 +2,8 @@
 // server game (record.py: ~12 s of a level, one player standing in the middle) replayed through the real client
 // (escape.ts) at the game camera, full window. The player's trip (`su`) is forced to ?trip=0..5.
 //   ?mode=run  : real time, requestAnimationFrame; window.__frames holds the frame intervals (ms) once __ready.
-//   ?mode=shot&t=6[&n=1&fps=30&half=1] : deterministic clock; renders n frames from t s at fps and puts PNG (half: JPEG
-//                at half size) data URLs in
-//                <pre id="out"> (bench.mjs saves them).
+//   ?mode=shot&t=6[&n=1&fps=30] : deterministic clock; window.__shot(i) renders frame i (t + i / fps s); bench.mjs
+//                screenshots the page after each (all layers, as the player sees them).
 // Run: python3 record.py 1 .out/L1.json; python3 record.py 5 .out/L5.json; copy the private Shroom World models to
 // ../shroom-review/.out/art/ (as tools/shroom-review); start the arcade-frontend dev server; node bench.mjs.
 import * as THREE from "three";
@@ -45,19 +44,11 @@ async function run() {
     const t = Number(q.get("t") ?? 6), n = Number(q.get("n") ?? 1), fps = Number(q.get("fps") ?? 30);
     feed(0);
     while (performance.now() - w0 < warm * 1000) { client.frame(feed(0) + 1); await wait(50); }
-    const out: string[] = [];
-    const half = q.get("half") === "1"; // recordings: half size JPEG frames (a 3 s clip stays small)
-    const small = Object.assign(document.createElement("canvas"), { width: canvas.width / 2, height: canvas.height / 2 });
     for (let el = 0; el < t; el += 1 / 60) client.frame(feed(el));
     for (let k = 0; k < 60; k++) client.frame(feed(t)); // caches fill (at most one bake a frame)
-    for (let i = 0; i < n; i++) {
-      const now = feed(t + i / fps);
-      client.frame(now);
-      if (half) { small.getContext("2d")!.drawImage(canvas, 0, 0, small.width, small.height); out.push(small.toDataURL("image/jpeg", 0.9)); }
-      else out.push(canvas.toDataURL("image/png"));
-      if (i % 10 === 9) await wait(0);
-    }
-    const pre = document.createElement("pre"); pre.id = "out"; pre.textContent = JSON.stringify(out); document.body.append(pre);
+    // the look is the page as shown (ground canvas + WebGL layer + overlay, plan step 1b): bench.mjs calls __shot(i)
+    // for frame i, waits for it to be presented and takes a screenshot of the page
+    W.__shot = (i: number) => { client.frame(feed(t + i / fps)); };
     return;
   }
   const frames: number[] = (W.__frames = []);

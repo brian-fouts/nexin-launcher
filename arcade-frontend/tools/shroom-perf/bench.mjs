@@ -5,7 +5,7 @@
 //      FPS, frame p50/p95, and from a CPU profile: fillRect self time and the Shroom 2D draw (inclusive) per frame.
 //      --cpu2d: 2D canvas on the CPU (--disable-accelerated-2d-canvas), as on machines where Chrome does not
 //      accelerate canvas (the player's profile: fillRect on the CPU).
-//   node bench.mjs shot --rec L1 --trip 0 [--t 6] [--n 1] [--fps 30] [--half] --out <prefix>   (writes <prefix>-<i>.png, --half: half-size .jpg)
+//   node bench.mjs shot --rec L1 --trip 0 [--t 6] [--n 1] [--fps 30] [--warm 8] [--half] --out <prefix>   (screenshots of the page, all layers: <prefix>-<i>.png, --half: half-size .jpg)
 // Needs the arcade-frontend dev server (default --url http://localhost:5300).
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -103,13 +103,17 @@ async function main() {
     if (arg("json", null)) writeFileSync(arg("json"), JSON.stringify(r, null, 1));
   } else if (cmd === "shot") {
     const prefix = arg("out", "shot");
-    await s("Page.navigate", { url: `${base}/tools/shroom-perf/index.html?mode=shot&rec=${rec}&trip=${arg("trip", 0)}&t=${arg("t", 6)}&n=${arg("n", 1)}&fps=${arg("fps", 30)}&half=${process.argv.includes("--half") ? 1 : 0}` });
-    let txt = null;
-    for (let k = 0; k < 600 && !txt; k++) { await sleep(500); txt = await evalJs("document.getElementById('out')?.textContent ?? null"); }
-    const r = JSON.parse(txt ?? '{"error":"timeout"}');
-    if (r.error) throw new Error(r.error);
-    r.forEach((u, i) => { const f = `${prefix}-${String(i).padStart(3, "0")}.${u.startsWith("data:image/jpeg") ? "jpg" : "png"}`; writeFileSync(f, Buffer.from(u.split(",", 2)[1], "base64")); });
-    console.log(`${r.length} png -> ${prefix}-*.png`);
+    const n = Number(arg("n", 1)), half = process.argv.includes("--half");
+    await s("Page.navigate", { url: `${base}/tools/shroom-perf/index.html?mode=shot&rec=${rec}&trip=${arg("trip", 0)}&t=${arg("t", 6)}&n=${n}&fps=${arg("fps", 30)}&warm=${arg("warm", 8)}` });
+    for (let k = 0; !(await evalJs("typeof window.__shot === 'function'")); k++) { if (k > 600 || (await evalJs("window.__error"))) throw new Error(await evalJs("window.__error") ?? "never ready"); await sleep(500); }
+    for (let i = 0; i < n; i++) {
+      await evalJs(`window.__shot(${i})`);
+      await s("Runtime.evaluate", { expression: "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))", awaitPromise: true });
+      const { data } = await s("Page.captureScreenshot", { format: half ? "jpeg" : "png", ...(half ? { quality: 90 } : {}),
+        clip: { x: 0, y: 0, width: W, height: H, scale: half ? 0.5 : 1 } });
+      writeFileSync(`${prefix}-${String(i).padStart(3, "0")}.${half ? "jpg" : "png"}`, Buffer.from(data, "base64"));
+    }
+    console.log(`${n} ${half ? "jpg" : "png"} -> ${prefix}-*`);
   } else throw new Error("usage: bench.mjs perf|shot ...");
 }
 main().then(() => 0, (e) => { console.error(e.message); return 1; }).then((code) => { chrome.kill(); setTimeout(() => { rmSync(prof, { recursive: true, force: true }); process.exit(code); }, 300); });

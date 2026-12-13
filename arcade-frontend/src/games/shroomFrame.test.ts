@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fixture from "./shroomFrame.fixture.json"; // one L1 view from the real server game (tools/shroom-perf/record.py)
 
 vi.mock("../audio", () => ({ play: () => {} }));
-vi.mock("./modelLayer", () => ({ ModelLayer: class { ready = false; add() {} has() { return false; } dispose() {} } }));
+/** Shroom World's cast (step 1b): a loaded ModelLayer whose render returns a stand-in WebGL canvas. */
+const gl = vi.hoisted(() => ({ canvas: null as any, rect: null as number[] | null, size: [0, 0], ready: false }));
+vi.mock("./modelLayer", () => ({ ModelLayer: class {
+  ready = gl.ready; breaths = [];
+  add() {} has() { return gl.ready; } roots() { return []; } dispose() {}
+  render(_l: unknown, rect: number[], w: number, h: number) { gl.rect = rect; gl.size = [w, h]; return gl.canvas; }
+} }));
 vi.mock("./groundMarks3d", () => ({ StuckArrows: class { group = {}; }, ThroatGlows: class { group = {}; } }));
 vi.mock("./hud", () => ({
   Hud: class {
@@ -20,8 +26,11 @@ vi.mock("./hud", () => ({
 function spyWorld() {
   const calls: Record<string, number> = {};
   const count = (k: string) => { calls[k] = (calls[k] ?? 0) + 1; };
+  const sources: unknown[] = []; // every drawImage source (SW22: never a WebGL canvas)
+  const ctxs: any[] = []; // every context made, each with its own call log
   const ctx = (): any => {
-    const state: any = { globalAlpha: 1 };
+    const state: any = { globalAlpha: 1, log: [] as [string, unknown[]][] };
+    ctxs.push(state);
     return new Proxy(state, {
       get(t, k: string) {
         if (k in t) return t[k];
@@ -31,27 +40,33 @@ function spyWorld() {
         if (k === "createLinearGradient" || k === "createRadialGradient" || k === "createConicGradient") return () => { count(k); return { addColorStop: () => {} }; };
         if (k === "getTransform") return () => { count(k); return new (globalThis as any).DOMMatrix(); };
         if (k === "measureText") return () => ({ width: 10 });
-        return (...a: unknown[]) => { count(k); return a.length < 0 ? null : undefined; };
+        return (...a: unknown[]) => { count(k); state.log.push([k, a]); if (k === "drawImage") sources.push(a[0]); return a.length < 0 ? null : undefined; };
       },
       set(t, k: string, v) { if (k === "filter") count("filter"); t[k] = v; return true; },
     });
   };
   const made: string[] = [];
-  const canvas = (tag: string) => ({ tagName: tag.toUpperCase(), width: 0, height: 0, style: {}, getContext: () => ctx(), toDataURL: () => "data:," });
+  const canvas = (tag: string): any => {
+    const el: any = { tagName: tag.toUpperCase(), width: 0, height: 0, style: {}, children: [] as any[], parentElement: null,
+      getContext: () => (el.g ??= ctx()), toDataURL: () => "data:,",
+      append: (...k: any[]) => { for (const c of k) { c.parentElement = el; el.children.push(c); } },
+      after: (n: any) => { el.next = n; }, remove: () => { const p = el.parentElement; if (p) p.children = p.children.filter((c: any) => c !== el); el.parentElement = null; } };
+    return el;
+  };
   class SpyMatrix { a = 1; b = 0; c = 0; d = 1; e = 0; f = 0; constructor() { count("new DOMMatrix"); } }
   vi.stubGlobal("DOMMatrix", SpyMatrix);
   vi.stubGlobal("document", { createElement: (tag: string) => { made.push(tag); return canvas(tag); } });
   vi.stubGlobal("window", { devicePixelRatio: 2, addEventListener() {}, removeEventListener() {}, setInterval: () => 0 });
   vi.stubGlobal("requestAnimationFrame", () => 0);
   vi.stubGlobal("Path2D", class { rect() {} });
-  return { calls, ctx, made, reset: () => { for (const k of Object.keys(calls)) delete calls[k]; made.length = 0; } };
+  return { calls, ctx, ctxs, made, sources, canvas, reset: () => { for (const k of Object.keys(calls)) delete calls[k]; made.length = 0; sources.length = 0; for (const c of ctxs) c.log.length = 0; } };
 }
 
 const SLOW = ["filter", "createPattern", "createLinearGradient", "createRadialGradient", "createConicGradient", "new DOMMatrix", "getTransform"];
 
 describe("Shroom World frame path (SW1, SW2)", () => {
   let w: ReturnType<typeof spyWorld>;
-  beforeEach(() => { vi.resetModules(); w = spyWorld(); });
+  beforeEach(() => { vi.resetModules(); w = spyWorld(); gl.ready = false; gl.canvas = null; gl.rect = null; });
   afterEach(() => vi.unstubAllGlobals());
 
   it("the patchwork: pre-baked hue tiles, at most one baked a frame, none of the slow calls once baked", async () => {
@@ -106,7 +121,7 @@ describe("Shroom World frame path (SW1, SW2)", () => {
 
   it("a whole Shroom World frame (escape.ts): none of the slow calls over 3 frames once the caches are warm", async () => {
     const escape = (await import("./escape")).default;
-    const canvas: any = { clientWidth: 1920, clientHeight: 1080, width: 0, height: 0, style: {}, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }) };
+    const canvas: any = { clientWidth: 1920, clientHeight: 1080, width: 0, height: 0, style: {}, after() {}, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }) };
     const g2 = w.ctx();
     const client = escape({ canvas, g2, hud: {}, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any);
     const at = (k: number) => 100_000 + k * 16.7;
@@ -118,5 +133,102 @@ describe("Shroom World frame path (SW1, SW2)", () => {
     expect(w.made).toEqual([]);
     expect(w.calls.drawImage).toBeGreaterThan(3); // the frames did draw (tiles, mushroom sprites)
     client.destroy();
+  });
+});
+
+/** One Shroom World client fed the real L1 view (fixture) at trip 2; `frames(a, b)` draws frames a..b-1. */
+async function shroomClient(w: ReturnType<typeof spyWorld>) {
+  const escape = (await import("./escape")).default;
+  const canvas: any = Object.assign(w.canvas("canvas"), { clientWidth: 1920, clientHeight: 1080, addEventListener() {}, removeEventListener() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }) });
+  const g2 = w.ctx();
+  const client = escape({ canvas, g2, hud: {}, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any);
+  const at = (k: number) => 100_000 + k * 16.7;
+  const state = (k: number) => { const g = structuredClone(fixture.g) as any; g.pl[0].su = 2; client.state(g, [], k === 0 ? fixture.static : undefined, at(k)); };
+  const frames = (a: number, b: number) => { for (let k = a; k < b; k++) { state(k); client.frame(at(k) + 5); } };
+  return { client, canvas, g2, frames };
+}
+
+/** The last setTransform on a context that isn't a plain dpr scale (the frame's world matrix), divided by dpr 2. */
+const worldOf = (g: any) => {
+  const st = g.log.filter(([k, a]: [string, number[]]) => k === "setTransform" && !(a[1] === 0 && a[2] === 0 && a[4] === 0 && a[5] === 0));
+  return (st[st.length - 1][1] as number[]).map((v) => v / 2);
+};
+
+describe("Shroom World layers (step 1b, SW21, SW22)", () => {
+  let w: ReturnType<typeof spyWorld>;
+  beforeEach(() => { vi.resetModules(); w = spyWorld(); gl.ready = true; gl.canvas = w.canvas("canvas"); gl.canvas.webgl = true; });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("no drawImage of the WebGL canvas: it is its own layer, between the ground and the overlay", async () => {
+    const { client, canvas, frames } = await shroomClient(w);
+    frames(0, 1);
+    await new Promise((r) => setTimeout(r, 0)); // the cast's modules load
+    frames(1, 60);
+    w.reset();
+    frames(60, 63);
+    expect(w.sources.length).toBeGreaterThan(3); // the ground did draw (tiles, sprites)
+    expect(w.sources.filter((x: any) => x?.webgl)).toEqual([]); // SW22: never the WebGL canvas
+    const box = canvas.next, [glBox, over] = box.children;
+    expect(box.style.cssText).toMatch(/pointer-events:none/); // clicks reach the game canvas
+    expect(glBox.children).toEqual([gl.canvas]); // the models: a layer in the page
+    expect(over.tagName).toBe("CANVAS");
+    expect(over.width).toBe(3840); expect(over.height).toBe(2160); // the game canvas's fixed size (1920 x 1080 at dpr 2)
+    expect([box.style.width, box.style.height]).toEqual(["1920px", "1080px"]); // the layers: exactly the canvas's CSS size
+    canvas.style.top = "40px"; // the HUD moves the play area under its top bar
+    frames(63, 64);
+    expect(box.style.top).toBe("40px"); // the layers stay on the canvas
+    client.destroy();
+  });
+
+  it("one matrix a frame for every layer (trip 2): ground, overlay and the WebGL canvas's CSS matrix agree", async () => {
+    const { cssMatrix } = await import("./escapeLayers");
+    const { client, canvas, g2, frames } = await shroomClient(w);
+    frames(0, 1);
+    await new Promise((r) => setTimeout(r, 0));
+    frames(1, 30);
+    w.reset();
+    frames(30, 31);
+    const over = canvas.next.children[1].g;
+    const ground = worldOf(g2), overlay = worldOf(over);
+    ground.forEach((v: number, i: number) => expect(overlay[i]).toBeCloseTo(v, 9));
+    expect(Math.abs(ground[1])).toBeGreaterThan(0); // the trip rolls the world (not just the camera)
+    const r = gl.rect!, [pw, ph] = gl.size;
+    expect(gl.canvas.style.transform).toBe(cssMatrix(ground as any, r[0], r[1], (r[2] - r[0]) / pw, (r[3] - r[1]) / ph));
+    expect([gl.canvas.style.width, gl.canvas.style.height]).toEqual([`${pw}px`, `${ph}px`]); // the size it was rendered at
+    // the draw order is kept: players' rings and labels are drawn on the overlay (over the models), the ground has none
+    const names = (g: any) => g.log.map(([k]: [string]) => k);
+    expect(names(over)).toContain("strokeText");
+    expect(names(g2)).not.toContain("strokeText");
+    client.destroy();
+    expect(canvas.next.children[0].children).toEqual([]); // destroy takes the layers away
+  });
+});
+
+describe("escapeLayers matrix", () => {
+  it("worldMatrix equals the canvas steps translate, scale, trip (translate, scale, rotate, translate)", async () => {
+    const { worldMatrix, cssMatrix } = await import("./escapeLayers");
+    const f = { s: 1.3, ox: -210, oy: 45 } as any, t = { cx: 800, cy: 500, dx: 7, dy: -4, k: 1.04, rot: 0.03 };
+    const m = worldMatrix([1, 0, 0, 1, 0, 0], f, t);
+    const apply = (x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+    const steps = (x: number, y: number) => {
+      x -= t.cx; y -= t.cy;
+      [x, y] = [x * Math.cos(t.rot) - y * Math.sin(t.rot), x * Math.sin(t.rot) + y * Math.cos(t.rot)];
+      x = x * t.k + t.cx + t.dx; y = y * t.k + t.cy + t.dy;
+      return [x * f.s + f.ox, y * f.s + f.oy];
+    };
+    for (const [x, y] of [[0, 0], [800, 500], [1500, -30], [-200, 900]]) {
+      const [a, b] = apply(x, y), [c, d] = steps(x, y);
+      expect(a).toBeCloseTo(c, 9); expect(b).toBeCloseTo(d, 9);
+    }
+    expect(worldMatrix([0, 0, 0, 0, 0, 0], f, null)).toEqual([1.3, 0, 0, 1.3, -210, 45]);
+    // the CSS matrix puts the canvas's top-left corner (world x0, y0) where m puts that point, and its far corner
+    // (pw, ph CSS px = world x0 + rw, y0 + rh) where m puts that one
+    const [a, b, c, d, e, ff] = cssMatrix(m, 120, 80, 600 / 780, 400 / 520).slice(7, -1).split(",").map(Number);
+    const [ex, ey] = apply(120, 80), [fx, fy] = apply(720, 480);
+    expect(e).toBeCloseTo(ex, 5); expect(ff).toBeCloseTo(ey, 5);
+    expect(a * 780 + c * 520 + e).toBeCloseTo(fx, 3); expect(b * 780 + d * 520 + ff).toBeCloseTo(fy, 3);
+    // no trip: a plain 1:1 translate (crisp compositing, as the old copy)
+    expect(cssMatrix(worldMatrix([0, 0, 0, 0, 0, 0], f, null), 100, 50, 1 / 1.3, 1 / 1.3)).toBe(`matrix(1,0,0,1,${-210 + 130},${45 + 65})`);
   });
 });
