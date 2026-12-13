@@ -474,6 +474,7 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   no glow sprites. Game effects add no runtime lights (flashes are additive particles).
 - **A goal area reads through props** (flag on a stand, banners, lit braziers), never a drawn circle.
 - Brief: [flintlock-flags.md](flintlock-flags.md).
+- **Characters that face their aim move on directional legs** (2026-12-13, Flintlock walk-and-shoot): when the body faces the cursor and moves any way, the legs play directional clips (back, left, right, blended by the move-vs-aim angle on one phase) from the same source pack, never forward legs on a sideways or backwards move and never a twist rig past +-60 deg. Brief: [flintlock-flags.md](flintlock-flags.md#gunner-directional-legs-plan-player-feedback-88f19bce-d09785f7-89006b01-step-2-ad5-art-director-2026-12-13).
 - **Four-team dye set** (2026-12-12, Skimmer Skirmish): Ember `#a83a2a`, Verdigris `#93c07a`, Indigo `#26306a`,
   Ochre `#e6cc78`, about 20 points of lightness apart, plus a rune emblem per team for colour-blind players. Two-team
   games keep the dark-red / light-green pair. Never ARC's green/red/blue/yellow look.

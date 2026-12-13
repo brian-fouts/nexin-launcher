@@ -297,6 +297,102 @@ so in the `jump_air` tuck they stick straight out sideways at hand height (Menag
 short bone chain (and let gravity/secondary motion hang them) or trim them so nothing points stiffly out of the
 silhouette. Done means: in every clip the straps hang or follow the leg; none sticks out level from the thigh.
 
+## Gunner directional legs (plan "Player feedback 88f19bce, d09785f7, 89006b01", step 2 [AD5]; art-director 2026-12-13)
+
+> Plan: [docs/arcade/flintlock-flags.md](../arcade/flintlock-flags.md#player-feedback-88f19bce-d09785f7-89006b01-dead-view-bodies-walk-and-shoot-2-s-cooldowns-planned-2026-12-13),
+> step 2 (this brief -> artist -> art-director motion review); step 3 (game-dev) wires the clips and merges only after
+> this step PASSes; step 4 is the in-game motion review. Player: "their feet just stay planted while the player
+> shoots. they need to be able to walk and shoot."
+
+**Why this step.** The Gunner always faces the aim (`g.a` = the cursor every tick, flintlock.py ~695; the root turns to
+`s.a`), and today every move plays the forward `run`/`walk`. Once firing no longer freezes the legs, the common case
+is shooting one way while moving another: kiting back from a chaser, strafing across a lane. Forward legs under a
+body moving sideways or backwards slide or moonwalk, and the owner's direction forbids foot sliding.
+
+**Pick: directional leg clips (Mixamo Pro Rifle Pack), not a twist rig.** Reasons:
+1. A twist rig can't backpedal. Legs that face the move and a torso that faces the aim cover about +-60 deg; at 90-180
+   deg the spine would turn past what a body can do (FAIL: joints the wrong way), or the hips flip at the boundary.
+   Backwards while shooting is the main case here.
+2. The rifle pack is the source of every Gunner clip already (Arissa rig, the same gun hold, credited, Mixamo-only
+   rule), so no new source, rig or retarget.
+3. It fixes the plain run too: a Gunner moving away from its aim without firing slides today; the same clips cure it.
+4. Cheap at run time: the mixer already blends weighted actions (J9/FW1); no per-frame IK or bone math in JS.
+
+**Clips** (Mixamo Pro Rifle Pack on the Arissa rig; raw files only in the private art folder; all in place):
+
+| Name | Source (first choice, fallback in brackets) | Used for |
+|---|---|---|
+| `run_back` | "Run Backward" (rifle) ["Rifle Run Backward"] | move 135-180 deg from aim, normal speed |
+| `run_left` / `run_right` | "Strafe Left" / "Strafe Right" (rifle run strafe) ["Rifle Strafe" mirrored] | move about 90 deg from aim |
+| `walk_back` | "Walk Backward" (rifle) | volley-gun cranking (half speed) backwards |
+| `walk_left` / `walk_right` | "Walk Left" / "Walk Right" (rifle) ["Strafe Walk"] | cranking sideways |
+
+`run` and `walk` stay the forward clips. Step 3 blends the two neighbouring clips by the move-vs-aim angle (forward,
+right, back, left; weights sum to 1), all on one shared normalised phase so the feet agree. The full-body clips are
+used for plain movement; with a shot the same clips play as `<name>@legs` under `attack@upper` (the jump's mask).
+
+Checks the clips are built and reviewed against:
+
+1. **In place, one phase.** Hips X/Z travel stripped (the server moves the root). Every directional clip is trimmed to
+   one full stride cycle that **starts on the left foot's contact** and loops with no pop (10 deg, 3 cm Hips, the
+   art-motion loop check), so a blend between two neighbours never puts both feet in the air or cross-steps.
+2. **No foot slide.** Each clip's planted-foot stride is measured against the ground speed it is drawn at (250 u/s
+   run, 125 u/s walk, x1.4 haste) and its timeScale set from that, per direction. A clip that needs a timeScale outside
+   0.8-1.3 at its speed is the wrong source: pick another. `scripts/art-motion.mjs` toe slide <= 0.05 m on every
+   new clip (carried at its ground speed in its own direction, the Menagerie way), and the artist prints each clip's
+   stride and timeScale into the commit message. Diagonals (45 / 135 deg blends) are filmed too: crossed or
+   skating feet there are a FAIL.
+3. **Spine/hips seam.** Under `attack@upper` the legs' Hips own the pelvis; the upper body comes from a forward-facing
+   clip. Mixamo strafes turn the pelvis (often 20-40 deg): the gun must still point at the aim. In every direction,
+   firing, the barrel is within 10 deg of the aim heading and the chest faces it; if a source's pelvis yaw breaks this,
+   the artist counter-rotates it out of the clip (Hips yaw flattened to <= 10 deg, legs keep their step) rather than
+   leaving step 3 to patch it. No mesh tearing, pinching or candy-wrapper twist at Spine/Spine1/belt/cloak top in any
+   frame; the cloak follows the pelvis, never cuts through the legs.
+4. **Natural secondary motion.** The torso rides the stride: the hips' bob and sway carry the upper body (shoulders
+   rise and fall with each step even under `attack@upper`); the cloak and hood edge swing and lag with direction
+   changes; strafes show the weight shift to the leading leg. A rigid torso gliding over busy legs, or a cloak hanging
+   still while the Gunner strafes, is a FAIL, not polish. The thigh straps follow the leg (jump follow-up rule).
+5. **Gun in both hands.** Left hand on `support`, right on `grip` in all six clips, full body and with
+   `attack@upper` layered: no hand off the stock, no barrel through a leg or the cloak on the back-step.
+6. **Readable at the game camera** (820 up, 430 back, fov 45, 25-64 px): in the strip the side-step (legs crossing
+   or stepping out) and the back-step (heels leading, lean back slightly) read differently from the forward run.
+7. **Direction changes don't pop.** A reversal (forward to back) or a quarter turn of the move goes through the
+   angle blend with the phase kept: no foot jumping to a new place between frames, no hip pop.
+8. **Menagerie and credits.** The Gunner gains buttons "Run back", "Strafe left", "Strafe right", "Walk back",
+   "Walk left", "Walk right" (`menagerieModelClips.json`), each moving the model in its direction at its ground speed.
+   The /credits Arissa line adds "run backward, strafe left/right, walk backward/left/right" (Mixamo; trimmed,
+   in place, resampled). The combined buttons (run+fire, strafe+fire, backpedal+fire, crank while walking) are step 3.
+9. **Size and rig.** Keyframes resampled <= 30 fps, unused tracks stripped; bone count unchanged; L1 (<= 3.5k tris)
+   holds. GLB growth goes in the commit message; over 250 KB for the six clips goes to the CTO before shipping.
+
+**Sources.** Mixamo only (nothing in git). No hand-keyed clips, no procedural leg IK, no mirrored clip if the gun ends up
+in the wrong hand. If the pack has no usable back/strafe set with the rifle hold, report BLOCKED; don't ship
+forward legs on a backwards move.
+
+**Review (motion, never stills).** `scripts/art-motion.py gunner <out> --base http://localhost:5173` after the clips
+land in the local Menagerie: side, front and game camera, a strip per clip, every frame and a GIF; plus `node
+scripts/art-pose.mjs --motion gunner <folder>` numbers per clip. The art-director opens every strip, the seam frames of
+every loop and the contact frames of each strafe. At most `PASS (pending owner motion check)`; GIFs go to the owner.
+
+**Done means (directional legs):**
+
+1. The Menagerie Gunner has "Run back", "Strafe left", "Strafe right", "Walk back", "Walk left", "Walk right"; each plays
+   and moves the model in its direction.
+2. In every new clip the planted foot stays put (art-motion toe slide <= 0.05 m at its ground speed); no skate,
+   no moonwalk; timeScale per clip within 0.8-1.3, printed in the commit.
+3. Each clip loops with no visible seam (last vs first frame) and starts on the left-foot contact.
+4. The back-step reads as walking backwards (heels lead, slight lean back), the side-step as a side-step, at the game
+   camera at 25 px, next to the forward `run` strip.
+5. The torso bobs and sways with the stride; cloak and hood edge swing and lag. Nothing moves rigid.
+6. The gun stays in both hands, pointing within 10 deg of the facing, in every clip; no barrel or butt through the
+   body, legs or cloak.
+7. Pelvis yaw <= 10 deg off the facing in every clip (or the seam shows no twist with `attack@upper` on top: checked in
+   step 4); no tearing or pinching at Spine/belt/cloak top.
+8. Hips Y within the source clip (no hip lifts), no joint below the floor, knees never bend backwards.
+9. /credits lists the six clips on the Arissa line; GLB growth in the commit message, bone count unchanged.
+
+**Temporary until step 3:** the game keeps forward `run`/`walk` for all moves.
+
 ## Review images (per step, before deploy; then the verifier's live screenshots)
 
 - **Step 2:** a Red and a Green Gunner side by side, at the game camera (about 25 px), plus a close-up, plus the same
