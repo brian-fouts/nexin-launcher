@@ -1,0 +1,69 @@
+# Nightly pg_dump of the matchmaker database (nexin): player feedback is the first player-written data that must
+# survive (docs/tech/player-feedback.md F12). Runs next to Postgres on the control plane and writes to the
+# master's eMMC (/var/backups/nexin-db, the root filesystem on mmcblk0; no SD card in that machine). Keeps 7 dumps.
+# A dump is checked with pg_restore --list before it replaces anything; older ones are removed only after that.
+# Restore: docs/feedback-workflow.md ("Backups").
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: db-backup
+  labels: { app: db-backup }
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels: { app: db-backup }
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/hostname: orangepi5b
+          tolerations:
+            - key: node-role.kubernetes.io/control-plane
+              operator: Exists
+              effect: NoSchedule
+          containers:
+            - name: pg-dump
+              image: postgres:17-alpine  # same as the server: pg_dump must not be older than it
+              env:
+                - { name: KEEP, value: "7" }
+                - { name: PGHOST, value: db }
+                - { name: PGDATABASE, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_DB } } }
+                - { name: PGUSER, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_USER } } }
+                - { name: PGPASSWORD, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_PASSWORD } } }
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  umask 077
+                  f="/backups/nexin-$(date +%Y%m%d-%H%M%S).dump"
+                  pg_dump -Fc -f "$f.part"
+                  pg_restore --list "$f.part" > /dev/null
+                  mv "$f.part" "$f"
+                  ls -1t /backups/nexin-*.dump | tail -n "+$((KEEP + 1))" | xargs -r rm -f --
+                  rm -f /backups/*.part
+                  echo "backup ok: $f ($(wc -c < "$f") bytes), kept: $(ls /backups/nexin-*.dump | wc -l)"
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 256Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: backups
+              hostPath: { path: /var/backups/nexin-db, type: DirectoryOrCreate }
+            - name: tmp
+              emptyDir: {}

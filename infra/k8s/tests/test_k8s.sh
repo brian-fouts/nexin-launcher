@@ -18,13 +18,35 @@ check "every image pinned (no :latest, no bare names)" "" \
   "$(q "$PODS | .spec | (.containers + (.initContainers // []))[] | .image | select(test(\":latest$\") or (test(\":\") | not))")"
 check "ECR images come from loadstone-gaming" "" \
   "$(q "$PODS | .spec.containers[].image | select(test(\"dkr.ecr\")) | select(test(\"/loadstone-gaming/\") | not)")"
-check "only Postgres may run on the control plane" "db" \
-  "$(q "$PODS | select(.spec.tolerations // [] | map(.key) | index(\"node-role.kubernetes.io/control-plane\")) | .name")"
+check "only Postgres and its backup may run on the control plane" "db db-backup" \
+  "$(q "$PODS | select(.spec.tolerations // [] | map(.key) | index(\"node-role.kubernetes.io/control-plane\")) | .name" | xargs)"
 check "Postgres pinned to orangepi5b" "orangepi5b" "$(q "$PODS | select(.name == \"db\") | .spec.nodeSelector[\"kubernetes.io/hostname\"]")"
+# Nightly matchmaker DB backup (docs/tech/player-feedback.md F12)
+BK='.[] | select(.kind == "CronJob" and .metadata.name == "db-backup")'
+BKP="$BK | .spec.jobTemplate.spec.template.spec"
+check "db-backup: matchmaker namespace, nightly, never overlapping" "matchmaker 30 3 * * * Forbid" \
+  "$(q "$BK | \"\\(.metadata.namespace) \\(.spec.schedule) \\(.spec.concurrencyPolicy)\"")"
+check "db-backup: backoffLimit 2, retries are new pods" "2 Never" \
+  "$(q "$BK | \"\\(.spec.jobTemplate.spec.backoffLimit) \\(.spec.jobTemplate.spec.template.spec.restartPolicy)\"")"
+check "db-backup: on the master next to Postgres" "orangepi5b" "$(q "$BKP | .nodeSelector[\"kubernetes.io/hostname\"]")"
+check "db-backup: requests 50m/64Mi, limit 256Mi" "50m 64Mi 256Mi" \
+  "$(q "$BKP | .containers[0].resources | \"\\(.requests.cpu) \\(.requests.memory) \\(.limits.memory)\"")"
+check "db-backup: keeps 7" "7" "$(q "$BKP | .containers[0].env[] | select(.name == \"KEEP\") | .value")"
+check "db-backup: password from db-secret, never inline" "db-secret POSTGRES_PASSWORD" \
+  "$(q "$BKP | .containers[0].env[] | select(.name == \"PGPASSWORD\") | \"\\(.valueFrom.secretKeyRef.name) \\(.valueFrom.secretKeyRef.key)\"")"
+check "db-backup: no inline credential values" "" \
+  "$(q "$BKP | .containers[0].env[] | select(.name | test(\"PASS|USER|DATABASE\")) | select(.value != null) | .name")"
+check "db-backup: dumps to the master's eMMC (hostPath, not a Pi SD card)" "/var/backups/nexin-db DirectoryOrCreate" \
+  "$(q "$BKP | .volumes[] | select(.name == \"backups\") | \"\\(.hostPath.path) \\(.hostPath.type)\"")"
+check "db-backup: same Postgres image as the server" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "db") | .spec.template.spec.containers[0].image')" \
+  "$(q "$BKP | .containers[0].image")"
+check "db-backup: checks the dump before pruning, prunes past KEEP" "1" \
+  "$(q "$BKP | .containers[0].args[0]" | awk '/pg_restore --list/{l=NR} /tail -n/{t=NR} END{print (l && t && l < t) ? 1 : 0}')"
 check "Postgres volume keeps data when the claim goes" "Retain" \
   "$(q '(.[] | select(.kind == "PersistentVolumeClaim" and .metadata.name == "postgres-data") | .spec.storageClassName) as $c | .[] | select(.kind == "StorageClass" and .metadata.name == $c) | .reclaimPolicy')"
 check "all other workloads on the Pis" "" \
-  "$(q "$PODS | select(.name != \"db\") | select(.spec.nodeSelector[\"workload-type\"] != \"pi\") | .name")"
+  "$(q "$PODS | select(.name != \"db\" and .name != \"db-backup\") | select(.spec.nodeSelector[\"workload-type\"] != \"pi\") | .name")"
 check "app pods pull with ecr-registry" "" \
   "$(q "$PODS | select(.spec.containers[0].image | test(\"dkr.ecr\")) | select((.spec.imagePullSecrets // []) | map(.name) | index(\"ecr-registry\") | not) | .name")"
 # A backend is <name>-backend, or one release of it: <name>-backend-<tag> (release-based deploys, docs/deploys.md)

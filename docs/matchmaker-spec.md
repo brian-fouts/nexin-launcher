@@ -526,6 +526,11 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
    keep 7; one-line restore documented in `docs/feedback-workflow.md` and `docs/status.md`. Tests: `infra/k8s/tests`
    manifest test (schedule, retention 7, node selector to the master, secret refs not inline); one manual run checked
    (file present, `pg_restore --list` reads it). Deploy: `infra/k8s/apply.sh` for the CronJob.
+   *Done 2026-12-13 (not applied yet):* `infra/k8s/matchmaker/db-backup.yaml`, 03:30 Europe/Amsterdam, hostPath
+   `/var/backups/nexin-db` on orangepi5b (root fs on eMMC mmcblk0, checked read-only), `postgres:17-alpine` like the
+   server, PG* env from `db-secret`, verified dump before pruning, all capabilities dropped + read-only root fs. Only
+   `nexin` is dumped (checkers/towerdefense/holdem DBs on the same server are not). The manual run is still to do
+   after apply: `kubectl -n matchmaker create job db-backup-manual --from=cronjob/db-backup`.
 6. **game-dev · deploy.** Move "Send feedback and pitch new games" from `Nexin` `next` to `new` under the deploy
    date; `scripts/deploy.sh matchmaker-backend matchmaker-frontend` (migration runs on start); smoke-test with
    `scripts/feedback.sh list`; verifier test items end `hide`-den; `kubectl top`: backend < 340Mi (P1); bundle

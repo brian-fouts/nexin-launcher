@@ -2,6 +2,7 @@ namespace: matchmaker
 resources:
   - namespace.yaml
   - db.yaml
+  - db-backup.yaml
   - backend.yaml
   - frontend.yaml
   - ingress.yaml

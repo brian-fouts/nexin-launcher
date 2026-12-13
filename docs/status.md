@@ -384,3 +384,8 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   (exit 3, "lost the deploy lock to ...; nothing further applied"). queue.sh: `run --priority` / NEXIN_QUEUE_PRIORITY=1
   lane, FIFO per lane, turns claimed under a mutex. Per-phase timing line per deploy in `.git/deploy-times.log`.
   Tests: scripts/tests/test_queue.sh, test_deploy.sh, test_deploy_race.sh.
+
+**2026-12-13 Matchmaker DB backup (matchmaker-spec §12 step 5).** CronJob `matchmaker/db-backup`: nightly 03:30
+(Europe/Amsterdam) `pg_dump -Fc` of `nexin` to `/var/backups/nexin-db` on orangepi5b (eMMC), keeps 7, verified with
+`pg_restore --list` before pruning. Restore one-liner in docs/feedback-workflow.md "Backups". Applied by
+`infra/k8s/apply.sh` (not yet applied).
