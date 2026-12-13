@@ -44,7 +44,7 @@ button { font: inherit; color: inherit; }
 .td-controls { margin-left: auto; }
 /* bottom bar: the legend, place hints, the watch badge and who is watching */
 .bottombar { position: absolute; left: 0; right: 0; bottom: 0; height: var(--td-bottom-h); z-index: 3; display: flex; align-items: center;
-  gap: 14px; padding: 6px 90px 0 12px; box-sizing: border-box; overflow: hidden; color: var(--td-text); font-size: 13px;
+  gap: 14px; padding: 6px 140px 0 12px; box-sizing: border-box; overflow: hidden; /* right: room for the FPS + ping badge */ color: var(--td-text); font-size: 13px;
   background: var(--td-iron-band) left 0 top 0 / 100% 6px no-repeat, var(--td-stone); box-shadow: 0 -3px 10px rgba(0,0,0,.5); }
 
 .stat {
