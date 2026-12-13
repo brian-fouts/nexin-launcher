@@ -354,3 +354,71 @@ def test_the_snack_never_enters_the_fountain():
         g._snack(DT)
         if g.snack:
             assert abs(g.snack["y"] - FY) >= FR + ch.SNACK_R - 1e-6
+
+
+# ================================================================== owner Q4: a thrower shows when its hook leaves the fog
+def q4_game():
+    g = game()
+    a, b = g.chonks["a"], g.chonks["b"]
+    a.x, a.y = ch.RIVER_L - 200, 150  # deep in b's fog
+    b.x, b.y = ch.RIVER_R + 60, 500
+    g._fog_v += 1
+    return g, a, b
+
+
+def test_a_thrower_shows_for_one_second_once_its_hook_leaves_the_fog():
+    assert ch.FOG_THROW_REVEAL_S == 1.0
+    g, a, b = q4_game()
+    assert not g.sees(b, a.x, a.y, a.r)
+    h = hook(g, a, ch.W, 150)
+    t_out = None
+    for _ in range(round(1 / DT)):
+        if h.get("lf"):
+            t_out = g.t
+            break
+        assert not g.sees(b, a.x, a.y, a.r)  # still inside its own bank: nothing shows
+        g.step(DT)
+    assert t_out is not None and a.shown_until == pytest.approx(t_out + 1.0)
+    shown = []
+    while g.t < t_out + 1.5:
+        shown.append((round(g.t - t_out, 3), g.sees(b, a.x, a.y, 0.0)))
+        g.step(DT)
+    assert all(s for t, s in shown if t < 1.0 - 1e-6) and not any(s for t, s in shown if t >= 1.0 + 1e-6)
+    # the radius: FOG_ALLY_R round the thrower, to the enemy team only (a's team sees its own bank anyway)
+    a.shown_until = g.t + 1.0
+    g._fog_v += 1
+    assert g.sees(b, a.x, a.y - ch.FOG_ALLY_R + 1) and not g.sees(b, a.x, a.y - ch.FOG_ALLY_R - 25)
+    assert ch.FOG_ALLY_R == 160
+
+
+def test_a_hook_thrown_back_into_its_own_bank_shows_nobody():
+    g, a, b = q4_game()
+    hook(g, a, 0, 150)
+    steps(g, 1.5)
+    assert a.shown_until < 0 and not g.sees(b, a.x, a.y, a.r)
+
+
+def test_view_and_bots_agree_on_the_throw_reveal():
+    g, a, b = q4_game()
+    hook(g, a, ch.W, 150)
+    assert until(g, lambda: a.shown_until > 0, 1)
+    assert g.sees(b, a.x, a.y, a.r) and "a" in {r["id"] for r in g.view("b")["chonks"]}
+    g.t = a.shown_until + 0.01
+    g._fog_v += 1
+    assert not g.sees(b, a.x, a.y, a.r) and "a" not in {r["id"] for r in g.view("b")["chonks"]}
+
+
+def test_a_bot_sees_and_remembers_a_revealed_thrower():
+    g = game(1)
+    pid = g.add_bot()
+    bot, a = g.chonks[pid], g.chonks["a"]
+    bot.shield = 0
+    bot.x, bot.y = (ch.RIVER_R + 60, 300) if bot.team == 1 else (ch.RIVER_L - 60, 300)
+    a.x, a.y = (ch.RIVER_L - 150, 300) if bot.team == 1 else (ch.RIVER_R + 150, 300)
+    g._fog_v += 1
+    g._bot(bot, DT)
+    assert "a" not in bot.ai["mem"].seen
+    a.shown_until = g.t + ch.FOG_THROW_REVEAL_S
+    g._fog_v += 1
+    g._bot(bot, DT)
+    assert "a" in bot.ai["mem"].seen

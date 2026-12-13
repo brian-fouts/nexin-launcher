@@ -117,6 +117,7 @@ SELL_BACK = 0.5  # sell refund = floor(SELL_BACK x price x charges_left / charge
 # of an ally standing on the enemy bank (2 x a chonk-6 diameter). Walls don't block sight.
 FOG_TIP_R = 140
 FOG_ALLY_R = 160
+FOG_THROW_REVEAL_S = 1.0  # owner Q4 (2026-12-13): a thrower shows (FOG_ALLY_R round it) this long after its hook leaves the fog
 # bot item policy (brief G7, built in step 2): first shop 2 Flares, then one permanent (pid mod 5 over the five), then a
 # Wall or Totem only while its item gold stays under this share of everything it has spent
 BOT_ITEM_SHARE = 0.30
@@ -667,6 +668,7 @@ class Chonk:
         self.items_used: dict = {}
         self.item_spent = 0
         self.hit_t, self.hit_by = -99.0, None  # last enemy hook hit (bots' Wall rule)
+        self.shown_until = -99.0  # Q4: the enemy sees round this chonk until then (its hook just left the fog)
 
     @property
     def bought(self):
@@ -1502,6 +1504,11 @@ class Game(BaseGame):
                 keep.append(h)
                 continue
             self._hook_out(h, o, stepd)
+            if not h.get("lf") and surface_at(h["x"]) != o.team:
+                # owner Q4: the hook left its thrower's bank (the enemy's fog) -> the thrower shows for a moment
+                h["lf"] = True
+                if surface_at(o.x) == o.team:
+                    o.shown_until = self.t + FOG_THROW_REVEAL_S
             keep.append(h)
         self.hooks = keep
 
@@ -2191,7 +2198,8 @@ class Game(BaseGame):
         """What the chonk `viewer` (None = a watcher) sees (owner Q2 fog, inventory step 4): its own bank and the river
         always; the enemy bank only within FOG_ALLY_R of a teammate standing on it (water chonks reveal nothing,
         WATER_REVEALS), FOG_TIP_R of a team hook's tip (out and back) or grapple tip, or a landed Flare its team may see
-        (lit). Walls don't block sight. Team-shared, so a dead viewer still sees what its team reveals. Used by view()
+        (lit), plus FOG_ALLY_R round an enemy for FOG_THROW_REVEAL_S after its hook left its bank (owner Q4).
+        Walls don't block sight. Team-shared, so a dead viewer still sees what its team reveals. Used by view()
         and by every bot decision (_bot_act, _bot_shielded_idle, dodging, items), so bots see exactly what a player in
         that seat sees (C37). (x, y, r): a circle, seen if any of it is inside a reveal."""
         if viewer is None or not (x > RIVER_R if viewer.team == 0 else x < RIVER_L):
@@ -2209,6 +2217,8 @@ class Game(BaseGame):
             for c in self.chonks.values():
                 if c.alive and c.thrown is None and (c.x > RIVER_R if c.team == 0 else c.x < RIVER_L):
                     out[c.team].append((c.x, c.y, FOG_ALLY_R))
+                if c.alive and self.t < c.shown_until:  # Q4: a thrower whose hook just left the fog, to the enemy
+                    out[1 - c.team].append((c.x, c.y, FOG_ALLY_R))
                 g = c.grapple
                 if g is not None and ITEMS["grapple"]["params"]["reveals"]:
                     out[c.team].append((g["x"], g["y"], FOG_TIP_R))

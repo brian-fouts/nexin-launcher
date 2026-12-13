@@ -1659,3 +1659,27 @@ Bot check on 29eb2881, 3 seeds x 3 min per size, kills per match (both teams), f
   bottleneck. At base range, bots in their lanes stand ~590-710 apart (river 548 + two lane offsets) vs reach 605, and a
   tip at full range ends in the water, lighting at most ~135 of the enemy bank's edge.
 - 1v1/2v2 (one human + bots fills these) are now measured, not just modelled: 1v1 vs a bot barely scores. That is Q4.
+
+### Q4 answered (owner, 2026-12-13): a thrower shows when its hook leaves the fog (built, backend)
+Owner: YES, reveal a thrower for about 1 s when its hook leaves the fog. Built per the review above:
+`FOG_THROW_REVEAL_S` 1.0. The first tick an outgoing hook is off its thrower's bank (`surface_at(hook) != team`), a
+thrower standing on its own bank (the enemy's fog) gets `shown_until = t + 1.0`; until then `reveals()` adds a
+`FOG_ALLY_R` (160) circle round it (following it) to the enemy team, so the one `sees()` gives view() and bots the
+same. A hook thrown back into its own bank shows nobody; a thrower already in the river or on the enemy bank is in
+view anyway. Tests: test_chonk_step4.py (timing to the tick, radius, no reveal for an own-bank throw, view = bots,
+a bot remembers a revealed thrower).
+
+Bot re-measure (bots only, 3 seeds; kills per 3 min both teams; minutes until one team reaches 15 kills):
+
+| Size | kills / 3 min: Q4 on | Q4 off | no fog | to 15 kills: Q4 on | Q4 off | no fog | target |
+|---|---|---|---|---|---|---|---|
+| 1v1 | 2-4 | 0-2 | 5-11 | 16.5-21.3 min | 25 to >30 | 6.3-10.0 | 9-10 min |
+| 2v2 | 19-25 | 9-12 | 31-36 | 3.0-3.6 | 5.2-5.8 | 2.0-2.8 | 4-5 min |
+| 3v3 | 37-43 | 23-30 | 46-49 | 1.9-2.5 | 2.8-3.6 | 1.1-1.9 | |
+| 5v5 | 63-71 | 43-51 | 67-74 | 1.2-1.3 | 1.3-2.0 | 1.2-1.3 | |
+
+**For the game-designer:** with 1 s at r 160 the reveal nearly cancels the fog from 3v3 up (5v5 = no fog), puts 2v2
+a little fast (3.0-3.6 vs 4-5 min) and leaves 1v1 at ~2x its target (16-21 vs 9-10 min). 1v1 is short even
+without fog (6-10 min, 5-11 kills / 3 min): bots in their lanes stand about at hook reach (your review: 590-710 apart
+vs 605), so seeing more doesn't make hooks land. Levers to weigh: a shorter reveal or smaller radius for bigger teams,
+and the 1v1 bot standoff distance; I changed neither.
