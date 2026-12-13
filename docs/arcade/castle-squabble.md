@@ -1727,3 +1727,89 @@ wires rule 1, CASTLE_HP 6000 and `castle10` with W 12010 (never before). Art ste
   (pytest with spy dicts: zero reads of enemy units/buildings). The Rescue Strike check runs only while looking home.
 - Look + scan cost, 10 bots, 400 units: median **0.030 ms** a tick (limit 0.3 ms). Tests: test_castle_bot_look.py;
   the roster/troll counter tests now make the bot look home first (it counters only a seen mix).
+
+### Balance fix brief, round 1: match length (game-designer, 2026-12-13; math only)
+
+Step-5 live check: 7 MATCHLOG matches, median 2.9 min (1.3-5.6), 0 draws, none reached 10 min (`castle10` null).
+
+**1. The sample cannot judge the 12-20 min target.** (a) In 6 of 7 matches the human seat was idle or scripted and
+spent 310-420 gold all match (only once 910), against a bot team that spent 1-4k. That measures how fast a bot
+razes an empty base, not a contested match. (b) Bot spending is above what default settings allow. A player's
+income is 20 + binc per 10 s, and binc is about 0.022 per gold invested, so spent S(t) <= (20/0.022)(e^(0.0022 t) - 1)
++ start x e^(0.0022 t) + bounties (about 8 a kill). With start 300 that gives about 800 by 77-105 s. The logs show
+2.7-3.1k at 77 s and 105 s and 1.4k at 89 s, so those launches ran with more starting gold: the launch form keeps the
+last value, and earlier verifier scripts set 2000. The 337 s match (3.5-4.0k a bot) and the 6.3 min pre-change
+baseline do fit default settings. The best estimate of contested length today is therefore **~6 min, 2-3x short**,
+not 4x short.
+
+**2. What sets match length now.** A match is a build-up (middle fights) until one side's surplus breaks a front, then
+a siege. Once a front breaks, the winner's stream reaches the gate in about 11 s (step 1, item 4). Units pile up at the
+gate at net rate a_net = surplus - kill rate of the gun and defenders. Castle damage grows as f x a_net x t^2 / 2,
+where f is about 10 fort dps per level-1 unit. So the siege lasts **t_s = sqrt(2 HP / (f a_net))**. HP and fort
+damage enter only as square roots: CASTLE_HP 8000 adds 15%, and doubling the match through HP would need about 16x
+HP. Only the castle's **kill capacity C** (hp/s it removes at the gate) stops the pile-up. Today C = 25 dps (castle
+gun 30/1.2 s, single target): 0.08 Grunts/s. That is nothing next to the stream, so the first broken front ends the
+match within ~45-60 s. In a contested match that happens at 4-6 min.
+
+**3. The fix: the castle holds small surpluses, and the growing economy outgrows it at 12-15 min.**
+- **CASTLE_GUN: dmg 30 -> 120, cd 1.2 -> 1.0, new splash 60** (enemy units of the target's domain within 60 of the
+  impact, like the catapult), atk normal, range 300 unchanged. Single target: 120 dps. At a gate clump (~3 units in
+  a 60 radius) C is about **360 level-1 hp/s, ~1.2 Grunts/s**. Shots to kill: Raider 2, Grunt 3, Minotaur 4 (medium
+  x1.5), Troll 6.
+- **Castle-gun kills pay 50% of the bounty to the castle's team, split evenly** (today they pay no one). The side being
+  pushed earns from failed pushes: this is the comeback lever. At 1 Grunt/s held, that is 3 gold/s for the team.
+- CASTLE_HP stays 6000 (about a 45 s siege after a break: time for the Rescue Strike and towers). The earlier HP
+  fallbacks (8000 / 5000) are withdrawn.
+
+Surplus reaching the gate is about (1 - 1/r^2) x F, with r the army edge and F the team flow (~0.2 hp/s per gold
+invested in spawners). Team F with two players at default settings, from the S(t) bound plus bounties: 3 min ~600,
+5 min ~1200, 10 min ~2400, 15 min ~5500, 20 min ~10000 hp/s.
+
+| Case | Surplus reaching the gate | Passes C = 360 at |
+|---|---|---|
+| Stomp: bot vs idle human (r large) | ~F/2 of one bot | **~4-5 min** (today 1-1.5) |
+| Clear edge r = 1.3 | 0.41 F | **~6-8 min** |
+| Small edge r = 1.1 | 0.17 F | **~11-13 min** |
+| Near even r = 1.05 | 0.09 F | **~15-16 min** |
+| r = 1.02 | 0.04 F | **~20 min** |
+
+Then add the ~45 s siege. Expected contested median is about 12-15 min, and only near-dead-even matches reach the
+limit, so draws are likely <= 20%. UNIT_CAP 200 slows F late, but level_mult keeps rising (L10 = 5.5x), so F keeps
+growing. A new player who builds anything holds at least 5 min (step 1's "very hard early is wrong").
+
+**4. Feedback.** The gun shot must read as the reason a push failed: a heavier shell and a 60-radius impact ring
+(art-director/artist, small; `shot` event gains `r`). Castle HUD text: "Castle gun: 120 dmg, splash, pays half
+bounty". Game-over coach line when your castle fell after `castle10` was still full: "Their push outgrew your gun:
+build counters or towers before it does".
+
+**5. Bot opening.** The bot paces itself with no difficulty setting. Against default settings it is not too fast:
+the stomps came from extra starting gold (item 1b) and an empty base. With C = 360, a bot needs about 4-5 min of
+economy to break an idle human, and longer against one who builds. No bot change in this round.
+
+**Game-dev changes (castle.py, castleInfo.ts, tests):**
+1. CASTLE_GUN as item 3; splash through `_near`; gun kills pay `round(bounty x level_mult x 0.5)` split across the
+   castle team's players (remainder to the first seat); `die` event carries `by` = none, `g` per earner is optional.
+2. MATCHLOG adds `settings: {starting_gold, seats, time_limit}` and per human `acts` (builds + upgrades + sells +
+   strikes), so a sample can be filtered.
+3. pytest, single interactions (< 1 s each): the gun kills 3 clumped level-1 Grunts (within 60) in <= 3 shots
+   (+-20% roll: <= 4); a lone Raider in 2 shots; splash never hits own units or the other domain; gun kills pay the
+   castle team 50% of the bounty; MATCHLOG has `settings` and `acts`.
+4. HUD text and the coach line as item 4.
+
+**How we confirm (live MATCHLOG, no headless or sped-up runs):**
+- Valid sample = `settings.starting_gold == 300` and `time_limit == 20`. **Contested** = every human seat has
+  `acts` >= 1 per 60 s of match time. **Stomp** = a human seat with `acts` < 1 per 120 s.
+- The verifier's human plays with a fixed active policy: every 10 s, spend all gold on the bot's counter pick (or an
+  upgrade when the area is full). It must explicitly set starting gold 300 in the launch form, because the form
+  remembers the last value.
+- Targets: contested (10+ matches): median 12-20 min, draws <= 20%, behind at 10 min wins >= 20%. Stomp (3+
+  matches): idle castle falls at >= 4 min.
+- One fallback per miss, then re-check once:
+  - contested median < 12 min: gun dmg 120 -> 160;
+  - median > 20 min or draws > 20%: dmg 120 -> 90;
+  - comebacks < 20%: bounty share 50% -> 100%.
+
+**Done means:**
+1. castle.py CASTLE_GUN = dmg 120, cd 1.0, splash 60; the gun-bounty share is 0.5; the pytests in item 3 pass.
+2. MATCHLOG lines carry `settings` and per human `acts`.
+3. The contested and stomp targets above are met on a valid sample (or the single fallback is taken and re-checked).
