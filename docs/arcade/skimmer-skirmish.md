@@ -840,6 +840,33 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   carrying, moving, mine, now: no aim field) calls the art set by `setShipArt(fn)`; the interim look is a circle of
   4 symmetric team-colour quadrants (`quadrantPlate`, tested for 4-fold and mirror symmetry, nothing outside the
   hull). Artist: register your eyeball / geometric ships with `setShipArt` (no artist modules were on main yet).
+- Owner rules 14-23 + art round 1 (2026-12-13, game-dev):
+  - **Specials (rules 14-16, 21)**: ricochet = 800 px/s laser projectile (24 dmg, 10 bounces, 352 px per leg, 3 s);
+    missile (`seeker`) = straight 800 px/s, 50 dmg, small wall burst 15 -> 3 within 32 px, reflects off bounce walls
+    without a burst; grenade = 400 px/s to the aimed point (<= 7 tiles) over low walls and space, a hit within 16 px
+    kills, else 16 shrapnel rays (128 px, 30 -> 6, blocked by full walls). No mines, items or shop: all removed.
+  - **Charges (rules 18-20)**: every ship has all three; regen per charge / max / gap: ricochet 5.0 / 3 / 0.4,
+    missile 9.0 / 3 / 0.6, grenade 14.5 / 2 / 1.0; start at 0, empty on death, frozen in the pen, paused at max.
+    Damage per alive minute (L = 15 s): 232 / 233 / 229 (within 15% for L 10-30 s). Captures formula defender DPS
+    25.0 (laser 13.5 + specials 11.5): Orbital Yards C(0/5/30) = 2.67 / 4.54 / 7.95, Relay Station 3.46 / 5.46 / 8.59.
+    The test-only Courtyard 2v2 became a defender's arena (1 capture in 4 two-minute bot matches): its gate is now
+    grabs >= 2; the player arenas keep the v2 step-4 gates. Bottom-HUD strip: n/max, refill bar, selection, dimmed
+    at 0; wheel (one step per notch, page never scrolls), Q or a tile click selects anywhere; right click fires only
+    with a charge. Bots fire the best charged special (grenade, missile, ricochet).
+  - **View scale (rule 17)**: zoom = sqrt(map w x h / 270,000): every screen shows 270,000 world px² (693 x 390 at
+    16:9; BOT_SCREEN = 347 x 195 half). Laser / ricochet streaks 38-40 world px.
+  - **Camera + interest culling (rules 22-23, security)**: no free camera; the camera is your ship (pen, spectator:
+    the arena centre). Each input carries the map aspect (clamped 0.5-2.4). The server sends full ships, shots,
+    effects, flag spots and ship sounds only inside that screen box + 96 px; ships, flags, missiles, grenades between
+    that and the influence box (2 x the screen each way) as minimap dots `[kind, team, tile x, tile y]`; nothing past
+    it. News (kills, flags, beacons) keeps its text and loses its spot. N2 median 1.7-1.8 KB (was 2.2), cap 4.1-5.2 KB
+    (was 7.1-7.8). Minimap in the bottom panel (280 px): platform, you, dots, flags/stands, your screen rectangle.
+  - **Art round 1**: the artist's platform (bakeArena + drawArenaLive), galaxy, stands/tokens, lasers, missiles with
+    smoke, grenades and explosions replace the step-5 look; ShipState adds velocity (thruster), the last hit and a
+    0.1 s muzzle flash (no aim after it). Shot heads stop at wall faces and reflect at bounce wall faces (`clipShot`)
+    instead of drawing inside the block. B2 bench (4x throttle, dpr 2): 59.9 fps median, arena 0.18 ms, 37.1 MB
+    offscreen, 3 layers. Live 4-bot fight (a real server match through the client, `?bench=1&replay=`):
+    `~/nexin-art-work/skim9/out/live/`.
 
 ## Owner input so far
 
