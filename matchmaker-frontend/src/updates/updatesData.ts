@@ -46,9 +46,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bling My Grunt': {
-    next: ['Nicer ground around the bases', 'Messages moved off the play area'],
+    next: ['Nicer ground around the bases'],
     new: [
-      { date: '2026-12-13', items: ['Home grunts defend their yard', 'Grunts pick fights from farther'] },
+      { date: '2026-12-13', items: ['Home grunts defend their yard', 'Grunts pick fights from farther', 'Messages moved off the play area'] },
       { date: '2026-12-12', items: ['4-player map is a 2x2 grid'] },
       {
         date: '2026-12-11',
@@ -59,18 +59,18 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: ['Messages moved off the play area'],
+    next: [],
     new: [
-      { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD'] },
+      { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Bots only see what you see'] },
       { date: '2026-12-09', items: ['Stop command (S)'] },
       { date: '2026-12-07', items: ['Fog of war', 'Hunters are dagger ninjas', 'Stand still to stab; backstabs'] },
     ],
   },
   'Capture the Flag': {
-    next: ['Messages moved off the play area'],
+    next: [],
     new: [
-      { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange', 'Picking a gun closes the Armory'] },
+      { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange', 'Picking a gun closes the Armory', 'Messages moved off the play area'] },
       {
         date: '2026-12-12',
         items: ['Fill with bots: teams always even', 'Jump off ledges (replaces roll)', 'Gaps to jump between platforms', 'Short spawn protection'],
@@ -88,12 +88,12 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Switches mode', 'Flag forts with firing slits', 'Messages moved off the play area'],
+    next: ['Switches mode', 'Flag forts with firing slits'],
     new: [
       {
         date: '2026-12-13',
         items: ['Deathmatch: every ship for itself', 'One-way walls: shots pass, ships never', 'Space sounds for every shot and flag',
-          'Thin walls, a few pixels wide', 'Pen countdown shown at the screen top'],
+          'Thin walls, a few pixels wide', 'Pen countdown shown at the screen top', 'Messages moved off the play area'],
       },
       {
         date: '2026-12-12',
@@ -102,9 +102,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Fairer, shorter matches', 'Messages moved off the play area'],
+    next: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Fairer, shorter matches'],
     new: [
-      { date: '2026-12-13', items: ['Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys and a front-line marker', 'Stand up and watch bots play', 'Kills pay half gold, matches last longer'] },
+      { date: '2026-12-13', items: ['Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys and a front-line marker', 'Stand up and watch bots play', 'Kills pay half gold, matches last longer', 'Messages moved off the play area'] },
       {
         date: '2026-12-12',
         items: ['Map five screens long', 'Upgraded buildings and monsters look stronger', 'Click any tower to see its level', 'Units sprint and gallop on the march', 'Buildings bought in a Build menu (B)'],
@@ -127,9 +127,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Fountain in the river', 'Wade across the river', 'Rocks give way to open banks', 'Hidden throwers flash when hooking', 'Messages moved off the play area'],
+    next: ['Fountain in the river', 'Wade across the river', 'Rocks give way to open banks', 'Hidden throwers flash when hooking'],
     new: [
-      { date: '2026-12-13', items: ['Hooks bounce off every wall'] },
+      { date: '2026-12-13', items: ['Hooks bounce off every wall', 'Messages moved off the play area'] },
       { date: '2026-12-12', items: ['Less crowded map', '5-second spawn shield', 'Teams always even'] },
       { date: '2026-12-11', items: ['Spawn at your shop stall', 'Shop while dead', 'Shop never pops up uninvited', 'Bots only see what you see'] },
       { date: '2026-12-09', items: ['Gold and a shop', 'Hooks bounce off rocks'] },
@@ -137,39 +137,43 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Ice Shenanigans': {
-    next: ['New picture in the games list', 'Messages moved off the play area'],
+    next: ['New picture in the games list'],
     new: [
-      { date: '2026-12-13', items: ['Heroes slide on ice, stop on snow'] },
+      { date: '2026-12-13', items: ['Heroes slide on ice, stop on snow', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
       { date: '2026-12-08', items: ['Play as real heroes', 'Gentler trolls on easy levels'] },
       { date: '2026-12-07', items: ['Huge scrolling mazes', 'Skates, teleporters, speed boost', 'Co-op and team race modes', 'Wolves, trolls and centaurs'] },
     ],
   },
   'Polar Pickup': {
-    next: ['Messages moved off the play area'],
+    next: [],
     new: [
+      { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Smoother framerate', 'More land, less ice'] },
       { date: '2026-12-07', items: ['Skate between snowy banks', 'Wolves, polar bears, snowballs'] },
     ],
   },
   'Shroom World': {
-    next: ['Messages moved off the play area'],
+    next: [],
     new: [
+      { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-10', items: ['Roads with race checkpoints', 'A new hazard every level'] },
       { date: '2026-12-08', items: ['Big scrolling levels', 'Twisty narrow paths'] },
       { date: '2026-12-07', items: ['Renamed from Sugar Rush', 'Magic shrooms and a trip meter'] },
     ],
   },
   "Texas Hold'em": {
-    next: ['Messages moved off the table'],
+    next: [],
     new: [
+      { date: '2026-12-13', items: ['Messages moved off the table'] },
       { date: '2026-12-02', items: ['Disconnected players auto check/fold'] },
       { date: '2026-12-01', items: ['New game! No-limit tournament'] },
     ],
   },
   'Tower Defense': {
-    next: ['Messages moved off the play area'],
+    next: [],
     new: [
+      { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-08', items: ['Laser tracks its target'] },
       { date: '2026-12-07', items: ['Monsters are real characters', 'Watchers can leave', 'Click towers anywhere on them'] },
       { date: '2026-12-03', items: ['Realistic trees, rocks and bushes', 'Monsters come from a cave'] },
