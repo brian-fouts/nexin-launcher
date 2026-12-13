@@ -745,6 +745,9 @@ how the game plays, next to its name and picture, so a player knows the game bef
 
 **Owner answers so far:** where = the games list page (owner, above). Everything else is a default below.
 
+**Reviews:** game-designer PLAN-REVIEW OK and did step 1 (texts below). CTO round 1 (2026-12-13): CHANGES, all 4
+points folded in (requirements [tech/game-synopsis.md](tech/game-synopsis.md) S1-S3, B1-B2, L1-L5).
+
 **Defaults *(design choice)***
 - **Where the text lives: a frontend map, `matchmaker-frontend/src/v2/synopsis.ts`**, game name (exact match, as in
   `updatesData.ts` and `listingArt.ts`) -> text. Not in the game servers' registration payload, because: the 12 games
@@ -764,8 +767,10 @@ how the game plays, next to its name and picture, so a player knows the game bef
   The card keeps the 3 s poll without remounting (same `game_id` key). On `/games/<id>` (`GamePage.tsx`) the same text
   shows under the title (one line of code, reuses the map), so it's there while choosing settings and joining.
 - **Phone width:** today the launcher's fixed 256 px sidebar + 2.5 rem main padding leaves ~50 px for content at
-  390 px, so no text is readable there. Step 3 fixes it: at <= 640 px the sidebar becomes a compact wrapping row of
-  menu links above the content (same links, same order) and the main padding drops to 1 rem. Desktop is unchanged.
+  390 px, so no text is readable there. Step 3 fixes it: the layout styles move from inline `style` in `App.tsx` into
+  `index.css` classes (CTO L3: a media query can't beat inline styles); at <= 640 px the shell stacks, the sidebar
+  becomes a wrapping row of the same links above the content (no fixed width, links >= 40 px tall, <= 3 rows at
+  360 px), main padding 1 rem, header side padding <= 1 rem. Desktop computed styles unchanged.
   The card's picture stays 96 px at <= 480 px (§11) with the synopsis wrapping beside/below it.
 
 **Texts** (step 1 done: game-designer checked each against the code on origin/main 37c95d6d, 2026-12-13; 60-130 chars):
@@ -802,25 +807,33 @@ Sources: docs/arcade/*.md "Rules", `catalog.py` modes/seats, `game-backend/games
 `index.css` and `App.tsx` (sidebar media query). §13 step 3 edits `GamePage.tsx`; rebase on whatever has landed.
 
 **Steps** (native tests per step; one batched deploy of `matchmaker-frontend` at the end of step 3)
-1. **game-designer · -: verify the texts.** Check each draft line above against the game's code and docs (how you
+1. **DONE 2026-12-13 (f04e9ce9). game-designer · -: verify the texts.** Check each draft line above against the game's code and docs (how you
    play, how you win, player count, co-op vs versus), fix wording in this table, PASS/CHANGES per line. No code.
 2. **game-dev · matchmaker-frontend: synopsis on the list and game page.** `src/v2/synopsis.ts` (map + `synopsis(name)`
-   with own-key lookup like `listingPicture`), `GamesPage.tsx` `<p className="v2-synopsis">`, `GamePage.tsx` under the
-   title, `index.css` `.v2-synopsis`. Tests: `synopsis.test.ts` (every `UPDATES` game except Nexin has one; every key
-   is an `UPDATES` game; 60-130 chars; ends with "."; no digits other than player counts/board size via an allow-list;
-   "constructor" returns undefined), `GamesPage.test.tsx` (mapped game shows its text, unmapped shows none, a hostile
+   using `own()` exported from `listingArt.ts`, not a copy (S2)), `GamesPage.tsx` `<p className="v2-synopsis">` as
+   React text, `GamePage.tsx` under the title, `index.css` `.v2-synopsis`. Tests: `synopsis.test.ts` (every `UPDATES`
+   game except Nexin has one; every key is an `UPDATES` game; 60-130 chars; ends with "."; `constructor`, `__proto__`,
+   `toString` return undefined (S2); `synopsis.ts`, `GamesPage.tsx`, `GamePage.tsx` contain no
+   `dangerouslySetInnerHTML` (S1); the `.v2-synopsis` rule in `index.css` has no line-clamp, text-overflow,
+   overflow:hidden or fixed height (L2)), `GamesPage.test.tsx` (mapped game shows its text, unmapped shows none, a hostile
    game name renders as text and gets no synopsis, a re-poll keeps the same `<p>` node), `GamePage.test.tsx` (text
-   under the title).
-3. **game-dev · matchmaker-frontend: launcher fits a phone.** `App.tsx` sidebar/main get class names, `index.css`
-   `@media (max-width: 640px)`: sidebar -> wrapping row above main, main padding 1 rem. Test: `App.test.tsx` (sidebar and
-   main carry the classes; every nav link still rendered), `index.css` contains the 640 px rule (string test). Move
+   under the title). Report `vite build` sizes before/after: no new deps, `synopsis.ts` <= 3 KB, <= 2 KB gzip growth (B1).
+3. **game-dev · matchmaker-frontend: launcher fits a phone.** `App.tsx`: move the wrapper (display/flex-direction),
+   aside (width/padding/flex-direction/border), main (padding) and header (padding) styles out of inline `style` into
+   `index.css` classes `.nexin-shell`, `.nexin-sidebar`, `.nexin-main`, `.nexin-header`; `@media (max-width: 640px)`:
+   shell column, sidebar a wrapping row above main (no fixed width, no overflowing border gradient, links >= 40 px tall
+   via padding), main padding 1 rem, header side padding <= 1 rem. Test: `App.test.tsx` (the four elements carry their
+   classes and their `style` has no `width`, `padding` or `flexDirection` keys; every nav link still rendered). Report
+   `vite build` sizes before/after (B1). Move
    "How to play for every game" and "Launcher fits phone screens" from Nexin `next` to `new` under the deploy date.
    Deploy `scripts/deploy.sh matchmaker-frontend`.
 4. **game-designer · -: review live.** Read every card on the live list (desktop + 390 px); PASS or fixes back to step 2.
 
 **Done means** (verifier, matchmaker.loki-console.com `/`):
 - Every listed game shows its synopsis under its name, matching the step-1 table exactly; `/games/<id>` shows it too.
-- At 390 px and 360 px width: no horizontal overflow, the menu sits above the list, each synopsis wraps fully readable
-  (nothing cut off); desktop layout unchanged (sidebar left).
+- Real browser at 360 and 390 px on `/` and `/games/<id>`, user menu open and closed:
+  `document.documentElement.scrollWidth <= clientWidth`; the menu sits above the content, nav links >= 40 px tall on
+  <= 3 rows at 360 px; each synopsis wraps fully readable (nothing cut off).
+- At 1280 px: sidebar 256 px wide, left of main; main padding 2.5 rem, header padding 1rem 2rem (unchanged).
 - Over 10 s of the 3 s poll the synopsis doesn't flicker or re-render out of place.
 - What's new (Nexin) shows "How to play for every game" and "Launcher fits phone screens" under the deploy date.
