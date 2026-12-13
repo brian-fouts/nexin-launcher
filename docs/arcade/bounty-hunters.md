@@ -87,6 +87,23 @@ updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to W
    live site with headless Chrome (`--mute-audio`) and in unit terms: RTT (netMeter), [BH4] the 0-50 ms input.ts
    timer wait, the 0-33 ms wait for the next server tick, up to 67 ms view cadence, Snapshots delay 100 + SLACK, frame. Record the table (median and p90, with the measured ping)
    in this section. A vitest for a pure `latencyBudget()` helper the numbers come from.
+   **Measured 2026-12-13** (`node scripts/bounty-lag.mjs --taps 24`: guest alias, 3 bots, live site, Chrome headless
+   `--mute-audio` on the owner's Mac on the home LAN; 16 of 24 taps counted, the rest while dead; 373 views, interval
+   median 66 ms). Ping (netMeter ping/pong) median 184 ms, p90 185 ms. Model = `latencyBudget({rtt: 184, stampLag: 1.3})`
+   (`arcade-frontend/src/games/latencyBudget.ts`, exact sums of the waits, no simulation).
+
+   | key-down -> own hunter starts moving | measured median | measured p90 | model mean |
+   |---|---|---|---|
+   | input.ts timer wait (0-50 ms) | 35 | 51 | 25 |
+   | uplink + next server tick (0-33) + view cadence (0/33) + downlink | 213 | 245 | 184 + 17 + 17 = 218 |
+   | draw: Snapshots delay 100 from the previous view's stamp (stamp lag median 1.3, p90 13.7 ms) | 32 | 34 | 32 |
+   | next display frame (0-17 ms) | not measured | | 8 |
+   | **total** | **274** (+8 frame) | **319** (+8) | median 282, p90 315 (incl. frame) |
+
+   Reading: the round trip is two thirds of it (184 ms: the Mac at home reaches the Pis at home through CloudFront and
+   the us-east-1 proxy, so every packet crosses the Atlantic twice). Your own hunter waits for all of it today;
+   step 4's prediction removes the input wait, the round trip, the tick waits and the draw delay for you (~270 ms ->
+   one frame). Sending on change (BH3) alone saves 25 ms on average (model 258 ms). Others stay ~1 RTT/2 + 100 ms behind.
 4. **Predict your own hunter** (game-dev; arcade-backend, arcade-frontend).
    [BH3] First, `input.ts` sends at once when the move vector changes (keydown, keyup, window blur), sharing the 50 ms
    spacing with the timer, under 25 msg/s; vitest for it, and rerun every arenaInput game's input tests.
