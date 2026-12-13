@@ -583,10 +583,10 @@ def test_bouncy_grows_the_range_per_bounce_up_to_the_cap():
     assert ranges[:2] == [ch.HOOK_RANGE, ch.HOOK_RANGE * p["grow"]]
     for r0, r1 in zip(ranges, ranges[1:]):
         assert r1 == pytest.approx(min(p["max_range"], r0 * p["grow"]))
-    assert h["nb"] >= 2 and h["nb"] <= p["max_bounces"]
+    assert h["nb"] >= 2 and len(ranges) - 1 <= p["grow_bounces"]
 
 
-def test_bouncy_caps_bounces_and_without_it_one_bounce():
+def test_bouncy_grows_only_its_first_bounces_and_without_it_bounces_add_nothing():
     g = game()
     a, b = g.chonks["a"], g.chonks["b"]
     park(b)
@@ -594,9 +594,15 @@ def test_bouncy_caps_bounces_and_without_it_one_bounce():
     a.up["hook_length"] = 20  # a long hook to bounce many times
     give(g, a, "bouncy")
     h = throw(g, a, 500 + 40, 0)  # steep: top and bottom edges again and again
+    grown = []
     while not h["back"]:
+        r0 = h["range"]
         g.step(DT)
-    assert h["nb"] == P["bouncy"]["max_bounces"] and h["range"] <= max(P["bouncy"]["max_range"], a.hook_range)
+        if h["range"] != r0:
+            grown.append(h["nb"])
+    # owner 2026-12-13: it keeps bouncing past grow_bounces, but only the first grow_bounces bounces add length
+    assert h["nb"] > P["bouncy"]["grow_bounces"] and all(n <= P["bouncy"]["grow_bounces"] for n in grown)
+    assert h["range"] <= max(P["bouncy"]["max_range"], a.hook_range)
     g2 = game()
     a, b = g2.chonks["a"], g2.chonks["b"]
     park(b)
@@ -605,15 +611,7 @@ def test_bouncy_caps_bounces_and_without_it_one_bounce():
     h = throw(g2, a, 500 + 40, 0)
     while not h["back"]:
         g2.step(DT)
-    assert h["nb"] == 1 and h["range"] == a.hook_range
-    g3 = game(bounce=False)
-    a = g3.chonks["a"]
-    give(g3, a, "bouncy")
-    a.x, a.y = 500, 306
-    h = throw(g3, a, 540, 0)
-    while not h["back"]:
-        g3.step(DT)
-    assert h["nb"] == 0
+    assert h["nb"] >= 2 and h["range"] == a.hook_range  # bounces off every wall, never longer without Bouncy
 
 
 def trace(x0, y0, a, rects):
@@ -634,7 +632,7 @@ def trace(x0, y0, a, rects):
         what = "left" if i < 0 and nx <= 0.5 else "right" if i < 0 and nx >= ch.W - 0.5 else "edge" if i < 0 else "rock"
         legs.append((x, y, nx, ny, out, what))
         out += far * t
-        if axis is None or nb >= p["max_bounces"]:
+        if axis is None:
             break
         x, y = clamp(nx - vx * 0.5, 0, ch.W), clamp(ny - vy * 0.5, 0, ch.H)
         if axis == "x":
@@ -642,7 +640,8 @@ def trace(x0, y0, a, rects):
         else:
             vy = -vy
         nb += 1
-        rng = min(cap, rng * p["grow"])
+        if nb <= p["grow_bounces"]:
+            rng = min(cap, rng * p["grow"])
     return legs
 
 

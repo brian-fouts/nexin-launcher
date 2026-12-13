@@ -159,10 +159,11 @@ ITEMS = {
     },
     "bouncy": {
         "kind": "permanent", "price": 350, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
-        "text": "Your hook bounces off every wall, x1.5 longer per bounce (max 2800, 5 bounces).",
+        "text": "Each wall bounce makes your hook x1.5 longer (max 2800, first 5 bounces).",
         # x1.5 of the current range per bounce: 818 -> 1227 -> 1840 -> 2761 -> cap 2800 (the brief's 3 x base = 2454 with
         # 4 bounces misses the owner's back-wall shot from 120-250 off the back wall: ray trace in test_chonk_items.py)
-        "params": {"grow": 1.5, "max_range": 2800, "max_bounces": 5},
+        # owner 2026-12-13: every hook bounces off every wall; only Bouncy makes the bounces go further
+        "params": {"grow": 1.5, "max_range": 2800, "grow_bounces": 5},
     },
     "grapple": {
         "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
@@ -301,7 +302,8 @@ def seg_rect_entry(x1, y1, x2, y2, rect):
 BOT_ITEMS = False
 PERMANENTS = [k for k, v in ITEMS.items() if v["kind"] == "permanent"]
 MAX_EFFECTS = 64  # Flares 4 + Walls 6 + Totems 10 + mines 30 = 50 at most (C32/C39)
-BOUNCE_STEPS = 4  # wall hits a Bouncy hook handles per tick
+BOUNCE_STEPS = 4  # wall hits a hook handles per tick
+BOUNCE_LIMIT = 24  # stuck guard only: past this many bounces in one throw the hook goes home (never reached in play)
 BOT_ITEM_EVERY = 0.5  # s between a bot's item decisions, staggered by join order (C35)
 BOT_FLARE_EVERY = 10.0  # a bot lights at most one Flare per this many s (G7)
 BOT_BOUNCY_AIM = 0.2  # share of a Bouncy bot's blind throws aimed off the top/bottom edge (G7)
@@ -683,7 +685,6 @@ class Game(BaseGame):
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
         self.limit = int(self.settings.get("kill_limit", 15) or 15)
-        self.bounce = bool(self.settings.get("bounce", True))
         self.chonks: dict = {}
         self.hooks: list = []
         self.score = [0, 0]
@@ -1370,7 +1371,7 @@ class Game(BaseGame):
         c.cd = HOOK_CD
         self.hid += 1
         a = c.a
-        bz = c.mods.get("bouncy")  # Bouncy at the throw: every wall bounces, x grow per bounce, up to the cap
+        bz = c.mods.get("bouncy")  # Bouncy at the throw: x grow per bounce (first grow_bounces), up to the cap
         self.hooks.append({"id": self.hid, "o": c.pid, "x": c.x + math.cos(a) * c.r, "y": c.y + math.sin(a) * c.r,
                            "vx": math.cos(a), "vy": math.sin(a), "out": 0.0, "range": c.hook_range, "sp": c.hook_speed,
                            "r": c.hook_r, "back": False, "cargo": None, "bounced": False, "nb": 0, "bz": bz,
@@ -1452,10 +1453,10 @@ class Game(BaseGame):
 
     def _hook_out(self, h, o, stepd):
         """One tick of an outgoing hook. The step stops at the first wall, so nothing behind a rock or Wall is hit through
-        it. Without Bouncy a hook bounces once (setting `bounce`) and the next wall sends it home; with Bouncy it bounces
-        off every wall up to max_bounces, each bounce growing its range, and handles up to BOUNCE_STEPS walls a tick."""
+        it. Owner 2026-12-13: every hook bounces off every wall, always (no setting); the bounces add length only with
+        Bouncy (x grow for each of the first grow_bounces, up to the cap). Up to BOUNCE_STEPS walls a tick."""
         bz = h.get("bz")
-        for _ in range(BOUNCE_STEPS if bz else 1):
+        for _ in range(BOUNCE_STEPS):
             x1, y1 = h["x"], h["y"]
             x2, y2 = x1 + h["vx"] * stepd, y1 + h["vy"] * stepd
             wall = self._wall(x1, y1, x2, y2)
@@ -1476,7 +1477,7 @@ class Game(BaseGame):
                 if wfx["hits"] <= 0:
                     self._fx_remove(wfx)
                     self.emit("wall_down", x=r1(wfx["x"]), y=r1(wfx["y"]))
-            if axis is not None and self.bounce and (h.get("nb", 0) < bz["max_bounces"] if bz else not h["bounced"]):
+            if axis is not None and h.get("nb", 0) < BOUNCE_LIMIT:
                 # owner: "hooks should bounce when they hit walls": rocks, Walls and all four edges
                 h["x"], h["y"] = h["x"] - h["vx"] * 0.5, h["y"] - h["vy"] * 0.5  # back off the face a hair
                 h["x"], h["y"] = clamp(h["x"], 0, W), clamp(h["y"], 0, H)
@@ -1487,9 +1488,8 @@ class Game(BaseGame):
                 h["bounced"] = True
                 h["nb"] = h.get("nb", 0) + 1
                 self.emit("boing", x=h["x"], y=h["y"])
-                if not bz:
-                    return
-                h["range"] = min(h["cap"], h["range"] * bz["grow"])
+                if bz and h["nb"] <= bz["grow_bounces"]:
+                    h["range"] = min(h["cap"], h["range"] * bz["grow"])
                 stepd -= moved
                 if stepd <= 0.5:
                     return

@@ -254,17 +254,20 @@ def test_hook_bounces_off_a_rock():
     assert any(f["k"] == "boing" for f in g.fx)
 
 
-def test_a_second_wall_ends_the_flight():
+def test_hooks_keep_bouncing_off_every_wall_until_their_range_runs_out():
+    """Owner 2026-12-13: hooks always bounce, off every wall; without Bouncy the bounces add no length."""
     g = game()
     a, b = left_right(g)
     park(g, b)
-    h = throw(g, a, 150, 600, 150, ch.H + 100)  # down to the bottom edge, bounces up...
+    h = throw(g, a, 150, 600, 150, ch.H + 100)  # down to the bottom edge, bounces up, then the top edge...
     h["range"] = 10_000
-    for _ in range(90):
+    rng = h["range"]
+    for _ in range(400):
         g.step(DT)
         if h["back"]:
             break
-    assert h["bounced"] and h["back"]  # ...then the top edge (or a rock) sends it home: one bounce only
+    assert h["nb"] >= 2 and h["back"] and h["range"] == rng  # ...many bounces, then home at the range: no growth
+    assert h["out"] >= rng
 
 
 @pytest.mark.parametrize("aim,axis", [((250, -300), "vy"), ((-300, 300), "vx")])
@@ -283,16 +286,19 @@ def test_hook_bounces_off_the_edges(aim, axis):
     assert 0 <= h["x"] <= ch.W and 0 <= h["y"] <= ch.H
 
 
-def test_no_bounce_setting_sends_the_hook_home_at_the_first_wall():
-    g = game(bounce=False)
+def test_there_is_no_bounce_setting():
+    """Owner 2026-12-13: "there is no config to make hooks bounce off of walls. they always do. period." """
+    from arcade.catalog import GAMES
+    assert "bounce" not in {f["key"] for f in GAMES["chonk-sticks"].schema}
+    g = game(bounce=False)  # an old room's stray setting is ignored
     a, b = left_right(g)
     park(g, b)
     h = throw(g, a, 150, 300, 150, -300)
     for _ in range(30):
         g.step(DT)
-        if h["back"]:
+        if h["bounced"]:
             break
-    assert h["back"] and not h["bounced"]
+    assert h["bounced"] and not h["back"]
 
 
 def test_a_rock_shields_a_chonk_behind_it():

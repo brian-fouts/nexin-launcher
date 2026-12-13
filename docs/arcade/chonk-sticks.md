@@ -8,8 +8,10 @@ Team hook-shot arena (genre: "Pudge Wars"). Code: `arcade-backend/arcade/games/c
 - **Skill shots with a huge payoff.** You throw a hook-on-a-stick across the river and drag whoever you catch onto
   your bank for a chomp. Landing a long, leading shot on a dodging enemy is the highlight of the arcade.
 - **Bullseye.** A hit through the dead center is an instant kill, with a big "BULLSEYE" for everyone to see.
-- **Bank shots.** Hooks bounce once off rocks and all four map edges (setting `bounce`), so there are trick shots
-  around rocks. Owner (2026-12-08): "hooks should bounce when they hit walls. they should hit a person as they are
+- **Bank shots.** Hooks always bounce off every wall (rocks, Walls, all four map edges; no setting), so there are trick
+  shots around rocks. Bounces add length only with the Bouncy item. Owner (2026-12-13): "there is no config to make
+  hooks bounce off of walls. they always do. period. the question is, do the bounces make them go further. only if you
+  get the item". Owner (2026-12-08): "hooks should bounce when they hit walls. they should hit a person as they are
   moving *out* and ignore people as they are going *in*".
 - **Getting chonkier is a double-edged sword.** Every kill makes you bigger: longer hook, easier bullseyes, but
   slower and a bigger target. Dying shrinks you. The leader is always the juiciest target.
@@ -155,8 +157,8 @@ down by several hits: "Health soaks chip damage"). Game-over: each player's gold
   summary: gold by source, spent, levels per stat. The stall is the shared merchant's bazaar stall
   (docs/art/shop-stall.md, 2026-12-10); item icons from `public/sprites/chonk-sticks/shop.json`.
 - **Hooks vs walls (tech S4):** each flying-out step is cut at the first wall (Liang-Barsky segment vs each rock + the
-  four edges), so nothing behind a rock is hit through it; the hook reflects off the side it hit, once (`bounce`);
-  a second wall, or the first with `bounce` off, sends it home. Returning hooks check nothing (pass through chonks).
+  four edges), so nothing behind a rock is hit through it; the hook reflects off the side it hit, every time
+  (2026-12-13: no `bounce` setting, no one-bounce limit; BOUNCE_LIMIT 24 is only a stuck guard), until its range runs out. Returning hooks check nothing (pass through chonks).
 - **Bots** shop by the same rules: once they can afford 3 levels and stand on their own bank, they walk to the stall
   (straight, or via one rock corner) and buy the even spread (lowest stat first).
 - **Step 5b data:** at the end of every finished match the room logs one line
@@ -1598,3 +1600,15 @@ fountain (r 30-35) is the first retune.
 River fix (level-designer, after the River review): FOUNTAIN_R stays 45; `test_fountain_block_share_in_band` now
 asserts the in-reach share (base hook <= 818) in 20-32%: **28.3%**, PASS (strict xfail removed). The all-lines share
 (34.8%) is printed only.
+
+## Hooks always bounce (owner 2026-12-13, built)
+
+Owner: "in chonk sticks, there is no config to make hooks bounce off of walls. they always do. period. the question is,
+do the bounces make them go further. only if you get the item"
+
+- The `bounce` lobby setting is gone. Every outgoing hook bounces off every wall (rocks, Walls, the four edges) until
+  its range runs out; the old one-bounce limit without Bouncy is gone. BOUNCE_LIMIT (24 per throw) is a stuck guard.
+- Without Bouncy a bounce adds no length. With Bouncy the first `grow_bounces` (5, was `max_bounces`) bounces each
+  grow the range x1.5 up to 2800; later bounces still happen but add nothing (they used to send the hook home).
+- Tests: test_chonk_shop.py (keeps bouncing, no setting), test_chonk_inventory.py (Bouncy grows only its first
+  bounces; without it, many bounces and no growth), test_chonk_items.py (back-wall model).

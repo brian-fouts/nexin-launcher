@@ -74,7 +74,6 @@ GAMES = {g.slug: g for g in [
     # even teams (room.py seat grid + EVEN_TEAMS), so no bot count setting
     GameSpec("chonk-sticks", "Chonk Sticks", "chonk", (1, 10), [
         {"key": "kill_limit", "type": "number", "label": "Team kills to win", "min": 5, "max": 50, "default": 15},
-        {"key": "bounce", "type": "boolean", "label": "Hooks bounce off walls", "default": True},
     ], lobby=_grid(("Left bank", "Right bank"), 5, even_teams=True)),
     # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
     # to be a team of players vs a team of bots the same size"

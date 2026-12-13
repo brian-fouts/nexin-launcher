@@ -434,14 +434,13 @@ def bouncy_shot(x0, y0, xt, yt, fountain_r):
                 lo, hi = sorted((sy, ey))
                 walls += [(j * H - sy) / uy for j in range(math.floor(lo / H) + 1, math.floor(hi / H) + 1)]
             walls = sorted(t for t in walls if 0 <= t <= t_hit)
-            if len(walls) > p["max_bounces"]:
-                continue
             rng, ok = float(ch.HOOK_RANGE), True
-            for t in walls:
+            for i, t in enumerate(walls):  # every wall bounces; only the first grow_bounces add length (2026-12-13)
                 if t > rng:
                     ok = False
                     break
-                rng = min(p["max_range"], rng * p["grow"])
+                if i < p["grow_bounces"]:
+                    rng = min(p["max_range"], rng * p["grow"])
             if ok and t_hit <= rng and (best is None or t_hit < best[0]):
                 best = (t_hit, len(walls))
     return best
