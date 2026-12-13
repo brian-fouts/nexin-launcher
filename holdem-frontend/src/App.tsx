@@ -9,6 +9,7 @@ import { ActionBar, preAction, Reactions, type Pre } from "./ui/Controls";
 import { Starting } from "./ui/Starting";
 import { mainScreen } from "./game/screen";
 import { watchPing } from "./fpsMeter";
+import { MessageLine, pickMessage } from "./ui/MessageLine";
 
 export default function App() {
   const [store, dispatch] = useReducer((s: Store, m: Parameters<typeof reduce>[1]) => reduce(s, m), initial);
@@ -59,6 +60,7 @@ export default function App() {
   }, [store.error]);
 
   const view = store.view;
+  const clearNotice = useCallback(() => dispatch({ type: "notice", message: "" }), []);
   const act = useCallback((action: Action, amount?: number) => {
     if (!view?.hand) return;
     send({ type: "act", hand_id: view.hand.hand_no, seq: view.hand.seq, action, amount });
@@ -87,13 +89,10 @@ export default function App() {
   return (
     <div className={`app${showSide ? " side-open" : ""}`}>
       <Header view={view} store={store} muted={muted} toggleMute={() => { setMuted(!muted); setMutedState(!muted); }}
-              toggleSide={() => setShowSide(!showSide)} />
+              toggleSide={() => setShowSide(!showSide)} clearNotice={clearNotice} />
       <main className="main">
         {mainScreen(view) === "starting" ? <Starting /> : <Table view={view} timer={timer} bubbles={store.bubbles} />}
         {view.state === "ended" && <Results view={view} rematch={() => send({ type: "rematch" })} />}
-        {store.error && <div className="toast">{store.error}</div>}
-        {store.notice && <div className="toast info" onClick={() => dispatch({ type: "notice", message: "" })}>{store.notice}</div>}
-        {store.fatal && <div className="toast">{store.fatal} <a href={LAUNCHER_URL}>Back to the launcher</a></div>}
       </main>
       <SidePanel chat={store.chat} log={store.log} view={view} me={view.you.name} onSend={(text) => send({ type: "chat", text })} />
       <footer className="bottom">
@@ -116,9 +115,10 @@ function Splash({ title, text }: { title: string; text: string }) {
   );
 }
 
-function Header({ view, store, muted, toggleMute, toggleSide }: { view: View; store: Store; muted: boolean;
-  toggleMute: () => void; toggleSide: () => void }) {
+function Header({ view, store, muted, toggleMute, toggleSide, clearNotice }: { view: View; store: Store; muted: boolean;
+  toggleMute: () => void; toggleSide: () => void; clearNotice: () => void }) {
   const g = view.game;
+  const msg = pickMessage(store); // errors, notices and the fatal line: the top bar's message line, never over the table
   const left = secondsUntil(g?.next_level_at, store);
   return (
     <header className="top">
@@ -132,6 +132,7 @@ function Header({ view, store, muted, toggleMute, toggleSide }: { view: View; st
           <span className="muted">Hand #{g.hand_no}</span>
         </div>
       )}
+      <MessageLine text={msg.text} kind={msg.kind} link={msg.link} onDismiss={msg.dismiss ? clearNotice : undefined} />
       <div className="top-right">
         {view.watchers.length > 0 && <span className="watchers" title={view.watchers.join(", ")}>👁 {view.watchers.length}</span>}
         <span className="me" style={{ color: view.you.color }}>{view.you.name}{view.you.role === "watcher" ? " (watching)" : ""}</span>

@@ -15,10 +15,20 @@ button { font: inherit; cursor: pointer; }
 .app { display: grid; height: 100%; grid-template-columns: 1fr var(--side); grid-template-rows: auto 1fr auto;
   grid-template-areas: "top top" "main side" "bottom side"; }
 .top { grid-area: top; display: flex; align-items: center; gap: 18px; padding: 8px 14px; background: var(--panel);
-  border-bottom: 3px solid var(--ink); box-shadow: inset 0 -2px 0 var(--cyan); }
+  border-bottom: 3px solid var(--ink); box-shadow: inset 0 -2px 0 var(--cyan); height: 52px; box-sizing: border-box; }
+/* the message line (errors, notices, the fatal line + its launcher link): a fixed slot in the top bar, one line,
+   ellipsized; the bar never changes size and nothing covers the table (owner 2026-12-13) */
+.msg-line { flex: 1 1 360px; min-width: 160px; max-width: 520px; height: 30px; box-sizing: border-box; padding: 0 10px; display: flex;
+  align-items: center; gap: 10px; overflow: hidden; font-size: 13px; font-weight: 600; color: #f4eef2; background: rgba(0,0,0,.35);
+  border: 2px solid var(--ink); }
+.msg-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg-line.warn { color: #fff; box-shadow: inset 4px 0 0 var(--red); }
+.msg-line.info { color: var(--cyan); }
+.msg-line.dismiss { cursor: pointer; }
+.msg-link { flex: none; color: var(--orange); font-weight: 700; white-space: nowrap; }
 .brand { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 800; letter-spacing: 0.5px; }
 .brand img { height: 30px; }
-.blinds { display: flex; gap: 12px; align-items: baseline; font-size: 14px; flex-wrap: wrap; }
+.blinds { display: flex; gap: 12px; align-items: baseline; font-size: 14px; flex-wrap: nowrap; white-space: nowrap; min-width: 0; overflow: hidden; }
 .blinds b { color: var(--orange); }
 .blinds .next b { color: #fff; }
 .top-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
@@ -161,16 +171,12 @@ button { font: inherit; cursor: pointer; }
 .results ol { list-style: none; padding: 0; font-size: 18px; }
 .results li b { color: var(--orange); margin-right: 8px; }
 .results .btn { margin: 6px; }
-.toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff;
-  padding: 8px 16px; border-radius: 10px; border: 3px solid var(--ink); z-index: 40; font-weight: 700; }
-.toast.info { background: var(--cyan); color: var(--ink); top: 60px; cursor: pointer; }
-.toast a { color: #fff; }
 .watchers { color: var(--muted); }
 
 /* ---------- phones: side panel becomes a drawer ---------- */
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; grid-template-areas: "top" "main" "bottom"; }
-  .side { position: fixed; right: 0; top: 48px; bottom: 0; width: min(92vw, 360px); z-index: 50; transform: translateX(105%);
+  .side { position: fixed; right: 0; top: 52px; bottom: 0; width: min(92vw, 360px); z-index: 50; transform: translateX(105%);
     transition: transform .2s; }
   .app.side-open .side { transform: none; }
   .side-toggle { display: inline-flex; }
@@ -178,6 +184,7 @@ button { font: inherit; cursor: pointer; }
   .seat-plate { min-width: 80px; padding: 4px 6px; }
   .seat-name { font-size: 12px; max-width: 90px; }
   .blinds .muted { display: none; }
+  .msg-line { min-width: 0; flex-basis: 120px; }
 }
 
 /* No selectable text anywhere in a game: drag-select and double-click selection steal focus and break hotkeys.
