@@ -22,7 +22,7 @@ import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
 import { icePreload } from "./games/iceLoading";
 import { TOAST_MS, ToastClock, paintToast, toastLook } from "./toastClock";
-import { NetMeter, PING_EVERY, recoveryNotice } from "./netMeter";
+import { NetMeter, PING_EVERY, lagBanner as showLag, recoveryNotice } from "./netMeter";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -308,13 +308,12 @@ function playPage(gi: GameInfo) {
 
   function paintNet(now: number) {
     const look = meter.look(now, phase === "playing" && ws.readyState === WebSocket.OPEN);
-    const key = `${look.level}|${look.badge}|${look.banner}`;
+    const key = `${look.level}|${look.badge}|${look.banner}|${!!client?.notice}`;
     if (key !== shownNet) {
       shownNet = key;
       netBadge.textContent = look.badge;
       netBadge.className = `net ${look.level}`;
-      lagBanner.textContent = look.banner ?? "";
-      lagBanner.classList.toggle("hidden", !look.banner);
+      showLag(look.banner, client, lagBanner, () => stage.append(lagBanner)); // Skimmer: its HUD message line
     }
     const gap = meter.takeRecovery();
     recoveryNotice(gap, client, toast); // no popups in Skimmer: its HUD message line

@@ -89,3 +89,19 @@ export function recoveryNotice(gap: number | null, client: { notice?(text: strin
   const text = `Back after ${(gap / 1000).toFixed(1)} s of lag: everyone jumped to where they are now`;
   if (!client?.notice?.(text)) toast(text, "#ffd43b");
 }
+
+/** The lag banner ("Lag: no updates from the server for N s"). A game with no popups (Skimmer Skirmish: `notice`)
+ *  gets the text in its HUD message line and the banner element is taken off the stage; every other game shows the
+ *  banner (put back on the stage by `attach` if a no-popup game took it off). */
+export function lagBanner(banner: string | null | undefined, client: { notice?(text: string): boolean } | null | undefined,
+  el: { textContent: string | null; parentNode: unknown; remove(): void; classList: { toggle(c: string, on?: boolean): unknown } },
+  attach: () => void) {
+  if (client?.notice) {
+    if (el.parentNode) el.remove();
+    if (banner) client.notice(banner);
+    return;
+  }
+  if (!el.parentNode) attach();
+  el.textContent = banner ?? "";
+  el.classList.toggle("hidden", !banner);
+}

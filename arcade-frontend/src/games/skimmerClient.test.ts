@@ -436,6 +436,33 @@ describe("frame path budgets (V6)", () => {
 });
 
 describe("no popups (v2 step 6, tech V7)", () => {
+  it("live verify fix 1: the lag banner never shows in Skimmer (start or stall): its text goes to .sk-msg", async () => {
+    const { NetMeter, lagBanner } = await import("../netMeter");
+    const m = new NetMeter();
+    m.state(0);
+    const look = m.look(2500, true); // 2.5 s without a view
+    expect(look.banner).toMatch(/^Lag: no updates/);
+    let attached = true, shown = false;
+    const el = { textContent: "" as string | null, get parentNode() { return attached ? {} : null; }, remove() { attached = false; },
+      classList: { toggle: (_c: string, on?: boolean) => { shown = on === false; } } };
+    lagBanner(look.banner, client, el, () => { attached = true; });
+    expect(attached).toBe(false); // the .lag element is off the stage
+    expect(shown).toBe(false);
+    const texts: string[] = [];
+    const walk = (e: any) => { if ((e.className ?? "").includes?.("sk-msg") || e.classList?.contains?.("sk-msg")) texts.push(e.textContent ?? ""); for (const c of e.children ?? []) walk(c); };
+    walk(dom.hud);
+    expect(texts.join("|")).toContain("Lag: no updates from the server for 2.5 s");
+    lagBanner(null, client, el, () => { attached = true; }); // still never put back during Skimmer play
+    expect(attached).toBe(false);
+    lagBanner("Lag: x", {}, el, () => { attached = true; }); // other games: the banner, back on the stage
+    expect(attached).toBe(true);
+    expect(el.textContent).toBe("Lag: x");
+    // @ts-ignore: a Node builtin
+    const { readFileSync } = await import("node:fs");
+    const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8") as string;
+    expect(main).toContain("showLag(look.banner, client, lagBanner");
+    expect(main).not.toMatch(/lagBanner\.classList\.toggle/);
+  });
   it("verify fix 1: a 2.6 s stall's lag notice lands in the HUD message line, no toast", async () => {
     const { NetMeter, recoveryNotice } = await import("../netMeter");
     const m = new NetMeter();
