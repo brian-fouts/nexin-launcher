@@ -8,6 +8,8 @@ const T = 32;
 export function benchPage(app: HTMLElement) {
   document.title = "Skimmer Skirmish bench";
   const q = new URLSearchParams(location.search);
+  const rp = q.get("replay");
+  if (rp) { void replayPage(app, rp); return; }
   const park = q.get("me")?.split(",").map(Number);
   const grid: string[] = trace.pieces.grid;
   const find = (ch: string) => { for (let y = 0; y < grid.length; y++) { const x = grid[y].indexOf(ch); if (x >= 0) return [x * T + T / 2, y * T + T / 2]; } return [0, 0]; };
@@ -48,6 +50,25 @@ export function benchPage(app: HTMLElement) {
   };
   push();
   setInterval(push, 1000 / 15);
+  const frame = (now: number) => { client.frame(now); requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+}
+
+/** &replay=<url> (art reviews): a recorded server match ({me, static, frames: views at 15 Hz} from the real Game with
+ *  bots) played through the real client as that player's screen, looping. */
+async function replayPage(app: HTMLElement, url: string) {
+  const data = await (await fetch(url)).json();
+  const canvas = document.createElement("canvas");
+  const hud = document.createElement("div"); hud.className = "hud";
+  const stage = document.createElement("div"); stage.className = "stage";
+  stage.append(canvas, hud);
+  app.append(stage);
+  const client = skimmer({ canvas, g2: canvas.getContext("2d")!, hud, send: () => {}, meId: data.me, role: "spectator", toast: () => {} } as any);
+  let i = 0;
+  setInterval(() => {
+    client.state(data.frames[i % data.frames.length], [], i === 0 ? data.static : undefined, performance.now());
+    i++;
+  }, 1000 / 15);
   const frame = (now: number) => { client.frame(now); requestAnimationFrame(frame); };
   requestAnimationFrame(frame);
 }

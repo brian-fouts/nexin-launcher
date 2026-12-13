@@ -15,6 +15,11 @@ export interface ShipState {
   moving: boolean; // thrusting (its velocity is not zero)
   mine: boolean; // your own ship
   now: number; // ms, for idle animation
+  // art round 1 (a): what makes the thruster, hit flash and muzzle flash show. Still no aim: a muzzle flash takes the
+  // direction of a shot already fired (the laser on screen shows the same), and only for its first 0.1 s
+  vx?: number; vy?: number; // its velocity (thruster opposite it; none when 0)
+  hitAge?: number; hitDir?: number; hitTeam?: number; // s since the last hit, the side it came from, the shooter
+  fireAge?: number; fireDir?: number; // s since its last shot left the rim, and that shot's direction
 }
 export type ShipArt = (g: CanvasRenderingContext2D, s: ShipState) => void;
 

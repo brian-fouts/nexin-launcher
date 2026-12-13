@@ -555,6 +555,8 @@ export interface DrawnBolt {
   bx: number; by: number; tb: number; vx: number; vy: number;
   ox: number; oy: number; tf: number;
   x: number; y: number; // drawn position this frame
+  fx0: number; fy0: number; // where it was first drawn (the muzzle): the streak's tail never reaches back past it
+  dx: number; dy: number; // drawn flight direction this frame (reflected at a bounce wall face before the server says)
   seen: boolean; on: boolean;
 }
 export const BOLT_FADE_MS = 100;
@@ -570,7 +572,7 @@ export class BoltTracker {
   private seen = new Set<number>();
 
   private take(): DrawnBolt {
-    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, seen: false, on: true };
+    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, dx: 1, dy: 0, seen: false, on: true };
     b.on = true; b.ox = b.oy = 0; b.seen = false;
     this.list.push(b);
     return b;
@@ -583,13 +585,14 @@ export class BoltTracker {
     const d = Math.hypot(dirX, dirY) || 1, b = this.take();
     b.id = -1; b.seq = seq; b.own = true; b.tm = tm;
     b.bx = mx; b.by = my; b.tb = now; b.vx = (dirX / d) * speed; b.vy = (dirY / d) * speed; b.tf = now;
-    b.x = mx; b.y = my; this.lastFire = now;
+    b.x = mx; b.y = my; b.fx0 = mx; b.fy0 = my; this.lastFire = now;
     return b;
   }
 
   /** This frame's server bolts: rows [id, x, y, vx, vy, tm, seq?] placed `since` s after their snapshot. `shooter`
    *  finds the drawn muzzle for a new bolt (null: none, start on the server path). */
-  sync(rows: number[][], since: number, now: number, shooter: (row: number[], out: { x: number; y: number }) => boolean) {
+  sync(rows: number[][], since: number, now: number, shooter: (row: number[], out: { x: number; y: number }) => boolean,
+    grid?: TileGrid | null) {
     for (const b of this.list) b.seen = false;
     const m = { x: 0, y: 0 };
     for (const r of rows) {
@@ -611,7 +614,8 @@ export class BoltTracker {
         b = this.take();
         b.id = r[0]; b.seq = r.length > 6 ? r[6] : 0; b.own = false; b.tm = r[5];
         b.bx = sx; b.by = sy; b.tb = now; b.vx = r[3]; b.vy = r[4]; b.tf = now;
-        if (shooter(r, m)) { b.ox = m.x - sx; b.oy = m.y - sy; }
+        b.fx0 = sx; b.fy0 = sy;
+        if (shooter(r, m)) { b.ox = m.x - sx; b.oy = m.y - sy; b.fx0 = m.x; b.fy0 = m.y; }
       } else if (!b.own || b.vx !== r[3] || b.vy !== r[4]) {
         if (b.own) { // a bounce: follow the server path from here, fading the gap
           const px = this.posX(b, now), py = this.posY(b, now);
@@ -626,7 +630,15 @@ export class BoltTracker {
       if (b.id >= 0 && !b.seen) this.drop(i); // the server's bolt is gone (a hit or its range)
       else if (b.id < 0 && now - b.tb > BOLT_ORPHAN_MS) this.drop(i); // never confirmed
     }
-    for (const b of this.list) { b.x = this.posX(b, now); b.y = this.posY(b, now); }
+    for (const b of this.list) {
+      b.x = this.posX(b, now); b.y = this.posY(b, now);
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      b.dx = b.vx / sp; b.dy = b.vy / sp;
+      if (grid) { // art round 1 (c): the head stops at a wall face, reflects at a bounce wall face, never draws inside
+        clipShot(grid, b.bx + b.ox * this.fade(b, now), b.by + b.oy * this.fade(b, now), b.x, b.y, clipOut);
+        b.x = clipOut.x; b.y = clipOut.y; b.dx = clipOut.dx; b.dy = clipOut.dy;
+      }
+    }
   }
   private fade(b: DrawnBolt, now: number) { return Math.max(0, 1 - (now - b.tf) / BOLT_FADE_MS); }
   private posX(b: DrawnBolt, now: number) { return b.bx + (b.vx * (now - b.tb)) / 1000 + b.ox * this.fade(b, now); }
@@ -754,5 +766,53 @@ export function shrapnelLines(x: number, y: number, a: number, r: number[], out:
     const t = a + (2 * Math.PI * k) / n;
     out.push(x, y, x + Math.cos(t) * r[k], y + Math.sin(t) * r[k]);
   }
+  return out;
+}
+
+const clipOut = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 };
+/** A shot's drawn path from (x0, y0) to (x1, y1) through the grid (cell DDA): at a wall face the head stops there
+ *  (hit 1); at a bounce wall face ("%") it reflects at the angle of incidence and flies on for the rest of the way
+ *  (hit 2; up to 3 bounces). Low walls and space don't stop shots. Writes the head and its unit direction into `out`. */
+export function clipShot(grid: TileGrid, x0: number, y0: number, x1: number, y1: number,
+  out = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 }): { x: number; y: number; dx: number; dy: number; hit: number } {
+  const T = grid.tile, EPS = 0.01;
+  let x = x0, y = y0, vx = x1 - x0, vy = y1 - y0;
+  let left = Math.hypot(vx, vy);
+  out.hit = 0;
+  if (left < 1e-9) { out.x = x1; out.y = y1; return out; }
+  vx /= left; vy /= left;
+  const solidAt = (cx: number, cy: number) =>
+    cx < 0 || cy < 0 || cx >= grid.cols || cy >= grid.rows ? 1 : grid.solid[cy * grid.cols + cx];
+  const wardAt = (cx: number, cy: number) =>
+    cx >= 0 && cy >= 0 && cx < grid.cols && cy < grid.rows && grid.ward[cy * grid.cols + cx] === 1;
+  let cx = Math.floor(x / T), cy = Math.floor(y / T);
+  if (solidAt(cx, cy)) { out.x = x1; out.y = y1; out.dx = vx; out.dy = vy; return out; } // started inside: leave it
+  for (let bounces = 0; bounces <= 3;) {
+    const sx = vx > 0 ? 1 : -1, sy = vy > 0 ? 1 : -1;
+    let tx = vx !== 0 ? (((vx > 0 ? cx + 1 : cx) * T) - x) / vx : Infinity;
+    let ty = vy !== 0 ? (((vy > 0 ? cy + 1 : cy) * T) - y) / vy : Infinity;
+    const stepX = vx !== 0 ? T / Math.abs(vx) : Infinity, stepY = vy !== 0 ? T / Math.abs(vy) : Infinity;
+    let hit = false;
+    while (true) {
+      const t = Math.min(tx, ty);
+      if (t > left) { x += vx * left; y += vy * left; left = 0; break; }
+      const alongX = tx <= ty;
+      const nx = alongX ? cx + sx : cx, ny = alongX ? cy : cy + sy;
+      if (solidAt(nx, ny)) {
+        x += vx * t; y += vy * t; left -= t;
+        if (!wardAt(nx, ny) || bounces >= 3) { out.hit = 1; x -= vx * EPS; y -= vy * EPS; left = 0; hit = true; break; }
+        out.hit = 2;
+        if (alongX) vx = -vx; else vy = -vy;
+        x += vx * EPS; y += vy * EPS;
+        bounces++; hit = true;
+        break;
+      }
+      cx = nx; cy = ny;
+      if (alongX) tx += stepX; else ty += stepY;
+    }
+    if (!hit || left <= 0) break;
+    cx = Math.floor(x / T); cy = Math.floor(y / T);
+  }
+  out.x = x; out.y = y; out.dx = vx; out.dy = vy;
   return out;
 }

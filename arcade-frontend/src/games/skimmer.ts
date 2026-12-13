@@ -13,7 +13,7 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  CHUNK, DOT, clampAspect, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  CHUNK, DOT, NEUTRAL, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, clockText, deathText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
@@ -22,7 +22,11 @@ import {
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./skimmerShip";
-import { installShipArt } from "./skimmerShipArt";
+import { MUZZLE_S, installShipArt, setShipExtras } from "./skimmerShipArt";
+import {
+  NEUTRAL_FLAG, bakeArena, buildFxAtlas, buildGalaxyLayers, buildPlatformArt, drawArenaLive, drawExplosion, drawGrenade,
+  drawLaser, drawMissile, drawPuff, drawStand, drawToken, indexArena, type ArenaIndex, type Atlas, type Cam, type PlatformArt,
+} from "./skimmerArt/atlas";
 import { type GameClient, type GameCtx } from "./types";
 
 interface Static {
@@ -103,7 +107,27 @@ export default function skimmer(c: GameCtx): GameClient {
   };
   const wheel = new WheelSteps();
   const shipSt: ShipState = { x: 0, y: 0, team: 0, hp: 0, hpMax: 100, shield: false, pen: false, carrying: false,
-    moving: false, mine: false, now: 0 }; // reused every ship, every frame (C4)
+    moving: false, mine: false, now: 0, vx: 0, vy: 0, hitAge: 99, hitDir: 0, hitTeam: 0, fireAge: 99, fireDir: 0 }; // reused (C4)
+  // art round 1 (a): per ship, its last hit (from "hit" events) and its last shot leaving the rim (ms, performance clock)
+  const hits = new Map<string, { t: number; dir: number; tm: number }>();
+  const shots = new Map<string, { t: number; dir: number }>();
+  const noteShot = (id: string, dir: number) => { const o = shots.get(id); if (o) { o.t = performance.now(); o.dir = dir; } else shots.set(id, { t: performance.now(), dir }); };
+  // the artist's platform, FX and galaxy (docs/art/skimmer-skirmish.md "Built"); built once on the first frame with the
+  // arena; if they can't be built (no real canvas) the step-5 look stays
+  let fx: Atlas | null = null, plat: PlatformArt | null = null, arenaIx: ArenaIndex | null = null, artTried = false;
+  const camArt: Cam = { k: 1, ox: 0, oy: 0 };
+  const booms: { x: number; y: number; t0: number; r: number; seed: number; on: boolean }[] =
+    Array.from({ length: 12 }, () => ({ x: 0, y: 0, t0: 0, r: 0, seed: 0, on: false }));
+  const boom = (x: number, y: number, r: number) => {
+    const b = booms.find((o) => !o.on) ?? booms[0];
+    b.x = x; b.y = y; b.r = r; b.t0 = performance.now(); b.seed = Math.floor(Math.random() * 1000); b.on = true;
+  };
+  const puffs: { x: number; y: number; t0: number; seed: number; on: boolean }[] =
+    Array.from({ length: 96 }, () => ({ x: 0, y: 0, t0: 0, seed: 0, on: false }));
+  let puffAt = 0, puffSeed = 0;
+  const PUFF_MS = 420;
+  const switchTeam = new Int8Array(8).fill(-1);
+  const clip = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 };
   const bolts = new BoltTracker();
   const mz = { x: 0, y: 0 };
   let cursorHot = false, cursorSet = false;
@@ -123,6 +147,7 @@ export default function skimmer(c: GameCtx): GameClient {
     }
     if (!best) return false;
     out.x = best.x + ux * (PHYS.radius + 2); out.y = best.y + uy * (PHYS.radius + 2);
+    noteShot(best.id, Math.atan2(uy, ux)); // its muzzle flash (art round 1 a)
     return true;
   };
   (window as any).__skimPerf = perf;
@@ -164,15 +189,19 @@ export default function skimmer(c: GameCtx): GameClient {
   // the map); rows are reused, text set with textContent only
   // the minimap (owner rule 23): in the bottom panel (fixed size), never over the map: the platform around you out to
   // the influence box, your ship, the dots the server sends, flags / stands and your screen's rectangle
+  const miniBoxEl = document.createElement("div"); // a flex box (the HUD's canvases are positioned: this holds its place)
+  miniBoxEl.style.cssText = "flex:none;position:relative;width:280px;height:100%;margin-left:auto;background:#05060c;" +
+    "border:1px solid #2a2f3a;border-radius:2px;overflow:hidden";
   const mini = document.createElement("canvas");
   mini.classList.add("sk-mini");
-  mini.style.cssText = "flex:none;width:168px;height:100%;margin:0 8px;background:#05060c;border:1px solid #2a2f3a;border-radius:2px";
-  shell.bar.el.append(mini);
+  mini.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%";
+  miniBoxEl.append(mini);
+  shell.bar.el.append(miniBoxEl);
   let miniMap: HTMLCanvasElement | null = null; // the whole platform at 2 px per tile, built once
   const miniBox = { x: 0, y: 0, w: 0, h: 0 }, miniFit = { s: 1, ox: 0, oy: 0 };
   const paintMini = (g: any) => {
     if (!st) return;
-    const mw = Math.max(1, Math.round(mini.clientWidth || 168)), mh = Math.max(1, Math.round(mini.clientHeight || 80));
+    const mw = Math.max(1, Math.round(mini.clientWidth || 280)), mh = Math.max(1, Math.round(mini.clientHeight || 80));
     if (mini.width !== mw) mini.width = mw;
     if (mini.height !== mh) mini.height = mh;
     const m2 = mini.getContext("2d");
@@ -218,7 +247,7 @@ export default function skimmer(c: GameCtx): GameClient {
 
   const board = document.createElement("div");
   board.classList.add("sk-board");
-  board.style.cssText = "margin-left:auto;flex:none;width:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;" +
+  board.style.cssText = "flex:none;width:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;" +
     "font:600 11px system-ui,sans-serif;color:#e8e4da";
   const boardHead = document.createElement("div");
   boardHead.style.cssText = "font-size:13px;margin-bottom:2px";
@@ -263,6 +292,7 @@ export default function skimmer(c: GameCtx): GameClient {
         bolts.ready(t, (st.bolt_cd ?? 0.2) * 1000 + 5, lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
       bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 800, lastMe.tm, t);
+      if (lastMe.id) noteShot(lastMe.id, Math.atan2(aim.y - drawnMe.y, aim.x - drawnMe.x));
     }
     const out = { ...cmd, aspect, ...extra };
     c.send(out as unknown as Record<string, unknown>);
@@ -330,6 +360,25 @@ export default function skimmer(c: GameCtx): GameClient {
     }
   };
 
+  /** The one-time art builds on the first frames: the artist's galaxy (the step-5 one if it can't be built), then,
+   *  with the arena known, the platform and FX atlases (if they can't be built, the step-5 look stays). */
+  function loadArt(g2: CanvasRenderingContext2D) {
+    if (!galaxy) {
+      try { galaxy = buildGalaxyLayers(g2); } catch { galaxy = null; }
+      if (!galaxy || !galaxy.length) galaxy = buildGalaxy(g2, () => document.createElement("canvas"));
+      perf.layers = galaxy.length;
+    }
+    if (artTried || !st) return;
+    artTried = true;
+    try {
+      plat = buildPlatformArt();
+      fx = buildFxAtlas([0, 1]);
+      arenaIx = indexArena({ grid: st.grid, tile: st.tile, stands: st.stands, neutral: st.neutral ?? null, capture_r: st.capture_r });
+      setShipExtras(fx, plat);
+      chunks = []; // re-bake with the art
+    } catch { plat = null; fx = null; arenaIx = null; }
+  }
+
   // ------------------------------------------------------------------------------- the arena, drawn once (C1)
   function buildChunks(dprZoom: number) {
     if (!st) return;
@@ -349,7 +398,8 @@ export default function skimmer(c: GameCtx): GameClient {
       cv.height = Math.ceil(r.h * s);
       const g = cv.getContext("2d")!;
       g.setTransform(s, 0, 0, s, -r.x * s, -r.y * s);
-      drawTiles(g, r);
+      if (plat) bakeArena(g, r, { grid: st!.grid, tile: st!.tile, stands: st!.stands, neutral: st!.neutral ?? null, capture_r: st!.capture_r }, plat);
+      else drawTiles(g, r);
       bytes += cv.width * cv.height * 4;
       return { ...r, w: cv.width / s, h: cv.height / s, cv }; // blit the canvas at its exact scale
     });
@@ -503,8 +553,12 @@ export default function skimmer(c: GameCtx): GameClient {
     const o = shipSt;
     o.x = s.x; o.y = s.y; o.team = s.tm; o.hp = s.hp; o.hpMax = st?.hp ?? 100; o.shield = s.sh; o.pen = false;
     o.carrying = s.fl >= 0; o.moving = s.vx !== 0 || s.vy !== 0; o.mine = mine; o.now = now;
+    o.vx = s.vx; o.vy = s.vy;
+    const pn = performance.now(), hi = hits.get(s.id), sh = shots.get(s.id);
+    o.hitAge = hi ? (pn - hi.t) / 1000 : 99; o.hitDir = hi ? hi.dir : 0; o.hitTeam = hi ? hi.tm : 0;
+    o.fireAge = sh ? (pn - sh.t) / 1000 : 99; o.fireDir = sh && o.fireAge < MUZZLE_S ? sh.dir : 0;
     drawShip(g2, o);
-    drawCarry(g2, s, now);
+    if (!plat) drawCarry(g2, s, now); // the art ship orbits the carried token itself
   }
 
   /** The banner a carrier tows (bigger than the sail: a carrier is seen first); step 5 replaces it. */
@@ -551,14 +605,66 @@ export default function skimmer(c: GameCtx): GameClient {
     g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(x, y); g2.stroke();
   }
 
+  /** Missiles (with a pooled smoke trail), grenades, explosions: the artist's FX atlas. */
+  function drawSpecialsArt(g2: CanvasRenderingContext2D, g: any, since: number) {
+    const pn = performance.now(), tsec = pn / 1000;
+    for (let i = 0; i < puffs.length; i++) {
+      const p = puffs[i];
+      if (!p.on) continue;
+      if (pn - p.t0 >= PUFF_MS) { p.on = false; continue; }
+      drawPuff(g2, fx!, p.x, p.y, (pn - p.t0) / 1000, PUFF_MS / 1000, p.seed, camArt);
+    }
+    const lay = pn - puffAt >= 30;
+    if (lay) puffAt = pn;
+    const ws: number[][] = g.w ?? [];
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i]; // [id, x, y, a, tm]
+      wispAt(w, since, st?.seeker_speed ?? 800, bolt);
+      if (grid) { clipShot(grid, w[1], w[2], bolt.x, bolt.y, clip); bolt.x = clip.x; bolt.y = clip.y; }
+      drawMissile(g2, fx!, w[4], bolt.x, bolt.y, w[3], tsec, camArt);
+      if (lay) {
+        const p = puffs.find((o) => !o.on);
+        if (p) { p.x = bolt.x - Math.cos(w[3]) * 7; p.y = bolt.y - Math.sin(w[3]) * 7; p.t0 = pn; p.seed = puffSeed++ % 1000; p.on = true; }
+      }
+    }
+    const fs: number[][] = g.g ?? [];
+    for (let i = 0; i < fs.length; i++) {
+      const f = fs[i]; // [id, x, y, vx, vy, tm]: flies straight over low walls and space to the aimed point
+      boltAt(f, since, bolt);
+      drawGrenade(g2, fx!, bolt.x - f[3] * 0.3, bolt.y - f[4] * 0.3, bolt.x, bolt.y, 1, tsec, camArt);
+    }
+    for (let i = 0; i < booms.length; i++) {
+      const b = booms[i];
+      if (!b.on) continue;
+      const u = (pn - b.t0) / 1000;
+      if (u >= 3) { b.on = false; continue; }
+      drawExplosion(g2, fx!, b.x, b.y, b.r, u, b.seed, camArt);
+    }
+    for (let i = 0; i < shards.length; i++) { // the grenade's 16 shrapnel streaks
+      const sh = shards[i];
+      if (!sh.on) continue;
+      const q = (pn - sh.t0) / SHARD_MS;
+      if (q >= 1) { sh.on = false; continue; }
+      const p = sh.pts;
+      g2.globalAlpha = 0.9 * (1 - q); g2.strokeStyle = "#ffd27a"; g2.lineWidth = 1.4;
+      g2.beginPath();
+      for (let j = 0; j < p.length; j += 4) { g2.moveTo(p[j], p[j + 1]); g2.lineTo(p[j + 2], p[j + 3]); }
+      g2.stroke();
+    }
+    g2.globalAlpha = 1;
+  }
+
   function drawSpecials(g2: CanvasRenderingContext2D, g: any, since: number) {
     // ricochets: drawn like the laser, flown on between snapshots
     const rs: number[][] = g.r ?? [];
     for (let i = 0; i < rs.length; i++) {
       const r = rs[i]; // [id, x, y, vx, vy, tm]
       boltAt(r, since, bolt);
-      streak(g2, bolt.x, bolt.y, r[3], r[4], r[5], STREAK);
+      if (grid) clipShot(grid, r[1], r[2], bolt.x, bolt.y, clip); else { clip.x = bolt.x; clip.y = bolt.y; clip.dx = r[3]; clip.dy = r[4]; }
+      if (fx) drawLaser(g2, fx, r[5], clip.x, clip.y, Math.atan2(clip.dy, clip.dx), 40, camArt);
+      else streak(g2, clip.x, clip.y, clip.dx, clip.dy, r[5], STREAK);
     }
+    if (fx) { drawSpecialsArt(g2, g, since); return; }
     // missiles: a dark body with a team-colour nose and a smoke trail
     const ws: number[][] = g.w ?? [];
     for (let i = 0; i < ws.length; i++) {
@@ -613,7 +719,11 @@ export default function skimmer(c: GameCtx): GameClient {
   function onEvents(evs: any[], me: any, now: number) {
     for (const e of evs) {
       if (e.k === "shot") play("zap1|zap2", { vol: e.pid === me?.id ? 0.18 : 0.08, gap: 0.05 });
-      else if (e.k === "hit") { burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300); play("thud1|thud2", { vol: 0.3 }); }
+      else if (e.k === "hit") {
+        burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300); play("thud1|thud2", { vol: 0.3 });
+        const v = e.pid != null ? drawnShips.find((d) => d.id === e.pid) : undefined;
+        if (v) hits.set(v.id, { t: performance.now(), dir: Math.atan2(e.y - v.y, e.x - v.x), tm: e.tm ?? 0 });
+      }
       else if (e.k === "puff") burst(e.x, e.y, "rgba(200,190,170,.9)", 5, 50, 260, 1.6);
       else if (e.k === "ward") burst(e.x, e.y, MAGIC, 6, 70, 260);
       else if (e.k === "spawn") { if (e.x != null) burst(e.x, e.y, MAGIC, 10, 60, 450); }
@@ -633,9 +743,13 @@ export default function skimmer(c: GameCtx): GameClient {
       else if (e.k === "ric") play("zap1|zap2", { vol: e.pid === me?.id ? 0.3 : 0.12, gap: 0.05 });
       else if (e.k === "wisp") play("whoosh2", { vol: e.pid === me?.id ? 0.25 : 0.1, gap: 0.05 });
       else if (e.k === "toss") play("whoosh2", { vol: e.pid === me?.id ? 0.2 : 0.08, gap: 0.05 });
-      else if (e.k === "blast") { burst(e.x, e.y, "#ffb060", 10, 80, 320, 2); play("thud1|thud2", { vol: 0.25 }); }
+      else if (e.k === "blast") {
+        if (fx) boom(e.x, e.y, 32); else burst(e.x, e.y, "#ffb060", 10, 80, 320, 2);
+        play("thud1|thud2", { vol: 0.25 });
+      }
       else if (e.k === "burst") {
-        burst(e.x, e.y, "#ff9a3c", 18, 130, 480, 3); burst(e.x, e.y, "#ffd27a", 8, 60, 360, 2); play("boom2", { vol: 0.3 });
+        if (fx) boom(e.x, e.y, 48); else { burst(e.x, e.y, "#ff9a3c", 18, 130, 480, 3); burst(e.x, e.y, "#ffd27a", 8, 60, 360, 2); }
+        play("boom2", { vol: 0.3 });
         if (Array.isArray(e.r) && e.r.length) {
           const sh = shards.find((x) => !x.on) ?? shards[0];
           shrapnelLines(e.x, e.y, e.a ?? 0, e.r, sh.pts); sh.t0 = performance.now(); sh.tm = e.tm ?? 0; sh.on = true;
@@ -726,7 +840,7 @@ export default function skimmer(c: GameCtx): GameClient {
       g2.setTransform(dpr, 0, 0, dpr, 0, 0);
       g2.fillStyle = "#04050b"; // deep space under the galaxy layers
       g2.fillRect(0, 0, w, h);
-      if (!galaxy) { galaxy = buildGalaxy(g2, () => document.createElement("canvas")); perf.layers = galaxy.length; }
+      if (!galaxy || (!artTried && st)) loadArt(g2); // the one-time builds (load time, V6)
       if (!snaps.pairInto(now, pr) || !st) return;
       const b = pr.b;
       const g = b;
@@ -757,7 +871,7 @@ export default function skimmer(c: GameCtx): GameClient {
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - n0);
       // arena: the galaxy behind (one pattern fill per layer), then the on-screen platform chunks
       const a0 = performance.now();
-      drawGalaxy(g2, galaxy, cam.x, cam.y, zoom, w, h);
+      if (galaxy) drawGalaxy(g2, galaxy, cam.x, cam.y, zoom, w, h);
       buildChunks(zoom * dpr);
       g2.save();
       g2.scale(zoom, zoom);
@@ -766,16 +880,35 @@ export default function skimmer(c: GameCtx): GameClient {
         if (ch.x + ch.w < view.x || ch.x > view.x + view.w || ch.y + ch.h < view.y || ch.y > view.y + view.h) continue;
         g2.drawImage(ch.cv, ch.x, ch.y, ch.w, ch.h);
       }
+      const k = zoom * dpr;
+      camArt.k = k; camArt.ox = -view.x * k; camArt.oy = -view.y * k;
+      const tsec = now / 1000;
+      if (plat && arenaIx) {
+        if (g.ob) for (let i = 0; i < switchTeam.length; i++) switchTeam[i] = i < g.ob.length ? g.ob[i][0] : -1;
+        drawArenaLive(g2, plat, arenaIx, st.tile, tsec, view.x, view.y, view.x + view.w, view.y + view.h, camArt, switchTeam);
+      }
       perf.ms.arena = 0.9 * perf.ms.arena + 0.1 * (performance.now() - a0);
-      // banners, skiffs, bolts
+      // flags, ships, shots
       const s0 = performance.now();
-      for (const fl of g.fl) drawBanner(g2, fl, now);
+      if (plat) {
+        const home = [false, false, false];
+        for (const fl of g.fl) {
+          const tm = fl.tm === NEUTRAL ? NEUTRAL_FLAG : fl.tm;
+          if (fl.st === "home") home[fl.tm === NEUTRAL ? 2 : fl.tm] = true;
+          else if (fl.st === "dropped" && fl.x != null) drawToken(g2, plat, tm, fl.x, fl.y, tsec, camArt);
+        }
+        st.stands.forEach(([sx, sy], t) => drawStand(g2, plat!, t, sx, sy, home[t], tsec, camArt));
+        if (st.neutral) drawStand(g2, plat, NEUTRAL_FLAG, st.neutral[0], st.neutral[1], home[2], tsec, camArt);
+      } else for (const fl of g.fl) drawBanner(g2, fl, now);
       drawObelisks(g2, g.ob, now);
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
-      bolts.sync(g.b, since, performance.now(), shooterAt);
-      for (const bo of bolts.list) streak(g2, bo.x, bo.y, bo.vx, bo.vy, bo.tm, STREAK);
+      bolts.sync(g.b, since, performance.now(), shooterAt, grid);
+      for (const bo of bolts.list) {
+        if (fx) drawLaser(g2, fx, bo.tm, bo.x, bo.y, Math.atan2(bo.dy, bo.dx), Math.hypot(bo.x - bo.fx0, bo.y - bo.fy0), camArt);
+        else streak(g2, bo.x, bo.y, bo.dx, bo.dy, bo.tm, STREAK);
+      }
       drawSpecials(g2, g, since);
       // names (world labels: no bars over ships, v2 step 6)
       g2.font = "600 11px system-ui, sans-serif";

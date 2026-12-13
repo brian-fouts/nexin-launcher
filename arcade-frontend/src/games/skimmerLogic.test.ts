@@ -508,3 +508,24 @@ describe("view boxes and the minimap (owner rules 22-23)", () => {
     expect(bl.blend([s("a", 10), s("b", 400)], [s("a", 20)], 0.5).map((x) => x.id)).toEqual(["a"]);
   });
 });
+
+import { TileGrid as TG, clipShot } from "./skimmerLogic";
+
+describe("a shot's head never draws inside a wall (art round 1 c)", () => {
+  const g = new TG(["......", "......", "....%.", "....#.", "......"], 32);
+  it("stops at a wall face", () => {
+    const o = clipShot(g, 16, 112, 200, 112);
+    expect(o.hit).toBe(1); expect(o.x).toBeCloseTo(128, 1); expect(o.y).toBe(112);
+  });
+  it("reflects at a bounce wall face at the angle of incidence and flies on", () => {
+    const o = clipShot(g, 16, 80, 168, 80); // 112 to the face, 40 more back
+    expect(o.hit).toBe(2); expect(o.x).toBeCloseTo(128 - 40, 1); expect(o.dx).toBe(-1);
+    const d = clipShot(g, 100, 50, 140, 90); // diagonal into the % cell's left face at (128, 78)
+    expect(d.hit).toBe(2); expect(d.dx).toBeCloseTo(-Math.SQRT1_2); expect(d.dy).toBeCloseTo(Math.SQRT1_2);
+    expect(d.x).toBeLessThan(128);
+  });
+  it("open floor: untouched", () => {
+    const o = clipShot(g, 10, 10, 100, 20);
+    expect([o.hit, o.x, o.y]).toEqual([0, 100, 20]);
+  });
+});
