@@ -731,7 +731,7 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   Gate 6 is 0 because both bounce walls sit >= 15 tiles from a stand; a synthetic `%` on the parapet corner makes
   the check fire (test). Space names: a test bans chasm/rift/rampart/rune/banner/portal stone/ley in the shown arena
   names, every blurb (dev ones reworded) and the lobby labels. Client: `TileGrid` reads `~` as low (prediction stops
-  at space); drawing `~` as space over the galaxy is step 5 (skimmer.ts still floors it).
+  at space); step 5 (84d87281) already draws `~` and `o` as open space over the galaxy.
 
 - v2 step 5 (game-dev 2026-12-13): uncapped follow camera + space backdrop. `gameZoom(h)` lost its cover term
   (24 tiles tall, always) and `clampCamera` is gone: the follow camera's centre is your ship everywhere, so past the
