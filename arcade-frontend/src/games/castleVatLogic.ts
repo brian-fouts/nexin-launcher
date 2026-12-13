@@ -46,6 +46,66 @@ export function vatTexel(v: number, f: number, width: number, rowsPerFrame: numb
   return [v % width, f * rowsPerFrame + Math.floor(v / width)];
 }
 
+/** PERF-1 (docs/tech/castle-squabble.md): the packed VAT is one RGBA16UI texture, texel (vertex v, frame f) at linear
+ *  index f x verts + v (no row padding per frame): [width, height] of the smallest such texture, power-of-two wide,
+ *  within `maxSize`. */
+export function vatPacked(verts: number, frames: number, maxSize = 4096): [number, number] {
+  const n = Math.max(1, verts * frames);
+  let width = Math.min(maxSize, 2 ** Math.ceil(Math.log2(Math.sqrt(n))));
+  while (Math.ceil(n / width) > maxSize && width < maxSize) width *= 2;
+  const height = Math.ceil(n / width);
+  if (height > maxSize) throw new Error(`castleVat: ${verts} vertices x ${frames} frames do not fit ${maxSize}²`);
+  return [width, height];
+}
+
+/** Where texel (vertex v, frame f) of a packed VAT (`verts` vertices a frame, `width` wide) sits (the shader's vatAt). */
+export function vatPackedTexel(v: number, f: number, verts: number, width: number): [number, number] {
+  const i = f * verts + v;
+  return [i % width, Math.floor(i / width)];
+}
+
+/** A unit normal as 16 bits: octahedral, 8 bits a component (low byte x, high byte y). The shader's vatOct decodes it. */
+export function octEncode(x: number, y: number, z: number): number {
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+  let u = x / l, v = y / l;
+  if (z < 0) { const a = (1 - Math.abs(v)) * (u >= 0 ? 1 : -1), b = (1 - Math.abs(u)) * (v >= 0 ? 1 : -1); u = a; v = b; }
+  const q = (t: number) => Math.min(255, Math.max(0, Math.round((t * 0.5 + 0.5) * 255)));
+  return q(u) | (q(v) << 8);
+}
+
+/** octEncode's inverse, as the shader does it (unit length). */
+export function octDecode(e: number): [number, number, number] {
+  let x = ((e & 255) / 255) * 2 - 1, y = ((e >> 8) / 255) * 2 - 1;
+  const z = 1 - Math.abs(x) - Math.abs(y), t = Math.max(-z, 0);
+  x += x >= 0 ? -t : t; y += y >= 0 ? -t : t;
+  const l = Math.hypot(x, y, z) || 1;
+  return [x / l, y / l, z / l];
+}
+
+/** The GLSL of octDecode (the shader's twin; keep them equal). */
+export const OCT_GLSL = `vec3 vatOct(uint e) {
+  vec2 o = vec2(float(e & 255u), float(e >> 8u)) / 255.0 * 2.0 - 1.0;
+  vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y));
+  float t = max(-n.z, 0.0);
+  n.x += n.x >= 0.0 ? -t : t; n.y += n.y >= 0.0 ? -t : t;
+  return normalize(n);
+}`;
+
+/** Vertices that always land on the same spot share one VAT column (PERF-1: glTF splits vertices at uv seams; their
+ *  bind position, normal, skin and mesh are equal, so every baked frame is too). `key(i)` = that identity; returns
+ *  each vertex's column and the column count. */
+export function shareColumns(count: number, key: (i: number) => string): { col: Int32Array; n: number } {
+  const col = new Int32Array(count), seen = new Map<string, number>();
+  let n = 0;
+  for (let i = 0; i < count; i++) {
+    const k = key(i);
+    let c = seen.get(k);
+    if (c == null) seen.set(k, (c = n++));
+    col[i] = c;
+  }
+  return { col, n };
+}
+
 /** A texture shape for `verts` vertices x `frames` frames within `maxSize`: [width, rowsPerFrame, height]. */
 export function vatShape(verts: number, frames: number, maxSize = 4096): [number, number, number] {
   let width = Math.min(Math.max(1, verts), 1024);

@@ -439,6 +439,29 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
   battle LOD on the march row); (b) unit draw calls ≤ 30 at the bench (merge per-kind pieces: weapon, ring, tier into
   the body batch); (c) units ms ≤ 4 at game zoom. No further unit-art additions until (a)-(c) are reported.
 
+### PERF-1 result (game-dev, 2026-12-13): (a)-(c) met, looks unchanged
+
+Bench: castle-bench.mjs, game zoom, 4x CPU throttle, M2 GPU, unit art loaded.
+
+| | before | after |
+|---|---|---|
+| (a) VAT, all 9 kinds | 59.14 MB (Harpy 13.18, Orc Grunt 6.61, Centaur 3.34) | **25.32 MB** (Harpy 5.69, Orc Grunt 2.54, Centaur 1.62) |
+| (b) units-group calls | 47.1-47.3 | **28.1-28.2** (kind draws 33 → 14) |
+| (c) units ms | 4.90-4.96 | **2.03-2.83** (map zoom 3.49) |
+
+- VAT: one RGBA16UI texture a kind, packed with no row padding: xyz as half floats, the normal octahedral in 16 bits
+  (round trip < 1°; was 3 x 8-bit in a second texture). Vertices split only at uv seams (same mesh, position, normal,
+  skin) share one column. Frame rates and rows unchanged: no motion change.
+- Draws: a kind's materials that differ only in colour, roughness, metalness, emissive, normal scale, paint or which
+  texture share one draw (castleVatMerge.ts; flat `aMat` index into uniform arrays, every texture sampled and the
+  member's picked). Untextured members stay apart from textured ones (and from normal-mapped untextured ones): merged,
+  the Orc Grunt's axe and the Centaur's hooves rendered up to 47/255 off on 1-1.5 % of pixels (cause not found), so not
+  shipped. Old-vs-new A/B render of each kind, same 150 steps, levels 1 and 10: ≤ 0.07 % of lit pixels differ by more
+  than 8/255 (the normal encoding), means 0-0.38/255. stretch-check, hold-check, vat-check, nan-check pass.
+- Units ms: off-screen Catapult Wagons are no longer posed into the batches (state and wreck falls still advance).
+- Bench P5 limit (26) still fails at 28.1: the PERF-1 target was ≤ 30. Map zoom fails P2 triangles (1.54 M), which
+  this change does not touch (same geometry).
+
 ### Review: long map step 4, camera jumps + front marker (20938924, febf914c; cto mode=review, 2026-12-13): PASS
 
 - M9 PASS: jump/pan state (`newJump`, `pan`, `newPlace`) made once and mutated; `FrontTracker` uses fixed

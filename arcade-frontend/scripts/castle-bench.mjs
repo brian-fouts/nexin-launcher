@@ -65,7 +65,7 @@ async function main() {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const s = (m, p) => send(m, p, sessionId);
-  const evalJs = async (expr) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
+  const evalJs = async (expr, awaitPromise = false) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise })).result.value;
   await s("Page.enable");
   await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
   await s("Page.navigate", { url });
@@ -105,8 +105,8 @@ async function main() {
     const { data } = await s("Page.captureScreenshot", { format: "png" });
     writeFileSync(shot, Buffer.from(data, "base64"));
   }
-  // --probe <file.js>: an expression run in the page after the measurement, its value printed (a look inside)
-  if (arg("probe", null)) console.log("probe:", JSON.stringify(await evalJs(readFileSync(arg("probe"), "utf8"))));
+  // --probe <file.js>: an expression run in the page after the measurement, its value (awaited if a promise) printed
+  if (arg("probe", null)) console.log("probe:", JSON.stringify(await evalJs(readFileSync(arg("probe"), "utf8"), true)));
   const mean = (f) => samples.reduce((a, x) => a + (f(x) ?? 0), 0) / samples.length;
   const r2 = (v) => Math.round(v * 100) / 100;
   const last = samples[samples.length - 1];

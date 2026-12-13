@@ -64,17 +64,17 @@ async function run() {
     { // the baked positions in the browser: non-finite texels and the largest value per clip block (debugging aid)
       const h = (units as any).hordes.get(kind), img = h?.baked?.pos.image;
       if (img) {
-        const d = img.data as Uint16Array, W = img.width, R = h.baked.rowsPerFrame;
+        const d = img.data as Uint16Array, U = h.baked.verts; // packed: texel (vertex v, frame f) at index f x U + v
         for (const c of h.baked.clips) {
           let bad = 0, mx = 0;
-          for (let y = c.start * R; y < (c.start + c.frames + 1) * R && y < img.height; y++) for (let x = 0; x < W * 4; x++) {
-            if ((x & 3) === 3) continue;
-            const v = THREE.DataUtils.fromHalfFloat(d[y * W * 4 + x]);
+          for (let i = c.start * U * 4; i < (c.start + c.frames + 1) * U * 4 && i < d.length; i++) {
+            if ((i & 3) === 3) continue;
+            const v = THREE.DataUtils.fromHalfFloat(d[i]);
             if (!Number.isFinite(v)) bad++; else mx = Math.max(mx, Math.abs(v));
           }
           log.push(`clip start ${c.start} frames ${c.frames}: bad ${bad} max ${mx.toFixed(2)}`);
         }
-        log.push(`mats ${h.baked.materials.map((m: any) => `${m.name}:${m.type}:t${m.transparent}:o${m.opacity}:v${m.visible}`).join(" ")}`);
+        log.push(`mats ${h.baked.draws.flatMap((dr: any) => dr.members).map((m: any) => `${m.name}:${m.type}:t${m.transparent}:o${m.opacity}:v${m.visible}`).join(" ")}`);
       }
     }
     const c = document.createElement("canvas");

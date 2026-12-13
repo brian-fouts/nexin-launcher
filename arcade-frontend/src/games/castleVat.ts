@@ -10,8 +10,9 @@ import { CORPSE, gaitRate, loadCharacter, yawFor, type RosterEntry } from "../td
 import { FLIER_PITCH, MARCH_STRIDE, castleGaitRate, easePitch, flierBob, flierPitchTarget, flierRate, marchShare, marching } from "./castleUnitsLogic";
 import type { CastleDraw } from "./castleUnitLists";
 import { TIER_FRAG, TIER_FRAG_DECL, TIER_PAINT_FRAG, armourMask, flierRate as levelFlierRate, tierUniforms } from "./castleUnitTier";
-import { MARCH_FPS, UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startClip, stepAnim, switchGait, vatFrame, vatRows,
-  vatShape, type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
+import { MARCH_FPS, OCT_GLSL, UnitRoster, VAT_FPS, bakeTime, layoutClips, octEncode, onRect, resetAnim, shareColumns, startClip, stepAnim,
+  switchGait, vatFrame, vatPacked, vatRows, type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
+import { MAP_KINDS, mapSlots, matDesc, mergeGroups, pickGlsl, slotUniform, texId, type MapKind } from "./castleVatMerge";
 import { MARCH_LOOKS, gaitProfile, marchClip, stowSpareArrow } from "./marchClips";
 
 const MOVE = 0, ATK = 1, DIE = 2;
@@ -25,15 +26,22 @@ export const MARCH = 3;
  *  kind whose model has the clip (hasShriek): others bake no extra rows. */
 export const SHRIEK = 3;
 
-/** What a bake makes: the merged geometry (one group per material), its materials and the two textures. */
-type Baked = { geometry: THREE.BufferGeometry; materials: THREE.Material[]; pos: THREE.DataTexture; nrm: THREE.DataTexture;
-  width: number; rowsPerFrame: number; clips: VatClip[]; bytes: number };
+/** One draw of a kind: its materials (one, or several merged: castleVatMerge.ts; the geometry's `aMat` says which a
+ *  vertex is) and, merged, each map kind's textures and every member's slot in them. */
+export type VatDraw = { members: THREE.Material[]; slots: Record<MapKind, { textures: THREE.Texture[]; slot: number[] }> };
+
+/** What a bake makes: the merged geometry (one group per draw), its draws and the VAT (PERF-1: one RGBA16UI texture,
+ *  texel = position as three half floats + the normal octahedral in 16 bits; `verts` columns a frame, vertices that
+ *  always share a spot share a column). */
+type Baked = { geometry: THREE.BufferGeometry; draws: VatDraw[]; pos: THREE.DataTexture; width: number; verts: number;
+  clips: VatClip[]; bytes: number };
 
 /** Poses `model` through `clips` (null: not in this model: the move clip stands in) and bakes the VAT. Positions are in
  *  heights (divided by `unit`), so an instance's scale is its height. `file`: the model's name, for its armour mask
- *  (castleUnitTier.ts ARMOUR; the `aArmor` vertex attribute). `fps`: a clip's own bake rate (the march clip's 30). */
+ *  (castleUnitTier.ts ARMOUR; the `aArmor` vertex attribute). `fps`: a clip's own bake rate (the march clip's 30).
+ *  `merge`: materials that can share a draw do (PERF-1; false: one draw per material, as before). */
 export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | null)[], unit: number, loops: boolean[], maxSize: number, file = "",
-  fps: (number | undefined)[] = []): Baked {
+  fps: (number | undefined)[] = [], merge = true): Baked {
   model.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = [];
   model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible) meshes.push(m); });
@@ -48,11 +56,8 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   }
   const layout = layoutClips(clips.map((c, i) => ({ duration: (c ?? clips[0])!.duration, loop: loops[i], fps: fps[i] })), VAT_FPS);
   const F = vatRows(layout);
-  const [W, R, H] = vatShape(V, F, maxSize);
-  const posData = new Uint16Array(W * H * 4);
-  const nrmData = new Uint8Array(W * H * 4);
   // rest attributes, bind-space positions/normals (bindMatrix applied once) for the skinned meshes
-  const restPos = new Float32Array(V * 3), uv = new Float32Array(V * 2), col = new Float32Array(V * 3).fill(1), vid = new Float32Array(V);
+  const restPos = new Float32Array(V * 3), uv = new Float32Array(V * 2), col3 = new Float32Array(V * 3).fill(1), vid = new Float32Array(V);
   const bindP: Float32Array[] = [], bindN: Float32Array[] = [];
   meshes.forEach((m, mi) => {
     const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, o = offs[mi];
@@ -68,12 +73,27 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
       if (n) w.fromBufferAttribute(n, i); else w.set(0, 1, 0);
       if (nb) w.applyMatrix3(nb);
       bn[i * 3] = w.x; bn[i * 3 + 1] = w.y; bn[i * 3 + 2] = w.z;
-      vid[o + i] = o + i;
       if (g.attributes.uv) { uv[(o + i) * 2] = g.attributes.uv.getX(i); uv[(o + i) * 2 + 1] = g.attributes.uv.getY(i); }
-      if (g.attributes.color) { const c = g.attributes.color; col[(o + i) * 3] = c.getX(i); col[(o + i) * 3 + 1] = c.getY(i); col[(o + i) * 3 + 2] = c.getZ(i); }
+      if (g.attributes.color) { const c = g.attributes.color; col3[(o + i) * 3] = c.getX(i); col3[(o + i) * 3 + 1] = c.getY(i); col3[(o + i) * 3 + 2] = c.getZ(i); }
     }
     bindP.push(bp); bindN.push(bn);
   });
+  // vertices split only by uv or material (same mesh, bind position, normal and skin) always land on the same spot:
+  // one VAT column (PERF-1: the bake is the same, the texture smaller)
+  const meshOf = new Int32Array(V);
+  meshes.forEach((m, mi) => meshOf.fill(mi, offs[mi], offs[mi] + m.geometry.attributes.position.count));
+  const { col, n: U } = shareColumns(V, (vtx) => {
+    const mi = meshOf[vtx], i = vtx - offs[mi], g = meshes[mi].geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const bp = bindP[mi], bn = bindN[mi];
+    let k = `${mi}|${bp[i * 3]},${bp[i * 3 + 1]},${bp[i * 3 + 2]}|${bn[i * 3]},${bn[i * 3 + 1]},${bn[i * 3 + 2]}`;
+    if (si && sw) for (let c = 0; c < 4; c++) k += `|${si.getComponent(i, c)}:${sw.getComponent(i, c)}`;
+    return k;
+  });
+  for (let v = 0; v < V; v++) vid[v] = col[v];
+  const first = new Uint8Array(V); // the vertex that writes its column
+  { const done = new Uint8Array(U); for (let v = 0; v < V; v++) if (!done[col[v]]) { done[col[v]] = 1; first[v] = 1; } }
+  const [W, H] = vatPacked(U, F, maxSize);
+  const posData = new Uint16Array(W * H * 4);
   // pose every frame of every clip and write the skinned vertices
   const mixer = new THREE.AnimationMixer(model);
   const S = new Float32Array(16), A = new THREE.Matrix4(), An = new THREE.Matrix3();
@@ -87,6 +107,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
       const si = sk?.geometry.attributes.skinIndex, sw = sk?.geometry.attributes.skinWeight;
       const bp = bindP[mi], bn = bindN[mi], o = offs[mi], cnt = bp.length / 3;
       for (let i = 0; i < cnt; i++) {
+        if (!first[o + i]) continue;
         let px = bp[i * 3], py = bp[i * 3 + 1], pz = bp[i * 3 + 2], nx = bn[i * 3], ny = bn[i * 3 + 1], nz = bn[i * 3 + 2];
         if (sk && bm && si && sw) {
           S.fill(0);
@@ -105,11 +126,9 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
           Z = (a[2] * px + a[6] * py + a[10] * pz + a[14]) / unit;
         let NX = an[0] * nx + an[3] * ny + an[6] * nz, NY = an[1] * nx + an[4] * ny + an[7] * nz, NZ = an[2] * nx + an[5] * ny + an[8] * nz;
         const l = Math.hypot(NX, NY, NZ) || 1; NX /= l; NY /= l; NZ /= l;
-        const vtx = o + i, t = ((row * R + Math.floor(vtx / W)) * W + (vtx % W)) * 4;
+        const t = (row * U + col[o + i]) * 4;
         posData[t] = THREE.DataUtils.toHalfFloat(X); posData[t + 1] = THREE.DataUtils.toHalfFloat(Y); posData[t + 2] = THREE.DataUtils.toHalfFloat(Z);
-        posData[t + 3] = THREE.DataUtils.toHalfFloat(1);
-        nrmData[t] = Math.round((NX * 0.5 + 0.5) * 255); nrmData[t + 1] = Math.round((NY * 0.5 + 0.5) * 255); nrmData[t + 2] = Math.round((NZ * 0.5 + 0.5) * 255);
-        nrmData[t + 3] = 255;
+        posData[t + 3] = octEncode(NX, NY, NZ);
       }
     });
   };
@@ -127,7 +146,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   });
   mixer.stopAllAction();
   mixer.uncacheRoot(model);
-  // one index buffer, grouped by material (a material shared by several meshes is one group)
+  // one index list per material (a material shared by several meshes is one), then one group per draw
   const byMat = new Map<THREE.Material, number[]>();
   meshes.forEach((m, mi) => {
     const g = m.geometry, o = offs[mi], idx = g.index, count = idx ? idx.count : g.attributes.position.count;
@@ -140,65 +159,151 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
       for (let i = gr.start; i < Math.min(count, gr.start + gr.count); i++) list.push(o + (idx ? idx.getX(i) : i));
     }
   });
+  const mats = [...byMat.keys()];
+  // a material whose vertices are all white (no colour attribute, or all 1) shades the same with or without colours
+  const white = (m: THREE.Material) => byMat.get(m)!.every((v) => col3[v * 3] === 1 && col3[v * 3 + 1] === 1 && col3[v * 3 + 2] === 1);
+  const descs = mats.map((m) => matDesc(m, white(m)));
+  let groups = merge ? mergeGroups(descs) : mats.map((_, i) => [i]);
+  // each vertex's member index in its draw; a vertex two members of one draw use (none in glTF: a primitive has its
+  // own vertices) would need two: then nothing merges
+  const aMat = new Float32Array(V).fill(-1);
+  const assign = () => {
+    for (const g of groups) for (let k = 0; k < g.length; k++) for (const v of byMat.get(mats[g[k]])!) {
+      if (aMat[v] >= 0 && aMat[v] !== k) return false;
+      aMat[v] = k;
+    }
+    return true;
+  };
+  if (!assign()) { groups = mats.map((_, i) => [i]); aMat.fill(0); }
+  const texOf = new Map<string, THREE.Texture>();
+  for (const m of mats) for (const k of MAP_KINDS) { const t = (m as THREE.MeshStandardMaterial)[k] as THREE.Texture | null; if (t) texOf.set(texId(t), t); }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(restPos, 3));
   geometry.setAttribute("aVid", new THREE.BufferAttribute(vid, 1));
   geometry.setAttribute("aArmor", new THREE.BufferAttribute(armor, 1));
+  geometry.setAttribute("aMat", new THREE.BufferAttribute(aMat.map((x) => Math.max(0, x)), 1));
   if (anyUv) geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-  if (anyColor) geometry.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  if (anyColor) geometry.setAttribute("color", new THREE.BufferAttribute(col3, 3));
   const index: number[] = [];
-  const materials: THREE.Material[] = [];
-  for (const [mat, list] of byMat) {
-    geometry.addGroup(index.length, list.length, materials.length);
-    for (const i of list) index.push(i);
-    materials.push(mat);
+  const draws: VatDraw[] = [];
+  for (const g of groups) {
+    const start = index.length;
+    for (const mi of g) for (const i of byMat.get(mats[mi])!) index.push(i);
+    geometry.addGroup(start, index.length - start, draws.length);
+    const sl = mapSlots(descs, g);
+    const slots = {} as VatDraw["slots"];
+    for (const k of MAP_KINDS) slots[k] = { textures: sl[k].textures.map((id) => texOf.get(id)!), slot: sl[k].slot };
+    draws.push({ members: g.map((mi) => mats[mi]), slots });
   }
   geometry.setIndex(index);
-  const tex = (data: Uint16Array | Uint8Array, type: THREE.TextureDataType) => {
-    const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, type);
-    t.minFilter = t.magFilter = THREE.NearestFilter;
-    t.generateMipmaps = false;
-    t.needsUpdate = true;
-    return t;
-  };
-  return { geometry, materials, pos: tex(posData, THREE.HalfFloatType), nrm: tex(nrmData, THREE.UnsignedByteType), width: W, rowsPerFrame: R,
-    clips: layout, bytes: posData.byteLength + nrmData.byteLength };
+  const pos = new THREE.DataTexture(posData, W, H, THREE.RGBAIntegerFormat, THREE.UnsignedShortType);
+  pos.internalFormat = "RGBA16UI";
+  pos.minFilter = pos.magFilter = THREE.NearestFilter;
+  pos.generateMipmaps = false;
+  pos.needsUpdate = true;
+  return { geometry, draws, pos, width: W, verts: U, clips: layout, bytes: posData.byteLength };
 }
 
-/** The model's material made to read the VAT (and, for `paint` materials, the instance's side colour). */
-function vatMaterial(src: THREE.Material, b: Baked, paint: boolean, hasColor: boolean, file: string): THREE.Material {
+/** The VAT read in the vertex shader (PERF-1: one RGBA16UI texture; position = three half floats, normal octahedral). */
+const VAT_VERT_DECL = `uniform highp usampler2D vatPos; uniform int vatW; uniform int vatU; uniform int vatLast;
+attribute float aVid; attribute vec4 aAnim; attribute vec4 aPaint; attribute float aArmor; varying vec3 vPaint; varying float vFade;
+varying float vArmor; varying float vTier;
+uvec4 vatAt(int f) { int i = min(f, vatLast) * vatU + int(aVid + 0.5); return texelFetch(vatPos, ivec2(i - (i / vatW) * vatW, i / vatW), 0); }
+vec3 vatHalf(uvec4 t) { return vec3(unpackHalf2x16(t.r).x, unpackHalf2x16(t.g).x, unpackHalf2x16(t.b).x); }
+${OCT_GLSL}
+vec3 vatP(float r) { int f = int(floor(r)); return mix(vatHalf(vatAt(f)), vatHalf(vatAt(f + 1)), fract(r)); }
+vec3 vatN(float r) { int f = int(floor(r)); return mix(vatOct(vatAt(f).a), vatOct(vatAt(f + 1).a), fract(r)); }`;
+
+/** Replaces every `a` by `b` in `src`, which must hold it (a three.js chunk changed: fail loudly, never draw wrong). */
+function must(src: string, a: string, b: string): string {
+  if (!src.includes(a)) throw new Error(`castleVat: shader text not found: ${a}`);
+  return src.split(a).join(b);
+}
+
+/** A kind's draw made to read the VAT (and, for `paint` members, the instance's side colour). One member: its own
+ *  material. Several (castleVatMerge.ts): one material, each fragment shaded with its vertex's member's colour, roughness,
+ *  metalness, emissive, normal scale, paint and textures. */
+function vatMaterial(draw: VatDraw, b: Baked, paintOf: (m: THREE.Material) => boolean, hasColor: boolean, file: string): THREE.Material {
+  const members = draw.members, N = members.length, merged = N > 1;
+  const src = members[0];
   const m = src.clone();
-  (m as THREE.MeshStandardMaterial).vertexColors = hasColor && (src as THREE.MeshStandardMaterial).vertexColors;
-  const rows = b.rowsPerFrame * vatRows(b.clips);
+  const paints = members.map(paintOf);
+  (m as THREE.MeshStandardMaterial).vertexColors = hasColor && members.some((x) => x.vertexColors);
+  const counts = MAP_KINDS.map((k) => draw.slots[k].textures.length);
+  if (merged) for (const k of MAP_KINDS) (m as any)[k] = draw.slots[k].textures[0] ?? null;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.vatPos = { value: b.pos };
-    sh.uniforms.vatNrm = { value: b.nrm };
     sh.uniforms.vatW = { value: b.width };
-    sh.uniforms.vatR = { value: b.rowsPerFrame };
-    sh.uniforms.vatLast = { value: rows / b.rowsPerFrame - 1 };
+    sh.uniforms.vatU = { value: b.verts };
+    sh.uniforms.vatLast = { value: vatRows(b.clips) - 1 };
     Object.assign(sh.uniforms, tierUniforms(file, TIER_GAIN));
     const vs = sh.vertexShader;
     sh.vertexShader = vs.replace("#include <common>", `#include <common>
-uniform highp sampler2D vatPos; uniform sampler2D vatNrm; uniform int vatW; uniform int vatR; uniform int vatLast;
-attribute float aVid; attribute vec4 aAnim; attribute vec4 aPaint; attribute float aArmor; varying vec3 vPaint; varying float vFade;
-varying float vArmor; varying float vTier;
-ivec2 vatAt(int f) { int v = int(aVid + 0.5); return ivec2(v - (v / vatW) * vatW, min(f, vatLast) * vatR + v / vatW); }
-vec3 vatP(float r) { int f = int(floor(r)); return mix(texelFetch(vatPos, vatAt(f), 0).xyz, texelFetch(vatPos, vatAt(f + 1), 0).xyz, fract(r)); }
-vec3 vatN(float r) { int f = int(floor(r)); return mix(texelFetch(vatNrm, vatAt(f), 0).xyz, texelFetch(vatNrm, vatAt(f + 1), 0).xyz, fract(r)) * 2.0 - 1.0; }`)
+${VAT_VERT_DECL}${merged ? "\nattribute float aMat; flat varying int vMat;" : ""}`)
       .replace("#include <beginnormal_vertex>", `vec3 objectNormal = normalize(mix(vatN(aAnim.x), vatN(aAnim.y), aAnim.z));
 vec3 vatPosition = mix(vatP(aAnim.x), vatP(aAnim.y), aAnim.z);
-vPaint = aPaint.rgb; vFade = aAnim.w; vTier = aPaint.w; vArmor = aArmor;`)
+vPaint = aPaint.rgb; vFade = aAnim.w; vTier = aPaint.w; vArmor = aArmor;${merged ? " vMat = int(aMat + 0.5);" : ""}`)
       .replace("#include <begin_vertex>", "vec3 transformed = vatPosition;");
     if (sh.vertexShader === vs || !sh.vertexShader.includes("vatPosition;")) throw new Error("castleVat: shader chunks not found");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+    const dissolve = "if (vFade < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFade) discard;";
+    let fs = sh.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vPaint; varying float vFade;
-${TIER_FRAG_DECL}`)
-      .replace("#include <map_fragment>", `if (vFade < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFade) discard;
+${TIER_FRAG_DECL}`);
+    if (!merged) {
+      const paint = paints[0];
+      sh.fragmentShader = must(fs, "#include <map_fragment>", `${dissolve}
 ${paint ? "diffuseColor.rgb = vPaint;" : ""}
 #include <map_fragment>
 ${paint ? TIER_PAINT_FRAG : TIER_FRAG}`);
+      return;
+    }
+    // merged: per-member values by the vertex's member index
+    const S = members as THREE.MeshStandardMaterial[];
+    sh.uniforms.vatMDiffuse = { value: S.map((x) => x.color.clone()) };
+    sh.uniforms.vatMRough = { value: S.map((x) => x.roughness) };
+    sh.uniforms.vatMMetal = { value: S.map((x) => x.metalness) };
+    sh.uniforms.vatMEmissive = { value: S.map((x) => x.emissive.clone().multiplyScalar(x.emissiveIntensity)) };
+    sh.uniforms.vatMNScale = { value: S.map((x) => x.normalScale.clone()) };
+    sh.uniforms.vatMPaint = { value: paints.map((p) => (p ? 1 : 0)) };
+    let decl = `flat varying int vMat;
+uniform vec3 vatMDiffuse[${N}]; uniform float vatMRough[${N}]; uniform float vatMMetal[${N}]; uniform vec3 vatMEmissive[${N}];
+uniform vec2 vatMNScale[${N}]; uniform float vatMPaint[${N}];`;
+    const chunk = (name: string) => (THREE.ShaderChunk as Record<string, string>)[name];
+    const uvOf: Record<MapKind, string> = { map: "vMapUv", normalMap: "vNormalMapUv", roughnessMap: "vRoughnessMapUv", metalnessMap: "vMetalnessMapUv", emissiveMap: "vEmissiveMapUv" };
+    const picked: Partial<Record<MapKind, (c: string) => string>> = {};
+    for (const k of MAP_KINDS) {
+      const { textures, slot } = draw.slots[k];
+      if (!textures.length) continue;
+      sh.uniforms[`vatMSlot_${k}`] = { value: slot.slice() };
+      for (let t = 1; t < textures.length; t++) { sh.uniforms[slotUniform(k, t)] = { value: textures[t] }; decl += `\nuniform sampler2D ${slotUniform(k, t)};`; }
+      decl += `\nuniform int vatMSlot_${k}[${N}];\n${pickGlsl(k, textures.length)}`;
+      picked[k] = (c) => must(c, `texture2D( ${k}, ${uvOf[k]} )`, `vatPick_${k}( ${uvOf[k]} )`);
+    }
+    const id = (c: string) => c;
+    fs = must(fs, "void main() {", `${decl}
+void main() {`);
+    fs = must(fs, "vec4 diffuseColor = vec4( diffuse, opacity );", "vec4 diffuseColor = vec4( vatMDiffuse[vMat], opacity );");
+    fs = must(fs, "vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = vatMEmissive[vMat];");
+    fs = must(fs, "#include <map_fragment>", `${dissolve}
+if (vatMPaint[vMat] > 0.5) diffuseColor.rgb = vPaint;
+${(picked.map ?? id)(chunk("map_fragment"))}
+if (vatMPaint[vMat] > 0.5) {
+${TIER_PAINT_FRAG}
+} else {
+${TIER_FRAG}
+}`);
+    fs = must(fs, "#include <roughnessmap_fragment>", must((picked.roughnessMap ?? id)(chunk("roughnessmap_fragment")),
+      "float roughnessFactor = roughness;", "float roughnessFactor = vatMRough[vMat];"));
+    fs = must(fs, "#include <metalnessmap_fragment>", must((picked.metalnessMap ?? id)(chunk("metalnessmap_fragment")),
+      "float metalnessFactor = metalness;", "float metalnessFactor = vatMMetal[vMat];"));
+    fs = must(fs, "#include <emissivemap_fragment>", (picked.emissiveMap ?? id)(chunk("emissivemap_fragment")));
+    // a member without a normal map keeps its own normal (not the flat map's tbn * (0, 0, 1): its rounding shows)
+    const nm = must((picked.normalMap ?? id)(chunk("normal_fragment_maps")), "mapN.xy *= normalScale;", "mapN.xy *= vatMNScale[vMat];");
+    fs = must(fs, "#include <normal_fragment_maps>", picked.normalMap
+      ? must(nm, "normal = normalize( tbn * mapN );", "if (vatMSlot_normalMap[vMat] >= 0) normal = normalize( tbn * mapN );") : nm);
+    sh.fragmentShader = fs;
   };
-  m.customProgramCacheKey = () => `castle-vat-${paint ? 1 : 0}`;
+  m.customProgramCacheKey = () => (merged ? `castle-vat2-m${N}-${counts.join(".")}` : `castle-vat2-${paints[0] ? 1 : 0}`);
   return m;
 }
 
@@ -257,7 +362,7 @@ export class VatHorde {
     this.perHeight = c.perHeight;
     const paint = this.spec?.paint ? new RegExp(this.spec.paint, "i") : null;
     const hasColor = !!b.geometry.attributes.color;
-    const mats = b.materials.map((m) => vatMaterial(m, b, !!paint?.test(m.name), hasColor, file));
+    const mats = b.draws.map((d) => vatMaterial(d, b, (m) => !!paint?.test(m.name), hasColor, file));
     this.aAnim = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4);
     this.aPaint = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); // side colour, tier
     this.aAnim.setUsage(THREE.DynamicDrawUsage); this.aPaint.setUsage(THREE.DynamicDrawUsage);

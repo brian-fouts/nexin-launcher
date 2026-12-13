@@ -127,7 +127,7 @@ export class CastleUnits {
     const vw = this.view;
     vw.x0 = origin[0]; vw.y0 = origin[1]; vw.x1 = origin[0] + W; vw.y1 = origin[1] + H;
     for (const [k, horde] of this.hordes) horde.update(L.byKind.get(k)!.items, dt, vw, CULL_PAD);
-    this.wagons.update(L.wagons.items, dt);
+    this.wagons.update(L.wagons.items, dt, vw, CULL_PAD);
     tiltCamera(this.camera, origin[0] + W / 2, origin[1] + H / 2, W / 2 + PAD, H / 2 + PAD, undefined, CAMERA_DIST);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const c = this.renderer.domElement;

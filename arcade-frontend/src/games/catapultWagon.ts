@@ -235,8 +235,11 @@ if (vTierW > 0.5 && fitV > 0.25) {
     return w ? clipOf({ dying: w.dying != null, hitT: w.hitT, throwT: w.throwT }) : null;
   }
 
-  update(list: WagonDraw[], dt: number) {
+  /** This frame's wagons. `view` (game units, grown by `pad`): only wagons on it are drawn (PERF-1: posing a wagon's
+   *  node tree is the units' biggest CPU cost); the others still roll, throw and break, unseen. No view: all drawn. */
+  update(list: WagonDraw[], dt: number, view?: { x0: number; y0: number; x1: number; y1: number }, pad = 0) {
     if (!this.kit) return;
+    const seen = (x: number, z: number) => !view || (x >= view.x0 - pad && x <= view.x1 + pad && z >= view.y0 - pad && z <= view.y1 + pad);
     this.clock += dt;
     const f = ++this.frame;
     for (const d of list) {
@@ -270,6 +273,7 @@ if (vTierW > 0.5 && fitV > 0.25) {
     const bb = this.blurBatch;
     if (bb) bb.n = 0;
     for (const w of this.live.values()) {
+      if (!seen(w.x, w.z)) continue;
       this.draw(w.root, w.meshes, this.color(w.color), 1, w.tier);
       if (bb && w.blur > 0.001) for (const d of w.discs) {
         if (bb.n >= bb.alpha.count) break;
@@ -290,7 +294,8 @@ if (vTierW > 0.5 && fitV > 0.25) {
       w.dying! += dt;
       if (w.dying! > WRECK.fall + WRECK.lie + WRECK.fade) { this.spare.push(w); continue; }
       this.dead[k++] = w;
-      this.poseWreck(w);
+      this.poseWreck(w); // (always: the arm's fall builds on its last pose)
+      if (!seen(w.x, w.z)) continue;
       this.draw(w.root, w.meshes, this.color(w.color), wreckOpacity(w.dying!), w.tier);
     }
     this.dead.length = k;

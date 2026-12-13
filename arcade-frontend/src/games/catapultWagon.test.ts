@@ -121,3 +121,39 @@ describe("the wagons' instanced shader compiles with or without the grain textur
     });
   }
 });
+
+describe("Catapult Wagons off screen are not posed into the batches (PERF-1: units ms at game zoom)", () => {
+  const fleetWith = () => {
+    const fleet = new WagonFleet(8) as any;
+    fleet.kit = {};
+    const mk = () => ({ id: 0, x: 0, z: 0, dist: 0, hp: 1, color: "#fff", tier: 0, blur: 0, discs: [], throwT: null, lastThrow: -1e9, hitT: null,
+      dying: null, root: new THREE.Group(), meshes: [] });
+    fleet.make = mk; fleet.reset = () => {}; fleet.pose = () => {};
+    const drawn: number[] = [], posed: number[] = [];
+    fleet.draw = (root: THREE.Object3D) => { drawn.push(root.position.x); };
+    fleet.poseWreck = (w: { x: number }) => { posed.push(w.x); };
+    return { fleet, drawn, posed };
+  };
+  const list = [{ id: 1, x: 100, z: 100, heading: 0, speed: 0 }, { id: 2, x: 5000, z: 100, heading: 0, speed: 0 }] as any[];
+  const view = { x0: 0, y0: 0, x1: 1000, y1: 1000 };
+  it("only wagons in the view (+ pad) are drawn; without a view (the Menagerie) all are", () => {
+    const a = fleetWith();
+    a.fleet.update(list, 0.016, view, 240);
+    expect(a.drawn).toEqual([100]);
+    const b = fleetWith();
+    b.fleet.update(list, 0.016);
+    expect(b.drawn).toEqual([100, 5000]);
+    const c = fleetWith();
+    c.fleet.update(list, 0.016, view, 4100); // the pad reaches the far one
+    expect(c.drawn).toEqual([100, 5000]);
+  });
+  it("an off-screen wreck still advances its fall (posed every frame), it is only not drawn", () => {
+    const a = fleetWith();
+    a.fleet.update(list, 0.016, view, 240);
+    a.fleet.kill(2);
+    a.drawn.length = 0;
+    a.fleet.update([list[0]], 0.016, view, 240);
+    expect(a.posed).toEqual([5000]);
+    expect(a.drawn).toEqual([100]);
+  });
+});
