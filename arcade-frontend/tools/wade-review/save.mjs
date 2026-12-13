@@ -149,18 +149,19 @@ try {
   }
   // GIF frames for the owner: enter, cross, turn, leave (1/15 s), drag and throw landing (1/30 s)
   if (want("gif")) {
+    const g = (k) => !process.env.GIFS || process.env.GIFS.split(",").includes(k);
     await open("drag=0&throw=0&slow=3", 1920, 1080);
     const T0 = await evalJs("__wadePreview.plans.c0"), T6 = await evalJs("__wadePreview.plans.c6");
-    await frames("enter", [540, 50, 860, 220], 1.8, T0, 60, 1 / 15);
-    await frames("turn", [800, 70, 1040, 300], 6.3, T0, 75, 1 / 15);
-    await frames("leave", [900, 110, 1230, 290], 10.8, T0, 60, 1 / 15);
-    await frames("cross", [690, 320, 1070, 580], 2.0, T6, 60, 1 / 15);
-    await open("zoom=1&follow=drag&wade=0&throw=0&slow=6", 1920, 1080);
+    if (g("enter")) await frames("enter", [540, 50, 860, 220], 1.8, T0, 60, 1 / 15);
+    if (g("turn")) await frames("turn", [800, 70, 1040, 300], 6.3, T0, 75, 1 / 15);
+    if (g("leave")) await frames("leave", [900, 110, 1230, 290], 10.8, T0, 60, 1 / 15);
+    if (g("cross")) await frames("cross", [690, 320, 1070, 580], 2.0, T6, 60, 1 / 15);
+    if (g("drag")) { await open("zoom=1&follow=drag&wade=0&throw=0&slow=6", 1920, 1080);
     const D = await evalJs("__wadePreview.plans.drag");
-    await frames("drag", [430, 300, 790, 450], D.tHit - 0.2, D.period, 45, 1 / 30);
-    await open("zoom=1&follow=throw&wade=0&drag=0&slow=6", 1920, 1080);
+    await frames("drag", [430, 300, 790, 450], D.tHit - 0.2, D.period, 45, 1 / 30); }
+    if (g("throw_landing")) { await open("zoom=1&follow=throw&wade=0&drag=0&slow=6", 1920, 1080);
     const TH = await evalJs("__wadePreview.plans.throw");
-    await frames("throw_landing", [880, 250, 1250, 460], TH.tLand - 0.4, TH.period, 36, 1 / 30);
+    await frames("throw_landing", [880, 250, 1250, 460], TH.tLand - 0.4, TH.period, 36, 1 / 30); }
   }
   // the water's colour across the ford at one row (no units): the bed showing near the edges, deeper mid-channel
   if (want("probe")) {
