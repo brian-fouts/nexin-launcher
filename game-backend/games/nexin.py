@@ -16,8 +16,11 @@ _server: GameServer | None = None
 
 
 def new_state() -> dict:
+    # phase: lobby (seats open, host picks sides, Start) -> playing -> ended (docs/checkers-design.md §1).
+    # colors: identity id -> "black"|"red" (never sent to clients); bot: the colour a bot plays, else None;
+    # lobby_since: server clock when the current host took the host seat (Start grace runs from it).
     return {"board": initial_board(), "current_turn": "black", "must_continue": None, "result": None,
-            "rematch": None}
+            "rematch": None, "phase": "lobby", "host": None, "lobby_since": None, "colors": {}, "bot": None}
 
 
 def _on_create(session):
@@ -31,9 +34,10 @@ def _on_close(session, reason):
 
 
 def build(client: MatchmakerClient) -> GameServer:
+    # roster "unlocked" until Start: a player leaving the lobby frees their seat (CTO L1); Start locks it for good.
     return GameServer(
         client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL, control_url=settings.CONTROL_URL,
-        players=PLAYERS, watchers_max=WATCHERS_MAX, roster="locked", connect_path="/checkers",
+        players=PLAYERS, watchers_max=WATCHERS_MAX, roster="unlocked", connect_path="/checkers",
         on_create=_on_create, on_close=_on_close,
     )
 

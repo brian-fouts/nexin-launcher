@@ -1,12 +1,17 @@
 """
-Checkers over WebSocket, matchmaker v2 (docs/matchmaker-spec.md §6, §9).
+Checkers over WebSocket, matchmaker v2 (docs/matchmaker-spec.md §6, §9; lobby: docs/checkers-design.md §1).
 
 Connect: /ws/checkers/?ticket=…&session_id=…  The ticket (from the launcher) is validated with the matchmaker and
 decides who you are and whether you play or watch; the browser never sends its own identity.
-First seated player is black, second red; the game starts (roster locks) when the second player joins.
-Client messages: {"type": "move", "from": [r, c], "to": [r, c]}, {"type": "rematch"}, {"type": "rematch_accept"}.
+A session opens in the lobby: the creator (else the first player in) is host and sits on Black, the next player on
+the open side. The host clicks Start (server-checked, docs/tech/checkers-lobby.md L2); an open seat then gets the
+bot. Start locks the roster. Before Start, a leaver frees their seat; an empty lobby ends after LOBBY_EMPTY_SECONDS.
+Client messages: {"type": "side", "side": "black"|"red"}, {"type": "start"} (lobby);
+{"type": "move", "from": [r, c], "to": [r, c]}, {"type": "rematch"}, {"type": "rematch_accept"}.
 Server messages: {"type": "state", …}, {"type": "error", "message"}, {"type": "redirect", "url"} (rematch).
+No identity id is ever sent: the lobby names seats by colour, with `you`/`host` flags (L4).
 """
+import asyncio
 import logging
 from urllib.parse import parse_qs
 
@@ -21,9 +26,15 @@ from .checkers import apply_move, board_to_state, game_result, get_all_moves, ge
 
 log = logging.getLogger(__name__)
 COLORS = ("black", "red")
+BOT_NAME = "Bot"
+START_GRACE_SECONDS = 3.0  # Start is refused this soon after the host took the host seat (arcade START_GRACE_SECONDS)
+LOBBY_EMPTY_SECONDS = 120  # a lobby nobody is in for this long ends as "game abandoned" (arcade, CTO D1)
 
 # session_id -> {channel_name: Seat}: who is connected, so rematch tickets reach the right sockets.
 _channels: dict[str, dict] = {}
+# session_id -> the empty-lobby timer (loop.call_later handle), at most one per session (CTO D1).
+_lobby_timers: dict[str, asyncio.TimerHandle] = {}
+_background: set = set()  # strong refs to fire-and-forget tasks
 
 
 def _group(session_id: str) -> str:
@@ -42,6 +53,74 @@ def broadcast_sync(session_id: str) -> None:
         async_to_sync(get_channel_layer().group_send)(_group(session_id), {"type": "checkers_state"})
     except Exception as e:  # best effort
         log.info("broadcast for %s failed: %s", session_id, e)
+
+
+# ------------------------------------------------------------------------------------ lobby helpers
+def phase(session) -> str:
+    """lobby | playing | ended. A session the matchmaker (or the game) completed is ended whatever its data says."""
+    return "ended" if session.state == "complete" else session.data.get("phase", "lobby")
+
+
+def seat_holder(session, color: str) -> str | None:
+    """Identity id on this colour (server-side only), or None (open, or the bot's)."""
+    return next((i for i, c in session.data["colors"].items() if c == color), None)
+
+
+def seat_name(session, color: str) -> str | None:
+    if session.data.get("bot") == color:
+        return BOT_NAME
+    who = seat_holder(session, color)
+    return session.names.get(who, "Player") if who else None
+
+
+def _set_host(session, identity_id, clock) -> None:
+    st = session.data
+    if identity_id != st["host"]:
+        st["host"], st["lobby_since"] = identity_id, clock()
+
+
+def start_wait(session, clock) -> float:
+    """Seconds until the host may start (0 = now), on the server clock."""
+    since = session.data.get("lobby_since")
+    return START_GRACE_SECONDS if since is None else max(0.0, START_GRACE_SECONDS - (clock() - since))
+
+
+def seat_bot(session, color: str) -> None:
+    """An open seat at Start gets the bot. Step 2 (games/bot.py) makes it move; this only claims the seat."""
+    session.data["bot"] = color
+
+
+def _cancel_lobby_timer(session_id: str) -> None:
+    handle = _lobby_timers.pop(session_id, None)
+    if handle:
+        handle.cancel()
+
+
+def _start_lobby_timer(session_id: str) -> None:
+    _cancel_lobby_timer(session_id)
+    loop = asyncio.get_running_loop()
+    _lobby_timers[session_id] = loop.call_later(LOBBY_EMPTY_SECONDS, _lobby_timer_fired, session_id)
+
+
+def _lobby_timer_fired(session_id: str) -> None:
+    _lobby_timers.pop(session_id, None)
+    task = asyncio.get_running_loop().create_task(_expire_lobby(session_id))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def _expire_lobby(session_id: str) -> None:
+    gs = nexin.get()
+    session = gs.get(session_id)
+    # re-check: someone may have come back, or the session ended another way
+    if not session or phase(session) != "lobby" or session.connected_players():
+        return
+    session.data["phase"] = "ended"
+    try:
+        await _offthread(gs.complete, session_id, "game abandoned")
+        await get_channel_layer().group_send(_group(session_id), {"type": "checkers_state"})  # watchers
+    except Exception as e:  # never let a timer task blow up the loop
+        log.warning("empty lobby %s: %s", session_id, e)
 
 
 class CheckersConsumer(AsyncJsonWebsocketConsumer):
@@ -68,10 +147,23 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         _channels.setdefault(sid, {})[self.channel_name] = self.seat
         await self.channel_layer.group_add(_group(sid), self.channel_name)
         session = gs.get(sid)
-        if self.seat.role == "player" and len(session.roster) == 2 and session.state == "waiting":
-            gs.lock_roster(sid)
-            gs.mark_started(sid)
+        if self.seat.role == "player":
+            _cancel_lobby_timer(sid)
+            if phase(session) == "lobby":
+                self._lobby_join(session, gs.clock)
         await self._broadcast()
+
+    def _lobby_join(self, session, clock) -> None:
+        st, me = session.data, self.seat.identity_id
+        if me not in st["colors"]:
+            taken = set(st["colors"].values())
+            free = [c for c in COLORS if c not in taken]
+            if free:  # the SDK caps players at 2, so there always is one
+                st["colors"][me] = free[0]
+        if session.creator_id and me == session.creator_id:
+            _set_host(session, me, clock)  # the creator takes the host seat back (arcade room.py rule)
+        elif st["host"] is None or st["host"] not in session.connected_players():
+            _set_host(session, me, clock)
 
     async def disconnect(self, code):
         if not self.seat:
@@ -80,38 +172,84 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         sid = self.seat.session_id
         _channels.get(sid, {}).pop(self.channel_name, None)
         await self.channel_layer.group_discard(_group(sid), self.channel_name)
-        gs.disconnect(self.seat)
+        gs.disconnect(self.seat)  # unlocked roster: a lobby leaver's last socket frees their roster seat (L1)
         session = gs.get(sid)
-        # Checkers: a session nobody is playing before it started ends at once (the first player left).
-        if session and session.state == "waiting" and not session.connected_players():
-            await _offthread(gs.complete, sid, "game abandoned")
+        if session and self.seat.role == "player" and phase(session) == "lobby":
+            st, me = session.data, self.seat.identity_id
+            if me not in session.roster:
+                st["colors"].pop(me, None)
+            connected = session.connected_players()
+            if st["host"] == me and me not in connected:
+                _set_host(session, connected[0] if connected else None, gs.clock)
+            if not connected:
+                _start_lobby_timer(sid)  # D1: wait for a reload / the host coming back
+        # After Start, leaving changes nothing: started games use the matchmaker's 15-min rule.
         await self._broadcast()
 
     async def receive_json(self, content, **kwargs):
         if not self.seat or self.seat.role != "player":
             return  # watchers are read-only
+        if not isinstance(content, dict):
+            return
         gs = nexin.get()
         gs.touch(self.seat)
         kind = content.get("type")
-        if kind == "move":
-            await self._move(content)
-        elif kind == "rematch":
-            await self._rematch()
-        elif kind == "rematch_accept":
-            await self._rematch_accept()
+        try:
+            if kind == "side":
+                await self._side(content.get("side"))
+            elif kind == "start":
+                await self._start()
+            elif kind == "move":
+                await self._move(content)
+            elif kind == "rematch":
+                await self._rematch()
+            elif kind == "rematch_accept":
+                await self._rematch_accept()
+        except Exception:  # L3: malformed input never takes the socket down
+            log.exception("checkers message %r failed", kind)
+
+    # ------------------------------------------------------------------------------------ lobby
+    async def _side(self, side):
+        session = nexin.get().get(self.seat.session_id)
+        if not session or phase(session) != "lobby" or not isinstance(side, str) or side not in COLORS:
+            return
+        st, me = session.data, self.seat.identity_id
+        if me not in st["colors"] or st["colors"][me] == side or seat_holder(session, side) is not None:
+            return
+        st["colors"][me] = side
+        await self._broadcast()
+
+    async def _start(self):
+        gs = nexin.get()
+        session = gs.get(self.seat.session_id)
+        if not session or phase(session) != "lobby":
+            return  # a second Start is a no-op (L5)
+        st, me = session.data, self.seat.identity_id
+        if st["host"] != me or me not in session.connected_players():
+            await self.send_json({"type": "error", "message": "Only the host can start the game."})
+            return
+        if start_wait(session, gs.clock) > 0:
+            await self.send_json({"type": "error", "message": "Wait a moment, then start."})
+            return
+        for color in COLORS:
+            if seat_holder(session, color) is None:
+                seat_bot(session, color)
+        gs.lock_roster(session.session_id)
+        gs.mark_started(session.session_id)
+        st["phase"] = "playing"
+        await self._broadcast()
 
     # ------------------------------------------------------------------------------------ game
     def _color(self, session) -> str | None:
-        if self.seat and self.seat.role == "player" and self.seat.identity_id in session.roster:
-            i = session.roster.index(self.seat.identity_id)
-            return COLORS[i] if i < 2 else None
+        if self.seat and self.seat.role == "player":
+            return session.data["colors"].get(self.seat.identity_id)
         return None
 
     async def _move(self, content):
         gs = nexin.get()
         session = gs.get(self.seat.session_id)
         st = session.data
-        if session.state != "in_progress" or st.get("result"):
+        if phase(session) != "playing" or session.state != "in_progress" or st.get("result"):
             return
         color = self._color(session)
         if color != st["current_turn"]:
@@ -133,11 +271,11 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         if result:
             outcome, winner = result
             if outcome == "won":
-                name = session.names.get(session.roster[COLORS.index(winner)], winner)
-                reason = f"{name} won"
+                reason = f"{seat_name(session, winner) or winner} won"
             else:
                 reason = "stalemate"
             st["result"] = {"reason": reason, "winner": winner}
+            st["phase"] = "ended"
             await _offthread(gs.complete, session.session_id, reason)
         await self._broadcast()
 
@@ -205,11 +343,11 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
                 if st.get("must_continue") and (fr, fc) != tuple(st["must_continue"]):
                     continue
                 valid.append({"from": [fr, fc], "to": [tr, tc]})
-        players = {c: session.names.get(session.roster[i]) if i < len(session.roster) else None
-                   for i, c in enumerate(COLORS)}
+        players = {c: seat_name(session, c) for c in COLORS}
         rematch = st.get("rematch")
         return {
             "type": "state", "role": self.seat.role, "me": self.seat.name, "myColor": color, "players": players,
+            "phase": phase(session), "lobby": self.lobby_view(session) if phase(session) == "lobby" else None,
             "state": session.state, "board": board_to_state(st["board"]), "currentTurn": st["current_turn"],
             "mustContinue": st.get("must_continue"), "validMoves": valid,
             "result": st.get("result") or ({"reason": session.complete_reason, "winner": None}
@@ -218,3 +356,15 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
                         "expiresAt": rematch["expires_at"]} if rematch else None,
             "watchers": sum(1 for s in _channels.get(session.session_id, {}).values() if s.role == "watcher"),
         }
+
+    def lobby_view(self, session) -> dict:
+        """Seats by colour, names and flags only: no identity ids on the wire (L4)."""
+        st, gs = session.data, nexin.get()
+        me = self.seat.identity_id if self.seat.role == "player" else None
+        seats = {}
+        for c in COLORS:
+            who = seat_holder(session, c)
+            seats[c] = {"name": session.names.get(who, "Player"), "you": who == me, "host": who == st["host"]} \
+                if who else None
+        return {"seats": seats, "host": me is not None and st["host"] == me,
+                "startIn": round(start_wait(session, gs.clock), 1)}
