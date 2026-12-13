@@ -75,7 +75,8 @@ export const GAMES: GameInfo[] = [
     controls: ["WASD moves (let go to stop) · the mouse crosshair aims · hold left click: laser (costs energy) · right click: your picked special (when it has a charge)",
       "Mouse wheel or Q picks the special: bouncing laser, missile or grenade; charges refill while you live",
       "The camera follows your ship; the minimap shows what is around you",
-      "You start in your holding pen. Matches last 10 minutes: most captures wins, a tie is a draw"],
+      "You start in your holding pen. Matches last 10 minutes: most captures wins, a tie is a draw",
+      "To watch a bot match: stay standing in the lobby, seat bots, Start. Watchers see the whole map: WASD or drag moves the camera, the wheel zooms"],
     fun: "Nothing on your ship shows where you aim, so strafe past a wall and shoot from where they don't expect it. Lasers bank off bright walls and fly over low ones. A flag carrier is slower, so the chase is always on.",
   },
 ];

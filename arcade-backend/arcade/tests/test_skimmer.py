@@ -2750,3 +2750,25 @@ def test_nothing_kills_a_full_hull_in_one_hit():
     can't stack on one target, a grenade 30 at most)."""
     assert max(sk.BOLT["dmg"], sk.RICOCHET["dmg"], sk.SEEKER["dmg"], sk.GRENADE["piece_max"]) < sk.HP
     assert sk.BOLT["speed"] == sk.RICOCHET["speed"] == sk.SEEKER["speed"] == 400 and sk.GRENADE["speed"] == 200
+
+
+def test_a_watcher_sees_the_whole_map():
+    """Owner 2026-12-13: "watchers can see the entire map" (a bot match the host watches from the lobby's standing
+    spot): every ship, shot and flag at full detail wherever it is, and every event with its spot."""
+    g = game()
+    for t in (0, 0, 1, 1):
+        g.add_bot(t)
+    g.begin()
+    for _ in range(60):
+        g.step(DT)
+    far = list(g.skiffs.values())
+    w = g.view(None, since=0)
+    assert {p["id"] for p in w["s"]} == {s.pid for s in far if s.alive or s.pen}
+    assert not w["d"]  # no minimap dots: everything is drawn in full
+    assert all("x" in f for f in w["fl"])
+    assert "me" not in w
+    # a ship at the far corner, outside any player's screen box, is still in the watcher's view
+    s0 = far[0]
+    s0.alive, s0.pen = True, False
+    s0.x, s0.y = g.arena.w - 20, g.arena.h - 20
+    assert any(p["id"] == s0.pid for p in g.view(None)["s"])

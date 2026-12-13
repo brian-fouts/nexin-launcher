@@ -1603,10 +1603,16 @@ class Game(BaseGame):
 
     # ------------------------------------------------------------ views
     def view(self, pid, since=None):
+        """What `pid` may see. A watcher (no ship: stood in the lobby, or arrived late) sees the whole map (owner
+        2026-12-13: "watchers can see the entire map"): every ship, shot and flag at full detail, every event."""
         me = self.skiffs.get(pid)
         box = self.view_boxes(me)
         cx, cy, fw, fh, iw, ih = box
-        full = lambda x, y: abs(x - cx) <= fw and abs(y - cy) <= fh  # noqa: E731
+        if me is None:
+            box = None
+            full = lambda x, y: True  # noqa: E731
+        else:
+            full = lambda x, y: abs(x - cx) <= fw and abs(y - cy) <= fh  # noqa: E731
         near = lambda x, y: abs(x - cx) <= iw and abs(y - cy) <= ih  # noqa: E731
         dot = lambda kind, tm, x, y: [kind, tm, int(x // TILE), int(y // TILE)]  # noqa: E731 (no hull/energy/velocity)
         dots = []

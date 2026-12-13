@@ -13,7 +13,7 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  DOT, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  DOT, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, deathText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
@@ -159,6 +159,11 @@ export default function skimmer(c: GameCtx): GameClient {
   let lastNow = 0;
   let cam = { x: 0, y: 0 };
   let zoom = 1;
+  // a watcher (no ship in the view: stood in the lobby, or arrived late) drives a free camera over the whole map
+  const fcam = new FreeCam();
+  let watching = false;
+  const wkeys = new Set<string>();
+  const drag = { on: false, x: 0, y: 0 };
   let aspect = 16 / 9; // the map canvas's w / h, clamped: sent with every input (owner rule 22: the server's view box)
 
   // ------------------------------------------------------------------------------- bottom HUD (v2 step 6)
@@ -218,7 +223,8 @@ export default function skimmer(c: GameCtx): GameClient {
       }
     }
     const cx = cam.x, cy = cam.y;
-    influenceBox(cx, cy, aspect, miniBox);
+    if (watching) { miniBox.x = 0; miniBox.y = 0; miniBox.w = st.w; miniBox.h = st.h; } // the whole platform
+    else influenceBox(cx, cy, aspect, miniBox);
     const f = minimapFit(miniBox, mw, mh, miniFit);
     const X = (x: number) => f.ox + x * f.s, Y = (y: number) => f.oy + y * f.s;
     m2.clearRect(0, 0, mw, mh);
@@ -340,6 +346,43 @@ export default function skimmer(c: GameCtx): GameClient {
     c.canvas.addEventListener("wheel", wh as EventListener, { passive: false });
   }
   c.canvas.addEventListener("contextmenu", cm);
+  // the watcher's free camera: WASD / arrows or a drag pan, the wheel zooms, a minimap click jumps there
+  const wkd = (e: KeyboardEvent) => {
+    if (!watching || (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k.startsWith("arrow")) e.preventDefault();
+    wkeys.add(k);
+  };
+  const wku = (e: KeyboardEvent) => { wkeys.delete(e.key.toLowerCase()); };
+  const wpd = (e: PointerEvent) => {
+    if (!watching || e.button !== 0) return;
+    drag.on = true; drag.x = e.clientX; drag.y = e.clientY; c.canvas.style.cursor = "grabbing";
+  };
+  const wpm = (e: PointerEvent) => {
+    if (!drag.on) return;
+    fcam.drag(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY;
+  };
+  const wpu = () => { if (drag.on) { drag.on = false; c.canvas.style.cursor = watching ? "grab" : c.canvas.style.cursor; } };
+  const wwh = (e: WheelEvent) => {
+    if (!watching) return;
+    e.preventDefault();
+    const r = c.canvas.getBoundingClientRect();
+    fcam.wheel(Math.sign(e.deltaY), e.clientX - r.left, e.clientY - r.top);
+  };
+  const wmini = (e: PointerEvent) => {
+    if (!watching || !st) return;
+    const r = mini.getBoundingClientRect();
+    fcam.look((e.clientX - r.left - miniFit.ox) / miniFit.s, (e.clientY - r.top - miniFit.oy) / miniFit.s);
+  };
+  const wblur = () => { wkeys.clear(); drag.on = false; };
+  window.addEventListener("keydown", wkd);
+  window.addEventListener("keyup", wku);
+  window.addEventListener("blur", wblur);
+  window.addEventListener("pointerup", wpu);
+  window.addEventListener("pointermove", wpm);
+  c.canvas.addEventListener("pointerdown", wpd);
+  c.canvas.addEventListener("wheel", wwh as EventListener, { passive: false });
+  mini.addEventListener("pointerdown", wmini);
   const timer = setInterval(send, 50);
   const heapTimer = setInterval(() => {
     const m = (performance as any).memory;
@@ -804,6 +847,8 @@ export default function skimmer(c: GameCtx): GameClient {
       const d = deathText(me.cause, st?.causes);
       msg.hold(d.counter ? `${d.title}. Counter: ${d.counter}` : d.title);
       penLeft = `Back in ${Math.max(0, Math.ceil(me.rs))} s`;
+    } else if (!me) {
+      msg.hold("Watching the whole map: WASD, arrows or drag to move, wheel to zoom, click the minimap to jump");
     } else if (msg.holding) { msg.release(); penLeft = ""; }
     paintMsg();
   }
@@ -870,22 +915,37 @@ export default function skimmer(c: GameCtx): GameClient {
       drawnMe.on = !!mine; if (mine) { drawnMe.x = mine.x; drawnMe.y = mine.y; }
       drawnShips = skiffs;
       zoom = gameZoom(w, h);
-      // owner rule 22: the camera is your ship, always (in the pen too; never clamped at the platform's edge)
-      cam.x = mine ? mine.x : g.me ? g.me.x : st.w / 2;
-      cam.y = mine ? mine.y : g.me ? g.me.y : st.h / 2;
+      watching = !g.me;
+      if (watching) { // the watcher's free camera (whole map, owner 2026-12-13)
+        fcam.frame(st.w, st.h, w, h, zoom);
+        const kx = (wkeys.has("d") || wkeys.has("arrowright") ? 1 : 0) - (wkeys.has("a") || wkeys.has("arrowleft") ? 1 : 0);
+        const ky = (wkeys.has("s") || wkeys.has("arrowdown") ? 1 : 0) - (wkeys.has("w") || wkeys.has("arrowup") ? 1 : 0);
+        if (kx || ky) fcam.pan(kx, ky, dt);
+        zoom = fcam.zoom;
+        cam.x = fcam.x; cam.y = fcam.y;
+      } else {
+        // owner rule 22: the camera is your ship, always (in the pen too; never clamped at the platform's edge)
+        cam.x = mine ? mine.x : g.me.x;
+        cam.y = mine ? mine.y : g.me.y;
+      }
       aspect = clampAspect(w, h);
       viewRect(cam.x, cam.y, w, h, zoom, view);
       perf.cam.x = cam.x; perf.cam.y = cam.y;
       aim.x = view.x + mouse.x / zoom;
       aim.y = view.y + mouse.y / zoom;
       // the crosshair cursor (owner rule 13): set only when the hover state changes
-      const hot = isPlayer && overEnemy(skiffs, g.me?.tm, aim.x, aim.y);
-      if (hot !== cursorHot || !cursorSet) { cursorHot = hot; cursorSet = true; c.canvas.style.cursor = crosshairCursor(hot); }
+      if (watching) {
+        cursorSet = false;
+        if (!drag.on && c.canvas.style.cursor !== "grab") c.canvas.style.cursor = "grab";
+      } else {
+        const hot = isPlayer && overEnemy(skiffs, g.me?.tm, aim.x, aim.y);
+        if (hot !== cursorHot || !cursorSet) { cursorHot = hot; cursorSet = true; c.canvas.style.cursor = crosshairCursor(hot); }
+      }
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - n0);
       // arena: the galaxy behind (one pattern fill per layer), then the on-screen platform chunks
       const a0 = performance.now();
       if (galaxy) drawGalaxy(g2, galaxy, cam.x, cam.y, zoom, w, h);
-      buildChunks(zoom * dpr);
+      buildChunks((watching ? gameZoom(w, h) : zoom) * dpr); // a watcher's zoom never rebakes them (FreeCam)
       g2.save();
       g2.scale(zoom, zoom);
       g2.translate(-view.x, -view.y);
@@ -974,6 +1034,14 @@ export default function skimmer(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointerdown", pd);
       c.canvas.removeEventListener("contextmenu", cm);
       c.canvas.removeEventListener("wheel", wh as EventListener);
+      window.removeEventListener("keydown", wkd);
+      window.removeEventListener("keyup", wku);
+      window.removeEventListener("blur", wblur);
+      window.removeEventListener("pointerup", wpu);
+      window.removeEventListener("pointermove", wpm);
+      c.canvas.removeEventListener("pointerdown", wpd);
+      c.canvas.removeEventListener("wheel", wwh as EventListener);
+      mini.removeEventListener("pointerdown", wmini);
       box.remove(); board.remove();
       shell.destroy();
     },

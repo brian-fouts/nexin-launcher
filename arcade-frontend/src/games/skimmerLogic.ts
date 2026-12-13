@@ -44,6 +44,50 @@ export function viewRect(cx: number, cy: number, canvasW: number, canvasH: numbe
   return out;
 }
 
+// ------------------------------------------------------------------------------------------------ watcher camera
+/** A watcher's free camera (owner 2026-12-13: "arc should support watchers that have free motion of the camera.
+ *  watchers can see the entire map"). Pan with WASD / arrows (one screen width a second) or a mouse drag; the wheel
+ *  zooms (one notch = x1.2) between the whole map on screen and the players' zoom (never closer: the baked platform
+ *  chunks are made for that zoom), about the point under the cursor; it starts on the whole map. The view's centre
+ *  stays on the platform. Pure: tested. */
+export class FreeCam {
+  x = 0; y = 0; zoom = 1; ready = false;
+  private aw = 1; private ah = 1; private cw = 1; private ch = 1; private zMin = 0.05; private zMax = 1;
+  /** Each frame: the arena (world px), the canvas (CSS px) and the players' zoom there. */
+  frame(arenaW: number, arenaH: number, canvasW: number, canvasH: number, playerZoom: number) {
+    this.aw = Math.max(1, arenaW); this.ah = Math.max(1, arenaH);
+    this.cw = Math.max(1, canvasW); this.ch = Math.max(1, canvasH);
+    this.zMax = playerZoom;
+    this.zMin = Math.min(playerZoom, this.cw / this.aw, this.ch / this.ah);
+    if (!this.ready) { this.ready = true; this.x = this.aw / 2; this.y = this.ah / 2; this.zoom = this.zMin; }
+    this.clamp();
+  }
+  /** Keys held: (mx, my) in -1..1, for dt seconds. */
+  pan(mx: number, my: number, dt: number) {
+    const v = this.cw / this.zoom; // one screen width a second
+    this.x += mx * v * dt; this.y += my * v * dt;
+    this.clamp();
+  }
+  /** A drag by (dx, dy) CSS px: the map follows the pointer. */
+  drag(dx: number, dy: number) {
+    this.x -= dx / this.zoom; this.y -= dy / this.zoom;
+    this.clamp();
+  }
+  /** Wheel notches (+ = out) at canvas point (sx, sy): the world point under it stays put. */
+  wheel(notches: number, sx: number, sy: number) {
+    const wx = this.x + (sx - this.cw / 2) / this.zoom, wy = this.y + (sy - this.ch / 2) / this.zoom;
+    this.zoom = Math.min(this.zMax, Math.max(this.zMin, this.zoom * Math.pow(1.2, -notches)));
+    this.x = wx - (sx - this.cw / 2) / this.zoom; this.y = wy - (sy - this.ch / 2) / this.zoom;
+    this.clamp();
+  }
+  /** Jump the centre to a world point (a minimap click). */
+  look(wx: number, wy: number) { this.x = wx; this.y = wy; this.clamp(); }
+  private clamp() {
+    this.zoom = Math.min(this.zMax, Math.max(this.zMin, this.zoom));
+    this.x = Math.min(this.aw, Math.max(0, this.x)); this.y = Math.min(this.ah, Math.max(0, this.y));
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ view boxes + minimap
 // Owner rule 22: the camera always follows your ship (no free camera); the server sends full data only for your screen
 // (VIEW_AREA at your map canvas's aspect, clamped) + VIEW_MARGIN. Owner rule 23: around it, the influence box (the

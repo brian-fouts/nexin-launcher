@@ -987,6 +987,11 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   30. Owner, 2026-12-13, verbatim: "grenades should be able to go through walls when throwing them. the explosion
       doesn't go through walls". A grenade is lobbed over every wall to the aimed point (or bursts on touching an
       enemy); aimed into a wall, it bursts at the last open spot on its path. Shrapnel stays wall-blocked.
+  31. Owner, 2026-12-13, verbatim: "arc should support watchers that have free motion of the camera. watchers can see
+      the entire map. i need to be able to create the game and assign myself as a watcher for a bot match so i can see
+      whats happening". Anyone with no ship (stayed standing in the lobby, or arrived late) gets the whole map in full
+      (`view(None)`: no screen box, no dots) and a free camera (`FreeCam`): WASD / arrows / drag pan, the wheel zooms
+      between the whole map and the players' zoom, a minimap click jumps. To watch bots: stand, seat bots, Start.
   - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
   - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is

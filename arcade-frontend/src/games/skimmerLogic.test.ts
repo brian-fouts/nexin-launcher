@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
-  DT, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
+  DT, FreeCam, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
   SELECT_KEY, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
   GALAXY_LAYERS, layerBytes, layerOffset, seeded,
   SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
@@ -569,5 +569,38 @@ describe("live hits use the artist's FX-atlas sparks", () => {
     const src = readFileSync(new URL("./skimmer.ts", import.meta.url), "utf8") as string;
     expect(src).toMatch(/burst\(e\.x, e\.y, FRINGE\[e\.tm\][^\n]*sparkKey\(fx\?\.frames, e\.tm\)/);
     expect(src).toMatch(/if \(fx && p\.key\) \{[^}]*drawParticle\(g2, fx, p\.key/);
+  });
+});
+
+describe("watcher camera (owner 2026-12-13: free camera, whole map)", () => {
+  const cam = () => { const c = new FreeCam(); c.frame(3000, 2000, 1200, 700, 1.4); return c; };
+  it("starts centred with the whole map on screen", () => {
+    const c = cam();
+    expect(c.x).toBe(1500); expect(c.y).toBe(1000);
+    expect(3000 * c.zoom).toBeLessThanOrEqual(1200 + 1e-9);
+    expect(2000 * c.zoom).toBeLessThanOrEqual(700 + 1e-9);
+  });
+  it("zooms in no closer than the players, out no further than the whole map, about the cursor", () => {
+    const c = cam();
+    for (let i = 0; i < 40; i++) c.wheel(-1, 600, 350);
+    expect(c.zoom).toBe(1.4);
+    const wx = c.x + (900 - 600) / c.zoom;
+    c.wheel(1, 900, 350);
+    expect(c.x + (900 - 600) / c.zoom).toBeCloseTo(wx, 6); // the point under the cursor stays put
+    for (let i = 0; i < 40; i++) c.wheel(1, 600, 350);
+    expect(c.zoom).toBeCloseTo(0.35, 6); // 700 / 2000
+  });
+  it("pans a screen width a second with the keys, follows a drag, and keeps its centre on the platform", () => {
+    const c = cam();
+    for (let i = 0; i < 40; i++) c.wheel(-1, 600, 350);
+    const x0 = c.x;
+    c.pan(1, 0, 0.5);
+    expect(c.x - x0).toBeCloseTo(0.5 * 1200 / 1.4, 6);
+    c.drag(140, 0);
+    expect(c.x - x0).toBeCloseTo(0.5 * 1200 / 1.4 - 100, 6);
+    c.pan(-1, -1, 60);
+    expect(c.x).toBe(0); expect(c.y).toBe(0);
+    c.look(2900, 1900);
+    expect([c.x, c.y]).toEqual([2900, 1900]);
   });
 });
