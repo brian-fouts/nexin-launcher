@@ -1831,6 +1831,7 @@ economy to break an idle human, and longer against one who builds. No bot change
 - Tests: test_castle_gun.py (table, 3 clumped Grunts <= 4 shots, lone Raider 2 shots, splash domain/own/radius, bounty
   split and level scaling, MATCHLOG fields, coach line); castleGun.test.ts, castleGold.test.ts.
 - Confirm on a valid live sample (starting gold 300, 20 min) per the brief; fallbacks as listed there.
+
 ### Built (game-dev, 2026-12-13): PERF-1, lighter units before landmarks
 
 Unit textures 59 → 25 MB, unit draw calls 47 → 28, units frame time 4.9 → 2.0-2.8 ms at game zoom (4x throttle).
