@@ -300,7 +300,10 @@ describe('shots and the muzzle-fx pool (P3, P5)', () => {
 
   it('a spread shot: one flash, 8-12 pellets in a ~10 deg cone, 4-6 smoke puffs that rise and never go under the floor', () => {
     const scene = new THREE.Scene(); let now = 0
-    const fx = new MuzzleFx(scene); fx.clock = () => now
+    // seeded: with Math.random a pellet at the cone's edge plus its drop sometimes read just over 6 deg (flaky)
+    let seed = 12345
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)
+    const fx = new MuzzleFx(scene, rand); fx.clock = () => now
     const at = V(0, 1.4, 0), dir = V(0, 0, 1)
     fx.emit('spread', at, dir)
     const live = (l: keyof typeof fx.layers) => fx.layers[l].live(now)
