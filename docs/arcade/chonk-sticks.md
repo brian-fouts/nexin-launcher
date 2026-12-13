@@ -1737,7 +1737,7 @@ always bounce (owner 2026-12-13). Planner default: "level N" = N hook-length lev
 Open: the player's level-20 point (bounce back to the river) is about today's level 9, below the owner's own level-10
 point; asked as Q1 below. Math only: no simulation loops; tests in test_chonk_hook_length.py / test_chonk_economy.py.
 
-Owner answers: Q1 pending.
+Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-12-13, CHANGES): CH1-CH4 folded into step 1.
 
 ### Steps
 1. **Hook tile and HUD messages** (game-dev; arcade-frontend). chonk.ts: `Hud` with `messages: true`; the Hook becomes a
@@ -1749,6 +1749,11 @@ Owner answers: Q1 pending.
    lands in the `.hud-top` message element, the hook tile cools and lights, respawn text in the status element, a grep
    test (no `c.toast`, no screen-space HOOK READY/Respawning label), canvas size unchanged, write counter: 100 steady
    frames = 0 tile writes.
+   CTO round 1 (docs/tech/feedback-2026-12-13.md CH1-CH4): [CH2] fix the shared `commandBar.ts` `CommandBar.update`
+   (today it rewrites `--cool` and 4 classes on every call): quantize `cool` to 5 % and write the style/classes only
+   when the quantized value or a class changes; test: one full HOOK_CD at 60 fps = at most 21 writes. [CH3] test: a
+   player named `<img src=x onerror=alert(1)>` shows as plain text in the message line and the scoreboard. [CH4] the
+   respawn text is written only when its 0.1 s text changes. [CH1] hud-messages.md H1-H3, D1-D5, S1-S3, V1-V3 apply.
 2. **Hook length curve brief** (game-designer; -). After Q1: the curve through the agreed points (level 1, level 5,
    level 10/20), each checked from the river edge and the back line with the half-screen (306) vertical offset and the
    chonk-0 radius; Bouncy interaction (cap 2800); economy bands for hook length vs the other six; `OUTRANGED_BY`.
