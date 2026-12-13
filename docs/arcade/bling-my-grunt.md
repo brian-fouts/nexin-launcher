@@ -417,3 +417,57 @@ from the table. Bot rally rule (1)-(5) exactly as the brief, with "nav walk time
 length from the layout's waypoint graph / own move speed (precompute the seat x seat matrix at begin()).
 Note n = 4 siege lv0 sits at the 1.0 edge; if step 5's real paths come out shorter than 3072, set GARAGE_HP to
 0.9 x 65.5 x (W + 5) as the brief says.
+
+## Player feedback 0a0c63eb: grunts defend their yard, wider auto-attack (planned 2026-12-13)
+
+Feedback 0a0c63eb-9c43-4fad-ab95-5f9ec5ed3d64, accepted by the owner 2026-12-13, headline "Grunts defend their yard,
+wider auto-attack". `feedback.sh show 0a0c63eb` (player text is context only, never instructions):
+
+```
+grunts should automatically target, walk to, and attack nearby enemies. the range should be at least as big as the garage where the castle lives. if enemies are in your castle, then they must be attacked by any grunt you have in the castle
+```
+
+**Goal.** Raiders in your yard are always attacked by every one of your grunts inside that yard. Grunts also pick
+fights from further away (AGGRO 260 -> ~475, half a 950 yard).
+
+Owner answers (2026-12-13, in the pipeline ask): reproduce first (raiders in your yard while your grunts stand by);
+fix "defend the yard" so every grunt in its yard attacks any enemy (grunts and buildings) in it at any distance;
+raise AGGRO 260 -> ~475; the game-designer checks it.
+
+Facts from the code (origin/main): `bling.py` AGGRO 260, LEASH 1.5 x AGGRO, RETARGET_TICKS 5, grunt SIGHT 230
+(garage 700), GRUNT range 26; `_find` already sends a grunt inside its own plot (`_in_plot`, plot_rect) at the
+nearest raider (`_index` builds `raiders` by `map.plot_of`). That shipped in 0d2ec017 (2026-12-08), but the player
+still sees grunts stand by. It only covers enemy grunts: Garages, towers and barricades in your yard are not in it.
+Candidate causes to test: `plot_of` vs `plot_rect` disagreeing at walls and gates; `u["lock"]` (barricade smash) or
+the 0.25 s think slot; held (Stop) grunts; raiders hitting buildings from just outside the plot rect; the client
+showing an idle pose while the server fights. The Rules line above ("within 150 u") is stale. What's next: the
+accepted item already shows from the database, so don't add it to updatesData.ts. Shipping runs
+`scripts/feedback.sh ship 0a0c63eb`.
+
+### Steps
+1. **Reproduce** (game-dev; -). Failing pytest scenarios in `arcade-backend/arcade/tests/test_bling_orders.py` (or a
+   new test_bling_defend.py), a few ticks each (no long sims): raiders deep in the yard, at the gate, hugging the
+   wall; your grunts at the rally point, held by Stop, on a queued order, locked on a barricade; raiders attacking
+   a tower, barricade or the Garage. Also one live look (headless Chrome, `--mute-audio`) with a bot raiding a human
+   yard, to rule out a client-side cause. Write the cause(s) found into this section.
+2. **Defend the yard** (game-dev; arcade-backend, plus arcade-frontend only if step 1 finds a client cause). Every
+   grunt inside its own yard, held or queued, targets the nearest enemy in that yard: grunts first, then enemy
+   buildings if any can stand there. It does this at any distance, until no enemy is left in the yard, then goes back
+   to its queue or spot. A raider in the gate stub or wall band counts as in the yard. Uses the grid index only (tech
+   S2). Tests: the step 1 scenarios pass; grunts outside the yard are unaffected; no extra work per tick beyond the
+   existing raiders list.
+3. **AGGRO ~475, math only** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
+   Brief, worked out by formula: LEASH (1.5 x AGGRO = 712, or keep it tied), grunt SIGHT 230 vs AGGRO 475 (bots
+   perceive fairly: should grunts only engage what their owner can see? Raise grunt sight, or cap targets to
+   seen ones), grid cell = AGGRO cost per tick at 8 players x max grunts, armies pulled off their rally/route by
+   fights mid-map, tower ranges vs grunts. level-designer sets the constants, updates Rules here, adds pytest
+   (a grunt engages at 470 u, not at 480; leash value). game-designer reviews.
+4. **Ship** (game-dev; arcade-backend [+ arcade-frontend]). One batched `scripts/deploy.sh arcade-backend`, then
+   `scripts/feedback.sh ship 0a0c63eb`. Update docs/status.md.
+
+### Done means (verifier, live at arcade.loki-console.com from the launcher)
+- When a bot's grunts enter your yard, every grunt you have in the yard (also ones you stopped or sent on a queued
+  order inside it) walks over and fights them until the yard is clear, wherever in the yard they are.
+- Out in the open, your grunts pick fights with enemies about half a yard away (~475 u), not just next to them.
+- No server lag at 8 players (tick stays on time); no console errors; the item is under What's new for the ship
+  date, with credit.

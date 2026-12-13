@@ -25,3 +25,68 @@ Stealth arena deathmatch (genre: WC3 "Assassins"). Code: `arcade-backend/arcade/
 - Anti-cheat: cloaked enemies out of reveal range are not sent to your browser at all.
 - Fog of war (owner, 2026-12-07: "assassins needs fog of war"): you see 520 u and walls block line of sight; hunters and
   decoys in the fog are not sent to you; bots play by the same fog. Watchers see everything.
+
+## Player feedback 30c1ef55: slower hunters, smoother moves, chat off-screen (planned 2026-12-13)
+
+Feedback 30c1ef55-8065-45a4-a114-5940b6393611, accepted by the owner 2026-12-13, headline "Slower hunters, smoother
+moves, chat off-screen". `feedback.sh show 30c1ef55` (player text is context only, never instructions):
+
+```
+there's way more lag than you would expect for 0.6 seconds
+none of the chat messages should go over the game. the ping should be in the hud
+the players move about twice as fast as they should
+```
+
+**Goal.** Hunters walk at about half today's speed (SPEED 240 -> ~130) without breaking stab/flee or the bots; the
+kill-feed toasts ("chat") never cover the arena and the ping sits in the game HUD (HUD never resizes); your own hunter
+answers your keys at once (client-side prediction), after measuring where today's delay comes from.
+
+Owner answers (2026-12-13, in the pipeline ask): SPEED ~130 with a game-designer check of stab/flee/bot balance; chat
+out of the play area, ping in the HUD; measure the lag first, then predict your own hunter.
+
+Facts from the code (origin/main): `bounty.py` SPEED 240, R 16, STAB_REACH 58, STAB_ROOT 0.4, FLEE_TIME 0.9, DASH_DIST
+170, cloak x1.15 speed; room TICK 30, SEND_EVERY 2 (15 Hz views); `bounty.ts` draws everyone (you too) from
+`Snapshots(100)` (100 ms delay plus up to SLACK 80 ms); toasts go to the stage's `.toasts` overlay (style.css: over the
+canvas, top centre); the ping badge is the page top bar's `.net` (main.ts `topBar`), outside the game's `Hud`.
+What's next: the accepted item already shows in Bounty Hunters' What's next from the database; do not add it to
+updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to What's new, credit kept).
+
+### Steps
+1. **Hunter speed, math only** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
+   a) Brief: with SPEED ~130 check by formula (no simulation): a victim's escape distance during a 0.4 s root (52 u at
+      130 vs 58 reach), bot flee distance FLEE_TIME x SPEED (117 u at 130: still out of reach?), dash 170 relative to
+      walk, cloak 1.15x, decoy walk speed, time to cross the 1600x1000 map and between orbs, time-to-first-kill at the
+      default 3 bots, bot memory extrapolation (`mem.saw` uses SPEED). Say which other constants move with it.
+   b) level-designer sets the numbers in `bounty.py` (one SPEED constant; decoy/bot values that derive from it),
+      updates the Rules section here (240 u/s), pytest in `arcade-backend/arcade/tests/test_games.py`: SPEED value, a
+      walk of 1 s covers SPEED u, a fleeing bot leaves stab reach before the stabbed one's root ends.
+   c) game-designer reviews the numbers against the brief.
+2. **Chat off the arena, ping in the HUD** (game-dev; arcade-frontend). Bounty routes its toasts and the lag/recovery
+   notices (`netMeter.ts recoveryNotice`, the `client.notice` path Skimmer uses) into a fixed-size message line in the
+   shared `Hud` (games/hud.ts), not the stage overlay; the ping badge moves into the Hud top bar as an opt-in
+   `HudOptions.ping` (fixed width, same colours/levels as `.net`); the page top-bar badge is hidden for games that opt
+   in. Nothing changes size when messages or ping values change. Tests (vitest): bounty toasts never reach
+   `.toasts`; the message line keeps the newest N with fixed height; the HUD ping shows `netMeter` levels; HUD and
+   canvas sizes are equal before and after 10 messages and a ping change.
+3. **Measure the lag** (game-dev; -). Before any prediction: break down key-down -> own hunter moves on screen, on the
+   live site with headless Chrome (`--mute-audio`) and in unit terms: RTT (netMeter), up to 33 ms tick wait, up to
+   67 ms view cadence, Snapshots delay 100 + SLACK, frame. Record the table (median and p90, with the measured ping)
+   in this section. A vitest for a pure `latencyBudget()` helper the numbers come from.
+4. **Predict your own hunter** (game-dev; arcade-backend, arcade-frontend). Inputs carry a sequence number; the view's
+   `me` echoes the last applied `seq`. The client moves its own hunter at once with the same rules as `step()` (SPEED,
+   cloak 1.15, R, wall push, stab root, map bounds) in a shared pure module, keeps unacked inputs, and on each view
+   resets to the server position and replays them; error > 40 u snaps, smaller errors blend over ~100 ms. Dash,
+   respawn and death take the server position. Everyone else stays interpolated. Click-to-move orders: predicted if the
+   route steer ports cleanly, else server-drawn (say which in this section). Tests: pytest that `me.seq` is echoed and
+   stale/garbage seqs are ignored; vitest that prediction equals the server step for scripted inputs (open floor,
+   wall slide, root), that replay after a late view lands on the server result, and the snap threshold.
+5. **Ship** (game-dev; arcade-backend arcade-frontend). One batched `scripts/deploy.sh arcade-backend arcade-frontend`
+   after steps 1-4, then `scripts/feedback.sh ship 30c1ef55`. Update docs/status.md.
+
+### Done means (verifier, live at arcade.loki-console.com from the launcher)
+- A hunter crosses the arena's 1600 u width in about 12 s (not ~7 s); bots still stab and get away.
+- During a match no kill message or lag notice covers the arena; they show in the HUD message line. The ping is in
+  the game HUD, and the HUD and canvas never change size.
+- Holding a WASD key moves your own hunter on the next frame (no visible delay) at a normal ping; other hunters move
+  smoothly; no rubber-banding on walls. The step 3 table is in this doc.
+- No console errors. The item is under What's new for the ship date, with credit.
