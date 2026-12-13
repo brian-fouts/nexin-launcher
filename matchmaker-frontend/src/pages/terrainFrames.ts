@@ -14,6 +14,26 @@ export type FrameEntry = {
 
 export const FRAMES: FrameEntry[] = [
   {
+    id: 'ctf-quarry', name: 'Capture the Flag: Quarry', group: 'Capture the Flag', game: 'arcade', path: '/capture-the-flag', query: { preview: 'arena', arena: 'quarry' },
+    blurb: 'The Quarry as the game draws it, touring each level, every set of rock steps (two Gunners walking up and down them), mid-map and both flag rooms: gravel and broken-rock floor, rock blocks with broken tops, rock lips on the cliff edges, rubble on the block tops.',
+    toggles: [
+      { key: 'gunners', label: 'Red and Green Gunners', on: true },
+      { key: 'watcher', label: 'Whole map (watcher camera)', on: false },
+      { key: 'close', label: 'Close-up camera', on: false },
+    ],
+    review: 'New Quarry rock art (blocks, lips, steps, rubble, gravel floor): does it read as a rock quarry, not boxes?',
+  },
+  {
+    id: 'ctf-old-fort', name: 'Capture the Flag: Old Fort', group: 'Capture the Flag', game: 'arcade', path: '/capture-the-flag', query: { preview: 'arena', arena: 'fort' },
+    blurb: 'The Old Fort as the game draws it, touring each level, every stair (two Gunners walking up and down), mid-map and both flag rooms: cobblestone floors, stone castle walls, pillars, stairs and parapets.',
+    toggles: [
+      { key: 'gunners', label: 'Red and Green Gunners', on: true },
+      { key: 'watcher', label: 'Whole map (watcher camera)', on: false },
+      { key: 'close', label: 'Close-up camera', on: false },
+    ],
+    review: 'Old Fort stone walls, stairs and parapets (shown here for the first time).',
+  },
+  {
     id: 'chonk-bank', name: 'Chonk bank: rockless + fog', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'bank' },
     blurb: 'Both banks without rocks, flat dressing only (dirt, trampled grass, drag marks, bones, pebbles), and the fog over the whole enemy bank, seen as the left bank.',
     toggles: [

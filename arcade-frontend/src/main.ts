@@ -247,5 +247,8 @@ if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).h
 } else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "wade") {
   // the wadeable ford preview (no server), the Menagerie's "Chonk wading" (docs/art/chonk-sticks.md step 3c)
   import("./games/chonkWadePreview").then(({ wadePreviewPage }) => wadePreviewPage(app));
+} else if (launch.slug === "capture-the-flag" && new URLSearchParams(location.search).get("preview") === "arena") {
+  // the arena art preview (no server), the Menagerie's "Capture the Flag: Quarry / Old Fort" (docs/art/flintlock-flags.md)
+  import("./games/flintlockArenaPreview").then(({ arenaPreviewPage }) => arenaPreviewPage(app));
 } else if (info && launch.ticket) playPage(info);
 else landing();
