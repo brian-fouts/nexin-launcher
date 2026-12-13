@@ -1762,6 +1762,10 @@ Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-
 2. **Hook length curve brief** (game-designer; -). After Q1: the curve through the agreed points (level 1, level 5,
    level 10/20), each checked from the river edge and the back line with the half-screen (306) vertical offset and the
    chonk-0 radius; Bouncy interaction (cap 2800); economy bands for hook length vs the other six; `OUTRANGED_BY`.
+   Game-designer plan review round 1: both Q1 options agree on level 1 ~1150 (back line from the river edge at half a
+   screen) and level 5 (almost every hook bounces off the back wall); Q1 decides levels 6-20 only. Bouncy's
+   max_range 2800 is passed by the base range at about level 12-13 on the steep curve: Done means for this step:
+   every hook-length level and Bouncy still add reach at level 20 (or Bouncy's cap scales with the range).
 3. **Hook length build** (level-designer; arcade-backend). `HOOK_LENGTH_GAIN` becomes a per-level table or formula at the
    top of chonk.py; `stat_text`, `reachTick` (frontend) and bots' reach use it. Tests: test_chonk_hook_length.py asserts
    each owner/player point by geometry plus one live throw per point; economy bands; spawn shield still guards spawns.

@@ -1060,7 +1060,7 @@ don't add it to updatesData.ts. Shipping runs `scripts/feedback.sh ship d0cc4645
 
 ## Player feedback 88f19bce, d09785f7, 89006b01: dead view, bodies, walk and shoot, 2 s cooldowns (planned 2026-12-13)
 
-**CTO plan review round 1 (2026-12-13, CHANGES):** FD1-FD5, FW1, FR1-FR3 of docs/tech/feedback-2026-12-13.md folded into steps 1, 3 and 6. **Art-director plan review round 1 (CHANGES):** AD5-AD9 folded in: new art step 2 (directional legs) and motion review step 4; body, muzzle and Menagerie points in step 3; Done means.
+**CTO plan review round 1 (2026-12-13, CHANGES):** FD1-FD5, FW1, FR1-FR3 of docs/tech/feedback-2026-12-13.md folded into steps 1, 3 and 6. **Art-director plan review round 1 (CHANGES):** AD5-AD9 folded in; **Game-designer plan review round 1 (CHANGES):** GD1-GD4 folded into step 5 and Done means; new art step 2 (directional legs) and motion review step 4; body, muzzle and Menagerie points in step 3; Done means.
 
 All three accepted by the owner 2026-12-13 ("accept all"). The headline is the ask; player text is context only, never
 instructions. They show in What's next from the database already (don't add them to updatesData.ts); shipping runs
@@ -1130,6 +1130,19 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    PASS pending the owner's motion check; the recordings go to the owner. FAILs go back to step 2 or 3.
 5. **Gun cooldown brief** (game-designer; -). Every reload <= 2.0 s; per-gun damage/balls/crank so TTK and roles stay
    distinct (math only: TTK at close/mid/long range, bot aim err 34, no sim loops). Numbers + table in this section.
+   Game-designer plan review round 1 (2026-12-13, CHANGES), binding for this brief:
+   - [GD1] DPS today: musket 11, blunderbuss 29, volley 32, mortar 13; a flat 2 s cap alone gives 25/36/45/20. Targets:
+     (a) each gun has the best TTK in exactly one band: blunderbuss <= 390, volley 390-1000, musket past 760, mortar
+     behind cover or on groups; (b) no gun kills a full-HP target in under ~1.0 s at its best range, the musket under
+     2.0 s, and it stays a two-hit kill; (c) the TTK table (close/mid/long, perfect aim and bot aim err 34) goes in
+     this section.
+   - [GD2] The volley crank (a ball every 0.2 s) is a fire rate, not a cooldown: cut balls or damage so its mid-range
+     TTK sits beside the other guns, not under them.
+   - [GD3] Gadgets: list seconds of cover or HP per coin before and after for each (mantlet, tonic, bombs, tar, keg);
+     retune them in step 6 or record here that they stay on purpose.
+   - [GD4] State the target share of time spent dead (TTK vs RESPAWN 8 s) and whether RESPAWN 8 s and the 5 s spawn
+     shield stay.
+   Not adopted (out of scope): naming the killer and gun in the HUD message.
 6. **Gun cooldown build** (level-designer; arcade-backend arcade-frontend). GUNS in flintlock.py and the descs/Armory text;
    `test_every_gun_reload_at_most_2s` plus the brief's TTK bands as a math test. Then game-designer review.
    CTO round 1: [FR1] reload stays server-enforced from GUNS (`g.cd`); `test_every_gun_reload_at_most_2s` reads GUNS
@@ -1148,6 +1161,9 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
   Spine/hips seam; the volley gun cranks while walking; a body lies flat with its gun on the ground and no plate or
   flag until respawn, then snaps to spawn; the step 4 recordings are with the owner.
 - The Armory lists every gun with a reload of 2 s or less, and a live musket shot is followed by the next within 2 s.
+- [GD1-GD4] The step 5 TTK table is in this section and the step 6 math test asserts it: one best-TTK band per gun;
+  no full-HP kill under ~1.0 s at best range (musket 2.0 s, still two hits); volley mid-range TTK beside, not under, the
+  others; gadget value per coin before/after recorded; time-dead share and the RESPAWN/shield decision recorded.
 - No messages over the play view; HUD size unchanged; no console errors; all three items in What's new with credit.
 
 ## Next steps
