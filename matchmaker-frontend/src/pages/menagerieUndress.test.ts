@@ -24,3 +24,19 @@ describe('Menagerie centaur carries no bow (owner 2026-12-12)', () => {
     expect(hidden(undress(model(false), json))).toEqual([])
   })
 })
+
+// Castle Squabble art step 3 live review r1: Erika's spare arrow (bone `mixamorigarrow`, 1 m under her hips, never
+// animated) lay on the ground under her in the March; undress folds it into her hips for every Menagerie clip.
+describe('Menagerie archer: no spare arrow on the ground', () => {
+  it('folds the arrow bone into its parent', () => {
+    const scene = new THREE.Group()
+    const hips = Object.assign(new THREE.Bone(), { name: 'mixamorigHips' })
+    const arrow = Object.assign(new THREE.Bone(), { name: 'mixamorigarrow' })
+    arrow.position.set(0, -104, -1.6)
+    scene.add(hips); hips.add(arrow)
+    undress(scene, json)
+    expect(arrow.position.length()).toBe(0)
+    expect(arrow.scale.x).toBeLessThan(1e-3)
+    expect(hips.scale.x).toBe(1)
+  })
+})

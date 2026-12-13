@@ -50,12 +50,34 @@ export type MarchLook = {
   head: number;
   /** crouch: hips lowered through the whole cycle (heights; the Raider's scurry) */
   crouch?: number;
+  /** how far what hangs from the hips (loincloths, chains) streams back at the sprint (degrees; default TRAIL_DEG) */
+  trail?: number;
 };
+
+/** Hanging gear streams back this far at the march (degrees): live review r1, the Orc Grunt's loincloth kept the run's
+ *  small swing under legs swung twice as wide and read as strands hanging to the ground. */
+export const TRAIL_DEG = 30;
+
+/** Bones parented to the hips that are neither legs nor spine: loincloths, belts' chains (they swing with the legs). */
+export function hangingBones(hips: THREE.Object3D): THREE.Object3D[] {
+  return hips.children.filter((c) => (c as THREE.Bone).isBone && !/UpLeg|Spine|arrow/i.test(c.name));
+}
+
+/** A spare arrow some archer rigs park at their feet on its own bone (Erika: `mixamorigarrow`, 1 m below the hips,
+ *  never animated; the Menagerie and the game draw their own arrows): folded into the hips so it never lies on the ground
+ *  under her (live review r1). Returns whether there was one. */
+export function stowSpareArrow(root: THREE.Object3D): boolean {
+  let hit = false;
+  const arrow = (o: THREE.Object3D | null) => !!o && /^mixamorigarrow/.test(o.name);
+  // folded into a point at its parent (the hips): its chain goes with it
+  root.traverse((o) => { if (arrow(o) && !arrow(o.parent)) { o.position.set(0, 0, 0); o.scale.setScalar(1e-4); hit = true; } });
+  return hit;
+}
 
 /** The march look per character model (Castle Squabble's walking kinds; brief table). Strides: bipeds 4 heights a cycle,
  *  the Goblin Raider bounding 6 (3 a step). */
 export const MARCH_LOOKS: Record<string, MarchLook> = {
-  warrok: { strideH: 4, swing: 2.0, knee: 1.15, arms: 1.5, lean: 18, bob: 0.02, head: 0.5 }, // Orc Grunt: heavy forward run, axe pumping low
+  warrok: { strideH: 4, swing: 2.0, knee: 1.15, arms: 1.5, lean: 18, bob: 0.02, head: 0.5, trail: 65 }, // Orc Grunt: heavy forward run, axe pumping low, loincloth flying back
   goblin: { strideH: 6, swing: 1.7, knee: 1.35, arms: 1.2, lean: 24, bob: 0.08, head: 0.4, crouch: 0.05 }, // Raider: crouched leaping scurry
   minotaur: { strideH: 4, swing: 1.45, knee: 1.15, arms: 1.3, lean: 22, bob: 0.02, head: 0.4 }, // charging run, head down
   troll: { strideH: 4, swing: 1.8, knee: 0.95, arms: 1.7, lean: 14, bob: 0.03, head: 0.6, crouch: 0.02 }, // lumbering, arms wide
@@ -256,6 +278,10 @@ export function marchClip(root: THREE.Object3D, run: THREE.AnimationClip, unit: 
     cyc.q[j] = cyc.q[j].map((q) => d.clone().multiply(q));
   };
   if (spine) turnAbout(spine, leanAdd);
+  // what hangs from the hips swings with the legs and streams back (turned like the lean: a hanging bone's tip goes back)
+  const hang = hangingBones(hips).filter((b) => bones.includes(b));
+  gain(hang, look.swing);
+  for (const b of hang) turnAbout(b, THREE.MathUtils.degToRad(look.trail ?? TRAIL_DEG));
   const neck = named("Neck");
   if (neck) turnAbout(neck, -leanAdd / 3);
   // fit to the floor: pose each sample, find the feet, move the hips so the planted foot stands on the ground, and lift

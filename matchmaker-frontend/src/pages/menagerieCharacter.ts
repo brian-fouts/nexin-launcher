@@ -13,7 +13,7 @@ import { LongGun, loadGun, type GunTemplate } from './longGuns'
 import { clipSpeed, slip, type FootSample } from './menagerieGait'
 import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
-import { marchClip, type MarchLook } from '../castle/marchClips'
+import { marchClip, stowSpareArrow, type MarchLook } from '../castle/marchClips'
 import { hasWings, vampireWings } from './vampireWings'
 import type { Reach } from './menagerieLogic'
 
@@ -36,6 +36,7 @@ function loadGlb(url: string) {
  *  hidden (owner 2026-12-12: "has a melee attack but also has a bow. that makes no sense"; centaurClips CENTAUR_GEAR). */
 export function undress(scene: THREE.Group, json: Parameters<typeof hideCentaurGear>[1]): THREE.Group {
   if (isCentaurRig(scene)) hideCentaurGear(scene, json)
+  stowSpareArrow(scene) // Erika's spare arrow parked at her feet: the archer draws her own (menagerieProps.ts)
   return scene
 }
 

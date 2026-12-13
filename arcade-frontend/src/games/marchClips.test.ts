@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { MARCH_LOOKS, amplify, feet, gaitProfile, marchClip, mixamoBone, warpTable, type MarchLook } from "./marchClips";
+import { MARCH_LOOKS, TRAIL_DEG, amplify, feet, gaitProfile, hangingBones, marchClip, mixamoBone, stowSpareArrow, warpTable, type MarchLook } from "./marchClips";
+import { marchStretch } from "./marchStretch";
 
 // A small Mixamo-named biped facing +z, 1.8 tall: hips at 0.9, legs 2 x 0.42, toes 0.06 ahead of the ankle.
 const L = 0.42;
@@ -133,5 +134,81 @@ describe("march clips (art step 3: the run reshaped so its planted feet sweep th
     const t0 = performance.now();
     marchClip(rig(), run(), H, LOOK);
     expect(performance.now() - t0).toBeLessThan(400);
+  });
+});
+
+// Live review r1: the Orc Grunt's loincloth hung straight down under legs swung wide (strands to the ground) and the
+// Archer's spare arrow lay on the ground under her. tools/march-review/stretch-check.ts runs marchStretch and the
+// airborne check on the real models (all PASS 2026-12-13); these pin the mechanics on the synthetic rig.
+describe("march clips: what hangs from the hips, the spare arrow, the mesh check", () => {
+  const withCloth = () => {
+    const r = rig(), hips = mixamoBone(r, "Hips")!;
+    const cloth = new THREE.Bone(); cloth.name = "mixamorigFrontCloth1"; cloth.position.set(0, -0.05, 0.12); hips.add(cloth);
+    const tip = new THREE.Bone(); tip.name = "mixamorigFrontCloth2"; tip.position.set(0, -0.4, 0); cloth.add(tip);
+    const arrow = new THREE.Bone(); arrow.name = "mixamorigarrow"; arrow.position.set(0, -0.96, 0); hips.add(arrow);
+    const shaft = new THREE.Bone(); shaft.name = "mixamorigarrow_1"; shaft.position.set(0, 0, 0.3); arrow.add(shaft);
+    // the run swings the cloth a little with the legs
+    const src = run(), t = src.tracks[0].times, v: number[] = [];
+    for (let i = 0; i < t.length; i++) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.1 * Math.sin((2 * Math.PI * t[i]) / src.duration)); v.push(q.x, q.y, q.z, q.w); }
+    src.tracks.push(new THREE.QuaternionKeyframeTrack("mixamorigFrontCloth1.quaternion", Array.from(t), v));
+    return { r, hips, cloth, tip, arrow, shaft, src };
+  };
+  const tipBack = (root: THREE.Object3D, clip: THREE.AnimationClip, hips: THREE.Object3D, tip: THREE.Object3D) => {
+    const m = new THREE.AnimationMixer(root); m.clipAction(clip).play();
+    let z = 0; const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let i = 0; i < 12; i++) { m.setTime((clip.duration * i) / 12); root.updateMatrixWorld(true); z += tip.getWorldPosition(a).z - hips.getWorldPosition(b).z; }
+    m.stopAllAction(); m.uncacheRoot(root);
+    return z / 12;
+  };
+
+  it("hangingBones: the hips' children but legs, spine and the arrow", () => {
+    const { hips } = withCloth();
+    expect(hangingBones(hips).map((b) => b.name)).toEqual(["mixamorigFrontCloth1"]);
+  });
+
+  it("the loincloth streams back at the march by about TRAIL_DEG (and a look's own trail)", () => {
+    expect(TRAIL_DEG).toBe(30);
+    expect(MARCH_LOOKS.warrok.trail).toBe(65);
+    const { r, hips, tip, src } = withCloth();
+    const before = tipBack(r, src, hips, tip);
+    const m30 = marchClip(r, src, H, LOOK)!, m65 = marchClip(r, src, H, { ...LOOK, trail: 65 })!;
+    const z30 = tipBack(r, m30, hips, tip), z65 = tipBack(r, m65, hips, tip);
+    // hanging 0.4 below its root, turned back by the trail: its tip ~0.4 sin(trail) behind
+    expect(z30 - before).toBeLessThan(-0.4 * Math.sin((20 * Math.PI) / 180));
+    expect(z65).toBeLessThan(z30 - 0.1);
+  });
+
+  it("stowSpareArrow folds the arrow bone (and its chain) into the hips", () => {
+    const { r, hips, arrow, shaft } = withCloth();
+    expect(stowSpareArrow(r)).toBe(true);
+    r.updateMatrixWorld(true);
+    const a = shaft.getWorldPosition(new THREE.Vector3()), h = hips.getWorldPosition(new THREE.Vector3());
+    expect(a.distanceTo(h)).toBeLessThan(1e-3);
+    expect(arrow.scale.x).toBeLessThan(1e-3);
+    expect(stowSpareArrow(rig())).toBe(false);
+  });
+
+  it("marchStretch: a clean march passes; a vertex held by a bone the march leaves behind is caught", () => {
+    const { r, src } = withCloth();
+    const bones: THREE.Bone[] = []; r.traverse((o) => { if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone); });
+    const anchor = new THREE.Bone(); anchor.name = "Anchor"; r.add(anchor); bones.push(anchor);
+    const at = (name: string) => bones.findIndex((b) => b.name === name);
+    // three vertices: one on the hips, one on the cloth tip, one half hips / half the anchor (the root: never moves)
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.9, 0, 0, 0.45, 0.12, 0, 0.9, 0.1], 3));
+    g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute([at("mixamorigHips"), 0, 0, 0, at("mixamorigFrontCloth2"), 0, 0, 0, at("mixamorigHips"), at("Anchor"), 0, 0], 4));
+    g.setAttribute("skinWeight", new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 0.5, 0.5, 0, 0], 4));
+    const mesh = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial());
+    r.add(mesh); r.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
+    const march = marchClip(r, src, H, LOOK)!;
+    const ok = marchStretch(r, src, march, H);
+    expect(ok.count).toBe(0);
+    expect(ok.sag).toBeLessThan(0.1);
+    // a march that lifts the hips 0.8 m: the half-anchored vertex stays half behind (0.4 m, 0.22 h)
+    const t = [0, march.duration], lift = new THREE.VectorKeyframeTrack("mixamorigHips.position", t, [0, 0.9 + 0.8, 0, 0, 0.9 + 0.8, 0]);
+    const bad = new THREE.AnimationClip("march", march.duration, [...march.tracks.filter((k) => !k.name.endsWith(".position")), lift]);
+    const res = marchStretch(r, src, bad, H);
+    expect(res.count).toBeGreaterThan(0);
+    expect(res.worst).toBeGreaterThan(0.1);
   });
 });

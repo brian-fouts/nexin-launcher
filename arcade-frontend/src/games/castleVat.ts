@@ -12,7 +12,7 @@ import type { CastleDraw } from "./castleUnitLists";
 import { TIER_FRAG, TIER_FRAG_DECL, TIER_PAINT_FRAG, armourMask, flierRate as levelFlierRate, tierUniforms } from "./castleUnitTier";
 import { MARCH_FPS, UnitRoster, VAT_FPS, bakeTime, layoutClips, onRect, resetAnim, startClip, stepAnim, switchGait, vatFrame, vatRows,
   vatShape, type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
-import { MARCH_LOOKS, gaitProfile, marchClip } from "./marchClips";
+import { MARCH_LOOKS, gaitProfile, marchClip, stowSpareArrow } from "./marchClips";
 
 const MOVE = 0, ATK = 1, DIE = 2;
 /** The tier colours under the units' rig (castleUnits.ts UNITS_EXPOSURE 2). */
@@ -235,6 +235,7 @@ export class VatHorde {
 
   async load(url: string, maxTextureSize = 4096): Promise<void> {
     const c = await loadCharacter(url, this.spec);
+    stowSpareArrow(c.model); // the Archer's spare arrow off the ground (live review r1)
     const gait = c.clips.get(this.spec?.gait ?? "walk") ?? c.clips.get("walk") ?? [...c.clips.values()][0] ?? null;
     const atk = c.clips.get(this.spec?.attack ?? "attack") ?? null;
     const die = c.clips.get("die") ?? null;
