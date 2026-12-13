@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAVE_PAD, PAVE_R, PAVE_SHADOW, PAVING_LEVELS, PAVING_UNITS, PAVING_URL, pavingLevel, pavingRect, pavingScale } from "./castleGround";
+import { grassBlades, PAVE_PAD, PAVE_R, PAVE_SHADOW, PAVING_LEVELS, PAVING_UNITS, PAVING_URL, pavingLevel, pavingRect, pavingScale } from "./castleGround";
 import castleSrc from "./castle.ts?raw";
 
 describe("Castle Squabble paving (owner: bricks way smaller, grey)", () => {
@@ -67,5 +67,37 @@ describe("M6: the ground costs the same on a map five screens long", () => {
     expect(ground).not.toMatch(/shadowBlur|createPattern|fillRect\(0, 0, g\.w/);
     expect(ground).toMatch(/pavingRect\(/);
     expect(PAVE_SHADOW.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("Castle Squabble grass tile is seamless (art-director 2026-12-13: a faint line across the grass every tile)", () => {
+  const S = 128;
+  /** Blade cover of each pixel row of the tile (vertical length of blade inside the row), blades clipped to the tile. */
+  const rowCover = (blades: number[][]) => {
+    const rows = new Array(S).fill(0);
+    for (const [, y0, , y1] of blades) {
+      const a = Math.max(0, Math.min(y0, y1)), b = Math.min(S, Math.max(y0, y1));
+      for (let y = Math.floor(a); y < b; y++) rows[y] += Math.min(b, y + 1) - Math.max(a, y);
+    }
+    return rows;
+  };
+  const band = (rows: number[], y0: number, y1: number) => rows.slice(y0, y1).reduce((n, v) => n + v, 0) / (y1 - y0);
+  it("the edge rows are as grassy as the rest (blades cut at an edge come in on the other side)", () => {
+    const all = grassBlades(S);
+    const rows = rowCover(all), mean = band(rows, 0, S);
+    expect(band(rows, 0, 4) / mean).toBeGreaterThan(0.85);
+    expect(band(rows, S - 4, S) / mean).toBeGreaterThan(0.85);
+    // without the wrapped copies the bottom rows were bare (blades grow up out of them, none come in from the next
+    // tile): about half as grassy, the line the art-director saw
+    const first = rowCover(grassBlades(S, false));
+    expect(band(first, S - 4, S) / band(first, 0, S)).toBeLessThan(0.6);
+  });
+  it("every blade crossing an edge has its twin one tile over", () => {
+    const all = grassBlades(S), key = (b: number[]) => b.slice(0, 4).map((v) => v.toFixed(3)).join(",");
+    const have = new Set(all.map(key));
+    for (const b of all) {
+      if (Math.min(b[1], b[3]) < 0) expect(have.has(key([b[0], b[1] + S, b[2], b[3] + S]))).toBe(true);
+      if (Math.min(b[0], b[2]) < 0) expect(have.has(key([b[0] + S, b[1], b[2] + S, b[3]]))).toBe(true);
+    }
   });
 });

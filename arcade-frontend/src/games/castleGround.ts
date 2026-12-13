@@ -32,16 +32,34 @@ export function pavingRect(cx0: number, cx1: number, cy: number, x0: number, x1:
   return { x: a, y: cy - PAVE_PAD, w: b - a, h: 2 * PAVE_PAD, r: [l, r, r, l] };
 }
 
-/** Grass: a mottled green with short blades. */
+/** The grass tile's blades: [x0, y0, x1, y1, lightness %, hue] in tile pixels. A blade that crosses an edge is drawn
+ *  again one tile over on the other side, so the tile is seamless: without the copies the bottom rows (blades grow up
+ *  out of them and none came in from the tile below) were half as grassy, a faint line across the grass every tile (art-director,
+ *  2026-12-13: every ~135 px at game zoom). */
+export function grassBlades(size = 128, wrap = true): [number, number, number, number, number, number][] {
+  const out: [number, number, number, number, number, number][] = [];
+  for (let i = 0; i < 900; i++) {
+    const x = hash(i, 1) * size, y = hash(i, 2) * size, l = 34 + hash(i, 3) * 22, hue = 88 + hash(i, 4) * 22;
+    const x1 = x + (hash(i, 5) - 0.5) * 3, y1 = y - 2 - hash(i, 6) * 4;
+    for (const dx of wrap ? [0, -size, size] : [0]) for (const dy of wrap ? [0, -size, size] : [0]) {
+      const xs = [x + dx, x1 + dx], ys = [y + dy, y1 + dy];
+      if ((dx || dy) && (Math.max(...xs) < 0 || Math.min(...xs) > size || Math.max(...ys) < 0 || Math.min(...ys) > size)) continue;
+      out.push([x + dx, y + dy, x1 + dx, y1 + dy, l, hue]);
+    }
+  }
+  return out;
+}
+
+/** Grass: a mottled green with short blades (seamless: grassBlades). */
 export function grassTile(size = 128): HTMLCanvasElement {
   if (grass) return grass;
   const c = document.createElement("canvas"); c.width = c.height = size;
   const g = c.getContext("2d")!;
   g.fillStyle = "#4a7a2c"; g.fillRect(0, 0, size, size);
-  for (let i = 0; i < 900; i++) {
-    const x = hash(i, 1) * size, y = hash(i, 2) * size, l = 34 + hash(i, 3) * 22;
-    g.strokeStyle = `hsl(${88 + hash(i, 4) * 22}, 48%, ${l}%)`; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (hash(i, 5) - 0.5) * 3, y - 2 - hash(i, 6) * 4); g.stroke();
+  g.lineWidth = 1;
+  for (const [x0, y0, x1, y1, l, hue] of grassBlades(size)) {
+    g.strokeStyle = `hsl(${hue}, 48%, ${l}%)`;
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
   }
   grass = c;
   return c;

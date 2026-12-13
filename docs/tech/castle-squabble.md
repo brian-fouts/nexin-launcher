@@ -105,6 +105,10 @@ ms. Slot grid overlay: drawn only while a building is picked, from one cached pa
 zoom: P2's whole-map limits (≤ 150 calls, units ms ≤ 4) already cover it; tris stay under the P2/P6 caps.
 Ground: paving/grass stay patterns (no full-map bitmap of 5050 x 1050 x dpr²). Test: bench at `zoom=game` and map
 after step 1, numbers in "Built".
+Grass tile seam (fixed 2026-12-13): the 128 px grass tile drew its blades upward with no wrap, so its bottom ~4 rows
+held half the blade cover of the rest and the repeat showed as a faint line across the grass every tile (~135 px at
+game zoom; art-director review). `grassBlades()` now draws every blade that crosses an edge again one tile over, so
+the tile is seamless; `castleGround.test.ts` checks edge-row cover against the mean and the twin of each crossing blade.
 
 **U12. Centaur model and clip (artist, step 7).** The draw-and-loose clip is one more VAT clip row: VAT stays within
 P5/P6 limits (≤ 2 MB per kind after battle LOD; it adds rows, not instances). Bow merged into the body draw (P6:
