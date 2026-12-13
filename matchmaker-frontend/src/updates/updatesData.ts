@@ -18,7 +18,6 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'More Menagerie creatures (vampire, wraith)',
-      'Fill your team in the launcher lobby',
     ],
     new: [
       {
@@ -26,8 +25,8 @@ export const UPDATES: Record<string, Updates> = {
         items: [
           'How to play for every game',
           'Launcher fits phone screens',
-          'Invite links; game links show names',
-          'Fun pictures in the games list',
+          'Lobby: fill your team, invite friends',
+          'Game links show names; fun pictures',
           'Send feedback and pitch new games',
         ],
       },
