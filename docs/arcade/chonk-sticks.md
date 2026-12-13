@@ -1737,7 +1737,15 @@ always bounce (owner 2026-12-13). Planner default: "level N" = N hook-length lev
 Open: the player's level-20 point (bounce back to the river) is about today's level 9, below the owner's own level-10
 point; asked as Q1 below. Math only: no simulation loops; tests in test_chonk_hook_length.py / test_chonk_economy.py.
 
-Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-12-13, CHANGES): CH1-CH4 folded into step 1. Art-director plan review round 1 (CHANGES): AD1-AD4 folded into step 1 and Done means.
+Owner answers: **Q1 (2026-12-13), verbatim:** "look the progression in there already is terrible. it barely ever seems
+to get longer. the whole experience with this game is to have "OH SHIT ITS SO BIG" moments. the leveling must be
+extreme. if it doesn't seem broken, then it isn't correct. it should be big huge long chaotic hooks. at max level, a
+full length hook should take about 8 seconds to return after thrown". Neither curve: levels 1-5 stay as agreed (level
+1 ~1150 reaches the back line from the river edge at half a screen; level 5 almost always bounces off the back wall),
+then extreme growth, visibly bigger every level, to a level-20 full-length hook (out, every bounce, back) of ~8 s.
+Many bounces and chaos are wanted. Planner default: the 8 s is at hook length 20 with base hook speed 1230 (empty
+return at full speed): range ~8 x 1230 / 2 ~ 4900 u (~3 map widths, several back-wall bounces); hook speed levels
+make the same hook faster, not longer. CTO plan review round 1 (2026-12-13, CHANGES): CH1-CH4 folded into step 1. Art-director plan review round 1 (CHANGES): AD1-AD4 folded into step 1 and Done means.
 
 ### Steps
 1. **Hook tile and HUD messages** (game-dev; arcade-frontend). chonk.ts: `Hud` with `messages: true`; the Hook becomes a
@@ -1764,17 +1772,26 @@ Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-
    every `c.toast` (kill, bullseye, headshot, snack, maxed, walk-to-stall) now `shell.message` keyed per kind (CH3);
    Hook tile icon 🪝, kills/deaths ⚔ (AD2). Tests: chonkHudMessages.test.ts (real Hud: lines land in .hud-top, hostile
    name as text, tile <= 21 style writes per HOOK_CD and 0 when steady, shared ready class only).
-2. **Hook length curve brief** (game-designer; -). After Q1: the curve through the agreed points (level 1, level 5,
-   level 10/20), each checked from the river edge and the back line with the half-screen (306) vertical offset and the
-   chonk-0 radius; Bouncy interaction (cap 2800); economy bands for hook length vs the other six; `OUTRANGED_BY`.
-   Game-designer plan review round 1: both Q1 options agree on level 1 ~1150 (back line from the river edge at half a
-   screen) and level 5 (almost every hook bounces off the back wall); Q1 decides levels 6-20 only. Bouncy's
-   max_range 2800 is passed by the base range at about level 12-13 on the steep curve: Done means for this step:
-   every hook-length level and Bouncy still add reach at level 20 (or Bouncy's cap scales with the range).
-3. **Hook length build** (level-designer; arcade-backend). `HOOK_LENGTH_GAIN` becomes a per-level table or formula at the
-   top of chonk.py; `stat_text`, `reachTick` (frontend) and bots' reach use it. Tests: test_chonk_hook_length.py asserts
-   each owner/player point by geometry plus one live throw per point; economy bands; spawn shield still guards spawns.
-   Then game-designer review of the printed table.
+2. **Hook length curve brief** (game-designer; -). Per Q1: levels 1-5 as agreed (L1 ~1150, L5 bounces off the back
+   wall from almost anywhere), then an extreme, accelerating curve (each level's added length larger than the last
+   and >= ~10% of the map width, so it is seen) to L20 ~4900 u (~8 s out and back at base speed; state the round-trip
+   time per level). Revisit every limit that would cap or flatten it:
+   - Bouncy: max_range 2800 is passed around level 8-10 on this curve; the cap scales with the range (e.g. x range) so
+     Bouncy still adds reach at L20; grow_bounces 5 stays or moves.
+   - BOUNCE_LIMIT 24 (stuck guard) and BOUNCE_STEPS 4/tick: enough for a ~4900+ u hook at 2952 u/s with Bouncy.
+   - Economy: hook length is already the out-of-band strong stat (`test_hook_length_is_the_strong_stat`); keep the
+     other six in band, update that pin; `OUTRANGED_BY`; the death tip; bot reach and bot throws at long range (fair
+     perception: they throw only at what they see/remember).
+   - Spawn shield (5 s) as the only spawn guard; drag time for a long catch (DRAG_SPEED 0.7) stays sane (say the max).
+   Math only, minutes; no simulation loops.
+   Done means: every level 1-20 adds more length than the previous; L1/L5 geometry points hold; L20 round trip 7.5-8.5 s
+   at base speed; every hook-length level and Bouncy still add reach at L20; table pasted here.
+3. **Hook length build** (level-designer; arcade-backend arcade-frontend). `HOOK_LENGTH_GAIN` becomes a per-level table
+   at the top of chonk.py; Bouncy cap, bounce limits per the brief; `stat_text`, `reachTick` (frontend, aim line tick)
+   and bots use it; the frontend draws a ~4900 u chain with many bounces at >= 30 fps (CTO C26: tick test with every
+   chonk at hook_length 20, Bouncy, 10 hooks in flight). Tests: test_chonk_hook_length.py asserts L1/L5 geometry with a
+   live throw each, strictly growing gains, the L20 round trip 7.5-8.5 s as a live empty throw, Bouncy adding reach at
+   L20; economy bands for the other six. Then game-designer review of the printed table.
 4. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
    `scripts/feedback.sh ship 3b0742a7` and `ship 0d802254`; docs/status.md.
 
@@ -1782,8 +1799,10 @@ Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-
 - No "HOOK READY" box; the Hook tile in the bottom bar shows a cooldown fill and lights when ready.
 - Kills/headshots/bullseyes ("X hooked Y") appear in the top bar's message line, never over the map; the respawn
   countdown sits in the bottom status, also with the shop open. HUD size unchanged; no console errors.
-- With 1 hook-length level, a hook from your river edge reaches an enemy on the back line half a screen above or below;
-  the level 5 and level 10/20 points hold as agreed in Q1 (a live throw each).
+- With 1 hook-length level, a hook from your river edge reaches an enemy on the back line half a screen above or
+  below; at level 5 almost every throw bounces off the enemy back wall; every level visibly longer than the last; at
+  level 20 a full-length hook bounces several times and comes back in ~8 s (stopwatch on a live throw); Bouncy still
+  makes it longer at level 20; >= 30 fps with several level-20 hooks in flight.
 - [AD4] Live 1280x720 screenshots (art-director): alive, dead with the shop open, dead with the shop closed: no
   screen-space text over the map in any; the score header in the top bar; the Hook tile part-filled while cooling and in
   the ready style, hotkey label readable; the walk-to-stall cue and the headshot tip in the HUD.
