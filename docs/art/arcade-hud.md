@@ -274,3 +274,17 @@ shots of the same moments taken on the live site before the deploy, for the size
 4. Long text ellipsizes inside its box (a 200-char message, an 80-char goal), never wraps or pushes a neighbour.
 5. 2x crops: message line (normal, rust warning, brass good, x2), goal, hint row with tip, board with "+N more",
    a cooling tile.
+
+### Rulings from the step 9 review (2026-12-14)
+
+- **Hint row width:** the hint row spans the whole free width of the bottom panel (under the tiles and the board),
+  not only the status column; a tip must be readable without hovering. Long tutorial text goes in the hint row, not the
+  380 px message line.
+- **Top-bar slots never clip while the bar has free space:** resource/goal slots size to their text up to the free
+  width; ellipsis only when the bar is really full.
+- **Tower Defense tower panel** (stats, upgrade, sell) is a shop: a can't-fit case like the build menu and the arcade
+  shop popover. It may cover the map only while opened by a click, anchored to a corner like the build menu, closed by
+  Esc / click-away, never opening by itself.
+- **Hold'em and Tower Defense keep their own palettes** (Hold'em's cabaret pink/cyan/orange, TD's own bars); the
+  stone/iron slot look is for the arcade HUD. The rule that applies to them is the layout one: nothing over the table
+  or map, messages in their bars.
