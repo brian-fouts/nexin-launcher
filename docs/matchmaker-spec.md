@@ -734,3 +734,84 @@ rematch, Done means).
 - CTF with B rostered but not opening the game: after ~10 s a bot plays B's seat; when B arrives B takes it over.
 - Closing A's lobby tab while B waits: within ~30 s B becomes host; an expired lobby offers Create again.
 - What's new (Nexin) shows "Fill your team in the launcher lobby" under the deploy date.
+
+## 14. How-to-play synopsis in the games list (owner 2026-12-13, planned)
+
+Owner (verbatim): "i'd like to add a short synopsis next to the game on the selection screen. users should know how
+the game works before they decide to create/join a match". Clarified: "this is on the game list page".
+
+**Goal:** every card in the launcher's games list (`src/v2/GamesPage.tsx`, `/`) shows one or two plain sentences on
+how the game plays, next to its name and picture, so a player knows the game before opening it to create or join.
+
+**Owner answers so far:** where = the games list page (owner, above). Everything else is a default below.
+
+**Defaults *(design choice)***
+- **Where the text lives: a frontend map, `matchmaker-frontend/src/v2/synopsis.ts`**, game name (exact match, as in
+  `updatesData.ts` and `listingArt.ts`) -> text. Not in the game servers' registration payload, because: the 12 games
+  live in 5 backends (arcade `catalog.py`, game-backend, holdem-backend, tower-defense-backend, SDK) and §13 steps 1-2
+  are reworking registration right now; one file lets the game-designer review all texts side by side in the
+  launcher's voice; text never comes from API data (same rule as §11 S1), so no length/markup validation server-side.
+  A game without an entry shows no synopsis (no placeholder).
+- **Keeping it accurate:** (a) a test fails if a key isn't a game in `UPDATES` (renames move the key) or if a game in
+  `UPDATES` (not Nexin) has no synopsis; (b) texts say what you do and how you win, never tuned numbers (HP, timers,
+  costs) that retunes change; (c) **rule for future plans:** any step that changes how a game is played or won (rules,
+  win condition, theme, player count) updates its line in `synopsis.ts` in the same step, and the game-designer's review
+  of that step checks it. Skimmer Skirmish's line is written for the owner's space rework (ship, lasers at the mouse)
+  and must be rechecked when that rework ships or the game is renamed.
+- **Length:** 60-130 characters, 1-2 sentences, plain words, no controls list, no jargon, ends with a full stop.
+- **Layout:** a `<p className="v2-synopsis">` under the name + "N active sessions · N playing" line, inside
+  `.v2-card-body`, full width of the body (`flex-basis: 100%`), never truncated or clamped; muted colour, 0.9 rem.
+  The card keeps the 3 s poll without remounting (same `game_id` key). On `/games/<id>` (`GamePage.tsx`) the same text
+  shows under the title (one line of code, reuses the map), so it's there while choosing settings and joining.
+- **Phone width:** today the launcher's fixed 256 px sidebar + 2.5 rem main padding leaves ~50 px for content at
+  390 px, so no text is readable there. Step 3 fixes it: at <= 640 px the sidebar becomes a compact wrapping row of
+  menu links above the content (same links, same order) and the main padding drops to 1 rem. Desktop is unchanged.
+  The card's picture stays 96 px at <= 480 px (§11) with the synopsis wrapping beside/below it.
+
+**Draft texts** (game-designer verifies each against the code in step 1; <= 130 chars):
+
+| Game | Synopsis |
+|---|---|
+| Bling My Grunt | Free-for-all base war. Your garage spawns grunts; kills buy bling that all your grunts wear. Last garage standing wins. |
+| Bounty Hunters | Free-for-all stealth knife fight. Cloak, dash and drop decoys; two stabs kill. Take out the crowned leader for a big bounty. |
+| Capture the Flag | Two teams of gunners with black-powder guns. Grab the enemy flag and carry it home; hold the high ground. |
+| Castle Squabble | Two teams place buildings that send monster armies down the lane. Counter what they build and smash their castle. |
+| Checkers | Classic 8x8 checkers for two. Move diagonally, jumps are forced, reach the far row to crown a king. Play a friend or a bot. |
+| Chonk Sticks | Two teams across a river throw hooks to drag enemies over for a chomp. Each kill makes you bigger; dead center kills. |
+| Ice Shenanigans | Co-op or team race through icy mazes. You can't stop sliding, only steer. Dodge yetis, revive friends, reach the exit. |
+| Polar Pickup | Co-op maze, half on foot and half on ice. Grab boots to steer while sliding, dodge seals, get anyone to the exit. |
+| Shroom World | Co-op walk down a long, narrow, trippy road. Step off and you die. Dodge monsters, rest on brick pads, eat few shrooms. |
+| Texas Hold'em | No-limit poker tournament for 2 to 9 players. Blinds go up over time; the last player with chips wins. |
+| Tower Defense | Solo. Walk your builder around the map placing and upgrading towers. Waves get harder until your castle falls. |
+| Skimmer Skirmish | Team capture the flag in space. Steer your ship, fire lasers at the mouse, grab the enemy flag and bring it home. |
+
+Sources: docs/arcade/*.md "Rules", `catalog.py` modes/seats, `game-backend/games/checkers.py` (8x8, forced jumps),
+`holdem-backend/holdem/engine/hand.py` (No-Limit) + `options.py` (2-9 seats, rising blinds), tower-defense-design.md
+(builder, no win: best wave), escape-games.md + `sugar.py` (5th shroom = bad trip), skimmer-skirmish.md owner rules.
+
+**Ordering with §11/§13:** this touches `GamesPage.tsx` (one `<p>`), `GamePage.tsx` (one line), a new `synopsis.ts`,
+`index.css` and `App.tsx` (sidebar media query). §13 step 3 edits `GamePage.tsx`; rebase on whatever has landed.
+
+**Steps** (native tests per step; one batched deploy of `matchmaker-frontend` at the end of step 3)
+1. **game-designer · -: verify the texts.** Check each draft line above against the game's code and docs (how you
+   play, how you win, player count, co-op vs versus), fix wording in this table, PASS/CHANGES per line. No code.
+2. **game-dev · matchmaker-frontend: synopsis on the list and game page.** `src/v2/synopsis.ts` (map + `synopsis(name)`
+   with own-key lookup like `listingPicture`), `GamesPage.tsx` `<p className="v2-synopsis">`, `GamePage.tsx` under the
+   title, `index.css` `.v2-synopsis`. Tests: `synopsis.test.ts` (every `UPDATES` game except Nexin has one; every key
+   is an `UPDATES` game; 60-130 chars; ends with "."; no digits other than player counts/board size via an allow-list;
+   "constructor" returns undefined), `GamesPage.test.tsx` (mapped game shows its text, unmapped shows none, a hostile
+   game name renders as text and gets no synopsis, a re-poll keeps the same `<p>` node), `GamePage.test.tsx` (text
+   under the title).
+3. **game-dev · matchmaker-frontend: launcher fits a phone.** `App.tsx` sidebar/main get class names, `index.css`
+   `@media (max-width: 640px)`: sidebar -> wrapping row above main, main padding 1 rem. Test: `App.test.tsx` (sidebar and
+   main carry the classes; every nav link still rendered), `index.css` contains the 640 px rule (string test). Move
+   "How to play for every game" and "Launcher fits phone screens" from Nexin `next` to `new` under the deploy date.
+   Deploy `scripts/deploy.sh matchmaker-frontend`.
+4. **game-designer · -: review live.** Read every card on the live list (desktop + 390 px); PASS or fixes back to step 2.
+
+**Done means** (verifier, matchmaker.loki-console.com `/`):
+- Every listed game shows its synopsis under its name, matching the step-1 table exactly; `/games/<id>` shows it too.
+- At 390 px and 360 px width: no horizontal overflow, the menu sits above the list, each synopsis wraps fully readable
+  (nothing cut off); desktop layout unchanged (sidebar left).
+- Over 10 s of the 3 s poll the synopsis doesn't flicker or re-render out of place.
+- What's new (Nexin) shows "How to play for every game" and "Launcher fits phone screens" under the deploy date.

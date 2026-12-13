@@ -20,6 +20,8 @@ export const UPDATES: Record<string, Updates> = {
       'More Menagerie creatures (vampire, wraith)',
       'Fill your team in the launcher lobby',
       'Send feedback and pitch new games',
+      'How to play for every game',
+      'Launcher fits phone screens',
     ],
     new: [
       { date: '2026-12-13', items: ['Share links: invite friends to games', 'Fun pictures in the games list'] },
