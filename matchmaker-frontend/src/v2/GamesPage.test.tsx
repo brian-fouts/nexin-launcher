@@ -19,13 +19,15 @@ const card = (id: string, name: string) => ({
 const HOSTILE = '<img src=x onerror=alert(1)>'
 let games: unknown[]
 let gameFetches = 0
+let me: unknown
 
 beforeEach(() => {
   gameFetches = 0
+  me = { identity_id: 'a', name: 'A', kind: 'alias' }
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const path = url.replace(/^.*\/api\/v2/, '')
     if (path === '/games') { gameFetches++; return new Response(JSON.stringify(games), { status: 200 }) }
-    if (path === '/identity/me') return new Response(JSON.stringify({ identity_id: 'a', name: 'A', kind: 'alias' }), { status: 200 })
+    if (path === '/identity/me') return me ? new Response(JSON.stringify(me), { status: 200 }) : new Response(null, { status: 204 })
     return new Response('{}', { status: 404 })
   }))
 })
@@ -116,5 +118,17 @@ describe('GamesPage pitch card', () => {
     renderPage()
     await screen.findByText('No games are running right now.')
     expect(screen.getByRole('button', { name: 'Pitch a new game' })).toBeTruthy()
+  })
+})
+
+describe('GamesPage pitch card without a name', () => {
+  it('shows only the page\'s own name prompt', async () => {
+    me = null
+    games = [card('g1', 'Game 1')]
+    renderPage()
+    await screen.findByText('Game 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Pitch a new game' }))
+    expect(await screen.findByText('Pick a name above first, so we can credit you.')).toBeTruthy()
+    expect(screen.getAllByRole('form', { name: 'Pick a name' })).toHaveLength(1)
   })
 })

@@ -11,10 +11,16 @@ const COPY: Record<FeedbackKind, { heading: (game?: string) => string; placehold
 }
 
 /**
- * One form for all three kinds (platform, game, pitch). Needs a name: without one, the alias prompt comes first.
+ * One form for all three kinds (platform, game, pitch). Needs a name: without one, the alias prompt comes first,
+ * unless the page already shows its own (`namePromptOnPage`), then a pointer to it so only one prompt is on screen.
  * Everything players typed is rendered as plain text.
  */
-export default function FeedbackForm({ kind, gameName, onClose }: { kind: FeedbackKind; gameName?: string; onClose?: () => void }) {
+export default function FeedbackForm({ kind, gameName, onClose, namePromptOnPage = false }: {
+  kind: FeedbackKind
+  gameName?: string
+  onClose?: () => void
+  namePromptOnPage?: boolean
+}) {
   const me = useIdentity()
   const [body, setBody] = useState('')
   const [title, setTitle] = useState('')
@@ -23,7 +29,15 @@ export default function FeedbackForm({ kind, gameName, onClose }: { kind: Feedba
   const copy = COPY[kind]
 
   if (me.isLoading) return null
-  if (!me.data) return <AliasPrompt />
+  if (!me.data) {
+    if (!namePromptOnPage) return <AliasPrompt />
+    return (
+      <div className="v2-card" role="status">
+        <span>Pick a name above first, so we can credit you.</span>
+        {onClose && <button type="button" className="v2-small" onClick={onClose}>Close</button>}
+      </div>
+    )
+  }
   if (send.isSuccess) {
     return (
       <div className="v2-card" role="status">

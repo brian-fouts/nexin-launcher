@@ -27,7 +27,7 @@ function Picture({ pic, eager }: { pic: ListingPicture; eager: boolean }) {
 /** Bottom of the games list: anyone with a name can pitch a game (docs/matchmaker-spec.md §12). */
 function PitchCard() {
   const [open, setOpen] = useState(false)
-  if (open) return <section aria-label="Pitch a new game"><FeedbackForm kind="pitch" onClose={() => setOpen(false)} /></section>
+  if (open) return <section aria-label="Pitch a new game"><FeedbackForm kind="pitch" namePromptOnPage onClose={() => setOpen(false)} /></section>
   return (
     <section aria-label="Pitch a new game" className="v2-card">
       <div className="v2-card-body">

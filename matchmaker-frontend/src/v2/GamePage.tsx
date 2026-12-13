@@ -50,7 +50,7 @@ export default function GamePage() {
             )}
           </div>
           {me.isSuccess && !me.data && <AliasPrompt />}
-          {giving && <FeedbackForm kind="game" gameName={g.name} onClose={() => setGiving(false)} />}
+          {giving && <FeedbackForm kind="game" gameName={g.name} namePromptOnPage onClose={() => setGiving(false)} />}
           {creating && <CreateForm game={g} onCancel={() => setCreating(false)} />}
           {ticket.error && <p role="alert" className="v2-error">{(ticket.error as Error).message}</p>}
           {g.sessions.length === 0 && (

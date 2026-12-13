@@ -68,6 +68,23 @@ describe('GamePage', () => {
     expect(calls.find((c) => c.path === '/feedback')?.body).toEqual({ kind: 'game', body: 'Flying kings', game_name: 'Checkers' })
   })
 
+  it('Give feedback without a name shows one name prompt, then the form once a name is picked', async () => {
+    let named = false
+    handler = (path, init) => {
+      if (path === '/identity/me') return named ? { status: 200, body: { identity_id: 'b', name: 'Bo', kind: 'alias' } } : { status: 204 }
+      if (path === '/identity/alias') { named = true; return { status: 201, body: { identity_id: 'b', name: 'Bo', kind: 'alias' } } }
+      return signedIn(path, init)
+    }
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Give feedback' }))
+    expect(await screen.findByText('Pick a name above first, so we can credit you.')).toBeTruthy()
+    expect(screen.getAllByRole('form', { name: 'Pick a name' })).toHaveLength(1)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Play as this name' }))
+    expect(await screen.findByLabelText('Feedback')).toBeTruthy()
+    expect(screen.queryAllByRole('form', { name: 'Pick a name' })).toHaveLength(0)
+  })
+
   it('shows Join on the open session and (Full) + Watch on the full one', async () => {
     handler = signedIn
     renderPage()
