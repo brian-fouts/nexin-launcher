@@ -512,3 +512,19 @@ Bench: castle-bench.mjs, game zoom, 4x CPU throttle, M2 GPU, unit art loaded.
   blocking step 6)**: a far LOD for units when the view is zoomed out (map zoom draws every unit at ~1/4 the on-screen
   size), target map zoom ≤ P2's triangle limit. Step 6 condition: landmarks stay within M7 (≤ 6 calls, ≤ 40k tris on
   screen, ≤ 8 MB) at both zooms and are reported in the same bench row, so PERF-2 does not grow.
+
+### Review: Watch bots (2c89cb24; cto mode=review, 2026-12-13): PASS, deploy order required
+
+- Authz PASS: matchmaker `Lobby.watch_bots()` needs the layout flag, watchers allowed, nobody seated, host == creator
+  and creator present; a non-creator host or a lobby without watchers gets 409 (tests). The layout flag is validated
+  (bool, and only with `bots: fill_on_start`); only castle-squabble sets it.
+- CPU PASS: a bot-only room starts only when a watcher socket connects; nobody comes -> abandoned at NO_SHOW 60 s;
+  once playing, the last socket leaving -> abandoned after ABANDON_SECONDS 90 s (sockets include watchers). So an
+  unwatched bot room lives ≤ 90 s, the same exposure as today's 1 human + 9 bots room; the match is capped by the
+  20-min time limit. 10-bot match tick ≤ ~9 ms on a Pi (U1/M3), ≤ 20 % of a core.
+- SDK change is gated on `watch_bots()` (bot-only lineup); lineups with humans unchanged (test).
+- Deploy order (deployer): matchmaker-backend first, wait for rollout Ready, then arcade-backend. The other order gets
+  castle's registration a 400 ("unknown key watch_bots") and Castle drops out of the launcher until the next
+  registration. Rolling matchmaker-backend back past 2c89cb24 needs arcade-backend rolled back first.
+- Advisory (pre-existing, not this change): no per-identity cap on concurrently launched rooms; one account with many
+  tabs can run many 10-bot rooms. Suggest ≤ 2 live launched lobbies per identity in registry.py (planner backlog).
