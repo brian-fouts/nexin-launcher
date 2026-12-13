@@ -50,7 +50,7 @@ function spyWorld() {
     const el: any = { tagName: tag.toUpperCase(), width: 0, height: 0, style: {}, children: [] as any[], parentElement: null,
       getContext: () => (el.g ??= ctx()), toDataURL: () => "data:,",
       append: (...k: any[]) => { for (const c of k) { c.parentElement = el; el.children.push(c); } },
-      after: (n: any) => { el.next = n; }, remove: () => { const p = el.parentElement; if (p) p.children = p.children.filter((c: any) => c !== el); el.parentElement = null; } };
+      after: (n: any) => { el.next = n; }, before: (n: any) => { el.prev = n; }, remove: () => { const p = el.parentElement; if (p) p.children = p.children.filter((c: any) => c !== el); el.parentElement = null; } };
     return el;
   };
   class SpyMatrix { a = 1; b = 0; c = 0; d = 1; e = 0; f = 0; constructor() { count("new DOMMatrix"); } }
@@ -121,7 +121,7 @@ describe("Shroom World frame path (SW1, SW2)", () => {
 
   it("a whole Shroom World frame (escape.ts): none of the slow calls over 3 frames once the caches are warm", async () => {
     const escape = (await import("./escape")).default;
-    const canvas: any = { clientWidth: 1920, clientHeight: 1080, width: 0, height: 0, style: {}, after() {}, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }) };
+    const canvas: any = { clientWidth: 1920, clientHeight: 1080, width: 0, height: 0, style: {}, after() {}, before() {}, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }) };
     const g2 = w.ctx();
     const client = escape({ canvas, g2, hud: {}, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any);
     const at = (k: number) => 100_000 + k * 16.7;
@@ -169,7 +169,8 @@ describe("Shroom World layers (step 1b, SW21, SW22)", () => {
     frames(60, 63);
     expect(w.sources.length).toBeGreaterThan(3); // the ground did draw (tiles, sprites)
     expect(w.sources.filter((x: any) => x?.webgl)).toEqual([]); // SW22: never the WebGL canvas
-    const box = canvas.next, [glBox, over] = box.children;
+    const box = canvas.next, [tileWin, mid, glBox, over] = box.children;
+    expect(tileWin.tagName).toBe("CANVAS"); expect(mid.tagName).toBe("CANVAS");
     expect(box.style.cssText).toMatch(/pointer-events:none/); // clicks reach the game canvas
     expect(glBox.children).toEqual([gl.canvas]); // the models: a layer in the page
     expect(over.tagName).toBe("CANVAS");
@@ -178,6 +179,7 @@ describe("Shroom World layers (step 1b, SW21, SW22)", () => {
     canvas.style.top = "40px"; // the HUD moves the play area under its top bar
     frames(63, 64);
     expect(box.style.top).toBe("40px"); // the layers stay on the canvas
+    expect(canvas.prev.style.top).toBe("40px"); // the patchwork under it too
     client.destroy();
   });
 
@@ -189,9 +191,10 @@ describe("Shroom World layers (step 1b, SW21, SW22)", () => {
     frames(1, 30);
     w.reset();
     frames(30, 31);
-    const over = canvas.next.children[1].g;
+    const [tileWin, midCv, , overCv] = canvas.next.children, over = overCv.g, mid = midCv.g;
     const ground = worldOf(g2), overlay = worldOf(over);
     ground.forEach((v: number, i: number) => expect(overlay[i]).toBeCloseTo(v, 9));
+    worldOf(mid).forEach((v: number, i: number) => expect(v).toBeCloseTo(ground[i], 9)); // the mid layer: same matrix
     expect(Math.abs(ground[1])).toBeGreaterThan(0); // the trip rolls the world (not just the camera)
     const r = gl.rect!, [pw, ph] = gl.size;
     expect(gl.canvas.style.transform).toBe(cssMatrix(ground as any, r[0], r[1], (r[2] - r[0]) / pw, (r[3] - r[1]) / ph));
@@ -200,8 +203,22 @@ describe("Shroom World layers (step 1b, SW21, SW22)", () => {
     const names = (g: any) => g.log.map(([k]: [string]) => k);
     expect(names(over)).toContain("strokeText");
     expect(names(g2)).not.toContain("strokeText");
+    // fix round 1: no full-screen transformed fill or blit on the CPU 2D canvases. The patchwork is drawn on its own
+    // low-res layer (PATCH_RES px per unit), the paths are a window copied 1:1 only when the view leaves it
+    const { PATCH_RES } = await import("./escapeLayers");
+    const patch = canvas.prev.children[0];
+    expect(names(patch.g)).toContain("fillRect");
+    const pt = patch.g.log.filter(([k]: [string]) => k === "setTransform").pop()[1];
+    expect(pt[0]).toBe(PATCH_RES);
+    expect(patch.style.transform).toMatch(/^matrix\(/);
+    expect(patch.style.display).toBe(""); // shown
+    expect(names(g2)).not.toContain("fillRect"); // the ground is cleared, never filled
+    expect(names(g2)).not.toContain("createPattern");
+    expect(names(tileWin.g)).not.toContain("drawImage"); // the view didn't leave the window: no copy this frame
+    expect(tileWin.width).toBeGreaterThan(0);
+    expect(names(mid)).toContain("save"); // marks, tells and hazards are on the mid layer
     client.destroy();
-    expect(canvas.next.children[0].children).toEqual([]); // destroy takes the layers away
+    expect(canvas.next.children[2].children).toEqual([]); // destroy takes the layers away
   });
 });
 
@@ -230,5 +247,28 @@ describe("escapeLayers matrix", () => {
     expect(a * 780 + c * 520 + e).toBeCloseTo(fx, 3); expect(b * 780 + d * 520 + ff).toBeCloseTo(fy, 3);
     // no trip: a plain 1:1 translate (crisp compositing, as the old copy)
     expect(cssMatrix(worldMatrix([0, 0, 0, 0, 0, 0], f, null), 100, 50, 1 / 1.3, 1 / 1.3)).toBe(`matrix(1,0,0,1,${-210 + 130},${45 + 65})`);
+  });
+});
+
+describe("escapeLayers tile window (fix round 1)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("copies the baked map 1:1 only when the view leaves the window or the map changes", async () => {
+    vi.resetModules();
+    const w = spyWorld();
+    const { EscapeLayers, TILE_MARGIN } = await import("./escapeLayers");
+    const L = new EscapeLayers(w.canvas("canvas"));
+    const src = Object.assign(w.canvas("canvas"), { width: 5760, height: 2720 });
+    const m: any = [1.5, 0, 0, 1.5, -300, -100];
+    L.tiles(src, [1000, 500, 2200, 1100], m);
+    expect(L.tileCopies).toBe(1);
+    for (let k = 0; k < 50; k++) L.tiles(src, [1000 + k * 5, 500 + k * 3, 2200 + k * 5, 1100 + k * 3], m); // a slow walk
+    expect(L.tileCopies).toBe(1);
+    L.tiles(src, [1000 + TILE_MARGIN + 10, 500, 2200 + TILE_MARGIN + 10, 1100], m); // out of the window
+    expect(L.tileCopies).toBe(2);
+    const win = L.box.children[0] as any;
+    const copy = win.g.log.filter(([k]: [string]) => k === "drawImage").pop()[1];
+    expect(copy.slice(3, 5)).toEqual(copy.slice(7, 9)); // 1:1, no scaling or rotation on the CPU
+    L.tiles(Object.assign(w.canvas("canvas"), { width: 4000, height: 3000 }), [1000, 500, 2200, 1100], m); // next level
+    expect(L.tileCopies).toBe(3);
   });
 });

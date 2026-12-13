@@ -57,6 +57,14 @@ export default function escape(c: GameCtx): GameClient {
   const layers = new EscapeLayers(c.canvas);
   const M: Mat = [1, 0, 0, 1, 0, 0];
   const tripAt = { cx: 0, cy: 0, dx: 0, dy: 0, k: 1, rot: 0 };
+  let patchNow = 0;
+  const patchDraw = (pg: CanvasRenderingContext2D, r: [number, number, number, number]) => drawPatchwork(pg, r, patchNow);
+  const NOWHERE: [number, number, number, number] = [0, 0, 0, 0];
+  /** No game picture this frame (no state yet, loading): only the ground's background. */
+  const bare = (g2: CanvasRenderingContext2D, w: number, h: number) => {
+    g2.fillStyle = theme.bg; g2.fillRect(0, 0, w, h);
+    layers.place(null, null, M); layers.patch(null, M, patchDraw); layers.tiles(null, NOWHERE, M);
+  };
   let theme = THEMES.ice;
   const keys = new Set<string>();
   let mouseDown = false;
@@ -311,9 +319,11 @@ export default function escape(c: GameCtx): GameClient {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       let g2 = c.g2; // the ground; everything after the WebGL layer goes on the overlay (layers.overlay)
       layers.begin(w, h, dpr);
-      g2.fillStyle = theme.bg; g2.fillRect(0, 0, w, h);
       const pair = snaps.pair(now);
-      if (!pair) { layers.place(null, null, M); return; }
+      if (!pair) { bare(g2, w, h); return; }
+      // Shroom World: the patchwork layer under c.canvas shows through (clearing is cheap; a full fill is not, on a CPU canvas)
+      if (pair[1].rules.sugar) g2.clearRect(0, 0, w, h);
+      else { g2.fillStyle = theme.bg; g2.fillRect(0, 0, w, h); }
       const [a, b, t] = pair;
       const g = b;
       const T = g.lvl.t;
@@ -352,9 +362,9 @@ export default function escape(c: GameCtx): GameClient {
       const land = three ? three.render((view[2] - view[0]) * f.s, (view[3] - view[1]) * f.s, now, view) : null;
       if (!g.rules.sugar && !failed && !(icePreload.ready && three?.ready)) {
         // owner: just "Loading" with a bar until everything is ready; never a partly loaded game
+        bare(g2, w, h);
         drawLoading(g2, w, h, progress(icePreload.files, three ? three.loadSteps() : { done: 0, total: 4 }));
         loading = true;
-        layers.place(null, null, M);
         return;
       }
       loading = false;
@@ -374,7 +384,8 @@ export default function escape(c: GameCtx): GameClient {
         // the rainbow fills the whole screen, not just the map; giant mushrooms grow out of it, past the map's edge too
         const pad = 4 * T;
         const scr: [number, number, number, number] = [(-f.ox) / f.s - pad, (-f.oy) / f.s - pad, (w - f.ox) / f.s + pad, (h - f.oy) / f.s + pad];
-        drawPatchwork(g2, scr, now);
+        patchNow = now;
+        layers.patch(scr, M, patchDraw); // its own low-res layer, scaled up by the GPU (escapeLayers.ts)
         if (shroomKey !== g.lvl.i) { shrooms = mushroomSpots(g.lvl.map, 2, 23, 8); shroomKey = g.lvl.i; }
         const px = f.s * Math.min(2, window.devicePixelRatio || 1); // screen pixels per world unit (sprite bake size; not the breathing)
         for (const m of shrooms) {
@@ -382,9 +393,15 @@ export default function escape(c: GameCtx): GameClient {
           if (x < scr[0] || x > scr[2] || y < scr[1] || y > scr[3] + 2 * T) continue;
           drawGiantShroom(g2, x, y, T, m.big, m.teal, px);
         }
-      }
+      } else layers.patch(null, M, patchDraw);
       if (land) { glImg = land; glRect = view; glW = (view[2] - view[0]) * f.s; glH = (view[3] - view[1]) * f.s; g2 = layers.overlay(M, dpr); } // the ice board is a layer; markers go over it
-      if (tiles) { // only the part in view (a big map's baked tiles are thousands of pixels across)
+      if (trippy) { // the paths: a window of the baked map around the view, its own layer; the rest goes on the mid layer
+        layers.tiles(tiles, view, M);
+        const m2 = layers.middle(M, dpr);
+        m2.font = g2.font; m2.textAlign = g2.textAlign;
+        g2 = m2;
+      } else layers.tiles(null, view, M);
+      if (tiles && !trippy) { // only the part in view (a big map's baked tiles are thousands of pixels across)
         const [x0, y0, x1, y1] = view.map(Math.floor);
         const vw2 = Math.min(tiles.width - x0, x1 - x0 + 1), vh2 = Math.min(tiles.height - y0, y1 - y0 + 1);
         if (vw2 > 0 && vh2 > 0) g2.drawImage(tiles, x0, y0, vw2, vh2, x0, y0, vw2, vh2);
