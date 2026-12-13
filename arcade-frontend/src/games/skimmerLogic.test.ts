@@ -687,12 +687,13 @@ describe("one-way walls (owner What's next 2026-12-13): as skimmer.py's E/W/N/S"
     expect(Array.from(g.bars.slice(8 * i, 8 * i + 4))).toEqual([141, 64, 6, 32]);
     expect(g.bars[8 * (9 + 4) + 1] + g.bars[8 * (9 + 4) + 3]).toBe(64); // the wall above reaches the gate's edge
   });
-  it("a ship passes its way and is stopped coming back", () => {
+  it("ships never cross it, either way (owner rule 40)", () => {
     const b = { x: 80, y: 80, vx: 0, vy: 0 };
     for (let k = 0; k < 60; k++) moveSkiff(b, 1, 0, 96, g);
-    expect(b.x).toBeGreaterThan(160);
-    for (let k = 0; k < 120; k++) moveSkiff(b, -1, 0, 96, g);
-    expect(b.x).toBeCloseTo(144 + 3 + PHYS.radius, 6);
+    expect(b.x).toBeCloseTo(144 - 3 - PHYS.radius, 6);
+    const c = { x: 208, y: 80, vx: 0, vy: 0 };
+    for (let k = 0; k < 60; k++) moveSkiff(c, -1, 0, 96, g);
+    expect(c.x).toBeCloseTo(144 + 3 + PHYS.radius, 6);
   });
   it("shots pass its way only", () => {
     expect(clipShot(g, 80, 80, 200, 80).hit).toBe(0);

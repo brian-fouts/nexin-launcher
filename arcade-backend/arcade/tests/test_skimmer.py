@@ -2880,18 +2880,17 @@ def test_v2_walls_are_single_lines(name):
 GATE_BOX = [row[:10] + ("E" if i == 5 else "#") + row[11:] if 1 <= i <= 10 else row for i, row in enumerate(BOX)]
 
 
-def test_one_way_wall_lets_ships_through_its_way_only():
+def test_one_way_wall_stops_ships_both_ways():
+    """Owner rule 40: one-way walls let weapons through one way; there is no version of this for ships."""
     g, a, b = boxed(GATE_BOX)
     at(b, 999 * TILE, 999 * TILE)
     at(a, 8.5 * TILE, 5.5 * TILE)
-    ride(g, a, 60, 1.0, 0.0)  # east: straight through
-    assert a.x > 11 * TILE
-    ride(g, a, 120, -1.0, 0.0)  # back west: stopped at the bar's east face
+    ride(g, a, 60, 1.0, 0.0)  # east, its way: stopped at the bar's west face all the same
+    assert a.x == pytest.approx(10.5 * TILE - sk.WALL_W / 2 - sk.R) and a.vx == 0
+    at(a, 12.5 * TILE, 5.5 * TILE)
+    ride(g, a, 60, -1.0, 0.0)  # west, against it: stopped at the east face
     assert a.x == pytest.approx(10.5 * TILE + sk.WALL_W / 2 + sk.R) and a.vx == 0
-    # stopped on its far side even from a stand-still next to the bar, and never pushed back through it
-    at(a, 10.5 * TILE + 4, 5.5 * TILE)
-    ride(g, a, 30, -1.0, 0.0)
-    assert a.x >= 10.5 * TILE + sk.WALL_W / 2 + sk.R - 1e-6
+    assert g.arena.blocks_ship(10, 5) and not g.arena.passable(10, 5)
 
 
 def test_one_way_wall_stops_shots_against_its_way_and_all_sight():
@@ -2901,7 +2900,7 @@ def test_one_way_wall_stops_shots_against_its_way_and_all_sight():
     t = ar.ray(13 * TILE, y, 8 * TILE, y, True)
     assert t is not None and 13 * TILE - 5 * TILE * t == pytest.approx(10.5 * TILE + sk.WALL_W / 2)
     assert not ar.los(13 * TILE, y, 8 * TILE, y) and not ar.los(8 * TILE, y, 13 * TILE, y)  # a rail to sight
-    assert ar.clear_line(8 * TILE, y, 13 * TILE, y) and not ar.clear_line(13 * TILE, y, 8 * TILE, y)
+    assert not ar.clear_line(8 * TILE, y, 13 * TILE, y) and not ar.clear_line(13 * TILE, y, 8 * TILE, y)  # rule 40
     # a real bolt fired west at it stops; fired east it flies on
     g, a, b = boxed(GATE_BOX)
     at(b, 999 * TILE, 999 * TILE)
@@ -2914,12 +2913,12 @@ def test_one_way_wall_stops_shots_against_its_way_and_all_sight():
     assert bolt not in g.bolts
 
 
-def test_one_way_wall_bots_never_route_the_wrong_way():
+def test_one_way_wall_bots_never_route_through_it():
     ar = boxed(GATE_BOX)[0].arena
     west, east = (5, 5), (15, 5)
-    assert ar.field(east)[west[1] * ar.cols + west[0]] < 20  # west -> east: through the gate
-    assert ar.field(west)[east[1] * ar.cols + east[0]] >= 1e9  # east -> west: no way back (the column is closed)
-    assert ar.route((5.5 * TILE, 5.5 * TILE), (15.5 * TILE, 5.5 * TILE)) < 20
+    assert ar.field(east)[west[1] * ar.cols + west[0]] >= 1e9  # owner rule 40: no ship crosses it, either way
+    assert ar.field(west)[east[1] * ar.cols + east[0]] >= 1e9
+    assert ar.route((5.5 * TILE, 5.5 * TILE), (15.5 * TILE, 5.5 * TILE)) == math.inf
 
 
 def test_one_way_wall_joins_the_wall_line_and_mirrors():

@@ -425,7 +425,8 @@ function segRectEntry(x1: number, y1: number, dx: number, dy: number, rx: number
   return true;
 }
 
-/** One-way walls (owner What's next 2026-12-13; skimmer_maps.GATES): the letter is the way ships and shots cross. */
+/** One-way walls (owner What's next 2026-12-13; skimmer_maps.GATES): the letter is the way shots cross. Ships never
+ *  cross one (owner rule 40). */
 export const GATE_CHARS = "ENSW";
 export const GATE_DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, -1], [0, 1], [-1, 0]];
 
@@ -625,10 +626,8 @@ function slideStep(b: Body, nx: number, ny: number, grid: TileGrid): void {
     for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) {
       if (!grid.blocksShip(cx, cy)) {
         const gi = cx >= 0 && cx < grid.cols && cy >= 0 && cy < grid.rows ? cy * grid.cols + cx : -1;
-        // a one-way wall stops only a ship already past its middle (it never goes back): skimmer._slide_step
+        // a one-way wall's bar stops ships both ways (owner rule 40; skimmer._slide_step): shots only cross it
         if (gi < 0 || !grid.gate[gi] || n >= 32) continue;
-        const d = GATE_DIRS[grid.gate[gi] - 1];
-        if ((b.x - (cx + 0.5) * T) * d[0] + (b.y - (cy + 0.5) * T) * d[1] <= 0) continue;
         const o = 8 * gi;
         const qx = Math.min(Math.max(nx, B[o]), B[o] + B[o + 2]) - nx, qy = Math.min(Math.max(ny, B[o + 1]), B[o + 1] + B[o + 3]) - ny;
         insertNear(n++, qx * qx + qy * qy, cy, cx, 0, o);

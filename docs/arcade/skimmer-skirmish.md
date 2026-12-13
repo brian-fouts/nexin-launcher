@@ -1036,8 +1036,8 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       flag taken/returned/captured, beacon, a belt hum as you get on); credits in public/sfx/CREDITS.txt. Then one-way
       walls, then Deathmatch; 3-4 teams deferred.
       One-way walls (map letters E/W/N/S, the way you may cross; skimmer_maps.GATES, E<->W mirrored): a thin red rail
-      across its tile with red chevrons. Ships and shots cross it the arrow's way only; a ship is stopped only once
-      past its middle, so it never pops back. Sight and blasts stop at it like a rail. Bots route the arrow's way only.
+      across its tile with red chevrons. Shots cross it the arrow's way only; ships never cross it (rule 40). Sight
+      and blasts stop at it like a rail.
       Placed as each base's back doors: rows 12 and 22, col 17, E (exits from the spawn corridors), plus a
       cover post at Orbital row 12, col 25 that keeps the longest open lane at 12 tiles. All map gates hold.
       Deathmatch (lobby Mode "deathmatch"; skimmer.DM): every ship for itself on the same arenas, no banners. Each
@@ -1053,6 +1053,10 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is
     2-6), and Orbital Yards 6v6 bots grab no flag in 50 s (runners die in midfield). Tests mark these as strict
     xfails (`ARENA_GAP`, `test_v2_captures_gate`) until the arenas are resized.
+  40. Owner, 2026-12-13, verbatim: "1 way walls allow weapons 1 way. there is no version of this for ships." A one-way
+      wall is a firing slit: shots cross it the arrow's way only, and every ship is stopped at its bar from either
+      side (it is in the ship mask, so bots, routes and the arena metrics treat it as a wall). The base back doors of
+      rule 39 are now slits to shoot out of the spawn corridors; all map gates still hold.
 
 ## Owner reference screenshots (found 2026-12-13)
 

@@ -462,8 +462,11 @@ class Arena:
         # the neutral stand: the middle of its tiles (one on each side of the mirror line)
         self.neutral = (sum(p[0] for p in neutral) / len(neutral), sum(p[1] for p in neutral) / len(neutral)) \
             if neutral else None
-        # the ship mask (V3): walls, low walls and the holding pens (nobody alive drives into a pen, V5)
+        # the ship mask (V3): walls, low walls and the holding pens (nobody alive drives into a pen, V5), and the
+        # one-way walls (owner rule 40: they let shots through one way; no ship ever crosses one)
         self.block = bytearray(1 if a or b or c else 0 for a, b, c in zip(self.solid, self.low, self.pen_of))
+        for i in self.gate:
+            self.block[i] = 1
         self._fields: dict = {}
         self._pending: list = []  # T3b: fields queued for the resumable build, (goal, carrier)
         self._build = None  # (key, generator) of the field being built
@@ -513,9 +516,9 @@ class Arena:
         return near[0]
 
     def clear_line(self, x1, y1, x2, y2) -> bool:
-        """No wall, no low wall and no one-way wall the wrong way on the straight line (sampled every half tile): a
-        ship can drive straight."""
-        if self.ray(x1, y1, x2, y2, True) is not None:
+        """No wall, no low wall and no one-way wall on the straight line (sampled every half tile): a ship can drive
+        straight (owner rule 40: no ship crosses a one-way wall either way)."""
+        if self.ray(x1, y1, x2, y2) is not None:
             return False
         n = int(math.hypot(x2 - x1, y2 - y1) / (TILE / 2)) + 1
         for k in range(n + 1):
@@ -558,7 +561,7 @@ class Arena:
         return not (0 <= cx < self.cols and 0 <= cy < self.rows) or self.solid[cy * self.cols + cx] == 1
 
     def blocks_ship(self, cx, cy) -> bool:
-        """The ship mask (V3): walls, low walls, space, holding pens, and beyond the platform."""
+        """The ship mask (V3): walls, low walls, space, holding pens, one-way walls, and beyond the platform."""
         return not (0 <= cx < self.cols and 0 <= cy < self.rows) or self.block[cy * self.cols + cx] == 1
 
     def low_at(self, x, y) -> bool:
@@ -1150,18 +1153,12 @@ class Game(BaseGame):
                 for cx in range(tx0, tx1 + 1):
                     if blocks(cx, cy):
                         inside = 0 <= cx < ar.cols and 0 <= cy < ar.rows
-                        rects = ar.bars.get(cy * ar.cols + cx) if inside else None
+                        g = ar.gate.get(cy * ar.cols + cx) if inside else None
+                        rects = ((g[1],) if g is not None else ar.bars.get(cy * ar.cols + cx)) if inside else None
                         for k, rc in enumerate(rects or [(cx * TILE, cy * TILE, TILE, TILE)]):  # walls: thin bars
                             qx = min(max(nx, rc[0]), rc[0] + rc[2]) - nx
                             qy = min(max(ny, rc[1]), rc[1] + rc[3]) - ny
                             near.append((qx * qx + qy * qy, cy, cx, k, rc))
-                    g = ar.gate.get(cy * ar.cols + cx) if 0 <= cx < ar.cols and 0 <= cy < ar.rows else None
-                    if g is not None:  # a one-way wall stops only a ship already past its middle (never back)
-                        (gx, gy), rc = g
-                        if (s.x - (cx + 0.5) * TILE) * gx + (s.y - (cy + 0.5) * TILE) * gy > 0:
-                            qx = min(max(nx, rc[0]), rc[0] + rc[2]) - nx
-                            qy = min(max(ny, rc[1]), rc[1] + rc[3]) - ny
-                            near.append((qx * qx + qy * qy, cy, cx, 0, rc))
             near.sort(key=lambda e: e[:4])  # the nearest face first: a flat run never snags on a seam
             for _d2, cy, cx, _k, rc in near:
                 px, py, touched = circle_rect_push(nx, ny, R, rc)

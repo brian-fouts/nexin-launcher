@@ -86,7 +86,7 @@ export const UPDATES: Record<string, Updates> = {
     new: [
       {
         date: '2026-12-13',
-        items: ['Deathmatch: every ship for itself', 'One-way walls: cross the arrow way', 'Space sounds for every shot and flag',
+        items: ['Deathmatch: every ship for itself', 'One-way walls: shots pass, ships never', 'Space sounds for every shot and flag',
           'Thin walls, a few pixels wide', 'Pen countdown shown at the screen top'],
       },
       {
