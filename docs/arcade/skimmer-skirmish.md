@@ -1057,6 +1057,10 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       wall is a firing slit: shots cross it the arrow's way only, and every ship is stopped at its bar from either
       side (it is in the ship mask, so bots, routes and the arena metrics treat it as a wall). The base back doors of
       rule 39 are now slits to shoot out of the spawn corridors; all map gates still hold.
+  41. Owner, 2026-12-13, verbatim: "the flag area should have some 1 way walls so that the defender is more
+      protected than the offense. these defensive points should be very vulnerable to grenades, which is the
+      counter to such walls". Open: how grenades beat a slit (asked the owner; record the answer here before
+      any level or code work).
 
 ## Owner reference screenshots (found 2026-12-13)
 
