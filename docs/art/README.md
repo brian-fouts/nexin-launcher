@@ -35,6 +35,8 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
 
 **Off-screen markers and camera buttons** (2026-12-13, [arcade-hud.md](arcade-hud.md) "Camera jump buttons"): pointers to off-screen things are forged iron plaques with a small enamel-muted emblem whose tint *and* shape carry the state (moss = good, brass = steady, rust = bad), never neon, never a team colour; only the castle alert keeps its red arrow. Camera buttons are icon-only iron switch plates on one recessed plate, fixed px size at every window size.
 
+**Landmarks along long lanes** (2026-12-13, [castle-squabble.md](castle-squabble.md) "Step 6 brief"): on the grass beside the road, never on it; foreground (camera-near) side stays low so units are never hidden; tall things on the far side. Stone in the buildings' grey, CC0 Poly Haven/ambientCG baked to sprites with the buildings' rig. The middle of a two-sided map gets a neutral marker (bone linen, no team colour), mirror-identical from both ends; the two halves differ so a player knows which side they are on.
+
 **Launcher game pictures** (owner 2026-12-13, brief [game-listing.md](game-listing.md)): one 256x256 picture per
 game, the owner's noun exactly, realistic lit renders of the games' own models under one light rig (key upper-left,
 cool rim, dark game-tinted backdrop or a vignetted scene). **Baked caption font: Cinzel** (SIL OFL 1.1,

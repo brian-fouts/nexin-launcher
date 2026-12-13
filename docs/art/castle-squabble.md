@@ -308,3 +308,129 @@ motion check)".
   centaur 2.36 -> 3.34, troll 6.23 -> 7.31 MB); every kind was already over the 2 MB P5 line before step 3 (wyrm 13.2 MB):
   CTO to rule (lower march bake fps, or a battle LOD).
 - Review recordings: arcade-frontend/tools/march-review/record.sh (in-game, 60 fps, game zoom and 2x).
+
+## Step 6 brief (2026-12-13): landmarks beside the long lane (M7, A6)
+
+> Plan: [castle-squabble.md](../arcade/castle-squabble.md) "Feedback 2026-12-12", step 6. Owner's goal: panning end
+> to end, **each of the ~5 screens is recognisable and the middle is obvious at a glance**. Today 10 000 u of the same
+> paving and grass read as nothing. Limits: CTO M7 (docs/tech/castle-squabble.md) and the PERF-2 note (map zoom is
+> already over its triangle limit; landmarks must not make it worse).
+
+### Geometry (castle.py, castleGround.ts)
+
+- Map W 12010 x H 1050; castles at x 1005 / 11005, y 525. Paving y **355-695** (CASTLE_Y ± PAVE_PAD 170), from pad to pad.
+  Lane band (units walk here) **y 405-645** (CASTLE_Y ± (LANE 90 + unit radius 30)).
+- Grass for landmarks: **north strip y 0-335, south strip y 715-1050** (20 u clear of the paving edge), x **1300-10710**
+  (clear of the castle pads and both build areas; screens 1 and 5 are already recognised by the castles).
+- Camera: orthographic, tilted 0.6 rad (north is "up"/far on screen). Something standing at ground y with height h
+  covers the ground up to ~0.6 h nearer the top of the screen. So:
+  - **North strip:** anything rises away from the lane: free up to the scale caps below.
+  - **South strip (foreground):** must keep `y - 0.6 h >= 665` (20 u clear of the lane band). So: stones h <= 45 may sit at
+    y >= 715. The middle banner (h 120) goes at y >= 740. Nothing else tall goes on the south side.
+
+### Screens and what marks each (fixed table, x = world centre)
+
+One screen = SCREEN_W 2457 u. Between the castles the lane spans screens 2-4. West and east must **differ**, so a
+player knows which half they are in. Only the middle is symmetric.
+
+| Screen | x range | Landmark set (all on grass, never on the paving) |
+|---|---|---|
+| 1 West castle | 0-2457 | roadside stones only, from x 1300 |
+| 2 West field | 2457-4914 | **ruined watchtower** stump + a fallen wall section (north, x ~3600, y ~210); a mossy boulder cluster (south, x ~4200, low) |
+| 3 Middle | 4914-7371 | **two banner poles flanking the lane at x 6005** (north y ~300, south y ~760); a **ring of 5 standing stones** north of the lane (x 6005, y ~170, ring Ø ~110 u); no other landmark within 600 u of x 6005, so the middle reads clean |
+| 4 East field | 7371-9828 | **dead tree** with a stone cairn at its foot (north, x ~8400, y ~200); a long low rock outcrop (north, x ~9100); flat stones (south, x ~7900) |
+| 5 East castle | 9555-12010 | roadside stones only, to x 10710 |
+
+- **Roadside stones**: every ~650 u along both strips, alternating north/south, jittered ±80 u in x from a fixed seed
+  baked into the table (not rng at runtime). They are knee to waist of an Orc Grunt (Grunt 80 u: **h 25-45 u**). Three
+  variants, rotated; some lean or are half-sunk; a few have moss on the north face.
+- **Ruins**: a footprint no bigger than one building cell (**<= 75 x 75 u**) and no taller than a 1-cell building
+  (**<= 100 u**). Broken tops, fallen blocks at the foot. Must not read as a building anyone can own or click: no
+  door, no roof, no flag, no player colour.
+- **Middle banners**: **~120 u (1.5x a Grunt) and visibly lower than an Arrow Tower** beside them in the review
+  render. Dark iron or weathered wood pole with a crossbar. Cloth hangs still (a sprite; no flutter needed) in
+  **undyed linen / bone (#cfc4a8 ±10%)** with a darker stitched border. **Neutral**: not either team's colour, no
+  emblem of either side. The two poles are mirror images, so the middle looks the same from both ends.
+- **Standing stones (middle)**: 5 rough upright slabs, 50-75 u tall, castle grey, one fallen. This is the "obvious
+  middle" seen even when the banners are cut off by the screen edge.
+- **Dead tree (east)**: bare, grey-brown, about 140 u, north strip only (it rises away from the lane). This is the only
+  tall thing on the map besides buildings, and it makes screen 4 unmistakable.
+
+### Materials, palette, light
+
+- Stone: **the castle buildings' grey** (stoneShader's `mix(gray, diffuse, 0.25)` tone, about the main castle's wall
+  stone). Matte, roughness ~0.9, no wet sheen. Moss is a muted olive (#5b6b35), never a bright green against the
+  grass. Wood: grey-brown weathered (the Catapult Wagon's grey wood). Linen: bone, a little dirt at the hem.
+- Each landmark sits *on* the grass: a soft contact shadow baked in (as the buildings have) plus a few grass tufts or
+  scattered pebbles round the base. No plinth, no slab, no outline, no "sticker" edge.
+- Lit by the buildings' bake rig (same sun, same angle, same exposure), so a landmark next to a building looks like
+  the same world.
+
+### Sources (all CC0, credited)
+
+- Poly Haven models: `modular_fort_01` (Smuggler's Cove stone fort pieces) for the ruined watchtower and wall
+  section; `rock_07`, `rock_09` and `stone_01` for the roadside stones and the standing stones; `rock_moss_set_01` or `_02` for
+  the boulder cluster and outcrop; `dead_tree_trunk_02` or `dead_quiver_trunk` for the dead tree. Decimate to suit
+  the bake (they are baked to sprites, see below). Regrade their albedo to the castle grey offline.
+- Banner: the pole is code-built or `modular_fort_01` timber. The cloth texture is an ambientCG fabric (CC0, artist
+  picks, credited).
+- Credits: `arcade-frontend/public/art-textures/castle-landmarks/CREDITS.txt` (author, asset id, licence, URL) and
+  the game's credits list. No Kenney, no Sketchfab, no Mixamo.
+
+### How (perf: M7 + PERF-2)
+
+- **Bake each landmark kind to sprites with the buildings' sprite pipeline** (castleBuildings.ts bake rig + zoom plan,
+  same angle and light), drawn on the 2D ground layer **after the ground and before the units**. Then landmarks cost no
+  triangles at either zoom (PERF-2 is not worsened), at most 6 kinds = 6 atlases or one shared atlas, and **<= 8 MB**
+  inside SPRITE_MB 48 at the largest zoom step.
+- Placed from a fixed table (`castleLandmarks.ts`: kind, variant, x, y, flip). Culled to the view + CULL_PAD. Nothing
+  is allocated per frame, and placement uses no runtime rng.
+- If the artist prefers real 3D instead (e.g. for a banner flutter), it must stay within <= 6 instanced draws and
+  <= 40k triangles on screen, with a far-zoom imposter so map zoom adds no triangles. Ask the CTO first.
+- Bench: the P1 row is reported with the view at the middle screen, at **both game zoom and map zoom**, with
+  landmarks on and off. P2 gates (calls <= 150, p95 <= 50 ms at 4x) still pass, and the map-zoom triangle count is
+  unchanged.
+
+### Tests (vitest, game-dev or artist)
+
+- Every table entry's footprint (x ± w/2, y ± d/2), grown toward the lane by 0.6 h for south-side entries, lies
+  outside the paving (y 355-695) and the lane band, outside both build areas and castle pads, and inside the map.
+- The middle banners are mirrored about x 6005 and have the same sprite and tint. No landmark other than the middle
+  set is within 600 u of x 6005.
+- Scale caps per kind (stones h 25-45, ruins <= 75 x 75 x 100, banners 110-130 and below the Arrow Tower recipe's
+  height, standing stones 50-75).
+- Culling: a view at the middle draws only the middle set and nearby roadside stones; no table walk allocates.
+
+### What stays temporary
+
+- The banners do not flutter (static sprites). Wind is a later wish.
+- Landmark positions are not mirrored per team: the world has one west and one east.
+
+### Review images (artist provides; local build, then live after deploy)
+
+1. Five screenshots at **1512x860**, one per screen (H, pan to screen 2, M, screen 4, E), at game zoom, mid-match
+   with units marching. A sixth at **1920x1080** at M.
+2. A strip of the five side by side at reduced size: each must be tellable from the others without the HUD.
+3. 2x crops: a roadside stone next to an Orc Grunt; the ruin next to a 1-cell building; a middle banner next to a
+   Grunt and an Arrow Tower; the standing stones; the dead tree.
+4. The south-side banner and stones with units passing in front: no unit hidden.
+5. Map zoom of the whole lane (landmarks visible, nothing flickering) and the bench rows (game zoom and map zoom).
+
+### Done means
+
+1. Each of the five screens is recognisable on its own from the strip (castle west / ruin / banners + stones / dead
+   tree / castle east). West and east halves differ, and the middle is obvious at a glance even when one banner is
+   off screen.
+2. Every landmark is on the grass, and none touches the paving or hides a lane unit at the game camera (south side
+   low, tall things north).
+3. Scale: stones are knee to waist of a Grunt; the ruin is no bigger than a 1-cell building; banners are ~1.5x a
+   Grunt and lower than an Arrow Tower; the dead tree is the tallest landmark but shorter than the castle.
+4. Stone matches the castle buildings' grey (side by side in the crops). Matte, with no plastic sheen, brown cast or
+   bright moss.
+5. Banners are bone linen on dark poles, neutral (no team colour), and mirror-identical on both sides of the lane.
+6. Landmarks sit in the ground (contact shadow, tufts or pebbles), with no plinth, outline or sticker edge. Nothing is
+   cartoony and nothing looks clickable like a building.
+7. No seams, moire or shimmer on the landmarks while panning or at map zoom.
+8. Perf: <= 6 draws, <= 8 MB, no added triangles at map zoom; the bench rows at both zooms pass P2. Vitest for the
+   table (lane band, build areas, scale caps, middle symmetry) and for culling.
+9. Credits list every Poly Haven / ambientCG asset used. No other sources.
