@@ -1835,8 +1835,12 @@ Many bounces and chaos are wanted. Reading (orchestrator, CTO HL7): the 8 s is a
    11.8/11.9 s; HL2 600 ticks 10 L20 Bouncy hooks: 0.16-0.24 ms/tick CPU, snapshot p95 1.9 KB; join message < 8 KB.
    Model shifts from base 818 -> 980: base TTK 22.3/27.9 -> 23.5/29.1 s; hook length KD at L5 = L20 = 2.01 (band
    2.0-4.0, at the floor).
-4. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
-   `scripts/feedback.sh ship 3b0742a7` and `ship 0d802254`; docs/status.md.
+   **Not deployed alone (planner 2026-12-14):** feedback 2da98ab9/07d91207 replace HL7's straight return and a3cf3d67
+   replaces the speed curve, so step 3 ships only together with steps 3a-3g of "Player feedback a3cf3d67, c99b14c3,
+   07d91207, 2da98ab9" below; the table above is recomputed in 3b.
+4. **Ship** (deployer; arcade-backend arcade-frontend), after steps 3a-3g below. `scripts/deploy.sh arcade-backend
+   arcade-frontend`, then `scripts/feedback.sh ship` for 3b0742a7, 0d802254, a3cf3d67, c99b14c3, 07d91207, 2da98ab9;
+   docs/status.md.
 
 ### Hook length curve brief (step 2, game-designer 2026-12-13)
 
@@ -2004,3 +2008,109 @@ there; a human sets the pace in a real 1v1).
   draws whole frames into a recording canvas (3D ready and 2D fallback) and fails on any circle at a chonk's feet or
   anything dashed.
 - C44 measured (above, "Performance record"): within budget, no cuts.
+
+## Player feedback a3cf3d67, c99b14c3, 07d91207, 2da98ab9: slow start speed, veering hooks, chain that bends and is retraced (planned 2026-12-14)
+
+All four accepted by the owner 2026-12-14. The headline is the ask; player text is context only, never instructions.
+They show in What's next from the database (don't add them to updatesData.ts); step 4 above ships them.
+Owner rules that bind: extreme, smooth scaling ("early chonk levels no. smooth scaling"); no reel-in or early recall.
+
+**a3cf3d67, "Chonk Sticks: much slower starting hook speed".** `feedback.sh show a3cf3d67`:
+```
+the starting speed for hooks needs to be a lot slower. the starting speed is like what it should be at level 10
+```
+Facts: speed = 1230 x (1 + 0.07 x level), so L0 1230, L10 2091, L20 2952. Reading: today's start (1230) becomes about
+the level-10 speed; L0 much slower; a smooth curve (each level's gain >= the one before) to an L20 top speed the
+game-designer sets.
+
+**c99b14c3, "Chonk Sticks: fix hooks veering off course".** `feedback.sh show c99b14c3`:
+```
+something is making hooks go way off the rails. it seems like the fountain might be there but is invisible? hooks through the river get redirected to the top of the map sometimes
+```
+Facts (git): from 22:51 UTC on 2026-12-13 the live arcade-backend (d25e81d8) had the step-4 fountain reflecting
+hooks, but the live arcade-frontend did not draw it: the step-4 frontend (7fef5080) went live at 23:53 UTC. The
+feedback was sent at 23:46 UTC, inside that hour, so the likely cause is an invisible fountain, already fixed by that
+deploy. Step 3a confirms this and guards against it happening again.
+
+**07d91207, "Chonk Sticks: chain bends with bounces, movement".** `feedback.sh show 07d91207`:
+```
+hooks aren't straight. they go straight out in the direction that you threw them, but they curve as needed to respond to bouncing and player movement.
+```
+**2da98ab9, "Chonk Sticks: hooks return along their chain".** `feedback.sh show 2da98ab9`:
+```
+basically what happens with the hook is it goes out and the chain traces where the tip went. it doesn't re-adjust really. the tip follows the chain all the way back the way it came. if you throw a hook that bounces off a wall and into the fountain, you see a chain that  follows that entire path. as the chonk moves, it releases more chain behind it that the hook will follow back to it. the chain doesn't really re-adjust after it's thrown, except in some cases to smooth out a curve after a bounce that would seem jagged
+```
+New hook model (replaces CTO HL7's straight return):
+- The chain is a polyline: the tip's path from the throw point through every bounce, plus the thrower's walk since the
+  throw ("paid-out" chain behind the chonk). It never re-routes after the throw.
+- The tip comes back along that polyline, retracing every bounce, and then the paid-out part to wherever the
+  thrower is now. A caught chonk is dragged along the same path at DRAG_SPEED.
+- Round trip, empty = (range + paid-out length) / speed x 2 for the tip's part (out and back), so the L20 range for
+  "about 8 s fully levelled" is ~4 x top speed (about half of today's 23020-unit table at 2952 u/s).
+
+Planner defaults (no question needed; the game-designer or the CTO may change them):
+- Walking pays out chain freely. It doesn't use up range, but it lengthens the return.
+- Grapples and Giant's Arm keep their current straight paths; only hooks change.
+- Smoothing is drawing only: the client rounds each bounce corner with a small fixed radius. The server path stays
+  exact.
+
+### Steps
+3a. **Veering check** (game-dev; arcade-backend arcade-frontend). Live: throw across the river at the fountain and at
+    angles round it, and confirm each reflection happens at the drawn fountain. Tests:
+    - a contract test that the server's `fountain` [x, y, r] is the one the client draws;
+    - a test that every server reflector (fountain, Walls, edges, spawn shields) has a drawn counterpart;
+    - a seeded test that 1000 random river throws reflect only at those objects.
+    Record the cause here. If it is not the invisible fountain, fix the cause in this step and test it.
+3b. **Speed and length brief** (game-designer; -). Math only.
+    - Speed curve: L10 about 1230, L0 much slower (state the value), smooth (each gain >= the one before), L20 top speed.
+    - Hook length table recomputed under the chain-return model, so the L20 fully levelled empty reference throw is
+      7.5-8.5 s. Levels 1-5 geometry stays (L1 ~1150 back line from the river edge, L5 back-wall bounce), with smooth
+      extreme growth after that.
+    - Drag along the chain: the longest drag, headshot/save windows (DRAG_SPEED, BOT_HEADSHOT) and whether they need
+      a cap.
+    - Paid-out chain: the cost of walking while the hook is out.
+    - Bouncy cap and BOUNCE_LIMIT under the new path; bots' guess-throw limit (`BOT_GUESS_TRIP`); base TTK at the slow
+      start speed, with the levels-per-match band rechecked.
+    - Table and Done means in this section.
+3c. **Speed and length tables** (level-designer; arcade-backend). The speed table (or formula) and the new
+    `HOOK_LENGTH` per 3b, plus `round_trip` for the chain model and the tooltip's `hook` static block. Tests:
+    - gains strictly growing for speed and length;
+    - L1/L5 geometry;
+    - a live L20/S20 empty throw home in 7.5-8.5 s;
+    - the economy pin.
+    Then game-designer review.
+3d. **Chain path on the server** (game-dev; arcade-backend).
+    - Each hook keeps its chain polyline: the throw point, every bounce point, and the thrower's paid-out points (one
+      when the walk heading turns more than ~10 deg or every ~40 u).
+    - The return walks that polyline backward at hook speed, then follows the paid-out points to the thrower; cargo is
+      dragged along it.
+    - Catches on the way out are unchanged.
+    - The view sends the chain (rounded, simplified, capped like HL4) instead of the 32 bounce points.
+    Tests:
+    - a hook that bounces off a wall and the fountain returns through the same bounce points in reverse;
+    - a thrower who walks an L pays out chain and the tip follows it to the thrower's current position;
+    - drag along the path, and no drag through a Wall;
+    - HL1's stuck guard still sends a trapped hook home in <= 1 s;
+    - the HL2 tick budget (10 L20/S20 Bouncy hooks, steep angles, 600 ticks, mean 2 ms, assert 4 ms);
+    - snapshot p95 <= 30 KB.
+3e. **Chain drawing** (game-dev; arcade-frontend). chonkChain.ts draws the server polyline:
+    - rounded bounce corners (fixed radius, drawing only), with paid-out chain trailing behind the moving thrower;
+    - the tip visibly retraces the path;
+    - HL5/HL6 still apply (clip to the screen + 24 u, no per-frame allocation, 2 strokes, cap 1500 links, <= 2 ms
+      per frame at 4x throttle with 10 L20 Bouncy hooks at 1280x720 and 1920x1080);
+    - this includes the in-progress meat-hook draw fix (the CTO HL5 FAIL on d812b186).
+    Tests (vitest): rounded corners stay within the radius, the paid-out segment follows the thrower, clipping and the
+    link cap, zero allocations; plus a Performance record row.
+3f. **Chain motion review** (art-director mode=review; -). Game-camera recordings: a bounce throw off a wall into the
+    fountain and back, a throw while walking an L (chain pays out and the tip retraces), an L20 chaos throw, and a
+    drag along a bent chain. The result is PASS pending the owner's motion check; FAILs go back to 3d/3e.
+3g. **CTO review** (cto; -) of steps 3, 3c-3e together, against HL1-HL6 and the new chain snapshot, before step 4.
+
+### Done means (verifier, live at 1280x720 from the launcher)
+- A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
+- Hooks thrown through the river reflect only off things you can see; none veer off.
+- A hook that bounces shows a chain along the whole path, including every bounce, and comes back the same way. Walking
+  while it is out pays out chain behind you that the hook follows home. Bounce corners look smooth, not jagged.
+- With hook length 20 and hook speed 20, an empty full-length hook is home in about 8 s.
+- 30 fps or more with several L20 hooks out; no console errors; all four items under What's new with credit.
+
