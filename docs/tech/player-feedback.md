@@ -57,11 +57,14 @@ backup job exists in `infra/` or `scripts/`.
   stored verbatim.
 - **F12 Backups (gap).** Feedback is the first player-written data that must survive. Before ship, add a nightly
   `pg_dump` (k8s CronJob or `infra/nodes` cron on the master) of the matchmaker DB to the master's non-SD storage,
-  keep 7, and a documented restore line. If the planner prefers, its own step; it must not be skipped.
+  keep 7, and a documented restore line. If the planner prefers, its own step; it must not be skipped. If a k8s
+  CronJob: `concurrencyPolicy: Forbid`, `backoffLimit: 2`, toleration for the control-plane taint (the master is
+  tainted), DB password from the existing Secret (never inline), container requests 50m/64Mi, limit 256Mi, dump
+  written to a hostPath on eMMC/NVMe (not SD). A host cron via `infra/nodes` on the master is equally fine.
 
 ## Performance
 
-- **P1 Pods.** No new pods. matchmaker-backend 100m/192Mi request, 512Mi limit stays (live 82Mi, ~6x headroom);
+- **P1 Pods.** No new long-running pods (the F12 backup job is short-lived, sized as in F12). matchmaker-backend 100m/192Mi request, 512Mi limit stays (live 82Mi, ~6x headroom);
   db unchanged. Recheck `kubectl top` after deploy: backend < 340Mi (512/1.5).
 - **P2 Query cost.** POST: one count query (indexed) + one insert, <= 20 ms p95 on a Pi. updates: one indexed query,
   <= 20 ms. No registry scans beyond the existing live-game name lookup.
