@@ -1,4 +1,5 @@
 // Matchmaker v2 launcher API (docs/matchmaker-spec.md §5). Same origin; identity is an HttpOnly cookie.
+import { parseRetryAfter } from './logic'
 export interface Identity { identity_id: string; name: string; kind: 'alias' | 'discord' }
 export interface SettingField {
   key: string
@@ -99,7 +100,9 @@ export type FeedbackKind = 'platform' | 'game' | 'pitch'
 export interface FeedbackInput { kind: FeedbackKind; body: string; title?: string; game_name?: string }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public body?: Record<string, unknown>) {
+  /** `retryAfterMs`: a 429's Retry-After (ms), when the server sent one. */
+  constructor(public status: number, message: string, public body?: Record<string, unknown>,
+    public retryAfterMs: number | null = null) {
     super(message)
   }
 }
@@ -114,7 +117,10 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
   if (res.status === 204) return null as T
   const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new ApiError(res.status, body.detail ?? `Request failed (${res.status})`, body)
+  if (!res.ok) {
+    const retry = res.status === 429 ? parseRetryAfter(res.headers.get('Retry-After'), Date.now()) : null
+    throw new ApiError(res.status, body.detail ?? `Request failed (${res.status})`, body, retry)
+  }
   return body as T
 }
 

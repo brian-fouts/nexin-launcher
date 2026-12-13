@@ -5,7 +5,7 @@ import { ApiError, v2, type CreateResult, type LobbyInfo, type LobbySeat } from 
 import { ShareButton } from './GamePage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import InvitePage, { settingsText } from './InvitePage'
-import { botsStepper, lobbyPollMs, lobbyStartButton, lobbyTeamHint } from './logic'
+import { botsStepper, lobbyNextPollMs, lobbyStartButton, lobbyTeamHint } from './logic'
 import { UUID_RE } from './returnTo'
 import { gamePath, inviteUrl } from './share'
 
@@ -46,7 +46,8 @@ type Poll =
 
 /**
  * Polls the lobby: every 1.5 s while visible, 5 s while hidden, never stopped while the page is open (the poll is the
- * viewer's presence, CTO L5). Stops only on 404 (closed / not a lobby) or the redirect into the game.
+ * viewer's presence, CTO L5). Stops only on 404 (closed / not a lobby) or the redirect into the game. A 429 waits out
+ * its Retry-After; a network error or 5xx backs off 1.5 s, 3 s, 6 s, 10 s (reset by the next success).
  */
 function useLobbyPoll(id: string, enabled: boolean) {
   const [poll, setPoll] = useState<Poll>({ kind: 'loading' })
@@ -62,15 +63,19 @@ function useLobbyPoll(id: string, enabled: boolean) {
     if (!enabled) return
     let alive = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    let failures = 0 // failed polls in a row
+    let retryAt = 0 // a 429's Retry-After: no poll before this clock time
     const schedule = () => {
       if (timer !== undefined) clearTimeout(timer)
-      timer = setTimeout(tick, lobbyPollMs(document.hidden))
+      timer = setTimeout(tick, lobbyNextPollMs(document.hidden, failures, retryAt, Date.now()))
     }
     const tick = async () => {
       timer = undefined
       try {
         const r = await v2.lobby(id)
         if (!alive) return
+        failures = 0
+        retryAt = 0
         setFailing(false)
         if (r.closed) {
           setPoll(seen.current || recallLobby(id) ? { kind: 'closed' } : { kind: 'not-lobby' })
@@ -78,8 +83,13 @@ function useLobbyPoll(id: string, enabled: boolean) {
         }
         setLobby(r.lobby)
         if (r.lobby.go) return
-      } catch {
+      } catch (e) {
         if (!alive) return
+        if (e instanceof ApiError && e.status === 429 && e.retryAfterMs !== null) {
+          retryAt = Date.now() + e.retryAfterMs
+        } else {
+          failures += 1
+        }
         setFailing(true)
       }
       schedule()

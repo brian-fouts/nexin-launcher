@@ -72,6 +72,31 @@ export function lobbyPollMs(hidden: boolean): number {
   return hidden ? LOBBY_POLL_HIDDEN_MS : LOBBY_POLL_VISIBLE_MS
 }
 
+/** Back-off after a failed poll (network error, 5xx, a 429 without Retry-After): 1.5 s, 3 s, 6 s, then 10 s. */
+export const LOBBY_BACKOFF_BASE_MS = 1500
+export const LOBBY_BACKOFF_MAX_MS = 10000
+/** A Retry-After longer than this is cut down: the poll is the viewer's presence (30 s, CTO L5). */
+export const LOBBY_RETRY_AFTER_MAX_MS = 60000
+
+/**
+ * Delay before the next lobby poll. `failures` = failed polls in a row (0 after a success); `retryAt` = the clock time
+ * a 429's Retry-After allows the next poll (0 = none). Never faster than the normal cadence, so the hidden 5 s stays.
+ */
+export function lobbyNextPollMs(hidden: boolean, failures: number, retryAt: number, now: number): number {
+  let ms = lobbyPollMs(hidden)
+  if (failures > 0) ms = Math.max(ms, Math.min(LOBBY_BACKOFF_BASE_MS * 2 ** (failures - 1), LOBBY_BACKOFF_MAX_MS))
+  return Math.max(ms, retryAt - now)
+}
+
+/** A Retry-After header (seconds or an HTTP date) in ms, at most LOBBY_RETRY_AFTER_MAX_MS; null if absent or bad. */
+export function parseRetryAfter(value: string | null, now: number): number | null {
+  if (!value) return null
+  const v = value.trim()
+  const ms = /^\d+$/.test(v) ? Number(v) * 1000 : Date.parse(v) - now
+  if (!Number.isFinite(ms)) return null
+  return Math.min(Math.max(ms, 0), LOBBY_RETRY_AFTER_MAX_MS)
+}
+
 /** Open seats that become bots when the game starts (fill_on_start layouts, e.g. Checkers, Castle). */
 export function botsAtStart(l: LobbyInfo): number {
   if (l.layout.bots !== 'fill_on_start') return 0

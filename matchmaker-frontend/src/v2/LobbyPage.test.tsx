@@ -30,7 +30,7 @@ function lobby(over: Partial<LobbyInfo> = {}, layout: Partial<LobbyInfo['layout'
 const grid = (teams: string[], per: number, fill: (t: number, i: number) => Partial<LobbySeat> = () => ({})) =>
   teams.map((_, t) => Array.from({ length: per }, (_, i) => seat(t, i, fill(t, i))))
 
-type Reply = { status: number; body?: unknown }
+type Reply = { status: number; body?: unknown; headers?: Record<string, string> }
 let identity: unknown
 let lobbyReply: () => Reply
 let actionReply: (action: string, body: unknown) => Reply
@@ -62,7 +62,7 @@ beforeEach(() => {
     else if (path === '/games/g1/sessions') r = createReply()
     else if (path === `/sessions/${SID}`) r = { status: 404, body: { error: 'ended' } }
     else if (path === `/sessions/${SID}/tickets`) r = { status: 200, body: { url: 'https://game.loki-console.com/checkers?ticket=w' } }
-    return new Response(r.status === 204 ? null : JSON.stringify(r.body ?? {}), { status: r.status })
+    return new Response(r.status === 204 ? null : JSON.stringify(r.body ?? {}), { status: r.status, headers: r.headers })
   }))
 })
 afterEach(() => {
@@ -214,6 +214,76 @@ describe('LobbyPage', () => {
     expect(screen.getByRole('alert').textContent).toContain('Trying again')
     await tick(1500)
     expect(lobbyGets()).toBe(17)
+  })
+
+  it('network errors and 5xx back off 1.5 s, 3 s, 6 s, capped at 10 s, and a success resets it', async () => {
+    renderPage()
+    await tick()
+    const fetchMock = vi.mocked(fetch)
+    const real = fetchMock.getMockImplementation()!
+    let down = true
+    fetchMock.mockImplementation(async (url, init) => {
+      if (down && String(url).endsWith(`/lobbies/${LID}`)) {
+        calls.push({ path: `/lobbies/${LID}`, method: 'GET' })
+        throw new TypeError('Failed to fetch')
+      }
+      return real(url as string, init)
+    })
+    // poll 2 at +1.5 s fails; then waits 1.5, 3, 6, 10, 10 s
+    const gaps = [1500, 1500, 3000, 6000, 10000, 10000]
+    let n = 1
+    for (const gap of gaps) {
+      await tick(gap - 1)
+      expect(lobbyGets()).toBe(n)
+      await tick(1)
+      expect(lobbyGets()).toBe(++n)
+    }
+    expect(screen.getByRole('alert').textContent).toContain('Trying again')
+    lobbyReply = () => ({ status: 503, body: {} })
+    down = false
+    await tick(10000)
+    expect(lobbyGets()).toBe(++n) // 5xx counts as a failure too: still 10 s
+    lobbyReply = () => ({ status: 200, body: lobby() })
+    await tick(10000)
+    expect(lobbyGets()).toBe(++n)
+    expect(screen.queryByRole('alert')).toBeNull()
+    await tick(1500) // reset after the success: back to 1.5 s
+    expect(lobbyGets()).toBe(++n)
+    lobbyReply = () => ({ status: 502, body: {} })
+    await tick(1500)
+    await tick(1500) // first failure after a reset waits 1.5 s again
+    expect(lobbyGets()).toBe(n + 2)
+  })
+
+  it('a 429 waits out Retry-After, even across a visibility change', async () => {
+    renderPage()
+    await tick()
+    lobbyReply = () => ({ status: 429, body: { detail: 'Slow down.' }, headers: { 'Retry-After': '7' } })
+    await tick(1500)
+    expect(lobbyGets()).toBe(2)
+    lobbyReply = () => ({ status: 200, body: lobby() })
+    setHidden(true)
+    setHidden(false) // re-schedules, but not before the Retry-After
+    await tick(6999)
+    expect(lobbyGets()).toBe(2)
+    await tick(1)
+    expect(lobbyGets()).toBe(3)
+    await tick(1500) // success: normal cadence
+    expect(lobbyGets()).toBe(4)
+  })
+
+  it('backs off no faster than the hidden 5 s cadence', async () => {
+    setHidden(true)
+    renderPage()
+    await tick()
+    lobbyReply = () => ({ status: 500, body: {} })
+    for (const gap of [5000, 5000, 5000, 6000, 10000]) {
+      const before = lobbyGets()
+      await tick(gap - 1)
+      expect(lobbyGets()).toBe(before)
+      await tick(1)
+      expect(lobbyGets()).toBe(before + 1)
+    }
   })
 
   it('a closed lobby offers Create again with the same game and settings', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LobbyInfo, SessionInfo } from './api'
 import {
-  aliasError, botsAtStart, botsStepper, defaultSettings, lobbyPollMs, lobbyRowLabel, lobbyStartButton, lobbyTeamHint,
+  aliasError, botsAtStart, botsStepper, defaultSettings, lobbyNextPollMs, lobbyPollMs, parseRetryAfter, lobbyRowLabel, lobbyStartButton, lobbyTeamHint,
   sessionButtons, settingsError,
 } from './logic'
 
@@ -77,6 +77,22 @@ describe('launcher lobby rules', () => {
   it('polls 1.5 s visible, 5 s hidden', () => {
     expect(lobbyPollMs(false)).toBe(1500)
     expect(lobbyPollMs(true)).toBe(5000)
+  })
+  it('poll back-off: 1.5/3/6/10 s, never under the cadence, Retry-After wins', () => {
+    expect([0, 1, 2, 3, 4, 9].map((f) => lobbyNextPollMs(false, f, 0, 0))).toEqual([1500, 1500, 3000, 6000, 10000, 10000])
+    expect([0, 1, 2, 3, 4].map((f) => lobbyNextPollMs(true, f, 0, 0))).toEqual([5000, 5000, 5000, 6000, 10000])
+    expect(lobbyNextPollMs(false, 0, 1000 + 7000, 1000)).toBe(7000)
+    expect(lobbyNextPollMs(true, 0, 1000 + 2000, 1000)).toBe(5000)
+  })
+  it('parses Retry-After seconds or a date, capped at 60 s', () => {
+    expect(parseRetryAfter('7', 0)).toBe(7000)
+    expect(parseRetryAfter(' 0 ', 0)).toBe(0)
+    expect(parseRetryAfter('3600', 0)).toBe(60000)
+    const now = Date.parse('2026-12-13T12:00:00Z')
+    expect(parseRetryAfter('Sun, 13 Dec 2026 12:00:20 GMT', now)).toBe(20000)
+    expect(parseRetryAfter('Sun, 13 Dec 2026 11:00:00 GMT', now)).toBe(0)
+    expect(parseRetryAfter(null, 0)).toBeNull()
+    expect(parseRetryAfter('soon', 0)).toBeNull()
   })
   it('Start: grace, refusal, fill, confirm open seats as bots', () => {
     expect(lobbyStartButton(L([[1], [0]], { start_in: 1.2 }), false)).toMatchObject({ enabled: false, label: 'Start (2)' })
