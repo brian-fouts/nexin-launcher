@@ -564,9 +564,9 @@ describe("live hits use the artist's FX-atlas sparks", () => {
     expect(sparkKey(frames, "fire")).toBe("spark.fire");
     expect(sparkKey(undefined, 0)).toBe("");
   });
-  it("the particle loop draws atlas sparks with drawFrame and squares only without one", () => {
+  it("the particle loop draws atlas sparks with drawParticle and squares only without one", () => {
     const src = readFileSync(new URL("./skimmer.ts", import.meta.url), "utf8") as string;
     expect(src).toMatch(/burst\(e\.x, e\.y, FRINGE\[e\.tm\][^\n]*sparkKey\(fx\?\.frames, e\.tm\)/);
-    expect(src).toMatch(/if \(fx && p\.key\) \{[^}]*drawFrame\(g2, fx, p\.key/);
+    expect(src).toMatch(/if \(fx && p\.key\) \{[^}]*drawParticle\(g2, fx, p\.key/);
   });
 });

@@ -2,7 +2,7 @@
 // drawShip into the skimmerShip.ts seam with setShipArt(). The seam carries no aim, so nothing here can show where a
 // ship aims. The ship atlas is generated in the art worker when the first ship is drawn (teams 0 red and 1 green; any
 // other team builds all four once); the interim ship draws until it is ready, and stays if it can't be built.
-import { buildShipAtlasAsync, drawShip as drawArtShip, newPose, type Atlas, type Cam, type PlatformArt } from "./skimmerArt/atlas";
+import { buildShipAtlasAsync, drawShip as drawArtShip, hpFromHullLevel, newPose, type Atlas, type Cam, type PlatformArt } from "./skimmerArt/atlas";
 import { interimShip, setShipArt, type ShipArt, type ShipState } from "./skimmerShip";
 
 const SHIELD_LEFT = 2; // the seam says only "shielded": show the full bubble, no end blink
@@ -44,7 +44,7 @@ export function poseOf(s: ShipState, p = newPose()) {
   p.aim = p.fire >= 0 ? s.fireDir ?? 0 : 0; // only while the flash shows: never an aim cue
   p.shield = s.shield ? SHIELD_LEFT : 0;
   p.hitAge = s.hitAge ?? 99; p.hitDir = s.hitDir ?? 0; p.hitTeam = s.hitTeam ?? 0;
-  p.hp = s.level >= 4 ? 100 : Math.max(0, s.level) * 25 + 12.5; // the level's middle: < 25 critical, < 50 damaged
+  p.hp = hpFromHullLevel(s.level); // the artist's hull look for the server's 0-4 level
   p.carry = s.carrying ? (s.team === 0 ? 1 : 0) : -1; // the enemy's flag (two teams)
   p.pen = s.pen; p.shadow = true;
   return p;

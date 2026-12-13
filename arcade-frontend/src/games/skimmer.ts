@@ -24,7 +24,7 @@ import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./skimmerShip";
 import { MUZZLE_S, installShipArt, setShipExtras } from "./skimmerShipArt";
 import {
-  NEUTRAL_FLAG, bakeArena, buildFxAtlas, buildGalaxyLayers, buildPlatformArt, drawArenaLive, drawExplosion, drawFrame, drawGrenade,
+  NEUTRAL_FLAG, bakeArena, buildFxAtlas, buildGalaxyLayers, buildPlatformArt, drawArenaLive, drawExplosion, drawGrenade, drawParticle,
   drawLaser, drawMissile, drawPuff, drawStand, drawToken, indexArena, type ArenaIndex, type Atlas, type Cam, type PlatformArt,
 } from "./skimmerArt/atlas";
 import { type GameClient, type GameCtx } from "./types";
@@ -945,7 +945,7 @@ export default function skimmer(c: GameCtx): GameClient {
         if (k >= 1) { p.on = false; continue; }
         p.x += p.vx * dt; p.y += p.vy * dt;
         if (fx && p.key) { // the artist's spark streak, along its flight, shrinking and fading
-          drawFrame(g2, fx, p.key, p.x, p.y, Math.atan2(p.vy, p.vx), 0.6 + 0.6 * (1 - k), (1 - k) * (1 - k), camArt);
+          drawParticle(g2, fx, p.key, p.x, p.y, p.vx, p.vy, k, camArt);
           sparkXf = true;
           continue;
         }

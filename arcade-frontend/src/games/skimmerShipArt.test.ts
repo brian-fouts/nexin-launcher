@@ -1,3 +1,4 @@
+import { HULL_LEVEL_HP } from "./skimmerArt/atlas";
 import { describe, expect, it } from "vitest";
 import { poseOf, makeShipArt } from "./skimmerShipArt";
 import { drawShip, setShipArt, type ShipState } from "./skimmerShip";
@@ -16,11 +17,11 @@ describe("skimmerShipArt (the artist's ships through the seam)", () => {
     expect(Number.isNaN(poseOf(st({ vx: 0, vy: 0 })).move)).toBe(true);
   });
   it("CTO fix 3: the damage look comes from the 0-4 level (critical at 0, damaged at 1)", () => {
-    expect([0, 1, 2, 3, 4].map((level) => poseOf(st({ level })).hp)).toEqual([12.5, 37.5, 62.5, 87.5, 100]);
+    expect([0, 1, 2, 3, 4].map((level) => poseOf(st({ level })).hp)).toEqual(HULL_LEVEL_HP);
   });
   it("maps the seam state; no aim, no move direction to show", () => {
     const p = poseOf(st());
-    expect(p).toMatchObject({ team: 1, x: 5, y: 6, t: 2.5, hp: 62.5, carry: 0, fire: -1 });
+    expect(p).toMatchObject({ team: 1, x: 5, y: 6, t: 2.5, hp: 40, carry: 0, fire: -1 });
     expect(p.shield).toBeGreaterThan(0);
     expect(Number.isNaN(p.move)).toBe(true);
     expect(poseOf(st({ team: 0 })).carry).toBe(1);
