@@ -737,7 +737,11 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       eyeball with a green iris. the red ones are more geometric". So the two teams' ships differ in design, not only
       colour: **green team = an eyeball with a green iris** (round, 4 symmetrical quadrants); **red team = a more
       geometric circular ship** (4 symmetrical quadrants). The screenshots themselves still haven't reached the
-      session (the only recent Mac screenshots are Castle Squabble/Menagerie); asked again.
+      session (found later in `artstyle/arc/`, see "Owner reference screenshots").
+  12. Owner, 2026-12-13, verbatim: "the blue and yellow ships dont have screenshots. whatever you do for red you can
+      make a template for all the other different colors. but it has to be cool looking. it can't look like placeholder
+      graphics. it has to look like someone really took a lot of care to put good detail in". Red's geometric design is
+      a colour template reused by blue and yellow; every ship must look detailed and hand-crafted, never placeholder.
 
 ## Owner reference screenshots (found 2026-12-13)
 
