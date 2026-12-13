@@ -17,7 +17,7 @@ import {
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, deathText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
-  wispAt, type SpecialInfo,
+  wispAt, grenadeAt, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
@@ -686,9 +686,14 @@ export default function skimmer(c: GameCtx): GameClient {
     }
     const fs: number[][] = g.g ?? [];
     for (let i = 0; i < fs.length; i++) {
-      const f = fs[i]; // [id, x, y, vx, vy, tm]: flies straight over low walls and space to the aimed point
-      boltAt(f, since, bolt);
-      drawGrenade(g2, fx!, bolt.x - f[3] * 0.3, bolt.y - f[4] * 0.3, bolt.x, bolt.y, 1, tsec, camArt);
+      const f = fs[i]; // [id, x, y, vx, vy, tm, tx, ty]: flies straight over every wall to the landing point
+      grenadeAt(f, since, bolt); // never past the landing point (no snap back)
+      // a long dotted trail (0.8 s of flight) and a smoke trail, so it is obvious it's coming (owner 2026-12-13)
+      drawGrenade(g2, fx!, bolt.x - f[3] * 0.8, bolt.y - f[4] * 0.8, bolt.x, bolt.y, 1, tsec, camArt);
+      if (lay) {
+        const p = puffs.find((o) => !o.on);
+        if (p) { p.x = bolt.x; p.y = bolt.y; p.t0 = pn; p.seed = puffSeed++ % 1000; p.on = true; }
+      }
     }
     for (let i = 0; i < booms.length; i++) {
       const b = booms[i];
@@ -739,12 +744,12 @@ export default function skimmer(c: GameCtx): GameClient {
     const fs: number[][] = g.g ?? [];
     const blink = Math.floor(performance.now() / 90) % 2 === 0;
     for (let i = 0; i < fs.length; i++) {
-      const f = fs[i]; // [id, x, y, vx, vy, tm]
-      boltAt(f, since, bolt);
+      const f = fs[i]; // [id, x, y, vx, vy, tm, tx, ty]
+      grenadeAt(f, since, bolt);
       g2.fillStyle = "#3a3f4a";
-      g2.beginPath(); g2.arc(bolt.x, bolt.y, 4, 0, Math.PI * 2); g2.fill();
+      g2.beginPath(); g2.arc(bolt.x, bolt.y, 10, 0, Math.PI * 2); g2.fill();
       g2.fillStyle = blink ? "#fff3b0" : DYES[f[5]] ?? "#ff8a2a";
-      g2.fillRect(bolt.x - 1.2, bolt.y - 1.2, 2.4, 2.4);
+      g2.fillRect(bolt.x - 3, bolt.y - 3, 6, 6);
     }
     // shrapnel: 16 short-lived streaks out of each burst
     const pnow = performance.now();

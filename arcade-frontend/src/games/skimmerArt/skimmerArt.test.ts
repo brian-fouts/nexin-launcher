@@ -6,7 +6,7 @@ import { HULL_PX, TEAMS, eyeGeometry, geoGeometry, shadeGeometry, shipLayers } f
 import { fxLayers, CURSOR_COLORS, LASER_LEN } from "./fx";
 import { BELT_PERIOD, CARRY, beltOffset, grainTexture, lipSprite, platesIn, railBody, railShadow, TILE, E, W, S_ } from "./platform";
 import { GALAXY, maxLuminance, paintGalaxyLayer } from "./galaxy";
-import { chunkScaleFor, hpFromHullLevel, MISSILE_SCALE, pack, shrapnelReach, SHRAPNEL_DIRS } from "./atlas";
+import { chunkScaleFor, GRENADE_SCALE, hpFromHullLevel, MISSILE_SCALE, pack, shrapnelReach, SHRAPNEL_DIRS } from "./atlas";
 import { runJob } from "./jobs";
 import { HULL_LEN, PHYS } from "../skimmerLogic";
 
@@ -177,5 +177,14 @@ describe("missile size (owner 2026-12-13: \"about 25-30% as wide as the ship\")"
     const w = 4 * MISSILE_SCALE;
     expect(w / HULL_LEN).toBeGreaterThanOrEqual(0.25);
     expect(w / HULL_LEN).toBeLessThanOrEqual(0.3);
+  });
+});
+
+describe("grenade size (owner 2026-12-13: \"grenades need to be a lot bigger\")", () => {
+  it("draws the 5.9 px canister at 4x: most of a hull, far longer than the 24 px missile is wide", () => {
+    const len = (2 * (5.5 + 6.2)) / 4 * GRENADE_SCALE;
+    expect(len / HULL_LEN).toBeGreaterThanOrEqual(0.75);
+    expect(len / HULL_LEN).toBeLessThanOrEqual(1);
+    expect(GRENADE_SCALE).toBeGreaterThan(MISSILE_SCALE);
   });
 });

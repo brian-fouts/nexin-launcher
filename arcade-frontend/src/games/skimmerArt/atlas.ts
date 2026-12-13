@@ -334,6 +334,9 @@ export function drawPuff(g: CanvasRenderingContext2D, fx: Atlas, x: number, y: n
   const q = age / life;
   drawFrame(g, fx, "smoke" + (seed % 3), x, y, seed * 1.3, (3 + 8 * Math.sqrt(q)) / 9, 0.9 * (1 - q) * (1 - q * 0.3), cam);
 }
+/** The grenade's draw scale (owner 2026-12-13: "grenades need to be a lot bigger"): the 5.9 x 3.1 world px canister
+ *  (fx.ts grenade: capsule 2 x (5.5 + 6.2) x 2 x 6.2 at 1/4) drawn 4x: 23 x 12 px, most of a 30 px hull. */
+export const GRENADE_SCALE = 4;
 /** A grenade in flight: u = 0..1 of the lob from (x0, y0) to (x1, y1); the canister grows to 1.5x at the apex while
  *  its shadow on the deck separates (drawn down-right), with a fading dotted amber trail behind it. */
 export function drawGrenade(g: CanvasRenderingContext2D, fx: Atlas, x0: number, y0: number, x1: number, y1: number, u: number, t: number, cam: Cam) {
@@ -342,11 +345,11 @@ export function drawGrenade(g: CanvasRenderingContext2D, fx: Atlas, x0: number, 
     const v = u - i * 0.07;
     if (v < 0) break;
     const h = Math.sin(v * Math.PI);
-    drawFrame(g, fx, "trail", x0 + (x1 - x0) * v, y0 + (y1 - y0) * v - h * 6, 0, 0.8, 0.8 * (1 - i / 9), cam);
+    drawFrame(g, fx, "trail", x0 + (x1 - x0) * v, y0 + (y1 - y0) * v - h * 6, 0, 0.5 * GRENADE_SCALE, 0.8 * (1 - i / 9), cam);
   }
-  const h = Math.sin(u * Math.PI), x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u;
-  drawFrame(g, fx, "gshadow", x + h * 9, y + h * 9, 0, 0.6 + 0.2 * (1 - h), 0.8 - 0.4 * h, cam);
-  drawFrame(g, fx, "grenade" + (Math.floor(t * 16) & 3), x, y - h * 6, 0, 1 + 0.5 * h, 1, cam);
+  const S = GRENADE_SCALE, h = Math.sin(u * Math.PI), x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u;
+  drawFrame(g, fx, "gshadow", x + (h * 9 + 3) * S * 0.5, y + (h * 9 + 3) * S * 0.5, 0, (0.6 + 0.2 * (1 - h)) * S, 0.8 - 0.4 * h, cam);
+  drawFrame(g, fx, "grenade" + (Math.floor(t * 16) & 3), x, y - h * 6, 0, (1 + 0.5 * h) * S, 1, cam);
 }
 /** An explosion u s after it went off: flash, fireball, smoke, debris; the scorch decal fades over 3 s. With `reach`
  *  (grenade, rule 14) shrapnel streaks radiate and stop where walls stop them: reach[i] = free distance along

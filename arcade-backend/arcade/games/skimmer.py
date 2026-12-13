@@ -130,21 +130,21 @@ RICOCHET = {"dmg": 24, "cd": 0.4, "regen": 5.0, "max": 3, "speed": 400.0, "leg":
 SEEKER = {"dmg": 50, "cd": 0.6, "regen": 9.0, "max": 3, "speed": 400.0, "range": 11 * TILE, "r": 3.0, "blast": 32.0, "blast_max": 15,
           "blast_min": 3, "per_ship": 3}
 SEEKER_LIFE = SEEKER["range"] / SEEKER["speed"]  # 0.88 s
-# Grenade (owner rule 14, softened by rule 28): 200 px/s straight to the aimed point (<= 7 tiles), lobbed over every
+# Grenade (owner rule 14, softened by rule 28): 120 px/s (rule 33) straight to the aimed point (anywhere on your screen, rule 34), lobbed over every
 # wall, low wall and space (owner rule 30); bursts on touching an enemy or at the aimed point. An enemy within 16 px
 # of the burst (grenade radius 4 + hull 12) takes 30 (no instant kill: rule 28); 16 shrapnel pieces fly out at once
 # (evenly spaced, the first along the throw), each up to 128 px, hitting the first enemy hull it crosses for 30 -> 6
 # (linear in the distance from the burst to the hull), blocked by walls (they pass over low walls and space); never
 # the thrower or teammates. Each ship takes at most one hit per burst, so a grenade never does more than 30.
-GRENADE = {"cd": 1.0, "regen": 6.2,  # rule 28: 30 max a throw, so a charge every 6.2 s keeps it at the others' DPM
-           "max": 2, "speed": 200.0, "range": 7 * TILE, "r": 4.0, "kill": 4.0 + R, "pieces": 16, "reach": 128.0,
+GRENADE = {"cd": 1.0, "regen": 5.65,  # rules 28/33: 30 max a throw at 120 px/s: a charge every 5.65 s keeps the others' DPM
+           "max": 2, "speed": 120.0, "r": 4.0, "kill": 4.0 + R, "pieces": 16, "reach": 128.0,
            "piece_max": 30, "piece_min": 6, "per_ship": 2}
 SPECIALS = {
     "ricochet": {"cd": RICOCHET["cd"], "regen": RICOCHET["regen"], "max": RICOCHET["max"], "strength": "Flies like the laser for twice the damage and bounces off walls "
                                                      "up to 10 times: the only shot that banks round a corner."},
     "seeker": {"cd": SEEKER["cd"], "regen": SEEKER["regen"], "max": SEEKER["max"], "strength": "Flies straight as fast as the laser and hits for half a hull; a near "
                                                 "miss on a wall still hurts."},
-    "grenade": {"cd": GRENADE["cd"], "regen": GRENADE["regen"], "max": GRENADE["max"], "strength": "Slow, lobbed over every wall to the cursor (up to 7 tiles): bursts into "
+    "grenade": {"cd": GRENADE["cd"], "regen": GRENADE["regen"], "max": GRENADE["max"], "strength": "Slow, lobbed over every wall to the cursor (anywhere on your screen): bursts into "
                                                   "shrapnel in a ring, blocked by walls; up to 30 a ship."},
 }
 for _k, _v in SPECIALS.items():
@@ -233,7 +233,7 @@ def shrapnel(r: float) -> float:
 
 def grenade_damage(skill: str, d: float, n: int = 40, phases: int = 100) -> float:
     """Expected grenade damage at d px (closed form, evaluated by quadrature; no simulation): thrown at the led point
-    (t = d / 200) of the strafing reference target, the burst lands at a 2D Gaussian around it (sigma = d tan(aim
+    (t = d / 120) of the strafing reference target, the burst lands at a 2D Gaussian around it (sigma = d tan(aim
     error)), offset by the target's miss b over its reversal phase; a hull within 16 px takes 30, else shrapnel(r)."""
     s = BOT_SKILL[skill]
     sigma = d * math.tan(math.radians(s["err"]))
@@ -1296,7 +1296,7 @@ class Game(BaseGame):
             self.damage(e, self.blast_damage(dh), by, "seeker")
 
     def _throw(self, s, tx=None, ty=None):
-        """Grenade (owner rule 14): straight at 200 px/s toward the aim point (at most 7 tiles), over walls (rule 30)."""
+        """Grenade (owner rule 14): straight at 120 px/s (rule 33) toward the aim point (anywhere on the thrower's screen, rule 34), over walls (rule 30)."""
         self._cap(self.flasks, s, GRENADE["per_ship"])
         tx = s.ax if tx is None else tx
         ty = s.ay if ty is None else ty
@@ -1305,21 +1305,25 @@ class Game(BaseGame):
             er = self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"])) * d0
             a0 = math.atan2(ty - s.y, tx - s.x) + math.pi / 2
             tx, ty = tx + math.cos(a0) * er, ty + math.sin(a0) * er
+        # owner rule 34 ("grenades need to be launchable to anything you can see"): the aim point is kept on the
+        # thrower's screen (their view box, no margin), along the throw line
+        asp = s.aspect if s.aspect else ASPECT_DEFAULT
+        hw, hh = math.sqrt(VIEW_AREA * asp) / 2, math.sqrt(VIEW_AREA / asp) / 2
+        dx, dy = tx - s.x, ty - s.y
+        k = min(1.0, hw / abs(dx) if dx else 1.0, hh / abs(dy) if dy else 1.0)
+        tx, ty = s.x + dx * k, s.y + dy * k
         d = dist(s.x, s.y, tx, ty)
-        if d > GRENADE["range"]:
-            tx, ty = s.x + (tx - s.x) / d * GRENADE["range"], s.y + (ty - s.y) / d * GRENADE["range"]
-            d = GRENADE["range"]
         a = math.atan2(ty - s.y, tx - s.x) if d > 1e-9 else s.a
         self.pid_seq += 1
         self.flasks.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "a": a,
                             "vx": math.cos(a) * GRENADE["speed"], "vy": math.sin(a) * GRENADE["speed"],
-                            "left": d})
+                            "left": d, "tx": tx, "ty": ty})
         self._event("toss", pid=s.pid)
 
     def _fly_flasks(self, dt):
         """Owner rule 30 ("grenades should be able to go through walls when throwing them"): a grenade is lobbed over
-        every wall; it bursts on touching an enemy or at the aimed point. Aimed into a wall, it bursts at the last open
-        spot it flew over (its shrapnel is still wall-blocked, so a burst inside a wall would do nothing)."""
+        every wall; it bursts on touching an enemy or at the aimed point. Aimed into a wall, it lands on the side of
+        the wall nearer the aim point (rule 33: _wall_side)."""
         ar = self.arena
         live = []
         for f in self.flasks:
@@ -1330,18 +1334,36 @@ class Game(BaseGame):
             if who is not None:  # touched an enemy
                 self._burst(f, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
                 continue
-            if not ar.wall(*ar.tile(x1, y1)):
-                f["ox"], f["oy"] = x1, y1  # the last open spot (the thrower's own, at first)
             f["x"], f["y"] = x2, y2
             f["left"] -= step
             if f["left"] <= 1e-6:
                 if ar.wall(*ar.tile(x2, y2)):
-                    self._burst(f, f.get("ox", x1), f.get("oy", y1))
+                    self._burst(f, *self._wall_side(x2, y2, f["a"]))
                 else:
                     self._burst(f, x2, y2)  # at the aimed point
                 continue
             live.append(f)
         self.flasks = live
+
+    def _wall_side(self, x, y, a):
+        """Owner rule 33 ("walls shouldn't really have much thickness ... they should basically only be a few pixels
+        wide so they land on one side or the other"): a grenade aimed inside a wall lands just off whichever face of
+        that wall (along the throw) is nearer the aim point: the near face if the aim is short of the wall's middle,
+        the far face if past it. Never inside, so the burst's shrapnel (wall-blocked) always works."""
+        ar = self.arena
+        co, si = math.cos(a), math.sin(a)
+        out = []
+        for sgn in (-1.0, 1.0):  # back toward the thrower, then on past the aim point
+            d = 0.0
+            while d < 4 * TILE and ar.wall(*ar.tile(x + sgn * co * d, y + sgn * si * d)):
+                d += 1.0
+            if d < 4 * TILE:
+                out.append((d, sgn))
+        if not out:
+            return x, y
+        d, sgn = min(out)  # the nearer face (a tie lands on the thrower's side)
+        d += 1.0  # just off the face
+        return x + sgn * co * d, y + sgn * si * d
 
     @staticmethod
     def piece_damage(d_hull: float) -> float:
@@ -1652,7 +1674,9 @@ class Game(BaseGame):
                 dots.append(dot(DOT_MISSILE, w["tm"], w["x"], w["y"]))
         for f in self.flasks:
             if full(f["x"], f["y"]):
-                flasks.append([f["id"], round(f["x"]), round(f["y"]), round(f["vx"]), round(f["vy"]), f["tm"]])
+                # + its landing point: the client never draws it past there (owner 2026-12-13: "snapping back")
+                flasks.append([f["id"], round(f["x"]), round(f["y"]), round(f["vx"]), round(f["vy"]), f["tm"],
+                               round(f["tx"]), round(f["ty"])])
             elif near(f["x"], f["y"]):
                 dots.append(dot(DOT_GRENADE, f["tm"], f["x"], f["y"]))
         flags = []

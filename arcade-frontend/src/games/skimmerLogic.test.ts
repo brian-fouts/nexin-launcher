@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
-  DT, FreeCam, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
+  DT, FreeCam, grenadeAt, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
   SELECT_KEY, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
   GALAXY_LAYERS, layerBytes, layerOffset, seeded,
   SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
@@ -602,5 +602,15 @@ describe("watcher camera (owner 2026-12-13: free camera, whole map)", () => {
     expect(c.x).toBe(0); expect(c.y).toBe(0);
     c.look(2900, 1900);
     expect([c.x, c.y]).toEqual([2900, 1900]);
+  });
+});
+
+describe("grenade drawing (owner 2026-12-13: no snap back before impact)", () => {
+  it("flies on from the snapshot but stops at its landing point", () => {
+    const o = { x: 0, y: 0 };
+    const f = [1, 100, 100, 120, 0, 0, 160, 100]; // 60 px to go at 120 px/s
+    expect(grenadeAt(f, 0.25, o)).toEqual({ x: 130, y: 100 });
+    expect(grenadeAt(f, 2, o)).toEqual({ x: 160, y: 100 }); // never past it
+    expect(grenadeAt([1, 0, 0, 0, 120, 0], 0.5, o)).toEqual({ x: 0, y: 60 }); // an old row: plain extrapolation
   });
 });

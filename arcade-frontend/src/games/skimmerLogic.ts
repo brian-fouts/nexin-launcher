@@ -260,6 +260,19 @@ export function boltAt(b: number[], dt: number, out: { x: number; y: number }): 
   return out;
 }
 
+/** A grenade row [id, x, y, vx, vy, tm, tx, ty] dt s after its snapshot: like boltAt, but never past its landing
+ *  point (tx, ty), where the server bursts it (owner 2026-12-13: it was drawn flying on past the spot, then "snapping
+ *  back ... a second before impact"). */
+export function grenadeAt(f: number[], dt: number, out: { x: number; y: number }): { x: number; y: number } {
+  const v = Math.hypot(f[3], f[4]);
+  if (f.length < 8 || v <= 0) return boltAt(f, dt, out);
+  const left = Math.hypot(f[6] - f[1], f[7] - f[2]);
+  const go = Math.min(Math.max(0, dt) * v, left);
+  out.x = f[1] + f[3] / v * go;
+  out.y = f[2] + f[4] / v * go;
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------------ death screen + HUD
 export interface Cause { by: string | null; bt: number; w: string; own?: boolean }
 export type Causes = Record<string, { name: string; counter: string }>;

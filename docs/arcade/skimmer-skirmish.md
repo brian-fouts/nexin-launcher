@@ -995,6 +995,17 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   32. Owner, 2026-12-13, verbatim (on the slow-ship captures gap): "the arena size is fine for now. we'll actually be
       making bigger ones. the speed is good." Decision: keep 96 px/s and the current arenas; do not shrink them. The
       ARENA_GAP strict xfails stay as a record (low captures per match) and are not a fix request.
+  33. Owner, 2026-12-13, verbatim: "grenades need to be a lot bigger and travel slower. it should leave behind a trail
+      to make it really obvious its coming. walls shouldn't really have much thickness. weird stuff happens when you
+      launch a grenade at the middle of a wall. they should basically only be a few piels wide so they land on one side
+      or the other". Grenade drawn 4x (`GRENADE_SCALE`, ~23 x 12 px), 120 px/s (was 200; regen 5.65 s keeps its damage
+      per minute level with the others), a 0.8 s dotted trail plus smoke puffs. Aimed inside a wall it lands just off
+      the face nearer the aim point (`_wall_side`). Assumption: this is about grenade landing only; ship collision and
+      wall art keep full tiles (asked the owner).
+  34. Owner, 2026-12-13, verbatim: "grenades need to be launchable to anything you can see. they are giving up in the
+      middle of the air and snapping back to where they were like a second before impact". No 7-tile range: the aim
+      point is kept on the thrower's screen (view box, no margin). The view sends each grenade's landing point and
+      the client never draws it past there (`grenadeAt`), so no snap back.
   - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
   - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is
