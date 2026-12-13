@@ -1743,9 +1743,10 @@ extreme. if it doesn't seem broken, then it isn't correct. it should be big huge
 full length hook should take about 8 seconds to return after thrown". Neither curve: levels 1-5 stay as agreed (level
 1 ~1150 reaches the back line from the river edge at half a screen; level 5 almost always bounces off the back wall),
 then extreme growth, visibly bigger every level, to a level-20 full-length hook (out, every bounce, back) of ~8 s.
-Many bounces and chaos are wanted. Planner default: the 8 s is at hook length 20 with base hook speed 1230 (empty
-return at full speed): range ~8 x 1230 / 2 ~ 4900 u (~3 map widths, several back-wall bounces); hook speed levels
-make the same hook faster, not longer. CTO plan review round 1 (2026-12-13, CHANGES): CH1-CH4 folded into step 1. Art-director plan review round 1 (CHANGES): AD1-AD4 folded into step 1 and Done means.
+Many bounces and chaos are wanted. Reading (orchestrator, CTO HL7): the 8 s is a fully levelled hook (hook length 20
++ hook speed 20, 2952 u/s), empty, at full length. The return flies straight home, so round trip = range / speed +
+(straight distance home at range end) / speed; the game-designer computes the real L20 range from that (the earlier
+~4900 u figure was wrong: it assumed base speed and an out-and-back path). CTO plan review round 1 (2026-12-13, CHANGES): CH1-CH4 folded into step 1. Art-director plan review round 1 (CHANGES): AD1-AD4 folded into step 1 and Done means.
 
 ### Steps
 1. **Hook tile and HUD messages** (game-dev; arcade-frontend). chonk.ts: `Hud` with `messages: true`; the Hook becomes a
@@ -1774,24 +1775,36 @@ make the same hook faster, not longer. CTO plan review round 1 (2026-12-13, CHAN
    name as text, tile <= 21 style writes per HOOK_CD and 0 when steady, shared ready class only).
 2. **Hook length curve brief** (game-designer; -). Per Q1: levels 1-5 as agreed (L1 ~1150, L5 bounces off the back
    wall from almost anywhere), then an extreme, accelerating curve (each level's added length larger than the last
-   and >= ~10% of the map width, so it is seen) to L20 ~4900 u (~8 s out and back at base speed; state the round-trip
-   time per level). Revisit every limit that would cap or flatten it:
+   and >= ~10% of the map width, so it is seen) to the L20 range whose round trip is ~8 s fully levelled (HL7 formula above; state the
+   round-trip time per level at speed 0 and 20). Revisit every limit that would cap or flatten it:
    - Bouncy: max_range 2800 is passed around level 8-10 on this curve; the cap scales with the range (e.g. x range) so
      Bouncy still adds reach at L20; grow_bounces 5 stays or moves.
-   - BOUNCE_LIMIT 24 (stuck guard) and BOUNCE_STEPS 4/tick: enough for a ~4900+ u hook at 2952 u/s with Bouncy.
+   - Bounces (CTO HL1, decided): BOUNCE_LIMIT 24 -> 64, BOUNCE_STEPS stays 4; a hook that makes 3 bounces under 2 u
+     apart in a row is sent home.
    - Economy: hook length is already the out-of-band strong stat (`test_hook_length_is_the_strong_stat`); keep the
      other six in band, update that pin; `OUTRANGED_BY`; the death tip; bot reach and bot throws at long range (fair
      perception: they throw only at what they see/remember).
    - Spawn shield (5 s) as the only spawn guard; drag time for a long catch (DRAG_SPEED 0.7) stays sane (say the max).
    Math only, minutes; no simulation loops.
    Done means: every level 1-20 adds more length than the previous; L1/L5 geometry points hold; L20 round trip 7.5-8.5 s
-   at base speed; every hook-length level and Bouncy still add reach at L20; table pasted here.
+   fully levelled (length 20 + speed 20, empty, HL7); every hook-length level and Bouncy still add reach at L20; table pasted here.
 3. **Hook length build** (level-designer; arcade-backend arcade-frontend). `HOOK_LENGTH_GAIN` becomes a per-level table
-   at the top of chonk.py; Bouncy cap, bounce limits per the brief; `stat_text`, `reachTick` (frontend, aim line tick)
-   and bots use it; the frontend draws a ~4900 u chain with many bounces at >= 30 fps (CTO C26: tick test with every
-   chonk at hook_length 20, Bouncy, 10 hooks in flight). Tests: test_chonk_hook_length.py asserts L1/L5 geometry with a
-   live throw each, strictly growing gains, the L20 round trip 7.5-8.5 s as a live empty throw, Bouncy adding reach at
-   L20; economy bands for the other six. Then game-designer review of the printed table.
+   at the top of chonk.py; Bouncy cap per the brief; `stat_text`, `reachTick` (aim line tick) and bots use the table
+   lookup. CTO requirements (docs/tech/feedback-2026-12-13.md HL1-HL7, 05309d43):
+   - [HL1] BOUNCE_LIMIT 64, BOUNCE_STEPS 4, 3 bounces under 2 u in a row -> home. Tests: a level-20 Bouncy throw at 80
+     and 89 deg; a trapped hook is home in <= 1 s.
+   - [HL2] tick test: a variant of `test_tick_budget_10_chonks_with_hooks`, 10 chonks at length 20 / speed 20 / Bouncy,
+     steep angles, 600 ticks; target mean 2 ms, assert 4 ms CPU; at most 1 hook per chonk.
+   - [HL4] (decided: yes, owner wants chaos) the chain follows the bounces: the snapshot adds the last 32 bounce points
+     per visible hook, rounded; test snapshot p95 <= 30 KB.
+   - [HL5/HL6] frontend: clip chain segments to the screen + 24 u; no per-frame allocation; 2 strokes per frame for all
+     chains; cap 1500 links (beyond that a plain line); range marker clamped to the screen. Budget: <= 2 ms per frame
+     at 4x CPU throttle with 10 level-20 Bouncy hooks at 1280x720 and 1920x1080, >= 30 fps; add a row to
+     "Performance record" above.
+   - [HL7] round trip = range / speed + straight distance home / speed.
+   Tests: test_chonk_hook_length.py asserts L1/L5 geometry with a live throw each, strictly growing gains, the L20
+   fully levelled empty round trip 7.5-8.5 s as a live throw, Bouncy adding reach at L20; economy bands for the other
+   six; vitest for clipping, link cap, marker clamp, zero allocations per frame. Then game-designer review of the table.
 4. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
    `scripts/feedback.sh ship 3b0742a7` and `ship 0d802254`; docs/status.md.
 
