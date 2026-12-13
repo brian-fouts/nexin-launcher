@@ -12,16 +12,19 @@ export const REFRESH_MS = 3000
 /** Cards above the fold load their picture eagerly; the rest lazily (tech L5). */
 export const EAGER_PICTURES = 4
 
-/** Fixed-size picture slot, reserved before load; a failed load hides the image but keeps the slot (L6). */
-function Picture({ pic, eager }: { pic: ListingPicture; eager: boolean }) {
+/** Fixed-size picture slot, reserved before load; a failed load hides the image but keeps the slot (L6).
+ *  The picture opens the game page like the name (feedback ca0e3cbb). It is a mouse/touch shortcut only: out of the
+ *  tab order and hidden from screen readers, so each card stays one tab stop (the name). The href comes only from
+ *  `gamePath(slug)` (SW20). */
+function Picture({ pic, eager, slug }: { pic: ListingPicture; eager: boolean; slug: string }) {
   const [failed, setFailed] = useState(false)
   return (
-    <span className="v2-pic">
+    <Link to={gamePath(slug)} className="v2-pic" tabIndex={-1} aria-hidden="true">
       {!failed && (
         <img src={pic.src} alt={pic.alt} width={128} height={128} decoding="async"
           loading={eager ? 'eager' : 'lazy'} onError={() => setFailed(true)} />
       )}
-    </span>
+    </Link>
   )
 }
 
@@ -60,7 +63,7 @@ export default function GamesPage() {
           const how = synopsis(g.name)
           return (
             <li key={g.game_id} className="v2-card">
-              {pic && <Picture pic={pic} eager={i < EAGER_PICTURES} />}
+              {pic && <Picture pic={pic} eager={i < EAGER_PICTURES} slug={g.slug} />}
               <div className="v2-card-body">
                 <Link to={gamePath(g.slug)} className="v2-title">{g.name}</Link>
                 <span className="v2-muted">

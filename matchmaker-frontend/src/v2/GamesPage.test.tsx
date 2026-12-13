@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GamesPage from './GamesPage'
+import { gamePath } from './share'
 import { SYNOPSIS } from './synopsis'
 
 // A fixed picture map so the page tests don't depend on which pictures are committed yet.
@@ -52,6 +53,43 @@ describe('GamesPage links', () => {
     renderPage()
     const link = await screen.findByRole('link', { name: 'Castle Squabble' })
     expect(link.getAttribute('href')).toBe('/games/castle-squabble')
+  })
+})
+
+describe('GamesPage picture opens the game page (ca0e3cbb, SW20)', () => {
+  it('clicking the picture navigates to the game page', async () => {
+    games = [{ ...card('g1', 'Game 1'), slug: 'game-one' }]
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/']}>
+          <Routes>
+            <Route path="/" element={<GamesPage />} />
+            <Route path="/games/:slug" element={<p>game page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(await screen.findByAltText('Picture 1'))
+    expect(await screen.findByText('game page')).toBeTruthy()
+  })
+
+  it('picture href equals gamePath(slug) and each card has one tab stop', async () => {
+    games = [{ ...card('g1', 'Game 1'), slug: 'game-one' }, { ...card('g2', 'Game 2'), slug: 'game-two' }]
+    const { container } = renderPage()
+    await screen.findByAltText('Picture 2')
+    const cards = container.querySelectorAll('li.v2-card')
+    ;[['Game 1', 'game-one'], ['Game 2', 'game-two']].forEach(([name, slug], i) => {
+      const anchors = Array.from(cards[i].querySelectorAll('a'))
+      expect(anchors.map((a) => a.getAttribute('href'))).toEqual([gamePath(slug), gamePath(slug)])
+      const pic = cards[i].querySelector('a.v2-pic') as HTMLElement
+      expect(pic.getAttribute('tabindex')).toBe('-1')
+      expect(pic.getAttribute('aria-hidden')).toBe('true')
+      const focusable = cards[i].querySelectorAll('a:not([tabindex="-1"]), button, input, [tabindex]:not([tabindex="-1"])')
+      expect(focusable).toHaveLength(1)
+      expect(focusable[0].textContent).toBe(name)
+      expect(screen.getAllByRole('link', { name })).toHaveLength(1) // the picture is not a second link to screen readers
+    })
   })
 })
 
