@@ -130,6 +130,41 @@ the angle error), so bounce walls extend where a shot works without changing its
 Normal at 8 tiles = 0.45 (target 40-50%: PASS). Lead uses the target's current velocity (no drift to estimate).
 Reaction = from first sight to the first shot and to a new target. Bots use the same energy, specials and pen.
 
+### Special charges (owner rule 18, 2026-12-13; replaces "one special at a time" and the cooldown balance)
+
+Owner: every ship carries all the specials, the wheel cycles them, a match starts with **no charges**, each special
+regenerates at its own pace (≤ 30 s), max stacks **ricochet 3, grenade 2, missile 3** (owner). The mine was not in
+the owner's list: it is an **optional fourth** behind one switch, balanced so that dropping it changes nothing else.
+
+| Special | Regen per charge | Max | Refire gap | Damage per charge (best use, Normal) | Damage per minute |
+|---|---|---|---|---|---|
+| Ricochet laser | 6.0 s | 3 | 0.4 s | 24 x 0.955 = 22.9 | **229** |
+| Missile | 12.5 s | 3 | 0.6 s | 50 x 0.955 = 47.8 | **229** |
+| Grenade | 25.0 s | 2 | 1.0 s | 93.1 | **223** |
+| Mine (optional) | 9.0 s | 3 (and ≤ 3 live, ≤ 8 a team) | 0.5 s | 70 x 0.5 = 35.0 | **233** |
+
+- **Balance axis: damage per minute from each special's charges** (charges per minute x expected damage per
+  charge at its best use, Normal aim, strafing reference target). With every special always in hand, the
+  question is no longer "which one do I bring" but "is each charge worth its wait", so equal damage per minute
+  means no special is the one to always fire. Spread -2% .. +2% (target ±15%: PASS), with or without the mine.
+  The old per-special cooldowns become the refire gap between two charges of the same special.
+- **Timers are per ship and per special**: each counts while below max, pauses at max (no banking past it), and keeps
+  running while dead and in the pen. **Charges are kept on death** (the match-start zero is the only empty
+  start): a respawn against a stocked killer stays fair and nothing snowballs from a kill.
+- **Opening ramp** (teaching order for new players): laser only for 6 s, then the ricochet arrives, the missile at
+  12.5 s, the grenade at 25 s (mine at 9 s if on). Full stacks after 18 / 37.5 / 50 s (mine 27 s).
+- **Captures:** specials now add 229 x 3 / 60 = 11.4 DPS (15.2 with the mine) to a defender's laser 13.5, so
+  `DPS` in the captures formula = 24.9 without mines (C(5): Orbital Yards 4.6, Relay Station 5.5) or 28.7 with
+  mines (3.1 / 3.8, as before). Both within 2-6.
+- **Shield:** at the match start (no charges) a Normal duel at 4 tiles is `100 / (60 x 0.81)` = 2.1 s, still < 3 s.
+- **Bot use:** bots fire the best charged special for the situation, else the laser: grenade at 2-5 tiles with a
+  clear line; missile at ≤ 6 tiles with a clear line; ricochet at ≤ 6 tiles (direct, led like a laser); mine when
+  an enemy is behind within 6 tiles and the spot is outside their base zone. Bots don't hoard (fire when charged),
+  and switch selection the same way a player does (no hidden extra fire rate: refire gaps apply).
+
+Damage, speeds, ranges, bounce, blast and shrapnel rules in the table below still hold; its "cd" column is now the
+refire gap above, and its "DPS at best" column is the per-shot value before the charge limit.
+
 ### Specials (right mouse; one at a time; cooldown only)
 
 | Special (id) | Numbers | Best range, P or E | DPS at best (Normal) | Counter (message-line text) |
@@ -171,11 +206,14 @@ No mine within your base zone (6 tiles from your own flag stand); team cap 8; se
 one. A carrier clears the 6-tile ring in 192 / 160 = 1.2 s, and the mine helps the chased side (often the carrier)
 more than the defence.
 
-### Special selector (no popup)
+### Special selector (no popup; owner rule 18)
 
-The bottom HUD strip shows the four specials. **Q** cycles; a click on a tile picks it; a click on the strip never
-fires. A change is allowed only at your base (6 tiles from your stand) or in the pen; elsewhere the strip shows it
-locked. Picking puts the special's one-line strength and counter on the message line. Default: ricochet laser.
+The bottom HUD strip shows every special with its charges (n / max) and a refill bar for the next charge; the
+selected one is highlighted. **Mouse wheel** cycles the selection (wheel down = next, one step per notch), **Q**
+cycles too (keyboard alternative), a click on a strip tile selects it; a click on the strip never fires.
+Selection works anywhere (there is no loadout to lock any more; the base/pen gate is gone). Right click fires the
+selected special if it has a charge; with 0 charges nothing fires and its tile stays dimmed. Default selection:
+ricochet laser.
 
 ### Flags and modes (unchanged rules, new names)
 
@@ -253,7 +291,7 @@ Arena 1 has no teleporters and no `n`; arena 2 adds nothing beyond those two.
 3. `carrier` ≤ 1.5 x `normal`.
 4. **Captures, v2 formula** (update `captures()` to it):
    `C(w) = 20 x (3 x 60 / (normal x 32/216 + 4 + w) x 0.3) x exp(-λ(w) x carrier x 32/144)`,
-   `λ(w) = 1.5 x 20/(15 + w) x 28.6 x 0.6 / 100` (28.6 after owner rules 14-15; was 27.4). **Gate: 2 ≤ C(5) ≤ 6**; print C(0) and C(30). Worked: normal 40 /
+   `λ(w) = 1.5 x 20/(15 + w) x DPS x 0.6 / 100` with DPS 24.9 (no mines) or 28.7 (mines; owner rule 18), both gated; (28.6 after owner rules 14-15; was 27.4). **Gate: 2 ≤ C(5) ≤ 6**; print C(0) and C(30). Worked: normal 40 /
    carrier 52 -> 4.2; the v1 layouts give 5.1 and 5.7, so aim the way home at a carrier cost of about 50-58.
    Arena 2: neutral stand to your stand (carrier field) ≥ 15.
 5. **Spawn safety.** Spawns 3-6 tiles from their own stand. Low walls and space don't stop shots, so cover must be
