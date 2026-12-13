@@ -391,6 +391,32 @@ export const CURRENT_CHARS = ">^<v";
 export const CURRENT_DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, -1], [-1, 0], [0, 1]];
 export const PORTAL_CHARS = "pqrw";
 
+/** Owner rule 37: a wall bar's thickness (px) and the most a ship moves between wall checks: as the server. */
+export const WALL_W = 6, SUBSTEP = 8;
+const trc = { t: 0, nx: 0, ny: 0 };
+/** skimmer.seg_rect_entry: where (x1, y1) + t (dx, dy), t in 0..1, enters a rect: into `trc`, false when it misses. */
+function segRectEntry(x1: number, y1: number, dx: number, dy: number, rx: number, ry: number, rw: number, rh: number): boolean {
+  let t0 = -Infinity, t1 = Infinity, ax = -Infinity, ay = -Infinity;
+  if (Math.abs(dx) < 1e-12) { if (x1 < rx || x1 > rx + rw) return false; } else {
+    let a = (rx - x1) / dx, b = (rx + rw - x1) / dx;
+    if (a > b) { const q = a; a = b; b = q; }
+    ax = a; t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  if (Math.abs(dy) < 1e-12) { if (y1 < ry || y1 > ry + rh) return false; } else {
+    let a = (ry - y1) / dy, b = (ry + rh - y1) / dy;
+    if (a > b) { const q = a; a = b; b = q; }
+    ay = a; t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  if (t1 < 0 || t0 > 1) return false;
+  const sx = dx > 0 ? 1 : dx < 0 ? -1 : 0, sy = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+  if (t0 < 0) { trc.t = 0; trc.nx = Math.abs(dx) >= Math.abs(dy) ? -sx : 0; trc.ny = Math.abs(dy) > Math.abs(dx) ? -sy : 0; return true; }
+  trc.t = t0;
+  if (Math.abs(ax - ay) < 1e-9) { trc.nx = -sx; trc.ny = -sy; } else if (ax > ay) { trc.nx = -sx; trc.ny = 0; } else { trc.nx = 0; trc.ny = -sy; }
+  return true;
+}
+
 export class TileGrid {
   readonly cols: number;
   readonly rows: number;
@@ -417,6 +443,68 @@ export class TileGrid {
       else if (ch === "[" || ch === "]") this.pen[i] = ch === "[" ? 1 : 2;
       else { const k = CURRENT_CHARS.indexOf(ch); if (k >= 0) this.cur[i] = k + 1; }
     }
+    // owner rule 37: each wall tile's thin bars (skimmer.wall_bars): up to 2 rects (x, y, w, h) per tile
+    this.bars = new Float64Array(this.rows * this.cols * 8);
+    this.nbars = new Uint8Array(this.rows * this.cols);
+    const T = this.tile, h = WALL_W / 2;
+    const sol = (x: number, y: number) => x >= 0 && x < this.cols && y >= 0 && y < this.rows && this.solid[y * this.cols + x] === 1;
+    for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) {
+      const i = y * this.cols + x;
+      if (!this.solid[i]) continue;
+      const mx = (x + 0.5) * T, my = (y + 0.5) * T;
+      const x0 = sol(x - 1, y) ? x * T : mx - h, x1 = sol(x + 1, y) ? (x + 1) * T : mx + h;
+      const y0 = sol(x, y - 1) ? y * T : my - h, y1 = sol(x, y + 1) ? (y + 1) * T : my + h;
+      const across = x1 - x0 > WALL_W, down = y1 - y0 > WALL_W;
+      let n = 0;
+      const put = (a: number, b: number, c: number, d: number) => { const o = 8 * i + 4 * n++; this.bars[o] = a; this.bars[o + 1] = b; this.bars[o + 2] = c; this.bars[o + 3] = d; };
+      if (across || !down) put(x0, my - h, x1 - x0, WALL_W);
+      if (down) put(mx - h, y0, WALL_W, y1 - y0);
+      this.nbars[i] = n;
+    }
+  }
+  /** Each wall tile's bars: rect k of tile i at bars[8 i + 4 k ..] (x, y, w, h); nbars[i] of them. */
+  readonly bars: Float64Array;
+  readonly nbars: Uint8Array;
+  /** Is the point inside a wall's bar (or off the platform)? */
+  inWall(x: number, y: number): boolean {
+    const cx = Math.floor(x / this.tile), cy = Math.floor(y / this.tile);
+    if (cx < 0 || cx >= this.cols || cy < 0 || cy >= this.rows) return true;
+    const i = cy * this.cols + cx, B = this.bars;
+    for (let k = 0; k < this.nbars[i]; k++) {
+      const o = 8 * i + 4 * k;
+      if (x >= B[o] && x <= B[o] + B[o + 2] && y >= B[o + 1] && y <= B[o + 1] + B[o + 3]) return true;
+    }
+    return false;
+  }
+  /** skimmer.Arena.trace: the DDA over the tiles the segment crosses (start tile included), testing each wall tile's
+   *  bars. Fills `out` (t 0..1, the face normal) and returns true at the first bar or the platform's edge. */
+  trace(x1: number, y1: number, x2: number, y2: number, out: { t: number; nx: number; ny: number }): boolean {
+    const T = this.tile, dx = x2 - x1, dy = y2 - y1;
+    let cx = Math.floor(x1 / T), cy = Math.floor(y1 / T);
+    const ex = Math.floor(x2 / T), ey = Math.floor(y2 / T);
+    let sx = 0, sy = 0, tdx = Infinity, tdy = Infinity, tmx = Infinity, tmy = Infinity;
+    if (dx > 0) { sx = 1; tdx = T / dx; tmx = ((cx + 1) * T - x1) / dx; } else if (dx < 0) { sx = -1; tdx = -T / dx; tmx = (cx * T - x1) / dx; }
+    if (dy > 0) { sy = 1; tdy = T / dy; tmy = ((cy + 1) * T - y1) / dy; } else if (dy < 0) { sy = -1; tdy = -T / dy; tmy = (cy * T - y1) / dy; }
+    const n = Math.abs(ex - cx) + Math.abs(ey - cy), B = this.bars;
+    let tIn = 0, last = -1;
+    for (let k = 0; k <= n; k++) {
+      if (cx < 0 || cx >= this.cols || cy < 0 || cy >= this.rows) {
+        out.t = tIn; out.nx = last === 0 ? -sx : 0; out.ny = last === 1 ? -sy : 0; return true;
+      }
+      const i = cy * this.cols + cx, nb = this.nbars[i];
+      if (nb) {
+        let bt = Infinity, bnx = 0, bny = 0;
+        for (let r = 0; r < nb; r++) {
+          const o = 8 * i + 4 * r;
+          if (segRectEntry(x1, y1, dx, dy, B[o], B[o + 1], B[o + 2], B[o + 3]) && trc.t < bt) { bt = trc.t; bnx = trc.nx; bny = trc.ny; }
+        }
+        if (bt <= 1) { out.t = bt; out.nx = bnx; out.ny = bny; return true; }
+      }
+      if (k === n) break;
+      if (tmx < tmy) { tIn = tmx; last = 0; tmx += tdx; cx += sx; } else { tIn = tmy; last = 1; tmy += tdy; cy += sy; }
+      if (tIn > 1) return false;
+    }
+    return false;
   }
   /** The conveyor's index (into CURRENT_DIRS) under a point, or -1. */
   currentAt(x: number, y: number): number {
@@ -469,36 +557,53 @@ function circleRectPush(x: number, y: number, r: number, rx: number, ry: number,
 /** One tick of the server's Game.move (+ _slide), no momentum (V1): v = speed x input + the conveyor's carry under
  *  the centre, capped at PHYS.cap, then the wall slide on the ship mask (nearest wall face first, as the server). The
  *  velocity is only an output (no state carries over). Mutates `b`. */
-const near = new Float64Array(3 * 16); // (d2, cy, cx) per touching tile: C4, no allocation per tick
+const near = new Float64Array(6 * 32); // (d2, cy, cx, k, rect index or -1) per touching rect: C4, no allocation per tick
 export function moveSkiff(b: Body, mx: number, my: number, speed: number, grid: TileGrid): void {
-  const R = PHYS.radius, T = grid.tile, CAP = PHYS.cap;
+  const CAP = PHYS.cap;
   let vx = speed * mx, vy = speed * my;
   const c = grid.currentAt(b.x, b.y);
   if (c >= 0) { vx += PHYS.carry * CURRENT_DIRS[c][0]; vy += PHYS.carry * CURRENT_DIRS[c][1]; }
   const m = Math.hypot(vx, vy);
   if (m > CAP) { vx = (vx / m) * CAP; vy = (vy / m) * CAP; }
   b.vx = vx; b.vy = vy;
-  let nx = b.x + vx * DT, ny = b.y + vy * DT;
+  // owner rule 37: sub-steps of at most SUBSTEP px, so a thin wall bar is never crossed in one step (as the server)
+  const tx = b.x + vx * DT, ty = b.y + vy * DT;
+  const n = Math.max(1, Math.ceil(Math.hypot(tx - b.x, ty - b.y) / SUBSTEP));
+  const sx = (tx - b.x) / n, sy = (ty - b.y) / n;
+  for (let i = 0; i < n; i++) slideStep(b, b.x + sx, b.y + sy, grid);
+}
+
+function slideStep(b: Body, nx: number, ny: number, grid: TileGrid): void {
+  const R = PHYS.radius, T = grid.tile, B = grid.bars;
   for (let it = 0; it < 2; it++) { // a corner can need two pushes
     let hit = false, n = 0;
     const tx0 = Math.floor((nx - R) / T), ty0 = Math.floor((ny - R) / T);
     const tx1 = Math.floor((nx + R) / T), ty1 = Math.floor((ny + R) / T);
     for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) {
-      if (!grid.blocksShip(cx, cy) || n >= 16) continue;
-      const qx = Math.min(Math.max(nx, cx * T), cx * T + T) - nx, qy = Math.min(Math.max(ny, cy * T), cy * T + T) - ny;
-      // insertion sort by (d2, cy, cx), the server's tuple order
-      const d2 = qx * qx + qy * qy;
-      let k = n++;
-      while (k > 0) {
-        const pd = near[3 * (k - 1)], pcy = near[3 * (k - 1) + 1], pcx = near[3 * (k - 1) + 2];
-        if (pd < d2 || (pd === d2 && (pcy < cy || (pcy === cy && pcx < cx)))) break;
-        near[3 * k] = pd; near[3 * k + 1] = pcy; near[3 * k + 2] = pcx; k--;
+      if (!grid.blocksShip(cx, cy)) continue;
+      const inside = cx >= 0 && cx < grid.cols && cy >= 0 && cy < grid.rows;
+      const ti = inside ? cy * grid.cols + cx : -1, nb = inside ? grid.nbars[ti] : 0;
+      for (let k = 0; k < Math.max(1, nb) && n < 32; k++) {
+        const o = 8 * ti + 4 * k;
+        const rx = nb ? B[o] : cx * T, ry = nb ? B[o + 1] : cy * T, rw = nb ? B[o + 2] : T, rh = nb ? B[o + 3] : T;
+        const qx = Math.min(Math.max(nx, rx), rx + rw) - nx, qy = Math.min(Math.max(ny, ry), ry + rh) - ny;
+        const d2 = qx * qx + qy * qy;
+        // insertion sort by (d2, cy, cx, k), the server's tuple order
+        let j = n++;
+        while (j > 0) {
+          const q = 6 * (j - 1), pd = near[q], pcy = near[q + 1], pcx = near[q + 2], pk = near[q + 3];
+          if (pd < d2 || (pd === d2 && (pcy < cy || (pcy === cy && (pcx < cx || (pcx === cx && pk < k)))))) break;
+          for (let z = 0; z < 6; z++) near[6 * j + z] = near[q + z];
+          j--;
+        }
+        near[6 * j] = d2; near[6 * j + 1] = cy; near[6 * j + 2] = cx; near[6 * j + 3] = k; near[6 * j + 4] = nb ? o : -1;
+        near[6 * j + 5] = 0;
       }
-      near[3 * k] = d2; near[3 * k + 1] = cy; near[3 * k + 2] = cx;
     }
     for (let i = 0; i < n; i++) {
-      const cy = near[3 * i + 1], cx = near[3 * i + 2];
-      circleRectPush(nx, ny, R, cx * T, cy * T, T, T);
+      const cy = near[6 * i + 1], cx = near[6 * i + 2], o = near[6 * i + 4];
+      if (o >= 0) circleRectPush(nx, ny, R, B[o], B[o + 1], B[o + 2], B[o + 3]);
+      else circleRectPush(nx, ny, R, cx * T, cy * T, T, T);
       if (!pushed.hit) continue;
       hit = true;
       const ox = pushed.x - nx, oy = pushed.y - ny, d = Math.hypot(ox, oy);
@@ -911,37 +1016,19 @@ export function clipShot(grid: TileGrid, x0: number, y0: number, x1: number, y1:
   out.hit = 0;
   if (left < 1e-9) { out.x = x1; out.y = y1; return out; }
   vx /= left; vy /= left;
-  const solidAt = (cx: number, cy: number) =>
-    cx < 0 || cy < 0 || cx >= grid.cols || cy >= grid.rows ? 1 : grid.solid[cy * grid.cols + cx];
-  const wardAt = (cx: number, cy: number) =>
-    cx >= 0 && cy >= 0 && cx < grid.cols && cy < grid.rows && grid.ward[cy * grid.cols + cx] === 1;
-  let cx = Math.floor(x / T), cy = Math.floor(y / T);
-  if (solidAt(cx, cy)) { out.x = x1; out.y = y1; out.dx = vx; out.dy = vy; return out; } // started inside: leave it
-  for (let bounces = 0; bounces <= 3;) {
-    const sx = vx > 0 ? 1 : -1, sy = vy > 0 ? 1 : -1;
-    let tx = vx !== 0 ? (((vx > 0 ? cx + 1 : cx) * T) - x) / vx : Infinity;
-    let ty = vy !== 0 ? (((vy > 0 ? cy + 1 : cy) * T) - y) / vy : Infinity;
-    const stepX = vx !== 0 ? T / Math.abs(vx) : Infinity, stepY = vy !== 0 ? T / Math.abs(vy) : Infinity;
-    let hit = false;
-    while (true) {
-      const t = Math.min(tx, ty);
-      if (t > left) { x += vx * left; y += vy * left; left = 0; break; }
-      const alongX = tx <= ty;
-      const nx = alongX ? cx + sx : cx, ny = alongX ? cy : cy + sy;
-      if (solidAt(nx, ny)) {
-        x += vx * t; y += vy * t; left -= t;
-        if (!wardAt(nx, ny) || bounces >= 3) { out.hit = 1; x -= vx * EPS; y -= vy * EPS; left = 0; hit = true; break; }
-        out.hit = 2;
-        if (alongX) vx = -vx; else vy = -vy;
-        x += vx * EPS; y += vy * EPS;
-        bounces++; hit = true;
-        break;
-      }
-      cx = nx; cy = ny;
-      if (alongX) tx += stepX; else ty += stepY;
-    }
-    if (!hit || left <= 0) break;
-    cx = Math.floor(x / T); cy = Math.floor(y / T);
+  if (grid.inWall(x, y)) { out.x = x1; out.y = y1; out.dx = vx; out.dy = vy; return out; } // started inside: leave it
+  for (let bounces = 0; bounces <= 3 && left > 0;) {
+    if (!grid.trace(x, y, x + vx * left, y + vy * left, trc)) { x += vx * left; y += vy * left; left = 0; break; }
+    const d = trc.t * left, nx = trc.nx, ny = trc.ny;
+    x += vx * d; y += vy * d; left -= d;
+    // the wall tile just behind the face: a bounce wall ("%") reflects, anything else stops the head
+    const cx = Math.floor((x - nx * 0.5) / T), cy = Math.floor((y - ny * 0.5) / T);
+    if (!grid.wardAt(cx, cy) || bounces >= 3) { out.hit = 1; x -= vx * EPS; y -= vy * EPS; left = 0; break; }
+    out.hit = 2;
+    if (nx) vx = -vx;
+    if (ny) vy = -vy;
+    x += vx * EPS; y += vy * EPS;
+    bounces++;
   }
   out.x = x; out.y = y; out.dx = vx; out.dy = vy;
   return out;

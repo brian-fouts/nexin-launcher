@@ -1020,8 +1020,12 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       out of base. Tests: every belt >= 3 long and longer than it is wide; a carrier (never against a belt, no portals)
       can get from every tile to every other.
   37. Owner, 2026-12-13, verbatim: "you still need to fix the wall thickness" (rule 33: "walls shouldn't really have
-      much thickness ... they should basically only be a few piels wide"). In progress: walls become 6 px bars for
-      ships, shots, grenades and art.
+      much thickness ... they should basically only be a few piels wide"). Every wall tile is a 6 px bar along its
+      centre, joined to its wall neighbours (skimmer.wall_bars; the client's TileGrid mirrors it), for ships (8 px
+      sub-steps so no bar is crossed in a tick), shots, sight lines, grenade landings and the rail art. Orbital Yards
+      and Relay Station redrawn one tile thick (the 3-row base blocks became one wall line with space behind; the
+      stepped base corner an L), with new cover posts where the thinner walls opened long lines of fire; every gate
+      holds (test_v2_walls_are_single_lines).
   38. Owner, 2026-12-13, verbatim: "the "released in" text should be at the top of the screen or in the hud. not over
       the center where the player is". The pen countdown is drawn top centre of the screen (penLabelPos), not over
       your ship.

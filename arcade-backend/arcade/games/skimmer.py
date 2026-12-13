@@ -310,6 +310,66 @@ def settings_ok(settings: dict) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ the arena
+SUBSTEP = 8.0  # px: the most a ship moves between wall checks (16 px a tick at the cap = 2 steps)
+WALL_W = 6.0  # owner rule 37 ("walls ... should basically only be a few pixels wide"): a wall bar's thickness, px
+
+
+def wall_bars(grid, cx, cy):
+    """A wall tile's bars (x, y, w, h): a WALL_W post at the tile's centre, stretched to each edge whose orthogonal
+    neighbour is a wall too, so wall tiles join into thin lines. At most 2 rects (one across,
+    one down); a lone tile is a post."""
+    rows, cols = len(grid), len(grid[0])
+
+    def solid(x, y):  # past the platform's edge is no neighbour: nothing reaches a bar from there
+        return 0 <= x < cols and 0 <= y < rows and grid[y][x] in SOLID
+    h = WALL_W / 2
+    mx, my = (cx + 0.5) * TILE, (cy + 0.5) * TILE
+    x0 = cx * TILE if solid(cx - 1, cy) else mx - h
+    x1 = (cx + 1) * TILE if solid(cx + 1, cy) else mx + h
+    y0 = cy * TILE if solid(cx, cy - 1) else my - h
+    y1 = (cy + 1) * TILE if solid(cx, cy + 1) else my + h
+    across, down = x1 - x0 > WALL_W, y1 - y0 > WALL_W
+    out = []
+    if across or not down:  # (the centre post alone sits inside the down bar: no second rect, no false corner)
+        out.append((x0, my - h, x1 - x0, WALL_W))
+    if down:
+        out.append((mx - h, y0, WALL_W, y1 - y0))
+    return out
+
+
+def seg_rect_entry(x1, y1, dx, dy, rect):
+    """Where segment (x1, y1) + t (dx, dy), t in 0..1, enters rect (x, y, w, h): (t, nx, ny) with the entered face's
+    outward normal (both components at an exact corner), or None. Starting inside: (0, the face it is nearest to
+    leaving against)."""
+    rx, ry, rw, rh = rect
+    t0, t1 = -math.inf, math.inf
+    ax = ay = -math.inf
+    for p, d, lo, hi, axis in ((x1, dx, rx, rx + rw, 0), (y1, dy, ry, ry + rh, 1)):
+        if abs(d) < 1e-12:
+            if p < lo or p > hi:
+                return None
+            continue
+        a, b = (lo - p) / d, (hi - p) / d
+        if a > b:
+            a, b = b, a
+        if axis == 0:
+            ax = a
+        else:
+            ay = a
+        t0, t1 = max(t0, a), min(t1, b)
+        if t0 > t1:
+            return None
+    if t1 < 0 or t0 > 1:
+        return None
+    sx = 1 if dx > 0 else -1 if dx < 0 else 0
+    sy = 1 if dy > 0 else -1 if dy < 0 else 0
+    if t0 < 0:  # inside at the start
+        return 0.0, (-sx if abs(dx) >= abs(dy) else 0), (-sy if abs(dy) > abs(dx) else 0)
+    if abs(ax - ay) < 1e-9:
+        return t0, -sx, -sy
+    return (t0, -sx, 0) if ax > ay else (t0, 0, -sy)
+
+
 class Arena:
     """The tiles (static per match): walls, low walls, stands, spawns; the DDA raycast (T2, T5) and the bot fields
     (T3). Two masks (V3): `solid` blocks shots and sight (walls; bounce walls too, which reflect), `block` blocks ships
@@ -368,6 +428,9 @@ class Arena:
                     spawns["st".index(ch)].append(c)
         self.stand = [stands[0], stands[1]]
         self.spawns = [spawns[0], spawns[1]]
+        # owner rule 37: every wall tile is a thin bar along its centre, joined to its wall neighbours
+        self.bars = {i: wall_bars(grid, i % self.cols, i // self.cols) for i in range(self.rows * self.cols)
+                     if self.solid[i]}
         for ch, pair in stones.items():
             if len(pair) != 2:
                 raise ValueError(f"portal stone {ch!r} needs exactly 2 tiles in {name}, has {len(pair)}")
@@ -502,15 +565,24 @@ class Arena:
     def passable(self, cx, cy) -> bool:
         return 0 <= cx < self.cols and 0 <= cy < self.rows and not self.block[cy * self.cols + cx]
 
-    def ray(self, x1, y1, x2, y2):
-        """Amanatides-Woo DDA over the wall grid: the fraction (0..1) along the segment where it first enters a
-        rampart (or leaves the arena), or None when the way is clear. The start tile never blocks (a skiff pressed
-        against a wall); low walls never block (the shot mask, V3)."""
+    def in_wall(self, x, y) -> bool:
+        """Is the point inside a wall's bar (or off the platform)? (Owner rule 37: walls are WALL_W px thin.)"""
+        cx, cy = int(x // TILE), int(y // TILE)
+        if not (0 <= cx < self.cols and 0 <= cy < self.rows):
+            return True
+        for rx, ry, rw, rh in self.bars.get(cy * self.cols + cx, ()):
+            if rx <= x <= rx + rw and ry <= y <= ry + rh:
+                return True
+        return False
+
+    def trace(self, x1, y1, x2, y2):
+        """Amanatides-Woo DDA over the tiles the segment crosses (its start tile included); in each wall tile the
+        segment is tested against that tile's bars (owner rule 37: thin walls). (t, nx, ny): the fraction (0..1)
+        where it first meets a bar, or leaves the arena, and the face's normal; None when the way is clear. A
+        segment that starts inside a bar hits at 0. Low walls never block (the shot mask, V3)."""
         dx, dy = x2 - x1, y2 - y1
         cx, cy = int(x1 // TILE), int(y1 // TILE)
         ex, ey = int(x2 // TILE), int(y2 // TILE)
-        if cx == ex and cy == ey:
-            return None
         inf = math.inf
         if dx > 0:
             sx, tdx, tmx = 1, TILE / dx, ((cx + 1) * TILE - x1) / dx
@@ -524,77 +596,43 @@ class Arena:
             sy, tdy, tmy = -1, -TILE / dy, (cy * TILE - y1) / dy
         else:
             sy, tdy, tmy = 0, inf, inf
-        cols, rows, solid = self.cols, self.rows, self.solid
+        cols, rows, bars = self.cols, self.rows, self.bars
         n = abs(ex - cx) + abs(ey - cy)
-        for _ in range(n):
+        t_in, last = 0.0, -1  # where the segment entered the current tile, and across which axis (-1: it starts here)
+        for k in range(n + 1):
+            if not (0 <= cx < cols and 0 <= cy < rows):  # off the platform: a wall at its edge
+                return t_in, (-sx if last == 0 else 0), (-sy if last == 1 else 0)
+            br = bars.get(cy * cols + cx)
+            if br:
+                best = None
+                for rect in br:
+                    h = seg_rect_entry(x1, y1, dx, dy, rect)
+                    if h is not None and (best is None or h[0] < best[0]):
+                        best = h
+                if best is not None and best[0] <= 1:
+                    return best
+            if k == n:
+                break
             if tmx < tmy:
-                t = tmx
+                t_in, last = tmx, 0
                 tmx += tdx
                 cx += sx
             else:
-                t = tmy
+                t_in, last = tmy, 1
                 tmy += tdy
                 cy += sy
-            if t > 1:
+            if t_in > 1:
                 return None
-            if not (0 <= cx < cols and 0 <= cy < rows) or solid[cy * cols + cx]:
-                return max(0.0, t)
         return None
 
+    def ray(self, x1, y1, x2, y2):
+        """The fraction (0..1) along the segment where it first meets a wall's bar (or leaves the arena), or None."""
+        h = self.trace(x1, y1, x2, y2)
+        return None if h is None else h[0]
+
     def ray_n(self, x1, y1, x2, y2):
-        """The DDA of ray() that also says which face was hit: (t, nx, ny) with the wall's normal (-step on the axis
-        crossed), or None when clear. A corner crossing (both axes at once, T5) whose diagonal tile is solid, or
-        whose two side tiles both are, reflects both components."""
-        dx, dy = x2 - x1, y2 - y1
-        cx, cy = int(x1 // TILE), int(y1 // TILE)
-        ex, ey = int(x2 // TILE), int(y2 // TILE)
-        if cx == ex and cy == ey:
-            return None
-        inf = math.inf
-        if dx > 0:
-            sx, tdx, tmx = 1, TILE / dx, ((cx + 1) * TILE - x1) / dx
-        elif dx < 0:
-            sx, tdx, tmx = -1, -TILE / dx, (cx * TILE - x1) / dx
-        else:
-            sx, tdx, tmx = 0, inf, inf
-        if dy > 0:
-            sy, tdy, tmy = 1, TILE / dy, ((cy + 1) * TILE - y1) / dy
-        elif dy < 0:
-            sy, tdy, tmy = -1, -TILE / dy, (cy * TILE - y1) / dy
-        else:
-            sy, tdy, tmy = 0, inf, inf
-        n = abs(ex - cx) + abs(ey - cy)
-        for _ in range(n + 1):
-            if abs(tmx - tmy) < 1e-9 and tmx < inf:  # through a tile corner
-                t = tmx
-                if t > 1:
-                    return None
-                wx, wy = self.wall(cx + sx, cy), self.wall(cx, cy + sy)
-                if wx and wy or (not wx and not wy and self.wall(cx + sx, cy + sy)):
-                    return max(0.0, t), -sx, -sy
-                if wx:
-                    return max(0.0, t), -sx, 0
-                if wy:
-                    return max(0.0, t), 0, -sy
-                cx, cy = cx + sx, cy + sy
-                tmx += tdx
-                tmy += tdy
-                continue
-            if tmx < tmy:
-                t = tmx
-                tmx += tdx
-                cx += sx
-                nx, ny = -sx, 0
-            else:
-                t = tmy
-                tmy += tdy
-                cy += sy
-                nx, ny = 0, -sy
-            if t > 1:
-                return None
-            if self.wall(cx, cy):
-                return max(0.0, t), nx, ny
-        return None
+        """ray() and the face it hit: (t, nx, ny) with the face's outward normal (both components at a corner)."""
+        return self.trace(x1, y1, x2, y2)
 
     def los(self, x1, y1, x2, y2) -> bool:
         return self.ray(x1, y1, x2, y2) is None
@@ -993,10 +1031,19 @@ class Game(BaseGame):
         s.vx, s.vy = vx, vy
         self._slide(s, s.x + vx * dt, s.y + vy * dt)
 
-    def _slide(self, s, nx, ny):
+    def _slide(self, s, tx, ty):
+        """Move to (tx, ty) with the wall slide, in sub-steps of at most SUBSTEP px (owner rule 37: a 6 px wall bar
+        must never be crossed in one step; a step under R + WALL_W / 2 can't put the centre past a bar's middle)."""
         ar = self.arena
         own = 1 + s.team
         blocks = (lambda cx, cy: ar.wall(cx, cy) or ar.pen_of[cy * ar.cols + cx] != own) if s.pen else ar.blocks_ship
+        n = max(1, math.ceil(math.hypot(tx - s.x, ty - s.y) / SUBSTEP))
+        sx, sy = (tx - s.x) / n, (ty - s.y) / n
+        for _ in range(n):
+            self._slide_step(s, s.x + sx, s.y + sy, blocks)
+
+    def _slide_step(self, s, nx, ny, blocks):
+        ar = self.arena
         for _ in range(2):  # a corner can need two pushes
             hit = False
             tx0, ty0 = int((nx - R) // TILE), int((ny - R) // TILE)
@@ -1005,12 +1052,15 @@ class Game(BaseGame):
             for cy in range(ty0, ty1 + 1):
                 for cx in range(tx0, tx1 + 1):
                     if blocks(cx, cy):
-                        qx = min(max(nx, cx * TILE), cx * TILE + TILE) - nx
-                        qy = min(max(ny, cy * TILE), cy * TILE + TILE) - ny
-                        near.append((qx * qx + qy * qy, cy, cx))
-            near.sort()  # the nearest face first: a flat run of wall never snags on the seam between two tiles
-            for _d2, cy, cx in near:
-                px, py, touched = circle_rect_push(nx, ny, R, (cx * TILE, cy * TILE, TILE, TILE))
+                        inside = 0 <= cx < ar.cols and 0 <= cy < ar.rows
+                        rects = ar.bars.get(cy * ar.cols + cx) if inside else None
+                        for k, rc in enumerate(rects or [(cx * TILE, cy * TILE, TILE, TILE)]):  # walls: thin bars
+                            qx = min(max(nx, rc[0]), rc[0] + rc[2]) - nx
+                            qy = min(max(ny, rc[1]), rc[1] + rc[3]) - ny
+                            near.append((qx * qx + qy * qy, cy, cx, k, rc))
+            near.sort(key=lambda e: e[:4])  # the nearest face first: a flat run never snags on a seam
+            for _d2, cy, cx, _k, rc in near:
+                px, py, touched = circle_rect_push(nx, ny, R, rc)
                 if not touched:
                     continue
                 hit = True
@@ -1337,7 +1387,7 @@ class Game(BaseGame):
             f["x"], f["y"] = x2, y2
             f["left"] -= step
             if f["left"] <= 1e-6:
-                if ar.wall(*ar.tile(x2, y2)):
+                if ar.in_wall(x2, y2):
                     self._burst(f, *self._wall_side(x2, y2, f["a"]))
                 else:
                     self._burst(f, x2, y2)  # at the aimed point
@@ -1355,7 +1405,7 @@ class Game(BaseGame):
         out = []
         for sgn in (-1.0, 1.0):  # back toward the thrower, then on past the aim point
             d = 0.0
-            while d < 4 * TILE and ar.wall(*ar.tile(x + sgn * co * d, y + sgn * si * d)):
+            while d < 4 * TILE and ar.in_wall(x + sgn * co * d, y + sgn * si * d):
                 d += 1.0
             if d < 4 * TILE:
                 out.append((d, sgn))

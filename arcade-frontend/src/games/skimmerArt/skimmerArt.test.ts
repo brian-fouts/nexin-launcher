@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { type Img } from "./px";
 import { HULL_PX, TEAMS, eyeGeometry, geoGeometry, shadeGeometry, shipLayers } from "./ships";
 import { fxLayers, CURSOR_COLORS, LASER_LEN } from "./fx";
-import { BELT_PERIOD, CARRY, beltOffset, grainTexture, lipSprite, platesIn, railBody, railShadow, TILE, E, W, S_ } from "./platform";
+import { BELT_PERIOD, CARRY, beltOffset, grainTexture, lipSprite, platesIn, railBody, railShadow, TILE, E, W } from "./platform";
 import { GALAXY, maxLuminance, paintGalaxyLayer } from "./galaxy";
 import { chunkScaleFor, GRENADE_SCALE, hpFromHullLevel, MISSILE_SCALE, pack, shrapnelReach, SHRAPNEL_DIRS } from "./atlas";
 import { runJob } from "./jobs";
@@ -155,10 +155,10 @@ describe("fix round 2: hull levels, continuous walls, clean edges", () => {
       expect(Math.abs(i(TILE + 1.5) - i(1.5))).toBeLessThan(0.08); // the same spot of the run, seen from either tile
     }
   });
-  it("a thick wall (2x2) is one solid plate: no hole between the tile centres", () => {
-    const sp = railBody(E | S_ | 32, "rail");
-    expect(a(sp, TILE, TILE)).toBeGreaterThan(0.99);
-    expect(a(sp, TILE - 3, TILE - 3)).toBeGreaterThan(0.99);
+  it("a rail is the thin wall bar (owner rule 37): solid on its 6 px, clear 2 px past it", () => {
+    const sp = railBody(E | W, "rail");
+    expect(a(sp, 8, TILE / 2 + 2.5)).toBeGreaterThan(0.99);
+    expect(a(sp, 8, TILE / 2 + 5)).toBe(0);
   });
   it("a rail's shadow never falls into a wall neighbour (no doubled dark blocks)", () => {
     const sp = railShadow(E | W);

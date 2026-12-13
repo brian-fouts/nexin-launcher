@@ -169,20 +169,18 @@ def bounce_violations(ar, reach=BOLT_TILES):
              if ar.passable(x, y) and tdist((x, y), ar.tile(*ar.stand[t])) <= 6}
         z |= {ar.tile(*p) for p in ar.spawns[t]}
         zones.append(z)
-    faces = []
+    faces = []  # owner rule 37: the faces of each bounce wall's thin bars, not of its tile
     for y in range(ar.rows):
         for x in range(cols):
-            if not ar.ward[y * cols + x]:
+            i = y * cols + x
+            if not ar.ward[i]:
                 continue
-            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                if ar.wall(x + dx, y + dy):
-                    continue
-                if dx:  # a vertical face at x + 1 (dx 1) or x (dx -1), normal (dx, 0)
-                    fx = (x + (1 if dx > 0 else 0)) * T
-                    faces.append(((fx, y * T), (fx, (y + 1) * T), (dx, 0)))
-                else:
-                    fy = (y + (1 if dy > 0 else 0)) * T
-                    faces.append(((x * T, fy), ((x + 1) * T, fy), (0, dy)))
+            for (rx, ry, rw, rh) in ar.bars[i]:
+                for a, b, nrm in (((rx, ry), (rx, ry + rh), (-1, 0)), ((rx + rw, ry), (rx + rw, ry + rh), (1, 0)),
+                                  ((rx, ry), (rx + rw, ry), (0, -1)), ((rx, ry + rh), (rx + rw, ry + rh), (0, 1))):
+                    mx, my = (a[0] + b[0]) / 2 + nrm[0] * 0.5, (a[1] + b[1]) / 2 + nrm[1] * 0.5
+                    if not ar.in_wall(mx, my):  # a side inside the joined line is no face
+                        faces.append((a, b, nrm))
     out = []
     R = reach * T
     for (a, b, nrm) in faces:

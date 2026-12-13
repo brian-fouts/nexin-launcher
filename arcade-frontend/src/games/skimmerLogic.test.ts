@@ -230,7 +230,7 @@ describe("own-skiff prediction: the server's movement (T7)", () => {
     expect(still[still.length - 1][2]).toBeCloseTo(-(PHYS.speed - PHYS.carry), 9); // against it: 40 px/s
     expect(carrier[carrier.length - 1][2]).toBeGreaterThan(0); // a carrier driving left is carried right
     expect(wall[wall.length - 1][3]).toBe(0); // the bounce wall stops a ship like any wall
-    expect(wall[wall.length - 1][1]).toBeCloseTo(4 * 32 + PHYS.radius, 6);
+    expect(wall[wall.length - 1][1]).toBeCloseTo(3 * 32 + 16 + WALL_W / 2 + PHYS.radius, 6); // the bar's face (rule 37)
   });
   it("speed + carry never exceeds the cap (480 px/s)", () => {
     expect(PHYS.speed + PHYS.carry).toBeLessThanOrEqual(PHYS.cap);
@@ -524,20 +524,44 @@ describe("view boxes and the minimap (owner rules 22-23)", () => {
   });
 });
 
-import { TileGrid as TG, clipShot } from "./skimmerLogic";
+import { TileGrid as TG, clipShot, WALL_W } from "./skimmerLogic";
 
-describe("a shot's head never draws inside a wall (art round 1 c)", () => {
+describe("walls are thin bars (owner rule 37: \"only be a few piels wide\")", () => {
+  const g = new TG(["#####", "#...#", "#.#.#", "#...#", "#####"], 32);
+  it("a lone wall tile is a 6 px post at its centre", () => {
+    const i = 2 * 5 + 2;
+    expect(g.nbars[i]).toBe(1);
+    expect(Array.from(g.bars.slice(8 * i, 8 * i + 4))).toEqual([77, 77, 6, 6]);
+    expect(g.inWall(80, 80) && !g.inWall(70, 80) && !g.inWall(80, 90)).toBe(true);
+  });
+  it("wall tiles join into continuous lines; a corner gets both arms", () => {
+    expect(Array.from(g.bars.slice(8 * 2, 8 * 2 + 4))).toEqual([64, 13, 32, 6]); // top row middle: across, edge to edge
+    expect(g.nbars[0]).toBe(2); // the top-left corner: one bar each way
+    expect(g.inWall(16, 16) && g.inWall(16, 25) && !g.inWall(5, 5) && !g.inWall(25, 25)).toBe(true);
+  });
+  it("a ship stops at the bar's face, not the tile's edge", () => {
+    const b = { x: 48, y: 80, vx: 0, vy: 0 };
+    for (let i = 0; i < 60; i++) moveSkiff(b, 1, 0, 96, g);
+    expect(b.x).toBeCloseTo(77 - PHYS.radius, 6);
+  });
+});
+
+describe("a shot's head never draws inside a wall (art round 1 c; thin bars, owner rule 37)", () => {
+  // the % over the # at column 4 join into one 6 px down bar: x 141..147, y 77..115
   const g = new TG(["......", "......", "....%.", "....#.", "......"], 32);
-  it("stops at a wall face", () => {
+  it("stops at a wall bar's face", () => {
     const o = clipShot(g, 16, 112, 200, 112);
-    expect(o.hit).toBe(1); expect(o.x).toBeCloseTo(128, 1); expect(o.y).toBe(112);
+    expect(o.hit).toBe(1); expect(o.x).toBeCloseTo(141, 1); expect(o.y).toBe(112);
+  });
+  it("passes the empty part of a wall's tile", () => {
+    expect(clipShot(g, 16, 120, 180, 120).hit).toBe(0); // under the bar's end (y 115)
   });
   it("reflects at a bounce wall face at the angle of incidence and flies on", () => {
-    const o = clipShot(g, 16, 80, 168, 80); // 112 to the face, 40 more back
-    expect(o.hit).toBe(2); expect(o.x).toBeCloseTo(128 - 40, 1); expect(o.dx).toBe(-1);
-    const d = clipShot(g, 100, 50, 140, 90); // diagonal into the % cell's left face at (128, 78)
+    const o = clipShot(g, 16, 80, 168, 80); // 125 to the face, 27 more back
+    expect(o.hit).toBe(2); expect(o.x).toBeCloseTo(141 - 27, 1); expect(o.dx).toBe(-1);
+    const d = clipShot(g, 100, 50, 160, 110); // diagonal into the % bar's left face at (141, 91)
     expect(d.hit).toBe(2); expect(d.dx).toBeCloseTo(-Math.SQRT1_2); expect(d.dy).toBeCloseTo(Math.SQRT1_2);
-    expect(d.x).toBeLessThan(128);
+    expect(d.x).toBeLessThan(141);
   });
   it("open floor: untouched", () => {
     const o = clipShot(g, 10, 10, 100, 20);

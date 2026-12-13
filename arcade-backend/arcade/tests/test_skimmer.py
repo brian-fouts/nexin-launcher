@@ -124,15 +124,18 @@ def test_carrier_against_a_conveyor_makes_no_headway():
     assert p["speed"] - p["carry"] == pytest.approx(40)
 
 
+FACE = TILE / 2 + sk.WALL_W / 2  # owner rule 37: a wall's face is its thin bar's, 3 px past its tile's middle
+
+
 def test_wall_slide_keeps_the_parallel_speed():
     g, a, _ = duel()
     put(a, 5, 1)
-    a.y = TILE + sk.R  # row 0 is the top wall, touching it: push up-right into it
+    a.y = FACE + sk.R  # row 0 is the top wall (its bar at y 13..19), touching it: push up-right into it
     hold(g, a, mx=1, my=-1)
     for _ in range(3):
         x0 = a.x
         g.move(a, DT)
-        assert a.y >= TILE + sk.R - 0.01  # never inside the wall
+        assert a.y >= FACE + sk.R - 0.01  # never inside the wall
         assert a.vy == pytest.approx(0, abs=1e-6) and a.x - x0 == pytest.approx(96 / math.sqrt(2) * DT)
 
 
@@ -143,10 +146,10 @@ def test_no_tunnelling_at_the_cap():
     for _ in range(30):
         a.mx, a.my = 1.0, 0.0
         g.move(a, DT)
-        assert a.x < 10 * TILE - sk.R + 0.01
+        assert a.x < 10 * TILE + TILE - FACE - sk.R + 0.01  # the column's bar: x 333..339
     a.mx, a.my = 10.0, 0.0  # an input past 1 (never from command(), which clamps) is still capped
     g.move(a, DT)
-    assert math.hypot(a.vx, a.vy) <= sk.CAP + 1e-9 and a.x < 10 * TILE - sk.R + 0.01
+    assert math.hypot(a.vx, a.vy) <= sk.CAP + 1e-9 and a.x < 10 * TILE + TILE - FACE - sk.R + 0.01
 
 
 def test_low_walls_block_ships_but_not_shots_or_sight():
@@ -905,8 +908,10 @@ def test_nobody_drives_into_or_out_of_a_pen():
             g.step(DT)
             assert not a.alive and a.pen
             for dx in (-sk.R + 1, sk.R - 1):
-                for dy in (-sk.R + 1, sk.R - 1):
-                    assert ar.tile(a.x + dx, a.y + dy) in pen
+                for dy in (-sk.R + 1, sk.R - 1):  # on its pen, or beside a thin pen wall's bar (rule 37)
+                    cx, cy = ar.tile(a.x + dx, a.y + dy)
+                    assert (cx, cy) in pen or ar.wall(cx, cy)
+                    assert not ar.in_wall(a.x + dx, a.y + dy)
     # the pen mask itself, without walls round it: an open pen tile is still a wall to the living, both teams
     grid = list(BOX)
     grid[2] = "#..[[" + "." * 11 + "]].#"
@@ -1180,8 +1185,8 @@ def test_ricochet_reflects_off_walls_and_bounce_walls_at_the_angle_of_reflection
     g, a, b = boxed()
     at(b, 999 * TILE, 999 * TILE)
     at(a, 17 * TILE, 8 * TILE)
-    p = ric(g, a, 45)  # down-right: meets x = 19 tiles, comes back down-left
-    fly_rics(g, 6)
+    p = ric(g, a, 45)  # down-right: meets the right wall's bar (x 621), comes back down-left
+    fly_rics(g, 8)
     assert p["vx"] < 0 and p["vy"] > 0 and abs(p["vx"]) == pytest.approx(abs(p["vy"])) and p["n"] == 1
     g, a, b = boxed()
     at(b, 999 * TILE, 999 * TILE)
@@ -1194,7 +1199,7 @@ def test_ricochet_reflects_off_walls_and_bounce_walls_at_the_angle_of_reflection
     at(b, 999 * TILE, 999 * TILE)
     at(a, 3 * TILE, 3 * TILE)
     p = ric(g, a, -135)
-    fly_rics(g, 8)
+    fly_rics(g, 10)
     assert p["vx"] > 0 and p["vy"] > 0
 
 
@@ -1306,18 +1311,19 @@ def test_missile_wall_blast_is_small_and_blocked_by_walls():
     assert sk.Game.blast_damage(32) == pytest.approx(3) and sk.Game.blast_damage(32.5) == 0
     g, a, b = boxed()
     at(a, 12 * TILE, 3 * TILE)
-    at(b, 19 * TILE - 0.5 - 16 - 12, 2 * TILE)  # hull 16 px from the impact point (x 19 tiles), off the line
+    hit = 19 * TILE + TILE - FACE - 0.5  # the impact: the right wall's bar face (rule 37), less 0.5
+    at(b, hit - 16 - 12, 2 * TILE)  # hull 16 px from the impact point, off the line
     b.y = 3 * TILE - 30  # 30 px above the line: its hull is clear of the missile
     b.hp = 100
     wisp(g, a, 0)
     for _ in range(28):
         g._fly_wisps(DT)
-    d_hull = math.hypot(19 * TILE - 0.5 - b.x, 3 * TILE - b.y) - 12
+    d_hull = math.hypot(hit - b.x, 3 * TILE - b.y) - 12
     assert b.hp == pytest.approx(100 - sk.Game.blast_damage(d_hull))
     assert [e for _i, _t, e, _to in g.events if e["k"] == "blast"]
     # a wall between the impact and the hull: nothing
     grid = list(BOX)
-    grid[2] = "#" + "." * 16 + "##"  # a wall tile at (17, 2) between the impact on row 3 and b above it
+    grid[2] = "#" + "." * 16 + "###"  # a wall tile at (17, 2) between the impact on row 3 and b above it
     g, a, b = boxed(grid)
     at(a, 12 * TILE, 3.5 * TILE)
     at(b, 17.5 * TILE, 1.5 * TILE)
@@ -1401,24 +1407,24 @@ def test_grenade_is_lobbed_over_walls():
 
 
 def test_grenade_aimed_into_a_wall_lands_on_the_side_nearer_the_aim():
-    """Owner rule 33: walls act a few px thick for a grenade: aimed short of a wall's middle it lands off the near face,
-    past the middle off the far face; never inside the wall."""
+    """Owner rules 33/37: a wall is a 6 px bar; a grenade aimed inside one lands just off the face nearer the aim
+    point (short of its middle: the near face; past it: the far face), never inside."""
     grid = list(BOX)
-    grid = [row[:10] + "##" + row[12:] if 1 <= i <= 10 else row for i, row in enumerate(grid)]  # walls at x 10-11
-    for aim, side in ((10.6, "near"), (11.6, "far")):
+    grid = [row[:10] + "#" + row[11:] if 1 <= i <= 10 else row for i, row in enumerate(grid)]  # bar at x 333..339
+    lo, hi = 10 * TILE + TILE - FACE, 10 * TILE + FACE
+    for aim, side in ((lo + 1, "near"), (hi - 1, "far")):
         g, a, b = boxed(grid)
         at(a, 6 * TILE, 3.5 * TILE)
         at(b, 999 * TILE, 999 * TILE)
-        throw(g, a, aim * TILE, 3.5 * TILE)
+        throw(g, a, aim, 3.5 * TILE)
         for _ in range(80):
             g._fly_flasks(DT)
         assert not g.flasks
         ev = [e for _i, _t, e, _to in g.events if e["k"] == "burst"][-1]
         if side == "near":
-            assert 10 * TILE - 3 <= ev["x"] < 10 * TILE
+            assert lo - 3 <= ev["x"] < lo
         else:
-            assert 12 * TILE <= ev["x"] <= 12 * TILE + 3
-
+            assert hi < ev["x"] <= hi + 3
 
 
 def test_grenade_flies_over_low_walls():
@@ -1923,11 +1929,11 @@ def test_nothing_keeps_moving_after_leaving_a_conveyor():
 
 def test_bounce_wall_stops_a_ship_like_any_wall():
     g, a, _ = crossing()
-    at(a, 11.5 * TILE, 4 * TILE + sk.R + 1)  # 1 px under the bounce run at row 3
+    at(a, 11.5 * TILE, 3 * TILE + FACE + sk.R + 1)  # 1 px under the bounce run's bar at row 3
     ride(g, a, 5, 0.0, -1.0)
-    assert a.y == pytest.approx(4 * TILE + sk.R) and a.vy == 0  # stopped at the face, not sent back
+    assert a.y == pytest.approx(3 * TILE + FACE + sk.R) and a.vy == 0  # stopped at the face, not sent back
     ride(g, a, 1)
-    assert a.y == pytest.approx(4 * TILE + sk.R)
+    assert a.y == pytest.approx(3 * TILE + FACE + sk.R)
 
 
 def test_bounce_wall_reflects_lasers_and_seekers_a_plain_wall_stops_them():
@@ -1941,7 +1947,7 @@ def test_bounce_wall_reflects_lasers_and_seekers_a_plain_wall_stops_them():
         g.step(DT)
         if bolt["vy"] > 0:
             break
-    assert bolt in g.bolts and bolt["vy"] == pytest.approx(sk.BOLT["speed"]) and bolt["y"] > 4 * TILE
+    assert bolt in g.bolts and bolt["vy"] == pytest.approx(sk.BOLT["speed"]) and bolt["y"] > 3 * TILE + FACE
     # a plain wall: row 29 at the bottom
     g, a, _ = crossing()
     at(a, 8.5 * TILE, 26.5 * TILE)
@@ -2862,3 +2868,15 @@ def test_no_conveyor_blocks_a_flag_carrier(name):
     fwd, back = reach(start, False), reach(start, True)
     stuck = [(i % ar.cols, i // ar.cols) for i in tiles if i not in fwd or i not in back]
     assert not stuck, (name, stuck[:10])
+
+
+@pytest.mark.parametrize("name", V2)
+def test_v2_walls_are_single_lines(name):
+    """Owner rule 37 ("walls shouldn't really have much thickness"): every wall is one tile thick (no 2 x 2 solid
+    block), so each is a single 6 px bar, never a ladder of bars."""
+    ar = sk.Arena(name)
+    sol = lambda x, y: ar.solid[y * ar.cols + x]
+    thick = [(x, y) for y in range(ar.rows - 1) for x in range(ar.cols - 1)
+             if sol(x, y) and sol(x + 1, y) and sol(x, y + 1) and sol(x + 1, y + 1)]
+    assert not thick
+    assert all(len(ar.bars[i]) <= 2 for i in ar.bars)
