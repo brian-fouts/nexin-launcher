@@ -106,7 +106,10 @@ export const UPDATES: Record<string, Updates> = {
   },
   Checkers: {
     next: [],
-    new: [{ date: '2026-11-28', items: ['Moved to the new launcher'] }],
+    new: [
+      { date: '2026-12-13', items: ['Lobby: play a bot or a friend'] },
+      { date: '2026-11-28', items: ['Moved to the new launcher'] },
+    ],
   },
   'Chonk Sticks': {
     next: ['Less crowded map', '5-second spawn shield', 'Teams always even', 'Fountain in the river', 'Wade across the river'],
