@@ -1008,6 +1008,8 @@ localStorage.
 Planner default (no owner question needed): the saved layout is each gadget's preferred slot. A buy of a gadget you
 don't hold goes to its saved slot if that slot is empty, otherwise to the first empty slot. Without this the saved
 layout would never apply, since every match starts with nothing. A slot empties when its count reaches 0.
+[GD5] (game-designer review 2026-12-13) A gadget's first slot becomes its saved preference even without
+dragging, so its key stays the same across matches; a drag overwrites it. Test in C2.
 
 Facts from the code (origin/main): `flintlockLogic.ts` GADGET_CODES (fixed key per gadget), GADGET_HOT, gadgetOrder,
 keyAction, flintSupplyItems ("Use with Q"); `flintlock.py` GADGETS (5 kinds: bomb, tonic, tar, mantlet, keg),
@@ -1034,7 +1036,7 @@ don't add it to updatesData.ts. Shipping runs `scripts/feedback.sh ship d0cc4645
    aims). The Supplies popover greys out not-held gadgets when all 5 slots are full, and the tooltip says the item's
    current key (or "goes in the next free slot"). Update "Controls and screen" above. Tests (vitest,
    flintlockLogic.test.ts and a bar test): reconcile cases, stacking, first-empty, saved-slot preference, swap,
-   save/load round trip and bad data, keys after a swap, greyed shop items, drag release on the arena does nothing,
+   save/load round trip and bad data, first slot saved without a drag [GD5], keys after a swap, greyed shop items, drag release on the arena does nothing,
    bar size fixed with 0 and 5 items.
 3. **Ship** (game-dev; arcade-backend arcade-frontend). One batched `scripts/deploy.sh arcade-backend arcade-frontend`,
    then `scripts/feedback.sh ship d0cc4645`. Update docs/status.md.

@@ -53,15 +53,23 @@ updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to W
 
 **CTO review round 1 (2026-12-13, CHANGES):** requirements in docs/tech/feedback-2026-12-13.md; BH3-BH9 folded into steps 3-4 below (BH1/BH2 match steps 1-2 as written).
 
+**Game-designer plan review round 1 (2026-12-13, CHANGES):** points folded in below, tagged [GDn].
+
 ### Steps
 1. **Hunter speed, math only** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
    a) Brief: with SPEED ~130 check by formula (no simulation): a victim's escape distance during a 0.4 s root (52 u at
-      130 vs 58 reach), bot flee distance FLEE_TIME x SPEED (117 u at 130: still out of reach?), dash 170 relative to
-      walk, cloak 1.15x, decoy walk speed, time to cross the 1600x1000 map and between orbs, time-to-first-kill at the
+      130 vs 58 reach). [GD1] Flee: FLEE_TIME x SPEED only holds against a still victim; check the gap when the
+      0.4 s root ends plus a 0.25 s reaction (60 u at 240, 32 u at 130, against the 58 u reach) and say how bots
+      still get away. [GD4] Pick DASH_DIST (about 92 keeps today's ratio, about 120 is a middle ground), with a
+      reason; the decoy walks at exactly hunter SPEED. Cloak 1.15x, time to cross the 1600x1000 map and between orbs, time-to-first-kill at the
       default 3 bots, bot memory extrapolation (`mem.saw` uses SPEED). Say which other constants move with it.
+      [GD3] Match pacing: estimate the median match length (first to 15, 3 bots, 10 min limit) and name the lever if
+      it runs long (point limit 15 -> 10, or TIME_LIMIT). Target: median 5-8 min, ending on points, not time.
    b) level-designer sets the numbers in `bounty.py` (one SPEED constant; decoy/bot values that derive from it),
       updates the Rules section here (240 u/s), pytest in `arcade-backend/arcade/tests/test_games.py`: SPEED value, a
-      walk of 1 s covers SPEED u, a fleeing bot leaves stab reach before the stabbed one's root ends.
+      walk of 1 s covers SPEED u, decoy speed == SPEED, DASH_DIST as picked; [GD2] a bot that stabs a still victim is
+      out of reach by root + 0.5 s; against an equal-speed chaser the gap at the stabber's root end is at least
+      0.8 x 58 = 46 u.
    c) game-designer reviews the numbers against the brief.
 2. **Chat off the arena, ping in the HUD** (game-dev; arcade-frontend). Bounty routes its toasts and the lag/recovery
    notices (`netMeter.ts recoveryNotice`, the `client.notice` path Skimmer uses) into a fixed-size message line in the
@@ -99,6 +107,7 @@ updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to W
 
 ### Done means (verifier, live at arcade.loki-console.com from the launcher)
 - A hunter crosses the arena's 1600 u width in about 12 s (not ~7 s); bots still stab and get away.
+- [GD3] The brief's estimated median match is 5-8 min and ends on points, not time.
 - During a match no kill message or lag notice covers the arena; they show in the HUD message line. The ping is in
   the game HUD, and the HUD and canvas never change size.
 - Holding a WASD key moves your own hunter on the next frame (no visible delay) at a normal ping; other hunters move

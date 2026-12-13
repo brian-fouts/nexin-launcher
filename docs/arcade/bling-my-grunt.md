@@ -459,21 +459,26 @@ accepted item already shows from the database, so don't add it to updatesData.ts
    S2); [BG3] `_index` builds each yard's enemy-building list once per tick, like `raiders`. Tests: the step 1 scenarios pass; grunts outside the yard are unaffected; no extra work per tick beyond the
    existing raiders list.
 3. **AGGRO ~475, math only** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
-   Brief, worked out by formula: LEASH (1.5 x AGGRO = 712, or keep it tied), grunt SIGHT 230 vs AGGRO 475 (bots
-   perceive fairly: should grunts only engage what their owner can see? Raise grunt sight, or cap targets to
-   seen ones), grid cell = AGGRO cost per tick at 8 players x max grunts, armies pulled off their rally/route by
-   fights mid-map, tower ranges vs grunts. [BG1] Code (game-dev with the level-designer's numbers): a separate grid
+   **Game-designer plan review round 1 (2026-12-13, CHANGES):** points folded in below, tagged [GDn].
+   Brief, worked out by formula: [GD6] grunts target only what their owner sees (decided; BG4 applies); the brief
+   picks grunt SIGHT (230 or about 300). [GD7] LEASH (712 u) is measured from where the grunt left its route or
+   spot, not to the target, so one bait grunt can't drag defenders onto enemy towers. [GD8] How far an army
+   marching along a neighbour's yard edge ends up off its route; confirm that a raider in the 190 u gate stub
+   pulling the whole yard army out is intended. Also grid cost per tick at 8 players x max grunts, tower ranges
+   vs grunts. [BG1] Code (game-dev with the level-designer's numbers): a separate grid
    CELL = 260 and `near(..., reach)` scanning as many rings as the reach needs; towers, splash and barricades pass
    their own reach. [BG2] A tick pytest at or under 10 ms with 208 grunts at AGGRO 475 / LEASH 712; before and after
    numbers in the commit message. [BG4] If grunts may only attack what their owner sees, visibility is computed once
    per player per tick. [BG5] Snapshot size unchanged. level-designer sets the constants, updates Rules here, adds pytest
-   (a grunt engages at 470 u, not at 480; leash value). game-designer reviews.
+   (a visible grunt engages at 470 u, not at 480, and an unseen one not at all; [GD7] a grunt chasing a bait gives up
+   712 u from where it left its route, wherever the bait is). game-designer reviews.
 4. **Ship** (game-dev; arcade-backend [+ arcade-frontend]). One batched `scripts/deploy.sh arcade-backend`, then
    `scripts/feedback.sh ship 0a0c63eb`. Update docs/status.md.
 
 ### Done means (verifier, live at arcade.loki-console.com from the launcher)
 - When a bot's grunts enter your yard, every grunt you have in the yard (also ones you stopped or sent on a queued
   order inside it) walks over and fights them until the yard is clear, wherever in the yard they are.
-- Out in the open, your grunts pick fights with enemies about half a yard away (~475 u), not just next to them.
+- Out in the open, your grunts pick fights with enemies about half a yard away (~475 u when visible), not just next
+  to them; a single bait grunt can't drag them more than 712 u off their route.
 - No server lag at 8 players (tick stays on time); no console errors; the item is under What's new for the ship
   date, with credit.
