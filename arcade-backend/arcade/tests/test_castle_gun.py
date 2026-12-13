@@ -140,3 +140,34 @@ def test_the_coach_line_when_a_full_castle_fell_after_ten_minutes():
     assert g.summary()["fell"] == {}
     g.castle10, g.result = [C.CASTLE_HP, C.CASTLE_HP], C.DRAW
     assert g.summary()["fell"] == {}
+
+
+# balance round 3 (final): unit kills pay half the bounty; the gun's payout formula is unchanged, so it pays the same
+def test_bounty_scale_halves_unit_kills():
+    assert C.BOUNTY_SCALE == 0.5
+    for lvl, paid in ((1, 3), (3, 6)):  # a Grunt (bounty 6): L1 pays 3, L3 (x2) pays 6
+        g = game()
+        v = unit(1, "footman", 1, 2000, C.CASTLE_Y)
+        v["lvl"] = lvl
+        g.units = {1: v}
+        before = g.players["a"]["gold"]
+        g._hurt_unit(v, 10_000, "a")
+        assert g.players["a"]["gold"] - before == paid
+        assert [e for e in g.fx if e["k"] == "die"][0]["g"] == paid
+
+
+def test_a_gun_kill_pays_the_castle_team_what_a_unit_kill_pays():
+    for lvl in (1, 3):
+        g = game()
+        v = unit(1, "footman", 1, 2000, C.CASTLE_Y)
+        v["lvl"] = lvl
+        g.units = {1: v}
+        team = [p for p in g.players.values() if p["team"] == 0]
+        before = sum(p["gold"] for p in team)
+        g._hurt_unit(v, 10_000, None, gun=0)
+        assert sum(p["gold"] for p in team) - before == (3 if lvl == 1 else 6)
+
+
+def test_bounty_scale_is_sent_to_the_client():
+    st = game().static()
+    assert st["bounty_scale"] == C.BOUNTY_SCALE and st["gun_bounty"] == C.GUN_BOUNTY

@@ -11,7 +11,7 @@ def test_a_kill_pays_the_bounty_and_the_die_event_says_who_and_how_much():
     g.units = {1: unit(1, "raider", 1, 2000, C.CASTLE_Y)}
     before = g.players["a"]["gold"]
     g._hurt_unit(g.units[1], 10_000, "a")
-    bounty = C.UNITS["raider"]["bounty"]
+    bounty = round(C.UNITS["raider"]["bounty"] * C.BOUNTY_SCALE)
     assert g.players["a"]["gold"] == before + bounty
     die = [e for e in g.fx if e["k"] == "die"]
     assert len(die) == 1 and die[0]["by"] == "a" and die[0]["g"] == bounty and die[0]["kind"] == "raider"

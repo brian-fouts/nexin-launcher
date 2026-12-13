@@ -1936,3 +1936,10 @@ round(bounty x level_mult x 0.5) is unchanged, so relative to unit kills the com
    This is the last round: if it misses, report the numbers to the owner (question: is a ~8-10 min match fine?), no
    further tuning.
 3. Regression: idle human castle falls at >= 4 min; scripted human vs bot median >= 6 min.
+
+**Built (game-dev, 2026-12-13):** castle.py `BOUNTY_SCALE = 0.5` (a unit kill pays round(bounty x level_mult x 0.5);
+GUN_BOUNTY formula unchanged, so a gun kill pays the castle team the same total), sent to the client as
+`static.bounty_scale`. The gold pops read `g` from the server's `die` event, so they already show the new amounts. The
+castle panel now reads "Castle gun: 120 dmg, splash, pays bounty to your team" (`castleGunText`). Tests:
+test_castle_gun.py (L1 Grunt pays 3, L3 pays 6, the gun pays the same, `bounty_scale` in `static`), test_castle_gold.py,
+castleGun.test.ts. Done-means 2-3 (live Watch-bots sample) are for the verifier after deploy.

@@ -121,7 +121,7 @@ def test_a_levelled_unit_hits_harder_and_pays_a_bigger_bounty(fixed_damage):
     g.units[2]["hp"] = 1
     gold = g.players["a"]["gold"]
     g._attack(a, C.UNITS["footman"], g._target_pos(a["tgt"]))
-    assert g.players["a"]["gold"] - gold == round(6 * 3.0)
+    assert g.players["a"]["gold"] - gold == round(6 * 3.0 * C.BOUNTY_SCALE)  # balance round 3: kills pay half
 
 
 def test_a_levelled_tower_shoots_harder_and_a_levelled_shrine_heals_more(fixed_damage):

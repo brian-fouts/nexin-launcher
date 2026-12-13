@@ -260,7 +260,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     if (vw && !sel && !striking) { hud.select(otherInfo(stat.buildings[vw[1]], vw[1], rowLevel(vw), vw[2] === g.me.tm, stat.upgrade)); return; }
     hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null, price(sel, g), info())
       : striking ? { title: "Rescue Strike", hint: "click near your castle" }
-      : { title: `${TEAM_NAME[g.me.tm]} castle`, text: castleGunText(stat?.gun, stat?.gun_bounty), rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
+      : { title: `${TEAM_NAME[g.me.tm]} castle`, text: castleGunText(stat?.gun, stat?.gun_bounty, stat?.bounty_scale), rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
     hud.afford(g.me.gold, ORDER.map((k) => ({ label: stat.buildings[k].label, cost: price(k, g), how: `press ${HOTKEYS[k]}, or B (Build) and click it, then your build grid` })));
   }
 

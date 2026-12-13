@@ -88,15 +88,19 @@ export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null, ctx
   return b.label;
 }
 
-/** castle.py CASTLE_GUN (the server sends it as `gun`, its bounty share as `gun_bounty`; these mirror it). */
+/** castle.py CASTLE_GUN (the server sends it as `gun`, its bounty share as `gun_bounty`, a unit kill's share as
+ *  `bounty_scale`; these mirror it). */
 export interface GunSpec { dmg: number; splash?: number }
 export const CASTLE_GUN: GunSpec = { dmg: 120, splash: 60 };
 export const GUN_BOUNTY = 0.5;
+export const BOUNTY_SCALE = 0.5;
 
-/** The castle panel's line (brief round 1 item 4): "Castle gun: 120 dmg, splash, pays half bounty". */
-export function castleGunText(gun: GunSpec = CASTLE_GUN, share = GUN_BOUNTY): string {
-  const pays = share === 0.5 ? "half" : share >= 1 ? "full" : `${Math.round(share * 100)}%`;
-  return `Castle gun: ${gun.dmg} dmg${gun.splash ? ", splash" : ""}${share > 0 ? `, pays ${pays} bounty` : ""}`;
+/** The castle panel's line (balance round 3: the gun's kills pay what a unit kill pays): "Castle gun: 120 dmg,
+ *  splash, pays bounty to your team"; a share other than a unit kill's says how much of it. */
+export function castleGunText(gun: GunSpec = CASTLE_GUN, share = GUN_BOUNTY, scale = BOUNTY_SCALE): string {
+  const r = scale > 0 ? share / scale : 0;
+  const pays = Math.abs(r - 1) < 1e-9 ? "" : r === 0.5 ? "half " : `${Math.round(r * 100)}% `;
+  return `Castle gun: ${gun.dmg} dmg${gun.splash ? ", splash" : ""}${share > 0 ? `, pays ${pays}bounty to your team` : ""}`;
 }
 
 /** A castle-gun shot (a `shot` with a splash `r`): a heavier shell line and an impact ring that peaks at exactly `r`
