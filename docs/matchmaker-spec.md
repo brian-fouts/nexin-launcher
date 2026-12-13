@@ -210,3 +210,87 @@ urgent**, so no interim patch; v2 never exposes it and step 7 removes v1.
 | Settings schema | none for now | none for now |
 | Ends | win → "<name> won"; side to move has no legal move → "stalemate"; empty before start → "game abandoned" (immediately); after start: matchmaker's 15-min rule | game over → reason from the game (e.g. "Brian reached wave 12"); 15-min rule |
 | End button | Rematch | Play again |
+
+## 10. Sharing: game links and invites (owner 2026-12-13, planned)
+
+Owner (verbatim): "in the matchmaker, i'd like ways of sharing the games. share button that creates a link to the
+game with the match list, share button to share the match that i'm about to start to invite people to join"
+
+**Goal:** a Share button on a game's page in the launcher (link to that game's match list), and an Invite button
+wherever a host waits for a match to start (the game's lobby, plus each match row in the launcher) that gives a
+link which lands a friend on that match, one click from joining.
+
+**Owner answers so far:** none needed; defaults below *(design choice)*.
+
+**Defaults *(design choice)***
+- Game link = the existing route `https://matchmaker.loki-console.com/games/<game_id>` (game ids are stable: they
+  come from the App rows that `ensure_game_app` keeps). Invite link = `https://matchmaker.loki-console.com/join/<session_id>`
+  (session ids are UUIDs; game lobbies know their session id from their URL but not the game id).
+- Sharing: Web Share API (`navigator.share`) when the browser has it (phones), else copy to clipboard and show
+  "Link copied" for 2 s; if the clipboard is blocked, show the link in a selectable text box. Cancelling the share
+  sheet is not an error.
+- The invite page never auto-joins: it shows "<host>'s <Game>", the roster and settings, and the usual buttons
+  (Join / Resume / Watch, rules from `sessionButtons`). No identity: the alias prompt shows inline on the same page;
+  Discord sign-in remembers the page (sessionStorage, same-origin paths starting with `/` only) and returns to it.
+- Match full: "(full)" + Watch if allowed. Already started but joinable (drop-in games): Join as usual.
+  Ended or unknown: "This game has ended" + a link to All games (and to the game when it's still running).
+- Who can share an invite: anyone who can see the match (not just the host). Singleton worlds get only the game
+  link. Tower Defense is 1 player: no lobby invite (the game link still works).
+- Link previews: static Open Graph tags in the launcher's `index.html` (title "Nexin", "Come play with me").
+  Per-match previews would need server rendering: out of scope.
+
+**Steps** (CTO requirements: [tech/sharing-links.md](tech/sharing-links.md), S1-S10 and P1-P4, folded in 2026-12-13)
+1. **game-dev · matchmaker-backend: `GET /api/v2/sessions/<id>`.** Returns `{game_id, game_name, mode, session}`;
+   `session` comes from the same row builder as `game_detail` (moved into one helper) with exactly its keys:
+   `session_id, state, settings, players, roster[{name, host}], watchers, watchers_allowed, actions` (S2). Accepts
+   only a canonical UUID (case-insensitive); anything else, complete or unknown -> the same
+   `404 {"error": "This game has ended."}` (+ `game_id` only when that game is live); the path id is never echoed
+   (S1, S3). `Cache-Control: no-store` (S5). O(1): dict get + one server lookup, no DB, no full `REGISTRY.prune`
+   per hit (prune only the touched session/server), <= 5 ms p95 (P1). No ticket on GET (S10).
+   Tests (`api/tests/test_v2.py`): waiting, full, in progress, complete, unknown, rostered viewer (resume), no
+   identity; non-UUID / uppercase / 32-hex-no-dashes / overlong ids; exact key sets top-level and in `session`
+   (anonymous + rostered); no-store header.
+2. **game-dev · matchmaker-backend: rate limits (S4).** DRF scoped throttles per client IP, LocMem cache:
+   `GET sessions/<id>` 120/min, `POST identity/alias` 10/min, `POST games/<id>/sessions` 10/min,
+   `POST sessions/<id>/tickets` 30/min; 429 + `Retry-After`. Client IP from `NUM_PROXIES` = real hop count
+   (CloudFront -> proxy -> Traefik), never the first X-Forwarded-For entry. Tests (`api/tests/test_v2_throttle.py`):
+   429 after the limit, Retry-After present, a spoofed leading XFF entry doesn't reset the bucket.
+3. **game-dev · matchmaker-frontend: share helper + buttons in the launcher.** `src/v2/share.ts`:
+   `gameUrl(origin, gameId)`, `inviteUrl(origin, sessionId)`, `shareLink(url, title)` (share -> clipboard ->
+   fallback box; AbortError is silent). `GamePage.tsx`: Share next to the game name; Invite on every waiting /
+   in-progress row of creatable games. Share titles are plain strings (S8). Tests: `share.test.ts` (each fallback
+   path, AbortError), `GamePage.test.tsx` (buttons, URLs, none on singleton rows).
+4. **game-dev · matchmaker-frontend: invite page `/join/:sessionId`.** `src/v2/InvitePage.tsx` + `api.ts` call +
+   route in `App.tsx`. Refresh at most every 5 s, paused while `document.hidden`, stopped after Join/Watch or on
+   404 (P2). Join/Watch via the existing tickets endpoint, never auto-join (S10). Return-to after Discord
+   (`DiscordCallback.tsx`, also for `/games/:id`): sessionStorage value accepted only if it matches
+   `^/(games/[A-Za-z0-9_-]{1,64}|join/<uuid>)$`, read once then removed, never in OAuth `state`/`redirect_uri`;
+   else `/` (S6). Static Open Graph tags in `index.html` (`og:title`, `og:description`, `og:type=website`,
+   absolute https `og:url`/`og:image`, `twitter:card`) + committed `public/og-image.png` 1200x630 <= 300 KB (S7).
+   All user text (host, game name, settings) as JSX text only (S8). Tests: `InvitePage.test.tsx` (join / full /
+   watch / ended / no-identity, `<img src=x onerror=alert(1)>` name renders as text, polling pauses/stops),
+   `returnTo.test.ts` (rejects `//evil.com`, `/\evil.com`, `https://evil.com`, `javascript:alert(1)`,
+   `/join/../../x`, `%2F%2Fevil.com`, `/games/x?next=//e`), built-`index.html` test (tags present, no `{{`, `${`,
+   `%VITE`), image size test.
+5. **game-dev · arcade-frontend: Invite friends in the lobby.** `main.ts` `renderLobby`: "Invite friends" button
+   (players and host), replacing the "Friends join this game from the launcher" note. `src/share.ts`: session_id
+   from the page URL must be a UUID (else the button is hidden); link = `new URL('join/' + id, LAUNCHER)` (S9).
+   Names stay `el()` text nodes (S8). Tests: `share.test.ts` (invite URL, non-UUID hides, fallbacks, hostile name).
+6. **game-dev · game-frontend (Checkers) + holdem-frontend: Invite button while waiting.** Checkers: "Waiting for
+   an opponent…" in `pages/Checkers.tsx`; Hold'em: `Waiting` in `App.tsx`. Same S9 rules with `LAUNCHER_URL`.
+   Tests in each: invite URL, non-UUID hides the button, hostile name renders as text.
+7. **game-dev · deploy.** Move "Share links: invite friends to games" from `Nexin` `next` to `new` under the
+   deploy date in `matchmaker-frontend/src/updates/updatesData.ts`; `scripts/deploy.sh matchmaker-backend
+   matchmaker-frontend arcade-frontend game-frontend holdem-frontend`; then `kubectl top` matchmaker-backend:
+   memory within its current limit with ~1.5x headroom (P4).
+
+All frontend steps: no new npm/pip dependencies, <= 2 KB gzip growth per frontend (P3).
+
+**Done means (verifier, live site, two browsers):**
+- `matchmaker.loki-console.com/games/<id>`: Share copies that URL (desktop); opening it in a fresh browser shows the match list.
+- Browser A creates an arcade match; in its lobby, Invite friends copies `matchmaker.loki-console.com/join/<session_id>`.
+  Browser B (no cookie) opens it, picks a name inline, clicks Join, lands in the same lobby (A sees B listed).
+- Same for Checkers (B becomes the opponent) and Hold'em (B takes a seat).
+- Invite link to a full match shows "(full)" + Watch; to a finished match shows "This game has ended".
+- `curl` of `/api/v2/sessions/not-a-uuid` -> 404 without the id; >120 GETs/min from one IP -> 429 + Retry-After.
+- The launcher's What's new shows the entry under the deploy date.

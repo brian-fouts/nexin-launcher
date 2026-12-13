@@ -19,5 +19,6 @@ urlpatterns = [
     path("games", views.games),
     path("games/<str:game_id>", views.game_detail),
     path("games/<str:game_id>/sessions", views.create_session),
+    path("sessions/<str:session_id>", views.session_info),
     path("sessions/<str:session_id>/tickets", views.session_ticket),
 ]

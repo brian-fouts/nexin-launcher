@@ -328,18 +328,49 @@ def game_detail(request, game_id):
     data["settings_schema"] = servers[-1].settings_schema
     data["sessions"] = []
     for x in sorted(sessions, key=lambda x: x.created_at):
-        server = REGISTRY.servers[x.server_id]
-        taken = REGISTRY.seats_taken(x, server, now)
-        data["sessions"].append({
-            "session_id": x.session_id, "state": x.state, "settings": x.settings,
-            "players": {"count": len(taken), "max": REGISTRY.seat_cap(x, server)},
-            # owner: "the matchmaker needs to show the roster for who is in the game": names, the host first
-            "roster": [{"name": x.names.get(i, "Player"), "host": i == x.created_by}
-                       for i in sorted(taken, key=lambda i: (i != x.created_by, x.names.get(i, "")))],
-            "watchers": {"count": x.watchers, "max": server.watchers_max if x.watchers_allowed else 0},
-            "watchers_allowed": x.watchers_allowed, "actions": REGISTRY.actions_for(x, me, now),
-        })
+        data["sessions"].append(_session_row(x, REGISTRY.servers[x.server_id], me, now))
     return Response(data)
+
+
+def _session_row(x, server, me, now):
+    """One match as the launcher shows it (game page and invite page: same keys, docs/tech/sharing-links.md S2)."""
+    taken = REGISTRY.seats_taken(x, server, now)
+    return {
+        "session_id": x.session_id, "state": x.state, "settings": x.settings,
+        "players": {"count": len(taken), "max": REGISTRY.seat_cap(x, server)},
+        # owner: "the matchmaker needs to show the roster for who is in the game": names, the host first
+        "roster": [{"name": x.names.get(i, "Player"), "host": i == x.created_by}
+                   for i in sorted(taken, key=lambda i: (i != x.created_by, x.names.get(i, "")))],
+        "watchers": {"count": x.watchers, "max": server.watchers_max if x.watchers_allowed else 0},
+        "watchers_allowed": x.watchers_allowed, "actions": REGISTRY.actions_for(x, me, now),
+    }
+
+
+UUID_RE = re.compile(r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$", re.IGNORECASE)
+ENDED = "This game has ended."
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def session_info(request, session_id):
+    """Invite page (spec §10 step 1): one match by its id. Only canonical UUIDs; anything else, finished or unknown
+    gets the same 404 and the path id is never echoed (S1, S3). Per-viewer `actions`: never cached (S5). O(1) (P1)."""
+    now = _now()
+    sid = str(session_id)
+    found = REGISTRY.live_session(sid.lower(), now) if UUID_RE.fullmatch(sid) else None
+    if found is None:
+        body = {"error": ENDED}
+        game_id = REGISTRY.ended_game_id(sid.lower(), now) if UUID_RE.fullmatch(sid) else None
+        if game_id:
+            body["game_id"] = game_id
+        resp = Response(body, status=status.HTTP_404_NOT_FOUND)
+    else:
+        session, server = found
+        who = ident.from_request(request)
+        resp = Response({"game_id": server.game_id, "game_name": server.name, "mode": server.mode,
+                         "session": _session_row(session, server, who["identity_id"] if who else None, now)})
+    resp["Cache-Control"] = "no-store"
+    return resp
 
 
 @api_view(["POST"])

@@ -269,6 +269,33 @@ class Registry:
             raise RuleError("Unknown session.", 404)
         return s
 
+    def _alive(self, server: GameServer | None, now: float) -> bool:
+        return server is not None and now - server.last_heartbeat <= SERVER_TTL_SECONDS
+
+    def live_session(self, session_id: str, now: float) -> tuple[Session, GameServer] | None:
+        """O(1) lookup for one live session and its server (invite links, docs/tech/sharing-links.md P1): a dict get,
+        no full prune. A session whose server stopped heartbeating is gone: drop just that server."""
+        with self._lock:
+            session = self.sessions.get(session_id)
+            if session is None:
+                return None
+            server = self.servers.get(session.server_id)
+            if not self._alive(server, now):
+                if server is not None:
+                    self._drop_server(server.server_id)
+                else:
+                    self.sessions.pop(session_id, None)
+                return None
+            return session, server
+
+    def ended_game_id(self, session_id: str, now: float) -> str | None:
+        """The game of a finished/unknown session, only if that game still has a live server (else None)."""
+        closed = self.closed.get(session_id)
+        if closed is None or now - closed.at >= CLOSED_MEMORY_SECONDS:
+            return None
+        live = any(s.game_id == closed.game_id and self._alive(s, now) for s in list(self.servers.values()))
+        return closed.game_id if live else None
+
     def sessions_for_game(self, game_id: str, now: float) -> list[Session]:
         self.prune(now)
         return [s for s in self.sessions.values() if s.game_id == str(game_id)]

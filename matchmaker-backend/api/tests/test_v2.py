@@ -751,3 +751,141 @@ def test_rematch_goes_to_the_newest_release(checkers, game_api, clock):
     r = c.post(f"/api/v2/server/rematch/{offer['offer_id']}/accept", {"identity": {"identity_id": ib, "name": "B"}},
                format="json")
     assert r.status_code == 201 and game_api["calls"][-1]["server"] == new
+
+
+# ------------------------------------------------------------- invite links: GET /api/v2/sessions/<id> (spec §10)
+SESSION_KEYS = {"session_id", "state", "settings", "players", "roster", "watchers", "watchers_allowed", "actions"}
+ENDED = {"error": "This game has ended."}
+
+
+@pytest.fixture
+def uuid_game_api(game_api, monkeypatch):
+    """Like game_api, but session ids are uuid4 strings, as the SDK makes them."""
+    import uuid
+    fake = control.create_session
+
+    def create_session(server, **kw):
+        return {**fake(server, **kw), "session_id": str(uuid.uuid4())}
+
+    monkeypatch.setattr(control, "create_session", create_session)
+    return game_api
+
+
+def _info(c, sid):
+    return c.get(f"/api/v2/sessions/{sid}")
+
+
+@pytest.mark.django_db
+def test_session_info_waiting_match_anonymous(checkers, uuid_game_api):
+    a = browser("A")
+    sid = _session(checkers, uuid_game_api, a)
+    r = _info(browser(), sid)
+    assert r.status_code == 200 and r["Cache-Control"] == "no-store"
+    body = r.json()
+    assert set(body) == {"game_id", "game_name", "mode", "session"}
+    assert (body["game_id"], body["game_name"], body["mode"]) == (checkers["game_id"], "Checkers", "creatable")
+    s = body["session"]
+    assert set(s) == SESSION_KEYS
+    assert s["session_id"] == sid and s["state"] == "waiting"
+    assert s["roster"] == [{"name": "A", "host": True}] and s["players"] == {"count": 1, "max": 2}
+    assert s["actions"] == {"resume": False, "join": False, "watch": True, "full": False}  # no identity: no join
+    assert not uuid_game_api["calls"][1:]  # GET issues nothing (S10)
+
+
+@pytest.mark.django_db
+def test_session_info_same_row_as_game_page(checkers, uuid_game_api):
+    a, b = browser("A"), browser("B")
+    sid = _session(checkers, uuid_game_api, a)
+    row = b.get(f"/api/v2/games/{checkers['game_id']}").json()["sessions"][0]
+    assert _info(b, sid).json()["session"] == row
+    assert row["actions"]["join"] is True
+
+
+@pytest.mark.django_db
+def test_session_info_full_and_in_progress(checkers, uuid_game_api):
+    a, b, c = browser("A"), browser("B"), browser("C")
+    sid = _session(checkers, uuid_game_api, a)
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    b.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json")
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=[ia, ib], state="in_progress"))
+    s = _info(c, sid).json()["session"]
+    assert s["state"] == "in_progress"
+    assert s["actions"] == {"resume": False, "join": False, "watch": True, "full": True}
+    assert [p["name"] for p in s["roster"]] == ["A", "B"]
+
+
+@pytest.mark.django_db
+def test_session_info_rostered_viewer_can_resume(checkers, uuid_game_api):
+    a, b = browser("A"), browser("B")
+    sid = _session(checkers, uuid_game_api, a)
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=[ib], state="in_progress"))
+    r = _info(a, sid)
+    assert set(r.json()) == {"game_id", "game_name", "mode", "session"}
+    assert set(r.json()["session"]) == SESSION_KEYS
+    assert r.json()["session"]["actions"]["resume"] is True
+
+
+@pytest.mark.django_db
+def test_session_info_complete_and_unknown_same_404(checkers, uuid_game_api, clock):
+    import uuid
+    sid = _session(checkers, uuid_game_api, browser("A"))
+    checkers["c"].post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "A won"}, format="json")
+    r = _info(browser(), sid)
+    assert r.status_code == 404 and r["Cache-Control"] == "no-store"
+    assert r.json() == {**ENDED, "game_id": checkers["game_id"]}  # the game is still live: link to it
+    unknown = _info(browser(), str(uuid.uuid4()))
+    assert unknown.status_code == 404 and unknown.json() == ENDED
+    clock.t += reg.SERVER_TTL_SECONDS + 1  # game gone: no game_id
+    assert _info(browser(), sid).json() == ENDED
+
+
+@pytest.mark.django_db
+def test_session_info_server_gone_is_ended_without_full_prune(checkers, uuid_game_api, clock):
+    sid = _session(checkers, uuid_game_api, browser("A"))
+    clock.t += reg.SERVER_TTL_SECONDS + 1
+    r = _info(browser(), sid)
+    assert r.status_code == 404 and r.json() == ENDED
+    assert sid not in REGISTRY.sessions and checkers["server_id"] not in REGISTRY.servers
+
+
+@pytest.mark.django_db
+def test_session_info_does_not_prune_everything(checkers, uuid_game_api, monkeypatch):
+    sid = _session(checkers, uuid_game_api, browser("A"))
+    monkeypatch.setattr(REGISTRY, "prune", lambda now: pytest.fail("full prune on GET sessions/<id>"))
+    assert _info(browser(), sid).status_code == 200
+
+
+@pytest.mark.django_db
+def test_session_info_accepts_uppercase_uuid(checkers, uuid_game_api):
+    sid = _session(checkers, uuid_game_api, browser("A"))
+    assert _info(browser(), sid.upper()).json()["session"]["session_id"] == sid
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", ["s1", "not-a-uuid", "<img src=x onerror=alert(1)>", "x" * 500])
+def test_session_info_non_uuid_is_plain_404(checkers, game_api, bad):
+    sid = _session(checkers, game_api, browser("A"))  # fake ids "s1": live, but not a UUID
+    assert sid == "s1"
+    r = _info(browser(), bad)
+    assert r.status_code == 404 and r.json() == ENDED and r["Cache-Control"] == "no-store"
+    assert bad not in r.content.decode()
+
+
+@pytest.mark.django_db
+def test_session_info_no_dashes_or_overlong_uuid_is_404(checkers, uuid_game_api):
+    sid = _session(checkers, uuid_game_api, browser("A"))
+    for bad in (sid.replace("-", ""), sid + "0", "0" + sid, sid[:-1], sid + "-" + sid[:4]):
+        r = _info(browser(), bad)
+        assert r.status_code == 404 and r.json() == ENDED, bad
+        assert bad not in r.content.decode()
+
+
+@pytest.mark.django_db
+def test_session_info_leaks_nothing_internal(checkers, uuid_game_api):
+    a = browser("A")
+    sid = _session(checkers, uuid_game_api, a)
+    text = _info(a, sid).content.decode()
+    for secret in (checkers["server_id"], TOKEN, "game-backend.checkers", "identity_id", a.me["identity_id"],
+                   "created_by", "ticket", "frontend_url", "control"):
+        assert secret not in text
