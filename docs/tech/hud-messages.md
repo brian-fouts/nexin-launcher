@@ -79,3 +79,11 @@ Cause: `.cmdtile.cooling::after { height: var(--cool) }` (hud.css): each 5 % ste
 property (style recalc of the tile's subtree) and a height (layout). Limit added: D7. A cooldown step costs no
 layout: the sweep is `transform: scaleY()` on a full-height layer, `--cool`/`--fill` registered with `@property ...
 inherits: false`, `.cmdtile` and `.cmdbar-status` `contain: strict` (fixed boxes); castle bench style+layout p95 ≤ 1 ms.
+
+Re-run after f40edb41 (same benches, 2 runs each): Castle HUD update p95 0.8 ms, style+layout 2.3-2.6 ms; Flintlock 0.8 /
+2.1-2.2 ms; TD React update p95 2.8 / 1.3 / 1.1 ms (median 1.3). Still FAIL D6/D7: the coin pulse (box-shadow keyframes,
+main-thread for 0.6 s) and the tile writes each add ~1 ms p95 (Castle without both: 1.2 ms). And the sweep is invisible:
+`@property --cool { inherits: false }` set on the button never reaches its `::after` (computed transform
+`matrix(1,0,0,0,0,0)` with `--cool: 0.15`). D7 revised: the sweep/fill is a real child element whose own
+`style.transform = scaleY(x)` is written (no custom property); the coin pulse animates only opacity/transform and restarts
+without a forced reflow (`el.animate(...)` or `getAnimations()`), not `void el.offsetWidth`.
