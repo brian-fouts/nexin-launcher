@@ -44,7 +44,7 @@ export type Creature = {
   /** Buttons that replay a clip differently (menagerieCharacter Move): faster, from a later start, in a row. */
   moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number; blendIn?: number }>
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
-  vehicle?: 'wagon' | 'skiff'
+  vehicle?: 'wagon'
   /** It carries its owner's colour in the game: the page offers the player colours. */
   colors?: boolean
   /** `longgun` (plan 18): `gun` is a GUNS id in longGuns.ts (swappable, no new character art), `drop` the seconds into
@@ -157,19 +157,11 @@ export const CHARACTERS: Creature[] = [
 export const VEHICLES: Creature[] = [
   { id: 'catapult-wagon', species: 'vehicle', name: 'Catapult Wagon', vehicle: 'wagon',
     seed: 1, colors: true, labels: { attack: 'Throw boulder' }, review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (iron fittings, then brass, then a gilt arm tip)' },
-  // Skimmer Skirmish's ship (2D, generated in code: menagerieSkiff.ts with the game's src/skimmer draw code)
-  { id: 'rune-skiff', species: 'vehicle', name: 'Rune skiff', vehicle: 'skiff', seed: 1,
-    labels: { move: 'Move (figure eight)', carry: 'Carry banner', attack: 'Attack', hit: 'Hit', fall: 'Fall', shield: 'Shield', die: 'Die' },
-    review: 'Skimmer Skirmish step 4: the generated skiff (look checkpoint): four dyes at game zoom along the bottom, bob, bank, sail and glow motion' },
 ]
 
 /** The arcade's player colours (arcade-frontend src/util.ts COLORS: red, blue, green, yellow, orange, purple, cyan,
  *  magenta, ivory, lime), for art that carries its owner's colour. */
 export const PLAYER_COLORS = ['#d62828', '#2f6fdf', '#1f8a3c', '#f2c230', '#f07a1a', '#7b3fc4', '#22b8cf', '#e0469b', '#efe9da', '#a4d11f']
-
-/** Skimmer Skirmish's four team dyes and names (arcade-frontend skimmerLogic DYES / TEAM_NAMES; the skiff's look
- *  carries the same, menagerieSkiff.test.ts checks), for the rune skiff's dye picker. */
-export const SKIFF_DYES: [string, string][] = [['#a83a2a', 'Ember'], ['#93c07a', 'Verdigris'], ['#26306a', 'Indigo'], ['#e6cc78', 'Ochre']]
 
 /** The wagon at the game's scale: an orc grunt is 80 game units and 1.8 m, so a game unit is 0.0225 m; it rolls at its
  *  game speed (45 units/s) and throws at a point 200 units ahead. */

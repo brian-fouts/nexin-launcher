@@ -820,6 +820,24 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   there too. Top bar keeps score, clock, kills/deaths. Tests: grep scan of skimmer*.ts (no toast(, showTip(,
   Loadout, popover, innerHTML, nodes appended to the HUD layer), bar height fixed, Q/WASD keys, bars read hp/energy,
   tile click never fires, pick line, held killer line.
+- Fix round 1 (game-dev 2026-12-13): the scoreboard (team scores, per-player captures · K/D) moved from the shared
+  top-right overlay into the bottom HUD's right end; a test checks every Skimmer HUD node lives in the bottom panel.
+- v2 step 7 (game-dev 2026-12-13): **V4 bolt sync**: each server bolt stores the input `seq` that fired it; the
+  shooter's view row carries it as a 7th field while the bolt is < 0.25 s old (N2 budget). `BoltTracker`
+  (skimmerLogic.ts): your shot is predicted at the drawn hull rim toward the mouse the moment you fire (local refire
+  gap + energy less unconfirmed shots), then adopts the server bolt with that seq (projected onto the server line, the
+  lateral gap fading over 100 ms): one bolt per shot, no frame jump > 2 px at 200 ms RTT. Others' bolts start at
+  their shooter's drawn muzzle and converge in 100 ms. **Release gap**: `OwnPredictor` records the release seq; once
+  the server has stopped on it, the held offset settles at `SETTLE_PXS` (60 px/s), also on the next start: drawn =
+  server within 1 px while stopped, no lurch (framed 60 fps tests, one press and rapid taps). **Fantasy removed**:
+  skiffGen / skiffGenLogic (+ tests, textures, credits), the Menagerie rune skiff (+ its matchmaker copy and the
+  shared-art check); teams Red / Green (Blue, Yellow), all shown text space (laser, homing missile, grenade, mine,
+  flag, teleporter, beacon, "Destroyed by"); a no-fantasy-words test on both sides. **No aim cues** (owner rule 13):
+  view rows lost the aim angle; the crosshair CSS cursor (own screen) turns red over an enemy's drawn position.
+  **Ship seam for the artist**: `skimmerShip.ts`: `drawShip(g, ShipState)` (x, y, team, hp, hpMax, shield, pen,
+  carrying, moving, mine, now: no aim field) calls the art set by `setShipArt(fn)`; the interim look is a circle of
+  4 symmetric team-colour quadrants (`quadrantPlate`, tested for 4-fold and mirror symmetry, nothing outside the
+  hull). Artist: register your eyeball / geometric ships with `setShipArt` (no artist modules were on main yet).
 
 ## Owner input so far
 

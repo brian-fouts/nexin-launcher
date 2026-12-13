@@ -39,8 +39,8 @@ describe("step 9 tile legend (the server's skimmer_maps.py)", () => {
   it("the neutral banner is ivory and named neutral", () => {
     expect(bannerDye(NEUTRAL)).toBe(NEUTRAL_DYE);
     expect(bannerDye(0)).toBe(DYES[0]);
-    expect(flagLine({ e: "taken", tm: NEUTRAL, who: "Ann" })).toBe("Ann took the neutral banner");
-    expect(flagLine({ e: "back", tm: NEUTRAL })).toBe("The neutral banner is back on its stand");
+    expect(flagLine({ e: "taken", tm: NEUTRAL, who: "Ann" })).toBe("Ann took the neutral flag");
+    expect(flagLine({ e: "back", tm: NEUTRAL })).toBe("The neutral flag is back on its stand");
   });
 });
 
@@ -62,7 +62,7 @@ describe("step 9 pieces draw", () => {
   it("a frame with currents, stones, wards, the neutral banner (carried and on its stand) and obelisks", () => {
     const grid = trace.pieces.grid;
     const stat = { arena: "Ley Crossing", tile: 32, grid, w: 1536, h: 960, stands: [[144, 464], [1392, 464]], base_zone: 192,
-      capture_r: 48, teams: ["Ember", "Verdigris"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, fall: 0.6, causes: {},
+      capture_r: 48, teams: ["Red", "Green"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, fall: 0.6, causes: {},
       mode: "switches", neutral: [768, 464], obelisks: [[720, 368], [816, 368]], portal_cd: 2 };
     const me = { id: "me", tm: 0, alive: true, rs: 0, hp: 80, mana: 60, k: 0, d: 0, c: 0, fl: 2, seq: 1, vx: 0, vy: 0, x: 600, y: 300, shop: false, sh: 0 };
     const view = (ev: any[] = []) => ({ t: 500, sd: false, score: [0, 0], mercy: 3,

@@ -10,6 +10,7 @@ const boards: any[] = [];
 const tileSets: any[][] = [];
 const tileState = new Map<string, any>();
 vi.mock("../audio", () => ({ play: () => {} }));
+import { setShipArt } from "./skimmerShip";
 vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
@@ -41,8 +42,8 @@ let client: any;
 let sent: any[];
 const grid = ["########", "#s..o.t#", "#1....2#", "########"];
 const stat = { arena: "Test", tile: 32, grid, w: 256, h: 128, stands: [[48, 80], [208, 80]], base_zone: 6, capture_r: 48,
-  teams: ["Ember", "Verdigris"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, fall: 0.6,
-  causes: { bolt: { name: "arcane bolt", counter: "Strafe across its line" } },
+  teams: ["Red", "Green"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, fall: 0.6,
+  causes: { bolt: { name: "laser", counter: "Strafe across its line" } },
   special_ids: ["ricochet", "seeker"],
   specials: { ricochet: { name: "ricochet", cd: 6, strength: "Bounces round corners.", weak: "a short range." },
     seeker: { name: "seeker", cd: 8, strength: "Homes on the nearest ship.", weak: "strafing hard." } } };
@@ -86,27 +87,19 @@ describe("Skimmer Skirmish client", () => {
     expect(draws.length).toBeGreaterThan(0);
   });
 
-  it("step 4: draws the generated skiffs (atlas built once at load) instead of the flat shapes", async () => {
-    // decodable textures: an Image that loads at once, and a 2D context whose getImageData returns pixels
-    vi.stubGlobal("Image", class { naturalWidth = 8; naturalHeight = 8; onload: () => void = () => {}; onerror = () => {};
-      set src(_u: string) { queueMicrotask(() => this.onload()); } });
-    vi.stubGlobal("ImageData", class { constructor(public data: unknown, public width: number, public height: number) {} });
-    const px = new Uint8ClampedArray(8 * 8 * 4).map((_, i) => (i * 37) % 255);
-    dom.document.createElement = ((tag: string) => {
-      const e: any = new (dom.canvas.constructor as any)(tag.toUpperCase());
-      e.getContext = () => { const g = ctx(); g.getImageData = () => ({ width: 8, height: 8, data: px }); return g; };
-      return e;
-    }) as any;
-    client.state(view({ ...meAlive, sh: 1 }), [], stat, 0);
-    for (let i = 0; i < 10; i++) await Promise.resolve();
-    const perf = (dom.window as any).__skimPerf ?? (globalThis as any).window.__skimPerf;
-    expect(perf.ms.atlas).toBeGreaterThan(0);
-    client.state(view(meAlive), [], undefined, 100);
-    draws.length = 0;
-    client.frame(400);
-    client.frame(420);
-    // each skiff: shadow, glow, hull, trim, sail, crystal (+ ward) from the atlas
-    expect(draws.length).toBeGreaterThanOrEqual(2 * 2 * 6);
+  it("v2 step 7: every ship goes through the drawShip seam, which never learns where anyone aims", () => {
+    const seen: any[] = [];
+    setShipArt((_g, st) => seen.push({ ...st }));
+    try {
+      client.state(view({ ...meAlive, sh: 1 }), [], stat, 0);
+      client.state(view(meAlive), [], undefined, 100);
+      client.frame(400);
+    } finally { setShipArt(null); }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen.some((s) => s.mine)).toBe(true);
+    for (const s of seen) {
+      expect(Object.keys(s).sort()).toEqual(["carrying", "hp", "hpMax", "mine", "moving", "now", "pen", "shield", "team", "x", "y"]);
+    }
   });
 
   it("v2 step 5: the camera centre is your ship at every platform corner (no clamp: space shows past the edge)", () => {
@@ -144,7 +137,7 @@ describe("Skimmer Skirmish client", () => {
     client.frame(400);
     const rows = (dom.hud.all("sk-board")[0] as any).children[1].children.map((d: any) => d.textContent);
     expect(rows).toEqual(["Me  1 · 1/2", "<b>bot</b> (bot)  0 · 0/0"]);
-    expect((dom.hud.all("sk-board")[0] as any).children[0].textContent).toBe("Ember 1  ·  Verdigris 0");
+    expect((dom.hud.all("sk-board")[0] as any).children[0].textContent).toBe("Red 1  ·  Green 0");
   });
 
   it("fix round 1: nothing of Skimmer's sits over the map: the scoreboard is in the bottom panel, never the shared top-right one", () => {
@@ -170,7 +163,7 @@ describe("Skimmer Skirmish client", () => {
     const dead = { ...meAlive, alive: false, rs: 3.2, shop: true, cause: { by: "<i>Ann</i>", bt: 1, w: "bolt" } };
     client.state(view(dead), [], stat, 0);
     client.frame(400);
-    expect(msgText()).toBe("Sunk by <i>Ann</i>'s arcane bolt. Counter: Strafe across its line · Back in 4 s");
+    expect(msgText()).toBe("Destroyed by <i>Ann</i>'s laser. Counter: Strafe across its line · Back in 4 s");
     expect(dom.hud.all("sk-box")[0].innerHTML ?? "").toBe("");
   });
 
@@ -180,19 +173,19 @@ describe("Skimmer Skirmish client", () => {
     client.state(view(dead, [{ k: "kill", x: 1, y: 1, tm: 1, v: "Bob", by: "Ann", bt: 1, w: "bolt" },
       { k: "flag", e: "captured", tm: 0, who: "Ann", by: 1 }]), [], undefined, 100);
     client.frame(400);
-    expect(msgText()).toMatch(/^Sunk by Ann's arcane bolt/);
+    expect(msgText()).toMatch(/^Destroyed by Ann's laser/);
     client.state(view(meAlive), [], undefined, 200); // out of the pen: the queued news follows
-    expect(msgText()).toBe("Ann sank Bob (arcane bolt)");
+    expect(msgText()).toBe("Ann destroyed Bob (laser)");
   });
 
   it("kill news goes on the message line as text", () => {
     client.state(view(meAlive, [{ k: "kill", x: 1, y: 1, tm: 1, v: "<b>bot</b>", by: "Me", bt: 0, w: "bolt" }]), [], stat, 0);
-    expect(msgText()).toBe("Me sank <b>bot</b> (arcane bolt)");
+    expect(msgText()).toBe("Me destroyed <b>bot</b> (laser)");
   });
 
   it("server msg events (old hints and refusals) go on the message line, never a tip or a toast", () => {
     client.state(view(meAlive, [{ k: "msg", m: "trap" }]), [], stat, 0);
-    expect(msgText()).toBe("No rune traps near your own banner stand");
+    expect(msgText()).toBe("No mines near your own flag stand");
     client.state(view(meAlive, [{ k: "sudden" }]), [], undefined, 100);
     expect(msgText()).toBe("Sudden death: the next capture wins");
   });

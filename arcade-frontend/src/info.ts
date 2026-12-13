@@ -70,12 +70,12 @@ export const GAMES: GameInfo[] = [
     fun: "Every shot is a real ball in the air: hold the high ground, shoot down over the edge, lob a shell over a mantlet. Kills pay the victim's streak, so the hot player is the richest target and the flag carrier is everyone's business.",
   },
   {
-    slug: "skimmer-skirmish", name: "Skimmer Skirmish", accent: "#93c07a",
-    tagline: "Arcane hover-skiffs drift over a sunken courtyard. Steal the enemy banner and fly it home.",
-    controls: ["WASD thrust (you drift: let go to coast, thrust the other way to brake) · mouse aims the prow crystal · hold left click: arcane bolt (costs mana)",
+    slug: "skimmer-skirmish", name: "Skimmer Skirmish", accent: "#43c85a",
+    tagline: "Small round ships fight over platforms floating in space. Steal the enemy flag and fly it home.",
+    controls: ["WASD moves (let go to stop) · the mouse crosshair aims · hold left click: laser (costs energy) · hold right click: your special",
       "V switches the camera; arrow keys pan it in manual mode",
       "Most captures when time runs out wins; 3 ahead ends it early; a tie goes to sudden death"],
-    fun: "Your skiff keeps its momentum: line up a strafe past a rampart, shoot across your own drift, and never coast toward a chasm edge. A banner carrier is slower, so the chase is always on.",
+    fun: "Nothing on your ship shows where you aim, so strafe past a wall and shoot from where they don't expect it. Lasers bank off bright walls and fly over low ones. A flag carrier is slower, so the chase is always on.",
   },
 ];
 

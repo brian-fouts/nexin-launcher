@@ -11,11 +11,11 @@ export const PHYS = {
 /** A ship's speed (px/s): 240, or 2/3 of it carrying a flag (the server's speed_of). */
 export const shipSpeed = (carrier: boolean) => PHYS.speed * (carrier ? PHYS.carrier : 1);
 
-export const TEAM_NAMES = ["Ember", "Verdigris", "Indigo", "Ochre"];
+export const TEAM_NAMES = ["Red", "Green", "Blue", "Yellow"]; // owner 2026-12-13: green vs red (space, no fantasy names)
 /** Team dyes (docs/art/skimmer-skirmish.md "Team dyes"): about 20 points of lightness apart, readable in greyscale. */
-export const DYES = ["#a83a2a", "#93c07a", "#26306a", "#e6cc78"];
+export const DYES = ["#e0443a", "#43c85a", "#3d7bff", "#f2cf3c"];
 /** The arcane fringe colour per team (a lighter tint of the dye) and the neutral magic core. */
-export const FRINGE = ["#ff8a6a", "#c8f0a8", "#8c9cff", "#fff0b0"];
+export const FRINGE = ["#ff9a8c", "#a8f0b0", "#a9c4ff", "#fff0a8"];
 export const MAGIC = "#cfefff";
 /** The neutral banner (step 9: index 2 in the view's banners, `fl: 2` on its carrier): ivory, no team's dye. */
 export const NEUTRAL = 2;
@@ -157,30 +157,19 @@ export function boltAt(b: number[], dt: number, out: { x: number; y: number }): 
   return out;
 }
 
-// ------------------------------------------------------------------------------------------------ the old fall look
-/** v1's chasm fall. v2 has no falls (owner 2026-12-13): the server never sends `fa`, so drawSkiff always gets 0 here
- *  (the identity look). Kept only until the art pass reworks drawSkiff (the artist owns that function). */
-export interface FallLook { scale: number; tilt: number; dark: number; shadow: number; alpha: number }
-export function fallLook(p: number, out: FallLook = { scale: 1, tilt: 0, dark: 0, shadow: 1, alpha: 1 }): FallLook {
-  const q = Math.min(1, Math.max(0, p));
-  out.scale = 1 - 0.6 * q; out.tilt = (Math.PI / 6) * q; out.dark = q; out.shadow = Math.max(0, 1 - 2 * q);
-  out.alpha = q < 0.85 ? 1 : (1 - q) / 0.15;
-  return out;
-}
-
 // ------------------------------------------------------------------------------------------------ death screen + HUD
 export interface Cause { by: string | null; bt: number; w: string; own?: boolean }
 export type Causes = Record<string, { name: string; counter: string }>;
 
-/** The death screen: who sank you and with what ("Ann's arcane bolt"), and the counter line. */
+/** The death screen: who destroyed you and with what ("Ann's laser"), and the counter line. */
 export function deathText(c: Cause | undefined | null, causes: Causes | undefined): { title: string; counter: string } {
-  if (!c) return { title: "Your skiff went down", counter: "" };
+  if (!c) return { title: "Your ship was destroyed", counter: "" };
   const info = causes?.[c.w];
   const name = info?.name ?? c.w;
   const counter = info?.counter ?? "";
-  if (c.own) return { title: `Sunk by your own ${name}`, counter };
-  if (c.by) return { title: `Sunk by ${c.by}'s ${name}`, counter };
-  return { title: `Sunk by a ${name}`, counter };
+  if (c.own) return { title: `Destroyed by your own ${name}`, counter };
+  if (c.by) return { title: `Destroyed by ${c.by}'s ${name}`, counter };
+  return { title: `Destroyed by a ${name}`, counter };
 }
 
 export function manaFrac(mana: number, max: number): number {
@@ -202,7 +191,7 @@ export function scoreText(score: number[], teams: string[] = TEAM_NAMES): string
 
 /** A banner event as a feed line (names are plain text: shown with textContent). */
 export function flagLine(e: { e: string; tm: number; who?: string | null }, teams: string[] = TEAM_NAMES): string {
-  const b = e.tm === NEUTRAL ? "neutral banner" : `${teams[e.tm]} banner`;
+  const b = e.tm === NEUTRAL ? "neutral flag" : `${teams[e.tm]} flag`;
   switch (e.e) {
     case "back": return `The ${b} is back on its stand`;
     case "taken": return `${e.who} took the ${b}`;
@@ -247,6 +236,9 @@ export function tileHash(x: number, y: number, k = 0): number {
 export const DT = 1 / PHYS.tick;
 /** C6: at most 10 replayed ticks; a gap under 64 px is smoothed out (gone in ~100 ms), 64 px or more snaps. */
 export const PREDICT = { maxReplay: 10, smoothMs: 100, snapPx: 64, history: 64, rttSamples: 16 } as const;
+/** A release's held offset settles onto the server at this speed (px/s, a quarter of full speed): once the server has
+ *  stopped too, and on the next start, so the drawn ship never lurches (v2 step 7, the verifier's release gap). */
+export const SETTLE_PXS = 60;
 
 /** The arena's tiles as flat arrays (the server's Arena.solid / Arena.low; V3: ships are blocked by both, shots only
  *  by solid). */
@@ -397,6 +389,8 @@ export class OwnPredictor implements Body {
   private px = 0; private py = 0; private phd = 0;
   private acc = 0;
   private rest = false; // stopped by a key release: the offset holds (V2) until you move or it grows past a tick
+  private soft = false; // the offset left by a release: it settles at SETTLE_PXS, never in one lurch
+  private releaseSeq = -1; // the input that released the keys (the server stops on it)
   private ticks = 0;
   private readonly hmx = new Float64Array(PREDICT.history);
   private readonly hmy = new Float64Array(PREDICT.history);
@@ -413,8 +407,8 @@ export class OwnPredictor implements Body {
       const dx = this.drawX(), dy = this.drawY();
       this.px = this.x; this.py = this.y; this.phd = this.hd;
       this.ox = dx - this.x; this.oy = dy - this.y;
-      this.rest = true;
-    } else if (mx || my) this.rest = false;
+      this.rest = true; this.soft = true; this.releaseSeq = seq;
+    } else if (mx || my) { this.rest = false; this.releaseSeq = -1; }
     this.inSeq = seq; this.inMx = mx; this.inMy = my;
     const k = seq % PREDICT.history;
     this.sentSeq[k] = seq; this.sentAt[k] = now;
@@ -429,7 +423,7 @@ export class OwnPredictor implements Body {
     return m;
   }
 
-  stop() { this.active = false; this.ox = this.oy = 0; this.rest = false; }
+  stop() { this.active = false; this.ox = this.oy = 0; this.rest = false; this.soft = false; this.releaseSeq = -1; }
 
   private tick(mx: number, my: number, speed: number, grid: TileGrid) {
     moveSkiff(this, mx, my, speed, grid);
@@ -442,8 +436,12 @@ export class OwnPredictor implements Body {
 
   /** Frame time in: fixed ticks out (at most 10 a frame; after a longer stall the next snapshot catches up). */
   advance(dtSec: number, grid: TileGrid, speed: number) {
-    if (this.rest && Math.hypot(this.ox, this.oy) > PHYS.cap * DT) this.rest = false; // a real correction: fade it
-    if (!this.rest) {
+    if (this.rest && Math.hypot(this.ox, this.oy) > PHYS.cap * DT) this.rest = false; // past a tick: settle it (still gently)
+    if (!this.rest && this.soft) { // a release's offset: a gentle constant-speed settle
+      const m = Math.hypot(this.ox, this.oy), k = m > 0 ? Math.max(0, m - SETTLE_PXS * dtSec) / m : 0;
+      this.ox *= k; this.oy *= k;
+      if (k === 0) this.soft = false;
+    } else if (!this.rest) {
       const k = Math.exp((-dtSec * 1000) / (PREDICT.smoothMs / 4)); // ~2% of a gap left after 100 ms
       this.ox *= k; this.oy *= k;
     }
@@ -495,8 +493,10 @@ export class OwnPredictor implements Body {
     if (was) {
       const ex = dx0 - this.drawX(), ey = dy0 - this.drawY();
       this.gap = Math.hypot(ex, ey);
-      if (this.gap < PREDICT.snapPx) { this.ox = ex; this.oy = ey; } else this.rest = false;
+      if (this.gap < PREDICT.snapPx) { this.ox = ex; this.oy = ey; } else { this.rest = false; this.soft = false; }
     } else this.gap = 0;
+    // the server has stopped on your release: the drawn ship settles onto it while you stand still
+    if (this.rest && this.releaseSeq >= 0 && me.seq >= this.releaseSeq && !me.vx && !me.vy) { this.rest = false; this.releaseSeq = -1; }
   }
 
   private f() { return Math.min(1, this.acc / DT); }
@@ -506,6 +506,102 @@ export class OwnPredictor implements Body {
     const d = ((((this.hd - this.phd + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
     return this.phd + d * this.f();
   }
+}
+
+// ------------------------------------------------------------------------------------------------ bolts (v2 step 7, V4)
+/** A bolt as drawn. Position at time t (ms): base + v (t - tb) + off x fade, the offset fading linearly over FADE_MS
+ *  (so the first drawn point is the drawn muzzle and the bolt converges onto the server's path without a jump). */
+export interface DrawnBolt {
+  id: number; // the server's id (-1: predicted, not adopted yet)
+  seq: number; // the input seq that fired it (own bolts)
+  own: boolean; tm: number;
+  bx: number; by: number; tb: number; vx: number; vy: number;
+  ox: number; oy: number; tf: number;
+  x: number; y: number; // drawn position this frame
+  seen: boolean; on: boolean;
+}
+export const BOLT_FADE_MS = 100;
+/** A predicted bolt the server never confirms (it refused the shot) goes after this long. */
+export const BOLT_ORPHAN_MS = 700;
+const SEQ_MATCH = 8; // inputs (50 ms each) between the predicted and the server's firing seq
+
+/** Own bolts are predicted at the drawn muzzle the moment you fire and adopt the server bolt carrying that seq; every
+ *  other bolt starts at its shooter's drawn muzzle. Exactly one drawn bolt per shot; pooled (C4). */
+export class BoltTracker {
+  readonly list: DrawnBolt[] = [];
+  private pool: DrawnBolt[] = [];
+  private seen = new Set<number>();
+
+  private take(): DrawnBolt {
+    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, seen: false, on: true };
+    b.on = true; b.ox = b.oy = 0; b.seen = false;
+    this.list.push(b);
+    return b;
+  }
+  private drop(i: number) { const b = this.list[i]; b.on = false; this.list.splice(i, 1); this.pool.push(b); }
+  clear() { while (this.list.length) this.drop(this.list.length - 1); this.seen.clear(); }
+
+  /** You fired (predicted): a bolt from the drawn muzzle `m` toward the aim at `speed` px/s. */
+  fire(seq: number, mx: number, my: number, dirX: number, dirY: number, speed: number, tm: number, now: number): DrawnBolt {
+    const d = Math.hypot(dirX, dirY) || 1, b = this.take();
+    b.id = -1; b.seq = seq; b.own = true; b.tm = tm;
+    b.bx = mx; b.by = my; b.tb = now; b.vx = (dirX / d) * speed; b.vy = (dirY / d) * speed; b.tf = now;
+    b.x = mx; b.y = my; this.lastFire = now;
+    return b;
+  }
+
+  /** This frame's server bolts: rows [id, x, y, vx, vy, tm, seq?] placed `since` s after their snapshot. `shooter`
+   *  finds the drawn muzzle for a new bolt (null: none, start on the server path). */
+  sync(rows: number[][], since: number, now: number, shooter: (row: number[], out: { x: number; y: number }) => boolean) {
+    for (const b of this.list) b.seen = false;
+    const m = { x: 0, y: 0 };
+    for (const r of rows) {
+      const sx = r[1] + r[3] * since, sy = r[2] + r[4] * since;
+      let b = this.list.find((x) => x.id === r[0]);
+      if (!b && r.length > 6) { // your own: adopt the predicted bolt with the nearest seq
+        let best: DrawnBolt | undefined, bd = SEQ_MATCH + 1;
+        for (const p of this.list) if (p.id < 0 && Math.abs(p.seq - r[6]) < bd) { bd = Math.abs(p.seq - r[6]); best = p; }
+        if (best) {
+          b = best; b.id = r[0];
+          // onto the server's line, keeping the predicted clock: base = the drawn point's projection on that line
+          const px = this.posX(b, now), py = this.posY(b, now), sp = Math.hypot(r[3], r[4]) || 1;
+          const ux = r[3] / sp, uy = r[4] / sp, along = (px - r[1]) * ux + (py - r[2]) * uy;
+          b.bx = r[1] + ux * along; b.by = r[2] + uy * along; b.tb = now; b.vx = r[3]; b.vy = r[4];
+          b.ox = px - b.bx; b.oy = py - b.by; b.tf = now;
+        }
+      }
+      if (!b) { // someone else's (or an own bolt nobody predicted): from the shooter's drawn muzzle
+        b = this.take();
+        b.id = r[0]; b.seq = r.length > 6 ? r[6] : 0; b.own = false; b.tm = r[5];
+        b.bx = sx; b.by = sy; b.tb = now; b.vx = r[3]; b.vy = r[4]; b.tf = now;
+        if (shooter(r, m)) { b.ox = m.x - sx; b.oy = m.y - sy; }
+      } else if (!b.own || b.vx !== r[3] || b.vy !== r[4]) {
+        if (b.own) { // a bounce: follow the server path from here, fading the gap
+          const px = this.posX(b, now), py = this.posY(b, now);
+          b.own = false; b.ox = px - sx; b.oy = py - sy; b.tf = now;
+        }
+        b.bx = sx; b.by = sy; b.tb = now; b.vx = r[3]; b.vy = r[4];
+      }
+      b.seen = true;
+    }
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const b = this.list[i];
+      if (b.id >= 0 && !b.seen) this.drop(i); // the server's bolt is gone (a hit or its range)
+      else if (b.id < 0 && now - b.tb > BOLT_ORPHAN_MS) this.drop(i); // never confirmed
+    }
+    for (const b of this.list) { b.x = this.posX(b, now); b.y = this.posY(b, now); }
+  }
+  private fade(b: DrawnBolt, now: number) { return Math.max(0, 1 - (now - b.tf) / BOLT_FADE_MS); }
+  private posX(b: DrawnBolt, now: number) { return b.bx + (b.vx * (now - b.tb)) / 1000 + b.ox * this.fade(b, now); }
+  private posY(b: DrawnBolt, now: number) { return b.by + (b.vy * (now - b.tb)) / 1000 + b.oy * this.fade(b, now); }
+  /** Your next shot may be predicted: the local cooldown is over and the energy the server reported, less the
+   *  shots still unconfirmed, pays for it (so a refused shot is rare and only ever a single bolt). */
+  ready(now: number, cdMs: number, mana: number, cost: number): boolean {
+    return now - this.lastFire >= cdMs && mana - cost * this.pending() >= cost;
+  }
+  lastFire = -1e9;
+  /** Predicted bolts not confirmed yet (their mana is spent client side). */
+  pending() { let n = 0; for (const b of this.list) if (b.id < 0) n++; return n; }
 }
 
 // ------------------------------------------------------------------------------------------------ specials (step 7, v2 step 6)
@@ -543,9 +639,9 @@ export const PICK_REFUSED = "Change your special at your base or in the holding 
 // ------------------------------------------------------------------------------------------------ message line (v2 step 6)
 /** The server's message-line events (`msg`, m = ...) as text: the old popups and tips. */
 export const MSG_TEXT: Record<string, string> = {
-  portal: "Banner carriers can't use portal stones: take the long way home.",
+  portal: "Flag carriers can't use teleporters: take the long way home.",
   current: "A flag carrier can't push against a conveyor: find another way.",
-  trap: "No rune traps near your own banner stand",
+  trap: "No mines near your own flag stand",
 };
 
 /** The bottom HUD's one message line (owner 2026-12-13: no popups). Your own killer / cause / counter line holds while

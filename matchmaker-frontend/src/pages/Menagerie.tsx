@@ -1,6 +1,6 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, DETAIL, PLAYER_COLORS, SKIFF_DYES, buildFailText, buttons, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, DETAIL, PLAYER_COLORS, buildFailText, buttons, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
@@ -19,7 +19,6 @@ export default function Menagerie() {
   const [query, setQuery] = useState('')
   const shown = search(ALL, query)
   const [color, setColor] = useState<string>(PLAYER_COLORS[0])
-  const [dye, setDye] = useState(0)
   // Castle Squabble's units at L1/L4/L7/L10 side by side (menagerieLevels.ts); ?levels=1 opens with it on
   const [levels, setLevels] = useState(() => new URLSearchParams(window.location.search).get('levels') === '1')
 
@@ -54,7 +53,6 @@ export default function Menagerie() {
       const a = await s.show(c, d)
       if (!a) return // replaced by a newer pick
       setBtns(buttons(a.gaits, a.actions, c.labels))
-      if ('note' in a) { setStats(a.note); setLoading(null); return }
       setStats(`${a.stats.vertices.toLocaleString()} vertices · ${a.stats.bones} bones` +
         (c.model ? (c.flies ? ` · flies ${(a.gears.fly ?? 0).toFixed(1)} m/s, always airborne` : ` · walks ${(a.gears.walk ?? 0).toFixed(2)} m/s`) : '') +
         (c.model && 'slip' in a && window.location.search.includes('debug') ? ` · foot slip ${JSON.stringify(a.slip)}` : ''))
@@ -115,15 +113,15 @@ export default function Menagerie() {
               {stats && <span> · {stats}</span>}
               {creature.review && <div className="mng-review">For review: {creature.review}</div>}
             </div>
-            {creature.vehicle !== 'skiff' && <div className="mng-hint">drag to orbit · scroll to zoom</div>}
+            <div className="mng-hint">drag to orbit · scroll to zoom</div>
           </div>
-          {creature.vehicle !== 'skiff' && <div className="mng-detail">
+          <div className="mng-detail">
             Detail:
             {DETAIL.map(([k, name]) => (
               <button key={k} className={'mng-btn' + (detail === k ? ' on' : '')} disabled={!!loading}
                 onClick={() => { setDetail(k); void load(creature, k) }}>{name}</button>
             ))}
-          </div>}
+          </div>
           {hasLevels(creature) && (
             <div className="mng-detail">
               Castle Squabble levels:
@@ -139,15 +137,6 @@ export default function Menagerie() {
               {PLAYER_COLORS.map((css) => (
                 <button key={css} title={css} aria-label={`colour ${css}`} className={'mng-swatch' + (color === css ? ' on' : '')}
                   style={{ background: css }} onClick={() => { setColor(css); sceneRef.current?.setColor(css) }} />
-              ))}
-            </div>
-          )}
-          {creature.vehicle === 'skiff' && (
-            <div className="mng-detail mng-colors">
-              Team dye:
-              {SKIFF_DYES.map(([css, name], i) => (
-                <button key={css} title={name} aria-label={`dye ${name}`} className={'mng-swatch' + (dye === i ? ' on' : '')}
-                  style={{ background: css }} onClick={() => { setDye(i); sceneRef.current?.setSkiffTeam(i) }} />
               ))}
             </div>
           )}

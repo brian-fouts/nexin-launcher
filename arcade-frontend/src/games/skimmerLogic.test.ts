@@ -8,7 +8,7 @@ import {
   DT, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
   CAMERA_KEY, SELECT_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_TILES_H, boltAt, chunkRects, chunkScale, panCamera,
   GALAXY_LAYERS, OFFSCREEN_BUDGET, layerBytes, layerOffset, seeded,
-  clockText, deathText, fallLook, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
+  SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
 } from "./skimmerLogic";
 
 const sk = (id: string, x: number, y: number, o: Record<string, number> = {}) =>
@@ -86,32 +86,22 @@ describe("interpolation (C4)", () => {
   });
 });
 
-describe("the old fall look (v2: always called with 0)", () => {
-  it("is the identity at 0 (no falls in v2); the v1 curve stays until drawSkiff is reworked", () => {
-    expect(fallLook(0)).toMatchObject({ scale: 1, tilt: 0, dark: 0, shadow: 1, alpha: 1 });
-    const end = fallLook(1);
-    expect(end.scale).toBeCloseTo(0.4); expect(end.tilt).toBeCloseTo(Math.PI / 6); expect(end.dark).toBe(1);
-    expect(fallLook(0.5).shadow).toBe(0);
-    expect(fallLook(0.5).scale).toBeGreaterThan(0.4);
-  });
-});
-
 describe("death screen and HUD text", () => {
-  const causes = { bolt: { name: "arcane bolt", counter: "Strafe across its line" } };
+  const causes = { bolt: { name: "laser", counter: "Strafe across its line" } };
   it("names the killer and the cause, with the counter line", () => {
-    expect(deathText({ by: "Ann", bt: 1, w: "bolt" }, causes)).toEqual({ title: "Sunk by Ann's arcane bolt", counter: "Strafe across its line" });
-    expect(deathText({ by: "Me", bt: 0, w: "bolt", own: true }, causes).title).toBe("Sunk by your own arcane bolt");
-    expect(deathText(null, causes).title).toBe("Your skiff went down");
+    expect(deathText({ by: "Ann", bt: 1, w: "bolt" }, causes)).toEqual({ title: "Destroyed by Ann's laser", counter: "Strafe across its line" });
+    expect(deathText({ by: "Me", bt: 0, w: "bolt", own: true }, causes).title).toBe("Destroyed by your own laser");
+    expect(deathText(null, causes).title).toBe("Your ship was destroyed");
   });
   it("mana bar, clock, score and banner news", () => {
     expect(manaFrac(50, 100)).toBe(0.5); expect(manaFrac(150, 100)).toBe(1); expect(shotsLeft(39, 10)).toBe(3);
     expect(clockText(61.2, false)).toBe("1:02"); expect(clockText(0, true)).toBe("Sudden death");
-    expect(scoreText([2, 1])).toBe("Ember 2  ·  Verdigris 1");
-    expect(flagLine({ e: "taken", tm: 1, who: "Ann" })).toBe("Ann took the Verdigris banner");
-    expect(flagLine({ e: "returned", tm: 0, who: null })).toBe("The Ember banner went home");
+    expect(scoreText([2, 1])).toBe("Red 2  ·  Green 1");
+    expect(flagLine({ e: "taken", tm: 1, who: "Ann" })).toBe("Ann took the Green flag");
+    expect(flagLine({ e: "returned", tm: 0, who: null })).toBe("The Red flag went home");
   });
-  it("team dyes are the art brief's Ember and Verdigris", () => {
-    expect(DYES.slice(0, 2)).toEqual(["#a83a2a", "#93c07a"]);
+  it("team colours: red vs green (owner 2026-12-13)", () => {
+    expect(DYES.slice(0, 2)).toEqual(["#e0443a", "#43c85a"]);
   });
 });
 
@@ -263,6 +253,60 @@ function lockstep(rttMs: number, script: (tick: number) => [number, number], tic
   return { p, srv, gaps, grid };
 }
 
+/** 60 fps frames against a 30 Hz server at `rttMs`: drawn and server positions every frame. */
+function framed(rttMs: number, script: (ms: number) => [number, number], ms: number) {
+  const grid = new TileGrid(trace.grid);
+  const p = new OwnPredictor();
+  const srv = { x: 24 * 32, y: 9.5 * 32, vx: 0, vy: 0, seq: 0, mx: 0, my: 0 };
+  const up: { at: number; seq: number; mx: number; my: number }[] = [];
+  const down: { at: number; me: any }[] = [];
+  const out: { t: number; dx: number; dy: number; sx: number; sy: number; mx: number; my: number; still: boolean }[] = [];
+  let seq = 0, lmx = 0, lmy = 0, lastSend = -1e9, tick = 0, stillSince = 0;
+  p.reconcile(srv, 0, 0, grid, PHYS.speed);
+  for (let t = 0; t <= ms; t += 1000 / 60) {
+    const [mx, my] = script(t);
+    if (mx !== lmx || my !== lmy || t - lastSend >= 50) {
+      lmx = mx; lmy = my; lastSend = t; seq++;
+      p.input(seq, mx, my, t); up.push({ at: t + rttMs / 2, seq, mx, my });
+    }
+    while (tick * DT * 1000 <= t) { // server ticks up to now
+      const tt = tick * DT * 1000;
+      while (up.length && up[0].at <= tt) { const u = up.shift()!; srv.mx = u.mx; srv.my = u.my; srv.seq = u.seq; }
+      moveSkiff(srv, srv.mx, srv.my, PHYS.speed, grid);
+      if (tick % 2 === 1) down.push({ at: tt + rttMs / 2, me: { ...srv } });
+      tick++;
+    }
+    while (down.length && down[0].at <= t) p.reconcile(down.shift()!.me, p.hd, t, grid, PHYS.speed);
+    p.advance(1 / 60, grid, PHYS.speed);
+    if (mx || my || srv.vx || srv.vy) stillSince = t;
+    out.push({ t, dx: p.drawX(), dy: p.drawY(), sx: srv.x, sy: srv.y, mx, my, still: t - stillSince > rttMs + 300 });
+  }
+  return out;
+}
+
+describe("release gap (v2 step 7: the verifier's 'out of sync' note)", () => {
+  const check = (name: string, script: (ms: number) => [number, number], ms: number) => {
+    it(name, () => {
+      const f = framed(200, script, ms);
+      let stills = 0, maxStep = 0;
+      for (let i = 1; i < f.length; i++) {
+        const a = f[i - 1], b = f[i];
+        if (b.still) { stills++; expect(Math.hypot(b.dx - b.sx, b.dy - b.sy)).toBeLessThan(1); } // drawn = server while stopped
+        // no lurch: a frame's drawn step never beats full speed plus the settle speed (the old fold-in was ~6 px/frame extra)
+        const stp = Math.hypot(b.dx - a.dx, b.dy - a.dy);
+        maxStep = Math.max(maxStep, stp);
+      }
+      expect(stills).toBeGreaterThan(10);
+      expect(maxStep).toBeLessThanOrEqual((PHYS.speed + SETTLE_PXS) / 60 + 0.5);
+    });
+  };
+  // idle 500 ms (the round trip is known, as in play: inputs go out every 50 ms), move 600 ms, stand 1 s, move, stand
+  check("one press: stopped ship sits on the server within 1 px, and the next start doesn't lurch (200 ms RTT)",
+    (t) => (t < 500 ? [0, 0] : t < 1100 ? [1, 0] : t < 2100 ? [0, 0] : t < 2500 ? [0, 1] : [0, 0]), 3700);
+  check("rapid taps (80 ms taps, 60 ms gaps) then a stop: still within 1 px, no lurch",
+    (t) => (t < 500 ? [0, 0] : t < 1900 ? (t % 140 < 80 ? [1, 0] : [0, 0]) : t < 3100 ? [0, 0] : t < 3400 ? [-1, 0] : [0, 0]), 4500);
+});
+
 describe("own-skiff prediction: reconcile (C6)", () => {
   const zigzag = (k: number): [number, number] => (Math.floor(k / 20) % 2 ? [1, 0] : [0, 1]);
   it("at the live ping (~185 ms) the prediction agrees with the server: gaps stay a few px, never a snap", () => {
@@ -333,10 +377,16 @@ describe("own-skiff prediction: reconcile (C6)", () => {
     expect(p.drawX()).toBeCloseTo(x, 9); // this frame
     for (let i = 0; i < 30; i++) p.advance(1 / 60, grid, PHYS.speed);
     expect(p.drawX()).toBeCloseTo(x, 9); // and every frame after
-    // the server's own stop (a few px further, tick-aligned): the drawn ship still doesn't creep
-    p.reconcile({ x: p.x + 5, y: p.y, vx: 0, vy: 0, seq: 2 }, 0, 600, grid, PHYS.speed);
-    for (let i = 0; i < 30; i++) p.advance(1 / 60, grid, PHYS.speed);
-    expect(p.drawX()).toBeCloseTo(x, 9);
+    // the server's own stop (a few px further, tick-aligned): the drawn ship settles onto it gently (v2 step 7)
+    const sx = p.x + 5;
+    p.reconcile({ x: sx, y: p.y, vx: 0, vy: 0, seq: 2 }, 0, 600, grid, PHYS.speed);
+    let last = p.drawX();
+    for (let i = 0; i < 30; i++) {
+      p.advance(1 / 60, grid, PHYS.speed);
+      expect(Math.abs(p.drawX() - last)).toBeLessThanOrEqual(SETTLE_PXS / 60 + 1e-9); // never a lurch
+      last = p.drawX();
+    }
+    expect(Math.abs(p.drawX() - sx)).toBeLessThan(1);
     // moving again: the residue fades out
     p.input(3, 0, 1, 900);
     for (let i = 0; i < 12; i++) p.advance(1 / 60, grid, PHYS.speed);
