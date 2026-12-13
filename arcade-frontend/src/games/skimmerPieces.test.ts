@@ -10,7 +10,7 @@ vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
-    bar = { status: { style: {}, parentElement: null }, update() {} };
+    bar = { status: { style: {}, parentElement: null }, el: { append() {} }, update() {} };
     resources() {} scoreboard() {} select() {} fit() {} cameraAvailable() {} setTiles() {} destroy() {}
   },
 }));

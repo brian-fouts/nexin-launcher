@@ -151,6 +151,36 @@ export default function skimmer(c: GameCtx): GameClient {
   box.append(msgEl);
   shell.bar.status.style.display = "none";
   shell.bar.status.parentElement?.append(box);
+  // the scoreboard: team scores and each player's captures · kills/deaths, at the bottom panel's right end (never over
+  // the map); rows are reused, text set with textContent only
+  const board = document.createElement("div");
+  board.classList.add("sk-board");
+  board.style.cssText = "margin-left:auto;flex:none;width:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;" +
+    "font:600 11px system-ui,sans-serif;color:#e8e4da";
+  const boardHead = document.createElement("div");
+  boardHead.style.cssText = "font-size:13px;margin-bottom:2px";
+  const boardRows = document.createElement("div");
+  boardRows.style.cssText = "display:grid;grid-template-columns:1fr 1fr;column-gap:10px;row-gap:1px";
+  board.append(boardHead, boardRows);
+  shell.bar.el.append(board);
+  const rowEls: HTMLDivElement[] = [];
+  const paintBoard = (g: any, teams: string[]) => {
+    const head = scoreText(g.score, teams);
+    if (boardHead.textContent !== head) boardHead.textContent = head;
+    const rows = g.board as any[];
+    while (rowEls.length < rows.length) {
+      const d = document.createElement("div");
+      d.style.cssText = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+      boardRows.append(d); rowEls.push(d);
+    }
+    for (let i = 0; i < rowEls.length; i++) {
+      const r = rows[i], d = rowEls[i];
+      const t = r ? `${r.n}  ${r.c} · ${r.k}/${r.d}` : ""; // server bot names already end in "(bot)"
+      if (d.textContent !== t) d.textContent = t;
+      const col = r ? (r.id === g.me?.id ? "#ffffff" : FRINGE[r.tm] ?? "#ccc") : "";
+      if (d.style.color !== col) d.style.color = col;
+    }
+  };
   const msg = new MessageLine();
   let penLeft = "";
   const paintMsg = () => {
@@ -628,7 +658,7 @@ export default function skimmer(c: GameCtx): GameClient {
     ];
     if (me) res.push({ key: "kd", icon: "⚔", value: `${me.k}/${me.d}`, title: "kills / deaths" });
     shell.resources(res);
-    shell.scoreboard(g.board.map((r: any) => ({ name: r.n /* server bot names already end in "(bot)" */, color: DYES[r.tm], score: `${r.c} · ${r.k}/${r.d}`, me: r.id === me?.id })));
+    paintBoard(g, teams); // in the bottom HUD (fix round 1: the shared top-right scoreboard sat over the map)
     // bottom HUD: hull (red) and energy (blue), the selector, the message line
     const hpMax = st?.hp ?? 100, enMax = st?.mana_max ?? 100;
     const hp = me ? Math.max(0, me.hp) : 0, en = me ? me.mana : 0;
@@ -803,7 +833,7 @@ export default function skimmer(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointermove", pm);
       c.canvas.removeEventListener("pointerdown", pd);
       c.canvas.removeEventListener("contextmenu", cm);
-      box.remove();
+      box.remove(); board.remove();
       shell.destroy();
     },
   };

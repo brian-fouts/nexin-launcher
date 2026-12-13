@@ -142,8 +142,25 @@ describe("Skimmer Skirmish client", () => {
     client.state(view(meAlive), [], stat, 0);
     client.state(view(meAlive), [], undefined, 100);
     client.frame(400);
-    const names = boards[boards.length - 1].map((r: any) => r.name);
-    expect(names).toEqual(["Me", "<b>bot</b> (bot)"]);
+    const rows = (dom.hud.all("sk-board")[0] as any).children[1].children.map((d: any) => d.textContent);
+    expect(rows).toEqual(["Me  1 · 1/2", "<b>bot</b> (bot)  0 · 0/0"]);
+    expect((dom.hud.all("sk-board")[0] as any).children[0].textContent).toBe("Ember 1  ·  Verdigris 0");
+  });
+
+  it("fix round 1: nothing of Skimmer's sits over the map: the scoreboard is in the bottom panel, never the shared top-right one", () => {
+    client.state(view(meAlive), [], stat, 0);
+    client.state(view({ ...meAlive, alive: false, rs: 2, cause: { by: "Ann", bt: 1, w: "bolt" } }), [], undefined, 100);
+    client.frame(400);
+    expect(boards.length).toBe(0); // the shared overlay scoreboard is never used
+    // every element Skimmer adds to the HUD layer lives inside the bottom panel (the top bar is the shell's, above the canvas)
+    const cmdbar = dom.hud.all("cmdbar")[0] as any;
+    const inPanel = (n: any) => { for (let p = n; p; p = p.parent) if (p === cmdbar) return true; return false; };
+    for (const cls of ["sk-box", "sk-msg", "sk-board"]) {
+      const els = dom.hud.all(cls);
+      expect(els.length, cls).toBe(1);
+      expect(inPanel(els[0]), cls).toBe(true);
+    }
+    expect(dom.hud.children.filter((c: any) => c !== cmdbar).length).toBe(0); // no other node over the canvas
   });
 
   const msgText = () => dom.hud.all("sk-msg")[0].textContent as string;
