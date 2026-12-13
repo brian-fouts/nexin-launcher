@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { InviteButton, Matchup } from '../InviteButton'
+import { inviteUrl } from '../share'
 import {
   LAUNCHER_URL,
   canMove as canMoveIn,
@@ -42,6 +44,7 @@ export default function Checkers() {
   const [error, setError] = useState<string | null>(null)
 
   const url = websocketUrl(window.location, searchParams, import.meta.env.VITE_GAME_API_URL ?? '')
+  const invite = inviteUrl(searchParams.get('session_id'), LAUNCHER_URL)
 
   const connect = useCallback(() => {
     if (!url) return
@@ -404,17 +407,14 @@ export default function Checkers() {
               flexWrap: 'wrap',
             }}
           >
-            <span style={{ fontSize: '0.9375rem' }}>
-              <strong style={{ color: '#2d2d2d' }}>{state.players.black ?? '…'}</strong> (black) vs{' '}
-              <strong style={{ color: '#b91c1c' }}>{state.players.red ?? '…'}</strong> (red)
-              {state.watchers > 0 && <span style={{ color: 'var(--text-muted)' }}> · {state.watchers} watching</span>}
-            </span>
+            <Matchup black={state.players.black} red={state.players.red} watchers={state.watchers} />
             <span
               className={state.result || canMove ? 'badge badge-ok' : undefined}
               style={{ fontWeight: 600, color: state.result || canMove ? undefined : 'var(--text-muted)' }}
             >
               {statusText(state)}
             </span>
+            {state.state === 'waiting' && invite && <InviteButton url={invite} title="Play Checkers with me" />}
             {rematch === 'propose' && (
               <button type="button" onClick={() => send('rematch')} style={{ marginLeft: 'auto', fontWeight: 600 }}>
                 Rematch

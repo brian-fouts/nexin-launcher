@@ -288,6 +288,8 @@ link which lands a friend on that match, one click from joining.
 6. **game-dev · game-frontend (Checkers) + holdem-frontend: Invite button while waiting.** Checkers: "Waiting for
    an opponent…" in `pages/Checkers.tsx`; Hold'em: `Waiting` in `App.tsx`. Same S9 rules with `LAUNCHER_URL`.
    Tests in each: invite URL, non-UUID hides the button, hostile name renders as text.
+   *Done 2026-12-13:* "Invite friends" (`src/share.ts` + `InviteButton` in each; Hold'em's lobby moved to
+   `ui/Waiting.tsx`) shows "Link copied" for 2 s or a read-only link box. +0.44 KB / +0.46 KB gzip, no new deps.
 7. **game-dev · deploy.** Move "Share links: invite friends to games" from `Nexin` `next` to `new` under the
    deploy date in `matchmaker-frontend/src/updates/updatesData.ts`; `scripts/deploy.sh matchmaker-backend
    matchmaker-frontend arcade-frontend game-frontend holdem-frontend`; then `kubectl top` matchmaker-backend:
