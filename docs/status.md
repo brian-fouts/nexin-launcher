@@ -400,3 +400,9 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   `/games/castle-squabble`); `/join/<uuid>` stays for sessions. `GET /api/v2/games` and `games/<slug>` return `slug`,
   invite info returns `game_slug`; same-name games get `-2`; old `/games/<game_id>` links still work and the page
   redirects to the slug. Code: `registry.slugify/game_slugs/resolve_game`, `share.gamePath`.
+
+## 2026-12-13: launcher lobby rosters, sharing, listing pictures, synopsis (live)
+- matchmaker-spec §10 sharing, §11 listing pictures (12/12 incl. Skimmer), §13 lobby rosters (steps 1-9), §14 how-to-play synopsis + phone layout: all live and live-verified.
+- Live tags: matchmaker-backend d77689ab7b5b, arcade/checkers/holdem frontends + arcade-backend 137cc87669d6, game/holdem/TD backends f9f729050f17.
+- §13 step 8: matchmaker refuses creatable registrations without `lobby` (draining old releases allowed, drain-only). Kill switch: env NEXIN_REQUIRE_LOBBY=0.
+- Open (cosmetic): Checkers "Back to games" link low contrast; Hold'em "Blinds go up every: 10" has no unit; with a blocked clipboard the share link box covers a wrapped game name.
