@@ -1,5 +1,5 @@
 import { play } from "../audio";
-import { blendById, color, fit, fmtTime, Snapshots, type Fit } from "../util";
+import { blendById, color, fit, Snapshots, type Fit } from "../util";
 import { drawFloor, drawPotion, drawWall } from "./bountyArt";
 import { drawFog } from "./chonkFog";
 import { slashSegments } from "./bountyStab";
@@ -7,6 +7,7 @@ import type { ModelLayer } from "./modelLayer";
 import { BOUNTY_ROSTER, bountyCast } from "./modelLayerLogic";
 import { arenaInput } from "./input";
 import { Hud } from "./hud";
+import { BOUNTY_VERBS, bountyBoardRows, bountyStatusTitle, bountyTimer, bountyVerb } from "./bountyHud";
 import { drawQueue } from "./queuePath";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -22,6 +23,8 @@ export default function bounty(c: GameCtx): GameClient {
   // 2026-12-12: WASD only moves ("s is bound to wasd down"), so Bounty's Stop is X (free: WASD walk, Space dash, Q cloak,
   // E decoy, C camera)
   const shell = new Hud(c, { game: "bounty-hunters", onStop: () => input?.act("stop"), stopKey: BOUNTY_STOP_KEY });
+  // the verbs live in the bottom panel, not drawn over the map (owner: "nothing on top of the map unless the hud is already full")
+  if (c.role === "player") shell.setTiles(BOUNTY_VERBS.map((v) => ({ ...v, onClick: () => input?.act(v.key) })));
   // the hunters are Menagerie monsters (owner: "the assasins game needs to use the monsters, just like every other game")
   let cast: ModelLayer | null = null, destroyed = false, lastT = 0;
   import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) cast = new ModelLayer(BOUNTY_ROSTER, 3000, 2); }).catch(() => { /* 2D stays */ });
@@ -135,32 +138,23 @@ export default function bounty(c: GameCtx): GameClient {
       if (mineNow?.q?.length) drawQueue(g2, mineNow.x, mineNow.y, mineNow.q, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
-      hud(g2, g, w, h);
+      hud(g);
     },
     destroy() { destroyed = true; input?.destroy(); cast?.dispose(); shell.destroy(); },
   };
 
-  function hud(g2: CanvasRenderingContext2D, g: any, w: number, h: number) {
-    label(g2, `First to ${g.limit} · ${fmtTime(g.tl - g.t)}`, w / 2, 24, 16);
-    g.board.forEach((r: any, i: number) => {
-      label(g2, `${r.b ? "👑 " : ""}${r.n}  ${r.s}  (${r.k}/${r.d})${r.st >= 2 ? "  🔥" + r.st : ""}`, w - 14, 24 + i * 19, 13,
-        r.id === g.me?.id ? "#fff" : color(r.c), "right");
-    });
+  /** Everything around the map goes in the shared HUD; nothing is drawn over the play area. */
+  function hud(g: any) {
     const me = g.me;
     const row = g.board.find((r: any) => r.id === me?.id);
-    shell.resources(row ? [{ key: "score", icon: "🏆", value: `${row.s}/${g.limit}`, title: "your score / to win" }, { key: "kills", icon: "🗡", value: `${row.k}/${row.d}`, title: "kills / deaths" },
-      { key: "streak", icon: "🔥", value: row.st }] : []);
-    shell.select(row ? { title: `${row.b ? "👑 " : ""}${row.n}${me.alive ? "" : " (down)"}`, rows: [["Score", String(row.s)], ["Kills / deaths", `${row.k}/${row.d}`], ["Streak", String(row.st)]],
-      hint: `right-click: walk · shift queues · ${BOUNTY_STOP_KEY.toUpperCase()} stops` } : { title: "Watching" });
-    if (!me) { label(g2, "Watching", 14, h - 16, 14, "#9aa0b8", "left"); return; }
-    if (!me.alive) label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, h / 2, 26, "#ffd166");
-    const items: [string, string, number][] = [["Click", "Dagger", me.cd.fire], ["Space", "Dash", me.cd.dash], ["Q", "Cloak", me.cd.cloak], ["E", "Decoy", me.cd.decoy]];
-    items.forEach(([key, name, cd], i) => {
-      const x = 20 + i * 110, y = h - 50;
-      g2.fillStyle = cd > 0 ? "rgba(40,44,60,.85)" : "rgba(232,176,74,.9)";
-      g2.fillRect(x, y, 100, 36);
-      label(g2, cd > 0 ? `${name} ${cd.toFixed(1)}` : name, x + 50, y + 16, 13, cd > 0 ? "#9aa0b8" : "#1a1a1a", "center", false);
-      label(g2, key, x + 50, y + 31, 10, cd > 0 ? "#777" : "#3b2a00", "center", false);
-    });
+    shell.resources([
+      ...(row ? [{ key: "score", icon: "🏆", value: `${row.s}/${g.limit}`, title: "your score / to win" }, { key: "kills", icon: "🗡", value: `${row.k}/${row.d}`, title: "kills / deaths" },
+        { key: "streak", icon: "🔥", value: row.st, title: "kill streak (3+ carries the bounty)" }] : []),
+      bountyTimer(g),
+    ]);
+    shell.select({ title: bountyStatusTitle(me, row), rows: bountyBoardRows(g.board, me?.id),
+      hint: me ? `right-click: walk · shift queues · ${BOUNTY_STOP_KEY.toUpperCase()} stops` : undefined });
+    if (!me) return;
+    for (const v of BOUNTY_VERBS) shell.bar.update(v.key, bountyVerb(v.key, me));
   }
 }
