@@ -319,6 +319,10 @@ header to directly under the name + how-to-play line, above the match list. Beha
 touch share sheet, copy-box fallback). At 360 px the actions wrap to their own right-aligned line, no horizontal
 overflow (checked in headless Chrome, link box open). Tests: `GamePage.test.tsx` (icon + aria-label, order
 header -> synopsis -> Create -> list, phone CSS).
+*Fix 2026-12-13 (verifier):* at 360/390 px the actions had dropped to a second row. Now the name row never wraps:
+the name shrinks and wraps onto more lines, the actions stay beside it (Share icon far right), Give feedback is a
+40 px speech-bubble icon below 480 px (aria-label/title kept), and "Link copied" / the link box float under the
+Share icon. Checked in headless Chrome at 360/390/800 px with "Skimmer Skirmish": one row, no overflow.
 
 **Done means (verifier, live site, two browsers):**
 - `matchmaker.loki-console.com/games/<id>`: Share copies that URL (desktop); opening it in a fresh browser shows the match list.

@@ -116,18 +116,35 @@ describe('GamePage', () => {
     expect(!!(form.compareDocumentPosition(screen.getByRole('list', { name: 'Sessions' })) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
   })
 
-  it('phone (360 px) CSS: header wraps, actions stay right, icon >= 40 px, share box shrinks', () => {
+  it('phone (360 px) CSS: actions stay on the name row, name wraps, icons >= 40 px, Give feedback compact < 480 px', () => {
     // @ts-ignore: Node global (vitest runs in Node)
     const css: string = readFileSync(`${process.cwd()}/src/index.css`, 'utf8')
-    const rule = (sel: string) => css.match(new RegExp(`\\${sel}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
-    expect(rule('.v2-row')).toContain('flex-wrap: wrap')
-    expect(rule('.v2-game-name')).toMatch(/min-width: 0;.*overflow-wrap: anywhere/s)
-    expect(rule('.v2-head-actions')).toMatch(/margin-left: auto/)
-    expect(rule('.v2-head-actions')).toMatch(/flex-wrap: wrap/)
-    expect(rule('.v2-head-actions')).toMatch(/max-width: 100%/)
-    expect(rule('.v2-icon-btn')).toMatch(/min-width: 40px/)
-    expect(rule('.v2-icon-btn')).toMatch(/min-height: 40px/)
-    expect(rule('.v2-share-box')).toMatch(/max-width: 100%/)
+    const rule = (sel: string, src = css) => src.match(new RegExp(`\\${sel}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+    expect(rule('.v2-game-head')).toContain('flex-wrap: nowrap')
+    expect(rule('.v2-game-name')).toMatch(/flex: 1 1 auto;.*min-width: 0;.*overflow-wrap: anywhere/s)
+    expect(rule('.v2-head-actions')).toMatch(/flex-wrap: nowrap/)
+    expect(rule('.v2-head-actions')).toMatch(/flex: 0 0 auto/)
+    expect(rule('.v2-icon-btn')).toMatch(/min-width: 40px;.*min-height: 40px/s)
+    expect(rule('.v2-share-pop')).toMatch(/position: absolute/)
+    expect(rule('.v2-share-box')).toMatch(/max-width: calc\(100vw - 4rem\)/)
+    expect(rule('.v2-share-box.v2-share-pop')).toMatch(/width: min\(22rem, calc\(100vw - 4rem\)\)/)
+    expect(rule('.v2-fb-icon')).toMatch(/display: none/)
+    const phone = css.slice(css.indexOf('@media (max-width: 480px) {\n  .v2-fb-text'))
+    expect(phone.length).toBeGreaterThan(0)
+    expect(rule('.v2-fb-text', phone)).toMatch(/display: none/)
+    expect(rule('.v2-fb-icon', phone)).toMatch(/display: block/)
+    expect(rule('.v2-fb-btn', phone)).toMatch(/min-width: 40px;.*min-height: 40px/s)
+  })
+
+  it('Give feedback keeps its name as aria-label/title and carries the phone icon; actions sit in the name row', async () => {
+    handler = signedIn
+    renderPage()
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Checkers' })
+    const fb = screen.getByRole('button', { name: 'Give feedback' })
+    expect(fb.getAttribute('title')).toBe('Give feedback')
+    expect(fb.querySelector('[data-testid="feedback-icon"]')).toBeTruthy()
+    expect(h1.parentElement!.contains(fb)).toBe(true)
+    expect(h1.parentElement!.contains(screen.getByRole('button', { name: 'Share' }))).toBe(true)
   })
 
   it('Give feedback opens the form for this game and sends game feedback', async () => {

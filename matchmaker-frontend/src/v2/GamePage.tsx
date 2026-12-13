@@ -46,7 +46,12 @@ export default function GamePage() {
           <div className="v2-row v2-game-head">
             <h1 className="v2-game-name">{g.name}</h1>
             <span className="v2-head-actions">
-              <button type="button" onClick={() => setGiving((v) => !v)} aria-expanded={giving}>Give feedback</button>
+              {/* text on wide screens, a compact icon below 480 px so the actions stay on the name row */}
+              <button type="button" className="v2-fb-btn" aria-label="Give feedback" title="Give feedback"
+                onClick={() => setGiving((v) => !v)} aria-expanded={giving}>
+                <span className="v2-fb-text">Give feedback</span>
+                <FeedbackIcon />
+              </button>
               <ShareButton icon label="Share" url={gameUrl(window.location.origin, g.slug)} title={`Play ${g.name} on Nexin`} />
             </span>
           </div>
@@ -130,11 +135,12 @@ export function ShareButton({ label, url, title, icon }: { label: string; url: s
   }, [result])
   const onClick = () => void shareLink(url, title).then(setResult)
   return (
-    <span className="v2-share">
-      {result === 'copied' && <span role="status" className="v2-muted">Link copied</span>}
+    <span className={icon ? 'v2-share v2-share-icon' : 'v2-share'}>
+      {/* icon mode: the feedback floats under the icon (v2-share-pop) so the header row never grows */}
+      {result === 'copied' && <span role="status" className={icon ? 'v2-muted v2-share-pop' : 'v2-muted'}>Link copied</span>}
       {result === 'manual' && (
         <input readOnly aria-label={`${label} link`} value={url} size={Math.min(url.length, 40)} autoFocus
-          className="v2-share-box" onFocus={(e) => e.currentTarget.select()} />
+          className={icon ? 'v2-share-box v2-share-pop' : 'v2-share-box'} onFocus={(e) => e.currentTarget.select()} />
       )}
       {icon ? (
         <button type="button" className="v2-icon-btn" aria-label={label} title={label} onClick={onClick}>
@@ -144,6 +150,16 @@ export function ShareButton({ label, url, title, icon }: { label: string; url: s
         <button type="button" onClick={onClick}>{label}</button>
       )}
     </span>
+  )
+}
+
+/** Speech bubble for Give feedback on phones (hidden by CSS on wide screens). Inline, currentColor. */
+export function FeedbackIcon() {
+  return (
+    <svg className="v2-fb-icon" data-testid="feedback-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M4 5h16v11H9l-5 4z" />
+    </svg>
   )
 }
 
