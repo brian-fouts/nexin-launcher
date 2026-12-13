@@ -16,6 +16,7 @@ class FakeMatchmaker:
         self.tickets, self.completed, self.calls = {}, [], []
         self.gs = None
         self.offers = {}
+        self.single = False  # rematch: only one human was in the game (a bot game): the new session comes at once
 
     def __call__(self, method, url, body, headers):
         path = url.split("/api/v2/", 1)[1]
@@ -32,6 +33,13 @@ class FakeMatchmaker:
         if path.endswith("/complete"):
             self.completed.append((path.split("/")[2], body["reason"]))
             return 204, {}
+        if path.endswith("/rematch") and self.single:
+            status, created = self.gs.handle_control({"Authorization": f"Bearer {self.gs.control_token}"},
+                                                     {"creator": body["proposer"]})
+            new = created["session_id"]
+            pid = body["proposer"]["identity_id"]
+            return 201, {"session_id": new, "watcher_urls": [],
+                         "tickets": {pid: f"https://game.loki-console.com/checkers?ticket={pid}-2&session_id={new}"}}
         if path.endswith("/rematch"):
             self.offers["o1"] = {"accepted": [body["proposer"]["identity_id"]]}
             return 201, {"offer_id": "o1", "expires_at": 9e9}

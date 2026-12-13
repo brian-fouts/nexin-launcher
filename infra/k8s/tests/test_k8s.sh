@@ -35,6 +35,9 @@ check "backend probes send Host: localhost (ALLOWED_HOSTS)" "" \
   "$(q "$PODS | select(.name | $BACKEND) | .spec.containers[0] | (.readinessProbe, .livenessProbe) | select(.httpGet.httpHeaders[0].value != \"localhost\") | .httpGet.path")"
 check "game-backend: only migrate runs before it starts (it registers itself)" "migrate" \
   "$(q "$PODS | select(.name == \"game-backend\") | [.spec.initContainers[].name] | join(\" \")")"
+check "game-backend: CPU limit 1000m (bot search), requests 100m/192Mi, memory limit 512Mi (checkers-lobby R1)" \
+  "1000m 512Mi 100m 192Mi" \
+  "$(q "$PODS | select(.name == \"game-backend\") | .spec.containers[0].resources | \"\\(.limits.cpu) \\(.limits.memory) \\(.requests.cpu) \\(.requests.memory)\"")"
 check "game-backend CONTROL_URL is in-cluster" "http://game-backend.checkers:8001/internal/" \
   "$(q '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("game-backend-config"))) | .data.CONTROL_URL')"
 check "checkers players are sent to checkers.loki-console.com" "https://checkers.loki-console.com" \

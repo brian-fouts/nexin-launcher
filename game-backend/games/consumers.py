@@ -10,9 +10,14 @@ Client messages: {"type": "side", "side": "black"|"red"}, {"type": "start"} (lob
 {"type": "move", "from": [r, c], "to": [r, c]}, {"type": "rematch"}, {"type": "rematch_accept"}.
 Server messages: {"type": "state", …}, {"type": "error", "message"}, {"type": "redirect", "url"} (rematch).
 No identity id is ever sent: the lobby names seats by colour, with `you`/`host` flags (L4).
+Bot (games/bot.py, CTO B1-B6): after a ~0.7 s pause its search runs on _BOT_POOL, never on the event loop. Each
+session counts plies; at most one pending bot task per session, owned by no consumer, cancelled when the game ends
+or closes; its move is applied only if nothing changed meanwhile, through the same rules helper as human moves.
 """
 import asyncio
 import logging
+import random
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs
 
 from asgiref.sync import async_to_sync, sync_to_async
@@ -21,7 +26,7 @@ from channels.layers import get_channel_layer
 
 from nexin_game import MatchmakerError, SeatError
 
-from . import nexin
+from . import bot, nexin
 from .checkers import apply_move, board_to_state, game_result, get_all_moves, get_valid_jumps
 
 log = logging.getLogger(__name__)
@@ -35,6 +40,14 @@ _channels: dict[str, dict] = {}
 # session_id -> the empty-lobby timer (loop.call_later handle), at most one per session (CTO D1).
 _lobby_timers: dict[str, asyncio.TimerHandle] = {}
 _background: set = set()  # strong refs to fire-and-forget tasks
+BOT_PAUSE_SECONDS = 0.7  # the bot "thinks" this long before it searches (asyncio.sleep, not in the thread)
+BOT_HOP_SECONDS = 0.35  # between the hops of a bot multi-jump, so players see each one
+# The bot's search pool: its own threads, not Django's sync thread nor the matchmaker-call threads (B1). At most 2
+# searches per pod at once; further bot turns queue here.
+_BOT_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="checkers-bot")
+# session_id -> the pending bot task (at most one per session, B4)
+_bot_tasks: dict[str, asyncio.Task] = {}
+new_rng = random.Random  # the bot's rng per turn; tests replace it with a seeded one (B6)
 
 
 def _group(session_id: str) -> str:
@@ -86,7 +99,7 @@ def start_wait(session, clock) -> float:
 
 
 def seat_bot(session, color: str) -> None:
-    """An open seat at Start gets the bot. Step 2 (games/bot.py) makes it move; this only claims the seat."""
+    """An open seat at Start gets the bot; schedule_bot (after Start and after every move) makes it play."""
     session.data["bot"] = color
 
 
@@ -121,6 +134,103 @@ async def _expire_lobby(session_id: str) -> None:
         await get_channel_layer().group_send(_group(session_id), {"type": "checkers_state"})  # watchers
     except Exception as e:  # never let a timer task blow up the loop
         log.warning("empty lobby %s: %s", session_id, e)
+
+
+# ------------------------------------------------------------------------------------ rules (humans and the bot)
+def play_hop(session, color, fr, fc, tr, tc) -> bool:
+    """Apply one hop for `color` if it is legal right now; the single rules path for humans and the bot (B5)."""
+    st = session.data
+    if phase(session) != "playing" or session.state != "in_progress" or st.get("result"):
+        return False
+    if color is None or color != st["current_turn"]:
+        return False
+    if st.get("must_continue") and (fr, fc) != tuple(st["must_continue"]):
+        return False
+    if not any(tuple(m[:4]) == (fr, fc, tr, tc) for m in get_all_moves(st["board"], color)):
+        return False
+    st["board"], jumped = apply_move(st["board"], fr, fc, tr, tc)
+    st["must_continue"] = (tr, tc) if jumped and get_valid_jumps(st["board"], tr, tc) else None
+    if not st["must_continue"]:
+        st["current_turn"] = "red" if color == "black" else "black"
+    st["ply"] = st.get("ply", 0) + 1
+    return True
+
+
+async def finish_if_over(session) -> None:
+    """After a hop: end the game if it is won or stalemated (completes the session, stops the bot)."""
+    st = session.data
+    result = game_result(st["board"], st["current_turn"])
+    if not result:
+        return
+    outcome, winner = result
+    reason = f"{seat_name(session, winner) or winner} won" if outcome == "won" else "stalemate"
+    st["result"] = {"reason": reason, "winner": winner}
+    st["phase"] = "ended"
+    cancel_bot(session.session_id)
+    await _offthread(nexin.get().complete, session.session_id, reason)
+
+
+async def broadcast(session_id: str) -> None:
+    await get_channel_layer().group_send(_group(session_id), {"type": "checkers_state"})
+
+
+# ------------------------------------------------------------------------------------ bot
+def _bot_may_move(session, ply) -> bool:
+    """B4: still playing, no result, the bot's turn, and nothing moved since the task was scheduled."""
+    st = session.data
+    return (phase(session) == "playing" and session.state == "in_progress" and not st.get("result")
+            and st.get("bot") is not None and st["current_turn"] == st["bot"] and st.get("ply", 0) == ply)
+
+
+def schedule_bot(session) -> None:
+    """If it is the bot's turn, start its (single) pending task. Called after Start and after every move."""
+    sid = session.session_id
+    if sid in _bot_tasks or not _bot_may_move(session, session.data.get("ply", 0)):
+        return
+    task = asyncio.get_running_loop().create_task(_bot_turn(sid, session.data.get("ply", 0)))
+    _bot_tasks[sid] = task
+    task.add_done_callback(lambda t: _bot_tasks.pop(sid, None) if _bot_tasks.get(sid) is t else None)
+
+
+def cancel_bot(session_id: str) -> None:
+    task = _bot_tasks.pop(session_id, None)
+    if task and task is not asyncio.current_task():
+        task.cancel()
+
+
+def cancel_bot_threadsafe(session_id: str) -> None:
+    """From the SDK heartbeat thread (the matchmaker closed the session)."""
+    task = _bot_tasks.get(session_id)
+    if task:
+        task.get_loop().call_soon_threadsafe(cancel_bot, session_id)
+
+
+async def _bot_turn(session_id: str, ply: int) -> None:
+    try:
+        await asyncio.sleep(BOT_PAUSE_SECONDS)
+        session = nexin.get().get(session_id)
+        if not session or not _bot_may_move(session, ply):
+            return
+        st = session.data
+        board = [row[:] for row in st["board"]]
+        path = await asyncio.get_running_loop().run_in_executor(
+            _BOT_POOL, bot.choose_move, board, st["bot"], st.get("must_continue"), new_rng())
+        for i, hop in enumerate(path or []):
+            session = nexin.get().get(session_id)
+            if not session or not _bot_may_move(session, ply):
+                return  # stale: the game ended, closed or moved on meanwhile (B4)
+            if not play_hop(session, st["bot"], *hop):
+                log.warning("bot move %r refused in %s", hop, session_id)
+                return
+            ply = st["ply"]
+            await finish_if_over(session)
+            await broadcast(session_id)
+            if i + 1 < len(path):
+                await asyncio.sleep(BOT_HOP_SECONDS)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # never let the bot take the loop down
+        log.exception("bot turn in %s failed", session_id)
 
 
 class CheckersConsumer(AsyncJsonWebsocketConsumer):
@@ -238,6 +348,7 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         gs.mark_started(session.session_id)
         st["phase"] = "playing"
         await self._broadcast()
+        schedule_bot(session)  # a bot on Black moves first
 
     # ------------------------------------------------------------------------------------ game
     def _color(self, session) -> str | None:
@@ -246,38 +357,17 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         return None
 
     async def _move(self, content):
-        gs = nexin.get()
-        session = gs.get(self.seat.session_id)
-        st = session.data
-        if phase(session) != "playing" or session.state != "in_progress" or st.get("result"):
-            return
-        color = self._color(session)
-        if color != st["current_turn"]:
-            return
+        session = nexin.get().get(self.seat.session_id)
         try:
             fr, fc = (int(v) for v in content.get("from"))
             tr, tc = (int(v) for v in content.get("to"))
         except (TypeError, ValueError):
             return
-        if st.get("must_continue") and (fr, fc) != tuple(st["must_continue"]):
+        if not play_hop(session, self._color(session), fr, fc, tr, tc):
             return
-        if not any(tuple(m[:4]) == (fr, fc, tr, tc) for m in get_all_moves(st["board"], color)):
-            return
-        st["board"], jumped = apply_move(st["board"], fr, fc, tr, tc)
-        st["must_continue"] = (tr, tc) if jumped and get_valid_jumps(st["board"], tr, tc) else None
-        if not st["must_continue"]:
-            st["current_turn"] = "red" if color == "black" else "black"
-        result = game_result(st["board"], st["current_turn"])
-        if result:
-            outcome, winner = result
-            if outcome == "won":
-                reason = f"{seat_name(session, winner) or winner} won"
-            else:
-                reason = "stalemate"
-            st["result"] = {"reason": reason, "winner": winner}
-            st["phase"] = "ended"
-            await _offthread(gs.complete, session.session_id, reason)
+        await finish_if_over(session)
         await self._broadcast()
+        schedule_bot(session)
 
     # --------------------------------------------------------------------------------- rematch
     async def _rematch(self):
@@ -290,6 +380,10 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
                                      watchers_allowed=session.watchers_allowed)
         except MatchmakerError as e:
             await self.send_json({"type": "error", "message": e.detail or "Rematch isn't possible right now."})
+            return
+        cancel_bot(session.session_id)
+        if offer.get("tickets"):  # one human (a bot game): the matchmaker made the new session at once
+            await self._send_rematch(session, offer)
             return
         session.data["rematch"] = {"offer_id": offer["offer_id"], "from_id": self.seat.identity_id,
                                    "from": self.seat.name, "expires_at": offer["expires_at"]}
@@ -310,6 +404,9 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
             return
         if result.get("waiting"):
             return
+        await self._send_rematch(session, result)
+
+    async def _send_rematch(self, session, result):
         watchers = [ch for ch, seat in _channels.get(session.session_id, {}).items() if seat.role == "watcher"]
         await self.channel_layer.group_send(_group(session.session_id), {
             "type": "checkers_rematch", "tickets": result.get("tickets") or {},

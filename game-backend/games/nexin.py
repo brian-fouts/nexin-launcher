@@ -18,9 +18,11 @@ _server: GameServer | None = None
 def new_state() -> dict:
     # phase: lobby (seats open, host picks sides, Start) -> playing -> ended (docs/checkers-design.md §1).
     # colors: identity id -> "black"|"red" (never sent to clients); bot: the colour a bot plays, else None;
-    # lobby_since: server clock when the current host took the host seat (Start grace runs from it).
+    # lobby_since: server clock when the current host took the host seat (Start grace runs from it);
+    # ply: hops played so far (the bot drops a search result if it changed meanwhile, CTO B4).
     return {"board": initial_board(), "current_turn": "black", "must_continue": None, "result": None,
-            "rematch": None, "phase": "lobby", "host": None, "lobby_since": None, "colors": {}, "bot": None}
+            "rematch": None, "phase": "lobby", "host": None, "lobby_since": None, "colors": {}, "bot": None,
+            "ply": 0}
 
 
 def _on_create(session):
@@ -29,7 +31,8 @@ def _on_create(session):
 
 def _on_close(session, reason):
     # The matchmaker closed it (15-min rule); tell anyone still watching.
-    from .consumers import broadcast_sync
+    from .consumers import broadcast_sync, cancel_bot_threadsafe
+    cancel_bot_threadsafe(session.session_id)
     broadcast_sync(session.session_id)
 
 
