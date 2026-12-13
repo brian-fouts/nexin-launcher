@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Heights, Ring, PREFS_KEY, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Slots, feedKind, flagGood, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
-import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
+import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, withoutBodies, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
 
 const grid = ["####", "#01#", "#ab#", "####"];
@@ -286,5 +286,17 @@ describe("the base shop popover (owner: never buy from the bar where you use thi
     expect(inBoth).toEqual([]);
     expect([sup.key, arm.key]).toEqual(["b", "c"]);
     expect([...sup.items, ...arm.items].every((i) => !i.hot)).toBe(true); // a click buys; no buy/gun hotkeys
+  });
+});
+
+describe("bodies until step 3 draws them", () => {
+  it("drops dead entries from p and keeps the rest of the view", () => {
+    const g = { t: 10, p: [{ id: "a", hp: 100 }, { id: "b", n: "B", tm: 1, x: 1, y: 2, a: 0, dead: 1 }], me: { id: "a" } };
+    const out = withoutBodies(g);
+    expect(out.p.map((p) => p.id)).toEqual(["a"]);
+    expect(out.me).toBe(g.me);
+    expect(g.p).toHaveLength(2);
+    const live = { p: [{ id: "a" }] };
+    expect(withoutBodies(live)).toBe(live);
   });
 });

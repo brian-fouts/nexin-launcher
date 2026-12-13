@@ -334,3 +334,10 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
     p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
   });
 }
+
+/** Bodies (`dead: 1` entries in `p`, feedback d09785f7) are dropped until step 3 draws them: the dead vanish as before,
+ *  so nothing renders, targets or plays a sound for them. */
+export function withoutBodies<G extends { p?: readonly any[] }>(g: G): G {
+  if (!g?.p || !g.p.some((p) => p.dead)) return g;
+  return { ...g, p: g.p.filter((p) => !p.dead) };
+}

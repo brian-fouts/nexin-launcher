@@ -15,7 +15,7 @@ import type { Tile } from "./commandBar";
 import {
   GADGET_ICON, MoveLatch, CliffToast, PLATE_LIFT, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GUN_ICON,
   SLOT_COUNT, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Prefs, type Slots, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
-  killLine, feedKind, flagGood, type Static,
+  killLine, feedKind, flagGood, withoutBodies, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { SlotDrag } from "./flintlockSlots";
@@ -232,6 +232,7 @@ export default function flintlock(c: GameCtx): GameClient {
         tilesBuilt = false;
         say(`${st.arena}: ${st.blurb}`);
       }
+      g = withoutBodies(g);
       snaps.push(g, now);
       lastG = g;
       const me = g.me;
