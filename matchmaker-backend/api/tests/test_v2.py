@@ -155,6 +155,56 @@ def test_singleton_reregistration_replaces_old_server():
     assert len(REGISTRY.servers) == 1
 
 
+# ------------------------------------------------------------------- friendly game URLs (owner 2026-12-13)
+@pytest.mark.parametrize("name,slug", [
+    ("Checkers", "checkers"), ("Castle Squabble", "castle-squabble"), ("  Hold'em!! ", "hold-em"),
+    ("Tower Defense 2", "tower-defense-2"), ("!!!", "game"), ("X" * 100, "x" * 64),
+    ("12345678-1234-1234-1234-123456789abc", "game-12345678-1234-1234-1234-123456789abc"),
+])
+def test_slugify(name, slug):
+    assert reg.slugify(name) == slug
+    assert not views.UUID_RE.fullmatch(reg.slugify(name))  # UUIDs in URLs are for sessions only
+
+
+@pytest.mark.django_db
+def test_games_list_and_detail_by_slug(checkers, game_api):
+    assert [g["slug"] for g in browser().get("/api/v2/games").json()] == ["checkers"]
+    detail = browser().get("/api/v2/games/checkers")
+    assert detail.status_code == 200
+    assert (detail.json()["game_id"], detail.json()["slug"]) == (checkers["game_id"], "checkers")
+    assert browser().get("/api/v2/games/Checkers").status_code == 200  # case-insensitive
+    created = browser("A").post("/api/v2/games/checkers/sessions", {}, format="json")
+    assert created.status_code == 201 and game_api["calls"]
+
+
+@pytest.mark.django_db
+def test_old_game_id_links_still_resolve(checkers):
+    r = browser().get(f"/api/v2/games/{checkers['game_id']}")
+    assert r.status_code == 200 and r.json()["slug"] == "checkers"
+
+
+@pytest.mark.django_db
+def test_unknown_slug_is_404(checkers):
+    assert browser().get("/api/v2/games/chess").status_code == 404
+    assert browser("A").post("/api/v2/games/chess/sessions", {}, format="json").status_code == 404
+
+
+@pytest.mark.django_db
+def test_same_name_games_get_distinct_slugs(checkers, clock):
+    clock.t += 1
+    other = make_app("Checkers")
+    assert register(app_client(other)).status_code == 201
+    slugs = {g["game_id"]: g["slug"] for g in browser().get("/api/v2/games").json()}
+    assert slugs == {checkers["game_id"]: "checkers", str(other.app_id): "checkers-2"}  # first registered keeps it
+    assert browser().get("/api/v2/games/checkers-2").json()["game_id"] == str(other.app_id)
+
+
+@pytest.mark.django_db
+def test_dead_game_slug_is_404(checkers, clock):
+    clock.t += reg.SERVER_TTL_SECONDS + 1
+    assert browser().get("/api/v2/games/checkers").status_code == 404
+
+
 # ------------------------------------------------------------------------------------------- privacy
 @pytest.mark.django_db
 def test_launcher_responses_leak_no_internal_addresses(checkers, game_api):
@@ -782,8 +832,9 @@ def test_session_info_waiting_match_anonymous(checkers, uuid_game_api):
     r = _info(browser(), sid)
     assert r.status_code == 200 and r["Cache-Control"] == "no-store"
     body = r.json()
-    assert set(body) == {"game_id", "game_name", "mode", "session"}
+    assert set(body) == {"game_id", "game_slug", "game_name", "mode", "session"}
     assert (body["game_id"], body["game_name"], body["mode"]) == (checkers["game_id"], "Checkers", "creatable")
+    assert body["game_slug"] == "checkers"
     s = body["session"]
     assert set(s) == SESSION_KEYS
     assert s["session_id"] == sid and s["state"] == "waiting"
@@ -821,7 +872,7 @@ def test_session_info_rostered_viewer_can_resume(checkers, uuid_game_api):
     ia, ib = a.me["identity_id"], b.me["identity_id"]
     beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=[ib], state="in_progress"))
     r = _info(a, sid)
-    assert set(r.json()) == {"game_id", "game_name", "mode", "session"}
+    assert set(r.json()) == {"game_id", "game_slug", "game_name", "mode", "session"}
     assert set(r.json()["session"]) == SESSION_KEYS
     assert r.json()["session"]["actions"]["resume"] is True
 
@@ -833,7 +884,7 @@ def test_session_info_complete_and_unknown_same_404(checkers, uuid_game_api, clo
     checkers["c"].post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "A won"}, format="json")
     r = _info(browser(), sid)
     assert r.status_code == 404 and r["Cache-Control"] == "no-store"
-    assert r.json() == {**ENDED, "game_id": checkers["game_id"]}  # the game is still live: link to it
+    assert r.json() == {**ENDED, "game_id": checkers["game_id"], "game_slug": "checkers"}  # still live: link to it
     unknown = _info(browser(), str(uuid.uuid4()))
     assert unknown.status_code == 404 and unknown.json() == ENDED
     clock.t += reg.SERVER_TTL_SECONDS + 1  # game gone: no game_id

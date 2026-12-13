@@ -9,6 +9,7 @@ All public methods take `now` (seconds, float) so tests control time. Thread-saf
 """
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 import uuid
@@ -37,6 +38,17 @@ LOBBIES_MAX = 500  # open lobbies in total (L3)
 LOBBIES_PER_CREATOR = 3  # open lobbies one identity may have (L3)
 LOBBY_MEMBERS_MAX = 64  # present people tracked per lobby (bounded memory)
 BOT = "@bot"  # a seat the host gave to a bot
+
+
+SLUG_MAX = 64
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$", re.IGNORECASE)
+
+
+def slugify(name: str) -> str:
+    """A game's friendly URL name: 'Castle Squabble' -> 'castle-squabble'. UUIDs in launcher URLs are for sessions
+    only (owner 2026-12-13), so a slug never looks like one."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:SLUG_MAX].strip("-") or "game"
+    return f"game-{slug}"[:SLUG_MAX] if _UUID_RE.fullmatch(slug) else slug
 
 
 class RuleError(Exception):
@@ -284,6 +296,36 @@ class Registry:
         live = [s for _, s in sorted(enumerate(self.live_servers(game_id, now)),
                                      key=lambda p: (p[1].registered_at, p[0]), reverse=True)]
         return [s for s in live if not s.draining] or live[:1]
+
+    def game_slugs(self, now: float) -> dict[str, str]:
+        """{game_id: slug} for every live game. The slug is the newest server's name, slugified; two games with the
+        same slug: the one registered first keeps it, the next gets '-2' and so on. No full prune (cheap enough
+        for the invite page): dead servers are skipped."""
+        first: dict[str, float] = {}
+        newest: dict[str, GameServer] = {}
+        for s in [s for s in list(self.servers.values()) if self._alive(s, now)]:
+            first[s.game_id] = min(first.get(s.game_id, s.registered_at), s.registered_at)
+            if s.game_id not in newest or s.registered_at >= newest[s.game_id].registered_at:
+                newest[s.game_id] = s
+        out: dict[str, str] = {}
+        taken: set[str] = set()
+        for game_id in sorted(first, key=lambda g: (first[g], g)):
+            base = slugify(newest[game_id].name)
+            slug, n = base, 1
+            while slug in taken:
+                n += 1
+                slug = f"{base[:SLUG_MAX - len(str(n)) - 1]}-{n}"
+            taken.add(slug)
+            out[game_id] = slug
+        return out
+
+    def resolve_game(self, key: str, now: float) -> str | None:
+        """The live game a launcher URL names: its slug, or (old links) its game id. None if no such live game."""
+        key = str(key)
+        slugs = self.game_slugs(now)
+        if key in slugs:
+            return key
+        return next((g for g, slug in slugs.items() if slug == key.lower()), None)
 
     # --------------------------------------------------------------- heartbeat
     def heartbeat(self, *, server_id, game_id, snapshots: list[dict], now, draining=None) -> list[dict]:

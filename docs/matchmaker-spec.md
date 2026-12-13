@@ -147,8 +147,8 @@ active_players, watchers}`. The game sends it for **every** live session on ever
 | Discord sign-in | Existing OAuth flow, now ending in the same cookie. |
 | `POST /api/v2/identity/logout` | Clears the cookie. |
 | `GET /api/v2/games` | `[{game_id, name, mode, players, watchers: {max}, active_sessions, active_users}]`, live games only. |
-| `GET /api/v2/games/<id>` | Game + sessions (creatable) or the world (singleton), each with `players: n/max`, `watchers: n/max`, `state`, `settings`, and **`actions` for this viewer**: subset of `resume`, `join`, `watch` (and `full`). |
-| `POST /api/v2/games/<id>/sessions {settings, watchers_allowed}` | Creatable only (singleton → `409`). Identity required. Validates the settings, **calls the game server to create the session** (D4), then returns the **connection instructions**: `{session_id, url}` where `url` carries the creator's player ticket. Game unreachable → `503`, game refuses → its `409` reason. |
+| `GET /api/v2/games/<slug>` | (`slug` = friendly name, e.g. `castle-squabble`; old game-id links still resolve) Game + sessions (creatable) or the world (singleton), each with `players: n/max`, `watchers: n/max`, `state`, `settings`, and **`actions` for this viewer**: subset of `resume`, `join`, `watch` (and `full`). |
+| `POST /api/v2/games/<slug>/sessions {settings, watchers_allowed}` | Creatable only (singleton → `409`). Identity required. Validates the settings, **calls the game server to create the session** (D4), then returns the **connection instructions**: `{session_id, url}` where `url` carries the creator's player ticket. Game unreachable → `503`, game refuses → its `409` reason. |
 | `POST /api/v2/sessions/<id>/tickets {role}` | `player` (identity required; join or resume) or `watcher` (identity optional; anonymous watchers get a throwaway id). Re-checks all rules. Returns `{url}` = `frontend_url?ticket=…`. |
 | `WS /ws/launcher/` | Pushes list changes (games, counts, session states) so pages update live. Replaces `/ws/matchmaker/`. |
 
@@ -163,7 +163,7 @@ active_players, watchers}`. The game sends it for **every** live session on ever
 3. Watchers get read-only state; the game decides what they see.
 4. On completion the game shows the reason and, for creatable games, **Rematch** (multiplayer) or **Play again**
    (single-player); the rematch dialog renders the game's own settings schema.
-5. "Back to games" links to `https://matchmaker.loki-console.com/games/<game_id>`.
+5. "Back to games" links to `https://matchmaker.loki-console.com/games/<slug>`.
 
 ## 7. Game-server SDK *(design choice)*
 
@@ -228,8 +228,9 @@ on each match row in the launcher that gives a link which lands a friend on that
 **Owner answers so far:** none needed; defaults below *(design choice)*.
 
 **Defaults *(design choice)***
-- Game link = the existing route `https://matchmaker.loki-console.com/games/<game_id>` (game ids are stable: they
-  come from the App rows that `ensure_game_app` keeps). Invite link = `https://matchmaker.loki-console.com/join/<session_id>`
+- Game link = `https://matchmaker.loki-console.com/games/<slug>`, the game's name slugified (`/games/checkers`).
+  Owner 2026-12-13: "the uuid in the url should be reserved for sessions NOT games". Same-name games: the first
+  registered keeps the slug, the next gets `-2`. Old `/games/<game_id>` links still resolve and redirect to the slug. Invite link = `https://matchmaker.loki-console.com/join/<session_id>`
   (session ids are UUIDs; game lobbies know their session id from their URL but not the game id).
 - Sharing: Web Share API (`navigator.share`) on touch devices (`(pointer: coarse)`) that have it; on desktop (Chrome, Edge and Safari have it too) and everywhere else copy to clipboard and show
   "Link copied" for 2 s; if the clipboard is blocked, show the link in a selectable text box. Cancelling the share

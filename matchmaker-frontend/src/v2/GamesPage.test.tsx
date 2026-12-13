@@ -15,7 +15,7 @@ vi.mock('./listingArt', async (importOriginal) => {
 })
 
 const card = (id: string, name: string) => ({
-  game_id: id, name, mode: 'creatable', players: { min: 2, max: 2 }, watchers: { max: 10 },
+  game_id: id, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name, mode: 'creatable', players: { min: 2, max: 2 }, watchers: { max: 10 },
   active_sessions: 1, active_users: 2, settings_schema: [],
 })
 const HOSTILE = '<img src=x onerror=alert(1)>'
@@ -45,6 +45,15 @@ function renderPage() {
   )
   return { qc, ...r }
 }
+
+describe('GamesPage links', () => {
+  it('links each game by its friendly name, never its id (UUIDs are for sessions)', async () => {
+    games = [{ ...card('7f0c1e2a-0000-4000-8000-000000000001', 'Castle Squabble'), slug: 'castle-squabble' }]
+    renderPage()
+    const link = await screen.findByRole('link', { name: 'Castle Squabble' })
+    expect(link.getAttribute('href')).toBe('/games/castle-squabble')
+  })
+})
 
 describe('GamesPage listing pictures', () => {
   it('shows the picture with its alt and size for a mapped game, none for an unmapped one', async () => {

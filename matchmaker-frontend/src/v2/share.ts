@@ -1,8 +1,13 @@
 /** Share links for the launcher (matchmaker spec §10): game link, match invite, and how to hand them over. */
 
-/** The game's page in the launcher (its match list). */
-export function gameUrl(origin: string, gameId: string): string {
-  return `${origin}/games/${encodeURIComponent(gameId)}`
+/** The game's page in the launcher (its match list), by its friendly name: `/games/checkers`. */
+export function gameUrl(origin: string, slug: string): string {
+  return `${origin}${gamePath(slug)}`
+}
+
+/** In-app path of a game's page. UUIDs in launcher URLs are for sessions (`/join/<id>`) only. */
+export function gamePath(slug: string): string {
+  return `/games/${encodeURIComponent(slug)}`
 }
 
 /** The invite page for one match (step 4 serves `/join/:sessionId`). */

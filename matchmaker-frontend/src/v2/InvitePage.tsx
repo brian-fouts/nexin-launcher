@@ -5,6 +5,7 @@ import { v2, type InviteInfo } from './api'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { sessionButtons, stateLabel } from './logic'
 import { UUID_RE } from './returnTo'
+import { gamePath } from './share'
 
 /** Refresh at most this often, paused while the tab is hidden, stopped after Join/Watch or once ended (P2). */
 export const INVITE_REFRESH_MS = 5000
@@ -50,10 +51,10 @@ export default function InvitePage({ refreshMs = INVITE_REFRESH_MS }: { refreshM
           <h1 style={{ margin: 0 }}>This game has ended</h1>
           <p className="v2-muted">
             <Link to="/" className="v2-link">All games</Link>
-            {ended.game_id && (
+            {ended.game_slug && (
               <>
                 {' · '}
-                <Link to={`/games/${encodeURIComponent(ended.game_id)}`} className="v2-link">Start or join another one</Link>
+                <Link to={gamePath(ended.game_slug)} className="v2-link">Start or join another one</Link>
               </>
             )}
           </p>
@@ -105,7 +106,7 @@ function InviteCard({ info, hasIdentity, busy, onPick }: {
         </span>
       </div>
       <p className="v2-muted">
-        <Link to={`/games/${encodeURIComponent(info.game_id)}`} className="v2-link">See all {info.game_name} games</Link>
+        <Link to={gamePath(info.game_slug)} className="v2-link">See all {info.game_name} games</Link>
       </p>
     </>
   )

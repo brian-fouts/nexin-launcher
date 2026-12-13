@@ -6,6 +6,7 @@ import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { listingPicture, type ListingPicture } from './listingArt'
 import { synopsis } from './synopsis'
 import FeedbackForm from '../feedback/FeedbackForm'
+import { gamePath } from './share'
 
 export const REFRESH_MS = 3000
 /** Cards above the fold load their picture eagerly; the rest lazily (tech L5). */
@@ -61,7 +62,7 @@ export default function GamesPage() {
             <li key={g.game_id} className="v2-card">
               {pic && <Picture pic={pic} eager={i < EAGER_PICTURES} />}
               <div className="v2-card-body">
-                <Link to={`/games/${g.game_id}`} className="v2-title">{g.name}</Link>
+                <Link to={gamePath(g.slug)} className="v2-title">{g.name}</Link>
                 <span className="v2-muted">
                   {g.mode === 'singleton' ? 'Open world' : `${g.active_sessions} active session${g.active_sessions === 1 ? '' : 's'}`}
                   {' · '}

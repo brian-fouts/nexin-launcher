@@ -23,6 +23,8 @@ export interface SessionInfo {
 }
 export interface GameSummary {
   game_id: string
+  /** friendly URL name (`/games/checkers`); UUIDs in launcher URLs are for sessions only */
+  slug: string
   name: string
   mode: 'creatable' | 'singleton'
   players: { min: number; max: number }
@@ -37,8 +39,8 @@ export interface GameDetail extends GameSummary {
 
 /** The invite page's match (`GET /api/v2/sessions/<id>`), or `ended` when it is finished or unknown (404). */
 export type InviteInfo =
-  | { ended: false; game_id: string; game_name: string; mode: GameSummary['mode']; session: SessionInfo }
-  | { ended: true; game_id?: string }
+  | { ended: false; game_id: string; game_slug: string; game_name: string; mode: GameSummary['mode']; session: SessionInfo }
+  | { ended: true; game_slug?: string }
 
 /** Player feedback (docs/matchmaker-spec.md §12): who sent it comes from the identity cookie, never this body. */
 export type FeedbackKind = 'platform' | 'game' | 'pitch'
@@ -69,6 +71,7 @@ export const v2 = {
   alias: (name: string) => call<Identity>('/identity/alias', { method: 'POST', body: JSON.stringify({ name }) }),
   logout: () => call<null>('/identity/logout', { method: 'POST' }),
   games: () => call<GameSummary[]>('/games'),
+  /** `game`: the slug (old links: the game id, which the backend still resolves) */
   game: (id: string) => call<GameDetail>(`/games/${encodeURIComponent(id)}`),
   create: (id: string, settings: Record<string, unknown>, watchersAllowed: boolean) =>
     call<{ session_id: string; url: string }>(`/games/${encodeURIComponent(id)}/sessions`, {
@@ -81,7 +84,7 @@ export const v2 = {
       return { ended: false, ...r }
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 404) throw e
-      return { ended: true, game_id: e.body && typeof e.body.game_id === 'string' ? e.body.game_id : undefined }
+      return { ended: true, game_slug: e.body && typeof e.body.game_slug === 'string' ? e.body.game_slug : undefined }
     }
   },
   feedback: (input: FeedbackInput) =>

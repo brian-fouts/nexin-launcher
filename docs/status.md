@@ -395,3 +395,8 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   20k nodes / 250 ms, own thread pool; pod p95 250 ms, 87Mi peak). Live check passed except rejoining an empty lobby
   after "Back to games" (socket stays open + matchmaker's 60 s used-ticket hold). Not fixed: matchmaker-spec §13
   (owner rule: rosters fill in the launcher lobby) replaces this in-game lobby in its step 5 and reuses the bot.
+- 2026-12-13: **Friendly game URLs** (owner: "the link for games should have a friendly name. the uuid in the url
+  should be reserved for sessions NOT games"). Launcher game pages are `/games/<slug>` (name slugified:
+  `/games/castle-squabble`); `/join/<uuid>` stays for sessions. `GET /api/v2/games` and `games/<slug>` return `slug`,
+  invite info returns `game_slug`; same-name games get `-2`; old `/games/<game_id>` links still work and the page
+  redirects to the slug. Code: `registry.slugify/game_slugs/resolve_game`, `share.gamePath`.

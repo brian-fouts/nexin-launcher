@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GamePage from './GamePage'
 import { SYNOPSIS } from './synopsis'
 
 const game = {
-  game_id: 'g1', name: 'Checkers', mode: 'creatable', players: { min: 2, max: 2 }, watchers: { max: 10 },
+  game_id: 'g1', slug: 'checkers', name: 'Checkers', mode: 'creatable', players: { min: 2, max: 2 }, watchers: { max: 10 },
   active_sessions: 2, active_users: 3, settings_schema: [],
   sessions: [
     { session_id: 's1', state: 'waiting', settings: {}, roster: [{ name: 'Hosty', host: true }], players: { count: 1, max: 2 }, watchers: { count: 0, max: 10 },
@@ -38,12 +38,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderPage() {
+function Where() {
+  return <span data-testid="where">{useLocation().pathname}</span>
+}
+
+function renderPage(at = '/games/checkers') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/games/g1']}>
-        <Routes><Route path="/games/:gameId" element={<GamePage />} /></Routes>
+      <MemoryRouter initialEntries={[at]}>
+        <Routes><Route path="/games/:gameId" element={<><GamePage /><Where /></>} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -51,7 +55,7 @@ function renderPage() {
 
 const signedIn: Handler = (path) => {
   if (path === '/identity/me') return { status: 200, body: { identity_id: 'a', name: 'A', kind: 'alias' } }
-  if (path === '/games/g1') return { status: 200, body: game }
+  if (path === '/games/checkers') return { status: 200, body: game }
   if (path === '/games/g1/sessions') return { status: 201, body: { session_id: 's3', url: 'https://game.loki-console.com/checkers?ticket=t' } }
   if (path.endsWith('/tickets')) return { status: 200, body: { url: 'https://game.loki-console.com/checkers?ticket=j' } }
   return { status: 404 }
@@ -66,6 +70,13 @@ describe('GamePage', () => {
     expect(p.tagName).toBe('P')
     expect(p.className).toBe('v2-synopsis')
     expect(h1.parentElement?.nextElementSibling).toBe(p)
+  })
+
+  it('the URL names the game, not a UUID: old id links move to the friendly name', async () => {
+    handler = (path, init) => (path === '/games/g1' ? { status: 200, body: game } : signedIn(path, init))
+    renderPage('/games/g1')
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/games/checkers'))
+    expect(await screen.findByRole('heading', { name: 'Checkers' })).toBeTruthy()
   })
 
   it('Give feedback opens the form for this game and sends game feedback', async () => {
@@ -176,7 +187,7 @@ describe('Share and Invite', () => {
     handler = signedIn
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/games/g1`))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/games/checkers`))
     expect((await screen.findByRole('status')).textContent).toBe('Link copied')
   })
 
@@ -199,7 +210,7 @@ describe('Share and Invite', () => {
     handler = signedIn
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/games/g1`))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/games/checkers`))
     expect((await screen.findByRole('status')).textContent).toBe('Link copied')
     expect(share).not.toHaveBeenCalled()
   })
@@ -209,10 +220,10 @@ describe('Share and Invite', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)' }))
     Object.defineProperty(navigator, 'share', { value: share, configurable: true })
     handler = (path, init) =>
-      path === '/games/g1' ? { status: 200, body: { ...game, name: '<img src=x onerror=alert(1)>' } } : signedIn(path, init)
+      path === '/games/checkers' ? { status: 200, body: { ...game, name: '<img src=x onerror=alert(1)>' } } : signedIn(path, init)
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ title: 'Play <img src=x onerror=alert(1)> on Nexin', url: `${origin()}/games/g1` }))
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ title: 'Play <img src=x onerror=alert(1)> on Nexin', url: `${origin()}/games/checkers` }))
     expect(writeText).not.toHaveBeenCalled()
     expect(document.querySelector('img')).toBeNull()
   })
@@ -222,12 +233,12 @@ describe('Share and Invite', () => {
     handler = signedIn
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    expect(((await screen.findByLabelText('Share link')) as HTMLInputElement).value).toBe(`${origin()}/games/g1`)
+    expect(((await screen.findByLabelText('Share link')) as HTMLInputElement).value).toBe(`${origin()}/games/checkers`)
   })
 
   it('no Invite on singleton worlds or finished matches (Share still there)', async () => {
     handler = (path, init) =>
-      path === '/games/g1'
+      path === '/games/checkers'
         ? { status: 200, body: { ...game, mode: 'singleton', sessions: [game.sessions[0]] } }
         : signedIn(path, init)
     renderPage()
@@ -236,7 +247,7 @@ describe('Share and Invite', () => {
     expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy()
     cleanup()
     handler = (path, init) =>
-      path === '/games/g1'
+      path === '/games/checkers'
         ? { status: 200, body: { ...game, sessions: [{ ...game.sessions[1], state: 'complete' }] } }
         : signedIn(path, init)
     renderPage()

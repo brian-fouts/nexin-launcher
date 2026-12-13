@@ -5,7 +5,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('links', () => {
   it('game link is the launcher game page', () => {
-    expect(gameUrl('https://matchmaker.loki-console.com', 'g1')).toBe('https://matchmaker.loki-console.com/games/g1')
+    expect(gameUrl('https://matchmaker.loki-console.com', 'castle-squabble')).toBe('https://matchmaker.loki-console.com/games/castle-squabble')
   })
   it('invite link is /join/<session_id>', () => {
     const id = '0b9c6a52-3f7e-4c1a-9d2e-6f1a2b3c4d5e'

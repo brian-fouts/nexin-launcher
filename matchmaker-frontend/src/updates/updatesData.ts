@@ -26,7 +26,7 @@ export const UPDATES: Record<string, Updates> = {
         items: [
           'How to play for every game',
           'Launcher fits phone screens',
-          'Share links: invite friends to games',
+          'Invite links; game links show names',
           'Fun pictures in the games list',
           'Send feedback and pitch new games',
         ],

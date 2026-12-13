@@ -308,10 +308,10 @@ def identity_logout(request):
     return resp
 
 
-def _game_summary(game_id, servers, sessions):
+def _game_summary(game_id, servers, sessions, slug):
     s = servers[-1]
     active_users = {p for x in sessions for p in x.active_players}
-    return {"game_id": game_id, "name": s.name, "mode": s.mode, "roster": s.roster,
+    return {"game_id": game_id, "slug": slug, "name": s.name, "mode": s.mode, "roster": s.roster,
             "players": {"min": s.players_min, "max": s.players_max}, "watchers": {"max": s.watchers_max},
             "active_sessions": len(sessions), "active_users": len(active_users)}
 
@@ -324,21 +324,24 @@ def games(request):
     by_game = {}
     for server in REGISTRY.servers.values():
         by_game.setdefault(server.game_id, []).append(server)
-    out = [_game_summary(g, srv, REGISTRY.sessions_for_game(g, now)) for g, srv in by_game.items()]
+    slugs = REGISTRY.game_slugs(now)
+    out = [_game_summary(g, srv, REGISTRY.sessions_for_game(g, now), slugs[g]) for g, srv in by_game.items()]
     return Response(sorted(out, key=lambda g: g["name"].lower()))
 
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
-def game_detail(request, game_id):
+def game_detail(request, game):
+    """One game by its friendly name (`/games/checkers`); an old link's game id still resolves."""
     now = _now()
-    servers = REGISTRY.live_servers(str(game_id), now)
+    game_id = REGISTRY.resolve_game(game, now)
+    servers = REGISTRY.live_servers(game_id, now) if game_id else []
     if not servers:
         return _err("This game isn't running right now.", 404)
     who = ident.from_request(request)
     me = who["identity_id"] if who else None
     sessions = REGISTRY.sessions_for_game(str(game_id), now)
-    data = _game_summary(str(game_id), servers, sessions)
+    data = _game_summary(game_id, servers, sessions, REGISTRY.game_slugs(now)[game_id])
     data["settings_schema"] = servers[-1].settings_schema
     data["sessions"] = []
     for x in sorted(sessions, key=lambda x: x.created_at):
@@ -379,13 +382,16 @@ def session_info(request, session_id):
     if found is None:
         body = {"error": ENDED}
         game_id = REGISTRY.ended_game_id(sid.lower(), now) if UUID_RE.fullmatch(sid) else None
-        if game_id:
+        slug = REGISTRY.game_slugs(now).get(game_id) if game_id else None
+        if slug:
             body["game_id"] = game_id
+            body["game_slug"] = slug
         resp = Response(body, status=status.HTTP_404_NOT_FOUND)
     else:
         session, server = found
         who = ident.from_request(request)
-        resp = Response({"game_id": server.game_id, "game_name": server.name, "mode": server.mode,
+        resp = Response({"game_id": server.game_id, "game_slug": REGISTRY.game_slugs(now).get(server.game_id),
+                         "game_name": server.name, "mode": server.mode,
                          "session": _session_row(session, server, who["identity_id"] if who else None, now)})
     resp["Cache-Control"] = "no-store"
     return resp
@@ -404,11 +410,12 @@ def _lobby_layout(servers, server, chosen) -> dict | None:
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([CreateSessionThrottle])
-def create_session(request, game_id):
+def create_session(request, game):
     who = ident.from_request(request)
     if not who:
         return _err("Pick a name first.", 401)
     now = _now()
+    game_id = REGISTRY.resolve_game(game, now) or ""
     # Draining servers (an older release finishing its matches) get no new sessions: newest release first.
     servers = REGISTRY.serving_servers(str(game_id), now)
     if not servers:

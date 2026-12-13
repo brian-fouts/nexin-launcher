@@ -10,7 +10,7 @@ const HOSTILE = '<img src=x onerror=alert(1)>'
 
 function invite(over: Record<string, unknown> = {}, actions: Record<string, boolean> = {}) {
   return {
-    game_id: 'g1', game_name: 'Checkers', mode: 'creatable',
+    game_id: 'g1', game_slug: 'checkers', game_name: 'Checkers', mode: 'creatable',
     session: {
       session_id: SID, state: 'waiting', settings: { board: '8x8' }, players: { count: 1, max: 2 },
       roster: [{ name: 'Hosty', host: true }], watchers: { count: 0, max: 10 }, watchers_allowed: true,
@@ -108,20 +108,27 @@ describe('InvitePage', () => {
     expect(await screen.findByRole('button', { name: 'Resume' })).toBeTruthy()
   })
 
+  it('a live match links to its game by friendly name', async () => {
+    sessionReply = () => ({ status: 200, body: invite() })
+    renderPage()
+    const link = await screen.findByRole('link', { name: 'See all Checkers games' })
+    expect(link.getAttribute('href')).toBe('/games/checkers')
+  })
+
   it('an ended match says so, with links to All games and the game', async () => {
-    sessionReply = () => ({ status: 404, body: { error: 'This game has ended.', game_id: 'g1' } })
+    sessionReply = () => ({ status: 404, body: { error: 'This game has ended.', game_id: 'g1', game_slug: 'checkers' } })
     renderPage()
     expect((await screen.findByTestId('ended')).textContent).toContain('This game has ended')
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
     expect(hrefs).toContain('/')
-    expect(hrefs).toContain('/games/g1')
+    expect(hrefs).toContain('/games/checkers')
   })
 
   it('an unknown match links only to All games', async () => {
     sessionReply = () => ({ status: 404, body: { error: 'This game has ended.' } })
     renderPage()
     await screen.findByTestId('ended')
-    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).not.toContain('/games/g1')
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).not.toContain('/games/checkers')
   })
 
   it('a non-UUID id is ended without asking the server', async () => {

@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { v2, type GameDetail, type SettingField } from './api'
 import { REFRESH_MS } from './GamesPage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { synopsis } from './synopsis'
 import { defaultSettings, sessionButtons, settingsError, stateLabel } from './logic'
 import { UpdatesPanel } from '../updates/Updates'
-import { gameUrl, inviteUrl, shareLink, type ShareResult } from './share'
+import { gamePath, gameUrl, inviteUrl, shareLink, type ShareResult } from './share'
 import FeedbackForm from '../feedback/FeedbackForm'
 
 function go(url: string) {
@@ -27,6 +27,12 @@ export default function GamePage() {
   const hasIdentity = !!me.data
   const g = game.data
   const how = g ? synopsis(g.name) : undefined
+  const navigate = useNavigate()
+  const slug = g?.slug
+  useEffect(() => {
+    // An old link by game id (or other casing): show the friendly URL instead.
+    if (slug && slug !== gameId) navigate(gamePath(slug), { replace: true })
+  }, [slug, gameId, navigate])
   return (
     <div className="v2-page">
       <div className="v2-row">
@@ -38,7 +44,7 @@ export default function GamePage() {
         <>
           <div className="v2-row">
             <h1 style={{ margin: 0 }}>{g.name}</h1>
-            <ShareButton label="Share" url={gameUrl(window.location.origin, g.game_id)} title={`Play ${g.name} on Nexin`} />
+            <ShareButton label="Share" url={gameUrl(window.location.origin, g.slug)} title={`Play ${g.name} on Nexin`} />
             <button type="button" onClick={() => setGiving((v) => !v)} aria-expanded={giving}>Give feedback</button>
             {g.mode === 'creatable' && (
               <button
