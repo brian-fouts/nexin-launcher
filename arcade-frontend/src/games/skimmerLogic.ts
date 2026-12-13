@@ -164,6 +164,15 @@ const lerpA = (a: number, b: number, t: number) => {
 /** Skiffs blended between two snapshots into objects that are reused frame to frame (no per-frame allocation once
  *  every skiff has been seen). A skiff only in the newer snapshot appears there; one gone from it is dropped. */
 const PHYS_HP = 100;
+/** The art's team ids by team index (skimmerArt TEAMS). */
+const SPARK_TEAMS = ["red", "green", "blue", "yellow"];
+/** The FX-atlas spark frame for a hit (team index: that team's colour, else neutral) or a named one ("fire"), if the
+ *  atlas has it; "" = no atlas, draw the plain particle. */
+export function sparkKey(frames: Record<string, unknown> | undefined, tm: number | string | undefined): string {
+  if (!frames) return "";
+  const k = "spark." + (typeof tm === "string" ? tm : SPARK_TEAMS[tm ?? -1] ?? "neutral");
+  return frames[k] ? k : typeof tm !== "string" && frames["spark.neutral"] ? "spark.neutral" : "";
+}
 /** A hull as the server's 0-4 level: hp * 4 // max (CTO fix 3). */
 export const hullLevel = (hp: number, max = PHYS_HP) => Math.max(0, Math.min(4, Math.floor((hp * 4) / max)));
 

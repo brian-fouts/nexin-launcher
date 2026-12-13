@@ -544,12 +544,29 @@ describe("a shot's head never draws inside a wall (art round 1 c)", () => {
   });
 });
 
-import { hullLevel, offscreenBudget, chunkSize, chunkBytes, CHUNK_PX, PLATFORM_MARGIN } from "./skimmerLogic";
+import { sparkKey, hullLevel, offscreenBudget, chunkSize, chunkBytes, CHUNK_PX, PLATFORM_MARGIN } from "./skimmerLogic";
 describe("CTO fix 3: others' hulls are a 0-4 level", () => {
   it("hp * 4 // max, and the blender carries the server's level", () => {
     expect([100, 99, 60, 30, 24, 0].map((h) => hullLevel(h))).toEqual([4, 3, 2, 1, 0, 0]);
     const bl = new SkiffBlender();
     const o = { id: "b", tm: 1, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hl: 1 };
     expect(bl.blend([o], [o], 0.5)[0].hl).toBe(1);
+  });
+});
+
+describe("live hits use the artist's FX-atlas sparks", () => {
+  it("team spark if the atlas has it, else neutral; fire for kills; none without an atlas", () => {
+    const frames = { "spark.red": 1, "spark.green": 1, "spark.neutral": 1, "spark.fire": 1 };
+    expect(sparkKey(frames, 0)).toBe("spark.red");
+    expect(sparkKey(frames, 1)).toBe("spark.green");
+    expect(sparkKey(frames, 3)).toBe("spark.neutral");
+    expect(sparkKey(frames, undefined)).toBe("spark.neutral");
+    expect(sparkKey(frames, "fire")).toBe("spark.fire");
+    expect(sparkKey(undefined, 0)).toBe("");
+  });
+  it("the particle loop draws atlas sparks with drawFrame and squares only without one", () => {
+    const src = readFileSync(new URL("./skimmer.ts", import.meta.url), "utf8") as string;
+    expect(src).toMatch(/burst\(e\.x, e\.y, FRINGE\[e\.tm\][^\n]*sparkKey\(fx\?\.frames, e\.tm\)/);
+    expect(src).toMatch(/if \(fx && p\.key\) \{[^}]*drawFrame\(g2, fx, p\.key/);
   });
 });

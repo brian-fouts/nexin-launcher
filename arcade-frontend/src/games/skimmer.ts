@@ -13,7 +13,7 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  DOT, NEUTRAL, hullLevel, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  DOT, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, deathText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
@@ -24,7 +24,7 @@ import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./skimmerShip";
 import { MUZZLE_S, installShipArt, setShipExtras } from "./skimmerShipArt";
 import {
-  NEUTRAL_FLAG, bakeArena, buildFxAtlas, buildGalaxyLayers, buildPlatformArt, drawArenaLive, drawExplosion, drawGrenade,
+  NEUTRAL_FLAG, bakeArena, buildFxAtlas, buildGalaxyLayers, buildPlatformArt, drawArenaLive, drawExplosion, drawFrame, drawGrenade,
   drawLaser, drawMissile, drawPuff, drawStand, drawToken, indexArena, type ArenaIndex, type Atlas, type Cam, type PlatformArt,
 } from "./skimmerArt/atlas";
 import { type GameClient, type GameCtx } from "./types";
@@ -52,7 +52,8 @@ export interface SkimPerf {
   heap: number[];
 }
 
-interface Particle { x: number; y: number; vx: number; vy: number; t0: number; life: number; c: string; r: number; on: boolean }
+/** A pooled particle; `key` = an FX-atlas spark frame drawn along its velocity ("" or no atlas: a small square). */
+interface Particle { x: number; y: number; vx: number; vy: number; t0: number; life: number; c: string; r: number; key: string; on: boolean }
 const MAX_PARTICLES = 300; // C4: pooled
 
 
@@ -67,7 +68,7 @@ export default function skimmer(c: GameCtx): GameClient {
   const keys = new Set<string>();
   const mouse = { x: 0, y: 0, down: false, right: false };
   const aim = { x: 0, y: 0 };
-  const parts: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({ x: 0, y: 0, vx: 0, vy: 0, t0: 0, life: 0, c: "", r: 0, on: false }));
+  const parts: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({ x: 0, y: 0, vx: 0, vy: 0, t0: 0, life: 0, c: "", r: 0, key: "", on: false }));
   const perf: SkimPerf = { ms: { net: 0, ships: 0, fx: 0, arena: 0, hud: 0, total: 0 }, frames: [],
     cam: { x: 0, y: 0 }, offscreenMB: 0, layers: 0,
     pred: { replay: 0, gap: 0, rtt: -1, reconcileMs: 0, snaps: 0 }, heap: [] };
@@ -348,14 +349,14 @@ export default function skimmer(c: GameCtx): GameClient {
   }, 1000);
 
   // ------------------------------------------------------------------------------- particles (pooled, C4)
-  const burst = (x: number, y: number, color: string, n: number, speed: number, life: number, r = 2.2) => {
+  const burst = (x: number, y: number, color: string, n: number, speed: number, life: number, r = 2.2, key = "") => {
     const now = performance.now();
     for (let i = 0, k = 0; i < MAX_PARTICLES && k < n; i++) {
       const p = parts[i];
       if (p.on) continue;
       const a = Math.random() * Math.PI * 2, s = speed * (0.4 + Math.random() * 0.6);
       p.x = x; p.y = y; p.vx = Math.cos(a) * s; p.vy = Math.sin(a) * s; p.t0 = now; p.life = life * (0.6 + Math.random() * 0.4);
-      p.c = color; p.r = r; p.on = true;
+      p.c = color; p.r = r; p.key = key; p.on = true;
       k++;
     }
   };
@@ -733,7 +734,7 @@ export default function skimmer(c: GameCtx): GameClient {
     for (const e of evs) {
       if (e.k === "shot") play("zap1|zap2", { vol: e.pid === me?.id ? 0.18 : 0.08, gap: 0.05 });
       else if (e.k === "hit") {
-        burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300); play("thud1|thud2", { vol: 0.3 });
+        burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300, 2.2, sparkKey(fx?.frames, e.tm)); play("thud1|thud2", { vol: 0.3 });
         const v = e.pid != null ? drawnShips.find((d) => d.id === e.pid) : undefined;
         if (v) hits.set(v.id, { t: performance.now(), dir: Math.atan2(e.y - v.y, e.x - v.x), tm: e.tm ?? 0 });
       }
@@ -741,7 +742,7 @@ export default function skimmer(c: GameCtx): GameClient {
       else if (e.k === "ward") burst(e.x, e.y, MAGIC, 6, 70, 260);
       else if (e.k === "spawn") { if (e.x != null) burst(e.x, e.y, MAGIC, 10, 60, 450); }
       else if (e.k === "kill") {
-        if (e.x != null) burst(e.x, e.y, "#ffb060", 18, 120, 600, 2.8);
+        if (e.x != null) burst(e.x, e.y, "#ffb060", 18, 120, 600, 2.8, sparkKey(fx?.frames, "fire"));
         play("boom2", { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
         const name = st?.causes?.[e.w]?.name ?? e.w;
         say(e.by ? `${e.by} destroyed ${e.v} (${name})` : `${e.v} was destroyed`);
@@ -935,12 +936,19 @@ export default function skimmer(c: GameCtx): GameClient {
       // particles
       const p0 = performance.now();
       const pnow = performance.now();
+      let sparkXf = false; // drawFrame left the atlas transform on the context
       for (let i = 0; i < MAX_PARTICLES; i++) {
         const p = parts[i];
         if (!p.on) continue;
         const k = (pnow - p.t0) / p.life;
         if (k >= 1) { p.on = false; continue; }
         p.x += p.vx * dt; p.y += p.vy * dt;
+        if (fx && p.key) { // the artist's spark streak, along its flight, shrinking and fading
+          drawFrame(g2, fx, p.key, p.x, p.y, Math.atan2(p.vy, p.vx), 0.6 + 0.6 * (1 - k), (1 - k) * (1 - k), camArt);
+          sparkXf = true;
+          continue;
+        }
+        if (sparkXf) { g2.setTransform(camArt.k, 0, 0, camArt.k, camArt.ox, camArt.oy); sparkXf = false; } // back to world
         g2.globalAlpha = 1 - k;
         g2.fillStyle = p.c;
         g2.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
