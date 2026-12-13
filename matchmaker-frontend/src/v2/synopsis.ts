@@ -22,7 +22,7 @@ export const SYNOPSIS: Record<string, string> = {
   'Shroom World': 'Co-op walk down a narrow, trippy road. Step off and you die. Dodge monsters to reach the end; too many shrooms is a bad trip.',
   "Texas Hold'em": 'No-limit poker tournament for 2 to 9 players. Blinds go up over time; the last player with chips wins.',
   'Tower Defense': 'Solo. Walk your builder around the map, placing and upgrading towers. Survive as many waves as you can before your castle falls.',
-  'Skimmer Skirmish': 'Team capture the flag in space. Fly your ship, blast enemies with lasers, grab their flag and bring it home. Most captures wins.',
+  'Skimmer Skirmish': 'Space laser shooter. Two teams steal the enemy flag and fly it home, most captures wins; or deathmatch, first to the kill limit.',
 }
 
 /** The synopsis for a game, or undefined (nothing shown) when it has none. Own keys only. */
