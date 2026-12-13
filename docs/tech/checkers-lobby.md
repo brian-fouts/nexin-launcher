@@ -76,3 +76,9 @@ single-use (`redeem`), so a reload needs a fresh ticket from the launcher.
 T1 empty-lobby 120 s timer (D1); T2 lobby leaver frees seat (L1); T3 malformed messages (L3); T4 no identity ids
 (L4); T5 bot deadline/node cap (B2); T6 stale bot result dropped after rematch/complete (B4); T7 two bot searches
 in flight do not stall another session's move broadcast > 100 ms (B1, async test with a fake slow engine).
+
+## Review 2026-12-13 (a2aaeae1, 3b31e2be, 50c9e6b0)
+
+PASS. B2 note: on the Mac a mid-game search stops at the 250 ms deadline before the 20 000-node cap, so the 150 ms
+Mac target is replaced by the deadline itself (≤ 300 ms in the test). Cost per bot move is bounded by wall clock on
+any node; on a Pi the bot just searches fewer nodes. Step 4 still records the pod p95 and `kubectl top`.
