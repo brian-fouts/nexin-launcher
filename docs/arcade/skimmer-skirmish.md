@@ -39,7 +39,7 @@ Code (planned):
   dodger.
 - **Every duel is short and readable.** Two Normal ships trade for about 1.6 s. The bottom HUD message line names
   your killer, the weapon and its counter, and keeps it there until you leave the holding pen.
-- **Four specials, four jobs, none best.** Missile for a heavy hit up close, ricochet laser from range and round
+- **Four specials, four jobs, none best.** Missile for a heavy hit up close, ricochet laser for bank shots round
   corners, a slow grenade that kills on a direct hit and throws shrapnel round corners, mine against chasers. Each is best somewhere and weak somewhere.
 - **The platform fights back.** Low walls block ships but not shots, bounce walls turn any shot into a bank shot,
   conveyors carry you but stop a flag carrier going against them, teleporters are shortcuts carriers can't use.
@@ -116,7 +116,7 @@ Reaction = from first sight to the first shot and to a new target. Bots use the 
 
 | Special (id) | Numbers | Best range, P or E | DPS at best (Normal) | Counter (message-line text) |
 |---|---|---|---|---|
-| Ricochet laser (`ricochet`) | 24 dmg, cd 1.6 s, hitscan, ≤ 3 bounces off **every** wall, total ≤ 640 px | 2-3 tiles, P 1.0 / 0.98 | 24 x 1.0 / 1.6 = **15.0** | Keep your distance: weak past 6 tiles |
+| Ricochet laser (`ricochet`, owner rule 16) | **looks and flies like the laser: 800 px/s projectile (not hitscan), hit radius 3 px, 24 dmg (2 x laser)**; bounces off every full wall (`#` and `%`, angle of reflection; flies over low walls and space); **each straight leg may run 11 tiles (352 px, the laser range), the count resets at every bounce; it ends at the 11th wall hit (10 bounces), when a leg passes 352 px, or after 3.0 s in all (2400 px)**; never hurts the shooter or teammates; cd **1.5 s** | 2 tiles, P 0.955 | 24 x 0.955 / 1.5 = **15.3** | Keep reversing and stay out of corridors: it banks round corners but has travel time |
 | Missile (`seeker`, owner rule 15) | **flies straight, no homing**; 800 px/s (as fast as a laser), range 11 tiles, hit radius 3 px; **direct hit 50** (half a hull); on a plain wall: a small blast, radius 32 px, 15 at the impact point -> 3 at 32 px (to the hull), blocked by walls; reflects off bounce walls like a laser (no blast); nothing on a miss in the open; cd 3.0 s | 2 tiles, P 0.955 | 50 x 0.955 / 3.0 = **15.9** (wall blasts not counted: a small bonus) | Keep your distance and keep reversing: it is slow to reload and has travel time |
 | Grenade (`grenade`, owner rule 14) | **400 px/s** (half a laser), flies straight over low walls and space to the aimed point (≤ 7 tiles); bursts on touching an enemy ship, on a wall (`#` or `%`, no bounce) or at the aimed point; **an enemy within 16 px of the burst (grenade radius 4 + hull 12) dies at once**; otherwise **16 shrapnel pieces** fly out at once in a ring (evenly spaced, first piece along the throw), each up to 128 px, hitting the first enemy hull it crosses for **30 -> 6** (linear in distance from the burst to the hull), blocked by walls (shot mask: they pass over low walls and space); never hurts the thrower or teammates; cd **6.0 s** | 2 tiles, E 93.1 (direct hit or a hull within a tile) | 93.1 / 6.0 = **15.5** | Watch for the slow grenade and sidestep; put a wall between you and the burst |
 | Mine (`mine`) | **70 dmg** (was 65), radius 20 px, cd 2.5 s, arms 0.5 s, ≤ 3 per ship, ≤ 8 per team, seen by enemies within 3 tiles, one laser breaks it | a chaser ≥ 3.75 tiles behind (`speed x arm`), P 0.5 | 70 x 0.5 / 2.5 = **14.0** | Don't chase straight in their wake; shoot it |
@@ -129,20 +129,21 @@ Missile and laser share the hit model (800 px/s, R 15). Mine P 0.5: a chaser see
 needs 32 / 240 = 0.13 s to sidestep, so it dodges only when it reacts within 0.27 s: about 0.85 miss it, times
 about 0.6 that follow your line inside its life.
 
-Mean best DPS 15.1; spread -7% .. +5% (target ±15%: PASS). Range table (Normal aim, DPS):
+Mean best DPS 15.2; spread -8% .. +5% (after owner rule 16) (target ±15%: PASS). Range table (Normal aim, DPS):
 
 | Tiles | 2 | 3 | 6 | 9 | 12 |
 |---|---|---|---|---|---|
-| ricochet | 15.0 | 14.7 | **11.5** | **8.6** | **6.7** |
-| missile | **15.9** | **15.0** | 10.1 | 6.6 | 4.4 |
+| ricochet | 15.3 | 14.4 | 9.7 | 6.3 | 4.3 (only by a bounce) |
+| missile | **15.9** | **15.0** | **10.1** | **6.6** | 4.4 |
 | grenade | 15.5 | 14.3 | 9.7 | 0 (≤ 7) | 0 |
 | mine (chasers only) | 14.0 | 0 | 0 | 0 | 0 |
 
-No special leads at every range: the missile leads close (one hit is half a hull), the ricochet from 6 tiles out
-(hitscan: a reversal can't dodge it, and it banks off every wall). The grenade is the only one that kills in one
+Missile and ricochet share the laser's flight, so their direct-fire curves match; the missile is a few % ahead
+and hits for half a hull at once, the ricochet is the only shot that banks round a corner (up to 10 times down a
+corridor). Long range belongs to the laser. The grenade is the only one that kills in one
 hit and reaches round a corner and into groups with shrapnel. The mine is the only answer to a chaser.
 
-**Bot use** (same perception and reaction as the laser): ricochet at ≤ 5 tiles with a clear line; missile at
+**Bot use** (same perception and reaction as the laser): ricochet at ≤ 6 tiles with a clear line, led like a laser (t = d / 800; direct fire only, bots don't plan bank shots); missile at
 ≤ 6 tiles with a clear line, led like a laser (t = d / 800); grenade at 2-5 tiles with a clear line, aimed at
 the led point (t = d / 400); mine when an enemy is behind within 6 tiles and outside its own base zone.
 
@@ -190,7 +191,7 @@ wait. The end board after the match shows captures, returns and kills per weapon
 
 1. `SKIMMER_PHYS` has speed 240, carrier factor 2/3, carry 200, cap 480; release = 0 speed the next tick.
 2. Carrier against a conveyor: speed ≤ 0; a ship against one: 40 px/s.
-3. Laser 800 px/s; bounce walls reflect lasers and missiles; ricochet bounces off every wall; grenade 400 px/s, bursts on enemy/wall/aimed point, 16 wall-blocked shrapnel.
+3. Laser 800 px/s; bounce walls reflect lasers and missiles; ricochet is an 800 px/s projectile (24 dmg, ≤ 10 bounces off `#`/`%`, 352 px a leg, 3.0 s life, no self-hits); grenade 400 px/s, bursts on enemy/wall/aimed point, 16 wall-blocked shrapnel.
 4. Special constants as the table; closed-form DPS within ±15% of the mean with the strafing hit model.
 5. Bot hit chance per skill matches the table ±0.03; Normal at 8 tiles in 0.40-0.50.
 6. Shield 3.0 s from leaving the pen ≥ the Normal duel at 4 tiles (1.57 s); pen wait honoured (0-30, default 5).
