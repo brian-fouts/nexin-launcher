@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { v2, type GameDetail, type SettingField } from './api'
 import { REFRESH_MS } from './GamesPage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { defaultSettings, sessionButtons, settingsError, stateLabel } from './logic'
 import { UpdatesPanel } from '../updates/Updates'
+import { gameUrl, inviteUrl, shareLink, type ShareResult } from './share'
 
 function go(url: string) {
   window.location.assign(url)
@@ -33,6 +34,7 @@ export default function GamePage() {
         <>
           <div className="v2-row">
             <h1 style={{ margin: 0 }}>{g.name}</h1>
+            <ShareButton label="Share" url={gameUrl(window.location.origin, g.game_id)} title={`Play ${g.name} on Nexin`} />
             {g.mode === 'creatable' && (
               <button
                 type="button"
@@ -83,6 +85,9 @@ export default function GamePage() {
                         {b.label}
                       </button>
                     ))}
+                    {g.mode === 'creatable' && s.state !== 'complete' && (
+                      <ShareButton label="Invite" url={inviteUrl(window.location.origin, s.session_id)} title={`Join my ${g.name} game on Nexin`} />
+                    )}
                   </span>
                 </li>
               )
@@ -92,6 +97,26 @@ export default function GamePage() {
         </>
       )}
     </div>
+  )
+}
+
+/** Share/Invite: share sheet, else clipboard ("Link copied" for 2 s), else a box with the link to copy by hand. */
+export function ShareButton({ label, url, title }: { label: string; url: string; title: string }) {
+  const [result, setResult] = useState<ShareResult | null>(null)
+  useEffect(() => {
+    if (result !== 'copied') return
+    const t = setTimeout(() => setResult(null), 2000)
+    return () => clearTimeout(t)
+  }, [result])
+  return (
+    <span style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
+      <button type="button" onClick={() => void shareLink(url, title).then(setResult)}>{label}</button>
+      {result === 'copied' && <span role="status" className="v2-muted">Link copied</span>}
+      {result === 'manual' && (
+        <input readOnly aria-label={`${label} link`} value={url} size={Math.min(url.length, 40)} autoFocus
+          onFocus={(e) => e.currentTarget.select()} />
+      )}
+    </span>
   )
 }
 

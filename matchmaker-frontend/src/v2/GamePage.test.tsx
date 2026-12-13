@@ -120,3 +120,75 @@ describe('the roster', () => {
     expect(settingsSummary([{ key: 'seats', label: 'Seats (players pick a side)' }], { seats: 4 })).toEqual(['Seats: 4'])
   })
 })
+
+describe('Share and Invite', () => {
+  const writeText = vi.fn(async (_: string) => {})
+  beforeEach(() => {
+    writeText.mockClear()
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  })
+  afterEach(() => {
+    delete (navigator as unknown as Record<string, unknown>).clipboard
+    delete (navigator as unknown as Record<string, unknown>).share
+  })
+  const origin = () => window.location.origin
+
+  it('Share next to the game name copies the game link, then says Link copied', async () => {
+    handler = signedIn
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/games/g1`))
+    expect((await screen.findByRole('status')).textContent).toBe('Link copied')
+  })
+
+  it('every waiting / in-progress row has Invite with its /join link; Join stays the first button', async () => {
+    handler = signedIn
+    renderPage()
+    const rows = await screen.findAllByTestId('session')
+    expect(rows[0].querySelector('button')?.textContent).toBe('Join')
+    const invite = (row: HTMLElement) => [...row.querySelectorAll('button')].find((b) => b.textContent === 'Invite')
+    expect(invite(rows[0])).toBeTruthy()
+    expect(invite(rows[1])).toBeTruthy()
+    fireEvent.click(invite(rows[1])!)
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/join/s2`))
+  })
+
+  it('uses the share sheet when there is one, titled with the game name as plain text', async () => {
+    const share = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+    handler = (path, init) =>
+      path === '/games/g1' ? { status: 200, body: { ...game, name: '<img src=x onerror=alert(1)>' } } : signedIn(path, init)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ title: 'Play <img src=x onerror=alert(1)> on Nexin', url: `${origin()}/games/g1` }))
+    expect(writeText).not.toHaveBeenCalled()
+    expect(document.querySelector('img')).toBeNull()
+  })
+
+  it('clipboard blocked: shows the link in a box to copy by hand', async () => {
+    writeText.mockRejectedValueOnce(new Error('denied'))
+    handler = signedIn
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    expect(((await screen.findByLabelText('Share link')) as HTMLInputElement).value).toBe(`${origin()}/games/g1`)
+  })
+
+  it('no Invite on singleton worlds or finished matches (Share still there)', async () => {
+    handler = (path, init) =>
+      path === '/games/g1'
+        ? { status: 200, body: { ...game, mode: 'singleton', sessions: [game.sessions[0]] } }
+        : signedIn(path, init)
+    renderPage()
+    await screen.findAllByTestId('session')
+    expect(screen.queryByRole('button', { name: 'Invite' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy()
+    cleanup()
+    handler = (path, init) =>
+      path === '/games/g1'
+        ? { status: 200, body: { ...game, sessions: [{ ...game.sessions[1], state: 'complete' }] } }
+        : signedIn(path, init)
+    renderPage()
+    await screen.findAllByTestId('session')
+    expect(screen.queryByRole('button', { name: 'Invite' })).toBeNull()
+  })
+})

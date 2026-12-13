@@ -263,6 +263,8 @@ link which lands a friend on that match, one click from joining.
    fallback box; AbortError is silent). `GamePage.tsx`: Share next to the game name; Invite on every waiting /
    in-progress row of creatable games. Share titles are plain strings (S8). Tests: `share.test.ts` (each fallback
    path, AbortError), `GamePage.test.tsx` (buttons, URLs, none on singleton rows).
+   *Done 2026-12-13:* `ShareButton` in `GamePage.tsx` shows "Link copied" for 2 s or a read-only link box; no Invite
+   on complete rows. Main chunk +0.44 KB gzip, no new deps.
 4. **game-dev · matchmaker-frontend: invite page `/join/:sessionId`.** `src/v2/InvitePage.tsx` + `api.ts` call +
    route in `App.tsx`. Refresh at most every 5 s, paused while `document.hidden`, stopped after Join/Watch or on
    404 (P2). Join/Watch via the existing tickets endpoint, never auto-join (S10). Return-to after Discord
