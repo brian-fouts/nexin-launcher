@@ -36,6 +36,11 @@ spec:
     ports:
       web:
         nodePort: 30080
+        # Keep CloudFront's X-Forwarded-For (viewer IP) instead of stripping it: trust the AWS proxy (HAProxy over
+        # WireGuard, passes the header through) and the pod network (kube-proxy SNATs NodePort traffic). Traefik
+        # appends its peer, so backends see "<client-sent...>, <viewer>, <peer>": matchmaker-backend NUM_PROXIES=2.
+        forwardedHeaders:
+          trustedIPs: ["10.100.0.2/32", "10.42.0.0/16"]
       websecure:
         expose:
           default: false

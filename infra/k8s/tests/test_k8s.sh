@@ -46,6 +46,9 @@ for h in "matchmaker.loki-console.com matchmaker-backend matchmaker-frontend" "g
   check "ingress $host: /api /ws -> $be, / -> $fe" "/api=$be /ws=$be /=$fe" \
     "$(q ".[] | select(.kind == \"Ingress\" and (.metadata.name | endswith(\"-releases\") | not)) | .spec.rules[] | select(.host == \"$host\") | [.http.paths[] | \"\(.path)=\(.backend.service.name)\"] | join(\" \")")"
 done
+check "Traefik keeps X-Forwarded-For only from the AWS proxy and the pod network (matchmaker NUM_PROXIES=2)" \
+  '["10.100.0.2/32","10.42.0.0/16"]' \
+  "$(q '.[] | select(.kind == "HelmChart" and .metadata.name == "traefik") | .spec.valuesContent' | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load(STDIN.read)["ports"]["web"]["forwardedHeaders"]["trustedIPs"])')"
 check "ingresses use Traefik" "traefik" "$(q '[.[] | select(.kind == "Ingress") | .spec.ingressClassName] | unique | join(" ")')"
 # --arg: bash 3.2 brace-expands {7,40} in a $(...) inside a function body
 check "per-release routes are only /r/<tag>/ws, each to its own release" "" \

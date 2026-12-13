@@ -255,6 +255,9 @@ link which lands a friend on that match, one click from joining.
    `POST sessions/<id>/tickets` 30/min; 429 + `Retry-After`. Client IP from `NUM_PROXIES` = real hop count
    (CloudFront -> proxy -> Traefik), never the first X-Forwarded-For entry. Tests (`api/tests/test_v2_throttle.py`):
    429 after the limit, Retry-After present, a spoofed leading XFF entry doesn't reset the bucket.
+   *Done 2026-12-13:* Traefik stripped CloudFront's X-Forwarded-For (no trusted IPs), so every request looked like
+   one IP; `infra/k8s/traefik` now trusts the proxy (10.100.0.2) and the pod network (10.42.0.0/16). HAProxy adds no
+   entry, so `NUM_PROXIES=2` (CloudFront's viewer entry + Traefik's peer). Applied by `apply.sh` at the step 7 deploy.
 3. **game-dev · matchmaker-frontend: share helper + buttons in the launcher.** `src/v2/share.ts`:
    `gameUrl(origin, gameId)`, `inviteUrl(origin, sessionId)`, `shareLink(url, title)` (share -> clipboard ->
    fallback box; AbortError is silent). `GamePage.tsx`: Share next to the game name; Invite on every waiting /

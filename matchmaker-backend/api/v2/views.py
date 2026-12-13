@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -14,6 +14,7 @@ from ..permissions import IsAppAuthenticated
 from . import control, identity as ident, tickets
 from .game_settings import SettingsError, resolve, validate_schema
 from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
+from .throttles import AliasThrottle, CreateSessionThrottle, SessionInfoThrottle, TicketThrottle
 
 DEFAULT_FRONTEND_URL_PATTERN = r"^https://[a-z0-9-]+\.loki-console\.com(/[^\s?#]*)?$"
 
@@ -267,6 +268,7 @@ def rematch_accept(request, offer_id):
 # ----------------------------------------------------------------------------------------------------- launcher
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([AliasThrottle])
 def identity_alias(request):
     try:
         who = ident.new_alias((request.data or {}).get("name"))
@@ -352,6 +354,7 @@ ENDED = "This game has ended."
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
+@throttle_classes([SessionInfoThrottle])
 def session_info(request, session_id):
     """Invite page (spec §10 step 1): one match by its id. Only canonical UUIDs; anything else, finished or unknown
     gets the same 404 and the path id is never echoed (S1, S3). Per-viewer `actions`: never cached (S5). O(1) (P1)."""
@@ -375,6 +378,7 @@ def session_info(request, session_id):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([CreateSessionThrottle])
 def create_session(request, game_id):
     who = ident.from_request(request)
     if not who:
@@ -407,6 +411,7 @@ def create_session(request, game_id):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([TicketThrottle])
 def session_ticket(request, session_id):
     now = _now()
     role = (request.data or {}).get("role")

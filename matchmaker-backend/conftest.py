@@ -4,6 +4,15 @@ from rest_framework.test import APIClient
 from api.models import User
 
 
+@pytest.fixture(autouse=True)
+def _clear_throttles():
+    """Rate-limit counters live in the cache: every test starts with empty buckets."""
+    from django.core.cache import cache
+    cache.clear()
+    yield
+    cache.clear()
+
+
 @pytest.fixture
 def api_client():
     return APIClient()

@@ -122,7 +122,21 @@ REST_FRAMEWORK = {
         "api.authentication.AppJWTAuthentication",  # app JWT first (token_type "app")
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
+    # Client IP for rate limits = the NUM_PROXIES-th X-Forwarded-For entry from the right. Our chain:
+    # CloudFront appends the viewer IP, HAProxy on the AWS proxy passes the header through unchanged (no
+    # forwardfor), Traefik (trusts the proxy and pod network, infra/k8s/traefik) appends its peer. So 2 hops; a
+    # spoofed entry the client puts in front never counts (docs/tech/sharing-links.md S4).
+    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "2")),
+    "DEFAULT_THROTTLE_RATES": {
+        "v2_session_info": "120/min",
+        "v2_identity_alias": "10/min",
+        "v2_create_session": "10/min",
+        "v2_session_ticket": "30/min",
+    },
 }
+
+# Throttle counters (single replica, so per-process memory is enough).
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "matchmaker"}}
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
