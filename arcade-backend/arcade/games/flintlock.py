@@ -32,7 +32,7 @@ JUMP_DIST, JUMP_TIME, JUMP_H, JUMP_CD = 230, 0.55, 48, 2.0
 VIEW = 760  # how far you see
 SEE_UP = 150  # you see someone above you (up a cliff) only this close
 HP = 100
-RESPAWN, SHIELD = 8.0, 5.0  # SHIELD: the spawn grace (no damage, tar or knockback; see _break_shield)
+RESPAWN, SHIELD = 6.0, 5.0  # SHIELD: the spawn grace (no damage, tar or knockback; see _break_shield)
 START_COINS, INCOME_EVERY, PAY = 50, 2.5, 5  # kill pays (victim streak + 1) x PAY
 SWAP_LOCK = 5.0
 FLAG_TOUCH, CAPTURE_R = 34, 80
@@ -47,18 +47,40 @@ MAX_SHOTS = 400
 TEAM_NAMES = ["Red", "Green"]
 
 # fire kinds: single (one ball), spread (pellets), burst (held: a ball every `every` s), lob (a shell that bursts)
+# Numbers: docs/arcade/flintlock-flags.md "Gun cooldown brief" (every reload <= 2 s; one best-TTK band per gun,
+# `best` = that band: (from, to) in units, None = open, or a word for the mortar). The desc is built from these.
 GUNS = {
-    "musket": {"name": "Long musket", "kind": "single", "dmg": 50, "speed": 2600, "range": 3400, "reload": 4.5,
-               "desc": "One heavy ball, 50 damage, across the whole map. 4.5 s to reload."},
-    "blunderbuss": {"name": "Blunderbuss", "kind": "spread", "dmg": 9, "pellets": 8, "spread": 10, "speed": 1500,
-                    "range": 390, "reload": 2.5, "knock": 110,
-                    "desc": "8 pellets x 9 in a 20-degree cone, short range, knocks back. 2.5 s to reload."},
-    "volley": {"name": "Volley gun", "kind": "burst", "dmg": 15, "every": 0.2, "balls": 15, "speed": 1900,
-               "range": 1000, "reload": 4.0, "spread": 3, "slow": 0.5,
-               "desc": "Hold to crank: a 15-damage ball every 0.2 s (up to 15), walking slowly. 4 s reload after."},
-    "mortar": {"name": "Mortar gun", "kind": "lob", "dmg": 40, "frag": 12, "r": 90, "frag_r": 190, "range": 900,
-               "reload": 3.0, "desc": "Lobs a shell to the cursor: 40 where it lands, 12 around it. 3 s to reload."},
+    "musket": {"name": "Long musket", "kind": "single", "dmg": 50, "speed": 2600, "range": 3400, "reload": 2.0,
+               "best": (760, None), "about": "One heavy ball, {dmg} damage, across the whole map."},
+    "blunderbuss": {"name": "Blunderbuss", "kind": "spread", "dmg": 12, "pellets": 8, "spread": 7, "speed": 1500,
+                    "range": 390, "reload": 1.2, "knock": 110, "best": (None, 250),
+                    "about": "{pellets} pellets x {dmg} in a {cone}-degree cone, short range, knocks back."},
+    "volley": {"name": "Volley gun", "kind": "burst", "dmg": 11, "every": 0.2, "balls": 15, "speed": 1900,
+               "range": 1000, "reload": 2.0, "spread": 1.5, "slow": 0.5, "best": (250, 760),
+               "about": "Hold to crank: a ball of {dmg} damage every {every} s (up to {balls}), walking slowly."},
+    "mortar": {"name": "Mortar gun", "kind": "lob", "dmg": 35, "frag": 8, "r": 90, "frag_r": 190, "range": 900,
+               "reload": 2.0, "best": "over walls and groups",
+               "about": "Lobs a shell to the cursor: {dmg} where it lands, {frag} around it."},
 }
+
+
+def _num(v):
+    return f"{v:g}"
+
+
+def gun_desc(gun):
+    """The Armory/tooltip text, all from GUNS (FR1: the reload and best range can't drift from the numbers)."""
+    lo, hi = gun["best"] if isinstance(gun["best"], tuple) else (None, None)
+    best = (gun["best"] if isinstance(gun["best"], str) else f"best up to {hi}" if lo is None
+            else f"best past {lo}" if hi is None else f"best {lo}-{hi}")
+    about = gun["about"].format(**{k: _num(v) if isinstance(v, (int, float)) else v for k, v in gun.items()},
+                                cone=_num(2 * gun.get("spread", 0)))
+    reload = "reload after a crank" if gun["kind"] == "burst" else "to reload"
+    return f"{about} {_num(gun['reload'])} s {reload}; {best}."
+
+
+for _g in GUNS.values():
+    _g["desc"] = gun_desc(_g)
 GUN_IDS = list(GUNS)
 START_GUN = "musket"  # everyone starts with the long gun (as the genre's sniper)
 
@@ -70,7 +92,7 @@ GADGETS = {
     "keg": {"name": "Powder keg", "cost": 30,
             "desc": "Set at your feet. Blows after 10 s, or when shot: up to 200 damage, 260 radius."},
     "mantlet": {"name": "Mantlet", "cost": 10,
-                "desc": "A wooden shield wall in front of you (140 HP, 60 s). Blocks shots and feet."},
+                "desc": "A wooden shield wall in front of you ({hp} HP, {life} s). Blocks shots and feet."},
     "tonic": {"name": "Healing tonic", "cost": 15, "desc": "Heals 50 over 7 s."},
 }
 GADGET_IDS = list(GADGETS)
@@ -81,7 +103,8 @@ KEG = (200, 40, 260)
 KEG_FUSE = 10.0
 BARREL = (100, 20, 180)  # barrels hurt everyone, friend and foe
 BARREL_BACK = 60.0
-MANTLET_HP, MANTLET_LIFE, MANTLET_H, MANTLET_MAX = 140, 60.0, 80, 2
+MANTLET_HP, MANTLET_LIFE, MANTLET_H, MANTLET_MAX = 200, 60.0, 80, 2
+GADGETS["mantlet"]["desc"] = GADGETS["mantlet"]["desc"].format(hp=MANTLET_HP, life=_num(MANTLET_LIFE))
 TONIC = (50, 7.0)
 POWERUPS = {"ward": 45.0, "fury": 30.0, "haste": 20.0}  # seconds each lasts
 WARD_HP, HASTE = 50, 1.4

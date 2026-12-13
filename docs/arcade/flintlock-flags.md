@@ -1236,6 +1236,15 @@ a spawn camper fires 2-3 times in 5 s, so the shield must not get shorter; it st
 7. The game-designer review recomputes this table from the merged GUNS. Any cell more than 0.2 s off the
    "after" table is a FAIL.
 
+**Built (step 6, level-designer 2026-12-13).** GUNS, MANTLET_HP 200, RESPAWN 6.0 as above; each gun's `desc` is built
+from GUNS by `gun_desc` (reload + `best` band), the mantlet's from MANTLET_HP. `test_flintlock_gun_bands.py` recomputes
+the table by quadrature (`pytest -s` prints it). Perfect: musket 2.0 everywhere; blunderbuss 1.2/1.2/2.4; volley
+1.8 to 600, 2.0 at 760, 2.7 at 1000; mortar 4.0 to 760. Strafe (bot aim): blunderbuss 2.4/2.4/3.6; volley
+5.3/6.1/7.2/9.9/10.7/12.1/16.0; musket 6/8/10/12/12/14/18; mortar 6/8/10/10/12/14. All within 0.2 s of the perfect
+table; the strafe volley is 1-2 s slower than the brief's from 500 out, so at 500 it beats the mortar only 9.9 vs
+10.0. Note: in the game the bots lead the mortar by d/650 s, not by its flight time, so live mortar strafe TTK is
+worse than this model. 12 bots, 600 ticks, all on one gun: 0.34-0.37 s CPU each; volley snapshot p95 3.2 KB.
+
 ### Done means (verifier, live at 1280x720 from the launcher, a bot match)
 - After dying you still see enemies around your body (including your killer, if in sight of the body), and your body
   lies on the ground until you respawn; other players' bodies do the same.

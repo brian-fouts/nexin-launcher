@@ -155,7 +155,7 @@ def test_mortar_lobs_over_a_mantlet_and_bursts():
     assert g.use(b, "mantlet")
     assert "puff" not in fire_once(g, a, (b.x, b.y), seconds=0.6) and b.hp == 100, "a ball stops at the mantlet"
     kinds = fire_once(g, a, (b.x, b.y), gun="mortar", seconds=2.5)
-    assert "boom" in kinds and b.hp <= 60, "a shell arcs over it"
+    assert "boom" in kinds and b.hp <= F.HP - F.GUNS["mortar"]["dmg"], "a shell arcs over it"
 
 
 def test_the_volley_gun_fires_while_held_then_cranks_back():
@@ -169,7 +169,7 @@ def test_the_volley_gun_fires_while_held_then_cranks_back():
     assert a.shots == 5
     a.fire = False
     run(g, 0.1)
-    assert a.cd > 3.5 and a.burst == 0
+    assert a.cd > F.GUNS["volley"]["reload"] - 0.5 and a.burst == 0
 
 
 def test_spawn_shield_blocks_damage_and_ends_when_you_fire():
@@ -370,17 +370,35 @@ def test_a_bot_follows_the_same_grace_rules(wide_zone):
     assert bot.shield == 0
 
 
-def test_six_hundred_ticks_of_twelve_bots_stay_fast():
-    """F9: the grace checks are O(1) per Gunner; 600 ticks (30 s) of a full 12-bot match stay well inside real time."""
+@pytest.mark.parametrize("gun", list(F.GUNS))
+def test_six_hundred_ticks_of_twelve_bots_stay_fast(gun, monkeypatch):
+    """F9 + FR2: 600 ticks (30 s) of a full 12-bot match, all 12 holding `gun`, stay well inside real time (< 6 s of
+    this process's CPU: wall time on a shared, loaded test host measures the neighbours); the shot list stays capped
+    at MAX_SHOTS 400; with the volley gun the per-client snapshot p95 is <= 30 KB."""
     import time
+    assert F.MAX_SHOTS == 400
+    monkeypatch.setattr(F, "BOT_GUN", {role: gun for role in F.BOT_ROLES})
     g = F.Game({"arena": "Old Fort"}, random.Random(3))
     for _ in range(12):
         g.add_bot()
     g.begin()
-    t0 = time.perf_counter()
-    for _ in range(600):
+    assert all(p.gun == gun for p in g.gunners.values())
+    sizes, most = [], 0
+    took, wall = 0.0, time.perf_counter()
+    for i in range(600):
+        t0 = time.process_time()
         g.step(1.0 / g.TICK)
-    assert time.perf_counter() - t0 < 6.0
+        took += time.process_time() - t0
+        most = max(most, len(g.shots))
+        if gun == "volley" and i % 10 == 0:
+            sizes += [len(json.dumps(g.view(pid), separators=(",", ":"))) for pid in g.gunners]
+    print(f"{gun}: 600 ticks x 12 bots in {took:.2f} s CPU ({time.perf_counter() - wall:.2f} s wall), most shots {most}")
+    assert took < 6.0 and most <= F.MAX_SHOTS
+    if sizes:
+        sizes.sort()
+        p95 = sizes[int(len(sizes) * 0.95)]
+        print(f"volley snapshot p95 {p95} bytes")
+        assert p95 <= 30_000
 
 
 # ------------------------------------------------------------------------------------------------ economy
@@ -508,8 +526,10 @@ def test_a_mantlet_stops_shots_and_breaks():
     b.a = 3.14159  # facing a
     b.inv["mantlet"] = 1
     assert g.use(b, "mantlet") and len(g.mantlets) == 1
-    for _ in range(3):
-        fire_once(g, a, (b.x, b.y), seconds=4.4)  # one ball each (the musket reloads in 4.5 s)
+    hits = -(-F.MANTLET_HP // F.GUNS["musket"]["dmg"])  # 200 HP: four musket balls
+    for i in range(hits):
+        assert g.mantlets, f"the mantlet broke after {i} balls"
+        fire_once(g, a, (b.x, b.y), seconds=F.GUNS["musket"]["reload"] - 0.1)  # one ball each
     assert b.hp == 100 and not g.mantlets
 
 
@@ -822,6 +842,53 @@ def test_bots_finish_a_match(arena):
     roles = sorted(p.ai["role"] for p in g.gunners.values() if p.pid in g.bots)
     assert {"runner", "hunter", "defender"} <= set(roles)
     json.dumps(g.summary())
+
+
+def test_every_gun_reload_at_most_2s():
+    """Feedback 89006b01 (brief GD1, FR1): every reload <= 2 s, read from GUNS (the server enforces it via g.cd);
+    the exact brief values; the desc (the Armory line) is built from GUNS, so its reload and best range can't drift."""
+    assert {k: g["reload"] for k, g in F.GUNS.items()} == {"musket": 2.0, "blunderbuss": 1.2, "volley": 2.0, "mortar": 2.0}
+    for k, g in F.GUNS.items():
+        assert 0 < g["reload"] <= 2.0, k
+        assert g["desc"] == F.gun_desc(g) and f"{g['reload']:g} s" in g["desc"], k
+    assert "best past 760" in F.GUNS["musket"]["desc"] and "best up to 250" in F.GUNS["blunderbuss"]["desc"]
+    assert "best 250-760" in F.GUNS["volley"]["desc"] and "over walls" in F.GUNS["mortar"]["desc"]
+    g = game()
+    assert all(v["desc"] == F.GUNS[k]["desc"] and v["reload"] == F.GUNS[k]["reload"] for k, v in g.static()["guns"].items())
+    # changing GUNS changes the text
+    assert "1.5 s to reload" in F.gun_desc({**F.GUNS["musket"], "reload": 1.5})
+
+
+@pytest.mark.parametrize("gun", ["musket", "blunderbuss", "mortar"])
+def test_the_next_shot_comes_one_reload_later(gun):
+    """Server-enforced from GUNS: holding the trigger fires again exactly one reload after the last shot."""
+    g = game()
+    g.add_player("a", "A")
+    a = g.gunners["a"]
+    a.shield = a.lock = 0.0
+    put(a, 11.5, 1.5)
+    a.gun, a.cd = gun, 0.0
+    a.ax, a.ay = 18 * T, 1.5 * T
+    a.fire = True
+    run(g, F.GUNS[gun]["reload"] - 0.1)
+    assert a.shots == 1
+    run(g, 0.2)
+    assert a.shots == 2
+
+
+def test_the_brief_numbers_for_guns_and_gadgets():
+    """Gun cooldown brief Done means 2: GUNS exactly as the table; MANTLET_HP 200, RESPAWN 6, SHIELD 5; gadgets unchanged."""
+    G = F.GUNS
+    assert (G["musket"]["dmg"], G["musket"]["range"], G["musket"]["speed"]) == (50, 3400, 2600)
+    assert (G["blunderbuss"]["pellets"], G["blunderbuss"]["dmg"], G["blunderbuss"]["spread"], G["blunderbuss"]["knock"],
+            G["blunderbuss"]["range"]) == (8, 12, 7, 110, 390)
+    assert (G["volley"]["balls"], G["volley"]["dmg"], G["volley"]["spread"], G["volley"]["every"], G["volley"]["range"],
+            G["volley"]["slow"]) == (15, 11, 1.5, 0.2, 1000, 0.5)
+    assert (G["mortar"]["dmg"], G["mortar"]["frag"], G["mortar"]["r"], G["mortar"]["frag_r"], G["mortar"]["range"]) == (35, 8, 90, 190, 900)
+    assert (F.MANTLET_HP, F.RESPAWN, F.SHIELD, F.SWAP_LOCK) == (200, 6.0, 5.0, 5.0)
+    assert "200 HP" in F.GADGETS["mantlet"]["desc"]
+    assert (F.BOMB, F.KEG, F.TONIC) == ((120, 20, 220), (200, 40, 260), (50, 7.0))
+    assert {k: v["cost"] for k, v in F.GADGETS.items()} == {"bomb": 15, "tar": 10, "keg": 30, "mantlet": 10, "tonic": 15}
 
 
 @pytest.mark.parametrize("gun", list(F.GUNS))
