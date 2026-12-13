@@ -1806,3 +1806,26 @@ Bot re-measure (bots only, 3 seeds; kills per 3 min both teams; minutes until on
 | 2v2 | 10-29 | 25-37 | ~1.55 | 2.9-4.4 | 2.3-2.9 |
 | 3v3 | 32-34 | 48-50 | ~1.5 | 2.4-2.7 | 1.8-1.9 |
 | 5v5 | 41-51 | 65-67 | ~1.47 | 1.6-2.1 | 1.2-1.4 |
+
+### Kill limit by team size (owner, 2026-12-13; built, backend)
+Owner: the default kill limit is 10 + 10 x team size ("usually 50 for a 4v4"); team size = the larger bank's seat
+count, bot seats included: 1v1 20, 2v2 30, 3v3 40, 4v4 50, 5v5 60. Built: `KILL_LIMIT_BASE` 10 + `KILL_LIMIT_PER_SEAT`
+10 x `Game.team_size()`, read live by `Game.limit` (so the lobby and a seat filled by a bot show the right number; it
+goes out in the view's `limit` as before). A host's `kill_limit` > 0 still wins. The lobby form (catalog.py) now
+defaults to 0 = this formula ("Team kills to win (0 = 10 + 10 per seat a side)", 0-100; it was 5-50, default 15),
+because the launcher form always sends its default, so a fixed default there would always override the formula.
+The launcher just renders the catalog field; no frontend change. Tests: test_chonk_step4.py (each size, uneven banks
+and bot seats, 0 = default, a host's limit wins, the form default).
+
+Bot match length to the new limit (bots only, Q4 reveal by size + closing bots, 3 seeds, minutes):
+
+| Size | limit | minutes to the limit |
+|---|---|---|
+| 1v1 | 20 | 16.6-23.5 |
+| 2v2 | 30 | 6.0-7.7 |
+| 3v3 | 40 | 5.5-5.9 |
+| 4v4 | 50 | 5.1-5.4 |
+| 5v5 | 60 | 5.3-6.0 |
+
+For the game-designer: 2v2-5v5 land at 5-8 minutes; 1v1 bot vs bot takes ~20 minutes (bots score ~1 kill a minute
+there; a human sets the pace in a real 1v1).

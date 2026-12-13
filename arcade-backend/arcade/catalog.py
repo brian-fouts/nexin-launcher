@@ -73,7 +73,9 @@ GAMES = {g.slug: g for g in [
     # owner 2026-12-12: 2 teams of seats; players sit on either bank, the host puts bots in empty seats, Start needs
     # even teams (room.py seat grid + EVEN_TEAMS), so no bot count setting
     GameSpec("chonk-sticks", "Chonk Sticks", "chonk", (1, 10), [
-        {"key": "kill_limit", "type": "number", "label": "Team kills to win", "min": 5, "max": 50, "default": 15},
+        # owner 2026-12-13: 0 = the default, 10 + 10 x team size (1v1 20 ... 5v5 60; chonk.py Game.limit)
+        {"key": "kill_limit", "type": "number", "label": "Team kills to win (0 = 10 + 10 per seat a side)", "min": 0,
+         "max": 100, "default": 0},
     ], lobby=_grid(("Left bank", "Right bank"), 5, even_teams=True)),
     # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
     # to be a team of players vs a team of bots the same size"

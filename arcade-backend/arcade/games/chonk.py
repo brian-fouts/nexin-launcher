@@ -120,6 +120,7 @@ FOG_ALLY_R = 160
 # owner Q4 (2026-12-13): a thrower shows (FOG_ALLY_R round it) this long after its hook leaves the fog; by the larger
 # bank's seat count (game-designer Q4 reveal review: the full 1 s cancels the fog from 3v3 up, which the Flare is priced on)
 FOG_THROW_REVEAL_BY_N = {1: 1.0, 2: 0.75, 3: 0.5, 4: 0.25, 5: 0.0}
+KILL_LIMIT_BASE, KILL_LIMIT_PER_SEAT = 10, 10  # owner 2026-12-13: default kill limit 10 + 10 x team size (1v1 20, 5v5 60)
 # bot item policy (brief G7, built in step 2): first shop 2 Flares, then one permanent (pid mod 5 over the five), then a
 # Wall or Totem only while its item gold stays under this share of everything it has spent
 BOT_ITEM_SHARE = 0.30
@@ -725,7 +726,9 @@ class Game(BaseGame):
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
-        self.limit = int(self.settings.get("kill_limit", 15) or 15)
+        # owner 2026-12-13: the default is 10 + 10 x team size (KILL_LIMIT_BASE + KILL_LIMIT_PER_SEAT x the larger bank's
+        # seats, bots included): 1v1 20 ... 4v4 50, 5v5 60. A host's kill_limit (> 0) wins; 0 or none = that default.
+        self.kill_limit = int(num(self.settings.get("kill_limit"), 0, 0, 999) or 0)
         self.chonks: dict = {}
         self.hooks: list = []
         self.score = [0, 0]
@@ -1514,12 +1517,25 @@ class Game(BaseGame):
             keep.append(h)
         self.hooks = keep
 
-    def throw_reveal_s(self):
-        """Owner Q4: how long a thrower shows once its hook leaves the fog (FOG_THROW_REVEAL_BY_N by the larger bank)."""
+    def team_size(self):
+        """The larger bank's seat count (bots included), at least 1."""
         n = [0, 0]
         for c in self.chonks.values():
             n[c.team] += 1
-        return FOG_THROW_REVEAL_BY_N[int(clamp(max(n), 1, max(FOG_THROW_REVEAL_BY_N)))]
+        return max(1, *n)
+
+    @property
+    def limit(self):
+        """Team kills to win: the host's kill_limit, else KILL_LIMIT_BASE + KILL_LIMIT_PER_SEAT x team_size()."""
+        return self.kill_limit or KILL_LIMIT_BASE + KILL_LIMIT_PER_SEAT * self.team_size()
+
+    @limit.setter
+    def limit(self, n):  # (tests and tools: same as a host's kill_limit)
+        self.kill_limit = int(n)
+
+    def throw_reveal_s(self):
+        """Owner Q4: how long a thrower shows once its hook leaves the fog (FOG_THROW_REVEAL_BY_N by the larger bank)."""
+        return FOG_THROW_REVEAL_BY_N[min(self.team_size(), max(FOG_THROW_REVEAL_BY_N))]
 
     def _backhook(self, h, o, stepd):
         """Backhook: the return step's segment against every chonk (same seg_circle_hit as outgoing). Enemy = drag +

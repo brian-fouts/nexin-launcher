@@ -489,3 +489,48 @@ def test_a_bot_does_not_close_on_an_enemy_it_cannot_see():
     assert not g.sees(bot, a.x, a.y, a.r)
     g._bot(bot, DT)
     assert bot.ai["goal"] is None or bot.ai["goal"][1] != pytest.approx(a.y)
+
+
+# ================================================================== owner 2026-12-13: kill limit 10 + 10 x team size
+@pytest.mark.parametrize("n,want", [(1, 20), (2, 30), (3, 40), (4, 50), (5, 60)])
+def test_the_default_kill_limit_is_ten_plus_ten_per_seat(n, want):
+    g = ch.Game({}, ch_random(1))
+    for i in range(2 * n):
+        g.add_player("abcdefghij"[i], "ABCDEFGHIJ"[i])
+    g.begin()
+    assert g.limit == want and g.view("a")["limit"] == want
+    assert ch.Game({"kill_limit": 0}, ch_random(1)).limit == 20  # 0 = the default (the lobby form's default)
+
+
+def test_uneven_banks_and_bot_seats_count_the_larger_bank():
+    g = ch.Game({}, ch_random(1))
+    g.add_player("a", "A")
+    assert g.limit == 20
+    for _ in range(3):
+        g.add_bot()  # 2 v 2
+    assert g.limit == 30
+    g.add_bot()  # 3 v 2
+    assert g.limit == 40
+
+
+@pytest.mark.parametrize("n", [1, 5])
+def test_a_host_set_kill_limit_still_wins(n):
+    g = ch.Game({"kill_limit": 7}, ch_random(1))
+    for i in range(2 * n):
+        g.add_player("abcdefghij"[i], "ABCDEFGHIJ"[i])
+    assert g.limit == 7
+    g.begin()
+    g.score[1] = 7
+    g.step(DT)
+    assert g.result
+
+
+def test_the_lobby_form_defaults_to_the_formula():
+    from arcade.catalog import GAMES
+    f = next(f for f in GAMES["chonk-sticks"].schema if f["key"] == "kill_limit")
+    assert f["default"] == 0 and f["min"] == 0 and f["max"] >= 60
+
+
+def ch_random(seed):
+    import random
+    return random.Random(seed)
