@@ -26,7 +26,7 @@ single-use (`redeem`), so a reload needs a fresh ticket from the launcher.
   a ghost blocks both a new friend and the bot. Test: B joins, leaves, C joins and sits on Red.
 - **L2 Start validates server-side**: sender is host, phase == lobby, `now >= started_lobby_at + 3 s` (server
   clock; `start_in` in state is derived, never trusted from the client), at least the host connected. Empty seat
-  -> bot. Disconnected-but-seated human at Start -> treat as empty (bot) or refuse; pick one and test it.
+  -> bot. Chosen (plan round 2): leavers free their seat (L1), so an open seat at Start gets the bot; tested.
 - **L3 Message validation.** `side` must be exactly "black" or "red", only in lobby, only to an empty side;
   unknown `type` ignored; watchers' messages ignored (as today). `move` only in phase playing. No exceptions
   escape `receive_json` on malformed input (test with `{}`, `{"type":"side","side":5}`, `{"type":"start","x":[]}`).
