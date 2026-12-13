@@ -20,10 +20,11 @@ import { PineForest, barkTexture } from '../../src/pages/terrainPines'
 import { PLAYER_COLORS } from '../../src/pages/menagerieLogic'
 import { gunnerMaterials } from '../../../arcade-frontend/src/games/flintlockGunner'
 import { batchC } from './batchc'
+import { arcPicture } from './arc'
 import { brassBell, captionLayer, clearHair, hidePauldron, loadCinzel, meatHook, rng, rustedIron, wink, type Wink } from './parts'
 
 type V3 = [number, number, number]
-type Pic = { game: string; alt: string; kind: 'scene' | 'portrait'; seed: number; fov: number; camera: V3; target: V3;
+type Pic = { game: string; alt: string; kind: 'scene' | 'portrait' | 'canvas'; seed: number; fov: number; camera: V3; target: V3;
   keyScale?: number; keyColor?: string; backdrop?: [string, string]; keyAz?: number; keyEl?: number; fillRatio?: number; fillEl?: number; mirror?: boolean; rimRatio?: number
   [k: string]: unknown }
 
@@ -1057,6 +1058,11 @@ const BUILDERS: Record<string, (cam: THREE.PerspectiveCamera, r: THREE.WebGLRend
 }
 
 async function main() {
+  if (PIC?.kind === 'canvas') { // a 2D game drawn by its own art code (Skimmer Skirmish: arc.ts)
+    const out = arcPicture(PIC, N)
+    ;(window as unknown as { __bake: unknown }).__bake = { slug: SLUG, alt: PIC.alt, vignette: 0.9, png: out.toDataURL('image/png') }
+    return
+  }
   if (!PIC || !BUILDERS[SLUG]) throw new Error(`unknown picture ${SLUG}`)
   Math.random = rng(PIC.seed) // the games' particles use Math.random: seeded, so a rebake is the same (P3)
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })

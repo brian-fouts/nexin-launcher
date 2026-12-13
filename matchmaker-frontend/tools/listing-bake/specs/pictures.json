@@ -183,6 +183,20 @@
       "target": [0, 0, -0.12],
       "caption": [0.5, 0.86, 44],
       "backdrop": ["#1e4a2c", "#06120a"]
+    },
+    "skimmer-skirmish": {
+      "game": "Skimmer Skirmish",
+      "alt": "Space ship",
+      "kind": "canvas",
+      "seed": 31,
+      "fov": 0,
+      "camera": [0, 0, 0],
+      "target": [0, 0, 0],
+      "view": [106, 108, 46],
+      "starScale": 2.5,
+      "grid": ["~~~~~~", "~~~~~~", "..~~~~", "...~~~", "....~~", ".....~", "......"],
+      "ship": [109, 104, -0.75, 0, 9],
+      "shipShadow": false
     }
   }
 }

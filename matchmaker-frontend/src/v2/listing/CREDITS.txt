@@ -63,3 +63,7 @@ texas-holdem.webp (Texas Hold'em: 7 of spades, 2 of hearts, ALL IN)
   Card faces, chips and felt: drawn in code (Nexin)
   ALL IN and card indices: Cinzel Black, Natanael Gama / The Cinzel Project Authors, SIL OFL 1.1,
     https://github.com/NDISCOVER/Cinzel
+
+skimmer-skirmish.webp (Skimmer Skirmish: the space ship)
+  Red ship, laser, platform deck and galaxy: the game's own art, drawn in code (Nexin, arcade-frontend
+    src/games/skimmerArt), rendered by tools/listing-bake/arc.ts
