@@ -3,16 +3,16 @@ bake rig (arcade-frontend/tools/landmark-bake), stone regraded to the castle gre
 All sources CC0 1.0 (public domain).
 
 Poly Haven (https://polyhaven.com/license, CC0):
-- Modular Fort 01 (ruined tower stump, broken wall) - Rico Cilliers - https://polyhaven.com/a/modular_fort_01
+- Modular Fort 01 (the ruined fort: keep, wall runs, fallen blocks) - Rico Cilliers - https://polyhaven.com/a/modular_fort_01
 - Rock 07 (roadside stone, standing stones) - Jenelle van Heerden - https://polyhaven.com/a/rock_07
 - Rock 09 (roadside stone, pebbles, rubble) - Jenelle van Heerden - https://polyhaven.com/a/rock_09
 - Stone 01 (roadside stone, cairn, rubble) - Dario Barresi, Rico Cilliers - https://polyhaven.com/a/stone_01
-- Rock Moss Set 01 (mossy boulders, outcrop) - Kless Gyzen - https://polyhaven.com/a/rock_moss_set_01
+- Rock Moss Set 01 (mossy boulders, the east rock outcrop) - Kless Gyzen - https://polyhaven.com/a/rock_moss_set_01
 - Rock Moss Set 02 (mossy boulders, flat stones) - Kless Gyzen - https://polyhaven.com/a/rock_moss_set_02
-- Dead Quiver Trunk (dead tree) - James Ray Cock, Dario Barresi, Rico Cilliers - https://polyhaven.com/a/dead_quiver_trunk
-- Dead Quiver Branch 01, 02 (dead tree) - Greg Zaal, Jenelle van Heerden - https://polyhaven.com/a/dead_quiver_branch_01
+- Dead Tree Trunk 02 (its bark texture on the dead trees) - Jenelle van Heerden, Rico Cilliers - https://polyhaven.com/a/dead_tree_trunk_02
 
 ambientCG (https://ambientcg.com, CC0):
 - Fabric 001 (banner linen, tinted bone) - https://ambientcg.com/a/Fabric001
 
-Made in code: the banner's iron pole, crossbar and finial; the cloth's border, stitching and hem dirt.
+Made in code: the dead trees' trunks and branches (bark above); the keep's window; the banner's iron pole, crossbar and
+finial; the cloth's border, stitching and hem dirt.

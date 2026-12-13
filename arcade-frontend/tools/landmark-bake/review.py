@@ -8,10 +8,10 @@ from PIL import Image
 
 base, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
-SCREENS = [("1-west", 2300), ("2-west-field", 3900), ("3-middle", 6005), ("4-east-field", 8600), ("5-east", 9900)]
+SCREENS = [("1-west", 2300), ("2-west-field", 3660), ("3-middle", 6005), ("4-east-field", 8590), ("5-east", 9900)]
 CROPS = [  # name, world x, y, half width, half height (units)
-    ("stone-and-units", 3322, 700, 190, 110), ("ruin", 3650, 250, 200, 115), ("banners-middle", 6005, 520, 330, 300),
-    ("standing-stones", 6005, 190, 160, 95), ("tree", 8400, 220, 200, 115), ("south-moss-units", 4200, 720, 200, 115),
+    ("stone-and-units", 3322, 700, 190, 110), ("ruin", 3660, 190, 360, 140), ("banners-middle", 6005, 520, 330, 300),
+    ("standing-stones", 6005, 140, 190, 110), ("tree", 8590, 170, 420, 150), ("south-moss-units", 4200, 720, 200, 115),
 ]
 
 def shoot(p, w, h, query, steps):

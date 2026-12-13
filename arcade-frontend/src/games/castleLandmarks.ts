@@ -2,7 +2,8 @@
 // buildings' bake rig) drawn on the 2D ground layer after the grass and paving, before the castles, buildings and
 // units. No 3D: 0 triangles, one drawImage per visible landmark (culled by castleLandmarksLogic.visibleRange, no
 // per-frame allocation). Smaller copies of the atlas (1/2, 1/4) are used when zoomed out so the map view doesn't shimmer.
-import { LANDMARKS, drawRects, visibleRange, type AtlasEntry } from "./castleLandmarksLogic";
+import { LANDMARKS, backToFront, drawRects, visibleRange, type AtlasEntry } from "./castleLandmarksLogic";
+import { artUrl } from "../artVersion";
 
 export const LANDMARKS_URL = "/art-textures/castle-landmarks/landmarks.png";
 export const LANDMARKS_JSON = "/art-textures/castle-landmarks/landmarks.json";
@@ -28,8 +29,8 @@ export class CastleLandmarks {
   constructor() {
     const img = new Image();
     img.decoding = "async";
-    img.src = LANDMARKS_URL;
-    Promise.all([fetch(LANDMARKS_JSON).then((r) => r.json() as Promise<Record<string, AtlasEntry>>), img.decode().then(() => img)])
+    img.src = artUrl(LANDMARKS_URL);
+    Promise.all([fetch(artUrl(LANDMARKS_JSON)).then((r) => r.json() as Promise<Record<string, AtlasEntry>>), img.decode().then(() => img)])
       .then(([atlas, im]) => this.ready(atlas, im))
       .catch(() => { /* no landmarks: the ground stays bare */ });
   }
@@ -50,7 +51,7 @@ export class CastleLandmarks {
     this.rects = drawRects(atlas);
     this.src = new Float32Array(LANDMARKS.length * 4);
     LANDMARKS.forEach((l, i) => { const a = atlas[l.id]; if (a) this.src!.set([a.x, a.y, a.w, a.h], i * 4); });
-    this.ppu = Object.values(atlas)[0]?.ppu ?? 1;
+    this.ppu = Math.min(...Object.values(atlas).map((a) => a.ppu)); // (one px a unit for all: pack.py)
   }
 
   /** Draws the landmarks overlapping world x0..x1, y0..y1 into `g` (already in world units); `screenPpu` is device px
@@ -60,7 +61,7 @@ export class CastleLandmarks {
     const rects = this.rects, src = this.src;
     if (!this.enabled || !rects || !src) return;
     const l = mipLevel(this.ppu, screenPpu, this.mips.length), img = this.mips[l], k = 1 / 2 ** l;
-    const vis = visibleRange(rects, x0, x1, y0, y1, this.vis);
+    const vis = backToFront(visibleRange(rects, x0, x1, y0, y1, this.vis)); // overlapping set pieces: far first
     for (let j = 0; j < vis.length; j++) {
       const i = vis[j] * 4;
       g.drawImage(img, src[i] * k, src[i + 1] * k, src[i + 2] * k, src[i + 3] * k, rects[i], rects[i + 1], rects[i + 2], rects[i + 3]);

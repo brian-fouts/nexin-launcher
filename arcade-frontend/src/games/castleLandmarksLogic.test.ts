@@ -2,11 +2,13 @@
 // at the brief's scale, symmetric in the middle, and culled without allocating.
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  KEEP_OUT_X, KINDS, LANDMARKS, LANE_BAND, MAP_H, MAP_W, MID_CLEAR, MID_X, NORTH, PAVE, SOUTH, SOUTH_TOP_CLEAR, SPAN, SPRITES,
-  drawRects, footprint, visibleRange, type AtlasEntry, type SpriteId,
+  BANNER_STEP, BANNER_Y, DEEP_NORTH, FOOT, GROUP_SPAN, KEEP_OUT_X, KINDS, LANDMARKS, LANE_BAND, MAP_H, MAP_W, MAX_W, MID_CLEAR, MID_X,
+  NEAR_LANE_H, NORTH, PAVE, PIECE_H, SOUTH, SOUTH_TOP_CLEAR, SPAN, SPRITES, TREE_H,
+  backToFront, drawRects, footprint, visibleRange, type AtlasEntry, type Landmark, type SpriteId,
 } from "./castleLandmarksLogic";
 import { RECIPES, TILE_UNITS, bounds } from "./castleBuildingsLogic";
 import castleSrc from "./castle.ts?raw";
+import landmarksSrc from "./castleLandmarks.ts?raw";
 import { mipLevel } from "./castleLandmarks";
 
 const ids = Object.keys(SPRITES) as SpriteId[];
@@ -34,45 +36,72 @@ describe("castle landmarks: the table (brief step 6)", () => {
     }
   });
 
-  it("at most 6 kinds; every sprite is used; tall things (ruin, tree, ring) only north", () => {
+  it("at most 6 kinds; every sprite is used; set pieces only in the deep north grass", () => {
     expect(KINDS.length).toBeLessThanOrEqual(6);
     expect(new Set(ids.map((i) => SPRITES[i].kind)).size).toBe(KINDS.length);
     for (const i of ids) expect(LANDMARKS.some((l) => l.id === i), i).toBe(true);
-    for (const l of LANDMARKS) if (["ruin", "tree", "slab"].includes(SPRITES[l.id].kind)) expect(l.y, l.id).toBeLessThan(PAVE.y0);
-    for (const l of LANDMARKS) if (l.y > PAVE.y1 && SPRITES[l.id].kind !== "banner") expect(SPRITES[l.id].h, l.id).toBeLessThanOrEqual(45);
+    for (const l of LANDMARKS) {
+      const s = SPRITES[l.id], tag = `${l.id} @ ${l.x},${l.y}`;
+      if (["ruin", "tree", "slab"].includes(s.kind)) expect(l.y, tag).toBeLessThan(PAVE.y0);
+      if (s.h > NEAR_LANE_H && s.kind !== "banner") { // taller than a near-lane prop: north deep grass, feet y 30-250
+        expect(l.y, tag).toBeGreaterThanOrEqual(DEEP_NORTH.y0);
+        expect(l.y, tag).toBeLessThanOrEqual(DEEP_NORTH.y1);
+      }
+      if (l.y > PAVE.y1 && s.kind !== "banner") expect(s.h, tag).toBeLessThanOrEqual(NEAR_LANE_H);
+    }
   });
 
-  it("scale caps: stones 25-45, ruins <= 75 x 75 x 100, banners over a Grunt and visibly under the Arrow Tower, standing stones 50-75, the tree tallest", () => {
+  it("caps: stones 25-45; banners over a Grunt, under the Arrow Tower; set pieces <= 200 (trees 150-250), feet <= 300 x 150; ring stones 60-90", () => {
     const tower = bounds(RECIPES.tower).height * TILE_UNITS * (RECIPES.tower.draw ?? 1);
     for (const i of ids) {
       const s = SPRITES[i];
       if (s.kind === "stone") { expect(s.h, i).toBeGreaterThanOrEqual(25); expect(s.h, i).toBeLessThanOrEqual(45); }
-      if (s.kind === "ruin") { expect(s.w, i).toBeLessThanOrEqual(75); expect(s.d, i).toBeLessThanOrEqual(75); expect(s.h, i).toBeLessThanOrEqual(100); }
-      if (s.kind === "banner") { expect(s.h, i).toBeGreaterThan(80); expect(s.h, i).toBeLessThanOrEqual(tower * 0.95); } // over a Grunt, visibly under the tower
-      if (i === "slab-a" || i === "slab-b") { expect(s.h, i).toBeGreaterThanOrEqual(50); expect(s.h, i).toBeLessThanOrEqual(75); }
-      if (s.kind !== "tree") expect(s.h, i).toBeLessThan(SPRITES.tree.h);
+      if (s.kind === "banner") { expect(s.h, i).toBeGreaterThan(80); expect(s.h, i).toBeLessThanOrEqual(tower * 0.95); }
+      if (s.kind === "tree") { expect(s.h, i).toBeGreaterThanOrEqual(TREE_H[0]); expect(s.h, i).toBeLessThanOrEqual(TREE_H[1]); }
+      else expect(s.h, i).toBeLessThanOrEqual(PIECE_H);
+      expect(s.w, i).toBeLessThanOrEqual(FOOT.w); expect(s.d, i).toBeLessThanOrEqual(FOOT.d);
+      if (s.kind === "slab" && i !== "slab-fallen") { expect(s.h, i).toBeGreaterThanOrEqual(60); expect(s.h, i).toBeLessThanOrEqual(90); }
     }
+    expect(SPRITES["fort-tower"].h).toBeGreaterThanOrEqual(130);
   });
 
-  it("the middle: two banners at MID_X (same sprite, unflipped), a ring of 5 standing stones (one fallen), nothing else within 600 u", () => {
+  it("the middle: 3 banners a lane edge at MID_X and MID_X +- 160 (one sprite, unflipped), a ring ~250 u across of 7 stones (one fallen), nothing else within 600 u", () => {
     const banners = LANDMARKS.filter((l) => l.id === "banner");
-    expect(banners.map((b) => [b.x, b.flip])).toEqual([[MID_X, false], [MID_X, false]]);
-    expect(banners.some((b) => b.y < PAVE.y0) && banners.some((b) => b.y > PAVE.y1)).toBe(true);
+    expect(banners.length).toBe(6);
+    for (const y of BANNER_Y) expect(banners.filter((b) => b.y === y).map((b) => b.x).sort((a, b) => a - b)).toEqual([MID_X - BANNER_STEP, MID_X, MID_X + BANNER_STEP]);
+    expect(banners.every((b) => !b.flip)).toBe(true);
     const ring = LANDMARKS.filter((l) => SPRITES[l.id].kind === "slab");
-    expect(ring.length).toBe(5);
+    expect(ring.length).toBe(7);
     expect(ring.filter((l) => l.id === "slab-fallen").length).toBe(1);
-    for (const l of ring) expect(Math.abs(l.x - MID_X)).toBeLessThanOrEqual(60);
+    const xs = ring.map((l) => l.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(220);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(280);
+    expect(Math.abs((Math.max(...xs) + Math.min(...xs)) / 2 - MID_X)).toBeLessThan(15);
     for (const l of LANDMARKS) if (Math.abs(l.x - MID_X) < MID_CLEAR) expect(["banner", "slab"], l.id).toContain(SPRITES[l.id].kind);
   });
 
-  it("west and east differ: the ruin west of the middle, the tree east; roadside stones ~650 apart", () => {
-    for (const l of LANDMARKS) {
-      if (SPRITES[l.id].kind === "ruin") expect(l.x).toBeLessThan(MID_X - MID_CLEAR);
-      if (SPRITES[l.id].kind === "tree") expect(l.x).toBeGreaterThan(MID_X + MID_CLEAR);
-    }
+  it("west and east differ: a ruined fort west (wall run 400-600 u), 3-5 dead trees and an outcrop east; each group spans 600-900 u", () => {
+    const span = (ls: readonly Landmark[]) => Math.max(...ls.map((l) => footprint(l).x1)) - Math.min(...ls.map((l) => footprint(l).x0));
+    const fort = LANDMARKS.filter((l) => SPRITES[l.id].kind === "ruin");
+    for (const l of fort) expect(l.x).toBeLessThan(MID_X - MID_CLEAR);
+    expect(fort.filter((l) => l.id === "fort-tower").length).toBe(1);
+    const walls = fort.filter((l) => l.id.startsWith("fort-wall")).reduce((a, l) => a + SPRITES[l.id].w, 0);
+    expect(walls).toBeGreaterThanOrEqual(400); expect(walls).toBeLessThanOrEqual(600);
+    expect(span(fort)).toBeGreaterThanOrEqual(GROUP_SPAN[0]); expect(span(fort)).toBeLessThanOrEqual(GROUP_SPAN[1]);
+    const trees = LANDMARKS.filter((l) => SPRITES[l.id].kind === "tree");
+    expect(trees.length).toBeGreaterThanOrEqual(3); expect(trees.length).toBeLessThanOrEqual(5);
+    const east = [...trees, ...LANDMARKS.filter((l) => l.id === "moss-outcrop")];
+    for (const l of east) expect(l.x).toBeGreaterThan(MID_X + MID_CLEAR);
+    expect(span(east)).toBeGreaterThanOrEqual(GROUP_SPAN[0]); expect(span(east)).toBeLessThanOrEqual(GROUP_SPAN[1]);
     const stones = LANDMARKS.filter((l) => SPRITES[l.id].kind === "stone").map((l) => l.x);
-    for (let i = 1; i < stones.length; i++) if (Math.abs(stones[i] - MID_X) > MID_CLEAR && Math.abs(stones[i - 1] - MID_X) > MID_CLEAR && !(stones[i - 1] < MID_X && stones[i] > MID_X))
-      expect(stones[i] - stones[i - 1]).toBeLessThan(900);
+    for (let i = 1; i < stones.length; i++) if (!(stones[i - 1] < MID_X && stones[i] > MID_X)) expect(stones[i] - stones[i - 1]).toBeLessThan(900);
+  });
+
+  it("overlapping pieces draw back to front (far = smaller y first), in place", () => {
+    const idx = LANDMARKS.map((_, i) => i);
+    const out = backToFront(idx);
+    expect(out).toBe(idx);
+    for (let i = 1; i < out.length; i++) expect(LANDMARKS[out[i]].y).toBeGreaterThanOrEqual(LANDMARKS[out[i - 1]].y);
   });
 });
 
@@ -88,9 +117,9 @@ describe("castle landmarks: culling", () => {
     const out: number[] = [];
     visibleRange(rects, MID_X - 1228, MID_X + 1228, 0, MAP_H, out);
     const got = out.map((i) => LANDMARKS[i]);
-    expect(got.filter((l) => l.id === "banner").length).toBe(2);
-    expect(got.filter((l) => SPRITES[l.id].kind === "slab").length).toBe(5);
-    for (const l of got) expect(Math.abs(l.x - MID_X)).toBeLessThan(1228 + 120);
+    expect(got.filter((l) => l.id === "banner").length).toBe(6);
+    expect(got.filter((l) => SPRITES[l.id].kind === "slab").length).toBe(7);
+    for (const l of got) expect(Math.abs(l.x - MID_X)).toBeLessThan(1228 + MAX_W);
     expect(got.some((l) => SPRITES[l.id].kind === "ruin" || SPRITES[l.id].kind === "tree")).toBe(false);
   });
 
@@ -109,7 +138,7 @@ describe("castle landmarks: culling", () => {
 
   it("a flipped sprite keeps its foot on its spot; the table flips nothing (its baked shadow would face the sun)", () => {
     expect(LANDMARKS.some((l) => l.flip)).toBe(false);
-    const l = { id: "tree" as const, x: 8400, y: 200, flip: true }, a = atlas.tree, r = drawRects(atlas, [l]);
+    const l = { id: "tree-a" as const, x: 8400, y: 200, flip: true }, a = atlas["tree-a"], r = drawRects(atlas, [l]);
     expect(r[0] + (a.w - a.ax) / a.ppu).toBeCloseTo(l.x);
   });
 
@@ -133,7 +162,7 @@ describe("castle landmarks: the atlas (budgets)", () => {
 
   it("has every sprite, each inside the image, its foot inside its rect, one px a unit for all", () => {
     expect(Object.keys(atlas).sort()).toEqual([...ids].sort());
-    const ppu = atlas.tree.ppu;
+    const ppu = atlas["tree-a"].ppu;
     for (const i of ids) {
       const a = atlas[i];
       expect(a.x + a.w, i).toBeLessThanOrEqual(pw); expect(a.y + a.h, i).toBeLessThanOrEqual(ph);
@@ -148,15 +177,22 @@ describe("castle landmarks: the atlas (budgets)", () => {
   it("all landmark files together stay under 8 MB; no sprite wider than visibleRange's maxW", () => {
     const total = (fs.readdirSync(dir) as string[]).reduce((a, f) => a + fs.statSync(new URL(f, dir)).size, 0);
     expect(total).toBeLessThan(8 * 1024 * 1024);
-    for (const i of ids) expect(atlas[i].w / atlas[i].ppu, i).toBeLessThan(200 + 200);
+    for (const i of ids) expect(atlas[i].w / atlas[i].ppu, i).toBeLessThanOrEqual(MAX_W);
     const r = drawRects(atlas);
-    for (let i = 0; i < LANDMARKS.length; i++) expect(LANDMARKS[i].x - r[i * 4], LANDMARKS[i].id).toBeLessThanOrEqual(200);
+    for (let i = 0; i < LANDMARKS.length; i++) expect(LANDMARKS[i].x - r[i * 4], LANDMARKS[i].id).toBeLessThanOrEqual(MAX_W);
   });
 
   it("picks the smallest copy still sharp enough for the zoom (map zoom: a 1/4 copy)", () => {
-    expect(mipLevel(1.85, 1.3)).toBe(0);
-    expect(mipLevel(1.85, 0.9)).toBe(1);
-    expect(mipLevel(1.85, 0.2)).toBe(2);
-    expect(mipLevel(1.85, 0.01, 2)).toBe(1);
+    expect(mipLevel(1.4, 1.06)).toBe(0); // game zoom, 2x DPR
+    expect(mipLevel(1.4, 0.6)).toBe(1);
+    expect(mipLevel(1.4, 0.25)).toBe(2); // map zoom
+    expect(mipLevel(1.4, 0.01, 2)).toBe(1);
+  });
+});
+
+describe("landmark atlas URLs", () => {
+  it("are versioned with artUrl so a deploy never serves a stale atlas from the CDN cache", () => {
+    expect(landmarksSrc).toContain("img.src = artUrl(LANDMARKS_URL)");
+    expect(landmarksSrc).toContain("fetch(artUrl(LANDMARKS_JSON))");
   });
 });

@@ -25,26 +25,33 @@ export type Sprite = { kind: Kind; w: number; d: number; h: number };
 export type Kind = "stone" | "ruin" | "moss" | "banner" | "slab" | "tree";
 export const KINDS: readonly Kind[] = ["stone", "ruin", "moss", "banner", "slab", "tree"];
 
+// Sizes are the baked boxes (bake.ts fits each model inside its box and logs it); the tests check these caps.
 export const SPRITES = {
-  // roadside stones: knee to waist of an 80 u Orc Grunt (h 25-45): three variants, one leaning, one half-sunk
+  // near the lane (brief caps): roadside stones knee to waist of an 80 u Orc Grunt (h 25-45), three variants
   "stone-a": { kind: "stone", w: 34, d: 32, h: 31 },
   "stone-b": { kind: "stone", w: 45, d: 46, h: 25 },
   "stone-c": { kind: "stone", w: 33, d: 34, h: 26 },
-  // west field: a ruined watchtower stump and a fallen wall section (each <= one cell 75 x 75, <= 100 tall)
-  "ruin-tower": { kind: "ruin", w: 70, d: 62, h: 74 },
-  "ruin-wall": { kind: "ruin", w: 69, d: 38, h: 34 },
-  // mossy boulders (west, south), a long low outcrop (east, north), flat stones (east, south)
+  // west field, deep north grass (review 1): a ruined fort. A broken square keep (~150 u, stone courses, a jagged top,
+  // one arched window), a long wall run with a breach, a lower broken stretch, and a rubble field in front
+  "fort-tower": { kind: "ruin", w: 104, d: 107, h: 155 },
+  "fort-wall": { kind: "ruin", w: 286, d: 66, h: 95 },
+  "fort-wall-low": { kind: "ruin", w: 187, d: 63, h: 55 },
+  rubble: { kind: "ruin", w: 252, d: 105, h: 31 },
+  // mossy boulders (west, south: a near-lane prop), a big rock outcrop by the dead trees (east, deep north), flat stones
   "moss-cluster": { kind: "moss", w: 74, d: 50, h: 31 },
-  "moss-outcrop": { kind: "moss", w: 148, d: 55, h: 36 },
+  "moss-outcrop": { kind: "moss", w: 248, d: 83, h: 70 },
   "moss-flat": { kind: "moss", w: 77, d: 50, h: 10 },
-  // the middle: a neutral banner on a dark pole and standing stones 50-75 tall. The brief asks ~120 u AND visibly lower
-  // than an Arrow Tower, but the Arrow Tower stands 91 u (bounds x TILE_UNITS): "lower than the tower" wins, 82 u
+  // the middle: three neutral banners on dark poles along each lane edge (82 u: under the 91 u Arrow Tower, review 1)
   banner: { kind: "banner", w: 44, d: 8, h: 82 },
-  "slab-a": { kind: "slab", w: 26, d: 19, h: 63 },
-  "slab-b": { kind: "slab", w: 28, d: 20, h: 51 },
-  "slab-fallen": { kind: "slab", w: 53, d: 30, h: 16 },
-  // east field: a bare dead tree with a cairn at its foot (the tallest landmark, north only)
-  tree: { kind: "tree", w: 84, d: 80, h: 130 },
+  // the middle: a ring of standing stones ~250 u across in the deep north grass, stones 60-90 u, one fallen
+  "slab-a": { kind: "slab", w: 34, d: 25, h: 85 },
+  "slab-b": { kind: "slab", w: 34, d: 25, h: 72 },
+  "slab-c": { kind: "slab", w: 29, d: 24, h: 62 },
+  "slab-fallen": { kind: "slab", w: 64, d: 36, h: 19 },
+  // east field, deep north grass: a stand of upright dead trees (150-250 u), bare branches read from above
+  "tree-a": { kind: "tree", w: 127, d: 103, h: 220 },
+  "tree-b": { kind: "tree", w: 91, d: 91, h: 190 },
+  "tree-c": { kind: "tree", w: 69, d: 88, h: 160 },
 } as const satisfies Record<string, Sprite>;
 export type SpriteId = keyof typeof SPRITES;
 
@@ -56,29 +63,41 @@ export type Landmark = { id: SpriteId; x: number; y: number; flip: boolean };
 const N_STONE_Y = 300, S_STONE_Y = 745;
 const stone = (x: number, side: "N" | "S", v: number): Landmark =>
   ({ id: (["stone-a", "stone-b", "stone-c"] as const)[v], x, y: side === "N" ? N_STONE_Y - 8 * v : S_STONE_Y + 10 * v, flip: false });
+const at = (id: SpriteId, x: number, y: number): Landmark => ({ id, x, y, flip: false });
 
-/** Five standing stones in a ring (diameter ~110) north of the lane at the middle, one fallen. */
-const RING_R = 55, RING_Y = 170;
-const ring: Landmark[] = (["slab-a", "slab-b", "slab-fallen", "slab-a", "slab-b"] as const).map((id, i) => {
-  const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-  return { id, x: Math.round(MID_X + RING_R * Math.cos(a)), y: Math.round(RING_Y + RING_R * 0.55 * Math.sin(a)), flip: false };
+/** The deep-grass set pieces (review 1): north feet y 30-250 for anything taller than a near-lane prop. */
+export const DEEP_NORTH = { y0: 30, y1: 250 }, DEEP_SOUTH_Y = 880, NEAR_LANE_H = 45;
+/** Set-piece caps: a group spans 600-900 u in x; pieces <= 200 u tall (trees 150-250), footprints <= 300 x 150. */
+export const GROUP_SPAN = [600, 900] as const, PIECE_H = 200, TREE_H = [150, 250] as const, FOOT = { w: 300, d: 150 };
+
+/** Seven standing stones in a ring ~250 u across north of the lane at the middle (one fallen), feet on an ellipse. */
+export const RING = { x: MID_X, y: 140, rx: 125, ry: 70 };
+const ring: Landmark[] = (["slab-a", "slab-c", "slab-b", "slab-fallen", "slab-a", "slab-b", "slab-c"] as const).map((id, i) => {
+  const a = -Math.PI / 2 + (i * 2 * Math.PI) / 7;
+  return at(id, Math.round(RING.x + RING.rx * Math.cos(a)), Math.round(RING.y + RING.ry * Math.sin(a)));
 });
+/** The middle banners: three per lane edge, the same sprite, at MID_X and MID_X +- BANNER_STEP. */
+export const BANNER_STEP = 160, BANNER_Y = [300, 762] as const;
 
 /** The table (x order). Roadside stones every ~650 u alternating north/south, jittered +-80 u from a fixed seed (baked
  *  in here: no rng at runtime); none within MID_CLEAR of the middle. */
 export const LANDMARKS: readonly Landmark[] = ([
   stone(1325, "N", 0), stone(1979, "S", 1), stone(2644, "N", 2), stone(3322, "S", 0),
-  // screen 2, west field: the ruin (north) and the mossy boulders (south, low)
-  { id: "ruin-tower", x: 3600, y: 205, flip: false }, { id: "ruin-wall", x: 3700, y: 250, flip: false },
-  stone(3872, "N", 1), { id: "moss-cluster", x: 4200, y: 760, flip: false }, stone(4607, "S", 2),
+  // screen 2, west field: the ruined fort (deep north), mossy boulders (south, low)
+  at("fort-wall", 3470, 215), at("fort-tower", 3700, 190), at("fort-wall-low", 3895, 222), at("rubble", 3700, 275),
+  stone(3980, "S", 1), at("moss-cluster", 4200, 760), stone(4607, "S", 2),
   stone(5219, "N", 0),
-  // screen 3, the middle: two banners flanking the lane at MID_X (same sprite, no flip) and the ring of stones
-  ...ring, { id: "banner", x: MID_X, y: 300, flip: false }, { id: "banner", x: MID_X, y: 762, flip: false },
-  stone(7174, "S", 0), stone(7739, "N", 1), { id: "moss-flat", x: 7900, y: 770, flip: false },
-  // screen 4, east field: the dead tree and cairn, the outcrop (north)
-  { id: "tree", x: 8400, y: 200, flip: false }, stone(8479, "S", 2), { id: "moss-outcrop", x: 9050, y: 250, flip: false },
-  stone(9330, "S", 0), stone(9900, "N", 1), stone(10341, "S", 2),
+  // screen 3, the middle: three banners along each lane edge and the ring of standing stones
+  ...ring, ...[-1, 0, 1].flatMap((k) => BANNER_Y.map((y) => at("banner", MID_X + k * BANNER_STEP, y))),
+  stone(7174, "S", 0), stone(7739, "N", 1), at("moss-flat", 7900, 770),
+  // screen 4, east field: a stand of four dead trees and a rock outcrop (deep north)
+  at("tree-c", 8230, 235), at("tree-a", 8380, 190), at("tree-b", 8560, 140), at("tree-c", 8680, 230),
+  at("moss-outcrop", 8860, 215),
+  stone(8479, "S", 2), stone(9330, "S", 0), stone(9900, "N", 1), stone(10341, "S", 2),
 ] as Landmark[]).sort((a, b) => a.x - b.x);
+
+/** The widest drawn sprite and the farthest a foot sits from its image's left edge (world units): the cull's margin. */
+export const MAX_W = 460;
 
 /** A landmark's ground footprint (x0, x1, y0, y1) and, for the south side, how far up the screen it covers. */
 export function footprint(l: Landmark): { x0: number; x1: number; y0: number; y1: number; cover: number } {
@@ -104,7 +123,7 @@ export function drawRects(atlas: Record<string, AtlasEntry>, list: readonly Land
 
 /** The first and one past the last index of `rects` (x-sorted table) that overlap world x0..x1, y0..y1: a scan with
  *  no allocation (`out` is reused; its length stays within the table's). */
-export function visibleRange(rects: Float32Array, x0: number, x1: number, y0: number, y1: number, out: number[], maxW = 200): number[] {
+export function visibleRange(rects: Float32Array, x0: number, x1: number, y0: number, y1: number, out: number[], maxW = MAX_W): number[] {
   out.length = 0;
   const n = rects.length / 4;
   for (let i = 0; i < n; i++) {
@@ -114,4 +133,15 @@ export function visibleRange(rects: Float32Array, x0: number, x1: number, y0: nu
     out.push(i);
   }
   return out;
+}
+
+/** Sorts `idx` (landmark indices) back to front by foot y, in place (insertion sort: a handful a frame, no allocation). */
+export function backToFront(idx: number[], list: readonly Landmark[] = LANDMARKS): number[] {
+  for (let i = 1; i < idx.length; i++) {
+    const v = idx[i], y = list[v].y;
+    let j = i - 1;
+    while (j >= 0 && list[idx[j]].y > y) { idx[j + 1] = idx[j]; j--; }
+    idx[j + 1] = v;
+  }
+  return idx;
 }
