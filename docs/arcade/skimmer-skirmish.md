@@ -923,6 +923,8 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       Owner, verbatim: "not only do you lose your charges when you die, but you don't start regenerating them again
       until you respawn. they are meant to be used - not hoarded". Regen timers stop at death and restart from empty
       when the ship leaves the pen.
+  21. Owner, 2026-12-13, verbatim: "there are no mines. no items. no shop". Mines are removed entirely (not a switch);
+      no pickups/items, no shop. Specials are the bouncy laser, missile and grenade only.
 
 ## Owner reference screenshots (found 2026-12-13)
 
