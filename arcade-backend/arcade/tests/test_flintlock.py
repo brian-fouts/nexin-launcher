@@ -451,6 +451,55 @@ def test_buy_and_swap_refuse_after_the_result_for_spectators_and_bad_items():
     assert not g.swap("a", other) and not g.buy("a", "bomb")
 
 
+def test_stacking_a_held_gadget_always_works_and_static_sends_the_slots():
+    g = game()
+    a, _ = two(g)
+    a.x, a.y = g.arena.flag[0]
+    a.coins = 1000
+    for k in F.GADGET_IDS:  # all 5 kinds held: every slot full
+        assert g.buy("a", k)
+    assert sum(1 for n in a.inv.values() if n) == F.SLOTS == g.static()["slots"] == 5
+    assert g.buy("a", "bomb") and a.inv["bomb"] == 2, "a held gadget stacks in its slot"
+
+
+@pytest.fixture
+def sixth_gadget(monkeypatch):
+    monkeypatch.setitem(F.GADGETS, "flare", {"name": "Flare", "cost": 5, "desc": "test"})
+    monkeypatch.setattr(F, "GADGET_IDS", list(F.GADGETS))
+
+
+def test_a_sixth_distinct_gadget_is_refused_to_the_buyer_only_and_a_used_up_one_frees_its_slot(sixth_gadget):
+    g = game()
+    a, _ = two(g)
+    a.x, a.y = g.arena.flag[0]
+    a.coins = 1000
+    for k in ["bomb", "tar", "keg", "mantlet", "tonic"]:
+        assert g.buy("a", k)
+    g.fx.clear()
+    coins = a.coins
+    assert not g.buy("a", "flare") and a.coins == coins and a.inv["flare"] == 0
+    assert g.fx == [{"k": "full", "to": "a"}], "FS1: a fixed code addressed to the buyer, no free text"
+    a.inv["tonic"] = 1
+    assert g.use(a, "tonic") and a.inv["tonic"] == 0
+    assert g.buy("a", "flare") and a.inv["flare"] == 1, "the used-up tonic freed its slot"
+    assert not g.buy("a", "tonic"), "now the tonic is the 6th kind"
+
+
+def test_bots_buy_through_the_same_slot_limit(sixth_gadget):
+    g = game()
+    bot = g.gunners[g.add_bot(team=0)]
+    bot.x, bot.y = g.arena.flag[0]
+    bot.coins = 1000
+    for k in ["flare", "tar", "keg", "mantlet", "tonic"]:
+        bot.inv[k] = 1
+    bot.hp = 100
+    g._bot(bot, 1.0 / g.TICK)  # in base: its shop wants bombs
+    assert bot.inv["bomb"] == 0 and bot.coins == 1000, "a bot's 6th kind is refused like anyone's"
+    bot.inv["flare"] = 0
+    g._bot(bot, 1.0 / g.TICK)
+    assert bot.inv["bomb"] == 1
+
+
 def test_a_mantlet_stops_shots_and_breaks():
     g = game()
     a, b = two(g)

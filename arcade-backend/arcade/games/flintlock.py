@@ -74,6 +74,7 @@ GADGETS = {
     "tonic": {"name": "Healing tonic", "cost": 15, "desc": "Heals 50 over 7 s."},
 }
 GADGET_IDS = list(GADGETS)
+SLOTS = 5  # gadget slots (feedback d0cc4645, FS1): at most 5 different gadgets held; copies stack in one slot
 BOMB = (120, 20, 220)  # damage at the centre, at the edge, radius
 TAR_R, TAR_STUCK, TAR_SLOW = 160, 1.0, 2.5
 KEG = (200, 40, 260)
@@ -552,6 +553,9 @@ class Game(BaseGame):
             return False
         cost = GADGETS[item]["cost"]
         if g.coins < cost or not self.can_shop(g):
+            return False
+        if not g.inv.get(item) and sum(1 for n in g.inv.values() if n > 0) >= SLOTS:
+            self.emit("full", to=pid)  # FS1: a fixed code, to the buyer only (room.py drops it for everyone else)
             return False
         g.coins -= cost
         g.inv[item] += 1
@@ -1435,7 +1439,7 @@ class Game(BaseGame):
                 "guns": {k: {"name": v["name"], "desc": v["desc"], "kind": v["kind"], "reload": v["reload"],
                              "range": v["range"]} for k, v in GUNS.items()},
                 "gadgets": {k: {"name": v["name"], "desc": v["desc"], "cost": v["cost"]} for k, v in GADGETS.items()},
-                "swap_lock": SWAP_LOCK, "jump_cd": JUMP_CD}
+                "slots": SLOTS, "swap_lock": SWAP_LOCK, "jump_cd": JUMP_CD}
 
     # ------------------------------------------------------------ end of game
     def summary(self):

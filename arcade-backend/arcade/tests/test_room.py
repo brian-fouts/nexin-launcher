@@ -375,6 +375,21 @@ async def test_room_block_has_no_lobby_controls():
     assert block["players"] == [{"id": "p1", "name": "A", "connected": True}]  # a per-room ordinal, never the identity
 
 
+@pytest.mark.asyncio
+async def test_private_events_reach_only_their_player():
+    """FS1: an event with "to" (Flintlock's "slots full") goes to that player only, never to others or watchers."""
+    r = make_room("capture-the-flag", {}, lineup(["a"], ["b"]))
+    a, b, w = Sock(), Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    await r.connect(w, seat("w", "watcher"))
+    r.game.emit("full", to="p1")
+    r.game.emit("buy", pid="p1", item="bomb")
+    await r.broadcast()
+    kinds = {name: [e["k"] for e in s.states()[-1]["fx"]] for name, s in (("a", a), ("b", b), ("w", w))}
+    assert kinds == {"a": ["full", "buy"], "b": ["buy"], "w": ["buy"]}
+
+
 # ------------------------------------------------------------------------------- static data
 @pytest.mark.asyncio
 async def test_static_data_sent_once_per_connection():

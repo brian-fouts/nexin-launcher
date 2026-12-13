@@ -320,7 +320,8 @@ class Room:
                 self.view_sent[consumer] = (key, msg["g"].get("bv"))
             else:
                 msg["g"] = self.game.view(pid)
-            msg["fx"] = fx or []
+            # an event with "to" is private (e.g. Flintlock's "slots full" refusal): only that player gets it
+            msg["fx"] = [e for e in fx or [] if "to" not in e or e["to"] == pid]
             ver = getattr(self.game, "static_version", 0)
             if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver:
                 msg["static"] = self.game.static()
