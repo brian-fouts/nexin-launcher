@@ -412,6 +412,42 @@ back-step's air presses the hem forward and the heels push it out again (kept >=
   The strafes cross over (her left toe passes the right one), as Mixamo's rifle strafes do. If the 4-way blend skates
   at 45/135 deg, the pack also has Run/Walk Forward Left/Right and Backward Left/Right for an 8-way set.
 
+**Step 2 review rulings (art-director 2026-12-14, e2fdd179): PASS (pending owner motion check).** I watched every strip in
+side, front and game view for the six new clips plus the shipped `run` and `walk`. The worst flaw I saw in each clip:
+- `run_back`: when the Gunner faces away from the game camera, the cloak hides the legs and the back-step reads only
+  as cloak sway (game 0.27-3.0 s). This is a camera-angle limit; side and three-quarter headings show the legs.
+- `run_left`: none visible (0-3.0 s). The strafes cross over cleanly, with no leg passing through a leg.
+- `run_right`: the barrel bobs up to about 15 deg with the stride (side 0.27-1.07 s).
+- `walk_back`, `walk_left`: none visible (0-3.0 s).
+- `walk_right`: the barrel rides about 15-20 deg high the whole cycle (side 0.27-3.0 s). This is moot: `walk` only plays
+  while cranking, under `attack@upper`.
+- In every strip the t=0 frame is the recorder's start-in pose, not part of the clip.
+
+Decisions for step 3 (game-dev):
+1. **timeScale.** The 0.8-1.3 range was there to catch a wrong source. The real rule is planted feet. Keep these
+   clips and play each at its slide-free rate: runs 1.30-1.33, haste 1.82-1.86, walks 1.68-1.69 (2.36-2.37 with haste).
+   Don't switch to the sprints, because one run family keeps the blend clean. The fast haste cadence is accepted:
+   haste is a short buff and quick feet sell it. Never cap timeScale in a way that lets the feet slide.
+2. **Forward `walk` swap (artist, before step 3 wires the blend).** The shipped `walk` comes from another family
+   (1.1 s cycle, low-ready gun, 2.44x), so blending it with the rifle walks at 45 deg mixes two strides. Replace it with
+   Pro Rifle Pack "Walk Forward" (rifle), built like the six: one cycle starting on the left-foot contact, in place,
+   pelvis to the aim stance, cloak baked, timeScale printed. Add the credit. Keep `run`.
+3. **Blend.** Use 4-way for now (forward, right, back, left), with weights from the move-vs-aim angle summing to 1, in
+   one sync group. The group's cycle period is the weight-mixed slide-free period of the active clips. Each clip's time
+   is `phase x its duration`. The run set and the walk set never blend with each other: cranking picks the walk set,
+   everything else picks the run set.
+4. **Phase offsets.** Use a per-clip contact table: `run` 0.38, the six new clips 0, the new forward walk 0
+   (the swapped one starts on contact; until then `walk` 0.27). Clip time = (phase + offset) mod 1 x duration.
+   Keep the table in one const next to `pickClips`, with a test that every directional clip has an entry.
+5. **Diagonals.** Film them at 45 and 135 deg in step 4. If any shows a toe slide above 0.05 m, crossed or tangled feet, or
+   a hip pop, the artist adds the 8-way clips (Run/Walk Forward Left/Right, Backward Left/Right) and the blend goes
+   to the nearest two of eight. Don't pre-build them.
+6. **Barrel bob and cross-over.** Both are accepted. The bob is a natural carry while moving, and at the game camera
+   it doesn't change the heading. While firing, `attack@upper` replaces the upper body, so the bob never reaches a
+   shot. The muzzle FX still leave from the animated hand's anchor (AD8). The cross-over is how rifle strafes step.
+7. **Size.** The game LOD grew 401 -> 519 KB (+118 KB) for the six clips, under the 250 KB line. The forward walk swap must
+   not add more than 30 KB.
+
 ## Review images (per step, before deploy; then the verifier's live screenshots)
 
 - **Step 2:** a Red and a Green Gunner side by side, at the game camera (about 25 px), plus a close-up, plus the same
