@@ -101,3 +101,10 @@ holes in the ground. If it's a grenade then it should look blown up. make it fit
 4-6 PASS: fresh crater (flame, embers, glow) and cooled purple char with cracks; irregular, no disc; heat glow soft.
 7 PASS: no flat hazard/enemy circles in Shroom World (only the hero ring, which stays temporary). 8-9 PASS (verifier perf; credits unchanged, no Kenney added).
 Next step (not this brief): Polar Pickup and Ice Shenanigans still draw red hazard rings under seals/snowballs; give them the same in-world treatment.
+
+## Performance note (2026-12-13, feedback 2be34deb)
+The patchwork no longer hue-rotates the whole screen with a canvas filter each frame: the blurred base tile is baked
+into 36 hue-rotated tiles (10 deg apart, the CSS hue-rotate matrix), and neighbouring tiles crossfade, so the drift and
+colour turn look the same. Giant mushrooms are cached sprites (one per size and colour) of the same vector painting.
+Any change to the patchwork or mushroom look goes into `patchworkTile` / `paintGiantShroom` (shroomTheme.ts).
+
