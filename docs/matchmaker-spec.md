@@ -562,9 +562,9 @@ players or offers sharing. Games flagged non-roster-locked launch at once and ta
 | Castle Squabble | arcade lobby, `SIDES=2`, empty seats -> bots at Start | 2 sides, `seats` split as `side_seats`; empty -> bots at Start | locked |
 | Chonk Sticks | arcade seat grid 2x5, host seats bots, even teams | same grid + even-teams rule | locked |
 | Capture the Flag | seat grid 2x6, host seats bots, Fill with bots | same grid + Fill with bots | locked |
-| Skimmer Skirmish (ARC) | seat grid 2x6, host seats bots | same grid | locked |
-| Bling My Grunt | list + bots count, `LATE_JOIN=False` | 1 list (8) + bots count 0-7 | locked |
-| Bounty Hunters | list + bots count, drop-in | none: launches at Create with the form's bots | non-roster-locked (Q1) |
+| Skimmer Skirmish (ARC) | seat grid 2x6, host seats bots | by `mode`: capture the flag = 2x6 grid; deathmatch = 1 list of 12, host sets a bots count | locked |
+| Bling My Grunt | list + bots count, `LATE_JOIN=False` | 1 list (8) + bots count, at most 8 - seated humans | locked |
+| Bounty Hunters | list + bots count, drop-in | none: launches at Create with the form's "Bots" | non-roster-locked (Q1) |
 | Ice / Polar / Shroom | lobby, no bots, drop-in up to `seats` | none: launches at Create | non-roster-locked (Q1) |
 
 No singleton games are live; singletons stay as they are (always open, never a lobby).
@@ -581,7 +581,19 @@ No singleton games are live; singletons stay as they are (always open, never a l
   `seats_setting` (split across teams like Castle's `side_seats`), `bots` (`none|count|seat|fill_on_start`),
   `bots_max`, `even_teams`, `fill_button`, `min_humans`, `auto_start_when_full`; plus `roster_locked` (default true;
   false = non-roster-locked: Create launches at once, Join works mid-game as today). No `lobby` = today's behaviour
-  (rollout compatibility, removed in step 8).
+  (rollout compatibility, removed in step 8). A game whose seats depend on a setting declares `layout_by_setting`
+  (`{key, layouts: {value: layout}}`), e.g. Skimmer `mode`: capture the flag -> 2x6 grid, deathmatch -> one list of 12
+  with a bots count (game-designer 1).
+- **Balance rules carried into the launcher lobby** (game-designer 2, same texts as today's `room.py`/`lobby.ts`):
+  Chonk (`even_teams`): Start disabled with "Teams must be even: add a bot to <team>"; CTF (`fill_button`): uneven
+  teams turn Start into "Fill with bots" (tops up the smaller teams with bots to the biggest, then starts); seat grids
+  keep the non-blocking team hint ("3 humans vs 0: the bots' side is weaker.").
+- **Bot caps** (game-designer 4): Bling lobby bots <= 8 - seated humans; a human sitting in a full Bling lobby drops one
+  bot. Bounty Hunters (no lobby): the create-form label becomes "Bots" (no lobby mention); a human dropping in
+  makes one bot leave when the game is at 8; no in-game host bot control (owner: once in the game you're playing);
+  a mid-game joiner starts at 0 points and never loses on arrival (game-designer 5).
+- **Ice race modes** (non-roster-locked, owner Q1): a joiner goes to the smallest team; a race level isn't scored
+  until >= 2 teams are present (HUD "Waiting for a rival", the maze stays playable) (game-designer 6).
 - **Lobby rules** (ported from arcade `room.py`): host = creator, else first in; Start host only, 3 s grace after a
   host change; leaving frees your seat; empty lobby closes after 120 s ("game abandoned"); creator never shows up
   within 60 s -> closed. Presence = the lobby poll: every 1.5 s while visible, 5 s while hidden, never stopped while
@@ -604,7 +616,9 @@ No singleton games are live; singletons stay as they are (always open, never a l
   if the last one expired unused; a poll never carries another viewer's ticket. A human who closes the page gets Resume
   on the game page. Lobby watchers get Watch once it runs.
 - **In the game:** no lobby, no waiting, no Invite. Until every rostered human has connected (max 10 s) the game shows
-  "Starting..." (a loading state: no roster changes, no buttons), then plays; absent players are disconnected seats.
+  "Starting..." (a loading state: no roster changes, no buttons), then plays. Absent rostered players: in team games
+  (Chonk, CTF, Castle, Skimmer) a bot plays their seat until they connect, then hands it back (game-designer 3);
+  elsewhere they are disconnected seats, as today.
   If no rostered human connects within 60 s the game ends "game abandoned" and **stops its sim loop** (CTO F3).
 - **Launcher pages:** Create -> lobby page (`/join/<id>`, the §10 invite page grows into the lobby: seats, Sit here,
   host bot controls, Start, and Invite = the §10 share link, which is fine outside the game). Match rows: "Lobby n/m" +
@@ -613,19 +627,25 @@ No singleton games are live; singletons stay as they are (always open, never a l
   settings) (CTO R1).
 - **Rematch:** in-game Rematch stays (it isn't sharing). Accepting sends players to the new session's launcher lobby,
   old seats and bots pre-filled, seats reserved 60 s for the previous players; host Starts. When everyone accepted
-  (or Play again / bot games: one human) the roster is already full and it launches directly.
+  (or Play again / bot games: one human) the roster is already full and it launches directly: Checkers swaps colours,
+  seat grids keep every seat (changing teams goes through the lobby). Non-roster-locked games: the new session starts
+  at once and the others follow as they accept (game-designer 7).
 
 **CTO review:** round 1 CHANGES (2026-12-13), requirements [tech/launcher-lobby.md](tech/launcher-lobby.md) L1, L3, L5,
-F1, F3, T1-T6, R1-R2, D1-D3, G1: all folded in above and below.
+F1, F3, T1-T6, R1-R2, D1-D3, G1: all folded in above and below. **Game-designer review:** round 1 CHANGES
+(2026-12-13), points 1-8 folded in (layout by setting, balance rules, no-show bots, bot caps, Bounty, Ice races,
+rematch, Done means).
 
 **Steps** (native tests per step; one batched deploy in step 9; matchmaker accepts old registrations until step 8)
 1. **game-dev · matchmaker-backend: lobby model + API.** `api/v2/registry.py` `Lobby` (layout, seats, host,
    presence, bots, start rule, states open/starting/launched, limits 500 / 3 per creator / 30 min in prune),
-   registration `lobby` + `roster_locked` validation, flow chosen by server capability (D1); `api/v2/lobby.py`:
+   registration `lobby` + `layout_by_setting` + `roster_locked` validation, flow chosen by server capability (D1); `api/v2/lobby.py`:
    `GET /api/v2/lobbies/<id>` (poll = presence; per-viewer `you`, `host`, `start_in`), `POST .../sit|stand|bot|bots|
    start` (JSON + Origin check, T5); throttles 120/min/identity + 600/min/IP on GET (T6); `create_session` returns
    `{lobby_id}` for lobby-capable locked multi-seat games, `{session_id, url}` otherwise. Tests
-   `api/tests/test_v2_lobby.py` (fake clock): each layout, host handover at 30 s, grace, even teams, fill, min humans,
+   `api/tests/test_v2_lobby.py` (fake clock): each layout, Skimmer deathmatch vs CTF layout from `mode`, host
+   handover at 30 s, grace, even teams refuse Start with the team name, fill tops 3v1 up to 3v3 then starts, Bling
+   bots capped at 8 - humans and an 8th human drops a bot, min humans,
    auto-start, presence 1.5/5 s polls keep the seat and 30 s silence frees it, empty 120 s, creator 60 s, 30 min
    expiry, 500 / 3-per-creator caps, 403 without JSON or with a foreign Origin, 3 tabs behind one IP not throttled,
    identity only from cookie, no other viewer's ids.
@@ -636,25 +656,34 @@ F1, F3, T1-T6, R1-R2, D1-D3, G1: all folded in above and below.
    sends `lobby`/`roster_locked`, back-off on a 400 registration (D3), 60 s no-show -> abandoned + stop callback (F3).
    Tests: `test_v2_lobby.py` (double Start, host click vs auto-start-when-full -> exactly one session; control timeout
    and 500 reopen the lobby; go only in the viewer's own poll; expired go re-minted; heartbeat after a matchmaker
-   restart keeps the lineup roster locked, R2; rematch paths), `sdk/python/tests` (lineup create, each bad-lineup
+   restart keeps the lineup roster locked, R2; rematch paths: direct with all accepted, lobby otherwise, Checkers
+   colours swapped, seat grid seats kept, non-roster-locked starts at once), `sdk/python/tests` (lineup create, each bad-lineup
    400, valid ticket for a non-rostered identity refused, no-show timeout, register back-off, old create body works).
 3. **game-dev · matchmaker-frontend: lobby page.** `src/v2/LobbyPage.tsx` at `/join/:id` (replaces `InvitePage`
    for lobbies; ended/unknown text kept), seat columns per team, Sit here, host bot controls, Start (grace, "Start with
-   1 bot?", "Fill with bots"), Invite (share.ts), poll 1.5 s visible / 5 s hidden, redirect on `go`, closed lobby ->
+   1 bot?", "Fill with bots", Chonk's disabled "Teams must be even: add a bot to X", team hint), Invite (share.ts), poll 1.5 s visible / 5 s hidden, redirect on `go`, closed lobby ->
    "Create again" with the same game + settings; `GamePage.tsx` Create -> lobby, "Lobby n/m" rows. Tests
    (fake timers): `LobbyPage.test.tsx` (host/non-host, each layout, confirm flow, go redirect, poll cadence visible/
-   hidden and never stopped, Create again posts the same settings, start failure message, hostile names as text),
+   hidden and never stopped, Create again posts the same settings, start failure message, Chonk uneven -> Start
+   disabled with the text, CTF uneven -> "Fill with bots", team hint shown and non-blocking, Skimmer deathmatch
+   one list, Bling bots stepper max = 8 - humans, hostile names as text),
    `GamePage.test.tsx`, `logic.test.ts`.
 4. **game-dev · arcade-backend + arcade-frontend.** `catalog.py` declares each game's layout + flag (table above);
    `nexin.py` registers them; `room.py` builds the game from the lineup (`_begin`/`_begin_seats` logic moved to
    creation), no lobby phase, "Starting..." wait <= 10 s, 60 s no-show -> abandoned and the room's tick loop stops
-   (F3), rematch redirect to the launcher lobby; non-roster-locked games start at once. Frontend: `renderLobby`,
+   (F3), no-show seats in team games played by a bot until the player connects, rematch per the defaults; non-roster-
+   locked games start at once. Skimmer registers `layout_by_setting` on `mode`. Bounty: "Bots" label, a bot leaves
+   when a human drops in at 8, joiner at 0 points. Ice races: joiner to the smallest team, no race scoring below 2
+   teams + "Waiting for a rival" HUD. Frontend: `renderLobby`,
    `lobby.ts` lobby screen and `share.ts` removed, "Starting...". Tests: `test_room.py` (lineup start, no-show stops
-   the loop), `test_games.py`, per-game lineup tests (castle sides, chonk/CTF/skimmer grids, bling bots), frontend tests.
+   the loop), `test_games.py`, per-game lineup tests (castle sides, chonk/CTF/skimmer grids, skimmer deathmatch list,
+   bling bots), no-show bot per team game (Chonk, CTF, Castle, Skimmer: bot plays, hands back on connect), Bounty
+   drop-in at 8 removes a bot + joiner score 0, Ice 2-teams joiner to the empty team + no scoring until a rival,
+   rematch keeps seats; frontend tests (Ice "Waiting for a rival" HUD).
 5. **game-dev · game-backend + game-frontend (Checkers).** `games/nexin.py` layout (Black/Red, bot seat);
-   `consumers.py` colours and bot from the lineup, lobby phase removed; `CheckersLobby.tsx`, `lobby.ts` removed;
+   `consumers.py` colours and bot from the lineup, direct rematch swaps colours, lobby phase removed; `CheckersLobby.tsx`, `lobby.ts` removed;
    "Starting...". Tests: `test_consumer_v2.py` (lineup with bot, two humans, bot as Black moves first, no-show
-   abandon), frontend tests.
+   abandon, rematch swaps colours), frontend tests.
 6. **game-dev · holdem-backend + holdem-frontend.** Layout (list, `max_players`, min 2, auto-start when full);
    `game.py` seats from the lineup, no waiting state; `ui/Waiting.tsx` removed. Tests: game + consumer tests
    (lineup seats, no-show abandon), frontend tests.
@@ -677,6 +706,11 @@ F1, F3, T1-T6, R1-R2, D1-D3, G1: all folded in above and below.
 - Same for Capture the Flag (seat grid + bots), Castle Squabble (sides, empty -> bots), Hold'em (3 seats: auto-start
   at 3), Bling My Grunt (bots count). Ice, Polar, Shroom and Bounty Hunters (Q1) start at once on Create; B can Join mid-game.
 - No game page shows an Invite/Share button or a waiting/lobby screen; a 3rd player can't Join a running locked game.
-- Rematch in a 2-human Checkers game: both accept -> new game directly; one accepts -> launcher lobby.
+- Rematch in a 2-human Checkers game: both accept -> new game directly with colours swapped; one accepts -> launcher lobby.
+- Chonk lobby with uneven teams: Start disabled, "Teams must be even: add a bot to <team>". CTF 3v1: Start reads "Fill
+  with bots" and the game starts 3v3. Skimmer with Mode deathmatch: the lobby is one list of 12.
+- Bling with 3 bots set and 7 humans seated: an 8th human can sit (one bot leaves). Bounty with 7 bots: B joins -> a
+  bot leaves, B starts at 0. Ice "2 teams": A plays alone ("Waiting for a rival"), B lands on the empty team.
+- CTF with B rostered but not opening the game: after ~10 s a bot plays B's seat; when B arrives B takes it over.
 - Closing A's lobby tab while B waits: within ~30 s B becomes host; an expired lobby offers Create again.
 - What's new (Nexin) shows "Fill your team in the launcher lobby" under the deploy date.
