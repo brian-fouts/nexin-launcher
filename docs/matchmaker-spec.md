@@ -294,3 +294,76 @@ All frontend steps: no new npm/pip dependencies, <= 2 KB gzip growth per fronten
 - Invite link to a full match shows "(full)" + Watch; to a finished match shows "This game has ended".
 - `curl` of `/api/v2/sessions/not-a-uuid` -> 404 without the id; >120 GETs/min from one IP -> 429 + Retry-After.
 - The launcher's What's new shows the entry under the deploy date.
+
+## 11. Game listing pictures (owner 2026-12-13, planned)
+
+Owner (verbatim): "please add a fun photo next to each game to bring the game listing to life. use the art director
+to guide you. bling my grunt should be the grunt wearing a pimp chain. bounty hunters should be a headshot of a
+cloaked assasin with a shadow hiding their face. capture the flag should be the gunner with a winky smile. castle
+squabble should be the castle on fire. checkers should be a 3x3 grid with 1 or 2 checkers pieces in VALID
+configurations. chonk sticks should be a chocker being hit by a hook while it says headshot. ice shenanigans should
+be ice skates. polar pickup should be a snowman. shroom world should be a mushroom. hold em should be 2 playing
+cards which is 7-2 offsuit and it says "all in" below it. tower defense should be a couple towers attacking a creep
+wave". Added the same day: "you figure it out for arc. it should have the space ship in it".
+
+**Goal:** every game in the launcher's games list (`src/v2/GamesPage.tsx`, `/`) shows a fun picture next to its
+name, one per game, following the owner's nouns exactly; the art-director sets the shared look.
+
+**Owner answers so far:** none needed; defaults below *(design choice)*. The owner's nouns win over any reference
+(memory "owner words over reference"): "chocker" = a Chonk Sticks chonk (the in-game orc, "Chonks are orcs now"),
+the caption reads **HEADSHOT** (not the in-game "BULLSEYE"); the ARC game's picture shows **its space ship**
+(the owner's space redesign of Skimmer Skirmish, not the fantasy skiff in [arcade/skimmer-skirmish.md](arcade/skimmer-skirmish.md)).
+
+**Defaults *(design choice)***
+- One square picture per game, `matchmaker-frontend/public/art/listing/<slug>.webp`, 256x256 (shown at 96-128 CSS px,
+  2x for retina), <= 40 KB each, fixed slot so the card never shifts while loading (`width`/`height` set, lazy load).
+- Map game name -> picture in `src/v2/listingArt.ts` (names as in `updatesData.ts`, which are stable). A game without
+  a picture shows no slot (never a placeholder or emoji). Alt text = the owner's noun ("Grunt wearing a pimp chain").
+- Pictures are offline bakes (headless Chrome, `--mute-audio`, like `arcade-frontend/tools/shop-bake`) of the real
+  in-game models where they exist, so the listing matches the games; one light rig and framing for the set.
+- Captions the owner asked for (HEADSHOT, ALL IN) are part of the picture (art-director picks the lettering,
+  OFL/CC0 font or system serif baked offline; no web fonts).
+- Checkers and Hold'em are baked from a committed spec JSON (`tools/listing-bake/specs/*.json`) that a unit test checks
+  for legality, so "VALID" is enforced by a test, not by eye.
+- Assets: CC0 or clearly compatible only; new sources (ice skates, chain, playing-card faces) credited in
+  `src/pages/creditsData.ts`. Mixamo raw files never go in git; committed pictures are flat renders only (the
+  art-director confirms this matches the shop-icon precedent in the brief).
+- Ordering with §10: §10 steps 3-4 edit `GamePage.tsx`, `App.tsx`, `index.html`; this plan touches only
+  `GamesPage.tsx`, a new `listingArt.ts`, `index.css` (`.v2-card` rules) and `public/art/listing/`. Step 2 rebases on
+  whatever §10 has landed; no ordering required. §10's `og-image.png` may later reuse a listing picture (not here).
+
+**Steps**
+1. **art-director (brief) · -** `docs/art/game-listing.md`: per-game composition from the owner's words, shared light
+   rig, camera, background (dark stone per arcade-hud.md, or per-picture scene), crop, caption lettering, size/byte
+   budget, which model each picture uses (grunt, dagger ninja hooded with the face in shadow, Gunner with a wink,
+   Stronghold castle burning, orc chonk + hook, TD towers + creep wave, Terrain snowman, Shroom World mushroom, ice
+   skates source, card faces, checkerboard/pieces), and the review checklist. No code, no deploy.
+2. **game-dev · matchmaker-frontend: listing slot.** `src/v2/listingArt.ts` (name -> src, alt), `GamesPage.tsx` shows
+   the picture left of the name, `index.css` fixed-size slot. Tests: new `src/v2/GamesPage.test.tsx` (picture + alt for
+   a mapped game, none for an unmapped one, fixed width/height attributes), `listingArt.test.ts` (every mapped file
+   exists in `public/art/listing/`, <= 40 KB, 256x256). Ships with the first pictures (step 3), not on its own.
+3. **art-director -> artist -> art-director · matchmaker-frontend: batch A, scenes from existing models.** Castle
+   Squabble (castle on fire), Tower Defense (a couple of towers attacking a creep wave), Polar Pickup (snowman),
+   Shroom World (mushroom). Bake tool `matchmaker-frontend/tools/listing-bake/` (bake.ts, save.py, muted Chrome).
+   Deploy, then review on the live list.
+4. **art-director -> artist -> art-director · matchmaker-frontend: batch B, characters.** Bling My Grunt (grunt
+   wearing a pimp chain; chain = CC0 model or code-built links), Bounty Hunters (headshot, cloaked assassin, shadow
+   hides the face), Capture the Flag (Gunner with a winky smile: one eye closed + smile via face texture/morph edit),
+   Chonk Sticks (a chonk being hit by a hook, HEADSHOT). Credits. Deploy, review.
+5. **art-director -> artist -> art-director · matchmaker-frontend: batch C, objects.** Ice Shenanigans (ice skates,
+   CC0 source + credit), Checkers (3x3 crop, 1 or 2 pieces, from spec JSON), Texas Hold'em (7 and 2 of different
+   suits, ALL IN below). Tests: `listingSpecs.test.ts` checkers: 3x3 of alternating squares with pieces only on dark
+   squares, 1-2 pieces, distinct squares, no uncrowned man on its own crowning row; hold'em: ranks {7,2}, suits
+   differ, caption "ALL IN". Move "A fun picture for every game" from Nexin `next` to `new` under the deploy date.
+   Deploy, review.
+6. **art-director -> artist -> art-director · matchmaker-frontend: ARC game picture.** Its space ship (the ARC game's
+   own ship model/sprite once that game's ship art exists; art-director picks the rest, e.g. parallax galaxy behind).
+   Waits for the ARC game's space ship art step; the map key follows the game's final launcher name. Deploy, review.
+
+**Done means** (verifier, matchmaker.loki-console.com `/`, desktop + phone width):
+- Every listed game shows its picture left of its name; cards keep their size while pictures load; no broken images,
+  each picture <= 40 KB.
+- Content matches the owner's nouns (art-director PASS per picture): grunt + pimp chain; cloaked assassin headshot,
+  face in shadow; Gunner winking + smiling; castle on fire; 3x3 checkers, 1-2 pieces, legal; chonk hit by a hook +
+  HEADSHOT; ice skates; snowman; mushroom; 7-2 offsuit + ALL IN below; towers firing at a creep wave; ARC space ship.
+- `/credits` lists every new source; What's new shows "A fun picture for every game" under its deploy date.
