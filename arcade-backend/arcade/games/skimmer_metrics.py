@@ -82,12 +82,17 @@ def straight_stretches(ar, path):
     return out
 
 
-def captures(normal, carrier, wait=5.0, attackers=3):
+# a defender's DPS in the captures formula (Rules v2, owner rules 18-21): the laser 30 x 0.45 plus 11.5 from the
+# special charges earned while alive (skimmer.special_dps, no mines: owner rule 21)
+DEFENDER_DPS = 25.0
+
+
+def captures(normal, carrier, wait=5.0, attackers=3, dps=DEFENDER_DPS):
     """Rules v2 "Captures per match" with the arena's route costs (arena brief v2, gate 4): captures per 10-minute
     match at a Respawn wait of `wait` s. Runners out-run at 0.9 x 240 = 216 px/s, carriers 0.9 x 160 = 144 px/s;
-    defenders engaged 1.5 x 20 / (15 + w), DPS 27.4, escorts absorb 40%."""
+    defenders engaged 1.5 x 20 / (15 + w), DPS 25.0, escorts absorb 40%."""
     cycle = normal * 32 / 216 + 4 + wait
-    lam = 1.5 * 20 / (15 + wait) * 27.4 * 0.6 / 100
+    lam = 1.5 * 20 / (15 + wait) * dps * 0.6 / 100
     return 20 * (attackers * 60 / cycle * 0.3) * math.exp(-lam * carrier * 32 / 144)
 
 
