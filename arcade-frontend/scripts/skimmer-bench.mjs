@@ -21,7 +21,7 @@ const dpr = Number(arg("dpr", 2)), shot = arg("shot", null);
 export const LIMITS = [
   ["B2", "median fps", (r) => r.fpsMedian, 30, "min"],
   ["B2", "arena ms (galaxy + chunks)", (r) => r.ms.arena, 8, "max"],
-  ["V6", "offscreen MB", (r) => r.offscreenMB, 64, "max"],
+  ["V6b", "offscreen MB (measured total; budget 96, 64 below 4 GB)", (r) => r.offscreenMB, 96, "max"],
   ["V6", "galaxy layers", (r) => r.layers, 3, "max"],
 ];
 
@@ -75,7 +75,7 @@ async function main() {
   const r = { url, throttle, dpr, frames: fr.length, fpsMedian: r2(1000 / med),
     p95: r2(fr[Math.min(fr.length - 1, Math.ceil(0.95 * fr.length) - 1)] ?? 0),
     ms: Object.fromEntries(Object.keys(last.ms).map((k) => [k, r2(mean((x) => x.ms[k]))])),
-    offscreenMB: last.offscreenMB, layers: last.layers, cam: last.cam };
+    offscreenMB: last.offscreenMB, budgetMB: last.budgetMB, layers: last.layers, cam: last.cam };
   const checks = LIMITS.map(([p, label, f, lim, kind]) => ({ p, label, value: f(r), lim, ok: kind === "min" ? f(r) >= lim : f(r) <= lim, kind }));
   if (flag("json")) console.log(JSON.stringify({ result: r, checks }));
   else {

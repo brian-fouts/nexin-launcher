@@ -13,8 +13,8 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  CHUNK, DOT, NEUTRAL, hullLevel, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
-  TileGrid, chunkPad, chunkRects, chunkScale, clockText, deathText, flagLine, gameZoom,
+  DOT, NEUTRAL, hullLevel, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, deathText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, type SpecialInfo,
@@ -47,7 +47,7 @@ interface Shards { pts: number[]; t0: number; tm: number; on: boolean }
 export interface SkimPerf {
   ms: Record<string, number>; frames: number[];
   /** v2 step 5 (V6): the camera centre, the offscreen canvases' total (MB), the galaxy layers built */
-  cam: { x: number; y: number }; offscreenMB: number; layers: number;
+  cam: { x: number; y: number }; offscreenMB: number; layers: number; budgetMB?: number;
   pred: { replay: number; gap: number; rtt: number; reconcileMs: number; snaps: number };
   heap: number[];
 }
@@ -362,6 +362,17 @@ export default function skimmer(c: GameCtx): GameClient {
 
   /** The one-time art builds on the first frames: the artist's galaxy (the step-5 one if it can't be built), then,
    *  with the arena known, the platform and FX atlases (if they can't be built, the step-5 look stays). */
+  // V6b: the offscreen budget for this device, and the bytes measured (chunks, the art's atlases and canvases)
+  const budget = offscreenBudget((navigator as any)?.deviceMemory);
+  let artBytes = 0;
+  const canvasBytes = (o: any, seen = new Set<any>()): number => {
+    if (!o || typeof o !== "object" || seen.has(o)) return 0;
+    seen.add(o);
+    if (typeof o.width === "number" && typeof o.height === "number" && typeof o.getContext === "function") return o.width * o.height * 4;
+    let b = 0;
+    for (const v of Array.isArray(o) ? o : Object.values(o)) b += canvasBytes(v, seen);
+    return b;
+  };
   function loadArt(g2: CanvasRenderingContext2D) {
     if (!galaxy) {
       try { galaxy = buildGalaxyLayers(g2); } catch { galaxy = null; }
@@ -375,6 +386,8 @@ export default function skimmer(c: GameCtx): GameClient {
       fx = buildFxAtlas([0, 1]);
       arenaIx = indexArena({ grid: st.grid, tile: st.tile, stands: st.stands, neutral: st.neutral ?? null, capture_r: st.capture_r });
       setShipExtras(fx, plat);
+      artBytes = canvasBytes(fx) + canvasBytes(plat);
+      perf.budgetMB = budget.total / 1e6;
       chunks = []; // re-bake with the art
     } catch { plat = null; fx = null; arenaIx = null; }
   }
@@ -385,12 +398,12 @@ export default function skimmer(c: GameCtx): GameClient {
     // v2 step 5: the chunks cover the platform plus a margin, which holds its rim and drop shadow (baked, V6); past
     // them the canvas shows the galaxy
     const M = PLATFORM_MARGIN, W = st.w + 2 * M, H = st.h + 2 * M;
-    const s = chunkScale(W, H, dprZoom);
+    const s = chunkScale(W, H, dprZoom, budget.chunks);
     if (chunks.length && Math.abs(s - chunkAt) < 0.05) return;
     chunkAt = s;
     const pad = chunkPad(s);
     let bytes = 0;
-    chunks = chunkRects(W, H, CHUNK).map((r0) => {
+    chunks = chunkRects(W, H, chunkSize(s)).map((r0) => {
       // overlap the next chunk by >= 2 device px (no 1 px seams where fractional blits meet); not past the margin
       const r = { x: r0.x - M, y: r0.y - M, w: Math.min(r0.w + pad, W - r0.x), h: Math.min(r0.h + pad, H - r0.y) };
       const cv = document.createElement("canvas");
@@ -403,7 +416,7 @@ export default function skimmer(c: GameCtx): GameClient {
       bytes += cv.width * cv.height * 4;
       return { ...r, w: cv.width / s, h: cv.height / s, cv }; // blit the canvas at its exact scale
     });
-    perf.offscreenMB = Math.round((bytes + layerBytes()) / 1e5) / 10;
+    perf.offscreenMB = Math.round((bytes + layerBytes() + artBytes) / 1e5) / 10; // V6b: the measured total
   }
 
   function drawTiles(g: CanvasRenderingContext2D, r: { x: number; y: number; w: number; h: number }) {

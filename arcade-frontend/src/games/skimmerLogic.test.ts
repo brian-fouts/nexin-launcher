@@ -6,8 +6,8 @@ import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
   DT, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
-  SELECT_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
-  GALAXY_LAYERS, OFFSCREEN_BUDGET, layerBytes, layerOffset, seeded,
+  SELECT_KEY, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
+  GALAXY_LAYERS, layerBytes, layerOffset, seeded,
   SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
 } from "./skimmerLogic";
 
@@ -130,19 +130,33 @@ describe("space backdrop (v2 step 5, V6)", () => {
 
 describe("arena chunks (C1, C2)", () => {
   it("cover the arena exactly, each <= 1024 canvas px at the top scale", () => {
-    const rs = chunkRects(1536, 960);
-    expect(rs.reduce((a, r) => a + r.w * r.h, 0)).toBe(1536 * 960);
     const s = chunkScale(1536, 960, 4);
-    expect(s).toBe(2);
-    for (const r of rs) { expect(Math.ceil(r.w * s)).toBeLessThanOrEqual(1024); expect(r.w).toBeLessThanOrEqual(CHUNK); }
+    expect(s).toBe(3); // V6b: 1536 x 960 bakes at 3x (53 MB) on a >= 4 GB device
+    const rs = chunkRects(1536, 960, chunkSize(s));
+    expect(rs.reduce((a, r) => a + r.w * r.h, 0)).toBe(1536 * 960);
+    for (const r of rs) expect(Math.ceil((r.w + 2 / s) * s)).toBeLessThanOrEqual(CHUNK_PX);
   });
-  it("chunks + the galaxy layers stay under 64 MB in all (V6), shrinking the scale on a big arena", () => {
-    expect(layerBytes()).toBeLessThan(16e6);
-    for (const [w, h] of [[1536 + 96, 960 + 96], [2048 + 96, 2048 + 96], [8192, 6000]]) {
-      const s = chunkScale(w, h, 2);
-      expect(w * h * s * s * 4 + layerBytes()).toBeLessThanOrEqual(OFFSCREEN_BUDGET + 1);
-    }
-  });
+  // every arena's platform + its margin (Orbital Yards, Relay Station 2048 x 1120; Ley Crossing / the bench 1536 x 960;
+  // the dev Courtyard 1536 x 960), and a huge one
+  const arenas: [string, number, number][] = [["Orbital Yards", 2048, 1120], ["Relay Station", 2048, 1120],
+    ["Ley Crossing", 1536, 960], ["Sunken Courtyard", 1536, 960], ["huge", 8192, 6000]];
+  for (const [mem, tier] of [[8, "high"], [undefined, "unknown"], [2, "low"]] as const) {
+    it(`V6b ${tier} memory tier: chunks within their budget, chunks + the rest within the total, every arena`, () => {
+      const b = offscreenBudget(mem);
+      expect(b.total).toBe(mem === 2 ? 64e6 : 96e6);
+      expect(b.chunks + b.rest).toBe(b.total);
+      expect(layerBytes()).toBeLessThan(b.rest);
+      for (const [name, w, h] of arenas) {
+        const W = w + 2 * PLATFORM_MARGIN, H = h + 2 * PLATFORM_MARGIN;
+        const s = chunkScale(W, H, 3 * 2, b.chunks);
+        const bytes = chunkBytes(W, H, s);
+        expect(bytes, name).toBeLessThanOrEqual(b.chunks);
+        expect(bytes + b.rest, name).toBeLessThanOrEqual(b.total);
+        expect(s, name).toBeLessThanOrEqual(3);
+      }
+      expect(chunkScale(2048 + 96, 1120 + 96, 6, b.chunks)).toBeLessThan(3); // a bigger arena lowers its own scale
+    });
+  }
   it("tile variation is stable and in 0..1", () => {
     expect(tileHash(3, 4)).toBe(tileHash(3, 4));
     for (let i = 0; i < 50; i++) { const v = tileHash(i, i * 7, 2); expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThan(1); }
@@ -530,7 +544,7 @@ describe("a shot's head never draws inside a wall (art round 1 c)", () => {
   });
 });
 
-import { hullLevel } from "./skimmerLogic";
+import { hullLevel, offscreenBudget, chunkSize, chunkBytes, CHUNK_PX, PLATFORM_MARGIN } from "./skimmerLogic";
 describe("CTO fix 3: others' hulls are a 0-4 level", () => {
   it("hp * 4 // max, and the blender carries the server's level", () => {
     expect([100, 99, 60, 30, 24, 0].map((h) => hullLevel(h))).toEqual([4, 3, 2, 1, 0, 0]);

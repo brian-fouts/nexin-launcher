@@ -123,8 +123,16 @@ export function seeded(seed: number): () => number {
   };
 }
 
-/** Bytes of every offscreen canvas (4 per px): C2/V6 cap them at 64 MB together. */
+/** Bytes of every offscreen canvas (4 per px): the low-memory total (V6b). */
 export const OFFSCREEN_BUDGET = 64e6;
+/** V6b (CTO 2026-12-13): the offscreen budget by navigator.deviceMemory (unknown counts as 8 GB): >= 4 GB total 96 MB
+ *  = arena chunks <= 56 MB + everything else <= 40 MB; below 4 GB total 64 MB = chunks 28 MB + the rest <= 36 MB. */
+export function offscreenBudget(deviceMemory?: number): { total: number; chunks: number; rest: number } {
+  return deviceMemory === undefined || !(deviceMemory < 4)
+    ? { total: 96e6, chunks: 56e6, rest: 40e6 } : { total: 64e6, chunks: 28e6, rest: 36e6 };
+}
+/** The largest chunk canvas side (px). */
+export const CHUNK_PX = 1024;
 export const layerBytes = () => GALAXY_LAYERS.reduce((a, l) => a + l.size * l.size * 4, 0);
 
 // ------------------------------------------------------------------------------------------------ input (N4)
@@ -255,10 +263,20 @@ export function chunkRects(worldW: number, worldH: number, size = CHUNK) {
   return out;
 }
 
-/** The chunk canvases' px per world px: the screen's (zoom x DPR), at most 2, and small enough that all chunks
- *  together stay under their budget (v2: the 64 MB offscreen cap less the galaxy layers, V6). */
-export function chunkScale(worldW: number, worldH: number, want: number, budgetBytes = OFFSCREEN_BUDGET - layerBytes()): number {
-  return Math.max(0.25, Math.min(want, 2, Math.sqrt(budgetBytes / 4 / (worldW * worldH))));
+/** The chunk canvases' px per world px (V6b): the screen's (zoom x DPR), at most 3, and small enough that all chunks
+ *  (with their 2 px overlaps, 3% headroom) stay under the chunk budget, so a bigger arena lowers its own scale. */
+export function chunkScale(worldW: number, worldH: number, want: number, chunkBytes = offscreenBudget().chunks): number {
+  return Math.max(0.25, Math.min(want, 3, Math.sqrt((chunkBytes * 0.97) / 4 / (worldW * worldH))));
+}
+/** World px per chunk at scale `s`: CHUNK, or less so a chunk canvas stays <= CHUNK_PX. */
+export const chunkSize = (s: number) => Math.min(CHUNK, Math.floor(CHUNK_PX / s) - 4);
+/** Total bytes of the chunk canvases for a worldW x worldH platform at scale `s` (as buildChunks makes them). */
+export function chunkBytes(worldW: number, worldH: number, s: number): number {
+  let b = 0;
+  const pad = 2 / s;
+  for (const r of chunkRects(worldW, worldH, chunkSize(s)))
+    b += Math.ceil(Math.min(r.w + pad, worldW - r.x) * s) * Math.ceil(Math.min(r.h + pad, worldH - r.y) * s) * 4;
+  return b;
 }
 
 /** World px a chunk canvas extends past its right and bottom edge, so neighbours overlap by >= 2 device px at chunk
