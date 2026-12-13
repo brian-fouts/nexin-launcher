@@ -57,6 +57,17 @@ const signedIn: Handler = (path) => {
 }
 
 describe('GamePage', () => {
+  it('Give feedback opens the form for this game and sends game feedback', async () => {
+    const base = signedIn
+    handler = (path, init) => (path === '/feedback' ? { status: 201, body: { id: 'f1' } } : base(path, init))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Give feedback' }))
+    fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Flying kings' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+    expect(await screen.findByText('Thanks, A! We read every one.')).toBeTruthy()
+    expect(calls.find((c) => c.path === '/feedback')?.body).toEqual({ kind: 'game', body: 'Flying kings', game_name: 'Checkers' })
+  })
+
   it('shows Join on the open session and (Full) + Watch on the full one', async () => {
     handler = signedIn
     renderPage()

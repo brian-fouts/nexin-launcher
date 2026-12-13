@@ -13,6 +13,7 @@ import DiscordCallback from './pages/DiscordCallback'
 import DiscordLinkCallback from './pages/DiscordLinkCallback'
 import MyAccount from './pages/MyAccount'
 import LauncherUpdatesPage from './updates/Updates'
+import FeedbackPage from './feedback/FeedbackPage'
 import { startPreloading, type Progress } from './preload'
 
 // 3D (three.js) only downloads when the page is opened
@@ -34,6 +35,7 @@ const navItems: { id: string; path: string; label: string; icon: string }[] = [
   { id: 'lfg', path: '/lfg', label: 'LFG', icon: '⚡' },
   { id: 'rsvps', path: '/lfg/my-rsvps', label: 'My RSVPs', icon: '◈' },
   { id: 'updates', path: '/updates', label: "What's next", icon: '➜' },
+  { id: 'feedback', path: '/feedback', label: 'Feedback', icon: '✉' },
 ]
 
 function App() {
@@ -336,6 +338,7 @@ function App() {
             <Route path="/join/:sessionId" element={<InvitePage />} />
             <Route path="/health" element={<Health />} />
             <Route path="/updates" element={<LauncherUpdatesPage />} />
+            <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="/credits" element={<Suspense fallback={<p>Loading…</p>}><Credits /></Suspense>} />
             <Route path="/crowd" element={<Suspense fallback={<p>Loading…</p>}><Crowd /></Suspense>} />
             <Route path="/effects" element={<Suspense fallback={<p>Loading…</p>}><Effects /></Suspense>} />

@@ -40,6 +40,10 @@ export type InviteInfo =
   | { ended: false; game_id: string; game_name: string; mode: GameSummary['mode']; session: SessionInfo }
   | { ended: true; game_id?: string }
 
+/** Player feedback (docs/matchmaker-spec.md §12): who sent it comes from the identity cookie, never this body. */
+export type FeedbackKind = 'platform' | 'game' | 'pitch'
+export interface FeedbackInput { kind: FeedbackKind; body: string; title?: string; game_name?: string }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body?: Record<string, unknown>) {
     super(message)
@@ -80,6 +84,8 @@ export const v2 = {
       return { ended: true, game_id: e.body && typeof e.body.game_id === 'string' ? e.body.game_id : undefined }
     }
   },
+  feedback: (input: FeedbackInput) =>
+    call<{ id: string }>('/feedback', { method: 'POST', body: JSON.stringify(input) }),
   ticket: (sessionId: string, role: 'player' | 'watcher') =>
     call<{ url: string }>(`/sessions/${encodeURIComponent(sessionId)}/tickets`, {
       method: 'POST',

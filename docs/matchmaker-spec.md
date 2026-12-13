@@ -508,6 +508,10 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
    `src/v2/api.ts` call. Tests: `FeedbackForm.test.tsx` (each kind posts the right body, name prompt first without
    identity, 429/400 messages, hostile text renders as text), `GamePage.test.tsx` (button), new `GamesPage.test.tsx`
    (pitch card last).
+   *Done 2026-12-13:* one `FeedbackForm` (`src/feedback/`, `feedbackLogic.ts` for bodies and error texts) opens
+   behind a button on the game page and the pitch card, so the page stays compact; the menu page shows it at once.
+   Each failure status (400 shows the server's fixed text, 401/403/413/415/429/503 friendly lines) keeps what the
+   player typed. "Send feedback and pitch new games" added to Nexin What's next.
 4. **game-dev · matchmaker-frontend: credited items in What's next / What's new.** `src/updates/updatesData.ts`
    `mergeFeedback(static, items)`; `Updates.tsx` fetches `/api/v2/updates` (static list shows at once, merged when
    loaded; failure = static only). Tests in `Updates.test.tsx`: accepted -> next with "(suggested by X)", shipped ->

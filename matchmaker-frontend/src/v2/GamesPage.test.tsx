@@ -97,3 +97,24 @@ describe('GamesPage listing pictures', () => {
     expect(after.getAttribute('src')).toBe('/assets/game-1-abc.webp')
   })
 })
+
+describe('GamesPage pitch card', () => {
+  it('sits last, after every game, and opens the pitch form', async () => {
+    games = [card('g1', 'Game 1'), card('g2', 'Game 2')]
+    const { container } = renderPage()
+    await screen.findByText('Game 2')
+    const page = container.querySelector('.v2-page') as HTMLElement
+    const last = page.lastElementChild as HTMLElement
+    expect(last.getAttribute('aria-label')).toBe('Pitch a new game')
+    fireEvent.click(screen.getByRole('button', { name: 'Pitch a new game' }))
+    expect(await screen.findByLabelText('Game name')).toBeTruthy()
+    expect(screen.getByLabelText('Idea')).toBeTruthy()
+  })
+
+  it('shows even when no games are running', async () => {
+    games = []
+    renderPage()
+    await screen.findByText('No games are running right now.')
+    expect(screen.getByRole('button', { name: 'Pitch a new game' })).toBeTruthy()
+  })
+})

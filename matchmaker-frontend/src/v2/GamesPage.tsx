@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { v2 } from './api'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { listingPicture, type ListingPicture } from './listingArt'
+import FeedbackForm from '../feedback/FeedbackForm'
 
 export const REFRESH_MS = 3000
 /** Cards above the fold load their picture eagerly; the rest lazily (tech L5). */
@@ -23,6 +24,21 @@ function Picture({ pic, eager }: { pic: ListingPicture; eager: boolean }) {
 }
 
 /** Landing page: every game that's running, with active sessions and active users. */
+/** Bottom of the games list: anyone with a name can pitch a game (docs/matchmaker-spec.md §12). */
+function PitchCard() {
+  const [open, setOpen] = useState(false)
+  if (open) return <section aria-label="Pitch a new game"><FeedbackForm kind="pitch" onClose={() => setOpen(false)} /></section>
+  return (
+    <section aria-label="Pitch a new game" className="v2-card">
+      <div className="v2-card-body">
+        <span className="v2-title">Have an idea for a game?</span>
+        <span className="v2-muted">Tell us. If we build it, you're credited.</span>
+      </div>
+      <button type="button" onClick={() => setOpen(true)}>Pitch a new game</button>
+    </section>
+  )
+}
+
 export default function GamesPage() {
   const me = useIdentity()
   const games = useQuery({ queryKey: ['v2', 'games'], queryFn: v2.games, refetchInterval: REFRESH_MS })
@@ -54,6 +70,7 @@ export default function GamesPage() {
           )
         })}
       </ul>
+      <PitchCard />
     </div>
   )
 }

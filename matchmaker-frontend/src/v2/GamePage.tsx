@@ -7,6 +7,7 @@ import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { defaultSettings, sessionButtons, settingsError, stateLabel } from './logic'
 import { UpdatesPanel } from '../updates/Updates'
 import { gameUrl, inviteUrl, shareLink, type ShareResult } from './share'
+import FeedbackForm from '../feedback/FeedbackForm'
 
 function go(url: string) {
   window.location.assign(url)
@@ -17,6 +18,7 @@ export default function GamePage() {
   const me = useIdentity()
   const game = useQuery({ queryKey: ['v2', 'game', gameId], queryFn: () => v2.game(gameId), refetchInterval: REFRESH_MS })
   const [creating, setCreating] = useState(false)
+  const [giving, setGiving] = useState(false)
   const ticket = useMutation({
     mutationFn: (a: { sessionId: string; role: 'player' | 'watcher' }) => v2.ticket(a.sessionId, a.role),
     onSuccess: (r) => go(r.url),
@@ -35,6 +37,7 @@ export default function GamePage() {
           <div className="v2-row">
             <h1 style={{ margin: 0 }}>{g.name}</h1>
             <ShareButton label="Share" url={gameUrl(window.location.origin, g.game_id)} title={`Play ${g.name} on Nexin`} />
+            <button type="button" onClick={() => setGiving((v) => !v)} aria-expanded={giving}>Give feedback</button>
             {g.mode === 'creatable' && (
               <button
                 type="button"
@@ -47,6 +50,7 @@ export default function GamePage() {
             )}
           </div>
           {me.isSuccess && !me.data && <AliasPrompt />}
+          {giving && <FeedbackForm kind="game" gameName={g.name} onClose={() => setGiving(false)} />}
           {creating && <CreateForm game={g} onCancel={() => setCreating(false)} />}
           {ticket.error && <p role="alert" className="v2-error">{(ticket.error as Error).message}</p>}
           {g.sessions.length === 0 && (
