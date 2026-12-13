@@ -211,3 +211,65 @@ At **1512x860 and 1920x1080** each:
 7. Advancing / holding / falling back are told apart both by tint (moss / brass / rust, muted, not neon, not a team
    colour) and by emblem shape; the marker is clearly not the red castle alert.
 8. The marker shows only while the front is off screen and fades, not pops.
+
+## HUD message slots: play area stays clear (2026-12-13)
+
+> Plan: [docs/arcade/README.md](../arcade/README.md) "Play area stays clear: HUD message slots (owner 2026-12-13)".
+> Tech: [docs/tech/hud-messages.md](../tech/hud-messages.md) (H1-H3 fixed boxes, D4 fade by one class change).
+> Owner: "nothing will obscure the play area unless it can't fit on the hud". Every slot below is carved into the
+> existing stone/iron HUD: no new panel, no new colour family, no plaque floating over the world.
+
+### Look per slot (all in `hud.css`, variables only)
+
+- **Message line (top bar centre):** keep the existing `.hud-msg` carved recess (380 x 30 px). One line, vertically
+  centred, 13 px system serif (`--hud-serif`), bone `--hud-text` with the dark text-shadow. Kinds by colour from the
+  HUD palette only: normal = bone, warning/under attack/lag = `--hud-danger` text plus a 3 px rust left edge inside the
+  recess, good news (capture, level up) = `--hud-brass-hi`. The legacy toast colours (`#ff8080`, `#ffd43b`, `#69db7c`)
+  map to these three, never pass through. The "x2" count is a small dim (`--hud-dim`) tabular number at the right end.
+  Change = 150 ms opacity cross-fade (one class swap); no slide, no glow, no flash, no shake.
+- **Goal (top bar, left of the resources):** an engraved plaque like the resource slots: recess, serif 12 px, dim label
+  + bone value ("First to 15", "12:30", "Castle 840"). Fixed width (a variable, e.g. `--hud-goal-w: 150px`).
+- **Status (bottom-left, existing `.hud-status`):** respawn countdown as a bone serif number with a rust "Respawn"
+  label; "Watching <name>" in dim; Flintlock's banner state in brass. No new box, no flashing.
+- **Hint row (bottom panel):** one dim sans 12 px line in a thin carved groove; the one-time afford tip shows here with
+  a 2 px brass left edge and bone text (the brass edge is what makes it read as "new"), one-shot 180 ms fade-in, click
+  still dismisses it. The floating `.hud-tip` plaque over the world goes.
+- **Board (free tile cells):** each row sits in the tile grid as a **recessed** slab (`--hud-recess` +
+  `--hud-recess-shadow`, iron hairline), never a raised stone block with an iron rim, so it can't be mistaken for a
+  clickable command tile. Player colour only as a 6 px swatch; names bone, your own row brass-edged, eliminated rows
+  `--hud-danger`; numbers tabular. "+N more" row in dim italic serif.
+- **Cooldown tiles (Bounty abilities, Chonk Hook, escape boost):** the existing `.cmdtile.cooling` dark fill from the
+  bottom; the remaining seconds may show as the cost label in bone. The fill bar stays as is, but its colour
+  `#7fd4ff` (bright cyan, off palette) becomes brass `--hud-brass`.
+- **Top-bar width at 1280 px:** if the bar is short, the resource slots give way first (as today), then the goal
+  ellipsizes; the message line (380), camera plate, jump buttons, ping and FPS never shrink.
+- **FPS counter:** moves from the fixed bottom-right corner (where it sits on the bottom panel's board cells) into the
+  top bar right end, next to the ping badge, same recess look, fixed width.
+
+### Done means (step 7 screenshot review, live, 1280x720)
+
+Per game, two views: (a) a normal play moment with a message on the line, (b) the busiest moment listed. Plus "before"
+shots of the same moments taken on the live site before the deploy, for the size compare.
+
+| Game | View (b) must show |
+|---|---|
+| Bounty Hunters | a kill message on the line, 4 ability tiles with one cooling, board in free cells, goal "first to N" |
+| Chonk Sticks | dead: respawn countdown in status with the shop open, Hook tile cooling, "U: shop" visible |
+| Castle Squabble | late game: "under attack" in rust on the line, goal (castle HP / time), afford tip in the hint row, edge arrow |
+| Capture the Flag (Flintlock) | 8 players: kill feed on the line (x2 merge visible), banner state in status, board |
+| Bling My Grunt | grunt card + icon grid in the bottom panel, timer in goal, "Garage fell" in title, minimap |
+| Ice Shenanigans, Polar Pickup, Shroom World, Sugar Rush | mid race: standings on the board, boost tile cooling, tip in hint row, GO! only as a world label |
+| Skimmer Skirmish | watching: the "Watching" text in the HUD, not over the map; minimap |
+| Checkers | a move in progress: nothing over the board |
+| Tower Defense | wave banner + 3-2-1 countdown + a toast in the bars, help legend in the bar, a wave 40 field |
+
+1. Nothing over the play view except world labels, Castle's edge arrow, the Bling/Skimmer minimap and the modal
+   lobby / end / pause / connection-lost screens, the shop popover and Bling's Tab scoreboard (held key, a full stats
+   table that can't fit). Any other text over the world = FAIL for that game.
+2. HUD bars identical in size to the "before" shots (top 40 px, bottom panel height unchanged), no blank strip left in
+   the bottom panel where a message could have gone while something still covers the play view.
+3. Every slot reads as part of the stone/iron HUD: carved recesses, bone/brass/rust only, no navy, no cyan, no pill,
+   no glow; board rows clearly not command tiles.
+4. Long text ellipsizes inside its box (a 200-char message, an 80-char goal), never wraps or pushes a neighbour.
+5. 2x crops: message line (normal, rust warning, brass good, x2), goal, hint row with tip, board with "+N more",
+   a cooling tile.
