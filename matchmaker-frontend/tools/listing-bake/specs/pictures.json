@@ -1,5 +1,5 @@
 {
-  "about": "Game listing pictures (docs/art/game-listing.md): fixed framing, seeds and simulated time per picture, so a rebake gives the same picture (tech P3). Camera: perspective, fov in degrees; position and target in each scene's own units.",
+  "about": "Game listing pictures (docs/art/game-listing.md): fixed framing, seeds and simulated time per picture, so a rebake gives the same picture (tech P3). Camera: perspective, fov in degrees; position and target in each scene's own units; portraits (batch B): offsets in metres from the subject's head bone.",
   "bake": 1024,
   "size": 256,
   "rig": {
@@ -69,6 +69,82 @@
       "camera": [1.4, 0.72, 4.6],
       "target": [0.08, 0.98, 0],
       "backdrop": ["#4a2260", "#12061a"]
+    },
+    "bling-my-grunt": {
+      "game": "Bling My Grunt",
+      "alt": "Grunt wearing a pimp chain",
+      "kind": "portrait",
+      "seed": 11,
+      "fov": 32,
+      "camera": [0.32, -0.05, 2.25],
+      "target": [0.02, -0.3, 0],
+      "clip": "idle",
+      "phase": 0.3,
+      "yaw": 0.3,
+      "chin": 0.25,
+      "backdrop": ["#6e5126", "#170f07"],
+      "jaw": -0.4,
+      "keyScale": 1.25
+    },
+    "bounty-hunters": {
+      "game": "Bounty Hunters",
+      "alt": "Cloaked assassin, face in shadow",
+      "kind": "portrait",
+      "seed": 13,
+      "fov": 32,
+      "camera": [0.5, 0.0, 1.3],
+      "target": [0, -0.14, 0],
+      "clip": "attack",
+      "phase": 0.9,
+      "yaw": 0.5,
+      "hood": true,
+      "backdrop": ["#6a7e98", "#0e131b"],
+      "keyAz": 165,
+      "keyEl": 55,
+      "fillRatio": 0.1,
+      "env": 0.03,
+      "keyScale": 3.4,
+      "fillEl": 50
+    },
+    "capture-the-flag": {
+      "game": "Capture the Flag",
+      "alt": "Gunner with a winky smile",
+      "kind": "portrait",
+      "seed": 17,
+      "fov": 32,
+      "camera": [-0.04, 0.08, 0.95],
+      "target": [0, -0.03, 0],
+      "clip": "idle",
+      "phase": 0.3,
+      "yaw": -0.35,
+      "backdrop": ["#6a5a44", "#15110c"],
+      "wink": {
+        "eye": [857, 130, 12, 6],
+        "open": [815, 130],
+        "mouth": [[847, 163], [821, 163]],
+        "close": 0.9,
+        "smile": 0.1
+      },
+      "mirror": true,
+      "gun": [-0.35, 0.8, -0.75, 0.42]
+    },
+    "chonk-sticks": {
+      "game": "Chonk Sticks",
+      "alt": "Chonk hit by a hook: HEADSHOT",
+      "kind": "portrait",
+      "seed": 19,
+      "fov": 32,
+      "camera": [0.3, 0.1, 2.5],
+      "target": [0.02, -0.02, 0],
+      "clip": "idle",
+      "phase": 0.3,
+      "yaw": 0.15,
+      "jaw": 0.25,
+      "bulk": [1.35, 1.3],
+      "hook": [0.03, 0.0, 0.011, -0.15],
+      "caption": [0.5, 0.17, -6],
+      "backdrop": ["#3e5a34", "#0c140a"],
+      "snap": [0.35, -0.3, 0.05]
     }
   }
 }

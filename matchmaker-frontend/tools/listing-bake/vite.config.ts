@@ -15,9 +15,10 @@ const env = process.env.LISTING_ENV ?? ''
 if (!env) throw new Error('LISTING_ENV is not set (run tools/listing-bake/run.sh)')
 const art = process.env.LISTING_ART ?? path.join(mm, 'public/art')
 const hdri = process.env.LISTING_HDRI ?? ''
+const font = process.env.LISTING_FONT ?? '' // the caption font (Cinzel, SIL OFL 1.1): read in place, baked into pixels
 const three = path.join(env, 'node_modules/three')
 
-const TYPES: Record<string, string> = { '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.jpg': 'image/jpeg', '.png': 'image/png' }
+const TYPES: Record<string, string> = { '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.jpg': 'image/jpeg', '.png': 'image/png', '.ttf': 'font/ttf' }
 
 /** Serves files under `dir` at `prefix` (read only, no directory listing, no paths outside `dir`). */
 function serve(prefix: string, dir: string) {
@@ -56,6 +57,7 @@ export default {
     configureServer(s: { middlewares: { use(fn: unknown): void } }) {
       s.middlewares.use(serve('/art/', art))
       s.middlewares.use(serve('/hdri/', hdri))
+      s.middlewares.use(serve('/font/', font))
       s.middlewares.use(serve('/td-textures/', path.join(repo, 'tower-defense-frontend/public/textures')))
     },
   }],

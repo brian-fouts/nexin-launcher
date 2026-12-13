@@ -5,6 +5,26 @@ Shared by every picture:
   Light: Studio Small 09 HDRI (reflections only, never shown), Sergej Majboroda, Poly Haven, CC0 1.0
     https://polyhaven.com/a/studio_small_09
 
+bling-my-grunt.webp (Bling My Grunt: grunt wearing a pimp chain)
+  Grunt: Warrok, Adobe Mixamo (Mixamo terms: rendered output in games), https://www.mixamo.com
+  Gold curb chain and the Bank's "$" medallion: made in code (Nexin)
+
+bounty-hunters.webp (Bounty Hunters: cloaked assassin, face in shadow)
+  Assassin: the game's Ninja, Adobe Mixamo (Mixamo terms: rendered output in games), https://www.mixamo.com
+  Cowl and mantle, dagger: made in code (Nexin)
+
+capture-the-flag.webp (Capture the Flag: Gunner with a winky smile)
+  Gunner: Arissa, Adobe Mixamo (Mixamo terms: rendered output in games), https://www.mixamo.com (Nexin's edit; the
+    wink and smile are a bake-time edit of her face mesh and texture, red team dye as in the game)
+  Blunderbuss: Low-poly blunderbuss, Luka92 (Sketchfab), CC BY 4.0,
+    https://sketchfab.com/3d-models/low-poly-blunderbuss-34418471b8f541749a64bb12592226a8 (Nexin's edit)
+
+chonk-sticks.webp (Chonk Sticks: chonk hit by a hook, HEADSHOT)
+  Chonk: Warrok, Adobe Mixamo (Mixamo terms: rendered output in games), https://www.mixamo.com
+  Meat hook, chain, dust and sweat: made in code (Nexin), the game's hook shape (chonkArt.ts)
+  Caption font: Cinzel Black, Natanael Gama / The Cinzel Project Authors, SIL Open Font License 1.1,
+    https://github.com/NDISCOVER/Cinzel (baked into the picture; the font file is not shipped)
+
 castle-squabble.webp (Castle Squabble: castle on fire)
   Castle: Kenney Castle Kit, CC0 1.0, https://kenney.nl/assets/castle-kit (as the game builds it: Tower Defense's castle
     layout, the game's stone shader, red roofs and banners)

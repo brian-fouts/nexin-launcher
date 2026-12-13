@@ -8,6 +8,7 @@ const CC0 = { license: 'CC0 1.0 (public domain)', licenseUrl: 'https://creativec
 const CCBY3 = { license: 'CC BY 3.0', licenseUrl: 'https://creativecommons.org/licenses/by/3.0/' }
 const MIT = { license: 'MIT' }
 const CCBY4 = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' }
+const OFL = { license: 'SIL Open Font License 1.1', licenseUrl: 'https://openfontlicense.org/open-font-license-official-text/' }
 
 export const CREDITS: Section[] = [
   {
@@ -15,7 +16,7 @@ export const CREDITS: Section[] = [
     items: [
       { what: 'Characters and animations (Ganfaul and the other people and monsters; Castle Squabble\'s march sprints are the Mixamo run reshaped in code)', by: 'Adobe Mixamo', url: 'https://www.mixamo.com',
         license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html',
-        usedIn: 'Menagerie, Castle Squabble', note: 'Shipped inside the games only; never published as loose files.' },
+        usedIn: 'Menagerie, Castle Squabble, launcher game listing pictures (Warrok, Goblin, Ninja)', note: 'Shipped inside the games only; never published as loose files.' },
       { what: 'Bling My Grunt shop icons (renders of the Warrok grunt; axe, armour and boots made in code; flame and glow effects)', by: 'Adobe Mixamo (Warrok); Nexin',
         url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html',
         usedIn: 'Bling My Grunt', note: 'Rendered by arcade-frontend/tools/shop-bake; only the baked icons ship.' },
@@ -60,9 +61,9 @@ export const CREDITS: Section[] = [
       { what: 'Rough Linen (our Mummy: Mixamo\'s Romero wrapped in bandage strips painted over this linen weave, eye slit and torn mouth, loose strips added, Mixamo clips, floor contact adjusted, game LOD; our Wraith: the weave of its robe, regraded grey)', by: 'colormass and Rico Cilliers, Poly Haven',
         url: 'https://polyhaven.com/a/rough_linen', ...CC0, usedIn: 'Menagerie' },
       { what: 'Arissa (our Gunner: her bow and daggers removed, face paint and tattoo cleaned off, midriff and arms covered in painted leather (jerkin, sleeves), leather and hooded cloak regraded to warm brown with oxblood trim, cloak made to fall with her in death, Mixamo rifle clips (idle, walk, run, fire, hit, death, aim, kneel, and jump up, jump loop, jump down: trimmed, in place, resampled, the cloak baked to stream out behind in the air), game LOD; in Capture the Flag the hood and the outer cloak are dyed in the team colour through a mask)', by: 'Adobe Mixamo',
-        url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Menagerie, Capture the Flag' },
+        url: 'https://www.mixamo.com', license: 'Mixamo terms: free for use in games', licenseUrl: 'https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html', usedIn: 'Menagerie, Capture the Flag, launcher game listing pictures' },
       { what: 'Low-poly blunderbuss (our Blunderbuss, the Gunner\'s swappable long gun: barrel slimmed and bell widened, fore-stock slimmed, rescaled to 1.0 m with grip/support/muzzle/butt anchors, decimated, regraded to walnut and black iron, smaller textures; game LOD built from its measurements)', by: 'Luka92 (Sketchfab)',
-        url: 'https://sketchfab.com/3d-models/low-poly-blunderbuss-34418471b8f541749a64bb12592226a8', ...CCBY4, usedIn: 'Menagerie, Effects, Capture the Flag' },
+        url: 'https://sketchfab.com/3d-models/low-poly-blunderbuss-34418471b8f541749a64bb12592226a8', ...CCBY4, usedIn: 'Menagerie, Effects, Capture the Flag, launcher game listing pictures' },
       { what: 'Mountain Ogre (our frost giant: tinted ice blue with a cold glow, clips renamed, a Mixamo hit added, game LOD)', by: 'Sam.Hendy (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/f18e6fb4a07b445095b5fcb5bec7fa7a', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Medieval Castle (our Fortress: its ground and water left out, smaller textures)', by: 'UgurYksk (Sketchfab)',
@@ -127,6 +128,13 @@ export const CREDITS: Section[] = [
     title: 'Cards and chips',
     items: [
       { what: 'Boardgame Pack (cards, chips)', by: 'Kenney', url: 'https://kenney.nl/assets/boardgame-pack', ...CC0, usedIn: "Texas Hold'em" },
+    ],
+  },
+  {
+    title: 'Fonts',
+    items: [
+      { what: 'Cinzel Black (the HEADSHOT caption, baked into the Chonk Sticks listing picture)', by: 'Natanael Gama, The Cinzel Project Authors',
+        url: 'https://github.com/NDISCOVER/Cinzel', ...OFL, usedIn: 'Launcher game listing pictures', note: 'Baked into the picture; the font file is not shipped.' },
     ],
   },
   {

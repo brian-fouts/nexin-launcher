@@ -17,7 +17,11 @@ export type ListingEntry = { file: string; alt: string }
 export type ListingPicture = { src: string; alt: string }
 
 export const LISTING: Record<string, ListingEntry> = {
+  'Bling My Grunt': { file: 'bling-my-grunt', alt: 'Grunt wearing a pimp chain' },
+  'Bounty Hunters': { file: 'bounty-hunters', alt: 'Cloaked assassin, face in shadow' },
+  'Capture the Flag': { file: 'capture-the-flag', alt: 'Gunner with a winky smile' },
   'Castle Squabble': { file: 'castle-squabble', alt: 'Castle on fire' },
+  'Chonk Sticks': { file: 'chonk-sticks', alt: 'Chonk hit by a hook: HEADSHOT' },
   'Polar Pickup': { file: 'polar-pickup', alt: 'Snowman' },
   'Shroom World': { file: 'shroom-world', alt: 'Mushroom' },
   'Tower Defense': { file: 'tower-defense', alt: 'Towers attacking a creep wave' },

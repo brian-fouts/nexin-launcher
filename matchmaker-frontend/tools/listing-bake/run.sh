@@ -8,6 +8,7 @@
 #   LISTING_ART   private art root served at /art/ (default matchmaker-frontend/public/art; TD's creeps need
 #                 characters/game/{warrok,goblin,minotaur}.glb): read in place, never copied
 #   LISTING_HDRI  folder holding the Poly Haven HDRI named in specs/pictures.json (CC0, polyhaven.com/a/studio_small_09)
+#   LISTING_FONT  folder holding Cinzel-Black.ttf (SIL OFL 1.1, github.com/NDISCOVER/Cinzel) for the captions
 #   LISTING_RAW   where the 1024 px renders go for review (default /tmp/listing-bake-raw; never the repo)
 #   PYTHON        a Python with playwright + Pillow (default python3); NODE: Node >= 18 (default node)
 set -euo pipefail

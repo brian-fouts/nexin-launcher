@@ -41,11 +41,20 @@ def vignette(img: Image.Image, strength: float) -> Image.Image:
     return Image.composite(img, Image.new("RGB", img.size), m)
 
 
-def finish(png: bytes, strength: float) -> tuple[bytes, int]:
+def caption(img: Image.Image, overlay: bytes | None) -> Image.Image:
+    """Lays the caption layer (bake.ts: transparent PNG, HEADSHOT / ALL IN) over the picture after the vignette, so the
+    vignette never dims the letters."""
+    if not overlay:
+        return img
+    o = Image.open(io.BytesIO(overlay)).convert("RGBA").resize(img.size, Image.Resampling.LANCZOS)
+    return Image.alpha_composite(img.convert("RGBA"), o).convert("RGB")
+
+
+def finish(png: bytes, strength: float, overlay: bytes | None = None) -> tuple[bytes, int]:
     big = Image.open(io.BytesIO(png)).convert("RGB")
     small = vignette(big.resize((SIZE, SIZE), Image.Resampling.LANCZOS), strength)
     small = small.filter(ImageFilter.UnsharpMask(radius=0.6, percent=40, threshold=0))
-    return webp(small)
+    return webp(caption(small, overlay))
 
 
 def main():
@@ -67,8 +76,9 @@ def main():
                 sys.exit(f"{slug}: {r['error']}")
             png = base64.b64decode(r["png"].split(",", 1)[1])
             open(os.path.join(raw, f"{slug}.png"), "wb").write(png)
-            data, q = finish(png, r["vignette"])
-            vignette(Image.open(io.BytesIO(png)).convert("RGB").resize((512, 512)), r["vignette"]).save(os.path.join(raw, f"{slug}-512.png"))
+            ov = base64.b64decode(r["overlay"].split(",", 1)[1]) if r.get("overlay") else None
+            data, q = finish(png, r["vignette"], ov)
+            caption(vignette(Image.open(io.BytesIO(png)).convert("RGB").resize((512, 512)), r["vignette"]), ov).save(os.path.join(raw, f"{slug}-512.png"))
             open(os.path.join(out, f"{slug}.webp"), "wb").write(data)
             print(f"{slug}: {len(data)} bytes (q{q}), {time.time() - t0:.1f} s")
         b.close()

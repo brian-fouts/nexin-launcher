@@ -129,4 +129,8 @@ describe('credits', () => {
     const h = all.find((c) => c.what.startsWith('Studio Small 09'))!
     expect(h.by).toContain('Sergej Majboroda'); expect(h.license).toContain('CC0'); expect(h.usedIn).toMatch(/listing/)
   })
+  it('credits the listing caption font (Cinzel, OFL; plan 11 step 4, L7)', () => {
+    const c = all.find((x) => x.what.startsWith('Cinzel'))!
+    expect(c.by).toContain('Natanael Gama'); expect(c.license).toContain('Open Font License'); expect(c.usedIn).toMatch(/listing/)
+  })
 })

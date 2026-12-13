@@ -18,28 +18,19 @@ import { attachToHand, makeAxe, makeDagger } from '../../src/pages/handWeapon'
 import { buildSnowman, type PropMats } from '../../src/pages/iceProps'
 import { PineForest, barkTexture } from '../../src/pages/terrainPines'
 import { PLAYER_COLORS } from '../../src/pages/menagerieLogic'
+import { gunnerMaterials } from '../../../arcade-frontend/src/games/flintlockGunner'
+import { captionLayer, loadCinzel, meatHook, rng, rustedIron, wink, type Wink } from './parts'
 
 type V3 = [number, number, number]
 type Pic = { game: string; alt: string; kind: 'scene' | 'portrait'; seed: number; fov: number; camera: V3; target: V3;
-  keyScale?: number; keyColor?: string; backdrop?: [string, string]; [k: string]: unknown }
+  keyScale?: number; keyColor?: string; backdrop?: [string, string]; keyAz?: number; keyEl?: number; fillRatio?: number; fillEl?: number; mirror?: boolean
+  [k: string]: unknown }
 
 const Q = new URLSearchParams(location.search)
 const SLUG = Q.get('pic') ?? 'castle-squabble'
 const PIC = (SPEC.pictures as Record<string, Pic>)[SLUG]
 const N = SPEC.bake
 const RED = PLAYER_COLORS[0]
-
-/** Seeded random in [0, 1) (mulberry32). The bake also replaces Math.random with one, so the games' particle code
- *  (smoke, embers) gives the same picture every time (P3). */
-function rng(seed: number) {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 function softDot(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
@@ -85,23 +76,23 @@ function rig(scene: THREE.Scene, cam: THREE.PerspectiveCamera, target: THREE.Vec
   const up = new THREE.Vector3(0, 1, 0)
   const back = cam.position.clone().sub(target).setY(0).normalize() // from the subject toward the camera
   const right = new THREE.Vector3().crossVectors(back.clone().negate(), up).normalize() // camera's right
-  const dir = (az: number, el: number) => { // az: + to the camera's right, - left; from `back`
-    const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el)
+  const dir = (az: number, el: number) => { // az: + to the camera's right, - left; from `back` (mirrored pictures: flipped)
+    const a = THREE.MathUtils.degToRad(pic.mirror ? -az : az), e = THREE.MathUtils.degToRad(el)
     const h = back.clone().multiplyScalar(Math.cos(a)).add(right.clone().multiplyScalar(Math.sin(a)))
     return h.multiplyScalar(Math.cos(e)).add(up.clone().multiplyScalar(Math.sin(e))).normalize()
   }
   const r = SPEC.rig, ks = pic.keyScale ?? 1
   const keyI = r.key.intensity * ks
   const key = new THREE.DirectionalLight(pic.keyColor ?? r.key.color, keyI)
-  key.position.copy(target).add(dir(r.key.azimuth, r.key.elevation).multiplyScalar(span * 3))
+  key.position.copy(target).add(dir(pic.keyAz ?? r.key.azimuth, pic.keyEl ?? r.key.elevation).multiplyScalar(span * 3))
   key.target.position.copy(target)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
   key.shadow.bias = -0.0004
   key.shadow.normalBias = span * 0.002
   Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: span * 0.5, far: span * 6 })
-  const fill = new THREE.DirectionalLight(r.fill.color, r.key.intensity * r.fill.ratio)
-  fill.position.copy(target).add(dir(75, 12).multiplyScalar(span * 3))
+  const fill = new THREE.DirectionalLight(r.fill.color, r.key.intensity * (pic.fillRatio ?? r.fill.ratio))
+  fill.position.copy(target).add(dir(75, pic.fillEl ?? 12).multiplyScalar(span * 3))
   fill.target.position.copy(target)
   const rim = new THREE.DirectionalLight(r.rim.color, r.key.intensity * r.rim.ratio)
   rim.position.copy(target).add(dir(145, 30).multiplyScalar(span * 3))
@@ -122,7 +113,7 @@ async function environment(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
 }
 
 // ------------------------------------------------------------------------------------------------ pictures
-type Built = { scene: THREE.Scene; step?: (t: number, dt: number) => void; time?: number; vignette?: number; env?: number }
+type Built = { scene: THREE.Scene; step?: (t: number, dt: number) => void; time?: number; vignette?: number; env?: number; overlay?: string }
 
 /** Castle Squabble: the castle on fire (brief 4). The game's castle (TD castle on the Castle Kit, the game's stone,
  *  red banners), whole (stage 0), flames on 3 parts only, a smoke column out of the top-right, a few embers, fire
@@ -640,11 +631,387 @@ async function shroomScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   return { scene, vignette: 0.96 }
 }
 
+// ------------------------------------------------------------------------------------------------ portraits (batch B)
+/** A character from the private art, posed at `phase` of `clip` (the mixer then stops, so bone tweaks stick), feet on
+ *  y = 0, `height` metres tall, turned `yaw` (0 = facing the camera's +z). */
+async function figure(url: string, clip: string, phase: number, height: number, yaw = 0) {
+  const g = await new GLTFLoader().loadAsync(url)
+  const root = g.scene
+  const c = g.animations.find((a) => a.name === clip) ?? g.animations[0]
+  if (c) {
+    const mixer = new THREE.AnimationMixer(root)
+    mixer.clipAction(c).play()
+    mixer.setTime(c.duration * phase)
+  }
+  root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false } })
+  root.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(root, true)
+  const h = box.max.y - box.min.y || 1
+  root.position.y = -box.min.y
+  const wrap = new THREE.Group()
+  wrap.add(root)
+  wrap.scale.setScalar(height / h)
+  wrap.rotation.y = yaw
+  wrap.updateMatrixWorld(true)
+  const bone = (name: string) => {
+    let hit: THREE.Object3D | null = null
+    root.traverse((o) => { if (!hit && o.name.replace(/^mixamorig:?/, '') === name) hit = o })
+    if (!hit) throw new Error(`no bone ${name} in ${url}`)
+    return hit as THREE.Object3D
+  }
+  const at = (name: string) => { wrap.updateMatrixWorld(true); return bone(name).getWorldPosition(new THREE.Vector3()) }
+  return { wrap, root, bone, at, perM: h / height, clips: g.animations }
+}
+
+/** Portrait framing: spec camera/target are offsets in metres from `anchor` (a head point); the subject turned right. */
+function frame(cam: THREE.PerspectiveCamera, anchor: THREE.Vector3, pic: Pic) {
+  cam.position.copy(anchor).add(new THREE.Vector3(...pic.camera))
+  const target = anchor.clone().add(new THREE.Vector3(...pic.target))
+  cam.lookAt(target)
+  cam.updateMatrixWorld(true)
+  return target
+}
+
+/** Posed (skinned) vertex positions of every mesh under `root`, in world space. */
+function posedVertices(root: THREE.Object3D): THREE.Vector3[] {
+  const out: THREE.Vector3[] = []
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh
+    if (!m.isMesh) return
+    const n = m.geometry.attributes.position.count
+    for (let i = 0; i < n; i++) {
+      const v = new THREE.Vector3()
+      if (m.isSkinnedMesh) m.getVertexPosition(i, v); else v.fromBufferAttribute(m.geometry.attributes.position as THREE.BufferAttribute, i)
+      out.push(v.applyMatrix4(m.matrixWorld))
+    }
+  })
+  return out
+}
+
+const gold = () => new THREE.MeshStandardMaterial({ color: '#e0a92a', metalness: 1, roughness: 0.34 })
+
+/** Bling My Grunt: the grunt wearing a pimp chain (brief 1). Warrok chest-up, turned right, chin raised; a heavy gold
+ *  curb chain (code-built torus links) lying on his chest down to the belly, the Bank's gold "$" medallion at the bottom. */
+async function gruntScene(cam: THREE.PerspectiveCamera): Promise<Built> {
+  const p = PIC as Pic & { clip: string; phase: number; yaw: number; chin: number }
+  const scene = new THREE.Scene()
+  scene.background = backdrop(p.backdrop![0], p.backdrop![1], 0.5, 0.42)
+  const f = await figure('/art/characters/game/warrok.glb', p.clip, p.phase, 2.1, p.yaw)
+  f.bone('Head').rotation.x -= p.chin // chin up: smug
+  f.bone('Neck').rotation.x -= p.chin * 0.5
+  f.bone('Jaw').rotation.x += p.jaw // mouth shut: a smug set jaw, not the idle's roar
+  scene.add(f.wrap)
+  // the chain's path, in the grunt's own frame (x: his left, y up, z forward), laid onto his posed chest: each point
+  // cast from in front onto the skinned body (three raycasts skinned meshes at their pose)
+  f.wrap.updateMatrixWorld(true)
+  const inv = new THREE.Matrix4().copy(f.wrap.matrixWorld).invert()
+  const W = f.wrap.matrixWorld
+  const toLocal = (v: THREE.Vector3) => v.clone().applyMatrix4(inv)
+  const neck = toLocal(f.at('Neck')), hips = toLocal(f.at('Spine'))
+  const chestDrop = neck.y - hips.y
+  const ray = new THREE.Raycaster()
+  const fwd = new THREE.Vector3(0, 0, 1).transformDirection(W)
+  const surfZ = (x: number, y: number) => { // the front of the body at (x, y), wrap-local z
+    const o = new THREE.Vector3(x, y, neck.z + chestDrop * 3).applyMatrix4(W)
+    ray.set(o, fwd.clone().negate())
+    const hit = ray.intersectObject(f.root, true)[0]
+    return hit ? toLocal(hit.point).z : -Infinity
+  }
+  const unit = chestDrop // model units for ~ the neck-to-hips length
+  const ctrl: [number, number][] = [ // (x, y below the neck) as fractions of `unit`: a U from shoulder to shoulder
+    [-0.21, -0.04], [-0.21, 0.1], [-0.18, 0.3], [-0.12, 0.48], [-0.06, 0.6], [0, 0.64], [0.06, 0.6], [0.12, 0.48], [0.18, 0.3], [0.21, 0.1], [0.21, -0.04]]
+  const linkR = unit * 0.028
+  const pts = ctrl.map(([x, y]) => {
+    const px = neck.x + x * unit, py = neck.y - y * unit
+    const z = surfZ(px, py)
+    if (!Number.isFinite(z)) throw new Error(`chain point (${x}, ${y}) misses the body`)
+    return new THREE.Vector3(px, py, z + linkR * 1.4)
+  })
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal')
+  const chainG = new THREE.Group()
+  const L = curve.getLength(), pitch = linkR * 2.3
+  const n = Math.floor(L / pitch)
+  const gm = gold()
+  const linkGeo = new THREE.TorusGeometry(linkR, linkR * 0.36, 10, 20)
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, pt = curve.getPointAt(u), t = curve.getTangentAt(u).normalize()
+    let nrm = new THREE.Vector3(0, 0, 1)
+    nrm.sub(t.clone().multiplyScalar(nrm.dot(t))).normalize()
+    if (i % 2) nrm = new THREE.Vector3().crossVectors(t, nrm).normalize().applyAxisAngle(t, 0.5) // curb links: twisted
+    const y = new THREE.Vector3().crossVectors(nrm, t)
+    const l = new THREE.Mesh(linkGeo, gm)
+    l.scale.set(1.45, 1, i % 2 ? 1 : 0.9)
+    l.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, y, nrm))
+    l.position.copy(pt)
+    l.castShadow = true
+    chainG.add(l)
+  }
+  // the medallion: the Bank's coin (fist-sized), a raised rim and a dark "$", hanging from the chain's low point
+  await loadCinzel()
+  const medR = unit * 0.13
+  const dc = document.createElement('canvas')
+  dc.width = dc.height = 256
+  const dg = dc.getContext('2d')!
+  dg.fillStyle = '#ffffff'; dg.fillRect(0, 0, 256, 256)
+  dg.fillStyle = '#1c1206'; dg.font = '900 200px CinzelBake'; dg.textAlign = 'center'; dg.textBaseline = 'middle'
+  dg.fillText('$', 128, 140)
+  const dollar = new THREE.CanvasTexture(dc)
+  dollar.colorSpace = THREE.SRGBColorSpace
+  const faceMat = new THREE.MeshStandardMaterial({ color: '#e0a92a', metalness: 1, roughness: 0.36, map: dollar, bumpMap: dollar, bumpScale: -3 })
+  const med = new THREE.Group()
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(medR, medR, medR * 0.18, 48).rotateX(Math.PI / 2), [gm, faceMat, gm])
+  med.add(disc)
+  const rimT = new THREE.Mesh(new THREE.TorusGeometry(medR * 0.98, medR * 0.08, 10, 48), gm)
+  rimT.position.z = medR * 0.06
+  med.add(rimT)
+  const bail = new THREE.Mesh(new THREE.TorusGeometry(medR * 0.18, medR * 0.05, 8, 20), gm)
+  bail.position.y = medR * 1.12
+  bail.rotation.y = Math.PI / 2
+  med.add(bail)
+  const low = curve.getPointAt(0.5)
+  const medY = low.y - medR * 1.25
+  const medZ = Math.max(surfZ(low.x, medY), surfZ(low.x, medY + medR * 0.8), surfZ(low.x, medY - medR * 0.8))
+  med.position.set(low.x, medY, medZ + medR * 0.15)
+  med.rotation.x = -0.12
+  med.traverse((o) => { o.castShadow = true })
+  chainG.add(med)
+  f.wrap.add(chainG) // wrap-local: the chain turns and scales with him
+  const anchor = f.at('Head')
+  const target = frame(cam, anchor, p)
+  rig(scene, cam, target, 1.6, p)
+  return { scene, vignette: 0.9 }
+}
+
+/** Bounty Hunters: a headshot of a cloaked assassin, the face in shadow (brief 2). The game's Ninja, head and
+ *  shoulders, turned right, under a deep code-built charcoal wool cowl pulled forward; key high and behind (top-rim),
+ *  fill 10%, so the hood, shoulders and dagger edge are lit and the face is not. A dagger held up near the chin. */
+async function assassinScene(cam: THREE.PerspectiveCamera): Promise<Built> {
+  const p = PIC as Pic & { clip: string; phase: number; yaw: number; hood: boolean }
+  const scene = new THREE.Scene()
+  scene.background = backdrop(p.backdrop![0], p.backdrop![1], 0.5, 0.42)
+  const f = await figure('/art/characters/game/ninja.glb', p.clip, p.phase, 1.8, p.yaw)
+  scene.add(f.wrap)
+  // the dagger in his right fist (as the game dresses him), raised by the guard frame to beside the chin
+  attachToHand(f.root, 'Right', makeDagger(), 1) // (world units are metres here)
+  f.wrap.updateMatrixWorld(true)
+  // the cowl and mantle: one lathe round the head and over the shoulders (world metres), the face cut out at the
+  // front, the brow pulled forward into a deep overhang, folds in the mantle; dark charcoal wool
+  const head = f.at('Head')
+  const prof: [number, number][] = [[0.44, -0.5], [0.38, -0.38], [0.3, -0.27], [0.2, -0.17], [0.15, -0.08], [0.145, 0.02], [0.155, 0.1],
+    [0.15, 0.17], [0.12, 0.24], [0.07, 0.29], [0.0, 0.31]]
+  const lat = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 72)
+  const lp = lat.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < lp.count; i++) {
+    const x = lp.getX(i), y = lp.getY(i), z = lp.getZ(i)
+    const phi = Math.atan2(x, z) // 0 = his front
+    const front = Math.max(0, Math.cos(phi))
+    const fold = y < -0.08 ? 1 + 0.07 * Math.sin(phi * 9 + 0.6) * Math.min(1, (-0.08 - y) / 0.3) : 1 // hanging folds
+    const brim = 0.13 * Math.pow(front, 3) * Math.exp(-Math.pow((y - 0.11) / 0.1, 2)) // the brow overhang
+    const drape = 0.035 * Math.pow(front, 2) * Math.exp(-Math.pow((y + 0.1) / 0.07, 2)) // the sides closing under the chin
+    lp.setXYZ(i, x * fold, y, z * fold + brim + drape)
+  }
+  const idx = lat.index!.array, keep: number[] = []
+  const cen = new THREE.Vector3()
+  for (let t = 0; t < idx.length; t += 3) { // cut the face opening: whole quads (both triangles: no sawtooth edges)
+    let y0 = Infinity, y1 = -Infinity, p0 = Infinity, p1 = -Infinity
+    for (let k = 0; k < 3; k++) {
+      cen.fromBufferAttribute(lp, idx[t + k])
+      const a = Math.abs(Math.atan2(cen.x, cen.z))
+      y0 = Math.min(y0, cen.y); y1 = Math.max(y1, cen.y); p0 = Math.min(p0, a); p1 = Math.max(p1, a)
+    }
+    const phi = (p0 + p1) / 2, y = (y0 + y1) / 2
+    const half = y > -0.16 && y < 0.07 ? 0.55 : y <= -0.16 && y > -0.5 ? 0.2 * Math.min(1, (-0.16 - y) / 0.1) : 0 // face; cloak parted below
+    if (phi > half) keep.push(idx[t], idx[t + 1], idx[t + 2])
+  }
+  lat.setIndex(keep)
+  lat.computeVertexNormals()
+  const wool = new THREE.MeshStandardMaterial({ color: '#3a3a40', roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.5 })
+  const cowl = new THREE.Mesh(lat, wool)
+  cowl.position.copy(head).add(new THREE.Vector3(0, 0.02, 0.01).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw))
+  cowl.rotation.y = p.yaw
+  cowl.castShadow = cowl.receiveShadow = true
+  scene.add(cowl)
+  const target = frame(cam, head, p)
+  const lr = rig(scene, cam, target, 1.4, p)
+  lr.key.shadow.normalBias = 0.012 // the cowl's own shadow on the face: no acne stripes
+  lr.key.shadow.radius = 4
+  // the hood shades the face from the fill too (deep cowl): the fill casts a soft shadow here
+  lr.fill.castShadow = true
+  lr.fill.shadow.mapSize.set(2048, 2048)
+  lr.fill.shadow.normalBias = 0.012; lr.fill.shadow.radius = 6
+  Object.assign(lr.fill.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 0.7, far: 8.4 })
+  lr.rim.castShadow = true
+  lr.rim.shadow.mapSize.set(2048, 2048)
+  lr.rim.shadow.normalBias = 0.012; lr.rim.shadow.radius = 6
+  Object.assign(lr.rim.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 0.7, far: 8.4 })
+  return { scene, vignette: 0.9, env: p.env as number }
+}
+
+/** Capture the Flag: the Gunner with a winky smile (brief 3). The Gunner (Mixamo Arissa, hero detail of the game's
+ *  model, red team cloak through the game's own dye), head and shoulders, turned right, the blunderbuss on her
+ *  shoulder. The wink and smile are a bake-time edit of her face (no blendshapes on this model): lid and mouth-corner
+ *  vertices moved with a weighted falloff, and the closed eye's texture painted over with lid skin and a lash line. */
+async function gunnerScene(cam: THREE.PerspectiveCamera): Promise<Built> {
+  const p = PIC as Pic & { clip: string; phase: number; yaw: number }
+  const scene = new THREE.Scene()
+  scene.background = backdrop(p.backdrop![0], p.backdrop![1], 0.5, 0.42)
+  const f = await figure('/art/hero/gunner.glb', p.clip, p.phase, 1.79, p.yaw)
+  // the team dye: the game's mask (drawn for the game LOD's atlas) plus, on the hero atlas, every pale undyed wool
+  // texel (light, unsaturated), so the whole hood and scarf take the red as in the game
+  const gmask = await new THREE.ImageLoader().loadAsync('/art/characters/game/gunner-team-mask.png')
+  const baseImg = ((f.root.getObjectByProperty('isMesh', true) as THREE.Mesh).material as THREE.MeshStandardMaterial).map!.image as CanvasImageSource & { width: number; height: number }
+  const MS = baseImg.width
+  const mc = document.createElement('canvas'); mc.width = mc.height = MS
+  const mg = mc.getContext('2d', { willReadFrequently: true })!
+  mg.drawImage(baseImg, 0, 0)
+  const tex0 = mg.getImageData(0, 0, MS, MS)
+  mg.drawImage(gmask, 0, 0, MS, MS)
+  const mk = mg.getImageData(0, 0, MS, MS)
+  for (let i = 0; i < mk.data.length; i += 4) {
+    const r = tex0.data[i], g = tex0.data[i + 1], b = tex0.data[i + 2]
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b)
+    const pale = mx > 120 && (mx - mn) / mx < 0.16 ? 255 : 0
+    const v = Math.max(mk.data[i], pale)
+    mk.data[i] = mk.data[i + 1] = mk.data[i + 2] = v; mk.data[i + 3] = 255
+  }
+  mg.putImageData(mk, 0, 0)
+  const mask = new THREE.CanvasTexture(mc)
+  mask.flipY = false; mask.colorSpace = THREE.NoColorSpace
+  f.root.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (m.isMesh) m.material = gunnerMaterials(m.material as THREE.MeshStandardMaterial, mask)[0][0] // team red
+  })
+  // the wink and the smile: a bake-time edit of the body mesh, by UV (her face on the 1024 atlas: right eye, the one
+  // nearer the camera, at EYE; mouth corners at MOUTH), nothing written back to the model files
+  const body = f.root.getObjectByName('arissaBody_Geo') as THREE.SkinnedMesh
+  wink(body, p.wink as Wink)
+  scene.add(f.wrap)
+  // the blunderbuss (the game's gun: metres, grip at the origin, muzzle along +z) resting on her shoulder on the
+  // camera's far side, the bell up and behind her head, the grip below the frame
+  const gun = (await new GLTFLoader().loadAsync('/art/characters/guns/game/blunderbuss.glb')).scene
+  const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw)
+  const [gx, gy, gz, gl] = p.gun as number[]
+  const d = new THREE.Vector3(gx, gy, gz).normalize().applyQuaternion(yawQ)
+  const rest = f.at('RightArm').add(new THREE.Vector3(0, 0.075, 0))
+  gun.position.copy(rest).addScaledVector(d, -gl)
+  gun.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d)
+  gun.rotateZ(Math.PI / 2) // lock and trigger guard to the side, not into her shoulder
+  gun.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true } })
+  scene.add(gun)
+  const head = f.at('Head')
+  const target = frame(cam, head, p)
+  rig(scene, cam, target, 1.4, p)
+  return { scene, vignette: 0.9 }
+}
+
+/** Chonk Sticks: a chonk hit by a hook, HEADSHOT (brief 6). Warrok at a big chonk size, head and upper body, at the
+ *  instant the rusted meat hook strikes the side of his head (hit-react frame: head snapped away, mouth open), the
+ *  chain trailing off the left edge, slight motion blur on hook and chain only, dust and sweat, no blood. */
+async function chonkScene(cam: THREE.PerspectiveCamera): Promise<Built & { overlay?: string }> {
+  const p = PIC as Pic & { clip: string; phase: number; yaw: number; jaw: number; bulk: [number, number]; hook: number[]; caption: number[] }
+  const scene = new THREE.Scene()
+  scene.background = backdrop(p.backdrop![0], p.backdrop![1], 0.5, 0.42)
+  const f = await figure('/art/characters/game/warrok.glb', p.clip, p.phase, 2.1, p.yaw)
+  f.bone('Jaw').rotation.x += p.jaw
+  const [sy, sr0, sp] = p.snap as number[] // the hit react: the head snapped away from the hook (yaw, roll, pitch)
+  f.bone('Head').rotation.y += sy; f.bone('Head').rotation.z += sr0; f.bone('Head').rotation.x += sp
+  f.bone('Neck').rotation.z += sr0 * 0.5
+  // chonk-wide: the belly (Spine) and chest (Spine1) swell; Spine2 undoes it so arms and head keep their size
+  f.bone('Spine').scale.set(p.bulk[0], 1, p.bulk[1])
+  f.bone('Spine1').scale.set(1.08, 1, 1.06)
+  f.bone('Spine2').scale.set(1 / (p.bulk[0] * 1.08), 1, 1 / (p.bulk[1] * 1.06))
+  f.wrap.scale.x *= 1.12
+  f.wrap.updateMatrixWorld(true)
+  scene.add(f.wrap)
+  const head = f.at('Head')
+  const target = frame(cam, head, p)
+  // where the hook strikes: cast from the camera's left at the head's height onto the posed head
+  const camRight = new THREE.Vector3(1, 0, 0).transformDirection(cam.matrixWorld)
+  const camFwd = cam.getWorldDirection(new THREE.Vector3())
+  const [hy, hz, hscale, hroll] = p.hook
+  const aimAt = head.clone().add(new THREE.Vector3(0, hy, 0)).addScaledVector(camFwd, hz)
+  const ray = new THREE.Raycaster(aimAt.clone().addScaledVector(camRight, -2), camRight)
+  const hit = ray.intersectObject(f.root, true)[0]
+  if (!hit) throw new Error('hook ray misses the head')
+  const iron = rustedIron(p.seed)
+  const hookAt = (ghost: number, back: number) => {
+    const h = meatHook(ghost ? rustedIron(p.seed, ghost) : iron)
+    h.scale.setScalar(hscale)
+    // hook plane facing the camera, flying along camRight, rolled a little
+    const basis = new THREE.Matrix4().makeBasis(camRight, new THREE.Vector3().crossVectors(camFwd.clone().negate(), camRight), camFwd.clone().negate())
+    h.quaternion.setFromRotationMatrix(basis)
+    h.rotateZ(hroll)
+    h.updateMatrixWorld(true)
+    const strike = (h.userData.strike as THREE.Vector3).clone().applyQuaternion(h.quaternion).multiplyScalar(hscale)
+    h.position.copy(hit.point).sub(strike).addScaledVector(camRight, -back)
+    h.updateMatrixWorld(true)
+    h.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = !ghost })
+    scene.add(h)
+    return h
+  }
+  const hook = hookAt(0, 0)
+  // the chain: from the hook's eye off the left edge, a slight sag, links alternating flat and edge-on
+  const eyeW = new THREE.Vector3(-16, 0, 0).applyMatrix4(hook.matrixWorld)
+  const far = eyeW.clone().addScaledVector(camRight, -2.4).add(new THREE.Vector3(0, -0.25, 0))
+  const mid = eyeW.clone().lerp(far, 0.5).add(new THREE.Vector3(0, -0.06, 0))
+  const curve = new THREE.QuadraticBezierCurve3(eyeW, mid, far)
+  const linkGeo = new THREE.TorusGeometry(2.8 * hscale, 1.1 * hscale, 8, 18)
+  const chainOf = (mat: THREE.Material, back: number) => {
+    const g = new THREE.Group()
+    const L = curve.getLength(), pitch = 5.2 * hscale, n = Math.floor(L / pitch)
+    for (let i = 1; i <= n; i++) {
+      const u = i / n, pt = curve.getPointAt(u), t = curve.getTangentAt(u).normalize()
+      let nrm = camFwd.clone().negate(); nrm.sub(t.clone().multiplyScalar(nrm.dot(t))).normalize()
+      if (i % 2) nrm = new THREE.Vector3().crossVectors(t, nrm).normalize()
+      const l = new THREE.Mesh(linkGeo, mat)
+      l.scale.set(1.5, 1, 1)
+      l.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, new THREE.Vector3().crossVectors(nrm, t), nrm))
+      l.position.copy(pt).addScaledVector(camRight, -back)
+      l.castShadow = !(mat as THREE.MeshStandardMaterial).transparent
+      g.add(l)
+    }
+    scene.add(g)
+  }
+  chainOf(iron, 0)
+  for (let i = 1; i <= 4; i++) { // motion blur: faint copies trailing back along the flight (hook and chain only)
+    const back = i * 0.022
+    hookAt(0.22 - i * 0.04, back)
+    chainOf(rustedIron(p.seed, 0.2 - i * 0.035), back)
+  }
+  // the impact: a puff of dust and a few sweat drops flung away from the hook (no blood)
+  const dust = softDot(); dust.colorSpace = THREE.SRGBColorSpace
+  const sr = rng(p.seed + 2)
+  for (let i = 0; i < 14; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dust, color: '#b8a888', transparent: true, opacity: 0.35 + sr() * 0.25, depthWrite: false }))
+    sp.position.copy(hit.point).addScaledVector(camRight, 0.02 + sr() * 0.12).add(new THREE.Vector3(0, (sr() - 0.4) * 0.16, 0)).addScaledVector(camFwd, -0.05)
+    sp.scale.setScalar(0.04 + sr() * 0.08)
+    scene.add(sp)
+  }
+  const sweatMat = new THREE.MeshPhysicalMaterial({ color: '#dff2ff', roughness: 0.05, metalness: 0, transmission: 0.6, thickness: 0.01, ior: 1.33, clearcoat: 1 })
+  const across = head.clone().addScaledVector(camRight, 0.16) // flung off the far side of his face
+  for (let i = 0; i < 6; i++) {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), sweatMat)
+    d.position.copy(across).addScaledVector(camRight, 0.04 + sr() * 0.2).add(new THREE.Vector3(0, 0.05 + (sr() - 0.4) * 0.18, 0)).addScaledVector(camFwd, -0.05)
+    const s = 0.005 + sr() * 0.005
+    d.scale.set(s * 1.6, s, s) // stretched along the fling
+    scene.add(d)
+  }
+  rig(scene, cam, target, 1.6, p)
+  const [ccx, ccy, tilt] = p.caption
+  const overlay = await captionLayer(N, 'HEADSHOT', ccx, ccy, tilt, ['#b8443a', '#8a2a22'])
+  return { scene, vignette: 0.9, overlay }
+}
+
 const BUILDERS: Record<string, (cam: THREE.PerspectiveCamera, r: THREE.WebGLRenderer) => Promise<Built>> = {
   'castle-squabble': castleScene,
   'tower-defense': tdScene,
   'polar-pickup': snowScene,
   'shroom-world': shroomScene,
+  'bling-my-grunt': gruntScene,
+  'bounty-hunters': assassinScene,
+  'capture-the-flag': gunnerScene,
+  'chonk-sticks': chonkScene,
 }
 
 async function main() {
@@ -676,8 +1043,10 @@ async function main() {
   // the vignette (scenes: corners to 6-12%) is applied by save.py
   const out = document.createElement('canvas')
   out.width = out.height = N
-  out.getContext('2d')!.drawImage(renderer.domElement, 0, 0)
-  ;(window as unknown as { __bake: unknown }).__bake = { slug: SLUG, alt: PIC.alt, vignette: built.vignette ?? 0.9, png: out.toDataURL('image/png') }
+  const og = out.getContext('2d')!
+  if (PIC.mirror) { og.translate(N, 0); og.scale(-1, 1) } // rendered facing left, shown facing right (the Gunner's wink)
+  og.drawImage(renderer.domElement, 0, 0)
+  ;(window as unknown as { __bake: unknown }).__bake = { slug: SLUG, alt: PIC.alt, vignette: built.vignette ?? 0.9, png: out.toDataURL('image/png'), overlay: built.overlay }
   document.body.appendChild(out)
 }
 
