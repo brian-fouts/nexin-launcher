@@ -87,10 +87,10 @@ export default function chonk(c: GameCtx): GameClient {
     if (!shop) return;
     if (shop.isOpen) shop.close();
     else if (near) shop.open();
-    else c.toast("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b");
+    else shell.message("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b", "shop");
   };
   // the Hook is a tile with its cooldown (owner 2026-12-13: nothing over the play area; it was a box over the river)
-  if (c.role === "player") shell.setTiles([{ key: "hook", hot: "Space", label: "Hook", icon: "⚓",
+  if (c.role === "player") shell.setTiles([{ key: "hook", hot: "Space", label: "Hook", icon: "🪝",
     desc: "throw your hook at the mouse (Space or left click)", onClick: () => input?.act("hook") },
   ...(shop ? [{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
     desc: "the seven upgrades: lit while you stand at your stall (or click the stall); click an item to buy", onClick: toggleShop }] : [])]);
@@ -176,18 +176,18 @@ export default function chonk(c: GameCtx): GameClient {
           gore(g, e, now, 60);
           play("e_cheer", { vol: 0.6 });
           fx.push({ kind: "text", text: BULLSEYE_TEXT, x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" });
-          c.toast(bullseyeToast(e), "#ffd43b");
+          shell.message(bullseyeToast(e), "#ffd43b", "bullseye");
         } else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
           gore(g, e, now, 60);
           play("headshot", { vol: 0.8 });
           fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: headshotTextY(e.y, radiusOf.get(e.v)), t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
-          c.toast(headshotToast(e), HEADSHOT_COLOR);
+          shell.message(headshotToast(e), HEADSHOT_COLOR, "headshot");
         } else if (e.k === "kill") {
           orcs.died(e.vid);
           play("groan1|groan2", { vol: 0.6 });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           const kt = killToast(e, myId);
-          if (kt) c.toast(kt.text, kt.color);
+          if (kt) shell.message(kt.text, kt.color, "kill"); // (keyed per kind: a burst replaces in place, CH3)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
             if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });
@@ -200,10 +200,10 @@ export default function chonk(c: GameCtx): GameClient {
         } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
         else if (e.k === "boing") play("e_boing", { vol: 0.35, gap: 0.2 });
         else if (e.k === "save") { play("e_gasp", { vol: 0.4 }); fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: "#69db7c" }); }
-        else if (e.k === "snack") { play("chips2", { vol: 0.6 }); c.toast(`${e.who} grabbed ${e.kind}`, SNACK[e.kind]?.[1]); }
+        else if (e.k === "snack") { play("chips2", { vol: 0.6 }); shell.message(`${e.who} grabbed ${e.kind}`, SNACK[e.kind]?.[1], "snack"); }
         else if (e.k === "snag") play("ratchet", { vol: 0.4 });
         else if (e.k === "thunk") play("thud2", { vol: 0.2, gap: 0.15 });
-        else if (e.k === "buy") { if (e.pid === myId) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) c.toast(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166"); }
+        else if (e.k === "buy") { if (e.pid === myId) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) shell.message(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166", "maxed"); }
         else if (e.k === "block") { // a hook bounced off a spawn shield: say so loudly (owner 2026-12-11)
           play("anvil", { vol: 0.4, gap: 0.2 });
           fx.push({ kind: "text", text: "BLOCKED", x: e.x, y: e.y, t0: now, life: 900, color: SHIELD_COLOR });
@@ -385,7 +385,7 @@ export default function chonk(c: GameCtx): GameClient {
       const row = g.board.find((r: any) => r.id === me?.id);
       shell.resources(row ? [{ key: "coins", icon: "💰", value: me.gold ?? 0, rate: "+1/s", title: "gold: kills pay your whole bank, plus a bounty for the killer" },
         { key: "score", icon: "🏆", value: `${g.score[row.tm]}/${g.limit}`, title: "your bank's score / to win" },
-        { key: "kills", icon: "🪝", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" },
+        { key: "kills", icon: "⚔", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" },
         { key: "bought", icon: "⚒", value: row.b ?? 0, title: "upgrade levels bought" }] : []);
       // the status box (bottom panel, never under the shop popover): you, the respawn countdown and "U: shop" while down
       shell.select(chonkStatus(row, me, near, !!shop, mineNow?.sh ?? 0, CUE,

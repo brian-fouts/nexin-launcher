@@ -1759,6 +1759,11 @@ Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-
    test allows only world-anchored labels (names, buff icons, pops, the range tick). [AD2] the Hook tile uses 🪝; the
    kills/deaths resource changes to ⚔. [AD3] "ready" is the shared tile ready style Bounty uses: no pulse, glow ring,
    sound or flash.
+   Built 2026-12-13 (game-dev): most of this landed with Arcade HUD step 2 (44ca9934: goal plaque, board, status
+   respawn, Hook tile, V3 grep in hudOverlays.test.ts; CH2 gate already in commandBar.ts). This step added the rest:
+   every `c.toast` (kill, bullseye, headshot, snack, maxed, walk-to-stall) now `shell.message` keyed per kind (CH3);
+   Hook tile icon 🪝, kills/deaths ⚔ (AD2). Tests: chonkHudMessages.test.ts (real Hud: lines land in .hud-top, hostile
+   name as text, tile <= 21 style writes per HOOK_CD and 0 when steady, shared ready class only).
 2. **Hook length curve brief** (game-designer; -). After Q1: the curve through the agreed points (level 1, level 5,
    level 10/20), each checked from the river edge and the back line with the half-screen (306) vertical offset and the
    chonk-0 radius; Bouncy interaction (cap 2800); economy bands for hook length vs the other six; `OUTRANGED_BY`.
