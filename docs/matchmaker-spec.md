@@ -757,6 +757,16 @@ rematch, Done means).
 6. **game-dev · holdem-backend + holdem-frontend.** Layout (list, `max_players`, min 2, auto-start when full);
    `game.py` seats from the lineup, no waiting state; `ui/Waiting.tsx` removed. Tests: game + consumer tests
    (lineup seats, no-show abandon), frontend tests.
+   *Built 2026-12-13:* `nexin.LOBBY` = `{teams: [Players], seats_setting: max_players, bots: none, min_humans: 2,
+   auto_start_when_full: true}` (checked against the matchmaker's `layouts.py`), roster locked; a create without a
+   lineup is refused (409). Players sit in their lobby seat under their lobby name; `starting -> playing -> ended`:
+   plays once every lineup player connected or 10 s after the first one (never with nobody), a player not there yet
+   starts sitting out (check-fold) until they connect; leaving while starting keeps the seat; the 60 s no-show is the
+   SDK's abandon (`on_close` ends the game). No host Start, no `start` message. Rematch: proposer (and an accepter
+   while others are still to accept) redirected to `lobby_url`; everyone accepted or launched at once -> each player
+   to the new session. Frontend: `ui/Waiting.tsx` replaced by a static `ui/Starting.tsx` card. Also fixed:
+   `scripts/test-backend.sh` exited 1 silently when the service's local image was pruned (pipefail on the empty
+   grep); it now builds the image once in the same queue turn.
 7. **game-dev · tower-defense-backend.** Register `lobby` = 1 seat; test that Create returns a game URL at once.
    *Built 2026-12-13:* `tower/nexin.py` `LOBBY = {teams: [Player], seats: 1, bots: none}`, roster locked; the
    matchmaker opens no lobby for 1 seat, so Create returns the game URL and Play again creates at once, as before.

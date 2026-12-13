@@ -55,6 +55,8 @@ describe("protocol", () => {
     expect(websocketUrl({ protocol: "https:", host: "x" }, new URLSearchParams(""))).toBeNull();
     expect(isSafeRedirect("https://holdem.loki-console.com/?ticket=1")).toBe(true);
     expect(isSafeRedirect("https://evil.com/")).toBe(false);
+    // rematch through the launcher lobby (matchmaker-spec §13)
+    expect(isSafeRedirect("https://matchmaker.loki-console.com/join/0b6a1f2e-0000-4000-8000-000000000001")).toBe(true);
     expect(parse("nope")).toBeNull();
   });
 });

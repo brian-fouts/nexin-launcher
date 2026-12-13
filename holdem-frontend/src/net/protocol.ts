@@ -4,14 +4,14 @@ export const LAUNCHER_URL: string =
 
 export type Legal = { fold: boolean; check: boolean; call: number; bet: boolean; min_raise_to: number | null; max_raise_to: number | null };
 export type SeatView = {
-  seat: number; name: string; color: string; stack: number; status: "waiting" | "active" | "sitting_out" | "out";
+  seat: number; name: string; color: string; stack: number; status: "starting" | "active" | "sitting_out" | "out";
   place?: number | null; connected: boolean; host: boolean; you: boolean; bet?: number; folded?: boolean;
   all_in?: boolean; in_hand?: boolean; cards?: string[] | null; shown?: boolean;
 };
 export type Pot = { amount: number; eligible: number[] };
 export type Winner = { seat: number; amount: number; hand: string | null };
 export type View = {
-  state: "waiting" | "playing" | "ended"; now: number; host: string; max_players: number; seats: SeatView[];
+  state: "starting" | "playing" | "ended"; now: number; host: string; max_players: number; seats: SeatView[];
   you: { seat: number | null; role: "player" | "watcher"; identity: string; name: string; color: string; host: boolean;
          hand_name?: string | null; legal?: Legal | null; can_show?: boolean; sitting_out?: boolean };
   watchers: string[];
@@ -46,7 +46,7 @@ export type ServerMessage =
 
 export type Action = "fold" | "check" | "call" | "bet" | "raise" | "all_in";
 export type ClientMessage =
-  | { type: "start" } | { type: "sit_in" } | { type: "sit_out" } | { type: "show" } | { type: "rematch" }
+  | { type: "sit_in" } | { type: "sit_out" } | { type: "show" } | { type: "rematch" }
   | { type: "ping" }
   | { type: "act"; hand_id: number; seq: number; action: Action; amount?: number }
   | { type: "chat"; text: string } | { type: "tease"; sound: string } | { type: "emote"; id: string };

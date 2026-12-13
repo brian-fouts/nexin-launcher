@@ -6,7 +6,8 @@ import { isMuted, play, setMuted, soundsFor } from "./audio/sounds";
 import { ordinal, Table } from "./ui/Table";
 import { SidePanel } from "./ui/Panels";
 import { ActionBar, preAction, Reactions, type Pre } from "./ui/Controls";
-import { Waiting } from "./ui/Waiting";
+import { Starting } from "./ui/Starting";
+import { mainScreen } from "./game/screen";
 
 export default function App() {
   const [store, dispatch] = useReducer((s: Store, m: Parameters<typeof reduce>[1]) => reduce(s, m), initial);
@@ -86,8 +87,7 @@ export default function App() {
       <Header view={view} store={store} muted={muted} toggleMute={() => { setMuted(!muted); setMutedState(!muted); }}
               toggleSide={() => setShowSide(!showSide)} />
       <main className="main">
-        {view.state === "waiting" ? <Waiting view={view} store={store} start={() => send({ type: "start" })} />
-          : <Table view={view} timer={timer} bubbles={store.bubbles} />}
+        {mainScreen(view) === "starting" ? <Starting /> : <Table view={view} timer={timer} bubbles={store.bubbles} />}
         {view.state === "ended" && <Results view={view} rematch={() => send({ type: "rematch" })} />}
         {store.error && <div className="toast">{store.error}</div>}
         {store.notice && <div className="toast info" onClick={() => dispatch({ type: "notice", message: "" })}>{store.notice}</div>}

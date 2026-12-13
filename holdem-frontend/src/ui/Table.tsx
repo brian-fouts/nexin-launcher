@@ -65,8 +65,8 @@ function Seat({ s, view, pos, timer, bubbles }: { s: SeatView; view: View; pos: 
           </svg>
         )}
         <div className="seat-name" style={{ color: s.color }}>
-          {!s.connected && view.state !== "waiting" && <span className="dc" title="disconnected">⚠</span>}
-          {s.name}{s.host && view.state === "waiting" ? " ★" : ""}
+          {!s.connected && view.state !== "starting" && <span className="dc" title="disconnected">⚠</span>}
+          {s.name}
         </div>
         <div className="seat-stack">
           {s.status === "out" ? `out · ${s.place ? ordinal(s.place) : ""}` : formatChips(s.stack)}
