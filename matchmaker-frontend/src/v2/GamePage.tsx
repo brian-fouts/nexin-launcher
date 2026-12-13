@@ -5,7 +5,7 @@ import { v2, type GameDetail, type SettingField } from './api'
 import { REFRESH_MS } from './GamesPage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { synopsis } from './synopsis'
-import { defaultSettings, sessionButtons, settingsError, stateLabel } from './logic'
+import { defaultSettings, lobbyRowLabel, sessionButtons, settingsError, stateLabel } from './logic'
 import { UpdatesPanel } from '../updates/Updates'
 import { gamePath, gameUrl, inviteUrl, shareLink, type ShareResult } from './share'
 import FeedbackForm from '../feedback/FeedbackForm'
@@ -72,7 +72,26 @@ export default function GamePage() {
           {me.isSuccess && !me.data && <AliasPrompt />}
           {giving && <FeedbackForm kind="game" gameName={g.name} namePromptOnPage onClose={() => setGiving(false)} />}
           {ticket.error && <p role="alert" className="v2-error">{(ticket.error as Error).message}</p>}
-          {g.sessions.length === 0 && (
+          {(g.lobbies ?? []).length > 0 && (
+            <ul className="v2-list" aria-label="Lobbies">
+              {(g.lobbies ?? []).map((lb) => (
+                <li key={lb.lobby_id} className="v2-card" data-testid="lobby-row">
+                  <span>{lobbyRowLabel(lb)}</span>
+                  <span data-testid="lobby-host" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {lb.host && <span className="v2-chip">👑 {lb.host}</span>}
+                    {settingsSummary(g.settings_schema, lb.settings).map((t) => (
+                      <span key={t} className="v2-muted" style={{ fontSize: '0.85em' }}>{t}</span>
+                    ))}
+                  </span>
+                  <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginLeft: 'auto' }}>
+                    {/* Join opens the launcher lobby: seats are picked there, nobody is sent into the game yet */}
+                    <button type="button" onClick={() => navigate(`/join/${lb.lobby_id}`)}>Join</button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {g.sessions.length === 0 && (g.lobbies ?? []).length === 0 && (
             <p className="v2-muted">{g.mode === 'singleton' ? 'The world is starting…' : 'No games yet. Create one!'}</p>
           )}
           <ul className="v2-list" aria-label="Sessions">
@@ -181,9 +200,11 @@ export function CreateForm({ game, onCancel }: { game: GameDetail; onCancel: () 
   const [values, setValues] = useState<Record<string, unknown>>(() => defaultSettings(game.settings_schema))
   const [watchers, setWatchers] = useState(true)
   const [err, setErr] = useState<string | null>(null)
+  const navigate = useNavigate()
   const create = useMutation({
     mutationFn: () => v2.create(game.game_id, values, watchers),
-    onSuccess: (r) => go(r.url),
+    // lobby-capable games open the launcher lobby (spec §13); the others go straight into the game, as before
+    onSuccess: (r) => ('lobby_id' in r ? navigate(`/join/${r.lobby_id}`) : go(r.url)),
     onError: (e) => setErr((e as Error).message),
   })
   return (

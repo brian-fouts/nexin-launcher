@@ -715,6 +715,11 @@ rematch, Done means).
    disabled with the text, CTF uneven -> "Fill with bots", team hint shown and non-blocking, Skimmer deathmatch
    one list, Bling bots stepper max = 8 - humans, hostile names as text),
    `GamePage.test.tsx`, `logic.test.ts`.
+   *Built 2026-12-13:* `/join/:id` polls `lobbies/<id>` first; a 404 on the first poll for an id never seen as a lobby
+   falls back to the invite page (old `/join/<session_id>` links unchanged). A lobby seen before (kept in localStorage,
+   last 10) that 404s shows "This lobby closed" + Create again, or, if it had launched, goes on to `/join/<session_id>`.
+   Old-SDK games never return `lobby_id`/`lobbies`, so their Create and rows work as before. Start's confirm only for
+   `fill_on_start` open seats; bots stepper max = server `bots_limit`.
 4. **game-dev · arcade-backend + arcade-frontend.** `catalog.py` declares each game's layout + flag (table above);
    `nexin.py` registers them; `room.py` builds the game from the lineup (`_begin`/`_begin_seats` logic moved to
    creation), no lobby phase, "Starting..." wait <= 10 s, 60 s no-show -> abandoned and the room's tick loop stops

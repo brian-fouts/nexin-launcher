@@ -49,7 +49,10 @@ function renderPage(at = '/games/checkers') {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[at]}>
-        <Routes><Route path="/games/:gameId" element={<><GamePage /><Where /></>} /></Routes>
+        <Routes>
+          <Route path="/games/:gameId" element={<><GamePage /><Where /></>} />
+          <Route path="/join/:id" element={<Where />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -321,5 +324,33 @@ describe('Share and Invite', () => {
     renderPage()
     await screen.findAllByTestId('session')
     expect(screen.queryByRole('button', { name: 'Invite' })).toBeNull()
+  })
+  it('lobby-capable game: Create opens the launcher lobby, not the game', async () => {
+    handler = (path, init) => (path === '/games/g1/sessions' ? { status: 201, body: { lobby_id: 'l-new' } } : signedIn(path, init))
+    renderPage()
+    fireEvent.click(await screen.findByText('Create game'))
+    fireEvent.click(screen.getByText('Create'))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/join/l-new'))
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('lobbies show as "Lobby n/m" rows whose Join goes to the lobby; old games show none', async () => {
+    const withLobby = { ...game, sessions: [], lobbies: [
+      { lobby_id: 'l1', state: 'open', settings: {}, players: { count: 1, max: 2 }, host: 'Hosty' },
+      { lobby_id: 'l2', state: 'starting', settings: {}, players: { count: 2, max: 2 }, host: 'Zed' },
+    ] }
+    handler = (path, init) => (path === '/games/checkers' ? { status: 200, body: withLobby } : signedIn(path, init))
+    renderPage()
+    const rows = await screen.findAllByTestId('lobby-row')
+    expect(rows.map((r) => r.textContent)).toEqual(['Lobby 1/2👑 HostyJoin', 'Starting…👑 ZedJoin'])
+    expect(screen.queryByText('No games yet. Create one!')).toBeNull()
+    expect(rows[0].querySelector('[aria-label="Invite"]')).toBeNull()
+    fireEvent.click([...rows[0].querySelectorAll('button')].find((b) => b.textContent === 'Join')!)
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/join/l1'))
+    cleanup()
+    handler = signedIn
+    renderPage()
+    await screen.findAllByTestId('session')
+    expect(screen.queryByTestId('lobby-row')).toBeNull()
   })
 })

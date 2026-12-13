@@ -32,10 +32,62 @@ export interface GameSummary {
   active_sessions: number
   active_users: number
 }
+/** A launcher lobby waiting for players on the game page ("Lobby n/m", spec §13 step 3). */
+export interface LobbyRow {
+  lobby_id: string
+  state: 'open' | 'starting' | 'launched'
+  settings: Record<string, unknown>
+  players: { count: number; max: number }
+  host: string | null
+}
 export interface GameDetail extends GameSummary {
   settings_schema: SettingField[]
   sessions: SessionInfo[]
+  /** lobby-capable games only (old game servers never have lobbies) */
+  lobbies?: LobbyRow[]
 }
+
+/** Create: a launcher lobby for lobby-capable roster-locked multi-seat games, else the game at once (today's flow). */
+export type CreateResult = { lobby_id: string } | { session_id: string; url: string }
+
+export interface LobbySeat { team: number; seat: number; name: string | null; host: boolean; bot: boolean; you: boolean }
+export interface LobbyLayout {
+  teams: string[]
+  per_team: number[]
+  seats: number
+  bots: 'none' | 'count' | 'seat' | 'fill_on_start'
+  bots_max: number
+  min_humans: number
+  even_teams: boolean
+  fill_button: boolean
+  auto_start_when_full: boolean
+}
+/** `GET /api/v2/lobbies/<id>`: one viewer's poll (docs/matchmaker-spec.md §13). `go` is only ever this viewer's own. */
+export interface LobbyInfo {
+  lobby_id: string
+  game_id: string
+  game_name: string
+  state: 'open' | 'starting' | 'launched'
+  settings: Record<string, unknown>
+  watchers_allowed: boolean
+  layout: LobbyLayout
+  seats: LobbySeat[][]
+  standing: string[]
+  bots: number
+  bots_limit: number
+  host: string | null
+  you: { host: boolean; seated: boolean } | null
+  start_in: number
+  refusal: string | null
+  fill: boolean
+  full: boolean
+  message: string | null
+  session_id: string | null
+  watch: boolean
+  go: string | null
+}
+/** A lobby poll: the lobby, or `closed` (404: expired, abandoned, unknown or a matchmaker restart). */
+export type LobbyPoll = { closed: false; lobby: LobbyInfo } | { closed: true }
 
 /** The invite page's match (`GET /api/v2/sessions/<id>`), or `ended` when it is finished or unknown (404). */
 export type InviteInfo =
@@ -74,7 +126,7 @@ export const v2 = {
   /** `game`: the slug (old links: the game id, which the backend still resolves) */
   game: (id: string) => call<GameDetail>(`/games/${encodeURIComponent(id)}`),
   create: (id: string, settings: Record<string, unknown>, watchersAllowed: boolean) =>
-    call<{ session_id: string; url: string }>(`/games/${encodeURIComponent(id)}/sessions`, {
+    call<CreateResult>(`/games/${encodeURIComponent(id)}/sessions`, {
       method: 'POST',
       body: JSON.stringify({ settings, watchers_allowed: watchersAllowed }),
     }),
@@ -87,6 +139,17 @@ export const v2 = {
       return { ended: true, game_slug: e.body && typeof e.body.game_slug === 'string' ? e.body.game_slug : undefined }
     }
   },
+  lobby: async (lobbyId: string): Promise<LobbyPoll> => {
+    try {
+      return { closed: false, lobby: await call<LobbyInfo>(`/lobbies/${encodeURIComponent(lobbyId)}`) }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return { closed: true }
+      throw e
+    }
+  },
+  /** Lobby writes: JSON bodies (the matchmaker refuses others, T5); each answers with the viewer's lobby. */
+  lobbyAction: (lobbyId: string, action: 'sit' | 'stand' | 'bot' | 'bots' | 'start', body: Record<string, unknown> = {}) =>
+    call<LobbyInfo>(`/lobbies/${encodeURIComponent(lobbyId)}/${action}`, { method: 'POST', body: JSON.stringify(body) }),
   feedback: (input: FeedbackInput) =>
     call<{ id: string }>('/feedback', { method: 'POST', body: JSON.stringify(input) }),
   updates: () => call<unknown>('/updates'),

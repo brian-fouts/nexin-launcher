@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionInfo } from './api'
-import { aliasError, defaultSettings, sessionButtons, settingsError } from './logic'
+import type { LobbyInfo, SessionInfo } from './api'
+import {
+  aliasError, botsAtStart, botsStepper, defaultSettings, lobbyPollMs, lobbyRowLabel, lobbyStartButton, lobbyTeamHint,
+  sessionButtons, settingsError,
+} from './logic'
 
 const s = (actions: Partial<SessionInfo['actions']>): SessionInfo => ({
   session_id: 's', state: 'in_progress', settings: {}, players: { count: 1, max: 2 }, watchers: { count: 0, max: 10 },
@@ -56,5 +59,51 @@ describe('aliasError', () => {
     expect(aliasError('  ')).toBe('Pick a name')
     expect(aliasError('x'.repeat(25))).toBe('Names are at most 24 characters')
     expect(aliasError(' Brian ')).toBeNull()
+  })
+})
+
+const L = (humans: number[][], over: Partial<LobbyInfo> = {}, layout: Partial<LobbyInfo['layout']> = {}): LobbyInfo => ({
+  lobby_id: 'l', game_id: 'g', game_name: 'G', state: 'open', settings: {}, watchers_allowed: true,
+  layout: { teams: humans.map((_, t) => `T${t}`), per_team: humans.map((t) => t.length), seats: humans.flat().length,
+    bots: 'seat', bots_max: 8, min_humans: 1, even_teams: false, fill_button: false, auto_start_when_full: false, ...layout },
+  // 1 = human, 2 = bot, 0 = open
+  seats: humans.map((team, t) => team.map((c, i) => ({ team: t, seat: i, name: c === 0 ? null : c === 2 ? 'Bot' : `P${t}${i}`,
+    host: false, bot: c === 2, you: false }))),
+  standing: [], bots: 0, bots_limit: 0, host: 'P00', you: { host: true, seated: true }, start_in: 0, refusal: null,
+  fill: false, full: false, message: null, session_id: null, watch: false, go: null, ...over,
+})
+
+describe('launcher lobby rules', () => {
+  it('polls 1.5 s visible, 5 s hidden', () => {
+    expect(lobbyPollMs(false)).toBe(1500)
+    expect(lobbyPollMs(true)).toBe(5000)
+  })
+  it('Start: grace, refusal, fill, confirm open seats as bots', () => {
+    expect(lobbyStartButton(L([[1], [0]], { start_in: 1.2 }), false)).toMatchObject({ enabled: false, label: 'Start (2)' })
+    expect(lobbyStartButton(L([[1], [1]], { refusal: 'Teams must be even: add a bot to T1.' }), false))
+      .toMatchObject({ enabled: false, note: 'Teams must be even: add a bot to T1.' })
+    expect(lobbyStartButton(L([[1, 1, 1], [1, 0, 0]], { fill: true }), false)).toMatchObject({ enabled: true, label: 'Fill with bots', confirm: false })
+    const fos = L([[1], [0]], {}, { bots: 'fill_on_start' })
+    expect(botsAtStart(fos)).toBe(1)
+    expect(lobbyStartButton(fos, false)).toMatchObject({ enabled: true, label: 'Start', confirm: true })
+    expect(lobbyStartButton(fos, true)).toMatchObject({ label: 'Start with 1 bot?', confirm: false })
+    expect(lobbyStartButton(L([[1, 0, 0]], {}, { bots: 'fill_on_start' }), true).label).toBe('Start with 2 bots?')
+    // seat layouts: open seats just don't play, no confirm
+    expect(lobbyStartButton(L([[1], [0]]), false)).toMatchObject({ label: 'Start', confirm: false })
+    expect(lobbyStartButton(L([[1], [1]], { state: 'starting' }), false)).toMatchObject({ enabled: false, label: 'Starting…' })
+  })
+  it('team hint: different humans per side, non-blocking text', () => {
+    expect(lobbyTeamHint(L([[1, 1, 1], [2, 2, 2]]))).toBe("3 humans vs 0: the bots' side is weaker.")
+    expect(lobbyTeamHint(L([[1, 1, 2], [1, 2, 2]]))).toBe('2 humans vs 1: T1 (more bots) is weaker.')
+    expect(lobbyTeamHint(L([[1, 2], [1, 2]]))).toBe('')
+    expect(lobbyTeamHint(L([[1, 1, 1, 0]]))).toBe('')
+    expect(lobbyTeamHint(L([[1, 1], [0, 0]], { fill: true }))).toBe('')
+  })
+  it('bots stepper max follows the server limit (Bling: 8 - humans)', () => {
+    expect(botsStepper(L([[1, 1, 1, 1, 1, 0, 0, 0]], { bots: 2, bots_limit: 3 }, { bots: 'count' }))).toEqual({ value: 2, min: 0, max: 3 })
+  })
+  it('lobby row label', () => {
+    expect(lobbyRowLabel({ state: 'open', players: { count: 1, max: 2 } })).toBe('Lobby 1/2')
+    expect(lobbyRowLabel({ state: 'starting', players: { count: 2, max: 2 } })).toBe('Starting…')
   })
 })

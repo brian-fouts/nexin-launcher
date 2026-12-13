@@ -1,5 +1,5 @@
 // Pure launcher rules (docs/matchmaker-spec.md §1). Unit-tested in logic.test.ts.
-import type { GameDetail, SessionInfo, SettingField } from './api'
+import type { GameDetail, LobbyInfo, SessionInfo, SettingField } from './api'
 
 export type ButtonKind = 'resume' | 'join' | 'watch'
 export interface SessionButton { kind: ButtonKind; label: string; disabled: boolean; hint?: string }
@@ -60,4 +60,68 @@ export function aliasError(name: string): string | null {
   if (!n) return 'Pick a name'
   if (n.length > 24) return 'Names are at most 24 characters'
   return null
+}
+
+// ---------------------------------------------------------------- launcher lobby (spec §13 step 3)
+
+/** Lobby poll cadence: the poll is the viewer's presence, so it never stops while the page is open (CTO L5). */
+export const LOBBY_POLL_VISIBLE_MS = 1500
+export const LOBBY_POLL_HIDDEN_MS = 5000
+
+export function lobbyPollMs(hidden: boolean): number {
+  return hidden ? LOBBY_POLL_HIDDEN_MS : LOBBY_POLL_VISIBLE_MS
+}
+
+/** Open seats that become bots when the game starts (fill_on_start layouts, e.g. Checkers, Castle). */
+export function botsAtStart(l: LobbyInfo): number {
+  if (l.layout.bots !== 'fill_on_start') return 0
+  return l.seats.reduce((n, team) => n + team.filter((s) => s.name === null).length, 0)
+}
+
+export interface LobbyStartButton { enabled: boolean; label: string; confirm: boolean; note: string }
+
+/** The host's Start: greyed during the start grace or when the start rule refuses (the server's text, e.g. Chonk's
+ * "Teams must be even: add a bot to Red."), "Fill with bots" for uneven CTF teams, and with open seats that become bots
+ * the first click only asks "Start with 1 bot?" (a second click starts). The server checks everything again. */
+export function lobbyStartButton(l: LobbyInfo, confirming: boolean): LobbyStartButton {
+  if (l.state !== 'open') return { enabled: false, label: 'Starting…', confirm: false, note: '' }
+  if (l.start_in > 0) {
+    return { enabled: false, label: `Start (${Math.ceil(l.start_in)})`, confirm: false,
+      note: 'Waiting a moment so everyone can pick a seat.' }
+  }
+  if (l.refusal) return { enabled: false, label: 'Start', confirm: false, note: l.refusal }
+  if (l.fill) {
+    return { enabled: true, label: 'Fill with bots', confirm: false,
+      note: 'The teams are uneven: bots fill the smaller teams, then the game starts.' }
+  }
+  const open = botsAtStart(l)
+  const bots = `${open} bot${open === 1 ? '' : 's'}`
+  if (open > 0 && confirming) return { enabled: true, label: `Start with ${bots}?`, confirm: false, note: `Open seats are played by bots.` }
+  return { enabled: true, label: 'Start', confirm: open > 0, note: open > 0 ? `Waiting for friends? Or start with ${bots}.` : '' }
+}
+
+/** Seated humans per team. */
+export function humansPerTeam(l: LobbyInfo): number[] {
+  return l.seats.map((team) => team.filter((s) => s.name !== null && !s.bot).length)
+}
+
+/** Non-blocking hint when teams have different numbers of people (game-designer D5, same text as the arcade lobby):
+ * "3 humans vs 0: the bots' side is weaker." Empty with one team, equal humans, or while Start is refused / filling. */
+export function lobbyTeamHint(l: LobbyInfo): string {
+  if (l.refusal || l.fill || l.layout.bots === 'none') return ''
+  const h = humansPerTeam(l)
+  if (h.length < 2 || h.every((n) => n === h[0])) return ''
+  const lo = h.indexOf(Math.min(...h))
+  const side = h[lo] === 0 ? "the bots' side" : `${l.layout.teams[lo] ?? 'that side'} (more bots)`
+  return `${h[0]} human${h[0] === 1 ? '' : 's'} vs ${h.slice(1).join(' vs ')}: ${side} is weaker.`
+}
+
+/** The host's bots stepper (count layouts, e.g. Bling: at most 8 - seated humans; the server sends the limit). */
+export function botsStepper(l: LobbyInfo): { value: number; min: number; max: number } {
+  return { value: l.bots, min: 0, max: Math.max(l.bots, l.bots_limit) }
+}
+
+/** "Lobby 1/2" for the game page's lobby rows. */
+export function lobbyRowLabel(r: { state: string; players: { count: number; max: number } }): string {
+  return r.state === 'open' ? `Lobby ${r.players.count}/${r.players.max}` : 'Starting…'
 }
