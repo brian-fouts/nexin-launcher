@@ -6,7 +6,7 @@ import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
   DT, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
-  CAMERA_KEY, SELECT_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_TILES_H, boltAt, chunkRects, chunkScale, panCamera,
+  CAMERA_KEY, SELECT_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale, panCamera,
   GALAXY_LAYERS, OFFSCREEN_BUDGET, layerBytes, layerOffset, seeded,
   SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
 } from "./skimmerLogic";
@@ -21,16 +21,18 @@ describe("physics constants (T7)", () => {
 });
 
 describe("game zoom and camera", () => {
-  it("shows 24 tiles top to bottom at every canvas height", () => {
-    for (const h of [600, 800, 1080, 1440]) expect(h / gameZoom(h) / PHYS.tile).toBeCloseTo(VIEW_TILES_H, 6);
+  it("owner rule 17: every map canvas shows 270,000 world px² at any size or shape", () => {
+    for (const [w, h] of [[1920, 1000], [1280, 620], [800, 1000], [2560, 1300], [3440, 1300]])
+      expect((w / gameZoom(w, h)) * (h / gameZoom(w, h))).toBeCloseTo(VIEW_AREA, 3);
   });
-  it("1920x1080: a tile is 45 px and the 30 px hull is about 42 px (recorded in the plan's Built notes)", () => {
-    const z = gameZoom(1080);
-    expect(PHYS.tile * z).toBeCloseTo(45, 0);
-    expect(30 * z).toBeCloseTo(42.2, 0);
+  it("1920 x 1080 canvas: 693 x 390 world px (the bots' BOT_SCREEN), a tile 88.7 px", () => {
+    const z = gameZoom(1920, 1080);
+    expect(1920 / z).toBeCloseTo(692.8, 1); expect(1080 / z).toBeCloseTo(389.7, 1);
+    expect(PHYS.tile * z).toBeCloseTo(88.7, 1);
+    expect(STREAK).toBe(38);
   });
   it("v2: the view is centred on the camera and covers the whole canvas, at any spot, even past the platform", () => {
-    const z = gameZoom(1080);
+    const z = gameZoom(1920, 1080);
     for (const [cx, cy] of [[0, 0], [1536, 960], [500, 400], [-40, 1000]]) {
       const v = viewRect(cx, cy, 1920, 1080, z);
       expect(v.w * z).toBeCloseTo(1920); expect(v.h * z).toBeCloseTo(1080);

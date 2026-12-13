@@ -22,19 +22,20 @@ export const NEUTRAL = 2;
 export const NEUTRAL_DYE = "#efe8d8";
 export const bannerDye = (t: number) => (t === NEUTRAL ? NEUTRAL_DYE : DYES[t] ?? "#888");
 
-/** The camera shows this many tiles top to bottom (the zoom follows the canvas height), so players see about the same
- *  amount of arena; at 16:9 that is 42.7 x 24 tiles, what the server's BOT_SCREEN gives bots. v2 (owner 2026-12-13):
- *  the arena is a platform floating in space, so past its edge the screen shows space (the galaxy), never a bar. */
-export const VIEW_TILES_H = 24;
-/** A laser streak's length behind its head (world px). */
-export const STREAK = 14;
+/** Owner rule 17: every screen shows the same world area, 270,000 world px² (at 16:9 that is 693 x 390 world px, what
+ *  the server's BOT_SCREEN gives bots), whatever its size or shape; the view fills the canvas (no letterbox). v2 (owner
+ *  2026-12-13): the arena is a platform floating in space, so past its edge the screen shows space, never a bar. */
+export const VIEW_AREA = 270000;
+/** A laser (and ricochet) streak's length behind its head (world px, owner rule 17). */
+export const STREAK = 38;
 /** Skimmer's camera toggle key: V (kept from v1; Q is the special selector). */
 export const CAMERA_KEY = "v";
 /** The hull sprite's length at zoom 1 (art brief "Scale": 30 x 16 px). */
 export const HULL_LEN = 30;
 
-export function gameZoom(canvasH: number): number {
-  return Math.max(0.3, canvasH / (VIEW_TILES_H * PHYS.tile));
+/** CSS px per world px for a map canvas of w x h CSS px (the canvas above the bottom HUD): sqrt(w h / VIEW_AREA). */
+export function gameZoom(canvasW: number, canvasH: number): number {
+  return Math.max(0.05, Math.sqrt(Math.max(1, canvasW) * Math.max(1, canvasH) / VIEW_AREA));
 }
 
 /** What the camera covers in world px (the whole canvas: no letterbox, owner rule). */

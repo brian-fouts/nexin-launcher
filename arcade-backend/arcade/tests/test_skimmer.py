@@ -2442,3 +2442,11 @@ def test_v2_step7_no_aim_in_the_view_and_no_fantasy_words_in_shown_text():
     for text in shown:
         for w in words:
             assert not re.search(rf"\b{w.strip()}", text.lower()), (w, text)
+
+
+def test_bot_screen_is_the_players_screen_area():
+    """Owner rule 17: every screen shows 270,000 world px²; bots see the 16:9 screen of that area (693 x 390)."""
+    hw, hh = sk.BOT_SCREEN
+    assert sk.VIEW_AREA == 270000
+    assert (2 * hw) * (2 * hh) == pytest.approx(sk.VIEW_AREA, rel=0.01)
+    assert (2 * hw) / (2 * hh) == pytest.approx(16 / 9, rel=0.01)

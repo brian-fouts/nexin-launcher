@@ -54,7 +54,10 @@ SHIELD = 3.0  # invulnerable, may fire; ends early once you leave your base zone
 BASE_ZONE = 6 * TILE  # from your banner stand: spawns, the shield, the Loadout (step 7)
 # what a player's screen shows around their skiff at game zoom (skimmerLogic VIEW_TILES_H = 24 tiles tall, 16:9):
 # bots perceive only this (owner rule: bots see what a player in their seat would, and there is no fog to narrow it)
-BOT_SCREEN = (21 * TILE, 12 * TILE)  # half width, half height
+# owner rule 17: every screen shows VIEW_AREA world px² (the client's zoom = sqrt(w h / VIEW_AREA)); bots see the 16:9
+# screen of that area, 693 x 390 world px, as half extents
+VIEW_AREA = 270000
+BOT_SCREEN = (347, 195)  # half width, half height
 BOLT = {"dmg": 12, "cd": 0.2, "speed": 800.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
 BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.44 s
 Q_AGE = 0.25  # s: a new bolt of yours carries its firing seq this long (the first view or two; the client adopts it then)

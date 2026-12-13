@@ -686,7 +686,7 @@ export default function skimmer(c: GameCtx): GameClient {
       }
       drawnMe.on = !!mine; if (mine) { drawnMe.x = mine.x; drawnMe.y = mine.y; }
       drawnShips = skiffs;
-      zoom = gameZoom(h);
+      zoom = gameZoom(w, h);
       shell.cameraAvailable(true);
       if (shell.cameraMode === "follow" || !camPrimed) {
         // v2 step 5: the camera is your ship, everywhere (never clamped at the platform's edge: space shows past it)
