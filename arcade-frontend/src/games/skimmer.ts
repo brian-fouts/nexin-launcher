@@ -300,7 +300,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (mouse.down && drawnMe.on && lastMe?.alive && st &&
         bolts.ready(t, (st.bolt_cd ?? 0.2) * 1000 + 5, lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
-      bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 400, lastMe.tm, t);
+      bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 400, lastMe.tm, t, drawnMe.x, drawnMe.y);
       if (lastMe.id) noteShot(lastMe.id, Math.atan2(aim.y - drawnMe.y, aim.x - drawnMe.x));
     }
     const out = { ...cmd, aspect, ...extra };

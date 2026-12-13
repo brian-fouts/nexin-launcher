@@ -1179,13 +1179,24 @@ class Game(BaseGame):
         s.x, s.y = nx, ny
 
     # ------------------------------------------------------------ the arcane bolt
+    def _muzzle(self, s, a):
+        """Where a shot leaves the hull: R + 2 px out toward a. Owner 2026-12-13 ("laser collision is bad. it sometimes
+        goes through walls"): walls are 6 px thin, so that point can lie past a wall the hull is against (a bar's corner,
+        a one-way wall); then the shot starts at that wall's face, just outside it, and meets it on its first step."""
+        ex, ey = s.x + math.cos(a) * (R + 2), s.y + math.sin(a) * (R + 2)
+        w = self.arena.ray_n(s.x, s.y, ex, ey, True)
+        if w is None:
+            return ex, ey
+        t, nx, ny = w
+        return s.x + (ex - s.x) * t + nx * 0.01, s.y + (ey - s.y) * t + ny * 0.01
+
     def _fire(self, s):
         s.cd = BOLT["cd"]
         s.mana -= BOLT["mana"]
         a = s.a
         if s.ai is not None:  # a bot's aim error, one Gaussian draw per shot (Rules: bot skill)
             a += self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"]))
-        ox, oy = s.x + math.cos(a) * (R + 2), s.y + math.sin(a) * (R + 2)
+        ox, oy = self._muzzle(s, a)
         if self.bolts and self.projectiles() >= MAX_PROJECTILES:
             self.bolts.pop(0)  # T4: the room's live projectiles stay <= 200; the oldest bolt goes
         self.pid_seq += 1
@@ -1330,8 +1341,9 @@ class Game(BaseGame):
         self._cap(self.rics, s, RICOCHET["per_ship"])
         self.pid_seq += 1
         sp = RICOCHET["speed"]
-        self.rics.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": s.x + math.cos(a) * (R + 2),
-                          "y": s.y + math.sin(a) * (R + 2), "vx": math.cos(a) * sp, "vy": math.sin(a) * sp,
+        ox, oy = self._muzzle(s, a)
+        self.rics.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": ox,
+                          "y": oy, "vx": math.cos(a) * sp, "vy": math.sin(a) * sp,
                           "leg": 0.0, "n": 0, "life": RICOCHET["life"]})
         self._event("ric", pid=s.pid)  # N2: sound only
 
@@ -1391,7 +1403,7 @@ class Game(BaseGame):
     def _launch_wisp(self, s, a):
         self._cap(self.wisps, s, SEEKER["per_ship"])
         self.pid_seq += 1
-        ox, oy = s.x + math.cos(a) * (R + 2), s.y + math.sin(a) * (R + 2)
+        ox, oy = self._muzzle(s, a)
         self.wisps.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": ox, "y": oy, "a": a,
                            "life": SEEKER_LIFE})
         self._event("wisp", pid=s.pid)

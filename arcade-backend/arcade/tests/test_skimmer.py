@@ -3018,3 +3018,49 @@ def test_deathmatch_bots_hunt_and_score():
         g.step(DT)
     assert len({s.side for s in g.skiffs.values()}) == 4
     assert sum(s.kills for s in g.skiffs.values()) > 0
+
+
+# ------------------------------------------------------------------------------- owner 2026-12-13: lasers through walls
+def _bar_across(g, min_w=TILE):
+    """A long horizontal wall bar (x, y, w, h) with open floor above and below its middle."""
+    ar = g.arena
+    for rects in ar.bars.values():
+        for x, y, w, h in rects:
+            mx = x + w / 2
+            if w >= min_w and not ar.in_wall(mx, y - 14) and not ar.in_wall(mx, y + h + 14) \
+                    and 0 < y - 14 and y + h + 14 < ar.h:
+                return x, y, w, h
+    raise AssertionError("no long horizontal bar in the arena")
+
+
+@pytest.mark.parametrize("kind", ["bolt", "ricochet", "seeker"])
+def test_a_shot_from_a_hull_against_a_wall_never_starts_or_flies_past_it(kind):
+    """A hull pressed against a 6 px wall (closer than its radius, as lag or a corner allows): its muzzle point (R + 2
+    out) is past the bar. The shot starts at the bar's face instead and never shows on the far side."""
+    g, a, b = duel()
+    x, y, w, h = _bar_across(g)
+    a.x, a.y, a.a = x + w / 2, y - 3, math.pi / 2  # 3 px above the bar, aiming straight down through it
+    put(b, 0, 0)
+    b.alive = False
+    if kind == "bolt":
+        g._fire(a)
+        shots = g.bolts
+    elif kind == "ricochet":
+        g._launch_ric(a, a.a)
+        shots = g.rics
+    else:
+        g._launch_wisp(a, a.a)
+        shots = g.wisps
+    assert shots and shots[-1]["y"] < y  # it starts on the hull's side of the face
+    for _ in range(10):
+        g.step(DT)
+        shots = {"bolt": g.bolts, "ricochet": g.rics, "seeker": g.wisps}[kind]
+        assert all(p["y"] < y + h for p in shots if abs(p["x"] - a.x) < w / 2)
+
+
+def test_the_muzzle_is_unchanged_in_the_open():
+    g, a, _ = duel()
+    x, y, w, h = _bar_across(g)
+    a.x, a.y = x + w / 2, y - 40
+    ox, oy = g._muzzle(a, math.pi / 2)
+    assert (ox, oy) == pytest.approx((a.x, a.y + sk.R + 2))

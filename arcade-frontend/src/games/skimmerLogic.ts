@@ -811,6 +811,11 @@ export interface DrawnBolt {
   ox: number; oy: number; tf: number;
   x: number; y: number; // drawn position this frame
   fx0: number; fy0: number; // where it was first drawn (the muzzle): the streak's tail never reaches back past it
+  /** where the wall clip starts: a point on the shooter's side of every wall it has met (the newest server row's
+   *  point, or the firing ship's centre before the server confirms). Owner 2026-12-13 ("laser collision is bad. it
+   *  sometimes goes through walls"): clipping from the bolt's own extrapolated spot let it fly past a wall until the
+   *  next snapshot, and a muzzle pressed past a 6 px wall started beyond it. */
+  ax: number; ay: number;
   dx: number; dy: number; // drawn flight direction this frame (reflected at a bounce wall face before the server says)
   seen: boolean; on: boolean;
   mine: boolean; // you fired it
@@ -841,7 +846,7 @@ export class BoltTracker {
   private seen = new Set<number>();
 
   private take(): DrawnBolt {
-    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false };
+    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false };
     b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false;
     this.list.push(b);
     return b;
@@ -849,12 +854,14 @@ export class BoltTracker {
   private drop(i: number) { const b = this.list[i]; b.on = false; this.list.splice(i, 1); this.pool.push(b); }
   clear() { while (this.list.length) this.drop(this.list.length - 1); this.seen.clear(); }
 
-  /** You fired (predicted): a bolt from the drawn muzzle `m` toward the aim at `speed` px/s. */
-  fire(seq: number, mx: number, my: number, dirX: number, dirY: number, speed: number, tm: number, now: number): DrawnBolt {
+  /** You fired (predicted): a bolt from the drawn muzzle `m` toward the aim at `speed` px/s. (cx, cy): your drawn
+   *  ship's centre, where its wall clip starts (the muzzle may be past a wall the hull is against). */
+  fire(seq: number, mx: number, my: number, dirX: number, dirY: number, speed: number, tm: number, now: number,
+    cx = mx, cy = my): DrawnBolt {
     const d = Math.hypot(dirX, dirY) || 1, b = this.take();
     b.id = -1; b.seq = seq; b.own = true; b.mine = true; b.tm = tm;
     b.bx = mx; b.by = my; b.tb = now; b.vx = (dirX / d) * speed; b.vy = (dirY / d) * speed; b.tf = now;
-    b.x = mx; b.y = my; b.fx0 = mx; b.fy0 = my; this.lastFire = now;
+    b.x = mx; b.y = my; b.fx0 = mx; b.fy0 = my; b.ax = cx; b.ay = cy; this.lastFire = now;
     return b;
   }
 
@@ -893,6 +900,7 @@ export class BoltTracker {
         b.bx = sx; b.by = sy; b.tb = now; b.vx = r[3]; b.vy = r[4];
       }
       b.seen = true;
+      b.ax = r[1]; b.ay = r[2]; // the server's point: its bolts never pass a wall
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
@@ -905,8 +913,12 @@ export class BoltTracker {
       const sp = Math.hypot(b.vx, b.vy) || 1;
       b.dx = b.vx / sp; b.dy = b.vy / sp;
       if (grid) { // art round 1 (c): the head stops at a wall face, reflects at a bounce wall face, never draws inside
-        clipShot(grid, b.bx + b.ox * this.fade(b, now), b.by + b.oy * this.fade(b, now), b.x, b.y, clipOut);
-        b.x = clipOut.x; b.y = clipOut.y; b.dx = clipOut.dx; b.dy = clipOut.dy;
+        let ax = b.ax, ay = b.ay;
+        // a row's rounded point can sit a hair inside the bar it just bounced off: start the clip a step on
+        if (grid.inWall(ax, ay)) { ax += b.dx * 1.5; ay += b.dy * 1.5; }
+        clipShot(grid, ax, ay, b.x, b.y, clipOut);
+        b.x = clipOut.x; b.y = clipOut.y;
+        if (clipOut.hit === 2) { b.dx = clipOut.dx; b.dy = clipOut.dy; } // reflected: the head turns before the server says
       }
       // verify fix 2: your bolt ends at the first enemy hull it crosses this frame (no flying on past it)
       if (b.mine && !b.spent && hulls) {

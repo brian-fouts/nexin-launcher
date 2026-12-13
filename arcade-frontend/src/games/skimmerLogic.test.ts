@@ -710,3 +710,38 @@ describe("Deathmatch HUD text (owner What's next 2026-12-13)", () => {
     expect(dmScoreText([9, 4], 30, true)).toBe("Top 9  ·  Next 4  ·  first to 30");
   });
 });
+
+import { BoltTracker as BT } from "./skimmerLogic";
+
+describe("owner 2026-12-13: a drawn laser never goes through a wall", () => {
+  // column 4, rows 2-3: one 6 px down bar, x 141..147, y 77..115; the % half reflects
+  const g = new TG(["......", "......", "....#.", "....#.", "......"], 32);
+  const gb = new TG(["......", "......", "....%.", "....%.", "......"], 32);
+  const none = () => false;
+  it("a remote bolt extrapolated past a wall since its snapshot stops at the wall's face", () => {
+    const t = new BT();
+    t.sync([[3, 130, 100, 400, 0, 1]], 0, 0, none, g);
+    t.sync([[3, 130, 100, 400, 0, 1]], 0.05, 50, none, g); // 150: past the bar if not clipped
+    expect(t.list[0].x).toBeLessThanOrEqual(141);
+    expect(t.list[0].y).toBe(100);
+  });
+  it("your predicted bolt from a hull pressed against a wall (muzzle past it) stops at the face", () => {
+    const t = new BT();
+    t.fire(1, 150, 100, 1, 0, 400, 0, 0, 136, 100); // centre 5 px from the face, muzzle (R + 2 out) beyond the bar
+    t.sync([], 0, 50, none, g);
+    expect(t.list[0].x).toBeLessThanOrEqual(141);
+  });
+  it("a remote bolt reflects at a bounce wall face before the server says", () => {
+    const t = new BT();
+    t.sync([[4, 130, 100, 400, 0, 1]], 0, 0, none, gb);
+    t.sync([[4, 130, 100, 400, 0, 1]], 0.05, 50, none, gb);
+    expect(t.list[0].x).toBeLessThan(141);
+    expect(t.list[0].dx).toBe(-1);
+  });
+  it("in the open the head flies on untouched", () => {
+    const t = new BT();
+    t.sync([[5, 20, 20, 400, 0, 1]], 0.05, 0, none, g);
+    expect(t.list[0].x).toBeCloseTo(40, 6);
+    expect(t.list[0].dx).toBe(1);
+  });
+});
