@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 import { cameraKeyOf } from "./hudLogic";
+import { GAP, LEFT_W, PAD, barLayout } from "./commandBarLogic";
 
 const hudOpts: any[] = [];
 const selects: any[] = [];
@@ -90,6 +91,20 @@ describe("Skimmer Skirmish client", () => {
     client.state(v, [], stat, 0);
     client.state(v, [], undefined, 70);
     expect(() => client.frame(300)).not.toThrow();
+  });
+
+  it("verifier 2026-12-13, 1280x720: the empty generic board takes no room; minimap and scoreboard fit inside 1280 px", () => {
+    client.state(view(meAlive), [], stat, 0);
+    client.frame(100);
+    // Skimmer never writes the generic board (hud.board), so it stays hidden at 0 px (commandBarRelayout.test.ts).
+    expect(dom.hud.all("hud-board-row")).toHaveLength(0);
+    // the bottom panel's row at 1280: padding, status column, tiles, then minimap 280 + scoreboard 300
+    const n = tileSets[tileSets.length - 1].length;
+    const { cols, tileW } = barLayout(n, 1280);
+    const grid = cols * (tileW + GAP) - GAP;
+    const flexGap = 10; // .cmdbar gap
+    const right = PAD + LEFT_W + flexGap + grid + flexGap + 280 + flexGap + 300 + PAD;
+    expect(right).toBeLessThanOrEqual(1280);
   });
 
   it("sends input every 50 ms with an increasing seq, and at once on a WASD press", () => {

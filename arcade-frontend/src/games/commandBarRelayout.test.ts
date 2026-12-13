@@ -60,23 +60,111 @@ describe("top bar boxes are fixed: the resource row never runs under the message
 });
 
 describe("cooldown + charge strips cost no layout (CTO D7)", () => {
-  it("sweeps are transforms of registered <number> properties, tiles and status are contained", () => {
-    expect(css).toMatch(/@property --cool \{ syntax: "<number>"; inherits: false;/);
-    expect(css).toMatch(/@property --fill \{ syntax: "<number>"; inherits: false;/);
-    expect(rule(".cmdtile.cooling::after")).toMatch(/transform-origin: bottom;[^}]*scaleY\(var\(--cool/);
-    expect(rule(".cmdtile.fill::before")).toMatch(/transform-origin: left;[^}]*scaleX\(var\(--fill/);
-    expect(css).not.toMatch(/(height|width): var\(--(cool|fill)/);
+  it("sweep and charge bar are child layers scaled by transform; no inherited custom properties; contained tiles", () => {
+    expect(css).not.toMatch(/@property --(cool|fill)|var\(--(cool|fill)/);
+    expect(rule(".cmdtile .sweep")).toMatch(/transform-origin: bottom;[^}]*will-change: transform/);
+    expect(rule(".cmdtile .fillbar")).toMatch(/transform-origin: left;[^}]*will-change: transform/);
+    expect(rule(".cmdtile.cooling .sweep")).toMatch(/display: block/);
+    expect(rule(".cmdtile.fill .fillbar")).toMatch(/display: block/);
     expect(rule(".cmdtile")).toMatch(/contain: strict/);
     expect(rule(".cmdbar-status")).toMatch(/contain: strict/);
   });
-  it("update() writes --cool / --fill as plain numbers", async () => {
+  it("the sweep child's transform follows cool (5 % steps, 10 Hz) and the bar's follows fill", async () => {
     const { CommandBar } = await import("./commandBar");
     const bar = new CommandBar(dom.canvas as any, dom.hud as any);
     bar.setTiles(tiles(2));
-    bar.update("t0", { cool: 0.5 }, 0);
-    bar.update("t1", { fill: 0.25 }, 0);
     const [a, b] = (bar.el as any).all("cmdtile");
-    expect(a.style["--cool"]).toBe("0.5");
-    expect(b.style["--fill"]).toBe("0.25");
+    const sweep = a.all("sweep")[0], fillbar = b.all("fillbar")[0];
+    bar.update("t0", { cool: 0.5 }, 0);
+    expect(a.classList.contains("cooling")).toBe(true);
+    expect(sweep.style.transform).toBe("scaleY(0.5)");
+    bar.update("t0", { cool: 0.25 }, 50); // within 100 ms: gated
+    expect(sweep.style.transform).toBe("scaleY(0.5)");
+    bar.update("t0", { cool: 0.25 }, 150);
+    expect(sweep.style.transform).toBe("scaleY(0.25)");
+    bar.update("t0", { cool: 0.249 }, 300); // rounds up to the same 5 % step: no write
+    expect(sweep.style.transform).toBe("scaleY(0.25)");
+    bar.update("t0", { cool: 0 }, 310);
+    expect(a.classList.contains("cooling")).toBe(false);
+    bar.update("t1", { fill: 0.25 }, 0);
+    expect(b.classList.contains("fill")).toBe(true);
+    expect(fillbar.style.transform).toBe("scaleX(0.25)");
+  });
+});
+
+describe("coin pulse: opacity + transform via Web Animations, no forced reflow (CTO D7)", () => {
+  it("hud.css animates nothing but a glow layer; hud.ts restarts with el.animate, never offsetWidth", () => {
+    const hud = readFileSync(new URL("./hud.ts", import.meta.url), "utf8") as string;
+    expect(hud).not.toMatch(/offsetWidth/);
+    expect(hud).toMatch(/animate\(\[\{ opacity: 1 \}, \{ opacity: 0 \}\][^)]*pseudoElement: "::after"/);
+    expect(hud).toMatch(/animate\(\[\{ transform: "scale\(1\.35\)" \}/);
+    expect(css).not.toMatch(/hud-res-pulse|@keyframes hud-res/);
+    expect(rule(".hud-res-slot::after")).toMatch(/opacity: 0;[^}]*box-shadow/);
+  });
+  it("runPulse cancels the running pulse and starts glow + pop", async () => {
+    const { runPulse } = await import("./hud");
+    const made: any[] = [];
+    const mk = () => ({ cancelled: false, cancel() { this.cancelled = true; } });
+    const num: any = { animate: (k: any, o: any) => { const a = { k, o, ...mk() }; made.push(a); return a; } };
+    const el: any = { animate: num.animate, querySelector: () => num };
+    runPulse(el, 0, 600);
+    expect(made.map((a) => Object.keys(a.k[0])[0])).toEqual(["opacity", "transform"]);
+    expect(made[0].o.pseudoElement).toBe("::after");
+    runPulse(el, 200, 600);
+    expect(made.slice(0, 2).every((a) => a.cancelled)).toBe(true);
+    expect(made[2].o.delay).toBe(-200);
+  });
+});
+
+describe("the empty generic board takes no room (verifier 2026-12-13: Skimmer's minimap squeezed to a sliver)", () => {
+  it("hidden with zero width until a game writes rows, then sized to its columns, and hidden again when cleared", async () => {
+    const { CommandBar } = await import("./commandBar");
+    const bar = new CommandBar(dom.canvas as any, dom.hud as any);
+    bar.setTiles(tiles(2));
+    expect(bar.board.style.display).toBe("none");
+    expect(bar.board.style.width).toBe("0px");
+    bar.setBoardFilled(true);
+    expect(bar.board.style.display).toBe("");
+    expect(parseInt(bar.board.style.width)).toBeGreaterThan(0);
+    bar.setBoardFilled(false);
+    expect(bar.board.style.width).toBe("0px");
+  });
+});
+
+describe("status text patched in place (CTO D7: no new elements to style when only a number changed)", () => {
+  it("same elements: only the changed text node is written; a different shape falls back to innerHTML", async () => {
+    const { patchHtml } = await import("./commandBar");
+    const txt = (v: string) => ({ nodeType: 3, nodeValue: v, childNodes: [] as any[] });
+    const live = { childNodes: [txt("HP 5/9")], innerHTML: "" } as any;
+    let parsed: any[] = [];
+    vi.stubGlobal("document", { createElement: () => ({ content: { get childNodes() { return parsed; } }, set innerHTML(h: string) { parsed = [txt(h)]; } }) });
+    const node = live.childNodes[0];
+    expect(patchHtml(live, "HP 4/9")).toBe(true);
+    expect(live.childNodes[0]).toBe(node);
+    expect(node.nodeValue).toBe("HP 4/9");
+    expect(live.innerHTML).toBe("");
+    live.childNodes = [];
+    expect(patchHtml(live, "<b>x</b>")).toBe(false);
+    expect(live.innerHTML).toBe("<b>x</b>");
+  });
+});
+
+describe("fixed slots are relayout boundaries (CTO D7)", () => {
+  it("goal, counters and message each sit in a plain .hud-box; the slot itself is contained", async () => {
+    const { Hud } = await import("./hud");
+    const hud = new Hud({ canvas: dom.canvas, g2: {}, hud: dom.hud, send: () => {}, meId: "me", role: "player", toast: () => {} } as any, { game: "t" });
+    for (const cls of ["hud-goal", "hud-res", "hud-msg"]) {
+      const el = (dom.hud as any).all(cls)[0];
+      expect(el.parent.classList.contains("hud-box"), cls).toBe(true);
+      expect(el.parent.parent.classList.contains("hud-top"), cls).toBe(true);
+    }
+    expect(rule(".hud-box")).toMatch(/display: block/);
+    expect(rule(".hud-res")).toMatch(/contain: strict/);
+    expect(rule(".hud-msg")).toMatch(/contain: layout size/);
+    expect(rule(".hud-goal")).toMatch(/contain: layout size/);
+    expect(rule(".cmdbar-status")).toMatch(/position: absolute;[^}]*contain: strict/);
+    hud.goal("", "");
+    expect((dom.hud as any).all("hud-goal")[0].parent.hidden).toBe(true);
+    hud.destroy();
   });
 });

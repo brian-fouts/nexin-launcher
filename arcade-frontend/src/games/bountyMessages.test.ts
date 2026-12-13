@@ -63,7 +63,7 @@ describe("Bounty Hunters: chat off the arena", () => {
     expect(toasts).toEqual([]);
     expect(toastEl.children).toHaveLength(0);
     expect(msgLines()).toEqual(["💰 p0 claimed the BOUNTY on me!"]); // one line; the next waits its turn
-    expect(dom.hud.all("hud-msg")[0].parent).toBe(top()); // off the arena
+    expect(dom.hud.all("hud-msg")[0].parent!.parent).toBe(top()); // off the arena (in its slot box)
     expect(dom.hud.all("hud-ping")).toHaveLength(0); // the ping is next to the framerate
   });
 

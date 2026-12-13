@@ -59,8 +59,11 @@ export class Hud {
   private goalKey = "";
   private tip: AffordTip;
   private resKey = "";
+  private resShape = "";
+  private resEls: { d: HTMLElement; b: HTMLElement; small: HTMLElement | null }[] = [];
   private pulseKey = "";
   private pulseUntil = 0;
+  private pulseMs = 600;
   private selKey = "";
   private bottom = -1;
   private tipTimer = 0;
@@ -74,6 +77,7 @@ export class Hud {
   private held = false;
   private fpsEl: HTMLElement | null = null;
   private fpsCss = "";
+  private goalBox: HTMLElement;
   /** DOM writes per slot (tests: only on change; 100 steady frames = 0). */
   writes = { msg: 0, goal: 0, board: 0, status: 0, hint: 0 };
   cameraMode: CameraMode;
@@ -83,13 +87,15 @@ export class Hud {
     this.res.className = "hud-res";
     this.goalEl.className = "hud-goal";
     this.goalEl.hidden = true; // until a game sets a goal
-    this.top.append(this.goalEl, this.res);
+    this.goalBox = hudBox(this.goalEl, "goal");
+    this.goalBox.hidden = true;
+    this.top.append(this.goalBox, hudBox(this.res, "res"));
     // the message line: two stacked lines that cross-fade by one class swap each (D4: no per-frame style writes)
     this.msgEl.className = "hud-msg";
     const line = () => { const d = document.createElement("div"); d.className = "hud-msg-line"; return d; };
     this.msgLines = [line(), line()];
     this.msgEl.append(...this.msgLines);
-    this.top.append(this.msgEl);
+    this.top.append(hudBox(this.msgEl, "msg"));
     this.adoptFps(); // framerate and ping, top bar right
     if (opts.camera) {
       const b = document.createElement("button");
@@ -234,6 +240,7 @@ export class Hud {
     this.goalEl.replaceChildren(...(label ? [l, v] : [v]));
     this.goalEl.title = label ? `${label} ${value}` : value;
     this.goalEl.hidden = !value;
+    this.goalBox.hidden = !value;
   }
 
   /** The FPS badge (fpsMeter.ts, mounted by main.ts on the page) with the ping next to the framerate,
@@ -246,23 +253,41 @@ export class Hud {
     this.fpsCss = el.style.cssText;
     el.style.cssText = "";
     el.classList.add("hud-fps");
-    this.top.append(el);
+    this.top.append(hudBox(el, "fps"));
   }
 
-  /** The top bar's counters (only redrawn when they change). */
+  /** The top bar's counters. Rebuilt only when the set of counters changes; a new value or title is written in place
+   *  into the existing slot (text only: no new boxes, so the row's layout stays put; CTO D7). */
   resources(list: Resource[]) {
     const slots = resourceSlots(list);
     const key = JSON.stringify(slots);
     if (key === this.resKey) return;
     this.resKey = key;
+    const shape = slots.map((r) => `${r.key}\u0001${r.icon}\u0001${r.rate ? 1 : 0}`).join("\u0002");
+    if (shape === this.resShape) {
+      slots.forEach((r, i) => {
+        const e = this.resEls[i];
+        const v = fmtAmount(r.value), t = r.title ?? "";
+        if (e.b.textContent !== v) e.b.textContent = v;
+        if (e.small && e.small.textContent !== r.rate) e.small.textContent = r.rate ?? "";
+        if (e.d.title !== t) e.d.title = t;
+      });
+      return;
+    }
+    this.resShape = shape;
+    this.resEls = [];
     this.res.replaceChildren(...slots.map((r) => {
       const d = document.createElement("div");
-      d.className = `hud-res-slot hud-res-${r.key}${r.key === this.pulseKey && performance.now() < this.pulseUntil ? " hud-res-pulse" : ""}`;
+      d.className = `hud-res-slot hud-res-${r.key}`;
       if (r.title) d.title = r.title;
       const ic = document.createElement("span"); ic.className = "ic"; ic.textContent = r.icon;
       const v = document.createElement("b"); v.textContent = fmtAmount(r.value);
       d.append(ic, v);
-      if (r.rate) { const s = document.createElement("small"); s.textContent = r.rate; d.append(s); }
+      let small: HTMLElement | null = null;
+      if (r.rate) { small = document.createElement("small"); small.textContent = r.rate; d.append(small); }
+      this.resEls.push({ d, b: v, small });
+      const left = this.pulseUntil - performance.now(); // a slot rebuilt mid-pulse picks the pulse up where it was
+      if (r.key === this.pulseKey && left > 0) runPulse(d, this.pulseMs - left, this.pulseMs);
       return d;
     }));
   }
@@ -272,11 +297,9 @@ export class Hud {
   pulse(key: string, ms = 600) {
     this.pulseKey = key;
     this.pulseUntil = performance.now() + ms;
+    this.pulseMs = ms;
     const el = this.res.querySelector<HTMLElement>(`.hud-res-${key}`);
-    if (!el) return;
-    el.classList.remove("hud-res-pulse");
-    void el.offsetWidth; // restart the animation
-    el.classList.add("hud-res-pulse");
+    if (el) runPulse(el, 0, ms);
   }
 
   /** The board in the bottom panel's free cells (scoreboard, team lists, race standings): one recessed slab per row,
@@ -296,7 +319,7 @@ export class Hud {
     if (!cells) { // back to the scoreboard rows
       this.bar.board.classList.remove("units");
       this.boardKey = ""; this.boardRows = null;
-      this.bar.board.replaceChildren();
+      this.fillBoard();
       return;
     }
     this.bar.board.classList.add("units");
@@ -315,7 +338,13 @@ export class Hud {
       return d;
     });
     if (more) { const m = document.createElement("div"); m.className = "hud-unit more"; m.textContent = `+${more}`; els.push(m); }
+    this.fillBoard(...els);
+  }
+
+  /** Writes the board slot; an empty board takes no room (Skimmer keeps its minimap + board beside it). */
+  private fillBoard(...els: HTMLElement[]) {
     this.bar.board.replaceChildren(...els);
+    this.bar.setBoardFilled(els.length > 0);
   }
 
   board(rows: readonly ScoreRow[]) {
@@ -347,7 +376,7 @@ export class Hud {
       m.textContent = `+${more} more`;
       els.push(m);
     }
-    this.bar.board.replaceChildren(...els);
+    this.fillBoard(...els);
   }
 
   /** The bottom panel's selection details (or yours, where you are the one unit). */
@@ -459,4 +488,27 @@ export class Hud {
     this.c.canvas.style.top = "";
     this.c.canvas.style.height = "";
   }
+}
+
+/** The coin pulse (hud.css .hud-res-slot::after): the glow layer fades (opacity) and the number pops (transform), started
+ *  `at` ms in. Web Animations, so a restart needs no forced reflow (CTO D7); each call replaces the running pulse. */
+export function runPulse(el: HTMLElement, at: number, ms: number) {
+  if (typeof el.animate !== "function") return;
+  const opts = { duration: ms, delay: -at, easing: "ease-out" };
+  const prev = (el as any).__pulse as Animation[] | undefined;
+  for (const a of prev ?? []) a.cancel();
+  const anims = [el.animate([{ opacity: 1 }, { opacity: 0 }], { ...opts, pseudoElement: "::after" })];
+  const b = el.querySelector("b");
+  if (b) anims.push(b.animate([{ transform: "scale(1.35)" }, { transform: "scale(1)" }], opts));
+  (el as any).__pulse = anims;
+}
+
+/** A slot's flex-item wrapper (hud.css .hud-box). Chrome never makes a flex item a relayout boundary, so each fixed
+ *  slot (goal, counters, message, FPS) sits in a plain box and is itself `contain`ed: a text change in a slot lays out
+ *  that slot only, not the whole page (CTO D7). */
+export function hudBox(el: HTMLElement, kind: string): HTMLElement {
+  const b = document.createElement("div");
+  b.className = `hud-box ${kind}`;
+  b.append(el);
+  return b;
 }

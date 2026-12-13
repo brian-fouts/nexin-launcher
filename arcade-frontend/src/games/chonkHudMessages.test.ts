@@ -98,8 +98,9 @@ describe("Chonk: the Hook tile's writes (CH2, AD3)", () => {
     const tile = hud.bar.tileEl("hook")!;
     const cost = { textContent: "" };
     (tile as any).querySelector = () => cost; // (miniDom has no selectors: the tile's cost line)
-    let styles = 0;
-    tile.style.setProperty = () => { styles++; };
+    let styles = 0; // the sweep child's transform writes (CTO D7: a child layer, no custom property)
+    const sweep = (tile as any).all("sweep")[0];
+    Object.defineProperty(sweep.style, "transform", { set: () => { styles++; }, get: () => "" });
     let max = 0, t = 0;
     for (let i = 0; i <= HOOK_CD * 60; i++) {
       const me = { alive: true, cd: Math.max(0, HOOK_CD - i / 60) };

@@ -24,11 +24,14 @@ export class CommandBar {
   readonly tileWrites = new Map<string, number>();
   private looks = new Map<string, TileLook>();
   private dirty = true;
+  private boardFilled = false;
   private onResize = () => { this.dirty = true; };
   private statusHtml = ""; // the selection (hud.ts); a hovered tile's details show in its place until the pointer leaves
   private hovered: string | null = null;
   private grid = document.createElement("div");
   private tiles = new Map<string, HTMLButtonElement>();
+  /** Each tile's cooldown sweep and charge bar (child layers; update writes their transform). */
+  private layers = new Map<string, { sweep: HTMLElement; fillbar: HTMLElement }>();
   private descs = new Map<string, string>();
   private height = 0;
 
@@ -38,7 +41,10 @@ export class CommandBar {
     left.className = "cmdbar-left";
     this.status.className = "cmdbar-status";
     this.hint.className = "hud-hint";
-    left.append(this.status, this.hint);
+    const statusBox = document.createElement("div"); // flex item; the status inside is a relayout boundary (CTO D7)
+    statusBox.className = "cmdbar-status-box";
+    statusBox.append(this.status);
+    left.append(statusBox, this.hint);
     this.grid.className = "cmdbar-grid";
     this.board.className = "hud-board";
     this.el.append(left, this.grid, this.board);
@@ -50,11 +56,16 @@ export class CommandBar {
   setTiles(tiles: Tile[]) {
     this.grid.replaceChildren();
     this.tiles.clear();
+    this.layers.clear();
     this.looks.clear();
     for (const t of tiles) {
       const b = document.createElement("button");
       b.className = "cmdtile";
       b.innerHTML = `<span class="hot">${t.hot}</span><span class="ic">${t.icon}</span><span class="nm">${t.label}</span><span class="cost"></span>`;
+      const sweep = document.createElement("i"), fillbar = document.createElement("i");
+      sweep.className = "sweep"; fillbar.className = "fillbar";
+      b.append(sweep, fillbar);
+      this.layers.set(t.key, { sweep, fillbar });
       b.onclick = t.onClick;
       b.onpointerenter = () => this.show(t.key);
       b.onpointerleave = () => this.show(null);
@@ -78,13 +89,26 @@ export class CommandBar {
     this.el.style.setProperty("--tile-h", `${tileH}px`);
     this.boardFit = boardLayout(freeWidth(this.tiles.size, width), BAR_H - 2 * PAD);
     this.board.style.gridTemplateColumns = `repeat(${this.boardFit.cols}, var(--hud-board-w))`;
-    this.board.style.display = this.boardFit.cols ? "" : "none"; // no room: no empty box (and no flex gap)
-    this.board.style.width = `${Math.max(0, this.boardFit.cols * (BOARD_W + BOARD_GAP) - BOARD_GAP)}px`; // contain: size
+    this.showBoard();
     if (height !== this.height) {
       this.height = height;
       this.el.style.height = `${height}px`;
     }
     return height;
+  }
+
+  /** Hud: whether the board slot has anything in it. An empty board takes no room (display none, no flex gap), so a
+   *  game's own panels beside the tiles (Skimmer's minimap and board) keep their place. */
+  setBoardFilled(on: boolean) {
+    if (on === this.boardFilled) return;
+    this.boardFilled = on;
+    this.showBoard();
+  }
+
+  private showBoard() {
+    const on = this.boardFilled && this.boardFit.cols > 0; // no room or nothing to show: no empty box
+    this.board.style.display = on ? "" : "none";
+    this.board.style.width = on ? `${this.boardFit.cols * (BOARD_W + BOARD_GAP) - BOARD_GAP}px` : "0px"; // contain: size
   }
 
   /** A tile's state: its cost line (or "" / "MAX"), unaffordable, selected, a picture instead of the emoji. Call it
@@ -116,7 +140,8 @@ export class CommandBar {
     if ((cool > 0) !== l.cooling) { l.cooling = cool > 0; b.classList.toggle("cooling", l.cooling); wrote = true; }
     if (cool !== l.cool && (cool === 0 || l.cool === 0 || now - l.coolAt >= 100)) {
       l.cool = cool; l.coolAt = now;
-      b.style.setProperty("--cool", String(Math.round(cool * 100) / 100)); // a <number>: scaleY, no layout (CTO D7)
+      // the sweep is a child layer scaled from the bottom: a transform, no layout, no inherited custom property (CTO D7)
+      this.layers.get(key)!.sweep.style.transform = `scaleY(${Math.round(cool * 100) / 100})`;
       wrote = true;
     }
     // a charge strip (Skimmer): dimmed while empty (still clickable), a refill bar along the bottom edge (0..1)
@@ -124,7 +149,7 @@ export class CommandBar {
     const fill = s.fill === undefined ? null : coolStep(s.fill);
     if (fill !== l.fill) {
       if ((fill === null) !== (l.fill === null)) b.classList.toggle("fill", fill !== null);
-      if (fill !== null) b.style.setProperty("--fill", String(Math.round(fill * 100) / 100)); // scaleX
+      if (fill !== null) this.layers.get(key)!.fillbar.style.transform = `scaleX(${Math.round(fill * 100) / 100})`;
       l.fill = fill;
       wrote = true;
     }
@@ -163,7 +188,7 @@ export class CommandBar {
   /** The selection panel's content (hud.ts); shown unless a tile is hovered. */
   setStatus(html: string) {
     this.statusHtml = html;
-    if (!this.hovered) this.status.innerHTML = html;
+    if (!this.hovered) patchHtml(this.status, html);
   }
 
   private show(key: string | null) {
@@ -188,4 +213,34 @@ export function cropToContent(img: HTMLCanvasElement): HTMLCanvasElement {
   out.width = x1 - x0 + 2; out.height = y1 - y0 + 2;
   out.getContext("2d")!.drawImage(img, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
   return out;
+}
+
+/** Writes `html` into `target`, keeping its elements when only text changed (a unit's HP ticking down): the new markup
+ *  is parsed in a template (no style work), and if it has the same elements and attributes only the changed text nodes
+ *  are written, so the status box gets no new elements to style, just a text relayout inside its contained box
+ *  (CTO D7). Anything else (or no <template> support): plain innerHTML. Returns true when it patched in place. */
+export function patchHtml(target: HTMLElement, html: string): boolean {
+  const t = document.createElement("template") as HTMLTemplateElement;
+  if (!t.content || !target.childNodes) { target.innerHTML = html; return false; }
+  t.innerHTML = html;
+  const texts: [Node, string][] = [];
+  if (!sameShape(target, t.content, texts)) { target.innerHTML = html; return false; }
+  for (const [n, v] of texts) n.nodeValue = v;
+  return true;
+}
+
+function sameShape(a: Node, b: Node, texts: [Node, string][]): boolean {
+  const ca = a.childNodes, cb = b.childNodes;
+  if (ca.length !== cb.length) return false;
+  for (let i = 0; i < ca.length; i++) {
+    const x = ca[i], y = cb[i];
+    if (x.nodeType !== y.nodeType) return false;
+    if (x.nodeType === 3) { if (x.nodeValue !== y.nodeValue) texts.push([x, y.nodeValue ?? ""]); continue; }
+    if (x.nodeType !== 1) return false;
+    const ex = x as Element, ey = y as Element;
+    if (ex.tagName !== ey.tagName || ex.attributes.length !== ey.attributes.length) return false;
+    for (const at of Array.from(ey.attributes)) if (ex.getAttribute(at.name) !== at.value) return false;
+    if (!sameShape(x, y, texts)) return false;
+  }
+  return true;
 }

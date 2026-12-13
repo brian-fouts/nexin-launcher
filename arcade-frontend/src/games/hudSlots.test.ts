@@ -311,7 +311,7 @@ describe("every slot is a fixed box (H2) and the page has no overlay toasts", ()
   });
   it("HUD palette only: the charge strip is brass, not cyan; board rows are recessed, not rimmed tiles", () => {
     expect(css).not.toContain("#7fd4ff");
-    expect(rule(".cmdtile.fill::before")).toContain("var(--hud-brass)");
+    expect(rule(".cmdtile .fillbar")).toContain("var(--hud-brass)");
     const row = rule(".hud-board-row");
     expect(row).toContain("var(--hud-recess)");
     expect(row).not.toMatch(/border: 2px/);
