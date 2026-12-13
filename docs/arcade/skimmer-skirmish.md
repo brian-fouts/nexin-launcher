@@ -53,6 +53,26 @@ respawn, bot aim and the special numbers). The owner's 2026-12-13 corrections ar
 from the formulas shown; no simulation. Units: 1 tile = 32 px, tick 30 Hz. Shown names are space names; code ids
 stay generic.
 
+### View scale (owner rule 17, 2026-12-13)
+
+From the owner's screenshots a ship is about 1/20 of the view width (17-25 measured) and a laser streak is a bit
+longer than a ship (owner: 100-150 screen px). Ours was 1/56 (half-screen 21 x 12 tiles). **We zoom; world sizes
+stay** (tile 32, ship radius 12, speed 240, arenas, route costs and every time-based gate are unchanged), and the
+ranges that must fit on screen shrink.
+
+- **Fixed visible world area 480 x 270 world px = 15 x 8.4 tiles** (20 ship diameters across), the same area on
+  every screen (fair: bots see the same box): `zoom = sqrt(map_w x map_h / 129600)` in CSS px, the map area being
+  the canvas above the bottom HUD; extra aspect shows more of the world on one axis, never a letterbox.
+  1920 x 1080: zoom 4.0, ship 96 px, beam 150 px. 1280 x 720: zoom 2.67, ship 64 px, beam 100 px. Phone 844 x 390:
+  zoom 1.59, ship 38 px, beam 60 px.
+- **Laser beam drawn 38 world px long** (1.6 ship diameters): the hit point is the head, as before.
+- **Bot screen box `BOT_SCREEN` = (240, 135) world px half extents** (7.5 x 4.2 tiles).
+- **Laser range 9 tiles (288 px)**, about the half-view diagonal (8.6 tiles), so you can hit what you can see in
+  the corner but not far off screen; the ricochet leg and the missile follow it. Grenade max 7 tiles, shrapnel
+  128 px, mine sight 3 tiles, missile blast 32 px stay.
+- Engagements are closer, so the hit model reference moves from 8 to 5 tiles and the bot aim errors widen to keep
+  Normal at 0.45 there; the special cooldowns follow (tables below). Captures barely move (defender DPS 28.4).
+
 ### Movement (no momentum)
 
 `v = speed * unit(input) * carrier_factor + carry(conveyor under the ship centre)`; no input = 0 the same tick.
@@ -77,7 +97,7 @@ stay generic.
   default 5). In the pen: moves inside only, can't fire, can't be hurt, isn't in the bot sight table, may change
   special. Then it appears at a spawn.
 - **Spawn shield stays: 3.0 s** from leaving the pen, may fire, ends early once you leave your base zone (6 tiles
-  from your flag stand). Check: a Normal duel at 4 tiles takes `100 / (60 x 0.81 + 15.1)` = 1.6 s < 3.0 s, so a
+  from your flag stand). Check: a Normal duel at 3 tiles takes `100 / (60 x 0.70 + 14.9)` = 1.76 s < 3.0 s, so a
   fresh ship beats a lone spawn camper.
 
 ### Laser and energy (left mouse)
@@ -86,7 +106,7 @@ stay generic.
 |---|---|---|
 | damage | 12 | 9 hits to kill |
 | fire cooldown | 0.2 s (5/s) | burst DPS 60 x hit chance |
-| speed / range | **800 px/s** (was 600), 11 tiles (life 0.44 s) | a shorter flight time, so a reversal mid-flight is rarer |
+| speed / range | **800 px/s** (was 600), **9 tiles (288 px, life 0.36 s; owner rule 17)**, drawn as a 38 world-px streak behind the head | a shorter flight time, so a reversal mid-flight is rarer |
 | hit radius | 3 px (+12 ship = 15) | |
 | energy | 100 max, 10 a shot, regen 25/s | sustained 30 DPS x hit; full bar = 20 shots in 4 s |
 | bounce walls | a laser reflects off a bounce wall (angle of reflection) within its 11-tile range; plain walls stop it | |
@@ -105,20 +125,20 @@ the angle error), so bounce walls extend where a shot works without changing its
 
 | Skill | aim error | lead | reaction | laser hit at 4 / 8 / 12 tiles vs the reference target |
 |---|---|---|---|---|
-| Easy | 7.0° | 0.7 | 0.6 s | 0.50 / 0.24 / 0.15 |
-| **Normal** | 3.5° | 0.9 | 0.35 s | 0.81 / **0.45** / 0.27 |
-| Hard | 2.0° | 1.0 | 0.2 s | 0.87 / 0.65 / 0.41 |
+| Easy | 15.0° | 0.7 | 0.6 s | 0.41 / 0.24 / 0.17 |
+| **Normal** | 7.4° | 0.9 | 0.35 s | 0.70 / **0.45** / 0.31 |
+| Hard | 4.4° | 1.0 | 0.2 s | 0.87 / 0.65 / 0.47 |
 
-Normal at 8 tiles = 0.45 (target 40-50%: PASS). Lead uses the target's current velocity (no drift to estimate).
+Hit columns are 3 / 5 / 7 tiles (owner rule 17 view; the reference distance is now 5 tiles). Normal at 5 tiles = 0.45 (target 40-50%: PASS). Lead uses the target's current velocity (no drift to estimate).
 Reaction = from first sight to the first shot and to a new target. Bots use the same energy, specials and pen.
 
 ### Specials (right mouse; one at a time; cooldown only)
 
 | Special (id) | Numbers | Best range, P or E | DPS at best (Normal) | Counter (message-line text) |
 |---|---|---|---|---|
-| Ricochet laser (`ricochet`, owner rule 16) | **looks and flies like the laser: 800 px/s projectile (not hitscan), hit radius 3 px, 24 dmg (2 x laser)**; bounces off every full wall (`#` and `%`, angle of reflection; flies over low walls and space); **each straight leg may run 11 tiles (352 px, the laser range), the count resets at every bounce; it ends at the 11th wall hit (10 bounces), when a leg passes 352 px, or after 3.0 s in all (2400 px)**; never hurts the shooter or teammates; cd **1.5 s** | 2 tiles, P 0.955 | 24 x 0.955 / 1.5 = **15.3** | Keep reversing and stay out of corridors: it banks round corners but has travel time |
-| Missile (`seeker`, owner rule 15) | **flies straight, no homing**; 800 px/s (as fast as a laser), range 11 tiles, hit radius 3 px; **direct hit 50** (half a hull); on a plain wall: a small blast, radius 32 px, 15 at the impact point -> 3 at 32 px (to the hull), blocked by walls; reflects off bounce walls like a laser (no blast); nothing on a miss in the open; cd 3.0 s | 2 tiles, P 0.955 | 50 x 0.955 / 3.0 = **15.9** (wall blasts not counted: a small bonus) | Keep your distance and keep reversing: it is slow to reload and has travel time |
-| Grenade (`grenade`, owner rule 14) | **400 px/s** (half a laser), flies straight over low walls and space to the aimed point (≤ 7 tiles); bursts on touching an enemy ship, on a wall (`#` or `%`, no bounce) or at the aimed point; **an enemy within 16 px of the burst (grenade radius 4 + hull 12) dies at once**; otherwise **16 shrapnel pieces** fly out at once in a ring (evenly spaced, first piece along the throw), each up to 128 px, hitting the first enemy hull it crosses for **30 -> 6** (linear in distance from the burst to the hull), blocked by walls (shot mask: they pass over low walls and space); never hurts the thrower or teammates; cd **6.0 s** | 2 tiles, E 93.1 (direct hit or a hull within a tile) | 93.1 / 6.0 = **15.5** | Watch for the slow grenade and sidestep; put a wall between you and the burst |
+| Ricochet laser (`ricochet`, owner rule 16) | **looks and flies like the laser: 800 px/s projectile (not hitscan), hit radius 3 px, 24 dmg (2 x laser)**; bounces off every full wall (`#` and `%`, angle of reflection; flies over low walls and space); **each straight leg may run 9 tiles (288 px, the laser range), the count resets at every bounce; it ends at the 11th wall hit (10 bounces), when a leg passes 288 px, or after 3.0 s in all (2400 px)**; never hurts the shooter or teammates; cd **1.4 s** | 2 tiles, P 0.88 | 24 x 0.882 / 1.4 = **15.1** | Keep reversing and stay out of corridors: it banks round corners but has travel time |
+| Missile (`seeker`, owner rule 15) | **flies straight, no homing**; 800 px/s (as fast as a laser), range 9 tiles (288 px), hit radius 3 px; **direct hit 50** (half a hull); on a plain wall: a small blast, radius 32 px, 15 at the impact point -> 3 at 32 px (to the hull), blocked by walls; reflects off bounce walls like a laser (no blast); nothing on a miss in the open; cd **2.9 s** | 2 tiles, P 0.88 | 50 x 0.882 / 2.9 = **15.2** (wall blasts not counted: a small bonus) | Keep your distance and keep reversing: it is slow to reload and has travel time |
+| Grenade (`grenade`, owner rule 14) | **400 px/s** (half a laser), flies straight over low walls and space to the aimed point (≤ 7 tiles); bursts on touching an enemy ship, on a wall (`#` or `%`, no bounce) or at the aimed point; **an enemy within 16 px of the burst (grenade radius 4 + hull 12) dies at once**; otherwise **16 shrapnel pieces** fly out at once in a ring (evenly spaced, first piece along the throw), each up to 128 px, hitting the first enemy hull it crosses for **30 -> 6** (linear in distance from the burst to the hull), blocked by walls (shot mask: they pass over low walls and space); never hurts the thrower or teammates; cd **6.0 s** | 2 tiles, E 92.0 (direct hit or a hull within a tile) | 92.0 / 6.0 = **15.3** | Watch for the slow grenade and sidestep; put a wall between you and the burst |
 | Mine (`mine`) | **70 dmg** (was 65), radius 20 px, cd 2.5 s, arms 0.5 s, ≤ 3 per ship, ≤ 8 per team, seen by enemies within 3 tiles, one laser breaks it | a chaser ≥ 3.75 tiles behind (`speed x arm`), P 0.5 | 70 x 0.5 / 2.5 = **14.0** | Don't chase straight in their wake; shoot it |
 
 Owner rules 14-15 (2026-12-13) set the grenade and the missile; the cooldowns are the balance lever. Grenade
@@ -129,13 +149,13 @@ Missile and laser share the hit model (800 px/s, R 15). Mine P 0.5: a chaser see
 needs 32 / 240 = 0.13 s to sidestep, so it dodges only when it reacts within 0.27 s: about 0.85 miss it, times
 about 0.6 that follow your line inside its life.
 
-Mean best DPS 15.2; spread -8% .. +5% (after owner rule 16) (target ±15%: PASS). Range table (Normal aim, DPS):
+Mean best DPS 14.9; spread -6% .. +3% (after owner rule 17) (target ±15%: PASS). Range table (Normal aim, DPS):
 
-| Tiles | 2 | 3 | 6 | 9 | 12 |
+| Tiles | 2 | 3 | 5 | 7 | 9 |
 |---|---|---|---|---|---|
-| ricochet | 15.3 | 14.4 | 9.7 | 6.3 | 4.3 (only by a bounce) |
-| missile | **15.9** | **15.0** | **10.1** | **6.6** | 4.4 |
-| grenade | 15.5 | 14.3 | 9.7 | 0 (≤ 7) | 0 |
+| ricochet | 15.1 | 12.1 | 7.7 | 5.4 | 4.0 (round corners: only it) |
+| missile | 15.2 | 12.1 | 7.8 | 5.4 | 4.0 (+ wall blasts) |
+| grenade | **15.3** | **13.4** | **9.4** | **6.1** | 0 (≤ 7) |
 | mine (chasers only) | 14.0 | 0 | 0 | 0 | 0 |
 
 Missile and ricochet share the laser's flight, so their direct-fire curves match; the missile is a few % ahead
@@ -143,8 +163,8 @@ and hits for half a hull at once, the ricochet is the only shot that banks round
 corridor). Long range belongs to the laser. The grenade is the only one that kills in one
 hit and reaches round a corner and into groups with shrapnel. The mine is the only answer to a chaser.
 
-**Bot use** (same perception and reaction as the laser): ricochet at ≤ 6 tiles with a clear line, led like a laser (t = d / 800; direct fire only, bots don't plan bank shots); missile at
-≤ 6 tiles with a clear line, led like a laser (t = d / 800); grenade at 2-5 tiles with a clear line, aimed at
+**Bot use** (same perception and reaction as the laser): ricochet at ≤ 5 tiles with a clear line, led like a laser (t = d / 800; direct fire only, bots don't plan bank shots); missile at
+≤ 5 tiles with a clear line, led like a laser (t = d / 800); grenade at 2-6 tiles with a clear line, aimed at
 the led point (t = d / 400); mine when an enemy is behind within 6 tiles and outside its own base zone.
 
 ### Mines can't stall a base
@@ -170,8 +190,8 @@ death (5 min more = draw).
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`
 (out-run at 0.9 x 240), `v_c = 0.9 x 160 = 144`, A = 3 runners, defenders engaged `n_d = 1.5 x 20 / (15 + w)`
-(more pen time = fewer defenders), `DPS = 30 x 0.45 + 15.1 = 28.6` (special mean after owner rules 14-15),
-escorts absorb 40%: `λ = n_d x 28.6 x 0.6 / 100` (0.257/s at w = 5).
+(more pen time = fewer defenders), `DPS = 30 x 0.45 + 14.9 = 28.4` (special mean after owner rules 14-17),
+escorts absorb 40%: `λ = n_d x 28.4 x 0.6 / 100` (0.256/s at w = 5).
 
 | Arena (normal / carrier route cost) | w = 0 | **w = 5** | w = 30 |
 |---|---|---|---|
@@ -191,10 +211,10 @@ wait. The end board after the match shows captures, returns and kills per weapon
 
 1. `SKIMMER_PHYS` has speed 240, carrier factor 2/3, carry 200, cap 480; release = 0 speed the next tick.
 2. Carrier against a conveyor: speed ≤ 0; a ship against one: 40 px/s.
-3. Laser 800 px/s; bounce walls reflect lasers and missiles; ricochet is an 800 px/s projectile (24 dmg, ≤ 10 bounces off `#`/`%`, 352 px a leg, 3.0 s life, no self-hits); grenade 400 px/s, bursts on enemy/wall/aimed point, 16 wall-blocked shrapnel.
+3. Laser 800 px/s; bounce walls reflect lasers and missiles; ricochet is an 800 px/s projectile (24 dmg, ≤ 10 bounces off `#`/`%`, 288 px a leg, 3.0 s life, no self-hits); grenade 400 px/s, bursts on enemy/wall/aimed point, 16 wall-blocked shrapnel.
 4. Special constants as the table; closed-form DPS within ±15% of the mean with the strafing hit model.
-5. Bot hit chance per skill matches the table ±0.03; Normal at 8 tiles in 0.40-0.50.
-6. Shield 3.0 s from leaving the pen ≥ the Normal duel at 4 tiles (1.57 s); pen wait honoured (0-30, default 5).
+5. Bot hit chance per skill matches the table ±0.03; Normal at 5 tiles in 0.40-0.50.
+6. Shield 3.0 s from leaving the pen ≥ the Normal duel at 3 tiles (1.76 s); pen wait honoured (0-30, default 5).
 7. No mine in your own base zone; team cap 8.
 8. Captures formula at w = 5 within 2-6 on each v2 arena (step 4 recomputes with its route costs).
 
@@ -235,7 +255,7 @@ Arena 1 has no teleporters and no `n`; arena 2 adds nothing beyond those two.
 3. `carrier` ≤ 1.5 x `normal`.
 4. **Captures, v2 formula** (update `captures()` to it):
    `C(w) = 20 x (3 x 60 / (normal x 32/216 + 4 + w) x 0.3) x exp(-λ(w) x carrier x 32/144)`,
-   `λ(w) = 1.5 x 20/(15 + w) x 28.6 x 0.6 / 100` (28.6 after owner rules 14-15; was 27.4). **Gate: 2 ≤ C(5) ≤ 6**; print C(0) and C(30). Worked: normal 40 /
+   `λ(w) = 1.5 x 20/(15 + w) x 28.4 x 0.6 / 100` (28.4 after owner rules 14-17; was 27.4). **Gate: 2 ≤ C(5) ≤ 6**; print C(0) and C(30). Worked: normal 40 /
    carrier 52 -> 4.2; the v1 layouts give 5.1 and 5.7, so aim the way home at a carrier cost of about 50-58.
    Arena 2: neutral stand to your stand (carrier field) ≥ 15.
 5. **Spawn safety.** Spawns 3-6 tiles from their own stand. Low walls and space don't stop shots, so cover must be
@@ -243,10 +263,10 @@ Arena 1 has no teleporters and no `n`; arena 2 adds nothing beyond those two.
 6. **Bounce-wall gate.** No bounce-wall bank shot reaches a base zone (6 tiles round a stand, spawns included) from
    outside it. Test: for each bounce-wall face, reflect every base-zone tile B across the face line (B'); a violation
    is any open tile S outside that zone where the line S -> B' crosses the face, both legs are clear on the shot
-   mask, and |S B'| ≤ 11 tiles (laser range). Count must be 0.
-7. **Lines of fire** (shot mask; the half-screen is 21 x 12 tiles). Along the shortest route: the longest straight
-   clear stretch ≤ 14 tiles; at least one ≥ 10 per half (seeker lane); every route tile within 4 tiles of a `#` or
-   `%` (cover and ricochet corners; low walls don't count); ≤ 60% of the route tiles within 11 tiles of the enemy
+   mask, and |S B'| ≤ 9 tiles (laser range). Count must be 0.
+7. **Lines of fire** (shot mask; owner rule 17: the half-view is 7.5 x 4.2 tiles, laser range 9). Along the shortest route: the longest straight
+   clear stretch ≤ 12 tiles (range + 3); at least one ≥ 6 per half (a duel lane at the 5-tile reference); every route tile within 4 tiles of a `#` or
+   `%` (cover and ricochet corners; low walls don't count); ≤ 60% of the route tiles within 9 tiles of the enemy
    stand have a clear line to it.
 8. Pieces exactly as the teaching table (a test reads the grid).
 9. **Pens:** one per team, 3 x 3 to 4 x 4, closed by `#` and edge, behind your own spawns, not on any route, ≥ 3
