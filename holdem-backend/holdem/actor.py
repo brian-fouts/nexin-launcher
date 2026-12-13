@@ -88,17 +88,15 @@ class TableActor:
             "host": g.host_id, "settings": g.opts.public(), "schedule": g.schedule, "menus": g.menus(),
             "log": g.log.lines[-500:], "chat": g.chat.recent(), "now": self.clock()})
         if role != seat.role:
-            await consumer.send_json({"type": "notice", "message": "The table is full or the game has started: "
-                                                                   "you're watching."})
+            await consumer.send_json({"type": "notice", "message": "You're not at this table: you're watching."})
         self._wake.set()
         await self.flush()
         return role
 
-    async def disconnect(self, consumer) -> str | None:
+    async def disconnect(self, consumer) -> None:
         self.sockets.pop(consumer.channel_name, None)
-        freed = self.game.disconnect(consumer.channel_name, self.clock())
+        self.game.disconnect(consumer.channel_name, self.clock())
         await self.flush()
-        return freed
 
     async def command(self, consumer, msg: dict):
         kind = msg.get("type") if isinstance(msg, dict) else None
@@ -170,6 +168,11 @@ class TableActor:
             res = await asyncio.to_thread(self.gs.propose_rematch, self.session.session_id, seat,
                                           dict(self.session.settings), self.session.watchers_allowed,
                                           [s for _, s in watchers])
+            if res.get("tickets"):  # the matchmaker launched it at once (old lineup): everyone here goes now
+                await self._send_rematch(res, [cid for cid, _ in watchers])
+                return
+            if res.get("lobby_url"):  # the rematch fills in the launcher lobby: the proposer waits there (spec §13)
+                await consumer.send_json({"type": "redirect", "url": res["lobby_url"]})
             g.rematch = {"offer_id": res["offer_id"], "from": seat.name, "from_id": seat.identity_id,
                          "expires_at": res["expires_at"], "accepted": [seat.identity_id],
                          "accepted_names": [seat.name], "watcher_conns": [cid for cid, _ in watchers]}
@@ -182,13 +185,19 @@ class TableActor:
         offer["accepted_names"].append(seat.name)
         g.dirty = True
         if res.get("waiting"):
+            if res.get("lobby_url"):  # others still to accept: wait in the rematch's launcher lobby
+                await consumer.send_json({"type": "redirect", "url": res["lobby_url"]})
             return
+        await self._send_rematch(res, offer["watcher_conns"])  # everyone accepted: the new game at once
+
+    async def _send_rematch(self, res: dict, watcher_conns: list):
+        """Each player here gets their own ticket URL, each watcher theirs (by connection, in proposal order)."""
         tickets = res.get("tickets") or {}
         wurls = res.get("watcher_urls") or []
         for cid, c in list(self.sockets.items()):
             url = tickets.get(getattr(c.seat, "identity_id", None)) if c.seat.role == "player" else None
-            if url is None and cid in offer["watcher_conns"]:
-                i = offer["watcher_conns"].index(cid)
+            if url is None and cid in watcher_conns:
+                i = watcher_conns.index(cid)
                 url = wurls[i] if i < len(wurls) else None
             if url:
                 await c.send_json({"type": "redirect", "url": url})

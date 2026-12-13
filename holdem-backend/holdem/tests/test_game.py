@@ -1,4 +1,5 @@
-"""The game core: seating, start, clocks, sitting out, stale clicks, levels, chat/tease/emote, and the no-leak test."""
+"""The game core: seating from the launcher lobby's lineup, "starting", clocks, sitting out, stale clicks, levels,
+chat/tease/emote, and the no-leak test."""
 import json
 import random
 
@@ -6,21 +7,28 @@ import pytest
 
 from holdem.engine.cards import DECK, pretty
 from holdem.engine.errors import IllegalAction
-from holdem.game import FIRST_HAND_DELAY, Game, GameError
+from holdem.game import FIRST_HAND_DELAY, STARTING_SECONDS, Game, GameError
 from holdem.options import resolve
 from holdem.views import view_for
 
 
-def new_game(n=3, seed=1, **opts):
-    g = Game("s1", resolve({"max_players": "9", **opts}), host_id="p0", rng=random.Random(seed))
-    for i in range(n):
-        g.connect(f"c{i}", f"p{i}", f"Player{i}", "player", 0)
+def lineup(n, seats=None):
+    """The launcher lobby's lineup: n players p0.. in seats 0.. (or `seats`)."""
+    return [{"team": 0, "seat": (seats or range(n))[i], "identity_id": f"p{i}", "name": f"Player{i}"}
+            for i in range(n)]
+
+
+def new_game(n=3, seed=1, connect=None, seats=None, **opts):
+    """Everyone in the lineup connects at t=0 (or only the first `connect` of them)."""
+    g = Game("s1", resolve({"max_players": "9", **opts}), "p0", lineup(n, seats), rng=random.Random(seed))
+    for i in range(n if connect is None else connect):
+        g.connect(f"c{i}", f"p{i}", f"ticket-name{i}", "player", 0)
     return g
 
 
 def started(n=3, **kw):
     g = new_game(n, **kw)
-    g.command("c0", {"type": "start"}, 0)
+    assert g.state == "playing"
     g.tick(FIRST_HAND_DELAY)
     return g
 
@@ -41,24 +49,53 @@ def act(g, kind, now, amount=None):
                                      "amount": amount}, now)
 
 
-def test_seating_host_start_and_full_table_autostart():
-    g = new_game(2)
-    with pytest.raises(GameError):
-        g.command("c1", {"type": "start"}, 1)  # only the host
-    g2 = Game("s2", resolve({"max_players": "3"}), host_id="p0", rng=random.Random(2))
-    for i in range(3):
-        g2.connect(f"c{i}", f"p{i}", f"P{i}", "player", 0)
-    assert g2.state == "playing"
-    assert g2.connect("c9", "p9", "Late", "player", 1) == "watcher"  # can't sit any more
-    one = new_game(1)
-    with pytest.raises(GameError):
-        one.command("c0", {"type": "start"}, 0)
+def test_seats_and_names_come_from_the_lineup():
+    g = new_game(3, seats=[4, 1, 7])
+    assert {i: p["seat"] for i, p in g.players.items()} == {"p0": 4, "p1": 1, "p2": 7}
+    assert g.state == "playing" and sorted(g.table.seats) == [1, 4, 7]
+    assert {st.name for st in g.table.seats.values()} == {"Player0", "Player1", "Player2"}  # lineup, not ticket names
+    assert set(g.colors) == {"p0", "p1", "p2"}
 
 
-def test_leaving_before_the_start_frees_the_seat():
-    g = new_game(3)
-    assert g.disconnect("c2", 1) == "p2"
-    assert "p2" not in g.players
+def test_starting_until_every_lineup_player_is_here():
+    g = new_game(3, connect=2)
+    assert g.state == "starting" and g.table is None
+    assert g.next_wake(0) == STARTING_SECONDS
+    g.tick(STARTING_SECONDS - 0.1)
+    assert g.state == "starting"
+    g.connect("c2", "p2", "x", "player", 1)
+    assert g.state == "playing" and not g.away  # everyone here: plays at once
+
+
+def test_starting_runs_out_after_10_s_and_the_absent_player_sits_out_until_they_come():
+    g = new_game(3, connect=2, action_seconds=10)
+    g.tick(STARTING_SECONDS)
+    assert g.state == "playing"
+    absent = g.players["p2"]["seat"]
+    assert g.table.seats[absent].status == "sitting_out" and "p2" in g.away
+    g.tick(STARTING_SECONDS + FIRST_HAND_DELAY)
+    g.connect("c2", "p2", "x", "player", STARTING_SECONDS + FIRST_HAND_DELAY + 1)
+    assert g.table.seats[absent].status == "active" and "p2" not in g.away
+
+
+def test_never_starts_with_nobody_there():
+    g = new_game(3, connect=0)
+    assert g.next_wake(0) is None
+    g.tick(10_000)
+    assert g.state == "starting"  # the SDK ends it "game abandoned" after 60 s (nexin._on_close)
+
+
+def test_no_host_start_no_waiting_table_and_strangers_only_watch():
+    g = new_game(3, connect=2)
+    with pytest.raises(GameError):
+        g.command("c0", {"type": "start"}, 1)  # no Start in the game: the launcher lobby started it
+    assert g.state == "starting"
+    assert g.connect("c9", "p9", "Late", "player", 1) == "watcher"  # not in the lineup
+    g.disconnect("c1", 2)
+    assert "p1" in g.players  # leaving while starting keeps the seat (locked roster, Resume)
+    v = view_for(g, g.conns["c0"])
+    assert v["state"] == "starting" and {s["status"] for s in v["seats"]} == {"starting"}
+    assert all("cards" not in s for s in v["seats"])
 
 
 def test_first_hand_after_the_draw_and_blinds_posted():
@@ -190,11 +227,10 @@ def _cards_in(text: str) -> set:
 def test_no_card_reaches_anyone_before_it_is_public(seed):
     rng = random.Random(seed)
     n = rng.randint(2, 6)
-    g = Game("s", resolve({"starting_chips": 300, "action_seconds": 10}), host_id="p0", rng=random.Random(seed))
+    g = Game("s", resolve({"starting_chips": 300, "action_seconds": 10}), "p0", lineup(n), rng=random.Random(seed))
+    g.connect("w", "watch", "Watcher", "watcher", 0)
     for i in range(n):
         g.connect(f"c{i}", f"p{i}", f"Player{i}", "player", 0)
-    g.connect("w", "watch", "Watcher", "watcher", 0)
-    g.command("c0", {"type": "start"}, 0)
     now = 0.0
     for _ in range(3000):
         if g.state == "ended":

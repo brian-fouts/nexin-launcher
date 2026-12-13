@@ -1,5 +1,10 @@
 """One game (= one matchmaker session): seating, the table, the clocks, chat, the action log and reactions.
 
+Every game comes from the launcher lobby's lineup (docs/matchmaker-spec.md §13): the players and their seats are fixed
+at creation; there is no waiting table, no host Start and no Invite here. "starting" lasts until every lineup player
+has connected, or STARTING_SECONDS after the first one did (an absent player starts sitting out, check-fold), then
+the game plays.
+
 Synchronous and deterministic given `now` and the RNG; the async actor (actor.py) feeds it commands and the clock
 and sends what it produces. Nothing here does I/O.
 """
@@ -21,6 +26,7 @@ RUNOUT_PAUSE = 1.5  # per street when everyone is all in
 SHOWDOWN_PAUSE = 4.0  # after a showdown, before the next hand
 BETWEEN_HANDS = 2.0  # after a hand won without a showdown
 FIRST_HAND_DELAY = 3.0  # shows the draw for the button
+STARTING_SECONDS = 10.0  # "Starting..." waits at most this long after the first player for the rest (CTO F3)
 
 
 class GameError(Exception):
@@ -36,14 +42,19 @@ class Conn:
 
 
 class Game:
-    def __init__(self, session_id: str, options: Options, host_id: str, rng: random.Random | None = None):
+    def __init__(self, session_id: str, options: Options, host_id: str, lineup: list,
+                 rng: random.Random | None = None):
+        """`lineup`: the launcher lobby's humans [{team, seat, identity_id, name}] (validated by the SDK)."""
         self.session_id = session_id
         self.opts = options
         self.host_id = host_id
         self.rng = rng or random.SystemRandom()
-        self.state = "waiting"  # waiting | playing | ended
-        self.players: dict = {}  # identity -> {"seat", "name"} (seated players, in join order)
+        self.state = "starting"  # starting | playing | ended
+        # identity -> {"seat", "name", "joined"}: the lineup's players in their lobby seats, in lineup order
+        self.players: dict = {e["identity_id"]: {"seat": e["seat"], "name": e["name"], "joined": i}
+                              for i, e in enumerate(e for e in lineup if not e.get("bot"))}
         self.colors: dict = {}
+        self.starting_deadline = None  # set when the first player connects
         self.conns: dict = {}
         self.away: set = set()  # identities put in check-fold mode by a disconnect
         self.table: Table | None = None
@@ -67,6 +78,7 @@ class Game:
         self.rematch = None
         self._deck: list = []
         self._stacks_before: dict = {}
+        self._recolor()
 
     # ------------------------------------------------------------------ people
     def player_conns(self, identity) -> list:
@@ -84,16 +96,12 @@ class Game:
         self.colors = colors.assign([(i, p["name"]) for i, p in order])
 
     def connect(self, conn_id: str, identity: str, name: str, role: str, now: float) -> str:
-        """Returns the role this connection gets (a player who can't sit any more watches)."""
+        """Returns the role this connection gets (only the lineup's players play; the SDK already refuses others)."""
         if role == "player" and identity not in self.players:
-            free = [s for s in range(self.opts.max_players) if s not in {p["seat"] for p in self.players.values()}]
-            if self.state == "waiting" and free:
-                self.players[identity] = {"seat": self.rng.choice(free), "name": name, "joined": now}
-                self._recolor()
-                self.log.add("join", f"{name} sits down", now, seat=self.players[identity]["seat"])
-            else:
-                role = "watcher"
+            role = "watcher"
         first = not any(c.identity_id == identity for c in self.conns.values())
+        if role == "player" and first and self.state == "starting":
+            self.log.add("join", f"{self.players[identity]['name']} sits down", now, seat=self.seat_of(identity))
         self.conns[conn_id] = Conn(conn_id, identity, name, role)
         # Back from a disconnect: leave the check-fold mode the disconnect put them in (not one they chose).
         if role == "player" and identity in self.away and self.table is not None:
@@ -104,22 +112,19 @@ class Game:
         if role == "watcher" and identity not in self.players and first:
             self.log.add("join", f"{name} is watching", now)
         self.dirty = True
-        if self.state == "waiting" and len(self.players) >= self.opts.max_players:
-            self.start(now, by=None)
+        if self.state == "starting" and role == "player":
+            if self.starting_deadline is None:
+                self.starting_deadline = now + STARTING_SECONDS
+            if all(self.player_conns(i) for i in self.players):
+                self.start(now)
         return role
 
-    def disconnect(self, conn_id: str, now: float) -> str | None:
-        """Returns the identity whose seat was given up (before the start, a player who leaves frees the seat)."""
+    def disconnect(self, conn_id: str, now: float) -> None:
+        """The seat stays the player's (locked roster: the launcher offers Resume)."""
         c = self.conns.pop(conn_id, None)
         if not c:
-            return None
+            return
         self.dirty = True
-        if c.role == "player" and self.state == "waiting" and not self.player_conns(c.identity_id) \
-                and c.identity_id in self.players:
-            p = self.players.pop(c.identity_id)
-            self._recolor()
-            self.log.add("join", f"{p['name']} left", now)
-            return c.identity_id
         # Owner: a disconnected player goes into check-fold mode (stays in until it costs extra chips).
         if c.role == "player" and self.state == "playing" and self.table is not None \
                 and not self.player_conns(c.identity_id):
@@ -127,16 +132,12 @@ class Game:
             if seat is not None and seat in self.table.seats and self.table.seats[seat].status == "active":
                 self.away.add(c.identity_id)
                 self._engine_simple(self.table.sit_out(seat), now)
-        return None
 
     # ------------------------------------------------------------------ start
-    def start(self, now: float, by: str | None) -> None:
-        if self.state != "waiting":
-            raise GameError("The game already started.")
-        if by is not None and by != self.host_id:
-            raise GameError("Only the host can start the game.")
-        if len(self.players) < 2:
-            raise GameError("At least 2 players are needed.")
+    def start(self, now: float) -> None:
+        """Starting -> playing (everyone is here, or the starting wait ran out). Absent players sit out."""
+        if self.state != "starting":
+            return
         seated = sorted(self.players.items(), key=lambda kv: kv[1]["seat"])
         deck = self._shuffled()
         draw = {p["seat"]: deck[i] for i, (_, p) in enumerate(seated)}
@@ -145,6 +146,11 @@ class Game:
         self.table = Table([Seat(p["seat"], i, p["name"], self.opts.starting_chips) for i, p in seated],
                            sb=lvl["sb"], bb=lvl["bb"], ante=lvl["ante"], button=button)
         self.state, self.started_at, self.just_started = "playing", now, True
+        self.starting_deadline = None
+        for ident, p in seated:  # not here yet: check-fold until they connect (as after a disconnect)
+            if not self.player_conns(ident):
+                self.away.add(ident)
+                self.table.sit_out(p["seat"])
         self.next_hand_at = now + FIRST_HAND_DELAY
         every = f"every {self.opts.blind_minutes:g} min" if self.opts.blind_minutes else "never"
         self.log.add("start", f"— Game on: {len(seated)} players, {self.opts.starting_chips} chips each, "
@@ -161,10 +167,14 @@ class Game:
 
     # ------------------------------------------------------------------ clock
     def next_wake(self, now: float) -> float | None:
+        if self.state == "starting":
+            return None if self.starting_deadline is None else max(0.0, self.starting_deadline - now)
         times = [t for t in (self.next_hand_at, self.deadline, self.step_at) if t is not None]
         return max(0.0, min(times) - now) if times and self.state == "playing" else None
 
     def tick(self, now: float) -> None:
+        if self.state == "starting" and self.starting_deadline is not None and now >= self.starting_deadline:
+            self.start(now)  # someone is here (the deadline is set by the first connect): never a game with nobody
         if self.state != "playing":
             return
         t = self.table
@@ -294,9 +304,6 @@ class Game:
             return
         if c.role != "player":
             raise GameError("Watchers can chat and react, not play.")
-        if kind == "start":
-            self.start(now, by=c.identity_id)
-            return
         seat = self.seat_of(c.identity_id)
         t = self.table
         if t is None or seat is None or seat not in t.seats:

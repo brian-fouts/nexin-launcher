@@ -33,7 +33,7 @@ def view_for(game, conn) -> dict:
     if t is None:
         for ident, p in sorted(game.players.items(), key=lambda kv: kv[1]["seat"]):
             seats.append({"seat": p["seat"], "name": p["name"], "color": game.color_of(ident),
-                          "stack": game.opts.starting_chips, "status": "waiting", "connected": ident in connected,
+                          "stack": game.opts.starting_chips, "status": "starting", "connected": ident in connected,
                           "host": ident == game.host_id, "you": p["seat"] == me})
     else:
         live_hand = h is not None

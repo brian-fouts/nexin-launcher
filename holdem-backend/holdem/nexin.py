@@ -1,36 +1,44 @@
-"""Hold'em's link to the matchmaker (nexin_game SDK, docs/matchmaker-spec.md §9): 2–9 players, watchers, locked
-roster (a disconnected player keeps their seat; the launcher offers Resume)."""
+"""Hold'em's link to the matchmaker (nexin_game SDK, docs/matchmaker-spec.md §9, §13): 2–9 players, watchers, locked
+roster (a disconnected player keeps their seat; the launcher offers Resume). The table fills in the launcher lobby:
+one list of `max_players` seats, no bots, at least 2 players, starts by itself when full (or when the host Starts)."""
 import os
 import threading
 
 from django.conf import settings
 
-from nexin_game import GameServer, MatchmakerClient
+from nexin_game import GameServer, MatchmakerClient, SessionRefused
 
 from .game import Game
 from .options import SCHEMA, resolve
 
 WATCHERS_MAX = 20
+LOBBY = {"teams": ["Players"], "seats_setting": "max_players", "bots": "none", "min_humans": 2,
+         "auto_start_when_full": True}
 _lock = threading.Lock()
 _server: GameServer | None = None
 
 
 def _on_create(session):
-    session.data["game"] = Game(session.session_id, resolve(session.settings), session.creator_id)
+    if not session.lineup:  # Hold'em only starts from the launcher lobby: the lobby seats the players
+        raise SessionRefused("Hold'em starts from the launcher lobby.")
+    session.data["game"] = Game(session.session_id, resolve(session.settings), session.creator_id, session.lineup)
 
 
 def _on_close(session, reason):
-    """The matchmaker closed the session (nobody connected for 15 minutes)."""
+    """The session ended without the game deciding: nobody connected for 15 minutes, or nobody of the lineup came
+    within 60 s (F3). The table's actor sees the game ended and stops on its own."""
     g = session.data.get("game")
     if g and g.state != "ended":
         g.state = "ended"
         g.result = {"reason": reason, "places": []}
+        g.dirty = True
 
 
 def build(client: MatchmakerClient) -> GameServer:
     return GameServer(client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL,
                       control_url=settings.CONTROL_URL, players=(2, 9), watchers_max=WATCHERS_MAX, roster="locked",
-                      connect_path="/", on_create=_on_create, on_close=_on_close, settings_schema=SCHEMA)
+                      connect_path="/", on_create=_on_create, on_close=_on_close, settings_schema=SCHEMA,
+                      lobby=LOBBY)
 
 
 def get() -> GameServer:
