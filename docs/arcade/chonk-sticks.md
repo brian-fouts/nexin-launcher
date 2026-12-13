@@ -1905,7 +1905,7 @@ would remove the 19 s lockout and keep the chaos. It is a new mechanic: game-dev
   countdown sits in the bottom status, also with the shop open. HUD size unchanged; no console errors.
 - With 1 hook-length level, a hook from your river edge reaches an enemy on the back line half a screen above or
   below; at level 5 almost every throw bounces off the enemy back wall; every level visibly longer than the last; at
-  level 20 a full-length hook bounces several times and comes back in ~8 s (stopwatch on a live throw); Bouncy still
+  hook length 20 + hook speed 20 a full-length hook bounces several times, the chain follows the bounces, and it is home in ~8 s (stopwatch on a live throw); Bouncy still
   makes it longer at level 20; >= 30 fps with several level-20 hooks in flight.
 - [AD4] Live 1280x720 screenshots (art-director): alive, dead with the shop open, dead with the shop closed: no
   screen-space text over the map in any; the score header in the top bar; the Hook tile part-filled while cooling and in
