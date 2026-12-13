@@ -179,3 +179,42 @@ def test_the_yard_is_the_plot_its_wall_band_and_its_gate_stubs_on_every_layout()
             assert m.yard_of(cx, py + ph + bling.ROAD_STUB - 1) == k  # in a gate stub
             assert m.yard_of(px + 100, py - bling.ROAD_STUB + 10) is None  # beside the stub, open ground
             assert m.yard_of(cx, py - bling.ROAD_STUB - 10) is None  # past the stub
+
+
+def test_an_army_marching_past_in_the_wall_band_does_not_pull_the_defenders():
+    """GD review of G3, fix 1: an enemy in the wall band is a raider only while it attacks something of the yard's
+    owner (with AGGRO 475 a march 75 u past the wall spreads 48 u, into the 52 u band)."""
+    g = game()
+    px, py, pw, ph = g.plot_rect("p0")
+    d = grunt(g, "p0", *g.p["p0"]["rally"])
+    g.command("p0", {"act": "stop", "ids": [d["id"]]})
+    spot = (px - bling.YARD_BAND + 10, py + ph - 150)  # in the band, along the left wall, far from the gates
+    marchers = [grunt(g, "p1", spot[0], spot[1] - 30 * k) for k in range(3)]
+    for m in marchers:
+        # walking along the wall, no target (lock: they don't pick one in this test)
+        m["route"][:], m["hold"], m["tgt"], m["lock"] = [(m["x"], m["y"] - 300)], False, None, 10 ** 9
+    g._index()
+    assert all(g.map.band_of(m["x"], m["y"]) == (g.p["p0"]["home"], False) for m in marchers)
+    assert "p0" not in g.raiders
+    run_units(g, 1.5)
+    assert d["tgt"] is None and d["hold"] and bling.dist(d["x"], d["y"], *g.p["p0"]["rally"]) < 10
+
+
+def test_a_grunt_in_the_band_attacking_one_of_yours_counts():
+    """The band rule keys on the target: a grunt in the band hitting one of your grunts counts as a raider."""
+    g = game()
+    px, py, pw, ph = g.plot_rect("p0")
+    mine = grunt(g, "p0", px + 20, py + ph - 150)
+    r = grunt(g, "p1", px - bling.YARD_BAND + 10, py + ph - 150)
+    r["route"][:], r["hold"], r["tgt"], r["lock"] = [(r["x"], r["y"])], True, ("u", mine["id"]), 10 ** 9
+    g._index()
+    assert [v["id"] for v in g.raiders["p0"]] == [r["id"]]
+
+
+def test_the_gate_stub_counts_without_a_target():
+    g = game()
+    px, py, pw, ph = g.plot_rect("p0")
+    r = pin(grunt(g, "p1", px + pw / 2, py - 60))
+    assert g.map.band_of(r["x"], r["y"]) == (g.p["p0"]["home"], True)
+    g._index()
+    assert [v["id"] for v in g.raiders["p0"]] == [r["id"]]

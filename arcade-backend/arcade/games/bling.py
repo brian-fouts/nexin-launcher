@@ -321,28 +321,29 @@ class Map:
 
     @staticmethod
     def _yard_rects(plot):
-        """(outer box to reject fast, [the plot grown by YARD_BAND, the four gate stubs]) as (x0, y0, x1, y1)."""
+        """(outer box to reject fast, [the four gate stubs, then the plot grown by YARD_BAND]) as (x0, y0, x1, y1)."""
         px, py, pw, ph = plot
         b, s, h = YARD_BAND, ROAD_STUB, GATE / 2
         cx, cy = px + pw / 2, py + ph / 2
-        rects = [(px - b, py - b, px + pw + b, py + ph + b),
-                 (cx - h, py - s, cx + h, py), (cx - h, py + ph, cx + h, py + ph + s),
-                 (px - s, cy - h, px, cy + h), (px + pw, cy - h, px + pw + s, cy + h)]
+        rects = [(cx - h, py - s, cx + h, py), (cx - h, py + ph, cx + h, py + ph + s),
+                 (px - s, cy - h, px, cy + h), (px + pw, cy - h, px + pw + s, cy + h),
+                 (px - b, py - b, px + pw + b, py + ph + b)]
         return (px - s, py - s, px + pw + s, py + ph + s), rects
 
     def yard_of(self, x, y):
         """The seat whose yard (x, y) is in (plot first, then wall band and gate stubs), or None on the open ground."""
         k = self.plot_of(x, y)
-        return k if k is not None else self.band_of(x, y)
+        return k if k is not None else self.band_of(x, y)[0]
 
     def band_of(self, x, y):
-        """The seat whose wall band or gate stub (x, y) is in (the yard outside the plot), else None."""
+        """(seat, in a gate stub) for the yard outside the plot that (x, y) is in: a gate stub (True) or only the wall
+        band (False); (None, False) on the open ground."""
         for k, ((ax, ay, bx, by), rects) in enumerate(self.yards):
             if ax <= x <= bx and ay <= y <= by:
-                for (x0, y0, x1, y1) in rects:
+                for i, (x0, y0, x1, y1) in enumerate(rects):
                     if x0 <= x <= x1 and y0 <= y <= y1:
-                        return k
-        return None
+                        return k, i < 4
+        return None, False
 
     def plot_of(self, x, y):
         """The seat whose plot (x, y) is in, or None on the open ground."""
@@ -627,18 +628,35 @@ class Game(BaseGame):
         for u in self.units.values():
             k = plot_of(u["x"], u["y"])
             self.plot_at[("u", u["id"])] = k
-            q = homes.get(k if k is not None else band_of(u["x"], u["y"]))
+            open_band = False
+            if k is None:
+                k, stub = band_of(u["x"], u["y"])
+                open_band = not stub
+            q = homes.get(k)
             if q is None:
                 continue
             if q == u["owner"]:
                 self.at_home.add(u["id"])
-            else:
+            elif not open_band or self._targets(u, q):
+                # GD review G3 fix 1: in the wall band only while it attacks something of the yard's owner (an army
+                # marching past the wall spreads into the band); the plot and the gate stubs count always
                 self.raiders.setdefault(q, []).append(u)
         for b in self.builds.values():
             self.plot_at[("b", b["id"])] = plot_of(b["x"], b["y"])
             q = homes.get(self.map.yard_of(b["x"], b["y"]))
             if q is not None and q != b["owner"]:
                 self.yard_builds.setdefault(q, []).append(b)
+
+    def _targets(self, u, q):
+        """True when u's current target belongs to player q (a grunt, building or the Garage of q's)."""
+        t = u["tgt"]
+        if not t:
+            return False
+        kind, ref = t
+        if kind == "g":
+            return ref == q
+        o = (self.units if kind == "u" else self.builds).get(ref)
+        return o is not None and o["owner"] == q
 
     def _defend(self, u):
         """Feedback 0a0c63eb: a grunt in its own yard goes for the nearest enemy in that yard, at any distance: grunts

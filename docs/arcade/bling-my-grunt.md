@@ -469,6 +469,12 @@ distance; a yard with enemies in it overrides `lock`. Held/queued grunts keep th
 Tick at 8 x 26 grunts (full_house, Mac, median of 5): 1.09 ms before, 1.17 ms after. AGGRO, LEASH and the grid unchanged
 (G3).
 
+**G2 fix round 1 (game-designer review of G3, 2026-12-13).** With AGGRO 475 an army marching 75 u past a wall spreads
+up to 48 u, into the 52 u band, and pulled the neighbour's home army out on almost every march. Now an enemy grunt in
+the wall band is a raider only while its target belongs to the yard's owner (a grunt, building or the Garage); the
+plot and the gate stubs count always. YARD_BAND stays 52. `Map.band_of` returns (seat, in a gate stub). Tick at
+8 x 26 grunts (after G3): 4.03 ms before, 4.01 ms after.
+
 **G3 built (level-designer, 2026-12-13).** `bling.py`: AGGRO 475, SIGHT grunt 300, LEASH 712 from the grunt's
 `leave` point (set when it takes a target off its route or spot; cleared when it is back within 40 u of it or as
 close to its goal; reset by a new order or Stop), checked every tick, not at home. [GD6/BG4] `_visible(pid)`: one
