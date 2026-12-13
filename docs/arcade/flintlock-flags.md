@@ -1104,6 +1104,10 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    gun, buffs, shield, flag, firing); test the exact keys. [FD3] dead gunners stay inert in every world loop; tests: a
    body on a power-up or on the enemy flag picks up nothing; `command()` ignores move, fire, jump and use from a dead
    player, while the respawn gun pick and the shop still work.
+   **Done 2026-12-13 (server only):** `view()` drops the `me.alive` gate from `seen_g`/`near`; bodies go out as
+   `_body(g)` = `{id, n, tm, x, y, a, dead: 1}`; `command()` from a dead player clears move/aim/fire/goal and only
+   runs `buy`/`gun`. World loops already skipped the dead (tests now guard it). Ship together with step 3: until the
+   client knows `dead: 1`, a body would draw as a standing gunner.
 2. **Directional legs for walk-and-shoot** (art-director brief -> artist -> art-director review; arcade-frontend). [AD5]
    The server sets `g.a` to the aim every tick, so forward run/walk legs alone slide or moonwalk. The brief picks
    either directional leg clips on the `@legs` mask (CC0/Mixamo rifle strafe left/right, run backward, walk variants

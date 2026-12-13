@@ -523,6 +523,17 @@ class Game(BaseGame):
         if not g or not isinstance(msg, dict):
             return
         g.seen = self.t
+        if not g.alive:
+            # FD3: a body is inert: no move, aim, fire, jump or use; only the respawn screen's gun pick and the shop
+            g.mx = g.my = 0.0
+            g.fire = False
+            g.goal = None
+            act = msg.get("act")
+            if act == "buy":
+                self.buy(pid, msg.get("item"))
+            elif act == "gun":
+                self.swap(pid, msg.get("gun"))
+            return
         g.mx, g.my = num(msg.get("mx"), 0, -1, 1), num(msg.get("my"), 0, -1, 1)
         if "ax" in msg:
             g.ax = num(msg.get("ax"), g.x, -500, self.arena.w + 500)
@@ -1386,17 +1397,20 @@ class Game(BaseGame):
         me = self.gunners.get(pid)
         fog = me is not None
 
+        # 88f19bce/FD1: a dead viewer keeps the living rules from where its body lies (x, y stay put until _spawn,
+        # _kill clears `air`, so the sight level is the ground under the body); no separate sight path
         def seen_g(g):
-            return not fog or g.team == me.team or (me.alive and self._sees(me, g)) or g.carry is not None
+            return not fog or g.team == me.team or self._sees(me, g) or g.carry is not None
 
         def near(x, y, tm=None):
             if not fog or tm == me.team:
                 return True
-            return me.alive and dist(me.x, me.y, x, y) <= VIEW and not self.arena.wall_between(me.x, me.y, x, y)
+            return dist(me.x, me.y, x, y) <= VIEW and not self.arena.wall_between(me.x, me.y, x, y)
 
         out = {
             "t": round(self.time_left), "sd": self.sudden, "score": self.score, "mercy": MERCY,
-            "p": [self._pview(g) for g in self.gunners.values() if g.alive and seen_g(g)],
+            # d09785f7: bodies stay in `p` (dead: 1, FD2 minimal keys) under the same fog until respawn
+            "p": [self._pview(g) if g.alive else self._body(g) for g in self.gunners.values() if seen_g(g)],
             "pr": [[s["id"], r1(s["x"]), r1(s["y"]), r1(s["z"]), round(s["vx"]), round(s["vy"]), round(s["vz"]),
                     s["k"], s["tm"]] for s in self.shots if near(s["x"], s["y"], s["tm"])],
             "fl": [{"tm": f["team"], "st": f["state"], "x": r1(f["x"]), "y": r1(f["y"]),
@@ -1429,6 +1443,11 @@ class Game(BaseGame):
         if jz:  # J8: only in the air (a missing jz is 0 on the client)
             p["jz"] = jz
         return p
+
+    @staticmethod
+    def _body(g):
+        """FD2: a body shows only who and where it fell (no hp, ward, gun, buffs, shield, flag or firing)."""
+        return {"id": g.pid, "n": g.name, "tm": g.team, "x": r1(g.x), "y": r1(g.y), "a": round(g.a, 2), "dead": 1}
 
     def static(self):
         """Sent once per connection: the arena, the bases, and the guns and gadgets (tooltips come from here)."""

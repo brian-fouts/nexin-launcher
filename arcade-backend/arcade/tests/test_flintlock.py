@@ -632,6 +632,162 @@ def test_walls_block_sight_and_the_view_hides_what_you_cannot_see():
     assert "a" in [p["id"] for p in g.view("b")["p"]]
 
 
+# ------------------------------------------------------------------------------------------------ dead view and bodies
+# 88f19bce (see around your body when dead), d09785f7 (bodies stay down until respawn); CTO FD1-FD3
+
+BODY_KEYS = {"id", "n", "tm", "x", "y", "a", "dead"}
+
+
+def _entry(view, pid):
+    return next((p for p in view["p"] if p["id"] == pid), None)
+
+
+def test_a_dead_player_sees_from_their_body_by_the_living_rules():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 17.5)
+    put(b, 14.5, 17.5)
+    b.firing = 5.0
+    assert _entry(g.view("a"), "b") is not None
+    g._kill(a, b, "musket")
+    v = g.view("a")
+    assert not v["me"]["alive"]
+    e = _entry(v, "b")
+    assert e is not None and "dead" not in e and e["hp"] == 100, "the killer stays in sight of the body"
+    put(b, 15.5, 7.5)  # behind Quarry's rock at columns 12-13, rows 7-8
+    put(a, 11.5, 7.5)
+    assert _entry(g.view("a"), "b") is None, "walls still hide enemies from a body"
+    put(b, 11.5 + F.VIEW / T + 1, 17.5)
+    put(a, 11.5, 17.5)
+    assert not g._sees(a, b) and _entry(g.view("a"), "b") is None, "beyond VIEW of the body: hidden"
+
+
+def test_a_death_mid_jump_leaves_the_body_on_the_ground():
+    g = game()
+    a, _ = two(g)
+    put(a, 11.5, 17.5)
+    a.air, a.z, a.jlv = True, g.arena.ground(a.x, a.y) + 40, 3.0
+    g._kill(a, None, None)
+    assert not a.air and g.jz(a) == 0 and g.sight_lv(a) == g.lv(a)
+    body = _entry(g.view("a"), "a")
+    assert set(body) == BODY_KEYS and "jz" not in body
+
+
+def test_a_body_stays_in_view_with_only_its_minimal_keys_until_respawn():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 17.5)
+    put(b, 14.5, 17.5)
+    b.carry, b.buffs["speed"], b.ward = None, 5.0, 10.0
+    g._kill(b, a, "musket")
+    for pid in ("a", "b", None):
+        body = _entry(g.view(pid), "b")
+        assert body is not None and set(body) == BODY_KEYS and body["dead"] == 1
+        assert (body["x"], body["y"]) == (F.r1(b.x), F.r1(b.y)) and body["tm"] == b.team and body["n"] == "B"
+    json.dumps(g.view("a"))
+    put(a, 11.5, 7.5)
+    b.x, b.y = 15.5 * T, 7.5 * T  # the body behind the rock: same fog as the living
+    assert _entry(g.view("a"), "b") is None
+    put(a, 11.5, 17.5)
+    put(b, 14.5, 17.5)
+    run(g, 1.0)
+    assert (b.x, b.y) == (14.5 * T, 17.5 * T), "a body never moves"
+    run(g, F.RESPAWN)
+    assert b.alive
+    e = _entry(g.view("b"), "b")
+    assert "dead" not in e and "hp" in e and (e["x"], e["y"]) == (F.r1(b.x), F.r1(b.y))
+    assert (b.x, b.y) != (14.5 * T, 17.5 * T), "respawned at a spawn, not where it fell"
+
+
+def test_a_body_takes_no_hits_and_blocks_no_shots():
+    g = game()
+    a, b = two(g)
+    g.seat("c", "C", 1)
+    g.seat("d", "D", 0)
+    c, d = g.gunners["c"], g.gunners["d"]
+    c.shield = d.shield = 0.0
+    put(a, 11.5, 17.5)
+    put(d, 12.5, 17.5)  # an ally's body (a living ally would block)
+    put(b, 13.5, 17.5)  # an enemy's body
+    put(c, 15.5, 17.5)
+    g._kill(b, None, None)
+    g._kill(d, None, None)
+    kinds = fire_once(g, a, (c.x, c.y))
+    assert c.hp == 50 and "block" not in kinds and b.hp == 0 and d.hp == 0
+    g.damage(b, 50, a, "musket")
+    put(c, 25.5, 17.5)  # out of the blast
+    g.explode(b.x, b.y, 0.0, 200, 80, 80, a, a.team, "mortar", everyone=True)
+    assert not b.alive and b.hp == 0 and b.deaths == 1 and a.kills == 0
+
+
+def test_walking_passes_over_a_body():
+    g = game()
+    a, b = two(g)
+    put(a, 11.5, 17.5)
+    put(b, 12.5, 17.5)
+    g._kill(b, None, None)
+    a.goal = None
+    g.command("a", {"mx": 1, "my": 0})
+    run(g, 0.6)
+    assert a.x > b.x + T / 2
+
+
+def test_a_body_on_a_power_up_picks_up_nothing():
+    g = game()
+    a, b = two(g)
+    p = g.power[0]
+    assert p["k"]
+    k = p["k"]
+    b.x, b.y = p["x"], p["y"]
+    g._kill(b, None, None)
+    run(g, 1.0)
+    assert p["k"] == k and not b.buffs and b.ward == 0
+
+
+def test_a_body_on_the_enemy_flag_picks_up_nothing():
+    g = game()
+    a, b = two(g)
+    b.x, b.y = g.arena.flag[a.team]  # Green's body on Red's flag
+    g._kill(b, None, None)
+    run(g, 1.0)
+    assert g.flags[a.team]["state"] == "home" and b.carry is None
+
+
+def test_the_dead_cannot_move_aim_fire_jump_or_use_but_can_shop_and_pick_a_gun():
+    g = game()
+    a, _ = two(g)
+    put(a, 11.5, 17.5)
+    a.inv["bomb"] = 1
+    a.coins = 500
+    a.mx, a.fire = 1.0, True
+    g._kill(a, None, None)
+    x, y, aim, ang = a.x, a.y, (a.ax, a.ay), a.a
+    g.command("a", {"mx": 1, "my": -1, "ax": 0, "ay": 0, "fire": True, "go": [100, 100]})
+    assert a.mx == 0 and a.my == 0 and not a.fire and a.goal is None and (a.ax, a.ay) == aim
+    g.command("a", {"act": "jump"})
+    assert not a.air
+    g.command("a", {"act": "use", "item": "bomb"})
+    assert a.inv["bomb"] == 1 and not g.shots
+    run(g, 0.5)
+    assert (a.x, a.y) == (x, y) and a.a == ang and not g.shots
+    g.command("a", {"act": "buy", "item": "tonic"})
+    assert a.inv["tonic"] == 1
+    other = next(k for k in F.GUNS if k != a.gun)
+    g.command("a", {"act": "gun", "gun": other})
+    assert a.gun == other
+
+
+def test_bots_ignore_bodies(wide_zone):
+    g = game()
+    bot, e = _bot_facing(g, 0.0)
+    assert bot.fire
+    g._kill(e, bot, "musket")
+    bot.ai["goal"] = None
+    g._bot(bot, 0.05)
+    assert not bot.fire and g._bot_look(bot) == []
+    assert "e" not in dict(bot.ai["mem"].fresh(g.t)), "a body is forgotten, not hunted"
+
+
 def test_static_and_views_are_json():
     g = game("Old Fort")
     a, b = two(g)
