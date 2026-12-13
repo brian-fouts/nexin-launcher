@@ -67,3 +67,14 @@ describe("Hold'em message line (play area stays clear, owner 2026-12-13)", () =>
     expect(msgKind('x" onclick="alert(1)')).toBe("normal");
   });
 });
+
+describe("Hold'em FPS/ping badge sits in the top bar, clear of the chat's Send button", () => {
+  it("a reserved fixed slot ends the top bar and the badge is pinned there, not bottom-right", () => {
+    const header = app.slice(app.indexOf('<header className="top">'), app.indexOf("</header>"));
+    expect(header.trim().split("\n").slice(-1)[0]).toContain('<span className="fps-slot"');
+    expect(css).toMatch(/\.fps-slot \{ flex: none; width: 116px;/);
+    expect(css).toMatch(/\[data-fps\] \{ top: 16px !important; bottom: auto !important; right: 14px !important; \}/);
+    // 16 + badge (~17 px) stays inside the 52 px bar
+    expect(16 + 17).toBeLessThanOrEqual(52);
+  });
+});

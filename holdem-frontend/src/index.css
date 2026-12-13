@@ -25,6 +25,10 @@ button { font: inherit; cursor: pointer; }
 .msg-line.warn { color: #fff; box-shadow: inset 4px 0 0 var(--red); }
 .msg-line.info { color: var(--cyan); }
 .msg-line.dismiss { cursor: pointer; }
+/* the FPS/ping badge (fpsMeter.ts mountFps, fixed to the page) sits in this reserved slot at the top bar's right end,
+   not in the bottom-right corner over the chat's Send button */
+.fps-slot { flex: none; width: 116px; height: 20px; }
+[data-fps] { top: 16px !important; bottom: auto !important; right: 14px !important; }
 .msg-link { flex: none; color: var(--orange); font-weight: 700; white-space: nowrap; }
 .brand { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 800; letter-spacing: 0.5px; }
 .brand img { height: 30px; }

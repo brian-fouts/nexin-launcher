@@ -139,6 +139,7 @@ function Header({ view, store, muted, toggleMute, toggleSide, clearNotice }: { v
         <button className="btn ghost small" onClick={toggleMute} title="Sound on/off">{muted ? "🔇" : "🔊"}</button>
         <button className="btn ghost small side-toggle" onClick={toggleSide}>💬</button>
       </div>
+      <span className="fps-slot" aria-hidden="true" />
     </header>
   );
 }
