@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
-  DT, FreeCam, grenadeAt, penText, penTitle, penLabelPos, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
+  DT, FreeCam, grenadeAt, penText, penTitle, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
   SELECT_KEY, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
   GALAXY_LAYERS, layerBytes, layerOffset, seeded,
   SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
@@ -645,11 +645,6 @@ describe("holding pen countdown (owner 2026-12-13)", () => {
     expect(penText(4.1)).toBe("Released in 5");
     expect(penText(0.2)).toBe("Released in 1");
     expect(penText(0)).toBe("Go!");
-  });
-  it("sits at the top centre of the screen, not over your ship in the middle", () => {
-    const p = penLabelPos(1280);
-    expect(p.x).toBe(640);
-    expect(p.y).toBeLessThan(40);
   });
   it("a fresh start says you are in your pen, not destroyed", () => {
     expect(penTitle(undefined, undefined).title).toBe("In your holding pen");

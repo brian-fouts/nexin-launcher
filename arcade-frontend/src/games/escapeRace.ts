@@ -35,6 +35,30 @@ export function raceLine(g: RaceView, teamNames: string[]): string {
   return "Finish order: " + order.map((t) => `${name(t)} ${g.pts?.[t] ?? 0}pt${tag(t)}`).join(" · ");
 }
 
+/** The standings as board rows (owner 2026-12-13: nothing over the play area): each team (or player, free for all)
+ *  in its colour with points / its place; none while waiting for a rival. */
+export function raceRows(g: RaceView, teamNames: string[], teamColors: string[]): { name: string; color: string; score: string; out?: boolean }[] {
+  if (g.wr) return [];
+  const ffa = g.mode === "free for all";
+  const teams = [...new Set(g.pl.map((p) => p.tm))].sort((a, b) => a - b);
+  const fin = g.fin ?? [], elim = g.elim ?? [], out = g.out ?? [];
+  const last = g.rw === "last standing";
+  const order = last ? teams : teams.slice().sort((a, b) => (g.pts?.[b] ?? 0) - (g.pts?.[a] ?? 0) || a - b);
+  return order.map((t) => {
+    const at = fin.indexOf(t);
+    const place = at >= 0 ? `✔${ORD[at]}` : elim.includes(t) ? "out" : out.includes(t) ? "down" : "";
+    return { name: ffa ? g.pl.find((p) => p.tm === t)?.n ?? "?" : teamNames[t % teamNames.length], color: teamColors[t % teamColors.length],
+      score: last ? place : `${g.pts?.[t] ?? 0}pt${place ? ` ${place}` : ""}`, out: elim.includes(t) };
+  });
+}
+
+/** The goal plaque's race line: what wins, short. */
+export function raceGoal(g: RaceView): [string, string] {
+  if (g.wr) return ["waiting for a rival", "Race"];
+  if (g.rw === "last standing") return [`${[...new Set(g.pl.map((p) => p.tm))].filter((t) => !(g.elim ?? []).includes(t)).length} left`, "Last standing"];
+  return ["finish order", "Race"];
+}
+
 /** What a finished / knocked-out player sees, or "" while racing. */
 export function raceTip(g: RaceView, me: { tm: number; bn?: boolean } | undefined): string {
   if (!me) return "";
@@ -64,4 +88,16 @@ export function levelClearText(e: { n: number; t: number; winner?: string | null
  *  too loud). Ice and polar: a soft, quiet thud (snow, monsters and arrows alike); Shroom World keeps its splash. */
 export function deathSound(sugar: boolean): { name: string; vol: number } {
   return sugar ? { name: "splash1|splash2", vol: 0.5 } : { name: "thud1|thud2", vol: 0.25 };
+}
+
+/** The escape games' boost cooldown (escape.py: 10 s recharge, 2 s burst). */
+export const BOOST_CD = 10;
+
+/** The Boost tile: lit while boosting, a cooldown sweep while recharging, off while down. */
+export function boostLook(me: { al?: boolean; bo?: number; bc?: number }) {
+  if (!me.al) return { ready: false, cool: 1, cost: "", disabled: true, on: false };
+  const bc = me.bc ?? 0;
+  if ((me.bo ?? 0) > 0) return { ready: true, cool: 0, cost: "", disabled: false, on: true };
+  if (bc > 0) return { ready: false, cool: Math.min(1, bc / BOOST_CD), cost: `${Math.ceil(bc)}s`, disabled: false, on: false };
+  return { ready: true, cool: 0, cost: "", disabled: false, on: false };
 }

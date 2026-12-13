@@ -9,6 +9,8 @@ import { bountyBoard, bountyStatus } from "./bountyHud";
 import { chonkBoard, chonkHook, chonkStatus } from "./chonkHudLogic";
 import { selectionHtml } from "./hudLogic";
 import { TOP, BOTTOM } from "./castleCamera";
+import { boostLook, raceGoal, raceRows } from "./escapeRace";
+import { blingClock, blingHint, blingUnitCells } from "./blingHud";
 
 const src = (f: string) => readFileSync(new URL(`./${f}.ts`, import.meta.url), "utf8") as string;
 
@@ -19,6 +21,10 @@ const WORLD_LABELS: Record<string, RegExp[]> = {
     /^label\(g2, ch\.bf\.map/],
   castle: [/^label\(g2, unitLabel\(u\.kind, u\.lvl\), u\.x,/],
   flintlock: [],
+  // step 3
+  bling: [/^label\(g2, `☠ \$\{bs\.n\}`, bs\.x,/, /^label\(g2, `\$\{bs\.n\}  \$\{bs\.k\}⚔`, bs\.x,/],
+  escape: [/^label\(g2, "✖", p\.b\[0\],/, /^label\(g2, how, p\.b\[0\],/, /^label\(g2, p\.n \+/, /^label\(g2, p\.rd > 0\.5 \? "ready…" : "GO!", p\.x,/],
+  skimmer: [],
 };
 
 describe("V3: no screen-space overlays in Bounty, Chonk, Castle, Flintlock", () => {
@@ -40,6 +46,23 @@ describe("V3: no screen-space overlays in Bounty, Chonk, Castle, Flintlock", () 
     expect(src("flintlock")).not.toMatch(/ff-feed|ff-banner|bannerText/);
     expect(readFileSync(new URL("./flintlock.css", import.meta.url), "utf8")).not.toMatch(/\.ff-(feed|banner)/);
     expect(src("bounty")).toMatch(/shell\.board\(boardRows\)/);
+  });
+  it("step 3: Bling's card, top line and fell banner, escape's tips, boost meter, standings, Watching and camera toast, and " +
+    "Skimmer's own message line and pen countdown are gone from the play view", () => {
+    const bling = src("bling"), escape = src("escape"), skimmer = src("skimmer");
+    expect(bling).not.toMatch(/roundRect\(cx0|grunts? selected · right-click|: watching`/);
+    expect(bling).toMatch(/hud\.units\(sel\.length \? blingUnitCells\(sel\) : null, pickOne\)/);
+    expect(bling).toMatch(/hud\.goal\(blingClock\(g\.tl - g\.t\), "Time left"\)/);
+    expect(bling).toMatch(/hud\.hint\(blingHint\(/);
+    expect(bling).toMatch(/title: fellLine \|\| "Your Garage fell"/);
+    expect(escape).not.toMatch(/Camera: Follow|label\(g2, tip|label\(g2, "Watching"|raceLine\(|boost in \$\{/);
+    expect(escape).toMatch(/const vh = h, top = 0;/);
+    expect(escape).toMatch(/hud\.bar\.update\("boost", boostLook\(me\), now\)/);
+    expect(escape).toMatch(/hud\.board\(boardList\)/);
+    expect(escape).toMatch(/hud\.hint\(tip/);
+    expect(skimmer).not.toMatch(/MessageLine|sk-msg|penLabelPos|strokeText\(tx/);
+    expect(skimmer).toMatch(/const say = \(text: string\) => \{ if \(text\) shell\.message\(text\); \}/);
+    expect(skimmer).toMatch(/notice: shell\.notice/);
   });
   it("Castle's map fills the canvas: no strips above or below for HP or the hint", () => {
     expect([TOP, BOTTOM]).toEqual([0, 0]);
@@ -105,9 +128,49 @@ describe("the moved overlays land in the HUD elements", () => {
     hud.hint("B: Build menu");
     expect(hud.writes.hint).toBe(w); // written only on change
   });
+  it("Bling's selected grunts: an icon grid in the board slot (bottom panel), +N when they don't fit, a click picks one", () => {
+    const picked: number[] = [];
+    const cells = Array.from({ length: 300 }, (_, i) => ({ id: i, icon: "🪓", hp: 0.3, gold: i === 0 }));
+    hud.units(cells, (id: number) => picked.push(id));
+    const units = dom.hud.all("hud-unit");
+    expect(units.length).toBeGreaterThan(0);
+    expect(within(units[0], "hud-board")).toBe(true);
+    expect(within(units[0], "hud-bottom")).toBe(true);
+    expect(units.at(-1)!.textContent).toMatch(/^\+\d+$/);
+    expect(units[0].classList.contains("gold")).toBe(true);
+    const w = hud.writes.board;
+    hud.units(cells.map((u) => ({ ...u })), (id: number) => picked.push(id));
+    expect(hud.writes.board).toBe(w); // same picture: no write
+    hud.units(null);
+    expect(dom.hud.all("hud-unit").length).toBe(0);
+  });
+  it("escape's tips and Skimmer's watching line use the hint row; escape's Boost tile cools like any tile", () => {
+    hud.hint("No boots: you can't steer on ice! Grab 👢");
+    expect(one("hud-hint").textContent).toContain("No boots");
+    expect(boostLook({ al: true, bc: 5, bo: 0 })).toMatchObject({ cool: 0.5, cost: "5s" });
+    expect(boostLook({ al: true, bc: 0, bo: 1 })).toMatchObject({ on: true });
+    expect(boostLook({ al: false })).toMatchObject({ disabled: true });
+  });
   it("Flintlock's feed line and banner: message line (text only) and the brass status line", () => {
     hud.message('<img src=x onerror=alert(1)> took the Red flag!', "good");
     expect(one("hud-msg-text").textContent).toContain("<img"); // shown as text, never parsed
     expect(selectionHtml({ title: "You: Musket", banner: "Protected 3" })).toContain('<div class="hud-sel-banner">Protected 3</div>');
+  });
+});
+
+describe("step 3 content helpers", () => {
+  it("escape race standings become board rows and a short goal", () => {
+    const pl = [{ tm: 0, n: "Ann" }, { tm: 1, n: "Bo" }];
+    expect(raceRows({ mode: "2 teams", rw: "finish order", pts: { 1: 5 }, fin: [1], pl }, ["Red team", "Blue team"], ["#f00", "#00f"]))
+      .toEqual([{ name: "Blue team", color: "#00f", score: "5pt ✔1st", out: false }, { name: "Red team", color: "#f00", score: "0pt", out: false }]);
+    expect(raceRows({ mode: "2 teams", wr: true, pl }, ["R", "B"], ["#f00", "#00f"])).toEqual([]);
+    expect(raceGoal({ mode: "free for all", rw: "last standing", elim: [1], pl })).toEqual(["1 left", "Last standing"]);
+  });
+  it("Bling: clock, hint and unit cells", () => {
+    expect(blingClock(125.7)).toBe("2:05");
+    expect(blingClock(-3)).toBe("0:00");
+    expect(blingHint("follow", null, 0)).toMatch(/^drag\/click to select grunts/);
+    expect(blingHint("manual", null, 3)).toMatch(/^3 selected: right-click sends them/);
+    expect(blingUnitCells([[7, 1, 0, 0, 0.5, 1, 1]])).toEqual([{ id: 7, icon: "⚔️", hp: 0.5, gold: true }]);
   });
 });

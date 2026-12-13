@@ -295,11 +295,6 @@ export function penText(rs: number): string {
   return n > 0 ? `Released in ${n}` : "Go!";
 }
 
-/** Owner 2026-12-13: the countdown goes "at the top of the screen or in the hud, not over the center where the
- *  player is": centred at the top of a w-wide view, clear of your ship. Returns the text's top-centre anchor. */
-export function penLabelPos(w: number): { x: number; y: number } {
-  return { x: w / 2, y: 14 };
-}
 
 /** The pen's message line: why you are there (a fresh start has no cause: you weren't destroyed). */
 export function penTitle(c: Cause | undefined | null, causes: Causes | undefined): { title: string; counter: string } {
@@ -1009,36 +1004,6 @@ export const MSG_TEXT: Record<string, string> = {
   portal: "Flag carriers can't use teleporters: take the long way home.",
   current: "A flag carrier can't push against a conveyor: find another way.",
 };
-
-/** The bottom HUD's one message line (owner 2026-12-13: no popups). Your own killer / cause / counter line holds while
- *  you wait in the pen (nothing overwrites it); other lines queue behind it and show for `ttl` ms each afterwards. */
-export class MessageLine {
-  private held: string | null = null;
-  private cur = "";
-  private until = 0;
-  private queue: string[] = [];
-  constructor(private readonly ttl = 4000, private readonly max = 4) {}
-  /** Your own death line: shown at once and held until release(). */
-  hold(text: string) { this.held = text; }
-  /** You left the pen: the held line goes, queued lines follow. */
-  release() { this.held = null; this.until = 0; this.cur = ""; }
-  get holding() { return this.held !== null; }
-  /** Any other line (kills, captures, picks, refusals): the newest replaces the current one unless a line is held. */
-  post(text: string, now: number, urgent = false) {
-    if (!text) return;
-    if (this.held !== null && !urgent) { this.queue.push(text); while (this.queue.length > this.max) this.queue.shift(); return; }
-    this.cur = text; this.until = now + this.ttl;
-  }
-  /** The text to show now (`suffix`: the pen countdown, after the held line). */
-  text(now: number, suffix = ""): string {
-    if (this.held !== null) return suffix ? `${this.held} · ${suffix}` : this.held;
-    if (now >= this.until) {
-      const nx = this.queue.shift();
-      if (nx !== undefined) { this.cur = nx; this.until = now + this.ttl; } else this.cur = "";
-    }
-    return this.cur;
-  }
-}
 
 /** A missile's spot `dt` s after its snapshot (it flies straight at `speed` px/s). Row: [id, x, y, a, tm]. */
 export function wispAt(w: number[], dt: number, speed: number, out: { x: number; y: number }) {

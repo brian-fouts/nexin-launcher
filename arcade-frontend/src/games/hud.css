@@ -243,6 +243,16 @@
 .hud-board-row.me span { font-weight: 700; }
 .hud-board-row.out { color: var(--hud-danger); }
 .hud-board-row.more { color: var(--hud-dim); font-style: italic; font-family: var(--hud-serif); }
+/* Bling's selected grunts as an icon grid in the board slot (was a card over the map) */
+.hud-board.units { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; }
+.hud-unit { position: relative; width: 28px; height: 28px; box-sizing: border-box; display: flex; align-items: center;
+  justify-content: center; font-size: 14px; border-radius: 2px; cursor: pointer; pointer-events: auto;
+  background: var(--hud-recess, rgba(0,0,0,.35)); box-shadow: inset 0 0 0 1px rgba(107,110,114,.4); }
+.hud-unit.gold { box-shadow: inset 0 0 0 1px var(--hud-brass-hi); }
+.hud-unit i { position: absolute; left: 3px; bottom: 2px; height: 2px; background: #51cf66; max-width: 22px; }
+.hud-unit i.mid { background: #fcc419; }
+.hud-unit i.low { background: var(--hud-danger); }
+.hud-unit.more { color: var(--hud-dim); font: italic 11px var(--hud-serif); cursor: default; }
 
 /* verbs (commandBar update ready/cool): green when ready, grey + a draining sweep while recharging */
 .cmdtile.ready { border-color: #69db7c !important; box-shadow: 0 0 0 1px #69db7c, 0 0 14px rgba(105, 219, 124, .55), inset 0 0 18px rgba(105, 219, 124, .25); }

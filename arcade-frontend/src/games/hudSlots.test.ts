@@ -328,6 +328,6 @@ describe("every slot is a fixed box (H2) and the page has no overlay toasts", ()
     const style = read("../style.css");
     expect(style).not.toMatch(/^\.(toasts|toast|lag) /m);
     for (const g of ["bounty", "chonk", "castle", "bling", "escape", "flintlock"]) expect(read(`./${g}.ts`), g).toMatch(/notice: (shell|hud)\.notice/);
-    expect(read("./skimmer.ts")).toMatch(/notice\(text: string\) \{ say\(text\)/); // Skimmer: its own HUD line
+    expect(read("./skimmer.ts")).toMatch(/notice: shell\.notice/); // Skimmer too: one message line, the HUD's (step 3)
   });
 });

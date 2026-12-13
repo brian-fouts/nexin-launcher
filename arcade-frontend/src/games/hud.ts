@@ -9,8 +9,9 @@
 // never resize (TOP_H, BAR_H) and each slot is written only when its key changes (writes.*).
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
+import { BAR_H, PAD } from "./commandBarLogic";
 import {
-  AffordTip, MessageQueue, PingGate, TipSlot, boardKey, boardRows, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
+  AffordTip, MessageQueue, PingGate, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
   resourceSlots, safeColor, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
@@ -52,6 +53,8 @@ export class Hud {
   private tipEl: HTMLDivElement;
   private hintText = "";
   private boardKey = "";
+  private unitsKeyShown = "";
+  private onPick: ((id: number) => void) | null = null;
   private boardRows: readonly ScoreRow[] | null = null;
   private boardFitShown: object | null = null;
   private goalEl = document.createElement("div");
@@ -128,6 +131,11 @@ export class Hud {
     this.bar.el.classList.add("hud-bottom");
     // the tip lives in the bottom panel's hint row (never over the world); click still dismisses it
     this.tipEl = this.bar.hint;
+    // a click on a unit cell picks it (event delegation: one listener, cells are rebuilt on change)
+    this.bar.board.addEventListener("click", (e) => {
+      const id = (e.target as HTMLElement)?.closest?.(".hud-unit")?.getAttribute("data-id");
+      if (id != null && this.onPick) this.onPick(Number(id));
+    });
     this.tipEl.onclick = () => { if (!this.tipShowing) return; clearTimeout(this.tipTimer); this.clearTip(); this.slot.expire(); };
     if (opts.onStop) this.setTiles([]);
     let store: Storage | null = null;
@@ -295,7 +303,44 @@ export class Hud {
   /** The board in the bottom panel's free cells (scoreboard, team lists, race standings): one recessed slab per row,
    *  player colour as a small swatch, your row brass-edged, eliminated rows rust. Rows that don't fit collapse into
    *  "+N more", your own row always shows (H3); never grows the panel, never an overlay. Written only on change. */
+  /** Bling's selected grunts as an icon grid in the board slot (owner 2026-12-13: it was a card over the map). Each
+   *  cell: icon, a health bar, a gold edge when it has its own orders; a click picks it (onPick). Cells beyond the
+   *  slot become a "+N" cell. null: back to the board rows. Written only on change. */
+  units(cells: readonly UnitCell[] | null, onPick?: (id: number) => void) {
+    this.onPick = onPick ?? null;
+    const fit = this.bar.boardFit;
+    const cap = unitCapacity(fit, BAR_H - 2 * PAD);
+    const key = cells ? unitsKey(cells, cap) : "";
+    if (key === this.unitsKeyShown) return;
+    this.unitsKeyShown = key;
+    this.writes.board++;
+    if (!cells) { // back to the scoreboard rows
+      this.bar.board.classList.remove("units");
+      this.boardKey = ""; this.boardRows = null;
+      this.bar.board.replaceChildren();
+      return;
+    }
+    this.bar.board.classList.add("units");
+    this.boardKey = ""; this.boardRows = null; // a later board() call redraws its rows
+    const more = cells.length > cap ? cells.length - (cap - 1) : 0;
+    const shown = more ? cells.slice(0, Math.max(0, cap - 1)) : cells;
+    const els: HTMLElement[] = shown.map((u) => {
+      const d = document.createElement("div");
+      d.className = `hud-unit${u.gold ? " gold" : ""}`;
+      d.setAttribute("data-id", String(u.id));
+      const ic = document.createElement("span"); ic.textContent = u.icon;
+      const hp = document.createElement("i");
+      hp.style.width = `${Math.round(Math.max(0, Math.min(1, u.hp)) * 10) * 10}%`;
+      hp.className = u.hp > 0.5 ? "" : u.hp > 0.25 ? "mid" : "low";
+      d.append(ic, hp);
+      return d;
+    });
+    if (more) { const m = document.createElement("div"); m.className = "hud-unit more"; m.textContent = `+${more}`; els.push(m); }
+    this.bar.board.replaceChildren(...els);
+  }
+
   board(rows: readonly ScoreRow[]) {
+    if (this.unitsKeyShown) return; // the unit grid has the slot
     const fit = this.bar.boardFit;
     if (rows === this.boardRows && fit === this.boardFitShown) return; // the same list again (per frame): no key built
     this.boardRows = rows;

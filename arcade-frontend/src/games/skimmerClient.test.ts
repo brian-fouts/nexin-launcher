@@ -7,6 +7,8 @@ import { cameraKeyOf } from "./hudLogic";
 const hudOpts: any[] = [];
 const selects: any[] = [];
 const boards: any[] = [];
+const messages: string[] = []; // the HUD's one message line (top bar)
+const hints: string[] = [];
 const tileSets: any[][] = [];
 const tileState = new Map<string, any>();
 vi.mock("../audio", () => ({ play: () => {} }));
@@ -26,7 +28,9 @@ vi.mock("./hud", () => ({
       this.bar = { el, status, update: (k: string, st: any) => tileState.set(k, st) };
     }
     setTiles(t: any[]) { tileSets.push(t); }
-    resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} cameraAvailable() {} showTip() {} destroy() {}
+    notice = (t: string) => { messages.push(t); return true; };
+    resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} board() {} hold() {} goal() {}
+    hint(t: string) { hints.push(t); } message(t: string) { messages.push(t); } clearMessage() {} cameraAvailable() {} showTip() {} destroy() {}
   },
 }));
 
@@ -60,7 +64,7 @@ beforeEach(async () => {
   vi.stubGlobal("document", dom.document);
   vi.stubGlobal("window", dom.window);
   vi.useFakeTimers();
-  sent = []; hudOpts.length = 0; tileSets.length = 0; tileState.clear(); selects.length = 0; boards.length = 0; draws.length = 0;
+  sent = []; hudOpts.length = 0; tileSets.length = 0; tileState.clear(); selects.length = 0; boards.length = 0; messages.length = 0; hints.length = 0; draws.length = 0;
   const skimmer = (await import("./skimmer")).default;
   client = skimmer({ canvas: dom.canvas, g2: ctx(), hud: dom.hud, send: (m: any) => sent.push(m), meId: "me", role: "player", toast: () => {} } as any);
 });
@@ -166,7 +170,7 @@ describe("Skimmer Skirmish client", () => {
     // every element Skimmer adds to the HUD layer lives inside the bottom panel (the top bar is the shell's, above the canvas)
     const cmdbar = dom.hud.all("cmdbar")[0] as any;
     const inPanel = (n: any) => { for (let p = n; p; p = p.parent) if (p === cmdbar) return true; return false; };
-    for (const cls of ["sk-box", "sk-msg", "sk-board"]) {
+    for (const cls of ["sk-box", "sk-pen", "sk-board"]) {
       const els = dom.hud.all(cls);
       expect(els.length, cls).toBe(1);
       expect(inPanel(els[0]), cls).toBe(true);
@@ -174,26 +178,28 @@ describe("Skimmer Skirmish client", () => {
     expect(dom.hud.children.filter((c: any) => c !== cmdbar).length).toBe(0); // no other node over the canvas
   });
 
-  const msgText = () => dom.hud.all("sk-msg")[0].textContent as string;
+  const msgText = () => messages[messages.length - 1] ?? ""; // the HUD message line's newest post
+  const penText = () => dom.hud.all("sk-pen")[0].textContent as string;
   const texts = () => { const out: string[] = []; const walk = (n: any) => { out.push(n.textContent); n.children.forEach(walk); }; walk(dom.hud); return out; };
 
-  it("v2 step 6: your killer, cause and counter go on the message line as text (never HTML), with the pen countdown", () => {
+  it("v2 step 6: your killer, cause and counter go on the pen line (bottom panel) as text (never HTML), with the countdown", () => {
     const dead = { ...meAlive, alive: false, rs: 3.2, cause: { by: "<i>Ann</i>", bt: 1, w: "bolt" } };
     client.state(view(dead), [], stat, 0);
     client.frame(400);
-    expect(msgText()).toBe("Destroyed by <i>Ann</i>'s laser. Counter: Strafe across its line · Back in 4 s");
+    expect(penText()).toBe("Released in 4 · Destroyed by <i>Ann</i>'s laser. Counter: Strafe across its line");
     expect(dom.hud.all("sk-box")[0].innerHTML ?? "").toBe("");
   });
 
-  it("v2 step 6: your killer line holds until you leave the pen; kill and capture lines don't overwrite it", () => {
+  it("one message line (owner 2026-12-13): news goes to the HUD's line while your pen line stays in the panel", () => {
     const dead = { ...meAlive, alive: false, rs: 3, cause: { by: "Ann", bt: 1, w: "bolt" } };
     client.state(view(dead), [], stat, 0);
     client.state(view(dead, [{ k: "kill", x: 1, y: 1, tm: 1, v: "Bob", by: "Ann", bt: 1, w: "bolt" },
       { k: "flag", e: "captured", tm: 0, who: "Ann", by: 1 }]), [], undefined, 100);
     client.frame(400);
-    expect(msgText()).toMatch(/^Destroyed by Ann's laser/);
-    client.state(view(meAlive), [], undefined, 200); // out of the pen: the queued news follows
-    expect(msgText()).toBe("Ann destroyed Bob (laser)");
+    expect(penText()).toMatch(/Destroyed by Ann's laser/);
+    expect(messages).toContain("Ann destroyed Bob (laser)");
+    client.state(view(meAlive), [], undefined, 200); // out of the pen: the pen line empties
+    expect(penText()).toBe("");
   });
 
   it("kill news goes on the message line as text", () => {
@@ -436,17 +442,14 @@ describe("frame path budgets (V6)", () => {
 });
 
 describe("no popups (v2 step 6, tech V7)", () => {
-  it("live verify fix 1: the lag notice in Skimmer goes to .sk-msg; main.ts has no lag banner at all (owner 2026-12-13)", async () => {
+  it("live verify fix 1: the lag notice in Skimmer goes to the HUD message line; main.ts has no lag banner at all (owner 2026-12-13)", async () => {
     const { NetMeter, lagNotice } = await import("../netMeter");
     const m = new NetMeter();
     m.state(0);
     const look = m.look(2500, true); // 2.5 s without a view
     expect(look.banner).toMatch(/^Lag: no updates/);
     lagNotice(look.banner, client);
-    const texts: string[] = [];
-    const walk = (e: any) => { if ((e.className ?? "").includes?.("sk-msg") || e.classList?.contains?.("sk-msg")) texts.push(e.textContent ?? ""); for (const c of e.children ?? []) walk(c); };
-    walk(dom.hud);
-    expect(texts.join("|")).toContain("Lag: no updates from the server for 2.5 s");
+    expect(messages.join("|")).toContain("Lag: no updates from the server for 2.5 s");
     // @ts-ignore: a Node builtin
     const { readFileSync } = await import("node:fs");
     const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8") as string;
@@ -459,10 +462,7 @@ describe("no popups (v2 step 6, tech V7)", () => {
     m.state(0);
     m.state(2600); // the next view 2.6 s later
     recoveryNotice(m.takeRecovery(), client);
-    const texts: string[] = [];
-    const walk = (e: any) => { texts.push(e.textContent ?? ""); for (const c of e.children ?? []) walk(c); };
-    walk(dom.hud);
-    expect(texts.join("|")).toContain("Back after 2.6 s of lag");
+    expect(messages.join("|")).toContain("Back after 2.6 s of lag");
     // @ts-ignore: a Node builtin
     const { readFileSync } = await import("node:fs");
     const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8") as string;

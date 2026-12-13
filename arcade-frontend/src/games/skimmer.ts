@@ -16,8 +16,8 @@ import {
   DOT, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, dmScoreText, DEATHMATCH, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
-  SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
-  wispAt, grenadeAt, penText, penTitle, penLabelPos, SFX, beltEntered, type SpecialInfo,
+  SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
+  wispAt, grenadeAt, penText, penTitle, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
@@ -93,7 +93,7 @@ export default function skimmer(c: GameCtx): GameClient {
     picked = id;
     send({ special: id });
     const row = specialRows(st?.special_ids, st?.specials, id).find((r) => r.id === id);
-    if (row) { msg.post(pickLine(row), performance.now()); paintMsg(); }
+    if (row) shell.message(pickLine(row), undefined, "pick"); // a new pick replaces the last one in place
     paintTiles();
   };
   const held = () => { if (picked && lastMe?.sp === picked) picked = null; return picked ?? lastMe?.sp; };
@@ -169,7 +169,8 @@ export default function skimmer(c: GameCtx): GameClient {
 
   // ------------------------------------------------------------------------------- bottom HUD (v2 step 6)
   // Inside the shared bottom panel's fixed-size left column (never over the map): hull (red) and energy (blue) bars,
-  // then the one message line (textContent only, S4/V7). The panel's own selection text is not used.
+  // then your pen line (killer, cause, counter and the countdown; textContent only, S4/V7). News goes on the HUD's one
+  // message line in the top bar (owner 2026-12-13: one message line only). The panel's own selection text is not used.
   const box = document.createElement("div");
   box.classList.add("sk-box");
   box.style.cssText = "display:flex;flex-direction:column;gap:6px;height:100%;font:600 12px system-ui,sans-serif;color:#e8e4da";
@@ -186,10 +187,10 @@ export default function skimmer(c: GameCtx): GameClient {
   };
   const hpBar = mkBar("#d9534a", "#4a1814");
   const enBar = mkBar("#3d7bff", "#10203f");
-  const msgEl = document.createElement("div");
-  msgEl.classList.add("sk-msg");
-  msgEl.style.cssText = "flex:1;min-height:0;overflow:hidden;font-weight:500;line-height:1.35;color:#efe8d8";
-  box.append(msgEl);
+  const penEl = document.createElement("div");
+  penEl.classList.add("sk-pen");
+  penEl.style.cssText = "flex:1;min-height:0;overflow:hidden;font-weight:500;line-height:1.35;color:#efe8d8";
+  box.append(penEl);
   shell.bar.status.style.display = "none";
   shell.bar.status.parentElement?.append(box);
   // the scoreboard: team scores and each player's captures · kills/deaths, at the bottom panel's right end (never over
@@ -282,13 +283,8 @@ export default function skimmer(c: GameCtx): GameClient {
       if (d.style.color !== col) d.style.color = col;
     }
   };
-  const msg = new MessageLine();
-  let penLeft = "";
-  const paintMsg = () => {
-    const t = msg.text(performance.now(), penLeft);
-    if (msgEl.textContent !== t) msgEl.textContent = t;
-  };
-  const say = (text: string) => { msg.post(text, performance.now()); paintMsg(); };
+  const paintPen = (t: string) => { if (penEl.textContent !== t) penEl.textContent = t; }; // only on change
+  const say = (text: string) => { if (text) shell.message(text); }; // the HUD's message line (queued, one at a time)
 
   // ------------------------------------------------------------------------------- input
   const send = (extra?: Record<string, unknown>) => {
@@ -853,15 +849,12 @@ export default function skimmer(c: GameCtx): GameClient {
     if (enBar.t.textContent !== enT) enBar.t.textContent = enT;
     if (isPlayer && st) paintTiles();
     paintMini(g);
-    // your own killer / cause / counter line: held while you wait in the pen, with the countdown after it
+    // your own killer / cause / counter line with the countdown: the pen line in the bottom panel while you wait
     if (me && !me.alive) {
       const d = penTitle(me.cause, st?.causes);
-      msg.hold(d.counter ? `${d.title}. Counter: ${d.counter}` : d.title);
-      penLeft = `Back in ${Math.max(0, Math.ceil(me.rs))} s`;
-    } else if (!me) {
-      msg.hold("Watching the whole map: WASD, arrows or drag to move, wheel to zoom, click the minimap to jump");
-    } else if (msg.holding) { msg.release(); penLeft = ""; }
-    paintMsg();
+      paintPen(`${penText(me.rs)} · ${d.counter ? `${d.title}. Counter: ${d.counter}` : d.title}`);
+    } else paintPen("");
+    shell.hint(me ? "" : "Watching the whole map: WASD, arrows or drag to move, wheel to zoom, click the minimap to jump");
   }
 
   /** Step 6: your skiff from this snapshot, replayed forward (only while alive: a respawn is the server's to show). */
@@ -1030,21 +1023,13 @@ export default function skimmer(c: GameCtx): GameClient {
       }
       g2.globalAlpha = 1;
       g2.restore();
-      // the holding pen's countdown at the top of the screen, clear of your ship (owner 2026-12-13)
-      if (g.me && !g.me.alive && mine) {
-        const pos = penLabelPos(w);
-        g2.font = "800 22px system-ui,sans-serif"; g2.textAlign = "center"; g2.textBaseline = "top";
-        g2.lineWidth = 4; g2.strokeStyle = "rgba(0,0,0,.8)"; g2.fillStyle = "#ffe9a8";
-        const tx = penText(g.me.rs);
-        g2.strokeText(tx, pos.x, pos.y); g2.fillText(tx, pos.x, pos.y);
-      }
+      // (the holding pen's countdown is on the pen line in the bottom panel: owner 2026-12-13 "or in the hud")
       perf.ms.fx = 0.9 * perf.ms.fx + 0.1 * (performance.now() - p0);
       const h0 = performance.now();
-      paintMsg(); // (a text write only when the line changes)
       perf.ms.hud = 0.9 * perf.ms.hud + 0.1 * (performance.now() - h0);
       perf.ms.total = 0.9 * perf.ms.total + 0.1 * (performance.now() - f0);
     },
-    notice(text: string) { say(text); return true; }, // arcade notices (lag recovery) go to the message line: no popups
+    notice: shell.notice, // arcade notices (lag recovery) go to the HUD message line: no popups
     destroy() {
       c.canvas.style.cursor = "";
       clearInterval(timer);

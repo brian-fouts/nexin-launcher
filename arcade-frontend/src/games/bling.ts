@@ -18,6 +18,7 @@ import { imageUnits } from "./castleBuildingsLogic";
 import { dirtFill, drawRock, groundReady } from "./chonkArt";
 import { buildMask, DRESS_MIN_LOD, forkAprons, stampsIn, type DressMask } from "./blingDressing";
 import { bandImage, blingGroundReady, dressingAtlas, grassFillBling, paintMacro, paintStamps } from "./blingGround";
+import { blingClock, blingHint, blingUnitCells } from "./blingHud";
 import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, polyArea, roadPolys, roadStride, traceRoads, type RoadPoly, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
 
 // the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
@@ -49,7 +50,6 @@ export default function bling(c: GameCtx): GameClient {
   // Plan 2026-12-08 step 3: shift+right-click queues a waypoint, a plain right-click replaces the queue
   const selected = new Set<number>();
   let drag: { x: number; y: number } | null = null;
-  let card: { x: number; y: number; per: number; ids: number[] } | null = null; // the selection card on screen
   let lastT = 0;
   const followAt = { x: 0, y: 0, n: 0 };
   let grunts: BlingGrunts | null = null;
@@ -71,6 +71,7 @@ export default function bling(c: GameCtx): GameClient {
     const ids = [...selected].filter((id) => g?.units.some((u: any) => u[0] === id));
     if (ids.length) c.send({ act: "stop", ids });
   };
+  const pickOne = (id: number) => { selected.clear(); selected.add(id); };
   let built = false;
   let fellLine = "", attackedAt = -Infinity;
   const pings: { x: number; y: number; c: number; t0: number }[] = [];
@@ -92,7 +93,9 @@ export default function bling(c: GameCtx): GameClient {
     if (!stat || !g.me || !cmd) return;
     hud.resources([{ key: "coins", icon: "💰", value: g.me.gold, rate: `+${g.me.income}/s` }, { key: "grunts", icon: "👥", value: `${g.me.have}/${g.me.count}`, title: "grunts alive / grunts you field" }]);
     const sel = (g.units ?? []).filter((u: any) => selected.has(u[0]));
-    hud.select(sel.length ? { title: `${sel.length} grunt${sel.length > 1 ? "s" : ""} selected`, rows: [
+    // the selected grunts' icon grid sits in the bottom panel's board slot (owner 2026-12-13: it was a card over the map)
+    hud.units(sel.length ? blingUnitCells(sel) : null, pickOne);
+    hud.select(g.me.out ? { title: fellLine || "Your Garage fell", text: "Watching the rest", watching: true } : sel.length ? { title: `${sel.length} grunt${sel.length > 1 ? "s" : ""} selected`, rows: [
       ["Health", `${Math.round(100 * sel.reduce((t: number, u: any) => t + u[4], 0) / sel.length)}%`],
       ["Fighting", String(sel.filter((u: any) => u[5]).length)], ["Own orders", String(sel.filter((u: any) => u[6]).length)]],
       hint: SEL_HINT }
@@ -142,12 +145,6 @@ export default function bling(c: GameCtx): GameClient {
     if (!f || !g || !stat) return;
     if (e.button === 2) { if (placing) placing = null; else order(e); return; }
     const [w, h] = [c.canvas.clientWidth, c.canvas.clientHeight], mmap = minimap(w, h);
-    if (card && e.button === 0) {
-      const i = Math.floor((mouse.x - card.x) / card.per) + 16 * Math.floor((mouse.y - card.y) / card.per);
-      if (mouse.x >= card.x && mouse.y >= card.y && mouse.x < card.x + 16 * card.per && i >= 0 && i < card.ids.length) {
-        const id = card.ids[i]; selected.clear(); selected.add(id); return;
-      }
-    }
     if (mouse.x >= mmap.x && mouse.y >= mmap.y) { manual(); cam.x = (mouse.x - mmap.x) / mmap.s * stat.size; cam.y = (mouse.y - mmap.y) / mmap.s * stat.size; return; }
     if (c.role !== "player") return;
     if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // the bands
@@ -536,25 +533,6 @@ export default function bling(c: GameCtx): GameClient {
         g2.strokeStyle = "#69db7c"; g2.lineWidth = 1.5; g2.fillStyle = "rgba(105,219,124,.12)";
         g2.fillRect(drag.x, drag.y, mouse.x - drag.x, mouse.y - drag.y); g2.strokeRect(drag.x, drag.y, mouse.x - drag.x, mouse.y - drag.y);
       }
-      card = null;
-      const sel = units.filter((u: any) => selected.has(u[0]));
-      if (sel.length) {
-        const per = 34, cols = Math.min(sel.length, 16), rows = Math.ceil(Math.min(sel.length, 32) / 16);
-        const cw = cols * per + 16, ch = rows * per + 30, cx0 = (w - cw) / 2, cy0 = h - ch - 12;
-        card = { x: cx0 + 8, y: cy0 + 22, per, ids: sel.slice(0, 32).map((u: any) => u[0]) };
-        g2.fillStyle = "rgba(14,18,24,.88)"; g2.strokeStyle = "#69db7c"; g2.lineWidth = 1.5;
-        g2.beginPath(); g2.roundRect(cx0, cy0, cw, ch, 8); g2.fill(); g2.stroke();
-        label(g2, `${sel.length} grunt${sel.length > 1 ? "s" : ""} selected · right-click sends them · click one to pick it`, w / 2, cy0 + 15, 12, "#b2f2bb");
-        sel.slice(0, 32).forEach((u: any, i: number) => {
-          const x = card!.x + (i % 16) * per, y = card!.y + Math.floor(i / 16) * per;
-          g2.fillStyle = "#1f2d22"; g2.fillRect(x + 2, y + 2, per - 4, per - 4);
-          g2.strokeStyle = u[6] ? "#ffd43b" : "#69db7c"; g2.lineWidth = 1.5; g2.strokeRect(x + 2, y + 2, per - 4, per - 4); // gold: has its own orders
-          g2.font = "16px system-ui"; g2.textAlign = "center"; g2.fillText(u[5] ? "⚔️" : "🪓", x + per / 2, y + per / 2 + 4);
-          g2.fillStyle = "#300"; g2.fillRect(x + 4, y + per - 8, per - 8, 3);
-          g2.fillStyle = u[4] > 0.5 ? "#51cf66" : u[4] > 0.25 ? "#fcc419" : "#ff6b6b"; g2.fillRect(x + 4, y + per - 8, (per - 8) * u[4], 3);
-        });
-        if (sel.length > 32) label(g2, `+${sel.length - 32}`, cx0 + cw - 18, cy0 + 15, 12, "#b2f2bb");
-      }
       // minimap: its own <= 256 px image (ground, walls), every Garage in its owner's colour (yours ringed in white),
       // grunts, pings where your Garage is hit
       const mmap = minimap(w, h), k = mmap.s / stat.size;
@@ -580,10 +558,10 @@ export default function bling(c: GameCtx): GameClient {
         g2.strokeStyle = "rgba(12,12,12,.7)"; g2.lineWidth = 3; g2.strokeRect(vx, vy, vw, vh);
         g2.strokeStyle = MINIMAP_VIEW; g2.lineWidth = 1.5; g2.strokeRect(vx, vy, vw, vh);
       }
-      // top line
-      const mins = Math.max(0, Math.floor((g.tl - g.t) / 60)), secs = Math.max(0, Math.floor(g.tl - g.t) % 60);
-      label(g2, `${mins}:${String(secs).padStart(2, "0")} · ${hud.cameraMode === "follow" ? "camera follows (C: manual)" : "arrows pan · C: follow"} · wheel zoom · Space home${placing === "rally" ? " · click where new grunts should rally" : placing ? " · placing: click (R turns, Esc cancels)" : selected.size ? ` · ${selected.size} selected: right-click sends them (shift queues) · S stop · G back to rally · Esc deselect` : " · drag/click to select grunts (F all) · click ground: rally"}`, w / 2, 24, 14);
-      if (g.me?.out) label(g2, `${fellLine || "Your Garage fell"}: watching`, w / 2, h / 2, 28, "#ff8787");
+      // the clock in the goal plaque, the instruction in the hint row (owner 2026-12-13: nothing over the map); both
+      // are written only when their text changes
+      hud.goal(blingClock(g.tl - g.t), "Time left");
+      hud.hint(blingHint(hud.cameraMode, placing, selected.size));
     },
     destroy() {
       destroyed = true;

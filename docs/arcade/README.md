@@ -155,6 +155,13 @@ Steps (test natively, one batched deploy at the end):
    opens /sugar-rush): boost tile, tips ->
    hint, standings + players -> board, drop camera toast and "Watching"), and Skimmer Skirmish (`skimmer.ts`: confirm
    its "Watching" text and minimap sit in the HUD, or move them). Same tests incl. V3.
+   Built 2026-12-13: Bling's grunt card -> `hud.units(cells, onPick)` icon grid in the board slot (click picks, "+N"
+   overflow), clock -> goal, instruction -> hint, "Your Garage fell" -> status title. Escape games: Boost tile with
+   the recharge as its cooldown, tips + WAITING_RIVAL -> hint, race standings (`raceRows`) + players -> board, race
+   type -> goal, "Watching" -> status (dim), camera toast dropped, the 44/16 px strips gone (map fills the canvas).
+   Skimmer: one message line, the HUD's (its own `MessageLine`/`.sk-msg` removed; news and notices -> top bar); the
+   pen line (countdown + killer/counter) stays in its bottom-panel box, the canvas pen countdown is gone; watching ->
+   hint; minimap and board were already in the bottom panel. Tests: `hudOverlays.test.ts`.
 4. game-dev, tower-defense-frontend: App.tsx/index.css. TD has no bars today: stat pills, wave box, speed/sound/Quit
    buttons and help legend float over a full-screen map (`.game`, `.viewport`, `.overlay` are inset:0). Add a fixed
    stone-style top bar (stats, wave, timer, buttons, message line) and a fixed bottom bar (legend, watch badge,

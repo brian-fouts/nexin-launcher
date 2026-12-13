@@ -6,13 +6,13 @@ import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLog
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripSway } from "./shroomTheme";
-import { checkpointText, deathSound, levelClearText, raceLine, raceTip } from "./escapeRace";
+import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, raceGoal, raceRows, raceTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
 import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect } from "./escapeCamera";
 import { Hud } from "./hud";
-import { worldBiggerThanScreen } from "./hudLogic";
+import { worldBiggerThanScreen, type ScoreRow } from "./hudLogic";
 import { RESEND_GAP_MS, targetDue } from "./sendRate";
 import { MarkPool } from "./groundMarksLogic";
 import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
@@ -59,8 +59,10 @@ export default function escape(c: GameCtx): GameClient {
   const maps = new Map<number, string[]>(); // level version -> map rows
   // the camera (owner: big maps scroll; "if the game world is larger than 1 screen, then I should be able to choose my
   // camera mode (follow or manual)"): the shared HUD's toggle or C; Manual pans with the arrow keys. S = stop.
-  const hud = new Hud(c, { game: "escape", camera: "follow", onStop: () => c.send({ stop: 1 }),
-    onCamera: (m) => c.toast(m === "follow" ? "Camera: Follow" : "Camera: Manual (arrow keys pan)") });
+  // (the camera toggle shows its own mode: no toast on a switch, owner 2026-12-13)
+  const hud = new Hud(c, { game: "escape", camera: "follow", onStop: () => c.send({ stop: 1 }) });
+  let boostTile: boolean | null = null; // the Boost tile is on the bar for boost levels (set once per change of rule)
+  let boardOf: unknown = null, boardList: ScoreRow[] = [];
   let cam: [number, number] | null = null;
   let camLevel = -1;
   let lastFrame = performance.now();
@@ -311,7 +313,7 @@ export default function escape(c: GameCtx): GameClient {
       // camera: whole map when it fits, else scroll (follow me / my team, or free with the arrows)
       const dt = Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;
-      const vh = h - 60, top = 44;
+      const vh = h, top = 0; // no strips: standings, players and tips are in the HUD (owner 2026-12-13)
       const s = cameraScale(w, vh, W, H, T);
       const mine = g.pl.find((p: any) => p.id === g.me?.id);
       const lead = (mine?.al ? mine : null) ?? g.pl.find((p: any) => p.al && (!g.me || p.tm === g.me.tm)) ?? g.pl.find((p: any) => p.al) ?? mine ?? g.pl[0];
@@ -522,32 +524,36 @@ export default function escape(c: GameCtx): GameClient {
         { key: "continues", icon: "❤", value: g.free ? "warm-up: wipes are free" : String(g.cont), title: "continues" },
         { key: "score", icon: "★", value: g.score }, { key: "time", icon: "⏱", value: `${g.lt.toFixed(0)}s` }]);
       const me = pl.find((p: any) => p.id === g.me?.id) as any;
+      if (!!g.rules.boost !== boostTile) {
+        boostTile = !!g.rules.boost;
+        hud.setTiles(boostTile ? [{ key: "boost", hot: "Space", label: "Boost", icon: "»", desc: "a burst of speed on ice",
+          onClick: () => c.send({ boost: 1 }) }] : []);
+      }
+      if (g !== boardOf) { // once a snapshot: race standings, then every player
+        boardOf = g;
+        boardList = [...(g.mode && g.mode !== "co-op" ? raceRows(g, TEAM_LABELS, TEAM_COLORS) : []),
+          ...g.pl.slice().sort((x: any, y: any) => y.s - x.s || x.d - y.d)
+            .map((p: any) => ({ name: p.n, color: color(p.c), score: `✖${p.d} · 🤝${p.sv}`, me: p.id === g.me?.id }))];
+      }
+      hud.board(boardList);
+      if (g.mode && g.mode !== "co-op") { const [v, l] = raceGoal(g); hud.goal(v, l); }
       hud.select(me ? { title: `${me.n}${me.al ? "" : " (down)"}`, rows: [["Falls", String(me.d)], ["Saves", String(me.sv)],
         ...(g.rules.boots ? [["Boots", me.bt ? "on" : "none"] as [string, string]] : [])],
-        hint: me.q?.length ? `${me.q.length} move${me.q.length > 1 ? "s" : ""} queued · S stops` : "click to walk · shift+click queues" } : { title: "Watching" });
+        hint: me.q?.length ? `${me.q.length} move${me.q.length > 1 ? "s" : ""} queued · S stops` : "click to walk · shift+click queues" } : { title: "Watching", watching: true });
+      let tip = "";
       if (me) {
-        let tip = "";
         if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
         else if (g.rules.skates && !me.sk && g.lvl.map.some((row: string) => row.includes("K"))) tip = "Grab the ⛸️ skates: you can't steer on mirror or fast ice without them";
         if (g.rules.sugar) tip = `Trip ${me.su}/5 ${me.su >= 4 ? "⚠ one more shroom is a bad trip!" : ""}`;
-        if (g.rules.boost && me.al) { // the boost meter, bottom left: full = ready (Space)
-          const k = 1 - Math.min(1, (me.bc ?? 0) / 10);
-          g2.fillStyle = "rgba(0,0,0,.45)"; g2.fillRect(14, h - 40, 140, 12);
-          g2.fillStyle = me.bo > 0 ? "#ffd43b" : k >= 1 ? "#51cf66" : "#868e96"; g2.fillRect(14, h - 40, 140 * (me.bo > 0 ? me.bo / 2 : k), 12);
-          label(g2, me.bo > 0 ? "BOOST!" : k >= 1 ? "Space: boost (on ice)" : `boost in ${Math.ceil(me.bc)}s`, 14, h - 46, 11, "#fff", "left");
-        }
+        if (boostTile) hud.bar.update("boost", boostLook(me), now); // the boost meter is the tile's cooldown
         const rt = raceTip(g, me);
         if (rt) tip = rt;
         else if (!me.al && g.mode === "free for all" && g.rw === "last standing") tip = "Down: out of the race";
         else if (!me.al && g.mode === "free for all") tip = "Down! You start over at the beginning";
         else if (!me.al && g.rules.milestones) tip = (g.out ?? []).includes(me.tm) ? "Your whole team is down: out of this level" : "You're down: a teammate can touch your ✖ to bring you back at your milestone";
         else if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
-        if (tip) label(g2, tip, w / 2, h - 14, 15, me.al || me.bn ? "#ced4da" : "#ff8787");
-      } else label(g2, "Watching", w / 2, h - 14, 14, "#9aa0b8");
-      if (g.mode && g.mode !== "co-op") label(g2, raceLine(g, TEAM_LABELS), 14, 46, 12, "#e9ecef", "left"); // race standings
-      g.pl.slice().sort((x: any, y: any) => y.s - x.s || x.d - y.d).forEach((p: any, i: number) => {
-        label(g2, `${p.n} · ✖${p.d} · 🤝${p.sv}`, w - 14, 46 + i * 16, 11, color(p.c), "right");
-      });
+      }
+      hud.hint(tip || (g.wr ? WAITING_RIVAL : "")); // the tips sit in the hint row (written only on change)
     },
     destroy() {
       destroyed = true;
