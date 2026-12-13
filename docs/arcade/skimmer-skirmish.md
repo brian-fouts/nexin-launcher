@@ -39,11 +39,13 @@ Code (planned):
   dodger.
 - **Every duel is short and readable.** Two Normal ships trade for about 1.6 s. The bottom HUD message line names
   your killer, the weapon and its counter, and keeps it there until you leave the holding pen.
-- **Four specials, four jobs, none best.** Missile for a heavy hit up close, ricochet laser for bank shots round
-  corners, a slow grenade that kills on a direct hit and throws shrapnel round corners, mine against chasers. Each is best somewhere and weak somewhere.
+- **Three specials, three jobs, none best** (owner rule 21: no mines, no items, no shop). Missile for a heavy hit up
+  close, ricochet laser for bank shots round corners, a slow grenade that kills on a direct hit and throws shrapnel
+  round corners. Each is best somewhere and weak somewhere. Nothing is picked up or bought: every ship has the
+  laser and the three specials from the start, and charges regenerate.
 - **The platform fights back.** Low walls block ships but not shots, bounce walls turn any shot into a bank shot,
   conveyors carry you but stop a flag carrier going against them, teleporters are shortcuts carriers can't use.
-- **CTF that never stalls:** a capture never needs your own flag home, mines can't ring a flag stand, time limit,
+- **CTF that never stalls:** a capture never needs your own flag home, time limit,
   3 captures ahead ends it, sudden death on a tie. Target 2-6 captures per 10-min match.
 
 ## Rules v2 (game-designer, step 1 of the v2 rework, 2026-12-13)
@@ -133,20 +135,19 @@ Reaction = from first sight to the first shot and to a new target. Bots use the 
 ### Special charges (owner rules 18 + 20, 2026-12-13; replaces "one special at a time" and the cooldown balance)
 
 Owner: every ship carries all the specials, the wheel cycles them, a match starts with **no charges**, each special
-regenerates at its own pace (≤ 30 s), max stacks **ricochet 3, grenade 2, missile 3** (owner). The mine was not in
-the owner's list: it is an **optional fourth** behind one switch, balanced so that dropping it changes nothing else.
+regenerates at its own pace (≤ 30 s), max stacks **ricochet 3, grenade 2, missile 3** (owner). There are **no mines**
+(owner rule 21, 2026-12-13: "there are no mines. no items. no shop"): three specials only, no switch.
 
 | Special | Regen per charge (rule 20) | Max | Refire gap | Damage per charge (best use, Normal) | Damage per alive minute (L = 15 s) |
 |---|---|---|---|---|---|
 | Ricochet laser | **5.0 s** (was 6.0) | 3 | 0.4 s | 24 x 0.955 = 22.9 | **232** |
 | Missile | **9.0 s** (was 12.5) | 3 | 0.6 s | 50 x 0.955 = 47.8 | **233** |
 | Grenade | **14.5 s** (was 25.0) | 2 | 1.0 s | 93.1 | **229** |
-| Mine (optional) | **7.0 s** (was 9.0) | 3 (and ≤ 3 live, ≤ 8 a team) | 0.5 s | 70 x 0.5 = 35.0 | **235** |
 
 - **Balance axis: damage per alive minute from each special's charges** (charges earned per alive minute x expected damage per
   charge at its best use, Normal aim, strafing reference target). With every special always in hand, the
   question is no longer "which one do I bring" but "is each charge worth its wait", so equal damage per minute
-  means no special is the one to always fire. Spread -1% .. +1% (target ±15%: PASS), with or without the mine.
+  means no special is the one to always fire. Spread -1% .. +1% (target ±15%: PASS).
   The old per-special cooldowns become the refire gap between two charges of the same special.
 - **Timers are per ship and per special**: each counts while below max and pauses at max (no banking past it).
   **Owner rule 20: on death every charge and every refill bar resets to 0, and nothing regenerates while dead or in
@@ -157,21 +158,19 @@ the owner's list: it is an **optional fourth** behind one switch, balanced so th
   6 / 12.5 / 25 / 9 s regens lose 19% / 36% / 61% / 27%: the grenade fell to 87 damage per minute against the
   ricochet's 186 (spread -38% .. +33%, FAIL) and captures rose to 6.8 at Relay Station (FAIL). The new regens put
   every special back on the same damage per alive minute: spread -1% .. +1% at L = 15, within ±15% for any
-  L from 10 to 30 s (-13% .. +10%), with or without the mine. Damage per charge and max stacks are unchanged.
+  L from 10 to 30 s (-11% .. +10%). Damage per charge and max stacks are unchanged.
 - **Opening ramp** (match start and every respawn; teaching order for new players): laser only for 5 s, then the
-  ricochet, the missile at 9 s, the grenade at 14.5 s (mine at 7 s if on). Full stacks after 15 / 27 / 29 s (mine 21 s).
-- **Captures:** specials add 11.5 DPS per defender (15.5 with the mine) to the laser's 13.5, so `DPS` in the captures
-  formula = **25.0 without mines** (C(5): Orbital Yards 4.5, Relay Station 5.4) or **29.0 with mines** (3.0 / 3.6).
-  Both within 2-6. (L = 10 s, a very bloody game, gives Relay Station 6.6 without mines: just over, and the mercy
-  rule covers it; L = 30 s gives 4.3 / 2.7.)
+  ricochet, the missile at 9 s, the grenade at 14.5 s Full stacks after 15 / 27 / 29 s.
+- **Captures:** specials add 11.5 DPS per defender to the laser's 13.5, so `DPS` in the captures formula =
+  **25.0** (C(5): Orbital Yards 4.5, Relay Station 5.4), within 2-6. (L = 10 s, a very bloody game, gives Relay
+  Station 6.6: just over, and the mercy rule covers it; L = 30 s gives 3.6 / 4.3.)
 - **Shield:** every respawn now starts with no charges, like the match start: a Normal laser duel at 4 tiles is
   `100 / (60 x 0.81)` = 2.1 s, still < 3 s. A camper with a full stock (398 damage) can burst a respawner in ~1 s once
   the shield ends; that is the cost of dying, and the spawn gate (no clear line from > 8 tiles outside the base zone)
   plus the defenders at home keep it rare. A respawner's first ricochet comes 2 s after the shield.
 - **Bot use:** bots fire the best charged special for the situation, else the laser (rule 20 makes holding charges a
   loss, so no hoarding is now also the right play): grenade at 2-5 tiles with a
-  clear line; missile at ≤ 6 tiles with a clear line; ricochet at ≤ 6 tiles (direct, led like a laser); mine when
-  an enemy is behind within 6 tiles and the spot is outside their base zone. Bots don't hoard (fire when charged),
+  clear line; missile at ≤ 6 tiles with a clear line; ricochet at ≤ 6 tiles (direct, led like a laser). Bots don't hoard (fire when charged),
   and switch selection the same way a player does (no hidden extra fire rate: refire gaps apply).
 
 Damage, speeds, ranges, bounce, blast and shrapnel rules in the table below still hold; its "cd" column is now the
@@ -184,39 +183,29 @@ refire gap above, and its "DPS at best" column is the per-shot value before the 
 | Ricochet laser (`ricochet`, owner rule 16) | **looks and flies like the laser: 800 px/s projectile (not hitscan), hit radius 3 px, 24 dmg (2 x laser)**; bounces off every full wall (`#` and `%`, angle of reflection; flies over low walls and space); **each straight leg may run 11 tiles (352 px, the laser range), the count resets at every bounce; it ends at the 11th wall hit (10 bounces), when a leg passes 352 px, or after 3.0 s in all (2400 px)**; never hurts the shooter or teammates; cd **1.5 s** | 2 tiles, P 0.955 | 24 x 0.955 / 1.5 = **15.3** | Keep reversing and stay out of corridors: it banks round corners but has travel time |
 | Missile (`seeker`, owner rule 15) | **flies straight, no homing**; 800 px/s (as fast as a laser), range 11 tiles, hit radius 3 px; **direct hit 50** (half a hull); on a plain wall: a small blast, radius 32 px, 15 at the impact point -> 3 at 32 px (to the hull), blocked by walls; reflects off bounce walls like a laser (no blast); nothing on a miss in the open; cd 3.0 s | 2 tiles, P 0.955 | 50 x 0.955 / 3.0 = **15.9** (wall blasts not counted: a small bonus) | Keep your distance and keep reversing: it is slow to reload and has travel time |
 | Grenade (`grenade`, owner rule 14) | **400 px/s** (half a laser), flies straight over low walls and space to the aimed point (≤ 7 tiles); bursts on touching an enemy ship, on a wall (`#` or `%`, no bounce) or at the aimed point; **an enemy within 16 px of the burst (grenade radius 4 + hull 12) dies at once**; otherwise **16 shrapnel pieces** fly out at once in a ring (evenly spaced, first piece along the throw), each up to 128 px, hitting the first enemy hull it crosses for **30 -> 6** (linear in distance from the burst to the hull), blocked by walls (shot mask: they pass over low walls and space); never hurts the thrower or teammates; cd **6.0 s** | 2 tiles, E 93.1 (direct hit or a hull within a tile) | 93.1 / 6.0 = **15.5** | Watch for the slow grenade and sidestep; put a wall between you and the burst |
-| Mine (`mine`) | **70 dmg** (was 65), radius 20 px, cd 2.5 s, arms 0.5 s, ≤ 3 per ship, ≤ 8 per team, seen by enemies within 3 tiles, one laser breaks it | a chaser ≥ 3.75 tiles behind (`speed x arm`), P 0.5 | 70 x 0.5 / 2.5 = **14.0** | Don't chase straight in their wake; shoot it |
 
 Owner rules 14-15 (2026-12-13) set the grenade and the missile; the cooldowns are the balance lever. Grenade
 expected damage per throw (strafing reference target, Normal aim, closed form): E = direct-kill chance x 100 +
 the rest x shrapnel, where shrapnel at hull-centre distance r is `16 x 2 asin(12/r) / 2π` pieces x `30 - 24 x
 (r-12)/128`: 51 at 1 tile, 20 at 2 tiles, 9 at 3 tiles. E = 93.1 / 86.0 / 67.5 / 48.4 at 2 / 3 / 5 / 7 tiles.
-Missile and laser share the hit model (800 px/s, R 15). Mine P 0.5: a chaser sees a mine for 96 / 240 = 0.40 s and
-needs 32 / 240 = 0.13 s to sidestep, so it dodges only when it reacts within 0.27 s: about 0.85 miss it, times
-about 0.6 that follow your line inside its life.
+Missile and laser share the hit model (800 px/s, R 15).
 
-Mean best DPS 15.2; spread -8% .. +5% (after owner rule 16) (target ±15%: PASS). Range table (Normal aim, DPS):
+Mean best DPS 15.6; spread -2% .. +2% (owner rules 16 + 21, three specials) (target ±15%: PASS). Range table (Normal aim, DPS):
 
 | Tiles | 2 | 3 | 6 | 9 | 12 |
 |---|---|---|---|---|---|
 | ricochet | 15.3 | 14.4 | 9.7 | 6.3 | 4.3 (only by a bounce) |
 | missile | **15.9** | **15.0** | **10.1** | **6.6** | 4.4 |
 | grenade | 15.5 | 14.3 | 9.7 | 0 (≤ 7) | 0 |
-| mine (chasers only) | 14.0 | 0 | 0 | 0 | 0 |
 
 Missile and ricochet share the laser's flight, so their direct-fire curves match; the missile is a few % ahead
 and hits for half a hull at once, the ricochet is the only shot that banks round a corner (up to 10 times down a
 corridor). Long range belongs to the laser. The grenade is the only one that kills in one
-hit and reaches round a corner and into groups with shrapnel. The mine is the only answer to a chaser.
+hit and reaches round a corner and into groups with shrapnel.
 
 **Bot use** (same perception and reaction as the laser): ricochet at ≤ 6 tiles with a clear line, led like a laser (t = d / 800; direct fire only, bots don't plan bank shots); missile at
 ≤ 6 tiles with a clear line, led like a laser (t = d / 800); grenade at 2-5 tiles with a clear line, aimed at
-the led point (t = d / 400); mine when an enemy is behind within 6 tiles and outside its own base zone.
-
-### Mines can't stall a base
-
-No mine within your base zone (6 tiles from your own flag stand); team cap 8; seen within 3 tiles; one laser breaks
-one. A carrier clears the 6-tile ring in 192 / 160 = 1.2 s, and the mine helps the chased side (often the carrier)
-more than the defence.
+the led point (t = d / 400).
 
 ### Special selector (no popup; owner rule 18)
 
@@ -239,14 +228,14 @@ death (5 min more = draw).
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`
 (out-run at 0.9 x 240), `v_c = 0.9 x 160 = 144`, A = 3 runners, defenders engaged `n_d = 1.5 x 20 / (15 + w)`
-(more pen time = fewer defenders), `DPS = 30 x 0.45 + 11.5 = 25.0` without mines, `+ 15.5 = 29.0` with mines (owner rules 18 + 20; specials
-earned only while alive), escorts absorb 40%: `λ = n_d x DPS x 0.6 / 100` (0.225 / 0.261 per s at w = 5).
+(more pen time = fewer defenders), `DPS = 30 x 0.45 + 11.5 = 25.0` (owner rules 18 + 20 + 21; specials earned only while alive), escorts absorb 40%:
+`λ = n_d x 25.0 x 0.6 / 100` (0.225 per s at w = 5).
 
-| Arena (normal / carrier route cost), no mines / mines | w = 0 | **w = 5** | w = 30 |
+| Arena (normal / carrier route cost) | w = 0 | **w = 5** | w = 30 |
 |---|---|---|---|
-| Orbital Yards (51.1 / 53.3) | 2.7 / 1.5 | **4.5 / 3.0** | 7.9 / 6.6 |
-| Relay Station (41.5 / 51.4) | 3.4 / 2.0 | **5.4 / 3.6** | 8.6 / 7.2 |
-| carrier cost 48 / 52 / 56 / 60 (normal 40), no mines / mines | | 6.6 / 5.4 / 4.4 / 3.6 ; 4.5 / 3.5 / 2.8 / 2.2 | |
+| Orbital Yards (51.1 / 53.3) | 2.7 | **4.5** | 7.9 |
+| Relay Station (41.5 / 51.4) | 3.4 | **5.4** | 8.6 |
+| carrier cost 48 / 52 / 56 / 60 (normal 40) | | 6.6 / 5.4 / 4.4 / 3.6 | |
 
 Gate at the default 5 s wait: 2-6 (both v2 arenas PASS, mid-band). Long waits raise captures (defence thins out); the mercy rule ends those games early.
 
@@ -264,7 +253,7 @@ wait. The end board after the match shows captures, returns and kills per weapon
 4. Special constants as the table; closed-form DPS within ±15% of the mean with the strafing hit model.
 5. Bot hit chance per skill matches the table ±0.03; Normal at 8 tiles in 0.40-0.50.
 6. Shield 3.0 s from leaving the pen ≥ the Normal duel at 4 tiles (1.57 s); pen wait honoured (0-30, default 5).
-7. No mine in your own base zone; team cap 8.
+7. No mines, items, pickups or shop exist (owner rule 21): `mine` is not a special id, and nothing refers to `can_shop`.
 8. Captures formula at w = 5 within 2-6 on each v2 arena (step 4 recomputes with its route costs).
 
 ## Arena brief v2 (v2 step 4, game-designer, 2026-12-13)
@@ -304,8 +293,8 @@ Arena 1 has no teleporters and no `n`; arena 2 adds nothing beyond those two.
 3. `carrier` ≤ 1.5 x `normal`.
 4. **Captures, v2 formula** (update `captures()` to it):
    `C(w) = 20 x (3 x 60 / (normal x 32/216 + 4 + w) x 0.3) x exp(-λ(w) x carrier x 32/144)`,
-   `λ(w) = 1.5 x 20/(15 + w) x DPS x 0.6 / 100` with DPS 25.0 (no mines) or 29.0 (mines; owner rules 18 + 20), both gated. **Gate: 2 ≤ C(5) ≤ 6**; print C(0) and C(30). Worked: normal 40 /
-   carrier 52 -> 5.4 (no mines) / 3.5 (mines); the v1 layouts give 5.1 and 5.7, so aim the way home at a carrier cost of about 50-58.
+   `λ(w) = 1.5 x 20/(15 + w) x DPS x 0.6 / 100` with DPS 25.0 (owner rules 18, 20, 21). **Gate: 2 ≤ C(5) ≤ 6**; print C(0) and C(30). Worked: normal 40 /
+   carrier 52 -> 5.4; the v1 layouts give 5.1 and 5.7, so aim the way home at a carrier cost of about 50-58.
    Arena 2: neutral stand to your stand (carrier field) ≥ 15.
 5. **Spawn safety.** Spawns 3-6 tiles from their own stand. Low walls and space don't stop shots, so cover must be
    `#`: no open tile outside the base zone and more than 8 tiles from a spawn has a clear shot line to it.
