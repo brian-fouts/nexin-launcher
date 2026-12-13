@@ -1006,6 +1006,9 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       middle of the air and snapping back to where they were like a second before impact". No 7-tile range: the aim
       point is kept on the thrower's screen (view box, no margin). The view sends each grenade's landing point and
       the client never draws it past there (`grenadeAt`), so no snap back.
+  35. Owner, 2026-12-13, verbatim: "the holding pen needs to show how much time is left until the player is
+      released". "Released in N" (whole seconds, then "Go!") drawn big over your ship in the pen (`penText`); the
+      message line says "In your holding pen" at the start instead of "Your ship was destroyed" (`penTitle`).
   - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
   - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is

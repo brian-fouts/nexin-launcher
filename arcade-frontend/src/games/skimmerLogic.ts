@@ -288,6 +288,18 @@ export function deathText(c: Cause | undefined | null, causes: Causes | undefine
   return { title: `Destroyed by a ${name}`, counter };
 }
 
+/** Owner 2026-12-13: "the holding pen needs to show how much time is left until the player is released": the
+ *  countdown drawn over your ship in the pen (whole seconds, rounded up; "Go!" as the gate opens). */
+export function penText(rs: number): string {
+  const n = Math.ceil(Math.max(0, rs) - 1e-9);
+  return n > 0 ? `Released in ${n}` : "Go!";
+}
+
+/** The pen's message line: why you are there (a fresh start has no cause: you weren't destroyed). */
+export function penTitle(c: Cause | undefined | null, causes: Causes | undefined): { title: string; counter: string } {
+  return c ? deathText(c, causes) : { title: "In your holding pen", counter: "" };
+}
+
 export function manaFrac(mana: number, max: number): number {
   return max > 0 ? Math.min(1, Math.max(0, mana / max)) : 0;
 }

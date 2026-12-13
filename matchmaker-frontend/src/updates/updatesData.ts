@@ -76,7 +76,7 @@ export const UPDATES: Record<string, Updates> = {
     new: [
       {
         date: '2026-12-13',
-        items: ['Start in your holding pen', 'Slower ships and shots, no instant deaths', '10-minute matches, most flags wins',
+        items: ['Holding pen shows your release countdown', 'Slower ships and shots, no instant deaths', '10-minute matches, most flags wins',
           'Watch bot matches with a free camera', 'Big, slow grenades, thrown anywhere you see'],
       },
       {

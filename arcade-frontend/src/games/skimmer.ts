@@ -14,10 +14,10 @@ import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
   DOT, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
-  TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, deathText, flagLine, gameZoom,
+  TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
-  wispAt, grenadeAt, type SpecialInfo,
+  wispAt, grenadeAt, penText, penTitle, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
@@ -849,7 +849,7 @@ export default function skimmer(c: GameCtx): GameClient {
     paintMini(g);
     // your own killer / cause / counter line: held while you wait in the pen, with the countdown after it
     if (me && !me.alive) {
-      const d = deathText(me.cause, st?.causes);
+      const d = penTitle(me.cause, st?.causes);
       msg.hold(d.counter ? `${d.title}. Counter: ${d.counter}` : d.title);
       penLeft = `Back in ${Math.max(0, Math.ceil(me.rs))} s`;
     } else if (!me) {
@@ -1020,6 +1020,14 @@ export default function skimmer(c: GameCtx): GameClient {
       }
       g2.globalAlpha = 1;
       g2.restore();
+      // the holding pen's countdown over your waiting ship (owner 2026-12-13), big and centred above it
+      if (g.me && !g.me.alive && mine) {
+        const sx = (mine.x - view.x) * zoom, sy = (mine.y - view.y) * zoom - 30 * Math.max(1, zoom);
+        g2.font = "800 22px system-ui,sans-serif"; g2.textAlign = "center"; g2.textBaseline = "bottom";
+        g2.lineWidth = 4; g2.strokeStyle = "rgba(0,0,0,.8)"; g2.fillStyle = "#ffe9a8";
+        const tx = penText(g.me.rs);
+        g2.strokeText(tx, sx, sy); g2.fillText(tx, sx, sy);
+      }
       perf.ms.fx = 0.9 * perf.ms.fx + 0.1 * (performance.now() - p0);
       const h0 = performance.now();
       paintMsg(); // (a text write only when the line changes)

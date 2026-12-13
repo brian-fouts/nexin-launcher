@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
-  DT, FreeCam, grenadeAt, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
+  DT, FreeCam, grenadeAt, penText, penTitle, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
   SELECT_KEY, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
   GALAXY_LAYERS, layerBytes, layerOffset, seeded,
   SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
@@ -612,5 +612,18 @@ describe("grenade drawing (owner 2026-12-13: no snap back before impact)", () =>
     expect(grenadeAt(f, 0.25, o)).toEqual({ x: 130, y: 100 });
     expect(grenadeAt(f, 2, o)).toEqual({ x: 160, y: 100 }); // never past it
     expect(grenadeAt([1, 0, 0, 0, 120, 0], 0.5, o)).toEqual({ x: 0, y: 60 }); // an old row: plain extrapolation
+  });
+});
+
+describe("holding pen countdown (owner 2026-12-13)", () => {
+  it("counts whole seconds down to Go!", () => {
+    expect(penText(5)).toBe("Released in 5");
+    expect(penText(4.1)).toBe("Released in 5");
+    expect(penText(0.2)).toBe("Released in 1");
+    expect(penText(0)).toBe("Go!");
+  });
+  it("a fresh start says you are in your pen, not destroyed", () => {
+    expect(penTitle(undefined, undefined).title).toBe("In your holding pen");
+    expect(penTitle({ by: "Bot", bt: 1, w: "bolt" }, undefined).title).toBe("Destroyed by Bot's bolt");
   });
 });
