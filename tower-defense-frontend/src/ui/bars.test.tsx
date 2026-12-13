@@ -150,3 +150,12 @@ describe("V1/H1: every message lands in a bar; the bars and the view never move"
     expect(world).not.toMatch(/0\.84 && v\.y >= -0\.86/);
   });
 });
+
+describe("one framerate readout (the bottom bar's), none over the map", () => {
+  it("world.ts adds no .fps element to the overlay and the CSS has no .fps rule", () => {
+    const world = read("../render/world.ts");
+    const css = read("../index.css");
+    expect(world).not.toMatch(/className = "fps"|fpsEl/);
+    expect(css).not.toMatch(/^\.fps\s*\{/m);
+  });
+});

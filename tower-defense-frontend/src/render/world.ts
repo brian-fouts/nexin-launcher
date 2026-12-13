@@ -16,7 +16,6 @@ import { castleOnFire, castleStage, monsterScale } from "../game/rules";
 import { buildCastle, type Castle } from "./castle";
 import { loadArt } from "./art";
 import { loadRealTrees } from "./realTrees";
-import { FpsMeter } from "./fps";
 import { Effects, OIL_GRAVITY, oilArc } from "./effects";
 import { buildCharacter, buildTower, HealthBars, MonsterRenderer, type Character, type MonsterDraw, type TowerModel } from "./models";
 import { Horde, ROSTER, modelUrl, type HordeDraw } from "./horde";
@@ -238,9 +237,6 @@ export class World {
 
   start(input: () => FrameInput) {
     this.input = input;
-    this.fpsEl = document.createElement("div");
-    this.fpsEl.className = "fps";
-    this.overlay.appendChild(this.fpsEl);
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
       this.frame();
@@ -593,8 +589,6 @@ export class World {
   }
 
   // ------------------------------------------------------------------------------------ frame
-  private fpsMeter = new FpsMeter();
-  private fpsEl: HTMLDivElement | null = null;
 
   private frame() {
     const realDt = Math.min(0.25, this.clock.getDelta());
@@ -615,7 +609,6 @@ export class World {
     this.effects.update(t, this.camera, this.width, this.height);
     if (this.low) this.renderer.render(this.scene, this.camera);
     else this.composer.render();
-    if (this.fpsMeter.tick(performance.now() / 1000) && this.fpsEl) this.fpsEl.textContent = `${this.fpsMeter.fps} fps`;
     this.adapt(dt);
   }
 

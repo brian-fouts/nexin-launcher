@@ -271,13 +271,6 @@ kbd {
 .panel-priority span { color: var(--muted); }
 .panel-priority select { background: rgba(14, 18, 26, 0.8); color: #e8eef6; border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; font: inherit; }
 
-/* Framerate (owner: show it). */
-.fps {
-  position: absolute; right: 12px; bottom: 12px; pointer-events: none;
-  font: 600 12px ui-monospace, monospace; color: #fff; background: rgba(0, 0, 0, 0.45);
-  padding: 3px 8px; border-radius: 6px;
-}
-
 /* No selectable text anywhere in a game: drag-select and double-click selection steal focus and break hotkeys.
    Typing fields stay selectable. Guarded by noTextSelect.test.ts. */
 html, body, *, *::before, *::after { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
