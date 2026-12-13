@@ -78,6 +78,11 @@ frames. Rules:
 
 ## Rules
 
+- **Play area stays clear (owner 2026-12-13):** in every plan, brief and review, check where each message, tip,
+  banner, countdown and result shows. Anything drawn over the play view while the HUD (top bar, bottom panel) has room
+  for it is an automatic `PLAN-REVIEW: CHANGES` / `RESULT: FAIL`, even if the rest is perfect; name the HUD slot it
+  belongs in. Only what cannot fit in the HUD may cover the play view (shop popover, final results). Owner on an
+  approved build: "huge blank spot at the bottom of the screen and you put stuff over the play area? absolutely not".
 - Docs only: commit `docs/art/` changes to main with the `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
   trailer and push right away. Never stash or overwrite another session's uncommitted work.
 - Never commit secrets or Mixamo files. brian-fouts.com is off limits.

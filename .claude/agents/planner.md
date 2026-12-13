@@ -39,6 +39,9 @@ arcade) on a home k3s cluster behind a small AWS proxy. Read CLAUDE.md fully fir
   CloudFront alias in infra/terraform/proxy.
 - Hard limits: brian-fouts.com is off limits; nothing irreversible without the owner's OK; AWS ≤ €10/month incl.
   VAT; never commit secrets; the home network accepts no inbound connections.
+- **Play area stays clear (owner 2026-12-13):** messages, tips, banners, countdowns and notices go in the HUD's
+  fixed slots (top bar, bottom panel status/info/hint), never over the play view. Only what cannot fit in the HUD
+  (shop popover, final results) may cover it. Add a test that the message lands in the HUD element.
 - Replies under 20 lines.
 
 ## Final block (last lines of your reply, exactly one form)

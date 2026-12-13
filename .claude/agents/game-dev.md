@@ -17,6 +17,10 @@ Read CLAUDE.md fully and the plan section you were given before changing anythin
   own files; if it blocks you, wait or report.
 - Don't deploy: hand off to the deployer (it runs `scripts/deploy.sh`). Name the services to deploy.
 
+- **Play area stays clear (owner 2026-12-13):** messages, tips, banners, countdowns and notices go in the HUD's
+  fixed slots (top bar, bottom panel status/info/hint), never over the play view. Only what cannot fit in the HUD
+  (shop popover, final results) may cover it. Add a test that the message lands in the HUD element.
+
 ## Tower Defense rules (owner's)
 - Tuning is math-only (formulas), no sim-learned tables, no simulation loops. Simulation only for tower
   interactions (< 10 matches). Never more than 1 minute of simulation without asking. A retune pass takes minutes:

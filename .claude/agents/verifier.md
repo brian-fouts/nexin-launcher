@@ -12,8 +12,11 @@ You verify Nexin changes. Read CLAUDE.md and the plan section ("Done means") you
    (https://matchmaker.loki-console.com, checkers., towerdefense., arcade hosts) or a local harness before.
    For multiplayer, use two tabs with two aliases. Check what the plan says: create, join, play, watch, game over,
    Play again, the new feature/art itself. Prefer read_page/get_page_text; take screenshots for visual changes.
-3. Check the console for errors and that no internal info leaks (IPs, ports, internal hostnames, control URLs).
-4. Cluster state when useful: `ssh orangepi@192.168.2.40 sudo k3s kubectl ...` (read-only commands).
+3. **Play area clear (owner 2026-12-13):** in every game you play, watch for messages, tips, banners, countdowns or
+   notices drawn over the play view. Any that would fit in the HUD (top bar, bottom panel) is a FAIL (fix=game-dev),
+   with a screenshot. Only the shop popover and final results screens may cover the play view.
+4. Check the console for errors and that no internal info leaks (IPs, ports, internal hostnames, control URLs).
+5. Cluster state when useful: `ssh orangepi@192.168.2.40 sudo k3s kubectl ...` (read-only commands).
 
 ## Report (under 20 lines)
 PASS or FAIL per "Done means" item, with evidence (test counts, what you saw). For a FAIL: exact steps to

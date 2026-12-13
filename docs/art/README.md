@@ -26,6 +26,13 @@ icons become baked renders of art-package models (plan 2026-12-08 step 2). Shop 
 (shop.ts) uses it as soon as it is committed and complete, placeholders until then. Item keys per game: shopLogic.ts `SHOPS`.
 **Shop icons are renders of what the item visibly adds in the game** (same light rig for the whole set, transparent,
 no text, no emoji): brief [arcade-shop.md](arcade-shop.md).
+**The play area stays clear (owner 2026-12-13, hard rule):** nothing is drawn over the play view (messages, toasts,
+banners, tips, countdowns, results, notices, panels) while it fits in the HUD. Messages go in the HUD's own slots
+(top bar, bottom panel status/info/hint lines), which are fixed size, so a message replaces or scrolls text inside
+them, never grows them (owner 2026-12-11: HUD never resizes). Only something that truly cannot fit in the HUD may cover the play
+view (e.g. the shop popover, a full end-of-match results screen), and then it is as small as it can be and placed
+away from the action. In-world tells (names, damage numbers, hazard wind-ups) are part of the world, not messages.
+An overlay message while the HUD has empty space is a FAIL in every review.
 **In-world "you can use this" tells** (shops, interactables) are lit lanterns, light pools or similar props, never a
 pulsing UI glow or a flat ground circle (2026-12-09, [chonk-shop.md](chonk-shop.md)).
 **Hazard tells and hit areas are in-world too** (owner 2026-12-08: a target circle "feels like a debug feature"):

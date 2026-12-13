@@ -29,6 +29,10 @@ When your step ships something players would notice, update the list. Every owne
   it is planned: a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
   (newest first, one entry per date) and deploy `matchmaker-frontend`. Skip changes nobody would notice.
 
+- **Play area stays clear (owner 2026-12-13):** messages, tips, banners, countdowns and notices go in the HUD's
+  fixed slots (top bar, bottom panel status/info/hint), never over the play view. Only what cannot fit in the HUD
+  (shop popover, final results) may cover it. Add a test that the message lands in the HUD element.
+
 ## Hard limits
 brian-fouts.com off limits (never touch its zone, distributions, buckets, certs). AWS ≤ €10/month incl. VAT: a
 new game must add no AWS cost beyond a DNS record. Home network: no inbound connections. Never commit secrets.
