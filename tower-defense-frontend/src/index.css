@@ -77,7 +77,9 @@ button { font: inherit; color: inherit; }
 .spectators span { font-size: 12px; padding: 2px 8px; border-radius: 2px; background: var(--td-recess); box-shadow: var(--td-recess-shadow); color: var(--td-dim); white-space: nowrap; }
 
 /* the wave box: fixed width, the next wave's countdown bar in brass */
-.wave-pill { flex: 0 0 300px; width: 300px; height: 40px; box-sizing: border-box; padding: 4px 10px; position: relative; overflow: hidden;
+/* at 1280 (wave 40) the wave text gives way first (flex-shrink 100, ellipsized), then the message line; the stats
+   and the controls (sound, pause, quit) never shrink and always stay on screen (verifier 2026-12-14) */
+.wave-pill { flex: 0 100 300px; min-width: 140px; height: 40px; box-sizing: border-box; padding: 4px 10px; position: relative; overflow: hidden;
   border-radius: 2px; background: var(--td-recess); box-shadow: var(--td-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); }
 .wave-pill-text { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 54px; }
 .wave-pill.active .wave-pill-text { padding-right: 0; }
@@ -87,7 +89,7 @@ button { font: inherit; color: inherit; }
 .wave-bar div { height: 100%; background: var(--td-brass); transition: width 1s linear; }
 
 /* the one message line: wave banner, 3-2-1 countdown, toasts; normal bone, warn rust, good brass; ellipsized */
-.td-msg { flex: 1 1 380px; min-width: 200px; max-width: 520px; height: 32px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center;
+.td-msg { flex: 1 1 380px; min-width: 140px; max-width: 520px; height: 32px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center;
   border-radius: 2px; background: var(--td-recess); box-shadow: var(--td-recess-shadow), 0 0 0 1px rgba(0,0,0,.55);
   font: 13px var(--td-serif); color: var(--td-text); overflow: hidden; }
 .td-msg span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

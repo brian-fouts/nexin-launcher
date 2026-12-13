@@ -141,7 +141,7 @@ describe("V1/H1: every message lands in a bar; the bars and the view never move"
     expect(css).toMatch(/\.bottombar \{[^}]*height: var\(--td-bottom-h\)/);
     expect(css).toMatch(/\.viewport, \.overlay \{ position: absolute; left: 0; right: 0; top: var\(--td-top-h\); bottom: var\(--td-bottom-h\); \}/);
     expect(css).toMatch(/\.td-msg \{[^}]*height: 32px/);
-    expect(css).toMatch(/\.wave-pill \{ flex: 0 0 300px; width: 300px; height: 40px/);
+    expect(css).toMatch(/\.wave-pill \{ flex: 0 100 300px; min-width: 140px; height: 40px/); // fixed height; width gives way at 1280
     expect(css).toMatch(/\.td-msg span \{[^}]*text-overflow: ellipsis/); // long text ellipsizes, never wraps
   });
   it("the camera frames the play area symmetrically in the view (no band kept free for floating HUD)", () => {
@@ -157,5 +157,21 @@ describe("one framerate readout (the bottom bar's), none over the map", () => {
     const css = read("../index.css");
     expect(world).not.toMatch(/className = "fps"|fpsEl/);
     expect(css).not.toMatch(/^\.fps\s*\{/m);
+  });
+});
+
+describe("top bar at 1280, wave 40 (verifier 2026-12-14: sound read 'Click for', pause and Quit off screen)", () => {
+  it("the wave text gives way first, then the message; stats and controls never shrink and fit", () => {
+    const css = read("../index.css");
+    const rule = (sel: string) => css.match(new RegExp(`(^|\\n)${sel.replace(/\./g, "\\.")} \\{[^}]*\\}`))![0];
+    const pill = rule(".wave-pill"), msg = rule(".td-msg");
+    expect(pill).toMatch(/flex: 0 100 300px; min-width: 140px/);
+    expect(msg).toMatch(/flex: 1 1 380px; min-width: 140px/);
+    expect(rule(".wave-pill-text")).toMatch(/text-overflow: ellipsis/);
+    expect(css).toMatch(/\.td-stats, \.td-controls \{[^}]*flex: none/);
+    // widths measured in the live wave-40 shot: stats 396 px, controls with "Click for sound" + pause + Quit 490 px
+    const stats = 396, controls = 490, pad = 2 * 12, gaps = 3 * 10;
+    const min = (r: string) => Number(r.match(/min-width: (\d+)px/)![1]);
+    expect(pad + stats + min(pill) + min(msg) + controls + gaps).toBeLessThanOrEqual(1280);
   });
 });
