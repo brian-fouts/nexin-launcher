@@ -6,7 +6,7 @@
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import {
-  AffordTip, TipSlot, cameraKeyOf, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, stopKeyOf,
+  AffordTip, MessageLog, PingGate, TipSlot, messagesKey, cameraKeyOf, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
 import type { GameCtx } from "./types";
@@ -23,6 +23,10 @@ export interface HudOptions {
   onStop?: () => void; // games with move orders: the Stop hotkey (stopKey) and the Stop tile
   stopKey?: string; // Stop's hotkey (default STOP_KEY, S); a game whose S walks picks another (Chonk: X)
   cameraKey?: string; // the camera toggle's hotkey (default CAMERA_KEY, C); Skimmer Skirmish uses V
+  /** Opt-in: a fixed-size message line in the top bar (kill feed, lag notices: never over the arena). */
+  messages?: boolean;
+  /** Opt-in: the ping badge in the top bar (the page top bar hides its own; main.ts feeds it through GameClient.ping). */
+  ping?: boolean;
 }
 
 export class Hud {
@@ -44,12 +48,31 @@ export class Hud {
   private tipTimer = 0;
   private slot = new TipSlot();
   private lift = -1;
+  private msgEl: HTMLDivElement | null = null;
+  private msgs = new MessageLog();
+  private msgKey = "";
+  private pingEl: HTMLDivElement | null = null;
+  private pingGate = new PingGate();
+  /** DOM writes of the message line and the ping (tests: only on change). */
+  writes = { msg: 0, ping: 0 };
   cameraMode: CameraMode;
 
   constructor(private readonly c: GameCtx, private readonly opts: HudOptions) {
     this.top.className = "hud-top";
     this.res.className = "hud-res";
     this.top.append(this.res);
+    if (opts.messages) {
+      this.msgEl = document.createElement("div");
+      this.msgEl.className = "hud-msg";
+      this.top.append(this.msgEl);
+    }
+    if (opts.ping) {
+      this.pingEl = document.createElement("div");
+      this.pingEl.className = "hud-ping unknown";
+      this.pingEl.title = "Round trip to the game server (ping)";
+      this.pingEl.textContent = "ping …";
+      this.top.append(this.pingEl);
+    }
     if (opts.camera) {
       const b = document.createElement("button");
       b.className = "hud-cam";
@@ -94,12 +117,55 @@ export class Hud {
 
   /** Lays the play area out between the top bar and the bottom panel (call every frame; cheap). */
   fit() {
+    if (this.msgEl) this.paintMessages(performance.now()); // old lines run out
     const h = this.bar.fit();
     if (h === this.bottom) return;
     this.bottom = h;
     this.c.hud.style.setProperty("--hud-panel-h", `${h}px`); // the afford tip sits just above the panel, whatever its rows
     this.c.canvas.style.top = `${TOP_H}px`;
     this.c.canvas.style.height = `calc(100% - ${TOP_H + h}px)`;
+  }
+
+  /** Posts a line to the top bar's message line (opts.messages). A `key` replaces the earlier line with that key. */
+  message(text: string, color?: string, key?: string) {
+    if (!this.msgEl) return;
+    const now = performance.now();
+    this.msgs.post(text, now, color, key);
+    this.paintMessages(now);
+  }
+
+  /** Takes the line with `key` off the message line. */
+  clearMessage(key: string) {
+    if (!this.msgEl) return;
+    this.msgs.clear(key);
+    this.paintMessages(performance.now());
+  }
+
+  private paintMessages(now: number) {
+    const list = this.msgs.visible(now);
+    const key = messagesKey(list);
+    if (key === this.msgKey || !this.msgEl) return;
+    this.msgKey = key;
+    this.writes.msg++;
+    this.msgEl.replaceChildren(...list.map((m) => {
+      const d = document.createElement("div");
+      d.className = "hud-msg-line";
+      d.textContent = m.text;
+      d.title = m.text;
+      if (m.color) d.style.color = m.color;
+      return d;
+    }));
+  }
+
+  /** The top bar's ping badge (opts.ping): `level` is netMeter's (good/ok/bad/stalled/lost/unknown); written only on
+   *  change and at most twice a second. */
+  ping(level: string, badge: string, now = performance.now()) {
+    if (!this.pingEl) return;
+    const w = this.pingGate.offer(level, badge, now);
+    if (!w) return;
+    this.writes.ping++;
+    this.pingEl.textContent = w.badge;
+    this.pingEl.className = `hud-ping ${w.level}`;
   }
 
   /** The top bar's counters (only redrawn when they change). */

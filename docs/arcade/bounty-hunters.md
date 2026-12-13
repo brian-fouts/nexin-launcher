@@ -78,6 +78,11 @@ updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to W
    in. Nothing changes size when messages or ping values change. Tests (vitest): bounty toasts never reach
    `.toasts`; the message line keeps the newest N with fixed height; the HUD ping shows `netMeter` levels; HUD and
    canvas sizes are equal before and after 10 messages and a ping change.
+   **Done 2026-12-13:** `HudOptions.messages` puts a 380x30 px two-line message line (newest 2, 8 s each, keyed lines
+   replace themselves so the lag line counting up stays one line) and `HudOptions.ping` a 96 px ping badge in the HUD
+   top bar; Bounty's kill feed, the lag banner, the recovery notice and server error notes go there via
+   `GameClient.notice(text, {color, key})`; main.ts feeds `GameClient.ping` every frame (written on change, at most
+   2x/s) and hides the page badge. Tests: `games/bountyMessages.test.ts`.
 3. **Measure the lag** (game-dev; -). Before any prediction: break down key-down -> own hunter moves on screen, on the
    live site with headless Chrome (`--mute-audio`) and in unit terms: RTT (netMeter), [BH4] the 0-50 ms input.ts
    timer wait, the 0-33 ms wait for the next server tick, up to 67 ms view cadence, Snapshots delay 100 + SLACK, frame. Record the table (median and p90, with the measured ping)

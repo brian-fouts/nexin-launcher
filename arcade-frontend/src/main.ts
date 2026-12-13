@@ -152,7 +152,7 @@ function playPage(gi: GameInfo) {
       status.textContent = me.role === "watcher" ? `watching as ${me.name}` : `playing as ${me.name}`;
     } else if (m.type === "error") {
       if (m.fatal) { fatal = true; showMessage("Can't join", m.message); }
-      else toast(m.message, "#ff8080");
+      else if (!client?.notice?.(m.message, { color: "#ff8080" })) toast(m.message, "#ff8080"); // no-popup games: HUD line
     } else if (m.type === "redirect") {
       location.href = m.url;
     } else if (m.type === "pong") {
@@ -178,6 +178,7 @@ function playPage(gi: GameInfo) {
         role: me.role, toast });
       if (prevPhase === "starting") play("gong", { vol: 0.5 });
       toasts.style.top = client.toastTop != null ? `${client.toastTop}px` : "";
+      netBadge.style.display = client.ping ? "none" : ""; // the game's HUD shows the ping (Hud opts.ping)
     }
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
     if (shows === "ended") renderEnd(m.room);
@@ -231,6 +232,7 @@ function playPage(gi: GameInfo) {
       netBadge.className = `net ${look.level}`;
       showLag(look.banner, client, lagBanner, () => stage.append(lagBanner)); // Skimmer: its HUD message line
     }
+    client?.ping?.(look.level, look.badge, now); // writes only on change, at most 2x/s (hud.ts)
     const gap = meter.takeRecovery();
     recoveryNotice(gap, client, toast); // no popups in Skimmer: its HUD message line
   }

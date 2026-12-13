@@ -70,6 +70,21 @@
 .hud-cam.on, .hud-btn.on { background: linear-gradient(#2a2c2f, #303235); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass);
   box-shadow: inset 0 2px 4px rgba(0,0,0,.75), inset 0 0 0 1px rgba(210,173,90,.22); transform: translateY(1px); }
 
+/* the message line (Hud opts.messages; feedback 30c1ef55: kill feed and lag notices off the arena): a carved box of
+   exactly MSG_LINES (hudLogic.ts) lines; fixed width and height, long lines cut with an ellipsis, so it never resizes */
+.hud-msg { flex: 0 0 380px; width: 380px; height: 30px; box-sizing: border-box; padding: 0 8px; overflow: hidden; border-radius: 2px;
+  display: flex; flex-direction: column; justify-content: flex-end; background: var(--hud-recess); box-shadow: var(--hud-recess-shadow);
+  font-size: 12px; line-height: 15px; }
+.hud-msg-line { height: 15px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the ping badge (Hud opts.ping): same levels and colours as the page top bar's .net (style.css); fixed width */
+.hud-ping { flex: 0 0 96px; width: 96px; height: 24px; box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap; border-radius: 2px;
+  font: 600 12px/24px ui-monospace, monospace; color: var(--hud-dim); background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); text-align: left; }
+.hud-ping::before { content: "● "; }
+.hud-ping.good::before { color: #69db7c; }
+.hud-ping.ok::before { color: #ffd43b; }
+.hud-ping.bad::before, .hud-ping.stalled::before, .hud-ping.lost::before { color: #ff6b6b; }
+.hud-ping.stalled, .hud-ping.lost { color: #ff8787; }
+
 /* ---- the one-time tip, just above the bottom panel (hud.ts sets --hud-panel-h from its measured height, so a two-row
    tile panel is never covered; --hud-tip-lift puts it above an open shop popover): a small stone plaque with a brass edge and rivets */
 .hud-tip { position: absolute; left: 50%; bottom: calc(var(--hud-panel-h, 104px) + var(--hud-tip-lift, 0px) + 12px); transform: translateX(-50%); max-width: min(620px, 90%); padding: 8px 20px;

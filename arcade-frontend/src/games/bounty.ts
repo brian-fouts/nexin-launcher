@@ -22,7 +22,9 @@ export default function bounty(c: GameCtx): GameClient {
   // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (X: clears your move orders). Owner
   // 2026-12-12: WASD only moves ("s is bound to wasd down"), so Bounty's Stop is X (free: WASD walk, Space dash, Q cloak,
   // E decoy, C camera)
-  const shell = new Hud(c, { game: "bounty-hunters", onStop: () => input?.act("stop"), stopKey: BOUNTY_STOP_KEY });
+  // feedback 30c1ef55: "none of the chat messages should go over the game. the ping should be in the hud": the kill
+  // feed and the lag notices go to the top bar's message line, the ping to the top bar (never the .toasts overlay)
+  const shell = new Hud(c, { game: "bounty-hunters", onStop: () => input?.act("stop"), stopKey: BOUNTY_STOP_KEY, messages: true, ping: true });
   // the verbs live in the bottom panel, not drawn over the map (owner: "nothing on top of the map unless the hud is already full")
   if (c.role === "player") shell.setTiles(BOUNTY_VERBS.map((v) => ({ ...v, onClick: () => input?.act(v.key) })));
   // the hunters are Menagerie monsters (owner: "the assasins game needs to use the monsters, just like every other game")
@@ -47,7 +49,7 @@ export default function bounty(c: GameCtx): GameClient {
           play("groan1|groan2", { vol: 0.7 });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#ffd166" });
           const msg = e.bounty ? `💰 ${e.by} claimed the BOUNTY on ${e.v}!` : `${e.by} got ${e.v}`;
-          if (e.bounty || e.kid === myId || e.vid === myId || e.streak >= 3) c.toast(msg, e.bounty ? "#ffd166" : undefined);
+          if (e.bounty || e.kid === myId || e.vid === myId || e.streak >= 3) shell.message(msg, e.bounty ? "#ffd166" : undefined);
           if (e.bounty) play("chips1", { vol: 0.8 });
         } else if (e.k === "dash") {
           play("whoosh3", { vol: 0.4 });
@@ -140,6 +142,12 @@ export default function bounty(c: GameCtx): GameClient {
       g2.restore();
       hud(g);
     },
+    notice(text, o) {
+      if (text) shell.message(text, o?.color, o?.key);
+      else if (o?.key) shell.clearMessage(o.key);
+      return true;
+    },
+    ping(level, badge, now) { shell.ping(level, badge, now); },
     destroy() { destroyed = true; input?.destroy(); cast?.dispose(); shell.destroy(); },
   };
 

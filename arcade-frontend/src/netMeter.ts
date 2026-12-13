@@ -81,24 +81,30 @@ export class NetMeter {
   }
 }
 
+/** A game client that may take arcade notices in its own HUD message line (types.ts GameClient.notice). */
+type NoticeTaker = { notice?(text: string, opts?: { color?: string; key?: string }): boolean };
+/** The lag and recovery notices share one keyed line: the counting-up banner never floods a message line. */
+export const LAG_KEY = "lag";
+const LAG_COLOR = "#ffd43b";
+
 /** After a stall: tells the player everyone jumped. A game with no popups (Skimmer Skirmish) takes it in its own HUD
  *  message line (`notice` returns true); every other game gets the arcade toast. */
-export function recoveryNotice(gap: number | null, client: { notice?(text: string): boolean } | null | undefined,
+export function recoveryNotice(gap: number | null, client: NoticeTaker | null | undefined,
   toast: (text: string, color: string) => void) {
   if (gap === null) return;
   const text = `Back after ${(gap / 1000).toFixed(1)} s of lag: everyone jumped to where they are now`;
-  if (!client?.notice?.(text)) toast(text, "#ffd43b");
+  if (!client?.notice?.(text, { color: LAG_COLOR, key: LAG_KEY })) toast(text, LAG_COLOR);
 }
 
-/** The lag banner ("Lag: no updates from the server for N s"). A game with no popups (Skimmer Skirmish: `notice`)
+/** The lag banner ("Lag: no updates from the server for N s"). A game with no popups (Skimmer Skirmish, Bounty Hunters: `notice`)
  *  gets the text in its HUD message line and the banner element is taken off the stage; every other game shows the
  *  banner (put back on the stage by `attach` if a no-popup game took it off). */
-export function lagBanner(banner: string | null | undefined, client: { notice?(text: string): boolean } | null | undefined,
+export function lagBanner(banner: string | null | undefined, client: NoticeTaker | null | undefined,
   el: { textContent: string | null; parentNode: unknown; remove(): void; classList: { toggle(c: string, on?: boolean): unknown } },
   attach: () => void) {
   if (client?.notice) {
     if (el.parentNode) el.remove();
-    if (banner) client.notice(banner);
+    client.notice(banner ?? "", { color: LAG_COLOR, key: LAG_KEY }); // empty: the lag line goes (keyed message lines)
     return;
   }
   if (!el.parentNode) attach();

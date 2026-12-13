@@ -139,3 +139,53 @@ export function scoreboardHtml(rows: ScoreRow[], open: boolean): string {
     `<span>${esc(r.name)}</span>${r.score !== undefined ? `<b>${esc(String(r.score))}</b>` : ""}</div>`).join("");
   return head + body;
 }
+
+// ------------------------------------------------------------------------------- message line + ping (top bar)
+/** How many messages the top bar's message line shows (its box is fixed at this many lines; hud.css .hud-msg). */
+export const MSG_LINES = 2;
+/** How long a message stays on the line (ms). */
+export const MSG_TTL = 8000;
+
+export interface HudMessage { text: string; color?: string; key?: string; until: number }
+
+/** The top bar's message line (feedback 30c1ef55: "none of the chat messages should go over the game"): kill feed and
+ *  lag notices sit in a fixed-size box off the arena. Keeps the newest MSG_LINES; a message with a `key` replaces the
+ *  one with the same key (the lag line counting up is one line, not a flood). */
+export class MessageLog {
+  private list: HudMessage[] = [];
+  constructor(private readonly lines = MSG_LINES, private readonly ttl = MSG_TTL) {}
+  post(text: string, now: number, color?: string, key?: string) {
+    if (!text) return;
+    if (key) this.list = this.list.filter((m) => m.key !== key);
+    this.list.push({ text, color, key, until: now + this.ttl });
+    while (this.list.length > this.lines) this.list.shift();
+  }
+  /** Drops a keyed message (e.g. the lag line once views come back). */
+  clear(key: string) { this.list = this.list.filter((m) => m.key !== key); }
+  /** The messages on the line now, oldest first (expired ones dropped). */
+  visible(now: number): readonly HudMessage[] {
+    if (this.list.some((m) => m.until <= now)) this.list = this.list.filter((m) => m.until > now);
+    return this.list;
+  }
+}
+
+/** A change key for the message line: the DOM is written only when this changes. */
+export const messagesKey = (list: readonly HudMessage[]) => list.map((m) => `${m.color ?? ""}\u0001${m.text}`).join("\u0002");
+
+/** Least time between two writes of the HUD ping (ms): at most 2 updates a second (CTO BH2). */
+export const PING_EVERY_MS = 500;
+
+/** Gates the HUD ping badge: a new look is written only when it changed and PING_EVERY_MS passed since the last write;
+ *  a change held back is written on a later frame. */
+export class PingGate {
+  private shown = "";
+  private at = -Infinity;
+  /** The look to write now, or null (nothing changed, or too soon). */
+  offer(level: string, badge: string, now: number): { level: string; badge: string } | null {
+    const key = `${level}|${badge}`;
+    if (key === this.shown || now - this.at < PING_EVERY_MS) return null;
+    this.shown = key;
+    this.at = now;
+    return { level, badge };
+  }
+}
