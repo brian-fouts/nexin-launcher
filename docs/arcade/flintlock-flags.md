@@ -1015,16 +1015,21 @@ keyAction, flintSupplyItems ("Use with Q"); `flintlock.py` GADGETS (5 kinds: bom
 is still built and tested (owner: server enforces). What's next: the accepted item shows from the database already;
 don't add it to updatesData.ts. Shipping runs `scripts/feedback.sh ship d0cc4645`.
 
+**CTO review round 1 (2026-12-13, CHANGES):** requirements in docs/tech/feedback-2026-12-13.md; FS1-FS4 folded into steps 1-2 below.
+
 ### Steps
 1. **Server slot limit** (game-dev; arcade-backend). `SLOTS = 5` in flintlock.py: a buy of a gadget you hold 0 of is
-   refused (no coins taken, an event the client can toast) when you already hold 5 different gadgets; `static()` sends
+   refused (no coins taken; [FS1] a fixed event code sent only to the buyer, no free text) when you already hold 5 different gadgets; `static()` sends
    `slots`. Bots go through the same buy. Tests (pytest, test_flintlock.py): stacking a held item always works; with a
    6th gadget kind patched in, the 6th distinct buy is refused and coins unchanged; a used-up item frees its slot.
 2. **Slot bar, drag to swap, saved layout** (game-dev; arcade-frontend). In flintlockLogic.ts, replace
    GADGET_CODES/GADGET_HOT/gadgetOrder with pure slot functions: `SLOT_CODES` KeyQ KeyE KeyR KeyF KeyG (by `e.code`,
    as today); `reconcile(slots, inv, prefs)` (drop items at 0, place new ones at the saved slot or the first empty
    one, stacks show xN); `swap(slots, i, j)`; `loadPrefs`/`savePrefs` (localStorage, versioned key, junk ignored);
-   `keyAction` maps a key to its slot's item. The bar always draws 5 slot tiles (empty ones blank, key label on each),
+   `keyAction` maps a key to its slot's item. [FS2] Storage: one versioned key (`flintlock.slots.v1`), at most 1 KB,
+   read in try/catch; only known gadget ids and slots 0-4 are kept, anything else falls back to defaults; stored text
+   never goes into innerHTML. [FS3] 5 fixed tiles built once, repainted only when inv/slots change; a drag uses pointer
+   capture and sends no fire, move or aim message. [FS4] Slots are client-only; the server sees only gadget kinds. The bar always draws 5 slot tiles (empty ones blank, key label on each),
    so the HUD never resizes. Drag a tile onto another slot to swap (pointer events; a drag never fires, walks or
    aims). The Supplies popover greys out not-held gadgets when all 5 slots are full, and the tooltip says the item's
    current key (or "goes in the next free slot"). Update "Controls and screen" above. Tests (vitest,

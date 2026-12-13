@@ -444,6 +444,8 @@ showing an idle pose while the server fights. The Rules line above ("within 150 
 accepted item already shows from the database, so don't add it to updatesData.ts. Shipping runs
 `scripts/feedback.sh ship 0a0c63eb`.
 
+**CTO review round 1 (2026-12-13, CHANGES):** requirements in docs/tech/feedback-2026-12-13.md; BG1-BG5 folded into steps 2-3 below.
+
 ### Steps
 1. **Reproduce** (game-dev; -). Failing pytest scenarios in `arcade-backend/arcade/tests/test_bling_orders.py` (or a
    new test_bling_defend.py), a few ticks each (no long sims): raiders deep in the yard, at the gate, hugging the
@@ -454,13 +456,17 @@ accepted item already shows from the database, so don't add it to updatesData.ts
    grunt inside its own yard, held or queued, targets the nearest enemy in that yard: grunts first, then enemy
    buildings if any can stand there. It does this at any distance, until no enemy is left in the yard, then goes back
    to its queue or spot. A raider in the gate stub or wall band counts as in the yard. Uses the grid index only (tech
-   S2). Tests: the step 1 scenarios pass; grunts outside the yard are unaffected; no extra work per tick beyond the
+   S2); [BG3] `_index` builds each yard's enemy-building list once per tick, like `raiders`. Tests: the step 1 scenarios pass; grunts outside the yard are unaffected; no extra work per tick beyond the
    existing raiders list.
 3. **AGGRO ~475, math only** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
    Brief, worked out by formula: LEASH (1.5 x AGGRO = 712, or keep it tied), grunt SIGHT 230 vs AGGRO 475 (bots
    perceive fairly: should grunts only engage what their owner can see? Raise grunt sight, or cap targets to
    seen ones), grid cell = AGGRO cost per tick at 8 players x max grunts, armies pulled off their rally/route by
-   fights mid-map, tower ranges vs grunts. level-designer sets the constants, updates Rules here, adds pytest
+   fights mid-map, tower ranges vs grunts. [BG1] Code (game-dev with the level-designer's numbers): a separate grid
+   CELL = 260 and `near(..., reach)` scanning as many rings as the reach needs; towers, splash and barricades pass
+   their own reach. [BG2] A tick pytest at or under 10 ms with 208 grunts at AGGRO 475 / LEASH 712; before and after
+   numbers in the commit message. [BG4] If grunts may only attack what their owner sees, visibility is computed once
+   per player per tick. [BG5] Snapshot size unchanged. level-designer sets the constants, updates Rules here, adds pytest
    (a grunt engages at 470 u, not at 480; leash value). game-designer reviews.
 4. **Ship** (game-dev; arcade-backend [+ arcade-frontend]). One batched `scripts/deploy.sh arcade-backend`, then
    `scripts/feedback.sh ship 0a0c63eb`. Update docs/status.md.

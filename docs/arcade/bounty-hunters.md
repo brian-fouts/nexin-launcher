@@ -51,6 +51,8 @@ canvas, top centre); the ping badge is the page top bar's `.net` (main.ts `topBa
 What's next: the accepted item already shows in Bounty Hunters' What's next from the database; do not add it to
 updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to What's new, credit kept).
 
+**CTO review round 1 (2026-12-13, CHANGES):** requirements in docs/tech/feedback-2026-12-13.md; BH3-BH9 folded into steps 3-4 below (BH1/BH2 match steps 1-2 as written).
+
 ### Steps
 1. **Hunter speed, math only** (game-designer brief -> level-designer -> game-designer review; arcade-backend).
    a) Brief: with SPEED ~130 check by formula (no simulation): a victim's escape distance during a 0.4 s root (52 u at
@@ -69,10 +71,22 @@ updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to W
    `.toasts`; the message line keeps the newest N with fixed height; the HUD ping shows `netMeter` levels; HUD and
    canvas sizes are equal before and after 10 messages and a ping change.
 3. **Measure the lag** (game-dev; -). Before any prediction: break down key-down -> own hunter moves on screen, on the
-   live site with headless Chrome (`--mute-audio`) and in unit terms: RTT (netMeter), up to 33 ms tick wait, up to
-   67 ms view cadence, Snapshots delay 100 + SLACK, frame. Record the table (median and p90, with the measured ping)
+   live site with headless Chrome (`--mute-audio`) and in unit terms: RTT (netMeter), [BH4] the 0-50 ms input.ts
+   timer wait, the 0-33 ms wait for the next server tick, up to 67 ms view cadence, Snapshots delay 100 + SLACK, frame. Record the table (median and p90, with the measured ping)
    in this section. A vitest for a pure `latencyBudget()` helper the numbers come from.
-4. **Predict your own hunter** (game-dev; arcade-backend, arcade-frontend). Inputs carry a sequence number; the view's
+4. **Predict your own hunter** (game-dev; arcade-backend, arcade-frontend).
+   [BH3] First, `input.ts` sends at once when the move vector changes (keydown, keyup, window blur), sharing the 50 ms
+   spacing with the timer, under 25 msg/s; vitest for it, and rerun every arenaInput game's input tests.
+   [BH5] `seq` is an int in [0, 2^31-1]; the server keeps the highest seen and silently ignores old, equal or junk
+   values; it is echoed only in your own `me` view.
+   [BH6] Replay by time: a ring buffer of (seq, mx, my, t_sent), max 64; unacked inputs replay for as long as each was
+   held, in 1/30 s steps, max 30 steps.
+   [BH7] The client mirrors the fire cooldown and starts the root on a fire it allows; the server's `me.root` wins.
+   Test: stab while walking at 100 ms RTT, error under 10 u and no snap.
+   [BH8, BH9] One source for WALLS, W, H, R, SPEED, cloak factor and root (generated or exported from bounty.py); a
+   Python fixture of scripted inputs and positions; vitest within 0.5 u (open floor, wall slide, corner, root, cloak,
+   map edge); prediction + replay at most 0.3 ms per frame, no per-frame allocations.
+   Inputs carry a sequence number; the view's
    `me` echoes the last applied `seq`. The client moves its own hunter at once with the same rules as `step()` (SPEED,
    cloak 1.15, R, wall push, stab root, map bounds) in a shared pure module, keeps unacked inputs, and on each view
    resets to the server position and replays them; error > 40 u snaps, smaller errors blend over ~100 ms. Dash,
