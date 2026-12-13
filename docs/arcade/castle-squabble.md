@@ -1893,3 +1893,46 @@ wants solo play to be winnable for newcomers. That is a product choice, not part
 - Tests: test_room.py (starts on the watcher, logs 0 humans, no-show without one, a human lineup still waits),
   test_v2_lobby.py (creator stands + starts, refused without the flag / for a non-creator / without watchers),
   sdk test_lineup.py, matchmaker-frontend logic + LobbyPage tests.
+
+### Balance round 3 (final): the snowball is the bounty, not the gun (game-designer, 2026-12-13; math only)
+
+Watch-bots data (12 all-bot 1v1, defaults): median 7.3 min (5.6-8.7), 0 draws, and the winner's castle mostly
+untouched. Round 1's "even match" branch assumed the edge r stays fixed. It does not:
+
+**1. Mirrored bots still end at r ~1.15-1.37** (spend ratio, median 1.27), with **kill ratios of 1.6-2.7x**. Kills
+grow as about r^3 (n = 3). Bounties (base x the victim's level_mult, ~13 gold a kill) are β ~0.55 of a winner's
+income: 200-500 kills x ~13 against ~2.7k of base and building income over 7.5 min. Income ratio
+R(r) = ((1-β) + β r^n) / ((1-β) + β r^-n), so R'(1) = 2nβ. With 2nβ > 1 a small lead grows by itself:
+dε/dt = (2nβ - 1) ε / τ (ε = r - 1, τ ~4.7 min gold turnover).
+
+**2. Today: 2nβ = 3.3, so λ ~0.49/min.** A counter-pick wobble of ε 0.02 at minute 1 reaches r 1.3 by ~6.5 min. At
+r 1.3 the surplus 0.41 F (~500 hp/s) passes the gun's 360. Prediction: ~7 min. **Observed: 7.3.** The model now
+reproduces the data.
+
+**3. Gun 160 is not enough.** Capacity 360 -> 480 hp/s. The surplus grows as ε(t) x F(t), and both grow
+exponentially, so a bigger gun delays the break only by ln(480/360)/(λ + F's growth ~0.2/min) ~ **0.4 min**: median
+~7.7. Each doubling of the gun buys ~1 min. CASTLE_HP enters as a square root (round 1, item 2). Neither can reach 12.
+
+**4. The lever: halve unit-kill bounties (BOUNTY_SCALE 0.5).** β 0.55 -> ~0.36 (bounty/base 1.22 -> 0.56), so
+2nβ = 2.2 and λ = 1.2/τ. Less gold also slows turnover (τ ~5.5 min), so λ ~0.22/min. ε 0.02 -> 0.3 takes
+ln 15 / 0.22 = **12.3 min**, plus ~1 min to the first wobble and ~45 s of siege: **~13-15 min median** (10-17 for
+an ε0 of 0.05 to 0.01). With 2nβ still > 1 the race still diverges, so matches don't stall into draws. A stall would
+need β < 1/6.
+
+The gun stays 120 / 1.0 s / splash 60. Its kills now pay the same as a unit kill: the round-1 formula
+round(bounty x level_mult x 0.5) is unchanged, so relative to unit kills the comeback lever doubles.
+
+**Game-dev:**
+- castle.py `BOUNTY_SCALE = 0.5`: a unit kill pays round(bounty x level_mult x BOUNTY_SCALE); the gun is unchanged.
+- HUD/info text and the gold pops show the new numbers (castleInfo generated from `static`).
+- pytest:
+  - a level-1 Grunt kill pays 3, a level-3 Grunt kill pays 6;
+  - a gun kill of the same unit pays the castle team the same total;
+  - the BOUNTY_SCALE constant is sent in `static`.
+
+**Done means:**
+1. `BOUNTY_SCALE` 0.5 ships with the tests.
+2. Live, 10+ Watch-bots 1v1 at defaults: median 12-20 min, draws <= 20%, and the side behind at 10 min wins >= 20%.
+   This is the last round: if it misses, report the numbers to the owner (question: is a ~8-10 min match fine?), no
+   further tuning.
+3. Regression: idle human castle falls at >= 4 min; scripted human vs bot median >= 6 min.
