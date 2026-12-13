@@ -808,6 +808,9 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       a colour template reused by blue and yellow; every ship must look detailed and hand-crafted, never placeholder.
   13. Owner, 2026-12-13, verbatim: "do not give aim queues. especially queues that other players would see! the queue
       is the mouse cursor, which should ideally be crosshairs that change color when hovering over an enemy".
+  14. Owner, 2026-12-13, verbatim: "when the grenade is thrown, it goes fairly slow. maybe half the speed of lasers. if
+      it explodes on top of an enemy, that is an instant kill. if it's not a direct hit, it sends shrapnel in a circle
+      around the explosion that does decreasing damage over a distance. these shrapnels are blocked by walls".
 
 ## Owner reference screenshots (found 2026-12-13)
 
