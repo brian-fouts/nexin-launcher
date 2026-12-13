@@ -27,7 +27,7 @@ import { Pool, kindScale, unitLabel, unitUnder, type UnitDraw } from "./castleUn
 import { DustPool, settleScale } from "./castleDust";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits, sideColors } from "./castleBuildingsLogic";
-import { buildingInfo, buildingText, priceOf, type InfoCtx } from "./castleInfo";
+import { buildingInfo, buildingText, castleGunText, gunShotFx, priceOf, type InfoCtx } from "./castleInfo";
 import { grassFill, PAVE_SHADOW, pavingFill, pavingRect, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { STEPS, bakeStep } from "./castleSpriteLogic";
@@ -252,7 +252,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     if (vw && !sel && !striking) { hud.select(otherInfo(stat.buildings[vw[1]], vw[1], rowLevel(vw), vw[2] === g.me.tm, stat.upgrade)); return; }
     hud.select(b && sel ? buildingInfo(sel, b, b.unit ? stat.units[b.unit] : null, price(sel, g), info())
       : striking ? { title: "Rescue Strike", hint: "click near your castle" }
-      : { title: `${TEAM_NAME[g.me.tm]} castle`, rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
+      : { title: `${TEAM_NAME[g.me.tm]} castle`, text: castleGunText(stat?.gun, stat?.gun_bounty), rows: [["Next income", `${Math.ceil(g.income_in)}s`], ["Rescue Strike", g.me.strike ? "ready" : "used"]] });
     hud.afford(g.me.gold, ORDER.map((k) => ({ label: stat.buildings[k].label, cost: price(k, g), how: `press ${HOTKEYS[k]}, or B (Build) and click it, then your build grid` })));
   }
 
@@ -418,6 +418,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           play("thud1|thud2", { vol: 0.25, gap: 0.2 }); // a Catapult Wagon's boulder (drawn in 3D: no line)
         } else if (e.k === "shot" && ARROW_WEAPONS.has(e.a)) {
           arrows.push(newArrow(e.x, e.y, e.x2, e.y2, now));
+        } else if (e.k === "shot" && e.r) { // the castle gun's shell and its splash ring (balance fix round 1)
+          fx.push(...gunShotFx(e, now));
+          play("thud1|thud2", { vol: 0.2, gap: 0.2 });
         } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
           if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
@@ -448,7 +451,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         else if (e.k === "castle_fall") play("boom3", { vol: 1 });
       }
       // kill gold (owner 2026-12-11): "+6" floats up from each kill that paid you, a coin clink, the coin counter glows
-      const pops = goldPops(events, g.me?.id);
+      const pops = goldPops(events, g.me?.id, g.me?.tm);
       for (const p of pops) fx.push({ kind: "text", x: p.x, y: p.y, t0: now, life: p.big ? 1400 : 1000, color: "#f0cd72", text: p.text, size: p.big ? 22 : 15 });
       if (pops.length) { play("chips1|chips2", { vol: 0.18, gap: 0.25 }); hud.pulse("coins"); }
       perfAdd("logic", t0);

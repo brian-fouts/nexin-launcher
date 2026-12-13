@@ -3,6 +3,7 @@
 // Owner 2026-12-10 (brief "Roster: ground/air, melee/ranged, weapons", "HUD info text"): every text is generated from the
 // unit's data (castle.py UNITS: fly, range, hits, atk, splash, weapon, armor, vs_air), never written per unit.
 import type { Selection } from "./hudLogic";
+import type { Fx } from "./types";
 
 export interface BuildingSpec { label: string; cost: number; unit: string | null; income: number }
 export interface UnitSpec { name?: string; atk: string; armor: string; range: number; fly?: boolean; vs_air?: number;
@@ -85,6 +86,26 @@ export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null, ctx
   if (k === "shrine") return "Heals your units nearby, land & air. Doesn't attack.";
   if (k === "bank") return `+${b.income} gold every income. Doesn't attack.`;
   return b.label;
+}
+
+/** castle.py CASTLE_GUN (the server sends it as `gun`, its bounty share as `gun_bounty`; these mirror it). */
+export interface GunSpec { dmg: number; splash?: number }
+export const CASTLE_GUN: GunSpec = { dmg: 120, splash: 60 };
+export const GUN_BOUNTY = 0.5;
+
+/** The castle panel's line (brief round 1 item 4): "Castle gun: 120 dmg, splash, pays half bounty". */
+export function castleGunText(gun: GunSpec = CASTLE_GUN, share = GUN_BOUNTY): string {
+  const pays = share === 0.5 ? "half" : share >= 1 ? "full" : `${Math.round(share * 100)}%`;
+  return `Castle gun: ${gun.dmg} dmg${gun.splash ? ", splash" : ""}${share > 0 ? `, pays ${pays} bounty` : ""}`;
+}
+
+/** A castle-gun shot (a `shot` with a splash `r`): a heavier shell line and an impact ring that peaks at exactly `r`
+ *  (types.ts drawFx grows a ring to 1.3x its r), so the shot reads as why a push failed (brief round 1 item 4). */
+export function gunShotFx(e: { x: number; y: number; x2: number; y2: number; r: number }, now: number): Fx[] {
+  return [
+    { kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 220, color: "#ffe8a3", w: 4 },
+    { kind: "ring", x: e.x2, y: e.y2, r: e.r / 1.3, t0: now, life: 450, color: "#ffd166" },
+  ];
 }
 
 /** What `k` costs you now: the Arrow Tower's price rises with every tower you own (the server sends it as

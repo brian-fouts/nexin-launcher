@@ -21,6 +21,14 @@ describe("goldPops (kill gold feedback)", () => {
     expect(goldPops([{ k: "rubble", x: 5, y: 6, by: 7, g: 37 }], 7)).toEqual([{ x: 5, y: 6, text: "+37", big: true }]);
   });
 
+  it("a castle-gun kill pops each share for everyone on the castle's team (balance fix round 1)", () => {
+    const ev = [{ k: "die", x: 3, y: 4, gt: 0, g: 2 }];
+    expect(goldPops(ev, "me", 0)).toEqual([{ x: 3, y: 4, text: "+2", big: false }]);
+    expect(goldPops(ev, "me", 1)).toEqual([]); // the other team
+    expect(goldPops(ev, "me")).toEqual([]); // no team known
+    expect(goldPops([{ k: "die", x: 3, y: 4, gt: 0, g: 0 }], "me", 0)).toEqual([]); // a share of 0
+  });
+
   it("a watcher (no me) gets nothing", () => {
     expect(goldPops([{ k: "die", x: 1, y: 1, by: "me", g: 6 }], undefined)).toEqual([]);
   });

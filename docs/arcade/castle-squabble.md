@@ -1813,3 +1813,21 @@ economy to break an idle human, and longer against one who builds. No bot change
 1. castle.py CASTLE_GUN = dmg 120, cd 1.0, splash 60; the gun-bounty share is 0.5; the pytests in item 3 pass.
 2. MATCHLOG lines carry `settings` and per human `acts`.
 3. The contested and stomp targets above are met on a valid sample (or the single fallback is taken and re-checked).
+
+### Built (game-dev, 2026-12-13): balance fix round 1 (castle gun kill capacity, gun bounty, MATCHLOG)
+
+- castle.py `CASTLE_GUN` = dmg 120, cd 1.0, splash 60, range 300 (was 30 / 1.2 / single target); CASTLE_HP stays 6000.
+  `_gun_shot`: one roll a shot; every enemy unit of the target's domain (ground or air) within 60 of the impact takes it.
+  One `_near` (60 radius, ~9 grid cells) a shot, at most 2 shots a second for the whole match: no extra full scans.
+- Gun kills pay `round(bounty x level_mult x GUN_BOUNTY 0.5)` to the castle's team, split evenly (remainder to the
+  first seat); not counted as anyone's kill. The `die` event carries `gt` (team) and `g` (each share); `shot` gains `r`.
+- MATCHLOG: `settings: {starting_gold, seats, time_limit (min)}`; each human row has `acts` (builds + upgrades + sells +
+  strikes). Bot rows carry no `acts`.
+- Game-over coach line (summary `fell`, shown under the result by main.ts): "Their push outgrew your gun: build
+  counters or towers before it does", for humans whose castle fell when it was still full at 10 min.
+- Client: castle panel text "Castle gun: 120 dmg, splash, pays half bounty" (from the server's `gun` / `gun_bounty`);
+  a gun shot draws a heavier shell line and a ring that peaks at the 60 splash radius; gun-bounty shares pop "+g" for
+  the whole castle team (castleGold.ts). The art pass on the shell (art-director/artist) is still open.
+- Tests: test_castle_gun.py (table, 3 clumped Grunts <= 4 shots, lone Raider 2 shots, splash domain/own/radius, bounty
+  split and level scaling, MATCHLOG fields, coach line); castleGun.test.ts, castleGold.test.ts.
+- Confirm on a valid live sample (starting gold 300, 20 min) per the brief; fallbacks as listed there.

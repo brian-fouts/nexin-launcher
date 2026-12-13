@@ -44,7 +44,7 @@ export function sizeCanvas(c: HTMLCanvasElement, g2: CanvasRenderingContext2D): 
 }
 
 /** Floating text / flash effects in world space. */
-export interface Fx { x: number; y: number; t0: number; life: number; text?: string; color: string; r?: number; kind: string; x2?: number; y2?: number; size?: number /* text: screen px, default 14 */; font?: string /* text: font family, default system-ui */ }
+export interface Fx { x: number; y: number; t0: number; life: number; text?: string; color: string; r?: number; kind: string; x2?: number; y2?: number; size?: number /* text: screen px, default 14 */; w?: number /* line: width, default 2 */; font?: string /* text: font family, default system-ui */ }
 
 export function drawFx(g2: CanvasRenderingContext2D, list: Fx[], now: number, s: number) {
   for (let i = list.length - 1; i >= 0; i--) {
@@ -79,7 +79,7 @@ export function drawFx(g2: CanvasRenderingContext2D, list: Fx[], now: number, s:
       }
     } else if (f.kind === "line" && f.x2 !== undefined && f.y2 !== undefined) {
       g2.strokeStyle = f.color;
-      g2.lineWidth = 2;
+      g2.lineWidth = f.w ?? 2;
       g2.beginPath();
       g2.moveTo(f.x, f.y);
       g2.lineTo(f.x2, f.y2);

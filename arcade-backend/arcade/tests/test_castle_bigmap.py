@@ -113,6 +113,8 @@ def test_a_lone_unit_crosses_in_its_table_time(kind):
     for team in (0, 1):
         g = two_players()
         g.units = {1: unit(1, kind, team, C.CASTLE_X[team], C.CASTLE_Y, "a" if team == 0 else "b")}
+        # the guns held: a lone unit now dies to a 120-dmg castle gun (balance fix round 1); this measures the march
+        g.castle_cd = [1e9, 1e9]
         foe, t = 1 - team, 0.0
         while g.castle[foe] == C.CASTLE_HP and t < 20:
             g.step(1 / C.TICK)

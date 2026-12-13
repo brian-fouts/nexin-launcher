@@ -261,7 +261,15 @@ BOT_LOOK_AHEAD = 900  # home = its castle + this toward the enemy (the gate and 
 BOT_SCAN_EVERY = 0.5  # 2 Hz (M5a)
 BOT_FORGET_UNIT, BOT_FORGET_BUILDING = 30.0, 120.0
 SHRINE = dict(range=150, heal=10)
-CASTLE_GUN = dict(dmg=30, range=300, cd=1.2, atk="normal")
+# balance fix round 1 (docs/arcade/castle-squabble.md "Balance fix brief, round 1": match length): the castle's kill
+# capacity at its gate is what stops a small surplus from snowballing into a 45 s siege. 30 dmg / 1.2 s single target
+# (25 dps, 0.08 Grunts/s) -> 120 dmg / 1.0 s with a 60 splash on the target's domain (~360 hp/s at a 3-unit clump)
+CASTLE_GUN = dict(dmg=120, range=300, cd=1.0, atk="normal", splash=60)
+# its kills pay this share of the bounty (x level_mult) to the castle's team, split evenly (remainder to the first
+# seat): the side being pushed earns from failed pushes (the comeback lever)
+GUN_BOUNTY = 0.5
+# the game-over coach line for a player whose castle fell when it was still full at CASTLE10_T (brief item 4)
+COACH_OUTGREW = "Their push outgrew your gun: build counters or towers before it does"
 
 
 def zone_x0(team):
@@ -404,7 +412,8 @@ class Game(BaseGame):
             team = 0 if sizes[0] <= sizes[1] else 1
         self.players[pid] = {"team": team, "gold": self.start_gold, "strike": True, "color": len(self.players),
                              "kills": 0, "built": 0, "dmg": 0.0, "castle_dmg": 0.0, "spent": 0, "spawned": 0, "lost": 0,
-                             "razed": 0, "binc": 0, "towers": 0, "tower_gold": 0, "upgrades": 0}
+                             "razed": 0, "binc": 0, "towers": 0, "tower_gold": 0, "upgrades": 0,
+                             "acts": 0}  # builds + upgrades + sells + strikes (MATCHLOG: was the seat playing?)
         self.names[pid] = name
         return True
 
@@ -438,9 +447,19 @@ class Game(BaseGame):
             rows.sort(key=lambda r: -r["dmg"])
             teams.append({"name": "West" if t == 0 else "East", "won": not draw and t == won, "draw": draw,
                           "castle": round(self.castle[t]), "players": rows})
-        return {"teams": teams,
+        return {"teams": teams, "fell": self._coach(),
                 "cols": [["dmg", "Damage"], ["castle", "To castle"], ["kills", "Kills"], ["lost", "Units lost"],
                          ["spawned", "Units"], ["built", "Built"], ["razed", "Razed"], ["spent", "Gold spent"]]}
+
+    def _coach(self):
+        """pid -> the game-over coach line, for each human whose castle fell after it was still full at CASTLE10_T
+        (brief item 4: the push outgrew the gun). main.ts shows it under the result."""
+        if not self.result or self.result == DRAW or self.castle10 is None:
+            return {}
+        lost = 0 if self.castle[0] <= 0 else 1 if self.castle[1] <= 0 else None
+        if lost is None or self.castle10[lost] < CASTLE_HP:
+            return {}
+        return {q: COACH_OUTGREW for q, p in self.players.items() if p["team"] == lost and q not in self.bots}
 
     def match_log(self):
         """One record per finished match for the big-map live review (brief "Big map", Done means 8/10: median length
@@ -448,11 +467,15 @@ class Game(BaseGame):
         return {"game": "castle-squabble", "result": self.result, "duration": round(self.t, 1),
                 "win": "draw" if self.result == DRAW else "castle" if self.result else None,
                 "castle": [round(c) for c in self.castle], "castle10": self.castle10, "limit": self.time_limit,
+                # the launch settings (brief round 1: a valid sample is starting gold 300, 20 min)
+                "settings": {"starting_gold": self.start_gold, "seats": sum(self.side_seats),
+                             "time_limit": self.time_limit // 60},
                 "teams": [{"humans": sum(1 for q, p in self.players.items() if p["team"] == t and q not in self.bots),
                            "bots": sum(1 for q, p in self.players.items() if p["team"] == t and q in self.bots)} for t in (0, 1)],
                 "players": [{"bot": q in self.bots, "team": p["team"], "spent": p["spent"], "built": p["built"],
                              "spawned": p["spawned"], "lost": p["lost"], "kills": p["kills"], "razed": p["razed"],
-                             "tower_gold": p["tower_gold"], "upgrades": p["upgrades"]}
+                             "tower_gold": p["tower_gold"], "upgrades": p["upgrades"],
+                             **({} if q in self.bots else {"acts": p["acts"]})}
                             for q, p in self.players.items()]}
 
     def lobby_sides(self) -> list:
@@ -521,6 +544,7 @@ class Game(BaseGame):
         p["gold"] -= cost
         p["spent"] += cost
         p["upgrades"] += 1
+        p["acts"] += 1
         if b["kind"] == "tower":
             p["tower_gold"] += cost
         b["paid"] = b.get("paid", BUILDINGS[b["kind"]]["cost"]) + cost
@@ -542,6 +566,7 @@ class Game(BaseGame):
         if not b or b["owner"] != pid:
             return None
         self.players[pid]["gold"] += b.get("paid", BUILDINGS[b["kind"]]["cost"]) // 2
+        self.players[pid]["acts"] += 1
         self._drop(b)
         self.emit("sell", x=b["x"], y=b["y"])
         return b
@@ -589,6 +614,7 @@ class Game(BaseGame):
             return False
         p["gold"] -= cost
         p["built"] += 1
+        p["acts"] += 1
         p["spent"] += cost
         p["binc"] += spec["income"]
         p["towers"] += kind == "tower"
@@ -610,6 +636,7 @@ class Game(BaseGame):
         if not p["strike"] or dist(x, y, CASTLE_X[p["team"]], CASTLE_Y) > STRIKE_REACH:
             return False
         p["strike"] = False
+        p["acts"] += 1
         self.strikes.append({"x": x, "y": y, "t": STRIKE_DELAY, "team": p["team"], "owner": pid})
         self.emit("strike_call", x=x, y=y, who=self.names[pid])
         return True
@@ -1140,7 +1167,8 @@ class Game(BaseGame):
         if pid in self.players:
             self.players[pid][stat] += amount
 
-    def _hurt_unit(self, v, dmg, by):
+    def _hurt_unit(self, v, dmg, by, gun=None):
+        """`gun`: the team whose castle gun hit it (by is None): a kill pays that team GUN_BOUNTY of the bounty."""
         self._credit(by, "dmg", min(max(v["hp"], 0), dmg))
         v["hp"] -= dmg
         if v["hp"] <= 0 and v["id"] in self.units:
@@ -1152,7 +1180,15 @@ class Game(BaseGame):
                 self.players[by]["kills"] += 1
                 # `by` + `g`: the killer's client floats "+g" gold over the body (castleGold.ts)
                 self.emit("die", id=v["id"], x=v["x"], y=v["y"], kind=v["kind"], by=by, g=bounty)
-            else:  # the castle gun: no one is paid
+            elif gun is not None:  # the castle gun: half the bounty to the castle's team, split evenly
+                share = round(UNITS[v["kind"]]["bounty"] * level_mult(v.get("lvl", 1)) * GUN_BOUNTY)
+                team = [p for p in self.players.values() if p["team"] == gun]
+                each, extra = divmod(share, len(team)) if team else (0, 0)
+                for i, p in enumerate(team):
+                    p["gold"] += each + (extra if i == 0 else 0)
+                # `gt` + `g`: each castle-team client floats "+g" over the body (castleGold.ts)
+                self.emit("die", id=v["id"], x=v["x"], y=v["y"], kind=v["kind"], gt=gun, g=each)
+            else:
                 self.emit("die", id=v["id"], x=v["x"], y=v["y"], kind=v["kind"])
 
     def _castles(self, dt):
@@ -1162,8 +1198,20 @@ class Game(BaseGame):
                 tgt = self._nearest_unit(t, CASTLE_X[t], CASTLE_Y, CASTLE_GUN["range"])
                 if tgt:
                     self.castle_cd[t] = CASTLE_GUN["cd"]
-                    self.emit("shot", x=CASTLE_X[t], y=CASTLE_Y, x2=tgt["x"], y2=tgt["y"], a="normal")
-                    self._hurt_unit(tgt, self.roll(CASTLE_GUN["dmg"]) * MATRIX["normal"][UNITS[tgt["kind"]]["armor"]], None)
+                    self._gun_shot(t, tgt)
+
+    def _gun_shot(self, t, tgt):
+        """Team t's castle gun fires at `tgt`: one roll, and every enemy unit of the target's domain (ground or air)
+        within CASTLE_GUN splash of the impact takes it (one _near of the tick's grid: no full scan)."""
+        tx, ty, r = tgt["x"], tgt["y"], CASTLE_GUN["splash"]
+        self.emit("shot", x=CASTLE_X[t], y=CASTLE_Y, x2=tx, y2=ty, a=CASTLE_GUN["atk"], r=r)
+        dmg = self.roll(CASTLE_GUN["dmg"])
+        row = MATRIX[CASTLE_GUN["atk"]]
+        air = domain(UNITS[tgt["kind"]])
+        for v in self._near(tx, ty, r):
+            spec = UNITS[v["kind"]]
+            if v["team"] != t and domain(spec) == air and dist(v["x"], v["y"], tx, ty) <= r:
+                self._hurt_unit(v, dmg * row[spec["armor"]], None, gun=t)
 
     # ---------------------------------------------------------------- bots
     def _bot(self, pid, dt):
@@ -1407,7 +1455,7 @@ class Game(BaseGame):
         return out
 
     def static(self):
-        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER, "ukinds": list(UNITS), "march": MARCH,
+        return {"buildings": BUILDINGS, "units": UNITS, "matrix": MATRIX, "tower": TOWER, "gun": CASTLE_GUN, "gun_bounty": GUN_BOUNTY, "ukinds": list(UNITS), "march": MARCH,
                 "upgrade": {"max": MAX_LEVEL, "frac": UPGRADE_FRAC, "step": LEVEL_STEP,
                             "steps": {k: level_step(k) for k in BUILDINGS},
                             "cost": {k: upgrade_cost(k) for k in BUILDINGS}}}
