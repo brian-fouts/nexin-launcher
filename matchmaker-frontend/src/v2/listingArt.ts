@@ -17,6 +17,10 @@ export type ListingEntry = { file: string; alt: string }
 export type ListingPicture = { src: string; alt: string }
 
 export const LISTING: Record<string, ListingEntry> = {
+  'Castle Squabble': { file: 'castle-squabble', alt: 'Castle on fire' },
+  'Polar Pickup': { file: 'polar-pickup', alt: 'Snowman' },
+  'Shroom World': { file: 'shroom-world', alt: 'Mushroom' },
+  'Tower Defense': { file: 'tower-defense', alt: 'Towers attacking a creep wave' },
 }
 
 /** Every committed picture, keyed by file name without extension. */

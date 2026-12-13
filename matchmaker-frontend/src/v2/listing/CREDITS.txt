@@ -1,0 +1,29 @@
+Game listing pictures (docs/art/game-listing.md): flat 256 x 256 renders, baked by matchmaker-frontend/tools/listing-bake
+(specs/pictures.json). Only these renders ship; no model, texture or HDRI file is copied here.
+
+Shared by every picture:
+  Light: Studio Small 09 HDRI (reflections only, never shown), Sergej Majboroda, Poly Haven, CC0 1.0
+    https://polyhaven.com/a/studio_small_09
+
+castle-squabble.webp (Castle Squabble: castle on fire)
+  Castle: Kenney Castle Kit, CC0 1.0, https://kenney.nl/assets/castle-kit (as the game builds it: Tower Defense's castle
+    layout, the game's stone shader, red roofs and banners)
+  Stone: Rock035, ambientCG, CC0 1.0, https://ambientcg.com/view?id=Rock035
+  Ground: Grass004, ambientCG, CC0 1.0, https://ambientcg.com/view?id=Grass004
+  Flames: Tower Defense's fire tongues (Nexin, code); smoke and embers made in code (Nexin)
+
+tower-defense.webp (Tower Defense: towers attacking a creep wave)
+  Towers: the ballista and the frost tower, Tower Defense models (Nexin, code); bolt and frost shard made in code (Nexin)
+  Creeps: Warrok (orc) and Goblin, Adobe Mixamo (Mixamo terms: rendered output in games), https://www.mixamo.com;
+    Minotaur Berserker, Yury Misiyuk / Tim0 (Sketchfab), CC BY 4.0,
+    https://sketchfab.com/3d-models/minotaur-berserker-free-game-ready-character-42da47ae59574ed5a6b86b49734294cc;
+    axe and dagger made in code (Nexin)
+  Ground: Grass004, ambientCG, CC0 1.0, https://ambientcg.com/view?id=Grass004
+  Road: brown_mud_dry, Poly Haven, CC0 1.0, https://polyhaven.com/a/brown_mud_dry
+
+polar-pickup.webp (Polar Pickup: snowman)
+  Snowman and snowy pine: the Terrain page's models (Nexin, code: iceProps.ts, terrainPines.ts)
+  Snow: Snow006, ambientCG, CC0 1.0, https://ambientcg.com/view?id=Snow006
+
+shroom-world.webp (Shroom World: mushroom)
+  Mushroom, path and patchwork backdrop: made in code (Nexin), Shroom World's colours (shroomTheme.ts)

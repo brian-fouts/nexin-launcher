@@ -1,0 +1,74 @@
+{
+  "about": "Game listing pictures (docs/art/game-listing.md): fixed framing, seeds and simulated time per picture, so a rebake gives the same picture (tech P3). Camera: perspective, fov in degrees; position and target in each scene's own units.",
+  "bake": 1024,
+  "size": 256,
+  "rig": {
+    "key": {
+      "azimuth": -40,
+      "elevation": 50,
+      "color": "#fff1dc",
+      "intensity": 3.2
+    },
+    "fill": {
+      "ratio": 0.22,
+      "color": "#ffffff"
+    },
+    "rim": {
+      "ratio": 0.5,
+      "color": "#a9c8ff"
+    },
+    "exposure": 1.0,
+    "hdri": "studio_small_09_1k.hdr",
+    "envIntensity": 0.6
+  },
+  "pictures": {
+    "castle-squabble": {
+      "game": "Castle Squabble",
+      "alt": "Castle on fire",
+      "kind": "scene",
+      "seed": 41,
+      "fov": 32,
+      "camera": [40, 58, 70],
+      "target": [2, 9, -6],
+      "gate": 0.55,
+      "keyScale": 0.55,
+      "time": 5.0,
+      "fires": [[0, 16.5, 3, 3.0, 11], [11.5, 16.8, -11.5, 2.4, 9], [11.5, 16.8, 11.5, 2.2, 8]]
+    },
+    "tower-defense": {
+      "game": "Tower Defense",
+      "alt": "Towers attacking a creep wave",
+      "kind": "scene",
+      "seed": 7,
+      "fov": 33,
+      "camera": [37, 37, 47],
+      "target": [2, 2, 4],
+      "level": 4,
+      "keyColor": "#ffe2bc",
+      "boltAt": 0.55,
+      "iceAt": 0.68
+    },
+    "polar-pickup": {
+      "game": "Polar Pickup",
+      "alt": "Snowman",
+      "kind": "portrait",
+      "seed": 5,
+      "fov": 32,
+      "camera": [1.75, 1.5, 4.4],
+      "target": [0.05, 0.86, 0],
+      "keyScale": 0.7,
+      "keyColor": "#e6f0ff",
+      "backdrop": ["#2e4a66", "#0c141d"]
+    },
+    "shroom-world": {
+      "game": "Shroom World",
+      "alt": "Mushroom",
+      "kind": "portrait",
+      "seed": 3,
+      "fov": 32,
+      "camera": [1.5, 1.8, 4.5],
+      "target": [0.1, 0.92, 0],
+      "backdrop": ["#4a2260", "#12061a"]
+    }
+  }
+}
