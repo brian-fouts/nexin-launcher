@@ -818,6 +818,9 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   15. Owner, 2026-12-13, verbatim: "missiles fire about as fast as lasers, but they do massive damage. about 1/2 of a
       player's health. they also emit a very small blast radius when they impact a wall, so a small miss will do some
       damage, but much less". (Assumed: flies straight, no homing; owner may say otherwise.)
+  16. Owner, 2026-12-13, verbatim: "bouncy does about twice the damage of the laser. it looks like the laser - it just
+      bounces off of walls too. if it doesn't hit a wall, the range is the same as the laser. it should be able to
+      bounce off of walls like 10 times before going away if aimed down a corridor."
 
 ## Owner reference screenshots (found 2026-12-13)
 
