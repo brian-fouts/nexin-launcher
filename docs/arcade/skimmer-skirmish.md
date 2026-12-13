@@ -695,6 +695,43 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   (`can_shop`). Lobby setting `respawn_wait` (catalog number 0-30, default 5; `settings_ok`: a whole number 0-30,
   also "7" / 7.0 like time_limit, anything else 5); static `respawn` = the wait. Client: `TileGrid.pen` in the ship
   mask for prediction; pens drawn as a dark bay edged in the team dye (placeholder). No popups added.
+- v2 step 4 (level-designer 2026-12-13): arenas v2, platforms floating in space. **Orbital Yards** (arena 1,
+  default) and **Relay Station** (arena 2) replace Rift Bastions / Moonstone Gates (catalog choices too; "Neutral flag"
+  label). Legend `~` = space (`Arena.space`; in `Arena.low` too, so the low-wall masks: ship mask yes, shot mask no;
+  nothing falls), round an irregular outline and as 2 x 2 windows inside the platform. Each pen is a walled 4 x 4
+  island in space behind its own base (owner's holding-area reference). Arena 1: a 1-tile conveyor strip (pointing
+  away from your base) across both mid lanes at the mirror line plus a north conveyor lane: attackers cross the enemy
+  strip at 3x cost, a carrier can't climb its own and goes round by the far north/south openings. Arena 2: the v1
+  gate strips lengthened (rows 9-25) so the carrier's way home is 51.4. `captures()` = Rules v2 formula (w = 5
+  default, C(0)/C(30) printed). New metrics: `edge()` (outline concave corners // 2 per half = bays + spurs;
+  corners 1 tile apart or saddles = `tight`), `bounce_violations()` (gate 6 exactly as briefed), `pens()`.
+  `pytest -s -k v2_arena_gates` prints:
+
+  | Gate | Orbital Yards | Relay Station |
+  |---|---|---|
+  | 1 size / mirrored / unreachable | 64 x 35 / yes / 0 | 64 x 35 / yes / 0 |
+  | 1 border ~/# / platform / bays+spurs per half / tight / windows | yes / 68% / 4, 4 / 0 / 16 tiles | yes / 68% / 5, 5 / 0 / 16 tiles |
+  | 2 route (36-48) | 47.1 | 45.5 |
+  | 3 normal / carrier / ratio (<= 1.5) | 51.1 / 53.3 / 1.04 | 41.5 / 51.4 / 1.24 (teleporters) |
+  | 4 C(0) / **C(5)** (2-6) / C(30) | 1.90 / **3.51** / 7.10 | 2.49 / **4.27** / 7.70 |
+  | 4 neutral stand -> your stand (>= 15) | - | 33.1 |
+  | 5 spawn d (3-6) / tiles exposed to a spawn | 5.4-5.8 / 0 | 5.4-5.8 / 0 |
+  | 6 bounce-wall bank shots into a base zone | 0 | 0 |
+  | 7 longest stretch (<= 14) / seeker lane per half (>= 10) | 11.0 / 11.0, 11.0 | 14.0 / 14.0, 14.0 |
+  | 7 route tiles > 4 from # or % / approach seen by the stand (<= 60%) | 0 / 23% | 0 / 21% |
+  | 8 pieces | conveyor tiles 64, 1 bounce wall a side, 0 teleporters, no `n`, 30 low-wall tiles, 3 switches | adds 2 teleporter pairs + `n` (102 conveyor tiles, 36 low-wall tiles) |
+  | 8 switch d to nearest stand | 16.1, 16.1, 20.6 | 15.7, 15.7, 21.5 |
+  | 9 pen size / closed / island / d to stand (>= 3) / behind spawns / on route | 4 x 4 / yes / yes / 9.0 / yes / 0 | same |
+  | 10 goals (<= 64) / load + 4 stand fields (<= 50 ms) / all fields | 58 / 11 ms / 269 ms | 60 / 11 ms / 316 ms |
+  | 10 T3b 600-tick 6v6: fields, tick p99 / max | 25, 1.36 / 1.83 ms | 31, 1.43 / 1.96 ms (neutral); 29 (switches) |
+  | 11 runner / limit (1.2 x normal x 32/240, worst spawn) | 0.80 | 0.79 |
+  | 11 bot carrier home / limit (1.2 x carrier x 32/160) | 321 / 384 ticks | 309 / 370 ticks |
+  | 11 6v6 600-tick grabs, seeds 1-8 (test: >= 7 of 8 have one) | 0, 2, 2, 3, 3, 3, 6, 4 | neutral 5, 4, 5, 5, 6, 4, 5, 5; switches 4, 2, 5, 3, 6, 5, 5, 6 |
+
+  Gate 6 is 0 because both bounce walls sit >= 15 tiles from a stand; a synthetic `%` on the parapet corner makes
+  the check fire (test). Space names: a test bans chasm/rift/rampart/rune/banner/portal stone/ley in the shown arena
+  names, every blurb (dev ones reworded) and the lobby labels. Client: `TileGrid` reads `~` as low (prediction stops
+  at space); drawing `~` as space over the galaxy is step 5 (skimmer.ts still floors it).
 
 - v2 step 5 (game-dev 2026-12-13): uncapped follow camera + space backdrop. `gameZoom(h)` lost its cover term
   (24 tiles tall, always) and `clampCamera` is gone: the follow camera's centre is your ship everywhere, so past the

@@ -1,4 +1,4 @@
-"""Skimmer Skirmish arena metrics (step 11 arena brief, docs/arcade/skimmer-skirmish.md "Binding gates"). Formula and
+"""Skimmer Skirmish arena metrics (arena brief v2, docs/arcade/skimmer-skirmish.md "Gates"; was the step 11 brief). Formula and
 BFS only: no simulation. Used by the tests (one metric table per arena) and by the level designer while drawing.
 
 Units are tiles. V3 masks: paths (BFS, `Arena.passable`) treat walls and low walls as blocking; lines of fire use the
@@ -9,6 +9,7 @@ import math
 import time
 
 from . import skimmer as sk
+from .skimmer_maps import LOW_WALL, PENS, SPACE, WALL
 
 STEPS = ((1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
          (1, 1, math.sqrt(2)), (1, -1, math.sqrt(2)), (-1, 1, math.sqrt(2)), (-1, -1, math.sqrt(2)))
@@ -81,9 +82,166 @@ def straight_stretches(ar, path):
     return out
 
 
-def captures(normal, carrier, attackers=3):
-    """Rules formula with route costs instead of 1.25 L (arena brief, gate 4): captures per 10-minute match."""
-    return 20 * (attackers * 60 / (normal * 32 / 192 + 9) * 0.3) * math.exp(-0.256 * carrier * 32 / 144)
+def captures(normal, carrier, wait=5.0, attackers=3):
+    """Rules v2 "Captures per match" with the arena's route costs (arena brief v2, gate 4): captures per 10-minute
+    match at a Respawn wait of `wait` s. Runners out-run at 0.9 x 240 = 216 px/s, carriers 0.9 x 160 = 144 px/s;
+    defenders engaged 1.5 x 20 / (15 + w), DPS 27.4, escorts absorb 40%."""
+    cycle = normal * 32 / 216 + 4 + wait
+    lam = 1.5 * 20 / (15 + wait) * 27.4 * 0.6 / 100
+    return 20 * (attackers * 60 / cycle * 0.3) * math.exp(-lam * carrier * 32 / 144)
+
+
+def edge(ar):
+    """The platform edge (arena brief v2, "The platform edge"). Outside = space tiles 4-connected to the grid border;
+    the main platform = the largest 4-connected group of the other tiles (a pen island floats apart). The outline's
+    concave corners (a vertex with 3 of its 4 tiles on the main platform) come two per bay or spur, so features per
+    half = concave corners in that half // 2; `tight` lists corner vertices one tile apart (an edge segment or gap
+    under 2 tiles) and saddles (two tiles touching only diagonally): both must be empty for every feature >= 2 x 2."""
+    cols, rows, grid = ar.cols, ar.rows, ar.grid
+    border = [(x, y) for y in range(rows) for x in range(cols) if x in (0, cols - 1) or y in (0, rows - 1)]
+    outside, stack = set(), [t for t in border if grid[t[1]][t[0]] == SPACE]
+    outside.update(stack)
+    while stack:
+        x, y = stack.pop()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= n[0] < cols and 0 <= n[1] < rows and n not in outside and grid[n[1]][n[0]] == SPACE:
+                outside.add(n)
+                stack.append(n)
+    rest, groups = {(x, y) for y in range(rows) for x in range(cols)} - outside, []
+    while rest:
+        st, g = [rest.pop()], set()
+        while st:
+            t = st.pop()
+            g.add(t)
+            for n in ((t[0] + 1, t[1]), (t[0] - 1, t[1]), (t[0], t[1] + 1), (t[0], t[1] - 1)):
+                if n in rest:
+                    rest.remove(n)
+                    st.append(n)
+        groups.append(g)
+    main = max(groups, key=len)
+    corners, concave, tight = set(), [0, 0], []
+    for vy in range(rows + 1):
+        for vx in range(cols + 1):
+            q = [(vx - 1, vy - 1) in main, (vx, vy - 1) in main, (vx - 1, vy) in main, (vx, vy) in main]
+            n = sum(q)
+            if n in (1, 3) or (n == 2 and q[0] == q[3]):
+                corners.add((vx, vy))
+            if n == 2 and q[0] == q[3]:
+                tight.append(("saddle", vx, vy))
+            if n == 3 and vx != cols / 2:
+                concave[0 if vx < cols / 2 else 1] += 1
+    for vx, vy in corners:
+        for n in ((vx + 1, vy), (vx, vy + 1)):
+            if n in corners:
+                tight.append(("close", vx, vy))
+    platform = sum(1 for r in grid for ch in r if ch != SPACE)
+    return {
+        "border_ok": all(grid[y][x] in SPACE + WALL for x, y in border),
+        "platform_frac": platform / (cols * rows),
+        "features": [c // 2 for c in concave],
+        "tight": tight,
+        "islands": [g for g in groups if g is not main],
+        "windows": sum(1 for y in range(rows) for x in range(cols)
+                       if grid[y][x] == SPACE and (x, y) not in outside),
+    }
+
+
+def bounce_violations(ar, reach=BOLT_TILES):
+    """Gate 6: bank shots off a bounce wall into a base zone (open tiles within 6 tiles of a stand, spawns included)
+    from outside it. For each bounce-wall face (a side of a `%` tile on an open tile), reflect each zone tile B across
+    the face line (B'); a violation is an open tile S outside that zone where S -> B' crosses the face, both legs are
+    clear on the shot mask and |S B'| <= `reach` tiles. Returns [(S, B, face)]."""
+    T = sk.TILE
+    cols = ar.cols
+    zones = []
+    for t in (0, 1):
+        z = {(x, y) for y in range(ar.rows) for x in range(cols)
+             if ar.passable(x, y) and tdist((x, y), ar.tile(*ar.stand[t])) <= 6}
+        z |= {ar.tile(*p) for p in ar.spawns[t]}
+        zones.append(z)
+    faces = []
+    for y in range(ar.rows):
+        for x in range(cols):
+            if not ar.ward[y * cols + x]:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                if ar.wall(x + dx, y + dy):
+                    continue
+                if dx:  # a vertical face at x + 1 (dx 1) or x (dx -1), normal (dx, 0)
+                    fx = (x + (1 if dx > 0 else 0)) * T
+                    faces.append(((fx, y * T), (fx, (y + 1) * T), (dx, 0)))
+                else:
+                    fy = (y + (1 if dy > 0 else 0)) * T
+                    faces.append(((x * T, fy), ((x + 1) * T, fy), (0, dy)))
+    out = []
+    R = reach * T
+    for (a, b, nrm) in faces:
+        for zi, zone in enumerate(zones):
+            for B in zone:
+                bx, by = tc(B)
+                if nrm[0]:
+                    bpx, bpy = 2 * a[0] - bx, by
+                    if (bx - a[0]) * nrm[0] <= 0:
+                        continue  # B behind the face
+                else:
+                    bpx, bpy = bx, 2 * a[1] - by
+                    if (by - a[1]) * nrm[1] <= 0:
+                        continue
+                fxm, fym = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+                if math.hypot(bpx - fxm, bpy - fym) > R:
+                    continue
+                r = reach + 1
+                cx0, cy0 = int(bpx // T), int(bpy // T)
+                for sy in range(cy0 - r, cy0 + r + 1):
+                    for sx in range(cx0 - r, cx0 + r + 1):
+                        if (sx, sy) in zone or not ar.passable(sx, sy):
+                            continue
+                        sxp, syp = tc((sx, sy))
+                        if math.hypot(sxp - bpx, syp - bpy) > R:
+                            continue
+                        if ((sxp - a[0]) * nrm[0] + (syp - a[1]) * nrm[1]) <= 0:
+                            continue  # S behind the face
+                        # where S -> B' crosses the face line
+                        if nrm[0]:
+                            if sxp == bpx:
+                                continue
+                            u = (a[0] - sxp) / (bpx - sxp)
+                            px, py = a[0], syp + u * (bpy - syp)
+                            if not (a[1] < py < b[1]):
+                                continue
+                        else:
+                            if syp == bpy:
+                                continue
+                            u = (a[1] - syp) / (bpy - syp)
+                            px, py = sxp + u * (bpx - sxp), a[1]
+                            if not (a[0] < px < b[0]):
+                                continue
+                        hx, hy = px + nrm[0] * 0.5, py + nrm[1] * 0.5
+                        if ar.los(sxp, syp, hx, hy) and ar.los(hx, hy, bx, by):
+                            out.append(((sx, sy), B, (a, b)))
+    return out
+
+
+def pens(ar):
+    """Gate 9: per team, the pen's size (w, h of its tiles, which must fill that rectangle), whether every tile next
+    to it (8-way) is a wall or space (closed), its least distance to its own stand (tiles), and whether it lies behind
+    its own spawns (farther from the enemy stand than every own spawn)."""
+    out = []
+    for t in (0, 1):
+        ts = [ar.tile(*p) for p in ar.pens[t]]
+        xs, ys = [p[0] for p in ts], [p[1] for p in ts]
+        w, h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+        tset = set(ts)
+        closed = all(ar.grid[y + dy][x + dx] in WALL + SPACE + PENS[t]
+                     for x, y in ts for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                     if 0 <= x + dx < ar.cols and 0 <= y + dy < ar.rows and (x + dx, y + dy) not in tset)
+        home, enemy = ar.tile(*ar.stand[t]), ar.tile(*ar.stand[1 - t])
+        mid = (sum(xs) / len(xs), sum(ys) / len(ys))
+        behind = all(abs(mid[0] - enemy[0]) > abs(ar.tile(*p)[0] - enemy[0]) for p in ar.spawns[t])
+        out.append({"size": (w, h), "rect": len(ts) == w * h, "closed": closed,
+                    "stand_d": min(tdist(p, home) for p in ts), "behind": behind,
+                    "open": [p for p in ts if ar.passable(*p)]})
+    return out
 
 
 def components(tiles):
@@ -134,6 +292,7 @@ def metrics(name):
     m["carrier"] = fc0[s1[1] * cols + s1[0]]
     m["ratio"] = m["carrier"] / m["normal"]
     m["C"] = captures(m["normal"], m["carrier"])
+    m["C0"], m["C30"] = captures(m["normal"], m["carrier"], 0), captures(m["normal"], m["carrier"], 30)
     m["normal_b"] = f0[s1[1] * cols + s1[0]]
     m["carrier_b"] = ar.field(s1, True)[s0[1] * cols + s0[0]]
     if ar.neutral:
@@ -176,7 +335,7 @@ def metrics(name):
     m["cover_seen"] = len(seen) / len(near_enemy)
     m["path"] = path
     # gate 7 (falls) is gone in v2: no holes, nothing to fall into (owner 2026-12-13)
-    holes = [t for t in tiles if ar.low[t[1] * cols + t[0]]]
+    holes = [t for t in tiles if grid[t[1]][t[0]] == LOW_WALL]
     # gate 8: pieces
     chars = "".join(grid)
     half = cols // 2
@@ -188,6 +347,10 @@ def metrics(name):
         "obelisks": len(ar.obelisks),
         "low_walls": len(holes),
     }
+    m["edge"] = edge(ar)
+    m["bounce"] = bounce_violations(ar)
+    m["pens"] = pens(ar)
+    m["on_route"] = [p for p in path if ar.pen_of[p[1] * cols + p[0]]]
     m["obelisk_d"] = sorted(round(min(sk.dist(*o, *ar.stand[0]), sk.dist(*o, *ar.stand[1])) / sk.TILE, 1)
                             for o in ar.obelisks)
     # gate 9: fields (T3b), CPU time of this thread (the shared Mac's load doesn't count). Built at map load are only
@@ -211,28 +374,38 @@ def metrics(name):
 
 
 def table(m) -> str:
-    p = m["pieces"]
+    """The per-arena gate table (arena brief v2, gates 1-10; gate 11 is printed by the bot tests)."""
+    p, e = m["pieces"], m["edge"]
+    pen = m["pens"][0]
     rows = [
-        ("size / mirrored / unreachable",
+        ("1 size / mirrored / unreachable",
          f"{m['size'][0]} x {m['size'][1]} / {m['mirrored']} / {len(m['unreachable'])}"),
-        ("route (36-48)", f"{m['route']:.1f}"),
-        ("route via a current / with none", f"{m['route_current']:.1f} / {m['route_no_current']:.1f}"),
-        ("normal / carrier",
-         f"{m['normal']:.1f} / {m['carrier']:.1f} (team 2: {m['normal_b']:.1f} / {m['carrier_b']:.1f})"),
-        ("ratio (<= 1.5)", f"{m['ratio']:.2f}"),
-        ("C per 10 min (2-6)", f"{m['C']:.2f}"),
-        ("neutral home (>= 15)", f"{m['neutral_home']:.1f}" if "neutral_home" in m else "-"),
-        ("spawn d (3-6)", " ".join(f"{d:.1f}" for d in m["spawn_d"])),
-        ("spawn exposed (clear_line / bolt los)", f"{len(m['spawn_exposed'])} / {len(m['spawn_exposed_los'])}"),
-        ("longest stretch (<= 14)", f"{m['longest_stretch']:.1f}"),
-        ("wisp lane per half (>= 10)", " / ".join(f"{w:.1f}" for w in m["wisp_lane"])),
-        ("route tiles > 4 from a rampart", str(len(m["no_cover"]))),
-        ("approach seen by the stand (<= 60%)", f"{m['cover_seen'] * 100:.0f}%"),
-        ("pieces", f"currents {p['currents']}, ward groups/side {p['wards_per_side']}, portal pairs "
-                   f"{p['portal_pairs']}, neutral {p['neutral']}, obelisks {p['obelisks']}, low-wall tiles {p['low_walls']}"),
-        ("obelisk d to nearest stand (>= 8)", " ".join(f"{d:.1f}" for d in m["obelisk_d"])),
-        ("goals (<= 64) / Arena() load ms", f"{m['goals']} / {m['load_ms']:.1f}"),
-        ("fields ms: 4 stand / all", f"{m['stand_fields_ms']:.1f} / {m['all_fields_ms']:.0f}"),
+        ("1 edge: border ~/# / platform (<= 90%) / bays+spurs per half (>= 3) / tight / windows",
+         f"{e['border_ok']} / {e['platform_frac'] * 100:.0f}% / {e['features'][0]} {e['features'][1]} / "
+         f"{len(e['tight'])} / {e['windows']} tiles"),
+        ("2 route (36-48)", f"{m['route']:.1f}"),
+        ("3 normal / carrier / ratio (<= 1.5)",
+         f"{m['normal']:.1f} / {m['carrier']:.1f} / {m['ratio']:.2f} (team 2: {m['normal_b']:.1f} / "
+         f"{m['carrier_b']:.1f})"),
+        ("4 C(0) / C(5) (2-6) / C(30)", f"{m['C0']:.2f} / {m['C']:.2f} / {m['C30']:.2f}"),
+        ("4 neutral home (>= 15)", f"{m['neutral_home']:.1f}" if "neutral_home" in m else "-"),
+        ("5 spawn d (3-6)", " ".join(f"{d:.1f}" for d in m["spawn_d"])),
+        ("5 tiles exposed to a spawn (shot mask / drive line)",
+         f"{len(m['spawn_exposed_los'])} / {len(m['spawn_exposed'])}"),
+        ("6 bounce-wall bank shots into a base zone", str(len(m["bounce"]))),
+        ("7 longest stretch (<= 14) / seeker lane per half (>= 10)",
+         f"{m['longest_stretch']:.1f} / " + " ".join(f"{w:.1f}" for w in m["wisp_lane"])),
+        ("7 route tiles > 4 from # or % / approach seen by the stand (<= 60%)",
+         f"{len(m['no_cover'])} / {m['cover_seen'] * 100:.0f}%"),
+        ("8 pieces", f"conveyor tiles {p['currents']}, bounce-wall groups/side {p['wards_per_side']}, teleporter "
+                     f"pairs {p['portal_pairs']}, neutral {p['neutral']}, switches {p['obelisks']}, low-wall tiles "
+                     f"{p['low_walls']}"),
+        ("8 switch d to nearest stand", " ".join(f"{d:.1f}" for d in m["obelisk_d"])),
+        ("9 pen: size / closed / island / d to stand (>= 3) / behind spawns / on route",
+         f"{pen['size'][0]} x {pen['size'][1]} / {pen['closed']} / {len(e['islands'])} islands / "
+         f"{pen['stand_d']:.1f} / {pen['behind']} / {len(m['on_route'])}"),
+        ("10 goals (<= 64) / load + 4 stand fields ms (<= 50) / all fields ms",
+         f"{m['goals']} / {m['load_ms'] + m['stand_fields_ms']:.1f} / {m['all_fields_ms']:.0f}"),
     ]
     w = max(len(r[0]) for r in rows)
     return "\n".join([f"== {m['name']} =="] + [f"  {k.ljust(w)}  {v}" for k, v in rows])

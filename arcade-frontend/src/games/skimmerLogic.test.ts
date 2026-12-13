@@ -368,6 +368,17 @@ describe("own-skiff prediction: reconcile (C6)", () => {
     expect(p.x).toBeCloseTo(12 * 32 - PHYS.radius, 6);
     expect(p.vx).toBe(0);
   });
+  it("space (~) stops the predicted ship and lets shots through (v2 step 4: the low-wall masks)", () => {
+    const grid = new TileGrid(["#####", "#.~.#", "#####"]);
+    expect(grid.blocksShip(2, 1)).toBe(true);
+    expect(grid.wall(2, 1)).toBe(false);
+    expect(grid.lowAt(2.5 * 32, 1.5 * 32)).toBe(true);
+    const p = new OwnPredictor();
+    p.reconcile({ x: 1.5 * 32, y: 1.5 * 32, vx: 0, vy: 0, seq: 0 }, 0, 0, grid, PHYS.speed);
+    p.input(1, 1, 0, 0);
+    for (let i = 0; i < 30; i++) p.advance(DT, grid, PHYS.speed);
+    expect(p.x).toBeCloseTo(2 * 32 - PHYS.radius, 6);
+  });
 });
 
 describe("arena chunk seams", () => {

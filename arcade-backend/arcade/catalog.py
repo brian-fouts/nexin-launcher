@@ -87,9 +87,9 @@ GAMES = {g.slug: g for g in [
     # (the Flintlock seat grid: players sit, the host seats bots). The mode setting arrives with Switches (step 12);
     # bad values fall back to these defaults server side (skimmer.settings_ok, S3)
     GameSpec("skimmer-skirmish", "Skimmer Skirmish", "skimmer", (1, 12), [
-        {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Rift Bastions", "Moonstone Gates", "random"],
-         "default": "Rift Bastions"},
-        {"key": "neutral", "type": "boolean", "label": "Neutral banner (on arenas with a neutral stand: scores 1 at your stand)",
+        {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Orbital Yards", "Relay Station", "random"],
+         "default": "Orbital Yards"},
+        {"key": "neutral", "type": "boolean", "label": "Neutral flag (on arenas with a neutral flag stand: scores 1 at your stand)",
          "default": False},
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
          "min": 5, "max": 25, "default": 10},

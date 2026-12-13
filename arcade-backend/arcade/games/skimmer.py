@@ -25,7 +25,8 @@ import math
 import os
 
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, seg_circle_hit
-from .skimmer_maps import ARENA_NAMES, ARENAS, CURRENTS, LOW_WALL, NEUTRAL, OBELISK, PENS, PORTALS, SOLID, TILE, WARD
+from .skimmer_maps import (ARENA_NAMES, ARENAS, CURRENTS, LOW_WALL, NEUTRAL, OBELISK, PENS, PORTALS, SOLID, SPACE,
+                           TILE, WARD)
 
 # ------------------------------------------------------------------------------------------------ physics (T7)
 # One place for every movement constant; exported to skimmer_phys.json, which the frontend's prediction reads.
@@ -268,6 +269,7 @@ class Arena:
         self.w, self.h = self.cols * TILE, self.rows * TILE
         self.solid = bytearray(self.rows * self.cols)
         self.low = bytearray(self.rows * self.cols)  # low walls (the old chasms): ships no, shots yes
+        self.space = bytearray(self.rows * self.cols)  # space beyond and inside the platform (v2 step 4): as low walls
         self.ward = bytearray(self.rows * self.cols)  # warded ramparts (also solid)
         self.cur: list = [None] * (self.rows * self.cols)  # ley current direction per tile, or None
         self.pen_of = bytearray(self.rows * self.cols)  # holding pen tiles: 0 none, else 1 + the team (V5)
@@ -285,6 +287,9 @@ class Arena:
                         self.ward[i] = 1
                 elif ch == LOW_WALL:
                     self.low[i] = 1
+                elif ch == SPACE:  # the low-wall masks: ships no, shots and sight yes; nothing falls
+                    self.low[i] = 1
+                    self.space[i] = 1
                 elif ch in PENS:
                     self.pen_of[i] = 1 + PENS.index(ch)
                     self.pens[PENS.index(ch)].append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
@@ -411,7 +416,7 @@ class Arena:
         return not (0 <= cx < self.cols and 0 <= cy < self.rows) or self.solid[cy * self.cols + cx] == 1
 
     def blocks_ship(self, cx, cy) -> bool:
-        """The ship mask (V3): walls, low walls, holding pens, and beyond the platform."""
+        """The ship mask (V3): walls, low walls, space, holding pens, and beyond the platform."""
         return not (0 <= cx < self.cols and 0 <= cy < self.rows) or self.block[cy * self.cols + cx] == 1
 
     def low_at(self, x, y) -> bool:
