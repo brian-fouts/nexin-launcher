@@ -9,7 +9,7 @@
 // never resize (TOP_H, BAR_H) and each slot is written only when its key changes (writes.*).
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
-import { BAR_H, PAD } from "./commandBarLogic";
+import { ROW_H } from "./commandBarLogic";
 import {
   AffordTip, MessageQueue, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
   resourceSlots, safeColor, selectionHtml, stopKeyOf,
@@ -311,7 +311,7 @@ export class Hud {
   units(cells: readonly UnitCell[] | null, onPick?: (id: number) => void) {
     this.onPick = onPick ?? null;
     const fit = this.bar.boardFit;
-    const cap = unitCapacity(fit, BAR_H - 2 * PAD);
+    const cap = unitCapacity(fit, ROW_H);
     const key = cells ? unitsKey(cells, cap) : "";
     if (key === this.unitsKeyShown) return;
     this.unitsKeyShown = key;

@@ -1066,3 +1066,8 @@ export const SFX = {
 export function beltEntered(wasOn: boolean, nowOn: boolean): boolean {
   return nowOn && !wasOn;
 }
+
+/** The status lines' numbers are whole (verifier 2026-12-14: "Hull 71.42065852155536/500"): hull rounds up (a ship
+ *  with any hull left never reads 0), energy rounds down (it never promises a shot you can't fire). */
+export const hullText = (hp: number, max: number) => `Hull ${Math.ceil(Math.max(0, hp))}/${Math.round(max)}`;
+export const energyText = (en: number, max: number) => `Energy ${Math.floor(Math.max(0, en))}/${Math.round(max)}`;

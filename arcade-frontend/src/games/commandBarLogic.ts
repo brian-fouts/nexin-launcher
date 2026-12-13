@@ -4,13 +4,17 @@ export const TILE_W = 84, TILE_H = 84, GAP = 6, LEFT_W = 260, PAD = 10;
 /** The bar's height in px: the same in every game, at every window size, whatever the tiles (owner 2026-12-11: "the
  *  size of the hud ... cannot change. ever. in any game for any reason"). Room for two rows of full-size tiles. */
 export const BAR_H = 2 * TILE_H + GAP + 2 * PAD;
+/** The hint row (tips, afford tips, build hints) spans the panel's whole free width along its bottom (art ruling
+ *  2026-12-14: a tip must be readable without hovering); the status column, tiles and board share the row above it. */
+export const HINT_H = 22;
+export const ROW_H = BAR_H - 2 * PAD - HINT_H - GAP;
 const MIN_W = 60; // narrowest a tile gets before the tiles go to more (shorter) rows instead
 
 /** How `n` tiles sit in the fixed-height bar at this window width: as few rows as keep tiles at least MIN_W wide
  *  (narrower tiles before more rows; extra rows share BAR_H). `height` is always BAR_H. */
 export function barLayout(n: number, width: number): { cols: number; rows: number; height: number; tileW: number; tileH: number } {
   const room = Math.max(0, width - LEFT_W - 3 * PAD);
-  const inner = BAR_H - 2 * PAD;
+  const inner = ROW_H;
   const fit = (rows: number) => {
     const cols = Math.max(1, Math.ceil(Math.max(1, n) / rows));
     const tileW = Math.min(TILE_W, Math.floor((room + GAP) / cols - GAP));

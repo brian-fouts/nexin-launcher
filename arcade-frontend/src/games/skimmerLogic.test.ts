@@ -740,3 +740,13 @@ describe("owner 2026-12-13: a drawn laser never goes through a wall", () => {
     expect(t.list[0].dx).toBe(1);
   });
 });
+
+describe("status numbers are whole (verifier 2026-12-14: 'Hull 71.42065852155536/500')", () => {
+  it("hull rounds up, energy rounds down", async () => {
+    const { hullText, energyText } = await import("./skimmerLogic");
+    expect(hullText(71.42065852155536, 500)).toBe("Hull 72/500");
+    expect(hullText(0.2, 500)).toBe("Hull 1/500");
+    expect(hullText(-3, 500)).toBe("Hull 0/500");
+    expect(energyText(39.9, 100)).toBe("Energy 39/100");
+  });
+});

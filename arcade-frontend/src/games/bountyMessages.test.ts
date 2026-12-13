@@ -17,8 +17,8 @@ const rule = (sel: string) => {
 describe("the message line and FPS+ping badge never resize (hud.css, T3, H2)", () => {
   it("fixed width and height, one line, ellipsized", () => {
     const msg = rule(".hud-msg"), line = rule(".hud-msg-line"), fps = rule(".hud-fps");
-    expect(msg).toMatch(/flex: 0 0 \d+px/);
-    expect(msg).toMatch(/\bwidth: \d+px/);
+    // one width for the whole game: set by the window only (200 px at 1280 .. 380 px), never by the text (2026-12-14)
+    expect(msg).toMatch(/--hud-msg-w: clamp\(200px, calc\(100vw - 1080px\), 380px\); flex: 0 0 var\(--hud-msg-w\); width: var\(--hud-msg-w\)/);
     const h = Number(msg.match(/\bheight: (\d+)px/)![1]);
     const lh = Number(line.match(/\bheight: (\d+)px/)![1]);
     expect(lh).toBeLessThanOrEqual(h);

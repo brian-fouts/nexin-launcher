@@ -89,7 +89,9 @@ describe("the afford tip sits in the bottom panel's hint row, never over the wor
     expect(rule).toContain("text-overflow: ellipsis");
     expect(rule).toContain("white-space: nowrap");
     expect(rule).toContain("contain: layout size");
-    expect(rule).not.toMatch(/position: absolute/);
+    // anchored inside the bottom panel, across its free width (art ruling 2026-12-14), never over the world
+    expect(rule).toMatch(/position: absolute; left: 10px; right: 10px; bottom: 10px; height: 22px/);
+    expect(css).toMatch(/\.cmdbar \{[^}]*padding: 10px 10px 38px/);
   });
 });
 

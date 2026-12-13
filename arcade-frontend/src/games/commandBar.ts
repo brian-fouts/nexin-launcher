@@ -2,7 +2,7 @@
 // hud around all of these games, and make it so the bottom of the hud has a place for upgrade and status"; "it should
 // be a pallette with every single option visible at all times"): a strip along the bottom of the screen with the
 // player's status on the left and every build/upgrade as a tile in a grid; the play area shrinks to sit above it.
-import { BAR_H, PAD, barLayout, coolStep, freeWidth } from "./commandBarLogic";
+import { ROW_H, barLayout, coolStep, freeWidth } from "./commandBarLogic";
 import { BOARD_GAP, BOARD_W, boardLayout } from "./hudLogic";
 
 export type Tile = { key: string; hot: string; label: string; icon: string; desc: string; onClick: () => void };
@@ -44,10 +44,10 @@ export class CommandBar {
     const statusBox = document.createElement("div"); // flex item; the status inside is a relayout boundary (CTO D7)
     statusBox.className = "cmdbar-status-box";
     statusBox.append(this.status);
-    left.append(statusBox, this.hint);
+    left.append(statusBox);
     this.grid.className = "cmdbar-grid";
     this.board.className = "hud-board";
-    this.el.append(left, this.grid, this.board);
+    this.el.append(left, this.grid, this.board, this.hint); // the hint: across the bottom (hud.css)
     hud.append(this.el);
     window.addEventListener("resize", this.onResize);
   }
@@ -87,7 +87,7 @@ export class CommandBar {
     this.grid.style.gridTemplateColumns = `repeat(${cols}, var(--tile-w))`;
     this.el.style.setProperty("--tile-w", `${tileW}px`);
     this.el.style.setProperty("--tile-h", `${tileH}px`);
-    this.boardFit = boardLayout(freeWidth(this.tiles.size, width), BAR_H - 2 * PAD);
+    this.boardFit = boardLayout(freeWidth(this.tiles.size, width), ROW_H);
     this.board.style.gridTemplateColumns = `repeat(${this.boardFit.cols}, var(--hud-board-w))`;
     this.showBoard();
     if (height !== this.height) {

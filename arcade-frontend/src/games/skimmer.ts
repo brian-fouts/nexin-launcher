@@ -15,7 +15,7 @@ import { Hud } from "./hud";
 import {
   DOT, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
-  manaFrac, scoreText, dmScoreText, DEATHMATCH, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
+  manaFrac, scoreText, dmScoreText, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, grenadeAt, penText, penTitle, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
@@ -844,7 +844,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const hp = me ? Math.max(0, me.hp) : 0, en = me ? me.mana : 0;
     hpBar.f.style.width = `${Math.round(100 * Math.min(1, hp / hpMax))}%`;
     enBar.f.style.width = `${Math.round(100 * manaFrac(en, enMax))}%`;
-    const hpT = me ? `Hull ${hp}/${hpMax}` : "Watching", enT = me ? `Energy ${en}/${enMax} · ${shotsLeft(en, st?.bolt_mana ?? 10)} shots` : "";
+    const hpT = me ? hullText(hp, hpMax) : "Watching", enT = me ? `${energyText(en, enMax)} · ${shotsLeft(en, st?.bolt_mana ?? 10)} shots` : "";
     if (hpBar.t.textContent !== hpT) hpBar.t.textContent = hpT;
     if (enBar.t.textContent !== enT) enBar.t.textContent = enT;
     if (isPlayer && st) paintTiles();

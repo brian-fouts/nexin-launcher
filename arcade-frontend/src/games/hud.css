@@ -41,15 +41,19 @@
   padding: 0 18px 5px; font: var(--hud-font); color: var(--hud-text); text-shadow: var(--hud-text-shadow); z-index: 2;
   background: var(--hud-rivet) left 6px top 14px / 6px 6px no-repeat, var(--hud-rivet) right 6px top 14px / 6px 6px no-repeat,
     var(--hud-iron-band) left 0 bottom 0 / 100% 6px no-repeat, var(--hud-stone);
-  box-shadow: 0 3px 10px rgba(0,0,0,.5); }
+  box-shadow: 0 3px 10px rgba(0,0,0,.5); contain: strict; }  /* fixed box: a counter change lays out the bar only (CTO D7) */
 /* each fixed slot sits in a plain flex-item box (hud.ts hudBox) and is contained itself: Chrome never makes a flex item a
    relayout boundary, so a text change lays out that slot only (CTO D7) */
 .hud-box { display: block; flex: none; min-width: 0; }
 .hud-box[hidden] { display: none; }
-.hud-box.res { flex: 1 1 0; }
-.hud-res { display: flex; align-items: center; gap: 8px; min-width: 0; height: 30px; overflow: hidden; contain: strict; }  /* H2: slots shrink + ellipsize, never run under the message */
+/* the counters size to their text (art ruling 2026-12-14: no clipping while the bar has room) and shrink + ellipsize only
+   when the bar is really full. The message box keeps one width during play (T3) that depends on the window only: 380 px
+   on wide screens, down to 200 px at 1280 so the counters fit (Ice: "1/6 Bunny Slope", "warm-up: wipes are free") */
+.hud-box.res { flex: 0 1 auto; }
+.hud-box.msg { flex: none; margin-left: auto; }
+.hud-res { display: flex; align-items: center; gap: 8px; min-width: 0; height: 30px; overflow: hidden; }
 /* resource slots: engraved plaques with a rivet in each corner */
-.hud-res-slot { display: flex; align-items: baseline; gap: 6px; padding: 3px 13px; font-size: 14px; white-space: nowrap; border-radius: 2px;
+.hud-res-slot { display: flex; align-items: baseline; gap: 6px; padding: 3px 10px; font-size: 14px; white-space: nowrap; border-radius: 2px;
   flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   background: var(--hud-rivet) left 2px top 2px / 6px 6px no-repeat, var(--hud-rivet) right 2px top 2px / 6px 6px no-repeat,
     var(--hud-rivet) left 2px bottom 2px / 6px 6px no-repeat, var(--hud-rivet) right 2px bottom 2px / 6px 6px no-repeat, var(--hud-recess);
@@ -98,7 +102,7 @@
    recess of exactly one line, fixed 380 x 30 px (H2), long lines cut with an ellipsis (full text in the title), so it
    never resizes. Two stacked lines cross-fade (150 ms opacity) by one class swap each (D4). Kinds in the HUD palette
    only: normal = bone, warn (under attack, lag, errors) = rust text + a 3 px rust edge, good news = brass. */
-.hud-msg { flex: 0 0 380px; width: 380px; height: 30px; box-sizing: border-box; position: relative; overflow: hidden; border-radius: 2px;
+.hud-msg { --hud-msg-w: clamp(200px, calc(100vw - 1080px), 380px); flex: 0 0 var(--hud-msg-w); width: var(--hud-msg-w); height: 30px; box-sizing: border-box; position: relative; overflow: hidden; border-radius: 2px;
   contain: layout size; background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); font-family: var(--hud-serif); font-size: 13px; }
 .hud-msg-line { position: absolute; inset: 0; height: 30px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; gap: 8px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--hud-text); opacity: 0; transition: opacity .15s linear; }
@@ -122,7 +126,7 @@
 
 /* ---- bottom: the selection panel on the left, every option as a tile (commandBar.ts); never scrolls. Iron band along
    the top edge (inside the 10 px pad), rivets in the top corners. */
-.cmdbar { --tile-w: 84px; position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 10px; box-sizing: border-box;
+.cmdbar { --tile-w: 84px; position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 10px 10px 38px; box-sizing: border-box;
   background: var(--hud-rivet) left 6px top 1px / 6px 6px no-repeat, var(--hud-rivet) right 6px top 1px / 6px 6px no-repeat,
     var(--hud-iron-band) left 0 top 0 / 100% 6px no-repeat, var(--hud-stone);
   box-shadow: 0 -3px 10px rgba(0,0,0,.5); overflow: hidden; color: var(--hud-text); text-shadow: var(--hud-text-shadow); }
@@ -134,7 +138,9 @@
 /* the hint row (Hud tips, the one-time afford tip): a thin carved groove at the bottom of the left column, one dim line,
    ellipsized (full text in the title); a tip showing gets a 2 px brass edge + bone text and a one-shot 180 ms fade-in;
    click dismisses it */
-.hud-hint { flex: none; margin-top: auto; height: 22px; box-sizing: border-box; padding: 0 8px; border-radius: 2px; overflow: hidden; contain: layout size;
+/* the hint row spans the panel's free width along the bottom (art ruling 2026-12-14), under the status, tiles and board:
+   commandBarLogic HINT_H; the bar's bottom padding (38 = 10 + 22 + 6) keeps the row above it clear */
+.hud-hint { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 22px; box-sizing: border-box; padding: 0 8px; border-radius: 2px; overflow: hidden; contain: layout size;
   white-space: nowrap; text-overflow: ellipsis; font: 12px/22px system-ui, sans-serif; color: var(--hud-dim);
   background: var(--hud-recess); box-shadow: inset 1px 1px 2px rgba(0,0,0,.75), inset -1px -1px 0 rgba(228,218,196,.06); }
 .hud-hint.show { color: var(--hud-text); cursor: pointer; box-shadow: inset 2px 0 0 var(--hud-brass), inset 1px 1px 2px rgba(0,0,0,.75);

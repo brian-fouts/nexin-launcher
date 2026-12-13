@@ -54,7 +54,9 @@ describe("top bar boxes are fixed: the resource row never runs under the message
     expect(rule(".hud-res")).toMatch(/overflow: hidden/);
     expect(rule(".hud-res")).toMatch(/min-width: 0/);
     expect(rule(".hud-res-slot")).toMatch(/min-width: 0;[^}]*overflow: hidden/);
-    expect(rule(".hud-msg")).toMatch(/flex: 0 0 380px/);
+    expect(rule(".hud-box.res")).toMatch(/flex: 0 1 auto/); // counters sized to their text
+    expect(rule(".hud-box.msg")).toMatch(/flex: none/);
+    expect(rule(".hud-msg")).toMatch(/clamp\(200px, calc\(100vw - 1080px\), 380px\)/); // window-sized, never by text
     expect(rule(".hud-goal")).toMatch(/flex: 0 0 var\(--hud-goal-w\)/);
   });
 });
@@ -159,12 +161,39 @@ describe("fixed slots are relayout boundaries (CTO D7)", () => {
       expect(el.parent.parent.classList.contains("hud-top"), cls).toBe(true);
     }
     expect(rule(".hud-box")).toMatch(/display: block/);
-    expect(rule(".hud-res")).toMatch(/contain: strict/);
+    expect(rule(".hud-top")).toMatch(/contain: strict/);
     expect(rule(".hud-msg")).toMatch(/contain: layout size/);
     expect(rule(".hud-goal")).toMatch(/contain: layout size/);
     expect(rule(".cmdbar-status")).toMatch(/position: absolute;[^}]*contain: strict/);
     hud.goal("", "");
     expect((dom.hud as any).all("hud-goal")[0].parent.hidden).toBe(true);
     hud.destroy();
+  });
+});
+
+describe("hint row spans the panel (art ruling 2026-12-14: tips readable without hovering)", () => {
+  it("is a direct child of the bottom panel, not the 260 px status column", async () => {
+    const { CommandBar } = await import("./commandBar");
+    const bar = new CommandBar(dom.canvas as any, dom.hud as any);
+    expect((bar.hint as any).parent).toBe(bar.el);
+    expect(((bar.el as any).all("cmdbar-left")[0]).all("hud-hint")).toHaveLength(0);
+    expect(rule(".hud-hint")).toMatch(/left: 10px; right: 10px/);
+  });
+});
+
+describe("Ice top bar at 1280 (verifier 2026-12-14: '1/6 Bunn', 'warm-up: wip' clipped beside an empty message box)", () => {
+  it("the counters fit unclipped beside the message box at its 1280 width", () => {
+    const px = (sel: string, re: RegExp) => Number(rule(sel).match(re)![1]);
+    const goal = Number(css.match(/--hud-goal-w: (\d+)px/)![1]);
+    const msgMin = Math.min(380, Math.max(200, 1280 - 1080)); // .hud-msg clamp at a 1280 window
+    const fps = px(".hud-fps", /width: (\d+)px/);
+    const cam = 142; // "Camera: Follow (C)" button (measured in the live shot)
+    const gap = 10, pad = 2 * 18;
+    const room = 1280 - pad - goal - msgMin - fps - cam - 4 * gap;
+    // each slot: 2 x 10 px padding + icon + 6 px gap + text at ~7.3 px per serif character (live shot)
+    const slot = (text: string) => 20 + 21 + text.length * 7.3;
+    const need = ["1/6 Bunny Slope", "warm-up: wipes are free", "0", "48s"].map(slot).reduce((a, b) => a + b) + 3 * 8;
+    expect(need).toBeLessThanOrEqual(room);
+    expect(rule(".hud-res-slot")).toMatch(/flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis/); // shrink only when full
   });
 });

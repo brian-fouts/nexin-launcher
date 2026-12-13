@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAR_H, barLayout, GAP, LEFT_W, nameFits, nameLines, PAD, TILE_H } from "./commandBarLogic";
+import { BAR_H, barLayout, GAP, HINT_H, LEFT_W, nameFits, nameLines, PAD, ROW_H, TILE_H } from "./commandBarLogic";
 import css from "./hud.css?raw";
 
 describe("the command bar shows every option without scrolling", () => {
@@ -31,11 +31,16 @@ describe("the bar never changes size (owner 2026-12-11: the hud cannot change. e
       }
     }
   });
-  it("Flintlock out of base (7 tiles) and at base (16) at 1280: same bar, full-size tiles both times", () => {
+  it("Flintlock out of base (7 tiles) and at base (16) at 1280: same bar; one row is full size, two rows share the row above the hint", () => {
     const out = barLayout(7, 1280), base = barLayout(16, 1280);
     expect(out.height).toBe(base.height);
     expect(out.tileH).toBe(TILE_H);
-    expect(base.tileH).toBe(TILE_H);
+    expect(base.rows).toBe(2);
+    expect(2 * base.tileH + GAP).toBeLessThanOrEqual(ROW_H);
+    expect(base.tileH).toBeGreaterThanOrEqual(68);
+  });
+  it("art ruling 2026-12-14: the hint row runs under the status column, tiles and board, inside the fixed bar", () => {
+    expect(ROW_H + GAP + HINT_H + 2 * PAD).toBe(BAR_H);
   });
 });
 
