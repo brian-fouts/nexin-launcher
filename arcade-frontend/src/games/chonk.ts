@@ -27,7 +27,7 @@ import { chonkBoard, chonkHook, chonkStatus } from "./chonkHudLogic";
 import type { ScoreRow } from "./hudLogic";
 import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
-import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
+import { bar, canvasSize, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
 const CUE = shopCue(SHOP); // "U: shop"
@@ -213,7 +213,8 @@ export default function chonk(c: GameCtx): GameClient {
     },
     frame(now) {
       shell.fit();
-      shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, shell.bottomH);
+      const cv = canvasSize(c.canvas);
+      shop?.fit(cv[0], cv[1], shell.bottomH);
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#10151c";

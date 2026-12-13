@@ -10,7 +10,7 @@ DefaultLoadingManager.setURLModifier((u) => artUrl(u));
 import { isMuted, play, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
-import type { GameClient, GameFactory } from "./games/types";
+import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "./games/types";
 import { STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, overlayFor } from "./roomState";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import bounty from "./games/bounty";
@@ -108,6 +108,7 @@ function playPage(gi: GameInfo) {
   // no toast stack or lag banner over the play view (owner 2026-12-13): every notice goes to the game's HUD message line
   const stage = el("div", { class: "stage" }, canvas, hud, overlay);
   app.append(bar, stage);
+  watchCanvasSize(canvas); // one ResizeObserver: games read the cached size, never clientWidth per frame (CTO D7)
   const g2 = canvas.getContext("2d")!;
 
   // me.id is this room's ordinal for you ("p1", "p2"...; "" when watching), the id the game view uses: never your
@@ -218,7 +219,7 @@ function playPage(gi: GameInfo) {
   function frame(now: number) {
     if (client) client.frame(now);
     if (!client) {
-      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const [w, h] = canvasSize(canvas);
       canvas.width = w; canvas.height = h;
       g2.fillStyle = "#12141c"; g2.fillRect(0, 0, w, h);
     }

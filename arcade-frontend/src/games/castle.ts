@@ -8,7 +8,7 @@ import { follow } from "./escapeCamera";
 import { drawMarker, FrontTracker, frontX, newPlace, placeMarker, type FrontState } from "./castleFront";
 import { JUMP_ICON, JUMP_TITLE } from "./castleJumpIcons";
 import { worldBiggerThanScreen } from "./hudLogic";
-import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
+import { bar, canvasSize, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 /** Each side's colour: the colour of its first seated player (docs/art/castle-buildings.md: the main castle's roofs and
  *  banners, its HP bar and its units' rings all match the roofs of that player's buildings). */
@@ -473,8 +473,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       const tFrame = pnow();
       let t0 = tFrame;
       hud.fit();
-      shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
-      build?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
+      const cv = canvasSize(c.canvas); // cached by main.ts's ResizeObserver: no layout read per frame (CTO D7)
+      shop?.fit(cv[0], cv[1], hud.bottomH);
+      build?.fit(cv[0], cv[1], hud.bottomH);
       perfAdd("ui", t0);
       t0 = pnow();
       const [w, h] = sizeCanvas(c.canvas, c.g2);

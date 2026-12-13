@@ -42,9 +42,10 @@
   background: var(--hud-rivet) left 6px top 14px / 6px 6px no-repeat, var(--hud-rivet) right 6px top 14px / 6px 6px no-repeat,
     var(--hud-iron-band) left 0 bottom 0 / 100% 6px no-repeat, var(--hud-stone);
   box-shadow: 0 3px 10px rgba(0,0,0,.5); }
-.hud-res { display: flex; gap: 8px; flex: 1; min-width: 0; }
+.hud-res { display: flex; gap: 8px; flex: 1; min-width: 0; overflow: hidden; }  /* H2: slots shrink + ellipsize, never run under the message */
 /* resource slots: engraved plaques with a rivet in each corner */
 .hud-res-slot { display: flex; align-items: baseline; gap: 6px; padding: 3px 13px; font-size: 14px; white-space: nowrap; border-radius: 2px;
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   background: var(--hud-rivet) left 2px top 2px / 6px 6px no-repeat, var(--hud-rivet) right 2px top 2px / 6px 6px no-repeat,
     var(--hud-rivet) left 2px bottom 2px / 6px 6px no-repeat, var(--hud-rivet) right 2px bottom 2px / 6px 6px no-repeat, var(--hud-recess);
   box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); }
@@ -123,7 +124,7 @@
 .cmdbar-left { width: 260px; flex: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-height: 0; }
 /* the status box is carved into the slab */
 .cmdbar-status { background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); border-radius: 2px; padding: 6px 10px; line-height: 1.4;
-  flex: 0 1 auto; min-height: 0; overflow: hidden; }
+  flex: 1 1 0; min-height: 0; overflow: hidden; contain: strict; }  /* sized by the column, not its text (CTO D7) */
 /* the hint row (Hud tips, the one-time afford tip): a thin carved groove at the bottom of the left column, one dim line,
    ellipsized (full text in the title); a tip showing gets a 2 px brass edge + bone text and a one-shot 180 ms fade-in;
    click dismisses it */
@@ -149,7 +150,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmdbar-grid { display: grid; gap: 6px; grid-auto-rows: var(--tile-h, 84px); align-content: start; }
 /* tiles: stone blocks set in iron rims (lit from above) */
-.cmdtile { position: relative; width: var(--tile-w); height: var(--tile-h, 84px); overflow: hidden; padding: 2px 4px 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+.cmdtile { position: relative; width: var(--tile-w); height: var(--tile-h, 84px); overflow: hidden; contain: strict; padding: 2px 4px 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
   background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat; color: var(--hud-text); text-shadow: var(--hud-text-shadow);
   border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius);
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.09), inset 0 -3px 5px rgba(0,0,0,.45);
@@ -251,7 +252,10 @@
 .cmdtile.ready { border-color: #69db7c !important; box-shadow: 0 0 0 1px #69db7c, 0 0 14px rgba(105, 219, 124, .55), inset 0 0 18px rgba(105, 219, 124, .25); }
 .cmdtile.ready .ic { filter: none; }
 .cmdtile.cooling .ic { filter: grayscale(1) brightness(.6); }
-.cmdtile.cooling::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--cool, 0%); background: rgba(0, 0, 0, .45); pointer-events: none; }
+/* the sweep is a full-height layer scaled from the bottom: a transform, so a cooldown step costs no layout (CTO D7) */
+@property --cool { syntax: "<number>"; inherits: false; initial-value: 0; }
+.cmdtile.cooling::after { content: ""; position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(var(--cool, 0));
+  background: rgba(0, 0, 0, .45); pointer-events: none; }
 .cmdtile.cooling .cost { color: #e9ecef; }
 
 /* ---- the scoreboard popover (scoreboard.ts; Bling My Grunt, plan 2026-12-11 step 3): hold Tab or click Scores. A stone
@@ -285,4 +289,6 @@
 /* charge strips (commandBar update dim/fill): an empty special is dimmed but still selectable; its refill bar runs
    along the tile's bottom edge (inside the tile: the panel never changes size) */
 .cmdtile.dim .ic, .cmdtile.dim .nm { opacity: .45; filter: grayscale(1); }
-.cmdtile.fill::before { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--fill, 0%); background: var(--hud-brass); pointer-events: none; }
+@property --fill { syntax: "<number>"; inherits: false; initial-value: 0; }
+.cmdtile.fill::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left;
+  transform: scaleX(var(--fill, 0)); background: var(--hud-brass); pointer-events: none; }

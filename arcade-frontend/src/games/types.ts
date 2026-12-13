@@ -26,10 +26,31 @@ export interface NoticeOpts { color?: string; key?: string }
 
 export type GameFactory = (c: GameCtx) => GameClient;
 
+// The game canvas's CSS size, kept by one ResizeObserver (main.ts watchCanvasSize) so frames never read layout
+// (clientWidth/clientHeight force a style + layout flush after hud.fit() writes; CTO D7). Unwatched canvases (tests,
+// previews) fall back to reading it.
+const sizes = new WeakMap<Element, [number, number]>();
+
+/** Starts caching `c`'s CSS size (one ResizeObserver); returns the stop function. */
+export function watchCanvasSize(c: HTMLElement): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
+  sizes.set(c, [c.clientWidth, c.clientHeight]);
+  const ro = new ResizeObserver((entries) => {
+    for (const e of entries) sizes.set(e.target, [Math.round(e.contentRect.width), Math.round(e.contentRect.height)]);
+  });
+  ro.observe(c);
+  return () => { ro.disconnect(); sizes.delete(c); };
+}
+
+/** The canvas's CSS [width, height]: the cached tuple (no layout read, no allocation) when watched. Don't mutate it. */
+export function canvasSize(c: HTMLElement): readonly [number, number] {
+  return sizes.get(c) ?? [c.clientWidth, c.clientHeight];
+}
+
 /** Size the canvas backing store to its CSS size * devicePixelRatio; returns CSS width/height. */
 export function sizeCanvas(c: HTMLCanvasElement, g2: CanvasRenderingContext2D): [number, number] {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = c.clientWidth, h = c.clientHeight;
+  const [w, h] = canvasSize(c);
   if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
     c.width = Math.round(w * dpr);
     c.height = Math.round(h * dpr);

@@ -27,7 +27,7 @@ import {
   NEUTRAL_FLAG, bakeArena, buildFxAtlas, buildGalaxyLayers, buildPlatformArt, drawArenaLive, drawExplosion, drawGrenade, drawParticle,
   drawLaser, drawMissile, drawPuff, drawStand, drawToken, indexArena, type ArenaIndex, type Atlas, type Cam, type PlatformArt,
 } from "./skimmerArt/atlas";
-import { type GameClient, type GameCtx } from "./types";
+import { canvasSize, type GameClient, type GameCtx } from "./types";
 
 interface Static {
   arena: string; tile: number; grid: string[]; w: number; h: number; stands: number[][]; base_zone: number;
@@ -894,7 +894,7 @@ export default function skimmer(c: GameCtx): GameClient {
       const g2 = c.g2;
       // sizeCanvas without its tuple (C4)
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = c.canvas.clientWidth, h = c.canvas.clientHeight;
+      const cv = canvasSize(c.canvas), w = cv[0], h = cv[1]; // cached tuple: no layout read, no allocation
       if (c.canvas.width !== Math.round(w * dpr) || c.canvas.height !== Math.round(h * dpr)) {
         c.canvas.width = Math.round(w * dpr);
         c.canvas.height = Math.round(h * dpr);

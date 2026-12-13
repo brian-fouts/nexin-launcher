@@ -11,7 +11,7 @@ import { buildFoot, followPoint, onGarage, SEL_HINT, selectedPaths } from "./bli
 import { drawQueue } from "./queuePath";
 import { play } from "../audio";
 import { color, COLORS, Snapshots, toWorld, type Fit } from "../util";
-import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
+import { bar, canvasSize, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 import type { BlingGrunts } from "./blingGrunts";
 import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
@@ -408,7 +408,8 @@ export default function bling(c: GameCtx): GameClient {
     },
     frame(now) {
       hud.fit();
-      shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
+      const cv = canvasSize(c.canvas);
+      shop?.fit(cv[0], cv[1], hud.bottomH);
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#101418"; g2.fillRect(0, 0, w, h);

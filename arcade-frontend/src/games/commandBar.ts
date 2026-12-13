@@ -23,7 +23,6 @@ export class CommandBar {
   /** DOM writes per tile by update() (tests: steady state = 0, a 10 s cooldown <= 21). */
   readonly tileWrites = new Map<string, number>();
   private looks = new Map<string, TileLook>();
-  private width = -1;
   private dirty = true;
   private onResize = () => { this.dirty = true; };
   private statusHtml = ""; // the selection (hud.ts); a hovered tile's details show in its place until the pointer leaves
@@ -73,8 +72,6 @@ export class CommandBar {
     if (!this.dirty) return this.height;
     this.dirty = false;
     const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
-    if (width === this.width && this.height) return this.height;
-    this.width = width;
     const { cols, height, tileW, tileH } = barLayout(this.tiles.size, width);
     this.grid.style.gridTemplateColumns = `repeat(${cols}, var(--tile-w))`;
     this.el.style.setProperty("--tile-w", `${tileW}px`);
@@ -119,7 +116,7 @@ export class CommandBar {
     if ((cool > 0) !== l.cooling) { l.cooling = cool > 0; b.classList.toggle("cooling", l.cooling); wrote = true; }
     if (cool !== l.cool && (cool === 0 || l.cool === 0 || now - l.coolAt >= 100)) {
       l.cool = cool; l.coolAt = now;
-      b.style.setProperty("--cool", `${Math.round(cool * 100)}%`);
+      b.style.setProperty("--cool", String(Math.round(cool * 100) / 100)); // a <number>: scaleY, no layout (CTO D7)
       wrote = true;
     }
     // a charge strip (Skimmer): dimmed while empty (still clickable), a refill bar along the bottom edge (0..1)
@@ -127,7 +124,7 @@ export class CommandBar {
     const fill = s.fill === undefined ? null : coolStep(s.fill);
     if (fill !== l.fill) {
       if ((fill === null) !== (l.fill === null)) b.classList.toggle("fill", fill !== null);
-      if (fill !== null) b.style.setProperty("--fill", `${Math.round(fill * 100)}%`);
+      if (fill !== null) b.style.setProperty("--fill", String(Math.round(fill * 100) / 100)); // scaleX
       l.fill = fill;
       wrote = true;
     }

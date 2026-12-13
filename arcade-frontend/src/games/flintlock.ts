@@ -21,7 +21,7 @@ import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { SlotDrag } from "./flintlockSlots";
 import { MARK_SLOTS, ProtectedMarks, protectedText } from "./flintlockGrace";
 import { arenaStatusLine, flintPixelRatio } from "./flintlockArena";
-import { sizeCanvas, type GameClient, type GameCtx } from "./types";
+import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 
 const CUE = shopCue(SHOPS["capture-the-flag"]); // "B: shop"
 const GUN_SOUND: Record<string, [string, number]> = {
@@ -75,7 +75,7 @@ export default function flintlock(c: GameCtx): GameClient {
     else armory?.update(flintArmoryItems(st, me), me.coins, off);
   };
   const fitShops = () => {
-    const [w, h, b] = [c.canvas.clientWidth, c.canvas.clientHeight, shell.bottomH];
+    const [w, h] = canvasSize(c.canvas), b = shell.bottomH; // cached: no layout read per frame (CTO D7)
     if (shop?.isOpen) shop.fit(w, h, b);
     if (armory?.isOpen) armory.fit(w, h, b);
   };
