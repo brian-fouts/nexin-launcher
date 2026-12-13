@@ -450,3 +450,16 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
   It exposes camera and cosmetic marker controls only (no game actions, no server access), so it is harmless even on
   the bench URL.
 - Keys H/M/E: not WASD, no clash with the existing bindings; ignored with Ctrl/Meta/Alt and on key repeat.
+
+### Review: long map step 5, bots see one screen (161760d3, 5eff7ffa; cto mode=review, 2026-12-13): PASS
+
+- M5a PASS: look switch is O(1) per bot per tick; the scan (one pass over units + buildings, ≤ ~712 checks) runs at
+  2 Hz per bot, staggered a tick apart (`scan_t` offset i/TICK), no catch-up double scans.
+- M5b PASS: `Sightings` per bot for units (30 s) and buildings (120 s or seen gone), pruned every scan against live
+  dicts: ≤ 356. `Sightings.prune` in base.py is a new method only; no existing call site changes (other games safe).
+- M5c PASS: `_bot_choice` reads enemy kinds only via `bot_seen` (memory), own buildings via own-team slots;
+  instrumented test in test_castle_bot_look.py. Strike only while looking home.
+- M5e PASS: no new rng draws; stagger from seat order, set used for membership only: matches replay.
+- M3/M5 tick, Pi 5 (candidate code in the live arcade-backend pod, pytest there): bot look 10 bots x 400 units median
+  **0.071 ms** (≤ 0.3); spread tick 5.11 ms; bunched U1 8.94 ms (≤ 10; run-to-run noise vs 9.68 at step 2).
+- M10 PASS: BotEye is server state, never in `view()`.
