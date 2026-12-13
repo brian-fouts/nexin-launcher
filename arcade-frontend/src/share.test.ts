@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { inviteControl, inviteTitle, lobbyInviteUrl, shareLink } from "./share";
+import { inviteControl, inviteTitle, isTouchDevice, lobbyInviteUrl, shareLink } from "./share";
 import { launcherUrl } from "./lobby";
 import { miniDom, type MiniEl } from "./games/miniDom.fixture";
 
@@ -24,19 +24,19 @@ describe("invite link (S1/S9)", () => {
 describe("shareLink fallbacks", () => {
   it("uses the share sheet when there is one", async () => {
     const share = vi.fn(async () => {});
-    expect(await shareLink("u", "t", { share })).toBe("shared");
+    expect(await shareLink("u", "t", { share }, true)).toBe("shared");
     expect(share).toHaveBeenCalledWith({ title: "t", url: "u" });
   });
   it("cancelling the share sheet is not an error", async () => {
     const writeText = vi.fn(async () => {});
     const nav = { share: async () => { throw Object.assign(new Error("x"), { name: "AbortError" }); }, clipboard: { writeText } };
-    expect(await shareLink("u", "t", nav)).toBe("cancelled");
+    expect(await shareLink("u", "t", nav, true)).toBe("cancelled");
     expect(writeText).not.toHaveBeenCalled();
   });
   it("share not allowed -> clipboard", async () => {
     const writeText = vi.fn(async () => {});
     const nav = { share: async () => { throw Object.assign(new Error("x"), { name: "NotAllowedError" }); }, clipboard: { writeText } };
-    expect(await shareLink("u", "t", nav)).toBe("copied");
+    expect(await shareLink("u", "t", nav, true)).toBe("copied");
     expect(writeText).toHaveBeenCalledWith("u");
   });
   it("no share sheet -> clipboard; clipboard blocked or missing -> manual", async () => {
@@ -47,8 +47,33 @@ describe("shareLink fallbacks", () => {
   });
 });
 
+describe("desktop copies (no share sheet without a touch screen)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("fine pointer: clipboard even though navigator.share exists", async () => {
+    const share = vi.fn(async () => {});
+    const writeText = vi.fn(async () => {});
+    expect(await shareLink("u", "t", { share, clipboard: { writeText } }, false)).toBe("copied");
+    expect(writeText).toHaveBeenCalledWith("u");
+    expect(await shareLink("u", "t", { share }, false)).toBe("manual");
+    expect(share).not.toHaveBeenCalled();
+  });
+  it("touch defaults from the coarse-pointer media query", async () => {
+    const pointer = (coarse: boolean) => vi.stubGlobal("matchMedia", (q: string) => ({ matches: coarse && q === "(pointer: coarse)" }));
+    const share = vi.fn(async () => {});
+    pointer(false);
+    expect(isTouchDevice()).toBe(false);
+    expect(await shareLink("u", "t", { share, clipboard: { writeText: async () => {} } })).toBe("copied");
+    expect(share).not.toHaveBeenCalled();
+    pointer(true);
+    expect(isTouchDevice()).toBe(true);
+    expect(await shareLink("u", "t", { share })).toBe("shared");
+    vi.stubGlobal("matchMedia", undefined);
+    expect(isTouchDevice()).toBe(false);
+  });
+});
+
 describe("Invite friends control", () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   const build = (nav: any, host = "Ann") => {
     const dom = miniDom();
     const doc = dom.document as any;
@@ -81,6 +106,7 @@ describe("Invite friends control", () => {
   });
   it("a hostile host name stays a plain string: share title text, no HTML anywhere", async () => {
     const share = vi.fn(async (_d: { title: string; url: string }) => {});
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const { wrap, btn } = build({ share }, HOSTILE);
     await btn.onclick();
     expect(share.mock.calls[0][0].title).toBe(`Join ${HOSTILE}'s Chonk Sticks game on Nexin`);

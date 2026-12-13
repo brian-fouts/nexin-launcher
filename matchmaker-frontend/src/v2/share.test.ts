@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { gameUrl, inviteUrl, shareLink } from './share'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { gameUrl, inviteUrl, isTouchDevice, shareLink } from './share'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -17,7 +17,11 @@ describe('links', () => {
   })
 })
 
+const pointer = (coarse: boolean) =>
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: coarse && q === '(pointer: coarse)' }))
+
 describe('shareLink', () => {
+  beforeEach(() => pointer(true))
   it('uses the share sheet when there is one, with a plain-string title', async () => {
     const share = vi.fn(async () => {})
     const writeText = vi.fn(async () => {})
@@ -56,5 +60,28 @@ describe('shareLink', () => {
   it('neither API: manual copy box', async () => {
     vi.stubGlobal('navigator', {})
     expect(await shareLink('https://x', 't')).toBe('manual')
+  })
+  it('desktop (fine pointer) copies even though the browser has a share sheet', async () => {
+    pointer(false)
+    const share = vi.fn(async () => {})
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { share, clipboard: { writeText } })
+    expect(await shareLink('https://x/games/g1', 't')).toBe('copied')
+    expect(writeText).toHaveBeenCalledWith('https://x/games/g1')
+    expect(share).not.toHaveBeenCalled()
+  })
+  it('desktop with the clipboard blocked: copy box, never the share sheet', async () => {
+    pointer(false)
+    const share = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { share })
+    expect(await shareLink('https://x', 't')).toBe('manual')
+    expect(share).not.toHaveBeenCalled()
+  })
+  it('isTouchDevice follows the coarse-pointer media query; no matchMedia means desktop', () => {
+    expect(isTouchDevice()).toBe(true)
+    pointer(false)
+    expect(isTouchDevice()).toBe(false)
+    vi.stubGlobal('matchMedia', undefined)
+    expect(isTouchDevice()).toBe(false)
   })
 })

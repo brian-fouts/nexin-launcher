@@ -153,8 +153,21 @@ describe('Share and Invite', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/join/s2`))
   })
 
-  it('uses the share sheet when there is one, titled with the game name as plain text', async () => {
+  it('desktop (fine pointer) copies even though the browser has a share sheet', async () => {
     const share = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    handler = signedIn
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/games/g1`))
+    expect((await screen.findByRole('status')).textContent).toBe('Link copied')
+    expect(share).not.toHaveBeenCalled()
+  })
+
+  it('touch device: uses the share sheet, titled with the game name as plain text', async () => {
+    const share = vi.fn(async () => {})
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)' }))
     Object.defineProperty(navigator, 'share', { value: share, configurable: true })
     handler = (path, init) =>
       path === '/games/g1' ? { status: 200, body: { ...game, name: '<img src=x onerror=alert(1)>' } } : signedIn(path, init)

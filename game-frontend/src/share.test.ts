@@ -1,8 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InviteButton, Matchup } from './InviteButton'
-import { inviteUrl, shareLink } from './share'
+import { inviteUrl, isTouchDevice, shareLink } from './share'
 
 const ID = '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b'
 const LAUNCHER = 'https://matchmaker.loki-console.com/'
@@ -25,8 +25,33 @@ describe('inviteUrl', () => {
   })
 })
 
+const pointer = (coarse: boolean) =>
+  vi.stubGlobal('matchMedia', (m: string) => ({ matches: coarse && m === '(pointer: coarse)' }))
+
 describe('shareLink', () => {
   afterEach(() => vi.unstubAllGlobals())
+  beforeEach(() => pointer(true))
+
+  it('desktop (fine pointer) copies even though the browser has a share sheet', async () => {
+    pointer(false)
+    const share = vi.fn().mockResolvedValue(undefined)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { share, clipboard: { writeText } })
+    expect(await shareLink('u', 't')).toBe('copied')
+    expect(writeText).toHaveBeenCalledWith('u')
+    expect(share).not.toHaveBeenCalled()
+    vi.stubGlobal('navigator', { share })
+    expect(await shareLink('u', 't')).toBe('manual')
+    expect(share).not.toHaveBeenCalled()
+  })
+
+  it('isTouchDevice follows the coarse-pointer media query; no matchMedia means desktop', () => {
+    expect(isTouchDevice()).toBe(true)
+    pointer(false)
+    expect(isTouchDevice()).toBe(false)
+    vi.stubGlobal('matchMedia', undefined)
+    expect(isTouchDevice()).toBe(false)
+  })
 
   it('uses the share sheet when there is one', async () => {
     const share = vi.fn().mockResolvedValue(undefined)

@@ -226,7 +226,7 @@ link which lands a friend on that match, one click from joining.
 - Game link = the existing route `https://matchmaker.loki-console.com/games/<game_id>` (game ids are stable: they
   come from the App rows that `ensure_game_app` keeps). Invite link = `https://matchmaker.loki-console.com/join/<session_id>`
   (session ids are UUIDs; game lobbies know their session id from their URL but not the game id).
-- Sharing: Web Share API (`navigator.share`) when the browser has it (phones), else copy to clipboard and show
+- Sharing: Web Share API (`navigator.share`) on touch devices (`(pointer: coarse)`) that have it; on desktop (Chrome, Edge and Safari have it too) and everywhere else copy to clipboard and show
   "Link copied" for 2 s; if the clipboard is blocked, show the link in a selectable text box. Cancelling the share
   sheet is not an error.
 - The invite page never auto-joins: it shows "<host>'s <Game>", the roster and settings, and the usual buttons

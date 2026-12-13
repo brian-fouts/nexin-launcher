@@ -19,10 +19,20 @@ export function inviteUrl(sessionId: string | null | undefined, launcher: string
 /** shared: share sheet done · cancelled: user closed it · copied: on the clipboard · manual: show a copy box. */
 export type ShareResult = "shared" | "cancelled" | "copied" | "manual"
 
-/** Web Share API, else the clipboard, else the caller shows the link. `title` is a plain string (S8). */
+/** Phones and tablets (coarse pointer) get the OS share sheet. Desktop Chrome/Edge/Safari have navigator.share too,
+ *  but there Share copies the link instead (matchmaker spec §10). */
+export function isTouchDevice(): boolean {
+  try {
+    return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches
+  } catch {
+    return false
+  }
+}
+
+/** Web Share API on touch devices, else the clipboard, else the caller shows the link. `title` is a plain string (S8). */
 export async function shareLink(url: string, title: string): Promise<ShareResult> {
   const nav = typeof navigator === "undefined" ? undefined : navigator
-  if (nav && typeof nav.share === "function") {
+  if (nav && typeof nav.share === "function" && isTouchDevice()) {
     try {
       await nav.share({ title, url })
       return "shared"

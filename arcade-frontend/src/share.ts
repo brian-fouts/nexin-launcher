@@ -17,10 +17,20 @@ export function inviteTitle(gameName: string, hostName: string): string {
 /** shared: share sheet done · cancelled: user closed it · copied: on the clipboard · manual: show the link to copy. */
 export type ShareResult = "shared" | "cancelled" | "copied" | "manual";
 
-/** Web Share API where the browser has it (phones), else the clipboard, else the caller shows a copy box.
+/** Phones and tablets (coarse pointer) get the OS share sheet. Desktop Chrome/Edge/Safari have navigator.share too,
+ *  but there Share copies the link instead (matchmaker spec §10). */
+export function isTouchDevice(): boolean {
+  try {
+    return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  } catch {
+    return false;
+  }
+}
+
+/** Web Share API on touch devices that have it, else the clipboard, else the caller shows a copy box.
  *  Cancelling the share sheet is not an error. */
-export async function shareLink(url: string, title: string, nav: any = typeof navigator === "undefined" ? undefined : navigator): Promise<ShareResult> {
-  if (nav && typeof nav.share === "function") {
+export async function shareLink(url: string, title: string, nav: any = typeof navigator === "undefined" ? undefined : navigator, touch: boolean = isTouchDevice()): Promise<ShareResult> {
+  if (touch && nav && typeof nav.share === "function") {
     try { await nav.share({ title, url }); return "shared"; }
     catch (e) { if ((e as { name?: string })?.name === "AbortError") return "cancelled"; }
   }
