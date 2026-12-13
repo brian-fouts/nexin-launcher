@@ -20,7 +20,7 @@ configMapGenerator:
 images:
   - name: game-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-backend
-    newTag: "f75953a5b293"
+    newTag: "f9f729050f17"
   - name: game-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-frontend
-    newTag: "8277f4aa8697"
+    newTag: "f9f729050f17"
