@@ -887,6 +887,8 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       it's a fast paced game though. so id say 30 seconds is the absolute max". Every ship carries all specials; no
       pick-at-base/pen loadout.
   19. Owner, 2026-12-13, verbatim: "there are up to 3 bouncy charges, 2 grenade charges, 3 missile charges".
+  20. Owner, 2026-12-13, verbatim: "you lose your charges when you die". Overrides "charges kept on death": all special
+      charges reset to 0 on death.
 
 ## Owner reference screenshots (found 2026-12-13)
 
