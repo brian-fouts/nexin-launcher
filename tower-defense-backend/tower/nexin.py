@@ -9,6 +9,9 @@ from nexin_game import GameServer, MatchmakerClient
 from .sim import Game, load_config
 
 WATCHERS_MAX = 10
+# Launcher lobby layout (docs/matchmaker-spec.md §13 step 7): one seat, so the roster is full at Create and the
+# matchmaker opens no lobby; Create returns the game URL at once, as before.
+LOBBY = {"teams": ["Player"], "seats": 1, "bots": "none"}
 _lock = threading.Lock()
 _server: GameServer | None = None
 
@@ -44,7 +47,7 @@ def _on_create(session):
 def build(client: MatchmakerClient) -> GameServer:
     return GameServer(client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL,
                       control_url=settings.CONTROL_URL, players=(1, 1), watchers_max=WATCHERS_MAX, roster="locked",
-                      connect_path="/", on_create=_on_create, settings_schema=settings_schema())
+                      connect_path="/", on_create=_on_create, settings_schema=settings_schema(), lobby=LOBBY)
 
 
 def get() -> GameServer:

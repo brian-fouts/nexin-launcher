@@ -758,6 +758,10 @@ rematch, Done means).
    `game.py` seats from the lineup, no waiting state; `ui/Waiting.tsx` removed. Tests: game + consumer tests
    (lineup seats, no-show abandon), frontend tests.
 7. **game-dev · tower-defense-backend.** Register `lobby` = 1 seat; test that Create returns a game URL at once.
+   *Built 2026-12-13:* `tower/nexin.py` `LOBBY = {teams: [Player], seats: 1, bots: none}`, roster locked; the
+   matchmaker opens no lobby for 1 seat, so Create returns the game URL and Play again creates at once, as before.
+   Tests: registration body checked against the matchmaker's `layouts.py`, control create without a lineup seats the
+   creator at once (`tower/tests/test_consumer_v2.py`).
 8. **game-dev · guard + docs.** Only after step 9's deploy has drained the old arcade releases (D2): matchmaker
    refuses registrations without `lobby` (400). Repo test `scripts/tests/test_no_share_in_games.sh` over arcade-/game-/
    holdem-/tower-defense-frontend `src/`: no `navigator.share`, clipboard writes of links, "Share"/"Invite" in button

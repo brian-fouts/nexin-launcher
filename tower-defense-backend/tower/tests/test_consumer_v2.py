@@ -1,5 +1,7 @@
 """Tower Defense on matchmaker v2: ticket seating, one player, read-only watchers, game over, Play again."""
 import asyncio
+import importlib.util
+import pathlib
 
 import pytest
 from channels.layers import channel_layers
@@ -195,6 +197,54 @@ def test_control_endpoint_requires_token(client, mm):
     r = client.post("/internal/sessions", data={"creator": {"identity_id": "A"}}, content_type="application/json",
                     HTTP_AUTHORIZATION=f"Bearer {mm.gs.control_token}")
     assert r.status_code == 201 and r.json()["connect"]["path"] == "/"
+
+
+def _matchmaker_layouts():
+    """The matchmaker's own validator (api/v2/layouts.py) when the repo is checked out next to us."""
+    path = pathlib.Path(__file__).resolve().parents[3] / "matchmaker-backend" / "api" / "v2" / "layouts.py"
+    if not path.exists():
+        pytest.skip("matchmaker-backend not in this checkout (container run)")
+    spec = importlib.util.spec_from_file_location("mm_layouts", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_registers_a_one_seat_lobby_the_matchmaker_accepts():
+    """Spec §13 step 7: TD declares a 1-seat layout; the matchmaker opens a lobby only for layouts of more than one
+    seat (views._lobby_layout), so Create still returns the game URL at once."""
+    sent = []
+
+    def transport(method, url, body, headers):
+        path = url.split("/api/v2/", 1)[1]
+        if path == "auth/app-token/":
+            return 200, {"access": "t", "expires_in": 300}
+        sent.append((path, body))
+        return 200, {"server_id": "s1", "heartbeat_seconds": 5}
+
+    gs = nexin.build(MatchmakerClient("http://mm", "app", "s", transport=transport))
+    gs.register()
+    body = dict(sent)["server/register"]
+    assert body["lobby"] == nexin.LOBBY and body["roster_locked"] is True
+    assert body["players"] == {"min": 1, "max": 1} and "layout_by_setting" not in body
+    mod = _matchmaker_layouts()
+    layout = mod.resolve(mod.validate_layout(body["lobby"], schema=body["settings_schema"], players_max=1), None,
+                         {}, 1)
+    assert layout["seats"] == 1 and layout["per_team"] == [1] and layout["bots"] == "none"
+
+
+def test_create_without_a_lineup_starts_at_once(mm):
+    """The matchmaker's Create for a 1-seat game calls the control endpoint without a lineup: the session exists
+    straight away and the creator's ticket seats them (no lobby, no waiting)."""
+    sid = new_session(mm)
+    s = mm.gs.get(sid)
+    assert s.lineup == [] and "game" in s.data
+
+    async def go():
+        c = await connect(mm.ticket("A", sid), sid)
+        assert (await until(c, "snap"))
+        await c.disconnect()
+    asyncio.run(go())
 
 
 def test_production_image_is_safe():
