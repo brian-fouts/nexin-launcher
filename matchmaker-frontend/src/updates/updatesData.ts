@@ -72,11 +72,11 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Space sounds', 'One-way walls', 'Deathmatch', 'Switches mode'],
+    next: ['One-way walls', 'Deathmatch', 'Switches mode'],
     new: [
       {
         date: '2026-12-13',
-        items: ['Thin walls, a few pixels wide', 'Pen countdown shown at the screen top', 'Slower ships and shots, no instant deaths',
+        items: ['Space sounds for every shot and flag', 'Thin walls, a few pixels wide', 'Pen countdown shown at the screen top',
           'Watch bot matches with a free camera', 'Big, slow grenades, thrown anywhere you see'],
       },
       {

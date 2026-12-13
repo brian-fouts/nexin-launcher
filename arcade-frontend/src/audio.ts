@@ -3,7 +3,10 @@
 const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "groan2", "splash1", "splash2", "anvil",
   "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "wrench", "zap1", "zap2", "roar", "glass",
   "ice1", "slime1", "gong", "ratchet", "e_boing", "e_cheer", "e_gasp", "e_moneyrain", "e_trombone", "e_kiss",
-  "chips1", "chips2", "level", "turn", "e_rimshot", "headshot"];
+  "chips1", "chips2", "level", "turn", "e_rimshot", "headshot",
+  // Skimmer Skirmish space sounds (Kenney Sci-Fi Sounds, CC0)
+  "sk_laser1", "sk_laser2", "sk_ric", "sk_missile", "sk_toss", "sk_blast", "sk_burst", "sk_kill", "sk_hit1", "sk_hit2",
+  "sk_portal", "sk_pen", "sk_taken", "sk_return", "sk_capture", "sk_belt"];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

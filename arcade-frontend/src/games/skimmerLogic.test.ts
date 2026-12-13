@@ -656,3 +656,21 @@ describe("holding pen countdown (owner 2026-12-13)", () => {
     expect(penTitle({ by: "Bot", bt: 1, w: "bolt" }, undefined).title).toBe("Destroyed by Bot's bolt");
   });
 });
+
+import { SFX, beltEntered } from "./skimmerLogic";
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+import { existsSync, readFileSync } from "node:fs";
+describe("space sounds (owner What's next, 2026-12-13)", () => {
+  it("every event's clip is a loaded sk_ file that exists in public/sfx", () => {
+    for (const v of Object.values(SFX)) for (const n of v.split("|")) {
+      expect(n.startsWith("sk_")).toBe(true);
+      expect(readFileSync(new URL("../audio.ts", import.meta.url), "utf8")).toContain(`"${n}"`); // loaded by audio.ts
+      expect(existsSync(new URL(`../../public/sfx/${n}.mp3`, import.meta.url))).toBe(true);
+    }
+  });
+  it("the belt hum plays once, as you get on", () => {
+    expect(beltEntered(false, true)).toBe(true);
+    expect(beltEntered(true, true)).toBe(false);
+    expect(beltEntered(true, false)).toBe(false);
+  });
+});

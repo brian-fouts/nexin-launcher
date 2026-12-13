@@ -1029,6 +1029,12 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   38. Owner, 2026-12-13, verbatim: "the "released in" text should be at the top of the screen or in the hud. not over
       the center where the player is". The pen countdown is drawn top centre of the screen (penLabelPos), not over
       your ship.
+  39. Owner, 2026-12-13, verbatim: "please execute on the whats next stuff after you are done with the current
+      feedback. space sounds, one way walls, and death match. i don't expect to have enough people for 4 teams for a
+      while so lets leave that for later". Space sounds shipped first: Kenney Sci-Fi Sounds (CC0) per event
+      (skimmerLogic.SFX: laser, ricochet, missile, grenade toss/burst, blast, kill, hit, teleporter, pen release,
+      flag taken/returned/captured, beacon, a belt hum as you get on); credits in public/sfx/CREDITS.txt. Then one-way
+      walls, then Deathmatch; 3-4 teams deferred.
   - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
   - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is

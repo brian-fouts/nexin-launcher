@@ -13,3 +13,10 @@ CC BY 3.0 (attribution required):
 
 headshot (Chonk Sticks HEADSHOT, step 7): the Tower Defense set's cannon1, CC0 1.0 (one of the CC0 sources above;
   see tower-defense-frontend/public/sfx/CREDITS.txt), copied as its own clip so no other Chonk sound shares it.
+
+Skimmer Skirmish space sounds (sk_*.mp3, owner 2026-12-13): Kenney, "Sci-Fi Sounds" 1.0 - https://kenney.nl/assets/sci-fi-sounds
+  CC0 1.0 (public domain; credited anyway). Mono, loudness-normalized; the long clips trimmed with a fade-out.
+  sk_laser1/2 laserSmall_000/002, sk_ric laserRetro_001, sk_missile thrusterFire_000, sk_toss thrusterFire_002,
+  sk_blast explosionCrunch_000, sk_burst explosionCrunch_002, sk_kill lowFrequency_explosion_000,
+  sk_hit1/2 impactMetal_000/002, sk_portal forceField_001, sk_pen forceField_003, sk_taken doorOpen_000,
+  sk_return computerNoise_000, sk_capture laserLarge_002, sk_belt spaceEngineSmall_000

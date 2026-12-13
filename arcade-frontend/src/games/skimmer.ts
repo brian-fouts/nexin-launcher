@@ -17,7 +17,7 @@ import {
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
-  wispAt, grenadeAt, penText, penTitle, penLabelPos, type SpecialInfo,
+  wispAt, grenadeAt, penText, penTitle, penLabelPos, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
@@ -74,6 +74,7 @@ export default function skimmer(c: GameCtx): GameClient {
     pred: { replay: 0, gap: 0, rtt: -1, reconcileMs: 0, snaps: 0 }, heap: [] };
   const pred = new OwnPredictor();
   let grid: TileGrid | null = null;
+  let wasOnBelt = false;
   let mySpeed: number = shipSpeed(false); // a flag carrier's is 2/3 (the server's speed_of)
   const names = new Map<string, string>(); // id -> name, refilled per snapshot (C4: no board.find per skiff per frame)
   // scratch objects for the draw loop (C4)
@@ -780,37 +781,37 @@ export default function skimmer(c: GameCtx): GameClient {
 
   function onEvents(evs: any[], me: any, now: number) {
     for (const e of evs) {
-      if (e.k === "shot") play("zap1|zap2", { vol: e.pid === me?.id ? 0.18 : 0.08, gap: 0.05 });
+      if (e.k === "shot") play(SFX.shot, { vol: e.pid === me?.id ? 0.18 : 0.08, gap: 0.05 });
       else if (e.k === "hit") {
-        burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300, 2.2, sparkKey(fx?.frames, e.tm)); play("thud1|thud2", { vol: 0.3 });
+        burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300, 2.2, sparkKey(fx?.frames, e.tm)); play(SFX.hit, { vol: 0.3 });
         const v = e.pid != null ? drawnShips.find((d) => d.id === e.pid) : undefined;
         if (v) hits.set(v.id, { t: performance.now(), dir: Math.atan2(e.y - v.y, e.x - v.x), tm: e.tm ?? 0 });
       }
       else if (e.k === "puff") burst(e.x, e.y, "rgba(200,190,170,.9)", 5, 50, 260, 1.6);
       else if (e.k === "ward") burst(e.x, e.y, MAGIC, 6, 70, 260);
-      else if (e.k === "spawn") { if (e.x != null) burst(e.x, e.y, MAGIC, 10, 60, 450); }
+      else if (e.k === "spawn") { if (e.x != null) burst(e.x, e.y, MAGIC, 10, 60, 450); if (e.pid === me?.id) play(SFX.pen, { vol: 0.4 }); }
       else if (e.k === "kill") {
         if (e.x != null) burst(e.x, e.y, "#ffb060", 18, 120, 600, 2.8, sparkKey(fx?.frames, "fire"));
-        play("boom2", { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
+        play(SFX.kill, { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
         const name = st?.causes?.[e.w]?.name ?? e.w;
         say(e.by ? `${e.by} destroyed ${e.v} (${name})` : `${e.v} was destroyed`);
       } else if (e.k === "flag") {
         const line = flagLine(e, st?.teams ?? TEAM_NAMES);
         if (line) say(line);
-        if (e.e === "captured") play("e_cheer", { vol: 0.5 });
-        else if (e.e === "taken") play("gong", { vol: 0.35 });
-        else if (e.e === "returned") play("level", { vol: 0.3 });
+        if (e.e === "captured") play(SFX.captured, { vol: 0.5 });
+        else if (e.e === "taken") play(SFX.taken, { vol: 0.35 });
+        else if (e.e === "returned") play(SFX.returned, { vol: 0.3 });
       } else if (e.k === "msg") { const t = MSG_TEXT[e.m]; if (t) say(t); }
-      else if (e.k === "ric") play("zap1|zap2", { vol: e.pid === me?.id ? 0.3 : 0.12, gap: 0.05 });
-      else if (e.k === "wisp") play("whoosh2", { vol: e.pid === me?.id ? 0.25 : 0.1, gap: 0.05 });
-      else if (e.k === "toss") play("whoosh2", { vol: e.pid === me?.id ? 0.2 : 0.08, gap: 0.05 });
+      else if (e.k === "ric") play(SFX.ric, { vol: e.pid === me?.id ? 0.3 : 0.12, gap: 0.05 });
+      else if (e.k === "wisp") play(SFX.wisp, { vol: e.pid === me?.id ? 0.25 : 0.1, gap: 0.05 });
+      else if (e.k === "toss") play(SFX.toss, { vol: e.pid === me?.id ? 0.2 : 0.08, gap: 0.05 });
       else if (e.k === "blast") {
         if (fx) boom(e.x, e.y, 32); else burst(e.x, e.y, "#ffb060", 10, 80, 320, 2);
-        play("thud1|thud2", { vol: 0.25 });
+        play(SFX.blast, { vol: 0.25 });
       }
       else if (e.k === "burst") {
         if (fx) boom(e.x, e.y, 48); else { burst(e.x, e.y, "#ff9a3c", 18, 130, 480, 3); burst(e.x, e.y, "#ffd27a", 8, 60, 360, 2); }
-        play("boom2", { vol: 0.3 });
+        play(SFX.burst, { vol: 0.3 });
         if (Array.isArray(e.r) && e.r.length) {
           const sh = shards.find((x) => !x.on) ?? shards[0];
           shrapnelLines(e.x, e.y, e.a ?? 0, e.r, sh.pts); sh.t0 = performance.now(); sh.tm = e.tm ?? 0; sh.on = true;
@@ -818,10 +819,10 @@ export default function skimmer(c: GameCtx): GameClient {
       }
       else if (e.k === "portal") {
         burst(e.x, e.y, MAGIC, 10, 80, 350); if (e.tx != null) burst(e.tx, e.ty, MAGIC, 10, 80, 350);
-        play("whoosh2", { vol: e.pid === me?.id ? 0.35 : 0.12, gap: 0.05 });
+        play(SFX.portal, { vol: e.pid === me?.id ? 0.35 : 0.12, gap: 0.05 });
       } else if (e.k === "obelisk") {
         say(`${(st?.teams ?? TEAM_NAMES)[e.tm]} claimed a beacon`);
-        play("gong", { vol: 0.3 });
+        play(SFX.obelisk, { vol: 0.3 });
       }
     }
     void now;
@@ -918,6 +919,10 @@ export default function skimmer(c: GameCtx): GameClient {
         mine.x = pred.drawX(); mine.y = pred.drawY(); mine.hd = pred.drawHd();
       }
       drawnMe.on = !!mine; if (mine) { drawnMe.x = mine.x; drawnMe.y = mine.y; }
+      // space sounds: a hum as your own (living) ship gets onto a conveyor belt
+      const onBelt = !!(mine && grid && g.me?.alive && grid.currentAt(mine.x, mine.y) >= 0);
+      if (beltEntered(wasOnBelt, onBelt)) play(SFX.belt, { vol: 0.25, gap: 0.5 });
+      wasOnBelt = onBelt;
       drawnShips = skiffs;
       zoom = gameZoom(w, h);
       watching = !g.me;

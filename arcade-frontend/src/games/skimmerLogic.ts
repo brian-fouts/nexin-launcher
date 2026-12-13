@@ -1033,3 +1033,16 @@ export function clipShot(grid: TileGrid, x0: number, y0: number, x1: number, y1:
   out.x = x; out.y = y; out.dx = vx; out.dy = vy;
   return out;
 }
+
+/** Space sounds (owner 2026-12-13, What's next "Space sounds"): each game event's clip (public/sfx/sk_*.mp3, Kenney
+ *  Sci-Fi Sounds, CC0). "a|b" picks one at random. */
+export const SFX = {
+  shot: "sk_laser1|sk_laser2", ric: "sk_ric", wisp: "sk_missile", toss: "sk_toss", blast: "sk_blast", burst: "sk_burst",
+  kill: "sk_kill", hit: "sk_hit1|sk_hit2", portal: "sk_portal", pen: "sk_pen", taken: "sk_taken", returned: "sk_return",
+  captured: "sk_capture", belt: "sk_belt", obelisk: "sk_taken",
+} as const;
+
+/** The belt sound plays as your own ship gets onto a conveyor (not every frame it rides one). */
+export function beltEntered(wasOn: boolean, nowOn: boolean): boolean {
+  return nowOn && !wasOn;
+}
