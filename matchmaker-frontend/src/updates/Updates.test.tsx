@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UpdatesPanel } from './Updates'
-import { formatDate, LAUNCHER, MAX_ITEMS, MAX_WORDS, UPDATES, updatesFor } from './updatesData'
+import {
+  credited, feedbackUpdates, formatDate, LAUNCHER, MAX_ITEMS, MAX_WORDS, mergeFeedback, UPDATES, updatesFor,
+  type FeedbackUpdate,
+} from './updatesData'
 
 /** Every game the launcher lists (2026-12-12). A new game must get an entry here and in UPDATES. */
 const GAMES = [
@@ -10,7 +13,23 @@ const GAMES = [
   'Ice Shenanigans', 'Polar Pickup', 'Shroom World', 'Skimmer Skirmish', "Texas Hold'em", 'Tower Defense',
 ]
 
-afterEach(cleanup)
+let served: unknown = []
+let fetches = 0
+
+beforeEach(() => {
+  served = []
+  fetches = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (!url.endsWith('/api/v2/updates')) return new Response('{}', { status: 404 })
+    fetches++
+    if (served instanceof Error) throw served
+    return new Response(JSON.stringify(served), { status: typeof served === 'number' ? served : 200 })
+  }))
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('update data (for humans: a few words per bullet)', () => {
   it('has an entry for the launcher and every game', () => {
@@ -62,5 +81,83 @@ describe('UpdatesPanel', () => {
   it('says so when nothing is planned', () => {
     render(<UpdatesPanel name="Checkers" />)
     expect(screen.getByText('Nothing planned right now.')).toBeTruthy()
+  })
+})
+
+const accepted = (target: string, headline: string, name = 'Ann'): FeedbackUpdate =>
+  ({ target, headline, name, status: 'accepted', shipped_on: null })
+const shipped = (target: string, headline: string, date: string, name = 'Ann'): FeedbackUpdate =>
+  ({ target, headline, name, status: 'shipped', shipped_on: date })
+
+describe('player suggestions (docs/matchmaker-spec.md §12)', () => {
+  it('accepted goes after the static What\'s next, with the credit', () => {
+    const u = mergeFeedback(updatesFor(LAUNCHER), LAUNCHER, [accepted(LAUNCHER, 'Dark mode')])
+    expect(u.next).toEqual([...UPDATES[LAUNCHER].next, 'Dark mode (suggested by Ann)'])
+  })
+
+  it('shipped joins the existing entry of the same date', () => {
+    const date = updatesFor(LAUNCHER).new[0].date
+    const u = mergeFeedback(updatesFor(LAUNCHER), LAUNCHER, [shipped(LAUNCHER, 'Undo button', date)])
+    expect(u.new).toHaveLength(updatesFor(LAUNCHER).new.length)
+    expect(u.new[0].items).toEqual([...updatesFor(LAUNCHER).new[0].items, 'Undo button (suggested by Ann)'])
+  })
+
+  it('shipped on a new date makes a new entry, newest first', () => {
+    const u = mergeFeedback(updatesFor('Checkers'), 'Checkers',
+      [shipped('Checkers', 'Old idea', '2020-01-02'), shipped('Checkers', 'Flying kings', '2099-01-01')])
+    expect(u.new[0]).toEqual({ date: '2099-01-01', items: ['Flying kings (suggested by Ann)'] })
+    expect(u.new[u.new.length - 1]).toEqual({ date: '2020-01-02', items: ['Old idea (suggested by Ann)'] })
+    const dates = u.new.map((e) => e.date)
+    expect(dates).toEqual([...dates].sort().reverse())
+  })
+
+  it('other games are unaffected', () => {
+    const items = [accepted('Checkers', 'Flying kings'), shipped(LAUNCHER, 'Dark mode', '2099-01-01')]
+    expect(mergeFeedback(updatesFor('Tower Defense'), 'Tower Defense', items)).toEqual(updatesFor('Tower Defense'))
+    expect(mergeFeedback(updatesFor('Checkers'), 'Checkers', items).next).toEqual(['Flying kings (suggested by Ann)'])
+  })
+
+  it('the credit does not count toward the 7 words', () => {
+    const b = credited({ headline: 'one two three four five six seven', name: 'Somebody With Long Name' })
+    expect(b.replace(/ \(suggested by .*\)$/, '').split(/\s+/).length).toBeLessThanOrEqual(MAX_WORDS)
+  })
+
+  it('drops malformed items', () => {
+    expect(feedbackUpdates({ not: 'a list' })).toEqual([])
+    expect(feedbackUpdates([null, 3, { target: 'Nexin' }, { ...accepted('Nexin', ' '), headline: ' ' },
+      { ...shipped('Nexin', 'x', 'tomorrow') }, { ...accepted('Nexin', 'x'), status: 'pending' },
+      accepted('Nexin', 'Kept')])).toEqual([accepted('Nexin', 'Kept')])
+  })
+})
+
+describe('UpdatesPanel with player suggestions', () => {
+  it('shows static lists at once, then merges the fetched suggestions; fetched once', async () => {
+    served = [accepted('Checkers', 'Flying kings'), shipped('Checkers', 'Undo button', '2099-01-01', 'Bo')]
+    render(<UpdatesPanel name="Checkers" />)
+    expect(screen.getByText('Nothing planned right now.')).toBeTruthy()
+    const next = screen.getByRole('region', { name: "What's next" })
+    expect(await within(next).findByText('Flying kings (suggested by Ann)')).toBeTruthy()
+    const news = screen.getByRole('region', { name: "What's new" })
+    const first = within(news).getAllByTestId('update-entry')[0]
+    expect(first.textContent).toContain('Jan 1, 2099')
+    expect(first.textContent).toContain('Undo button (suggested by Bo)')
+    expect(fetches).toBe(1)
+  })
+
+  it.each([['network error', new Error('offline')], ['server error', 500], ['garbage', 'nope']])(
+    'keeps the static lists on %s', async (_label, what) => {
+      served = what
+      render(<UpdatesPanel name="Castle Squabble" />)
+      await waitFor(() => expect(fetches).toBe(1))
+      expect(screen.getByText('Harpies get a scary shriek')).toBeTruthy()
+      expect(screen.queryByText(/suggested by/)).toBeNull()
+    })
+
+  it('renders hostile names and headlines as text', async () => {
+    const HOSTILE = '<img src=x onerror=alert(1)>'
+    served = [accepted('Checkers', HOSTILE, HOSTILE + '\u202e')]
+    const { container } = render(<UpdatesPanel name="Checkers" />)
+    expect(await screen.findByText(`${HOSTILE} (suggested by ${HOSTILE}\u202e)`)).toBeTruthy()
+    expect(container.querySelector('img')).toBeNull()
   })
 })

@@ -179,3 +179,46 @@ export function updatesFor(name: string): Updates {
   if (!u) return { next: [], new: [] }
   return { next: u.next, new: [...u.new].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)) }
 }
+
+/** One accepted or shipped player suggestion from `GET /api/v2/updates` (docs/matchmaker-spec.md §12). */
+export type FeedbackUpdate = {
+  target: string
+  headline: string
+  name: string
+  status: 'accepted' | 'shipped'
+  shipped_on: string | null
+}
+
+const ISO_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+
+/** The bullet for a player's suggestion; the credit doesn't count toward the 7 words. */
+export function credited(item: Pick<FeedbackUpdate, 'headline' | 'name'>): string {
+  return `${item.headline} (suggested by ${item.name})`
+}
+
+/** Keeps only well-formed items: the response is data from the server, never trusted for shape. */
+export function feedbackUpdates(raw: unknown): FeedbackUpdate[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((x): x is FeedbackUpdate => !!x && typeof x === 'object'
+    && typeof x.target === 'string' && typeof x.headline === 'string' && x.headline.trim() !== ''
+    && typeof x.name === 'string'
+    && (x.status === 'accepted' || (x.status === 'shipped' && typeof x.shipped_on === 'string' && ISO_DATE.test(x.shipped_on))))
+}
+
+/**
+ * Static updates plus the player suggestions for this game (or Nexin): accepted ones after the static What's next,
+ * shipped ones in What's new under their date (joining that date's entry, or a new one), newest date first.
+ */
+export function mergeFeedback(u: Updates, name: string, items: FeedbackUpdate[]): Updates {
+  const mine = items.filter((i) => i.target === name)
+  if (mine.length === 0) return u
+  const next = [...u.next, ...mine.filter((i) => i.status === 'accepted').map(credited)]
+  const byDate = new Map(u.new.map((e) => [e.date, [...e.items]]))
+  for (const i of mine) {
+    if (i.status !== 'shipped' || !i.shipped_on) continue
+    byDate.set(i.shipped_on, [...(byDate.get(i.shipped_on) ?? []), credited(i)])
+  }
+  const news = [...byDate].map(([date, its]) => ({ date, items: its }))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+  return { next, new: news }
+}

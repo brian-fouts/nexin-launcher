@@ -86,6 +86,7 @@ export const v2 = {
   },
   feedback: (input: FeedbackInput) =>
     call<{ id: string }>('/feedback', { method: 'POST', body: JSON.stringify(input) }),
+  updates: () => call<unknown>('/updates'),
   ticket: (sessionId: string, role: 'player' | 'watcher') =>
     call<{ url: string }>(`/sessions/${encodeURIComponent(sessionId)}/tickets`, {
       method: 'POST',

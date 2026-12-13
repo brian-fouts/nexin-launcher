@@ -517,6 +517,10 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
    loaded; failure = static only). Tests in `Updates.test.tsx`: accepted -> next with "(suggested by X)", shipped ->
    joins the existing same-date entry, new date entry sorted, other games unaffected, credit excluded from the
    word count, hostile name as text.
+   *Done 2026-12-13:* `mergeFeedback` + `credited` + `feedbackUpdates` (drops malformed items) in `updatesData.ts`;
+   `UpdatesPanel` fetches with a plain effect once per mount (no polling; errors leave the static lists), so it also
+   works outside a query provider. Pitches arrive with target `Nexin` from the backend. List keys are indexes now
+   (a suggestion may repeat a static bullet's text).
 5. **game-dev · infra: nightly matchmaker DB backup (F12, before ship).** k8s CronJob in `infra/k8s/matchmaker/`
    (or `infra/nodes` cron on the master): `pg_dump` of the matchmaker DB at night to the master's non-SD storage,
    keep 7; one-line restore documented in `docs/feedback-workflow.md` and `docs/status.md`. Tests: `infra/k8s/tests`
