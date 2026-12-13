@@ -1,7 +1,8 @@
 // The WebGL-free parts of modelLayer.ts and who is who in Shroom World and Bounty Hunters (owner: "all pc and npc art
 // must be one of the models from the menagerie. all hazards must be either monsters themselves or created by
 // monsters").
-import type { RosterEntry } from "../td/render/horde";
+import * as THREE from "three";
+import type { HordeDraw, RosterEntry } from "../td/render/horde";
 
 export type ModelDraw = { key: string; kind: string; x: number; y: number; heading?: number; speed?: number; fight?: boolean;
   tint?: string | null };
@@ -13,6 +14,65 @@ export class IdTable {
     let id = this.map.get(key);
     if (id === undefined) { id = this.map.size + 1; this.map.set(key, id); }
     return id;
+  }
+}
+
+type Prev = { x: number; y: number; heading: number; speed: number; frame: number };
+
+/** One frame's Horde draws per kind from a ModelLayer list, without allocating once warm (plan step 1c, SW23): the
+ *  arrays, draw objects, facing/speed memory and tint colours are reused. A character whose feet are outside `rect`
+ *  (the game's view plus its margin; Shroom World passes the view + 3 tiles) is drawn `off`: its Horde skips its mixer
+ *  and matrices. Below the rect the margin grows by the kind's height + flying altitude (a tall one standing just under
+ *  the view still pokes its head in, the camera looks forward-down), and half that at the sides. */
+export class CastFrame {
+  readonly byKind = new Map<string, HordeDraw[]>();
+  private pool: HordeDraw[] = [];
+  private prev = new Map<number, Prev>();
+  private spare: Prev[] = [];
+  private tints = new Map<string, THREE.Color>();
+  private reach = new Map<string, number>();
+  private frame = 0;
+  readonly ids = new IdTable();
+
+  constructor(roster: Record<string, RosterEntry>) {
+    for (const [k, r] of Object.entries(roster)) { this.byKind.set(k, []); this.reach.set(k, r.height + (r.altitude ?? 0)); }
+  }
+
+  /** A character died (or left): forget its facing. */
+  forget(id: number) { const p = this.prev.get(id); if (p) { this.prev.delete(id); this.spare.push(p); } }
+
+  build(list: ModelDraw[], rect: readonly [number, number, number, number], dt: number): Map<string, HordeDraw[]> {
+    const f = ++this.frame;
+    for (const arr of this.byKind.values()) arr.length = 0;
+    const [x0, y0, x1, y1] = rect;
+    let used = 0;
+    for (const d of list) {
+      const arr = this.byKind.get(d.kind);
+      const id = this.ids.get(d.key);
+      let p = this.prev.get(id);
+      const heading = d.heading ?? faceFrom(p, d.x, d.y);
+      let speed = d.speed ?? 0;
+      if (d.speed == null && p && dt > 0) speed = p.speed + (Math.hypot(d.x - p.x, d.y - p.y) / dt - p.speed) * Math.min(1, dt * 8);
+      if (!p) { p = this.spare.pop() ?? { x: 0, y: 0, heading: 0, speed: 0, frame: 0 }; this.prev.set(id, p); }
+      p.x = d.x; p.y = d.y; p.heading = heading; p.speed = speed; p.frame = f;
+      if (!arr) continue;
+      const r = this.reach.get(d.kind) ?? 0;
+      const o = this.pool[used] ?? (this.pool[used] = { id: 0, x: 0, y: 0, z: 0, heading: 0, scale: 1, speed: 0, frozen: false, tint: null });
+      used++;
+      o.id = id; o.x = d.x; o.y = 0; o.z = d.y; o.heading = heading; o.scale = 1; o.speed = speed; o.frozen = false;
+      o.tint = d.tint ? this.tint(d.tint) : null;
+      o.attacking = !!d.fight;
+      o.off = d.x < x0 - r / 2 || d.x > x1 + r / 2 || d.y < y0 || d.y > y1 + r;
+      arr.push(o);
+    }
+    for (const [id, p] of this.prev) if (p.frame !== f) { this.prev.delete(id); this.spare.push(p); }
+    return this.byKind;
+  }
+
+  private tint(css: string): THREE.Color {
+    let c = this.tints.get(css);
+    if (!c) { c = new THREE.Color(css); this.tints.set(css, c); }
+    return c;
   }
 }
 

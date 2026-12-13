@@ -7,7 +7,7 @@ import { Horde, modelUrl, type RosterEntry } from "../td/render/horde";
 import { tiltCamera } from "./iceBoardCamera";
 import { BreathFx } from "./breathFx";
 import type { Breath } from "./breathFxLogic";
-import { faceFrom, IdTable, type ModelDraw } from "./modelLayerLogic";
+import { CastFrame, type ModelDraw } from "./modelLayerLogic";
 
 export class ModelLayer {
   ready = false;
@@ -15,8 +15,7 @@ export class ModelLayer {
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 20000);
   private hordes = new Map<string, Horde>();
-  private ids = new IdTable();
-  private prev = new Map<number, { x: number; y: number; heading: number; speed: number }>();
+  private cast: CastFrame;
   private dead = false;
   private breath = new BreathFx();
   private clock = 0;
@@ -32,7 +31,10 @@ export class ModelLayer {
     sun.position.set(-300, 900, 500);
     const front = new THREE.DirectionalLight("#ffffff", 1.5);
     front.position.set(0, 300, 900);
-    this.scene.add(sun, front, new THREE.HemisphereLight("#eef4ff", "#6a5a7a", 2.6), this.breath.group);
+    const sky = new THREE.HemisphereLight("#eef4ff", "#6a5a7a", 2.6);
+    this.scene.add(sun, front, sky, this.breath.group);
+    for (const l of [sun, front, sky]) { l.updateMatrix(); l.matrixAutoUpdate = false; } // placed once (SW23)
+    this.cast = new CastFrame(roster);
     for (const [kind, r] of Object.entries(roster)) {
       const h = new Horde(kind, 64, roster);
       this.hordes.set(kind, h);
@@ -53,29 +55,17 @@ export class ModelLayer {
 
   /** A character died: it plays its death where it stood. */
   died(key: string, kind: string) {
-    const id = this.ids.get(key);
+    const id = this.cast.ids.get(key);
     this.hordes.get(kind)?.kill(id);
-    this.prev.delete(id);
+    this.cast.forget(id);
   }
 
-  /** Renders `list` for the world rectangle `rect` ([x0, y0, x1, y1]) at w x h pixels. */
+  /** Renders `list` for the world rectangle `rect` ([x0, y0, x1, y1]) at w x h pixels. Characters whose feet are
+   *  outside `rect` are kept but not animated or drawn (CastFrame). */
   render(list: ModelDraw[], rect: [number, number, number, number], w: number, h: number, dt: number): HTMLCanvasElement | null {
     if (!this.ready || w < 2 || h < 2) return null;
-    const byKind = new Map<string, Parameters<Horde["update"]>[0]>();
-    for (const k of this.hordes.keys()) byKind.set(k, []);
-    const alive = new Set<number>();
-    for (const d of list) {
-      const id = this.ids.get(d.key);
-      alive.add(id);
-      const p = this.prev.get(id);
-      const heading = d.heading ?? faceFrom(p, d.x, d.y);
-      let speed = d.speed ?? 0;
-      if (d.speed == null && p && dt > 0) speed = p.speed + (Math.hypot(d.x - p.x, d.y - p.y) / dt - p.speed) * Math.min(1, dt * 8);
-      this.prev.set(id, { x: d.x, y: d.y, heading, speed });
-      byKind.get(d.kind)?.push({ id, x: d.x, y: 0, z: d.y, heading, scale: 1, speed, frozen: false,
-        tint: d.tint ? new THREE.Color(d.tint) : null, attacking: !!d.fight });
-    }
-    for (const id of this.prev.keys()) if (!alive.has(id)) this.prev.delete(id);
+    // no allocation per frame once warm; characters outside `rect` skip their mixer and matrices (SW23)
+    const byKind = this.cast.build(list, rect, dt);
     for (const [k, horde] of this.hordes) horde.update(byKind.get(k)!, dt);
     const [x0, y0, x1, y1] = rect;
     tiltCamera(this.camera, (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, undefined, this.dist);

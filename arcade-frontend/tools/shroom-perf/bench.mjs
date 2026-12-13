@@ -50,7 +50,7 @@ function profileTimes(p) {
   const byId = new Map(p.nodes.map((n) => [n.id, n]));
   const parent = new Map();
   for (const n of p.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
-  const self = new Map(), incl = new Map();
+  const self = new Map(), incl = new Map(), inclAt = new Map(); // inclAt: "fn@file" (same-named functions apart)
   for (let i = 0; i < p.samples.length; i++) {
     const dt = (p.timeDeltas[i + 1] ?? p.timeDeltas[i]) / 1000;
     let id = p.samples[i];
@@ -58,8 +58,10 @@ function profileTimes(p) {
     self.set(name, (self.get(name) ?? 0) + dt);
     const seen = new Set();
     for (; id !== undefined; id = parent.get(id)) {
-      const fn = byId.get(id).callFrame.functionName;
+      const cf = byId.get(id).callFrame, fn = cf.functionName;
       if (fn && !seen.has(fn)) { seen.add(fn); incl.set(fn, (incl.get(fn) ?? 0) + dt); }
+      const at = `${fn}@${(cf.url ?? "").split("/").pop().split("?")[0]}`;
+      if (fn && !seen.has(at)) { seen.add(at); inclAt.set(at, (inclAt.get(at) ?? 0) + dt); }
     }
   }
   const where = new Map(); // "fn <- caller:line" self ms (to find which call site a flush lands on)
@@ -68,7 +70,7 @@ function profileTimes(p) {
     const k = `${n.callFrame.functionName} <- ${par?.callFrame.functionName}:${(par?.callFrame.url ?? "").split("/").pop()}:${n.positionTicks ? "" : ""}${par ? par.callFrame.lineNumber + 1 : ""}`;
     where.set(k, (where.get(k) ?? 0) + (p.timeDeltas[i + 1] ?? p.timeDeltas[i]) / 1000);
   }
-  return { self, incl, where };
+  return { self, incl, inclAt, where };
 }
 
 async function main() {
@@ -89,7 +91,7 @@ async function main() {
     await sleep(secs * 1000);
     const frames = await evalJs("window.__frames.slice()");
     const { profile } = await s("Profiler.stop");
-    const { self, incl, where } = profileTimes(profile);
+    const { self, incl, inclAt, where } = profileTimes(profile);
     const n = frames.length, sum = frames.reduce((a, b) => a + b, 0);
     const per = (ms) => +(ms / n).toFixed(2);
     const r = { rec, cpu2d: process.argv.includes("--cpu2d"), w: W, h: H, dpr, throttle, secs, frames: n, fps: +(1000 * n / sum).toFixed(1), p50: +pct(frames, 0.5).toFixed(1), p95: +pct(frames, 0.95).toFixed(1),
@@ -97,7 +99,11 @@ async function main() {
       shroom2dMsPerFrame: per(SHROOM_2D.reduce((a, k) => a + (incl.get(k) ?? 0), 0)),
       parts: Object.fromEntries(SHROOM_2D.map((k) => [k, per(incl.get(k) ?? 0)])),
       frameMsPerFrame: per(incl.get("frame") ?? 0),
-      topSites: [...where].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => [k, per(v)]),
+      // plan step 1c (SW23): three.js update + projection = scene matrices + projection (skeletons included) + the
+      // characters' Horde update (mixers); modelLayer = all of ModelLayer.render (that plus the WebGL draw calls)
+      threeUpdateProjMsPerFrame: per((incl.get("updateMatrixWorld") ?? 0) + (incl.get("projectObject") ?? 0) + (inclAt.get("update@horde.ts") ?? 0)),
+      modelLayerMsPerFrame: per(inclAt.get("render@modelLayer.ts") ?? 0),
+      topSites: [...where].sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.TOPN ?? 4)).map(([k, v]) => [k, per(v)]),
       topSelf: [...self].filter(([k]) => !k.startsWith("(")).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [k, per(v)]) };
     console.log(JSON.stringify(r));
     if (arg("json", null)) writeFileSync(arg("json"), JSON.stringify(r, null, 1));

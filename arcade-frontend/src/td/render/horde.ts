@@ -60,7 +60,10 @@ export type HordeDraw = { id: number; x: number; y: number; z: number; heading: 
   /** standing (or sliding on ice): its idle clip instead of the gait, if it has one; legs don't cycle */
   still?: boolean;
   /** the owner's colour (CSS) for the spec's `paint` materials */
-  color?: string };
+  color?: string;
+  /** outside the view (plus a margin): kept (its place, its clip) but out of the scene: no mixer, matrix or skeleton
+   *  work until it comes back (plan docs/feedback-2026-12-13.md step 1c, SW23) */
+  off?: boolean };
 
 type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.AnimationAction; die?: THREE.AnimationAction;
   atk?: THREE.AnimationAction; idle?: THREE.AnimationAction; fighting: boolean; resting: boolean; mats: THREE.MeshStandardMaterial[]; paints: THREE.MeshStandardMaterial[];
@@ -110,6 +113,8 @@ export class Horde {
   private dead: Inst[] = [];
   private pool: Inst[] = [];
   private seen = new Set<number>();
+  /** the nodes the clips move (by name); every other node of a character keeps a fixed local matrix (SW23) */
+  private animated = new Set<string>();
   private emissive = new THREE.Color();
 
   private readonly spec: RosterEntry | undefined;
@@ -124,6 +129,7 @@ export class Horde {
     this.clips = c.clips;
     this.unit = c.unit;
     this.perHeight = c.perHeight;
+    this.animated = animatedNodes(this.clips.values());
     this.ready = true;
   }
 
@@ -146,6 +152,7 @@ export class Horde {
       };
       m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
     });
+    freezeStatic(root, this.animated);
     const mixer = new THREE.AnimationMixer(root);
     const gait = this.clips.get(this.spec?.gait ?? "walk") ?? this.clips.get("walk") ?? [...this.clips.values()][0];
     const move = mixer.clipAction(gait);
@@ -217,6 +224,11 @@ export class Horde {
       inst.root.position.set(d.x, d.y + inst.alt, d.z);
       inst.root.rotation.y = yawFor(d.heading);
       inst.root.scale.setScalar(height / this.unit);
+      if (d.off) { // out of view: out of the scene graph (no matrices, skeleton or projection) and its clip waits
+        if (inst.root.parent === this.group) this.group.remove(inst.root);
+        continue;
+      }
+      if (inst.root.parent !== this.group) this.group.add(inst.root);
       const fight = !!d.attacking && !!inst.atk && !d.frozen; // standing and fighting: the attack clip, looped
       const rest = !fight && !!d.still && !!inst.idle && !d.frozen; // standing or sliding: idle, legs still
       if (fight !== inst.fighting || rest !== inst.resting) {
@@ -241,20 +253,41 @@ export class Horde {
       inst.mixer.update(dt);
     }
     for (const [id, inst] of this.live) if (!this.seen.has(id)) { this.live.delete(id); this.release(inst); } // gone (leaked)
-    this.dead = this.dead.filter((inst) => {
+    let keep = 0; // in place: no new array a frame
+    for (const inst of this.dead) {
       inst.dying! += dt;
+      if (inst.root.parent !== this.group) this.group.add(inst.root); // died while out of view
       inst.mixer.update(dt);
       // a flier with a death clip falls out of the air to the ground as it plays (the only time it comes down)
       if (inst.die && inst.alt > 0) inst.root.position.y = inst.ground + fallHeight(inst.alt, inst.dying!, inst.die.getClip().duration * 0.6);
       const fade = (inst.dying! - CORPSE.lie) / CORPSE.fade;
-      if (fade >= 1) { this.release(inst); return false; }
+      if (fade >= 1) { this.release(inst); continue; }
       if (fade > 0) for (const m of inst.mats) { m.transparent = true; m.opacity = 1 - fade; }
-      return true;
-    });
+      this.dead[keep++] = inst;
+    }
+    this.dead.length = keep;
   }
 
   /** How many characters are on the field (live + lying dead). */
   get count() { return this.live.size + this.dead.length; }
+}
+
+/** The names of the nodes any of `clips` animates. */
+export function animatedNodes(clips: Iterable<THREE.AnimationClip>): Set<string> {
+  const out = new Set<string>();
+  for (const c of clips) for (const t of c.tracks) out.add(THREE.PropertyBinding.parseTrackName(t.name).nodeName);
+  return out;
+}
+
+/** Every node under `root` (not `root` itself: it's placed each frame) that no clip moves gets its local matrix once and
+ *  `matrixAutoUpdate = false` (meshes, the wrapper, weapons and gear on bones), so a frame recomputes only the bones'
+ *  (SW23). */
+export function freezeStatic(root: THREE.Object3D, animated: Set<string>) {
+  root.traverse((o) => {
+    if (o === root || animated.has(o.name)) return;
+    o.updateMatrix();
+    o.matrixAutoUpdate = false;
+  });
 }
 
 /** The gait clip's ground speed in model units a second, from its planted feet (as the Menagerie measures it). */

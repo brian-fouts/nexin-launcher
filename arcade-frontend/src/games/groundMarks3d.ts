@@ -92,7 +92,7 @@ export class ThroatGlows {
         this.bones.set(root, bones);
       }
       if (!bones[0] && !bones[1]) continue;
-      root.updateMatrixWorld(true);
+      // getWorldPosition brings each bone's chain up to date itself: no forced update of the dragon's whole skeleton (SW23)
       (bones[0] ?? bones[1])!.getWorldPosition(this.a);
       (bones[1] ?? bones[0])!.getWorldPosition(this.b);
       const s = this.sprites[n++];
